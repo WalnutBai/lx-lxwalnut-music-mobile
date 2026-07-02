@@ -6,7 +6,6 @@ import Player from './Player'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
 import Pic from './Pic'
 import Lyric from './Lyric'
-import SongInfo from './components/SongInfo'
 import MiniLyric from '../components/MiniLyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
@@ -15,6 +14,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
 import { playNext, playPrev } from '@/core/player/player'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
+import VerticalNew from './VerticalNew'
 
 const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
   const initedRef = useRef(false)
@@ -28,22 +28,21 @@ const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
   }
 }
 
-export default memo(({ componentId }: { componentId: string }) => {
+const VerticalOld = memo(({ componentId }: { componentId: string }) => {
   const [pageIndex, setPageIndex] = useState(0)
   const pagerViewRef = useRef<PagerView>(null);
   const showLyricRef = useRef(false)
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const { height: winHeight } = useWindowSize()
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong')
-  const isNewUI = useSettingValue('playDetail.style.newUI')
   const miniLyricAlign = useSettingValue('playDetail.style.miniLyricAlign')
-  
+
   const slideOffset = useRef(new Animated.Value(0)).current;
   const maxSlide = winHeight * 0.5;
   const slideThreshold = winHeight * 0.12;
   const velocityThreshold = 800;
   const isAnimating = useRef(false);
-  
+
   const isEnableSlideSwitchSongRef = useRef(isEnableSlideSwitchSong)
   const pageIndexRef = useRef(pageIndex)
   useEffect(() => {
@@ -52,7 +51,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   useEffect(() => {
     pageIndexRef.current = pageIndex
   }, [pageIndex])
-  
+
   const resetSlide = useCallback(() => {
     Animated.spring(slideOffset, {
       toValue: 0,
@@ -102,7 +101,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           const { dy, vy } = gestureState;
           const shouldPlayNext = dy < -slideThreshold || vy < -velocityThreshold / 1000;
           const shouldPlayPrev = dy > slideThreshold || vy > velocityThreshold / 1000;
-          
+
           if (shouldPlayNext) {
             animateOut('up');
             setTimeout(() => void playNext(), 150);
@@ -187,7 +186,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   return (
     <>
-      <Header isNewUI={isNewUI} pageIndex={pageIndex} />
+      <Header isNewUI={false} pageIndex={pageIndex} />
       <View style={styles.container} {...panResponder.panHandlers}>
         <PagerView
           onPageSelected={onPageSelected}
@@ -195,36 +194,30 @@ export default memo(({ componentId }: { componentId: string }) => {
           ref={pagerViewRef}
         >
           <View collapsable={false} style={styles.pageContainer}>
-            {isNewUI ? (
-              <Animated.View collapsable={false} style={[styles.picPageContainerNew, slideStyle]}>
-                <View style={styles.picContainer}>
-                  <Pic componentId={componentId} />
-                </View>
-                <SongInfo />
-                <MiniLyric
-                  onPress={handleSwitchToLyricPage}
-                  style={[styles.miniLyricContainerNew, styles[`miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`]]}
-                />
-              </Animated.View>
-            ) : (
-              <Animated.View collapsable={false} style={[styles.picPageContainerOld, slideStyle]}>
-                <Pic componentId={componentId} />
-                <MiniLyric
-                  onPress={handleSwitchToLyricPage}
-                  style={[styles.miniLyricContainer, styles[`miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`]]}
-                />
-              </Animated.View>
-            )}
+            <Animated.View collapsable={false} style={[styles.picPageContainerOld, slideStyle]}>
+              <Pic componentId={componentId} />
+              <MiniLyric
+                onPress={handleSwitchToLyricPage}
+                style={[styles.miniLyricContainer, styles[`miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`]]}
+              />
+            </Animated.View>
           </View>
           <View collapsable={false}>
             <LyricPage activeIndex={pageIndex} />
           </View>
         </PagerView>
-        {(!isNewUI || pageIndex === 0) && <Player componentId={componentId} isNewUI={isNewUI} />}
+        <Player componentId={componentId} isNewUI={false} />
       </View>
       <PlayerPlaylist ref={playlistRef} />
     </>
   )
+})
+
+export default memo(({ componentId }: { componentId: string }) => {
+  const isNewUI = useSettingValue('playDetail.style.newUI')
+  return isNewUI
+    ? <VerticalNew componentId={componentId} />
+    : <VerticalOld componentId={componentId} />
 })
 
 const styles = createStyle({
@@ -239,31 +232,10 @@ const styles = createStyle({
     flex: 1,
     position: 'relative',
   },
-  pageContent: {
-    flex: 1,
-    position: 'relative',
-  },
   picPageContainerOld: {
     flex: 1,
     justifyContent: 'center',
     position: 'relative',
-  },
-  picPageContainerNew: {
-    flex: 1,
-    justifyContent: 'flex-start',
-    position: 'relative',
-    paddingTop: 12,
-  },
-  picContainer: {
-    alignItems: 'center',
-  },
-  infoContainer: {
-    width: '100%',
-    alignItems: 'flex-start',
-  },
-  miniLyricContainerNew: {
-    paddingHorizontal: 10,
-    marginTop: 10,
   },
   miniLyricContainer: {
     position: 'absolute',
