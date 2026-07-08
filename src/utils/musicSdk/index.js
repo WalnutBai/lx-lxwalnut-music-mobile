@@ -206,42 +206,47 @@ export const findMusic = async (musicInfo) => {
     })
     .filter((s) => s)
 
+  // 换源平台优先级：同等匹配度下优先尝试 wy > tx > kg > kw > mg
+  const PLATFORM_PRIORITY = { wy: 1, tx: 2, kg: 3, kw: 4, mg: 5 }
+  const sortByPlatformPriority = (arr) =>
+    arr.sort((a, b) => (PLATFORM_PRIORITY[a.source] ?? 99) - (PLATFORM_PRIORITY[b.source] ?? 99))
+
   const newResult = []
   if (result.length) {
     newResult.push(
-      ...sortMusic(
+      ...sortByPlatformPriority(sortMusic(
         result,
         (item) =>
           item.fSinger == fSinger && item.fMusicName == fMusicName && item.interval == interval
-      )
+      ))
     )
     newResult.push(
-      ...sortMusic(
+      ...sortByPlatformPriority(sortMusic(
         result,
         (item) =>
           item.fMusicName == fMusicName && item.fSinger == fSinger && item.fAlbumName == fAlbumName
-      )
+      ))
     )
     newResult.push(
-      ...sortMusic(result, (item) => item.fSinger == fSinger && item.fMusicName == fMusicName)
+      ...sortByPlatformPriority(sortMusic(result, (item) => item.fSinger == fSinger && item.fMusicName == fMusicName))
     )
     newResult.push(
-      ...sortMusic(result, (item) => item.fMusicName == fMusicName && item.interval == interval)
+      ...sortByPlatformPriority(sortMusic(result, (item) => item.fMusicName == fMusicName && item.interval == interval))
     )
     newResult.push(
-      ...sortMusic(result, (item) => item.fSinger == fSinger && item.interval == interval)
+      ...sortByPlatformPriority(sortMusic(result, (item) => item.fSinger == fSinger && item.interval == interval))
     )
-    newResult.push(...sortMusic(result, (item) => item.interval == interval))
-    newResult.push(...sortMusic(result, (item) => item.fMusicName == fMusicName))
-    newResult.push(...sortMusic(result, (item) => item.fSinger == fSinger))
-    newResult.push(...sortMusic(result, (item) => item.fAlbumName == fAlbumName))
+    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.interval == interval)))
+    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.fMusicName == fMusicName)))
+    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.fSinger == fSinger)))
+    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.fAlbumName == fAlbumName)))
     for (const item of result) {
       delete item.fSinger
       delete item.fMusicName
       delete item.fAlbumName
       delete item.fInterval
     }
-    newResult.push(...result)
+    newResult.push(...sortByPlatformPriority(result))
   }
   // log.info(newResult)
   return newResult

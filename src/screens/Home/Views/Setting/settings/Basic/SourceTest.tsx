@@ -125,7 +125,7 @@ const loadSavedSettings = async (): Promise<TestSettings> => {
     testTimeoutSeconds: '20',
     qualityTimeoutSeconds: '5',
     showErrors: true,
-    showDowngrades: false,
+    showDowngrades: true,
   }
 }
 

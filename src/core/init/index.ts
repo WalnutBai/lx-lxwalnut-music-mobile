@@ -20,6 +20,7 @@ import { cheatTip } from '@/utils/tools'
 import * as networkLyric from '@/core/networkLyric'
 import { searchLog } from '@/utils/searchLog'
 import { playerLog } from '@/utils/playerLog'
+import { fixCorruptedSourceFields } from '@/config/migrate'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async () => {
@@ -89,6 +90,8 @@ export default async () => {
   bootLog('Playback Service Registered.')
   await initPlayer(setting)
   bootLog('Player inited.')
+  // 列表数据在 initPlayer 中通过 getListMusics 加载，此时调用 fixCorruptedSourceFields
+  await fixCorruptedSourceFields()
   await dataInit(setting)
   bootLog('Data inited.')
   await initCommonState(setting)

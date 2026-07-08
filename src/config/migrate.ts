@@ -172,6 +172,9 @@ const migratePlayInfo = async () => {
  * 当歌曲id前缀与source不一致时，将source修正为id前缀对应的平台
  */
 export const fixCorruptedSourceFields = async () => {
+  const MIGRATE_KEY = 'migrate_source_fix_v1'
+  if (await getData(MIGRATE_KEY)) return
+
   const sourceMap: Record<string, LX.OnlineSource> = {
     'wy_': 'wy',
     'tx_': 'tx',
@@ -187,23 +190,23 @@ export const fixCorruptedSourceFields = async () => {
     const list = allMusicList.get(listId)
     if (!list) continue
 
-    let needsUpdate = false
-    for (const musicInfo of list) {
+    let listNeedsUpdate = false
+    for (let i = 0; i < list.length; i++) {
+      const musicInfo = list[i]
       if (!musicInfo || !musicInfo.id || !('source' in musicInfo)) continue
-      const onlineInfo = musicInfo as LX.Music.MusicInfoOnline
 
       for (const [prefix, correctSource] of Object.entries(sourceMap)) {
-        if (onlineInfo.id.startsWith(prefix) && onlineInfo.source !== correctSource) {
-          console.log(`[数据修复] 修正source: ${onlineInfo.id} (${onlineInfo.source} -> ${correctSource})`)
-          ;(onlineInfo as any).source = correctSource
-          needsUpdate = true
+        if (musicInfo.id.startsWith(prefix) && (musicInfo as any).source !== correctSource) {
+          console.log(`[数据修复] 修正source: ${musicInfo.id} (${(musicInfo as any).source} -> ${correctSource})`)
+          list[i] = { ...musicInfo, source: correctSource } as LX.Music.MusicInfoOnline
+          listNeedsUpdate = true
           fixedCount++
           break
         }
       }
     }
 
-    if (needsUpdate) {
+    if (listNeedsUpdate) {
       setMusicList(listId, list)
     }
   }
@@ -214,6 +217,8 @@ export const fixCorruptedSourceFields = async () => {
       ...allListIds.map((id) => ({ id, musics: allMusicList.get(id) as LX.List.ListMusics })),
     ])
   }
+
+  await saveData(MIGRATE_KEY, 1)
 }
 
 /**
