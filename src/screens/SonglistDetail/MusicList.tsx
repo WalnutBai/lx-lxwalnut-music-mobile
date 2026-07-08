@@ -177,6 +177,7 @@ export default forwardRef<MusicListType, MusicListProps>(({componentId, isCreato
           })
           .catch((err) => {
             if (global.lx.isEnableLog) log.info(`[SonglistDetail] loadList error`, { error: err?.message })
+
             if (songlistState.listDetailInfo.list.length && page === 1) clearListDetail()
             listRef.current?.setStatus('error')
             throw err
@@ -287,7 +288,7 @@ export default forwardRef<MusicListType, MusicListProps>(({componentId, isCreato
         listRef.current?.setList(filtered)
         listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
       })
-      .catch(() => {
+      .catch((err) => {
         if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
         listRef.current?.setStatus('error')
       })

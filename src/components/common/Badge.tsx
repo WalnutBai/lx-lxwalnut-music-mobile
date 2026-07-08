@@ -21,9 +21,9 @@ const styles = createStyle({
   },
 })
 
-export type BadgeType = 'normal' | 'secondary' | 'tertiary' | 'sq' | 'hq' | 'vip'
+export type BadgeType = 'normal' | 'secondary' | 'tertiary' | 'sq' | 'hq' | 'vip' | 'master' | 'atmos_plus' | 'atmos' | 'hires' | 'grey'
 
-export default memo(({ type = 'normal', children }: { type?: BadgeType; children: string }) => {
+export default memo(({ type = 'normal', children, size = 9, bold = false }: { type?: BadgeType; children: string; size?: number; bold?: boolean }) => {
   const theme = useTheme()
   // console.log(visible)
   const colors = useMemo(() => {
@@ -37,7 +37,7 @@ export default memo(({ type = 'normal', children }: { type?: BadgeType; children
         colors.textColor = 'rgb(214, 69, 65)' // A strong red color
         break
       case 'sq':
-        colors.textColor = '#ffa900' // Golden yellow
+        colors.textColor = '#ffc107' // Bright yellow
         break
       case 'hq':
         colors.textColor = '#007aff' // Blue
@@ -49,12 +49,27 @@ export default memo(({ type = 'normal', children }: { type?: BadgeType; children
         // colors.bgColor = theme.primary
         colors.textColor = theme['c-badge-secondary']
         break
+      case 'master':
+        colors.textColor = '#d32f2f' // Red for Master
+        break
+      case 'atmos_plus':
+        colors.textColor = '#9c27b0' // Purple for Atmos+
+        break
+      case 'atmos':
+        colors.textColor = '#ff9800' // Orange for Atmos
+        break
+      case 'hires':
+        colors.textColor = '#e91e63' // Pink for Hi-Res
+        break
+      case 'grey':
+        colors.textColor = '#888888' // Grey
+        break
     }
     return colors
   }, [type, theme])
 
   return (
-    <Text style={styles.text} size={9} color={colors.textColor}>
+    <Text style={[styles.text, bold && { fontWeight: 'bold' }]} size={size} color={colors.textColor}>
       {children}
     </Text>
   )

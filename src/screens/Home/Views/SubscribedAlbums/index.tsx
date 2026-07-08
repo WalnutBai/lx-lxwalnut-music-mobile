@@ -5,16 +5,16 @@ import wyApi from '@/utils/musicSdk/wy/user'
 import { setWySubscribedAlbums} from '@/store/user/action'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
 import Text from '@/components/common/Text'
 import ListItem from './ListItem'
 import { useHorizontalMode } from '@/utils/hooks'
+import { useSettingValue } from '@/store/setting/hook'
 
 export default memo(() => {
   const subscribedAlbums = useWySubscribedAlbums()
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
-  const cookie = useSettingValue('common.wy_cookie')
+  const cookie = useSettingValue('common.wy_cookie') as string
   const isHorizontal = useHorizontalMode()
 
   const onRefresh = useCallback(() => {
@@ -29,7 +29,7 @@ export default memo(() => {
         setWySubscribedAlbums(albums);
       })
       .catch(err => {
-        toast(`刷新失败: ${err.message}`);
+        toast(`刷新失败: ${err.message}`)
       })
       .finally(() => {
         setLoading(false)
@@ -42,13 +42,7 @@ export default memo(() => {
     }
   }, [onRefresh, subscribedAlbums.length, cookie])
 
-  if (!cookie) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <Text>请先设置网易云 Cookie</Text>
-      </View>
-    )
-  }
+  if (!cookie) return null
 
   return (
     <View style={{ flex: 1 }}>

@@ -1,5 +1,5 @@
 import { memo, useRef, useEffect } from 'react'
-import { View, StyleSheet, Animated } from 'react-native'
+import { View, StyleSheet, Animated, TouchableOpacity, Text } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import TimeoutExitEditModal, { type TimeoutExitEditModalType, useTimeInfo } from '@/components/TimeoutExitEditModal'
 import { pop } from '@/navigation'
@@ -7,10 +7,14 @@ import { useTheme } from '@/store/theme/hook'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
+import QualitySelectPopup, { type QualitySelectPopupType } from '../../components/QualitySelectPopup'
 import { useStatusbarHeight } from '@/store/common/hook'
 import StatusBar from '@/components/common/StatusBar'
+import Badge, { type BadgeType } from '@/components/common/Badge'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
+import { usePlayQuality, useStatusText } from '@/store/player/hook'
+import playerState from '@/store/player/state'
 
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
@@ -53,13 +57,45 @@ const AnimatedIndicatorDot = ({ isActive }: { isActive: boolean }) => {
   )
 }
 
+const QUALITY_BADGES: Record<LX.Quality, { text: string; type: BadgeType }> = {
+  'master': { text: 'Master', type: 'master' },
+  'atmos_plus': { text: 'Atmos+', type: 'atmos_plus' },
+  'atmos': { text: 'Atmos', type: 'atmos' },
+  'hires': { text: 'Hi-Res', type: 'hires' },
+  'flac': { text: 'SQ', type: 'sq' },
+  '320k': { text: 'HQ', type: 'hq' },
+  '192k': { text: '192K', type: 'grey' },
+  '128k': { text: '128K', type: 'grey' },
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  'wy': 'WY',
+  'tx': 'TX',
+  'kw': 'KW',
+  'kg': 'KG',
+  'mg': 'MG',
+  'bilibili': 'B站',
+}
+
+const SOURCE_COLORS: Record<string, string> = {
+  'wy': '#e74c3c',
+  'tx': '#3498db',
+  'kw': '#2ecc71',
+  'kg': '#f39c12',
+  'mg': '#9b59b6',
+  'bilibili': '#00a1d6',
+}
+
 const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const popupRef = useRef<SettingPopupType>(null)
   const timerModalRef = useRef<TimeoutExitEditModalType>(null)
+  const qualityPopupRef = useRef<QualitySelectPopupType>(null)
   const statusBarHeight = useStatusbarHeight()
   const theme = useTheme()
   const timeInfo = useTimeInfo()
   const { width: winWidth } = useWindowSize()
+  const playQuality = usePlayQuality()
+  const musicInfo = playerState.playMusicInfo.musicInfo
   const back = () => {
     void pop(commonState.componentIds[commonState.componentIds.length - 1]?.id!)
   }
@@ -69,6 +105,9 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const showTimer = () => {
     timerModalRef.current?.show()
   }
+  const showQuality = () => {
+    qualityPopupRef.current?.show()
+  }
   const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
   const activeIndex = pageIndex ?? 0
 
@@ -76,6 +115,19 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const iconGap = scaleSizeW(12)
   const dotGap = scaleSizeW(8)
   const containerPadding = scaleSizeW(10)
+
+  const statusText = useStatusText()
+  const isLoading = statusText.includes('尝试切换') || statusText.includes('歌曲链接获取中') || statusText.includes('获取中')
+
+  const qualityBadge = isLoading 
+    ? { text: 'Ciallo', type: 'sq' as BadgeType }
+    : (QUALITY_BADGES[playQuality] || { text: 'SQ', type: 'sq' })
+  const hasQuality = !!playQuality || isLoading
+
+  const sourceKey = musicInfo?.source || ''
+  const sourceLabel = SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()
+  const sourceColor = SOURCE_COLORS[sourceKey] || '#888888'
+  const hasSource = !!sourceKey
 
   return (
     <View
@@ -94,6 +146,14 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
           </View>
         </View>
         <View style={[styles.rightArea, { width: sideAreaWidth, gap: iconGap }]}>
+          {hasSource && (
+            <Text style={[styles.sourceLabel, { color: sourceColor }]}>{sourceLabel}</Text>
+          )}
+          {hasQuality && (
+            <TouchableOpacity onPress={showQuality}>
+              <Badge type={qualityBadge.type} size={12} bold>{qualityBadge.text}</Badge>
+            </TouchableOpacity>
+          )}
           <Icon
             name="music_time"
             color={timeInfo.active ? theme['c-primary-font-active'] : iconColor}
@@ -104,6 +164,7 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
         </View>
       </View>
       <SettingPopup ref={popupRef} direction="vertical" />
+      <QualitySelectPopup ref={qualityPopupRef} />
       <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
     </View>
   )
@@ -134,5 +195,9 @@ const styles = StyleSheet.create({
   pageIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  sourceLabel: {
+    fontSize: 12,
+    fontWeight: 'bold',
   },
 })

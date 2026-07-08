@@ -3,6 +3,8 @@ import settingState from "@/store/setting/state"
 import { log } from '@/utils/log'
 import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '@/utils/musicSdk/utils'
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
+import { stringMd5 } from 'react-native-quick-md5'
 
 const buildComm = () => {
   return {
@@ -154,6 +156,8 @@ export default {
       }
       
       if (body.code === 1000) {
+        const cookie = settingState.setting['common.tx_cookie']
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -253,6 +257,8 @@ export default {
       }
       
       if (body.code === 1000) {
+        const cookie = settingState.setting['common.tx_cookie']
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -287,6 +293,9 @@ export default {
       return { list, source: 'tx' }
     } catch (error) {
       log.error(`[TX DailyRec] getGuessRecommend 失败:`, error.message, error.stack)
+      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+        return Promise.reject(error)
+      }
       return this.getGuessRecommend(retryNum + 1)
     }
   },
@@ -296,7 +305,7 @@ export default {
 
     try {
       log.info('[TX DailyRec] getRadarRecommend 开始请求', { page })
-      
+
       const payload = {
         comm: buildComm(),
         req_0: {
@@ -313,18 +322,17 @@ export default {
 
       const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-      log.info('[TX DailyRec] getRadarRecommend URL:', url.substring(0, 200))
-      
+      const cookie = settingState.setting['common.tx_cookie']
       const { body, statusCode } = await httpFetch(url).promise
 
       log.info('[TX DailyRec] getRadarRecommend 响应状态', { statusCode, bodyCode: body?.code })
-      log.info('[TX DailyRec] getRadarRecommend 响应体:', JSON.stringify(body)?.substring(0, 800))
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
-      
+
       if (body.code === 1000) {
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -333,11 +341,7 @@ export default {
       }
 
       const reqData = body.req_0?.data
-      log.info('[TX DailyRec] getRadarRecommend req_0.data状态', { 
-        exists: !!reqData,
-        dataKeys: Object.keys(reqData || {})
-      })
-      
+
       let songs = []
       if (reqData?.VecSongs?.length) {
         songs = reqData.VecSongs.map(item => item.Track)
@@ -349,14 +353,12 @@ export default {
         songs = reqData.songlist
         log.info('[TX DailyRec] getRadarRecommend songlist数量:', reqData.songlist.length)
       }
-      
-      log.info('[TX DailyRec] getRadarRecommend 解析后songs数量:', songs.length)
-      
+
       if (songs.length === 0) {
         log.warn('[TX DailyRec] getRadarRecommend songs为空')
         throw new Error('返回歌曲列表为空')
       }
-      
+
       const list = transformSongList(songs, 'getRadarRecommend')
       log.info('[TX DailyRec] getRadarRecommend 转换完成', { listLength: list.length })
       return {
@@ -366,7 +368,10 @@ export default {
         baseSongIds: reqData?.BaseSongIds || [],
       }
     } catch (error) {
-      log.error(`[TX DailyRec] getRadarRecommend 失败:`, error.message, error.stack)
+      log.error(`[TX DailyRec] getRadarRecommend 失败:`, error.message)
+      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+        return Promise.reject(error)
+      }
       return this.getRadarRecommend(page, retryNum + 1)
     }
   },
@@ -403,6 +408,8 @@ export default {
       }
       
       if (body.code === 1000) {
+        const cookie = settingState.setting['common.tx_cookie']
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -469,6 +476,9 @@ export default {
       }
     } catch (error) {
       log.error(`[TX DailyRec] getRecommendSonglist 失败:`, error.message, error.stack)
+      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+        return Promise.reject(error)
+      }
       return this.getRecommendSonglist(page, num, retryNum + 1)
     }
   },
@@ -502,6 +512,8 @@ export default {
       }
       
       if (body.code === 1000) {
+        const cookie = settingState.setting['common.tx_cookie']
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -542,6 +554,9 @@ export default {
       }
     } catch (error) {
       log.error(`[TX DailyRec] getRecommendNewsong 失败:`, error.message, error.stack)
+      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+        return Promise.reject(error)
+      }
       return this.getRecommendNewsong(retryNum + 1)
     }
   },
@@ -584,6 +599,8 @@ export default {
       }
       
       if (body.code === 1000) {
+        const cookie = settingState.setting['common.tx_cookie']
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 

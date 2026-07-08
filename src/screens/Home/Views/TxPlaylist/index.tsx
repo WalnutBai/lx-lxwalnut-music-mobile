@@ -57,14 +57,14 @@ export default memo(() => {
   const fetchCreatedPlaylists = useCallback(async (isRefresh = false) => {
     try {
       const lists = await txUserApi.getCreatedPlaylists()
-      
+
       const favoritesPlaylist = lists.find((p: PlaylistInfo) => p.isFavorites)
       if (favoritesPlaylist && favoritesPlaylist.songCount > 0) {
         try {
           const favSongs = await txUserApi.getFavSongs(1, 1)
           if (favSongs.list && favSongs.list.length > 0) {
             const firstSong = favSongs.list[0]
-            const coverUrl = firstSong.albumMid 
+            const coverUrl = firstSong.albumMid
               ? `https://y.gtimg.cn/music/photo_new/T002R800x800M000${firstSong.albumMid}.jpg`
               : favoritesPlaylist.cover
             favoritesPlaylist.cover = coverUrl
@@ -73,10 +73,9 @@ export default memo(() => {
           console.warn('获取"我喜欢"歌单详情失败:', err)
         }
       }
-      
+
       setCreatedPlaylists(lists)
     } catch (err: any) {
-      console.error('获取自建歌单失败:', err)
       if (!isRefresh) {
         toast(`获取自建歌单失败: ${err.message}`)
       }
@@ -88,7 +87,6 @@ export default memo(() => {
       const result = await txUserApi.getFavPlaylists(1, 50)
       setCollectedPlaylists(result.list || [])
     } catch (err: any) {
-      console.error('获取收藏歌单失败:', err)
       if (!isRefresh) {
         toast(`获取收藏歌单失败: ${err.message}`)
       }

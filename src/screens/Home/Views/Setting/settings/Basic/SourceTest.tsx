@@ -98,9 +98,9 @@ const isEncryptedFormat = (ext: string): boolean => {
 
 const getEncryptedQualityLabel = (quality: string): string => {
   const labels: Record<string, string> = {
-    master: '母带',
-    atmos_plus: 'ATMOS增强版',
-    atmos: 'ATMOS',
+    master: 'Master',
+    atmos_plus: 'Atmos+',
+    atmos: 'Atmos',
     hires: 'Hi-Res',
     flac: 'FLAC',
     '320k': '320K',
@@ -593,6 +593,15 @@ export default memo(() => {
               
               console.log(`[源测试] [${source.name}]   Content-Disposition: ${contentDisposition || '无'}`)
               
+              // 检测 HTTP 错误状态码（4xx, 5xx）
+              if (headResponse.status >= 400) {
+                const errorMsg = `${headResponse.status} ${headResponse.statusText || 'Error'}`
+                permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${errorMsg}`)
+                sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`)
+                qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
+                continue
+              }
+              
               if (!contentLength || contentLength === '0') {
                 // HEAD请求失败，可能URL过期，清除缓存并重试
                 sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: HEAD请求无法获取文件大小(status=${headResponse.status})`)
@@ -994,11 +1003,15 @@ export default memo(() => {
           e.includes('Forbidden') ||
           e.includes('获取文件信息失败')
         )
+        const hasAllNotFound = permissionWarnings.some(w => w.includes('404'))
+        const hasAllUrlInvalid = allErrors.every(e => e.includes('不匹配') && e.includes('大小: 0.00MB'))
         
         let errorMessage = '实际最高音质: 未知'
         if (hasNotSupported) errorMessage = '不支持该平台'
         else if (hasApiDown) errorMessage = '接口挂了'
-        else if (hasAllForbidden) errorMessage = '接口返回全部数据不可用'
+        else if (hasAllForbidden) errorMessage = '接口返回全部数据不可用(403)'
+        else if (hasAllNotFound) errorMessage = '接口返回全部数据不可用(404)'
+        else if (hasAllUrlInvalid) errorMessage = '接口返回全部数据不可用'
         
         sourceTestLog.info(`[${source.name}] ========== 测试完成: ${errorMessage} ==========`)
         
@@ -1295,12 +1308,11 @@ export default memo(() => {
     setTestingSourceId(null)
   }, [isTesting, keywords, testSource, qualityIntervalSeconds, testTimeoutSeconds, stopElapsedTimer])
 
-  const getQualityLabel = (quality: string | null) => {
-    if (!quality) return '可能是(接口挂掉了/网络问题/不支持该源)'
+  const getQualityLabel = (quality: string) => {
     const labels: Record<string, string> = {
-      master: '臻品母带',
-      atmos_plus: 'ATMOS_PLUS',
-      atmos: 'ATMOS',
+      master: 'Master',
+      atmos_plus: 'Atmos+',
+      atmos: 'Atmos',
       hires: 'Hi-Res',
       flac: 'FLAC',
       '320k': '320K',
@@ -1311,13 +1323,13 @@ export default memo(() => {
   }
 
   const getQualityColors: Record<string, string> = {
-    master: '#9B59B6',
-    atmos_plus: '#E74C3C',
-    atmos: '#E67E22',
-    hires: '#FF6B6B',
-    flac: '#4ECDC4',
-    '320k': '#45B7D1',
-    '128k': '#95A5A6',
+    master: '#d32f2f',
+    atmos_plus: '#9c27b0',
+    atmos: '#ff9800',
+    hires: '#e91e63',
+    flac: '#ffc107',
+    '320k': '#007aff',
+    '128k': '#888888',
   }
 
   const statusColorMap: Record<TestResult['status'], string> = {

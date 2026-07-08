@@ -65,7 +65,6 @@ export default memo(({ type, onOpenDetail }: Props) => {
         })))
       }
     } catch (error) {
-      console.error('获取QQ主页推荐失败:', error)
       toast('加载失败', 'long')
     } finally {
       setLoading(false)
@@ -92,12 +91,9 @@ export default memo(({ type, onOpenDetail }: Props) => {
       if (result && result.list) {
         listRef.current?.setList(result.list, false)
       }
-    } catch (error) {
-      console.error(`获取QQ${type === 'radar' ? '雷达推荐' : '推荐新歌'}失败:`, error)
+    } catch (error: any) {
       toast('加载失败', 'long')
       listRef.current?.setStatus('error')
-    } finally {
-      listRef.current?.setStatus('idle')
     }
   }, [type])
 

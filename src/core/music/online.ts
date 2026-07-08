@@ -62,6 +62,13 @@ export const getMusicUrl = async ({
   let currentMusicInfo = musicInfo;
   const preferredQuality = settingState.setting['player.playQuality'];
 
+  if (!silent) {
+    console.log(`[online.ts] ========== 开始获取 URL ==========`)
+    console.log(`[online.ts] 歌曲: ${currentMusicInfo.name}`)
+    console.log(`[online.ts] 偏好音质: ${preferredQuality}`)
+    console.log(`[online.ts] 来源: ${currentMusicInfo.source}`)
+  }
+
   const isWySource = currentMusicInfo.source === 'wy';
   const hasFullDetails = currentMusicInfo.meta._full;
   if (!silent) console.log("播放：currentMusicInfo:", currentMusicInfo);
@@ -82,10 +89,19 @@ export const getMusicUrl = async ({
 
   const targetQuality = quality ?? getPlayQuality(preferredQuality, currentMusicInfo);
 
+  if (!silent && targetQuality !== preferredQuality) {
+    const { default: playerAction } = await import('@/store/player/action')
+    playerAction.setPlayQuality(targetQuality)
+  }
+
   // 如果不是刷新请求，先检查缓存
   if (!isRefresh) {
     const cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
-    if (cachedUrl) return cachedUrl
+    if (cachedUrl) {
+      console.log(`[online.ts] 缓存命中! 质质: ${targetQuality}, URL: ${cachedUrl.substring(0, 50)}...`)
+      return cachedUrl
+    }
+    console.log(`[online.ts] 缓存未命中, 质质: ${targetQuality}`)
   }
 
   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
@@ -109,6 +125,12 @@ export const getMusicUrl = async ({
       });
       if (!silent) console.log('Custom API request succeeded', result);
       if (!silent) console.log("### [WHITEBOX_API_URL] 异步 URL 真正就绪 ###", { title: currentMusicInfo.name, songId: currentMusicInfo.id, url: result.url });
+      
+      if (result.quality && result.quality !== targetQuality) {
+        const { default: playerAction } = await import('@/store/player/action')
+        playerAction.setPlayQuality(result.quality)
+      }
+      
       void saveMusicUrl(currentMusicInfo, result.quality, result.url);
       return result.url;
     } catch (apiError) {
@@ -121,6 +143,8 @@ export const getMusicUrl = async ({
     try {
       const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
       if (url) {
+        const { default: playerAction } = await import('@/store/player/action')
+        playerAction.setPlayQuality(targetQuality)
         void saveMusicUrl(currentMusicInfo, targetQuality, url);
         if (currentMusicInfo.id !== musicInfo.id) void saveMusicUrl(musicInfo, targetQuality, url);
         return url;
@@ -136,11 +160,15 @@ export const getMusicUrl = async ({
     onToggleSource,
     isRefresh,
     allowToggleSource,
-  }).then(({ url, quality: targetQuality, musicInfo: targetMusicInfo, isFromCache }) => {
+  }).then(async ({ url, quality: returnedQuality, musicInfo: targetMusicInfo, isFromCache }) => {
+    if (returnedQuality && returnedQuality !== targetQuality) {
+      const { default: playerAction } = await import('@/store/player/action')
+      playerAction.setPlayQuality(returnedQuality)
+    }
     if (targetMusicInfo.id != currentMusicInfo.id && !isFromCache)
-      void saveMusicUrl(targetMusicInfo, targetQuality, url)
-    void saveMusicUrl(currentMusicInfo, targetQuality, url)
-    if (currentMusicInfo.id !== musicInfo.id) void saveMusicUrl(musicInfo, targetQuality, url)
+      void saveMusicUrl(targetMusicInfo, returnedQuality, url)
+    void saveMusicUrl(currentMusicInfo, returnedQuality, url)
+    if (currentMusicInfo.id !== musicInfo.id) void saveMusicUrl(musicInfo, returnedQuality, url)
     return url
   })
 }

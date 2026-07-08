@@ -35,6 +35,7 @@ export interface InitState {
   }
 
   lastLyric: string | undefined
+  playQuality: LX.Quality
 }
 
 const state: InitState = {
@@ -81,6 +82,7 @@ const state: InitState = {
   },
 
   lastLyric: undefined,
+  playQuality: '320k',
 }
 
 export default state

@@ -2,6 +2,8 @@ import { httpFetch } from '../../request'
 import musicDetailApi from './musicDetail'
 import { weapi } from './utils/crypto'
 import settingState from "@/store/setting/state"
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
+import { stringMd5 } from 'react-native-quick-md5'
 
 export default {
   _requestObj: null,
@@ -29,6 +31,7 @@ export default {
       const { body, statusCode } = await _requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200 || !body.data) {
+        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('获取每日推荐失败或返回数据无效');
       }
 
@@ -65,6 +68,7 @@ export default {
       const { body, statusCode } = await requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200) {
+        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('保存风格化标签失败');
       }
 
@@ -98,6 +102,7 @@ export default {
       const { body, statusCode } = await _requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200 || !body.data) {
+        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('获取风格化推荐失败或返回数据无效');
       }
 
@@ -130,7 +135,10 @@ export default {
         }),
       })
       const { body, statusCode } = await _requestObj.promise
-      if (statusCode !== 200 || body.code !== 200) throw new Error('获取每日推荐歌单失败')
+      if (statusCode !== 200 || body.code !== 200) {
+        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
+        throw new Error('获取每日推荐歌单失败')
+      }
       return body.recommend || []
     } catch (error) {
       return this.getRecPlaylists(cookie, retryNum + 1);

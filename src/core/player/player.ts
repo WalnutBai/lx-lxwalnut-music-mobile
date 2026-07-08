@@ -9,6 +9,7 @@ import {
 } from '@/plugins/player'
 import { setStatusText } from '@/core/player/playStatus'
 import playerState from '@/store/player/state'
+import playerAction from '@/store/player/action'
 import settingState from '@/store/setting/state'
 import { getList, setPlayMusicInfo, setMusicInfo, setPlayListId } from '@/core/player/playInfo'
 import { clearPlayedList, addPlayedList, removePlayedList } from '@/core/player/playedList'
@@ -53,35 +54,194 @@ const AUDIO_CONTENT_TYPES: Record<string, string> = {
   'audio/mp4': 'm4a',
   'audio/x-m4a': 'm4a',
   'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
   'audio/opus': 'opus',
   'audio/x-mpeg': 'mp3',
   'audio/x-ogg': 'ogg',
+  'application/octet-stream': '',
 }
 
+const KNOWN_AUDIO_FORMATS = ['mp3', 'flac', 'aac', 'm4a', 'ogg', 'wav', 'opus', 'mflac', 'mgg']
+
+// 加密文件格式黑名单（播放器无法播放）
 const ENCRYPTED_EXTENSIONS = new Set([
   'mflac', 'mflac0', 'mgg', 'mgg0', 'mgg1', 'ncm',
   'kgm', 'kgma', 'kgg', 'vpr', 'kwm', 'kwl', 'kwb',
-  'kwmv', 'kwac', 'kwring', 'kwshort',
+  'kwmv', 'kwac', 'kwring', 'kwshort'
 ])
 
-const validateAudioUrl = async (url: string): Promise<boolean> => {
+// 可播放文件格式白名单
+const PLAYABLE_EXTENSIONS = new Set([
+  'mp3', 'flac', 'ogg', 'aac', 'm4a', 'wav', 'opus', 'mpeg', 'wma'
+])
+
+const isEncryptedFormat = (ext: string): boolean => {
+  return ENCRYPTED_EXTENSIONS.has(ext.toLowerCase())
+}
+
+const isPlayableFormat = (ext: string): boolean => {
+  return PLAYABLE_EXTENSIONS.has(ext.toLowerCase())
+}
+
+const validateAudioUrl = async (
+  url: string,
+  requestedQuality?: LX.Quality,
+  musicInfo?: LX.Music.MusicInfo
+): Promise<{ valid: boolean; actualQuality?: string; actualSize?: number }> => {
+  // Bilibili 源跳过验证（只返回 192k，不做音质匹配）
+  if (musicInfo?.source === 'bilibili') {
+    console.log(`[URL验证] Bilibili 源，跳过验证`)
+    return { valid: true, actualQuality: '192k' }
+  }
+  
   try {
-    const resp = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': 'Mozilla/5.0' } })
-    if (!resp.ok) return false
-    const cl = resp.headers.get('content-length')
-    if (cl && parseInt(cl) === 0) return false
-    const ct = (resp.headers.get('content-type') || '').toLowerCase()
-    if (ct) {
-      const format = Object.keys(AUDIO_CONTENT_TYPES).find(t => ct.includes(t))
-      if (!format) return false
-      return true
+    console.log(`[URL验证] ========== 开始验证 ==========`)
+    console.log(`[URL验证] 请求音质: ${requestedQuality || '未指定'}`)
+    
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('HEAD请求超时')), 5000)
+    })
+    
+    const fetchPromise = fetch(url, { 
+      method: 'HEAD', 
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    })
+    
+    const resp = await Promise.race([fetchPromise, timeoutPromise])
+    
+    console.log(`[URL验证] HEAD请求: status=${resp.status}`)
+    
+    if (!resp.ok) {
+      console.log(`[URL验证] ❌ 状态码异常: ${resp.status}，URL无效`)
+      console.log(`[URL验证] ========== 验证结束: 无法播放 ==========`)
+      return { valid: false }
     }
-    const pathname = new URL(url).pathname.toLowerCase()
-    const ext = pathname.split('.').pop() || ''
-    if (ENCRYPTED_EXTENSIONS.has(ext)) return false
-    return true
-  } catch {
-    return true
+    
+    const cl = resp.headers.get('content-length')
+    const contentLength = cl ? parseInt(cl) : 0
+    const actualSizeMB = contentLength > 0 ? contentLength / (1024 * 1024) : 0
+    console.log(`[URL验证] content-length: ${cl} (${actualSizeMB.toFixed(2)}MB)`)
+    
+    if (cl && contentLength === 0) {
+      console.log(`[URL验证] ❌ 文件大小为0，URL无效`)
+      console.log(`[URL验证] ========== 验证结束: 无法播放 ==========`)
+      return { valid: false }
+    }
+    
+    const contentType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+    const contentTypeExt = AUDIO_CONTENT_TYPES[contentType] || ''
+    console.log(`[URL验证] content-type: ${contentType} -> ${contentTypeExt || '未知'}`)
+    
+    let realFileName = ''
+    const contentDisposition = resp.headers.get('content-disposition')
+    if (contentDisposition) {
+      const filenameMatch = contentDisposition.match(/filename[*]?=(?:UTF-8''|")?([^";\s]+)/i)
+      if (filenameMatch) {
+        realFileName = decodeURIComponent(filenameMatch[1].replace(/"/g, ''))
+      }
+    }
+    console.log(`[URL验证] Content-Disposition: ${contentDisposition || '无'}`)
+    console.log(`[URL验证] 真实文件名: ${realFileName || '无'}`)
+    
+    let urlExt = ''
+    
+    // 1. 优先使用Content-Disposition中的文件名扩展名（最准确）
+    if (realFileName) {
+      const realFileExt = realFileName.split('.').pop()?.toLowerCase() || ''
+      if (realFileExt) {
+        urlExt = realFileExt
+        console.log(`[URL验证] 扩展名来源: Content-Disposition -> ${urlExt}`)
+      }
+    }
+    
+    // 2. 如果Content-Disposition没有有效扩展名，使用URL扩展名
+    if (!urlExt && url) {
+      const urlWithoutQuery = url.split('?')[0]
+      const urlParts = urlWithoutQuery.split('.')
+      const urlExtCandidate = urlParts.length > 1 ? urlParts[urlParts.length - 1] : ''
+      if (urlExtCandidate) {
+        urlExt = urlExtCandidate.toLowerCase()
+        console.log(`[URL验证] 扩展名来源: URL路径 -> ${urlExt}`)
+      }
+    }
+    
+    // 3. 最后使用Content-Type
+    if (!urlExt && contentTypeExt) {
+      urlExt = contentTypeExt
+      console.log(`[URL验证] 扩展名来源: Content-Type -> ${urlExt}`)
+    }
+    
+    console.log(`[URL验证] 最终扩展名: ${urlExt || '未知'}`)
+    
+    // 最高优先级：加密格式黑名单检测
+    if (urlExt && isEncryptedFormat(urlExt)) {
+      console.log(`[URL验证] ❌ 检测到加密格式: ${urlExt} (黑名单)`)
+      console.log(`[URL验证] ========== 验证结束: 无法播放 ==========`)
+      return { valid: false }
+    }
+    
+    // 白名单检测：不在白名单中的格式也不播放
+    if (urlExt && !isPlayableFormat(urlExt)) {
+      console.log(`[URL验证] ❌ 格式不在白名单: ${urlExt}`)
+      console.log(`[URL验证] 白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)
+      console.log(`[URL验证] ========== 验证结束: 无法播放 ==========`)
+      return { valid: false }
+    }
+    
+    console.log(`[URL验证] ✅ 格式检测通过: ${urlExt}`)
+    
+    // 文件大小匹配机制
+    if (requestedQuality && musicInfo && actualSizeMB > 0) {
+      const qualitySizes = (musicInfo.meta as any)?._qualitys || {}
+      const expectedSizeStr = qualitySizes[requestedQuality]?.size
+      if (expectedSizeStr) {
+        const expectedSizeMB = typeof expectedSizeStr === 'string' 
+          ? parseFloat(expectedSizeStr) 
+          : expectedSizeStr / (1024 * 1024)
+        
+        const sizeDiff = Math.abs(actualSizeMB - expectedSizeMB)
+        const sizeRatio = actualSizeMB / expectedSizeMB
+        
+        if (sizeRatio < 0.8 || sizeRatio > 1.2) {
+          let closestQuality = requestedQuality
+          let smallestDiff = Infinity
+          for (const [q, info] of Object.entries(qualitySizes)) {
+            const qSizeStr = (info as any)?.size
+            if (!qSizeStr) continue
+            const qSizeMB = typeof qSizeStr === 'string' ? parseFloat(qSizeStr) : qSizeStr / (1024 * 1024)
+            const diff = Math.abs(actualSizeMB - qSizeMB)
+            if (diff < smallestDiff) {
+              smallestDiff = diff
+              closestQuality = q
+            }
+          }
+          return { valid: true, actualQuality: closestQuality, actualSize: actualSizeMB }
+        }
+      } else {
+        // 请求的音质不在列表中，用所有可用音质匹配
+        let closestQuality = requestedQuality
+        let smallestDiff = Infinity
+        for (const [q, info] of Object.entries(qualitySizes)) {
+          const qSizeStr = (info as any)?.size
+          if (!qSizeStr) continue
+          const qSizeMB = typeof qSizeStr === 'string' ? parseFloat(qSizeStr) : qSizeStr / (1024 * 1024)
+          const diff = Math.abs(actualSizeMB - qSizeMB)
+          if (diff < smallestDiff) {
+            smallestDiff = diff
+            closestQuality = q
+          }
+        }
+        if (closestQuality !== requestedQuality) {
+          return { valid: true, actualQuality: closestQuality, actualSize: actualSizeMB }
+        }
+      }
+    }
+    
+    console.log(`[URL验证] ========== 验证结束: 通过 ==========`)
+    return { valid: true, actualQuality: requestedQuality, actualSize: actualSizeMB }
+  } catch (e) {
+    console.log(`[URL验证] ⚠️ 请求异常，放行: ${e}`)
+    return { valid: true }
   }
 }
 
@@ -97,6 +257,15 @@ export const executeFailureStrategy = async (
   if (!triedUrls) triedUrls = new Set()
   const strategies = (settingState.setting['player.failureStrategy'] ?? []) as FailureStrategy[]
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  
+  // Bilibili 源：播放失败直接播放下一首
+  if (currentMusicInfo?.source === 'bilibili') {
+    console.log('[播放策略] Bilibili 源，直接播放下一首')
+    setStatusText('播放下一首...')
+    void playNext(true)
+    return null
+  }
+  
   const isOnline =
     currentMusicInfo &&
     'meta' in currentMusicInfo &&
@@ -150,7 +319,7 @@ export const executeFailureStrategy = async (
                 allowToggleSource: false,
               })
               if (url && !triedUrls!.has(url)) {
-                const isValid = await validateAudioUrl(url)
+                const { valid: isValid } = await validateAudioUrl(url)
                 if (!isValid) {
                   console.log('[播放策略] [切换平台]', source.source, 'URL不可播放，跳过')
                   triedUrls!.add(url)
@@ -159,6 +328,11 @@ export const executeFailureStrategy = async (
                 triedUrls!.add(url)
                 console.log('[播放策略] [切换平台] 成功! 平台:', source.source)
                 setStatusText(`切换到 ${source.source} 成功`)
+                // 更新实际播放源
+                if (playerState.playMusicInfo.musicInfo) {
+                  ;(playerState.playMusicInfo.musicInfo as any).source = source.source
+                  console.log(`[播放策略] 更新 source: ${source.source}`)
+                }
                 return { url, index: i }
               }
               if (url) {
@@ -181,7 +355,7 @@ export const executeFailureStrategy = async (
         }
         try {
           const onlineInfo = currentMusicInfo as LX.Music.MusicInfoOnline
-          const preferredQuality = settingState.setting['player.playQuality']
+          const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
           const availableQualities = Object.keys(onlineInfo.meta._qualitys ?? {}) as LX.Quality[]
           const sortedQualities = availableQualities
             .filter((q) => QUALITY_RANK.includes(q))
@@ -208,7 +382,7 @@ export const executeFailureStrategy = async (
                 allowToggleSource: false,
               })
               if (url && !triedUrls!.has(url)) {
-                const isValid = await validateAudioUrl(url)
+                const { valid: isValid } = await validateAudioUrl(url, quality, currentMusicInfo as LX.Music.MusicInfo)
                 if (!isValid) {
                   console.log(`[播放策略] [降低音质] ${quality} URL不可播放，跳过`)
                   triedUrls!.add(url)
@@ -258,8 +432,14 @@ export const executeFailureStrategy = async (
           })
           if (result.url) {
             triedUrls!.add(result.url)
-            console.log('[播放策略] [切换音源] 成功! 插件:', (result.musicInfo as any)?.source)
+            const resultSource = (result.musicInfo as any)?.source
+            console.log('[播放策略] [切换音源] 成功! 插件:', resultSource)
             setStatusText(`切换音源成功`)
+            // 更新实际播放源
+            if (resultSource && playerState.playMusicInfo.musicInfo) {
+              ;(playerState.playMusicInfo.musicInfo as any).source = resultSource
+              console.log(`[播放策略] 更新 source: ${resultSource}`)
+            }
             return { url: result.url, index: i }
           }
           console.log('[播放策略] [切换音源] 所有插件均失败，继续下一个策略')
@@ -341,6 +521,8 @@ const getMusicPlayUrl = async (
   isRefresh = false,
   isRetryed = false
 ): Promise<string | null> => {
+  console.log(`[getMusicPlayUrl] ========== 开始 ==========`)
+  console.log(`[getMusicPlayUrl] isRefresh: ${isRefresh}, isRetryed: ${isRetryed}`)
   // this.musicInfo.url = await getMusicPlayUrl(targetSong, type)
   setStatusText(global.i18n.t('player__getting_url'))
   addLoadTimeout()
@@ -380,6 +562,8 @@ const getMusicPlayUrl = async (
   // const type = getPlayType(settingState.setting['player.isPlayHighQuality'], musicInfo)
   let toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
 
+  console.log(`[getMusicPlayUrl] 调用 getMusicUrl, 偏好音质: ${playerState.playQuality}`)
+  
   return (
     toggleMusicInfo
       ? getMusicUrl({
@@ -399,22 +583,66 @@ const getMusicPlayUrl = async (
         },
       })
     })
-    .then((url) => {
-      if (global.lx.isPlayedStop || diffCurrentMusicInfo(musicInfo)) return null
+    .then(async (url) => {
+      console.log(`[getMusicPlayUrl] ========== .then() 执行 ==========`)
+      console.log(`[getMusicPlayUrl] 返回的 URL: ${url ? url.substring(0, 50) + '...' : 'null'}`)
+      console.log(`[getMusicPlayUrl] 当前 playQuality: ${playerState.playQuality}`)
+      
+      // 当 isRefresh=true (音质切换) 时，只检查歌曲是否切换，不检查播放状态
+      const hasMusicChanged = createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
+        musicInfo.id != playerState.playMusicInfo.musicInfo?.id
+      if (global.lx.isPlayedStop || (!isRefresh && hasMusicChanged)) {
+        console.log(`[getMusicPlayUrl] ❌ 播放已停止或歌曲已切换，返回 null`)
+        return null
+      }
+      if (!url) {
+        console.log(`[getMusicPlayUrl] ❌ URL 为空，返回 null`)
+        return null
+      }
 
+      console.log(`[音质验证] ========== URL验证 ==========`)
+      console.log(`[音质验证] 歌曲: ${currentMusicInfo.name}`)
+      console.log(`[音质验证] 偏好音质: ${playerState.playQuality}`)
+
+      const { valid: isValid, actualQuality, actualSize } = await validateAudioUrl(url, playerState.playQuality, currentMusicInfo as LX.Music.MusicInfo)
+      if (!isValid) {
+        console.log(`[音质验证] ❌ URL验证失败，触发降级策略`)
+        setStatusText('URL验证失败，尝试降级...')
+        const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, new Error('URL验证失败'))
+        return strategyResult?.url ?? null
+      }
+
+      if (actualQuality && actualQuality !== playerState.playQuality) {
+        console.log(`[音质验证] ⚠️ 音质不匹配! 请求 ${playerState.playQuality} 实际 ${actualQuality}`)
+        playerAction.setPlayQuality(actualQuality as LX.Quality)
+      }
+
+      console.log(`[音质验证] ✅ URL验证通过`)
       return url
     })
     .catch(async (err) => {
+      console.log(`[getMusicPlayUrl] ========== .catch() 执行 ==========`)
+      console.log(`[getMusicPlayUrl] 错误: ${err?.message || err}`)
+      
+      const hasMusicChanged = createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
+        musicInfo.id != playerState.playMusicInfo.musicInfo?.id
       if (
         global.lx.isPlayedStop ||
-        diffCurrentMusicInfo(musicInfo) ||
+        (!isRefresh && hasMusicChanged) ||
         err.message == requestMsg.cancelRequest
-      )
+      ) {
+        console.log(`[getMusicPlayUrl] ❌ 播放已停止或歌曲已切换，返回 null`)
         return null
+      }
 
-      if (err.message == requestMsg.tooManyRequests) return delayRetry(musicInfo, isRefresh)
+      if (err.message == requestMsg.tooManyRequests) {
+        console.log(`[getMusicPlayUrl] ⚠️ 请求频率超限，延迟重试`)
+        return delayRetry(musicInfo, isRefresh)
+      }
 
-      return executeFailureStrategy(musicInfo, isRefresh, err)
+      console.log(`[getMusicPlayUrl] 执行失败策略`)
+      const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, err)
+      return strategyResult?.url ?? null
     })
 }
 
@@ -422,15 +650,36 @@ export const setMusicUrl = (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   isRefresh?: boolean
 ) => {
+  console.log(`[setMusicUrl] ========== 开始 ==========`)
+  console.log(`[setMusicUrl] 歌曲: ${(musicInfo as any).name || '未知'}`)
+  console.log(`[setMusicUrl] isRefresh: ${isRefresh}`)
+  console.log(`[setMusicUrl] 当前偏好音质: ${playerState.playQuality}`)
+  
   // addLoadTimeout()
-  if (!diffCurrentMusicInfo(musicInfo)) return
+  if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
+    console.log(`[setMusicUrl] ❌ diffCurrentMusicInfo 返回 false，跳过`)
+    return
+  }
+  console.log(`[setMusicUrl] ✅ 开始获取 URL`)
+  
   if (cancelDelayRetry) cancelDelayRetry()
   global.lx.gettingUrlId = createGettingUrlId(musicInfo)
+  console.log(`[setMusicUrl] 调用 getMusicPlayUrl...`)
   void getMusicPlayUrl(musicInfo, isRefresh)
     .then((url) => {
-      if (!url) return
+      console.log(`[setMusicUrl] .then() 执行, URL: ${url ? url.substring(0, 50) + '...' : 'null'}`)
+      if (!url) {
+        console.log(`[setMusicUrl] ❌ URL 为空，不播放`)
+        return
+      }
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (musicInfo.id === currentMusicInfo?.id) {
+        console.log(`[播放] ========== 最终播放信息 ==========`)
+        console.log(`[播放] 歌曲: ${currentMusicInfo.name} - ${currentMusicInfo.singer}`)
+        console.log(`[播放] 实际播放音质: ${playerState.playQuality}`)
+        console.log(`[播放] URL: ${url ? url.substring(0, 80) + '...' : 'undefined'}`)
+        console.log(`[播放] ====================================`)
+        
         global.lx.gettingUrlId = ''
         clearLoadTimeout()
         setStatusText('')
@@ -563,6 +812,13 @@ export const handlePlay = async () => {
   global.lx.playerError = false
   global.lx.isPlayedStop &&= false
   resetRandomNextMusicInfo()
+
+  // 重置音质为全局默认（仅当前歌曲的音质切换不影响下一首）
+  const globalDefaultQuality = settingState.setting['player.playQuality']
+  if (playerState.playQuality !== globalDefaultQuality) {
+    console.log(`[切歌] 重置音质: ${playerState.playQuality} -> ${globalDefaultQuality}`)
+    playerAction.setPlayQuality(globalDefaultQuality)
+  }
 
   if (global.lx.restorePlayInfo) {
     void handleRestorePlay(global.lx.restorePlayInfo)

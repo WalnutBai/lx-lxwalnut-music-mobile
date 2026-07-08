@@ -6,6 +6,8 @@ import { zzcSign } from './utils/crypto'
 import dailyRec from './dailyRec'
 import { log } from '@/utils/log'
 import settingState from '@/store/setting/state'
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
+import { stringMd5 } from 'react-native-quick-md5'
 
 export default {
   _requestObj_tags: null,
@@ -255,6 +257,12 @@ export default {
     const { body, statusCode } = await requestObj_listDetail.promise
     log.info(`[TX SongList] getListDetailNew 响应`, { statusCode, bodyCode: body?.code, req0Code: body?.req_0?.code })
 
+    if (body?.code === 1000) {
+      log.info(`[TX SongList] getListDetailNew 检测到Cookie过期: body.code === 1000`)
+      if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+      throw new Error('QQ音乐Cookie已过期，请重新获取')
+    }
+
     if (!body || !body.req_0) {
       log.error(`[TX SongList] getListDetailNew 响应体无效`, { body: JSON.stringify(body)?.substring(0, 200) })
       return this.getListDetailNew(id, ++tryNum)
@@ -418,7 +426,6 @@ export default {
     log.info(`[TX SongList] getListDetail 获取到真实ID`, { id })
 
     if (id === '99') {
-      log.info(`[TX SongList] getListDetail 检测到猜你喜欢，使用特殊接口`)
       try {
         const cookie = settingState.setting['common.tx_cookie']
         const payload = {
@@ -430,23 +437,27 @@ export default {
           },
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-        
-        const { body } = await httpFetch(url, {
+
+        const { body, statusCode } = await httpFetch(url, {
           headers: {
             'Cookie': cookie || '',
           },
         }).promise
-        
-        const tracks = body?.req_0?.data?.tracks || []
-        log.info(`[TX SongList] getListDetail 猜你喜欢获取到tracks`, { count: tracks.length })
-        
-        if (tracks.length === 0) {
-          throw new Error('猜你喜欢返回歌曲列表为空')
+
+        if (body?.code === 1000 || body?.req_0?.code === 1000) {
+          if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+          throw new Error('QQ音乐Cookie已过期，请重新获取')
         }
-        
+
+        const tracks = body?.req_0?.data?.tracks || []
+
+        if (tracks.length === 0) {
+          if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+          throw new Error('QQ音乐Cookie已过期，请重新获取')
+        }
+
         const list = await this.filterListDetailNew(tracks)
-        log.info(`[TX SongList] getListDetail 猜你喜欢格式化完成`, { songCount: list.length })
-        
+
         return {
           list,
           page: 1,
@@ -462,17 +473,20 @@ export default {
           },
         }
       } catch (error) {
-        log.error(`[TX SongList] getListDetail 猜你喜欢获取失败`, { error: error.message })
+        if (error.message && (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))) {
+          throw error
+        }
         throw error
       }
     }
 
-    log.info(`[TX SongList] getListDetail 使用 musicu.fcg 接口`)
     try {
       const result = await this.getListDetailNew(id)
-      log.info(`[TX SongList] getListDetail 获取成功`, { songCount: result.list.length })
       return result
     } catch (error) {
+      if (error.message && (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))) {
+        throw error
+      }
       log.error(`[TX SongList] getListDetail 获取失败`, { error: error.message })
       return this.getListDetail(id, ++tryNum)
     }

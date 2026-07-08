@@ -90,10 +90,7 @@ export default {
         source: 'git',
       })
     } catch (error) {
-      console.error('[Gitcode] 搜索出错:', error)
-
       if (error.message.includes('ECONNREFUSED') || error.message.includes('ETIMEDOUT')) {
-        console.log(`[Gitcode] 网络错误，重试 ${retryNum + 1}/3`)
         return this.search(keyword, page, limit, retryNum + 1)
       }
 

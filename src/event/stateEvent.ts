@@ -100,6 +100,10 @@ export class StateEvent extends Event {
     this.emit('playTempPlayListChanged', tempPlayList)
   }
 
+  playQualityChanged(quality: LX.Quality) {
+    this.emit('playQualityChanged', quality)
+  }
+
   /**
    * 我的列表更新
    */

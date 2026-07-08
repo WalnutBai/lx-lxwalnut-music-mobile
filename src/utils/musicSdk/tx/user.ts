@@ -10,6 +10,8 @@ import { txLog } from '@/utils/txLog'
 import { zzcSign } from './utils/crypto'
 import { log as errorLog } from '@/utils/log'
 import getMusicInfo from './musicInfo'
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
+import { stringMd5 } from 'react-native-quick-md5'
 
 const TX_API_HOST = 'c.y.qq.com'
 const TX_MUSIC_U_FCG = 'https://u.y.qq.com/cgi-bin/musics.fcg'
@@ -91,6 +93,7 @@ export default {
       }
 
       if (body.code === 1000) {
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取');
       }
 
@@ -154,6 +157,7 @@ export default {
       txLog.debug('自建歌单响应:', JSON.stringify(body).substring(0, 500));
 
       if (body.code === 1000) {
+        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -613,6 +617,7 @@ export default {
     }
 
     if (body.code === 1000) {
+      if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
       throw new Error('QQ音乐Cookie已过期，请重新获取')
     }
 

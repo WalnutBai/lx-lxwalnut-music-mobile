@@ -9,6 +9,7 @@ import {
 import { langS2T, toNewMusicInfo, toOldMusicInfo } from '@/utils'
 import { assertApiSupport } from '@/utils/tools'
 import settingState from '@/store/setting/state'
+import playerState from '@/store/player/state'
 import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
@@ -414,7 +415,8 @@ export const QUALITY_RANK: readonly LX.Quality[] = ['master', 'atmos_plus', 'atm
 
 export const getPlayQuality = (
   preferredQuality: LX.Quality,
-  musicInfo: LX.Music.MusicInfoOnline
+  musicInfo: LX.Music.MusicInfoOnline,
+  silent = false
 ): LX.Quality => {
   const availableQualities = musicInfo.meta._qualitys;
 
@@ -429,12 +431,12 @@ export const getPlayQuality = (
   for (let i = searchIndex; i < QUALITY_RANK.length; i++) {
     const quality = QUALITY_RANK[i];
     if (availableQualities[quality]) {
-      console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`);
+      if (!silent) console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`);
       return quality;
     }
   }
 
-  console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`);
+  if (!silent) console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`);
   return '128k';
 }
 
@@ -492,7 +494,7 @@ export const getOnlineOtherSourceMusicUrl = async ({
       continue
     }
 
-    const preferredQuality = quality ?? settingState.setting['player.playQuality']
+    const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
     itemQuality = getPlayQuality(preferredQuality, musicInfo)
     userApiLog.info(`[换源播放]   用户偏好音质: ${preferredQuality}`)
     userApiLog.info(`[换源播放]   实际选择音质: ${itemQuality}`)
@@ -646,7 +648,7 @@ export const tryUserDefinedSourceToggle = async ({
   isFromCache: boolean
 }> => {
   const sourceList = getUserDefinedSourceList(musicInfo.source)
-  const preferredQuality = settingState.setting['player.playQuality']
+  const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
   const platformSdk = (musicSdk as any)[musicInfo.source]
   const originalApiSource = settingState.setting['common.apiSource']
 
@@ -781,7 +783,7 @@ export const handleGetOnlineMusicUrl = async ({
   userApiLog.info(`[在线播放]   vid: ${musicInfo.meta.vid || '(空)'}`)
   userApiLog.info(`[在线播放]   支持音质列表: ${JSON.stringify(Object.keys(musicInfo.meta._qualitys ?? {}))}`)
 
-  const preferredQuality = quality ?? settingState.setting['player.playQuality']
+  const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
   const targetQuality = getPlayQuality(preferredQuality, musicInfo)
   userApiLog.info(`[在线播放] 用户偏好音质: ${preferredQuality}`)
   userApiLog.info(`[在线播放] 实际选择音质: ${targetQuality}`)

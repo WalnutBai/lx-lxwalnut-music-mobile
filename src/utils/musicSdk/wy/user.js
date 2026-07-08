@@ -126,7 +126,6 @@ export default {
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getLikedSongList(uid, cookie, retryNum + 1);
       } else {
-        console.error('获取喜欢列表歌曲失败 (重试次数已达上限)', error);
         throw error;
       }
     }
@@ -341,7 +340,6 @@ export default {
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getSublist(limit, offset, retryNum + 1);
       } else {
-        console.error('获取关注歌手列表失败 (重试次数已达上限)', error);
         throw error;
       }
     }
@@ -367,7 +365,6 @@ export default {
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getSubAlbumList(limit, offset, retryNum + 1);
       } else {
-        console.error('获取收藏专辑列表失败 (重试次数已达上限)', error);
         throw error;
       }
     }

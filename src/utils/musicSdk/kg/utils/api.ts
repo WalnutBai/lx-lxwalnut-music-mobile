@@ -3,6 +3,7 @@ import { stringMd5 } from 'react-native-quick-md5';
 import { Buffer } from '@craftzdog/react-native-buffer';
 import { generateSidEdt, cryptoAesEncrypt, cryptoRSAEncrypt, cryptoAesDecrypt, rsaEncrypt2, playlistAesEncrypt, playlistAesDecrypt } from './crypto';
 import { formatPlayTime } from '@/utils/common';
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard';
 
 const KG_CONFIG = {
   appid: '1005',
@@ -598,6 +599,7 @@ export async function getUserPlaylists(
   const token = cookieObj.token || cookieObj.t || ''
 
   if (!userid || !token) {
+    markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
 
@@ -730,6 +732,7 @@ export async function subscribePlaylist(
   const token = cookieObj.token || cookieObj.t || ''
 
   if (!userid || !token) {
+    markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
 
@@ -816,6 +819,7 @@ export async function unsubscribePlaylist(
   const token = cookieObj.token || cookieObj.t || ''
 
   if (!userid || !token) {
+    markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
 
@@ -929,6 +933,7 @@ export async function removeSongsFromPlaylist(
   const token = cookieObj.token || cookieObj.t || ''
 
   if (!userid || !token) {
+    markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
 
@@ -1008,6 +1013,7 @@ export async function addSongToPlaylist(
   const token = cookieObj.token || cookieObj.t || ''
 
   if (!userid || !token) {
+    markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
 

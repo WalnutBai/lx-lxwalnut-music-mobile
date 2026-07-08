@@ -67,9 +67,7 @@ export const unGzipString = async (data: string, encoding?: Encoding) =>
   FileSystem.unGzipString(data, encoding)
 
 export const existsFile = async (path: string) => {
-  const result = await RNFS.exists(path)
-  console.log('existsFile', { path, result })
-  return result
+  return await RNFS.exists(path)
 }
 
 export const rename = async (path: string, name: string) => FileSystem.rename(path, name)

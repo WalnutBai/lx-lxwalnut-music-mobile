@@ -11,13 +11,12 @@ import { getDailyRecPlaylistsCache, setDailyRecPlaylistsCache, clearDailyRecPlay
 export default memo(({ onOpenDetail }: { onOpenDetail: (info: any) => void }) => {
   const [playlists, setPlaylists] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const cookie = useSettingValue('common.wy_cookie')
+  const cookie = useSettingValue('common.wy_cookie') as string
   const theme = useTheme()
 
   const loadPlaylists = useCallback((isRefresh = false) => {
     if (!cookie) {
       setLoading(false)
-      setPlaylists([])
       return
     }
 
@@ -32,8 +31,7 @@ export default memo(({ onOpenDetail }: { onOpenDetail: (info: any) => void }) =>
 
     setLoading(true)
     wyApi.getRecPlaylists(cookie).then(async list => {
-      const adaptedList =  list
-        // .filter(item => !item.name.includes('雷达'))
+      const adaptedList = list
         .map(item => ({
           id: item.id,
           name: item.name,

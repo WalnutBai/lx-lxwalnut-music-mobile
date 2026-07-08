@@ -9,7 +9,6 @@ import { MUSIC_TOGGLE_MODE } from '@/config/constant'
 import { updateSetting } from '@/core/common'
 import { useWySubscribedPlaylists, useWyUid } from '@/store/user/hook.ts'
 import userState from '@/store/user/state'
-import { useSettingValue } from '@/store/setting/hook'
 import { toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
@@ -22,13 +21,14 @@ import listState from '@/store/list/state'
 import {setWySubscribedPlaylists, removeWySubscribedPlaylist, updateWySubscribedPlaylist} from "@/store/user/action.ts"
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import PlaylistEditModal, { type PlaylistEditModalType } from './PlaylistEditModal'
+import { useSettingValue } from '@/store/setting/hook'
 import MusicInfoOnline = LX.Music.MusicInfoOnline;
 
 export default memo(() => {
   const playlists = useWySubscribedPlaylists()
   const uid = useWyUid()
   const [loading, setLoading] = useState(true)
-  const cookie = useSettingValue('common.wy_cookie')
+  const cookie = useSettingValue('common.wy_cookie') as string
   const theme = useTheme()
   const [selectedPlaylist, setSelectedPlaylist] = useState<ListInfoItem | null>(null)
   const [scrollToMusicInfo, setScrollToMusicInfo] = useState<MusicInfoOnline | null>(null)
@@ -212,13 +212,7 @@ export default memo(() => {
     }
   }, [])
 
-  if (!cookie) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <Text>请先设置网易云 Cookie</Text>
-      </View>
-    )
-  }
+  if (!cookie) return null
 
   const handleBack = useCallback(() => {
     setSelectedPlaylist(null)

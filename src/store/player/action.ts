@@ -125,4 +125,8 @@ export default {
   setLastLyric(lrc?: string) {
     state.lastLyric = lrc
   },
+  setPlayQuality(quality: LX.Quality) {
+    state.playQuality = quality
+    global.state_event.playQualityChanged(quality)
+  },
 }

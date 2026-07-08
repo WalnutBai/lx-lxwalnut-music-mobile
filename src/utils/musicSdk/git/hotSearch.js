@@ -52,13 +52,10 @@ export default {
 
       return result
     } catch (error) {
-      console.error('[Hotword] 获取热搜出错:', error)
-
       if (
         error.message &&
         (error.message.includes('ECONNREFUSED') || error.message.includes('ETIMEDOUT'))
       ) {
-        console.log(`[Hotword] 网络错误，重试 ${retryNum + 1}/3`)
         return this.getList(retryNum + 1)
       }
 

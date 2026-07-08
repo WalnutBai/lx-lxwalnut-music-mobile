@@ -8,6 +8,7 @@ import { stringMd5 } from 'react-native-quick-md5'
 import { formatPlayTime } from '../../index'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { signAndroidParams, getDeviceInfo, buildHeaders } from './utils/shared'
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 
 // Transform song to app format
 const transformSong = (item, index) => {
@@ -134,6 +135,8 @@ export default {
       log.info('[KG DailyRec] getRecommendSongs 响应', { statusCode, status: body?.status, error_code: body?.error_code })
 
       if (body?.status !== 1 && body?.error_code !== 0) {
+        const cookie = settingState.setting['common.kg_cookie']
+        if (cookie) markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
         throw new Error(`API错误: ${body?.error_code} ${body?.error || ''}`)
       }
 
@@ -189,6 +192,8 @@ export default {
       log.info('[KG DailyRec] getEverydayRecommend 响应', { statusCode, status: body?.status })
 
       if (body?.status !== 1 && body?.error_code !== 0) {
+        const cookie = settingState.setting['common.kg_cookie']
+        if (cookie) markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
         throw new Error(`API错误: ${body?.error_code} ${body?.error || ''}`)
       }
 
@@ -247,6 +252,8 @@ export default {
       log.info('[KG DailyRec] getNewSongs 响应', { statusCode, status: body?.status, error_code: body?.error_code })
 
       if (body?.status !== 1 && body?.error_code !== 0) {
+        const cookie = settingState.setting['common.kg_cookie']
+        if (cookie) markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
         throw new Error(`API错误: ${body?.error_code} ${body?.error || ''}`)
       }
 

@@ -84,3 +84,16 @@ export const useProgress = (autoUpdate = true) => {
 
   return value
 }
+
+export const usePlayQuality = () => {
+  const [value, update] = useState(state.playQuality)
+
+  useEffect(() => {
+    global.state_event.on('playQualityChanged', update)
+    return () => {
+      global.state_event.off('playQualityChanged', update)
+    }
+  }, [])
+
+  return value
+}

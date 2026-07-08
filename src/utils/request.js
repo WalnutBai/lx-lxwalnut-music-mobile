@@ -23,7 +23,6 @@ export const httpFetch = (url, options = { method: 'get' }) => {
   const requestObj = fetchData(url, options)
   return {
     promise: requestObj.request.catch((err) => {
-      console.log('出错', err.message)
       switch (err.message) {
         case 'socket hang up':
           return Promise.reject(new Error(requestMsg.unachievable))
@@ -115,7 +114,6 @@ const handleRequestData = async (
     headers.cookie = settingState.setting['common.wy_cookie']
   } else if (url.includes('y.qq.com')) {
     headers.cookie = settingState.setting['common.tx_cookie']
-    console.log('[TX] req:', options.method || 'get', url.substring(0, 80))
   }
   options.cache = cache
   
@@ -183,10 +181,6 @@ const handleRequestData = async (
     url,
   }
 
-  if (url.includes('y.qq.com')) {
-    console.log('[TX] req:', finalOptions.method, finalOptions.url.slice(0, 60))
-  }
-
   return finalOptions
 }
 
@@ -215,13 +209,6 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
     request: handleRequestData(url, options).then((processedOptions) => {
       const finalUrl = processedOptions.url || url
       delete processedOptions.url
-      console.log(`[HTTP] ${processedOptions.method || 'GET'} ${finalUrl}`)
-      if (processedOptions.body) {
-        const bodyPreview = typeof processedOptions.body === 'string' 
-          ? processedOptions.body.substring(0, 200) 
-          : JSON.stringify(processedOptions.body).substring(0, 200)
-        console.log(`[HTTP] Body: ${bodyPreview}`)
-      }
       return global
         .fetch(finalUrl, {
           ...processedOptions,
@@ -249,6 +236,9 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
             try {
               const parsedBody = JSON.parse(resp.body);
               if (parsedBody?.code === 301 && url.includes('music.163.com')) {
+                throw new Error('登录状态已过期');
+              }
+              if (parsedBody?.code === 1000 && url.includes('y.qq.com')) {
                 throw new Error('登录状态已过期');
               }
               resp.body = parsedBody;

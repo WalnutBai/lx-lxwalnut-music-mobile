@@ -42,7 +42,6 @@ export default memo(({ onOpenDetail }: Props) => {
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
   const t = useI18n()
-
   const loadPlaylists = useCallback(async (refresh = false) => {
     if (!refresh && playlists.length > 0) return
     setLoading(true)
@@ -52,7 +51,6 @@ export default memo(({ onOpenDetail }: Props) => {
         setPlaylists(result.songlists)
       }
     } catch (error) {
-      console.error('获取QQ推荐歌单失败:', error)
       toast(t('load_failed'), 'long')
     } finally {
       setLoading(false)

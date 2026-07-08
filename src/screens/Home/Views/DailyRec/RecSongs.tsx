@@ -4,7 +4,6 @@ import Text from '@/components/common/Text'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import wyApi from '@/utils/musicSdk/wy'
 import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
-import { useSettingValue } from '@/store/setting/hook'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { autoSaveDailyPlaylist, handlePlay } from './listAction'
@@ -21,6 +20,7 @@ import { getDailyRecSongsCache, setDailyRecSongsCache, clearDailyRecSongsCache }
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
+import { useSettingValue } from '@/store/setting/hook'
 
 
 import type { StylizedSelection } from './StylizedModal'
@@ -41,7 +41,7 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
   const listRef = useRef<OnlineListType>(null)
   const [isLoading, setIsLoading] = useState(true)
   const t = useI18n()
-  const cookie = useSettingValue('common.wy_cookie')
+  const cookie = useSettingValue('common.wy_cookie') as string
   const playerMusicInfo = usePlayerMusicInfo()
   const theme = useTheme()
   const [isAllSimilarSongsFetched, setIsAllSimilarSongsFetched] = useState(false)
@@ -69,10 +69,7 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
 
   useEffect(() => {
     if (!cookie) {
-      if (isLoading) {
-        toast('请先设置网易云 Cookie')
-        setIsLoading(false)
-      }
+      setIsLoading(false)
       listRef.current?.setList([], false)
       listRef.current?.setStatus('idle')
       return
@@ -245,11 +242,7 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
   }, [])
 
   const handleRefresh = useCallback(() => {
-    if (!cookie) {
-      toast('请先设置网易云 Cookie')
-      listRef.current?.setStatus('idle')
-      return
-    }
+    if (!cookie) return
     listRef.current?.setStatus('refreshing')
 
     if (isStylized && stylizedSelection) {

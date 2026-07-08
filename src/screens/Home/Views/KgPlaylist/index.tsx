@@ -8,11 +8,11 @@ import ListItem from './ListItem'
 import { getUserPlaylists, subscribePlaylist, unsubscribePlaylist } from '@/utils/musicSdk/kg/utils/api'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import Text from '@/components/common/Text'
 import { toast, confirmDialog } from '@/utils/tools'
 import SonglistDetail from '../../../SonglistDetail'
 import commonState from '@/store/common/state'
-import { useSettingValue } from '@/store/setting/hook'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Input from '@/components/common/Input'
@@ -36,7 +36,7 @@ type TabType = 'created' | 'collected'
 export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
-  const kgCookie = useSettingValue('common.kg_cookie')
+  const kgCookie = useSettingValue('common.kg_cookie') as string
   const [activeTab, setActiveTab] = useState<TabType>('created')
   const [createdPlaylists, setCreatedPlaylists] = useState<PlaylistInfo[]>([])
   const [collectedPlaylists, setCollectedPlaylists] = useState<PlaylistInfo[]>([])
@@ -93,7 +93,6 @@ export default memo(() => {
 
   const handleJumpPosition = useCallback(() => {
     let listId = playerState.playMusicInfo.listId
-    // 当 listId 为 temp 时，从临时列表元数据中获取真实 listId
     if (listId === LIST_IDS.TEMP) {
       listId = listState.tempListMeta.id
     }
@@ -189,10 +188,6 @@ export default memo(() => {
           confirmButtonText: '删除',
         }).then(async (confirmed) => {
           if (!confirmed) return
-          if (!kgCookie) {
-            toast('请先登录酷狗音乐，Cookie可能已失效')
-            return
-          }
           if (!item.listid) {
             toast('无法获取歌单信息')
             return
@@ -217,10 +212,6 @@ export default memo(() => {
     const name = newPlaylistName.trim()
     if (!name) {
       toast('歌单名不能为空')
-      return
-    }
-    if (!kgCookie) {
-      toast('请先登录酷狗音乐，Cookie可能已失效')
       return
     }
 
@@ -293,7 +284,7 @@ export default memo(() => {
             loading ? null : (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>
-                  {!kgCookie ? t('setting_basic_kg_cookie_placeholder') : playlists.length === 0 ? t('list_empty') : ''}
+                  {playlists.length === 0 ? t('list_empty') : ''}
                 </Text>
               </View>
             )
