@@ -11,6 +11,19 @@ import {
 import { showVersionModal } from '@/navigation'
 import { Navigation } from 'react-native-navigation'
 import { log } from '@/utils/log'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+
+const STORAGE_KEY_VERSION = 'debug_custom_version'
+
+export const loadCustomVersion = async () => {
+  try {
+    const customVersion = await AsyncStorage.getItem(STORAGE_KEY_VERSION)
+    if (customVersion && customVersion.trim()) {
+      versionActions.setVersionInfo({ version: customVersion.trim() })
+      console.log('[Version] 使用自定义版本号:', customVersion.trim())
+    }
+  } catch {}
+}
 
 export const showModal = () => {
   if (versionState.showModal) return

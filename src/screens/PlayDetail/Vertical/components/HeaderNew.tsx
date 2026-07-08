@@ -14,6 +14,7 @@ import Badge, { type BadgeType } from '@/components/common/Badge'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import { usePlayQuality, useStatusText } from '@/store/player/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import playerState from '@/store/player/state'
 
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
@@ -96,6 +97,8 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const { width: winWidth } = useWindowSize()
   const playQuality = usePlayQuality()
   const musicInfo = playerState.playMusicInfo.musicInfo
+  const isShowSource = useSettingValue('playDetail.isShowSource')
+  const isShowQuality = useSettingValue('playDetail.isShowQuality')
   const back = () => {
     void pop(commonState.componentIds[commonState.componentIds.length - 1]?.id!)
   }
@@ -146,10 +149,10 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
           </View>
         </View>
         <View style={[styles.rightArea, { width: sideAreaWidth, gap: iconGap }]}>
-          {hasSource && (
+          {hasSource && isShowSource && (
             <Text style={[styles.sourceLabel, { color: sourceColor }]}>{sourceLabel}</Text>
           )}
-          {hasQuality && (
+          {hasQuality && isShowQuality && (
             <TouchableOpacity onPress={showQuality}>
               <Badge type={qualityBadge.type} size={12} bold>{qualityBadge.text}</Badge>
             </TouchableOpacity>

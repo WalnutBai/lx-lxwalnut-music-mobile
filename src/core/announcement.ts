@@ -50,6 +50,7 @@ export const checkAnnouncement = async (silent = false) => {
     logger('获取到远程公告信息')
     logger('- 远程 ID:', announcementInfo?.announcementId)
     logger('- 标题:', announcementInfo?.title)
+    logger('- 完整 JSON:', JSON.stringify(announcementInfo, null, 2))
 
     // ID 为空、null、undefined、false 时，完全禁用公告，不做任何处理
     if (!announcementInfo || !announcementInfo.announcementId || announcementInfo.announcementId === 'false') {

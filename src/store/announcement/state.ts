@@ -2,13 +2,14 @@ export interface AnnouncementButton {
   text: string
   enabled: boolean
   url: string
+  action?: 'nextPage' | 'prevPage' | 'close'
 }
 
 export interface AnnouncementInfo {
   announcementId: string
   title: string
-  content: string
-  image?: string
+  content: string | string[]
+  image?: string | string[] | (string | string[])[]
   buttons: AnnouncementButton[]
 }
 

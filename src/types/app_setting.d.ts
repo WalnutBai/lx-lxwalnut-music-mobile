@@ -308,6 +308,16 @@ declare global {
       'playDetail.isCoverSpin': boolean
 
       /**
+       * 播放详情页-是否显示实际播放平台
+       */
+      'playDetail.isShowSource': boolean
+
+      /**
+       * 播放详情页-是否显示实际播放音质
+       */
+      'playDetail.isShowQuality': boolean
+
+      /**
        * 播放详情页-新UI样式
        */
       'playDetail.style.newUI': boolean

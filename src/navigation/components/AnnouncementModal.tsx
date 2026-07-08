@@ -11,6 +11,18 @@ import { useAnnouncementInfo } from '@/store/announcement/hook'
 import ModalContent from './ModalContent'
 import { hideModal, dismissAnnouncement } from '@/core/announcement'
 import announcementActions from '@/store/announcement/action'
+import announcementImages from '@/resources/images/announcement'
+
+const resolveImageSource = (url: string) => {
+  if (url.startsWith('local://')) {
+    const fileName = url.slice(8)
+    const localImage = announcementImages[fileName]
+    if (localImage) return localImage
+    console.warn(`[Announcement] Local image not found: ${fileName}`)
+    return null
+  }
+  return { uri: url }
+}
 
 const VideoPlayer = ({ url }: { url: string }) => {
   const videoRef = useRef<VideoRef>(null)
@@ -163,20 +175,27 @@ const MarkdownText = ({ content }: { content: string }) => {
         continue
       }
 
-      // 图片: ![alt](url)
-      const imageMatch = line.match(/^!\[(.*?)\]\((.*?)\)$/)
+      // 图片: ![alt](url) 或 ![alt][size](url)
+      const imageMatch = line.match(/^!\[(.*?)\](?:\[(\d+)\])?\((.*?)\)$/)
       if (imageMatch) {
-        const [, alt, url] = imageMatch
+        const [, alt, sizeStr, url] = imageMatch
         if (url && url.trim() !== '') {
-          result.push(
-            <Image
-              key={`img-${i}`}
-              source={{ uri: url }}
-              style={styles.markdownImage}
-              resizeMode="contain"
-              accessibilityLabel={alt}
-            />
-          )
+          const imageSource = resolveImageSource(url)
+          if (imageSource) {
+            const size = sizeStr ? parseInt(sizeStr, 10) : 100
+            const imageStyle = size !== 100
+              ? { width: `${size}%` as any, height: 150 * (size / 100), alignSelf: 'center' as const, borderRadius: 4 }
+              : styles.markdownImage
+            result.push(
+              <Image
+                key={`img-${i}`}
+                source={imageSource}
+                style={imageStyle}
+                resizeMode="contain"
+                accessibilityLabel={alt}
+              />
+            )
+          }
         }
         i++
         continue
@@ -188,13 +207,17 @@ const MarkdownText = ({ content }: { content: string }) => {
         result.push(<Text key={i} style={[styles.markdownH2, { color: theme['c-font'] }]}>{line.slice(3)}</Text>)
       } else if (line.startsWith('### ')) {
         result.push(<Text key={i} style={[styles.markdownH3, { color: theme['c-font'] }]}>{line.slice(4)}</Text>)
-      } else if (line.startsWith('- ') || line.startsWith('* ')) {
-        const content = line.slice(2)
+      } else if (line.match(/^(\s*)[-*]\s/)) {
+        const indent = line.match(/^(\s*)/)?.[0].length ?? 0
+        const content = line.replace(/^\s*[-*]\s/, '')
         const parsed = parseInlineMarkdown(content, theme)
-        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'] }]}>• {parsed}</Text>)
-      } else if (line.match(/^\d+\.\s/)) {
-        const parsed = parseInlineMarkdown(line, theme)
-        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'] }]}>{parsed}</Text>)
+        const paddingLeft = 10 + Math.floor(indent / 2) * 12
+        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>• {parsed}</Text>)
+      } else if (line.match(/^\s*\d+\.\s/)) {
+        const indent = line.match(/^(\s*)/)?.[0].length ?? 0
+        const parsed = parseInlineMarkdown(line.trim(), theme)
+        const paddingLeft = 10 + Math.floor(indent / 2) * 12
+        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>{parsed}</Text>)
       } else if (line.startsWith('> ')) {
         result.push(<Text key={i} style={[styles.markdownQuote, { color: theme['c-font-label'] }]}>{line.slice(2)}</Text>)
       } else if (line.startsWith('---') || line.startsWith('***')) {
@@ -218,14 +241,29 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const { announcementInfo } = useAnnouncementInfo()
   const [isVisible, setIsVisible] = useState(true)
+  const [currentPage, setCurrentPage] = useState(0)
 
   useEffect(() => {
     return () => {
-      // 组件卸载时：保存 ID 并重置 showModal 状态
       dismissAnnouncement()
       announcementActions.setShowModal(false)
     }
   }, [])
+
+  const pages = useMemo(() => {
+    if (!announcementInfo) return []
+    if (Array.isArray(announcementInfo.content)) return announcementInfo.content
+    return [announcementInfo.content]
+  }, [announcementInfo])
+
+  const images = useMemo(() => {
+    if (!announcementInfo?.image) return []
+    if (Array.isArray(announcementInfo.image)) return announcementInfo.image
+    return [announcementInfo.image]
+  }, [announcementInfo])
+
+  const totalPages = pages.length
+  const isMultiPage = totalPages > 1
 
   const enabledButtons = useMemo(() => {
     if (!announcementInfo?.buttons) return []
@@ -233,7 +271,6 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
   }, [announcementInfo])
 
   const handleClose = async () => {
-    // 先保存 ID，再隐藏内容，最后关闭弹窗
     await dismissAnnouncement()
     setIsVisible(false)
     setTimeout(() => {
@@ -241,16 +278,24 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
     }, 100)
   }
 
-  const handleButtonPress = (url: string) => {
-    if (url && url.trim() !== '') {
-      // 有链接：打开链接
-      void openUrl(url)
+  const handleButtonPress = (btn: { text: string; url: string; action?: string }) => {
+    if (btn.action === 'nextPage' && currentPage < totalPages - 1) {
+      setCurrentPage(currentPage + 1)
+      return
     }
-    // 无论是否有链接，都关闭弹窗
+    if (btn.action === 'prevPage' && currentPage > 0) {
+      setCurrentPage(currentPage - 1)
+      return
+    }
+    if (btn.url && btn.url.trim() !== '') {
+      void openUrl(btn.url)
+    }
     void handleClose()
   }
 
   if (!announcementInfo || !isVisible) return null
+
+  const currentContent = pages[currentPage] || ''
 
   return (
     <ModalContent>
@@ -258,16 +303,33 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
         <Text style={[styles.title, { color: theme['c-font'] }]}>
           {announcementInfo.title}
         </Text>
-        {announcementInfo.image ? (
-          <Image
-            source={{ uri: announcementInfo.image }}
-            style={styles.image}
-            resizeMode="contain"
-          />
-        ) : null}
+        {(() => {
+          const img = images[currentPage]
+          if (!img) return null
+          const imgList = Array.isArray(img) ? img : [img]
+          return imgList.map((url, idx) => {
+            if (!url || url.trim() === '') return null
+            const imageSource = resolveImageSource(url)
+            return imageSource ? (
+              <Image
+                key={idx}
+                source={imageSource}
+                style={styles.image}
+                resizeMode="contain"
+              />
+            ) : null
+          })
+        })()}
         <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
-          <MarkdownText content={announcementInfo.content} />
+          <MarkdownText content={currentContent} />
         </ScrollView>
+        {isMultiPage ? (
+          <View style={styles.pageIndicator}>
+            <Text style={[styles.pageText, { color: theme['c-font-label'] }]}>
+              {currentPage + 1} / {totalPages}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.btns}>
         {enabledButtons.length > 0 ? (
@@ -275,8 +337,14 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
             {enabledButtons.map((btn, index) => (
               <TouchableOpacity
                 key={index}
-                style={[styles.actionBtn, { backgroundColor: theme['c-button-background'] }]}
-                onPress={() => handleButtonPress(btn.url)}
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: theme['c-button-background'] },
+                  btn.action === 'prevPage' && currentPage === 0 && styles.disabledBtn,
+                  btn.action === 'nextPage' && currentPage === totalPages - 1 && styles.disabledBtn,
+                ]}
+                onPress={() => handleButtonPress(btn)}
+                disabled={(btn.action === 'prevPage' && currentPage === 0) || (btn.action === 'nextPage' && currentPage === totalPages - 1)}
               >
                 <Text color={theme['c-button-font']}>{btn.text}</Text>
               </TouchableOpacity>
@@ -422,6 +490,17 @@ const styles = createStyle({
   },
   copyBtnText: {
     fontSize: 11,
+  },
+  pageIndicator: {
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  pageText: {
+    fontSize: 12,
+  },
+  disabledBtn: {
+    opacity: 0.4,
   },
 })
 

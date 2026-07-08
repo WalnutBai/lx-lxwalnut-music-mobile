@@ -10,6 +10,8 @@ import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
 import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
 import SettingCoverSpin from "@/screens/PlayDetail/components/SettingPopup/settings/SettingCoverSpin.tsx";
+import SettingShowSource from './settings/SettingShowSource';
+import SettingShowQuality from './settings/SettingShowQuality';
 import SettingCoverSize from './settings/SettingCoverSize'
 
 export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
@@ -50,6 +52,8 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
           <SettingLrcAlign />
           <SettingMiniLyricAlign />
           <SettingCoverSpin />
+          <SettingShowSource />
+          <SettingShowQuality />
         </View>
       </ScrollView>
     </Popup>

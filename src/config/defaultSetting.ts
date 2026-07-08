@@ -112,6 +112,8 @@ const defaultSetting: LX.AppSetting = {
   'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
 
   'playDetail.isCoverSpin': true,
+  'playDetail.isShowSource': true,
+  'playDetail.isShowQuality': true,
   'playDetail.style.newUI': true,
   'playDetail.style.align': 'center',
   'playDetail.style.miniLyricAlign': 'center',

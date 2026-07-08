@@ -11,27 +11,40 @@ export const DEBUG_MODE = true
 const TEST_MODE = true
 
 const testAnnouncementData = {
-  announcementId: '152131',
-  title: '🎉 公告功能测试',
-  content: '## 功能说明\n\n这是一个 **本地测试** 公告，用于验证所有 Markdown 功能。\n\n### 文字样式\n\n- **粗体文本**\n- *斜体文本*\n- `行内代码`\n- <color=#FF0000>红色字体</color>\n- <color=#00FF00>绿色字体</color>\n- <color=#0000FF>蓝色字体</color>\n\n---\n\n### 链接测试\n\n点击这里访问 [GitHub 仓库](https://github.com/WalnutBai/lx-lxwalnut-music-mobile)\n\n---\n\n### 图片测试\n\n![React Native Logo](https://reactnative.dev/img/header_logo.svg)\n\n---\n\n### 视频测试\n\n[video](https://tools.mgtv100.com/short/djVWP63oNk)\n\n---\n\n### 代码块测试\n\n```javascript\nconst greeting = "Hello, LX Music!";\nconsole.log(greeting);\n```\n\n---\n\n> 测试所有样式是否正常显示！',
-  image: '',
+  announcementId: '1',
+  title: '🎉 更新说明',
+  content: [
+    '## 优化\n\n1. 完全重构音源测试功能，测试准确率提升至90%以上\n2. 音源测试页面新增更详细信息展示\n\n![音源测试][200](local://file-20260708222932251.png)',
+    '## 功能提醒\n\n1. 现在的侧边栏支持分组显示了\n\n![侧边栏分组](local://file-20260708232314968.png)\n\n    开关在设置界面\n\n![设置开关][90](local://file-20260708232224175.png)',
+    '## 新增\n\n1. 播放界面展示当前实际播放音源平台\n2. 播放界面展示当前实际播放音质\n\n![播放界面][90](local://file-20260708222550999.png)\n\n    - 对应控制开关放置于播放器设置内，可自由开启/关闭\n3. 播放设置新增音质搜索展示功能\n\n    - 提示：页面显示的最高音质仅代表音源存在该规格，不保证可正常播放',
+    '## 常见问题\n\n**问:** 为什么 QQ 猜你喜欢歌单或者部分歌单显示加载失败或者到底了？\n\n**答:** Cookie 到期了，重新登录即可。',
+  ],
+  image: [
+    '',
+    '',
+    '',
+    '',
+  ],
   buttons: [
     {
-      text: '网盘下载',
+      text: '上一页',
       enabled: true,
-      url: 'https://1813811951.share.123pan.cn/123pan/XINlVv-II4TH'
+      url: '',
+      action: 'prevPage',
     },
     {
-      text: '帮助文档',
+      text: '下一页',
       enabled: true,
-      url: 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile/blob/master/README.md'
+      url: '',
+      action: 'nextPage',
     },
     {
       text: '关闭',
       enabled: true,
-      url: ''
-    }
-  ]
+      url: '',
+      action: 'close',
+    },
+  ],
 }
 // ===== 测试模式结束 =====
 

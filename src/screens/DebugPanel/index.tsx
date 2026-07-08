@@ -1,5 +1,5 @@
-import { memo, useState, useEffect } from 'react'
-import { View, Text, Switch, StyleSheet } from 'react-native'
+import { memo, useState, useEffect, useCallback } from 'react'
+import { View, Text, Switch, StyleSheet, TextInput, TouchableOpacity, Alert } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTheme } from '@/store/theme/hook'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
@@ -9,8 +9,15 @@ import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
 import StatusBar from '@/components/common/StatusBar'
 import { getLogFilter, setLogFilter } from '@/utils/debugLog'
+import { saveLocalAnnouncementId, getLocalAnnouncementId } from '@/utils/data'
+import announcementActions from '@/store/announcement/action'
+import { recheckAnnouncement } from '@/core/announcement'
+import { checkUpdate } from '@/core/version'
+import { useVersionInfo } from '@/store/version/hook'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
+const STORAGE_KEY_VERSION = 'debug_custom_version'
+const STORAGE_KEY_ANNOUNCEMENT_ID = 'debug_custom_announcement_id'
 
 interface LogToggle {
   key: string
@@ -35,12 +42,24 @@ const loadToggles = async (): Promise<Record<string, boolean>> => {
 const DebugPanel = memo(() => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
+  const versionInfo = useVersionInfo()
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const [loaded, setLoaded] = useState(false)
+  const [customVersion, setCustomVersion] = useState('')
+  const [customAnnouncementId, setCustomAnnouncementId] = useState('')
+  const [currentLocalId, setCurrentLocalId] = useState<string | null>(null)
 
   useEffect(() => {
-    loadToggles().then(saved => {
-      setToggles(saved)
+    Promise.all([
+      loadToggles(),
+      AsyncStorage.getItem(STORAGE_KEY_VERSION),
+      AsyncStorage.getItem(STORAGE_KEY_ANNOUNCEMENT_ID),
+      getLocalAnnouncementId(),
+    ]).then(([savedToggles, savedVersion, savedAnnouncementId, localId]) => {
+      setToggles(savedToggles)
+      setCustomVersion(savedVersion || '')
+      setCustomAnnouncementId(savedAnnouncementId || '')
+      setCurrentLocalId(localId)
       setLoaded(true)
     })
   }, [])
@@ -54,6 +73,43 @@ const DebugPanel = memo(() => {
     setLogFilter(key, value)
     setToggles(newToggles)
   }
+
+  const handleSaveVersion = useCallback(async () => {
+    if (customVersion.trim()) {
+      await AsyncStorage.setItem(STORAGE_KEY_VERSION, customVersion.trim())
+      Alert.alert('已保存', `自定义版本号: ${customVersion.trim()}\n重启 App 后生效`)
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEY_VERSION)
+      Alert.alert('已清除', '自定义版本号已清除，重启 App 后恢复默认')
+    }
+  }, [customVersion])
+
+  const handleRecheckVersion = useCallback(async () => {
+    await checkUpdate(false)
+  }, [])
+
+  const handleSaveAnnouncementId = useCallback(async () => {
+    const id = customAnnouncementId.trim()
+    if (id) {
+      await AsyncStorage.setItem(STORAGE_KEY_ANNOUNCEMENT_ID, id)
+      saveLocalAnnouncementId(id)
+      announcementActions.setLocalAnnouncementId(id)
+      setCurrentLocalId(id)
+      Alert.alert('已保存', `本地公告 ID: ${id}\n现在可以重新检查公告`)
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEY_ANNOUNCEMENT_ID)
+      saveLocalAnnouncementId(null)
+      announcementActions.setLocalAnnouncementId(null)
+      setCurrentLocalId(null)
+      Alert.alert('已清除', '本地公告 ID 已清除')
+    }
+  }, [customAnnouncementId])
+
+  const handleRecheckAnnouncement = useCallback(async () => {
+    await recheckAnnouncement()
+    const id = await getLocalAnnouncementId()
+    setCurrentLocalId(id)
+  }, [])
 
   if (!loaded) return null
 
@@ -83,6 +139,47 @@ const DebugPanel = memo(() => {
               />
             </View>
           ))}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>版本号伪装</Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>自定义版本号（重启后生效）</Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={[styles.input, { color: theme['c-font'], backgroundColor: theme['c-content-background'], borderColor: theme['c-divider'] }]}
+              value={customVersion}
+              onChangeText={setCustomVersion}
+              placeholder="例如: 25.01.01"
+              placeholderTextColor={theme['c-font-label']}
+            />
+            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]} onPress={handleSaveVersion}>
+              <Text style={styles.saveBtnText}>保存</Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={handleRecheckVersion}>
+            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>重新检测版本</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>公告 ID 调试</Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>当前本地公告 ID: {currentLocalId || '无'}</Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>自定义本地公告 ID（用于触发公告弹窗）</Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={[styles.input, { color: theme['c-font'], backgroundColor: theme['c-content-background'], borderColor: theme['c-divider'] }]}
+              value={customAnnouncementId}
+              onChangeText={setCustomAnnouncementId}
+              placeholder="输入 ID 后点保存"
+              placeholderTextColor={theme['c-font-label']}
+            />
+            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]} onPress={handleSaveAnnouncementId}>
+              <Text style={styles.saveBtnText}>保存</Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={handleRecheckAnnouncement}>
+            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>重新检查公告</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </View>
@@ -114,4 +211,31 @@ const styles = StyleSheet.create({
   toggleInfo: { flex: 1, marginRight: scaleSizeW(12) },
   toggleLabel: { fontSize: scaleSizeW(16), marginBottom: scaleSizeH(2) },
   toggleDescription: { fontSize: scaleSizeW(12) },
+  inputLabel: { fontSize: scaleSizeW(12), marginBottom: scaleSizeH(4) },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: scaleSizeH(8),
+  },
+  input: {
+    flex: 1,
+    height: scaleSizeH(40),
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: scaleSizeW(10),
+    fontSize: scaleSizeW(14),
+    marginRight: scaleSizeW(8),
+  },
+  saveBtn: {
+    paddingHorizontal: scaleSizeW(16),
+    paddingVertical: scaleSizeH(10),
+    borderRadius: 4,
+  },
+  saveBtnText: { color: '#fff', fontSize: scaleSizeW(14) },
+  recheckBtn: {
+    paddingVertical: scaleSizeH(10),
+    borderRadius: 4,
+    alignItems: 'center',
+  },
+  recheckBtnText: { fontSize: scaleSizeW(14) },
 })

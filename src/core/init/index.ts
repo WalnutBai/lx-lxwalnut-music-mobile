@@ -13,6 +13,7 @@ import { setApiSource } from '@/core/apiSource'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
+import { loadCustomVersion } from '@/core/version'
 import { checkAnnouncement } from '@/core/announcement'
 import { bootLog } from '@/utils/bootLog'
 import { cheatTip } from '@/utils/tools'
@@ -38,9 +39,9 @@ const handlePushedHomeScreen = async () => {
     bootLog('Sync service started with a delay.');
   }, 3000)
   if (settingState.setting['version.autoCheckUpdate']) {
-    void checkUpdate(false)
+    void loadCustomVersion().then(() => checkUpdate(false))
   } else {
-    void checkUpdate(true)
+    void loadCustomVersion().then(() => checkUpdate(true))
   }
   // 延迟检查公告，确保导航已就绪
   setTimeout(() => {

@@ -20,6 +20,18 @@ import {
 } from '@/store/version/hook'
 import ModalContent from './ModalContent'
 import { checkUpdate, downloadUpdate, hideModal, setIgnoreVersion } from '@/core/version'
+import announcementImages from '@/resources/images/announcement'
+
+const resolveImageSource = (url: string) => {
+  if (url.startsWith('local://')) {
+    const fileName = url.slice(8)
+    const localImage = announcementImages[fileName]
+    if (localImage) return localImage
+    console.warn(`[VersionModal] Local image not found: ${fileName}`)
+    return null
+  }
+  return { uri: url }
+}
 
 const VideoPlayer = ({ url }: { url: string }) => {
   const videoRef = useRef<VideoRef>(null)
@@ -172,20 +184,27 @@ const MarkdownText = ({ content }: { content: string }) => {
         continue
       }
 
-      // 图片: ![alt](url)
-      const imageMatch = line.match(/^!\[(.*?)\]\((.*?)\)$/)
+      // 图片: ![alt](url) 或 ![alt][size](url)
+      const imageMatch = line.match(/^!\[(.*?)\](?:\[(\d+)\])?\((.*?)\)$/)
       if (imageMatch) {
-        const [, alt, url] = imageMatch
+        const [, alt, sizeStr, url] = imageMatch
         if (url && url.trim() !== '') {
-          result.push(
-            <Image
-              key={`img-${i}`}
-              source={{ uri: url }}
-              style={styles.markdownImage}
-              resizeMode="contain"
-              accessibilityLabel={alt}
-            />
-          )
+          const imageSource = resolveImageSource(url)
+          if (imageSource) {
+            const size = sizeStr ? parseInt(sizeStr, 10) : 100
+            const imageStyle = size !== 100
+              ? { width: `${size}%` as any, height: 150 * (size / 100), alignSelf: 'center' as const, borderRadius: 4 }
+              : styles.markdownImage
+            result.push(
+              <Image
+                key={`img-${i}`}
+                source={imageSource}
+                style={imageStyle}
+                resizeMode="contain"
+                accessibilityLabel={alt}
+              />
+            )
+          }
         }
         i++
         continue
@@ -197,13 +216,17 @@ const MarkdownText = ({ content }: { content: string }) => {
         result.push(<Text key={i} style={[styles.markdownH2, { color: theme['c-font'] }]}>{line.slice(3)}</Text>)
       } else if (line.startsWith('### ')) {
         result.push(<Text key={i} style={[styles.markdownH3, { color: theme['c-font'] }]}>{line.slice(4)}</Text>)
-      } else if (line.startsWith('- ') || line.startsWith('* ')) {
-        const content = line.slice(2)
+      } else if (line.match(/^(\s*)[-*]\s/)) {
+        const indent = line.match(/^(\s*)/)?.[0].length ?? 0
+        const content = line.replace(/^\s*[-*]\s/, '')
         const parsed = parseInlineMarkdown(content, theme)
-        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'] }]}>• {parsed}</Text>)
-      } else if (line.match(/^\d+\.\s/)) {
-        const parsed = parseInlineMarkdown(line, theme)
-        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'] }]}>{parsed}</Text>)
+        const paddingLeft = 10 + Math.floor(indent / 2) * 12
+        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>• {parsed}</Text>)
+      } else if (line.match(/^\s*\d+\.\s/)) {
+        const indent = line.match(/^(\s*)/)?.[0].length ?? 0
+        const parsed = parseInlineMarkdown(line.trim(), theme)
+        const paddingLeft = 10 + Math.floor(indent / 2) * 12
+        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>{parsed}</Text>)
       } else if (line.startsWith('> ')) {
         result.push(<Text key={i} style={[styles.markdownQuote, { color: theme['c-font-label'] }]}>{line.slice(2)}</Text>)
       } else if (line.startsWith('---') || line.startsWith('***')) {
@@ -236,17 +259,17 @@ const VersionItem = ({ version, desc }: VersionInfo) => {
 }
 
 const Content = memo(
-  ({ title, newVersionInfo }: { title: string; newVersionInfo: VersionInfo | null }) => {
+  ({ title, newVersionInfo, currentVersion }: { title: string; newVersionInfo: VersionInfo | null; currentVersion: string }) => {
     const t = useI18n()
 
     const history = useMemo(() => {
       if (!newVersionInfo?.history) return []
       let arr = []
       for (const ver of newVersionInfo?.history) {
-        if (compareVer(currentVer, ver.version) < 0) arr.push(ver)
+        if (compareVer(currentVersion, ver.version) < 0) arr.push(ver)
       }
       return arr
-    }, [newVersionInfo])
+    }, [newVersionInfo, currentVersion])
 
     return (
       <View style={styles.main}>
@@ -258,7 +281,7 @@ const Content = memo(
           </Text>
           <Text style={styles.label}>
             {t('version_label_current_ver')}
-            {currentVer}
+            {currentVersion}
           </Text>
           {newVersionInfo?.desc ? (
             <View>
@@ -284,7 +307,6 @@ const Content = memo(
   }
 )
 
-const currentVer = process.versions.app
 const VersionModal = ({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const t = useI18n()
@@ -414,7 +436,7 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
 
   return (
     <ModalContent>
-      <Content title={title} newVersionInfo={versionInfo.newVersion} />
+      <Content title={title} newVersionInfo={versionInfo.newVersion} currentVersion={versionInfo.version} />
       {tip.length ? (
         <Text style={styles.tip} color={theme['c-primary-font']}>
           {tip}

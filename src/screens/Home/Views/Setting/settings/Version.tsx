@@ -10,12 +10,14 @@ import { useI18n } from '@/lang'
 import { useVersionDownloadProgressUpdated, useVersionInfo } from '@/store/version/hook'
 import Text from '@/components/common/Text'
 import { checkUpdate, showModal } from '@/core/version'
+import { showAnnouncementModal } from '@/navigation/utils'
 import IsAutoCheckUpdate from "@/screens/Home/Views/Setting/settings/Version/IsAutoCheckUpdate.tsx";
 
 const currentVer = process.versions.app
 export default memo(() => {
   const t = useI18n()
   const versionInfo = useVersionInfo()
+  const displayVersion = versionInfo.version || currentVer
   // const versionStatus = useVrsionUpdateStatus()
   const [title, setTitle] = useState('')
   const [tip, setTip] = useState('')
@@ -78,13 +80,14 @@ export default memo(() => {
           </Text>
           <Text size={14}>
             {t('version_label_current_ver')}
-            {currentVer}
+            {displayVersion}
           </Text>
           {tip ? <Text size={14}>{tip}</Text> : null}
         </View>
         <View style={styles.btn}>
           <Button onPress={handleOpenVersionModal}>{t('setting_version_show_ver_modal')}</Button>
           <Button onPress={checkUpdate}>{t('version_btn_check_update')}</Button>
+          <Button onPress={showAnnouncementModal}>{t('version_btn_announcement')}</Button>
         </View>
 
         <IsAutoCheckUpdate />
