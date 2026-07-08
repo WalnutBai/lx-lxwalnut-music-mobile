@@ -13,6 +13,7 @@ import artist from './artist'
 import album from './album'
 import user from './user'
 import {resolveQualityAlias} from "@/utils/musicSdk/utils";
+import { getLogFilter } from '@/utils/debugLog'
 
 const wy = {
   // tipSearch,
@@ -27,7 +28,9 @@ const wy = {
   user,
   cookie: apiCookie,
   getMusicUrl(songInfo, type) {
-    console.log('[LX Music SDK] Requested quality:', type);
+    if (getLogFilter('player_quality')) {
+      console.log('[LX Music SDK] Requested quality:', type);
+    }
     const qualityToRequest = resolveQualityAlias('wy', type);
     return apis('wy').getMusicUrl(songInfo, qualityToRequest);
   },

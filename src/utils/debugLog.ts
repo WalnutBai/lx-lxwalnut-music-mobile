@@ -10,8 +10,8 @@ const logFilters: Record<string, boolean> = {
 
 const TAG_PATTERNS: Record<string, string[]> = {
   announcement: ['[Announcement]'],
-  source_test: ['[源测试]'],
-  player_quality: ['[播放策略]', '[音质验证]', '[音质选择]', '[用户选择音质]', '[LX Music SDK]'],
+  source_test: ['[源测试]', '[LX Music SDK]'],
+  player_quality: ['[播放策略]', '[音质验证]', '[音质选择]', '[用户选择音质]'],
 }
 
 let initialized = false

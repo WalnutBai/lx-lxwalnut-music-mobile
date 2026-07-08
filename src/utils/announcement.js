@@ -3,7 +3,7 @@ import { httpGet } from '@/utils/request'
 // ===== 调试开关 =====
 // DEBUG_MODE = true: 调试模式，每次启动直接弹出公告（忽略ID检查）
 // DEBUG_MODE = false: 正常模式，只有ID变化时才弹出公告
-export const DEBUG_MODE = false
+export const DEBUG_MODE = true
 
 // ===== 本地测试模式 =====
 // 将 TEST_MODE 设为 true 使用本地测试数据
@@ -11,7 +11,7 @@ export const DEBUG_MODE = false
 const TEST_MODE = true
 
 const testAnnouncementData = {
-  announcementId: '15111',
+  announcementId: '152131',
   title: '🎉 公告功能测试',
   content: '## 功能说明\n\n这是一个 **本地测试** 公告，用于验证所有 Markdown 功能。\n\n### 文字样式\n\n- **粗体文本**\n- *斜体文本*\n- `行内代码`\n- <color=#FF0000>红色字体</color>\n- <color=#00FF00>绿色字体</color>\n- <color=#0000FF>蓝色字体</color>\n\n---\n\n### 链接测试\n\n点击这里访问 [GitHub 仓库](https://github.com/WalnutBai/lx-lxwalnut-music-mobile)\n\n---\n\n### 图片测试\n\n![React Native Logo](https://reactnative.dev/img/header_logo.svg)\n\n---\n\n### 视频测试\n\n[video](https://tools.mgtv100.com/short/djVWP63oNk)\n\n---\n\n### 代码块测试\n\n```javascript\nconst greeting = "Hello, LX Music!";\nconsole.log(greeting);\n```\n\n---\n\n> 测试所有样式是否正常显示！',
   image: '',

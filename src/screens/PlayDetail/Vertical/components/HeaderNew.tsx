@@ -79,9 +79,9 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const SOURCE_COLORS: Record<string, string> = {
   'wy': '#e74c3c',
-  'tx': '#3498db',
+  'tx': '#fece00',
   'kw': '#2ecc71',
-  'kg': '#f39c12',
+  'kg': '#25d1da',
   'mg': '#9b59b6',
   'bilibili': '#00a1d6',
 }

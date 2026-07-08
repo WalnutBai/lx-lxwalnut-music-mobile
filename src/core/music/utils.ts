@@ -16,6 +16,7 @@ import { apis } from '@/utils/musicSdk/api-source'
 import wySdk from '@/utils/musicSdk/wy'
 import { log } from '@/utils/log'
 import { state as userApiState } from '@/store/userApi'
+import { getLogFilter } from '@/utils/debugLog'
 
 const isEnableUserApiLog = () => global.lx.isEnableUserApiLog
 
@@ -431,12 +432,16 @@ export const getPlayQuality = (
   for (let i = searchIndex; i < QUALITY_RANK.length; i++) {
     const quality = QUALITY_RANK[i];
     if (availableQualities[quality]) {
-      if (!silent) console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`);
+      if (!silent && getLogFilter('player_quality')) {
+        console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`);
+      }
       return quality;
     }
   }
 
-  if (!silent) console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`);
+  if (!silent && getLogFilter('player_quality')) {
+    console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`);
+  }
   return '128k';
 }
 
@@ -734,12 +739,14 @@ export const handleGetOnlineMusicUrl = async ({
   onToggleSource,
   isRefresh,
   allowToggleSource,
+  silent = false,
 }: {
   musicInfo: LX.Music.MusicInfoOnline
   quality?: LX.Quality
   isRefresh: boolean
   allowToggleSource: boolean
   onToggleSource: (musicInfo?: LX.Music.MusicInfoOnline) => void
+  silent?: boolean
 }): Promise<{
   url: string
   musicInfo: LX.Music.MusicInfoOnline
@@ -784,7 +791,7 @@ export const handleGetOnlineMusicUrl = async ({
   userApiLog.info(`[在线播放]   支持音质列表: ${JSON.stringify(Object.keys(musicInfo.meta._qualitys ?? {}))}`)
 
   const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
-  const targetQuality = getPlayQuality(preferredQuality, musicInfo)
+  const targetQuality = getPlayQuality(preferredQuality, musicInfo, silent)
   userApiLog.info(`[在线播放] 用户偏好音质: ${preferredQuality}`)
   userApiLog.info(`[在线播放] 实际选择音质: ${targetQuality}`)
   userApiLog.info(`[在线播放] 支持的音质: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`)

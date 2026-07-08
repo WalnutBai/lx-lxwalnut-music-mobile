@@ -122,6 +122,7 @@ export const getMusicUrl = async ({
         onToggleSource,
         isRefresh,
         allowToggleSource,
+        silent,
       });
       if (!silent) console.log('Custom API request succeeded', result);
       if (!silent) console.log("### [WHITEBOX_API_URL] 异步 URL 真正就绪 ###", { title: currentMusicInfo.name, songId: currentMusicInfo.id, url: result.url });
@@ -160,6 +161,7 @@ export const getMusicUrl = async ({
     onToggleSource,
     isRefresh,
     allowToggleSource,
+    silent,
   }).then(async ({ url, quality: returnedQuality, musicInfo: targetMusicInfo, isFromCache }) => {
     if (returnedQuality && returnedQuality !== targetQuality) {
       const { default: playerAction } = await import('@/store/player/action')
