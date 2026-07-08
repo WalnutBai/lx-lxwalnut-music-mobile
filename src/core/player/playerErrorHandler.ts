@@ -1,5 +1,6 @@
 import { setStatusText } from '@/core/player/playStatus'
 import playerState from '@/store/player/state'
+import playerAction from '@/store/player/action'
 import settingState from '@/store/setting/state'
 import { getOtherSource, QUALITY_RANK, tryUserDefinedSourceToggle } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
@@ -129,10 +130,8 @@ const tryTogglePlatform = async (
           triedUrls.add(url)
           console.log('[播放策略] [切换平台] 成功! 平台:', source.source)
           setStatusText(`切换到 ${source.source} 成功`)
-          if (playerState.playMusicInfo.musicInfo) {
-            ;(playerState.playMusicInfo.musicInfo as any).source = source.source
-            console.log(`[播放策略] 更新 source: ${source.source}`)
-          }
+          playerAction.setActualSource(source.source)
+          console.log(`[播放策略] 设置 actualSource: ${source.source}`)
           return { url, index }
         }
         if (url) {
@@ -187,9 +186,9 @@ const tryToggleSource = async (
       const resultSource = (result.musicInfo as any)?.source
       console.log('[播放策略] [切换音源] 成功! 插件:', resultSource)
       setStatusText(`切换音源成功`)
-      if (resultSource && playerState.playMusicInfo.musicInfo) {
-        ;(playerState.playMusicInfo.musicInfo as any).source = resultSource
-        console.log(`[播放策略] 更新 source: ${resultSource}`)
+      if (resultSource) {
+        playerAction.setActualSource(resultSource)
+        console.log(`[播放策略] 设置 actualSource: ${resultSource}`)
       }
       return { url: result.url, index }
     }

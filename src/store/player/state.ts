@@ -9,9 +9,13 @@ export interface InitState {
      */
     listId: LX.Player.PlayMusicInfo['listId'] | null
     /**
-     * 是否属于 “稍后播放”
+     * 是否属于 "稍后播放"
      */
     isTempPlay: boolean
+    /**
+     * 实际播放来源（换源后记录，不影响原始 musicInfo.source）
+     */
+    actualSource: string | null
   }
   playInfo: LX.Player.PlayInfo
   musicInfo: LX.Player.MusicInfo
@@ -48,6 +52,7 @@ const state: InitState = {
     listId: null,
     musicInfo: null,
     isTempPlay: false,
+    actualSource: null,
   },
   musicInfo: {
     id: null,

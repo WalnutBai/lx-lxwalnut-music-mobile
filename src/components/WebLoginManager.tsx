@@ -4,12 +4,14 @@ import WebLoginModal, { type WebLoginModalType } from './WebLoginModal';
 export default () => {
   const modalRef = useRef<WebLoginModalType>(null);
   const [visible, setVisible] = useState(false);
+  const visibleRef = useRef(false);
 
   useEffect(() => {
     const handleShow = () => {
-      if (visible) {
+      if (visibleRef.current) {
         modalRef.current?.show();
       } else {
+        visibleRef.current = true;
         setVisible(true);
         requestAnimationFrame(() => {
           modalRef.current?.show();
@@ -21,7 +23,7 @@ export default () => {
     return () => {
       global.app_event.off('showWebLogin', handleShow);
     };
-  }, [visible]);
+  }, []);
 
   return visible ? <WebLoginModal ref={modalRef} /> : null;
 };

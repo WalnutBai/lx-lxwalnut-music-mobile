@@ -13,7 +13,7 @@ import StatusBar from '@/components/common/StatusBar'
 import Badge, { type BadgeType } from '@/components/common/Badge'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
-import { usePlayQuality, useStatusText } from '@/store/player/hook'
+import { usePlayQuality, useStatusText, usePlayMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import playerState from '@/store/player/state'
 
@@ -96,7 +96,8 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const timeInfo = useTimeInfo()
   const { width: winWidth } = useWindowSize()
   const playQuality = usePlayQuality()
-  const musicInfo = playerState.playMusicInfo.musicInfo
+  const playMusicInfo = usePlayMusicInfo()
+  const musicInfo = playMusicInfo.musicInfo
   const isShowSource = useSettingValue('playDetail.isShowSource')
   const isShowQuality = useSettingValue('playDetail.isShowQuality')
   const back = () => {
@@ -127,7 +128,7 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
     : (QUALITY_BADGES[playQuality] || { text: 'SQ', type: 'sq' })
   const hasQuality = !!playQuality || isLoading
 
-  const sourceKey = musicInfo?.source || ''
+  const sourceKey = playMusicInfo.actualSource || musicInfo?.source || ''
   const sourceLabel = SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()
   const sourceColor = SOURCE_COLORS[sourceKey] || '#888888'
   const hasSource = !!sourceKey

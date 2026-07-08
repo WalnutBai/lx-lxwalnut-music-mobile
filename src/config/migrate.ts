@@ -1,7 +1,7 @@
 import { filterMusicList, toNewMusicInfo } from '@/utils'
 import { LIST_IDS, storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
 import { getAllKeys, getData, getDataMultiple, removeData, saveData } from '@/plugins/storage'
-import { allMusicList, listDataOverwrite, userLists } from '@/utils/listManage'
+import { allMusicList, listDataOverwrite, userLists, setMusicList } from '@/utils/listManage'
 import { saveListMusics, saveUserList } from '@/utils/data'
 
 interface OldUserListInfo {
@@ -168,21 +168,59 @@ const migratePlayInfo = async () => {
   await saveData(storageDataPrefix.playInfo, playInfo)
 }
 /**
+ * 修复换源播放导致的source字段污染
+ * 当歌曲id前缀与source不一致时，将source修正为id前缀对应的平台
+ */
+export const fixCorruptedSourceFields = async () => {
+  const sourceMap: Record<string, LX.OnlineSource> = {
+    'wy_': 'wy',
+    'tx_': 'tx',
+    'kg_': 'kg',
+    'kw_': 'kw',
+    'mg_': 'mg',
+  }
+
+  let fixedCount = 0
+  const allListIds = [LIST_IDS.DEFAULT, LIST_IDS.LOVE, ...userLists.map((l) => l.id)]
+
+  for (const listId of allListIds) {
+    const list = allMusicList.get(listId)
+    if (!list) continue
+
+    let needsUpdate = false
+    for (const musicInfo of list) {
+      if (!musicInfo || !musicInfo.id || !('source' in musicInfo)) continue
+      const onlineInfo = musicInfo as LX.Music.MusicInfoOnline
+
+      for (const [prefix, correctSource] of Object.entries(sourceMap)) {
+        if (onlineInfo.id.startsWith(prefix) && onlineInfo.source !== correctSource) {
+          console.log(`[数据修复] 修正source: ${onlineInfo.id} (${onlineInfo.source} -> ${correctSource})`)
+          ;(onlineInfo as any).source = correctSource
+          needsUpdate = true
+          fixedCount++
+          break
+        }
+      }
+    }
+
+    if (needsUpdate) {
+      setMusicList(listId, list)
+    }
+  }
+
+  if (fixedCount > 0) {
+    console.log(`[数据修复] 共修正 ${fixedCount} 首歌曲的source字段`)
+    await saveListMusics([
+      ...allListIds.map((id) => ({ id, musics: allMusicList.get(id) as LX.List.ListMusics })),
+    ])
+  }
+}
+
+/**
  * 迁移 v1.0.0 之前的 meta 数据
  * @returns
  */
 export const migrateMetaData = async () => {
   await migratePlayInfo()
-  // const [playInfo] = await getDataMultiple([
-  //   storageDataPrefixOld.listPosition,
-  //   storageDataPrefixOld.playInfo,
-  // ])
-
-  // await saveDataMultiple([
-  //   // [storageDataPrefix.listScrollPosition, listPosition[1]],
-  //   [storageDataPrefix.playInfo, migratePlayInfo(playInfo[1])],
-  // ])
-  // await removeDataMultiple([
-  //   storageDataPrefix.listScrollPosition,
-  // ])
+  await fixCorruptedSourceFields()
 }

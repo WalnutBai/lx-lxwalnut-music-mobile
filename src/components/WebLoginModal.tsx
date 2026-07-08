@@ -10,7 +10,6 @@ import { toast } from '@/utils/tools';
 import wyApi from '@/utils/musicSdk/wy/user';
 import CookieManager from '@react-native-cookies/cookies';
 
-
 const LOGIN_URL = 'https://music.163.com/m/login';
 const SUCCESS_URL_FLAG = 'music.163.com';
 
@@ -32,17 +31,20 @@ const Header = ({ onClose }: { onClose: () => void }) => {
     </View>
   );
 };
+
 export default forwardRef<WebLoginModalType, {}>((props, ref) => {
   const modalRef = useRef<ModalType>(null);
   const webViewRef = useRef<WebView>(null);
   const loggedInRef = useRef(false);
   const isCheckingRef = useRef(false);
+  const isExtractingRef = useRef(false);
   const theme = useTheme();
 
   useImperativeHandle(ref, () => ({
     show() {
       loggedInRef.current = false;
       isCheckingRef.current = false;
+      isExtractingRef.current = false;
       modalRef.current?.setVisible(true);
     },
   }));
@@ -51,49 +53,47 @@ export default forwardRef<WebLoginModalType, {}>((props, ref) => {
     modalRef.current?.setVisible(false);
   }, []);
 
-  const stopPolling = () => {
-  };
-
-  const handleNavigationStateChange = async (navState: WebViewNavigation) => {
-    console.log('Web登录: 页面导航状态变化:', navState.url);
-    const url = navState.url;
-    const isLoggedIn = url.includes(SUCCESS_URL_FLAG) && !url.includes('/login') && !url.includes('/m/login');
-    if (isLoggedIn) {
-      console.log('Web登录: extracting cookies via CookieManager');
-      try {
-        const cookies = await CookieManager.get(navState.url, true);
-        const cookieString = Object.values(cookies)
-          .map(c => `${c.name}=${c.value}`)
-          .join('; ');
-        console.log('Web登录: CookieManager captured cookies');
-        handleMessage({ nativeEvent: { data: cookieString } });
-      } catch (err) {
-        console.error('Web登录: CookieManager extraction failed, falling back to document.cookie', err);
-        webViewRef.current?.injectJavaScript('window.ReactNativeWebView.postMessage(document.cookie);');
-      }
-    }
-  };
-  const handleMessage = async (event: any) => {
-    console.log('Web登录: 收到消息:', event.nativeEvent.data);
+  const handleMessage = useCallback(async (event: any) => {
     if (loggedInRef.current || isCheckingRef.current) return;
 
-    const cookie = event.nativeEvent.data;
+    const cookie = event.nativeEvent?.data;
     if (!cookie || !cookie.includes('S_INFO=')) return;
 
     isCheckingRef.current = true;
     try {
       await wyApi.getUid(cookie);
-
       loggedInRef.current = true;
       global.app_event.emit('wy-cookie-set', cookie);
       toast('登录成功，已自动获取Cookie！');
       handleClose();
     } catch (error) {
-      console.log('Web登录: Cookie验证失败:', (error as Error).message);
+      console.log('[WebLogin] Cookie验证失败:', (error as Error).message);
     } finally {
       isCheckingRef.current = false;
     }
-  };
+  }, [handleClose]);
+
+  const handleNavigationStateChange = useCallback(async (navState: WebViewNavigation) => {
+    const url = navState.url;
+    const isLoggedIn = url.includes(SUCCESS_URL_FLAG) && !url.includes('/login') && !url.includes('/m/login');
+    if (!isLoggedIn || loggedInRef.current || isExtractingRef.current) return;
+
+    isExtractingRef.current = true;
+    try {
+      const cookies = await CookieManager.get(navState.url, true);
+      if (loggedInRef.current) return;
+      const cookieString = Object.values(cookies)
+        .map(c => `${c.name}=${c.value}`)
+        .join('; ');
+      if (cookieString) {
+        handleMessage({ nativeEvent: { data: cookieString } });
+      }
+    } catch (err) {
+      console.error('[WebLogin] Cookie提取失败:', err);
+    } finally {
+      isExtractingRef.current = false;
+    }
+  }, [handleMessage]);
 
   const injectedJavaScriptBeforeContentLoaded = `
     (function() {
@@ -161,7 +161,7 @@ export default forwardRef<WebLoginModalType, {}>((props, ref) => {
   const injectedJavaScript = `true;`;
 
   return (
-    <Modal ref={modalRef} onHide={stopPolling} statusBarPadding={false} bgHide={false}>
+    <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
       <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
         <Header onClose={handleClose} />
         <WebView

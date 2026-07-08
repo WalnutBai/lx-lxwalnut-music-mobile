@@ -3,12 +3,12 @@ import { httpGet } from '@/utils/request'
 // ===== 调试开关 =====
 // DEBUG_MODE = true: 调试模式，每次启动直接弹出公告（忽略ID检查）
 // DEBUG_MODE = false: 正常模式，只有ID变化时才弹出公告
-export const DEBUG_MODE = true
+export const DEBUG_MODE = false
 
 // ===== 本地测试模式 =====
 // 将 TEST_MODE 设为 true 使用本地测试数据
 // 将 TEST_MODE 设为 false 使用远程 GitHub 数据
-const TEST_MODE = true
+const TEST_MODE = false
 
 const testAnnouncementData = {
   announcementId: '1',

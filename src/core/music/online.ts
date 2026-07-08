@@ -131,8 +131,16 @@ export const getMusicUrl = async ({
         const { default: playerAction } = await import('@/store/player/action')
         playerAction.setPlayQuality(result.quality)
       }
-      
-      void saveMusicUrl(currentMusicInfo, result.quality, result.url);
+
+      if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
+        const { default: playerAction } = await import('@/store/player/action')
+        playerAction.setActualSource(result.musicInfo.source)
+        if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source}`)
+        // 换源成功时，只将URL存到实际播放平台的歌曲ID下，不污染原始歌曲缓存
+        void saveMusicUrl(result.musicInfo, result.quality, result.url);
+      } else {
+        void saveMusicUrl(currentMusicInfo, result.quality, result.url);
+      }
       return result.url;
     } catch (apiError) {
       if (!silent) console.log('Custom API request failed', apiError);
@@ -167,9 +175,18 @@ export const getMusicUrl = async ({
       const { default: playerAction } = await import('@/store/player/action')
       playerAction.setPlayQuality(returnedQuality)
     }
-    if (targetMusicInfo.id != currentMusicInfo.id && !isFromCache)
-      void saveMusicUrl(targetMusicInfo, returnedQuality, url)
-    void saveMusicUrl(currentMusicInfo, returnedQuality, url)
+
+    if (targetMusicInfo && targetMusicInfo.source !== currentMusicInfo.source) {
+      const { default: playerAction } = await import('@/store/player/action')
+      playerAction.setActualSource(targetMusicInfo.source)
+      if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${targetMusicInfo.source}`)
+      // 换源成功时，只将URL存到实际播放平台的歌曲ID下
+      if (!isFromCache) void saveMusicUrl(targetMusicInfo, returnedQuality, url)
+    } else {
+      if (targetMusicInfo.id != currentMusicInfo.id && !isFromCache)
+        void saveMusicUrl(targetMusicInfo, returnedQuality, url)
+      void saveMusicUrl(currentMusicInfo, returnedQuality, url)
+    }
     if (currentMusicInfo.id !== musicInfo.id) void saveMusicUrl(musicInfo, returnedQuality, url)
     return url
   })
