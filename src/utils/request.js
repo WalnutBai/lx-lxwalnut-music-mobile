@@ -5,7 +5,6 @@ import { requestMsg } from './message'
 import { bHh } from './musicSdk/options'
 import { deflateRaw } from 'pako'
 import settingState from '@/store/setting/state'
-import {toast} from "@/utils/tools";
 
 const defaultHeaders = {
   'User-Agent':

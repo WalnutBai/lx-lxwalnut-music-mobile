@@ -4,7 +4,6 @@ import { formatSingerName } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { zzcSign } from './utils/crypto'
 import dailyRec from './dailyRec'
-import { log } from '@/utils/log'
 import settingState from '@/store/setting/state'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
@@ -77,7 +76,6 @@ export default {
     return `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${id}&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`
   },
 
-  // http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=2849349915&pn=0&rn=100&encode=utf8&keyset=pl2012&identity=kuwo&pcmp4=1&vipver=MUSIC_9.0.5.0_W1&newver=1
   getTag(tryNum = 0) {
     if (this._requestObj_tags) this._requestObj_tags.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
@@ -129,7 +127,6 @@ export default {
     if (this._requestObj_list) this._requestObj_list.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
     this._requestObj_list = httpFetch(this.getListUrl(sortId, tagId, page))
-    // console.log(this.getListUrl(sortId, tagId, page))
     return this._requestObj_list.promise.then(({ body }) => {
       if (body.code !== this.successCode) {
         return this.getList(sortId, tagId, page, ++tryNum)
@@ -149,7 +146,6 @@ export default {
         name: item.title,
         time: item.modify_time ? dateFormat(item.modify_time * 1000, 'Y-M-D') : '',
         img: item.cover_url_medium,
-        // grade: item.favorcnt / 10,
         total: item.song_ids?.length,
         desc: decodeName(item.desc).replace(/<br>/g, '\n'),
         source: 'tx',
@@ -161,16 +157,13 @@ export default {
     }
   },
   filterList2({ content }, page) {
-    // console.log(content.v_item)
     return {
       list: content.v_item.map(({ basic }) => ({
         play_count: formatPlayCount(basic.play_cnt),
         id: String(basic.tid),
         author: basic.creator.nick,
         name: basic.title,
-        // time: basic.publish_time,
         img: basic.cover.medium_url || basic.cover.default_url,
-        // grade: basic.favorcnt / 10,
         desc: decodeName(basic.desc).replace(/<br>/g, '\n'),
         source: 'tx',
       })),
@@ -189,7 +182,6 @@ export default {
       headers: { location },
       statusCode,
     } = await requestObj_listDetailLink.promise
-    // console.log(headers)
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
     return location == null ? link : location
   },
@@ -205,15 +197,11 @@ export default {
         if (!result) throw new Error('failed')
       }
       id = result[1]
-      // console.log(id)
     }
     return id
   },
   async getListDetailNew(id, tryNum = 0) {
-    log.info(`[TX SongList] getListDetailNew 开始`, { id, tryNum })
-    
     if (tryNum > 2) {
-      log.error(`[TX SongList] getListDetailNew 重试次数超限`, { id, tryNum })
       return Promise.reject(new Error('try max num'))
     }
 
@@ -237,14 +225,9 @@ export default {
       },
     }
 
-    log.info(`[TX SongList] getListDetailNew 构建payload完成`, { disstid: payload.req_0.param.disstid })
-
     const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-    log.info(`[TX SongList] getListDetailNew URL:`, url.substring(0, 200))
-
     const cookie = settingState.setting['common.tx_cookie']
-    log.info(`[TX SongList] getListDetailNew Cookie状态:`, cookie ? `已设置 (长度:${cookie.length})` : '未设置')
 
     const requestObj_listDetail = httpFetch(url, {
       headers: {
@@ -255,53 +238,26 @@ export default {
     })
 
     const { body, statusCode } = await requestObj_listDetail.promise
-    log.info(`[TX SongList] getListDetailNew 响应`, { statusCode, bodyCode: body?.code, req0Code: body?.req_0?.code })
 
     if (body?.code === 1000) {
-      log.info(`[TX SongList] getListDetailNew 检测到Cookie过期: body.code === 1000`)
       if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
       throw new Error('QQ音乐Cookie已过期，请重新获取')
     }
 
     if (!body || !body.req_0) {
-      log.error(`[TX SongList] getListDetailNew 响应体无效`, { body: JSON.stringify(body)?.substring(0, 200) })
       return this.getListDetailNew(id, ++tryNum)
     }
 
     const retCode = body.req_0.data?.retCode
-    log.info(`[TX SongList] getListDetailNew retCode`, { retCode })
     
     if (retCode !== undefined && retCode !== 0 && tryNum < 2) {
-      log.warn(`[TX SongList] getListDetailNew retCode非0，重试`, { retCode, tryNum })
       return this.getListDetailNew(id, ++tryNum)
     }
 
     const data = body.req_0.data
     if (!data || !data.songlist) {
-      log.error(`[TX SongList] getListDetailNew 没有歌曲列表`, { dataKeys: data ? Object.keys(data) : [] })
       return Promise.reject(new Error('获取歌单详情失败'))
     }
-
-    log.info(`[TX SongList] getListDetailNew 成功`, { songCount: data.songlist.length, dissname: data.dissinfo?.dissname })
-
-    if (data.songlist.length > 0) {
-      const firstSong = data.songlist[0]
-      log.info(`[TX SongList] 第一条歌曲结构`, {
-        keys: Object.keys(firstSong),
-        title: firstSong.title,
-        name: firstSong.name,
-        id: firstSong.id,
-        mid: firstSong.mid,
-        hasSinger: !!firstSong.singer,
-        hasAlbum: !!firstSong.album,
-        hasFile: !!firstSong.file,
-      })
-    }
-
-    log.info(`[TX SongList] 新接口 dissinfo 完整数据`, {
-      dissinfoKeys: data.dissinfo ? Object.keys(data.dissinfo) : [],
-      dissinfo: data.dissinfo,
-    })
 
     let dissname = ''
     let logo = ''
@@ -310,47 +266,32 @@ export default {
     let visitnum = 0
 
     try {
-      log.info(`[TX SongList] getListDetailNew 开始请求旧接口`, { oldUrl: this.getListDetailUrl(id) })
       const oldUrl = this.getListDetailUrl(id)
-      const { body: oldBody, statusCode } = await httpFetch(oldUrl, {
+      const { body: oldBody } = await httpFetch(oldUrl, {
         headers: { Origin: 'https://y.qq.com', Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html` },
       }).promise
-      log.info(`[TX SongList] 旧接口响应`, { statusCode, bodyCode: oldBody?.code, cdlistLength: oldBody?.cdlist?.length })
-      log.info(`[TX SongList] 旧接口完整返回`, { oldBodyKeys: oldBody ? Object.keys(oldBody) : [], oldBody })
 
       if (oldBody?.cdlist?.[0]) {
         const cdlist = oldBody.cdlist[0]
-        log.info(`[TX SongList] 旧接口 cdlist[0] 完整数据`, {
-          cdlistKeys: Object.keys(cdlist),
-          cdlist,
-        })
         dissname = cdlist.dissname || ''
         logo = cdlist.logo || ''
         desc = cdlist.desc ? decodeName(cdlist.desc).replace(/<br>/g, '\n') : ''
         nickname = cdlist.nickname || ''
         visitnum = cdlist.visitnum || 0
-        log.info(`[TX SongList] 旧接口获取到歌单信息`, { dissname, logo, visitnum, desc: desc?.substring(0, 50), nickname })
       } else {
-        log.warn(`[TX SongList] 旧接口未返回 cdlist[0]，降级使用新接口`)
         dissname = data.dissinfo?.dissname || ''
         logo = data.dissinfo?.logo || ''
         desc = data.dissinfo?.desc ? decodeName(data.dissinfo.desc).replace(/<br>/g, '\n') : ''
         nickname = data.dissinfo?.nickname || ''
         visitnum = data.dissinfo?.visitnum || 0
-        log.info(`[TX SongList] 新接口 dissinfo 降级数据`, { dissname, logo, visitnum })
       }
     } catch (e) {
-      log.error(`[TX SongList] 旧接口请求异常`, { error: e.message, stack: e.stack })
-      log.warn(`[TX SongList] 旧接口请求失败，降级使用新接口`)
       dissname = data.dissinfo?.dissname || ''
       logo = data.dissinfo?.logo || ''
       desc = data.dissinfo?.desc ? decodeName(data.dissinfo.desc).replace(/<br>/g, '\n') : ''
       nickname = data.dissinfo?.nickname || ''
       visitnum = data.dissinfo?.visitnum || 0
-      log.info(`[TX SongList] 新接口 dissinfo 降级数据`, { dissname, logo, visitnum })
     }
-
-    log.info(`[TX SongList] getListDetailNew 最终返回歌单信息`, { dissname, logo, visitnum, descLen: desc?.length, nickname })
 
     return {
       list: await this.filterListDetailNew(data.songlist),
@@ -369,15 +310,13 @@ export default {
   },
 
   async filterListDetailNew(rawList) {
-    log.info(`[TX SongList] filterListDetailNew 输入`, { count: rawList.length })
     const qualityInfoRequest = getBatchMusicQualityInfo(rawList)
     let qualityInfoMap = {}
 
     try {
       qualityInfoMap = await qualityInfoRequest.promise
-      log.info(`[TX SongList] filterListDetailNew 质量信息获取成功`, { count: Object.keys(qualityInfoMap).length })
     } catch (error) {
-      log.error(`[TX SongList] filterListDetailNew 质量信息获取失败`, { error: error.message })
+      console.error('Failed to fetch quality info:', error)
     }
 
     const result = rawList
@@ -410,20 +349,15 @@ export default {
         vid: item.mv?.vid || '',
       }
     })
-    log.info(`[TX SongList] filterListDetailNew 输出`, { count: result.length, firstSong: result.length > 0 ? result[0].name : 'none' })
     return result
   },
 
   async getListDetail(id, tryNum = 0) {
-    log.info(`[TX SongList] getListDetail 开始`, { id, tryNum })
-    
     if (tryNum > 2) {
-      log.error(`[TX SongList] getListDetail 重试次数超限`, { id, tryNum })
       return Promise.reject(new Error('try max num'))
     }
 
     id = await this.getListId(id)
-    log.info(`[TX SongList] getListDetail 获取到真实ID`, { id })
 
     if (id === '99') {
       try {
@@ -438,7 +372,7 @@ export default {
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
-        const { body, statusCode } = await httpFetch(url, {
+        const { body } = await httpFetch(url, {
           headers: {
             'Cookie': cookie || '',
           },
@@ -487,7 +421,6 @@ export default {
       if (error.message && (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))) {
         throw error
       }
-      log.error(`[TX SongList] getListDetail 获取失败`, { error: error.message })
       return this.getListDetail(id, ++tryNum)
     }
   },
@@ -562,7 +495,6 @@ export default {
       }
     ).promise.then(({ body }) => {
       if (body.code != 0) return this.search(text, page, limit, ++retryNum)
-      // console.log(body.data.list)
       return {
         list: body.data.list.map((item) => {
           return {
@@ -572,7 +504,6 @@ export default {
             name: decodeName(item.dissname),
             time: dateFormat(item.createtime, 'Y-M-D'),
             img: item.imgurl,
-            // grade: item.favorcnt / 10,
             total: item.song_count,
             desc: decodeName(decodeName(item.introduction)).replace(/<br>/g, '\n'),
             source: 'tx',

@@ -3,11 +3,11 @@
  * Includes: song recommendations, daily recommendations, new songs
  */
 import { httpFetch } from '../../request'
-import { log } from '@/utils/log'
 import { stringMd5 } from 'react-native-quick-md5'
 import { formatPlayTime } from '../../index'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { signAndroidParams, getDeviceInfo, buildHeaders } from './utils/shared'
+import settingState from '@/store/setting/state'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 
 // Transform song to app format
@@ -56,14 +56,13 @@ const transformSong = (item, index) => {
       },
     }
   } catch (e) {
-    log.error(`[KG DailyRec] transformSong[${index}] 失败`, e.message)
+    console.error(`[KG DailyRec] transformSong[${index}] failed:`, e.message)
     return null
   }
 }
 
-const transformSongList = async (rawList, sourceName = 'unknown') => {
+const transformSongList = async (rawList) => {
   if (!rawList || !Array.isArray(rawList)) return []
-  log.info(`[KG DailyRec] transformSongList ${sourceName}`, { count: rawList.length })
 
   const songList = rawList.map((item, i) => transformSong(item, i)).filter(Boolean)
 
@@ -72,7 +71,7 @@ const transformSongList = async (rawList, sourceName = 'unknown') => {
   try {
     qualityInfoMap = await getBatchMusicQualityInfo(hashList).promise
   } catch (error) {
-    log.error(`[KG DailyRec] getBatchMusicQualityInfo 失败:`, error.message)
+    console.error(`[KG DailyRec] getBatchMusicQualityInfo failed:`, error.message)
   }
 
   return songList.map(song => {
@@ -101,7 +100,7 @@ export default {
 
     try {
       const device = getDeviceInfo()
-      log.info('[KG DailyRec] getRecommendSongs 开始')
+      
 
       const clienttime = Math.floor(Date.now() / 1000)
       const paramsMap = {
@@ -117,7 +116,7 @@ export default {
       const sig = signAndroidParams(paramsMap, '')
 
       const url = `https://gateway.kugou.com/everyday_song_recommend`
-      log.info('[KG DailyRec] getRecommendSongs URL:', url)
+      
 
       const { body, statusCode } = await httpFetch(url, {
         method: 'POST',
@@ -132,7 +131,7 @@ export default {
         params: { ...paramsMap, signature: sig },
       }).promise
 
-      log.info('[KG DailyRec] getRecommendSongs 响应', { statusCode, status: body?.status, error_code: body?.error_code })
+      
 
       if (body?.status !== 1 && body?.error_code !== 0) {
         const cookie = settingState.setting['common.kg_cookie']
@@ -141,10 +140,10 @@ export default {
       }
 
       const songs = body?.data?.song_list || body?.data?.songs || body?.data?.list || []
-      log.info('[KG DailyRec] getRecommendSongs 成功', { count: songs.length })
-      return transformSongList(songs, 'recommend')
+      
+      return transformSongList(songs)
     } catch (e) {
-      log.error('[KG DailyRec] getRecommendSongs 失败', e.message)
+      
       if (retryNum < 2) return this.getRecommendSongs(retryNum + 1)
       throw e
     }
@@ -158,7 +157,7 @@ export default {
 
     try {
       const device = getDeviceInfo()
-      log.info('[KG DailyRec] getEverydayRecommend 开始')
+      
 
       const clienttime = Math.floor(Date.now() / 1000)
       const defaultParams = {
@@ -173,7 +172,7 @@ export default {
       const sig = signAndroidParams(paramsMap, '')
 
       const url = `https://gateway.kugou.com/everyday_song_recommend`
-      log.info('[KG DailyRec] getEverydayRecommend URL:', url)
+      
 
       const { body, statusCode } = await httpFetch(url, {
         method: 'POST',
@@ -189,7 +188,7 @@ export default {
         params: { ...paramsMap, signature: sig },
       }).promise
 
-      log.info('[KG DailyRec] getEverydayRecommend 响应', { statusCode, status: body?.status })
+      
 
       if (body?.status !== 1 && body?.error_code !== 0) {
         const cookie = settingState.setting['common.kg_cookie']
@@ -198,10 +197,10 @@ export default {
       }
 
       const songs = body?.data?.song_list || body?.data?.songs || body?.data?.list || []
-      log.info('[KG DailyRec] getEverydayRecommend 成功', { count: songs.length })
-      return transformSongList(songs, 'everyday')
+      
+      return transformSongList(songs)
     } catch (e) {
-      log.error('[KG DailyRec] getEverydayRecommend 失败', e.message)
+      
       if (retryNum < 2) return this.getEverydayRecommend(retryNum + 1)
       throw e
     }
@@ -215,7 +214,7 @@ export default {
 
     try {
       const device = getDeviceInfo()
-      log.info('[KG DailyRec] getNewSongs 开始')
+      
 
       const clienttime = Math.floor(Date.now() / 1000)
       const paramsMap = {
@@ -233,7 +232,7 @@ export default {
       const sig = signAndroidParams(paramsMap, dataStr)
 
       const url = `https://gateway.kugou.com/musicadservice/container/v1/newsong_publish`
-      log.info('[KG DailyRec] getNewSongs URL:', url)
+      
 
       const { body, statusCode } = await httpFetch(url, {
         method: 'POST',
@@ -249,7 +248,7 @@ export default {
         body: dataMap,
       }).promise
 
-      log.info('[KG DailyRec] getNewSongs 响应', { statusCode, status: body?.status, error_code: body?.error_code })
+      
 
       if (body?.status !== 1 && body?.error_code !== 0) {
         const cookie = settingState.setting['common.kg_cookie']
@@ -258,10 +257,10 @@ export default {
       }
 
       const songs = Array.isArray(body?.data) ? body.data : (body?.data?.songs || body?.data?.song_list || [])
-      log.info('[KG DailyRec] getNewSongs 成功', { count: songs.length })
-      return transformSongList(songs, 'newsong')
+      
+      return transformSongList(songs)
     } catch (e) {
-      log.error('[KG DailyRec] getNewSongs 失败', e.message)
+      
       if (retryNum < 2) return this.getNewSongs(retryNum + 1)
       throw e
     }

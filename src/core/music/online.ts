@@ -87,7 +87,7 @@ export const getMusicUrl = async ({
     }
   }
 
-  const targetQuality = quality ?? getPlayQuality(preferredQuality, currentMusicInfo);
+  const targetQuality = quality ?? getPlayQuality(preferredQuality, currentMusicInfo, silent);
 
   if (!silent && targetQuality !== preferredQuality) {
     const { default: playerAction } = await import('@/store/player/action')

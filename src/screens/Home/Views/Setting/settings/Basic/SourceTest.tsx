@@ -17,6 +17,7 @@ import LogConfirmAlert, { type LogConfirmAlertType } from '@/components/common/L
 import { SvgIcon } from '@/components/common/SvgIcon'
 import settingAction from '@/store/setting/action'
 import { useStatus } from '@/store/userApi'
+import { isEncryptedFormat, parseSizeToMB } from '@/core/music/urlValidator'
 
 const sources = [
   { id: 'kw', name: '酷我' },
@@ -25,8 +26,6 @@ const sources = [
   { id: 'wy', name: '网易' },
   { id: 'mg', name: '咪咕' },
 ]
-
-
 
 const qualityLevels = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '128k']
 
@@ -39,13 +38,6 @@ const qualityPriority: Record<string, number> = {
   '320k': 2,
   '128k': 1,
   unknown: 0,
-}
-
-const parseFileSize = (sizeStr: string): number => {
-  const match = sizeStr.match(/^([\d.]+)\s*(MB|KB)$/i)
-  if (!match) return 0
-  const num = parseFloat(match[1])
-  return match[2].toUpperCase() === 'KB' ? num / 1024 : num
 }
 
 interface SourceKeywords {
@@ -76,24 +68,8 @@ const STORAGE_KEY = 'lx_music_source_test_keywords'
 const SETTINGS_STORAGE_KEY = 'lx_music_source_test_settings'
 const RATE_LIMIT_ERROR_KEYWORDS = ['请求频率超限', '频率超限', 'too many requests', 'rate limit', '请求过于频繁']
 
-// 加密文件格式黑名单（播放器无法播放）
-const ENCRYPTED_EXTENSIONS = new Set([
-  'mflac', 'mflac0', 'mgg', 'mgg0', 'mgg1', 'ncm',
-  'kgm', 'kgma', 'kgg', 'vpr', 'kwm', 'kwl', 'kwb',
-  'kwmv', 'kwac', 'kwring', 'kwshort'
-])
-
-// 可播放文件格式白名单
-const PLAYABLE_EXTENSIONS = new Set([
-  'mp3', 'flac', 'ogg', 'aac', 'm4a', 'wav', 'opus', 'mpeg', 'wma'
-])
-
 const isRateLimitError = (errorMessage: string): boolean => {
   return RATE_LIMIT_ERROR_KEYWORDS.some(keyword => errorMessage.includes(keyword))
-}
-
-const isEncryptedFormat = (ext: string): boolean => {
-  return ENCRYPTED_EXTENSIONS.has(ext.toLowerCase())
 }
 
 const getEncryptedQualityLabel = (quality: string): string => {
@@ -550,7 +526,7 @@ export default memo(() => {
           const qualitySizesNum: Record<string, number> = {}
           for (const [q, info] of Object.entries(oldMusicInfo._types || {})) {
             if (typeof info === 'object' && (info as any).size) {
-              qualitySizesNum[q] = parseFileSize((info as any).size)
+              qualitySizesNum[q] = parseSizeToMB((info as any).size)
             }
           }
           

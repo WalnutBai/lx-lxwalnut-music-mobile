@@ -1,4 +1,5 @@
-import { playNext, setMusicUrl, executeFailureStrategy } from '@/core/player/player'
+import { playNext, setMusicUrl } from '@/core/player/player'
+import { executeFailureStrategy } from '@/core/player/playerErrorHandler'
 import { setStatusText } from '@/core/player/playStatus'
 import { getPosition, isEmpty, setStop, setResource } from '@/plugins/player'
 import { getCurrentTrack } from '@/plugins/player/playList'

@@ -4,12 +4,16 @@ import * as navigations from './navigation'
 import registerScreens from './registerScreens'
 import { removeComponentId } from '@/core/common'
 import { onAppLaunched } from './regLaunchedEvent'
+import { initLogFilter } from '@/utils/debugLog'
 
 let unRegisterEvent: ReturnType<
   ReturnType<typeof Navigation.events>['registerScreenPoppedListener']
 >
 
 const init = (callback: () => void | Promise<void>) => {
+  // 初始化日志过滤器
+  void initLogFilter()
+
   // Register all screens on launch
   registerScreens()
 

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, useCallback } from 'react'
+import { memo, useMemo, useRef, useState, useCallback, useEffect } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useNavActiveId, useStatusbarHeight, useBgPic } from '@/store/common/hook'
@@ -13,9 +13,11 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { Animated as AnimatedType, Easing } from 'react-native'
 import { useMyList } from '@/store/list/hook'
+import { Navigation } from 'react-native-navigation'
+import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
+import commonState from '@/store/common/state'
 import { setActiveList } from '@/core/list'
 import { navigations } from "@/navigation"
-import commonState from '@/store/common/state'
 import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
 import { startMusicRecognition } from '@/core/musicRecognition'
@@ -228,16 +230,58 @@ const styles = createStyle({
   footerBtn: {
     padding: 10,
   },
+  longPressHint: {
+    fontSize: 10,
+    marginLeft: 8,
+  },
 })
 
 const Header = () => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
+  const clickCount = useRef(0)
+  const clickTimer = useRef<NodeJS.Timeout | null>(null)
 
-  const handleLogoPress = () => {
+  const openDebugPanel = () => {
+    const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+    if (componentId) {
+      void Navigation.push(componentId, {
+        component: {
+          name: DEBUG_PANEL_SCREEN,
+          options: {
+            topBar: { visible: false },
+            statusBar: { drawBehind: true, visible: true },
+          },
+        },
+      })
+    }
     global.app_event.changeMenuVisible(false)
-    setNavActiveId('nav_love')
   }
+
+  const handlePress = () => {
+    clickCount.current++
+
+    if (clickTimer.current) {
+      clearTimeout(clickTimer.current)
+    }
+
+    if (clickCount.current >= 5) {
+      clickCount.current = 0
+      openDebugPanel()
+    } else {
+      clickTimer.current = setTimeout(() => {
+        clickCount.current = 0
+      }, 2000)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (clickTimer.current) {
+        clearTimeout(clickTimer.current)
+      }
+    }
+  }, [])
 
   return (
     <View
@@ -246,7 +290,11 @@ const Header = () => {
         backgroundColor: theme['c-primary-light-700-alpha-500'],
       }}
     >
-      <TouchableOpacity style={styles.header} onPress={handleLogoPress}>
+      <TouchableOpacity
+        style={styles.header}
+        onPress={handlePress}
+        activeOpacity={0.7}
+      >
         <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} size={28} />
         <Text style={styles.headerText} size={28} color={theme['c-primary-dark-100-alpha-300']}>
           LX-X Music
