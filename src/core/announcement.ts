@@ -13,23 +13,45 @@ const logger = (msg: string, ...args: any[]) => {
 }
 
 export const showModal = async () => {
-  logger('展示弹窗 - 当前状态:', announcementState.showModal)
+  logger('========== showModal 开始 ==========')
+  logger('1. 当前 showModal 状态:', announcementState.showModal)
+  logger('2. announcementInfo:', announcementState.announcementInfo ? {
+    id: announcementState.announcementInfo.announcementId,
+    title: announcementState.announcementInfo.title,
+  } : 'null')
+
   if (announcementState.showModal) {
-    logger('弹窗已展示，跳过')
+    logger('3. 弹窗已展示，跳过')
+    logger('========== showModal 结束（跳过） ==========')
     return
   }
+
   // 弹窗展示时立即保存 ID
   if (announcementState.announcementInfo) {
     const id = announcementState.announcementInfo.announcementId
-    logger('弹窗展示，立即保存 ID:', id)
+    logger('4. 弹窗展示，立即保存 ID:', id)
     saveLocalAnnouncementId(id)
     announcementActions.setLocalAnnouncementId(id)
     const verifyId = await getLocalAnnouncementId()
-    logger('ID 已保存，验证读取:', verifyId)
+    logger('5. ID 已保存，验证读取:', verifyId)
+  } else {
+    logger('4. announcementInfo 为空，跳过 ID 保存')
   }
+
   announcementActions.setShowModal(true)
-  logger('调用 showAnnouncementModal')
-  showAnnouncementModal()
+  logger('6. 已设置 showModal 为 true')
+  logger('7. 调用 showAnnouncementModal...')
+
+  const success = await showAnnouncementModal()
+  logger('8. showAnnouncementModal 返回:', success)
+
+  if (!success) {
+    logger('9. 弹窗展示失败，重置状态')
+    announcementActions.setShowModal(false)
+  } else {
+    logger('9. 弹窗展示成功')
+  }
+  logger('========== showModal 结束 ==========')
 }
 
 export const hideModal = (componentId: string) => {
@@ -147,4 +169,53 @@ export const recheckAnnouncement = async () => {
   // 先重置 showModal 状态
   announcementActions.setShowModal(false)
   await checkAnnouncement(false)
+}
+
+// 用户手动点击公告按钮
+export const openAnnouncement = async () => {
+  logger('========== 用户手动打开公告 ==========')
+  logger('1. 当前 showModal 状态:', announcementState.showModal)
+  logger('2. 当前 announcementInfo:', announcementState.announcementInfo ? {
+    id: announcementState.announcementInfo.announcementId,
+    title: announcementState.announcementInfo.title,
+    hasContent: !!announcementState.announcementInfo.content,
+  } : 'null')
+  logger('3. 当前 status:', announcementState.status)
+
+  // 先重置状态，确保可以重新打开
+  announcementActions.setShowModal(false)
+  logger('4. 已重置 showModal 为 false')
+
+  // 如果没有公告数据，先获取
+  if (!announcementState.announcementInfo) {
+    logger('5. announcementInfo 为空，正在获取公告数据...')
+    try {
+      const info = await getAnnouncementInfo()
+      if (info) {
+        logger('6. 获取到公告:', info.announcementId, info.title)
+        announcementActions.setAnnouncementInfo({
+          announcementInfo: info,
+          status: 'idle',
+        })
+        logger('7. 已设置 announcementInfo，验证状态:', announcementState.announcementInfo ? '有值' : 'null')
+      } else {
+        logger('6. 获取公告失败或无公告数据，中止')
+        return
+      }
+    } catch (err) {
+      console.error('[Announcement] 获取公告失败:', err)
+      return
+    }
+  } else {
+    logger('5. announcementInfo 已存在，跳过获取')
+  }
+
+  logger('8. 开始调用 showModal...')
+  logger('9. showModal 调用前状态 - showModal:', announcementState.showModal, 'announcementInfo:', announcementState.announcementInfo ? '有值' : 'null')
+
+  await showModal()
+
+  logger('10. showModal 执行完毕')
+  logger('11. 最终状态 - showModal:', announcementState.showModal)
+  logger('========== 用户手动打开公告结束 ==========')
 }

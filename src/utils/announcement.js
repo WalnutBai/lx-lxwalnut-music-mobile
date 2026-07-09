@@ -49,7 +49,7 @@ const testAnnouncementData = {
 // ===== 测试模式结束 =====
 
 const address = [
-  ['https://gh.llkk.cc/https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json', 'direct'],
+  ['https://github.dpik.top/https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json', 'direct'],
   ['https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json', 'direct'],
   ['https://cdn.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json', 'direct'],
   ['https://fastly.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json', 'direct'],
@@ -90,6 +90,7 @@ export const getAnnouncementInfo = async (index = 0) => {
   }
 
   const [url, source] = address[index]
+  console.log('[Announcement] 尝试节点:', index + 1, url)
   let promise
 
   switch (source) {
@@ -100,7 +101,12 @@ export const getAnnouncementInfo = async (index = 0) => {
       promise = getDirectInfo(url)
   }
 
-  return promise.catch(async (err) => {
+  return promise.then((info) => {
+    console.log('[Announcement] 成功节点:', index + 1, url)
+    return info
+  }).catch(async (err) => {
+    console.log('[Announcement] 节点失败:', index + 1, '| 原因:', err.message || err)
+    console.log('[Announcement] 完整错误:', JSON.stringify(err, null, 2))
     index++
     if (index >= address.length) throw err
     return getAnnouncementInfo(index)

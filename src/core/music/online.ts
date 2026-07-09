@@ -1,6 +1,7 @@
 import { saveLyric, saveMusicUrl, clearMusicUrl, getMusicUrl as getStoreMusicUrl, storageDataPrefix } from '@/utils/data'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
+import playerState from '@/store/player/state'
 
 import wySdk from '@/utils/musicSdk/wy'
 import {
@@ -60,7 +61,7 @@ export const getMusicUrl = async ({
   // }
 
   let currentMusicInfo = musicInfo;
-  const preferredQuality = settingState.setting['player.playQuality'];
+  const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality'];
 
   if (!silent) {
     console.log(`[online.ts] ========== 开始获取 URL ==========`)

@@ -59,10 +59,10 @@ export const showPactModal = () => {
   })
 }
 
-export const showVersionModal = () => {
+export const showVersionModal = (): Promise<boolean> => {
   const theme = themeState.theme
 
-  void Navigation.showOverlay({
+  return Navigation.showOverlay({
     component: {
       name: VERSION_MODAL,
       options: {
@@ -79,32 +79,13 @@ export const showVersionModal = () => {
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          // visible: false,
           backgroundColor: theme['c-content-background'],
         },
-        // animations: {
-
-        //   showModal: {
-        //     enter: {
-        //       enabled: true,
-        //       alpha: {
-        //         from: 0,
-        //         to: 1,
-        //         duration: 300,
-        //       },
-        //     },
-        //     exit: {
-        //       enabled: true,
-        //       alpha: {
-        //         from: 1,
-        //         to: 0,
-        //         duration: 300,
-        //       },
-        //     },
-        //   },
-        // },
       },
     },
+  }).then(() => true).catch((err) => {
+    console.error('[Version] Failed to show overlay:', err)
+    return false
   })
 }
 
@@ -165,39 +146,37 @@ export const showSyncModeModal = () => {
 //   })
 // }
 
-export const showAnnouncementModal = () => {
+export const showAnnouncementModal = (): Promise<boolean> => {
   console.log('[Announcement] showAnnouncementModal called')
   const theme = themeState.theme
   console.log('[Announcement] Theme loaded:', !!theme)
 
-  try {
-    void Navigation.showOverlay({
-      component: {
-        name: ANNOUNCEMENT_MODAL,
-        options: {
-          layout: {
-            componentBackgroundColor: 'transparent',
-          },
-          overlay: {
-            interceptTouchOutside: true,
-          },
-          statusBar: {
-            drawBehind: true,
-            visible: true,
-            style: getStatusBarStyle(theme.isDark),
-            backgroundColor: 'transparent',
-          },
-          navigationBar: {
-            backgroundColor: theme['c-content-background'],
-          },
+  return Navigation.showOverlay({
+    component: {
+      name: ANNOUNCEMENT_MODAL,
+      options: {
+        layout: {
+          componentBackgroundColor: 'transparent',
+        },
+        overlay: {
+          interceptTouchOutside: true,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: true,
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        navigationBar: {
+          backgroundColor: theme['c-content-background'],
         },
       },
-    }).then(() => {
-      console.log('[Announcement] Overlay shown successfully')
-    }).catch((err) => {
-      console.error('[Announcement] Failed to show overlay:', err)
-    })
-  } catch (err) {
-    console.error('[Announcement] Exception showing overlay:', err)
-  }
+    },
+  }).then(() => {
+    console.log('[Announcement] Overlay shown successfully')
+    return true
+  }).catch((err) => {
+    console.error('[Announcement] Failed to show overlay:', err)
+    return false
+  })
 }

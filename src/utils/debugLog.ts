@@ -16,6 +16,8 @@ const TAG_PATTERNS: Record<string, string[]> = {
 
 let initialized = false
 const originalConsoleLog = console.log
+const originalConsoleError = console.error
+const originalConsoleWarn = console.warn
 
 const shouldBlock = (args: any[]): boolean => {
   const text = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')
@@ -39,6 +41,18 @@ export const initLogFilter = async () => {
   console.log = (...args: any[]) => {
     if (!shouldBlock(args)) {
       originalConsoleLog(...args)
+    }
+  }
+
+  console.error = (...args: any[]) => {
+    if (!shouldBlock(args)) {
+      originalConsoleError(...args)
+    }
+  }
+
+  console.warn = (...args: any[]) => {
+    if (!shouldBlock(args)) {
+      originalConsoleWarn(...args)
     }
   }
 }

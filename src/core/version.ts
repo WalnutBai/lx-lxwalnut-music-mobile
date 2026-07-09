@@ -25,10 +25,13 @@ export const loadCustomVersion = async () => {
   } catch {}
 }
 
-export const showModal = () => {
+export const showModal = async () => {
   if (versionState.showModal) return
   versionActions.setVisibleModal(true)
-  showVersionModal()
+  const success = await showVersionModal()
+  if (!success) {
+    versionActions.setVisibleModal(false)
+  }
 }
 
 export const hideModal = (componentId: string) => {
@@ -38,16 +41,24 @@ export const hideModal = (componentId: string) => {
 }
 
 export const checkUpdate = async (silent = false) => {
+  console.log('[Version] ========== 开始检查更新 ==========')
+  console.log('[Version] 当前版本:', versionState.versionInfo.version)
   versionActions.setVersionInfo({ status: 'checking' })
   let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
   try {
     const { version, desc, history } = await getVersionInfo()
+    console.log('[Version] 获取到版本信息:')
+    console.log('  - 最新版本:', version)
+    console.log('  - 更新说明:', desc?.substring(0, 100) + '...')
+    console.log('  - 历史版本数:', history?.length || 0)
+    console.log('[Version] 完整 JSON:', JSON.stringify({ version, desc, history }, null, 2))
     versionInfo.newVersion = {
       version,
       desc,
       history,
     }
   } catch (err) {
+    console.log('[Version] 获取版本信息失败:', (err as any)?.message)
     versionInfo.newVersion = {
       version: '0.0.0',
       desc: '',
