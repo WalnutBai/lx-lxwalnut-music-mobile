@@ -964,6 +964,8 @@ export default memo(() => {
           e.includes('Key失效') ||
           e.includes('无可用音源') ||
           e.includes('音质请求超时') ||
+          e.includes('请求失败') ||
+          e.includes('Too many') ||
           e === 'Error' ||
           e === '未知错误'
         )
@@ -981,9 +983,11 @@ export default memo(() => {
         )
         const hasAllNotFound = permissionWarnings.some(w => w.includes('404'))
         const hasAllUrlInvalid = allErrors.every(e => e.includes('不匹配') && e.includes('大小: 0.00MB'))
+        const hasRateLimit = allErrors.some(e => e.toLowerCase().includes('too many'))
         
         let errorMessage = '实际最高音质: 未知'
         if (hasNotSupported) errorMessage = '不支持该平台'
+        else if (hasRateLimit) errorMessage = '请求被高频拦截了'
         else if (hasApiDown) errorMessage = '接口挂了'
         else if (hasAllForbidden) errorMessage = '接口返回全部数据不可用(403)'
         else if (hasAllNotFound) errorMessage = '接口返回全部数据不可用(404)'

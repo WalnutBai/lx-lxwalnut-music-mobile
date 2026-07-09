@@ -2,6 +2,10 @@ import { NativeModules } from 'react-native'
 import { getMusicUrl, getLyricInfo } from '@/core/music/online'
 import { getListMusicSync } from '@/utils/listManage'
 import playerState from '@/store/player/state'
+import settingState from '@/store/setting/state'
+import { getPlayQuality } from '@/core/music/utils'
+import { validateAudioUrl } from '@/core/music/urlValidator'
+import { setStatusText } from '@/core/player/playStatus'
 
 const { LocalProxy } = NativeModules
 
@@ -78,20 +82,55 @@ class LxmHeadlessServer {
     this.sendRaw(msg)
   }
 
-  private static QUALITY_FALLBACK = ['320k', '128k'] as const
-
   async getSongUrl(): Promise<string> {
     const pMusicInfo = (playerState.playMusicInfo as any)?.musicInfo
     if (!pMusicInfo) return ''
+    if (!pMusicInfo.meta?._qualitys) return ''
 
-    const available = Object.keys((pMusicInfo.meta as any)?._qualitys ?? {}) as string[]
-    const qualitiesToTry = LxmHeadlessServer.QUALITY_FALLBACK.filter(q => available.includes(q) || q === '128k')
+    const preferredQuality = settingState.setting['player.playQuality'] || '128k'
+    const quality = getPlayQuality(preferredQuality, pMusicInfo, true)
 
-    for (const q of qualitiesToTry) {
-      try {
-        const url = await getMusicUrl({ musicInfo: pMusicInfo, quality: q as any, isRefresh: false, allowToggleSource: false })
-        if (url && url.length > 10) return url
-      } catch {}
+    try {
+      setStatusText('Web播放器: 获取URL...')
+      console.log(`[Web播放器] ========== 开始获取URL ==========`)
+      console.log(`[Web播放器] 歌曲: ${pMusicInfo.name}`)
+      console.log(`[Web播放器] 请求音质: ${quality}`)
+
+      const url = await getMusicUrl({
+        musicInfo: pMusicInfo,
+        quality,
+        isRefresh: false,
+        allowToggleSource: true,
+      })
+
+      console.log(`[Web播放器] 获取到URL: ${url ? url.substring(0, 60) + '...' : '空'}`)
+
+      if (!url || url.length <= 10) {
+        console.log(`[Web播放器] ❌ URL为空或过短`)
+        setStatusText('Web播放器: 获取URL失败')
+        return ''
+      }
+
+      console.log(`[Web播放器] ========== 开始验证URL ==========`)
+      const { valid, actualQuality, actualSize, format, httpStatus, error } = await validateAudioUrl(
+        url, quality, pMusicInfo.meta._qualitys,
+        (msg) => console.log(`[Web播放器] ${msg}`),
+        { source: pMusicInfo.source }
+      )
+      console.log(`[Web播放器] 验证结果: valid=${valid}, actualQuality=${actualQuality}, actualSize=${actualSize}, format=${format}, httpStatus=${httpStatus}, error=${error}`)
+
+      if (!valid) {
+        console.log(`[Web播放器] ❌ URL验证失败`)
+        setStatusText('Web播放器: URL无效')
+        return ''
+      }
+
+      console.log(`[Web播放器] ✅ URL验证通过`)
+      setStatusText('')
+      return url
+    } catch (err: any) {
+      console.log(`[Web播放器] ❌ 异常: ${err?.message}`)
+      setStatusText(`Web播放器: ${err?.message || '获取失败'}`)
     }
 
     return ''

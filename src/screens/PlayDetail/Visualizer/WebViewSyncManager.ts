@@ -137,7 +137,11 @@ export class WebViewSyncManager {
         lxmHeadlessServer.getSongUrl(),
         lxmHeadlessServer.getLrc(),
       ])
-      if (!url) return
+      if (!url) {
+        const { playNext } = await import('@/core/player/player')
+        void playNext(true)
+        return
+      }
 
       const list = await lxmHeadlessServer.getPlaylist()
       this.playlist = list

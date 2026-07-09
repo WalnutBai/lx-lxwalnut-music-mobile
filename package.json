@@ -1,7 +1,7 @@
 {
   "name": "lx-lxwalnut-music-mobile",
-  "version": "26.07.08",
-  "versionCode": 260708,
+  "version": "26.07.010",
+  "versionCode": 260710,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",
@@ -97,6 +97,7 @@
     "@types/react-native-background-timer": "^2.0.2",
     "@types/react-native-vector-icons": "^6.4.18",
     "babel-plugin-module-resolver": "^5.0.2",
+    "babel-plugin-transform-remove-console": "^6.9.4",
     "changelog-parser": "^3.0.1",
     "opentype": "^0.1.2",
     "svg2ttf": "^6.1.0",
