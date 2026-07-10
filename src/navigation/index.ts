@@ -5,6 +5,7 @@ import registerScreens from './registerScreens'
 import { removeComponentId } from '@/core/common'
 import { onAppLaunched } from './regLaunchedEvent'
 import { initLogFilter } from '@/utils/debugLog'
+import settingState from '@/store/setting/state'
 
 let unRegisterEvent: ReturnType<
   ReturnType<typeof Navigation.events>['registerScreenPoppedListener']
@@ -19,12 +20,11 @@ const init = (callback: () => void | Promise<void>) => {
 
   if (unRegisterEvent) unRegisterEvent.remove()
 
+  const lockLandscape = settingState.setting['common.lockLandscape']
   Navigation.setDefaultOptions({
-    // animations: {
-    //   setRoot: {
-    //     waitForRender: true,
-    //   },
-    // },
+    layout: {
+      orientation: lockLandscape ? ['landscape'] : ['portrait'],
+    },
   })
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
     removeComponentId(componentId)

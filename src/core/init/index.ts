@@ -69,6 +69,15 @@ export default async () => {
   global.lx.isEnableSyncLog = setting['common.isEnableSyncLog'] ?? false
   global.lx.isEnableUserApiLog = setting['common.isEnableUserApiLog'] ?? false
   bootLog('Log state restored.')
+
+  // 设置加载后，更新导航默认方向
+  const { Navigation } = require('react-native-navigation')
+  const lockLandscape = setting['common.lockLandscape']
+  Navigation.setDefaultOptions({
+    layout: {
+      orientation: lockLandscape ? ['landscape'] : ['portrait'],
+    },
+  })
   
   searchLog.init()
   bootLog('Search Log inited.')

@@ -13,7 +13,8 @@ import {
 import themeState from '@/store/theme/state'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
-import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
+import commonState from '@/store/common/state'
+import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
 import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -59,10 +60,8 @@ export async function pushHomeScreen() {
   const lockLandscape = settingState.setting['common.lockLandscape']
 
   if (lockLandscape) {
-    setTimeout(() => {
-      const { setScreenOrientation } = require('@/utils/nativeModules/utils')
-      setScreenOrientation('landscape')
-    }, 500)
+    const { setScreenOrientation } = require('@/utils/nativeModules/utils')
+    setScreenOrientation('landscape')
   }
 
   return Navigation.setRoot({
@@ -103,38 +102,18 @@ export async function pushHomeScreen() {
   })
 }
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
-  /*
-    Navigation.setDefaultOptions({
-      topBar: {
-        background: {
-          color: '#039893',
-        },
-        title: {
-          color: 'white',
-        },
-        backButton: {
-          title: '', // Remove previous screen name from back button
-          color: 'white',
-        },
-        buttonColor: 'white',
-      },
-      statusBar: {
-        style: 'light',
-      },
+  const lockLandscape = settingState.setting['common.lockLandscape']
+
+  // 更新 Home 屏幕方向，确保 pop 回来时方向正确
+  const homeComponentId = commonState.componentIds.find(c => c.name === COMPONENT_IDS.home)?.id
+  if (homeComponentId) {
+    Navigation.mergeOptions(homeComponentId, {
       layout: {
-        orientation: ['portrait'],
-      },
-      bottomTabs: {
-        titleDisplayMode: 'alwaysShow',
-      },
-      bottomTab: {
-        textColor: 'gray',
-        selectedTextColor: 'black',
-        iconColor: 'gray',
-        selectedIconColor: 'black',
+        orientation: lockLandscape ? ['landscape'] : ['portrait'],
       },
     })
-  */
+  }
+
   requestAnimationFrame(() => {
     const theme = themeState.theme
     const hasPic = !!playerState.musicInfo.pic
@@ -160,7 +139,8 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+            fitSystemWindows: false,
+            orientation: lockLandscape ? ['landscape'] : ['portrait'],
           },
           animations: {
             push: skipAnimation

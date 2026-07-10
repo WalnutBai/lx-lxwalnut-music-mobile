@@ -28,6 +28,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const [w, setW] = useState<number | `${number}%`>('100%')
     const [drawerWidth, setDrawerWidth] = useState(0)
     const changedRef = useRef({ width: 0, changed: false })
+    const fixTimerRef = useRef<NodeJS.Timeout | null>(null)
 
     const bgPic = useBgPic()
     const dynamicBg = useSettingValue('theme.dynamicBg')
@@ -35,9 +36,27 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
     const fixDrawerWidth = useCallback(() => {
       if (!changedRef.current.width) return
-      changedRef.current.changed = true
-      // console.log('usePageVisible', visible, changedRef.current.width)
-      setW(changedRef.current.width - 1)
+      
+      // Clear any pending fix
+      if (fixTimerRef.current) {
+        clearTimeout(fixTimerRef.current)
+      }
+      
+      // Delay the fix to ensure navigation transition is complete
+      fixTimerRef.current = setTimeout(() => {
+        fixTimerRef.current = null
+        if (!changedRef.current.width) return
+        changedRef.current.changed = true
+        setW(changedRef.current.width - 1)
+      }, 100)
+    }, [])
+
+    useEffect(() => {
+      return () => {
+        if (fixTimerRef.current) {
+          clearTimeout(fixTimerRef.current)
+        }
+      }
     }, [])
 
     useEffect(() => {
