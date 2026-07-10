@@ -112,10 +112,22 @@ export default forwardRef<QualitySelectPopupType, {}>((props, ref) => {
         })
     : []
 
+  const handleClose = useCallback(() => {
+    modalRef.current?.setVisible(false)
+  }, [])
+
   return (
-    <Modal ref={modalRef} bgHide={true} statusBarPadding={false}>
-      <View style={styles.overlay}>
-        <View style={styles.container}>
+    <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>
+      <TouchableOpacity 
+        style={styles.overlay} 
+        activeOpacity={1} 
+        onPress={handleClose}
+      >
+        <TouchableOpacity 
+          activeOpacity={1} 
+          onPress={() => {}} 
+          style={styles.container}
+        >
           {availableQualities.map((item, index) => (
             <TouchableOpacity
               key={item.quality}
@@ -132,8 +144,8 @@ export default forwardRef<QualitySelectPopupType, {}>((props, ref) => {
               </Text>
             </TouchableOpacity>
           ))}
-        </View>
-      </View>
+        </TouchableOpacity>
+      </TouchableOpacity>
     </Modal>
   )
 })
