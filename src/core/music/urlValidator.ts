@@ -191,8 +191,35 @@ export const validateAudioUrl = async (
 
     logger(`HEAD请求: status=${resp.status}`)
 
+    // HEAD 请求失败时，尝试 GET 请求验证
     if (!resp.ok) {
-      logger(`❌ 状态码异常: ${resp.status}，URL无效`)
+      logger(`HEAD请求失败: ${resp.status}，尝试GET请求验证...`)
+      try {
+        const getTimeoutPromise = new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('GET请求超时')), timeout)
+        })
+        const getResp = await Promise.race([
+          fetch(url, {
+            method: 'GET',
+            headers: { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-0' }
+          }),
+          getTimeoutPromise
+        ])
+        logger(`GET请求: status=${getResp.status}`)
+        if (getResp.ok || getResp.status === 206) {
+          const cl = getResp.headers.get('content-length') || getResp.headers.get('content-range')
+          const getLength = cl ? parseInt(cl.replace(/.*\//, '')) : 0
+          logger(`GET请求内容长度: ${cl}`)
+          if (getLength > 0) {
+            const urlExt = extractFileExtension(getResp.headers, url, logger)
+            logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+            return { valid: true, actualQuality: requestedQuality, format: urlExt, httpStatus: getResp.status }
+          }
+        }
+      } catch (e) {
+        logger(`GET请求也失败: ${e}`)
+      }
+      logger('❌ 状态码异常，URL无效')
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -202,8 +229,35 @@ export const validateAudioUrl = async (
     const actualSizeMB = contentLength > 0 ? contentLength / (1024 * 1024) : 0
     logger(`content-length: ${cl} (${actualSizeMB.toFixed(2)}MB)`)
 
+    // content-length 为 0 时，尝试 GET 请求验证
     if (cl && contentLength === 0) {
-      logger('❌ 文件大小为0，URL无效')
+      logger(`HEAD请求content-length为0，尝试GET请求验证...`)
+      try {
+        const getTimeoutPromise = new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('GET请求超时')), timeout)
+        })
+        const getResp = await Promise.race([
+          fetch(url, {
+            method: 'GET',
+            headers: { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-0' }
+          }),
+          getTimeoutPromise
+        ])
+        logger(`GET请求: status=${getResp.status}`)
+        if (getResp.ok || getResp.status === 206) {
+          const cl2 = getResp.headers.get('content-length') || getResp.headers.get('content-range')
+          const getLength = cl2 ? parseInt(cl2.replace(/.*\//, '')) : 0
+          logger(`GET请求内容长度: ${cl2}`)
+          if (getLength > 0) {
+            const urlExt = extractFileExtension(getResp.headers, url, logger)
+            logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+            return { valid: true, actualQuality: requestedQuality, format: urlExt, httpStatus: getResp.status }
+          }
+        }
+      } catch (e) {
+        logger(`GET请求也失败: ${e}`)
+      }
+      logger('❌ 文件大小为0且GET请求无内容，URL无效')
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }

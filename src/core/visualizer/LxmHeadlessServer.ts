@@ -119,20 +119,68 @@ class LxmHeadlessServer {
       )
       console.log(`[Web播放器] 验证结果: valid=${valid}, actualQuality=${actualQuality}, actualSize=${actualSize}, format=${format}, httpStatus=${httpStatus}, error=${error}`)
 
-      if (!valid) {
-        console.log(`[Web播放器] ❌ URL验证失败`)
-        setStatusText('Web播放器: URL无效')
-        return ''
+      if (valid) {
+        console.log(`[Web播放器] ✅ URL验证通过`)
+        setStatusText('')
+        return url
       }
 
-      console.log(`[Web播放器] ✅ URL验证通过`)
-      setStatusText('')
-      return url
+      // URL 验证失败，尝试换源
+      console.log(`[Web播放器] ❌ URL验证失败，尝试换源...`)
+      return await this.tryAlternativeSources(pMusicInfo, quality)
     } catch (err: any) {
       console.log(`[Web播放器] ❌ 异常: ${err?.message}`)
       setStatusText(`Web播放器: ${err?.message || '获取失败'}`)
     }
 
+    return ''
+  }
+
+  private async tryAlternativeSources(pMusicInfo: any, quality: string): Promise<string> {
+    try {
+      const { getOtherSource } = await import('@/core/music/utils')
+      const otherSources = await getOtherSource(pMusicInfo)
+      console.log(`[Web播放器] 可用其他平台: ${otherSources.map((s: any) => s.source).join(', ')}`)
+      
+      for (const source of otherSources) {
+        try {
+          setStatusText(`Web播放器: 尝试 ${source.source}...`)
+          console.log(`[Web播放器] >>> 尝试平台: ${source.source} | 歌曲: ${source.name}`)
+          
+          const url = await getMusicUrl({
+            musicInfo: source,
+            quality,
+            isRefresh: false,
+            allowToggleSource: false,
+            silent: true,
+          })
+          
+          if (!url || url.length <= 10) {
+            console.log(`[Web播放器] ${source.source}: URL为空`)
+            continue
+          }
+          
+          const { valid } = await validateAudioUrl(
+            url, quality, source.meta?._qualitys,
+            (msg) => console.log(`[Web播放器] ${msg}`),
+            { source: source.source }
+          )
+          
+      if (valid) {
+        console.log(`[Web播放器] ✅ 换源成功: ${source.source}`)
+        setStatusText('')
+        return url
+      }
+      console.log(`[Web播放器] ${source.source}: URL验证失败`)
+    } catch (e: any) {
+      console.log(`[Web播放器] 换源异常: ${e?.message}`)
+      setStatusText('Web播放器: 换源异常，跳到下一首')
+      try {
+        const { playNext } = await import('@/core/player/player')
+        void playNext(true)
+      } catch {}
+    }
+    
     return ''
   }
 
