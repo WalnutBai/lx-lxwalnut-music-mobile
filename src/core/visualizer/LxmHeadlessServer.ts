@@ -166,12 +166,24 @@ class LxmHeadlessServer {
             { source: source.source }
           )
           
-      if (valid) {
-        console.log(`[Web播放器] ✅ 换源成功: ${source.source}`)
-        setStatusText('')
-        return url
+          if (valid) {
+            console.log(`[Web播放器] ✅ 换源成功: ${source.source}`)
+            setStatusText('')
+            return url
+          }
+          console.log(`[Web播放器] ${source.source}: URL验证失败`)
+        } catch (e: any) {
+          console.log(`[Web播放器] ${source.source}: 失败 - ${e?.message}`)
+        }
       }
-      console.log(`[Web播放器] ${source.source}: URL验证失败`)
+      
+      console.log(`[Web播放器] 所有平台均失败，播放下一首`)
+      setStatusText('Web播放器: 换源失败，跳到下一首')
+      try {
+        const { playNext } = await import('@/core/player/player')
+        void playNext(true)
+      } catch {}
+      return ''
     } catch (e: any) {
       console.log(`[Web播放器] 换源异常: ${e?.message}`)
       setStatusText('Web播放器: 换源异常，跳到下一首')
