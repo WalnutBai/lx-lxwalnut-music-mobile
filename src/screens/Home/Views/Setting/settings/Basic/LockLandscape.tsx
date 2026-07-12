@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 import { setScreenOrientation } from '@/utils/nativeModules/utils'
 import { useI18n } from '@/lang'
+import { Navigation } from 'react-native-navigation'
 
 import CheckBoxItem from '../../components/CheckBoxItem'
 
@@ -14,7 +15,14 @@ export default memo(() => {
 
   const setLockLandscape = (value: boolean) => {
     updateSetting({ 'common.lockLandscape': value })
-    setScreenOrientation(value ? 'landscape' : 'portrait')
+    setScreenOrientation(value ? 'landscape' : 'auto')
+
+    // Update RNN default orientation to allow auto-rotate when unlocked
+    Navigation.setDefaultOptions({
+      layout: {
+        orientation: value ? ['landscape'] : undefined,
+      },
+    })
   }
 
   return (

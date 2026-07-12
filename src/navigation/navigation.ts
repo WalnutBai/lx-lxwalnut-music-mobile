@@ -87,7 +87,7 @@ export async function pushHomeScreen() {
           visible: !settingState.setting['common.hideNavigationBar'],
           backgroundColor: theme['c-content-background'],
         },
-                orientation: lockLandscape ? ['landscape'] : ['portrait'],
+                orientation: lockLandscape ? ['landscape'] : undefined,
                 layout: {
                   componentBackgroundColor: theme['c-content-background'],
                   fitSystemWindows: false,
@@ -109,7 +109,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   if (homeComponentId) {
     Navigation.mergeOptions(homeComponentId, {
       layout: {
-        orientation: lockLandscape ? ['landscape'] : ['portrait'],
+        orientation: lockLandscape ? ['landscape'] : undefined,
       },
     })
   }
@@ -140,7 +140,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           layout: {
             componentBackgroundColor: theme['c-content-background'],
             fitSystemWindows: false,
-            orientation: lockLandscape ? ['landscape'] : ['portrait'],
+            orientation: lockLandscape ? ['landscape'] : undefined,
           },
           animations: {
             push: skipAnimation

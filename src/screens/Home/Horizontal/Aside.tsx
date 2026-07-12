@@ -137,10 +137,31 @@ const MenuItem = ({
   const activeId = useNavActiveId()
   const theme = useTheme()
 
+  // Platform brand colors (only applied in landscape mode)
+  const getBrandColor = () => {
+    const wyColor = '#E8434A' // NetEase red
+    const txColor = '#F7CD34' // QQ yellow
+    const kgColor = '#87CEEB' // Kugou sky blue
+
+    const isWy = id === 'nav_daily_rec' || id === 'nav_my_playlist' || id === 'nav_love'
+    const isTx = id === 'nav_tx_daily_rec' || id === 'nav_tx_playlist'
+    const isKg = id === 'nav_kg_daily_rec' || id === 'nav_kg_playlist'
+
+    if (isWy) return wyColor
+    if (isTx) return txColor
+    if (isKg) return kgColor
+    return undefined
+  }
+
+  const brandColor = getBrandColor()
+  const iconColor = activeId === id
+    ? brandColor || theme['c-primary-font-active']
+    : brandColor || theme['c-font-label']
+
   return activeId == id ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
       <View style={styles.iconContent}>
-        {renderIcon(icon, 20, theme['c-primary-font-active'])}
+        {renderIcon(icon, 20, iconColor)}
       </View>
       {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
     </View>
@@ -152,7 +173,7 @@ const MenuItem = ({
       }}
     >
       <View style={styles.iconContent}>
-        {renderIcon(icon, 20, theme['c-font-label'])}
+        {renderIcon(icon, 20, iconColor)}
       </View>
       {/* <Text style={styles.text} size={14}>{t(id)}</Text> */}
     </TouchableOpacity>

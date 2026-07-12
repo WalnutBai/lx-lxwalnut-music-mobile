@@ -23,7 +23,7 @@ const init = (callback: () => void | Promise<void>) => {
   const lockLandscape = settingState.setting['common.lockLandscape']
   Navigation.setDefaultOptions({
     layout: {
-      orientation: lockLandscape ? ['landscape'] : ['portrait'],
+      orientation: lockLandscape ? ['landscape'] : undefined,
     },
   })
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {

@@ -75,7 +75,7 @@ export default async () => {
   const lockLandscape = setting['common.lockLandscape']
   Navigation.setDefaultOptions({
     layout: {
-      orientation: lockLandscape ? ['landscape'] : ['portrait'],
+      orientation: lockLandscape ? ['landscape'] : undefined,
     },
   })
   

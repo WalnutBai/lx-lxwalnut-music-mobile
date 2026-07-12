@@ -458,7 +458,7 @@
   "setting_other_log_btn_copy_all": "複製全部",
   "setting_other_log_tip_copy_success": "複製成功",
   "setting_other_log_tip_copy_failed": "複製失敗",
-  "setting_other_log_user_api_log": "記錄自訂源日誌",
+  "setting_other_log_user_api_log": "啟用播放日誌",
   "setting_other_log_webdav_log": "記錄WebDAV日誌",
   "setting_other_log_search_log": "啟用搜尋日誌",
   "setting_other_log_player_log": "啟用播放器日誌",
