@@ -5,6 +5,7 @@ import settingState from '@/store/setting/state'
 import { getOtherSource, QUALITY_RANK, tryUserDefinedSourceToggle } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
+import { requestMsg } from '@/utils/message'
 
 export type FailureStrategy = 'togglePlatform' | 'lowerQuality' | 'toggleSource' | 'playNext'
 
@@ -75,8 +76,14 @@ const tryLowerQuality = async (
         if (url) {
           console.log(`[播放策略] [降低音质] ${quality} 返回已尝试URL，跳过`)
         }
-      } catch {
-        console.log(`[播放策略] [降低音质] ${quality} 失败，尝试下一个`)
+      } catch (e: any) {
+        if (e.message === requestMsg.tooManyRequests) {
+          console.log(`[播放策略] [降低音质] ${quality} 被限流，等待 3 秒后尝试下一个`)
+          setStatusText(`请求频率超限，等待重试...`)
+          await new Promise(r => setTimeout(r, 3000))
+        } else {
+          console.log(`[播放策略] [降低音质] ${quality} 失败，尝试下一个`)
+        }
         continue
       }
     }
@@ -214,7 +221,8 @@ export const executeFailureStrategy = async (
   isRefresh: boolean,
   error: any,
   triedUrls?: Set<string> | null,
-  startIndex = 0
+  startIndex = 0,
+  allowToggleSource?: boolean
 ): Promise<{ url: string; index: number } | null> => {
   if (!triedUrls) triedUrls = new Set()
   const strategies = (settingState.setting['player.failureStrategy'] ?? []) as FailureStrategy[]
@@ -261,12 +269,24 @@ export const executeFailureStrategy = async (
         result = await tryLowerQuality(musicInfo, currentMusicInfo, isRefresh, triedUrls, i)
         break
       case 'togglePlatform':
+        if (allowToggleSource === false) {
+          console.log('[播放策略] 切换平台被禁止（切音质模式），跳过')
+          continue
+        }
         result = await tryTogglePlatform(musicInfo, currentMusicInfo, isRefresh, triedUrls, i)
         break
       case 'toggleSource':
+        if (allowToggleSource === false) {
+          console.log('[播放策略] 切换音源被禁止（切音质模式），跳过')
+          continue
+        }
         result = await tryToggleSource(currentMusicInfo, isRefresh, triedUrls, i)
         break
       case 'playNext':
+        if (allowToggleSource === false) {
+          console.log('[播放策略] 播放下一首被禁止（切音质模式），跳过')
+          continue
+        }
         console.log('[播放策略] [播放下一首] 执行播放下一首')
         setStatusText('播放下一首...')
         void (await import('./player')).playNext(true)

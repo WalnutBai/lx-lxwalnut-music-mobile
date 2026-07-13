@@ -25,6 +25,9 @@ const registerPlaybackService = async () => {
   if (isInitialized) return
 
   if (global.lx.isEnableLog) console.log('reg services...')
+
+  // 震荡检测状态
+  let stateOscillation: { lastState: number; count: number; firstOscillationPos: number; lastCheckTime: number; recoveryAttempt: number } | null = null
   TrackPlayer.addEventListener(TPEvent.RemotePlay, () => {
     // console.log('remote-play')
     play()
@@ -84,33 +87,18 @@ const registerPlaybackService = async () => {
     void playNext()
   })
 
-  // TrackPlayer.addEventListener(TPEvent.RemoteDuck, async({ permanent, paused, ducking }) => {
-  //   console.log('remote-duck')
-  //   if (paused) {
-  //     store.dispatch(playerAction.setStatus({ status: STATUS.pause, text: '已暂停' }))
-  //     lrcPause()
-  //   } else {
-  //     store.dispatch(playerAction.setStatus({ status: STATUS.playing, text: '播放中...' }))
-  //     TrackPlayer.getPosition().then(position => {
-  //       lrcPlay(position * 1000)
-  //     })
-  //   }
-  // })
-
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async (err: any) => {
-    playerLog.info('Playback error:', err?.message || err?.code || 'Unknown')
+    playerLog.error('PlaybackError:', err?.message || err?.code || 'Unknown')
 
     try {
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (!currentMusicInfo) return
 
-      playerLog.info('Clearing expired URL cache for:', currentMusicInfo.name)
       const allKeys = await getAllKeys()
       const prefix = '@music_url__'
       const cacheKeys = allKeys.filter(key => key.startsWith(prefix + currentMusicInfo.id))
       if (cacheKeys.length > 0) {
         await removeDataMultiple(cacheKeys)
-        playerLog.info('URL cache cleared')
       }
     } catch (e) {
       playerLog.warn('Cache clear failed:', e)
@@ -125,61 +113,124 @@ const registerPlaybackService = async () => {
   })
 
   TrackPlayer.addEventListener(TPEvent.PlaybackState, async (info) => {
-    playerLog.info('PlaybackState changed:', JSON.stringify(info))
+    const pos = await TrackPlayer.getPosition().catch(() => -1)
+    const dur = await TrackPlayer.getDuration().catch(() => -1)
+    const buffered = await TrackPlayer.getBufferedPosition().catch(() => -1)
+    const stateNames: Record<number, string> = { 0: 'None', 1: 'Ready', 2: 'Paused', 3: 'Playing', 4: 'Stopped', 5: 'Connecting', 6: 'Buffering' }
+    const stateName = stateNames[info.state] || String(info.state)
+
+    console.log(`[Player] ${stateName} | pos:${pos.toFixed(1)}s/${dur.toFixed(1)}s | buf:${buffered.toFixed(1)}s | gettingUrlId:${!!global.lx.gettingUrlId} | tempId:${isTempId()}`)
+
+    // 震荡检测：记录最近的状态变化
+    if (!stateOscillation) stateOscillation = { lastState: -1, count: 0, firstOscillationPos: 0, lastCheckTime: 0, recoveryAttempt: 0 }
+    const now = Date.now()
+
+    if (info.state === TPState.Buffering || info.state === TPState.Playing) {
+      if (stateOscillation.lastState !== -1 && stateOscillation.lastState !== info.state) {
+        // 状态发生了切换（不是重复的同一状态）
+        if (now - stateOscillation.lastCheckTime < 500) {
+          // 500ms 内又切换了 → 震荡！
+          stateOscillation.count++
+          if (stateOscillation.count === 1) {
+            stateOscillation.firstOscillationPos = pos
+          }
+          console.log(`[Player] ⚠️ 震荡: #${stateOscillation.count} @${pos.toFixed(1)}s buf:${buffered.toFixed(1)}s`)
+
+          // 连续震荡超过 3 次 → 自动恢复（分阶段）
+          if (stateOscillation.count >= 3) {
+            stateOscillation.recoveryAttempt++
+
+            if (stateOscillation.recoveryAttempt === 1) {
+              // 第一次恢复：pause→play 重置解码器
+              console.log(`[Player] 🔧 恢复#1: pause→play 重置解码器`)
+              await TrackPlayer.pause().catch(() => {})
+              await new Promise(r => setTimeout(r, 200))
+              await TrackPlayer.play().catch(() => {})
+              console.log('[Player] 🔧 恢复#1 完成，观察结果')
+            } else if (stateOscillation.recoveryAttempt === 2) {
+              // 第二次恢复：seek 跳过 0.1 秒
+              const seekTarget = Math.min(pos + 0.1, dur)
+              console.log(`[Player] 🔧 恢复#2: seek→${seekTarget.toFixed(1)}s`)
+              await TrackPlayer.seekTo(seekTarget).catch(() => {})
+            } else if (stateOscillation.recoveryAttempt === 3) {
+              // 第三次恢复：seek 跳过 1 秒
+              const seekTarget = Math.min(pos + 1, dur)
+              console.log(`[Player] 🔧 恢复#3: seek→${seekTarget.toFixed(1)}s`)
+              await TrackPlayer.seekTo(seekTarget).catch(() => {})
+            } else {
+              // 第四次恢复：重新加载轨道
+              console.log('[Player] 🔧 恢复#4: 重新加载轨道')
+              const { getCurrentTrack } = await import('./playList')
+              const track = await getCurrentTrack().catch(() => null)
+              if (track?.url) {
+                const { setStop: stop, setResource: resource } = await import('./utils')
+                await stop().catch(() => {})
+                await new Promise(r => setTimeout(r, 300))
+                const musicInfo = playerState.playMusicInfo.musicInfo
+                if (musicInfo) {
+                  resource(musicInfo, track.url, pos)
+                }
+                console.log('[Player] 🔧 恢复#4 完成')
+              } else {
+                console.log('[Player] 🔧 恢复#4 失败: 无法获取当前轨道信息')
+              }
+              stateOscillation.recoveryAttempt = 0
+            }
+            stateOscillation.count = 0
+            stateOscillation.lastState = info.state
+            stateOscillation.lastCheckTime = now
+            return
+          }
+        } else {
+          // 超过 500ms，重置计数
+          stateOscillation.count = 0
+          stateOscillation.firstOscillationPos = pos
+          stateOscillation.recoveryAttempt = 0
+        }
+      }
+      stateOscillation.lastState = info.state
+      stateOscillation.lastCheckTime = now
+    }
+
     if (global.lx.gettingUrlId || isTempId()) return
-    // let currentIsPlaying = false
 
     switch (info.state) {
       case TPState.None:
-        playerLog.info('State: None')
         break
       case TPState.Ready:
-        playerLog.info('State: Ready')
         global.app_event.playerPause()
         global.app_event.pause()
         break
       case TPState.Stopped:
-        playerLog.info('State: Stopped')
         global.app_event.playerPause()
         global.app_event.pause()
         break
       case TPState.Paused:
-        playerLog.info('State: Paused')
         global.app_event.playerPause()
         global.app_event.pause()
         break
       case TPState.Playing:
-        playerLog.info('State: Playing')
         global.app_event.playerPlaying()
         global.app_event.play()
         break
       case TPState.Buffering:
-        playerLog.info('State: Buffering')
         global.app_event.pause()
         global.app_event.playerWaiting()
         break
       case TPState.Connecting:
-        playerLog.info('State: Connecting')
         global.app_event.playerLoadstart()
         break
       default:
-        playerLog.info('State: Unknown', info.state)
         break
     }
     if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
-
-    // console.log('currentIsPlaying', currentIsPlaying, global.lx.playInfo.isPlaying)
-    // void updateMetaData(global.lx.store_playMusicInfo.musicInfo, currentIsPlaying)
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async (info) => {
-    // console.log('PlaybackTrackChanged====>', info)
     global.lx.playerTrackId = await getCurrentTrackId()
     if (info.track == null) return
     if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
 
-    // console.log('global.lx.playerTrackId====>', global.lx.playerTrackId)
     if (isEmpty()) {
-      // console.log('====TEMP PAUSE====')
       await TrackPlayer.pause()
       global.app_event.playerPause()
       global.app_event.pause()
@@ -189,84 +240,8 @@ const registerPlaybackService = async () => {
         global.app_event.playerEnded()
       }
       global.app_event.playerEmptied()
-      // if (retryTrack) {
-      //   if (retryTrack.musicId == retryGetUrlId) {
-      //     if (++retryGetUrlNum > 1) {
-      //       store.dispatch(playerAction.playNext(true))
-      //       retryGetUrlId = null
-      //       retryTrack = null
-      //       return
-      //     }
-      //   } else {
-      //     retryGetUrlId = retryTrack.musicId
-      //     retryGetUrlNum = 0
-      //   }
-      //   store.dispatch(playerAction.refreshMusicUrl(global.lx.playInfo.currentPlayMusicInfo, errorTime))
-      // } else {
-      //   store.dispatch(playerAction.playNext(true))
-      // }
     }
-    //   // if (!info.nextTrack) return
-    //   // if (info.track) {
-    //   //   const track = info.track.substring(0, info.track.lastIndexOf('__//'))
-    //   //   const nextTrack = info.track.substring(0, info.nextTrack.lastIndexOf('__//'))
-    //   //   console.log(nextTrack, track)
-    //   //   if (nextTrack == track) return
-    //   // }
-    //   // const track = await TrackPlayer.getTrack(info.nextTrack)
-    //   // if (!track) return
-    //   // let newTrack
-    //   // if (track.url == defaultUrl) {
-    //   //   TrackPlayer.pause().then(async() => {
-    //   //     isRefreshUrl = true
-    //   //     retryGetUrlId = track.id
-    //   //     retryGetUrlNum = 0
-    //   //     try {
-    //   //       newTrack = await updateTrackUrl(track)
-    //   //       console.log('++++newTrack++++', newTrack)
-    //   //     } catch (error) {
-    //   //       console.log('error', error)
-    //   //       if (error.message != '跳过播放') TrackPlayer.skipToNext()
-    //   //       isRefreshUrl = false
-    //   //       retryGetUrlId = null
-    //   //       return
-    //   //     }
-    //   //     retryGetUrlId = null
-    //   //     isRefreshUrl = false
-    //   //     console.log(await TrackPlayer.getQueue(), null, 2)
-    //   //     await TrackPlayer.play()
-    //   //   })
-    //   // }
-    //   // store.dispatch(playerAction.playNext())
   })
-  // TrackPlayer.addEventListener('playback-queue-ended', async info => {
-  //   // console.log('playback-queue-ended', info)
-  //   store.dispatch(playerAction.playNext())
-  //   // if (!info.nextTrack) return
-  //   // const track = await TrackPlayer.getTrack(info.nextTrack)
-  //   // if (!track) return
-  //   // // if (track.url == defaultUrl) {
-  //   // //   TrackPlayer.pause()
-  //   // //   getMusicUrl(track.original).then(url => {
-  //   // //     TrackPlayer.updateMetadataForTrack(info.nextTrack, {
-  //   // //       url,
-  //   // //     })
-  //   // //     TrackPlayer.play()
-  //   // //   })
-  //   // // }
-  //   // if (!track.artwork) {
-  //   //   getMusicPic(track.original).then(url => {
-  //   //     console.log(url)
-  //   //     TrackPlayer.updateMetadataForTrack(info.nextTrack, {
-  //   //       artwork: url,
-  //   //     })
-  //   //   })
-  //   // }
-  // })
-  // TrackPlayer.addEventListener('playback-destroy', async() => {
-  //   console.log('playback-destroy')
-  //   store.dispatch(playerAction.destroy())
-  // })
   isInitialized = true
 }
 

@@ -79,20 +79,13 @@ export const getOtherSource = async (
   const cleanedName = cleanFileName(originalName)
   const cleanedSinger = cleanFileName(originalSinger)
   
-  userApiLog.info(`[在线匹配源] ========== 开始搜索 ==========`)
-  userApiLog.info(`[在线匹配源] 原始歌曲名: "${originalName}"`)
-  userApiLog.info(`[在线匹配源] 原始歌手名: "${originalSinger}"`)
-  userApiLog.info(`[在线匹配源] 清理后歌曲名: "${cleanedName}"`)
-  userApiLog.info(`[在线匹配源] 清理后歌手名: "${cleanedSinger}"`)
   
   // if (!isRefresh) {
   //   const cachedInfo = await getOtherSourceFromStore(musicInfo.id)
   //   if (cachedInfo.length) return cachedInfo
   // }
   if (otherSourceCache.has(musicInfo)) {
-    userApiLog.info(`[在线匹配源] 命中缓存 - 直接返回缓存结果`)
     const cachedResult = otherSourceCache.get(musicInfo)!
-    userApiLog.info(`[在线匹配源] 缓存结果数量: ${cachedResult.length}`)
     return cachedResult
   }
   let key: string
@@ -124,52 +117,36 @@ export const getOtherSource = async (
       interval: musicInfo.interval ?? '',
     }
   }
-  userApiLog.info(`[在线匹配源] 搜索key: "${key}"`)
-  userApiLog.info(`[在线匹配源] 搜索参数:`, JSON.stringify(searchMusicInfo, null, 2))
   
   if (getOtherSourcePromises.has(key)) {
-    userApiLog.info(`[在线匹配源] 已有相同查询在进行中，等待结果`)
     return getOtherSourcePromises.get(key)
   }
 
-  userApiLog.info(`[在线匹配源] 开始调用 findMusic 进行搜索`)
 
   const promise = new Promise<LX.Music.MusicInfoOnline[]>((resolve, reject) => {
     let timeout: null | number = BackgroundTimer.setTimeout(() => {
       timeout = null
-      userApiLog.error(`[在线匹配源] 搜索超时 (12秒)`)
-      userApiLog.error(`[在线匹配源] 超时详情 - 歌曲: ${originalName} - 歌手: ${originalSinger}`)
       reject(new Error('find music timeout'))
     }, 12_000)
     findMusic(searchMusicInfo)
       .then((otherSource) => {
-        userApiLog.info(`[在线匹配源] findMusic 返回结果，原始数量: ${otherSource.length}`)
         
         if (otherSourceCache.size > 10) {
-          userApiLog.info(`[在线匹配源] 缓存数量超过10，清空缓存`)
           otherSourceCache.clear()
         }
         
         const source = otherSource.map(toNewMusicInfo) as LX.Music.MusicInfoOnline[]
         otherSourceCache.set(musicInfo, source)
         
-        userApiLog.info(`[在线匹配源] 搜索完成 ==========`)
-        userApiLog.info(`[在线匹配源] 最终找到结果: ${source.length} 个`)
         
         if (source.length > 0) {
-          userApiLog.info(`[在线匹配源] 搜索结果详情:`)
           source.forEach((item, index) => {
-            userApiLog.info(`[在线匹配源]   ${index + 1}. ${item.source} - "${item.name}" - "${item.singer}"`)
           })
         }
         
         resolve(source)
       })
       .catch((err) => {
-        userApiLog.error(`[在线匹配源] 搜索失败 ==========`)
-        userApiLog.error(`[在线匹配源] 失败详情 - 歌曲: ${originalName} - 歌手: ${originalSinger}`)
-        userApiLog.error(`[在线匹配源] 错误信息: ${err?.message || err}`)
-        userApiLog.error(`[在线匹配源] 错误堆栈: ${err?.stack || '无'}`)
         reject(err)
       })
       .finally(() => {
@@ -183,7 +160,6 @@ export const getOtherSource = async (
     .finally(() => {
       if (getOtherSourcePromises.has(key)) {
         getOtherSourcePromises.delete(key)
-        userApiLog.info(`[在线匹配源] 移除查询promise, key: "${key}"`)
       }
     })
   getOtherSourcePromises.set(key, promise)
@@ -313,54 +289,35 @@ export const getOnlineOtherSourceLyricByLocal = async (
   isFromCache: boolean
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
-    userApiLog.error('[在线匹配歌词] API 未初始化')
     throw new Error('source init failed')
   }
 
-  userApiLog.info(`[在线匹配歌词] ========== 开始匹配 ==========`)
-  userApiLog.info(`[在线匹配歌词] 原始信息 - 歌曲: "${musicInfo.name}" - 歌手: "${musicInfo.singer}"`)
-  userApiLog.info(`[在线匹配歌词] 音乐ID: "${musicInfo.id}"`)
-  userApiLog.info(`[在线匹配歌词] 来源: "${musicInfo.source}"`)
-  userApiLog.info(`[在线匹配歌词] 是否刷新: ${isRefresh}`)
 
   const lyricInfo = await getCachedLyricInfo(musicInfo)
   if (lyricInfo && !isRefresh) {
-    userApiLog.info(`[在线匹配歌词] 命中缓存，直接返回`)
-    userApiLog.info(`[在线匹配歌词] 缓存歌词长度: ${lyricInfo.lyric?.length || 0}`)
     return { lyricInfo, isFromCache: true }
   }
 
   const cleanedName = cleanFileName(musicInfo.name)
   const cleanedSinger = cleanFileName(musicInfo.singer)
-  userApiLog.info(`[在线匹配歌词] 清理后歌曲名: "${cleanedName}"`)
-  userApiLog.info(`[在线匹配歌词] 清理后歌手名: "${cleanedSinger}"`)
 
   const oldMusicInfo = toOldMusicInfo({
     ...musicInfo,
     name: cleanedName,
     singer: cleanedSinger,
   })
-  userApiLog.info(`[在线匹配歌词] 转换后的搜索参数:`, JSON.stringify(oldMusicInfo, null, 2))
   
   let reqPromise
   try {
-    userApiLog.info(`[在线匹配歌词] 调用 apis('local').getLyric()`)
     reqPromise = apis('local').getLyric(oldMusicInfo).promise
   } catch (err: any) {
-    userApiLog.error(`[在线匹配歌词] API 调用失败 - 错误: ${err?.message || err}`)
     reqPromise = Promise.reject(err)
   }
 
   return reqPromise.then((lyricInfo: LX.Music.LyricInfo) => {
     const hasLyric = lyricInfo?.lyric?.length > 0
-    userApiLog.info(`[在线匹配歌词] 匹配完成 ==========`)
-    userApiLog.info(`[在线匹配歌词] 是否成功: ${hasLyric}`)
-    userApiLog.info(`[在线匹配歌词] 歌词长度: ${lyricInfo?.lyric?.length || 0}`)
-    userApiLog.info(`[在线匹配歌词] 歌词预览: ${lyricInfo?.lyric?.substring(0, 100) || ''}...`)
     return { lyricInfo, isFromCache: false }
   }).catch((err) => {
-    userApiLog.error(`[在线匹配歌词] 匹配失败 ==========`)
-    userApiLog.error(`[在线匹配歌词] 错误信息: ${err?.message || err}`)
     throw err
   })
 }
@@ -371,42 +328,30 @@ export const getOnlineOtherSourcePicByLocal = async (
   url: string
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
-    userApiLog.error('[在线匹配封面] API 未初始化')
     throw new Error('source init failed')
   }
 
-  userApiLog.info(`[在线匹配封面] ========== 开始匹配 ==========`)
-  userApiLog.info(`[在线匹配封面] 原始信息 - 歌曲: "${musicInfo.name}" - 歌手: "${musicInfo.singer}"`)
-  userApiLog.info(`[在线匹配封面] 音乐ID: "${musicInfo.id}"`)
-  userApiLog.info(`[在线匹配封面] 来源: "${musicInfo.source}"`)
 
   const cleanedName = cleanFileName(musicInfo.name)
   const cleanedSinger = cleanFileName(musicInfo.singer)
-  userApiLog.info(`[在线匹配封面] 清理后歌曲名: "${cleanedName}"`)
-  userApiLog.info(`[在线匹配封面] 清理后歌手名: "${cleanedSinger}"`)
 
   const oldMusicInfo = toOldMusicInfo({
     ...musicInfo,
     name: cleanedName,
     singer: cleanedSinger,
   })
-  userApiLog.info(`[在线匹配封面] 转换后的搜索参数:`, JSON.stringify(oldMusicInfo, null, 2))
 
   let reqPromise
   try {
-    userApiLog.info(`[在线匹配封面] 调用 apis('local').getPic()`)
     reqPromise = apis('local').getPic(oldMusicInfo).promise
   } catch (err: any) {
-    userApiLog.error(`[在线匹配封面] API 调用失败 - 错误: ${err?.message || err}`)
     reqPromise = Promise.reject(err)
   }
 
   return reqPromise.then((url: string) => {
     const hasUrl = !!url && url.length > 0
-    userApiLog.info(`[在线匹配封面] 匹配完成 - 歌曲: ${musicInfo.name} - 是否成功: ${hasUrl} - URL: ${url || '空'}`)
     return { url }
   }).catch((err) => {
-    userApiLog.error(`[在线匹配封面] 匹配失败 - 歌曲: ${musicInfo.name} - 错误: ${err?.message || err}`)
     throw err
   })
 }
@@ -464,18 +409,11 @@ export const getOnlineOtherSourceMusicUrl = async ({
   isFromCache: boolean
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
-    userApiLog.error('[换源播放] API 未初始化，无法获取播放地址')
     throw new Error('source init failed')
   }
 
   const musicName = musicInfos[0]?.name || '未知歌曲'
   const musicSinger = musicInfos[0]?.singer || '未知歌手'
-  userApiLog.info(`[换源播放] ========== 开始尝试换源获取播放地址 ==========`)
-  userApiLog.info(`[换源播放] 目标歌曲: "${musicName}" - "${musicSinger}"`)
-  userApiLog.info(`[换源播放] 可用音源列表: ${musicInfos.map(m => m.source).join(', ')}`)
-  userApiLog.info(`[换源播放] 已尝试过的音源: ${retryedSource.length > 0 ? retryedSource.join(', ') : '无'}`)
-  userApiLog.info(`[换源播放] 请求音质: ${quality || '自动选择'}`)
-  userApiLog.info(`[换源播放] 是否刷新缓存: ${isRefresh}`)
 
   let musicInfo: LX.Music.MusicInfoOnline | null = null
   let itemQuality: LX.Quality | null = null
@@ -483,57 +421,36 @@ export const getOnlineOtherSourceMusicUrl = async ({
 
   while ((musicInfo = musicInfos.shift()!)) {
     tryCount++
-    userApiLog.info(`[换源播放] 第 ${tryCount} 次尝试 - 音源: "${musicInfo.source}"`)
-    userApiLog.info(`[换源播放]   歌曲名: "${musicInfo.name}"`)
-    userApiLog.info(`[换源播放]   歌手名: "${musicInfo.singer}"`)
-    userApiLog.info(`[换源播放]   时长: ${musicInfo.interval || '未知'}`)
 
     if (retryedSource.includes(musicInfo.source)) {
-      userApiLog.info(`[换源播放]   跳过 - 该音源已尝试过`)
       continue
     }
     retryedSource.push(musicInfo.source)
 
     if (!assertApiSupport(musicInfo.source)) {
-      userApiLog.info(`[换源播放]   跳过 - 该音源API不支持当前平台`)
       continue
     }
 
     const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
     itemQuality = getPlayQuality(preferredQuality, musicInfo)
-    userApiLog.info(`[换源播放]   用户偏好音质: ${preferredQuality}`)
-    userApiLog.info(`[换源播放]   实际选择音质: ${itemQuality}`)
-    userApiLog.info(`[换源播放]   支持的音质: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`)
 
     if (preferredQuality !== itemQuality) {
-      userApiLog.info(`[换源播放]   音质降级: ${preferredQuality} -> ${itemQuality}`)
     }
 
-    userApiLog.info(`[换源播放]   选择该音源进行尝试`)
     onToggleSource(musicInfo)
     break
   }
 
   if (!musicInfo) {
-    userApiLog.error(`[换源播放] ========== 换源失败 ==========`)
-    userApiLog.error(`[换源播放] 所有音源均已尝试，无法获取播放地址`)
-    userApiLog.error(`[换源播放] 歌曲: "${musicName}" - "${musicSinger}"`)
-    userApiLog.error(`[换源播放] 尝试过的音源: ${retryedSource.join(', ')}`)
     throw new Error(global.i18n.t('toggle_source_failed'))
   }
 
   if (!itemQuality) {
-    userApiLog.error(`[换源播放] ========== 换源失败 ==========`)
-    userApiLog.error(`[换源播放] 无法确定可用音质`)
     throw new Error(global.i18n.t('toggle_source_failed'))
   }
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, itemQuality)
   if (cachedUrl && !isRefresh) {
-    userApiLog.info(`[换源播放]   命中缓存，直接返回播放地址`)
-    userApiLog.info(`[换源播放] ========== 换源成功 ==========`)
-    userApiLog.info(`[换源播放] 最终音源: "${musicInfo.source}"`)
-    userApiLog.info(`[换源播放] 音质: ${itemQuality}`)
     return { url: cachedUrl, musicInfo, quality: itemQuality, isFromCache: true }
   }
 
@@ -543,7 +460,6 @@ export const getOnlineOtherSourceMusicUrl = async ({
     }
 
     const currentQuality = qualities[0]
-    userApiLog.info(`[换源播放]   尝试音质: ${currentQuality}`)
 
     let reqPromise
     try {
@@ -552,26 +468,19 @@ export const getOnlineOtherSourceMusicUrl = async ({
         currentQuality
       ).promise
     } catch (err: any) {
-      userApiLog.error(`[换源播放]   API调用失败: ${err?.message || err}`)
       reqPromise = Promise.reject(err)
     }
 
     return reqPromise
       .then((result: { url: string; type: LX.Quality }) => {
-        userApiLog.info(`[换源播放]   请求成功，获取到播放地址`)
-        userApiLog.info(`[换源播放]   播放地址长度: ${result.url.length} 字符`)
-        userApiLog.info(`[换源播放]   实际音质: ${result.type}`)
         return result
       })
       .catch((err: any) => {
         if (err.message == requestMsg.tooManyRequests) {
-          userApiLog.error(`[换源播放]   请求失败 - 请求过于频繁`)
           throw err
         }
-        userApiLog.error(`[换源播放]   音质 ${currentQuality} 请求失败: ${err?.message || err}`)
         
         if (qualities.length > 1) {
-          userApiLog.info(`[换源播放]   尝试更低音质...`)
           return tryGetMusicUrlWithFallback(qualities.slice(1))
         }
         
@@ -589,22 +498,15 @@ export const getOnlineOtherSourceMusicUrl = async ({
     ? sortedQualities.slice(startIndex) 
     : sortedQualities
 
-  userApiLog.info(`[换源播放]   未命中缓存，发起网络请求获取播放地址`)
 
   return tryGetMusicUrlWithFallback(fallbackQualities)
     .then(({ url, type }) => {
-      userApiLog.info(`[换源播放] ========== 换源成功 ==========`)
-      userApiLog.info(`[换源播放] 最终音源: "${musicInfo.source}"`)
-      userApiLog.info(`[换源播放] 歌曲: "${musicInfo.name}" - "${musicInfo.singer}"`)
-      userApiLog.info(`[换源播放] 音质: ${type}`)
       return { musicInfo, url, quality: type, isFromCache: false }
     })
     .catch((err: any) => {
       if (err.message == requestMsg.tooManyRequests) {
         throw err
       }
-      userApiLog.error(`[换源播放]   该音源所有音质均尝试失败`)
-      userApiLog.info(`[换源播放]   尝试下一个音源...`)
       return getOnlineOtherSourceMusicUrl({
         musicInfos,
         quality,
@@ -754,20 +656,14 @@ export const handleGetOnlineMusicUrl = async ({
   isFromCache: boolean
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
-    userApiLog.error(`[在线播放] API 未初始化，无法获取播放地址`)
     throw new Error('source init failed')
   }
 
-  userApiLog.info(`[在线播放] ========== 开始获取播放地址 ==========`)
-  userApiLog.info(`[在线播放] 歌曲: "${musicInfo.name}" - "${musicInfo.singer}"`)
-  userApiLog.info(`[在线播放] 音源: "${musicInfo.source}"`)
-  userApiLog.info(`[在线播放] 音乐ID: "${musicInfo.id}"`)
-  userApiLog.info(`[在线播放] 时长: ${musicInfo.interval || '未知'}`)
   
   if (musicInfo.source === 'tx') {
     if (!musicInfo.meta.songmid || musicInfo.meta.songmid === undefined) {
       const fallbackSongmid = musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
-      userApiLog.info(`[在线播放] === 修复 TX songmid ===`, {
+      console.log('[TX songmid fallback]', {
         currentSongmid: musicInfo.meta.songmid,
         fallbackSongmid,
         musicInfoSongmid: musicInfo.songmid,
@@ -779,32 +675,14 @@ export const handleGetOnlineMusicUrl = async ({
     }
   }
 
-  userApiLog.info(`[在线播放] === 音乐元信息诊断 ===`)
-  userApiLog.info(`[在线播放]   songId: ${musicInfo.meta.songId}`)
-  userApiLog.info(`[在线播放]   songmid: ${musicInfo.meta.songmid}`)
-  userApiLog.info(`[在线播放]   meta.mid: ${musicInfo.meta.mid}`)
-  userApiLog.info(`[在线播放]   meta 完整 keys: ${JSON.stringify(Object.keys(musicInfo.meta ?? {}))}`)
-  userApiLog.info(`[在线播放]   strMediaMid: ${musicInfo.meta.strMediaMid}`)
-  userApiLog.info(`[在线播放]   albumId: ${musicInfo.meta.albumId}`)
-  userApiLog.info(`[在线播放]   albumMid: ${musicInfo.meta.albumMid}`)
-  userApiLog.info(`[在线播放]   vid: ${musicInfo.meta.vid || '(空)'}`)
-  userApiLog.info(`[在线播放]   支持音质列表: ${JSON.stringify(Object.keys(musicInfo.meta._qualitys ?? {}))}`)
 
   const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
   const targetQuality = getPlayQuality(preferredQuality, musicInfo, silent)
-  userApiLog.info(`[在线播放] 用户偏好音质: ${preferredQuality}`)
-  userApiLog.info(`[在线播放] 实际选择音质: ${targetQuality}`)
-  userApiLog.info(`[在线播放] 支持的音质: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`)
   if (preferredQuality !== targetQuality) {
-    userApiLog.info(`[在线播放] 音质降级: ${preferredQuality} -> ${targetQuality}`)
   }
-  userApiLog.info(`[在线播放] 是否刷新缓存: ${isRefresh}`)
-  userApiLog.info(`[在线播放] 是否允许换源: ${allowToggleSource}`)
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
   if (cachedUrl && !isRefresh) {
-    userApiLog.info(`[在线播放] 命中缓存，直接返回播放地址`)
-    userApiLog.info(`[在线播放] ========== 获取成功 ==========`)
     return { url: cachedUrl, musicInfo, quality: targetQuality, isFromCache: true }
   }
 
@@ -830,7 +708,6 @@ export const handleGetOnlineMusicUrl = async ({
     return reqPromise
       .then((result: { url: string; type: LX.Quality }) => {
         if (!result.url || result.url.length < 10) {
-          userApiLog.warn(`[在线播放]   警告: 播放地址可能无效`)
         }
         return result
       })
@@ -838,10 +715,8 @@ export const handleGetOnlineMusicUrl = async ({
         if (err.message == requestMsg.tooManyRequests) {
           throw err
         }
-        userApiLog.error(`[在线播放]   音质 ${currentQuality} 请求失败: ${err?.message || err}`)
         
         if (qualities.length > 1) {
-          userApiLog.info(`[在线播放]   尝试更低音质...`)
           return tryGetMusicUrlWithFallback(qualities.slice(1))
         }
         
@@ -872,15 +747,11 @@ export const handleGetOnlineMusicUrl = async ({
         throw err
       }
 
-      userApiLog.info(`[在线播放] 尝试切换到其他音源...`)
       onToggleSource()
 
       return getOtherSource(musicInfo).then((otherSource) => {
-        userApiLog.info(`[在线播放] 搜索到 ${otherSource.length} 个其他音源`)
         if (otherSource.length > 0) {
-          userApiLog.info(`[在线播放] 搜索到的音源列表:`)
           otherSource.forEach((item, index) => {
-            userApiLog.info(`[在线播放]   ${index + 1}. ${item.source} - "${item.name}" - "${item.singer}"`)
           })
           return getOnlineOtherSourceMusicUrl({
             musicInfos: [...otherSource],
@@ -890,8 +761,6 @@ export const handleGetOnlineMusicUrl = async ({
             retryedSource: [musicInfo.source],
           })
         }
-        userApiLog.error(`[在线播放] ========== 获取失败 ==========`)
-        userApiLog.error(`[在线播放] 未找到其他可用音源`)
         throw err
       })
     })

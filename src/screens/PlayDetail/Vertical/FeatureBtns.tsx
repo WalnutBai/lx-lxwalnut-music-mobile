@@ -14,6 +14,7 @@ import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModa
 import MusicDownloadModal, { type MusicDownloadModalType } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
 import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/DesktopLyricEnable'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
+import DebugPlayModal, { type DebugPlayModalType } from '@/screens/PlayDetail/components/DebugPlayModal'
 import { toggleDesktopLyricLock } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
@@ -39,6 +40,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
   const desktopLyricEnableRef = useRef<DesktopLyricEnableType>(null)
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
+  const debugPlayModalRef = useRef<DebugPlayModalType>(null)
   const moreBtnRef = useRef<TouchableOpacity>(null)
   const playMusicInfo = usePlayMusicInfo()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
@@ -197,6 +199,10 @@ export default memo(({ componentId }: { componentId: string }) => {
     void handleClearMusicCache(info.musicInfo)
   }, [])
 
+  const onDebugPlay = useCallback((info: SelectInfo) => {
+    debugPlayModalRef.current?.show()
+  }, [])
+
   return (
     <View style={[styles.container, isSmallWindow && { paddingVertical: 6 }]}>
       <TouchableOpacity style={styles.btnItem} onPress={handleLyricPress} activeOpacity={0.6}>
@@ -227,11 +233,13 @@ export default memo(({ componentId }: { componentId: string }) => {
         onDislikeMusic={onDislikeMusic}
         onPlayMv={onPlayMv}
         onClearCache={onClearCache}
+        onDebugPlay={onDebugPlay}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}
       <DesktopLyricEnable ref={desktopLyricEnableRef} />
       <SimilarSongsModal ref={similarSongsModalRef} />
+      <DebugPlayModal ref={debugPlayModalRef} />
     </View>
   )
 })

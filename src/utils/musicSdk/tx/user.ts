@@ -6,7 +6,6 @@
 
 import { httpFetch } from '../../request'
 import settingState from '@/store/setting/state'
-import { txLog } from '@/utils/txLog'
 import { zzcSign } from './utils/crypto'
 import { log as errorLog } from '@/utils/log'
 import getMusicInfo from './musicInfo'
@@ -47,7 +46,6 @@ export default {
       return fakeUinMatch[1];
     }
 
-    txLog.warn('无法从Cookie中提取uin');
     return null;
   },
 
@@ -59,10 +57,8 @@ export default {
     const retryDelay = 200;
     const cookie = settingState.setting['common.tx_cookie'];
 
-    txLog.info('=== getUserInfo 开始 ===');
 
     if (!cookie) {
-      txLog.error('未设置QQ音乐Cookie');
       throw new Error('未设置QQ音乐Cookie');
     }
 
@@ -97,7 +93,6 @@ export default {
         throw new Error('QQ音乐Cookie已过期，请重新获取');
       }
 
-      txLog.info('获取用户信息成功');
 
       return {
         name: body.data?.nick || body.data?.name || 'QQ音乐用户',
@@ -106,11 +101,9 @@ export default {
       };
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        txLog.warn('获取用户信息失败, 重试次数:', retryNum + 1);
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getUserInfo(retryNum + 1);
       } else {
-        txLog.error('获取用户信息失败 (重试次数已达上限)', error.message);
         throw error;
       }
     }
@@ -125,10 +118,8 @@ export default {
     const retryDelay = 200;
     const cookie = settingState.setting['common.tx_cookie'];
 
-    txLog.info('=== getUserPlaylists 开始 ===');
 
     if (!cookie) {
-      txLog.error('未设置QQ音乐Cookie');
       throw new Error('未设置QQ音乐Cookie');
     }
 
@@ -154,7 +145,6 @@ export default {
 
       const { body } = await requestObj.promise;
 
-      txLog.debug('自建歌单响应:', JSON.stringify(body).substring(0, 500));
 
       if (body.code === 1000) {
         if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
@@ -165,19 +155,16 @@ export default {
 
       if (!dissList) {
         if (body.data?.hostname) {
-          txLog.warn('获取歌单返回用户主页格式, 用户没有创建歌单');
           dissList = [];
         } else {
           throw new Error('获取用户歌单失败');
         }
       }
 
-      txLog.info('获取自建歌单成功, 数量:', dissList.length);
 
       const excludeDirids = [202, 205, 206];
       const filteredCreatedList = dissList.filter((diss: any) => !excludeDirids.includes(diss.dirid));
 
-      txLog.info('过滤后的自建歌单数量:', filteredCreatedList.length);
 
       const createdPlaylists = filteredCreatedList.map((diss: any) => {
         let cover = diss.disslogo || diss.diss_cover || diss.cover || '';
@@ -197,16 +184,13 @@ export default {
         };
       });
 
-      txLog.info('自建歌单数量:', createdPlaylists.length);
 
       return createdPlaylists;
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        txLog.warn('获取用户歌单失败, 重试次数:', retryNum + 1);
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getUserPlaylists(retryNum + 1);
       } else {
-        txLog.error('获取用户歌单失败 (重试次数已达上限)', error.message);
         throw error;
       }
     }
@@ -220,7 +204,6 @@ export default {
     const retryDelay = 200;
     const cookie = settingState.setting['common.tx_cookie'];
 
-    txLog.info('=== getPlaylistDetail 开始 === disstid:', disstid);
 
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie');
@@ -243,7 +226,6 @@ export default {
 
       const { body } = await requestObj.promise;
 
-      txLog.debug('歌单详情响应:', JSON.stringify(body).substring(0, 500));
 
       if (!body.cdlist || !body.cdlist[0]) {
         throw new Error('获取歌单详情失败');
@@ -283,11 +265,9 @@ export default {
       };
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        txLog.warn('获取歌单详情失败, 重试次数:', retryNum + 1);
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getPlaylistDetail(disstid, retryNum + 1);
       } else {
-        txLog.error('获取歌单详情失败 (重试次数已达上限)', error.message);
         throw error;
       }
     }
@@ -529,10 +509,8 @@ export default {
     const retryDelay = 200;
     const cookie = settingState.setting['common.tx_cookie'];
 
-    txLog.info('=== getFavoritesMusic 开始 === page:', page);
 
     if (!cookie) {
-      txLog.error('未设置QQ音乐Cookie');
       throw new Error('未设置QQ音乐Cookie');
     }
 
@@ -546,7 +524,6 @@ export default {
       const favoritesPlaylist = playlists.find((p: any) => p.isFavorites);
 
       if (!favoritesPlaylist) {
-        txLog.warn('未找到"我喜欢"歌单');
         return {
           list: [],
           total: 0,
@@ -571,11 +548,9 @@ export default {
       };
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        txLog.warn('获取收藏音乐失败, 重试次数:', retryNum + 1);
         await new Promise(resolve => setTimeout(resolve, retryDelay));
         return this.getFavoritesMusic(page, pageSize, retryNum + 1);
       } else {
-        txLog.error('获取收藏音乐失败 (重试次数已达上限)', error.message);
         throw error;
       }
     }

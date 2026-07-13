@@ -56,14 +56,7 @@ export function signAndroidParams(params: Record<string, any>, data?: string, on
   const dataStr = data || '';
   const signStr = `${ANDROID_SIGN_SALT}${paramsString}${dataStr}${ANDROID_SIGN_SALT}`;
   
-  onLog?.(`签名盐值: ${ANDROID_SIGN_SALT}`);
-  onLog?.(`排序后的参数键: ${sortedKeys.join(', ')}`);
-  onLog?.(`参数字符串: ${paramsString}`);
-  onLog?.(`请求体数据: ${dataStr.substring(0, 100)}`);
-  onLog?.(`完整签名字符串: ${signStr}`);
-  
   const signature = md5(signStr);
-  onLog?.(`生成签名: ${signature}`);
   return signature;
 }
 

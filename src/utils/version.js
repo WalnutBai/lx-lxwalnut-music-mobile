@@ -10,15 +10,7 @@ const abis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86', 'universal']
 // 检测是否开启代理/VPN：尝试访问 github.com，3秒内响应则认为开了代理
 const detectProxy = (): Promise<boolean> => {
   return new Promise((resolve) => {
-    const startTime = Date.now()
-    console.log('[ProxyDetect] ========== 开始检测代理 ==========')
-    console.log('[ProxyDetect] 测试目标: https://github.com/favicon.ico')
-    console.log('[ProxyDetect] 超时时间: 3秒')
-
     const timeout = setTimeout(() => {
-      const elapsed = Date.now() - startTime
-      console.log(`[ProxyDetect] ❌ 检测超时 (${elapsed}ms)，判定为: 未开代理`)
-      console.log('[ProxyDetect] ========== 检测完成 ==========')
       resolve(false)
     }, 3000)
 
@@ -27,14 +19,7 @@ const detectProxy = (): Promise<boolean> => {
       { timeout: 2500 },
       (err, resp) => {
         clearTimeout(timeout)
-        const elapsed = Date.now() - startTime
-        const success = !err && resp.statusCode === 200
-        console.log(`[ProxyDetect] 响应时间: ${elapsed}ms`)
-        console.log(`[ProxyDetect] 状态码: ${resp?.statusCode || 'N/A'}`)
-        console.log(`[ProxyDetect] 错误: ${err?.message || '无'}`)
-        console.log(`[ProxyDetect] ✅ 检测结果: ${success ? '已开启代理/VPN' : '未开代理'}`)
-        console.log('[ProxyDetect] ========== 检测完成 ==========')
-        resolve(success)
+        resolve(!err && resp.statusCode === 200)
       }
     )
   })
@@ -54,13 +39,10 @@ const apkFileNamePrefix = 'lx-lxwalnut-music-mobile'
 // 根据代理检测结果生成地址列表
 const getAddressList = async () => {
   const hasProxy = await detectProxy()
-  console.log(`[Update] 代理检测: ${hasProxy ? '已开启代理/VPN' : '未开启代理'}`)
 
   const rawUrl = 'https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/version.json'
 
   if (hasProxy) {
-    // 开了代理：直连 github.com 优先，跳过国内代理
-    console.log('[Update] 使用直连模式')
     return [
       rawUrl,
       'https://cdn.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
@@ -68,8 +50,6 @@ const getAddressList = async () => {
       'https://gcore.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
     ]
   } else {
-    // 未开代理：国内代理优先
-    console.log('[Update] 使用国内加速模式')
     return [
       ...domesticProxies.map(p => `https://${p}/${rawUrl}`),
       rawUrl,
@@ -117,14 +97,10 @@ const getNpmPkgInfo = async (url) => {
 export const getVersionInfo = async (index = 0) => {
   const address = await getAddressList()
   const url = address[index]
-  const nodeNum = index + 1
-  console.log('[Version] 尝试节点:', nodeNum, url)
 
   return getDirectInfo(url).then((info) => {
-    console.log('[Version] 成功节点:', nodeNum, url)
     return info
   }).catch(async (err) => {
-    console.log('[Version] 节点失败:', nodeNum, '| 原因:', err.message || err)
     index++
     if (index >= address.length) throw err
     return getVersionInfo(index)
@@ -148,14 +124,11 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
   const apkPath = `${releaseRepo}/releases/download/v${version}/${apkFileNamePrefix}-v${version}-${abi}.apk`
 
   const hasProxy = await detectProxy()
-  console.log(`[Update] 代理检测: ${hasProxy ? '已开启代理/VPN' : '未开启代理'}`)
 
   let urls
   if (hasProxy) {
-    console.log('[Update] 使用直连模式')
     urls = [githubUrl]
   } else {
-    console.log('[Update] 使用国内加速模式')
     urls = [
       ...domesticProxies.map(p => `https://${p}/https://github.com/${apkPath}`),
       githubUrl,
@@ -163,10 +136,6 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
   }
 
   let savePath = privateStorageDirectoryPath + '/lx-lxwalnut-music-mobile.apk'
-
-  console.log('[Update] 下载地址列表:')
-  urls.forEach((url, i) => console.log(`  [${i + 1}]`, url))
-  console.log('[Update] 目标架构:', abi)
 
   if (downloadJobId) stopDownload(downloadJobId)
 
@@ -213,7 +182,6 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
             return
           }
 
-          console.log('[Update] 下载完成节点:', i + 1, '文件大小:', contentLength)
           log.info(`[Update] Download completed, checking file exists...`)
           const fileExists = await existsFile(savePath)
           log.info(`[Update] File exists: ${fileExists}`)
@@ -237,14 +205,12 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
 
       return result
     } catch (err) {
-      console.log('[Update] 下载失败节点:', i + 1, err?.message || err)
       log.error(`[Update] Download failed from ${url}:`, err?.message || err)
       lastError = err
       continue
     }
   }
 
-  console.log('[Update] 所有下载节点均失败')
   log.error(`[Update] All download URLs failed`)
   throw lastError
 }

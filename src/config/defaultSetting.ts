@@ -26,8 +26,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableUserApiLog': false,
   'common.isEnableWebDAVLog': false,
-  'common.isEnableSearchLog': false,
-  'common.isEnablePlayerLog': false,
+  'common.isEnableWebDAVLog': false,
   'common.bilibili_multi_page': false,
   'common.quality_show_highest': false,
 

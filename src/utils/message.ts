@@ -4,5 +4,5 @@ export const requestMsg = {
   timeout: '请求超时',
   notConnectNetwork: '无法连接到服务器',
   cancelRequest: '取消http请求',
-  tooManyRequests: '服务器繁忙',
+  tooManyRequests: 'too many requests',
 } as const

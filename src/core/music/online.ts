@@ -1,4 +1,4 @@
-import { saveLyric, saveMusicUrl, clearMusicUrl, getMusicUrl as getStoreMusicUrl, storageDataPrefix } from '@/utils/data'
+import { saveLyric, saveMusicUrl, invalidateMusicUrl, clearMusicUrl, getMusicUrl as getStoreMusicUrl, storageDataPrefix } from '@/utils/data'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
@@ -64,24 +64,32 @@ export const getMusicUrl = async ({
   const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality'];
 
   if (!silent) {
-    console.log(`[online.ts] ========== 开始获取 URL ==========`)
-    console.log(`[online.ts] 歌曲: ${currentMusicInfo.name}`)
-    console.log(`[online.ts] 偏好音质: ${preferredQuality}`)
-    console.log(`[online.ts] 来源: ${currentMusicInfo.source}`)
+    console.log(`[online.ts] ${currentMusicInfo.source} | ${preferredQuality}`)
+    console.log("播放：currentMusicInfo:", currentMusicInfo);
   }
 
   const isWySource = currentMusicInfo.source === 'wy';
   const hasFullDetails = currentMusicInfo.meta._full;
-  if (!silent) console.log("播放：currentMusicInfo:", currentMusicInfo);
 
   if (isWySource && !hasFullDetails) {
     const availableQualities = Object.keys(currentMusicInfo.meta._qualitys);
     const preferredQualityIndex = QUALITY_RANK.indexOf(preferredQuality);
-    const maxAvailableQualityIndex = Math.min(...availableQualities.map(q => QUALITY_RANK.indexOf(q)));
+    let maxAvailableQualityIndex = Number.MAX_VALUE;
+    for (const q of availableQualities) {
+      const qi = QUALITY_RANK.indexOf(q);
+      if (qi >= 0 && qi < maxAvailableQualityIndex) maxAvailableQualityIndex = qi;
+    }
+
+    if (maxAvailableQualityIndex === Number.MAX_VALUE) {
+      maxAvailableQualityIndex = 0;
+    }
 
     if (preferredQualityIndex < maxAvailableQualityIndex) {
       if (!silent) console.log('用户想要的音质比当前已知的最好音质还要高，获取音质详情');
-      currentMusicInfo = await fetchAndApplyDetailedQuality(currentMusicInfo, 0, silent);
+      const detailed = await fetchAndApplyDetailedQuality(currentMusicInfo, 0, silent);
+      if (detailed && detailed.meta._full) {
+        currentMusicInfo = detailed;
+      }
     } else {
       if (!silent) console.log('用户想要的音质比当前已知的最好音质还要低，无需获取音质详情');
       void fetchAndApplyDetailedQuality(currentMusicInfo, 0, silent);
@@ -95,11 +103,16 @@ export const getMusicUrl = async ({
     playerAction.setPlayQuality(targetQuality)
   }
 
+  // 如果是刷新请求，先清空上次失败的缓存
+  if (isRefresh) {
+    await invalidateMusicUrl(currentMusicInfo, targetQuality)
+  }
+
   // 如果不是刷新请求，先检查缓存
   if (!isRefresh) {
     const cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
     if (cachedUrl) {
-      console.log(`[online.ts] 缓存命中! 质质: ${targetQuality}, URL: ${cachedUrl.substring(0, 50)}...`)
+      console.log(`[online.ts] 缓存命中! 音质: ${targetQuality}, URL: ${cachedUrl}`)
       return cachedUrl
     }
     console.log(`[online.ts] 缓存未命中, 质质: ${targetQuality}`)
@@ -125,8 +138,7 @@ export const getMusicUrl = async ({
         allowToggleSource,
         silent,
       });
-      if (!silent) console.log('Custom API request succeeded', result);
-      if (!silent) console.log("### [WHITEBOX_API_URL] 异步 URL 真正就绪 ###", { title: currentMusicInfo.name, songId: currentMusicInfo.id, url: result.url });
+      if (!silent) console.log(`[online.ts] 插件返回: ${result.quality} | ${result.url}`);
       
       if (result.quality && result.quality !== targetQuality) {
         const { default: playerAction } = await import('@/store/player/action')
@@ -144,7 +156,8 @@ export const getMusicUrl = async ({
       }
       return result.url;
     } catch (apiError) {
-      if (!silent) console.log('Custom API request failed', apiError);
+      if (!silent) console.log(`[online.ts] 插件失败: ${(apiError as any)?.message || apiError}`)
+      await invalidateMusicUrl(currentMusicInfo, targetQuality)
       throw apiError;
     }
   }

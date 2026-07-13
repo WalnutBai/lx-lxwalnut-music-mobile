@@ -75,8 +75,6 @@ export const getCutoutLeftPx = async (): Promise<number> => {
 export const onWindowSizeChange = (
   handler: (size: { width: number; height: number }) => void
 ): (() => void) => {
-  UtilsModule.listenWindowSizeChanged()
-
   const eventEmitter = new NativeEventEmitter(UtilsModule)
   const eventListener = eventEmitter.addListener('screen-size-changed', (event) => {
     handler(event as { width: number; height: number })

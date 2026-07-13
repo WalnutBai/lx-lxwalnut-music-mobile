@@ -49,9 +49,8 @@ export const checkUpdate = async (silent = false) => {
     const { version, desc, history } = await getVersionInfo()
     console.log('[Version] 获取到版本信息:')
     console.log('  - 最新版本:', version)
-    console.log('  - 更新说明:', desc?.substring(0, 100) + '...')
-    console.log('  - 历史版本数:', history?.length || 0)
-    console.log('[Version] 完整 JSON:', JSON.stringify({ version, desc, history }, null, 2))
+    console.log('  - 更新说明:', desc?.substring(0, 150))
+    console.log('  - 历史版本:', history?.map((h: any) => h.version).join(', '))
     versionInfo.newVersion = {
       version,
       desc,
@@ -65,11 +64,7 @@ export const checkUpdate = async (silent = false) => {
       history: [],
     }
   }
-  // const versionInfo = {
-  //   version: '1.9.0',
-  //   desc: '- 更新xxx\n- 修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达修复xxx123的萨达',
-  //   history: [{ version: '1.8.0', desc: '- 更新xxx22\n- 修复xxx22' }, { version: '1.7.0', desc: '- 更新xxx22\n- 修复xxx22' }],
-  // }
+
   if (versionInfo.newVersion.version == '0.0.0') {
     versionInfo.isUnknown = true
     versionInfo.status = 'error'
@@ -93,8 +88,7 @@ export const checkUpdate = async (silent = false) => {
       showModal()
     }
   }
-  // console.log(compareVer(process.versions.app, versionInfo.version))
-  // console.log(process.versions.app, versionInfo.version)
+
 }
 
 export const downloadUpdate = () => {

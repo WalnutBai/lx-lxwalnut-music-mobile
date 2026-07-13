@@ -18,6 +18,7 @@ import { useVersionInfo } from '@/store/version/hook'
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
 const STORAGE_KEY_ANNOUNCEMENT_ID = 'debug_custom_announcement_id'
+const STORAGE_KEY_PLAYER_DEBUG = 'debug_player_mode'
 
 interface LogToggle {
   key: string
@@ -48,6 +49,7 @@ const DebugPanel = memo(() => {
   const [customVersion, setCustomVersion] = useState('')
   const [customAnnouncementId, setCustomAnnouncementId] = useState('')
   const [currentLocalId, setCurrentLocalId] = useState<string | null>(null)
+  const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -55,11 +57,13 @@ const DebugPanel = memo(() => {
       AsyncStorage.getItem(STORAGE_KEY_VERSION),
       AsyncStorage.getItem(STORAGE_KEY_ANNOUNCEMENT_ID),
       getLocalAnnouncementId(),
-    ]).then(([savedToggles, savedVersion, savedAnnouncementId, localId]) => {
+      AsyncStorage.getItem(STORAGE_KEY_PLAYER_DEBUG),
+    ]).then(([savedToggles, savedVersion, savedAnnouncementId, localId, playerDebug]) => {
       setToggles(savedToggles)
       setCustomVersion(savedVersion || '')
       setCustomAnnouncementId(savedAnnouncementId || '')
       setCurrentLocalId(localId)
+      setPlayerDebugEnabled(playerDebug === 'true')
       setLoaded(true)
     })
   }, [])
@@ -109,6 +113,15 @@ const DebugPanel = memo(() => {
     await recheckAnnouncement()
     const id = await getLocalAnnouncementId()
     setCurrentLocalId(id)
+  }, [])
+
+  const handlePlayerDebugToggle = useCallback(async (value: boolean) => {
+    setPlayerDebugEnabled(value)
+    if (value) {
+      await AsyncStorage.setItem(STORAGE_KEY_PLAYER_DEBUG, 'true')
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEY_PLAYER_DEBUG)
+    }
   }, [])
 
   if (!loaded) return null
@@ -180,6 +193,22 @@ const DebugPanel = memo(() => {
           <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={handleRecheckAnnouncement}>
             <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>重新检查公告</Text>
           </TouchableOpacity>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>播放器调试</Text>
+          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+            <View style={styles.toggleInfo}>
+              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>播放器 Debug 模式</Text>
+              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>开启后在播放器三点菜单中显示"Debug 模式"按钮，可直接输入 URL 播放</Text>
+            </View>
+            <Switch
+              value={playerDebugEnabled}
+              onValueChange={handlePlayerDebugToggle}
+              trackColor={{ false: '#767577', true: theme['c-primary'] }}
+              thumbColor={playerDebugEnabled ? '#fff' : '#f4f3f4'}
+            />
+          </View>
         </View>
       </View>
     </View>

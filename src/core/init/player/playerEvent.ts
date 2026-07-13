@@ -3,7 +3,6 @@ import { executeFailureStrategy } from '@/core/player/playerErrorHandler'
 import { setStatusText } from '@/core/player/playStatus'
 import { getPosition, isEmpty, setStop, setResource } from '@/plugins/player'
 import { getCurrentTrack } from '@/plugins/player/playList'
-import { isActive } from '@/utils/tools'
 import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
@@ -14,7 +13,6 @@ export default () => {
   let retryNum = 0
   let strategyRetryCount = 0
   let strategyStartIndex = 0
-  let prevTimeoutId: string | null = null
   let loadingTimeout: number | null = null
   let delayNextTimeout: number | null = null
   let triedUrls: Set<string> | null = null
@@ -59,7 +57,6 @@ export default () => {
   }
 
   const handleError = () => {
-    console.log('[YNX-DEBUG] handleError triggered, musicInfo.id:', playerState.musicInfo?.id, 'isPlayedStop:', global.lx.isPlayedStop, 'retryNum:', retryNum, 'strategyRetryCount:', strategyRetryCount)
     if (!playerState.musicInfo.id) return
     clearLoadingTimeout()
     if (global.lx.isPlayedStop) return
@@ -114,19 +111,11 @@ export default () => {
     setStatusText(global.i18n.t('player__error'))
   }
 
-  const resetRetryState = () => {
-    retryNum = 0
-    strategyRetryCount = 0
-    strategyStartIndex = 0
-    triedUrls = null
-  }
-
   const handleSetPlayInfo = () => {
     retryNum = 0
     strategyRetryCount = 0
     strategyStartIndex = 0
     triedUrls = null
-    prevTimeoutId = null
     clearDelayNextTimeout()
     updateScrobbleInfo()
   }

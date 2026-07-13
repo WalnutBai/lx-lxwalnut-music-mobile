@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'react'
+import React, { useMemo, useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
 import { View } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useI18n } from '@/lang'
 import Menu, { type MenuType, type Position, type Menus } from '@/components/common/Menu'
 import settingState from '@/store/setting/state'
@@ -28,6 +29,7 @@ export interface PlayDetailMenuProps {
   onLike: (selectInfo: SelectInfo) => void
   onPlayMv: (selectInfo: SelectInfo) => void
   onClearCache: (selectInfo: SelectInfo) => void
+  onDebugPlay: (selectInfo: SelectInfo) => void
 }
 
 export interface PlayDetailMenuType {
@@ -43,6 +45,13 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const menuRef = useRef<MenuType>(null);
   const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo);
   const [isLiked, setIsLiked] = useState(false);
+  const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem('debug_player_mode').then(v => {
+      setPlayerDebugEnabled(v === 'true')
+    })
+  }, [visible])
 
   const renderLikeLabel = (liked: boolean) => (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -123,9 +132,12 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
      if (menuSetting.songDetail) menuItems.push({ action: 'musicSourceDetail', label: t('music_source_detail') });
     }
     menuItems.push({ action: 'clearCache', label: t('clear_music_cache') });
+    if (playerDebugEnabled) {
+      menuItems.push({ action: 'debugPlay', label: 'Debug 模式' });
+    }
 
     return menuItems;
-  }, [t, isLiked, selectInfoRef.current.musicInfo, menuSetting]);
+  }, [t, isLiked, selectInfoRef.current.musicInfo, menuSetting, playerDebugEnabled]);
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     const selectInfo = selectInfoRef.current;
@@ -156,6 +168,9 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
         break;
       case 'clearCache':
         props.onClearCache(selectInfo);
+        break;
+      case 'debugPlay':
+        props.onDebugPlay(selectInfo);
         break;
       default:
         break;

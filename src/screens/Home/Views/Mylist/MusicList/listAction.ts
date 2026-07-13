@@ -4,7 +4,6 @@ import playerState from '@/store/player/state'
 import playerActions from '@/store/player/action'
 import settingState from '@/store/setting/state'
 import { setMusicUrl, stop } from '@/core/player/player'
-import { log } from '@/utils/log'
 
 import { addListMusics, removeListMusics, updateListMusicPosition, updateListMusics } from '@/core/list'
 import { playList, playListById, playNext } from '@/core/player/player'
@@ -368,54 +367,35 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
 export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
   const musicName = musicInfo.name
   const musicId = musicInfo.id
-  
-  log.info(`[清除缓存] 开始清除歌曲缓存 - 歌曲名: ${musicName}, ID: ${musicId}`)
-  
+
   try {
     const prefix = storageDataPrefix.musicUrl
     const allKeys = await getAllKeys()
     const cacheKeys = allKeys.filter(key => key.startsWith(`${prefix}${musicId}_`))
-    
-    log.info(`[清除缓存] 待清除的缓存键: ${JSON.stringify(cacheKeys)}`)
-    
+
     if (cacheKeys.length > 0) {
       await removeDataMultiple(cacheKeys)
-      log.info(`[清除缓存] URL缓存清除成功 - 歌曲名: ${musicName}, ID: ${musicId}`)
-    } else {
-      log.info(`[清除缓存] 未找到该歌曲的缓存 - 歌曲名: ${musicName}, ID: ${musicId}`)
     }
-    
+
     const isCurrentPlaying = playerState.playMusicInfo.musicInfo?.id === musicId
-    
+
     if (isCurrentPlaying) {
-      log.info(`[清除缓存] 歌曲正在播放，准备重新加载 - 歌曲名: ${musicName}`)
-      
       toast('已清除缓存，正在重新加载...')
-      
+
       const lyricPrefix = storageDataPrefix.lyric
       const lyricKeys = allKeys.filter(key => key.startsWith(`${lyricPrefix}${musicId}`))
       if (lyricKeys.length > 0) {
         await removeDataMultiple(lyricKeys)
-        log.info(`[清除缓存] 歌词缓存清除成功 - 歌曲名: ${musicName}, 数量: ${lyricKeys.length}`)
       }
-      
+
       try {
-        log.info(`[清除缓存] 步骤0: 重置播放器重试状态`)
         global.app_event.musicToggled()
-
-        log.info(`[清除缓存] 步骤1: 触发URL重新获取`)
         setMusicUrl(musicInfo, true)
-        log.info(`[清除缓存] 步骤1完成: 已触发重新获取URL - 歌曲名: ${musicName}`)
 
-        log.info(`[清除缓存] 步骤2: 停止播放`)
         try {
           await stop()
-          log.info(`[清除缓存] 步骤2完成: 已停止当前播放`)
-        } catch (stopErr) {
-          log.error(`[清除缓存] 步骤2失败: stop() 报错`, stopErr)
-        }
-        
-        log.info(`[清除缓存] 步骤3: 重新加载歌词`)
+        } catch { /* ignore */ }
+
         void getLyricInfo({ musicInfo: musicInfo as any, isRefresh: true }).then((lyricInfo) => {
           if (playerState.playMusicInfo.musicInfo?.id !== musicId) return
           playerActions.setMusicInfo({
@@ -426,24 +406,17 @@ export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
             rawlrc: lyricInfo.rawlrcInfo.lyric,
           })
           global.app_event.lyricUpdated()
-          log.info(`[清除缓存] 歌词重新加载成功 - 歌曲名: ${musicName}`)
-        }).catch((err: any) => {
-          log.error(`[清除缓存] 歌词重新加载失败 - 歌曲名: ${musicName}`, err)
-        })
-        
-      } catch (reloadError) {
-        log.error(`[清除缓存] 步骤3失败: 重新加载异常 - 歌曲名: ${musicName}`, reloadError)
-        log.error(`[清除缓存] 错误类型: ${typeof reloadError}, 消息: ${reloadError?.message}, 堆栈: ${reloadError?.stack}`)
+        }).catch(() => {})
+
+      } catch {
         toast('清除缓存成功，但重新加载失败')
       }
-      
+
     } else {
       toast(global.i18n.t('setting_other_cache_clear_success_tip'))
-      log.info(`[清除缓存] 清除完成，歌曲未在播放 - 歌曲名: ${musicName}`)
     }
-    
-  } catch (error) {
-    log.error(`[清除缓存] 清除失败 - 歌曲名: ${musicName}, ID: ${musicId}, 错误:`, error)
+
+  } catch {
     toast('清除缓存失败')
   }
 }

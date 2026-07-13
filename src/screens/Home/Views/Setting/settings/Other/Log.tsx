@@ -12,8 +12,6 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
-import { searchLog } from '@/utils/searchLog'
-import { playerLog } from '@/utils/playerLog'
 
 const DEFAULT_MAX_LOG_LINES = 2000
 const LIST_MAX_HEIGHT = Dimensions.get('window').height * 0.5
@@ -29,8 +27,6 @@ export default memo(() => {
   const [isEnableSyncErrorLog, setIsEnableSyncErrorLog] = useState(settingState.setting['common.isEnableSyncLog'])
   const [isEnableUserApiLog, setIsEnableUserApiLog] = useState(settingState.setting['common.isEnableUserApiLog'])
   const [isEnableWebDAVLog, setIsEnableWebDAVLog] = useState(settingState.setting['common.isEnableWebDAVLog'])
-  const [isEnableSearchLog, setIsEnableSearchLog] = useState(settingState.setting['common.isEnableSearchLog'])
-  const [isEnablePlayerLog, setIsEnablePlayerLog] = useState(settingState.setting['common.isEnablePlayerLog'])
   const [maxLogLines, setMaxLogLines] = useState(DEFAULT_MAX_LOG_LINES)
 
   const copyToClipboard = async (text: string) => {
@@ -120,15 +116,11 @@ export default memo(() => {
   }
 
   const handleSetEnableSearchLog = (enable: boolean) => {
-    setIsEnableSearchLog(enable)
-    updateSetting({ 'common.isEnableSearchLog': enable })
-    searchLog.updateEnabled(enable)
+    // 搜索日志功能已下线
   }
 
   const handleSetEnablePlayerLog = (enable: boolean) => {
-    setIsEnablePlayerLog(enable)
-    updateSetting({ 'common.isEnablePlayerLog': enable })
-    playerLog.updateEnabled(enable)
+    // 播放器日志功能已移除
   }
 
   useEffect(() => {
@@ -159,22 +151,10 @@ export default memo(() => {
             onChange={handleSetEnableUserApiLog}
             disabled={!isEnableLog}
           />
-          <CheckBoxItem
+           <CheckBoxItem
             check={isEnableWebDAVLog}
             label={t('setting_other_log_webdav_log')}
             onChange={handleSetEnableWebDAVLog}
-            disabled={!isEnableLog}
-          />
-          <CheckBoxItem
-            check={isEnableSearchLog}
-            label={t('setting_other_log_search_log')}
-            onChange={handleSetEnableSearchLog}
-            disabled={!isEnableLog}
-          />
-          <CheckBoxItem
-            check={isEnablePlayerLog}
-            label={t('setting_other_log_player_log')}
-            onChange={handleSetEnablePlayerLog}
             disabled={!isEnableLog}
           />
         </View>

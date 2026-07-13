@@ -18,6 +18,7 @@ import {getMvUrl as getWyMvUrl} from "@/utils/musicSdk/wy/mv.js";
 import {getMvUrl as getTxMvUrl} from "@/utils/musicSdk/tx/mv.js";
 import {getMvUrl as getKgMvUrl} from "@/utils/musicSdk/kg/mv.js";
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
+import DebugPlayModal, { type DebugPlayModalType } from '@/screens/PlayDetail/components/DebugPlayModal'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { usePlayMusicInfo } from '@/store/player/hook'
 
@@ -28,6 +29,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   const musicAddModalRef = useRef<MusicAddModalType>(null);
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null);
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null);
+  const debugPlayModalRef = useRef<DebugPlayModalType>(null);
   const playMusicInfo = usePlayMusicInfo();
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo);
 
@@ -170,6 +172,10 @@ export default memo(({ componentId }: { componentId: string }) => {
     void handleClearMusicCache(info.musicInfo);
   };
 
+  const onDebugPlay = (info: SelectInfo) => {
+    debugPlayModalRef.current?.show();
+  };
+
   return (
     <>
       <View style={styles.container}>
@@ -193,10 +199,12 @@ export default memo(({ componentId }: { componentId: string }) => {
         onDislikeMusic={onDislikeMusic}
         onPlayMv={onPlayMv}
         onClearCache={onClearCache}
+        onDebugPlay={onDebugPlay}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}
       <SimilarSongsModal ref={similarSongsModalRef} />
+      <DebugPlayModal ref={debugPlayModalRef} />
     </>
   )
 })

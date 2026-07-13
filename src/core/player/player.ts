@@ -23,6 +23,7 @@ import { getRandom } from '@/utils/common'
 import { filterList } from './utils'
 import { startPreload } from './preload'
 import { preloadLog } from '@/utils/preloadLog'
+import { webDAVLog } from '@/core/webdavMusic/logger'
 import BackgroundTimer from 'react-native-background-timer'
 import {
   checkIgnoringBatteryOptimization,
@@ -79,7 +80,7 @@ const delayRetry = async (
   isRefresh = false
 ): Promise<string | null> => {
   return new Promise<string | null>((resolve, reject) => {
-    const time = getRandom(2, 6)
+    const time = 3
     setStatusText(global.i18n.t('player__getting_url_delay_retry', { time }))
     const tiemout = setTimeout(() => {
       getMusicPlayUrl(musicInfo, isRefresh, true)
@@ -104,10 +105,9 @@ const delayRetry = async (
 const getMusicPlayUrl = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   isRefresh = false,
-  isRetryed = false
+  isRetryed = false,
+  allowToggleSource?: boolean
 ): Promise<string | null> => {
-  console.log(`[getMusicPlayUrl] ========== 开始 ==========`)
-  console.log(`[getMusicPlayUrl] isRefresh: ${isRefresh}, isRetryed: ${isRetryed}`)
   // this.musicInfo.url = await getMusicPlayUrl(targetSong, type)
   setStatusText(global.i18n.t('player__getting_url'))
   addLoadTimeout()
@@ -147,8 +147,6 @@ const getMusicPlayUrl = async (
   // const type = getPlayType(settingState.setting['player.isPlayHighQuality'], musicInfo)
   let toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
 
-  console.log(`[getMusicPlayUrl] 调用 getMusicUrl, 偏好音质: ${playerState.playQuality}`)
-  
   return (
     toggleMusicInfo
       ? getMusicUrl({
@@ -159,25 +157,24 @@ const getMusicPlayUrl = async (
       : Promise.reject(new Error('not found'))
   )
     .catch(async () => {
-      return getMusicUrl({
+      const urlFetcher: any = {
         musicInfo,
         isRefresh,
         onToggleSource(mInfo) {
           if (diffCurrentMusicInfo(musicInfo)) return
           setStatusText(global.i18n.t('toggle_source_try'))
         },
-      })
+      }
+      if (allowToggleSource !== undefined) {
+        urlFetcher.allowToggleSource = allowToggleSource
+      }
+      return getMusicUrl(urlFetcher)
     })
     .then(async (url) => {
-      console.log(`[getMusicPlayUrl] ========== .then() 执行 ==========`)
-      console.log(`[getMusicPlayUrl] 返回的 URL: ${url ? url.substring(0, 50) + '...' : 'null'}`)
-      console.log(`[getMusicPlayUrl] 当前 playQuality: ${playerState.playQuality}`)
-      
       // 当 isRefresh=true (音质切换) 时，只检查歌曲是否切换，不检查播放状态
       const hasMusicChanged = createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
         musicInfo.id != playerState.playMusicInfo.musicInfo?.id
       if (global.lx.isPlayedStop || (!isRefresh && hasMusicChanged)) {
-        console.log(`[getMusicPlayUrl] ❌ 播放已停止或歌曲已切换，返回 null`)
         return null
       }
       if (!url) {
@@ -200,7 +197,7 @@ const getMusicPlayUrl = async (
       if (!isValid) {
         console.log(`[音质验证] ❌ URL验证失败，触发降级策略`)
         setStatusText('URL验证失败，尝试降级...')
-        const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, new Error('URL验证失败'))
+        const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, new Error('URL验证失败'), undefined, 0, allowToggleSource)
         return strategyResult?.url ?? null
       }
 
@@ -213,8 +210,7 @@ const getMusicPlayUrl = async (
       return url
     })
     .catch(async (err) => {
-      console.log(`[getMusicPlayUrl] ========== .catch() 执行 ==========`)
-      console.log(`[getMusicPlayUrl] 错误: ${err?.message || err}`)
+      console.log(`[getMusicPlayUrl] 失败: ${err?.message || err}`)
       
       const hasMusicChanged = createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
         musicInfo.id != playerState.playMusicInfo.musicInfo?.id
@@ -223,54 +219,42 @@ const getMusicPlayUrl = async (
         (!isRefresh && hasMusicChanged) ||
         err.message == requestMsg.cancelRequest
       ) {
-        console.log(`[getMusicPlayUrl] ❌ 播放已停止或歌曲已切换，返回 null`)
         return null
       }
 
-      if (err.message == requestMsg.tooManyRequests) {
-        console.log(`[getMusicPlayUrl] ⚠️ 请求频率超限，延迟重试`)
+      if (allowToggleSource !== false && err.message == requestMsg.tooManyRequests) {
+        console.log(`[getMusicPlayUrl] 限流，3秒后重试`)
         return delayRetry(musicInfo, isRefresh)
       }
 
       console.log(`[getMusicPlayUrl] 执行失败策略`)
-      const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, err)
+      const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, err, undefined, 0, allowToggleSource)
       return strategyResult?.url ?? null
     })
 }
 
 export const setMusicUrl = (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
-  isRefresh?: boolean
+  isRefresh?: boolean,
+  allowToggleSource?: boolean
 ) => {
-  console.log(`[setMusicUrl] ========== 开始 ==========`)
-  console.log(`[setMusicUrl] 歌曲: ${(musicInfo as any).name || '未知'}`)
-  console.log(`[setMusicUrl] isRefresh: ${isRefresh}`)
-  console.log(`[setMusicUrl] 当前偏好音质: ${playerState.playQuality}`)
+  console.log(`[setMusicUrl] ========== ${isRefresh ? '刷新' : '首次'}获取 ==========`)
+  console.log(`[setMusicUrl] ${(musicInfo as any).name || '未知'} | 音质: ${playerState.playQuality}`)
   
   // addLoadTimeout()
   if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
-    console.log(`[setMusicUrl] ❌ diffCurrentMusicInfo 返回 false，跳过`)
     return
   }
-  console.log(`[setMusicUrl] ✅ 开始获取 URL`)
   
   if (cancelDelayRetry) cancelDelayRetry()
   global.lx.gettingUrlId = createGettingUrlId(musicInfo)
-  console.log(`[setMusicUrl] 调用 getMusicPlayUrl...`)
-  void getMusicPlayUrl(musicInfo, isRefresh)
+  void getMusicPlayUrl(musicInfo, isRefresh, false, allowToggleSource)
     .then((url) => {
-      console.log(`[setMusicUrl] .then() 执行, URL: ${url ? url.substring(0, 50) + '...' : 'null'}`)
-      if (!url) {
-        console.log(`[setMusicUrl] ❌ URL 为空，不播放`)
-        return
-      }
+      if (!url) return
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (musicInfo.id === currentMusicInfo?.id) {
-        console.log(`[播放] ========== 最终播放信息 ==========`)
-        console.log(`[播放] 歌曲: ${currentMusicInfo.name} - ${currentMusicInfo.singer}`)
-        console.log(`[播放] 实际播放音质: ${playerState.playQuality}`)
-        console.log(`[播放] URL: ${url ? url.substring(0, 80) + '...' : 'undefined'}`)
-        console.log(`[播放] ====================================`)
+        console.log(`[播放] ========== 最终结果 ==========`)
+        console.log(`[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality}`)
         
         global.lx.gettingUrlId = ''
         clearLoadTimeout()
@@ -292,10 +276,8 @@ export const setMusicUrl = (
       }
     })
     .catch((err: any) => {
-      console.log(err)
       setStatusText(err.message as string)
       global.app_event.error()
-      void playNext(true)
     })
     .finally(() => {
       if (musicInfo.id === playerState.playMusicInfo.musicInfo?.id && global.lx.gettingUrlId) {

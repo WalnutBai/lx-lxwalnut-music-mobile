@@ -70,6 +70,15 @@ export const clearLogs = async () => {
   return unlink(logPath).then(async () => writeFile(logPath, ''))
 }
 
+const FILTERED_LOG_TAGS = ['[在线播放]', '[在线匹配源]']
+
+const shouldFilterLog = (msg: string): boolean => {
+  for (const tag of FILTERED_LOG_TAGS) {
+    if (msg.includes(tag)) return true
+  }
+  return false
+}
+
 export const log = {
   info(...msgs: any[]) {
     if (!global.lx.isEnableLog) return
@@ -79,6 +88,7 @@ export const log = {
       )
       .join(' ')
     if (msg.startsWith('%c')) return
+    if (shouldFilterLog(msg)) return
     const time = new Date().toLocaleString()
     if (logTools.tempLog) {
       logTools.tempLog.push({ type: 'LOG', time, text: msg })
@@ -91,6 +101,7 @@ export const log = {
         typeof m == 'string' ? m : m instanceof Error ? (m.stack ?? m.message) : JSON.stringify(m)
       )
       .join(' ')
+    if (shouldFilterLog(msg)) return
     const time = new Date().toLocaleString()
     if (logTools.tempLog) {
       logTools.tempLog.push({ type: 'WARN', time, text: msg })
@@ -103,6 +114,7 @@ export const log = {
         typeof m == 'string' ? m : m instanceof Error ? (m.stack ?? m.message) : JSON.stringify(m)
       )
       .join(' ')
+    if (shouldFilterLog(msg)) return
     const time = new Date().toLocaleString()
     if (logTools.tempLog) {
       logTools.tempLog.push({ type: 'ERROR', time, text: msg })

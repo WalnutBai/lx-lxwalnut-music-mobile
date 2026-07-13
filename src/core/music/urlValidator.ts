@@ -315,8 +315,8 @@ export const validateAudioUrl = async (
 
     logger('========== 验证结束: 通过 ==========')
     return { valid: true, actualQuality: requestedQuality, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
-  } catch (e) {
-    logger(`⚠️ 请求异常，放行: ${e}`)
-    return { valid: true }
+  } catch (e: any) {
+    logger(`⚠️ 请求异常，URL无效: ${e?.message || e}`)
+    return { valid: false, error: e?.message || 'request_failed' }
   }
 }

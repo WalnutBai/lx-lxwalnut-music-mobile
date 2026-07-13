@@ -90,7 +90,7 @@ export default forwardRef<QualitySelectPopupType, {}>((props, ref) => {
     console.log(`[用户选择音质] 调用 setMusicUrl 强制重新获取 URL...`)
 
     const { setMusicUrl } = await import('@/core/player/player')
-    setMusicUrl(musicInfo, true)
+    setMusicUrl(musicInfo, true, false)
 
     console.log(`[用户选择音质] ========== 用户操作结束 ==========`)
   }, [])
