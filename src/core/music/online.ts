@@ -46,6 +46,7 @@ export const getMusicUrl = async ({
   allowToggleSource = true,
   onToggleSource = () => {},
   silent = false,
+  isPreload = false,
 }: {
   musicInfo: LX.Music.MusicInfoOnline
   quality?: LX.Quality
@@ -53,6 +54,7 @@ export const getMusicUrl = async ({
   allowToggleSource?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   silent?: boolean
+  isPreload?: boolean
 }): Promise<string> => {
   // if (!musicInfo._types[type]) {
   //   if (!(musicInfo.source == 'kw' && type == '128k')) throw new Error('该歌曲没有可播放的音频')
@@ -103,19 +105,32 @@ export const getMusicUrl = async ({
     playerAction.setPlayQuality(targetQuality)
   }
 
-  // 如果是刷新请求，先清空上次失败的缓存
-  if (isRefresh) {
+  const enableCacheValidation = settingState.setting['player.enableCacheValidation']
+
+  const shouldSaveCache = enableCacheValidation
+
+  const saveUrl = (musicInfo: LX.Music.MusicInfo, quality: LX.Quality, url: string) => {
+    if (shouldSaveCache) {
+      void saveMusicUrl(musicInfo, quality, url)
+    }
+  }
+
+  // 如果是刷新请求且缓存开启，先清空上次失败的缓存
+  if (isRefresh && enableCacheValidation) {
     await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  // 如果不是刷新请求，先检查缓存
-  if (!isRefresh) {
+  // 开启状态：如果本地已有可用的缓存，则直接读取，降低请求
+  if (!isRefresh && enableCacheValidation) {
     const cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
     if (cachedUrl) {
-      console.log(`[online.ts] 缓存命中! 音质: ${targetQuality}, URL: ${cachedUrl}`)
+      console.log(`[URL缓存] ✅ 缓存命中，直接使用 (音质: ${targetQuality})`)
+      console.log(`[URL缓存] URL: ${cachedUrl}`)
       return cachedUrl
     }
-    console.log(`[online.ts] 缓存未命中, 质质: ${targetQuality}`)
+    console.log(`[URL缓存] 无缓存，继续请求API`)
+  } else if (!isRefresh && !enableCacheValidation) {
+    console.log(`[URL缓存] 缓存已关闭，直接请求API (音质: ${targetQuality})`)
   }
 
   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
@@ -140,24 +155,28 @@ export const getMusicUrl = async ({
       });
       if (!silent) console.log(`[online.ts] 插件返回: ${result.quality} | ${result.url}`);
       
-      if (result.quality && result.quality !== targetQuality) {
+      if (!isPreload && result.quality && result.quality !== targetQuality) {
         const { default: playerAction } = await import('@/store/player/action')
         playerAction.setPlayQuality(result.quality)
       }
 
       if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
-        const { default: playerAction } = await import('@/store/player/action')
-        playerAction.setActualSource(result.musicInfo.source)
+        if (!isPreload) {
+          const { default: playerAction } = await import('@/store/player/action')
+          playerAction.setActualSource(result.musicInfo.source)
+        }
         if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source}`)
-        // 换源成功时，只将URL存到实际播放平台的歌曲ID下，不污染原始歌曲缓存
-        void saveMusicUrl(result.musicInfo, result.quality, result.url);
+        saveUrl(result.musicInfo, result.quality, result.url);
       } else {
-        void saveMusicUrl(currentMusicInfo, result.quality, result.url);
+        saveUrl(currentMusicInfo, result.quality, result.url);
       }
+      if (!silent) console.log(`[API获取] ✅ 成功 (音质: ${result.quality})`)
+      if (!silent) console.log(`[API来源] URL: ${result.url}`)
+      if (shouldSaveCache) console.log(`[URL缓存] 写入缓存: 歌曲: ${currentMusicInfo.name} | 音质: ${result.quality}`)
       return result.url;
     } catch (apiError) {
       if (!silent) console.log(`[online.ts] 插件失败: ${(apiError as any)?.message || apiError}`)
-      await invalidateMusicUrl(currentMusicInfo, targetQuality)
+      if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
       throw apiError;
     }
   }
@@ -166,10 +185,14 @@ export const getMusicUrl = async ({
     try {
       const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
       if (url) {
-        const { default: playerAction } = await import('@/store/player/action')
-        playerAction.setPlayQuality(targetQuality)
-        void saveMusicUrl(currentMusicInfo, targetQuality, url);
-        if (currentMusicInfo.id !== musicInfo.id) void saveMusicUrl(musicInfo, targetQuality, url);
+        if (!isPreload) {
+          const { default: playerAction } = await import('@/store/player/action')
+          playerAction.setPlayQuality(targetQuality)
+        }
+        saveUrl(currentMusicInfo, targetQuality, url);
+        if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, targetQuality, url);
+        if (!silent) console.log(`[API获取] ✅ WY Cookie成功 (音质: ${targetQuality})`)
+        if (!silent) console.log(`[API来源] URL: ${url}`)
         return url;
       }
     } catch (error) {
@@ -185,23 +208,26 @@ export const getMusicUrl = async ({
     allowToggleSource,
     silent,
   }).then(async ({ url, quality: returnedQuality, musicInfo: targetMusicInfo, isFromCache }) => {
-    if (returnedQuality && returnedQuality !== targetQuality) {
+    if (!isPreload && returnedQuality && returnedQuality !== targetQuality) {
       const { default: playerAction } = await import('@/store/player/action')
       playerAction.setPlayQuality(returnedQuality)
     }
 
     if (targetMusicInfo && targetMusicInfo.source !== currentMusicInfo.source) {
-      const { default: playerAction } = await import('@/store/player/action')
-      playerAction.setActualSource(targetMusicInfo.source)
+      if (!isPreload) {
+        const { default: playerAction } = await import('@/store/player/action')
+        playerAction.setActualSource(targetMusicInfo.source)
+      }
       if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${targetMusicInfo.source}`)
-      // 换源成功时，只将URL存到实际播放平台的歌曲ID下
-      if (!isFromCache) void saveMusicUrl(targetMusicInfo, returnedQuality, url)
+      if (!isFromCache) saveUrl(targetMusicInfo, returnedQuality, url)
     } else {
       if (targetMusicInfo.id != currentMusicInfo.id && !isFromCache)
-        void saveMusicUrl(targetMusicInfo, returnedQuality, url)
-      void saveMusicUrl(currentMusicInfo, returnedQuality, url)
+        saveUrl(targetMusicInfo, returnedQuality, url)
+      saveUrl(currentMusicInfo, returnedQuality, url)
     }
-    if (currentMusicInfo.id !== musicInfo.id) void saveMusicUrl(musicInfo, returnedQuality, url)
+    if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, returnedQuality, url)
+    if (!silent) console.log(`[API获取] ✅ 默认路径成功 (音质: ${returnedQuality})`)
+    if (!silent) console.log(`[API来源] URL: ${url}`)
     return url
   })
 }

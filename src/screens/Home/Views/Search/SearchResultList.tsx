@@ -93,7 +93,7 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
         resultListLength: result.list.length,
         total: result.total,
         allPage: result.allPage,
-        hasMore: result.list.length > 0 && result.total > (page * 30),
+        hasMore: result.list.length > 0 && page < result.allPage,
         firstItem: result.list[0] ? {
           id: result.list[0].id,
           name: result.list[0].name,
@@ -103,7 +103,7 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
       })
       setList(isRefresh ? result.list : [...list, ...result.list])
       searchInfoRef.current.page = page + 1
-      searchInfoRef.current.hasMore = result.list.length > 0 && result.total > (page * 30)
+      searchInfoRef.current.hasMore = result.list.length > 0 && page < result.allPage
     }).catch((err: any) => {
       log.error('[SearchResultList] === 搜索出错 ===', {
         searchType,

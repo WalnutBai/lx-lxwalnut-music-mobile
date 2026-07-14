@@ -110,6 +110,7 @@ const defaultSetting: LX.AppSetting = {
   'player.toggleSourceMaxRetry': 3,
   'player.enableFailureStrategy': false,
   'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
+  'player.enableCacheValidation': true,
 
   'playDetail.isCoverSpin': true,
   'playDetail.isShowSource': true,
@@ -160,6 +161,9 @@ const defaultSetting: LX.AppSetting = {
   'menu.songDetail': true,
   'menu.dislike': true,
 
+  'menu.downloadOneDrive': true,
+  'menu.downloadWebDav': true,
+
   'menu.moveTo': true,
   'menu.changePosition': true,
   'menu.changeSource': true,
@@ -183,8 +187,8 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.url': '',
   'sync.webdav.username': '',
   'sync.webdav.password': '',
-  'webdav.downloadPath': '',
   'sync.webdav.path': '/LX_Music/',
+  'sync.webdav.uploadPath': '/LX_Music/',
   'sync.webdav.lastSyncTimeLists': 0,
 
   'theme.id': 'green',

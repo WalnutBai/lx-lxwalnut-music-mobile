@@ -64,6 +64,7 @@ export interface DialogProps {
   title?: string
   children: React.ReactNode | React.ReactNode[]
   height?: number | `${number}%`
+  width?: `${number}%`
 }
 
 export interface DialogType {
@@ -80,6 +81,7 @@ export default forwardRef<DialogType, DialogProps>(
       title = '',
       children,
       height,
+      width,
     }: DialogProps,
     ref
   ) => {
@@ -115,7 +117,12 @@ export default forwardRef<DialogType, DialogProps>(
       >
         <View style={{ ...styles.centeredView, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
           <View
-            style={{ ...styles.modalView, height, backgroundColor: theme['c-content-background'] }}
+            style={{
+              ...styles.modalView,
+              ...(width ? { width, maxWidth: width, minWidth: width } : null),
+              height,
+              backgroundColor: theme['c-content-background'],
+            }}
           >
             <View
               style={{ ...styles.header, backgroundColor: theme['c-primary-light-100-alpha-100'] }}

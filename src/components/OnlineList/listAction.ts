@@ -39,31 +39,14 @@ export const handleShowAlbumDetail = (componentId: string, musicInfo: LX.Music.M
 }
 
 export const handleShowArtistDetail = async (componentId: string, musicInfo: LX.Music.MusicInfoOnline) => {
-  log.info('[handleShowArtistDetail] === 开始查看歌手详情 ===', {
-    source: musicInfo.source,
-    name: musicInfo.name,
-    singer: musicInfo.singer,
-    hasArtists: !!musicInfo.artists,
-    artistsLength: musicInfo.artists?.length || 0,
-    artists: musicInfo.artists,
-    meta: musicInfo.meta,
-    timestamp: new Date().toISOString(),
-  })
-
   if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') {
-    log.info('[handleShowArtistDetail] 暂不支持该音源', { source: musicInfo.source })
     toast('暂不支持该音源查看歌手详情')
     return
   }
 
-  let artists = musicInfo.artists
+  let artists = musicInfo.artists?.filter(a => a.id && a.id !== 0)
 
   if (!artists?.length && musicInfo.singer) {
-    log.info('[handleShowArtistDetail] artists 为空，尝试通过搜索API获取', {
-      singer: musicInfo.singer,
-      source: musicInfo.source,
-    })
-
     try {
       const singerNames = musicInfo.singer.split(/[、,，&/]/).map(s => s.trim()).filter(Boolean)
       const foundArtists: Array<{ id: string | number, mid?: string, name: string, picUrl?: string }> = []
@@ -86,10 +69,6 @@ export const handleShowArtistDetail = async (componentId: string, musicInfo: LX.
       }
 
       if (foundArtists.length === 0 && musicInfo.name) {
-        log.info('[handleShowArtistDetail] 歌手名搜索未匹配，尝试通过歌曲名搜索获取歌手', {
-          songName: musicInfo.name,
-          source: musicInfo.source,
-        })
         try {
           const response = await httpFetch(
             `https://songsearch.kugou.com/song_search_v2?keyword=${encodeURIComponent(musicInfo.name)}&page=1&pagesize=10&userid=0&platform=WebFilter&filter=2&iscorrection=1&area_code=1`
@@ -125,9 +104,6 @@ export const handleShowArtistDetail = async (componentId: string, musicInfo: LX.
 
       if (foundArtists.length > 0) {
         artists = foundArtists
-        log.info('[handleShowArtistDetail] 通过搜索API成功获取歌手信息', {
-          artists,
-        })
       }
     } catch (error: any) {
       log.error('[handleShowArtistDetail] 搜索API出错', { error: error.message })
@@ -135,30 +111,26 @@ export const handleShowArtistDetail = async (componentId: string, musicInfo: LX.
   }
 
   if (!artists?.length) {
-    log.warn('[handleShowArtistDetail] 未找到歌手信息', {
-      name: musicInfo.name,
-      singer: musicInfo.singer,
-      source: musicInfo.source,
-    })
     toast('未找到该歌曲的歌手信息')
     return
   }
 
   const onSelect = (artist: { id: string | number, mid?: string, name: string }) => {
-    log.info('[handleShowArtistDetail] 选中歌手，跳转歌手详情页', {
-      artistId: artist.id,
-      artistMid: artist.mid,
-      artistName: artist.name,
-      source: musicInfo.source,
-    })
-    navigations.pushArtistDetailScreen(componentId, { id: String(artist.id), mid: artist.mid, name: artist.name, picUrl: artist.picUrl, source: musicInfo.source })
+    try {
+      navigations.pushArtistDetailScreen(componentId, { id: String(artist.id), mid: artist.mid, name: artist.name, picUrl: artist.picUrl, source: musicInfo.source })
+    } catch (error: any) {
+      log.error('[handleShowArtistDetail] 跳转歌手详情页失败', {
+        artistId: artist.id,
+        artistName: artist.name,
+        source: musicInfo.source,
+        error: error.message,
+      })
+    }
   }
 
   if (artists.length > 1) {
-    log.info('[handleShowArtistDetail] 多个歌手，显示选择器', { artists })
     global.app_event.showArtistSelector(artists, onSelect)
   } else if (artists.length === 1) {
-    log.info('[handleShowArtistDetail] 单个歌手，直接跳转', { artist: artists[0] })
     onSelect(artists[0])
   }
 }

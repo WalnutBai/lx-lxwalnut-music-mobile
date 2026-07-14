@@ -188,17 +188,33 @@ const tryToggleSource = async (
         setStatusText(`尝试切换音源 ${mInfo?.source || ''}`)
       },
     })
-    if (result.url) {
-      triedUrls.add(result.url)
-      const resultSource = (result.musicInfo as any)?.source
-      console.log('[播放策略] [切换音源] 成功! 插件:', resultSource)
-      setStatusText(`切换音源成功`)
-      if (resultSource) {
-        playerAction.setActualSource(resultSource)
-        console.log(`[播放策略] 设置 actualSource: ${resultSource}`)
+      if (result.url) {
+        if (triedUrls.has(result.url)) {
+          console.log('[播放策略] [切换音源] 插件返回的URL已尝试过，跳过')
+          return null
+        }
+        const resultSource = (result.musicInfo as any)?.source
+        console.log('[播放策略] [切换音源] 插件返回URL，开始验证... 插件:', resultSource)
+        const { valid: isValid } = await validateAudioUrl(
+          result.url,
+          undefined,
+          undefined,
+          (msg) => console.log(`[URL验证] ${msg}`)
+        )
+        if (!isValid) {
+          console.log('[播放策略] [切换音源] 插件返回的URL不可播放，跳过')
+          triedUrls.add(result.url)
+          return null
+        }
+        triedUrls.add(result.url)
+        console.log('[播放策略] [切换音源] 成功! 插件:', resultSource)
+        setStatusText(`切换音源成功`)
+        if (resultSource) {
+          playerAction.setActualSource(resultSource)
+          console.log(`[播放策略] 设置 actualSource: ${resultSource}`)
+        }
+        return { url: result.url, index }
       }
-      return { url: result.url, index }
-    }
     console.log('[播放策略] [切换音源] 所有插件均失败，继续下一个策略')
   } catch (e: any) {
     console.log('[播放策略] [切换音源] 失败:', e?.message)
@@ -296,6 +312,8 @@ export const executeFailureStrategy = async (
     if (result) return result
   }
 
-  console.log('[播放策略] ====== 所有策略执行完毕，均未成功 ======')
-  throw error
+  console.log('[播放策略] ====== 所有策略执行完毕，均未成功，返回 null ======')
+  // 不再 throw：策略链本身已按配置穷尽（默认含「播放下一首」兜底，正常情况下走不到这里）。
+  // 返回 null 让外层 .then 正常 resolve，避免 throw 冒泡进 .catch 导致整个策略链被重复执行一遍。
+  return null
 }

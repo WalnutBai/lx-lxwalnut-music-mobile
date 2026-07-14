@@ -54,6 +54,8 @@ export default memo(({ item, onPress, onHeartbeatPress, onMenuPress }: { item: a
     })
   }
 
+  const isLikedPlaylist = item.name === '我喜欢的音乐'
+
   return (
     <TouchableOpacity style={styles.container} onPress={handlePress}>
       <Image url={item.coverImgUrl} style={styles.artwork} />
@@ -63,7 +65,7 @@ export default memo(({ item, onPress, onHeartbeatPress, onMenuPress }: { item: a
           <Text size={12} color={theme['c-font-label']}>{item.trackCount} 首</Text>
         ) : null}
       </View>
-      {item.name.endsWith('喜欢的音乐') && onHeartbeatPress && (
+      {isLikedPlaylist && onHeartbeatPress && (
         <TouchableOpacity style={styles.heartbeatBtn} onPress={(e) => {
           e.stopPropagation()
           handleHeartbeatPress()
@@ -71,7 +73,7 @@ export default memo(({ item, onPress, onHeartbeatPress, onMenuPress }: { item: a
           <SvgIcon name="heartbeat" size={28} color={theme['c-primary']} />
         </TouchableOpacity>
       )}
-      {isCreator && onMenuPress && !item.name.endsWith('喜欢的音乐') && (
+      {isCreator && onMenuPress && !isLikedPlaylist && (
         <TouchableOpacity
           ref={menuBtnRef}
           style={styles.menuButton}

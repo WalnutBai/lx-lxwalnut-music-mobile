@@ -6,6 +6,7 @@ import settingState from '@/store/setting/state'
 import { getPlayQuality } from '@/core/music/utils'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { setStatusText } from '@/core/player/playStatus'
+import { btoa } from 'react-native-quick-base64'
 
 const { LocalProxy } = NativeModules
 
@@ -35,7 +36,7 @@ class LxmHeadlessServer {
     }
   }
 
-  proxyUrl(url: string): string {
+  proxyUrl(url: string, auth?: string): string {
     if (this.proxyPort <= 0 || !url.startsWith('http')) return url
     const mi = (playerState.playMusicInfo as any)?.musicInfo
     const source = mi?.source || ''
@@ -44,7 +45,9 @@ class LxmHeadlessServer {
       const bvid = (mi?.meta as any)?._bilibiliData?.bvid || (mi?.meta as any)?.albumName || ''
       if (bvid) referer = `https://www.bilibili.com/video/${bvid}`
     }
-    return `http://127.0.0.1:${this.proxyPort}/proxy?url=${encodeURIComponent(url)}&referer=${encodeURIComponent(referer)}`
+    let result = `http://127.0.0.1:${this.proxyPort}/proxy?url=${encodeURIComponent(url)}&referer=${encodeURIComponent(referer)}`
+    if (auth) result += `&auth=${encodeURIComponent(auth)}`
+    return result
   }
 
   stopProxy() {
@@ -74,8 +77,23 @@ class LxmHeadlessServer {
   }
 
   send(type: string, data: Record<string, any> = {}) {
-    if (type === 'loadAndPlay' && data.url && data.url.includes('bilivideo.com') && !data.url.includes('mcdn.bilivideo')) {
-      data.url = this.proxyUrl(data.url)
+    if (type === 'loadAndPlay' && data.url) {
+      if (data.url.includes('bilivideo.com') && !data.url.includes('mcdn.bilivideo')) {
+        data.url = this.proxyUrl(data.url)
+      }
+      // WebDAV 直链：通过本地代理注入 Basic Auth 认证头
+      const webdavUrl = settingState.setting['sync.webdav.url']
+      if (webdavUrl) {
+        const baseUrl = webdavUrl.endsWith('/') ? webdavUrl.slice(0, -1) : webdavUrl
+        if (data.url.startsWith(baseUrl + '/') || data.url === baseUrl) {
+          const username = settingState.setting['sync.webdav.username']
+          const password = settingState.setting['sync.webdav.password']
+          if (username && password) {
+            const auth = 'Basic ' + btoa(`${username}:${password}`)
+            data.url = this.proxyUrl(data.url, auth)
+          }
+        }
+      }
     }
     const msg = JSON.stringify({ type, ...data })
     if (!this.isReady) { this.pendingMessages.push(msg); return }
@@ -85,6 +103,30 @@ class LxmHeadlessServer {
   async getSongUrl(): Promise<string> {
     const pMusicInfo = (playerState.playMusicInfo as any)?.musicInfo
     if (!pMusicInfo) return ''
+
+    // WebDAV 歌曲：直接获取直链 URL，不依赖 _qualitys 和 online getMusicUrl
+    const isWebDAVMusic = 'webdav' in pMusicInfo.meta && (pMusicInfo.meta as any).webdav === true
+    if (isWebDAVMusic) {
+      try {
+        await this.initProxy()
+        setStatusText('Web播放器: 获取WebDAV URL...')
+        console.log(`[Web播放器] WebDAV歌曲: ${pMusicInfo.name}`)
+        const { getWebDAVDownloadUrl } = await import('@/core/webdavMusic/drive')
+        const url = getWebDAVDownloadUrl(pMusicInfo)
+        if (url && url.startsWith('http')) {
+          console.log(`[Web播放器] WebDAV直链: ${url}`)
+          setStatusText('')
+          return url
+        }
+        console.log(`[Web播放器] WebDAV URL无效: ${url}`)
+        setStatusText('Web播放器: WebDAV URL获取失败')
+      } catch (err: any) {
+        console.log(`[Web播放器] WebDAV获取URL失败: ${err?.message}`)
+        setStatusText(`Web播放器: ${err?.message || '获取失败'}`)
+      }
+      return ''
+    }
+
     if (!pMusicInfo.meta?._qualitys) return ''
 
     const preferredQuality = settingState.setting['player.playQuality'] || '128k'
@@ -103,7 +145,7 @@ class LxmHeadlessServer {
         allowToggleSource: true,
       })
 
-      console.log(`[Web播放器] 获取到URL: ${url ? url.substring(0, 60) + '...' : '空'}`)
+      console.log(`[Web播放器] 获取到URL: ${url || '空'}`)
 
       if (!url || url.length <= 10) {
         console.log(`[Web播放器] ❌ URL为空或过短`)

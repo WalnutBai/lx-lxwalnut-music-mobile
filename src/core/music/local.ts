@@ -18,6 +18,7 @@ import { requestStoragePermission } from '@/utils/tools'
 import { searchMusic } from '@/utils/musicSdk'
 import { toNewMusicInfo } from '@/utils'
 import settingState from '@/store/setting/state'
+import RNFetchBlob from 'rn-fetch-blob'
 import { btoa } from 'react-native-quick-base64'
 import playerState from '@/store/player/state'
 import appEvent from '@/event/appEvent'
@@ -166,15 +167,8 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
   }
   
   const downloadUrl = getWebDAVDownloadUrl(musicInfo)
-  
-  const webdavPath = settingState.setting['webdav.downloadPath']
-  let downloadDir = ''
-  if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-    downloadDir = webdavPath.trim()
-  } else {
-    const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-    downloadDir = getWebDAVPrivateDirectory()
-  }
+
+  const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
   
   const fileName = musicInfo.meta.fileName
   
@@ -288,12 +282,16 @@ export const getMusicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
 }): Promise<string> => {
-  if (!isRefresh) {
-    const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
-    if (isWebDAV) {
-      return downloadWebDAVMusic(musicInfo as LX.WebDAV.MusicInfo)
-    }
+  // WebDAV 直链流式播放：始终返回 HTTP URL，不受 isRefresh 影响
+  const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
+  if (isWebDAV) {
+    const module = await loadWebDAVModule()
+    const streamUrl = module.getWebDAVDownloadUrl(musicInfo as LX.WebDAV.MusicInfo)
+    webDAVLog?.info('getMusicUrl: WebDAV 直链播放', { streamUrl })
+    return streamUrl
+  }
 
+  if (!isRefresh) {
     const path = await getLocalFilePath(musicInfo)
     if (path) return path
   }
@@ -368,14 +366,7 @@ export const getPicUrl = async ({
         return foundPicUrl
       }
       
-      const webdavPath = settingState.setting['webdav.downloadPath']
-      let downloadDir = ''
-      if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-        downloadDir = webdavPath.trim()
-      } else {
-        const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-        downloadDir = getWebDAVPrivateDirectory()
-      }
+      const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
       const audioFilePath = musicInfo.meta.filePath
       let targetFilePath = audioFilePath
       
@@ -496,14 +487,7 @@ export const getLyricInfo = async ({
         return buildLyricInfo(lyricInfo)
       }
 
-      const webdavPath = settingState.setting['webdav.downloadPath']
-      let downloadDir = ''
-      if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-        downloadDir = webdavPath.trim()
-      } else {
-        const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-        downloadDir = getWebDAVPrivateDirectory()
-      }
+      const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
       const audioFilePath = musicInfo.meta.filePath
       let targetFilePath = audioFilePath
 

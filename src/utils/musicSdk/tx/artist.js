@@ -4,6 +4,7 @@ import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
 import { getComm } from './utils/common'
 import settingState from '@/store/setting/state'
+import { txLog } from '@/utils/txLog'
 
 function getUinFromCookie() {
   const cookie = settingState.setting['common.tx_cookie'] || ''

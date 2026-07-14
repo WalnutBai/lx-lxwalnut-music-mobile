@@ -15,7 +15,7 @@ import {getPlaylistType, savePlaylistType} from "@/utils/data"
 import {Text, View} from "react-native"
 import {addWyLikedSong, removeWyLikedSong, updateWySubscribedPlaylistTrackCount, addTxLikedSong, removeTxLikedSong} from "@/store/user/action.ts";
 import {clearListDetailCache} from "@/core/songlist.ts";
-import {useWySubscribedPlaylists} from "@/store/user/hook.ts";
+import {useWySubscribedPlaylists, useWyUid} from "@/store/user/hook.ts";
 import { log } from '@/utils/log'
 import { useSettingValue } from '@/store/setting/hook'
 
@@ -42,6 +42,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   const [playlistType, setPlaylistType] = useState<'local' | 'wy' | 'tx' | 'kg'>('local')
   const theme = useTheme()
   const subscribedPlaylists = useWySubscribedPlaylists()
+  const wyUid = useWyUid()
   const kgCookie = useSettingValue('common.kg_cookie')
 
   useEffect(() => {
@@ -70,8 +71,8 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
   }
 
   const handleSelect = (listInfo: LX.List.MyListInfo) => {
-    dialogRef.current?.setVisible(false)
     const { musicInfo, listId: fromListId, isMove } = selectInfo
+    dialogRef.current?.setVisible(false)
     
     log.info('[MusicAddModal] handleSelect 开始', {
       playlistType,
@@ -116,10 +117,11 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
       }
       
       const sourcePlaylist = subscribedPlaylists.find(p => `wy__${p.id}` === fromListId);
+      const isLikedPlaylist = (name: string) => name === '我喜欢的音乐'
 
       if (isMove) {
         wyApi.manipulatePlaylistTracks('add', toListId, [songId]).then(() => {
-          if (listInfo.name === listInfo.creator.nickname + '喜欢的音乐') {
+          if (isLikedPlaylist(listInfo.name)) {
             addWyLikedSong(songId)
           }
           const sourcePlaylistId = fromListId.replace('wy__', '');
@@ -127,7 +129,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
           global.app_event.playlist_updated({ source: 'wy', listId: toListId })
           return wyApi.manipulatePlaylistTracks('del', sourcePlaylistId, [songId]);
         }).then(() => {
-          if (sourcePlaylist?.name === sourcePlaylist?.creator?.nickname + '喜欢的音乐') {
+          if (isLikedPlaylist(sourcePlaylist?.name || '')) {
             removeWyLikedSong(songId)
           }
           onAdded?.()
@@ -149,7 +151,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
         });
       } else {
         wyApi.manipulatePlaylistTracks('add', toListId, [songId]).then(() => {
-          if (listInfo.name === listInfo.creator.nickname + '喜欢的音乐') {
+          if (isLikedPlaylist(listInfo.name)) {
             addWyLikedSong(songId)
           }
           onAdded?.()

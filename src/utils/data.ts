@@ -364,28 +364,11 @@ export const removeListMusics = async (ids: string[]): Promise<void> => {
   // delaySaveListScrollPosition(global.lx.listScrollPosition)
 }
 
-export const getMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) => {
-  const raw = await getData<string>(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`)
-  if (!raw) return ''
-  // 格式: "url__CACHE_TS_<timestamp>" 或直接是 URL
-  const tsMatch = raw.match(/^(.+?)__CACHE_TS_(\d+)$/)
-  if (tsMatch) {
-    const [, url, tsStr] = tsMatch
-    const age = Date.now() - parseInt(tsStr)
-    // 12小时过期
-    if (age > 12 * 60 * 60 * 1000) {
-      // 已过期，清理
-      void saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, '')
-      return ''
-    }
-    return url
-  }
-  return raw ?? ''
-}
-
+export const getMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) =>
+  getData<string>(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`).then((url) => url ?? '')
 export const saveMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality, url: string) => {
-  if (!url || url.length < 10) return
-  saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, `${url}__CACHE_TS_${Date.now()}`)
+  if (!url) return
+  saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, url)
 }
 export const invalidateMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) => {
   saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, '')

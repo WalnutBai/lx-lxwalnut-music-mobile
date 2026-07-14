@@ -72,7 +72,11 @@ export const checkAnnouncement = async (silent = false) => {
     logger('获取到远程公告信息')
     logger('- ID:', announcementInfo?.announcementId)
     logger('- 标题:', announcementInfo?.title)
-    logger('- 内容:', announcementInfo?.content?.substring(0, 100))
+    logger('- 内容(首段):', Array.isArray(announcementInfo?.content)
+      ? announcementInfo.content[0]?.substring(0, 100)
+      : typeof announcementInfo?.content === 'string'
+        ? announcementInfo.content.substring(0, 100)
+        : '非文本内容')
 
     // ID 为空、null、undefined、false 时，完全禁用公告，不做任何处理
     if (!announcementInfo || !announcementInfo.announcementId || announcementInfo.announcementId === 'false') {

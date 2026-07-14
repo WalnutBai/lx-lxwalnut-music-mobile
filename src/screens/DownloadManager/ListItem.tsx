@@ -30,10 +30,16 @@ export default memo(({ task: initialTask, onRemove }: { task: LX.Download.Downlo
       if (id === task.id) {
         setTask(prevTask => ({ ...prevTask, metadataStatus }));
       }
-    }
+    };
+    const handleQualityUpdate = ({ id, quality }: { id: string, quality: LX.Quality }) => {
+      if (id === task.id && quality) {
+        setTask(prevTask => ({ ...prevTask, quality }));
+      }
+    };
     global.app_event.on('download_progress_update', handleProgressUpdate);
     global.app_event.on('download_status_update', handleStatusUpdate);
     global.app_event.on('download_metadata_update', handleMetadataUpdate);
+    global.app_event.on('download_quality_update', handleQualityUpdate);
 
     setTask(initialTask);
 
@@ -41,6 +47,7 @@ export default memo(({ task: initialTask, onRemove }: { task: LX.Download.Downlo
       global.app_event.off('download_progress_update', handleProgressUpdate);
       global.app_event.off('download_status_update', handleStatusUpdate);
       global.app_event.off('download_metadata_update', handleMetadataUpdate);
+      global.app_event.off('download_quality_update', handleQualityUpdate);
     };
   }, [task.id, initialTask]);
 
@@ -75,8 +82,11 @@ export default memo(({ task: initialTask, onRemove }: { task: LX.Download.Downlo
             </View>
           </View>
         );
-      case 'completed':
-        return <Text size={12} color={theme['c-primary']}>已完成</Text>;
+      case 'completed': {
+        const statusMap: Record<string, string> = { local: '已下载到本地', onedrive: '已上传到 OneDrive', webdav: '已上传 WebDAV' };
+        const label = statusMap[task.target ?? 'local'] || '已完成';
+        return <Text size={12} color={theme['c-primary']}>{label}</Text>;
+      }
       case 'error':
         return <Text size={12} color={errorColor} numberOfLines={1}>{task.errorMsg || '下载失败'}</Text>;
       case 'paused':

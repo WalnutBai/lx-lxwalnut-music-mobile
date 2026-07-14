@@ -294,6 +294,11 @@ declare global {
       'player.enableFailureStrategy': boolean
 
       /**
+       * 是否启用缓存URL验证（播放前检查缓存URL是否可用）
+       */
+      'player.enableCacheValidation': boolean
+
+      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'
@@ -470,6 +475,9 @@ declare global {
       'menu.songDetail': boolean
       'menu.dislike': boolean
 
+      'menu.downloadOneDrive': boolean,
+      'menu.downloadWebDav': boolean
+
       'menu.moveTo': boolean
       'menu.changePosition': boolean
       'menu.changeSource': boolean
@@ -520,8 +528,8 @@ declare global {
       'sync.webdav.url': string;
       'sync.webdav.username': string;
       'sync.webdav.password': string;
-      'webdav.downloadPath': string;
       'sync.webdav.path': string;
+      'sync.webdav.uploadPath': string;
       'sync.webdav.lastSyncTimeLists': number;
     }
   }

@@ -91,6 +91,10 @@ export const findMusic = async (musicInfo) => {
 
   const lists = await searchMusic({ name, singer, source: s, limit: 25 })
 
+  console.log(`[跨平台搜索] ========== 开始搜索 ==========`)
+  console.log(`[跨平台搜索] 歌曲: "${name}" | 歌手: "${singer}" | 时长: ${interval} | 排除平台: ${s}`)
+  console.log(`[跨平台搜索] 搜索结果: ${lists.map(l => `${l.source}(${l.list.length}首)`).join(', ') || '无'}`)
+
   const singersRxp = /、|&|;|；|\/|,|，|\|/
   const sortSingle = (singer) =>
     singersRxp.test(singer)
@@ -197,11 +201,6 @@ export const findMusic = async (musicInfo) => {
           return item
         }
       }
-      // 优先级6：返回第一个结果作为近似值
-      const firstValidItem = source.list.find(item => item.name != null)
-      if (firstValidItem) {
-        return firstValidItem
-      }
       return null
     })
     .filter((s) => s)
@@ -246,8 +245,17 @@ export const findMusic = async (musicInfo) => {
       delete item.fAlbumName
       delete item.fInterval
     }
-    newResult.push(...sortByPlatformPriority(result))
   }
-  // log.info(newResult)
+
+  console.log(`[跨平台搜索] ========== 搜索完成 ==========`)
+  console.log(`[跨平台搜索] 匹配结果: ${newResult.length}首`)
+  for (const item of newResult) {
+    console.log(`[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`)
+  }
+
+  sortByPlatformPriority(newResult)
+
+  console.log(`[跨平台搜索] 排序后: ${newResult.map(i => i.source).join(' > ')}`)
+
   return newResult
 }

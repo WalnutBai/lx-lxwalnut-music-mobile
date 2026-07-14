@@ -21,6 +21,8 @@ import settingState from '@/store/setting/state'
 import { handleDislikeMusic, handleShare, handleShowMusicSourceDetail, handleClearMusicCache } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic, handleShowAlbumDetail, handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import { isWebDAVMusicInfo } from '@/utils/webdav'
+import { handleWebDAVDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
 import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
@@ -54,6 +56,15 @@ export default memo(({ componentId }: { componentId: string }) => {
     const info = playerState.playMusicInfo.musicInfo
     if (!info) return
     const musicInfo = 'progress' in info ? info.metadata.musicInfo : info
+    if (isWebDAVMusicInfo(musicInfo)) {
+      toast('正在下载...', 'short')
+      void handleWebDAVDownload(musicInfo as unknown as LX.WebDAV.MusicInfo).then((newPicUrl) => {
+        if (newPicUrl) toast('下载完成', 'short')
+      }).catch(() => {
+        toast('下载失败', 'short')
+      })
+      return
+    }
     if (settingState.setting['download.enable']) {
       musicDownloadModalRef.current?.show(musicInfo)
     }
@@ -106,6 +117,15 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [])
 
   const onDownload = useCallback((info: SelectInfo) => {
+    if (isWebDAVMusicInfo(info.musicInfo)) {
+      toast('正在下载...', 'short')
+      void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo).then((newPicUrl) => {
+        if (newPicUrl) toast('下载完成', 'short')
+      }).catch(() => {
+        toast('下载失败', 'short')
+      })
+      return
+    }
     if (settingState.setting['download.enable']) {
       musicDownloadModalRef.current?.show(info.musicInfo)
     }

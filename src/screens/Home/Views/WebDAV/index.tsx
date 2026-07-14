@@ -34,17 +34,20 @@ import {
 } from '@/core/webdavMusic/drive'
 import { getPicPath } from '@/core/music'
 import settingState from '@/store/setting/state'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
 import WebDAVListMenu, { type WebDAVListMenuType, type SelectInfo as WebDAVSelectInfo } from './WebDAVListMenu'
-import WebDAVDownloadPath from './components/WebDAVDownloadPath'
 import MetadataEditModal from '@/components/MetadataEditModal'
 import {
   handleWebDAVDownload,
+  handleWebDAVBatchDownload,
   handleFetchWebDAVPicFromOnline,
   handleWebDAVRemove,
   handleWebDAVCopyName,
-  handleWebDAVDownloadAndImport,
 } from './WebDAVListAction'
+import MultipleModeBar, { type MultipleModeBarType } from '@/components/OnlineList/MultipleModeBar'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
+import WebDavDirPicker, { type WebDavDirPickerType } from '@/screens/Home/Views/Setting/settings/Sync/WebDavDirPicker'
 
 type ActiveTab = 'config' | 'list' | 'folders'
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
@@ -97,13 +100,21 @@ const SongItem = memo(
     item,
     index,
     isPlaying,
+    isMultiSelect,
+    isSelected,
     onPress,
+    onToggleSelect,
+    onLongPress,
     onShowMenu,
   }: {
     item: LX.WebDAV.MusicInfo
     index: number
     isPlaying: boolean
+    isMultiSelect: boolean
+    isSelected: boolean
     onPress: (musicInfo: LX.WebDAV.MusicInfo) => void
+    onToggleSelect: (musicInfo: LX.WebDAV.MusicInfo, index: number) => void
+    onLongPress: (musicInfo: LX.WebDAV.MusicInfo, index: number) => void
     onShowMenu: (
       item: LX.WebDAV.MusicInfo,
       index: number,
@@ -116,6 +127,14 @@ const SongItem = memo(
     const sizeText = formatSize(item.meta.size)
     const timeText = formatBriefTime(item.meta.lastModifiedTime)
     const detailText = [sizeText, timeText].filter(Boolean).join(' · ')
+
+    const handlePress = () => {
+      if (isMultiSelect) onToggleSelect(item, index)
+      else onPress(item)
+    }
+    const handleLongPress = () => {
+      onLongPress(item, index)
+    }
 
     const handleShowMenu = () => {
       if (moreButtonRef.current?.measure) {
@@ -134,10 +153,17 @@ const SongItem = memo(
       <View
         style={{
           ...styles.songItem,
-          backgroundColor: isPlaying ? theme['c-primary-background-hover'] : 'transparent',
+          backgroundColor: isSelected || isPlaying ? theme['c-primary-background-hover'] : 'transparent',
+          borderLeftWidth: isSelected ? 3 : 0,
+          borderLeftColor: isSelected ? theme['c-primary-font'] : 'transparent',
         }}
       >
-        <TouchableOpacity style={styles.songItemLeft} onPress={() => onPress(item)}>
+        <TouchableOpacity
+          style={styles.songItemLeft}
+          onPress={handlePress}
+          onLongPress={handleLongPress}
+          delayLongPress={350}
+        >
           <View style={styles.sn}>
             {item.meta.picUrl ? (
               <Image url={item.meta.picUrl} style={styles.albumArt} cache={false} />
@@ -166,9 +192,22 @@ const SongItem = memo(
             ) : null}
           </View>
         </TouchableOpacity>
-        <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-          <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
-        </TouchableOpacity>
+        {isMultiSelect ? (
+          <TouchableOpacity
+            onPress={() => onToggleSelect(item, index)}
+            style={[styles.moreButton, { justifyContent: 'center', alignItems: 'center' }]}
+          >
+            <Icon
+              name={isSelected ? 'checkbox-marked' : 'checkbox-blank-outline'}
+              style={{ color: theme['c-primary-font'] }}
+              size={18}
+            />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
+            <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+          </TouchableOpacity>
+        )}
       </View>
     )
   }
@@ -189,13 +228,14 @@ export default memo(() => {
   const [scanText, setScanText] = useState('')
   const [searchVisible, setSearchVisible] = useState(false)
   const [searchText, setSearchText] = useState('')
-  const [batchLoadingText, setBatchLoadingText] = useState('')
   const listRef = useRef<FlatList<LX.WebDAV.MusicInfo>>(null)
   const searchInputRef = useRef<TextInput>(null)
   const pendingJumpIdRef = useRef<string | null>(null)
   const webDAVListMenuRef = useRef<WebDAVListMenuType>(null)
   const metadataEditTypeRef = useRef<any>(null)
   const selectedMusicInfoRef = useRef<LX.WebDAV.MusicInfo | null>(null)
+  const dirPickerRef = useRef<WebDavDirPickerType>(null)
+  const webdavUploadPath = useSettingValue('sync.webdav.uploadPath')
 
   const currentFolder = folderStack.at(-1) ?? null
 
@@ -451,43 +491,6 @@ export default memo(() => {
     handleWebDAVCopyName(info.musicInfo)
   }, [])
 
-  const handleBatchDownload = useCallback(() => {
-    void confirmDialog({
-      title: '扫描并下载',
-      message: '此操作将先扫描 WebDAV 目录，然后下载所有扫描到的歌曲。下载后的歌曲将添加到下载列表中，并自动读取音乐标签。',
-      confirmButtonText: '开始扫描并下载',
-    }).then((confirmed) => {
-      if (!confirmed) return
-
-      setLoading(true)
-      setScanText('开始扫描...')
-      void scanWebDAVSongs(selectedFolder, (count, path) => {
-        setScanText(`已找到 ${count} 首，正在扫描：${path}`)
-      })
-        .then((config) => {
-          const scannedSongs = config.songs ?? []
-          setSongs(scannedSongs)
-          setScannedAt(config.scannedAt)
-          setScanText('')
-
-          if (scannedSongs.length === 0) {
-            toast('没有扫描到可下载的歌曲')
-            return
-          }
-
-          void handleWebDAVDownloadAndImport(scannedSongs, setBatchLoadingText)
-        })
-        .catch((err: any) => {
-          const message = err.message ?? String(err)
-          setScanText(message)
-          toast(message, 'long')
-        })
-        .finally(() => {
-          setLoading(false)
-        })
-    })
-  }, [selectedFolder])
-
   const loadFolders = useCallback((folder: LX.WebDAV.DriveFolder | null) => {
     setFolderLoading(true)
     void listWebDAVFolders(folder)
@@ -626,24 +629,103 @@ export default memo(() => {
     scrollToMusic(musicId)
   }, [activeTab, scrollToMusic])
 
+  // ---- 多选 + 批量下载 ----
+  const multipleModeBarRef = useRef<MultipleModeBarType>(null)
+  const [isMultiSelect, setIsMultiSelect] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [rangeMode, setRangeMode] = useState(false)
+  const lastSelectedIndexRef = useRef<number | null>(null)
+
+  const handleEnterSelect = useCallback((id: string, index: number) => {
+    setSelectedIds(new Set([id]))
+    lastSelectedIndexRef.current = index
+    setIsMultiSelect(true)
+    multipleModeBarRef.current?.show()
+  }, [])
+
+  const handleToggleSelect = useCallback((item: LX.WebDAV.MusicInfo, index: number) => {
+    const id = item.id
+    if (rangeMode && lastSelectedIndexRef.current != null && lastSelectedIndexRef.current !== index) {
+      const [a, b] = [lastSelectedIndexRef.current, index].sort((x, y) => x - y)
+      const idxs: number[] = []
+      for (let i = a; i <= b; i++) idxs.push(i)
+      setSelectedIds(prev => {
+        const allSelected = idxs.every(i => prev.has(filteredSongs[i]?.id))
+        const next = new Set(prev)
+        for (const i of idxs) {
+          const song = filteredSongs[i]
+          if (!song) continue
+          if (allSelected) next.delete(song.id)
+          else next.add(song.id)
+        }
+        return next
+      })
+    } else {
+      setSelectedIds(prev => {
+        const next = new Set(prev)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      })
+    }
+    lastSelectedIndexRef.current = index
+  }, [rangeMode, filteredSongs])
+
+  const handleLongPressSong = useCallback((item: LX.WebDAV.MusicInfo, index: number) => {
+    if (!isMultiSelect) handleEnterSelect(item.id, index)
+    else handleToggleSelect(item, index)
+  }, [isMultiSelect, handleEnterSelect, handleToggleSelect])
+
+  const handleSelectAllWebDAV = useCallback((isAll: boolean) => {
+    setSelectedIds(isAll ? new Set(filteredSongs.map(s => s.id)) : new Set())
+    multipleModeBarRef.current?.setIsSelectAll(isAll)
+  }, [filteredSongs])
+
+  const handleExitSelectWebDAV = useCallback(() => {
+    setIsMultiSelect(false)
+    setSelectedIds(new Set())
+    setRangeMode(false)
+    lastSelectedIndexRef.current = null
+    multipleModeBarRef.current?.exitSelectMode()
+  }, [])
+
+  const handleWebDAVBatchSelected = useCallback(() => {
+    const selected = songs.filter(s => selectedIds.has(s.id))
+    if (!selected.length) return
+    void handleWebDAVBatchDownload(selected)
+    handleExitSelectWebDAV()
+  }, [songs, selectedIds, handleExitSelectWebDAV])
+
+  const handleToggleMultiSelect = useCallback(() => {
+    if (isMultiSelect) {
+      handleExitSelectWebDAV()
+    } else {
+      setIsMultiSelect(true)
+      multipleModeBarRef.current?.show()
+    }
+  }, [isMultiSelect, handleExitSelectWebDAV])
+
   const renderSong: ListRenderItem<LX.WebDAV.MusicInfo> = useCallback(
     ({ item, index }) => (
       <SongItem
         item={item}
         index={index}
         isPlaying={playMusicInfo.musicInfo?.id === item.id}
+        isMultiSelect={isMultiSelect}
+        isSelected={selectedIds.has(item.id)}
         onPress={handlePlay}
+        onToggleSelect={handleToggleSelect}
+        onLongPress={handleLongPressSong}
         onShowMenu={showMenu}
       />
     ),
-    [handlePlay, showMenu, playMusicInfo.musicInfo?.id]
+    [handlePlay, showMenu, playMusicInfo.musicInfo?.id, isMultiSelect, selectedIds, handleToggleSelect, handleLongPressSong]
   )
 
   const headerText = useMemo(() => {
-    if (batchLoadingText) return batchLoadingText
     if (searchText.trim()) return `${filteredSongs.length}/${songs.length} 首`
     return `${songs.length} 首${scannedAt ? ` · ${formatTime(scannedAt)}` : ''}`
-  }, [batchLoadingText, filteredSongs.length, scannedAt, searchText, songs.length])
+  }, [filteredSongs.length, scannedAt, searchText, songs.length])
 
   const handleToggleSearch = useCallback(() => {
     setSearchVisible((visible) => {
@@ -684,7 +766,21 @@ export default memo(() => {
         </Text>
       </View>
 
-      <WebDAVDownloadPath />
+      <View style={{ ...styles.panel, borderColor: theme['c-border-background'] }}>
+        <Text style={styles.label}>下载上传路径</Text>
+        <Text color={theme['c-font-label']} style={styles.meta}>
+          当前：{webdavUploadPath || '/LX_Music/'}
+        </Text>
+        <View style={styles.buttonRow}>
+          <Button
+            style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+            disabled={!hasConfig}
+            onPress={() => dirPickerRef.current?.show(webdavUploadPath)}
+          >
+            <Text color={theme['c-button-font']}>浏览 WebDAV 目录</Text>
+          </Button>
+        </View>
+      </View>
 
       <View style={{ ...styles.panel, borderColor: theme['c-border-background'] }}>
         <Text style={styles.label}>目录</Text>
@@ -823,28 +919,29 @@ export default memo(() => {
             </View>
           )}
         </View>
-        <TouchableOpacity style={styles.headerIconButton} onPress={handleToggleSearch}>
-          <Icon name="search-2" size={16} color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']} />
-        </TouchableOpacity>
-        {searchVisible ? (
-          <TouchableOpacity style={styles.headerIconButton} onPress={handleClearSearch}>
-            <Icon name="close" size={13} color={theme['c-font-label']} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>
+          <TouchableOpacity style={[styles.headerIconButton, { marginLeft: 6 }]} onPress={handleToggleSearch}>
+            <Icon name="search-2" size={16} color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']} />
           </TouchableOpacity>
-        ) : null}
-        <Button
-          style={{ ...styles.scanButton, backgroundColor: theme['c-button-background'] }}
-          disabled={!hasConfig || loading || !!batchLoadingText}
-          onPress={handleScan}
-        >
-          <Text color={theme['c-button-font']}>扫描</Text>
-        </Button>
-        <Button
-          style={{ ...styles.scanButton, backgroundColor: theme['c-primary-background-hover'], marginLeft: 8 }}
-          disabled={!hasConfig || loading || !!batchLoadingText}
-          onPress={handleBatchDownload}
-        >
-          <Text color={theme['c-primary-font']}>扫描并下载</Text>
-        </Button>
+          {searchVisible ? (
+            <TouchableOpacity style={[styles.headerIconButton, { marginLeft: 6 }]} onPress={handleClearSearch}>
+              <Icon name="close" size={13} color={theme['c-font-label']} />
+            </TouchableOpacity>
+          ) : null}
+          <Button
+            style={{ ...styles.scanButton, backgroundColor: theme['c-button-background'], marginLeft: 6 }}
+            disabled={!hasConfig || loading}
+            onPress={handleScan}
+          >
+            <Text color={theme['c-button-font']}>扫描</Text>
+          </Button>
+          <Button
+            style={{ ...styles.scanButton, backgroundColor: theme['c-button-background'], marginLeft: 6 }}
+            onPress={handleToggleMultiSelect}
+          >
+            <Text color={theme['c-button-font']}>{isMultiSelect ? '取消' : '多选'}</Text>
+          </Button>
+        </View>
       </View>
       <FlatList
         ref={listRef}
@@ -853,6 +950,7 @@ export default memo(() => {
         keyExtractor={item => item.id}
         style={{ flex: 1 }}
         getItemLayout={(data, index) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index })}
+        contentContainerStyle={{ paddingBottom: isMultiSelect ? scaleSizeH(40) : 0 }}
         onScrollToIndexFailed={(info) => {
           listRef.current?.scrollToOffset({
             offset: Math.max(0, info.averageItemLength * info.index),
@@ -871,6 +969,13 @@ export default memo(() => {
             onRefresh={handleRefresh}
           />
         }
+      />
+      <MultipleModeBar
+        ref={multipleModeBarRef}
+        onSwitchMode={(mode) => setRangeMode(mode === 'range')}
+        onSelectAll={handleSelectAllWebDAV}
+        onExitSelectMode={handleExitSelectWebDAV}
+        onDownload={handleWebDAVBatchSelected}
       />
     </View>
   )
@@ -895,6 +1000,10 @@ export default memo(() => {
         onLoadMetadata={handleLoadMetadata}
       />
       <MetadataEditModal ref={metadataEditTypeRef} onUpdate={handleUpdateMetadata} />
+      <WebDavDirPicker
+        ref={dirPickerRef}
+        onSelect={(path) => updateSetting({ 'sync.webdav.uploadPath': path })}
+      />
     </View>
   )
 })

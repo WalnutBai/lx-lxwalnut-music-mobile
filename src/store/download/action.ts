@@ -44,6 +44,9 @@ export default {
       if (updatedFields.metadataStatus) {
         global.app_event.download_metadata_update({ id, metadataStatus: updatedFields.metadataStatus });
       }
+      if (updatedFields.quality) {
+        global.app_event.download_quality_update?.({ id, quality: updatedFields.quality });
+      }
       if (shouldSyncTaskChange(updatedFields)) markListsChanged();
       throttledSave();
     }

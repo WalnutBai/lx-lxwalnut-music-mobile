@@ -80,7 +80,10 @@ const LrcLine = memo(
     const isActive = activeLine == lineNum
     const isPlayed = lineNum < activeLine
     const size = lrcFontSize / 10
-    const lineHeight = setSpText(size) * 1.3
+    // 关键修复：当前播放行会放大字号(size+3)并加粗，行高必须跟随"实际显示字号"计算。
+    // 原先 lineHeight 固定基于基础 size，导致放大后的字形溢出 line box 被裁切(顶部/底部被切掉)。
+    const displaySize = isActive ? size + 3 : size
+    const lineHeight = setSpText(displaySize) * 1.3
 
     const colors = useMemo(() => {
       return isActive
@@ -109,7 +112,7 @@ const LrcLine = memo(
             textBreakStrategy="simple"
             color={colors[0]}
             opacity={colors[2]}
-            size={isActive ? size + 3 : size}
+            size={displaySize}
           >
             {line.text}
           </AnimatedColorText>

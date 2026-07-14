@@ -9,7 +9,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
-import { useWySubscribedPlaylists, useWyUid, useTxSubscribedPlaylists } from '@/store/user/hook'
+import { useWySubscribedPlaylists, useWyUid, useTxSubscribedPlaylists, useKgSubscribedPlaylists } from '@/store/user/hook'
 
 const styles = createStyle({
   list: {
@@ -24,7 +24,7 @@ const styles = createStyle({
 const MIN_WIDTH = scaleSizeW(140)
 const PADDING = styles.list.paddingLeft + styles.list.paddingRight
 
-const EditListItem = ({ itemWidth, playlistType }: { itemWidth: number, playlistType: 'local' | 'wy' | 'tx' }) => {
+const EditListItem = ({ itemWidth, playlistType }: { itemWidth: number, playlistType: 'local' | 'wy' | 'tx' | 'kg' }) => {
   const [isEdit, setEdit] = useState(false)
   const theme = useTheme()
   const t = useI18n()
@@ -70,13 +70,14 @@ export default ({
                 }: {
   listId: string
   onPress: (listInfo: LX.List.MyListInfo) => void
-  playlistType: 'local' | 'wy' | 'tx'
+  playlistType: 'local' | 'wy' | 'tx' | 'kg'
 }) => {
   const windowSize = useWindowSize()
   
   const localLists = useMyList()
   const onlinePlaylists = useWySubscribedPlaylists()
   const txPlaylists = useTxSubscribedPlaylists()
+  const kgPlaylists = useKgSubscribedPlaylists()
   const uid = useWyUid()
 
   const allList = useMemo(() => {
@@ -85,11 +86,13 @@ export default ({
       sourceList = onlinePlaylists.filter(p => String(p.userId) === String(uid))
     } else if (playlistType === 'tx') {
       sourceList = txPlaylists
+    } else if (playlistType === 'kg') {
+      sourceList = kgPlaylists.map(p => ({ ...p, id: `kg__${p.listid}` }))
     } else {
       sourceList = localLists
     }
     return sourceList.filter((l) => l.id != listId)
-  }, [playlistType, localLists, onlinePlaylists, uid, listId, txPlaylists])
+  }, [playlistType, localLists, onlinePlaylists, uid, listId, txPlaylists, kgPlaylists])
 
   const itemWidth = useMemo(() => {
     let w = Math.floor(windowSize.width * 0.9 - PADDING)

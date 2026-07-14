@@ -9,6 +9,7 @@ import ListMusicAdd, {
   type MusicAddModalType as ListMusicAddType,
 } from '@/components/MusicAddModal'
 import MultipleModeBar, { type MultipleModeBarType, type SelectMode } from './MultipleModeBar'
+import BatchDownloadModal, { type BatchDownloadModalType } from './BatchDownloadModal'
 import {
   handleDislikeMusic,
   handlePlay,
@@ -29,7 +30,6 @@ import {createStyle, toast} from '@/utils/tools'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { removeSongsFromPlaylist as removeKgSongsFromPlaylist, getPlaylistSongs as getKgPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
-import {batchDownload} from "@/core/download.ts"
 import {getMvUrl as getWyMvUrl} from "@/utils/musicSdk/wy/mv.js"
 import {getMvUrl as getTxMvUrl} from "@/utils/musicSdk/tx/mv.js"
 import {getMvUrl as getKgMvUrl} from "@/utils/musicSdk/kg/mv.js"
@@ -91,6 +91,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
     const listMusicMultiAddRef = useRef<ListAddMultiType>(null)
     const listMenuRef = useRef<ListMenuType>(null)
     const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
+    const batchDownloadModalRef = useRef<BatchDownloadModalType>(null)
     const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
     const t = useI18n()
     const subscribedPlaylists = useWySubscribedPlaylists()
@@ -130,9 +131,8 @@ export default forwardRef<OnlineListType, OnlineListProps>(
     const handleBatchDownload = useCallback(() => {
       const selectedList = listRef.current?.getSelectedList() ?? []
       if (!selectedList.length) return
-      void batchDownload(selectedList)
-      hancelExitSelect()
-    }, [hancelExitSelect])
+      batchDownloadModalRef.current?.show(selectedList)
+    }, [])
 
 
     const showMenu = (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => {
@@ -152,10 +152,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         listMusicMultiAddRef.current?.show({
           selectedList: info.selectedList,
           listId: '',
-          isMove: false,
         })
       } else {
-        listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: '', isMove: false })
+        listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: '' })
       }
     }
 
@@ -223,14 +222,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         })
       }
     }, [])
-    const handleMoveMusic = (info: SelectInfo) => {
-      if (info.selectedList.length) {
-        listMusicMultiAddRef.current?.show({ selectedList: info.selectedList, listId: listId!, isMove: true })
-      } else {
-        listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: listId!, isMove: true })
-      }
-    }
-
     const handleRemoveMusic = useCallback((info: SelectInfo) => {
       if (!listId) return
       
@@ -345,6 +336,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             onDownload={handleBatchDownload}
           />
           <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
+          <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
         </View>
         <ListMusicAdd
           ref={listMusicAddRef}
@@ -369,7 +361,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             handleShare(info.musicInfo)
           }}
           onAdd={handleAddMusic}
-          onMove={handleMoveMusic}
           onRemove={handleRemoveMusic}
           onArtistDetail={handleShowArtist}
           onAlbumDetail={handleShowAlbum}

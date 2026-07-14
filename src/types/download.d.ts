@@ -22,6 +22,9 @@ declare namespace LX {
       fileName: string;
       isForceCookie?: boolean;
       isRemoteSynced?: boolean;
+      target?: 'local' | 'onedrive' | 'webdav';
+      remotePath?: string;
+      remoteUrl?: string;
     }
   }
 }

@@ -17,6 +17,7 @@ import wySdk from '@/utils/musicSdk/wy'
 import { log } from '@/utils/log'
 import { state as userApiState } from '@/store/userApi'
 import { getLogFilter } from '@/utils/debugLog'
+import { validateAudioUrl } from '@/core/music/urlValidator'
 
 const isEnableUserApiLog = () => global.lx.isEnableUserApiLog
 
@@ -415,6 +416,13 @@ export const getOnlineOtherSourceMusicUrl = async ({
   const musicName = musicInfos[0]?.name || '未知歌曲'
   const musicSinger = musicInfos[0]?.singer || '未知歌手'
 
+  const filterStr = (str: string) =>
+    typeof str == 'string'
+      ? str.replace(/\s|'|\.|,|，|&|"|、|\(|\)|（|）|`|~|-|<|>|\||\/|\]|\[|!|！/g, '').toLowerCase()
+      : ''
+  const originalName = filterStr(musicName)
+  const originalSinger = filterStr(musicSinger)
+
   let musicInfo: LX.Music.MusicInfoOnline | null = null
   let itemQuality: LX.Quality | null = null
   let tryCount = 0
@@ -425,6 +433,19 @@ export const getOnlineOtherSourceMusicUrl = async ({
     if (retryedSource.includes(musicInfo.source)) {
       continue
     }
+
+    const candidateName = filterStr(musicInfo.name || '')
+    const candidateSinger = filterStr(musicInfo.singer || '')
+    const nameMatch = originalName && candidateName && (originalName.includes(candidateName) || candidateName.includes(originalName))
+    const singerMatch = originalSinger && candidateSinger && (originalSinger.includes(candidateSinger) || candidateSinger.includes(originalSinger))
+
+    if (!nameMatch || !singerMatch) {
+      console.log(`[换源校验] ❌ 跳过: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" (歌名${nameMatch ? '✓' : '✗'} 歌手${singerMatch ? '✓' : '✗'})`)
+      continue
+    }
+
+    console.log(`[换源校验] ✅ 匹配: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}"`)
+
     retryedSource.push(musicInfo.source)
 
     if (!assertApiSupport(musicInfo.source)) {
@@ -449,8 +470,10 @@ export const getOnlineOtherSourceMusicUrl = async ({
     throw new Error(global.i18n.t('toggle_source_failed'))
   }
 
+  const enableCacheValidation = settingState.setting['player.enableCacheValidation']
+
   const cachedUrl = await getStoreMusicUrl(musicInfo, itemQuality)
-  if (cachedUrl && !isRefresh) {
+  if (cachedUrl && !isRefresh && enableCacheValidation) {
     return { url: cachedUrl, musicInfo, quality: itemQuality, isFromCache: true }
   }
 
@@ -610,6 +633,17 @@ export const tryUserDefinedSourceToggle = async ({
       const url = await tryWithApiSourceWithTimeout(source.id)
 
       if (url) {
+        console.log(`[播放策略] [切换音源]   插件 "${source.name}" 返回URL，开始验证...`)
+        const { valid: isValid } = await validateAudioUrl(
+          url,
+          undefined,
+          undefined,
+          (msg) => console.log(`[URL验证] ${msg}`)
+        )
+        if (!isValid) {
+          console.log(`[播放策略] [切换音源]   插件 "${source.name}" URL不可播放，尝试下一个插件`)
+          continue
+        }
         settingState.setting['common.apiSource'] = originalApiSource
         console.log(`[播放策略] [切换音源] ========== 切换插件成功! ==========`)
         console.log(`[播放策略] [切换音源] 成功插件: "${source.name}" (${source.id})`)
@@ -681,8 +715,10 @@ export const handleGetOnlineMusicUrl = async ({
   if (preferredQuality !== targetQuality) {
   }
 
+  const enableCacheValidation = settingState.setting['player.enableCacheValidation']
+
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
-  if (cachedUrl && !isRefresh) {
+  if (cachedUrl && !isRefresh && enableCacheValidation) {
     return { url: cachedUrl, musicInfo, quality: targetQuality, isFromCache: true }
   }
 
@@ -751,8 +787,10 @@ export const handleGetOnlineMusicUrl = async ({
 
       return getOtherSource(musicInfo).then((otherSource) => {
         if (otherSource.length > 0) {
-          otherSource.forEach((item, index) => {
-          })
+          console.log(`[跨平台搜索] 搜索到 ${otherSource.length} 首可换源歌曲`)
+          for (const item of otherSource) {
+            console.log(`[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`)
+          }
           return getOnlineOtherSourceMusicUrl({
             musicInfos: [...otherSource],
             onToggleSource,

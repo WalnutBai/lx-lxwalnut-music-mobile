@@ -1,23 +1,30 @@
 import { httpGet } from '@/utils/request'
 
-// ===== 调试开关 =====
-// DEBUG_MODE = true: 调试模式，每次启动直接弹出公告（忽略ID检查）
-// DEBUG_MODE = false: 正常模式，只有ID变化时才弹出公告
-export const DEBUG_MODE = false
-
-// ===== 本地测试模式 =====
-// 将 TEST_MODE 设为 true 使用本地测试数据
-// 将 TEST_MODE 设为 false 使用远程 GitHub 数据
+// ===== 公告调试开关 =====
+// DEBUG_MODE        = true : 调试模式，每次启动直接弹出公告（忽略ID检查）
+//                    false: 正常模式，只有ID变化时才弹出公告
+// TEST_MODE         = true : 使用本文件内联的本地测试数据（testAnnouncementData），不联网
+//                    false: 走远程拉取（address 列表）
+// USE_PRIVATE_REPO  = true : 远程拉取时指向私有开发仓库 WalnutBai/lx-x
+//                    false（默认）: 远程拉取时指向发布仓库 WalnutBai/lx-lxwalnut-music-mobile
+//   ⚠️ USE_PRIVATE_REPO 仅在 TEST_MODE = false 时生效；
+//      TEST_MODE = true 时走内联测试数据，根本不会用到 address 地址列表。
+export const DEBUG_MODE = true
 const TEST_MODE = false
+const USE_PRIVATE_REPO = true
+
+const ANNOUNCEMENT_REPO = USE_PRIVATE_REPO
+  ? 'WalnutBai/lx-x'
+  : 'WalnutBai/lx-lxwalnut-music-mobile'
 
 const testAnnouncementData = {
-  announcementId: '1',
+  announcementId: '4',
   title: '🎉 更新说明',
   content: [
-    '## 优化\n\n1. 完全重构音源测试功能，测试准确率提升至90%以上\n2. 音源测试页面新增更详细信息展示\n\n![音源测试][200](local://file-20260708222932251.png)',
-    '## 功能提醒\n\n1. 现在的侧边栏支持分组显示了\n\n![侧边栏分组](local://file-20260708232314968.png)\n\n    开关在设置界面\n\n![设置开关][90](local://file-20260708232224175.png)',
-    '## 新增\n\n1. 播放界面展示当前实际播放音源平台\n2. 播放界面展示当前实际播放音质\n\n![播放界面][90](local://file-20260708222550999.png)\n\n    - 对应控制开关放置于播放器设置内，可自由开启/关闭\n3. 播放设置新增音质搜索展示功能\n\n    - 提示：页面显示的最高音质仅代表音源存在该规格，不保证可正常播放',
-    '## 常见问题\n\n**问:** 为什么 QQ 猜你喜欢歌单或者部分歌单显示加载失败或者到底了？\n\n**答:** Cookie 到期了，重新登录即可。',
+    '## 通知\n\n开启了反馈群\n\n群号：\n\n```\n739539492\n```\n\n遇到问题、提建议可以来但不一定回复',
+    '## 新增：歌曲缓存 URL 按钮\n\n- 新增**缓存命中机制**开关\n- **自行选择是否启用**\n    - 开启：优先命中已缓存资源，节省流量，降低请求\n    - 关闭：每次都会发起新的请求\n    - 注意：关闭后音频预加载将变得没意义，建议同时关闭。\n\n![缓存 URL](local://page1.png)',
+    '## 新增：批量下载\n\n「我的列表」等相关列表现已支持**批量下载**。\n\n- 勾选多首歌曲一键批量下载\n\n![批量下载](local://page2.png)',
+    '## WebDAV 增强\n\n- WebDAV ：支持**链式播放**\n- 支持**直接下载到 WebDAV**，\n- 侧边栏 WebDAV 配置页可指定上传目录\n\n![WebDAV 1](local://page3.1.png)\n\n![WebDAV 2](local://page3.2.png)',
   ],
   image: [
     '',
@@ -49,11 +56,11 @@ const testAnnouncementData = {
 // ===== 测试模式结束 =====
 
 const address = [
-  ['https://github.dpik.top/https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json', 'direct'],
-  ['https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json', 'direct'],
-  ['https://cdn.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json', 'direct'],
-  ['https://fastly.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json', 'direct'],
-  ['https://gcore.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json', 'direct'],
+  [`https://github.dpik.top/https://raw.githubusercontent.com/${ANNOUNCEMENT_REPO}/master/publish/announcement.json`, 'direct'],
+  [`https://raw.githubusercontent.com/${ANNOUNCEMENT_REPO}/master/publish/announcement.json`, 'direct'],
+  [`https://cdn.jsdelivr.net/gh/${ANNOUNCEMENT_REPO}/publish/announcement.json`, 'direct'],
+  [`https://fastly.jsdelivr.net/gh/${ANNOUNCEMENT_REPO}/publish/announcement.json`, 'direct'],
+  [`https://gcore.jsdelivr.net/gh/${ANNOUNCEMENT_REPO}/publish/announcement.json`, 'direct'],
 ]
 
 const request = async (url, retryNum = 0) => {

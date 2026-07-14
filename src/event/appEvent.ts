@@ -340,6 +340,9 @@ export class AppEvent extends Event {
   download_metadata_update(payload: { id: string, metadataStatus: DownloadTask['metadataStatus'] }) {
     this.emit('download_metadata_update', payload)
   }
+  download_quality_update(payload: { id: string, quality: string }) {
+    this.emit('download_quality_update', payload)
+  }
   show_download_ball() {
     this.emit('show_download_ball')
   }

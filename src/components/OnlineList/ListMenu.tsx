@@ -25,14 +25,6 @@ export interface ListMenuProps {
   onAdd: (selectInfo: SelectInfo) => void
   onDownload: (selectInfo: SelectInfo) => void
   onCopyName: (selectInfo: SelectInfo) => void
-  onMusicSourceDetail: (selectInfo: SelectInfo) => void
-  onDislikeMusic: (selectInfo: SelectInfo) => void
-  onArtistDetail: (selectInfo: SelectInfo) => void
-  onAlbumDetail: (selectInfo: SelectInfo) => void
-  onSimilarSongs: (selectInfo: SelectInfo) => void
-  onLike: (selectInfo: SelectInfo) => void
-  onPlayMv: (selectInfo: SelectInfo) => void
-  onMove?: (selectInfo: SelectInfo) => void
   onRemove?: (selectInfo: SelectInfo) => void
   onClearCache?: (selectInfo: SelectInfo) => void
   listId?: string
@@ -80,7 +72,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     menu.push({ action: 'download', label: t('download') });
     // if (menuSetting.addTo) menu.push({ action: 'add', label: t('add_to') });
     menu.push({ action: 'add', label: t('add_to') });
-    menu.push({ action: 'move', label: t('move_to') });
     if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') });
 
     const wyMenuItems = [];
@@ -128,7 +119,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator]);
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
-    if ((action === 'move' || action === 'remove') && selectInfo.musicInfo?.source === 'tx' && isTxCookieExpired()) {
+    if (action === 'remove' && selectInfo.musicInfo?.source === 'tx' && isTxCookieExpired()) {
       toast('QQ音乐Cookie已过期，请重新获取')
       return
     }
@@ -169,9 +160,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'playMv':
         props.onPlayMv(selectInfo);
-        break;
-      case 'move':
-        props.onMove?.(selectInfo);
         break;
       case 'remove':
         props.onRemove?.(selectInfo);

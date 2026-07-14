@@ -94,29 +94,15 @@ export default memo(({ componentId, artistInfo }: { componentId: string, artistI
     const api = getApi(artistInfo.source)
     const artistParam = getArtistParam(artistInfo)
 
-    log.info('[ArtistDetail] === 开始获取歌手详情 ===', {
-      artistId: artistInfo.id,
-      artistMid: artistInfo.mid,
-      artistParam,
-      artistName: artistInfo.name,
-      artistSource: artistInfo.source,
-      api: artistInfo.source,
-    })
-
     const cachedDetail = getArtistDetailCache(artistParam);
     if (cachedDetail) {
       setArtistDetail(cachedDetail);
     } else {
-      log.info('[ArtistDetail] === 从API获取歌手详情 ===', {
-        artistId: artistInfo.id,
-        artistParam,
-        cached: false,
-        api: artistInfo.source === 'tx' ? 'txApi' : 'wyApi',
-      })
       api.getDetail(artistParam).then(data => {
         setArtistDetailCache(artistInfo.id, data);
         setArtistDetail(data);
       }).catch((err) => {
+        log.error('[ArtistDetail] 歌手详情获取失败', { artistId: artistInfo.id, artistParam, error: err.message })
         toast('获取歌手信息失败');
       });
     }
@@ -157,6 +143,7 @@ export default memo(({ componentId, artistInfo }: { componentId: string, artistI
           sort,
         }));
       }).catch((err) => {
+        log.error('[ArtistDetail] 歌手歌曲加载失败', { artistId: artistInfo.id, artistParam: currentArtistParam, sort, page, error: err.message, stack: err.stack })
         toast('获取歌曲失败');
         setSongs(p => ({ ...p, loading: false }));
       });
@@ -168,26 +155,10 @@ export default memo(({ componentId, artistInfo }: { componentId: string, artistI
     const currentApi = getApi(artistInfo.source)
     const currentArtistParam = getArtistParam(artistInfo)
 
-    log.info('[ArtistDetail] === loadAlbums 被调用 ===', {
-      artistId: artistInfo.id,
-      artistMid: artistInfo.mid,
-      artistParam: currentArtistParam,
-      artistSource: artistInfo.source,
-      page,
-      isRefresh,
-      timestamp: new Date().toISOString(),
-    })
     const cacheKey = `${currentArtistParam}_albums_${page}`;
 
     const cachedData = getArtistCache(cacheKey);
     if (!isRefresh && cachedData) {
-      log.info('[ArtistDetail] === 使用缓存的专辑列表 ===', {
-        artistId: artistInfo.id,
-        artistParam: currentArtistParam,
-        cacheKey,
-        albumCount: cachedData.hotAlbums.length,
-        hasMore: cachedData.hasMore,
-      })
       setAlbums(p => ({
         ...p,
         list: page === 1 ? cachedData.hotAlbums : [...p.list, ...cachedData.hotAlbums],
@@ -200,24 +171,10 @@ export default memo(({ componentId, artistInfo }: { componentId: string, artistI
 
     setAlbums(prev => {
       if (!isRefresh && (prev.loading || !prev.hasMore)) {
-        log.info('[ArtistDetail] === 跳过专辑加载 ===', {
-          reason: prev.loading ? '正在加载' : '没有更多数据',
-          loading: prev.loading,
-          hasMore: prev.hasMore,
-        })
         return prev;
       }
       const offset = (page - 1) * ALBUM_LIMIT;
-      log.info('[ArtistDetail] === 请求歌手专辑列表 ===', {
-        artistId: artistInfo.id,
-        artistParam: currentArtistParam,
-        artistSource: artistInfo.source,
-        page,
-        offset,
-        limit: ALBUM_LIMIT,
-      })
       currentApi.getAlbums(currentArtistParam, ALBUM_LIMIT, offset).then(data => {
-        log.info('[ArtistDetail] 歌手专辑加载成功', { artistId: artistInfo.id, albumCount: data.hotAlbums.length, hasMore: data.hasMore })
         setArtistCache(cacheKey, { hotAlbums: data.hotAlbums, hasMore: data.hasMore });
 
         setAlbums(p => ({
@@ -283,7 +240,10 @@ export default memo(({ componentId, artistInfo }: { componentId: string, artistI
     refreshApi.getDetail(refreshParam).then(data => {
       setArtistDetailCache(refreshParam, data);
       setArtistDetail(data);
-    }).catch(() => toast('刷新歌手信息失败'));
+    }).catch((err) => {
+      log.error('[ArtistDetail] 刷新歌手信息失败', { artistId: artistInfo.id, error: err.message })
+      toast('刷新歌手信息失败');
+    });
 
     if (activeTab === 'songs') {
       setSongs(prev => ({ ...prev, page: 1, list: [], hasMore: true }));
@@ -301,20 +261,6 @@ export default memo(({ componentId, artistInfo }: { componentId: string, artistI
 
   const apiHasPic = artistDetail?.artist && (artistDetail.artist.avatar || artistDetail.artist.cover || artistDetail.artist.picUrl || artistDetail.artist.singerPic)
   const displayArtist = apiHasPic ? artistDetail.artist : artistInfo
-
-  log.info('[ArtistDetail] === 界面渲染诊断 ===', {
-    artistId: artistInfo.id,
-    hasArtistDetail: !!artistDetail,
-    artistDetailKeys: artistDetail ? Object.keys(artistDetail) : [],
-    displayArtistName: displayArtist?.name,
-    displayArtistPicUrl: displayArtist?.picUrl ? '有封面' : '无封面',
-    songsListLength: songs.list.length,
-    songsHasMore: songs.hasMore,
-    songsLoading: songs.loading,
-    albumsListLength: albums.list.length,
-    albumsHasMore: albums.hasMore,
-
-  })
 
   return (
     <PageContent>

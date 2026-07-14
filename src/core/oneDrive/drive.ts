@@ -1,3 +1,5 @@
+import RNFS from 'react-native-fs'
+import RNFetchBlob from 'rn-fetch-blob'
 import { getData, saveData } from '@/plugins/storage'
 import { getValidOneDriveAuth } from './auth'
 
@@ -15,6 +17,9 @@ const audioExts = new Set([
   'wma',
   'ape',
 ])
+
+const SIMPLE_UPLOAD_LIMIT = 250 * 1024 * 1024
+const UPLOAD_CHUNK_SIZE = 5 * 1024 * 1024
 
 const requestGraph = async <T>(url: string): Promise<T> => {
   const auth = await getValidOneDriveAuth()
@@ -48,6 +53,20 @@ const getChildrenUrl = (folderId?: string) => {
     : `${GRAPH_ROOT}/root/children?${expand}&$top=200`
 }
 
+const getFolderItemUrl = (folder: LX.OneDrive.DriveFolder | null | undefined) => {
+  return folder?.id
+    ? `${GRAPH_ROOT}/items/${encodeURIComponent(folder.id)}`
+    : `${GRAPH_ROOT}/root`
+}
+
+const getUploadUrl = (
+  folder: LX.OneDrive.DriveFolder | null | undefined,
+  fileName: string,
+  action: 'content' | 'createUploadSession'
+) => {
+  return `${getFolderItemUrl(folder)}:/${encodeURIComponent(fileName)}:/${action}`
+}
+
 const normalizePath = (path: string | undefined, name: string) => {
   return path ? `${path}/${name}` : name
 }
@@ -55,6 +74,31 @@ const normalizePath = (path: string | undefined, name: string) => {
 const getExt = (name: string) => {
   const ext = name.split('.').pop()
   return ext && ext != name ? ext.toLowerCase() : ''
+}
+
+const getContentType = (fileName: string) => {
+  const ext = getExt(fileName)
+  switch (ext) {
+    case 'mp3':
+      return 'audio/mpeg'
+    case 'flac':
+      return 'audio/flac'
+    case 'm4a':
+      return 'audio/mp4'
+    case 'aac':
+      return 'audio/aac'
+    case 'ogg':
+    case 'oga':
+      return 'audio/ogg'
+    case 'opus':
+      return 'audio/opus'
+    case 'wav':
+      return 'audio/wav'
+    case 'lrc':
+      return 'text/plain; charset=utf-8'
+    default:
+      return 'application/octet-stream'
+  }
 }
 
 const parseFileName = (fileName: string) => {
@@ -112,6 +156,20 @@ export const saveOneDriveSelectedFolder = async (folder: LX.OneDrive.DriveFolder
   return config
 }
 
+export const getOneDriveDownloadFolder = (config: LX.OneDrive.Config) => {
+  return !config.downloadFolderSelected
+    ? config.selectedFolder ?? null
+    : config.downloadFolder ?? null
+}
+
+export const saveOneDriveDownloadFolder = async (folder: LX.OneDrive.DriveFolder | null) => {
+  const config = await getOneDriveConfig()
+  config.downloadFolder = folder
+  config.downloadFolderSelected = true
+  await saveOneDriveConfig(config)
+  return config
+}
+
 const toMusicInfo = (item: LX.OneDrive.DriveFile, path: string): LX.OneDrive.MusicInfo => {
   const ext = getExt(item.name)
   const title = parseFileName(item.name)
@@ -139,6 +197,25 @@ const toMusicInfo = (item: LX.OneDrive.DriveFile, path: string): LX.OneDrive.Mus
       lastModifiedTime: modifiedTime,
     },
   }
+}
+
+const upsertOneDriveSong = async (
+  item: LX.OneDrive.DriveFile,
+  folder: LX.OneDrive.DriveFolder | null | undefined
+) => {
+  if (!item.file || !audioExts.has(getExt(item.name))) return
+
+  const config = await getOneDriveConfig()
+  const song = toMusicInfo(item, normalizePath(folder?.path, item.name))
+  const index = config.songs.findIndex(s => s.meta.itemId === item.id)
+  if (index > -1) {
+    config.songs[index] = song
+  } else {
+    config.songs.unshift(song)
+  }
+  config.selectedFolder = folder ?? config.selectedFolder ?? null
+  config.scannedAt = Date.now()
+  await saveOneDriveConfig(config)
 }
 
 export const normalizeOneDriveMusicInfo = (musicInfo: LX.OneDrive.MusicInfo) => {
@@ -201,4 +278,106 @@ export const getOneDriveDownloadUrl = async (musicInfo: LX.OneDrive.MusicInfo) =
   if (!url) throw new Error('OneDrive 文件没有可播放地址')
   musicInfo.meta.downloadUrl = url
   return url
+}
+
+const parseGraphBlobResponse = (response: any) => {
+  const status = response.info().status
+  let body: any = {}
+  try {
+    const text = response.text()
+    body = text ? JSON.parse(text) : {}
+  } catch {}
+  if (status < 200 || status >= 300) {
+    if (status == 401 || status == 403) {
+      throw new Error('OneDrive 授权已过期或缺少 Files.ReadWrite 权限，请重新登录 OneDrive')
+    }
+    throw new Error(body.error?.message ?? body.error_description ?? 'OneDrive upload failed')
+  }
+  return body
+}
+
+const createUploadSession = async (
+  folder: LX.OneDrive.DriveFolder | null | undefined,
+  fileName: string
+) => {
+  const auth = await getValidOneDriveAuth()
+  const response = await fetch(getUploadUrl(folder, fileName, 'createUploadSession'), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      item: {
+        '@microsoft.graph.conflictBehavior': 'replace',
+        name: fileName,
+      },
+    }),
+  })
+  const body = await response.json()
+  if (!response.ok) {
+    if (response.status == 401 || response.status == 403) {
+      throw new Error('OneDrive 授权已过期或缺少 Files.ReadWrite 权限，请重新登录 OneDrive')
+    }
+    throw new Error(body.error?.message ?? body.error_description ?? 'OneDrive upload session failed')
+  }
+  return body.uploadUrl as string
+}
+
+export const uploadOneDriveFile = async ({
+  localPath,
+  fileName,
+  folder,
+  onProgress,
+}: {
+  localPath: string
+  fileName: string
+  folder?: LX.OneDrive.DriveFolder | null
+  onProgress?: (uploaded: number, total: number) => void
+}) => {
+  const auth = await getValidOneDriveAuth()
+  const stat = await RNFS.stat(localPath)
+  const total = Number(stat.size)
+  const contentType = getContentType(fileName)
+  let item: LX.OneDrive.DriveFile
+
+  if (total <= SIMPLE_UPLOAD_LIMIT) {
+    const request = RNFetchBlob.fetch('PUT', getUploadUrl(folder, fileName, 'content'), {
+      Authorization: `Bearer ${auth.accessToken}`,
+      'Content-Type': contentType,
+    }, RNFetchBlob.wrap(localPath))
+    request.uploadProgress({ interval: 500 }, (uploaded) => {
+      onProgress?.(uploaded, total)
+    })
+    item = parseGraphBlobResponse(await request) as LX.OneDrive.DriveFile
+  } else {
+    const uploadUrl = await createUploadSession(folder, fileName)
+    let uploaded = 0
+    while (uploaded < total) {
+      const chunkSize = Math.min(UPLOAD_CHUNK_SIZE, total - uploaded)
+      const chunk = await RNFS.read(localPath, chunkSize, uploaded, 'base64')
+      const end = uploaded + chunkSize - 1
+      const response = await RNFetchBlob.fetch('PUT', uploadUrl, {
+        'Content-Length': String(chunkSize),
+        'Content-Range': `bytes ${uploaded}-${end}/${total}`,
+        'Content-Type': 'application/octet-stream',
+      }, chunk)
+      const status = response.info().status
+      if (status == 202) {
+        uploaded += chunkSize
+        onProgress?.(uploaded, total)
+        continue
+      }
+      item = parseGraphBlobResponse(response) as LX.OneDrive.DriveFile
+      uploaded = total
+      onProgress?.(uploaded, total)
+      break
+    }
+  }
+
+  await upsertOneDriveSong(item!, folder)
+  return {
+    item: item!,
+    remotePath: normalizePath(folder?.path, fileName),
+  }
 }

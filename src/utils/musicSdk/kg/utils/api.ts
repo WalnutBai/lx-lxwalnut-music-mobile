@@ -1077,12 +1077,13 @@ export async function addSongToPlaylist(
     log(`响应数据: ${JSON.stringify(response.data)}`)
 
     const result = response.data
+    log(`响应原始数据: ${JSON.stringify(result)}`)
     if (result.status === 1 || result.error_code === 0) {
       log('添加成功')
       const addedSong = result.data?.info?.[0] || null
       return { success: true, message: '添加成功', song: addedSong }
     } else {
-      log(`添加失败: error_code=${result.error_code}`)
+      log(`添加失败: error_code=${result.error_code}, msg=${result.msg}, data=${JSON.stringify(result.data)}`)
       return { success: false, message: result.msg || `添加失败(${result.error_code})` }
     }
   } catch (error: any) {

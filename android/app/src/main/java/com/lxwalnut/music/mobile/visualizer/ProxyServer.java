@@ -99,6 +99,7 @@ public class ProxyServer {
 
             targetUrl = URLDecoder.decode(targetUrl, "UTF-8");
             String referer = params.containsKey("referer") ? URLDecoder.decode(params.get("referer"), "UTF-8") : "";
+            String auth = params.containsKey("auth") ? URLDecoder.decode(params.get("auth"), "UTF-8") : "";
 
             Log.i(TAG, method + " " + targetUrl.substring(0, Math.min(120, targetUrl.length())));
 
@@ -111,6 +112,9 @@ public class ProxyServer {
                 .header("Connection", "keep-alive");
             if (!referer.isEmpty()) {
                 rb.header("Referer", referer);
+            }
+            if (!auth.isEmpty()) {
+                rb.header("Authorization", auth);
             }
 
             Response response = httpClient.newCall(rb.build()).execute();

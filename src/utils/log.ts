@@ -81,7 +81,6 @@ const shouldFilterLog = (msg: string): boolean => {
 
 export const log = {
   info(...msgs: any[]) {
-    if (!global.lx.isEnableLog) return
     const msg = msgs
       .map((m) =>
         typeof m == 'string' ? m : m instanceof Error ? (m.stack ?? m.message) : JSON.stringify(m)
@@ -95,7 +94,6 @@ export const log = {
     } else logTools.writeLog(`${time} LOG ${msg}`)
   },
   warn(...msgs: any[]) {
-    if (!global.lx.isEnableLog) return
     const msg = msgs
       .map((m) =>
         typeof m == 'string' ? m : m instanceof Error ? (m.stack ?? m.message) : JSON.stringify(m)
@@ -108,7 +106,6 @@ export const log = {
     } else logTools.writeLog(`${time} WARN ${msg}`)
   },
   error(...msgs: any[]) {
-    if (!global.lx.isEnableLog) return
     const msg = msgs
       .map((m) =>
         typeof m == 'string' ? m : m instanceof Error ? (m.stack ?? m.message) : JSON.stringify(m)

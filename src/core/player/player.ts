@@ -114,36 +114,8 @@ const getMusicPlayUrl = async (
 
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   const isWebDAVMusic = 'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
-  
-  if (isWebDAVMusic) {
-    const webdavPath = settingState.setting['webdav.downloadPath']
-    let configuredDownloadDir = ''
-    if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-      configuredDownloadDir = webdavPath.trim()
-    } else {
-      const { getWebDAVPrivateDirectory } = await import('@/utils/fs')
-      configuredDownloadDir = getWebDAVPrivateDirectory()
-    }
-    const fileName = currentMusicInfo.meta.fileName
-    
-    const existingFilePath = currentMusicInfo.meta.filePath
-    let filePathToCheck = existingFilePath || `${configuredDownloadDir}/${fileName}`
-    
-    const { existsFile } = await import('@/utils/fs')
-    let fileExists = await existsFile(filePathToCheck)
-    
-    if (!fileExists && existingFilePath) {
-      const alternativePath = `${configuredDownloadDir}/${fileName}`
-      filePathToCheck = alternativePath
-      fileExists = await existsFile(filePathToCheck)
-    }
-    
-    if (!fileExists) {
-      setStatusText('正在下载歌曲...')
-      webDAVLog?.info('getMusicPlayUrl: WebDAV file not found, starting download', { musicId: currentMusicInfo.id, expectedPath: filePathToCheck })
-    }
-  }
 
+  // WebDAV 直链流式播放：不需要检查本地文件，直接获取流式 URL
   // const type = getPlayType(settingState.setting['player.isPlayHighQuality'], musicInfo)
   let toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
 
@@ -180,6 +152,12 @@ const getMusicPlayUrl = async (
       if (!url) {
         console.log(`[getMusicPlayUrl] ❌ URL 为空，返回 null`)
         return null
+      }
+
+      // WebDAV 歌曲使用直链流式播放，跳过 HTTP URL 验证（需要 Basic Auth，验证器不带认证头）
+      if (isWebDAVMusic) {
+        console.log(`[WebDAV] 直链流式播放，跳过URL验证`)
+        return url
       }
 
       console.log(`[音质验证] ========== URL验证 ==========`)

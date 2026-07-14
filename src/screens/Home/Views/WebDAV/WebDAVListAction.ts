@@ -1,6 +1,7 @@
 import { findMusic } from '@/utils/musicSdk'
 import { getWebDAVConfig, updateWebDAVMusicMeta, getWebDAVDownloadUrl, saveWebDAVConfig } from '@/core/webdavMusic/drive'
-import { downloadFile, existsFile, mkdir, getWebDAVPrivateDirectory } from '@/utils/fs'
+import { downloadFile, existsFile, mkdir } from '@/utils/fs'
+import RNFetchBlob from 'rn-fetch-blob'
 import { toast, clipboardWriteText, requestStoragePermission } from '@/utils/tools'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
@@ -269,12 +270,11 @@ export const handleWebDAVDownloadAndImport = async (
 }
 
 const getDefaultDownloadDir = () => {
-  const settings = settingState.setting
-  const webdavPath = settings['sync.webdav.downloadPath']
-  if (webdavPath && typeof webdavPath === 'string' && webdavPath.trim()) {
-    return webdavPath.trim()
+  const downloadPath = settingState.setting['download.path']
+  if (downloadPath && typeof downloadPath === 'string' && downloadPath.trim()) {
+    return downloadPath.trim()
   }
-  return getWebDAVPrivateDirectory()
+  return RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
 }
 
 const buildLocalMusicInfo = (

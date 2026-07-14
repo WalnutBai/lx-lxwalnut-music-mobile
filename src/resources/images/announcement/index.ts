@@ -2,11 +2,10 @@
 // 图片存放在 publish/images/ 目录
 
 const announcementImages: Record<string, ReturnType<typeof require>> = {
-  'file-20260708222932251.png': require('../../../../publish/images/file-20260708222932251.png'),
-  'file-20260708222550999.png': require('../../../../publish/images/file-20260708222550999.png'),
-  'file-20260708232224175.png': require('../../../../publish/images/file-20260708232224175.png'),
-  'file-20260708232314968.png': require('../../../../publish/images/file-20260708232314968.png'),
-  '1c13924e65fcddedc77e6b6733f343b1.jpg': require('../../../../publish/images/1c13924e65fcddedc77e6b6733f343b1.jpg'),
+  'page1.png': require('../../../../publish/images/page1.png'),
+  'page2.png': require('../../../../publish/images/page2.png'),
+  'page3.1.png': require('../../../../publish/images/page3.1.png'),
+  'page3.2.png': require('../../../../publish/images/page3.2.png'),
 }
 
 export default announcementImages

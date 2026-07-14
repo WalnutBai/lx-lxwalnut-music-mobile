@@ -16,6 +16,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { usePlayQuality, useStatusText, usePlayMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import playerState from '@/store/player/state'
+import { isWebDAVMusicInfo } from '@/utils/webdav'
 
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
@@ -76,6 +77,7 @@ const SOURCE_LABELS: Record<string, string> = {
   'kg': 'KG',
   'mg': 'MG',
   'bilibili': 'B站',
+  'webdav': 'WebDAV',
 }
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -85,6 +87,7 @@ const SOURCE_COLORS: Record<string, string> = {
   'kg': '#25d1da',
   'mg': '#9b59b6',
   'bilibili': '#00a1d6',
+  'webdav': '#3498db',
 }
 
 const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
@@ -120,15 +123,16 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const dotGap = scaleSizeW(8)
   const containerPadding = scaleSizeW(10)
 
-  const statusText = useStatusText()
+  const statusText = useStatusText() ?? ''
   const isLoading = statusText.includes('尝试切换') || statusText.includes('歌曲链接获取中') || statusText.includes('获取中')
 
-  const qualityBadge = isLoading 
+  const isWebDAV = isWebDAVMusicInfo(musicInfo)
+  const qualityBadge = isLoading
     ? { text: 'Ciallo', type: 'sq' as BadgeType }
     : (QUALITY_BADGES[playQuality] || { text: 'SQ', type: 'sq' })
-  const hasQuality = !!playQuality || isLoading
+  const hasQuality = !isWebDAV && (!!playQuality || isLoading)
 
-  const sourceKey = playMusicInfo.actualSource || musicInfo?.source || ''
+  const sourceKey = isWebDAV ? 'webdav' : (playMusicInfo.actualSource || musicInfo?.source || '')
   const sourceLabel = SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()
   const sourceColor = SOURCE_COLORS[sourceKey] || '#888888'
   const hasSource = !!sourceKey

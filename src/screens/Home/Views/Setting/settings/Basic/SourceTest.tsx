@@ -346,8 +346,24 @@ export default memo(() => {
 
       let searchResult
       try {
-        searchResult = await sdk.musicSearch.search(keyword, 1, 1)
+        const searchTimeoutMs = 10 * 1000
+        const searchTimeoutPromise = new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('__SEARCH_TIMEOUT__')), searchTimeoutMs)
+        })
+        searchResult = await Promise.race([
+          sdk.musicSearch.search(keyword, 1, 1),
+          searchTimeoutPromise,
+        ])
       } catch (searchError: any) {
+        if (searchError.message === '__SEARCH_TIMEOUT__') {
+          return {
+            delay: Date.now() - totalStartTime,
+            maxQuality: null,
+            message: '调用搜索失败非音源问题',
+            success: false,
+            searchedSong: '',
+          }
+        }
         throw new Error(`搜索接口调用失败: ${searchError.message}`)
       }
 

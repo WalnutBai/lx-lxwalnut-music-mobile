@@ -22,7 +22,10 @@ import ListMusicMultiAdd, {
   type MusicMultiAddModalType as ListAddMultiType,
 } from '@/components/MusicMultiAddModal'
 import {createStyle, toast} from '@/utils/tools'
-import { type LayoutChangeEvent, TouchableOpacity, View } from 'react-native'
+import { isWebDAVMusicInfo } from '@/utils/webdav'
+import { handleWebDAVDownload, handleWebDAVBatchDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
+import { batchDownload } from '@/core/download'
+import { type LayoutChangeEvent, PanResponder, TouchableOpacity, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
 import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
 import ListSearchBar, { type ListSearchBarType } from './ListSearchBar'
@@ -66,6 +69,26 @@ export default ({ onBack }: MusicListProps) => {
   const isShowSearchBarModeBar = useRef(false)
   const selectedInfoRef = useRef<SelectInfo>()
 
+  // 左边缘右滑返回：左边缘起手时直接成为 responder（该区域无点击/滚动需求），
+  // 非左边缘的触摸/滚动完全不干扰（onStartShouldSetPanResponder 返回 false）
+  const EDGE_SWIPE_WIDTH = 30
+  const SWIPE_BACK_THRESHOLD = 50
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: (evt) => evt.nativeEvent.pageX <= EDGE_SWIPE_WIDTH,
+      onMoveShouldSetPanResponder: (_evt, gestureState) => {
+        const { dx, dy } = gestureState
+        return Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)
+      },
+      onPanResponderRelease: (_evt, gestureState) => {
+        const { dx, dy } = gestureState
+        if (dx > SWIPE_BACK_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          onBack?.()
+        }
+      },
+    })
+  ).current
+
   const showCover = useSettingValue('list.isShowCover');
   const handleToggleView = useCallback(() => {
     updateSetting({ 'list.isShowCover': !showCover });
@@ -94,6 +117,15 @@ export default ({ onBack }: MusicListProps) => {
   const hancelScrollToTop = useCallback(() => {
     listRef.current?.scrollToTop()
   }, [])
+  const handleBatchDownload = useCallback(() => {
+    const selectedList = listRef.current?.getSelectedList() ?? []
+    if (!selectedList.length) return
+    const webdavList = selectedList.filter(m => isWebDAVMusicInfo(m)) as unknown as LX.WebDAV.MusicInfo[]
+    const otherList = selectedList.filter(m => !isWebDAVMusicInfo(m))
+    if (otherList.length) void batchDownload(otherList)
+    if (webdavList.length) void handleWebDAVBatchDownload(webdavList)
+    hancelExitSelect()
+  }, [hancelExitSelect])
   const handleShowArtist = useCallback((info: SelectInfo) => {
     if (info.musicInfo.source !== 'local') {
       void handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, info.musicInfo);
@@ -244,7 +276,7 @@ export default ({ onBack }: MusicListProps) => {
   }, [])
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} {...panResponder.panHandlers}>
       <View style={{ zIndex: 2 }}>
         <ActiveList
           ref={activeListRef}
@@ -259,6 +291,7 @@ export default ({ onBack }: MusicListProps) => {
           onSwitchMode={hancelSwitchSelectMode}
           onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
           onExitSelectMode={hancelExitSelect}
+          onDownload={handleBatchDownload}
         />
         <ListSearchBar
           ref={listSearchBarRef}
@@ -314,7 +347,18 @@ export default ({ onBack }: MusicListProps) => {
         onCopyName={(info) => {
           handleShare(info.musicInfo)
         }}
-        onDownload={(info) => musicDownloadModalRef?.current?.show(info.musicInfo)}
+        onDownload={(info) => {
+          if (isWebDAVMusicInfo(info.musicInfo)) {
+            toast('正在下载...', 'short')
+            void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo).then((newPicUrl) => {
+              if (newPicUrl) toast('下载完成', 'short')
+            }).catch(() => {
+              toast('下载失败', 'short')
+            })
+            return
+          }
+          musicDownloadModalRef?.current?.show(info.musicInfo)
+        }}
         onMusicSourceDetail={(info) => {
           void handleShowMusicSourceDetail(info.musicInfo)
         }}

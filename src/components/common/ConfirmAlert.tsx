@@ -69,6 +69,7 @@ export interface ConfirmAlertProps {
   middleText?: string
   onMiddle?: () => void
   showMiddle?: boolean
+  width?: `${number}%`
 }
 
 export interface ConfirmAlertType {
@@ -95,6 +96,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
       middleText = '',
       onMiddle = () => {},
       showMiddle = false,
+      width,
     }: ConfirmAlertProps,
     ref
   ) => {
@@ -121,6 +123,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
         bgHide={bgHide}
         closeBtn={closeBtn}
         title={title}
+        width={width}
         ref={dialogRef}
       >
         <View style={styles.main}>

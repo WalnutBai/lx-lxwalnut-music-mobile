@@ -2,6 +2,7 @@ import TrackPlayer, { State } from 'react-native-track-player'
 import { updateWidget } from '@/utils/nativeModules/musicWidget'
 import BackgroundTimer from 'react-native-background-timer'
 import { defaultUrl } from '@/config'
+import { btoa } from 'react-native-quick-base64'
 // import { action as playerAction } from '@/store/modules/player'
 import settingState from '@/store/setting/state'
 
@@ -44,7 +45,24 @@ const getTrackSource = (musicInfo: LX.Player.PlayMusic) => {
 const biliMediaUrlRxp = /^https?:\/\/(?:[^/]+\.)?bilivideo\.com\//
 
 const getTrackHeaders = (musicInfo: LX.Player.PlayMusic, url?: string) => {
-  if (!url || !/^https?:\/\//.test(url) || wyMediaUrlRxp.test(url)) return undefined
+  if (!url || !/^https?:\/\//.test(url)) return undefined
+
+  // WebDAV 直链流式播放：检测 URL 是否来自 WebDAV 服务器，添加 Basic Auth 认证头
+  const webdavUrl = settingState.setting['sync.webdav.url']
+  if (webdavUrl) {
+    const normalizedWebdavUrl = webdavUrl.endsWith('/') ? webdavUrl.slice(0, -1) : webdavUrl
+    if (url.startsWith(normalizedWebdavUrl + '/') || url === normalizedWebdavUrl) {
+      const username = settingState.setting['sync.webdav.username']
+      const password = settingState.setting['sync.webdav.password']
+      if (username && password) {
+        return {
+          'Authorization': 'Basic ' + btoa(`${username}:${password}`),
+        }
+      }
+    }
+  }
+
+  if (wyMediaUrlRxp.test(url)) return undefined
   const source = getTrackSource(musicInfo)
   if (source === 'wy') return wyStreamHeaders
   if (source === 'bilibili') {

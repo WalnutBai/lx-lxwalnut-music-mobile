@@ -63,6 +63,8 @@ declare namespace LX {
 
     interface Config {
       selectedFolder?: DriveFolder | null
+      downloadFolder?: DriveFolder | null
+      downloadFolderSelected?: boolean
       songs: MusicInfo[]
       scannedAt?: number
     }
