@@ -3,9 +3,9 @@
   "title": "🎉 更新说明",
   "content": [
     "## 通知\n\n开启了反馈群\n\n群号：\n\n```\n739539492\n```\n\n遇到问题、提建议可以来但不一定回复",
-    "## 新增：歌曲缓存 URL 按钮\n\n- 新增**缓存命中机制**开关\n- **自行选择是否启用**\n    - 开启：优先命中已缓存资源，节省流量，降低请求\n    - 关闭：每次都会发起新的请求\n    - 注意：关闭后音频预加载将变得没意义，建议同时关闭。\n\n![缓存 URL](local://page1.png)",
-    "## 新增：批量下载\n\n「我的列表」等相关列表现已支持**批量下载**。\n\n- 勾选多首歌曲一键批量下载\n\n![批量下载](local://page2.png)",
-    "## WebDAV 增强\n\n- WebDAV ：支持**链式播放**\n- 支持**直接下载到 WebDAV**，\n- 侧边栏 WebDAV 配置页可指定上传目录\n\n![WebDAV 1](local://page3.1.png)\n\n![WebDAV 2](local://page3.2.png)"
+    "## 新增：歌曲缓存 URL 按钮\n\n- 新增**缓存命中机制**开关\n- **自行选择是否启用**\n    - 开启：优先命中已缓存资源，节省流量，降低请求\n    - 关闭：每次都会发起新的请求\n    - 注意：关闭后音频预加载将变得没意义，建议同时关闭。\n\n![缓存 URL](https://gh.llkk.cc/https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/images/page1.png)",
+    "## 新增：批量下载\n\n「我的列表」等相关列表现已支持**批量下载**。\n\n- 勾选多首歌曲一键批量下载\n\n![批量下载](https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/images/page2.png)",
+    "## WebDAV 增强\n\n- WebDAV ：支持**链式播放**\n- 支持**直接下载到 WebDAV**，\n- 侧边栏 WebDAV 配置页可指定上传目录\n\n![WebDAV 1](https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/images/page3.1.png)\n\n![WebDAV 2](https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/images/page3.2.png)"
   ],
   "image": [
     "",

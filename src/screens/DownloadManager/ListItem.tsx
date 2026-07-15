@@ -7,7 +7,7 @@ import ProgressBar from '@/components/player/ProgressBar';
 import { useTheme } from '@/store/theme/hook';
 import { createStyle } from '@/utils/tools';
 import {dateFormat, sizeFormate} from '@/utils/common';
-import { resumeTask, retryTask } from '@/core/download';
+import { resumeTask, retryTask, retryUploadTask } from '@/core/download';
 
 export default memo(({ task: initialTask, onRemove }: { task: LX.Download.DownloadTask, onRemove: (id: string) => void }) => {
   const theme = useTheme();
@@ -55,8 +55,13 @@ export default memo(({ task: initialTask, onRemove }: { task: LX.Download.Downlo
   const hasMetaError = useMemo(() => Object.values(task.metadataStatus ?? {}).includes('fail'), [task.metadataStatus]);
 
   const handleRetry = useCallback(() => {
-    retryTask(task.id);
-  }, [task.id]);
+    // 上传失败但本地已下载好 → 直接重新上传；否则重新下载
+    if (task.status === 'error' && task.target && task.target !== 'local' && task.localFilePath) {
+      retryUploadTask(task.id);
+    } else {
+      retryTask(task.id);
+    }
+  }, [task.id, task.status, task.target, task.localFilePath]);
 
   const handleResume = useCallback(() => {
     void resumeTask(task.id);

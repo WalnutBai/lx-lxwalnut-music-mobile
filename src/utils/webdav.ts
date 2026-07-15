@@ -138,10 +138,10 @@ export function isWebDavConfigured(): boolean {
 
 /**
  * 将本地文件上传到 WebDAV 服务器，自动创建父目录。
- * 以二进制 Buffer 形式上传，确保音频文件不被文本编码破坏。
+ * 使用 RNFetchBlob 流式上传（磁盘→网络），避免 Base64 双拷贝导致大文件 OOM 崩溃。
  * @param localPath 本地临时文件路径
  * @param fileName 上传后的文件名（含扩展名）
- * @param onProgress 进度回调（WebDAV 库不暴露流式进度，仅在完成时回调一次）
+ * @param onProgress 进度回调（RNFetchBlob 流式上传仅在完成时回调一次）
  */
 export async function uploadWebDavFile({
   localPath,
@@ -155,21 +155,49 @@ export async function uploadWebDavFile({
   const cli = getClient();
   if (!cli) throw new Error('WebDAV 未配置');
 
-  const basePath = (settingState.setting['sync.webdav.uploadPath'] || '/LX_Music/').replace(/\/+$/, '');
+  const settings = settingState.setting;
+  const baseUrl = (settings['sync.webdav.url'] || '').replace(/\/+$/, '');
+  const username = settings['sync.webdav.username'] || '';
+  const password = settings['sync.webdav.password'] || '';
+
+  const basePath = (settings['sync.webdav.uploadPath'] || '/LX_Music/').replace(/\/+$/, '');
   const remotePath = `${basePath}/${fileName}`;
   const dirPath = remotePath.substring(0, remotePath.lastIndexOf('/'));
 
+  // 1. 确保目录存在
   await ensureDirectoryExists(cli, dirPath);
 
-  const base64 = await RNFetchBlob.fs.readFile(localPath, 'base64');
-  const content = Buffer.from(base64, 'base64');
-  const total = content.length;
+  // 2. 取文件大小（用于进度回调）
+  const stat = await RNFetchBlob.fs.stat(localPath);
+  const total = parseInt(stat.size, 10);
 
-  await cli.putFileContents(remotePath, content, { overwrite: true, contentLength: total });
+  // 3. 流式上传（RNFetchBlob.wrap 直接从磁盘读→网络写，不经过 JS 内存）
+  const fullUrl = `${baseUrl}${remotePath}`;
+  const auth = Buffer.from(`${username}:${password}`).toString('base64');
+
+  webDAVLog.info(`uploadWebDavFile: 开始流式上传 ${localPath} → ${fullUrl} (${formatSize(total)})`);
+
+  await RNFetchBlob.fetch(
+    'PUT',
+    fullUrl,
+    {
+      'Authorization': `Basic ${auth}`,
+      'Content-Type': 'application/octet-stream',
+    },
+    RNFetchBlob.wrap(localPath),
+  );
+
   onProgress?.(total, total);
 
   webDAVLog.info(`uploadWebDavFile: 文件已上传到 ${remotePath}`);
   return { remotePath };
+}
+
+/** 字节→人类可读 */
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / 1048576).toFixed(1)}MB`;
 }
 
 /**

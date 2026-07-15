@@ -20,6 +20,7 @@ import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
 const taskQueue: DownloadTask[] = [];
 let isProcessing = false;
+const reuploadPaths = new Map<string, string>();
 const DOWNLOAD_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36',
 };
@@ -84,8 +85,9 @@ const startDownload = async (task: DownloadTask) => {
     }
   }
 
-  let url: string;
+  let url: string = '';
   let headers: any = getDownloadHeaders(task);
+  if (!reuploadPaths.has(task.id)) {
   if (task.isForceCookie && task.musicInfo.source === 'wy') {
     const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
     console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
@@ -120,6 +122,7 @@ const startDownload = async (task: DownloadTask) => {
       url = await getMusicUrl({ musicInfo: task.musicInfo, quality: task.quality, isRefresh: true });
     }
   }
+  }
 
   const isBilibiliSource = task.musicInfo.source === 'bilibili';
   let finalFilePath = task.filePath;
@@ -149,6 +152,13 @@ const startDownload = async (task: DownloadTask) => {
   let downloadTotal = 0;
   let downloadedFilePath: string;
   try {
+    if (reuploadPaths.has(task.id)) {
+      // 重新上传：跳过下载，直接复用已下载好的本地文件
+      downloadedFilePath = reuploadPaths.get(task.id)!;
+      reuploadPaths.delete(task.id);
+      finalFilePath = downloadedFilePath; // 避免后续重命名把缓存文件移走
+      console.log('[Reupload] 复用已下载文件，跳过下载:', downloadedFilePath);
+    } else {
     const downloadTask = RNFetchBlob.config({
       path: downloadFilePath,
       fileCache: true,
@@ -181,7 +191,10 @@ const startDownload = async (task: DownloadTask) => {
     const res = await downloadTask;
     downloadedFilePath = res.path();
     console.log('下载完成:', downloadedFilePath);
-    
+    // 记下本地已下载路径，便于上传失败后可「重新上传」而不必重新下载
+    downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath });
+    }
+
     if (finalFilePath !== downloadedFilePath) {
       try {
         await RNFetchBlob.fs.mv(downloadedFilePath, finalFilePath);
@@ -253,11 +266,19 @@ const startDownload = async (task: DownloadTask) => {
             total: result.item.size ?? task.progress.total,
           },
         });
-        toast(`${uploadFileName} 已上传到 OneDrive!`, 'short');
-        return;
-      } finally {
         await unlink(downloadedFilePath).catch(() => {});
         await unlink(lyricPath).catch(() => {});
+        toast(`${uploadFileName} 已上传到 OneDrive!`, 'short');
+        return;
+      } catch (uploadError: any) {
+        console.error('[Download] OneDrive 上传失败:', uploadError);
+        downloadActions.updateTask(task.id, {
+          status: 'error',
+          error: uploadError?.message ?? String(uploadError),
+        });
+        toast(`OneDrive 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long');
+        // 上传失败不删本地缓存，保留文件以便「重新上传」
+        return;
       }
     } else if (getTaskTarget(task) === 'webdav') {
       const uploadFileName = getTaskAudioFileName(task);
@@ -303,11 +324,19 @@ const startDownload = async (task: DownloadTask) => {
             total: task.progress.total,
           },
         });
-        toast(`${uploadFileName} 已上传到 WebDAV!`, 'short');
-        return;
-      } finally {
         await unlink(downloadedFilePath).catch(() => {});
         await unlink(lyricPath).catch(() => {});
+        toast(`${uploadFileName} 已上传到 WebDAV!`, 'short');
+        return;
+      } catch (uploadError: any) {
+        console.error('[Download] WebDAV 上传失败:', uploadError);
+        downloadActions.updateTask(task.id, {
+          status: 'error',
+          error: uploadError?.message ?? String(uploadError),
+        });
+        toast(`WebDAV 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long');
+        // 上传失败不删本地缓存，保留文件以便「重新上传」
+        return;
       }
     }
 
@@ -506,8 +535,36 @@ export const retryTask = (taskId: string) => {
     }, 200);
   }
   else if (Object.values(task.metadataStatus ?? {}).includes('fail')) {
-    void retryMetadata(task.id);
+      void retryMetadata(task.id);
   }
+};
+
+export const retryUploadTask = (taskId: string) => {
+  const task = downloadState.tasks.find(t => t.id === taskId);
+  if (!task) return;
+  // 仅对「远程目标 + 上传失败 + 本地已有下载文件」走重新上传；其余退回普通重新下载
+  if (task.status !== 'error' || task.target === 'local' || !task.localFilePath) {
+    return retryTask(taskId);
+  }
+  const t = task;
+  const localPath = t.localFilePath;
+  void RNFetchBlob.fs.exists(localPath).then(exists => {
+    if (!exists) {
+      console.warn(`[Reupload] 本地文件不存在，退回重新下载: ${localPath}`);
+      retryTask(t.id);
+      return;
+    }
+    console.log(`[Reupload] 开始重新上传已有文件: ${localPath}`);
+    toast('正在重新上传已下载的文件...');
+    downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined });
+    reuploadPaths.set(t.id, localPath);
+    void startDownload(t).catch(err => {
+      console.error('[Reupload] 重新上传失败:', err);
+      downloadActions.updateTask(t.id, { status: 'error', errorMsg: err?.message || String(err) });
+    });
+  }).catch(() => {
+    retryTask(t.id);
+  });
 };
 
 export const resumeTask = async (taskId: string) => {
