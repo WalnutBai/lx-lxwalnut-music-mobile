@@ -5,6 +5,7 @@ import { pop, navigations } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import Text from '@/components/common/Text'
+import settingState from '@/store/setting/state'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
@@ -97,7 +98,7 @@ const Title = () => {
         <>
           <Text numberOfLines={1} style={styles.title} size={14}>
             {musicInfo.name}
-            {musicInfo.alias ? <Text color={theme['c-font-label']}> ({musicInfo.alias})</Text> : null}
+            {settingState.setting['list.isShowNeteaseExtraInfo'] && musicInfo.source === 'wy' && musicInfo.alias ? <Text color={theme['c-font-label']}> ({musicInfo.alias})</Text> : null}
           </Text>
           {singerRender}
         </>

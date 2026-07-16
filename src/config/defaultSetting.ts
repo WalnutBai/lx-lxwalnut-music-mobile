@@ -111,6 +111,8 @@ const defaultSetting: LX.AppSetting = {
   'player.enableFailureStrategy': false,
   'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
   'player.enableCacheValidation': true,
+  'player.debugCacheMode': 'none',
+  'player.debugInjectFakeUrl': false,
 
   'playDetail.isCoverSpin': true,
   'playDetail.isShowSource': true,
@@ -151,6 +153,7 @@ const defaultSetting: LX.AppSetting = {
   'list.addMusicLocationType': 'top',
   'list.isShowMyListSubMenu': false,
   'list.isAutoSaveDailyRec': false,
+  'list.isShowNeteaseExtraInfo': true,
   'list.isShowCover': true,
   'list.isNewListUI': true,
 

@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useCallback } from 'react'
-import { View, Text, Switch, StyleSheet, TextInput, TouchableOpacity, Alert } from 'react-native'
+import { View, Text, Switch, StyleSheet, TextInput, TouchableOpacity, Alert, ScrollView } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTheme } from '@/store/theme/hook'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
@@ -10,6 +10,9 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import StatusBar from '@/components/common/StatusBar'
 import { getLogFilter, setLogFilter } from '@/utils/debugLog'
 import { saveLocalAnnouncementId, getLocalAnnouncementId } from '@/utils/data'
+import { updateSetting, setComponentId, removeComponentId } from '@/core/common'
+import { useSettingValue } from '@/store/setting/hook'
+import { COMPONENT_IDS } from '@/config/constant'
 import announcementActions from '@/store/announcement/action'
 import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
@@ -19,6 +22,62 @@ const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
 const STORAGE_KEY_ANNOUNCEMENT_ID = 'debug_custom_announcement_id'
 const STORAGE_KEY_PLAYER_DEBUG = 'debug_player_mode'
+
+type DebugCacheMode = 'none' | 'force-expire' | 'force-valid'
+const CACHE_MODES: { key: DebugCacheMode; label: string; desc: string }[] = [
+  { key: 'force-expire', label: '强制过期', desc: '验证修复：探活判失效→清缓存→同源重取' },
+  { key: 'force-valid', label: '模拟假200', desc: '复现bug：探活判有效→过期URL进播放→可能切平台' },
+]
+
+const DebugCacheModeSection = memo(({ theme }: { theme: any }) => {
+  const debugCacheMode = useSettingValue('player.debugCacheMode') as DebugCacheMode
+  const debugInjectFakeUrl = useSettingValue('player.debugInjectFakeUrl') as boolean
+
+  const setMode = useCallback((mode: DebugCacheMode) => {
+    updateSetting({ 'player.debugCacheMode': mode })
+  }, [])
+
+  const setInjectFake = useCallback((value: boolean) => {
+    updateSetting({ 'player.debugInjectFakeUrl': value })
+  }, [])
+
+  return (
+    <View style={styles.section}>
+      <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>缓存探活调试</Text>
+      <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+        当前: {debugCacheMode === 'none' ? '正常' : CACHE_MODES.find(m => m.key === debugCacheMode)?.label ?? '正常'}
+      </Text>
+      {CACHE_MODES.map(m => (
+        <View key={m.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+          <View style={styles.toggleInfo}>
+            <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{m.label}</Text>
+            <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{m.desc}</Text>
+          </View>
+          <Switch
+            value={debugCacheMode === m.key}
+            onValueChange={(value) => setMode(value ? m.key : 'none')}
+            trackColor={{ false: '#767577', true: theme['c-primary'] }}
+            thumbColor={debugCacheMode === m.key ? '#fff' : '#f4f3f4'}
+          />
+        </View>
+      ))}
+      <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+        <View style={styles.toggleInfo}>
+          <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>注入假URL</Text>
+          <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+            将缓存URL替换为假地址，模拟过期。配合"模拟假200"可完整复现bug
+          </Text>
+        </View>
+        <Switch
+          value={debugInjectFakeUrl}
+          onValueChange={setInjectFake}
+          trackColor={{ false: '#767577', true: theme['c-primary'] }}
+          thumbColor={debugInjectFakeUrl ? '#fff' : '#f4f3f4'}
+        />
+      </View>
+    </View>
+  )
+})
 
 interface LogToggle {
   key: string
@@ -40,7 +99,7 @@ const loadToggles = async (): Promise<Record<string, boolean>> => {
   return LOG_TOGGLES.reduce((acc, item) => ({ ...acc, [item.key]: true }), {})
 }
 
-const DebugPanel = memo(() => {
+const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const versionInfo = useVersionInfo()
@@ -52,6 +111,7 @@ const DebugPanel = memo(() => {
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
 
   useEffect(() => {
+    setComponentId(COMPONENT_IDS.DEBUG_PANEL, componentId)
     Promise.all([
       loadToggles(),
       AsyncStorage.getItem(STORAGE_KEY_VERSION),
@@ -66,10 +126,11 @@ const DebugPanel = memo(() => {
       setPlayerDebugEnabled(playerDebug === 'true')
       setLoaded(true)
     })
-  }, [])
+    return () => { removeComponentId(componentId) }
+  }, [componentId])
 
   const back = () => {
-    void pop(commonState.componentIds[commonState.componentIds.length - 1]?.id!)
+    void pop(componentId)
   }
 
   const handleToggle = (key: string, value: boolean) => {
@@ -135,7 +196,7 @@ const DebugPanel = memo(() => {
         <View style={{ width: 24 }} />
       </View>
 
-      <View style={styles.content}>
+      <ScrollView style={styles.content}>
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>控制台日志开关</Text>
           {LOG_TOGGLES.map(item => (
@@ -210,7 +271,9 @@ const DebugPanel = memo(() => {
             />
           </View>
         </View>
-      </View>
+
+        <DebugCacheModeSection theme={theme} />
+      </ScrollView>
     </View>
   )
 })

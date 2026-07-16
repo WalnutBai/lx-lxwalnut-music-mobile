@@ -172,12 +172,12 @@ export default memo(
           <View style={styles.itemInfo}>
             <Text color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>
               {item.name}
-              {item.alias ? <Text color={theme['c-font-label']}> ({item.alias})</Text> : null}
+              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source === 'wy' && item.alias ? <Text color={theme['c-font-label']}> ({item.alias})</Text> : null}
             </Text>
             <View style={styles.listItemSingle}>
               <Badge>{item.source.toUpperCase()}</Badge>
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
-              {item.source !== 'local' && (item as LX.Music.MusicInfoOnline).meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
+              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source !== 'local' && (item as LX.Music.MusicInfoOnline).meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
               {item.source === 'wy' && (item as LX.Music.MusicInfoOnline).meta.originCoverType === 2 ? <Badge type="normal">cover</Badge> : null}
               <Text
                 style={styles.listItemSingleText}

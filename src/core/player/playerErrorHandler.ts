@@ -5,6 +5,7 @@ import settingState from '@/store/setting/state'
 import { getOtherSource, QUALITY_RANK, tryUserDefinedSourceToggle } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
+import { invalidateMusicUrl } from '@/utils/data'
 import { requestMsg } from '@/utils/message'
 
 export type FailureStrategy = 'togglePlatform' | 'lowerQuality' | 'toggleSource' | 'playNext'
@@ -15,6 +16,45 @@ const isOnlineMusic = (musicInfo: any): boolean => {
 
 const isShouldStop = (currentMusicInfo: any): boolean => {
   return global.lx.isPlayedStop || currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id
+}
+
+/**
+ * 同源重取：清当前音质缓存 → 重新获取 → 校验
+ * 作为失败策略链的硬编码前置步骤，在所有用户配置策略之前执行
+ */
+const tryRefreshSameSource = async (
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
+  currentMusicInfo: any
+): Promise<{ url: string; index: number } | null> => {
+  console.log(`[播放策略] [同源重取] 进入检查: isOnline=${isOnlineMusic(currentMusicInfo)}, source=${currentMusicInfo?.source}, hasQualitys=${!!currentMusicInfo?.meta?._qualitys}`)
+  if (!isOnlineMusic(currentMusicInfo)) return null
+
+  const quality = playerState.playQuality || settingState.setting['player.playQuality']
+  console.log(`[播放策略] [同源重取] 尝试清缓存后重新获取 (${currentMusicInfo.source}/${quality})`)
+
+  try {
+    await invalidateMusicUrl(currentMusicInfo, quality)
+    const url = await getMusicUrl({
+      musicInfo,
+      quality,
+      isRefresh: true,
+      allowToggleSource: false,
+      silent: true,
+    })
+    if (!url) return null
+
+    const { valid } = await validateAudioUrl(url, quality, undefined, undefined, {
+      timeout: 5000,
+      source: currentMusicInfo.source,
+    })
+    if (!valid) return null
+
+    console.log(`[播放策略] [同源重取] ✅ 成功`)
+    return { url, index: -1 }
+  } catch (e) {
+    console.log(`[播放策略] [同源重取] 失败: ${(e as any)?.message || e}`)
+    return null
+  }
 }
 
 /**
@@ -253,6 +293,11 @@ export const executeFailureStrategy = async (
   }
 
   const isOnline = isOnlineMusic(currentMusicInfo)
+
+  // 硬编码前置：同源重取（清缓存 → 重新获取 → 校验）
+  // 不受 enableFailureStrategy 门控，不在用户策略链里，用户无法删/重排
+  const refreshResult = await tryRefreshSameSource(musicInfo, currentMusicInfo)
+  if (refreshResult) return refreshResult
 
   const 播放策略名称: Record<string, string> = {
     togglePlatform: '切换平台',

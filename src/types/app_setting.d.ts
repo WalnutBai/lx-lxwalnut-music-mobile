@@ -299,6 +299,16 @@ declare global {
       'player.enableCacheValidation': boolean
 
       /**
+       * [调试] 缓存探活模式：none=正常 / force-expire=强制过期(验证修复) / force-valid=模拟假200(复现bug)
+       */
+      'player.debugCacheMode': 'none' | 'force-expire' | 'force-valid'
+
+      /**
+       * [调试] 注入假URL：将缓存返回的URL替换为必定失效的假地址，模拟过期
+       */
+      'player.debugInjectFakeUrl': boolean
+
+      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'
@@ -467,6 +477,10 @@ declare global {
 
       'list.isShowMyListSubMenu': boolean
       'list.isAutoSaveDailyRec': boolean
+      /**
+       * 显示网易歌曲附加信息（别名后缀 + VIP 标志）
+       */
+      'list.isShowNeteaseExtraInfo': boolean
 
       'menu.playLater': boolean
       'menu.addTo': boolean

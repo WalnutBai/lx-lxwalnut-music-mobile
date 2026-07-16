@@ -1,4 +1,5 @@
 import RNFetchBlob from 'rn-fetch-blob';
+import { Buffer } from 'buffer';
 import {toMD5, toast, requestStoragePermission} from '@/utils/tools';
 import { getMusicUrl, getLyricInfo } from '@/core/music';
 import { matchQualityBySize } from '@/core/music/urlValidator';
@@ -32,6 +33,19 @@ const getDownloadHeaders = (task: DownloadTask) => {
 }
 let currentDownloadTask: any | null = null;
 type DownloadTarget = 'local' | 'onedrive' | 'webdav';
+
+// 用 RN 内置 fetch 下载封面到本地文件，避免使用 RNFetchBlob 的全局 OkHttp 连接池。
+// 原因：RNFetchBlob 在请求失败时底层 response 未关闭，会污染其全局单例连接池，
+// 导致之后任意一个 RNFetchBlob 请求复用脏连接时同步抛出
+// "previous response is still open" 原生异常——debug 包会因此崩溃，release 包静默吞掉。
+// RN 内置 fetch 走 ReactAndroid 独立的 OkHttpClient，response 管理正常，与 RNFetchBlob 池完全隔离。
+const downloadCoverToFile = async (picUrl: string, picPath: string): Promise<void> => {
+  const resp = await fetch(picUrl)
+  if (!resp.ok) throw new Error(`封面下载失败 HTTP ${resp.status}`)
+  const buf = await resp.arrayBuffer()
+  const base64 = Buffer.from(buf).toString('base64')
+  await RNFetchBlob.fs.writeFile(picPath, base64, 'base64')
+}
 
 const getTaskTarget = (task: DownloadTask): DownloadTarget => task.target ?? 'local'
 
@@ -383,21 +397,24 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
 
   const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
   if (settingState.setting['download.writePicture']) {
+    let coverTempPath: string | null = null
     try {
       const picUrl = await getPicUrl({ musicInfo: task.musicInfo });
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
-      const picPath = `${downloadDir}/temp.${extension}`
-      console.log(`[Metadata] 下载封面: ${picUrl} -> ${picPath}`);
-      const res = await RNFetchBlob.config({ path: picPath }).fetch('GET', picUrl);
+      coverTempPath = `${downloadDir}/temp.${extension}`
+      console.log(`[Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`);
+      await downloadCoverToFile(picUrl, coverTempPath);
       console.log(`[Metadata] 封面下载完成，开始写入到音频文件`);
-      await writePic(filePath, res.path());
-      await unlink(res.path());
+      await writePic(filePath, coverTempPath);
+      await unlink(coverTempPath);
       console.log(`[Metadata] 封面写入完成`);
       downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, cover: 'success' } });
     } catch (e: any) {
       console.error('[Metadata] 封面写入失败:', e?.message || e);
       toast('封面写入失败', 'short');
       downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, cover: 'fail' } });
+      // 失败时清理可能残留的临时封面文件，避免污染下载目录
+      if (coverTempPath) { try { await unlink(coverTempPath); } catch { /* ignore */ } }
     }
   }
 
@@ -467,21 +484,23 @@ export const retryMetadata = async (taskId: string) => {
   }
 
   if (metadataStatus.cover === 'fail' && settingState.setting['download.writePicture']) {
+    let coverTempPath: string | null = null
     try {
       const picUrl = await getPicUrl({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline });
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg';
-      const picPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`;
+      coverTempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`;
 
-      console.log(`[Retry Metadata] 下载封面: ${picUrl} -> ${picPath}`);
-      const res = await RNFetchBlob.config({ path: picPath }).fetch('GET', picUrl);
+      console.log(`[Retry Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`);
+      await downloadCoverToFile(picUrl, coverTempPath);
       console.log(`[Retry Metadata] 封面下载完成，开始写入`);
-      await writePic(filePath, res.path());
-      await unlink(res.path());
+      await writePic(filePath, coverTempPath);
+      await unlink(coverTempPath);
       metadataStatus.cover = 'success';
       console.log(`[Retry Metadata] 封面写入成功`);
     } catch (e: any) {
       console.error(`[Retry Metadata] Write Cover Error for ${task.musicInfo.name}:`, e?.message || e);
       metadataStatus.cover = 'fail';
+      if (coverTempPath) { try { await unlink(coverTempPath); } catch { /* ignore */ } }
     }
   }
 

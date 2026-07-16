@@ -79,3 +79,6 @@ publish/*
 
 # Local development configuration (should not be committed)
 android/gradle-local.properties
+
+# graphify knowledge graph output (local only, rebuild with `graphify update .`)
+graphify-out/

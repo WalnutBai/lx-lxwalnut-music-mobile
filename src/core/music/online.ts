@@ -1,4 +1,5 @@
 import { saveLyric, saveMusicUrl, invalidateMusicUrl, clearMusicUrl, getMusicUrl as getStoreMusicUrl, storageDataPrefix } from '@/utils/data'
+import { validateAudioUrl } from './urlValidator'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
@@ -120,17 +121,53 @@ export const getMusicUrl = async ({
     await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  // 开启状态：如果本地已有可用的缓存，则直接读取，降低请求
+  // 开启状态：如果本地已有可用的缓存，先探活再使用
   if (!isRefresh && enableCacheValidation) {
-    const cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
+    let cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
     if (cachedUrl) {
-      console.log(`[URL缓存] ✅ 缓存命中，直接使用 (音质: ${targetQuality})`)
-      console.log(`[URL缓存] URL: ${cachedUrl}`)
-      return cachedUrl
+      // [调试] 注入假URL：将缓存URL替换为必定失效的假地址，模拟过期
+      if (settingState.setting['player.debugInjectFakeUrl']) {
+        cachedUrl = 'http://127.0.0.1:1/expired_url_simulated'
+        if (!silent) console.log(`[URL缓存] 🔧 调试：已注入假URL，模拟过期`)
+      }
+      if (!silent) console.log(`[URL缓存] 缓存命中，探活验证中 (音质: ${targetQuality})`)
+      // 轻量探活：验证缓存 URL 是否仍然有效
+      // 网络异常时保守保留缓存（catch → return cachedUrl），仅"明确失效"才清缓存当 miss
+      try {
+        const probeResult = await validateAudioUrl(cachedUrl, targetQuality, undefined, undefined, {
+          timeout: 3000,
+          source: currentMusicInfo.source,
+        })
+        // [调试] 三态覆盖：none=正常 / force-expire=强制失效 / force-valid=强制通过(模拟假200)
+        const debugMode = settingState.setting['player.debugCacheMode']
+        let isValid: boolean
+        let debugTag = ''
+        if (debugMode === 'force-expire') {
+          isValid = false
+          debugTag = ' [调试强制过期]'
+        } else if (debugMode === 'force-valid') {
+          isValid = true
+          debugTag = ' [调试模拟假200]'
+        } else {
+          isValid = probeResult.valid
+        }
+        if (isValid) {
+          if (!silent) console.log(`[URL缓存] ✅ 探活通过${debugTag}，使用缓存 (音质: ${targetQuality})`)
+          return cachedUrl
+        }
+        if (!silent) console.log(`[URL缓存] ❌ 探活失败 (httpStatus: ${probeResult.httpStatus}${debugTag})，清除过期缓存，重新请求`)
+        await invalidateMusicUrl(currentMusicInfo, targetQuality)
+        // 不 return，落空继续向下走正常请求逻辑 → 同 targetQuality / 同平台重新请求
+      } catch (e) {
+        // 探活本身网络出错（如断网），保守保留缓存，避免断网时丢掉可用缓存
+        if (!silent) console.log(`[URL缓存] ⚠️ 探活异常，保守保留缓存: ${(e as any)?.message || e}`)
+        return cachedUrl
+      }
+    } else {
+      if (!silent) console.log(`[URL缓存] 无缓存 (音质: ${targetQuality})，继续请求API`)
     }
-    console.log(`[URL缓存] 无缓存，继续请求API`)
   } else if (!isRefresh && !enableCacheValidation) {
-    console.log(`[URL缓存] 缓存已关闭，直接请求API (音质: ${targetQuality})`)
+    if (!silent) console.log(`[URL缓存] 缓存已关闭，直接请求API (音质: ${targetQuality})`)
   }
 
   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];

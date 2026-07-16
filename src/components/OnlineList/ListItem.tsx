@@ -167,12 +167,12 @@ export default memo(
           <View style={styles.itemInfo}>
             <Text numberOfLines={1} color={isPlaying ? theme['c-primary-font'] : theme['c-font']}>
               {item.name}
-              {item.alias ? <Text color={theme['c-font-label']}> ({item.alias})</Text> : null}
+              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source === 'wy' && item.alias ? <Text color={theme['c-font-label']}> ({item.alias})</Text> : null}
             </Text>
             <View style={styles.listItemSingle}>
               {showSource ? <Badge type="tertiary">{item.source.toUpperCase()}</Badge> : null}
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
-              {item.meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
+              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source === 'wy' && item.meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
               {item.source === 'wy' && item.meta.originCoverType === 2 ? <Badge type="normal">cover</Badge> : null}
               {historySource ? <Badge type="normal">{historySource}</Badge> : null}
               <Text

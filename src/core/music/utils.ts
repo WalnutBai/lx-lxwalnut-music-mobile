@@ -716,9 +716,11 @@ export const handleGetOnlineMusicUrl = async ({
   }
 
   const enableCacheValidation = settingState.setting['player.enableCacheValidation']
+  const debugCacheMode = settingState.setting['player.debugCacheMode']
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
-  if (cachedUrl && !isRefresh && enableCacheValidation) {
+  // 调试模式 force-expire：强制跳过缓存，模拟 URL 过期
+  if (cachedUrl && !isRefresh && enableCacheValidation && debugCacheMode !== 'force-expire') {
     return { url: cachedUrl, musicInfo, quality: targetQuality, isFromCache: true }
   }
 
