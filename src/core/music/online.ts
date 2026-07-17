@@ -3,7 +3,6 @@ import { validateAudioUrl } from './urlValidator'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-
 import wySdk from '@/utils/musicSdk/wy'
 import {
   buildLyricInfo,
@@ -15,7 +14,6 @@ import {
 } from './utils'
 import {toast} from "@/utils/tools.ts"
 import {fetchAndApplyDetailedQuality} from "@/utils/musicSdk/wy/musicDetail.js"
-import userState from '@/store/user/state'
 
 /* export const setMusicUrl = ({ musicInfo, type, url }: {
   musicInfo: LX.Music.MusicInfo
@@ -170,56 +168,47 @@ export const getMusicUrl = async ({
     if (!silent) console.log(`[URL缓存] 缓存已关闭，直接请求API (音质: ${targetQuality})`)
   }
 
-  const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
-
-  const isVipUser = userState.wy_vip_type !== 0;
-  const isVipSong = currentMusicInfo.meta.fee === 1;
-  const isHighQuality = highQualityLevels.includes(targetQuality);
-
-  const preferApi = !isWySource || (!isVipUser && (isVipSong || isHighQuality))
-
-  if (!silent) console.log("vip:" + userState.wy_vip_type)
-  if (preferApi) {
-    try {
-      if (!silent) console.log('Attempting to get music URL via custom API');
-      const result = await handleGetOnlineMusicUrl({
-        musicInfo: currentMusicInfo,
-        quality: targetQuality,
-        onToggleSource,
-        isRefresh,
-        allowToggleSource,
-        silent,
-      });
-      if (!silent) console.log(`[online.ts] 插件返回: ${result.quality} | ${result.url}`);
-      
-      if (!isPreload && result.quality && result.quality !== targetQuality) {
-        const { default: playerAction } = await import('@/store/player/action')
-        playerAction.setPlayQuality(result.quality)
-      }
-
-      if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
-        if (!isPreload) {
-          const { default: playerAction } = await import('@/store/player/action')
-          playerAction.setActualSource(result.musicInfo.source)
-        }
-        if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source}`)
-        saveUrl(result.musicInfo, result.quality, result.url);
-      } else {
-        saveUrl(currentMusicInfo, result.quality, result.url);
-      }
-      if (!silent) console.log(`[API获取] ✅ 成功 (音质: ${result.quality})`)
-      if (!silent) console.log(`[API来源] URL: ${result.url}`)
-      if (shouldSaveCache) console.log(`[URL缓存] 写入缓存: 歌曲: ${currentMusicInfo.name} | 音质: ${result.quality}`)
-      return result.url;
-    } catch (apiError) {
-      if (!silent) console.log(`[online.ts] 插件失败: ${(apiError as any)?.message || apiError}`)
-      if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
-      throw apiError;
+  // 永远优先走自定义源，失败后 Cookie 兜底
+  try {
+    if (!silent) console.log('Attempting to get music URL via custom API');
+    const result = await handleGetOnlineMusicUrl({
+      musicInfo: currentMusicInfo,
+      quality: targetQuality,
+      onToggleSource,
+      isRefresh,
+      allowToggleSource,
+      silent,
+    });
+    if (!silent) console.log(`[online.ts] 插件返回: ${result.quality} | ${result.url}`);
+    
+    if (!isPreload && result.quality && result.quality !== targetQuality) {
+      const { default: playerAction } = await import('@/store/player/action')
+      playerAction.setPlayQuality(result.quality)
     }
+
+    if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
+      if (!isPreload) {
+        const { default: playerAction } = await import('@/store/player/action')
+        playerAction.setActualSource(result.musicInfo.source)
+      }
+      if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source}`)
+      saveUrl(result.musicInfo, result.quality, result.url);
+    } else {
+      saveUrl(currentMusicInfo, result.quality, result.url);
+    }
+    if (!silent) console.log(`[API获取] ✅ 成功 (音质: ${result.quality})`)
+    if (!silent) console.log(`[API来源] URL: ${result.url}`)
+    if (shouldSaveCache) console.log(`[URL缓存] 写入缓存: 歌曲: ${currentMusicInfo.name} | 音质: ${result.quality}`)
+    return result.url;
+  } catch (apiError) {
+    if (!silent) console.log(`[online.ts] 插件失败: ${(apiError as any)?.message || apiError}`)
+    if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
+  // 自定义源失败 → 尝试 Cookie 直连作为兜底（仅 wy 平台 + 有 cookie）
   if (musicInfo.source == 'wy' && settingState.setting['common.wy_cookie']) {
     try {
+      if (!silent) console.log('[online.ts] 插件失败，尝试 Cookie 直连');
       const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
       if (url) {
         if (!isPreload) {
@@ -228,45 +217,16 @@ export const getMusicUrl = async ({
         }
         saveUrl(currentMusicInfo, targetQuality, url);
         if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, targetQuality, url);
-        if (!silent) console.log(`[API获取] ✅ WY Cookie成功 (音质: ${targetQuality})`)
+        if (!silent) console.log(`[API获取] ✅ Cookie兜底成功 (音质: ${targetQuality})`)
         if (!silent) console.log(`[API来源] URL: ${url}`)
         return url;
       }
     } catch (error) {
-      if (!silent) console.log('Get music url with cookie failed, fallback to custom api', error);
+      if (!silent) console.log('[online.ts] Cookie兜底也失败', error);
     }
   }
 
-  return handleGetOnlineMusicUrl({
-    musicInfo: currentMusicInfo,
-    quality: targetQuality,
-    onToggleSource,
-    isRefresh,
-    allowToggleSource,
-    silent,
-  }).then(async ({ url, quality: returnedQuality, musicInfo: targetMusicInfo, isFromCache }) => {
-    if (!isPreload && returnedQuality && returnedQuality !== targetQuality) {
-      const { default: playerAction } = await import('@/store/player/action')
-      playerAction.setPlayQuality(returnedQuality)
-    }
-
-    if (targetMusicInfo && targetMusicInfo.source !== currentMusicInfo.source) {
-      if (!isPreload) {
-        const { default: playerAction } = await import('@/store/player/action')
-        playerAction.setActualSource(targetMusicInfo.source)
-      }
-      if (!silent) console.log(`[online.ts] 换源成功: ${currentMusicInfo.source} -> ${targetMusicInfo.source}`)
-      if (!isFromCache) saveUrl(targetMusicInfo, returnedQuality, url)
-    } else {
-      if (targetMusicInfo.id != currentMusicInfo.id && !isFromCache)
-        saveUrl(targetMusicInfo, returnedQuality, url)
-      saveUrl(currentMusicInfo, returnedQuality, url)
-    }
-    if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, returnedQuality, url)
-    if (!silent) console.log(`[API获取] ✅ 默认路径成功 (音质: ${returnedQuality})`)
-    if (!silent) console.log(`[API来源] URL: ${url}`)
-    return url
-  })
+  throw new Error('所有获取播放链接的方式均失败');
 }
 
 export const getPicUrl = async ({

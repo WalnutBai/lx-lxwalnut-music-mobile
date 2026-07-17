@@ -5,6 +5,7 @@ import { defaultUrl } from '@/config'
 import { btoa } from 'react-native-quick-base64'
 // import { action as playerAction } from '@/store/modules/player'
 import settingState from '@/store/setting/state'
+import { webDAVLog } from '@/core/webdavMusic/logger'
 
 
 const list: LX.Player.Track[] = []
@@ -51,9 +52,12 @@ const getTrackHeaders = (musicInfo: LX.Player.PlayMusic, url?: string) => {
   const webdavUrl = settingState.setting['sync.webdav.url']
   if (webdavUrl) {
     const normalizedWebdavUrl = webdavUrl.endsWith('/') ? webdavUrl.slice(0, -1) : webdavUrl
-    if (url.startsWith(normalizedWebdavUrl + '/') || url === normalizedWebdavUrl) {
+    const urlMatch = url.startsWith(normalizedWebdavUrl + '/') || url === normalizedWebdavUrl
+    webDAVLog?.info('getTrackHeaders: url check', { webdavUrl, normalizedUrl: normalizedWebdavUrl, urlPrefix: url.substring(0, 80), urlMatch })
+    if (urlMatch) {
       const username = settingState.setting['sync.webdav.username']
       const password = settingState.setting['sync.webdav.password']
+      webDAVLog?.info('getTrackHeaders: auth info', { hasUsername: !!username, hasPassword: !!password })
       if (username && password) {
         return {
           'Authorization': 'Basic ' + btoa(`${username}:${password}`),
@@ -104,6 +108,8 @@ const buildTrackExtra = (musicInfo: LX.Player.PlayMusic, url?: string) => {
       }
     }
   }
+  
+  webDAVLog?.info('buildTrackExtra', { source, urlPrefix: url?.substring(0, 80), hasHeaders: !!result.headers, hasUserAgent: !!result.userAgent })
   
   return result
 }
@@ -228,11 +234,7 @@ const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time
       if (time) await TrackPlayer.seekTo(time)
       if (global.lx.restorePlayInfo) {
         await TrackPlayer.pause()
-        // let startupAutoPlay = settingState.setting['player.startupAutoPlay']
         global.lx.restorePlayInfo = null
-
-        // TODO startupAutoPlay
-        // if (startupAutoPlay) store.dispatch(playerAction.playMusic())
       } else {
         await TrackPlayer.play()
       }

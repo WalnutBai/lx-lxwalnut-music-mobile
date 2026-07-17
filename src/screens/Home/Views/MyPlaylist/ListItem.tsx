@@ -54,7 +54,7 @@ export default memo(({ item, onPress, onHeartbeatPress, onMenuPress }: { item: a
     })
   }
 
-  const isLikedPlaylist = item.name === '我喜欢的音乐'
+  const isLikedPlaylist = item.name.endsWith('喜欢的音乐')
 
   return (
     <TouchableOpacity style={styles.container} onPress={handlePress}>

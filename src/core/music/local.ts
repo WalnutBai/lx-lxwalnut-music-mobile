@@ -13,7 +13,7 @@ import {
 } from './utils'
 import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
-import { stat, existsFile, mkdir, writeFile, readDir } from '@/utils/fs'
+import { stat, existsFile, mkdir, writeFile } from '@/utils/fs'
 import { requestStoragePermission } from '@/utils/tools'
 import { searchMusic } from '@/utils/musicSdk'
 import { toNewMusicInfo } from '@/utils'
@@ -21,7 +21,7 @@ import settingState from '@/store/setting/state'
 import RNFetchBlob from 'rn-fetch-blob'
 import { btoa } from 'react-native-quick-base64'
 import playerState from '@/store/player/state'
-import appEvent from '@/event/appEvent'
+
 
 let webDAVModule: typeof import('@/core/webdavMusic/drive') | null = null
 let webDAVLog: {
@@ -166,7 +166,7 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
     throw new Error('没有存储权限，无法下载音乐')
   }
   
-  const downloadUrl = getWebDAVDownloadUrl(musicInfo)
+  const downloadUrl = await getWebDAVDownloadUrl(musicInfo)
 
   const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
   
@@ -286,7 +286,7 @@ export const getMusicUrl = async ({
   const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
   if (isWebDAV) {
     const module = await loadWebDAVModule()
-    const streamUrl = module.getWebDAVDownloadUrl(musicInfo as LX.WebDAV.MusicInfo)
+    const streamUrl = await module.getWebDAVDownloadUrl(musicInfo as LX.WebDAV.MusicInfo)
     webDAVLog?.info('getMusicUrl: WebDAV 直链播放', { streamUrl })
     return streamUrl
   }
@@ -340,82 +340,10 @@ export const getPicUrl = async ({
   
   if (!isRefresh && !skipFilePic) {
     if (isWebDAVMusic) {
-      const { picCachePath, readPic: extractPic } = await import('@/utils/localMediaMetadata')
-      
-      const audioFileName = musicInfo.meta.fileName?.replace(/\.[^/.]+$/, '') || musicInfo.name
-      const coverExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
-      let foundPicUrl = ''
-      
-      try {
-        const coverFiles = await readDir(picCachePath).catch(() => [])
-        for (const file of coverFiles) {
-          const fileName = file.name || ''
-          const ext = fileName.substring(fileName.lastIndexOf('.')).toLowerCase()
-          const baseName = fileName.substring(0, fileName.lastIndexOf('.'))
-          
-          if (coverExtensions.includes(ext) && baseName.includes(audioFileName)) {
-            foundPicUrl = `file://${picCachePath}/${fileName}`
-            break
-          }
-        }
-      } catch (err) {
-        webDAVLog?.warn('getPicUrl: failed to read cover cache dir', { err })
-      }
-      
-      if (foundPicUrl) {
-        return foundPicUrl
-      }
-      
-      const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
-      const audioFilePath = musicInfo.meta.filePath
-      let targetFilePath = audioFilePath
-      
-      if (audioFilePath) {
-        const audioExists = await existsFile(audioFilePath).catch(() => false)
-        if (!audioExists) {
-          targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-        }
-      } else {
-        targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-      }
-      
-      const targetExists = await existsFile(targetFilePath).catch(() => false)
-      if (targetExists) {
-        try {
-          const pic = await extractPic(targetFilePath)
-          if (pic) {
-            const picUrl = pic.startsWith('/') ? `file://${pic}` : pic
-            webDAVLog?.info('getPicUrl: extracted cover from audio', { picUrl })
-            
-            const module = await loadWebDAVModule()
-            void module.updateWebDAVMusicMeta(musicInfo.id, { picUrl })
-            
-            appEvent.webdavPicUpdated(musicInfo.id, picUrl)
-            
-            return picUrl
-          }
-        } catch (err) {
-          webDAVLog?.warn('getPicUrl: failed to extract cover', { err })
-        }
-      } else {
-        webDAVLog?.warn('getPicUrl: audio file not found in download dir', { targetFilePath })
-      }
-      
+      // 流式播放模式：不读取本地文件，直接使用已缓存的 picUrl
       if (musicInfo.meta.picUrl) {
-        if (musicInfo.meta.picUrl.startsWith('file://')) {
-          const picFilePath = musicInfo.meta.picUrl.replace('file://', '')
-          const picExists = await existsFile(picFilePath).catch(() => false)
-          if (picExists) {
-            webDAVLog?.info('getPicUrl: using cached picUrl', { picUrl: musicInfo.meta.picUrl })
-            return musicInfo.meta.picUrl
-          }
-        } else {
-          webDAVLog?.info('getPicUrl: using online picUrl', { picUrl: musicInfo.meta.picUrl })
-          return musicInfo.meta.picUrl
-        }
+        return musicInfo.meta.picUrl
       }
-      
-      webDAVLog?.info('getPicUrl: no cover found, return empty')
       return ''
     }
 
@@ -475,47 +403,22 @@ export const getLyricInfo = async ({
 
   if (!isRefresh && !skipFileLyric) {
     if (isWebDAVMusic) {
+      // 流式播放模式：不读取本地文件，使用编辑歌词或缓存歌词
       const playerLyricInfo = await getPlayerLyric(musicInfo)
       if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
-      webDAVLog?.info('getLyricInfo: WebDAV music using edited lyric', { musicId: musicInfo.id })
         return buildLyricInfo(playerLyricInfo)
       }
-      
+
       const lyricInfo = await getCachedLyricInfo(musicInfo)
       if (lyricInfo?.lyric) {
-        webDAVLog?.info('getLyricInfo: WebDAV music using cached lyric', { musicId: musicInfo.id })
         return buildLyricInfo(lyricInfo)
       }
 
-      const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
-      const audioFilePath = musicInfo.meta.filePath
-      let targetFilePath = audioFilePath
-
-      if (audioFilePath) {
-        const audioExists = await existsFile(audioFilePath).catch(() => false)
-        if (!audioExists) {
-          targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-        }
-      } else {
-        targetFilePath = `${downloadDir}/${musicInfo.meta.fileName}`
-      }
-
-      const targetExists = await existsFile(targetFilePath).catch(() => false)
-      if (targetExists) {
-        webDAVLog?.info('getLyricInfo: WebDAV music reading lyric from local file', { targetFilePath })
-        const rawlrcInfo = await getMusicFileLyric(targetFilePath)
-        if (rawlrcInfo) {
-          webDAVLog?.info('getLyricInfo: WebDAV music found embedded lyric', { musicId: musicInfo.id })
-          return buildLyricInfo(rawlrcInfo)
-        }
-      }
-
-      webDAVLog?.info('getLyricInfo: WebDAV music fetching lyric from online source', { musicId: musicInfo.id })
+      // 缓存也没有，在线获取
       try {
         return await getOnlineOtherSourceLyricByLocal(musicInfo, isRefresh).then(
           ({ lyricInfo, isFromCache }) => {
             if (!isFromCache) void saveLyric(musicInfo, lyricInfo)
-            webDAVLog?.info('getLyricInfo: WebDAV music fetched lyric successfully', { musicId: musicInfo.id })
             return buildLyricInfo(lyricInfo)
           }
         )

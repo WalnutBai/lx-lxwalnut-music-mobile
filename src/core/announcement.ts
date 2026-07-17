@@ -1,4 +1,4 @@
-import { getAnnouncementInfo, DEBUG_MODE } from '@/utils/announcement'
+import { getAnnouncementInfo, DEBUG_MODE, BETA_MODE } from '@/utils/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementState from '@/store/announcement/state'
 import {
@@ -88,6 +88,19 @@ export const checkAnnouncement = async (silent = false) => {
     // 调试模式：直接弹出，忽略ID检查
     if (DEBUG_MODE) {
       logger('调试模式：强制展示弹窗（忽略 ID 检查）')
+      announcementActions.setAnnouncementInfo({
+        announcementInfo,
+        status: 'idle',
+      })
+      if (!silent) {
+        await showModal()
+      }
+      return
+    }
+
+    // 内测版模式：每次启动都弹出，不保存ID
+    if (BETA_MODE) {
+      logger('内测版模式：每次启动展示弹窗')
       announcementActions.setAnnouncementInfo({
         announcementInfo,
         status: 'idle',

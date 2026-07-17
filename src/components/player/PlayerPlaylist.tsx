@@ -20,6 +20,7 @@ import { Icon } from "@/components/common/Icon.tsx";
 
 import OnlineListItem from '@/components/OnlineList/ListItem';
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from '@/components/OnlineList/ListMenu';
+import { removeListMusics } from '@/core/list';
 import {
   handleDislikeMusic,
   handleLikeMusic,
@@ -198,6 +199,17 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
     musicDownloadModalRef.current?.show(info.musicInfo);
   };
 
+  const onRemove = (info: SelectInfo) => {
+    const listId = playerInfo.playerListId
+    if (!listId) return
+    removeListMusics(listId, [info.musicInfo.id]).then(() => {
+      setPlaylist(getListMusicSync(listId))
+      toast('已移除')
+    }).catch(err => {
+      toast('移除失败: ' + err.message)
+    })
+  };
+
   const onArtistDetail = (info: SelectInfo) => {
     requestAnimationFrame(() => {
       handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, info.musicInfo);
@@ -344,6 +356,7 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
         onSimilarSongs={onSimilarSongs}
         onLike={onLike}
         onPlayMv={onPlayMv}
+        onRemove={onRemove}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}

@@ -112,7 +112,7 @@ class LxmHeadlessServer {
         setStatusText('Web播放器: 获取WebDAV URL...')
         console.log(`[Web播放器] WebDAV歌曲: ${pMusicInfo.name}`)
         const { getWebDAVDownloadUrl } = await import('@/core/webdavMusic/drive')
-        const url = getWebDAVDownloadUrl(pMusicInfo)
+        const url = await getWebDAVDownloadUrl(pMusicInfo)
         if (url && url.startsWith('http')) {
           console.log(`[Web播放器] WebDAV直链: ${url}`)
           setStatusText('')

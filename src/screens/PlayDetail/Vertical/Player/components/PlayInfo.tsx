@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useState, useMemo } from 'react'
 import { View } from 'react-native'
 
 import Progress from '@/components/player/ProgressBar'
@@ -8,6 +8,7 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useBufferProgress } from '@/plugins/player'
+import { formatPlayTime2 } from '@/utils/common'
 
 // const FONT_SIZE = 13
 
@@ -27,16 +28,24 @@ const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
 export default () => {
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
+  const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({ isDraging: false, dragProgress: 0 })
+
+  const displayTimeStr = useMemo(() => {
+    if (dragState.isDraging) {
+      return formatPlayTime2(dragState.dragProgress * maxPlayTime)
+    }
+    return nowPlayTimeStr
+  }, [dragState, maxPlayTime, nowPlayTimeStr])
 
   // console.log('render playInfo')
 
   return (
     <>
       <View style={styles.progress}>
-        <Progress progress={progress} duration={maxPlayTime} buffered={buffered} />
+        <Progress progress={progress} duration={maxPlayTime} buffered={buffered} onDragChange={setDragState} />
       </View>
       <View style={styles.info}>
-        <PlayTimeCurrent timeStr={nowPlayTimeStr} />
+        <PlayTimeCurrent timeStr={displayTimeStr} />
         <View style={styles.status}>
           <Status />
         </View>

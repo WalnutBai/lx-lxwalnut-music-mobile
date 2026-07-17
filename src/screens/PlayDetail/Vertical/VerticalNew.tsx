@@ -214,12 +214,12 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
                 />
               </View>
             </Animated.View>
-            {pageIndex === 0 && <Player componentId={componentId} isNewUI={true} />}
           </View>
           <View collapsable={false}>
             <LyricPage activeIndex={pageIndex} />
           </View>
         </PagerView>
+        {pageIndex === 0 && <Player componentId={componentId} isNewUI={true} />}
       </View>
       <PlayerPlaylist ref={playlistRef} />
     </>

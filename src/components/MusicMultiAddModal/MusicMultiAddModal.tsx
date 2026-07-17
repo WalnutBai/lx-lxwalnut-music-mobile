@@ -125,7 +125,7 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       
       const songIds = selectedList.map(m => m.meta.songId).reverse()
 
-      const isLikedPlaylist = (name: string) => name === '我喜欢的音乐'
+      const isLikedPlaylist = (name: string) => name.endsWith('喜欢的音乐')
 
       wyApi.manipulatePlaylistTracks('add', toListId, songIds).then(() => {
         if (isLikedPlaylist(listInfo.name)) {

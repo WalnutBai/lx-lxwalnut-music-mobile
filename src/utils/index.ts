@@ -138,43 +138,43 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
     name: minfo.name,
     singer: minfo.singer,
     source: minfo.source,
-    songmid: minfo.meta.songmid || minfo.meta.songId || minfo.meta.id || minfo.id,
+    songmid: minfo.meta?.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.songmid || minfo.id,
     interval: minfo.interval,
-    albumName: minfo.meta.albumName,
-    img: minfo.meta.picUrl ?? '',
+    albumName: minfo.meta?.albumName,
+    img: minfo.meta?.picUrl ?? '',
     typeUrl: {},
   }
   if (minfo.source == 'local') {
-    oInfo.filePath = minfo.meta.filePath
-    oInfo.ext = minfo.meta.ext
+    oInfo.filePath = minfo.meta?.filePath
+    oInfo.ext = minfo.meta?.ext
     oInfo.albumId = ''
     oInfo.types = []
     oInfo._types = {}
   } else {
-    oInfo.albumId = minfo.meta.albumId
-    oInfo.types = minfo.meta.qualitys
-    oInfo._types = minfo.meta._qualitys
-    oInfo.noCopyrightRcmd = minfo.meta.noCopyrightRcmd
+    oInfo.albumId = minfo.meta?.albumId
+    oInfo.types = minfo.meta?.qualitys
+    oInfo._types = minfo.meta?._qualitys
+    oInfo.noCopyrightRcmd = minfo.meta?.noCopyrightRcmd
 
     switch (minfo.source) {
       case 'kg':
-        oInfo.hash = minfo.meta.hash
+        oInfo.hash = minfo.meta?.hash
         break
       case 'tx':
-        oInfo.strMediaMid = minfo.meta.strMediaMid || ''
-        oInfo.songmid = minfo.meta.songmid || minfo.songmid || minfo.meta.songId || minfo.meta.id || minfo.id || minfo.meta.strMediaMid || ''
-        oInfo.albumMid = minfo.meta.albumMid || ''
-        oInfo.songId = minfo.meta.id || minfo.id || ''
-        oInfo.vid = minfo.meta.vid || ''
+        oInfo.strMediaMid = minfo.meta?.strMediaMid || ''
+        oInfo.songmid = minfo.meta?.songmid || minfo.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.id || minfo.meta?.strMediaMid || ''
+        oInfo.albumMid = minfo.meta?.albumMid || ''
+        oInfo.songId = minfo.meta?.id || minfo.id || ''
+        oInfo.vid = minfo.meta?.vid || ''
         break
       case 'mg':
-        oInfo.copyrightId = minfo.meta.copyrightId
-        oInfo.lrcUrl = minfo.meta.lrcUrl
-        oInfo.mrcUrl = minfo.meta.mrcUrl
-        oInfo.trcUrl = minfo.meta.trcUrl
+        oInfo.copyrightId = minfo.meta?.copyrightId
+        oInfo.lrcUrl = minfo.meta?.lrcUrl
+        oInfo.mrcUrl = minfo.meta?.mrcUrl
+        oInfo.trcUrl = minfo.meta?.trcUrl
         break
       case 'bilibili':
-        oInfo._bilibiliData = minfo.meta._bilibiliData
+        oInfo._bilibiliData = minfo.meta?._bilibiliData
         break
     }
   }

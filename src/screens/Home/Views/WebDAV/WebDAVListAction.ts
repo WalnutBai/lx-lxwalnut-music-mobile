@@ -11,7 +11,7 @@ import { webDAVLog } from '@/core/webdavMusic/logger'
 import { readPic, readMetadata } from '@/utils/localMediaMetadata'
 import { getPicPath, handleGetOnlinePicUrl } from '@/core/music'
 import { LIST_IDS } from '@/config/constant'
-import { toOldMusicInfo } from '@/utils'
+import { toOldMusicInfo, toNewMusicInfo } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
 
 const getAuthHeaders = (): Record<string, string> => {
@@ -86,7 +86,7 @@ export const handleWebDAVBatchDownload = async (
       }
       
       try {
-        const downloadUrl = getWebDAVDownloadUrl(musicInfo)
+        const downloadUrl = await getWebDAVDownloadUrl(musicInfo)
         webDAVLog.info('handleWebDAVBatchDownload: downloading', { currentIndex, fileName, downloadUrl })
         
         await downloadFile(downloadUrl, filePath, { headers }).promise
@@ -335,7 +335,7 @@ export const handleWebDAVDownload = async (
     try {
       const headers = getAuthHeaders()
       
-      const downloadUrl = getWebDAVDownloadUrl(musicInfo)
+      const downloadUrl = await getWebDAVDownloadUrl(musicInfo)
       await mkdir(downloadDir)
       await downloadFile(downloadUrl, filePath, { headers }).promise
       
@@ -380,7 +380,7 @@ export const handleFetchWebDAVPicFromOnline = async (
       singer: musicInfo.singer || '',
       albumName: musicInfo.meta.albumName || '',
       interval: musicInfo.interval || '',
-      source: 'kw',
+      source: 'mg',
     })
 
     if (searchResult.length === 0) {
@@ -388,7 +388,24 @@ export const handleFetchWebDAVPicFromOnline = async (
       return undefined
     }
 
-    const matched = searchResult[0] as LX.Music.MusicInfoOnline
+    const rawMatched = searchResult[0]
+    console.log(`[WebDAV-封面] 匹配: ${rawMatched.source} | ${rawMatched.name} - ${rawMatched.singer}`)
+
+    // 优先使用搜索结果中已有的 img 字段（各平台搜索时已返回封面 URL）
+    const directImg = (rawMatched as any).img || (rawMatched as any).meta?.picUrl
+    if (directImg && directImg.startsWith('http')) {
+      console.log(`[WebDAV-封面] 使用搜索结果 img: ${directImg}`)
+      await updateWebDAVMusicMeta(musicInfo.id, { picUrl: directImg })
+      return directImg
+    }
+
+    // 搜索结果可能是旧格式（songmid 在顶层、无 meta），先转成标准新格式
+    const converted = toNewMusicInfo(rawMatched)
+    const matched = (converted || rawMatched) as LX.Music.MusicInfoOnline
+    if (!musicSdk[matched.source]?.getPic) {
+      console.log(`[WebDAV-封面] ${matched.source} 不支持 getPic，跳过`)
+      return undefined
+    }
     const result = await handleGetOnlinePicUrl({
       musicInfo: matched,
       isRefresh: true,
@@ -397,9 +414,11 @@ export const handleFetchWebDAVPicFromOnline = async (
     })
 
     if (result.url) {
+      console.log(`[WebDAV-封面] getPic 获取: ${result.url}`)
       await updateWebDAVMusicMeta(musicInfo.id, { picUrl: result.url })
       return result.url
     }
+    console.log(`[WebDAV-封面] 未获取到封面`)
   } catch (error: any) {
     webDAVLog.error('handleFetchWebDAVPicFromOnline: failed', { error: error.message })
     toast(`获取封面失败：${error.message}`, 'long')
