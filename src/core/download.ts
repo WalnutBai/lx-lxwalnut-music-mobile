@@ -20,7 +20,9 @@ import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
 const taskQueue: DownloadTask[] = [];
-let isProcessing = false;
+const MAX_CONCURRENT_DOWNLOADS = 3;
+let activeDownloadCount = 0;
+const activeDownloadTasks = new Map<string, any>();
 const reuploadPaths = new Map<string, string>();
 const DOWNLOAD_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36',
@@ -53,30 +55,32 @@ const getTaskAudioFileName = (task: DownloadTask) => {
   return `${task.fileName}.${getFileExtension(task.quality)}`
 }
 
-const processQueue = async () => {
-  console.log(`[DownQueue] processQueue 触发 | isProcessing=${isProcessing} | 队列长度=${taskQueue.length}`);
-  if (isProcessing || taskQueue.length === 0) {
-    console.log(`[DownQueue] processQueue 直接返回（${isProcessing ? '正在处理中' : '队列为空'}）`);
-    return;
-  }
-  isProcessing = true;
-
-  const task = taskQueue.shift();
-  if (!task) {
-    isProcessing = false;
-    return;
-  }
-
-  console.log(`[DownQueue] 取出任务开始下载 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | 音质=${task.quality} | 剩余队列=${taskQueue.length}`);
+const runDownloadTask = async (task: DownloadTask) => {
+  console.log(`[DownQueue] 启动任务 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | 音质=${task.quality} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`);
   try {
     await startDownload(task);
   } catch (error: any) {
     console.error(`[DownQueue] 下载抛异常 | id=${task.id} | 错误=${error?.message || error}`);
     downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message });
   } finally {
-    console.log(`[DownQueue] 任务结束，准备取下一个 | id=${task.id} | 剩余队列=${taskQueue.length}`);
-    isProcessing = false;
+    activeDownloadCount--;
+    console.log(`[DownQueue] 任务结束 | id=${task.id} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`);
     processQueue();
+  }
+};
+
+// 并发调度：在不超过最大并发数的前提下，尽可能从队列启动任务。
+// 单任务串行时代由 isProcessing 标志控制，现在改为固定大小的活动任务计数池。
+const processQueue = () => {
+  console.log(`[DownQueue] processQueue 触发 | active=${activeDownloadCount} | 队列长度=${taskQueue.length}`);
+  while (activeDownloadCount < MAX_CONCURRENT_DOWNLOADS && taskQueue.length > 0) {
+    const task = taskQueue.shift();
+    if (!task) break;
+    activeDownloadCount++;
+    void runDownloadTask(task);
+  }
+  if (activeDownloadCount >= MAX_CONCURRENT_DOWNLOADS && taskQueue.length > 0) {
+    console.log(`[DownQueue] 已达最大并发(${MAX_CONCURRENT_DOWNLOADS})，剩余 ${taskQueue.length} 个任务排队中`);
   }
 };
 
@@ -179,6 +183,7 @@ const startDownload = async (task: DownloadTask) => {
     }).fetch('GET', url, headers);
 
     currentDownloadTask = downloadTask;
+    activeDownloadTasks.set(task.id, downloadTask);
     downloadTask.progress({ interval: 500 }, (written, total) => {
       const now = Date.now();
       const deltaTime = now - lastTime;
@@ -366,6 +371,7 @@ const startDownload = async (task: DownloadTask) => {
       toast(`${task.fileName} 下载完成!`, 'short');
     }
   } finally {
+    activeDownloadTasks.delete(task.id);
     currentDownloadTask = null;
   }
 };
@@ -611,6 +617,26 @@ export const resumeTask = async (taskId: string) => {
   processQueue();
 };
 
+// 一键恢复所有「已中断(paused)」与「失败(error)」的下载任务。
+// paused 走 resumeTask 重新入队；error 走 retryTask 重新下载。
+export const resumeAllTasks = () => {
+  const resumableTasks = downloadState.tasks.filter(t => t.status === 'paused' || t.status === 'error');
+  if (resumableTasks.length === 0) {
+    toast('没有可恢复的任务');
+    return;
+  }
+  let resumedCount = 0;
+  for (const task of resumableTasks) {
+    if (task.status === 'error') {
+      retryTask(task.id);
+    } else {
+      void resumeTask(task.id);
+    }
+    resumedCount++;
+  }
+  toast(`已恢复 ${resumedCount} 个下载任务`);
+};
+
 export const addTask = (
   musicInfo: LX.Music.MusicInfo,
   quality: LX.Quality,
@@ -668,8 +694,9 @@ export const addTask = (
 export const removeTask = (id: string) => {
   console.log(`[DownQueue] removeTask 调用 | id=${id}`);
   const taskToRemove = downloadState.tasks.find(t => t.id === id);
-  if (currentDownloadTask && taskToRemove && taskToRemove.status === 'downloading') {
-    currentDownloadTask.cancel(async () => {
+  const activeTask = activeDownloadTasks.get(id);
+  if (activeTask && taskToRemove && taskToRemove.status === 'downloading') {
+    activeTask.cancel(async () => {
       try {
         console.log(taskToRemove)
         if (taskToRemove.filePath) {
@@ -687,7 +714,6 @@ export const removeTask = (id: string) => {
   const taskIndex = taskQueue.findIndex(t => t.id === id);
   if (taskIndex > -1) taskQueue.splice(taskIndex, 1);
   downloadActions.removeTask(id);
-  isProcessing = false;
   processQueue();
 };
 
