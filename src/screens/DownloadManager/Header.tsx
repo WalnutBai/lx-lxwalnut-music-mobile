@@ -49,11 +49,13 @@ export default memo(({ componentId }: { componentId: string }) => {
           {hasPausable && (
             <TouchableOpacity onPress={handlePauseAll} style={styles.button}>
               <Icon name="pause" size={18} />
+              <Text size={14} style={{ marginLeft: 4 }}>{t('download_all_pause')}</Text>
             </TouchableOpacity>
           )}
           {hasResumable && (
             <TouchableOpacity onPress={handleResumeAll} style={styles.button}>
               <Icon name="play" size={18} />
+              <Text size={14} style={{ marginLeft: 4 }}>{t('download_all_resume')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -69,9 +71,11 @@ const styles = createStyle({
     height: '100%',
   },
   button: {
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    width: HEADER_HEIGHT,
+    paddingHorizontal: 10,
+    height: HEADER_HEIGHT,
   },
   title: {
     flex: 1,
