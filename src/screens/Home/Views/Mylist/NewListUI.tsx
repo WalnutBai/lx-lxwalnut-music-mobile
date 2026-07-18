@@ -306,6 +306,10 @@ export default memo(() => {
   useEffect(() => {
     const onBackPress = () => {
       if (showMusicListRef.current) {
+        if (commonState.componentIds.length > 1) {
+          return false
+        }
+
         handleBackToList()
         return true
       }
