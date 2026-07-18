@@ -23,6 +23,8 @@ import {
   handleKgLikeMusic,
 } from './listAction'
 import { handleClearMusicCache } from '@/screens/Home/Views/Mylist/MusicList/listAction'
+import { removeListMusics } from '@/core/list'
+import { LIST_IDS } from '@/config/constant'
 import MusicDownloadModal, {
   type MusicDownloadModalType,
 } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
@@ -299,6 +301,14 @@ export default forwardRef<OnlineListType, OnlineListProps>(
           } else {
             toast('移除失败: ' + result.message)
           }
+        }).catch(err => {
+          toast('移除失败: ' + err.message)
+        })
+      } else if (listId === LIST_IDS.TEMP) {
+        const ids = musicInfos.map(m => m.id)
+        removeListMusics(LIST_IDS.TEMP, ids).then(() => {
+          toast(t('list_edit_action_tip_remove_success'))
+          hancelExitSelect()
         }).catch(err => {
           toast('移除失败: ' + err.message)
         })

@@ -117,7 +117,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
       }
       
       const sourcePlaylist = subscribedPlaylists.find(p => `wy__${p.id}` === fromListId);
-      const isLikedPlaylist = (name: string) => name === '我喜欢的音乐'
+      const isLikedPlaylist = (name: string) => name.endsWith('喜欢的音乐')
 
       if (isMove) {
         wyApi.manipulatePlaylistTracks('add', toListId, [songId]).then(() => {

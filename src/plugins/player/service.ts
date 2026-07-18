@@ -88,6 +88,7 @@ const registerPlaybackService = async () => {
   })
 
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async (err: any) => {
+    console.log(`[PlaybackError] msg=${err?.message} code=${err?.code}`)
     playerLog.error('PlaybackError:', err?.message || err?.code || 'Unknown')
 
     try {

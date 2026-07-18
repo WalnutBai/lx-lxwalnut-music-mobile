@@ -12,6 +12,28 @@ export const DEBUG_MODE = false
 // 将 TEST_MODE 设为 false：走远程 GitHub 数据（address 列表）
 const TEST_MODE =false
 
+// ===== 内测版公告 =====
+// BETA_MODE = true: 显示内测版公告（硬编码内容，不联网）
+// BETA_MODE = false: 正常流程
+export const BETA_MODE = true
+
+const betaAnnouncement = {
+  announcementId: 'beta_260717',
+  title: '🧪 26.07.17 Beta 内测',
+  content: [
+    "### 优化&修复\n\n- **WebDAV**：新增 Openlist 兼容支持，限制条件：服务器需填写本机IP，回环地址无法正常播放\n- **VIP源播放**：修复WY VIP账号无法加载自定义源播放的故障\n- **播放交互**：新增进度条拖动时实时进度预览显示\n- **列表Bug**：修复临时歌单歌曲无法删除移除的问题\n- **心动模式**：回退网易云心动模式匹配逻辑\n- **WebDAV封面**：WebDAV歌曲支持自动获取封面\n\n---\n\n> 本版本为内测版，每次启动均会弹出此公告。如有问题请前往交流群反馈。",
+  ],
+  image: [""],
+  buttons: [
+    {
+      text: "关闭",
+      enabled: true,
+      url: "",
+      action: "close"
+    }
+  ]
+}
+
 // ===== 测试模式结束 =====
 
 const address = [
@@ -48,6 +70,12 @@ const getDirectInfo = async (url) => {
 }
 
 export const getAnnouncementInfo = async (index = 0) => {
+  // 内测版模式：直接返回硬编码的内测公告
+  if (BETA_MODE) {
+    console.log('[Announcement] Running in BETA MODE (内测版公告)')
+    return { ...betaAnnouncement }
+  }
+
   // 本地测试模式：直接读取本地 publish/announcement.json（不联网）
   // 每次调用都返回新对象，确保 ID 变化能被检测到
   if (TEST_MODE) {

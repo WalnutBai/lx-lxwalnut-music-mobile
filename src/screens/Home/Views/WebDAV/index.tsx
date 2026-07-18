@@ -304,6 +304,20 @@ export default memo(() => {
               },
             }
           }
+          // 没有封面的歌曲，自动从在线获取
+          if (!song.meta.picUrl) {
+            const newPicUrl = await handleFetchWebDAVPicFromOnline(song)
+            if (newPicUrl) {
+              await updateWebDAVMusicMeta(song.id, { picUrl: newPicUrl })
+              return {
+                ...song,
+                meta: {
+                  ...song.meta,
+                  picUrl: newPicUrl,
+                },
+              }
+            }
+          }
         } catch (err) {
           // ignore error
         }

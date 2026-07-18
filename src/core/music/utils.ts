@@ -695,8 +695,8 @@ export const handleGetOnlineMusicUrl = async ({
 
   
   if (musicInfo.source === 'tx') {
-    if (!musicInfo.meta.songmid || musicInfo.meta.songmid === undefined) {
-      const fallbackSongmid = musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
+    if (!musicInfo.meta?.songmid || musicInfo.meta.songmid === undefined) {
+      const fallbackSongmid = musicInfo.songmid || musicInfo.meta?.songId || musicInfo.meta?.id || musicInfo.id
       console.log('[TX songmid fallback]', {
         currentSongmid: musicInfo.meta.songmid,
         fallbackSongmid,
@@ -844,11 +844,12 @@ export const getOnlineOtherSourcePicUrl = async ({
 
   let reqPromise
   try {
-    reqPromise = musicSdk[musicInfo.source].getPic(toOldMusicInfo(musicInfo))
+    const sdk = musicSdk[musicInfo.source]
+    if (!sdk?.getPic) throw new Error(`${musicInfo.source} does not support getPic`)
+    reqPromise = sdk.getPic(toOldMusicInfo(musicInfo))
   } catch (err: any) {
     reqPromise = Promise.reject(err)
   }
-  // retryedSource.includes(musicInfo.source)
   return reqPromise
     .then((url: string) => {
       return { musicInfo, url, isFromCache: false }
@@ -880,7 +881,9 @@ export const handleGetOnlinePicUrl = async ({
   // console.log(musicInfo.source)
   let reqPromise
   try {
-    reqPromise = musicSdk[musicInfo.source].getPic(toOldMusicInfo(musicInfo))
+    const sdk = musicSdk[musicInfo.source]
+    if (!sdk?.getPic) throw new Error(`${musicInfo.source} does not support getPic`)
+    reqPromise = sdk.getPic(toOldMusicInfo(musicInfo))
   } catch (err) {
     reqPromise = Promise.reject(err)
   }

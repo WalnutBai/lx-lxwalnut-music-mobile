@@ -90,10 +90,12 @@ const Progress = ({
   progress,
   duration,
   buffered,
+  onDragChange,
 }: {
   progress: number
   duration: number
   buffered: number
+  onDragChange?: (dragState: { isDraging: boolean; dragProgress: number }) => void
 }) => {
   // const { progress: bufferProgress } = usePlayTimeBuffer()
   const theme = useTheme()
@@ -101,6 +103,13 @@ const Progress = ({
   const [dragProgress, setDragProgress] = useState(0)
   // console.log(progress)
   const progressStr: `${number}%` = `${progress * 100}%`
+
+  // 只在 Progress 组件层面通知父组件拖拽状态，不干预内部拖拽逻辑
+  const onDragChangeRef = useRef(onDragChange)
+  onDragChangeRef.current = onDragChange
+  useEffect(() => {
+    onDragChangeRef.current?.({ isDraging: draging, dragProgress })
+  }, [draging, dragProgress])
 
   const durationRef = useRef(duration)
   useEffect(() => {

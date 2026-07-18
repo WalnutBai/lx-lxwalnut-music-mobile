@@ -216,10 +216,7 @@ export const setMusicUrl = (
   isRefresh?: boolean,
   allowToggleSource?: boolean
 ) => {
-  console.log(`[setMusicUrl] ========== ${isRefresh ? '刷新' : '首次'}获取 ==========`)
-  console.log(`[setMusicUrl] ${(musicInfo as any).name || '未知'} | 音质: ${playerState.playQuality}`)
-  
-  // addLoadTimeout()
+  console.log(`[setMusicUrl] ${isRefresh ? '刷新' : '首次'}获取 | ${(musicInfo as any).name || '未知'} | 音质: ${playerState.playQuality}`)
   if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
     return
   }
@@ -231,21 +228,11 @@ export const setMusicUrl = (
       if (!url) return
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (musicInfo.id === currentMusicInfo?.id) {
-        console.log(`[播放] ========== 最终结果 ==========`)
-        console.log(`[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality}`)
-        
+        console.log(`[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality} | url=${url.substring(0, 120)}`)
         global.lx.gettingUrlId = ''
         clearLoadTimeout()
         setStatusText('')
-        
-        const isWebDAVMusic = 'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
-        if (isWebDAVMusic) {
-          void setStop().then(() => {
-            setResource(currentMusicInfo, url, playerState.progress.nowPlayTime)
-          })
-        } else {
-          setResource(currentMusicInfo, url, playerState.progress.nowPlayTime)
-        }
+        setResource(currentMusicInfo, url, playerState.progress.nowPlayTime)
         
         preloadLog.info(`Current song URL ready, triggering preload`)
         startPreload()

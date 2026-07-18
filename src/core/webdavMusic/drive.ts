@@ -91,7 +91,7 @@ export const listWebDAVFolders = async (folder?: LX.WebDAV.DriveFolder | null) =
     .filter(item => item.type === 'directory')
     .sort((a, b) => a.basename.localeCompare(b.basename))
     .map<LX.WebDAV.DriveFolder>(item => ({
-      id: item.filename,
+      id: normalizePath(folder?.path, item.basename),
       name: item.basename,
       parentId: folder?.id,
       path: normalizePath(folder?.path, item.basename),
@@ -109,8 +109,10 @@ const toMusicInfo = (item: FileStat, path: string): LX.WebDAV.MusicInfo => {
   const ext = getExt(item.basename)
   const title = parseFileName(item.basename)
   const modifiedTime = item.lastmod ? new Date(item.lastmod).getTime() : 0
+  // 使用 path（从 folder.path + basename 正确构造）而非 item.filename
+  // OpenList 等 WebDAV 服务器的 item.filename 可能不完整
   return {
-    id: `webdav_${item.filename}`,
+    id: `webdav_${path}`,
     name: title.name,
     singer: title.singer,
     source: 'local',
@@ -206,31 +208,42 @@ export const scanWebDAVSongs = async (
   return config
 }
 
-export const getWebDAVDownloadUrl = (musicInfo: LX.WebDAV.MusicInfo) => {
-  const settings = settingState.setting
-  const url = settings['sync.webdav.url']
-  
-  let remoteFilePath = String(musicInfo.meta.remotePath || musicInfo.meta.songId || musicInfo.meta.filePath)
-  
+export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
+  let remoteFilePath = musicInfo.id.startsWith('webdav_')
+    ? musicInfo.id.substring('webdav_'.length)
+    : String(musicInfo.meta.remotePath || musicInfo.meta.songId || musicInfo.meta.filePath)
+
   if (!remoteFilePath.startsWith('/')) {
     remoteFilePath = '/' + remoteFilePath
   }
-  
-  if (remoteFilePath.includes('/storage/emulated/') || remoteFilePath.includes('/sdcard/') || remoteFilePath.includes('/storage/self/')) {
-    webDAVLog.warn('getWebDAVDownloadUrl: detected local path in remoteFilePath, using songId instead', { remoteFilePath, songId: musicInfo.meta.songId })
-    remoteFilePath = String(musicInfo.meta.songId || musicInfo.meta.filePath)
-    if (!remoteFilePath.startsWith('/')) {
-      remoteFilePath = '/' + remoteFilePath
+
+  // 修正旧数据：OpenList 的 item.filename 可能缺少父目录前缀
+  try {
+    const config = await getWebDAVConfig()
+    const selectedPath = config.selectedFolder?.path
+    console.log(`[WebDAV-URL] selectedFolder.path="${selectedPath}" | remoteFilePath="${remoteFilePath}"`)
+    if (selectedPath && !remoteFilePath.startsWith(selectedPath + '/') && remoteFilePath !== selectedPath) {
+      const fileName = musicInfo.meta.fileName || remoteFilePath.split('/').pop()
+      if (fileName) {
+        remoteFilePath = `${selectedPath}/${fileName}`
+        console.log(`[WebDAV-URL] 修正路径: selectedFolder="${selectedPath}" → remoteFilePath="${remoteFilePath}"`)
+      }
     }
+  } catch (e) {
+    webDAVLog?.warn('getWebDAVConfig failed', { e })
   }
-  
-  if (!url) {
-    webDAVLog.error('getWebDAVDownloadUrl: WebDAV 未配置')
-    throw new Error('WebDAV 未配置')
-  }
-  const baseUrl = url.endsWith('/') ? url.slice(0, -1) : url
-  const encodedFilePath = encodeURIComponent(remoteFilePath.substring(1))
-  const downloadUrl = `${baseUrl}/${encodedFilePath}`
+
+  console.log(`[WebDAV-URL] remoteFilePath="${remoteFilePath}"`)
+
+  // 使用 webdav 库的 getFileDownloadLink，兼容 OpenList/AList
+  const client = getClient()
+  const rawUrl = client.getFileDownloadLink(remoteFilePath)
+  // 去掉 URL 中的 userinfo（react-native-track-player 不支持），改用 Authorization header
+  const downloadUrl = rawUrl.replace(/^https?:\/\/[^@]+@/, (match) => {
+    const protocol = match.startsWith('https') ? 'https' : 'http'
+    return `${protocol}://`
+  })
+  console.log(`[WebDAV-URL] downloadUrl="${downloadUrl}"`)
   return downloadUrl
 }
 

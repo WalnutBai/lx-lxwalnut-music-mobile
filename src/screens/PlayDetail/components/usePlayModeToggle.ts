@@ -25,7 +25,7 @@ export const usePlayModeToggle = () => {
     const songId = (musicInfo as any)?.meta?.songId || (musicInfo as any)?.songmid || musicInfo?.id
     const isLiked = userState.wy_liked_song_ids.has(String(songId))
     const wyUid = userState.wy_uid
-    const likedPlaylist = userState.wy_subscribed_playlists.find(p => p.name === '我喜欢的音乐')
+    const likedPlaylist = userState.wy_subscribed_playlists.find(p => p.name.endsWith('喜欢的音乐'))
     const playlistId = likedPlaylist?.id
 
     if (isWy && isLiked && playlistId) {

@@ -90,11 +90,13 @@ const Progress = ({
   duration,
   buffered,
   paddingTop,
+  onDragChange,
 }: {
   progress: number
   duration: number
   buffered: number
   paddingTop?: number
+  onDragChange?: (dragState: { isDraging: boolean; dragProgress: number }) => void
 }) => {
   // const { progress } = usePlayTimeBuffer()
   const theme = useTheme()
@@ -102,6 +104,12 @@ const Progress = ({
   const [dragProgress, setDragProgress] = useState(0)
   // console.log(progress)
   const progressStr: `${number}%` = `${progress * 100}%`
+
+  const onDragChangeRef = useRef(onDragChange)
+  onDragChangeRef.current = onDragChange
+  useEffect(() => {
+    onDragChangeRef.current?.({ isDraging: draging, dragProgress })
+  }, [draging, dragProgress])
 
   const durationRef = useRef(duration)
   useEffect(() => {

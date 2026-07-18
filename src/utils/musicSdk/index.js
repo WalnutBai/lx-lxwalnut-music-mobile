@@ -94,6 +94,12 @@ export const findMusic = async (musicInfo) => {
   console.log(`[跨平台搜索] ========== 开始搜索 ==========`)
   console.log(`[跨平台搜索] 歌曲: "${name}" | 歌手: "${singer}" | 时长: ${interval} | 排除平台: ${s}`)
   console.log(`[跨平台搜索] 搜索结果: ${lists.map(l => `${l.source}(${l.list.length}首)`).join(', ') || '无'}`)
+  for (const source of lists) {
+    console.log(`[跨平台搜索] --- ${source.source} 前5首 ---`)
+    source.list.slice(0, 5).forEach((item, i) => {
+      console.log(`[跨平台搜索]   ${i+1}. name="${item.name}" singer="${item.singer}" interval="${item.interval}" album="${item.albumName || ''}"`)
+    })
+  }
 
   const singersRxp = /、|&|;|；|\/|,|，|\|/
   const sortSingle = (singer) =>
@@ -133,7 +139,7 @@ export const findMusic = async (musicInfo) => {
   const trimStr = (str) => (typeof str == 'string' ? str.trim() : str || '')
   const filterStr = (str) =>
     typeof str == 'string'
-      ? str.replace(/\s|'|\.|,|，|&|"|、|\(|\)|（|）|`|~|-|<|>|\||\/|\]|\[|!|！/g, '')
+      ? str.replace(/[\s'.,，&"\u201c\u201d、\(\)（）`~\-<>\|\/\]\[!！:：]/g, '')
       : String(str || '')
   const fMusicName = filterStr(name).toLowerCase()
   const fSinger = filterStr(sortSingle(singer)).toLowerCase()
@@ -206,7 +212,7 @@ export const findMusic = async (musicInfo) => {
     .filter((s) => s)
 
   // 换源平台优先级：同等匹配度下优先尝试 wy > tx > kg > kw > mg
-  const PLATFORM_PRIORITY = { wy: 1, tx: 2, kg: 3, kw: 4, mg: 5 }
+  const PLATFORM_PRIORITY = { tx: 1, wy: 2, kg: 3, kw: 4 }
   const sortByPlatformPriority = (arr) =>
     arr.sort((a, b) => (PLATFORM_PRIORITY[a.source] ?? 99) - (PLATFORM_PRIORITY[b.source] ?? 99))
 
