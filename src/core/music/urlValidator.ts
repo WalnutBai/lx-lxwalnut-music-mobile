@@ -76,9 +76,10 @@ export const extractFileExtension = (
   if (!urlExt && url) {
     const urlWithoutQuery = url.split('?')[0]
     const urlParts = urlWithoutQuery.split('.')
-    const urlExtCandidate = urlParts.length > 1 ? urlParts[urlParts.length - 1] : ''
-    if (urlExtCandidate) {
-      urlExt = urlExtCandidate.toLowerCase()
+    const urlExtCandidate = urlParts.length > 1 ? urlParts[urlParts.length - 1].toLowerCase() : ''
+    // 只接受已知的音频扩展名，CDN 路径段不算
+    if (urlExtCandidate && (PLAYABLE_EXTENSIONS.has(urlExtCandidate) || ENCRYPTED_EXTENSIONS.has(urlExtCandidate))) {
+      urlExt = urlExtCandidate
       logger(`扩展名来源: URL路径 -> ${urlExt}`)
     }
   }
@@ -167,6 +168,12 @@ export const validateAudioUrl = async (
   options: ValidateOptions = {}
 ): Promise<ValidateResult> => {
   const { skipFormatCheck = false, timeout = 5000, source } = options
+
+  // 本地文件跳过验证
+  if (url.startsWith('file://') || url.startsWith('/')) {
+    logger('本地文件，跳过验证')
+    return { valid: true, actualQuality: requestedQuality }
+  }
 
   // Bilibili 源跳过验证
   if (source === 'bilibili') {
