@@ -173,6 +173,7 @@ const defaultSetting: LX.AppSetting = {
   'artistDetail.albumViewMode': 'grid',
 
   'download.enable': true,
+  'download.concurrentCount': 1,
   'download.path': '',
   'download.fileName': '歌名 - 歌手',
   'download.writeLyric': false,

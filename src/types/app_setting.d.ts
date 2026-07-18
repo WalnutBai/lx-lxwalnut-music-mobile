@@ -502,6 +502,11 @@ declare global {
        */
       'download.enable': boolean
 
+      /**
+       * 并发下载数量（最大 3）
+       */
+      'download.concurrentCount': number
+
       'download.path': string
       /**
        * 文件命名方式

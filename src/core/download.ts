@@ -20,7 +20,13 @@ import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
 const taskQueue: DownloadTask[] = [];
-const MAX_CONCURRENT_DOWNLOADS = 3;
+// 并发下载数量由用户设置 download.concurrentCount 决定，但无论如何不能超过 3。
+const ABSOLUTE_MAX_CONCURRENT_DOWNLOADS = 3;
+const getMaxConcurrentDownloads = () => {
+  const configured = parseInt(String(settingState.setting['download.concurrentCount'] || 1), 10);
+  const valid = isNaN(configured) ? 1 : configured;
+  return Math.min(Math.max(1, valid), ABSOLUTE_MAX_CONCURRENT_DOWNLOADS);
+};
 let activeDownloadCount = 0;
 const activeDownloadTasks = new Map<string, any>();
 const reuploadPaths = new Map<string, string>();
@@ -61,7 +67,12 @@ const runDownloadTask = async (task: DownloadTask) => {
     await startDownload(task);
   } catch (error: any) {
     console.error(`[DownQueue] 下载抛异常 | id=${task.id} | 错误=${error?.message || error}`);
-    downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message });
+    const currentTask = downloadState.tasks.find(t => t.id === task.id);
+    if (currentTask && currentTask.status === 'paused') {
+      console.log(`[DownQueue] 任务已被暂停，忽略下载错误 | id=${task.id}`);
+    } else {
+      downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message });
+    }
   } finally {
     activeDownloadCount--;
     console.log(`[DownQueue] 任务结束 | id=${task.id} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`);
@@ -70,17 +81,18 @@ const runDownloadTask = async (task: DownloadTask) => {
 };
 
 // 并发调度：在不超过最大并发数的前提下，尽可能从队列启动任务。
-// 单任务串行时代由 isProcessing 标志控制，现在改为固定大小的活动任务计数池。
+// 单任务串行时代由 isProcessing 标志控制，现在改为活动任务计数池。
 const processQueue = () => {
-  console.log(`[DownQueue] processQueue 触发 | active=${activeDownloadCount} | 队列长度=${taskQueue.length}`);
-  while (activeDownloadCount < MAX_CONCURRENT_DOWNLOADS && taskQueue.length > 0) {
+  const max = getMaxConcurrentDownloads();
+  console.log(`[DownQueue] processQueue 触发 | active=${activeDownloadCount} | 队列长度=${taskQueue.length} | 最大并发=${max}`);
+  while (activeDownloadCount < max && taskQueue.length > 0) {
     const task = taskQueue.shift();
     if (!task) break;
     activeDownloadCount++;
     void runDownloadTask(task);
   }
-  if (activeDownloadCount >= MAX_CONCURRENT_DOWNLOADS && taskQueue.length > 0) {
-    console.log(`[DownQueue] 已达最大并发(${MAX_CONCURRENT_DOWNLOADS})，剩余 ${taskQueue.length} 个任务排队中`);
+  if (activeDownloadCount >= max && taskQueue.length > 0) {
+    console.log(`[DownQueue] 已达最大并发(${max})，剩余 ${taskQueue.length} 个任务排队中`);
   }
 };
 
@@ -590,6 +602,37 @@ export const retryUploadTask = (taskId: string) => {
   }).catch(() => {
     retryTask(t.id);
   });
+};
+
+export const pauseTask = (taskId: string) => {
+  const task = downloadState.tasks.find(t => t.id === taskId);
+  if (!task) return;
+
+  if (task.status === 'downloading') {
+    const activeTask = activeDownloadTasks.get(taskId);
+    if (activeTask) {
+      activeTask.cancel((err: any) => {
+        console.log(`[DownQueue] 手动暂停取消下载 | id=${taskId} | err=${err?.message || err}`);
+      });
+    }
+    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' });
+  } else if (task.status === 'waiting') {
+    const idx = taskQueue.findIndex(t => t.id === taskId);
+    if (idx > -1) taskQueue.splice(idx, 1);
+    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' });
+  }
+};
+
+export const pauseAllTasks = () => {
+  const pausableTasks = downloadState.tasks.filter(t => t.status === 'downloading' || t.status === 'waiting');
+  if (pausableTasks.length === 0) {
+    toast('没有正在下载的任务');
+    return;
+  }
+  for (const task of pausableTasks) {
+    pauseTask(task.id);
+  }
+  toast(`已暂停 ${pausableTasks.length} 个下载任务`);
 };
 
 export const resumeTask = async (taskId: string) => {

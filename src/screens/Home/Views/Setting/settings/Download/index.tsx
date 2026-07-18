@@ -8,6 +8,7 @@ import IsWriteEmbedLyrics from './IsWriteEmbedLyrics'
 import IsWriteTags from './IsWriteTags'
 import IsWriteCover from './IsWriteCover'
 import FileNameFormat from './FileNameFormat'
+import ConcurrentCount from './ConcurrentCount'
 import { useI18n } from '@/lang'
 import SubTitle from '../../components/SubTitle'
 import DownloadPath from "@/screens/Home/Views/Setting/settings/Download/DownloadPath.tsx";
@@ -19,6 +20,7 @@ export default memo(() => {
   return (
     <Section title={t('setting_download')} sectionId="setting_download">
       {/*<IsEnable />*/}
+      <ConcurrentCount />
       <DownloadPath />
       <SubTitle title={t('setting_download_options_title')}>
         <IsWriteTags />
