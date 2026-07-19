@@ -272,7 +272,10 @@ export default memo(() => {
       items.push({ id: 'nav_setting', name: t('nav_setting'), isGroup: false });
     }
     return items;
-  }, [navGroupEnabled, navOrder, navStatus, t]);
+  // 未开启分组时 order 取自 effectiveFlatOrder（即 navFlatOrder），必须把 navFlatOrder 纳入依赖，
+  // 否则 topLevelItems 会一直返回首次渲染时的旧顺序，导致重排的 from/to 基于陈旧 base 计算、
+  // 结果被覆盖回原始顺序，表现为“只能排一次、第二次失效”。
+  }, [navGroupEnabled, navOrder, effectiveFlatOrder, navStatus, t]);
 
   const groupItems = useMemo((): MenuItemData[] => {
     if (!selectedGroup) return [];

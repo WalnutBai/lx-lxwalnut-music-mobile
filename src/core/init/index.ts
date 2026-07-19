@@ -70,12 +70,14 @@ export default async () => {
   global.lx.isEnableUserApiLog = setting['common.isEnableUserApiLog'] ?? false
   bootLog('Log state restored.')
 
-  // 设置加载后，更新导航默认方向
+  // 设置加载后，同步更新导航与原生 Activity 方向
   const { Navigation } = require('react-native-navigation')
   const lockLandscape = setting['common.lockLandscape']
+  const { setScreenOrientation } = require('@/utils/nativeModules/utils')
+  setScreenOrientation(lockLandscape ? 'landscape' : 'auto')
   Navigation.setDefaultOptions({
     layout: {
-      orientation: lockLandscape ? ['landscape'] : undefined,
+      orientation: ['portrait', 'landscape'],
     },
   })
   

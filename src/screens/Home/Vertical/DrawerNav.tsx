@@ -345,10 +345,9 @@ const MenuItem = ({
 
 export default memo(() => {
   const theme = useTheme()
-  const showBackBtn = useSettingValue('common.showBackBtn')
-  const showExitBtn = useSettingValue('common.showExitBtn')
   const navStatus = useSettingValue('common.navStatus');
   const navOrder = useSettingValue('common.navOrder');
+  const navFlatOrder = useSettingValue('common.navFlatOrder');
   const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu');
   const navGroupEnabled = useSettingValue('common.navGroupEnabled');
   const navGroupVisible = useSettingValue('common.navGroupVisible');
@@ -399,14 +398,16 @@ export default memo(() => {
     navigations.pushVisualizerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
   };
   const filteredNavMenus = useMemo(() => {
-    if (!navOrder) return NAV_MENUS.filter(
+    // 分组关闭时使用 navFlatOrder，分组开启时使用 navOrder
+    const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder)
+    if (!order) return NAV_MENUS.filter(
       menu => menu.id !== 'nav_play_history' && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
     )
-    return navOrder
+    return order
       .filter(id => id !== 'nav_play_history')
       .map(id => NAV_MENUS.find(menu => menu.id === id))
       .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)))
-  }, [navStatus, navOrder])
+  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled])
 
   const visibleGroups = useMemo(() => {
     return NAV_GROUPS.filter(group => {
@@ -508,9 +509,6 @@ export default memo(() => {
           <Icon name="download-2" size={22} color={theme['c-font-label']} />
         </TouchableOpacity>
       </View>
-
-      {global.lx.isCarMode && showBackBtn ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
-      {global.lx.isCarMode && showExitBtn ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
     </View>
   )
 })

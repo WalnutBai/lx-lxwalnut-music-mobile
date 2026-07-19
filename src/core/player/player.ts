@@ -117,10 +117,13 @@ const getMusicPlayUrl = async (
 
   // WebDAV 直链流式播放：不需要检查本地文件，直接获取流式 URL
   // const type = getPlayType(settingState.setting['player.isPlayHighQuality'], musicInfo)
-  let toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
+  const isLocalMusic = currentMusicInfo.source === 'local'
+  const toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
 
+  // 本地歌曲优先用「本地文件」播放（离线可播）；在线匹配版本(toggleMusicInfo)仅作本地文件不可用时的后备。
+  // 非本地歌曲维持原逻辑：优先使用在线匹配版本。
   return (
-    toggleMusicInfo
+    (!isLocalMusic && toggleMusicInfo)
       ? getMusicUrl({
           musicInfo: toggleMusicInfo,
           isRefresh,
@@ -140,7 +143,18 @@ const getMusicPlayUrl = async (
       if (allowToggleSource !== undefined) {
         urlFetcher.allowToggleSource = allowToggleSource
       }
-      return getMusicUrl(urlFetcher)
+      // 先尝试本地文件（本地歌）/ 原始歌曲 URL
+      const localOrOnlineUrl = await getMusicUrl(urlFetcher).catch(() => null)
+      if (localOrOnlineUrl) return localOrOnlineUrl
+      // 本地歌且本地文件不可用：退回在线匹配版本（仅在线时可用）
+      if (isLocalMusic && toggleMusicInfo) {
+        return getMusicUrl({
+          musicInfo: toggleMusicInfo,
+          isRefresh,
+          allowToggleSource: false,
+        })
+      }
+      return null
     })
     .then(async (url) => {
       // 当 isRefresh=true (音质切换) 时，只检查歌曲是否切换，不检查播放状态
@@ -281,6 +295,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      console.log('[TX-QRC] player 设置歌词: lrc长度=', lyricInfo?.lyric?.length, 'lxlrc(逐字)长度=', lyricInfo?.lxlyric?.length, 'rlrc长度=', lyricInfo?.rlyric?.length)
       setMusicInfo({
         lrc: lyricInfo.lyric,
         tlrc: lyricInfo.tlyric,

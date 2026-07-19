@@ -1,147 +1,106 @@
 import { httpFetch } from '../../request'
-import { b64DecodeUnicode, decodeName } from '../../index'
+import { zzcSign } from './utils/crypto'
+import { getComm } from './utils/common'
+import { qrcDecrypt } from './utils/qrcDes'
+import { parse } from './utils/qrcParse'
 
-const TX_MUSIC_U_FCG = 'https://u.y.qq.com/cgi-bin/musicu.fcg'
+const TX_MUSIC_U_FCG = 'https://u.y.qq.com/cgi-bin/musics.fcg'
 
-const parseTimeToMs = (match) => {
-  const min = parseInt(match[1])
-  const sec = parseInt(match[2])
-  const msStr = match[3] || '0'
-  const ms = parseInt(msStr.padEnd(2, '0').substring(0, 2))
-  return min * 60000 + sec * 1000 + ms
-}
-
-const fetchLyric = (songmid) => {
+// 纯手机端获取腾讯逐字歌词（QRC）：
+// 1. 用伪造签名（zzcSign）请求官方 musics.fcg 接口（crypt:1 返回加密 QRC）
+// 2. 拿回的 data.lyric/trans/roma 是 hex 密文，用设备端手写的非标准 TripleDES 解密
+// 3. zlib 解压后用 ParseTools 解析成逐字歌词（lxlyric）
+const fetchLyric = (songId) => {
+  console.log('[TX-QRC] getLyric 开始, songId=', songId, 'typeof=', typeof songId)
   const payload = {
-    comm: { ct: 24, cv: 1800 },
-    req_0: {
-      module: 'music.musichallSong.PlayLyricInfo',
+    comm: getComm(),
+    req: {
       method: 'GetPlayLyricInfo',
+      module: 'music.musichallSong.PlayLyricInfo',
       param: {
-        crypt: 0,
+        format: 'json',
+        crypt: 1,
+        ct: 19,
+        cv: 1873,
+        interval: 0,
         lrc_t: 0,
-        qrc: 0,
+        qrc: 1,
         qrc_t: 0,
-        roma: 0,
+        roma: 1,
         roma_t: 0,
+        songID: songId,
         trans: 1,
         trans_t: 0,
-        type: 1,
-        songMid: songmid,
+        type: -1,
       },
     },
   }
 
-  const requestObj = httpFetch(TX_MUSIC_U_FCG, {
-    method: 'post',
-    headers: {
-      'User-Agent': 'QQMusic 14090508(android 12)',
-      Referer: 'https://y.qq.com/',
-    },
-    body: payload,
-  })
+  let innerCancel = () => {}
+  const requestObj = { cancelHttp: () => innerCancel() }
 
-  requestObj.promise = requestObj.promise.then(({ body }) => {
-    const data = body?.req_0?.data
-    if (!data || !data.lyric) return Promise.reject(new Error('Get lyric failed'))
-
-    const rawLyric = decodeName(b64DecodeUnicode(data.lyric))
-    const rawTlyric = decodeName(b64DecodeUnicode(data.trans))
-
-    // 过滤主歌词：移除空行和 // 行
-    const filteredLyric = rawLyric?.split('\n')
-      .filter(line => line.trim() !== '' && line.trim() !== '//')
-      .join('\n') || ''
-
-    // 过滤翻译歌词：移除空行、// 行、[kana:] 行、非标准行
-    const filteredTlyric = rawTlyric?.split('\n')
-      .filter(line => {
-        if (line.trim() === '' || line.trim() === '//') return false
-        if (line.includes('[kana:')) return false
-        if (line.match(/^\[(ti|ar|al|by|offset):/i)) return true
-        if (line.match(/^\[\d+:\d+/)) return true
-        return false
+  requestObj.promise = zzcSign(JSON.stringify(payload))
+    .then((sign) => {
+      console.log('[TX-QRC] 签名成功, sign 前20=', String(sign).slice(0, 20))
+      const req = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
+        method: 'POST',
+        headers: {
+          'User-Agent': 'QQMusic 14090508(android 12)',
+          Referer: 'https://y.qq.com/',
+        },
+        body: payload,
       })
-      .join('\n') || ''
-
-    // 解析主歌词的时间戳 -> 原始行映射
-    const mainLinesMap = {}
-    const mainTimestamps = []
-    for (const line of filteredLyric.split('\n')) {
-      const match = line.match(/^\[(\d+):(\d+)\.(\d+)\]/)
-      if (match) {
-        const timeMs = parseTimeToMs(match)
-        mainLinesMap[timeMs] = line
-        mainTimestamps.push(timeMs)
+      innerCancel = req.cancelHttp
+      return req.promise
+    })
+    .then(({ body }) => {
+      console.log('[TX-QRC] HTTP 返回 body.code=', body?.code, 'req.code=', body?.req?.code, '有data=', !!(body?.req?.data), '有lyric=', !!(body?.req?.data?.lyric))
+      if (!body || body.code !== 0 || body.req?.code !== 0) {
+        console.log('[TX-QRC] ❌ 请求码异常, body=', JSON.stringify(body).slice(0, 300))
+        return Promise.reject(new Error('Get lyric failed'))
       }
-    }
-
-    // 将翻译时间戳对齐到最近的主歌词时间戳
-    const alignedLines = []
-    for (const line of filteredTlyric.split('\n')) {
-      // 保留元数据行
-      if (line.match(/^\[(ti|ar|al|by|offset):/i)) {
-        alignedLines.push(line)
-        continue
+      const data = body.req.data
+      if (!data || !data.lyric) {
+        console.log('[TX-QRC] ❌ 无 lyric 字段, data.keys=', data ? Object.keys(data) : 'null')
+        return Promise.reject(new Error('Get lyric failed'))
       }
 
-      const match = line.match(/^\[(\d+):(\d+)\.(\d+)\](.*)$/)
-      if (match) {
-        const timeMs = parseTimeToMs(match)
-        const content = match[4].trim()
-        if (!content || content === '//') continue
-
-        // 找最近的主歌词时间戳
-        let closestTime = mainTimestamps[0]
-        let minDiff = Math.abs(timeMs - closestTime)
-        for (const t of mainTimestamps) {
-          const diff = Math.abs(timeMs - t)
-          if (diff < minDiff) {
-            minDiff = diff
-            closestTime = t
-          }
-        }
-
-        // 使用主歌词的时间戳格式
-        const mainLine = mainLinesMap[closestTime]
-        if (mainLine) {
-          const timeMatch = mainLine.match(/^\[(\d+:\d+\.\d+)\]/)
-          if (timeMatch) {
-            alignedLines.push(`[${timeMatch[1]}]${content}`)
-          }
-        }
+      const l = data.lyric
+      // 纯音乐返回的未加密短歌词（以 zlib 头 789C 开头）不受支持
+      if (l.startsWith('789C') && l.length < 200) {
+        console.log('[TX-QRC] ⚠️ 纯音乐短歌词(未加密)不受支持, lyric 前40=', l.slice(0, 40))
+        return Promise.reject(new Error('纯音乐短歌词不受支持'))
       }
-    }
 
-    return {
-      lyric: filteredLyric,
-      tlyric: alignedLines.join('\n'),
-      rlyric: '',
-      lxlyric: '',
-    }
-  })
+      const dl = qrcDecrypt(l)
+      const dt = data.trans ? qrcDecrypt(data.trans) : ''
+      const dr = data.roma ? qrcDecrypt(data.roma) : ''
+      console.log('[TX-QRC] 解密完成: 主歌词长度=', dl.length, '翻译长度=', dt.length, '罗马音长度=', dr.length)
+      console.log('[TX-QRC] 主歌词明文前80=', dl.slice(0, 80))
+
+      const parsed = parse(dl, dt, dr)
+      console.log('[TX-QRC] 解析完成: lyric长度=', parsed.lyric.length, 'lxlyric(逐字)长度=', parsed.chase.length)
+      console.log('[TX-QRC] lxlyric 前80=', parsed.chase.slice(0, 80))
+      return {
+        lyric: parsed.lyric,
+        tlyric: parsed.trans || '',
+        rlyric: parsed.roma || '',
+        lxlyric: parsed.chase || '',
+      }
+    })
+    .catch((err) => {
+      console.log('[TX-QRC] ❌ 整体请求/解密失败:', err?.message)
+      throw err
+    })
 
   return requestObj
-}
-
-const isValidLyric = (result) => {
-  return result && typeof result.lyric === 'string' && result.lyric.trim().length > 0
 }
 
 export default {
   regexps: {
     matchLrc: /.+"lyric":"([\w=+/]*)".+/,
   },
-  getLyric(songmid) {
-    const requestObj = { cancelHttp: null }
-    const lyricRequest = fetchLyric(songmid)
-
-    requestObj.cancelHttp = () => {
-      lyricRequest.cancelHttp()
-    }
-
-    requestObj.promise = lyricRequest.promise
-
-    return requestObj
+  getLyric(songId) {
+    return fetchLyric(songId)
   },
 }

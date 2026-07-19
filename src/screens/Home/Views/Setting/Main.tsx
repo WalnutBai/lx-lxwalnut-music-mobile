@@ -13,9 +13,11 @@ import Version from './settings/Version'
 import About from './settings/About'
 import ThemeScreen from './settings/ThemeScreen'
 import PlatformScreen from './settings/PlatformScreen'
+import SourceManage from './settings/SourceManage'
 
 export const SETTING_SCREENS = [
   'basic',
+  'source_manage',
   'theme',
   'platform',
   'player',
@@ -76,6 +78,9 @@ const Main = forwardRef<MainType, {}>((props, ref) => {
       case 'about':
         return <About />
       case 'basic':
+        return <Basic />
+      case 'source_manage':
+        return <SourceManage />
       default:
         return <Basic />
     }

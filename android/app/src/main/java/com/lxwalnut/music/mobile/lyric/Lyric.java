@@ -34,6 +34,7 @@ public class Lyric extends LyricPlayer {
   String lyricText = "";
   String translationText = "";
   String romaLyricText = "";
+  String wordLyricText = "";
 
   Lyric(ReactApplicationContext reactContext, boolean isShowTranslation, boolean isShowRoma, float playbackRate) {
     this.reactAppContext = reactContext;
@@ -196,10 +197,11 @@ public class Lyric extends LyricPlayer {
     super.setLyric(lyricText, extendedLyrics);
   }
 
-  public void setLyric(String lyric, String translation, String romaLyric) {
+  public void setLyric(String lyric, String translation, String romaLyric, String wordLyric) {
     lyricText = lyric;
     translationText = translation;
     romaLyricText = romaLyric;
+    wordLyricText = wordLyric == null ? "" : wordLyric;
     refreshLyric();
   }
 

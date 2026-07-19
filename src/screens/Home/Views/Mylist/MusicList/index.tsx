@@ -24,7 +24,6 @@ import ListMusicMultiAdd, {
 import {createStyle, toast} from '@/utils/tools'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
 import { handleWebDAVDownload, handleWebDAVBatchDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
-import { batchDownload } from '@/core/download'
 import { type LayoutChangeEvent, PanResponder, TouchableOpacity, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
 import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
@@ -36,6 +35,7 @@ import MetadataEditModal, {
   type MetadataEditProps,
 } from '@/components/MetadataEditModal'
 import MusicDownloadModal, { type MusicDownloadModalType } from './MusicDownloadModal'
+import BatchDownloadModal, { type BatchDownloadModalType } from '@/components/OnlineList/BatchDownloadModal'
 import MusicToggleModal, { type MusicToggleModalType } from './MusicToggleModal'
 import {handleShowAlbumDetail, handleShowArtistDetail} from "@/components/OnlineList/listAction.ts";
 import {useSettingValue} from "@/store/setting/hook.ts";
@@ -64,6 +64,7 @@ export default ({ onBack }: MusicListProps) => {
   const listMenuRef = useRef<ListMenuType>(null)
   const musicToggleModalRef = useRef<MusicToggleModalType>(null)
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
+  const batchDownloadModalRef = useRef<BatchDownloadModalType>(null)
   const layoutHeightRef = useRef<number>(0)
   const isShowMultipleModeBar = useRef(false)
   const isShowSearchBarModeBar = useRef(false)
@@ -122,9 +123,12 @@ export default ({ onBack }: MusicListProps) => {
     if (!selectedList.length) return
     const webdavList = selectedList.filter(m => isWebDAVMusicInfo(m)) as unknown as LX.WebDAV.MusicInfo[]
     const otherList = selectedList.filter(m => !isWebDAVMusicInfo(m))
-    if (otherList.length) void batchDownload(otherList)
     if (webdavList.length) void handleWebDAVBatchDownload(webdavList)
-    hancelExitSelect()
+    if (otherList.length) {
+      batchDownloadModalRef.current?.show(otherList)
+    } else {
+      hancelExitSelect()
+    }
   }, [hancelExitSelect])
   const handleShowArtist = useCallback((info: SelectInfo) => {
     if (info.musicInfo.source !== 'local') {
@@ -328,6 +332,7 @@ export default ({ onBack }: MusicListProps) => {
       {settingState.setting['download.enable'] && (
         <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
       )}
+      <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
       <ListMenu
         ref={listMenuRef}
         onPlay={(info) => {

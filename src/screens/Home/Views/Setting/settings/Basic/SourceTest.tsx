@@ -332,6 +332,21 @@ export default memo(() => {
     sourceTestLog.info(`========== [${source.name}] 开始测试 ==========`)
     sourceTestLog.info(`搜索关键词: "${keyword}"`)
 
+    const sourceApis = global.lx.apis?.[source.id]
+    const isSupported =
+      (global.lx.qualityList?.[source.id]?.length ?? 0) > 0 ||
+      !!sourceApis?.getMusicUrl
+    if (!isSupported) {
+      sourceTestLog.info(`[${source.name}] 当前音源不支持该平台，跳过测试`)
+      return {
+        delay: Date.now() - totalStartTime,
+        maxQuality: null,
+        message: '不支持该平台',
+        success: false,
+        searchedSong: '',
+      }
+    }
+
     try {
       const sdk = musicSdk[source.id]
       if (!sdk) {
@@ -1380,7 +1395,7 @@ export default memo(() => {
             </Text>
             <View style={styles.keywordContainer}>
               <TextInput
-                style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'] }]}
+                style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
                 placeholder={`输入${source.name}搜索词`}
                 placeholderTextColor={theme['c-font-label']}
                 value={keywords[source.id as keyof SourceKeywords]}
@@ -1429,7 +1444,7 @@ export default memo(() => {
         </Button>
       </View>
 
-      <Text style={[styles.desc, { color: theme['c-font-label'], fontSize: 12 }]}>
+      <Text style={[styles.desc, { color: theme['c-font'], fontSize: 14 }]}>
         当前音源支持平台: {supportedSourcesText}
       </Text>
 
@@ -1438,7 +1453,7 @@ export default memo(() => {
           测试超时(秒):
         </Text>
         <TextInput
-          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'] }]}
+          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
           placeholder="20"
           placeholderTextColor={theme['c-font-label']}
           value={testTimeoutSeconds}
@@ -1454,7 +1469,7 @@ export default memo(() => {
           音质测试超时(秒):
         </Text>
         <TextInput
-          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'] }]}
+          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
           placeholder="5"
           placeholderTextColor={theme['c-font-label']}
           value={qualityTimeoutSeconds}
@@ -1470,7 +1485,7 @@ export default memo(() => {
           平台测试间隔(秒):
         </Text>
         <TextInput
-          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'] }]}
+          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
           placeholder="0"
           placeholderTextColor={theme['c-font-label']}
           value={intervalSeconds}
@@ -1486,7 +1501,7 @@ export default memo(() => {
           音质测试间隔(秒):
         </Text>
         <TextInput
-          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'] }]}
+          style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
           placeholder="0"
           placeholderTextColor={theme['c-font-label']}
           value={qualityIntervalSeconds}
@@ -1775,9 +1790,11 @@ const styles = StyleSheet.create({
 
   keywordInput: {
     width: '100%',
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: 4,
+    paddingVertical: 8,
     fontSize: 14,
+    textAlignVertical: 'center',
     backgroundColor: 'transparent',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(128, 128, 128, 0.3)',
@@ -1853,10 +1870,11 @@ const styles = StyleSheet.create({
 
   settingsInput: {
     width: 70,
-    height: 36,
-    paddingHorizontal: 4,
-    fontSize: 14,
-    textAlign: 'left',
+    minHeight: 40,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    fontSize: 16,
+    textAlign: 'center',
     textAlignVertical: 'center',
     backgroundColor: 'transparent',
     borderBottomWidth: 1,

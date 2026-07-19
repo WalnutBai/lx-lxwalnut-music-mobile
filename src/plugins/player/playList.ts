@@ -18,6 +18,17 @@ const wyStreamHeaders = {
 const httpRxp = /^(https?:\/\/.+|\/.+)/
 const wyMediaUrlRxp = /^https?:\/\/(?:[^/]+\.)?music\.126\.net\//
 
+// 将本地文件路径转成 Android 播放器可正确解析的 file:// URI。
+// 必须对每一路径段做 percent-encode：否则文件名里的 %、(、)、空格、非 ASCII 字符
+// 会被 Android 当作非法 URI（% 后必须跟两位十六进制）→ java.io.FileNotFoundException: Invalid file path。
+// 在线 http(s) URL 原样返回，不受影响。
+const toLocalFileUri = (path: string): string => {
+  if (/^https?:\/\//.test(path)) return path
+  const raw = path.startsWith('file://') ? path.slice('file://'.length) : path
+  const encoded = raw.split('/').map((segment) => encodeURIComponent(segment)).join('/')
+  return `file://${encoded}`
+}
+
 export const state = {
   isPlaying: false,
   prevDuration: -1,
@@ -121,9 +132,10 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
   const artwork = mInfo.pic && httpRxp.test(mInfo.pic) ? mInfo.pic : undefined
   const extra = typeof url === 'string' ? buildTrackExtra(musicInfo, url) : {}
   if (url) {
+    const trackUrl = toLocalFileUri(url)
     const trackItem = {
-      id: `${mInfo.id}__//${Math.random()}__//${url}`,
-      url,
+      id: `${mInfo.id}__//${Math.random()}__//${trackUrl}`,
+      url: trackUrl,
       title: mInfo.name || 'Unknow',
       artist: mInfo.singer || 'Unknow',
       album,

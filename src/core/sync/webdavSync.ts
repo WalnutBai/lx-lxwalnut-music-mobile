@@ -4,6 +4,7 @@ import { filterSensitiveSettingsForSync, getAllDataForSync } from './syncHelpers
 import { confirmDialog, toast } from '@/utils/tools';
 import { updateSetting } from '@/core/common';
 import settingState from '@/store/setting/state';
+import defaultSetting from '@/config/defaultSetting';
 import { webDAVLog } from '@/core/webdavMusic/logger';
 import { debounce } from '@/utils/common';
 import { getOperationQueue, clearOperationQueue, loadOperationQueue } from './opQueue';
@@ -211,10 +212,15 @@ async function applyMergedExtraData(remoteData: ListsSyncFile) {
 async function uploadSettings(path: string): Promise<number> {
   const timestamp = Date.now();
   const { settings } = await getAllDataForSync();
+  // 用 defaultSetting 兜底补全缺失键，确保云端设置文件始终完整（绝对完全备份）。
+  // 否则当源设备内存里的 settingState.setting 因热更新/未彻底重启而缺键时，
+  // 上传的 settings.json 会残缺，目标设备永远拿不到这些设置。
+  const completeSettings = filterSensitiveSettingsForSync({ ...defaultSetting, ...settings });
+
   const dataObject = {
     version: '2',
     lastModified: timestamp,
-    data: settings,
+    data: completeSettings,
   };
   await webdav.uploadFile(path, JSON.stringify(dataObject));
   return timestamp;
@@ -281,7 +287,9 @@ export async function manualDownloadSettingsAndApis() {
     const remoteSettingsContent = await webdav.downloadFile(remoteSettingsPath);
     if (remoteSettingsContent) {
       const remoteSettingsData = JSON.parse(remoteSettingsContent);
-      updateSetting(filterSensitiveSettingsForSync(remoteSettingsData.data));
+      const remoteData = remoteSettingsData?.data ?? {};
+      // 恢复=云端值直接覆盖本地（不再用 defaultSetting 铺底），保证与本地导入文件行为一致。
+      updateSetting(filterSensitiveSettingsForSync(remoteData));
     } else {
       toast('云端未找到设置文件，跳过设置同步');
     }
@@ -438,7 +446,6 @@ export async function triggerWebDAVSync(isManual = false) {
       }
 
       const hasRemoteUpdate = remoteTimestamp > localTimestamp;
-      const localOpQueue = getOperationQueue();
       const hasLocalChanges = localOpQueue.length > 0 || listsChanged || await hasLocalExtraDataChanges(remoteData);
 
       if (hasRemoteUpdate) {

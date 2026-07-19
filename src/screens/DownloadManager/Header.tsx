@@ -9,7 +9,7 @@ import { scaleSizeH } from '@/utils/pixelRatio';
 import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant';
 import { useI18n } from '@/lang';
 import { useDownloadTasks } from '@/store/download/hook';
-import { pauseAllTasks, resumeAllTasks } from '@/core/download';
+import { pauseAllTasks, resumeAllTasks, clearPendingTasks } from '@/core/download';
 
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT);
 
@@ -19,24 +19,34 @@ export default memo(({ componentId }: { componentId: string }) => {
   const tasks = useDownloadTasks();
   const back = () => { void pop(componentId); };
 
-  const hasPausable = useMemo(() => tasks.some(t => t.status === 'downloading' || t.status === 'waiting'), [tasks]);
+  const hasActive = useMemo(() => tasks.some(t => t.status === 'downloading' || t.status === 'waiting'), [tasks]);
   const hasResumable = useMemo(() => tasks.some(t => t.status === 'paused' || t.status === 'error'), [tasks]);
 
+  // 两个按钮互斥：有正在下载/等待的活跃任务时只显示「全部暂停」；
+  // 没有活跃任务、且存在可恢复任务时才显示「全部继续」。杜绝两个同时出现。
+  const canPauseAll = hasActive;
+  const canResumeAll = !hasActive && hasResumable;
+
   const handlePauseAll = useCallback(() => {
-    if (!hasPausable) {
+    if (!canPauseAll) {
       toast(t('download_all_pause_empty'));
       return;
     }
     pauseAllTasks();
-  }, [hasPausable, t]);
+  }, [canPauseAll, t]);
 
   const handleResumeAll = useCallback(() => {
-    if (!hasResumable) {
+    if (!canResumeAll) {
       toast(t('download_all_resume_empty'));
       return;
     }
     resumeAllTasks();
-  }, [hasResumable, t]);
+  }, [canResumeAll, t]);
+
+  // 「清空下载队列」始终显示；空态与成功提示由 clearPendingTasks 内部处理。
+  const handleClearQueue = useCallback(() => {
+    clearPendingTasks();
+  }, []);
 
   return (
     <View style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}>
@@ -46,14 +56,18 @@ export default memo(({ componentId }: { componentId: string }) => {
         </TouchableOpacity>
         <Text numberOfLines={1} size={16} style={styles.title}>下载管理</Text>
         <View style={styles.rightButtons}>
-          {hasPausable && (
-            <TouchableOpacity onPress={handlePauseAll} style={styles.button}>
+          <TouchableOpacity activeOpacity={0.7} onPress={handleClearQueue} style={styles.button}>
+            <Icon name="remove" size={18} />
+            <Text size={14} style={{ marginLeft: 4 }}>{t('download_clear_queue')}</Text>
+          </TouchableOpacity>
+          {canPauseAll && (
+            <TouchableOpacity activeOpacity={0.7} onPress={handlePauseAll} style={styles.button}>
               <Icon name="pause" size={18} />
               <Text size={14} style={{ marginLeft: 4 }}>{t('download_all_pause')}</Text>
             </TouchableOpacity>
           )}
-          {hasResumable && (
-            <TouchableOpacity onPress={handleResumeAll} style={styles.button}>
+          {canResumeAll && (
+            <TouchableOpacity activeOpacity={0.7} onPress={handleResumeAll} style={styles.button}>
               <Icon name="play" size={18} />
               <Text size={14} style={{ marginLeft: 4 }}>{t('download_all_resume')}</Text>
             </TouchableOpacity>

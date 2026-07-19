@@ -1,7 +1,4 @@
 import { View } from 'react-native'
-// import Button from '@/components/common/Button'
-// import { navigations } from '@/navigation'
-// import { BorderWidths } from '@/theme'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
@@ -20,12 +17,6 @@ const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNo
 
 const HEADER_HEIGHT = _HEADER_HEIGHT * 0.8
 
-// const LeftTitle = () => {
-//   const id = useNavActiveId()
-//   const t = useI18n()
-
-//   return <Text style={styles.leftTitle} size={18}>{t(id)}</Text>
-// }
 const LeftHeader = () => {
   const id = useNavActiveId()
   const t = useI18n()
@@ -45,20 +36,10 @@ const LeftHeader = () => {
         </Text>
       </View>
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}
-
-      {/* <TouchableOpacity style={styles.btn} onPress={openSetting}>
-        <Icon style={{ ...styles.btnText, color: theme['c-font'] }} name="setting" size={styles.btnText.fontSize} />
-      </TouchableOpacity> */}
     </View>
   )
 }
 
-// const RightTitle = () => {
-//   const id = useNavActiveId()
-//   const t = useI18n()
-
-//   return <Text style={styles.rightTitle} size={18}>{t(id)}</Text>
-// }
 const RightHeader = () => {
   const t = useI18n()
   const id = useNavActiveId()
@@ -79,9 +60,6 @@ const RightHeader = () => {
         </Text>
       </View>
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}
-      {/* <TouchableOpacity style={styles.btn} onPress={openSetting}>
-        <Icon style={{ ...styles.btnText, color: theme['c-font'] }} name="setting" size={styles.btnText.fontSize} />
-      </TouchableOpacity> */}
     </View>
   )
 }
@@ -99,12 +77,10 @@ const Header = () => {
 
 const styles = createStyle({
   container: {
-    // width: '100%',
     paddingRight: 5,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     zIndex: 10,
   },
   left: {
@@ -113,19 +89,15 @@ const styles = createStyle({
     paddingLeft: 5,
     alignItems: 'center',
     height: '100%',
-    // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   btn: {
-    // flex: 1,
     width: HEADER_HEIGHT,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
     height: '100%',
   },
   titleBtn: {
     flex: 1,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     height: '100%',
     justifyContent: 'center',
   },

@@ -86,10 +86,10 @@ public class LyricModule extends ReactContextBaseJavaModule {
 
 
   @ReactMethod
-  public void setLyric(String lyric, String translation, String romaLyric, Promise promise) {
+  public void setLyric(String lyric, String translation, String romaLyric, String wordLyric, Promise promise) {
     // Log.d("Lyric", "set lyric: " + lyric);
     // Log.d("Lyric", "set lyric translation: " + translation);
-    if (this.lyric != null) this.lyric.setLyric(lyric, translation, romaLyric);
+    if (this.lyric != null) this.lyric.setLyric(lyric, translation, romaLyric, wordLyric);
     promise.resolve(null);
   }
 

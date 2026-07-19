@@ -38,30 +38,39 @@ export default memo(() => {
     callback(String(final))
   }, [t])
 
+  // 输入过程中只保留数字字符，但允许空字符串（不立即回写为 1）
   const handleTextChange = useCallback((value: string) => {
-    setText(value)
-    handleChanged(value, final => setText(String(final)))
-  }, [handleChanged])
+    const digits = value.replace(/[^0-9]/g, '').replace(/\n/g, '').slice(0, 1)
+    setText(digits)
+  }, [])
+
+  // 用户结束输入时才做最终校验与持久化
+  const handleBlur = useCallback(() => {
+    handleChanged(text, final => setText(String(final)))
+  }, [handleChanged, text])
 
   return (
     <SubTitle title={t('setting_download_concurrent_count')}>
       <View style={styles.row}>
         <Text size={13} style={styles.label}>
-          {t('setting_download_concurrent_count_label', { count: concurrentCount })}
+          {t('setting_download_concurrent_count_label')}
         </Text>
         <TextInput
-          style={[styles.input, { color: theme['c-font'] }]}
+          style={[styles.input, { color: theme['c-font'], textAlign: 'center' }]}
           value={text}
           onChangeText={handleTextChange}
+          onBlur={handleBlur}
           keyboardType="number-pad"
+          multiline={true}
+          numberOfLines={1}
           maxLength={1}
           placeholder="1"
           placeholderTextColor={theme['c-font-label']}
         />
+        <Text size={13} style={styles.label}>
+          {t('setting_download_concurrent_count_label_max', { max: MAX_COUNT })}
+        </Text>
       </View>
-      <Text size={11} color={theme['c-font-label']} style={{ marginTop: 4 }}>
-        {t('setting_download_concurrent_count_tip')}
-      </Text>
     </SubTitle>
   )
 })
@@ -78,10 +87,11 @@ const styles = createStyle({
   },
   input: {
     width: 70,
-    height: 36,
-    paddingHorizontal: 4,
-    fontSize: 14,
-    textAlign: 'left',
+    minHeight: 40,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    fontSize: 16,
+    textAlign: 'center',
     textAlignVertical: 'center',
     backgroundColor: 'transparent',
     borderBottomWidth: 1,

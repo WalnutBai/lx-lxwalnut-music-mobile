@@ -4,7 +4,7 @@ import { toast } from '@/utils/tools'
 import Title from './Title'
 import List from './List'
 import { useI18n } from '@/lang'
-import { addListMusics } from '@/core/list'
+import { addListMusics, moveListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import { useTheme } from '@/store/theme/hook'
 import Button from '@/components/common/Button'
@@ -21,8 +21,9 @@ import { log } from '@/utils/log'
 export interface SelectInfo {
   selectedList: LX.Music.MusicInfo[]
   listId: string
+  isMove: boolean
 }
-const initSelectInfo = { selectedList: [], listId: '' }
+const initSelectInfo = { selectedList: [], listId: '', isMove: false }
 
 export interface MusicMultiAddModalProps {
   onAdded?: () => void
@@ -330,18 +331,24 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       })
       return
     }
-    void addListMusics(
-      listInfo.id,
-      [...selectInfo.selectedList],
-      settingState.setting['list.addMusicLocationType']
-    )
+    // 多选「移动」= 先从源列表删除选中歌曲，再添加到目标列表；
+    // 多选「添加」= 仅添加到目标列表。两者共用底层 listMusicMove / listMusicAdd。
+    // 之前这里只有 addListMusics，isMove 分支被完全忽略，导致本地歌曲「移动」退化为「复制」（源列表不删除）。
+    const toListId = listInfo.id
+    const addMusicLocationType = settingState.setting['list.addMusicLocationType']
+    const musics = [...selectInfo.selectedList]
+    const doMove = selectInfo.isMove && !!fromListId && fromListId !== toListId
+    const action = doMove
+      ? moveListMusics(fromListId, toListId, musics, addMusicLocationType)
+      : addListMusics(toListId, musics, addMusicLocationType)
+    void action
       .then(() => {
         onAdded?.()
-        toast(t('list_edit_action_tip_add_success'))
+        toast(doMove ? t('list_edit_action_tip_move_success') : t('list_edit_action_tip_add_success'))
       })
       .catch(() => {
-        toast(t('list_edit_action_tip_add_failed'))
-        })
+        toast(doMove ? t('list_edit_action_tip_move_failed') : t('list_edit_action_tip_add_failed'))
+      })
   }
 
   return (

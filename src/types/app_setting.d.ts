@@ -50,6 +50,11 @@ declare global {
       'common.drawerLayoutPosition': 'left' | 'right'
 
       /**
+       * 车机模式
+       */
+      'common.isCarMode': boolean
+
+      /**
        * 启用首页滑动
        */
       'common.homePageScroll': boolean
@@ -272,6 +277,11 @@ declare global {
        * 是否启用滑动切歌
        */
       'player.isEnableSlideSwitchSong': boolean
+
+      /**
+       * 是否启用逐字歌词
+       */
+      'player.isEnableWordByWordLyric': boolean
 
       /**
        * 是否启用自动切换音源（播放失败时自动尝试其他音源）
@@ -503,7 +513,7 @@ declare global {
       'download.enable': boolean
 
       /**
-       * 并发下载数量（最大 3）
+       * 并发下载数量（最大 5）
        */
       'download.concurrentCount': number
 

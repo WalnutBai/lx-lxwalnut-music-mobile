@@ -117,7 +117,6 @@ const List = forwardRef<ListType, ListProps>(
       const updateList = (id: string) => {
         if (currentListIdRef.current == id) return
         isUpdateingList = true
-        setList([])
         currentListIdRef.current = id
         void Promise.all([getListMusics(id), getListPosition(id)]).then(([list, position]) => {
           requestAnimationFrame(() => {
@@ -151,6 +150,7 @@ const List = forwardRef<ListType, ListProps>(
       const handleChange = (ids: string[]) => {
         if (!ids.includes(listState.activeListId)) return
         const id = listState.activeListId
+        if (isUpdateingList) return
         void getListMusics(id).then((list) => {
           if (currentListIdRef.current != id) return
           selectedListRef.current = []

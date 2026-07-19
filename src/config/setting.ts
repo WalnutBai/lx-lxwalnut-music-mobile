@@ -32,7 +32,6 @@ const mergeSetting = (
   const updatedSetting: Partial<LX.AppSetting> = {}
 
   if (targetSetting) {
-    const originSettingKeys = Object.keys(originSettingCopy)
     const targetSettingKeys = Object.keys(targetSetting)
 
     const processKey = (key: keyof LX.AppSetting) => {
@@ -62,16 +61,12 @@ const mergeSetting = (
       }
     }
 
-    if (originSettingKeys.length > targetSettingKeys.length) {
-      for (const key of targetSettingKeys as Array<keyof LX.AppSetting>) {
-        processKey(key)
-      }
-    } else {
-      for (const key of originSettingKeys as Array<keyof LX.AppSetting>) {
-        if (targetSetting[key] !== undefined) {
-          processKey(key)
-        }
-      }
+    // 始终以「传入的设置(targetSetting)」为准遍历，确保所有云端/导入的键都被应用；
+    // 设备本地独有的键会保留在 originSettingCopy 中，不会被丢弃。
+    // 旧逻辑：当设备本地键数 ≤ 云端键数时只遍历本地键，导致云端独有键被静默丢弃
+    // （表现为「本机同步正常、另一台设备无法同步」）。
+    for (const key of targetSettingKeys as Array<keyof LX.AppSetting>) {
+      processKey(key)
     }
   }
 

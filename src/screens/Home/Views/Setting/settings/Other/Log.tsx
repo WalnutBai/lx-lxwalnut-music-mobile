@@ -10,7 +10,7 @@ import LogConfirmAlert, { type LogConfirmAlertType } from '@/components/common/L
 import CheckBoxItem from '../../components/CheckBoxItem'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
-import settingState from '@/store/setting/state'
+import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 
 const DEFAULT_MAX_LOG_LINES = 2000
@@ -23,10 +23,12 @@ export default memo(() => {
   const [isTruncated, setIsTruncated] = useState(false)
   const isUnmountedRef = useRef(true)
   
-  const [isEnableLog, setIsEnableLog] = useState(settingState.setting['common.isEnableLog'])
-  const [isEnableSyncErrorLog, setIsEnableSyncErrorLog] = useState(settingState.setting['common.isEnableSyncLog'])
-  const [isEnableUserApiLog, setIsEnableUserApiLog] = useState(settingState.setting['common.isEnableUserApiLog'])
-  const [isEnableWebDAVLog, setIsEnableWebDAVLog] = useState(settingState.setting['common.isEnableWebDAVLog'])
+  // 改用响应式读取，确保恢复/外部修改设置后界面能实时刷新
+  // （原 useState(settingState.setting[...]) 仅在挂载时快照一次，会导致显示值与实际值不一致）
+  const isEnableLog = useSettingValue('common.isEnableLog')
+  const isEnableSyncErrorLog = useSettingValue('common.isEnableSyncLog')
+  const isEnableUserApiLog = useSettingValue('common.isEnableUserApiLog')
+  const isEnableWebDAVLog = useSettingValue('common.isEnableWebDAVLog')
   const [maxLogLines, setMaxLogLines] = useState(DEFAULT_MAX_LOG_LINES)
 
   const copyToClipboard = async (text: string) => {
@@ -93,34 +95,22 @@ export default memo(() => {
   }
 
   const handleSetEnableLog = (enable: boolean) => {
-    setIsEnableLog(enable)
     global.lx.isEnableLog = enable
     updateSetting({ 'common.isEnableLog': enable })
   }
 
   const handleSetEnableSyncErrorLog = (enable: boolean) => {
-    setIsEnableSyncErrorLog(enable)
     global.lx.isEnableSyncLog = enable
     updateSetting({ 'common.isEnableSyncLog': enable })
   }
 
   const handleSetEnableUserApiLog = (enable: boolean) => {
-    setIsEnableUserApiLog(enable)
     global.lx.isEnableUserApiLog = enable
     updateSetting({ 'common.isEnableUserApiLog': enable })
   }
 
   const handleSetEnableWebDAVLog = (enable: boolean) => {
-    setIsEnableWebDAVLog(enable)
     updateSetting({ 'common.isEnableWebDAVLog': enable })
-  }
-
-  const handleSetEnableSearchLog = (enable: boolean) => {
-    // 搜索日志功能已下线
-  }
-
-  const handleSetEnablePlayerLog = (enable: boolean) => {
-    // 播放器日志功能已移除
   }
 
   useEffect(() => {

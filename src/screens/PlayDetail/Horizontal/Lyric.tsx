@@ -8,7 +8,7 @@ import {
   type LayoutChangeEvent, TouchableOpacity,
   PanResponder,
 } from 'react-native'
-import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
+import { type Line, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
@@ -19,6 +19,7 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import { scrollTo } from '@/utils/scroll'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
+import LyricWord from '../components/LyricWord'
 
 type FlatListType = FlatListProps<Line>
 
@@ -45,6 +46,19 @@ const LrcLine = memo(
         : ([theme['c-350'], theme['c-300'], 0.8] as const)
     }, [isActive, theme])
 
+    const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
+    useEffect(() => {
+      console.log('[WORD-LYRIC] (横屏) 逐字歌词开关 =', isWordLyricEnabled)
+    }, [isWordLyricEnabled])
+    const wordLines = useLrcWordSet()
+    const wordPlayedColor = colors[0]
+    const wordUnplayedColor = theme['c-350']
+    // 翻译行无独立逐字时间戳，显式计算"原文逐字行总时长"，让翻译与原文逐字行同步开始/结束。
+    const mainWords = wordLines[lineNum]
+    const mainLineTotal = mainWords?.length
+      ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
+      : 4000
+
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
     }
@@ -54,21 +68,54 @@ const LrcLine = memo(
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
         <View style={styles.line} onLayout={handleLayout}>
-          <AnimatedColorText
-            style={{
-              ...styles.lineText,
-              textAlign,
-              lineHeight,
-              fontWeight: isPlayed || isActive ? 'bold' : 'normal',
-            }}
-            textBreakStrategy="simple"
-            color={colors[0]}
-            opacity={colors[2]}
-            size={size}
-          >
-            {line.text}
-          </AnimatedColorText>
+          {isWordLyricEnabled && wordLines[lineNum]?.length ? (
+            <LyricWord
+              text={line.text}
+              words={wordLines[lineNum]}
+              lineTime={line.time}
+              unplayedColor={wordUnplayedColor}
+              playedColor={wordPlayedColor}
+              isActive={isActive}
+              size={size}
+              textAlign={textAlign}
+              fontWeight={isActive ? 'bold' : 'normal'}
+              lineHeight={lineHeight}
+            />
+          ) : (
+            <AnimatedColorText
+              style={{
+                ...styles.lineText,
+                textAlign,
+                lineHeight,
+                fontWeight: isPlayed || isActive ? 'bold' : 'normal',
+              }}
+              textBreakStrategy="simple"
+              color={colors[0]}
+              opacity={colors[2]}
+              size={size}
+            >
+              {line.text}
+            </AnimatedColorText>
+          )}
           {line.extendedLyrics.map((lrc, index) => {
+            if (isWordLyricEnabled && wordLines[lineNum]?.length) {
+              return (
+                <LyricWord
+                  key={index}
+                  text={lrc}
+                  words={null}
+                  lineTime={line.time}
+                  total={mainLineTotal}
+                  unplayedColor={theme['c-350']}
+                  playedColor={colors[1]}
+                  isActive={isActive}
+                  size={size * 0.8}
+                  textAlign={textAlign}
+                  fontWeight={isActive ? 'bold' : 'normal'}
+                  lineHeight={lineHeight * 0.8}
+                />
+              )
+            }
             return (
               <AnimatedColorText
                 style={{

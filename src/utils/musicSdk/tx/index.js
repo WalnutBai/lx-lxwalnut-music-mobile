@@ -29,8 +29,9 @@ const tx = {
     return apis('tx').getMusicUrl(songInfo, qualityToRequest);
   },
   getLyric(songInfo) {
-    // let singer = songInfo.singer.indexOf('、') > -1 ? songInfo.singer.split('、')[0] : songInfo.singer
-    return lyric.getLyric(songInfo.songmid)
+    console.log('[TX-QRC] index.getLyric 入参: songId=', songInfo.songId, 'typeof=', typeof songInfo.songId, '| songmid=', songInfo.songmid)
+    // QQ 逐字歌词接口（crypt:1）使用数字 songID，与 songmid 二选一，参考 lx-music-api-server
+    return lyric.getLyric(songInfo.songId)
   },
   async getPic(songInfo) {
     if (songInfo.albumId) {

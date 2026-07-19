@@ -9,12 +9,13 @@ import {
   PanResponder,
 } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
-import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
+import { type Line, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { AnimatedColorText } from '@/components/common/Text'
+import LyricWord from '../components/LyricWord'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
@@ -82,7 +83,9 @@ const LrcLine = memo(
     const size = lrcFontSize / 10
     // 关键修复：当前播放行会放大字号(size+3)并加粗，行高必须跟随"实际显示字号"计算。
     // 原先 lineHeight 固定基于基础 size，导致放大后的字形溢出 line box 被裁切(顶部/底部被切掉)。
-    const displaySize = isActive ? size + 3 : size
+    // （暂时注释放大效果，改为不放大、保持原字号；如需恢复请取消下一行注释并注释掉 const displaySize = size）
+    // const displaySize = isActive ? size + 3 : size
+    const displaySize = size
     const lineHeight = setSpText(displaySize) * 1.3
 
     const colors = useMemo(() => {
@@ -90,6 +93,20 @@ const LrcLine = memo(
         ? ([theme.isDark ? theme['c-font'] : theme['c-primary-font-active'], theme['c-primary-alpha-200'], 1] as const)
         : ([theme['c-450'], theme['c-400'], 0.8] as const)
     }, [isActive, theme])
+
+    const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
+    useEffect(() => {
+      console.log('[WORD-LYRIC] 逐字歌词开关 =', isWordLyricEnabled)
+    }, [isWordLyricEnabled])
+    const wordLines = useLrcWordSet()
+    const wordPlayedColor = colors[0]
+    const wordUnplayedColor = theme['c-450']
+    // 翻译行没有独立逐字时间戳（LX 格式仅主歌词有）。为保证翻译与原文逐字行严格同步，
+    // 显式计算"原文逐字行总时长"，让翻译随原文行同一时刻开始、同一时刻结束。
+    const mainWords = wordLines[lineNum]
+    const mainLineTotal = mainWords?.length
+      ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
+      : 4000
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -102,21 +119,58 @@ const LrcLine = memo(
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
         <View style={[styles.line, isSmallWindow && { paddingTop: 6, paddingBottom: 6 }]} onLayout={handleLayout}>
-          <AnimatedColorText
-            style={{
-              ...styles.lineText,
-              textAlign,
-              lineHeight,
-              fontWeight: isActive ? '700' : '400',
-            }}
-            textBreakStrategy="simple"
-            color={colors[0]}
-            opacity={colors[2]}
-            size={displaySize}
-          >
-            {line.text}
-          </AnimatedColorText>
+          {isWordLyricEnabled && wordLines[lineNum]?.length
+            ? (
+              <LyricWord
+                text={line.text}
+                words={wordLines[lineNum]}
+                lineTime={line.time}
+                unplayedColor={wordUnplayedColor}
+                playedColor={wordPlayedColor}
+                isActive={isActive}
+                size={displaySize}
+                textAlign={textAlign}
+                fontWeight={isActive ? '700' : '400'}
+                lineHeight={lineHeight}
+              />
+            )
+            : (
+              <AnimatedColorText
+                style={{
+                  ...styles.lineText,
+                  textAlign,
+                  lineHeight,
+                  fontWeight: isActive ? '700' : '400',
+                }}
+                textBreakStrategy="simple"
+                color={colors[0]}
+                opacity={colors[2]}
+                size={displaySize}
+              >
+                {line.text}
+              </AnimatedColorText>
+            )}
           {line.extendedLyrics.map((lrc, index) => {
+            // 翻译行没有独立的逐字时间戳（LX 格式仅主歌词有），用主歌词的逐字时间轴驱动同步填充，
+            // 让翻译随当前句进度从左到右高亮（数据限制下最接近的"动画"）。
+            if (isWordLyricEnabled && wordLines[lineNum]?.length) {
+              return (
+                <LyricWord
+                  key={index}
+                  text={lrc}
+                  words={null}
+                  lineTime={line.time}
+                  total={mainLineTotal}
+                  unplayedColor={theme['c-450']}
+                  playedColor={colors[1]}
+                  isActive={isActive}
+                  size={isActive ? size * 0.8 + 2 : size * 0.8}
+                  textAlign={textAlign}
+                  fontWeight={isActive ? '700' : '400'}
+                  lineHeight={lineHeight * 0.8}
+                />
+              )
+            }
             return (
               <AnimatedColorText
                 style={{

@@ -14,6 +14,7 @@ import Version from '../settings/Version'
 import About from '../settings/About'
 import ThemeScreen from '../settings/ThemeScreen'
 import PlatformScreen from '../settings/PlatformScreen'
+import SourceManage from '../settings/SourceManage'
 import { createStyle } from '@/utils/tools'
 import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
 
@@ -59,6 +60,8 @@ const ListItem = memo(
         return <About />
       case 'basic':
         return <Basic />
+      case 'source_manage':
+        return <SourceManage />
     }
   },
   () => true

@@ -33,7 +33,6 @@ const Item = ({
   label: string
 }) => {
   const isActive = useActive(position)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return (
     <CheckBox
       marginRight={8}

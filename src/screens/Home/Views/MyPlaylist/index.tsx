@@ -212,12 +212,13 @@ export default memo(() => {
     }
   }, [])
 
-  if (!cookie) return null
-
   const handleBack = useCallback(() => {
     setSelectedPlaylist(null)
     setScrollToMusicInfo(null)
   }, [])
+
+  if (!cookie) return null
+
   return (
     <View style={{ flex: 1 }}>
       <View style={[{ flex: 1 }, selectedPlaylist ? { opacity: 0 } : null]} pointerEvents={selectedPlaylist ? 'none' : 'auto'}>

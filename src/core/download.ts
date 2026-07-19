@@ -20,7 +20,6 @@ import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
 const taskQueue: DownloadTask[] = [];
-// 并发下载数量由用户设置 download.concurrentCount 决定，但无论如何不能超过 3。
 const ABSOLUTE_MAX_CONCURRENT_DOWNLOADS = 3;
 const getMaxConcurrentDownloads = () => {
   const configured = parseInt(String(settingState.setting['download.concurrentCount'] || 1), 10);
@@ -98,6 +97,14 @@ const processQueue = () => {
 
 const startDownload = async (task: DownloadTask) => {
   console.log(`[DownQueue] startDownload 进入 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | isForceCookie=${task.isForceCookie}`);
+
+  // 如果用户已经暂停了该任务（例如在等待队列中刚被取出、或 reupload 任务被暂停），直接退出
+  const initialTask = downloadState.tasks.find(t => t.id === task.id);
+  if (!initialTask || initialTask.status === 'paused') {
+    console.log(`[DownQueue] 任务已被暂停，跳过 startDownload | id=${task.id}`);
+    return;
+  }
+
   downloadActions.updateTask(task.id, { status: 'downloading' });
 
   const target = getTaskTarget(task);
@@ -159,6 +166,13 @@ const startDownload = async (task: DownloadTask) => {
 
   console.log(`[DownQueue] startDownload 取得URL | id=${task.id} | url是否有效=${!!url} | url=${url ? url : '(空)'}`);
 
+  // 获取 URL 阶段可能被用户暂停；如果状态已变，则不再继续下载
+  const currentTask = downloadState.tasks.find(t => t.id === task.id);
+  if (!currentTask || currentTask.status === 'paused') {
+    console.log(`[DownQueue] 任务在获取 URL 阶段被暂停，终止下载 | id=${task.id}`);
+    return;
+  }
+
   const urlExtension = getFileExtensionFromUrl(url);
   const taskExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase();
 
@@ -197,6 +211,13 @@ const startDownload = async (task: DownloadTask) => {
     currentDownloadTask = downloadTask;
     activeDownloadTasks.set(task.id, downloadTask);
     downloadTask.progress({ interval: 500 }, (written, total) => {
+      // 用户暂停后，忽略仍可能残留的进度回调，避免进度条在暂停后还继续跑
+      const currentProgressTask = downloadState.tasks.find(t => t.id === task.id);
+      if (!currentProgressTask || currentProgressTask.status !== 'downloading') {
+        console.log(`[DownQueue] 任务已暂停/不存在，忽略进度回调 | id=${task.id}`);
+        return;
+      }
+
       const now = Date.now();
       const deltaTime = now - lastTime;
       if (deltaTime === 0) return;
@@ -629,10 +650,47 @@ export const pauseAllTasks = () => {
     toast('没有正在下载的任务');
     return;
   }
+  // 先逐个取消正在进行的网络下载（异步 cancel，不影响下方状态批量更新）
   for (const task of pausableTasks) {
-    pauseTask(task.id);
+    if (task.status === 'downloading') {
+      const activeTask = activeDownloadTasks.get(task.id);
+      if (activeTask) {
+        activeTask.cancel((err: any) => {
+          console.log(`[DownQueue] 全部暂停取消下载 | id=${task.id} | err=${err?.message || err}`);
+        });
+      }
+    } else if (task.status === 'waiting') {
+      const idx = taskQueue.findIndex(t => t.id === task.id);
+      if (idx > -1) taskQueue.splice(idx, 1);
+    }
   }
+  // 一次性批量更新状态，仅触发 1 次列表刷新（避免逐个 updateTask 造成多次全量重渲染卡顿）
+  downloadActions.updateTasksStatus(
+    pausableTasks.map(t => t.id),
+    { status: 'paused', errorMsg: '' },
+  );
   toast(`已暂停 ${pausableTasks.length} 个下载任务`);
+};
+
+// 一键清空所有「尚未下载完成」的任务：等待中(waiting) + 已中断/暂停(paused) + 可继续/失败(error)。
+// 把其中仍是 waiting 的项从等待队列 taskQueue 移除，并从任务列表批量删除；
+// 不影响正在下载(downloading)与已完成(completed)的任务。
+export const clearPendingTasks = () => {
+  const pendingTasks = downloadState.tasks.filter(t => t.status === 'waiting' || t.status === 'paused' || t.status === 'error');
+  if (pendingTasks.length === 0) {
+    toast('没有可清空的下载任务');
+    return;
+  }
+  const pendingIds = pendingTasks.map(t => t.id);
+  // 从等待队列中移除其中仍是 waiting 的任务
+  for (let i = taskQueue.length - 1; i >= 0; i--) {
+    if (pendingIds.includes(taskQueue[i].id)) {
+      taskQueue.splice(i, 1);
+    }
+  }
+  // 从任务列表批量删除（单次刷新）
+  downloadActions.removeTasks(pendingIds);
+  toast(`已清空 ${pendingTasks.length} 个下载任务`);
 };
 
 export const resumeTask = async (taskId: string) => {
@@ -792,9 +850,8 @@ export const batchDownload = async (
   
   for (const musicInfo of musicInfos) {
     const isWyAndHasCookie = musicInfo.source === 'wy' && !!cookie;
-    console.log(`[BatchDownload] 循环添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source}`);
+    console.log(`[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source}`);
     addTask(musicInfo, quality, isWyAndHasCookie, target);
-    await new Promise(resolve => setTimeout(resolve, 1000));
   }
-  console.log(`[BatchDownload] 循环结束 | 已调用 addTask ${musicInfos.length} 次 | 当前队列长度=${taskQueue.length}`);
+  console.log(`[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`);
 };

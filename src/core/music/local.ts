@@ -347,13 +347,15 @@ export const getPicUrl = async ({
       return ''
     }
 
-    let pic = await readPic(musicInfo.meta.filePath).catch(() => null)        
+    let pic = await readPic(musicInfo.meta.filePath).catch(() => null)
     if (pic) {
       if (pic.startsWith('/')) pic = `file://${pic}`
       return pic
     }
 
-    if (musicInfo.meta.picUrl) return musicInfo.meta.picUrl
+    // meta.picUrl 若指向 local-media-covers 下的缓存文件，则也是 readPic 自动生成的临时缓存，
+    // 可能已经失效；不再回退到它，避免把失效缓存路径传给 Image 组件导致 ENOENT。
+    if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers')) return musicInfo.meta.picUrl
   }
 
   if (isWebDAVMusic) {

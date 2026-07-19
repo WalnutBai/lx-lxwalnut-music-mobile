@@ -1,10 +1,10 @@
-import { memo, useMemo, useState, useEffect } from 'react'
+import { memo, useMemo, useState, useEffect, useRef } from 'react'
 import { ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
 import { useNavActiveId, useStatusbarHeight, useBgPic } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import { confirmDialog, createStyle, exitApp as backHome } from '@/utils/tools'
+import { createStyle, exitApp as backHome, toast } from '@/utils/tools'
 import { NAV_MENUS } from '@/config/constant'
 import type { InitState } from '@/store/common/state'
 // import commonState from '@/store/common/state'
@@ -182,9 +182,9 @@ const MenuItem = ({
 
 export default memo(() => {
   const theme = useTheme()
+  const lastExitPressed = useRef(0)
   // console.log('render drawer nav')
-  const showBackBtn = useSettingValue('common.showBackBtn')
-  const showExitBtn = useSettingValue('common.showExitBtn')
+  const isCarMode = useSettingValue('common.isCarMode')
   const navStatus = useSettingValue('common.navStatus');
   const navOrder = useSettingValue('common.navOrder');
   const isDynamicBg = useSettingValue('theme.dynamicBg');
@@ -199,15 +199,16 @@ export default memo(() => {
 
   const handlePress = (id: IdType) => {
     switch (id) {
-      case 'nav_exit':
-        void confirmDialog({
-          message: global.i18n.t('exit_app_tip'),
-          confirmButtonText: global.i18n.t('list_remove_tip_button'),
-        }).then((isExit) => {
-          if (!isExit) return
+      case 'nav_exit': {
+        const now = Date.now()
+        if (lastExitPressed.current && now - lastExitPressed.current < 2000) {
           exitApp('Exit Btn')
-        })
+        } else {
+          lastExitPressed.current = now
+          toast(global.i18n.t('exit_app_tip_double_press'))
+        }
         return
+      }
       case 'back_home':
         backHome()
         return
@@ -284,8 +285,8 @@ export default memo(() => {
           </TouchableOpacity>
         </View>
       </ScrollView>
-      {global.lx.isCarMode && showBackBtn ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
-      {global.lx.isCarMode && showExitBtn ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
+      {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
+      {isCarMode ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
     </View>
   )
 })

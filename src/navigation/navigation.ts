@@ -58,7 +58,6 @@ export async function pushHomeScreen() {
 
   const theme = themeState.theme
   const lockLandscape = settingState.setting['common.lockLandscape']
-
   if (lockLandscape) {
     const { setScreenOrientation } = require('@/utils/nativeModules/utils')
     setScreenOrientation('landscape')
@@ -87,7 +86,7 @@ export async function pushHomeScreen() {
           visible: !settingState.setting['common.hideNavigationBar'],
           backgroundColor: theme['c-content-background'],
         },
-                orientation: lockLandscape ? ['landscape'] : undefined,
+                orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
                 layout: {
                   componentBackgroundColor: theme['c-content-background'],
                   fitSystemWindows: false,
@@ -104,12 +103,13 @@ export async function pushHomeScreen() {
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
   const lockLandscape = settingState.setting['common.lockLandscape']
 
-  // 更新 Home 屏幕方向，确保 pop 回来时方向正确
-  const homeComponentId = commonState.componentIds.find(c => c.name === COMPONENT_IDS.home)?.id
+  // 进入播放器前，先把首页方向同步为当前策略：
+  // 这样从播放器 pop 回首页时，首页本身已是正确的方向，不会出现「先竖屏闪一下再被拉横屏」。
+  const homeComponentId = commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id
   if (homeComponentId) {
     Navigation.mergeOptions(homeComponentId, {
       layout: {
-        orientation: lockLandscape ? ['landscape'] : undefined,
+        orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
       },
     })
   }
@@ -140,7 +140,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           layout: {
             componentBackgroundColor: theme['c-content-background'],
             fitSystemWindows: false,
-            orientation: lockLandscape ? ['landscape'] : undefined,
+            orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
           },
           animations: {
             push: skipAnimation
@@ -228,6 +228,7 @@ export function pushVisualizerScreen(componentId: string) {
           },
           layout: {
             componentBackgroundColor: '#000',
+            // 可视化（Web 播放）始终强制横屏，不随「强制横屏」开关与设备当前方向变化
             orientation: ['landscape'],
           },
         },
