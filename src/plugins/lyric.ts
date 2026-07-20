@@ -69,7 +69,6 @@ const lrcTools = {
     // 将逐字歌词按行同序对齐到行级歌词（两者同源同时间轴，排序后顺序一致）
     const parsedWordLines = this.wordText ? parseWordLyric(this.wordText) : []
     const nonNullWordLines = parsedWordLines.filter((w) => w && w.length).length
-    console.log('[WORD-LYRIC] onSetLyric: wordText长度=', this.wordText.length, '解析出行数=', parsedWordLines.length, '其中有效逐字行数=', nonNullWordLines)
     this.wordLines = parsedWordLines.map((words, i) => (lines[i] ? words : null))
     for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)

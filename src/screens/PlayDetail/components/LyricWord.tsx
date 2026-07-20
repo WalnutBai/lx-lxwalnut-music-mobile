@@ -33,6 +33,8 @@ const clock = () => {
 // 每帧按当前歌曲时刻推进裁剪宽度，实现逐字（或逐词）揭示。
 interface LineWordProps extends LyricWordProps {
   total: number
+  // 子行裁剪模式：true 时用 clip（无省略号），false 时用 tail（有省略号）
+  clipMode?: boolean
 }
 const LineWord = memo(({
   text,
@@ -45,11 +47,16 @@ const LineWord = memo(({
   fontWeight = '400',
   lineHeight,
   numberOfLines,
+  isActive = false,
+  clipMode = false,
 }: LineWordProps) => {
   const topRef = useRef<View>(null)
   const widthRef = useRef(0)
   const [width, setWidth] = useState(0)
   const syncRef = useRef<{ storeMs: number; clockAt: number; isPlay: boolean } | null>(null)
+  // 上一帧已写入的裁剪宽度；与本次相差 < 0.5px 视为无变化，跳过 setNativeProps，
+  // 避免暂停/已唱完/未开始等非播放窗口里每帧往原生桥塞相同数据（没意义且浪费）。
+  const lastWidthRef = useRef(-1)
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width
@@ -77,11 +84,23 @@ const LineWord = memo(({
       : storeMs
     let p = total > 0 ? (currentMs - lineTime) / total : 1
     p = Math.max(0, Math.min(1, p))
-    topRef.current?.setNativeProps({ style: { width: p * widthRef.current } })
+    const w = p * widthRef.current
+    // 帧间去重：像素级无变化的裁剪直接跳过，不触碰原生桥。
+    if (Math.abs(w - lastWidthRef.current) < 0.5) return
+    lastWidthRef.current = w
+    topRef.current?.setNativeProps({ style: { width: w } })
   }
 
   useEffect(() => {
+    // 非激活行：上下层同色，只需静态显示底层未播文本，上层裁剪宽度置 0 即可，
+    // 不启动 rAF —— 避免全屏几十上百个非激活行每帧跑动画占满 JS 线程（卡顿根因）。
+    if (!isActive) {
+      lastWidthRef.current = 0
+      topRef.current?.setNativeProps({ style: { width: 0 } })
+      return
+    }
     syncRef.current = null
+    lastWidthRef.current = -1
     let raf = 0
     const loop = () => {
       update()
@@ -89,10 +108,12 @@ const LineWord = memo(({
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [lineTime, total, width])
+  }, [lineTime, total, width, isActive])
 
   const sharedStyle = { textAlign, fontWeight, lineHeight } as const
   const alignSelf = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
+  // numberOfLines=1 时：clipMode=true → 'clip'（主歌词），不传 → 不设 ellipsizeMode（翻译行用默认 tail，文本已适配不会触发）
+  const ellipsis = numberOfLines === 1 ? (clipMode ? 'clip' : undefined) : undefined
 
   return (
     <View style={{ position: 'relative', alignSelf }} onLayout={handleLayout}>
@@ -101,7 +122,7 @@ const LineWord = memo(({
         color={unplayedColor}
         style={sharedStyle}
         numberOfLines={numberOfLines}
-        ellipsizeMode={numberOfLines === 1 ? 'tail' : undefined}
+        ellipsizeMode={ellipsis}
       >{text}</Text>
       <View
         ref={topRef}
@@ -113,7 +134,7 @@ const LineWord = memo(({
           color={playedColor}
           style={[sharedStyle, width ? { width } : null]}
           numberOfLines={numberOfLines}
-          ellipsizeMode={numberOfLines === 1 ? 'tail' : undefined}
+          ellipsizeMode={ellipsis}
         >{text}</Text>
       </View>
     </View>
@@ -142,7 +163,8 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
   // 非激活行仍常驻挂载，但已播色用暗色，视觉等同普通文本；激活时切换为亮色并平滑接上。
   const usedPlayedColor = isActive ? playedColor : unplayedColor
 
-  // 文本变化（切行/切翻译）时重置测量，避免沿用上一行的视觉行信息
+  // 文本变化时重置测量（切行/切翻译），激活状态变化时不重置
+  // 手动跳转时 isActive 变化但 text 不变，保留已有的 textLines 可避免切行闪动
   useEffect(() => {
     setMeasured(false)
     setTextLines([])
@@ -160,6 +182,9 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
       cursor += t.length
       return item
     })
+    // 空行时不标记已测量，等待下一次 onTextLayout 返回正确数据
+    // （手动跳转时 onTextLayout 可能先返回空数组）
+    if (lines.length === 0) return
     setTextLines(lines)
     setMeasured(true)
   }
@@ -174,21 +199,6 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     })
   }, [words])
 
-  // 每个视觉行对应的子时间区间
-  const lineRanges = useMemo<LineRange[]>(() => {
-    return textLines.map((line) => {
-      // 按字的起始位置归属到所在视觉行，保证每个字只计入一行
-      const lineWords = wordRanges
-        .filter((r) => r.start >= line.start && r.start < line.end)
-        .map((r) => r.word)
-      const startTime = lineWords[0]?.startTime ?? 0
-      const total = lineWords.length
-        ? lineWords[lineWords.length - 1].startTime + lineWords[lineWords.length - 1].time - startTime
-        : 0
-      return { lineStartTime: startTime, total: total > 0 ? total : 4000 }
-    })
-  }, [textLines, wordRanges])
-
   // 判断 words 是否属于当前 text：翻译行会复用主歌词的 words，但 text 是翻译文本，长度不同，
   // 此时不能按字符索引拆分，应退化为单行整行动画（否则时间子区间会错位）。
   const totalCharCount = wordRanges.length ? wordRanges[wordRanges.length - 1].end : 0
@@ -196,6 +206,46 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
   const wholeTotal = words?.length
     ? words[words.length - 1].startTime + words[words.length - 1].time
     : 4000
+
+  // 每个视觉行对应的子时间区间
+  const lineRanges = useMemo<LineRange[]>(() => {
+    if (!textLines.length) return []
+    if (isWordsForThisText) {
+      // 主歌词：按逐字数据分配到各视觉行
+      return textLines.map((line) => {
+        // 按字的起始位置归属到所在视觉行，保证每个字只计入一行
+        const lineWords = wordRanges
+          .filter((r) => r.start >= line.start && r.start < line.end)
+          .map((r) => r.word)
+        const startTime = lineWords[0]?.startTime ?? 0
+        const total = lineWords.length
+          ? lineWords[lineWords.length - 1].startTime + lineWords[lineWords.length - 1].time - startTime
+          : 0
+        return { lineStartTime: startTime, total: total > 0 ? total : 4000 }
+      })
+    }
+    // 翻译行/罗马音行：从主歌词继承了逐字数据（words 非空），但翻译文本长度不同，
+    // 按每行文本长度比例分配总时长——长的行分到更多时间，短的行更少，节奏更接近实际歌词。
+    if (words != null && words.length > 0) {
+      const totalDuration = total ?? wholeTotal ?? 4000
+      const totalLen = textLines.reduce((s, l) => s + l.text.length, 0) || 1
+      let acc = 0
+      return textLines.map((line) => {
+        const ratio = line.text.length / totalLen
+        const lineTotal = totalDuration * ratio
+        const lineStartTime = acc
+        acc += lineTotal
+        return { lineStartTime, total: lineTotal }
+      })
+    }
+    // 退化兜底（无任何逐字数据）：按视觉行数均分总时长。
+    const totalDuration = total ?? wholeTotal ?? 4000
+    const lineCount = textLines.length
+    return textLines.map((_, i) => ({
+      lineStartTime: (totalDuration / lineCount) * i,
+      total: totalDuration / lineCount,
+    }))
+  }, [textLines, wordRanges, isWordsForThisText, total, wholeTotal, words])
 
   const sharedStyle = { textAlign, fontWeight, lineHeight } as const
   const alignSelf = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
@@ -217,6 +267,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           numberOfLines={1}
+          isActive={isActive}
         />
       </View>
     )
@@ -240,7 +291,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
 
   return (
     <View style={{ alignSelf }}>
-      {isWordsForThisText
+      {textLines.length > 0
         ? textLines.map((line, i) => (
             <LineWord
               key={i}
@@ -254,7 +305,10 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
               textAlign={textAlign}
               fontWeight={fontWeight}
               lineHeight={lineHeight}
+              // 所有子行统一 numberOfLines=1 防换行，翻译行不传 clipMode 用默认 ellipsis
               numberOfLines={1}
+              clipMode={isWordsForThisText}
+              isActive={isActive}
             />
           ))
         : (
@@ -270,6 +324,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
               fontWeight={fontWeight}
               lineHeight={lineHeight}
               numberOfLines={numberOfLines}
+              isActive={isActive}
             />
           )}
     </View>

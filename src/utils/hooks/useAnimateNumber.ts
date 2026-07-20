@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated } from 'react-native'
 
-export const DEFAULT_DURATION = 800
+export const DEFAULT_DURATION = 200
 
 export const useAnimateNumber = (
   val: number,
   duration = DEFAULT_DURATION,
-  useNativeDriver = true
+  useNativeDriver = true,
+  enabled = true
 ) => {
   const anim = useMemo(() => new Animated.Value(0), [val])
   const [finished, setFinished] = useState(true)
@@ -19,6 +20,11 @@ export const useAnimateNumber = (
   })
 
   useEffect(() => {
+    if (!enabled) {
+      anim.setValue(1)
+      currentNumber.current = nextNumber
+      return
+    }
     setFinished(false)
     Animated.timing(anim, {
       toValue: 1,
@@ -32,7 +38,7 @@ export const useAnimateNumber = (
     requestAnimationFrame(() => {
       currentNumber.current = nextNumber
     })
-  }, [nextNumber])
+  }, [nextNumber, enabled])
 
   return [animNumber, finished] as const
 }

@@ -4,7 +4,7 @@ import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
 import DesktopLyricBtn from './DesktopLyricBtn'
 import CommentBtn from './CommentBtn'
-import {memo, useRef, useCallback, useEffect} from 'react'
+import {memo, useRef, useCallback} from 'react'
 import Btn from './Btn'
 import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
 import PlayDetailMenu, { type PlayDetailMenuType, type SelectInfo } from '@/screens/PlayDetail/components/PlayDetailMenu'
@@ -32,18 +32,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   const debugPlayModalRef = useRef<DebugPlayModalType>(null);
   const playMusicInfo = usePlayMusicInfo();
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo);
-
-  useEffect(() => {
-    const handleMusicChange = () => {
-    };
-    global.state_event.on('playerMusicInfoChanged', handleMusicChange);
-    global.state_event.on('wyLikedListChanged', handleMusicChange);
-
-    return () => {
-      global.state_event.off('playerMusicInfoChanged', handleMusicChange);
-      global.state_event.off('wyLikedListChanged', handleMusicChange);
-    };
-  }, []);
 
   const handleShowMenu = useCallback(() => {
     const musicInfo = playerState.playMusicInfo.musicInfo;

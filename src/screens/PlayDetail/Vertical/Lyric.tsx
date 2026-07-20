@@ -19,7 +19,6 @@ import LyricWord from '../components/LyricWord'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import { scrollTo } from '@/utils/scroll'
 import { useWindowSize } from '@/utils/hooks'
 // import { screenkeepAwake } from '@/utils/nativeModules/utils'
 // import { log } from '@/utils/log'
@@ -81,11 +80,8 @@ const LrcLine = memo(
     const isActive = activeLine == lineNum
     const isPlayed = lineNum < activeLine
     const size = lrcFontSize / 10
-    // 关键修复：当前播放行会放大字号(size+3)并加粗，行高必须跟随"实际显示字号"计算。
-    // 原先 lineHeight 固定基于基础 size，导致放大后的字形溢出 line box 被裁切(顶部/底部被切掉)。
-    // （暂时注释放大效果，改为不放大、保持原字号；如需恢复请取消下一行注释并注释掉 const displaySize = size）
-    // const displaySize = isActive ? size + 3 : size
-    const displaySize = size
+    // 当前播放行放大字号 + 加粗，行高跟随实际显示字号计算
+    const displaySize = isActive ? size + 1 : size
     const lineHeight = setSpText(displaySize) * 1.3
 
     const colors = useMemo(() => {
@@ -95,9 +91,6 @@ const LrcLine = memo(
     }, [isActive, theme])
 
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-    useEffect(() => {
-      console.log('[WORD-LYRIC] 逐字歌词开关 =', isWordLyricEnabled)
-    }, [isWordLyricEnabled])
     const wordLines = useLrcWordSet()
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = theme['c-450']
@@ -146,19 +139,18 @@ const LrcLine = memo(
                 color={colors[0]}
                 opacity={colors[2]}
                 size={displaySize}
+                animate={isActive}
               >
                 {line.text}
               </AnimatedColorText>
             )}
           {line.extendedLyrics.map((lrc, index) => {
-            // 翻译行没有独立的逐字时间戳（LX 格式仅主歌词有），用主歌词的逐字时间轴驱动同步填充，
-            // 让翻译随当前句进度从左到右高亮（数据限制下最接近的"动画"）。
             if (isWordLyricEnabled && wordLines[lineNum]?.length) {
               return (
                 <LyricWord
                   key={index}
                   text={lrc}
-                  words={null}
+                  words={wordLines[lineNum]}
                   lineTime={line.time}
                   total={mainLineTotal}
                   unplayedColor={theme['c-450']}
@@ -184,6 +176,7 @@ const LrcLine = memo(
                 color={colors[1]}
                 opacity={colors[2]}
                 size={isActive ? size * 0.8 + 2 : size * 0.8}
+                animate={isActive}
               >
                 {lrc}
               </AnimatedColorText>
@@ -247,12 +240,22 @@ export default () => {
         let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
         newSize = Math.max(100, Math.min(newSize, 300)) // ensure within bounds
 
+        // 手势过程中不写 store，避免每帧触发全组件树重渲染
+        // 只在松手时一次性写入
+      }
+    },
+    onPanResponderRelease: (evt) => {
+      if (evt.nativeEvent.touches.length < 2 && initialDistanceRef.current > 0) {
+        const dx = evt.nativeEvent.changedTouches[0].pageX - evt.nativeEvent.touches[0]?.pageX ?? 0
+        const dy = evt.nativeEvent.changedTouches[0].pageY - evt.nativeEvent.touches[0]?.pageY ?? 0
+        const distance = Math.sqrt(dx * dx + dy * dy)
+        const scale = distance / initialDistanceRef.current
+        let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
+        newSize = Math.max(100, Math.min(newSize, 300))
         if (settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize) {
           updateSetting({ 'playDetail.vertical.style.lrcFontSize': newSize })
         }
       }
-    },
-    onPanResponderRelease: () => {
       initialDistanceRef.current = 0
     },
     onPanResponderTerminate: () => {
@@ -283,19 +286,9 @@ export default () => {
         }
         offset += (listLayoutInfoRef.current.lineHeights[line] ?? 0) / 2
         const targetOffset = offset - scrollInfoRef.current.layoutMeasurement.height * 0.42
-        // 根据滚动距离动态计算动画时长：距离越远时间越长
-        const distance = Math.abs(targetOffset - scrollInfoRef.current.contentOffset.y)
-        const duration = Math.min(Math.max(distance * 0.5, 120), 300)
+        // 用原生动画滚动替代 setTimeout 轮询，减少 JS 线程开销
         try {
-          scrollCancelRef.current = scrollTo(
-            flatListRef.current,
-            scrollInfoRef.current,
-            targetOffset,
-            duration,
-            () => {
-              scrollCancelRef.current = null
-            }
-          )
+          flatListRef.current.scrollToOffset({ offset: targetOffset, animated: true })
         } catch { }
       } else {
         if (scrollCancelRef.current) {

@@ -97,13 +97,18 @@ export interface AnimatedColorTextProps extends _AnimatedTextProps {
    * 字体透明度
    */
   opacity?: number
+  /**
+   * 是否启用颜色/透明度过渡动画。非播放行传 false 跳过动画，减少 JS 线程开销。
+   */
+  animate?: boolean
 }
-export const AnimatedColorText = ({ style, size = 15, opacity: _opacity, color: _color, children, ...props }: AnimatedColorTextProps) => {
+export const AnimatedColorText = ({ style, size = 15, opacity: _opacity, color: _color, animate = true, children, ...props }: AnimatedColorTextProps) => {
   const theme = useTheme()
   const textShadow = useTextShadow()
 
-  const [color] = useAnimateColor(_color ?? theme['c-font'])
-  const [opacity] = useAnimateNumber(_opacity ?? 1, DEFAULT_DURATION, false)
+  // 始终调用两个 hooks（React 规则要求 hooks 数量恒定），通过 enabled 参数控制是否动画
+  const [animColor] = useAnimateColor(_color ?? theme['c-font'], animate)
+  const [animOpacity] = useAnimateNumber(_opacity ?? 1, DEFAULT_DURATION, false, animate)
 
   style = StyleSheet.compose(textShadow ? {
     // fontFamily: 'System',
@@ -111,13 +116,13 @@ export const AnimatedColorText = ({ style, size = 15, opacity: _opacity, color: 
     textShadowOffset: { width: 0.2, height: 0.2 },
     textShadowRadius: 2,
     fontSize: setSpText(size),
-    color: color as unknown as ColorValue,
-    opacity,
+    color: animColor as unknown as ColorValue,
+    opacity: animOpacity,
   } : {
     // fontFamily: 'System',
     fontSize: setSpText(size),
-    color: color as unknown as ColorValue,
-    opacity,
+    color: animColor as unknown as ColorValue,
+    opacity: animOpacity,
   }, style as TextStyle)
 
   return <Animated.Text style={style} {...props}>{children}</Animated.Text>

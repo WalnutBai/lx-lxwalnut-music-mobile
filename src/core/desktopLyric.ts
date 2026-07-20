@@ -70,11 +70,12 @@ export const showDesktopLyric = async () => {
   let lrc = playerState.musicInfo.lrc ?? ''
   let tlrc = playerState.musicInfo.tlrc ?? ''
   let rlrc = playerState.musicInfo.rlrc ?? ''
+  let lxlrc = playerState.musicInfo.lxlrc ?? ''
   if (setting['player.isS2t']) {
     lrc = tranditionalize(lrc)
     tlrc = tranditionalize(tlrc)
   }
-  await setLyric(lrc, tlrc, rlrc)
+  await setLyric(lrc, tlrc, rlrc, lxlrc)
   if (playerState.isPlay && !global.lx.gettingUrlId) {
     void getPosition().then((position) => {
       void play(position * 1000)
@@ -131,11 +132,12 @@ export const showRemoteLyric = async (isSend: boolean) => {
     let lrc = playerState.musicInfo.lrc ?? ''
     let tlrc = playerState.musicInfo.tlrc ?? ''
     let rlrc = playerState.musicInfo.rlrc ?? ''
+    let lxlrc = playerState.musicInfo.lxlrc ?? ''
     if (settingState.setting['player.isS2t']) {
       lrc = tranditionalize(lrc)
       tlrc = tranditionalize(tlrc)
     }
-    await setLyric(lrc, tlrc, rlrc)
+    await setLyric(lrc, tlrc, rlrc, lxlrc)
     if (playerState.isPlay && !global.lx.gettingUrlId) {
       void getPosition().then((position) => {
         void play(position * 1000)

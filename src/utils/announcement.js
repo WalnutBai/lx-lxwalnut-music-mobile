@@ -15,7 +15,7 @@ const TEST_MODE =false
 // ===== 内测版公告 =====
 // BETA_MODE = true: 显示内测版公告（硬编码内容，不联网）
 // BETA_MODE = false: 正常流程
-export const BETA_MODE = true
+export const BETA_MODE = false
 
 const betaAnnouncement = {
   announcementId: 'beta_260719',

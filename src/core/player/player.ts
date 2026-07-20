@@ -295,7 +295,6 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
-      console.log('[TX-QRC] player 设置歌词: lrc长度=', lyricInfo?.lyric?.length, 'lxlrc(逐字)长度=', lyricInfo?.lxlyric?.length, 'rlrc长度=', lyricInfo?.rlyric?.length)
       setMusicInfo({
         lrc: lyricInfo.lyric,
         tlrc: lyricInfo.tlyric,

@@ -995,14 +995,12 @@ export const handleGetOnlineLyricInfo = async ({
   let reqPromise
   try {
     // TODO: remove any type
-    console.log('[TX-QRC] handleGetOnlineLyricInfo 请求歌词, source=', musicInfo.source, 'songmid=', musicInfo.songmid)
     reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo)) as any).promise
   } catch (err) {
     reqPromise = Promise.reject(err)
   }
   return reqPromise
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
-      console.log('[TX-QRC] 歌词返回: lyric长度=', lyricInfo?.lyric?.length, 'lxlyric(逐字)长度=', lyricInfo?.lxlyric?.length, 'tlyric长度=', lyricInfo?.tlyric?.length, '有时间标签=', existTimeExp.test(lyricInfo.lyric || ''))
       return existTimeExp.test(lyricInfo.lyric)
         ? {
             musicInfo,

@@ -125,9 +125,10 @@ export const pause = async (): Promise<void> => {
 export const setLyric = async (
   lyric: string,
   translation: string,
-  romalrc: string
+  romalrc: string,
+  wordLyric?: string
 ): Promise<void> => {
-  return LyricModule.setLyric(lyric, translation || '', romalrc || '')
+  return LyricModule.setLyric(lyric, translation || '', romalrc || '', wordLyric || '')
 }
 
 export const setPlaybackRate = async (rate: number): Promise<void> => {

@@ -33,7 +33,7 @@ export const init = async () => {
  */
 const handleSetLyric = async (lyric: string, translation = '', romalrc = '', wordLyric?: string) => {
   lrcSetLyric(lyric, translation, romalrc, wordLyric)
-  await setDesktopLyric(lyric, translation, romalrc)
+  await setDesktopLyric(lyric, translation, romalrc, wordLyric)
 }
 
 /**

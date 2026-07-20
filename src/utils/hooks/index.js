@@ -5,7 +5,6 @@ export { default as useHorizontalMode } from './useHorizontalMode'
 export { default as useDeviceOrientation } from './useDeviceOrientation'
 
 // export { default as usePlayTime } from './usePlayTime'
-export { default as useAssertApiSupport } from './useAssertApiSupport'
 export { useDrag } from './useDrag'
 export { useUnmounted } from './useUnmounted'
 export { markCookieExpired, showCookieExpiredToast } from './useCookieGuard'

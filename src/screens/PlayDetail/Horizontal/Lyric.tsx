@@ -47,9 +47,6 @@ const LrcLine = memo(
     }, [isActive, theme])
 
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-    useEffect(() => {
-      console.log('[WORD-LYRIC] (横屏) 逐字歌词开关 =', isWordLyricEnabled)
-    }, [isWordLyricEnabled])
     const wordLines = useLrcWordSet()
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = theme['c-350']
@@ -93,6 +90,7 @@ const LrcLine = memo(
               color={colors[0]}
               opacity={colors[2]}
               size={size}
+              animate={isActive}
             >
               {line.text}
             </AnimatedColorText>
@@ -103,7 +101,7 @@ const LrcLine = memo(
                 <LyricWord
                   key={index}
                   text={lrc}
-                  words={null}
+                  words={wordLines[lineNum]}
                   lineTime={line.time}
                   total={mainLineTotal}
                   unplayedColor={theme['c-350']}
@@ -128,6 +126,7 @@ const LrcLine = memo(
                 color={colors[1]}
                 opacity={colors[2]}
                 size={size * 0.8}
+                animate={isActive}
               >
                 {lrc}
               </AnimatedColorText>
@@ -190,12 +189,21 @@ export default () => {
         let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
         newSize = Math.max(100, Math.min(newSize, 300))
 
+        // 手势过程中不写 store，避免每帧触发全组件树重渲染
+      }
+    },
+    onPanResponderRelease: (evt) => {
+      if (initialDistanceRef.current > 0) {
+        const dx = evt.nativeEvent.changedTouches[0].pageX - evt.nativeEvent.changedTouches[0].pageX
+        const dy = evt.nativeEvent.changedTouches[0].pageY - evt.nativeEvent.changedTouches[0].pageY
+        const distance = Math.sqrt(dx * dx + dy * dy)
+        const scale = distance / initialDistanceRef.current
+        let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
+        newSize = Math.max(100, Math.min(newSize, 300))
         if (settingState.setting['playDetail.horizontal.style.lrcFontSize'] !== newSize) {
           updateSetting({ 'playDetail.horizontal.style.lrcFontSize': newSize })
         }
       }
-    },
-    onPanResponderRelease: () => {
       initialDistanceRef.current = 0
     },
     onPanResponderTerminate: () => {

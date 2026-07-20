@@ -15,7 +15,6 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
   const wordLines = useLrcWordSet();
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric');
   useEffect(() => {
-    console.log('[WORD-LYRIC] (迷你) 逐字歌词开关 =', isWordLyricEnabled)
   }, [isWordLyricEnabled]);
   const textAlign = useSettingValue('playDetail.style.miniLyricAlign');
   const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize');
