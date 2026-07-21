@@ -289,6 +289,11 @@ declare global {
       'player.isEnableWordByWordLyric': boolean
 
       /**
+       * 是否恢复原版播放器样式（仅保留暂停/下一首按钮，进度条可滑动并内置于播放条）
+       */
+      'player.isOldPlayerStyle': boolean
+
+      /**
        * 是否启用自动切换音源（播放失败时自动尝试其他音源）
        */
       'player.enableAutoToggleSource': boolean

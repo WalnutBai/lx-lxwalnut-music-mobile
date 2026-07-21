@@ -27,6 +27,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
   const picOpacity = useSettingValue('theme.picOpacity')
   const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
   const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
+  const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
 
   const handleLongPress = useCallback(() => {
     longPressedRef.current = true
@@ -99,29 +100,48 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
 
   const playerComponent = useMemo(
     () => {
-      return (
-        <View style={styles.wrapper}>
-          <View style={[styles.container, { backgroundColor: `rgba(255, 255, 255, ${bottomPlayerBgOpacity / 100})` }]} {...panResponder.panHandlers}>
-            <MiniProgressBar />
-
-            <TouchableOpacity style={styles.left} onPress={handleNavigate} onLongPress={handleLongPress} activeOpacity={0.8}>
-              <Pic isHome={isHome} />
-              <View style={styles.center}>
-                <Title isHome={isHome} />
-                <PlayInfo isHome={isHome} />
-              </View>
-            </TouchableOpacity>
-            <View style={styles.right}>
-              <ControlBtn />
+      const content = (
+        <>
+          <TouchableOpacity style={styles.left} onPress={handleNavigate} onLongPress={handleLongPress} activeOpacity={0.8}>
+            <Pic isHome={isHome} />
+            <View style={styles.center}>
+              <Title isHome={isHome} />
+              <PlayInfo isHome={isHome} />
+            </View>
+          </TouchableOpacity>
+          <View style={styles.right}>
+            <ControlBtn />
+            {isOldPlayerStyle ? null : (
               <TouchableOpacity style={styles.menuBtn} onPress={handleShowPlaylist}>
                 <Icon name="menu" color={theme['c-button-font']} size={22} />
               </TouchableOpacity>
-            </View>
+            )}
+          </View>
+        </>
+      )
+
+      return (
+        <View style={styles.wrapper}>
+          <View
+            style={[
+              isOldPlayerStyle ? styles.oldContainer : styles.container,
+              { backgroundColor: `rgba(255, 255, 255, ${bottomPlayerBgOpacity / 100})` },
+            ]}
+            {...panResponder.panHandlers}
+          >
+            {isOldPlayerStyle ? (
+              <View style={styles.oldTopRow}>{content}</View>
+            ) : (
+              <>
+                <MiniProgressBar />
+                {content}
+              </>
+            )}
           </View>
         </View>
       )
     },
-    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity],
+    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity, isOldPlayerStyle],
   )
 
   return (
@@ -191,4 +211,27 @@ const styles = createStyle({
   //   flexGrow: 0,
   //   flexShrink: 0,
   // },
+  oldContainer: {
+    width: '100%',
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 12,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+    shadowColor: 'rgba(0, 0, 0, 0.15)',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    overflow: 'hidden',
+  },
+  oldTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+  },
 })

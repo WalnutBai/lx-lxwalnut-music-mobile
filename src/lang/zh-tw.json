@@ -303,6 +303,8 @@
   "setting_basic_share_type": "分享方式",
   "setting_basic_share_type_clipboard": "複製到剪貼簿",
   "setting_basic_share_type_system": "使用系統分享",
+  "setting_basic_restore_old_player_style": "恢復原版底部播放器樣式",
+  "setting_basic_restore_old_player_style_tip": "開啟後底部播放器切換為原版樣式：僅保留暫停與下一首按鈕，進度條改為可滑動並內置於播放條內。",
   "setting_basic_show_animation": "顯示動畫效果",
   "setting_basic_show_back_btn": "顯示返回桌面按鈕",
   "setting_basic_show_exit_btn": "顯示退出應用按鈕",

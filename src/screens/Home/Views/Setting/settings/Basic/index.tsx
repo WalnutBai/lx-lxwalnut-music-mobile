@@ -7,6 +7,7 @@ import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsEnableSlideSwitchSong from './IsEnableSlideSwitchSong'
 import IsEnableWordByWordLyric from './IsEnableWordByWordLyric'
+import IsOldPlayerStyle from './IsOldPlayerStyle'
 import IsPlayDetailNewUI from './IsPlayDetailNewUI'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsAutoHidePlayBar from './IsAutoHidePlayBar'
@@ -26,15 +27,16 @@ export default memo(() => {
 
   return (
     <Section title={t('setting_basic')} sectionId="setting_basic">
-      <IsStartupAutoPlay />
-      <IsEnableSlideSwitchSong />
       <IsEnableWordByWordLyric />
-      <IsPlayDetailNewUI />
+      <IsEnableSlideSwitchSong />
       <IsNewListUI />
       <IsShowMyListSubMenu />
-      <IsHomePageScroll />
+      <IsPlayDetailNewUI />
+      <IsStartupAutoPlay />
       <IsUseSystemFileSelector />
       <IsAlwaysKeepStatusbarHeight />
+      <IsHomePageScroll />
+      <IsOldPlayerStyle />
       <LandscapeMode />
       <DrawerLayoutPosition />
       <NavMenu />

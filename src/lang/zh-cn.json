@@ -352,6 +352,8 @@
   "setting_basic_slide_switch_song_tip": "使用说明：\n1. 在封面区域内上下滑动可切换歌曲\n2. 在屏幕下方 1/5 的播放控件区域也可滑动切换\n3. 上滑切换下一首，下滑切换上一首\n4. 开启后，实用性 +50%，误触率 +200%",
   "setting_basic_word_by_word_lyric": "逐字歌词",
   "setting_basic_word_by_word_lyric_tip": "开启后，支持逐字数据的歌曲将随演唱进度逐字高亮，适配正常歌词、迷你歌词、横竖屏及新旧界面。",
+  "setting_basic_restore_old_player_style": "恢复原版底部播放器样式",
+  "setting_basic_restore_old_player_style_tip": "开启后底部播放器切换为原版样式：仅保留暂停与下一首按钮，进度条改为可滑动并内置于播放条内。",
   "setting_basic_play_detail_new_ui": "播放详情页新UI",
   "setting_basic_theme": "主题颜色",
   "setting_basic_theme_auto_theme": "跟随系统亮、暗模式切换主题",
