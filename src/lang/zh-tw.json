@@ -353,6 +353,7 @@
   "setting_basic_theme_landscape_stretch": "橫屏界面拉伸",
   "setting_basic_theme_font_shadow": "啟用字體陰影",
   "setting_basic_theme_hide_bg_dark": "隱藏黑色主題背景",
+  "setting_basic_theme_bottom_player_bg_opacity": "底層播放器背景不透明度",
   "setting_basic_theme_more_btn_show": "更多主題",
   "setting_basic_use_system_file_selector": "使用系統檔案選擇器",
   "setting_basic_use_system_file_selector_tip": "啟用該選項後，匯入備份檔案、自訂源等操作將不需要申請儲存權限，但可能在某些系統上不可用。\n\n若啟用該選項後無法匯入檔案，則可關閉該選項，回退到軟體內建檔案選擇器。",

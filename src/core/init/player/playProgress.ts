@@ -88,7 +88,7 @@ export default () => {
     clearUpdateTimeout()
     updateTimeout = BackgroundTimer.setInterval(() => {
       getCurrentTime()
-    }, 1000 / settingState.setting['player.playbackRate'])
+    }, 200 / settingState.setting['player.playbackRate'])
     getCurrentTime()
   }
 

@@ -149,6 +149,11 @@ declare global {
       'theme.sectionOpacity': number
 
       /**
+       * 底层播放器（迷你播放条）背景不透明度
+       */
+      'theme.bottomPlayerBgOpacity': number
+
+      /**
        * 我的列表新UI
        */
       'list.isNewListUI': boolean

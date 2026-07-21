@@ -61,6 +61,10 @@ buck-out/
 # Bundle artifact
 *.jsbundle
 
+# Debug bundle artifacts (from `npm run build-test`)
+/index.android.bundle
+/res/
+
 # Ruby / CocoaPods
 /ios/Pods/
 /vendor/bundle/
@@ -82,3 +86,4 @@ android/gradle-local.properties
 
 # graphify knowledge graph output (local only, rebuild with `graphify update .`)
 graphify-out/
+lx-x.zip

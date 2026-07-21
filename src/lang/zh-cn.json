@@ -361,6 +361,7 @@
   "setting_basic_theme_landscape_stretch": "横屏界面拉伸",
   "setting_basic_theme_font_shadow": "启用字体阴影",
   "setting_basic_theme_hide_bg_dark": "隐藏黑色主题背景",
+  "setting_basic_theme_bottom_player_bg_opacity": "底层播放器背景不透明度",
   "setting_basic_theme_more_btn_show": "更多主题",
   "setting_basic_use_system_file_selector": "使用系统文件选择器",
   "setting_basic_use_system_file_selector_tip": "启用该选项后，导入备份文件、自定义源等操作将不需要申请存储权限，但可能在某些系统上不可用。\n\n若启用该选项后无法导入文件，则可关闭该选项，回退到软件内置文件选择器。",

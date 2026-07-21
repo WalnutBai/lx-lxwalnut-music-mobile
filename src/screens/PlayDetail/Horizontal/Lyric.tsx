@@ -95,34 +95,32 @@ const LrcLine = memo(
               {line.text}
             </AnimatedColorText>
           )}
-          {line.extendedLyrics.map((lrc, index) => {
-            if (isWordLyricEnabled && wordLines[lineNum]?.length) {
-              return (
-                <LyricWord
-                  key={index}
-                  text={lrc}
-                  words={wordLines[lineNum]}
-                  lineTime={line.time}
-                  total={mainLineTotal}
-                  unplayedColor={theme['c-350']}
-                  playedColor={colors[1]}
-                  isActive={isActive}
-                  size={size * 0.8}
-                  textAlign={textAlign}
-                  fontWeight={isActive ? 'bold' : 'normal'}
-                  lineHeight={lineHeight * 0.8}
-                />
-              )
-            }
-            return (
+          {line.extendedLyrics.map((lrc, index) => (
+            isWordLyricEnabled && wordLines[lineNum]?.length ? (
+              <LyricWord
+                key={index}
+                text={lrc}
+                words={wordLines[lineNum]}
+                lineTime={line.time}
+                total={mainLineTotal}
+                unplayedColor={theme['c-350']}
+                playedColor={colors[1]}
+                isActive={isActive}
+                size={size * 0.8}
+                textAlign={textAlign}
+                fontWeight={isActive ? 'bold' : 'normal'}
+                lineHeight={lineHeight * 0.8}
+              />
+            ) : (
               <AnimatedColorText
+                key={index}
                 style={{
                   ...styles.lineTranslationText,
                   textAlign,
                   lineHeight: lineHeight * 0.8,
+                  fontWeight: isActive ? 'bold' : 'normal',
                 }}
                 textBreakStrategy="simple"
-                key={index}
                 color={colors[1]}
                 opacity={colors[2]}
                 size={size * 0.8}
@@ -131,7 +129,7 @@ const LrcLine = memo(
                 {lrc}
               </AnimatedColorText>
             )
-          })}
+          ))}
         </View>
       </TouchableOpacity>
     )
@@ -400,9 +398,9 @@ export default () => {
     handleScrollToActive(index);
   }, [isShowLyricProgressSetting, lyricLines]);
 
-  const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+  const renderItem: FlatListType['renderItem'] = useCallback(({ item, index }) => {
     return <LrcLine line={item} lineNum={index} activeLine={line} onLayout={handleLineLayout} onPress={handleLinePress} />;
-  }
+  }, [line, handleLineLayout, handleLinePress]);
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
   const spaceComponent = useMemo(
@@ -438,8 +436,6 @@ export default () => {
 const styles = createStyle({
   container: {
     flex: 1,
-    paddingLeft: 20,
-    paddingRight: 20,
   },
   space: {
     paddingTop: '100%',
@@ -447,6 +443,8 @@ const styles = createStyle({
   line: {
     paddingTop: 10,
     paddingBottom: 10,
+    paddingLeft: 20,
+    paddingRight: 20,
   },
   lineText: {
     textAlign: 'center',

@@ -13,6 +13,7 @@ import CustomBg from './Theme/CustomBg'
 import PicOpacity from './Theme/PicOpacity'
 import SectionOpacity from './Theme/SectionOpacity'
 import SubContainerOpacity from './Theme/SubContainerOpacity'
+import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 
 export default memo(() => {
   const t = useI18n()
@@ -30,6 +31,7 @@ export default memo(() => {
       <Blur />
       <SectionOpacity />
       <SubContainerOpacity />
+      <BottomPlayerOpacity />
       <IsFontShadow />
     </Section>
   )

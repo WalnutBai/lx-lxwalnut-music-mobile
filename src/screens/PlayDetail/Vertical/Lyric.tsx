@@ -8,7 +8,6 @@ import {
   type NativeScrollEvent, TouchableOpacity,
   PanResponder,
 } from 'react-native'
-// import { useLayout } from '@/utils/hooks'
 import { type Line, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
@@ -20,49 +19,8 @@ import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import { useWindowSize } from '@/utils/hooks'
-// import { screenkeepAwake } from '@/utils/nativeModules/utils'
-// import { log } from '@/utils/log'
-// import { toast } from '@/utils/tools'
 
 type FlatListType = FlatListProps<Line>
-
-// const useLock = () => {
-//   const showCommentRef = useRef(false)
-
-//   useEffect(() => {
-//     let appstateListener = AppState.addEventListener('change', (state) => {
-//       switch (state) {
-//         case 'active':
-//           if (showLyricRef.current && !showCommentRef.current) screenkeepAwake()
-//           break
-//         case 'background':
-//           screenUnkeepAwake()
-//           break
-//       }
-//     })
-//     return () => {
-//       appstateListener.remove()
-//     }
-//   }, [])
-//   useEffect(() => {
-//     let listener: ReturnType<typeof onNavigationComponentDidDisappearEvent>
-//     showCommentRef.current = !!componentIds.comment
-//     if (showCommentRef.current) {
-//       if (showLyricRef.current) screenUnkeepAwake()
-//       listener = onNavigationComponentDidDisappearEvent(componentIds.comment as string, () => {
-//         if (showLyricRef.current && AppState.currentState == 'active') screenkeepAwake()
-//       })
-//     }
-
-//     const rm = global.state_event.on('componentIdsUpdated', (ids) => {
-
-//     })
-
-//     return () => {
-//       if (listener) listener.remove()
-//     }
-//   }, [])
-// }
 
 interface LineProps {
   line: Line
@@ -78,10 +36,9 @@ const LrcLine = memo(
     const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize')
     const textAlign = useSettingValue('playDetail.style.align')
     const isActive = activeLine == lineNum
-    const isPlayed = lineNum < activeLine
     const size = lrcFontSize / 10
     // 当前播放行放大字号 + 加粗，行高跟随实际显示字号计算
-    const displaySize = isActive ? size + 1 : size
+    const displaySize = isActive ? size + 0.5 : size
     const lineHeight = setSpText(displaySize) * 1.3
 
     const colors = useMemo(() => {
@@ -144,44 +101,41 @@ const LrcLine = memo(
                 {line.text}
               </AnimatedColorText>
             )}
-          {line.extendedLyrics.map((lrc, index) => {
-            if (isWordLyricEnabled && wordLines[lineNum]?.length) {
-              return (
-                <LyricWord
-                  key={index}
-                  text={lrc}
-                  words={wordLines[lineNum]}
-                  lineTime={line.time}
-                  total={mainLineTotal}
-                  unplayedColor={theme['c-450']}
-                  playedColor={colors[1]}
-                  isActive={isActive}
-                  size={isActive ? size * 0.8 + 2 : size * 0.8}
-                  textAlign={textAlign}
-                  fontWeight={isActive ? '700' : '400'}
-                  lineHeight={lineHeight * 0.8}
-                />
-              )
-            }
-            return (
+          {line.extendedLyrics.map((lrc, index) => (
+            isWordLyricEnabled && wordLines[lineNum]?.length ? (
+              <LyricWord
+                key={index}
+                text={lrc}
+                words={wordLines[lineNum]}
+                lineTime={line.time}
+                total={mainLineTotal}
+                unplayedColor={theme['c-450']}
+                playedColor={colors[1]}
+                isActive={isActive}
+                size={size * 0.8}
+                textAlign={textAlign}
+                fontWeight={isActive ? '700' : '400'}
+                lineHeight={lineHeight * 0.8}
+              />
+            ) : (
               <AnimatedColorText
+                key={index}
                 style={{
                   ...styles.lineTranslationText,
                   textAlign,
                   lineHeight: lineHeight * 0.8,
-                  ...(isSmallWindow && { paddingTop: 2 }),
+                  fontWeight: isActive ? '700' : '400',
                 }}
                 textBreakStrategy="simple"
-                key={index}
                 color={colors[1]}
                 opacity={colors[2]}
-                size={isActive ? size * 0.8 + 2 : size * 0.8}
+                size={size * 0.8}
                 animate={isActive}
               >
                 {lrc}
               </AnimatedColorText>
             )
-          })}
+          ))}
         </View>
       </TouchableOpacity>
     )
@@ -263,19 +217,6 @@ export default () => {
     }
   }), [])
 
-  // useLock()
-  // const [imgUrl, setImgUrl] = useState(null)
-  // const theme = useGetter('common', 'theme')
-  // const { onLayout, ...layout } = useLayout()
-
-  // useEffect(() => {
-  //   const url = playMusicInfo ? playMusicInfo.musicInfo.img : null
-  //   if (imgUrl == url) return
-  //   setImgUrl(url)
-  //
-  // }, [playMusicInfo])
-
-  // const imgWidth = useMemo(() => layout.width * 0.75, [layout.width])
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
     if (flatListRef.current) {
@@ -308,13 +249,9 @@ export default () => {
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollInfoRef.current = nativeEvent
-    // if (isPauseScrollRef.current) {
-    //   playLineRef.current?.updateScrollInfo(nativeEvent)
-    // }
   }
   const handleScrollBeginDrag = () => {
     isPauseScrollRef.current = true
-    // playLineRef.current?.setVisible(true)
     if (delayScrollTimeout.current) {
       clearTimeout(delayScrollTimeout.current)
       delayScrollTimeout.current = null
@@ -333,7 +270,6 @@ export default () => {
     if (!isPauseScrollRef.current) return
     if (scrollTimoutRef.current) clearTimeout(scrollTimoutRef.current)
     scrollTimoutRef.current = setTimeout(() => {
-      // playLineRef.current?.setVisible(false)
       scrollTimoutRef.current = null
       isPauseScrollRef.current = false
       if (!playerState.isPlay) return
@@ -355,7 +291,6 @@ export default () => {
   }, [])
 
   useEffect(() => {
-    // linesRef.current = lyricLines
     listLayoutInfoRef.current.lineHeights = []
     lineRef.current.prevLine = 0
     lineRef.current.line = 0
@@ -365,7 +300,6 @@ export default () => {
       animated: false,
     })
     if (!lyricLines.length) return
-    // playLineRef.current?.updateLyricLines(lyricLines)
     requestAnimationFrame(() => {
       if (isFirstSetLrc.current) {
         isFirstSetLrc.current = false
@@ -396,13 +330,6 @@ export default () => {
     handleScrollToActive()
   }, [line])
 
-  // useEffect(() => {
-  //   requestAnimationFrame(() => {
-  //     playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
-  //     playLineRef.current?.updateLyricLines(lyricLines)
-  //   })
-  // }, [isShowLyricProgressSetting])
-
   const handleScrollToIndexFailed: FlatListType['onScrollToIndexFailed'] = (info) => {
     void wait().then(() => {
       handleScrollToActive(info.index)
@@ -411,18 +338,11 @@ export default () => {
 
   const handleLineLayout = useCallback<LineProps['onLayout']>((lineNum, height) => {
     listLayoutInfoRef.current.lineHeights[lineNum] = height
-    // playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
   }, [])
 
   const handleSpaceLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     listLayoutInfoRef.current.spaceHeight = nativeEvent.layout.height
-    // playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
   }, [])
-
-  // const handlePlayLine = useCallback((time: number) => {
-  //   playLineRef.current?.setVisible(false)
-  //   global.app_event.setProgress(time)
-  // }, [])
 
   const handleLinePress = useCallback((index: number) => {
     if (!isShowLyricProgressSetting) return;
@@ -442,9 +362,9 @@ export default () => {
     handleScrollToActive(index);
   }, [isShowLyricProgressSetting, lyricLines]);
 
-  const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+  const renderItem: FlatListType['renderItem'] = useCallback(({ item, index }) => {
     return <LrcLine line={item} lineNum={index} activeLine={line} onLayout={handleLineLayout} onPress={handleLinePress} isSmallWindow={isSmallWindow} />;
-  };
+  }, [line, handleLineLayout, handleLinePress, isSmallWindow]);
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
   const spaceComponent = useMemo(
@@ -453,7 +373,7 @@ export default () => {
   )
 
   return (
-    <View style={[styles.container, isSmallWindow && { paddingLeft: 12, paddingRight: 12 }]} {...panResponder.panHandlers}>
+    <View style={styles.container} {...panResponder.panHandlers}>
       <FlatList
         data={lyricLines}
         renderItem={renderItem}
@@ -478,8 +398,6 @@ export default () => {
 const styles = createStyle({
   container: {
     flex: 1,
-    paddingLeft: 20,
-    paddingRight: 20,
   },
   space: {
     paddingTop: '100%',
@@ -487,21 +405,14 @@ const styles = createStyle({
   line: {
     paddingTop: 10,
     paddingBottom: 10,
-    // opacity: 0,
+    paddingLeft: 20,
+    paddingRight: 20,
   },
   lineText: {
     textAlign: 'center',
-    // fontSize: 16,
-    // lineHeight: 20,
-    // paddingTop: 5,
-    // paddingBottom: 5,
-    // opacity: 0,
   },
   lineTranslationText: {
     textAlign: 'center',
-    // fontSize: 13,
-    // lineHeight: 17,
     paddingTop: 5,
-    // paddingBottom: 5,
   },
 })

@@ -25,6 +25,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   const picOpacity = useSettingValue('theme.picOpacity')
+  const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
   const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
 
   const handleLongPress = useCallback(() => {
@@ -100,7 +101,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
     () => {
       return (
         <View style={styles.wrapper}>
-          <View style={styles.container} {...panResponder.panHandlers}>
+          <View style={[styles.container, { backgroundColor: `rgba(255, 255, 255, ${bottomPlayerBgOpacity / 100})` }]} {...panResponder.panHandlers}>
             <MiniProgressBar />
 
             <TouchableOpacity style={styles.left} onPress={handleNavigate} onLongPress={handleLongPress} activeOpacity={0.8}>
@@ -120,7 +121,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
         </View>
       )
     },
-    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition],
+    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity],
   )
 
   return (

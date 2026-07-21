@@ -107,7 +107,7 @@ const defaultSetting: LX.AppSetting = {
   'player.isS2t': false,
   'player.isShowBluetoothLyric': false,
   'player.isEnableSlideSwitchSong': false,
-  'player.isEnableWordByWordLyric': true,
+  'player.isEnableWordByWordLyric': false,
   'player.enableAutoToggleSource': false,
   'player.toggleSourceMaxRetry': 3,
   'player.enableFailureStrategy': false,
@@ -211,6 +211,7 @@ const defaultSetting: LX.AppSetting = {
   'theme.picOpacity': 76,
   'theme.sectionOpacity': 50,
   'theme.subContainerOpacity': 50,
+  'theme.bottomPlayerBgOpacity': 35,
 }
 
 if (new Date().getMonth() < 2) {
