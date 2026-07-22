@@ -42,24 +42,18 @@ const LineWord = memo(({
   const topRef = useRef<View>(null)
   const entryIdRef = useRef(`${lineTime}-${Math.random().toString(36).slice(2, 8)}`)
   const [textWidth, setTextWidth] = useState(0)
-  const containerWidthRef = useRef(0)
 
-  const handleContainerLayout = (e: LayoutChangeEvent) => {
-    containerWidthRef.current = e.nativeEvent.layout.width
-  }
+  // 容器用 alignSelf 对齐，让 onLayout 返回文字实际宽度而非容器宽度。
+  // 居中 → center, 居右 → flex-end, 居左 → flex-start（默认）
+  const containerAlign = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
 
   const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width
     if (w <= 0) return
-    const rawTextLeft = textAlign === 'center'
-      ? (containerWidthRef.current - w) / 2
-      : textAlign === 'right'
-        ? containerWidthRef.current - w
-        : 0
-    const textLeft = Math.max(0, rawTextLeft)
-    lyricAnimDriver.updateLayout(entryIdRef.current, w, textLeft)
+    // 容器已通过 alignSelf 对齐到文字位置，textLeft 恒为 0
+    lyricAnimDriver.updateLayout(entryIdRef.current, w, 0)
     setTextWidth((prev) => (Math.abs(prev - w) > 0.5 ? w : prev))
-  }, [textAlign])
+  }, [])
 
   // 注册/注销到全局 driver
   useEffect(() => {
@@ -69,15 +63,10 @@ const LineWord = memo(({
     }
     lyricAnimDriver.register(entryIdRef.current, topRef, lineTime, total)
     if (textWidth > 0) {
-      const rawTextLeft = textAlign === 'center'
-        ? (containerWidthRef.current - textWidth) / 2
-        : textAlign === 'right'
-          ? containerWidthRef.current - textWidth
-          : 0
-      lyricAnimDriver.updateLayout(entryIdRef.current, textWidth, Math.max(0, rawTextLeft))
+      lyricAnimDriver.updateLayout(entryIdRef.current, textWidth, 0)
     }
     return () => { lyricAnimDriver.unregister(entryIdRef.current) }
-  }, [isActive, lineTime, total, textAlign])
+  }, [isActive, lineTime, total])
 
   useEffect(() => {
     lyricAnimDriver.updateParams(entryIdRef.current, lineTime, total)
@@ -87,7 +76,14 @@ const LineWord = memo(({
   const ellipsis = numberOfLines === 1 ? (clipMode ? 'clip' : undefined) : undefined
 
   return (
-    <View style={{ position: 'relative' }} onLayout={handleContainerLayout}>
+    <View style={{ position: 'relative', alignSelf: containerAlign }}>
+      {/* [DEBUG-RED] 红块：文字内容宽区域，left=0 因容器已 alignSelf 对齐 */}
+      {textWidth > 0 && (
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: textWidth, backgroundColor: 'rgba(255,0,0,0.30)' }}
+        />
+      )}
       <Text
         size={size}
         color={unplayedColor}
@@ -96,10 +92,11 @@ const LineWord = memo(({
         ellipsizeMode={ellipsis}
         onLayout={handleTextLayout}
       >{text}</Text>
+      {/* [DEBUG-GREEN] 绿块：已播遮罩层，位置由 driver 控制 */}
       <View
         ref={topRef}
         pointerEvents="none"
-        style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden' }}
+        style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden', backgroundColor: 'rgba(0,255,0,0.30)' }}
       >
         <Text
           size={size}
