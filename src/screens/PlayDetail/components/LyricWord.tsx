@@ -89,7 +89,7 @@ const LineWord = memo(({
       <Text
         size={size}
         color={unplayedColor}
-        style={sharedStyle}
+        style={[sharedStyle, textWidth ? { width: textWidth } : null]}
         numberOfLines={numberOfLines}
         ellipsizeMode={ellipsis}
         onLayout={handleTextLayout}
