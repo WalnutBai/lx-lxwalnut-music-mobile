@@ -52,7 +52,6 @@ const LineWord = memo(({
   const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width
     if (w <= 0) return
-    // 容器已通过 alignSelf 对齐到文字位置，textLeft 恒为 0
     lyricAnimDriver.updateLayout(entryIdRef.current, w, 0)
     setTextWidth((prev) => (Math.abs(prev - w) > 0.5 ? w : prev))
   }, [])
@@ -89,7 +88,7 @@ const LineWord = memo(({
       <Text
         size={size}
         color={unplayedColor}
-        style={[sharedStyle, textWidth ? { width: textWidth } : null]}
+        style={sharedStyle}
         numberOfLines={numberOfLines}
         ellipsizeMode={ellipsis}
         onLayout={handleTextLayout}
@@ -152,7 +151,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     let cursor = 0
     const lines = e.nativeEvent.lines.map((line) => {
       const t = line.text
-      const item = { text: t, start: cursor, end: cursor + t.length }
+      const item = { text: t, start: cursor, end: cursor + t.length, width: line.width }
       cursor += t.length
       return item
     })
@@ -232,6 +231,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           numberOfLines={1}
+          clipMode={true}
           isActive={isActive}
         />
       </View>

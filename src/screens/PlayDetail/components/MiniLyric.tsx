@@ -1,5 +1,5 @@
-import { memo, useMemo, useEffect } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { memo, useMemo, useEffect, useRef } from 'react';
+import { TouchableOpacity, View, Animated } from 'react-native';
 import { useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric';
 import { createStyle } from '@/utils/tools';
 import { useTheme } from '@/store/theme/hook';
@@ -18,6 +18,16 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
   }, [isWordLyricEnabled]);
   const textAlign = useSettingValue('playDetail.style.miniLyricAlign');
   const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize');
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const prevLineRef = useRef(activeLine);
+
+  useEffect(() => {
+    if (prevLineRef.current !== activeLine) {
+      fadeAnim.setValue(0.3);
+      Animated.timing(fadeAnim, { toValue: 1, duration: 100, useNativeDriver: true }).start();
+      prevLineRef.current = activeLine;
+    }
+  }, [activeLine, fadeAnim]);
 
   const { currentLine, translationLine, lineTime, isWordLine, lineTotal } = useMemo(() => {
     if (activeLine < 0 || lyricLines.length <= activeLine) {
@@ -45,6 +55,7 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
 
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={[styles.container, style]}>
+      <Animated.View style={{ opacity: fadeAnim }}>
       {currentLine ? (
         <>
           {isWordLine ? (
@@ -100,6 +111,7 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
           ...
         </Text>
       )}
+      </Animated.View>
     </TouchableOpacity>
   );
 };
@@ -109,7 +121,7 @@ const styles = createStyle({
     paddingVertical: 10,
     paddingLeft: 20,
     paddingRight: 20,
-    alignItems: 'stretch',
+    alignItems: 'flex-start',
   },
 });
 
