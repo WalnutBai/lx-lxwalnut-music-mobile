@@ -48,6 +48,7 @@ const LrcLine = memo(
 
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
     const wordLines = useLrcWordSet()
+    const hasWordData = isWordLyricEnabled && !!wordLines[lineNum]?.length
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = theme['c-350']
     // 翻译行无独立逐字时间戳，显式计算"原文逐字行总时长"，让翻译与原文逐字行同步开始/结束。
@@ -75,7 +76,7 @@ const LrcLine = memo(
               isActive={isActive}
               size={size}
               textAlign={textAlign}
-              fontWeight={isActive ? 'bold' : 'normal'}
+              fontWeight={isActive && !hasWordData ? 'bold' : 'normal'}
               lineHeight={lineHeight}
             />
           ) : (
@@ -84,7 +85,7 @@ const LrcLine = memo(
                 ...styles.lineText,
                 textAlign,
                 lineHeight,
-                fontWeight: isPlayed || isActive ? 'bold' : 'normal',
+                fontWeight: (isPlayed || isActive) && !hasWordData ? 'bold' : 'normal',
               }}
               textBreakStrategy="simple"
               color={colors[0]}
@@ -108,7 +109,7 @@ const LrcLine = memo(
                 isActive={isActive}
                 size={size * 0.8}
                 textAlign={textAlign}
-                fontWeight={isActive ? 'bold' : 'normal'}
+                fontWeight={isActive && !hasWordData ? 'bold' : 'normal'}
                 lineHeight={lineHeight * 0.8}
               />
             ) : (
@@ -118,7 +119,7 @@ const LrcLine = memo(
                   ...styles.lineTranslationText,
                   textAlign,
                   lineHeight: lineHeight * 0.8,
-                  fontWeight: isActive ? 'bold' : 'normal',
+                  fontWeight: isActive && !hasWordData ? 'bold' : 'normal',
                 }}
                 textBreakStrategy="simple"
                 color={colors[1]}

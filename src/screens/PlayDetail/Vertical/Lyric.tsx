@@ -37,8 +37,11 @@ const LrcLine = memo(
     const textAlign = useSettingValue('playDetail.style.align')
     const isActive = activeLine == lineNum
     const size = lrcFontSize / 10
-    // 当前播放行放大字号 + 加粗，行高跟随实际显示字号计算
-    const displaySize = isActive ? size + 0.5 : size
+    const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
+    const wordLines = useLrcWordSet()
+    const hasWordData = isWordLyricEnabled && !!wordLines[lineNum]?.length
+    // 当前播放行放大字号 + 加粗（逐字歌词模式下关闭，避免放大导致渲染异常）
+    const displaySize = isActive && !hasWordData ? size + 0.5 : size
     const lineHeight = setSpText(displaySize) * 1.3
 
     const colors = useMemo(() => {
@@ -46,9 +49,6 @@ const LrcLine = memo(
         ? ([theme.isDark ? theme['c-font'] : theme['c-primary-font-active'], theme['c-primary-alpha-200'], 1] as const)
         : ([theme['c-450'], theme['c-400'], 0.8] as const)
     }, [isActive, theme])
-
-    const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-    const wordLines = useLrcWordSet()
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = theme['c-450']
     // 翻译行没有独立逐字时间戳（LX 格式仅主歌词有）。为保证翻译与原文逐字行严格同步，
@@ -80,7 +80,7 @@ const LrcLine = memo(
                 isActive={isActive}
                 size={displaySize}
                 textAlign={textAlign}
-                fontWeight={isActive ? '700' : '400'}
+                fontWeight={isActive && !hasWordData ? '700' : '400'}
                 lineHeight={lineHeight}
               />
             )
@@ -90,7 +90,7 @@ const LrcLine = memo(
                   ...styles.lineText,
                   textAlign,
                   lineHeight,
-                  fontWeight: isActive ? '700' : '400',
+                  fontWeight: isActive && !hasWordData ? '700' : '400',
                 }}
                 textBreakStrategy="simple"
                 color={colors[0]}
@@ -114,7 +114,7 @@ const LrcLine = memo(
                 isActive={isActive}
                 size={size * 0.8}
                 textAlign={textAlign}
-                fontWeight={isActive ? '700' : '400'}
+                fontWeight={isActive && !hasWordData ? '700' : '400'}
                 lineHeight={lineHeight * 0.8}
               />
             ) : (
@@ -124,7 +124,7 @@ const LrcLine = memo(
                   ...styles.lineTranslationText,
                   textAlign,
                   lineHeight: lineHeight * 0.8,
-                  fontWeight: isActive ? '700' : '400',
+                  fontWeight: isActive && !hasWordData ? '700' : '400',
                 }}
                 textBreakStrategy="simple"
                 color={colors[1]}

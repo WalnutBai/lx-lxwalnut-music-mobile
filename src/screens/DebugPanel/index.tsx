@@ -109,6 +109,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [customAnnouncementId, setCustomAnnouncementId] = useState('')
   const [currentLocalId, setCurrentLocalId] = useState<string | null>(null)
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
+  const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.DEBUG_PANEL, componentId)
@@ -268,6 +269,22 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               onValueChange={handlePlayerDebugToggle}
               trackColor={{ false: '#767577', true: theme['c-primary'] }}
               thumbColor={playerDebugEnabled ? '#fff' : '#f4f3f4'}
+            />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>歌词调试</Text>
+          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+            <View style={styles.toggleInfo}>
+              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>逐字歌词调试</Text>
+              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>开启后在逐字歌词上显示红绿色块：红块=文字实际宽度，绿块=已播遮罩位置，用于调试 clip 遮罩对齐</Text>
+            </View>
+            <Switch
+              value={!!debugLyricOverlay}
+              onValueChange={(v) => updateSetting({ 'player.debugLyricOverlay': v })}
+              trackColor={{ false: '#767577', true: theme['c-primary'] }}
+              thumbColor={debugLyricOverlay ? '#fff' : '#f4f3f4'}
             />
           </View>
         </View>

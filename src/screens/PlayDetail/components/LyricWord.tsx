@@ -3,6 +3,7 @@ import { View, type LayoutChangeEvent, type TextLayoutEvent } from 'react-native
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import { type Word } from '@/plugins/lyric'
+import { useSettingValue } from '@/store/setting/hook'
 
 interface LyricWordProps {
   text: string
@@ -42,6 +43,7 @@ const LineWord = memo(({
   const topRef = useRef<View>(null)
   const entryIdRef = useRef(`${lineTime}-${Math.random().toString(36).slice(2, 8)}`)
   const [textWidth, setTextWidth] = useState(0)
+  const debugOverlay = !!useSettingValue('player.debugLyricOverlay')
 
   // 容器用 alignSelf 对齐，让 onLayout 返回文字实际宽度而非容器宽度。
   // 居中 → center, 居右 → flex-end, 居左 → flex-start（默认）
@@ -77,8 +79,8 @@ const LineWord = memo(({
 
   return (
     <View style={{ position: 'relative', alignSelf: containerAlign }}>
-      {/* [DEBUG-RED] 红块：文字内容宽区域，left=0 因容器已 alignSelf 对齐 */}
-      {textWidth > 0 && (
+      {/* [DEBUG-RED] 红块：文字内容宽区域 */}
+      {debugOverlay && textWidth > 0 && (
         <View
           pointerEvents="none"
           style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: textWidth, backgroundColor: 'rgba(255,0,0,0.30)' }}
@@ -92,11 +94,11 @@ const LineWord = memo(({
         ellipsizeMode={ellipsis}
         onLayout={handleTextLayout}
       >{text}</Text>
-      {/* [DEBUG-GREEN] 绿块：已播遮罩层，位置由 driver 控制 */}
+      {/* [DEBUG-GREEN] 绿块：已播遮罩层 */}
       <View
         ref={topRef}
         pointerEvents="none"
-        style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden', backgroundColor: 'rgba(0,255,0,0.30)' }}
+        style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden', backgroundColor: debugOverlay ? 'rgba(0,255,0,0.30)' : undefined }}
       >
         <Text
           size={size}

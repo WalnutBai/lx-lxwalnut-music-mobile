@@ -329,6 +329,11 @@ declare global {
       'player.debugInjectFakeUrl': boolean
 
       /**
+       * [调试] 逐字歌词渲染调试：开启后显示红绿色块辅助定位 clip 遮罩对齐问题
+       */
+      'player.debugLyricOverlay': boolean
+
+      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'
