@@ -17,7 +17,6 @@ import { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import { scrollTo } from '@/utils/scroll'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
 
@@ -233,19 +232,9 @@ export default () => {
         }
         offset += (listLayoutInfoRef.current.lineHeights[line] ?? 0) / 2
         const targetOffset = offset - scrollInfoRef.current.layoutMeasurement.height * 0.42
-        // 根据滚动距离动态计算动画时长：距离越远时间越长
-        const distance = Math.abs(targetOffset - scrollInfoRef.current.contentOffset.y)
-        const duration = Math.min(Math.max(distance * 0.5, 120), 300)
+        // 用原生动画滚动替代 setTimeout 轮询，减少 JS 线程开销
         try {
-          scrollCancelRef.current = scrollTo(
-            flatListRef.current,
-            scrollInfoRef.current,
-            targetOffset,
-            duration,
-            () => {
-              scrollCancelRef.current = null
-            }
-          )
+          flatListRef.current.scrollToOffset({ offset: targetOffset, animated: true })
         } catch { }
       } else {
         if (scrollCancelRef.current) {
