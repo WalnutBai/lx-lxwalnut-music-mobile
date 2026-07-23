@@ -80,6 +80,9 @@ export default memo(() => {
   const isLiked = musicInfo?.source === 'wy' ? isWyLiked : musicInfo?.source === 'tx' ? isTxLiked : musicInfo?.source === 'kg' ? isKgLiked : false
   const showLikeBtn = musicInfo?.source === 'wy' || musicInfo?.source === 'tx' || musicInfo?.source === 'kg'
 
+  const songNameColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+  const secondaryColor = theme.isDark ? theme['c-font-label'] : theme['c-primary-alpha-200']
+
   const handleSongNamePress = useCallback(() => {
     const songInfo = `${songName} - ${artistText}`
     clipboardWriteText(songInfo)
@@ -94,7 +97,7 @@ export default memo(() => {
             numberOfLines={1}
             size={28}
             bold
-            color={theme['c-font']}
+            color={songNameColor}
             style={styles.songName}
           >
             {songName}
@@ -102,7 +105,7 @@ export default memo(() => {
         </TouchableOpacity>
         {showLikeBtn && (
           <TouchableOpacity onPress={handleLikePress} activeOpacity={0.6} style={styles.heartBtn}>
-            <Icon name={isLiked ? 'love-filled' : 'love'} color={isLiked ? '#ff4d4f' : theme['c-font']} size={28} />
+            <Icon name={isLiked ? 'love-filled' : 'love'} color={isLiked ? '#ff4d4f' : songNameColor} size={28} />
           </TouchableOpacity>
         )}
       </View>
@@ -112,7 +115,7 @@ export default memo(() => {
           <View style={styles.artistRow}>
             {artists.map((artist, index) => (
               <TouchableOpacity key={artist.id || index} onPress={() => handleArtistPress(artist)}>
-                <Text numberOfLines={1} size={16} color={theme['c-font-secondary']}>
+                <Text numberOfLines={1} size={16} color={secondaryColor}>
                   {artist.name}
                   {index < artists.length - 1 ? '、' : ''}
                 </Text>
@@ -121,7 +124,7 @@ export default memo(() => {
           </View>
         ) : (
           <TouchableOpacity onPress={() => handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, musicInfo)}>
-            <Text numberOfLines={1} size={16} color={theme['c-font-secondary']}>
+            <Text numberOfLines={1} size={16} color={secondaryColor}>
               {artistText}
             </Text>
           </TouchableOpacity>
@@ -130,7 +133,7 @@ export default memo(() => {
 
       {albumName ? (
         <TouchableOpacity onPress={handleAlbumPress} disabled={musicInfo?.source !== 'wy' && musicInfo?.source !== 'tx' && musicInfo?.source !== 'kg'}>
-          <Text numberOfLines={1} size={14} color={theme['c-font-secondary']}>
+          <Text numberOfLines={1} size={14} color={secondaryColor}>
             {albumName}
           </Text>
         </TouchableOpacity>

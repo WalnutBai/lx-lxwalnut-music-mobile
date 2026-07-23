@@ -1,7 +1,7 @@
 {
   "name": "lx-lxwalnut-music-mobile",
-  "version": "26.07.22.Beta",
-  "versionCode": 260716,
+  "version": "26.07.23",
+  "versionCode": 260723,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",
@@ -71,6 +71,7 @@
     "react-native-progress": "^5.0.1",
     "react-native-quick-base64": "^2.1.2",
     "react-native-quick-md5": "^3.0.6",
+    "react-native-reanimated": "^3.15.5",
     "react-native-svg": "^13.8.0",
     "react-native-track-player": "github:lyswhut/react-native-track-player#d4a062f76ba3d0c408e0f0827b721cc4bf46dffd",
     "react-native-udp": "^4.1.7",

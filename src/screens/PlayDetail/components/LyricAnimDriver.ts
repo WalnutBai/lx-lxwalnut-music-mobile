@@ -85,7 +85,8 @@ class LyricAnimDriverImpl {
       const { ref, lineTime, total, textWidth, textLeft } = e
       if (lineTime < 0 || textWidth <= 0 || !ref.current) return
 
-      let p = total > 0 ? (currentMs - lineTime) / total : 1
+      const speedFactor = 0.82  // < 1.0 = 动画提前完成，> 1.0 = 动画滞后完成
+      let p = total > 0 ? (currentMs - lineTime) / (total * speedFactor) : 1
       p = Math.max(0, Math.min(1, p))
 
       const w = p * textWidth

@@ -244,7 +244,7 @@ declare global {
       'player.isHandleAudioFocus': boolean
 
       /**
-       * 是否启用音频卸载功能（这可以节省耗电量，没有播放异常问题不建议关闭）
+       * 是否启用音频卸载功能（开了之后会有一堆 bug，不建议开）
        */
       'player.isEnableAudioOffload': boolean
 

@@ -74,7 +74,6 @@ const LineWord = memo(({
   }, [lineTime, total])
 
   const sharedStyle = { textAlign, fontWeight, lineHeight } as const
-  const ellipsis = numberOfLines === 1 ? (clipMode ? 'clip' : undefined) : undefined
 
   return (
     <View style={{ position: 'relative', alignSelf: containerAlign }}>
@@ -90,7 +89,6 @@ const LineWord = memo(({
         color={unplayedColor}
         style={sharedStyle}
         numberOfLines={numberOfLines}
-        ellipsizeMode={ellipsis}
         onLayout={handleTextLayout}
       >{text}</Text>
       {/* [DEBUG-GREEN] 绿块：已播遮罩层 */}
@@ -104,7 +102,6 @@ const LineWord = memo(({
           color={playedColor}
           style={[sharedStyle, textWidth ? { width: textWidth } : null]}
           numberOfLines={numberOfLines}
-          ellipsizeMode={ellipsis}
         >{text}</Text>
       </View>
     </View>
@@ -246,6 +243,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
         <Text
           size={size}
           style={sharedStyle}
+          textBreakStrategy="simple"
           onTextLayout={handleTextLayout}
         >{text}</Text>
       </View>
@@ -278,6 +276,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           <Text
             size={size}
             style={sharedStyle}
+            textBreakStrategy="simple"
             onTextLayout={handleTextLayout}
           >{text}</Text>
         </View>

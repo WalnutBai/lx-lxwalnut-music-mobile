@@ -54,9 +54,12 @@ const LrcLine = memo(
     // 翻译行没有独立逐字时间戳（LX 格式仅主歌词有）。为保证翻译与原文逐字行严格同步，
     // 显式计算"原文逐字行总时长"，让翻译随原文行同一时刻开始、同一时刻结束。
     const mainWords = wordLines[lineNum]
-    const mainLineTotal = mainWords?.length
+    const wordTotal = mainWords?.length
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
+    const lyricLines = useLrcSet()
+    const nextLineTime = lyricLines[lineNum + 1]?.time ?? Infinity
+    const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -75,6 +78,7 @@ const LrcLine = memo(
                 text={line.text}
                 words={wordLines[lineNum]}
                 lineTime={line.time}
+                total={lineTotal > 0 ? lineTotal : 4000}
                 unplayedColor={wordUnplayedColor}
                 playedColor={wordPlayedColor}
                 isActive={isActive}
@@ -108,7 +112,7 @@ const LrcLine = memo(
                 text={lrc}
                 words={wordLines[lineNum]}
                 lineTime={line.time}
-                total={mainLineTotal}
+                total={lineTotal > 0 ? lineTotal : 4000}
                 unplayedColor={theme['c-450']}
                 playedColor={colors[1]}
                 isActive={isActive}

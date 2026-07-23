@@ -27,7 +27,6 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableUserApiLog': false,
   'common.isEnableWebDAVLog': false,
-  'common.isEnableWebDAVLog': false,
   'common.bilibili_multi_page': false,
   'common.quality_show_highest': false,
 
@@ -98,9 +97,8 @@ const defaultSetting: LX.AppSetting = {
   'player.timeoutExitPlayed': true,
   'player.isAutoCleanPlayedList': false,
   'player.isHandleAudioFocus': true,
-  'player.isEnableAudioOffload': true,
-  'player.isEnableAudioPreload': false,
   'player.isEnableAudioOffload': false,
+  'player.isEnableAudioPreload': false,
   'player.isShowLyricTranslation': true,
   'player.isShowLyricRoma': false,
   'player.isShowNotificationImage': true,

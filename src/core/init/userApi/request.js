@@ -68,10 +68,9 @@ const blobToBuffer = (blob) => {
     const reader = new global.FileReader()
     reader.onerror = reject
     reader.onload = () => {
-      const data = reader.result.slice(reader.result.indexOf('base64,') + 7)
-      resolve(Buffer.from(data, 'base64'))
+      resolve(Buffer.from(reader.result))
     }
-    reader.readAsDataURL(blob)
+    reader.readAsArrayBuffer(blob)
   })
 }
 

@@ -12,6 +12,7 @@ import { AppState } from 'react-native'
 import { updateScrobblePlayTime, updateScrobbleTotalTime } from '@/core/player/scrobble'
 import { LIST_IDS } from "@/config/constant.ts"
 import listState from '@/store/list/state'
+import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
 
 const delaySavePlayInfo = throttleBackgroundTimer(() => {
   const listIdToSave = playerState.playMusicInfo.listId
@@ -41,6 +42,8 @@ export default () => {
       if (!position || id != playerState.musicInfo.id) return
       setNowPlayTime(position)
       updateScrobblePlayTime(position)
+
+      syncLyricClock(position * 1000, playerState.isPlay, settingState.setting['player.playbackRate'] || 1)
 
       if (!playerState.isPlay) return
       if (
@@ -96,6 +99,7 @@ export default () => {
     if (!playerState.musicInfo.id) return
     setNowPlayTime(time)
     updateScrobblePlayTime(time)
+    syncLyricClock(time * 1000, playerState.isPlay, settingState.setting['player.playbackRate'] || 1)
     void setCurrentTime(time)
     if (maxTime != null) {
       setMaxplayTime(maxTime)
@@ -110,12 +114,14 @@ export default () => {
 
   const handlePause = () => {
     clearUpdateTimeout()
+    stopLyricClock(playerState.progress.nowPlayTime * 1000)
   }
 
   const handleStop = () => {
     clearUpdateTimeout()
     setNowPlayTime(0)
     setMaxplayTime(0)
+    stopLyricClock(0)
   }
 
   const handleError = () => {
