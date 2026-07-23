@@ -24,3 +24,9 @@
   **[] $VALUES;
   public *;
 }
+
+# React Native networking/blob modules - prevent R8 OOM optimization
+-keep class com.facebook.react.modules.network.** { *; }
+-keep class com.facebook.react.modules.blob.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }

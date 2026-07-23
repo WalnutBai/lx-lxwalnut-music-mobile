@@ -90,8 +90,13 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
           ...options,
           signal: controller.signal,
         })
-        .then((resp) =>
-          (options.binary ? resp.blob() : resp.text()).then((text) => {
+        .then((resp) => {
+          const cl = parseInt(resp.headers?.map?.['content-length'] || '0', 10)
+          if (cl > 10 * 1024 * 1024) {
+            controller.abort()
+            throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
+          }
+          return (options.binary ? resp.blob() : resp.text()).then((text) => {
             // console.log(options, headers, text)
             return {
               headers: resp.headers.map,
@@ -102,7 +107,7 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
               ok: resp.ok,
             }
           })
-        )
+        })
         .then((resp) => {
           if (options.binary) {
             return blobToBuffer(resp.body).then((buffer) => {

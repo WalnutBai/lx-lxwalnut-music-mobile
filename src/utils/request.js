@@ -213,6 +213,11 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
           signal: controller.signal,
         })
         .then((resp) => {
+            const cl = parseInt(resp.headers?.map?.['content-length'] || '0', 10)
+            if (cl > 10 * 1024 * 1024) {
+              controller.abort()
+              throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
+            }
             return (options.binary ? resp.blob() : resp.text()).then((text) => {
               return {
                 headers: resp.headers.map,
