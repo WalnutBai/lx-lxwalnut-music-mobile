@@ -14,6 +14,7 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
   const wordLines = useLrcWordSet();
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric');
   const textAlign = useSettingValue('playDetail.style.miniLyricAlign');
+  const miniLyricFontSize = useSettingValue('playDetail.style.miniLyricFontSize');
 
   const { currentLine, translationLine, lineTime, isWordLine, lineTotal } = useMemo(() => {
     if (activeLine < 0 || lyricLines.length <= activeLine) {
@@ -49,12 +50,12 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
               unplayedColor={theme['c-300']}
               playedColor={activeColor}
               isActive={true}
-              size={13}
+              size={miniLyricFontSize / 10}
               textAlign={textAlign}
             />
           ) : (
             <Text
-              size={13}
+              size={miniLyricFontSize / 10}
               color={activeColor}
               style={{ textAlign }}
             >
@@ -71,12 +72,12 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
                 unplayedColor={theme['c-300']}
                 playedColor={activeColor}
                 isActive={true}
-                size={13}
+                size={miniLyricFontSize / 10}
                 textAlign={textAlign}
               />
             ) : (
               <Text
-                size={13}
+                size={miniLyricFontSize / 10}
                 color={activeColor}
                 style={{ textAlign, marginTop: 4 }}
               >
@@ -86,7 +87,7 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void, style?: any }) =>
           )}
         </>
       ) : (
-        <Text size={13} color={theme['c-font-label']} style={{ textAlign }}>
+        <Text size={miniLyricFontSize / 10} color={theme['c-font-label']} style={{ textAlign }}>
           ...
         </Text>
       )}

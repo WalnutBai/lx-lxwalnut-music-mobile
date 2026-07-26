@@ -70,7 +70,7 @@ const List = forwardRef<ListType, ListProps>(
   ) => {
     const theme = useTheme()
     const flatListRef = useRef<FlatList>(null)
-    const [currentList, setList] = useState<LX.Music.MusicInfoOnline[]>([])
+    const [currentList, setCurrentList] = useState<LX.Music.MusicInfoOnline[]>([])
     const [showSource, setShowSource] = useState(false)
     const isMultiSelectModeRef = useRef(false)
     const selectModeRef = useRef<SelectMode>('single')
@@ -85,7 +85,7 @@ const List = forwardRef<ListType, ListProps>(
 
     useImperativeHandle(ref, () => ({
       setList(list, isAppend, showSource) {
-        setList(list)
+        setCurrentList(list)
         onListUpdate?.(list)
         setShowSource(showSource)
         if (!isAppend && selectedListRef.current.length)
@@ -135,7 +135,7 @@ const List = forwardRef<ListType, ListProps>(
 
     useEffect(() => {
       const handleMusicInfoUpdate = (musicInfo: LX.Music.MusicInfo) => {
-        setList(currentList => {
+        setCurrentList(currentList => {
           const index = currentList.findIndex(item => item.id === musicInfo.id)
           if (index > -1) {
             const newList = [...currentList]
@@ -287,12 +287,12 @@ const List = forwardRef<ListType, ListProps>(
         ref={flatListRef}
         style={styles.list}
         data={currentList}
+        extraData={currentList.length}
         numColumns={rowInfo.current.rowNum}
         horizontal={false}
         maxToRenderPerBatch={6}
         // updateCellsBatchingPeriod={80}
         windowSize={10}
-        removeClippedSubviews={true}
         initialNumToRender={12}
         renderItem={renderItem}
         keyExtractor={getkey}
