@@ -164,8 +164,9 @@ const getMusicPlayUrl = async (
         return null
       }
       if (!url) {
-        console.log(`[getMusicPlayUrl] ❌ URL 为空，返回 null`)
-        return null
+        console.log(`[getMusicPlayUrl] ❌ URL 为空，执行失败策略`)
+        const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, new Error('URL为空'), undefined, 0, allowToggleSource)
+        return strategyResult?.url ?? null
       }
 
       // WebDAV 歌曲使用直链流式播放，跳过 HTTP URL 验证（需要 Basic Auth，验证器不带认证头）
@@ -607,14 +608,14 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   let nextIndex = playerIndex
 
   let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  if (!isAutoToggle) {
-    switch (togglePlayMethod) {
-      case 'list':
-      case 'singleLoop':
-      case 'none':
-      case 'heartbeat':
-        togglePlayMethod = 'listLoop' as any
-    }
+  // 不论手动还是自动切歌，singleLoop/list/none 等模式都不应阻止播放下一首，
+  // 否则播放失败策略在单曲循环模式下会陷入死循环（同一首歌反复失败）。
+  switch (togglePlayMethod) {
+    case 'singleLoop':
+    case 'list':
+    case 'none':
+    case 'heartbeat':
+      togglePlayMethod = 'listLoop' as any
   }
   switch (togglePlayMethod) {
     case 'listLoop':
@@ -698,14 +699,12 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
   let nextIndex = playerIndex
   if (!playMusicInfo.isTempPlay) {
     let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-    if (!isAutoToggle) {
-      switch (togglePlayMethod) {
-        case 'list':
-        case 'singleLoop':
-        case 'none':
-        case 'heartbeat':
-          togglePlayMethod = 'listLoop' as any
-      }
+    switch (togglePlayMethod) {
+      case 'list':
+      case 'singleLoop':
+      case 'none':
+      case 'heartbeat':
+        togglePlayMethod = 'listLoop' as any
     }
     switch (togglePlayMethod) {
       case 'random':

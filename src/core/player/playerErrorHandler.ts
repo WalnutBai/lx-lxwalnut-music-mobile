@@ -2,13 +2,21 @@ import { setStatusText } from '@/core/player/playStatus'
 import playerState from '@/store/player/state'
 import playerAction from '@/store/player/action'
 import settingState from '@/store/setting/state'
-import { getOtherSource, QUALITY_RANK, tryUserDefinedSourceToggle } from '@/core/music/utils'
+import downloadState from '@/store/download/state'
+import { getOtherSource, QUALITY_RANK, tryUserDefinedSourceToggle, buildLyricInfo } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { invalidateMusicUrl } from '@/utils/data'
 import { requestMsg } from '@/utils/message'
+import { existsFile, readDir } from '@/utils/fs'
+import { filterFileName } from '@/utils'
+import { readLyric, readPic } from '@/utils/localMediaMetadata'
+import { setMusicInfo } from '@/core/player/playInfo'
 
 export type FailureStrategy = 'togglePlatform' | 'lowerQuality' | 'toggleSource' | 'playNext'
+
+// 记录已尝试过本地文件播放的歌曲ID，防止因文件损坏导致死循环
+const locallyRetriedSongs = new Set<string>()
 
 const isOnlineMusic = (musicInfo: any): boolean => {
   return musicInfo && 'meta' in musicInfo && '_qualitys' in (musicInfo.meta ?? {})
@@ -263,6 +271,123 @@ const tryToggleSource = async (
 }
 
 /**
+ * 网络连通性检测
+ * 通过向可靠端点发 HEAD 请求，判断设备是否为完全断网状态。
+ * - 请求成功 → 有网络，返回 false
+ * - 请求立即失败（TypeError）→ 完全断网，返回 true
+ * - 请求超时（AbortError）→ 弱网/不确定，保守返回 false（不走本地优先）
+ */
+const checkNetworkConnectivity = async (): Promise<boolean> => {
+  try {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 3000)
+    await fetch('https://connectivitycheck.gstatic.com/generate_204', {
+      method: 'HEAD',
+      signal: controller.signal,
+    })
+    clearTimeout(timeoutId)
+    return false
+  } catch (error: any) {
+    if (error?.name === 'AbortError' || error?.code === 20 || (typeof error?.message === 'string' && error.message.includes('abort'))) return false
+    return true
+  }
+}
+
+/**
+ * 检索当前歌曲的本地下载文件
+ * 策略：
+ * 1. 优先匹配下载任务列表中已完成且 songId 匹配的任务
+ * 2. 若未匹配到，根据下载文件命名模板生成预期文件名，在下载目录中查找
+ * 3. 读取 download.path 配置，即时生效，不缓存
+ */
+const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | null> => {
+  const getSongId = (info: any): string | null => {
+    if (!info) return null
+    if ('progress' in info) return info.metadata?.musicInfo?.id ?? null
+    return info.id ?? null
+  }
+  const getSongName = (info: any): string => {
+    if (!info) return ''
+    if ('progress' in info) return info.metadata?.musicInfo?.name ?? ''
+    return info.name ?? ''
+  }
+  const getSongSinger = (info: any): string => {
+    if (!info) return ''
+    if ('progress' in info) return info.metadata?.musicInfo?.singer ?? ''
+    return info.singer ?? ''
+  }
+
+  const songId = getSongId(currentMusicInfo)
+  const songName = getSongName(currentMusicInfo)
+  const songSinger = getSongSinger(currentMusicInfo)
+
+  // Method 1: 遍历下载任务列表，按 songId 精确匹配
+  if (songId) {
+    for (const task of downloadState.tasks) {
+      if (task.status === 'completed' && task.musicInfo.id === songId) {
+        try {
+          if (await existsFile(task.filePath).catch(() => false)) {
+            console.log('[本地文件] 通过下载任务匹配到本地文件:', task.filePath)
+            return task.filePath
+          }
+        } catch {}
+      }
+    }
+  }
+
+  // Method 2: 按歌名+歌手在下载目录中查找
+  if (!songName) return null
+
+  const downloadDir = settingState.setting['download.path'] ||
+    (await (async () => {
+      const { default: RNFetchBlob } = await import('rn-fetch-blob')
+      return RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
+    })())
+
+  const fileNameTemplate = settingState.setting['download.fileName'] || '歌名 - 歌手'
+  let expectedName = fileNameTemplate
+    .replace('歌名', songName)
+    .replace('歌手', songSinger || '')
+  expectedName = filterFileName(expectedName)
+
+  for (const ext of ['mp3', 'flac', 'ogg', 'wav', 'aac', 'm4a']) {
+    const filePath = `${downloadDir}/${expectedName}.${ext}`
+    try {
+      if (await existsFile(filePath)) {
+        console.log('[本地文件] 通过命名模板匹配到本地文件:', filePath)
+        return filePath
+      }
+    } catch {}
+  }
+
+  // Method 3: 遍历下载目录，模糊匹配文件名
+  try {
+    const entries = await readDir(downloadDir)
+    const nameLower = songName.toLowerCase()
+    const singerLower = songSinger.toLowerCase()
+    for (const entry of entries) {
+      const entryName = typeof entry === 'string' ? entry : entry.name
+      if (!entryName) continue
+      const fileLower = entryName.toLowerCase()
+      const hasName = fileLower.includes(nameLower)
+      const hasSinger = !singerLower || fileLower.includes(singerLower)
+      if (hasName && hasSinger) {
+        const fullPath = `${downloadDir}/${entryName}`
+        try {
+          const st = await stat(fullPath)
+          if (st.isFile) {
+            console.log('[本地文件] 通过目录模糊匹配到本地文件:', fullPath)
+            return fullPath
+          }
+        } catch {}
+      }
+    }
+  } catch {}
+
+  return null
+}
+
+/**
  * 执行播放失败策略
  *
  * @param musicInfo - 当前歌曲信息
@@ -298,6 +423,68 @@ export const executeFailureStrategy = async (
   // 不受 enableFailureStrategy 门控，不在用户策略链里，用户无法删/重排
   const refreshResult = await tryRefreshSameSource(musicInfo, currentMusicInfo)
   if (refreshResult) return refreshResult
+
+  // 断网检测：完全断网时跳过所有在线恢复策略，优先播放本地文件
+  const isOffline = await checkNetworkConnectivity()
+  if (isOffline) {
+    const songId = 'progress' in musicInfo ? musicInfo.metadata?.musicInfo?.id : musicInfo.id
+    // 已尝试过本地文件播放（文件损坏/格式异常），直接播下一首
+    if (songId && locallyRetriedSongs.has(songId)) {
+      console.log('[播放策略] 已尝试过本地文件播放（可能已损坏），播下一首')
+      locallyRetriedSongs.delete(songId)
+      setStatusText('本地文件播放失败')
+      void (await import('./player')).playNext(true)
+      return null
+    }
+    console.log('[播放策略] ====== 完全断网，进入本地优先分支 ======')
+    // 提前设好状态，缩小 UI 音质徽标闪烁窗口
+    setStatusText('正在播放本地文件')
+    const localFile = await findLocalDownloadedFile(currentMusicInfo)
+    if (localFile) {
+      console.log('[播放策略] ✅ 找到本地文件，直接播放:', localFile)
+      if (songId) locallyRetriedSongs.add(songId)
+      // 离线本地播放不展示旧音质，清除 playQuality 使徽标退化为占位符 "Ciallo"
+      ;(playerState as any).playQuality = ''
+      global.state_event.playQualityChanged('' as any)
+      // 从本地文件同步加载嵌入元数据（歌词 + 封面）
+      try {
+        const lyric = await readLyric(localFile)
+        if (lyric) {
+          const lyricInfo = await buildLyricInfo({ lyric, tlyric: '', rlyric: '', lxlyric: '' })
+          setMusicInfo({
+            lrc: lyricInfo.lyric,
+            tlrc: lyricInfo.tlyric,
+            lxlrc: lyricInfo.lxlyric,
+            rlrc: lyricInfo.rlyric,
+            rawlrc: lyricInfo.rawlrcInfo.lyric,
+          })
+          global.app_event.lyricUpdated()
+          console.log('[本地文件] ✅ 已读取嵌入歌词')
+        } else {
+          console.log('[本地文件] 本地文件无嵌入歌词')
+        }
+      } catch (e) {
+        console.log('[本地文件] 读取嵌入歌词失败:', (e as any)?.message || e)
+      }
+      try {
+        const pic = await readPic(localFile)
+        if (pic) {
+          setMusicInfo({ pic })
+          global.app_event.picUpdated()
+          console.log('[本地文件] ✅ 已读取嵌入封面:', pic.substring(0, 80))
+        }
+      } catch (e) {
+        console.log('[本地文件] 读取嵌入封面失败:', (e as any)?.message || e)
+      }
+      // 直接返回本地文件路径，外层 getMusicPlayUrl → setMusicUrl 会通过
+      // setResource 正常播放本地文件，沿用现有播放器内核
+      return { url: localFile, index: -1 }
+    }
+    console.log('[播放策略] ❌ 未找到本地文件，执行兜底播放下一首')
+    setStatusText('未找到本地缓存文件')
+    void (await import('./player')).playNext(true)
+    return null
+  }
 
   const 播放策略名称: Record<string, string> = {
     togglePlatform: '切换平台',

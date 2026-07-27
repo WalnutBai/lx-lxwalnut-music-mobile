@@ -37,6 +37,7 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
   const { height: winHeight } = useWindowSize()
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong')
   const miniLyricAlign = useSettingValue('playDetail.style.miniLyricAlign')
+  const isShowPlayerOnLyric = useSettingValue('playDetail.isShowPlayerOnLyric')
 
   const maxCoverHeight = useMemo(() => {
     const availableHeight = winHeight - HEADER_HEIGHT
@@ -219,7 +220,7 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
             <LyricPage activeIndex={pageIndex} />
           </View>
         </PagerView>
-        {pageIndex === 0 && <Player componentId={componentId} isNewUI={true} />}
+        {(pageIndex === 0 || (pageIndex === 1 && isShowPlayerOnLyric)) && <Player componentId={componentId} isNewUI={true} />}
       </View>
       <PlayerPlaylist ref={playlistRef} />
     </>

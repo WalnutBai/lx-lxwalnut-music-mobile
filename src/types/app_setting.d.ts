@@ -365,6 +365,14 @@ declare global {
        */
       'playDetail.style.coverSize': number
       /**
+       * 播放详情页-迷你歌词字体大小（值/10 = 实际字号）
+       */
+      'playDetail.style.miniLyricFontSize': number
+      /**
+       * 播放详情页-歌词页显示播放控制
+       */
+      'playDetail.isShowPlayerOnLyric': boolean
+      /**
        * 竖屏歌词字体大小
        */
       'playDetail.vertical.style.lrcFontSize': number

@@ -130,10 +130,8 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
   const isLocal = musicInfo?.source === 'local'
   const qualityBadge = isLoading
     ? { text: 'Ciallo', type: 'sq' as BadgeType }
-    : (QUALITY_BADGES[playQuality] || { text: 'SQ', type: 'sq' })
-  // 「实际播放音质」仅对在线歌曲有意义。本地歌曲与 WebDAV 歌曲都无法可靠判断音质，
-  // 故这两种来源不展示音质徽标（WebDAV 同样不展示，与之一致）。
-  const hasQuality = !isWebDAV && !isLocal && (!!playQuality || isLoading)
+    : (QUALITY_BADGES[playQuality] || { text: 'Ciallo', type: 'sq' })
+  const hasQuality = !isWebDAV && !isLocal
 
   const sourceKey = isWebDAV ? 'webdav' : (playMusicInfo.actualSource || musicInfo?.source || '')
   const sourceLabel = SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()

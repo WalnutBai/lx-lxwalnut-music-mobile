@@ -42,6 +42,22 @@ const transformSong = (item, index) => {
         qualitys.push({ type: 'flac', size: sizeFormate(file.size_flac) })
         _qualitys.flac = { size: sizeFormate(file.size_flac) }
       }
+      if (file.size_hires !== 0) {
+        qualitys.push({ type: 'hires', size: sizeFormate(file.size_hires) })
+        _qualitys.hires = { size: sizeFormate(file.size_hires) }
+      }
+      if (file.size_new?.[1] !== 0) {
+        qualitys.push({ type: 'atmos', size: sizeFormate(file.size_new[1]) })
+        _qualitys.atmos = { size: sizeFormate(file.size_new[1]) }
+      }
+      if (file.size_new?.[2] !== 0) {
+        qualitys.push({ type: 'atmos_plus', size: sizeFormate(file.size_new[2]) })
+        _qualitys.atmos_plus = { size: sizeFormate(file.size_new[2]) }
+      }
+      if (file.size_new?.[0] !== 0) {
+        qualitys.push({ type: 'master', size: sizeFormate(file.size_new[0]) })
+        _qualitys.master = { size: sizeFormate(file.size_new[0]) }
+      }
     }
     
     return {

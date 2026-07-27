@@ -13,6 +13,8 @@ import SettingCoverSpin from "@/screens/PlayDetail/components/SettingPopup/setti
 import SettingShowSource from './settings/SettingShowSource';
 import SettingShowQuality from './settings/SettingShowQuality';
 import SettingCoverSize from './settings/SettingCoverSize'
+import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
+import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
 
 export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
   direction: 'vertical' | 'horizontal'
@@ -49,9 +51,11 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
           <SettingPlaybackRate />
           <SettingLrcFontSize direction={direction} />
           <SettingCoverSize />
+          <SettingMiniLyricFontSize />
           <SettingLrcAlign />
           <SettingMiniLyricAlign />
           <SettingCoverSpin />
+          <SettingShowPlayerOnLyric />
           <SettingShowSource />
           <SettingShowQuality />
         </View>
