@@ -2,7 +2,7 @@ import { Dimensions } from 'react-native'
 import settingState from '@/store/setting/state'
 import { log } from '@/utils/log'
 
-const VL_VERSION = 'v8_260728'  // 每次修改代码时更新此版本号，日志自带时间戳
+const VL_VERSION = 'v9_260728'  // 每次修改代码时更新此版本号，日志自带时间戳
 
 // 列表渲染诊断 store
 // 用途：定位「仅渲染 12 首 / 必须手动播放或滚动才加载剩余」这类 VirtualizedList 首屏窗口卡死问题。
@@ -122,6 +122,32 @@ function notify() {
 
 // —— 安装 VirtualizedList 内部 spy ——
 let spyInstalled = false
+
+// v9：通用 contentLength 兜底推导。有 getItemLayout 用末项(offset+length)；
+// 无 getItemLayout 时用运行时 _averageCellLength（滚动后真实存在）或 initialNumToRender×估算行高，
+// 保证返回 >0，让 VirtualizedList.js:653 的 guard（contentLength<=0 即短路返回）通过。
+function deriveContentLength(self: any, dataLen: number): number {
+  const props = self.props
+  if (props?.getItemLayout && dataLen > 0) {
+    const frameN = props.getItemLayout(props.data, dataLen - 1)
+    if (frameN && Number.isFinite(frameN.offset + frameN.length) && (frameN.offset + frameN.length) > 0)
+      return frameN.offset + frameN.length
+    const frame0 = props.getItemLayout(props.data, 0)
+    if (frame0 && Number.isFinite(frame0.length) && frame0.length > 0)
+      return frame0.length * dataLen
+  }
+  const avg = self._averageCellLength || 0
+  if (avg > 0 && dataLen > 0) return avg * dataLen
+  const init = Number.isFinite(props?.initialNumToRender) ? props.initialNumToRender : 12
+  if (dataLen > 0) return Math.max(init, dataLen) * 70
+  return 0
+}
+
+// v9：App 启动即尝试安装补丁（index.js 顶层 import 触发本模块，执行到此即装），
+// 确保任意列表（含未调用 beginListLoad 的搜索/歌单广场/相似歌手等）渲染前已全局生效。
+// 若 RN 此刻尚未就绪（极少），installVLSpy 内部会安全跳过，延迟到首次 beginListLoad 再装。
+try { installVLSpy() } catch { /* ignore */ }
+
 function installVLSpy() {
   void 0 && log.warn(`[VL Diag ${VL_VERSION}] installVLSpy called, spyInstalled=${spyInstalled}`)
   if (spyInstalled) return
@@ -202,18 +228,13 @@ function installVLSpy() {
           const schedM = this._scrollMetrics
           if (schedM) {
             const dataLen = this.props?.data?.length ?? 0
-            if (dataLen > 0 && this.props?.getItemLayout) {
+            if (dataLen > 0) {
               let didFix = false
-              // 1) contentLength：undefined 或 0 → 从 getItemLayout 推导
+              // 1) contentLength 通用兜底：有/无 getItemLayout 都能恢复 >0（无则用 _averageCellLength 或 initialNumToRender×估算）
               if (!(schedM.contentLength > 0)) {
-                const frameN = this.props.getItemLayout(this.props.data, dataLen - 1)
-                if (frameN && Number.isFinite(frameN.offset + frameN.length)) {
-                  schedM.contentLength = (frameN.offset as number) + (frameN.length as number)
-                  didFix = true
-                } else {
-                  const frame0 = this.props.getItemLayout(this.props.data, 0)
-                  const itemH = Number.isFinite(frame0?.length) ? (frame0!.length as number) : 80
-                  schedM.contentLength = itemH * dataLen
+                const derived = deriveContentLength(this, dataLen)
+                if (derived > 0) {
+                  schedM.contentLength = derived
                   didFix = true
                 }
               }
@@ -228,18 +249,16 @@ function installVLSpy() {
                 didFix = true
               }
               if (didFix) {
-                const msg2 = `[VL Fix ${VL_VERSION}] schedule: visibleLength→${schedM.visibleLength} contentLength→${schedM.contentLength} (${dataLen} items × getItemLayout)`
+                const msg2 = `[VL Fix ${VL_VERSION}] schedule: visibleLength→${schedM.visibleLength} contentLength→${schedM.contentLength} (${dataLen} items)`
                 void 0 && log.warn(msg2)
                 currentVLSnap.timeline.push({ t: Date.now(), event: msg2 })
-                // 强制立即执行 _updateCellsToRender，跳过 batcher 延迟（因为原始 _scheduleCellsToRenderUpdate 走 hiPri=false 的 batcher 路径，
-                // 导致修正后的 contentLength 在延迟期间被 _onScroll 再次覆写为 0，展开永远无法生效）
+                // 强制立即执行 _updateCellsToRender，跳过 batcher 延迟（修正后的 contentLength 在延迟期间会被 _onScroll 再次覆写为 0）。
+                // 每次 didFix（归零被纠正）且尚未完全展开(cav.last<dataLen-1)即强制展开；一旦展开完成不再强制，无死循环。
                 if (
-                  !currentVLSnap.forceUpdateTriggered &&
                   dataLen > 0 &&
                   cav.last < dataLen - 1 &&
                   typeof (this as any)._updateCellsToRender === 'function'
                 ) {
-                  currentVLSnap.forceUpdateTriggered = true
                   const forceMsg = `[VL Fix ${VL_VERSION}] forcing immediate _updateCellsToRender (skip batcher delay)`
                   void 0 && log.warn(forceMsg)
                   currentVLSnap.timeline.push({ t: Date.now(), event: forceMsg })
@@ -248,7 +267,7 @@ function installVLSpy() {
               }
             } else if (dataLen > 0 && !(schedM.visibleLength > 0)) {
               schedM.visibleLength = 650
-              const msg2 = `[VL Fix ${VL_VERSION}] schedule: visibleLength=0→650 (no getItemLayout, ${dataLen} items)`
+              const msg2 = `[VL Fix ${VL_VERSION}] schedule: visibleLength=0→650 (no data, ${dataLen} items)`
               void 0 && log.warn(msg2)
               currentVLSnap.timeline.push({ t: Date.now(), event: msg2 })
             }
@@ -274,24 +293,19 @@ function installVLSpy() {
     }
     if (typeof origSched === 'function') void 0 && log.warn(`[VL Diag ${VL_VERSION}] Schedule spy installed`)
 
-    // —— 修复补丁：#1 _adjustCellsAroundViewport：同时修 visibleLength + contentLength ——
+    // —— 修复补丁：#1 _adjustCellsAroundViewport：通用修 visibleLength + contentLength（有/无 getItemLayout 都修）——
     const origAdjust = proto._adjustCellsAroundViewport
     if (typeof origAdjust === 'function') {
       proto._adjustCellsAroundViewport = function (props: any, cav: any, psc: any) {
         const m = this._scrollMetrics
-        if (m && props.getItemLayout) {
+        if (m) {
           let didFix = false
           const dataLen = props.data?.length ?? 0
           if (dataLen > 0) {
             if (!(m.contentLength > 0)) {
-              const frameN = props.getItemLayout(props.data, dataLen - 1)
-              if (frameN && Number.isFinite(frameN.offset + frameN.length)) {
-                m.contentLength = frameN.offset + frameN.length
-                didFix = true
-              } else {
-                const frame0 = props.getItemLayout(props.data, 0)
-                const itemH = Number.isFinite(frame0?.length) ? frame0!.length : 80
-                m.contentLength = itemH * dataLen
+              const derived = deriveContentLength(this, dataLen)
+              if (derived > 0) {
+                m.contentLength = derived
                 didFix = true
               }
             }
@@ -305,7 +319,7 @@ function installVLSpy() {
               didFix = true
             }
             if (didFix) {
-              const msg = `[VL Fix ${VL_VERSION}] adjust: visibleLength→${m.visibleLength} contentLength→${m.contentLength} (${dataLen} items × getItemLayout)`
+              const msg = `[VL Fix ${VL_VERSION}] adjust: visibleLength→${m.visibleLength} contentLength→${m.contentLength} (${dataLen} items)`
               void 0 && log.warn(msg)
               currentVLSnap.timeline.push({ t: Date.now(), event: msg })
             }
@@ -316,7 +330,11 @@ function installVLSpy() {
     }
     if (typeof origAdjust === 'function') void 0 && log.warn(`[VL Diag ${VL_VERSION}] Adjust patch installed`)
 
-    // —— 修复补丁：#3 _onScroll：防止 contentLength 被 _onScroll 事件持续写回 0 ——
+    // —— 修复补丁：#3 _onScroll（保险层）——
+    // 注意：RN 0.73 的 _onScroll 是 class field（VirtualizedList.js:1689 `_onScroll = (e) => {...}`），
+    // 绑定在实例上、不在 prototype，故 proto._onScroll 大多为 undefined，typeof 判断为 false 时自动跳过、无副作用。
+    // 真正闭环由 #1(_adjust) + #2(_schedule) 承担：_onScroll 写 contentLength=0 后会在末尾（VirtualizedList.js:1761）
+    // 调用 _scheduleCellsToRenderUpdate，触发 #2 纠正并强制展开。此处仅在部分 RN 版本 _onScroll 仍可 patch 时作额外保险。
     const origOnScroll = proto._onScroll
     if (typeof origOnScroll === 'function') {
       proto._onScroll = function (e: any) {

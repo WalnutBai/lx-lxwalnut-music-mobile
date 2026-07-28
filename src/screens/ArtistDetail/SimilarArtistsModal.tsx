@@ -9,7 +9,6 @@ import { navigations } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import musicSdk from '@/utils/musicSdk'
 import { createStyle, toast } from '@/utils/tools'
-import { useSettingValue } from '@/store/setting/hook'
 
 export interface SimilarArtistsModalType {
   show: (artist: { id: string | number; name?: string; source?: string }) => void
@@ -88,11 +87,8 @@ export default forwardRef<SimilarArtistsModalType, { componentId: string }>(({ c
   const [list, setList] = useState<ArtistInfo[]>([])
   const [title, setTitle] = useState('相似歌手')
   const [currentSource, setCurrentSource] = useState<string>('wy')
-  const [refreshCount, setRefreshCount] = useState(0)
   const requestIdRef = useRef(0)
   const theme = useTheme()
-  const forceDoubleRefreshRef = useRef(useSettingValue('list.forceDoubleRefresh'))
-  forceDoubleRefreshRef.current = useSettingValue('list.forceDoubleRefresh')
 
   const loadData = useCallback((artist: { id: string | number; name?: string; source?: string }) => {
     const requestId = ++requestIdRef.current
@@ -112,13 +108,6 @@ export default forwardRef<SimilarArtistsModalType, { componentId: string }>(({ c
     api.getSimilar(artist.id).then((artists: ArtistInfo[]) => {
       if (requestId !== requestIdRef.current) return
       setList(artists)
-      if (forceDoubleRefreshRef.current && artists.length > 0) {
-        setTimeout(() => {
-          console.warn('[forceDoubleRefresh] SimilarArtistsModal 触发 extraData 刷新', artists.length, '项')
-          setList(list => [...list])
-          setRefreshCount(c => c + 1)
-        }, 50)
-      }
       if (!artists.length) toast('暂无相似歌手')
     }).catch((err: any) => {
       if (requestId !== requestIdRef.current) return
@@ -182,7 +171,6 @@ export default forwardRef<SimilarArtistsModalType, { componentId: string }>(({ c
       <View style={styles.content}>
         <FlatList
           data={list}
-          extraData={refreshCount}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           ListEmptyComponent={Empty}

@@ -10,7 +10,6 @@ import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
-import { useSettingValue } from '@/store/setting/hook'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -37,31 +36,11 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const [status, setStatus] = useState<Status>('idle')
   const { onLayout, width } = useLayout()
   const theme = useTheme()
-  const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
-  const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
-  forceDoubleRefreshRef.current = forceDoubleRefresh
-  const [refreshCount, setRefreshCount] = useState(0)
-  const currentListLenRef = useRef(0)
-  const lastListIdRef = useRef('')
 
   useImperativeHandle(ref, () => ({
     setList(list, showSource = false) {
-      const wasEmpty = currentListLenRef.current === 0
-      const listId = list.length > 0 ? list[0].id : ''
-      const isNewList = !wasEmpty && listId !== '' && listId !== lastListIdRef.current
-
       setList(list)
       setShowSource(showSource)
-      currentListLenRef.current = list.length
-      if (listId) lastListIdRef.current = listId
-
-      if (forceDoubleRefreshRef.current && list.length > 0 && (wasEmpty || isNewList)) {
-        setTimeout(() => {
-          console.warn('[forceDoubleRefresh] Songlist 触发 extraData 刷新', list.length, '项')
-          setList(list => [...list])
-          setRefreshCount(c => c + 1)
-        }, 50)
-      }
     },
     setStatus(val) {
       setStatus(val)
@@ -176,7 +155,6 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
           columnWrapperStyle={{ justifyContent: 'space-evenly' }}
           numColumns={rowInfo.num}
           data={list}
-          extraData={refreshCount}
           maxToRenderPerBatch={4}
           onScrollBeginDrag={Keyboard.dismiss}
           // updateCellsBatchingPeriod={80}

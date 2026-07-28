@@ -516,11 +516,6 @@ declare global {
        */
       'list.isShowNeteaseExtraInfo': boolean
 
-      /**
-       * 列表二次刷新：打开列表后额外触发一次刷新，强制所有条目渲染
-       */
-      'list.forceDoubleRefresh': boolean
-
       'menu.playLater': boolean
       'menu.addTo': boolean
       'menu.share': boolean

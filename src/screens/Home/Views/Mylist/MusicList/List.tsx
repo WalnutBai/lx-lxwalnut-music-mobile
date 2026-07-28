@@ -70,11 +70,6 @@ const List = forwardRef<ListType, ListProps>(
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowInterval = useSettingValue('list.isShowInterval')
     const isShowSource = useSettingValue('list.isShowSource')
-    const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
-    const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
-    forceDoubleRefreshRef.current = forceDoubleRefresh
-    const [refreshCount, setRefreshCount] = useState(0)
-    const currentListLenRef = useRef(0)
     // —— 本地列表渲染诊断：容器量出真实宽高时记录，供计算逻辑排查 ——
     const handleContainerLayout = (e: any) => {
       const { width, height } = e.nativeEvent.layout
@@ -139,7 +134,6 @@ const List = forwardRef<ListType, ListProps>(
             setSelectedList([])
             log.warn(`[VL Diag v5] updateList: id=${id} loaded ${list.length} items, firstItem=${list[0]?.id || 'none'} source=${list[0]?.source || '?'}`)
             setList([...list])
-            currentListLenRef.current = list.length
             // 本地列表渲染诊断：记录本次应渲染数量并安排落盘检测
             if (list.length > 0) {
               beginListLoad(`mylist_${id}`, list.length, {
@@ -151,13 +145,6 @@ const List = forwardRef<ListType, ListProps>(
               })
               setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@800' }), 800)
               setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@2500' }), 2500)
-            }
-            if (forceDoubleRefreshRef.current && list.length > 0) {
-              setTimeout(() => {
-                console.warn('[forceDoubleRefresh] Mylist updateList 触发 extraData 刷新', list.length, '首')
-                setList(list => [...list])
-                setRefreshCount(c => c + 1)
-              }, 50)
             }
             requestAnimationFrame(() => {
               isUpdateingList = false
@@ -201,14 +188,6 @@ const List = forwardRef<ListType, ListProps>(
             })
             setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@800' }), 800)
             setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@2500' }), 2500)
-          }
-          if (forceDoubleRefreshRef.current && list.length > 0 && currentListLenRef.current === 0) {
-            currentListLenRef.current = list.length
-            setTimeout(() => {
-              console.warn('[forceDoubleRefresh] Mylist handleChange 触发 extraData 刷新', list.length, '首')
-              setList(list => [...list])
-              setRefreshCount(c => c + 1)
-            }, 50)
           }
         })
       }
@@ -399,7 +378,7 @@ const List = forwardRef<ListType, ListProps>(
           initialNumToRender={12}
           renderItem={renderItem}
           keyExtractor={getkey}
-          extraData={activeIndex + '_' + refreshCount}
+          extraData={activeIndex}
           getItemLayout={getItemLayout}
         />
       </View>

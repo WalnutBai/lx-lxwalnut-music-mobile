@@ -85,12 +85,6 @@ const List = forwardRef<ListType, ListProps>(
     const rowInfo = useRef(getRowInfo(rowType))
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowInterval = useSettingValue('list.isShowInterval')
-    const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
-    const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
-    forceDoubleRefreshRef.current = forceDoubleRefresh
-    const [refreshCount, setRefreshCount] = useState(0)
-    const currentListLenRef = useRef(0)
-    const lastListIdRef = useRef('')
     const renderedMaxRef = useRef(0)
     const instanceIdRef = useRef(++onlineListInstanceCounter)
     // 容器量出真实宽高时记录，供诊断计算逻辑使用
@@ -103,14 +97,9 @@ const List = forwardRef<ListType, ListProps>(
 
     useImperativeHandle(ref, () => ({
       setList(list, isAppend, showSource) {
-        const wasEmpty = currentListLenRef.current === 0
-        const contentId = list.length > 0 ? `${list[0].source}__${list[0].id}` : ''
-        const isNewList = !wasEmpty && contentId !== '' && contentId !== lastListIdRef.current
         const tid = `online_${instanceIdRef.current}`
 
         setCurrentList(list)
-        currentListLenRef.current = list.length
-        if (contentId) lastListIdRef.current = contentId
         onListUpdate?.(list)
         setShowSource(showSource)
         if (!isAppend && selectedListRef.current.length)
@@ -128,13 +117,6 @@ const List = forwardRef<ListType, ListProps>(
           })
           setTimeout(() => settleCheck(tid, { stage: 'settle@800' }), 800)
           setTimeout(() => settleCheck(tid, { stage: 'settle@2500' }), 2500)
-        }
-
-        if (forceDoubleRefreshRef.current && !isAppend && list.length > 0 && (wasEmpty || isNewList)) {
-          setTimeout(() => {
-            setCurrentList(list => [...list])
-            setRefreshCount(c => c + 1)
-          }, 50)
         }
       },
       setIsMultiSelectMode(isMultiSelectMode) {
@@ -337,7 +319,7 @@ const List = forwardRef<ListType, ListProps>(
           ref={flatListRef}
           style={styles.listContent}
           data={currentList}
-          extraData={currentList.length + '_' + refreshCount}
+          extraData={currentList.length}
           numColumns={rowInfo.current.rowNum}
           horizontal={false}
           maxToRenderPerBatch={6}

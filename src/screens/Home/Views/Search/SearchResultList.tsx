@@ -8,7 +8,6 @@ import SingerListItem from '../FollowedArtists/ListItem'
 import AlbumListItem from '../../Views/SubscribedAlbums/ListItem'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
-import { useSettingValue } from '@/store/setting/hook'
 
 interface SearchResultListProps {
   searchType: 'singer' | 'album'
@@ -22,18 +21,12 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
   const searchInfoRef = useRef({ text: '', page: 1, hasMore: true })
   const searchTypeRef = useRef(searchType)
   const theme = useTheme()
-  const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
-  const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
-  forceDoubleRefreshRef.current = forceDoubleRefresh
-  const [refreshCount, setRefreshCount] = useState(0)
-  const hasForceRefreshedRef = useRef(false)
 
   useEffect(() => {
     searchTypeRef.current = searchType
   }, [searchType])
 
   useEffect(() => {
-    hasForceRefreshedRef.current = false
     setList([])
     searchInfoRef.current.page = 1
     searchInfoRef.current.hasMore = true
@@ -110,14 +103,6 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
         } : null,
       })
       setList(isRefresh ? result.list : [...list, ...result.list])
-      if (forceDoubleRefreshRef.current && isRefresh && !hasForceRefreshedRef.current && result.list.length > 0) {
-        hasForceRefreshedRef.current = true
-        setTimeout(() => {
-          console.warn('[forceDoubleRefresh] SearchResultList 触发 extraData 刷新', result.list.length, '项')
-          setList(list => [...list])
-          setRefreshCount(c => c + 1)
-        }, 50)
-      }
       searchInfoRef.current.page = page + 1
       searchInfoRef.current.hasMore = result.list.length > 0 && page < result.allPage
     }).catch((err: any) => {
@@ -143,7 +128,6 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
 
   useImperativeHandle(ref, () => ({
     loadList(text: string) {
-      hasForceRefreshedRef.current = false
       searchInfoRef.current = { text, page: 1, hasMore: true }
       handleLoad(text, 1, true)
     },
@@ -176,7 +160,6 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
     <FlatList
       ref={flatListRef}
       data={list}
-      extraData={refreshCount}
       renderItem={renderItem}
       keyExtractor={item => String(item.id)}
       onEndReached={() => {

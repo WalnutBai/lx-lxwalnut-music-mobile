@@ -379,8 +379,6 @@
   "setting_list_show interval": "显示歌曲时长",
   "setting_list_show_album_name": "显示歌曲专辑名",
   "setting_list_show_netease_extra_info": "显示网易歌曲VIP信息",
-  "setting_list_force_double_refresh": "列表二次刷新",
-  "setting_list_force_double_refresh_tip": "开启后，每次打开列表会额外触发一次刷新，解决部分设备上列表只加载前12首的问题",
   "setting_list_show_my_list_sub_menu": "以子菜单形式显示“我的列表”",
   "setting_list_auto_save_daily_rec": "自动保存每日推荐歌单",
   "setting_list_auto_save_daily_rec_tip": "开启后，每日首次进入“每日推荐”时，若当天还未保存过，将自动创建一个以日期命名的歌单（如“08_15_daily”）。最多会保留最近15天的歌单。",
