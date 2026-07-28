@@ -102,7 +102,6 @@ declare global {
       'common.isEnableSyncLog': boolean
       'common.isEnableUserApiLog': boolean
       'common.isEnableWebDAVLog': boolean
-      'common.isEnableListRenderLog': boolean
 
       'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>;
 

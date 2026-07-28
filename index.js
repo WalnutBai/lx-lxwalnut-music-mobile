@@ -2,5 +2,5 @@
  * @format
  */
 import './shim'
-import './src/utils/listRenderLog'
+import './src/utils/listRenderFix'
 import './src/app'

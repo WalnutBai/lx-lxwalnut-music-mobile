@@ -17,7 +17,6 @@ import announcementActions from '@/store/announcement/action'
 import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
 import { useVersionInfo } from '@/store/version/hook'
-import { getListRenderLog, subscribeListRenderLog, clearListRenderLog, recheckLast, type ListRenderDiagnostic } from '@/utils/listRenderLog'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -111,7 +110,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [currentLocalId, setCurrentLocalId] = useState<string | null>(null)
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
-  const [listRenderDiags, setListRenderDiags] = useState<ListRenderDiagnostic[]>([])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.DEBUG_PANEL, componentId)
@@ -131,12 +129,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     })
     return () => { removeComponentId(componentId) }
   }, [componentId])
-
-  useEffect(() => {
-    setListRenderDiags(getListRenderLog())
-    const unsub = subscribeListRenderLog(setListRenderDiags)
-    return unsub
-  }, [])
 
   const back = () => {
     void pop(componentId)
@@ -298,49 +290,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         </View>
 
         <DebugCacheModeSection theme={theme} />
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>列表渲染诊断</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-            需先在“其他设置”开启“启用列表渲染日志”，打开歌单/排行榜后自动记录。
-          </Text>
-          <View style={styles.btnRow}>
-            <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={() => recheckLast()}>
-              <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>重新检测</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={() => { clearListRenderLog(); setListRenderDiags([]) }}>
-              <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>清空</Text>
-            </TouchableOpacity>
-          </View>
-          {listRenderDiags.length === 0 ? (
-            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>暂无数据</Text>
-          ) : (
-            listRenderDiags.slice(0, 10).map((d) => (
-              <View key={d.id} style={[styles.renderCard, { borderBottomColor: theme['c-divider'] }]}>
-                <Text style={[styles.renderStatus, { color: d.abnormal ? 'red' : 'green' }]}>
-                  {d.abnormal ? '异常' : '正常'} · {d.time}
-                </Text>
-                <Text style={[styles.renderLine, { color: theme['c-font-label'] }]}>{`listId: ${d.listId}`}</Text>
-                <Text style={[styles.renderLine, { color: theme['c-font'] }]}>{`应渲染: ${d.shouldRender}    实际渲染: ${d.actuallyRendered}`}</Text>
-                <Text style={[styles.renderReason, { color: theme['c-font-label'] }]}>{d.reason}</Text>
-                {d.timeline && d.timeline.length > 0 && (
-                  <View style={styles.timelineWrap}>
-                    {d.timeline.filter(e => e.event.includes('[VL Fix]')).map((e, i) => (
-                      <Text key={i} style={[styles.timelineFix, { color: '#ff9800' }]}>
-                        {'🛠 '}{e.event}
-                      </Text>
-                    ))}
-                    {d.timeline.filter(e => !e.event.includes('[VL Fix]')).slice(0, 3).map((e, i) => (
-                      <Text key={i} style={[styles.timelineItem, { color: theme['c-font-label'] }]}>
-                        {'▸ '}{e.event}
-                      </Text>
-                    ))}
-                  </View>
-                )}
-              </View>
-            ))
-          )}
-        </View>
       </ScrollView>
     </View>
   )
@@ -398,41 +347,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   recheckBtnText: { fontSize: scaleSizeW(14) },
-  btnRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: scaleSizeH(8),
-  },
-  renderCard: {
-    paddingVertical: scaleSizeH(8),
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  renderStatus: {
-    fontSize: scaleSizeW(13),
-    fontWeight: 'bold',
-    marginBottom: scaleSizeH(4),
-  },
-  renderLine: {
-    fontSize: scaleSizeW(13),
-    lineHeight: scaleSizeH(18),
-  },
-  renderReason: {
-    fontSize: scaleSizeW(12),
-    lineHeight: scaleSizeH(16),
-    marginTop: scaleSizeH(4),
-  },
-  timelineWrap: {
-    marginTop: scaleSizeH(6),
-    paddingLeft: scaleSizeW(4),
-  },
-  timelineFix: {
-    fontSize: scaleSizeW(12),
-    lineHeight: scaleSizeH(16),
-    fontWeight: '600',
-    marginBottom: scaleSizeH(2),
-  },
-  timelineItem: {
-    fontSize: scaleSizeW(11),
-    lineHeight: scaleSizeH(14),
-  },
 })

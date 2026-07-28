@@ -11,7 +11,6 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
-import { beginListLoad, trackRenderItem, reportListLayout, settleCheck } from '@/utils/listRenderLog'
 
 // 每个 OnlineList 实例分配稳定唯一 id，用于诊断追踪
 let onlineListInstanceCounter = 0
@@ -85,15 +84,7 @@ const List = forwardRef<ListType, ListProps>(
     const rowInfo = useRef(getRowInfo(rowType))
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowInterval = useSettingValue('list.isShowInterval')
-    const renderedMaxRef = useRef(0)
     const instanceIdRef = useRef(++onlineListInstanceCounter)
-    // 容器量出真实宽高时记录，供诊断计算逻辑使用
-    const handleContainerLayout = (e: any) => {
-      const {width, height} = e.nativeEvent.layout
-      if (width > 0 && height > 0) {
-        reportListLayout(`online_${instanceIdRef.current}`, width, height)
-      }
-    }
 
     useImperativeHandle(ref, () => ({
       setList(list, isAppend, showSource) {
@@ -105,19 +96,6 @@ const List = forwardRef<ListType, ListProps>(
         if (!isAppend && selectedListRef.current.length)
           setSelectedList((selectedListRef.current = []))
 
-        // 列表渲染诊断：记录本次应渲染数量，并安排落盘检测（避免 noisy 日志，仅在开启开关时写盘）
-        if (!isAppend && list.length > 0) {
-          renderedMaxRef.current = 0
-          beginListLoad(tid, list.length, {
-            windowSize: 10,
-            maxToRenderPerBatch: 6,
-            initialNumToRender: 12,
-            getItemLayoutLength: ITEM_HEIGHT,
-            source: list[0]?.source,
-          })
-          setTimeout(() => settleCheck(tid, { stage: 'settle@800' }), 800)
-          setTimeout(() => settleCheck(tid, { stage: 'settle@2500' }), 2500)
-        }
       },
       setIsMultiSelectMode(isMultiSelectMode) {
         isMultiSelectModeRef.current = isMultiSelectMode
@@ -247,7 +225,6 @@ const List = forwardRef<ListType, ListProps>(
     }
 
     const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
-      trackRenderItem(`online_${instanceIdRef.current}`, index)
       return (
         <ListItem
           item={item}
@@ -314,7 +291,7 @@ const List = forwardRef<ListType, ListProps>(
     }
 
     return (
-      <View style={styles.list} onLayout={handleContainerLayout}>
+      <View style={styles.list}>
         <FlatList
           ref={flatListRef}
           style={styles.listContent}

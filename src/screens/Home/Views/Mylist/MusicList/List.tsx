@@ -21,8 +21,6 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
-import { beginListLoad, trackRenderItem, reportListLayout, settleCheck } from '@/utils/listRenderLog'
-import { log } from '@/utils/log'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -70,13 +68,6 @@ const List = forwardRef<ListType, ListProps>(
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowInterval = useSettingValue('list.isShowInterval')
     const isShowSource = useSettingValue('list.isShowSource')
-    // —— 本地列表渲染诊断：容器量出真实宽高时记录，供计算逻辑排查 ——
-    const handleContainerLayout = (e: any) => {
-      const { width, height } = e.nativeEvent.layout
-      if (width > 0 && height > 0) {
-        reportListLayout(`mylist_${listState.activeListId}`, width, height)
-      }
-    }
 
     useImperativeHandle(ref, () => ({
       setIsMultiSelectMode(isMultiSelectMode) {
@@ -132,20 +123,7 @@ const List = forwardRef<ListType, ListProps>(
             if (currentListIdRef.current != id) return
             selectedListRef.current = []
             setSelectedList([])
-            log.warn(`[VL Diag v5] updateList: id=${id} loaded ${list.length} items, firstItem=${list[0]?.id || 'none'} source=${list[0]?.source || '?'}`)
             setList([...list])
-            // 本地列表渲染诊断：记录本次应渲染数量并安排落盘检测
-            if (list.length > 0) {
-              beginListLoad(`mylist_${id}`, list.length, {
-                windowSize: 8,
-                maxToRenderPerBatch: 4,
-                initialNumToRender: 12,
-                getItemLayoutLength: ITEM_HEIGHT,
-                source: 'local',
-              })
-              setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@800' }), 800)
-              setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@2500' }), 2500)
-            }
             requestAnimationFrame(() => {
               isUpdateingList = false
               listFirstScrollRef.current = true
@@ -178,17 +156,6 @@ const List = forwardRef<ListType, ListProps>(
           selectedListRef.current = []
           setSelectedList([])
           setList([...list])
-          if (list.length > 0) {
-            beginListLoad(`mylist_${id}`, list.length, {
-              windowSize: 8,
-              maxToRenderPerBatch: 4,
-              initialNumToRender: 12,
-              getItemLayoutLength: ITEM_HEIGHT,
-              source: 'local',
-            })
-            setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@800' }), 800)
-            setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@2500' }), 2500)
-          }
         })
       }
 
@@ -303,15 +270,7 @@ const List = forwardRef<ListType, ListProps>(
       void saveListPosition(listState.activeListId, nativeEvent.contentOffset.y)
     }
 
-    const renderItemLogCountRef = useRef(0)
     const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
-      trackRenderItem(`mylist_${listState.activeListId}`, index)
-      // 记录前 3 次和第 12 次的渲染调用（验证 initialNumToRender 是否生效）
-      const logCount = renderItemLogCountRef.current
-      if (logCount < 3 || index === 11) {
-        log.warn(`[VL Diag v5] renderItem index=${index} id=${item.id} source=${item.source} totalLogs=${logCount + 1}`)
-      }
-      renderItemLogCountRef.current++
       if (item.source === 'wy') {
         return (
           <OnlineListItem
@@ -353,17 +312,11 @@ const List = forwardRef<ListType, ListProps>(
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
       const len = ITEM_HEIGHT
       const off = ITEM_HEIGHT * index
-      // 首次 + 每当返回异常值时记录
-      if (index === 0 || len <= 0 || off < 0) {
-        log.warn(`[VL Diag v5] getItemLayout index=${index} dataLen=${data?.length ?? '?'} → {length:${len}, offset:${off}}`)
-      }
       return { length: len, offset: off, index }
     }
 
-    const flatListDataLen = currentList.length
-    log.warn(`[VL Diag v5] FlatList rendering: data.length=${flatListDataLen} numColumns=${rowInfo.current.rowNum} ITEM_HEIGHT=${ITEM_HEIGHT}`)
     return (
-      <View style={styles.listWrap} onLayout={handleContainerLayout}>
+      <View style={styles.listWrap}>
         <FlatList
           ref={flatListRef}
           onScroll={handleScroll}
