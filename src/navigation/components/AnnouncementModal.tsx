@@ -12,7 +12,6 @@ import ModalContent from './ModalContent'
 import { hideModal, dismissAnnouncement } from '@/core/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementImages from '@/resources/images/announcement'
-import announcementVideos from '@/resources/medias'
 
 const resolveImageSource = (url: string) => {
   if (url.startsWith('local://')) {
@@ -170,18 +169,7 @@ const MarkdownText = ({ content }: { content: string }) => {
       if (videoMatch) {
         const [, url] = videoMatch
         if (url && url.trim() !== '') {
-          let videoSource: any = { uri: url }
-          // 支持 local:// 前缀的本地视频
-          if (url.startsWith('local://')) {
-            const fileName = url.slice(8)
-            const localVideo = announcementVideos[fileName]
-            if (localVideo) {
-              videoSource = localVideo
-            } else {
-              console.warn(`[Announcement] Local video not found: ${fileName}`)
-            }
-          }
-          result.push(<VideoPlayer key={`video-${i}`} source={videoSource} />)
+          result.push(<VideoPlayer key={`video-${i}`} source={{ uri: url }} />)
         }
         i++
         continue

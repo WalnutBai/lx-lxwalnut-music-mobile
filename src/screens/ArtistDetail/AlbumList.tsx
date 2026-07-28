@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, View, RefreshControl } from 'react-native'
 import AlbumListItem from './AlbumListItem'
 import {useHorizontalMode, useLayout} from '@/utils/hooks'
@@ -7,6 +7,7 @@ import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
+import { useSettingValue } from '@/store/setting/hook'
 
 const MIN_WIDTH = scaleSizeW(120);
 const HORIZONTAL_SPACING = 24;
@@ -16,6 +17,25 @@ export default memo(({ componentId,  albums, loading, hasMore, onLoadMore, onRef
   const theme = useTheme()
   const t = useI18n()
   const isHorizontal = useHorizontalMode()
+  const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
+  const [refreshCount, setRefreshCount] = useState(0)
+  const prevAlbumsLenRef = useRef(0)
+  const lastAlbumsIdRef = useRef('')
+
+  useEffect(() => {
+    const prevLen = prevAlbumsLenRef.current
+    prevAlbumsLenRef.current = albums.length
+    if (!forceDoubleRefresh || albums.length === 0 || prevLen === albums.length) return
+    const albumsId = String(albums[0].id)
+    if (prevLen !== 0 && albumsId === lastAlbumsIdRef.current) return
+    lastAlbumsIdRef.current = albumsId
+    const timer = setTimeout(() => {
+      console.warn('[forceDoubleRefresh] AlbumList 触发 extraData 刷新', albums.length, '项')
+      setRefreshCount(c => c + 1)
+    }, 50)
+    return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [albums])
 
   const rowInfo = useMemo(() => {
     if (width === 0) return { num: 3, itemWidth: 0 }
@@ -68,6 +88,7 @@ export default memo(({ componentId,  albums, loading, hasMore, onLoadMore, onRef
           key={String(rowInfo.num) + viewMode}
           numColumns={rowInfo.num}
           data={list}
+          extraData={refreshCount}
           renderItem={renderItem}
           keyExtractor={item => String(item.id)}
           onEndReached={onLoadMore}

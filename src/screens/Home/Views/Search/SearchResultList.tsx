@@ -16,6 +16,7 @@ interface SearchResultListProps {
 }
 
 export default forwardRef(({ searchType, source }: SearchResultListProps, ref) => {
+  const flatListRef = useRef<FlatList>(null)
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(false)
   const searchInfoRef = useRef({ text: '', page: 1, hasMore: true })
@@ -24,7 +25,7 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
   const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
   const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
   forceDoubleRefreshRef.current = forceDoubleRefresh
-  const [refreshKey, setRefreshKey] = useState(0)
+  const [refreshCount, setRefreshCount] = useState(0)
   const hasForceRefreshedRef = useRef(false)
 
   useEffect(() => {
@@ -109,10 +110,12 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
         } : null,
       })
       setList(isRefresh ? result.list : [...list, ...result.list])
-      if (forceDoubleRefreshRef.current && isRefresh && !hasForceRefreshedRef.current) {
+      if (forceDoubleRefreshRef.current && isRefresh && !hasForceRefreshedRef.current && result.list.length > 0) {
         hasForceRefreshedRef.current = true
         setTimeout(() => {
-          setRefreshKey(k => k + 1)
+          console.warn('[forceDoubleRefresh] SearchResultList 触发 extraData 刷新', result.list.length, '项')
+          setList(list => [...list])
+          setRefreshCount(c => c + 1)
         }, 50)
       }
       searchInfoRef.current.page = page + 1
@@ -171,8 +174,9 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
 
   return (
     <FlatList
-      key={refreshKey}
+      ref={flatListRef}
       data={list}
+      extraData={refreshCount}
       renderItem={renderItem}
       keyExtractor={item => String(item.id)}
       onEndReached={() => {

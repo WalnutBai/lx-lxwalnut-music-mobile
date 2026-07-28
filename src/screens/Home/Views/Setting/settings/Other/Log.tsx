@@ -12,6 +12,7 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
+import { getListRenderLog, clearListRenderLog, type ListRenderDiagnostic } from '@/utils/listRenderLog'
 
 const DEFAULT_MAX_LOG_LINES = 2000
 const LIST_MAX_HEIGHT = Dimensions.get('window').height * 0.5
@@ -20,6 +21,7 @@ export default memo(() => {
   const t = useI18n()
   const alertRef = useRef<LogConfirmAlertType>(null)
   const [logLines, setLogLines] = useState<string[]>([])
+  const [listRenderLogs, setListRenderLogs] = useState<ListRenderDiagnostic[]>([])
   const [isTruncated, setIsTruncated] = useState(false)
   const isUnmountedRef = useRef(true)
   
@@ -29,6 +31,7 @@ export default memo(() => {
   const isEnableSyncErrorLog = useSettingValue('common.isEnableSyncLog')
   const isEnableUserApiLog = useSettingValue('common.isEnableUserApiLog')
   const isEnableWebDAVLog = useSettingValue('common.isEnableWebDAVLog')
+  const isEnableListRenderLog = useSettingValue('common.isEnableListRenderLog')
   const [maxLogLines, setMaxLogLines] = useState(DEFAULT_MAX_LOG_LINES)
 
   const copyToClipboard = async (text: string) => {
@@ -41,7 +44,14 @@ export default memo(() => {
   }
 
   const handleCopyAll = () => {
-    copyToClipboard(logLines.join('\n\n'))
+    let text = logLines.join('\n\n')
+    if (listRenderLogs.length > 0) {
+      const renderText = listRenderLogs
+        .map((d) => `[${d.abnormal ? '异常' : '正常'}] ${d.time} listId=${d.listId} ${t('setting_other_log_list_render_should')}=${d.shouldRender} ${t('setting_other_log_list_render_actual')}=${d.actuallyRendered}\n${d.reason}`)
+        .join('\n\n')
+      text += `\n\n========== ${t('setting_other_log_list_render_title')} ==========\n\n` + renderText
+    }
+    copyToClipboard(text)
   }
 
   const getErrorLog = () => {
@@ -68,6 +78,7 @@ export default memo(() => {
 
   const openLogModal = () => {
     getErrorLog()
+    setListRenderLogs(isEnableListRenderLog ? getListRenderLog() : [])
     alertRef.current?.setVisible(true)
   }
 
@@ -92,6 +103,10 @@ export default memo(() => {
       toast(t('setting_other_log_tip_clean_success'))
       getErrorLog()
     })
+    if (listRenderLogs.length > 0) {
+      clearListRenderLog()
+      setListRenderLogs([])
+    }
   }
 
   const handleSetEnableLog = (enable: boolean) => {
@@ -111,6 +126,10 @@ export default memo(() => {
 
   const handleSetEnableWebDAVLog = (enable: boolean) => {
     updateSetting({ 'common.isEnableWebDAVLog': enable })
+  }
+
+  const handleSetEnableListRenderLog = (enable: boolean) => {
+    updateSetting({ 'common.isEnableListRenderLog': enable })
   }
 
   useEffect(() => {
@@ -147,6 +166,11 @@ export default memo(() => {
             onChange={handleSetEnableWebDAVLog}
             disabled={!isEnableLog}
           />
+          <CheckBoxItem
+            check={isEnableListRenderLog}
+            label={t('setting_other_log_list_render')}
+            onChange={handleSetEnableListRenderLog}
+          />
         </View>
         <View style={{ marginLeft: -25 }}>
           <InputItem
@@ -165,11 +189,11 @@ export default memo(() => {
         cancelText={t('setting_other_log_btn_hide')}
         confirmText={t('setting_other_log_btn_clean')}
         onConfirm={handleCleanLog}
-        showConfirm={logLines.length > 0}
+        showConfirm={logLines.length > 0 || listRenderLogs.length > 0}
         reverseBtn={true}
         middleText={t('setting_other_log_btn_copy_all')}
         onMiddle={handleCopyAll}
-        showMiddle={logLines.length > 0}
+        showMiddle={logLines.length > 0 || listRenderLogs.length > 0}
       >
         <View style={styles.renameContent}>
           {logLines.length > 0 ? (
@@ -184,6 +208,21 @@ export default memo(() => {
           ) : (
             <Text size={13}>{t('setting_other_log_tip_null')}</Text>
           )}
+          {isEnableListRenderLog && listRenderLogs.length > 0 ? (
+            <>
+              <Text style={styles.renderHeading}>{t('setting_other_log_list_render_title')}</Text>
+              {listRenderLogs.map((d) => (
+                <View key={d.id} style={styles.renderCard}>
+                  <Text style={[styles.renderStatus, { color: d.abnormal ? 'red' : 'green' }]}>
+                    {d.abnormal ? t('setting_other_log_list_render_abnormal') : t('setting_other_log_list_render_normal')} · {d.time}
+                  </Text>
+                  <RNText selectable style={styles.renderLine}>{`listId: ${d.listId}`}</RNText>
+                  <RNText selectable style={styles.renderLine}>{`${t('setting_other_log_list_render_should')}: ${d.shouldRender}    ${t('setting_other_log_list_render_actual')}: ${d.actuallyRendered}`}</RNText>
+                  <RNText selectable style={styles.renderReason}>{d.reason}</RNText>
+                </View>
+              ))}
+            </>
+          ) : null}
         </View>
       </LogConfirmAlert>
     </>
@@ -202,5 +241,30 @@ const styles = createStyle({
     flexGrow: 1,
     flexShrink: 1,
     flexDirection: 'column',
+  },
+  renderHeading: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  renderCard: {
+    borderBottomWidth: 1,
+    borderColor: '#dddddd',
+    paddingVertical: 8,
+  },
+  renderStatus: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  renderLine: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  renderReason: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#666666',
+    marginTop: 4,
   },
 })

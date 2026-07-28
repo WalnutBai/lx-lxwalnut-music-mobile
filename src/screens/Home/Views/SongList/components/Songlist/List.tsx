@@ -40,18 +40,26 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
   const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
   forceDoubleRefreshRef.current = forceDoubleRefresh
-  const [refreshKey, setRefreshKey] = useState(0)
-  const hasForceRefreshedRef = useRef(false)
+  const [refreshCount, setRefreshCount] = useState(0)
+  const currentListLenRef = useRef(0)
+  const lastListIdRef = useRef('')
 
   useImperativeHandle(ref, () => ({
     setList(list, showSource = false) {
-      if (list.length === 0) hasForceRefreshedRef.current = false
+      const wasEmpty = currentListLenRef.current === 0
+      const listId = list.length > 0 ? list[0].id : ''
+      const isNewList = !wasEmpty && listId !== '' && listId !== lastListIdRef.current
+
       setList(list)
       setShowSource(showSource)
-      if (forceDoubleRefreshRef.current && !hasForceRefreshedRef.current && list.length > 0) {
-        hasForceRefreshedRef.current = true
+      currentListLenRef.current = list.length
+      if (listId) lastListIdRef.current = listId
+
+      if (forceDoubleRefreshRef.current && list.length > 0 && (wasEmpty || isNewList)) {
         setTimeout(() => {
-          setRefreshKey(k => k + 1)
+          console.warn('[forceDoubleRefresh] Songlist 触发 extraData 刷新', list.length, '项')
+          setList(list => [...list])
+          setRefreshCount(c => c + 1)
         }, 50)
       }
     },
@@ -162,12 +170,13 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     <View style={styles.container} onLayout={onLayout}>
       {width == 0 ? null : (
         <FlatList
-          key={String(rowInfo.num) + '_' + refreshKey}
+          key={String(rowInfo.num)}
           ref={flatListRef}
           style={styles.list}
           columnWrapperStyle={{ justifyContent: 'space-evenly' }}
           numColumns={rowInfo.num}
           data={list}
+          extraData={refreshCount}
           maxToRenderPerBatch={4}
           onScrollBeginDrag={Keyboard.dismiss}
           // updateCellsBatchingPeriod={80}

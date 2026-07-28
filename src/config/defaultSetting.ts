@@ -27,6 +27,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableUserApiLog': false,
   'common.isEnableWebDAVLog': false,
+  'common.isEnableListRenderLog': false,
   'common.bilibili_multi_page': false,
   'common.quality_show_highest': false,
 

@@ -2,6 +2,7 @@ import { playList } from '@/core/player/player'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import {
   FlatList,
+  View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type FlatListProps, Keyboard,
@@ -20,6 +21,8 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { beginListLoad, trackRenderItem, reportListLayout, settleCheck } from '@/utils/listRenderLog'
+import { log } from '@/utils/log'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -70,8 +73,15 @@ const List = forwardRef<ListType, ListProps>(
     const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
     const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
     forceDoubleRefreshRef.current = forceDoubleRefresh
-    const [refreshKey, setRefreshKey] = useState(0)
-    const hasForceRefreshedRef = useRef(false)
+    const [refreshCount, setRefreshCount] = useState(0)
+    const currentListLenRef = useRef(0)
+    // —— 本地列表渲染诊断：容器量出真实宽高时记录，供计算逻辑排查 ——
+    const handleContainerLayout = (e: any) => {
+      const { width, height } = e.nativeEvent.layout
+      if (width > 0 && height > 0) {
+        reportListLayout(`mylist_${listState.activeListId}`, width, height)
+      }
+    }
 
     useImperativeHandle(ref, () => ({
       setIsMultiSelectMode(isMultiSelectMode) {
@@ -127,12 +137,26 @@ const List = forwardRef<ListType, ListProps>(
             if (currentListIdRef.current != id) return
             selectedListRef.current = []
             setSelectedList([])
+            log.warn(`[VL Diag v5] updateList: id=${id} loaded ${list.length} items, firstItem=${list[0]?.id || 'none'} source=${list[0]?.source || '?'}`)
             setList([...list])
-            hasForceRefreshedRef.current = false
-            if (forceDoubleRefreshRef.current && !hasForceRefreshedRef.current) {
-              hasForceRefreshedRef.current = true
+            currentListLenRef.current = list.length
+            // 本地列表渲染诊断：记录本次应渲染数量并安排落盘检测
+            if (list.length > 0) {
+              beginListLoad(`mylist_${id}`, list.length, {
+                windowSize: 8,
+                maxToRenderPerBatch: 4,
+                initialNumToRender: 12,
+                getItemLayoutLength: ITEM_HEIGHT,
+                source: 'local',
+              })
+              setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@800' }), 800)
+              setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@2500' }), 2500)
+            }
+            if (forceDoubleRefreshRef.current && list.length > 0) {
               setTimeout(() => {
-                setRefreshKey(k => k + 1)
+                console.warn('[forceDoubleRefresh] Mylist updateList 触发 extraData 刷新', list.length, '首')
+                setList(list => [...list])
+                setRefreshCount(c => c + 1)
               }, 50)
             }
             requestAnimationFrame(() => {
@@ -167,10 +191,23 @@ const List = forwardRef<ListType, ListProps>(
           selectedListRef.current = []
           setSelectedList([])
           setList([...list])
-          if (forceDoubleRefreshRef.current && !hasForceRefreshedRef.current) {
-            hasForceRefreshedRef.current = true
+          if (list.length > 0) {
+            beginListLoad(`mylist_${id}`, list.length, {
+              windowSize: 8,
+              maxToRenderPerBatch: 4,
+              initialNumToRender: 12,
+              getItemLayoutLength: ITEM_HEIGHT,
+              source: 'local',
+            })
+            setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@800' }), 800)
+            setTimeout(() => settleCheck(`mylist_${id}`, { stage: 'settle@2500' }), 2500)
+          }
+          if (forceDoubleRefreshRef.current && list.length > 0 && currentListLenRef.current === 0) {
+            currentListLenRef.current = list.length
             setTimeout(() => {
-              setRefreshKey(k => k + 1)
+              console.warn('[forceDoubleRefresh] Mylist handleChange 触发 extraData 刷新', list.length, '首')
+              setList(list => [...list])
+              setRefreshCount(c => c + 1)
             }, 50)
           }
         })
@@ -287,7 +324,15 @@ const List = forwardRef<ListType, ListProps>(
       void saveListPosition(listState.activeListId, nativeEvent.contentOffset.y)
     }
 
+    const renderItemLogCountRef = useRef(0)
     const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+      trackRenderItem(`mylist_${listState.activeListId}`, index)
+      // 记录前 3 次和第 12 次的渲染调用（验证 initialNumToRender 是否生效）
+      const logCount = renderItemLogCountRef.current
+      if (logCount < 3 || index === 11) {
+        log.warn(`[VL Diag v5] renderItem index=${index} id=${item.id} source=${item.source} totalLogs=${logCount + 1}`)
+      }
+      renderItemLogCountRef.current++
       if (item.source === 'wy') {
         return (
           <OnlineListItem
@@ -327,34 +372,46 @@ const List = forwardRef<ListType, ListProps>(
     }
     const getkey: FlatListType['keyExtractor'] = (item) => item.id
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-      return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
+      const len = ITEM_HEIGHT
+      const off = ITEM_HEIGHT * index
+      // 首次 + 每当返回异常值时记录
+      if (index === 0 || len <= 0 || off < 0) {
+        log.warn(`[VL Diag v5] getItemLayout index=${index} dataLen=${data?.length ?? '?'} → {length:${len}, offset:${off}}`)
+      }
+      return { length: len, offset: off, index }
     }
 
+    const flatListDataLen = currentList.length
+    log.warn(`[VL Diag v5] FlatList rendering: data.length=${flatListDataLen} numColumns=${rowInfo.current.rowNum} ITEM_HEIGHT=${ITEM_HEIGHT}`)
     return (
-      <FlatList
-        ref={flatListRef}
-        key={refreshKey}
-        onScroll={handleScroll}
-        style={styles.list}
-        data={currentList}
-        maxToRenderPerBatch={4}
-        numColumns={rowInfo.current.rowNum}
-        horizontal={false}
-        // updateCellsBatchingPeriod={80}
-        windowSize={8}
-        removeClippedSubviews={true}
-        initialNumToRender={12}
-        renderItem={renderItem}
-        keyExtractor={getkey}
-        extraData={activeIndex}
-        getItemLayout={getItemLayout}
-      />
+      <View style={styles.listWrap} onLayout={handleContainerLayout}>
+        <FlatList
+          ref={flatListRef}
+          onScroll={handleScroll}
+          style={styles.list}
+          data={currentList}
+          maxToRenderPerBatch={4}
+          numColumns={rowInfo.current.rowNum}
+          horizontal={false}
+          // updateCellsBatchingPeriod={80}
+          windowSize={8}
+          removeClippedSubviews={true}
+          initialNumToRender={12}
+          renderItem={renderItem}
+          keyExtractor={getkey}
+          extraData={activeIndex + '_' + refreshCount}
+          getItemLayout={getItemLayout}
+        />
+      </View>
     )
   }
 )
 
 const styles = createStyle({
   container: {
+    flex: 1,
+  },
+  listWrap: {
     flex: 1,
   },
   list: {

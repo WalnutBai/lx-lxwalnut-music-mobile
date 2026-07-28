@@ -11,8 +11,11 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import { beginListLoad, trackRenderItem, reportListLayout, settleCheck } from '@/utils/listRenderLog'
 
-const wait = async (time = 50) => new Promise((resolve) => setTimeout(resolve, time))
+// 每个 OnlineList 实例分配稳定唯一 id，用于诊断追踪
+let onlineListInstanceCounter = 0
+
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 export type { RowInfoType }
 
@@ -85,23 +88,52 @@ const List = forwardRef<ListType, ListProps>(
     const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
     const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
     forceDoubleRefreshRef.current = forceDoubleRefresh
-    const [refreshKey, setRefreshKey] = useState(0)
-    const hasForceRefreshedRef = useRef(false)
+    const [refreshCount, setRefreshCount] = useState(0)
+    const currentListLenRef = useRef(0)
+    const lastListIdRef = useRef('')
+    const renderedMaxRef = useRef(0)
+    const instanceIdRef = useRef(++onlineListInstanceCounter)
+    // 容器量出真实宽高时记录，供诊断计算逻辑使用
+    const handleContainerLayout = (e: any) => {
+      const {width, height} = e.nativeEvent.layout
+      if (width > 0 && height > 0) {
+        reportListLayout(`online_${instanceIdRef.current}`, width, height)
+      }
+    }
 
     useImperativeHandle(ref, () => ({
       setList(list, isAppend, showSource) {
+        const wasEmpty = currentListLenRef.current === 0
+        const contentId = list.length > 0 ? `${list[0].source}__${list[0].id}` : ''
+        const isNewList = !wasEmpty && contentId !== '' && contentId !== lastListIdRef.current
+        const tid = `online_${instanceIdRef.current}`
+
         setCurrentList(list)
+        currentListLenRef.current = list.length
+        if (contentId) lastListIdRef.current = contentId
         onListUpdate?.(list)
         setShowSource(showSource)
-        if (!isAppend) {
-          hasForceRefreshedRef.current = false
-          if (selectedListRef.current.length)
-            setSelectedList((selectedListRef.current = []))
+        if (!isAppend && selectedListRef.current.length)
+          setSelectedList((selectedListRef.current = []))
+
+        // 列表渲染诊断：记录本次应渲染数量，并安排落盘检测（避免 noisy 日志，仅在开启开关时写盘）
+        if (!isAppend && list.length > 0) {
+          renderedMaxRef.current = 0
+          beginListLoad(tid, list.length, {
+            windowSize: 10,
+            maxToRenderPerBatch: 6,
+            initialNumToRender: 12,
+            getItemLayoutLength: ITEM_HEIGHT,
+            source: list[0]?.source,
+          })
+          setTimeout(() => settleCheck(tid, { stage: 'settle@800' }), 800)
+          setTimeout(() => settleCheck(tid, { stage: 'settle@2500' }), 2500)
         }
-        if (forceDoubleRefreshRef.current && !isAppend && !hasForceRefreshedRef.current) {
-          hasForceRefreshedRef.current = true
+
+        if (forceDoubleRefreshRef.current && !isAppend && list.length > 0 && (wasEmpty || isNewList)) {
           setTimeout(() => {
-            setRefreshKey(k => k + 1)
+            setCurrentList(list => [...list])
+            setRefreshCount(c => c + 1)
           }, 50)
         }
       },
@@ -232,22 +264,25 @@ const List = forwardRef<ListType, ListProps>(
       onLoadMore()
     }
 
-    const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
-      <ListItem
-        item={item}
-        index={index}
-        listId={listId}
-        showSource={showSource}
-        onPress={handlePress}
-        onLongPress={handleLongPress}
-        onShowMenu={onShowMenu}
-        selectedList={selectedList}
-        playingId={playingId}
-        rowInfo={rowInfo.current}
-        isShowAlbumName={isShowAlbumName}
-        isShowInterval={isShowInterval}
-      />
-    )
+    const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
+      trackRenderItem(`online_${instanceIdRef.current}`, index)
+      return (
+        <ListItem
+          item={item}
+          index={index}
+          listId={listId}
+          showSource={showSource}
+          onPress={handlePress}
+          onLongPress={handleLongPress}
+          onShowMenu={onShowMenu}
+          selectedList={selectedList}
+          playingId={playingId}
+          rowInfo={rowInfo.current}
+          isShowAlbumName={isShowAlbumName}
+          isShowInterval={isShowInterval}
+        />
+      )
+    }
     const getkey: FlatListType['keyExtractor'] = (item) => (item as any).playHistoryId ?? item.id
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
       return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
@@ -297,31 +332,32 @@ const List = forwardRef<ListType, ListProps>(
     }
 
     return (
-      <FlatList
-        ref={flatListRef}
-        key={refreshKey}
-        style={styles.list}
-        data={currentList}
-        extraData={currentList.length}
-        numColumns={rowInfo.current.rowNum}
-        horizontal={false}
-        maxToRenderPerBatch={6}
-        // updateCellsBatchingPeriod={80}
-        windowSize={10}
-        initialNumToRender={12}
-        renderItem={renderItem}
-        keyExtractor={getkey}
-        getItemLayout={getItemLayout}
-        onScrollBeginDrag={handleScrollBeginDrag}
-        // onRefresh={onRefresh}
-        // refreshing={refreshing}
-        onEndReachedThreshold={0.5}
-        onEndReached={handleLoadMore}
-        progressViewOffset={progressViewOffset}
-        ListHeaderComponent={ListHeaderComponent}
-        refreshControl={refreshControl}
-        ListFooterComponent={footerComponent}
-      />
+      <View style={styles.list} onLayout={handleContainerLayout}>
+        <FlatList
+          ref={flatListRef}
+          style={styles.listContent}
+          data={currentList}
+          extraData={currentList.length + '_' + refreshCount}
+          numColumns={rowInfo.current.rowNum}
+          horizontal={false}
+          maxToRenderPerBatch={6}
+          // updateCellsBatchingPeriod={80}
+          windowSize={10}
+          initialNumToRender={12}
+          renderItem={renderItem}
+          keyExtractor={getkey}
+          getItemLayout={getItemLayout}
+          onScrollBeginDrag={handleScrollBeginDrag}
+          // onRefresh={onRefresh}
+          // refreshing={refreshing}
+          onEndReachedThreshold={0.5}
+          onEndReached={handleLoadMore}
+          progressViewOffset={progressViewOffset}
+          ListHeaderComponent={ListHeaderComponent}
+          refreshControl={refreshControl}
+          ListFooterComponent={footerComponent}
+        />
+      </View>
     )
   },
 )
@@ -347,6 +383,9 @@ const styles = createStyle({
     flex: 1,
   },
   list: {
+    flex: 1,
+  },
+  listContent: {
     flexGrow: 1,
     flexShrink: 1,
   },
