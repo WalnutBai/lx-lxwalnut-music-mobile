@@ -8,6 +8,7 @@ import SingerListItem from '../FollowedArtists/ListItem'
 import AlbumListItem from '../../Views/SubscribedAlbums/ListItem'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
+import { useSettingValue } from '@/store/setting/hook'
 
 interface SearchResultListProps {
   searchType: 'singer' | 'album'
@@ -20,12 +21,18 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
   const searchInfoRef = useRef({ text: '', page: 1, hasMore: true })
   const searchTypeRef = useRef(searchType)
   const theme = useTheme()
+  const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
+  const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
+  forceDoubleRefreshRef.current = forceDoubleRefresh
+  const [refreshKey, setRefreshKey] = useState(0)
+  const hasForceRefreshedRef = useRef(false)
 
   useEffect(() => {
     searchTypeRef.current = searchType
   }, [searchType])
 
   useEffect(() => {
+    hasForceRefreshedRef.current = false
     setList([])
     searchInfoRef.current.page = 1
     searchInfoRef.current.hasMore = true
@@ -102,6 +109,12 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
         } : null,
       })
       setList(isRefresh ? result.list : [...list, ...result.list])
+      if (forceDoubleRefreshRef.current && isRefresh && !hasForceRefreshedRef.current) {
+        hasForceRefreshedRef.current = true
+        setTimeout(() => {
+          setRefreshKey(k => k + 1)
+        }, 50)
+      }
       searchInfoRef.current.page = page + 1
       searchInfoRef.current.hasMore = result.list.length > 0 && page < result.allPage
     }).catch((err: any) => {
@@ -127,6 +140,7 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
 
   useImperativeHandle(ref, () => ({
     loadList(text: string) {
+      hasForceRefreshedRef.current = false
       searchInfoRef.current = { text, page: 1, hasMore: true }
       handleLoad(text, 1, true)
     },
@@ -157,6 +171,7 @@ export default forwardRef(({ searchType, source }: SearchResultListProps, ref) =
 
   return (
     <FlatList
+      key={refreshKey}
       data={list}
       renderItem={renderItem}
       keyExtractor={item => String(item.id)}

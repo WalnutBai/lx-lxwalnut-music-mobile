@@ -159,6 +159,7 @@ const defaultSetting: LX.AppSetting = {
   'list.isShowNeteaseExtraInfo': true,
   'list.isShowCover': true,
   'list.isNewListUI': true,
+  'list.forceDoubleRefresh': false,
 
   'menu.playLater': true,
   'menu.addTo': true,

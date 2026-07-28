@@ -379,6 +379,8 @@
   "setting_list_show interval": "顯示歌曲時長",
   "setting_list_show_album_name": "顯示歌曲專輯名",
   "setting_list_show_netease_extra_info": "顯示網易歌曲VIP資訊",
+  "setting_list_force_double_refresh": "清單二次刷新",
+  "setting_list_force_double_refresh_tip": "開啟後，每次開啟清單會額外觸發一次刷新，解決部分裝置上清單只載入前12首的問題",
   "setting_list_show_my_list_sub_menu": "以子選單形式顯示「我的清單」",
   "setting_list_auto_save_daily_rec": "自動儲存每日推薦歌單",
   "setting_list_auto_save_daily_rec_tip": "開啟後，每日首次進入「每日推薦」時，若當天還未儲存過，將自動建立一個以日期命名的歌單（如「08_15_daily」）。最多會保留最近15天的歌單。",

@@ -82,14 +82,28 @@ const List = forwardRef<ListType, ListProps>(
     const rowInfo = useRef(getRowInfo(rowType))
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowInterval = useSettingValue('list.isShowInterval')
+    const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
+    const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
+    forceDoubleRefreshRef.current = forceDoubleRefresh
+    const [refreshKey, setRefreshKey] = useState(0)
+    const hasForceRefreshedRef = useRef(false)
 
     useImperativeHandle(ref, () => ({
       setList(list, isAppend, showSource) {
         setCurrentList(list)
         onListUpdate?.(list)
         setShowSource(showSource)
-        if (!isAppend && selectedListRef.current.length)
-          setSelectedList((selectedListRef.current = []))
+        if (!isAppend) {
+          hasForceRefreshedRef.current = false
+          if (selectedListRef.current.length)
+            setSelectedList((selectedListRef.current = []))
+        }
+        if (forceDoubleRefreshRef.current && !isAppend && !hasForceRefreshedRef.current) {
+          hasForceRefreshedRef.current = true
+          setTimeout(() => {
+            setRefreshKey(k => k + 1)
+          }, 50)
+        }
       },
       setIsMultiSelectMode(isMultiSelectMode) {
         isMultiSelectModeRef.current = isMultiSelectMode
@@ -285,6 +299,7 @@ const List = forwardRef<ListType, ListProps>(
     return (
       <FlatList
         ref={flatListRef}
+        key={refreshKey}
         style={styles.list}
         data={currentList}
         extraData={currentList.length}

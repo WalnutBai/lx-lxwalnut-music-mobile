@@ -67,7 +67,11 @@ const List = forwardRef<ListType, ListProps>(
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowInterval = useSettingValue('list.isShowInterval')
     const isShowSource = useSettingValue('list.isShowSource')
-    // console.log('render music list')
+    const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
+    const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
+    forceDoubleRefreshRef.current = forceDoubleRefresh
+    const [refreshKey, setRefreshKey] = useState(0)
+    const hasForceRefreshedRef = useRef(false)
 
     useImperativeHandle(ref, () => ({
       setIsMultiSelectMode(isMultiSelectMode) {
@@ -124,6 +128,13 @@ const List = forwardRef<ListType, ListProps>(
             selectedListRef.current = []
             setSelectedList([])
             setList([...list])
+            hasForceRefreshedRef.current = false
+            if (forceDoubleRefreshRef.current && !hasForceRefreshedRef.current) {
+              hasForceRefreshedRef.current = true
+              setTimeout(() => {
+                setRefreshKey(k => k + 1)
+              }, 50)
+            }
             requestAnimationFrame(() => {
               isUpdateingList = false
               listFirstScrollRef.current = true
@@ -156,6 +167,12 @@ const List = forwardRef<ListType, ListProps>(
           selectedListRef.current = []
           setSelectedList([])
           setList([...list])
+          if (forceDoubleRefreshRef.current && !hasForceRefreshedRef.current) {
+            hasForceRefreshedRef.current = true
+            setTimeout(() => {
+              setRefreshKey(k => k + 1)
+            }, 50)
+          }
         })
       }
 
@@ -316,6 +333,7 @@ const List = forwardRef<ListType, ListProps>(
     return (
       <FlatList
         ref={flatListRef}
+        key={refreshKey}
         onScroll={handleScroll}
         style={styles.list}
         data={currentList}

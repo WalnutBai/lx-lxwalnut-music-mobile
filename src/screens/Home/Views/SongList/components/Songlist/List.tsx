@@ -10,6 +10,7 @@ import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
+import { useSettingValue } from '@/store/setting/hook'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -36,13 +37,23 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const [status, setStatus] = useState<Status>('idle')
   const { onLayout, width } = useLayout()
   const theme = useTheme()
-  // console.log('render songlist')
+  const forceDoubleRefresh = useSettingValue('list.forceDoubleRefresh')
+  const forceDoubleRefreshRef = useRef(forceDoubleRefresh)
+  forceDoubleRefreshRef.current = forceDoubleRefresh
+  const [refreshKey, setRefreshKey] = useState(0)
+  const hasForceRefreshedRef = useRef(false)
 
   useImperativeHandle(ref, () => ({
     setList(list, showSource = false) {
-      // rawListRef.current = list
+      if (list.length === 0) hasForceRefreshedRef.current = false
       setList(list)
       setShowSource(showSource)
+      if (forceDoubleRefreshRef.current && !hasForceRefreshedRef.current && list.length > 0) {
+        hasForceRefreshedRef.current = true
+        setTimeout(() => {
+          setRefreshKey(k => k + 1)
+        }, 50)
+      }
     },
     setStatus(val) {
       setStatus(val)
@@ -151,7 +162,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     <View style={styles.container} onLayout={onLayout}>
       {width == 0 ? null : (
         <FlatList
-          key={String(rowInfo.num)}
+          key={String(rowInfo.num) + '_' + refreshKey}
           ref={flatListRef}
           style={styles.list}
           columnWrapperStyle={{ justifyContent: 'space-evenly' }}
