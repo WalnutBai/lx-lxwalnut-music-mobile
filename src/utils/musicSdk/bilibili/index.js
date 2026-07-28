@@ -50,7 +50,7 @@ async function getBilibiliMusicUrl(musicInfo, type) {
     log.info('[Bilibili] musicInfo.interval: ' + JSON.stringify(musicInfo.interval))
   }
 
-  let bilibiliData = musicInfo?._bilibiliData
+  let bilibiliData = musicInfo?._bilibiliData || musicInfo?.meta?._bilibiliData
   let bvid = musicInfo?.bvid || bilibiliData?.bvid
   let aid = musicInfo?.aid || bilibiliData?.aid
   let cid = bilibiliData?.cid
@@ -449,11 +449,11 @@ const bilibili = {
 
   getMusicDetailPageUrl(songInfo) {
     log.info('[Bilibili] getMusicDetailPageUrl 被调用 - songInfo.name: ' + (songInfo?.name || '未知'))
-    const bvid = songInfo?.bvid || songInfo?._bilibiliData?.bvid || ''
+    const bvid = songInfo?.bvid || songInfo?._bilibiliData?.bvid || songInfo?.meta?._bilibiliData?.bvid || ''
     if (bvid) {
       return `https://www.bilibili.com/video/${bvid}`
     }
-    const aid = songInfo?.aid || songInfo?._bilibiliData?.aid || ''
+    const aid = songInfo?.aid || songInfo?._bilibiliData?.aid || songInfo?.meta?._bilibiliData?.aid || ''
     if (aid) {
       return `https://www.bilibili.com/video/av${aid}`
     }

@@ -2,7 +2,7 @@ import { Dimensions } from 'react-native'
 import settingState from '@/store/setting/state'
 import { log } from '@/utils/log'
 
-const VL_VERSION = 'v9_260728'  // 每次修改代码时更新此版本号，日志自带时间戳
+const VL_VERSION = 'v10_260728'  // 每次修改代码时更新此版本号，日志自带时间戳
 
 // 列表渲染诊断 store
 // 用途：定位「仅渲染 12 首 / 必须手动播放或滚动才加载剩余」这类 VirtualizedList 首屏窗口卡死问题。
@@ -226,6 +226,18 @@ function installVLSpy() {
           // VisibleizedList.js:653 guard: if (visibleLength <= 0 || contentLength <= 0) 双条件 OR 短路。
           // 这里在每次调度触发时从 getItemLayout 推导两值并写入 _scrollMetrics。
           const schedM = this._scrollMetrics
+          // v10: 在 _onScroll(事件回调/非刷新窗口)上下文预先缓存 props 引用到实例字段 this._vlCache。
+          // 供 #1(_adjustCellsAroundViewport) 在 React 刷新期间安全读取，避免刷新中直接访问 this.props
+          // 触发 "this.props should not be accessed during state updates" 崩溃（Invariant Violation, TaskQueue）。
+          try {
+            ;(this as any)._vlCache = {
+              dataLen: this.props?.data?.length ?? 0,
+              getItemLayout: this.props?.getItemLayout,
+              data: this.props?.data,
+              averageCellLength: this._averageCellLength || 0,
+              initialNumToRender: Number.isFinite((this as any).props?.initialNumToRender) ? (this as any).props.initialNumToRender : 12,
+            }
+          } catch { /* ignore */ }
           if (schedM) {
             const dataLen = this.props?.data?.length ?? 0
             if (dataLen > 0) {
@@ -294,20 +306,31 @@ function installVLSpy() {
     if (typeof origSched === 'function') void 0 && log.warn(`[VL Diag ${VL_VERSION}] Schedule spy installed`)
 
     // —— 修复补丁：#1 _adjustCellsAroundViewport：通用修 visibleLength + contentLength（有/无 getItemLayout 都修）——
+    // v10: 必须在 React 刷新(flush)窗口内执行，因此绝不能读 this.props（会触发 invariant 崩溃）。
+    // 改用 #2 在 _onScroll 中预存的 this._vlCache（实例自有字段，非 this.props getter）；props 参数亦安全可用。
     const origAdjust = proto._adjustCellsAroundViewport
     if (typeof origAdjust === 'function') {
       proto._adjustCellsAroundViewport = function (props: any, cav: any, psc: any) {
         const m = this._scrollMetrics
         if (m) {
           let didFix = false
-          const dataLen = props.data?.length ?? 0
+          // v10: 优先用缓存，避免刷新窗口内读 this.props；缓存缺失时回退 props 参数（等价对象，非 getter）
+          const cache = (this as any)._vlCache
+          const dataLen = (cache?.dataLen ?? props.data?.length) ?? 0
           if (dataLen > 0) {
             if (!(m.contentLength > 0)) {
-              const derived = deriveContentLength(this, dataLen)
-              if (derived > 0) {
-                m.contentLength = derived
-                didFix = true
+              // 用缓存推导 contentLength（有/无 getItemLayout 均 >0），全程不触碰 this.props
+              let derived = 0
+              const gl = cache?.getItemLayout
+              const data = cache?.data
+              if (gl && data) {
+                const frameN = gl(data, dataLen - 1)
+                if (frameN && Number.isFinite(frameN.offset + frameN.length) && (frameN.offset + frameN.length) > 0) derived = frameN.offset + frameN.length
+                else { const frame0 = gl(data, 0); if (frame0 && Number.isFinite(frame0.length) && frame0.length > 0) derived = frame0.length * dataLen }
               }
+              if (derived <= 0) { const avg = cache?.averageCellLength || 0; if (avg > 0) derived = avg * dataLen }
+              if (derived <= 0) { const init = cache?.initialNumToRender || 12; derived = Math.max(init, dataLen) * 70 }
+              if (derived > 0) { m.contentLength = derived; didFix = true }
             }
             if (!(m.visibleLength > 0)) {
               m.visibleLength = 650
