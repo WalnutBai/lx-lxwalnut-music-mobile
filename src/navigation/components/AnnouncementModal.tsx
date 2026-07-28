@@ -12,6 +12,7 @@ import ModalContent from './ModalContent'
 import { hideModal, dismissAnnouncement } from '@/core/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementImages from '@/resources/images/announcement'
+import announcementVideos from '@/resources/medias'
 
 const resolveImageSource = (url: string) => {
   if (url.startsWith('local://')) {
@@ -24,7 +25,7 @@ const resolveImageSource = (url: string) => {
   return { uri: url }
 }
 
-const VideoPlayer = ({ url }: { url: string }) => {
+const VideoPlayer = ({ source }: { source: any }) => {
   const videoRef = useRef<VideoRef>(null)
   const pausedRef = useRef(true)
 
@@ -40,7 +41,7 @@ const VideoPlayer = ({ url }: { url: string }) => {
     <View style={styles.markdownVideoContainer}>
       <Video
         ref={videoRef}
-        source={{ uri: url }}
+        source={source}
         style={styles.markdownVideo}
         resizeMode="contain"
         paused={pausedRef.current}
@@ -169,7 +170,18 @@ const MarkdownText = ({ content }: { content: string }) => {
       if (videoMatch) {
         const [, url] = videoMatch
         if (url && url.trim() !== '') {
-          result.push(<VideoPlayer key={`video-${i}`} url={url} />)
+          let videoSource: any = { uri: url }
+          // 支持 local:// 前缀的本地视频
+          if (url.startsWith('local://')) {
+            const fileName = url.slice(8)
+            const localVideo = announcementVideos[fileName]
+            if (localVideo) {
+              videoSource = localVideo
+            } else {
+              console.warn(`[Announcement] Local video not found: ${fileName}`)
+            }
+          }
+          result.push(<VideoPlayer key={`video-${i}`} source={videoSource} />)
         }
         i++
         continue

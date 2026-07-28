@@ -1,4 +1,4 @@
-import { getAnnouncementInfo, DEBUG_MODE, BETA_MODE } from '@/utils/announcement'
+import { getAnnouncementInfo, DEBUG_MODE, BETA_MODE, BETA_FORCE_SHOW } from '@/utils/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementState from '@/store/announcement/state'
 import {
@@ -26,14 +26,16 @@ export const showModal = async () => {
     return
   }
 
-  // 弹窗展示时立即保存 ID
-  if (announcementState.announcementInfo) {
+  // 弹窗展示时保存 ID（强制显示模式下不保存）
+  if (announcementState.announcementInfo && !BETA_FORCE_SHOW) {
     const id = announcementState.announcementInfo.announcementId
     logger('4. 弹窗展示，立即保存 ID:', id)
     saveLocalAnnouncementId(id)
     announcementActions.setLocalAnnouncementId(id)
     const verifyId = await getLocalAnnouncementId()
     logger('5. ID 已保存，验证读取:', verifyId)
+  } else if (BETA_FORCE_SHOW) {
+    logger('4. 强制显示模式，跳过 ID 保存')
   } else {
     logger('4. announcementInfo 为空，跳过 ID 保存')
   }
@@ -98,15 +100,40 @@ export const checkAnnouncement = async (silent = false) => {
       return
     }
 
-    // 内测版模式：每次启动都弹出，不保存ID
+    // 内测版模式
     if (BETA_MODE) {
-      logger('内测版模式：每次启动展示弹窗')
-      announcementActions.setAnnouncementInfo({
-        announcementInfo,
-        status: 'idle',
-      })
-      if (!silent) {
-        await showModal()
+      logger('内测版模式')
+      
+      // 强制显示模式：每次启动都弹出，不保存ID
+      if (BETA_FORCE_SHOW) {
+        logger('强制显示模式：每次启动展示弹窗（可关闭但下次仍弹出）')
+        announcementActions.setAnnouncementInfo({
+          announcementInfo,
+          status: 'idle',
+        })
+        if (!silent) {
+          await showModal()
+        }
+        return
+      }
+      
+      // 非强制显示：检查ID是否变化
+      const localId = await getLocalAnnouncementId()
+      logger('本地 ID:', localId)
+      logger('公告 ID:', announcementInfo.announcementId)
+      
+      if (localId !== announcementInfo.announcementId) {
+        logger('ID 不一致 → 需要展示弹窗')
+        announcementActions.setAnnouncementInfo({
+          announcementInfo,
+          status: 'idle',
+        })
+        if (!silent) {
+          await showModal()
+        }
+      } else {
+        logger('ID 一致 → 跳过，不展示弹窗')
+        announcementActions.setAnnouncementInfo({ status: 'idle' })
       }
       return
     }
@@ -141,6 +168,13 @@ export const checkAnnouncement = async (silent = false) => {
 export const dismissAnnouncement = async () => {
   logger('dismissAnnouncement 被调用')
   logger('announcementState.announcementInfo:', announcementState.announcementInfo)
+  
+  // 强制显示模式下不保存ID，下次启动仍会弹出
+  if (BETA_FORCE_SHOW) {
+    logger('强制显示模式，跳过 ID 保存')
+    return
+  }
+  
   if (announcementState.announcementInfo) {
     const oldId = announcementState.announcementInfo.announcementId
     logger('关闭弹窗并保存 ID:', oldId)
