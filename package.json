@@ -1,7 +1,7 @@
 {
   "name": "lx-lxwalnut-music-mobile",
-  "version": "26.07.28.Beta",
-  "versionCode": 260723,
+  "version": "26.07.30",
+  "versionCode": 260730,
   "private": true,
   "scripts": {
     "dev": "react-native run-android --active-arch-only",

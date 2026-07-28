@@ -10,12 +10,12 @@ export const DEBUG_MODE = false
 // ===== 本地测试模式 =====
 // 将 TEST_MODE 设为 true：直接读取本地 publish/announcement.json（不联网，改 json 即可生效，无需改 JS）
 // 将 TEST_MODE 设为 false：走远程 GitHub 数据（address 列表）
-const TEST_MODE =false
+const TEST_MODE = false
 
 // ===== 内测版公告 =====
 // BETA_MODE = true: 显示内测版公告（硬编码内容，不联网）
 // BETA_MODE = false: 正常流程
-export const BETA_MODE = true
+export const BETA_MODE = false
 
 // ===== 内测版强制显示控制 =====
 // BETA_FORCE_SHOW = true: 每次启动强制显示公告，用户可关闭但下次启动仍会弹出
@@ -23,11 +23,11 @@ export const BETA_MODE = true
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
-  announcementId: 'beta_260728',
-  title: '🧪 26.07.28 Beta 测试版',
+  announcementId: 'beta_260730',
+  title: '🧪 26.07.30 Beta 测试版',
   content: [
-    "## 🧪 26.07.28 Beta 测试版\n\n### 新增\n\n- **列表二次刷新**：在列表设置中新增了「列表二次刷新」功能，开启后列表首次加载或切换新列表时会自动触发额外刷新，以缓解某些列表无法完整加载的问题。该功能影响歌单列表、在线列表、搜索结果列表、专辑列表、相似歌手等多个列表组件",
-    "## 🧪 26.07.27 Beta 测试版\n\n### 新增\n\n- **迷你歌词字体设置**：新增迷你歌词字体大小配置，可调节桌面歌词显示大小\n- **歌词页播放控制开关**：新增歌词页是否显示播放器控制开关\n- **播放失败完整策略**：完善播放失败时的降级策略，当网络请求失败或无网络连接时，自动尝试读取本地已下载的文件进行播放，而非直接跳过，提升离线播放体验\n\n### 修复\n\n- **响应体大小限制**：添加响应体大小限制，防止OOM内存溢出问题",
+    "## 26.07.30\n\n### 修复\n\n- 修复播放音乐时打开列表只渲染前12首的列表渲染缺陷\n- 修复哔哩哔哩多P视频因获取不到bvid/cid而下载失败的问题\n\n### 移除\n\n- 移除「列表二次刷新」功能",
+    "## 26.07.27\n\n### 新增\n\n- **迷你歌词字体设置**：新增迷你歌词字体大小配置，可调节桌面歌词显示大小\n- **歌词页播放控制开关**：新增歌词页是否显示播放器控制开关\n- **播放失败完整策略**：完善播放失败时的降级策略，当网络请求失败或无网络连接时，自动尝试读取本地已下载的文件进行播放，而非直接跳过，提升离线播放体验",
   ],
   buttons: [
     {
