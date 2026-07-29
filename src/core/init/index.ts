@@ -108,6 +108,15 @@ export default async () => {
   await initCommonState(setting)
   bootLog('Common State inited.')
 
+  // 自动启动小爱语音点歌服务
+  if (setting['common.xiaoai_enabled']) {
+    const { startPolling } = require('@/core/xiaoaiService')
+    // 延迟启动，确保网络和登录模块就绪
+    setTimeout(() => {
+      try { startPolling() } catch {}
+    }, 5000)
+  }
+
   isInited ||= true
 
   return handlePushedHomeScreen

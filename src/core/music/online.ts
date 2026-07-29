@@ -70,7 +70,7 @@ export const getMusicUrl = async ({
   }
 
   const isWySource = currentMusicInfo.source === 'wy';
-  const hasFullDetails = currentMusicInfo.meta._full;
+  const hasFullDetails = currentMusicInfo.meta?._full;
 
   if (isWySource && !hasFullDetails) {
     const availableQualities = Object.keys(currentMusicInfo.meta._qualitys);

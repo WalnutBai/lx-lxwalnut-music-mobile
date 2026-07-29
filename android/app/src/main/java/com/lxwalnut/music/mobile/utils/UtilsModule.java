@@ -37,7 +37,18 @@ import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.WritableNativeArray;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URL;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -252,6 +263,199 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } else {
       return Character.toUpperCase(first) + s.substring(1);
     }
+  }
+
+  // ===================== 本地音频代理（小爱音箱中转 QQ 等防盗链直链） =====================
+  // 音箱的 player_play_url 只能让音箱自己去拉 URL；QQ 音乐直链做了 vkey/IP 绑定，音箱拉不动。
+  // 手机起一个本地 HTTP server，收到音箱的 GET /proxy?url=<encoded> 后，用本机网络把真实直链
+  // 流式拉取并转发给音箱，绕过 QQ 的防盗链绑定。仅 Android 实现（iOS 端待补）。
+  private ServerSocket proxyServerSocket = null;
+  private volatile boolean proxyRunning = false;
+  private final Object proxyLock = new Object();
+  private volatile boolean proxyStarting = false;
+
+  @ReactMethod
+  public void startProxyServer(final int port, final Promise promise) {
+    synchronized (proxyLock) {
+      // 已运行 -> 直接返回端口（幂等）
+      if (proxyRunning && proxyServerSocket != null && !proxyServerSocket.isClosed()) {
+        promise.resolve(proxyServerSocket.getLocalPort());
+        return;
+      }
+      // 其他调用正在启动中 -> 等待其完成后再判活，避免并发重复 bind 导致 EADDRINUSE
+      while (proxyStarting) {
+        try { proxyLock.wait(); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+      }
+      // 等待结束后可能已被别的调用启动成功
+      if (proxyRunning && proxyServerSocket != null && !proxyServerSocket.isClosed()) {
+        promise.resolve(proxyServerSocket.getLocalPort());
+        return;
+      }
+      proxyStarting = true;
+    }
+    new Thread(new Runnable() {
+      public void run() {
+        try {
+          final ServerSocket ss = new ServerSocket();
+          ss.setReuseAddress(true);
+          ss.bind(new InetSocketAddress(port));
+          synchronized (proxyLock) {
+            proxyServerSocket = ss;
+            proxyRunning = true;
+            proxyStarting = false;
+            proxyLock.notifyAll();
+          }
+          promise.resolve(ss.getLocalPort());
+          Log.i("UtilsModule", "proxy server started on port " + ss.getLocalPort());
+          while (proxyRunning && !ss.isClosed()) {
+            try {
+              final Socket client = ss.accept();
+              new Thread(new Runnable() {
+                public void run() {
+                  handleProxyRequest(client);
+                }
+              }).start();
+            } catch (java.io.IOException acceptEx) {
+              if (proxyRunning) Log.e("UtilsModule", "proxy accept error: " + acceptEx.getMessage());
+              break;
+            }
+          }
+        } catch (final Exception e) {
+          synchronized (proxyLock) {
+            proxyRunning = false;
+            proxyServerSocket = null;
+            proxyStarting = false;
+            proxyLock.notifyAll();
+          }
+          promise.reject("PROXY_START_FAILED", e.getMessage());
+        }
+      }
+    }).start();
+  }
+
+  // QQ 常把 flac 标成 audio/x-ogg，音箱会拒绝；按真实扩展名还原正确的 Content-Type。
+  private String fixContentType(String url, String upstream) {
+    String path = url;
+    int q = url.indexOf('?');
+    if (q >= 0) path = url.substring(0, q);
+    int dot = path.lastIndexOf('.');
+    String ext = dot >= 0 ? path.substring(dot).toLowerCase() : "";
+    switch (ext) {
+      case ".flac": return "audio/flac";
+      case ".m4a":  return "audio/mp4";
+      case ".mp3":  return "audio/mpeg";
+      case ".wav":  return "audio/wav";
+      case ".aac":  return "audio/aac";
+      case ".ogg":  return "audio/ogg";
+      default:
+        if (upstream != null && !upstream.isEmpty() && !upstream.equals("application/octet-stream")) return upstream;
+        return "audio/mpeg";
+    }
+  }
+
+  private void handleProxyRequest(Socket client) {
+    try {
+      BufferedReader reader = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
+      String firstLine = reader.readLine();
+      if (firstLine == null) { client.close(); return; }
+      String[] parts = firstLine.split(" ");
+      String path = parts.length > 1 ? parts[1] : "/";
+      String range = null;
+      // 读取请求头，捕获音箱发来的 Range（流式/拖动进度）
+      String headerLine;
+      while ((headerLine = reader.readLine()) != null && !headerLine.isEmpty()) {
+        int c = headerLine.indexOf(':');
+        if (c > 0 && headerLine.substring(0, c).trim().toLowerCase().equals("range")) {
+          range = headerLine.substring(c + 1).trim();
+        }
+      }
+      String decodedUrl = null;
+      int q = path.indexOf('?');
+      if (q >= 0) {
+        String query = path.substring(q + 1);
+        for (String kv : query.split("&")) {
+          int eq = kv.indexOf('=');
+          if (eq > 0 && kv.substring(0, eq).equals("url")) {
+            decodedUrl = URLDecoder.decode(kv.substring(eq + 1), "UTF-8");
+            break;
+          }
+        }
+      }
+      OutputStream out = client.getOutputStream();
+      // 健康检查端点：供 JS 侧探测代理是否存活（端口被占用时据此判断是否可复用）。
+      if (path.equals("/__health")) {
+        writeProxyResponseHead(out, 200, "text/plain", 2, null);
+        out.write("ok".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        client.close();
+        return;
+      }
+      if (decodedUrl == null || decodedUrl.isEmpty()) {
+        writeProxyResponseHead(out, 400, "text/plain", -1, null);
+        out.write("missing url".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        client.close();
+        return;
+      }
+      Log.i("UtilsModule", "proxy request: " + decodedUrl + " range=" + range);
+      HttpURLConnection conn = (HttpURLConnection) new URL(decodedUrl).openConnection();
+      conn.setInstanceFollowRedirects(true);
+      conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+      if (range != null && !range.isEmpty()) conn.setRequestProperty("Range", range);
+      conn.setConnectTimeout(15000);
+      conn.setReadTimeout(30000);
+      int code = conn.getResponseCode();
+      if (code >= 400) {
+        writeProxyResponseHead(out, 502, "text/plain", -1, null);
+        out.write(("upstream " + code).getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        client.close();
+        conn.disconnect();
+        return;
+      }
+      String contentType = fixContentType(decodedUrl, conn.getContentType());
+      long contentLength = conn.getContentLengthLong();
+      String contentRange = conn.getHeaderField("Content-Range");
+      InputStream in = conn.getInputStream();
+      writeProxyResponseHead(out, code, contentType, contentLength, contentRange);
+      byte[] buf = new byte[8192];
+      int n;
+      long total = 0;
+      while ((n = in.read(buf)) > 0) {
+        out.write(buf, 0, n);
+        total += n;
+      }
+      in.close();
+      conn.disconnect();
+      out.flush();
+      client.close();
+      Log.i("UtilsModule", "proxy done code=" + code + " bytes=" + total + " url=" + decodedUrl);
+    } catch (Exception e) {
+      Log.e("UtilsModule", "proxy handle error: " + e.getMessage());
+      try { client.close(); } catch (Exception ignore) {}
+    }
+  }
+
+  private void writeProxyResponseHead(OutputStream out, int code, String contentType, long contentLength, String contentRange) throws java.io.IOException {
+    StringBuilder sb = new StringBuilder();
+    sb.append("HTTP/1.0 ").append(code).append(code == 206 ? " Partial Content" : " OK").append("\r\n");
+    sb.append("Content-Type: ").append(contentType).append("\r\n");
+    if (contentLength >= 0) sb.append("Content-Length: ").append(contentLength).append("\r\n");
+    if (contentRange != null && !contentRange.isEmpty()) sb.append("Content-Range: ").append(contentRange).append("\r\n");
+    sb.append("Accept-Ranges: bytes\r\n");
+    sb.append("Connection: close\r\n");
+    sb.append("\r\n");
+    out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+  }
+
+  @ReactMethod
+  public void stopProxyServer(final Promise promise) {
+    proxyRunning = false;
+    try {
+      if (proxyServerSocket != null) proxyServerSocket.close();
+    } catch (Exception ignore) {}
+    proxyServerSocket = null;
+    promise.resolve(null);
   }
 
   // https://stackoverflow.com/a/57769424

@@ -16,11 +16,16 @@ export default memo(() => {
     global.app_event.emit('showKgWebLogin');
   };
 
+  const handleShowXiaomiLoginModal = () => {
+    global.app_event.emit('showXiaomiWebLogin');
+  };
+
   return (
     <View style={styles.content}>
       <Button onPress={handleShowWyLoginModal}>网易登录</Button>
       <Button onPress={handleShowTxLoginModal}>QQ登录</Button>
       <Button onPress={handleShowKgLoginModal}>酷狗登录</Button>
+      <Button onPress={handleShowXiaomiLoginModal}>小米登录</Button>
     </View>
   );
 });

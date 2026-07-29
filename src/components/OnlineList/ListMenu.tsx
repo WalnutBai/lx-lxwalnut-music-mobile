@@ -5,6 +5,7 @@ import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
 import {useSettingValue} from "@/store/setting/hook.ts";
 import { toast } from '@/utils/tools'
+import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
 
 const isTxCookieExpired = (): boolean => {
   const cookie = settingState.setting['common.tx_cookie']
@@ -72,6 +73,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     menu.push({ action: 'download', label: t('download') });
     // if (menuSetting.addTo) menu.push({ action: 'add', label: t('add_to') });
     menu.push({ action: 'add', label: t('add_to') });
+    menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') });
     if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') });
 
     const wyMenuItems = [];
@@ -139,6 +141,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'add':
         props.onAdd(selectInfo)
+        break
+      case 'pushToXiaomi':
+        pushMusicToXiaomiSpeaker(selectInfo.musicInfo)
         break
       case 'copyName':
         props.onCopyName(selectInfo)

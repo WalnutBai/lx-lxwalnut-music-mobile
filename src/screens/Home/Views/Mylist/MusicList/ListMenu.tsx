@@ -4,6 +4,7 @@ import Menu, { type Menus, type MenuType, type Position } from '@/components/com
 import { hasDislike } from '@/core/dislikeList'
 import { existsFile } from '@/utils/fs'
 import { useSettingValue } from '@/store/setting/hook'
+import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -92,6 +93,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
       menu.push({ action: 'download', label: t('download') })
       menu.push({ action: 'add', label: t('add_to') })
+      menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') })
       menu.push({ action: 'move', label: t('move_to') })
       menu.push({ action: 'changePosition', label: t('change_position') })
       menu.push({ action: 'toggleSource', label: t('toggle_source') })
@@ -154,6 +156,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       case 'playLater': props.onPlayLater(info); break
       case 'download': props.onDownload(info); break
       case 'add': props.onAdd(info); break
+      case 'pushToXiaomi': pushMusicToXiaomiSpeaker(info.musicInfo); break
       case 'move': props.onMove(info); break
       case 'editMetadata': props.onEditMetadata(info); break
       case 'copyName': props.onCopyName(info); break

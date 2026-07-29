@@ -23,6 +23,10 @@ export const screenUnkeepAwake = () => {
 
 export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promise<string>
 
+// 本地音频代理（小爱音箱中转 QQ 等防盗链直链）：Android 端由 UtilsModule 原生实现，iOS 端待补。
+export const startProxyServer = UtilsModule.startProxyServer as (port: number) => Promise<number>
+export const stopProxyServer = UtilsModule.stopProxyServer as () => Promise<void>
+
 export const getDeviceName = async (): Promise<string> => {
   return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
 }

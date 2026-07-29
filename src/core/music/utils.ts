@@ -695,8 +695,9 @@ export const handleGetOnlineMusicUrl = async ({
 
   
   if (musicInfo.source === 'tx') {
-    if (!musicInfo.meta?.songmid || musicInfo.meta.songmid === undefined) {
-      const fallbackSongmid = musicInfo.songmid || musicInfo.meta?.songId || musicInfo.meta?.id || musicInfo.id
+    if (!musicInfo.meta) musicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
+    if (!musicInfo.meta.songmid || musicInfo.meta.songmid === undefined) {
+      const fallbackSongmid = musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
       console.log('[TX songmid fallback]', {
         currentSongmid: musicInfo.meta.songmid,
         fallbackSongmid,

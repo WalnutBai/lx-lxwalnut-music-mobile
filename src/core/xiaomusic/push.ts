@@ -1,0 +1,185 @@
+import { getMusicUrl } from '@/core/music'
+import { QUALITY_RANK } from '@/core/music/utils'
+import { validateAudioUrl } from '@/core/music/urlValidator'
+import settingState from '@/store/setting/state'
+import playerState from '@/store/player/state'
+import { updateSetting } from '@/core/common'
+import { log } from '@/utils/log'
+import { toast } from '@/utils/tools'
+import {
+  fetchCloudDevices,
+  playUrlOnCloud,
+  pauseCloud,
+  playCloud,
+  getStatusCloud,
+  setVolumeCloud,
+  type CloudDevice,
+} from '@/core/xiaomusic/xiaomiCloud'
+import { rewriteForSpeaker } from '@/core/xiaomusic/localProxy'
+
+function getDid(): string {
+  return (settingState.setting['common.xiaomusic_did'] || '').trim()
+}
+
+function ensureConfig(): { did: string } | null {
+  const did = getDid()
+  if (!did) {
+    toast('未配置小爱音箱设备 ID，请在「设置 - 平台设置」点「获取设备列表」自动填写')
+    return null
+  }
+  return { did }
+}
+
+export interface XiaomiDevice {
+  did: string
+  name: string
+}
+
+export const fetchXiaomiDevices = async (): Promise<XiaomiDevice[]> => {
+  const devices: CloudDevice[] = await fetchCloudDevices()
+  return devices.map((d) => ({ did: d.did, name: d.name }))
+}
+
+/**
+ * 把一首歌推送到小爱音箱播放：
+ * 1) 取用户偏好音质
+ * 2) 获取音频直链（isRefresh=true 跳过缓存）
+ * 3) HEAD 探活 + 文件大小比对验证实际音质
+ * 4) 若不匹配，按 QUALITY_RANK 降级到实际相符的音质
+ * 5) 推送到小米云
+ */
+export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | LX.Music.MusicInfoOnline): Promise<void> => {
+  const cfg = ensureConfig()
+  if (!cfg) return
+  const { did } = cfg
+  const source = (musicInfo as any).source || '?'
+
+  const qualitySizes = ((musicInfo as any).meta?._qualitys || {}) as Record<string, { size: string | null }>
+  const preferredQuality = (playerState.playQuality || settingState.setting['player.playQuality'] || '128k') as LX.Quality
+
+  // 跟 playerErrorHandler.ts tryLowerQuality 一样的音质降级逻辑
+  const availableQualities = Object.keys(qualitySizes) as LX.Quality[]
+  const sortedQualities = availableQualities
+    .filter((q) => QUALITY_RANK.includes(q))
+    .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))
+  const preferredIndex = QUALITY_RANK.indexOf(preferredQuality)
+  const lowerQualities = sortedQualities.filter((q) => {
+    const idx = QUALITY_RANK.indexOf(q)
+    return preferredIndex >= 0 ? idx >= preferredIndex : true
+  })
+
+  // 推送场景禁止写入缓存，临时关掉
+  const origCacheSetting = settingState.setting['player.enableCacheValidation']
+  settingState.setting['player.enableCacheValidation'] = false
+  try {
+    let audioUrl = ''
+    let usedQuality = ''
+    for (const quality of lowerQualities) {
+      try {
+        const url = await getMusicUrl({ musicInfo, quality, isRefresh: true, allowToggleSource: false })
+        if (!url) continue
+
+        const { valid, actualQuality } = await validateAudioUrl(url, quality, qualitySizes, (msg) => log.info(`[推送验证] ${msg}`), { source })
+        if (!valid) {
+          log.warn(`[小爱推送] ⏭️ ${quality} 不可播，尝试降级`)
+          continue
+        }
+
+        const effectiveQuality = (actualQuality && actualQuality !== quality) ? actualQuality : quality
+        audioUrl = url
+        usedQuality = effectiveQuality
+        log.info(`[小爱推送] ✅ 获取音频: ${effectiveQuality}`)
+        break
+      } catch (err: any) {
+        log.warn(`[小爱推送] ⏭️ ${quality} 获取失败: ${err?.message}`)
+      }
+    }
+    if (!audioUrl) throw new Error('所有音质均无法获取有效音频')
+    audioUrl = await rewriteForSpeaker(audioUrl)
+    await playUrlOnCloud(did, audioUrl)
+    updateSetting({ 'common.xiaomusic_last_url': audioUrl })
+    log.info(`[小爱推送] ✅ 推送到音箱: ${musicInfo.name} | 平台: ${source} | 音质: ${usedQuality} | URL: ${audioUrl}`)
+  } finally {
+    settingState.setting['player.enableCacheValidation'] = origCacheSetting
+  }
+}
+
+/** 暂停 / 停止当前播放。 */
+export const stopXiaomiSpeaker = async (): Promise<void> => {
+  const cfg = ensureConfig()
+  if (!cfg) return
+  log.info('[小爱控制] 暂停 deviceId=', cfg.did)
+  try {
+    await pauseCloud(cfg.did)
+    toast('已暂停小爱音箱')
+  } catch (err: any) {
+    log.error('[小爱控制] 暂停失败', err)
+    toast('操作失败：' + (err?.message || String(err)))
+  }
+}
+
+/**
+ * 继续播放：重新推送上一次推送的歌曲直链。
+ * 小米云没有原生的「继续」指令，故用「重推上一次 URL」实现。
+ */
+export const resumeXiaomiSpeaker = async (): Promise<void> => {
+  const cfg = ensureConfig()
+  if (!cfg) return
+  const { did } = cfg
+  const lastUrl = (settingState.setting['common.xiaomusic_last_url'] || '').trim()
+  if (!lastUrl) {
+    toast('暂无可继续播放的歌曲，请先在歌曲「更多」里推送到小爱音箱')
+    return
+  }
+  log.info('[小爱控制] 继续播放 deviceId=', did)
+  try {
+    await playCloud(did)
+    await new Promise(r => setTimeout(r, 1500))
+    const status = await fetchXiaomiPlayerStatus()
+    if (status && status.status === 1) {
+      toast('已继续播放')
+      return
+    }
+    log.warn('[小爱控制] playCloud 未生效，回退到重推URL')
+  } catch {
+    log.warn('[小爱控制] playCloud 失败，回退到重推URL')
+  }
+  try {
+    await playUrlOnCloud(did, lastUrl)
+    toast('已继续播放（重推）')
+  } catch (err: any) {
+    log.error('[小爱控制] 继续播放失败', err)
+    toast('继续播放失败：' + (err?.message || String(err)))
+  }
+}
+
+export interface XiaomiPlayerStatus {
+  status: number
+  volume: number
+  [k: string]: any
+}
+
+/** 获取小爱音箱播放状态（status: 1=播放，其它=停止/空闲）。 */
+export const fetchXiaomiPlayerStatus = async (): Promise<XiaomiPlayerStatus | null> => {
+  const cfg = ensureConfig()
+  if (!cfg) return null
+  log.info('[小爱控制] 获取播放状态 deviceId=', cfg.did)
+  const s = await getStatusCloud(cfg.did)
+  log.info('[小爱控制] 播放状态=', s ? `status=${s.status} volume=${s.volume}` : '(null，见日志)')
+  return s
+}
+
+/** 设置小爱音箱音量（0-100）。 */
+export const setXiaomiVolume = async (volume: number): Promise<void> => {
+  const cfg = ensureConfig()
+  if (!cfg) return
+  const v = Math.max(0, Math.min(100, Math.round(volume)))
+  log.info('[小爱控制] 设置音量 deviceId=', cfg.did, ' volume=', v)
+  try {
+    await setVolumeCloud(cfg.did, v)
+    toast(`音量已设为 ${v}`)
+  } catch (err: any) {
+    log.error('[小爱控制] 设置音量失败', err)
+    toast('设置音量失败：' + (err?.message || String(err)))
+  }
+}

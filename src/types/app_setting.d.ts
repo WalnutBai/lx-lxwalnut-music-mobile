@@ -85,6 +85,15 @@ declare global {
       'common.tx_cookie': string
       'common.kg_cookie': string
       'common.yt_cookie': string
+      'common.xiaomusic_did': string
+      'common.xiaomusic_last_url': string
+      'common.xiaomusic_last_time': number
+      'common.xiaomi_cookie': string
+      'common.xiaomi_service_token': string
+      /**
+       * 小爱语音点歌服务开关
+       */
+      'common.xiaoai_enabled': boolean
 
       /**
        * 总是保留状态栏高度

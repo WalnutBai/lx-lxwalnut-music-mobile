@@ -1,0 +1,113 @@
+import { getWIFIIPV4Address, startProxyServer, stopProxyServer } from '@/utils/nativeModules/utils'
+import { log } from '@/utils/log'
+
+// 本地代理监听端口（需与原生 UtilsModule.startProxyServer 约定一致）
+const PROXY_PORT = 18765
+
+// 需要走手机本地代理中转的直链域名：音箱直接拉不动（QQ 音乐 vkey 绑定手机 IP + 防盗链）。
+// 网易云(music.126.net)、酷狗(kugou.com) 音箱能直接拉，不在此列。
+const PROXY_DOMAINS = ['qqmusic', 'mcp.nianxinxz.com']
+
+let started = false
+let localIp = ''
+let localPort = 0
+let startPromise: Promise<boolean> | null = null
+
+/** 判断某个直链是否需要走本地代理中转。 */
+export const isProxyNeeded = (url: string): boolean => {
+  if (!url) return false
+  return PROXY_DOMAINS.some((d) => url.includes(d))
+}
+
+/** 探测本地代理是否仍在监听（EADDRINUSE 时用来判断端口是否其实已被我们的代理占用）。 */
+const probeProxy = async (ip: string, port: number): Promise<boolean> => {
+  try {
+    const r = await fetch(`http://${ip}:${port}/__health`, { method: 'GET' })
+    return r.status === 200
+  } catch {
+    return false
+  }
+}
+
+/** 实际启动逻辑（拿 WiFi IP + 起 server），并发安全、对 EADDRINUSE 做复用兜底。 */
+const doStart = async (): Promise<boolean> => {
+  try {
+    const ip = await getWIFIIPV4Address()
+    if (!ip || ip === '0.0.0.0') {
+      log.error('[本地代理] 获取 WiFi IP 失败（未在 WiFi 网络或权限不足），无法中转 QQ 直链')
+      return false
+    }
+    try {
+      const port = await startProxyServer(PROXY_PORT)
+      started = true
+      localIp = ip
+      localPort = port
+      log.info('[本地代理] 代理已启动 IP=', ip, ' port=', port)
+      return true
+    } catch (e: any) {
+      const msg = String(e?.message || e?.code || '')
+      // 端口被占用：可能是上一次本就启动成功、或热重载后原生代理仍在。探测是否真有我们的代理在听。
+      if (msg.includes('EADDRINUSE') || msg.includes('Address already in use')) {
+        const alive = await probeProxy(ip, PROXY_PORT)
+        if (alive) {
+          started = true
+          localIp = ip
+          localPort = PROXY_PORT
+          log.info('[本地代理] 端口已被占用，但探测到本地代理仍在运行，复用（port=', PROXY_PORT, '）')
+          return true
+        }
+        log.error('[本地代理] 端口被占用且探测无响应，无法中转 QQ 直链')
+        return false
+      }
+      log.error('[本地代理] 启动失败', e)
+      return false
+    }
+  } catch {
+    return false
+  }
+}
+
+/** 惰性启动本地代理（拿 WiFi IP + 起 server），幂等、并发安全。返回是否成功。 */
+export const ensureProxyStarted = async (): Promise<boolean> => {
+  if (started && localPort > 0) return true
+  if (startPromise) return startPromise // 并发调用共享同一次启动，避免竞态重复 bind
+  startPromise = doStart()
+  try {
+    return await startPromise
+  } finally {
+    startPromise = null
+  }
+}
+
+/** 把真实直链包装成本地代理 URL，供音箱拉取。 */
+export const buildProxyUrl = (realUrl: string): string => {
+  return `http://${localIp}:${localPort}/proxy?url=${encodeURIComponent(realUrl)}`
+}
+
+/**
+ * 若直链需中转则改写为本地代理 URL，否则原样返回。
+ * 这是推歌给音箱前的「最后一公里」处理：wy/kg 直连，tx 走手机中转。
+ */
+export const rewriteForSpeaker = async (url: string): Promise<string> => {
+  if (!isProxyNeeded(url)) return url
+  const ok = await ensureProxyStarted()
+  if (!ok) {
+    log.warn('[本地代理] 中转不可用，退回原始直链（QQ 源可能无法播放）')
+    return url
+  }
+  return buildProxyUrl(url)
+}
+
+/** 停止本地代理（App 退出/退后台时调用）。 */
+export const stopProxy = async (): Promise<void> => {
+  if (!started) return
+  try {
+    await stopProxyServer()
+  } catch (e) {
+    // ignore
+  }
+  started = false
+  localPort = 0
+  localIp = ''
+  log.info('[本地代理] 代理已停止')
+}

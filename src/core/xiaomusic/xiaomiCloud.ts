@@ -1,0 +1,429 @@
+import settingState from '@/store/setting/state'
+import { updateSetting } from '@/core/common'
+import { log } from '@/utils/log'
+import CookieManager from '@react-native-cookies/cookies'
+import { rewriteForSpeaker } from './localProxy'
+
+// 纯手机直连小米云，替代「电脑上跑 xiaomusic 服务器」的方案。
+// 对应 Python 包 miservice 的 MiAccount + MiNAService，
+// 接口契约已用真实账号 Cookie 在 PC 上逐一验证通过。
+
+const MINA_BASE = 'https://api2.mina.mi.com'
+const UA =
+  'MiHome/6.0.103 (com.xiaomi.mihome; build:6.0.103.1; iOS 14.4.0) Alamofire/6.0.103 MICO/iOSApp/appStore/6.0.103'
+
+// 这些硬件走 player_play_music（带 audio_id 的播放方式）
+const PLAY_MUSIC_HW = ['LX04', 'LX05', 'L05B', 'L05C', 'L06', 'L06A', 'X08A', 'X10A', 'X08C', 'X08E', 'X8F', 'OH2P']
+
+function getRandom(n: number): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  let s = ''
+  for (let i = 0; i < n; i++) s += chars[Math.floor(Math.random() * chars.length)]
+  return s
+}
+
+function parseCookie(cookie: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  cookie.split(';').forEach((p) => {
+    const idx = p.indexOf('=')
+    if (idx < 0) return
+    const k = p.slice(0, idx).trim()
+    const v = p.slice(idx + 1).trim()
+    if (k) out[k] = v
+  })
+  return out
+}
+
+function cookieString(cookies: Record<string, string>): string {
+  return Object.entries(cookies)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ')
+}
+
+export interface XiaomiToken {
+  userId: string
+  serviceToken: string
+  deviceId?: string
+}
+
+let token: XiaomiToken | null = null
+
+/**
+ * 从共享 cookie store 实时读取 serviceToken。
+ * sts 由隐藏 WebView 加载并携带护照 Cookie 后，服务端回写 MiNA 的 serviceToken，
+ * Set-Cookie 落在 `sts.api.io.mi.com` 域（也可能没有显式 Domain，需按 sts 域读取）；
+ * 个别情况下会落到 `api2.mina.mi.com` / `mina.mi.com`。这三者命中的都是真正的 MiNA
+ * token，优先采用。`account.xiaomi.com` 上同名的 serviceToken 是通行证(passport)
+ * token，不能用于 MiNA，仅作最后兜底。
+ */
+const SERVICE_TOKEN_CANDIDATES = [
+  'https://api2.mina.mi.com/sts',
+  'https://api2.mina.mi.com',
+  'https://sts.api.io.mi.com/sts',
+  'https://sts.api.io.mi.com',
+  'https://mina.mi.com/sts',
+  'https://mina.mi.com',
+  'https://account.xiaomi.com',
+]
+
+const readServiceTokenFromStore = async (): Promise<string> => {
+  let fallback = ''
+  for (const url of SERVICE_TOKEN_CANDIDATES) {
+    try {
+      const cookies = await CookieManager.get(url, true)
+      const keys = cookies ? Object.keys(cookies) : []
+      const st = (cookies as any)?.serviceToken?.value
+      log.info(`[小米云] 读cookie 域=${url} 全部key=[${keys.join(',')}] serviceToken存在=${!!st} 前缀=${st ? st.slice(0, 18) : '空'} 长度=${st ? st.length : 0}`)
+      if (st) {
+        log.info(`[小米云] 从 cookie store 读取到 serviceToken，域=${url} 长度=`, st.length, ' 前缀=', st.slice(0, 18))
+        // MiNA 域命中即视为正确 token（优先返回）
+        if (
+          url.startsWith('https://sts.api.io.mi.com') ||
+          url.startsWith('https://api2.mina.mi.com') ||
+          url.startsWith('https://mina.mi.com')
+        ) {
+          return st
+        }
+        // account.xiaomi.com 的是 passport token，先记下，最后才用
+        if (!fallback) fallback = st
+      }
+    } catch (e) {
+      log.warn(`[小米云] 读取 cookie store 失败，域=${url}`, e)
+    }
+  }
+  if (fallback) {
+    log.warn('[小米云] 未从 MiNA 域读到 serviceToken，仅拿到 account.xiaomi.com 的 passport token（可能 401）')
+  }
+  return fallback
+}
+
+/**
+ * 组装小米云 token。
+ * serviceToken 由登录流程（XiaomiWebLoginModal）通过 WebView 走 sts 换取后
+ * 存入 setting 的 common.xiaomi_service_token；此处优先从 cookie store 实时读取，
+ * 其次用 setting；不再用 fetch 换（RN 的 fetch 读不到 Set-Cookie，且 clientSign
+ * 需对齐 Python 的 parse.quote）。
+ */
+/** 生成随机 16 位 hex deviceId（小米云会话标识）。 */
+function genDeviceId(): string {
+  const chars = '0123456789abcdef'
+  let s = ''
+  for (let i = 0; i < 16; i++) s += chars[Math.floor(Math.random() * 16)]
+  return s
+}
+
+export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
+  const cookies = parseCookie(cookie)
+  const userId = cookies['userId'] || ''
+  const settingToken = (settingState.setting['common.xiaomi_service_token'] || '').trim()
+  const storeToken = await readServiceTokenFromStore()
+  // 优先用「登录流程已验证过」的 setting 值（handleGetCookie 仅在确认真拿到 MiNA
+  // token 时才写入）；否则回退到 cookie store 实时读取。
+  let serviceToken = settingToken || storeToken
+  // 部分 cookie 实现读回时 serviceToken 可能带百分号编码（如 %26），
+  // 直接发出去小米云不认，会 401。若含 % 则解码一次（base64 本身不含 %）。
+  if (serviceToken.includes('%')) {
+    try { serviceToken = decodeURIComponent(serviceToken) } catch {}
+  }
+  log.info('[小米云] 开始登录：userId 是否存在=', !!userId, ' serviceToken 来源=', settingToken ? 'setting(已验证)' : (storeToken ? 'cookieStore' : '无'), ' 长度=', serviceToken.length, ' 前缀=', serviceToken.slice(0, 18))
+  if (!userId) {
+    log.warn('[小米云] 登录中止：Cookie 缺少 userId')
+    throw new Error('Cookie 缺少 userId，请重新登录小米账号')
+  }
+  if (!serviceToken) {
+    log.warn('[小米云] 登录中止：未找到 serviceToken，需重新登录小米账号获取')
+    throw new Error('尚未获取 serviceToken，请重新登录小米账号（登录成功后会自动获取）')
+  }
+  // 小米云部分 API（如对话记录）需要 deviceId cookie，它是一个客户端生成的随机 hex 标识
+  const deviceId = genDeviceId()
+  token = { userId, serviceToken, deviceId }
+  log.info('[小米云] 登录成功（使用已获取的 serviceToken），deviceId=', deviceId)
+  return token
+}
+
+const ensureToken = async (): Promise<XiaomiToken> => {
+  if (token) return token
+  const cookie = (settingState.setting['common.xiaomi_cookie'] || '').trim()
+  if (!cookie) {
+    throw new Error('未配置小米 Cookie，请先在「设置 - 平台设置」登录小米账号')
+  }
+  return loginWithCookie(cookie)
+}
+
+/**
+ * 统一的小米云请求；data 存在则 POST(form)，否则 GET。
+ * baseUrl 默认 MINA_BASE，可覆盖为 userprofile.mina.mi.com 等其他 Mi 域名。
+ */
+const miRequest = async (uri: string, data?: Record<string, string>, baseUrl?: string): Promise<any> => {
+  const base = baseUrl ?? MINA_BASE
+  log.info('[小米云] 请求开始 method=', data ? 'POST' : 'GET', ' uri=', uri, ' base=', base, ' 已登录=', !!token)
+  let t: XiaomiToken
+  try {
+    t = await ensureToken()
+  } catch (err) {
+    log.error('[小米云] 获取/刷新 token 失败', err)
+    throw err
+  }
+  const cookieObj: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
+  if (t.deviceId) cookieObj.deviceId = t.deviceId
+  const cookieStr = cookieString(cookieObj)
+  log.info('[小米云] 发送鉴权 Cookie: raw=', cookieStr.slice(0, 120))
+  const requestId = 'app_ios_' + getRandom(30)
+  const headers: Record<string, string> = {
+    'User-Agent': UA,
+    Cookie: cookieString(cookieObj),
+  }
+  let url = base + uri
+  let body: string | undefined
+  if (data) {
+    const payload = { ...data, requestId }
+    body = new URLSearchParams(payload).toString()
+    headers['Content-Type'] = 'application/x-www-form-urlencoded'
+  } else {
+    url += (url.includes('?') ? '&' : '?') + 'requestId=' + requestId
+  }
+  try {
+    const resp = await fetch(url, { method: data ? 'POST' : 'GET', headers, body })
+    const text = await resp.text()
+    log.info('[小米云] 响应 HTTP 状态=', resp.status, ' uri=', uri)
+    if (!resp.ok) {
+      log.error('[小米云] HTTP 非 200，响应体(前300字符)=', text.slice(0, 300))
+      if (resp.status === 401) {
+        token = null
+        try { await updateSetting({ 'common.xiaomi_service_token': '' }) } catch {}
+        log.warn('[小米云] 401 鉴权失败，已清除本地 serviceToken，请重新登录小米账号')
+      }
+      throw new Error(`小米云返回 HTTP ${resp.status}`)
+    }
+    let json: any
+    try {
+      json = JSON.parse(text)
+    } catch (e) {
+      log.error('[小米云] 响应非 JSON，无法解析。响应体(前300字符)=', text.slice(0, 300))
+      throw new Error('小米云返回非预期响应（非 JSON），请查看诊断日志')
+    }
+    log.info('[小米云] 响应 code=', json.code, ' message=', json.message)
+    if (json.code !== 0) {
+      if (/auth/i.test(json.message || '')) {
+        token = null
+        try { await updateSetting({ 'common.xiaomi_service_token': '' }) } catch {}
+        log.warn('[小米云] 鉴权过期，已清除本地 serviceToken，请重新登录小米账号')
+      }
+      log.error('[小米云] 业务错误 code=', json.code, ' message=', json.message)
+      throw new Error(json.message || ('code ' + json.code))
+    }
+    return json
+  } catch (err) {
+    log.error('[小米云] 请求异常 method=', data ? 'POST' : 'GET', ' uri=', uri, err)
+    throw err
+  }
+}
+
+// 保留旧名别名避免破坏已有导入
+const minaRequest = miRequest
+
+export interface CloudDevice {
+  did: string // 小米云的 deviceID（UUID）
+  name: string
+  hardware: string
+}
+
+const hardwareCache: Record<string, string> = {}
+
+/** 获取小爱音箱设备列表（来自小米云）。 */
+export const fetchCloudDevices = async (): Promise<CloudDevice[]> => {
+  log.info('[小米云] 获取设备列表')
+  const r = await minaRequest('/admin/v2/device_list?master=0')
+  const list = (r.data || []) as any[]
+  const devices = list.map((d) => ({
+    did: d.deviceID || '',
+    name: d.name || d.alias || d.deviceID || '',
+    hardware: d.hardware || '',
+  }))
+  devices.forEach((d) => {
+    if (d.did) hardwareCache[d.did] = d.hardware
+  })
+  log.info('[小米云] 设备列表返回数量=', devices.length, ' 设备=', devices.map(d => `${d.name}(${d.did})`).join('、'))
+  return devices
+}
+
+const ubus = (deviceId: string, method: string, path: string, message: any) =>
+  minaRequest('/remote/ubus', {
+    deviceId,
+    message: JSON.stringify(message),
+    method,
+    path,
+  })
+
+const playMusicOnCloud = async (deviceId: string, url: string) => {
+  const audioId = '1582971365183456177'
+  const music = {
+    payload: {
+      audio_type: '',
+      audio_items: [
+        {
+          item_id: {
+            audio_id: audioId,
+            cp: { album_id: '-1', episode_index: 0, id: '355454500', name: 'xiaowei' },
+          },
+          stream: { url },
+        },
+      ],
+      list_params: { listId: '-1', loadmore_offset: 0, origin: 'xiaowei', type: 'MUSIC' },
+    },
+    play_behavior: 'REPLACE_ALL',
+  }
+  return ubus(deviceId, 'player_play_music', 'mediaplayer', {
+    startaudioid: audioId,
+    music: JSON.stringify(music),
+  })
+}
+
+/** 在指定音箱播放某个音频直链。 */
+export const playUrlOnCloud = async (deviceId: string, url: string): Promise<void> => {
+  log.info('[小米云] 播放请求 deviceId=', deviceId, ' url=', url)
+  // 直链改写统一在 push 层完成（手机本地代理）。
+  // 已是代理 URL（含 /proxy?url=）的不再二次改写，避免重复中转 / 误触发原生代理。
+  const finalUrl = url.includes('/proxy?url=') ? url : await rewriteForSpeaker(url)
+  if (finalUrl !== url) {
+    log.info('[小米云] tx/防盗链直链已改写为本地代理 URL=', finalUrl)
+  }
+  if (!hardwareCache[deviceId]) {
+    const devs = await fetchCloudDevices()
+    devs.forEach((d) => {
+      if (d.did) hardwareCache[d.did] = d.hardware
+    })
+  }
+  const hw = hardwareCache[deviceId] || ''
+  log.info('[小米云] 设备硬件型号=', hw || '(未知)', ' 使用接口=', PLAY_MUSIC_HW.includes(hw) ? 'player_play_music' : 'player_play_url')
+  if (PLAY_MUSIC_HW.includes(hw)) {
+    await playMusicOnCloud(deviceId, finalUrl)
+  } else {
+    await ubus(deviceId, 'player_play_url', 'mediaplayer', {
+      url: finalUrl,
+      type: 2,
+      media: 'app_ios',
+    })
+  }
+  log.info('[小米云] 播放请求已发送 deviceId=', deviceId)
+}
+
+export const pauseCloud = (deviceId: string) => {
+  log.info('[小米云] 暂停/停止 deviceId=', deviceId)
+  return ubus(deviceId, 'player_play_operation', 'mediaplayer', { action: 'pause', media: 'app_ios' })
+}
+export const stopCloud = (deviceId: string) => {
+  log.info('[小米云] 停止 deviceId=', deviceId)
+  return ubus(deviceId, 'player_play_operation', 'mediaplayer', { action: 'stop', media: 'app_ios' })
+}
+export const playCloud = (deviceId: string) => {
+  log.info('[小米云] 继续播放 deviceId=', deviceId)
+  return ubus(deviceId, 'player_play_operation', 'mediaplayer', { action: 'play', media: 'app_ios' })
+}
+export const setVolumeCloud = (deviceId: string, volume: number) => {
+  log.info('[小米云] 设置音量 deviceId=', deviceId, ' volume=', volume)
+  return ubus(deviceId, 'player_set_volume', 'mediaplayer', { volume, media: 'app_ios' })
+}
+
+export interface CloudPlayerStatus {
+  status: number
+  volume: number
+  [k: string]: any
+}
+
+const USERPROFILE_BASE = 'https://userprofile.mina.mi.com'
+
+/** 对话记录条目 */
+export interface ConversationRecord {
+  time: number
+  query: string
+  answer?: string
+  requestId?: string
+}
+
+/**
+ * 获取已配置的设备 UUID（device_list 返回的 deviceID）。
+ */
+function getDeviceUuid(): string {
+  return (settingState.setting['common.xiaomusic_did'] || '').trim()
+}
+
+/** 根据设备 DID 获取硬件型号，优先从缓存读取，无缓存则拉取设备列表。 */
+export const getHardwareByDid = async (did: string): Promise<string> => {
+  if (hardwareCache[did]) return hardwareCache[did]
+  const devices = await fetchCloudDevices()
+  const dev = devices.find((d) => d.did === did)
+  return dev?.hardware ?? ''
+}
+
+/**
+ * 轮询小爱音箱的对话记录。
+ * 始终传 Date.now() 获取最新记录，limit=2 取最近 2 条。
+ * 调用方自己对 rec.time / requestId 去重。
+ */
+export const fetchConversation = async (
+  hardware: string,
+): Promise<ConversationRecord[]> => {
+  const ts = Date.now()
+  const uri = `/device_profile/v2/conversation?source=dialogu&hardware=${hardware}&timestamp=${ts}&limit=2`
+  const url = USERPROFILE_BASE + uri
+
+  let t: XiaomiToken
+  try {
+    t = await ensureToken()
+  } catch {
+    return []
+  }
+
+  const requestId = 'app_ios_' + getRandom(30)
+  const reqUrl = url + (url.includes('?') ? '&' : '?') + 'requestId=' + requestId
+
+  const deviceUuid = getDeviceUuid()
+  const cookieParts: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
+  if (deviceUuid) cookieParts.deviceId = deviceUuid
+  const cookieStr = cookieString(cookieParts)
+
+  try {
+    const resp = await fetch(reqUrl, { method: 'GET', headers: { 'User-Agent': UA, Cookie: cookieStr } })
+    const text = await resp.text()
+    if (!resp.ok) {
+      log.warn('[对话API] 请求失败 HTTP', resp.status)
+      return []
+    }
+    let json: any
+    try {
+      json = JSON.parse(text)
+    } catch {
+      return []
+    }
+    const dataStr = json?.data
+    if (!dataStr) return []
+    const data = typeof dataStr === 'string' ? JSON.parse(dataStr) : dataStr
+    const records: any[] = data?.records ?? []
+    return records.map((rec: any) => ({
+      time: rec.time ?? 0,
+      query: rec.query ?? '',
+      answer: rec.answers?.[0]?.tts?.text ?? '',
+      requestId: rec.requestId ?? '',
+    }))
+  } catch (err: any) {
+    log.warn('[对话API] 请求异常:', err?.message ?? err)
+    return []
+  }
+}
+
+export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatus | null> => {
+  try {
+    const r = await ubus(deviceId, 'player_get_play_status', 'mediaplayer', { media: 'app_ios' })
+    // ubus 返回结构：{ code, data: { code, info: "<json 字符串>" } }
+    const infoRaw = r?.data?.info ?? r?.info
+    const info = typeof infoRaw === 'string' ? JSON.parse(infoRaw || '{}') : infoRaw || {}
+    return {
+      status: info.status ?? 0,
+      volume: info.volume ?? 0,
+    }
+  } catch (err) {
+    log.error('[小米云] 获取播放状态失败', err)
+    return null
+  }
+}

@@ -76,8 +76,10 @@ declare global {
     'wy-cookie-set': (cookie: string) => void
     'tx-cookie-set': (cookie: string) => void
     'yt-cookie-set': (cookie: string) => void
+    'xiaomi-cookie-set': (cookie: string) => void
     showWebLogin: () => void
     showTxWebLogin: () => void
+    showXiaomiWebLogin: () => void
     showYouTubeLogin: () => void
     showVideoPlayer: (url: string) => void
   }
