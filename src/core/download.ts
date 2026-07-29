@@ -13,7 +13,7 @@ import downloadActions from '@/store/download/action';
 import {filterFileName, sizeFormate} from "@/utils";
 import { getPicUrl } from '@/core/music/online'
 import DownloadTask = LX.Download.DownloadTask
-import wySdk from '@/utils/musicSdk/wy'
+// import wySdk from '@/utils/musicSdk/wy'  // [已注释] 仅网易CK直连下载分支使用，该分支已整体禁用
 import bilibiliSdk from '@/utils/musicSdk/bilibili'
 import { getOneDriveConfig, getOneDriveDownloadFolder, uploadOneDriveFile } from '@/core/oneDrive/drive'
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
@@ -125,22 +125,26 @@ const startDownload = async (task: DownloadTask) => {
   let url: string = '';
   let headers: any = getDownloadHeaders(task);
   if (!reuploadPaths.has(task.id)) {
-  if (task.isForceCookie && task.musicInfo.source === 'wy') {
-    const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
-    console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
-    try {
-      const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
-      if (!result.url) throw new Error('Cookie 未能获取到URL');
-      if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
-        throw new Error(`请求的音质 ${task.quality} 不可用`);
-      }
-      url = result.url;
-    } catch (error: any) {
-      toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short');
-      removeTask(task.id);
-      return;
-    }
-  } else {
+  // [已注释] 网易 Cookie 直连下载分支：CK 全部为 bug、完全不可用，整体禁用。
+  // 原逻辑：task.isForceCookie 时绕过自定义API、直接走 wySdk.cookie.getMusicUrl（用户填的网易 CK），
+  // 非会员 CK 在批量/单点下载 VIP 歌曲时会被 api-cookie.js 拒绝而报错。
+  // 现统一走下方「自定义API」逻辑（与播放一致，优先自定义API）。
+  // if (task.isForceCookie && task.musicInfo.source === 'wy') {
+  //   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
+  //   console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
+  //   try {
+  //     const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
+  //     if (!result.url) throw new Error('Cookie 未能获取到URL');
+  //     if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
+  //       throw new Error(`请求的音质 ${task.quality} 不可用`);
+  //     }
+  //     url = result.url;
+  //   } catch (error: any) {
+  //     toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short');
+  //     removeTask(task.id);
+  //     return;
+  //   }
+  // } else {
     if (task.musicInfo.source === 'bilibili') {
       console.log(`[Download] 处理 bilibili 源`);
       try {
@@ -158,7 +162,7 @@ const startDownload = async (task: DownloadTask) => {
     } else {
       url = await getMusicUrl({ musicInfo: task.musicInfo, quality: task.quality, isRefresh: true });
     }
-  }
+  // }
   }
 
   const isBilibiliSource = task.musicInfo.source === 'bilibili';
@@ -832,26 +836,33 @@ export const batchDownload = async (
   const hasWyMusic = musicInfos.some(m => m.source === 'wy');
   
   if (hasWyMusic && !cookie) {
-    toast('未配置网易云 Cookie，网易云音源将使用普通音质下载');
+    // toast('未配置网易云 Cookie，网易云音源将使用普通音质下载');  // [已注释] CK 已全部禁用，此提醒无意义
   }
 
   const quality = settingState.setting['player.playQuality'];
-  let wyCount = 0;
+  // [已注释] 原 wyCount 仅用于「走 CK」提醒文案，CK 已禁用故不再统计。
+  // let wyCount = 0;
   let otherCount = 0;
-  
+
   for (const musicInfo of musicInfos) {
-    if (musicInfo.source === 'wy') wyCount++; else otherCount++;
+    if (musicInfo.source !== 'wy') otherCount++;
   }
 
   const tips = [];
-  if (wyCount > 0) tips.push(`${wyCount}首网易云${cookie ? '(Cookie)' : '(普通)'}`);
+  // [已注释] 原批量下载提示带「(API优先/Cookie兜底)」字样，即"走 CK"提醒；现 CK 整体禁用，去掉该提醒。
+  // if (wyCount > 0) tips.push(`${wyCount}首网易云${cookie ? '(API优先/Cookie兜底)' : '(API)'}`);
   if (otherCount > 0) tips.push(`${otherCount}首其他音源`);
   toast(`准备添加 ${musicInfos.length} 首歌曲到下载队列 (${tips.join(', ')})`);
   
   for (const musicInfo of musicInfos) {
-    const isWyAndHasCookie = musicInfo.source === 'wy' && !!cookie;
-    console.log(`[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source}`);
-    addTask(musicInfo, quality, isWyAndHasCookie, target);
+    // 关键修复：批量下载不再强制走网易 Cookie（isForceCookie 固定为 false）。
+    // 原因：原逻辑对网易云歌曲无条件 isForceCookie=true，导致批量下载绕过自定义API、
+    // 直接走用户填的网易 CK；当 CK 无会员时，VIP 歌曲会被 api-cookie.js 拒绝而报错。
+    // 单点下载因 isForceCookie 默认 false、走自定义API而不报错，印证了该差异。
+    // 现与播放逻辑对齐：优先自定义API，仅在API失败时由 core/music.getMusicUrl 内部以 CK 兜底。
+    const isForceCookie = false;
+    console.log(`[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | isForceCookie=${isForceCookie}`);
+    addTask(musicInfo, quality, isForceCookie, target);
   }
   console.log(`[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`);
 };

@@ -3,7 +3,7 @@ import { validateAudioUrl } from './urlValidator'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import wySdk from '@/utils/musicSdk/wy'
+// import wySdk from '@/utils/musicSdk/wy'  // [已注释] 仅网易CK兜底逻辑使用，该逻辑已整体禁用
 import {
   buildLyricInfo,
   getPlayQuality,
@@ -168,7 +168,7 @@ export const getMusicUrl = async ({
     if (!silent) console.log(`[URL缓存] 缓存已关闭，直接请求API (音质: ${targetQuality})`)
   }
 
-  // 永远优先走自定义源，失败后 Cookie 兜底
+  // 永远优先走自定义源（与 QQ/酷狗一致）。CK 直连兜底已整体禁用，自定义源失败即抛错。
   try {
     if (!silent) console.log('Attempting to get music URL via custom API');
     const result = await handleGetOnlineMusicUrl({
@@ -205,26 +205,28 @@ export const getMusicUrl = async ({
     if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  // 自定义源失败 → 尝试 Cookie 直连作为兜底（仅 wy 平台 + 有 cookie）
-  if (musicInfo.source == 'wy' && settingState.setting['common.wy_cookie']) {
-    try {
-      if (!silent) console.log('[online.ts] 插件失败，尝试 Cookie 直连');
-      const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
-      if (url) {
-        if (!isPreload) {
-          const { default: playerAction } = await import('@/store/player/action')
-          playerAction.setPlayQuality(targetQuality)
-        }
-        saveUrl(currentMusicInfo, targetQuality, url);
-        if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, targetQuality, url);
-        if (!silent) console.log(`[API获取] ✅ Cookie兜底成功 (音质: ${targetQuality})`)
-        if (!silent) console.log(`[API来源] URL: ${url}`)
-        return url;
-      }
-    } catch (error) {
-      if (!silent) console.log('[online.ts] Cookie兜底也失败', error);
-    }
-  }
+  // [已注释] 网易 Cookie 直连兜底逻辑：CK 全部为 bug、完全不可用，整体禁用。
+  // 原逻辑：自定义API失败时，若配置了 common.wy_cookie，则走 wySdk.cookie.getMusicUrl 直连用户CK；
+  // 非会员 CK 在播放 VIP 歌曲时会被 api-cookie.js 拒绝而报错。现统一仅靠自定义API，失败即抛错。
+  // if (musicInfo.source == 'wy' && settingState.setting['common.wy_cookie']) {
+  //   try {
+  //     if (!silent) console.log('[online.ts] 插件失败，尝试 Cookie 直连');
+  //     const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
+  //     if (url) {
+  //       if (!isPreload) {
+  //         const { default: playerAction } = await import('@/store/player/action')
+  //         playerAction.setPlayQuality(targetQuality)
+  //       }
+  //       saveUrl(currentMusicInfo, targetQuality, url);
+  //       if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, targetQuality, url);
+  //       if (!silent) console.log(`[API获取] ✅ Cookie兜底成功 (音质: ${targetQuality})`)
+  //       if (!silent) console.log(`[API来源] URL: ${url}`)
+  //       return url;
+  //     }
+  //   } catch (error) {
+  //     if (!silent) console.log('[online.ts] Cookie兜底也失败', error);
+  //   }
+  // }
 
   throw new Error('所有获取播放链接的方式均失败');
 }

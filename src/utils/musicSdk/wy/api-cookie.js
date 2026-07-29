@@ -1,3 +1,8 @@
+/*
+[已注释] 网易 Cookie 直连获取播放/下载链接：CK 全部为 bug、完全不可用，整体禁用。
+以下为原实现（import + 辅助函数 + getMusicUrl），全部注释。
+所有网易云歌曲现统一改走自定义API（见 core/music/online.ts 与 core/download.ts），不再调用本模块。
+
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
 import settingState from '@/store/setting/state'
@@ -121,5 +126,14 @@ export const getMusicUrl = (songInfo, type, retryNum = 0, noCopyrightFallbackUse
     return newRequestObj.promise
   })
 
+  return requestObj
+}
+*/
+
+// 保留导出签名，改为直接 reject，避免任何残留调用方静默成功。
+export const getMusicUrl = (..._args) => {
+  const requestObj = {}
+  requestObj.promise = Promise.reject(new Error('网易 Cookie 直连已禁用（CK 全部为 bug）'))
+  requestObj.cancelHttp = () => {}
   return requestObj
 }
