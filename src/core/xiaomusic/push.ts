@@ -23,7 +23,7 @@ function getDid(): string {
 function ensureConfig(): { did: string } | null {
   const did = getDid()
   if (!did) {
-    toast('未配置小爱音箱设备 ID，请在「设置 - 平台设置」点「获取设备列表」自动填写')
+    toast(global.i18n.t('xiaomusic_no_did'))
     return null
   }
   return { did }
@@ -102,7 +102,7 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
         log.warn(`[小爱推送] ⏭️ ${quality} 获取失败: ${err?.message}`)
       }
     }
-    if (!audioUrl) throw new Error('所有音质均无法获取有效音频')
+    if (!audioUrl) throw new Error(global.i18n.t('xiaomusic_no_quality'))
     audioUrl = await rewriteForSpeaker(audioUrl)
     await playUrlOnCloud(did, audioUrl)
     updateSetting({ 'common.xiaomusic_last_url': audioUrl })
@@ -121,10 +121,10 @@ export const stopXiaomiSpeaker = async (): Promise<void> => {
   log.info('[小爱控制] 暂停 deviceId=', did)
   try {
     await pauseCloud(did)
-    toast('已暂停小爱音箱')
+    toast(global.i18n.t('xiaomusic_paused'))
   } catch (err: any) {
     log.error('[小爱控制] 暂停失败', err)
-    toast('操作失败：' + (err?.message || String(err)))
+    toast(global.i18n.t('xiaomusic_op_fail') + (err?.message || String(err)))
   }
 }
 
@@ -142,17 +142,17 @@ export const resumeXiaomiSpeaker = async (): Promise<void> => {
   log.info('[小爱控制] resume deviceId=', did, ' lastUrl 存在=', !!lastUrl)
 
   if (!lastUrl) {
-    toast('无可恢复的歌曲，请先推送到小爱音箱')
+    toast(global.i18n.t('xiaomusic_no_resume'))
     return
   }
 
   try {
     await playUrlOnCloud(did, lastUrl)
     log.info('[小爱控制] ✅ 重推 URL 成功')
-    toast('已恢复播放（歌曲从头开始）')
+    toast(global.i18n.t('xiaomusic_resumed'))
   } catch (err: any) {
     log.error('[小爱控制] 重推 URL 失败:', err?.message)
-    toast('继续播放失败：' + (err?.message || String(err)))
+    toast(global.i18n.t('xiaomusic_op_fail') + (err?.message || String(err)))
   }
 }
 
@@ -182,6 +182,6 @@ export const setXiaomiVolume = async (volume: number): Promise<void> => {
     await setVolumeCloud(cfg.did, v)
   } catch (err: any) {
     log.error('[小爱控制] 设置音量失败', err)
-    toast('设置音量失败：' + (err?.message || String(err)))
+    toast(global.i18n.t('xiaomusic_volume_fail') + (err?.message || String(err)))
   }
 }

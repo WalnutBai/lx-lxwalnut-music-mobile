@@ -67,7 +67,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const menuPlayMV = useSettingValue('menu.playMV')
   const menuSongDetail = useSettingValue('menu.songDetail')
   const menuDislike = useSettingValue('menu.dislike')
-
+  const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
 
   const menuSetting = useMemo(() => ({
     playLater: menuPlayLater,
@@ -103,7 +103,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
       menu.push({ action: 'download', label: t('download') })
       menu.push({ action: 'add', label: t('add_to') })
-      menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') })
+      if (xiaomiCookie) menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') })
       menu.push({ action: 'move', label: t('move_to') })
       menu.push({ action: 'changePosition', label: t('change_position') })
       menu.push({ action: 'toggleSource', label: t('toggle_source') })

@@ -18,9 +18,6 @@ import Input from '@/components/common/Input'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
-import { log } from '@/utils/log'
-import { pushPlaylist } from '@/core/xiaomusic/xiaomiPlaylistService'
-import musicSdk from '@/utils/musicSdk'
 
 interface PlaylistInfo {
   id: string
@@ -229,26 +226,6 @@ export default memo(() => {
           }
         })
         break
-      case 'pushToXiaomi': {
-        const doPush = async () => {
-          toast(`正在获取歌单 "${item.name}" 的歌曲...`)
-          try {
-            const detail = await musicSdk.tx.songList.getListDetail(item.id, 1)
-            const songs = detail?.list ?? []
-            if (!songs.length) {
-              toast('歌单为空')
-              return
-            }
-            const decodedName = await pushPlaylist(songs, item.name)
-            toast(`已推送歌单 "${decodedName}" (${songs.length} 首)`)
-          } catch (err: any) {
-            log.error('[TxPlaylist] 推送失败:', err)
-            toast('推送失败: ' + (err?.message || String(err)))
-          }
-        }
-        doPush()
-        break
-      }
     }
   }, [fetchPlaylists])
 
@@ -334,7 +311,7 @@ export default memo(() => {
       {menuVisible && (
         <Menu
           ref={menuRef}
-          menus={[{ action: 'create', label: '新建歌单' }, { action: 'delete', label: '删除歌单' }, { action: 'pushToXiaomi', label: '推送到小爱音响' }]}
+          menus={[{ action: 'create', label: '新建歌单' }, { action: 'delete', label: '删除歌单' }]}
           onPress={handleMenuAction}
           onHide={() => setMenuVisible(false)}
         />

@@ -5,6 +5,14 @@ import settingState from "@/store/setting/state"
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 
+// 网易云真正表示"需要登录 / Cookie 失效"的业务码。
+// 只有这些才应提示 Cookie 过期；其他（网络错误、限流、临时服务端错误、空 data）属于临时异常，应走重试而非误报。
+// 参考 artist.js:99 仅用 301 判定登录失效。
+function isWyLoginExpired(body) {
+  if (!body || typeof body.code === 'undefined') return false
+  return body.code === 301 || body.code === -462 || body.code === -480
+}
+
 export default {
   _requestObj: null,
   async getList(cookie, retryNum = 0) {
@@ -31,7 +39,7 @@ export default {
       const { body, statusCode } = await _requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200 || !body.data) {
-        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (isWyLoginExpired(body)) markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('获取每日推荐失败或返回数据无效');
       }
 
@@ -68,7 +76,7 @@ export default {
       const { body, statusCode } = await requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200) {
-        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (isWyLoginExpired(body)) markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('保存风格化标签失败');
       }
 
@@ -102,7 +110,7 @@ export default {
       const { body, statusCode } = await _requestObj.promise
 
       if (statusCode !== 200 || body.code !== 200 || !body.data) {
-        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (isWyLoginExpired(body)) markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('获取风格化推荐失败或返回数据无效');
       }
 
@@ -136,7 +144,7 @@ export default {
       })
       const { body, statusCode } = await _requestObj.promise
       if (statusCode !== 200 || body.code !== 200) {
-        markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (isWyLoginExpired(body)) markCookieExpired('wy', stringMd5(cookie), '网易云音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('获取每日推荐歌单失败')
       }
       return body.recommend || []

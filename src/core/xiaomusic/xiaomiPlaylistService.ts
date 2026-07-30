@@ -35,6 +35,7 @@ let lastDirectSong: SongItem | null = null
 // 音箱回传进度（OH2P 等机型回传不准也能稳稳切歌）。
 // 这里照搬该思路：pushSong 成功后用 musicInfo.interval 算出时长，起定时器到点播下一首。
 let advanceTimer: any = null
+let advanceTimerTarget: number | null = null
 const PUSH_FAIL_GAP_SEC = 1 // 推送失败后隔 1 秒再试下一首，避免死链卡死
 
 // 自动连播缓冲秒数：从设置读取（common.xiaomi_advance_buffer，默认 2 秒，用户可自定义）。
@@ -402,6 +403,7 @@ function clearAdvanceTimer() {
     BackgroundTimer.clearTimeout(advanceTimer)
     advanceTimer = null
   }
+  advanceTimerTarget = null
 }
 
 /** 排程「曲目时长 + 缓冲」后自动连播下一首。 */
@@ -409,13 +411,15 @@ function scheduleNextAfter(sec: number) {
   clearAdvanceTimer()
   const buffer = getAdvanceBufferSec()
   const delayMs = Math.max(0.5, sec + buffer) * 1000
+  advanceTimerTarget = Date.now() + delayMs
   // 计算定时器触发的墙钟时间，打印「哪一分哪一秒」播放下一首
-  const target = new Date(Date.now() + delayMs)
+  const target = new Date(advanceTimerTarget)
   const hh = String(target.getHours()).padStart(2, '0')
   const mm = String(target.getMinutes()).padStart(2, '0')
   const ss = String(target.getSeconds()).padStart(2, '0')
   advanceTimer = BackgroundTimer.setTimeout(() => {
     advanceTimer = null
+    advanceTimerTarget = null
     void autoAdvance()
   }, delayMs)
   log.info(`[歌单服务] 已排程下一首：曲目 ${sec}s + 缓冲 ${buffer}s = ${formatMMSS(sec + buffer)} 后，预计 ${hh}:${mm}:${ss} 自动连播`)
@@ -438,6 +442,31 @@ async function autoAdvance() {
       advanceTimer = null
       void autoAdvance()
     }, PUSH_FAIL_GAP_SEC * 1000)
+  }
+}
+
+/**
+ * 暂停自动连播定时器：完全清除定时器，不做任何保存。
+ */
+export function pauseAdvanceTimer(): void {
+  clearAdvanceTimer()
+  log.info('[歌单服务] ⏸️ 暂停连播定时 — 定时器已完全清除')
+}
+
+/**
+ * 恢复自动连播定时器：按当前歌曲全长从头排程（不保留暂停时的剩余时间）。
+ */
+export function resumeAdvanceTimer() {
+  if (settingState.setting['common.xiaomi_auto_advance'] === false || !playlist.length || currentIndex < 0) {
+    log.info('[歌单服务] ▶️ 恢复连播定时 — 跳过（自动连播已关闭或无歌单）')
+    return
+  }
+  const sec = parseInterval((playlist[currentIndex].musicInfo as any).interval)
+  if (sec > 0) {
+    scheduleNextAfter(sec)
+    log.info(`[歌单服务] ▶️ 恢复连播定时 — 按当前歌曲全长 ${sec}s (${formatMMSS(sec)}) 排程`)
+  } else {
+    log.info('[歌单服务] ▶️ 恢复连播定时 — 无法解析歌曲时长，跳过')
   }
 }
 

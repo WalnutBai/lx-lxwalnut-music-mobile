@@ -138,7 +138,7 @@ const CodeBlock = ({ code, theme }: { code: string; theme: any }) => {
   )
 }
 
-const MarkdownText = ({ content }: { content: string }) => {
+export const MarkdownText = ({ content }: { content: string }) => {
   const theme = useTheme()
 
   const elements = useMemo(() => {

@@ -114,6 +114,7 @@ declare global {
        * 缓冲用于吸收网络/解码延迟，避免切歌过早截断。默认 2 秒，用户可自定义（0–60）。
        */
       'common.xiaomi_advance_buffer': number
+      'common.xiaomi_default_source': 'wy' | 'tx' | 'kg' | 'kw' | 'mg'
 
       /**
        * 总是保留状态栏高度

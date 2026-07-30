@@ -5,6 +5,7 @@ import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
 import txApi from '@/utils/musicSdk/tx'
+import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { LIST_IDS } from '@/config/constant'
 import { setTempList, setActiveList } from '@/core/list'
@@ -122,6 +123,17 @@ export default memo(({ type, onOpenDetail }: Props) => {
     handlePlay(list, listId, index)
   }, [type])
 
+  const handlePushToXiaomi = useCallback((selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
+    const list = listRef.current?.getList()
+    if (!list || !list.length) {
+      toast('歌单为空')
+      return
+    }
+    console.log(`[推送小爱] (QQ每日推荐) 歌曲数: ${list.length}, 点击索引: ${selectInfo.index}`)
+    playlistService.pushPlaylist(list, '', selectInfo.index)
+    toast(`已推送每日推荐 ${list.length} 首到小爱音箱`)
+  }, [])
+
   const handlePlaylistPress = (item: { id: string; name: string; cover: string; playCount: number }) => {
     if (onOpenDetail) {
       const listInfo: ListInfoItem = {
@@ -163,6 +175,7 @@ export default memo(({ type, onOpenDetail }: Props) => {
         onRefresh={handleRefresh}
         onLoadMore={() => {}}
         checkHomePagerIdle
+        onPushToXiaomi={handlePushToXiaomi}
       />
     </View>
   )

@@ -58,6 +58,7 @@ export interface OnlineListProps {
   onListUpdate?: ListProps['onListUpdate']
   isCreator?: boolean
   componentId?: string
+  onPushToXiaomi?: (info: SelectInfo) => void
 }
 
 export interface OnlineListType {
@@ -84,6 +85,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       onListUpdate,
       isCreator = false,
       componentId: componentId_raw,
+      onPushToXiaomi,
     },
     ref,
   ) => {
@@ -397,6 +399,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
           onClearCache={(info) => {
             void handleClearMusicCache(info.musicInfo)
           }}
+          onPushToXiaomi={onPushToXiaomi}
         />
         <SimilarSongsModal ref={similarSongsModalRef} />
         {}

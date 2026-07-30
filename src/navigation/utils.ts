@@ -1,5 +1,5 @@
 import { Navigation } from 'react-native-navigation'
-import { VERSION_MODAL, PACT_MODAL, SYNC_MODE_MODAL, ANNOUNCEMENT_MODAL } from './screenNames'
+import { VERSION_MODAL, PACT_MODAL, SYNC_MODE_MODAL, ANNOUNCEMENT_MODAL, XIAOAI_HELP_MODAL } from './screenNames'
 import themeState from '@/store/theme/state'
 
 export const getStatusBarStyle = (isDark: boolean) => (isDark ? 'light' : 'dark')
@@ -177,6 +177,36 @@ export const showAnnouncementModal = (): Promise<boolean> => {
     return true
   }).catch((err) => {
     console.error('[Announcement] Failed to show overlay:', err)
+    return false
+  })
+}
+
+export const showXiaoaiHelpModal = (): Promise<boolean> => {
+  const theme = themeState.theme
+
+  return Navigation.showOverlay({
+    component: {
+      name: XIAOAI_HELP_MODAL,
+      options: {
+        layout: {
+          componentBackgroundColor: 'transparent',
+        },
+        overlay: {
+          interceptTouchOutside: true,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: true,
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        navigationBar: {
+          backgroundColor: theme['c-content-background'],
+        },
+      },
+    },
+  }).then(() => true).catch((err) => {
+    console.error('[XiaoaiHelp] Failed to show overlay:', err)
     return false
   })
 }

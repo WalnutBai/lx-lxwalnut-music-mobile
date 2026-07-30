@@ -4,6 +4,7 @@ import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '@/utils/musicSdk/utils'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
+import songList from './songList'
 
 const buildComm = () => {
   return {
@@ -231,6 +232,55 @@ export default {
         return Promise.reject(error)
       }
       return this.getGuessRecommend(retryNum + 1)
+    }
+  },
+
+  async getDailyRecommend(retryNum = 0) {
+    if (retryNum > 2) return Promise.reject(new Error('try max num'))
+
+    try {
+      const cookie = settingState.setting['common.tx_cookie']
+      if (!cookie) throw new Error('未设置QQ音乐Cookie')
+
+      // 1. 抓取 QQ Music Mac 首页，提取「今日私享」歌单 ID
+      const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Cookie': cookie,
+        },
+        dataType: 'raw',
+      }).promise
+
+      const html = typeof pageResult.body === 'string' ? pageResult.body : String(pageResult.body)
+
+      // 解析：找包含"今日私享"的 playlist__item，提取 data-rid
+      const itemRegex = /<div[^>]*class="[^"]*playlist__item[^"]*"[^>]*>[\s\S]*?<div[^>]*class="[^"]*playlist__name[^"]*"[^>]*>今日私享<\/div>[\s\S]*?<a[^>]*data-rid="(\d+)"[^>]*>/i
+      const itemMatch = html.match(itemRegex)
+      let playlistId = itemMatch ? itemMatch[1] : ''
+
+      // 备选匹配：直接从 a 标签找 data-rid + 今日私享文字
+      if (!playlistId) {
+        const altRegex = /<a[^>]*data-rid="(\d+)"[^>]*>[\s\S]{0,200}今日私享[\s\S]{0,200}<\/a>/i
+        const altMatch = html.match(altRegex)
+        if (altMatch) playlistId = altMatch[1]
+      }
+
+      if (!playlistId) {
+        throw new Error('未找到今日私享歌单')
+      }
+
+      // 2. 获取歌单歌曲详情
+      const detail = await songList.getListDetail(playlistId, 1)
+      const songs = detail?.list ?? []
+
+      if (!songs.length) throw new Error('今日私享歌单为空')
+
+      return { list: songs, source: 'tx' }
+    } catch (error) {
+      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+        return Promise.reject(error)
+      }
+      return this.getDailyRecommend(retryNum + 1)
     }
   },
 

@@ -7,6 +7,7 @@ import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { autoSaveDailyPlaylist, handlePlay } from './listAction'
+import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { navigations } from '@/navigation'
@@ -301,6 +302,17 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
     )
   }
 
+  const handlePushToXiaomi = useCallback((selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
+    const list = listRef.current?.getList()
+    if (!list || !list.length) {
+      toast('歌单为空')
+      return
+    }
+    console.log(`[推送小爱] (网易每日推荐) 歌曲数: ${list.length}, 点击索引: ${selectInfo.index}`)
+    playlistService.pushPlaylist(list, '', selectInfo.index)
+    toast(`已推送每日推荐 ${list.length} 首到小爱音箱`)
+  }, [])
+
   return (
     <View style={{ flex: 1 }}>
       <OnlineList
@@ -317,6 +329,7 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
         onLoadMore={() => {}}
         checkHomePagerIdle
         ListFooterComponent={ListFooter}
+        onPushToXiaomi={handlePushToXiaomi}
       />
     </View>
   )

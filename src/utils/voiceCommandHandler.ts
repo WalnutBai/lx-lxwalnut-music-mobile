@@ -6,12 +6,12 @@ export type VoiceCommandType =
   | 'resume'
   | 'set_volume'
   | 'play_online'
-  | 'singer_play'
   | 'play_index'
   | 'playlist_play'
   | 'playlist_search'
-  | 'online_list_play'
   | 'online_playlist_play'
+  | 'daily_recommend'
+  | 'guess_recommend'
   | 'unknown'
 
 const PLATFORM_MAP: Record<string, string> = {
@@ -94,6 +94,9 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
   const trimmed = raw.trim()
   let text = trimmed
 
+  // 去掉「小爱同学」「小爱」唤醒前缀，使唤醒词后紧跟的指令（如暂停/下一首）能被识别
+  text = text.replace(/^小爱同学/, '').replace(/^小爱/, '').trim()
+
   // ── 必须先匹配平台+歌单前缀（如 "QQ歌单"），再匹配单平台前缀（如 "QQ"）──
   // 否则 "QQ歌单测试" 会被 "QQ" 吃掉，剩下 "歌单测试" 无法匹配。
   for (const [prefix, plat] of Object.entries(PLATFORM_PLAYLIST_MAP)) {
@@ -113,8 +116,8 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
     }
   }
 
-  // 播放第N首 / 第N首（支持中文数字和阿拉伯数字）
-  const indexMatch = text.match(/^(?:播放)?第([零一二两三四五六七八九十百千万\d]+)首$/)
+  // 播放/听/切换 第N首 / 第N首（支持中文数字和阿拉伯数字）
+  const indexMatch = text.match(/^(?:播放|听|切换)?第([零一二两三四五六七八九十百千万\d]+)首$/)
   if (indexMatch) {
     const idx = parseChsNumber(indexMatch[1]) - 1
     if (idx >= 0) {
@@ -146,16 +149,18 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
     if (query) return { type: 'playlist_search', query, raw, platform: platform || undefined }
   }
 
-  // ── 听在线列表 ──
-  if (/^听在线列表$/.test(text)) {
-    return { type: 'online_list_play', query: '', raw, platform: platform || undefined }
+  // ── 平台每日推荐（兼容 听/播放 前缀） ──
+  const dailyRecMatch = text.match(/^(?:听|播放)(QQ|腾讯|网易|网易云|酷狗)每日推荐$/)
+  if (dailyRecMatch) {
+    const name = dailyRecMatch[1]
+    const plat = PLATFORM_MAP[name] || (name === '网易云' || name === '网易' ? 'wy' : '')
+    if (plat) return { type: 'daily_recommend', query: '', raw, platform: plat }
   }
 
-  // 播放歌手 + 名字（走歌手歌曲列表）
-  const singerPlayMatch = text.match(/^播放歌手(.+)$/)
-  if (singerPlayMatch) {
-    const query = singerPlayMatch[1].trim()
-    if (query) return { type: 'singer_play', query: cleanQuery(query), raw, platform: platform || undefined }
+  // ── 平台猜你喜欢（当前仅 QQ） ──
+  const guessMatch = text.match(/^(?:听|播放)(QQ|腾讯)猜你喜欢$/)
+  if (guessMatch) {
+    return { type: 'guess_recommend', query: '', raw, platform: 'tx' }
   }
 
   // 原有指令：点歌/我要听/我想听

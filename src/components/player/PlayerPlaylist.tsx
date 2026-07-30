@@ -21,6 +21,7 @@ import { Icon } from "@/components/common/Icon.tsx";
 import OnlineListItem from '@/components/OnlineList/ListItem';
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from '@/components/OnlineList/ListMenu';
 import { removeListMusics } from '@/core/list';
+import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService';
 import {
   handleDislikeMusic,
   handleLikeMusic,
@@ -249,6 +250,21 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     });
   };
 
+  const onPushToXiaomi = useCallback((info: SelectInfo) => {
+    if (!playerInfo.playerListId) {
+      toast('无法获取歌单信息')
+      return
+    }
+    const songs = getListMusicSync(playerInfo.playerListId)
+    if (!songs || songs.length === 0) {
+      toast('歌单为空')
+      return
+    }
+    console.log(`[推送小爱] 歌曲数: ${songs.length}, 点击索引: ${info.index}, 列表ID: ${playerInfo.playerListId}, 歌曲列表:`, songs.map(s => s.name))
+    playlistService.pushPlaylist(songs, '', info.index)
+    toast(global.i18n.t('xiaomusic_pushed_playlist', { n: songs.length }))
+  }, [playerInfo.playerListId])
+
   const onPlayMv = (info: SelectInfo) => {
     const musicInfo = info.musicInfo as LX.Music.MusicInfoOnline
     console.log('[MV] 点击播放MV, source:', musicInfo.source, 'musicInfo:', musicInfo)
@@ -360,6 +376,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         onLike={onLike}
         onPlayMv={onPlayMv}
         onRemove={onRemove}
+        onPushToXiaomi={onPushToXiaomi}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}

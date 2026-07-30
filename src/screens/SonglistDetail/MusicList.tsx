@@ -1,6 +1,6 @@
 import {forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
-import { clearListDetail, getListDetail, setListDetail, setListDetailInfo } from '@/core/songlist'
+import { clearListDetail, getListDetail, getListDetailAll, setListDetail, setListDetailInfo } from '@/core/songlist'
 import songlistState from '@/store/songlist/state'
 import { handlePlay } from './listAction'
 import { useListInfo } from './state'
@@ -11,6 +11,8 @@ import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { log } from '@/utils/log'
+import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
+import { toast } from '@/utils/tools'
 
 export interface MusicListProps {
   componentId: string
@@ -299,6 +301,22 @@ export default forwardRef<MusicListType, MusicListProps>(({componentId, isCreato
     songlistState.listDetailInfo.list = newList
   }, [])
 
+  const handlePushToXiaomi = useCallback(async (selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
+    toast('正在获取完整歌单...')
+    try {
+      const fullList = await getListDetailAll(info.source, info.id)
+      if (!fullList.length) {
+        toast('歌单为空')
+        return
+      }
+      console.log(`[推送小爱] (歌单详情) 完整歌曲数: ${fullList.length}, 点击索引: ${selectInfo.index}, 列表:`, fullList.map(s => s.name))
+      playlistService.pushPlaylist(fullList, '', selectInfo.index)
+      toast(global.i18n.t('xiaomusic_pushed_playlist', { n: fullList.length }))
+    } catch (err: any) {
+      toast('获取完整歌单失败: ' + (err?.message || String(err)))
+    }
+  }, [info.source, info.id])
+
   return (
     <OnlineList componentId={componentId}
                 ref={listRef}
@@ -310,6 +328,7 @@ export default forwardRef<MusicListType, MusicListProps>(({componentId, isCreato
                 listId={`${info.source}__${info.id}`}
                 isCreator={finalIsCreator}
                 playingId={playingId}
+                onPushToXiaomi={handlePushToXiaomi}
     />
   )
 })

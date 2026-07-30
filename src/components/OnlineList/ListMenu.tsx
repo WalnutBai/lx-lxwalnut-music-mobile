@@ -29,6 +29,7 @@ export interface ListMenuProps {
   onCopyName: (selectInfo: SelectInfo) => void
   onRemove?: (selectInfo: SelectInfo) => void
   onClearCache?: (selectInfo: SelectInfo) => void
+  onPushToXiaomi?: (selectInfo: SelectInfo) => void
   listId?: string
   isCreator?: boolean
 }
@@ -42,6 +43,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const t = useI18n()
   const [visible, setVisible] = useState(false)
   const menuRef = useRef<MenuType>(null)
+  const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
   const [selectInfo, setSelectInfo] = useState<SelectInfo>(initSelectInfo as SelectInfo);
   const [isDislikeMusic, setDislikeMusic] = useState(false)
 
@@ -74,7 +76,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     menu.push({ action: 'download', label: t('download') });
     // if (menuSetting.addTo) menu.push({ action: 'add', label: t('add_to') });
     menu.push({ action: 'add', label: t('add_to') });
-    menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') });
+    if (xiaomiCookie) menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') });
     if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') });
 
     const wyMenuItems = [];
@@ -144,8 +146,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         props.onAdd(selectInfo)
         break
       case 'pushToXiaomi':
-        pushMusicToXiaomiSpeaker(selectInfo.musicInfo)
-        playlistService.setDirectSong(selectInfo.musicInfo as LX.Music.MusicInfo)
+        if (props.onPushToXiaomi) {
+          props.onPushToXiaomi(selectInfo)
+        } else {
+          pushMusicToXiaomiSpeaker(selectInfo.musicInfo)
+          playlistService.setDirectSong(selectInfo.musicInfo as LX.Music.MusicInfo)
+        }
         break
       case 'copyName':
         props.onCopyName(selectInfo)
