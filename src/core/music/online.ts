@@ -69,6 +69,28 @@ export const getMusicUrl = async ({
     console.log("播放：currentMusicInfo:", currentMusicInfo);
   }
 
+  // 兼容旧格式（flat types/_types 挂根级而非 meta 下，如 getListDetail 返回的数据）
+  if (!currentMusicInfo.meta) {
+    currentMusicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
+  }
+  const oldMeta = currentMusicInfo as any
+  if (!currentMusicInfo.meta._qualitys && oldMeta._types) {
+    currentMusicInfo.meta._qualitys = oldMeta._types
+    currentMusicInfo.meta.qualitys = oldMeta.types
+  }
+  if (!currentMusicInfo.meta.strMediaMid && oldMeta.strMediaMid) {
+    currentMusicInfo.meta.strMediaMid = oldMeta.strMediaMid
+  }
+  if (!currentMusicInfo.meta.songId && oldMeta.songId) {
+    currentMusicInfo.meta.songId = oldMeta.songId
+  }
+  if (!currentMusicInfo.meta.albumId && oldMeta.albumId) {
+    currentMusicInfo.meta.albumId = oldMeta.albumId
+  }
+  if (!currentMusicInfo.meta.albumName && oldMeta.albumName) {
+    currentMusicInfo.meta.albumName = oldMeta.albumName
+  }
+
   const isWySource = currentMusicInfo.source === 'wy';
   const hasFullDetails = currentMusicInfo.meta?._full;
 

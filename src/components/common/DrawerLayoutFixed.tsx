@@ -91,10 +91,28 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     }, [])
 
     // 窗口尺寸变化（旋转 / 分屏 / 多窗口）实时重算抽屉宽度，避免宽度陈旧
+    const doOpen = useCallback(() => {
+      drawerLayoutRef.current?.openDrawer()
+    }, [])
+
     useEffect(() => {
       if (!winW) return
-      setDrawerWidth(calcDrawerWidth(winW))
-    }, [winW, calcDrawerWidth])
+      let newW = calcDrawerWidth(winW)
+      if (newW <= 0) newW = winW
+      setDrawerWidth(newW)
+      if (openPendingRef.current && newW > 0) {
+        openPendingRef.current = false
+        if (drawerStateRef.current !== 'Settling') doOpen()
+      }
+    }, [winW, calcDrawerWidth, doOpen])
+
+    // drawerWidth 变有效时 flush openPendingRef（防止因首帧 0 宽 / 中间态 Settling 死锁）
+    useEffect(() => {
+      if (drawerWidth > 0 && openPendingRef.current && drawerStateRef.current !== 'Settling') {
+        openPendingRef.current = false
+        doOpen()
+      }
+    }, [drawerWidth, doOpen])
 
     useEffect(() => {
       fixDrawerWidth()
@@ -110,11 +128,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         [fixDrawerWidth]
       )
     )
-
-    // 真正执行打开
-    const doOpen = useCallback(() => {
-      drawerLayoutRef.current?.openDrawer()
-    }, [])
 
     useImperativeHandle(
       ref,

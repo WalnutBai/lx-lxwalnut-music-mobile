@@ -175,6 +175,7 @@
   "nav_love": "我的清單",
   "nav_play_history": "播放歷史",
   "nav_search": "搜尋",
+  "nav_xiaoai": "小愛音響",
   "nav_setting": "設定",
   "nav_songlist": "歌單",
   "nav_top": "排行榜",
@@ -751,5 +752,8 @@
   "xiaomusic_view_log": "查看診斷日誌",
   "xiaomusic_no_log": "（暫無日誌）",
   "xiaomusic_log_shown": "已顯示最近診斷日誌（見下方黑框，可長按複製）",
-  "xiaomusic_log_read_fail": "讀取日誌失敗："
+  "xiaomusic_log_read_fail": "讀取日誌失敗：",
+  "xiaomusic_keep_alive": "通知欄保活",
+  "xiaomusic_keep_alive_hint_on": "已開啟：App 將常駐狀態列，背景不易被殺（仍需在系統電池設定裡設為「無限制」以徹底保活）",
+  "xiaomusic_keep_alive_hint_off": "開啟後將在狀態列掛常駐通知，把 App 鎖死在背景，防止小愛同步服務被系統殺掉"
 }

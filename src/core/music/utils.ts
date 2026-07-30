@@ -694,8 +694,10 @@ export const handleGetOnlineMusicUrl = async ({
   }
 
   
+  if (!musicInfo.meta) {
+    musicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
+  }
   if (musicInfo.source === 'tx') {
-    if (!musicInfo.meta) musicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
     if (!musicInfo.meta.songmid || musicInfo.meta.songmid === undefined) {
       const fallbackSongmid = musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
       console.log('[TX songmid fallback]', {
@@ -708,6 +710,23 @@ export const handleGetOnlineMusicUrl = async ({
       })
       musicInfo.meta.songmid = String(fallbackSongmid)
     }
+  }
+  const oldMeta = (musicInfo as any)
+  if (!musicInfo.meta._qualitys && oldMeta._types) {
+    musicInfo.meta._qualitys = oldMeta._types
+    musicInfo.meta.qualitys = oldMeta.types
+  }
+  if (!musicInfo.meta.strMediaMid && oldMeta.strMediaMid) {
+    musicInfo.meta.strMediaMid = oldMeta.strMediaMid
+  }
+  if (!musicInfo.meta.songId && oldMeta.songId) {
+    musicInfo.meta.songId = oldMeta.songId
+  }
+  if (!musicInfo.meta.albumId && oldMeta.albumId) {
+    musicInfo.meta.albumId = oldMeta.albumId
+  }
+  if (!musicInfo.meta.albumName && oldMeta.albumName) {
+    musicInfo.meta.albumName = oldMeta.albumName
   }
 
 

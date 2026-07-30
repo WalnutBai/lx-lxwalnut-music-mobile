@@ -328,7 +328,10 @@ export const setVolumeCloud = (deviceId: string, volume: number) => {
 export interface CloudPlayerStatus {
   status: number
   volume: number
-  [k: string]: any
+  /** 当前播放进度（秒），部分机型可能缺失 */
+  position?: number
+  /** 当前曲目总时长（秒），部分机型可能缺失 */
+  duration?: number
 }
 
 const USERPROFILE_BASE = 'https://userprofile.mina.mi.com'
@@ -415,15 +418,18 @@ export const fetchConversation = async (
 export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatus | null> => {
   try {
     const r = await ubus(deviceId, 'player_get_play_status', 'mediaplayer', { media: 'app_ios' })
-    // ubus 返回结构：{ code, data: { code, info: "<json 字符串>" } }
     const infoRaw = r?.data?.info ?? r?.info
     const info = typeof infoRaw === 'string' ? JSON.parse(infoRaw || '{}') : infoRaw || {}
     return {
       status: info.status ?? 0,
       volume: info.volume ?? 0,
+      position: typeof info.position === 'number' ? info.position : undefined,
+      duration: typeof info.duration === 'number' ? info.duration : undefined,
     }
   } catch (err) {
     log.error('[小米云] 获取播放状态失败', err)
     return null
   }
 }
+
+

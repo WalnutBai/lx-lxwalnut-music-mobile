@@ -84,6 +84,11 @@ publish/*
 # Local development configuration (should not be committed)
 android/gradle-local.properties
 
+# Generated RN bundle assets (react-native bundle dumps images into drawable-*)
+android/app/src/main/res/drawable-*/node_modules_*
+android/app/src/main/res/drawable-*/src_*
+android/app/src/main/res/drawable-*/publish_*
+
 # graphify knowledge graph output (local only, rebuild with `graphify update .`)
 graphify-out/
 lx-x.zip

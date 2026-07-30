@@ -43,7 +43,8 @@ export interface PlayerPlaylistType {
   show: () => void;
 }
 
-export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
+export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, ref) => {
+  const { customTitle } = props
   const panelRef = useRef<AnimatedSlideUpPanelType>(null);
   const flatListRef = useRef<FlatList>(null);
   const t = useI18n();
@@ -52,6 +53,7 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
   const playerMusicInfo = usePlayerMusicInfo();
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([]);
   const [isVisible, setIsVisible] = useState(false);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null);
   const listMenuRef = useRef<ListMenuType>(null);
   const musicAddModalRef = useRef<MusicAddModalType>(null);
@@ -85,11 +87,12 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
 
   useEffect(() => {
     if (isVisible && playlist.length > 0) {
-      const activeIndex = playlist.findIndex(item => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id);
-      if (activeIndex > -1) {
-        setTimeout(() => {
+      const idx = playlist.findIndex(item => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id);
+      if (idx > -1) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = setTimeout(() => {
           flatListRef.current?.scrollToIndex({
-            index: activeIndex,
+            index: idx,
             viewPosition: 0.5,
             animated: false,
           });
@@ -319,7 +322,7 @@ export default forwardRef<PlayerPlaylistType, {}>((props, ref) => {
         <View style={{ ...styles.panelContent, backgroundColor: theme['c-content-background'] }}>
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
-              <Text style={styles.panelTitle}>{t('list_name_temp')}</Text>
+              <Text style={styles.panelTitle}>{customTitle || t('list_name_temp')}</Text>
               {activeIndex > -1 && (
                 <Text style={styles.countText} size={12} color={theme['c-font-label']}>
                   {activeIndex + 1} / {totalCount}

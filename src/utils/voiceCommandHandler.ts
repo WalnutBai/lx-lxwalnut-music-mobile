@@ -7,6 +7,11 @@ export type VoiceCommandType =
   | 'set_volume'
   | 'play_online'
   | 'singer_play'
+  | 'play_index'
+  | 'playlist_play'
+  | 'playlist_search'
+  | 'online_list_play'
+  | 'online_playlist_play'
   | 'unknown'
 
 const PLATFORM_MAP: Record<string, string> = {
@@ -20,12 +25,24 @@ const PLATFORM_MAP: Record<string, string> = {
 }
 const PLATFORM_PREFIXES = Object.keys(PLATFORM_MAP)
 
+/** 平台+歌单前缀（如 "QQ歌单"、"网易歌单"）→ 平台 key */
+const PLATFORM_PLAYLIST_MAP: Record<string, string> = {
+  'QQ歌单': 'tx',
+  '腾讯歌单': 'tx',
+  '网易歌单': 'wy',
+  '网易云歌单': 'wy',
+  '酷狗歌单': 'kg',
+  '酷我歌单': 'kw',
+  '咪咕歌单': 'mg',
+}
+
 export interface VoiceCommand {
   type: VoiceCommandType
   query: string
   raw: string
   volume?: number
   platform?: string
+  index?: number
 }
 
 function cleanQuery(text: string): string {
@@ -41,11 +58,52 @@ function cleanQuery(text: string): string {
   return q
 }
 
+function parseChsNumber(text: string): number {
+  const n = parseInt(text, 10)
+  if (!isNaN(n)) return n
+
+  const digits: Record<string, number> = {
+    '零': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
+    '五': 5, '六': 6, '七': 7, '八': 8, '九': 9,
+  }
+  const multipliers: Record<string, number> = {
+    '十': 10, '百': 100, '千': 1000, '万': 10000,
+  }
+
+  let result = 0
+  let current = 0
+
+  for (const ch of text) {
+    if (ch in digits) {
+      current = digits[ch]
+    } else if (ch in multipliers) {
+      const mult = multipliers[ch]
+      if (current === 0) current = 1
+      result += current * mult
+      current = 0
+    } else {
+      return -1
+    }
+  }
+
+  result += current
+  return result || -1
+}
+
 export function parseVoiceCommand(raw: string): VoiceCommand {
   const trimmed = raw.trim()
+  let text = trimmed
+
+  // ── 必须先匹配平台+歌单前缀（如 "QQ歌单"），再匹配单平台前缀（如 "QQ"）──
+  // 否则 "QQ歌单测试" 会被 "QQ" 吃掉，剩下 "歌单测试" 无法匹配。
+  for (const [prefix, plat] of Object.entries(PLATFORM_PLAYLIST_MAP)) {
+    if (text.startsWith(prefix)) {
+      const query = text.slice(prefix.length).trim()
+      if (query) return { type: 'online_playlist_play', query, raw, platform: plat }
+    }
+  }
 
   let platform = ''
-  let text = trimmed
 
   for (const prefix of PLATFORM_PREFIXES) {
     if (text.startsWith(prefix)) {
@@ -55,6 +113,52 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
     }
   }
 
+  // 播放第N首 / 第N首（支持中文数字和阿拉伯数字）
+  const indexMatch = text.match(/^(?:播放)?第([零一二两三四五六七八九十百千万\d]+)首$/)
+  if (indexMatch) {
+    const idx = parseChsNumber(indexMatch[1]) - 1
+    if (idx >= 0) {
+      return { type: 'play_index', query: '', raw, index: idx, platform: platform || undefined }
+    }
+  }
+
+  // 下一首 / 上一首
+  if (/^下一首$/.test(text)) return { type: 'play_next', query: '', raw, platform: platform || undefined }
+  if (/^上一首$/.test(text)) return { type: 'play_prev', query: '', raw, platform: platform || undefined }
+
+  // 暂停 / 停止
+  if (/^(暂停|停止)$/.test(text)) return { type: 'stop', query: '', raw, platform: platform || undefined }
+
+  // 继续 / 恢复 / 播放
+  if (/^(继续|恢复|播放)$/.test(text)) return { type: 'resume', query: '', raw, platform: platform || undefined }
+
+  // ── 播放本地列表 / 播放本地歌单 + 名称 ──
+  const localListMatch = text.match(/^播放本地(?:列表|歌单)(.+)$/)
+  if (localListMatch) {
+    const query = localListMatch[1].trim()
+    if (query) return { type: 'playlist_play', query, raw, platform: platform || undefined }
+  }
+
+  // ── 在线搜索歌单 + 关键词（原 "在线歌单" 更名）──
+  const listSearchMatch = text.match(/^在线搜索歌单(.+)$/)
+  if (listSearchMatch) {
+    const query = listSearchMatch[1].trim()
+    if (query) return { type: 'playlist_search', query, raw, platform: platform || undefined }
+  }
+
+  // ── 听在线列表 ──
+  if (/^听在线列表$/.test(text)) {
+    return { type: 'online_list_play', query: '', raw, platform: platform || undefined }
+  }
+
+  // 播放歌手 + 名字（走歌手歌曲列表）
+  const singerPlayMatch = text.match(/^播放歌手(.+)$/)
+  if (singerPlayMatch) {
+    const query = singerPlayMatch[1].trim()
+    if (query) return { type: 'singer_play', query: cleanQuery(query), raw, platform: platform || undefined }
+  }
+
+  // 原有指令：点歌/我要听/我想听
   if (/^点歌/.test(text)) {
     const after = text.slice(2).trim()
     return { type: 'play', query: cleanQuery(after), raw, platform: platform || undefined }

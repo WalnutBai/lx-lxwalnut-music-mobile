@@ -25,6 +25,10 @@ const defaultSetting: LX.AppSetting = {
   'common.xiaomi_cookie': '',
   'common.xiaomi_service_token': '',
   'common.xiaoai_enabled': false,
+  'common.xiaomi_keep_alive': false,
+  'common.xiaomi_play_mode': 'listLoop',
+  'common.xiaomi_auto_advance': true,
+  'common.xiaomi_advance_buffer': 2,
   'common.alwaysKeepStatusbarHeight': false,
   'common.lockLandscape': false,
   'common.isShowStartupGreeting': true,
@@ -47,6 +51,7 @@ const defaultSetting: LX.AppSetting = {
     nav_onedrive: true,
     nav_webdav: true,
     nav_tx_daily_rec: true,
+    nav_xiaoai: true,
   },
 
   'common.navOrder': [
@@ -56,6 +61,7 @@ const defaultSetting: LX.AppSetting = {
     'nav_tx_daily_rec',
     'nav_kg_playlist',
     'nav_kg_daily_rec',
+    'nav_xiaoai',
     'nav_my_playlist',
     'nav_daily_rec',
     'nav_followed_artists',

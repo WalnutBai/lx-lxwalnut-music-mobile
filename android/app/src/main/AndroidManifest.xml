@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
       android:name=".MainApplication"
@@ -127,5 +128,11 @@
           android:name="android.appwidget.provider"
           android:resource="@xml/widget_music_info" />
       </receiver>
+
+      <!-- 小爱同步服务前台保活：常驻状态栏通知，防止后台被系统杀掉 -->
+      <service
+        android:name=".XiaoAiForegroundService"
+        android:enabled="true"
+        android:exported="false" />
     </application>
 </manifest>

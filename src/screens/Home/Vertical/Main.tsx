@@ -27,6 +27,7 @@ import WebDAV from '../Views/WebDAV'
 import TXPlaylist from '../Views/TxPlaylist'
 import KgPlaylist from '../Views/KgPlaylist'
 import KgDailyRec from '../Views/KgDailyRec'
+import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 
 const hideKeys = ['list.isShowAlbumName', 'list.isShowInterval'] as Readonly<
   Array<keyof LX.AppSetting>
@@ -560,6 +561,42 @@ const KgDailyRecPage = () => {
   return visible ? component : null
 }
 
+const XiaoaiSpeakerPage = () => {
+  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_xiaoai')
+  const component = useMemo(() => <XiaoaiSpeaker />, [])
+  useEffect(() => {
+    let currentId: CommonState['navActiveId'] = commonState.navActiveId
+    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
+      currentId = id
+      if (id == 'nav_xiaoai') {
+        requestAnimationFrame(() => {
+          setVisible(true)
+        })
+      }
+    }
+    const handleHide = () => {
+      if (currentId != 'nav_setting') return
+      setVisible(false)
+    }
+    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
+      if (keys.some((k) => hideKeys.includes(k))) handleHide()
+    }
+    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
+    global.state_event.on('themeUpdated', handleHide)
+    global.state_event.on('languageChanged', handleHide)
+    global.state_event.on('configUpdated', handleConfigUpdated)
+
+    return () => {
+      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
+      global.state_event.off('themeUpdated', handleHide)
+      global.state_event.off('languageChanged', handleHide)
+      global.state_event.off('configUpdated', handleConfigUpdated)
+    }
+  }, [])
+
+  return visible ? component : null
+}
+
 const SettingPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_setting')
   const component = useMemo(() => <Setting />, [])
@@ -705,6 +742,7 @@ const Main = () => {
       nav_tx_playlist: <TXPlaylistPage />,
       nav_kg_playlist: <KgPlaylistPage />,
       nav_kg_daily_rec: <KgDailyRecPage />,
+      nav_xiaoai: <XiaoaiSpeakerPage />,
       nav_setting: <SettingPage />,
     };
 

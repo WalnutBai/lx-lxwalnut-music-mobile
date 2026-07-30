@@ -27,6 +27,14 @@ export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promis
 export const startProxyServer = UtilsModule.startProxyServer as (port: number) => Promise<number>
 export const stopProxyServer = UtilsModule.stopProxyServer as () => Promise<void>
 
+// 小爱同步服务前台保活：常驻通知，把 App 锁死在状态栏，防止被系统后台杀掉（仅 Android 原生实现）。
+export const startXiaoAiService = (): void => {
+  UtilsModule.startXiaoAiService()
+}
+export const stopXiaoAiService = (): void => {
+  UtilsModule.stopXiaoAiService()
+}
+
 export const getDeviceName = async (): Promise<string> => {
   return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
 }

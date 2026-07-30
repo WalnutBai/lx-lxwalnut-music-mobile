@@ -4,8 +4,9 @@ import { log } from '@/utils/log'
 // 本地代理监听端口（需与原生 UtilsModule.startProxyServer 约定一致）
 const PROXY_PORT = 18765
 
-// 需要走手机本地代理中转的直链域名：音箱直接拉不动（QQ 音乐 vkey 绑定手机 IP + 防盗链）。
-// 网易云(music.126.net)、酷狗(kugou.com) 音箱能直接拉，不在此列。
+// 音箱可以直接拉取的 CDN（网易云、酷狗等），不中转。
+// 其余 URL（QQ 音乐 vkey 防盗链、自定义 API 源等）一律走手机本地代理。
+const SPEAKER_CDN_DOMAINS = ['music.126.net', 'kugou.com', 'kuwo.cn']
 const PROXY_DOMAINS = ['qqmusic', 'mcp.nianxinxz.com']
 
 let started = false
@@ -16,7 +17,15 @@ let startPromise: Promise<boolean> | null = null
 /** 判断某个直链是否需要走本地代理中转。 */
 export const isProxyNeeded = (url: string): boolean => {
   if (!url) return false
-  return PROXY_DOMAINS.some((d) => url.includes(d))
+  // 显式匹配的防盗链域名（QQ vkey 等）
+  if (PROXY_DOMAINS.some((d) => url.includes(d))) return true
+  // 未知域名也走代理（自定义 API 源如 metingapi.nanorocky.top 等）
+  // 已知音箱可直接拉的 CDN 除外
+  if (SPEAKER_CDN_DOMAINS.some((d) => url.includes(d))) return false
+  // 没有音频扩展名的 URL 大概率是 API 网关，而非直接音频文件
+  const path = url.split('?')[0]
+  if (!/\.(mp3|flac|ogg|aac|m4a|wav|opus|wma)$/i.test(path)) return true
+  return false
 }
 
 /** 探测本地代理是否仍在监听（EADDRINUSE 时用来判断端口是否其实已被我们的代理占用）。 */

@@ -5,7 +5,7 @@ import Button from '@/components/common/Button'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
-import { handleCollect, handlePlay } from './listAction'
+import { handleCollect, handlePlay, pushSonglistToXiaomi } from './listAction'
 import songlistState from '@/store/songlist/state'
 import { useI18n } from '@/lang'
 import { useListInfo } from './state'
@@ -28,6 +28,14 @@ export default memo(({ onBack }: { onBack: () => void }) => {
     void handleCollect(info.id, info.source, name)
   }
 
+  const handlePushToXiaomi = () => {
+    if (!songlistState.listDetailInfo.list.length) {
+      toast('歌单加载失败，请返回重试')
+      return
+    }
+    void pushSonglistToXiaomi()
+  }
+
   return (
     <View style={styles.container}>
       <Button onPress={handleCollection} style={styles.controlBtn}>
@@ -38,6 +46,11 @@ export default memo(({ onBack }: { onBack: () => void }) => {
       <Button onPress={handlePlayAll} style={styles.controlBtn}>
         <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
           {t('play_all')}
+        </Text>
+      </Button>
+      <Button onPress={handlePushToXiaomi} style={styles.controlBtn}>
+        <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
+          推送小爱
         </Text>
       </Button>
       <Button onPress={onBack} style={styles.controlBtn}>
@@ -57,7 +70,7 @@ const styles = createStyle({
   controlBtn: {
     flexGrow: 1,
     flexShrink: 1,
-    width: '33%',
+    width: '25%',
     paddingTop: 12,
     paddingBottom: 12,
     paddingLeft: 10,

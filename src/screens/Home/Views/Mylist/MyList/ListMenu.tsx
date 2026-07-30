@@ -5,13 +5,14 @@ import { LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import listState from '@/store/list/state'
+import { getListMusics } from '@/core/list'
+import { pushPlaylist } from '@/core/xiaomusic/xiaomiPlaylistService'
+import { log } from '@/utils/log'
+import { toast } from '@/utils/tools'
 
 export interface SelectInfo {
   listInfo: LX.List.MyListInfo
-  // selectedList: LX.Music.MusicInfo[]
   index: number
-  // listId: string
-  // single: boolean
 }
 const initSelectInfo = {}
 
@@ -70,6 +71,22 @@ export default forwardRef<ListMenuType, ListMenuProps>(
       },
     }))
 
+    const handlePushToXiaomi = async () => {
+      const info = selectInfoRef.current.listInfo
+      try {
+        const songs = await getListMusics(info.id)
+        if (!songs.length) {
+          toast('列表为空')
+          return
+        }
+        const decodedName = await pushPlaylist(songs as LX.Music.MusicInfo[], info.name)
+        toast(`已推送列表 "${decodedName}" (${songs.length} 首)`)
+      } catch (err: any) {
+        log.error('[列表推送] 失败:', err)
+        toast('推送失败: ' + (err?.message || String(err)))
+      }
+    }
+
     const handleSetMenu = (listInfo: LX.List.MyListInfo) => {
       let rename = false
       let sync = false
@@ -93,11 +110,11 @@ export default forwardRef<ListMenuType, ListMenuProps>(
         { action: 'rename', disabled: !rename, label: t('list_rename') },
         { action: 'sort', label: t('list_sort') },
         { action: 'duplicateMusic', label: t('lists__duplicate') },
+        { action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') },
         { action: 'local_file', disabled: !local_file, label: t('list_select_local_file') },
         { action: 'sync', disabled: !sync || !local_file, label: t('list_sync') },
         { action: 'import', label: t('list_import') },
         { action: 'export', label: t('list_export') },
-        // { action: 'changePosition', label: t('change_position') },
         { action: 'remove', disabled: !remove, label: t('list_remove') },
       ])
     }
@@ -126,16 +143,15 @@ export default forwardRef<ListMenuType, ListMenuProps>(
         case 'sync':
           onSync(selectInfo.listInfo as LX.List.UserListInfo)
           break
-        // case 'changePosition':
-
-        //   break
         case 'local_file':
           onSelectLocalFile(selectInfo.listInfo, selectInfo.index)
+          break
+        case 'pushToXiaomi':
+          void handlePushToXiaomi()
           break
         case 'remove':
           onRemove(selectInfo.listInfo as LX.List.UserListInfo)
           break
-
         default:
           break
       }

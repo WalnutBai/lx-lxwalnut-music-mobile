@@ -54,6 +54,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import com.lxwalnut.music.mobile.XiaoAiForegroundService;
+
 public class UtilsModule extends ReactContextBaseJavaModule {
   private final ReactApplicationContext reactContext;
 
@@ -402,8 +404,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       conn.setInstanceFollowRedirects(true);
       conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
       if (range != null && !range.isEmpty()) conn.setRequestProperty("Range", range);
-      conn.setConnectTimeout(15000);
-      conn.setReadTimeout(30000);
       int code = conn.getResponseCode();
       if (code >= 400) {
         writeProxyResponseHead(out, 502, "text/plain", -1, null);
@@ -456,6 +456,31 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } catch (Exception ignore) {}
     proxyServerSocket = null;
     promise.resolve(null);
+  }
+
+  // 小爱同步服务前台保活：启动一个常驻通知的前台服务，把 App 锁死在状态栏，避免被系统后台杀掉。
+  @ReactMethod
+  public void startXiaoAiService() {
+    try {
+      Intent intent = new Intent(getReactApplicationContext(), XiaoAiForegroundService.class);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        getReactApplicationContext().startForegroundService(intent);
+      } else {
+        getReactApplicationContext().startService(intent);
+      }
+    } catch (Exception e) {
+      Log.e("UtilsModule", "startXiaoAiService failed: " + e.getMessage());
+    }
+  }
+
+  @ReactMethod
+  public void stopXiaoAiService() {
+    try {
+      Intent intent = new Intent(getReactApplicationContext(), XiaoAiForegroundService.class);
+      getReactApplicationContext().stopService(intent);
+    } catch (Exception e) {
+      Log.e("UtilsModule", "stopXiaoAiService failed: " + e.getMessage());
+    }
   }
 
   // https://stackoverflow.com/a/57769424

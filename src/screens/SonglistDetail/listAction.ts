@@ -6,6 +6,8 @@ import listState from '@/store/list/state'
 import syncSourceList from '@/core/syncSourceList'
 import { confirmDialog, toMD5, toast } from '@/utils/tools'
 import { type Source } from '@/store/songlist/state'
+import { pushPlaylist } from '@/core/xiaomusic/xiaomiPlaylistService'
+import songlistState from '@/store/songlist/state'
 
 const getListId = (id: string, source: LX.OnlineSource) => `${source}__${id}`
 
@@ -75,4 +77,19 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
     sourceListId: id,
   })
   toast(global.i18n.t('collect_success'))
+}
+
+export const pushSonglistToXiaomi = async () => {
+  const list = songlistState.listDetailInfo.list
+  if (!list.length) {
+    toast('歌单加载失败，请返回重试')
+    return
+  }
+  const name = songlistState.listDetailInfo.info?.name || '未命名歌单'
+  try {
+    const decodedName = await pushPlaylist(list, name)
+    toast(`已推送歌单到小爱音响: ${decodedName} (${list.length} 首)`)
+  } catch (err: any) {
+    toast('推送失败: ' + (err?.message || String(err)))
+  }
 }

@@ -16,6 +16,7 @@ import WebDAV from '../Views/WebDAV'
 import TXPlaylist from '../Views/TxPlaylist'
 import KgPlaylist from '../Views/KgPlaylist'
 import KgDailyRec from '../Views/KgDailyRec'
+import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 
 const Main = () => {
   const [id, setId] = useState(commonState.navActiveId)
@@ -62,6 +63,8 @@ const Main = () => {
         return <KgDailyRec />
       case 'nav_love':
         return <Mylist />
+      case 'nav_xiaoai':
+        return <XiaoaiSpeaker />
       case 'nav_setting':
         return <Setting />
       case 'nav_search':

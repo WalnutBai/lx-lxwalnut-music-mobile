@@ -6,6 +6,7 @@ import { hasDislike } from '@/core/dislikeList'
 import {useSettingValue} from "@/store/setting/hook.ts";
 import { toast } from '@/utils/tools'
 import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
+import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 
 const isTxCookieExpired = (): boolean => {
   const cookie = settingState.setting['common.tx_cookie']
@@ -144,6 +145,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'pushToXiaomi':
         pushMusicToXiaomiSpeaker(selectInfo.musicInfo)
+        playlistService.setDirectSong(selectInfo.musicInfo as LX.Music.MusicInfo)
         break
       case 'copyName':
         props.onCopyName(selectInfo)

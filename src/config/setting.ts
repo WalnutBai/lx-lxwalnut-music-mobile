@@ -1,4 +1,4 @@
-import { storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
+import { storageDataPrefix, storageDataPrefixOld, type NAV_ID_Type } from '@/config/constant'
 import defaultSetting from '@/config/defaultSetting'
 import { getData, removeData, saveData } from '@/plugins/storage'
 import migrateSetting from './migrateSetting'
@@ -67,6 +67,49 @@ const mergeSetting = (
     // （表现为「本机同步正常、另一台设备无法同步」）。
     for (const key of targetSettingKeys as Array<keyof LX.AppSetting>) {
       processKey(key)
+    }
+  }
+
+  // 后处理：确保 common.navOrder 包含默认配置中新增的项（如 nav_xiaoai）
+  const defaultOrder = defaultSetting['common.navOrder'] as NAV_ID_Type[]
+  const currentOrder = originSettingCopy['common.navOrder'] as NAV_ID_Type[] | undefined
+  if (currentOrder && defaultOrder) {
+    const currentSet = new Set(currentOrder)
+    const missing = defaultOrder.filter(id => !currentSet.has(id))
+    if (missing.length > 0) {
+      const newOrder = [...currentOrder]
+      for (const id of missing) {
+        const defaultIdx = defaultOrder.indexOf(id)
+        if (defaultIdx > 0) {
+          const prevId = defaultOrder[defaultIdx - 1]
+          const prevIdx = newOrder.indexOf(prevId)
+          if (prevIdx >= 0) {
+            newOrder.splice(prevIdx + 1, 0, id)
+            continue
+          }
+        }
+        newOrder.push(id)
+      }
+      originSettingCopy['common.navOrder'] = newOrder
+      updatedSettingKeys.push('common.navOrder')
+      updatedSetting['common.navOrder'] = newOrder
+    }
+  }
+  // 后处理：确保 common.navStatus 包含默认配置中新增的项
+  if (defaultSetting['common.navStatus']) {
+    const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
+    if (currentStatus) {
+      let statusChanged = false
+      for (const [k, v] of Object.entries(defaultSetting['common.navStatus'])) {
+        if (!(k in currentStatus)) {
+          currentStatus[k] = v as boolean
+          statusChanged = true
+        }
+      }
+      if (statusChanged) {
+        updatedSettingKeys.push('common.navStatus')
+        updatedSetting['common.navStatus'] = { ...currentStatus }
+      }
     }
   }
 

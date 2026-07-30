@@ -94,6 +94,26 @@ declare global {
        * 小爱语音点歌服务开关
        */
       'common.xiaoai_enabled': boolean
+      /**
+       * 小爱同步服务前台保活（通知栏锁死）开关，默认关闭，仅用户手动开启才挂常驻通知
+       */
+      'common.xiaomi_keep_alive': boolean
+
+      /**
+       * 小爱音箱歌单播放模式：列表循环 / 单曲循环 / 随机播放
+       */
+      'common.xiaomi_play_mode': 'listLoop' | 'singleLoop' | 'random'
+
+      /**
+       * 小爱音箱歌单自动连播：检测到音箱播完当前曲时自动推送下一首
+       */
+      'common.xiaomi_auto_advance': boolean
+
+      /**
+       * 小爱音箱歌单自动连播缓冲（秒）：当前曲时长 + 缓冲秒数后自动播下一首。
+       * 缓冲用于吸收网络/解码延迟，避免切歌过早截断。默认 2 秒，用户可自定义（0–60）。
+       */
+      'common.xiaomi_advance_buffer': number
 
       /**
        * 总是保留状态栏高度

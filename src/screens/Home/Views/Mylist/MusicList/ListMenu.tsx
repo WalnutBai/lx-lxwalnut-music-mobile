@@ -4,7 +4,10 @@ import Menu, { type Menus, type MenuType, type Position } from '@/components/com
 import { hasDislike } from '@/core/dislikeList'
 import { existsFile } from '@/utils/fs'
 import { useSettingValue } from '@/store/setting/hook'
-import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
+import { pushPlaylist } from '@/core/xiaomusic/xiaomiPlaylistService'
+import { getListMusics } from '@/core/list'
+import listState from '@/store/list/state'
+import { toast } from '@/utils/tools'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -39,6 +42,13 @@ export interface ListMenuType {
 }
 
 export type { Position }
+
+const getListName = (listId: string): string => {
+  if (listId === listState.defaultList.id) return listState.defaultList.name
+  if (listId === listState.loveList.id) return listState.loveList.name
+  const userList = listState.userList.find(l => l.id === listId)
+  return userList?.name || ''
+}
 
 const hasEditMetadata = async (musicInfo: LX.Music.MusicInfo) => {
   if (musicInfo.source != 'local') return false
@@ -156,7 +166,13 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       case 'playLater': props.onPlayLater(info); break
       case 'download': props.onDownload(info); break
       case 'add': props.onAdd(info); break
-      case 'pushToXiaomi': pushMusicToXiaomiSpeaker(info.musicInfo); break
+      case 'pushToXiaomi':
+        getListMusics(info.listId).then(songs => {
+          pushPlaylist(songs, getListName(info.listId), info.index).catch(err => {
+            toast('推送失败: ' + (err?.message || String(err)))
+          })
+        })
+        break
       case 'move': props.onMove(info); break
       case 'editMetadata': props.onEditMetadata(info); break
       case 'copyName': props.onCopyName(info); break

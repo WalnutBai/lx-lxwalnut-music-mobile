@@ -108,13 +108,26 @@ export default async () => {
   await initCommonState(setting)
   bootLog('Common State inited.')
 
-  // 自动启动小爱语音点歌服务
-  if (setting['common.xiaoai_enabled']) {
-    const { startPolling } = require('@/core/xiaoaiService')
-    // 延迟启动，确保网络和登录模块就绪
-    setTimeout(() => {
-      try { startPolling() } catch {}
-    }, 5000)
+  // 恢复小爱音箱歌单播放模式（必须在 setting 加载完成后执行）
+  const playlistService = require('@/core/xiaomusic/xiaomiPlaylistService')
+  try { playlistService.initPlayMode() } catch {}
+
+  // 小爱语音点歌服务 + 前台保活
+  if (setting['common.xiaoai_enabled'] || setting['common.xiaomi_keep_alive']) {
+    const xiaoaiModule = require('@/core/xiaoaiService')
+    // 语音点歌轮询延迟启动，确保网络和登录模块就绪
+    if (setting['common.xiaoai_enabled']) {
+      setTimeout(() => {
+        try { xiaoaiModule.startPolling() } catch {}
+      }, 5000)
+    }
+    // 前台保活（通知栏常驻）：用户曾开启过则必须随 App 启动重新拉起。
+    // 否则锁屏后系统回收进程，语音点歌轮询（每 3s）被挂起，导致锁屏完全无法与小爱音响交互。
+    if (setting['common.xiaomi_keep_alive']) {
+      setTimeout(() => {
+        try { void xiaoaiModule.setKeepAlive(true) } catch {}
+      }, 3000)
+    }
   }
 
   isInited ||= true

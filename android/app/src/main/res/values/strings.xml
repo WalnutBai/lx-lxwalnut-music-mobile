@@ -5,4 +5,8 @@
     <string name="shortcut_recognition_long">听歌识曲</string>
     <string name="shortcut_setting">设置</string>
     <string name="shortcut_setting_long">打开设置</string>
+    <string name="xiaoai_service_channel_name">小爱同步服务</string>
+    <string name="xiaoai_service_channel_desc">小爱语音点歌后台同步保活</string>
+    <string name="xiaoai_service_title">小爱同步服务</string>
+    <string name="xiaoai_service_text">正在后台同步语音指令，保持运行</string>
 </resources>

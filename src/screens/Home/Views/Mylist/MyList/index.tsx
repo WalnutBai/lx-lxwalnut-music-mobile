@@ -6,7 +6,6 @@ import ListImportExport, { type ListImportExportType } from './ListImportExport'
 import { handleRemove, handleSync } from './listAction'
 import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
-
 export default () => {
   const [visible, setVisible] = useState(false)
   const listMenuRef = useRef<ListMenuType>(null)

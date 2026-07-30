@@ -152,8 +152,8 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
     oInfo._types = {}
   } else {
     oInfo.albumId = minfo.meta?.albumId
-    oInfo.types = minfo.meta?.qualitys
-    oInfo._types = minfo.meta?._qualitys
+    oInfo.types = minfo.meta?.qualitys ?? (minfo as any).types ?? []
+    oInfo._types = minfo.meta?._qualitys ?? (minfo as any)._types ?? {}
     oInfo.noCopyrightRcmd = minfo.meta?.noCopyrightRcmd
 
     switch (minfo.source) {
@@ -161,11 +161,11 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
         oInfo.hash = minfo.meta?.hash
         break
       case 'tx':
-        oInfo.strMediaMid = minfo.meta?.strMediaMid || ''
+        oInfo.strMediaMid = minfo.meta?.strMediaMid || minfo.strMediaMid || ''
         oInfo.songmid = minfo.meta?.songmid || minfo.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.id || minfo.meta?.strMediaMid || ''
-        oInfo.albumMid = minfo.meta?.albumMid || ''
-        oInfo.songId = minfo.meta?.id || minfo.id || ''
-        oInfo.vid = minfo.meta?.vid || ''
+        oInfo.albumMid = minfo.meta?.albumMid || minfo.albumMid || ''
+        oInfo.songId = minfo.meta?.songId || minfo.meta?.id || minfo.songId || minfo.id || ''
+        oInfo.vid = minfo.meta?.vid || minfo.vid || ''
         break
       case 'mg':
         oInfo.copyrightId = minfo.meta?.copyrightId

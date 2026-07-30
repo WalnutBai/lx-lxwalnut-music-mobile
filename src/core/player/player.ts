@@ -608,10 +608,8 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   let nextIndex = playerIndex
 
   let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  // 不论手动还是自动切歌，singleLoop/list/none 等模式都不应阻止播放下一首，
-  // 否则播放失败策略在单曲循环模式下会陷入死循环（同一首歌反复失败）。
+  // singleLoop 不转换：让 switch 下方的 case 'singleLoop': break 生效，实现单曲循环
   switch (togglePlayMethod) {
-    case 'singleLoop':
     case 'list':
     case 'none':
     case 'heartbeat':

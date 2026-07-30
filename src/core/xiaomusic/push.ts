@@ -10,7 +10,6 @@ import {
   fetchCloudDevices,
   playUrlOnCloud,
   pauseCloud,
-  playCloud,
   getStatusCloud,
   setVolumeCloud,
   type CloudDevice,
@@ -57,16 +56,25 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
   const qualitySizes = ((musicInfo as any).meta?._qualitys || {}) as Record<string, { size: string | null }>
   const preferredQuality = (playerState.playQuality || settingState.setting['player.playQuality'] || '128k') as LX.Quality
 
-  // 跟 playerErrorHandler.ts tryLowerQuality 一样的音质降级逻辑
+  let qualitiesToTry: LX.Quality[]
   const availableQualities = Object.keys(qualitySizes) as LX.Quality[]
-  const sortedQualities = availableQualities
-    .filter((q) => QUALITY_RANK.includes(q))
-    .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))
-  const preferredIndex = QUALITY_RANK.indexOf(preferredQuality)
-  const lowerQualities = sortedQualities.filter((q) => {
-    const idx = QUALITY_RANK.indexOf(q)
-    return preferredIndex >= 0 ? idx >= preferredIndex : true
-  })
+  if (availableQualities.length === 0) {
+    // _qualitys 为空（如 txUserApi 获取的歌缺少音质元数据），直接尝试所有标准音质
+    const prefIdx = QUALITY_RANK.indexOf(preferredQuality)
+    qualitiesToTry = prefIdx >= 0
+      ? QUALITY_RANK.slice(prefIdx)
+      : ['flac', '320k', '128k'] as LX.Quality[]
+  } else {
+    // 跟 playerErrorHandler.ts tryLowerQuality 一样的音质降级逻辑
+    const sortedQualities = availableQualities
+      .filter((q) => QUALITY_RANK.includes(q))
+      .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))
+    const preferredIndex = QUALITY_RANK.indexOf(preferredQuality)
+    qualitiesToTry = sortedQualities.filter((q) => {
+      const idx = QUALITY_RANK.indexOf(q)
+      return preferredIndex >= 0 ? idx >= preferredIndex : true
+    })
+  }
 
   // 推送场景禁止写入缓存，临时关掉
   const origCacheSetting = settingState.setting['player.enableCacheValidation']
@@ -74,7 +82,7 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
   try {
     let audioUrl = ''
     let usedQuality = ''
-    for (const quality of lowerQualities) {
+    for (const quality of qualitiesToTry) {
       try {
         const url = await getMusicUrl({ musicInfo, quality, isRefresh: true, allowToggleSource: false })
         if (!url) continue
@@ -108,9 +116,11 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
 export const stopXiaomiSpeaker = async (): Promise<void> => {
   const cfg = ensureConfig()
   if (!cfg) return
-  log.info('[小爱控制] 暂停 deviceId=', cfg.did)
+  const { did } = cfg
+
+  log.info('[小爱控制] 暂停 deviceId=', did)
   try {
-    await pauseCloud(cfg.did)
+    await pauseCloud(did)
     toast('已暂停小爱音箱')
   } catch (err: any) {
     log.error('[小爱控制] 暂停失败', err)
@@ -119,36 +129,29 @@ export const stopXiaomiSpeaker = async (): Promise<void> => {
 }
 
 /**
- * 继续播放：重新推送上一次推送的歌曲直链。
- * 小米云没有原生的「继续」指令，故用「重推上一次 URL」实现。
+ * 继续播放：重推上一次 URL。
+ * OH2P 硬件上 player_play_operation {action:'play'} 行为等同于 stop，
+ * 不支持从暂停位置恢复，故直接落地重推 URL（歌曲会从头播放）。
  */
 export const resumeXiaomiSpeaker = async (): Promise<void> => {
   const cfg = ensureConfig()
   if (!cfg) return
   const { did } = cfg
   const lastUrl = (settingState.setting['common.xiaomusic_last_url'] || '').trim()
+
+  log.info('[小爱控制] resume deviceId=', did, ' lastUrl 存在=', !!lastUrl)
+
   if (!lastUrl) {
-    toast('暂无可继续播放的歌曲，请先在歌曲「更多」里推送到小爱音箱')
+    toast('无可恢复的歌曲，请先推送到小爱音箱')
     return
   }
-  log.info('[小爱控制] 继续播放 deviceId=', did)
-  try {
-    await playCloud(did)
-    await new Promise(r => setTimeout(r, 1500))
-    const status = await fetchXiaomiPlayerStatus()
-    if (status && status.status === 1) {
-      toast('已继续播放')
-      return
-    }
-    log.warn('[小爱控制] playCloud 未生效，回退到重推URL')
-  } catch {
-    log.warn('[小爱控制] playCloud 失败，回退到重推URL')
-  }
+
   try {
     await playUrlOnCloud(did, lastUrl)
-    toast('已继续播放（重推）')
+    log.info('[小爱控制] ✅ 重推 URL 成功')
+    toast('已恢复播放（歌曲从头开始）')
   } catch (err: any) {
-    log.error('[小爱控制] 继续播放失败', err)
+    log.error('[小爱控制] 重推 URL 失败:', err?.message)
     toast('继续播放失败：' + (err?.message || String(err)))
   }
 }
@@ -177,7 +180,6 @@ export const setXiaomiVolume = async (volume: number): Promise<void> => {
   log.info('[小爱控制] 设置音量 deviceId=', cfg.did, ' volume=', v)
   try {
     await setVolumeCloud(cfg.did, v)
-    toast(`音量已设为 ${v}`)
   } catch (err: any) {
     log.error('[小爱控制] 设置音量失败', err)
     toast('设置音量失败：' + (err?.message || String(err)))

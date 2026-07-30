@@ -102,6 +102,15 @@ const MusicListIcon = ({ size, color }: { size: number; color: string }) => (
   </Svg>
 )
 
+const LocateIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 1024 1024">
+    <Path
+      d="M874.048 533.333C863.424 716.63 716.629 863.424 533.333 874.048v43.285a21.333 21.333 0 0 1-42.666 0v-43.285C307.37 863.424 160.576 716.629 149.952 533.333h-43.285a21.333 21.333 0 0 1 0-42.666h43.285c10.624-183.296 157.419-330.091 340.715-340.715v-43.285a21.333 21.333 0 0 1 42.666 0v43.285c183.296 10.624 330.091 157.419 340.715 340.715h42.816a21.333 21.333 0 1 1 0 42.666h-42.837z m-42.752 0H703.509a21.333 21.333 0 0 1 0-42.666h127.787c-10.517-159.744-138.24-287.446-297.963-297.963V320a21.333 21.333 0 0 1-42.666 0V192.704c-159.744 10.517-287.446 138.24-297.963 297.963H320a21.333 21.333 0 0 1 0 42.666H192.704c10.517 159.744 138.24 287.446 297.963 297.963V704a21.333 21.333 0 0 1 42.666 0v127.296c159.744-10.517 287.446-138.24 297.963-297.963zM512 554.667a42.667 42.667 0 1 1 0-85.334 42.667 42.667 0 0 1 0 85.334z"
+      fill={color}
+    />
+  </Svg>
+)
+
 const ExportIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 1024 1024" fill="none">
     <Path
@@ -161,6 +170,12 @@ const LyricIcon = ({ size, color }: { size: number; color: string }) => (
   </Svg>
 )
 
+const SpeakerIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M16 2.8s2.5 3.2 2.5 9.2c0 6-2.5 9.2-2.5 9.2M13 6s1.5 2 1.5 6c0 4-1.5 6-1.5 6M4 9h2l5-5v16l-5-5H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+)
+
 const FuzzySearchIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 1024 1024" fill="none">
     <Path
@@ -207,6 +222,8 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <FolderIcon size={finalSize} color={color} />
       case 'music-list':
         return <MusicListIcon size={finalSize} color={color} />
+      case 'locate':
+        return <LocateIcon size={finalSize} color={color} />
       case 'export':
         return <ExportIcon size={finalSize} color={color} />
       case 'expand':
@@ -221,6 +238,8 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <WebVisualizerIcon size={finalSize} color={color} />
       case 'fuzzy-search':
         return <FuzzySearchIcon size={finalSize} color={color} />
+      case 'speaker':
+        return <SpeakerIcon size={finalSize} color={color} />
       default:
         return null
     }

@@ -64,6 +64,55 @@ npm run publish <version>      # Update changelog version (publish/index.js)
 
 - **`SearchResultList.tsx` `hasMore` uses hardcoded `page * 30`** — but real page sizes are 20 (wy/tx singer&album) and 10 (kg singer). Causes premature stop, users miss last page. Fix: replace `result.total > (page * 30)` with `page < result.allPage` (allPage is already correctly computed by each musicSearch module).
 
+## XiaoAI 歌单推送 & 语音控制
+
+声音控制歌单功能通过歌单队列管理 + 扩展语音指令实现。
+
+### 架构
+
+- **`src/core/xiaomusic/xiaomiPlaylistService.ts`** — 歌单队列单例，管理当前推送的歌单、播放索引
+  - `pushPlaylist(list, name)` — 推整个歌单（从第0首开始）
+  - `playIndex(n)` / `playNext()` / `playPrev()` — 索引播放/上下曲
+  - `getCurrent()` — 当前播放信息
+- **`src/utils/voiceCommandHandler.ts`** — 扩展 `VoiceCommandType`：
+  - `play_index` — "播放第X首" / "第X首"
+  - `play_next` / `play_prev` — "下一首" / "上一首"
+  - `playlist_play` — "播放列表X" / "播放歌单X"（匹配本地列表名）
+  - `playlist_search` — "在线歌单X" / "搜歌单X"（搜索并推送在线歌单）
+  - `singer_play` — "播放歌手X"（搜索歌手歌曲，推送为歌单）
+- **`src/core/xiaoaiService.ts`** — 处理所有新指令类型:
+  - `play_index`/next/prev → `playlistService.playIndex/Next/Prev`
+  - `playlist_play` → 搜索本地列表名 → `getListMusics` → `pushPlaylist`
+  - `playlist_search` → `musicSdk[source].songList.search` → `getListDetail` → `pushPlaylist`
+  - `singer_play` → `musicSdk[source].musicSearch.searchSinger` → `artist.getSongs` → `pushPlaylist`
+
+### XiaoaiSpeaker 控制面板
+
+- **`src/screens/Home/Views/XiaoaiSpeaker/index.tsx`** — 小爱音响控制面板
+  - 小米账号 / 音箱设备设置
+  - 语音服务开关 + 保活
+  - 正在播放卡片（封面、歌名、歌手、平台 badge、列表名/位置）
+  - 5 按钮控制（播放模式切换、上一曲、暂停/播放、下一曲、歌单列表）
+  - 音量控制（减、滑块、加、数值）
+  - 本地歌单 / 在线歌单浏览 + 推送
+  - 歌曲选取面板复用的 `PlayerPlaylist` 组件（传入 `customData`/`customTitle`/`customOnPlay` props）
+
+### UI 菜单入口
+
+| 位置 | 文件 | 作用 |
+|------|------|------|
+| 本地列表「更多」 | `MyList/ListMenu.tsx` | 推送整个本地列表到小爱 |
+| 歌单详情 ActionBar | `SonglistDetail/ActionBar.tsx` | 推送当前在线歌单 |
+| QQ音乐歌单「更多」 | `TxPlaylist/index.tsx` | 推送 QQ 自建/收藏歌单 |
+| 酷狗音乐歌单「更多」 | `KgPlaylist/index.tsx` | 推送酷狗歌单 |
+| 网易云歌单「更多」 | `MyPlaylist/index.tsx` | 推送网易云歌单 |
+
+### 语音指令对照
+
+完整指令表见 `../docs/小爱音响语音指令表.md`。
+
+**新增指令时，必须同步更新上述文档。**
+
 ## Debugger
 
 - `debug_tool.py`: Python script that starts Metro, proxies structured logs via WebSocket, serves `debugger.html`. Requires absolute project path on launch.
