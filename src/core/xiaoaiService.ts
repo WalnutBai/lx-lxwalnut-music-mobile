@@ -90,11 +90,11 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('search', `搜索 [${sourceName}] ${query}`, { platform: source, query })
-  log.info(`[小爱服务] 🔍 搜索 (${sourceName}): ${query}`)
+  log.info(`[小爱服务] [SEARCH] 搜索 (${sourceName}): ${query}`)
 
   if (!musicSdk[source]) {
     emitLog('error', `音源 ${sourceName} 不可用，回退网易云`, { platform: source, query })
-    log.info(`[小爱服务] ❌ 音源 ${sourceName} 不可用，回退网易云`)
+    log.info(`[小爱服务] [FAIL] 音源 ${sourceName} 不可用，回退网易云`)
     return searchAndPush(query, defaultSource())
   }
 
@@ -102,13 +102,13 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
   const list: any[] = result?.list ?? []
   if (list.length === 0) {
     emitLog('search', `${sourceName} 未搜到: ${query}`, { platform: source, query })
-    log.info(`[小爱服务] ❌ ${sourceName} 未搜到: ${query}`)
+    log.info(`[小爱服务] [FAIL] ${sourceName} 未搜到: ${query}`)
     return
   }
 
   const songLines = list.slice(0, 5).map((item: any, i: number) => `#${i + 1} ${item.name} - ${item.singer}`).join('\n')
   emitLog('search', `${sourceName} 结果 (共${list.length}条):\n${songLines}`, { platform: source, query, resultCount: String(list.length) })
-  log.info(`[小爱服务] 📋 ${sourceName} 结果 (共${list.length}条):`)
+  log.info(`[小爱服务] [LIST] ${sourceName} 结果 (共${list.length}条):`)
   for (let i = 0; i < Math.min(list.length, 5); i++) {
     log.info(`  #${i + 1}: ${list[i].name} - ${list[i].singer} | 平台: ${list[i].source || '?'}`)
   }
@@ -117,7 +117,7 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
     const item = list[i]
     const musicInfo = toNewMusicInfo(item) as LX.Music.MusicInfoOnline
     if (!musicInfo) {
-      log.info(`[小爱服务] ⏭️ 跳过 #${i + 1}: ${item.name}（转换失败）`)
+      log.info(`[小爱服务] [SKIP] 跳过 #${i + 1}: ${item.name}（转换失败）`)
       continue
     }
     try {
@@ -125,31 +125,31 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
       playlistService.setDirectSong(musicInfo as LX.Music.MusicInfo)
       const lastUrl = (settingState.setting['common.xiaomusic_last_url'] || '').trim()
       emitLog('push', `推送成功: ${item.name} - ${item.singer}\nURL: ${lastUrl || '(未记录)'}`, { songName: item.name, singer: item.singer, url: lastUrl, platform: source })
-      log.info(`[小爱服务] ✅ 推送成功: ${item.name}`)
+      log.info(`[小爱服务] [OK] 推送成功: ${item.name}`)
       return
     } catch {
       emitLog('error', `候选 #${i + 1} ${item.name} 获取URL失败`, { songName: item.name, platform: source })
-      log.info(`[小爱服务] ⏭️ 跳过 #${i + 1}: ${item.name}（获取URL失败）`)
+      log.info(`[小爱服务] [SKIP] 跳过 #${i + 1}: ${item.name}（获取URL失败）`)
     }
   }
 
   emitLog('error', `${sourceName} 所有候选均无法获取有效音频`, { platform: source, query })
-  log.info(`[小爱服务] ❌ ${sourceName} 所有候选均无法获取有效音频`)
+  log.info(`[小爱服务] [FAIL] ${sourceName} 所有候选均无法获取有效音频`)
 }
 
 async function handlePlaylistSearch(query: string, platform?: string): Promise<void> {
   const source = platform || defaultSource()
   if (!musicSdk[source]) {
-    log.info(`[小爱服务] ❌ 音源 ${SOURCE_NAMES[source] || source} 不可用`)
+    log.info(`[小爱服务] [FAIL] 音源 ${SOURCE_NAMES[source] || source} 不可用`)
     return
   }
 
-  log.info(`[小爱服务] 🔍 搜索在线歌单: ${query} (${SOURCE_NAMES[source] || source})`)
+  log.info(`[小爱服务] [SEARCH] 搜索在线歌单: ${query} (${SOURCE_NAMES[source] || source})`)
 
   const result = await musicSdk[source].songList.search(query, 1, 10)
   const playlists = result?.list ?? []
   if (!playlists.length) {
-    log.info(`[小爱服务] ❌ 未找到匹配的歌单: ${query}`)
+    log.info(`[小爱服务] [FAIL] 未找到匹配的歌单: ${query}`)
     return
   }
 
@@ -159,12 +159,12 @@ async function handlePlaylistSearch(query: string, platform?: string): Promise<v
   const detail = await musicSdk[source].songList.getListDetail(target.id, 1)
   const songs: LX.Music.MusicInfoOnline[] = detail?.list ?? []
   if (!songs.length) {
-    log.info(`[小爱服务] ❌ 歌单 "${target.name}" 为空`)
+    log.info(`[小爱服务] [FAIL] 歌单 "${target.name}" 为空`)
     return
   }
-  log.info(`[小爱服务] 📋 歌单共 ${songs.length} 首`)
+  log.info(`[小爱服务] [LIST] 歌单共 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, target.name)
-  log.info(`[小爱服务] ✅ 已推送在线歌单 "${target.name}" (${songs.length} 首)`)
+  log.info(`[小爱服务] [OK] 已推送在线歌单 "${target.name}" (${songs.length} 首)`)
 }
 
 /**
@@ -175,11 +175,11 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('search', `搜索[${sourceName}]账号歌单: ${query}`, { platform: source, query })
-  log.info(`[小爱服务] 🔍 搜索${sourceName}账号歌单: ${query}`)
+  log.info(`[小爱服务] [SEARCH] 搜索${sourceName}账号歌单: ${query}`)
 
   if (!musicSdk[source] || !musicSdk[source].user) {
     emitLog('error', `${sourceName} 用户歌单功能不可用或未登录`)
-    log.info(`[小爱服务] ❌ ${sourceName} 用户歌单功能不可用`)
+    log.info(`[小爱服务] [FAIL] ${sourceName} 用户歌单功能不可用`)
     return
   }
 
@@ -206,20 +206,20 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}歌单失败: ${err?.message}`)
-    log.info(`[小爱服务] ❌ 获取${sourceName}歌单失败: ${err?.message}`)
+    log.info(`[小爱服务] [FAIL] 获取${sourceName}歌单失败: ${err?.message}`)
     return
   }
 
   const candidates = playlists.filter(p => p.name && (p.name.includes(query) || query.includes(p.name)))
   if (!candidates.length) {
     emitLog('error', `未找到匹配的${sourceName}歌单: ${query}`)
-    log.info(`[小爱服务] ❌ 未找到匹配的${sourceName}歌单: ${query}`)
+    log.info(`[小爱服务] [FAIL] 未找到匹配的${sourceName}歌单: ${query}`)
     return
   }
 
   const exactMatch = candidates.find(p => p.name === query)
   const match = exactMatch ?? candidates.sort((a, b) => b.name.length - a.name.length)[0]
-  log.info(`[小爱服务] 📋 匹配歌单: ${match.name} (ID: ${match.id || match.dissid}) (歌曲数: ${match.songCount || 0})`)
+  log.info(`[小爱服务] [LIST] 匹配歌单: ${match.name} (ID: ${match.id || match.dissid}) (歌曲数: ${match.songCount || 0})`)
   const detailId = match.id || match.dissid || match.listid
   if (!detailId) {
     emitLog('error', `歌单${match.name}缺少ID`)
@@ -230,20 +230,20 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
   const songs: LX.Music.MusicInfoOnline[] = detail?.list ?? []
   if (!songs.length) {
     emitLog('error', `歌单"${match.name}"为空`)
-    log.info(`[小爱服务] ❌ 歌单"${match.name}"为空`)
+    log.info(`[小爱服务] [FAIL] 歌单"${match.name}"为空`)
     return
   }
-  log.info(`[小爱服务] 📋 歌单共 ${songs.length} 首`)
+  log.info(`[小爱服务] [LIST] 歌单共 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, match.name)
   emitLog('push', `推送歌单: ${match.name} (${songs.length} 首)`)
-  log.info(`[小爱服务] ✅ 已推送${sourceName}歌单 "${match.name}" (${songs.length} 首)`)
+  log.info(`[小爱服务] [OK] 已推送${sourceName}歌单 "${match.name}" (${songs.length} 首)`)
 }
 
 async function handleDailyRecommend(platform: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('info', `正在获取${sourceName}每日推荐...`)
-  log.info(`[小爱服务] 🎵 获取${sourceName}每日推荐`)
+  log.info(`[小爱服务] [MUSIC] 获取${sourceName}每日推荐`)
 
   let songs: LX.Music.MusicInfoOnline[] = []
   try {
@@ -268,25 +268,25 @@ async function handleDailyRecommend(platform: string): Promise<void> {
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}每日推荐失败: ${err?.message}`)
-    log.info(`[小爱服务] ❌ 获取${sourceName}每日推荐失败: ${err?.message}`)
+    log.info(`[小爱服务] [FAIL] 获取${sourceName}每日推荐失败: ${err?.message}`)
     return
   }
 
   if (!songs.length) {
     emitLog('error', `${sourceName}每日推荐为空`)
-    log.info(`[小爱服务] ❌ ${sourceName}每日推荐为空`)
+    log.info(`[小爱服务] [FAIL] ${sourceName}每日推荐为空`)
     return
   }
-  log.info(`[小爱服务] 📋 ${sourceName}每日推荐 ${songs.length} 首`)
+  log.info(`[小爱服务] [LIST] ${sourceName}每日推荐 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, `${sourceName}每日推荐`)
-  log.info(`[小爱服务] ✅ 已推送${sourceName}每日推荐 (${songs.length} 首)`)
+  log.info(`[小爱服务] [OK] 已推送${sourceName}每日推荐 (${songs.length} 首)`)
 }
 
 async function handleGuessRecommend(platform: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('info', `正在获取${sourceName}猜你喜欢...`)
-  log.info(`[小爱服务] 🎵 获取${sourceName}猜你喜欢`)
+  log.info(`[小爱服务] [MUSIC] 获取${sourceName}猜你喜欢`)
 
   let songs: LX.Music.MusicInfoOnline[] = []
   try {
@@ -301,7 +301,7 @@ async function handleGuessRecommend(platform: string): Promise<void> {
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}猜你喜欢失败: ${err?.message}`)
-    log.info(`[小爱服务] ❌ 获取${sourceName}猜你喜欢失败: ${err?.message}`)
+    log.info(`[小爱服务] [FAIL] 获取${sourceName}猜你喜欢失败: ${err?.message}`)
     return
   }
 
@@ -309,9 +309,9 @@ async function handleGuessRecommend(platform: string): Promise<void> {
     emitLog('error', `${sourceName}猜你喜欢为空`)
     return
   }
-  log.info(`[小爱服务] 📋 ${sourceName}猜你喜欢 ${songs.length} 首`)
+  log.info(`[小爱服务] [LIST] ${sourceName}猜你喜欢 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, `${sourceName}猜你喜欢`)
-  log.info(`[小爱服务] ✅ 已推送${sourceName}猜你喜欢 (${songs.length} 首)`)
+  log.info(`[小爱服务] [OK] 已推送${sourceName}猜你喜欢 (${songs.length} 首)`)
 }
 
 async function handleLocalListPlay(listName: string): Promise<void> {
@@ -323,20 +323,20 @@ async function handleLocalListPlay(listName: string): Promise<void> {
 
   const match = allLists.find(l => l.name.includes(listName) || listName.includes(l.name))
   if (!match) {
-    log.info(`[小爱服务] ❌ 未找到本地列表: ${listName}`)
+    log.info(`[小爱服务] [FAIL] 未找到本地列表: ${listName}`)
     toast(`未找到本地列表: ${listName}`)
     return
   }
 
-  log.info(`[小爱服务] 📋 找到列表: ${match.name} (ID: ${match.id})`)
+  log.info(`[小爱服务] [LIST] 找到列表: ${match.name} (ID: ${match.id})`)
   const songs = await getListMusics(match.id)
   if (!songs.length) {
-    log.info(`[小爱服务] ❌ 列表 "${match.name}" 为空`)
+    log.info(`[小爱服务] [FAIL] 列表 "${match.name}" 为空`)
     toast(`列表 "${match.name}" 为空`)
     return
   }
   await playlistService.pushPlaylist(songs as LX.Music.MusicInfo[], match.name)
-  log.info(`[小爱服务] ✅ 已推送本地列表 "${match.name}" (${songs.length} 首)`)
+  log.info(`[小爱服务] [OK] 已推送本地列表 "${match.name}" (${songs.length} 首)`)
 }
 
 async function handleCommand(cmd: VoiceCommand): Promise<void> {
@@ -424,14 +424,14 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       emitLog('cmd', '暂停播放', details)
       await stopXiaomiSpeaker()
       playlistService.pauseAdvanceTimer()
-      log.info('[小爱服务] ⏸️ 暂停时已完全清除自动连播定时器')
+      log.info('[小爱服务] [PAUSE] 暂停时已完全清除自动连播定时器')
       break
 
     case 'resume':
       emitLog('cmd', '继续播放', details)
       await resumeXiaomiSpeaker()
       playlistService.resumeAdvanceTimer()
-      log.info('[小爱服务] ▶️ 恢复后已按当前歌曲全长重新排程自动连播')
+      log.info('[小爱服务] [RESUME] 恢复后已按当前歌曲全长重新排程自动连播')
       break
 
     case 'set_volume':
@@ -447,10 +447,7 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
 }
 
 async function pollOnce(): Promise<void> {
-  if (isProcessingCommand) {
-    log.info('[小爱服务] ⏳ 上一指令还在处理，跳过本轮轮询')
-    return
-  }
+  if (isProcessingCommand) return
 
   try {
     const cookie = (settingState.setting['common.xiaomi_cookie'] || '').trim()
@@ -462,12 +459,13 @@ async function pollOnce(): Promise<void> {
     }
 
     const hardware = await ensureHardware(did)
-    if (!hardware) {
-      log.warn('[小爱服务] 未获取到音箱硬件型号')
-      return
-    }
+    if (!hardware) return
 
     const records = await fetchConversation(hardware)
+    emitLog('info', `poll records=${records.length}`)
+    if (records.length > 0) {
+      emitLog('info', `rec[0] time=${records[0].time} query=${records[0].query}  latestRecordTime=${latestRecordTime}  passed=${records[0].time > latestRecordTime}`)
+    }
 
     for (const rec of records) {
       if (!rec.query) continue
@@ -475,13 +473,13 @@ async function pollOnce(): Promise<void> {
 
       latestRecordTime = Math.max(latestRecordTime, rec.time)
       settingActions.updateSetting({ 'common.xiaomusic_last_time': latestRecordTime })
-      log.info('[小爱服务] 🎤 语音命令:', rec.query)
+      emitLog('cmd', `[MIC] ${rec.query}`)
 
       const cmd = parseVoiceCommand(rec.query)
 
       if (cmd.type === 'play' && !cmd.query && cmd.platform) {
         pendingPlatform = cmd.platform
-        log.info(`[小爱服务] 📌 音源已切: ${SOURCE_NAMES[cmd.platform] || cmd.platform}，等待歌名`)
+        emitLog('info', `[PIN] 音源已切: ${SOURCE_NAMES[cmd.platform] || cmd.platform}，等待歌名`)
         continue
       }
 
@@ -498,7 +496,7 @@ async function pollOnce(): Promise<void> {
       }
 
       if (cmd.type !== 'unknown') {
-        log.info('[小爱服务] 🔍 搜索:', cmd.query, cmd.platform ? `[${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : '')
+        emitLog('search', `[SEARCH] ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`)
         isProcessingCommand = true
         try {
           await handleCommand(cmd)
@@ -506,17 +504,17 @@ async function pollOnce(): Promise<void> {
           isProcessingCommand = false
         }
       } else {
-        log.info('[小爱服务] ⏭️ 忽略（非歌曲指令）:', rec.query)
+        emitLog('info', `[SKIP] 忽略（非歌曲指令）: ${rec.query}`)
       }
     }
   } catch (err: any) {
-    log.warn('[小爱服务] 轮询异常:', err?.message ?? err)
+    emitLog('error', `轮询异常: ${err?.message ?? err}`)
   }
 }
 
 export function startPolling(): void {
   if (pollingTimer !== null) {
-    log.info('[小爱服务] 轮询已在运行')
+    emitLog('info', '轮询已在运行')
     return
   }
 
@@ -524,6 +522,7 @@ export function startPolling(): void {
   const did = (settingState.setting['common.xiaomusic_did'] || '').trim()
 
   if (!cookie || !did) {
+    emitLog('warn', 'Cookie或设备ID为空，无法启动轮询')
     toast('请先在「设置」中配置小米 Cookie 和音箱设备 ID')
     return
   }
@@ -536,13 +535,14 @@ export function startPolling(): void {
   isPolling = true
   const POLL_INTERVAL = 3000
 
+  emitLog('info', '轮询启动中...')
   pollOnce()
 
   pollingTimer = BackgroundTimer.setInterval(() => {
     pollOnce()
   }, POLL_INTERVAL)
 
-  log.info('[小爱服务] ✅ 已启动')
+  emitLog('info', '[OK] 轮询已启动 (3秒间隔)')
 }
 
 // 手动控制前台保活（通知栏锁死）：默认关闭，用户开启才挂常驻通知，关闭则移除。
@@ -587,7 +587,7 @@ export function stopPolling(): void {
     pollingTimer = null
   }
   isPolling = false
-  log.info('[小爱服务] ⏹️ 已停止')
+  log.info('[小爱服务] [STOP] 已停止')
 }
 
 export function isServiceRunning(): boolean {

@@ -28,7 +28,7 @@ const trimLogFile = async () => {
 const logTools = {
   tempLog: [] as Array<{ time: string; type: 'LOG' | 'WARN' | 'ERROR'; text: string }> | null,
   writeLog(msg: string) {
-    console.log(msg)
+    console.warn(msg)
     void appendFile(logPath, '\n----lx log----\n' + msg)
     void trimLogFile()
   },

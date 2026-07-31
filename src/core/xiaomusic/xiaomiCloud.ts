@@ -167,7 +167,7 @@ const miRequest = async (uri: string, data?: Record<string, string>, baseUrl?: s
   const cookieObj: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
   if (t.deviceId) cookieObj.deviceId = t.deviceId
   const cookieStr = cookieString(cookieObj)
-  log.info('[小米云] 发送鉴权 Cookie: raw=', cookieStr.slice(0, 120))
+  log.info('[小米云] 发送鉴权 Cookie: raw=', cookieStr, ' deviceId存在=', !!t.deviceId, ' deviceId值=', t.deviceId || '(空)')
   const requestId = 'app_ios_' + getRandom(30)
   const headers: Record<string, string> = {
     'User-Agent': UA,
@@ -368,34 +368,36 @@ export const fetchConversation = async (
   hardware: string,
 ): Promise<ConversationRecord[]> => {
   const ts = Date.now()
-  const uri = `/device_profile/v2/conversation?source=dialogu&hardware=${hardware}&timestamp=${ts}&limit=2`
-  const url = USERPROFILE_BASE + uri
-
-  let t: XiaomiToken
-  try {
-    t = await ensureToken()
-  } catch {
-    return []
-  }
-
+  const uri = `/device_profile/v2/conversation?source=dialogu&hardware=${encodeURIComponent(hardware)}&timestamp=${ts}&limit=2`
   const requestId = 'app_ios_' + getRandom(30)
-  const reqUrl = url + (url.includes('?') ? '&' : '?') + 'requestId=' + requestId
-
-  const deviceUuid = getDeviceUuid()
-  const cookieParts: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
-  if (deviceUuid) cookieParts.deviceId = deviceUuid
-  const cookieStr = cookieString(cookieParts)
+  const url = USERPROFILE_BASE + uri + '&requestId=' + requestId
 
   try {
-    const resp = await fetch(reqUrl, { method: 'GET', headers: { 'User-Agent': UA, Cookie: cookieStr } })
+    // Set cookies in system cookie store so OkHttp's CookieJar picks them up.
+    // Do NOT set explicit Cookie header — let OkHttp read from cookie jar.
+    const t = await ensureToken()
+    if (t) {
+      const deviceUuid = getDeviceUuid()
+      const cookieParts: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
+      if (deviceUuid) cookieParts.deviceId = deviceUuid
+      for (const [key, value] of Object.entries(cookieParts)) {
+        await CookieManager.set(USERPROFILE_BASE, {
+          name: key,
+          value,
+        }).catch(() => {})
+      }
+    }
+
+    const resp = await fetch(url, { method: 'GET', headers: { 'User-Agent': UA } })
     const text = await resp.text()
     if (!resp.ok) {
-      log.warn('[对话API] 请求失败 HTTP', resp.status)
+      log.warn('[对话API] 请求失败 HTTP', resp.status, 'body=', text.slice(0, 300))
       return []
     }
     let json: any
     try {
       json = JSON.parse(text)
+      log.info('[对话API] 响应成功 data(前200)=', (json?.data ? String(json.data).slice(0, 200) : '(空)'))
     } catch {
       return []
     }
