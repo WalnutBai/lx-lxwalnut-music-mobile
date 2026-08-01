@@ -83,11 +83,6 @@ export default {
       name: '日本榜',
       bangid: 17,
     },
-    {
-      id: 'txtybb',
-      name: 'YouTube榜',
-      bangid: 128,
-    },
   ],
   listDetailRequest(id, period, limit) {
     // console.log(id, period, limit)

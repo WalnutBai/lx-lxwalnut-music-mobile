@@ -25,11 +25,6 @@ declare global {
       'common.apiSource': string
 
       /**
-       * 音源名称类型，原名、别名
-       */
-      'common.sourceNameType': 'alias' | 'real'
-
-      /**
        * 歌曲分享方式
        */
       'common.shareType': 'system' | 'clipboard'
@@ -84,7 +79,6 @@ declare global {
        */
       'common.tx_cookie': string
       'common.kg_cookie': string
-      'common.yt_cookie': string
       'common.xiaomusic_did': string
       'common.xiaomusic_last_url': string
       'common.xiaomusic_last_time': number
@@ -114,6 +108,11 @@ declare global {
        * 缓冲用于吸收网络/解码延迟，避免切歌过早截断。默认 2 秒，用户可自定义（0–60）。
        */
       'common.xiaomi_advance_buffer': number
+      /**
+       * 小爱协同列表页卡片（播放卡片 / 播放列表卡片）背景不透明度（0-100），
+       * 独立于主题的 theme.bottomPlayerBgOpacity 单独调节
+       */
+      'common.xiaomusic_card_bg_opacity': number
       'common.xiaomi_default_source': 'wy' | 'tx' | 'kg' | 'kw' | 'mg'
 
       /**
@@ -126,7 +125,6 @@ declare global {
        */
       'common.lockLandscape': boolean
 
-      'common.isShowStartupGreeting': boolean
       'common.hideNavigationBar': boolean
       'common.isEnableLog': boolean
       'common.isEnableSyncLog': boolean
@@ -272,11 +270,6 @@ declare global {
        * 其他应用播放声音时是否自动暂停
        */
       'player.isHandleAudioFocus': boolean
-
-      /**
-       * 是否启用音频卸载功能（开了之后会有一堆 bug，不建议开）
-       */
-      'player.isEnableAudioOffload': boolean
 
       /**
        * 是否启用音频预加载（播放当前歌曲时提前加载下一首歌曲的播放链接）

@@ -20,7 +20,6 @@ import IsShowMyListSubMenu from './IsShowMyListSubMenu'
 import IsNewListUI from './IsNewListUI'
 import { useI18n } from '@/lang/i18n'
 import NavMenu from "@/screens/Home/Views/Setting/settings/Basic/NavMenu.tsx";
-import SourceName from "./SourceName";
 
 export default memo(() => {
   const t = useI18n()
@@ -43,7 +42,6 @@ export default memo(() => {
       <Language />
       <FontSize />
       <ShareType />
-      <SourceName />
     </Section>
   )
 })

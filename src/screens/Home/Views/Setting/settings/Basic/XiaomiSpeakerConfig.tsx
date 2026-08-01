@@ -7,6 +7,7 @@ import { createStyle, toast } from '@/utils/tools';
 import { useI18n } from '@/lang';
 import Button from '../../components/Button';
 import { getLogs } from '@/utils/log';
+import { showXiaoaiDeviceModal } from '@/navigation';
 import {
   fetchXiaomiDevices,
   stopXiaomiSpeaker,
@@ -31,10 +32,11 @@ export default function XiaomiSpeakerConfig() {
         toast(t('xiaomusic_no_device'));
         return;
       }
-      updateSetting({ 'common.xiaomusic_did': devices[0].did });
       const msg = `${t('xiaomusic_device_found')}：${devices.map(d => d.name).join('、')}`;
       setStatusText(msg);
       toast(msg);
+      // 无论单台还是多台，都弹出设备列表让用户确认要控制的音箱
+      void showXiaoaiDeviceModal(devices);
     } catch (err: any) {
       const detail = t('xiaomusic_fetch_fail') + (err?.message || String(err));
       setStatusText(detail);

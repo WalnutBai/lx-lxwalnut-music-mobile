@@ -83,7 +83,7 @@ const XiaoaiSpeakerView = memo(() => {
   const enabled = useSettingValue('common.xiaoai_enabled')
   const keepAlive = useSettingValue('common.xiaomi_keep_alive')
   const defaultSourceSetting = useSettingValue('common.xiaomi_default_source') as string
-  const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity') as number
+  const cardBgOpacity = useSettingValue('common.xiaomusic_card_bg_opacity') as number
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('list')
   const [statusText, setStatusText] = useState('')
@@ -99,6 +99,8 @@ const XiaoaiSpeakerView = memo(() => {
   const advanceBufferSetting = useSettingValue('common.xiaomi_advance_buffer') as number
   const [bufferText, setBufferText] = useState(String(advanceBufferSetting ?? 2))
   useEffect(() => { setBufferText(String(advanceBufferSetting ?? 2)) }, [advanceBufferSetting])
+  const [cardOpacityPreview, setCardOpacityPreview] = useState(cardBgOpacity)
+  useEffect(() => { setCardOpacityPreview(cardBgOpacity) }, [cardBgOpacity])
 
   const nowPlaying = useMemo(() => playlistService.getDisplaySong(), [updateTick])
   const currentInfo = useMemo(() => playlistService.getCurrent(), [updateTick])
@@ -186,13 +188,8 @@ const XiaoaiSpeakerView = memo(() => {
       const msg = `${t('xiaomusic_device_found')}：${devices.map(d => d.name).join('、')}`
       setStatusText(msg)
       toast(msg)
-      if (devices.length === 1) {
-        updateSetting({ 'common.xiaomusic_did': devices[0].did })
-        toast(`${t('xiaomusic_device_selected')}${devices[0].name}`)
-      } else {
-        toast(t('xiaomusic_device_multiple'))
-        void showXiaoaiDeviceModal(devices)
-      }
+      // 无论单台还是多台，都弹出设备列表让用户确认要控制的音箱
+      void showXiaoaiDeviceModal(devices)
     } catch (err: any) {
       const detail = t('xiaomusic_fetch_fail') + (err?.message || String(err))
       setStatusText(detail)
@@ -454,6 +451,20 @@ const XiaoaiSpeakerView = memo(() => {
           />
           <Text style={styles.inputLabel}>{t('xiaomusic_seconds')}</Text>
         </View>
+        <View style={styles.cardOpacityRow}>
+          <Text style={styles.inputLabel}>{t('xiaomusic_card_bg_opacity')}</Text>
+          <View style={styles.cardOpacitySlider}>
+            <Slider
+              minimumValue={0}
+              maximumValue={100}
+              step={1}
+              value={cardBgOpacity}
+              onValueChange={(v) => setCardOpacityPreview(v)}
+              onSlidingComplete={(v) => updateSetting({ 'common.xiaomusic_card_bg_opacity': v })}
+            />
+          </View>
+          <Text style={styles.inputLabel}>{cardOpacityPreview}</Text>
+        </View>
       </View>
 
       <View style={styles.chatSection}>
@@ -512,7 +523,7 @@ const XiaoaiSpeakerView = memo(() => {
   const renderList = () => (
     <View style={{ flex: 1 }}>
       <View style={styles.section}>
-        <View style={[styles.playerCard, { backgroundColor: `rgba(255,255,255,${bottomPlayerBgOpacity / 100})` }]}>
+        <View style={[styles.playerCard, { backgroundColor: `rgba(255,255,255,${cardBgOpacity / 100})` }]}>
           <View style={styles.playerCardRow}>
             {nowPlaying ? (
               <Image url={nowPlaying.pic} style={styles.playerCover} />
@@ -582,7 +593,7 @@ const XiaoaiSpeakerView = memo(() => {
       </View>
 
       <View style={[styles.section, { flex: 1 }]}>
-          <View style={[styles.songListCard, { flex: 1, backgroundColor: `rgba(255,255,255,${bottomPlayerBgOpacity / 100})` }]}>
+          <View style={[styles.songListCard, { flex: 1, backgroundColor: `rgba(255,255,255,${cardBgOpacity / 100})` }]}>
             <View style={styles.songListHeader}>
               <Text style={styles.songListTitle} numberOfLines={1}>{hasPlaylist ? (playlistName || t('xiaomusic_playlist')) : t('xiaomusic_playlist')}</Text>
               <View style={styles.songListActions}>
@@ -709,6 +720,16 @@ const styles = createStyle({
     paddingVertical: 4,
     fontSize: 14,
     textAlign: 'center',
+  },
+  cardOpacityRow: {
+    paddingHorizontal: 25,
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  cardOpacitySlider: {
+    flex: 1,
   },
   bufferHint: {
     paddingHorizontal: 25,

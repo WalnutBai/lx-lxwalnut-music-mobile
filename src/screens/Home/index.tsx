@@ -20,7 +20,6 @@ import QQWebLoginManager from "@/components/QQWebLoginManager.tsx";
 import KgWebLoginManager from "@/components/KgWebLoginManager.tsx";
 import XiaomiWebLoginManager from "@/components/XiaomiWebLoginManager.tsx";
 import DownloadBall from "@/components/DownloadBall";
-import YouTubeLoginManager from "@/components/YouTubeLoginManager.tsx";
 import VideoPlayerManager from "@/components/VideoPlayerManager.tsx";
 interface Props {
   componentId: string
@@ -85,7 +84,6 @@ export default ({ componentId }: Props) => {
       <QQWebLoginManager />
       <KgWebLoginManager />
       <XiaomiWebLoginManager />
-      {/*<YouTubeLoginManager />*/}
       <VideoPlayerManager />
       <DownloadBall />
     </>

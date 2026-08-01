@@ -359,7 +359,6 @@ export const handlePlay = async () => {
         ? parseInt(settingState.setting['player.cacheSize'])
         : 0,
       isHandleAudioFocus: settingState.setting['player.isHandleAudioFocus'],
-      isEnableAudioOffload: settingState.setting['player.isEnableAudioOffload'],
     })
   }
 

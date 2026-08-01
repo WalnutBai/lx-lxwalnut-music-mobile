@@ -40,7 +40,6 @@ const boardList = [
   { id: 'kw__180', name: 'beatport电音榜', bangid: '180' },
   { id: 'kw__13', name: '英国UK榜', bangid: '13' },
   { id: 'kw__164', name: '百大DJ榜', bangid: '164' },
-  { id: 'kw__246', name: 'YouTube音乐排行榜', bangid: '246' },
   { id: 'kw__265', name: '韩国Genie榜', bangid: '265' },
   { id: 'kw__14', name: '韩国M-net榜', bangid: '14' },
   { id: 'kw__8', name: '香港电台榜', bangid: '8' },

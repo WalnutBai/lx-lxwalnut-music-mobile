@@ -6,13 +6,11 @@ const initial = async ({
   playRate,
   cacheSize,
   isHandleAudioFocus,
-  isEnableAudioOffload,
 }: {
   volume: number
   playRate: number
   cacheSize: number
   isHandleAudioFocus: boolean
-  isEnableAudioOffload: boolean
 }) => {
   if (global.lx.playerStatus.isIniting || global.lx.playerStatus.isInitialized) return
   global.lx.playerStatus.isIniting = true
@@ -22,7 +20,7 @@ const initial = async ({
     maxBuffer: 1000,
     waitForBuffer: true,
     handleAudioFocus: isHandleAudioFocus,
-    audioOffload: isEnableAudioOffload,
+    audioOffload: false,
     autoUpdateMetadata: false,
   })
   global.lx.playerStatus.isInitialized = true
