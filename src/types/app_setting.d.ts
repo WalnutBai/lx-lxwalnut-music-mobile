@@ -182,6 +182,11 @@ declare global {
       'theme.bottomPlayerBgOpacity': number
 
       /**
+       * 底层播放器（迷你播放条）卡片圆角大小
+       */
+      'theme.bottomPlayerBgRadius': number
+
+      /**
        * 我的列表新UI
        */
       'list.isNewListUI': boolean

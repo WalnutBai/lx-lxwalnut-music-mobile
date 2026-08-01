@@ -14,6 +14,7 @@ import PicOpacity from './Theme/PicOpacity'
 import SectionOpacity from './Theme/SectionOpacity'
 import SubContainerOpacity from './Theme/SubContainerOpacity'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
+import BottomPlayerRadius from './Theme/BottomPlayerRadius'
 
 export default memo(() => {
   const t = useI18n()
@@ -25,6 +26,7 @@ export default memo(() => {
       <IsDynamicBg />
       <IsSidebarDynamicBg />
       <IsMylistDynamicBg />
+      <IsFontShadow />
       <IsLandscapeStretch />
       <CustomBg />
       <PicOpacity />
@@ -32,7 +34,7 @@ export default memo(() => {
       <SectionOpacity />
       <SubContainerOpacity />
       <BottomPlayerOpacity />
-      <IsFontShadow />
+      <BottomPlayerRadius />
     </Section>
   )
 })

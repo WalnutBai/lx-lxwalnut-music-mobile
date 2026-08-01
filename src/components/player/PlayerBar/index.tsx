@@ -26,8 +26,18 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   const picOpacity = useSettingValue('theme.picOpacity')
   const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
+  const bottomPlayerBgRadius = useSettingValue('theme.bottomPlayerBgRadius')
   const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
   const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
+
+  // 圆角开大后，封面/文字会贴近圆弧，超过阈值就让左侧内容与进度条向内让出一点空间
+  // 三个控制按钮（上一首/播放暂停/下一首、列表按钮）保持原位不动
+  const contentInset = useMemo(() => {
+    const radius = bottomPlayerBgRadius ?? 16
+    const START_RADIUS = 20 // 圆角超过该值才开始偏移
+    if (radius <= START_RADIUS) return 0
+    return Math.round((radius - START_RADIUS) * 0.5)
+  }, [bottomPlayerBgRadius])
 
   const handleLongPress = useCallback(() => {
     longPressedRef.current = true
@@ -100,9 +110,13 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
 
   const playerComponent = useMemo(
     () => {
+      // 跟随主题内容背景色（深色主题下为深色），保留用户可调的透明度
+      const contentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+      const m = contentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+      const bgRgb = m ? `${m[1]}, ${m[2]}, ${m[3]}` : '255, 255, 255'
       const content = (
         <>
-          <TouchableOpacity style={styles.left} onPress={handleNavigate} onLongPress={handleLongPress} activeOpacity={0.8}>
+          <TouchableOpacity style={[styles.left, { marginLeft: contentInset }]} onPress={handleNavigate} onLongPress={handleLongPress} activeOpacity={0.8}>
             <Pic isHome={isHome} />
             <View style={styles.center}>
               <Title isHome={isHome} />
@@ -125,7 +139,10 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
           <View
             style={[
               isOldPlayerStyle ? styles.oldContainer : styles.container,
-              { backgroundColor: `rgba(255, 255, 255, ${bottomPlayerBgOpacity / 100})` },
+              {
+                backgroundColor: `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
+                borderRadius: bottomPlayerBgRadius ?? 16,
+              },
             ]}
             {...panResponder.panHandlers}
           >
@@ -133,7 +150,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
               <View style={styles.oldTopRow}>{content}</View>
             ) : (
               <>
-                <MiniProgressBar />
+                <MiniProgressBar inset={contentInset} />
                 {content}
               </>
             )}
@@ -141,7 +158,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
         </View>
       )
     },
-    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity, isOldPlayerStyle],
+    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity, bottomPlayerBgRadius, contentInset, isOldPlayerStyle],
   )
 
   return (
@@ -163,10 +180,7 @@ const styles = createStyle({
     paddingVertical: 10,
     paddingLeft: 12,
     paddingRight: 12,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    // 圆角由 theme.bottomPlayerBgRadius 设置项以内联样式注入，此处不再硬编码四角
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.35)',
@@ -216,10 +230,7 @@ const styles = createStyle({
     paddingVertical: 10,
     paddingLeft: 12,
     paddingRight: 12,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    // 圆角由 theme.bottomPlayerBgRadius 设置项以内联样式注入，此处不再硬编码四角
     flexDirection: 'column',
     alignItems: 'stretch',
     backgroundColor: 'rgba(255, 255, 255, 0.35)',

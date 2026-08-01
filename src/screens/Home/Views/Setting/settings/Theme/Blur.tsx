@@ -43,7 +43,7 @@ export default memo(() => {
         </Text>
         <Slider
           minimumValue={0}
-          maximumValue={100}
+          maximumValue={10}
           onSlidingComplete={handleSlidingComplete}
           onValueChange={handleValueChange}
           onSlidingStart={handleSlidingStart}

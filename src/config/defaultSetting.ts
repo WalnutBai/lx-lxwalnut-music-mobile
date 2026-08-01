@@ -37,7 +37,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableUserApiLog': false,
   'common.isEnableWebDAVLog': false,
   'common.bilibili_multi_page': false,
-  'common.quality_show_highest': false,
+  'common.quality_show_highest': true,
 
   'common.navStatus': {
     nav_songlist: true,
@@ -166,7 +166,7 @@ const defaultSetting: LX.AppSetting = {
   'list.addMusicLocationType': 'top',
   'list.isShowMyListSubMenu': false,
   'list.isAutoSaveDailyRec': false,
-  'list.isShowNeteaseExtraInfo': true,
+  'list.isShowNeteaseExtraInfo': false,
   'list.isShowCover': true,
   'list.isNewListUI': true,
 
@@ -213,16 +213,17 @@ const defaultSetting: LX.AppSetting = {
   'theme.darkId': 'black',
   'theme.hideBgDark': false,
   'theme.dynamicBg': true,
-  'theme.blur': 18,
-  'theme.fontShadow': false,
+  'theme.blur': 5,
+  'theme.fontShadow': true,
   'theme.sidebarDynamicBg': false,
   'theme.mylistDynamicBg': false,
   'theme.isLandscapeStretch': false,
   'theme.customBgPicPath': '',
-  'theme.picOpacity': 76,
-  'theme.sectionOpacity': 50,
-  'theme.subContainerOpacity': 50,
-  'theme.bottomPlayerBgOpacity': 35,
+  'theme.picOpacity': 60,
+  'theme.sectionOpacity': 45,
+  'theme.subContainerOpacity': 30,
+  'theme.bottomPlayerBgOpacity': 55,
+  'theme.bottomPlayerBgRadius': 16,
 }
 
 if (new Date().getMonth() < 2) {
