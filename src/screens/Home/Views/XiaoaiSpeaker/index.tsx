@@ -102,6 +102,11 @@ const XiaoaiSpeakerView = memo(() => {
   const [cardOpacityPreview, setCardOpacityPreview] = useState(cardBgOpacity)
   useEffect(() => { setCardOpacityPreview(cardBgOpacity) }, [cardBgOpacity])
 
+  // 跟随主题内容背景色（深色主题下为深色），保留用户可调的卡片背景不透明度
+  const contentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+  const bgMatch = contentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  const cardBgRgb = bgMatch ? `${bgMatch[1]}, ${bgMatch[2]}, ${bgMatch[3]}` : '255, 255, 255'
+
   const nowPlaying = useMemo(() => playlistService.getDisplaySong(), [updateTick])
   const currentInfo = useMemo(() => playlistService.getCurrent(), [updateTick])
   const trackIndex = currentInfo?.index ?? 0
@@ -523,7 +528,7 @@ const XiaoaiSpeakerView = memo(() => {
   const renderList = () => (
     <View style={{ flex: 1 }}>
       <View style={styles.section}>
-        <View style={[styles.playerCard, { backgroundColor: `rgba(255,255,255,${cardBgOpacity / 100})` }]}>
+        <View style={[styles.playerCard, { backgroundColor: `rgba(${cardBgRgb},${cardBgOpacity / 100})` }]}>
           <View style={styles.playerCardRow}>
             {nowPlaying ? (
               <Image url={nowPlaying.pic} style={styles.playerCover} />
@@ -593,7 +598,7 @@ const XiaoaiSpeakerView = memo(() => {
       </View>
 
       <View style={[styles.section, { flex: 1 }]}>
-          <View style={[styles.songListCard, { flex: 1, backgroundColor: `rgba(255,255,255,${cardBgOpacity / 100})` }]}>
+          <View style={[styles.songListCard, { flex: 1, backgroundColor: `rgba(${cardBgRgb},${cardBgOpacity / 100})` }]}>
             <View style={styles.songListHeader}>
               <Text style={styles.songListTitle} numberOfLines={1}>{hasPlaylist ? (playlistName || t('xiaomusic_playlist')) : t('xiaomusic_playlist')}</Text>
               <View style={styles.songListActions}>

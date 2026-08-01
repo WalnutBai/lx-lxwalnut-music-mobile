@@ -40,6 +40,10 @@ const SortableList = ({ items: initialItems, onReorder, dragHint, navGroupVisibl
   const subContainerOpacity = useSettingValue('theme.subContainerOpacity');
   const navStatus = useSettingValue('common.navStatus');
 
+  const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)';
+  const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255';
+
   const itemsRef = useRef(initialItems);
   const [displayItems, setDisplayItems] = useState(initialItems);
   const heightsRef = useRef<number[]>([]);
@@ -130,7 +134,7 @@ const SortableList = ({ items: initialItems, onReorder, dragHint, navGroupVisibl
   }, [resetAllAnims]);
 
   return (
-    <View style={{ overflow: 'hidden', borderRadius: 8, backgroundColor: `rgba(255, 255, 255, ${(subContainerOpacity ?? 100) / 100})` }}>
+    <View style={{ overflow: 'hidden', borderRadius: 8, backgroundColor: `rgba(${subRgb}, ${(subContainerOpacity ?? 100) / 100})` }}>
       <View style={styles.menuList}>
         {displayItems.map((item, idx) => {
           const anim = animsRef.current[idx] ?? createAnim();

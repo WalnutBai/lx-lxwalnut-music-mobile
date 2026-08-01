@@ -256,6 +256,10 @@ export default memo(() => {
       })),
     [t]
   )
+
+  const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+  const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255'
   const setApiSourceId = useCallback((id: string) => {
     setApiSource(id)
   }, [])
@@ -444,7 +448,7 @@ export default memo(() => {
         ))}
       </View>
       {userApiList.length > 0 && (
-        <View style={{ ...styles.userApiContainer, backgroundColor: `rgba(255, 255, 255, ${subContainerOpacity / 100})` }}>
+        <View style={{ ...styles.userApiContainer, backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})` }}>
           <ScrollView
             style={styles.userApiScrollView}
             keyboardShouldPersistTaps={'always'}

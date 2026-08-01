@@ -143,6 +143,10 @@ export default memo(() => {
   const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
   const apiStatus = useStatus()  // 监听API状态变化，触发重新渲染
   const [isTesting, setIsTesting] = useState(false)
+
+  const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+  const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255'
   
   // 当API状态变化时，重新计算支持的平台
   const [supportedSourcesText, setSupportedSourcesText] = useState(() => {
@@ -1357,7 +1361,7 @@ export default memo(() => {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: `rgba(255, 255, 255, ${subContainerOpacity / 100})` }]}>
+    <View style={[styles.container, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})` }]}>
       <TouchableOpacity 
         style={styles.titleRow} 
         onPress={() => {

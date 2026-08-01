@@ -191,6 +191,10 @@ export default memo(() => {
   const isEnableAutoToggleSource = useSettingValue('player.enableAutoToggleSource')
   const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
 
+  const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+  const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255'
+
   const strategyList = useMemo(() => {
     const labelMap: Record<string, string> = {
       togglePlatform: t('setting_play_failure_toggle_platform') || '切换平台',
@@ -347,7 +351,7 @@ export default memo(() => {
 
   return (
     <SubTitle title={t('setting_play_failure_strategy')} collapsible sectionId="setting_play_failure_strategy">
-      <View style={[styles.list, { backgroundColor: `rgba(255, 255, 255, ${subContainerOpacity / 100})`, padding: 8, borderRadius: 8 }]}>
+      <View style={[styles.list, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`, padding: 8, borderRadius: 8 }]}>
         {strategyList.map((item, idx) => {
           const anim = animsRef.current[idx] ?? createAnim()
           const isDragSource = draggingIndex === idx

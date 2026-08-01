@@ -27,7 +27,7 @@ const defaultSetting: LX.AppSetting = {
   'common.xiaomi_play_mode': 'listLoop',
   'common.xiaomi_auto_advance': true,
   'common.xiaomi_advance_buffer': 2,
-  'common.xiaomi_card_bg_opacity': 40,
+  'common.xiaomusic_card_bg_opacity': 45,
   'common.xiaomi_default_source': 'wy',
   'common.alwaysKeepStatusbarHeight': false,
   'common.lockLandscape': false,
