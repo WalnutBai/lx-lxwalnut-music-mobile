@@ -103,10 +103,12 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
       }
     }
     if (!audioUrl) throw new Error(global.i18n.t('xiaomusic_no_quality'))
-    audioUrl = await rewriteForSpeaker(audioUrl)
-    await playUrlOnCloud(did, audioUrl)
-    updateSetting({ 'common.xiaomusic_last_url': audioUrl })
-    log.info(`[小爱推送] ✅ 推送到音箱: ${musicInfo.name} | 平台: ${source} | 音质: ${usedQuality} | URL: ${audioUrl}`)
+    // rewriteForSpeaker 内部会先解析网关/签名 302 为最终 CDN 直链，再定稿
+    // （可能已转成手机本地代理），最后一次性下发给音箱，避免 playUrlOnCloud 二次改写。
+    const finalUrl = await rewriteForSpeaker(audioUrl)
+    await playUrlOnCloud(did, finalUrl, { skipRewrite: true })
+    updateSetting({ 'common.xiaomusic_last_url': finalUrl })
+    log.info(`[小爱推送] ✅ 推送到音箱: ${musicInfo.name} | 平台: ${source} | 音质: ${usedQuality} | URL: ${finalUrl}`)
   } finally {
     settingState.setting['player.enableCacheValidation'] = origCacheSetting
   }
@@ -147,7 +149,8 @@ export const resumeXiaomiSpeaker = async (): Promise<void> => {
   }
 
   try {
-    await playUrlOnCloud(did, lastUrl)
+    // lastUrl 是上次推送时已定稿的最终 URL（可能已转代理、也可能是直链），不再二次改写
+    await playUrlOnCloud(did, lastUrl, { skipRewrite: true })
     log.info('[小爱控制] ✅ 重推 URL 成功')
     toast(global.i18n.t('xiaomusic_resumed'))
   } catch (err: any) {

@@ -15,7 +15,7 @@ const TEST_MODE = false
 // ===== 内测版公告 =====
 // BETA_MODE = true: 显示内测版公告（硬编码内容，不联网）
 // BETA_MODE = false: 正常流程
-export const BETA_MODE = true
+export const BETA_MODE = false
 
 // ===== 内测版强制显示控制 =====
 // BETA_FORCE_SHOW = true: 每次启动强制显示公告，用户可关闭但下次启动仍会弹出

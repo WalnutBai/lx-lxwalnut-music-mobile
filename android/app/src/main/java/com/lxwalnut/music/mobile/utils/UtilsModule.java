@@ -16,6 +16,7 @@ import android.net.wifi.WifiManager;
 import android.app.UiModeManager;
 import android.media.AudioManager;
 import android.os.Build;
+import android.os.PowerManager;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -481,6 +482,46 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } catch (Exception e) {
       Log.e("UtilsModule", "stopXiaoAiService failed: " + e.getMessage());
     }
+  }
+
+  // 后台轮询/自动连播共用 PARTIAL_WAKE_LOCK：锁屏后保持 CPU 唤醒，保证 BackgroundTimer
+  // 定时器与 fetch 请求在后台照常执行（与前台保活服务的 wakelock 相互独立）。
+  // 采用引用计数（newWakeLock 默认 referenceCounted）：acquire +1 / release -1，
+  // 归零才真正释放，允许多个使用者（轮询 + 自动连播）各自持有一份而互不干扰。
+  private static PowerManager.WakeLock backgroundWakeLock;
+
+  private static void acquireBackgroundWakeLock(Context context) {
+    try {
+      PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+      if (pm == null) return;
+      if (backgroundWakeLock == null) {
+        backgroundWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lxwalnut:XiaoAiBg");
+      }
+      backgroundWakeLock.acquire();
+    } catch (Exception e) {
+      Log.e("UtilsModule", "acquireBackgroundWakeLock failed: " + e.getMessage());
+    }
+  }
+
+  private static void releaseBackgroundWakeLock() {
+    try {
+      if (backgroundWakeLock != null) {
+        backgroundWakeLock.release();
+        if (!backgroundWakeLock.isHeld()) backgroundWakeLock = null;
+      }
+    } catch (Exception e) {
+      Log.e("UtilsModule", "releaseBackgroundWakeLock failed: " + e.getMessage());
+    }
+  }
+
+  @ReactMethod
+  public void acquireXiaoaiWakelock() {
+    acquireBackgroundWakeLock(getReactApplicationContext());
+  }
+
+  @ReactMethod
+  public void releaseXiaoaiWakelock() {
+    releaseBackgroundWakeLock();
   }
 
   // https://stackoverflow.com/a/57769424

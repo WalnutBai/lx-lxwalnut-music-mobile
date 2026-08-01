@@ -1,5 +1,6 @@
 export type VoiceCommandType =
   | 'play'
+  | 'search_song'
   | 'play_next'
   | 'play_prev'
   | 'stop'
@@ -179,16 +180,20 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
     return { type: 'play', query: cleanQuery(after), raw, platform: platform || undefined }
   }
 
-  if (platform && /^听/.test(text)) {
-    const after = text.slice(1).trim()
-    return { type: 'play', query: cleanQuery(after), raw, platform }
+  // 播放 + 歌名（与点歌/我要听/我想听等同；单独「播放」已在前面匹配为 resume）
+  if (/^播放/.test(text)) {
+    const after = text.slice(2).trim()
+    if (after) return { type: 'play', query: cleanQuery(after), raw, platform: platform || undefined }
   }
 
-  if (platform && /^搜/.test(text)) {
-    const after = text.slice(1).trim()
-    return { type: 'play', query: cleanQuery(after), raw, platform }
+  // ── 搜索歌曲XXX / 搜索XXX：全部搜索结果加入队列（替换原队列），立即推第一首，可说「第X首」换曲 ──
+  const searchSongMatch = text.match(/^搜索(?:歌曲)?(.+)$/)
+  if (searchSongMatch) {
+    const after = searchSongMatch[1].trim()
+    if (after) return { type: 'search_song', query: cleanQuery(after), raw, platform: platform || undefined }
   }
 
+  // 平台点歌仅支持「点歌」后缀（不再支持「搜」「听」，避免与「搜索歌曲」混淆）
   const volumeMatch = text.match(/^音量\s*(\d+)$/)
   if (volumeMatch) {
     return { type: 'set_volume', query: '', raw, volume: parseInt(volumeMatch[1], 10) }

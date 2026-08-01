@@ -1,4 +1,5 @@
 import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
+import { acquireXiaoaiWakelock, releaseXiaoaiWakelock } from '@/utils/nativeModules/utils'
 import { log } from '@/utils/log'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
@@ -404,11 +405,23 @@ function clearAdvanceTimer() {
     advanceTimer = null
   }
   advanceTimerTarget = null
+  // 释放自动连播持有的 wakelock（与轮询各自持有一份，引用计数归零才真正释放）
+  try {
+    releaseXiaoaiWakelock()
+  } catch {
+    /* 原生未实现时忽略 */
+  }
 }
 
 /** 排程「曲目时长 + 缓冲」后自动连播下一首。 */
 function scheduleNextAfter(sec: number) {
   clearAdvanceTimer()
+  // 锁屏保活：排程期间持有 wakelock，保证定时器到点能真正唤醒并完成推歌
+  try {
+    acquireXiaoaiWakelock()
+  } catch {
+    /* 原生未实现时忽略 */
+  }
   const buffer = getAdvanceBufferSec()
   const delayMs = Math.max(0.5, sec + buffer) * 1000
   advanceTimerTarget = Date.now() + delayMs
@@ -487,8 +500,8 @@ export function getSongsFromCurrent(): SongItem[] {
 }
 
 /**
- * 静默加载歌单（不推送第一首），供"📋 选歌"场景使用。
- * 用户从 picker 选一首后，由 playIndex 推送到音箱。
+ * 静默加载歌单（不推送第一首）并立即激活队列（currentIndex=0，UI 立即可见）。
+ * 用户随后说「第X首」/「下一首」等，由 playIndex/playNext 等推送到音箱。
  */
 export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') {
   if (!list.length) throw new Error('歌单为空')
@@ -501,13 +514,15 @@ export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') 
     clearAdvanceTimer()
     randomOrder = []
     randomPos = -1
+    notifyUpdate()
     return
   }
   playlist = filtered
   listName = decodeHtmlEntities(name)
-  currentIndex = -1
+  currentIndex = 0
   clearAdvanceTimer()
   ensureRandomOrder()
+  notifyUpdate()
   const filteredCount = list.length - filtered.length
   log.info(`[歌单服务] 静默加载歌单: ${listName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩)`)
 }

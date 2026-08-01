@@ -38,9 +38,10 @@ import {
   addLogListener,
   removeLogListener,
 } from '@/core/xiaoaiService'
+import { ensureBatteryOptimizationExempt } from '@/utils/nativeModules/utils'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { formatPlayTime } from '@/utils/common'
-import { showXiaoaiHelpModal } from '@/navigation'
+import { showXiaoaiHelpModal, showXiaoaiDeviceModal } from '@/navigation'
 
 type ActiveTab = 'config' | 'list'
 
@@ -182,10 +183,16 @@ const XiaoaiSpeakerView = memo(() => {
         toast(t('xiaomusic_no_device'))
         return
       }
-      updateSetting({ 'common.xiaomusic_did': devices[0].did })
       const msg = `${t('xiaomusic_device_found')}：${devices.map(d => d.name).join('、')}`
       setStatusText(msg)
       toast(msg)
+      if (devices.length === 1) {
+        updateSetting({ 'common.xiaomusic_did': devices[0].did })
+        toast(`${t('xiaomusic_device_selected')}${devices[0].name}`)
+      } else {
+        toast(t('xiaomusic_device_multiple'))
+        void showXiaoaiDeviceModal(devices)
+      }
     } catch (err: any) {
       const detail = t('xiaomusic_fetch_fail') + (err?.message || String(err))
       setStatusText(detail)
@@ -202,6 +209,8 @@ const XiaoaiSpeakerView = memo(() => {
       updateSetting({ 'common.xiaoai_enabled': value })
       if (value) {
         if (!isServiceRunning()) startPolling()
+        // 请求忽略电池优化（Doze 白名单），避免锁屏静置后网络被系统挂起
+        void ensureBatteryOptimizationExempt()
       } else {
         stopPolling()
       }
@@ -213,6 +222,7 @@ const XiaoaiSpeakerView = memo(() => {
     (value: boolean) => {
       updateSetting({ 'common.xiaomi_keep_alive': value })
       void setKeepAlive(value)
+      if (value) void ensureBatteryOptimizationExempt()
     },
     [],
   )

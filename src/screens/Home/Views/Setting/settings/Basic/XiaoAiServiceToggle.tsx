@@ -10,6 +10,7 @@ import {
   isServiceRunning,
   setKeepAlive,
 } from '@/core/xiaoaiService'
+import { ensureBatteryOptimizationExempt } from '@/utils/nativeModules/utils'
 
 export default memo(() => {
   const enabled = useSettingValue('common.xiaoai_enabled')
@@ -28,6 +29,8 @@ export default memo(() => {
           updateSetting({ 'common.xiaomi_keep_alive': true })
           void setKeepAlive(true)
         }
+        // 请求忽略电池优化（Doze 白名单），避免锁屏静置后网络被系统挂起
+        void ensureBatteryOptimizationExempt()
       } else {
         stopPolling()
       }

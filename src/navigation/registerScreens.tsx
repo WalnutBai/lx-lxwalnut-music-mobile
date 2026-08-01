@@ -28,6 +28,7 @@ import {
   SIMILAR_SONGS_SCREEN,
   ANNOUNCEMENT_MODAL,
   XIAOAI_HELP_MODAL,
+  XIAOAI_DEVICE_MODAL,
   DEBUG_PANEL_SCREEN,
   // SETTING_SCREEN,
 } from './screenNames'
@@ -36,6 +37,7 @@ import PactModal from './components/PactModal'
 import SyncModeModal from './components/SyncModeModal'
 import AnnouncementModal from './components/AnnouncementModal'
 import XiaoaiHelpModal from './components/XiaoaiHelpModal'
+import XiaoaiDeviceModal from './components/XiaoaiDeviceModal'
 import DownloadManager from "@/screens/DownloadManager";
 import DebugPanel from "@/screens/DebugPanel";
 function WrappedComponent(Component: any) {
@@ -65,6 +67,7 @@ export default () => {
   Navigation.registerComponent(SIMILAR_SONGS_SCREEN, () => WrappedComponent(SimilarSongs))
   Navigation.registerComponent(ANNOUNCEMENT_MODAL, () => WrappedComponent(AnnouncementModal))
   Navigation.registerComponent(XIAOAI_HELP_MODAL, () => WrappedComponent(XiaoaiHelpModal))
+  Navigation.registerComponent(XIAOAI_DEVICE_MODAL, () => WrappedComponent(XiaoaiDeviceModal))
   Navigation.registerComponent(DEBUG_PANEL_SCREEN, () => WrappedComponent(DebugPanel))
   // Navigation.registerComponent(SETTING_SCREEN, () => WrappedComponent(Setting))
 

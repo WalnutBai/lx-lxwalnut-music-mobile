@@ -21,6 +21,8 @@ import {
   stopXiaoAiService,
   isNotificationsEnabled,
   requestNotificationPermission,
+  acquireXiaoaiWakelock,
+  releaseXiaoaiWakelock,
 } from '@/utils/nativeModules/utils'
 
 /** 结构化日志条目，供 UI 显示详细的运行状态。 */
@@ -135,6 +137,62 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
 
   emitLog('error', `${sourceName} 所有候选均无法获取有效音频`, { platform: source, query })
   log.info(`[小爱服务] [FAIL] ${sourceName} 所有候选均无法获取有效音频`)
+}
+
+/**
+ * 搜索歌曲XXX：与点歌相同的搜索，把全部搜索结果加入队列（替换原队列），
+ * 并立即推送第一首播放；用户可说「第X首」切换队列中的其他曲目。
+ */
+async function handleSearchSong(query: string, platform?: string): Promise<void> {
+  if (!query) return
+
+  const source = platform || defaultSource()
+  const sourceName = SOURCE_NAMES[source] || source
+  emitLog('search', `搜索歌曲 [${sourceName}] ${query}`, { platform: source, query })
+  log.info(`[小爱服务] [SEARCH] 搜索歌曲 (${sourceName}): ${query}`)
+
+  if (!musicSdk[source]) {
+    emitLog('error', `音源 ${sourceName} 不可用，回退网易云`, { platform: source, query })
+    log.info(`[小爱服务] [FAIL] 音源 ${sourceName} 不可用，回退网易云`)
+    return handleSearchSong(query, defaultSource())
+  }
+
+  const result = await musicSdk[source].musicSearch.search(query, 1, 20, 0, {})
+  const list: any[] = result?.list ?? []
+  if (list.length === 0) {
+    emitLog('search', `${sourceName} 未搜到: ${query}`, { platform: source, query })
+    log.info(`[小爱服务] [FAIL] ${sourceName} 未搜到: ${query}`)
+    return
+  }
+
+  const songs = list
+    .map((item) => toNewMusicInfo(item))
+    .filter(Boolean) as LX.Music.MusicInfoOnline[]
+  if (songs.length === 0) {
+    emitLog('error', `${sourceName} 搜索结果转换失败`, { platform: source, query })
+    log.info(`[小爱服务] [FAIL] ${sourceName} 搜索结果转换失败`)
+    return
+  }
+
+  // 全量加入队列（替换原队列），并立即推第一首播放
+  await playlistService.loadPlaylistSilent(songs, `${query} (${sourceName}搜索结果)`)
+  try {
+    await playlistService.playIndex(0)
+    const cur = playlistService.getCurrent()
+    if (cur) {
+      toast(`正在播放: ${cur.song.name}`)
+      log.info(`[小爱服务] [OK] 已推送第 1/${cur.total} 首: ${cur.song.name} - ${cur.song.singer}`)
+    }
+  } catch (err: any) {
+    log.warn(`[小爱服务] [FAIL] 第 1 首推送失败: ${err?.message}（队列已就绪，可说「第X首」换曲）`)
+  }
+
+  const songLines = songs.slice(0, 10).map((m, i) => `#${i + 1} ${m.name} - ${m.singer}`).join('\n')
+  emitLog('push', `${sourceName} 搜索结果已加入队列 (共${songs.length}条):\n${songLines}`, { platform: source, query, resultCount: String(songs.length) })
+  log.info(`[小爱服务] [LIST] ${sourceName} 搜索结果队列 (共${songs.length}条):`)
+  for (let i = 0; i < songs.length; i++) {
+    log.info(`  #${i + 1}: ${songs[i].name} - ${songs[i].singer}`)
+  }
 }
 
 async function handlePlaylistSearch(query: string, platform?: string): Promise<void> {
@@ -355,6 +413,11 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       break
     }
 
+    case 'search_song':
+      emitLog('cmd', `搜索歌曲: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`, details)
+      await handleSearchSong(cmd.query, cmd.platform)
+      break
+
     case 'daily_recommend':
       emitLog('cmd', `${SOURCE_NAMES[cmd.platform || ''] || ''}每日推荐`, details)
       if (cmd.platform) await handleDailyRecommend(cmd.platform)
@@ -462,10 +525,6 @@ async function pollOnce(): Promise<void> {
     if (!hardware) return
 
     const records = await fetchConversation(hardware)
-    emitLog('info', `poll records=${records.length}`)
-    if (records.length > 0) {
-      emitLog('info', `rec[0] time=${records[0].time} query=${records[0].query}  latestRecordTime=${latestRecordTime}  passed=${records[0].time > latestRecordTime}`)
-    }
 
     for (const rec of records) {
       if (!rec.query) continue
@@ -473,7 +532,7 @@ async function pollOnce(): Promise<void> {
 
       latestRecordTime = Math.max(latestRecordTime, rec.time)
       settingActions.updateSetting({ 'common.xiaomusic_last_time': latestRecordTime })
-      emitLog('cmd', `[MIC] ${rec.query}`)
+      emitLog('cmd', `[命令] ${rec.query}`)
 
       const cmd = parseVoiceCommand(rec.query)
 
@@ -496,7 +555,6 @@ async function pollOnce(): Promise<void> {
       }
 
       if (cmd.type !== 'unknown') {
-        emitLog('search', `[SEARCH] ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`)
         isProcessingCommand = true
         try {
           await handleCommand(cmd)
@@ -504,7 +562,7 @@ async function pollOnce(): Promise<void> {
           isProcessingCommand = false
         }
       } else {
-        emitLog('info', `[SKIP] 忽略（非歌曲指令）: ${rec.query}`)
+        emitLog('info', `[非命令] ${rec.query}`)
       }
     }
   } catch (err: any) {
@@ -534,6 +592,14 @@ export function startPolling(): void {
 
   isPolling = true
   const POLL_INTERVAL = 3000
+
+  // 锁屏保活：持有 PARTIAL_WAKE_LOCK，让 CPU 在锁屏后保持唤醒，否则 BackgroundTimer
+  // 定时器与 fetch 在深度睡眠下被无限推迟（release 锁屏后不推送/延迟几分钟的根因）。
+  try {
+    acquireXiaoaiWakelock()
+  } catch {
+    /* 原生未实现时忽略 */
+  }
 
   emitLog('info', '轮询启动中...')
   pollOnce()
@@ -582,11 +648,19 @@ export async function setKeepAlive(enabled: boolean): Promise<void> {
 }
 
 export function stopPolling(): void {
+  const wasRunning = pollingTimer !== null
   if (pollingTimer !== null) {
     BackgroundTimer.clearInterval(pollingTimer)
     pollingTimer = null
   }
   isPolling = false
+  if (wasRunning) {
+    try {
+      releaseXiaoaiWakelock()
+    } catch {
+      /* 原生未实现时忽略 */
+    }
+  }
   log.info('[小爱服务] [STOP] 已停止')
 }
 
@@ -610,6 +684,7 @@ export interface TextCommandResult {
 
 const TYPE_LABELS: Record<string, string> = {
   play: '点歌',
+  search_song: '搜索歌曲',
   play_online: '在线点歌',
   play_next: '下一首',
   play_prev: '上一首',
@@ -626,7 +701,7 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 const WHITELIST_TYPES = new Set<VoiceCommandType>([
-  'play', 'play_online',
+  'play', 'play_online', 'search_song',
   'playlist_search', 'playlist_play', 'play_index',
   'online_playlist_play', 'daily_recommend', 'guess_recommend',
 ])

@@ -20,6 +20,15 @@ const AUDIO_CONTENT_TYPES: Record<string, string> = {
   'application/octet-stream': '',
 }
 
+// 明确非音频的 Content-Type（HTML/JSON 等，常见于失效的 API 网关返回）
+const isNonAudioContentType = (headers: Headers): boolean => {
+  const contentType = (headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  if (!contentType) return false
+  if (contentType.startsWith('audio/')) return false
+  if (contentType === 'application/octet-stream') return false
+  return true
+}
+
 // 加密文件格式黑名单（播放器无法播放）
 const ENCRYPTED_EXTENSIONS = new Set([
   'mflac', 'mflac0', 'mgg', 'mgg0', 'mgg1', 'ncm',
@@ -219,6 +228,10 @@ export const validateAudioUrl = async (
           logger(`GET请求内容长度: ${cl}`)
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
+            if (!urlExt && isNonAudioContentType(getResp.headers)) {
+              logger('❌ GET 响应为非音频 Content-Type，URL无效')
+              return { valid: false, httpStatus: getResp.status }
+            }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
             return { valid: true, actualQuality: requestedQuality, format: urlExt, httpStatus: getResp.status }
           }
@@ -257,6 +270,10 @@ export const validateAudioUrl = async (
           logger(`GET请求内容长度: ${cl2}`)
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
+            if (!urlExt && isNonAudioContentType(getResp.headers)) {
+              logger('❌ GET 响应为非音频 Content-Type，URL无效')
+              return { valid: false, httpStatus: getResp.status }
+            }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
             return { valid: true, actualQuality: requestedQuality, format: urlExt, httpStatus: getResp.status }
           }
@@ -271,6 +288,12 @@ export const validateAudioUrl = async (
 
     // 提取文件扩展名
     const urlExt = extractFileExtension(resp.headers, url, logger)
+
+    // 既无法从 URL 推断格式、Content-Type 又明确非音频（HTML/JSON 网关页）→ 判无效
+    if (!urlExt && isNonAudioContentType(resp.headers)) {
+      logger(`❌ 响应为非音频 Content-Type，URL无效`)
+      return { valid: false, format: '', httpStatus: resp.status }
+    }
 
     if (!skipFormatCheck) {
       // 加密格式黑名单检测

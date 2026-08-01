@@ -5,7 +5,7 @@ import { log } from '@/utils/log'
 const PROXY_PORT = 18765
 
 // 音箱可以直接拉取的 CDN（网易云、酷狗等），不中转。
-// 其余 URL（QQ 音乐 vkey 防盗链、自定义 API 源等）一律走手机本地代理。
+// 其余 URL（QQ 音乐 vkey 防盗链、自定义 API 源如 metingapi 网关等）一律走手机本地代理。
 const SPEAKER_CDN_DOMAINS = ['music.126.net', 'kugou.com', 'kuwo.cn']
 const PROXY_DOMAINS = ['qqmusic', 'mcp.nianxinxz.com']
 
@@ -17,15 +17,16 @@ let startPromise: Promise<boolean> | null = null
 /** 判断某个直链是否需要走本地代理中转。 */
 export const isProxyNeeded = (url: string): boolean => {
   if (!url) return false
-  // 显式匹配的防盗链域名（QQ vkey 等）
+  // 1) 显式防盗链域名（QQ vkey 等）：音箱直拉会被拒绝，必须手机中转
   if (PROXY_DOMAINS.some((d) => url.includes(d))) return true
-  // 未知域名也走代理（自定义 API 源如 metingapi.nanorocky.top 等）
-  // 已知音箱可直接拉的 CDN 除外
+  // 2) 已知音箱可直接拉取的 CDN：绝不中转
   if (SPEAKER_CDN_DOMAINS.some((d) => url.includes(d))) return false
-  // 没有音频扩展名的 URL 大概率是 API 网关，而非直接音频文件
+  // 3) 没有音频扩展名的 URL 大概率是 API 网关 / 签名跳转（如 metingapi 的 ?type=url 网关、
+  //    自定义 API 源的 *.php 直链）：音箱无法自行完成鉴权/跳转，必须经手机中转
+  //    注意：不能用「App 内验证通过」当免代理依据 —— validateAudioUrl 的 fetch 会自动跟随
+  //    302 拿到真实音频并判定可播，但音箱自己跟随跳转会因 IP/签名绑定而失败。
   const path = url.split('?')[0]
-  if (!/\.(mp3|flac|ogg|aac|m4a|wav|opus|wma)$/i.test(path)) return true
-  return false
+  return !/\.(mp3|flac|ogg|aac|m4a|wav|opus|wma)$/i.test(path)
 }
 
 /** 探测本地代理是否仍在监听（EADDRINUSE 时用来判断端口是否其实已被我们的代理占用）。 */
@@ -94,17 +95,61 @@ export const buildProxyUrl = (realUrl: string): string => {
 }
 
 /**
+ * 用 RN fetch 跟随跳转并返回最终直链。
+ * 手机原生代理的 HttpURLConnection 不跟随 HTTP→HTTPS 跳转（如 175.27.166.236 的
+ * *.php 网关 302 → https CDN），而 RN fetch 会自动跟随，因此推送前先在此解析，
+ * 让 isProxyNeeded 基于真实 CDN 域名判定（music.126.net / kuwo.cn 可直接拉取）。
+ */
+const resolveRedirectOnce = async (url: string, method: 'HEAD' | 'GET'): Promise<string | null> => {
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 8000)
+    try {
+      const resp = await fetch(url, {
+        method,
+        headers: method === 'GET'
+          ? { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-0' }
+          : { 'User-Agent': 'Mozilla/5.0' },
+        signal: ctrl.signal,
+        redirect: 'follow',
+      })
+      const finalUrl = resp.url || ''
+      if (/^https?:\/\//i.test(finalUrl) && finalUrl !== url) return finalUrl
+      return url
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch {
+    return null
+  }
+}
+
+/** 解析 302 跳转得到最终 CDN 直链；HEAD 失败时退回 GET，仍失败则原样返回。 */
+const resolveRedirectUrl = async (url: string): Promise<string> => {
+  if (!/^https?:\/\//i.test(url)) return url
+  const head = await resolveRedirectOnce(url, 'HEAD')
+  if (head !== null) return head
+  const get = await resolveRedirectOnce(url, 'GET')
+  if (get !== null) return get
+  log.warn('[本地代理] 解析跳转失败，使用原始 URL')
+  return url
+}
+
+/**
  * 若直链需中转则改写为本地代理 URL，否则原样返回。
  * 这是推歌给音箱前的「最后一公里」处理：wy/kg 直连，tx 走手机中转。
  */
 export const rewriteForSpeaker = async (url: string): Promise<string> => {
-  if (!isProxyNeeded(url)) return url
+  // 先解析网关/签名跳转，让判定基于真实 CDN 域名（HTTP→HTTPS 跳转代理无法跟随）
+  const target = await resolveRedirectUrl(url)
+  if (target !== url) log.info(`[本地代理] 解析跳转: ${url} -> ${target}`)
+  if (!isProxyNeeded(target)) return target
   const ok = await ensureProxyStarted()
   if (!ok) {
-    log.warn('[本地代理] 中转不可用，退回原始直链（QQ 源可能无法播放）')
-    return url
+    log.warn('[本地代理] 中转不可用，退回解析后的直链（防盗链源可能无法播放）')
+    return target
   }
-  return buildProxyUrl(url)
+  return buildProxyUrl(target)
 }
 
 /** 停止本地代理（App 退出/退后台时调用）。 */

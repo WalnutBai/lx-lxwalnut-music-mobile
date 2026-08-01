@@ -280,11 +280,12 @@ const playMusicOnCloud = async (deviceId: string, url: string) => {
 }
 
 /** 在指定音箱播放某个音频直链。 */
-export const playUrlOnCloud = async (deviceId: string, url: string): Promise<void> => {
+export const playUrlOnCloud = async (deviceId: string, url: string, opts?: { skipRewrite?: boolean }): Promise<void> => {
   log.info('[小米云] 播放请求 deviceId=', deviceId, ' url=', url)
-  // 直链改写统一在 push 层完成（手机本地代理）。
-  // 已是代理 URL（含 /proxy?url=）的不再二次改写，避免重复中转 / 误触发原生代理。
-  const finalUrl = url.includes('/proxy?url=') ? url : await rewriteForSpeaker(url)
+  // 直链改写统一在 push 层完成（手机本地代理，带验证格式判定）。
+  // 已是代理 URL（含 /proxy?url=）或调用方已定稿最终 URL（skipRewrite）时原样下发，
+  // 避免二次改写把已验证可播的直链重新误判成 API 网关而中转。
+  const finalUrl = !opts?.skipRewrite && !url.includes('/proxy?url=') ? await rewriteForSpeaker(url) : url
   if (finalUrl !== url) {
     log.info('[小米云] tx/防盗链直链已改写为本地代理 URL=', finalUrl)
   }
@@ -397,7 +398,6 @@ export const fetchConversation = async (
     let json: any
     try {
       json = JSON.parse(text)
-      log.info('[对话API] 响应成功 data(前200)=', (json?.data ? String(json.data).slice(0, 200) : '(空)'))
     } catch {
       return []
     }

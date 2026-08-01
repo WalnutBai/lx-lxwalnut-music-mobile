@@ -35,6 +35,28 @@ export const stopXiaoAiService = (): void => {
   UtilsModule.stopXiaoAiService()
 }
 
+// 后台轮询专用 PARTIAL_WAKE_LOCK：锁屏后保持 CPU 唤醒，保证 BackgroundTimer 定时器
+// 与 fetch 请求在后台照常执行（否则锁屏即深度睡眠，推送延迟数分钟甚至不推送）。
+export const acquireXiaoaiWakelock = (): void => {
+  UtilsModule.acquireXiaoaiWakelock()
+}
+export const releaseXiaoaiWakelock = (): void => {
+  UtilsModule.releaseXiaoaiWakelock()
+}
+
+// 请求忽略电池优化（Doze 白名单）：未豁免时锁屏静置一段时间后，系统会挂起网络，
+// 导致后台推送被延迟到维护窗口。仅在用户主动开启小爱功能时调用，会弹出系统授权框。
+export const ensureBatteryOptimizationExempt = async (): Promise<void> => {
+  try {
+    const ignored = await isIgnoringBatteryOptimization()
+    if (!ignored) {
+      await requestIgnoreBatteryOptimization()
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export const getDeviceName = async (): Promise<string> => {
   return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
 }

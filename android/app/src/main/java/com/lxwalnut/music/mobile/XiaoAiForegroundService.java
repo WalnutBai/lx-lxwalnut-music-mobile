@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
 
@@ -17,16 +18,43 @@ import androidx.core.app.NotificationCompat;
  * 容易被系统（尤其小米 MIUI/HyperOS 的电池策略）杀掉。
  * 这里把服务以「前台服务」形式运行，并在状态栏挂一个常驻、不可滑动清除的通知，
  * 把 App 进程优先级抬高，最大限度避免被后台回收。
+ * 同时持有 PARTIAL_WAKE_LOCK：锁屏后 CPU 仍保持唤醒，保证 BackgroundTimer
+ * 的 JS 定时器和 fetch 请求在后台照常执行（否则锁屏即进入深度睡眠，轮询/推送
+ * 延迟数分钟甚至完全不执行 —— 这是 release 锁屏后不推送的根因）。
  */
 public class XiaoAiForegroundService extends Service {
   private static final String CHANNEL_ID = "xiaoai_sync_channel";
   private static final int NOTIF_ID = 9012;
+
+  private PowerManager.WakeLock wakeLock;
 
   @Override
   public void onCreate() {
     super.onCreate();
     // 必须在 startForegroundService 后 5s 内调用 startForeground，否则系统会崩溃。
     startForeground(NOTIF_ID, buildNotification());
+    acquireWakeLock();
+  }
+
+  private void acquireWakeLock() {
+    try {
+      PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+      if (pm == null) return;
+      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lxwalnut:XiaoAiFGS");
+      wakeLock.setReferenceCounted(false);
+      wakeLock.acquire();
+    } catch (Exception e) {
+      android.util.Log.e("XiaoAiFGS", "acquireWakeLock failed: " + e.getMessage());
+    }
+  }
+
+  private void releaseWakeLock() {
+    try {
+      if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+    } catch (Exception e) {
+      android.util.Log.e("XiaoAiFGS", "releaseWakeLock failed: " + e.getMessage());
+    }
+    wakeLock = null;
   }
 
   private Notification buildNotification() {
@@ -62,6 +90,7 @@ public class XiaoAiForegroundService extends Service {
 
   @Override
   public void onDestroy() {
+    releaseWakeLock();
     stopForeground(true);
     super.onDestroy();
   }
