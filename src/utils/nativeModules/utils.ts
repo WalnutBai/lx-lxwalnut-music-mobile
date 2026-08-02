@@ -79,6 +79,10 @@ export const requestNotificationPermission = async () =>
     })
   })
 
+export const openAppUninstallActivity = async (): Promise<boolean> => {
+  return UtilsModule.openAppUninstallActivity()
+}
+
 export const shareText = async (shareTitle: string, title: string, text: string): Promise<void> => {
   UtilsModule.shareText(shareTitle, title, text)
 }

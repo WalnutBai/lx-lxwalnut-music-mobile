@@ -5,7 +5,6 @@ import Language from './Language'
 import FontSize from './FontSize'
 import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
-import IsEnableSlideSwitchSong from './IsEnableSlideSwitchSong'
 import IsEnableWordByWordLyric from './IsEnableWordByWordLyric'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
 import IsPlayDetailNewUI from './IsPlayDetailNewUI'
@@ -27,7 +26,6 @@ export default memo(() => {
   return (
     <Section title={t('setting_basic')} sectionId="setting_basic">
       <IsEnableWordByWordLyric />
-      <IsEnableSlideSwitchSong />
       <IsNewListUI />
       <IsShowMyListSubMenu />
       <IsPlayDetailNewUI />

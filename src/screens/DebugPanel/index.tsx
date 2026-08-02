@@ -17,6 +17,7 @@ import announcementActions from '@/store/announcement/action'
 import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
 import { useVersionInfo } from '@/store/version/hook'
+import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -109,7 +110,10 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [customAnnouncementId, setCustomAnnouncementId] = useState('')
   const [currentLocalId, setCurrentLocalId] = useState<string | null>(null)
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
+  const [fakeApi, setFakeApi] = useState('')
+  const [realApi, setRealApi] = useState(0)
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
+  const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong') as boolean
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.DEBUG_PANEL, componentId)
@@ -125,6 +129,8 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       setCustomAnnouncementId(savedAnnouncementId || '')
       setCurrentLocalId(localId)
       setPlayerDebugEnabled(playerDebug === 'true')
+      setRealApi(getRealAndroidApi())
+      getFakeAndroidApi().then(v => setFakeApi(v == null ? '' : String(v)))
       setLoaded(true)
     })
     return () => { removeComponentId(componentId) }
@@ -186,6 +192,22 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     }
   }, [])
 
+  const handleSaveFakeApi = useCallback(async () => {
+    const trimmed = fakeApi.trim()
+    if (trimmed === '') {
+      await setFakeAndroidApi(null)
+      Alert.alert('已清除', '安卓版本伪装已清除，重启后恢复真实版本')
+      return
+    }
+    const n = Number(trimmed)
+    if (!Number.isFinite(n) || n < 1) {
+      Alert.alert('输入无效', '请输入正整数 API level，例如 28 = Android 9')
+      return
+    }
+    await setFakeAndroidApi(n)
+    Alert.alert('已保存', `伪装 Android API level: ${n}\n重启 App 后生效`)
+  }, [fakeApi])
+
   if (!loaded) return null
 
   return (
@@ -198,24 +220,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       </View>
 
       <ScrollView style={styles.content}>
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>控制台日志开关</Text>
-          {LOG_TOGGLES.map(item => (
-            <View key={item.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
-              <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{item.label}</Text>
-                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{item.description}</Text>
-              </View>
-              <Switch
-                value={toggles[item.key]}
-                onValueChange={(value) => handleToggle(item.key, value)}
-                trackColor={{ false: '#767577', true: theme['c-primary'] }}
-                thumbColor={toggles[item.key] ? '#fff' : '#f4f3f4'}
-              />
-            </View>
-          ))}
-        </View>
-
+        {/* ===== 输入框组（置顶） ===== */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>版本号伪装</Text>
           <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>自定义版本号（重启后生效）</Text>
@@ -258,6 +263,30 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         </View>
 
         <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>安卓版本伪装</Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+            真实 API level: {realApi}（{realApi >= 29 ? `Android ${realApi - 19}` : 'Android < 10'}）
+          </Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+            伪装 API level（留空清除，重启后生效）。29=Android 10，28=Android 9，低于 29 会触发低版本兼容警告弹窗
+          </Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={[styles.input, { color: theme['c-font'], backgroundColor: theme['c-content-background'], borderColor: theme['c-divider'] }]}
+              value={fakeApi}
+              onChangeText={setFakeApi}
+              placeholder="例如: 28"
+              placeholderTextColor={theme['c-font-label']}
+              keyboardType="numeric"
+            />
+            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]} onPress={handleSaveFakeApi}>
+              <Text style={styles.saveBtnText}>保存</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* ===== 开关组 ===== */}
+        <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>播放器调试</Text>
           <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
             <View style={styles.toggleInfo}>
@@ -289,7 +318,44 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
           </View>
         </View>
 
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>测试功能</Text>
+          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+            <View style={styles.toggleInfo}>
+              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>滑动切歌</Text>
+              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                已从设置界面隐藏的实验功能：播放详情页左右滑动切歌。开启后生效
+              </Text>
+            </View>
+            <Switch
+              value={!!isEnableSlideSwitchSong}
+              onValueChange={(v) => updateSetting({ 'player.isEnableSlideSwitchSong': v })}
+              trackColor={{ false: '#767577', true: theme['c-primary'] }}
+              thumbColor={isEnableSlideSwitchSong ? '#fff' : '#f4f3f4'}
+            />
+          </View>
+        </View>
+
         <DebugCacheModeSection theme={theme} />
+
+        {/* ===== 控制台日志开关（置底） ===== */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>控制台日志开关</Text>
+          {LOG_TOGGLES.map(item => (
+            <View key={item.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{item.label}</Text>
+                {/* <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{item.description}</Text> */}
+              </View>
+              <Switch
+                value={toggles[item.key]}
+                onValueChange={(value) => handleToggle(item.key, value)}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={toggles[item.key] ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+          ))}
+        </View>
       </ScrollView>
     </View>
   )

@@ -1,4 +1,4 @@
-import { initSetting, showPactModal } from '@/core/common'
+import { initSetting, showPactModal, updateSetting } from '@/core/common'
 import registerPlaybackService from '@/plugins/player/service'
 import initTheme from './theme'
 import initI18n from './i18n'
@@ -15,6 +15,8 @@ import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
 import { loadCustomVersion } from '@/core/version'
 import { checkAnnouncement } from '@/core/announcement'
+import { isLowAndroidVersion } from '@/utils/androidVersion'
+import { showAndroidVersionWarningModal } from '@/navigation'
 import { bootLog } from '@/utils/bootLog'
 import { cheatTip } from '@/utils/tools'
 import * as networkLyric from '@/core/networkLyric'
@@ -53,6 +55,12 @@ const handlePushedHomeScreen = async () => {
       console.error('[Announcement] Error calling checkAnnouncement:', err)
     }
   }, 2000)
+  // 延迟检查低安卓版本兼容性警告（含调试伪装值）
+  setTimeout(() => {
+    void isLowAndroidVersion().then((low) => {
+      if (low) void showAndroidVersionWarningModal()
+    })
+  }, 2500)
   networkLyric.init()
 }
 
@@ -64,6 +72,11 @@ export default async () => {
   bootLog('Font size changed.')
   const setting = await initSetting()
   bootLog('Setting inited.')
+
+  // 滑动切歌功能已隐藏到调试面板，强制关闭已开启的用户设置（避免报错，平滑迁移）
+  if (setting['player.isEnableSlideSwitchSong']) {
+    updateSetting({ 'player.isEnableSlideSwitchSong': false })
+  }
   
   global.lx.isEnableLog = setting['common.isEnableLog'] ?? true
   global.lx.isEnableSyncLog = setting['common.isEnableSyncLog'] ?? false

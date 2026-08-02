@@ -570,6 +570,21 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void openAppUninstallActivity(Promise promise) {
+    try {
+      String packageName = reactContext.getApplicationContext().getPackageName();
+      Intent intent = new Intent(Intent.ACTION_UNINSTALL_PACKAGE);
+      intent.setData(Uri.parse("package:" + packageName));
+      intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      reactContext.startActivity(intent);
+      promise.resolve(true);
+    } catch (Exception e) {
+      Log.e("UtilsModule", "openAppUninstallActivity failed: " + e.getMessage());
+      promise.resolve(false);
+    }
+  }
+
+  @ReactMethod
   public void shareText(String shareTitle, String title, String text) {
     Intent shareIntent = new Intent(Intent.ACTION_SEND);
     shareIntent.setType("text/plain");
