@@ -164,7 +164,7 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
         oInfo.strMediaMid = minfo.meta?.strMediaMid || minfo.strMediaMid || ''
         oInfo.songmid = minfo.meta?.songmid || minfo.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.id || minfo.meta?.strMediaMid || ''
         oInfo.albumMid = minfo.meta?.albumMid || minfo.albumMid || ''
-        oInfo.songId = minfo.meta?.songId || minfo.meta?.id || minfo.songId || minfo.id || ''
+        oInfo.songId = minfo.meta?.id || minfo.meta?.songId || minfo.songId || minfo.id || ''
         oInfo.vid = minfo.meta?.vid || minfo.vid || ''
         break
       case 'mg':

@@ -8,6 +8,7 @@ import { updateSetting } from '@/core/common';
 import { NAV_MENUS, NAV_GROUPS, NAV_ID_Type } from '@/config/constant';
 import { useTheme } from '@/store/theme/hook';
 import { Icon } from '@/components/common/Icon';
+import { SvgIcon } from '@/components/common/SvgIcon';
 
 const LONG_PRESS_MS = 350;
 const DRAG_CANCEL_THRESHOLD = 6;
@@ -200,7 +201,7 @@ const DraggableItem = memo(({ item, index, isChecked, isDragging, isDragSource, 
       }]}>
       <View style={styles.menuInfo}>
         <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <Icon name="menu" color={theme['c-font-label']} size={16} />
+          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
         </View>
         <Text style={[styles.menuName, { color: item.isGroup ? theme['c-primary-font'] : theme['c-font'] }]}>{item.name}</Text>
         {isChecked !== undefined && (

@@ -13,6 +13,7 @@ import {
 } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
@@ -297,7 +298,7 @@ const ListItem = memo(
         </TouchableOpacity>
         {!isFixed && (
           <View style={styles.dragHandle} {...panResponder.panHandlers}>
-            <Icon name="menu" color={theme['c-font-label']} size={14} />
+            <SvgIcon name="drag-handle" color={theme['c-font-label']} size={21} />
           </View>
         )}
         <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>

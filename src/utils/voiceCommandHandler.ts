@@ -117,8 +117,8 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
     }
   }
 
-  // 播放/听/切换 第N首 / 第N首（支持中文数字和阿拉伯数字）
-  const indexMatch = text.match(/^(?:播放|听|切换)?第([零一二两三四五六七八九十百千万\d]+)首$/)
+  // 听/切换 第N首 / 第N首（支持中文数字和阿拉伯数字）
+  const indexMatch = text.match(/^(?:听|切换)?第([零一二两三四五六七八九十百千万\d]+)首$/)
   if (indexMatch) {
     const idx = parseChsNumber(indexMatch[1]) - 1
     if (idx >= 0) {

@@ -15,7 +15,7 @@ import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
 import SourceTest from './SourceTest'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import { reorderUserApi } from '@/core/userApi'
 import { state as userApiState } from '@/store/userApi'
 
@@ -211,7 +211,7 @@ const UserApiItem = memo(({
     >
       <View style={styles.userApiItemInfo}>
         <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <Icon name="menu" color={theme['c-font-label']} size={16} />
+          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
         </View>
         <Text style={[styles.userApiItemName, { color: theme['c-font'] }]}>
           {item.name}

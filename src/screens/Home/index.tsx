@@ -13,6 +13,7 @@ import {BackHandler} from "react-native";
 import {toast} from "@/utils/tools.ts";
 import commonState from '@/store/common/state'
 import {useBackHandler} from "@/utils/hooks/useBackHandler.ts";
+import {getMylistBackHandler} from "@/utils/mylistBackState";
 
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from "@/components/WebLoginManager.tsx";
@@ -51,26 +52,43 @@ export default ({ componentId }: Props) => {
 
   useBackHandler(
     useCallback(() => {
+      const idsLen = commonState.componentIds.length
+      const navId = commonState.navActiveId
+      console.log(`[Home][BackHandler] onBackPress fired | componentIds.len=${idsLen} | navActiveId=${navId}`)
+
+      // 检查 NewListUI 的全局返回 handler（解决 BackHandler LIFO 顺序被破坏的问题）
+      const mylistBack = getMylistBackHandler()
+      if (mylistBack) {
+        console.log(`[Home][BackHandler] -> 检测到 NewListUI 详情页激活，调用 mylistBack，return true`)
+        mylistBack()
+        return true
+      }
+
       if (commonState.componentIds.length > 1) {
+        console.log(`[Home][BackHandler] -> componentIds.length > 1，return false（交给 RN 导航 pop）`)
         return false;
       }
 
       if (commonState.navActiveId === 'nav_setting') {
+        console.log(`[Home][BackHandler] -> nav_setting，return false（交给设置页 handler）`)
         return false
       }
 
       if (commonState.navActiveId === 'nav_play_history') {
+        console.log(`[Home][BackHandler] -> nav_play_history，返回上一个 nav，return true`)
         setNavActiveId(commonState.lastNavActiveId)
         return true
       }
 
       const now = Date.now()
       if (lastBackPressed.current && now - lastBackPressed.current < 2000) {
+        console.log(`[Home][BackHandler] -> 2秒内二次按返回，调用 exitApp()，return true`)
         BackHandler.exitApp()
         return true
       }
 
       lastBackPressed.current = now
+      console.log(`[Home][BackHandler] -> 首次按返回，toast"再按一次退出"，return true`)
       toast(t('exit_app_tip_double_press'))
       return true
     }, [t])

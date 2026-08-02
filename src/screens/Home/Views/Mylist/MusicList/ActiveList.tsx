@@ -63,7 +63,15 @@ export default forwardRef<ActiveListType, ActiveListProps>(
 
     return (
       <TouchableOpacity
-        onPress={onBack || showList}
+        onPress={() => {
+          if (onBack) {
+            console.log(`[ActiveList] 返回按钮点击 -> 调用 onBack`)
+            onBack()
+          } else {
+            console.log(`[ActiveList] 返回按钮点击 -> 调用 showList（无 onBack）`)
+            showList()
+          }
+        }}
         onLongPress={onScrollToTop}
         style={{
           ...styles.currentList,

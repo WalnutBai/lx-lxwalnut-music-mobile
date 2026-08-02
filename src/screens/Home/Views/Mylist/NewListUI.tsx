@@ -7,7 +7,9 @@ import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
+import { setMylistBackHandler } from '@/utils/mylistBackState'
 import commonState from '@/store/common/state'
 import MusicList from './MusicList'
 import ListMenu, { type ListMenuType, type Position } from './MyList/ListMenu'
@@ -271,7 +273,7 @@ const PlaylistCard = memo(({
       </TouchableOpacity>
       {!item.isFixed && (
         <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <Icon name="menu" color={theme['c-font-label']} size={14} />
+          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={21} />
         </View>
       )}
       <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
@@ -296,24 +298,37 @@ export default memo(() => {
   const showMusicListRef = useRef(false)
   useEffect(() => {
     showMusicListRef.current = showMusicList
-  }, [showMusicList])
+    // 同步到全局，让 Home 的 BackHandler 能检查到
+    setMylistBackHandler(showMusicList ? handleBackToList : null)
+    console.log(`[NewListUI] showMusicList changed: ${showMusicList} | ref synced: ${showMusicListRef.current}`)
+  }, [showMusicList, handleBackToList])
 
   const handleBackToList = useCallback(() => {
+    console.log(`[NewListUI] handleBackToList called | showMusicList(before)=${showMusicListRef.current}`)
     setShowMusicList(false)
     setActiveList(LIST_IDS.DEFAULT)
   }, [])
 
   useEffect(() => {
     const onBackPress = () => {
-      if (showMusicListRef.current) {
+      const refVal = showMusicListRef.current
+      const stateVal = showMusicList
+      console.log(`[NewListUI][BackHandler] onBackPress fired | ref=${refVal} | state=${stateVal} | navActiveId=${commonState.navActiveId} | componentIds.len=${commonState.componentIds.length}`)
+      if (refVal) {
+        console.log(`[NewListUI][BackHandler] -> 拦截返回，调用 handleBackToList，return true`)
         handleBackToList()
         return true
       }
+      console.log(`[NewListUI][BackHandler] -> 不拦截，return false（交给下一个 handler）`)
       return false
     }
 
+    console.log(`[NewListUI][BackHandler] 注册 BackHandler`)
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => subscription.remove()
+    return () => {
+      console.log(`[NewListUI][BackHandler] 卸载 BackHandler`)
+      subscription.remove()
+    }
   }, [handleBackToList])
 
   const heightsRef = useRef<number[]>([])
@@ -410,6 +425,7 @@ export default memo(() => {
   }, [activeListId])
 
   const handleItemPress = useCallback((item: ListItemInfo) => {
+    console.log(`[NewListUI] handleItemPress | 进入歌单详情: ${item.id} - ${item.name}`)
     setActiveList(item.id)
     setShowMusicList(true)
   }, [])

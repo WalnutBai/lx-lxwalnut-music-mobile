@@ -5,7 +5,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import { updateSetting } from '@/core/common'
 import { createStyle } from '@/utils/tools'
-import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import SubTitle from '../../components/SubTitle'
 
@@ -161,7 +161,7 @@ const StrategyItem = memo(({
     >
       <View style={styles.itemInfo}>
         <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <Icon name="menu" color={theme['c-font-label']} size={16} />
+          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
         </View>
         <Text
           style={[

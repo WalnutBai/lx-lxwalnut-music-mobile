@@ -51,6 +51,7 @@ export interface MusicListProps {
 }
 
 export default ({ onBack }: MusicListProps) => {
+  console.log(`[MusicList] 渲染 | onBack 已传入: ${typeof onBack === 'function'}`)
   const activeListRef = useRef<ActiveListType>(null)
   const listMusicSearchRef = useRef<ListMusicSearchType>(null)
   const listRef = useRef<ListType>(null)
@@ -84,6 +85,7 @@ export default ({ onBack }: MusicListProps) => {
       onPanResponderRelease: (_evt, gestureState) => {
         const { dx, dy } = gestureState
         if (dx > SWIPE_BACK_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          console.log(`[MusicList] 右滑返回触发 onBack`)
           onBack?.()
         }
       },
