@@ -426,7 +426,7 @@ declare global {
       'desktopLyric.isLock': boolean
 
       /**
-       * 桌面歌词窗口宽度
+       * 桌面歌词窗口宽度（百分比）
        */
       'desktopLyric.width': number
 

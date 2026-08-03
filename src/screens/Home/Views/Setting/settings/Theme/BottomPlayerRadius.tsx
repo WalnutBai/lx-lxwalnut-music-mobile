@@ -37,7 +37,7 @@ export default memo(() => {
   return (
     <SubTitle title={t('setting_basic_theme_bottom_player_bg_radius')}>
       <View style={styles.content}>
-        <Text style={{ color: theme['c-primary-font'] }}>
+        <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
           {isSliding ? sliderValue : bottomPlayerBgRadius}
         </Text>
         <Slider
@@ -61,5 +61,10 @@ const styles = createStyle({
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
+  },
+  value: {
+    width: 44,
+    textAlign: 'right',
+    marginRight: 4,
   },
 })

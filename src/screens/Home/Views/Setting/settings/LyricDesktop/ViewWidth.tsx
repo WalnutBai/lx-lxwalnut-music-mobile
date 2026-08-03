@@ -40,9 +40,11 @@ export default memo(() => {
   return (
     <SubTitle title={t('setting_lyric_desktop_view_width')}>
       <View style={styles.content}>
-        <Text style={{ color: theme['c-primary-font'] }}>{isSliding ? sliderSize : width}</Text>
+        <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
+          {isSliding ? sliderSize : width}
+        </Text>
         <Slider
-          minimumValue={10}
+          minimumValue={5}
           maximumValue={100}
           onSlidingComplete={handleSlidingComplete}
           onValueChange={handleValueChange}
@@ -60,7 +62,12 @@ const styles = createStyle({
     flexGrow: 0,
     flexShrink: 1,
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
+  },
+  value: {
+    width: 44,
+    textAlign: 'right',
+    marginRight: 4,
   },
 })

@@ -26,6 +26,11 @@ export interface DrawerLayoutFixedType {
 type DrawerState = 'Idle' | 'Dragging' | 'Settling'
 const DRAWER_STATE_MAP: DrawerState[] = ['Idle', 'Dragging', 'Settling']
 
+// 统一日志前缀，方便 adb logcat 过滤：adb logcat | grep "[Drawer]"
+const log = (tag: string, ...args: any[]) => {
+  console.log(`[Drawer] ${tag} |`, ...args)
+}
+
 const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
   ({ visibleNavNames, widthPercentage, widthPercentageMax, children, ...props }, ref) => {
     const { width: winW } = useWindowDimensions()
@@ -47,14 +52,9 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const changedRef = useRef({ width: 0, changed: false })
     const fixTimerRef = useRef<NodeJS.Timeout | null>(null)
 
-    // —— 抽屉状态机 & 打开请求排队（报告 Phase 2 加固，尝试性）——
-    // drawerStateRef 跟踪原生抽屉 Idle / Dragging / Settling，避免打开命令与关闭动画 / 宽度修复打架。
-    // 不使用「已开」布尔锁：原生关闭回调（onDrawerClose）在部分 RN 版本行为不一致，
-    // 一旦不触发会导致布尔锁永久为 true、侧边栏永远打不开。状态完全由 onDrawerStateChanged 驱动。
+    // —— 抽屉状态机 & 打开请求排队 ——
     const drawerStateRef = useRef<DrawerState>('Idle')
-    // 抽屉打开 / 动画中不立即重排，避免打断打开动画；记录待执行，回到 Idle 后补做
     const pendingFixRef = useRef(false)
-    // 抽屉宽度未就绪（理论兜底）或正在动画时，把打开请求排队，待就绪 / 动画结束再执行
     const openPendingRef = useRef(false)
 
     const bgPic = useBgPic()
@@ -63,22 +63,33 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
     // 实际执行宽度修复（100ms 延迟，避开导航转场）
     const runFixWidth = useCallback(() => {
-      if (!changedRef.current.width) return
+      log('runFixWidth ENTER', 'changedWidth:', changedRef.current.width, 'changed:', changedRef.current.changed)
+      if (!changedRef.current.width) {
+        log('runFixWidth SKIP', 'changedRef.current.width is 0')
+        return
+      }
       if (fixTimerRef.current) clearTimeout(fixTimerRef.current)
       fixTimerRef.current = setTimeout(() => {
         fixTimerRef.current = null
-        if (!changedRef.current.width) return
+        if (!changedRef.current.width) {
+          log('runFixWidth TIMER SKIP', 'changedRef.current.width is 0')
+          return
+        }
+        const newW = changedRef.current.width - 1
+        const newDrawerW = calcDrawerWidth(changedRef.current.width)
         changedRef.current.changed = true
-        setW(changedRef.current.width - 1)
-        // 重算抽屉宽度，避免动态背景切换 / 转场后抽屉宽度停留在陈旧值（含 0）
-        setDrawerWidth(calcDrawerWidth(changedRef.current.width))
+        setW(newW)
+        setDrawerWidth(newDrawerW)
+        log('runFixWidth TIMER EXEC', 'setW:', newW, 'setDrawerWidth:', newDrawerW, 'changedWidth:', changedRef.current.width)
       }, 100)
     }, [calcDrawerWidth])
 
     const fixDrawerWidth = useCallback(() => {
+      log('fixDrawerWidth ENTER', 'drawerState:', drawerStateRef.current, 'changedWidth:', changedRef.current.width)
       // 抽屉正在显示 / 动画中时不立即重排，避免打断打开动画；记录待执行，回到 Idle 后补做
       if (drawerStateRef.current !== 'Idle') {
         pendingFixRef.current = true
+        log('fixDrawerWidth DEFER', 'drawerState is', drawerStateRef.current, 'pendingFix set to true')
         return
       }
       runFixWidth()
@@ -92,29 +103,38 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
     // 窗口尺寸变化（旋转 / 分屏 / 多窗口）实时重算抽屉宽度，避免宽度陈旧
     const doOpen = useCallback(() => {
+      log('doOpen', 'calling drawerLayoutRef.current?.openDrawer()')
       drawerLayoutRef.current?.openDrawer()
     }, [])
 
     useEffect(() => {
+      log('useEffect[winW]', 'winW:', winW, 'openPending:', openPendingRef.current, 'drawerState:', drawerStateRef.current)
       if (!winW) return
       let newW = calcDrawerWidth(winW)
       if (newW <= 0) newW = winW
       setDrawerWidth(newW)
+      log('useEffect[winW]', 'setDrawerWidth:', newW)
       if (openPendingRef.current && newW > 0) {
         openPendingRef.current = false
-        if (drawerStateRef.current !== 'Settling') doOpen()
+        if (drawerStateRef.current !== 'Settling') {
+          log('useEffect[winW]', 'flushing openPending, calling doOpen')
+          doOpen()
+        }
       }
     }, [winW, calcDrawerWidth, doOpen])
 
     // drawerWidth 变有效时 flush openPendingRef（防止因首帧 0 宽 / 中间态 Settling 死锁）
     useEffect(() => {
+      log('useEffect[drawerWidth]', 'drawerWidth:', drawerWidth, 'openPending:', openPendingRef.current, 'drawerState:', drawerStateRef.current)
       if (drawerWidth > 0 && openPendingRef.current && drawerStateRef.current !== 'Settling') {
         openPendingRef.current = false
+        log('useEffect[drawerWidth]', 'flushing openPending, calling doOpen')
         doOpen()
       }
     }, [drawerWidth, doOpen])
 
     useEffect(() => {
+      log('useEffect[bgPic/dynamicBg/sidebarDynamicBg]', 'calling fixDrawerWidth')
       fixDrawerWidth()
     }, [bgPic, dynamicBg, sidebarDynamicBg, fixDrawerWidth])
 
@@ -122,7 +142,21 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       visibleNavNames,
       useCallback(
         (visible) => {
-          if (!visible || !changedRef.current.width) return
+          log('usePageVisible', 'visible:', visible, 'changedWidth:', changedRef.current.width, 'drawerState:', drawerStateRef.current)
+          if (!visible) return
+          // 页面重新可见时，重置抽屉状态机
+          // 导航转场可能打断抽屉动画，导致 drawerStateRef 卡在 'Settling'/'Dragging'，
+          // 使后续 openDrawer / fixDrawerWidth 永久 defer，侧边栏无法展开
+          if (drawerStateRef.current !== 'Idle') {
+            log('usePageVisible', 'resetting drawerState from', drawerStateRef.current, 'to Idle')
+            drawerStateRef.current = 'Idle'
+          }
+          openPendingRef.current = false
+          pendingFixRef.current = false
+          if (!changedRef.current.width) {
+            log('usePageVisible SKIP', 'changedWidth is 0')
+            return
+          }
           fixDrawerWidth()
         },
         [fixDrawerWidth]
@@ -133,44 +167,52 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       ref,
       () => ({
         openDrawer() {
+          log('openDrawer ENTER', 'drawerWidth:', drawerWidth, 'drawerState:', drawerStateRef.current, 'openPending:', openPendingRef.current)
           // drawerWidth 未就绪（理论兜底，正常不会触发）或正在动画时排队，避免并发打开竞争；
-          // 不检查「已开」布尔——原生关闭回调不可靠时该布尔会永久为 true 导致永远打不开
           if (drawerWidth <= 0 || drawerStateRef.current === 'Settling') {
             openPendingRef.current = true
+            log('openDrawer QUEUE', 'reason:', drawerWidth <= 0 ? 'drawerWidth<=0' : 'Settling', 'openPending set to true')
             return
           }
-          // 已经打开（drawerStateRef 为 Idle 且原生已开）再点 openDrawer：原生自身幂等，无害
           openPendingRef.current = false
+          log('openDrawer EXEC', 'calling doOpen')
           doOpen()
         },
         closeDrawer() {
+          log('closeDrawer', 'openPending cleared')
           openPendingRef.current = false
           drawerLayoutRef.current?.closeDrawer()
         },
         fixWidth() {
+          log('fixWidth (external)')
           fixDrawerWidth()
         },
       }),
       [drawerWidth, doOpen, fixDrawerWidth]
     )
 
-    // 原生抽屉状态变化（防御性读取：RN 不同版本回调参数结构不一致，可能无 nativeEvent）。
-    // 回到 Idle（打开或关闭完成）时补做排队的宽度修复 / 打开请求。
+    // 原生抽屉状态变化
     const handleDrawerStateChanged = useCallback(
       (event?: { nativeEvent?: { drawerState: number } } | { drawerState: number } | number) => {
         const raw =
           typeof event === 'number'
             ? event
             : (event as any)?.nativeEvent?.drawerState ?? (event as any)?.drawerState
-        if (typeof raw !== 'number') return
+        if (typeof raw !== 'number') {
+          log('handleDrawerStateChanged', 'raw is not number:', raw)
+          return
+        }
         drawerStateRef.current = DRAWER_STATE_MAP[raw] ?? 'Idle'
+        log('handleDrawerStateChanged', 'raw:', raw, '-> state:', drawerStateRef.current, 'pendingFix:', pendingFixRef.current, 'openPending:', openPendingRef.current)
         if (drawerStateRef.current === 'Idle') {
           if (pendingFixRef.current) {
             pendingFixRef.current = false
+            log('handleDrawerStateChanged', 'flushing pendingFix, calling runFixWidth')
             runFixWidth()
           }
           if (openPendingRef.current) {
             openPendingRef.current = false
+            log('handleDrawerStateChanged', 'flushing openPending, calling doOpen')
             doOpen()
           }
         }
@@ -180,24 +222,35 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
     const handleLayout = useCallback(
       (e: LayoutChangeEvent) => {
+        const width = e.nativeEvent.layout.width
+        log('handleLayout', 'width:', width, 'changedRef.width:', changedRef.current.width, 'changedRef.changed:', changedRef.current.changed, 'currentW:', w, 'drawerWidth:', drawerWidth)
+        // 任何情况下都排除 0 宽污染：首帧 / 转场中 RN 可能上报 width=0
+        if (width <= 0) {
+          log('handleLayout SKIP', 'width <= 0')
+          return
+        }
         if (changedRef.current.changed) {
+          log('handleLayout', 'changed=true, setW(100%), reset changed=false')
           setW('100%')
           changedRef.current.changed = false
         } else {
-          const width = e.nativeEvent.layout.width
-          // 排除 0 宽污染：首帧 / 转场中 RN 可能上报 width=0，不能据此计算，否则 drawerWidth 会被永久置 0
-          if (width <= 0) return
-          if (changedRef.current.width === width) return
+          if (changedRef.current.width === width) {
+            log('handleLayout SKIP', 'width unchanged:', width)
+            return
+          }
           changedRef.current.width = width
-
-          setDrawerWidth(calcDrawerWidth(width))
-
+          const newDrawerW = calcDrawerWidth(width)
+          setDrawerWidth(newDrawerW)
           changedRef.current.changed = true
-          setW(width - 1)
+          const newW = width - 1
+          setW(newW)
+          log('handleLayout EXEC', 'set changedRef.width:', width, 'setDrawerWidth:', newDrawerW, 'setW:', newW, 'changed=true')
         }
       },
-      [widthPercentage, widthPercentageMax, calcDrawerWidth]
+      [widthPercentage, widthPercentageMax, calcDrawerWidth, w, drawerWidth]
     )
+
+    log('RENDER', 'w:', w, 'drawerWidth:', drawerWidth, 'winW:', winW, 'changedRef:', { ...changedRef.current }, 'drawerState:', drawerStateRef.current)
 
     return (
       <View onLayout={handleLayout} style={{ width: w, flex: 1 }}>

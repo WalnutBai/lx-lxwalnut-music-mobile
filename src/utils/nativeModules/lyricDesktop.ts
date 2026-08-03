@@ -75,7 +75,7 @@ export const showDesktopLyricView = async ({
   textPositionX: LX.AppSetting['desktopLyric.textPosition.x']
   textPositionY: LX.AppSetting['desktopLyric.textPosition.y']
 }): Promise<void> => {
-  return LyricModule.showDesktopLyric({
+  const params: Record<string, any> = {
     isSingleLine,
     isShowToggleAnima,
     isLock,
@@ -90,7 +90,8 @@ export const showDesktopLyricView = async ({
     textY: textPositionY.toUpperCase(),
     width,
     maxLineNum,
-  })
+  }
+  return LyricModule.showDesktopLyric(params)
 }
 
 /**

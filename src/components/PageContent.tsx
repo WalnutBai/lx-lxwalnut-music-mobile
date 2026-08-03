@@ -34,6 +34,21 @@ export default ({ children }: Props) => {
     const bgWidth = Math.max(screenSize.width, windowSize.width);
     const bgHeight = Math.max(screenSize.height, windowSize.height);
 
+    // 主题背景图片处理：与 CustomBg 完全一致的加载方式
+    // 根据屏幕方向选择对应背景图，缺省互备（横屏无图用竖屏，反之亦然）
+    const isLandscape = windowSize.width > windowSize.height
+    const portraitBg = theme['bg-image']
+    const landscapeBg = theme['bg-image-landscape']
+    const themeBg = isLandscape
+      ? (landscapeBg || portraitBg)
+      : (portraitBg || landscapeBg)
+    const hasBg = !!pic || !!themeBg
+    // 如果是字符串 URI，包装为 { uri, headers } 格式（与 CustomBg 一致）
+    const themeBgSource = (typeof themeBg === 'string')
+      ? { uri: themeBg, headers: defaultHeaders }
+      : themeBg
+    const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
+
     return (
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <ImageBackground
@@ -45,11 +60,11 @@ export default ({ children }: Props) => {
             width: bgWidth,
             backgroundColor: theme['c-content-background'],
           }}
-          source={pic ? { uri: pic, headers: defaultHeaders } : theme['bg-image']}
+          source={bgSource}
           resizeMode="cover"
           blurRadius={pic ? BLUR_RADIUS : undefined}
         >
-          {pic ? (
+          {hasBg ? (
             <View
               style={{
                 flex: 1,
@@ -64,7 +79,7 @@ export default ({ children }: Props) => {
           style={{
             flex: 1,
             flexDirection: 'column',
-            backgroundColor: pic ? undefined : theme['c-main-background'],
+            backgroundColor: hasBg ? undefined : theme['c-main-background'],
           }}
         >
           {children}

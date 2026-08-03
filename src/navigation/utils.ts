@@ -1,5 +1,5 @@
 import { Navigation } from 'react-native-navigation'
-import { VERSION_MODAL, PACT_MODAL, SYNC_MODE_MODAL, ANNOUNCEMENT_MODAL, XIAOAI_HELP_MODAL, XIAOAI_DEVICE_MODAL, ANDROID_VERSION_WARNING_MODAL } from './screenNames'
+import { VERSION_MODAL, PACT_MODAL, SYNC_MODE_MODAL, ANNOUNCEMENT_MODAL, XIAOAI_HELP_MODAL, XIAOAI_DEVICE_MODAL, ANDROID_VERSION_WARNING_MODAL, COLOR_PICKER_MODAL } from './screenNames'
 import themeState from '@/store/theme/state'
 
 export const getStatusBarStyle = (isDark: boolean) => (isDark ? 'light' : 'dark')
@@ -269,5 +269,51 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
   }).then(() => true).catch((err) => {
     console.error('[AndroidVersionWarning] Failed to show overlay:', err)
     return false
+  })
+}
+
+export const showColorPickerModal = (initialColor: string, title: string, defaultColor?: string): Promise<string | null> => {
+  const theme = themeState.theme
+
+  return new Promise((resolve) => {
+    let resolved = false
+    const handleResult = (color: string | null) => {
+      if (resolved) return
+      resolved = true
+      resolve(color)
+    }
+
+    Navigation.showOverlay({
+      component: {
+        name: COLOR_PICKER_MODAL,
+        passProps: {
+          initialColor,
+          title,
+          defaultColor: defaultColor || initialColor,
+          onConfirm: (color: string) => handleResult(color),
+          onCancel: () => handleResult(null),
+        },
+        options: {
+          layout: {
+            componentBackgroundColor: 'transparent',
+          },
+          overlay: {
+            interceptTouchOutside: true,
+          },
+          statusBar: {
+            drawBehind: true,
+            visible: true,
+            style: getStatusBarStyle(theme.isDark),
+            backgroundColor: 'transparent',
+          },
+          navigationBar: {
+            backgroundColor: theme['c-content-background'],
+          },
+        },
+      },
+    }).catch((err) => {
+      console.error('[ColorPicker] Failed to show overlay:', err)
+      handleResult(null)
+    })
   })
 }

@@ -50,7 +50,7 @@ export const exitApp = (reason: string) => {
     hideDesktopLyric(),
     destroyPlayer(),
     hideDesktopLyricView(),
-    updateWidget('', '', false).catch(() => { }),
+    updateWidget('', '', '', false).catch(() => { }),
   ]).finally(() => {
     isDestroying = false
     utilExitApp()

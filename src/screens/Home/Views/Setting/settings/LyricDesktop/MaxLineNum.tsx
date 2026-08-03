@@ -40,7 +40,7 @@ export default memo(() => {
   return (
     <SubTitle title={t('setting_lyric_desktop_maxlineNum')}>
       <View style={styles.content}>
-        <Text style={{ color: theme['c-primary-font'] }}>
+        <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
           {isSliding ? sliderSize : maxLineNum}
         </Text>
         <Slider
@@ -62,7 +62,12 @@ const styles = createStyle({
     flexGrow: 0,
     flexShrink: 1,
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
+  },
+  value: {
+    width: 44,
+    textAlign: 'right',
+    marginRight: 4,
   },
 })

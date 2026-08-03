@@ -49,7 +49,7 @@ const BottomPlayerOpacity = memo(() => {
   return (
     <SubTitle title={t('setting_basic_theme_bottom_player_bg_opacity')}>
       <View style={styles.content}>
-        <Text style={{ color: theme['c-primary-font'] }}>
+        <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
           {isSliding ? sliderValue : bottomPlayerBgOpacity}
         </Text>
         <Slider
@@ -73,6 +73,11 @@ const styles = createStyle({
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
+  },
+  value: {
+    width: 44,
+    textAlign: 'right',
+    marginRight: 4,
   },
 });
 

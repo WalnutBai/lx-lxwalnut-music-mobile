@@ -3,8 +3,27 @@ import themes from '@/theme/themes/themes'
 import settingState from '@/store/setting/state'
 import themeState from '@/store/theme/state'
 import { isUrl } from '@/utils'
-import { privateStorageDirectoryPath } from '@/utils/fs'
+import { privateStorageDirectoryPath, readFile, writeFile, mkdir, copyFile, unlink, readFileAsBase64 } from '@/utils/fs'
 import { type ImageSourcePropType } from 'react-native'
+import { createThemeColors } from './utils'
+import { createZip, parseZip, uint8ToBase64, base64ToUint8 } from './zipUtils'
+
+// 修复主题颜色格式：将 themeColors 重新生成为 hex 格式
+const fixThemeColorFormat = (theme: LX.Theme): LX.Theme => {
+  try {
+    const primary = theme.config?.themeColors?.['c-primary']
+    const fontColor = theme.config?.themeColors?.['c-1000']
+    if (!primary || !fontColor) return theme
+    // 检查是否为 hex 格式（以 # 开头），如果不是则重新生成
+    if (!primary.startsWith('#')) {
+      theme.config.themeColors = createThemeColors(primary, fontColor, theme.isDark)
+      console.log('[Theme] Fixed theme color format for', theme.id)
+    }
+  } catch (err) {
+    console.error('[Theme] fixThemeColorFormat error:', err)
+  }
+  return theme
+}
 
 export const BG_IMAGES = {
   'china_ink.jpg': require('./images/china_ink.jpg') as ImageSourcePropType,
@@ -25,6 +44,7 @@ export const getAllThemes = async () => {
 }
 
 export const saveTheme = async (theme: LX.Theme) => {
+  fixThemeColorFormat(theme)
   const targetTheme = userThemes.find((t) => t.id === theme.id)
   if (targetTheme) Object.assign(targetTheme, theme)
   else userThemes.push(theme)
@@ -38,31 +58,235 @@ export const removeTheme = async (id: string) => {
   await saveUserTheme(userThemes)
 }
 
+// 验证主题对象结构
+const validateTheme = (data: any): data is LX.Theme => {
+  if (!data || typeof data !== 'object') return false
+  if (typeof data.id !== 'string' || typeof data.name !== 'string') return false
+  if (typeof data.isDark !== 'boolean') return false
+  if (!data.config || typeof data.config !== 'object') return false
+  if (!data.config.themeColors || typeof data.config.themeColors !== 'object') return false
+  if (!data.config.extInfo || typeof data.config.extInfo !== 'object') return false
+  if (!data.config.themeColors['c-primary']) return false
+  if (!data.config.extInfo['c-app-background']) return false
+  if (!data.config.extInfo['c-main-background']) return false
+  return true
+}
+
+// 从 URI 提取图片扩展名（默认 jpg）
+const getImageExt = (uri: string): string => {
+  const clean = uri.replace(/^file:\/\//, '').split('?')[0]
+  const ext = clean.split('.').pop()?.toLowerCase()
+  if (ext && ['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return ext === 'jpeg' ? 'jpg' : ext
+  return 'jpg'
+}
+
+// 将主题中存储的背景图引用解析为本地文件路径（用于读取文件）
+// 返回完整 file:// URI，RNFS.readFile 兼容此格式
+const resolveLocalImgPath = (val: string): string => {
+  if (!val || isUrl(val)) return ''
+  if (val.startsWith('file://')) return val
+  // 兼容旧数据：纯文件名
+  return `file://${privateStorageDirectoryPath}/theme_images/${val}`
+}
+
+// 从 zip 文件列表中提取图片到 theme_images 目录，返回完整 file:// URI
+const extractZipImage = async (
+  zipFiles: { name: string; data: Uint8Array; dataStr: string }[],
+  zipName: string,
+  themeId: string,
+  orient: 'portrait' | 'landscape'
+): Promise<string> => {
+  const entry = zipFiles.find((f) => f.name === zipName)
+  if (!entry) return ''
+  const imgBase64 = uint8ToBase64(entry.data)
+  const ext = getImageExt(zipName)
+  const fileName = `${themeId}_${orient}_${Date.now()}.${ext}`
+  const imgPath = `${privateStorageDirectoryPath}/theme_images/${fileName}`
+  await writeFile(imgPath, imgBase64, 'base64')
+  return `file://${imgPath}`
+}
+
+// 导入主题（支持 zip 压缩包和旧版 json 格式）
+export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | null> => {
+  try {
+    const isZip = filePath.toLowerCase().endsWith('.zip')
+
+    if (isZip) {
+      // zip 格式：解压并提取图片
+      const base64Data = await readFile(filePath, 'base64')
+      const zipFiles = parseZip(base64Data)
+
+      const jsonEntry = zipFiles.find((f) => f.name === 'theme.json')
+      if (!jsonEntry) throw new Error('Invalid theme package: missing theme.json')
+
+      const data = JSON.parse(jsonEntry.dataStr)
+      const themeData: LX.Theme = Array.isArray(data) ? data[0] : data
+      if (!validateTheme(themeData)) throw new Error('Invalid theme format')
+
+      themeData.isCustom = true
+
+      // 生成新ID避免冲突
+      if (userThemes.some((t) => t.id === themeData.id) || themes.some((t) => t.id === themeData.id)) {
+        themeData.id = 'user_theme_' + Date.now()
+      }
+
+      // 确保目录存在
+      await mkdir(`${privateStorageDirectoryPath}/theme_images`)
+
+      // 提取竖屏图片
+      const portraitName = themeData.config.extInfo['bg-image']
+      if (portraitName && !isUrl(portraitName) && !portraitName.startsWith('file://')) {
+        const uri = await extractZipImage(zipFiles, portraitName, themeData.id, 'portrait')
+        themeData.config.extInfo['bg-image'] = uri
+      } else if (portraitName && !isUrl(portraitName)) {
+        themeData.config.extInfo['bg-image'] = ''
+      }
+
+      // 提取横屏图片
+      const landscapeName = themeData.config.extInfo['bg-image-landscape']
+      if (landscapeName && !isUrl(landscapeName) && !landscapeName.startsWith('file://')) {
+        const uri = await extractZipImage(zipFiles, landscapeName, themeData.id, 'landscape')
+        themeData.config.extInfo['bg-image-landscape'] = uri
+      } else if (landscapeName && !isUrl(landscapeName)) {
+        themeData.config.extInfo['bg-image-landscape'] = ''
+      }
+
+      await saveTheme(themeData)
+      return themeData
+    }
+
+    // 旧版 json 格式（兼容）
+    const content = await readFile(filePath)
+    const data = JSON.parse(content)
+    const themeData: LX.Theme = Array.isArray(data) ? data[0] : data
+    if (!validateTheme(themeData)) throw new Error('Invalid theme format')
+    themeData.isCustom = true
+    if (themeData.config.extInfo['bg-image'] && !isUrl(themeData.config.extInfo['bg-image'])) {
+      themeData.config.extInfo['bg-image'] = ''
+    }
+    if (themeData.config.extInfo['bg-image-landscape'] && !isUrl(themeData.config.extInfo['bg-image-landscape'])) {
+      themeData.config.extInfo['bg-image-landscape'] = ''
+    }
+    if (userThemes.some((t) => t.id === themeData.id) || themes.some((t) => t.id === themeData.id)) {
+      themeData.id = 'user_theme_' + Date.now()
+    }
+    await saveTheme(themeData)
+    return themeData
+  } catch (err) {
+    console.error('Import theme failed:', err)
+    throw err
+  }
+}
+
+// 导出主题（到 zip 压缩包，包含 theme.json + 竖屏图 + 横屏图）
+export const exportThemeToFile = async (themeId: string, filePath: string): Promise<void> => {
+  const theme = userThemes.find((t) => t.id === themeId)
+  if (!theme) throw new Error('Theme not found')
+
+  const exportData: LX.Theme = {
+    ...theme,
+    config: {
+      ...theme.config,
+      extInfo: { ...theme.config.extInfo },
+      themeColors: { ...theme.config.themeColors },
+    },
+  }
+
+  const zipFiles: { name: string; data: string | Uint8Array }[] = []
+
+  // 处理竖屏图片
+  const portraitUri = exportData.config.extInfo['bg-image']
+  console.log('[Theme Export] Portrait | uri:', portraitUri, '| isUrl:', !!portraitUri && isUrl(portraitUri))
+  if (portraitUri && !isUrl(portraitUri)) {
+    const imgPath = resolveLocalImgPath(portraitUri)
+    console.log('[Theme Export] Portrait | imgPath:', imgPath)
+    if (imgPath) {
+      try {
+        const imgBase64 = await readFileAsBase64(imgPath)
+        const ext = getImageExt(portraitUri)
+        const zipName = `portrait.${ext}`
+        const imgBytes = base64ToUint8(imgBase64)
+        zipFiles.push({ name: zipName, data: imgBytes })
+        exportData.config.extInfo['bg-image'] = zipName
+        console.log('[Theme Export] Portrait OK | zipName:', zipName, '| size:', imgBytes.length)
+      } catch (err) {
+        console.warn('[Theme Export] Failed to read portrait image:', err)
+        exportData.config.extInfo['bg-image'] = ''
+      }
+    } else {
+      exportData.config.extInfo['bg-image'] = ''
+    }
+  } else {
+    exportData.config.extInfo['bg-image'] = ''
+  }
+
+  // 处理横屏图片
+  const landscapeUri = exportData.config.extInfo['bg-image-landscape']
+  console.log('[Theme Export] Landscape | uri:', landscapeUri, '| isUrl:', !!landscapeUri && isUrl(landscapeUri))
+  if (landscapeUri && !isUrl(landscapeUri)) {
+    const imgPath = resolveLocalImgPath(landscapeUri)
+    console.log('[Theme Export] Landscape | imgPath:', imgPath)
+    if (imgPath) {
+      try {
+        const imgBase64 = await readFileAsBase64(imgPath)
+        const ext = getImageExt(landscapeUri)
+        const zipName = `landscape.${ext}`
+        const imgBytes = base64ToUint8(imgBase64)
+        zipFiles.push({ name: zipName, data: imgBytes })
+        exportData.config.extInfo['bg-image-landscape'] = zipName
+        console.log('[Theme Export] Landscape OK | zipName:', zipName, '| size:', imgBytes.length)
+      } catch (err) {
+        console.warn('[Theme Export] Failed to read landscape image:', err)
+        exportData.config.extInfo['bg-image-landscape'] = ''
+      }
+    } else {
+      exportData.config.extInfo['bg-image-landscape'] = ''
+    }
+  } else {
+    exportData.config.extInfo['bg-image-landscape'] = ''
+  }
+
+  // 添加 theme.json
+  zipFiles.push({ name: 'theme.json', data: JSON.stringify(exportData, null, 2) })
+
+  // 生成 zip（createZip 接受 string 或 Uint8Array，返回 base64 字符串）
+  const zipBase64 = createZip(zipFiles)
+  await writeFile(filePath, zipBase64, 'base64')
+  console.log('[Theme Export] Done | filePath:', filePath, '| zip base64 len:', zipBase64.length)
+}
+
 export type LocalTheme = (typeof themes)[number]
 type ColorsKey = keyof LX.Theme['config']['themeColors']
 type ExtInfoKey = keyof LX.Theme['config']['extInfo']
 const varColorRxp = /^var\((.+)\)$/
-export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
-  let bgImg: ImageSourcePropType | undefined
-  if (theme.isCustom) {
-    if (theme.config.extInfo['bg-image']) {
-      theme.config.extInfo['bg-image'] = isUrl(theme.config.extInfo['bg-image'])
-        ? theme.config.extInfo['bg-image']
-        : `${privateStorageDirectoryPath}/theme_images/${theme.config.extInfo['bg-image']}`
-    }
-  } else {
-    const extInfo = (theme as LocalTheme).config.extInfo
-    if (extInfo['bg-image']) {
-      bgImg = BG_IMAGES[extInfo['bg-image']]
-    }
+// 解析单个背景图字段为 ImageSourcePropType
+// 自定义主题：返回完整 URI 字符串（与 CustomBg 一致）；内置主题：返回 require 资源
+const resolveBgImage = (
+  val: string | undefined,
+  isCustom: boolean
+): ImageSourcePropType | undefined => {
+  if (!val) return undefined
+  if (isCustom) {
+    if (isUrl(val) || val.startsWith('file://')) return val as any
+    // 兼容旧数据：纯文件名，拼接完整路径
+    const fullPath = `${privateStorageDirectoryPath}/theme_images/${val}`
+    return (fullPath.startsWith('file://') ? fullPath : `file://${fullPath}`) as any
   }
+  return BG_IMAGES[val as keyof typeof BG_IMAGES]
+}
 
-  theme.config.extInfo = { ...theme.config.extInfo }
+export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
+  // 安全访问 extInfo，防止数据损坏导致崩溃
+  const rawExtInfo = (theme.config?.extInfo || {}) as LX.Theme['config']['extInfo']
+  const bgImg = resolveBgImage(rawExtInfo['bg-image'], theme.isCustom)
+  const bgImgLandscape = resolveBgImage(rawExtInfo['bg-image-landscape'], theme.isCustom)
+
+  theme.config.extInfo = { ...rawExtInfo }
 
   for (const [k, v] of Object.entries(theme.config.extInfo) as Array<
     [ExtInfoKey, LX.Theme['config']['extInfo'][ExtInfoKey]]
   >) {
-    if (!v.startsWith('var(')) continue
+    if (typeof v !== 'string' || !v.startsWith('var(')) continue
     theme.config.extInfo[k] = theme.config.themeColors[v.replace(varColorRxp, '$1') as ColorsKey]
   }
 
@@ -92,6 +316,7 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-border-background': theme.config.themeColors['c-primary-light-100-alpha-700'],
     'c-liked': theme.config.extInfo['c-liked']!,
     'bg-image': bgImg,
+    'bg-image-landscape': bgImgLandscape,
   };
 
   if (theme.isDark) {
@@ -132,6 +357,10 @@ export const getTheme = async () => {
   if (!theme) {
     userThemes = await getUserTheme()
     theme = userThemes.find((theme) => theme.id == themeId)
+    if (theme) {
+      // 修复已保存的用户主题颜色格式（兼容旧版 hex 格式）
+      fixThemeColorFormat(theme as LX.Theme)
+    }
     if (!theme) {
       themeId =
         settingState.setting['theme.id'] == 'auto' && shouldUseDarkColors ? 'black' : 'green'

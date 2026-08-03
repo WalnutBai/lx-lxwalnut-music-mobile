@@ -31,6 +31,8 @@ import {
   XIAOAI_DEVICE_MODAL,
   DEBUG_PANEL_SCREEN,
   ANDROID_VERSION_WARNING_MODAL,
+  THEME_EDITOR_SCREEN,
+  COLOR_PICKER_MODAL,
   // SETTING_SCREEN,
 } from './screenNames'
 import VersionModal from './components/VersionModal'
@@ -42,6 +44,8 @@ import XiaoaiDeviceModal from './components/XiaoaiDeviceModal'
 import DownloadManager from "@/screens/DownloadManager";
 import DebugPanel from "@/screens/DebugPanel";
 import AndroidVersionWarningModal from './components/AndroidVersionWarningModal'
+import ThemeEditor from '@/screens/ThemeEditor'
+import ColorPickerModal from './components/ColorPickerModal'
 function WrappedComponent(Component: any) {
   return function inject(props: Record<string, any>) {
     const EnhancedComponent = () => (
@@ -72,6 +76,8 @@ export default () => {
   Navigation.registerComponent(XIAOAI_DEVICE_MODAL, () => WrappedComponent(XiaoaiDeviceModal))
   Navigation.registerComponent(DEBUG_PANEL_SCREEN, () => WrappedComponent(DebugPanel))
   Navigation.registerComponent(ANDROID_VERSION_WARNING_MODAL, () => WrappedComponent(AndroidVersionWarningModal))
+  Navigation.registerComponent(THEME_EDITOR_SCREEN, () => WrappedComponent(ThemeEditor))
+  Navigation.registerComponent(COLOR_PICKER_MODAL, () => WrappedComponent(ColorPickerModal))
   // Navigation.registerComponent(SETTING_SCREEN, () => WrappedComponent(Setting))
 
   console.info('All screens have been registered...')

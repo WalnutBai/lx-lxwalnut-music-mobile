@@ -1,12 +1,10 @@
-import { memo } from 'react'
-
 import Slider, { type SliderProps } from '@react-native-community/slider'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 
 export type { SliderProps }
 
-export default memo(
+export default (
   ({
     value,
     minimumValue,
@@ -40,8 +38,7 @@ const styles = createStyle({
   slider: {
     flexShrink: 0,
     flexGrow: 1,
-    // width: '100%',
-    maxWidth: 300,
+    maxWidth: 250,
     height: 40,
     marginTop: -6,
   },

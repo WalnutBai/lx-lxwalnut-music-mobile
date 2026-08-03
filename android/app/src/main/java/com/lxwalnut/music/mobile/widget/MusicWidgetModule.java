@@ -37,9 +37,9 @@ public class MusicWidgetModule extends ReactContextBaseJavaModule {
      * Called from JS whenever metadata or play state changes.
      */
     @ReactMethod
-    public void updateWidget(String title, String artist, boolean isPlaying, String artworkUrl, Promise promise) {
+    public void updateWidget(String title, String artist, String album, boolean isPlaying, String artworkUrl, double position, double duration, Promise promise) {
         try {
-            MusicWidgetProvider.updateAllWidgets(reactContext, title, artist, isPlaying, artworkUrl);
+            MusicWidgetProvider.updateAllWidgets(reactContext, title, artist, album, isPlaying, artworkUrl, position, duration);
             promise.resolve(null);
         } catch (Exception e) {
             promise.reject("ERR", e.getMessage());

@@ -60,7 +60,7 @@ export const showDesktopLyric = async () => {
     shadowColor: setting['desktopLyric.style.lyricShadowColor'],
     opacity: setting['desktopLyric.style.opacity'],
     textSize: setting['desktopLyric.style.fontSize'],
-    width: 100,
+    width: setting['desktopLyric.width'],
     maxLineNum: setting['desktopLyric.maxLineNum'],
     positionX: setting['desktopLyric.position.x'],
     positionY: setting['desktopLyric.position.y'],

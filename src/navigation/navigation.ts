@@ -8,6 +8,7 @@ import {
   SONGLIST_DETAIL_SCREEN,
   SIMILAR_SONGS_SCREEN,
   COMMENT_SCREEN, ARTIST_DETAIL_SCREEN, ALBUM_DETAIL_SCREEN, DOWNLOAD_MANAGER_SCREEN,
+  THEME_EDITOR_SCREEN,
 } from './screenNames'
 
 import themeState from '@/store/theme/state'
@@ -795,6 +796,54 @@ export function pushSimilarSongsScreen(componentId: string, similarSongs: LX.Mus
         layout: {
           componentBackgroundColor: theme['c-content-background'],
                   fitSystemWindows: false,
+        },
+        animations: {
+          push: {
+            content: {
+              translationX: {
+                from: windowSizeTools.getSize().width,
+                to: 0,
+                duration: 200,
+              },
+            },
+          },
+          pop: {
+            content: {
+              translationX: {
+                from: 0,
+                to: windowSizeTools.getSize().width,
+                duration: 200,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+}
+
+export function pushThemeEditorScreen(componentId: string, themeId?: string) {
+  const theme = themeState.theme
+  return Navigation.push(componentId, {
+    component: {
+      name: THEME_EDITOR_SCREEN,
+      passProps: {
+        themeId: themeId || '',
+      },
+      options: {
+        topBar: {
+          visible: false,
+          height: 0,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: true,
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        layout: {
+          componentBackgroundColor: theme['c-content-background'],
+          fitSystemWindows: false,
         },
         animations: {
           push: {

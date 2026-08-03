@@ -8,14 +8,17 @@ const noop = (path: string) => {}
 export default forwardRef<FileSelectType, {}>((props, ref) => {
   const [visible, setVisible] = useState(false)
   const choosePathRef = useRef<ChoosePathType>(null)
-  const onSelectRef = useRef<typeof noop>(noop)
-  // console.log('render import export')
+  // 用 useState 存储回调，确保 ChoosePath 的 onConfirm 属性能正确更新
+  const [onSelect, setOnSelect] = useState<typeof noop>(noop)
 
   useImperativeHandle(ref, () => ({
     show(options, onSelect) {
-      onSelectRef.current = onSelect ?? noop
+      setOnSelect(() => onSelect ?? noop)
       if (visible) {
-        choosePathRef.current?.show(options)
+        // visible 已为 true，需要等 setOnSelect 触发重新渲染后再调用 show
+        requestAnimationFrame(() => {
+          choosePathRef.current?.show(options)
+        })
       } else {
         setVisible(true)
         requestAnimationFrame(() => {
@@ -25,5 +28,5 @@ export default forwardRef<FileSelectType, {}>((props, ref) => {
     },
   }))
 
-  return visible ? <ChoosePath ref={choosePathRef} onConfirm={onSelectRef.current} /> : null
+  return visible ? <ChoosePath ref={choosePathRef} onConfirm={onSelect} /> : null
 })

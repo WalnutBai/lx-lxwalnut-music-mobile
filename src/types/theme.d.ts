@@ -260,7 +260,7 @@ declare global {
     }
 
     type ActiveTheme = ThemeColors &
-      Omit<Theme['config']['extInfo'], 'bg-image' | 'c-liked'> &
+      Omit<Theme['config']['extInfo'], 'bg-image' | 'bg-image-landscape' | 'c-liked'> &
       Pick<Theme, 'id' | 'name' | 'isDark'> & {
         'c-font': string
         'c-font-label': string
@@ -282,6 +282,7 @@ declare global {
         'c-border-background': string
         'c-liked': string;
         'bg-image'?: ImageSourcePropType
+        'bg-image-landscape'?: ImageSourcePropType
       }
 
     interface Theme {
@@ -295,13 +296,13 @@ declare global {
           'c-app-background': string
           'c-main-background': string
           'bg-image': string
+          'bg-image-landscape': string
           'bg-image-position': string
           'bg-image-size': string
 
           'c-liked'?: string
           'c-badge-primary': string
           'c-badge-secondary': string
-          'c-badge-tertiary': string
         }
       }
     }

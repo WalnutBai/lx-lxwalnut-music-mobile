@@ -255,7 +255,6 @@ const state: InitState = {
 
     'c-badge-primary': theme['c-primary'],
     'c-badge-secondary': '#4baed5',
-    'c-badge-tertiary': '#e7aa36',
 
     'c-font': theme['c-850'],
     'c-font-label': theme['c-450'],

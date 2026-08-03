@@ -1,20 +1,66 @@
 const { RGB_Linear_Shade, RGB_Alpha_Shade } = require('./colorUtils')
 
+const rgbToHex = (color) => {
+  if (!color) return '#ffffff'
+  if (color.startsWith('#')) return color
+  const match = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  if (!match) return color
+  const r = parseInt(match[1]).toString(16).padStart(2, '0')
+  const g = parseInt(match[2]).toString(16).padStart(2, '0')
+  const b = parseInt(match[3]).toString(16).padStart(2, '0')
+  const aMatch = color.match(/rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/)
+  if (aMatch) {
+    const a = Math.round(parseFloat(aMatch[1]) * 255).toString(16).padStart(2, '0')
+    return `#${r}${g}${b}${a}`
+  }
+  return `#${r}${g}${b}`
+}
+
+const hexToRgb = (hex) => {
+  if (!hex) return 'rgb(0, 0, 0)'
+  if (hex.startsWith('rgb')) return hex
+  let h = hex.replace('#', '').trim()
+  if (h.length === 3) h = h.split('').map(c => c + c).join('')
+  if (h.length < 6) return 'rgb(0, 0, 0)'
+  const r = parseInt(h.substring(0, 2), 16)
+  const g = parseInt(h.substring(2, 4), 16)
+  const b = parseInt(h.substring(4, 6), 16)
+  if (isNaN(r) || isNaN(g) || isNaN(b)) return 'rgb(0, 0, 0)'
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+const normalizeInput = (color) => {
+  if (!color) return 'rgb(0, 0, 0)'
+  if (color.startsWith('#')) return hexToRgb(color)
+  return color
+}
+
+const convertOutputToHex = (colors) => {
+  const result = {}
+  for (const [key, value] of Object.entries(colors)) {
+    result[key] = rgbToHex(value)
+  }
+  return result
+}
+
 exports.createThemeColors = (rgbaColor, fontRgbaColor, isDark) => {
+  const primaryRgb = normalizeInput(rgbaColor)
+  const fontRgb = normalizeInput(fontRgbaColor)
+
   const colors = {
-    'c-primary': rgbaColor,
+    'c-primary': primaryRgb,
   }
 
-  let preColor = rgbaColor
+  let preColor = primaryRgb
   for (let i = 1; i < 11; i += 1) {
     preColor = RGB_Linear_Shade(isDark ? 0.2 : -0.1, preColor)
     colors[`c-primary-dark-${i * 100}`] = preColor
     for (let j = 1; j < 10; j += 1) {
       colors[`c-primary-dark-${i * 100}-alpha-${j * 100}`] = RGB_Alpha_Shade(0.1 * j, preColor)
-      colors[`c-primary-alpha-${j * 100}`] = RGB_Alpha_Shade(0.1 * j, rgbaColor)
+      colors[`c-primary-alpha-${j * 100}`] = RGB_Alpha_Shade(0.1 * j, primaryRgb)
     }
   }
-  preColor = rgbaColor
+  preColor = primaryRgb
   for (let i = 1; i < 10; i += 1) {
     preColor = RGB_Linear_Shade(isDark ? -0.1 : 0.2, preColor)
     colors[`c-primary-light-${i * 100}`] = preColor
@@ -28,9 +74,10 @@ exports.createThemeColors = (rgbaColor, fontRgbaColor, isDark) => {
     colors[`c-primary-light-${1000}-alpha-${j * 100}`] = RGB_Alpha_Shade(0.1 * j, preColor)
   }
 
-  colors['c-theme'] = isDark ? colors['c-primary-light-900'] : rgbaColor
+  colors['c-theme'] = isDark ? colors['c-primary-light-900'] : primaryRgb
 
-  return { ...colors, ...createFontColors(fontRgbaColor, isDark) }
+  const fontColors = createFontColors(fontRgb, isDark)
+  return convertOutputToHex({ ...colors, ...fontColors })
 }
 
 const createFontColors = (rgbaColor, isDark) => {

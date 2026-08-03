@@ -1,5 +1,3 @@
-// screens/Home/Views/Setting/settings/Theme/Blur.tsx
-
 import { memo, useCallback, useState } from 'react'
 import { View } from 'react-native'
 import SubTitle from '../../components/SubTitle'
@@ -38,7 +36,7 @@ export default memo(() => {
   return (
     <SubTitle title={'背景模糊度'}>
       <View style={styles.content}>
-        <Text style={{ color: theme['c-primary-font'] }}>
+        <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
           {isSliding ? sliderSize : blur}
         </Text>
         <Slider
@@ -62,5 +60,10 @@ const styles = createStyle({
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
+  },
+  value: {
+    width: 44,
+    textAlign: 'right',
+    marginRight: 4,
   },
 })

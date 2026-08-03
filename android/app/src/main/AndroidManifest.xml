@@ -130,6 +130,24 @@
           android:resource="@xml/widget_music_info" />
       </receiver>
 
+      <!-- Music Widget 4x2 -->
+      <receiver
+        android:name=".widget.MusicWidgetProvider4x2"
+        android:exported="true">
+        <intent-filter>
+          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <intent-filter>
+          <action android:name="com.lxwalnut.music.mobile.widget.PLAY_PAUSE" />
+          <action android:name="com.lxwalnut.music.mobile.widget.PREV" />
+          <action android:name="com.lxwalnut.music.mobile.widget.NEXT" />
+          <action android:name="com.lxwalnut.music.mobile.widget.UPDATE" />
+        </intent-filter>
+        <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/widget_music_4x2_info" />
+      </receiver>
+
       <!-- 小爱同步服务前台保活：常驻状态栏通知，防止后台被系统杀掉 -->
       <service
         android:name=".XiaoAiForegroundService"

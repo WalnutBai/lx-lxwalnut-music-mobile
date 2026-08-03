@@ -6,6 +6,7 @@ import { btoa } from 'react-native-quick-base64'
 // import { action as playerAction } from '@/store/modules/player'
 import settingState from '@/store/setting/state'
 import { webDAVLog } from '@/core/webdavMusic/logger'
+import { getPosition, getDuration } from './utils'
 
 
 const list: LX.Player.Track[] = []
@@ -32,6 +33,38 @@ const toLocalFileUri = (path: string): string => {
 export const state = {
   isPlaying: false,
   prevDuration: -1,
+}
+
+// ---- 桌面小部件（4x1 / 4x2）同步：切歌/状态变化时立即推送，播放中每 5 秒推一次进度 ----
+const widgetSyncInfo: {
+  title: string
+  artist: string
+  album: string
+  artwork: string | undefined
+  isPlaying: boolean
+} = {
+  title: 'LX-X Music',
+  artist: '未在播放',
+  album: '',
+  artwork: undefined,
+  isPlaying: false,
+}
+let widgetSyncTimer: ReturnType<typeof BackgroundTimer.setInterval> | null = null
+
+const syncWidgetNow = async () => {
+  const [position, duration] = await Promise.all([
+    getPosition().catch(() => 0),
+    getDuration().catch(() => 0),
+  ])
+  void updateWidget(
+    widgetSyncInfo.title,
+    widgetSyncInfo.artist,
+    widgetSyncInfo.album,
+    widgetSyncInfo.isPlaying,
+    widgetSyncInfo.artwork,
+    position,
+    duration,
+  ).catch(() => { })
 }
 
 const formatMusicInfo = (musicInfo: LX.Player.PlayMusic) => {
@@ -307,10 +340,26 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
     realAlbum,
   )
 
-  // Update home screen widget
+  // Update home screen widgets (4x1 & 4x2)
   const widgetTitle = mInfo.name ?? 'LX-X Music'
-  const widgetArtist = mInfo.singer ? `${mInfo.singer}${mInfo.album ? ` · ${mInfo.album}` : ''}` : '未在播放'
-  void updateWidget(widgetTitle, widgetArtist, state.isPlaying, artwork).catch(() => { })
+  const widgetArtist = mInfo.singer ?? '未在播放'
+  const widgetAlbum = mInfo.album ?? ''
+  widgetSyncInfo.title = widgetTitle
+  widgetSyncInfo.artist = widgetArtist
+  widgetSyncInfo.album = widgetAlbum
+  widgetSyncInfo.artwork = artwork
+  widgetSyncInfo.isPlaying = state.isPlaying
+
+  if (widgetSyncTimer != null) {
+    BackgroundTimer.clearInterval(widgetSyncTimer)
+    widgetSyncTimer = null
+  }
+  void syncWidgetNow()
+  if (state.isPlaying) {
+    // 进度条没有独立时钟，全靠 JS 推送驱动：5s 一跳用户看到的是"一帧一帧闪到末尾"，
+    // 压到 1s 后 226dp 宽进度条每步只移 ~1.25dp（按 3 分钟歌），肉眼接近连续。
+    widgetSyncTimer = BackgroundTimer.setInterval(() => { void syncWidgetNow() }, 1000)
+  }
 }
 
 
