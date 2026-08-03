@@ -1,31 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  4x2 桌面小部件 —— 标准高度 150dp（4×3 高度）内完整显示
-  信息区 wrap 高度绝不截断；进度条固定行；控制区弹性垂直居中。
-  封面圆角完全由 Java 端裁剪位图实现，这里不再给 ImageView 加 background，
-  否则圆角位图四角会露出 background 的方形蒙版。
-  2026-08-03 v9：恢复专辑行（用户明确要求），widget 升 4×3 (150dp) 给足空间。
+  4x2 桌面小部件 —— 最终优化版
+  三段式紧凑布局：
+    顶部：加大封面 + 歌曲信息(字号加大)
+    中部：实心进度条(紧贴按钮上方)
+    底部：控制按钮(无 ripple，纯图标)
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="4dp"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="8dp"
     android:background="@drawable/widget_background"
     android:orientation="vertical">
 
-    <!-- 区块一：封面 + 歌曲信息（wrap 高度，永不截断） -->
+    <!-- 区块一：封面 + 歌曲信息 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:orientation="horizontal"
-        android:gravity="top"
-        android:paddingTop="0dp">
+        android:gravity="center_vertical">
 
         <ImageView
             android:id="@+id/widget_album_art"
-            android:layout_width="55dp"
-            android:layout_height="55dp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginStart="4dp"
             android:scaleType="centerCrop"
             android:src="@mipmap/ic_launcher"
             android:contentDescription="Album Art" />
@@ -35,9 +37,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="16dp"
             android:orientation="vertical"
-            android:gravity="center_vertical">
+            android:gravity="top">
 
             <TextView
                 android:id="@+id/widget_song_title"
@@ -56,8 +58,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="未在播放"
-                android:textColor="#E6FFFFFF"
-                android:textSize="14sp"
+                android:textColor="#CCFFFFFF"
+                android:textSize="15sp"
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:singleLine="true" />
@@ -68,74 +70,61 @@
                 android:layout_height="wrap_content"
                 android:text="未知专辑"
                 android:textColor="#99FFFFFF"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:singleLine="true" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 区块二：进度条（弹性占位，贴底；上下 padding 都去掉，让进度条紧贴按钮上方，
-         视觉上下沉一丢点；同时左右 margin 8dp 让它比按钮区稍窄） -->
-    <LinearLayout
+    <!-- 区块二：进度条 -->
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal"
-        android:gravity="bottom"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="3dp"
+        android:minHeight="4dp"
+        android:maxHeight="4dp"
+        android:progressDrawable="@drawable/widget_progress_drawable"
+        android:max="1000"
+        android:progress="0" />
 
-        <ProgressBar
-            android:id="@+id/widget_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:minHeight="5dp"
-            android:maxHeight="5dp"
-            android:progressDrawable="@drawable/widget_progress_drawable"
-            android:max="1000"
-            android:progress="0" />
-    </LinearLayout>
-
-    <!-- 区块三：控制按钮（固定高度贴底，三格横向均分；不再弹性撑满） -->
+    <!-- 区块三：控制按钮（无 ripple 效果） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_horizontal"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:gravity="center">
 
         <ImageButton
             android:id="@+id/widget_btn_prev"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
             android:src="@drawable/widget_ic_prev"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:background="@android:color/transparent"
             android:scaleType="centerInside"
             android:contentDescription="Previous" />
 
         <ImageButton
             android:id="@+id/widget_btn_play"
             android:layout_width="0dp"
-            android:layout_height="38dp"
+            android:layout_height="42dp"
             android:layout_weight="1"
             android:src="@drawable/widget_ic_play"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:background="@android:color/transparent"
             android:scaleType="centerInside"
             android:contentDescription="Play/Pause" />
 
         <ImageButton
             android:id="@+id/widget_btn_next"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
             android:src="@drawable/widget_ic_next"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:background="@android:color/transparent"
             android:scaleType="centerInside"
             android:contentDescription="Next" />
     </LinearLayout>

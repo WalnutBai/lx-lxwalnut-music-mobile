@@ -47,7 +47,10 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
     public static final String INTERNAL_ACTION_PREV = "com.lxwalnut.music.mobile.widget.INTERNAL_PREV";
     public static final String INTERNAL_ACTION_NEXT = "com.lxwalnut.music.mobile.widget.INTERNAL_NEXT";
 
-    private static final String PREFS_NAME = "MusicWidgetPrefs";
+    // 注意：必须使用独立的 prefs 文件，不能与 4x1 (MusicWidgetProvider) 共用！
+    // 因为 updateAllWidgets 同时广播给两个 Provider，若共用 prefs，
+    // 4x1 先写入后 4x2 读到的已是新值 → metaChanged 永远为 false → 文字/封面永不更新。
+    private static final String PREFS_NAME = "MusicWidget4x2Prefs";
     private static final String KEY_TITLE = "widget_title";
     private static final String KEY_ARTIST = "widget_artist";
     private static final String KEY_ALBUM = "widget_album";
@@ -93,11 +96,14 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
 
                 // Save to prefs for when widget is recreated
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                // Only do a full refresh when metadata (title/artist/artwork) actually changed;
-                // otherwise just update progress bar + play icon (cheap partial update)
-                boolean metaChanged = (title != null && !title.equals(prefs.getString(KEY_TITLE, null)))
-                        || (artist != null && !artist.equals(prefs.getString(KEY_ARTIST, null)))
-                        || (artworkUrl != null && !artworkUrl.equals(prefs.getString(KEY_ARTWORK_URL, null)));
+
+                // 始终检测元数据是否实际变化，以便正确判断是否需要完整刷新
+                String oldTitle = prefs.getString(KEY_TITLE, null);
+                String oldArtist = prefs.getString(KEY_ARTIST, null);
+                String oldArtwork = prefs.getString(KEY_ARTWORK_URL, null);
+                boolean metaChanged = !safeEquals(title, oldTitle)
+                        || !safeEquals(artist, oldArtist)
+                        || !safeEquals(artworkUrl, oldArtwork);
 
                 SharedPreferences.Editor editor = prefs.edit();
                 if (title != null) editor.putString(KEY_TITLE, title);
@@ -290,5 +296,14 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
         intent.setAction(action);
         return PendingIntent.getBroadcast(context, action.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /**
+     * Safe equality check for potentially null strings
+     */
+    private static boolean safeEquals(String a, String b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        return a.equals(b);
     }
 }
