@@ -16,6 +16,7 @@ import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import LandscapeMode from './LandscapeMode'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
 import IsShowMyListSubMenu from './IsShowMyListSubMenu'
+import IsShowExitBtn from './IsShowExitBtn'
 import IsNewListUI from './IsNewListUI'
 import { useI18n } from '@/lang/i18n'
 import NavMenu from "@/screens/Home/Views/Setting/settings/Basic/NavMenu.tsx";
@@ -32,6 +33,7 @@ export default memo(() => {
       <IsStartupAutoPlay />
       <IsUseSystemFileSelector />
       <IsAlwaysKeepStatusbarHeight />
+      <IsShowExitBtn />
       <IsHomePageScroll />
       <IsOldPlayerStyle />
       <LandscapeMode />

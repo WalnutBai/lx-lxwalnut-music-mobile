@@ -299,6 +299,10 @@ export default memo(() => {
     const [moved] = items.splice(from, 1);
     if (!moved) return;
     items.splice(to, 0, moved);
+    // 中文日志：每次拖动都打印拖动前后的完整排序
+    console.log(`[菜单排序] 拖动前完整顺序：${topLevelItems.map(i => i.name).join('、')}`)
+    console.log(`[菜单排序] 拖动完成：将「${moved.name}」从第 ${from + 1} 位移动到第 ${to + 1} 位`)
+    console.log(`[菜单排序] 拖动后完整顺序：${items.map(i => i.name).join('、')}`)
     if (navGroupEnabled) {
       const newNavOrder: NAV_ID_Type[] = [];
       for (const item of items) {
@@ -310,8 +314,10 @@ export default memo(() => {
         }
       }
       updateSetting({ 'common.navOrder': newNavOrder });
+      console.log(`[菜单排序] 已写入「分组模式排序」navOrder：${newNavOrder.join('、')}`)
     } else {
       updateSetting({ 'common.navFlatOrder': items.map(i => i.id as NAV_ID_Type) });
+      console.log(`[菜单排序] 已写入「非分组模式排序」navFlatOrder：${items.map(i => i.id as NAV_ID_Type).join('、')}`)
     }
   }, [topLevelItems, navGroupEnabled]);
 
@@ -321,7 +327,12 @@ export default memo(() => {
     const [moved] = items.splice(from, 1);
     if (!moved) return;
     items.splice(to, 0, moved);
+    // 中文日志：每次拖动都打印拖动前后的完整排序
+    console.log(`[菜单排序·组内] 拖动前完整顺序：${groupItems.map(i => i.name).join('、')}`)
+    console.log(`[菜单排序·组内] 拖动完成：将「${moved.name}」从第 ${from + 1} 位移动到第 ${to + 1} 位`)
+    console.log(`[菜单排序·组内] 拖动后完整顺序：${items.map(i => i.name).join('、')}`)
     updateSetting({ 'common.navGroupOrder': { ...navGroupOrder, [selectedGroup]: items.map(i => i.id) } });
+    console.log(`[菜单排序·组内] 已写入分组「${selectedGroup}」排序 navGroupOrder：${items.map(i => i.id).join('、')}`)
   }, [selectedGroup, groupItems, navGroupOrder]);
 
   const handleGroupPress = useCallback((groupId: string) => {

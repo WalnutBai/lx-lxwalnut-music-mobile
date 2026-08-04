@@ -314,6 +314,13 @@ export default memo(() => {
       const refVal = showMusicListRef.current
       const stateVal = showMusicList
       console.log(`[NewListUI][BackHandler] onBackPress fired | ref=${refVal} | state=${stateVal} | navActiveId=${commonState.navActiveId} | componentIds.len=${commonState.componentIds.length}`)
+      // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
+      // 否则当 NewListUI 列表详情打开时进入 PlayDetail，第一次返回会被这里拦截
+      // （关闭被盖住的列表详情），导致用户需要按两次返回才能退出 PlayDetail
+      if (commonState.componentIds.length > 1) {
+        console.log(`[NewListUI][BackHandler] -> componentIds.length > 1，return false（交给 RN 导航 pop）`)
+        return false
+      }
       if (refVal) {
         console.log(`[NewListUI][BackHandler] -> 拦截返回，调用 handleBackToList，return true`)
         handleBackToList()

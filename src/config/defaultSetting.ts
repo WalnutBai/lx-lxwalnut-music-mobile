@@ -13,6 +13,7 @@ const defaultSetting: LX.AppSetting = {
   'common.showBackBtn': false,
   'common.showExitBtn': false,
   'common.useSystemFileSelector': true,
+  'common.userApiMultiSelect': false,
   'common.wy_cookie': '',
   'common.wy_serpapi_key': '',
   'common.tx_cookie': '',

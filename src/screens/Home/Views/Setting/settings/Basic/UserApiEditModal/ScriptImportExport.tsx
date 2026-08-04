@@ -2,6 +2,7 @@ import ChoosePath, { type ChoosePathType } from '@/components/common/ChoosePath'
 import { USER_API_SOURCE_FILE_EXT_RXP } from '@/config/constant'
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { handleImportLocalFile, handleExportUserApi } from './action'
+import settingState from '@/store/setting/state'
 
 export interface SelectInfo {
   action: 'import' | 'export'
@@ -24,20 +25,18 @@ export default forwardRef<ScriptImportExportType, {}>((props, ref) => {
       selectInfoRef.current = {
         action: 'import',
       }
+      const showOptions = {
+        title: global.i18n.t('user_api_import_desc'),
+        dirOnly: false,
+        filter: USER_API_SOURCE_FILE_EXT_RXP,
+        multiple: settingState.setting['common.userApiMultiSelect'],
+      }
       if (visible) {
-        choosePathRef.current?.show({
-          title: global.i18n.t('user_api_import_desc'),
-          dirOnly: false,
-          filter: USER_API_SOURCE_FILE_EXT_RXP,
-        })
+        choosePathRef.current?.show(showOptions)
       } else {
         setVisible(true)
         requestAnimationFrame(() => {
-          choosePathRef.current?.show({
-            title: global.i18n.t('user_api_import_desc'),
-            dirOnly: false,
-            filter: USER_API_SOURCE_FILE_EXT_RXP,
-          })
+          choosePathRef.current?.show(showOptions)
         })
       }
     },

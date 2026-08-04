@@ -113,6 +113,33 @@ const mergeSetting = (
     }
   }
 
+  // 后处理：确保 common.navFlatOrder 包含默认配置中新增的项（如 nav_xiaoai）
+  // navFlatOrder 是「分组关闭」时的扁平排序快照，旧版本升级后会缺后来新增的导航项，
+  // 导致侧边栏/横向滑动在分组关闭时丢失新功能入口，必须与 navOrder 一样补漏。
+  const currentFlatOrder = originSettingCopy['common.navFlatOrder'] as NAV_ID_Type[] | undefined
+  if (currentFlatOrder && currentFlatOrder.length > 0 && defaultOrder) {
+    const flatCurrentSet = new Set(currentFlatOrder)
+    const flatMissing = defaultOrder.filter(id => !flatCurrentSet.has(id))
+    if (flatMissing.length > 0) {
+      const newFlatOrder = [...currentFlatOrder]
+      for (const id of flatMissing) {
+        const defaultIdx = defaultOrder.indexOf(id)
+        if (defaultIdx > 0) {
+          const prevId = defaultOrder[defaultIdx - 1]
+          const prevIdx = newFlatOrder.indexOf(prevId)
+          if (prevIdx >= 0) {
+            newFlatOrder.splice(prevIdx + 1, 0, id)
+            continue
+          }
+        }
+        newFlatOrder.push(id)
+      }
+      originSettingCopy['common.navFlatOrder'] = newFlatOrder
+      updatedSettingKeys.push('common.navFlatOrder')
+      updatedSetting['common.navFlatOrder'] = newFlatOrder
+    }
+  }
+
   return {
     setting: originSettingCopy,
     updatedSettingKeys,

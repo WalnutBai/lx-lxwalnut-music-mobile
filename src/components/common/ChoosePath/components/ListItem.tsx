@@ -21,10 +21,12 @@ export default memo(
     item,
     onPress,
     rowInfo,
+    selected,
   }: {
     item: PathItem
     onPress: (item: PathItem) => void
     rowInfo: RowInfo
+    selected?: boolean
   }) => {
     const theme = useTheme()
 
@@ -82,6 +84,12 @@ export default memo(
             </View>
             {item.isDir ? (
               <Icon name="chevron-right" color={theme['c-primary-light-100-alpha-600']} size={18} />
+            ) : selected != null ? (
+              <Icon
+                name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                color={selected ? theme['c-primary'] : theme['c-font-label']}
+                size={18}
+              />
             ) : (
               <Text style={styles.size} size={12} color={theme['c-font-label']}>
                 {item.sizeText}

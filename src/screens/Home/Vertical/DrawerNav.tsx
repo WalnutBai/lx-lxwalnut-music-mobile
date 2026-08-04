@@ -226,6 +226,10 @@ const styles = createStyle({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     alignItems: 'center',
+    marginBottom: 4,
+  },
+  footerSpacer: {
+    flex: 1,
   },
   footerBtn: {
     padding: 10,
@@ -349,6 +353,7 @@ export default memo(() => {
   const navOrder = useSettingValue('common.navOrder');
   const navFlatOrder = useSettingValue('common.navFlatOrder');
   const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu');
+  const showExitBtn = useSettingValue('common.showExitBtn');
   const navGroupEnabled = useSettingValue('common.navGroupEnabled');
   const navGroupVisible = useSettingValue('common.navGroupVisible');
   const isDynamicBg = useSettingValue('theme.dynamicBg');
@@ -496,6 +501,14 @@ export default memo(() => {
       </ScrollView>
 
       <View style={styles.footer}>
+        {showExitBtn ? (
+          <>
+            <TouchableOpacity style={styles.footerBtn} onPress={() => handlePress('nav_exit')}>
+              <Icon name="exit2" size={20} color={theme['c-font-label']} />
+            </TouchableOpacity>
+            <View style={styles.footerSpacer} />
+          </>
+        ) : null}
         <TouchableOpacity style={styles.footerBtn} onPress={handleWebVisualizerPress}>
           <SvgIcon name="web-visualizer" size={25} color={theme['c-font-label']} />
         </TouchableOpacity>

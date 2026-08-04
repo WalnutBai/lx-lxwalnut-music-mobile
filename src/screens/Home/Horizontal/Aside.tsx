@@ -4,7 +4,7 @@ import { useNavActiveId, useStatusbarHeight, useBgPic } from '@/store/common/hoo
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import { createStyle, exitApp as backHome, toast } from '@/utils/tools'
+import { createStyle, exitApp as backHome, toast, confirmDialog } from '@/utils/tools'
 import { NAV_MENUS } from '@/config/constant'
 import type { InitState } from '@/store/common/state'
 // import commonState from '@/store/common/state'
@@ -185,6 +185,7 @@ export default memo(() => {
   const lastExitPressed = useRef(0)
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
+  const showExitBtn = useSettingValue('common.showExitBtn')
   const navStatus = useSettingValue('common.navStatus');
   const navOrder = useSettingValue('common.navOrder');
   const isDynamicBg = useSettingValue('theme.dynamicBg');
@@ -221,6 +222,16 @@ export default memo(() => {
   const handleMusicRecognitionPress = () => {
     global.app_event.changeMenuVisible(false);
     startMusicRecognition();
+  };
+
+  const handleExitPress = () => {
+    void confirmDialog({
+      message: global.i18n.t('exit_app_tip'),
+      confirmButtonText: global.i18n.t('list_remove_tip_button'),
+    }).then((isExit) => {
+      if (!isExit) return
+      exitApp('Exit Btn')
+    })
   };
   const handleWebVisualizerPress = () => {
     global.app_event.changeMenuVisible(false);
@@ -283,6 +294,16 @@ export default memo(() => {
               <SvgIcon name="music-recognition" size={22} color={theme['c-font-label']} />
             </View>
           </TouchableOpacity>
+          {showExitBtn ? (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
+                <View style={styles.iconContent}>
+                  <Icon name="exit2" size={22} color={theme['c-font-label']} />
+                </View>
+              </TouchableOpacity>
+            </>
+          ) : null}
         </View>
       </ScrollView>
       {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}

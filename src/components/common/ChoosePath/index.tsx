@@ -24,6 +24,7 @@ export interface ReadOptions {
   isPersist?: boolean
   dirOnly?: boolean
   filter?: string[]
+  multiple?: boolean
 }
 const initReadOptions = {}
 
@@ -48,7 +49,13 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
       return checkStoragePermissions().then((isGranted) => {
         readOptions.current = options
         if (isGranted) {
-          listRef.current?.show(options.title, '', options.dirOnly, options.filter)
+          listRef.current?.show(
+            options.title,
+            '',
+            options.dirOnly,
+            options.filter,
+            options.multiple
+          )
         } else {
           confirmAlertRef.current?.setVisible(true)
         }
@@ -57,7 +64,8 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
 
     useImperativeHandle(ref, () => ({
       show(options) {
-        if (!settingState.setting['common.useSystemFileSelector'] || options.dirOnly) {
+        // 多选模式强制使用软件内置文件选择器（系统选择器不支持批量选择）
+        if (!settingState.setting['common.useSystemFileSelector'] || options.dirOnly || options.multiple) {
           // if (options.isPersist) {
           void handleOpenExternalStorage(options)
           // } else {
@@ -113,7 +121,8 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
             readOptions.current.title,
             '',
             readOptions.current.dirOnly,
-            readOptions.current.filter
+            readOptions.current.filter,
+            readOptions.current.multiple
           )
         } else {
           toast(t('storage_permission_tip_disagree'), 'long')

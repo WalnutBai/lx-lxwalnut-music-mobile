@@ -70,6 +70,11 @@ declare global {
       'common.useSystemFileSelector': boolean
 
       /**
+       * 自定义源导入批量选择（开启后导入自定义源时改用软件内置文件选择器并支持多选）
+       */
+      'common.userApiMultiSelect': boolean
+
+      /**
        * 网易云音乐 Cookie
        */
       'common.wy_cookie': string

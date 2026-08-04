@@ -622,13 +622,19 @@ const Main = () => {
   const [activeNavId, setActiveNavIdState] = useState(commonState.navActiveId)
   const navStatus = useSettingValue('common.navStatus');
   const navOrder = useSettingValue('common.navOrder');
+  const navGroupEnabled = useSettingValue('common.navGroupEnabled');
+  const navFlatOrder = useSettingValue('common.navFlatOrder');
 
   const visibleNavs = useMemo(() => {
-    return navOrder.filter(id => isMenuVisible(id, navStatus)).map(id => {
+    // 与侧边栏（DrawerNav）保持一致：分组关闭时使用 navFlatOrder，分组开启时使用 navOrder。
+    // 修复：此前横向滑动永远读 navOrder，分组关闭时用户拖动排序写入的是 navFlatOrder，
+    // 导致侧边栏顺序变了、横向滑动页序却没变（如「我的设置」排在第二位但滑动仍在最后）。
+    const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder);
+    return (order || []).filter(id => isMenuVisible(id, navStatus)).map(id => {
       const menuInfo = NAV_MENUS.find(menu => menu.id === id);
       return menuInfo || { id, icon: 'unknown' };
     });
-  }, [navStatus, navOrder]);
+  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled]);
 
   const { viewMap, indexMap } = useMemo(() => {
     const viewMap: Partial<Record<NAV_ID_Type, number>> = {};
