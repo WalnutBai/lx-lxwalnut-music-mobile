@@ -1068,6 +1068,7 @@ const styles = createStyle({
     fontWeight: 'bold',
   },
   section: {
+    width: '100%',
     padding: scaleSizeW(15),
     borderBottomWidth: 0,
   },
@@ -1100,14 +1101,17 @@ const styles = createStyle({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    width: '100%',
     paddingVertical: scaleSizeH(14),
   },
   inputLabel: {
     fontSize: scaleSizeW(14),
-    width: scaleSizeW(80),
+    flexShrink: 0,
+    marginRight: scaleSizeW(8),
   },
   textInput: {
     flex: 1,
+    minWidth: 0,
     height: scaleSizeH(44),
     borderRadius: 4,
     paddingHorizontal: scaleSizeW(12),

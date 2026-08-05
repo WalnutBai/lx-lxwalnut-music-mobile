@@ -193,6 +193,8 @@ export default memo(() => {
   const showExitBtn = useSettingValue('common.showExitBtn')
   const navStatus = useSettingValue('common.navStatus');
   const navOrder = useSettingValue('common.navOrder');
+  const navGroupEnabled = useSettingValue('common.navGroupEnabled');
+  const navFlatOrder = useSettingValue('common.navFlatOrder');
   const isDynamicBg = useSettingValue('theme.dynamicBg');
   const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg');
   const dynamicPic = useBgPic();
@@ -257,15 +259,18 @@ export default memo(() => {
   };
 
   const filteredNavMenus = useMemo(() => {
-    if (!navOrder) return NAV_MENUS.filter(
+    // 与竖屏侧边栏（DrawerNav）保持一致：分组关闭时使用 navFlatOrder，分组开启时使用 navOrder。
+    // 修复：此前横屏永远读 navOrder，竖屏分组关闭时读 navFlatOrder，导致横竖屏侧边栏排序不一致。
+    const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder);
+    if (!order) return NAV_MENUS.filter(
       menu => menu.id !== 'nav_play_history' && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
     );
 
-    return navOrder
+    return order
       .filter(id => id !== 'nav_play_history')
       .map(id => NAV_MENUS.find(menu => menu.id === id))
       .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)));
-  }, [navStatus, navOrder]);
+  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled]);
 
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
   const rawCutoutLeft = useCutoutLeft()
