@@ -242,6 +242,11 @@ declare global {
       'theme.sidebarDynamicBg': boolean
 
       /**
+       * 侧边栏跟随自定义主题（背景图+字体色，仅自定义主题有效）
+       */
+      'theme.sidebarFollowCustomTheme': boolean
+
+      /**
        * 我的列表UI动态背景
        */
       'theme.mylistDynamicBg': boolean

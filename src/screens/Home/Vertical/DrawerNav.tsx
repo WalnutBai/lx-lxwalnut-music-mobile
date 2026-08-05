@@ -22,6 +22,8 @@ import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { updateSetting } from '@/core/common'
+import { useWindowSize } from '@/utils/hooks'
+import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 
 interface MyListItemProps {
   item: LX.List.MyListInfo;
@@ -33,10 +35,11 @@ const MyListItem = memo(({
   onPress,
 }: MyListItemProps) => {
   const theme = useTheme();
+  const fontColor = useSidebarFontColor()
 
   return (
     <TouchableOpacity style={styles.subMenuItem} onPress={onPress}>
-      <Text size={14} color={theme['c-font-label']} numberOfLines={1}>
+      <Text size={14} color={fontColor} numberOfLines={1}>
         {item.name}
       </Text>
     </TouchableOpacity>
@@ -46,6 +49,7 @@ const MyListItem = memo(({
 const CollapsibleMyListItem = () => {
   const t = useI18n();
   const theme = useTheme();
+  const fontColor = useSidebarFontColor()
   const allList = useMyList();
   const [isExpanded, setExpanded] = useState(false);
   const animation = useRef(new AnimatedType.Value(0)).current;
@@ -82,9 +86,9 @@ const CollapsibleMyListItem = () => {
     <View>
       <TouchableOpacity style={styles.menuItem} onPress={toggleCollapse}>
         <View style={styles.iconContent}>
-          <Icon name="love" size={20} color={theme['c-font-label']} />
+          <Icon name="love" size={20} color={fontColor} />
         </View>
-        <Text style={styles.text}>{t('nav_love')}</Text>
+        <Text style={styles.text} color={fontColor}>{t('nav_love')}</Text>
       </TouchableOpacity>
 
       <AnimatedType.View style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}>
@@ -117,6 +121,7 @@ const renderIcon = (icon: string, size: number, color: string) => {
 const CollapsibleGroupItem = ({ group, activeId, onPress }: { group: NavGroup; activeId: string; onPress: (id: string) => void }) => {
   const t = useI18n()
   const theme = useTheme()
+  const fontColor = useSidebarFontColor()
   const navGroupExpanded = useSettingValue('common.navGroupExpanded')
   const navGroupOrder = useSettingValue('common.navGroupOrder')
   const navStatus = useSettingValue('common.navStatus')
@@ -152,9 +157,9 @@ const CollapsibleGroupItem = ({ group, activeId, onPress }: { group: NavGroup; a
     <View>
       <TouchableOpacity style={styles.menuItem} onPress={toggleCollapse}>
         <View style={styles.iconContent}>
-          {renderIcon(group.icon, 20, theme['c-font-label'])}
+          {renderIcon(group.icon, 20, fontColor)}
         </View>
-        <Text style={styles.text}>{t(group.label as any)}</Text>
+        <Text style={styles.text} color={fontColor}>{t(group.label as any)}</Text>
       </TouchableOpacity>
       <AnimatedType.View style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}>
         <View
@@ -166,7 +171,7 @@ const CollapsibleGroupItem = ({ group, activeId, onPress }: { group: NavGroup; a
             if (!childMenu) return null
             return (
               <TouchableOpacity key={childId} style={styles.subMenuItem} onPress={() => onPress(childId)}>
-                <Text size={14} color={theme['c-font-label']} numberOfLines={1}>
+                <Text size={14} color={fontColor} numberOfLines={1}>
                   {t(childId as any)}
                 </Text>
               </TouchableOpacity>
@@ -322,6 +327,7 @@ const MenuItem = ({
   const t = useI18n()
   const activeId = useNavActiveId()
   const theme = useTheme()
+  const fontColor = useSidebarFontColor()
 
   return activeId == id ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
@@ -340,15 +346,17 @@ const MenuItem = ({
       }}
     >
       <View style={styles.iconContent}>
-        {renderIcon(icon, 20, theme['c-font-label'])}
+        {renderIcon(icon, 20, fontColor)}
       </View>
-      <Text style={styles.text}>{t(id)}</Text>
+      <Text style={styles.text} color={fontColor}>{t(id)}</Text>
     </TouchableOpacity>
   )
 }
 
 export default memo(() => {
   const theme = useTheme()
+  const windowSize = useWindowSize()
+  const isCustomTheme = useSidebarFollowCustomTheme()
   const navStatus = useSettingValue('common.navStatus');
   const navOrder = useSettingValue('common.navOrder');
   const navFlatOrder = useSettingValue('common.navFlatOrder');
@@ -364,7 +372,20 @@ export default memo(() => {
   const blur = useSettingValue('theme.blur');
   const picOpacity = useSettingValue('theme.picOpacity');
 
-  const showSidebarBg = isDynamicBg && isSidebarDynamicBg && pic;
+  // 自定义主题：把主题背景图（bg-image 竖横屏互备）应用到侧边栏；
+  // 预设主题：保持原有动态封面背景逻辑（dynamicBg + sidebarDynamicBg）
+  const isLandscape = windowSize.width > windowSize.height
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = isCustomTheme
+    ? (isLandscape ? (themeLandscapeBg || themePortraitBg) : (themePortraitBg || themeLandscapeBg))
+    : undefined
+  const hasThemeBg = isCustomTheme && !!themeBg
+  const sidebarBgSource = hasThemeBg
+    ? { uri: themeBg as string, headers: defaultHeaders }
+    : (pic ? { uri: pic, headers: defaultHeaders } : undefined)
+  const showSidebarBg = hasThemeBg || (isDynamicBg && isSidebarDynamicBg && pic)
+  const fontColor = useSidebarFontColor()
   const activeId = useNavActiveId()
 
   const handlePress = (id: IdType) => {
@@ -460,7 +481,7 @@ export default memo(() => {
 
   return (
     <View style={{ ...styles.container, backgroundColor: showSidebarBg ? 'transparent' : theme['c-content-background'] }}>
-      {showSidebarBg ? (
+      {showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{
             position: 'absolute',
@@ -469,9 +490,9 @@ export default memo(() => {
             bottom: 0,
             right: 0,
           }}
-          source={{ uri: pic, headers: defaultHeaders }}
+          source={sidebarBgSource}
           resizeMode="cover"
-          blurRadius={blur}
+          blurRadius={hasThemeBg ? undefined : blur}
         >
           <View
             style={{
@@ -504,22 +525,22 @@ export default memo(() => {
         {showExitBtn ? (
           <>
             <TouchableOpacity style={styles.footerBtn} onPress={() => handlePress('nav_exit')}>
-              <Icon name="exit2" size={20} color={theme['c-font-label']} />
+              <Icon name="exit2" size={20} color={fontColor} />
             </TouchableOpacity>
             <View style={styles.footerSpacer} />
           </>
         ) : null}
         <TouchableOpacity style={styles.footerBtn} onPress={handleWebVisualizerPress}>
-          <SvgIcon name="web-visualizer" size={25} color={theme['c-font-label']} />
+          <SvgIcon name="web-visualizer" size={25} color={fontColor} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.footerBtn} onPress={handleMusicRecognitionPress}>
-          <SvgIcon name="music-recognition" size={25} color={theme['c-font-label']} />
+          <SvgIcon name="music-recognition" size={25} color={fontColor} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.footerBtn} onPress={handleHistoryPress}>
-          <Icon name="music_time" size={25} color={theme['c-font-label']} />
+          <Icon name="music_time" size={25} color={fontColor} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.footerBtn} onPress={handleDownloadPress}>
-          <Icon name="download-2" size={22} color={theme['c-font-label']} />
+          <Icon name="download-2" size={22} color={fontColor} />
         </TouchableOpacity>
       </View>
     </View>

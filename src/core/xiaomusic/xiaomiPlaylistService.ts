@@ -331,12 +331,13 @@ export async function playIndex(index: number) {
   await pushSong(index)
 }
 
-export async function playNext() {
+export async function playNext(isAutoToggle = false) {
   lastDirectSong = null
   if (!playlist.length) throw new Error('没有活跃歌单')
 
-  if (currentPlayMode === 'singleLoop') {
-    // 单曲循环：重播当前曲（定时器会在 pushSong 内重新排程）
+  if (currentPlayMode === 'singleLoop' && isAutoToggle) {
+    // 单曲循环 + 自动连播：重播当前曲（定时器会在 pushSong 内重新排程）
+    // 用户手动说「下一首」（isAutoToggle=false）则照常切歌，避免被单曲循环锁死
     await pushSong(currentIndex >= 0 ? currentIndex : 0)
     return
   }
@@ -366,10 +367,7 @@ export async function playPrev() {
   lastDirectSong = null
   if (!playlist.length) throw new Error('没有活跃歌单')
 
-  if (currentPlayMode === 'singleLoop') {
-    await pushSong(currentIndex >= 0 ? currentIndex : 0)
-    return
-  }
+  // 上一首只有用户手动触发（无自动连播路径）：即使单曲循环也切到上一首，与主播放器行为一致
 
   let prevIndex: number
   if (currentPlayMode === 'random') {
@@ -447,7 +445,7 @@ async function autoAdvance() {
   }
   log.info('[歌单服务] 定时到点，自动连播下一首')
   try {
-    await playNext()
+    await playNext(true)
   } catch (e: any) {
     log.warn(`[歌单服务] 自动连播失败，${PUSH_FAIL_GAP_SEC}s 后重试下一首:`, e?.message)
     clearAdvanceTimer()

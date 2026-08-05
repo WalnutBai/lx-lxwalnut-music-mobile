@@ -214,6 +214,7 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       return newSongs.length
     }
     // 合并：按路径更新已有条目（新歌追加）
+    console.log('[本地音乐热更新] scanFolder 合并，当前曲库 songs=', state.library.songs.length, '本次扫描到=', newSongs.length)
     const byPath = new Map(state.library.songs.map((s) => [s.path, s]))
     let added = 0
     for (const s of newSongs) {
@@ -314,6 +315,7 @@ export const deleteLocalSongs = async (ids: string[]): Promise<number> => {
  */
 export const removeDuplicateSongs = async (): Promise<number> => {
   if (!state.library) return 0
+  console.log('[本地音乐去重] 开始，去重前 songs=', state.library.songs.length, '（判定口径：文件后缀+歌名+大小 完全一致）')
   const seen = new Set<string>()
   const keep: LocalSong[] = []
   let removedCount = 0
@@ -322,12 +324,16 @@ export const removeDuplicateSongs = async (): Promise<number> => {
     const key = [ext, s.name, s.size].join('\u0001')
     if (seen.has(key)) {
       removedCount++
+      console.log(`[本地音乐去重] 移除（第 ${removedCount} 条）：${s.name} ｜ ${s.path}`)
       continue
     }
     seen.add(key)
     keep.push(s)
   }
-  if (!removedCount) return 0
+  if (!removedCount) {
+    console.log('[本地音乐去重] 无重复，移除 0 条')
+    return 0
+  }
   const grouped = groupSongs(keep)
   const library: LocalLibrary = {
     ...state.library,
@@ -339,6 +345,7 @@ export const removeDuplicateSongs = async (): Promise<number> => {
   }
   state.library = library
   await saveLibrary({ songs: keep, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+  console.log(`[本地音乐去重] 完成：${state.library.songs.length + removedCount} → ${keep.length}，移除 ${removedCount} 条`)
   localMusicEvent.emit('libraryUpdated', library)
   return removedCount
 }

@@ -288,18 +288,6 @@ export default () => {
             marginRight={0}
           />
         </View>
-
-        {/* 6. 底部：扫描规则说明 */}
-        <Text size={15} color={theme['c-font']} style={styles.sectionTitle}>
-          {t('local_music_rules_title')}
-        </Text>
-        <View style={styles.rulesBox}>
-          {[1, 2, 3, 4].map((i) => (
-            <Text key={i} size={12} color={theme['c-font-label']} style={styles.ruleText}>
-              {i}. {t(`local_music_rule_${i}`)}
-            </Text>
-          ))}
-        </View>
       </ScrollView>
       {chooseVisible ? <ChoosePath ref={choosePathRef} onConfirm={onDirConfirm} /> : null}
     </>
@@ -353,12 +341,5 @@ const styles = {
     paddingVertical: 6,
     borderBottomWidth: 0.5,
     borderBottomColor: 'rgba(128,128,128,0.2)',
-  },
-  rulesBox: {
-    marginTop: 4,
-  },
-  ruleText: {
-    lineHeight: 20,
-    marginBottom: 4,
   },
 }

@@ -66,7 +66,7 @@ export const formatDuration = (sec: number): string => {
   return `${m}:${s < 10 ? '0' : ''}${s}`
 }
 
-/** 字节 → 可读大小（B/KB/MB/GB，保留 1 位小数） */
+/** 字节 → 可读大小（B/KB/MB/GB，保留 2 位小数） */
 export const formatFileSize = (bytes: number): string => {
   if (!bytes || bytes < 0) return '0 B'
   if (bytes < 1024) return `${bytes} B`
@@ -77,7 +77,7 @@ export const formatFileSize = (bytes: number): string => {
     v /= 1024
     i++
   }
-  return `${v.toFixed(1)} ${units[i]}`
+  return `${v.toFixed(2)} ${units[i]}`
 }
 
 /** 毫秒时间戳 → 'YYYY-MM-DD HH:mm'（0 或非法返回 ''） */

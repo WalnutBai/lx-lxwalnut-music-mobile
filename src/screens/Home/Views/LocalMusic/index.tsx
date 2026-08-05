@@ -5,7 +5,7 @@
 //   全部歌曲：排序(5种) / 正序-倒序 / 封面-序号切换 / 去重 / 搜索；专辑、歌手：网格-列表切换 / 按名称排序 / 正序-倒序 / 搜索
 // 「搜索」项 → 在顶部 Tab 栏区域（覆盖 Tab 栏一行）显示输入框，再点或取消关闭
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Input, { type InputType } from '@/components/common/Input'
@@ -350,7 +350,14 @@ export default memo(() => {
         <>
           <TouchableOpacity style={styles.panelMask} onPress={() => setPanelVisible(false)} />
           <View style={[styles.panel, { backgroundColor: theme['c-content-background'] }]}>
-            {renderPanelContent()}
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingVertical: 6 }}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              {renderPanelContent()}
+            </ScrollView>
           </View>
         </>
       ) : null}
@@ -461,9 +468,9 @@ const styles = StyleSheet.create({
     top: 46,
     right: 6,
     zIndex: 91,
-    minWidth: 200,
+    width: 220,
+    maxHeight: '75%',
     borderRadius: 8,
-    paddingVertical: 6,
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },

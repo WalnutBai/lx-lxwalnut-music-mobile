@@ -607,7 +607,6 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   let nextIndex = playerIndex
 
   let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  // singleLoop 不转换：让 switch 下方的 case 'singleLoop': break 生效，实现单曲循环
   switch (togglePlayMethod) {
     case 'list':
     case 'none':
@@ -626,6 +625,10 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
       nextIndex = playerIndex === filteredList.length - 1 ? -1 : playerIndex + 1
       break
     case 'singleLoop':
+      // 单曲循环：仅「自动连播」（当前曲自然播完）时重播当前曲；
+      // 用户手动点「下一首」应切到下一首（listLoop 行为），否则永远无法跳出单曲循环
+      if (isAutoToggle) break
+      nextIndex = playerIndex === filteredList.length - 1 ? 0 : playerIndex + 1
       break
     default:
       nextIndex = -1

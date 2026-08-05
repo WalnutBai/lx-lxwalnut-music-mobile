@@ -84,11 +84,15 @@ export class WebViewSyncManager {
     if (ready) this.syncCallbacks.forEach(cb => cb('ready', {}))
   }
 
-  private getNextIndex(direction: 'next' | 'prev'): number {
+  private getNextIndex(direction: 'next' | 'prev', isAutoToggle = false): number {
     if (this.playlist.length === 0) return -1
     if (direction === 'prev') return (this.currentIndex - 1 + this.playlist.length) % this.playlist.length
     switch (this.playMode) {
-      case 'singleLoop': return this.currentIndex
+      case 'singleLoop':
+        // 单曲循环：仅「自动连播」（当前曲自然播完）时重播当前曲；
+        // 用户手动点「下一首」应切到下一首（listLoop 行为），否则永远无法跳出单曲循环
+        if (isAutoToggle) return this.currentIndex
+        return (this.currentIndex + 1) % this.playlist.length
       case 'random': {
         if (this.playlist.length <= 1) return 0
         let next: number
@@ -120,7 +124,7 @@ export class WebViewSyncManager {
 
   private handleEnded() {
     if (!this.canSwitchTrack()) return
-    const i = this.getNextIndex('next')
+    const i = this.getNextIndex('next', true)
     if (i >= 0) this.switchToTrack(i)
   }
 

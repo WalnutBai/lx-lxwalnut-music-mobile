@@ -17,6 +17,8 @@ import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { startMusicRecognition } from '@/core/musicRecognition'
+import { useWindowSize } from '@/utils/hooks'
+import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 
 const NAV_WIDTH = 68
 
@@ -136,6 +138,7 @@ const MenuItem = ({
   // const t = useI18n()
   const activeId = useNavActiveId()
   const theme = useTheme()
+  const fontColor = useSidebarFontColor()
 
   // Platform brand colors (only applied in landscape mode)
   const getBrandColor = () => {
@@ -156,7 +159,7 @@ const MenuItem = ({
   const brandColor = getBrandColor()
   const iconColor = activeId === id
     ? brandColor || theme['c-primary-font-active']
-    : brandColor || theme['c-font-label']
+    : brandColor || fontColor
 
   return activeId == id ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
@@ -182,6 +185,8 @@ const MenuItem = ({
 
 export default memo(() => {
   const theme = useTheme()
+  const windowSize = useWindowSize()
+  const isCustomTheme = useSidebarFollowCustomTheme()
   const lastExitPressed = useRef(0)
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
@@ -196,7 +201,20 @@ export default memo(() => {
   const blur = useSettingValue('theme.blur');
   const picOpacity = useSettingValue('theme.picOpacity');
 
-  const showSidebarBg = isDynamicBg && isSidebarDynamicBg && pic;
+  // 自定义主题：把主题背景图（bg-image 竖横屏互备）应用到侧边栏；
+  // 预设主题：保持原有动态封面背景逻辑（dynamicBg + sidebarDynamicBg）
+  const isLandscape = windowSize.width > windowSize.height
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = isCustomTheme
+    ? (isLandscape ? (themeLandscapeBg || themePortraitBg) : (themePortraitBg || themeLandscapeBg))
+    : undefined
+  const hasThemeBg = isCustomTheme && !!themeBg
+  const sidebarBgSource = hasThemeBg
+    ? { uri: themeBg as string, headers: defaultHeaders }
+    : (pic ? { uri: pic, headers: defaultHeaders } : undefined)
+  const showSidebarBg = hasThemeBg || (isDynamicBg && isSidebarDynamicBg && pic)
+  const fontColor = useSidebarFontColor()
 
   const handlePress = (id: IdType) => {
     switch (id) {
@@ -255,7 +273,7 @@ export default memo(() => {
 
   return (
     <View style={{ ...styles.container, marginLeft: cutoutLeft, borderRightColor: theme['c-border-background'], backgroundColor: showSidebarBg ? 'transparent' : undefined }}>
-      {showSidebarBg ? (
+      {showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{
             position: 'absolute',
@@ -264,9 +282,9 @@ export default memo(() => {
             bottom: 0,
             right: 0,
           }}
-          source={{ uri: pic, headers: defaultHeaders }}
+          source={sidebarBgSource}
           resizeMode="cover"
-          blurRadius={blur}
+          blurRadius={hasThemeBg ? undefined : blur}
         >
           <View
             style={{
@@ -286,12 +304,12 @@ export default memo(() => {
           <View style={styles.divider} />
           <TouchableOpacity style={styles.menuItem} onPress={handleWebVisualizerPress}>
             <View style={styles.iconContent}>
-              <SvgIcon name="web-visualizer" size={22} color={theme['c-font-label']} />
+              <SvgIcon name="web-visualizer" size={22} color={fontColor} />
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
             <View style={styles.iconContent}>
-              <SvgIcon name="music-recognition" size={22} color={theme['c-font-label']} />
+              <SvgIcon name="music-recognition" size={22} color={fontColor} />
             </View>
           </TouchableOpacity>
           {showExitBtn ? (
@@ -299,7 +317,7 @@ export default memo(() => {
               <View style={styles.divider} />
               <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
                 <View style={styles.iconContent}>
-                  <Icon name="exit2" size={22} color={theme['c-font-label']} />
+                  <Icon name="exit2" size={22} color={fontColor} />
                 </View>
               </TouchableOpacity>
             </>

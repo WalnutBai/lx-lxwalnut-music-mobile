@@ -43,6 +43,28 @@ const isBlocked = (path: string, blockFolders: string[]) => {
   return false
 }
 
+/** 归一化路径：去掉结尾 '/' */
+const normPath = (p: string) => (p.endsWith('/') ? p.slice(0, -1) : p)
+
+/** 判断 ancestor 是否为 path 的祖先或自身（扫描根去重叠用） */
+const isAncestorOrSelf = (ancestor: string, path: string) => {
+  const a = normPath(ancestor)
+  const p = normPath(path)
+  return p === a || p.startsWith(a + '/')
+}
+
+/** 扫描根去重叠：保留较短（更可能是祖先）的根，丢弃被其它根包含的子孙根，
+ * 防止「父目录 + 子目录」同时作为扫描根导致子目录被扫两次 */
+const dedupRoots = (roots: string[]): string[] => {
+  const sorted = [...roots].sort((x, y) => x.length - y.length)
+  const result: string[] = []
+  for (const r of sorted) {
+    if (result.some((kept) => isAncestorOrSelf(kept, r))) continue
+    result.push(r)
+  }
+  return result
+}
+
 /** 从文件系统条目解析单曲（自主扫描来源）；fileTime = 文件最后修改时间（毫秒）
  * 元数据与封面并行读取（IO 加速）；元数据失败时封面读取结果作废（少部分浪费可接受） */
 const parseAudioFile = async (
@@ -180,6 +202,7 @@ const scanTree = async (
         }
         queue.push(...subDirs)
         if (audioFiles.length > 0) {
+          console.log(`[本地音乐扫描][子目录] ${dir} ｜ 本目录 ${audioFiles.length} 首`)
           progress?.({ phase: 'scanning', count: countRef?.count ?? 0, currentPath: dir })
           for (const f of audioFiles) {
             progress?.({ phase: 'scanning', count: countRef?.count ?? 0, currentPath: f.path })
@@ -244,23 +267,31 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
   // 屏蔽目录过滤仅在「未勾选仅扫描文件夹 且 排除文件夹开关开启」时生效
   const skipBlocked = !onlyScanFolders && !!blockEnabled
 
-  // ① 自主扫描：仅扫描文件夹 / 全盘（均追加自身下载目录特权根）
-  if (onlyScanFolders) {
-    // 仅扫描自定义文件夹 + 自身下载目录：忽略排除文件夹配置（skipBlocked = false）
-    const roots = new Set<string>(scanFolders.filter((r) => r))
-    roots.add(ownDownloadDir)
-    for (const root of roots) {
-      songs.push(...await scanTree(root, { blockFolders, skipBlocked: false, enableDurationFilter, minDuration }, progress, countRef))
-    }
-  } else {
-    const roots = new Set<string>((await getExternalStoragePaths().catch(() => [])).filter((r) => r))
-    roots.add(ownDownloadDir)
-    for (const root of roots) {
-      // 自身下载目录特权：即使被加入排除列表也扫描（skipBlocked = false）；其余根按排除开关
-      const isOwn = root === ownDownloadDir
-      songs.push(...await scanTree(root, { blockFolders, skipBlocked: isOwn ? false : skipBlocked, enableDurationFilter, minDuration }, progress, countRef))
-    }
+  // ① 自主扫描
+  // 原始根集合（不含特权下载目录）：仅扫描模式取白名单；全盘模式取存储根
+  const baseRaw = onlyScanFolders
+    ? scanFolders.filter((r) => r)
+    : (await getExternalStoragePaths().catch(() => [])).filter((r) => r)
+  // 去重叠：防止「父目录 + 子目录」同时作为根被扫两次
+  // （例：全盘根 /storage/emulated/0 已含 Music/LX-X Music；或白名单同时含父子目录）
+  const baseRoots = dedupRoots(baseRaw)
+
+  // 自身下载目录特权：始终至少被扫描一次；但若已被某个非屏蔽根递归覆盖，则无需重复扫描
+  const ownCoveredByBase = baseRoots.some((r) => isAncestorOrSelf(r, ownDownloadDir))
+  // 仅在「未被任何根覆盖」或「被覆盖但该根因排除开关会跳过它」时才单独特权扫描
+  const ownNeedForced = !ownCoveredByBase || (skipBlocked && isBlocked(ownDownloadDir, blockFolders))
+
+  for (const root of baseRoots) {
+    const rootSkip = onlyScanFolders ? false : skipBlocked
+    songs.push(...await scanTree(root, { blockFolders, skipBlocked: rootSkip, enableDurationFilter, minDuration }, progress, countRef))
+    console.log(`[本地音乐扫描] 目录：${root} ｜ 已扫描 ${countRef.count} 首`)
   }
+  if (ownNeedForced) {
+    // 特权扫描：忽略排除目录（即使下载目录被加入排除列表也照扫）
+    songs.push(...await scanTree(ownDownloadDir, { blockFolders, skipBlocked: false, enableDurationFilter, minDuration }, progress, countRef))
+    console.log(`[本地音乐扫描] 目录：${ownDownloadDir}（特权）｜ 已扫描 ${countRef.count} 首`)
+  }
+  console.log(`[本地音乐扫描] 自主扫描完成：共 ${songs.length} 首`)
 
   // ④ MediaStore 合并（去重：媒体库条目与扫描条目按路径去重）
   // ⚠️ 媒体库条目必须遵循当前扫描模式过滤，否则「仅扫描文件夹/排除文件夹」形同虚设：
@@ -274,11 +305,10 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         if (scannedPaths.has(item.path)) continue
         // 按当前扫描模式过滤媒体库条目
         if (onlyScanFolders) {
-          // 仅扫描模式：只保留自定义白名单目录内的条目
-          const inWhitelist = scanFolders.some((root) => {
+          // 仅扫描模式：只保留白名单目录内的条目（含特权下载目录）
+          const inWhitelist = [...scanFolders, ownDownloadDir].some((root) => {
             if (!root) return false
-            const base = root.endsWith('/') ? root : root + '/'
-            return item.path === root || item.path.startsWith(base)
+            return isAncestorOrSelf(root, item.path)
           })
           if (!inWhitelist) continue
         } else if (skipBlocked && isBlocked(item.path, blockFolders)) {
@@ -315,10 +345,15 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
     }
   }
 
+  // 扫描仅扫描：不做任何自动去重，结果原样返回（去重由用户手动「去重」按钮决定）
+  // 注：扫描根已去重叠（dedupRoots）+ 媒体库按路径跳过已扫文件，同一物理文件不会重复计入
+
   // 分组统计
   const grouped = groupSongs(songs)
 
-  progress({ phase: 'done', count: countRef.count, currentPath: '' })
+  console.log(`[本地音乐扫描] 最终扫描完成：共 ${songs.length} 首`)
+
+  progress({ phase: 'done', count: songs.length, currentPath: '' })
   return {
     songs,
     folders: grouped.folders,
