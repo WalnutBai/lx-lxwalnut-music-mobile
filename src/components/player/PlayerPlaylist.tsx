@@ -1,7 +1,7 @@
 import {forwardRef, useImperativeHandle, useRef, useState, useEffect, useCallback, memo, useMemo} from 'react';
 import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel';
 import { useI18n } from '@/lang';
-import { FlatList, View, TouchableOpacity } from 'react-native';
+import { FlatList, View, TouchableOpacity, ImageBackground } from 'react-native';
 import Text from '@/components/common/Text';
 import { useTheme } from '@/store/theme/hook';
 import playerState from '@/store/player/state';
@@ -39,6 +39,8 @@ import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
 import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
 import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import { useBgPic } from '@/store/common/hook'
+import { defaultHeaders } from '../common/Image'
 
 export interface PlayerPlaylistType {
   show: () => void;
@@ -63,6 +65,24 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const isShowInterval = useSettingValue('list.isShowInterval');
   const showCover = useSettingValue('list.isShowCover');
   const rowInfo = useRef({ rowNum: undefined, rowWidth: '100%' } as const).current;
+
+  // 背景图：与 PageContent / DrawerNav 同一套逻辑
+  const dynamicPic = useBgPic();
+  const customBgPicPath = useSettingValue('theme.customBgPicPath');
+  const pic = customBgPicPath || dynamicPic;
+  const picOpacity = useSettingValue('theme.picOpacity');
+  const blur = useSettingValue('theme.blur');
+  const isLandscape = false; // 临时列表弹窗固定竖屏方向
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = (isLandscape ? (themeLandscapeBg || themePortraitBg) : (themePortraitBg || themeLandscapeBg))
+  const hasThemeBg = !!themeBg
+  const bgSource = (() => {
+    if (pic) return { uri: pic, headers: defaultHeaders }
+    if (typeof themeBg === 'string' && themeBg) return { uri: themeBg, headers: defaultHeaders }
+    return undefined
+  })()
+  const hasBg = !!bgSource
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -335,7 +355,23 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   return (
     <>
       <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide}>
-        <View style={{ ...styles.panelContent, backgroundColor: theme['c-content-background'] }}>
+        <View style={{ ...styles.panelContent, backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] }}>
+          {hasBg && bgSource ? (
+            <ImageBackground
+              style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}
+              source={bgSource}
+              resizeMode="cover"
+              blurRadius={pic ? blur : undefined}
+            >
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: theme['c-content-background'],
+                  opacity: picOpacity / 100,
+                }}
+              />
+            </ImageBackground>
+          ) : null}
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
               <Text style={styles.panelTitle}>{customTitle || t('list_name_temp')}</Text>
