@@ -93,9 +93,8 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
 
   const menus = useMemo((): Menus => {
     const musicInfo = selectInfoRef.current.musicInfo;
-    const isOneDrive = isOneDriveMusicInfo(musicInfo);
     const menuItems: Menus[number][] = [];
-    if (!isOneDrive) menuItems.push({ action: 'download', label: t('download') });
+    // 用户 2026-08-04 要求：播放详情页「更多」菜单不提供「下载」功能（下载请到列表/详情页操作）
     if (menuSetting.share) menuItems.push({ action: 'copyName', label: t('copy_name') });
 
     if (musicInfo?.source === 'wy') {

@@ -1,0 +1,494 @@
+// 本地音乐库页面入口：横向顶部标签栏（全部歌曲 / 文件夹 / 专辑 / 歌手 / 配置页）+ 右上角设置图标
+// Tab 样式完全复刻 WebDAV 页面：仅文字变色 + 2px 下划线，无缩放/放大动画
+// 无 PagerView：点击 Tab 直接条件渲染对应页面，杜绝切换卡顿与页面串台（状态隔离 + 路由绑定）
+// 设置图标 → 下拉面板（图标+文字，常驻不自动关闭，点击面板外关闭）：
+//   全部歌曲：排序(5种) / 正序-倒序 / 封面-序号切换 / 去重 / 搜索；专辑、歌手：网格-列表切换 / 按名称排序 / 正序-倒序 / 搜索
+// 「搜索」项 → 在顶部 Tab 栏区域（覆盖 Tab 栏一行）显示输入框，再点或取消关闭
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
+import Input, { type InputType } from '@/components/common/Input'
+import { useTheme } from '@/store/theme/hook'
+import { useI18n } from '@/lang'
+import { toast } from '@/utils/tools'
+import { loadLibraryFromCache, useLocalLibrary, removeDuplicateSongs, fillMissingCtimes, scanCovers, scanFolder } from './store'
+import { loadUIPrefs, isUIPrefsLoaded, getUIPrefs, setUIPrefs } from './uiPrefs'
+import { getLocalDownloadDir } from './utils'
+import { LOCAL_MUSIC_SORT_ORDER, LOCAL_MUSIC_SORT_KEY_TEXT, type LocalMusicSortType } from './config'
+import AllSongsTab from './views/AllSongsTab'
+import FoldersTab from './views/FoldersTab'
+import AlbumsTab from './views/AlbumsTab'
+import ArtistsTab from './views/ArtistsTab'
+import ConfigPage from './components/ConfigPage'
+
+type ActiveTab = 'all' | 'folders' | 'albums' | 'artists' | 'config'
+type ViewMode = 'grid' | 'list'
+type SortOrder = 'asc' | 'desc'
+
+// 固定排序：全部歌曲 → 文件夹 → 专辑 → 歌手 → 配置
+const TABS: { id: ActiveTab; key: string }[] = [
+  { id: 'all', key: 'local_music_tab_all' },
+  { id: 'folders', key: 'local_music_tab_folders' },
+  { id: 'albums', key: 'local_music_tab_albums' },
+  { id: 'artists', key: 'local_music_tab_artists' },
+  { id: 'config', key: 'local_music_tab_config' },
+]
+
+// 进入本地音乐页自动补扫自身下载目录（5 秒节流：防反复进出反复扫，又不挡住"下载完立刻进页面"）
+let lastAutoScanAt = 0
+const AUTO_SCAN_THROTTLE = 5000
+const autoScanDownloadDir = async (): Promise<number> => {
+  const now = Date.now()
+  if (now - lastAutoScanAt < AUTO_SCAN_THROTTLE) {
+    console.log('[本地音乐热更新] 进入页面自动补扫被节流拦截（5s 内已扫过）')
+    return 0
+  }
+  lastAutoScanAt = now
+  const dir = getLocalDownloadDir()
+  console.log('[本地音乐热更新] 进入页面自动补扫，下载目录=', dir)
+  if (!dir) return 0
+  const n = await scanFolder(dir)
+  console.log('[本地音乐热更新] 进入页面自动补扫完成，新增=', n)
+  return n
+}
+
+const TabButton = ({
+  label,
+  active,
+  onPress,
+}: {
+  label: string
+  active: boolean
+  onPress: () => void
+}) => {
+  const theme = useTheme()
+  return (
+    <TouchableOpacity style={styles.tab} onPress={onPress}>
+      <Text
+        style={{
+          ...styles.tabText,
+          borderBottomColor: active ? theme['c-primary-font-active'] : 'transparent',
+        }}
+        color={active ? theme['c-primary-font'] : theme['c-font']}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  )
+}
+
+/** 下拉面板选项行：图标 + 文字（选中高亮 + 勾选标记），点击不自动关闭面板 */
+const PanelItem = ({
+  icon,
+  label,
+  active,
+  onPress,
+}: {
+  icon: string
+  label: string
+  active?: boolean
+  onPress: () => void
+}) => {
+  const theme = useTheme()
+  const color = active ? theme['c-primary'] : theme['c-font']
+  return (
+    <TouchableOpacity style={styles.panelItem} onPress={onPress} activeOpacity={0.5}>
+      <Icon name={icon} color={color} size={14} />
+      <Text size={13} color={color} style={styles.panelItemText} numberOfLines={1}>
+        {label}
+      </Text>
+      {active ? <Icon name="checkbox-marked" color={theme['c-primary']} size={14} /> : null}
+    </TouchableOpacity>
+  )
+}
+
+export default memo(() => {
+  const t = useI18n()
+  const theme = useTheme()
+  const library = useLocalLibrary()
+  const [activeTab, setActiveTab] = useState<ActiveTab>('all')
+  // 视图偏好（网格/列表、封面/序号）加载完成前不渲染子 Tab：
+  // 否则首次进入会先以默认「列表」渲染一瞬、再恢复成记忆的「网格」，造成可见闪烁。
+  // 非首次进入（内存已加载）初始即为 true，直接渲染，无空白。
+  const [prefsReady, setPrefsReady] = useState(isUIPrefsLoaded())
+  // 工具状态（由设置下拉面板控制；视图偏好 + 排序均持久化到 uiPrefs，重启后保持）
+  const [sortType, setSortType] = useState<LocalMusicSortType>(getUIPrefs().sortType)
+  const [sortOrder, setSortOrder] = useState<SortOrder>(getUIPrefs().sortOrder)
+  const [showIndex, setShowIndex] = useState<boolean>(getUIPrefs().allShowIndex)
+  const [albumsViewMode, setAlbumsViewMode] = useState<ViewMode>(getUIPrefs().albumsViewMode)
+  const [artistsViewMode, setArtistsViewMode] = useState<ViewMode>(getUIPrefs().artistsViewMode)
+  // 搜索：由设置面板「搜索」项触发，在顶部 Tab 栏区域（覆盖 Tab 栏一行）显示输入框，再点或取消关闭
+  const [searchKeyword, setSearchKeyword] = useState('')
+  const [searchBarVisible, setSearchBarVisible] = useState(false)
+  const searchInputRef = useRef<InputType>(null)
+  const [panelVisible, setPanelVisible] = useState(false)
+  // 下拉刷新（更新软件自身下载目录）
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshingRef = useRef(false)
+
+  // 挂载时从缓存加载曲库（幂等）+ 加载 UI 偏好（视图模式/序号/排序记忆）
+  // 曲库加载完成后：① 后台补全旧缓存缺失的文件修改时间（保证「按时间」排序正确）
+  // ② 后台自动扫描自身下载目录一次（兜底：下载事件可能在曲库未加载时被跳过，进页面补上）；
+  //    扫到新歌时 toast 提示（同时用于验证热更新链路是否工作）
+  useEffect(() => {
+    void loadLibraryFromCache().then(async () => {
+      void fillMissingCtimes()
+      const n = await autoScanDownloadDir()
+      if (n > 0) toast(t('local_music_scan_folder_done', { count: n }), 'long')
+    })
+    void loadUIPrefs().then((p) => {
+      setShowIndex(p.allShowIndex)
+      setAlbumsViewMode(p.albumsViewMode)
+      setArtistsViewMode(p.artistsViewMode)
+      setSortType(p.sortType)
+      setSortOrder(p.sortOrder)
+      setPrefsReady(true)
+    })
+  }, [])
+
+  // 下拉刷新：强制扫描自身下载目录并入曲库（用户主动操作，不走节流）
+  const handleRefresh = useCallback(async () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    setRefreshing(true)
+    try {
+      const dir = getLocalDownloadDir()
+      const n = dir ? await scanFolder(dir) : 0
+      if (n > 0) toast(t('local_music_scan_folder_done', { count: n }), 'long')
+      else toast(t('local_music_scan_folder_empty'))
+    } finally {
+      refreshingRef.current = false
+      setRefreshing(false)
+    }
+  }, [t])
+
+  // —— 工具操作（下拉面板）——
+  const handleToggleShowIndex = useCallback(() => {
+    setShowIndex((v) => {
+      const next = !v
+      void setUIPrefs({ allShowIndex: next })
+      return next
+    })
+  }, [])
+  const handleToggleAlbumsViewMode = useCallback(() => {
+    setAlbumsViewMode((v) => {
+      const next = v === 'list' ? 'grid' : 'list'
+      void setUIPrefs({ albumsViewMode: next })
+      return next
+    })
+  }, [])
+  const handleToggleArtistsViewMode = useCallback(() => {
+    setArtistsViewMode((v) => {
+      const next = v === 'list' ? 'grid' : 'list'
+      void setUIPrefs({ artistsViewMode: next })
+      return next
+    })
+  }, [])
+  const handleRemoveDuplicates = useCallback(async () => {
+    const n = await removeDuplicateSongs()
+    if (n > 0) toast(t('local_music_remove_duplicates_success', { count: n }), 'long')
+    else toast(t('local_music_remove_duplicates_empty'))
+  }, [t])
+  // 扫描封面：仅为无封面歌曲在线匹配封面
+  const handleScanCovers = useCallback(async () => {
+    setPanelVisible(false)
+    const noCoverCount = library?.songs.filter((s) => !s.picUrl).length ?? 0
+    if (noCoverCount === 0) {
+      toast(t('local_music_scan_covers_empty'))
+      return
+    }
+    toast(t('local_music_scan_covers_start', { count: noCoverCount }), 'long')
+    const updated = await scanCovers()
+    if (updated > 0) toast(t('local_music_scan_covers_done', { count: updated }), 'long')
+    else toast(t('local_music_scan_covers_no_match'))
+  }, [t, library])
+  // 排序方式选择（持久化到 uiPrefs）
+  const handleSetSortType = useCallback((s: LocalMusicSortType) => {
+    setSortType(s)
+    void setUIPrefs({ sortType: s })
+  }, [])
+  // 正序/倒序切换（持久化到 uiPrefs）
+  const handleToggleSortOrder = useCallback(() => {
+    setSortOrder((v) => {
+      const next = v === 'asc' ? 'desc' : 'asc'
+      void setUIPrefs({ sortOrder: next })
+      return next
+    })
+  }, [])
+  // 搜索：设置面板「搜索」项 → 关闭面板 + 在顶部 Tab 栏区域显示输入框并聚焦
+  const handleSearch = useCallback(() => {
+    setPanelVisible(false)
+    setSearchBarVisible(true)
+    requestAnimationFrame(() => searchInputRef.current?.focus())
+  }, [])
+  const handleCloseSearch = useCallback(() => {
+    setSearchBarVisible(false)
+    setSearchKeyword('')
+  }, [])
+
+  // —— 下拉面板内容（按当前 Tab 显示对应工具）——
+  const renderPanelContent = () => {
+    if (activeTab === 'all') {
+      return (
+        <>
+          {LOCAL_MUSIC_SORT_ORDER.map((s) => (
+            <PanelItem
+              key={s}
+              icon="list-order"
+              label={t(LOCAL_MUSIC_SORT_KEY_TEXT[s])}
+              active={sortType === s}
+              onPress={() => handleSetSortType(s)}
+            />
+          ))}
+          <View style={styles.panelDivider} />
+          <PanelItem
+            icon="list-order"
+            label={sortOrder === 'asc' ? t('local_music_sort_asc') : t('local_music_sort_desc')}
+            onPress={handleToggleSortOrder}
+          />
+          <PanelItem
+            icon={showIndex ? 'album' : 'menu'}
+            label={showIndex ? t('local_music_show_cover') : t('local_music_show_index')}
+            onPress={handleToggleShowIndex}
+          />
+          <PanelItem icon="single-loop" label={t('local_music_remove_duplicates')} onPress={() => void handleRemoveDuplicates()} />
+          <PanelItem icon="search-2" label={t('local_music_search')} onPress={handleSearch} />
+          <PanelItem
+            icon="download-2"
+            label={t('local_music_scan_covers')}
+            onPress={() => void handleScanCovers()}
+          />
+        </>
+      )
+    }
+    if (activeTab === 'albums' || activeTab === 'artists') {
+      const isGrid = activeTab === 'albums' ? albumsViewMode === 'grid' : artistsViewMode === 'grid'
+      const onToggle = activeTab === 'albums' ? handleToggleAlbumsViewMode : handleToggleArtistsViewMode
+      return (
+        <>
+          <PanelItem
+            icon={isGrid ? 'album' : 'menu'}
+            label={isGrid ? t('local_music_view_list') : t('local_music_view_grid')}
+            onPress={onToggle}
+          />
+          <View style={styles.panelDivider} />
+          {/* 专辑/歌手：固定「按名称」排序（高亮）+ 正序/倒序切换 */}
+          <PanelItem
+            icon="list-order"
+            label={t('local_music_sort_name')}
+            active
+            onPress={() => {}}
+          />
+          <PanelItem
+            icon="list-order"
+            label={sortOrder === 'asc' ? t('local_music_sort_asc') : t('local_music_sort_desc')}
+            onPress={handleToggleSortOrder}
+          />
+          <PanelItem icon="search-2" label={t('local_music_search')} onPress={handleSearch} />
+        </>
+      )
+    }
+    // 文件夹 / 配置页无工具
+    return (
+      <View style={styles.panelEmpty}>
+        <Text size={12} color={theme['c-font-label']}>
+          {t('local_music_no_tools')}
+        </Text>
+      </View>
+    )
+  }
+
+  const songs = library?.songs ?? []
+
+  return (
+    <View style={{ flex: 1 }}>
+      {/* 横向顶部标签栏（右侧设置图标；搜索入口在设置面板内） */}
+      <View style={styles.tabs}>
+        {TABS.map((tab) => (
+          <TabButton
+            key={tab.id}
+            label={t(tab.key)}
+            active={activeTab === tab.id}
+            onPress={() => setActiveTab(tab.id)}
+          />
+        ))}
+        {/* 设置图标：打开/关闭工具下拉面板 */}
+        <TouchableOpacity
+          style={styles.settingBtn}
+          activeOpacity={0.6}
+          onPress={() => setPanelVisible((v) => !v)}
+        >
+          <Icon
+            name="setting"
+            color={panelVisible ? theme['c-primary'] : theme['c-font']}
+            size={16}
+          />
+        </TouchableOpacity>
+      </View>
+      {/* 搜索输入框区域：absolute 覆盖顶部 Tab 栏一行（高度=Tab 栏高度），由设置面板「搜索」项触发 */}
+      {searchBarVisible ? (
+        <View style={[styles.searchBar, { backgroundColor: theme['c-content-background'] }]}>
+          <Icon name="search-2" color={theme['c-font-label']} size={14} />
+          <Input
+            ref={searchInputRef}
+            value={searchKeyword}
+            onChangeText={setSearchKeyword}
+            placeholder={t('list_search_placeholder')}
+            clearBtn
+            style={styles.searchInput}
+          />
+          <TouchableOpacity onPress={handleCloseSearch} style={styles.searchCancelBtn}>
+            <Text color={theme['c-button-font']} size={13}>
+              {t('list_select_cancel')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+      {/* 下拉面板：常驻（点选项不关闭），点击面板外（遮罩）关闭 */}
+      {panelVisible ? (
+        <>
+          <TouchableOpacity style={styles.panelMask} onPress={() => setPanelVisible(false)} />
+          <View style={[styles.panel, { backgroundColor: theme['c-content-background'] }]}>
+            {renderPanelContent()}
+          </View>
+        </>
+      ) : null}
+      {/* 路由绑定：每个 Tab 独立组件实例，点击哪个渲染哪个，无预加载无串台 */}
+      {prefsReady ? (
+        <>
+          {activeTab === 'all' ? (
+            <AllSongsTab
+              songs={songs}
+              sortType={sortType}
+              sortOrder={sortOrder}
+              showIndex={showIndex}
+              searchKeyword={searchKeyword}
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              onSortTypeChange={setSortType}
+              onShowIndexChange={handleToggleShowIndex}
+            />
+          ) : null}
+          {activeTab === 'folders' ? (
+            <FoldersTab songs={songs} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+          ) : null}
+          {activeTab === 'albums' ? (
+            <AlbumsTab
+              songs={songs}
+              viewMode={albumsViewMode}
+              sortOrder={sortOrder}
+              searchKeyword={searchKeyword}
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              onViewModeChange={handleToggleAlbumsViewMode}
+            />
+          ) : null}
+          {activeTab === 'artists' ? (
+            <ArtistsTab
+              songs={songs}
+              viewMode={artistsViewMode}
+              sortOrder={sortOrder}
+              searchKeyword={searchKeyword}
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              onViewModeChange={handleToggleArtistsViewMode}
+            />
+          ) : null}
+          {activeTab === 'config' ? <ConfigPage /> : null}
+        </>
+      ) : null}
+    </View>
+  )
+})
+
+const styles = StyleSheet.create({
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  tabText: {
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 2,
+  },
+  settingBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    gap: 6,
+    zIndex: 60,
+  },
+  searchInput: {
+    flex: 1,
+    height: 32,
+    borderRadius: 6,
+    backgroundColor: 'rgba(128,128,128,0.15)',
+    paddingHorizontal: 10,
+  },
+  searchCancelBtn: {
+    paddingLeft: 12,
+    paddingRight: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  panelMask: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    zIndex: 90,
+  },
+  panel: {
+    position: 'absolute',
+    top: 46,
+    right: 6,
+    zIndex: 91,
+    minWidth: 200,
+    borderRadius: 8,
+    paddingVertical: 6,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+  },
+  panelItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  panelItemText: {
+    flex: 1,
+  },
+  panelDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(128,128,128,0.25)',
+    marginVertical: 4,
+    marginHorizontal: 10,
+  },
+  panelEmpty: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+})

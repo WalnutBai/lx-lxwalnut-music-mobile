@@ -4,12 +4,10 @@ import { Navigation } from 'react-native-navigation'
 import { ColorPicker, fromHsv, toHsv } from 'react-native-color-picker'
 import Slider from '@react-native-community/slider'
 
-import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
-import ModalContent from './ModalContent'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
 
 interface ColorPickerModalProps {
@@ -38,7 +36,6 @@ const rgbToHex = (color: string): string => {
 }
 
 const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title, onConfirm, onCancel }: ColorPickerModalProps) => {
-  const theme = useTheme()
   const t = useI18n()
   const hexInitialColor = rgbToHex(initialColor || '#ffffff')
   const hexDefaultColor = rgbToHex(defaultColor || '#ffffff')
@@ -101,9 +98,11 @@ const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title,
   }, [])
 
   return (
-    <ModalContent>
-      <View style={styles.container}>
-        <Text style={[styles.title, { color: theme['c-font'] }]}>{title}</Text>
+    <View style={styles.overlay}>
+      <View style={styles.modalView}>
+        <View style={styles.modalHeader}></View>
+        <View style={styles.container}>
+        <Text style={[styles.title, { color: '#212121' }]}>{title}</Text>
 
         <View style={styles.pickerContainer}>
           <ColorPicker
@@ -118,7 +117,7 @@ const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title,
         {/* 自定义带标签滑块 */}
         <View style={styles.slidersContainer}>
           <View style={styles.sliderRow}>
-            <Text style={[styles.sliderLabel, { color: theme['c-font'] }]}>
+            <Text style={[styles.sliderLabel, { color: '#212121' }]}>
               {t('color_picker__saturation')}
             </Text>
             <Slider
@@ -129,12 +128,12 @@ const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title,
               minimumValue={0}
               maximumValue={1}
               step={0.01}
-              thumbTintColor={theme['c-primary']}
-              minimumTrackTintColor={theme['c-primary']}
+              thumbTintColor="#4daf7c"
+              minimumTrackTintColor="#4daf7c"
             />
           </View>
           <View style={styles.sliderRow}>
-            <Text style={[styles.sliderLabel, { color: theme['c-font'] }]}>
+            <Text style={[styles.sliderLabel, { color: '#212121' }]}>
               {t('color_picker__brightness')}
             </Text>
             <Slider
@@ -145,20 +144,20 @@ const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title,
               minimumValue={0}
               maximumValue={1}
               step={0.01}
-              thumbTintColor={theme['c-primary']}
-              minimumTrackTintColor={theme['c-primary']}
+              thumbTintColor="#4daf7c"
+              minimumTrackTintColor="#4daf7c"
             />
           </View>
         </View>
 
-        <View style={[styles.hexRow, { borderBottomColor: theme['c-divider'] }]}>
+        <View style={[styles.hexRow, { borderBottomColor: '#e0e0e0' }]}>
           <View style={[styles.previewColor, { backgroundColor: color }]} />
           <TextInput
-            style={[styles.hexInput, { color: theme['c-font'], backgroundColor: theme['c-button-background'] }]}
+            style={[styles.hexInput, { color: '#212121', backgroundColor: '#f5f5f5' }]}
             value={color}
             onChangeText={handleHexInput}
             placeholder="#RRGGBB"
-            placeholderTextColor={theme['c-font-label']}
+            placeholderTextColor="#999999"
             autoCapitalize="none"
             autoCorrect={false}
           />
@@ -166,30 +165,51 @@ const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title,
 
         <View style={styles.btnRow}>
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: theme['c-button-background'] }]}
+            style={[styles.btn, { backgroundColor: '#f5f5f5' }]}
             onPress={handleReset}
           >
-            <Text color={theme['c-button-font']}>{t('btn_reset')}</Text>
+            <Text color="#212121">{t('btn_reset')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: theme['c-button-background'] }]}
+            style={[styles.btn, { backgroundColor: '#f5f5f5' }]}
             onPress={handleCancel}
           >
-            <Text color={theme['c-button-font']}>{t('btn_cancel')}</Text>
+            <Text color="#212121">{t('btn_cancel')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.btn, { backgroundColor: theme['c-primary'] }]}
+            style={[styles.btn, { backgroundColor: '#4daf7c' }]}
             onPress={handleConfirm}
           >
             <Text color="#fff">{t('btn_confirm')}</Text>
           </TouchableOpacity>
         </View>
       </View>
-    </ModalContent>
+      </View>
+    </View>
   )
 })
 
 const styles = createStyle({
+  overlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(50,50,50,.3)',
+  },
+  modalView: {
+    maxWidth: '90%',
+    minWidth: 320,
+    maxHeight: '78%',
+    backgroundColor: '#ffffff',
+    borderRadius: 4,
+    elevation: 3,
+  },
+  modalHeader: {
+    height: 20,
+    backgroundColor: '#f0f0f0',
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
   container: {
     margin: scaleSizeW(15),
   },

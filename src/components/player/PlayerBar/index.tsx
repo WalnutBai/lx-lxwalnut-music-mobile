@@ -29,6 +29,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
   const bottomPlayerBgRadius = useSettingValue('theme.bottomPlayerBgRadius')
   const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
   const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
+  const isCoverCircular = useSettingValue('player.isCoverCircular')
 
   // 圆角开大后，封面/文字会贴近圆弧，超过阈值就让左侧内容与进度条向内让出一点空间
   // 三个控制按钮（上一首/播放暂停/下一首、列表按钮）保持原位不动
@@ -150,7 +151,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
               <View style={styles.oldTopRow}>{content}</View>
             ) : (
               <>
-                <MiniProgressBar inset={contentInset} />
+                {isCoverCircular ? null : <MiniProgressBar inset={contentInset} />}
                 {content}
               </>
             )}
@@ -158,7 +159,7 @@ export default memo(({ componentId, isHome = false }: { isHome?: boolean }) => {
         </View>
       )
     },
-    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity, bottomPlayerBgRadius, contentInset, isOldPlayerStyle],
+    [theme, isHome, handleShowPlaylist, panResponder.panHandlers, drawerLayoutPosition, bottomPlayerBgOpacity, bottomPlayerBgRadius, contentInset, isOldPlayerStyle, isCoverCircular],
   )
 
   return (

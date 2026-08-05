@@ -1,7 +1,6 @@
 import { memo, useState, useEffect, useCallback, useRef } from 'react'
-import { View, ScrollView, TouchableOpacity, TextInput, Switch, Image } from 'react-native'
+import { View, ScrollView, TouchableOpacity, TextInput, Image } from 'react-native'
 
-import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { setComponentId } from '@/core/common'
@@ -97,32 +96,71 @@ const getDefaultColor = (itemKey: string): string => {
   return '#ffffff'
 }
 
+// 新建主题：同时创建亮色（green 模板）和暗色（black 模板）配置
 const createNewTheme = (): LX.Theme => {
-  const baseTheme: LX.Theme = {
+  const sources = defaultThemes as unknown as LX.Theme[]
+  const greenSource = sources.find((t) => t.id === 'green')
+  const blackSource = sources.find((t) => t.id === 'black')
+
+  // 亮色配置：从 green 模板复制，回退到内建默认值
+  const lightConfig = greenSource
+    ? {
+        themeColors: { ...greenSource.config.themeColors },
+        extInfo: { ...greenSource.config.extInfo },
+      }
+    : {
+        themeColors: createThemeColors('#4daf7c', '#212121', false),
+        extInfo: {
+          'c-app-background': 'var(c-primary-light-600-alpha-700)',
+          'c-main-background': '#ffffff',
+          'bg-image': '',
+          'bg-image-landscape': '',
+          'bg-image-position': 'center',
+          'bg-image-size': 'cover',
+          'c-badge-primary': 'var(c-primary)',
+          'c-badge-secondary': '#4baed5',
+          'c-liked': '#ef4444',
+        },
+      }
+  // 清空背景图引用（新建主题不应继承预设主题的内置背景图资源）
+  lightConfig.extInfo['bg-image'] = ''
+  lightConfig.extInfo['bg-image-landscape'] = ''
+
+  // 暗色配置：从 black 模板复制，回退到内建默认值
+  const darkConfig = blackSource
+    ? {
+        themeColors: { ...blackSource.config.themeColors },
+        extInfo: { ...blackSource.config.extInfo },
+      }
+    : {
+        themeColors: createThemeColors('#3c9966', '#f0f0f0', true),
+        extInfo: {
+          'c-app-background': 'rgba(0, 0, 0, 0)',
+          'c-main-background': 'rgba(19, 19, 19, 0.95)',
+          'bg-image': '',
+          'bg-image-landscape': '',
+          'bg-image-position': 'center',
+          'bg-image-size': 'cover',
+          'c-badge-primary': 'var(c-primary-dark-200)',
+          'c-badge-secondary': 'var(c-primary)',
+          'c-liked': '#ef4444',
+        },
+      }
+  darkConfig.extInfo['bg-image'] = ''
+  darkConfig.extInfo['bg-image-landscape'] = ''
+
+  return {
     id: 'user_theme_' + Date.now(),
     name: '',
     isDark: false,
     isCustom: true,
-    config: {
-      themeColors: createThemeColors('#4daf7c', '#212121', false),
-      extInfo: {
-        'c-app-background': 'var(c-primary-light-600-alpha-700)',
-        'c-main-background': '#ffffff',
-        'bg-image': '',
-        'bg-image-landscape': '',
-        'bg-image-position': 'center',
-        'bg-image-size': 'cover',
-        'c-badge-primary': 'var(c-primary)',
-        'c-badge-secondary': '#4baed5',
-        'c-liked': '#ef4444',
-      },
-    },
+    config: lightConfig,
+    darkConfig,
   }
-  return baseTheme
 }
 
 const copyTheme = (theme: LX.Theme): LX.Theme => {
-  return {
+  const result: LX.Theme = {
     ...theme,
     config: {
       ...theme.config,
@@ -130,6 +168,14 @@ const copyTheme = (theme: LX.Theme): LX.Theme => {
       themeColors: { ...theme.config.themeColors },
     },
   }
+  if (theme.darkConfig) {
+    result.darkConfig = {
+      ...theme.darkConfig,
+      extInfo: { ...theme.darkConfig.extInfo },
+      themeColors: { ...theme.darkConfig.themeColors },
+    }
+  }
+  return result
 }
 
 interface ThemeEditorProps {
@@ -138,29 +184,81 @@ interface ThemeEditorProps {
 }
 
 const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
-  const theme = useTheme()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
   const [editingTheme, setEditingTheme] = useState<LX.Theme | null>(null)
   const [themeName, setThemeName] = useState('')
-  const [isDark, setIsDark] = useState(false)
-  const [originBgs, setOriginBgs] = useState<{ portrait: string; landscape: string }>({ portrait: '', landscape: '' })
-  const [tempPaths, setTempPaths] = useState<{ portrait: string; landscape: string }>({ portrait: '', landscape: '' })
-  const [previewUris, setPreviewUris] = useState<{ portrait: string; landscape: string }>({ portrait: '', landscape: '' })
+  // 当前编辑模式：亮色 / 暗色
+  const [editMode, setEditMode] = useState<'light' | 'dark'>('light')
+  // 图片状态改为双模式格式（light + dark 各自维护竖屏/横屏）
+  const [originBgs, setOriginBgs] = useState<{
+    light: { portrait: string; landscape: string }
+    dark: { portrait: string; landscape: string }
+  }>({
+    light: { portrait: '', landscape: '' },
+    dark: { portrait: '', landscape: '' },
+  })
+  const [tempPaths, setTempPaths] = useState<{
+    light: { portrait: string; landscape: string }
+    dark: { portrait: string; landscape: string }
+  }>({
+    light: { portrait: '', landscape: '' },
+    dark: { portrait: '', landscape: '' },
+  })
+  const [previewUris, setPreviewUris] = useState<{
+    light: { portrait: string; landscape: string }
+    dark: { portrait: string; landscape: string }
+  }>({
+    light: { portrait: '', landscape: '' },
+    dark: { portrait: '', landscape: '' },
+  })
+  const [showTemplatePicker, setShowTemplatePicker] = useState(false)
   const fileSelectRef = useRef<FileSelectType>(null)
   const originalThemeRef = useRef<LX.Theme | null>(null)
   // 用 ref 存储最新状态，避免 FileSelect 回调闭包过期
   const editingThemeRef = useRef<LX.Theme | null>(null)
-  const tempPathsRef = useRef<{ portrait: string; landscape: string }>({ portrait: '', landscape: '' })
+  const tempPathsRef = useRef<{
+    light: { portrait: string; landscape: string }
+    dark: { portrait: string; landscape: string }
+  }>({
+    light: { portrait: '', landscape: '' },
+    dark: { portrait: '', landscape: '' },
+  })
   useEffect(() => { editingThemeRef.current = editingTheme }, [editingTheme])
   useEffect(() => { tempPathsRef.current = tempPaths }, [tempPaths])
+  // 长按删除时标记，避免松手后 onPress 误触发文件选择器
+  const longPressedRef = useRef(false)
+
+  // 获取当前编辑模式的配置
+  const getActiveConfig = useCallback((theme: LX.Theme): LX.Theme['config'] => {
+    return editMode === 'light' ? theme.config : (theme.darkConfig || theme.config)
+  }, [editMode])
+
+  // 构造一个使用当前模式 config 的临时 theme，供 resolveColor 解析 var() 颜色
+  const activeThemeForColor = useCallback((theme: LX.Theme): LX.Theme => {
+    if (editMode === 'dark' && theme.darkConfig) {
+      return { ...theme, config: theme.darkConfig, isDark: true }
+    }
+    return theme
+  }, [editMode])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.THEME_EDITOR, componentId)
     void getAllThemes().then(({ themes, userThemes }) => {
       let targetTheme: LX.Theme | null = null
       if (themeId) {
+        // 先从自定义主题查找，找不到再从预设主题查找
         targetTheme = userThemes.find((t) => t.id === themeId) || null
+        if (!targetTheme) {
+          const preset = themes.find((t) => t.id === themeId)
+          if (preset) {
+            // 找到预设主题，复制一份作为编辑基础（生成新 ID，标记为自定义）
+            targetTheme = copyTheme(preset)
+            targetTheme.id = 'user_theme_' + Date.now()
+            targetTheme.name = ''
+            targetTheme.isCustom = true
+          }
+        }
       }
       if (!targetTheme) {
         targetTheme = createNewTheme()
@@ -172,12 +270,21 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         // 同步到 extInfo，确保保存时 origin/current 格式一致，避免误删图片文件
         targetTheme.config.extInfo['bg-image'] = pUri
         targetTheme.config.extInfo['bg-image-landscape'] = lUri
-        setOriginBgs({ portrait: pUri, landscape: lUri })
-        setPreviewUris({ portrait: pUri, landscape: lUri })
+        setOriginBgs((prev) => ({ ...prev, light: { portrait: pUri, landscape: lUri } }))
+        setPreviewUris((prev) => ({ ...prev, light: { portrait: pUri, landscape: lUri } }))
+
+        // 处理暗色变体的背景图
+        if (targetTheme.darkConfig) {
+          const dPUri = toFullUri(targetTheme.darkConfig.extInfo['bg-image'])
+          const dLUri = toFullUri(targetTheme.darkConfig.extInfo['bg-image-landscape'])
+          targetTheme.darkConfig.extInfo['bg-image'] = dPUri
+          targetTheme.darkConfig.extInfo['bg-image-landscape'] = dLUri
+          setOriginBgs((prev) => ({ ...prev, dark: { portrait: dPUri, landscape: dLUri } }))
+          setPreviewUris((prev) => ({ ...prev, dark: { portrait: dPUri, landscape: dLUri } }))
+        }
       }
       setEditingTheme(targetTheme)
       setThemeName(targetTheme.name)
-      setIsDark(targetTheme.isDark)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -187,36 +294,38 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        newTheme.config.themeColors = createThemeColors(color, fontColor, dark)
+        const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
+        target.themeColors = createThemeColors(color, fontColor, dark)
         return newTheme
       })
     },
-    []
+    [editMode]
   )
 
   const handleColorEdit = useCallback(
     async (itemKey: string) => {
       if (!editingTheme) return
+      const activeConfig = getActiveConfig(editingTheme)
       let currentColor = '#ffffff'
       let title = t(itemKey as any) || '颜色'
 
       if (itemKey === 'primary') {
-        currentColor = rgbToHex(editingTheme.config.themeColors['c-primary'])
+        currentColor = rgbToHex(activeConfig.themeColors['c-primary'])
         title = t('theme_edit_modal__primary')
       } else if (itemKey === 'font') {
-        currentColor = rgbToHex(editingTheme.config.themeColors['c-1000'])
+        currentColor = rgbToHex(activeConfig.themeColors['c-1000'])
         title = t('theme_edit_modal__font')
       } else if (itemKey === 'appBg') {
-        currentColor = rgbToHex(resolveColor(editingTheme.config.extInfo['c-app-background'], editingTheme))
+        currentColor = rgbToHex(resolveColor(activeConfig.extInfo['c-app-background'], activeThemeForColor(editingTheme)))
         title = t('theme_edit_modal__app_bg')
       } else if (itemKey === 'mainBg') {
-        currentColor = rgbToHex(resolveColor(editingTheme.config.extInfo['c-main-background'], editingTheme))
+        currentColor = rgbToHex(resolveColor(activeConfig.extInfo['c-main-background'], activeThemeForColor(editingTheme)))
         title = t('theme_edit_modal__main_bg')
       } else if (itemKey === 'badgePrimary') {
-        currentColor = rgbToHex(resolveColor(editingTheme.config.extInfo['c-badge-primary'], editingTheme))
+        currentColor = rgbToHex(resolveColor(activeConfig.extInfo['c-badge-primary'], activeThemeForColor(editingTheme)))
         title = t('theme_edit_modal__badge_primary')
       } else if (itemKey === 'badgeSecondary') {
-        currentColor = rgbToHex(editingTheme.config.extInfo['c-badge-secondary'])
+        currentColor = rgbToHex(activeConfig.extInfo['c-badge-secondary'])
         title = t('theme_edit_modal__badge_secondary')
       }
 
@@ -226,70 +335,89 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
+        const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
 
         if (itemKey === 'primary') {
-          newTheme.config.themeColors = createThemeColors(
+          target.themeColors = createThemeColors(
             newColor,
-            newTheme.config.themeColors['c-1000'],
-            newTheme.isDark
+            target.themeColors['c-1000'],
+            editMode === 'dark'
           )
         } else if (itemKey === 'font') {
-          newTheme.config.themeColors = createThemeColors(
-            newTheme.config.themeColors['c-primary'],
+          target.themeColors = createThemeColors(
+            target.themeColors['c-primary'],
             newColor,
-            newTheme.isDark
+            editMode === 'dark'
           )
         } else if (itemKey === 'appBg') {
-          newTheme.config.extInfo['c-app-background'] = newColor
+          target.extInfo['c-app-background'] = newColor
         } else if (itemKey === 'mainBg') {
-          newTheme.config.extInfo['c-main-background'] = newColor
+          target.extInfo['c-main-background'] = newColor
         } else if (itemKey === 'badgePrimary') {
-          newTheme.config.extInfo['c-badge-primary'] = newColor
+          target.extInfo['c-badge-primary'] = newColor
         } else if (itemKey === 'badgeSecondary') {
-          newTheme.config.extInfo['c-badge-secondary'] = newColor
+          target.extInfo['c-badge-secondary'] = newColor
         }
 
         return newTheme
       })
     },
-    [editingTheme, t]
+    [editingTheme, t, editMode, getActiveConfig, activeThemeForColor]
   )
 
   const getColorDisplay = useCallback(
     (itemKey: string): string => {
       if (!editingTheme) return '#ffffff'
-      if (itemKey === 'primary') return rgbToHex(editingTheme.config.themeColors['c-primary'])
-      if (itemKey === 'font') return rgbToHex(editingTheme.config.themeColors['c-1000'])
+      const activeConfig = getActiveConfig(editingTheme)
+      const colorTheme = activeThemeForColor(editingTheme)
+      if (itemKey === 'primary') return rgbToHex(activeConfig.themeColors['c-primary'])
+      if (itemKey === 'font') return rgbToHex(activeConfig.themeColors['c-1000'])
       if (itemKey === 'appBg')
-        return rgbToHex(resolveColor(editingTheme.config.extInfo['c-app-background'], editingTheme))
+        return rgbToHex(resolveColor(activeConfig.extInfo['c-app-background'], colorTheme))
       if (itemKey === 'mainBg')
-        return rgbToHex(resolveColor(editingTheme.config.extInfo['c-main-background'], editingTheme))
+        return rgbToHex(resolveColor(activeConfig.extInfo['c-main-background'], colorTheme))
       if (itemKey === 'badgePrimary')
-        return rgbToHex(resolveColor(editingTheme.config.extInfo['c-badge-primary'], editingTheme))
+        return rgbToHex(resolveColor(activeConfig.extInfo['c-badge-primary'], colorTheme))
       if (itemKey === 'badgeSecondary')
-        return rgbToHex(editingTheme.config.extInfo['c-badge-secondary'])
+        return rgbToHex(activeConfig.extInfo['c-badge-secondary'])
       return '#ffffff'
     },
-    [editingTheme]
+    [editingTheme, getActiveConfig, activeThemeForColor]
   )
 
-  const handleDarkChange = useCallback(
-    (val: boolean) => {
-      setIsDark(val)
-      setEditingTheme((prev) => {
-        if (!prev) return prev
-        const newTheme = copyTheme(prev)
-        newTheme.isDark = val
-        newTheme.config.themeColors = createThemeColors(
-          newTheme.config.themeColors['c-primary'],
-          newTheme.config.themeColors['c-1000'],
-          val
-        )
-        return newTheme
-      })
-    },
-    []
-  )
+  // 加载预设模板作为编辑主题的基础
+  // 用户可以查看所有预设主题的默认参数，但预设本身不可修改
+  const handleLoadTemplate = useCallback((templateId: string) => {
+    const source = (defaultThemes as unknown as LX.Theme[]).find((t) => t.id === templateId)
+    if (!source) return
+
+    const current = editingThemeRef.current
+    setEditingTheme((prev) => {
+      if (!prev) return prev
+      const newTheme = copyTheme(prev)
+      newTheme.id = current?.id || 'user_theme_' + Date.now()
+      newTheme.name = current?.name || ''
+      newTheme.isCustom = true
+
+      // 只替换6个颜色数值，保留用户已有的图片
+      const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || (newTheme.darkConfig = {
+        themeColors: { ...prev.config.themeColors },
+        extInfo: { ...prev.config.extInfo },
+      }))
+      // 替换颜色配置
+      target.themeColors = { ...source.config.themeColors }
+      // 替换 extInfo 中的非图片字段
+      target.extInfo['c-app-background'] = source.config.extInfo['c-app-background']
+      target.extInfo['c-main-background'] = source.config.extInfo['c-main-background']
+      target.extInfo['c-badge-primary'] = source.config.extInfo['c-badge-primary']
+      target.extInfo['c-badge-secondary'] = source.config.extInfo['c-badge-secondary']
+      target.extInfo['c-liked'] = source.config.extInfo['c-liked'] || target.extInfo['c-liked']
+      // bg-image 和 bg-image-landscape 保持不变（保留用户图片）
+      return newTheme
+    })
+    if (!current?.name) setThemeName('')
+    setShowTemplatePicker(false)
+  }, [editMode])
 
   const handleSelectBgImage = useCallback((orient: BgOrient) => {
     fileSelectRef.current?.show(
@@ -308,19 +436,19 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           const fileName = `${currentTheme.id}_${orient}_${Date.now()}.${extension}`
           const newPath = `${THEME_BG_DIR}/${fileName}`
           await copyFile(path, newPath)
-          const oldTempPath = tempPathsRef.current[orient]
+          const oldTempPath = tempPathsRef.current[editMode][orient]
           if (oldTempPath) {
             void unlink(oldTempPath).catch(() => {})
           }
-          setTempPaths((prev) => ({ ...prev, [orient]: newPath }))
+          setTempPaths((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: newPath } }))
           const previewUri = `file://${newPath}`
-          setPreviewUris((prev) => ({ ...prev, [orient]: previewUri }))
-          console.log('[ThemeEditor] Selected bg image:', { orient, path, newPath, previewUri })
+          setPreviewUris((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: previewUri } }))
           setEditingTheme((prev) => {
             if (!prev) return prev
             const newTheme = copyTheme(prev)
+            const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
             // 与 CustomBg 一致：直接存完整 file:// URI，避免后续路径拼接出错
-            newTheme.config.extInfo[BG_FIELD[orient]] = previewUri
+            target.extInfo[BG_FIELD[orient]] = previewUri
             return newTheme
           })
         } catch (error: any) {
@@ -329,22 +457,23 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         }
       }
     )
-  }, [t])
+  }, [t, editMode])
 
   const handleRemoveBgImage = useCallback((orient: BgOrient) => {
-    const oldTempPath = tempPathsRef.current[orient]
+    const oldTempPath = tempPathsRef.current[editMode][orient]
     if (oldTempPath) {
       void unlink(oldTempPath).catch(() => {})
-      setTempPaths((prev) => ({ ...prev, [orient]: '' }))
+      setTempPaths((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: '' } }))
     }
-    setPreviewUris((prev) => ({ ...prev, [orient]: '' }))
+    setPreviewUris((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: '' } }))
     setEditingTheme((prev) => {
       if (!prev) return prev
       const newTheme = copyTheme(prev)
-      newTheme.config.extInfo[BG_FIELD[orient]] = ''
+      const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
+      target.extInfo[BG_FIELD[orient]] = ''
       return newTheme
     })
-  }, [])
+  }, [editMode])
 
   const handleSave = useCallback(async () => {
     if (!editingTheme) return
@@ -355,13 +484,17 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     const savedTheme = copyTheme(editingTheme)
     savedTheme.name = themeName.trim().substring(0, 20)
     await saveTheme(savedTheme)
-    // 删除已更换/移除的旧背景图文件（竖屏+横屏）
-    ;(['portrait', 'landscape'] as BgOrient[]).forEach((orient) => {
-      const origin = originBgs[orient]
-      const current = (savedTheme.config.extInfo[BG_FIELD[orient]] as string) || ''
-      if (origin && current !== origin) {
-        void unlink(origin.replace(/^file:\/\//, '')).catch(() => {})
-      }
+    // 删除已更换/移除的旧背景图文件（亮色+暗色各自的竖屏+横屏）
+    ;(['light', 'dark'] as const).forEach((mode) => {
+      ;(['portrait', 'landscape'] as BgOrient[]).forEach((orient) => {
+        const origin = originBgs[mode][orient]
+        const config = mode === 'light' ? savedTheme.config : savedTheme.darkConfig
+        if (!config) return
+        const current = (config.extInfo[BG_FIELD[orient]] as string) || ''
+        if (origin && current !== origin) {
+          void unlink(origin.replace(/^file:\/\//, '')).catch(() => {})
+        }
+      })
     })
     toast(t('theme_edit_modal__save_success'))
     // 如果编辑的是当前正在使用的主题，保存后立即重新加载并应用
@@ -380,26 +513,38 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     const newTheme = copyTheme(editingTheme)
     newTheme.id = 'user_theme_' + Date.now()
     newTheme.name = themeName.trim().substring(0, 20)
-    // 复制竖屏+横屏临时图到新主题专属文件
-    for (const orient of ['portrait', 'landscape'] as BgOrient[]) {
-      const tmp = tempPaths[orient]
-      if (tmp) {
-        const extension = tmp.split('.').pop() || 'jpg'
+    // 迁移全部 4 张图（亮色/暗色 × 竖屏/横屏）到新主题专属文件，
+    // 避免新主题继续借用旧主题的图片文件（旧主题被删后引用会变成死链导致导出丢失）
+    for (const mode of ['light', 'dark'] as const) {
+      const target = mode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
+      for (const orient of ['portrait', 'landscape'] as BgOrient[]) {
+        const tmp = tempPaths[mode]?.[orient]
+        const srcUri = tmp || (target.extInfo[BG_FIELD[orient]] as string) || ''
+        if (!srcUri || srcUri.startsWith('http')) continue
+        const srcPath = srcUri.startsWith('file://') ? srcUri.slice(7) : srcUri
+        const extension = (srcUri.split('.').pop() || 'jpg').split('?')[0]
         const newFileName = `${newTheme.id}_${orient}_${Date.now()}.${extension}`
         const newPath = `${THEME_BG_DIR}/${newFileName}`
-        await copyFile(tmp, newPath)
-        newTheme.config.extInfo[BG_FIELD[orient]] = `file://${newPath}`
+        try {
+          await copyFile(srcPath, newPath)
+          target.extInfo[BG_FIELD[orient]] = `file://${newPath}`
+        } catch {
+          // 源文件不存在（如旧主题图片已丢失）：清空引用，杜绝写入死链
+          target.extInfo[BG_FIELD[orient]] = ''
+        }
       }
     }
     await saveTheme(newTheme)
     toast(t('theme_edit_modal__save_success'))
     void pop(componentId)
-  }, [editingTheme, themeName, tempPaths, t, componentId])
+  }, [editingTheme, themeName, tempPaths, editMode, t, componentId])
 
   const handleBack = useCallback(() => {
-    // 丢弃未保存的临时图（竖屏+横屏）
-    ;(['portrait', 'landscape'] as BgOrient[]).forEach((orient) => {
-      if (tempPaths[orient]) void unlink(tempPaths[orient]).catch(() => {})
+    // 丢弃未保存的临时图（亮色+暗色各自的竖屏+横屏）
+    ;(['light', 'dark'] as const).forEach((mode) => {
+      ;(['portrait', 'landscape'] as BgOrient[]).forEach((orient) => {
+        if (tempPaths[mode][orient]) void unlink(tempPaths[mode][orient]).catch(() => {})
+      })
     })
     void pop(componentId)
   }, [tempPaths, componentId])
@@ -412,10 +557,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
 
   if (!editingTheme) {
     return (
-      <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
+      <View style={[styles.container, { backgroundColor: '#ffffff' }]}>
         <View style={{ height: statusBarHeight }} />
         <View style={styles.loadingContainer}>
-          <Text color={theme['c-font']}>Loading...</Text>
+          <Text color="#212121">Loading...</Text>
         </View>
       </View>
     )
@@ -425,26 +570,50 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const badgeItems = COLOR_ITEMS.filter((item) => item.group === 'badge')
 
   return (
-    <SwipeBackView onBack={handleBack} style={[{ backgroundColor: theme['c-content-background'] }]}>
+    <SwipeBackView onBack={handleBack} style={[{ backgroundColor: '#ffffff' }]}>
       <View style={{ height: statusBarHeight }} />
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme['c-divider'] }]}>
+      {/* Header — 外壳固定亮色，不随编辑主题变化 */}
+      <View style={[styles.header, { borderBottomColor: '#e0e0e0' }]}>
         <TouchableOpacity onPress={handleBack} style={styles.headerBtn}>
-          <Icon name="chevron-left" size={20} color={theme['c-font']} />
+          <Icon name="chevron-left" size={20} color="#212121" />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme['c-font'] }]} numberOfLines={1}>
+        <Text style={[styles.headerTitle, { color: '#212121' }]} numberOfLines={1}>
           {themeId ? t('theme_edit_modal__title_edit') : t('theme_edit_modal__title_add')}
         </Text>
-        {/* 移除主题按钮已删除（长按主题列表项即可删除） */}
-        <View style={styles.headerRight} />
+        {/* 亮色/暗色切换 */}
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity
+            onPress={() => setEditMode('light')}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 4,
+              backgroundColor: editMode === 'light' ? '#4daf7c' : 'transparent',
+              marginRight: 4,
+            }}
+          >
+            <Text size={13} color={editMode === 'light' ? '#fff' : '#212121'}>亮色</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setEditMode('dark')}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 4,
+              backgroundColor: editMode === 'dark' ? '#333' : 'transparent',
+            }}
+          >
+            <Text size={13} color={editMode === 'dark' ? '#fff' : '#212121'}>暗色</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={styles.scrollView} keyboardShouldPersistTaps="handled">
-        {/* 预览区 - 背景图片选择（竖屏 + 横屏） + 徽章预览 */}
+        {/* 预览区 — 使用 editingTheme 颜色实时预览 */}
         <View style={[styles.previewSection, { backgroundColor: getColorDisplay('mainBg') }]}>
           <View style={styles.previewRow}>
             {(['portrait', 'landscape'] as BgOrient[]).map((orient) => {
-              const uri = previewUris[orient]
+              const uri = previewUris[editMode][orient]
               return (
                 <View key={orient} style={styles.previewCol}>
                   <Text style={[styles.previewLabel, { color: getColorDisplay('font') }]}>
@@ -459,8 +628,18 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                       },
                     ]}
                     activeOpacity={0.7}
-                    onPress={() => handleSelectBgImage(orient)}
-                    onLongPress={uri ? () => handleRemoveBgImage(orient) : undefined}
+                    onPress={() => {
+                      // 若刚触发过长按删除，本次 onPress（松手时）直接吞掉，不打开文件选择器
+                      if (longPressedRef.current) {
+                        longPressedRef.current = false
+                        return
+                      }
+                      handleSelectBgImage(orient)
+                    }}
+                    onLongPress={uri ? () => {
+                      longPressedRef.current = true
+                      handleRemoveBgImage(orient)
+                    } : undefined}
                   >
                     {uri ? (
                       <>
@@ -468,8 +647,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                           source={{ uri }}
                           style={styles.previewBgImage}
                           resizeMode="cover"
-                          onLoad={() => console.log('[ThemeEditor] Preview loaded:', orient, uri)}
-                          onError={(e) => console.error('[ThemeEditor] Preview error:', orient, e.nativeEvent, uri)}
                         />
                         <View style={styles.previewEditOverlay}>
                           <Text color="#fff" size={13} style={styles.previewEditText}>
@@ -481,6 +658,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                       <View style={styles.previewEmpty}>
                         <Text size={36} color={getColorDisplay('primary')}>
                           {'+'}
+                        </Text>
+                        <Text size={12} color={getColorDisplay('primary')} style={{ marginTop: 4 }}>
+                          {t('theme_edit_modal__bg_image_change')}
                         </Text>
                       </View>
                     )}
@@ -515,46 +695,33 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           </View>
         </View>
 
-        {/* 设置区 */}
+        {/* 设置区 — 外壳固定亮色 */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: getColorDisplay('font') }]}>
+          <Text style={[styles.sectionTitle, { color: '#212121' }]}>
             {t('theme_edit_modal__settings')}
           </Text>
 
           {/* 主题名称 */}
           <View style={styles.inputRow}>
-            <Text style={[styles.inputLabel, { color: getColorDisplay('font') }]}>
+            <Text style={[styles.inputLabel, { color: '#212121' }]}>
               {t('theme_selector_modal__theme_name')}
             </Text>
             <TextInput
-              style={[styles.textInput, { color: getColorDisplay('font'), backgroundColor: getColorDisplay('mainBg') }]}
+              style={[styles.textInput, { color: '#212121', backgroundColor: '#f5f5f5' }]}
               value={themeName}
               onChangeText={setThemeName}
               placeholder={t('theme_selector_modal__theme_name')}
-              placeholderTextColor={theme['c-font-label']}
+              placeholderTextColor="#999999"
               maxLength={20}
               autoCapitalize="none"
               autoCorrect={false}
             />
           </View>
-
-          {/* 暗色主题开关 */}
-          <View style={styles.switchRow}>
-            <Text style={[styles.switchLabel, { color: getColorDisplay('font') }]}>
-              {t('theme_edit_modal__dark')}
-            </Text>
-            <Switch
-              value={isDark}
-              onValueChange={handleDarkChange}
-              trackColor={{ false: '#767577', true: getColorDisplay('primary') }}
-              thumbColor={isDark ? '#fff' : '#f4f3f4'}
-            />
-          </View>
         </View>
 
-        {/* 基础颜色组 */}
+        {/* 基础颜色组 — 外壳固定亮色，色块用 editingTheme 颜色 */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: getColorDisplay('font') }]}>
+          <Text style={[styles.sectionTitle, { color: '#212121' }]}>
             {t('theme_edit_modal__base_color')}
           </Text>
           <View style={styles.colorGrid}>
@@ -564,7 +731,8 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                 label={t(item.labelKey as any)}
                 color={getColorDisplay(item.key)}
                 onPress={() => handleColorEdit(item.key)}
-                theme={theme}
+                textColor="#212121"
+                borderColor="#e0e0e0"
               />
             ))}
           </View>
@@ -572,7 +740,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
 
         {/* 徽章颜色组 */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: getColorDisplay('font') }]}>
+          <Text style={[styles.sectionTitle, { color: '#212121' }]}>
             {t('theme_edit_modal__badge')}
           </Text>
           <View style={styles.colorGrid}>
@@ -582,20 +750,27 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                 label={t(item.labelKey as any)}
                 color={getColorDisplay(item.key)}
                 onPress={() => handleColorEdit(item.key)}
-                theme={theme}
+                textColor="#212121"
+                borderColor="#e0e0e0"
               />
             ))}
           </View>
         </View>
 
-        {/* 操作按钮 */}
+        {/* 操作按钮 — 保存按钮用 editingTheme 主色，另存为按钮固定亮色边框 */}
         <View style={styles.actionBtns}>
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: '#ffffff', borderColor: '#cccccc' }]}
+            onPress={() => setShowTemplatePicker(true)}
+          >
+            <Text color="#212121">选择模板</Text>
+          </TouchableOpacity>
           {themeId ? (
             <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: getColorDisplay('mainBg'), borderColor: getColorDisplay('primary') }]}
+              style={[styles.actionBtn, { backgroundColor: '#ffffff', borderColor: getColorDisplay('primary') }]}
               onPress={handleSaveNew}
             >
-              <Text color={getColorDisplay('font')}>{t('theme_edit_modal__save_new')}</Text>
+              <Text color={getColorDisplay('primary')}>{t('theme_edit_modal__save_new')}</Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
@@ -607,6 +782,15 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         </View>
       </ScrollView>
       <FileSelect ref={fileSelectRef} />
+      {/* 预设模板选择器 */}
+      {showTemplatePicker ? (
+        <TemplatePicker
+          themes={defaultThemes as unknown as LX.Theme[]}
+          onSelect={handleLoadTemplate}
+          onClose={() => setShowTemplatePicker(false)}
+          currentThemeId={editingTheme?.id}
+        />
+      ) : null}
     </SwipeBackView>
   )
 })
@@ -616,23 +800,25 @@ const ColorItem = memo(
     label,
     color,
     onPress,
-    theme,
+    textColor,
+    borderColor,
   }: {
     label: string
     color: string
     onPress: () => void
-    theme: LX.ActiveTheme
+    textColor: string
+    borderColor: string
   }) => {
     return (
       <TouchableOpacity style={styles.colorItem} onPress={onPress} activeOpacity={0.7}>
         <View
           style={[
             styles.colorSwatch,
-            { backgroundColor: color, borderColor: theme['c-primary-light-100-alpha-300'] },
+            { backgroundColor: color, borderColor: borderColor },
           ]}
         />
         <Text
-          style={[styles.colorLabel, { color: theme['c-font'] }]}
+          style={[styles.colorLabel, { color: textColor }]}
           numberOfLines={2}
           allowFontScaling={false}
         >
@@ -642,6 +828,142 @@ const ColorItem = memo(
     )
   }
 )
+
+// 预设模板选择器 — 展示所有预设主题，用户可以查看参数并加载为编辑基础
+// 预设主题本身是只读的，不能修改
+interface TemplatePickerProps {
+  themes: LX.Theme[]
+  onSelect: (templateId: string) => void
+  onClose: () => void
+  currentThemeId?: string
+}
+
+const TemplatePicker = memo(({ themes, onSelect, onClose, currentThemeId }: TemplatePickerProps) => {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedTheme = themes.find((t) => t.id === selectedId) || null
+
+  return (
+    <View style={templateStyles.overlay}>
+      <View style={templateStyles.modal}>
+        {/* 标题栏 */}
+        <View style={templateStyles.header}>
+          <TouchableOpacity onPress={onClose} style={templateStyles.closeBtn}>
+            <Icon name="chevron-left" size={20} color="#212121" />
+          </TouchableOpacity>
+          <Text style={templateStyles.title} color="#212121">选择预设模板</Text>
+          <View style={templateStyles.headerRight} />
+        </View>
+
+        {/* 单列模板列表 */}
+        <ScrollView style={templateStyles.list} keyboardShouldPersistTaps="handled">
+          <View style={templateStyles.grid}>
+            {themes.map((theme) => {
+              const isDark = theme.isDark
+              const bgColor = isDark ? '#131313' : '#ffffff'
+              const textColor = isDark ? '#e5e5e5' : '#212121'
+              const primaryColor = rgbToHex(theme.config.themeColors['c-primary'])
+              const fontColor = rgbToHex(theme.config.themeColors['c-1000'])
+              const isSelected = selectedId === theme.id
+              const isCurrent = currentThemeId === theme.id
+              const expanded = selectedId === theme.id
+              return (
+                <View key={theme.id} style={templateStyles.cardWrapper}>
+                  <TouchableOpacity
+                    style={[
+                      templateStyles.card,
+                      {
+                        backgroundColor: bgColor,
+                        borderColor: isSelected ? primaryColor : isCurrent ? '#4daf7c' : '#e0e0e0',
+                        borderWidth: isSelected || isCurrent ? 2 : 1,
+                      },
+                    ]}
+                    onPress={() => setSelectedId(expanded ? null : theme.id)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={templateStyles.cardRow}>
+                      <View style={templateStyles.cardPreview}>
+                        <View style={[templateStyles.colorDot, { backgroundColor: primaryColor }]} />
+                        <View style={[templateStyles.colorDot, { backgroundColor: fontColor }]} />
+                        <View style={[templateStyles.colorDot, { backgroundColor: primaryColor, opacity: 0.5 }]} />
+                      </View>
+                      <View style={templateStyles.cardInfo}>
+                        <Text style={[templateStyles.cardName, { color: textColor }]} numberOfLines={1}>
+                          {theme.name}
+                        </Text>
+                        <View style={templateStyles.cardTagRow}>
+                          {isDark ? (
+                            <Text style={[templateStyles.cardTag, { color: textColor, backgroundColor: 'rgba(255,255,255,0.1)' }]}>
+                              暗色
+                            </Text>
+                          ) : (
+                            <Text style={[templateStyles.cardTag, { color: textColor, backgroundColor: 'rgba(0,0,0,0.05)' }]}>
+                              亮色
+                            </Text>
+                          )}
+                        </View>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+
+                  {/* 展开的详情 */}
+                  {expanded ? (
+                    <View style={[templateStyles.cardDetail, { backgroundColor: isDark ? '#1a1a1a' : '#f8f8f8' }]}>
+                      <View style={templateStyles.colorList}>
+                        <View style={templateStyles.colorRow}>
+                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(theme.config.themeColors['c-primary']) }]} />
+                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>主色</Text>
+                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
+                            {rgbToHex(theme.config.themeColors['c-primary'])}
+                          </Text>
+                        </View>
+                        <View style={templateStyles.colorRow}>
+                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(theme.config.themeColors['c-1000']) }]} />
+                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>字体色</Text>
+                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
+                            {rgbToHex(theme.config.themeColors['c-1000'])}
+                          </Text>
+                        </View>
+                        <View style={templateStyles.colorRow}>
+                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(resolveColor(theme.config.extInfo['c-app-background'], theme)) }]} />
+                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>应用背景</Text>
+                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
+                            {rgbToHex(resolveColor(theme.config.extInfo['c-app-background'], theme))}
+                          </Text>
+                        </View>
+                        <View style={templateStyles.colorRow}>
+                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(resolveColor(theme.config.extInfo['c-main-background'], theme)) }]} />
+                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>内容背景</Text>
+                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
+                            {rgbToHex(resolveColor(theme.config.extInfo['c-main-background'], theme))}
+                          </Text>
+                        </View>
+                        <View style={templateStyles.colorRow}>
+                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(resolveColor(theme.config.extInfo['c-badge-primary'], theme)) }]} />
+                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>标签主色</Text>
+                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
+                            {rgbToHex(resolveColor(theme.config.extInfo['c-badge-primary'], theme))}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <TouchableOpacity
+                        style={[templateStyles.useBtn, { backgroundColor: rgbToHex(theme.config.themeColors['c-primary']) }]}
+                        onPress={() => onSelect(theme.id)}
+                        activeOpacity={0.7}
+                      >
+                        <Text color="#ffffff" style={templateStyles.useBtnText}>使用此模板</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </View>
+              )
+            })}
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  )
+})
 
 const styles = createStyle({
   container: {
@@ -791,15 +1113,6 @@ const styles = createStyle({
     paddingHorizontal: scaleSizeW(12),
     fontSize: scaleSizeW(14),
   },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: scaleSizeH(14),
-  },
-  switchLabel: {
-    fontSize: scaleSizeW(14),
-  },
   actionBtns: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -813,6 +1126,138 @@ const styles = createStyle({
     borderRadius: 4,
     alignItems: 'center',
     maxWidth: scaleSizeW(160),
+  },
+})
+
+// 预设模板选择器样式
+const templateStyles = createStyle({
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    zIndex: 1000,
+  },
+  modal: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#ffffff',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: scaleSizeH(48),
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+    paddingHorizontal: scaleSizeW(5),
+  },
+  closeBtn: {
+    width: scaleSizeH(40),
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    flex: 1,
+    fontSize: scaleSizeW(17),
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  headerRight: {
+    width: scaleSizeH(40),
+  },
+  list: {
+    flex: 1,
+  },
+  grid: {
+    padding: scaleSizeW(10),
+    gap: scaleSizeH(8),
+  },
+  cardWrapper: {
+    overflow: 'hidden',
+    borderRadius: 6,
+  },
+  card: {
+    borderRadius: 6,
+    borderWidth: 1,
+    padding: scaleSizeW(12),
+  },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scaleSizeW(10),
+  },
+  cardPreview: {
+    flexDirection: 'row',
+    gap: scaleSizeW(4),
+  },
+  cardInfo: {
+    flex: 1,
+  },
+  cardName: {
+    fontSize: scaleSizeW(14),
+    fontWeight: '500',
+    marginBottom: scaleSizeH(4),
+  },
+  cardTagRow: {
+    flexDirection: 'row',
+    gap: scaleSizeW(6),
+  },
+  colorDot: {
+    width: scaleSizeW(16),
+    height: scaleSizeW(16),
+    borderRadius: scaleSizeW(8),
+  },
+  cardTag: {
+    fontSize: scaleSizeW(11),
+    paddingHorizontal: scaleSizeW(6),
+    paddingVertical: scaleSizeH(2),
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  cardDetail: {
+    padding: scaleSizeW(12),
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  colorList: {
+    gap: scaleSizeH(10),
+    marginBottom: scaleSizeH(16),
+  },
+  colorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scaleSizeW(10),
+  },
+  colorSwatch: {
+    width: scaleSizeW(24),
+    height: scaleSizeW(24),
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  colorLabel: {
+    fontSize: scaleSizeW(13),
+    width: scaleSizeW(70),
+  },
+  colorValue: {
+    fontSize: scaleSizeW(12),
+    flex: 1,
+    fontFamily: 'monospace',
+  },
+  useBtn: {
+    paddingVertical: scaleSizeH(12),
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  useBtnText: {
+    fontSize: scaleSizeW(15),
+    fontWeight: '600',
   },
 })
 

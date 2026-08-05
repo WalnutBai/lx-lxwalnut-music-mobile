@@ -75,6 +75,41 @@ declare global {
       'common.userApiMultiSelect': boolean
 
       /**
+       * 本地音乐库：仅扫描文件夹（开启后只读自定义文件夹白名单并忽略排除配置；关闭则全盘扫描，按排除文件夹开关跳过屏蔽目录）
+       */
+      'common.localMusic.onlyScanFolders': boolean
+
+      /**
+       * 本地音乐库：自定义扫描文件夹白名单
+       */
+      'common.localMusic.scanFolders': string[]
+
+      /**
+       * 本地音乐库：屏蔽目录（扫描全程跳过）
+       */
+      'common.localMusic.blockFolders': string[]
+
+      /**
+       * 本地音乐库：时长过滤开关
+       */
+      'common.localMusic.enableDurationFilter': boolean
+
+      /**
+       * 本地音乐库：时长过滤秒数（默认 60，短于此秒数的音频不入库）
+       */
+      'common.localMusic.minDuration': number
+
+      /**
+       * 本地音乐库：使用 Android 媒体库（与自定义文件扫描双模式共存，曲库取并集）
+       */
+      'common.localMusic.useMediaStore': boolean
+
+      /**
+       * 本地音乐库：排除文件夹开关（仅全盘扫描模式生效，开启后跳过「被屏蔽的文件夹」内目录）
+       */
+      'common.localMusic.blockEnabled': boolean
+
+      /**
        * 网易云音乐 Cookie
        */
       'common.wy_cookie': string
@@ -239,6 +274,7 @@ declare global {
       /**
        * 启动软件时是否恢复上次播放进度
        */
+      'player.isCoverCircular': boolean
       'player.isSavePlayTime': boolean
 
       /**

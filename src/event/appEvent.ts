@@ -12,6 +12,7 @@ import {navigations} from "@/navigation";
 import {getDailyRecCache} from "@/utils/data.ts";
 import {toast} from "@/utils/tools.ts";
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import { isLocalMusicInfo } from '@/screens/Home/Views/LocalMusic/utils'
 
 // {
 //   // sync: {
@@ -201,6 +202,14 @@ export class AppEvent extends Event {
       return
     }
 
+    if (isLocalMusicInfo(musicInfo)) {
+      if (commonState.navActiveId !== 'nav_local_music') setNavActiveId('nav_local_music')
+      setTimeout(() => {
+        this.emit('jumpLocalPosition')
+      }, 200)
+      return
+    }
+
     if (!listId || !musicInfo) {
       if (commonState.navActiveId === 'nav_love') {
         this.emit('jumpListPosition')
@@ -355,6 +364,10 @@ export class AppEvent extends Event {
 
   jumpOneDrivePosition() {
     this.emit('jumpOneDrivePosition')
+  }
+
+  jumpLocalPosition() {
+    this.emit('jumpLocalPosition')
   }
 
   showPlaylist() {

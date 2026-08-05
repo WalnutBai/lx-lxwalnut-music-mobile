@@ -305,6 +305,22 @@ declare global {
           'c-badge-secondary': string
         }
       }
+      // 暗色变体配置（可选）：当系统暗色模式激活时使用此配置
+      darkConfig?: {
+        themeColors: ThemeColors
+        extInfo: {
+          'c-app-background': string
+          'c-main-background': string
+          'bg-image': string
+          'bg-image-landscape': string
+          'bg-image-position': string
+          'bg-image-size': string
+
+          'c-liked'?: string
+          'c-badge-primary': string
+          'c-badge-secondary': string
+        }
+      }
     }
 
     interface ThemeInfo {

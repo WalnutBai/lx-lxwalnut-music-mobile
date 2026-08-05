@@ -40,9 +40,11 @@ const styles = createStyle({
     position: 'absolute',
     // borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'lightgray',
-    borderRadius: 2,
+    // 圆角矩形（用户 2026-08-04 要求：全软件「更多/长按」菜单统一圆角）
+    borderRadius: 10,
     backgroundColor: 'white',
     elevation: 3,
+    overflow: 'hidden',
   },
   menuItem: {
     paddingLeft: 10,

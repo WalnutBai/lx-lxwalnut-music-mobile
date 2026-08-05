@@ -8,6 +8,7 @@ import { pushPlaylist } from '@/core/xiaomusic/xiaomiPlaylistService'
 import { getListMusics } from '@/core/list'
 import listState from '@/store/list/state'
 import { toast } from '@/utils/tools'
+import { LIST_IDS } from '@/config/constant'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -98,10 +99,20 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
 
     const buildMenu = async() => {
       const musicInfo = selectInfo.musicInfo
+      const isTempList = selectInfo.listId === LIST_IDS.TEMP
       const menu: Menus[number][] = []
 
+      if (isTempList) {
+        // 临时列表：仅保留"稍后播放"、"分享歌曲"、"移除"
+        if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
+        if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
+        menu.push({ action: 'remove', label: t('delete') })
+        setMenus(menu)
+        return
+      }
+
       if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
-      menu.push({ action: 'download', label: t('download') })
+      if (musicInfo.source != 'local') menu.push({ action: 'download', label: t('download') })
       menu.push({ action: 'add', label: t('add_to') })
       if (xiaomiCookie) menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') })
       menu.push({ action: 'move', label: t('move_to') })

@@ -32,6 +32,7 @@ export interface ListMenuProps {
   onPushToXiaomi?: (selectInfo: SelectInfo) => void
   listId?: string
   isCreator?: boolean
+  isTempList?: boolean
 }
 export interface ListMenuType {
   show: (selectInfo: SelectInfo, position: Position) => void
@@ -71,7 +72,16 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   }))
 
   const menus = useMemo(() => {
+    const isTempList = props.isTempList
     const menu = []
+    if (isTempList) {
+      // 临时列表：仅保留"稍后播放"、"分享歌曲"、"移除"
+      if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') });
+      if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') });
+      menu.push({ action: 'remove', label: t('delete') });
+      return menu;
+    }
+
     if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') });
     menu.push({ action: 'download', label: t('download') });
     // if (menuSetting.addTo) menu.push({ action: 'add', label: t('add_to') });

@@ -28,6 +28,7 @@ import TXPlaylist from '../Views/TxPlaylist'
 import KgPlaylist from '../Views/KgPlaylist'
 import KgDailyRec from '../Views/KgDailyRec'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
+import LocalMusic from '../Views/LocalMusic'
 
 const hideKeys = ['list.isShowAlbumName', 'list.isShowInterval'] as Readonly<
   Array<keyof LX.AppSetting>
@@ -597,6 +598,33 @@ const XiaoaiSpeakerPage = () => {
   return visible ? component : null
 }
 
+const LocalMusicPage = () => {
+  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_local_music')
+  const component = useMemo(() => <LocalMusic />, [])
+  useEffect(() => {
+    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
+      if (id == 'nav_local_music') {
+        requestAnimationFrame(() => {
+          setVisible(true)
+        })
+      }
+    }
+    const handleHide = () => {
+      setVisible(false)
+    }
+    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
+    global.state_event.on('themeUpdated', handleHide)
+    global.state_event.on('languageChanged', handleHide)
+    return () => {
+      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
+      global.state_event.off('themeUpdated', handleHide)
+      global.state_event.off('languageChanged', handleHide)
+    }
+  }, [])
+
+  return visible ? component : null
+}
+
 const SettingPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_setting')
   const component = useMemo(() => <Setting />, [])
@@ -749,6 +777,7 @@ const Main = () => {
       nav_kg_playlist: <KgPlaylistPage />,
       nav_kg_daily_rec: <KgDailyRecPage />,
       nav_xiaoai: <XiaoaiSpeakerPage />,
+      nav_local_music: <LocalMusicPage />,
       nav_setting: <SettingPage />,
     };
 

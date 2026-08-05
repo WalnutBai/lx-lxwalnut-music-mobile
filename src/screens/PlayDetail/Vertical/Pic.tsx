@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import { View, Animated, Easing, TouchableWithoutFeedback, Platform } from 'react-native';
-import { useIsPlay, usePlayMusicInfo } from '@/store/player/hook';
+import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook';
 import { useWindowSize } from '@/utils/hooks';
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant';
 import { HEADER_HEIGHT } from './components/Header';
@@ -17,6 +17,10 @@ import settingState from '@/store/setting/state';
 
 export default memo(({ componentId, maxCoverHeight }: { componentId: string, maxCoverHeight?: number }) => {
   const musicInfo = usePlayMusicInfo();
+  // 封面与底部播放器同数据源：state.musicInfo.pic 由 getPicPath 实时提取（本地歌曲走 readPic(filePath)），
+  // 对本地歌曲有效且无需依赖扫描时存的死 picUrl。注意 usePlayMusicInfo 返回的是 playMusicInfo，
+  // 本身没有 pic 字段，必须用 usePlayerMusicInfo（state.musicInfo）拿实时封面。
+  const playerMusicInfo = usePlayerMusicInfo();
   const { width: winWidth, height: winHeight } = useWindowSize();
   const statusBarHeight = useStatusbarHeight();
   const isPlay = useIsPlay();
@@ -242,7 +246,9 @@ export default memo(({ componentId, maxCoverHeight }: { componentId: string, max
             needsOffscreenAlphaCompositing={shouldForceLayerComposition}
           >
             <Image
-              url={(musicInfo.musicInfo as LX.Music.MusicInfo)?.meta?.picUrl}
+              // 与底部播放器同数据源：state.musicInfo.pic 由 getPicPath 实时提取（本地歌曲走 readPic(filePath)），
+              // 不用扫描时存的 meta.picUrl（可能为空或指向已失效的 local-media-covers 缓存）
+              url={playerMusicInfo.pic}
               nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
               style={imageStyle}
             />

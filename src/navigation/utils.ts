@@ -273,8 +273,6 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
 }
 
 export const showColorPickerModal = (initialColor: string, title: string, defaultColor?: string): Promise<string | null> => {
-  const theme = themeState.theme
-
   return new Promise((resolve) => {
     let resolved = false
     const handleResult = (color: string | null) => {
@@ -303,11 +301,11 @@ export const showColorPickerModal = (initialColor: string, title: string, defaul
           statusBar: {
             drawBehind: true,
             visible: true,
-            style: getStatusBarStyle(theme.isDark),
+            style: 'dark',
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            backgroundColor: theme['c-content-background'],
+            backgroundColor: '#ffffff',
           },
         },
       },

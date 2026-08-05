@@ -183,7 +183,7 @@ export default memo(() => {
   const exportThemeIdRef = useRef<string>('')
   const activeThemeId = useSettingValue('theme.id')
 
-  // 当前选中的用户主题（编辑/导出/删除按钮操作对象）
+  // 当前选中的自定义主题（编辑/导出/删除按钮操作对象）
   const activeUserTheme = useMemo(
     () => themeInfo.userThemes.find(t => t.id === activeThemeId),
     [themeInfo.userThemes, activeThemeId]
@@ -230,7 +230,7 @@ export default memo(() => {
     }
   }, [themeInfo.userThemes.length, t])
 
-  // 编辑主题 — 操作当前选中的用户主题
+  // 编辑主题 — 仅操作自定义主题
   const handleEditTheme = useCallback(() => {
     if (!activeUserTheme) {
       toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
@@ -273,6 +273,7 @@ export default memo(() => {
 
   // 删除主题 — 瞬间移除，切换到默认主题
   const handleDeleteTheme = useCallback(async () => {
+    console.log('[Theme Remove] 删除按钮点击, activeUserTheme =', activeUserTheme?.id)
     if (!activeUserTheme) {
       toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
       return
@@ -282,7 +283,9 @@ export default memo(() => {
     if (settingState.setting['theme.id'] === themeId) {
       setTheme('green')
     }
+    console.log('[Theme Remove] 即将调用 removeTheme, themeId =', themeId)
     await removeTheme(themeId)
+    console.log('[Theme Remove] removeTheme 已返回')
     refreshThemes()
     toast(t('theme_edit_modal__remove_success'))
   }, [activeUserTheme, t, refreshThemes])
@@ -310,12 +313,19 @@ export default memo(() => {
   return (
     <SubTitle title={t('setting_basic_theme')}>
       <View style={styles.list}>
-        {themeInfo.themes.map(({ id, config }) => {
+        {themeInfo.themes.map(({ id, config, darkConfig }) => {
+          // 缩略图优先级：亮色竖屏 → 亮色横屏 → 暗色竖屏 → 暗色横屏
+          const bgImageKey =
+            config.extInfo['bg-image'] ||
+            config.extInfo['bg-image-landscape'] ||
+            (darkConfig?.extInfo['bg-image'] as string | undefined) ||
+            (darkConfig?.extInfo['bg-image-landscape'] as string | undefined)
+          const presetImage = bgImageKey ? BG_IMAGES[bgImageKey as keyof typeof BG_IMAGES] : undefined
           return (
             <ThemeItem
               key={id}
               color={config.themeColors['c-theme']}
-              image={config.extInfo['bg-image'] ? BG_IMAGES[config.extInfo['bg-image'] as keyof typeof BG_IMAGES] : undefined}
+              image={presetImage}
               showAll={showAll}
               id={id}
               name={t(`theme_${id}` as any)}
@@ -323,9 +333,13 @@ export default memo(() => {
             />
           )
         })}
-        {themeInfo.userThemes.map(({ id, name, config }) => {
-          // 缩略图优先用竖屏背景，竖屏为空时回退横屏背景
-          const bgImage = config.extInfo['bg-image'] || config.extInfo['bg-image-landscape']
+        {themeInfo.userThemes.map(({ id, name, config, darkConfig }) => {
+          // 缩略图优先级：亮色竖屏 → 亮色横屏 → 暗色竖屏 → 暗色横屏
+          const bgImage =
+            config.extInfo['bg-image'] ||
+            config.extInfo['bg-image-landscape'] ||
+            (darkConfig?.extInfo['bg-image'] as string | undefined) ||
+            (darkConfig?.extInfo['bg-image-landscape'] as string | undefined)
           let image: ImageSourcePropType | undefined
           if (bgImage && bgImage !== 'none') {
             // bg-image 已是完整 URI（新格式）；兼容旧数据纯文件名

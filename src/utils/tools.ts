@@ -379,8 +379,23 @@ export const shareMusic = (
   downloadFileName: LX.AppSetting['download.fileName'],
   musicInfo: LX.Music.MusicInfo
 ) => {
-  const name = musicInfo.name
-  const singer = musicInfo.singer
+  // 本地文件：优先用 name/singer，为空时从文件路径提取歌名
+  let name = musicInfo.name || ''
+  let singer = musicInfo.singer || ''
+  if (musicInfo.source == 'local') {
+    if (!name && musicInfo.meta?.filePath) {
+      const filePath = musicInfo.meta.filePath
+      const fileName = filePath.substring(filePath.lastIndexOf('/') + 1)
+      const dotIdx = fileName.lastIndexOf('.')
+      name = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName
+    }
+    // 本地文件可能名含 "歌名 - 歌手"，拆分一下
+    if (!singer && name.includes(' - ')) {
+      const parts = name.split(' - ')
+      name = parts[0].trim()
+      singer = parts.slice(1).join(' - ').trim()
+    }
+  }
   const detailUrl =
     musicInfo.source == 'local'
       ? ''
@@ -391,7 +406,7 @@ export const shareMusic = (
       void shareText(
         global.i18n.t('share_card_title_music', { name }),
         global.i18n.t('share_title_music'),
-        `${musicTitle.replace(/\s/g, '')}${detailUrl ? '\n' + detailUrl : ''}`
+        `${musicTitle}${detailUrl ? '\n' + detailUrl : ''}`
       )
       break
     case 'clipboard':

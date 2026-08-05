@@ -1,0 +1,164 @@
+// 通用分类歌曲详情页（文件夹 / 专辑 / 歌手详情共用）
+// 点击任意单曲 → 自动把当前分类全部歌曲设为播放队列（无「全部播放」按钮，后台队列逻辑保留）
+// 单曲行更多菜单（复用 Menu 组件）含「文件信息 / 本地删除」
+// 系统侧滑/返回键 → 返回上一级列表（拦截并消费事件，避免触发 App 级「再按一次退出」）
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BackHandler, FlatList, View, TouchableOpacity } from 'react-native'
+import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
+import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
+import { useTheme } from '@/store/theme/hook'
+import { usePlayMusicInfo } from '@/store/player/hook'
+import { useI18n } from '@/lang'
+import { confirmDialog, toast } from '@/utils/tools'
+import LocalSongRow, { ITEM_HEIGHT } from '../components/LocalSongRow'
+import FileInfoModal, { type FileInfoModalType } from '../components/FileInfoModal'
+import { deleteLocalSongs } from '../store'
+import { playSongs } from '../utils'
+import type { LocalSong } from '../types'
+
+export default ({
+  title,
+  songs,
+  onBack,
+}: {
+  title: string
+  songs: LocalSong[]
+  onBack?: () => void
+}) => {
+  const theme = useTheme()
+  const t = useI18n()
+  const playMusicInfo = usePlayMusicInfo()
+  // 单曲更多菜单
+  const menuRef = useRef<MenuType>(null)
+  const [menuSong, setMenuSong] = useState<LocalSong | null>(null)
+
+  // 系统侧滑/返回键 → 返回上一级列表（LocalMusic 不在导航栈，不拦截会触发 App 级退出确认）
+  const onBackRef = useRef(onBack)
+  onBackRef.current = onBack
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (onBackRef.current) {
+        onBackRef.current()
+        return true
+      }
+      return false
+    })
+    return () => sub.remove()
+  }, [])
+
+  const handlePlay = useCallback(
+    (index: number) => {
+      // 点击单曲 → 自动把当前分类（本详情页）全部歌曲载入播放队列
+      void playSongs(songs, index)
+    },
+    [songs]
+  )
+
+  // 单曲更多菜单：文件信息 / 本地删除
+  const fileInfoModalRef = useRef<FileInfoModalType>(null)
+  const menus: Menus = useMemo(
+    () => [
+      { action: 'fileInfo', label: t('local_music_view_file_info') },
+      { action: 'remove', label: t('local_music_delete_local') },
+    ],
+    [t]
+  )
+  const handleShowMenu = useCallback((song: LocalSong, position: Position) => {
+    setMenuSong(song)
+    menuRef.current?.show(position)
+  }, [])
+  const handleMenuPress = useCallback(
+    (menu: { action: string }) => {
+      if (menu.action === 'fileInfo' && menuSong) {
+        fileInfoModalRef.current?.show(menuSong)
+      } else if (menu.action === 'remove' && menuSong) {
+        // 本地删除：确认后真正删除本地文件，删除成功才从曲库移除
+        void confirmDialog({
+          message: t('local_music_delete_local_confirm', { name: menuSong.name }),
+          confirmButtonText: t('local_music_delete_local_btn'),
+          cancelButtonText: t('cancel'),
+        }).then(async (ok) => {
+          if (!ok) return
+          const n = await deleteLocalSongs([menuSong.id])
+          if (n > 0) toast(t('local_music_delete_local_success'))
+          else toast(t('local_music_delete_local_failed'), 'long')
+        })
+      }
+    },
+    [menuSong, t]
+  )
+
+  const getItemLayout = useCallback(
+    (_, index: number) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }),
+    []
+  )
+
+  const renderItem = useCallback(
+    ({ item, index }: { item: LocalSong; index: number }) => (
+      <LocalSongRow
+        song={item}
+        active={playMusicInfo?.id === item.id}
+        showAlbum
+        onPress={() => handlePlay(index)}
+        onShowMenu={(position) => handleShowMenu(item, position)}
+      />
+    ),
+    [handlePlay, playMusicInfo, handleShowMenu]
+  )
+
+  const emptyComponent = useMemo(
+    () => (
+      <View style={{ alignItems: 'center', paddingTop: 60 }}>
+        <Text color={theme['c-font-label']} size={14}>
+          {t('local_music_empty_common')}
+        </Text>
+      </View>
+    ),
+    [theme, t]
+  )
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingHorizontal: 8,
+          height: 44,
+        }}
+      >
+        {onBack ? (
+          <TouchableOpacity
+            style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+            onPress={onBack}
+          >
+            <Icon name="chevron-left" color={theme['c-font']} size={20} />
+          </TouchableOpacity>
+        ) : null}
+        <Text size={16} color={theme['c-font']} numberOfLines={1} style={{ flex: 1 }}>
+          {title}
+        </Text>
+        <Text size={12} color={theme['c-font-label']} style={{ marginRight: 8 }}>
+          {t('local_music_song_count', { count: songs.length })}
+        </Text>
+      </View>
+      <FlatList
+        data={songs}
+        keyExtractor={(song) => song.id}
+        renderItem={renderItem}
+        maxToRenderPerBatch={4}
+        windowSize={8}
+        removeClippedSubviews={true}
+        initialNumToRender={12}
+        getItemLayout={getItemLayout}
+        ListEmptyComponent={emptyComponent}
+        extraData={playMusicInfo?.id}
+      />
+      {/* 单曲更多菜单 */}
+      <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} />
+      {/* 文件信息弹窗 */}
+      <FileInfoModal ref={fileInfoModalRef} />
+    </View>
+  )
+}

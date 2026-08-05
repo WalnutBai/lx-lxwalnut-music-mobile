@@ -4,7 +4,6 @@ let handler: (() => void) | null = null
 
 export function setMylistBackHandler(h: (() => void) | null) {
   handler = h
-  console.log(`[mylistBackState] handler ${h ? '已设置' : '已清除'}`)
 }
 
 export function getMylistBackHandler() {

@@ -115,6 +115,7 @@ export const NAV_MENUS = [
   { id: 'nav_songlist', icon: 'album' },
   { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_xiaoai', icon: 'svg:speaker' },
+  { id: 'nav_local_music', icon: 'album' },
   { id: 'nav_followed_artists', icon: 'svg:artist' },
   { id: 'nav_subscribed_albums', icon: 'svg:album-disc' },
   { id: 'nav_webdav', icon: 'svg:onedrive' },

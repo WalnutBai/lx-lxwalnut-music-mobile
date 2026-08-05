@@ -2,6 +2,8 @@ import { memo } from 'react'
 
 import Section from '../../components/Section'
 import IsSavePlayTime from './IsSavePlayTime'
+import IsCoverCircular from './IsCoverCircular'
+import IsOldPlayerStyle from '../Basic/IsOldPlayerStyle'
 import IsSwipeToShowPlaylist from './IsSwipeToShowPlaylist'
 import PlayHighQuality from './PlayHighQuality'
 import IsHandleAudioFocus from './IsHandleAudioFocus'
@@ -25,6 +27,9 @@ export default memo(() => {
 
   return (
     <Section title={t('setting_player')} sectionId="setting_player">
+      <IsCoverCircular />
+      <IsOldPlayerStyle />
+      <IsS2T />
       <IsSavePlayTime />
       <IsEnableCacheValidation />
       <IsSwipeToShowPlaylist />
@@ -34,7 +39,6 @@ export default memo(() => {
       <IsShowBluetoothLyric />
       <IsShowLyricTranslation />
       <IsShowLyricRoma />
-      <IsS2T />
       <MaxCache />
       <IsEnableAutoToggleSource />
       <ToggleSourceMaxRetry />

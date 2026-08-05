@@ -6,7 +6,6 @@ import FontSize from './FontSize'
 import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsEnableWordByWordLyric from './IsEnableWordByWordLyric'
-import IsOldPlayerStyle from './IsOldPlayerStyle'
 import IsPlayDetailNewUI from './IsPlayDetailNewUI'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsAutoHidePlayBar from './IsAutoHidePlayBar'
@@ -35,7 +34,6 @@ export default memo(() => {
       <IsAlwaysKeepStatusbarHeight />
       <IsShowExitBtn />
       <IsHomePageScroll />
-      <IsOldPlayerStyle />
       <LandscapeMode />
       <DrawerLayoutPosition />
       <NavMenu />

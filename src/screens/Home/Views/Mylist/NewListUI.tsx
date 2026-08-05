@@ -11,6 +11,7 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
 import { setMylistBackHandler } from '@/utils/mylistBackState'
 import commonState from '@/store/common/state'
+import playerState from '@/store/player/state'
 import MusicList from './MusicList'
 import ListMenu, { type ListMenuType, type Position } from './MyList/ListMenu'
 import ListNameEdit, { type ListNameEditType } from './MyList/ListNameEdit'
@@ -300,40 +301,49 @@ export default memo(() => {
     showMusicListRef.current = showMusicList
     // 同步到全局，让 Home 的 BackHandler 能检查到
     setMylistBackHandler(showMusicList ? handleBackToList : null)
-    console.log(`[NewListUI] showMusicList changed: ${showMusicList} | ref synced: ${showMusicListRef.current}`)
   }, [showMusicList, handleBackToList])
 
+  // 长按播放器跳转：卡片视图时先打开音乐列表，List.tsx 挂载后自行跳转
+  useEffect(() => {
+    const handleJumpPosition = () => {
+      if (showMusicListRef.current) return
+      // 卡片视图 → 设置 jumpMyListPosition 标志，List.tsx 挂载时会读取并跳转
+      global.lx.jumpMyListPosition = true
+      // 切换到正在播放的列表（如果有）
+      const listId = playerState.playMusicInfo.listId
+      if (listId && listId !== LIST_IDS.TEMP) {
+        setActiveList(listId)
+      }
+      setShowMusicList(true)
+    }
+    global.app_event.on('jumpListPosition', handleJumpPosition)
+    return () => {
+      global.app_event.off('jumpListPosition', handleJumpPosition)
+    }
+  }, [])
+
   const handleBackToList = useCallback(() => {
-    console.log(`[NewListUI] handleBackToList called | showMusicList(before)=${showMusicListRef.current}`)
     setShowMusicList(false)
     setActiveList(LIST_IDS.DEFAULT)
   }, [])
 
   useEffect(() => {
     const onBackPress = () => {
-      const refVal = showMusicListRef.current
-      const stateVal = showMusicList
-      console.log(`[NewListUI][BackHandler] onBackPress fired | ref=${refVal} | state=${stateVal} | navActiveId=${commonState.navActiveId} | componentIds.len=${commonState.componentIds.length}`)
       // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
       // 否则当 NewListUI 列表详情打开时进入 PlayDetail，第一次返回会被这里拦截
       // （关闭被盖住的列表详情），导致用户需要按两次返回才能退出 PlayDetail
       if (commonState.componentIds.length > 1) {
-        console.log(`[NewListUI][BackHandler] -> componentIds.length > 1，return false（交给 RN 导航 pop）`)
         return false
       }
-      if (refVal) {
-        console.log(`[NewListUI][BackHandler] -> 拦截返回，调用 handleBackToList，return true`)
+      if (showMusicListRef.current) {
         handleBackToList()
         return true
       }
-      console.log(`[NewListUI][BackHandler] -> 不拦截，return false（交给下一个 handler）`)
       return false
     }
 
-    console.log(`[NewListUI][BackHandler] 注册 BackHandler`)
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
     return () => {
-      console.log(`[NewListUI][BackHandler] 卸载 BackHandler`)
       subscription.remove()
     }
   }, [handleBackToList])
@@ -432,7 +442,6 @@ export default memo(() => {
   }, [activeListId])
 
   const handleItemPress = useCallback((item: ListItemInfo) => {
-    console.log(`[NewListUI] handleItemPress | 进入歌单详情: ${item.id} - ${item.name}`)
     setActiveList(item.id)
     setShowMusicList(true)
   }, [])

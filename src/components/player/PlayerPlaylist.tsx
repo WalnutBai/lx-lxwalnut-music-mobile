@@ -377,6 +377,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         onPlayMv={onPlayMv}
         onRemove={onRemove}
         onPushToXiaomi={onPushToXiaomi}
+        isTempList={playerInfo.playerListId === LIST_IDS.TEMP}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}

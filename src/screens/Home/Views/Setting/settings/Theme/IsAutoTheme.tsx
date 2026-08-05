@@ -18,7 +18,7 @@ export default memo(() => {
   const setIsAutoTheme = (isAutoTheme: boolean) => {
     updateSetting({ 'common.isAutoTheme': isAutoTheme })
     void getTheme().then((theme) => {
-      if (theme.id == themeState.theme.id) return
+      if (theme.id == themeState.theme.id && theme.isDark == themeState.theme.isDark) return
       applyTheme(theme)
     })
   }

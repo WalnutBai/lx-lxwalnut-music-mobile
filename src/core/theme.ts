@@ -14,7 +14,7 @@ export const applyTheme = (theme: LX.Theme) => {
 export const setTheme = (id: string) => {
   updateSetting({ 'theme.id': id })
   void getTheme().then((theme) => {
-    if (theme.id == themeState.theme.id) return
+    if (theme.id == themeState.theme.id && theme.isDark == themeState.theme.isDark) return
     applyTheme(theme)
   })
 }
