@@ -175,6 +175,13 @@ const getMusicPlayUrl = async (
         return url
       }
 
+      // 本地歌曲使用本地文件播放：本地路径（/storage/... 或 file://）不是 http(s)，
+      // 无需也无法做 HTTP 音质验证，直接播放
+      if (!/^https?:\/\//i.test(url)) {
+        console.log(`[本地] 本地文件直链播放，跳过URL验证`)
+        return url
+      }
+
       console.log(`[音质验证] ========== URL验证 ==========`)
       console.log(`[音质验证] 歌曲: ${currentMusicInfo.name}`)
       console.log(`[音质验证] 偏好音质: ${playerState.playQuality}`)

@@ -16,10 +16,10 @@
     "pack": "npm run pack:android",
     "pack:android": "cd android && gradlew.bat assembleRelease",
     "clear": "cd android && gradlew.bat clean",
-    "clear:full": "git clean -fdx -e android/keystore.properties -e android/app/*.keystore",
+    "clear:full": "git clean -fdx -e android/keystore.properties -e android/app/*.keystore -e scripts/rntp-eq",
     "build:theme": "node src/theme/themes/createThemes.js",
     "publish": "node publish",
-    "postinstall": "node patchMediaLayout.js"
+    "postinstall": "node patchMediaLayout.js && node scripts/apply-rntp-eq-patch.js"
   },
   "engines": {
     "node": ">= 18",

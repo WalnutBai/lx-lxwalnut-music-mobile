@@ -30,3 +30,9 @@
 -keep class com.facebook.react.modules.blob.** { *; }
 -keep class okhttp3.** { *; }
 -keep class okio.** { *; }
+
+# Keep custom Equalizer native module and audio-session accessors so R8
+# does not strip/obfuscate them (they are discovered via the TrackPlayer ReactPackage)
+-keep class com.guichaguri.trackplayer.module.EqualizerModule { *; }
+-keep class com.guichaguri.trackplayer.module.MusicModule { *; }
+-keep class com.guichaguri.trackplayer.service.player.ExoPlayback { *; }

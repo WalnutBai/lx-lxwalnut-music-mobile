@@ -121,6 +121,7 @@ const defaultSetting: LX.AppSetting = {
     setting_version: true,
     setting_basic_nav_menu: true,
     setting_basic_source_user_api: true,
+    setting_equalizer: true,
   },
 
   'player.startupAutoPlay': false,
