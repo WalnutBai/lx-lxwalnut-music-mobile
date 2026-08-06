@@ -9,6 +9,10 @@ import Button from '@/components/common/Button'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import InputItem from '@/screens/Home/Views/Setting/components/InputItem'
+import MetadataEditModal, {
+  type MetadataEditType,
+  type MetadataEditProps,
+} from '@/components/MetadataEditModal'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { useI18n } from '@/lang'
@@ -176,6 +180,7 @@ export default ({
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const menus: Menus = useMemo(
     () => [
+      { action: 'editMetadata', label: t('edit_metadata') },
       { action: 'fileInfo', label: t('local_music_view_file_info') },
       { action: 'remove', label: t('local_music_delete_local') },
     ],
@@ -185,9 +190,21 @@ export default ({
     setMenuSong(song)
     menuRef.current?.show(position)
   }, [])
+  // 编辑标签
+  const metadataEditRef = useRef<MetadataEditType>(null)
+  const editTargetRef = useRef<LocalSong | null>(null)
+  const handleUpdateMetadata = useCallback<MetadataEditProps['onUpdate']>((info) => {
+    const song = editTargetRef.current
+    if (!song) return
+    editTargetRef.current = null
+    void updateSongsMeta([song.id], { name: info.name, singer: info.singer, album: info.albumName })
+  }, [])
   const handleMenuPress = useCallback(
     (menu: { action: string }) => {
-      if (menu.action === 'fileInfo' && menuSong) {
+      if (menu.action === 'editMetadata' && menuSong) {
+        editTargetRef.current = menuSong
+        metadataEditRef.current?.show(menuSong.path)
+      } else if (menu.action === 'fileInfo' && menuSong) {
         fileInfoModalRef.current?.show(menuSong)
       } else if (menu.action === 'remove' && menuSong) {
         // 本地删除：确认后真正删除本地文件，删除成功才从曲库移除
@@ -329,6 +346,8 @@ export default ({
       />
       {/* 单曲更多菜单 */}
       <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} />
+      {/* 编辑标签弹窗 */}
+      <MetadataEditModal ref={metadataEditRef} onUpdate={handleUpdateMetadata} />
       {/* 文件信息弹窗 */}
       <FileInfoModal ref={fileInfoModalRef} />
       {/* 批量编辑弹窗 */}

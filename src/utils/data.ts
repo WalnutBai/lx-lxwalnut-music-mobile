@@ -19,6 +19,7 @@ const fontSizeKey = storageDataPrefix.fontSize
 const themeKey = storageDataPrefix.theme
 const playInfoStorageKey = storageDataPrefix.playInfo
 const playHistoryStorageKey = storageDataPrefix.playHistory
+const playStatsStorageKey = storageDataPrefix.playStats
 const userListKey = storageDataPrefix.userList
 const viewPrevStateKey = storageDataPrefix.viewPrevState
 const listScrollPositionKey = storageDataPrefix.listScrollPosition
@@ -484,6 +485,14 @@ export const savePlayHistory = async (history: LX.Player.PlayHistoryItem[]) => {
 
 export const getPlayHistory = async () => {
   return getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey).then((history) => history ?? [])
+}
+
+export const savePlayStats = async (list: LX.Player.PlayStatsItem[]) => {
+  return saveData(playStatsStorageKey, list)
+}
+
+export const getPlayStats = async () => {
+  return getData<LX.Player.PlayStatsItem[] | null>(playStatsStorageKey).then((list) => list ?? [])
 }
 
 let selectedManagedFolder: string | null = ''

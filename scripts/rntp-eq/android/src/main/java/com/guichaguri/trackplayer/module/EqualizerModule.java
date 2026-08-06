@@ -50,6 +50,9 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
     private AudioTrack keepAliveTrack;
     private int keepAliveSession = 0;
 
+    /** 播放器会话当前暂不可挂 EQ（音频未激活，典型 Error -3），已回退保活；setSessionId 变更或播放开始重置 */
+    private boolean playerSessionUnavailable = false;
+
     /** Equalizer 实例当前实际绑定的会话 id；-1 表示尚未创建 */
     private int boundSession = -1;
 
@@ -102,6 +105,8 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
     public void setSessionId(int sid) {
         Log.d(TAG, "setSessionId: " + sessionId + " -> " + sid);
         sessionId = sid;
+        // 会话变更后允许重新尝试挂接播放器会话（清除"暂不可用"标记）
+        playerSessionUnavailable = false;
         if (equalizer != null) {
             try {
                 equalizer.release();
@@ -114,8 +119,10 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
 
     private Equalizer getOrCreate() {
         // 目标会话：有播放器会话用播放器，否则用保活轨道会话
-        int targetSession = sessionId > 0 ? sessionId : 0;
-        if (targetSession <= 0) {
+        int targetSession;
+        if (sessionId > 0 && !playerSessionUnavailable) {
+            targetSession = sessionId;
+        } else {
             ensureKeepAlive();
             targetSession = keepAliveSession;
         }
@@ -140,7 +147,30 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
                 short[] range = equalizer.getBandLevelRange();
                 Log.d(TAG, "getOrCreate: bandLevelRange=[" + range[0] + "," + range[1] + "]");
                 boundSession = targetSession;
+                playerSessionUnavailable = false;
             } catch (Throwable t) {
+                // 播放器会话存在但当前无活跃音频轨道（典型 Error: -3 / INVALID_OPERATION）：
+                // 系统 Equalizer 只能挂在正在出声的会话上。回退到保活静音轨道会话，
+                // 保证调音板仍可显示与调节；待播放开始 onStateChange 会重新 setSessionId 挂回播放器会话。
+                if (sessionId > 0 && keepAliveSession > 0 && targetSession == sessionId) {
+                    Log.w(TAG, "getOrCreate: 会话 " + sessionId + " 暂不可挂 EQ（音频未激活），回退保活轨道", t);
+                    playerSessionUnavailable = true;
+                    ensureKeepAlive();
+                    try {
+                        equalizer = new Equalizer(0, keepAliveSession);
+                        equalizer.setEnabled(enabled);
+                        equalizer.getBandLevelRange();
+                        boundSession = keepAliveSession;
+                        Log.d(TAG, "getOrCreate: 已回退到保活轨道会话 " + keepAliveSession);
+                        return equalizer;
+                    } catch (Throwable t2) {
+                        Log.e(TAG, "getOrCreate: 保活轨道回退也失败", t2);
+                        equalizer = null;
+                        boundSession = -1;
+                        playerSessionUnavailable = false;
+                        throw t2;
+                    }
+                }
                 Log.e(TAG, "getOrCreate: 创建/初始化 Equalizer 失败！session=" + targetSession, t);
                 equalizer = null;
                 boundSession = -1;

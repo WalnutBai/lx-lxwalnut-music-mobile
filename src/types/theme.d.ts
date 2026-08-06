@@ -303,6 +303,7 @@ declare global {
           'c-liked'?: string
           'c-badge-primary': string
           'c-badge-secondary': string
+          'enable-dark-mask'?: string
         }
       }
       // 暗色变体配置（可选）：当系统暗色模式激活时使用此配置
@@ -319,6 +320,7 @@ declare global {
           'c-liked'?: string
           'c-badge-primary': string
           'c-badge-secondary': string
+          'enable-dark-mask'?: string
         }
       }
     }

@@ -47,6 +47,7 @@ export const storageDataPrefix = {
   listScrollPosition: '@list_scroll_position',
   listPrevSelectId: '@list_prev_select_id',
   playHistory: '@play_history',
+  playStats: '@play_stats',
 
   lyric: '@lyric__',
   musicUrl: '@music_url__',
@@ -121,6 +122,7 @@ export const NAV_MENUS = [
   { id: 'nav_webdav', icon: 'svg:onedrive' },
   { id: 'nav_onedrive', icon: 'svg:onedrive' },
   { id: 'nav_play_history', icon: 'music_time' },
+  { id: 'nav_play_stats', icon: 'music_time' },
   { id: 'nav_setting', icon: 'setting' },
 ] as const
 

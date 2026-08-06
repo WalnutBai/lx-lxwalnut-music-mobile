@@ -2,6 +2,8 @@
 // 布局双模式（由顶部设置面板控制）：网格（album 图标，3 列基准小屏 2 列）/ 列表（menu 图标）
 // 排序：按歌手名称（正序/倒序由设置面板控制）；搜索框常驻顶部 Tab 栏区域，本页按 searchKeyword 过滤
 // 无封面时显示黑胶光碟占位
+// 点击歌手 → 同屏切换详情（与 App 全局一致：视图切换而非 push 新屏幕）；列表常驻挂载，
+// 详情打开时仅隐藏（保留滚动位置，返回不重置），歌手详情透明背景继承上一级 PageContent 不透底
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
@@ -10,9 +12,9 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useLayout } from '@/utils/hooks'
 import { scaleSizeW } from '@/utils/pixelRatio'
-import DetailSongList from './DetailSongList'
 import LocalGridCard from '../components/LocalGridCard'
 import LocalCover from '../components/LocalCover'
+import DetailSongList from './DetailSongList'
 import type { LocalArtist, LocalSong } from '../types'
 
 // 网格自适应参数（照搬歌单页面 Songlist/List）
@@ -45,7 +47,8 @@ export default ({
   const theme = useTheme()
   const t = useI18n()
   const { onLayout, width } = useLayout()
-  const [activeArtist, setActiveArtist] = useState<LocalArtist | null>(null)
+  // 详情视图：点歌手切到该歌手歌曲列表（同屏条件渲染，与 NewListUI→MusicList 一致）
+  const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
 
   const artists = useMemo(() => {
     const map = new Map<string, LocalArtist>()
@@ -80,9 +83,11 @@ export default ({
     return artists.filter((a) => (a.name || '').toLowerCase().includes(kw))
   }, [artists, searchKeyword])
 
-  const artistSongs = useMemo(
-    () => (activeArtist ? songs.filter((s) => s.singer === activeArtist.name) : []),
-    [activeArtist, songs]
+  const handleOpen = useCallback(
+    (artist: LocalArtist) => {
+      setDetail({ title: artist.name || '', songs: songs.filter((s) => s.singer === artist.name) })
+    },
+    [songs]
   )
 
   // 网格列数自适应：宽屏 3 列基准，小屏自动 2 列（歌单页面同款算法）
@@ -106,8 +111,6 @@ export default ({
     }
     return list
   }, [filteredArtists, rowInfo, width])
-
-  const handleOpen = useCallback((artist: LocalArtist) => setActiveArtist(artist), [])
 
   const renderListItem = useCallback(
     ({ item }: { item: LocalArtist }) => (
@@ -162,47 +165,46 @@ export default ({
     [theme, t, searchKeyword]
   )
 
-  if (activeArtist) {
-    return (
-      <DetailSongList
-        title={activeArtist.name || t('local_music_unknown_artist')}
-        songs={artistSongs}
-        onBack={() => setActiveArtist(null)}
-      />
-    )
-  }
-
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
-      {/* 渲染分支：width===0（布局未测量）时不渲染任何列表内容——
-          否则网格记忆模式下会先以列表渲染一瞬再切网格（useLayout 初始 width=0）。
-          测量完成（onLayout）后直接以记忆的网格形态出现 */}
-      {viewMode === 'grid' && width > 0 ? (
-        <FlatList
-          key={`grid_${rowInfo.num}`}
-          data={gridList}
-          keyExtractor={(item) => item.name}
-          renderItem={renderGridItem}
-          numColumns={rowInfo.num}
-          columnWrapperStyle={{ justifyContent: 'space-evenly' }}
-          maxToRenderPerBatch={4}
-          windowSize={8}
-          removeClippedSubviews={true}
-          style={{ flex: 1 }}
-          ListEmptyComponent={emptyComponent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        />
-      ) : viewMode === 'list' ? (
-        <FlatList
-          data={filteredArtists}
-          keyExtractor={(artist) => artist.name}
-          renderItem={renderListItem}
-          contentContainerStyle={{ paddingHorizontal: 12 }}
-          style={{ flex: 1 }}
-          ListEmptyComponent={emptyComponent}
-          extraData={searchKeyword}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        />
+      {/* 列表常驻挂载：详情打开时仅隐藏（透明度 + 禁用触摸），保留原生滚动位置（返回不重置到顶部）；
+          详情以绝对覆盖层替换显示，透明背景继承 PageContent，无视图叠加透底 */}
+      <View style={{ flex: 1, opacity: detail ? 0 : 1 }} pointerEvents={detail ? 'none' : 'auto'}>
+        {/* 渲染分支：width===0（布局未测量）时不渲染任何列表内容——
+            否则网格记忆模式下会先以列表渲染一瞬再切网格（useLayout 初始 width=0）。
+            测量完成（onLayout）后直接以记忆的网格形态出现 */}
+        {viewMode === 'grid' && width > 0 ? (
+          <FlatList
+            key={`grid_${rowInfo.num}`}
+            data={gridList}
+            keyExtractor={(item) => item.name}
+            renderItem={renderGridItem}
+            numColumns={rowInfo.num}
+            columnWrapperStyle={{ justifyContent: 'space-evenly' }}
+            maxToRenderPerBatch={4}
+            windowSize={8}
+            removeClippedSubviews={true}
+            style={{ flex: 1 }}
+            ListEmptyComponent={emptyComponent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          />
+        ) : viewMode === 'list' ? (
+          <FlatList
+            data={filteredArtists}
+            keyExtractor={(artist) => artist.name}
+            renderItem={renderListItem}
+            contentContainerStyle={{ paddingHorizontal: 12 }}
+            style={{ flex: 1 }}
+            ListEmptyComponent={emptyComponent}
+            extraData={searchKeyword}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          />
+        ) : null}
+      </View>
+      {detail ? (
+        <View style={StyleSheet.absoluteFill}>
+          <DetailSongList title={detail.title} songs={detail.songs} onBack={() => setDetail(null)} />
+        </View>
       ) : null}
     </View>
   )

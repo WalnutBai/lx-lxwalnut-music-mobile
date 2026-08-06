@@ -46,7 +46,9 @@ export default ({ children }: Props) => {
     // 只有「播放页动态封面」或「自定义主题背景图」才进入图片直出模式（内容层不铺主背景色）；
     // 内置主题的底纹图必须保留 c-main-background 半透明蒙版，否则暗色主题（如黑灯瞎火）会明显变亮。
     const isUserBg = typeof themeBg === 'string'
-    const hasBg = !!pic || isUserBg
+    // 暗色蒙版开关：自定义主题暗色变体可关闭蒙版让背景图直出；默认开启（字段非 'false'）
+    const darkMaskEnabled = theme['enable-dark-mask'] === 'true'
+    const hasBg = !!pic || (isUserBg && !darkMaskEnabled)
     // 如果是字符串 URI，包装为 { uri, headers } 格式（与 CustomBg 一致）
     const themeBgSource = isUserBg
       ? { uri: themeBg as string, headers: defaultHeaders }

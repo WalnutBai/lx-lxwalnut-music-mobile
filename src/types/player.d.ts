@@ -90,6 +90,28 @@ declare global {
         source: PlayHistorySource
       }
 
+      /**
+       * 听歌统计的独立记录（append-only，不复用 @play_history）
+       * - 不做 31 天限制、不做同日去重，因此可以统计"播放次数"
+       * - playTime 为实际有效收听秒数（采集器已钳位/去 seek）
+       */
+      interface PlayStatsItem {
+        id: string
+        musicId: string
+        source: LX.Source
+        playedAt: number
+        playTime: number
+        maxTime: number
+        quality: LX.Quality | null
+        name: string
+        singer: string
+        album: string
+        /** 重扫曲库后 id 变化时的匹配指纹（标题|歌手|专辑 归一化） */
+        fingerprint: string
+        /** 仅最近的记录保留，老记录落盘时会被剥离为 null */
+        musicInfo: LX.Music.MusicInfo | null
+      }
+
       interface Track extends RNTrack {
         musicId: string
         // original: PlayMusic

@@ -60,6 +60,7 @@ const defaultSetting: LX.AppSetting = {
     nav_tx_daily_rec: true,
     nav_xiaoai: true,
     nav_local_music: true,
+    nav_play_stats: true,
   },
 
   'common.navOrder': [
@@ -75,6 +76,7 @@ const defaultSetting: LX.AppSetting = {
     'nav_subscribed_albums',
     'nav_xiaoai',
     'nav_local_music',
+    'nav_play_stats',
     'nav_songlist',
     'nav_top',
     'nav_webdav',
@@ -100,6 +102,7 @@ const defaultSetting: LX.AppSetting = {
     'nav_top',
     'nav_xiaoai',
     'nav_local_music',
+    'nav_play_stats',
     'nav_webdav',
     'nav_onedrive',
     'nav_setting',

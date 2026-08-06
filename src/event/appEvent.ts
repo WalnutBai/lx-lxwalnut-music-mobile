@@ -168,6 +168,10 @@ export class AppEvent extends Event {
     this.emit('playHistoryUpdated')
   }
 
+  playStatsUpdated() {
+    this.emit('playStatsUpdated')
+  }
+
   changeMenuVisible(visible: boolean) {
     this.emit('changeMenuVisible', visible)
   }

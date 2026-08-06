@@ -53,7 +53,7 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
     private Virtualizer virtualizer;      // 立体声宽度
     private LoudnessEnhancer loudnessEnhancer; // 等响度
     private PresetReverb presetReverb;    // 混响
-    private DynamicsProcessing trebleDp;  // 高音：DynamicsProcessing 的 postEq 单频段（类型不同于 Equalizer，可与图形 EQ 同会话共存）
+    private DynamicsProcessing trebleDp;  // 高音：DynamicsProcessing 的 postEq 高频提升（两段 peak 近似搁架，类型不同于 Equalizer，可与图形 EQ 同会话共存）
     // 系统空间音频为 AudioManager 级，不挂会话，单独持有 Spatializer
 
     // ===== 各效果启用/参数状态（实例重建后需重新下发）=====
@@ -67,6 +67,19 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
     private int reverbPreset = 0;                 // PresetReverb.PRESET_*
     private boolean trebleEnabled = false;
     private int trebleMb = 0;                     // 高音增益 millibel，作用于最高频段
+    private int trebleChannelCount = 0;           // trebleDp 实际创建时的声道数（下发频段时按此循环，避免越界）
+
+    /** 高音分频点：低于此频率的频段增益恒为 0，高于此频率的频段施加用户增益 */
+    private static final float TREBLE_SHELF_HZ = 4000.0f;
+    /**
+     * 高音峰值中心频率。⚠️ EqBand 是 peak（钟形）滤波器，不是真正的高频搁架！
+     * 旧值 20000Hz 在 44.1k 采样率下已顶到 Nyquist(22050Hz) 边缘，
+     * peak 滤波器在此频率做 boost 极易自激振荡 → 高频嘶嘶/电流声。
+     * 改到 12kHz：既覆盖可听高频区，又远离 Nyquist，消除自激。
+     */
+    private static final float TREBLE_TOP_HZ = 12000.0f;
+    /** 高音增益钳位范围（dB），与 JS 滑块 -1200~1200 毫贝一致 */
+    private static final float TREBLE_MAX_DB = 12.0f;
 
     public AudioFxModule(ReactApplicationContext reactContext) {
         super(reactContext);
@@ -130,6 +143,7 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
         safeRelease(loudnessEnhancer); loudnessEnhancer = null;
         safeRelease(presetReverb); presetReverb = null;
         safeRelease(trebleDp); trebleDp = null;
+        trebleChannelCount = 0;
         boundSession = -1;
     }
 
@@ -366,18 +380,21 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
         } catch (Exception e) { Log.e(TAG, "applyReverb 失败", e); }
     }
 
-    // ===================== 高音（DynamicsProcessing 的 postEq 单频段，类型不同于 Equalizer，可与图形 EQ 同会话共存）=====================
+    // ===================== 高音（DynamicsProcessing 的 postEq 高频提升，类型不同于 Equalizer，可与图形 EQ 同会话共存）=====================
 
     @ReactMethod
     public void setTrebleEnabled(boolean enabled) {
         trebleEnabled = enabled;
+        Log.d(TAG, "setTrebleEnabled 入口: enabled=" + enabled
+            + " trebleDp=" + (trebleDp == null ? "null" : "exist")
+            + " trebleChannelCount=" + trebleChannelCount
+            + " boundSession=" + boundSession
+            + " sdk=" + Build.VERSION.SDK_INT);
         ensureEffects();
-        if (trebleDp != null) {
-            try {
-                trebleDp.setEnabled(enabled);
-                if (enabled) applyTreble();
-            } catch (Exception e) { Log.e(TAG, "setTrebleEnabled 失败", e); }
-        }
+        // 必须先把频段配置下发完毕，再由 applyTreble 内部统一 setEnabled。
+        // 不可在此处提前 setEnabled(true)：一旦后续频段下发抛异常，就会留下一个「已启用但未配置」的
+        // DynamicsProcessing 挂在会话上，直接产生电流/失真噪声。
+        applyTreble();
     }
 
     @ReactMethod
@@ -387,35 +404,110 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
     }
 
     private void applyTreble() {
-        if (trebleDp == null) return;
+        if (trebleDp == null || trebleChannelCount <= 0) return;
         try {
-            // EqBand(boolean inUse, float cutoffFrequencyHz, float gainDb)
-            float gainDb = trebleMb / 100.0f; // trebleMb 单位为 millibel，转换为 dB
-            DynamicsProcessing.EqBand bandL = new DynamicsProcessing.EqBand(true, 10000.0f, gainDb);
-            DynamicsProcessing.EqBand bandR = new DynamicsProcessing.EqBand(true, 10000.0f, gainDb);
-            // 立体声（channelCount=2）：左右声道都设置 postEq 频段，否则只有单侧声道被处理
-            trebleDp.setPostEqBandByChannelIndex(0, 0, bandL);
-            trebleDp.setPostEqBandByChannelIndex(1, 0, bandR);
-            trebleDp.setEnabled(trebleEnabled);
-            Log.d(TAG, "音效状态 Treble(DP postEq): enabled=" + trebleDp.getEnabled()
-                + " targetGainDb=" + gainDb + " 双声道已下发" + " 绑定会话=" + boundSession);
-        } catch (Exception e) { Log.e(TAG, "applyTreble 失败", e); }
+            float gainDb = trebleMb / 100.0f; // trebleMb 单位为毫贝，换算为 dB
+            if (gainDb > TREBLE_MAX_DB) gainDb = TREBLE_MAX_DB;
+            if (gainDb < -TREBLE_MAX_DB) gainDb = -TREBLE_MAX_DB;
+            // 未启用 或 增益≈0：直接关闭 DP，不做任何处理。
+            // 空跑一个增益为 0 的 DynamicsProcessing 在部分设备上仍会引入电流底噪，
+            // 且关闭后完全不影响音质，是最安全的旁路方式。
+            if (!trebleEnabled || Math.abs(gainDb) < 0.01f) {
+                trebleDp.setEnabled(false);
+                Log.d(TAG, "applyTreble: 高音未启用或增益≈0，已关闭 DP（gainDb=" + gainDb
+                    + " enabled=" + trebleEnabled + "），绑定会话=" + boundSession);
+                return;
+            }
+
+            // postEq 采用两段结构：
+            //   频段 0：中心 4kHz，增益恒为 0（peak 增益 0dB = 直通，不影响中低频）；
+            //   频段 1：中心 12kHz，施加用户设定的高音增益（避开 Nyquist 区，防自激）。
+            // 注意 EqBand 的 enabled 传 false 会使该频段静音（而非旁路），因此两段都必须为 true。
+            for (int ch = 0; ch < trebleChannelCount; ch++) {
+                trebleDp.setPostEqBandByChannelIndex(ch, 0,
+                    new DynamicsProcessing.EqBand(true, TREBLE_SHELF_HZ, 0.0f));
+                trebleDp.setPostEqBandByChannelIndex(ch, 1,
+                    new DynamicsProcessing.EqBand(true, TREBLE_TOP_HZ, gainDb));
+            }
+            trebleDp.setEnabled(true);
+            // ===== 诊断：下发后回读，确认频段真的按设定落地（而非被框架忽略）=====
+            try {
+                for (int ch = 0; ch < trebleChannelCount; ch++) {
+                    for (int b = 0; b < 2; b++) {
+                        Log.d(TAG, "applyTreble 回读 ch=" + ch + " band=" + b
+                            + " " + trebleDp.getPostEqBandByChannelIndex(ch, b).toString());
+                    }
+                }
+            } catch (Exception e) { Log.e(TAG, "applyTreble 回读失败", e); }
+            Log.d(TAG, "音效状态 Treble(DP postEq 12kHz peak): enabled=" + trebleDp.getEnabled()
+                + " gainDb=" + gainDb + " 分频点=" + TREBLE_SHELF_HZ + "Hz"
+                + " 声道数=" + trebleChannelCount + " 绑定会话=" + boundSession);
+        } catch (Exception e) {
+            Log.e(TAG, "applyTreble 失败，为避免未配置的效果产生噪声，强制关闭 trebleDp", e);
+            try { trebleDp.setEnabled(false); } catch (Exception ignored) {}
+        }
     }
 
-    /** 创建高音 effect：DynamicsProcessing 的 postEq 单频段（高频增益）。类型不同于 Equalizer，可与图形 EQ 同会话共存。 */
+    /**
+     * 创建高音 effect：DynamicsProcessing 的 postEq 高频提升（两段 peak 近似高频搁架）。
+     * 类型不同于 Equalizer，可与图形 EQ 同会话共存。
+     *
+     * 构造参数顺序（已对照 AOSP 源码核实，务必勿改）：
+     *   Builder(int variant, int channelCount,
+     *           boolean preEqInUse,  int preEqBandCount,
+     *           boolean mbcInUse,    int mbcBandCount,
+     *           boolean postEqInUse, int postEqBandCount,
+     *           boolean limiterInUse)
+     *
+     * 此处只启用 postEq（2 段）与 limiter：
+     *   - mbc 必须关闭。若误开多频段压缩器又不配置其参数，压缩器会以默认包络参数持续工作，
+     *     直接导致「一打开高音就有电流声」的失真。
+     *   - limiter 必须开启，用于在提升高频增益后限幅，防止数字削波爆音。
+     *   - 峰值频率用 12kHz 而非 20kHz：EqBand 是 peak 滤波器，20kHz 接近 Nyquist 会自激（详见 applyTreble）。
+     */
     private DynamicsProcessing createTrebleDp(int target) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null;
-        try {
-            // 9 参数：variant, channelCount, preEqInUse, preEqBandCount, postEqInUse, postEqBandCount, preMbcInUse, preMbcBandCount, postMbcInUse
-            // channelCount 必须为 2（立体声），与播放会话声道数一致。
-            // 若写成 1（单声道），挂在立体声会话上会导致声道映射错乱，即使增益为 0 也会产生嗡嗡/电流类失真噪声。
-            DynamicsProcessing.Config.Builder cfgBuilder = new DynamicsProcessing.Config.Builder(
-                0, 2, false, 0, true, 1, false, 0, false);
-            return new DynamicsProcessing(0, target, cfgBuilder.build());
-        } catch (Exception e) {
-            Log.e(TAG, "createTrebleDp 失败", e);
-            return null;
+        // 优先按立体声创建；个别设备会话为单声道时回退为 1 声道，避免下发频段时声道越界。
+        int[] tryChannels = { 2, 1 };
+        for (int ch : tryChannels) {
+            try {
+                DynamicsProcessing.Config cfg = new DynamicsProcessing.Config.Builder(
+                    0,      // variant
+                    ch,     // channelCount
+                    false, 0,   // preEq 不启用
+                    false, 0,   // mbc 不启用（关键：启用但不配置会产生电流噪声）
+                    true, 2,    // postEq 启用，2 个频段（低频段占位 + 高频搁架）
+                    true        // limiter 启用，防止增益后削波
+                ).build();
+                DynamicsProcessing dp = new DynamicsProcessing(0, target, cfg);
+                trebleChannelCount = ch;
+                // ===== 诊断：回读实际生效的 Config，确认 build 没有静默丢弃 stage / 频段 =====
+                try {
+                    DynamicsProcessing.Config readback = dp.getConfig();
+                    Log.d(TAG, "createTrebleDp 回读 Config: variant=" + readback.getVariant()
+                        + " preEqInUse=" + readback.isPreEqInUse()
+                        + " mbcInUse=" + readback.isMbcInUse()
+                        + " postEqInUse=" + readback.isPostEqInUse()
+                        + " postEqBandCount=" + readback.getPostEqBandCount()
+                        + " limiterInUse=" + readback.isLimiterInUse());
+                    for (int c = 0; c < ch; c++) {
+                        DynamicsProcessing.Eq eq = readback.getPostEqByChannelIndex(c);
+                        for (int b = 0; b < readback.getPostEqBandCount(); b++) {
+                            Log.d(TAG, "  回读 postEq ch=" + c + " band=" + b + " " + eq.getBand(b).toString());
+                        }
+                        if (readback.isLimiterInUse()) {
+                            Log.d(TAG, "  回读 limiter ch=" + c + " " + readback.getLimiterByChannelIndex(c).toString());
+                        }
+                    }
+                } catch (Exception e) { Log.e(TAG, "createTrebleDp 回读失败", e); }
+                Log.d(TAG, "createTrebleDp: 创建成功 声道数=" + ch + " 会话=" + target);
+                return dp;
+            } catch (Exception e) {
+                Log.e(TAG, "createTrebleDp: 以 " + ch + " 声道创建失败", e);
+            }
         }
+        trebleChannelCount = 0;
+        return null;
     }
 
     // ===================== 工具 =====================

@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useCallback, useRef } from 'react'
+import { memo, useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { View, ScrollView, TouchableOpacity, TextInput, Image } from 'react-native'
 
 import { useI18n } from '@/lang'
@@ -148,6 +148,8 @@ const createNewTheme = (): LX.Theme => {
       }
   darkConfig.extInfo['bg-image'] = ''
   darkConfig.extInfo['bg-image-landscape'] = ''
+  // 暗色蒙版默认开启：暗色主题叠加半透明暗色蒙版（背景图变暗），关闭则背景图直出
+  darkConfig.extInfo['enable-dark-mask'] = 'false'
 
   return {
     id: 'user_theme_' + Date.now(),
@@ -384,6 +386,23 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     },
     [editingTheme, getActiveConfig, activeThemeForColor]
   )
+
+  // 暗色蒙版开关状态（仅暗色模式有意义，默认关闭）
+  const darkMaskOn = useMemo(() => {
+    if (editMode !== 'dark' || !editingTheme?.darkConfig) return false
+    return editingTheme.darkConfig.extInfo['enable-dark-mask'] === 'true'
+  }, [editingTheme, editMode])
+
+  const handleToggleDarkMask = useCallback(() => {
+    setEditingTheme((prev) => {
+      if (!prev || !prev.darkConfig) return prev
+      const newTheme = copyTheme(prev)
+      const target = newTheme.darkConfig
+      target.extInfo['enable-dark-mask'] =
+        target.extInfo['enable-dark-mask'] === 'true' ? 'false' : 'true'
+      return newTheme
+    })
+  }, [])
 
   // 加载预设模板作为编辑主题的基础
   // 用户可以查看所有预设主题的默认参数，但预设本身不可修改
@@ -648,6 +667,18 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                           style={styles.previewBgImage}
                           resizeMode="cover"
                         />
+                        {editMode === 'dark' && darkMaskOn ? (
+                          <View
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              top: 0,
+                              right: 0,
+                              bottom: 0,
+                              backgroundColor: getColorDisplay('mainBg'),
+                            }}
+                          />
+                        ) : null}
                         <View style={styles.previewEditOverlay}>
                           <Text color="#fff" size={13} style={styles.previewEditText}>
                             {t('theme_edit_modal__bg_image_change')}
@@ -717,6 +748,41 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               autoCorrect={false}
             />
           </View>
+          {/* 暗色蒙版开关 — 仅暗色模式显示 */}
+          {editMode === 'dark' ? (
+            <View style={styles.inputRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.inputLabel, { color: '#212121' }]}>
+                  {t('theme_edit_modal__dark_mask')}
+                </Text>
+                <Text style={[styles.inputLabel, { color: '#999999', fontSize: 12 }]}>
+                  {t('theme_edit_modal__dark_mask_desc')}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={handleToggleDarkMask}
+                activeOpacity={0.8}
+                style={{
+                  width: 42,
+                  height: 24,
+                  borderRadius: 12,
+                  backgroundColor: darkMaskOn ? '#4daf7c' : '#cccccc',
+                  justifyContent: 'center',
+                  paddingHorizontal: 2,
+                }}
+              >
+                <View
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 10,
+                    backgroundColor: '#fff',
+                    transform: [{ translateX: darkMaskOn ? 18 : 0 }],
+                  }}
+                />
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
 
         {/* 基础颜色组 — 外壳固定亮色，色块用 editingTheme 颜色 */}
