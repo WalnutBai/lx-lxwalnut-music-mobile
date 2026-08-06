@@ -41,9 +41,11 @@ const formatFreq = (freq: number): string => {
 const formatDb = (mb: number): string => `${(mb / 100).toFixed(1)} dB`
 
 // 适配不同 ROM：getCenterFreq 有的返回 Hz，有的返回 mHz（Hz*1000）。
-// 真实 EQ 中心频率不会高于 20kHz，若 raw > 100k 则视为 mHz 除以 1000。
+// Android 标准返回 mHz（毫赫兹），真实 EQ 中心频率不会高于 20kHz（=20000Hz）。
+// 以 20000 为界：raw > 20000 视为 mHz 除以 1000（如 60000→60Hz、230000→230Hz），
+// raw <= 20000 视为已是 Hz（如 60、14000），避免把 60Hz 误判成 60kHz。
 const normalizeFreq = (raw: number): number => {
-  return raw > 100000 ? raw / 1000 : raw
+  return raw > 20000 ? raw / 1000 : raw
 }
 
 // 均衡器预设中文名：按 Android 标准 Equalizer 预设索引顺序映射，覆盖常见 10 种；
@@ -112,7 +114,7 @@ export default memo(() => {
   const [range, setRange] = useState<[number, number]>([-1500, 1500])
   const [centerFreqs, setCenterFreqs] = useState<number[]>([])
   const [levels, setLevels] = useState<number[]>([])
-  const [presets, setPresets] = useState<string[]>([])
+  const [presets, setPresets] = useState<{ label: string; nativeIndex: number }[]>([])
   const [selectedPreset, setSelectedPreset] = useState(-1)
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>([])
   const [selectedCustomId, setSelectedCustomId] = useState<string | null>(null)
@@ -173,15 +175,21 @@ export default memo(() => {
       }
 
       const presetCount = await getNumberOfPresets()
-      const presetNames: string[] = []
-      for (let i = 0; i < presetCount; i++) presetNames.push(getPresetNameCn(i))
-      console.log('[EQ] init 预设列表(中文) ->', presetCount, JSON.stringify(presetNames))
+      const presetList: { label: string; nativeIndex: number }[] = []
+      for (let i = 0; i < presetCount; i++) {
+        const label = getPresetNameCn(i)
+        // 隐藏「平直」预设：仅界面不展示，保留原生索引对齐（不动 PRESET_NAMES_CN / PRESET_ANCHORS），
+        // 以免后面「民谣/重金属/嘻哈…」错映射到错误的系统预设
+        if (label === '平直') continue
+        presetList.push({ label, nativeIndex: i })
+      }
+      console.log('[EQ] init 预设列表(中文) ->', presetCount, JSON.stringify(presetList.map(p => p.label)))
 
       setBands(bandCount)
       setRange([min, max])
       setCenterFreqs(freqs)
       setLevels(initLevels)
-      setPresets(presetNames)
+      setPresets(presetList)
       setCustomPresets(cps)
       setEnabledState(initEnabled)
       setSelectedPreset(initPreset)
@@ -256,10 +264,19 @@ export default memo(() => {
         // 原生真实生效：用真实读回曲线
         for (let i = 0; i < bands; i++) next[i] = res.levels[i]
       } else {
-        console.log('[EQ] 未调节原因：原生 usePreset 失败（保活会话受限/无播放），改用内置标准预设曲线 index=' + index)
+        console.log('[EQ] 原生 usePreset 在保活/未播放会话上不适用，已改用内置标准预设曲线下发 index=' + index)
       }
     } catch (e: any) {
       console.log('[EQ] 未调节原因：getPresetLevels 抛错 code=' + (e?.code) + ' msg=' + (e?.message), e)
+    }
+    // 关键修复：无论原生 usePreset 是否成功，都把最终曲线下发到原生 Equalizer，
+    // 让点击预设即时生效（不必等下次播放/暂停触发 applySavedEq）。
+    // 仅在已绑定有效会话时有效；session=0（未播放且无保活会话）时原生会抛错，这里静默忽略。
+    try {
+      for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
+      console.log('[EQ] 已把预设曲线下发到原生 Equalizer（' + bands + ' 段），点击预设即时生效')
+    } catch (e: any) {
+      console.log('[EQ] 预设曲线下发原生失败（当前可能无有效音频会话）:', e?.message)
     }
     // 判断是否真的发生了调节：与当前滑块值对比
     const changed = next.some((v, i) => v !== (levels[i] ?? 0))
@@ -509,14 +526,14 @@ export default memo(() => {
             <View style={styles.presetWrap}>
               <RNText style={styles.presetLabel}>{t('setting_equalizer_preset')}</RNText>
               <View style={styles.presetGrid}>
-                {presets.map((name, idx) => (
+                {presets.map((p) => (
                   <TouchableOpacity
-                    key={idx}
-                    style={[styles.presetCell, selectedPreset === idx && styles.chipActive]}
-                    onPress={() => void handlePreset(idx)}
+                    key={p.nativeIndex}
+                    style={[styles.presetCell, selectedPreset === p.nativeIndex && styles.chipActive]}
+                    onPress={() => void handlePreset(p.nativeIndex)}
                   >
-                    <RNText style={[styles.chipText, selectedPreset === idx && styles.chipTextActive]}>
-                      {name}
+                    <RNText style={[styles.chipText, selectedPreset === p.nativeIndex && styles.chipTextActive]}>
+                      {p.label}
                     </RNText>
                   </TouchableOpacity>
                 ))}

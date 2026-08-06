@@ -1,6 +1,7 @@
 import TrackPlayer from 'react-native-track-player'
 import { updateOptions, setVolume, setPlaybackRate, migratePlayerCache, onStateChange } from './utils'
 import { applySavedEq } from '@/utils/equalizer'
+import { applySavedAudioFx } from '@/utils/audioFx'
 
 const initial = async ({
   volume,
@@ -29,12 +30,14 @@ const initial = async ({
   await updateOptions()
   await setVolume(volume)
   await setPlaybackRate(playRate)
-  // 播放器音频会话已建立，重应用已保存的均衡器配置
+  // 播放器音频会话已建立，重应用已保存的均衡器/音效配置
   void applySavedEq()
-  // 播放开始/恢复时自动挂接并套用已保存的均衡器配置（均衡器需绑定有效音频会话）
+  void applySavedAudioFx()
+  // 播放开始/恢复时自动挂接并套用已保存的均衡器/音效配置（需绑定有效音频会话）
   onStateChange((state) => {
     if (state === 'Playing' || state === 'Paused') {
       void applySavedEq()
+      void applySavedAudioFx()
     }
   })
 }

@@ -15,11 +15,13 @@ import ThemeScreen from './settings/ThemeScreen'
 import PlatformScreen from './settings/PlatformScreen'
 import SourceManage from './settings/SourceManage'
 import Equalizer from './settings/Equalizer'
+import AudioFx from './settings/AudioFx'
 
 export const SETTING_SCREENS = [
   'basic',
   'source_manage',
   'equalizer',
+  'audiofx',
   'theme',
   'platform',
   'player',
@@ -85,6 +87,8 @@ const Main = forwardRef<MainType, {}>((props, ref) => {
         return <SourceManage />
       case 'equalizer':
         return <Equalizer />
+      case 'audiofx':
+        return <AudioFx />
       default:
         return <Basic />
     }

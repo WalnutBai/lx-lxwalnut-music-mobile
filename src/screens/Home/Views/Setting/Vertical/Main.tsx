@@ -16,6 +16,7 @@ import ThemeScreen from '../settings/ThemeScreen'
 import PlatformScreen from '../settings/PlatformScreen'
 import SourceManage from '../settings/SourceManage'
 import Equalizer from '../settings/Equalizer'
+import AudioFx from '../settings/AudioFx'
 import { createStyle } from '@/utils/tools'
 import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
 
@@ -65,6 +66,8 @@ const ListItem = memo(
         return <SourceManage />
       case 'equalizer':
         return <Equalizer />
+      case 'audiofx':
+        return <AudioFx />
     }
   },
   () => true

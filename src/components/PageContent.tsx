@@ -42,10 +42,14 @@ export default ({ children }: Props) => {
     const themeBg = isLandscape
       ? (landscapeBg || portraitBg)
       : (portraitBg || landscapeBg)
-    const hasBg = !!pic || !!themeBg
+    // 内置主题自带的底纹图是 require() 资源（number），自定义主题的用户背景图是 file:// 字符串。
+    // 只有「播放页动态封面」或「自定义主题背景图」才进入图片直出模式（内容层不铺主背景色）；
+    // 内置主题的底纹图必须保留 c-main-background 半透明蒙版，否则暗色主题（如黑灯瞎火）会明显变亮。
+    const isUserBg = typeof themeBg === 'string'
+    const hasBg = !!pic || isUserBg
     // 如果是字符串 URI，包装为 { uri, headers } 格式（与 CustomBg 一致）
-    const themeBgSource = (typeof themeBg === 'string')
-      ? { uri: themeBg, headers: defaultHeaders }
+    const themeBgSource = isUserBg
+      ? { uri: themeBg as string, headers: defaultHeaders }
       : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
 
