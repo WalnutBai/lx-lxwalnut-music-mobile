@@ -12,7 +12,7 @@ import Input, { type InputType } from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { toast } from '@/utils/tools'
-import { loadLibraryFromCache, useLocalLibrary, removeDuplicateSongs, fillMissingCtimes, fillMissingQualities, scanCovers, scanFolder } from './store'
+import { loadLibraryFromCache, useLocalLibrary, removeDuplicateSongs, fillMissingCtimes, scanCovers, scanFolder } from './store'
 import { loadUIPrefs, isUIPrefsLoaded, getUIPrefs, setUIPrefs } from './uiPrefs'
 import { getLocalDownloadDir } from './utils'
 import { LOCAL_MUSIC_SORT_ORDER, LOCAL_MUSIC_SORT_KEY_TEXT, type LocalMusicSortType } from './config'
@@ -35,23 +35,8 @@ const TABS: { id: ActiveTab; key: string }[] = [
   { id: 'config', key: 'local_music_tab_config' },
 ]
 
-// 进入本地音乐页自动补扫自身下载目录（5 秒节流：防反复进出反复扫，又不挡住"下载完立刻进页面"）
-let lastAutoScanAt = 0
-const AUTO_SCAN_THROTTLE = 5000
-const autoScanDownloadDir = async (): Promise<number> => {
-  const now = Date.now()
-  if (now - lastAutoScanAt < AUTO_SCAN_THROTTLE) {
-    console.log('[本地音乐热更新] 进入页面自动补扫被节流拦截（5s 内已扫过）')
-    return 0
-  }
-  lastAutoScanAt = now
-  const dir = getLocalDownloadDir()
-  console.log('[本地音乐热更新] 进入页面自动补扫，下载目录=', dir)
-  if (!dir) return 0
-  const n = await scanFolder(dir)
-  console.log('[本地音乐热更新] 进入页面自动补扫完成，新增=', n)
-  return n
-}
+// 进入本地音乐页不再自动补扫下载目录：扫描与音质统计统一由
+// ① 配置页「开始扫描」（全场扫描+音质） ② 手动下拉刷新 ③ 下载完成自动增量扫描 触发。
 
 const TabButton = ({
   label,
@@ -128,15 +113,12 @@ export default memo(() => {
   const refreshingRef = useRef(false)
 
   // 挂载时从缓存加载曲库（幂等）+ 加载 UI 偏好（视图模式/序号/排序记忆）
-  // 曲库加载完成后：① 后台补全旧缓存缺失的文件修改时间（保证「按时间」排序正确）
-  // ② 后台自动扫描自身下载目录一次（兜底：下载事件可能在曲库未加载时被跳过，进页面补上）；
-  //    扫到新歌时 toast 提示（同时用于验证热更新链路是否工作）
+  // 曲库加载完成后补全旧缓存缺失的文件修改时间（保证「按时间」排序正确）。
+  // 注：不再自动补扫下载目录/回填音质——扫描与音质统计只在用户「配置页开始扫描」、
+  // 手动下拉刷新、以及下载完成自动增量扫描时进行，避免每次进入页面都全量扫文件
   useEffect(() => {
-    void loadLibraryFromCache().then(async () => {
+    void loadLibraryFromCache().then(() => {
       void fillMissingCtimes()
-      void fillMissingQualities()
-      const n = await autoScanDownloadDir()
-      if (n > 0) toast(t('local_music_scan_folder_done', { count: n }), 'long')
     })
     void loadUIPrefs().then((p) => {
       setShowIndex(p.allShowIndex)

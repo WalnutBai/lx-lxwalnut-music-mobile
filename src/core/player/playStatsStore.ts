@@ -17,15 +17,19 @@ const SAVE_DEBOUNCE_MS = 5000
 let list: LX.Player.PlayStatsItem[] = []
 let loaded = false
 let dirty = false
+/** 读取磁盘失败时置位：禁止后续落盘用空数组覆盖磁盘上的真实数据，避免二次损坏 */
+let readCorrupted = false
 let saveTimer: number | null = null
 
 export const loadPlayStats = async (): Promise<LX.Player.PlayStatsItem[]> => {
   if (loaded) return list
   try {
     list = await getPlayStats()
+    readCorrupted = false
   } catch (err: any) {
-    console.log(`[听歌统计] 读取失败: ${err?.message ?? err}`)
+    console.log(`[听歌统计] 读取失败: ${err?.message ?? err}，保留磁盘数据、本次不落盘`)
     list = []
+    readCorrupted = true
   }
   loaded = true
   console.log(`[听歌统计] 已载入 ${list.length} 条记录`)
@@ -92,6 +96,12 @@ export const flushPlayStats = async () => {
     saveTimer = null
   }
   if (!dirty) return
+  if (readCorrupted) {
+    // 启动读取曾失败：磁盘上可能仍有真实数据，绝不用空数组覆盖
+    console.log('[听歌统计] 读取曾失败，本次跳过落盘以保留磁盘数据（重启 App 后若读取成功将恢复正常）')
+    dirty = false
+    return
+  }
   dirty = false
   try {
     compact()

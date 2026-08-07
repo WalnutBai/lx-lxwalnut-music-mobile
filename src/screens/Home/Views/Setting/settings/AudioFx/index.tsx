@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+﻿import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View, Text as RNText, Switch, TouchableOpacity } from 'react-native'
 
 import Section from '../../components/Section'
@@ -25,6 +25,7 @@ import {
 } from '@/utils/audioFx'
 import { onStateChange } from '@/plugins/player'
 import type { AudioFxConfig } from '@/utils/audioFx'
+import { logInfo, logWarn, logError } from '@/utils/audioFxLog'
 
 const DEFAULT_CONFIG: AudioFxConfig = {
   bass: { enabled: false, strength: 0 },
@@ -105,7 +106,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   // 把配置整体下发到原生（仅初始化与恢复默认时调用；拖动路径绝不走这里）
   const applyConfigToNative = useCallback((cfg: AudioFxConfig) => {
     try {
-      console.log('[AudioFx] 下发配置到原生 | bass=' + JSON.stringify(cfg.bass)
+      logInfo('[AudioFx] 下发配置到原生 | bass=' + JSON.stringify(cfg.bass)
         + ' virtualizer=' + JSON.stringify(cfg.virtualizer)
         + ' loudness=' + JSON.stringify(cfg.loudness)
       + ' reverb=' + JSON.stringify(cfg.reverb))
@@ -114,7 +115,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       setLoudnessEnabled(cfg.loudness.enabled); if (cfg.loudness.enabled) setLoudnessGain(cfg.loudness.gain)
       setReverbEnabled(cfg.reverb.enabled); if (cfg.reverb.enabled) setReverbPreset(cfg.reverb.preset)
     } catch (e) {
-      console.log('[AudioFx] 下发失败', e)
+      logWarn('[AudioFx] 下发失败', e)
     }
   }, [])
 
@@ -177,9 +178,9 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         if (sid > 0) setSessionId(sid)
         applyConfigToNative(cfg)
       }
-      console.log('[AudioFx] init 完成，supported=' + isSupported())
+      logInfo('[AudioFx] init 完成，supported=' + isSupported())
     } catch (e: any) {
-      console.log('[AudioFx] init 失败', e)
+      logError('[AudioFx] init 失败', e)
       setStatus('ready')
     }
   }, [applyConfigToNative, setCfg])
@@ -203,7 +204,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     setCfg(next)
     persist()
     applyConfigToNative(next)
-    console.log('[AudioFx] 已恢复默认')
+    logInfo('[AudioFx] 已恢复默认')
   }, [setCfg, persist, applyConfigToNative])
 
   const styles = useMemo(() => createStyle({
@@ -265,7 +266,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       paddingVertical: 9,
       borderRadius: 8,
       marginBottom: 10,
-      backgroundColor: theme['c-primary-alpha-500'],
+      backgroundColor: theme['c-primary-alpha-800'],
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -274,7 +275,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     },
     presetText: {
       fontSize: 12,
-      color: theme['c-font-label'],
+      color: theme['c-primary-font'],
     },
     presetTextActive: {
       color: '#fff',
@@ -285,10 +286,10 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       paddingHorizontal: 16,
       paddingVertical: 6,
       borderRadius: 14,
-      backgroundColor: theme['c-primary-alpha-500'],
+      backgroundColor: theme['c-primary-alpha-800'],
     },
     resetText: {
-      color: theme['c-font'],
+      color: theme['c-primary-font'],
       fontSize: 13,
     },
   }), [theme])

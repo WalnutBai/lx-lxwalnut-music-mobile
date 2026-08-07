@@ -2,15 +2,6 @@
 
 import { Navigation } from 'react-native-navigation'
 
-import {
-  Home,
-  PlayDetail,
-  SonglistDetail,
-  Comment,
-  ArtistDetail, AlbumDetail,
-  SimilarSongs,
-  // Setting,
-} from '@/screens'
 import { Provider } from '@/store/Provider'
 import Visualizer from '@/screens/PlayDetail/Visualizer'
 
@@ -61,6 +52,19 @@ function WrappedComponent(Component: any) {
 }
 
 export default () => {
+  // 延迟获取屏幕组件：registerScreens() 仅在 app 启动 init() 时调用，
+  // 此时整张模块图已初始化完成。避免在模块加载期因
+  // Home → @/navigation → registerScreens → @/screens 的循环依赖
+  // 导致 require('@/screens') 解析为 undefined 而抛 "Cannot read property 'Home' of undefined"。
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const screens = require('@/screens')
+  const Home = screens.Home
+  const PlayDetail = screens.PlayDetail
+  const SonglistDetail = screens.SonglistDetail
+  const Comment = screens.Comment
+  const ArtistDetail = screens.ArtistDetail
+  const AlbumDetail = screens.AlbumDetail
+  const SimilarSongs = screens.SimilarSongs
   Navigation.registerComponent(HOME_SCREEN, () => WrappedComponent(Home))
   Navigation.registerComponent(PLAY_DETAIL_SCREEN, () => WrappedComponent(PlayDetail))
   Navigation.registerComponent(VISUALIZER_SCREEN, () => WrappedComponent(Visualizer))

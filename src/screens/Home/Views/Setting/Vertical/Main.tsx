@@ -17,7 +17,7 @@ import PlatformScreen from '../settings/PlatformScreen'
 import SourceManage from '../settings/SourceManage'
 import Sound from '../settings/Sound'
 import { createStyle } from '@/utils/tools'
-import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
+import { useSettingScreens, type SettingScreenIds } from '../Main'
 
 type FlatListType = FlatListProps<SettingScreenIds>
 
@@ -73,10 +73,11 @@ const ListItem = memo(
 export default () => {
   const renderItem: FlatListType['renderItem'] = ({ item }) => <ListItem id={item} />
   const getkey: FlatListType['keyExtractor'] = (item) => item
+  const settingScreens = useSettingScreens()
 
   return (
     <ScrollView keyboardShouldPersistTaps={'always'} contentContainerStyle={styles.content}>
-      {SETTING_SCREENS.map(id => <ListItem id={id} key={id} />)}
+      {settingScreens.map(id => <ListItem id={id} key={id} />)}
     </ScrollView>
   )
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react'
+﻿import { memo, useCallback, useEffect, useState } from 'react'
 import { View, Text as RNText, Switch, TouchableOpacity, TextInput } from 'react-native'
 
 import Section from '../../components/Section'
@@ -27,8 +27,26 @@ import {
   CustomPreset,
 } from '@/utils/equalizer'
 import { onStateChange } from '@/plugins/player'
+import { logInfo, logWarn, logError } from '@/utils/audioFxLog'
 
 type Status = 'loading' | 'ready' | 'error' | 'unsupported'
+
+// 模块级「UI 快照」：均衡器只初始化一次，此后折叠/展开重挂载时直接用快照同步恢复
+// 全部界面状态，首帧即是 ready + 滑块停留在上次位置，绝不再闪「初始化中」、滑块从 0 跳起。
+// 快照在每次配置变化（开关/滑块/预设/自定义预设增删）时随 storage 一起更新。
+interface EqSnapshot {
+  bands: number
+  range: [number, number]
+  centerFreqs: number[]
+  presetCount: number
+  presetList: { label: string; nativeIndex: number }[]
+  levels: number[]
+  enabled: boolean
+  selectedPreset: number
+  selectedCustomId: string | null
+  customPresets: CustomPreset[]
+}
+let eqSnapshot: EqSnapshot | null = null
 
 const formatFreq = (freq: number): string => {
   if (freq >= 1000) {
@@ -104,7 +122,7 @@ const getPresetNameCn = (index: number): string => {
   return `预设${index + 1}`
 }
 
-export default memo(() => {
+export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   const t = useI18n()
   const theme = useTheme()
 
@@ -121,34 +139,58 @@ export default memo(() => {
   const [showSaveInput, setShowSaveInput] = useState(false)
   const [newName, setNewName] = useState('')
 
+  // 同步刷新 UI 快照：每次配置/选择变化后调用，保证「折叠→展开」恢复到最新界面状态。
+  // 快照模块级持有，跨重挂载存活；值与本次渲染的最新 state 保持一致。
+  const updateSnapshot = useCallback((patch: Partial<EqSnapshot>) => {
+    if (!eqSnapshot) return
+    eqSnapshot = { ...eqSnapshot, ...patch }
+  }, [])
+
   // 把界面初始化为「可调节」状态：有播放器会话则绑定播放器（EQ 作用于音乐），
   // 否则原生自动用保活轨道（EQ 始终可创建，调音板永久显示可调）
   const init = useCallback(async () => {
     if (!isSupported()) {
-      console.log('[EQ] init 中止：NativeModules.EqualizerModule 不存在（不支持）')
+      logWarn('[EQ] init 中止：NativeModules.EqualizerModule 不存在（不支持）')
       setStatus('unsupported')
+      return
+    }
+    // ⚠️ 关键：已有快照则不再初始化。折叠/展开导致的重挂载直接同步恢复 UI，
+    // 首帧即为 ready、滑块停在原位，不闪「初始化中」、不从 0 跳。
+    // 播放会话绑定仍由 useEffect 里的 onStateChange(Playing/Paused) → applySavedEq() 负责。
+    if (eqSnapshot) {
+      logInfo('[EQ] 复用 UI 快照，直接恢复界面（不重新初始化）')
+      setBands(eqSnapshot.bands)
+      setRange(eqSnapshot.range)
+      setCenterFreqs(eqSnapshot.centerFreqs)
+      setPresets(eqSnapshot.presetList)
+      setCustomPresets(eqSnapshot.customPresets)
+      setLevels(eqSnapshot.levels)
+      setEnabledState(eqSnapshot.enabled)
+      setSelectedPreset(eqSnapshot.selectedPreset)
+      setSelectedCustomId(eqSnapshot.selectedCustomId)
+      setStatus('ready')
       return
     }
     setStatus('loading')
     try {
-      console.log('[EQ] init 开始：查询播放器音频会话')
+      logInfo('[EQ] init 开始：查询播放器音频会话')
       const sid = await getPlayerSessionId()
-      console.log('[EQ] getPlayerSessionId ->', sid)
+      logInfo('[EQ] getPlayerSessionId ->', sid)
       if (sid > 0) {
-        console.log('[EQ] 绑定均衡器到播放器会话', sid)
+        logInfo('[EQ] 绑定均衡器到播放器会话', sid)
         setSessionId(sid)
       } else {
-        console.log('[EQ] 无播放会话，使用保活轨道（调音板永久可显示可调）')
+        logWarn('[EQ] 无播放会话，使用保活轨道（调音板永久可显示可调）')
       }
 
       const bandCount = await getNumberOfBands()
-      console.log('[EQ] getNumberOfBands ->', bandCount)
+      logInfo('[EQ] getNumberOfBands ->', bandCount)
       if (bandCount <= 0) {
-        console.log('[EQ] 频段数为 0，抛出异常 no bands')
+        logError('[EQ] 频段数为 0，抛出异常 no bands')
         throw new Error('no bands')
       }
       const [min, max] = await getBandLevelRange()
-      console.log('[EQ] getBandLevelRange ->', min, max)
+      logInfo('[EQ] getBandLevelRange ->', min, max)
       const rawFreqs: number[] = []
       const freqs: number[] = []
       for (let i = 0; i < bandCount; i++) {
@@ -156,7 +198,18 @@ export default memo(() => {
         rawFreqs.push(raw)
         freqs.push(normalizeFreq(raw))
       }
-      console.log('[EQ] centerFreqs raw ->', JSON.stringify(rawFreqs), 'normalized ->', JSON.stringify(freqs.map(formatFreq)))
+      logInfo('[EQ] centerFreqs raw ->', JSON.stringify(rawFreqs), 'normalized ->', JSON.stringify(freqs.map(formatFreq)))
+
+      const presetCount = await getNumberOfPresets()
+      const presetList: { label: string; nativeIndex: number }[] = []
+      for (let i = 0; i < presetCount; i++) {
+        const label = getPresetNameCn(i)
+        // 隐藏「平直」预设：仅界面不展示，保留原生索引对齐（不动 PRESET_NAMES_CN / PRESET_ANCHORS），
+        // 以免后面「民谣/重金属/嘻哈…」错映射到错误的系统预设
+        if (label === '平直') continue
+        presetList.push({ label, nativeIndex: i })
+      }
+      logInfo('[EQ] init 预设列表(中文) ->', presetCount, JSON.stringify(presetList.map(p => p.label)))
 
       const saved = await loadEqConfig()
       const cps = await loadCustomPresets()
@@ -174,17 +227,6 @@ export default memo(() => {
         initLevels = new Array(bandCount).fill(0)
       }
 
-      const presetCount = await getNumberOfPresets()
-      const presetList: { label: string; nativeIndex: number }[] = []
-      for (let i = 0; i < presetCount; i++) {
-        const label = getPresetNameCn(i)
-        // 隐藏「平直」预设：仅界面不展示，保留原生索引对齐（不动 PRESET_NAMES_CN / PRESET_ANCHORS），
-        // 以免后面「民谣/重金属/嘻哈…」错映射到错误的系统预设
-        if (label === '平直') continue
-        presetList.push({ label, nativeIndex: i })
-      }
-      console.log('[EQ] init 预设列表(中文) ->', presetCount, JSON.stringify(presetList.map(p => p.label)))
-
       setBands(bandCount)
       setRange([min, max])
       setCenterFreqs(freqs)
@@ -195,36 +237,48 @@ export default memo(() => {
       setSelectedPreset(initPreset)
       setSelectedCustomId(initCustomId)
       setStatus('ready')
-      console.log('[EQ] init 完成，status=ready 自定义预设数=' + cps.length + ' 已选customId=' + (initCustomId ?? '无'))
+      // 首次初始化完成：写入快照，后续重挂载直接恢复，不再重复初始化
+      eqSnapshot = {
+        bands: bandCount,
+        range: [min, max],
+        centerFreqs: freqs,
+        presetCount,
+        presetList,
+        levels: initLevels,
+        enabled: initEnabled,
+        selectedPreset: initPreset,
+        selectedCustomId: initCustomId,
+        customPresets: cps,
+      }
+      logInfo('[EQ] init 完成并写入 UI 快照，status=ready 自定义预设数=' + cps.length + ' 已选customId=' + (initCustomId ?? '无'))
 
       // 用本地 bandCount 直接下发，避免闭包中 bands 状态尚未更新
       if (saved) {
-        console.log('[EQ] init 应用已保存配置：enabled=' + saved.enabled + ' preset=' + saved.preset)
+        logInfo('[EQ] init 应用已保存配置：enabled=' + saved.enabled + ' preset=' + saved.preset)
         setEnabled(saved.enabled)
         if (saved.preset >= 0) {
           usePreset(saved.preset)
-          console.log('[EQ] init 已应用已保存预设 preset=' + saved.preset)
+          logInfo('[EQ] init 已应用已保存预设 preset=' + saved.preset)
         }
         const n = Math.min(saved.levels.length, bandCount)
         for (let i = 0; i < n; i++) setBandLevel(i, saved.levels[i])
       }
     } catch (e: any) {
-      console.log('[EQ] init 失败！code=', e?.code, 'message=', e?.message, 'err=', e)
+      logError('[EQ] init 失败！code=', e?.code, 'message=', e?.message, 'err=', e)
       setStatus('error')
     }
   }, [])
 
-  // 进入界面即初始化（调音板永久显示）；监听播放状态：播放/恢复时把 EQ 挂到播放器会话，
-  // 停止时切回保活轨道，始终保持界面常驻且可调节。
+  // 进入界面即初始化（调音板永久显示）；监听播放状态：播放/恢复时把 EQ 挂到播放器会话。
+  // 注意：Stopped/None 时不再清零会话（setSessionId(0)）——否则会把 EQ 拽回保活占位轨道，
+  // 导致播放中均衡器完全失效（与 AudioFx 已修复的同类 bug 对齐；
+  // 播放器会话已在原生用 generateAudioSessionId() 固定，挂着的会话不会因暂停/停止失效）。
   useEffect(() => {
     void init()
     const unsub = onStateChange((state) => {
       if (state === 'Playing' || state === 'Paused') {
         // 播放/恢复：把均衡器切到播放器会话并套用已保存配置
         void applySavedEq()
-      } else if (state === 'Stopped' || state === 'None') {
-        // 停止：切回保活轨道，保持调音板永久显示
-        setSessionId(0)
       }
     })
     return () => {
@@ -237,7 +291,8 @@ export default memo(() => {
     setEnabledState(value)
     setEnabled(value)
     void saveEqConfig({ enabled: value, preset: selectedPreset, levels, customId: selectedCustomId ?? undefined })
-  }, [selectedPreset, levels, selectedCustomId])
+    updateSnapshot({ enabled: value })
+  }, [selectedPreset, levels, selectedCustomId, updateSnapshot])
 
   const handleBandChange = useCallback((index: number, value: number) => {
     const rounded = Math.round(value / 100) * 100
@@ -245,47 +300,49 @@ export default memo(() => {
       const next = [...prev]
       next[index] = rounded
       void saveEqConfig({ enabled, preset: -1, levels: next })
+      updateSnapshot({ levels: next, selectedPreset: -1, selectedCustomId: null })
       return next
     })
     setSelectedPreset(-1)
     setSelectedCustomId(null)
     setBandLevel(index, rounded)
-  }, [enabled])
+  }, [enabled, updateSnapshot])
 
   const handlePreset = useCallback(async (index: number) => {
-    console.log('[EQ] 点击预设 index=' + index + ' 开关enabled=' + enabled)
+    logInfo('[EQ] 点击预设 index=' + index + ' 开关enabled=' + enabled)
     // 先用内置标准曲线兜底（保活会话未播放时也能立刻切换可见），原生成功再覆盖
     const fallback = resampleCurve(PRESET_ANCHORS[index] ?? [], bands)
     const next: number[] = new Array(bands).fill(0).map((_, i) => fallback[i] ?? 0)
     try {
       const res = await getPresetLevels(index)
-      console.log('[EQ] 预设' + index + ' 原生applied=' + res.applied + ' 读回曲线=' + JSON.stringify(res.levels))
+      logInfo('[EQ] 预设' + index + ' 原生applied=' + res.applied + ' 读回曲线=' + JSON.stringify(res.levels))
       if (res.applied && res.levels.length === bands) {
         // 原生真实生效：用真实读回曲线
         for (let i = 0; i < bands; i++) next[i] = res.levels[i]
       } else {
-        console.log('[EQ] 原生 usePreset 在保活/未播放会话上不适用，已改用内置标准预设曲线下发 index=' + index)
+        logWarn('[EQ] 原生 usePreset 在保活/未播放会话上不适用，已改用内置标准预设曲线下发 index=' + index)
       }
     } catch (e: any) {
-      console.log('[EQ] 未调节原因：getPresetLevels 抛错 code=' + (e?.code) + ' msg=' + (e?.message), e)
+      logWarn('[EQ] 未调节原因：getPresetLevels 抛错 code=' + (e?.code) + ' msg=' + (e?.message), e)
     }
     // 关键修复：无论原生 usePreset 是否成功，都把最终曲线下发到原生 Equalizer，
     // 让点击预设即时生效（不必等下次播放/暂停触发 applySavedEq）。
     // 仅在已绑定有效会话时有效；session=0（未播放且无保活会话）时原生会抛错，这里静默忽略。
     try {
       for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
-      console.log('[EQ] 已把预设曲线下发到原生 Equalizer（' + bands + ' 段），点击预设即时生效')
+      logInfo('[EQ] 已把预设曲线下发到原生 Equalizer（' + bands + ' 段），点击预设即时生效')
     } catch (e: any) {
-      console.log('[EQ] 预设曲线下发原生失败（当前可能无有效音频会话）:', e?.message)
+      logWarn('[EQ] 预设曲线下发原生失败（当前可能无有效音频会话）:', e?.message)
     }
     // 判断是否真的发生了调节：与当前滑块值对比
     const changed = next.some((v, i) => v !== (levels[i] ?? 0))
-    console.log('[EQ] 自动调节判定=' + changed + ' 原因=' + (changed ? '曲线与当前不同，已刷新滑块' : '曲线与当前一致，无需变动'))
+    logInfo('[EQ] 自动调节判定=' + changed + ' 原因=' + (changed ? '曲线与当前不同，已刷新滑块' : '曲线与当前一致，无需变动'))
     setLevels(next)
     setSelectedPreset(index)
     setSelectedCustomId(null)
     void saveEqConfig({ enabled, preset: index, levels: next })
-  }, [enabled, levels, bands])
+    updateSnapshot({ levels: next, selectedPreset: index, selectedCustomId: null })
+  }, [enabled, levels, bands, updateSnapshot])
 
   // 应用命名自定义预设：用其保存的曲线（按当前设备段数重采样）下发，并标记选中
   const handleCustomPreset = useCallback(async (cp: CustomPreset) => {
@@ -295,32 +352,43 @@ export default memo(() => {
     setSelectedCustomId(cp.id)
     setSelectedPreset(-1)
     void saveEqConfig({ enabled, preset: -1, levels: next, customId: cp.id })
-    console.log('[EQ] 应用自定义预设 name=' + cp.name + ' id=' + cp.id)
-  }, [bands, enabled])
+    logInfo('[EQ] 应用自定义预设 name=' + cp.name + ' id=' + cp.id)
+    updateSnapshot({ levels: next, selectedCustomId: cp.id, selectedPreset: -1 })
+  }, [bands, enabled, updateSnapshot])
 
   // 把当前滑块曲线保存为命名自定义预设
   const handleSaveCustom = useCallback(async () => {
     const name = newName.trim()
     if (!name) return
     const cp = await saveCustomPreset(name, levels, bands)
-    setCustomPresets(prev => [...prev, cp])
+    setCustomPresets(prev => {
+      const next = [...prev, cp]
+      updateSnapshot({ customPresets: next })
+      return next
+    })
     setSelectedCustomId(cp.id)
     setSelectedPreset(-1)
     setShowSaveInput(false)
     setNewName('')
     void saveEqConfig({ enabled, preset: -1, levels, customId: cp.id })
-    console.log('[EQ] 已保存并选中自定义预设 name=' + name)
-  }, [newName, levels, bands, enabled])
+    logInfo('[EQ] 已保存并选中自定义预设 name=' + name)
+    updateSnapshot({ selectedCustomId: cp.id, selectedPreset: -1 })
+  }, [newName, levels, bands, enabled, updateSnapshot])
 
   const handleDeleteCustom = useCallback(async (id: string) => {
     await deleteCustomPreset(id)
-    setCustomPresets(prev => prev.filter(c => c.id !== id))
+    setCustomPresets(prev => {
+      const next = prev.filter(c => c.id !== id)
+      updateSnapshot({ customPresets: next })
+      return next
+    })
     if (selectedCustomId === id) {
       setSelectedCustomId(null)
       void saveEqConfig({ enabled, preset: -1, levels })
+      updateSnapshot({ selectedCustomId: null })
     }
-    console.log('[EQ] 已从列表移除自定义预设 id=' + id)
-  }, [selectedCustomId, enabled, levels])
+    logInfo('[EQ] 已从列表移除自定义预设 id=' + id)
+  }, [selectedCustomId, enabled, levels, updateSnapshot])
 
   const styles = createStyle({
     row: {
@@ -373,7 +441,7 @@ export default memo(() => {
       paddingVertical: 9,
       borderRadius: 8,
       marginBottom: 10,
-      backgroundColor: theme['c-primary-alpha-500'],
+      backgroundColor: theme['c-primary-alpha-800'],
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -382,7 +450,7 @@ export default memo(() => {
     },
     chipText: {
       fontSize: 12,
-      color: theme['c-font-label'],
+      color: theme['c-primary-font'],
     },
     chipTextActive: {
       color: '#fff',
@@ -449,7 +517,7 @@ export default memo(() => {
       paddingVertical: 9,
       borderRadius: 8,
       marginBottom: 10,
-      backgroundColor: theme['c-primary-alpha-500'],
+      backgroundColor: theme['c-primary-alpha-800'],
       alignItems: 'center',
       justifyContent: 'center',
       position: 'relative',
@@ -459,7 +527,7 @@ export default memo(() => {
     },
     customNameText: {
       fontSize: 12,
-      color: theme['c-font-label'],
+      color: theme['c-primary-font'],
       textAlign: 'center',
     },
     customDel: {
@@ -493,7 +561,7 @@ export default memo(() => {
   })
 
   return (
-    <Section title={t('setting_equalizer')} sectionId="setting_equalizer">
+    <Section title={t('setting_equalizer')} sectionId="setting_equalizer" showTitle={showTitle}>
       <View>
         {status === 'unsupported' && (
           <RNText style={styles.hint}>{t('setting_equalizer_not_supported')}</RNText>

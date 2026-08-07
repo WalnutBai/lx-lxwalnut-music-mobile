@@ -21,6 +21,20 @@ import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/Simi
 import DebugPlayModal, { type DebugPlayModalType } from '@/screens/PlayDetail/components/DebugPlayModal'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { usePlayMusicInfo } from '@/store/player/hook'
+import MetadataEditModal, { type MetadataEditType } from '@/components/MetadataEditModal'
+import FileInfoModal, { type FileInfoModalType } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
+import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
+
+const parseInterval = (interval: string | number | null | undefined): number => {
+  // 本地歌曲的 MusicInfo.interval 直接是秒数(number)；在线歌曲是 "mm:ss" 字符串
+  if (typeof interval === 'number') return interval
+  if (interval == null || typeof interval !== 'string') return 0
+  const parts = interval.split(':').map(Number)
+  if (parts.some((n) => isNaN(n))) return 0
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
+  if (parts.length === 2) return parts[0] * 60 + parts[1]
+  return 0
+}
 
 
 export default memo(({ componentId }: { componentId: string }) => {
@@ -30,6 +44,8 @@ export default memo(({ componentId }: { componentId: string }) => {
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null);
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null);
   const debugPlayModalRef = useRef<DebugPlayModalType>(null);
+  const metadataEditRef = useRef<MetadataEditType>(null);
+  const fileInfoModalRef = useRef<FileInfoModalType>(null);
   const playMusicInfo = usePlayMusicInfo();
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo);
 
@@ -164,6 +180,35 @@ export default memo(({ componentId }: { componentId: string }) => {
     debugPlayModalRef.current?.show();
   };
 
+  const onEditTag = (info: SelectInfo) => {
+    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local;
+    const filePath = meta.filePath;
+    if (!filePath) return;
+    metadataEditRef.current?.show(filePath, info.musicInfo);
+  };
+
+  const onFileInfo = (info: SelectInfo) => {
+    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local;
+    const filePath = meta.filePath;
+    if (!filePath) return;
+    const song: LocalSong = {
+      id: info.musicInfo.id,
+      name: info.musicInfo.name,
+      singer: info.musicInfo.singer,
+      album: meta.albumName ?? '',
+      albumKey: `${meta.albumName || '未知专辑'} + ${info.musicInfo.singer || '未知歌手'}`,
+      path: filePath,
+      folder: filePath.substring(0, filePath.lastIndexOf('/')),
+      duration: parseInterval(info.musicInfo.interval),
+      size: 0,
+      ctime: 0,
+      picUrl: meta.picUrl ?? '',
+      source: 'scan',
+      quality: meta.quality,
+    };
+    fileInfoModalRef.current?.show(song);
+  };
+
   return (
     <>
       <View style={styles.container}>
@@ -188,11 +233,15 @@ export default memo(({ componentId }: { componentId: string }) => {
         onPlayMv={onPlayMv}
         onClearCache={onClearCache}
         onDebugPlay={onDebugPlay}
+        onEditTag={onEditTag}
+        onFileInfo={onFileInfo}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}
       <SimilarSongsModal ref={similarSongsModalRef} />
       <DebugPlayModal ref={debugPlayModalRef} />
+      <MetadataEditModal ref={metadataEditRef} onUpdate={() => {}} />
+      <FileInfoModal ref={fileInfoModalRef} />
     </>
   )
 })

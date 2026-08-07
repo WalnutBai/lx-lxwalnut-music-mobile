@@ -36,3 +36,10 @@
 -keep class com.guichaguri.trackplayer.module.EqualizerModule { *; }
 -keep class com.guichaguri.trackplayer.module.MusicModule { *; }
 -keep class com.guichaguri.trackplayer.service.player.ExoPlayback { *; }
+
+# Keep the app-side audio effects (BassBoost/Virtualizer/Loudness/Reverb/etc.)
+# native module. Without this, R8 obfuscates the @ReactMethod names and the RN
+# JS bridge (NativeModules.AudioFxModule.setBassEnabled/...) can no longer find
+# them, so bass/stereo-width/etc. silently die in release builds.
+-keep class com.lxwalnut.music.mobile.audiofx.AudioFxModule { *; }
+-keep class com.lxwalnut.music.mobile.audiofx.AudioFxPackage { *; }

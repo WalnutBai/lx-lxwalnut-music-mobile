@@ -9,6 +9,7 @@ import { playOnlineList } from '@/core/list'
 import { getPlayHistoryByRange } from '@/core/player/playHistory'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
+import { useI18n } from '@/lang'
 import { createStyle, toast } from '@/utils/tools'
 
 type HistoryMusicInfo = LX.Music.MusicInfoOnline & {
@@ -82,6 +83,7 @@ const normalizeHistoryMusic = (item: LX.Player.PlayHistoryItem): HistoryMusicInf
 }
 
 export default memo(() => {
+  const { t } = useI18n()
   const listRef = useRef<OnlineListType>(null)
   const pagerRef = useRef<PagerView>(null)
   const popupRef = useRef<PopupType>(null)
@@ -110,14 +112,18 @@ export default memo(() => {
     listRef.current?.setStatus('loading')
     void getPlayHistoryByRange(startTime, endTime)
       .then((history) => {
-        const nextList = history.map(normalizeHistoryMusic)
+        // 显式按 playedAt 降序：最新播放永远在最上层（兜底 array 存储顺序异常/旧版本数据）
+        const nextList = history
+          .slice()
+          .sort((a, b) => b.playedAt - a.playedAt)
+          .map(normalizeHistoryMusic)
         setList(nextList)
         listRef.current?.setList(nextList, false, true)
         listRef.current?.setStatus('idle')
       })
       .catch((err: any) => {
         console.log(err)
-        toast(err.message || '播放历史加载失败')
+        toast(err.message || t('play_history_load_fail'))
         listRef.current?.setStatus('error')
       })
   }, [endDate, isRange, startDate])
@@ -252,7 +258,7 @@ export default memo(() => {
         </View>
       </PagerView>
 
-      <Popup ref={popupRef} title="播放历史">
+      <Popup ref={popupRef} title={t('nav_play_history')}>
         <View style={styles.popupContent}>
           <View style={styles.modeRow}>
             <TouchableOpacity

@@ -18,6 +18,7 @@ const Content = () => {
 
   useEffect(() => {
     const changeVisible = (visible: boolean) => {
+      console.log(`[Content] changeMenuVisible | visible=${visible} drawerRefExists=${!!drawer.current}`)
       if (visible) {
         drawer.current?.openDrawer()
       } else {

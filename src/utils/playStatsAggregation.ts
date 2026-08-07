@@ -82,7 +82,7 @@ export interface DayDetail {
   dateKey: string
   totalSec: number
   count: number
-  /** 按播放时间正序 */
+  /** 按播放时间降序（最新播放在最上方） */
   items: StatsItem[]
 }
 
@@ -512,9 +512,10 @@ export const buildCalendarMonth = (list: StatsItem[], year: number, month: numbe
 
 export const buildDayDetail = (list: StatsItem[], dayStartTs: number): DayDetail => {
   const end = dayStartTs + DAY_MS
+  // 降序：最新播放（如 12:00）排最上方，旧的（如 10:00）往后排
   const items = list
     .filter((i) => i.playedAt >= dayStartTs && i.playedAt < end)
-    .sort((a, b) => a.playedAt - b.playedAt)
+    .sort((a, b) => b.playedAt - a.playedAt)
   let totalSec = 0
   for (const i of items) totalSec += i.playTime || 0
   return { dateKey: getDateKey(dayStartTs), totalSec, count: items.length, items }

@@ -6,6 +6,8 @@ import { memo, useRef } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
+import Badge from '@/components/common/Badge'
+import { QUALITY_BADGE_TYPE, getQualityBadgeText } from '@/utils/qualityBadge'
 import { Icon } from '@/components/common/Icon'
 import PlayingIcon from '@/components/common/PlayingIcon'
 import { useTheme } from '@/store/theme/hook'
@@ -32,17 +34,6 @@ const FORMAT_COLORS: Record<string, string> = {
   MP4: '#64748B',
 }
 const FORMAT_COLOR_FALLBACK = '#94A3B8'
-
-/** 真实音质档位徽章：短标签 + 配色（Mother→Atmos+→Hi-Res→Flac→320K→128K，首字母大写英文） */
-const QUALITY_BADGE: Partial<Record<LX.Quality, { label: string; color: string }>> = {
-  master: { label: 'Master', color: '#C084FC' },
-  atmos: { label: 'Atmos', color: '#F43F5E' },
-  atmos_plus: { label: 'Atmos+', color: '#FB7185' },
-  hires: { label: 'Hi-Res', color: '#38BDF8' },
-  flac: { label: 'Flac', color: '#E8B000' },
-  '320k': { label: '320K', color: '#64748B' },
-  '128k': { label: '128K', color: '#94A3B8' },
-}
 
 export default memo(
   ({
@@ -87,7 +78,8 @@ export default memo(
       return m ? m[1].toUpperCase() : ''
     })()
     const formatColor = FORMAT_COLORS[audioFormat] || FORMAT_COLOR_FALLBACK
-    const qualityBadge = song.quality ? QUALITY_BADGE[song.quality] : undefined
+    // 音质标签：档位→Badge 类型来自共享映射（src/utils/qualityBadge），与在线音质标签同一套逻辑
+    const qualityBadgeType = song.quality ? QUALITY_BADGE_TYPE[song.quality] : undefined
     const subText = showAlbum
       ? `${song.singer || t('local_music_unknown_artist')} - ${song.album || t('local_music_unknown_album')}`
       : song.singer || t('local_music_unknown_artist')
@@ -150,14 +142,9 @@ export default memo(
                   {audioFormat}
                 </Text>
               ) : null}
-              {qualityBadge ? (
-                <Text
-                  style={[styles.qualityTag, { borderColor: qualityBadge.color, color: qualityBadge.color }]}
-                  size={9}
-                  numberOfLines={1}
-                >
-                  {qualityBadge.label}
-                </Text>
+              {/* 音质标签：与在线音质标签完全同源（共享档位→类型/文案映射 + Badge 纯文字上色，显示 SQ/HQ/Master…） */}
+              {qualityBadgeType ? (
+                <Badge type={qualityBadgeType}>{getQualityBadgeText(song.quality, t)}</Badge>
               ) : null}
               <Text
                 style={styles.subText}
@@ -240,17 +227,6 @@ const styles = StyleSheet.create({
   },
   formatTag: {
     borderRadius: 3,
-    paddingHorizontal: 3,
-    paddingTop: 0,
-    paddingBottom: 1,
-    marginRight: 4,
-    alignSelf: 'flex-start',
-    lineHeight: 11,
-    overflow: 'hidden',
-  },
-  qualityTag: {
-    borderRadius: 3,
-    borderWidth: 1,
     paddingHorizontal: 3,
     paddingTop: 0,
     paddingBottom: 1,

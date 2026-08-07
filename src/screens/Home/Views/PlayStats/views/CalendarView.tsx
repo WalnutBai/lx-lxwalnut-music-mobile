@@ -1,6 +1,8 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
+import Badge from '@/components/common/Badge'
+import { QUALITY_BADGE_TYPE, getQualityBadgeText } from '@/utils/qualityBadge'
 import { Icon } from '@/components/common/Icon'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { useTheme } from '@/store/theme/hook'
@@ -21,16 +23,6 @@ import {
 type StatsItem = LX.Player.PlayStatsItem
 
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
-
-const QUALITY_LABELS: Record<string, string> = {
-  '128k': '128K',
-  '320k': '320K',
-  flac: 'FLAC',
-  hires: 'Hi-Res',
-  atmos: '臻品全景声',
-  atmos_plus: '全景声 Plus',
-  master: '母带',
-}
 
 interface Props {
   list: StatsItem[]
@@ -269,11 +261,9 @@ export default memo(({ list, now }: Props) => {
                       {item.singer || t('play_stats_unknown_artist')}
                     </Text>
                     {item.quality ? (
-                      <View style={{ ...styles.qualityTag, borderColor: theme['c-primary'] }}>
-                        <Text size={9} color={theme['c-primary-font']}>
-                          {QUALITY_LABELS[item.quality] ?? item.quality}
-                        </Text>
-                      </View>
+                      <Badge type={QUALITY_BADGE_TYPE[item.quality] ?? 'grey'}>
+                        {getQualityBadgeText(item.quality, t)}
+                      </Badge>
                     ) : null}
                     <Text size={11} color={theme['c-font-label']}>
                       {formatDuration(item.playTime, units)}
@@ -401,13 +391,6 @@ const styles = createStyle({
   },
   tlSinger: {
     maxWidth: 120,
-    marginRight: 6,
-  },
-  qualityTag: {
-    borderWidth: 1,
-    borderRadius: 3,
-    paddingHorizontal: 3,
-    paddingVertical: 1,
     marginRight: 6,
   },
   tlDelete: {

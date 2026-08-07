@@ -163,6 +163,7 @@ const defaultSetting: LX.AppSetting = {
   'player.enableCacheValidation': true,
   'player.debugCacheMode': 'none',
   'player.debugInjectFakeUrl': false,
+  'player.isEnableSoundSetting': false,
 
   'playDetail.isCoverSpin': true,
   'playDetail.isShowPlayerOnLyric': true,

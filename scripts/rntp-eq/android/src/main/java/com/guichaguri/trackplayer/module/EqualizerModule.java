@@ -4,6 +4,8 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.audiofx.Equalizer;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -59,9 +61,27 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
     private Equalizer equalizer;
     private boolean enabled = false;
 
+    // ===== 播放器会话挂接自动重试（音频未激活时回退保活，激活后自动迁移回去）=====
+    // 解决「打包后均衡器失效」根因之一：播放开始瞬间 JS 调用 setSessionId(播放器会话)
+    // 时，media3 后台可能尚未给 ExoPlayer 生成非零 audio session，getOrCreate 在
+    // 播放器会话上 new Equalizer 抛 Error:-3，于是永久回退到保活静音轨道（界面可调、
+    // 听感全无）。补齐自动重试后，一旦 playout 真正出声，原生会在后台把 EQ 挂回播放器会话。
+    private final Handler retryHandler = new Handler(Looper.getMainLooper());
+    private Runnable retryRunnable = null;
+    private static final long RETRY_DELAY_MS = 400L;
+    private static final int MAX_RETRIES = 20;
+    private int retryCount = 0;
+
     public EqualizerModule(ReactApplicationContext reactContext) {
         super(reactContext);
         Log.d(TAG, "EqualizerModule constructed");
+        // ⚠️ 预建保活轨道：播放器会话被 generateAudioSessionId() 永久固定后，
+        // 即使未播放 getAudioSessionId() 也返回非零 id，EQ 会误以为会话有效而 new Equalizer(播放器会话)。
+        // 但系统 Equalizer 只能挂在「正在出声」的会话上，暂停/停止时挂播放器会话必抛 Error -3。
+        // 之前保活轨道只在出现 -3 时才延迟创建，若此时尚未创建（keepAliveSession==0）则兜底进不去，
+        // EQ 直接抛异常初始化失败（表现为重启后生效、操作一段时间后失效且 reload 也失败）。
+        // 故这里预先创建保活轨道，使 keepAliveSession 稳定非零，任何 -3 都能立刻回退到保活占位。
+        ensureKeepAlive();
     }
 
     @Nonnull
@@ -107,6 +127,8 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
         sessionId = sid;
         // 会话变更后允许重新尝试挂接播放器会话（清除"暂不可用"标记）
         playerSessionUnavailable = false;
+        cancelRetry();
+        retryCount = 0;
         if (equalizer != null) {
             try {
                 equalizer.release();
@@ -148,20 +170,30 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
                 Log.d(TAG, "getOrCreate: bandLevelRange=[" + range[0] + "," + range[1] + "]");
                 boundSession = targetSession;
                 playerSessionUnavailable = false;
+                // [EQ-校验] 结论：实例已创建并绑定到目标会话（播放器会话或保活占位）
+                Log.i(TAG, "[EQ-校验] 结论=【实例已创建】 目标会话=" + targetSession
+                    + " 播放器会话=" + sessionId
+                    + " 与播放流" + (targetSession == sessionId && sessionId > 0 ? "一致(作用于音乐)" : (sessionId <= 0 ? "无播放流(占位会话,无实际效果)" : "不一致(占位会话,无实际效果)")));
             } catch (Throwable t) {
-                // 播放器会话存在但当前无活跃音频轨道（典型 Error: -3 / INVALID_OPERATION）：
-                // 系统 Equalizer 只能挂在正在出声的会话上。回退到保活静音轨道会话，
-                // 保证调音板仍可显示与调节；待播放开始 onStateChange 会重新 setSessionId 挂回播放器会话。
-                if (sessionId > 0 && keepAliveSession > 0 && targetSession == sessionId) {
-                    Log.w(TAG, "getOrCreate: 会话 " + sessionId + " 暂不可挂 EQ（音频未激活），回退保活轨道", t);
+                // ⚠️ 播放器会话存在但当前无活跃音频轨道（典型 Error: -3 / INVALID_OPERATION）：
+                // 系统 Equalizer 只能挂在正在出声的会话上。getAudioSessionId() 被 generateAudioSessionId()
+                // 永久固定非零，暂停/停止时仍返回有效 id，但该会话此刻无音频输出，挂 EQ 必抛 -3。
+                // 无条件回退到保活静音轨道会话（构造时已预建，keepAliveSession 稳定非零），
+                // 保证调音板始终可显示与调节、EQ 永不硬失败；待播放开始自动重试挂回播放器会话。
+                if (targetSession == sessionId && sessionId > 0 && keepAliveSession > 0) {
+                    Log.w(TAG, "getOrCreate: 会话 " + sessionId + " 暂不可挂 EQ（无活跃音频轨道），回退保活轨道", t);
                     playerSessionUnavailable = true;
-                    ensureKeepAlive();
+                    scheduleRetry();
                     try {
                         equalizer = new Equalizer(0, keepAliveSession);
                         equalizer.setEnabled(enabled);
                         equalizer.getBandLevelRange();
                         boundSession = keepAliveSession;
                         Log.d(TAG, "getOrCreate: 已回退到保活轨道会话 " + keepAliveSession);
+                        // [EQ-校验] 结论：EQ 挂在保活占位会话上，界面可调但不作用于播放流
+                        Log.w(TAG, "[EQ-校验] 结论=【无效-未绑定播放流】 播放器会话=" + sessionId
+                            + " 实际挂载会话=" + keepAliveSession
+                            + " EQ 挂在保活占位轨道，滑块可调但无实际音频效果（等待自动重试挂回播放器会话）");
                         return equalizer;
                     } catch (Throwable t2) {
                         Log.e(TAG, "getOrCreate: 保活轨道回退也失败", t2);
@@ -172,6 +204,9 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
                     }
                 }
                 Log.e(TAG, "getOrCreate: 创建/初始化 Equalizer 失败！session=" + targetSession, t);
+                // [EQ-校验] 结论：实例创建失败（典型 Error:-3 / ROM 兼容问题）
+                Log.e(TAG, "[EQ-校验] 结论=【无效-音效实例创建失败】 目标会话=" + targetSession
+                    + " 播放器会话=" + sessionId + " 异常=" + t);
                 equalizer = null;
                 boundSession = -1;
                 throw t;
@@ -343,6 +378,7 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
 
     @ReactMethod
     public void release() {
+        cancelRetry();
         if (equalizer != null) {
             try {
                 equalizer.release();
@@ -358,6 +394,51 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
             }
             keepAliveTrack = null;
             keepAliveSession = 0;
+        }
+    }
+
+    /**
+     * 播放器会话暂不可挂（音频未激活，典型 Error -3）时，安排自动重试：
+     * 一旦音频开始出声，原生会在延迟后重新尝试把均衡器挂回播放器会话。
+     * 彻底解决「播放开始瞬间 session 尚未就绪导致 EQ 永久停留在保活静音轨道」的失效问题。
+     */
+    private void scheduleRetry() {
+        if (sessionId <= 0) return;            // 已切回保活，无需重试
+        if (retryCount >= MAX_RETRIES) {
+            Log.d(TAG, "scheduleRetry: 已达最大重试次数(" + MAX_RETRIES + ")，停止自动重挂播放器会话（保持保活）");
+            return;
+        }
+        if (retryRunnable != null) retryHandler.removeCallbacks(retryRunnable);
+        retryRunnable = new Runnable() {
+            @Override
+            public void run() {
+                retryRunnable = null;
+                // ⚠️ Handler 跑在主线程，而各 @ReactMethod 跑在 RN 原生模块队列线程。
+                // equalizer / boundSession 等字段若被两个线程同时读写，可能「一边 release、一边正在用」而崩溃。
+                // 故这里只用 Handler 计时，真正的重挂工作 post 回原生模块线程，保持单线程串行。
+                getReactApplicationContext().runOnNativeModulesQueueThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (sessionId <= 0) return;    // 期间已切回保活
+                        retryCount++;
+                        Log.d(TAG, "retryPlayerSession: 第 " + retryCount + " 次尝试挂接播放器会话 " + sessionId);
+                        playerSessionUnavailable = false; // 允许 getOrCreate 重新尝试播放器会话
+                        try {
+                            getOrCreate();              // 重新尝试；仍不可挂会再次回退保活并重排
+                        } catch (Throwable t) {
+                            Log.e(TAG, "retryPlayerSession 失败", t);
+                        }
+                    }
+                });
+            }
+        };
+        retryHandler.postDelayed(retryRunnable, RETRY_DELAY_MS);
+    }
+
+    private void cancelRetry() {
+        if (retryRunnable != null) {
+            retryHandler.removeCallbacks(retryRunnable);
+            retryRunnable = null;
         }
     }
 }

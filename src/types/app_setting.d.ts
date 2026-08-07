@@ -429,6 +429,11 @@ declare global {
       'player.debugLyricOverlay': boolean
 
       /**
+       * [调试] 是否启用音频设置功能（均衡器/音效）。关闭时隐藏设置分组中的「音频设置」入口
+       */
+      'player.isEnableSoundSetting': boolean
+
+      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'

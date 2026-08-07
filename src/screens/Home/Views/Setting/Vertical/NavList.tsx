@@ -4,7 +4,7 @@ import { View, TouchableOpacity, ScrollView } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
-import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
+import { useSettingScreens, type SettingScreenIds } from '../Main'
 import { useI18n } from '@/lang'
 import { BorderRadius, BorderWidths } from '@/theme'
 
@@ -54,6 +54,7 @@ const ListItem = memo(
 export default ({ onChangeId }: { onChangeId: (id: SettingScreenIds) => void }) => {
   const [activeId, setActiveId] = useState(global.lx.settingActiveId)
   const theme = useTheme()
+  const settingScreens = useSettingScreens()
 
   const handleChangeId = useCallback((id: SettingScreenIds) => {
     onChangeId(id)
@@ -68,7 +69,7 @@ export default ({ onChangeId }: { onChangeId: (id: SettingScreenIds) => void }) 
       contentContainerStyle={styles.contentContainer}
       keyboardShouldPersistTaps={'always'}
     >
-      {SETTING_SCREENS.map((id) => (
+      {settingScreens.map((id) => (
         <ListItem key={id} id={id} activeId={activeId} onPress={handleChangeId} />
       ))}
     </ScrollView>

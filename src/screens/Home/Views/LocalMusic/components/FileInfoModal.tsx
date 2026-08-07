@@ -33,17 +33,21 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
 
   useImperativeHandle(ref, () => ({
     show(s: LocalSong) {
+      // 先弹出弹窗（不阻塞），size / 修改时间后台补读
       setSong(s)
       setMtime(s.ctime || 0)
-      // 旧数据（重新扫描前）没有 ctime → 打开时实时 stat 补读文件修改时间
-      if (!s.ctime && s.path) {
+      modalRef.current?.setVisible(true)
+      if (s.path) {
         void stat(s.path)
           .then((st) => {
-            if (st?.lastModified) setMtime(st.lastModified)
+            if (!st) return
+            const mtime = st.lastModified ?? s.ctime ?? 0
+            const size = st.size ?? s.size ?? 0
+            setMtime(mtime)
+            setSong({ ...s, size, ctime: mtime })
           })
           .catch(() => {})
       }
-      modalRef.current?.setVisible(true)
     },
     hide() {
       modalRef.current?.setVisible(false)

@@ -18,8 +18,9 @@ import { confirmDialog, toast } from '@/utils/tools'
 import LocalSongRow, { ITEM_HEIGHT } from '../components/LocalSongRow'
 import FileInfoModal, { type FileInfoModalType } from '../components/FileInfoModal'
 import { deleteLocalSongs, updateSongsMeta } from '../store'
-import { playSongs } from '../utils'
+import { playSongs, toMusicInfo } from '../utils'
 import type { LocalSong } from '../types'
+import { addTempPlayList } from '@/core/player/tempPlayList'
 
 export default ({
   title,
@@ -63,6 +64,7 @@ export default ({
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const menus: Menus = useMemo(
     () => [
+      { action: 'playLater', label: t('play_later') },
       { action: 'editMetadata', label: t('edit_metadata') },
       { action: 'fileInfo', label: t('local_music_view_file_info') },
       { action: 'remove', label: t('local_music_delete_local') },
@@ -84,7 +86,10 @@ export default ({
   }, [])
   const handleMenuPress = useCallback(
     (menu: { action: string }) => {
-      if (menu.action === 'editMetadata' && menuSong) {
+      if (menu.action === 'playLater' && menuSong) {
+        addTempPlayList([{ listId: null, musicInfo: toMusicInfo(menuSong) }])
+        toast('已添加到稍后播放')
+      } else if (menu.action === 'editMetadata' && menuSong) {
         editTargetRef.current = menuSong
         metadataEditRef.current?.show(menuSong.path)
       } else if (menu.action === 'fileInfo' && menuSong) {

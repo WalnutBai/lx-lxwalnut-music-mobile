@@ -25,12 +25,26 @@ import { isWebDAVMusicInfo } from '@/utils/webdav'
 import { handleWebDAVDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
+import MetadataEditModal, { type MetadataEditType } from '@/components/MetadataEditModal'
+import FileInfoModal, { type FileInfoModalType } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
+import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
 import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
 import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
 import { useWindowSize } from '@/utils/hooks'
 
 const BTN_SIZE = scaleSizeW(42)
+
+const parseInterval = (interval: string | number | null | undefined): number => {
+  // 本地歌曲的 MusicInfo.interval 直接是秒数(number)；在线歌曲是 "mm:ss" 字符串
+  if (typeof interval === 'number') return interval
+  if (interval == null || typeof interval !== 'string') return 0
+  const parts = interval.split(':').map(Number)
+  if (parts.some((n) => isNaN(n))) return 0
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
+  if (parts.length === 2) return parts[0] * 60 + parts[1]
+  return 0
+}
 
 export default memo(({ componentId }: { componentId: string }) => {
   const theme = useTheme()
@@ -43,6 +57,8 @@ export default memo(({ componentId }: { componentId: string }) => {
   const desktopLyricEnableRef = useRef<DesktopLyricEnableType>(null)
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
   const debugPlayModalRef = useRef<DebugPlayModalType>(null)
+  const metadataEditRef = useRef<MetadataEditType>(null)
+  const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const moreBtnRef = useRef<TouchableOpacity>(null)
   const playMusicInfo = usePlayMusicInfo()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
@@ -223,6 +239,36 @@ export default memo(({ componentId }: { componentId: string }) => {
     debugPlayModalRef.current?.show()
   }, [])
 
+  const onEditTag = useCallback((info: SelectInfo) => {
+    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local
+    const filePath = meta.filePath
+    if (!filePath) return
+    metadataEditRef.current?.show(filePath, info.musicInfo)
+  }, [])
+
+  const onFileInfo = useCallback((info: SelectInfo) => {
+    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local
+    const filePath = meta.filePath
+    if (!filePath) return
+    const song: LocalSong = {
+      id: info.musicInfo.id,
+      name: info.musicInfo.name,
+      singer: info.musicInfo.singer,
+      album: meta.albumName ?? '',
+      albumKey: `${meta.albumName || '未知专辑'} + ${info.musicInfo.singer || '未知歌手'}`,
+      path: filePath,
+      folder: filePath.substring(0, filePath.lastIndexOf('/')),
+      duration: parseInterval(info.musicInfo.interval),
+      size: 0,
+      ctime: 0,
+      picUrl: meta.picUrl ?? '',
+      source: 'scan',
+      quality: meta.quality,
+    }
+    // 先弹窗，size / 修改时间由 FileInfoModal 内部 stat 补全
+    fileInfoModalRef.current?.show(song)
+  }, [])
+
   return (
     <View style={[styles.container, isSmallWindow && { paddingVertical: 6 }]}>
       <TouchableOpacity style={styles.btnItem} onPress={handleLyricPress} activeOpacity={0.6}>
@@ -254,12 +300,16 @@ export default memo(({ componentId }: { componentId: string }) => {
         onPlayMv={onPlayMv}
         onClearCache={onClearCache}
         onDebugPlay={onDebugPlay}
+        onEditTag={onEditTag}
+        onFileInfo={onFileInfo}
       />
       <MusicAddModal ref={musicAddModalRef} />
       {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}
       <DesktopLyricEnable ref={desktopLyricEnableRef} />
       <SimilarSongsModal ref={similarSongsModalRef} />
       <DebugPlayModal ref={debugPlayModalRef} />
+      <MetadataEditModal ref={metadataEditRef} onUpdate={() => {}} />
+      <FileInfoModal ref={fileInfoModalRef} />
     </View>
   )
 })

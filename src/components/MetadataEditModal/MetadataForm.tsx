@@ -1,11 +1,13 @@
 import { useImperativeHandle, forwardRef, useState, useCallback, useRef } from 'react'
-import { View } from 'react-native'
+import { View, TouchableOpacity } from 'react-native'
 import { TEMP_FILE_PATH, createStyle, toast } from '@/utils/tools'
 import InputItem from './InputItem'
 import { useI18n } from '@/lang'
 import TextAreaItem from './TextAreaItem'
 import PicItem from './PicItem'
 import { useTheme } from '@/store/theme/hook'
+import { Icon } from '@/components/common/Icon'
+import Text from '@/components/common/Text'
 import ParseName from './ParseName'
 import { downloadFile, mkdir, stat } from '@/utils/fs'
 import { useUnmounted } from '@/utils/hooks'
@@ -18,6 +20,7 @@ export interface Metadata {
   albumName: string
   pic: string
   lyric: string
+  lxlyric: string
   interval: string
 }
 export const defaultData = {
@@ -26,17 +29,20 @@ export const defaultData = {
   albumName: '',
   pic: '',
   lyric: '',
+  lxlyric: '',
   interval: '',
 }
 
 export interface MetadataFormType {
   setForm: (path: string, metadata: Metadata) => void
   getForm: () => Metadata
+  /** 打轴编辑器保存后回写对齐的 LRC 与逐字歌词 */
+  setLyricAndLxlyric: (lyric: string, lxlyric: string) => void
 }
 
 const matcheingPic = new Set<string>()
 const matcheingLrc = new Set<string>()
-export default forwardRef<MetadataFormType, {}>((props, ref) => {
+export default forwardRef<MetadataFormType, { onOpenTiming?: () => void }>((props, ref) => {
   const t = useI18n()
   const [fileName, setFileName] = useState('')
   const filePath = useRef('')
@@ -64,6 +70,11 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         fileName,
         originalFileName: originalFileName.current,
       }
+    },
+    setLyricAndLxlyric(lyric, lxlyric) {
+      setData((data) => {
+        return { ...data, lyric, lxlyric }
+      })
     },
   }))
 
@@ -238,6 +249,17 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         numberOfLines={6}
         keyboardType="default"
       />
+      {props.onOpenTiming ? (
+        <TouchableOpacity
+          style={[styles.timingBtn, { borderColor: theme['c-border-color'] }]}
+          onPress={props.onOpenTiming}
+        >
+          <Icon name="lyric-on" style={{ color: theme['c-primary'], marginRight: 6 }} size={14} />
+          <Text style={[styles.timingBtnText, { color: theme['c-primary'] }]}>
+            {t('lyric_timing_open')}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   )
 })
@@ -252,5 +274,18 @@ const styles = createStyle({
   },
   pathText: {
     height: 60,
+  },
+  timingBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  timingBtnText: {
+    fontSize: 13,
   },
 })

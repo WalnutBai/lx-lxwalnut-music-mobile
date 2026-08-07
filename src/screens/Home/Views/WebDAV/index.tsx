@@ -43,7 +43,6 @@ import {
   handleWebDAVBatchDownload,
   handleFetchWebDAVPicFromOnline,
   handleWebDAVRemove,
-  handleWebDAVCopyName,
 } from './WebDAVListAction'
 import MultipleModeBar, { type MultipleModeBarType } from '@/components/OnlineList/MultipleModeBar'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
@@ -499,10 +498,6 @@ export default memo(() => {
     void handleWebDAVRemove(info.musicInfo).then(() => {
       setSongs(prevSongs => prevSongs.filter(song => song.id !== info.musicInfo.id))
     })
-  }, [])
-
-  const handleCopyName = useCallback((info: WebDAVSelectInfo) => {
-    handleWebDAVCopyName(info.musicInfo)
   }, [])
 
   const loadFolders = useCallback((folder: LX.WebDAV.DriveFolder | null) => {
@@ -1010,7 +1005,6 @@ export default memo(() => {
         onFetchPicFromOnline={handleFetchPicFromOnline}
         onEditMetadata={handleEditMetadata}
         onRemove={handleRemove}
-        onCopyName={handleCopyName}
         onLoadMetadata={handleLoadMetadata}
       />
       <MetadataEditModal ref={metadataEditTypeRef} onUpdate={handleUpdateMetadata} />

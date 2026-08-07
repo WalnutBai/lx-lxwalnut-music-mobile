@@ -120,6 +120,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [qualityRecheckMsg, setQualityRecheckMsg] = useState('')
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong') as boolean
+  const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.DEBUG_PANEL, componentId)
@@ -353,6 +354,20 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>测试功能</Text>
+          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+            <View style={styles.toggleInfo}>
+              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>音频设置</Text>
+              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                控制「音频设置」（均衡器/音效）功能：关闭时从设置分组隐藏该入口
+              </Text>
+            </View>
+            <Switch
+              value={!!isEnableSoundSetting}
+              onValueChange={(v) => updateSetting({ 'player.isEnableSoundSetting': v })}
+              trackColor={{ false: '#767577', true: theme['c-primary'] }}
+              thumbColor={isEnableSoundSetting ? '#fff' : '#f4f3f4'}
+            />
+          </View>
           <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
             <View style={styles.toggleInfo}>
               <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>滑动切歌</Text>

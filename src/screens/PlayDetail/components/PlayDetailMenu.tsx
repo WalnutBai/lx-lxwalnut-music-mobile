@@ -30,6 +30,8 @@ export interface PlayDetailMenuProps {
   onPlayMv: (selectInfo: SelectInfo) => void
   onClearCache: (selectInfo: SelectInfo) => void
   onDebugPlay: (selectInfo: SelectInfo) => void
+  onEditTag: (selectInfo: SelectInfo) => void
+  onFileInfo: (selectInfo: SelectInfo) => void
 }
 
 export interface PlayDetailMenuType {
@@ -94,6 +96,17 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const menus = useMemo((): Menus => {
     const musicInfo = selectInfoRef.current.musicInfo;
     const menuItems: Menus[number][] = [];
+
+    // 本地音乐：仅提供「编辑标签」与「文件信息」
+    if (musicInfo?.source === 'local') {
+      menuItems.push({ action: 'editTag', label: t('edit_metadata') });
+      menuItems.push({ action: 'fileInfo', label: t('local_music_view_file_info') });
+      if (playerDebugEnabled) {
+        menuItems.push({ action: 'debugPlay', label: 'Debug 模式' });
+      }
+      return menuItems;
+    }
+
     // 用户 2026-08-04 要求：播放详情页「更多」菜单不提供「下载」功能（下载请到列表/详情页操作）
     if (menuSetting.share) menuItems.push({ action: 'copyName', label: t('copy_name') });
 
@@ -167,6 +180,12 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
         break;
       case 'clearCache':
         props.onClearCache(selectInfo);
+        break;
+      case 'editTag':
+        props.onEditTag(selectInfo);
+        break;
+      case 'fileInfo':
+        props.onFileInfo(selectInfo);
         break;
       case 'debugPlay':
         props.onDebugPlay(selectInfo);

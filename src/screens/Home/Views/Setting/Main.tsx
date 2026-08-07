@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
 
+import { useSettingValue } from '@/store/setting/hook'
 import Basic from './settings/Basic'
 import Player from './settings/Player'
 import LyricDesktop from './settings/LyricDesktop'
@@ -38,6 +39,14 @@ export type SettingScreenIds = (typeof SETTING_SCREENS)[number]
 
 export interface MainType {
   setActiveId: (id: SettingScreenIds) => void
+}
+
+export const useSettingScreens = (): SettingScreenIds[] => {
+  const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting')
+  return useMemo(
+    () => (isEnableSoundSetting ? SETTING_SCREENS : SETTING_SCREENS.filter(id => id !== 'sound')),
+    [isEnableSoundSetting]
+  )
 }
 
 const Main = forwardRef<MainType, {}>((props, ref) => {

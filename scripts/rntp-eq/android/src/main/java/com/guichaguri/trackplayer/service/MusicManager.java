@@ -143,6 +143,20 @@ public class MusicManager {
                 .setWakeMode(WAKE_MODE_NONE)
                 .build();
 
+        // ⚠️ 显式固定音频会话 id（而非依赖 media3 后台异步预生成）：
+        // 这样 getAudioSessionId() 在 setSessionId 被调用时已经稳定非零，
+        // EQ / BassBoost / Virtualizer 等 AudioEffect 能立刻挂到播放器会话上，
+        // 避免「打包后音效失效」的首启 session 竞态（之前 media3 在后台才生成 session，
+        // release 版 JS 启动更快，常在 session==0 时就绑定而失败）。
+        try {
+            android.media.AudioManager am =
+                (android.media.AudioManager) service.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                player.setAudioSessionId(am.generateAudioSessionId());
+            }
+        } catch (Throwable ignored) {
+            // 极少数 ROM 不允许显式设 session，沿用 media3 默认（自身仍会异步预生成）
+        }
 
         TrackSelectionParameters trackSelectionParameters = player.getTrackSelectionParameters().buildUpon()
             .setAudioOffloadPreferences(new TrackSelectionParameters.AudioOffloadPreferences.Builder()

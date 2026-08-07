@@ -16,7 +16,8 @@ import MetadataForm, { defaultData, type Metadata, type MetadataFormType } from 
 import { log } from '@/utils/log'
 import { formatPlayTime2 } from '@/utils'
 import { unlink, rename, existsFile, readDir, stat } from '@/utils/fs'
-import { saveEditedLyric } from '@/utils/data'
+import { saveEditedLyric, getPlayerLyric } from '@/utils/data'
+import LyricTimingEditor, { type LyricTimingResult } from '@/components/LyricTimingEditor'
 
 export type { Metadata }
 
@@ -30,6 +31,7 @@ export interface MetadataEditProps {
 export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
   const metadataFormRef = useRef<MetadataFormType>(null)
+  const timingRef = useRef<LyricTimingEditorType>(null)
   const filePath = useRef<string>('')
   const metadata = useRef<Metadata>({ ...defaultData })
   const [visible, setVisible] = useState(false)
@@ -59,6 +61,7 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
           pic,
           interval: '',
           lyric,
+          lxlyric: '',
         }
       } else {
         metadata.current = {
@@ -68,11 +71,22 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
           pic,
           interval: formatPlayTime2(_metadata.interval),
           lyric,
+          lxlyric: '',
         }
       }
       requestAnimationFrame(() => {
         metadataFormRef.current?.setForm(filePath, metadata.current)
       })
+      // 读取已保存的逐字歌词（_edited），供打轴编辑器预填
+      if (musicInfoRef.current) {
+        void getPlayerLyric(musicInfoRef.current)
+          .then((info) => {
+            if (isUnmounted.current) return
+            metadata.current.lxlyric = info.lxlyric || ''
+            metadataFormRef.current?.setForm(filePath, metadata.current)
+          })
+          .catch(() => {})
+      }
     })
   }
   useImperativeHandle(ref, () => ({
@@ -87,6 +101,15 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       }
     },
   }))
+
+  const openTiming = () => {
+    const form = metadataFormRef.current?.getForm()
+    timingRef.current?.show(form?.lyric ?? '', form?.lxlyric ?? '')
+  }
+  const handleTimingSave = (result: LyricTimingResult) => {
+    metadataFormRef.current?.setLyricAndLxlyric(result.lrc, result.lxlyric)
+    toast(global.i18n.t('lyric_timing_saved'), 'long')
+  }
 
   const handleUpdate = async () => {
     if (!metadataFormRef.current) return
@@ -163,8 +186,8 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         console.log(`[编辑标签] 封面写入成功`)
       }
       
-      // 写入歌词
-      if (_metadata.lyric != metadata.current.lyric) {
+      // 写入歌词（含逐字歌词 lxlyric：歌词文本或逐字任一变化都需重写）
+      if (_metadata.lyric != metadata.current.lyric || _metadata.lxlyric != metadata.current.lxlyric) {
         console.log(`[编辑标签] 写入歌词`)
         isUpdated ||= true
         await writeLyric(filePath.current, _metadata.lyric)
@@ -174,8 +197,13 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
           singer: _metadata.singer,
           source: 'local',
         }
-        void saveEditedLyric(lyricMusicInfo, { lyric: _metadata.lyric, tlyric: '', rlyric: '', lxlyric: '' })
-        console.log(`[编辑标签] 歌词写入成功`)
+        void saveEditedLyric(lyricMusicInfo, {
+          lyric: _metadata.lyric,
+          tlyric: '',
+          rlyric: '',
+          lxlyric: _metadata.lxlyric,
+        })
+        console.log(`[编辑标签] 歌词写入成功（lxlyric 长度: ${(_metadata.lxlyric || '').length}）`)
       }
       
       console.log(`[编辑标签] ========== 保存完成 ==========`)
@@ -208,8 +236,9 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     >
       <View style={styles.renameContent} onStartShouldSetResponder={() => true}>
         <Text style={styles.title}>{global.i18n.t('metadata_edit_modal_title')}</Text>
-        <MetadataForm ref={metadataFormRef} />
+        <MetadataForm ref={metadataFormRef} onOpenTiming={openTiming} />
       </View>
+      <LyricTimingEditor ref={timingRef} musicInfo={musicInfoRef.current} onSave={handleTimingSave} />
     </ConfirmAlert>
   ) : null
 })

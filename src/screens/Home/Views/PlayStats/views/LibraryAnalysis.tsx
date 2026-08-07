@@ -15,6 +15,7 @@ import {
 } from '@/utils/playStatsAggregation'
 import Card, { EmptyTip } from '../components/Card'
 import DonutChart, { CHART_COLORS, type DonutSegment } from '../components/DonutChart'
+import { QUALITY_COLORS } from '@/utils/qualityBadge'
 
 /** 真实音质档位标签（首字母大写英文；未检测写「未知」） */
 const QUALITY_LABEL: Record<string, string> = {
@@ -104,11 +105,12 @@ export default memo(() => {
       if (ia === -1 || ib === -1) return String(a[0]).localeCompare(String(b[0]))
       return ia - ib
     })
-    .map(([q, count], i) => ({
+    .map(([q, count]) => ({
       key: q,
       label: QUALITY_LABEL[q] ?? (q === 'unknown' ? '未知' : q),
       value: count,
-      color: CHART_COLORS[i % CHART_COLORS.length],
+      // 档位固定色：与在线音质标签同一套颜色逻辑（母带红/SQ黄/HQ蓝…），不再按顺序循环取色
+      color: QUALITY_COLORS[q] ?? '#94A3B8',
     }))
 
   const formatCount = (seg: DonutSegment) => t('play_stats_songs', { count: seg.value })

@@ -240,6 +240,9 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
                 return;
             } catch (Exception e) {
                 Log.w(TAG, "ensureEffects: 播放器会话 " + sessionId + " 暂不可用（音频未激活），回退保活轨道并重试", e);
+                // [AudioFx-校验] 结论：播放器会话上创建音效失败，回退保活占位
+                Log.w(TAG, "[AudioFx-校验] 结论=【无效-未绑定播放流】 播放器会话=" + sessionId
+                    + " 实例创建失败，回退保活占位轨道，无实际音频效果（等待自动重试）");
                 playerSessionUnavailable = true;
                 schedulePlayerRetry();
             }
@@ -249,6 +252,8 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
             ensureEffectsOn(resolveKeepAliveSession());
         } catch (Exception e) {
             Log.e(TAG, "ensureEffects: 保活轨道会话上创建音效也失败", e);
+            // [AudioFx-校验] 结论：实例创建失败（典型 Error:-3 / ROM 兼容问题）
+            Log.e(TAG, "[AudioFx-校验] 结论=【无效-音效实例创建失败】 保活会话与播放器会话均创建失败");
         }
     }
 
@@ -314,6 +319,10 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
             + " Loudness=" + (loudnessEnhancer != null)
             + " Reverb=" + (presetReverb != null)
             + " TrebleDP=" + (trebleDp != null));
+        // [AudioFx-校验] 结论：实例已创建并绑定到目标会话
+        Log.i(TAG, "[AudioFx-校验] 结论=【实例已创建】 目标会话=" + target
+            + " 播放器会话=" + sessionId
+            + " 与播放流" + (target == sessionId && sessionId > 0 ? "一致(作用于音乐)" : (sessionId <= 0 ? "无播放流(占位会话,无实际效果)" : "不一致(占位会话,无实际效果)")));
         applyAllStates();
     }
 
