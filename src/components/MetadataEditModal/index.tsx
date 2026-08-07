@@ -17,7 +17,6 @@ import { log } from '@/utils/log'
 import { formatPlayTime2 } from '@/utils'
 import { unlink, rename, existsFile, readDir, stat } from '@/utils/fs'
 import { saveEditedLyric, getPlayerLyric } from '@/utils/data'
-import LyricTimingEditor, { type LyricTimingResult } from '@/components/LyricTimingEditor'
 
 export type { Metadata }
 
@@ -31,7 +30,6 @@ export interface MetadataEditProps {
 export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
   const metadataFormRef = useRef<MetadataFormType>(null)
-  const timingRef = useRef<LyricTimingEditorType>(null)
   const filePath = useRef<string>('')
   const metadata = useRef<Metadata>({ ...defaultData })
   const [visible, setVisible] = useState(false)
@@ -101,15 +99,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       }
     },
   }))
-
-  const openTiming = () => {
-    const form = metadataFormRef.current?.getForm()
-    timingRef.current?.show(form?.lyric ?? '', form?.lxlyric ?? '')
-  }
-  const handleTimingSave = (result: LyricTimingResult) => {
-    metadataFormRef.current?.setLyricAndLxlyric(result.lrc, result.lxlyric)
-    toast(global.i18n.t('lyric_timing_saved'), 'long')
-  }
 
   const handleUpdate = async () => {
     if (!metadataFormRef.current) return
@@ -236,9 +225,8 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     >
       <View style={styles.renameContent} onStartShouldSetResponder={() => true}>
         <Text style={styles.title}>{global.i18n.t('metadata_edit_modal_title')}</Text>
-        <MetadataForm ref={metadataFormRef} onOpenTiming={openTiming} />
+        <MetadataForm ref={metadataFormRef} />
       </View>
-      <LyricTimingEditor ref={timingRef} musicInfo={musicInfoRef.current} onSave={handleTimingSave} />
     </ConfirmAlert>
   ) : null
 })

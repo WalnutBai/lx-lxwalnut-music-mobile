@@ -1,12 +1,11 @@
 import { useImperativeHandle, forwardRef, useState, useCallback, useRef } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View } from 'react-native'
 import { TEMP_FILE_PATH, createStyle, toast } from '@/utils/tools'
 import InputItem from './InputItem'
 import { useI18n } from '@/lang'
 import TextAreaItem from './TextAreaItem'
 import PicItem from './PicItem'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import ParseName from './ParseName'
 import { downloadFile, mkdir, stat } from '@/utils/fs'
@@ -36,13 +35,11 @@ export const defaultData = {
 export interface MetadataFormType {
   setForm: (path: string, metadata: Metadata) => void
   getForm: () => Metadata
-  /** 打轴编辑器保存后回写对齐的 LRC 与逐字歌词 */
-  setLyricAndLxlyric: (lyric: string, lxlyric: string) => void
 }
 
 const matcheingPic = new Set<string>()
 const matcheingLrc = new Set<string>()
-export default forwardRef<MetadataFormType, { onOpenTiming?: () => void }>((props, ref) => {
+export default forwardRef<MetadataFormType>((_props, ref) => {
   const t = useI18n()
   const [fileName, setFileName] = useState('')
   const filePath = useRef('')
@@ -70,11 +67,6 @@ export default forwardRef<MetadataFormType, { onOpenTiming?: () => void }>((prop
         fileName,
         originalFileName: originalFileName.current,
       }
-    },
-    setLyricAndLxlyric(lyric, lxlyric) {
-      setData((data) => {
-        return { ...data, lyric, lxlyric }
-      })
     },
   }))
 
@@ -195,6 +187,9 @@ export default forwardRef<MetadataFormType, { onOpenTiming?: () => void }>((prop
       return { ...data, lyric }
     })
   }, [])
+  const handleUpdateLxlyric = useCallback((lxlyric: string) => {
+    setData((data) => ({ ...data, lxlyric }))
+  }, [])
   const handleUpdateFileName = useCallback((name: string) => {
     if (name.length > 255) name = name.substring(0, 255)
     setFileName(name)
@@ -249,17 +244,14 @@ export default forwardRef<MetadataFormType, { onOpenTiming?: () => void }>((prop
         numberOfLines={6}
         keyboardType="default"
       />
-      {props.onOpenTiming ? (
-        <TouchableOpacity
-          style={[styles.timingBtn, { borderColor: theme['c-border-color'] }]}
-          onPress={props.onOpenTiming}
-        >
-          <Icon name="lyric-on" style={{ color: theme['c-primary'], marginRight: 6 }} size={14} />
-          <Text style={[styles.timingBtnText, { color: theme['c-primary'] }]}>
-            {t('lyric_timing_open')}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
+      <TextAreaItem
+        value={data.lxlyric}
+        label={t('metadata_edit_modal_form_lxlyric')}
+        onChanged={handleUpdateLxlyric}
+        placeholder={t('metadata_edit_modal_form_lxlyric_placeholder')}
+        numberOfLines={8}
+        keyboardType="default"
+      />
     </View>
   )
 })
@@ -274,18 +266,5 @@ const styles = createStyle({
   },
   pathText: {
     height: 60,
-  },
-  timingBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    marginTop: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  timingBtnText: {
-    fontSize: 13,
   },
 })
