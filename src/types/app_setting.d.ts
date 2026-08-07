@@ -167,6 +167,27 @@ declare global {
 
       'common.hideNavigationBar': boolean
       'common.isEnableLog': boolean
+
+      /**
+       * 听歌统计：单曲有效收听秒数阈值，低于该秒数不计入统计（默认 5 秒，可自定义）
+       */
+      'playStats.minListenSeconds': number
+      /**
+       * 听歌统计：是否统计在线播放
+       */
+      'playStats.enableOnline': boolean
+      /**
+       * 听歌统计：是否统计本地播放（含在线状态下导入的本地歌曲播放）
+       */
+      'playStats.enableLocal': boolean
+      /**
+       * 听歌统计：是否统计 Web 播放
+       */
+      'playStats.enableWeb': boolean
+      /**
+       * 听歌统计：是否统计小爱协同播放
+       */
+      'playStats.enableXiaoai': boolean
       'common.isEnableSyncLog': boolean
       'common.isEnableUserApiLog': boolean
       'common.isEnableWebDAVLog': boolean

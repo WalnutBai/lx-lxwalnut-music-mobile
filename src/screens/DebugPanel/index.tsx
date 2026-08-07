@@ -12,6 +12,8 @@ import { getLogFilter, setLogFilter } from '@/utils/debugLog'
 import { saveLocalAnnouncementId, getLocalAnnouncementId } from '@/utils/data'
 import { updateSetting, setComponentId, removeComponentId } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
+import { recheckAllQualities } from '@/screens/Home/Views/LocalMusic/store'
+import { getPlayStatsList, flushPlayStats } from '@/core/player/playStatsStore'
 import { COMPONENT_IDS } from '@/config/constant'
 import announcementActions from '@/store/announcement/action'
 import { recheckAnnouncement } from '@/core/announcement'
@@ -90,6 +92,8 @@ const LOG_TOGGLES: LogToggle[] = [
   { key: 'announcement', label: '公告日志', description: '控制控制台中 [Announcement] 日志输出' },
   { key: 'source_test', label: '源测试日志', description: '控制控制台中 [源测试] 日志输出' },
   { key: 'player_quality', label: '播放器实际音质展示日志', description: '控制控制台中 [播放策略][音质验证] 等日志输出' },
+  { key: 'local_quality', label: '本地音质识别日志', description: '控制控制台中 [本地音质] 日志输出' },
+  { key: 'play_stats', label: '听歌统计日志', description: '控制控制台中 [听歌统计] 日志输出' },
 ]
 
 const loadToggles = async (): Promise<Record<string, boolean>> => {
@@ -112,6 +116,8 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
   const [fakeApi, setFakeApi] = useState('')
   const [realApi, setRealApi] = useState(0)
+  const [qualityRecheckState, setQualityRecheckState] = useState<'idle' | 'running' | 'done'>('idle')
+  const [qualityRecheckMsg, setQualityRecheckMsg] = useState('')
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong') as boolean
 
@@ -207,6 +213,33 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     await setFakeAndroidApi(n)
     Alert.alert('已保存', `伪装 Android API level: ${n}\n重启 App 后生效`)
   }, [fakeApi])
+
+  const handleRecheckAllQualities = useCallback(async () => {
+    if (qualityRecheckState === 'running') return
+    setQualityRecheckState('running')
+    setQualityRecheckMsg('正在重检…（详细日志见控制台 [本地音质]）')
+    try {
+      const updated = await recheckAllQualities()
+      setQualityRecheckMsg(`重检完成：${updated} 首有变化（结果已持久化）`)
+    } catch (e: any) {
+      setQualityRecheckMsg(`重检异常：${e?.message ?? e}`)
+    } finally {
+      setQualityRecheckState('idle')
+    }
+  }, [qualityRecheckState])
+
+  const handleDumpStats = useCallback(async () => {
+    const list = getPlayStatsList()
+    const byMode: Record<string, number> = {}
+    const bySource: Record<string, number> = {}
+    for (const i of list) {
+      const m = i.mode || 'unknown'
+      byMode[m] = (byMode[m] || 0) + 1
+      bySource[i.source] = (bySource[i.source] || 0) + 1
+    }
+    console.log('[听歌统计] 摘要:', JSON.stringify({ total: list.length, byMode, bySource }))
+    await flushPlayStats()
+  }, [])
 
   if (!loaded) return null
 
@@ -337,6 +370,44 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         </View>
 
         <DebugCacheModeSection theme={theme} />
+
+        {/* ===== 本地音质识别调试 ===== */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>本地音质识别调试</Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+            手动触发一次全量音质重检（不跳过已有音质，逐首强制重读并记录日志）。
+            打开下方「本地音质识别日志」开关后，可在控制台查看每首歌的原始参数与判定结果，用于排查识别是否正确。
+          </Text>
+          <TouchableOpacity
+            style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'], marginTop: scaleSizeH(4) }]}
+            onPress={handleRecheckAllQualities}
+            disabled={qualityRecheckState === 'running'}
+          >
+            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
+              {qualityRecheckState === 'running' ? '重检中…' : '手动重检本地音质'}
+            </Text>
+          </TouchableOpacity>
+          {qualityRecheckMsg ? (
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'], marginTop: scaleSizeH(6) }]}>
+              {qualityRecheckMsg}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* ===== 听歌统计调试 ===== */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>听歌统计调试</Text>
+          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+            打印当前听歌统计的条数及按播放模式/音源的分组（结果见控制台 [听歌统计] 摘要），并强制落盘一次。
+            用于排查 4 种播放模式（在线/本地/Web/小爱）是否都正确计入。
+          </Text>
+          <TouchableOpacity
+            style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'], marginTop: scaleSizeH(4) }]}
+            onPress={handleDumpStats}
+          >
+            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>打印听歌统计摘要</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* ===== 控制台日志开关（置底） ===== */}
         <View style={styles.section}>

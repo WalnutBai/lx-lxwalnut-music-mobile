@@ -95,6 +95,25 @@ const mergeSetting = (
       updatedSetting['common.navOrder'] = newOrder
     }
   }
+  // 后处理：移除已废弃的 nav_play_stats（听歌统计入口已并入 nav_play_history）
+  const currentOrderPostFix = originSettingCopy['common.navOrder'] as NAV_ID_Type[] | undefined
+  if (currentOrderPostFix && currentOrderPostFix.includes('nav_play_stats' as NAV_ID_Type)) {
+    originSettingCopy['common.navOrder'] = currentOrderPostFix.filter((id) => id !== 'nav_play_stats')
+    updatedSettingKeys.push('common.navOrder')
+    updatedSetting['common.navOrder'] = originSettingCopy['common.navOrder']
+  }
+  const currentFlatPostFix = originSettingCopy['common.navFlatOrder'] as NAV_ID_Type[] | undefined
+  if (currentFlatPostFix && currentFlatPostFix.includes('nav_play_stats' as NAV_ID_Type)) {
+    originSettingCopy['common.navFlatOrder'] = currentFlatPostFix.filter((id) => id !== 'nav_play_stats')
+    updatedSettingKeys.push('common.navFlatOrder')
+    updatedSetting['common.navFlatOrder'] = originSettingCopy['common.navFlatOrder']
+  }
+  const currentStatusPostFix = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
+  if (currentStatusPostFix && 'nav_play_stats' in currentStatusPostFix) {
+    delete currentStatusPostFix['nav_play_stats']
+    updatedSettingKeys.push('common.navStatus')
+    updatedSetting['common.navStatus'] = { ...currentStatusPostFix }
+  }
   // 后处理：确保 common.navStatus 包含默认配置中新增的项
   if (defaultSetting['common.navStatus']) {
     const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined

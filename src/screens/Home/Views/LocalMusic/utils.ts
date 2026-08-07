@@ -35,6 +35,7 @@ export const toMusicInfo = (song: LocalSong): LX.Music.MusicInfoLocal => {
       songId: path,
       picUrl: song.picUrl,
       ext: dot >= 0 ? path.substring(dot + 1) : '',
+      quality: song.quality,
     },
   }
 }

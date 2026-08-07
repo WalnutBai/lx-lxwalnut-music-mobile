@@ -707,3 +707,122 @@ case 'my_new_section':
 - **播放链路 Cookie 缺口**：cookie 失效提示未接入播放错误（见 5.5）。
 - **EQ 段数限制**：系统 EQ 段数随设备变化，固定 10 段需移植 Halcyon DSP（见 6.3）。
 - **graphify 图谱**：`lx-x/graphify-out/` 为 2026-07-15 快照（commit `28646463`），代码变更后运行 `graphify update .` 刷新。
+
+---
+
+# 十七、开发踩坑记录与核心铁律
+
+> 本章汇总 2026-07 ~ 2026-08 真机开发中踩过的坑、根因、修复方式与必须遵守的纪律（来源：项目 `.workbuddy/memory/` 全部开发记录）。排错时优先看对应小节。
+
+## 17.1 构建 / 打包 / 热更新（最高频雷区）
+
+| 现象 | 根因 | 解决 / 铁律 |
+|---|---|---|
+| 改了原生 Java 但手机没变化 | 原生改动**不能热更** | JS 改动可 Fast Refresh；Java 改动必须重打包 + 重装 + 冷启动 App 进程（Reload 只重载 JS） |
+| debug 正常、release 崩溃 | 打 release 没先 `clean`，Gradle 构建缓存把旧 `.class`（不同方法签名）打进包，出现"5 参幽灵" | **release 包必带 `clean`**（如 `gradlew clean assembleRelease`），否则 debug/release 行为不一致 |
+| `gradlew -p android assembleDebug` 报 `..\package.json 找不到` / `xargs: environment is too large` | `build.gradle` 里 `new File("../package.json")` 依赖**启动 cwd**，非项目目录 | gradlew 必须 `cd android/` 后运行，不要用 `-p` 参数 |
+| 给 `@ReactMethod` 加参后崩 | 只改了 Java，漏改某处 JS 调用点（含桥接层如 `lyricDesktop.ts`） | 加参时**所有 JS 调用点同步改**；参数不匹配必崩 |
+| 报 `Cannot read property 'xxx' of undefined` 且栈在第三方库内部 | 旧二进制没打进新原生依赖（如 Skia/MediaStore/.so） | 新增原生依赖后，光跑 Metro 不够，必须 `adb install` 含该库的 debug APK |
+| 后台打包"完成了"但对话里没通知、任务变 not found | 后台任务通知不稳定 | 核查 `android/app/build/outputs/apk/{debug,release}/` 目录是确认成功的可靠方式 |
+| 原生模块加后台线程池后仍卡 | 只 Reload 没重装 | 原生模块改动（如 ExecutorService 线程池）必须整包重装 + 重启 App |
+
+## 17.2 设置合并 DEEP_KEYS 白名单
+
+- **铁律**：`src/config/setting.ts` 的 `mergeSetting` 中，**非原始类型（数组/对象）设置值只有 key 在 `DEEP_KEYS` 白名单才合并**，否则 `shouldSkip=true` 静默丢弃（内存不更新、事件不触发、不持久化）。新增任何"数组设置 key"必须同时加 `DEEP_KEYS`。
+- DEEP_KEYS：`navStatus/navOrder/sectionExpandedStatus/failureStrategy/enabledSources/navGroupExpanded/navGroupOrder/navFlatOrder/navGroupVisible/common.localMusic.scanFolders/common.localMusic.blockFolders`（布尔/数字/字符串是 primitive 不受限）。
+- **真实事故**：「添加文件夹不持久」根因就是 `common.localMusic.scanFolders` 漏登 DEEP_KEYS；`defaultSetting.ts` 曾多次出现重复键（`isEnableWebDAVLog`、`isEnableAudioOffload` 各两次且值冲突），后者覆盖前者导致默认错——提交前务必 grep 查重复键。
+
+## 17.3 音频 / 音效（最复杂、最易翻车）
+
+### 图形均衡器（系统 EQ）
+- 基于 `android.media.audiofx.Equalizer`，**频段数/频率由设备 ROM 决定**，应用层只能读不能改；用户设备实测仅 **5 段**（60/230/910/3600/14000Hz）。
+- 会话策略：播放开始 `setSessionId(播放器会话)` 挂载；未播放用 keep-alive 静音 `AudioTrack` 占位。⚠️ **`setSessionId(0)` 在 Stopped/None 时会 `releaseSessionEffects()` 销毁音效**（EQ 无此逻辑），务必移除该分支。
+- 坑：① `onStateChange` 误标 async 致 `unsub is not a function`；② 预设切换跨桥竞态（改原生原子 `getPresetLevels`）；③ disabled EQ / 保活会话 `usePreset` 抛错 → 内置 `PRESET_CURVES` 兜底（按设备段数插值）；④ EQ 频率 `60000` 显示成 `60kHz`（阈值 `>100000` 应改 `>20000`）；⑤ 点预设只刷滑块不下发原生（补 `setBandLevel` 循环）。
+
+### 高音（DynamicsProcessing）铁律
+- ⚠️ `Config.Builder` **9 参数真实顺序** = `variant, channelCount, preEqInUse, preEqBandCount, mbcInUse, mbcBandCount, postEqInUse, postEqBandCount, limiterInUse`（preEq→**mbc**→postEq→limiter，别按直觉写成 preEq→postEq→mbc）。权威出处：`Android/Sdk/sources/android-36/.../DynamicsProcessing.java:1638`。
+- 「高音一开就电流」首因即参数错位：误开未配置 MBC 压缩器 + postEq 没启用 + limiter 关闭。正确写法 `(0, ch, false,0, false,0, true,2, true)`。
+- ⚠️ **`EqBand` 是 peak 滤波器，不是 shelf/搁架！** 所谓"高频搁架"实际是在某中心频率做 peak boost。44.1k 采样率下 20kHz 已逼近 Nyquist(22.05kHz)，此处 boost 极易自激振荡 → 高频嘶嘶/电流（**二次真因**）。做高音应把峰值移到 ~12kHz，或增益≈0 时直接跳过 DP（不 setEnabled）。
+- ⚠️ `EqBand(enabled=false)` 是**静音该频段**（非旁路）——做搁架所有频段都 `true`，不想要动的频段用 `gain=0`。
+- **AudioEffect 通用铁律**：先下发参数配置、最后 `setEnabled`；catch 里强制 `setEnabled(false)` 兜底，否则留下"已启用但未配置"的效果直接出噪声。
+- **同会话单实例**：每种 AudioEffect 类型每音频会话仅一个实例。高音(DynamicsProcessing) 与图形 EQ(Equalizer) 类型不同可共存；但高音若误用 Equalizer 会与图形 EQ 冲突拖垮整条链。
+- **诊断是否真生效**：`dp.getConfig()` 回读 `isPreEqInUse()/isMbcInUse()/isPostEqInUse()/isLimiterInUse()/getPostEqBandCount()`，再 `cfg.getPostEqByChannelIndex(c).getBand(b).toString()`、`cfg.getLimiterByChannelIndex(c).toString()`（**Config 取 limiter 是 `getLimiterByChannelIndex(int)`，无 `getLimiter()`**）；下发后 `dp.getPostEqBandByChannelIndex(ch,b).toString()`。方法名以 `javap -classpath android.jar 'android.media.audiofx.DynamicsProcessing$*'` 为准，避免编译失败。
+- `Spatializer`（API31）应用层**只读、无 setEnabled**，开关由系统/耳机决定（当前已是纯看板，JS UI 已删、原生留空方法）。
+
+## 17.4 UI / 渲染
+
+| 现象 | 根因 | 解决 / 铁律 |
+|---|---|---|
+| 列表只渲染 12 首 | `LIST_ITEM_HEIGHT` 54→70、`removeClippedSubviews` 移除、`keyExtractor`、`extraData` 多因素；首帧 `visibleLength=0` 时停在初始 12 项 | 全局补丁 `src/utils/listRenderLog.ts`（避开刷新窗口读 `this.props`，用 `_vlCache`） |
+| 暗色主题整体变亮 | `PageContent` 把"主题自带 bg-image"也算进 `hasBg`，导致 `c-main-background` 半透明蒙版被去掉 | 用 `typeof themeBg === 'string'` 区分（内置图是 require 的 number，自定义图是 file:// 字符串）；`c-main-background` 是暗色主题暗度来源，背景图改动不得让它对内置主题失效 |
+| 侧边栏卡死 / 二次打不开 | `DrawerLayoutFixed` 初始 `drawerWidth=0`；`onDrawerStateChanged` 读 `event.nativeEvent` 可能为 undefined 崩；`isOpenRef` 布尔锁 + `onDrawerClose` 不可靠不复位 | 用 `useWindowDimensions` 初始化 `drawerWidth`；读 nativeEvent 前判空；用状态驱动而非 ref 锁 |
+| 音效滑块跳位 | 内联 `SliderRow/Module` 每次重渲染重建→受控 Slider 反复卸载重挂 | 提升到**模块作用域**（通过 `styles={styles}` 传样式） |
+| 切 Tab 后视图/序号模式丢失 | `LocalMusic/index.tsx` 路由条件渲染（`activeTab===x ? <Tab/> : null`）切 Tab 卸载、useState 销毁 | 跨 Tab/页面 UI 状态须**模块级持久化**（`uiPrefs.ts`：模块内存 + AsyncStorage） |
+| 逐字歌词对齐错位/缺字 | 自定义 Text 组件的 `StyleSheet.compose` 把数组 style 嵌套丢失属性 | 避免数组 style 多层 compose；统一用单一对象 |
+| 进/出播放详情闪竖→横 | 全局 `registerComponentDidAppearListener` 异步 `setScreenOrientation('auto')` 覆盖掉可视化应有的横屏 | 屏幕方向各自控制，勿全局异步覆盖 |
+| "卡片外有蒙版" | 真因在顶层容器 `PageContent` / Android 原生窗口背景，而非卡片自身 | 排查蒙版类先看顶层容器，别在卡片/列表/抽屉浪费时间 |
+| 侧边栏分组关闭丢新项 / 排序与横滑脱节 | 分组关闭读 `navFlatOrder`，横滑 PagerView 永远读 `navOrder`；mergeSetting 后处理只补 `navOrder` 漏 `navFlatOrder` | 两排序数组消费点必须全部统一补位 |
+
+## 17.5 桌面小部件（4×1 / 4×2）
+
+- ⚠️ **不能热更**：RemoteViews 编译进 APK、跟随系统安装，改样式必须重装。App 内预览 ≠ 真桌面 widget。迭代：先改 `widget_preview.html`（严格 **250×110px 1:1 真机高度，禁放大**）确认，再打包。
+- ⚠️ **标准高度**：4×2 `minHeight=110dp`、4×1 `minHeight=70dp`，任何元素必须完整显示（68dp 封面 + 三行在 110dp 下每块仅 ~30dp，必截断）。
+- **圆角**：RemoteViews `ImageView` 圆角必须在 Java 端 `getRoundedBitmap()` 裁剪，**绝不能加 background shape 蒙版**（露白方）。默认封面 `getDefaultRoundedArtwork` 裁 `ic_launcher`。
+- 数据链路：JS `updateWidget` → `MusicWidgetModule` → `MusicWidgetProvider`；进度每 5s `BackgroundTimer` 推送；按钮 `PendingIntent`→`INTERNAL_` 广播→module emit；进度条只显不可拖。
+- 进度条"一帧一帧跳"：根因 `playList.ts` 进度推送间隔 `5000ms`、无独立时钟 → 缩短推送间隔或前端插值。
+
+## 17.6 主题 / 图片导出
+
+- 图片命名 `{themeId}_{portrait|landscape}_{timestamp}.{ext}`，落盘 `theme_images/`，`config.extInfo` 存完整 `file://` URI。磁盘文件名**不含 `_dark`**，zip 内名 `portrait_dark/landscape_dark` 是导出时才加。
+- ⚠️ **导出 file:// 前缀 bug**：`exportThemeToFile` 须 `imgPath.slice(7)` 去 `file://` 再交 `RNFS.readFile`，否则 Android 抛 ENOENT 被 catch 清空 → 图片不进 zip。
+- ⚠️ **另存为新主题死链 bug**：`handleSaveNew` 须把亮暗×竖横 4 张从旧路径复制到新 id 文件，源不存在则清空引用；否则旧主题删除后引用变死链。
+
+## 17.7 音源 / API / 签名
+
+- **网易云 CK（cookie）直连已全部注释禁用**（判定不可用）；曾因批量下载强制走 CK 导致非会员报错，已修。
+- **QQ 逐字歌词 QRC —— 纯手机端（架构铁律）**：逆向接口 + 伪造签名塞 App 直访官方 `musics.fcg`，**严禁"电脑跑 api-server 让手机连"**。解密 `qrcDecrypt(hex)`：hex→8 字节块**非标准 TripleDES-ECB(无填充)**→`pako.inflate`→utf8；易错点 `bitnum_intl` 必须无符号右移 `>>>`。沙箱 IP 被 QQ 拦截，**须真机**。
+- 酷狗登录 bug：多账号绑定场景应引导用户填 Kugou ID，而非直接返回原始错误。
+- **本地歌被当在线歌联网播放**（离线无法播放）：根因 `getMusicPlayUrl` 优先取 `meta.toggleMusicInfo`（本地歌自动匹配的在线版）取在线 URL，离线全失败 → 重大 bug 已修。
+- 本地路径坑：文件路径缺 `file://` 前缀 / percent-encode → Android 当 URI 解析 `%` 非法 → `FileNotFoundException`；文件名含特殊字符（`%`、`()`、空格、非 ASCII）播放/封面失败。
+- 内嵌封面：RN `<Image>` 只能 `file://` 或 `http(s)`，无法直接读 mp3 内嵌 APIC；原生 `readPic` 抠出独立图片文件返回路径；缓存路径被清后 `meta.picUrl` 仍指向旧路径 → ENOENT 封面不显示。
+- Cookie 失效提示未接入播放链路（已知体验缺口）。
+
+## 17.8 小爱协同 / 小爱音箱
+
+- 锁屏后小爱音箱完全不交互（语音点歌轮询被系统挂起）→ 需保活/唤醒策略。
+- 歌单播放模式按钮状态不记录（纯内存变量未持久化）→ 模块级持久化。
+- 歌单名 HTML 实体乱码（推送链路 0 处解码）→ 全链路解码。
+- 歌单播完不自动连播下一首（轮询状态不可靠）→ 改为**基于时长的定时器**（对齐原项目 xiaomusic）。
+- 列表定位回弹（内层 FlatList + `getItemLayout` 高度误差）→ 移除嵌套虚拟化、非虚拟化百行。
+- 推送 B 站显示"播放失败"：根因**不是防盗链**（手机 vs 推送同歌实测推翻），勿再走 referer 透传错误修复。
+- 侧边栏按钮改矢量图标 + 文案统一 `xiaomusic_*` 前缀 i18n（繁简双文件）。
+
+## 17.9 公告（Announcement）数据源
+
+- 优先级（`src/utils/announcement.js` `getAnnouncementInfo`）：① `BETA_MODE=true` → JS 硬编码 `betaAnnouncement`（当前生效，不读 json/不联网）；② `BETA_MODE=false && TEST_MODE=true` → 本地 `publish/announcement.json`；③ 否则远程仓库。
+- 改公告 = 改 `betaAnnouncement`（title/announcementId/content 数组）。`content` 是字符串数组=多页：content[0]=当前版本，**content[1]=全部历史版本合并页（禁止拆第三页）**，换版自增 `announcementId`（如 `beta_260729`）确保重弹。
+- 渲染器 `AnnouncementModal.tsx` 自研逐行 markdown（##/###、列表、`>`、`code`、粗体；代码块可复制）。
+- 调试坑：debug 弹不出（`announcement.ts` 崩溃，`content` 是数组却调 `.substring` 抛 TypeError 被吞 → 永不调 showModal）。
+
+## 17.10 调试 / 日志 / 验证
+
+- 原生日志：`adb logcat -s AudioFxModule` / `EqualizerModule`；RN 日志经 `###RN_DEBUG_START###/###RN_DEBUG_END###` 标记供电脑面板抓取。
+- **日志不截断铁律**：URL/响应/cookie 完整输出，不 `slice(0, N)`。
+- **诊断日志价值在"可定位根因的证据密度"，而非表面数字**：只给 should/actual 计数无法定位（用户原话："你添加这个东西，能帮助你辅助吗？你能看到它应该加多少手机芯、加多少水，就能定位他妈的错误了吗？"）。做任何诊断默认抓内部状态 + 失败原因。
+- **Metro 缓存坑**：改 qs 源码 / 删除改名文件后 haste 缓存脏 → App 跑旧包/旧桩（"代码编译过、bundle 里有、但手机不显示"= Metro 喂旧包）。修法：杀 8081 + 清 metro-cache + `npm run start -- --reset-cache`。
+- **"清空数据就好"是强信号**：根因在运行时状态/调用路径，绝不用"重装新包"敷衍。
+- **改 RN 设置/页面类 UI 前，先用 grep 确认"这个文件到底有没有被 import/被渲染"**：死文件（orphan）是隐形陷阱（如误改从未 import 的 `Theme/index.tsx` 毫无效果）。
+- 列表相关修复铁律：**"给列表加 X/Y"默认覆盖本地列表 + 在线列表 + 搜索结果 + 歌单详情等多处 FlatList**，不要只做一处。
+
+## 17.11 通用开发铁律（跨项目）
+
+- ⚠️ **打包授权铁律**：用户没说"打包"二字就永远不构建（"清缓存"/"修复"不构成授权）。只有明确含"打包"才算。
+- 修 bug = **自行诊断 + 自行实现**（不照搬原项目 `git diff`）；未经允许不得删减代码（尤其调试诊断块）。
+- 改 UI 文案必须**繁简同步**（`zh-cn.json`/`zh-tw.json` 双文件，新增/修改 key 两文件同加）。
+- 用**功能性中文名**解释函数（playNext→播放下一首），避免堆叠英文标识符。
+- 用户给白话文 → 输出**官方化/标准化文案**（不加粗、不啰嗦、不调分类顺序）。
+- **已有可复用 UI 入口时，绝不再造并列/独立入口**；要往现有按钮/弹窗合并，不要新开通道。
+- 用户说"加/补/改" = 在原有内容**追加或局部修改**，不是替换删除。
+- 带空格路径别用 `git -C "$DIR"`（子 shell 取空→误报全文件不一致）；改用 `(cd "$DIR" && ...)` 或抽文件 `diff -r`。
+- 禁止自动生成 HTML 预览/效果演示页（浪费 token）。
+- 日志分析聚焦报错本身，不解读无关内容。

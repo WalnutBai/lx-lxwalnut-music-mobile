@@ -413,7 +413,7 @@ export default memo(() => {
   };
   const handleHistoryPress = () => {
     global.app_event.changeMenuVisible(false);
-    setNavActiveId('nav_play_history');
+    navigations.pushPlayStatsScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
   };
   const handleMusicRecognitionPress = () => {
     global.app_event.changeMenuVisible(false);

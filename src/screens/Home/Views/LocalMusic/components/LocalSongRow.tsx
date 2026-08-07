@@ -33,6 +33,17 @@ const FORMAT_COLORS: Record<string, string> = {
 }
 const FORMAT_COLOR_FALLBACK = '#94A3B8'
 
+/** 真实音质档位徽章：短标签 + 配色（Mother→Atmos+→Hi-Res→Flac→320K→128K，首字母大写英文） */
+const QUALITY_BADGE: Partial<Record<LX.Quality, { label: string; color: string }>> = {
+  master: { label: 'Master', color: '#C084FC' },
+  atmos: { label: 'Atmos', color: '#F43F5E' },
+  atmos_plus: { label: 'Atmos+', color: '#FB7185' },
+  hires: { label: 'Hi-Res', color: '#38BDF8' },
+  flac: { label: 'Flac', color: '#E8B000' },
+  '320k': { label: '320K', color: '#64748B' },
+  '128k': { label: '128K', color: '#94A3B8' },
+}
+
 export default memo(
   ({
     song,
@@ -76,6 +87,7 @@ export default memo(
       return m ? m[1].toUpperCase() : ''
     })()
     const formatColor = FORMAT_COLORS[audioFormat] || FORMAT_COLOR_FALLBACK
+    const qualityBadge = song.quality ? QUALITY_BADGE[song.quality] : undefined
     const subText = showAlbum
       ? `${song.singer || t('local_music_unknown_artist')} - ${song.album || t('local_music_unknown_album')}`
       : song.singer || t('local_music_unknown_artist')
@@ -136,6 +148,15 @@ export default memo(
                   numberOfLines={1}
                 >
                   {audioFormat}
+                </Text>
+              ) : null}
+              {qualityBadge ? (
+                <Text
+                  style={[styles.qualityTag, { borderColor: qualityBadge.color, color: qualityBadge.color }]}
+                  size={9}
+                  numberOfLines={1}
+                >
+                  {qualityBadge.label}
                 </Text>
               ) : null}
               <Text
@@ -219,6 +240,17 @@ const styles = StyleSheet.create({
   },
   formatTag: {
     borderRadius: 3,
+    paddingHorizontal: 3,
+    paddingTop: 0,
+    paddingBottom: 1,
+    marginRight: 4,
+    alignSelf: 'flex-start',
+    lineHeight: 11,
+    overflow: 'hidden',
+  },
+  qualityTag: {
+    borderRadius: 3,
+    borderWidth: 1,
     paddingHorizontal: 3,
     paddingTop: 0,
     paddingBottom: 1,

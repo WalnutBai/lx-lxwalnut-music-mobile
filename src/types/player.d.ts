@@ -95,10 +95,20 @@ declare global {
        * - 不做 31 天限制、不做同日去重，因此可以统计"播放次数"
        * - playTime 为实际有效收听秒数（采集器已钳位/去 seek）
        */
+      /**
+       * 听歌统计的播放模式：
+       * - online   在线播放（走播放器进度循环，精确计时）
+       * - local    本地播放 / 在线状态下导入的本地歌曲播放（走播放器进度循环，精确计时）
+       * - web      Web 播放器（仅 URL，无法精确计时 → 按歌曲时长估算）
+       * - xiaoai   小爱协同（仅 URL，无法精确计时 → 按歌曲时长估算）
+       */
+      type PlayMode = 'online' | 'local' | 'web' | 'xiaoai'
+
       interface PlayStatsItem {
         id: string
         musicId: string
         source: LX.Source
+        mode?: LX.Player.PlayMode
         playedAt: number
         playTime: number
         maxTime: number

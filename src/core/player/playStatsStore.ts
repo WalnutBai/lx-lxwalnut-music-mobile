@@ -23,10 +23,12 @@ export const loadPlayStats = async (): Promise<LX.Player.PlayStatsItem[]> => {
   if (loaded) return list
   try {
     list = await getPlayStats()
-  } catch {
+  } catch (err: any) {
+    console.log(`[听歌统计] 读取失败: ${err?.message ?? err}`)
     list = []
   }
   loaded = true
+  console.log(`[听歌统计] 已载入 ${list.length} 条记录`)
   return list
 }
 
@@ -96,7 +98,7 @@ export const flushPlayStats = async () => {
     await savePlayStats(list)
     global.app_event.playStatsUpdated()
   } catch (err: any) {
-    console.log('flushPlayStats error:', err?.message ?? err)
+    console.log(`[听歌统计] 落盘失败: ${err?.message ?? err}，已保留内存数据，下次继续重试`)
     dirty = true
   }
 }

@@ -257,6 +257,10 @@ export default memo(() => {
     global.app_event.changeMenuVisible(false);
     navigations.pushVisualizerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
   };
+  const handleHistoryPress = () => {
+    global.app_event.changeMenuVisible(false);
+    navigations.pushPlayStatsScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
+  };
 
   const filteredNavMenus = useMemo(() => {
     // 与竖屏侧边栏（DrawerNav）保持一致：分组关闭时使用 navFlatOrder，分组开启时使用 navOrder。
@@ -315,6 +319,11 @@ export default memo(() => {
           <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
             <View style={styles.iconContent}>
               <SvgIcon name="music-recognition" size={22} color={fontColor} />
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuItem} onPress={handleHistoryPress}>
+            <View style={styles.iconContent}>
+              <Icon name="music_time" size={22} color={fontColor} />
             </View>
           </TouchableOpacity>
           {showExitBtn ? (

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View, Text as RNText, Switch, TouchableOpacity } from 'react-native'
 
 import Section from '../../components/Section'
@@ -14,8 +14,6 @@ import {
   setSessionId,
   setBassEnabled,
   setBassStrength,
-  setTrebleEnabled,
-  setTrebleDb,
   setVirtualizerEnabled,
   setVirtualizerStrength,
   setLoudnessEnabled,
@@ -30,7 +28,6 @@ import type { AudioFxConfig } from '@/utils/audioFx'
 
 const DEFAULT_CONFIG: AudioFxConfig = {
   bass: { enabled: false, strength: 0 },
-  treble: { enabled: false, db: 0 },
   virtualizer: { enabled: false, strength: 0 },
   loudness: { enabled: false, gain: 0 },
   reverb: { enabled: false, preset: 0 },
@@ -43,7 +40,7 @@ type Status = 'loading' | 'ready' | 'error' | 'unsupported'
 // 拖动时原生滑块被频繁重建，导致滑块位置跳变、渲染错乱。提升到模块作用域后类型身份稳定，不再重建。
 type AudioFxStyles = Record<string, any>
 
-const SliderRow = ({ styles, valueText, min, max, step, value, onChange }: {
+const SliderRow = memo(({ styles, valueText, min, max, step, value, onChange, onComplete }: {
   styles: AudioFxStyles
   valueText: string
   min: number
@@ -51,14 +48,23 @@ const SliderRow = ({ styles, valueText, min, max, step, value, onChange }: {
   step: number
   value: number
   onChange: (v: number) => void
+  /** 松手时才落盘（拖动过程中不写存储），与均衡器一致 */
+  onComplete?: () => void
 }) => (
   <View style={styles.sliderRow}>
-    <Slider minimumValue={min} maximumValue={max} step={step} value={value} onValueChange={onChange} />
+    <Slider
+      minimumValue={min}
+      maximumValue={max}
+      step={step}
+      value={value}
+      onValueChange={onChange}
+      onSlidingComplete={onComplete}
+    />
     <RNText style={styles.sliderVal}>{valueText}</RNText>
   </View>
-)
+))
 
-const Module = ({ styles, title, desc, enabled, onToggle, children }: {
+const Module = memo(({ styles, title, desc, enabled, onToggle, children }: {
   styles: AudioFxStyles
   title: string
   desc?: string
@@ -74,9 +80,9 @@ const Module = ({ styles, title, desc, enabled, onToggle, children }: {
     {desc ? <RNText style={styles.moduleDesc}>{desc}</RNText> : null}
     {enabled && children ? <View style={styles.moduleBody}>{children}</View> : null}
   </View>
-)
+))
 
-export default memo(() => {
+export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   const t = useI18n()
   const theme = useTheme()
 
@@ -84,16 +90,26 @@ export default memo(() => {
   const [config, setConfig] = useState<AudioFxConfig>({ ...DEFAULT_CONFIG })
   const [reverbPresets, setReverbPresets] = useState<{ names: string[]; values: number[] }>({ names: [], values: [] })
 
-  // 把配置整体下发到原生（预览/保存时调用）
+  // 拖动时要以「最新配置」为基准做增量修改，但 setState 是异步的，闭包里拿到的 config 会滞后一帧，
+  // 于是用 ref 镜像一份最新值。这与均衡器 handleBandChange 用函数式 setLevels(prev => ...) 取最新值同理。
+  const cfgRef = useRef<AudioFxConfig>(config)
+  const setCfg = useCallback((next: AudioFxConfig) => {
+    cfgRef.current = next
+    setConfig(next)
+  }, [])
+  /** 落盘（仅在松手 / 切开关 / 选混响预设 / 恢复默认时调用，绝不在拖动过程中调用） */
+  const persist = useCallback(() => {
+    void saveAudioFxConfig(cfgRef.current)
+  }, [])
+
+  // 把配置整体下发到原生（仅初始化与恢复默认时调用；拖动路径绝不走这里）
   const applyConfigToNative = useCallback((cfg: AudioFxConfig) => {
     try {
       console.log('[AudioFx] 下发配置到原生 | bass=' + JSON.stringify(cfg.bass)
-        + ' treble=' + JSON.stringify(cfg.treble)
         + ' virtualizer=' + JSON.stringify(cfg.virtualizer)
         + ' loudness=' + JSON.stringify(cfg.loudness)
       + ' reverb=' + JSON.stringify(cfg.reverb))
       setBassEnabled(cfg.bass.enabled); if (cfg.bass.enabled) setBassStrength(cfg.bass.strength)
-      setTrebleEnabled(cfg.treble.enabled); if (cfg.treble.enabled) setTrebleDb(cfg.treble.db)
       setVirtualizerEnabled(cfg.virtualizer.enabled); if (cfg.virtualizer.enabled) setVirtualizerStrength(cfg.virtualizer.strength)
       setLoudnessEnabled(cfg.loudness.enabled); if (cfg.loudness.enabled) setLoudnessGain(cfg.loudness.gain)
       setReverbEnabled(cfg.reverb.enabled); if (cfg.reverb.enabled) setReverbPreset(cfg.reverb.preset)
@@ -102,11 +118,47 @@ export default memo(() => {
     }
   }, [])
 
-  const update = useCallback((next: AudioFxConfig) => {
-    setConfig(next)
-    void saveAudioFxConfig(next)
-    applyConfigToNative(next)
-  }, [applyConfigToNative])
+  /**
+   * 滑块拖动中的轻量更新路径 —— 完全对齐均衡器 handleBandChange 的做法：
+   * 只做两件事「更新本地状态」+「一次目标原生调用」。
+   *
+   * ⚠️ 绝不能在这里写存储、打日志、或重新下发整份配置：
+   * 旧实现每个滑动帧都会执行「5 个 setXEnabled + 存储写盘 + 5 组 JSON.stringify 日志」，
+   * 而原生每个 setXEnabled 又会 ensureEffects() → applyAllStates() 重跑全部 5 个音效，
+   * 单帧放大成数十次跨桥调用与上百行 logcat，滑块渲染滞后 3~10 秒；
+   * 滞后期间原生滑块处于 isSliding 状态会忽略受控 value，松手后迟到的旧 value 才落下来，
+   * 于是滑块被拉回旧位置 —— 这正是「拉到最高会一帧一帧往上跳」「回不到初始位置」的原因。
+   */
+  const patch = useCallback(<K extends keyof AudioFxConfig>(
+    key: K,
+    value: Partial<AudioFxConfig[K]>,
+    native?: () => void
+  ) => {
+    setCfg({ ...cfgRef.current, [key]: { ...cfgRef.current[key], ...value } })
+    try {
+      native?.()
+    } catch {
+      // 原生模块缺失（未打包）时静默忽略，界面照常可调、配置照常保存
+    }
+  }, [setCfg])
+
+  /** 开关切换：只动这一个音效，不再连带重跑其余 4 个 */
+  const toggle = useCallback((key: keyof AudioFxConfig, enabled: boolean) => {
+    patch(key, { enabled } as any, () => {
+      const cur = cfgRef.current
+      switch (key) {
+        case 'bass':
+          setBassEnabled(enabled); if (enabled) setBassStrength(cur.bass.strength); break
+        case 'virtualizer':
+          setVirtualizerEnabled(enabled); if (enabled) setVirtualizerStrength(cur.virtualizer.strength); break
+        case 'loudness':
+          setLoudnessEnabled(enabled); if (enabled) setLoudnessGain(cur.loudness.gain); break
+        case 'reverb':
+          setReverbEnabled(enabled); if (enabled) setReverbPreset(cur.reverb.preset); break
+      }
+    })
+    persist()
+  }, [patch, persist])
 
   const supported = isSupported()
 
@@ -115,7 +167,7 @@ export default memo(() => {
     try {
       const cfg = await loadAudioFxConfig()
       const presets = await getReverbPresets()
-      setConfig(cfg)
+      setCfg(cfg)
       setReverbPresets(presets)
       setStatus('ready')
       // 原生音效模块已编译进安装包时，绑定当前会话并下发已保存配置（预览用）；
@@ -130,7 +182,7 @@ export default memo(() => {
       console.log('[AudioFx] init 失败', e)
       setStatus('ready')
     }
-  }, [applyConfigToNative])
+  }, [applyConfigToNative, setCfg])
 
   // 进入即绑定会话；播放/恢复时切到播放器会话并套用配置。
   // 注意：非播放状态（Stopped/None）不再清零会话——否则会触发原生 releaseSessionEffects()
@@ -147,11 +199,14 @@ export default memo(() => {
   }, [init])
 
   const handleReset = useCallback(() => {
-    update({ ...DEFAULT_CONFIG })
+    const next = { ...DEFAULT_CONFIG }
+    setCfg(next)
+    persist()
+    applyConfigToNative(next)
     console.log('[AudioFx] 已恢复默认')
-  }, [update])
+  }, [setCfg, persist, applyConfigToNative])
 
-  const styles = createStyle({
+  const styles = useMemo(() => createStyle({
     hint: {
       fontSize: 13,
       color: theme['c-font-label'],
@@ -236,10 +291,10 @@ export default memo(() => {
       color: theme['c-font'],
       fontSize: 13,
     },
-  })
+  }), [theme])
 
   return (
-    <Section title={t('setting_audiofx')} sectionId="setting_audiofx">
+    <Section title={t('setting_audiofx')} sectionId="setting_audiofx" showTitle={showTitle}>
       <View>
         {!supported && (
           <RNText style={styles.banner}>{t('setting_audiofx_need_package')}</RNText>
@@ -253,7 +308,7 @@ export default memo(() => {
             <Module styles={styles}
               title={t('setting_audiofx_bass')}
               enabled={config.bass.enabled}
-              onToggle={(v) => update({ ...config, bass: { ...config.bass, enabled: v } })}
+              onToggle={(v) => toggle('bass', v)}
             >
               <SliderRow styles={styles}
                 valueText={`${Math.round(config.bass.strength / 10)}%`}
@@ -261,29 +316,18 @@ export default memo(() => {
                 max={1000}
                 step={10}
                 value={config.bass.strength}
-                onChange={(v) => update({ ...config, bass: { ...config.bass, strength: Math.round(v) } })}
-              />
-            </Module>
-
-            <Module styles={styles}
-              title={t('setting_audiofx_treble')}
-              enabled={config.treble.enabled}
-              onToggle={(v) => update({ ...config, treble: { ...config.treble, enabled: v } })}
-            >
-              <SliderRow styles={styles}
-                valueText={`${(config.treble.db / 100).toFixed(1)} dB`}
-                min={-1200}
-                max={1200}
-                step={50}
-                value={config.treble.db}
-                onChange={(v) => update({ ...config, treble: { ...config.treble, db: Math.round(v / 50) * 50 } })}
+                onChange={(v) => {
+                  const strength = Math.round(v)
+                  patch('bass', { strength }, () => setBassStrength(strength))
+                }}
+                onComplete={persist}
               />
             </Module>
 
             <Module styles={styles}
               title={t('setting_audiofx_stereo')}
               enabled={config.virtualizer.enabled}
-              onToggle={(v) => update({ ...config, virtualizer: { ...config.virtualizer, enabled: v } })}
+              onToggle={(v) => toggle('virtualizer', v)}
             >
               <SliderRow styles={styles}
                 valueText={`${Math.round(config.virtualizer.strength / 10)}%`}
@@ -291,14 +335,18 @@ export default memo(() => {
                 max={1000}
                 step={10}
                 value={config.virtualizer.strength}
-                onChange={(v) => update({ ...config, virtualizer: { ...config.virtualizer, strength: Math.round(v) } })}
+                onChange={(v) => {
+                  const strength = Math.round(v)
+                  patch('virtualizer', { strength }, () => setVirtualizerStrength(strength))
+                }}
+                onComplete={persist}
               />
             </Module>
 
             <Module styles={styles}
               title={t('setting_audiofx_loudness')}
               enabled={config.loudness.enabled}
-              onToggle={(v) => update({ ...config, loudness: { ...config.loudness, enabled: v } })}
+              onToggle={(v) => toggle('loudness', v)}
             >
               <SliderRow styles={styles}
                 valueText={`${(config.loudness.gain / 100).toFixed(1)} dB`}
@@ -306,14 +354,18 @@ export default memo(() => {
                 max={1200}
                 step={50}
                 value={config.loudness.gain}
-                onChange={(v) => update({ ...config, loudness: { ...config.loudness, gain: Math.round(v / 50) * 50 } })}
+                onChange={(v) => {
+                  const gain = Math.round(v / 50) * 50
+                  patch('loudness', { gain }, () => setLoudnessGain(gain))
+                }}
+                onComplete={persist}
               />
             </Module>
 
             <Module styles={styles}
               title={t('setting_audiofx_reverb')}
               enabled={config.reverb.enabled}
-              onToggle={(v) => update({ ...config, reverb: { ...config.reverb, enabled: v } })}
+              onToggle={(v) => toggle('reverb', v)}
             >
               {reverbPresets.names.length > 0 ? (
                 <View style={styles.presetWrap}>
@@ -324,7 +376,10 @@ export default memo(() => {
                       <TouchableOpacity
                         key={val}
                         style={[styles.presetCell, active && styles.presetActive]}
-                        onPress={() => update({ ...config, reverb: { ...config.reverb, preset: val } })}
+                        onPress={() => {
+                          patch('reverb', { preset: val }, () => setReverbPreset(val))
+                          persist()
+                        }}
                       >
                         <RNText style={[styles.presetText, active && styles.presetTextActive]}>{name}</RNText>
                       </TouchableOpacity>

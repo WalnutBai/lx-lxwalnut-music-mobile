@@ -6,6 +6,8 @@ const logFilters: Record<string, boolean> = {
   announcement: true,
   source_test: true,
   player_quality: true,
+  local_quality: true,
+  play_stats: true,
   plugin_logs: false,
 }
 
@@ -13,6 +15,8 @@ const TAG_PATTERNS: Record<string, string[]> = {
   announcement: ['[Announcement]'],
   source_test: ['[源测试]', '[LX Music SDK]'],
   player_quality: ['[播放策略]', '[音质验证]', '[音质选择]', '[用户选择音质]'],
+  local_quality: ['[本地音质]'],
+  play_stats: ['[听歌统计]'],
   plugin_logs: ['[在线播放]', '[在线匹配源]'],
 }
 

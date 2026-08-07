@@ -13,6 +13,8 @@ interface Props {
   title: string
   children: React.ReactNode | React.ReactNode[]
   sectionId: keyof LX.AppSetting['common.sectionExpandedStatus']
+  /** 为 false 时只渲染内容、不渲染标题头与折叠箭头（用于被合并进父面板时） */
+  showTitle?: boolean
 }
 
 const adjustColorOpacity = (color: string, opacity: number) => {
@@ -51,7 +53,7 @@ const adjustColorOpacity = (color: string, opacity: number) => {
   return color
 }
 
-export default ({ title, children, sectionId }: Props) => {
+export default ({ title, children, sectionId, showTitle = true }: Props) => {
   const theme = useTheme()
   const sectionOpacity = useSettingValue('theme.sectionOpacity')
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
@@ -95,6 +97,10 @@ export default ({ title, children, sectionId }: Props) => {
     const newStatus = { ...expandedStatus, [sectionId]: newExpanded }
     settingAction.updateSetting({ 'common.sectionExpandedStatus': newStatus })
   }, [expandedStatus, sectionId, expanded])
+
+  if (!showTitle) {
+    return <View>{children}</View>
+  }
 
   return (
     <View style={styles.container}>

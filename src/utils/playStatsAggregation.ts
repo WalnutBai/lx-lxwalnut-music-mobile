@@ -161,7 +161,8 @@ export const formatShortDuration = (sec: number): string => {
   const h = Math.floor(sec / 3600)
   const m = Math.floor((sec % 3600) / 60)
   if (h > 0) return `${h}h${m > 0 ? `${m}m` : ''}`
-  return `${Math.max(m, 1)}m`
+  if (sec < 60) return `${Math.floor(sec)}s`
+  return `${m}m`
 }
 
 export const formatSize = (bytes: number): string => {

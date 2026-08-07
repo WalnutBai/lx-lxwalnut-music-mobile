@@ -128,10 +128,18 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
 
   const isWebDAV = isWebDAVMusicInfo(musicInfo)
   const isLocal = musicInfo?.source === 'local'
+  const localQuality = isLocal ? (musicInfo.meta as LX.Music.MusicInfoMeta_local)?.quality : undefined
+  // 本地歌曲：播放流程无真实音质可切换，展示本地检测到的真实音质档位；
+  // 未检测到（旧缓存/读失败）时显示灰色「未知」占位，保证本地音质徽章始终可见
+  const localQualityBadge = localQuality
+    ? (QUALITY_BADGES[localQuality] || { text: 'Ciallo', type: 'sq' as BadgeType })
+    : { text: '未知', type: 'grey' as BadgeType }
   const qualityBadge = isLoading
-    ? { text: 'Ciallo', type: 'sq' as BadgeType }
-    : (QUALITY_BADGES[playQuality] || { text: 'Ciallo', type: 'sq' })
-  const hasQuality = !isWebDAV && !isLocal
+    ? { text: 'Ciallo', type: 'sq' }
+    : isLocal
+      ? localQualityBadge
+      : (QUALITY_BADGES[playQuality] || { text: 'Ciallo', type: 'sq' })
+  const hasQuality = !isWebDAV && (isLocal ? true : true)
 
   const sourceKey = isWebDAV ? 'webdav' : (playMusicInfo.actualSource || musicInfo?.source || '')
   const sourceLabel = SOURCE_LABELS[sourceKey] || sourceKey.toUpperCase()
@@ -159,7 +167,7 @@ const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
             <Text style={[styles.sourceLabel, { color: sourceColor }]}>{sourceLabel}</Text>
           )}
           {hasQuality && isShowQuality && (
-            <TouchableOpacity onPress={showQuality}>
+            <TouchableOpacity onPress={isLocal ? undefined : showQuality}>
               <Badge type={qualityBadge.type} size={12} bold>{qualityBadge.text}</Badge>
             </TouchableOpacity>
           )}

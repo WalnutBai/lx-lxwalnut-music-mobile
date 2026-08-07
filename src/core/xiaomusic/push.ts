@@ -15,6 +15,20 @@ import {
   type CloudDevice,
 } from '@/core/xiaomusic/xiaomiCloud'
 import { rewriteForSpeaker } from '@/core/xiaomusic/localProxy'
+import { recordExternalPlay } from '@/core/init/player/playStats'
+
+/** 把音乐时长字段（"02:30" 或 "150" 或 150）解析为秒，无法解析返回 0。 */
+function parseInterval(v: unknown): number {
+  if (typeof v === 'number' && v > 0) return v
+  if (typeof v !== 'string' || !v) return 0
+  if (v.includes(':')) {
+    const parts = v.split(':').map(Number)
+    if (parts.some(isNaN)) return 0
+    return parts.reduce((acc, n) => acc * 60 + n, 0)
+  }
+  const n = Number(v)
+  return isNaN(n) ? 0 : n
+}
 
 function getDid(): string {
   return (settingState.setting['common.xiaomusic_did'] || '').trim()
@@ -109,6 +123,13 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
     await playUrlOnCloud(did, finalUrl, { skipRewrite: true })
     updateSetting({ 'common.xiaomusic_last_url': finalUrl })
     log.info(`[小爱推送] ✅ 推送到音箱: ${musicInfo.name} | 平台: ${source} | 音质: ${usedQuality} | URL: ${finalUrl}`)
+
+    // 听歌统计：小爱协同只传 URL，启动即计 1 次，playTime 用歌曲时长估算
+    await recordExternalPlay(
+      musicInfo as LX.Music.MusicInfo,
+      'xiaoai',
+      parseInterval((musicInfo as any).interval)
+    )
   } finally {
     settingState.setting['player.enableCacheValidation'] = origCacheSetting
   }

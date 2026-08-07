@@ -14,6 +14,7 @@ import { confirmDialog, toast } from '@/utils/tools'
 import { stat } from '@/utils/fs'
 import Clipboard from '@react-native-clipboard/clipboard'
 import { formatDuration, formatFileSize, formatDateTime } from '../utils'
+import { formatSampleRate, formatBitDepth, formatChannels } from '@/utils/localAudioQuality'
 import { blockFolder } from '../store'
 import type { LocalSong } from '../types'
 
@@ -79,6 +80,21 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
         { label: t('local_music_file_name'), value: song.name || t('local_music_unknown_album') },
         { label: t('local_music_file_singer'), value: song.singer || t('local_music_unknown_artist') },
         { label: t('local_music_file_album'), value: song.album || t('local_music_unknown_album') },
+        // 真实音质：检测到（有 quality）才显示音质行与音频参数行
+        ...(song.quality
+          ? [
+              {
+                label: t('local_music_file_quality'),
+                value: song.quality ? t(song.quality) : t('local_music_quality_unknown'),
+              } as const,
+              {
+                label: t('local_music_file_audio_detail'),
+                value: [formatSampleRate(song.sampleRate ?? 0), formatBitDepth(song.bitDepth ?? 0), formatChannels(song.channels ?? 0)]
+                  .filter(Boolean)
+                  .join(' / ') || t('local_music_quality_unknown'),
+              } as const,
+            ]
+          : []),
         { label: t('local_music_file_duration'), value: formatDuration(song.duration) },
         { label: t('local_music_file_size'), value: formatFileSize(song.size) },
         { label: t('local_music_file_mtime'), value: formatDateTime(mtime) },

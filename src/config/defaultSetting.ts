@@ -47,6 +47,13 @@ const defaultSetting: LX.AppSetting = {
   'common.bilibili_multi_page': false,
   'common.quality_show_highest': true,
 
+  // 听歌统计自定义配置
+  'playStats.minListenSeconds': 5,
+  'playStats.enableOnline': true,
+  'playStats.enableLocal': true,
+  'playStats.enableWeb': true,
+  'playStats.enableXiaoai': true,
+
   'common.navStatus': {
     nav_songlist: true,
     nav_top: true,
@@ -60,7 +67,6 @@ const defaultSetting: LX.AppSetting = {
     nav_tx_daily_rec: true,
     nav_xiaoai: true,
     nav_local_music: true,
-    nav_play_stats: true,
   },
 
   'common.navOrder': [
@@ -76,7 +82,6 @@ const defaultSetting: LX.AppSetting = {
     'nav_subscribed_albums',
     'nav_xiaoai',
     'nav_local_music',
-    'nav_play_stats',
     'nav_songlist',
     'nav_top',
     'nav_webdav',
@@ -102,7 +107,6 @@ const defaultSetting: LX.AppSetting = {
     'nav_top',
     'nav_xiaoai',
     'nav_local_music',
-    'nav_play_stats',
     'nav_webdav',
     'nav_onedrive',
     'nav_setting',
@@ -126,6 +130,7 @@ const defaultSetting: LX.AppSetting = {
     setting_basic_source_user_api: true,
     setting_equalizer: true,
     setting_audiofx: true,
+    setting_sound: true,
   },
 
   'player.startupAutoPlay': false,

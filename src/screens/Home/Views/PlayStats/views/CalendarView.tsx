@@ -2,7 +2,6 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import Popup, { type PopupType } from '@/components/common/Popup'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -41,7 +40,6 @@ interface Props {
 export default memo(({ list, now }: Props) => {
   const theme = useTheme()
   const t = useI18n()
-  const popupRef = useRef<PopupType>(null)
   const confirmRef = useRef<ConfirmAlertType>(null)
   const pendingDeleteRef = useRef<string | null>(null)
 
@@ -64,10 +62,17 @@ export default memo(({ list, now }: Props) => {
     [list, cursor.year, cursor.month]
   )
 
+  // 当月有效选中天：优先保留当月选中日，否则选中当月最后一个有记录的天
+  const selectedDay = useMemo(() => {
+    if (selectedDayTs != null && calendar.cells.some((c) => c && c.ts === selectedDayTs)) return selectedDayTs
+    const activeCells = calendar.cells.filter((c): c is HeatmapDay => !!c && c.count > 0)
+    if (activeCells.length) return activeCells[activeCells.length - 1].ts
+    return null
+  }, [calendar, selectedDayTs])
+
   const dayDetail = useMemo(
-    () => (selectedDayTs == null ? null : buildDayDetail(list, selectedDayTs)),
-    // deleteVersion 用于删除后强制重算
-    [list, selectedDayTs, deleteVersion]
+    () => (selectedDay == null ? null : buildDayDetail(list, selectedDay)),
+    [list, selectedDay, deleteVersion]
   )
 
   const changeMonth = useCallback((offset: number) => {
@@ -79,7 +84,6 @@ export default memo(({ list, now }: Props) => {
 
   const handlePressDay = useCallback((day: HeatmapDay) => {
     setSelectedDayTs(day.ts)
-    popupRef.current?.setVisible(true)
   }, [])
 
   const playItems = useCallback(
@@ -125,6 +129,13 @@ export default memo(({ list, now }: Props) => {
 
   const monthTitle = t('play_stats_calendar_month', { year: cursor.year, month: cursor.month + 1 })
 
+  const dayTitle = selectedDay != null
+    ? t('play_stats_calendar_day_title', {
+        month: new Date(selectedDay).getMonth() + 1,
+        day: new Date(selectedDay).getDate(),
+      })
+    : ''
+
   return (
     <View style={styles.container}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
@@ -168,7 +179,7 @@ export default memo(({ list, now }: Props) => {
                   day={cell}
                   size={30}
                   showLabel
-                  selected={!!cell && cell.ts === selectedDayTs}
+                  selected={!!cell && cell.ts === selectedDay}
                   onPress={handlePressDay}
                 />
               </View>
@@ -182,116 +193,108 @@ export default memo(({ list, now }: Props) => {
             })}
           </Text>
         </Card>
-      </ScrollView>
 
-      <Popup ref={popupRef} title={t('play_stats_calendar_title')}>
-        <View style={styles.popup}>
-          {dayDetail ? (
-            <>
-              <View style={styles.popupHeader}>
-                <Text size={15} style={styles.popupTitle}>
-                  {t('play_stats_calendar_day_title', {
-                    month: new Date(dayDetail.dateKey.replace(/-/g, '/')).getMonth() + 1,
-                    day: new Date(dayDetail.dateKey.replace(/-/g, '/')).getDate(),
-                  })}
-                </Text>
+        {/* 联动面板：跟随日历所选日期展示当天所有歌曲 */}
+        <Card
+          title={dayTitle || t('play_stats_calendar_day_empty')}
+          right={
+            dayDetail && dayDetail.count > 0 ? (
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  style={{ ...styles.actionBtn, backgroundColor: theme['c-primary-alpha-800'] }}
+                  onPress={() => {
+                    playItems(dayDetail.items, 0, false)
+                  }}
+                >
+                  <Icon name="play-outline" size={13} color={theme['c-primary-font']} />
+                  <Text size={13} color={theme['c-primary-font']} style={styles.actionText}>
+                    {t('play_stats_calendar_play_all')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ ...styles.actionBtn, backgroundColor: theme['c-button-background'] }}
+                  onPress={() => {
+                    playItems(dayDetail.items, 0, true)
+                  }}
+                >
+                  <Icon name="list-random" size={13} color={theme['c-font']} />
+                  <Text size={13} style={styles.actionText}>
+                    {t('play_stats_calendar_play_random')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.summaryText}>
                 <Text size={12} color={theme['c-font-label']}>
-                  {t('play_stats_calendar_summary', {
-                    days: dayDetail.count > 0 ? 1 : 0,
-                    count: dayDetail.count,
-                    time: formatDuration(dayDetail.totalSec, units),
-                  })}
+                  {dayDetail
+                    ? t('play_stats_calendar_summary', {
+                        days: dayDetail.count > 0 ? 1 : 0,
+                        count: dayDetail.count,
+                        time: formatDuration(dayDetail.totalSec, units),
+                      })
+                    : ''}
                 </Text>
               </View>
-
-              {dayDetail.items.length ? (
-                <>
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity
-                      style={{ ...styles.actionBtn, backgroundColor: theme['c-primary-alpha-800'] }}
-                      onPress={() => {
-                        playItems(dayDetail.items, 0, false)
-                      }}
-                    >
-                      <Icon name="play-outline" size={13} color={theme['c-primary-font']} />
-                      <Text size={13} color={theme['c-primary-font']} style={styles.actionText}>
-                        {t('play_stats_calendar_play_all')}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={{ ...styles.actionBtn, backgroundColor: theme['c-button-background'] }}
-                      onPress={() => {
-                        playItems(dayDetail.items, 0, true)
-                      }}
-                    >
-                      <Icon name="list-random" size={13} color={theme['c-font']} />
-                      <Text size={13} style={styles.actionText}>
-                        {t('play_stats_calendar_play_random')}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <ScrollView style={styles.timeline}>
-                    {dayDetail.items.map((item, index) => (
-                      <View key={item.id} style={styles.tlRow}>
-                        <View style={styles.tlLeft}>
-                          <Text size={12} color={theme['c-font-label']}>
-                            {formatClock(item.playedAt)}
-                          </Text>
-                          <View style={{ ...styles.tlDot, backgroundColor: theme['c-primary'] }} />
-                          <View
-                            style={{
-                              ...styles.tlLine,
-                              backgroundColor:
-                                index === dayDetail.items.length - 1 ? 'transparent' : theme['c-border-background'],
-                            }}
-                          />
-                        </View>
-                        <TouchableOpacity
-                          style={styles.tlBody}
-                          activeOpacity={0.6}
-                          onPress={() => {
-                            playItems(dayDetail.items, index, false)
-                          }}
-                        >
-                          <Text size={14} numberOfLines={1}>
-                            {item.name || t('play_stats_unknown_song')}
-                          </Text>
-                          <View style={styles.tlMeta}>
-                            <Text size={11} color={theme['c-font-label']} numberOfLines={1} style={styles.tlSinger}>
-                              {item.singer || t('play_stats_unknown_artist')}
-                            </Text>
-                            {item.quality ? (
-                              <View style={{ ...styles.qualityTag, borderColor: theme['c-primary'] }}>
-                                <Text size={9} color={theme['c-primary-font']}>
-                                  {QUALITY_LABELS[item.quality] ?? item.quality}
-                                </Text>
-                              </View>
-                            ) : null}
-                            <Text size={11} color={theme['c-font-label']}>
-                              {formatDuration(item.playTime, units)}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.tlDelete}
-                          onPress={() => {
-                            handleDelete(item.id)
-                          }}
-                        >
-                          <Icon name="remove" size={14} color={theme['c-font-label']} />
-                        </TouchableOpacity>
+            )
+          }
+        >
+          {dayDetail && dayDetail.items.length ? (
+            dayDetail.items.map((item, index) => (
+              <View key={item.id} style={styles.tlRow}>
+                <View style={styles.tlLeft}>
+                  <Text size={12} color={theme['c-font-label']}>
+                    {formatClock(item.playedAt)}
+                  </Text>
+                  <View style={{ ...styles.tlDot, backgroundColor: theme['c-primary'] }} />
+                  <View
+                    style={{
+                      ...styles.tlLine,
+                      backgroundColor:
+                        index === dayDetail.items.length - 1 ? 'transparent' : theme['c-border-background'],
+                    }}
+                  />
+                </View>
+                <TouchableOpacity
+                  style={styles.tlBody}
+                  activeOpacity={0.6}
+                  onPress={() => {
+                    playItems(dayDetail.items, index, false)
+                  }}
+                >
+                  <Text size={14} numberOfLines={1}>
+                    {item.name || t('play_stats_unknown_song')}
+                  </Text>
+                  <View style={styles.tlMeta}>
+                    <Text size={11} color={theme['c-font-label']} numberOfLines={1} style={styles.tlSinger}>
+                      {item.singer || t('play_stats_unknown_artist')}
+                    </Text>
+                    {item.quality ? (
+                      <View style={{ ...styles.qualityTag, borderColor: theme['c-primary'] }}>
+                        <Text size={9} color={theme['c-primary-font']}>
+                          {QUALITY_LABELS[item.quality] ?? item.quality}
+                        </Text>
                       </View>
-                    ))}
-                  </ScrollView>
-                </>
-              ) : (
-                <EmptyTip text={t('play_stats_calendar_day_empty')} />
-              )}
-            </>
-          ) : null}
-        </View>
-      </Popup>
+                    ) : null}
+                    <Text size={11} color={theme['c-font-label']}>
+                      {formatDuration(item.playTime, units)}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.tlDelete}
+                  onPress={() => {
+                    handleDelete(item.id)
+                  }}
+                >
+                  <Icon name="remove" size={14} color={theme['c-font-label']} />
+                </TouchableOpacity>
+              </View>
+            ))
+          ) : (
+            <EmptyTip text={t('play_stats_calendar_day_empty')} />
+          )}
+        </Card>
+      </ScrollView>
 
       <ConfirmAlert
         ref={confirmRef}
@@ -347,36 +350,23 @@ const styles = createStyle({
     marginTop: 10,
     textAlign: 'center',
   },
-  popup: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    maxHeight: 460,
-  },
-  popupHeader: {
-    paddingVertical: 8,
-  },
-  popupTitle: {
-    fontWeight: '600',
-    marginBottom: 2,
+  summaryText: {
+    alignItems: 'flex-end',
   },
   actionRow: {
     flexDirection: 'row',
-    paddingBottom: 8,
   },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
     borderRadius: 8,
-    marginRight: 8,
+    marginLeft: 6,
   },
   actionText: {
-    marginLeft: 5,
-  },
-  timeline: {
-    maxHeight: 320,
+    marginLeft: 4,
   },
   tlRow: {
     flexDirection: 'row',

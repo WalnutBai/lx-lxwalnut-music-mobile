@@ -10,7 +10,6 @@ import TXDailyRec from '../Views/DailyRec/TXDailyRec'
 import MyPlaylist from '../Views/MyPlaylist'
 import SubscribedAlbums from "@/screens/Home/Views/SubscribedAlbums"
 import FollowedArtists from "@/screens/Home/Views/FollowedArtists"
-import PlayHistory from '../Views/PlayHistory'
 import OneDrive from '../Views/OneDrive'
 import WebDAV from '../Views/WebDAV'
 import TXPlaylist from '../Views/TxPlaylist'
@@ -36,8 +35,6 @@ const Main = () => {
 
   const component = useMemo(() => {
     switch (id) {
-      case 'nav_play_history':
-        return <PlayHistory />
       case 'nav_daily_rec':
         return <DailyRec />
       case 'nav_tx_daily_rec':

@@ -26,6 +26,14 @@ export interface LocalSong {
   picUrl: string
   /** 来源：自主扫描 / 系统媒体库 */
   source: 'scan' | 'mediaStore'
+  /** 真实采样率（Hz，0=未知；来源 MediaExtractor） */
+  sampleRate?: number
+  /** 真实位深（bit，0=未知；MediaExtractor 缺失时可据采样率/比特率启发式补全） */
+  bitDepth?: number
+  /** 声道数（0=未知） */
+  channels?: number
+  /** 真实音质档位（Halcon 同款判定链 → lx Quality；undefined=旧缓存未检测） */
+  quality?: LX.Quality
 }
 
 /** 文件夹分组 */

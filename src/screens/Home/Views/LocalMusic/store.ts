@@ -13,6 +13,7 @@ import type { LocalLibrary, LocalSong, ScanProgress, ScanResult } from './types'
 import { getLibrary, saveLibrary, clearLibrary as clearPersistence } from './persistence'
 import { scanLibrary, scanFolderTree, groupSongs } from './scan'
 import { getLocalDownloadDir } from './utils'
+import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 
 /** 本地音乐库专用事件总线 */
 export const localMusicEvent = new Event()
@@ -162,6 +163,131 @@ export const fillMissingCtimes = async (): Promise<void> => {
     localMusicEvent.emit('libraryUpdated', library)
   } finally {
     ctimeFillStarted = false
+  }
+}
+
+let qualityFillStarted = false
+
+/** 带日志的单曲音质检测（调试用）：输出原生读取到的原始参数 + 分类结果 + 与已有档位对比 */
+const readQualityWithLog = async (s: LocalSong, reason: string): Promise<boolean> => {
+  const raw = await readAudioQuality(s.path)
+  if (!raw) {
+    console.log(`[本地音质] ${reason} ｜ 读取失败/无有效音频轨 ｜ ${s.name} ｜ ${s.path}`)
+    return false
+  }
+  const quality = classifyLocalQuality({
+    mime: raw.mime || (s.path.match(/\.([a-zA-Z0-9]+)$/)?.[1] ?? ''),
+    bitRate: raw.bitRate,
+    sampleRate: raw.sampleRate,
+    bitDepth: raw.bitDepth,
+    channels: raw.channels,
+  })
+  const changed = s.quality !== quality
+  console.log(
+    `[本地音质] ${reason} ｜ 判定=${quality} ｜ 原始 mime=${raw.mime} bitRate=${raw.bitRate} sampleRate=${raw.sampleRate} bitDepth=${raw.bitDepth} channels=${raw.channels} ｜ 原档位=${s.quality ?? '无'} ${changed ? '→ 已更新' : '→ 无变化'} ｜ ${s.name}`
+  )
+  if (changed) {
+    s.sampleRate = raw.sampleRate
+    s.bitDepth = raw.bitDepth
+    s.channels = raw.channels
+    s.quality = quality
+  }
+  return changed
+}
+
+/**
+ * 后台补全旧扫描缓存缺失的真实音质（新加入的音质字段）：逐个 readAudioQuality 读取
+ * 采样率/位深/声道并分类档位；幂等（全部已有音质则直接返回）。不阻塞首次渲染。
+ */
+export const fillMissingQualities = async (): Promise<void> => {
+  if (qualityFillStarted || !state.library) return
+  const missing = state.library.songs.filter((s) => !s.quality && s.path)
+  if (!missing.length) {
+    console.log(`[本地音质] 回填跳过：全部歌曲已有音质（${state.library.songs.length} 首）`)
+    return
+  }
+  console.log(`[本地音质] 回填开始：缺音质 ${missing.length} 首（共 ${state.library.songs.length} 首）`)
+  qualityFillStarted = true
+  try {
+    const byId = new Map(state.library.songs.map((s) => [s.id, s]))
+    const touched = new Set<string>()
+    for (const s of missing) {
+      const target = byId.get(s.id)
+      if (!target) continue
+      try {
+        const changed = await readQualityWithLog(target, '回填')
+        if (changed) touched.add(s.id)
+      } catch {
+        // 文件不存在/无权限：跳过，下次进入仍会尝试
+        console.log(`[本地音质] 回填异常 ｜ ${target.name} ｜ ${target.path}`)
+      }
+    }
+    if (!touched.size) {
+      console.log('[本地音质] 回填结束：0 首有变化')
+      return
+    }
+    const songs = [...byId.values()]
+    const grouped = groupSongs(songs)
+    const library: LocalLibrary = {
+      ...state.library,
+      songs,
+      folders: grouped.folders,
+      albums: grouped.albums,
+      artists: grouped.artists,
+      updatedAt: Date.now(),
+    }
+    state.library = library
+    await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+    localMusicEvent.emit('libraryUpdated', library)
+    console.log(`[本地音质] 回填结束：更新 ${touched.size} 首`)
+  } finally {
+    qualityFillStarted = false
+  }
+}
+
+/**
+ * 调试用：手动触发一次全量音质重检（不跳过已有音质的歌曲，逐首强制重读并打日志）。
+ * 用于排查「本地歌曲音质识别是否正确」，供 DebugPanel 按钮调用。
+ * 返回更新的歌曲数。
+ */
+export const recheckAllQualities = async (): Promise<number> => {
+  if (qualityFillStarted || !state.library) return 0
+  console.log(`[本地音质] 手动重检开始：共 ${state.library.songs.length} 首`)
+  qualityFillStarted = true
+  try {
+    const byId = new Map(state.library.songs.map((s) => [s.id, s]))
+    const touched = new Set<string>()
+    for (const s of state.library.songs) {
+      const target = byId.get(s.id)
+      if (!target || !target.path) continue
+      try {
+        const changed = await readQualityWithLog(target, '手动重检')
+        if (changed) touched.add(s.id)
+      } catch {
+        console.log(`[本地音质] 手动重检异常 ｜ ${target.name} ｜ ${target.path}`)
+      }
+    }
+    if (!touched.size) {
+      console.log('[本地音质] 手动重检结束：0 首有变化')
+      return 0
+    }
+    const songs = [...byId.values()]
+    const grouped = groupSongs(songs)
+    const library: LocalLibrary = {
+      ...state.library,
+      songs,
+      folders: grouped.folders,
+      albums: grouped.albums,
+      artists: grouped.artists,
+      updatedAt: Date.now(),
+    }
+    state.library = library
+    await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+    localMusicEvent.emit('libraryUpdated', library)
+    console.log(`[本地音质] 手动重检结束：更新 ${touched.size} 首`)
+    return touched.size
+  } finally {
+    qualityFillStarted = false
   }
 }
 

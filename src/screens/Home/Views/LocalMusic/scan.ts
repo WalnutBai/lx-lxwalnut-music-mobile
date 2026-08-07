@@ -2,6 +2,7 @@
 import { NativeModules } from 'react-native'
 import { readDir, getExternalStoragePaths } from '@/utils/fs'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
+import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 import settingState from '@/store/setting/state'
 import {
   LOCAL_MUSIC_AUDIO_RXP,
@@ -75,9 +76,10 @@ const parseAudioFile = async (
   minDuration: number
 ): Promise<LocalSong | null> => {
   try {
-    const [metadata, picUrl] = await Promise.all([
+    const [metadata, picUrl, quality] = await Promise.all([
       readMetadata(path),
       readPic(path).catch(() => ''),
+      readAudioQuality(path),
     ])
     if (!metadata) return null
     const duration = metadata.interval ?? 0
@@ -86,6 +88,26 @@ const parseAudioFile = async (
     const singer = metadata.singer || ''
     const album = metadata.albumName || ''
     const folder = path.includes('/') ? path.substring(0, path.lastIndexOf('/')) : path
+    // 真实音质：原生读取的 采样率/位深/声道 + 分类档位；读取失败时 quality 缺省（由底层回填）
+    const qualityInfo = quality
+      ? {
+          sampleRate: quality.sampleRate,
+          bitDepth: quality.bitDepth,
+          channels: quality.channels,
+          quality: classifyLocalQuality({
+            mime: quality.mime || metadata.type || '',
+            bitRate: quality.bitRate,
+            sampleRate: quality.sampleRate,
+            bitDepth: quality.bitDepth,
+            channels: quality.channels,
+          }),
+        }
+      : { sampleRate: 0, bitDepth: 0, channels: 0, quality: undefined }
+    console.log(
+      qualityInfo.quality
+        ? `[本地音质] 扫描 ｜ 判定=${qualityInfo.quality} ｜ 原始 mime=${quality?.mime} bitRate=${quality?.bitRate} sampleRate=${quality?.sampleRate} bitDepth=${quality?.bitDepth} channels=${quality?.channels} ｜ ${name}`
+        : `[本地音质] 扫描 ｜ 未检测到原始参数（quality 缺失，等待回填） ｜ ${name} ｜ ${path}`
+    )
     return {
       id: path,
       name,
@@ -99,6 +121,7 @@ const parseAudioFile = async (
       ctime: fileTime,
       picUrl: picUrl || '',
       source: 'scan',
+      ...qualityInfo,
     }
   } catch {
     return null

@@ -1,5 +1,6 @@
 import { AppState } from 'react-native'
 import playerState from '@/store/player/state'
+import settingState from '@/store/setting/state'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import {
   addPlayStatsItem,
@@ -11,14 +12,36 @@ import {
 /**
  * 听歌统计采集器
  * 挂接在播放进度循环上（复用 playProgress 的 200ms tick），不另起定时器。
- * 核心规则对齐 Halcyon：
- * - 20s 才算一次有效播放
- * - 单帧增量钳位 0~1500ms，防休眠/卡顿一次性灌入巨量时长
+ * 核心规则：
+ * - 阈值秒数（默认 5s，可在「统计-配置」中自定义）以上才算一次有效播放
+ * - 单帧增量钳位 0~5000ms，防休眠/卡顿一次性灌入巨量时长
  * - 计次后原地累加 playTime，5s 防抖落盘（由 store 负责）
+ * 播放模式：source === 'local' → local，否则 online（两者都走播放器进度循环，可精确计时）。
+ * Web / 小爱协同仅传 URL，无法精确计时，由 recordExternalPlay 在播放启动时按歌曲时长估算计入。
  */
 
-const MIN_LISTEN_MS = 20_000
-const MAX_FRAME_DELTA_MS = 1500
+const MAX_FRAME_DELTA_MS = 5000
+
+const MODE_ENABLE_KEY: Record<LX.Player.PlayMode, keyof LX.AppSetting> = {
+  online: 'playStats.enableOnline',
+  local: 'playStats.enableLocal',
+  web: 'playStats.enableWeb',
+  xiaoai: 'playStats.enableXiaoai',
+}
+
+const resolveMode = (musicInfo: { source: string }): LX.Player.PlayMode => {
+  return musicInfo.source === 'local' ? 'local' : 'online'
+}
+
+const modeEnabled = (mode: LX.Player.PlayMode): boolean => {
+  return !!settingState.setting[MODE_ENABLE_KEY[mode]]
+}
+
+/** 当前阈值秒数 → 毫秒；每次开始播放读取一次，保证配置热更新生效 */
+const getThresholdMs = (): number => {
+  const sec = Number(settingState.setting['playStats.minListenSeconds'])
+  return (isNaN(sec) ? 5 : Math.max(sec, 1)) * 1000
+}
 
 let currentMusicInfo: LX.Music.MusicInfo | null = null
 let recordedItem: LX.Player.PlayStatsItem | null = null
@@ -26,6 +49,8 @@ let isRecorded = false
 let accumulatedMs = 0
 let lastTickMs = 0
 let isPlaying = false
+let thresholdMs = getThresholdMs()
+let currentMode: LX.Player.PlayMode = 'online'
 
 const statsFingerprint = (musicInfo: LX.Music.MusicInfo) => {
   const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -37,6 +62,7 @@ const finalizeSession = () => {
   if (recordedItem) markPlayStatsDirty()
   recordedItem = null
   currentMusicInfo = null
+  currentMode = 'online'
   isRecorded = false
   accumulatedMs = 0
   lastTickMs = 0
@@ -49,6 +75,8 @@ const handleMusicToggled = () => {
   const musicInfo = 'progress' in musicInfoRaw ? musicInfoRaw.metadata.musicInfo : musicInfoRaw
   if (isOneDriveMusicInfo(musicInfo)) return
   currentMusicInfo = musicInfo
+  currentMode = resolveMode(musicInfo)
+  thresholdMs = getThresholdMs()
 }
 
 const handlePlayStateChanged = (state: boolean) => {
@@ -61,6 +89,7 @@ const handlePlayStateChanged = (state: boolean) => {
 
 const handlePlayProgressChanged = () => {
   if (!isPlaying || !currentMusicInfo) return
+  if (!modeEnabled(currentMode)) return
   const now = Date.now()
   if (lastTickMs === 0) {
     lastTickMs = now
@@ -71,13 +100,14 @@ const handlePlayProgressChanged = () => {
   if (delta <= 0 || delta > MAX_FRAME_DELTA_MS) return
   accumulatedMs += delta
 
-  if (!isRecorded && accumulatedMs >= MIN_LISTEN_MS) {
+  if (!isRecorded && accumulatedMs >= thresholdMs) {
     isRecorded = true
     const playedAt = Date.now()
     const item: LX.Player.PlayStatsItem = {
       id: `${currentMusicInfo.id}_${playedAt}_${Math.random().toString(36).slice(2, 8)}`,
       musicId: currentMusicInfo.id,
       source: currentMusicInfo.source,
+      mode: currentMode,
       playedAt,
       playTime: Math.floor(accumulatedMs / 1000),
       maxTime: Math.floor(playerState.progress.maxPlayTime || 0),
@@ -108,4 +138,36 @@ export default async () => {
       void flushPlayStats()
     }
   })
+}
+
+/**
+ * Web / 小爱协同播放启动时调用：启动即计 1 次，playTime 用歌曲时长估算。
+ * 因为只传 URL 无法获知实际收听时长，这里按「播放已启动」记录次数并给一个估算时长。
+ * 各模式是否统计由「统计-配置」中的开关控制。
+ */
+export const recordExternalPlay = async (
+  musicInfo: LX.Music.MusicInfo,
+  mode: LX.Player.PlayMode,
+  estimatedSeconds?: number
+) => {
+  await loadPlayStats()
+  if (!mode || !modeEnabled(mode)) return
+  const playedAt = Date.now()
+  const playSeconds = Math.max(1, Math.floor(estimatedSeconds ?? 0))
+  const item: LX.Player.PlayStatsItem = {
+    id: `${musicInfo.id}_${playedAt}_${Math.random().toString(36).slice(2, 8)}`,
+    musicId: musicInfo.id,
+    source: musicInfo.source,
+    mode,
+    playedAt,
+    playTime: playSeconds,
+    maxTime: playSeconds,
+    quality: playerState.playQuality ?? null,
+    name: musicInfo.name,
+    singer: musicInfo.singer,
+    album: 'meta' in musicInfo && musicInfo.meta ? (musicInfo.meta.albumName ?? '') : '',
+    fingerprint: statsFingerprint(musicInfo),
+    musicInfo,
+  }
+  addPlayStatsItem(item)
 }

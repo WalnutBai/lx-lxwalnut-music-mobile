@@ -52,6 +52,7 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
   if (oldMusicInfo.source == 'local') {
     meta.filePath = oldMusicInfo.filePath ?? oldMusicInfo.songmid ?? ''
     meta.ext = oldMusicInfo.ext ?? /\.(\w+)$/.exec(meta.filePath as string)?.[1] ?? ''
+    meta.quality = oldMusicInfo.quality ?? oldMusicInfo.meta?.quality
   } else {
     meta.fee = oldMusicInfo.meta?.fee
     meta.mv = oldMusicInfo.meta?.mv
@@ -147,6 +148,7 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
   if (minfo.source == 'local') {
     oInfo.filePath = minfo.meta?.filePath
     oInfo.ext = minfo.meta?.ext
+    oInfo.quality = minfo.meta?.quality
     oInfo.albumId = ''
     oInfo.types = []
     oInfo._types = {}

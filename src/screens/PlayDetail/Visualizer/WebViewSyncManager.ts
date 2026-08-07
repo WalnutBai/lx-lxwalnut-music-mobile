@@ -3,6 +3,7 @@ import { updateSetting } from '@/core/common'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import playerState from '@/store/player/state'
 import { lxmHeadlessServer } from '@/core/visualizer/LxmHeadlessServer'
+import { recordExternalPlay } from '@/core/init/player/playStats'
 
 export type PlayMode = 'listLoop' | 'singleLoop' | 'random' | 'list' | 'none'
 type SyncCallback = (type: string, data: any) => void
@@ -151,6 +152,9 @@ export class WebViewSyncManager {
       this.playlist = list
       this.currentIndex = list.findIndex(i => i.title === (pMusicInfo.name || ''))
       if (this.currentIndex < 0) this.currentIndex = 0
+
+      // 听歌统计：Web 播放只传 URL，启动即计 1 次，playTime 用歌曲时长估算
+      void recordExternalPlay(pMusicInfo as LX.Music.MusicInfo, 'web', this.parseInterval(pMusicInfo.interval))
 
       lxmHeadlessServer.send('loadAndPlay', {
         id: uiId, title: pMusicInfo.name || '', singer: pMusicInfo.singer || '',

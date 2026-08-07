@@ -28,6 +28,7 @@ export enum COMPONENT_IDS {
   SIMILAR_SONGS_SCREEN = 'SIMILAR_SONGS_SCREEN',
   THEME_EDITOR = 'THEME_EDITOR',
   DEBUG_PANEL = 'DEBUG_PANEL',
+  PLAY_STATS = 'PLAY_STATS',
 }
 
 export enum NAV_SHEAR_NATIVE_IDS {
@@ -122,7 +123,6 @@ export const NAV_MENUS = [
   { id: 'nav_webdav', icon: 'svg:onedrive' },
   { id: 'nav_onedrive', icon: 'svg:onedrive' },
   { id: 'nav_play_history', icon: 'music_time' },
-  { id: 'nav_play_stats', icon: 'music_time' },
   { id: 'nav_setting', icon: 'setting' },
 ] as const
 

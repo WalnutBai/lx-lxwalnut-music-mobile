@@ -7,8 +7,6 @@ const TrackPlayerModule = (NativeModules as any).TrackPlayerModule
 export interface AudioFxConfig {
   /** 低音（BassBoost）：strength 0~1000 */
   bass: { enabled: boolean; strength: number }
-  /** 高音（DynamicsProcessing 的 postEq 单频段）：db 为 millibel（可为负） */
-  treble: { enabled: boolean; db: number }
   /** 立体声宽度（Virtualizer）：strength 0~1000 */
   virtualizer: { enabled: boolean; strength: number }
   /** 等响度（LoudnessEnhancer）：gain 为 millibel */
@@ -19,7 +17,6 @@ export interface AudioFxConfig {
 
 const DEFAULT_CONFIG: AudioFxConfig = {
   bass: { enabled: false, strength: 0 },
-  treble: { enabled: false, db: 0 },
   virtualizer: { enabled: false, strength: 0 },
   loudness: { enabled: false, gain: 0 },
   reverb: { enabled: false, preset: 0 },
@@ -32,10 +29,30 @@ export function isSupported(): boolean {
   return !!AudioFxModule
 }
 
+/** 取数值并钳位到合法区间；缺失 / NaN / 越界一律回落到默认值 */
+const num = (v: any, min: number, max: number, def: number): number => {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : def
+  return Math.min(max, Math.max(min, n))
+}
+
+/**
+ * 归一化已保存的配置。
+ * ⚠️ 原实现用 `{ ...DEFAULT_CONFIG, ...cfg }` 做**浅**合并：只要旧版本存过残缺的子对象
+ * （例如 `loudness: { enabled: true }` 少了 gain），整个子对象会被原样覆盖上来，
+ * 于是 `config.loudness.gain === undefined` → 文案渲染成 "NaN dB"、滑块位置也会错乱。
+ * 这里改为逐字段取值 + 区间钳位，任何脏数据都不会再传到界面和原生。
+ */
+const normalizeConfig = (raw: any): AudioFxConfig => ({
+  bass: { enabled: !!raw?.bass?.enabled, strength: num(raw?.bass?.strength, 0, 1000, 0) },
+  virtualizer: { enabled: !!raw?.virtualizer?.enabled, strength: num(raw?.virtualizer?.strength, 0, 1000, 0) },
+  loudness: { enabled: !!raw?.loudness?.enabled, gain: num(raw?.loudness?.gain, 0, 1200, 0) },
+  reverb: { enabled: !!raw?.reverb?.enabled, preset: num(raw?.reverb?.preset, 0, 6, 0) },
+})
+
 export async function loadAudioFxConfig(): Promise<AudioFxConfig> {
   if (cache) return cache
   const cfg = await getData<AudioFxConfig>(KEY)
-  cache = cfg && typeof cfg === 'object' ? { ...DEFAULT_CONFIG, ...cfg } : { ...DEFAULT_CONFIG }
+  cache = cfg && typeof cfg === 'object' ? normalizeConfig(cfg) : { ...DEFAULT_CONFIG }
   return cache
 }
 
@@ -63,14 +80,6 @@ export function setBassEnabled(enabled: boolean): void {
 }
 export function setBassStrength(strength: number): void {
   AudioFxModule?.setBassStrength(strength)
-}
-
-// ===== 高音 =====
-export function setTrebleEnabled(enabled: boolean): void {
-  AudioFxModule?.setTrebleEnabled(enabled)
-}
-export function setTrebleDb(millibel: number): void {
-  AudioFxModule?.setTrebleDb(millibel)
 }
 
 // ===== 立体声宽度 =====
@@ -131,12 +140,10 @@ export async function applySavedAudioFx(): Promise<void> {
     }
   }
   if (cfg.bass.enabled) apply(() => { setBassEnabled(true); setBassStrength(cfg.bass.strength) })
-  if (cfg.treble.enabled) apply(() => { setTrebleEnabled(true); setTrebleDb(cfg.treble.db) })
   if (cfg.virtualizer.enabled) apply(() => { setVirtualizerEnabled(true); setVirtualizerStrength(cfg.virtualizer.strength) })
   if (cfg.loudness.enabled) apply(() => { setLoudnessEnabled(true); setLoudnessGain(cfg.loudness.gain) })
   if (cfg.reverb.enabled) apply(() => { setReverbEnabled(true); setReverbPreset(cfg.reverb.preset) })
   console.log('[AudioFx] 已应用已保存配置 | bass=' + JSON.stringify(cfg.bass)
-    + ' treble=' + JSON.stringify(cfg.treble)
     + ' virtualizer=' + JSON.stringify(cfg.virtualizer)
     + ' loudness=' + JSON.stringify(cfg.loudness)
     + ' reverb=' + JSON.stringify(cfg.reverb))

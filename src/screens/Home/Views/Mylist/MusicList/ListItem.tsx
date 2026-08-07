@@ -62,6 +62,25 @@ const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   return info
 }
 
+const LOCAL_QUALITY_BADGE: Partial<Record<LX.Quality, { type: BadgeType; text: string }>> = {
+  master: { type: 'secondary', text: '母带' },
+  atmos: { type: 'secondary', text: '全景声' },
+  atmos_plus: { type: 'secondary', text: '2.0全景声' },
+  hires: { type: 'secondary', text: 'Hi-Res' },
+  flac: { type: 'sq', text: '无损' },
+  '320k': { type: 'hq', text: '320K' },
+  '128k': { type: 'hq', text: '128K' },
+}
+
+/** 本地歌曲音质徽章：优先用「本地音质检测」写入的 meta.quality（无检测则不显示） */
+const useLocalQualityTag = (musicInfo: LX.Music.MusicInfoLocal) => {
+  const quality = musicInfo.meta?.quality
+  if (!quality) return { type: null as BadgeType | null, text: '' }
+  const badge = LOCAL_QUALITY_BADGE[quality]
+  if (!badge) return { type: null as BadgeType | null, text: '' }
+  return badge
+}
+
 export default memo(
   ({
     item,
@@ -118,7 +137,7 @@ export default memo(
       }
     }
 
-    const tagInfo = item.source === 'local' ? { type: null, text: '' } : useQualityTag(item as LX.Music.MusicInfoOnline)
+    const tagInfo = item.source === 'local' ? useLocalQualityTag(item as LX.Music.MusicInfoLocal) : useQualityTag(item as LX.Music.MusicInfoOnline)
 
     const handleShowMenu = () => {
       if (moreButtonRef.current?.measure) {

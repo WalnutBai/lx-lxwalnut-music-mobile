@@ -12,7 +12,7 @@ import Input, { type InputType } from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { toast } from '@/utils/tools'
-import { loadLibraryFromCache, useLocalLibrary, removeDuplicateSongs, fillMissingCtimes, scanCovers, scanFolder } from './store'
+import { loadLibraryFromCache, useLocalLibrary, removeDuplicateSongs, fillMissingCtimes, fillMissingQualities, scanCovers, scanFolder } from './store'
 import { loadUIPrefs, isUIPrefsLoaded, getUIPrefs, setUIPrefs } from './uiPrefs'
 import { getLocalDownloadDir } from './utils'
 import { LOCAL_MUSIC_SORT_ORDER, LOCAL_MUSIC_SORT_KEY_TEXT, type LocalMusicSortType } from './config'
@@ -134,6 +134,7 @@ export default memo(() => {
   useEffect(() => {
     void loadLibraryFromCache().then(async () => {
       void fillMissingCtimes()
+      void fillMissingQualities()
       const n = await autoScanDownloadDir()
       if (n > 0) toast(t('local_music_scan_folder_done', { count: n }), 'long')
     })
