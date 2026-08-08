@@ -15,7 +15,7 @@ import settingState from '@/store/setting/state'
 import { checkUpdate } from '@/core/version'
 import { loadCustomVersion } from '@/core/version'
 import { checkAnnouncement } from '@/core/announcement'
-import { isLowAndroidVersion } from '@/utils/androidVersion'
+import { isLowAndroidVersion, getAndroidVersionWarningShown } from '@/utils/androidVersion'
 import { showAndroidVersionWarningModal } from '@/navigation'
 import { bootLog } from '@/utils/bootLog'
 import { cheatTip } from '@/utils/tools'
@@ -55,10 +55,10 @@ const handlePushedHomeScreen = async () => {
       console.error('[Announcement] Error calling checkAnnouncement:', err)
     }
   }, 2000)
-  // 延迟检查低安卓版本兼容性警告（含调试伪装值）
+  // 延迟检查低安卓版本兼容性警告（含调试伪装值）；只提醒一次，已提醒过则不再弹
   setTimeout(() => {
-    void isLowAndroidVersion().then((low) => {
-      if (low) void showAndroidVersionWarningModal()
+    void isLowAndroidVersion().then(async (low) => {
+      if (low && !(await getAndroidVersionWarningShown())) void showAndroidVersionWarningModal()
     })
   }, 2500)
   networkLyric.init()

@@ -102,7 +102,7 @@ lx-x/
 |---|---|
 | Node | **v18**（`.nvmrc`），npm ≥ 8.5.2 |
 | Java | **21**（temurin-21，CI 用 Microsoft dist） |
-| Android SDK | compile/target **35**，min **21** |
+| Android SDK | `D:\Android\Sdk`；compile/target **35**，min **21** |
 | NDK | **26.1.10909125** |
 | Kotlin | **1.9.24** |
 | Gradle | `org.gradle.jvmargs=-Xmx4096m` |

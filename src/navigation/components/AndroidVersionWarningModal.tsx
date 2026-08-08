@@ -5,6 +5,7 @@ import { Navigation } from 'react-native-navigation'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { openAppUninstallActivity } from '@/utils/nativeModules/utils'
+import { markAndroidVersionWarningShown } from '@/utils/androidVersion'
 import Text from '@/components/common/Text'
 import ModalContent from './ModalContent'
 
@@ -17,6 +18,8 @@ const AndroidVersionWarningModal = memo(({ componentId }: { componentId: string 
   const [isVisible, setIsVisible] = useState(true)
 
   const handleClose = () => {
+    // 用户已看到并关闭弹窗 → 标记已提醒，之后启动不再弹（只提醒一次）
+    void markAndroidVersionWarningShown()
     setIsVisible(false)
     setTimeout(() => {
       void Navigation.dismissOverlay(componentId)

@@ -175,6 +175,7 @@ export default () => {
   const isShowLyricProgressSetting = settingState.setting['playDetail.isShowLyricProgressSetting']
 
   const initialDistanceRef = useRef(0)
+  const lastDistanceRef = useRef(0)
   const initialFontSizeRef = useRef(0)
 
   const panResponder = useMemo(() => PanResponder.create({
@@ -185,6 +186,7 @@ export default () => {
         const dx = evt.nativeEvent.touches[0].pageX - evt.nativeEvent.touches[1].pageX
         const dy = evt.nativeEvent.touches[0].pageY - evt.nativeEvent.touches[1].pageY
         initialDistanceRef.current = Math.sqrt(dx * dx + dy * dy)
+        lastDistanceRef.current = initialDistanceRef.current
         initialFontSizeRef.current = settingState.setting['playDetail.vertical.style.lrcFontSize']
       }
     },
@@ -193,6 +195,8 @@ export default () => {
         const dx = evt.nativeEvent.touches[0].pageX - evt.nativeEvent.touches[1].pageX
         const dy = evt.nativeEvent.touches[0].pageY - evt.nativeEvent.touches[1].pageY
         const distance = Math.sqrt(dx * dx + dy * dy)
+        if (!Number.isFinite(distance)) return
+        lastDistanceRef.current = distance
 
         const scale = distance / initialDistanceRef.current
         let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
@@ -202,22 +206,22 @@ export default () => {
         // 只在松手时一次性写入
       }
     },
-    onPanResponderRelease: (evt) => {
-      if (evt.nativeEvent.touches.length < 2 && initialDistanceRef.current > 0) {
-        const dx = evt.nativeEvent.changedTouches[0].pageX - evt.nativeEvent.touches[0]?.pageX ?? 0
-        const dy = evt.nativeEvent.changedTouches[0].pageY - evt.nativeEvent.touches[0]?.pageY ?? 0
-        const distance = Math.sqrt(dx * dx + dy * dy)
+    onPanResponderRelease: () => {
+      if (initialDistanceRef.current > 0 && Number.isFinite(lastDistanceRef.current)) {
+        const distance = lastDistanceRef.current
         const scale = distance / initialDistanceRef.current
         let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
         newSize = Math.max(100, Math.min(newSize, 300))
-        if (settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize) {
+        if (Number.isFinite(newSize) && settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize) {
           updateSetting({ 'playDetail.vertical.style.lrcFontSize': newSize })
         }
       }
       initialDistanceRef.current = 0
+      lastDistanceRef.current = 0
     },
     onPanResponderTerminate: () => {
       initialDistanceRef.current = 0
+      lastDistanceRef.current = 0
     }
   }), [])
 

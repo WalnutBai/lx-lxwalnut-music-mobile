@@ -3,6 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 
 const STORAGE_KEY = 'debug_fake_android_api'
 
+/** 低安卓版本兼容性警告弹窗「已提醒过」标记（只提醒一次） */
+const WARNING_SHOWN_KEY = 'android_version_warning_shown'
+
 /**
  * Android 10 对应的 API level（Android < 10 即 API < 29）
  */
@@ -53,4 +56,24 @@ export const getAndroidApi = async (): Promise<number> => {
  */
 export const isLowAndroidVersion = async (): Promise<boolean> => {
   return (await getAndroidApi()) < ANDROID_10_API
+}
+
+/**
+ * 是否已提醒过低安卓版本兼容性警告（true = 已提醒过，不再弹）
+ */
+export const getAndroidVersionWarningShown = async (): Promise<boolean> => {
+  try {
+    return (await AsyncStorage.getItem(WARNING_SHOWN_KEY)) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 标记低安卓版本兼容性警告已提醒（用户关闭弹窗后写入，只提醒一次）
+ */
+export const markAndroidVersionWarningShown = async (): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(WARNING_SHOWN_KEY, '1')
+  } catch {}
 }
