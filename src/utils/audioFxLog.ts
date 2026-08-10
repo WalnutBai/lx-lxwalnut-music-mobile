@@ -64,14 +64,13 @@ export interface ValidityResult {
  *  2. JS 本次期望绑定的会话 id（bindSid）是否与播放器会话一致。
  * 「实例创建是否成功」由原生侧负责输出（原生模块在创建失败分支已打 Log.e）。
  */
-export const logValidity = async (bindSid: number): Promise<ValidityResult> => {
-  let playerSid = 0
-  try {
-    const { getPlayerSessionId } = await import('@/utils/equalizer')
-    playerSid = await getPlayerSessionId()
-  } catch {
-    playerSid = 0
-  }
+export const logValidity = async (bindSid: number, playerSessionId: number): Promise<ValidityResult> => {
+  // ⚠️ 不在此处动态 import('@/utils/equalizer') 获取 playerSessionId：
+  // 那样会与「equalizer.ts 静态 import audioFxLog」形成 equalizer ↔ audioFxLog 循环依赖，
+  // 在开启 inlineRequires 的 release 构建下会间歇性让 equalizer/audioFx 模块解析为 undefined，
+  // 导致 player/index.ts 调用 applySavedAudioFx 时崩出「Cannot read property 'applySavedAudioFx' of undefined」、进而 Init Failed。
+  // 调用方（audioFx.ts / equalizer.ts）在调用前已通过 getPlayerSessionId() 拿到 sid，直接传参即可。
+  const playerSid = playerSessionId ?? 0
 
   let conclusion: string
   if (playerSid <= 0) {

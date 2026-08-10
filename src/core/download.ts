@@ -2,7 +2,7 @@ import RNFetchBlob from 'rn-fetch-blob';
 import { Buffer } from 'buffer';
 import {toMD5, toast, requestStoragePermission} from '@/utils/tools';
 import { getMusicUrl, getLyricInfo } from '@/core/music';
-import { matchQualityBySize } from '@/core/music/urlValidator';
+import { confirmQualityBySize } from '@/core/music/urlValidator';
 import {getFileExtension, getFileExtensionFromUrl} from '@/screens/Home/Views/Mylist/MusicList/download/utils';
 import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool';
 import {writeFile, unlink} from '@/utils/fs';
@@ -261,12 +261,16 @@ const startDownload = async (task: DownloadTask) => {
       }
     }
 
-    // 复用 urlValidator 的 matchQualityBySize：根据真实下载大小反推实际音质
-    // downloadTotal 来自下载流的进度回调（content-length），无需额外请求
+    // 只在完整下载大小唯一命中元数据档位时，才确认真实音质。
+    // 不得把最接近的档位当作真实结果。
     const qualitySizes = (task.musicInfo as any).meta?._qualitys;
     if (qualitySizes && downloadTotal > 0) {
       const actualSizeMB = downloadTotal / (1024 * 1024);
-      const matched = matchQualityBySize(actualSizeMB, qualitySizes as Record<string, { size: string | null }>);
+      const matched = confirmQualityBySize(
+        actualSizeMB,
+        qualitySizes as Record<string, { size: string | null }>,
+        (message) => console.log(`[下载音质验证] ${message}`),
+      );
       if (matched && matched !== task.quality) {
         downloadActions.updateTask(task.id, { quality: matched as LX.Quality });
       }

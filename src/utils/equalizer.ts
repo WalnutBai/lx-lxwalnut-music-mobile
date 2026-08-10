@@ -204,5 +204,5 @@ export async function applySavedEq(): Promise<void> {
     logError('[EQ] 自动套用失败（音频会话可能尚未激活），实例创建失败:', e)
   }
   // 关键有效性校验：无论是否创建成功都输出结论，便于区分「代码未执行/执行但无效/生效」
-  void logValidity(sid)
+  void logValidity(sid, sid)
 }

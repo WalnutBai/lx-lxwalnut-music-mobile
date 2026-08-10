@@ -30,19 +30,33 @@ const buildData = (key: string, value: any, datas: Array<[string, string]>) => {
   datas.push([key, PART_MARKER + JSON.stringify(partKeys)])
 }
 
-/** 从主 key 的值解析出分片 key 数组（兼容新旧两种格式） */
+/**
+ * 安全 JSON 解析：损坏/旧版本不兼容数据解析失败时返回 null 而不是向上抛。
+ * ⚠️ 铁律：storage 读取的解析失败绝不能中断上层初始化（曾导致部分用户 Init Failed），
+ * 由调用方以「null → 默认值」回落。context 传 key 用于日志定位（不截断）。
+ */
+const tryParse = <T>(raw: string, context?: string): T | null => {
+  try {
+    return JSON.parse(raw) as T
+  } catch (e: any) {
+    log.error('storage parse error' + (context ? '[' + context + ']' : '') + ':', e.message)
+    return null
+  }
+}
+
+/** 从主 key 的值解析出分片 key 数组（兼容新旧两种格式）；meta 损坏时按「无分片」处理 */
 const parseMeta = (meta: string): string[] => {
   if (meta.startsWith(PART_MARKER)) {
-    return JSON.parse(meta.slice(PART_MARKER.length)) as string[]
+    return tryParse<string[]>(meta.slice(PART_MARKER.length), 'parseMeta') ?? []
   }
   // 旧版：LEGACY_MARKER + "key0,key1,..."
   return meta.replace(LEGACY_MARKER, '').split(keySplit)
 }
 
-const handleGetData = async <T>(meta: string): Promise<T> => {
+const handleGetData = async <T>(meta: string): Promise<T | null> => {
   const keys = parseMeta(meta)
   const datas = await AsyncStorage.multiGet(keys)
-  return JSON.parse(datas.map((data) => data[1]).join(''))
+  return tryParse<T>(datas.map((data) => data[1]).join(''), keys[0])
 }
 
 export const saveData = async (key: string, value: any) => {
@@ -87,7 +101,7 @@ export const getData = async <T = unknown>(key: string): Promise<T | null> => {
   if (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER)) {
     return handleGetData<T>(value)
   }
-  return JSON.parse(value)
+  return tryParse<T>(value, key)
 }
 
 export const removeData = async (key: string) => {
@@ -132,11 +146,11 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
     throw e
   }
   const promises: Array<Promise<unknown>> = []
-  for (const [, value] of datas) {
+  for (const [key, value] of datas) {
     if (value && (value.startsWith(PART_MARKER) || value.startsWith(LEGACY_MARKER))) {
       promises.push(handleGetData(value))
     } else {
-      promises.push(Promise.resolve(value ? JSON.parse(value) : value))
+      promises.push(Promise.resolve(value ? tryParse(value, key) : value))
     }
   }
   return Promise.all(promises).then((values) => {

@@ -187,7 +187,7 @@ const getMusicPlayUrl = async (
       console.log(`[音质验证] 偏好音质: ${playerState.playQuality}`)
 
       const qualitySizes = (currentMusicInfo.meta as any)?._qualitys || {}
-      const { valid: isValid, actualQuality, actualSize } = await validateAudioUrl(
+      const { valid: isValid, actualQuality, qualityConfidence, actualSize } = await validateAudioUrl(
         url,
         playerState.playQuality,
         qualitySizes,
@@ -202,8 +202,13 @@ const getMusicPlayUrl = async (
       }
 
       if (actualQuality && actualQuality !== playerState.playQuality) {
-        console.log(`[音质验证] ⚠️ 音质不匹配! 请求 ${playerState.playQuality} 实际 ${actualQuality}`)
-        playerAction.setPlayQuality(actualQuality as LX.Quality)
+        const qualityLabel = qualityConfidence === 'suspected' ? `疑似${actualQuality}` : actualQuality
+        console.log(`[音质验证] ⚠️ 音质不匹配! 请求 ${playerState.playQuality} 实际 ${qualityLabel}`)
+        // 保留用户选择的请求音质。实际探测结果仅用于日志和失败策略，
+        // 不得把 master 等偏好回写为接口临时返回的 128k。
+      }
+      if (actualQuality && qualityConfidence === 'suspected') {
+        console.log(`[音质验证] ℹ️ 真实音质为疑似结果: ${actualQuality}；不改变请求音质 ${playerState.playQuality}`)
       }
 
       console.log(`[音质验证] ✅ URL验证通过`)

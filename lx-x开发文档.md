@@ -85,7 +85,7 @@ lx-x/
 | 模块 | 职责 |
 |---|---|
 | `EqualizerModule` | 图形均衡器（在 RNTP fork 内 `scripts/rntp-eq/.../EqualizerModule.java`），基于系统 `android.media.audiofx.Equalizer` |
-| `AudioFxModule` / `AudioFxPackage` | 音效：低音/高音/立体声宽度/等响度/混响/空间音频 |
+| `AudioFxModule` / `AudioFxPackage` | 音效：低音/高音/立体声宽度/等响度/混响 |
 | `CryptoModule` | 原生 RSA/AES，用于用户 API 与签名 |
 | `LyricModule` | 桌面歌词原生视图、逐字歌词渲染 |
 | `UserApiModule` | 用户自定义 API 源加载与执行 |
@@ -327,7 +327,6 @@ setLogFilter('player_quality', false)   // 关闭该类日志在控制台的打�
 | 立体声宽度 | `Virtualizer` | strength 0~1000 |
 | 等响度 | `LoudnessEnhancer` | gain millibel |
 | 混响 | `PresetReverb` | 7 个预设（关闭/小房间/中房间/大房间/中大厅/大厅/板式） |
-| 空间音频 | `Spatializer`（AudioManager 级） | 仅记录用户意图，实际由系统/耳机决定，应用层不可直接开关 |
 
 - 会话策略与 Equalizer 一致（keep-alive 占位）。
 - JS 桥 `src/utils/audioFx.ts`：`applySavedAudioFx()` 在播放开始/恢复时绑定会话并下发已保存配置。
@@ -747,7 +746,7 @@ case 'my_new_section':
 - **AudioEffect 通用铁律**：先下发参数配置、最后 `setEnabled`；catch 里强制 `setEnabled(false)` 兜底，否则留下"已启用但未配置"的效果直接出噪声。
 - **同会话单实例**：每种 AudioEffect 类型每音频会话仅一个实例。高音(DynamicsProcessing) 与图形 EQ(Equalizer) 类型不同可共存；但高音若误用 Equalizer 会与图形 EQ 冲突拖垮整条链。
 - **诊断是否真生效**：`dp.getConfig()` 回读 `isPreEqInUse()/isMbcInUse()/isPostEqInUse()/isLimiterInUse()/getPostEqBandCount()`，再 `cfg.getPostEqByChannelIndex(c).getBand(b).toString()`、`cfg.getLimiterByChannelIndex(c).toString()`（**Config 取 limiter 是 `getLimiterByChannelIndex(int)`，无 `getLimiter()`**）；下发后 `dp.getPostEqBandByChannelIndex(ch,b).toString()`。方法名以 `javap -classpath android.jar 'android.media.audiofx.DynamicsProcessing$*'` 为准，避免编译失败。
-- `Spatializer`（API31）应用层**只读、无 setEnabled**，开关由系统/耳机决定（当前已是纯看板，JS UI 已删、原生留空方法）。
+- `Spatializer`（API 31）应用层只读、无 `setEnabled`，且直接引用会导致 API 30 及以下在加载原生模块时抛 `NoClassDefFoundError`；空间音频 UI 删除后，原生桥也不得保留该类型引用。
 
 ## 17.4 UI / 渲染
 

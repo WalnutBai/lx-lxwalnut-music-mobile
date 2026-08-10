@@ -52,8 +52,14 @@ const normalizeConfig = (raw: any): AudioFxConfig => ({
 
 export async function loadAudioFxConfig(): Promise<AudioFxConfig> {
   if (cache) return cache
-  const cfg = await getData<AudioFxConfig>(KEY)
-  cache = cfg && typeof cfg === 'object' ? normalizeConfig(cfg) : { ...DEFAULT_CONFIG }
+  try {
+    const cfg = await getData<AudioFxConfig>(KEY)
+    cache = cfg && typeof cfg === 'object' ? normalizeConfig(cfg) : { ...DEFAULT_CONFIG }
+  } catch (e: any) {
+    // 读取异常（如原生存储层故障）绝不让配置读取中断初始化：回落默认配置
+    logWarn('[AudioFx] 读取已保存配置失败，回落默认配置：' + (e?.message ?? e))
+    cache = { ...DEFAULT_CONFIG }
+  }
   return cache
 }
 
@@ -149,5 +155,5 @@ export async function applySavedAudioFx(): Promise<void> {
     + ' loudness=' + JSON.stringify(cfg.loudness)
     + ' reverb=' + JSON.stringify(cfg.reverb))
   // 关键有效性校验：输出绑定是否与播放流一致
-  void logValidity(sid)
+  void logValidity(sid, sid)
 }

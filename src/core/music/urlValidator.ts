@@ -44,6 +44,8 @@ const PLAYABLE_EXTENSIONS = new Set([
 export interface ValidateResult {
   valid: boolean
   actualQuality?: string
+  /** Whether actualQuality is confirmed by an exact size match or only a fallback estimate. */
+  qualityConfidence?: 'confirmed' | 'suspected'
   actualSize?: number
   format?: string
   httpStatus?: number
@@ -136,28 +138,99 @@ export const parseSizeToMB = (sizeStr: string): number => {
 }
 
 /**
- * 根据文件大小匹配最接近的音质
+ * Return the complete resource length. A Range response normally has
+ * Content-Length: 1, so Content-Range is the only trustworthy total.
  */
-export const matchQualityBySize = (
-  actualSizeMB: number,
-  qualitySizes: Record<string, { size: string | null }>
-): string | null => {
-  let closestQuality: string | null = null
-  let smallestDiff = Infinity
+export const getResponseTotalBytes = (headers: Headers): number => {
+  const contentRange = headers.get('content-range')
+  const rangeTotal = contentRange?.match(/\/(\d+)\s*$/)?.[1]
+  if (rangeTotal) return parseInt(rangeTotal)
 
-  for (const [q, info] of Object.entries(qualitySizes)) {
-    const qSizeStr = info?.size
-    if (!qSizeStr) continue
-    const qSizeMB = typeof qSizeStr === 'string' ? parseSizeToMB(qSizeStr) : qSizeStr / (1024 * 1024)
-    if (qSizeMB <= 0) continue
-    const diff = Math.abs(actualSizeMB - qSizeMB)
-    if (diff < smallestDiff) {
-      smallestDiff = diff
-      closestQuality = q
+  const contentLength = headers.get('content-length')
+  return contentLength ? parseInt(contentLength) : 0
+}
+
+// Only report an actual quality when the complete file size matches exactly
+// after the two-decimal precision used by source metadata. The nearest quality
+// and a percentage tolerance are not evidence.
+export const confirmQualityBySize = (
+  actualSizeMB: number,
+  qualitySizes: Record<string, { size: string | null }> | undefined,
+  logger: LogFn,
+): string | undefined => {
+  if (!qualitySizes || actualSizeMB <= 0) return undefined
+
+  const matches: string[] = []
+  for (const [quality, info] of Object.entries(qualitySizes)) {
+    if (!info?.size) continue
+    const expectedSizeMB = parseSizeToMB(info.size)
+    if (expectedSizeMB <= 0) continue
+
+    const actualRoundedMB = Math.round(actualSizeMB * 100) / 100
+    const expectedRoundedMB = Math.round(expectedSizeMB * 100) / 100
+    if (actualRoundedMB === expectedRoundedMB) {
+      matches.push(quality)
     }
   }
 
-  return closestQuality
+  if (matches.length === 1) {
+    const quality = matches[0]
+    logger(`真实音质已按大小确认: ${quality}（${actualSizeMB.toFixed(2)}MB）`)
+    return quality
+  }
+
+  if (matches.length > 1) {
+    logger(`真实音质未确认：${actualSizeMB.toFixed(2)}MB 同时精确匹配多个元数据档位 (${matches.join(', ')})`)
+    return undefined
+  }
+
+  logger(`真实音质未确认：${actualSizeMB.toFixed(2)}MB 未精确匹配任何元数据档位`)
+  return undefined
+}
+
+/**
+ * Fallback used only after there is no exact metadata-size match. Some sources
+ * return the same quality re-encoded in a smaller container such as OGG.
+ * The result is deliberately marked as suspected by the caller.
+ */
+export const findSuspectedQualityBySize = (
+  actualSizeMB: number,
+  qualitySizes: Record<string, { size: string | null }> | undefined,
+): string | undefined => {
+  if (!qualitySizes || actualSizeMB <= 0) return undefined
+
+  let suspectedQuality: string | undefined
+  let smallestRatioDiff = Infinity
+  for (const [quality, info] of Object.entries(qualitySizes)) {
+    if (!info?.size) continue
+    const expectedSizeMB = parseSizeToMB(info.size)
+    if (expectedSizeMB <= 0) continue
+
+    const ratio = actualSizeMB / expectedSizeMB
+    if (ratio < 0.5 || ratio > 2) continue
+    const ratioDiff = Math.abs(ratio - 1)
+    if (ratioDiff < smallestRatioDiff) {
+      smallestRatioDiff = ratioDiff
+      suspectedQuality = quality
+    }
+  }
+  return suspectedQuality
+}
+
+const detectQualityBySize = (
+  actualSizeMB: number,
+  qualitySizes: Record<string, { size: string | null }> | undefined,
+  logger: LogFn,
+): Pick<ValidateResult, 'actualQuality' | 'qualityConfidence'> => {
+  const confirmedQuality = confirmQualityBySize(actualSizeMB, qualitySizes, logger)
+  if (confirmedQuality) return { actualQuality: confirmedQuality, qualityConfidence: 'confirmed' }
+
+  const suspectedQuality = findSuspectedQualityBySize(actualSizeMB, qualitySizes)
+  if (suspectedQuality) {
+    logger(`真实音质疑似: ${suspectedQuality}（${actualSizeMB.toFixed(2)}MB；仅大小近似兜底）`)
+    return { actualQuality: suspectedQuality, qualityConfidence: 'suspected' }
+  }
+  return {}
 }
 
 /**
@@ -223,9 +296,9 @@ export const validateAudioUrl = async (
         ])
         logger(`GET请求: status=${getResp.status}`)
         if (getResp.ok || getResp.status === 206) {
-          const cl = getResp.headers.get('content-length') || getResp.headers.get('content-range')
-          const getLength = cl ? parseInt(cl.replace(/.*\//, '')) : 0
-          logger(`GET请求内容长度: ${cl}`)
+          const contentRange = getResp.headers.get('content-range')
+          const getLength = getResponseTotalBytes(getResp.headers)
+          logger(`GET请求完整文件大小: ${getLength || '未知'}${contentRange ? ` (Content-Range: ${contentRange})` : ''}`)
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
             if (!urlExt && isNonAudioContentType(getResp.headers)) {
@@ -233,7 +306,8 @@ export const validateAudioUrl = async (
               return { valid: false, httpStatus: getResp.status }
             }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
-            return { valid: true, actualQuality: requestedQuality, format: urlExt, httpStatus: getResp.status }
+            const actualSizeMB = getLength / (1024 * 1024)
+            return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
           }
         }
       } catch (e) {
@@ -265,9 +339,9 @@ export const validateAudioUrl = async (
         ])
         logger(`GET请求: status=${getResp.status}`)
         if (getResp.ok || getResp.status === 206) {
-          const cl2 = getResp.headers.get('content-length') || getResp.headers.get('content-range')
-          const getLength = cl2 ? parseInt(cl2.replace(/.*\//, '')) : 0
-          logger(`GET请求内容长度: ${cl2}`)
+          const contentRange = getResp.headers.get('content-range')
+          const getLength = getResponseTotalBytes(getResp.headers)
+          logger(`GET请求完整文件大小: ${getLength || '未知'}${contentRange ? ` (Content-Range: ${contentRange})` : ''}`)
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
             if (!urlExt && isNonAudioContentType(getResp.headers)) {
@@ -275,7 +349,8 @@ export const validateAudioUrl = async (
               return { valid: false, httpStatus: getResp.status }
             }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
-            return { valid: true, actualQuality: requestedQuality, format: urlExt, httpStatus: getResp.status }
+            const actualSizeMB = getLength / (1024 * 1024)
+            return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
           }
         }
       } catch (e) {
@@ -314,37 +389,13 @@ export const validateAudioUrl = async (
 
     logger(`✅ 格式检测通过: ${urlExt}`)
 
-    // 文件大小匹配机制
-    if (requestedQuality && qualitySizes && actualSizeMB > 0) {
-      const expectedSizeStr = qualitySizes[requestedQuality]?.size
-      if (expectedSizeStr) {
-        const expectedSizeMB = typeof expectedSizeStr === 'string'
-          ? parseSizeToMB(expectedSizeStr)
-          : expectedSizeStr / (1024 * 1024)
-
-        if (expectedSizeMB > 0) {
-          const sizeRatio = actualSizeMB / expectedSizeMB
-
-          if (sizeRatio < 0.8 || sizeRatio > 1.2) {
-            const closestQuality = matchQualityBySize(actualSizeMB, qualitySizes)
-            if (closestQuality && closestQuality !== requestedQuality) {
-              logger(`音质不匹配: 请求 ${requestedQuality}，实际 ${closestQuality}`)
-              return { valid: true, actualQuality: closestQuality, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
-            }
-          }
-        }
-      } else {
-        // 请求的音质不在列表中，用所有可用音质匹配
-        const closestQuality = matchQualityBySize(actualSizeMB, qualitySizes)
-        if (closestQuality && closestQuality !== requestedQuality) {
-          logger(`音质降级: 请求 ${requestedQuality}，实际 ${closestQuality}`)
-          return { valid: true, actualQuality: closestQuality, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
-        }
-      }
+    const { actualQuality, qualityConfidence } = detectQualityBySize(actualSizeMB, qualitySizes, logger)
+    if (actualQuality && actualQuality !== requestedQuality) {
+      logger(`音质不匹配: 请求 ${requestedQuality}，实际 ${actualQuality}`)
     }
 
     logger('========== 验证结束: 通过 ==========')
-    return { valid: true, actualQuality: requestedQuality, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
+    return { valid: true, actualQuality, qualityConfidence, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
   } catch (e: any) {
     logger(`⚠️ 请求异常，URL无效: ${e?.message || e}`)
     return { valid: false, error: e?.message || 'request_failed' }

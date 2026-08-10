@@ -1,6 +1,5 @@
 package com.lxwalnut.music.mobile.audiofx;
 
-import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
@@ -8,7 +7,6 @@ import android.media.audiofx.AudioEffect;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.LoudnessEnhancer;
-import android.media.Spatializer;
 import android.media.audiofx.PresetReverb;
 import android.media.audiofx.Virtualizer;
 import android.os.Build;
@@ -56,7 +54,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
     private LoudnessEnhancer loudnessEnhancer; // 等响度
     private PresetReverb presetReverb;    // 混响
     private DynamicsProcessing trebleDp;  // 高音：DynamicsProcessing 的 postEq 高频提升（两段 peak 近似搁架，类型不同于 Equalizer，可与图形 EQ 同会话共存）
-    // 系统空间音频为 AudioManager 级，不挂会话，单独持有 Spatializer
 
     // ===== 各效果启用/参数状态（实例重建后需重新下发）=====
     private boolean bassEnabled = false;
@@ -194,7 +191,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
 
     /**
      * 切换会话：释放所有挂会话的效果实例，下次访问时按新会话重建。
-     * 系统空间音频不挂会话，不在此列。
      */
     @ReactMethod
     public void setSessionId(int sid) {
@@ -338,40 +334,6 @@ public class AudioFxModule extends ReactContextBaseJavaModule {
             + " | 绑定会话=" + boundSession);
     }
 
-    // ===================== 系统空间音频（AudioManager 级，不挂会话）=====================
-
-    private Spatializer getSpatializer() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
-        try {
-            AudioManager am = (AudioManager) getReactApplicationContext().getSystemService(Context.AUDIO_SERVICE);
-            if (am == null) return null;
-            return am.getSpatializer();
-        } catch (Exception e) {
-            Log.e(TAG, "getSpatializer 失败", e);
-            return null;
-        }
-    }
-
-    @ReactMethod
-    public void isSpatializerAvailable(Promise promise) {
-        try {
-            Spatializer s = getSpatializer();
-            promise.resolve(s != null && s.isAvailable());
-        } catch (Exception e) {
-            Log.e(TAG, "isSpatializerAvailable 失败", e);
-            promise.resolve(false);
-        }
-    }
-
-    @ReactMethod
-    public void setSpatializerEnabled(boolean enabled) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
-        Spatializer s = getSpatializer();
-        if (s == null || !s.isAvailable()) return;
-        // 系统空间音频由系统/耳机类型与播放器 AudioAttributes 决定，应用层无法直接开关。
-        // 此处仅记录用户意图，实际声效在播放器设置 spatialization behavior 时生效。
-        Log.d(TAG, "setSpatializerEnabled 意图(" + enabled + ")：系统空间音频由系统控制，应用层不可直接开关");
-    }
 
     // ===================== 低音 BassBoost =====================
 

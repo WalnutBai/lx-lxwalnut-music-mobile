@@ -12,7 +12,7 @@ import java.util.List;
 import androidx.annotation.NonNull;
 
 /**
- * 系统音频特效（第一档）桥接包：立体声宽度、低音、高音、等响度、混响、系统空间音频。
+ * 系统音频特效桥接包：立体声宽度、低音、等响度、混响。
  * 全部基于 android.media.audiofx.* 的公开 API，挂载到播放器音频会话（复用 EqualizerModule 的 keepalive 占位会话范式）。
  */
 public class AudioFxPackage implements ReactPackage {

@@ -68,6 +68,20 @@ const STORAGE_KEY = 'lx_music_source_test_keywords'
 const SETTINGS_STORAGE_KEY = 'lx_music_source_test_settings'
 const RATE_LIMIT_ERROR_KEYWORDS = ['请求频率超限', '频率超限', 'too many requests', 'rate limit', '请求过于频繁']
 
+const probeAudioUrl = async (url: string) => {
+  let response = await fetch(url, { method: 'HEAD' })
+  if (response.status === 405 || response.status === 501) {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: { 'User-Agent': 'Mozilla/5.0', Range: 'bytes=0-0' },
+    })
+  }
+  const contentRange = response.headers.get('content-range')
+  const contentLength =
+    contentRange?.match(/\/(\d+)$/)?.[1] ?? response.headers.get('content-length')
+  return { response, contentLength }
+}
+
 const isRateLimitError = (errorMessage: string): boolean => {
   return RATE_LIMIT_ERROR_KEYWORDS.some(keyword => errorMessage.includes(keyword))
 }
@@ -569,14 +583,13 @@ export default memo(() => {
           let realFileName = ''
           if (Object.keys(qualitySizesNum).length > 0) {
             try {
-              const headResponse = await fetch(url, { method: 'HEAD' })
-              const contentLength = headResponse.headers.get('content-length')
-              const contentType = headResponse.headers.get('content-type')
+              const { response: probeResponse, contentLength } = await probeAudioUrl(url)
+              const contentType = probeResponse.headers.get('content-type')
               
-              console.log(`[源测试] [${source.name}]   HEAD请求: status=${headResponse.status}, content-length=${contentLength}, content-type=${contentType}`)
+              console.log(`[源测试] [${source.name}]   音频探测: status=${probeResponse.status}, content-length=${contentLength}, content-type=${contentType}`)
               
               // 从Content-Disposition获取真实文件名（最准确）
-              const contentDisposition = headResponse.headers.get('content-disposition')
+              const contentDisposition = probeResponse.headers.get('content-disposition')
               if (contentDisposition) {
                 const filenameMatch = contentDisposition.match(/filename[*]?=(?:UTF-8''|")?([^";\s]+)/i)
                 if (filenameMatch) {
@@ -605,8 +618,8 @@ export default memo(() => {
               console.log(`[源测试] [${source.name}]   Content-Disposition: ${contentDisposition || '无'}`)
               
               // 检测 HTTP 错误状态码（4xx, 5xx）
-              if (headResponse.status >= 400) {
-                const errorMsg = `${headResponse.status} ${headResponse.statusText || 'Error'}`
+              if (probeResponse.status >= 400) {
+                const errorMsg = `${probeResponse.status} ${probeResponse.statusText || 'Error'}`
                 permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${errorMsg}`)
                 sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`)
                 qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
@@ -615,11 +628,11 @@ export default memo(() => {
               
               if (!contentLength || contentLength === '0') {
                 // HEAD请求失败，可能URL过期，清除缓存并重试
-                sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: HEAD请求无法获取文件大小(status=${headResponse.status})`)
+                sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: 音频探测无法获取文件大小(status=${probeResponse.status})`)
                 sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
                 
                 // 检测403权限错误
-                if (headResponse.status === 403) {
+                if (probeResponse.status === 403) {
                   permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> 403`)
                   sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: 403 Forbidden - 无访问权限`)
                 } else {
@@ -640,9 +653,8 @@ export default memo(() => {
                   result = { url: newUrl, type: quality }
                   sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: 重新获取URL成功`)
                   sourceTestLog.info(`[${source.name}]   [URL] ${newUrl}`)
-                  // 重新进行HEAD请求
-                  const newHeadResponse = await fetch(newUrl, { method: 'HEAD' })
-                  const newContentLength = newHeadResponse.headers.get('content-length')
+                  // 重新进行音频探测
+                  const { contentLength: newContentLength } = await probeAudioUrl(newUrl)
                   if (newContentLength && newContentLength !== '0') {
                     const actualSizeMB = parseInt(newContentLength) / (1024 * 1024)
                     actualSizeRounded = Math.round(actualSizeMB * 100) / 100
@@ -660,17 +672,18 @@ export default memo(() => {
               
               // 如果有文件大小信息，进行大小验证
               if (actualSizeRounded !== null) {
-                let matchedQuality: string | null = null
+                const matchedQualities: string[] = []
                 const errorMB = getSizeErrorMB()
                 for (const [q, expectedSize] of Object.entries(qualitySizesNum)) {
                   const expectedSizeRounded = Math.round(expectedSize * 100) / 100
                   if (Math.abs(actualSizeRounded - expectedSizeRounded) <= errorMB) {
-                    matchedQuality = q
-                    break
+                    matchedQualities.push(q)
                   }
                 }
                 
-                // 更新实际音质
+                const matchedQuality = matchedQualities.length === 1 ? matchedQualities[0] : null
+
+                // 只有完整文件大小唯一命中元数据档位时，才确认实际音质。
                 if (matchedQuality) {
                   actualQualityFromUrl = matchedQuality
                 }
@@ -678,58 +691,47 @@ export default memo(() => {
                 if (!matchedQuality) {
                   const urlExtTemp = contentTypeExt || (url ? url.split('?')[0].split('.').pop() : '未知')
 
-                  if (Object.keys(qualitySizesNum).length > 0) {
-                    let closestQuality: string | null = null
-                    let smallestRatio = Infinity
-
-                    for (const [q, expectedSize] of Object.entries(qualitySizesNum)) {
-                      if (expectedSize > 0) {
-                        const ratio = actualSizeRounded / expectedSize
-                        if (ratio > 0.5 && ratio < 2.0) {
-                          const diff = Math.abs(ratio - 1.0)
-                          if (diff < smallestRatio) {
-                            smallestRatio = diff
-                            closestQuality = q
-                          }
-                        }
-                      }
-                    }
-
-                    if (closestQuality) {
-                      const expectedSizeMB = qualitySizesNum[closestQuality] ? qualitySizesNum[closestQuality].toFixed(2) : '未知'
-                      sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
-                      sourceTestLog.info(`[${source.name}]   长度: ${url?.length || 0} | 音质: 疑似${getEncryptedQualityLabel(closestQuality)} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}MB`)
-                      sourceTestLog.info(`[${source.name}]   [SUSPECT] ${quality}: 格式可播放，大小最接近疑似${getEncryptedQualityLabel(closestQuality)}(偏差${(smallestRatio * 100).toFixed(1)}%)`)
-                      
-                      qualityResults[quality] = {
-                        success: false,
-                        error: `疑似${closestQuality}，实际=疑似${closestQuality}`,
-                        time: qualityTime,
-                        suspected: closestQuality,
-                        url,
-                        actualSize: actualSizeRounded,
-                        expectedSize: qualitySizesNum[closestQuality],
-                        actualFormat: urlExtTemp,
-                      }
-                      
-                      if (!detectedQualities[`suspected_${closestQuality}`]) {
-                        detectedQualities[`suspected_${closestQuality}`] = { url, time: qualityTime }
-                      }
-                      
-                      // 检测加密格式并添加到警告列表
-                      if (isEncryptedFormat(urlExtTemp)) {
-                        encryptedWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${urlExtTemp}`)
-                      }
-                      
-                      continue
+                  // 元数据大小是估算值，压缩格式（例如 OGG）可能让同档位
+                  // 文件显著变小。此处仅产生“疑似”诊断，绝不当作精确确认。
+                  let closestQuality: string | null = null
+                  let smallestRatioDiff = Infinity
+                  for (const [candidateQuality, expectedSize] of Object.entries(qualitySizesNum)) {
+                    if (expectedSize <= 0) continue
+                    const ratio = actualSizeRounded / expectedSize
+                    if (ratio < 0.5 || ratio > 2) continue
+                    const ratioDiff = Math.abs(ratio - 1)
+                    if (ratioDiff < smallestRatioDiff) {
+                      smallestRatioDiff = ratioDiff
+                      closestQuality = candidateQuality
                     }
                   }
 
-                  qualityResults[quality] = { success: false, error: `不匹配，实际=${actualQualityFromUrl}`, time: qualityTime }
-                  const expectedSizeMB = qualitySizesNum[quality] ? qualitySizesNum[quality].toFixed(2) : '无'
-                  sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
-                  sourceTestLog.info(`[${source.name}]   长度: ${url?.length || 0} | 音质: ${actualQualityFromUrl} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}MB`)
-                  sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 不匹配(请求: ${quality}, 实际: ${actualQualityFromUrl}, 大小: ${actualSizeRounded.toFixed(2)}MB, 预期: ${expectedSizeMB}MB)`)
+                  if (closestQuality) {
+                    const expectedSizeMB = qualitySizesNum[closestQuality].toFixed(2)
+                    sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
+                    sourceTestLog.info(`[${source.name}]   长度: ${url?.length || 0} | 音质: 疑似${getEncryptedQualityLabel(closestQuality)} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}MB`)
+                    sourceTestLog.info(`[${source.name}]   [SUSPECT] ${quality}: 大小接近疑似${getEncryptedQualityLabel(closestQuality)}，仅供兼容性诊断，不作真实音质确认`)
+                    qualityResults[quality] = {
+                      success: false,
+                      error: `疑似${closestQuality}，实际=疑似${closestQuality}`,
+                      time: qualityTime,
+                      suspected: closestQuality,
+                      url,
+                      actualSize: actualSizeRounded,
+                      expectedSize: qualitySizesNum[closestQuality],
+                      actualFormat: urlExtTemp,
+                    }
+                    if (!detectedQualities[`suspected_${closestQuality}`]) {
+                      detectedQualities[`suspected_${closestQuality}`] = { url, time: qualityTime }
+                    }
+                    continue
+                  }
+
+                  const unmatchedReason = matchedQualities.length > 1
+                    ? `大小同时匹配多个档位: ${matchedQualities.join(', ')}`
+                    : '大小未匹配任何元数据档位'
+                  qualityResults[quality] = { success: false, error: unmatchedReason, time: qualityTime }
+                  sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: ${unmatchedReason}(大小: ${actualSizeRounded.toFixed(2)}MB)`)
                   continue
                 }
                 
