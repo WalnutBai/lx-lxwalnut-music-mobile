@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { View } from 'react-native'
 import Text from '@/components/common/Text'
+import { useI18n } from '@/lang'
 import LogConfirmAlert, { type LogConfirmAlertType } from '@/components/common/LogConfirmAlert'
 import { styles } from './styles'
 
@@ -9,6 +10,7 @@ export interface FaqModalHandle {
 }
 
 const FaqModal = forwardRef<FaqModalHandle>((_props, ref) => {
+  const t = useI18n()
   const modalRef = useRef<LogConfirmAlertType>(null)
 
   useImperativeHandle(ref, () => ({
@@ -18,36 +20,36 @@ const FaqModal = forwardRef<FaqModalHandle>((_props, ref) => {
   return (
     <LogConfirmAlert
       ref={modalRef}
-      cancelText="关闭"
+      cancelText={t('setting_basic_source_test_close')}
       showConfirm={false}
     >
       <View style={styles.logContent} onStartShouldSetResponder={() => true}>
         <Text style={{ fontSize: 14, lineHeight: 22, marginBottom: 12 }}>
-          本功能在开发阶段经过大量测试，准确率高达90%+
+          {t('setting_basic_source_test_faq_intro')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, fontWeight: '600', marginBottom: 8 }}>
-          常见问题：
+          {t('setting_basic_source_test_faq_title')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, marginBottom: 12 }}>
-          为什么音源元数据标注支持母带级音质，但实际仅能获取FLAC甚至更低规格音频
+          {t('setting_basic_source_test_faq_q1')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, fontWeight: '600', marginBottom: 8 }}>
-          最终测试结果受多重客观因素约束，具体如下：
+          {t('setting_basic_source_test_faq_reasons_title')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, marginBottom: 8 }}>
-          1. 音源服务稳定性不足（普遍现象）：多数音源底层集成多套请求接口、多组鉴权账号池，不同接口/账号的会员、资源下发权限存在差异；音源服务端随机调度链路，客户端无法控制本次请求使用的接口与账号，因此同一音源短时间内两次测试，返回的最高可用音质存在明显波动。
+          {t('setting_basic_source_test_faq_reason1')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, marginBottom: 8 }}>
-          2. 目标歌曲版权库未开放对应高音质资源权限，不支持该档位音频分发。
+          {t('setting_basic_source_test_faq_reason2')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, marginBottom: 8 }}>
-          3. 音源接口BUG：部分音源存在资源档位错配Bug，典型表现为请求master臻品母带返回atmos杜比全景声资源，请求atmos档位却下发flac无损音频，规格标识与实际音频文件不匹配。
+          {t('setting_basic_source_test_faq_reason3')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, marginBottom: 8 }}>
-          4. 时效问题：今日上午、当前其他设备均可正常获取 master 母带资源，仅当前使用设备、在当前时段无法拉取高音质音频；该场景成因多为音频播放临时 URL 失效、临时鉴权权限受限导致测试失败
+          {t('setting_basic_source_test_faq_reason4')}
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, marginTop: 12, fontWeight: '600' }}>
-          解决方式：进入软件设置 - 其他设置页面，清除本地缓存后重新执行音质测试。
+          {t('setting_basic_source_test_faq_solution')}
         </Text>
       </View>
     </LogConfirmAlert>

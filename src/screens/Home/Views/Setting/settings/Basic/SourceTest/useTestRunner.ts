@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { useI18n } from '@/lang'
 import { toast } from '@/utils/tools'
 import { sourceTestLog } from '@/utils/log'
 import { parseIntervalMs, parseTimeoutMs, sources } from '@/utils/sourceTest/constants'
@@ -27,6 +28,7 @@ export const useTestRunner = ({
   testMode,
   testSpeed,
 }: UseTestRunnerParams) => {
+  const t = useI18n()
   const [results, setResults] = useState<TestResult[]>([])
   const [isTesting, setIsTesting] = useState(false)
   const [testingSourceId, setTestingSourceId] = useState<string | null>(null)
@@ -95,7 +97,7 @@ export const useTestRunner = ({
           status: 'failed',
           delay: null,
           maxQuality: null,
-          message: `测试超时已跳过(${timeoutMs / 1000}秒)`,
+          message: t('setting_basic_source_test_timeout_skipped', { seconds: timeoutMs / 1000 }),
           searchedSong: '',
           progress: undefined,
         } : r
@@ -123,7 +125,7 @@ export const useTestRunner = ({
 
     abortControllersRef.current.delete(source.id)
     setTestingSourceId(null)
-  }, [testMode, testTimeoutSeconds, qualityIntervalSeconds, qualityTimeoutSeconds])
+  }, [testMode, testTimeoutSeconds, qualityIntervalSeconds, qualityTimeoutSeconds, t])
 
   /** 全部测试：串行模式按平台顺序逐个测试；并行模式五个平台同时启动；每个平台内部继续按既有音质顺序执行，支持统一终止 */
   const handleTest = useCallback(async () => {
@@ -169,7 +171,7 @@ export const useTestRunner = ({
                 r.source === source.id ? {
                   ...r,
                   status: 'failed',
-                  message: '关键词为空',
+                  message: t('setting_basic_source_test_empty_keyword'),
                 } : r
               ))
               continue
@@ -187,7 +189,7 @@ export const useTestRunner = ({
                 typeDowngradeWarnings: undefined,
                 permissionWarnings: undefined,
                 maxQuality: null,
-                progress: `正在测试 ${source.name}...`,
+                progress: t('setting_basic_source_test_progress', { name: source.name }),
               } : r
             ))
 
@@ -205,7 +207,7 @@ export const useTestRunner = ({
                 r.source === source.id ? {
                   ...r,
                   status: 'failed',
-                  message: '关键词为空',
+                  message: t('setting_basic_source_test_empty_keyword'),
                 } : r
               ))
               return
@@ -223,7 +225,7 @@ export const useTestRunner = ({
                 typeDowngradeWarnings: undefined,
                 permissionWarnings: undefined,
                 maxQuality: null,
-                progress: `正在测试 ${source.name}...`,
+                progress: t('setting_basic_source_test_progress', { name: source.name }),
               } : r
             ))
 
@@ -245,13 +247,13 @@ export const useTestRunner = ({
     }
 
     await runTest()
-  }, [keywords, runSingleSource, stopElapsedTimer, testSpeed])
+  }, [keywords, runSingleSource, stopElapsedTimer, testSpeed, t])
 
-  /** 单源测试：只测指定平台，其余平台重置为待测 */
+  /** 单源测试：只测指定平台，其余平台结果保持不变（不清空、不重置为待测） */
   const handleTestSingleSource = useCallback(async (source: { id: SourceId; name: string }) => {
     const keyword = keywords[source.id as keyof SourceKeywords]
     if (!keyword.trim()) {
-      toast(`请输入${source.name}搜索关键词`)
+      toast(t('setting_basic_source_test_enter_keyword', { name: source.name }))
       return
     }
 
@@ -283,30 +285,17 @@ export const useTestRunner = ({
             pluginBugIssues: undefined,
             typeDowngradeWarnings: undefined,
             permissionWarnings: undefined,
-            progress: `正在测试：${source.name}...`,
+            progress: t('setting_basic_source_test_progress', { name: source.name }),
           }
         }
-        return {
-          ...r,
-          status: 'pending' as const,
-          message: '',
-          searchedSong: '',
-          maxQuality: null,
-          fullResults: undefined,
-          fullStats: undefined,
-          warnings: undefined,
-          encryptedWarnings: undefined,
-          pluginBugIssues: undefined,
-          typeDowngradeWarnings: undefined,
-          permissionWarnings: undefined,
-        }
+        return r
       })
     })
 
     setTestingSourceId(source.id)
     await runSingleSource(source, keyword)
     stopElapsedTimer()
-  }, [keywords, runSingleSource, stopElapsedTimer])
+  }, [keywords, runSingleSource, stopElapsedTimer, t])
 
   return {
     results,

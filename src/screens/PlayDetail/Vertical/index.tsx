@@ -36,6 +36,7 @@ const VerticalOld = memo(({ componentId }: { componentId: string }) => {
   const { height: winHeight } = useWindowSize()
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong')
   const miniLyricAlign = useSettingValue('playDetail.style.miniLyricAlign')
+  const isShowPlayerOnLyric = useSettingValue('playDetail.isShowPlayerOnLyric')
 
   const slideOffset = useRef(new Animated.Value(0)).current;
   const maxSlide = winHeight * 0.5;
@@ -206,7 +207,7 @@ const VerticalOld = memo(({ componentId }: { componentId: string }) => {
             <LyricPage activeIndex={pageIndex} />
           </View>
         </PagerView>
-        <Player componentId={componentId} isNewUI={false} />
+        {(pageIndex === 0 || (pageIndex === 1 && isShowPlayerOnLyric)) && <Player componentId={componentId} isNewUI={false} />}
       </View>
       <PlayerPlaylist ref={playlistRef} />
     </>

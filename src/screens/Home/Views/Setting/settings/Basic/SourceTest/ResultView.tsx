@@ -29,8 +29,8 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
   }
 
   const statusTextMap: Record<TestResult['status'], string> = {
-    pending: '等待测试',
-    testing: '测试中...',
+    pending: t('setting_basic_source_test_status_pending'),
+    testing: t('setting_basic_source_test_running'),
     success: '[OK]',
     failed: '[FAIL]',
   }
@@ -45,12 +45,12 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
           onPress={onClear}
           style={styles.clearResultBtn}
         >
-          清空
+          {t('setting_basic_source_test_clear')}
         </Button>
       </View>
       {isTesting && (
         <Text style={[styles.elapsedTimeText, { color: theme['c-font-label'] }]}>
-          总耗时: {elapsedTime}s
+          {t('setting_basic_source_test_elapsed', { seconds: elapsedTime })}
         </Text>
       )}
       <View style={styles.resultList}>
@@ -67,19 +67,19 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
             {result.status === 'testing' && (
               <View style={styles.testingContainer}>
                 <Text style={[styles.testingText, { color: theme['c-warning'] }]}>
-                  {result.progress || `正在测试 ${result.name}...`}
+                  {result.progress || t('setting_basic_source_test_progress', { name: result.name })}
                 </Text>
               </View>
             )}
             {result.searchedSong && (
               <Text style={[styles.resultSong, { color: theme['c-font-label'] }]}>
-                找到: {result.searchedSong}
+                {t('setting_basic_source_test_found_song', { song: result.searchedSong })}
               </Text>
             )}
             {result.status === 'failed' && (testMode !== 'full' || result.fullStats?.error === qualityLevels.length) && (
               <View style={styles.errorContainer}>
                 <Text style={styles.errorText}>
-                  {result.message || '不支持该平台'}
+                  {result.message || t('setting_basic_source_test_not_supported')}
                 </Text>
               </View>
             )}
@@ -94,12 +94,12 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
                 : result.maxQuality
               const isSuspected = result.maxQuality.startsWith('suspected_')
               const qualityLabel = isSuspected
-                ? `疑似${getQualityLabel(displayQuality)}`
+                ? t('setting_basic_source_test_suspected', { quality: getQualityLabel(displayQuality) })
                 : getQualityLabel(displayQuality)
               return (
                 <>
                   <Text style={[styles.resultMessage, { color: theme['c-font'] }]}>
-                    实际最高音质: {qualityLabel}
+                    {t('setting_basic_source_test_max_quality', { quality: qualityLabel })}
                   </Text>
                   <View style={[styles.qualityBadge, { backgroundColor: QUALITY_COLORS[displayQuality] || '#ccc' }]}>
                     <Text style={styles.qualityBadgeText}>{qualityLabel}</Text>
@@ -113,16 +113,16 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
               ]}>
                 {result.fullStats && (
                   <Text style={styles.fullStatsBarText}>
-                    <Text style={{ color: '#52c41a' }}>通过：{result.fullStats.pass}</Text>
-                    {'  '}<Text style={{ color: '#ffc107' }}>降级：{result.fullStats.warn}</Text>
-                    {'  '}<Text style={{ color: '#f5222d' }}>错误：{result.fullStats.error}</Text>
+                    <Text style={{ color: '#52c41a' }}>{t('setting_basic_source_test_stats_pass', { count: result.fullStats.pass })}</Text>
+                    {'  '}<Text style={{ color: '#ffc107' }}>{t('setting_basic_source_test_stats_warn', { count: result.fullStats.warn })}</Text>
+                    {'  '}<Text style={{ color: '#f5222d' }}>{t('setting_basic_source_test_stats_error', { count: result.fullStats.error })}</Text>
                   </Text>
                 )}
                 {qualityLevels.map(q => {
                   const r = result.fullResults[q]
                   if (!r) return null
                   const qualityLabel = getQualityLabel(q)
-                  const actualText = r.passed ? qualityLabel : (r.actual || '未知')
+                  const actualText = r.passed ? qualityLabel : (r.actual || t('setting_basic_source_test_unknown'))
                   const actualColor = r.passed
                     ? (QUALITY_COLORS[q] || '#52c41a')
                     : (r.category === 'warn' ? '#faad14' : '#f5222d')
@@ -140,7 +140,7 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
             )}
             {testMode !== 'full' && showErrors && result.encryptedWarnings && result.encryptedWarnings.length > 0 && (
               <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>[WARN] 加密警告</Text>
+                <Text style={styles.errorText}>{t('setting_basic_source_test_warn_encrypted')}</Text>
                 {(() => {
                   const highestWarning = result.encryptedWarnings.find((w: string) => w.includes('检测到最高音质'))
                   const otherWarnings = result.encryptedWarnings.filter((w: string) => !w.includes('检测到最高音质'))
@@ -170,7 +170,7 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
             )}
             {testMode !== 'full' && showDowngrades && result.warnings && result.warnings.length > 0 && (
               <View style={styles.warningContainer}>
-                <Text style={styles.warningText}>[WARN] 音质降级</Text>
+                <Text style={styles.warningText}>{t('setting_basic_source_test_warn_quality')}</Text>
                 {result.warnings.map((warning, index) => (
                   <Text key={index} style={styles.warningText}>
                     [WARN] {warning}
@@ -180,7 +180,7 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
             )}
             {testMode !== 'full' && showDowngrades && result.typeDowngradeWarnings && result.typeDowngradeWarnings.length > 0 && (
               <View style={styles.warningContainer}>
-                <Text style={styles.warningText}>[WARN] 类型降级</Text>
+                <Text style={styles.warningText}>{t('setting_basic_source_test_warn_type')}</Text>
                 {result.typeDowngradeWarnings.map((warning, index) => (
                   <Text key={index} style={styles.warningText}>
                     [WARN] {warning}
@@ -190,7 +190,7 @@ const ResultView = ({ results, testMode, showErrors, showDowngrades, isTesting, 
             )}
             {testMode !== 'full' && showErrors && result.permissionWarnings && result.permissionWarnings.length > 0 && (
               <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>[WARN] 权限警告</Text>
+                <Text style={styles.errorText}>{t('setting_basic_source_test_warn_permission')}</Text>
                 {result.permissionWarnings.map((warning, index) => (
                   <Text key={`perm-${index}`} style={styles.errorText}>
                     [WARN] {warning}

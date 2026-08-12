@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { Clipboard, View } from 'react-native'
 import Text from '@/components/common/Text'
+import { useI18n } from '@/lang'
 import { clearSourceTestLogs, getSourceTestLogs } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import LogConfirmAlert, { type LogConfirmAlertType } from '@/components/common/LogConfirmAlert'
@@ -11,6 +12,7 @@ export interface TestLogModalHandle {
 }
 
 const TestLogModal = forwardRef<TestLogModalHandle>((_props, ref) => {
+  const t = useI18n()
   const [logText, setLogText] = useState('')
   const modalRef = useRef<LogConfirmAlertType>(null)
 
@@ -32,15 +34,15 @@ const TestLogModal = forwardRef<TestLogModalHandle>((_props, ref) => {
   const copyToClipboard = async () => {
     try {
       await Clipboard.setString(logText)
-      toast('复制成功')
+      toast(t('setting_basic_source_test_copy_success'))
     } catch {
-      toast('复制失败')
+      toast(t('setting_basic_source_test_copy_failed'))
     }
   }
 
   const handleCleanLog = () => {
     void clearSourceTestLogs().then(() => {
-      toast('日志已清空')
+      toast(t('setting_basic_source_test_logs_cleared'))
       getSourceTestLog()
     })
   }
@@ -57,12 +59,12 @@ const TestLogModal = forwardRef<TestLogModalHandle>((_props, ref) => {
   return (
     <LogConfirmAlert
       ref={modalRef}
-      cancelText="关闭"
-      confirmText="清空日志"
+      cancelText={t('setting_basic_source_test_close')}
+      confirmText={t('setting_basic_source_test_clear_logs')}
       onConfirm={handleCleanLog}
       showConfirm={!!logText}
       reverseBtn={true}
-      middleText="复制全部"
+      middleText={t('setting_basic_source_test_copy_all')}
       onMiddle={copyToClipboard}
       showMiddle={!!logText}
     >
@@ -72,7 +74,7 @@ const TestLogModal = forwardRef<TestLogModalHandle>((_props, ref) => {
             {logText}
           </Text>
         ) : (
-          <Text size={13}>暂无日志</Text>
+          <Text size={13}>{t('setting_basic_source_test_no_logs')}</Text>
         )}
       </View>
     </LogConfirmAlert>

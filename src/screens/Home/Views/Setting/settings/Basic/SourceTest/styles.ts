@@ -126,12 +126,21 @@ export const styles = StyleSheet.create({
     marginTop: 10,
   },
 
+  settingsRowCompact: {
+    marginTop: 0,
+  },
+
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginTop: 12,
     flexWrap: 'nowrap',
+  },
+
+  checkboxRowCompact: {
+    marginTop: 2,
+    marginBottom: 12,
   },
 
   optionGroupLabel: {

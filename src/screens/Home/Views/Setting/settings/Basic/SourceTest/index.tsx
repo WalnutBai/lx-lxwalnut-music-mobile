@@ -34,8 +34,8 @@ export default memo(() => {
 
   // 当API状态变化时，重新计算支持的平台
   const supportedSourcesText = useMemo(() => {
-    return sources.filter(s => global.lx.qualityList[s.id]?.length > 0).map(s => s.name).join('、') || '无'
-  }, [apiStatus])
+    return sources.filter(s => global.lx.qualityList[s.id]?.length > 0).map(s => s.name).join('、') || t('setting_basic_source_test_none')
+  }, [apiStatus, t])
 
   const [keywords, setKeywords] = useState<SourceKeywords>({ ...DEFAULT_KEYWORDS })
   const [isLoaded, setIsLoaded] = useState(false)
@@ -183,7 +183,7 @@ export default memo(() => {
         <>
           <View style={styles.keywordsSection}>
             <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
-              各平台搜索关键词
+              {t('setting_basic_source_test_keywords_title')}
             </Text>
             {sources.map(source => (
               <View key={source.id} style={styles.keywordRow}>
@@ -193,7 +193,7 @@ export default memo(() => {
                 <View style={styles.keywordContainer}>
                   <TextInput
                     style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
-                    placeholder={`输入${source.name}搜索词`}
+                    placeholder={t('setting_basic_source_test_keyword_placeholder', { name: source.name })}
                     placeholderTextColor={theme['c-font-label']}
                     value={keywords[source.id as keyof SourceKeywords]}
                     onChangeText={(value) => handleKeywordChange(source.id, value)}
@@ -208,7 +208,7 @@ export default memo(() => {
                     ripple={{ borderless: true, radius: 20 }}
                     style={[styles.singleTestBtn, testingSourceId === source.id && styles.singleTestBtnDisabled]}
                   >
-                    测试
+                    {t('setting_basic_source_test_single_btn')}
                   </Button>
                 </View>
               </View>
@@ -222,7 +222,7 @@ export default memo(() => {
               ripple={{ borderless: true, radius: 22 }}
               style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
             >
-              开始测试
+              {t('setting_basic_source_test_btn')}
             </Button>
             <Button
               onPress={handleStop}
@@ -230,60 +230,60 @@ export default memo(() => {
               ripple={{ borderless: true, radius: 22 }}
               style={[styles.stopTestBtn, !isTesting && styles.disabledBtn]}
             >
-              终止测试
+              {t('setting_basic_source_test_stop_btn')}
             </Button>
             <Button
               onPress={() => faqModalRef.current?.setVisible(true)}
               ripple={{ borderless: true, radius: 18 }}
               style={styles.logBtn}
             >
-              常见问题
+              {t('setting_basic_source_test_faq_btn')}
             </Button>
           </View>
 
           <View style={styles.checkboxRow}>
-            <Text style={styles.optionGroupLabel}>测试模式</Text>
+            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
             <CheckBox
               check={testMode === 'single'}
               onChange={(check) => { if (check) handleTestModeChange('single') }}
-              label="最高音质"
+              label={t('setting_basic_source_test_mode_highest_quality')}
               disabled={isTesting}
               size={0.8}
             />
             <CheckBox
               check={testMode === 'full'}
               onChange={(check) => { if (check) handleTestModeChange('full') }}
-              label="全局测试"
+              label={t('setting_basic_source_test_mode_global')}
               disabled={isTesting}
               size={0.8}
             />
           </View>
 
-          <View style={styles.checkboxRow}>
-            <Text style={styles.optionGroupLabel}>测试速度</Text>
+          <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
+            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_speed_group')}</Text>
             <CheckBox
               check={testSpeed === 'serial'}
               onChange={(check) => { if (check) setTestSpeed('serial') }}
-              label="串"
+              label={t('setting_basic_source_test_speed_serial')}
               disabled={isTesting}
               size={0.8}
             />
             <CheckBox
               check={testSpeed === 'parallel'}
               onChange={(check) => { if (check) setTestSpeed('parallel') }}
-              label="并"
+              label={t('setting_basic_source_test_speed_parallel')}
               disabled={isTesting}
               size={0.8}
             />
           </View>
 
           <Text style={[styles.desc, { color: theme['c-font'], fontSize: 14 }]}>
-            当前音源支持平台: {supportedSourcesText}
+            {t('setting_basic_source_test_supported_platforms', { platforms: supportedSourcesText })}
           </Text>
 
           <View style={styles.settingsRow}>
             <Text style={styles.settingsLabel}>
-              测试超时(秒):
+              {t('setting_basic_source_test_timeout_seconds')}
             </Text>
             <TextInput
               style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
@@ -297,9 +297,9 @@ export default memo(() => {
             />
           </View>
 
-          <View style={styles.settingsRow}>
+          <View style={[styles.settingsRow, styles.settingsRowCompact]}>
             <Text style={styles.settingsLabel}>
-              音质测试超时(秒):
+              {t('setting_basic_source_test_quality_timeout_seconds')}
             </Text>
             <TextInput
               style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
@@ -313,9 +313,9 @@ export default memo(() => {
             />
           </View>
 
-          <View style={styles.settingsRow}>
+          <View style={[styles.settingsRow, styles.settingsRowCompact]}>
             <Text style={styles.settingsLabel}>
-              平台测试间隔(秒):
+              {t('setting_basic_source_test_platform_interval_seconds')}
             </Text>
             <TextInput
               style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
@@ -329,9 +329,9 @@ export default memo(() => {
             />
           </View>
 
-          <View style={styles.settingsRow}>
+          <View style={[styles.settingsRow, styles.settingsRowCompact]}>
             <Text style={styles.settingsLabel}>
-              音质测试间隔(秒):
+              {t('setting_basic_source_test_quality_interval_seconds')}
             </Text>
             <TextInput
               style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
@@ -349,14 +349,14 @@ export default memo(() => {
             <CheckBox
               check={showErrors}
               onChange={setShowErrors}
-              label="显示警告"
+              label={t('setting_basic_source_test_show_warnings')}
               disabled={isTesting}
               size={0.8}
             />
             <CheckBox
               check={showDowngrades}
               onChange={setShowDowngrades}
-              label="显示降级"
+              label={t('setting_basic_source_test_show_downgrades')}
               disabled={isTesting}
               size={0.8}
             />
@@ -365,7 +365,7 @@ export default memo(() => {
               ripple={{ borderless: true, radius: 18 }}
               style={styles.logBtn}
             >
-              测试日志
+              {t('setting_basic_source_test_log_btn')}
             </Button>
           </View>
 
