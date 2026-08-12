@@ -255,7 +255,7 @@ export const setMusicUrl = (
       if (!url) return
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (musicInfo.id === currentMusicInfo?.id) {
-        console.log(`[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality} | url=${url.substring(0, 120)}`)
+        console.log(`[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality} | url=${url}`)
         global.lx.gettingUrlId = ''
         clearLoadTimeout()
         setStatusText('')

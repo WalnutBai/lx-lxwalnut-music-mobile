@@ -14,6 +14,8 @@ import {
 } from './utils'
 import {toast} from "@/utils/tools.ts"
 import {fetchAndApplyDetailedQuality} from "@/utils/musicSdk/wy/musicDetail.js"
+import { fetchAndApplyTxDetailedQuality } from "@/utils/musicSdk/tx/musicDetail.js"
+import { fetchAndApplyKgDetailedQuality } from "@/utils/musicSdk/kg/musicDetail.js"
 
 /* export const setMusicUrl = ({ musicInfo, type, url }: {
   musicInfo: LX.Music.MusicInfo
@@ -116,6 +118,56 @@ export const getMusicUrl = async ({
     } else {
       if (!silent) console.log('用户想要的音质比当前已知的最好音质还要低，无需获取音质详情');
       void fetchAndApplyDetailedQuality(currentMusicInfo, 0, silent);
+    }
+  }
+
+  if (currentMusicInfo.source === 'tx' && !currentMusicInfo.meta?._full) {
+    const availableQualities = Object.keys(currentMusicInfo.meta._qualitys || {});
+    const preferredQualityIndex = QUALITY_RANK.indexOf(preferredQuality);
+    let maxAvailableQualityIndex = Number.MAX_VALUE;
+    for (const q of availableQualities) {
+      const qi = QUALITY_RANK.indexOf(q);
+      if (qi >= 0 && qi < maxAvailableQualityIndex) maxAvailableQualityIndex = qi;
+    }
+
+    if (maxAvailableQualityIndex === Number.MAX_VALUE) {
+      maxAvailableQualityIndex = 0;
+    }
+
+    if (preferredQualityIndex < maxAvailableQualityIndex) {
+      if (!silent) console.log('[TX详情] 用户想要的音质比当前已知的最好音质还要高，获取音质详情');
+      const detailed = await fetchAndApplyTxDetailedQuality(currentMusicInfo, 0, silent);
+      if (detailed && detailed.meta._full) {
+        currentMusicInfo = detailed;
+      }
+    } else {
+      if (!silent) console.log('[TX详情] 用户想要的音质不高于当前已知的最好音质，后台补全音质详情');
+      void fetchAndApplyTxDetailedQuality(currentMusicInfo, 0, silent);
+    }
+  }
+
+  if (currentMusicInfo.source === 'kg' && !currentMusicInfo.meta?._full) {
+    const availableQualities = Object.keys(currentMusicInfo.meta._qualitys || {});
+    const preferredQualityIndex = QUALITY_RANK.indexOf(preferredQuality);
+    let maxAvailableQualityIndex = Number.MAX_VALUE;
+    for (const q of availableQualities) {
+      const qi = QUALITY_RANK.indexOf(q);
+      if (qi >= 0 && qi < maxAvailableQualityIndex) maxAvailableQualityIndex = qi;
+    }
+
+    if (maxAvailableQualityIndex === Number.MAX_VALUE) {
+      maxAvailableQualityIndex = 0;
+    }
+
+    if (preferredQualityIndex < maxAvailableQualityIndex) {
+      if (!silent) console.log('[KG详情] 用户想要的音质比当前已知的最好音质还要高，获取音质详情');
+      const detailed = await fetchAndApplyKgDetailedQuality(currentMusicInfo, 0, silent);
+      if (detailed && detailed.meta._full) {
+        currentMusicInfo = detailed;
+      }
+    } else {
+      if (!silent) console.log('[KG详情] 用户想要的音质不高于当前已知的最好音质，后台补全音质详情');
+      void fetchAndApplyKgDetailedQuality(currentMusicInfo, 0, silent);
     }
   }
 

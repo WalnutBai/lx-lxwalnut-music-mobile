@@ -303,7 +303,7 @@ export const validateAudioUrl = async (
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
             if (!urlExt && isNonAudioContentType(getResp.headers)) {
-              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url.substring(0, 150)})`)
+              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`)
               return { valid: false, httpStatus: getResp.status }
             }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
@@ -312,9 +312,9 @@ export const validateAudioUrl = async (
           }
         }
       } catch (e) {
-        logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url.substring(0, 150)})`)
+        logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url})`)
       }
-      logger(`❌ 状态码异常，URL无效 (headStatus=${resp.status} url=${url.substring(0, 120)})`)
+      logger(`❌ 状态码异常，URL无效 (headStatus=${resp.status} url=${url})`)
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -346,7 +346,7 @@ export const validateAudioUrl = async (
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
             if (!urlExt && isNonAudioContentType(getResp.headers)) {
-              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url.substring(0, 150)})`)
+              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`)
               return { valid: false, httpStatus: getResp.status }
             }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
@@ -355,9 +355,9 @@ export const validateAudioUrl = async (
           }
         }
       } catch (e) {
-        logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url.substring(0, 150)})`)
+        logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url})`)
       }
-      logger(`❌ 文件大小为0且GET请求无内容，URL无效 (headStatus=${resp.status} url=${url.substring(0, 120)})`)
+      logger(`❌ 文件大小为0且GET请求无内容，URL无效 (headStatus=${resp.status} url=${url})`)
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -367,21 +367,21 @@ export const validateAudioUrl = async (
 
     // 既无法从 URL 推断格式、Content-Type 又明确非音频（HTML/JSON 网关页）→ 判无效
     if (!urlExt && isNonAudioContentType(resp.headers)) {
-      logger(`❌ 响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url.substring(0, 150)})`)
+      logger(`❌ 响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url})`)
       return { valid: false, format: '', httpStatus: resp.status }
     }
 
     if (!skipFormatCheck) {
       // 加密格式黑名单检测
       if (urlExt && isEncryptedFormat(urlExt)) {
-        logger(`❌ 检测到加密格式: ${urlExt} (黑名单)，URL=${url.substring(0, 150)}`)
+        logger(`❌ 检测到加密格式: ${urlExt} (黑名单)，URL=${url}`)
         logger('========== 验证结束: 无法播放 ==========')
         return { valid: false, format: urlExt, httpStatus: resp.status }
       }
 
       // 可播放格式白名单检测
       if (urlExt && !isPlayableFormat(urlExt)) {
-        logger(`❌ 格式不在白名单: ${urlExt}，URL=${url.substring(0, 150)}`)
+        logger(`❌ 格式不在白名单: ${urlExt}，URL=${url}`)
         logger(`白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)
         logger('========== 验证结束: 无法播放 ==========')
         return { valid: false, format: urlExt, httpStatus: resp.status }
@@ -398,7 +398,7 @@ export const validateAudioUrl = async (
     logger('========== 验证结束: 通过 ==========')
     return { valid: true, actualQuality, qualityConfidence, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
   } catch (e: any) {
-    logger(`⚠️ 请求异常，URL无效: ${e?.message || e} | status=${resp?.status} url=${url.substring(0, 150)}`)
+    logger(`⚠️ 请求异常，URL无效: ${e?.message || e} | status=${resp?.status} url=${url}`)
     return { valid: false, error: e?.message || 'request_failed' }
   }
 }
