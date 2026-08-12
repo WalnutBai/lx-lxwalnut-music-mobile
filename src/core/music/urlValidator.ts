@@ -278,11 +278,12 @@ export const validateAudioUrl = async (
 
     const resp = await Promise.race([fetchPromise, timeoutPromise])
 
-    logger(`HEAD请求: status=${resp.status}`)
+    logger(`HEAD请求: status=${resp.status} ct=${resp.headers.get('content-type')} cl=${resp.headers.get('content-length')}`)
 
     // HEAD 请求失败时，尝试 GET 请求验证
     if (!resp.ok) {
-      logger(`HEAD请求失败: ${resp.status}，尝试GET请求验证...`)
+      logger(`HEAD请求失败: ${resp.status} ${resp.statusText}，尝试GET请求验证...`)
+      logger(`HEAD响应 headers: ct=${resp.headers.get('content-type')} cl=${resp.headers.get('content-length')} cd=${resp.headers.get('content-disposition')}`)
       try {
         const getTimeoutPromise = new Promise<never>((_, reject) => {
           setTimeout(() => reject(new Error('GET请求超时')), timeout)
@@ -294,7 +295,7 @@ export const validateAudioUrl = async (
           }),
           getTimeoutPromise
         ])
-        logger(`GET请求: status=${getResp.status}`)
+        logger(`GET请求: status=${getResp.status} ct=${getResp.headers.get('content-type')} cl=${getResp.headers.get('content-length')} cr=${getResp.headers.get('content-range')}`)
         if (getResp.ok || getResp.status === 206) {
           const contentRange = getResp.headers.get('content-range')
           const getLength = getResponseTotalBytes(getResp.headers)
@@ -302,7 +303,7 @@ export const validateAudioUrl = async (
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
             if (!urlExt && isNonAudioContentType(getResp.headers)) {
-              logger('❌ GET 响应为非音频 Content-Type，URL无效')
+              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url.substring(0, 150)})`)
               return { valid: false, httpStatus: getResp.status }
             }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
@@ -311,9 +312,9 @@ export const validateAudioUrl = async (
           }
         }
       } catch (e) {
-        logger(`GET请求也失败: ${e}`)
+        logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url.substring(0, 150)})`)
       }
-      logger('❌ 状态码异常，URL无效')
+      logger(`❌ 状态码异常，URL无效 (headStatus=${resp.status} url=${url.substring(0, 120)})`)
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -337,7 +338,7 @@ export const validateAudioUrl = async (
           }),
           getTimeoutPromise
         ])
-        logger(`GET请求: status=${getResp.status}`)
+        logger(`GET请求: status=${getResp.status} ct=${getResp.headers.get('content-type')} cl=${getResp.headers.get('content-length')} cr=${getResp.headers.get('content-range')}`)
         if (getResp.ok || getResp.status === 206) {
           const contentRange = getResp.headers.get('content-range')
           const getLength = getResponseTotalBytes(getResp.headers)
@@ -345,7 +346,7 @@ export const validateAudioUrl = async (
           if (getLength > 0) {
             const urlExt = extractFileExtension(getResp.headers, url, logger)
             if (!urlExt && isNonAudioContentType(getResp.headers)) {
-              logger('❌ GET 响应为非音频 Content-Type，URL无效')
+              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url.substring(0, 150)})`)
               return { valid: false, httpStatus: getResp.status }
             }
             logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
@@ -354,9 +355,9 @@ export const validateAudioUrl = async (
           }
         }
       } catch (e) {
-        logger(`GET请求也失败: ${e}`)
+        logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url.substring(0, 150)})`)
       }
-      logger('❌ 文件大小为0且GET请求无内容，URL无效')
+      logger(`❌ 文件大小为0且GET请求无内容，URL无效 (headStatus=${resp.status} url=${url.substring(0, 120)})`)
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -366,21 +367,21 @@ export const validateAudioUrl = async (
 
     // 既无法从 URL 推断格式、Content-Type 又明确非音频（HTML/JSON 网关页）→ 判无效
     if (!urlExt && isNonAudioContentType(resp.headers)) {
-      logger(`❌ 响应为非音频 Content-Type，URL无效`)
+      logger(`❌ 响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url.substring(0, 150)})`)
       return { valid: false, format: '', httpStatus: resp.status }
     }
 
     if (!skipFormatCheck) {
       // 加密格式黑名单检测
       if (urlExt && isEncryptedFormat(urlExt)) {
-        logger(`❌ 检测到加密格式: ${urlExt} (黑名单)`)
+        logger(`❌ 检测到加密格式: ${urlExt} (黑名单)，URL=${url.substring(0, 150)}`)
         logger('========== 验证结束: 无法播放 ==========')
         return { valid: false, format: urlExt, httpStatus: resp.status }
       }
 
       // 可播放格式白名单检测
       if (urlExt && !isPlayableFormat(urlExt)) {
-        logger(`❌ 格式不在白名单: ${urlExt}`)
+        logger(`❌ 格式不在白名单: ${urlExt}，URL=${url.substring(0, 150)}`)
         logger(`白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)
         logger('========== 验证结束: 无法播放 ==========')
         return { valid: false, format: urlExt, httpStatus: resp.status }
@@ -397,7 +398,7 @@ export const validateAudioUrl = async (
     logger('========== 验证结束: 通过 ==========')
     return { valid: true, actualQuality, qualityConfidence, actualSize: actualSizeMB, format: urlExt, httpStatus: resp.status }
   } catch (e: any) {
-    logger(`⚠️ 请求异常，URL无效: ${e?.message || e}`)
+    logger(`⚠️ 请求异常，URL无效: ${e?.message || e} | status=${resp?.status} url=${url.substring(0, 150)}`)
     return { valid: false, error: e?.message || 'request_failed' }
   }
 }

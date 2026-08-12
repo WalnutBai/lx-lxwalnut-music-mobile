@@ -71,12 +71,17 @@ const SETTINGS_STORAGE_KEY = 'lx_music_source_test_settings'
 const RATE_LIMIT_ERROR_KEYWORDS = ['请求频率超限', '频率超限', 'too many requests', 'rate limit', '请求过于频繁']
 
 const probeAudioUrl = async (url: string) => {
-  let response = await fetch(url, { method: 'HEAD' })
-  if (response.status === 405 || response.status === 501) {
-    response = await fetch(url, {
+  const headResponse = await fetch(url, { method: 'HEAD' })
+  console.log(`[源测试] [probeAudioUrl] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url.substring(0, 120)}`)
+  let response = headResponse
+  if (headResponse.status === 405 || headResponse.status === 501 || headResponse.status === 418) {
+    console.log(`[源测试] [probeAudioUrl] HEAD失败(${headResponse.status})，降级为GET Range请求`)
+    const getResponse = await fetch(url, {
       method: 'GET',
       headers: { 'User-Agent': 'Mozilla/5.0', Range: 'bytes=0-0' },
     })
+    console.log(`[源测试] [probeAudioUrl] GET   -> status=${getResponse.status} ct=${getResponse.headers.get('content-type')} cl=${getResponse.headers.get('content-length')} cr=${getResponse.headers.get('content-range')}`)
+    response = getResponse
   }
   const contentRange = response.headers.get('content-range')
   const contentLength =
@@ -632,13 +637,14 @@ export default memo(() => {
               console.log(`[源测试] [${source.name}]   Content-Disposition: ${contentDisposition || '无'}`)
               
               // 检测 HTTP 错误状态码（4xx, 5xx）
-              if (probeResponse.status >= 400) {
-                const errorMsg = `${probeResponse.status} ${probeResponse.statusText || 'Error'}`
-                permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${errorMsg}`)
-                sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`)
-                qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
-                continue
-              }
+               if (probeResponse.status >= 400) {
+                 const errorMsg = `${probeResponse.status} ${probeResponse.statusText || 'Error'}`
+                 console.log(`[源测试] [${source.name}]   [ERROR状态] ${quality}: ${errorMsg} | URL前缀: ${url.substring(0, 150)}`)
+                 permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${errorMsg}`)
+                 sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`)
+                 qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
+                 continue
+               }
               
               if (!contentLength || contentLength === '0') {
                 // HEAD请求失败，可能URL过期，清除缓存并重试
@@ -752,7 +758,7 @@ export default memo(() => {
                 actualQualityFromUrl = matchedQuality
               }
             } catch (err) {
-              console.error(`[源测试] [${source.name}]   [ERROR] ${quality}:`, err)
+              console.error(`[源测试] [${source.name}]   [ERROR] ${quality}:`, err, '| URL:', url?.substring(0, 200))
               qualityResults[quality] = { success: false, error: '获取文件信息失败', time: qualityTime }
               sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 获取文件信息失败`)
               sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
@@ -1059,7 +1065,11 @@ export default memo(() => {
         let passCount = 0, warnCount = 0, errorCount = 0
         for (const q of qualityLevels) {
           const r = qualityResults[q]
-          if (!r) continue
+          if (!r) {
+            fr[q] = { passed: false, actual: '未测试', category: 'error' }
+            errorCount++
+            continue
+          }
           if (r.success) {
             fr[q] = { passed: true, actual: getEncryptedQualityLabel(q), format: r.actualFormat || '' }
             passCount++
@@ -1821,15 +1831,18 @@ export default memo(() => {
                     {qualityLevels.map(q => {
                       const r = result.fullResults[q]
                       if (!r) return null
+                      const qualityLabel = getEncryptedQualityLabel(q)
+                      const actualText = r.passed ? qualityLabel : (r.actual || '未知')
+                      const actualColor = r.passed
+                        ? (getQualityColors[q] || '#52c41a')
+                        : (r.category === 'warn' ? '#faad14' : '#f5222d')
                       return (
-                        <View key={q} style={styles.fullResultRow}>
-                          <Text style={[styles.fullResultQuality, { color: getQualityColors[q] || '#888' }]}>
-                            {getEncryptedQualityLabel(q)}
+                        <View key={q} style={[styles.fullResultRow, { minHeight: 18 }]}>
+                          <Text style={[styles.fullResultQuality, { color: getQualityColors[q] || '#888' }, { lineHeight: 16 }]}>
+                            {qualityLabel}
                           </Text>
-                          <Text style={styles.fullResultArrow}>--&gt;</Text>
-                          <Text style={[styles.fullResultActual, { color: getQualityColors[q] || '#888' }]}>
-                            {r.passed ? getEncryptedQualityLabel(q) : r.actual}
-                          </Text>
+                          <Text style={[styles.fullResultArrow, { lineHeight: 16 }]}>--&gt;</Text>
+                          <Text style={[styles.fullResultActual, { color: actualColor, lineHeight: 16 }]}>{actualText}</Text>
                         </View>
                       )
                     })}
@@ -2264,6 +2277,7 @@ const styles = StyleSheet.create({
   fullResultActual: {
     fontSize: 12,
     fontWeight: '600',
+    flexShrink: 0,
   },
   fullStatsBar: {
     flexDirection: 'row',

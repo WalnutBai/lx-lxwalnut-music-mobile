@@ -3,7 +3,7 @@
 ## Environment
 
 - **Node**: v18 (`.nvmrc`), npm >= 8.5.2
-- **Java**: 21 (CI uses Microsoft dist; locally `org.gradle.java.home` in `android/gradle.properties` points to `C:\Users\WalnutBai\.jdks\temurin-21`)
+- **Java**: 21 (CI uses Microsoft dist; locally `org.gradle.java.home` in `android/gradle.properties` points to `D:\Program Files\Java\jdk-21`)
 - **React Native**: 0.73.11 (new arch **disabled** — `newArchEnabled=false`)
 - **Android SDK**: compile/target 35 / min 21, NDK 26.1.10909125, Kotlin 1.9.24
 - **Entry point**: `index.js` -> `shim.js` (sets `global.Buffer`) -> `src/app.ts` (initializes navigation, core, etc.)
