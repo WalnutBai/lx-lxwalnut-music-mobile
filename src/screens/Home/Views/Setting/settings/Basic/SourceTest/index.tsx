@@ -1,0 +1,390 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Animated, TextInput, TouchableOpacity, View } from 'react-native'
+import Text from '@/components/common/Text'
+import Button from '../../../components/Button'
+import CheckBox from '@/components/common/CheckBox'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import settingAction from '@/store/setting/action'
+import { useStatus } from '@/store/userApi'
+import {
+  DEFAULT_KEYWORDS,
+  DEFAULT_SETTINGS,
+  sources,
+} from '@/utils/sourceTest/constants'
+import { loadSavedKeywords, loadSavedSettings, saveKeywords, saveSettings } from '@/utils/sourceTest/storage'
+import type { SourceKeywords, TestSpeed } from '@/utils/sourceTest/types'
+import { useTestRunner } from './useTestRunner'
+import ResultView from './ResultView'
+import TestLogModal, { type TestLogModalHandle } from './TestLogModal'
+import FaqModal, { type FaqModalHandle } from './FaqModal'
+import { styles } from './styles'
+
+export default memo(() => {
+  const t = useI18n()
+  const theme = useTheme()
+  const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
+  const apiStatus = useStatus()  // 监听API状态变化，触发重新渲染
+
+  const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+  const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255'
+
+  // 当API状态变化时，重新计算支持的平台
+  const supportedSourcesText = useMemo(() => {
+    return sources.filter(s => global.lx.qualityList[s.id]?.length > 0).map(s => s.name).join('、') || '无'
+  }, [apiStatus])
+
+  const [keywords, setKeywords] = useState<SourceKeywords>({ ...DEFAULT_KEYWORDS })
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [intervalSeconds, setIntervalSeconds] = useState('0')
+  const [qualityIntervalSeconds, setQualityIntervalSeconds] = useState('0')
+  const [testTimeoutSeconds, setTestTimeoutSeconds] = useState('20')
+  const [qualityTimeoutSeconds, setQualityTimeoutSeconds] = useState('5')
+  const [showErrors, setShowErrors] = useState(true)
+  const [showDowngrades, setShowDowngrades] = useState(true)
+  const [testMode, setTestMode] = useState<'single' | 'full'>('single')
+  const [testSpeed, setTestSpeed] = useState<TestSpeed>('parallel')
+
+  const logModalRef = useRef<TestLogModalHandle>(null)
+  const faqModalRef = useRef<FaqModalHandle>(null)
+
+  // 折叠展开状态
+  const expandedStatus = useSettingValue('common.sectionExpandedStatus')
+  const initialExpanded = expandedStatus['setting_basic_source_test'] ?? true
+  const [expanded, setExpanded] = useState(initialExpanded)
+  const rotateAnimRef = useRef(new Animated.Value(initialExpanded ? 0 : 1))
+  const rotateInterpolate = useMemo(() =>
+    rotateAnimRef.current.interpolate({
+      inputRange: [0, 1],
+      outputRange: ['0deg', '180deg'],
+    }),
+    []
+  )
+
+  useEffect(() => {
+    Animated.spring(rotateAnimRef.current, {
+      toValue: expanded ? 0 : 1,
+      useNativeDriver: true,
+      friction: 7,
+      tension: 40,
+    }).start()
+  }, [expanded])
+
+  useEffect(() => {
+    const load = async () => {
+      const [savedKeywords, savedSettings] = await Promise.all([
+        loadSavedKeywords(),
+        loadSavedSettings(),
+      ])
+      setKeywords(savedKeywords)
+      setIntervalSeconds(savedSettings.intervalSeconds)
+      setQualityIntervalSeconds(savedSettings.qualityIntervalSeconds)
+      setTestTimeoutSeconds(savedSettings.testTimeoutSeconds)
+      setQualityTimeoutSeconds(savedSettings.qualityTimeoutSeconds)
+      setShowErrors(savedSettings.showErrors)
+      setShowDowngrades(savedSettings.showDowngrades)
+      setTestMode(savedSettings.testMode || 'single')
+      setTestSpeed(savedSettings.testSpeed || 'parallel')
+      setIsLoaded(true)
+    }
+    load()
+  }, [])
+
+  useEffect(() => {
+    if (isLoaded) {
+      saveKeywords(keywords)
+    }
+  }, [keywords, isLoaded])
+
+  useEffect(() => {
+    if (isLoaded) {
+      saveSettings({
+        intervalSeconds,
+        qualityIntervalSeconds,
+        testTimeoutSeconds,
+        qualityTimeoutSeconds,
+        showErrors,
+        showDowngrades,
+        testMode,
+        testSpeed,
+      })
+    }
+  }, [intervalSeconds, qualityIntervalSeconds, testTimeoutSeconds, qualityTimeoutSeconds, showErrors, showDowngrades, testMode, testSpeed, isLoaded])
+
+  const handleKeywordChange = useCallback((sourceId: string, value: string) => {
+    setKeywords(prev => ({ ...prev, [sourceId]: value }))
+  }, [])
+
+  const handleNumericChange = useCallback((setter: Dispatch<SetStateAction<string>>) => (value: string) => {
+    setter(value.replace(/[^0-9]/g, ''))
+  }, [])
+
+  const handleTestModeChange = useCallback((mode: 'single' | 'full') => {
+    setTestMode(mode)
+  }, [])
+
+  const {
+    results,
+    setResults,
+    isTesting,
+    testingSourceId,
+    elapsedTime,
+    handleTest,
+    handleTestSingleSource,
+    handleStop,
+  } = useTestRunner({
+    keywords,
+    intervalSeconds,
+    qualityIntervalSeconds,
+    testTimeoutSeconds,
+    qualityTimeoutSeconds,
+    testMode,
+    testSpeed,
+  })
+
+  const openLogModal = () => {
+    logModalRef.current?.setVisible(true)
+  }
+
+  if (!isLoaded) {
+    return null
+  }
+
+  return (
+    <View style={[styles.container, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})` }]}>
+      <TouchableOpacity
+        style={styles.titleRow}
+        onPress={() => {
+          const newExpanded = !expanded
+          setExpanded(newExpanded)
+          const newStatus = { ...expandedStatus, ['setting_basic_source_test']: newExpanded }
+          settingAction.updateSetting({ 'common.sectionExpandedStatus': newStatus })
+        }}
+        activeOpacity={0.7}
+      >
+        <Text style={[styles.title, { color: theme['c-font'] }]}>
+          {t('setting_basic_source_test_title')}
+        </Text>
+        <View style={styles.iconContainer}>
+          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+            <SvgIcon
+              name="collapse"
+              size={16}
+              color={theme['c-font-label']}
+            />
+          </Animated.View>
+        </View>
+      </TouchableOpacity>
+
+      {expanded && (
+        <>
+          <View style={styles.keywordsSection}>
+            <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
+              各平台搜索关键词
+            </Text>
+            {sources.map(source => (
+              <View key={source.id} style={styles.keywordRow}>
+                <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>
+                  {source.name}
+                </Text>
+                <View style={styles.keywordContainer}>
+                  <TextInput
+                    style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+                    placeholder={`输入${source.name}搜索词`}
+                    placeholderTextColor={theme['c-font-label']}
+                    value={keywords[source.id as keyof SourceKeywords]}
+                    onChangeText={(value) => handleKeywordChange(source.id, value)}
+                    editable={!isTesting}
+                    clearButtonMode="while-editing"
+                  />
+                </View>
+                <View style={styles.singleTestBtnContainer}>
+                  <Button
+                    onPress={() => handleTestSingleSource(source)}
+                    disabled={testingSourceId === source.id || !keywords[source.id as keyof SourceKeywords].trim()}
+                    ripple={{ borderless: true, radius: 20 }}
+                    style={[styles.singleTestBtn, testingSourceId === source.id && styles.singleTestBtnDisabled]}
+                  >
+                    测试
+                  </Button>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.buttonRow}>
+            <Button
+              onPress={handleTest}
+              disabled={isTesting || !Object.values(keywords).some(k => k.trim())}
+              ripple={{ borderless: true, radius: 22 }}
+              style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
+            >
+              开始测试
+            </Button>
+            <Button
+              onPress={handleStop}
+              disabled={!isTesting}
+              ripple={{ borderless: true, radius: 22 }}
+              style={[styles.stopTestBtn, !isTesting && styles.disabledBtn]}
+            >
+              终止测试
+            </Button>
+            <Button
+              onPress={() => faqModalRef.current?.setVisible(true)}
+              ripple={{ borderless: true, radius: 18 }}
+              style={styles.logBtn}
+            >
+              常见问题
+            </Button>
+          </View>
+
+          <View style={styles.checkboxRow}>
+            <Text style={styles.optionGroupLabel}>测试模式</Text>
+            <CheckBox
+              check={testMode === 'single'}
+              onChange={(check) => { if (check) handleTestModeChange('single') }}
+              label="最高音质"
+              disabled={isTesting}
+              size={0.8}
+            />
+            <CheckBox
+              check={testMode === 'full'}
+              onChange={(check) => { if (check) handleTestModeChange('full') }}
+              label="全局测试"
+              disabled={isTesting}
+              size={0.8}
+            />
+          </View>
+
+          <View style={styles.checkboxRow}>
+            <Text style={styles.optionGroupLabel}>测试速度</Text>
+            <CheckBox
+              check={testSpeed === 'serial'}
+              onChange={(check) => { if (check) setTestSpeed('serial') }}
+              label="串"
+              disabled={isTesting}
+              size={0.8}
+            />
+            <CheckBox
+              check={testSpeed === 'parallel'}
+              onChange={(check) => { if (check) setTestSpeed('parallel') }}
+              label="并"
+              disabled={isTesting}
+              size={0.8}
+            />
+          </View>
+
+          <Text style={[styles.desc, { color: theme['c-font'], fontSize: 14 }]}>
+            当前音源支持平台: {supportedSourcesText}
+          </Text>
+
+          <View style={styles.settingsRow}>
+            <Text style={styles.settingsLabel}>
+              测试超时(秒):
+            </Text>
+            <TextInput
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              placeholder="20"
+              placeholderTextColor={theme['c-font-label']}
+              value={testTimeoutSeconds}
+              onChangeText={handleNumericChange(setTestTimeoutSeconds)}
+              keyboardType="number-pad"
+              maxLength={5}
+              editable={!isTesting}
+            />
+          </View>
+
+          <View style={styles.settingsRow}>
+            <Text style={styles.settingsLabel}>
+              音质测试超时(秒):
+            </Text>
+            <TextInput
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              placeholder="5"
+              placeholderTextColor={theme['c-font-label']}
+              value={qualityTimeoutSeconds}
+              onChangeText={handleNumericChange(setQualityTimeoutSeconds)}
+              keyboardType="number-pad"
+              maxLength={5}
+              editable={!isTesting}
+            />
+          </View>
+
+          <View style={styles.settingsRow}>
+            <Text style={styles.settingsLabel}>
+              平台测试间隔(秒):
+            </Text>
+            <TextInput
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              placeholder="0"
+              placeholderTextColor={theme['c-font-label']}
+              value={intervalSeconds}
+              onChangeText={handleNumericChange(setIntervalSeconds)}
+              keyboardType="number-pad"
+              maxLength={5}
+              editable={!isTesting}
+            />
+          </View>
+
+          <View style={styles.settingsRow}>
+            <Text style={styles.settingsLabel}>
+              音质测试间隔(秒):
+            </Text>
+            <TextInput
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              placeholder="0"
+              placeholderTextColor={theme['c-font-label']}
+              value={qualityIntervalSeconds}
+              onChangeText={handleNumericChange(setQualityIntervalSeconds)}
+              keyboardType="number-pad"
+              maxLength={5}
+              editable={!isTesting}
+            />
+          </View>
+
+          <View style={styles.checkboxRow}>
+            <CheckBox
+              check={showErrors}
+              onChange={setShowErrors}
+              label="显示警告"
+              disabled={isTesting}
+              size={0.8}
+            />
+            <CheckBox
+              check={showDowngrades}
+              onChange={setShowDowngrades}
+              label="显示降级"
+              disabled={isTesting}
+              size={0.8}
+            />
+            <Button
+              onPress={openLogModal}
+              ripple={{ borderless: true, radius: 18 }}
+              style={styles.logBtn}
+            >
+              测试日志
+            </Button>
+          </View>
+
+          {results.length > 0 && (
+            <ResultView
+              results={results}
+              testMode={testMode}
+              showErrors={showErrors}
+              showDowngrades={showDowngrades}
+              isTesting={isTesting}
+              elapsedTime={elapsedTime}
+              onClear={() => setResults([])}
+            />
+          )}
+
+          <TestLogModal ref={logModalRef} />
+          <FaqModal ref={faqModalRef} />
+        </>
+      )}
+    </View>
+  )
+})

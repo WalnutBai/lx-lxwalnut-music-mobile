@@ -62,32 +62,11 @@ interface TestResult {
   typeDowngradeWarnings?: string[]
   permissionWarnings?: string[]
   progress?: string
-  fullResults?: Record<string, { passed: boolean; actual: string; encrypted?: boolean; format?: string }>
-  fullStats?: { pass: number; warn: number; error: number }
 }
 
 const STORAGE_KEY = 'lx_music_source_test_keywords'
 const SETTINGS_STORAGE_KEY = 'lx_music_source_test_settings'
 const RATE_LIMIT_ERROR_KEYWORDS = ['请求频率超限', '频率超限', 'too many requests', 'rate limit', '请求过于频繁']
-
-const probeAudioUrl = async (url: string) => {
-  const headResponse = await fetch(url, { method: 'HEAD' })
-  console.log(`[源测试] [probeAudioUrl] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url.substring(0, 120)}`)
-  let response = headResponse
-  if (headResponse.status === 405 || headResponse.status === 501 || headResponse.status === 418) {
-    console.log(`[源测试] [probeAudioUrl] HEAD失败(${headResponse.status})，降级为GET Range请求`)
-    const getResponse = await fetch(url, {
-      method: 'GET',
-      headers: { 'User-Agent': 'Mozilla/5.0', Range: 'bytes=0-0' },
-    })
-    console.log(`[源测试] [probeAudioUrl] GET   -> status=${getResponse.status} ct=${getResponse.headers.get('content-type')} cl=${getResponse.headers.get('content-length')} cr=${getResponse.headers.get('content-range')}`)
-    response = getResponse
-  }
-  const contentRange = response.headers.get('content-range')
-  const contentLength =
-    contentRange?.match(/\/(\d+)$/)?.[1] ?? response.headers.get('content-length')
-  return { response, contentLength }
-}
 
 const isRateLimitError = (errorMessage: string): boolean => {
   return RATE_LIMIT_ERROR_KEYWORDS.some(keyword => errorMessage.includes(keyword))
@@ -133,7 +112,6 @@ interface TestSettings {
   qualityTimeoutSeconds: string
   showErrors: boolean
   showDowngrades: boolean
-  testMode: 'single' | 'full'
 }
 
 const loadSavedSettings = async (): Promise<TestSettings> => {
@@ -148,7 +126,6 @@ const loadSavedSettings = async (): Promise<TestSettings> => {
     qualityTimeoutSeconds: '5',
     showErrors: true,
     showDowngrades: true,
-    testMode: 'single' as const,
   }
 }
 
@@ -196,7 +173,6 @@ export default memo(() => {
   const [qualityTimeoutSeconds, setQualityTimeoutSeconds] = useState('5')
   const [showErrors, setShowErrors] = useState(true)
   const [showDowngrades, setShowDowngrades] = useState(true)
-  const [testMode, setTestMode] = useState<'single' | 'full'>('single')
   const [isStopRequested, setIsStopRequested] = useState(false)
   const [logText, setLogText] = useState('')
   const [testingSourceId, setTestingSourceId] = useState<string | null>(null)
@@ -244,7 +220,6 @@ export default memo(() => {
       setQualityTimeoutSeconds(savedSettings.qualityTimeoutSeconds)
       setShowErrors(savedSettings.showErrors)
       setShowDowngrades(savedSettings.showDowngrades)
-      setTestMode(savedSettings.testMode || 'single')
       setIsLoaded(true)
     }
     load()
@@ -269,10 +244,9 @@ export default memo(() => {
         qualityTimeoutSeconds,
         showErrors,
         showDowngrades,
-        testMode,
       })
     }
-  }, [intervalSeconds, qualityIntervalSeconds, testTimeoutSeconds, qualityTimeoutSeconds, showErrors, showDowngrades, testMode, isLoaded])
+  }, [intervalSeconds, qualityIntervalSeconds, testTimeoutSeconds, qualityTimeoutSeconds, showErrors, showDowngrades, isLoaded])
 
   const stopElapsedTimer = useCallback(() => {
     if (elapsedTimerRef.current) {
@@ -332,10 +306,6 @@ export default memo(() => {
     setter(value.replace(/[^0-9]/g, ''))
   }, [])
 
-  const handleTestModeChange = useCallback((mode: 'single' | 'full') => {
-    setTestMode(mode)
-  }, [])
-
   const getSizeErrorMB = (): number => {
     return 0
   }
@@ -355,14 +325,12 @@ export default memo(() => {
     return (isNaN(seconds) || seconds <= 0 ? 5 : seconds) * 1000
   }
 
-  const testSource = useCallback(async (source: typeof sources[0], keyword: string, qualityIntervalMs: number, abortController?: AbortController, onProgress?: (msg: string) => void, testMode?: 'single' | 'full'): Promise<{
+  const testSource = useCallback(async (source: typeof sources[0], keyword: string, qualityIntervalMs: number, abortController?: AbortController, onProgress?: (msg: string) => void): Promise<{
     delay: number | null
     maxQuality: string | null
     message: string
     success: boolean
     searchedSong: string
-    fullResults?: Record<string, { passed: boolean; actual: string; encrypted?: boolean; format?: string }>
-    fullStats?: { pass: number; warn: number; error: number }
   }> => {
     const totalStartTime = Date.now()
     sourceTestLog.info(`========== [${source.name}] 开始测试 ==========`)
@@ -518,7 +486,6 @@ export default memo(() => {
       sourceTestLog.info(`[${source.name}] ========== 开始测试音质 ==========`)
 
       let maxQuality: string | null = null
-      let highestPriority = 0
       const qualityResults: Record<string, { success: boolean; url?: string; error?: string; time: number; actualFormat?: string }> = {}
       const detectedQualities: Record<string, { url: string; time: number }> = {}
       const encryptedWarnings: string[] = []
@@ -602,13 +569,14 @@ export default memo(() => {
           let realFileName = ''
           if (Object.keys(qualitySizesNum).length > 0) {
             try {
-              const { response: probeResponse, contentLength } = await probeAudioUrl(url)
-              const contentType = probeResponse.headers.get('content-type')
+              const headResponse = await fetch(url, { method: 'HEAD' })
+              const contentLength = headResponse.headers.get('content-length')
+              const contentType = headResponse.headers.get('content-type')
               
-              console.log(`[源测试] [${source.name}]   音频探测: status=${probeResponse.status}, content-length=${contentLength}, content-type=${contentType}`)
+              console.log(`[源测试] [${source.name}]   HEAD请求: status=${headResponse.status}, content-length=${contentLength}, content-type=${contentType}`)
               
               // 从Content-Disposition获取真实文件名（最准确）
-              const contentDisposition = probeResponse.headers.get('content-disposition')
+              const contentDisposition = headResponse.headers.get('content-disposition')
               if (contentDisposition) {
                 const filenameMatch = contentDisposition.match(/filename[*]?=(?:UTF-8''|")?([^";\s]+)/i)
                 if (filenameMatch) {
@@ -637,22 +605,21 @@ export default memo(() => {
               console.log(`[源测试] [${source.name}]   Content-Disposition: ${contentDisposition || '无'}`)
               
               // 检测 HTTP 错误状态码（4xx, 5xx）
-               if (probeResponse.status >= 400) {
-                 const errorMsg = `${probeResponse.status} ${probeResponse.statusText || 'Error'}`
-                 console.log(`[源测试] [${source.name}]   [ERROR状态] ${quality}: ${errorMsg} | URL前缀: ${url.substring(0, 150)}`)
-                 permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${errorMsg}`)
-                 sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`)
-                 qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
-                 continue
-               }
+              if (headResponse.status >= 400) {
+                const errorMsg = `${headResponse.status} ${headResponse.statusText || 'Error'}`
+                permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${errorMsg}`)
+                sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`)
+                qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
+                continue
+              }
               
               if (!contentLength || contentLength === '0') {
                 // HEAD请求失败，可能URL过期，清除缓存并重试
-                sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: 音频探测无法获取文件大小(status=${probeResponse.status})`)
+                sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: HEAD请求无法获取文件大小(status=${headResponse.status})`)
                 sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
                 
                 // 检测403权限错误
-                if (probeResponse.status === 403) {
+                if (headResponse.status === 403) {
                   permissionWarnings.push(`${getEncryptedQualityLabel(quality)} --> 403`)
                   sourceTestLog.info(`[${source.name}]   [WARN] ${quality}: 403 Forbidden - 无访问权限`)
                 } else {
@@ -673,8 +640,9 @@ export default memo(() => {
                   result = { url: newUrl, type: quality }
                   sourceTestLog.info(`[${source.name}]   [INFO] ${quality}: 重新获取URL成功`)
                   sourceTestLog.info(`[${source.name}]   [URL] ${newUrl}`)
-                  // 重新进行音频探测
-                  const { contentLength: newContentLength } = await probeAudioUrl(newUrl)
+                  // 重新进行HEAD请求
+                  const newHeadResponse = await fetch(newUrl, { method: 'HEAD' })
+                  const newContentLength = newHeadResponse.headers.get('content-length')
                   if (newContentLength && newContentLength !== '0') {
                     const actualSizeMB = parseInt(newContentLength) / (1024 * 1024)
                     actualSizeRounded = Math.round(actualSizeMB * 100) / 100
@@ -692,18 +660,17 @@ export default memo(() => {
               
               // 如果有文件大小信息，进行大小验证
               if (actualSizeRounded !== null) {
-                const matchedQualities: string[] = []
+                let matchedQuality: string | null = null
                 const errorMB = getSizeErrorMB()
                 for (const [q, expectedSize] of Object.entries(qualitySizesNum)) {
                   const expectedSizeRounded = Math.round(expectedSize * 100) / 100
                   if (Math.abs(actualSizeRounded - expectedSizeRounded) <= errorMB) {
-                    matchedQualities.push(q)
+                    matchedQuality = q
+                    break
                   }
                 }
                 
-                const matchedQuality = matchedQualities.length === 1 ? matchedQualities[0] : null
-
-                // 只有完整文件大小唯一命中元数据档位时，才确认实际音质。
+                // 更新实际音质
                 if (matchedQuality) {
                   actualQualityFromUrl = matchedQuality
                 }
@@ -711,54 +678,65 @@ export default memo(() => {
                 if (!matchedQuality) {
                   const urlExtTemp = contentTypeExt || (url ? url.split('?')[0].split('.').pop() : '未知')
 
-                  // 元数据大小是估算值，压缩格式（例如 OGG）可能让同档位
-                  // 文件显著变小。此处仅产生“疑似”诊断，绝不当作精确确认。
-                  let closestQuality: string | null = null
-                  let smallestRatioDiff = Infinity
-                  for (const [candidateQuality, expectedSize] of Object.entries(qualitySizesNum)) {
-                    if (expectedSize <= 0) continue
-                    const ratio = actualSizeRounded / expectedSize
-                    if (ratio < 0.5 || ratio > 2) continue
-                    const ratioDiff = Math.abs(ratio - 1)
-                    if (ratioDiff < smallestRatioDiff) {
-                      smallestRatioDiff = ratioDiff
-                      closestQuality = candidateQuality
+                  if (Object.keys(qualitySizesNum).length > 0) {
+                    let closestQuality: string | null = null
+                    let smallestRatio = Infinity
+
+                    for (const [q, expectedSize] of Object.entries(qualitySizesNum)) {
+                      if (expectedSize > 0) {
+                        const ratio = actualSizeRounded / expectedSize
+                        if (ratio > 0.5 && ratio < 2.0) {
+                          const diff = Math.abs(ratio - 1.0)
+                          if (diff < smallestRatio) {
+                            smallestRatio = diff
+                            closestQuality = q
+                          }
+                        }
+                      }
+                    }
+
+                    if (closestQuality) {
+                      const expectedSizeMB = qualitySizesNum[closestQuality] ? qualitySizesNum[closestQuality].toFixed(2) : '未知'
+                      sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
+                      sourceTestLog.info(`[${source.name}]   长度: ${url?.length || 0} | 音质: 疑似${getEncryptedQualityLabel(closestQuality)} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}MB`)
+                      sourceTestLog.info(`[${source.name}]   [SUSPECT] ${quality}: 格式可播放，大小最接近疑似${getEncryptedQualityLabel(closestQuality)}(偏差${(smallestRatio * 100).toFixed(1)}%)`)
+                      
+                      qualityResults[quality] = {
+                        success: false,
+                        error: `疑似${closestQuality}，实际=疑似${closestQuality}`,
+                        time: qualityTime,
+                        suspected: closestQuality,
+                        url,
+                        actualSize: actualSizeRounded,
+                        expectedSize: qualitySizesNum[closestQuality],
+                        actualFormat: urlExtTemp,
+                      }
+                      
+                      if (!detectedQualities[`suspected_${closestQuality}`]) {
+                        detectedQualities[`suspected_${closestQuality}`] = { url, time: qualityTime }
+                      }
+                      
+                      // 检测加密格式并添加到警告列表
+                      if (isEncryptedFormat(urlExtTemp)) {
+                        encryptedWarnings.push(`${getEncryptedQualityLabel(quality)} --> ${urlExtTemp}`)
+                      }
+                      
+                      continue
                     }
                   }
 
-                  if (closestQuality) {
-                    const expectedSizeMB = qualitySizesNum[closestQuality].toFixed(2)
-                    sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
-                    sourceTestLog.info(`[${source.name}]   长度: ${url?.length || 0} | 音质: 疑似${getEncryptedQualityLabel(closestQuality)} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}MB`)
-                    sourceTestLog.info(`[${source.name}]   [SUSPECT] ${quality}: 大小接近疑似${getEncryptedQualityLabel(closestQuality)}，仅供兼容性诊断，不作真实音质确认`)
-                    qualityResults[quality] = {
-                      success: false,
-                      error: `疑似${closestQuality}，实际=疑似${closestQuality}`,
-                      time: qualityTime,
-                      suspected: closestQuality,
-                      url,
-                      actualSize: actualSizeRounded,
-                      expectedSize: qualitySizesNum[closestQuality],
-                      actualFormat: urlExtTemp,
-                    }
-                    if (!detectedQualities[`suspected_${closestQuality}`]) {
-                      detectedQualities[`suspected_${closestQuality}`] = { url, time: qualityTime }
-                    }
-                    continue
-                  }
-
-                  const unmatchedReason = matchedQualities.length > 1
-                    ? `大小同时匹配多个档位: ${matchedQualities.join(', ')}`
-                    : '大小未匹配任何元数据档位'
-                  qualityResults[quality] = { success: false, error: unmatchedReason, time: qualityTime }
-                  sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: ${unmatchedReason}(大小: ${actualSizeRounded.toFixed(2)}MB)`)
+                  qualityResults[quality] = { success: false, error: `不匹配，实际=${actualQualityFromUrl}`, time: qualityTime }
+                  const expectedSizeMB = qualitySizesNum[quality] ? qualitySizesNum[quality].toFixed(2) : '无'
+                  sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
+                  sourceTestLog.info(`[${source.name}]   长度: ${url?.length || 0} | 音质: ${actualQualityFromUrl} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}MB`)
+                  sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 不匹配(请求: ${quality}, 实际: ${actualQualityFromUrl}, 大小: ${actualSizeRounded.toFixed(2)}MB, 预期: ${expectedSizeMB}MB)`)
                   continue
                 }
                 
                 actualQualityFromUrl = matchedQuality
               }
             } catch (err) {
-              console.error(`[源测试] [${source.name}]   [ERROR] ${quality}:`, err, '| URL:', url?.substring(0, 200))
+              console.error(`[源测试] [${source.name}]   [ERROR] ${quality}:`, err)
               qualityResults[quality] = { success: false, error: '获取文件信息失败', time: qualityTime }
               sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 获取文件信息失败`)
               sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
@@ -827,7 +805,7 @@ export default memo(() => {
             maxQuality = quality
             highestPriority = qualityPriority[quality] || 0
             sourceTestLog.info(`[${source.name}]   [OK] ${quality}: 匹配`)
-            if (testMode !== 'full') break
+            break
           } else {
             qualityResults[quality] = { success: false, error: `不匹配，实际=${actualQualityFromUrl}`, time: qualityTime, actualFormat: urlExt }
             sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 不匹配(请求: ${quality}, 实际: ${actualQualityFromUrl})`)
@@ -842,53 +820,23 @@ export default memo(() => {
         } catch (qualityError: any) {
           const errorMessage = qualityError.message || '未知错误'
           
-            if (isRateLimitError(errorMessage)) {
-              qualityResults[quality] = { success: false, error: errorMessage, time: Date.now() - qualityStartTime }
-              const totalDelay = Date.now() - totalStartTime
-              sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 请求频率超限，测试终止`)
-              if (testMode === 'full') {
-                let partial = buildFullResults()
-                // 补全未测试的档位
-                for (const q of qualityLevels) {
-                  if (!partial.fullResults[q]) {
-                    partial.fullResults[q] = { passed: false, actual: '未测试', category: 'error' }
-                    partial.fullStats.error++
-                  }
-                }
-                return {
-                  delay: totalDelay,
-                  maxQuality: null,
-                  message: `请求频率超限，请稍后重试`,
-                  success: false,
-                  searchedSong: songDisplay,
-                  fullResults: partial.fullResults,
-                  fullStats: partial.fullStats,
-                }
-              }
-              return {
-                delay: totalDelay,
-                maxQuality: null,
-                message: `请求频率超限，请稍后重试`,
-                success: false,
-                searchedSong: songDisplay,
-              }
+          if (isRateLimitError(errorMessage)) {
+            qualityResults[quality] = { success: false, error: errorMessage, time: Date.now() - qualityStartTime }
+            const totalDelay = Date.now() - totalStartTime
+            sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: 请求频率超限，测试终止`)
+            return {
+              delay: totalDelay,
+              maxQuality: null,
+              message: `请求频率超限，请稍后重试`,
+              success: false,
+              searchedSong: songDisplay,
             }
+          }
           
           qualityResults[quality] = { success: false, error: errorMessage, time: Date.now() - qualityStartTime }
           sourceTestLog.info(`[${source.name}]   [FAIL] ${quality}: ${errorMessage}`)
           continue
         }
-      }
-
-      // 全量模式下：从已通过档位中找出最高优先级的音质作为 maxQuality
-      if (testMode === 'full') {
-        for (const q of qualityLevels) {
-          if (qualityResults[q]?.success) {
-            maxQuality = q
-            break
-          }
-        }
-        console.log(`[源测试] [${source.name}] 全量模式maxQuality修正: ${maxQuality} (通过档位:${qualityLevels.filter(q => qualityResults[q]?.success).join(',')})`)
       }
 
       const totalDelay = Date.now() - totalStartTime
@@ -1014,24 +962,7 @@ export default memo(() => {
       } else {
         qualityLabel = maxQuality ? getQualityLabel(maxQuality) : '未知'
       }
-
-      console.log(`[源测试] [${source.name}] ========== 最高音质匹配诊断 ==========`)
-      console.log(`[源测试] [${source.name}] 各档位测试结果:`)
-      for (const q of qualityLevels) {
-        const r = qualityResults[q]
-        if (!r) {
-          console.log(`[源测试] [${source.name}]   ${q}: 未测试`)
-        } else if (r.success) {
-          console.log(`[源测试] [${source.name}]   ${q}: ✓ 通过 (格式=${r.actualFormat || '未知'})`)
-        } else {
-          console.log(`[源测试] [${source.name}]   ${q}: ✗ ${r.error}`)
-        }
-      }
-      console.log(`[源测试] [${source.name}] detectedQualities: ${JSON.stringify(detectedQualities)}`)
-      console.log(`[源测试] [${source.name}] maxQuality原始值: ${maxQuality}`)
-      console.log(`[源测试] [${source.name}] qualityLabel: ${qualityLabel}`)
-      console.log(`[源测试] [${source.name}] ==========================================`)
-
+      
       if (downgradeIssues.length > 0) {
         downgradeIssues.forEach(issue => {
           sourceTestLog.info(`[${source.name}] [WARN] ${issue}`)
@@ -1060,103 +991,24 @@ export default memo(() => {
         })
       }
 
-      function buildFullResults(): { fullResults: TestResult['fullResults']; fullStats: TestResult['fullStats'] } {
-        const fr: Record<string, { passed: boolean; actual: string; encrypted?: boolean; format?: string; category: 'error' | 'warn' }> = {}
-        let passCount = 0, warnCount = 0, errorCount = 0
-        for (const q of qualityLevels) {
-          const r = qualityResults[q]
-          if (!r) {
-            fr[q] = { passed: false, actual: '未测试', category: 'error' }
-            errorCount++
-            continue
-          }
-          if (r.success) {
-            fr[q] = { passed: true, actual: getEncryptedQualityLabel(q), format: r.actualFormat || '' }
-            passCount++
-            console.log(`[源测试] [${q}] 由于请求${getEncryptedQualityLabel(q)}返回成功，实际格式为${r.actualFormat || '未知'}，所以匹配通过`)
-          } else {
-            const err = r.error || ''
-            const isEncrypted = r.encrypted === true
-            const isSuspected = err.includes('疑似')
-            const isRateLimit = isRateLimitError(err)
-            const isPermissionErr = /401|403|404/.test(err) || err.includes('Forbidden') || err.includes('权限')
-            const isApiFail = err.includes('请求失败') || err === 'Error' || err === '未知错误' || err.includes('所有获取播放链接') || err.includes('无法播放')
-            const isUrlInvalid = err.includes('URL无效') || err.includes('接口返回空结果')
-            let displayActual = err
-            let category: 'error' | 'warn'
-            console.log(`[源测试] [${q}] 原始错误: "${err}" | 标记: 加密=${isEncrypted} 疑似=${isSuspected} 限流=${isRateLimit} 权限=${isPermissionErr} API失败=${isApiFail} URL无效=${isUrlInvalid}`)
-            // 归一化冗长错误文案
-            if (err.includes('所有获取播放链接的方式均失败')) {
-              displayActual = '链接获取失败'
-              category = 'error'
-              errorCount++
-              console.log(`[源测试] [${q}] 由于错误包含"所有获取播放链接的方式均失败"，所以归类为错误: 链接获取失败`)
-            } else if (isEncrypted) {
-              displayActual = `加密 ${r.encryptedExt || '未知'}`
-              category = 'warn'
-              warnCount++
-              console.log(`[源测试] [${q}] 由于返回${r.encryptedExt || '未知'}加密格式文件，所以归类为警告: ${displayActual}`)
-            } else if (isSuspected) {
-              const match = err.match(/疑似(\w+)/)
-              displayActual = match ? `疑似${getEncryptedQualityLabel(match[1])}` : err
-              category = 'warn'
-              warnCount++
-              console.log(`[源测试] [${q}] 由于文件大小未精确匹配任何档位但接近${match?.[1] || '某档位'}，所以归类为警告: ${displayActual}`)
-            } else if (err.includes('实际=')) {
-              const match = err.match(/实际=(\w+)/)
-              const actualQ = match ? match[1] : ''
-              const fmt = r.actualFormat || ''
-              if (fmt && !['mp3','flac','aac','m4a','ogg','wav','opus'].includes(fmt.toLowerCase())) {
-                displayActual = `格式降级 ${fmt}`
-              } else {
-                displayActual = `音质降级 ${getEncryptedQualityLabel(actualQ)}`
-              }
-              category = 'warn'
-              warnCount++
-              console.log(`[源测试] [${q}] 由于请求${getEncryptedQualityLabel(q)}返回了${displayActual}，所以归类为警告`)
-            } else if (isRateLimit || isPermissionErr || isApiFail || isUrlInvalid) {
-              // error 类：保持原始错误信息
-              displayActual = err
-              category = 'error'
-              errorCount++
-              const reasons: string[] = []
-              if (isRateLimit) reasons.push('请求频率超限')
-              if (isPermissionErr) reasons.push('HTTP权限错误')
-              if (isApiFail) reasons.push('API调用失败')
-              if (isUrlInvalid) reasons.push('URL无效或空结果')
-              console.log(`[源测试] [${q}] 由于${reasons.join('、')}，所以归类为错误: ${displayActual}`)
-            } else {
-              // Fallback: unknown error → error
-              displayActual = err
-              category = 'error'
-              errorCount++
-              console.log(`[源测试] [${q}] 由于未匹配到任何已知分类规则，所以归类为错误(未知): ${displayActual}`)
-            }
-            fr[q] = { passed: false, actual: displayActual, encrypted: isEncrypted, format: r.actualFormat || '', category }
-          }
-        }
-        console.log(`[源测试] [${source.name}] ========== 全量测试结果统计: 通过:${passCount} 警告:${warnCount} 错误:${errorCount} ==========`)
-        return { fullResults: fr, fullStats: { pass: passCount, warn: warnCount, error: errorCount } }
-      }
-
       if (!maxQuality) {
         const allErrors = Object.values(qualityResults).map(r => r.error || '')
-        const hasApiDown = allErrors.some(e =>
+        const hasApiDown = allErrors.some(e => 
+          e.includes('API调用失败') ||
           e.includes('请求失败') ||
           e === 'Error' ||
           e === '未知错误'
         )
-        const hasNotSupported = allErrors.some(e =>
-          e.includes('不支持音质') ||
+        const hasNotSupported = allErrors.some(e => 
+          e.includes('不支持音质') || 
+          e.includes('API调用失败') ||
           e.includes('Cannot read property') ||
           e.includes('of undefined') ||
           e === 'source init failed'
         )
-        const hasAllForbidden = allErrors.some(e =>
-          e.includes('401') ||
-          e.includes('403') ||
+        const hasAllForbidden = allErrors.some(e => 
+          e.includes('403') || 
           e.includes('Forbidden') ||
-          e.includes('权限') ||
           e.includes('获取文件信息失败')
         )
         const hasAllNotFound = permissionWarnings.some(w => w.includes('404'))
@@ -1171,51 +1023,23 @@ export default memo(() => {
         else if (hasAllNotFound) errorMessage = '接口返回全部数据不可用(404)'
         else if (hasAllUrlInvalid) errorMessage = '接口返回全部数据不可用'
         
-         sourceTestLog.info(`[${source.name}] ========== 测试完成: ${errorMessage} ==========`)
+        sourceTestLog.info(`[${source.name}] ========== 测试完成: ${errorMessage} ==========`)
+        
+        return {
+          delay: totalDelay,
+          maxQuality: null,
+          message: errorMessage,
+          success: false,
+          searchedSong: songDisplay,
+          warnings: downgradeIssues.length > 0 ? downgradeIssues : undefined,
+          encryptedWarnings: encryptedWarnings.length > 0 ? encryptedWarnings : undefined,
+          pluginBugIssues: pluginBugIssues.length > 0 ? pluginBugIssues : undefined,
+          typeDowngradeWarnings: typeDowngradeWarnings.length > 0 ? typeDowngradeWarnings : undefined,
+          permissionWarnings: permissionWarnings.length > 0 ? permissionWarnings : undefined,
+        }
+      }
 
-           if (testMode === 'full') {
-             const { fullResults: fr, fullStats: fs } = buildFullResults()
-             sourceTestLog.info(`[${source.name}] ========== 全量测试完成: 通过:${fs.pass} 警告:${fs.warn} 错误:${fs.error} ==========`)
-             return {
-               delay: totalDelay,
-               maxQuality: null,
-               message: `实际最高音质: ${qualityLabel}`,
-               success: fs.error === 0,
-               searchedSong: songDisplay,
-               fullResults: fr,
-               fullStats: fs,
-             }
-          }
-
-         return {
-           delay: totalDelay,
-           maxQuality: null,
-           message: errorMessage,
-           success: false,
-           searchedSong: songDisplay,
-           warnings: downgradeIssues.length > 0 ? downgradeIssues : undefined,
-           encryptedWarnings: encryptedWarnings.length > 0 ? encryptedWarnings : undefined,
-           pluginBugIssues: pluginBugIssues.length > 0 ? pluginBugIssues : undefined,
-           typeDowngradeWarnings: typeDowngradeWarnings.length > 0 ? typeDowngradeWarnings : undefined,
-           permissionWarnings: permissionWarnings.length > 0 ? permissionWarnings : undefined,
-         }
-       }
-
-       sourceTestLog.info(`[${source.name}] ========== 测试完成: 实际最高音质 ${qualityLabel} (${maxQuality || '无'}) ==========`)
-
-       if (testMode === 'full') {
-         const { fullResults: fr, fullStats: fs } = buildFullResults()
-         sourceTestLog.info(`[${source.name}] ========== 全量测试完成: 通过:${fs.pass} 警告:${fs.warn} 错误:${fs.error} ==========`)
-         return {
-           delay: totalDelay,
-           maxQuality,
-           message: `实际最高音质: ${qualityLabel}`,
-           success: fs.error === 0,
-           searchedSong: songDisplay,
-           fullResults: fr,
-           fullStats: fs,
-         }
-       }
+      sourceTestLog.info(`[${source.name}] ========== 测试完成: 实际最高音质 ${qualityLabel} (${maxQuality || '无'}) ==========`)
 
       return {
         delay: totalDelay,
@@ -1331,7 +1155,7 @@ export default memo(() => {
           setResults(prev => prev.map(r =>
             r.source === source.id ? { ...r, progress: msg } : r
           ))
-        }, testMode)
+        })
 
         const result = await Promise.race([testPromise, timeoutPromise])
 
@@ -1350,21 +1174,19 @@ export default memo(() => {
           ))
           setTestingSourceId(null)
         } else {
-      setResults(prev => prev.map(r =>
-        r.source === source.id ? {
-          ...r,
-          status: result.success ? 'success' : 'failed',
-          delay: result.delay,
-          maxQuality: testMode === 'full' ? result.maxQuality : (result.success ? result.maxQuality : null),
-          message: result.message,
-          searchedSong: result.searchedSong,
-          warnings: result.warnings,
-          encryptedWarnings: result.encryptedWarnings,
+          setResults(prev => prev.map(r =>
+            r.source === source.id ? {
+              ...r,
+              status: result.success ? 'success' : 'failed',
+              delay: result.delay,
+              maxQuality: result.success ? result.maxQuality : null,
+              message: result.message,
+              searchedSong: result.searchedSong,
+              warnings: result.warnings,
+              encryptedWarnings: result.encryptedWarnings,
               pluginBugIssues: result.pluginBugIssues,
               typeDowngradeWarnings: result.typeDowngradeWarnings,
               permissionWarnings: result.permissionWarnings,
-              fullResults: result.fullResults,
-              fullStats: result.fullStats,
               progress: undefined,
             } : r
           ))
@@ -1392,7 +1214,7 @@ export default memo(() => {
     }
 
     await runTest()
-  }, [testSource, keywords, intervalSeconds, qualityIntervalSeconds, testTimeoutSeconds, stopElapsedTimer, testMode])
+  }, [testSource, keywords, intervalSeconds, qualityIntervalSeconds, testTimeoutSeconds, stopElapsedTimer])
 
   const handleTestSingleSource = useCallback(async (source: typeof sources[0]) => {
     const keyword = keywords[source.id as keyof SourceKeywords]
@@ -1418,8 +1240,8 @@ export default memo(() => {
       }
       return prev.map(r => {
         if (r.source === source.id) {
-          return {
-            ...r,
+          return { 
+            ...r, 
             status: 'testing',
             message: '',
             searchedSong: '',
@@ -1432,21 +1254,7 @@ export default memo(() => {
             progress: `正在测试：${source.name}...`,
           }
         }
-        // 其他平台清空结果，避免残留数据干扰渲染
-        return {
-          ...r,
-          status: 'pending' as const,
-          message: '',
-          searchedSong: '',
-          maxQuality: null,
-          fullResults: undefined,
-          fullStats: undefined,
-          warnings: undefined,
-          encryptedWarnings: undefined,
-          pluginBugIssues: undefined,
-          typeDowngradeWarnings: undefined,
-          permissionWarnings: undefined,
-        }
+        return r
       })
     })
 
@@ -1469,7 +1277,7 @@ export default memo(() => {
       setResults(prev => prev.map(r =>
         r.source === source.id ? { ...r, progress: msg } : r
       ))
-    }, testMode)
+    })
 
     const result = await Promise.race([testPromise, timeoutPromise])
 
@@ -1490,18 +1298,16 @@ export default memo(() => {
       setResults(prev => prev.map(r =>
         r.source === source.id ? {
           ...r,
-               status: result.success ? 'success' : 'failed',
-               delay: result.delay,
-               maxQuality: testMode === 'full' ? result.maxQuality : (result.success ? result.maxQuality : null),
-               message: result.message,
+          status: result.success ? 'success' : 'failed',
+          delay: result.delay,
+          maxQuality: result.success ? result.maxQuality : null,
+          message: result.message,
           searchedSong: result.searchedSong,
           warnings: result.warnings,
           encryptedWarnings: result.encryptedWarnings,
           pluginBugIssues: result.pluginBugIssues,
           typeDowngradeWarnings: result.typeDowngradeWarnings,
           permissionWarnings: result.permissionWarnings,
-          fullResults: result.fullResults,
-          fullStats: result.fullStats,
           progress: undefined,
         } : r
       ))
@@ -1510,7 +1316,7 @@ export default memo(() => {
     stopElapsedTimer()
     abortControllersRef.current.delete(source.id)
     setTestingSourceId(null)
-  }, [isTesting, keywords, testSource, qualityIntervalSeconds, testTimeoutSeconds, stopElapsedTimer, testMode])
+  }, [isTesting, keywords, testSource, qualityIntervalSeconds, testTimeoutSeconds, stopElapsedTimer])
 
   const getQualityLabel = (quality: string) => {
     const labels: Record<string, string> = {
@@ -1710,27 +1516,6 @@ export default memo(() => {
           />
       </View>
 
-      <View style={styles.modeRow}>
-        <TouchableOpacity
-          style={[styles.modeBtn, testMode === 'single' && styles.modeBtnActive]}
-          onPress={() => !isTesting && handleTestModeChange('single')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.modeBtnText, testMode === 'single' && styles.modeBtnTextActive]}>
-            测试模式
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.modeBtn, testMode === 'full' && styles.modeBtnActive]}
-          onPress={() => !isTesting && handleTestModeChange('full')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.modeBtnText, testMode === 'full' && styles.modeBtnTextActive]}>
-            全局测试
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       <View style={styles.checkboxRow}>
         <CheckBox
           check={showErrors}
@@ -1796,59 +1581,29 @@ export default memo(() => {
                     找到: {result.searchedSong}
                   </Text>
                 )}
-                {result.status === 'failed' && result.message !== '测试结果' && (
-                  <Text style={[styles.resultMessage, { color: theme['c-error'], marginTop: 2 }]}>
-                    {result.message || '不支持该平台'}
-                  </Text>
-                )}
-                {testMode !== 'full' && result.message && (
-                  <Text style={[styles.resultMessage, { color: result.status === 'failed' ? theme['c-error'] : theme['c-font'], marginTop: 2 }]}>
+                {result.status === 'failed' ? (
+                  <View style={styles.errorContainer}>
+                    <Text style={styles.errorText}>
+                      {result.message || '不支持该平台'}
+                    </Text>
+                  </View>
+                ) : result.message ? (
+                  <Text style={[styles.resultMessage, { color: statusColorMap[result.status] }]}>
                     {result.message}
                   </Text>
-                )}
-                {result.maxQuality && (() => {
+                ) : null}
+                {result.status === 'success' && result.maxQuality && (() => {
                   const displayQuality = result.maxQuality.startsWith('suspected_')
                     ? result.maxQuality.replace('suspected_', '')
                     : result.maxQuality
                   const isSuspected = result.maxQuality.startsWith('suspected_')
                   return (
-                    <View style={[styles.qualityBadge, { backgroundColor: getQualityColors[displayQuality] || '#ccc', marginTop: 4 }]}>
+                    <View style={[styles.qualityBadge, { backgroundColor: getQualityColors[displayQuality] || '#ccc' }]}>
                       <Text style={styles.qualityBadgeText}>{isSuspected ? `疑似${getEncryptedQualityLabel(displayQuality)}` : getQualityLabel(displayQuality)}</Text>
                     </View>
                   )
                 })()}
-                {result.fullStats && (
-                  <View style={styles.fullStatsBar}>
-                    <Text style={styles.fullStatsBarText}>
-                      <Text style={styles.fullStatsPassLabel}>通过：{result.fullStats.pass}</Text>
-                      {'  '}<Text style={styles.fullStatsWarnLabel}>降级：{result.fullStats.warn}</Text>
-                      {'  '}<Text style={styles.fullStatsErrorLabel}>错误：{result.fullStats.error}</Text>
-                    </Text>
-                  </View>
-                )}
-                {result.fullResults && Object.keys(result.fullResults).length > 0 && (
-                  <View style={styles.fullResultContainer}>
-                    {qualityLevels.map(q => {
-                      const r = result.fullResults[q]
-                      if (!r) return null
-                      const qualityLabel = getEncryptedQualityLabel(q)
-                      const actualText = r.passed ? qualityLabel : (r.actual || '未知')
-                      const actualColor = r.passed
-                        ? (getQualityColors[q] || '#52c41a')
-                        : (r.category === 'warn' ? '#faad14' : '#f5222d')
-                      return (
-                        <View key={q} style={[styles.fullResultRow, { minHeight: 18 }]}>
-                          <Text style={[styles.fullResultQuality, { color: getQualityColors[q] || '#888' }, { lineHeight: 16 }]}>
-                            {qualityLabel}
-                          </Text>
-                          <Text style={[styles.fullResultArrow, { lineHeight: 16 }]}>--&gt;</Text>
-                          <Text style={[styles.fullResultActual, { color: actualColor, lineHeight: 16 }]}>{actualText}</Text>
-                        </View>
-                      )
-                    })}
-                  </View>
-                )}
-                {testMode !== 'full' && showErrors && result.encryptedWarnings && result.encryptedWarnings.length > 0 && (
+                {showErrors && result.encryptedWarnings && result.encryptedWarnings.length > 0 && (
                   <View style={styles.errorContainer}>
                     <Text style={styles.errorText}>[WARN] 加密警告</Text>
                     {(() => {
@@ -1869,7 +1624,7 @@ export default memo(() => {
                     })()}
                   </View>
                 )}
-                {testMode !== 'full' && showErrors && result.pluginBugIssues && result.pluginBugIssues.length > 0 && (
+                {showErrors && result.pluginBugIssues && result.pluginBugIssues.length > 0 && (
                   <View style={styles.errorContainer}>
                     {result.pluginBugIssues.map((warning, index) => (
                       <Text key={`bug-${index}`} style={styles.errorText}>
@@ -1878,7 +1633,7 @@ export default memo(() => {
                     ))}
                   </View>
                 )}
-                {testMode !== 'full' && showDowngrades && result.warnings && result.warnings.length > 0 && (
+                {showDowngrades && result.warnings && result.warnings.length > 0 && (
                   <View style={styles.warningContainer}>
                     <Text style={styles.warningText}>[WARN] 音质降级</Text>
                     {result.warnings.map((warning, index) => (
@@ -1888,7 +1643,7 @@ export default memo(() => {
                     ))}
                   </View>
                 )}
-                {testMode !== 'full' && showDowngrades && result.typeDowngradeWarnings && result.typeDowngradeWarnings.length > 0 && (
+                {showDowngrades && result.typeDowngradeWarnings && result.typeDowngradeWarnings.length > 0 && (
                   <View style={styles.warningContainer}>
                     <Text style={styles.warningText}>[WARN] 类型降级</Text>
                     {result.typeDowngradeWarnings.map((warning, index) => (
@@ -1898,7 +1653,7 @@ export default memo(() => {
                     ))}
                   </View>
                 )}
-                {testMode !== 'full' && showErrors && result.permissionWarnings && result.permissionWarnings.length > 0 && (
+                {showErrors && result.permissionWarnings && result.permissionWarnings.length > 0 && (
                   <View style={styles.errorContainer}>
                     <Text style={styles.errorText}>[WARN] 权限警告</Text>
                     {result.permissionWarnings.map((warning, index) => (
@@ -2103,39 +1858,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
 
-  modeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-  },
-
-  modeBtn: {
-    flex: 1,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(128, 128, 128, 0.3)',
-    backgroundColor: 'transparent',
-  },
-
-  modeBtnActive: {
-    backgroundColor: '#4A90D9',
-    borderColor: '#4A90D9',
-  },
-
-  modeBtnText: {
-    fontSize: 14,
-    color: 'rgba(0, 0, 0, 0.54)',
-    fontWeight: '500',
-  },
-
-  modeBtnTextActive: {
-    color: '#ffffff',
-  },
-
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2251,67 +1973,10 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
-  fullResultContainer: {
-    marginTop: 8,
-    padding: 10,
-    backgroundColor: 'rgba(255, 193, 7, 0.12)',
-    borderRadius: 8,
-    borderLeftWidth: 4,
-    borderLeftColor: '#F39C12',
-  },
-  fullResultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 2,
-  },
-  fullResultQuality: {
-    fontSize: 12,
-    fontWeight: '600',
-    minWidth: 60,
-  },
-  fullResultArrow: {
-    fontSize: 12,
-    color: 'rgba(0, 0, 0, 0.3)',
-  },
-  fullResultActual: {
-    fontSize: 12,
-    fontWeight: '600',
-    flexShrink: 0,
-  },
-  fullStatsBar: {
-    flexDirection: 'row',
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 8,
-    marginBottom: 4,
-    backgroundColor: '#1890ff',
-    borderLeftWidth: 4,
-    borderLeftColor: '#096dd9',
-    alignItems: 'center',
-  },
-  fullStatsBarText: {
-    fontSize: 13,
-    color: '#ffffff',
-    fontWeight: '600',
-    letterSpacing: 0.3,
-  },
-  fullStatsPassLabel: {
-    color: '#52c41a',
-    fontWeight: '600',
-  },
-  fullStatsWarnLabel: {
-    color: '#ffc107',
-    fontWeight: '600',
-  },
-  fullStatsErrorLabel: {
-    color: '#f5222d',
-    fontWeight: '600',
-  },
   warningContainer: {
     marginTop: 8,
     padding: 10,
-    backgroundColor: 'rgba(255, 193, 7, 0.22)',
+    backgroundColor: 'rgba(255, 193, 7, 0.12)',
     borderRadius: 8,
     borderLeftWidth: 4,
     borderLeftColor: '#F39C12',
@@ -2320,7 +1985,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     color: '#D35400',
-    fontWeight: '600',
   },
   errorContainer: {
     marginTop: 8,
@@ -2334,7 +1998,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     color: '#C0392B',
-    fontWeight: '600',
   },
   testingContainer: {
     marginTop: 8,
