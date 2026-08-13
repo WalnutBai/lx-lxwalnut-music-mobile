@@ -90,18 +90,23 @@ interface LogToggle {
 
 const LOG_TOGGLES: LogToggle[] = [
   { key: 'announcement', label: '公告日志', description: '控制控制台中 [Announcement] 日志输出' },
-  { key: 'source_test', label: '源测试日志', description: '控制控制台中 [源测试] 日志输出' },
+  { key: 'source_test', label: '源测试日志', description: '控制 [源测试] 日志总开关' },
+  { key: 'source_test_detail', label: '音源日志详情', description: '开启后输出详细日志；关闭时隐藏 URL，仅保留关键结果' },
   { key: 'player_quality', label: '播放器实际音质展示日志', description: '控制控制台中 [播放策略][音质验证] 等日志输出' },
   { key: 'local_quality', label: '本地音质识别日志', description: '控制控制台中 [本地音质] 日志输出' },
   { key: 'play_stats', label: '听歌统计日志', description: '控制控制台中 [听歌统计] 日志输出' },
 ]
 
 const loadToggles = async (): Promise<Record<string, boolean>> => {
+  const defaults = LOG_TOGGLES.reduce<Record<string, boolean>>((acc, item) => {
+    acc[item.key] = item.key !== 'source_test_detail'
+    return acc
+  }, {})
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEY)
-    if (saved) return JSON.parse(saved)
+    if (saved) return { ...defaults, ...JSON.parse(saved) }
   } catch {}
-  return LOG_TOGGLES.reduce((acc, item) => ({ ...acc, [item.key]: true }), {})
+  return defaults
 }
 
 const DebugPanel = memo(({ componentId }: { componentId: string }) => {
@@ -431,7 +436,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             <View key={item.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
               <View style={styles.toggleInfo}>
                 <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{item.label}</Text>
-                {/* <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{item.description}</Text> */}
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{item.description}</Text>
               </View>
               <Switch
                 value={toggles[item.key]}

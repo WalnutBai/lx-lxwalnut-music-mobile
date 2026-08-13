@@ -290,6 +290,7 @@ export const pickHighestDetectedQuality = (
  * 汇总各档位错误，归纳为可读的失败原因（接口挂了/不支持/限流/403/404 等）
  */
 export const summarizeFailure = (allErrors: string[], permissionWarnings: string[]): string => {
+  const hasAntiTheftChain = allErrors.some(e => e === '防盗打击链')
   const hasApiDown = allErrors.some(e =>
     e.includes('请求失败') ||
     e === 'Error' ||
@@ -313,13 +314,15 @@ export const summarizeFailure = (allErrors: string[], permissionWarnings: string
   const hasRateLimit = allErrors.some(e => e.toLowerCase().includes('too many'))
 
   let errorMessage = '接口挂了'
-  if (hasNotSupported) errorMessage = '不支持该平台'
+  if (hasAntiTheftChain) errorMessage = '防盗打击链'
+  else if (hasNotSupported) errorMessage = '不支持该平台'
   else if (hasRateLimit) errorMessage = '请求被高频拦截了'
   else if (hasApiDown) errorMessage = '接口挂了'
   else if (hasAllForbidden) errorMessage = '接口返回全部数据不可用(403)'
   else if (hasAllNotFound) errorMessage = '接口返回全部数据不可用(404)'
   else if (hasAllUrlInvalid) errorMessage = '接口返回全部数据不可用'
   return errorMessage
+
 }
 
 /** 检测 URL 是否为加密格式（mflac/mgg 等） */

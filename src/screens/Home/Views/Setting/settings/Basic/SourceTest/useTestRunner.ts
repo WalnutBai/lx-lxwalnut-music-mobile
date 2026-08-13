@@ -53,7 +53,7 @@ export const useTestRunner = ({
     stopElapsedTimer()
     abortControllersRef.current.forEach(controller => controller.abort())
     abortControllersRef.current.clear()
-    sourceTestLog.info('========== 用户请求停止测试 ==========')
+    sourceTestLog.event('========== 用户请求停止测试 ==========', '========== 用户请求停止测试 ==========')
   }, [stopElapsedTimer])
 
   /** 单源测试执行：超时保护 + 竞速 + 结果落盘（含超时态） */
@@ -90,7 +90,7 @@ export const useTestRunner = ({
     const result = await Promise.race([testPromise, timeoutPromise])
 
     if (!('success' in result) || isTimeout) {
-      sourceTestLog.info(`[${source.name}] 测试超时已跳过`)
+      sourceTestLog.event(`[${source.name}] 测试超时已跳过`, `[${source.id === 'tx' ? 'QQ' : source.id.toUpperCase()}] 测试超时已跳过`)
       setResults(prev => prev.map(r =>
         r.source === source.id ? {
           ...r,
@@ -153,9 +153,12 @@ export const useTestRunner = ({
         pluginBugIssues: undefined,
       })))
 
-      sourceTestLog.info('========== 开始源测试 ==========')
+      sourceTestLog.event('========== 开始源测试 ==========', '========== 开始源测试 ==========')
       sources.forEach(s => {
-        sourceTestLog.info(`[${s.name}] 关键词: "${keywords[s.id as keyof SourceKeywords]}"`)
+        sourceTestLog.event(
+          `[${s.name}] 关键词: "${keywords[s.id as keyof SourceKeywords]}"`,
+          `[${s.id === 'tx' ? 'QQ' : s.id.toUpperCase()}] 关键词: "${keywords[s.id as keyof SourceKeywords]}"`
+        )
       })
 
       const sourceTasks = testSpeed === 'serial'
@@ -237,9 +240,9 @@ export const useTestRunner = ({
       await sourceTasks
 
       if (!shouldContinueTesting.current) {
-        sourceTestLog.info('========== 测试被用户停止 ==========')
+        sourceTestLog.event('========== 测试被用户停止 ==========', '========== 测试被用户停止 ==========')
       } else {
-        sourceTestLog.info('========== 源测试完成 ==========')
+        sourceTestLog.event('========== 源测试完成 ==========', '========== 源测试完成 ==========')
       }
       stopElapsedTimer()
       setIsTesting(false)

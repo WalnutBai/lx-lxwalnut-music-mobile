@@ -9,6 +9,7 @@ import {
   stat,
 } from '@/utils/fs'
 import RNFS from 'react-native-fs'
+import { getLogFilter } from './debugLog'
 
 const logPath = temporaryDirectoryPath + '/error.log'
 const sourceTestLogPath = temporaryDirectoryPath + '/source_test.log'
@@ -129,17 +130,32 @@ export const clearSourceTestLogs = async () => {
   return unlink(sourceTestLogPath).then(async () => writeFile(sourceTestLogPath, ''))
 }
 
+const writeSourceTestLog = (msg: string) => {
+  const time = new Date().toLocaleString()
+  console.log(`[源测试] ${msg}`)
+  void appendFile(sourceTestLogPath, `\n----lx source test log----\n${time} LOG ${msg}`)
+}
+
+const formatLogMessage = (msgs: unknown[]): string => msgs
+  .map((msg) => typeof msg == 'string' ? msg : msg instanceof Error ? (msg.stack ?? msg.message) : JSON.stringify(msg))
+  .join(' ')
+
 export const sourceTestLog = {
-  info(...msgs: any[]) {
-    const msg = msgs
-      .map((m) =>
-        typeof m == 'string' ? m : m instanceof Error ? (m.stack ?? m.message) : JSON.stringify(m)
-      )
-      .join(' ')
-    if (msg.startsWith('%c')) return
-    const time = new Date().toLocaleString()
-    console.log(`[源测试] ${msg}`)
-    void appendFile(sourceTestLogPath, `\n----lx source test log----\n${time} LOG ${msg}`)
+  /** 仅在“音源日志详情”开启时输出。 */
+  info(...msgs: unknown[]) {
+    if (!getLogFilter('source_test') || !getLogFilter('source_test_detail')) return
+    const msg = formatLogMessage(msgs)
+    if (!msg.startsWith('%c')) writeSourceTestLog(msg)
+  },
+  /** 详情开启时输出原文；关闭时只输出指定的精简事件。 */
+  event(detail: string, compact: string) {
+    if (!getLogFilter('source_test')) return
+    writeSourceTestLog(getLogFilter('source_test_detail') ? detail : compact)
+  },
+  /** 仅在“音源日志详情”关闭时输出。 */
+  compact(msg: string) {
+    if (!getLogFilter('source_test') || getLogFilter('source_test_detail')) return
+    writeSourceTestLog(msg)
   },
 }
 

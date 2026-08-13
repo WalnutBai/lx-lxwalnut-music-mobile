@@ -1,3 +1,4 @@
+import { getLogFilter } from '@/utils/debugLog'
 import { sourceTestLog } from '@/utils/log'
 
 export interface ProbeResponse {
@@ -5,22 +6,35 @@ export interface ProbeResponse {
   contentLength: string | null
 }
 
-/**
- * 探测音频文件：优先 HEAD，若服务端不支持（405/501/418）则降级为 GET Range 请求
- */
-export const probeAudioUrl = async (url: string): Promise<ProbeResponse> => {
+/** 探测音频文件：优先 HEAD，不支持时降级为 GET Range。 */
+export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<ProbeResponse> => {
+  const detail = getLogFilter('source_test_detail')
+  const tag = sourceTag ? `[${sourceTag}]` : '[源测试]'
   const headResponse = await fetch(url, { method: 'HEAD' })
-  sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url}`)
+
+  if (detail) {
+    sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url}`)
+  }
+
   let response = headResponse
   if (headResponse.status === 405 || headResponse.status === 501 || headResponse.status === 418) {
-    sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD失败(${headResponse.status})，降级为GET Range请求`)
+    sourceTestLog.compact(`${tag} 首次获取 URL 失败 (status=${headResponse.status})`)
+    if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD失败(${headResponse.status})，降级为GET Range请求`)
+
     const getResponse = await fetch(url, {
       method: 'GET',
       headers: { 'User-Agent': 'Mozilla/5.0', Range: 'bytes=0-0' },
     })
-    sourceTestLog.info(`[源测试] [probeAudioUrl] GET   -> status=${getResponse.status} ct=${getResponse.headers.get('content-type')} cl=${getResponse.headers.get('content-length')} cr=${getResponse.headers.get('content-range')}`)
+    if (detail) {
+      sourceTestLog.info(`[源测试] [probeAudioUrl] GET   -> status=${getResponse.status} ct=${getResponse.headers.get('content-type')} cl=${getResponse.headers.get('content-length')} cr=${getResponse.headers.get('content-range')}`)
+    } else {
+      sourceTestLog.compact(`${tag} 重试获取 URL ${getResponse.status >= 200 && getResponse.status < 400 ? '成功' : '失败'} (status=${getResponse.status})`)
+    }
     response = getResponse
+  } else if (!detail) {
+    sourceTestLog.compact(`${tag} 获取 URL ${headResponse.status >= 200 && headResponse.status < 400 ? '成功' : '失败'}`)
   }
+
   const contentRange = response.headers.get('content-range')
   const contentLength =
     contentRange?.match(/\/(\d+)$/)?.[1] ?? response.headers.get('content-length')

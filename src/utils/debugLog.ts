@@ -5,6 +5,7 @@ const STORAGE_KEY = 'debug_panel_log_filters'
 const logFilters: Record<string, boolean> = {
   announcement: true,
   source_test: true,
+  source_test_detail: false,
   player_quality: true,
   local_quality: true,
   play_stats: true,
