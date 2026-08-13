@@ -1,5 +1,5 @@
-import { memo } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { memo, useState } from 'react'
+import { Image, View, TouchableOpacity } from 'react-native'
 
 import Section from '../components/Section'
 
@@ -11,6 +11,8 @@ import Text from '@/components/common/Text'
 export default memo(() => {
   const theme = useTheme()
   const t = useI18n()
+  const [isSponsorVisible, setIsSponsorVisible] = useState(false)
+  const [sponsorWidth, setSponsorWidth] = useState(0)
   const openHomePage = () => {
     void openUrl('https://github.com/WalnutBai/lx-lxwalnut-music-mobile#readme') 
   }
@@ -24,43 +26,66 @@ export default memo(() => {
   return (
     <Section title={t('setting_about')} sectionId="setting_about">
       <View style={styles.part}>
-        <Text style={styles.text}>本软件(LX-X Music)完全免费，项目地址：</Text>
+        <Text style={styles.text}>
+          本软件 <Text style={styles.boldText}>LX-X Music 完全免费</Text>。
+        </Text>
+      </View>
+      <View style={styles.part}>
+        <Text style={styles.boldText}>官方项目地址：</Text>
         <TouchableOpacity onPress={openHomePage}>
           <Text style={textLinkStyle}>https://github.com/WalnutBai/lx-lxwalnut-music-mobile</Text>
         </TouchableOpacity>
       </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>
-          由于软件开发的初衷仅是为了对新技术的学习与研究，因此软件直至停止维护都将会一直保持纯净。
+      <View
+        style={styles.sponsor}
+        onLayout={({ nativeEvent }) => setSponsorWidth(nativeEvent.layout.width)}
+      >
+        <Text style={styles.sponsorText}>
+          如果 LX-X Music 对你有所帮助，欢迎通过赞助支持项目的持续开发与维护。
         </Text>
+        <Text style={styles.sponsorText}>感谢每一位支持 LX-X Music 的用户。</Text>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setIsSponsorVisible((visible) => !visible)}
+          accessibilityRole="button"
+          accessibilityLabel={isSponsorVisible ? '隐藏赞助项目图片' : '展开赞助项目图片'}
+          accessibilityState={{ expanded: isSponsorVisible }}
+        >
+          <Text style={styles.sponsorTitle}>赞助项目</Text>
+        </TouchableOpacity>
+        {isSponsorVisible && sponsorWidth > 0 ? (
+          <Image
+            source={require('@/resources/images/sponsor-code.png')}
+            style={{
+              width: Math.min(sponsorWidth, 240),
+              height: Math.min(sponsorWidth, 240),
+              marginTop: 4,
+            }}
+            resizeMode="contain"
+            accessibilityLabel="LX-X Music 赞助码"
+          />
+        ) : null}
+      </View>
+      <View style={styles.noticeHeading}>
+        <Text style={styles.noticeTitle}>注意事项</Text>
       </View>
       <View style={styles.part}>
         <Text style={styles.text}>
-          目前本项目的原始发布地址<Text style={styles.boldText}>只有 GitHub</Text>
-          ，其他渠道均为第三方转载发布，可信度请自行鉴别。
-        </Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>
+          本项目目前<Text style={styles.boldText}>仅在 GitHub 以及内部测试群聊</Text>
+          进行相关的开发、测试与信息交流，
           <Text style={styles.boldText}>
-            本项目没有微信公众号之类的所谓「官方账号」，也未在小米、华为、vivo
-            等应用商店发布同名应用，谨防被骗！
+            未在其他任何频道、群组、公众号、网站或平台进行官方推广、宣传或发布
           </Text>
+          。
         </Text>
       </View>
       <View style={styles.part}>
         <Text style={styles.text}>
-          若你使用过程中遇到<Text style={styles.boldText}>广告</Text>或者
-          <Text style={styles.boldText}>引流</Text>
-          （如需要加群、关注公众号之类才能使用或者升级）的信息，则表明你当前运行的软件是「第三方修改版」。
-        </Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>
-          若在升级新版本时提示「<Text style={styles.boldText}>签名不一致</Text>
-          」，则表明你手机上的旧版本或者将要安装的新版本中
-          <Text style={styles.boldText}>有一方</Text>是「
-          <Text style={styles.boldText}>第三方修改版</Text>」。
+          同时，本项目<Text style={styles.boldText}>不存在任何付费功能</Text>
+          ，也不会通过付费、充值、会员等方式限制软件功能。
+          <Text style={styles.boldText}>
+            更不会拿一些随处可见、毫无新意的东西包装成所谓的“高级功能”进行收费或圈钱。
+          </Text>
         </Text>
       </View>
     </Section>
@@ -75,6 +100,36 @@ const styles = createStyle({
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
+  sponsor: {
+    marginLeft: 15,
+    marginRight: 15,
+    marginTop: 2,
+    marginBottom: 0,
+    alignSelf: 'stretch',
+  },
+  noticeHeading: {
+    marginLeft: 15,
+    marginRight: 15,
+    marginTop: 10,
+    marginBottom: 0,
+    alignSelf: 'stretch',
+  },
+  sponsorTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    textAlign: 'left',
+    textDecorationLine: 'underline',
+  },
+  noticeTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    textAlign: 'left',
+  },
+  sponsorText: {
+    marginTop: 6,
+    fontSize: 14,
+    textAlign: 'left',
+  },
   text: {
     fontSize: 14,
     textAlignVertical: 'bottom',
@@ -83,13 +138,5 @@ const styles = createStyle({
     fontSize: 14,
     fontWeight: 'bold',
     textAlignVertical: 'bottom',
-  },
-  throughText: {
-    fontSize: 14,
-    textDecorationLine: 'line-through',
-    textAlignVertical: 'bottom',
-  },
-  btn: {
-    flexDirection: 'row',
   },
 })
