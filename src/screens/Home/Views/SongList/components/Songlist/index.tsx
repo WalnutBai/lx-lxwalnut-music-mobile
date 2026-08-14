@@ -7,29 +7,36 @@ export interface SonglistProps {
   onLoadMore: ListProps['onLoadMore']
   onOpenDetail: (item: ListInfoItem, index: number) => void
 }
+
 export interface SonglistType {
   setList: (list: ListInfoItem[], showSource?: boolean) => void
   setStatus: (val: Status) => void
+  scrollToTop: () => void
 }
 
-export default forwardRef<SonglistType, SonglistProps>(({ onRefresh, onLoadMore, onOpenDetail }, ref) => {
-  const listRef = useRef<ListType>(null)
+export default forwardRef<SonglistType, SonglistProps>(
+  ({ onRefresh, onLoadMore, onOpenDetail }, ref) => {
+    const listRef = useRef<ListType>(null)
 
-  useImperativeHandle(ref, () => ({
-    setList(list, showSource) {
-      listRef.current?.setList(list, showSource)
-    },
-    setStatus(val) {
-      listRef.current?.setStatus(val)
-    },
-  }))
+    useImperativeHandle(ref, () => ({
+      setList(list, showSource) {
+        listRef.current?.setList(list, showSource)
+      },
+      setStatus(val) {
+        listRef.current?.setStatus(val)
+      },
+      scrollToTop() {
+        listRef.current?.scrollToTop()
+      },
+    }))
 
-  return (
-    <List
-      ref={listRef}
-      onRefresh={onRefresh}
-      onLoadMore={onLoadMore}
-      onOpenDetail={onOpenDetail}
-    />
-  )
-})
+    return (
+      <List
+        ref={listRef}
+        onRefresh={onRefresh}
+        onLoadMore={onLoadMore}
+        onOpenDetail={onOpenDetail}
+      />
+    )
+  }
+)

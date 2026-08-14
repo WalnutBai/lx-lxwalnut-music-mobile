@@ -1,8 +1,7 @@
 import { useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react'
-import {FlatList, View, RefreshControl, type FlatListProps, Keyboard} from 'react-native'
+import { FlatList, View, RefreshControl, type FlatListProps, Keyboard } from 'react-native'
 
 import ListItem from './ListItem'
-// import { navigations } from '@/navigation'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { useLayout } from '@/utils/hooks'
 import { useTheme } from '@/store/theme/hook'
@@ -13,7 +12,6 @@ import Text from '@/components/common/Text'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
-// const MAX_WIDTH = scaleSizeW(110)
 const MIN_WIDTH = scaleSizeW(110)
 const GAP = scaleSizeW(20)
 
@@ -27,6 +25,7 @@ export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 export interface ListType {
   setList: (list: ListInfoItem[], showSource?: boolean) => void
   setStatus: (val: Status) => void
+  scrollToTop: () => void
 }
 
 export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenDetail }, ref) => {
@@ -37,20 +36,58 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const { onLayout, width } = useLayout()
   const theme = useTheme()
 
-  useImperativeHandle(ref, () => ({
-    setList(list, showSource = false) {
-      setList(list)
-      setShowSource(showSource)
-    },
-    setStatus(val) {
-      setStatus(val)
-    },
-  }))
+  useImperativeHandle(
+    ref,
+    () => ({
+      setList(list, showSource = false) {
+        setList(list)
+        setShowSource(showSource)
+      },
+      setStatus(val) {
+        setStatus(val)
+      },
+      scrollToTop() {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false })
+      },
+    }),
+    []
+  )
 
   const handleLoadMore = () => {
     if (status != 'idle') return
     onLoadMore()
   }
+
+  const rowInfo = useMemo(() => {
+    const w = width - GAP
+    let n = width / (MIN_WIDTH + GAP)
+    if (n > 10) n = 10
+    const computedItemWidth = Math.floor(w / n)
+    const num = Math.max(Math.floor(width / computedItemWidth), 2)
+    return {
+      num,
+      width: (width - GAP) / num,
+    }
+  }, [width])
+
+  const list = useMemo(() => {
+    const result = [...currentList]
+    let whiteItemNum = result.length % rowInfo.num
+    if (whiteItemNum > 0) whiteItemNum = rowInfo.num - whiteItemNum
+    for (let i = 0; i < whiteItemNum; i++) {
+      result.push({
+        id: `white__${i}`,
+        play_count: '',
+        author: '',
+        name: '',
+        img: '',
+        desc: '',
+        // @ts-expect-error placeholder item has no source
+        source: '',
+      })
+    }
+    return result
+  }, [currentList, rowInfo])
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
     <ListItem
@@ -62,14 +99,10 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     />
   )
   const getkey: FlatListType['keyExtractor'] = (item) => item.id
-  // const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-  //   return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
-  // }
   const refreshControl = useMemo(
     () => (
       <RefreshControl
         colors={[theme['c-primary']]}
-        // progressBackgroundColor={theme.primary}
         refreshing={status == 'refreshing'}
         onRefresh={onRefresh}
       />
@@ -101,55 +134,10 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     )
   }, [onLoadMore, status])
 
-  // const itemWidth = useMemo(() => {
-  //   let itemWidth = Math.max(Math.trunc(width * 0.125), MAX_WIDTH)
-  //   // if (itemWidth < )
-  // }, [width])
-  // const computedItemWidth = useMemo(() => {
-  //   let w = width - GAP
-  //   let n = width / (MIN_WIDTH + GAP)
-  //   if (n > 10) n = 10
-  //   return Math.floor(w / n)
-  // }, [width])
-  // console.log(Math.trunc(width * 0.125), itemWidth)
-  // console.log(itemWidth, MIN_WIDTH, GAP, width)
-  const rowInfo = useMemo(() => {
-    let w = width - GAP
-    let n = width / (MIN_WIDTH + GAP)
-    if (n > 10) n = 10
-    let computedItemWidth = Math.floor(w / n)
-    const num = Math.max(Math.floor(width / computedItemWidth), 2)
-    return {
-      num,
-      width: (width - GAP) / num,
-    }
-  }, [width])
-  // console.log(rowNum)
-  const list = useMemo(() => {
-    const list = [...currentList]
-    let whiteItemNum = list.length % rowInfo.num
-    if (whiteItemNum > 0) whiteItemNum = rowInfo.num - whiteItemNum
-    for (let i = 0; i < whiteItemNum; i++) {
-      list.push({
-        id: `white__${i}`,
-        play_count: '',
-        author: '',
-        name: '',
-        img: '',
-        desc: '',
-        // @ts-expect-error
-        source: '',
-      })
-    }
-    return list
-  }, [currentList, rowInfo])
-  // console.log(listInfo.list.map((item) => item.id))
-
   return (
     <View style={styles.container} onLayout={onLayout}>
       {width == 0 ? null : (
         <FlatList
-          key={String(rowInfo.num)}
           ref={flatListRef}
           style={styles.list}
           columnWrapperStyle={{ justifyContent: 'space-evenly' }}
@@ -157,15 +145,11 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
           data={list}
           maxToRenderPerBatch={4}
           onScrollBeginDrag={Keyboard.dismiss}
-          // updateCellsBatchingPeriod={80}
+          scrollEventThrottle={100}
           windowSize={8}
           removeClippedSubviews={true}
-          // initialNumToRender={12}
           renderItem={renderItem}
           keyExtractor={getkey}
-          // getItemLayout={getItemLayout}
-          // onRefresh={onRefresh}
-          // refreshing={refreshing}
           onEndReachedThreshold={0.6}
           onEndReached={handleLoadMore}
           refreshControl={refreshControl}

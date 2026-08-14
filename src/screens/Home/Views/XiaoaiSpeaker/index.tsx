@@ -22,6 +22,8 @@ import Clipboard from '@react-native-clipboard/clipboard'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Image from '@/components/common/Image'
 import Slider from '@/components/common/Slider'
+import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
+import playerState from '@/store/player/state'
 import {
   fetchXiaomiDevices,
   stopXiaomiSpeaker,
@@ -93,6 +95,7 @@ const XiaoaiSpeakerView = memo(() => {
 
   const [updateTick, setUpdateTick] = useState(0)
   const flatListRef = useRef<FlatList>(null)
+  const musicAddModalRef = useRef<MusicAddModalType>(null)
   const SONG_ITEM_HEIGHT = 56
   const [detailLogs, setDetailLogs] = useState<ServiceLogEntry[]>([])
 
@@ -287,6 +290,17 @@ const XiaoaiSpeakerView = memo(() => {
     } finally {
       setBusy(false)
     }
+  }, [])
+
+  const handleAddToPlaylist = useCallback(() => {
+    const current = playlistService.getCurrent()
+    if (!current) return
+    const musicInfo = current.song.musicInfo
+    musicAddModalRef.current?.show({
+      musicInfo,
+      isMove: false,
+      listId: musicInfo.id,
+    })
   }, [])
 
   const handleCycleMode = useCallback(() => {
@@ -581,6 +595,9 @@ const XiaoaiSpeakerView = memo(() => {
             <TouchableOpacity style={styles.playerCtrlBtn} onPress={handleNext} disabled={busy || !hasPlaylist} activeOpacity={0.5}>
               <Icon name="nextMusic" color={theme['c-button-font']} size={24} />
             </TouchableOpacity>
+            <TouchableOpacity style={styles.playerCtrlBtn} onPress={handleAddToPlaylist} activeOpacity={0.5}>
+              <Icon name="add-music" color={theme['c-button-font']} size={24} />
+            </TouchableOpacity>
           </View>
           <View style={styles.volumeRow}>
             <TouchableOpacity onPress={() => handleVolume(-1)} style={styles.volBtn} activeOpacity={0.5}>
@@ -628,6 +645,7 @@ const XiaoaiSpeakerView = memo(() => {
       </View>
 
       <View style={{ height: 40 }} />
+      <MusicAddModal ref={musicAddModalRef} />
     </View>
   )
 

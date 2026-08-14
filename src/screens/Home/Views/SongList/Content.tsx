@@ -4,7 +4,11 @@ import { StyleSheet, View, BackHandler } from 'react-native'
 import { consumePendingAction } from '@/core/pendingAction'
 
 import HeaderBar, { type HeaderBarProps, type HeaderBarType } from './HeaderBar'
-import songlistState, { type InitState, type SortInfo, type ListInfoItem } from '@/store/songlist/state'
+import songlistState, {
+  type InitState,
+  type SortInfo,
+  type ListInfoItem,
+} from '@/store/songlist/state'
 import List, { type ListType } from './List'
 import SonglistDetail from '../../../SonglistDetail'
 import commonState from '@/store/common/state'
@@ -12,7 +16,7 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { useWySubscribedPlaylists } from '@/store/user/hook'
-import MusicInfoOnline = LX.Music.MusicInfoOnline;
+import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 interface SonglistInfo {
   source: InitState['sources'][number]
@@ -32,26 +36,30 @@ export default () => {
   const subscribedPlaylists = useWySubscribedPlaylists()
 
   const loadList = useCallback(() => {
-    listRef.current?.loadList(songlistInfo.current.source, songlistInfo.current.sortId, songlistInfo.current.tagId)
+    listRef.current?.loadList(
+      songlistInfo.current.source,
+      songlistInfo.current.sortId,
+      songlistInfo.current.tagId
+    )
   }, [])
 
   useEffect(() => {
     const onBackPress = () => {
       if (selectedListRef.current) {
         if (commonState.componentIds.length > 1) {
-          return false;
+          return false
         }
 
-        setSelectedList(null);
-        return true;
+        setSelectedList(null)
+        return true
       }
 
-      return false;
-    };
+      return false
+    }
 
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
-    return () => subscription.remove();
-  }, []);
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
+    return () => subscription.remove()
+  }, [])
 
   useEffect(() => {
     void getSongListSetting().then((info) => {
@@ -64,21 +72,13 @@ export default () => {
   }, [loadList, headerKey])
 
   useEffect(() => {
-    if (!selectedList) {
-      setHeaderKey(Date.now())
-      loadList()
-    }
-  }, [selectedList, loadList])
-
-
-  useEffect(() => {
     const handleJumpPosition = () => {
       let listId = playerState.playMusicInfo.listId
       if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
       if (!listId || !listId.includes('__')) return
 
       const playlistId = listId.split('__')[1]
-      if (subscribedPlaylists.some(p => String(p.id) === playlistId)) return
+      if (subscribedPlaylists.some((p) => String(p.id) === playlistId)) return
 
       const [source, id] = listId.split('__')
       const targetListInfo: ListInfoItem = {
@@ -89,9 +89,10 @@ export default () => {
         play_count: '',
       }
 
-      const musicInfo = 'progress' in playerState.playMusicInfo.musicInfo
-        ? playerState.playMusicInfo.musicInfo.metadata.musicInfo
-        : playerState.playMusicInfo.musicInfo
+      const musicInfo =
+        'progress' in playerState.playMusicInfo.musicInfo
+          ? playerState.playMusicInfo.musicInfo.metadata.musicInfo
+          : playerState.playMusicInfo.musicInfo
       if (musicInfo) setScrollToMusicInfo(musicInfo as MusicInfoOnline)
       setSelectedList(targetListInfo)
     }
@@ -104,13 +105,13 @@ export default () => {
   const handleSortChange: HeaderBarProps['onSortChange'] = (id) => {
     songlistInfo.current.sortId = id
     void saveSongListSetting({ sortId: id })
-    listRef.current?.loadList(songlistInfo.current.source, id, songlistInfo.current.tagId)
+    listRef.current?.loadList(songlistInfo.current.source, id, songlistInfo.current.tagId, true)
   }
 
   const handleTagChange: HeaderBarProps['onTagChange'] = (name, id) => {
     songlistInfo.current.tagId = id
     void saveSongListSetting({ tagName: name, tagId: id })
-    listRef.current?.loadList(songlistInfo.current.source, songlistInfo.current.sortId, id)
+    listRef.current?.loadList(songlistInfo.current.source, songlistInfo.current.sortId, id, true)
   }
 
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
@@ -129,7 +130,7 @@ export default () => {
       '',
       songlistInfo.current.tagId
     )
-    listRef.current?.loadList(source, songlistInfo.current.sortId, songlistInfo.current.tagId)
+    listRef.current?.loadList(source, songlistInfo.current.sortId, songlistInfo.current.tagId, true)
   }
 
   const handleOpenDetail = useCallback((item: ListInfoItem) => {
@@ -162,21 +163,29 @@ export default () => {
     }
   }, [])
 
-  if (selectedList) {
-    return <SonglistDetail info={selectedList} onBack={handleBack} initialScrollToInfo={scrollToMusicInfo} />
-  }
-
   return (
     <View style={styles.container}>
-      <HeaderBar
-        key={headerKey}
-        ref={headerBarRef}
-        onSortChange={handleSortChange}
-        onTagChange={handleTagChange}
-        onSourceChange={handleSourceChange}
-        onOpenDetail={handleOpenDetail}
-      />
-      <List ref={listRef} onOpenDetail={handleOpenDetail} />
+      <View
+        pointerEvents={selectedList ? 'none' : 'auto'}
+        style={[styles.listContent, selectedList ? styles.hidden : null]}
+      >
+        <HeaderBar
+          key={headerKey}
+          ref={headerBarRef}
+          onSortChange={handleSortChange}
+          onTagChange={handleTagChange}
+          onSourceChange={handleSourceChange}
+          onOpenDetail={handleOpenDetail}
+        />
+        <List ref={listRef} onOpenDetail={handleOpenDetail} />
+      </View>
+      {selectedList ? (
+        <SonglistDetail
+          info={selectedList}
+          onBack={handleBack}
+          initialScrollToInfo={scrollToMusicInfo}
+        />
+      ) : null}
     </View>
   )
 }
@@ -185,5 +194,16 @@ const styles = StyleSheet.create({
   container: {
     position: 'relative',
     flex: 1,
+  },
+  listContent: {
+    flex: 1,
+  },
+  hidden: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    opacity: 0,
   },
 })
