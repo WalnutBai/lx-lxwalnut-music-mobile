@@ -31,7 +31,12 @@ export const init = async () => {
  * @param lyric lyric str
  * @param translation lyric translation
  */
-const handleSetLyric = async (lyric: string, translation = '', romalrc = '', wordLyric?: string) => {
+const handleSetLyric = async (
+  lyric: string,
+  translation = '',
+  romalrc = '',
+  wordLyric?: string
+) => {
   lrcSetLyric(lyric, translation, romalrc, wordLyric)
   await setDesktopLyric(lyric, translation, romalrc, wordLyric)
 }
@@ -105,12 +110,9 @@ export const play = () => {
 export const setLyric = async () => {
   if (!playerState.musicInfo.id) return
   if (playerState.musicInfo.lrc) {
-    let tlrc = ''
-    let rlrc = ''
-    let lxlrc = ''
-    if (playerState.musicInfo.tlrc) tlrc = playerState.musicInfo.tlrc
-    if (playerState.musicInfo.rlrc) rlrc = playerState.musicInfo.rlrc
-    if (playerState.musicInfo.lxlrc) lxlrc = playerState.musicInfo.lxlrc
+    const tlrc = playerState.musicInfo.tlrc ?? ''
+    const rlrc = playerState.musicInfo.rlrc ?? ''
+    const lxlrc = playerState.musicInfo.lxlrc ?? ''
     await handleSetLyric(playerState.musicInfo.lrc, tlrc, rlrc, lxlrc)
   }
 

@@ -11,7 +11,7 @@ import Text from '@/components/common/Text'
 export default memo(() => {
   const theme = useTheme()
   const t = useI18n()
-  const [isSponsorVisible, setIsSponsorVisible] = useState(false)
+  const [isSponsorVisible, setIsSponsorVisible] = useState(true)
   const [sponsorWidth, setSponsorWidth] = useState(0)
   const openHomePage = () => {
     void openUrl('https://github.com/WalnutBai/lx-lxwalnut-music-mobile#readme') 
@@ -48,7 +48,7 @@ export default memo(() => {
           activeOpacity={0.85}
           onPress={() => setIsSponsorVisible((visible) => !visible)}
           accessibilityRole="button"
-          accessibilityLabel={isSponsorVisible ? '隐藏赞助项目图片' : '展开赞助项目图片'}
+          accessibilityLabel={isSponsorVisible ? '隐藏赞助项目图片' : '显示赞助项目图片'}
           accessibilityState={{ expanded: isSponsorVisible }}
         >
           <Text style={styles.sponsorTitle}>赞助项目</Text>

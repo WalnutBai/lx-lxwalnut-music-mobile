@@ -1,45 +1,53 @@
-import RNFetchBlob from 'rn-fetch-blob';
-import { Buffer } from 'buffer';
-import {toMD5, toast, requestStoragePermission} from '@/utils/tools';
-import { getMusicUrl, getLyricInfo } from '@/core/music';
-import { confirmQualityBySize } from '@/core/music/urlValidator';
-import {getFileExtension, getFileExtensionFromUrl} from '@/screens/Home/Views/Mylist/MusicList/download/utils';
-import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool';
-import {writeFile, unlink} from '@/utils/fs';
-import { writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata';
-import settingState from '@/store/setting/state';
-import downloadState from '@/store/download/state';
-import downloadActions from '@/store/download/action';
-import {filterFileName, sizeFormate} from "@/utils";
+import RNFetchBlob from 'rn-fetch-blob'
+import { Buffer } from 'buffer'
+import { toMD5, toast, requestStoragePermission } from '@/utils/tools'
+import { getMusicUrl, getLyricInfo } from '@/core/music'
+import { confirmQualityBySize } from '@/core/music/urlValidator'
+import {
+  getFileExtension,
+  getFileExtensionFromUrl,
+} from '@/screens/Home/Views/Mylist/MusicList/download/utils'
+import { mergeLyrics } from '@/screens/Home/Views/Mylist/MusicList/download/lrcTool'
+import { writeFile, unlink } from '@/utils/fs'
+import { writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
+import settingState from '@/store/setting/state'
+import downloadState from '@/store/download/state'
+import downloadActions from '@/store/download/action'
+import { filterFileName, sizeFormate } from '@/utils'
 import { getPicUrl } from '@/core/music/online'
 import DownloadTask = LX.Download.DownloadTask
 // import wySdk from '@/utils/musicSdk/wy'  // [已注释] 仅网易CK直连下载分支使用，该分支已整体禁用
 import bilibiliSdk from '@/utils/musicSdk/bilibili'
-import { getOneDriveConfig, getOneDriveDownloadFolder, uploadOneDriveFile } from '@/core/oneDrive/drive'
+import {
+  getOneDriveConfig,
+  getOneDriveDownloadFolder,
+  uploadOneDriveFile,
+} from '@/core/oneDrive/drive'
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
-const taskQueue: DownloadTask[] = [];
-const ABSOLUTE_MAX_CONCURRENT_DOWNLOADS = 3;
+const taskQueue: DownloadTask[] = []
+const ABSOLUTE_MAX_CONCURRENT_DOWNLOADS = 3
 const getMaxConcurrentDownloads = () => {
-  const configured = parseInt(String(settingState.setting['download.concurrentCount'] || 1), 10);
-  const valid = isNaN(configured) ? 1 : configured;
-  return Math.min(Math.max(1, valid), ABSOLUTE_MAX_CONCURRENT_DOWNLOADS);
-};
-let activeDownloadCount = 0;
-const activeDownloadTasks = new Map<string, any>();
-const reuploadPaths = new Map<string, string>();
+  const configured = parseInt(String(settingState.setting['download.concurrentCount'] || 1), 10)
+  const valid = isNaN(configured) ? 1 : configured
+  return Math.min(Math.max(1, valid), ABSOLUTE_MAX_CONCURRENT_DOWNLOADS)
+}
+let activeDownloadCount = 0
+const activeDownloadTasks = new Map<string, any>()
+const reuploadPaths = new Map<string, string>()
 const DOWNLOAD_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36',
-};
+  'User-Agent':
+    'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36',
+}
 const WY_MEDIA_HEADERS = {
   'User-Agent': '',
 }
 const getDownloadHeaders = (task: DownloadTask) => {
   return task.musicInfo.source === 'wy' ? WY_MEDIA_HEADERS : DOWNLOAD_HEADERS
 }
-let currentDownloadTask: any | null = null;
-type DownloadTarget = 'local' | 'onedrive' | 'webdav';
+let currentDownloadTask: any | null = null
+type DownloadTarget = 'local' | 'onedrive' | 'webdav'
 
 // 用 RN 内置 fetch 下载封面到本地文件，避免使用 RNFetchBlob 的全局 OkHttp 连接池。
 // 原因：RNFetchBlob 在请求失败时底层 response 未关闭，会污染其全局单例连接池，
@@ -61,241 +69,257 @@ const getTaskAudioFileName = (task: DownloadTask) => {
 }
 
 const runDownloadTask = async (task: DownloadTask) => {
-  console.log(`[DownQueue] 启动任务 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | 音质=${task.quality} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`);
+  console.log(
+    `[DownQueue] 启动任务 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | 音质=${task.quality} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`
+  )
   try {
-    await startDownload(task);
+    await startDownload(task)
   } catch (error: any) {
-    console.error(`[DownQueue] 下载抛异常 | id=${task.id} | 错误=${error?.message || error}`);
-    const currentTask = downloadState.tasks.find(t => t.id === task.id);
+    console.error(`[DownQueue] 下载抛异常 | id=${task.id} | 错误=${error?.message || error}`)
+    const currentTask = downloadState.tasks.find((t) => t.id === task.id)
     if (currentTask && currentTask.status === 'paused') {
-      console.log(`[DownQueue] 任务已被暂停，忽略下载错误 | id=${task.id}`);
+      console.log(`[DownQueue] 任务已被暂停，忽略下载错误 | id=${task.id}`)
     } else {
-      downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message });
+      downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message })
     }
   } finally {
-    activeDownloadCount--;
-    console.log(`[DownQueue] 任务结束 | id=${task.id} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`);
-    processQueue();
+    activeDownloadCount--
+    console.log(
+      `[DownQueue] 任务结束 | id=${task.id} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`
+    )
+    processQueue()
   }
-};
+}
 
 // 并发调度：在不超过最大并发数的前提下，尽可能从队列启动任务。
 // 单任务串行时代由 isProcessing 标志控制，现在改为活动任务计数池。
 const processQueue = () => {
-  const max = getMaxConcurrentDownloads();
-  console.log(`[DownQueue] processQueue 触发 | active=${activeDownloadCount} | 队列长度=${taskQueue.length} | 最大并发=${max}`);
+  const max = getMaxConcurrentDownloads()
+  console.log(
+    `[DownQueue] processQueue 触发 | active=${activeDownloadCount} | 队列长度=${taskQueue.length} | 最大并发=${max}`
+  )
   while (activeDownloadCount < max && taskQueue.length > 0) {
-    const task = taskQueue.shift();
-    if (!task) break;
-    activeDownloadCount++;
-    void runDownloadTask(task);
+    const task = taskQueue.shift()
+    if (!task) break
+    activeDownloadCount++
+    void runDownloadTask(task)
   }
   if (activeDownloadCount >= max && taskQueue.length > 0) {
-    console.log(`[DownQueue] 已达最大并发(${max})，剩余 ${taskQueue.length} 个任务排队中`);
+    console.log(`[DownQueue] 已达最大并发(${max})，剩余 ${taskQueue.length} 个任务排队中`)
   }
-};
+}
 
 const startDownload = async (task: DownloadTask) => {
-  console.log(`[DownQueue] startDownload 进入 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | isForceCookie=${task.isForceCookie}`);
+  console.log(
+    `[DownQueue] startDownload 进入 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | isForceCookie=${task.isForceCookie}`
+  )
 
   // 如果用户已经暂停了该任务（例如在等待队列中刚被取出、或 reupload 任务被暂停），直接退出
-  const initialTask = downloadState.tasks.find(t => t.id === task.id);
+  const initialTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!initialTask || initialTask.status === 'paused') {
-    console.log(`[DownQueue] 任务已被暂停，跳过 startDownload | id=${task.id}`);
-    return;
+    console.log(`[DownQueue] 任务已被暂停，跳过 startDownload | id=${task.id}`)
+    return
   }
 
-  downloadActions.updateTask(task.id, { status: 'downloading' });
+  downloadActions.updateTask(task.id, { status: 'downloading' })
 
-  const target = getTaskTarget(task);
-  const isRemote = target !== 'local';
-  const cacheDir = RNFetchBlob.fs.dirs.CacheDir;
-  const localDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music');
-  const downloadDir = isRemote ? cacheDir : localDir;
+  const target = getTaskTarget(task)
+  const isRemote = target !== 'local'
+  const cacheDir = RNFetchBlob.fs.dirs.CacheDir
+  const localDir =
+    settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
+  const downloadDir = isRemote ? cacheDir : localDir
   if (target === 'onedrive') {
-    await getValidOneDriveAuth();
+    await getValidOneDriveAuth()
   } else if (target === 'webdav') {
     if (!isWebDavConfigured()) {
-      toast('WebDAV 未配置，请在设置中填写 WebDAV 地址、用户名和密码', 'long');
-      removeTask(task.id);
-      return;
+      toast('WebDAV 未配置，请在设置中填写 WebDAV 地址、用户名和密码', 'long')
+      removeTask(task.id)
+      return
     }
   }
 
-  let url: string = '';
-  let headers: any = getDownloadHeaders(task);
+  let url: string = ''
+  let headers: any = getDownloadHeaders(task)
   if (!reuploadPaths.has(task.id)) {
-  // [已注释] 网易 Cookie 直连下载分支：CK 全部为 bug、完全不可用，整体禁用。
-  // 原逻辑：task.isForceCookie 时绕过自定义API、直接走 wySdk.cookie.getMusicUrl（用户填的网易 CK），
-  // 非会员 CK 在批量/单点下载 VIP 歌曲时会被 api-cookie.js 拒绝而报错。
-  // 现统一走下方「自定义API」逻辑（与播放一致，优先自定义API）。
-  // if (task.isForceCookie && task.musicInfo.source === 'wy') {
-  //   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
-  //   console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
-  //   try {
-  //     const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
-  //     if (!result.url) throw new Error('Cookie 未能获取到URL');
-  //     if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
-  //       throw new Error(`请求的音质 ${task.quality} 不可用`);
-  //     }
-  //     url = result.url;
-  //   } catch (error: any) {
-  //     toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short');
-  //     removeTask(task.id);
-  //     return;
-  //   }
-  // } else {
+    // [已注释] 网易 Cookie 直连下载分支：CK 全部为 bug、完全不可用，整体禁用。
+    // 原逻辑：task.isForceCookie 时绕过自定义API、直接走 wySdk.cookie.getMusicUrl（用户填的网易 CK），
+    // 非会员 CK 在批量/单点下载 VIP 歌曲时会被 api-cookie.js 拒绝而报错。
+    // 现统一走下方「自定义API」逻辑（与播放一致，优先自定义API）。
+    // if (task.isForceCookie && task.musicInfo.source === 'wy') {
+    //   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
+    //   console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
+    //   try {
+    //     const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
+    //     if (!result.url) throw new Error('Cookie 未能获取到URL');
+    //     if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
+    //       throw new Error(`请求的音质 ${task.quality} 不可用`);
+    //     }
+    //     url = result.url;
+    //   } catch (error: any) {
+    //     toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short');
+    //     removeTask(task.id);
+    //     return;
+    //   }
+    // } else {
     if (task.musicInfo.source === 'bilibili') {
-      console.log(`[Download] 处理 bilibili 源`);
+      console.log(`[Download] 处理 bilibili 源`)
       try {
-        const result = await bilibiliSdk.getMusicUrl(task.musicInfo, task.quality).promise;
-        url = result.url;
+        const result = await bilibiliSdk.getMusicUrl(task.musicInfo, task.quality).promise
+        url = result.url
         if (result.headers) {
-          headers = result.headers;
-          console.log(`[Download] 使用 bilibili 自定义 headers`);
+          headers = result.headers
+          console.log(`[Download] 使用 bilibili 自定义 headers`)
         }
       } catch (error: any) {
-        toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short');
-        removeTask(task.id);
-        return;
+        toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short')
+        removeTask(task.id)
+        return
       }
     } else {
-      url = await getMusicUrl({ musicInfo: task.musicInfo, quality: task.quality, isRefresh: true });
+      url = await getMusicUrl({ musicInfo: task.musicInfo, quality: task.quality, isRefresh: true })
     }
-  // }
+    // }
   }
 
-  const isBilibiliSource = task.musicInfo.source === 'bilibili';
-  let finalFilePath = task.filePath;
+  const isBilibiliSource = task.musicInfo.source === 'bilibili'
+  let finalFilePath = task.filePath
 
-  console.log(`[DownQueue] startDownload 取得URL | id=${task.id} | url是否有效=${!!url} | url=${url ? url : '(空)'}`);
+  console.log(
+    `[DownQueue] startDownload 取得URL | id=${task.id} | url是否有效=${!!url} | url=${url ? url : '(空)'}`
+  )
 
   // 获取 URL 阶段可能被用户暂停；如果状态已变，则不再继续下载
-  const currentTask = downloadState.tasks.find(t => t.id === task.id);
+  const currentTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!currentTask || currentTask.status === 'paused') {
-    console.log(`[DownQueue] 任务在获取 URL 阶段被暂停，终止下载 | id=${task.id}`);
-    return;
+    console.log(`[DownQueue] 任务在获取 URL 阶段被暂停，终止下载 | id=${task.id}`)
+    return
   }
 
-  const urlExtension = getFileExtensionFromUrl(url);
-  const taskExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase();
+  const urlExtension = getFileExtensionFromUrl(url)
+  const taskExt = task.filePath.substring(task.filePath.lastIndexOf('.') + 1).toLowerCase()
 
-  let downloadFilePath = task.filePath;
+  let downloadFilePath = task.filePath
   if (isBilibiliSource && urlExtension) {
-    downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`;
-    console.log(`[Download] Bilibili 源使用临时路径下载: ${downloadFilePath}`);
+    downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
+    console.log(`[Download] Bilibili 源使用临时路径下载: ${downloadFilePath}`)
   } else if (urlExtension && urlExtension !== taskExt) {
-    downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`;
-    finalFilePath = `${downloadDir}/${task.fileName}.${urlExtension}`;
-    console.log(`[Download] URL 扩展名(${urlExtension})与任务扩展名(${taskExt})不一致，使用真实扩展名下载: ${downloadFilePath} -> ${finalFilePath}`);
+    downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
+    finalFilePath = `${downloadDir}/${task.fileName}.${urlExtension}`
+    console.log(
+      `[Download] URL 扩展名(${urlExtension})与任务扩展名(${taskExt})不一致，使用真实扩展名下载: ${downloadFilePath} -> ${finalFilePath}`
+    )
   }
 
   if (target === 'local') await requestStoragePermission()
 
   if (!task.isForceCookie) {
-    toast(`${task.fileName} 正在下载...`, 'short');
+    toast(`${task.fileName} 正在下载...`, 'short')
   }
-  let lastWritten = 0;
-  let lastTime = Date.now();
-  let downloadTotal = 0;
-  let downloadedFilePath: string;
+  let lastWritten = 0
+  let lastTime = Date.now()
+  let downloadTotal = 0
+  let downloadedFilePath: string
   try {
     if (reuploadPaths.has(task.id)) {
       // 重新上传：跳过下载，直接复用已下载好的本地文件
-      downloadedFilePath = reuploadPaths.get(task.id)!;
-      reuploadPaths.delete(task.id);
-      finalFilePath = downloadedFilePath; // 避免后续重命名把缓存文件移走
-      console.log('[Reupload] 复用已下载文件，跳过下载:', downloadedFilePath);
+      downloadedFilePath = reuploadPaths.get(task.id)!
+      reuploadPaths.delete(task.id)
+      finalFilePath = downloadedFilePath // 避免后续重命名把缓存文件移走
+      console.log('[Reupload] 复用已下载文件，跳过下载:', downloadedFilePath)
     } else {
-    const downloadTask = RNFetchBlob.config({
-      path: downloadFilePath,
-      fileCache: true,
-    }).fetch('GET', url, headers);
+      const downloadTask = RNFetchBlob.config({
+        path: downloadFilePath,
+        fileCache: true,
+      }).fetch('GET', url, headers)
 
-    currentDownloadTask = downloadTask;
-    activeDownloadTasks.set(task.id, downloadTask);
-    downloadTask.progress({ interval: 500 }, (written, total) => {
-      // 用户暂停后，忽略仍可能残留的进度回调，避免进度条在暂停后还继续跑
-      const currentProgressTask = downloadState.tasks.find(t => t.id === task.id);
-      if (!currentProgressTask || currentProgressTask.status !== 'downloading') {
-        console.log(`[DownQueue] 任务已暂停/不存在，忽略进度回调 | id=${task.id}`);
-        return;
-      }
+      currentDownloadTask = downloadTask
+      activeDownloadTasks.set(task.id, downloadTask)
+      downloadTask.progress({ interval: 500 }, (written, total) => {
+        // 用户暂停后，忽略仍可能残留的进度回调，避免进度条在暂停后还继续跑
+        const currentProgressTask = downloadState.tasks.find((t) => t.id === task.id)
+        if (!currentProgressTask || currentProgressTask.status !== 'downloading') {
+          console.log(`[DownQueue] 任务已暂停/不存在，忽略进度回调 | id=${task.id}`)
+          return
+        }
 
-      const now = Date.now();
-      const deltaTime = now - lastTime;
-      if (deltaTime === 0) return;
+        const now = Date.now()
+        const deltaTime = now - lastTime
+        if (deltaTime === 0) return
 
-      const deltaBytes = written - lastWritten;
-      const speed = deltaBytes / (deltaTime / 1000);
+        const deltaBytes = written - lastWritten
+        const speed = deltaBytes / (deltaTime / 1000)
 
-      lastWritten = written;
-      lastTime = now;
-      const percent = total > 0 ? written / total : 0;
-      if (total > 0) downloadTotal = total;
-      downloadActions.updateTask(task.id, {
-        progress: {
-          ...task.progress,
-          percent,
-          downloaded: written,
-          total,
-          speed: `${sizeFormate(speed)}/s`,
-        },
-      });
-    });
+        lastWritten = written
+        lastTime = now
+        const percent = total > 0 ? written / total : 0
+        if (total > 0) downloadTotal = total
+        downloadActions.updateTask(task.id, {
+          progress: {
+            ...task.progress,
+            percent,
+            downloaded: written,
+            total,
+            speed: `${sizeFormate(speed)}/s`,
+          },
+        })
+      })
 
-    const res = await downloadTask;
-    downloadedFilePath = res.path();
-    console.log('下载完成:', downloadedFilePath);
-    // 记下本地已下载路径，便于上传失败后可「重新上传」而不必重新下载
-    downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath });
+      const res = await downloadTask
+      downloadedFilePath = res.path()
+      console.log('下载完成:', downloadedFilePath)
+      // 记下本地已下载路径，便于上传失败后可「重新上传」而不必重新下载
+      downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath })
     }
 
     if (finalFilePath !== downloadedFilePath) {
       try {
-        await RNFetchBlob.fs.mv(downloadedFilePath, finalFilePath);
-        downloadedFilePath = finalFilePath;
-        console.log(`[Download] 重命名为最终路径: ${downloadedFilePath}`);
+        await RNFetchBlob.fs.mv(downloadedFilePath, finalFilePath)
+        downloadedFilePath = finalFilePath
+        console.log(`[Download] 重命名为最终路径: ${downloadedFilePath}`)
       } catch (renameError) {
-        console.warn('[Download] 重命名失败:', renameError);
+        console.warn('[Download] 重命名失败:', renameError)
       }
     }
 
     // 只在完整下载大小唯一命中元数据档位时，才确认真实音质。
     // 不得把最接近的档位当作真实结果。
-    const qualitySizes = (task.musicInfo as any).meta?._qualitys;
+    const qualitySizes = (task.musicInfo as any).meta?._qualitys
     if (qualitySizes && downloadTotal > 0) {
-      const actualSizeMB = downloadTotal / (1024 * 1024);
+      const actualSizeMB = downloadTotal / (1024 * 1024)
       const matched = confirmQualityBySize(
         actualSizeMB,
         qualitySizes as Record<string, { size: string | null }>,
-        (message) => console.log(`[下载音质验证] ${message}`),
-      );
+        (message) => console.log(`[下载音质验证] ${message}`)
+      )
       if (matched && matched !== task.quality) {
-        downloadActions.updateTask(task.id, { quality: matched as LX.Quality });
+        downloadActions.updateTask(task.id, { quality: matched as LX.Quality })
       }
     }
-    
+
     if (!isBilibiliSource) {
-      await handleMetadata(task, downloadedFilePath);
+      await handleMetadata(task, downloadedFilePath)
     } else {
-      console.log('[Download] Bilibili 源跳过元数据处理');
-      downloadActions.updateTask(task.id, { metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' } });
+      console.log('[Download] Bilibili 源跳过元数据处理')
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
+      })
     }
 
     if (getTaskTarget(task) === 'onedrive') {
-      const config = await getOneDriveConfig();
-      const downloadFolder = getOneDriveDownloadFolder(config);
-      const uploadFileName = getTaskAudioFileName(task);
-      const lyricPath = downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc';
+      const config = await getOneDriveConfig()
+      const downloadFolder = getOneDriveDownloadFolder(config)
+      const uploadFileName = getTaskAudioFileName(task)
+      const lyricPath =
+        downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc'
       try {
-        toast(`${uploadFileName} 正在上传到 OneDrive...`, 'short');
+        toast(`${uploadFileName} 正在上传到 OneDrive...`, 'short')
         const result = await uploadOneDriveFile({
           localPath: downloadedFilePath,
           fileName: uploadFileName,
           folder: downloadFolder,
           onProgress(uploaded, total) {
-            const percent = total > 0 ? uploaded / total : 0;
+            const percent = total > 0 ? uploaded / total : 0
             downloadActions.updateTask(task.id, {
               progress: {
                 ...task.progress,
@@ -304,16 +328,19 @@ const startDownload = async (task: DownloadTask) => {
                 total,
                 speed: 'OneDrive',
               },
-            });
+            })
           },
-        });
+        })
 
-        if (settingState.setting['download.writeLyric'] && await RNFetchBlob.fs.exists(lyricPath)) {
+        if (
+          settingState.setting['download.writeLyric'] &&
+          (await RNFetchBlob.fs.exists(lyricPath))
+        ) {
           await uploadOneDriveFile({
             localPath: lyricPath,
             fileName: `${task.fileName}.lrc`,
             folder: downloadFolder,
-          });
+          })
         }
 
         downloadActions.updateTask(task.id, {
@@ -325,31 +352,32 @@ const startDownload = async (task: DownloadTask) => {
             percent: 1,
             total: result.item.size ?? task.progress.total,
           },
-        });
-        await unlink(downloadedFilePath).catch(() => {});
-        await unlink(lyricPath).catch(() => {});
-        toast(`${uploadFileName} 已上传到 OneDrive!`, 'short');
-        return;
+        })
+        await unlink(downloadedFilePath).catch(() => {})
+        await unlink(lyricPath).catch(() => {})
+        toast(`${uploadFileName} 已上传到 OneDrive!`, 'short')
+        return
       } catch (uploadError: any) {
-        console.error('[Download] OneDrive 上传失败:', uploadError);
+        console.error('[Download] OneDrive 上传失败:', uploadError)
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
-        });
-        toast(`OneDrive 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long');
+        })
+        toast(`OneDrive 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
         // 上传失败不删本地缓存，保留文件以便「重新上传」
-        return;
+        return
       }
     } else if (getTaskTarget(task) === 'webdav') {
-      const uploadFileName = getTaskAudioFileName(task);
-      const lyricPath = downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc';
+      const uploadFileName = getTaskAudioFileName(task)
+      const lyricPath =
+        downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc'
       try {
-        toast(`${uploadFileName} 正在上传到 WebDAV...`, 'short');
+        toast(`${uploadFileName} 正在上传到 WebDAV...`, 'short')
         const result = await uploadWebDavFile({
           localPath: downloadedFilePath,
           fileName: uploadFileName,
           onProgress(uploaded, total) {
-            const percent = total > 0 ? uploaded / total : 0;
+            const percent = total > 0 ? uploaded / total : 0
             downloadActions.updateTask(task.id, {
               progress: {
                 ...task.progress,
@@ -358,19 +386,25 @@ const startDownload = async (task: DownloadTask) => {
                 total,
                 speed: 'WebDAV',
               },
-            });
+            })
           },
-        });
+        })
 
-        if (settingState.setting['download.writeLyric'] && await RNFetchBlob.fs.exists(lyricPath)) {
+        if (
+          settingState.setting['download.writeLyric'] &&
+          (await RNFetchBlob.fs.exists(lyricPath))
+        ) {
           try {
             await uploadWebDavFile({
               localPath: lyricPath,
               fileName: `${task.fileName}.lrc`,
-            });
+            })
           } catch (lyricError: any) {
             // 音频已上传成功，歌词失败不应回滚整个任务，否则会在服务器上留下孤儿音频
-            toast(`歌词上传失败（音频已上传）: ${lyricError.message ?? String(lyricError)}`, 'short');
+            toast(
+              `歌词上传失败（音频已上传）: ${lyricError.message ?? String(lyricError)}`,
+              'short'
+            )
           }
         }
 
@@ -383,335 +417,399 @@ const startDownload = async (task: DownloadTask) => {
             percent: 1,
             total: task.progress.total,
           },
-        });
-        await unlink(downloadedFilePath).catch(() => {});
-        await unlink(lyricPath).catch(() => {});
-        toast(`${uploadFileName} 已上传到 WebDAV!`, 'short');
-        return;
+        })
+        await unlink(downloadedFilePath).catch(() => {})
+        await unlink(lyricPath).catch(() => {})
+        toast(`${uploadFileName} 已上传到 WebDAV!`, 'short')
+        return
       } catch (uploadError: any) {
-        console.error('[Download] WebDAV 上传失败:', uploadError);
+        console.error('[Download] WebDAV 上传失败:', uploadError)
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
-        });
-        toast(`WebDAV 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long');
+        })
+        toast(`WebDAV 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
         // 上传失败不删本地缓存，保留文件以便「重新上传」
-        return;
+        return
       }
     }
 
     try {
-      await RNFetchBlob.fs.scanFile([{ path: downloadedFilePath }]);
-      console.log(`[Download Manager] Media scan requested for: ${downloadedFilePath}`);
+      await RNFetchBlob.fs.scanFile([{ path: downloadedFilePath }])
+      console.log(`[Download Manager] Media scan requested for: ${downloadedFilePath}`)
     } catch (scanError) {
-      console.error(`[Download Manager] Failed to request media scan for ${downloadedFilePath}:`, scanError);
+      console.error(
+        `[Download Manager] Failed to request media scan for ${downloadedFilePath}:`,
+        scanError
+      )
     }
-    downloadActions.updateTask(task.id, { status: 'completed', progress: { ...task.progress, percent: 1 }, filePath: downloadedFilePath });
+    downloadActions.updateTask(task.id, {
+      status: 'completed',
+      progress: { ...task.progress, percent: 1 },
+      filePath: downloadedFilePath,
+    })
 
     if (!task.isForceCookie) {
-      toast(`${task.fileName} 下载完成!`, 'short');
+      toast(`${task.fileName} 下载完成!`, 'short')
     }
   } finally {
-    activeDownloadTasks.delete(task.id);
-    currentDownloadTask = null;
+    activeDownloadTasks.delete(task.id)
+    currentDownloadTask = null
   }
-};
+}
 
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
-  console.log('开始处理元数据:', filePath);
-  
-  const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase();
-  console.log(`[Metadata] 文件格式: ${fileExt}`);
-  
+  console.log('开始处理元数据:', filePath)
+
+  const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
+  console.log(`[Metadata] 文件格式: ${fileExt}`)
+
   if (settingState.setting['download.writeMetadata']) {
     try {
-      const title = settingState.setting['download.writeAlias'] && task.musicInfo.alias
-        ? `${task.musicInfo.name} (${task.musicInfo.alias})`
-        : task.musicInfo.name;
+      const title =
+        settingState.setting['download.writeAlias'] && task.musicInfo.alias
+          ? `${task.musicInfo.name} (${task.musicInfo.alias})`
+          : task.musicInfo.name
 
-      await writeMetadata(filePath, {
-        name: title,
-        singer: task.musicInfo.singer,
-        albumName: task.musicInfo.meta.albumName,
-      }, true);
-      downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, tags: 'success' } });
+      await writeMetadata(
+        filePath,
+        {
+          name: title,
+          singer: task.musicInfo.singer,
+          albumName: task.musicInfo.meta.albumName,
+        },
+        true
+      )
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { ...task.metadataStatus, tags: 'success' },
+      })
     } catch (e: any) {
-      console.error('[Metadata] 标签信息写入失败:', e?.message || e);
-      toast('标签信息写入失败', 'short');
-      downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, tags: 'fail' } });
+      console.error('[Metadata] 标签信息写入失败:', e?.message || e)
+      toast('标签信息写入失败', 'short')
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { ...task.metadataStatus, tags: 'fail' },
+      })
     }
   }
 
-  const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
+  const downloadDir =
+    settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
   if (settingState.setting['download.writePicture']) {
     let coverTempPath: string | null = null
     try {
-      const picUrl = await getPicUrl({ musicInfo: task.musicInfo });
+      const picUrl = await getPicUrl({ musicInfo: task.musicInfo })
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
       coverTempPath = `${downloadDir}/temp.${extension}`
-      console.log(`[Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`);
-      await downloadCoverToFile(picUrl, coverTempPath);
-      console.log(`[Metadata] 封面下载完成，开始写入到音频文件`);
-      await writePic(filePath, coverTempPath);
-      await unlink(coverTempPath);
-      console.log(`[Metadata] 封面写入完成`);
-      downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, cover: 'success' } });
+      console.log(`[Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`)
+      await downloadCoverToFile(picUrl, coverTempPath)
+      console.log(`[Metadata] 封面下载完成，开始写入到音频文件`)
+      await writePic(filePath, coverTempPath)
+      await unlink(coverTempPath)
+      console.log(`[Metadata] 封面写入完成`)
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { ...task.metadataStatus, cover: 'success' },
+      })
     } catch (e: any) {
-      console.error('[Metadata] 封面写入失败:', e?.message || e);
-      toast('封面写入失败', 'short');
-      downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, cover: 'fail' } });
+      console.error('[Metadata] 封面写入失败:', e?.message || e)
+      toast('封面写入失败', 'short')
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { ...task.metadataStatus, cover: 'fail' },
+      })
       // 失败时清理可能残留的临时封面文件，避免污染下载目录
-      if (coverTempPath) { try { await unlink(coverTempPath); } catch { /* ignore */ } }
+      if (coverTempPath) {
+        try {
+          await unlink(coverTempPath)
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }
 
-  if (settingState.setting['download.writeLyric'] || settingState.setting['download.writeEmbedLyric']) {
+  if (
+    settingState.setting['download.writeLyric'] ||
+    settingState.setting['download.writeEmbedLyric']
+  ) {
     try {
-      const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline });
-      const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'));
-      const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null;
+      const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline })
+      const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'))
+      const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null
 
       if (settingState.setting['download.writeEmbedLyric']) {
-        const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
+        const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (embedLyricContent) {
-          console.log(`[Metadata] 写入嵌入歌词`);
-          await writeLyric(filePath, embedLyricContent);
+          console.log(`[Metadata] 写入嵌入歌词`)
+          await writeLyric(filePath, embedLyricContent)
         }
       }
       if (settingState.setting['download.writeLyric']) {
-        const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
+        const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (finalLyricContent) {
-          const lrcPath = `${baseFilePath}.lrc`;
-          console.log(`[Metadata] 写入歌词文件: ${lrcPath}`);
-          await writeFile(lrcPath, finalLyricContent);
+          const lrcPath = `${baseFilePath}.lrc`
+          console.log(`[Metadata] 写入歌词文件: ${lrcPath}`)
+          await writeFile(lrcPath, finalLyricContent)
         }
       }
-      downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, lyric: 'success' } });
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { ...task.metadataStatus, lyric: 'success' },
+      })
     } catch (e: any) {
-      console.error('[Metadata] 歌词写入失败:', e?.message || e);
-      toast('歌词写入失败', 'short');
-      downloadActions.updateTask(task.id, { metadataStatus: { ...task.metadataStatus, lyric: 'fail' } });
+      console.error('[Metadata] 歌词写入失败:', e?.message || e)
+      toast('歌词写入失败', 'short')
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { ...task.metadataStatus, lyric: 'fail' },
+      })
     }
   }
-};
+}
 
 export const retryMetadata = async (taskId: string) => {
-  const task = downloadState.tasks.find(t => t.id === taskId);
+  const task = downloadState.tasks.find((t) => t.id === taskId)
   if (!task || !task.filePath) {
-    toast('任务或文件不存在，无法重试');
-    return;
+    toast('任务或文件不存在，无法重试')
+    return
   }
 
-  console.log(`[Retry Metadata] 开始重试元数据写入，文件: ${task.filePath}`);
-  toast('正在尝试重新获取元信息...');
-  const filePath = task.filePath;
-  const metadataStatus = { ...task.metadataStatus };
+  console.log(`[Retry Metadata] 开始重试元数据写入，文件: ${task.filePath}`)
+  toast('正在尝试重新获取元信息...')
+  const filePath = task.filePath
+  const metadataStatus = { ...task.metadataStatus }
 
-  const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase();
-  console.log(`[Retry Metadata] 文件格式: ${fileExt}`);
+  const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
+  console.log(`[Retry Metadata] 文件格式: ${fileExt}`)
 
   if (metadataStatus.tags === 'fail' && settingState.setting['download.writeMetadata']) {
     try {
-      const title = settingState.setting['download.writeAlias'] && task.musicInfo.alias
-        ? `${task.musicInfo.name} (${task.musicInfo.alias})`
-        : task.musicInfo.name;
+      const title =
+        settingState.setting['download.writeAlias'] && task.musicInfo.alias
+          ? `${task.musicInfo.name} (${task.musicInfo.alias})`
+          : task.musicInfo.name
 
-      console.log(`[Retry Metadata] 写入标签: title=${title}, singer=${task.musicInfo.singer}`);
-      await writeMetadata(filePath, {
-        name: title,
-        singer: task.musicInfo.singer,
-        albumName: task.musicInfo.meta.albumName,
-      }, true);
-      metadataStatus.tags = 'success';
-      console.log(`[Retry Metadata] 标签写入成功`);
+      console.log(`[Retry Metadata] 写入标签: title=${title}, singer=${task.musicInfo.singer}`)
+      await writeMetadata(
+        filePath,
+        {
+          name: title,
+          singer: task.musicInfo.singer,
+          albumName: task.musicInfo.meta.albumName,
+        },
+        true
+      )
+      metadataStatus.tags = 'success'
+      console.log(`[Retry Metadata] 标签写入成功`)
     } catch (e: any) {
-      console.error(`[Retry Metadata] Write Tags Error for ${task.musicInfo.name}:`, e?.message || e);
-      metadataStatus.tags = 'fail';
+      console.error(
+        `[Retry Metadata] Write Tags Error for ${task.musicInfo.name}:`,
+        e?.message || e
+      )
+      metadataStatus.tags = 'fail'
     }
   }
 
   if (metadataStatus.cover === 'fail' && settingState.setting['download.writePicture']) {
     let coverTempPath: string | null = null
     try {
-      const picUrl = await getPicUrl({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline });
-      const extension = getFileExtensionFromUrl(picUrl) || 'jpg';
-      coverTempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`;
+      const picUrl = await getPicUrl({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline })
+      const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
+      coverTempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`
 
-      console.log(`[Retry Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`);
-      await downloadCoverToFile(picUrl, coverTempPath);
-      console.log(`[Retry Metadata] 封面下载完成，开始写入`);
-      await writePic(filePath, coverTempPath);
-      await unlink(coverTempPath);
-      metadataStatus.cover = 'success';
-      console.log(`[Retry Metadata] 封面写入成功`);
+      console.log(`[Retry Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`)
+      await downloadCoverToFile(picUrl, coverTempPath)
+      console.log(`[Retry Metadata] 封面下载完成，开始写入`)
+      await writePic(filePath, coverTempPath)
+      await unlink(coverTempPath)
+      metadataStatus.cover = 'success'
+      console.log(`[Retry Metadata] 封面写入成功`)
     } catch (e: any) {
-      console.error(`[Retry Metadata] Write Cover Error for ${task.musicInfo.name}:`, e?.message || e);
-      metadataStatus.cover = 'fail';
-      if (coverTempPath) { try { await unlink(coverTempPath); } catch { /* ignore */ } }
+      console.error(
+        `[Retry Metadata] Write Cover Error for ${task.musicInfo.name}:`,
+        e?.message || e
+      )
+      metadataStatus.cover = 'fail'
+      if (coverTempPath) {
+        try {
+          await unlink(coverTempPath)
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }
 
-  if (metadataStatus.lyric === 'fail' && (settingState.setting['download.writeLyric'] || settingState.setting['download.writeEmbedLyric'])) {
+  if (
+    metadataStatus.lyric === 'fail' &&
+    (settingState.setting['download.writeLyric'] ||
+      settingState.setting['download.writeEmbedLyric'])
+  ) {
     try {
-      const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline });
-      const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'));
-      const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null;
+      const lyrics = await getLyricInfo({ musicInfo: task.musicInfo as LX.Music.MusicInfoOnline })
+      const baseFilePath = filePath.substring(0, filePath.lastIndexOf('.'))
+      const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null
 
       if (settingState.setting['download.writeEmbedLyric']) {
-        const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
+        const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (embedLyricContent) {
-          console.log(`[Retry Metadata] 写入嵌入歌词`);
-          await writeLyric(filePath, embedLyricContent);
+          console.log(`[Retry Metadata] 写入嵌入歌词`)
+          await writeLyric(filePath, embedLyricContent)
         }
       }
       if (settingState.setting['download.writeLyric']) {
-        const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric);
+        const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (finalLyricContent) {
-          const lrcPath = `${baseFilePath}.lrc`;
-          console.log(`[Retry Metadata] 写入歌词文件: ${lrcPath}`);
-          await writeFile(lrcPath, finalLyricContent);
+          const lrcPath = `${baseFilePath}.lrc`
+          console.log(`[Retry Metadata] 写入歌词文件: ${lrcPath}`)
+          await writeFile(lrcPath, finalLyricContent)
         }
       }
-      metadataStatus.lyric = 'success';
-      console.log(`[Retry Metadata] 歌词写入成功`);
+      metadataStatus.lyric = 'success'
+      console.log(`[Retry Metadata] 歌词写入成功`)
     } catch (e: any) {
-      console.error(`[Retry Metadata] Write Lyric Error for ${task.musicInfo.name}:`, e?.message || e);
-      metadataStatus.lyric = 'fail';
+      console.error(
+        `[Retry Metadata] Write Lyric Error for ${task.musicInfo.name}:`,
+        e?.message || e
+      )
+      metadataStatus.lyric = 'fail'
     }
   }
 
-  downloadActions.updateTask(task.id, { metadataStatus });
+  downloadActions.updateTask(task.id, { metadataStatus })
 
-  if (Object.values(metadataStatus).every(s => s !== 'fail')) {
-    toast('元信息已全部修复成功！');
+  if (Object.values(metadataStatus).every((s) => s !== 'fail')) {
+    toast('元信息已全部修复成功！')
   } else {
-    toast('部分元信息修复失败，请检查日志', 'long');
+    toast('部分元信息修复失败，请检查日志', 'long')
   }
-};
+}
 
 export const retryTask = (taskId: string) => {
-  const task = downloadState.tasks.find(t => t.id === taskId);
-  if (!task) return;
+  const task = downloadState.tasks.find((t) => t.id === taskId)
+  if (!task) return
 
   if (task.status === 'error' || !task.filePath) {
-    toast('正在重新下载...');
-    removeTask(task.id);
+    toast('正在重新下载...')
+    removeTask(task.id)
     setTimeout(() => {
-      addTask(task.musicInfo, task.quality, task.isForceCookie, getTaskTarget(task));
-    }, 200);
+      addTask(task.musicInfo, task.quality, task.isForceCookie, getTaskTarget(task))
+    }, 200)
+  } else if (Object.values(task.metadataStatus ?? {}).includes('fail')) {
+    void retryMetadata(task.id)
   }
-  else if (Object.values(task.metadataStatus ?? {}).includes('fail')) {
-      void retryMetadata(task.id);
-  }
-};
+}
 
 export const retryUploadTask = (taskId: string) => {
-  const task = downloadState.tasks.find(t => t.id === taskId);
-  if (!task) return;
+  const task = downloadState.tasks.find((t) => t.id === taskId)
+  if (!task) return
   // 仅对「远程目标 + 上传失败 + 本地已有下载文件」走重新上传；其余退回普通重新下载
   if (task.status !== 'error' || task.target === 'local' || !task.localFilePath) {
-    return retryTask(taskId);
+    return retryTask(taskId)
   }
-  const t = task;
-  const localPath = t.localFilePath;
-  void RNFetchBlob.fs.exists(localPath).then(exists => {
-    if (!exists) {
-      console.warn(`[Reupload] 本地文件不存在，退回重新下载: ${localPath}`);
-      retryTask(t.id);
-      return;
-    }
-    console.log(`[Reupload] 开始重新上传已有文件: ${localPath}`);
-    toast('正在重新上传已下载的文件...');
-    downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined });
-    reuploadPaths.set(t.id, localPath);
-    void startDownload(t).catch(err => {
-      console.error('[Reupload] 重新上传失败:', err);
-      downloadActions.updateTask(t.id, { status: 'error', errorMsg: err?.message || String(err) });
-    });
-  }).catch(() => {
-    retryTask(t.id);
-  });
-};
+  const t = task
+  const localPath = t.localFilePath
+  void RNFetchBlob.fs
+    .exists(localPath)
+    .then((exists) => {
+      if (!exists) {
+        console.warn(`[Reupload] 本地文件不存在，退回重新下载: ${localPath}`)
+        retryTask(t.id)
+        return
+      }
+      console.log(`[Reupload] 开始重新上传已有文件: ${localPath}`)
+      toast('正在重新上传已下载的文件...')
+      downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined })
+      reuploadPaths.set(t.id, localPath)
+      void startDownload(t).catch((err) => {
+        console.error('[Reupload] 重新上传失败:', err)
+        downloadActions.updateTask(t.id, { status: 'error', errorMsg: err?.message || String(err) })
+      })
+    })
+    .catch(() => {
+      retryTask(t.id)
+    })
+}
 
 export const pauseTask = (taskId: string) => {
-  const task = downloadState.tasks.find(t => t.id === taskId);
-  if (!task) return;
+  const task = downloadState.tasks.find((t) => t.id === taskId)
+  if (!task) return
 
   if (task.status === 'downloading') {
-    const activeTask = activeDownloadTasks.get(taskId);
+    const activeTask = activeDownloadTasks.get(taskId)
     if (activeTask) {
       activeTask.cancel((err: any) => {
-        console.log(`[DownQueue] 手动暂停取消下载 | id=${taskId} | err=${err?.message || err}`);
-      });
+        console.log(`[DownQueue] 手动暂停取消下载 | id=${taskId} | err=${err?.message || err}`)
+      })
     }
-    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' });
+    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' })
   } else if (task.status === 'waiting') {
-    const idx = taskQueue.findIndex(t => t.id === taskId);
-    if (idx > -1) taskQueue.splice(idx, 1);
-    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' });
+    const idx = taskQueue.findIndex((t) => t.id === taskId)
+    if (idx > -1) taskQueue.splice(idx, 1)
+    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' })
   }
-};
+}
 
 export const pauseAllTasks = () => {
-  const pausableTasks = downloadState.tasks.filter(t => t.status === 'downloading' || t.status === 'waiting');
+  const pausableTasks = downloadState.tasks.filter(
+    (t) => t.status === 'downloading' || t.status === 'waiting'
+  )
   if (pausableTasks.length === 0) {
-    toast('没有正在下载的任务');
-    return;
+    toast('没有正在下载的任务')
+    return
   }
   // 先逐个取消正在进行的网络下载（异步 cancel，不影响下方状态批量更新）
   for (const task of pausableTasks) {
     if (task.status === 'downloading') {
-      const activeTask = activeDownloadTasks.get(task.id);
+      const activeTask = activeDownloadTasks.get(task.id)
       if (activeTask) {
         activeTask.cancel((err: any) => {
-          console.log(`[DownQueue] 全部暂停取消下载 | id=${task.id} | err=${err?.message || err}`);
-        });
+          console.log(`[DownQueue] 全部暂停取消下载 | id=${task.id} | err=${err?.message || err}`)
+        })
       }
     } else if (task.status === 'waiting') {
-      const idx = taskQueue.findIndex(t => t.id === task.id);
-      if (idx > -1) taskQueue.splice(idx, 1);
+      const idx = taskQueue.findIndex((t) => t.id === task.id)
+      if (idx > -1) taskQueue.splice(idx, 1)
     }
   }
   // 一次性批量更新状态，仅触发 1 次列表刷新（避免逐个 updateTask 造成多次全量重渲染卡顿）
   downloadActions.updateTasksStatus(
-    pausableTasks.map(t => t.id),
-    { status: 'paused', errorMsg: '' },
-  );
-  toast(`已暂停 ${pausableTasks.length} 个下载任务`);
-};
+    pausableTasks.map((t) => t.id),
+    { status: 'paused', errorMsg: '' }
+  )
+  toast(`已暂停 ${pausableTasks.length} 个下载任务`)
+}
 
 // 一键清空所有「尚未下载完成」的任务：等待中(waiting) + 已中断/暂停(paused) + 可继续/失败(error)。
 // 把其中仍是 waiting 的项从等待队列 taskQueue 移除，并从任务列表批量删除；
 // 不影响正在下载(downloading)与已完成(completed)的任务。
 export const clearPendingTasks = () => {
-  const pendingTasks = downloadState.tasks.filter(t => t.status === 'waiting' || t.status === 'paused' || t.status === 'error');
+  const pendingTasks = downloadState.tasks.filter(
+    (t) => t.status === 'waiting' || t.status === 'paused' || t.status === 'error'
+  )
   if (pendingTasks.length === 0) {
-    toast('没有可清空的下载任务');
-    return;
+    toast('没有可清空的下载任务')
+    return
   }
-  const pendingIds = pendingTasks.map(t => t.id);
+  const pendingIds = pendingTasks.map((t) => t.id)
   // 从等待队列中移除其中仍是 waiting 的任务
   for (let i = taskQueue.length - 1; i >= 0; i--) {
     if (pendingIds.includes(taskQueue[i].id)) {
-      taskQueue.splice(i, 1);
+      taskQueue.splice(i, 1)
     }
   }
   // 从任务列表批量删除（单次刷新）
-  downloadActions.removeTasks(pendingIds);
-  toast(`已清空 ${pendingTasks.length} 个下载任务`);
-};
+  downloadActions.removeTasks(pendingIds)
+  toast(`已清空 ${pendingTasks.length} 个下载任务`)
+}
 
 export const resumeTask = async (taskId: string) => {
-  const task = downloadState.tasks.find(t => t.id === taskId);
-  if (!task) return;
-  if (task.status !== 'paused') return;
+  const task = downloadState.tasks.find((t) => t.id === taskId)
+  if (!task) return
+  if (task.status !== 'paused') return
 
-  if (taskQueue.some(t => t.id === task.id)) {
-    return;
+  if (taskQueue.some((t) => t.id === task.id)) {
+    return
   }
 
   try {
-    await unlink(task.filePath);
+    await unlink(task.filePath)
   } catch (error) {
     // Ignore cleanup failures so we can still restart the download.
   }
@@ -721,30 +819,32 @@ export const resumeTask = async (taskId: string) => {
     errorMsg: '',
     progress: { percent: 0, speed: '', downloaded: 0, total: 0 },
     metadataStatus: { cover: 'pending', lyric: 'pending', tags: 'pending' },
-  });
-  taskQueue.push(task);
-  processQueue();
-};
+  })
+  taskQueue.push(task)
+  processQueue()
+}
 
 // 一键恢复所有「已中断(paused)」与「失败(error)」的下载任务。
 // paused 走 resumeTask 重新入队；error 走 retryTask 重新下载。
 export const resumeAllTasks = () => {
-  const resumableTasks = downloadState.tasks.filter(t => t.status === 'paused' || t.status === 'error');
+  const resumableTasks = downloadState.tasks.filter(
+    (t) => t.status === 'paused' || t.status === 'error'
+  )
   if (resumableTasks.length === 0) {
-    toast('没有可恢复的任务');
-    return;
+    toast('没有可恢复的任务')
+    return
   }
-  let resumedCount = 0;
+  let resumedCount = 0
   for (const task of resumableTasks) {
     if (task.status === 'error') {
-      retryTask(task.id);
+      retryTask(task.id)
     } else {
-      void resumeTask(task.id);
+      void resumeTask(task.id)
     }
-    resumedCount++;
+    resumedCount++
   }
-  toast(`已恢复 ${resumedCount} 个下载任务`);
-};
+  toast(`已恢复 ${resumedCount} 个下载任务`)
+}
 
 export const addTask = (
   musicInfo: LX.Music.MusicInfo,
@@ -752,26 +852,32 @@ export const addTask = (
   isForceCookie: boolean = false,
   target: DownloadTarget = 'local'
 ) => {
-  let extension = getFileExtension(quality);
+  let extension = getFileExtension(quality)
   if (musicInfo.source === 'bilibili') {
-    extension = 'mp3';
+    extension = 'mp3'
   }
 
-  let finalSingerString = musicInfo.singer;
+  let finalSingerString = musicInfo.singer
   if (musicInfo.artists && musicInfo.artists.length > 6) {
-    finalSingerString = musicInfo.artists.slice(0, 6).map(artist => artist.name).join('、') + '...';
+    finalSingerString =
+      musicInfo.artists
+        .slice(0, 6)
+        .map((artist) => artist.name)
+        .join('、') + '...'
   }
   let fileName = settingState.setting['download.fileName']
     .replace('歌名', musicInfo.name)
-    .replace('歌手', finalSingerString);
-  fileName = filterFileName(fileName);
-  const id = toMD5(`${musicInfo.id}-${quality}-${target}`);
-  const downloadDir = target !== 'local'
-    ? RNFetchBlob.fs.dirs.CacheDir
-    : settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music');
-  const filePath = target !== 'local'
-    ? `${downloadDir}/lx_upload_${id}.${extension}`
-    : `${downloadDir}/${fileName}.${extension}`;
+    .replace('歌手', finalSingerString)
+  fileName = filterFileName(fileName)
+  const id = toMD5(`${musicInfo.id}-${quality}-${target}`)
+  const downloadDir =
+    target !== 'local'
+      ? RNFetchBlob.fs.dirs.CacheDir
+      : settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
+  const filePath =
+    target !== 'local'
+      ? `${downloadDir}/lx_upload_${id}.${extension}`
+      : `${downloadDir}/${fileName}.${extension}`
 
   const task: DownloadTask = {
     id,
@@ -785,47 +891,52 @@ export const addTask = (
     createdAt: Date.now(),
     isForceCookie,
     target,
-  };
-
-  if (downloadState.tasks.some(t => t.id === task.id)) {
-    console.warn(`[DownQueue] addTask 跳过重复任务 | id=${task.id} | 歌名=${musicInfo.name} | 原因: 任务已存在`);
-    toast('任务已存在');
-    return;
   }
 
-  console.log(`[DownQueue] addTask 新增任务 | id=${task.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | 音质=${quality} | 加入前队列长度=${taskQueue.length}`);
-  downloadActions.addTask(task);
-  taskQueue.push(task);
-  console.log(`[DownQueue] addTask 已入队 | 当前队列长度=${taskQueue.length}`);
-  processQueue();
-};
+  if (downloadState.tasks.some((t) => t.id === task.id)) {
+    console.warn(
+      `[DownQueue] addTask 跳过重复任务 | id=${task.id} | 歌名=${musicInfo.name} | 原因: 任务已存在`
+    )
+    toast('任务已存在')
+    return
+  }
+
+  console.log(
+    `[DownQueue] addTask 新增任务 | id=${task.id} | 歌名=${musicInfo.name} | 加入前队列长度=${taskQueue.length}`
+  )
+  downloadActions.addTask(task)
+  taskQueue.push(task)
+  console.log(`[DownQueue] addTask 已入队 | 当前队列长度=${taskQueue.length}`)
+  processQueue()
+}
 
 export const removeTask = (id: string) => {
-  console.log(`[DownQueue] removeTask 调用 | id=${id}`);
-  const taskToRemove = downloadState.tasks.find(t => t.id === id);
-  const activeTask = activeDownloadTasks.get(id);
+  console.log(`[DownQueue] removeTask 调用 | id=${id}`)
+  const taskToRemove = downloadState.tasks.find((t) => t.id === id)
+  const activeTask = activeDownloadTasks.get(id)
   if (activeTask && taskToRemove && taskToRemove.status === 'downloading') {
     activeTask.cancel(async () => {
       try {
         console.log(taskToRemove)
         if (taskToRemove.filePath) {
-          await unlink(taskToRemove.filePath);
-          console.log(`[Download Manager] Canceled and deleted partial file: ${taskToRemove.filePath}`);
+          await unlink(taskToRemove.filePath)
+          console.log(
+            `[Download Manager] Canceled and deleted partial file: ${taskToRemove.filePath}`
+          )
         }
       } catch (error) {
-        console.error(`[Download Manager] Failed to delete partial file on remove:`, error);
+        console.error(`[Download Manager] Failed to delete partial file on remove:`, error)
       }
-      currentDownloadTask = null;
+      currentDownloadTask = null
     })
   } else if (taskToRemove && taskToRemove.status !== 'completed' && taskToRemove.filePath) {
-    void unlink(taskToRemove.filePath).catch(() => {});
+    void unlink(taskToRemove.filePath).catch(() => {})
   }
-  const taskIndex = taskQueue.findIndex(t => t.id === id);
-  if (taskIndex > -1) taskQueue.splice(taskIndex, 1);
-  downloadActions.removeTask(id);
-  processQueue();
-};
-
+  const taskIndex = taskQueue.findIndex((t) => t.id === id)
+  if (taskIndex > -1) taskQueue.splice(taskIndex, 1)
+  downloadActions.removeTask(id)
+  processQueue()
+}
 
 /**
  * Batch download tasks - add download tasks with interval
@@ -835,38 +946,47 @@ export const batchDownload = async (
   musicInfos: LX.Music.MusicInfo[],
   target: DownloadTarget = 'local'
 ) => {
-  console.log(`[BatchDownload] 开始批量下载 | 传入歌曲数量=${musicInfos.length} | 列表id样本=${musicInfos.slice(0, 5).map(m => m.id).join(',')}${musicInfos.length > 5 ? '...' : ''}`);
-  const cookie = settingState.setting['common.wy_cookie'];
-  const hasWyMusic = musicInfos.some(m => m.source === 'wy');
-  
+  console.log(
+    `[BatchDownload] 开始批量下载 | 传入歌曲数量=${musicInfos.length} | 列表id样本=${musicInfos
+      .slice(0, 5)
+      .map((m) => m.id)
+      .join(',')}${musicInfos.length > 5 ? '...' : ''}`
+  )
+  const cookie = settingState.setting['common.wy_cookie']
+  const hasWyMusic = musicInfos.some((m) => m.source === 'wy')
+
   if (hasWyMusic && !cookie) {
     // toast('未配置网易云 Cookie，网易云音源将使用普通音质下载');  // [已注释] CK 已全部禁用，此提醒无意义
   }
 
-  const quality = settingState.setting['player.playQuality'];
+  const quality = settingState.setting['player.playQuality']
   // [已注释] 原 wyCount 仅用于「走 CK」提醒文案，CK 已禁用故不再统计。
   // let wyCount = 0;
-  let otherCount = 0;
+  let otherCount = 0
 
   for (const musicInfo of musicInfos) {
-    if (musicInfo.source !== 'wy') otherCount++;
+    if (musicInfo.source !== 'wy') otherCount++
   }
 
-  const tips = [];
+  const tips = []
   // [已注释] 原批量下载提示带「(API优先/Cookie兜底)」字样，即"走 CK"提醒；现 CK 整体禁用，去掉该提醒。
   // if (wyCount > 0) tips.push(`${wyCount}首网易云${cookie ? '(API优先/Cookie兜底)' : '(API)'}`);
-  if (otherCount > 0) tips.push(`${otherCount}首其他音源`);
-  toast(`准备添加 ${musicInfos.length} 首歌曲到下载队列 (${tips.join(', ')})`);
-  
+  if (otherCount > 0) tips.push(`${otherCount}首其他音源`)
+  toast(`准备添加 ${musicInfos.length} 首歌曲到下载队列 (${tips.join(', ')})`)
+
   for (const musicInfo of musicInfos) {
     // 关键修复：批量下载不再强制走网易 Cookie（isForceCookie 固定为 false）。
     // 原因：原逻辑对网易云歌曲无条件 isForceCookie=true，导致批量下载绕过自定义API、
     // 直接走用户填的网易 CK；当 CK 无会员时，VIP 歌曲会被 api-cookie.js 拒绝而报错。
     // 单点下载因 isForceCookie 默认 false、走自定义API而不报错，印证了该差异。
     // 现与播放逻辑对齐：优先自定义API，仅在API失败时由 core/music.getMusicUrl 内部以 CK 兜底。
-    const isForceCookie = false;
-    console.log(`[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | isForceCookie=${isForceCookie}`);
-    addTask(musicInfo, quality, isForceCookie, target);
+    const isForceCookie = false
+    console.log(
+      `[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | isForceCookie=${isForceCookie}`
+    )
+    addTask(musicInfo, quality, isForceCookie, target)
   }
-  console.log(`[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`);
-};
+  console.log(
+    `[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`
+  )
+}

@@ -1,15 +1,15 @@
 import { View } from 'react-native'
-import { useState, useEffect, useRef, useImperativeHandle, forwardRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useImperativeHandle, forwardRef } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
 import { createStyle, toast } from '@/utils/tools'
 import CheckBox from '@/components/common/CheckBox'
-import { handleDownload } from './listAction'
 import { getLastSelectQuality, saveLastSelectQuality } from '@/utils/data'
-import { addTask as addDownloadTask } from '@/core/download';
-import {fetchAndApplyDetailedQuality} from "@/utils/musicSdk/wy/musicDetail.js";
+import { addTask as addDownloadTask } from '@/core/download'
+import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/wy/musicDetail.js'
 import { useSettingValue } from '@/store/setting/hook'
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
+import { QUALITY_RANK } from '@/core/music/utils'
 
 interface TitleType {
   updateTitle: (musicInfo: LX.Music.MusicInfo) => void
@@ -41,6 +41,7 @@ export interface SelectInfo {
   single: boolean
 }
 const initSelectInfo = {}
+const DOWNLOAD_QUALITY_ORDER = [...QUALITY_RANK].reverse()
 
 interface MusicDownloadModalProps {
   onDownloadInfo: (info: LX.Music.MusicInfo) => void
@@ -50,77 +51,73 @@ export interface MusicDownloadModalType {
   show: (info: LX.Music.MusicInfo) => void
 }
 
-
 export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
   ({ onDownloadInfo }, ref) => {
     const alertRef = useRef<ConfirmAlertType>(null)
     const titleRef = useRef<TitleType>(null)
     const selectedInfo = useRef<LX.Music.MusicInfo>(initSelectInfo as LX.Music.MusicInfo)
     const [selectedQuality, setSelectedQuality] = useState<LX.Quality>('128k')
+    const selectedQualityRef = useRef<LX.Quality>('128k')
+    const hasUserSelectedQuality = useRef(false)
     const [selectedTarget, setSelectedTarget] = useState<'local' | 'onedrive' | 'webdav'>('local')
     const [playQualityList, setPlayQualityList] = useState<MusicOption[]>([])
     const [visible, setVisible] = useState(false)
     const showOneDriveDownload = useSettingValue('menu.downloadOneDrive')
     const showWebDavDownload = useSettingValue('menu.downloadWebDav')
 
-    interface QualityMap {
-      [key: string]: MusicOption
+    const selectQuality = (quality: LX.Quality) => {
+      selectedQualityRef.current = quality
+      setSelectedQuality(quality)
     }
 
     useEffect(() => {
       if (!visible || !playQualityList.length) return
 
-      const applyLastQuality = async() => {
-          if (selectedInfo.current.source === 'bilibili') {
-          const quality192k = playQualityList.find(q => q.id === '192k')
-          if (quality192k) {
-            setSelectedQuality('192k')
-            return
-          }
+      const applyLastQuality = async () => {
+        if (selectedInfo.current.source === 'bilibili') {
+          const quality192k = playQualityList.find((q) => q.id === '192k')
+          if (quality192k && !hasUserSelectedQuality.current) selectQuality('192k')
+          return
         }
-        
+
         const lastQuality = await getLastSelectQuality()
-        const qualityExists = playQualityList.some(q => q.id === lastQuality)
-        if (qualityExists) {
-          setSelectedQuality(lastQuality)
-        } else {
-          setSelectedQuality(playQualityList[0].id)
-        }
+        if (hasUserSelectedQuality.current) return
+        const qualityExists = playQualityList.some((q) => q.id === lastQuality)
+        selectQuality(qualityExists ? lastQuality : playQualityList[0].id)
       }
 
       void applyLastQuality()
     }, [visible, playQualityList])
 
     const calcQualitys = (musicInfo: LX.Music.MusicInfo) => {
-      const map = new Map()
-
-      map.set('128k', global.i18n.t('128k'))
-      map.set('192k', '192k')
-      map.set('320k', global.i18n.t('320k'))
-      map.set('flac', global.i18n.t('flac'))
-      map.set('hires', global.i18n.t('hires'))
-      map.set('atmos', global.i18n.t('atmos'))
-      map.set('atmos_plus', global.i18n.t('atmos_plus'))
-      map.set('master', global.i18n.t('master'))
-
-      // @ts-ignore
-      const qualitys = musicInfo.meta.qualitys
-
-      const qualityMap: QualityMap = {}
-      for (const element of qualitys) {
-        const temp: MusicOption = {
-          id: element.type,
-          name: map.has(element.type) ? map.get(element.type) : '未知',
-          size: element.size,
-          key: element.type,
-        }
-        qualityMap[element.type] = temp
-      }
-      setPlayQualityList(Object.values(qualityMap))
+      const names = new Map<LX.Quality, string>([
+        ['128k', global.i18n.t('128k')],
+        ['192k', '192k'],
+        ['320k', global.i18n.t('320k')],
+        ['flac', global.i18n.t('flac')],
+        ['hires', global.i18n.t('hires')],
+        ['atmos', global.i18n.t('atmos')],
+        ['atmos_plus', global.i18n.t('atmos_plus')],
+        ['master', global.i18n.t('master')],
+      ])
+      const qualitys = musicInfo.meta?.qualitys ?? []
+      const qualityMap = new Map(
+        qualitys.map(({ type, size }) => [
+          type,
+          { id: type, name: names.get(type) ?? '未知', size },
+        ])
+      )
+      setPlayQualityList(
+        DOWNLOAD_QUALITY_ORDER.flatMap((id) => {
+          const option = qualityMap.get(id)
+          return option ? [option] : []
+        })
+      )
     }
 
     useImperativeHandle(ref, () => ({
       async show(info) {
+        hasUserSelectedQuality.current = false
         selectedInfo.current = info
         titleRef.current?.updateTitle(info)
         calcQualitys(info)
@@ -132,11 +129,15 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
         }
 
         if (info.source === 'wy' && !info.meta._full) {
-          const detailedInfo = await fetchAndApplyDetailedQuality(info as LX.Music.MusicInfoOnline, 0, true);
+          const detailedInfo = await fetchAndApplyDetailedQuality(
+            info as LX.Music.MusicInfoOnline,
+            0,
+            true
+          )
 
           if (detailedInfo.meta._full) {
-            selectedInfo.current = detailedInfo;
-            calcQualitys(detailedInfo);
+            selectedInfo.current = detailedInfo
+            calcQualitys(detailedInfo)
           }
         }
       },
@@ -148,28 +149,30 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
       }
     }, [visible])
 
-    const handleDownloadMusic = async() => {
-      const target = selectedTarget === 'webdav'
-        ? 'webdav'
-        : (showOneDriveDownload && selectedTarget === 'onedrive' ? 'onedrive' : 'local')
+    const handleDownloadMusic = async () => {
+      const target =
+        selectedTarget === 'webdav'
+          ? 'webdav'
+          : showOneDriveDownload && selectedTarget === 'onedrive'
+            ? 'onedrive'
+            : 'local'
       if (target === 'onedrive') {
         try {
           await getValidOneDriveAuth()
         } catch (error: any) {
-          toast(`OneDrive 未登录或授权已过期，请重新登录：${error.message ?? String(error)}`, 'long')
+          toast(
+            `OneDrive 未登录或授权已过期，请重新登录：${error.message ?? String(error)}`,
+            'long'
+          )
           return
         }
       }
-      void saveLastSelectQuality(selectedQuality)
+      const quality = selectedQualityRef.current
+      void saveLastSelectQuality(quality)
       alertRef.current?.setVisible(false)
-      addDownloadTask(
-        selectedInfo.current,
-        selectedQuality,
-        false,
-        target
-      );
+      addDownloadTask(selectedInfo.current, quality, false, target)
       setTimeout(() => {
-        setSelectedQuality(selectedInfo.current.source === 'bilibili' ? '192k' : '128k');
+        selectQuality(selectedInfo.current.source === 'bilibili' ? '192k' : '128k')
         setSelectedTarget('local')
       }, 300)
     }
@@ -178,22 +181,21 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
       id: LX.Quality
       name: string
       size?: string | null
-      key?: string
-    }
-
-    const useActive = (id: LX.Quality) => {
-      return useMemo(() => selectedQuality === id, [selectedQuality, id])
     }
 
     const Item = ({ id, name }: { id: LX.Quality; name: string }) => {
-      const isActive = useActive(id)
+      const isActive = selectedQuality === id
       return (
         <CheckBox
           marginRight={8}
           check={isActive}
           label={name}
           onChange={() => {
-            setSelectedQuality(id)
+            hasUserSelectedQuality.current = true
+            selectQuality(id)
+            console.log(
+              `[下载音质勾选] 歌曲: ${selectedInfo.current.name} | 音源: ${selectedInfo.current.source} | 音质: ${id}`
+            )
           }}
           need
         />
@@ -201,11 +203,7 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
     }
 
     return visible ? (
-      <ConfirmAlert
-        ref={alertRef}
-        onConfirm={handleDownloadMusic}
-        onHide={() => setVisible(false) }
-      >
+      <ConfirmAlert ref={alertRef} onConfirm={handleDownloadMusic} onHide={() => setVisible(false)}>
         <View style={styles.content}>
           <Title ref={titleRef} />
           {showOneDriveDownload || showWebDavDownload ? (
@@ -239,7 +237,11 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
           ) : null}
           <View style={styles.list}>
             {playQualityList.map((item) => (
-              <Item name={item.name + (item.size ? ` (${item.size})` : '')} id={item.id} key={item.key} />
+              <Item
+                name={item.name + (item.size ? ` (${item.size})` : '')}
+                id={item.id}
+                key={item.id}
+              />
             ))}
           </View>
         </View>

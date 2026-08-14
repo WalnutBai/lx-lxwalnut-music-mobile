@@ -19,7 +19,7 @@ import {
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
 import { handleGetOnlinePicUrl } from './utils'
-
+import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
 
 export { handleGetOnlinePicUrl }
 
@@ -48,7 +48,14 @@ export const getMusicUrl = async ({
     }
     return getLocalMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else {
-    return getOnlineMusicUrl({ musicInfo, isRefresh, quality, onToggleSource, allowToggleSource, isPreload })
+    return getOnlineMusicUrl({
+      musicInfo,
+      isRefresh,
+      quality,
+      onToggleSource,
+      allowToggleSource,
+      isPreload,
+    })
   }
 }
 
@@ -84,14 +91,36 @@ export const getLyricInfo = async ({
   isRefresh?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
+  let lyricInfo: LX.Player.LyricInfo
+  let route: 'download' | 'local' | 'onedrive' | 'online'
   if ('progress' in musicInfo) {
-    return getDownloadLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    route = 'download'
+    lyricInfo = await getDownloadLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else if (musicInfo.source == 'local') {
     if ('oneDrive' in musicInfo.meta) {
-      return getOneDriveLyricInfo({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh })
+      route = 'onedrive'
+      lyricInfo = await getOneDriveLyricInfo({
+        musicInfo: musicInfo as LX.OneDrive.MusicInfo,
+        isRefresh,
+      })
+    } else {
+      route = 'local'
+      lyricInfo = await getLocalLyricInfo({ musicInfo, isRefresh, onToggleSource })
     }
-    return getLocalLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else {
-    return getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    route = 'online'
+    lyricInfo = await getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
   }
+
+  if (route === 'download' || route === 'local') {
+    const converted = convertAbsoluteWordLyric(lyricInfo.lyric ?? '')
+    if (converted) {
+      return {
+        ...lyricInfo,
+        lyric: converted.lyric,
+        lxlyric: converted.lxlyric,
+      }
+    }
+  }
+  return lyricInfo
 }

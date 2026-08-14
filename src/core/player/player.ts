@@ -5,7 +5,8 @@ import {
   setPause,
   setPlay,
   setResource,
-  setStop, initTrackInfo,
+  setStop,
+  initTrackInfo,
 } from '@/plugins/player'
 import { setStatusText } from '@/core/player/playStatus'
 import playerState from '@/store/player/state'
@@ -15,7 +16,12 @@ import { getList, setPlayMusicInfo, setMusicInfo, setPlayListId } from '@/core/p
 import { clearPlayedList, addPlayedList, removePlayedList } from '@/core/player/playedList'
 import { clearTempPlayeList, removeTempPlayList } from '@/core/player/tempPlayList'
 import { getMusicUrl, getPicPath, getLyricInfo } from '@/core/music'
-import { getOtherSource, getPlayQuality, QUALITY_RANK, tryUserDefinedSourceToggle } from '@/core/music/utils'
+import {
+  getOtherSource,
+  getPlayQuality,
+  QUALITY_RANK,
+  tryUserDefinedSourceToggle,
+} from '@/core/music/utils'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { executeFailureStrategy } from './playerErrorHandler'
 import { requestMsg } from '@/utils/message'
@@ -113,7 +119,8 @@ const getMusicPlayUrl = async (
   addLoadTimeout()
 
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-  const isWebDAVMusic = 'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
+  const isWebDAVMusic =
+    'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
 
   // WebDAV 直链流式播放：不需要检查本地文件，直接获取流式 URL
   // const type = getPlayType(settingState.setting['player.isPlayHighQuality'], musicInfo)
@@ -123,7 +130,7 @@ const getMusicPlayUrl = async (
   // 本地歌曲优先用「本地文件」播放（离线可播）；在线匹配版本(toggleMusicInfo)仅作本地文件不可用时的后备。
   // 非本地歌曲维持原逻辑：优先使用在线匹配版本。
   return (
-    (!isLocalMusic && toggleMusicInfo)
+    !isLocalMusic && toggleMusicInfo
       ? getMusicUrl({
           musicInfo: toggleMusicInfo,
           isRefresh,
@@ -158,14 +165,22 @@ const getMusicPlayUrl = async (
     })
     .then(async (url) => {
       // 当 isRefresh=true (音质切换) 时，只检查歌曲是否切换，不检查播放状态
-      const hasMusicChanged = createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
+      const hasMusicChanged =
+        createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
         musicInfo.id != playerState.playMusicInfo.musicInfo?.id
       if (global.lx.isPlayedStop || (!isRefresh && hasMusicChanged)) {
         return null
       }
       if (!url) {
         console.log(`[getMusicPlayUrl] ❌ URL 为空，执行失败策略`)
-        const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, new Error('URL为空'), undefined, 0, allowToggleSource)
+        const strategyResult = await executeFailureStrategy(
+          musicInfo,
+          isRefresh,
+          new Error('URL为空'),
+          undefined,
+          0,
+          allowToggleSource
+        )
         return strategyResult?.url ?? null
       }
 
@@ -187,7 +202,12 @@ const getMusicPlayUrl = async (
       console.log(`[音质验证] 偏好音质: ${playerState.playQuality}`)
 
       const qualitySizes = (currentMusicInfo.meta as any)?._qualitys || {}
-      const { valid: isValid, actualQuality, qualityConfidence, actualSize } = await validateAudioUrl(
+      const {
+        valid: isValid,
+        actualQuality,
+        qualityConfidence,
+        actualSize,
+      } = await validateAudioUrl(
         url,
         playerState.playQuality,
         qualitySizes,
@@ -197,18 +217,35 @@ const getMusicPlayUrl = async (
       if (!isValid) {
         console.log(`[音质验证] ❌ URL验证失败，触发降级策略`)
         setStatusText('URL验证失败，尝试降级...')
-        const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, new Error('URL验证失败'), undefined, 0, allowToggleSource)
+        const strategyResult = await executeFailureStrategy(
+          musicInfo,
+          isRefresh,
+          new Error('URL验证失败'),
+          undefined,
+          0,
+          allowToggleSource
+        )
         return strategyResult?.url ?? null
       }
 
       if (actualQuality && actualQuality !== playerState.playQuality) {
-        const qualityLabel = qualityConfidence === 'suspected' ? `疑似${actualQuality}` : actualQuality
-        console.log(`[音质验证] ⚠️ 音质不匹配! 请求 ${playerState.playQuality} 实际 ${qualityLabel}`)
-        // 保留用户选择的请求音质。实际探测结果仅用于日志和失败策略，
-        // 不得把 master 等偏好回写为接口临时返回的 128k。
+        const qualityLabel =
+          qualityConfidence === 'suspected' ? `疑似${actualQuality}` : actualQuality
+        console.log(
+          `[音质验证] ⚠️ 音质不匹配! 请求 ${playerState.playQuality} 实际 ${qualityLabel}`
+        )
+        if (
+          qualityConfidence === 'confirmed' &&
+          QUALITY_RANK.includes(actualQuality as LX.Quality)
+        ) {
+          console.log(`[音质降级] ${playerState.playQuality} -> ${actualQuality}`)
+          playerAction.setPlayQuality(actualQuality as LX.Quality)
+        }
       }
       if (actualQuality && qualityConfidence === 'suspected') {
-        console.log(`[音质验证] ℹ️ 真实音质为疑似结果: ${actualQuality}；不改变请求音质 ${playerState.playQuality}`)
+        console.log(
+          `[音质验证] ℹ️ 真实音质为疑似结果: ${actualQuality}；不改变请求音质 ${playerState.playQuality}`
+        )
       }
 
       console.log(`[音质验证] ✅ URL验证通过`)
@@ -216,8 +253,9 @@ const getMusicPlayUrl = async (
     })
     .catch(async (err) => {
       console.log(`[getMusicPlayUrl] 失败: ${err?.message || err}`)
-      
-      const hasMusicChanged = createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
+
+      const hasMusicChanged =
+        createGettingUrlId(musicInfo) != global.lx.gettingUrlId ||
         musicInfo.id != playerState.playMusicInfo.musicInfo?.id
       if (
         global.lx.isPlayedStop ||
@@ -233,7 +271,14 @@ const getMusicPlayUrl = async (
       }
 
       console.log(`[getMusicPlayUrl] 执行失败策略`)
-      const strategyResult = await executeFailureStrategy(musicInfo, isRefresh, err, undefined, 0, allowToggleSource)
+      const strategyResult = await executeFailureStrategy(
+        musicInfo,
+        isRefresh,
+        err,
+        undefined,
+        0,
+        allowToggleSource
+      )
       return strategyResult?.url ?? null
     })
 }
@@ -243,11 +288,13 @@ export const setMusicUrl = (
   isRefresh?: boolean,
   allowToggleSource?: boolean
 ) => {
-  console.log(`[setMusicUrl] ${isRefresh ? '刷新' : '首次'}获取 | ${(musicInfo as any).name || '未知'} | 音质: ${playerState.playQuality}`)
+  console.log(
+    `[setMusicUrl] ${isRefresh ? '刷新' : '首次'}获取 | ${(musicInfo as any).name || '未知'} | 音质: ${playerState.playQuality}`
+  )
   if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
     return
   }
-  
+
   if (cancelDelayRetry) cancelDelayRetry()
   global.lx.gettingUrlId = createGettingUrlId(musicInfo)
   void getMusicPlayUrl(musicInfo, isRefresh, false, allowToggleSource)
@@ -255,12 +302,14 @@ export const setMusicUrl = (
       if (!url) return
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (musicInfo.id === currentMusicInfo?.id) {
-        console.log(`[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality} | url=${url}`)
+        console.log(
+          `[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality} | url=${url}`
+        )
         global.lx.gettingUrlId = ''
         clearLoadTimeout()
         setStatusText('')
         setResource(currentMusicInfo, url, playerState.progress.nowPlayTime)
-        
+
         preloadLog.info(`Current song URL ready, triggering preload`)
         startPreload()
       } else {
@@ -443,8 +492,8 @@ export const resetRandomNextMusicInfo = () => {
 
 export const getNextPlayMusicInfo = async (): Promise<LX.Player.PlayMusicInfo | null> => {
   if (playerState.tempPlayList.length) {
-  const playMusicInfo = playerState.tempPlayList[0]
-  return playMusicInfo
+    const playMusicInfo = playerState.tempPlayList[0]
+    return playMusicInfo
   }
 
   if (playerState.playMusicInfo.musicInfo == null) return null
@@ -748,15 +797,14 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
  */
 export const play = () => {
   if (playerState.playMusicInfo.musicInfo == null) return
-  
+
   const currentMusicInfo = playerState.playMusicInfo.musicInfo
-  const currentId = 'progress' in currentMusicInfo 
-    ? currentMusicInfo.metadata.musicInfo.id 
-    : currentMusicInfo.id
-  
+  const currentId =
+    'progress' in currentMusicInfo ? currentMusicInfo.metadata.musicInfo.id : currentMusicInfo.id
+
   const loadedTrackId = global.lx.playerTrackId || ''
   const isTrackMismatch = !isEmpty() && !loadedTrackId.startsWith(currentId)
-  
+
   if (isEmpty() || isTrackMismatch) {
     if (createGettingUrlId(currentMusicInfo) != global.lx.gettingUrlId)
       setMusicUrl(currentMusicInfo)
@@ -843,7 +891,6 @@ export const dislikeMusic = async () => {
 export const playListHeadlessServer = (listId: string, index: number) => {
   setPlayListId(listId)
   setPlayMusicInfo(listId, getList(listId)[index])
-  if (settingState.setting['player.isAutoCleanPlayedList'])
-    clearPlayedList()
+  if (settingState.setting['player.isAutoCleanPlayedList']) clearPlayedList()
   clearTempPlayeList()
 }

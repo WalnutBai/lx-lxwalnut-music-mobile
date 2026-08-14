@@ -5,10 +5,17 @@ import {
   type FlatListProps,
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
-  type NativeScrollEvent, TouchableOpacity,
+  type NativeScrollEvent,
+  TouchableOpacity,
   PanResponder,
 } from 'react-native'
-import { type Line, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
+import {
+  type Line,
+  isCurrentWordLyricForced,
+  useLrcPlay,
+  useLrcSet,
+  useLrcWordSet,
+} from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
@@ -27,8 +34,8 @@ interface LineProps {
   lineNum: number
   activeLine: number
   onLayout: (lineNum: number, height: number, width: number) => void
-  onPress: (index: number) => void;
-  isSmallWindow?: boolean;
+  onPress: (index: number) => void
+  isSmallWindow?: boolean
 }
 const LrcLine = memo(
   ({ line, lineNum, activeLine, onLayout, onPress, isSmallWindow }: LineProps) => {
@@ -39,14 +46,19 @@ const LrcLine = memo(
     const size = lrcFontSize / 10
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
     const wordLines = useLrcWordSet()
-    const hasWordData = isWordLyricEnabled && !!wordLines[lineNum]?.length
+    const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+    const hasWordData = shouldShowWordLyric && !!wordLines[lineNum]?.length
     // 当前播放行放大字号 + 加粗（逐字歌词模式下关闭，避免放大导致渲染异常）
     const displaySize = isActive && !hasWordData ? size + 0.5 : size
     const lineHeight = setSpText(displaySize) * 1.3
 
     const colors = useMemo(() => {
       return isActive
-        ? ([theme.isDark ? theme['c-font'] : theme['c-primary-font-active'], theme['c-primary-alpha-200'], 1] as const)
+        ? ([
+            theme.isDark ? theme['c-font'] : theme['c-primary-font-active'],
+            theme['c-primary-alpha-200'],
+            1,
+          ] as const)
         : ([theme['c-450'], theme['c-400'], 0.8] as const)
     }, [isActive, theme])
     const wordPlayedColor = colors[0]
@@ -66,46 +78,47 @@ const LrcLine = memo(
     }
 
     const handlePress = useCallback(() => {
-      onPress(lineNum);
-    }, [onPress, lineNum]);
+      onPress(lineNum)
+    }, [onPress, lineNum])
 
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
-        <View style={[styles.line, isSmallWindow && { paddingTop: 6, paddingBottom: 6 }]} onLayout={handleLayout}>
-          {isWordLyricEnabled && wordLines[lineNum]?.length
-            ? (
-              <LyricWord
-                text={line.text}
-                words={wordLines[lineNum]}
-                lineTime={line.time}
-                total={lineTotal > 0 ? lineTotal : 4000}
-                unplayedColor={wordUnplayedColor}
-                playedColor={wordPlayedColor}
-                isActive={isActive}
-                size={displaySize}
-                textAlign={textAlign}
-                fontWeight={isActive && !hasWordData ? '700' : '400'}
-                lineHeight={lineHeight}
-              />
-            )
-            : (
-              <AnimatedColorText
-                style={{
-                  ...styles.lineText,
-                  textAlign,
-                  lineHeight,
-                  fontWeight: isActive && !hasWordData ? '700' : '400',
-                }}
-                textBreakStrategy="simple"
-                color={colors[0]}
-                opacity={colors[2]}
-                size={displaySize}
-                animate={isActive}
-              >
-                {line.text}
-              </AnimatedColorText>
-            )}
-          {line.extendedLyrics.map((lrc, index) => (
+        <View
+          style={[styles.line, isSmallWindow && { paddingTop: 6, paddingBottom: 6 }]}
+          onLayout={handleLayout}
+        >
+          {shouldShowWordLyric && wordLines[lineNum]?.length ? (
+            <LyricWord
+              text={line.text}
+              words={wordLines[lineNum]}
+              lineTime={line.time}
+              total={lineTotal > 0 ? lineTotal : 4000}
+              unplayedColor={wordUnplayedColor}
+              playedColor={wordPlayedColor}
+              isActive={isActive}
+              size={displaySize}
+              textAlign={textAlign}
+              fontWeight={isActive && !hasWordData ? '700' : '400'}
+              lineHeight={lineHeight}
+            />
+          ) : (
+            <AnimatedColorText
+              style={{
+                ...styles.lineText,
+                textAlign,
+                lineHeight,
+                fontWeight: isActive && !hasWordData ? '700' : '400',
+              }}
+              textBreakStrategy="simple"
+              color={colors[0]}
+              opacity={colors[2]}
+              size={displaySize}
+              animate={isActive}
+            >
+              {line.text}
+            </AnimatedColorText>
+          )}
+          {line.extendedLyrics.map((lrc, index) =>
             isWordLyricEnabled && wordLines[lineNum]?.length ? (
               <LyricWord
                 key={index}
@@ -139,7 +152,7 @@ const LrcLine = memo(
                 {lrc}
               </AnimatedColorText>
             )
-          ))}
+          )}
         </View>
       </TouchableOpacity>
     )
@@ -178,52 +191,60 @@ export default () => {
   const lastDistanceRef = useRef(0)
   const initialFontSizeRef = useRef(0)
 
-  const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length === 2,
-    onMoveShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length === 2,
-    onPanResponderGrant: (evt) => {
-      if (evt.nativeEvent.touches.length === 2) {
-        const dx = evt.nativeEvent.touches[0].pageX - evt.nativeEvent.touches[1].pageX
-        const dy = evt.nativeEvent.touches[0].pageY - evt.nativeEvent.touches[1].pageY
-        initialDistanceRef.current = Math.sqrt(dx * dx + dy * dy)
-        lastDistanceRef.current = initialDistanceRef.current
-        initialFontSizeRef.current = settingState.setting['playDetail.vertical.style.lrcFontSize']
-      }
-    },
-    onPanResponderMove: (evt) => {
-      if (evt.nativeEvent.touches.length === 2 && initialDistanceRef.current > 0) {
-        const dx = evt.nativeEvent.touches[0].pageX - evt.nativeEvent.touches[1].pageX
-        const dy = evt.nativeEvent.touches[0].pageY - evt.nativeEvent.touches[1].pageY
-        const distance = Math.sqrt(dx * dx + dy * dy)
-        if (!Number.isFinite(distance)) return
-        lastDistanceRef.current = distance
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length === 2,
+        onMoveShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length === 2,
+        onPanResponderGrant: (evt) => {
+          if (evt.nativeEvent.touches.length === 2) {
+            const dx = evt.nativeEvent.touches[0].pageX - evt.nativeEvent.touches[1].pageX
+            const dy = evt.nativeEvent.touches[0].pageY - evt.nativeEvent.touches[1].pageY
+            initialDistanceRef.current = Math.sqrt(dx * dx + dy * dy)
+            lastDistanceRef.current = initialDistanceRef.current
+            initialFontSizeRef.current =
+              settingState.setting['playDetail.vertical.style.lrcFontSize']
+          }
+        },
+        onPanResponderMove: (evt) => {
+          if (evt.nativeEvent.touches.length === 2 && initialDistanceRef.current > 0) {
+            const dx = evt.nativeEvent.touches[0].pageX - evt.nativeEvent.touches[1].pageX
+            const dy = evt.nativeEvent.touches[0].pageY - evt.nativeEvent.touches[1].pageY
+            const distance = Math.sqrt(dx * dx + dy * dy)
+            if (!Number.isFinite(distance)) return
+            lastDistanceRef.current = distance
 
-        const scale = distance / initialDistanceRef.current
-        let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
-        newSize = Math.max(100, Math.min(newSize, 300)) // ensure within bounds
+            const scale = distance / initialDistanceRef.current
+            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
+            newSize = Math.max(100, Math.min(newSize, 300)) // ensure within bounds
 
-        // 手势过程中不写 store，避免每帧触发全组件树重渲染
-        // 只在松手时一次性写入
-      }
-    },
-    onPanResponderRelease: () => {
-      if (initialDistanceRef.current > 0 && Number.isFinite(lastDistanceRef.current)) {
-        const distance = lastDistanceRef.current
-        const scale = distance / initialDistanceRef.current
-        let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
-        newSize = Math.max(100, Math.min(newSize, 300))
-        if (Number.isFinite(newSize) && settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize) {
-          updateSetting({ 'playDetail.vertical.style.lrcFontSize': newSize })
-        }
-      }
-      initialDistanceRef.current = 0
-      lastDistanceRef.current = 0
-    },
-    onPanResponderTerminate: () => {
-      initialDistanceRef.current = 0
-      lastDistanceRef.current = 0
-    }
-  }), [])
+            // 手势过程中不写 store，避免每帧触发全组件树重渲染
+            // 只在松手时一次性写入
+          }
+        },
+        onPanResponderRelease: () => {
+          if (initialDistanceRef.current > 0 && Number.isFinite(lastDistanceRef.current)) {
+            const distance = lastDistanceRef.current
+            const scale = distance / initialDistanceRef.current
+            let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
+            newSize = Math.max(100, Math.min(newSize, 300))
+            if (
+              Number.isFinite(newSize) &&
+              settingState.setting['playDetail.vertical.style.lrcFontSize'] !== newSize
+            ) {
+              updateSetting({ 'playDetail.vertical.style.lrcFontSize': newSize })
+            }
+          }
+          initialDistanceRef.current = 0
+          lastDistanceRef.current = 0
+        },
+        onPanResponderTerminate: () => {
+          initialDistanceRef.current = 0
+          lastDistanceRef.current = 0
+        },
+      }),
+    []
+  )
 
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
@@ -238,7 +259,7 @@ export default () => {
         // 用原生动画滚动替代 setTimeout 轮询，减少 JS 线程开销
         try {
           flatListRef.current.scrollToOffset({ offset: targetOffset, animated: true })
-        } catch { }
+        } catch {}
       } else {
         if (scrollCancelRef.current) {
           scrollCancelRef.current()
@@ -250,7 +271,7 @@ export default () => {
             animated: true,
             viewPosition: 0.42,
           })
-        } catch { }
+        } catch {}
       }
     }
   }
@@ -352,31 +373,51 @@ export default () => {
     listLayoutInfoRef.current.spaceHeight = nativeEvent.layout.height
   }, [])
 
-  const handleLinePress = useCallback((index: number) => {
-    if (!isShowLyricProgressSetting) return;
-    if (scrollTimoutRef.current) {
-      clearTimeout(scrollTimoutRef.current);
-      scrollTimoutRef.current = null;
-    }
-    if (scrollCancelRef.current) {
-      scrollCancelRef.current();
-      scrollCancelRef.current = null;
-    }
-    isPauseScrollRef.current = false;
-    const line = lyricLines[index];
-    if (line) {
-      global.app_event.setProgress(line.time / 1000);
-    }
-    handleScrollToActive(index);
-  }, [isShowLyricProgressSetting, lyricLines]);
+  const handleLinePress = useCallback(
+    (index: number) => {
+      if (!isShowLyricProgressSetting) return
+      if (scrollTimoutRef.current) {
+        clearTimeout(scrollTimoutRef.current)
+        scrollTimoutRef.current = null
+      }
+      if (scrollCancelRef.current) {
+        scrollCancelRef.current()
+        scrollCancelRef.current = null
+      }
+      isPauseScrollRef.current = false
+      const line = lyricLines[index]
+      if (line) {
+        global.app_event.setProgress(line.time / 1000)
+      }
+      handleScrollToActive(index)
+    },
+    [isShowLyricProgressSetting, lyricLines]
+  )
 
-  const renderItem: FlatListType['renderItem'] = useCallback(({ item, index }) => {
-    return <LrcLine line={item} lineNum={index} activeLine={line} onLayout={handleLineLayout} onPress={handleLinePress} isSmallWindow={isSmallWindow} />;
-  }, [line, handleLineLayout, handleLinePress, isSmallWindow]);
+  const renderItem: FlatListType['renderItem'] = useCallback(
+    ({ item, index }) => {
+      return (
+        <LrcLine
+          line={item}
+          lineNum={index}
+          activeLine={line}
+          onLayout={handleLineLayout}
+          onPress={handleLinePress}
+          isSmallWindow={isSmallWindow}
+        />
+      )
+    },
+    [line, handleLineLayout, handleLinePress, isSmallWindow]
+  )
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
   const spaceComponent = useMemo(
-    () => <View style={[styles.space, isSmallWindow && { paddingTop: '30%' }]} onLayout={handleSpaceLayout}></View>,
+    () => (
+      <View
+        style={[styles.space, isSmallWindow && { paddingTop: '30%' }]}
+        onLayout={handleSpaceLayout}
+      ></View>
+    ),
     [handleSpaceLayout, isSmallWindow]
   )
 

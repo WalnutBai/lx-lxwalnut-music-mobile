@@ -22,7 +22,6 @@ import RNFetchBlob from 'rn-fetch-blob'
 import { btoa } from 'react-native-quick-base64'
 import playerState from '@/store/player/state'
 
-
 let webDAVModule: typeof import('@/core/webdavMusic/drive') | null = null
 let webDAVLog: {
   info: (...args: unknown[]) => void
@@ -44,7 +43,7 @@ const getOtherSourceByLocal = async <T>(
   handler: (infos: LX.Music.MusicInfoOnline[]) => Promise<T>
 ) => {
   let result: LX.Music.MusicInfoOnline[] = []
-  
+
   const tryHandler = async (sources: LX.Music.MusicInfoOnline[]) => {
     if (sources.length) {
       try {
@@ -70,7 +69,7 @@ const getOtherSourceByLocal = async <T>(
     )
     const handlerResult1 = await tryHandler(result)
     if (handlerResult1 !== null) return handlerResult1
-    
+
     result = await getOtherSource(
       {
         ...musicInfo,
@@ -101,7 +100,7 @@ const getOtherSourceByLocal = async <T>(
         )
         const handlerResult3 = await tryHandler(result)
         if (handlerResult3 !== null) return handlerResult3
-        
+
         result = await getOtherSource(
           {
             ...musicInfo,
@@ -127,18 +126,20 @@ const getOtherSourceByLocal = async <T>(
     }
   }
 
-  const fuzzyResults = await searchMusic({ 
-    name: musicInfo.name, 
-    singer: '', 
-    source: '' 
+  const fuzzyResults = await searchMusic({
+    name: musicInfo.name,
+    singer: '',
+    source: '',
   })
-  
+
   if (fuzzyResults.length > 0) {
     const allOnlineResults: LX.Music.MusicInfoOnline[] = []
     for (const source of fuzzyResults) {
-      allOnlineResults.push(...source.list.map(s => toNewMusicInfo(s) as LX.Music.MusicInfoOnline))
+      allOnlineResults.push(
+        ...source.list.map((s) => toNewMusicInfo(s) as LX.Music.MusicInfoOnline)
+      )
     }
-    
+
     const sortedResults = allOnlineResults.sort((a, b) => {
       const name = musicInfo.name.toLowerCase()
       const aMatch = a.name.toLowerCase().includes(name) || name.includes(a.name.toLowerCase())
@@ -147,7 +148,7 @@ const getOtherSourceByLocal = async <T>(
       if (!aMatch && bMatch) return 1
       return 0
     })
-    
+
     const handlerResult6 = await tryHandler(sortedResults)
     if (handlerResult6 !== null) return handlerResult6
   }
@@ -160,18 +161,19 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
   const { getWebDAVDownloadUrl, updateWebDAVMusicMeta } = module
   const { downloadFile } = await import('@/utils/fs')
   const { readMetadata } = await import('@/utils/localMediaMetadata')
-  
+
   const hasPermission = await requestStoragePermission()
   if (!hasPermission) {
     throw new Error('没有存储权限，无法下载音乐')
   }
-  
+
   const downloadUrl = await getWebDAVDownloadUrl(musicInfo)
 
-  const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
-  
+  const downloadDir =
+    settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
+
   const fileName = musicInfo.meta.fileName
-  
+
   let filePath = `${downloadDir}/${fileName}`
 
   if (downloadPromises.has(filePath)) {
@@ -190,7 +192,8 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
       const username = settingState.setting['sync.webdav.username']
       const password = settingState.setting['sync.webdav.password']
       const headers: Record<string, string> = {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
+        'User-Agent':
+          'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
       }
       if (username && password) {
         headers['Authorization'] = 'Basic ' + btoa(`${username}:${password}`)
@@ -198,12 +201,15 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
 
       await downloadFile(downloadUrl, filePath, { headers }).promise
 
-      webDAVLog?.info('downloadWebDAVMusic: download completed successfully', { musicId: musicInfo.id, fileName })
+      webDAVLog?.info('downloadWebDAVMusic: download completed successfully', {
+        musicId: musicInfo.id,
+        fileName,
+      })
 
       const fileMetadata = await readMetadata(filePath).catch(() => null)
-      
+
       const updates: Record<string, any> = { filePath }
-      
+
       if (fileMetadata) {
         if (fileMetadata.albumName) {
           updates.albumName = fileMetadata.albumName
@@ -215,7 +221,7 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
           updates.singer = fileMetadata.singer
         }
       }
-      
+
       await updateWebDAVMusicMeta(musicInfo.id, updates)
 
       await readEmbeddedCoverAndSave(musicInfo, filePath, updateWebDAVMusicMeta)
@@ -226,7 +232,11 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
         if (updatedMusicInfo && updatedMusicInfo.meta) {
           updatedMusicInfo.meta.filePath = filePath
         }
-        playerAction.default.setPlayMusicInfo(playerState.playMusicInfo.listId, updatedMusicInfo, playerState.playMusicInfo.isTempPlay)
+        playerAction.default.setPlayMusicInfo(
+          playerState.playMusicInfo.listId,
+          updatedMusicInfo,
+          playerState.playMusicInfo.isTempPlay
+        )
       }
 
       return filePath
@@ -237,7 +247,7 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
         message: errorMessage,
         stack: errorStack,
         errorType: error?.constructor?.name,
-        errorString: String(error)
+        errorString: String(error),
       })
       throw error
     } finally {
@@ -337,7 +347,7 @@ export const getPicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
   const isWebDAVMusic = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
-  
+
   if (!isRefresh && !skipFilePic) {
     if (isWebDAVMusic) {
       // 流式播放模式：不读取本地文件，直接使用已缓存的 picUrl
@@ -355,7 +365,8 @@ export const getPicUrl = async ({
 
     // meta.picUrl 若指向 local-media-covers 下的缓存文件，则也是 readPic 自动生成的临时缓存，
     // 可能已经失效；不再回退到它，避免把失效缓存路径传给 Image 组件导致 ENOENT。
-    if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers')) return musicInfo.meta.picUrl
+    if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers'))
+      return musicInfo.meta.picUrl
   }
 
   if (isWebDAVMusic) {
@@ -385,10 +396,7 @@ export const getPicUrl = async ({
 
 const getMusicFileLyric = async (filePath: string) => {
   const lyric = await readLyric(filePath).catch(() => null)
-  if (!lyric) return null
-  return {
-    lyric,
-  }
+  return lyric ? { lyric } : null
 }
 export const getLyricInfo = async ({
   musicInfo,
@@ -444,9 +452,9 @@ export const getLyricInfo = async ({
 
     const playerLyricInfo = await getPlayerLyric(musicInfo)
     if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
-    return buildLyricInfo(playerLyricInfo)
+      return buildLyricInfo(playerLyricInfo)
     }
-    
+
     const rawlrcInfo = await getMusicFileLyric(musicInfo.meta.filePath)
     if (rawlrcInfo) return buildLyricInfo(rawlrcInfo)
 
