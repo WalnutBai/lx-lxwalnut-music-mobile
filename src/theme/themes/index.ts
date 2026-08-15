@@ -7,6 +7,7 @@ import { privateStorageDirectoryPath, readFile, writeFile, mkdir, copyFile, unli
 import { type ImageSourcePropType } from 'react-native'
 import { createThemeColors } from './utils'
 import { createZip, parseZip, uint8ToBase64, base64ToUint8 } from './zipUtils'
+import { resolveLocalFontPath, THEME_FONT_DIR } from '@/core/theme/font'
 
 // 修复主题颜色格式：将 themeColors 重新生成为 hex 格式
 const fixThemeColorFormat = (theme: LX.Theme): LX.Theme => {
@@ -107,6 +108,19 @@ export const removeTheme = async (id: string) => {
       console.log('[Theme Remove] 已删除图片:', path)
     } catch (err) {
       console.error('[Theme Remove] 删除图片失败:', path, err)
+    }
+  }
+  // 清理被删主题的专属字体文件（字体按主题 id 命名，每个主题独占，直接删）
+  // 若被删主题正是当前激活主题，Theme.tsx 删除前已先 setTheme('green') 切走，
+  // 主题切换会经 applyThemeFont 恢复默认字体，无需在此处理
+  const removedFontRef = removed?.config?.extInfo?.['font-family']
+  const removedFontPath = resolveLocalFontPath(removedFontRef)
+  if (removedFontPath) {
+    try {
+      await unlink(removedFontPath)
+      console.log('[Theme Remove] 已删除字体:', removedFontPath)
+    } catch (err) {
+      console.error('[Theme Remove] 删除字体失败:', removedFontPath, err)
     }
   }
   console.log('[Theme Remove] 清理完成')
@@ -221,6 +235,31 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
         }
       }
 
+      // 提取主题字体（zip 内嵌字体文件，随主题一起恢复）
+      const fontName = themeData.config.extInfo['font-family']
+      if (fontName && !fontName.startsWith('file://')) {
+        const fontEntry = zipFiles.find((f) => f.name === fontName)
+        if (fontEntry) {
+          try {
+            await mkdir(`${privateStorageDirectoryPath}/fonts`)
+            const fontBase64 = uint8ToBase64(fontEntry.data)
+            const fontExt = fontName.split('.').pop()?.toLowerCase() || 'ttf'
+            const fontFileName = `${themeData.id}_font.${fontExt}`
+            const fontPath = `${privateStorageDirectoryPath}/fonts/${fontFileName}`
+            await writeFile(fontPath, fontBase64, 'base64')
+            themeData.config.extInfo['font-family'] = `file://${fontPath}`
+          } catch (err) {
+            console.error('[Theme Import] 字体解包失败，清空引用:', err)
+            delete themeData.config.extInfo['font-family']
+            delete themeData.config.extInfo['font-name']
+          }
+        } else {
+          // zip 内无字体文件：清空引用，避免死链
+          delete themeData.config.extInfo['font-family']
+          delete themeData.config.extInfo['font-name']
+        }
+      }
+
       await saveTheme(themeData)
       return themeData
     }
@@ -236,6 +275,11 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
     }
     if (themeData.config.extInfo['bg-image-landscape'] && !isUrl(themeData.config.extInfo['bg-image-landscape'])) {
       themeData.config.extInfo['bg-image-landscape'] = ''
+    }
+    // 旧版 json 无内嵌字体资源，清除非 URL 的失效路径（file:// 本机路径保留，兼容同设备再导入）
+    if (themeData.config.extInfo['font-family'] && !themeData.config.extInfo['font-family'].startsWith('file://')) {
+      delete themeData.config.extInfo['font-family']
+      delete themeData.config.extInfo['font-name']
     }
     // 暗色主题（旧版 json 格式无内嵌图片资源，仅清理非 URL 的失效路径）
     if (themeData.darkConfig) {
@@ -340,6 +384,32 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
   }
 
   console.log('[Theme Export] 图片收集完成 | zipFiles:', zipFiles.map((f) => ({ name: f.name, bytes: (f.data as Uint8Array).length })))
+
+  // ===== 导出主题字体（随主题备份） =====
+  const fontRef = exportData.config.extInfo['font-family']
+  if (fontRef) {
+    const fontPath = resolveLocalFontPath(fontRef)
+    console.log('[Theme Export] 字体引用:', fontRef, '| 解析路径:', fontPath)
+    if (fontPath) {
+      try {
+        const fontBase64 = await readFileAsBase64(fontPath)
+        const fontExt = (fontRef.split('.').pop() || 'ttf').toLowerCase()
+        const zipFontName = `font.${fontExt}`
+        zipFiles.push({ name: zipFontName, data: base64ToUint8(fontBase64 as string) })
+        // theme.json 内改为 zip 内文件名，导入端据此解包
+        exportData.config.extInfo['font-family'] = zipFontName
+        console.log(`[Theme Export] 字体已加入 zip -> ${zipFontName} | base64 len:`, (fontBase64 as string).length)
+      } catch (err) {
+        console.error('[Theme Export] 字体读取失败，清空引用:', err)
+        delete exportData.config.extInfo['font-family']
+        delete exportData.config.extInfo['font-name']
+      }
+    } else {
+      console.log('[Theme Export] 字体引用无法解析，清空引用')
+      delete exportData.config.extInfo['font-family']
+      delete exportData.config.extInfo['font-name']
+    }
+  }
 
   // 添加 theme.json
   zipFiles.push({ name: 'theme.json', data: JSON.stringify(exportData, null, 2) })

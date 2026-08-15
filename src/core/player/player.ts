@@ -139,16 +139,14 @@ const getMusicPlayUrl = async (
       : Promise.reject(new Error('not found'))
   )
     .catch(async () => {
-      const urlFetcher: any = {
+      const urlFetcher = {
         musicInfo,
         isRefresh,
-        onToggleSource(mInfo) {
+        allowToggleSource: false,
+        onToggleSource(mInfo?: LX.Music.MusicInfoOnline) {
           if (diffCurrentMusicInfo(musicInfo)) return
           setStatusText(global.i18n.t('toggle_source_try'))
         },
-      }
-      if (allowToggleSource !== undefined) {
-        urlFetcher.allowToggleSource = allowToggleSource
       }
       // 先尝试本地文件（本地歌）/ 原始歌曲 URL
       const localOrOnlineUrl = await getMusicUrl(urlFetcher).catch(() => null)
@@ -197,19 +195,20 @@ const getMusicPlayUrl = async (
         return url
       }
 
+      const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
+      const requestedQuality = getPlayQuality(preferredQuality, currentMusicInfo)
       console.log(`[音质验证] ========== URL验证 ==========`)
       console.log(`[音质验证] 歌曲: ${currentMusicInfo.name}`)
-      console.log(`[音质验证] 偏好音质: ${playerState.playQuality}`)
+      console.log(`[音质验证] 用户偏好: ${preferredQuality} | 平台请求: ${requestedQuality}`)
 
-      const qualitySizes = (currentMusicInfo.meta as any)?._qualitys || {}
+      const qualitySizes = currentMusicInfo.meta?._qualitys || {}
       const {
         valid: isValid,
         actualQuality,
         qualityConfidence,
-        actualSize,
       } = await validateAudioUrl(
         url,
-        playerState.playQuality,
+        requestedQuality,
         qualitySizes,
         (msg) => console.log(`[URL验证] ${msg}`),
         { source: currentMusicInfo.source }
@@ -228,24 +227,22 @@ const getMusicPlayUrl = async (
         return strategyResult?.url ?? null
       }
 
-      if (actualQuality && actualQuality !== playerState.playQuality) {
+      if (actualQuality && actualQuality !== requestedQuality) {
         const qualityLabel =
           qualityConfidence === 'suspected' ? `疑似${actualQuality}` : actualQuality
-        console.log(
-          `[音质验证] ⚠️ 音质不匹配! 请求 ${playerState.playQuality} 实际 ${qualityLabel}`
-        )
-        if (
-          qualityConfidence === 'confirmed' &&
-          QUALITY_RANK.includes(actualQuality as LX.Quality)
-        ) {
-          console.log(`[音质降级] ${playerState.playQuality} -> ${actualQuality}`)
+        console.log(`[音质验证] ⚠️ 音质不匹配! 请求 ${requestedQuality} 实际 ${qualityLabel}`)
+      }
+      if (
+        qualityConfidence === 'confirmed' &&
+        actualQuality &&
+        QUALITY_RANK.includes(actualQuality as LX.Quality)
+      ) {
+        if (playerState.playQuality !== actualQuality) {
+          console.log(`[音质确认] ${playerState.playQuality} -> ${actualQuality}`)
           playerAction.setPlayQuality(actualQuality as LX.Quality)
         }
-      }
-      if (actualQuality && qualityConfidence === 'suspected') {
-        console.log(
-          `[音质验证] ℹ️ 真实音质为疑似结果: ${actualQuality}；不改变请求音质 ${playerState.playQuality}`
-        )
+      } else if (actualQuality && qualityConfidence === 'suspected') {
+        console.log(`[音质验证] ℹ️ 真实音质为疑似结果: ${actualQuality}；不改变播放音质状态`)
       }
 
       console.log(`[音质验证] ✅ URL验证通过`)

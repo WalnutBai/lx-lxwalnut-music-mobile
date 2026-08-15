@@ -49,12 +49,28 @@ const getDownloadHeaders = (task: DownloadTask) => {
 let currentDownloadTask: any | null = null
 type DownloadTarget = 'local' | 'onedrive' | 'webdav'
 
+// 封面图片大小上限（字节）：超过即视为异常，跳过封面写入，避免整读超大响应体 OOM
+const COVER_MAX_BYTES = 8 * 1024 * 1024
+
 // 用 RN 内置 fetch 下载封面到本地文件，避免使用 RNFetchBlob 的全局 OkHttp 连接池。
 // 原因：RNFetchBlob 在请求失败时底层 response 未关闭，会污染其全局单例连接池，
 // 导致之后任意一个 RNFetchBlob 请求复用脏连接时同步抛出
 // "previous response is still open" 原生异常——debug 包会因此崩溃，release 包静默吞掉。
 // RN 内置 fetch 走 ReactAndroid 独立的 OkHttpClient，response 管理正常，与 RNFetchBlob 池完全隔离。
+// ⚠️ OOM 防护：RN 内置 fetch 会把整个响应体一次性读入内存（NetworkingModule -> BlobModule），
+// 若音源返回的封面 URL 实际指向大文件（如音频），会直接 OutOfMemoryError 崩溃。
+// 因此先 HEAD 预检：Content-Type 必须是 image/* 且 Content-Length 在安全上限内，否则跳过封面。
 const downloadCoverToFile = async (picUrl: string, picPath: string): Promise<void> => {
+  // 预检：确认是图片且大小在安全范围内，避免 RN fetch 整读超大响应体导致 OOM
+  const headResp = await fetch(picUrl, { method: 'HEAD' })
+  const contentType = (headResp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  if (contentType && !contentType.startsWith('image/')) {
+    throw new Error(`封面 URL 非图片类型: ${contentType || '未知'}`)
+  }
+  const contentLength = parseInt(headResp.headers.get('content-length') || '0', 10)
+  if (contentLength > COVER_MAX_BYTES) {
+    throw new Error(`封面文件过大: ${contentLength} 字节`)
+  }
   const resp = await fetch(picUrl)
   if (!resp.ok) throw new Error(`封面下载失败 HTTP ${resp.status}`)
   const buf = await resp.arrayBuffer()

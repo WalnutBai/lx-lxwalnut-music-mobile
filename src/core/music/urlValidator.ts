@@ -1,3 +1,5 @@
+import { probeGetRangeToFile } from '@/utils/urlProbe'
+
 type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
@@ -271,9 +273,10 @@ export const validateAudioUrl = async (
       setTimeout(() => reject(new Error('HEAD请求超时')), timeout)
     })
 
+    // 探测请求不带 UA，与音源测试 probeAudioUrl 保持一致（统一以音质测试为主）。
+    // 实测网易 d1 CDN 对带 Mozilla/5.0 UA 的 HEAD/GET 返回 403，不带 UA（默认 okhttp）放行。
     const fetchPromise = fetch(url, {
-      method: 'HEAD',
-      headers: { 'User-Agent': 'Mozilla/5.0' }
+      method: 'HEAD'
     })
 
     const resp = await Promise.race([fetchPromise, timeoutPromise])
@@ -285,30 +288,24 @@ export const validateAudioUrl = async (
       logger(`HEAD请求失败: ${resp.status} ${resp.statusText}，尝试GET请求验证...`)
       logger(`HEAD响应 headers: ct=${resp.headers.get('content-type')} cl=${resp.headers.get('content-length')} cd=${resp.headers.get('content-disposition')}`)
       try {
-        const getTimeoutPromise = new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error('GET请求超时')), timeout)
-        })
-        const getResp = await Promise.race([
-          fetch(url, {
-            method: 'GET',
-            headers: { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-0' }
-          }),
-          getTimeoutPromise
-        ])
-        logger(`GET请求: status=${getResp.status} ct=${getResp.headers.get('content-type')} cl=${getResp.headers.get('content-length')} cr=${getResp.headers.get('content-range')}`)
-        if (getResp.ok || getResp.status === 206) {
-          const contentRange = getResp.headers.get('content-range')
-          const getLength = getResponseTotalBytes(getResp.headers)
-          logger(`GET请求完整文件大小: ${getLength || '未知'}${contentRange ? ` (Content-Range: ${contentRange})` : ''}`)
-          if (getLength > 0) {
-            const urlExt = extractFileExtension(getResp.headers, url, logger)
-            if (!urlExt && isNonAudioContentType(getResp.headers)) {
-              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`)
-              return { valid: false, httpStatus: getResp.status }
+        const getResp = await probeGetRangeToFile(url, {}, timeout)
+        if (getResp) {
+          logger(`GET请求: status=${getResp.status} ct=${getResp.headers.get('content-type')} cl=${getResp.headers.get('content-length')} cr=${getResp.headers.get('content-range')}`)
+          if (getResp.status === 200 || getResp.status === 206) {
+            const contentRange = getResp.headers.get('content-range')
+            const getLength = getResp.totalBytes
+            logger(`GET请求完整文件大小: ${getLength || '未知'}${contentRange ? ` (Content-Range: ${contentRange})` : ''}`)
+            if (getLength > 0) {
+              const getHeaders = getResp.headers as unknown as Headers
+              const urlExt = extractFileExtension(getHeaders, url, logger)
+              if (!urlExt && isNonAudioContentType(getHeaders)) {
+                logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`)
+                return { valid: false, httpStatus: getResp.status }
+              }
+              logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+              const actualSizeMB = getLength / (1024 * 1024)
+              return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
             }
-            logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
-            const actualSizeMB = getLength / (1024 * 1024)
-            return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
           }
         }
       } catch (e) {
@@ -328,30 +325,24 @@ export const validateAudioUrl = async (
     if (cl && contentLength === 0) {
       logger(`HEAD请求content-length为0，尝试GET请求验证...`)
       try {
-        const getTimeoutPromise = new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error('GET请求超时')), timeout)
-        })
-        const getResp = await Promise.race([
-          fetch(url, {
-            method: 'GET',
-            headers: { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-0' }
-          }),
-          getTimeoutPromise
-        ])
-        logger(`GET请求: status=${getResp.status} ct=${getResp.headers.get('content-type')} cl=${getResp.headers.get('content-length')} cr=${getResp.headers.get('content-range')}`)
-        if (getResp.ok || getResp.status === 206) {
-          const contentRange = getResp.headers.get('content-range')
-          const getLength = getResponseTotalBytes(getResp.headers)
-          logger(`GET请求完整文件大小: ${getLength || '未知'}${contentRange ? ` (Content-Range: ${contentRange})` : ''}`)
-          if (getLength > 0) {
-            const urlExt = extractFileExtension(getResp.headers, url, logger)
-            if (!urlExt && isNonAudioContentType(getResp.headers)) {
-              logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`)
-              return { valid: false, httpStatus: getResp.status }
+        const getResp = await probeGetRangeToFile(url, {}, timeout)
+        if (getResp) {
+          logger(`GET请求: status=${getResp.status} ct=${getResp.headers.get('content-type')} cl=${getResp.headers.get('content-length')} cr=${getResp.headers.get('content-range')}`)
+          if (getResp.status === 200 || getResp.status === 206) {
+            const contentRange = getResp.headers.get('content-range')
+            const getLength = getResp.totalBytes
+            logger(`GET请求完整文件大小: ${getLength || '未知'}${contentRange ? ` (Content-Range: ${contentRange})` : ''}`)
+            if (getLength > 0) {
+              const getHeaders = getResp.headers as unknown as Headers
+              const urlExt = extractFileExtension(getHeaders, url, logger)
+              if (!urlExt && isNonAudioContentType(getHeaders)) {
+                logger(`❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`)
+                return { valid: false, httpStatus: getResp.status }
+              }
+              logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+              const actualSizeMB = getLength / (1024 * 1024)
+              return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
             }
-            logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
-            const actualSizeMB = getLength / (1024 * 1024)
-            return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
           }
         }
       } catch (e) {

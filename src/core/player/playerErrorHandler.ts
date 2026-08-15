@@ -3,7 +3,12 @@ import playerState from '@/store/player/state'
 import playerAction from '@/store/player/action'
 import settingState from '@/store/setting/state'
 import downloadState from '@/store/download/state'
-import { getOtherSource, QUALITY_RANK, tryUserDefinedSourceToggle, buildLyricInfo } from '@/core/music/utils'
+import {
+  getOtherSource,
+  QUALITY_RANK,
+  tryUserDefinedSourceToggle,
+  buildLyricInfo,
+} from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { invalidateMusicUrl } from '@/utils/data'
@@ -25,6 +30,25 @@ const isOnlineMusic = (musicInfo: any): boolean => {
 const isShouldStop = (currentMusicInfo: any): boolean => {
   return global.lx.isPlayedStop || currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id
 }
+const syncConfirmedQuality = (
+  requestedQuality: LX.Quality,
+  actualQuality?: string,
+  qualityConfidence?: 'confirmed' | 'suspected'
+) => {
+  if (
+    qualityConfidence !== 'confirmed' ||
+    !actualQuality ||
+    !QUALITY_RANK.includes(actualQuality as LX.Quality)
+  ) {
+    return playerState.playQuality || requestedQuality
+  }
+
+  const effectiveQuality = actualQuality as LX.Quality
+  if (playerState.playQuality !== effectiveQuality) {
+    playerAction.setPlayQuality(effectiveQuality)
+  }
+  return effectiveQuality
+}
 
 /**
  * 同源重取：清当前音质缓存 → 重新获取 → 校验
@@ -34,7 +58,9 @@ const tryRefreshSameSource = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   currentMusicInfo: any
 ): Promise<{ url: string; index: number } | null> => {
-  console.log(`[播放策略] [同源重取] 进入检查: isOnline=${isOnlineMusic(currentMusicInfo)}, source=${currentMusicInfo?.source}, hasQualitys=${!!currentMusicInfo?.meta?._qualitys}`)
+  console.log(
+    `[播放策略] [同源重取] 进入检查: isOnline=${isOnlineMusic(currentMusicInfo)}, source=${currentMusicInfo?.source}, hasQualitys=${!!currentMusicInfo?.meta?._qualitys}`
+  )
   if (!isOnlineMusic(currentMusicInfo)) return null
 
   const quality = playerState.playQuality || settingState.setting['player.playQuality']
@@ -51,13 +77,18 @@ const tryRefreshSameSource = async (
     })
     if (!url) return null
 
-    const { valid } = await validateAudioUrl(url, quality, undefined, undefined, {
-      timeout: 5000,
-      source: currentMusicInfo.source,
-    })
+    const qualitySizes = currentMusicInfo.meta?._qualitys || {}
+    const { valid, actualQuality, qualityConfidence } = await validateAudioUrl(
+      url,
+      quality,
+      qualitySizes,
+      undefined,
+      { timeout: 5000, source: currentMusicInfo.source }
+    )
     if (!valid) return null
 
-    console.log(`[播放策略] [同源重取] ✅ 成功`)
+    const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
+    console.log(`[播放策略] [同源重取] ✅ 成功，实际音质: ${effectiveQuality}`)
     return { url, index: -1 }
   } catch (e) {
     console.log(`[播放策略] [同源重取] 失败: ${(e as any)?.message || e}`)
@@ -109,16 +140,27 @@ const tryLowerQuality = async (
           allowToggleSource: false,
         })
         if (url && !triedUrls.has(url)) {
-          const qualitySizes = (currentMusicInfo.meta as any)?._qualitys || {}
-          const { valid: isValid } = await validateAudioUrl(url, quality, qualitySizes, (msg) => console.log(`[URL验证] ${msg}`), { source: currentMusicInfo.source })
+          const qualitySizes = currentMusicInfo.meta?._qualitys || {}
+          const {
+            valid: isValid,
+            actualQuality,
+            qualityConfidence,
+          } = await validateAudioUrl(
+            url,
+            quality,
+            qualitySizes,
+            (msg) => console.log(`[URL验证] ${msg}`),
+            { source: currentMusicInfo.source }
+          )
           if (!isValid) {
             console.log(`[播放策略] [降低音质] ${quality} URL不可播放，跳过`)
             triedUrls.add(url)
             continue
           }
           triedUrls.add(url)
-          console.log(`[播放策略] [降低音质] 成功! 降级到: ${quality}`)
-          setStatusText(`降级到 ${quality} 成功`)
+          const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
+          console.log(`[播放策略] [降低音质] 成功! 实际音质: ${effectiveQuality}`)
+          setStatusText(`降级到 ${effectiveQuality} 成功`)
           return { url, index }
         }
         if (url) {
@@ -128,7 +170,7 @@ const tryLowerQuality = async (
         if (e.message === requestMsg.tooManyRequests) {
           console.log(`[播放策略] [降低音质] ${quality} 被限流，等待 3 秒后尝试下一个`)
           setStatusText(`请求频率超限，等待重试...`)
-          await new Promise(r => setTimeout(r, 3000))
+          await new Promise((r) => setTimeout(r, 3000))
         } else {
           console.log(`[播放策略] [降低音质] ${quality} 失败，尝试下一个`)
         }
@@ -161,29 +203,63 @@ const tryTogglePlatform = async (
   try {
     setStatusText('尝试切换平台...')
     const otherSources = await getOtherSource(musicInfo)
-    console.log('[播放策略] [切换平台] 可用其他平台:', otherSources.map((s: any) => s.source))
+    console.log(
+      '[播放策略] [切换平台] 可用其他平台:',
+      otherSources.map((s: any) => s.source)
+    )
     for (const source of otherSources) {
       if (isShouldStop(currentMusicInfo)) {
         console.log('[播放策略] [切换平台] 播放已停止或歌曲已切换，终止')
         return null
       }
       try {
+        const requestedQuality =
+          playerState.playQuality || settingState.setting['player.playQuality']
         setStatusText(`尝试切换平台 ${source.source}`)
-        console.log('[播放策略] [切换平台] >>> 正在尝试平台:', source.source, '| 歌曲:', source.name, '| 歌手:', source.singer)
+        console.log(
+          '[播放策略] [切换平台] >>> 正在尝试平台:',
+          source.source,
+          '| 歌曲:',
+          source.name,
+          '| 歌手:',
+          source.singer
+        )
         const url = await getMusicUrl({
           musicInfo: source,
+          quality: requestedQuality,
           isRefresh,
           allowToggleSource: false,
         })
         if (url && !triedUrls.has(url)) {
-          const { valid: isValid } = await validateAudioUrl(url, undefined, undefined, (msg) => console.log(`[URL验证] ${msg}`))
+          const qualitySizes = source.meta?._qualitys || {}
+          const {
+            valid: isValid,
+            actualQuality,
+            qualityConfidence,
+          } = await validateAudioUrl(
+            url,
+            requestedQuality,
+            qualitySizes,
+            (msg) => console.log(`[URL验证] ${msg}`),
+            { source: source.source }
+          )
           if (!isValid) {
             console.log('[播放策略] [切换平台]', source.source, 'URL不可播放，跳过')
             triedUrls.add(url)
             continue
           }
           triedUrls.add(url)
-          console.log('[播放策略] [切换平台] 成功! 平台:', source.source)
+          const effectiveQuality = syncConfirmedQuality(
+            requestedQuality,
+            actualQuality,
+            qualityConfidence
+          )
+          console.log(
+            '[播放策略] [切换平台] 成功! 平台:',
+            source.source,
+            '| 实际音质:',
+            effectiveQuality
+          )
           setStatusText(`切换到 ${source.source} 成功`)
           playerAction.setActualSource(source.source)
           console.log(`[播放策略] 设置 actualSource: ${source.source}`)
@@ -232,38 +308,38 @@ const tryToggleSource = async (
       maxRetry,
       onToggleSource: (mInfo) => {
         if (currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id) return
-        console.log('[播放策略] [切换音源] >>> 正在尝试插件:', mInfo?.source, '| 歌曲:', mInfo?.name)
+        console.log(
+          '[播放策略] [切换音源] >>> 正在尝试插件:',
+          mInfo?.source,
+          '| 歌曲:',
+          mInfo?.name
+        )
         setStatusText(`尝试切换音源 ${mInfo?.source || ''}`)
       },
     })
-      if (result.url) {
-        if (triedUrls.has(result.url)) {
-          console.log('[播放策略] [切换音源] 插件返回的URL已尝试过，跳过')
-          return null
-        }
-        const resultSource = (result.musicInfo as any)?.source
-        console.log('[播放策略] [切换音源] 插件返回URL，开始验证... 插件:', resultSource)
-        const { valid: isValid } = await validateAudioUrl(
-          result.url,
-          undefined,
-          undefined,
-          (msg) => console.log(`[URL验证] ${msg}`)
-        )
-        if (!isValid) {
-          console.log('[播放策略] [切换音源] 插件返回的URL不可播放，跳过')
-          triedUrls.add(result.url)
-          return null
-        }
-        triedUrls.add(result.url)
-        console.log('[播放策略] [切换音源] 成功! 插件:', resultSource)
-        setStatusText(`切换音源成功`)
-        if (resultSource) {
-          playerAction.setActualSource(resultSource)
-          console.log(`[播放策略] 设置 actualSource: ${resultSource}`)
-        }
-        return { url: result.url, index }
-      }
-    console.log('[播放策略] [切换音源] 所有插件均失败，继续下一个策略')
+    if (!result.url) {
+      console.log('[播放策略] [切换音源] 所有插件均失败，继续下一个策略')
+      return null
+    }
+    if (triedUrls.has(result.url)) {
+      console.log('[播放策略] [切换音源] 插件返回的URL已尝试过，跳过')
+      return null
+    }
+
+    triedUrls.add(result.url)
+    if (result.qualityDeclared && playerState.playQuality !== result.quality) {
+      playerAction.setPlayQuality(result.quality)
+    }
+    console.log(
+      '[播放策略] [切换音源] 成功! 插件:',
+      result.musicInfo.source,
+      '| 实际音质:',
+      result.qualityDeclared ? result.quality : '未确认'
+    )
+    setStatusText('切换音源成功')
+    playerAction.setActualSource(result.musicInfo.source)
+    console.log(`[播放策略] 设置 actualSource: ${result.musicInfo.source}`)
+    return { url: result.url, index }
   } catch (e: any) {
     console.log('[播放策略] [切换音源] 失败:', e?.message)
   }
@@ -288,7 +364,12 @@ const checkNetworkConnectivity = async (): Promise<boolean> => {
     clearTimeout(timeoutId)
     return false
   } catch (error: any) {
-    if (error?.name === 'AbortError' || error?.code === 20 || (typeof error?.message === 'string' && error.message.includes('abort'))) return false
+    if (
+      error?.name === 'AbortError' ||
+      error?.code === 20 ||
+      (typeof error?.message === 'string' && error.message.includes('abort'))
+    )
+      return false
     return true
   }
 }
@@ -338,16 +419,15 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
   // Method 2: 按歌名+歌手在下载目录中查找
   if (!songName) return null
 
-  const downloadDir = settingState.setting['download.path'] ||
+  const downloadDir =
+    settingState.setting['download.path'] ||
     (await (async () => {
       const { default: RNFetchBlob } = await import('rn-fetch-blob')
       return RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
     })())
 
   const fileNameTemplate = settingState.setting['download.fileName'] || '歌名 - 歌手'
-  let expectedName = fileNameTemplate
-    .replace('歌名', songName)
-    .replace('歌手', songSinger || '')
+  let expectedName = fileNameTemplate.replace('歌名', songName).replace('歌手', songSinger || '')
   expectedName = filterFileName(expectedName)
 
   for (const ext of ['mp3', 'flac', 'ogg', 'wav', 'aac', 'm4a']) {
@@ -494,11 +574,29 @@ export const executeFailureStrategy = async (
   }
 
   console.log('[播放策略] ====== 播放失败，开始执行失败策略 ======')
-  console.log('[播放策略] 原始设置值:', JSON.stringify(settingState.setting['player.failureStrategy']))
-  console.log('[播放策略] 解析后策略队列:', strategies.map(s => 播放策略名称[s] || s))
+  console.log(
+    '[播放策略] 原始设置值:',
+    JSON.stringify(settingState.setting['player.failureStrategy'])
+  )
+  console.log(
+    '[播放策略] 解析后策略队列:',
+    strategies.map((s) => 播放策略名称[s] || s)
+  )
   console.log('[播放策略] 当前音质偏好:', settingState.setting['player.playQuality'])
-  console.log('[播放策略] 自动换音源:', settingState.setting['player.enableAutoToggleSource'] ? '开启' : '关闭', '| 最大尝试次数:', settingState.setting['player.toggleSourceMaxRetry'])
-  console.log('[播放策略] 歌曲:', (currentMusicInfo as any)?.name, '| 当前音源:', (currentMusicInfo as any)?.source, '| 是否在线:', isOnline ? '是' : '否')
+  console.log(
+    '[播放策略] 自动换音源:',
+    settingState.setting['player.enableAutoToggleSource'] ? '开启' : '关闭',
+    '| 最大尝试次数:',
+    settingState.setting['player.toggleSourceMaxRetry']
+  )
+  console.log(
+    '[播放策略] 歌曲:',
+    (currentMusicInfo as any)?.name,
+    '| 当前音源:',
+    (currentMusicInfo as any)?.source,
+    '| 是否在线:',
+    isOnline ? '是' : '否'
+  )
   console.log('[播放策略] 错误信息:', error?.message ?? error)
 
   for (let i = startIndex; i < strategies.length; i++) {
@@ -508,7 +606,9 @@ export const executeFailureStrategy = async (
       return null
     }
 
-    console.log(`[播放策略] ---- 执行策略 ${i + 1}/${strategies.length}: ${播放策略名称[strategy] || strategy} ----`)
+    console.log(
+      `[播放策略] ---- 执行策略 ${i + 1}/${strategies.length}: ${播放策略名称[strategy] || strategy} ----`
+    )
 
     let result: { url: string; index: number } | null = null
 

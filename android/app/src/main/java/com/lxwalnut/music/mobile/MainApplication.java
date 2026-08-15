@@ -21,6 +21,7 @@ import com.lxwalnut.music.mobile.widget.WidgetPackage;
 import com.lxwalnut.music.mobile.visualizer.ProxyPackage;
 import com.lxwalnut.music.mobile.audiofx.AudioFxPackage;
 import com.lxwalnut.music.mobile.audioQuality.AudioQualityPackage;
+import com.lxwalnut.music.mobile.font.FontPackage;
 
 public class MainApplication extends NavigationApplication {
 
@@ -48,6 +49,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new MediaStorePackage());
           packages.add(new AudioFxPackage());
           packages.add(new AudioQualityPackage());
+          packages.add(new FontPackage());
           return packages;
         }
 

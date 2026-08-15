@@ -323,13 +323,20 @@ export const getMusicUrl = async ({
       musicInfos: [...otherSource],
       onToggleSource,
       isRefresh,
-    }).then(({ url, quality: targetQuality, musicInfo: targetMusicInfo, isFromCache }) => {
-      // saveLyric(musicInfo, data.lyricInfo)
-      if (!isFromCache) void saveMusicUrl(targetMusicInfo, targetQuality, url)
+    }).then(
+      ({
+        url,
+        quality: targetQuality,
+        qualityDeclared,
+        musicInfo: targetMusicInfo,
+        isFromCache,
+      }) => {
+        // saveLyric(musicInfo, data.lyricInfo)
+        if (!isFromCache && qualityDeclared) void saveMusicUrl(targetMusicInfo, targetQuality, url)
 
-      // TODO: save url ?
-      return url
-    })
+        return url
+      }
+    )
   })
 }
 

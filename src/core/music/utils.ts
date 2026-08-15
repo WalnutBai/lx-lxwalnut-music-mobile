@@ -75,12 +75,12 @@ export const getOtherSource = async (
   isRefresh = false
 ): Promise<LX.Music.MusicInfoOnline[]> => {
   const originalName = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.name : musicInfo.name
-  const originalSinger = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.singer : musicInfo.singer
-  
+  const originalSinger =
+    'progress' in musicInfo ? musicInfo.metadata.musicInfo.singer : musicInfo.singer
+
   const cleanedName = cleanFileName(originalName)
   const cleanedSinger = cleanFileName(originalSinger)
-  
-  
+
   // if (!isRefresh) {
   //   const cachedInfo = await getOtherSourceFromStore(musicInfo.id)
   //   if (cachedInfo.length) return cachedInfo
@@ -118,11 +118,10 @@ export const getOtherSource = async (
       interval: musicInfo.interval ?? '',
     }
   }
-  
+
   if (getOtherSourcePromises.has(key)) {
     return getOtherSourcePromises.get(key)
   }
-
 
   const promise = new Promise<LX.Music.MusicInfoOnline[]>((resolve, reject) => {
     let timeout: null | number = BackgroundTimer.setTimeout(() => {
@@ -131,20 +130,17 @@ export const getOtherSource = async (
     }, 12_000)
     findMusic(searchMusicInfo)
       .then((otherSource) => {
-        
         if (otherSourceCache.size > 10) {
           otherSourceCache.clear()
         }
-        
+
         const source = otherSource.map(toNewMusicInfo) as LX.Music.MusicInfoOnline[]
         otherSourceCache.set(musicInfo, source)
-        
-        
+
         if (source.length > 0) {
-          source.forEach((item, index) => {
-          })
+          source.forEach((item, index) => {})
         }
-        
+
         resolve(source)
       })
       .catch((err) => {
@@ -224,9 +220,9 @@ export const getCachedLyricInfo = async (
 ): Promise<LX.Player.LyricInfo | null> => {
   const playerLyricInfo = await getPlayerLyric(musicInfo)
   if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
-  return playerLyricInfo
+    return playerLyricInfo
   }
-  
+
   let lrcInfo = await getStoreLyric(musicInfo)
   // lrcInfo = {}
   if (existTimeExp.test(lrcInfo.lyric) && lrcInfo.tlyric != null) {
@@ -293,7 +289,6 @@ export const getOnlineOtherSourceLyricByLocal = async (
     throw new Error('source init failed')
   }
 
-
   const lyricInfo = await getCachedLyricInfo(musicInfo)
   if (lyricInfo && !isRefresh) {
     return { lyricInfo, isFromCache: true }
@@ -307,7 +302,7 @@ export const getOnlineOtherSourceLyricByLocal = async (
     name: cleanedName,
     singer: cleanedSinger,
   })
-  
+
   let reqPromise
   try {
     reqPromise = apis('local').getLyric(oldMusicInfo).promise
@@ -315,12 +310,14 @@ export const getOnlineOtherSourceLyricByLocal = async (
     reqPromise = Promise.reject(err)
   }
 
-  return reqPromise.then((lyricInfo: LX.Music.LyricInfo) => {
-    const hasLyric = lyricInfo?.lyric?.length > 0
-    return { lyricInfo, isFromCache: false }
-  }).catch((err) => {
-    throw err
-  })
+  return reqPromise
+    .then((lyricInfo: LX.Music.LyricInfo) => {
+      const hasLyric = lyricInfo?.lyric?.length > 0
+      return { lyricInfo, isFromCache: false }
+    })
+    .catch((err) => {
+      throw err
+    })
 }
 
 export const getOnlineOtherSourcePicByLocal = async (
@@ -331,7 +328,6 @@ export const getOnlineOtherSourcePicByLocal = async (
   if (!(await global.lx.apiInitPromise[0])) {
     throw new Error('source init failed')
   }
-
 
   const cleanedName = cleanFileName(musicInfo.name)
   const cleanedSinger = cleanFileName(musicInfo.singer)
@@ -349,46 +345,55 @@ export const getOnlineOtherSourcePicByLocal = async (
     reqPromise = Promise.reject(err)
   }
 
-  return reqPromise.then((url: string) => {
-    const hasUrl = !!url && url.length > 0
-    return { url }
-  }).catch((err) => {
-    throw err
-  })
+  return reqPromise
+    .then((url: string) => {
+      const hasUrl = !!url && url.length > 0
+      return { url }
+    })
+    .catch((err) => {
+      throw err
+    })
 }
 
 export const TRY_QUALITYS_LIST = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k'] as const
-export const QUALITY_RANK: readonly LX.Quality[] = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '192k', '128k'];
+export const QUALITY_RANK: readonly LX.Quality[] = [
+  'master',
+  'atmos_plus',
+  'atmos',
+  'hires',
+  'flac',
+  '320k',
+  '192k',
+  '128k',
+]
 
 export const getPlayQuality = (
   preferredQuality: LX.Quality,
   musicInfo: LX.Music.MusicInfoOnline,
   silent = false
 ): LX.Quality => {
-  const availableQualities = musicInfo.meta._qualitys;
+  const availableQualities = musicInfo.meta._qualitys
 
-  const validPreferredQuality = QUALITY_RANK.includes(preferredQuality)
-    ? preferredQuality
-    : '128k';
+  const validPreferredQuality = QUALITY_RANK.includes(preferredQuality) ? preferredQuality : '128k'
 
-  const startIndex = QUALITY_RANK.indexOf(validPreferredQuality);
+  const startIndex = QUALITY_RANK.indexOf(validPreferredQuality)
 
-  const searchIndex = startIndex === -1 ? 0 : startIndex;
+  const searchIndex = startIndex === -1 ? 0 : startIndex
 
   for (let i = searchIndex; i < QUALITY_RANK.length; i++) {
-    const quality = QUALITY_RANK[i];
+    const quality = QUALITY_RANK[i]
     if (availableQualities[quality]) {
       if (!silent && getLogFilter('player_quality')) {
-        console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`);
+        console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`)
       }
-      return quality;
+      return quality
     }
   }
 
   if (!silent && getLogFilter('player_quality')) {
-    console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`);
+    console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`)
   }
-  return '128k';
+  return '128k'
 }
 
 export const getOnlineOtherSourceMusicUrl = async ({
@@ -407,6 +412,7 @@ export const getOnlineOtherSourceMusicUrl = async ({
   url: string
   musicInfo: LX.Music.MusicInfoOnline
   quality: LX.Quality
+  qualityDeclared: boolean
   isFromCache: boolean
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
@@ -436,15 +442,25 @@ export const getOnlineOtherSourceMusicUrl = async ({
 
     const candidateName = filterStr(musicInfo.name || '')
     const candidateSinger = filterStr(musicInfo.singer || '')
-    const nameMatch = originalName && candidateName && (originalName.includes(candidateName) || candidateName.includes(originalName))
-    const singerMatch = originalSinger && candidateSinger && (originalSinger.includes(candidateSinger) || candidateSinger.includes(originalSinger))
+    const nameMatch =
+      originalName &&
+      candidateName &&
+      (originalName.includes(candidateName) || candidateName.includes(originalName))
+    const singerMatch =
+      originalSinger &&
+      candidateSinger &&
+      (originalSinger.includes(candidateSinger) || candidateSinger.includes(originalSinger))
 
     if (!nameMatch || !singerMatch) {
-      console.log(`[换源校验] ❌ 跳过: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" (歌名${nameMatch ? '✓' : '✗'} 歌手${singerMatch ? '✓' : '✗'})`)
+      console.log(
+        `[换源校验] ❌ 跳过: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" (歌名${nameMatch ? '✓' : '✗'} 歌手${singerMatch ? '✓' : '✗'})`
+      )
       continue
     }
 
-    console.log(`[换源校验] ✅ 匹配: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}"`)
+    console.log(
+      `[换源校验] ✅ 匹配: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}"`
+    )
 
     retryedSource.push(musicInfo.source)
 
@@ -452,7 +468,8 @@ export const getOnlineOtherSourceMusicUrl = async ({
       continue
     }
 
-    const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
+    const preferredQuality =
+      quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
     itemQuality = getPlayQuality(preferredQuality, musicInfo)
 
     if (preferredQuality !== itemQuality) {
@@ -474,10 +491,18 @@ export const getOnlineOtherSourceMusicUrl = async ({
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, itemQuality)
   if (cachedUrl && !isRefresh && enableCacheValidation) {
-    return { url: cachedUrl, musicInfo, quality: itemQuality, isFromCache: true }
+    return {
+      url: cachedUrl,
+      musicInfo,
+      quality: itemQuality,
+      qualityDeclared: false,
+      isFromCache: true,
+    }
   }
 
-  const tryGetMusicUrlWithFallback = async (qualities: LX.Quality[]): Promise<{ url: string; type: LX.Quality }> => {
+  const tryGetMusicUrlWithFallback = async (
+    qualities: LX.Quality[]
+  ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean }> => {
     if (qualities.length === 0) {
       throw new Error('no available quality')
     }
@@ -495,36 +520,39 @@ export const getOnlineOtherSourceMusicUrl = async ({
     }
 
     return reqPromise
-      .then((result: { url: string; type: LX.Quality }) => {
+      .then((result: { url: string; type: LX.Quality; isQualityFallback?: boolean }) => {
         return result
       })
       .catch((err: any) => {
         if (err.message == requestMsg.tooManyRequests) {
           throw err
         }
-        
+
         if (qualities.length > 1) {
           return tryGetMusicUrlWithFallback(qualities.slice(1))
         }
-        
+
         throw err
       })
   }
 
   const availableQualities = Object.keys(musicInfo.meta._qualitys ?? {}) as LX.Quality[]
   const sortedQualities = availableQualities
-    .filter(q => QUALITY_RANK.includes(q))
+    .filter((q) => QUALITY_RANK.includes(q))
     .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))
 
   const startIndex = sortedQualities.indexOf(itemQuality)
-  const fallbackQualities = startIndex >= 0 
-    ? sortedQualities.slice(startIndex) 
-    : sortedQualities
-
+  const fallbackQualities = startIndex >= 0 ? sortedQualities.slice(startIndex) : sortedQualities
 
   return tryGetMusicUrlWithFallback(fallbackQualities)
-    .then(({ url, type }) => {
-      return { musicInfo, url, quality: type, isFromCache: false }
+    .then(({ url, type, isQualityFallback }) => {
+      return {
+        musicInfo,
+        url,
+        quality: type,
+        qualityDeclared: isQualityFallback !== true && QUALITY_RANK.includes(type),
+        isFromCache: false,
+      }
     })
     .catch((err: any) => {
       if (err.message == requestMsg.tooManyRequests) {
@@ -550,11 +578,11 @@ export const getUserDefinedSourceList = (
     .map((source: any) => ({ id: source.id, name: source.name }))
 
   const userSources = userApiState.list
-    .filter(api => api.id !== excludeSourceId)
-    .map(api => ({ id: api.id, name: api.name }))
+    .filter((api) => api.id !== excludeSourceId)
+    .map((api) => ({ id: api.id, name: api.name }))
 
   if (/^user_api/.test(currentSource)) {
-    const otherUserSources = userSources.filter(s => s.id !== currentSource)
+    const otherUserSources = userSources.filter((s) => s.id !== currentSource)
     return [...otherUserSources, ...builtinSources]
   }
 
@@ -575,6 +603,7 @@ export const tryUserDefinedSourceToggle = async ({
   url: string
   musicInfo: LX.Music.MusicInfoOnline
   quality: LX.Quality
+  qualityDeclared: boolean
   isFromCache: boolean
 }> => {
   const sourceList = getUserDefinedSourceList(musicInfo.source)
@@ -583,14 +612,24 @@ export const tryUserDefinedSourceToggle = async ({
   const originalApiSource = settingState.setting['common.apiSource']
 
   console.log('[播放策略] [切换音源] ========== 开始切换插件 ==========')
-  console.log('[播放策略] [切换音源] 当前平台:', musicInfo.source, '| 当前API源:', originalApiSource)
-  console.log('[播放策略] [切换音源] 可用插件列表:', sourceList.map(s => `${s.name}(${s.id})`).join(', ') || '无')
+  console.log(
+    '[播放策略] [切换音源] 当前平台:',
+    musicInfo.source,
+    '| 当前API源:',
+    originalApiSource
+  )
+  console.log(
+    '[播放策略] [切换音源] 可用插件列表:',
+    sourceList.map((s) => `${s.name}(${s.id})`).join(', ') || '无'
+  )
   console.log('[播放策略] [切换音源] 最大尝试次数:', maxRetry)
 
   let triedCount = 0
   const PLUGIN_TIMEOUT_MS = 8000
 
-  const tryWithApiSource = async (apiSourceId: string): Promise<string | null> => {
+  const tryWithApiSource = async (
+    apiSourceId: string
+  ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean } | null> => {
     if (apiSourceId !== originalApiSource) {
       settingState.setting['common.apiSource'] = apiSourceId
       if (/^user_api/.test(apiSourceId)) {
@@ -610,15 +649,21 @@ export const tryUserDefinedSourceToggle = async ({
     try {
       const oldMusicInfo = toOldMusicInfo(musicInfo)
       const result = await platformSdk.getMusicUrl(oldMusicInfo, preferredQuality).promise
-      return result?.url ?? null
-    } catch (err: any) {
-      console.log(`[播放策略] [切换音源]   getMusicUrl 错误: ${err?.message || err}`)
+      return result?.url ? result : null
+    } catch (err: unknown) {
+      console.log(
+        `[播放策略] [切换音源]   getMusicUrl 错误: ${err instanceof Error ? err.message : String(err)}`
+      )
       return null
     }
   }
 
-  const tryWithApiSourceWithTimeout = async (apiSourceId: string): Promise<string | null> => {
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), PLUGIN_TIMEOUT_MS))
+  const tryWithApiSourceWithTimeout = async (
+    apiSourceId: string
+  ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean } | null> => {
+    const timeout = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), PLUGIN_TIMEOUT_MS)
+    )
     return Promise.race([tryWithApiSource(apiSourceId), timeout])
   }
 
@@ -627,31 +672,45 @@ export const tryUserDefinedSourceToggle = async ({
     if (global.lx.isPlayedStop) break
 
     triedCount++
-    console.log(`[播放策略] [切换音源] >>> 第 ${triedCount} 次尝试 - 插件: "${source.name}" (${source.id})`)
+    console.log(
+      `[播放策略] [切换音源] >>> 第 ${triedCount} 次尝试 - 插件: "${source.name}" (${source.id})`
+    )
 
     try {
-      const url = await tryWithApiSourceWithTimeout(source.id)
+      const result = await tryWithApiSourceWithTimeout(source.id)
 
-      if (url) {
+      if (result?.url) {
         console.log(`[播放策略] [切换音源]   插件 "${source.name}" 返回URL，开始验证...`)
-        const { valid: isValid } = await validateAudioUrl(
-          url,
-          undefined,
-          undefined,
-          (msg) => console.log(`[URL验证] ${msg}`)
+        const { valid, actualQuality, qualityConfidence } = await validateAudioUrl(
+          result.url,
+          preferredQuality,
+          musicInfo.meta._qualitys,
+          (msg) => console.log(`[URL验证] ${msg}`),
+          { source: musicInfo.source }
         )
-        if (!isValid) {
+        if (!valid) {
           console.log(`[播放策略] [切换音源]   插件 "${source.name}" URL不可播放，尝试下一个插件`)
           continue
         }
+        const confirmedQuality =
+          qualityConfidence === 'confirmed' &&
+          actualQuality &&
+          QUALITY_RANK.includes(actualQuality as LX.Quality)
+            ? (actualQuality as LX.Quality)
+            : null
+        const declaredQuality =
+          result.isQualityFallback !== true && QUALITY_RANK.includes(result.type)
+            ? result.type
+            : null
         settingState.setting['common.apiSource'] = originalApiSource
         console.log(`[播放策略] [切换音源] ========== 切换插件成功! ==========`)
         console.log(`[播放策略] [切换音源] 成功插件: "${source.name}" (${source.id})`)
         onToggleSource(musicInfo)
         return {
-          url,
+          url: result.url,
           musicInfo,
-          quality: preferredQuality,
+          quality: confirmedQuality ?? declaredQuality ?? preferredQuality,
+          qualityDeclared: confirmedQuality != null || declaredQuality != null,
           isFromCache: false,
         }
       }
@@ -687,19 +746,20 @@ export const handleGetOnlineMusicUrl = async ({
   url: string
   musicInfo: LX.Music.MusicInfoOnline
   quality: LX.Quality
+  qualityDeclared: boolean
   isFromCache: boolean
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
     throw new Error('source init failed')
   }
 
-  
   if (!musicInfo.meta) {
     musicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
   }
   if (musicInfo.source === 'tx') {
     if (!musicInfo.meta.songmid || musicInfo.meta.songmid === undefined) {
-      const fallbackSongmid = musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
+      const fallbackSongmid =
+        musicInfo.songmid || musicInfo.meta.songId || musicInfo.meta.id || musicInfo.id
       console.log('[TX songmid fallback]', {
         currentSongmid: musicInfo.meta.songmid,
         fallbackSongmid,
@@ -711,7 +771,7 @@ export const handleGetOnlineMusicUrl = async ({
       musicInfo.meta.songmid = String(fallbackSongmid)
     }
   }
-  const oldMeta = (musicInfo as any)
+  const oldMeta = musicInfo as any
   if (!musicInfo.meta._qualitys && oldMeta._types) {
     musicInfo.meta._qualitys = oldMeta._types
     musicInfo.meta.qualitys = oldMeta.types
@@ -729,8 +789,8 @@ export const handleGetOnlineMusicUrl = async ({
     musicInfo.meta.albumName = oldMeta.albumName
   }
 
-
-  const preferredQuality = quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
+  const preferredQuality =
+    quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
   const targetQuality = getPlayQuality(preferredQuality, musicInfo, silent)
   if (preferredQuality !== targetQuality) {
   }
@@ -741,10 +801,18 @@ export const handleGetOnlineMusicUrl = async ({
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
   // 调试模式 force-expire：强制跳过缓存，模拟 URL 过期
   if (cachedUrl && !isRefresh && enableCacheValidation && debugCacheMode !== 'force-expire') {
-    return { url: cachedUrl, musicInfo, quality: targetQuality, isFromCache: true }
+    return {
+      url: cachedUrl,
+      musicInfo,
+      quality: targetQuality,
+      qualityDeclared: false,
+      isFromCache: true,
+    }
   }
 
-  const tryGetMusicUrlWithFallback = async (qualities: LX.Quality[]): Promise<{ url: string; type: LX.Quality }> => {
+  const tryGetMusicUrlWithFallback = async (
+    qualities: LX.Quality[]
+  ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean }> => {
     if (qualities.length === 0) {
       throw new Error('no available quality')
     }
@@ -755,16 +823,13 @@ export const handleGetOnlineMusicUrl = async ({
 
     let reqPromise
     try {
-      reqPromise = musicSdk[musicInfo.source].getMusicUrl(
-        oldMusicInfo,
-        currentQuality
-      ).promise
+      reqPromise = musicSdk[musicInfo.source].getMusicUrl(oldMusicInfo, currentQuality).promise
     } catch (err: any) {
       reqPromise = Promise.reject(err)
     }
 
     return reqPromise
-      .then((result: { url: string; type: LX.Quality }) => {
+      .then((result: { url: string; type: LX.Quality; isQualityFallback?: boolean }) => {
         if (!result.url || result.url.length < 10) {
         }
         return result
@@ -773,28 +838,32 @@ export const handleGetOnlineMusicUrl = async ({
         if (err.message == requestMsg.tooManyRequests) {
           throw err
         }
-        
+
         if (qualities.length > 1) {
           return tryGetMusicUrlWithFallback(qualities.slice(1))
         }
-        
+
         throw err
       })
   }
 
   const availableQualities = Object.keys(musicInfo.meta._qualitys ?? {}) as LX.Quality[]
   const sortedQualities = availableQualities
-    .filter(q => QUALITY_RANK.includes(q))
+    .filter((q) => QUALITY_RANK.includes(q))
     .sort((a, b) => QUALITY_RANK.indexOf(a) - QUALITY_RANK.indexOf(b))
 
   const startIndex = sortedQualities.indexOf(targetQuality)
-  const fallbackQualities = startIndex >= 0 
-    ? sortedQualities.slice(startIndex) 
-    : sortedQualities
+  const fallbackQualities = startIndex >= 0 ? sortedQualities.slice(startIndex) : sortedQualities
 
   return tryGetMusicUrlWithFallback(fallbackQualities)
-    .then(({ url, type }) => {
-      return { musicInfo, url, quality: type, isFromCache: false }
+    .then(({ url, type, isQualityFallback }) => {
+      return {
+        musicInfo,
+        url,
+        quality: type,
+        qualityDeclared: isQualityFallback !== true && QUALITY_RANK.includes(type),
+        isFromCache: false,
+      }
     })
     .catch(async (err: any) => {
       if (!allowToggleSource) {
@@ -811,7 +880,9 @@ export const handleGetOnlineMusicUrl = async ({
         if (otherSource.length > 0) {
           console.log(`[跨平台搜索] 搜索到 ${otherSource.length} 首可换源歌曲`)
           for (const item of otherSource) {
-            console.log(`[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`)
+            console.log(
+              `[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`
+            )
           }
           return getOnlineOtherSourceMusicUrl({
             musicInfos: [...otherSource],

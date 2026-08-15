@@ -304,6 +304,11 @@ declare global {
           'c-badge-primary': string
           'c-badge-secondary': string
           'enable-dark-mask'?: string
+
+          /** 自定义字体文件引用：完整 file:// URI（本地）或 zip 内文件名（导入前/导出后） */
+          'font-family'?: string
+          /** 自定义字体展示名（原文件名去扩展名） */
+          'font-name'?: string
         }
       }
       // 暗色变体配置（可选）：当系统暗色模式激活时使用此配置

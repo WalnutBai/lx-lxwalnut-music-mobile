@@ -126,10 +126,13 @@ export default async (setting: LX.AppSetting) => {
                     })
                       .then((res) => {
                         const extraQuality = res.data.extra?.quality
-                        const actualQuality = typeof extraQuality === 'object'
-                          ? extraQuality.type || type 
-                          : (extraQuality || type)
-                        return { type: actualQuality, url: res.data.url }
+                        const declaredQuality =
+                          typeof extraQuality === 'object' ? extraQuality?.type : extraQuality
+                        return {
+                          type: (declaredQuality || type) as LX.Quality,
+                          url: res.data.url,
+                          isQualityFallback: !declaredQuality,
+                        }
                       })
                       .catch((err) => {
                         console.log(err.message)
@@ -219,7 +222,8 @@ export default async (setting: LX.AppSetting) => {
   }
   const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
     if (!name && !log) return
-    const message = `${global.i18n.t('user_api_update_alert', { name: name || '' })}\n${log || ''}`.trim()
+    const message =
+      `${global.i18n.t('user_api_update_alert', { name: name || '' })}\n${log || ''}`.trim()
     if (!message) return
     if (updateUrl) {
       void confirmDialog({

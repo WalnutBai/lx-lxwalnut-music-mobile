@@ -25,6 +25,7 @@ import {
 import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import SwipeBackView from '@/components/common/SwipeBackView'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
+import { copyFontToTheme, removeThemeFont, THEME_FONT_DIR } from '@/core/theme/font'
 
 const THEME_BG_DIR = privateStorageDirectoryPath + '/theme_images'
 
@@ -494,6 +495,56 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     })
   }, [editMode])
 
+  // ===== 主题字体（主题属性，随主题导出/导入） =====
+
+  // 选择字体文件并拷贝到主题专属目录，写入 extInfo（仅亮色 config，字体随主题整体）
+  const handleSelectFont = useCallback(() => {
+    const currentTheme = editingThemeRef.current
+    if (!currentTheme) return
+    fileSelectRef.current?.show(
+      {
+        title: t('theme_font_select'),
+        dirOnly: false,
+        filter: ['ttf', 'otf'],
+      },
+      async (path: string) => {
+        if (!path) return
+        try {
+          const fontExtInfo = await copyFontToTheme(currentTheme.id, path)
+          setEditingTheme((prev) => {
+            if (!prev) return prev
+            const newTheme = copyTheme(prev)
+            newTheme.config.extInfo['font-family'] = fontExtInfo['font-family']
+            newTheme.config.extInfo['font-name'] = fontExtInfo['font-name']
+            return newTheme
+          })
+          toast(t('theme_font_import_success'))
+        } catch (error: any) {
+          toast(t('theme_font_import_failed', { msg: error.message }))
+        }
+      }
+    )
+  }, [t])
+
+  // 移除主题字体：删除字体文件并清空 extInfo
+  const handleRemoveFont = useCallback(async () => {
+    const currentTheme = editingThemeRef.current
+    if (!currentTheme) return
+    try {
+      await removeThemeFont(currentTheme.id)
+    } catch {
+      /* 文件删除失败不阻断，仍清空引用 */
+    }
+    setEditingTheme((prev) => {
+      if (!prev) return prev
+      const newTheme = copyTheme(prev)
+      delete newTheme.config.extInfo['font-family']
+      delete newTheme.config.extInfo['font-name']
+      return newTheme
+    })
+    toast(t('theme_font_remove_success'))
+  }, [t])
+
   const handleSave = useCallback(async () => {
     if (!editingTheme) return
     if (!themeName.trim()) {
@@ -551,6 +602,22 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           // 源文件不存在（如旧主题图片已丢失）：清空引用，杜绝写入死链
           target.extInfo[BG_FIELD[orient]] = ''
         }
+      }
+    }
+    // 迁移字体文件到新主题专属命名（避免新主题借用旧主题字体，旧主题删除后变死链）
+    const fontRef = newTheme.config.extInfo['font-family']
+    if (fontRef && fontRef.startsWith('file://')) {
+      const srcFontPath = fontRef.slice(7)
+      const fontExt = (srcFontPath.split('.').pop() || 'ttf').split('?')[0]
+      const newFontPath = `${THEME_FONT_DIR}/${newTheme.id}_font.${fontExt}`
+      try {
+        await mkdir(THEME_FONT_DIR)
+        await copyFile(srcFontPath, newFontPath)
+        newTheme.config.extInfo['font-family'] = `file://${newFontPath}`
+      } catch {
+        // 源字体不存在：清空引用，避免死链
+        delete newTheme.config.extInfo['font-family']
+        delete newTheme.config.extInfo['font-name']
       }
     }
     await saveTheme(newTheme)
@@ -747,6 +814,36 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               autoCapitalize="none"
               autoCorrect={false}
             />
+          </View>
+
+          {/* 主题字体（随主题导出/导入） */}
+          <View style={styles.inputRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.inputLabel, { color: '#212121' }]}>
+                {t('theme_font_import')}
+              </Text>
+              <Text style={[styles.inputLabel, { color: '#999999', fontSize: 12 }]} numberOfLines={1}>
+                {editingTheme.config.extInfo['font-name']
+                  ? `当前：${editingTheme.config.extInfo['font-name']}`
+                  : t('theme_font_none')}
+              </Text>
+            </View>
+            {editingTheme.config.extInfo['font-family'] ? (
+              <TouchableOpacity
+                onPress={() => void handleRemoveFont()}
+                activeOpacity={0.8}
+                style={styles.fontActionBtn}
+              >
+                <Text size={13} color="#e05c5c">{t('theme_font_remove')}</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              onPress={handleSelectFont}
+              activeOpacity={0.8}
+              style={[styles.fontActionBtn, { backgroundColor: '#4daf7c' }]}
+            >
+              <Text size={13} color="#ffffff">{t('theme_font_select')}</Text>
+            </TouchableOpacity>
           </View>
           {/* 暗色蒙版开关 — 仅暗色模式显示 */}
           {editMode === 'dark' ? (
@@ -1182,6 +1279,12 @@ const styles = createStyle({
     borderRadius: 4,
     paddingHorizontal: scaleSizeW(12),
     fontSize: scaleSizeW(14),
+  },
+  fontActionBtn: {
+    paddingHorizontal: scaleSizeW(12),
+    paddingVertical: scaleSizeH(8),
+    borderRadius: 4,
+    marginLeft: scaleSizeW(6),
   },
   actionBtns: {
     flexDirection: 'row',
