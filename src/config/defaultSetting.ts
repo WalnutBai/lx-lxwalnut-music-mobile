@@ -2,6 +2,7 @@ const defaultSetting: LX.AppSetting = {
   version: '2.0',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
+  'common.isDarkTheme': false,
   'common.langId': null,
   'common.apiSource': '',
   'common.shareType': 'system',
@@ -164,6 +165,7 @@ const defaultSetting: LX.AppSetting = {
   'player.debugCacheMode': 'none',
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
+  'playDetail.isKeepAwake': false,
 
   'playDetail.isCoverSpin': true,
   'playDetail.isShowPlayerOnLyric': true,

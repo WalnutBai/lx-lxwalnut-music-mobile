@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState, useEffect, useRef } from 'react'
-import { View, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl, Animated, PanResponder, BackHandler, type GestureResponderEvent, type PanResponderGestureState } from 'react-native'
+import { View, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl, Animated, PanResponder, BackHandler, type GestureResponderEvent, type PanResponderGestureState, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useMyList, useActiveListId, useListFetching } from '@/store/list/hook'
 import { setActiveList, updateUserListPosition } from '@/core/list'
 import { getListMusics, getListPrevSelectId } from '@/utils/data'
@@ -19,7 +19,8 @@ import ListMusicSort, { type ListMusicSortType } from './MyList/ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './MyList/DuplicateMusic'
 import ListImportExport, { type ListImportExportType } from './MyList/ListImportExport'
 import { handleRemove, handleSync } from './MyList/listAction'
-import { LIST_IDS } from '@/config/constant'
+import { LIST_IDS, LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { getListPosition, saveListPosition } from '@/utils/data'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
 import { Navigation } from 'react-native-navigation'
@@ -288,6 +289,10 @@ export default memo(() => {
   const theme = useTheme()
   const allList = useMyList()
   const activeListId = useActiveListId()
+  const flatListRef = useRef<FlatList>(null)
+  // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
+  // 若保存会覆盖已记忆位置，导致永远回到顶部
+  const restoredRef = useRef(false)
 
   const [listInfoMap, setListInfoMap] = useState<Map<string, { cover: string; total: number }>>(new Map())
   const [isLoading, setIsLoading] = useState(true)
@@ -326,6 +331,33 @@ export default memo(() => {
     setShowMusicList(false)
     setActiveList(LIST_IDS.DEFAULT)
   }, [])
+
+  // 从歌单详情返回列表视图（showMusicList 变 false）时重置恢复标记，
+  // 让 FlatList 重新挂载后再次恢复上次位置
+  useEffect(() => {
+    if (showMusicList) return
+    restoredRef.current = false
+  }, [showMusicList])
+
+  // 列表视图展示且数据就绪时，恢复上次滚动位置；
+  // 恢复完成前 onScroll 不保存（防初始 offset=0 覆盖记忆）
+  useEffect(() => {
+    if (showMusicList || isLoading || restoredRef.current) return
+    let cancelled = false
+    void getListPosition(LIST_SCROLL_POSITION_KEY).then((offset) => {
+      if (cancelled) return
+      flatListRef.current?.scrollToOffset({ offset, animated: false })
+      restoredRef.current = true
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [showMusicList, isLoading])
+
+  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!restoredRef.current) return
+    void saveListPosition(LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
+  }
 
   useEffect(() => {
     const onBackPress = () => {
@@ -665,11 +697,14 @@ export default memo(() => {
       ) : (
         <>
           <FlatList
+            ref={flatListRef}
             data={listItems}
             renderItem={renderItem}
             keyExtractor={item => item.id}
+            onScroll={handleScroll}
             style={styles.listContainer}
             scrollEnabled={draggingIndex == null}
+            getItemLayout={(_, index) => ({ length: CARD_HEIGHT, offset: CARD_HEIGHT * index, index })}
             refreshControl={
               <RefreshControl
                 refreshing={isLoading}

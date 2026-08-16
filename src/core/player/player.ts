@@ -227,22 +227,17 @@ const getMusicPlayUrl = async (
         return strategyResult?.url ?? null
       }
 
-      if (actualQuality && actualQuality !== requestedQuality) {
-        const qualityLabel =
-          qualityConfidence === 'suspected' ? `疑似${actualQuality}` : actualQuality
-        console.log(`[音质验证] ⚠️ 音质不匹配! 请求 ${requestedQuality} 实际 ${qualityLabel}`)
-      }
-      if (
-        qualityConfidence === 'confirmed' &&
-        actualQuality &&
-        QUALITY_RANK.includes(actualQuality as LX.Quality)
-      ) {
+      if (actualQuality && QUALITY_RANK.includes(actualQuality as LX.Quality)) {
+        // 疑似=等于：confirmed 或 suspected 都让实际音质生效（音质标注与实际一致）。
+        // 请求 master 实际疑似 128k → 直接按 128k 标注播放，不拦截不重试。
         if (playerState.playQuality !== actualQuality) {
-          console.log(`[音质确认] ${playerState.playQuality} -> ${actualQuality}`)
+          const qualityLabel =
+            qualityConfidence === 'suspected' ? `${actualQuality}(疑似)` : actualQuality
+          console.log(`[音质确认] ${playerState.playQuality} -> ${qualityLabel}`)
           playerAction.setPlayQuality(actualQuality as LX.Quality)
         }
-      } else if (actualQuality && qualityConfidence === 'suspected') {
-        console.log(`[音质验证] ℹ️ 真实音质为疑似结果: ${actualQuality}；不改变播放音质状态`)
+      } else if (actualQuality) {
+        console.log(`[音质验证] ℹ️ 真实音质为未知档位: ${actualQuality}；不改变播放音质状态`)
       }
 
       console.log(`[音质验证] ✅ URL验证通过`)

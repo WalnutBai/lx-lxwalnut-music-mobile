@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { StyleSheet, View, Text, Animated, PanResponder, ScrollView, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Animated, PanResponder, ScrollView, TouchableOpacity } from 'react-native';
+import Text from '@/components/common/Text';
 import SubTitle from '../../components/SubTitle';
 import CheckBox from '@/components/common/CheckBox';
 import { useSettingValue } from '@/store/setting/hook';

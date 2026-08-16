@@ -1,8 +1,9 @@
 ﻿import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { View, Text as RNText, Switch, TouchableOpacity } from 'react-native'
+import { View, Switch, TouchableOpacity } from 'react-native'
 
 import Section from '../../components/Section'
 import Slider from '@/components/common/Slider'
+import Text from '@/components/common/Text'
 import { useI18n } from '@/lang/i18n'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
@@ -61,7 +62,7 @@ const SliderRow = memo(({ styles, valueText, min, max, step, value, onChange, on
       onValueChange={onChange}
       onSlidingComplete={onComplete}
     />
-    <RNText style={styles.sliderVal}>{valueText}</RNText>
+    <Text style={styles.sliderVal}>{valueText}</Text>
   </View>
 ))
 
@@ -75,10 +76,10 @@ const Module = memo(({ styles, title, desc, enabled, onToggle, children }: {
 }) => (
   <View style={styles.module}>
     <View style={styles.moduleHeader}>
-      <RNText style={styles.moduleTitle}>{title}</RNText>
+      <Text style={styles.moduleTitle}>{title}</Text>
       <Switch value={enabled} onValueChange={onToggle} thumbColor={enabled ? '#fff' : '#f4f3f4'} />
     </View>
-    {desc ? <RNText style={styles.moduleDesc}>{desc}</RNText> : null}
+    {desc ? <Text style={styles.moduleDesc}>{desc}</Text> : null}
     {enabled && children ? <View style={styles.moduleBody}>{children}</View> : null}
   </View>
 ))
@@ -298,10 +299,10 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     <Section title={t('setting_audiofx')} sectionId="setting_audiofx" showTitle={showTitle}>
       <View>
         {!supported && (
-          <RNText style={styles.banner}>{t('setting_audiofx_need_package')}</RNText>
+          <Text style={styles.banner}>{t('setting_audiofx_need_package')}</Text>
         )}
         {status === 'loading' && (
-          <RNText style={styles.hint}>{t('setting_audiofx_loading')}</RNText>
+          <Text style={styles.hint}>{t('setting_audiofx_loading')}</Text>
         )}
 
         {status !== 'loading' && (
@@ -382,18 +383,18 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                           persist()
                         }}
                       >
-                        <RNText style={[styles.presetText, active && styles.presetTextActive]}>{name}</RNText>
+                        <Text style={[styles.presetText, active && styles.presetTextActive]}>{name}</Text>
                       </TouchableOpacity>
                     )
                   })}
                 </View>
               ) : (
-                <RNText style={styles.moduleDesc}>{t('setting_audiofx_no_preset')}</RNText>
+                <Text style={styles.moduleDesc}>{t('setting_audiofx_no_preset')}</Text>
               )}
             </Module>
 
             <TouchableOpacity style={styles.resetBtn} onPress={handleReset}>
-              <RNText style={styles.resetText}>{t('setting_audiofx_reset')}</RNText>
+              <Text style={styles.resetText}>{t('setting_audiofx_reset')}</Text>
             </TouchableOpacity>
           </View>
         )}

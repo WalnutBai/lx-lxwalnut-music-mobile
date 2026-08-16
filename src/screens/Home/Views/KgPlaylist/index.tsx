@@ -3,7 +3,7 @@
  */
 
 import { memo, useEffect, useState, useCallback, useRef } from 'react'
-import { View, FlatList, RefreshControl, BackHandler, StyleSheet, Keyboard, TouchableOpacity } from 'react-native'
+import { View, FlatList, RefreshControl, BackHandler, StyleSheet, Keyboard, TouchableOpacity, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import ListItem from './ListItem'
 import { getUserPlaylists, subscribePlaylist, unsubscribePlaylist } from '@/utils/musicSdk/kg/utils/api'
 import { useI18n } from '@/lang'
@@ -18,7 +18,8 @@ import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/Confirm
 import Input from '@/components/common/Input'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
-import { LIST_IDS } from '@/config/constant'
+import { LIST_IDS, KG_PLAYLIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { getListPosition, saveListPosition } from '@/utils/data'
 
 interface PlaylistInfo {
   id: string
@@ -54,7 +55,36 @@ export default memo(() => {
   const createModalRef = useRef<ConfirmAlertType>(null)
   const [newPlaylistName, setNewPlaylistName] = useState('')
 
+  const flatListRef = useRef<FlatList>(null)
+  // 恢复完成前禁止保存：列表重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
+  const restoredRef = useRef(false)
+
   const playlists = activeTab === 'created' ? createdPlaylists : collectedPlaylists
+
+  // 从歌单详情返回（selectedPlaylist 变 null）时重置恢复标记，重新恢复上次位置
+  useEffect(() => {
+    if (selectedPlaylist) return
+    restoredRef.current = false
+  }, [selectedPlaylist])
+
+  // 列表展示（未打开详情）且数据就绪时恢复上次滚动位置；恢复完成前 onScroll 不保存
+  useEffect(() => {
+    if (selectedPlaylist || restoredRef.current || playlists.length === 0) return
+    let cancelled = false
+    void getListPosition(KG_PLAYLIST_SCROLL_POSITION_KEY).then((offset) => {
+      if (cancelled) return
+      flatListRef.current?.scrollToOffset({ offset, animated: false })
+      restoredRef.current = true
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedPlaylist, playlists])
+
+  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!restoredRef.current) return
+    void saveListPosition(KG_PLAYLIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
+  }
 
   const fetchPlaylists = useCallback(async (isRefresh = false) => {
     if (!kgCookie) {
@@ -265,6 +295,9 @@ export default memo(() => {
         </View>
 
         <FlatList
+          ref={flatListRef}
+          onScroll={handleScroll}
+          scrollEventThrottle={100}
           onScrollBeginDrag={Keyboard.dismiss}
           data={playlists}
           renderItem={({ item }) => (

@@ -43,16 +43,16 @@ const useCutoutLeft = () => {
 export default memo(({ componentId }: { componentId: string }) => {
   const statusBarHeight = useStatusbarHeight()
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
+  const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
-
   useEffect(() => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
     screenkeepAwake()
-    let appstateListener = AppState.addEventListener('change', (state) => {
+    const appstateListener = AppState.addEventListener('change', (state) => {
       switch (state) {
         case 'active':
-          if (!commonState.componentIds.comment) screenkeepAwake()
+          if (isKeepAwake || !commonState.componentIds.comment) screenkeepAwake()
           break
         case 'background':
           screenUnkeepAwake()
@@ -61,10 +61,10 @@ export default memo(({ componentId }: { componentId: string }) => {
     })
 
     const handleComponentIdsChange = (ids: CommonState['componentIds']) => {
-      if (ids.comment) screenUnkeepAwake()
-      else if (AppState.currentState == 'active') screenkeepAwake()
+      if (AppState.currentState !== 'active') return
+      if (isKeepAwake || !ids.comment) screenkeepAwake()
+      else screenUnkeepAwake()
     }
-
     global.state_event.on('componentIdsUpdated', handleComponentIdsChange)
 
     return () => {
@@ -72,7 +72,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       appstateListener.remove()
       screenUnkeepAwake()
     }
-  }, [])
+  }, [componentId, isKeepAwake])
 
   return (
     <PageContent>

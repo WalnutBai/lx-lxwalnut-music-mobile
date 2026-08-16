@@ -17,6 +17,7 @@ import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
 import { confirmDialog, createStyle, toast } from '@/utils/tools'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { overwriteListMusics } from '@/core/list'
@@ -214,6 +215,7 @@ const SongItem = memo(
 
 export default memo(() => {
   const theme = useTheme()
+  const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const playMusicInfo = usePlayMusicInfo()
   const [activeTab, setActiveTab] = useState<ActiveTab>('list')
   const [loading, setLoading] = useState(false)
@@ -908,7 +910,9 @@ export default memo(() => {
                 ...styles.searchInput,
                 color: theme['c-font'],
                 borderColor: theme['c-border-background'],
+                ...(customFontFamily ? { fontFamily: customFontFamily } : null),
               }}
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
             />
           ) : (
             <View style={{ flex: 1 }}>

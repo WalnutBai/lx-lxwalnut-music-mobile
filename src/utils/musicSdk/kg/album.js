@@ -1,6 +1,6 @@
 import { getMusicInfosByList } from './musicInfo'
+import { getBatchMusicQualityInfo } from './quality_detail'
 import { createHttpFetch } from './util'
-
 const albumApi = {
   /**
    * 通过AlbumId获取专辑信息
@@ -46,19 +46,31 @@ const albumApi = {
       `http://mobiles.kugou.com/api/v3/album/song?version=9108&albumid=${id}&plat=0&pagesize=${limit}&area_code=0&page=${page}&with_res_tag=0`,
       {}
     )
-    if (!albumList.info) return Promise.reject(new Error('Get album list failed.'))
-
     let result = await getMusicInfosByList(albumList.info)
+    let qualityInfoMap = {}
+    try {
+      qualityInfoMap = await getBatchMusicQualityInfo(
+        result.map((item) => item.hash).filter(Boolean)
+      ).promise
+    } catch (error) {
+      console.warn('[KuGou] 专辑歌曲音质详情获取失败，保留基础歌曲信息:', error)
+    }
+    result = result.map((item) => {
+      const qualityInfo = qualityInfoMap[item.hash]
+      if (!qualityInfo || !Object.keys(qualityInfo._types).length) return item
+      return {
+        ...item,
+        types: qualityInfo.types,
+        _types: qualityInfo._types,
+        meta: {
+          ...item.meta,
+          qualitys: qualityInfo.types,
+          _qualitys: qualityInfo._types,
+        },
+      }
+    })
 
     const info = await this.getAlbumInfo(id)
-
-    if (result && info.image) {
-      const albumImg = info.image
-      result.forEach(song => {
-        song.img = albumImg
-        if (song.meta) song.meta.picUrl = albumImg
-      })
-    }
 
     return {
       list: result || [],

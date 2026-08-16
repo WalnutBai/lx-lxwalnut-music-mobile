@@ -51,6 +51,7 @@ export default ({
   const ListComponent = useMemo(
     () => (
       <FlatList
+        key={`choosepath_grid_${rowInfo.current.rowNum}`}
         keyboardShouldPersistTaps={'always'}
         style={styles.list}
         data={list}

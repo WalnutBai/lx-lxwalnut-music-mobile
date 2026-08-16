@@ -6,6 +6,7 @@ import Text from '@/components/common/Text'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle, toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { listDirectories, createDirectory, deleteDirectory } from '@/utils/webdav'
 
 export interface WebDavDirPickerType {
@@ -162,11 +163,12 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
         {creating ? (
           <View style={styles.row}>
             <TextInput
-              style={[styles.input, { color: theme['c-font'], borderColor: theme['c-border-background'] }]}
+              style={[styles.input, { color: theme['c-font'], borderColor: theme['c-border-background'], fontFamily: theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined }]}
               value={newName}
               onChangeText={setNewName}
               placeholder="文件夹名称"
               placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined}
               autoFocus
             />
             <Button

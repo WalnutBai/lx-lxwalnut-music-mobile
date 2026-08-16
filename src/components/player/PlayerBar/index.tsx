@@ -14,7 +14,8 @@ import { usePlayerMusicInfo } from '@/store/player/hook'
 import PlayerPlaylist, { PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgressBar.tsx'
 import playerState from '@/store/player/state'
-import { LIST_IDS } from '@/config/constant'
+import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
+import commonState from '@/store/common/state'
 
 export default memo(
   ({ componentId, isHome = false }: { componentId: string; isHome?: boolean }) => {
@@ -57,6 +58,7 @@ export default memo(
     }, [componentId, musicInfo.id])
 
     const handleShowPlaylist = () => {
+      if (commonState.componentIds.some((item) => item.name === COMPONENT_IDS.playDetail)) return
       playlistRef.current?.show()
     }
 

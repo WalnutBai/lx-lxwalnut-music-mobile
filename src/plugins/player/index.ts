@@ -19,7 +19,10 @@ const initial = async ({
   await migratePlayerCache()
   await TrackPlayer.setupPlayer({
     maxCacheSize: cacheSize * 1024,
-    maxBuffer: 1000,
+    // maxBuffer 单位：秒。原为 1000（ExoPlayer 最大缓冲 1,000,000ms），
+    // 播放大文件（如 165MB 母带）时 126s 缓冲 ≈ 80MB 内存，易触发 OOM（OkHttp HTTP/2 Segment OOM）。
+    // 调低到 60s：缓冲内存约为原来的 1/2~1/16，仍足够抗网络抖动（ExoPlayer 默认 maxBuffer 即 50s）。
+    maxBuffer: 60,
     waitForBuffer: true,
     handleAudioFocus: isHandleAudioFocus,
     audioOffload: false,

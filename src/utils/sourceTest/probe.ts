@@ -1,6 +1,6 @@
 import { getLogFilter } from '@/utils/debugLog'
 import { sourceTestLog } from '@/utils/log'
-import { probeGetRangeToFile } from '@/utils/urlProbe'
+import { probeGetRangeToFile, BROWSER_USER_AGENT } from '@/utils/urlProbe'
 
 export interface ProbeResponse {
   response: Response
@@ -23,7 +23,7 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
     sourceTestLog.compact(`${tag} 首次获取 URL 失败 (status=${headResponse.status})`)
     if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD失败(${headResponse.status})，降级为GET Range请求`)
 
-    const getResult = await probeGetRangeToFile(url)
+    let getResult = await probeGetRangeToFile(url)
     if (getResult) {
       if (detail) {
         sourceTestLog.info(`[源测试] [probeAudioUrl] GET   -> status=${getResult.status} ct=${getResult.headers.get('content-type')} cl=${getResult.headers.get('content-length')} cr=${getResult.headers.get('content-range')}`)
@@ -44,6 +44,30 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
         const contentRange = getResult.headers.get('content-range')
         contentLength =
           contentRange?.match(/\/(\d+)$/)?.[1] ?? getResult.headers.get('content-length')
+      }
+    }
+
+    // 第三优先级：无 UA 探测失败后，带浏览器 UA 再试一次。
+    // 部分代理/CDN（如 Meting API）对无 UA / 非浏览器 UA 的探测返回 418/403，
+    // 但正常播放可用；带 UA 只能兜底，不能作为默认（网易 d1 对 UA 探测反而 403）。
+    if (!getResult || getResult.status >= 400) {
+      if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] 无UA探测失败，带浏览器UA重试`)
+      const uaResult = await probeGetRangeToFile(url, { 'User-Agent': BROWSER_USER_AGENT })
+      if (uaResult) {
+        sourceTestLog.info(`[源测试] [probeAudioUrl] UA重试 -> status=${uaResult.status} ct=${uaResult.headers.get('content-type')} cl=${uaResult.headers.get('content-length')} cr=${uaResult.headers.get('content-range')}`)
+        response = {
+          status: uaResult.status,
+          statusText: '',
+          ok: uaResult.status >= 200 && uaResult.status < 400,
+          headers: uaResult.headers as unknown as Headers,
+        } as Response
+        if (uaResult.totalBytes > 0) {
+          contentLength = String(uaResult.totalBytes)
+        } else {
+          const contentRange = uaResult.headers.get('content-range')
+          contentLength =
+            contentRange?.match(/\/(\d+)$/)?.[1] ?? uaResult.headers.get('content-length')
+        }
       }
     }
   } else if (!detail) {

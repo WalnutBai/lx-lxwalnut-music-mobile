@@ -9,6 +9,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import { useStatus } from '@/store/userApi'
+import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import {
   DEFAULT_KEYWORDS,
   DEFAULT_SETTINGS,
@@ -25,6 +26,7 @@ import { styles } from './styles'
 export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
+  const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
   const apiStatus = useStatus()  // 监听API状态变化，触发重新渲染
 
@@ -192,9 +194,10 @@ export default memo(() => {
                 </Text>
                 <View style={styles.keywordContainer}>
                   <TextInput
-                    style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+                    style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
                     placeholder={t('setting_basic_source_test_keyword_placeholder', { name: source.name })}
                     placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
                     value={keywords[source.id as keyof SourceKeywords]}
                     onChangeText={(value) => handleKeywordChange(source.id, value)}
                     editable={!isTesting}
@@ -286,9 +289,10 @@ export default memo(() => {
               {t('setting_basic_source_test_timeout_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
               placeholder="20"
               placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={testTimeoutSeconds}
               onChangeText={handleNumericChange(setTestTimeoutSeconds)}
               keyboardType="number-pad"
@@ -302,9 +306,10 @@ export default memo(() => {
               {t('setting_basic_source_test_quality_timeout_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
               placeholder="5"
               placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={qualityTimeoutSeconds}
               onChangeText={handleNumericChange(setQualityTimeoutSeconds)}
               keyboardType="number-pad"
@@ -318,9 +323,10 @@ export default memo(() => {
               {t('setting_basic_source_test_platform_interval_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
               placeholder="0"
               placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={intervalSeconds}
               onChangeText={handleNumericChange(setIntervalSeconds)}
               keyboardType="number-pad"
@@ -334,9 +340,10 @@ export default memo(() => {
               {t('setting_basic_source_test_quality_interval_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }]}
+              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
               placeholder="0"
               placeholderTextColor={theme['c-font-label']}
+              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
               value={qualityIntervalSeconds}
               onChangeText={handleNumericChange(setQualityIntervalSeconds)}
               keyboardType="number-pad"

@@ -15,7 +15,10 @@ let unRegisterEvent: ReturnType<
 // 计算某个屏幕应有的方向（单一规则，避免多套机制互相打架）：
 // - 可视化（Web 播放）永远横屏；
 // - 其余屏幕：强制横屏开 → 横屏；关 → 跟随传感器（竖/横皆可）。
-function getOrientationForScreen(screenName: string, lockLandscape: boolean): ('portrait' | 'landscape')[] {
+function getOrientationForScreen(
+  screenName: string,
+  lockLandscape: boolean
+): ('portrait' | 'landscape')[] {
   if (screenName === screenNames.VISUALIZER_SCREEN) return ['landscape']
   return lockLandscape ? ['landscape'] : ['portrait', 'landscape']
 }

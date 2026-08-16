@@ -505,7 +505,9 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
 export const getTheme = async () => {
   // fs.promises.readdir()
   const shouldUseDarkColors = themeState.shouldUseDarkColors
-  const isAutoDark = settingState.setting['common.isAutoTheme'] && shouldUseDarkColors
+  const isDarkTheme = settingState.setting['common.isAutoTheme']
+    ? shouldUseDarkColors
+    : settingState.setting['common.isDarkTheme']
 
   // 系统暗色模式：优先使用用户当前主题（可能带 darkConfig），而非强制切到 black
   const userThemeId = settingState.setting['theme.id']
@@ -524,15 +526,27 @@ export const getTheme = async () => {
     }
   }
 
-  // 系统暗色模式激活
-  if (isAutoDark && theme) {
+  // 自动或手动暗色模式激活
+  if (isDarkTheme && theme) {
     const userTheme = theme as LX.Theme
     // 优先使用当前主题的暗色变体
     if (userTheme.darkConfig) {
+      // ⚠️ 字体是主题级属性（只存于亮色 config.extInfo），暗色模式必须一并带上，
+      // 否则 applyThemeFont / Text 读到 (无) 导致字体不生效（亮色设备正常、暗色设备失效）。
+      const lightExtInfo = userTheme.config?.extInfo || {}
+      const fontFamily = lightExtInfo['font-family']
+      const fontName = lightExtInfo['font-name']
       return {
         ...userTheme,
         isDark: true,
-        config: userTheme.darkConfig,
+        config: {
+          ...userTheme.darkConfig,
+          extInfo: {
+            ...userTheme.darkConfig.extInfo,
+            ...(fontFamily ? { 'font-family': fontFamily } : {}),
+            ...(fontName ? { 'font-name': fontName } : {}),
+          },
+        },
       } as LX.Theme
     }
     // 没有 darkConfig 的预设主题：回退到 black

@@ -1,5 +1,14 @@
 import { Navigation } from 'react-native-navigation'
-import { VERSION_MODAL, PACT_MODAL, SYNC_MODE_MODAL, ANNOUNCEMENT_MODAL, XIAOAI_HELP_MODAL, XIAOAI_DEVICE_MODAL, ANDROID_VERSION_WARNING_MODAL, COLOR_PICKER_MODAL } from './screenNames'
+import {
+  VERSION_MODAL,
+  PACT_MODAL,
+  SYNC_MODE_MODAL,
+  ANNOUNCEMENT_MODAL,
+  XIAOAI_HELP_MODAL,
+  XIAOAI_DEVICE_MODAL,
+  ANDROID_VERSION_WARNING_MODAL,
+  COLOR_PICKER_MODAL,
+} from './screenNames'
 import themeState from '@/store/theme/state'
 
 export const getStatusBarStyle = (isDark: boolean) => (isDark ? 'light' : 'dark')
@@ -83,10 +92,12 @@ export const showVersionModal = (): Promise<boolean> => {
         },
       },
     },
-  }).then(() => true).catch((err) => {
-    console.error('[Version] Failed to show overlay:', err)
-    return false
   })
+    .then(() => true)
+    .catch((err) => {
+      console.error('[Version] Failed to show overlay:', err)
+      return false
+    })
 }
 
 export const showSyncModeModal = () => {
@@ -172,16 +183,20 @@ export const showAnnouncementModal = (): Promise<boolean> => {
         },
       },
     },
-  }).then(() => {
-    console.log('[Announcement] Overlay shown successfully')
-    return true
-  }).catch((err) => {
-    console.error('[Announcement] Failed to show overlay:', err)
-    return false
   })
+    .then(() => {
+      console.log('[Announcement] Overlay shown successfully')
+      return true
+    })
+    .catch((err) => {
+      console.error('[Announcement] Failed to show overlay:', err)
+      return false
+    })
 }
 
-export const showXiaoaiDeviceModal = (devices: { did: string; name: string }[]): Promise<boolean> => {
+export const showXiaoaiDeviceModal = (
+  devices: { did: string; name: string }[]
+): Promise<boolean> => {
   const theme = themeState.theme
 
   return Navigation.showOverlay({
@@ -206,10 +221,12 @@ export const showXiaoaiDeviceModal = (devices: { did: string; name: string }[]):
         },
       },
     },
-  }).then(() => true).catch((err) => {
-    console.error('[XiaoaiDevice] Failed to show overlay:', err)
-    return false
   })
+    .then(() => true)
+    .catch((err) => {
+      console.error('[XiaoaiDevice] Failed to show overlay:', err)
+      return false
+    })
 }
 
 export const showXiaoaiHelpModal = (): Promise<boolean> => {
@@ -236,10 +253,12 @@ export const showXiaoaiHelpModal = (): Promise<boolean> => {
         },
       },
     },
-  }).then(() => true).catch((err) => {
-    console.error('[XiaoaiHelp] Failed to show overlay:', err)
-    return false
   })
+    .then(() => true)
+    .catch((err) => {
+      console.error('[XiaoaiHelp] Failed to show overlay:', err)
+      return false
+    })
 }
 
 export const showAndroidVersionWarningModal = (): Promise<boolean> => {
@@ -266,13 +285,19 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
         },
       },
     },
-  }).then(() => true).catch((err) => {
-    console.error('[AndroidVersionWarning] Failed to show overlay:', err)
-    return false
   })
+    .then(() => true)
+    .catch((err) => {
+      console.error('[AndroidVersionWarning] Failed to show overlay:', err)
+      return false
+    })
 }
 
-export const showColorPickerModal = (initialColor: string, title: string, defaultColor?: string): Promise<string | null> => {
+export const showColorPickerModal = (
+  initialColor: string,
+  title: string,
+  defaultColor?: string
+): Promise<string | null> => {
   return new Promise((resolve) => {
     let resolved = false
     const handleResult = (color: string | null) => {

@@ -1,14 +1,14 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
-import {dateFormat, formatPlayTime, sizeFormate} from '../../index'
+import { dateFormat, formatPlayTime, sizeFormate } from '../../index'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { updateListMusics } from '@/core/list'
 import playerState from '@/store/player/state'
-import {allMusicList} from "@/utils/listManage";
+import { allMusicList } from '@/utils/listManage'
 
 const fetchingDetails = new Set()
 
-const getAlias = item => {
+const getAlias = (item) => {
   const aliases = Array.isArray(item.alia)
     ? item.alia
     : Array.isArray(item.alias)
@@ -22,18 +22,18 @@ const getAlias = item => {
 /**
  * Fetch detailed quality info for a single song on demand and merge it into existing info
  */
-export const fetchAndApplyDetailedQuality = async(musicInfo, retryNum = 0, silent = false) => {
+export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, silent = false) => {
   let latestMusicInfo = null
   for (const list of allMusicList.values()) {
-    const found = list.find(item => item.id === musicInfo.id)
+    const found = list.find((item) => item.id === musicInfo.id)
     if (found) {
-      if (!silent) console.log("found", found)
+      if (!silent) console.log('found', found)
       latestMusicInfo = found
       break
     }
   }
   const currentMusicInfo = latestMusicInfo || musicInfo
-  if (!silent) console.log("found -> currentMusicInfo", currentMusicInfo)
+  if (!silent) console.log('found -> currentMusicInfo', currentMusicInfo)
   if (currentMusicInfo.meta._full) return currentMusicInfo
 
   const songId = currentMusicInfo.meta.songId
@@ -41,13 +41,17 @@ export const fetchAndApplyDetailedQuality = async(musicInfo, retryNum = 0, silen
   if (retryNum === 0) fetchingDetails.add(songId)
 
   try {
-    const requestObj = httpFetch(`https://music.163.com/api/song/music/detail/get?songId=${songId}`, {
-      method: 'get',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-        origin: 'https://music.163.com',
-      },
-    })
+    const requestObj = httpFetch(
+      `https://music.163.com/api/song/music/detail/get?songId=${songId}`,
+      {
+        method: 'get',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
+          origin: 'https://music.163.com',
+        },
+      }
+    )
     const { body, statusCode } = await requestObj.promise
 
     if (statusCode !== 200 || !body || body.code !== 200) {
@@ -80,29 +84,28 @@ export const fetchAndApplyDetailedQuality = async(musicInfo, retryNum = 0, silen
       },
     }
 
-    const listIdsToUpdate = [];
+    const listIdsToUpdate = []
     for (const [listId, list] of allMusicList.entries()) {
-      if (list.some(item => item.id === musicInfo.id)) {
-        listIdsToUpdate.push(listId);
+      if (list.some((item) => item.id === musicInfo.id)) {
+        listIdsToUpdate.push(listId)
       }
     }
 
     if (listIdsToUpdate.length) {
-      if (!silent) console.log('updateListMusics');
-      void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })));
+      if (!silent) console.log('updateListMusics')
+      void updateListMusics(listIdsToUpdate.map((id) => ({ id, musicInfo: updatedMusicInfo })))
     } else {
-      if (!silent) console.log('global.app_event.musicInfoUpdate');
-      global.app_event.musicInfoUpdate(updatedMusicInfo);
+      if (!silent) console.log('global.app_event.musicInfoUpdate')
+      global.app_event.musicInfoUpdate(updatedMusicInfo)
     }
 
     if (playerState.playMusicInfo.musicInfo?.id === musicInfo.id) {
-      if (!silent) console.log('updatePlayMusicInfo');
-      playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta;
+      if (!silent) console.log('updatePlayMusicInfo')
+      playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta
     }
 
     fetchingDetails.delete(songId)
     return updatedMusicInfo
-
   } catch (error) {
     if (++retryNum > 2) {
       console.error(`Failed to fetch details for ${musicInfo.name} after max retries:`, error)
@@ -111,8 +114,11 @@ export const fetchAndApplyDetailedQuality = async(musicInfo, retryNum = 0, silen
     }
 
     const delay = 200
-    if (!silent) console.log(`Retrying fetch details for ${musicInfo.name} in ${delay}ms... (Attempt ${retryNum})`)
-    await new Promise(resolve => setTimeout(resolve, delay))
+    if (!silent)
+      console.log(
+        `Retrying fetch details for ${musicInfo.name} in ${delay}ms... (Attempt ${retryNum})`
+      )
+    await new Promise((resolve) => setTimeout(resolve, delay))
 
     return fetchAndApplyDetailedQuality(musicInfo, retryNum, silent)
   }
@@ -126,9 +132,9 @@ export default {
     })
     return arr.join('、')
   },
-  async filterList({ songs, privileges }) {
+  async filterList({ songs, privileges, forceQualityDetail = false }) {
     if (songs.length && songs[0].album && songs[0].duration != null) {
-      songs = songs.map(item => ({
+      songs = songs.map((item) => ({
         id: item.id,
         name: item.name,
         alia: Array.isArray(item.alia)
@@ -151,16 +157,19 @@ export default {
         m: item.mMusic,
         h: item.hMusic,
         sq: item.sqMusic,
-        hr: item.hrMusic
-      }));
+        hr: item.hrMusic,
+      }))
     }
 
     const list = []
     let qualityInfoMap = {}
 
-
-    if (songs.length && (songs[0].h || songs[0].m || songs[0].l || songs[0].sq)) {
-      songs.forEach(item => {
+    if (
+      !forceQualityDetail &&
+      songs.length &&
+      (songs[0].h || songs[0].m || songs[0].l || songs[0].sq)
+    ) {
+      songs.forEach((item) => {
         const types = []
         const _types = {}
         let size

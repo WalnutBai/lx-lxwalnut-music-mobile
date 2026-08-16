@@ -29,18 +29,11 @@ export const resolveLocalFontPath = (val: string | undefined): string => {
  */
 export const applyThemeFont = async (theme?: LX.Theme | null): Promise<void> => {
   const fontRef = theme?.config?.extInfo?.['font-family']
-  if (!fontRef) {
-    console.log('[Font] 当前主题无字体引用，使用系统默认字体')
-    return
-  }
+  if (!fontRef) return
   const fontPath = resolveLocalFontPath(fontRef)
-  if (!fontPath || !(await existsFile(fontPath))) {
-    console.warn(`[Font] 字体文件不存在，跳过注册: ${fontPath}`)
-    return
-  }
+  if (!fontPath || !(await existsFile(fontPath))) return
   try {
     await registerFont(CUSTOM_FONT_FAMILY, fontPath)
-    console.log(`[Font] 主题字体已注册: ${CUSTOM_FONT_FAMILY} <- ${fontPath}`)
   } catch (err: any) {
     console.error(`[Font] 主题字体注册失败: ${err?.message || err}`)
   }

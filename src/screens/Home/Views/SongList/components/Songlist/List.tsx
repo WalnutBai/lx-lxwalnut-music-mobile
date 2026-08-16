@@ -1,5 +1,5 @@
-import { useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, View, RefreshControl, type FlatListProps, Keyboard } from 'react-native'
+import { useRef, useState, useMemo, forwardRef, useImperativeHandle, useEffect, useCallback } from 'react'
+import { FlatList, View, RefreshControl, type FlatListProps, Keyboard, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 
 import ListItem from './ListItem'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -9,6 +9,8 @@ import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
+import { SONG_LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { getListPosition, saveListPosition } from '@/utils/data'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -35,6 +37,8 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const [status, setStatus] = useState<Status>('idle')
   const { onLayout, width } = useLayout()
   const theme = useTheme()
+  // 恢复完成前禁止保存：FlatList 重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
+  const restoredRef = useRef(false)
 
   useImperativeHandle(
     ref,
@@ -52,6 +56,25 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     }),
     []
   )
+
+  // 数据就绪（列表非空且已布局）后恢复上次滚动位置；恢复完成前 onScroll 不保存
+  useEffect(() => {
+    if (restoredRef.current || currentList.length === 0 || width == 0) return
+    let cancelled = false
+    void getListPosition(SONG_LIST_SCROLL_POSITION_KEY).then((offset) => {
+      if (cancelled) return
+      flatListRef.current?.scrollToOffset({ offset, animated: false })
+      restoredRef.current = true
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currentList.length, width])
+
+  const handleScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!restoredRef.current) return
+    void saveListPosition(SONG_LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
+  }, [])
 
   const handleLoadMore = () => {
     if (status != 'idle') return
@@ -138,12 +161,15 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     <View style={styles.container} onLayout={onLayout}>
       {width == 0 ? null : (
         <FlatList
+          key={`songlist_grid_${rowInfo.num}`}
           ref={flatListRef}
           style={styles.list}
           columnWrapperStyle={{ justifyContent: 'space-evenly' }}
           numColumns={rowInfo.num}
           data={list}
           maxToRenderPerBatch={4}
+          onScroll={handleScroll}
+          scrollEventThrottle={100}
           onScrollBeginDrag={Keyboard.dismiss}
           scrollEventThrottle={100}
           windowSize={8}

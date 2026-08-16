@@ -35,6 +35,7 @@ const syncConfirmedQuality = (
   actualQuality?: string,
   qualityConfidence?: 'confirmed' | 'suspected'
 ) => {
+  // 仅 confirmed 才写回实际音质（策略链内部行为，保持原有设计不变）。
   if (
     qualityConfidence !== 'confirmed' ||
     !actualQuality ||

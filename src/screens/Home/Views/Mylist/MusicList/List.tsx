@@ -318,6 +318,7 @@ const List = forwardRef<ListType, ListProps>(
     return (
       <View style={styles.listWrap}>
         <FlatList
+          key={`musiclist_grid_${rowInfo.current.rowNum}`}
           ref={flatListRef}
           onScroll={handleScroll}
           style={styles.list}

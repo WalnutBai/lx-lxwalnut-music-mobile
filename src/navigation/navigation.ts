@@ -7,7 +7,10 @@ import {
   VISUALIZER_SCREEN,
   SONGLIST_DETAIL_SCREEN,
   SIMILAR_SONGS_SCREEN,
-  COMMENT_SCREEN, ARTIST_DETAIL_SCREEN, ALBUM_DETAIL_SCREEN, DOWNLOAD_MANAGER_SCREEN,
+  COMMENT_SCREEN,
+  ARTIST_DETAIL_SCREEN,
+  ALBUM_DETAIL_SCREEN,
+  DOWNLOAD_MANAGER_SCREEN,
   THEME_EDITOR_SCREEN,
   PLAY_STATS_SCREEN,
 } from './screenNames'
@@ -85,9 +88,9 @@ export async function pushHomeScreen() {
                   backgroundColor: 'transparent',
                 },
                 navigationBar: {
-          visible: !settingState.setting['common.hideNavigationBar'],
-          backgroundColor: theme['c-content-background'],
-        },
+                  visible: !settingState.setting['common.hideNavigationBar'],
+                  backgroundColor: theme['c-content-background'],
+                },
                 orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
                 layout: {
                   componentBackgroundColor: theme['c-content-background'],
@@ -147,48 +150,49 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           animations: {
             push: skipAnimation
               ? {}
-              : hasPic ? {
-                sharedElementTransitions: [
-                  {
-                    fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                    toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                    interpolation: { type: 'spring' },
-                  },
-                ],
-                elementTransitions: [
-                  {
-                    id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
-                    alpha: {
-                      from: 0,
-                      duration: 300,
+              : hasPic
+                ? {
+                    sharedElementTransitions: [
+                      {
+                        fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
+                        toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
+                        interpolation: { type: 'spring' },
+                      },
+                    ],
+                    elementTransitions: [
+                      {
+                        id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
+                        alpha: {
+                          from: 0,
+                          duration: 300,
+                        },
+                        translationY: {
+                          from: -32,
+                          duration: 300,
+                        },
+                      },
+                      {
+                        id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
+                        alpha: {
+                          from: 0,
+                          duration: 300,
+                        },
+                        translationY: {
+                          from: 32,
+                          duration: 300,
+                        },
+                      },
+                    ],
+                  }
+                : {
+                    content: {
+                      translationX: {
+                        from: windowSizeTools.getSize().width,
+                        to: 0,
+                        duration: 300,
+                      },
                     },
-                    translationY: {
-                      from: -32,
-                      duration: 300,
-                    },
                   },
-                  {
-                    id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
-                    alpha: {
-                      from: 0,
-                      duration: 300,
-                    },
-                    translationY: {
-                      from: 32,
-                      duration: 300,
-                    },
-                  },
-                ],
-              }
-              : {
-                content: {
-                  translationX: {
-                    from: windowSizeTools.getSize().width,
-                    to: 0,
-                    duration: 300,
-                  },
-                },
-              },
             pop: {
               content: {
                 translationX: {
@@ -267,7 +271,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+            fitSystemWindows: false,
           },
           animations: {
             push: {
@@ -401,7 +405,7 @@ export function pushCommentScreen(componentId: string) {
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+            fitSystemWindows: false,
           },
           animations: {
             push: {
@@ -631,7 +635,10 @@ export function pushTabBasedApp() {
   })
 }
  */
-export function pushArtistDetailScreen(componentId: string, artistInfo: { id: string, mid?: string, name: string, picUrl?: string, source?: string }) {
+export function pushArtistDetailScreen(
+  componentId: string,
+  artistInfo: { id: string; mid?: string; name: string; picUrl?: string; source?: string }
+) {
   const theme = themeState.theme
   return Navigation.push(componentId, {
     component: {
@@ -652,7 +659,7 @@ export function pushArtistDetailScreen(componentId: string, artistInfo: { id: st
         },
         layout: {
           componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+          fitSystemWindows: false,
         },
         animations: {
           push: {
@@ -700,7 +707,7 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
         },
         layout: {
           componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+          fitSystemWindows: false,
         },
         animations: {
           push: {
@@ -727,9 +734,8 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
   })
 }
 
-
 export function pushDownloadManagerScreen(componentId: string) {
-  const theme = themeState.theme;
+  const theme = themeState.theme
   return Navigation.push(componentId, {
     component: {
       name: DOWNLOAD_MANAGER_SCREEN,
@@ -746,7 +752,7 @@ export function pushDownloadManagerScreen(componentId: string) {
         },
         layout: {
           componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+          fitSystemWindows: false,
         },
         animations: {
           push: {
@@ -767,7 +773,7 @@ export function pushDownloadManagerScreen(componentId: string) {
               },
             },
           },
-},
+        },
       },
     },
   })
@@ -818,9 +824,10 @@ export function pushPlayStatsScreen(componentId: string) {
   })
 }
 
-
-
-export function pushSimilarSongsScreen(componentId: string, similarSongs: LX.Music.MusicInfoOnline[]) {
+export function pushSimilarSongsScreen(
+  componentId: string,
+  similarSongs: LX.Music.MusicInfoOnline[]
+) {
   const theme = themeState.theme
   return Navigation.push(componentId, {
     component: {
@@ -841,7 +848,7 @@ export function pushSimilarSongsScreen(componentId: string, similarSongs: LX.Mus
         },
         layout: {
           componentBackgroundColor: theme['c-content-background'],
-                  fitSystemWindows: false,
+          fitSystemWindows: false,
         },
         animations: {
           push: {
@@ -915,5 +922,3 @@ export function pushThemeEditorScreen(componentId: string, themeId?: string) {
     },
   })
 }
-
-

@@ -13,6 +13,10 @@ declare global {
        * 是否跟随系统切换亮暗主题
        */
       'common.isAutoTheme': boolean
+      /**
+       * 是否手动使用暗色主题
+       */
+      'common.isDarkTheme': boolean
 
       /**
        * 语言id
@@ -486,6 +490,10 @@ declare global {
        * 播放详情页-是否允许通过歌词调整播放进度
        */
       'playDetail.isShowLyricProgressSetting': boolean
+      /**
+       * 播放详情页是否保持屏幕常亮
+       */
+      'playDetail.isKeepAwake': boolean
 
       /**
        * 是否启用桌面歌词

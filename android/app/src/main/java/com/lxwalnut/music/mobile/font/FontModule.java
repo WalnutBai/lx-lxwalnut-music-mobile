@@ -1,6 +1,7 @@
 package com.lxwalnut.music.mobile.font;
 
 import android.graphics.Typeface;
+import android.util.Log;
 
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -27,6 +28,9 @@ public class FontModule extends ReactContextBaseJavaModule {
   /** 全局自定义字体的固定 fontFamily 名（与 JS 侧 core/theme/font.ts 保持一致） */
   public static final String CUSTOM_FONT_FAMILY = "lx_custom_font";
 
+  /** 日志过滤 tag：adb logcat -s LXFont 即可只看字体相关日志 */
+  private static final String TAG = "LXFont";
+
   public FontModule(ReactApplicationContext reactContext) {
     super(reactContext);
   }
@@ -48,6 +52,7 @@ public class FontModule extends ReactContextBaseJavaModule {
     try {
       File fontFile = new File(filePath);
       if (!fontFile.exists()) {
+        Log.e(TAG, "[registerFont] 字体文件不存在: " + filePath);
         promise.reject("FONT_FILE_NOT_FOUND", "字体文件不存在: " + filePath);
         return;
       }
@@ -55,7 +60,9 @@ public class FontModule extends ReactContextBaseJavaModule {
       ReactFontManager.getInstance().addCustomFont(family, typeface);
       promise.resolve(true);
     } catch (Exception e) {
-      promise.reject("FONT_REGISTER_FAILED", "字体注册失败: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+      String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+      Log.e(TAG, "[registerFont] 注册异常: " + msg, e);
+      promise.reject("FONT_REGISTER_FAILED", "字体注册失败: " + msg);
     }
   }
 

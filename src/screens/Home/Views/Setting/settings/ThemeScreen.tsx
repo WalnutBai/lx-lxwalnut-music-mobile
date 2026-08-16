@@ -3,6 +3,7 @@ import Section from '../components/Section'
 import { useI18n } from '@/lang/i18n'
 import Theme from './Theme/Theme'
 import IsAutoTheme from './Theme/IsAutoTheme'
+import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
 import IsSidebarDynamicBg from './Theme/IsSidebarDynamicBg'
 import IsSidebarFollowCustomTheme from './Theme/IsSidebarFollowCustomTheme'
@@ -24,6 +25,7 @@ export default memo(() => {
     <Section title={t('setting_theme')} sectionId="setting_theme">
       <Theme />
       <IsAutoTheme />
+      <IsDarkTheme />
       <IsDynamicBg />
       <IsSidebarDynamicBg />
       <IsSidebarFollowCustomTheme />

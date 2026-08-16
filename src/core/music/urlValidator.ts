@@ -1,8 +1,59 @@
-import { probeGetRangeToFile } from '@/utils/urlProbe'
+import { probeGetRangeToFile, BROWSER_USER_AGENT, type FileProbeResult } from '@/utils/urlProbe'
 
 type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
+
+/**
+ * 第三优先级探测：前两步（HEAD、无 UA 的 GET）都失败后，
+ * 用带浏览器 UA 的 GET Range 再试一次。
+ * 原因：部分代理/CDN（如 Meting API）对无 UA / 非浏览器 UA 的探测返回 418/403 风控拒绝，
+ * 但正常播放（浏览器 UA）可用；而另一部分服务器对带 UA 的探测反而 403（如网易 d1），
+ * 所以带 UA 只能作为最后兜底尝试，不能作为默认。
+ * @returns 探测成功（status 200/206）返回结果；失败返回 null
+ */
+const probeWithBrowserUA = async (
+  url: string,
+  timeout: number,
+  logger: LogFn,
+): Promise<FileProbeResult | null> => {
+  try {
+    const uaResp = await probeGetRangeToFile(url, { 'User-Agent': BROWSER_USER_AGENT }, timeout)
+    if (uaResp) {
+      logger(`带UA重试GET: status=${uaResp.status} ct=${uaResp.headers.get('content-type')} cl=${uaResp.headers.get('content-length')} cr=${uaResp.headers.get('content-range')}`)
+      if (uaResp.status === 200 || uaResp.status === 206) return uaResp
+    }
+  } catch (e) {
+    logger(`带UA重试GET也失败: ${e}`)
+  }
+  return null
+}
+
+/** 将一次成功的探测结果转为验证结果（大小 + 格式 + 音质确认） */
+const buildProbeSuccess = (
+  getResp: FileProbeResult,
+  url: string,
+  qualitySizes: Record<string, { size: string | null }> | undefined,
+  logger: LogFn,
+): ValidateResult | null => {
+  const getLength = getResp.totalBytes
+  if (getLength <= 0) return null
+  const getHeaders = getResp.headers as unknown as Headers
+  const urlExt = extractFileExtension(getHeaders, url, logger)
+  if (!urlExt && isNonAudioContentType(getHeaders)) {
+    logger(`❌ GET响应为非音频Content-Type，URL无效 (ct=${getResp.headers.get('content-type')} url=${url})`)
+    return { valid: false, httpStatus: getResp.status }
+  }
+  logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+  const actualSizeMB = getLength / (1024 * 1024)
+  return {
+    valid: true,
+    ...detectQualityBySize(actualSizeMB, qualitySizes, logger),
+    actualSize: actualSizeMB,
+    format: urlExt,
+    httpStatus: getResp.status,
+  }
+}
 
 // Content-Type 到文件扩展名的映射
 const AUDIO_CONTENT_TYPES: Record<string, string> = {
@@ -308,6 +359,12 @@ export const validateAudioUrl = async (
             }
           }
         }
+        // 第三优先级：带浏览器 UA 再试（部分代理对无 UA 探测返回 418/403，但播放正常）
+        const uaResult = await probeWithBrowserUA(url, timeout, logger)
+        if (uaResult) {
+          const success = buildProbeSuccess(uaResult, url, qualitySizes, logger)
+          if (success) return success
+        }
       } catch (e) {
         logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url})`)
       }
@@ -344,6 +401,12 @@ export const validateAudioUrl = async (
               return { valid: true, ...detectQualityBySize(actualSizeMB, qualitySizes, logger), actualSize: actualSizeMB, format: urlExt, httpStatus: getResp.status }
             }
           }
+        }
+        // 第三优先级：带浏览器 UA 再试（部分代理对无 UA 探测返回 418/403，但播放正常）
+        const uaResult = await probeWithBrowserUA(url, timeout, logger)
+        if (uaResult) {
+          const success = buildProbeSuccess(uaResult, url, qualitySizes, logger)
+          if (success) return success
         }
       } catch (e) {
         logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url})`)

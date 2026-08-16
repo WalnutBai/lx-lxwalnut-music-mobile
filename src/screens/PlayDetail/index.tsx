@@ -12,9 +12,6 @@ import { createStyle } from '@/utils/tools'
 
 export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useHorizontalMode()
-  // 懒挂载：旋转到过的方向只挂载一次并常驻，旋转仅切换显隐（opacity/pointerEvents），
-  // 避免整页 unmount/remount 导致的"旋转卡到爆炸"。Horizontal/Vertical 均为 memo 包裹且
-  // props 恒定（componentId），旋转时不会重渲染，仅包裹层的显隐样式更新，JS 开销极小。
   const [mountedH, setMountedH] = useState(isHorizontalMode)
   const [mountedV, setMountedV] = useState(!isHorizontalMode)
 

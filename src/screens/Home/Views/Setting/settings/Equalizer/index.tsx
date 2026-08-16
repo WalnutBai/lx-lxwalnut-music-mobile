@@ -1,8 +1,9 @@
 ﻿import { memo, useCallback, useEffect, useState } from 'react'
-import { View, Text as RNText, Switch, TouchableOpacity, TextInput } from 'react-native'
+import { View, Switch, TouchableOpacity, TextInput } from 'react-native'
 
 import Section from '../../components/Section'
 import Slider from '@/components/common/Slider'
+import Text from '@/components/common/Text'
 import { useI18n } from '@/lang/i18n'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
@@ -564,26 +565,26 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     <Section title={t('setting_equalizer')} sectionId="setting_equalizer" showTitle={showTitle}>
       <View>
         {status === 'unsupported' && (
-          <RNText style={styles.hint}>{t('setting_equalizer_not_supported')}</RNText>
+          <Text style={styles.hint}>{t('setting_equalizer_not_supported')}</Text>
         )}
 
         {status === 'error' && (
           <View>
-            <RNText style={styles.hint}>{t('setting_equalizer_play_hint')}</RNText>
+            <Text style={styles.hint}>{t('setting_equalizer_play_hint')}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={() => void init()}>
-              <RNText style={styles.retryText}>{t('setting_equalizer_retry')}</RNText>
+              <Text style={styles.retryText}>{t('setting_equalizer_retry')}</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {status === 'loading' && (
-          <RNText style={styles.hint}>{t('setting_equalizer_loading')}</RNText>
+          <Text style={styles.hint}>{t('setting_equalizer_loading')}</Text>
         )}
 
         {status === 'ready' && (
           <View>
             <View style={styles.row}>
-              <RNText style={styles.label}>{t('setting_equalizer_enable')}</RNText>
+              <Text style={styles.label}>{t('setting_equalizer_enable')}</Text>
               <Switch
                 value={enabled}
                 onValueChange={handleToggle}
@@ -592,7 +593,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
             </View>
 
             <View style={styles.presetWrap}>
-              <RNText style={styles.presetLabel}>{t('setting_equalizer_preset')}</RNText>
+              <Text style={styles.presetLabel}>{t('setting_equalizer_preset')}</Text>
               <View style={styles.presetGrid}>
                 {presets.map((p) => (
                   <TouchableOpacity
@@ -600,9 +601,9 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                     style={[styles.presetCell, selectedPreset === p.nativeIndex && styles.chipActive]}
                     onPress={() => void handlePreset(p.nativeIndex)}
                   >
-                    <RNText style={[styles.chipText, selectedPreset === p.nativeIndex && styles.chipTextActive]}>
+                    <Text style={[styles.chipText, selectedPreset === p.nativeIndex && styles.chipTextActive]}>
                       {p.label}
-                    </RNText>
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -610,10 +611,10 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
 
             <View style={styles.customWrap}>
               <View style={styles.customHead}>
-                <RNText style={styles.presetLabel}>{t('setting_equalizer_custom')}</RNText>
+                <Text style={styles.presetLabel}>{t('setting_equalizer_custom')}</Text>
                 {!showSaveInput && (
                   <TouchableOpacity style={styles.addCell} onPress={() => setShowSaveInput(true)}>
-                    <RNText style={styles.addCellText}>{t('setting_equalizer_save_current')}</RNText>
+                    <Text style={styles.addCellText}>{t('setting_equalizer_save_current')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -631,7 +632,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                   />
                   <View style={styles.saveActions}>
                     <TouchableOpacity style={styles.saveOk} onPress={() => void handleSaveCustom()}>
-                      <RNText style={styles.saveBtnText}>{t('setting_equalizer_save')}</RNText>
+                      <Text style={styles.saveBtnText}>{t('setting_equalizer_save')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.saveCancel}
@@ -640,7 +641,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                         setNewName('')
                       }}
                     >
-                      <RNText style={styles.saveBtnText}>{t('setting_equalizer_cancel')}</RNText>
+                      <Text style={styles.saveBtnText}>{t('setting_equalizer_cancel')}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -657,7 +658,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                         style={{ width: '100%', alignItems: 'center', justifyContent: 'center' }}
                         onPress={() => void handleCustomPreset(cp)}
                       >
-                        <RNText
+                        <Text
                           style={[
                             styles.customNameText,
                             selectedCustomId === cp.id && { color: '#fff' },
@@ -666,14 +667,14 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                           ellipsizeMode="tail"
                         >
                           {cp.name}
-                        </RNText>
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.customDel}
                         onPress={() => void handleDeleteCustom(cp.id)}
                         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                       >
-                        <RNText style={styles.customDelText}>×</RNText>
+                        <Text style={styles.customDelText}>×</Text>
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -683,7 +684,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
 
             {Array.from({ length: bands }).map((_, i) => (
               <View style={styles.bandRow} key={i}>
-                <RNText style={styles.freqText}>{formatFreq(centerFreqs[i])}</RNText>
+                <Text style={styles.freqText}>{formatFreq(centerFreqs[i])}</Text>
                 <Slider
                   minimumValue={range[0]}
                   maximumValue={range[1]}
@@ -691,7 +692,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                   value={levels[i] ?? 0}
                   onValueChange={(v: number) => handleBandChange(i, v)}
                 />
-                <RNText style={styles.dbText}>{formatDb(levels[i] ?? 0)}</RNText>
+                <Text style={styles.dbText}>{formatDb(levels[i] ?? 0)}</Text>
               </View>
             ))}
           </View>

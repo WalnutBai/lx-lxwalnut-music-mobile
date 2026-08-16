@@ -6,6 +6,7 @@ import FontSize from './FontSize'
 import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsEnableWordByWordLyric from './IsEnableWordByWordLyric'
+import IsPlayDetailKeepAwake from './IsPlayDetailKeepAwake'
 import IsPlayDetailNewUI from './IsPlayDetailNewUI'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsAutoHidePlayBar from './IsAutoHidePlayBar'
@@ -26,6 +27,7 @@ export default memo(() => {
   return (
     <Section title={t('setting_basic')} sectionId="setting_basic">
       <IsEnableWordByWordLyric />
+      <IsPlayDetailKeepAwake />
       <IsNewListUI />
       <IsShowMyListSubMenu />
       <IsPlayDetailNewUI />

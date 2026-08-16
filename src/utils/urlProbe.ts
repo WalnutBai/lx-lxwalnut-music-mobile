@@ -1,5 +1,9 @@
 import RNFetchBlob from 'rn-fetch-blob'
 
+/** 浏览器 UA：用于第三优先级探测尝试（部分代理/CDN 对无 UA 或非浏览器 UA 的探测返回 418/403） */
+export const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+
 export interface FileProbeResult {
   /** HTTP 状态码 */
   status: number

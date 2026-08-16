@@ -293,6 +293,7 @@ const List = forwardRef<ListType, ListProps>(
     return (
       <View style={styles.list}>
         <FlatList
+          key={`onlinelist_grid_${rowInfo.current.rowNum}`}
           ref={flatListRef}
           style={styles.listContent}
           data={currentList}

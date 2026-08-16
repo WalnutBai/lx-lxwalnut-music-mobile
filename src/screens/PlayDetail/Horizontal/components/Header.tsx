@@ -21,16 +21,33 @@ export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const Title = () => {
   const theme = useTheme()
   const playMusicInfo = usePlayMusicInfo()
-  const musicInfo = playMusicInfo.musicInfo ? ('progress' in playMusicInfo.musicInfo ? playMusicInfo.musicInfo.metadata.musicInfo : playMusicInfo.musicInfo) : null
+  const musicInfo = playMusicInfo.musicInfo
+    ? 'progress' in playMusicInfo.musicInfo
+      ? playMusicInfo.musicInfo.metadata.musicInfo
+      : playMusicInfo.musicInfo
+    : null
 
-  const handleArtistPress = useCallback((artist: { id: string | number, mid?: string, name: string }) => {
-    if (!musicInfo || (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')) return
-    if (!artist.id || artist.id === 0) {
-      handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, musicInfo)
-      return
-    }
-    navigations.pushArtistDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, { id: String(artist.id), mid: artist.mid, name: artist.name, source: musicInfo.source })
-  }, [musicInfo])
+  const handleArtistPress = useCallback(
+    (artist: { id: string | number; mid?: string; name: string }) => {
+      if (
+        !musicInfo ||
+        (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
+      )
+        return
+      if (!artist.id || artist.id === 0) {
+        handleShowArtistDetail(
+          commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+          musicInfo
+        )
+        return
+      }
+      navigations.pushArtistDetailScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        { id: String(artist.id), mid: artist.mid, name: artist.name, source: musicInfo.source }
+      )
+    },
+    [musicInfo]
+  )
 
   const handleAlbumPress = useCallback(() => {
     if (!musicInfo) return
@@ -40,12 +57,17 @@ const Title = () => {
     const albumMid = (musicInfo.meta as any)?.albumMid || musicInfo.albumMid || albumId
     if (!albumId || !albumName) return
     if (musicInfo.source === 'tx') {
-      navigations.pushAlbumDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, { id: String(albumId), mid: albumMid, name: albumName, source: 'tx' })
+      navigations.pushAlbumDetailScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        { id: String(albumId), mid: albumMid, name: albumName, source: 'tx' }
+      )
     } else {
-      navigations.pushAlbumDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, { id: String(albumId), name: albumName, source: musicInfo.source })
+      navigations.pushAlbumDetailScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        { id: String(albumId), name: albumName, source: musicInfo.source }
+      )
     }
   }, [musicInfo])
-
 
   const singerRender = useMemo(() => {
     if (!musicInfo) return null
@@ -55,13 +77,29 @@ const Title = () => {
     if (!musicInfo.artists?.length || musicInfo.source == 'local') {
       return (
         <View style={styles.singerContainer}>
-          <TouchableOpacity onPress={() => handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, musicInfo)}>
+          <TouchableOpacity
+            onPress={() =>
+              handleShowArtistDetail(
+                commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+                musicInfo
+              )
+            }
+          >
             <Text numberOfLines={1} size={12} color={theme['c-font-label']}>
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
           {albumName ? (
-            <TouchableOpacity style={{ flexShrink: 1 }} onPress={handleAlbumPress} disabled={(musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') || !albumId}>
+            <TouchableOpacity
+              style={{ flexShrink: 1 }}
+              onPress={handleAlbumPress}
+              disabled={
+                (musicInfo.source !== 'wy' &&
+                  musicInfo.source !== 'tx' &&
+                  musicInfo.source !== 'kg') ||
+                !albumId
+              }
+            >
               <Text numberOfLines={1} size={12} color={theme['c-font-label']}>
                 {` · ${albumName}`}
               </Text>
@@ -77,12 +115,23 @@ const Title = () => {
           <TouchableOpacity key={artist.id || index} onPress={() => handleArtistPress(artist)}>
             <Text style={styles.singerText} size={12} color={theme['c-font-label']}>
               {artist.name}
-              {(musicInfo.artists?.length ?? 0) > 0 && index < (musicInfo.artists?.length ?? 0) - 1 ? ' / ' : ''}
+              {(musicInfo.artists?.length ?? 0) > 0 && index < (musicInfo.artists?.length ?? 0) - 1
+                ? ' / '
+                : ''}
             </Text>
           </TouchableOpacity>
         ))}
         {albumName ? (
-          <TouchableOpacity style={{ flexShrink: 1 }} onPress={handleAlbumPress} disabled={(musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') || !albumId}>
+          <TouchableOpacity
+            style={{ flexShrink: 1 }}
+            onPress={handleAlbumPress}
+            disabled={
+              (musicInfo.source !== 'wy' &&
+                musicInfo.source !== 'tx' &&
+                musicInfo.source !== 'kg') ||
+              !albumId
+            }
+          >
             <Text numberOfLines={1} size={12} color={theme['c-font-label']}>
               {` · ${albumName}`}
             </Text>
@@ -98,7 +147,11 @@ const Title = () => {
         <>
           <Text numberOfLines={1} style={styles.title} size={14}>
             {musicInfo.name}
-            {settingState.setting['list.isShowNeteaseExtraInfo'] && musicInfo.source === 'wy' && musicInfo.alias ? <Text color={theme['c-font-label']}> ({musicInfo.alias})</Text> : null}
+            {settingState.setting['list.isShowNeteaseExtraInfo'] &&
+            musicInfo.source === 'wy' &&
+            musicInfo.alias ? (
+              <Text color={theme['c-font-label']}> ({musicInfo.alias})</Text>
+            ) : null}
           </Text>
           {singerRender}
         </>
@@ -113,7 +166,8 @@ export default memo(() => {
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
   const theme = useTheme()
   const back = () => {
-    void pop(commonState.componentIds[commonState.componentIds.length - 1]?.id!)
+    const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+    if (compId) void pop(compId)
   }
   const showSetting = () => {
     popupRef.current?.show()
