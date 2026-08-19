@@ -82,6 +82,7 @@
           <data android:mimeType="text/javascript"/>
           <data android:mimeType="application/x-javascript"/>
           <data android:mimeType="application/javascript"/>
+          <data android:mimeType="text/plain"/>
           <!-- https://stackoverflow.com/a/66402243 -->
           <data android:pathPattern=".*\\.js" />
           <data android:pathPattern=".*\\..*\\.js" />
@@ -98,6 +99,15 @@
           <data android:pathPattern=".*\\..*\\.lxmc" />
           <data android:pathPattern=".*\\..*\\..*\\.lxmc" />
           <data android:pathSuffix=".lxmc" tools:targetApi="s" />
+        </intent-filter>
+        <intent-filter android:priority="80">
+          <action android:name="android.intent.action.SEND" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <data android:mimeType="text/plain" />
+          <data android:mimeType="text/javascript" />
+          <data android:mimeType="application/javascript" />
+          <data android:mimeType="application/x-javascript" />
+          <data android:mimeType="application/octet-stream" />
         </intent-filter>
       </activity>
 

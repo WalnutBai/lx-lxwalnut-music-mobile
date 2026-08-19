@@ -2,7 +2,7 @@ import RNFetchBlob from 'rn-fetch-blob'
 import { Buffer } from 'buffer'
 import { toMD5, toast, requestStoragePermission } from '@/utils/tools'
 import { getMusicUrl, getLyricInfo } from '@/core/music'
-import { confirmQualityBySize } from '@/core/music/urlValidator'
+import { confirmQualityBySize, findSuspectedQualityBySize } from '@/core/music/urlValidator'
 import {
   getFileExtension,
   getFileExtensionFromUrl,
@@ -299,16 +299,20 @@ const startDownload = async (task: DownloadTask) => {
     }
 
     // 只在完整下载大小唯一命中元数据档位时，才确认真实音质。
-    // 不得把最接近的档位当作真实结果。
+    // 精确匹配优先；无精确命中时用疑似兜底（0.5~2x 内最接近档位），
+    // 与播放/音源测试「疑似=等于」逻辑一致，避免下载低质文件却标注高音质。
     const qualitySizes = (task.musicInfo as any).meta?._qualitys
     if (qualitySizes && downloadTotal > 0) {
       const actualSizeMB = downloadTotal / (1024 * 1024)
-      const matched = confirmQualityBySize(
-        actualSizeMB,
-        qualitySizes as Record<string, { size: string | null }>,
-        (message) => console.log(`[下载音质验证] ${message}`)
-      )
+      const matched =
+        confirmQualityBySize(
+          actualSizeMB,
+          qualitySizes as Record<string, { size: string | null }>,
+          (message) => console.log(`[下载音质验证] ${message}`)
+        ) ??
+        findSuspectedQualityBySize(actualSizeMB, qualitySizes as Record<string, { size: string | null }>)
       if (matched && matched !== task.quality) {
+        console.log(`[下载音质验证] 请求 ${task.quality} 实际 ${matched}，更新任务音质标注`)
         downloadActions.updateTask(task.id, { quality: matched as LX.Quality })
       }
     }

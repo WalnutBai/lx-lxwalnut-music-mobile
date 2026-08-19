@@ -1,6 +1,7 @@
 package com.lxwalnut.music.mobile;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.drawable.Icon;
@@ -25,6 +26,8 @@ public class MainActivity extends NavigationActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Intent intent = normalizeSharedFileIntent(getIntent());
+        if (intent != null) setIntent(intent);
         super.onCreate(savedInstanceState);
         setupEdgeToEdge();
     }
@@ -37,6 +40,7 @@ public class MainActivity extends NavigationActivity {
 
     @Override
     public void onNewIntent(Intent intent) {
+        intent = normalizeSharedFileIntent(intent);
         super.onNewIntent(intent);
         setIntent(intent);
         forwardIntentToReactNative(intent);
@@ -104,6 +108,23 @@ public class MainActivity extends NavigationActivity {
             });
             android.util.Log.i(tag, "Insets listener set on contentFrame");
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Intent normalizeSharedFileIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return intent;
+
+        Uri uri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+            : intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null && intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+            uri = intent.getClipData().getItemAt(0).getUri();
+        }
+        if (uri != null) {
+            intent.setAction(Intent.ACTION_VIEW);
+            intent.setData(uri);
+        }
+        return intent;
     }
 
     private void forwardIntentToReactNative(Intent intent) {
