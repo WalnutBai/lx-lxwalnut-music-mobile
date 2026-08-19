@@ -15,16 +15,27 @@ export const handleImportScript = async (script: string) => {
     })
 }
 
-export const handleImportLocalFile = (path: string) => {
-  // toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
-  void readFile(path)
-    .then(async (script) => {
+export const handleImportLocalFiles = async (paths: string[]) => {
+  let success = 0
+  let failed = 0
+  for (const path of paths) {
+    try {
+      const script = await readFile(path)
       if (script == null) throw new Error('Read file failed')
-      void handleImportScript(script)
-    })
-    .catch((error: any) => {
-      toast(global.i18n.t('user_api_import_failed_tip', { message: error.message }), 'long')
-    })
+      await importUserApi(script)
+      success++
+    } catch (error: unknown) {
+      failed++
+      log.error(error instanceof Error ? (error.stack ?? error.message) : String(error))
+    }
+  }
+  toast(
+    global.i18n.t(
+      failed ? 'user_api_import_batch_partial_tip' : 'user_api_import_batch_success_tip',
+      { success, failed }
+    ),
+    failed ? 'long' : 'short'
+  )
 }
 
 export const handleExportUserApi = async (apiId: string, path: string) => {

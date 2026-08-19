@@ -17,7 +17,6 @@ import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { reorderUserApi } from '@/core/userApi'
-import { updateSetting } from '@/core/common'
 import { state as userApiState } from '@/store/userApi'
 
 const apiSourceList = apiSourceInfo.map((api) => ({
@@ -267,7 +266,6 @@ export default memo(() => {
   const userApiListRaw = useUserApiList()
   const apiStatus = useStatus()
   const apiSourceSetting = useSettingValue('common.apiSource')
-  const userApiMultiSelect = useSettingValue('common.userApiMultiSelect')
   const userApiList = useMemo(() => {
     const getApiStatus = () => {
       let status
@@ -488,15 +486,6 @@ export default memo(() => {
       )}
       <View style={styles.btn}>
         <Button onPress={handleShow}>{t('setting_basic_source_user_api_btn')}</Button>
-        <View style={styles.btnSpacer} />
-        <CheckBox
-          check={userApiMultiSelect}
-          onChange={(v) => void updateSetting({ 'common.userApiMultiSelect': v })}
-          label={t('setting_basic_source_user_api_multi_select')}
-          helpTitle={t('setting_basic_source_user_api_multi_select')}
-          helpDesc={t('setting_basic_source_user_api_multi_select_tip')}
-          marginRight={0}
-        />
       </View>
       <SourceTest />
       <UserApiEditModal ref={modalRef} />
@@ -555,9 +544,6 @@ const styles = createStyle({
     marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  btnSpacer: {
-    flex: 1,
   },
   sourceLabel: {},
 })

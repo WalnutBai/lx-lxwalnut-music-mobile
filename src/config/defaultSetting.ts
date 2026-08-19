@@ -14,7 +14,6 @@ const defaultSetting: LX.AppSetting = {
   'common.showBackBtn': false,
   'common.showExitBtn': false,
   'common.useSystemFileSelector': true,
-  'common.userApiMultiSelect': false,
   'common.localMusic.onlyScanFolders': false,
   'common.localMusic.scanFolders': [],
   'common.localMusic.blockFolders': [],

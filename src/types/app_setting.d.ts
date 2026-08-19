@@ -73,10 +73,6 @@ declare global {
        */
       'common.useSystemFileSelector': boolean
 
-      /**
-       * 自定义源导入批量选择（开启后导入自定义源时改用软件内置文件选择器并支持多选）
-       */
-      'common.userApiMultiSelect': boolean
 
       /**
        * 本地音乐库：仅扫描文件夹（开启后只读自定义文件夹白名单并忽略排除配置；关闭则全盘扫描，按排除文件夹开关跳过屏蔽目录）

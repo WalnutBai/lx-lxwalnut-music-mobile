@@ -3,6 +3,7 @@ import {
   Dirs,
   FileSystem,
   AndroidScoped,
+  type FileType,
   type OpenDocumentOptions,
   type Encoding,
   type HashAlgorithm,
@@ -33,8 +34,8 @@ export const getExternalStoragePaths = async (is_removable?: boolean) =>
 
 export const selectManagedFolder = async (isPersist: boolean = false) =>
   AndroidScoped.openDocumentTree(isPersist)
-export const selectFile = async (options: OpenDocumentOptions) =>
-  AndroidScoped.openDocument(options)
+export const selectFile = async (options: OpenDocumentOptions): Promise<FileType | FileType[]> =>
+  AndroidScoped.openDocument(options) as unknown as Promise<FileType | FileType[]>
 export const removeManagedFolder = async (path: string) =>
   AndroidScoped.releasePersistableUriPermission(path)
 export const getManagedFolders = async () => AndroidScoped.getPersistedUriPermissions()

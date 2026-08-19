@@ -30,6 +30,7 @@ const initReadOptions = {}
 
 interface ChoosePathProps {
   onConfirm: (path: string) => void
+  onConfirmMultiple?: (paths: string[]) => void
 }
 
 export interface ChoosePathType {
@@ -37,7 +38,7 @@ export interface ChoosePathType {
 }
 
 export default forwardRef<ChoosePathType, ChoosePathProps>(
-  ({ onConfirm = () => {} }: ChoosePathProps, ref) => {
+  ({ onConfirm = () => {}, onConfirmMultiple }: ChoosePathProps, ref) => {
     const t = useI18n()
     const listRef = useRef<ListType>(null)
     const confirmAlertRef = useRef<ConfirmAlertType>(null)
@@ -64,8 +65,7 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
 
     useImperativeHandle(ref, () => ({
       show(options) {
-        // 多选模式强制使用软件内置文件选择器（系统选择器不支持批量选择）
-        if (!settingState.setting['common.useSystemFileSelector'] || options.dirOnly || options.multiple) {
+        if (!settingState.setting['common.useSystemFileSelector'] || options.dirOnly) {
           // if (options.isPersist) {
           void handleOpenExternalStorage(options)
           // } else {
@@ -77,17 +77,24 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
         } else {
           void selectFile({
             extTypes: options.filter,
+            multi: options.multiple,
             toPath: TEMP_FILE_PATH,
           })
-            .then((file) => {
-              // console.log(file)
-              if (!file || isUnmounted.current) return
-              if (options.filter && !options.filter.some(ext => file.data.toLowerCase().endsWith('.' + ext))) {
-                toast(t('storage_file_no_match'), 'long')
-                void unlink(file.data)
-                return
+            .then((result) => {
+              if (!result || isUnmounted.current) return
+              const files = Array.isArray(result) ? result : [result]
+              const paths = files.flatMap((file) => {
+                if (options.filter && !options.filter.some(ext => file.data.toLowerCase().endsWith('.' + ext))) {
+                  toast(t('storage_file_no_match'), 'long')
+                  void unlink(file.data)
+                  return []
+                }
+                return file.data
+              })
+              if (paths.length) {
+                if (options.multiple) onConfirmMultiple?.(paths)
+                else onConfirm(paths[0])
               }
-              onConfirm(file.data)
             })
             .catch((err) => {
               if (isUnmounted.current) return
@@ -129,9 +136,10 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
         }
       })
     }
-    const onPathConfirm = (path: string) => {
+    const onPathConfirm = (path: string | string[]) => {
       listRef.current?.hide()
-      onConfirm(path)
+      if (Array.isArray(path)) onConfirmMultiple?.(path)
+      else onConfirm(path)
     }
 
     return (

@@ -1,8 +1,7 @@
 import ChoosePath, { type ChoosePathType } from '@/components/common/ChoosePath'
 import { USER_API_SOURCE_FILE_EXT_RXP } from '@/config/constant'
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { handleImportLocalFile, handleExportUserApi } from './action'
-import settingState from '@/store/setting/state'
+import { handleImportLocalFiles, handleExportUserApi } from './action'
 
 export interface SelectInfo {
   action: 'import' | 'export'
@@ -29,7 +28,7 @@ export default forwardRef<ScriptImportExportType, {}>((props, ref) => {
         title: global.i18n.t('user_api_import_desc'),
         dirOnly: false,
         filter: USER_API_SOURCE_FILE_EXT_RXP,
-        multiple: settingState.setting['common.userApiMultiSelect'],
+        multiple: true,
       }
       if (visible) {
         choosePathRef.current?.show(showOptions)
@@ -65,17 +64,18 @@ export default forwardRef<ScriptImportExportType, {}>((props, ref) => {
   }))
 
   const onConfirmPath = (path: string) => {
-    switch (selectInfoRef.current.action) {
-      case 'import':
-        handleImportLocalFile(path)
-        break
-      case 'export':
-        if (selectInfoRef.current.apiId) {
-          void handleExportUserApi(selectInfoRef.current.apiId, path)
-        }
-        break
+    if (selectInfoRef.current.action === 'export' && selectInfoRef.current.apiId) {
+      void handleExportUserApi(selectInfoRef.current.apiId, path)
     }
   }
 
-  return visible ? <ChoosePath ref={choosePathRef} onConfirm={onConfirmPath} /> : null
+  const onConfirmPaths = (paths: string[]) => {
+    if (selectInfoRef.current.action === 'import' && paths.length) {
+      void handleImportLocalFiles(paths)
+    }
+  }
+
+  return visible ? (
+    <ChoosePath ref={choosePathRef} onConfirm={onConfirmPath} onConfirmMultiple={onConfirmPaths} />
+  ) : null
 })

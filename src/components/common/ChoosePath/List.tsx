@@ -83,7 +83,7 @@ interface ReadOptions {
 }
 const initReadOptions = {}
 export interface ListProps {
-  onConfirm: (path: string) => void
+  onConfirm: (path: string | string[]) => void
   onHide?: () => void
 }
 
@@ -187,9 +187,8 @@ export default forwardRef<ListType, ListProps>(
     const handleConfirm = () => {
       if (readOptions.current.multiple) {
         if (!selected.length) return
-        const paths = selected
+        onConfirm(selected)
         setSelected([])
-        for (const p of paths) onConfirm(p)
       } else if (path) {
         onConfirm(path)
       }
