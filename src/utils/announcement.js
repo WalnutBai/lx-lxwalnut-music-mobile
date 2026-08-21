@@ -5,12 +5,12 @@ import FailureStrategy from '@/screens/Home/Views/Setting/settings/Player/Failur
 // ===== 调试开关 =====
 // DEBUG_MODE = true: 调试模式，每次启动直接弹出公告（忽略ID检查）
 // DEBUG_MODE = false: 正常模式，只有ID变化时才弹出公告
-export const DEBUG_MODE = true
+export const DEBUG_MODE = false
 
 // ===== 本地测试模式 =====
 // 将 TEST_MODE 设为 true：直接读取本地 publish/announcement.json（不联网，改 json 即可生效，无需改 JS）
 // 将 TEST_MODE 设为 false：走远程 GitHub 数据（address 列表）
-const TEST_MODE = true
+const TEST_MODE = false
 
 // ===== 内测版公告 =====
 // BETA_MODE = true: 显示内测版公告（硬编码内容，不联网）
