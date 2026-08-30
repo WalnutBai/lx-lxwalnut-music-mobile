@@ -235,16 +235,16 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
 
   console.log(`[WebDAV-URL] remoteFilePath="${remoteFilePath}"`)
 
-  // 使用 webdav 库的 getFileDownloadLink，兼容 OpenList/AList
-  const client = getClient()
-  const rawUrl = client.getFileDownloadLink(remoteFilePath)
-  // 去掉 URL 中的 userinfo（react-native-track-player 不支持），改用 Authorization header
-  const downloadUrl = rawUrl.replace(/^https?:\/\/[^@]+@/, (match) => {
-    const protocol = match.startsWith('https') ? 'https' : 'http'
-    return `${protocol}://`
-  })
-  console.log(`[WebDAV-URL] downloadUrl="${downloadUrl}"`)
-  return downloadUrl
+  // webdav 库会把 Basic Auth 凭据嵌入 URL；TrackPlayer 不可靠支持 userinfo，
+  // 且该 URL 不能写入日志。播放鉴权统一由 Track headers 注入。
+  const rawUrl = getClient().getFileDownloadLink(remoteFilePath)
+  const authorityStart = rawUrl.indexOf('//') + 2
+  const pathStart = rawUrl.indexOf('/', authorityStart)
+  const authorityEnd = pathStart === -1 ? rawUrl.length : pathStart
+  const userInfoEnd = rawUrl.lastIndexOf('@', authorityEnd)
+  return userInfoEnd >= authorityStart
+    ? rawUrl.slice(0, authorityStart) + rawUrl.slice(userInfoEnd + 1)
+    : rawUrl
 }
 
 export interface WebDAVMusicMetaUpdate {

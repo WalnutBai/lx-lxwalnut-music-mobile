@@ -17,46 +17,50 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   const listRef = useRef<OnlineListType>(null)
   const searchInfoRef = useRef<{ text: string; source: Source }>({ text: '', source: 'kw' })
   const isUnmountedRef = useRef(false)
+  const requestIdRef = useRef(0)
+  const loadingQueryKeyRef = useRef<string | null>(null)
   useImperativeHandle(
     ref,
     () => ({
       async loadList(text, source) {
-        // const listDetailInfo = searchMusicState.listDetailInfo
+        const queryKey = `${source}__${text}`
+        if (loadingQueryKeyRef.current === queryKey) return
+        loadingQueryKeyRef.current = queryKey
+        const requestId = ++requestIdRef.current
+        searchInfoRef.current = { text, source }
         listRef.current?.setList([], false, source == 'all')
         if (
           searchMusicState.searchText == text &&
           searchMusicState.source == source &&
-          searchMusicState.listInfos[searchMusicState.source]!.list.length
+          searchMusicState.listInfos[source]!.list.length
         ) {
+          loadingQueryKeyRef.current = null
           requestAnimationFrame(() => {
-            listRef.current?.setList(
-              searchMusicState.listInfos[searchMusicState.source]!.list,
-              false,
-              source == 'all'
+            if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+            const info = searchMusicState.listInfos[source]!
+            listRef.current?.setList(info.list, false, source == 'all')
+            listRef.current?.setStatus(info.maxPage <= info.page ? 'end' : 'idle')
+          })
+          return
+        }
+
+        listRef.current?.setStatus('loading')
+        const page = 1
+        return search(text, page, source)
+          .then((list) => {
+            if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+            listRef.current?.setList(list, false, source == 'all')
+            listRef.current?.setStatus(
+              searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle'
             )
           })
-        } else {
-          listRef.current?.setStatus('loading')
-          const page = 1
-          searchInfoRef.current.text = text
-          searchInfoRef.current.source = source
-          return search(text, page, source)
-            .then((list) => {
-              // const result = setListInfo(listDetail, id, page)
-              if (isUnmountedRef.current) return
-              requestAnimationFrame(() => {
-                listRef.current?.setList(list, false, source == 'all')
-                listRef.current?.setStatus(
-                  searchMusicState.listInfos[searchMusicState.source]!.maxPage <= page
-                    ? 'end'
-                    : 'idle'
-                )
-              })
-            })
-            .catch(() => {
-              listRef.current?.setStatus('error')
-            })
-        }
+          .catch(() => {
+            if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+            listRef.current?.setStatus('error')
+          })
+          .finally(() => {
+            if (loadingQueryKeyRef.current === queryKey) loadingQueryKeyRef.current = null
+          })
       },
     }),
     []
@@ -66,37 +70,48 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     isUnmountedRef.current = false
     return () => {
       isUnmountedRef.current = true
+      requestIdRef.current++
+      loadingQueryKeyRef.current = null
     }
   }, [])
 
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
+    const requestId = ++requestIdRef.current
     const page = 1
+    const { text, source } = searchInfoRef.current
+    const queryKey = `${source}__${text}`
+    loadingQueryKeyRef.current = queryKey
     listRef.current?.setStatus('refreshing')
-    search(searchInfoRef.current.text, page, searchInfoRef.current.source)
+    search(text, page, source)
       .then((list) => {
-        // const result = setListInfo(listDetail, searchMusicState.listDetailInfo.id, page)
-        if (isUnmountedRef.current) return
-        listRef.current?.setList(list, false, searchInfoRef.current.source == 'all')
+        if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+        listRef.current?.setList(list, false, source == 'all')
         listRef.current?.setStatus(
-          searchMusicState.listInfos[searchInfoRef.current.source]!.maxPage <= page ? 'end' : 'idle'
+          searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle'
         )
       })
       .catch(() => {
+        if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         listRef.current?.setStatus('error')
+      })
+      .finally(() => {
+        if (loadingQueryKeyRef.current === queryKey) loadingQueryKeyRef.current = null
       })
   }
   const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
+    const requestId = ++requestIdRef.current
+    const { text, source } = searchInfoRef.current
     listRef.current?.setStatus('loading')
-    const info = searchMusicState.listInfos[searchInfoRef.current.source]!
-    const page = info?.list.length ? info.page + 1 : 1
-    search(searchInfoRef.current.text, page, searchInfoRef.current.source)
+    const info = searchMusicState.listInfos[source]!
+    const page = info.list.length ? info.page + 1 : 1
+    search(text, page, source)
       .then((list) => {
-        // const result = setListInfo(listDetail, searchMusicState.listDetailInfo.id, page)
-        if (isUnmountedRef.current) return
-        listRef.current?.setList(list, true, searchInfoRef.current.source == 'all')
+        if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+        listRef.current?.setList(list, true, source == 'all')
         listRef.current?.setStatus(info.maxPage <= page ? 'end' : 'idle')
       })
       .catch(() => {
+        if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         listRef.current?.setStatus('error')
       })
   }

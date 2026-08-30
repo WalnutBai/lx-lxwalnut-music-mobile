@@ -53,22 +53,32 @@ interface AbsoluteToken {
 
 export interface ConvertedAbsoluteWordLyric {
   lyric: string
+  tlyric?: string
   lxlyric: string
+}
+
+interface TimedLine {
+  start: number
+  text: string
 }
 
 export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWordLyric | null => {
   const tokens: AbsoluteToken[] = []
-  let normalTimedLineCount = 0
+  const timedLines: TimedLine[] = []
   const sourceLines = rawLyric.replace(/\r/g, '').split('\n')
   sourceLines.forEach((line, lineIndex) => {
     const lineMatch = line.match(lineTimeTag)
     const content = lineMatch ? line.slice(lineMatch[0].length) : line
     const matches = [...content.matchAll(absoluteTimeTag)]
     if (!matches.length) {
-      if (lineMatch && content.trim()) normalTimedLineCount++
+      if (lineMatch && content.trim()) {
+        timedLines.push({
+          start: parseTime(lineMatch[1], lineMatch[2], lineMatch[3]),
+          text: content.trim(),
+        })
+      }
       return
     }
-    if (content.slice(0, matches[0].index ?? 0).trim()) normalTimedLineCount++
     matches.forEach((match, index) => {
       const textStart = (match.index ?? 0) + match[0].length
       const textEnd = matches[index + 1]?.index ?? content.length
@@ -86,7 +96,7 @@ export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWor
       duration: Math.max(1, (tokens[index + 1]?.start ?? token.start + 500) - token.start),
     }))
     .filter((token) => token.text.length > 0)
-  if (!words.length || normalTimedLineCount > 0) return null
+  if (!words.length) return null
 
   const wordsByLine = new Map<number, AbsoluteToken[]>()
   for (const word of words) {
@@ -97,9 +107,12 @@ export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWor
 
   const lyricLines: string[] = []
   const wordLines: string[] = []
+  const mainTextByTime = new Map<number, string>()
   for (const lineWords of wordsByLine.values()) {
     const lineStart = lineWords[0].start
-    lyricLines.push(`[${formatTime(lineStart)}]${lineWords.map((word) => word.text).join('')}`)
+    const lineText = lineWords.map((word) => word.text).join('')
+    mainTextByTime.set(lineStart, lineText.trim())
+    lyricLines.push(`[${formatTime(lineStart)}]${lineText}`)
     wordLines.push(
       `[${formatTime(lineStart)}]${lineWords
         .map((word) => `<${word.start - lineStart},${word.duration}>${word.text}`)
@@ -107,8 +120,12 @@ export const convertAbsoluteWordLyric = (rawLyric: string): ConvertedAbsoluteWor
     )
   }
 
+  const translationLines = timedLines
+    .filter((line) => mainTextByTime.get(line.start) !== line.text)
+    .map((line) => `[${formatTime(line.start)}]${line.text}`)
   return {
     lyric: lyricLines.join('\n'),
+    ...(translationLines.length ? { tlyric: translationLines.join('\n') } : {}),
     lxlyric: `${FORCE_WORD_LYRIC_TAG}\n${wordLines.join('\n')}`,
   }
 }

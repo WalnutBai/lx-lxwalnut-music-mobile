@@ -92,20 +92,18 @@ const biliMediaUrlRxp = /^https?:\/\/(?:[^/]+\.)?bilivideo\.com\//
 const getTrackHeaders = (musicInfo: LX.Player.PlayMusic, url?: string) => {
   if (!url || !/^https?:\/\//.test(url)) return undefined
 
-  // WebDAV 直链流式播放：检测 URL 是否来自 WebDAV 服务器，添加 Basic Auth 认证头
-  const webdavUrl = settingState.setting['sync.webdav.url']
-  if (webdavUrl) {
-    const normalizedWebdavUrl = webdavUrl.endsWith('/') ? webdavUrl.slice(0, -1) : webdavUrl
-    const urlMatch = url.startsWith(normalizedWebdavUrl + '/') || url === normalizedWebdavUrl
-    webDAVLog?.info('getTrackHeaders: url check', { webdavUrl, normalizedUrl: normalizedWebdavUrl, urlPrefix: url.substring(0, 80), urlMatch })
-    if (urlMatch) {
-      const username = settingState.setting['sync.webdav.username']
-      const password = settingState.setting['sync.webdav.password']
-      webDAVLog?.info('getTrackHeaders: auth info', { hasUsername: !!username, hasPassword: !!password })
-      if (username && password) {
-        return {
-          'Authorization': 'Basic ' + btoa(`${username}:${password}`),
-        }
+  const rawMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  const isWebDAV = 'webdav' in rawMusicInfo.meta && rawMusicInfo.meta.webdav === true
+  if (isWebDAV) {
+    const username = settingState.setting['sync.webdav.username']
+    const password = settingState.setting['sync.webdav.password']
+    webDAVLog?.info('getTrackHeaders: WebDAV auth', {
+      hasUsername: !!username,
+      hasPassword: !!password,
+    })
+    if (username && password) {
+      return {
+        Authorization: 'Basic ' + btoa(`${username}:${password}`),
       }
     }
   }

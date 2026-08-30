@@ -45,4 +45,5 @@ export default () => {
 
   global.app_event.on('musicToggled', handleMusicToggled)
   global.state_event.on('playProgressChanged', handlePlayProgressChanged)
+  handleMusicToggled()
 }

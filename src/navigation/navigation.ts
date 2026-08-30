@@ -16,7 +16,6 @@ import {
 } from './screenNames'
 
 import themeState from '@/store/theme/state'
-import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import commonState from '@/store/common/state'
 import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
@@ -121,7 +120,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 
   requestAnimationFrame(() => {
     const theme = themeState.theme
-    const hasPic = !!playerState.musicInfo.pic
 
     void Navigation.push(componentId, {
       component: {
@@ -150,49 +148,15 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           animations: {
             push: skipAnimation
               ? {}
-              : hasPic
-                ? {
-                    sharedElementTransitions: [
-                      {
-                        fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                        toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                        interpolation: { type: 'spring' },
-                      },
-                    ],
-                    elementTransitions: [
-                      {
-                        id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
-                        alpha: {
-                          from: 0,
-                          duration: 300,
-                        },
-                        translationY: {
-                          from: -32,
-                          duration: 300,
-                        },
-                      },
-                      {
-                        id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
-                        alpha: {
-                          from: 0,
-                          duration: 300,
-                        },
-                        translationY: {
-                          from: 32,
-                          duration: 300,
-                        },
-                      },
-                    ],
-                  }
-                : {
-                    content: {
-                      translationX: {
-                        from: windowSizeTools.getSize().width,
-                        to: 0,
-                        duration: 300,
-                      },
+              : {
+                  content: {
+                    translationX: {
+                      from: windowSizeTools.getSize().width,
+                      to: 0,
+                      duration: 300,
                     },
                   },
+                },
             pop: {
               content: {
                 translationX: {

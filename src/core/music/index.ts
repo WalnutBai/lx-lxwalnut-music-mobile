@@ -118,6 +118,7 @@ export const getLyricInfo = async ({
       return {
         ...lyricInfo,
         lyric: converted.lyric,
+        tlyric: lyricInfo.tlyric || converted.tlyric,
         lxlyric: converted.lxlyric,
       }
     }
