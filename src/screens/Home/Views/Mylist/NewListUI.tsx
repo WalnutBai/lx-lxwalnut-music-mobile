@@ -630,7 +630,7 @@ export default memo(() => {
   const showMenu = useCallback((item: ListItemInfo, index: number, position: Position) => {
     const listInfo = allList.find(l => l.id === item.id)
     if (listInfo) {
-      listMenuRef.current?.show({ listInfo, index }, position)
+      listMenuRef.current?.show({ listInfo, index, cover: item.cover }, position)
     }
   }, [allList])
 

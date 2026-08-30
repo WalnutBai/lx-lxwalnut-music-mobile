@@ -1,5 +1,5 @@
 import { getMusicUrl } from '@/core/music'
-import { QUALITY_RANK } from '@/core/music/utils'
+import { getPreferredQuality, QUALITY_RANK } from '@/core/music/utils'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
@@ -68,7 +68,7 @@ export const pushMusicToXiaomiSpeaker = async (musicInfo: LX.Music.MusicInfo | L
   const source = (musicInfo as any).source || '?'
 
   const qualitySizes = ((musicInfo as any).meta?._qualitys || {}) as Record<string, { size: string | null }>
-  const preferredQuality = (playerState.playQuality || settingState.setting['player.playQuality'] || '128k') as LX.Quality
+  const preferredQuality = (getPreferredQuality(source as LX.OnlineSource) || '128k') as LX.Quality
 
   let qualitiesToTry: LX.Quality[]
   const availableQualities = Object.keys(qualitySizes) as LX.Quality[]

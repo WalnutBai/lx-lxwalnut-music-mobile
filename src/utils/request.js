@@ -110,12 +110,12 @@ const handleRequestData = async (
     headers
   )
   if (url.includes('music.163.com')) {
-    headers.cookie = settingState.setting['common.wy_cookie']
+    if (!headers.cookie) headers.cookie = settingState.setting['common.wy_cookie']
   } else if (url.includes('y.qq.com')) {
-    headers.cookie = settingState.setting['common.tx_cookie']
+    if (!headers.cookie) headers.cookie = settingState.setting['common.tx_cookie']
   }
   options.cache = cache
-  
+
   if (params && Object.keys(params).length > 0) {
     const searchParams = new URLSearchParams()
     for (const [key, value] of Object.entries(params)) {
@@ -128,7 +128,7 @@ const handleRequestData = async (
       url += (url.includes('?') ? '&' : '?') + queryString
     }
   }
-  
+
   if (method.toLocaleLowerCase() === 'post' && !headers['Content-Type']) {
     if (options.form) {
       headers['Content-Type'] = 'application/x-www-form-urlencoded'
@@ -196,7 +196,6 @@ const blobToBuffer = (blob) => {
 }
 
 const fetchData = (url, { timeout = 15000, ...options }) => {
-
   const controller = new global.AbortController()
   let id = BackgroundTimer.setTimeout(() => {
     id = null
@@ -213,42 +212,42 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
           signal: controller.signal,
         })
         .then((resp) => {
-            const cl = parseInt(resp.headers?.map?.['content-length'] || '0', 10)
-            if (cl > 10 * 1024 * 1024) {
-              controller.abort()
-              throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
+          const cl = parseInt(resp.headers?.map?.['content-length'] || '0', 10)
+          if (cl > 10 * 1024 * 1024) {
+            controller.abort()
+            throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
+          }
+          return (options.binary ? resp.blob() : resp.text()).then((text) => {
+            return {
+              headers: resp.headers.map,
+              body: text,
+              statusCode: resp.status,
+              statusMessage: resp.statusText,
+              url: resp.url,
+              ok: resp.ok,
             }
-            return (options.binary ? resp.blob() : resp.text()).then((text) => {
-              return {
-                headers: resp.headers.map,
-                body: text,
-                statusCode: resp.status,
-                statusMessage: resp.statusText,
-                url: resp.url,
-                ok: resp.ok,
-              }
-            });
           })
+        })
         .then((resp) => {
           if (options.binary) {
             return blobToBuffer(resp.body).then((buffer) => {
-              resp.body = buffer;
-              return resp;
-            });
+              resp.body = buffer
+              return resp
+            })
           } else {
             try {
-              const parsedBody = JSON.parse(resp.body);
+              const parsedBody = JSON.parse(resp.body)
               if (parsedBody?.code === 301 && url.includes('music.163.com')) {
-                throw new Error('登录状态已过期');
+                throw new Error('登录状态已过期')
               }
               if (parsedBody?.code === 1000 && url.includes('y.qq.com')) {
-                throw new Error('登录状态已过期');
+                throw new Error('登录状态已过期')
               }
-              resp.body = parsedBody;
+              resp.body = parsedBody
             } catch (e) {
-              if (e.message.startsWith('登录状态已过期')) throw e;
+              if (e.message.startsWith('登录状态已过期')) throw e
             }
-            return resp;
+            return resp
           }
         })
         .catch((err) => {

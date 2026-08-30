@@ -10,6 +10,7 @@ import { updateSetting } from '@/core/common'
 import { filterSensitiveSettingsForSync, getAllDataForSync } from '@/core/sync/syncHelpers'
 import { overwriteUserApis } from '@/core/userApi'
 import { filterMusicList, fixNewMusicInfoQuality, toNewMusicInfo } from '@/utils'
+import { replacePlayStats } from '@/core/player/playStatsStore'
 import { savePlayHistory } from '@/utils/data'
 import { normalizeRemoteSyncedDownloadTasks, saveDownloadTasks } from '@/utils/data/download'
 import { log } from '@/utils/log'
@@ -175,6 +176,10 @@ const importBackupData = async (data: LX.ConfigFile.AllDataV3['data']) => {
     global.app_event.playHistoryUpdated()
   }
 
+  if (Array.isArray(data.playStats)) {
+    await replacePlayStats(data.playStats)
+  }
+
   if (Array.isArray(data.downloadTasks)) {
     const tasks = normalizeRemoteSyncedDownloadTasks(data.downloadTasks)
     downloadState.tasks = tasks
@@ -270,12 +275,10 @@ export const handleImportList = (path: string) => {
 }
 
 const exportAllList = async (path: string) => {
-  const data: LX.ConfigFile.AllDataV3 = JSON.parse(
-    JSON.stringify({
-      type: 'allData_v3',
-      data: await getAllDataForSync(),
-    })
-  )
+  const data: LX.ConfigFile.AllDataV3 = {
+    type: 'allData_v3',
+    data: await getAllDataForSync(),
+  }
 
   try {
     await handleSaveFile(path + '/lx_backup.lxmc', data)

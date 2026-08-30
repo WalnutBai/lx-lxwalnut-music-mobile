@@ -78,6 +78,7 @@ let pollingTimer: number | null = null
 let isPolling = false
 let isProcessingCommand = false
 let lastHardware = ''
+let authFailureNotified = false
 
 async function ensureHardware(did: string): Promise<string> {
   if (lastHardware) return lastHardware
@@ -525,7 +526,7 @@ async function pollOnce(): Promise<void> {
     if (!hardware) return
 
     const records = await fetchConversation(hardware)
-
+    authFailureNotified = false
     for (const rec of records) {
       if (!rec.query) continue
       if (rec.time <= latestRecordTime) continue
@@ -565,8 +566,16 @@ async function pollOnce(): Promise<void> {
         emitLog('info', `[非命令] ${rec.query}`)
       }
     }
-  } catch (err: any) {
-    emitLog('error', `轮询异常: ${err?.message ?? err}`)
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === '小米云返回 HTTP 401') {
+      if (!authFailureNotified) {
+        authFailureNotified = true
+        toast('小米云 CK 刷新后仍鉴权失败，请重新登录小米账号并重新获取 CK')
+      }
+      emitLog('error', '小米云 CK 自动刷新后仍返回 401')
+      return
+    }
+    emitLog('error', `轮询异常: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -601,8 +610,8 @@ export function startPolling(): void {
     /* 原生未实现时忽略 */
   }
 
+  authFailureNotified = false
   emitLog('info', '轮询启动中...')
-  pollOnce()
 
   pollingTimer = BackgroundTimer.setInterval(() => {
     pollOnce()

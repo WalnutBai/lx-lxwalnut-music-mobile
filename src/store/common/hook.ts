@@ -94,6 +94,18 @@ export const useNavActiveId = () => {
 
   return value
 }
+export const usePlaylistTitle = () => {
+  const [value, update] = useState(state.playlistTitle)
+
+  useEffect(() => {
+    global.state_event.on('playlistTitleUpdated', update)
+    return () => {
+      global.state_event.off('playlistTitleUpdated', update)
+    }
+  }, [])
+
+  return value
+}
 
 export const useBgPic = () => {
   const [value, update] = useState(state.bgPic)

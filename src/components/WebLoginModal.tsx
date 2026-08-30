@@ -1,99 +1,136 @@
-import { forwardRef, useImperativeHandle, useRef, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import Modal, { type ModalType } from '@/components/common/Modal';
-import WebView, { type WebViewNavigation } from 'react-native-webview';
-import { useTheme } from '@/store/theme/hook';
-import { useStatusbarHeight } from '@/store/common/hook';
-import { Icon } from '@/components/common/Icon';
-import Text from '@/components/common/Text';
-import { toast } from '@/utils/tools';
-import wyApi from '@/utils/musicSdk/wy/user';
-import CookieManager from '@react-native-cookies/cookies';
+import { forwardRef, useImperativeHandle, useRef, useCallback } from 'react'
+import { View, StyleSheet, TouchableOpacity } from 'react-native'
+import Modal, { type ModalType } from '@/components/common/Modal'
+import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview'
+import { useTheme } from '@/store/theme/hook'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { Icon } from '@/components/common/Icon'
+import Text from '@/components/common/Text'
+import { toast } from '@/utils/tools'
+import wyApi from '@/utils/musicSdk/wy/user'
+import CookieManager from '@react-native-cookies/cookies'
 
-const LOGIN_URL = 'https://music.163.com/m/login';
-const SUCCESS_URL_FLAG = 'music.163.com';
+const LOGIN_URL = 'https://music.163.com/m/login'
+const SUCCESS_URL_FLAG = 'music.163.com'
+
+const describeCookie = (cookie: unknown) => {
+  if (typeof cookie !== 'string') return { length: 0, names: [] }
+  return {
+    length: cookie.length,
+    names: cookie
+      .split(';')
+      .map((part) => part.trim().split('=')[0])
+      .filter(Boolean),
+  }
+}
+
+const hasSessionCookie = (cookie: unknown): cookie is string =>
+  typeof cookie === 'string' &&
+  (cookie.includes('MUSIC_U=') || cookie.includes('MUSIC_A=') || cookie.includes('S_INFO='))
 
 export interface WebLoginModalType {
-  show: () => void;
+  show: () => void
 }
 
 const Header = ({ onClose }: { onClose: () => void }) => {
-  const theme = useTheme();
-  const statusBarHeight = useStatusbarHeight();
+  const theme = useTheme()
+  const statusBarHeight = useStatusbarHeight()
 
   return (
-    <View style={[styles.header, { height: 50 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-content-background'] }]}>
+    <View
+      style={[
+        styles.header,
+        {
+          height: 50 + statusBarHeight,
+          paddingTop: statusBarHeight,
+          backgroundColor: theme['c-content-background'],
+        },
+      ]}
+    >
       <TouchableOpacity onPress={onClose} style={styles.backButton}>
         <Icon name="chevron-left" size={24} color={theme['c-font']} />
       </TouchableOpacity>
       <Text size={18}>网易云音乐登录</Text>
       <View style={styles.backButton} />
     </View>
-  );
-};
+  )
+}
 
-export default forwardRef<WebLoginModalType, {}>((props, ref) => {
-  const modalRef = useRef<ModalType>(null);
-  const webViewRef = useRef<WebView>(null);
-  const loggedInRef = useRef(false);
-  const isCheckingRef = useRef(false);
-  const isExtractingRef = useRef(false);
-  const theme = useTheme();
+export default forwardRef<WebLoginModalType, object>((props, ref) => {
+  const modalRef = useRef<ModalType>(null)
+  const webViewRef = useRef<WebView>(null)
+  const loggedInRef = useRef(false)
+  const isCheckingRef = useRef(false)
+  const isExtractingRef = useRef(false)
+  const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
     show() {
-      loggedInRef.current = false;
-      isCheckingRef.current = false;
-      isExtractingRef.current = false;
-      modalRef.current?.setVisible(true);
+      loggedInRef.current = false
+      isCheckingRef.current = false
+      isExtractingRef.current = false
+      modalRef.current?.setVisible(true)
     },
-  }));
+  }))
 
   const handleClose = useCallback(() => {
-    modalRef.current?.setVisible(false);
-  }, []);
+    modalRef.current?.setVisible(false)
+  }, [])
 
-  const handleMessage = useCallback(async (event: any) => {
-    if (loggedInRef.current || isCheckingRef.current) return;
-
-    const cookie = event.nativeEvent?.data;
-    if (!cookie || !cookie.includes('S_INFO=')) return;
-
-    isCheckingRef.current = true;
-    try {
-      await wyApi.getUid(cookie);
-      loggedInRef.current = true;
-      global.app_event.emit('wy-cookie-set', cookie);
-      toast('登录成功，已自动获取Cookie！');
-      handleClose();
-    } catch (error) {
-      console.log('[WebLogin] Cookie验证失败:', (error as Error).message);
-    } finally {
-      isCheckingRef.current = false;
-    }
-  }, [handleClose]);
-
-  const handleNavigationStateChange = useCallback(async (navState: WebViewNavigation) => {
-    const url = navState.url;
-    const isLoggedIn = url.includes(SUCCESS_URL_FLAG) && !url.includes('/login') && !url.includes('/m/login');
-    if (!isLoggedIn || loggedInRef.current || isExtractingRef.current) return;
-
-    isExtractingRef.current = true;
-    try {
-      const cookies = await CookieManager.get(navState.url, true);
-      if (loggedInRef.current) return;
-      const cookieString = Object.values(cookies)
-        .map(c => `${c.name}=${c.value}`)
-        .join('; ');
-      if (cookieString) {
-        handleMessage({ nativeEvent: { data: cookieString } });
+  const validateCookie = useCallback(
+    async (cookie: unknown, source: string) => {
+      if (loggedInRef.current || isCheckingRef.current) return
+      if (!hasSessionCookie(cookie)) {
+        return
       }
-    } catch (err) {
-      console.error('[WebLogin] Cookie提取失败:', err);
-    } finally {
-      isExtractingRef.current = false;
-    }
-  }, [handleMessage]);
+
+      isCheckingRef.current = true
+      try {
+        const uid = await wyApi.getUid(cookie)
+        loggedInRef.current = true
+        global.app_event.emit('wy-cookie-set', cookie)
+        toast('登录成功，已自动获取Cookie！')
+        handleClose()
+      } catch (error) {
+        toast(`网易登录验证失败：${error instanceof Error ? error.message : String(error)}`, 'long')
+      } finally {
+        isCheckingRef.current = false
+      }
+    },
+    [handleClose]
+  )
+
+  const handleMessage = useCallback(
+    (event: WebViewMessageEvent) => {
+      void validateCookie(event.nativeEvent.data, 'webview-message')
+    },
+    [validateCookie]
+  )
+
+  const extractCookies = useCallback(
+    async (url: string, source: string) => {
+      if (loggedInRef.current || isExtractingRef.current) return
+      isExtractingRef.current = true
+      try {
+        const cookies = await CookieManager.get(url, true)
+        const cookieString = Object.values(cookies)
+          .map((cookie) => `${cookie.name}=${cookie.value}`)
+          .join('; ')
+        await validateCookie(cookieString, source)
+      } catch (error) {
+      } finally {
+        isExtractingRef.current = false
+      }
+    },
+    [validateCookie]
+  )
+
+  const handleNavigationStateChange = useCallback(
+    (navState: WebViewNavigation) => {
+      void extractCookies(navState.url, 'navigation')
+    },
+    [extractCookies]
+  )
 
   const injectedJavaScriptBeforeContentLoaded = `
     (function() {
@@ -157,8 +194,8 @@ export default forwardRef<WebLoginModalType, {}>((props, ref) => {
 
       return true;
     })();
-  `;
-  const injectedJavaScript = `true;`;
+  `
+  const injectedJavaScript = `true;`
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
@@ -171,12 +208,15 @@ export default forwardRef<WebLoginModalType, {}>((props, ref) => {
           injectedJavaScriptBeforeContentLoaded={injectedJavaScriptBeforeContentLoaded}
           injectedJavaScript={injectedJavaScript}
           onNavigationStateChange={handleNavigationStateChange}
+          onLoadEnd={(event) => {
+            void extractCookies(event.nativeEvent.url, 'load-end')
+          }}
           userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
         />
       </View>
     </Modal>
-  );
-});
+  )
+})
 
 const styles = StyleSheet.create({
   container: {
@@ -195,4 +235,4 @@ const styles = StyleSheet.create({
     padding: 5,
     width: 40,
   },
-});
+})

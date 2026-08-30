@@ -14,8 +14,8 @@ import settingState from '@/store/setting/state'
 import downloadState from '@/store/download/state'
 import downloadActions from '@/store/download/action'
 import { filterFileName, sizeFormate } from '@/utils'
+import { getPreferredQuality } from '@/core/music/utils'
 import { getPicUrl } from '@/core/music/online'
-import DownloadTask = LX.Download.DownloadTask
 // import wySdk from '@/utils/musicSdk/wy'  // [已注释] 仅网易CK直连下载分支使用，该分支已整体禁用
 import bilibiliSdk from '@/utils/musicSdk/bilibili'
 import {
@@ -979,7 +979,6 @@ export const batchDownload = async (
     // toast('未配置网易云 Cookie，网易云音源将使用普通音质下载');  // [已注释] CK 已全部禁用，此提醒无意义
   }
 
-  const quality = settingState.setting['player.playQuality']
   // [已注释] 原 wyCount 仅用于「走 CK」提醒文案，CK 已禁用故不再统计。
   // let wyCount = 0;
   let otherCount = 0
@@ -1004,7 +1003,7 @@ export const batchDownload = async (
     console.log(
       `[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | isForceCookie=${isForceCookie}`
     )
-    addTask(musicInfo, quality, isForceCookie, target)
+    addTask(musicInfo, getPreferredQuality(musicInfo.source, 'download'), isForceCookie, target)
   }
   console.log(
     `[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`

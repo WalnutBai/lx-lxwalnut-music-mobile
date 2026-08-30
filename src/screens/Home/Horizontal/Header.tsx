@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { useNavActiveId, useStatusbarHeight, usePlaylistTitle } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
@@ -19,8 +19,10 @@ const HEADER_HEIGHT = _HEADER_HEIGHT * 0.8
 
 const LeftHeader = () => {
   const id = useNavActiveId()
+  const playlistTitle = usePlaylistTitle()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
+  const title = playlistTitle || t(id)
   const isSearchPage = id === 'nav_search'
   return (
     <View
@@ -32,18 +34,19 @@ const LeftHeader = () => {
     >
       <View style={styles.left}>
         <Text style={styles.leftTitle} size={18}>
-          {t(id)}
+          {title}
         </Text>
       </View>
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}
     </View>
   )
 }
-
 const RightHeader = () => {
   const t = useI18n()
   const id = useNavActiveId()
+  const playlistTitle = usePlaylistTitle()
   const statusBarHeight = useStatusbarHeight()
+  const title = playlistTitle || t(id)
   const isSearchPage = id === 'nav_search'
 
   return (
@@ -56,7 +59,7 @@ const RightHeader = () => {
     >
       <View style={styles.left}>
         <Text style={styles.rightTitle} size={18}>
-          {t(id)}
+          {title}
         </Text>
       </View>
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}

@@ -13,6 +13,7 @@ import { useI18n } from '@/lang'
 import SubTitle from '../../components/SubTitle'
 import DownloadPath from "@/screens/Home/Views/Setting/settings/Download/DownloadPath.tsx";
 import IsWriteAlias from "@/screens/Home/Views/Setting/settings/Download/IsWriteAlias.tsx";
+import QualityBySource from '../../components/QualityBySource'
 
 export default memo(() => {
   const t = useI18n()
@@ -22,6 +23,9 @@ export default memo(() => {
       {/*<IsEnable />*/}
       <ConcurrentCount />
       <DownloadPath />
+      <SubTitle title="下载音质">
+        <QualityBySource kind="download" />
+      </SubTitle>
       <SubTitle title={t('setting_download_options_title')}>
         <IsWriteTags />
         <IsWriteAlias />

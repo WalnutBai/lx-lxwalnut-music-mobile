@@ -8,7 +8,8 @@ declare namespace LX {
       type: 'allData_v3'
       data: {
         lists: LX.List.ListDataFull
-        playHistory: LX.Player.PlayHistoryItem[]
+        playHistory?: LX.Player.PlayHistoryItem[]
+        playStats?: LX.Player.PlayStatsItem[]
         downloadTasks: LX.Download.DownloadTask[]
         settings: Partial<LX.AppSetting>
         userApis: {

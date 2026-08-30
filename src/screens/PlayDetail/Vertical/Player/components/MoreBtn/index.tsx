@@ -10,7 +10,6 @@ import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
 import PlayDetailMenu, { type PlayDetailMenuType, type SelectInfo } from '@/screens/PlayDetail/components/PlayDetailMenu'
 import playerState from '@/store/player/state'
 import { handleDislikeMusic, handleShare, handleShowMusicSourceDetail, handleClearMusicCache } from '@/screens/Home/Views/Mylist/MusicList/listAction'
-import {handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic, handleShowAlbumDetail, handleShowArtistDetail} from '@/components/OnlineList/listAction'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import MusicDownloadModal, { type MusicDownloadModalType } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
 import settingState from '@/store/setting/state'
@@ -64,35 +63,11 @@ export default memo(({ componentId }: { componentId: string }) => {
     });
   }, []);
 
-  const onAdd = (info: SelectInfo) => {
-    musicAddModalRef.current?.show({
-      musicInfo: info.musicInfo,
-      isMove: false,
-      listId: playerState.playMusicInfo.listId!,
-    });
-  };
-
-  const onDownload = (info: SelectInfo) => {
-    if (settingState.setting['download.enable']) {
-      musicDownloadModalRef.current?.show(info.musicInfo);
-    }
-  };
 
   const onCopyName = (info: SelectInfo) => {
     handleShare(info.musicInfo);
   };
 
-  const onArtistDetail = (info: SelectInfo) => {
-    if (info.musicInfo.source !== 'local') {
-      handleShowArtistDetail(componentId, info.musicInfo);
-    }
-  };
-
-  const onAlbumDetail = (info: SelectInfo) => {
-    if (info.musicInfo.source !== 'local') {
-      handleShowAlbumDetail(componentId, info.musicInfo);
-    }
-  };
 
   const onSimilarSongs = (info: SelectInfo) => {
     similarSongsModalRef.current?.show(info.musicInfo);
@@ -102,9 +77,6 @@ export default memo(({ componentId }: { componentId: string }) => {
     void handleShowMusicSourceDetail(info.musicInfo);
   };
 
-  const onDislikeMusic = (info: SelectInfo) => {
-    void handleDislikeMusic(info.musicInfo);
-  };
 
   const onPlayMv = useCallback((info: SelectInfo) => {
     if (global.lx.isEnableLog) console.log('[MV] 点击播放MV, source:', info.musicInfo.source, 'musicInfo:', info.musicInfo)
@@ -162,15 +134,6 @@ export default memo(({ componentId }: { componentId: string }) => {
     }
   }, []);
 
-  const onLike = (info: SelectInfo) => {
-    if (info.musicInfo.source === 'wy') {
-      handleLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline);
-    } else if (info.musicInfo.source === 'tx') {
-      handleTxLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline);
-    } else if (info.musicInfo.source === 'kg') {
-      handleKgLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline);
-    }
-  };
 
   const onClearCache = (info: SelectInfo) => {
     void handleClearMusicCache(info.musicInfo);
@@ -221,15 +184,6 @@ export default memo(({ componentId }: { componentId: string }) => {
 
       <PlayDetailMenu
         ref={menuRef}
-        onAdd={onAdd}
-        onLike={onLike}
-        onDownload={onDownload}
-        onCopyName={onCopyName}
-        onArtistDetail={onArtistDetail}
-        onAlbumDetail={onAlbumDetail}
-        onSimilarSongs={onSimilarSongs}
-        onMusicSourceDetail={onMusicSourceDetail}
-        onDislikeMusic={onDislikeMusic}
         onPlayMv={onPlayMv}
         onClearCache={onClearCache}
         onDebugPlay={onDebugPlay}

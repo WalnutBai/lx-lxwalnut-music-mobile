@@ -67,6 +67,9 @@ export class StateEvent extends Event {
   bgPicUpdated(bgPic: string | null) {
     this.emit('bgPicUpdated', bgPic)
   }
+  playlistTitleUpdated(title: string | null) {
+    this.emit('playlistTitleUpdated', title)
+  }
 
   playerMusicInfoChanged(musicInfo: PlayerState['musicInfo']) {
     this.emit('playerMusicInfoChanged', musicInfo)

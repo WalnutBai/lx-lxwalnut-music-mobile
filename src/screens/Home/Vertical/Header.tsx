@@ -3,7 +3,7 @@ import {View, TouchableOpacity, PanResponder} from 'react-native'
 // import { navigations } from '@/navigation'
 // import { BorderWidths } from '@/theme'
 import { useTheme } from '@/store/theme/hook'
-import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { useNavActiveId, useStatusbarHeight, usePlaylistTitle } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { Icon } from '@/components/common/Icon'
@@ -30,9 +30,10 @@ const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNo
 const LeftHeader = () => {
   const theme = useTheme()
   const id = useNavActiveId()
+  const playlistTitle = usePlaylistTitle()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
-
+  const title = playlistTitle || t(id)
   const isSearchPage = id === 'nav_search'
   const openMenu = () => {
     global.app_event.changeMenuVisible(true)
@@ -66,7 +67,7 @@ const LeftHeader = () => {
         </TouchableOpacity>
         <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
           <Text style={styles.leftTitle} size={18}>
-            {t(id)}
+            {title}
           </Text>
         </TouchableOpacity>
       </View>
@@ -89,8 +90,9 @@ const RightHeader = () => {
   const theme = useTheme()
   const t = useI18n()
   const id = useNavActiveId()
+  const playlistTitle = usePlaylistTitle()
   const statusBarHeight = useStatusbarHeight()
-
+  const title = playlistTitle || t(id)
   const isSearchPage = id === 'nav_search'
   const openMenu = () => {
     global.app_event.changeMenuVisible(true)
@@ -120,7 +122,7 @@ const RightHeader = () => {
       <View style={styles.left}>
         <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
           <Text style={styles.rightTitle} size={18}>
-            {t(id)}
+            {title}
           </Text>
         </TouchableOpacity>
       </View>

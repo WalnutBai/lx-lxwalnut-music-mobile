@@ -234,7 +234,7 @@ export default memo(() => {
     const order = navGroupEnabled ? (navOrder || NAV_MENUS.map(m => m.id)) : effectiveFlatOrder;
     if (!navGroupEnabled) {
       return order
-        .filter(id => id !== 'nav_play_history')
+        .filter(id => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(id))
         .map(id => {
           const menu = NAV_MENUS.find(m => m.id === id);
           if (!menu) return null;
@@ -246,7 +246,7 @@ export default memo(() => {
     const items: MenuItemData[] = [];
     const insertedGroupIds = new Set<string>();
     for (const id of order) {
-      if (id === 'nav_play_history') continue;
+      if (['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(id)) continue;
       if (groupChildIds.has(id as NAV_ID_Type)) {
         const group = NAV_GROUPS.find(g => g.children.includes(id as NAV_ID_Type));
         if (group && !insertedGroupIds.has(group.id)) {
@@ -256,33 +256,25 @@ export default memo(() => {
         continue;
       }
       const menu = NAV_MENUS.find(m => m.id === id);
-      if (menu) {
-        items.push({ id, name: t(id as any), isGroup: false });
-      }
+      if (menu) items.push({ id, name: t(id as any), isGroup: false });
     }
     for (const group of NAV_GROUPS) {
       if (!insertedGroupIds.has(group.id)) {
-        const firstChildIdx = order.findIndex(id => group.children.includes(id as NAV_ID_Type))
-        let insertIdx = items.length
+        const firstChildIdx = order.findIndex(id => group.children.includes(id as NAV_ID_Type));
+        let insertIdx = items.length;
         if (firstChildIdx >= 0) {
           for (let i = 0; i < items.length; i++) {
-            const item = items[i]
-            const itemOrderIdx = order.indexOf(item.isGroup ? (NAV_GROUPS.find(g => g.id === item.id)?.children[0] as NAV_ID_Type) : item.id as NAV_ID_Type)
-            if (itemOrderIdx > firstChildIdx) { insertIdx = i; break }
+            const item = items[i];
+            const itemOrderIdx = order.indexOf(item.isGroup ? (NAV_GROUPS.find(g => g.id === item.id)?.children[0] as NAV_ID_Type) : item.id as NAV_ID_Type);
+            if (itemOrderIdx > firstChildIdx) { insertIdx = i; break; }
           }
         }
         items.splice(insertIdx, 0, { id: group.id, name: t(group.label as any), isGroup: true });
       }
     }
-    if (!items.some(i => i.id === 'nav_setting')) {
-      items.push({ id: 'nav_setting', name: t('nav_setting'), isGroup: false });
-    }
+    if (!items.some(i => i.id === 'nav_setting')) items.push({ id: 'nav_setting', name: t('nav_setting'), isGroup: false });
     return items;
-  // 未开启分组时 order 取自 effectiveFlatOrder（即 navFlatOrder），必须把 navFlatOrder 纳入依赖，
-  // 否则 topLevelItems 会一直返回首次渲染时的旧顺序，导致重排的 from/to 基于陈旧 base 计算、
-  // 结果被覆盖回原始顺序，表现为“只能排一次、第二次失效”。
   }, [navGroupEnabled, navOrder, effectiveFlatOrder, navStatus, t]);
-
   const groupItems = useMemo((): MenuItemData[] => {
     if (!selectedGroup) return [];
     const group = NAV_GROUPS.find(g => g.id === selectedGroup);

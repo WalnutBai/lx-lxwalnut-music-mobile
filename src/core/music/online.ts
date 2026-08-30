@@ -16,6 +16,7 @@ import playerAction from '@/store/player/action'
 import {
   buildLyricInfo,
   getPlayQuality,
+  getPreferredQuality,
   handleGetOnlineLyricInfo,
   handleGetOnlineMusicUrl,
   handleGetOnlinePicUrl,
@@ -74,7 +75,7 @@ export const getMusicUrl = async ({
   // }
 
   let currentMusicInfo = musicInfo
-  const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
+  const preferredQuality = getPreferredQuality(currentMusicInfo.source)
 
   if (!silent) {
     console.log(`[online.ts] ${currentMusicInfo.source} | ${preferredQuality}`)

@@ -5,6 +5,7 @@ import settingState from '@/store/setting/state'
 import downloadState from '@/store/download/state'
 import {
   getOtherSource,
+  getPreferredQuality,
   QUALITY_RANK,
   tryUserDefinedSourceToggle,
   buildLyricInfo,
@@ -64,7 +65,7 @@ const tryRefreshSameSource = async (
   )
   if (!isOnlineMusic(currentMusicInfo)) return null
 
-  const quality = playerState.playQuality || settingState.setting['player.playQuality']
+  const quality = getPreferredQuality(currentMusicInfo.source)
   console.log(`[播放策略] [同源重取] 尝试清缓存后重新获取 (${currentMusicInfo.source}/${quality})`)
 
   try {
@@ -114,7 +115,7 @@ const tryLowerQuality = async (
   }
 
   try {
-    const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
+    const preferredQuality = getPreferredQuality(currentMusicInfo.source)
     const availableQualities = Object.keys(currentMusicInfo.meta._qualitys ?? {}) as LX.Quality[]
     const sortedQualities = availableQualities
       .filter((q) => QUALITY_RANK.includes(q))
@@ -214,8 +215,7 @@ const tryTogglePlatform = async (
         return null
       }
       try {
-        const requestedQuality =
-          playerState.playQuality || settingState.setting['player.playQuality']
+        const requestedQuality = getPreferredQuality(source.source)
         setStatusText(`尝试切换平台 ${source.source}`)
         console.log(
           '[播放策略] [切换平台] >>> 正在尝试平台:',
@@ -583,7 +583,7 @@ export const executeFailureStrategy = async (
     '[播放策略] 解析后策略队列:',
     strategies.map((s) => 播放策略名称[s] || s)
   )
-  console.log('[播放策略] 当前音质偏好:', settingState.setting['player.playQuality'])
+  console.log('[播放策略] 当前音质偏好:', getPreferredQuality((currentMusicInfo as LX.Music.MusicInfoOnline).source))
   console.log(
     '[播放策略] 自动换音源:',
     settingState.setting['player.enableAutoToggleSource'] ? '开启' : '关闭',

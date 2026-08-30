@@ -350,7 +350,13 @@ export default ({
         extraData={manage ? selected : `${showIndex ? 1 : 0}_${playMusicInfo?.id ?? ''}`}
       />
       {/* 单曲更多菜单 */}
-      <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} />
+      <Menu
+        ref={menuRef}
+        menus={menus}
+        onPress={handleMenuPress}
+        presentation="sheet"
+        musicInfo={menuSong ? toMusicInfo(menuSong) : null}
+      />
       {/* 编辑标签弹窗 */}
       <MetadataEditModal ref={metadataEditRef} onUpdate={handleUpdateMetadata} />
       {/* 文件信息弹窗 */}

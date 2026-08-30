@@ -3,8 +3,7 @@ import { getMusicUrl, getLyricInfo } from '@/core/music/online'
 import { getListMusicSync } from '@/utils/listManage'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
-import { getPlayQuality } from '@/core/music/utils'
-import { validateAudioUrl } from '@/core/music/urlValidator'
+import { getPlayQuality, getPreferredQuality } from '@/core/music/utils'
 import { setStatusText } from '@/core/player/playStatus'
 import { btoa } from 'react-native-quick-base64'
 
@@ -129,9 +128,8 @@ class LxmHeadlessServer {
 
     if (!pMusicInfo.meta?._qualitys) return ''
 
-    const preferredQuality = settingState.setting['player.playQuality'] || '128k'
+    const preferredQuality = getPreferredQuality(pMusicInfo.source)
     const quality = getPlayQuality(preferredQuality, pMusicInfo, true)
-
     try {
       setStatusText('Web播放器: 获取URL...')
       console.log(`[Web播放器] ========== 开始获取URL ==========`)

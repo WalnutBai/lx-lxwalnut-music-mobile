@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.graphics.Outline;
@@ -15,6 +16,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -41,6 +43,12 @@ import com.facebook.react.modules.core.DeviceEventManagerModule;
 import java.io.ByteArrayOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -61,6 +69,8 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     private View floatingContainer;
     private LinearLayout expandedPanel;
     private TextView statusTextView;
+    private TextView wySourceView;
+    private TextView kgSourceView;
     private LinearLayout resultsContainer;
     private View logoButtonView;
     private boolean isExpanded = false;
@@ -74,11 +84,19 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     private static final int LEFT_EDGE = 1;
     private static final int RIGHT_EDGE = 2;
     private boolean logoWasHiddenAtTouchDown = false;
+    private final SharedPreferences preferences;
+    private String recognitionSource = "wy";
+    private WebView fingerprintWebView;
+    private boolean fingerprintPageReady = false;
+    private String pendingPcmBase64;
 
     public MusicRecognitionModule(ReactApplicationContext reactContext) {
         super(reactContext);
         this.reactContext = reactContext;
         this.mainHandler = new Handler(Looper.getMainLooper());
+        this.preferences = reactContext.getSharedPreferences("music_recognition", Context.MODE_PRIVATE);
+        this.recognitionSource = preferences.getString("source", "wy");
+        if (!"kg".equals(this.recognitionSource)) this.recognitionSource = "wy";
     }
 
     private int getScreenWidth() {
@@ -350,6 +368,52 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             }
         });
     }
+    private void initFingerprintWebView() {
+        if (fingerprintWebView != null) return;
+        fingerprintWebView = new WebView(reactContext);
+        WebSettings settings = fingerprintWebView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setAllowFileAccess(true);
+        fingerprintWebView.addJavascriptInterface(new FingerprintBridge(), "AndroidRecognition");
+        fingerprintWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                fingerprintPageReady = true;
+                if (pendingPcmBase64 != null) generateNeteaseFingerprint(pendingPcmBase64);
+            }
+        });
+        if (floatingContainer instanceof FrameLayout) {
+            ((FrameLayout) floatingContainer).addView(
+                    fingerprintWebView,
+                    new FrameLayout.LayoutParams(1, 1)
+            );
+        }
+        fingerprintWebView.loadUrl("file:///android_asset/music-recognition/index.html");
+    }
+
+    private void generateNeteaseFingerprint(String pcmBase64) {
+        pendingPcmBase64 = pcmBase64;
+        mainHandler.post(() -> {
+            initFingerprintWebView();
+            if (!fingerprintPageReady || fingerprintWebView == null) return;
+            String encoded = JSONObject.quote(pendingPcmBase64);
+            pendingPcmBase64 = null;
+            fingerprintWebView.evaluateJavascript("generateFingerprint(" + encoded + ")", null);
+        });
+    }
+
+    private final class FingerprintBridge {
+        @JavascriptInterface
+        public void onFingerprint(String fingerprint) {
+            sendNeteaseFingerprintToApi(fingerprint);
+        }
+
+        @JavascriptInterface
+        public void onFingerprintError(String message) {
+            setStatus("网易云指纹生成失败: " + message);
+            updateStartBtn("重新识别", false);
+        }
+    }
 
     private void hideFloatingButtonInternal() {
         try {
@@ -360,6 +424,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             logoHidden = false;
             snappedEdge = 0;
             logoWasHiddenAtTouchDown = false;
+            if (fingerprintWebView != null) {
+                fingerprintWebView.destroy();
+                fingerprintWebView = null;
+                fingerprintPageReady = false;
+                pendingPcmBase64 = null;
+            }
             if (floatingContainer != null && windowManager != null) {
                 windowManager.removeView(floatingContainer);
                 floatingContainer = null;
@@ -367,6 +437,8 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 statusTextView = null;
                 resultsContainer = null;
                 logoButtonView = null;
+                wySourceView = null;
+                kgSourceView = null;
                 isExpanded = false;
                 isRecording = false;
                 log("悬浮按钮已隐藏");
@@ -681,6 +753,28 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         topBar.addView(closeBtn);
 
         panel.addView(topBar);
+        LinearLayout sourceRow = new LinearLayout(reactContext);
+        sourceRow.setOrientation(LinearLayout.HORIZONTAL);
+        sourceRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sourceRowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        sourceRowParams.topMargin = 12;
+        sourceRow.setLayoutParams(sourceRowParams);
+
+        TextView sourceLabel = new TextView(reactContext);
+        sourceLabel.setText("识曲来源");
+        sourceLabel.setTextSize(14);
+        sourceLabel.setTextColor(0xFF666666);
+        sourceRow.addView(sourceLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        wySourceView = createSourceOption("网易云", "wy");
+        kgSourceView = createSourceOption("酷狗", "kg");
+        sourceRow.addView(wySourceView);
+        sourceRow.addView(kgSourceView);
+        updateRecognitionSourceOptions();
+        panel.addView(sourceRow);
 
         // 开始识别按钮 - 小清新
         FrameLayout startBtnWrapper = new FrameLayout(reactContext);
@@ -1034,7 +1128,8 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
 
                 setStatus("识别中...");
                 updateStartBtn("等待中...", true);
-                sendToApi(pcmData);
+                if ("wy".equals(recognitionSource)) sendToNeteaseApi(pcmData);
+                else sendToApi(pcmData);
             }).start();
 
         } catch (SecurityException e) {
@@ -1161,7 +1256,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         logToJS("[响应 " + offset + "-" + Math.min(offset + chunkSize, response.length()) + "] " + chunk);
                     }
                     logToJS("=== 响应结束 ===");
-                    parseResults(response);
+                    parseResults(response, "kg");
                 } else {
                     logToJS("响应为空 | HTTP " + responseCode);
                     setStatus("请求失败: HTTP " + responseCode);
@@ -1175,6 +1270,135 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 updateStartBtn("重新识别", false);
             }
         }).start();
+    }
+
+    private TextView createSourceOption(String label, String source) {
+        TextView option = new TextView(reactContext);
+        option.setText(label);
+        option.setTextSize(13);
+        option.setGravity(Gravity.CENTER);
+        option.setPadding(18, 8, 18, 8);
+        option.setOnClickListener(v -> {
+            if (isRecording || source.equals(recognitionSource)) return;
+            recognitionSource = source;
+            preferences.edit().putString("source", recognitionSource).apply();
+            updateRecognitionSourceOptions();
+            if (resultsContainer != null) resultsContainer.removeAllViews();
+            setStatus("已切换识曲来源：" + label);
+        });
+        return option;
+    }
+
+    private void updateRecognitionSourceOptions() {
+        updateRecognitionSourceOption(wySourceView, "wy".equals(recognitionSource));
+        updateRecognitionSourceOption(kgSourceView, "kg".equals(recognitionSource));
+    }
+
+    private void updateRecognitionSourceOption(TextView option, boolean active) {
+        if (option == null) return;
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setCornerRadius(12);
+        background.setColor(active ? 0xFF7EB6FF : 0x18AAAAAA);
+        option.setTextColor(active ? 0xFFFFFFFF : 0xFF777777);
+        option.setBackground(background);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        params.setMarginStart(8);
+        option.setLayoutParams(params);
+    }
+
+    private void sendToNeteaseApi(byte[] pcmData) {
+        setStatus("正在生成网易云音频指纹...");
+        generateNeteaseFingerprint(Base64.encodeToString(pcmData, Base64.NO_WRAP));
+    }
+
+    private void sendNeteaseFingerprintToApi(String fingerprint) {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                setStatus("正在请求网易云识曲...");
+                String encodedFingerprint = java.net.URLEncoder.encode(fingerprint, "UTF-8");
+                URL url = new URL(
+                        "https://interface.music.163.com/api/music/audio/match"
+                                + "?sessionId=0123456789abcdef"
+                                + "&algorithmCode=shazam_v2&duration=3"
+                                + "&rawdata=" + encodedFingerprint
+                                + "&times=1&decrypt=1"
+                );
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setRequestProperty("User-Agent", "LX-X Music");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(20000);
+                int responseCode = conn.getResponseCode();
+                java.io.InputStream input = responseCode >= 200 && responseCode < 300
+                        ? conn.getInputStream() : conn.getErrorStream();
+                ByteArrayOutputStream responseBaos = new ByteArrayOutputStream();
+                if (input != null) {
+                    byte[] buffer = new byte[4096];
+                    int length;
+                    while ((length = input.read(buffer)) != -1) responseBaos.write(buffer, 0, length);
+                    input.close();
+                }
+                String response = responseBaos.toString("UTF-8");
+                if (responseCode < 200 || responseCode >= 300 || response.isEmpty()) {
+                    setStatus("网易云请求失败: HTTP " + responseCode);
+                    updateStartBtn("重新识别", false);
+                    return;
+                }
+                parseNeteaseResults(response);
+            } catch (Exception e) {
+                Log.e(TAG, "Netease API error", e);
+                setStatus("网易云网络错误: " + e.getMessage());
+                updateStartBtn("重新识别", false);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private void parseNeteaseResults(String response) throws Exception {
+        JSONObject original = new JSONObject(response);
+        JSONObject data = original.optJSONObject("data");
+        JSONArray originalResults = data == null ? null : data.optJSONArray("result");
+        JSONArray normalized = new JSONArray();
+        if (originalResults != null) {
+            for (int i = 0; i < originalResults.length(); i++) {
+                JSONObject item = originalResults.optJSONObject(i);
+                JSONObject song = item == null ? null : item.optJSONObject("song");
+                if (song == null) continue;
+                JSONObject normalizedSong = new JSONObject();
+                normalizedSong.put("songname", song.optString("name", "未知"));
+                JSONArray artists = song.optJSONArray("artists");
+                StringBuilder singer = new StringBuilder();
+                if (artists != null) {
+                    for (int j = 0; j < artists.length(); j++) {
+                        JSONObject artist = artists.optJSONObject(j);
+                        if (artist == null) continue;
+                        if (singer.length() > 0) singer.append("、");
+                        singer.append(artist.optString("name", ""));
+                    }
+                }
+                normalizedSong.put("singername", singer.toString());
+                JSONObject album = song.optJSONObject("album");
+                normalizedSong.put("album", album == null ? "" : album.optString("name", ""));
+                String songId = String.valueOf(song.optLong("id", 0));
+                normalizedSong.put("songid", songId);
+                normalizedSong.put("source", "wy");
+                normalizedSong.put("sourceUrl", "https://music.163.com/song?id=" + songId);
+                normalizedSong.put("duration", song.optLong("duration", song.optLong("dt", 0)));
+                normalizedSong.put("cover", album == null ? "" : album.optString("picUrl", ""));
+                normalizedSong.put("dist", 1);
+                normalized.put(normalizedSong);
+            }
+        }
+        JSONObject normalizedResponse = new JSONObject();
+        normalizedResponse.put("status", 1);
+        normalizedResponse.put("data", normalized);
+        parseResults(normalizedResponse.toString(), "wy");
     }
 
     private String md5(String input) {
@@ -1283,7 +1507,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         }
     }
 
-    private void parseResults(String json) {
+    private void parseResults(String json, String resultSource) {
         log("解析响应...");
         try {
             if (json == null || json.isEmpty()) {
@@ -1316,7 +1540,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             for (int i = 0; i < dataArray.length(); i++) {
                 logToJS("原始结果[" + i + "]: " + dataArray.getJSONObject(i).toString());
             }
-            int count = Math.min(dataArray.length(), 5);
+            int count = dataArray.length();
             // [0]=songname, [1]=singername, [2]=album, [3]=dist, [4]=hash, [5]=duration, [6]=albumId, [7]=songId
             final String[][] songs = new String[count][8];
 
@@ -1382,8 +1606,8 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                     songs[i][2] = album;
                     songs[i][6] = albumId;
 
-                    // songId：songid > song_id > audio_id > album_audio_id > mixsongid
-                    String songId = pickString(item, "songid", "song_id", "audio_id", "album_audio_id", "mixsongid");
+                    // 网易使用 songid；酷狗兼容历史字段。
+                    String songId = pickString(item, "songid", "songId", "song_id", "audio_id", "album_audio_id", "mixsongid");
                     songs[i][7] = songId;
 
                     logToJS("结果[" + i + "]: " + songs[i][0] + " - " + songs[i][1]
@@ -1498,11 +1722,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                                 event.putString("songname", songs[idx][0]);
                                 event.putString("singername", songs[idx][1]);
                                 event.putString("album", songs[idx][2]);
-                                event.putString("hash", hash);
+                                event.putString("hash", songs[idx][4]);
                                 event.putString("duration", songs[idx][5]);
                                 event.putString("cover", coverUrl);
                                 event.putString("albumId", albumIdStr);
                                 event.putString("songId", songIdStr);
+                                event.putString("source", resultSource);
                                 reactContext
                                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
                                     .emit("MusicRecognitionEvent", event);
@@ -1576,6 +1801,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                                 event.putString("cover", coverUrl);
                                 event.putString("albumId", songs[idx][6]);
                                 event.putString("songId", songs[idx][7]);
+                                event.putString("source", resultSource);
                                 reactContext
                                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
                                     .emit("MusicRecognitionEvent", event);

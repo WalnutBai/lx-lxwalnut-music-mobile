@@ -42,7 +42,8 @@ export default memo(({ type }: Props) => {
       }
 
       if (songs && songs.length > 0) {
-        listRef.current?.setList(songs, false)
+        const visibleSongs = type === 'recommend' ? songs.slice(0, 30) : songs
+        listRef.current?.setList(visibleSongs, false)
         listRef.current?.setStatus('idle')
       } else {
         listRef.current?.setStatus('idle')

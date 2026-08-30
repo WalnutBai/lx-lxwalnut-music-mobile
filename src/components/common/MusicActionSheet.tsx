@@ -1,0 +1,163 @@
+import { memo } from 'react'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { useTheme } from '@/store/theme/hook'
+import { createStyle } from '@/utils/tools'
+import { Icon } from './Icon'
+import Text from './Text'
+import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
+import type { Menus } from './Menu'
+
+interface Props<M extends Menus = Menus> {
+  menus: M
+  musicInfo?: MusicActionSheetMusic | null
+  info?: { title: string; subtitle?: string; image?: string } | null
+  maxHeight?: number
+  onPress: (menu: M[number]) => void
+  onHide: () => void
+}
+
+const ACTION_ICONS: Record<string, string> = {
+  playLater: 'nextMusic',
+  download: 'download-2',
+  add: 'add-music',
+  pushToXiaomi: 'play-outline',
+  move: 'add_folder',
+  editMetadata: 'edit',
+  changePosition: 'list-order',
+  toggleSource: 'music_time',
+  copyName: 'share',
+  musicSourceDetail: 'music_time',
+  artistDetail: 'music_time',
+  albumDetail: 'album',
+  similarSongs: 'music_time',
+  dislike: 'remove',
+  clearCache: 'remove',
+  remove: 'remove',
+  playMv: 'play',
+  fileInfo: 'music_time',
+  create: 'add-music',
+  new: 'add-music',
+  edit: 'edit',
+  rename: 'edit',
+  sort: 'list-order',
+  duplicateMusic: 'add-music',
+  local_file: 'add_folder',
+  sync: 'music_time',
+  import: 'download-2',
+  export: 'share',
+  delete: 'remove',
+  fetchPicFromOnline: 'album',
+}
+
+const MusicActionSheet = <M extends Menus>({ menus, musicInfo, info, maxHeight, onPress, onHide }: Props<M>) => {
+  const theme = useTheme()
+  const contentHeight = 36 + menus.length * 52
+  const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 106)
+  const listScrollStyle = maxListHeight != null && contentHeight > maxListHeight ? { maxHeight: maxListHeight } : undefined
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
+      <View style={styles.handle} />
+      <View style={styles.header}>
+        <MusicActionSheetHeader musicInfo={musicInfo} info={info} />
+        <TouchableOpacity
+          accessibilityLabel="关闭操作卡片"
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={onHide}
+          style={styles.close}
+        >
+          <Icon name="close" size={20} color={theme['c-font-label']} />
+        </TouchableOpacity>
+      </View>
+      <ScrollView
+        style={listScrollStyle}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="always"
+        showsVerticalScrollIndicator={false}
+      >
+        {menus.map((menu) => (
+          <TouchableOpacity
+            key={menu.action}
+            accessibilityLabel={typeof menu.label === 'string' ? menu.label : menu.action}
+            accessibilityRole="button"
+            disabled={menu.disabled}
+            onPress={() => {
+              onPress(menu)
+              onHide()
+            }}
+            style={[styles.item, { borderBottomColor: theme['c-border-background'] }, menu.disabled && styles.disabled]}
+          >
+            <View style={[styles.iconWrap, { backgroundColor: theme['c-primary-background'] }]}>
+              <Icon name={ACTION_ICONS[menu.action] || 'music_time'} size={19} color={theme['c-primary-font']} />
+            </View>
+            <Text numberOfLines={1} style={styles.label} size={15}>
+              {menu.label}
+            </Text>
+            <Icon name="chevron-right" size={14} color={theme['c-font-label']} />
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  )
+}
+
+const styles = createStyle({
+  container: {
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    overflow: 'hidden',
+    elevation: 8,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    marginTop: 10,
+    marginBottom: 8,
+    backgroundColor: '#a8a8a8',
+  },
+  header: {
+    minHeight: 84,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  close: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+  },
+  list: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 28,
+  },
+  item: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  iconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  label: {
+    flex: 1,
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+})
+
+export default memo(MusicActionSheet) as typeof MusicActionSheet

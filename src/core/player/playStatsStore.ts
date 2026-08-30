@@ -39,6 +39,14 @@ export const loadPlayStats = async (): Promise<LX.Player.PlayStatsItem[]> => {
 export const isPlayStatsLoaded = () => loaded
 
 export const getPlayStatsList = (): LX.Player.PlayStatsItem[] => list
+/** 用备份或同步数据替换内存统计并立即落盘。 */
+export const replacePlayStats = async (nextList: LX.Player.PlayStatsItem[]) => {
+  await loadPlayStats()
+  list = nextList
+  readCorrupted = false
+  dirty = true
+  await flushPlayStats()
+}
 
 const scheduleSave = () => {
   dirty = true

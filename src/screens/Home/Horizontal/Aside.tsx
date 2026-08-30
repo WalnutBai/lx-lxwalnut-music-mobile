@@ -146,7 +146,7 @@ const MenuItem = ({
     const txColor = '#F7CD34' // QQ yellow
     const kgColor = '#87CEEB' // Kugou sky blue
 
-    const isWy = id === 'nav_daily_rec' || id === 'nav_my_playlist' || id === 'nav_love'
+    const isWy = id === 'nav_my_playlist' || id === 'nav_love'
     const isTx = id === 'nav_tx_daily_rec' || id === 'nav_tx_playlist'
     const isKg = id === 'nav_kg_daily_rec' || id === 'nav_kg_playlist'
 
@@ -267,11 +267,11 @@ export default memo(() => {
     // 修复：此前横屏永远读 navOrder，竖屏分组关闭时读 navFlatOrder，导致横竖屏侧边栏排序不一致。
     const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder);
     if (!order) return NAV_MENUS.filter(
-      menu => menu.id !== 'nav_play_history' && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      menu => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(menu.id) && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
     );
 
     return order
-      .filter(id => id !== 'nav_play_history')
+      .filter(id => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(id))
       .map(id => NAV_MENUS.find(menu => menu.id === id))
       .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)));
   }, [navStatus, navOrder, navFlatOrder, navGroupEnabled]);
@@ -310,32 +310,34 @@ export default memo(() => {
           {filteredNavMenus.map((menu) => (
             <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
           ))}
-          <View style={styles.divider} />
-          <TouchableOpacity style={styles.menuItem} onPress={handleWebVisualizerPress}>
-            <View style={styles.iconContent}>
-              <SvgIcon name="web-visualizer" size={22} color={fontColor} />
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
-            <View style={styles.iconContent}>
-              <SvgIcon name="music-recognition" size={22} color={fontColor} />
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={handleHistoryPress}>
-            <View style={styles.iconContent}>
-              <Icon name="music_time" size={22} color={fontColor} />
-            </View>
-          </TouchableOpacity>
-          {showExitBtn ? (
-            <>
-              <View style={styles.divider} />
-              <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
-                <View style={styles.iconContent}>
-                  <Icon name="exit2" size={22} color={fontColor} />
-                </View>
-              </TouchableOpacity>
-            </>
-          ) : null}
+          {!navGroupEnabled ? <>
+            <View style={styles.divider} />
+            <TouchableOpacity style={styles.menuItem} onPress={handleWebVisualizerPress}>
+              <View style={styles.iconContent}>
+                <SvgIcon name="web-visualizer" size={22} color={fontColor} />
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
+              <View style={styles.iconContent}>
+                <SvgIcon name="music-recognition" size={22} color={fontColor} />
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.menuItem} onPress={handleHistoryPress}>
+              <View style={styles.iconContent}>
+                <Icon name="music_time" size={22} color={fontColor} />
+              </View>
+            </TouchableOpacity>
+            {showExitBtn ? (
+              <>
+                <View style={styles.divider} />
+                <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
+                  <View style={styles.iconContent}>
+                    <Icon name="exit2" size={22} color={fontColor} />
+                  </View>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </> : null}
         </View>
       </ScrollView>
       {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}

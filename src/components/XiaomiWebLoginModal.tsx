@@ -36,7 +36,8 @@ function getRandom(n: number): string {
 }
 
 export interface XiaomiWebLoginModalType {
-  show: () => void;
+  show: () => void
+  refresh: () => Promise<boolean>
 }
 
 const Header = ({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) => {
@@ -102,14 +103,15 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
 
   useImperativeHandle(ref, () => ({
     show() {
-      setIsLoading(true);
-      modalRef.current?.setVisible(true);
-      setWebUrl(LOGIN_URL);
-      setStsUrl('');
-      setServiceLoginUrl('');
-      setWebViewPhase('idle');
+      setIsLoading(true)
+      modalRef.current?.setVisible(true)
+      setWebUrl(LOGIN_URL)
+      setStsUrl('')
+      setServiceLoginUrl('')
+      setWebViewPhase('idle')
     },
-  }));
+    refresh: () => handleGetCookie(true),
+  }))
 
   const handleClose = useCallback(() => {
     modalRef.current?.setVisible(false);
@@ -240,42 +242,33 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
     log.info('[小米登录] sts 导航完成，MiNA serviceToken 应已写入 cookie store（域=api2.mina.mi.com）');
   };
 
-  const handleGetCookie = async () => {
-    console.log('小米登录: 用户手动点击获取Cookie');
-    if (!webViewRef.current) return;
+  const handleGetCookie = async (silent = false): Promise<boolean> => {
+    console.log('小米登录: 用户手动点击获取Cookie')
+    if (!webViewRef.current) return false
 
     try {
-      const cookies = await CookieManager.get(LOGIN_URL, true);
+      const cookies = await CookieManager.get(LOGIN_URL, true)
       const cookieString = Object.values(cookies)
         .map(c => `${c.name}=${c.value}`)
-        .join('; ');
-      console.log('小米登录: CookieManager captured cookies:', cookieString);
+        .join('; ')
+      console.log('小米登录: CookieManager captured cookies:', cookieString)
 
       if (!cookieString || cookieString.length < 10) {
-        toast('未获取到Cookie，可能是尚未登录成功，请重新登录');
-        return;
+        if (!silent) toast('未获取到Cookie，可能是尚未登录成功，请重新登录')
+        return false
       }
-
-      // 校验关键字段是否存在，避免拿到登录前的空 cookie
       if (!/passToken=/.test(cookieString) || !/userId=/.test(cookieString)) {
-        toast('Cookie 缺少必要字段，请确认已登录成功后再获取');
-        return;
+        if (!silent) toast('Cookie 缺少必要字段，请确认已登录成功后再获取')
+        return false
       }
 
-      const userId = (cookies as any)['userId']?.value || '';
-
-      // 用隐藏 WebView（miservice APP UA）走 serviceLogin + sts，把 MiNA serviceToken 写入 cookie store
+      const userId = (cookies as any)['userId']?.value || ''
       try {
-        await fetchServiceToken(userId);
+        await fetchServiceToken(userId)
       } catch (e) {
-        log.error('[小米登录] 换取 serviceToken 失败', e);
-        console.error('小米登录: 换取 serviceToken 失败', e);
+        log.error('[小米登录] 换取 serviceToken 失败', e)
       }
 
-      // sts 回写的 MiNA serviceToken 落在 api2.mina.mi.com 域（已用 PC 验证：
-      // location 即 https://api2.mina.mi.com/sts，Set-Cookie 写回该域）。
-      // account.xiaomi.com 上的同名 serviceToken 是护照(passport) token（前缀
-      // 2.0&V1_passport），不能用于 MiNA，读取时直接跳过。
       const stsUrls = [
         'https://api2.mina.mi.com/sts',
         'https://api2.mina.mi.com',
@@ -283,43 +276,38 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
         'https://sts.api.io.mi.com',
         'https://mina.mi.com/sts',
         'https://mina.mi.com',
-      ];
-      let serviceToken = '';
-      let serviceTokenFrom = '';
+      ]
+      let serviceToken = ''
+      let serviceTokenFrom = ''
       for (const u of stsUrls) {
-        const c = await CookieManager.get(u, true);
-        const keys = c ? Object.keys(c) : [];
-        const st = (c as any)?.serviceToken?.value;
-        log.info(`[小米登录] 读cookie 域=${u} 全部key=[${keys.join(',')}] serviceToken存在=${!!st} 前缀=${st ? st.slice(0, 18) : '空'} 长度=${st ? st.length : 0}`);
+        const c = await CookieManager.get(u, true)
+        const st = (c as any)?.serviceToken?.value
         if (st && !st.startsWith('2.0&V1_passport')) {
-          serviceToken = st;
-          serviceTokenFrom = u;
-          // MiNA 域命中即采用，不再继续
-          if (
-            u.startsWith('https://api2.mina.mi.com') ||
-            u.startsWith('https://sts.api.io.mi.com') ||
-            u.startsWith('https://mina.mi.com')
-          ) break;
+          serviceToken = st
+          serviceTokenFrom = u
+          if (u.startsWith('https://api2.mina.mi.com') || u.startsWith('https://sts.api.io.mi.com') || u.startsWith('https://mina.mi.com')) break
         }
       }
-      log.info('[小米登录] 最终选定 serviceToken 长度=', serviceToken.length, ' 来自=', serviceTokenFrom, ' 是否MiNA=', !!serviceToken);
+      log.info('[小米登录] 最终选定 serviceToken 长度=', serviceToken.length, ' 来自=', serviceTokenFrom)
 
-      if (serviceToken) {
-        updateSetting({ 'common.xiaomi_cookie': cookieString, 'common.xiaomi_service_token': serviceToken });
-        global.app_event.emit('xiaomi-cookie-set', cookieString);
-        toast('登录成功，已获取 MiNA serviceToken');
-      } else {
-        // sts 未回写真正的 MiNA token：清空，避免后续用护照 token 打 MiNA 永远 401
-        updateSetting({ 'common.xiaomi_cookie': cookieString, 'common.xiaomi_service_token': '' });
-        global.app_event.emit('xiaomi-cookie-set', cookieString);
-        toast('已保存账号 Cookie，但 MiNA serviceToken 获取失败，音箱控制暂不可用');
+      if (!serviceToken) {
+        updateSetting({ 'common.xiaomi_cookie': cookieString, 'common.xiaomi_service_token': '' })
+        global.app_event.emit('xiaomi-cookie-set', cookieString)
+        if (!silent) toast('已保存账号 Cookie，但 MiNA serviceToken 获取失败，音箱控制暂不可用')
+        return false
       }
-      handleClose();
+
+      updateSetting({ 'common.xiaomi_cookie': cookieString, 'common.xiaomi_service_token': serviceToken })
+      global.app_event.emit('xiaomi-cookie-set', cookieString)
+      handleClose()
+      if (!silent) toast('登录成功，已获取 MiNA serviceToken')
+      return true
     } catch (err) {
-      console.error('小米登录: Cookie获取失败:', err);
-      toast('Cookie获取失败，请手动输入');
+      console.error('小米登录: Cookie获取失败:', err)
+      if (!silent) toast('Cookie获取失败，请手动输入')
+      return false
     }
-  };
+  }
 
   const handleLogout = async () => {
     console.log('小米登录: 用户点击退出登录');

@@ -10,7 +10,7 @@ import { debounce } from '@/utils/common';
 import { getOperationQueue, clearOperationQueue, loadOperationQueue } from './opQueue';
 import { applyListOperation } from '@/utils/listManage';
 import { overwriteUserApis } from "@/core/userApi.ts";
-import { getPlayHistory, savePlayHistory } from '@/utils/data';
+import { getPlayStatsList, loadPlayStats, replacePlayStats } from '@/core/player/playStatsStore';
 import {
   normalizeDownloadTasksForSync,
   normalizeRemoteSyncedDownloadTasks,
@@ -26,12 +26,14 @@ interface ListsSyncFile {
   version?: string
   lastModified: number
   data: LX.List.ListDataFull
+  playStats?: LX.Player.PlayStatsItem[]
+  /** 旧版本字段，仅保留读取兼容，不再写入。 */
   playHistory?: LX.Player.PlayHistoryItem[]
   downloadTasks?: LX.Download.DownloadTask[]
 }
 
 interface ListsSyncExtraData {
-  playHistory: LX.Player.PlayHistoryItem[]
+  playStats: LX.Player.PlayStatsItem[]
   downloadTasks: LX.Download.DownloadTask[]
 }
 
@@ -51,6 +53,7 @@ export const markListsChanged = () => {
   listsChanged = true;
   debouncedSync();
 };
+global.app_event.on('playStatsUpdated', markListsChanged)
 
 function getRemoteListsFilePath(): string {
   const path = settingState.setting['sync.webdav.path'] || '/LX_Music/';
@@ -84,15 +87,15 @@ async function uploadUserApis(path: string): Promise<number> {
 
 async function uploadLists(path: string, listsData: LX.List.ListDataFull): Promise<number> {
   const timestamp = Date.now();
-  const { playHistory, downloadTasks } = nextListsUploadExtraData ?? await getAllDataForSync();
+  const { playStats, downloadTasks } = nextListsUploadExtraData ?? await getAllDataForSync();
   nextListsUploadExtraData = null;
   const dataObject: Record<string, any> = {
     version: '2',
     lastModified: timestamp,
     data: listsData,
   };
-  if (settingState.setting['sync.webdav.syncPlayHistory']) {
-    dataObject.playHistory = playHistory;
+  if (settingState.setting['sync.webdav.syncPlayStats']) {
+    dataObject.playStats = playStats;
   }
   if (settingState.setting['sync.webdav.syncDownloadTasks']) {
     dataObject.downloadTasks = downloadTasks;
@@ -102,24 +105,51 @@ async function uploadLists(path: string, listsData: LX.List.ListDataFull): Promi
   return timestamp;
 }
 
+const legacyPlayHistoryToStats = (history?: LX.Player.PlayHistoryItem[]): LX.Player.PlayStatsItem[] | undefined => {
+  if (!Array.isArray(history)) return undefined
+  return history.map((item) => {
+    const musicInfo = item.musicInfo
+    const album = 'meta' in musicInfo && musicInfo.meta ? (musicInfo.meta.albumName ?? '') : ''
+    const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+    return {
+      id: item.id,
+      musicId: musicInfo.id,
+      source: musicInfo.source,
+      mode: musicInfo.source === 'local' ? 'local' : 'online',
+      playedAt: item.playedAt,
+      playTime: item.playTime,
+      maxTime: item.maxTime,
+      quality: null,
+      name: musicInfo.name,
+      singer: musicInfo.singer,
+      album,
+      fingerprint: `${normalize(musicInfo.name)}|${normalize(musicInfo.singer)}|${normalize(album)}`,
+      musicInfo,
+    }
+  })
+}
+
 const normalizeRemoteListsData = (remoteData: ListsSyncFile | any): ListsSyncFile => ({
   ...remoteData,
   data: remoteData.data,
   lastModified: remoteData.lastModified ?? 0,
+  playStats: Array.isArray(remoteData.playStats)
+    ? remoteData.playStats
+    : legacyPlayHistoryToStats(remoteData.playHistory),
   playHistory: Array.isArray(remoteData.playHistory) ? remoteData.playHistory : undefined,
   downloadTasks: Array.isArray(remoteData.downloadTasks) ? remoteData.downloadTasks : undefined,
-});
+})
 
-const mergePlayHistory = (
-  localHistory: LX.Player.PlayHistoryItem[],
-  remoteHistory?: LX.Player.PlayHistoryItem[]
+const mergePlayStats = (
+  localStats: LX.Player.PlayStatsItem[],
+  remoteStats?: LX.Player.PlayStatsItem[]
 ) => {
-  const historyMap = new Map<string, LX.Player.PlayHistoryItem>();
-  for (const item of remoteHistory ?? []) historyMap.set(item.id, item);
-  for (const item of localHistory) historyMap.set(item.id, item);
-  return [...historyMap.values()]
+  const statsMap = new Map<string, LX.Player.PlayStatsItem>();
+  for (const item of remoteStats ?? []) statsMap.set(item.id, item);
+  for (const item of localStats) statsMap.set(item.id, item);
+  return [...statsMap.values()]
     .sort((a, b) => b.playedAt - a.playedAt)
-    .slice(0, 5000);
+    .slice(0, 30000);
 };
 
 const mergeDownloadTasks = (
@@ -161,30 +191,32 @@ const getRemoteDownloadTasksForLocal = (remoteTasks: LX.Download.DownloadTask[])
 };
 
 const getMergedExtraData = async (remoteData: ListsSyncFile): Promise<ListsSyncExtraData> => {
-  const localHistory = settingState.setting['sync.webdav.syncPlayHistory'] ? await getPlayHistory() : [];
+  await loadPlayStats();
+  const localStats = settingState.setting['sync.webdav.syncPlayStats'] ? getPlayStatsList() : [];
   return {
-    playHistory: settingState.setting['sync.webdav.syncPlayHistory'] ? mergePlayHistory(localHistory, remoteData.playHistory) : [],
+    playStats: settingState.setting['sync.webdav.syncPlayStats'] ? mergePlayStats(localStats, remoteData.playStats) : [],
     downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks'] ? mergeDownloadTasks(downloadState.tasks, remoteData.downloadTasks) : [],
   };
 };
 
-const getLocalExtraDataForSync = async (): Promise<ListsSyncExtraData> => ({
-  playHistory: settingState.setting['sync.webdav.syncPlayHistory'] ? await getPlayHistory() : [],
-  downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks'] ? normalizeDownloadTasksForSync(downloadState.tasks) : [],
-});
+const getLocalExtraDataForSync = async (): Promise<ListsSyncExtraData> => {
+  await loadPlayStats();
+  return {
+    playStats: settingState.setting['sync.webdav.syncPlayStats'] ? getPlayStatsList() : [],
+    downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks'] ? normalizeDownloadTasksForSync(downloadState.tasks) : [],
+  };
+};
 
 const hasLocalExtraDataChanges = async (remoteData: ListsSyncFile) => {
-  const localHistory = settingState.setting['sync.webdav.syncPlayHistory'] ? await getPlayHistory() : [];
-  const localDownloads = settingState.setting['sync.webdav.syncDownloadTasks'] ? normalizeDownloadTasksForSync(downloadState.tasks) : [];
-  const remoteHistory = settingState.setting['sync.webdav.syncPlayHistory'] ? (remoteData.playHistory ?? []) : [];
+  const localExtra = await getLocalExtraDataForSync();
+  const remoteStats = settingState.setting['sync.webdav.syncPlayStats'] ? (remoteData.playStats ?? []) : [];
   const remoteDownloads = settingState.setting['sync.webdav.syncDownloadTasks'] ? normalizeDownloadTasksForSync(remoteData.downloadTasks ?? []) : [];
-  return JSON.stringify({ playHistory: localHistory, downloadTasks: localDownloads }) !== JSON.stringify({ playHistory: remoteHistory, downloadTasks: remoteDownloads });
+  return JSON.stringify({ playStats: localExtra.playStats, downloadTasks: localExtra.downloadTasks }) !== JSON.stringify({ playStats: remoteStats, downloadTasks: remoteDownloads });
 };
 
 async function applySyncedExtraData(remoteData: ListsSyncFile) {
-  if (settingState.setting['sync.webdav.syncPlayHistory'] && Array.isArray(remoteData.playHistory)) {
-    await savePlayHistory(remoteData.playHistory);
-    global.app_event.playHistoryUpdated();
+  if (settingState.setting['sync.webdav.syncPlayStats'] && Array.isArray(remoteData.playStats)) {
+    await replacePlayStats(remoteData.playStats);
   }
   if (settingState.setting['sync.webdav.syncDownloadTasks'] && Array.isArray(remoteData.downloadTasks)) {
     const tasks = getRemoteDownloadTasksForLocal(remoteData.downloadTasks);
@@ -195,10 +227,9 @@ async function applySyncedExtraData(remoteData: ListsSyncFile) {
 }
 
 async function applyMergedExtraData(remoteData: ListsSyncFile) {
-  if (settingState.setting['sync.webdav.syncPlayHistory']) {
-    const localHistory = await getPlayHistory();
-    await savePlayHistory(mergePlayHistory(localHistory, remoteData.playHistory));
-    global.app_event.playHistoryUpdated();
+  if (settingState.setting['sync.webdav.syncPlayStats']) {
+    await loadPlayStats();
+    await replacePlayStats(mergePlayStats(getPlayStatsList(), remoteData.playStats));
   }
 
   if (settingState.setting['sync.webdav.syncDownloadTasks']) {

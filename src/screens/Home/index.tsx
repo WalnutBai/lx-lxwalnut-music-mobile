@@ -14,7 +14,6 @@ import {toast} from "@/utils/tools.ts";
 import commonState from '@/store/common/state'
 import {useBackHandler} from "@/utils/hooks/useBackHandler.ts";
 import {getMylistBackHandler} from "@/utils/mylistBackState";
-
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from "@/components/WebLoginManager.tsx";
 import QQWebLoginManager from "@/components/QQWebLoginManager.tsx";
@@ -36,7 +35,6 @@ export default ({ componentId }: Props) => {
     if (settingState.setting['player.startupPushPlayDetailScreen']) {
       navigations.pushPlayDetailScreen(componentId, true)
     }
-
     const handleGlobalSearch = (text: string) => {
       setSearchState(text)
       setNavActiveId('nav_search')
@@ -49,18 +47,17 @@ export default ({ componentId }: Props) => {
     }
 
   }, [componentId])
-
   useBackHandler(
     useCallback(() => {
-      // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
-      // 必须放在 mylistBack 检查之前，否则当 NewListUI 列表详情打开时进入 PlayDetail，
-      // mylistBack 会关闭被盖住的列表详情并拦截返回，导致需要按两次才能退出 PlayDetail
+      const mylistBack = getMylistBackHandler()
       if (commonState.componentIds.length > 1) {
-        return false;
+        return false
       }
 
-      // 检查 NewListUI 的全局返回 handler（解决 BackHandler LIFO 顺序被破坏的问题）
-      const mylistBack = getMylistBackHandler()
+      if (commonState.navActiveId === 'nav_daily_rec') {
+        setNavActiveId('nav_my_playlist')
+        return true
+      }
       if (mylistBack) {
         mylistBack()
         return true

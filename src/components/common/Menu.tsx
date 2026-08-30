@@ -3,6 +3,8 @@ import { View, Animated, TouchableHighlight } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
+import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from './AnimatedSlideUpPanel'
+import MusicActionSheet from './MusicActionSheet'
 
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -241,6 +243,13 @@ export interface MenuProps<M extends Menus = Menus> {
   fontSize?: number
   center?: boolean
   activeId?: M[number]['action'] | null
+  presentation?: 'popover' | 'sheet'
+  musicInfo?: {
+    name: string
+    singer?: string
+    meta?: { picUrl?: string; albumName?: string }
+  } | null
+  actionSheetInfo?: { title: string; subtitle?: string; image?: string } | null
 }
 
 export interface MenuType {
@@ -249,30 +258,83 @@ export interface MenuType {
 }
 
 const Component = <M extends Menus>(
-  { menus, width, height, activeId, onHide, onPress, fontSize, center }: MenuProps<M>,
+  {
+    menus,
+    width,
+    height,
+    activeId,
+    onHide,
+    onPress,
+    fontSize,
+    center,
+    presentation = 'popover',
+    musicInfo,
+    actionSheetInfo,
+  }: MenuProps<M>,
   ref: Ref<MenuType>
 ) => {
-  // console.log(visible)
   const modalRef = useRef<ModalType>(null)
+  const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
   const [position, setPosition] = useState<Position>({ w: 0, h: 0, x: 0, y: 0 })
-  const positionRef = useRef<Position>({ w: 0, h: 0, x: 0, y: 0 })
   const [menuSize, setMenuSize] = useState<MenuSize>({})
+  const windowSize = useWindowSize()
+  const maxSheetHeight = Math.floor(windowSize.height * 0.88)
+  const calculatedSheetHeight = 22 + 84 + 36 + menus.length * 52
+  const actualSheetHeight = Math.min(calculatedSheetHeight, maxSheetHeight)
+
   const hide = () => {
-    modalRef.current?.setVisible(false)
+    if (presentation === 'sheet') sheetRef.current?.setVisible(false)
+    else modalRef.current?.setVisible(false)
   }
+
+  const logSheetHeight = (measuredHeight: number) => {
+    const limited = calculatedSheetHeight > maxSheetHeight
+    console.log('[MusicActionSheet] 计算出来的高度:', calculatedSheetHeight)
+    console.log('[MusicActionSheet] 实际展开的高度:', measuredHeight)
+    console.log('[MusicActionSheet] 实际展开高度原因:', limited
+      ? `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
+      : `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容自然收缩`)
+  }
+
   useImperativeHandle(ref, () => ({
-    show(newPosition, menuSize) {
-      positionRef.current = newPosition
+    show(newPosition, nextMenuSize) {
+      if (presentation === 'sheet') {
+        const limited = calculatedSheetHeight > maxSheetHeight
+        console.log('[MusicActionSheet] 计算出来的高度:', calculatedSheetHeight)
+        console.log('[MusicActionSheet] 实际展开的高度:', actualSheetHeight)
+        console.log('[MusicActionSheet] 实际展开高度原因:', limited
+          ? `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
+          : `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容高度展开`)
+      }
       setPosition(newPosition)
-      if (menuSize) setMenuSize(menuSize)
+      if (nextMenuSize) setMenuSize(nextMenuSize)
       requestAnimationFrame(() => {
-        modalRef.current?.setVisible(true)
+        if (presentation === 'sheet') sheetRef.current?.setVisible(true)
+        else modalRef.current?.setVisible(true)
       })
     },
-    hide() {
-      hide()
-    },
+    hide,
   }))
+
+  if (presentation === 'sheet') {
+    return (
+      <AnimatedSlideUpPanel
+        ref={sheetRef}
+        onHide={onHide}
+        onHeightChange={logSheetHeight}
+        height={actualSheetHeight}
+      >
+        <MusicActionSheet
+          menus={menus}
+          musicInfo={musicInfo}
+          info={actionSheetInfo}
+          maxHeight={maxSheetHeight}
+          onPress={onPress}
+          onHide={hide}
+        />
+      </AnimatedSlideUpPanel>
+    )
+  }
 
   return (
     <Modal onHide={onHide} ref={modalRef}>

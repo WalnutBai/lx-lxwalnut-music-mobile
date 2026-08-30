@@ -10,6 +10,7 @@ import { getListMusicSync } from '@/utils/listManage'
 import { playList } from '@/core/player/player'
 import { LIST_IDS, COMPONENT_IDS } from '@/config/constant'
 import settingState from '@/store/setting/state'
+import wyMusicDetail from '@/utils/musicSdk/wy/musicDetail'
 
 let isListening = false
 
@@ -67,15 +68,22 @@ const handleRecognitionEvent = (event: RecognitionResult) => {
 
 const playRecognizedSong = async (info: RecognitionResult) => {
   try {
+    const source = info.source === 'wy' ? 'wy' : 'kg'
+    if (source === 'wy' && info.songId) {
+      const detail = await wyMusicDetail.getList([info.songId])
+      const musicInfo = detail.list?.[0]
+      if (!musicInfo) throw new Error('无法获取网易云歌曲详情')
+      await addRecognizedSong(musicInfo)
+      return
+    }
+
     const songId = info.hash || info.songId || `kg_${Date.now()}`
     const coverUrl = info.cover ? info.cover.replace(/\{size\}/g, '400') : null
-    console.log('[MusicRecognition] 构建音乐信息: hash=' + info.hash + ' | songId=' + info.songId + ' | albumId=' + info.albumId + ' | cover=' + coverUrl)
-
-    const musicInfo = {
+    const musicInfo: LX.Music.MusicInfo_kg = {
       id: songId,
       name: info.songname || '未知歌曲',
       singer: info.singername || '未知歌手',
-      source: 'kg' as const,
+      source: 'kg',
       albumName: info.album || '',
       interval: info.duration ? formatDuration(Number(info.duration)) : null,
       _interval: info.duration ? Number(info.duration) : 0,
@@ -87,7 +95,7 @@ const playRecognizedSong = async (info: RecognitionResult) => {
       _types: {},
       typeUrl: {},
       meta: {
-        songId: info.songId || info.hash || '',
+        songId,
         albumName: info.album || '',
         albumId: info.albumId || '',
         picUrl: coverUrl,
@@ -96,45 +104,38 @@ const playRecognizedSong = async (info: RecognitionResult) => {
         hash: info.hash || '',
       },
     }
-
-    console.log('[MusicRecognition] playing:', musicInfo.name, '- hash:', musicInfo.hash)
-
-    await addListMusics(
-      LIST_IDS.DEFAULT,
-      [musicInfo as any],
-      settingState.setting['list.addMusicLocationType']
-    )
-
-    const list = getListMusicSync(LIST_IDS.DEFAULT)
-    const index = list.findIndex((m: any) => m.id === musicInfo.id)
-
-    if (index >= 0) {
-      await playList(LIST_IDS.DEFAULT, index)
-      console.log('[MusicRecognition] playList called, index:', index)
-
-      const existingPlayDetail = commonState.componentIds.find(c => c.name === COMPONENT_IDS.playDetail)
-      if (existingPlayDetail) {
-        try {
-          await Navigation.pop(existingPlayDetail.id)
-          commonAction.removeComponentId(existingPlayDetail.id)
-          console.log('[MusicRecognition] 已关闭上一个 PlayDetail')
-        } catch (e) {
-          console.log('[MusicRecognition] pop previous PlayDetail failed:', e)
-        }
-      }
-
-      const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
-      if (componentId) {
-        navigations.pushPlayDetailScreen(componentId)
-      }
-    } else {
-      console.log('[MusicRecognition] song not found in list after adding')
-      toast('添加播放列表失败')
-    }
-  } catch (e: any) {
-    console.log('[MusicRecognition] play error:', e?.message || e)
-    toast('播放失败: ' + (e?.message || '未知错误'))
+    await addRecognizedSong(musicInfo)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.log('[MusicRecognition] play error:', message)
+    toast('播放失败: ' + message)
   }
+}
+
+const addRecognizedSong = async (musicInfo: LX.Music.MusicInfo) => {
+  await addListMusics(
+    LIST_IDS.DEFAULT,
+    [musicInfo],
+    settingState.setting['list.addMusicLocationType']
+  )
+
+  const list = getListMusicSync(LIST_IDS.DEFAULT)
+  const index = list.findIndex((music) => music.id === musicInfo.id)
+  if (index < 0) throw new Error('添加播放列表失败')
+
+  await playList(LIST_IDS.DEFAULT, index)
+  const existingPlayDetail = commonState.componentIds.find(c => c.name === COMPONENT_IDS.playDetail)
+  if (existingPlayDetail) {
+    try {
+      await Navigation.pop(existingPlayDetail.id)
+      commonAction.removeComponentId(existingPlayDetail.id)
+    } catch (error) {
+      console.log('[MusicRecognition] pop previous PlayDetail failed:', error)
+    }
+  }
+
+  const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+  if (componentId) navigations.pushPlayDetailScreen(componentId)
 }
 
 const formatDuration = (ms: number): string => {
@@ -143,3 +144,4 @@ const formatDuration = (ms: number): string => {
   const seconds = totalSeconds % 60
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
+

@@ -29,7 +29,7 @@ export default memo(() => {
   const theme = useTheme();
   const isEnableWebdav = useSettingValue('sync.webdav.enable');
   const isSyncLists = useSettingValue('sync.webdav.syncLists');
-  const isSyncPlayHistory = useSettingValue('sync.webdav.syncPlayHistory');
+  const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats');
   const isSyncDownloadTasks = useSettingValue('sync.webdav.syncDownloadTasks');
   const webdavUrl = useSettingValue('sync.webdav.url');
   const webdavUsername = useSettingValue('sync.webdav.username');
@@ -64,8 +64,8 @@ export default memo(() => {
     updateSetting({ 'sync.webdav.syncLists': enable });
   };
 
-  const handleEnablePlayHistorySync = (enable: boolean) => {
-    updateSetting({ 'sync.webdav.syncPlayHistory': enable });
+  const handleEnablePlayStatsSync = (enable: boolean) => {
+    updateSetting({ 'sync.webdav.syncPlayStats': enable });
   };
 
   const handleEnableDownloadTasksSync = (enable: boolean) => {
@@ -142,16 +142,15 @@ export default memo(() => {
         <View style={{ opacity: isEnableWebdav ? 1 : 0.5 }}>
           <CheckBoxItem
             check={isSyncLists}
-            label="自动同步歌单"
-            helpDesc="自动同步歌单会同步歌单、播放历史及下载任务，如果有不需要的可以自行关闭"
+            helpDesc="自动同步歌单会同步歌单、听歌统计及下载任务，如果有不需要的可以自行关闭"
             onChange={handleEnableListSync}
             disabled={!isEnableWebdav}
           />
           <View style={styles.btnRow}>
             <CheckBoxItem
-              check={isSyncPlayHistory}
-              label="播放历史"
-              onChange={handleEnablePlayHistorySync}
+              check={isSyncPlayStats}
+              label="听歌统计"
+              onChange={handleEnablePlayStatsSync}
               disabled={!isEnableWebdav}
             />
             <CheckBoxItem

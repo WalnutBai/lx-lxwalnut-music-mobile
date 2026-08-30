@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="afp.bundle.js"></script>
+<script>
+  function pcm16ToFloat32(base64) {
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+    const samples = new Float32Array(Math.floor(bytes.length / 2))
+    for (let i = 0; i < samples.length; i++) {
+      let value = bytes[i * 2] | (bytes[i * 2 + 1] << 8)
+      if (value >= 0x8000) value -= 0x10000
+      samples[i] = value / 32768
+    }
+    return samples
+  }
+
+  async function generateFingerprint(pcmBase64) {
+    try {
+      const samples = pcm16ToFloat32(pcmBase64).slice(0, 3 * 8000)
+      const fingerprint = await GenerateFP(samples)
+      AndroidRecognition.onFingerprint(fingerprint)
+    } catch (error) {
+      AndroidRecognition.onFingerprintError(String(error && error.message || error))
+    }
+  }
+</script>

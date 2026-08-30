@@ -366,6 +366,21 @@ export const QUALITY_RANK: readonly LX.Quality[] = [
   '192k',
   '128k',
 ]
+export type QualitySettingKind = 'play' | 'download'
+
+export const getPreferredQuality = (source: LX.OnlineSource, kind: QualitySettingKind = 'play'): LX.Quality => {
+  if (kind === 'download') {
+    if (settingState.setting['download.qualityMode'] === 'platform') {
+      return settingState.setting['download.qualityBySource'][source] ?? settingState.setting['download.quality']
+    }
+    return settingState.setting['download.quality']
+  }
+  if (settingState.setting['player.playQualityMode'] === 'platform') {
+    return settingState.setting['player.playQualityBySource'][source] ?? settingState.setting['player.playQuality']
+  }
+  return settingState.setting['player.playQuality']
+}
+
 
 export const getPlayQuality = (
   preferredQuality: LX.Quality,
@@ -468,8 +483,7 @@ export const getOnlineOtherSourceMusicUrl = async ({
       continue
     }
 
-    const preferredQuality =
-      quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
+    const preferredQuality = quality ?? getPreferredQuality(musicInfo.source)
     itemQuality = getPlayQuality(preferredQuality, musicInfo)
 
     if (preferredQuality !== itemQuality) {
@@ -606,8 +620,7 @@ export const tryUserDefinedSourceToggle = async ({
   qualityDeclared: boolean
   isFromCache: boolean
 }> => {
-  const sourceList = getUserDefinedSourceList(musicInfo.source)
-  const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
+  const preferredQuality = getPreferredQuality(musicInfo.source)
   const platformSdk = (musicSdk as any)[musicInfo.source]
   const originalApiSource = settingState.setting['common.apiSource']
 
@@ -789,8 +802,7 @@ export const handleGetOnlineMusicUrl = async ({
     musicInfo.meta.albumName = oldMeta.albumName
   }
 
-  const preferredQuality =
-    quality ?? (playerState.playQuality || settingState.setting['player.playQuality'])
+  const preferredQuality = quality ?? getPreferredQuality(musicInfo.source)
   const targetQuality = getPlayQuality(preferredQuality, musicInfo, silent)
   if (preferredQuality !== targetQuality) {
   }

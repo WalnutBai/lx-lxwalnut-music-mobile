@@ -24,7 +24,13 @@ export default {
   },
   setNavActiveId(id: InitState['navActiveId']) {
     state.navActiveId = id
-    if (id != 'nav_setting' && id != 'nav_play_history') state.lastNavActiveId = id
+    if (
+      id != 'nav_setting' &&
+      id != 'nav_play_history' &&
+      id != 'nav_daily_rec' &&
+      id != 'nav_tx_daily_rec' &&
+      id != 'nav_kg_daily_rec'
+    ) state.lastNavActiveId = id
     global.state_event.navActiveIdUpdated(id)
   },
   setLastNavActiveId(id: InitState['navActiveId']) {
@@ -38,4 +44,8 @@ export default {
     state.sourceNames = names
     global.state_event.sourceNamesUpdated(names)
   },
+  setPlaylistTitle(title: string | null) {
+    state.playlistTitle = title
+    global.state_event.playlistTitleUpdated(title)
+  }
 }

@@ -293,9 +293,17 @@ declare global {
       'player.togglePlayMethod': 'listLoop' | 'random' | 'list' | 'singleLoop' | 'heartbeat' | 'none'
 
       /**
-       * 优先播放的音质
+       * 播放音质设置
        */
       'player.playQuality': LX.Quality
+      'player.playQualityMode': 'global' | 'platform'
+      'player.playQualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
+      /**
+       * 下载音质设置
+       */
+      'download.quality': LX.Quality
+      'download.qualityMode': 'global' | 'platform'
+      'download.qualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
 
       /**
        * 启动软件时是否恢复上次播放进度
@@ -679,7 +687,7 @@ declare global {
       'sync.enable': boolean
       'sync.webdav.enable': boolean;
       'sync.webdav.syncLists': boolean;
-      'sync.webdav.syncPlayHistory': boolean;
+      'sync.webdav.syncPlayStats': boolean;
       'sync.webdav.syncDownloadTasks': boolean;
       'sync.webdav.url': string;
       'sync.webdav.username': string;

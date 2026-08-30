@@ -24,6 +24,7 @@ export type RecognitionResult = {
   cover?: string
   albumId?: string
   songId?: string
+  source?: 'wy' | 'kg'
 }
 
 const isNativeAvailable = Platform.OS === 'android' && !!MusicRecognitionModule

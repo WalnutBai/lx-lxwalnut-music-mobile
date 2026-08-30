@@ -14,7 +14,7 @@ import commonState from '@/store/common/state'
 import { COMPONENT_IDS, NAV_MENUS } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
 import { useNavActiveId } from '@/store/common/hook'
-import { setNavActiveId } from '@/core/common'
+import { setNavActiveId, setPlaylistTitle } from '@/core/common'
 
 const Tabs = ({
   activeTab,
@@ -86,6 +86,10 @@ export default memo(() => {
   const [isStylized, setIsStylized] = useState(false)
   const [showStylizedModal, setShowStylizedModal] = useState(false)
   const [stylizedSelection, setStylizedSelection] = useState<StylizedSelection>(null)
+  useEffect(() => {
+    setPlaylistTitle(activeTab === 'songs' ? '每日推荐' : '推荐歌单')
+    return () => setPlaylistTitle(null)
+  }, [activeTab])
 
   useEffect(() => {
     loadStylizedSelection().then(data => {

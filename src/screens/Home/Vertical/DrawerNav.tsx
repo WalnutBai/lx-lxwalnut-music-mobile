@@ -427,10 +427,10 @@ export default memo(() => {
     // 分组关闭时使用 navFlatOrder，分组开启时使用 navOrder
     const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder)
     if (!order) return NAV_MENUS.filter(
-      menu => menu.id !== 'nav_play_history' && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      menu => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(menu.id) && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
     )
     return order
-      .filter(id => id !== 'nav_play_history')
+      .filter(id => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(id))
       .map(id => NAV_MENUS.find(menu => menu.id === id))
       .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)))
   }, [navStatus, navOrder, navFlatOrder, navGroupEnabled])
@@ -521,7 +521,7 @@ export default memo(() => {
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
+      {!navGroupEnabled ? <View style={styles.footer}>
         {showExitBtn ? (
           <>
             <TouchableOpacity style={styles.footerBtn} onPress={() => handlePress('nav_exit')}>
@@ -542,7 +542,7 @@ export default memo(() => {
         <TouchableOpacity style={styles.footerBtn} onPress={handleDownloadPress}>
           <Icon name="download-2" size={22} color={fontColor} />
         </TouchableOpacity>
-      </View>
+      </View> : null}
     </View>
   )
 })

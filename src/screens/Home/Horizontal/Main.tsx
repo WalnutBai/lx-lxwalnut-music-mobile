@@ -8,8 +8,6 @@ import commonState, { type InitState as CommonState } from '@/store/common/state
 import DailyRec from '../Views/DailyRec'
 import TXDailyRec from '../Views/DailyRec/TXDailyRec'
 import MyPlaylist from '../Views/MyPlaylist'
-import SubscribedAlbums from "@/screens/Home/Views/SubscribedAlbums"
-import FollowedArtists from "@/screens/Home/Views/FollowedArtists"
 import OneDrive from '../Views/OneDrive'
 import WebDAV from '../Views/WebDAV'
 import TXPlaylist from '../Views/TxPlaylist'
@@ -45,10 +43,6 @@ const Main = () => {
         return <SongList />
       case 'nav_top':
         return <Leaderboard />
-      case 'nav_followed_artists':
-        return <FollowedArtists />
-      case 'nav_subscribed_albums':
-        return <SubscribedAlbums />
       case 'nav_onedrive':
         return <OneDrive />
       case 'nav_webdav':

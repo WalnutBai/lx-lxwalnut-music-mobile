@@ -479,11 +479,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         onDownload={onDownload}
         onCopyName={handleShare}
         onMusicSourceDetail={onMusicSourceDetail}
-        onDislikeMusic={handleDislikeMusic}
-        onArtistDetail={onArtistDetail}
-        onAlbumDetail={onAlbumDetail}
-        onSimilarSongs={onSimilarSongs}
-        onLike={onLike}
         onPlayMv={onPlayMv}
         onRemove={onRemove}
         onPushToXiaomi={onPushToXiaomi}

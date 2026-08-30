@@ -2,9 +2,10 @@ import { getListMusics } from '@/core/list';
 import listState from '@/store/list/state';
 import settingState from '@/store/setting/state';
 import { LIST_IDS } from '@/config/constant';
-import {getPlayHistory, getUserApiList, getUserApiScript} from "@/utils/data.ts";
-import { normalizeDownloadTasksForSync } from '@/utils/data/download';
-import downloadState from '@/store/download/state';
+import { getPlayHistory, getUserApiList, getUserApiScript } from '@/utils/data'
+import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
+import { normalizeDownloadTasksForSync } from '@/utils/data/download'
+import downloadState from '@/store/download/state'
 
 const SENSITIVE_SETTING_KEYS: Array<keyof LX.AppSetting> = [
   'common.wy_cookie',
@@ -29,8 +30,10 @@ export const getAllDataForSync = async () => {
     userList.push({ ...list, list: await getListMusics(list.id) });
   }
   const lists = { defaultList, loveList, userList, tempList };
-  const playHistory = await getPlayHistory();
-  const downloadTasks = normalizeDownloadTasksForSync(downloadState.tasks);
+  const playHistory = await getPlayHistory()
+  await loadPlayStats()
+  const playStats = getPlayStatsList().slice()
+  const downloadTasks = normalizeDownloadTasksForSync(downloadState.tasks)
   const settings = filterSensitiveSettingsForSync(settingState.setting);
 
   const userApiList = await getUserApiList();
@@ -43,5 +46,5 @@ export const getAllDataForSync = async () => {
     scripts: userApiScripts,
   };
 
-  return { lists, playHistory, downloadTasks, settings, userApis };
+  return { lists, playHistory, playStats, downloadTasks, settings, userApis }
 };

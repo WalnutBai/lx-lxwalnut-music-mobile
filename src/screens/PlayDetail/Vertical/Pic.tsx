@@ -14,6 +14,7 @@ import RNFetchBlob from 'rn-fetch-blob';
 import { getPicUrl } from '@/core/music/online';
 import { getFileExtensionFromUrl } from '@/screens/Home/Views/Mylist/MusicList/download/utils';
 import settingState from '@/store/setting/state';
+import { getPreferredQuality } from '@/core/music/utils';
 
 export default memo(({ componentId, maxCoverHeight }: { componentId: string, maxCoverHeight?: number }) => {
   const musicInfo = usePlayMusicInfo();
@@ -165,7 +166,7 @@ export default memo(({ componentId, maxCoverHeight }: { componentId: string, max
     switch (action) {
       case 'download_song':
         if (musicInfo.musicInfo) {
-          const quality = settingState.setting['player.playQuality'];
+          const quality = getPreferredQuality(musicInfo.musicInfo.source, 'download');
           addTask(musicInfo.musicInfo as LX.Music.MusicInfo, quality);
         }
         break;
@@ -255,7 +256,16 @@ export default memo(({ componentId, maxCoverHeight }: { componentId: string, max
           </Animated.View>
         </View>
       </TouchableWithoutFeedback>
-      {menuVisible && <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} onHide={() => setMenuVisible(false)} />}
+      {menuVisible ? (
+        <Menu
+          ref={menuRef}
+          menus={menus}
+          onPress={handleMenuPress}
+          onHide={() => setMenuVisible(false)}
+          presentation="sheet"
+          musicInfo={musicInfo.musicInfo}
+        />
+      ) : null}
     </View>
   );
 });

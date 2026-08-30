@@ -11,7 +11,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import { BorderWidths } from '@/theme'
-import { pop } from '@/navigation'
+import { setPlaylistTitle } from '@/core/common'
 import commonState from '@/store/common/state'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -152,6 +152,10 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
   const loggedInUserId = useWyUid()
   const playerMusicInfo = usePlayerMusicInfo()
   const initialScrollDoneRef = useRef(false)
+  useEffect(() => {
+    setPlaylistTitle(info.name)
+    return () => setPlaylistTitle(null)
+  }, [info.name])
 
   const handleBack = onBack
 

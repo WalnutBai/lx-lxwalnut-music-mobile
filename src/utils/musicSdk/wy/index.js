@@ -11,7 +11,7 @@ import * as apiCookie from './api-cookie'
 // import tipSearch from './tipSearch'
 import artist from './artist'
 import album from './album'
-import user from './user'
+import extended from './extended'
 import {resolveQualityAlias} from "@/utils/musicSdk/utils";
 import { getLogFilter } from '@/utils/debugLog'
 
@@ -25,7 +25,7 @@ const wy = {
   artist,
   album,
   dailyRec,
-  user,
+  extended,
   cookie: apiCookie,
   getMusicUrl(songInfo, type) {
     if (getLogFilter('player_quality')) {

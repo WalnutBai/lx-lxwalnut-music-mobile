@@ -195,5 +195,13 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     }
   }
 
-  return visible ? <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} /> : null
+  return (
+    <Menu
+      ref={menuRef}
+      menus={menus}
+      onPress={handleMenuPress}
+      presentation="sheet"
+      musicInfo={selectInfo.musicInfo}
+    />
+  )
 })

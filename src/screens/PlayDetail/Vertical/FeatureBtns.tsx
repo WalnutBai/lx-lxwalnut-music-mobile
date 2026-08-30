@@ -19,7 +19,6 @@ import { toggleDesktopLyricLock } from '@/core/desktopLyric'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 import { handleDislikeMusic, handleShare, handleShowMusicSourceDetail, handleClearMusicCache } from '@/screens/Home/Views/Mylist/MusicList/listAction'
-import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic, handleShowAlbumDetail, handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
 import { handleWebDAVDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
@@ -114,54 +113,13 @@ export default memo(({ componentId }: { componentId: string }) => {
     })
   }, [])
 
-  const onAdd = useCallback((info: SelectInfo) => {
-    musicAddModalRef.current?.show({
-      musicInfo: info.musicInfo,
-      isMove: false,
-      listId: playerState.playMusicInfo.listId!,
-    })
-  }, [])
 
-  const onLike = useCallback((info: SelectInfo) => {
-    if (info.musicInfo.source === 'wy') {
-      handleLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline)
-    } else if (info.musicInfo.source === 'tx') {
-      handleTxLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline)
-    } else if (info.musicInfo.source === 'kg') {
-      handleKgLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline)
-    }
-  }, [])
 
-  const onDownload = useCallback((info: SelectInfo) => {
-    if (isWebDAVMusicInfo(info.musicInfo)) {
-      toast('正在下载...', 'short')
-      void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo).then((newPicUrl) => {
-        if (newPicUrl) toast('下载完成', 'short')
-      }).catch(() => {
-        toast('下载失败', 'short')
-      })
-      return
-    }
-    if (settingState.setting['download.enable']) {
-      musicDownloadModalRef.current?.show(info.musicInfo)
-    }
-  }, [])
 
   const onCopyName = useCallback((info: SelectInfo) => {
     handleShare(info.musicInfo)
   }, [])
 
-  const onArtistDetail = useCallback((info: SelectInfo) => {
-    if (info.musicInfo.source !== 'local') {
-      handleShowArtistDetail(componentId, info.musicInfo)
-    }
-  }, [componentId])
-
-  const onAlbumDetail = useCallback((info: SelectInfo) => {
-    if (info.musicInfo.source !== 'local') {
-      handleShowAlbumDetail(componentId, info.musicInfo)
-    }
-  }, [componentId])
 
   const onSimilarSongs = useCallback((info: SelectInfo) => {
     similarSongsModalRef.current?.show(info.musicInfo)
@@ -171,9 +129,6 @@ export default memo(({ componentId }: { componentId: string }) => {
     void handleShowMusicSourceDetail(info.musicInfo)
   }, [])
 
-  const onDislikeMusic = useCallback((info: SelectInfo) => {
-    void handleDislikeMusic(info.musicInfo)
-  }, [])
 
   const onPlayMv = useCallback((info: SelectInfo) => {
     if (global.lx.isEnableLog) console.log('[MV] 点击播放MV, source:', info.musicInfo.source, 'musicInfo:', info.musicInfo)
@@ -184,7 +139,6 @@ export default memo(({ componentId }: { componentId: string }) => {
         if (global.lx.isEnableLog) console.log('[MV] 网易云: 无MV ID')
         return
       }
-      if (global.lx.isEnableLog) console.log('[MV] 网易云: 获取MV URL, mvId:', mvId)
       getWyMvUrl(mvId).then(data => {
         if (global.lx.isEnableLog) console.log('[MV] 网易云: 获取MV URL成功:', data)
         global.app_event.showVideoPlayer(data.url)
@@ -230,7 +184,6 @@ export default memo(({ componentId }: { componentId: string }) => {
       })
     }
   }, [])
-
   const onClearCache = useCallback((info: SelectInfo) => {
     void handleClearMusicCache(info.musicInfo)
   }, [])
@@ -288,15 +241,9 @@ export default memo(({ componentId }: { componentId: string }) => {
       </TouchableOpacity>
       <PlayDetailMenu
         ref={menuRef}
-        onAdd={onAdd}
-        onLike={onLike}
-        onDownload={onDownload}
         onCopyName={onCopyName}
-        onArtistDetail={onArtistDetail}
-        onAlbumDetail={onAlbumDetail}
-        onSimilarSongs={onSimilarSongs}
         onMusicSourceDetail={onMusicSourceDetail}
-        onDislikeMusic={onDislikeMusic}
+        onSimilarSongs={onSimilarSongs}
         onPlayMv={onPlayMv}
         onClearCache={onClearCache}
         onDebugPlay={onDebugPlay}

@@ -19,6 +19,7 @@ import { getMusicUrl, getPicPath, getLyricInfo } from '@/core/music'
 import {
   getOtherSource,
   getPlayQuality,
+  getPreferredQuality,
   QUALITY_RANK,
   tryUserDefinedSourceToggle,
 } from '@/core/music/utils'
@@ -195,7 +196,7 @@ const getMusicPlayUrl = async (
         return url
       }
 
-      const preferredQuality = playerState.playQuality || settingState.setting['player.playQuality']
+      const preferredQuality = getPreferredQuality(currentMusicInfo.source)
       const requestedQuality = getPlayQuality(preferredQuality, currentMusicInfo)
       console.log(`[音质验证] ========== URL验证 ==========`)
       console.log(`[音质验证] 歌曲: ${currentMusicInfo.name}`)
@@ -419,12 +420,6 @@ export const handlePlay = async () => {
   global.lx.isPlayedStop &&= false
   resetRandomNextMusicInfo()
 
-  // 重置音质为全局默认（仅当前歌曲的音质切换不影响下一首）
-  const globalDefaultQuality = settingState.setting['player.playQuality']
-  if (playerState.playQuality !== globalDefaultQuality) {
-    console.log(`[切歌] 重置音质: ${playerState.playQuality} -> ${globalDefaultQuality}`)
-    playerAction.setPlayQuality(globalDefaultQuality)
-  }
 
   if (global.lx.restorePlayInfo) {
     void handleRestorePlay(global.lx.restorePlayInfo)
@@ -436,6 +431,12 @@ export const handlePlay = async () => {
   const musicInfo = playMusicInfo.musicInfo
 
   if (!musicInfo) return
+  // 按当前平台的播放音质设置初始化下一首
+  const globalDefaultQuality = getPreferredQuality(musicInfo.source)
+  if (playerState.playQuality !== globalDefaultQuality) {
+    console.log(`[切歌] 重置音质: ${playerState.playQuality} -> ${globalDefaultQuality}`)
+    playerAction.setPlayQuality(globalDefaultQuality)
+  }
 
   await setStop()
   global.app_event.pause()

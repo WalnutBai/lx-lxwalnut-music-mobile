@@ -17,7 +17,7 @@ const arraysEqual = (a: any[], b: any[]): boolean => {
   return true
 }
 
-const DEEP_KEYS = ['common.navStatus', 'common.navOrder', 'common.sectionExpandedStatus', 'player.failureStrategy', 'search.enabledSources', 'common.navGroupExpanded', 'common.navGroupOrder', 'common.navFlatOrder', 'common.navGroupVisible', 'common.localMusic.scanFolders', 'common.localMusic.blockFolders']
+const DEEP_KEYS = ['common.navStatus', 'common.navOrder', 'common.sectionExpandedStatus', 'player.failureStrategy', 'search.enabledSources', 'common.navGroupExpanded', 'common.navGroupOrder', 'common.navFlatOrder', 'common.navGroupVisible', 'common.localMusic.scanFolders', 'common.localMusic.blockFolders', 'player.playQualityBySource', 'download.qualityBySource']
 
 const mergeSetting = (
   originSetting: LX.AppSetting,

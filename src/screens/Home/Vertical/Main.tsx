@@ -16,8 +16,6 @@ import settingState from '@/store/setting/state'
 import DailyRec from '../Views/DailyRec'
 import TXDailyRec from '../Views/DailyRec/TXDailyRec'
 import MyPlaylist from '../Views/MyPlaylist'
-import FollowedArtists from '../Views/FollowedArtists'
-import SubscribedAlbums from '../Views/SubscribedAlbums';
 import {NAV_MENUS, type NAV_ID_Type} from "@/config/constant.ts";
 import {useSettingValue} from "@/store/setting/hook.ts";
 import { useTheme } from '@/store/theme/hook'
@@ -287,76 +285,7 @@ const MyPlaylistPage = () => {
   return visible ? component : null
 }
 
-const FollowedArtistsPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_followed_artists')
-  const component = useMemo(() => <FollowedArtists />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_followed_artists') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
 
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const SubscribedAlbumsPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_subscribed_albums');
-  const component = useMemo(() => <SubscribedAlbums />, []);
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId;
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id;
-      if (id == 'nav_subscribed_albums') {
-        requestAnimationFrame(() => {
-          setVisible(true);
-        });
-      }
-    };
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return;
-      setVisible(false);
-    };
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, []);
-  return visible ? component : null;
-};
 
 const OneDrivePage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_onedrive')
@@ -630,11 +559,11 @@ const Main = () => {
   const navFlatOrder = useSettingValue('common.navFlatOrder');
 
   const visibleNavs = useMemo(() => {
-    // 与侧边栏（DrawerNav）保持一致：分组关闭时使用 navFlatOrder，分组开启时使用 navOrder。
-    // 修复：此前横向滑动永远读 navOrder，分组关闭时用户拖动排序写入的是 navFlatOrder，
-    // 导致侧边栏顺序变了、横向滑动页序却没变（如「我的设置」排在第二位但滑动仍在最后）。
+    // 每日推荐从侧边栏删除，但仍是「我的列表」中的内部页面，必须保留在 PagerView 中。
+    const hiddenInternalNavs: NAV_ID_Type[] = ['nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'];
     const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder);
-    return (order || []).filter(id => isMenuVisible(id, navStatus)).map(id => {
+    const pageOrder = [...(order || []), ...hiddenInternalNavs.filter(id => !order?.includes(id))];
+    return pageOrder.filter(id => isMenuVisible(id, navStatus)).map(id => {
       const menuInfo = NAV_MENUS.find(menu => menu.id === id);
       return menuInfo || { id, icon: 'unknown' };
     });
@@ -744,8 +673,6 @@ const Main = () => {
       nav_love: <MylistPage />,
       nav_daily_rec: <DailyRecPage />,
       nav_tx_daily_rec: <TXDailyRecPage />,
-      nav_followed_artists: <FollowedArtistsPage />,
-      nav_subscribed_albums: <SubscribedAlbumsPage />,
       nav_my_playlist: <MyPlaylistPage />,
       nav_onedrive: <OneDrivePage />,
       nav_webdav: <WebDAVPage />,

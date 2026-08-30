@@ -5,10 +5,12 @@ import { LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import listState from '@/store/list/state'
-
+import { getListMusics } from '@/core/list'
+import { getPicPath } from '@/core/music'
 export interface SelectInfo {
   listInfo: LX.List.MyListInfo
   index: number
+  cover?: string
 }
 const initSelectInfo = {}
 
@@ -50,11 +52,26 @@ export default forwardRef<ListMenuType, ListMenuProps>(
     const menuRef = useRef<MenuType>(null)
     const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
     const [menus, setMenus] = useState<Menus>([])
+    const [listCover, setListCover] = useState<string | undefined>()
     const [visible, setVisible] = useState(false)
 
     useImperativeHandle(ref, () => ({
       show(selectInfo, position) {
         selectInfoRef.current = selectInfo
+        setListCover(selectInfo.cover || undefined)
+        void (async () => {
+          const listSongs = await getListMusics(selectInfo.listInfo.id)
+          if (selectInfoRef.current.listInfo.id !== selectInfo.listInfo.id) return
+
+          for (const song of listSongs) {
+            const cover = song.meta?.picUrl || await getPicPath({ musicInfo: song }).catch(() => '')
+            if (!cover) continue
+            if (selectInfoRef.current.listInfo.id === selectInfo.listInfo.id) setListCover(cover)
+            return
+          }
+        })().catch(() => {
+          setListCover(undefined)
+        })
         handleSetMenu(selectInfo.listInfo)
         if (visible) {
           menuRef.current?.show(position)
@@ -134,7 +151,17 @@ export default forwardRef<ListMenuType, ListMenuProps>(
     }
 
     return visible ? (
-      <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} width={menuItemWidth} />
+      <Menu
+        ref={menuRef}
+        menus={menus}
+        onPress={handleMenuPress}
+        presentation="sheet"
+        actionSheetInfo={{
+          title: selectInfoRef.current.listInfo.name,
+          subtitle: '我的列表',
+          image: listCover,
+        }}
+      />
     ) : null
   }
 )

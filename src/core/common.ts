@@ -73,16 +73,21 @@ export const removeComponentId = (id: string) => {
 export const setNavActiveId = (id: Parameters<typeof commonActions.setNavActiveId>['0']) => {
   if (id == commonState.navActiveId) return
   commonActions.setNavActiveId(id)
-  if (id != 'nav_setting' && id != 'nav_play_history') {
+  if (
+    id != 'nav_setting' &&
+    id != 'nav_play_history' &&
+    id != 'nav_daily_rec' &&
+    id != 'nav_tx_daily_rec' &&
+    id != 'nav_kg_daily_rec'
+  ) {
     commonActions.setLastNavActiveId(id)
     saveViewPrevState({ id })
   }
 }
 
-export const showPactModal = () => {
-  handleShowPactModal()
-}
-
 export const setBgPic = (pic: string | null) => {
   commonActions.setBgPic(pic)
+}
+export const setPlaylistTitle = (title: string | null) => {
+  commonActions.setPlaylistTitle(title)
 }

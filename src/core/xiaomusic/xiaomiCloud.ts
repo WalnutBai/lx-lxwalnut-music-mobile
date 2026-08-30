@@ -3,6 +3,7 @@ import { updateSetting } from '@/core/common'
 import { log } from '@/utils/log'
 import CookieManager from '@react-native-cookies/cookies'
 import { rewriteForSpeaker } from './localProxy'
+import { refreshXiaomiCookie } from './xiaomiCookieRefresh'
 
 // 纯手机直连小米云，替代「电脑上跑 xiaomusic 服务器」的方案。
 // 对应 Python 包 miservice 的 MiAccount + MiNAService，
@@ -154,20 +155,12 @@ const ensureToken = async (): Promise<XiaomiToken> => {
  * 统一的小米云请求；data 存在则 POST(form)，否则 GET。
  * baseUrl 默认 MINA_BASE，可覆盖为 userprofile.mina.mi.com 等其他 Mi 域名。
  */
-const miRequest = async (uri: string, data?: Record<string, string>, baseUrl?: string): Promise<any> => {
+const miRequestOnce = async (uri: string, data?: Record<string, string>, baseUrl?: string): Promise<any> => {
   const base = baseUrl ?? MINA_BASE
   log.info('[小米云] 请求开始 method=', data ? 'POST' : 'GET', ' uri=', uri, ' base=', base, ' 已登录=', !!token)
-  let t: XiaomiToken
-  try {
-    t = await ensureToken()
-  } catch (err) {
-    log.error('[小米云] 获取/刷新 token 失败', err)
-    throw err
-  }
+  const t = await ensureToken()
   const cookieObj: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
   if (t.deviceId) cookieObj.deviceId = t.deviceId
-  const cookieStr = cookieString(cookieObj)
-  log.info('[小米云] 发送鉴权 Cookie: raw=', cookieStr, ' deviceId存在=', !!t.deviceId, ' deviceId值=', t.deviceId || '(空)')
   const requestId = 'app_ios_' + getRandom(30)
   const headers: Record<string, string> = {
     'User-Agent': UA,
@@ -176,46 +169,55 @@ const miRequest = async (uri: string, data?: Record<string, string>, baseUrl?: s
   let url = base + uri
   let body: string | undefined
   if (data) {
-    const payload = { ...data, requestId }
-    body = new URLSearchParams(payload).toString()
+    body = new URLSearchParams({ ...data, requestId }).toString()
     headers['Content-Type'] = 'application/x-www-form-urlencoded'
   } else {
     url += (url.includes('?') ? '&' : '?') + 'requestId=' + requestId
   }
+
+  const resp = await fetch(url, { method: data ? 'POST' : 'GET', headers, body })
+  const text = await resp.text()
+  log.info('[小米云] 响应 HTTP 状态=', resp.status, ' uri=', uri)
+  if (!resp.ok) {
+    log.error('[小米云] HTTP 非 200，响应体(前300字符)=', text.slice(0, 300))
+    if (resp.status === 401) {
+      token = null
+      try { await updateSetting({ 'common.xiaomi_service_token': '' }) } catch {}
+      log.warn('[小米云] 401 鉴权失败，准备自动刷新 CK')
+    }
+    throw new Error(`小米云返回 HTTP ${resp.status}`)
+  }
+
+  let json: any
   try {
-    const resp = await fetch(url, { method: data ? 'POST' : 'GET', headers, body })
-    const text = await resp.text()
-    log.info('[小米云] 响应 HTTP 状态=', resp.status, ' uri=', uri)
-    if (!resp.ok) {
-      log.error('[小米云] HTTP 非 200，响应体(前300字符)=', text.slice(0, 300))
-      if (resp.status === 401) {
-        token = null
-        try { await updateSetting({ 'common.xiaomi_service_token': '' }) } catch {}
-        log.warn('[小米云] 401 鉴权失败，已清除本地 serviceToken，请重新登录小米账号')
-      }
-      throw new Error(`小米云返回 HTTP ${resp.status}`)
-    }
-    let json: any
+    json = JSON.parse(text)
+  } catch {
+    throw new Error('小米云返回非预期响应（非 JSON），请查看诊断日志')
+  }
+  log.info('[小米云] 响应 code=', json.code, ' message=', json.message)
+  if (json.code !== 0) throw new Error(json.message || ('code ' + json.code))
+  return json
+}
+
+const miRequest = async (uri: string, data?: Record<string, string>, baseUrl?: string): Promise<any> => {
+  try {
+    return await miRequestOnce(uri, data, baseUrl)
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (message !== '小米云返回 HTTP 401') throw error
+    const refreshed = await refreshXiaomiCookie()
+    if (!refreshed) throw error
+    token = null
+    log.info('[小米云] CK 自动刷新成功，重建 token 后重试原请求 uri=', uri)
     try {
-      json = JSON.parse(text)
-    } catch (e) {
-      log.error('[小米云] 响应非 JSON，无法解析。响应体(前300字符)=', text.slice(0, 300))
-      throw new Error('小米云返回非预期响应（非 JSON），请查看诊断日志')
-    }
-    log.info('[小米云] 响应 code=', json.code, ' message=', json.message)
-    if (json.code !== 0) {
-      if (/auth/i.test(json.message || '')) {
-        token = null
-        try { await updateSetting({ 'common.xiaomi_service_token': '' }) } catch {}
-        log.warn('[小米云] 鉴权过期，已清除本地 serviceToken，请重新登录小米账号')
+      return await miRequestOnce(uri, data, baseUrl)
+    } catch (retryError: unknown) {
+      const retryMessage = retryError instanceof Error ? retryError.message : String(retryError)
+      if (retryMessage === '小米云返回 HTTP 401') {
+        throw new Error('小米云返回 HTTP 401')
       }
-      log.error('[小米云] 业务错误 code=', json.code, ' message=', json.message)
-      throw new Error(json.message || ('code ' + json.code))
+      throw retryError
     }
-    return json
-  } catch (err) {
-    log.error('[小米云] 请求异常 method=', data ? 'POST' : 'GET', ' uri=', uri, err)
-    throw err
   }
 }
 
@@ -367,6 +369,7 @@ export const getHardwareByDid = async (did: string): Promise<string> => {
  */
 export const fetchConversation = async (
   hardware: string,
+  hasRetried = false,
 ): Promise<ConversationRecord[]> => {
   const ts = Date.now()
   const uri = `/device_profile/v2/conversation?source=dialogu&hardware=${encodeURIComponent(hardware)}&timestamp=${ts}&limit=2`
@@ -374,45 +377,59 @@ export const fetchConversation = async (
   const url = USERPROFILE_BASE + uri + '&requestId=' + requestId
 
   try {
-    // Set cookies in system cookie store so OkHttp's CookieJar picks them up.
-    // Do NOT set explicit Cookie header — let OkHttp read from cookie jar.
     const t = await ensureToken()
-    if (t) {
-      const deviceUuid = getDeviceUuid()
-      const cookieParts: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
-      if (deviceUuid) cookieParts.deviceId = deviceUuid
-      for (const [key, value] of Object.entries(cookieParts)) {
-        await CookieManager.set(USERPROFILE_BASE, {
-          name: key,
-          value,
-        }).catch(() => {})
-      }
+    const deviceUuid = getDeviceUuid()
+    const cookieParts: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
+    if (deviceUuid) cookieParts.deviceId = deviceUuid
+    for (const [key, value] of Object.entries(cookieParts)) {
+      await CookieManager.set(USERPROFILE_BASE, { name: key, value }).catch(() => {})
     }
 
     const resp = await fetch(url, { method: 'GET', headers: { 'User-Agent': UA } })
     const text = await resp.text()
     if (!resp.ok) {
       log.warn('[对话API] 请求失败 HTTP', resp.status, 'body=', text.slice(0, 300))
+      if (resp.status === 401) {
+        token = null
+        try { await updateSetting({ 'common.xiaomi_service_token': '' }) } catch {}
+        if (!hasRetried) {
+          const refreshed = await refreshXiaomiCookie()
+          if (refreshed) {
+            log.info('[对话API] CK 自动刷新成功，重试对话请求')
+            return fetchConversation(hardware, true)
+          }
+        }
+        throw new Error('小米云返回 HTTP 401')
+      }
       return []
     }
-    let json: any
+
+    let json: { data?: string | { records?: unknown[] } }
     try {
-      json = JSON.parse(text)
+      json = JSON.parse(text) as { data?: string | { records?: unknown[] } }
     } catch {
       return []
     }
-    const dataStr = json?.data
-    if (!dataStr) return []
-    const data = typeof dataStr === 'string' ? JSON.parse(dataStr) : dataStr
-    const records: any[] = data?.records ?? []
-    return records.map((rec: any) => ({
-      time: rec.time ?? 0,
-      query: rec.query ?? '',
-      answer: rec.answers?.[0]?.tts?.text ?? '',
-      requestId: rec.requestId ?? '',
-    }))
-  } catch (err: any) {
-    log.warn('[对话API] 请求异常:', err?.message ?? err)
+    if (!json.data) return []
+    const data = typeof json.data === 'string'
+      ? JSON.parse(json.data) as { records?: unknown[] }
+      : json.data
+    const records = Array.isArray(data.records) ? data.records : []
+    return records.map((record) => {
+      const rec = record && typeof record === 'object' ? record as Record<string, unknown> : {}
+      const answers = Array.isArray(rec.answers) ? rec.answers : []
+      const firstAnswer = answers[0] && typeof answers[0] === 'object' ? answers[0] as Record<string, unknown> : {}
+      const tts = firstAnswer.tts && typeof firstAnswer.tts === 'object' ? firstAnswer.tts as Record<string, unknown> : {}
+      return {
+        time: typeof rec.time === 'number' ? rec.time : 0,
+        query: typeof rec.query === 'string' ? rec.query : '',
+        answer: typeof tts.text === 'string' ? tts.text : '',
+        requestId: typeof rec.requestId === 'string' ? rec.requestId : '',
+      }
+    })
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === '小米云返回 HTTP 401') throw err
+    log.warn('[对话API] 请求异常:', err instanceof Error ? err.message : String(err))
     return []
   }
 }

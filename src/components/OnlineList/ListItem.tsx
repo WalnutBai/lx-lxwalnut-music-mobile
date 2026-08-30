@@ -95,16 +95,17 @@ export default memo(
     hideMenu?: boolean
   }) => {
     const theme = useTheme()
+    const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
     const isPlaying = playingId === item.id;
     const isSelected = selectedList.includes(item)
-    const isWyLiked = useIsWyLiked(item.meta.songId)
-    const txSongId = (item.meta as any).id
+    const isWyLiked = useIsWyLiked(meta.songId ?? item.id)
+    const txSongId = meta.id
     const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
-    const txSongMid = isNumericId 
-      ? String(txSongId) 
-      : (item.meta as any).songmid || (item.meta as any).strMediaMid || (typeof item.id === 'string' && item.id.startsWith('tx_') ? item.id.slice(3) : item.id)
+    const txSongMid = isNumericId
+      ? String(txSongId)
+      : meta.songmid || meta.strMediaMid || (typeof item.id === 'string' && item.id.startsWith('tx_') ? item.id.slice(3) : item.id)
     const isTxLiked = useIsTxLiked(txSongMid)
-    const isKgLiked = useIsKgLiked((item.meta as any).hash || item.meta.songId)
+    const isKgLiked = useIsKgLiked(meta.hash || meta.songId || item.id)
 
     const moreButtonRef = useRef<TouchableOpacity>(null)
     const handleShowMenu = () => {
@@ -135,7 +136,7 @@ export default memo(
 
     const tagInfo = useQualityTag(item)
     const historySource = (item as LX.Music.MusicInfoOnline & { playHistorySource?: LX.Player.PlayHistorySource }).playHistorySource
-    const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? `·${item.meta.albumName}` : ''}`
+    const singer = `${item.singer}${isShowAlbumName && meta.albumName ? `·${meta.albumName}` : ''}`
 
     return (
       <View
@@ -155,7 +156,7 @@ export default memo(
 
           <View style={showCover ? styles.sn : styles.snIndex}>
             {showCover ? (
-              <Image url={item.meta.picUrl} style={styles.albumArt} />
+              <Image url={meta.picUrl} style={styles.albumArt} />
             ) : isPlaying ? (
               <PlayingIcon />
             ) : (
@@ -172,8 +173,8 @@ export default memo(
             <View style={styles.listItemSingle}>
               {showSource ? <Badge type="tertiary">{item.source.toUpperCase()}</Badge> : null}
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
-              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source === 'wy' && item.meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
-              {item.source === 'wy' && item.meta.originCoverType === 2 ? <Badge type="normal">cover</Badge> : null}
+              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source === 'wy' && meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
+              {item.source === 'wy' && meta.originCoverType === 2 ? <Badge type="normal">cover</Badge> : null}
               {historySource ? <Badge type="normal">{historySource}</Badge> : null}
               <Text
                 style={styles.listItemSingleText}
