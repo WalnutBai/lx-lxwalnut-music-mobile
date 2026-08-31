@@ -641,7 +641,8 @@ export async function getUserInfo(cookie: string): Promise<{
       timeout: 10000,
     })
     if (response.data?.status !== 1 && response.data?.error_code !== 0) {
-      return { success: false, message: response.data?.msg || '获取用户信息失败' }
+      const code = response.data?.error_code
+      throw new Error(response.data?.msg || `酷狗Cookie已过期或无效(${code ?? 'unknown'})`)
     }
     const info = extractAccountInfo(response.data)
     return {
@@ -654,17 +655,6 @@ export async function getUserInfo(cookie: string): Promise<{
       message: '获取成功',
     }
   } catch (error: unknown) {
-    if (cookieName || cookieAvatar) {
-      return {
-        success: true,
-        data: {
-          name: cookieName || `酷狗音乐用户 ${userid}`,
-          avatar: normalizeAccountAvatar(cookieAvatar),
-          userId: userid,
-        },
-        message: '使用登录资料',
-      }
-    }
     return { success: false, message: error instanceof Error ? error.message : '网络错误' }
   }
 }

@@ -29,10 +29,10 @@ export default memo(() => {
 
   return (
     <SubTitle title={t('setting__other_dislike_list')}>
-      <View style={styles.ruleNum}>
-        <Text>{t('setting__other_dislike_list_label', { num: ruleNum })}</Text>
-      </View>
-      <View style={styles.btn}>
+      <View style={styles.row}>
+        <Text style={styles.ruleNum}>
+          {t('setting__other_dislike_list_label', { num: ruleNum })}
+        </Text>
         <Button onPress={handleShow}>{t('setting_other_dislike_list_show_btn')}</Button>
       </View>
       <DislikeEditModal ref={modalRef} onSave={handleSave} />
@@ -41,10 +41,12 @@ export default memo(() => {
 })
 
 const styles = StyleSheet.create({
-  ruleNum: {
-    marginBottom: 5,
-  },
-  btn: {
+  row: {
+    minHeight: 38,
     flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ruleNum: {
+    flex: 1,
   },
 })

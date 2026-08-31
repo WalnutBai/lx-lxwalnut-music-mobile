@@ -2,12 +2,13 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { parseVoiceCommand, type VoiceCommand } from '@/utils/voiceCommandHandler'
 import { toNewMusicInfo } from '@/utils'
+import { fetchConversation, loginWithCookie, getHardwareByDid } from '@/core/xiaomusic/xiaomiCloud'
 import {
-  fetchConversation,
-  loginWithCookie,
-  getHardwareByDid,
-} from '@/core/xiaomusic/xiaomiCloud'
-import { pushMusicToXiaomiSpeaker, stopXiaomiSpeaker, resumeXiaomiSpeaker } from '@/core/xiaomusic/push'
+  markXiaomiExternalInterruption,
+  pushMusicToXiaomiSpeaker,
+  stopXiaomiSpeaker,
+  resumeXiaomiSpeaker,
+} from '@/core/xiaomusic/push'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import musicSdk from '@/utils/musicSdk'
 import settingState from '@/store/setting/state'
@@ -44,7 +45,11 @@ export function removeLogListener(cb: (entry: ServiceLogEntry) => void): void {
   logListeners.delete(cb)
 }
 
-function emitLog(type: ServiceLogEntry['type'], message: string, details?: Record<string, string>): void {
+function emitLog(
+  type: ServiceLogEntry['type'],
+  message: string,
+  details?: Record<string, string>
+): void {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   const entry: ServiceLogEntry = {
@@ -109,8 +114,15 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
     return
   }
 
-  const songLines = list.slice(0, 5).map((item: any, i: number) => `#${i + 1} ${item.name} - ${item.singer}`).join('\n')
-  emitLog('search', `${sourceName} 结果 (共${list.length}条):\n${songLines}`, { platform: source, query, resultCount: String(list.length) })
+  const songLines = list
+    .slice(0, 5)
+    .map((item: any, i: number) => `#${i + 1} ${item.name} - ${item.singer}`)
+    .join('\n')
+  emitLog('search', `${sourceName} 结果 (共${list.length}条):\n${songLines}`, {
+    platform: source,
+    query,
+    resultCount: String(list.length),
+  })
   log.info(`[小爱服务] [LIST] ${sourceName} 结果 (共${list.length}条):`)
   for (let i = 0; i < Math.min(list.length, 5); i++) {
     log.info(`  #${i + 1}: ${list[i].name} - ${list[i].singer} | 平台: ${list[i].source || '?'}`)
@@ -127,11 +139,19 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
       await pushMusicToXiaomiSpeaker(musicInfo)
       playlistService.setDirectSong(musicInfo as LX.Music.MusicInfo)
       const lastUrl = (settingState.setting['common.xiaomusic_last_url'] || '').trim()
-      emitLog('push', `推送成功: ${item.name} - ${item.singer}\nURL: ${lastUrl || '(未记录)'}`, { songName: item.name, singer: item.singer, url: lastUrl, platform: source })
-      log.info(`[小爱服务] [OK] 推送成功: ${item.name}`)
+      emitLog('push', `推送成功: ${item.name} - ${item.singer}\\nURL: ${lastUrl || '(未记录)'}`, {
+        songName: item.name,
+        singer: item.singer,
+        url: lastUrl,
+        platform: source,
+      })
+      log.info(`[小爱服务] [OK] 推送成功: ${item.name}，已同步卡片状态`)
       return
     } catch {
-      emitLog('error', `候选 #${i + 1} ${item.name} 获取URL失败`, { songName: item.name, platform: source })
+      emitLog('error', `候选 #${i + 1} ${item.name} 获取URL失败`, {
+        songName: item.name,
+        platform: source,
+      })
       log.info(`[小爱服务] [SKIP] 跳过 #${i + 1}: ${item.name}（获取URL失败）`)
     }
   }
@@ -188,8 +208,15 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
     log.warn(`[小爱服务] [FAIL] 第 1 首推送失败: ${err?.message}（队列已就绪，可说「第X首」换曲）`)
   }
 
-  const songLines = songs.slice(0, 10).map((m, i) => `#${i + 1} ${m.name} - ${m.singer}`).join('\n')
-  emitLog('push', `${sourceName} 搜索结果已加入队列 (共${songs.length}条):\n${songLines}`, { platform: source, query, resultCount: String(songs.length) })
+  const songLines = songs
+    .slice(0, 10)
+    .map((m, i) => `#${i + 1} ${m.name} - ${m.singer}`)
+    .join('\n')
+  emitLog('push', `${sourceName} 搜索结果已加入队列 (共${songs.length}条):\n${songLines}`, {
+    platform: source,
+    query,
+    resultCount: String(songs.length),
+  })
   log.info(`[小爱服务] [LIST] ${sourceName} 搜索结果队列 (共${songs.length}条):`)
   for (let i = 0; i < songs.length; i++) {
     log.info(`  #${i + 1}: ${songs[i].name} - ${songs[i].singer}`)
@@ -269,16 +296,20 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
     return
   }
 
-  const candidates = playlists.filter(p => p.name && (p.name.includes(query) || query.includes(p.name)))
+  const candidates = playlists.filter(
+    (p) => p.name && (p.name.includes(query) || query.includes(p.name))
+  )
   if (!candidates.length) {
     emitLog('error', `未找到匹配的${sourceName}歌单: ${query}`)
     log.info(`[小爱服务] [FAIL] 未找到匹配的${sourceName}歌单: ${query}`)
     return
   }
 
-  const exactMatch = candidates.find(p => p.name === query)
+  const exactMatch = candidates.find((p) => p.name === query)
   const match = exactMatch ?? candidates.sort((a, b) => b.name.length - a.name.length)[0]
-  log.info(`[小爱服务] [LIST] 匹配歌单: ${match.name} (ID: ${match.id || match.dissid}) (歌曲数: ${match.songCount || 0})`)
+  log.info(
+    `[小爱服务] [LIST] 匹配歌单: ${match.name} (ID: ${match.id || match.dissid}) (歌曲数: ${match.songCount || 0})`
+  )
   const detailId = match.id || match.dissid || match.listid
   if (!detailId) {
     emitLog('error', `歌单${match.name}缺少ID`)
@@ -377,10 +408,10 @@ async function handleLocalListPlay(listName: string): Promise<void> {
   const allLists = [
     { id: 'default', name: listState.defaultList.name },
     { id: 'love', name: listState.loveList.name },
-    ...listState.userList.map(l => ({ id: l.id, name: l.name })),
+    ...listState.userList.map((l) => ({ id: l.id, name: l.name })),
   ]
 
-  const match = allLists.find(l => l.name.includes(listName) || listName.includes(l.name))
+  const match = allLists.find((l) => l.name.includes(listName) || listName.includes(l.name))
   if (!match) {
     log.info(`[小爱服务] [FAIL] 未找到本地列表: ${listName}`)
     toast(`未找到本地列表: ${listName}`)
@@ -409,13 +440,21 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
     case 'play':
     case 'play_online': {
       const label = cmd.type === 'play' ? '点歌' : '在线点歌'
-      emitLog('cmd', `${label}: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`, details)
+      emitLog(
+        'cmd',
+        `${label}: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`,
+        details
+      )
       await searchAndPush(cmd.query, cmd.platform)
       break
     }
 
     case 'search_song':
-      emitLog('cmd', `搜索歌曲: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`, details)
+      emitLog(
+        'cmd',
+        `搜索歌曲: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`,
+        details
+      )
       await handleSearchSong(cmd.query, cmd.platform)
       break
 
@@ -430,12 +469,20 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       break
 
     case 'playlist_search':
-      emitLog('cmd', `搜索歌单: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`, details)
+      emitLog(
+        'cmd',
+        `搜索歌单: ${cmd.query}${cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''}`,
+        details
+      )
       await handlePlaylistSearch(cmd.query, cmd.platform)
       break
 
     case 'online_playlist_play':
-      emitLog('cmd', `平台歌单: ${cmd.query} [${SOURCE_NAMES[cmd.platform] || cmd.platform}]`, details)
+      emitLog(
+        'cmd',
+        `平台歌单: ${cmd.query} [${SOURCE_NAMES[cmd.platform] || cmd.platform}]`,
+        details
+      )
       await handleOnlinePlaylistPlay(cmd.query, cmd.platform)
       break
 
@@ -533,7 +580,6 @@ async function pollOnce(): Promise<void> {
 
       latestRecordTime = Math.max(latestRecordTime, rec.time)
       settingActions.updateSetting({ 'common.xiaomusic_last_time': latestRecordTime })
-      emitLog('cmd', `[命令] ${rec.query}`)
 
       const cmd = parseVoiceCommand(rec.query)
 
@@ -556,6 +602,7 @@ async function pollOnce(): Promise<void> {
       }
 
       if (cmd.type !== 'unknown') {
+        emitLog('cmd', `[命令] ${rec.query}`)
         isProcessingCommand = true
         try {
           await handleCommand(cmd)
@@ -563,6 +610,15 @@ async function pollOnce(): Promise<void> {
           isProcessingCommand = false
         }
       } else {
+        const interrupted = markXiaomiExternalInterruption()
+        if (interrupted) {
+          playlistService.pauseAdvanceTimer()
+          emitLog('info', `外部操作打断播放，已冻结 ${interrupted.position.toFixed(2)} 秒`, {
+            position: interrupted.position.toFixed(2),
+            duration: interrupted.duration.toFixed(2),
+          })
+          log.info('[小爱服务] [INTERRUPT] 外部命令已冻结断点与自动连播计时器')
+        }
         emitLog('info', `[非命令] ${rec.query}`)
       }
     }
@@ -711,9 +767,15 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 const WHITELIST_TYPES = new Set<VoiceCommandType>([
-  'play', 'play_online', 'search_song',
-  'playlist_search', 'playlist_play', 'play_index',
-  'online_playlist_play', 'daily_recommend', 'guess_recommend',
+  'play',
+  'play_online',
+  'search_song',
+  'playlist_search',
+  'playlist_play',
+  'play_index',
+  'online_playlist_play',
+  'daily_recommend',
+  'guess_recommend',
 ])
 
 export async function executeTextCommand(text: string): Promise<TextCommandResult> {
@@ -727,7 +789,10 @@ export async function executeTextCommand(text: string): Promise<TextCommandResul
     platform: cmd.platform,
   }
   if (cmd.type === 'unknown') {
-    emitLog('warn', `仅支持命令：点歌、下一首、暂停、上一首、继续播放、第X首、在线搜索歌单、听QQ/听网易/听酷狗每日推荐、QQ歌单/网易歌单/酷狗歌单、播放本地列表/播放本地歌单`)
+    emitLog(
+      'warn',
+      `仅支持命令：点歌、下一首、暂停、上一首、继续播放、第X首、在线搜索歌单、听QQ/听网易/听酷狗每日推荐、QQ歌单/网易歌单/酷狗歌单、播放本地列表/播放本地歌单`
+    )
     return result
   }
 

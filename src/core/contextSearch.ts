@@ -74,9 +74,9 @@ const SETTING_GROUPS = [
   },
   {
     groupId: 'play',
-    title: '播放设置',
-    subtitle: '播放、平台、音源与声音效果',
-    keywords: '播放 音质 音源 平台 均衡器 声音 失败策略',
+    title: '播放与歌词',
+    subtitle: '播放、音源、声音效果与桌面歌词',
+    keywords: '播放 音质 音源 平台 均衡器 声音 失败策略 桌面歌词 歌词',
   },
   {
     groupId: 'content',
@@ -85,10 +85,10 @@ const SETTING_GROUPS = [
     keywords: '搜索 歌单 列表 收藏 标签 排序',
   },
   {
-    groupId: 'lyric_theme',
-    title: '歌词与主题',
-    subtitle: '歌词显示、桌面歌词与界面外观',
-    keywords: '歌词 主题 背景 图片 透明度 颜色 字体',
+    groupId: 'theme',
+    title: '主题设置',
+    subtitle: '主题、背景与界面外观',
+    keywords: '主题 背景 图片 透明度 颜色 字体 外观',
   },
   {
     groupId: 'download',
@@ -117,7 +117,8 @@ const SETTING_GROUPS = [
 ] as const
 
 const getSettingGroupId = (key: string) => {
-  if (key.includes('lyric') || key.includes('theme')) return 'lyric_theme'
+  if (key.includes('desktop') || key.includes('lyric')) return 'play'
+  if (key.includes('theme')) return 'theme'
   if (key.includes('download')) return 'download'
   if (key.includes('sync') || key.includes('backup')) return 'data'
   if (key.includes('version') || key.includes('about')) return 'about'
@@ -147,7 +148,7 @@ export const getSearchPlaceholder = (scope: ContextSearchScope) => {
     case 'mylist':
       return '搜索歌单内的歌曲'
     case 'local':
-      return '搜索本地歌曲、文件夹、专辑、歌手'
+      return '搜索本地歌曲信息'
     case 'webdav':
       return '搜索 WebDAV 歌曲'
     case 'onedrive':

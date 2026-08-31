@@ -22,7 +22,7 @@ export default memo(() => {
   const [logLines, setLogLines] = useState<string[]>([])
   const [isTruncated, setIsTruncated] = useState(false)
   const isUnmountedRef = useRef(true)
-  
+
   // 改用响应式读取，确保恢复/外部修改设置后界面能实时刷新
   // （原 useState(settingState.setting[...]) 仅在挂载时快照一次，会导致显示值与实际值不一致）
   const isEnableLog = useSettingValue('common.isEnableLog')
@@ -50,7 +50,7 @@ export default memo(() => {
       if (isUnmountedRef.current) return
       const logArr = log.split(/^----lx log----\n|\n----lx log----\n|\n----lx log----$/)
       logArr.reverse()
-      const filtered = logArr.filter(line => line.trim())
+      const filtered = logArr.filter((line) => line.trim())
       if (filtered.length > maxLogLines) {
         setIsTruncated(true)
         setLogLines(filtered.slice(0, maxLogLines))
@@ -62,7 +62,11 @@ export default memo(() => {
   }
 
   const renderLogItem = (item: string, index: number) => (
-    <RNText key={index} selectable={true} style={{ fontSize: 13, lineHeight: 18, paddingVertical: 4 }}>
+    <RNText
+      key={index}
+      selectable={true}
+      style={{ fontSize: 13, lineHeight: 18, paddingVertical: 4 }}
+    >
       {item}
     </RNText>
   )
@@ -142,23 +146,26 @@ export default memo(() => {
             onChange={handleSetEnableUserApiLog}
             disabled={!isEnableLog}
           />
-           <CheckBoxItem
+          <CheckBoxItem
             check={isEnableWebDAVLog}
             label={t('setting_other_log_webdav_log')}
             onChange={handleSetEnableWebDAVLog}
             disabled={!isEnableLog}
           />
         </View>
-        <View style={{ marginLeft: -25 }}>
-          <InputItem
-            label={t('setting_other_log_max_lines')}
-            value={String(maxLogLines)}
-            onChanged={handleMaxLogLinesChange}
-            keyboardType="number-pad"
-          />
-        </View>
-        <View style={styles.btn}>
-          <Button onPress={openLogModal}>{t('setting_other_log_btn_show')}</Button>
+        <View style={styles.logLimitRow}>
+          <View style={styles.logLimitInput}>
+            <InputItem
+              label={t('setting_other_log_max_lines')}
+              value={String(maxLogLines)}
+              onChanged={handleMaxLogLinesChange}
+              keyboardType="number-pad"
+              style={styles.compactInput}
+            />
+          </View>
+          <View style={styles.logButton}>
+            <Button onPress={openLogModal}>{t('setting_other_log_btn_show')}</Button>
+          </View>
         </View>
       </SubTitle>
       <LogConfirmAlert
@@ -196,8 +203,19 @@ const styles = createStyle({
     paddingBottom: 15,
     marginLeft: -25,
   },
-  btn: {
+  logLimitRow: {
+    marginLeft: -25,
     flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  logLimitInput: {
+    flex: 1,
+  },
+  compactInput: {
+    maxWidth: 150,
+  },
+  logButton: {
+    marginBottom: 15,
   },
   renameContent: {
     flexGrow: 1,

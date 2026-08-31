@@ -134,7 +134,7 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
   if (/^(暂停|停止)$/.test(text)) return { type: 'stop', query: '', raw, platform: platform || undefined }
 
   // 继续 / 恢复 / 播放
-  if (/^(继续|恢复|播放)$/.test(text)) return { type: 'resume', query: '', raw, platform: platform || undefined }
+  if (/^(继续|恢复|播放|继续播放|恢复播放)$/.test(text)) return { type: 'resume', query: '', raw, platform: platform || undefined }
 
   // ── 播放本地列表 / 播放本地歌单 + 名称 ──
   const localListMatch = text.match(/^播放本地(?:列表|歌单)(.+)$/)

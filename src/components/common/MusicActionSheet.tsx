@@ -1,9 +1,12 @@
 import { memo } from 'react'
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import { useBgPic } from '@/store/common/hook'
 import { createStyle } from '@/utils/tools'
 import { Icon } from './Icon'
 import { SvgIcon } from './SvgIcon'
+import { defaultHeaders } from './Image'
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
 import type { Menus } from './Menu'
@@ -50,6 +53,7 @@ const ACTION_ICONS: Record<string, string> = {
   fetchPicFromOnline: 'album',
 }
 const ACTION_SVG_ICONS: Record<string, string> = {
+  pushToXiaomi: 'speaker',
   playLater: 'action-play-later',
   toggleSource: 'platform-switch',
   editMetadata: 'action-edit-metadata',
@@ -76,6 +80,18 @@ const MusicActionSheet = <M extends Menus>({
   onHide,
 }: Props<M>) => {
   const theme = useTheme()
+  const dynamicPic = useBgPic()
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const pic = customBgPicPath || dynamicPic
+  const picOpacity = useSettingValue('theme.picOpacity')
+  const blur = useSettingValue('theme.blur')
+  const themeBg = theme['bg-image'] || theme['bg-image-landscape']
+  const bgSource = pic
+    ? { uri: pic, headers: defaultHeaders }
+    : typeof themeBg === 'string' && themeBg
+      ? { uri: themeBg, headers: defaultHeaders }
+      : undefined
+  const hasBg = Boolean(bgSource)
   const contentHeight = 36 + menus.length * 52
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 106)
   const listScrollStyle =
@@ -84,8 +100,25 @@ const MusicActionSheet = <M extends Menus>({
       : undefined
 
   return (
-    <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
-      <View style={styles.handle} />
+    <View
+      style={[styles.container, { backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] }]}
+    >
+      {hasBg && bgSource ? (
+        <ImageBackground
+          style={styles.background}
+          source={bgSource}
+          resizeMode="cover"
+          blurRadius={pic ? blur : undefined}
+        >
+          <View
+            style={[
+              styles.backgroundOverlay,
+              { backgroundColor: theme['c-content-background'], opacity: picOpacity / 100 },
+            ]}
+          />
+        </ImageBackground>
+      ) : null}
+      <View style={styles.content}>
       <View style={styles.header}>
         <MusicActionSheetHeader musicInfo={musicInfo} info={info} />
         <TouchableOpacity
@@ -141,7 +174,8 @@ const MusicActionSheet = <M extends Menus>({
             <Icon name="chevron-right" size={14} color={theme['c-font-label']} />
           </TouchableOpacity>
         ))}
-      </ScrollView>
+        </ScrollView>
+      </View>
     </View>
   )
 }
@@ -153,6 +187,9 @@ const styles = createStyle({
     overflow: 'hidden',
     elevation: 8,
   },
+  background: { ...StyleSheet.absoluteFillObject },
+  backgroundOverlay: { ...StyleSheet.absoluteFillObject },
+  content: { flex: 1 },
   handle: {
     alignSelf: 'center',
     width: 38,

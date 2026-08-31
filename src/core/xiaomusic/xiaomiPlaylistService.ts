@@ -1,4 +1,8 @@
-import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
+import {
+  getXiaomiPlaybackProgress,
+  pushMusicToXiaomiSpeaker,
+  seekXiaomiSpeaker,
+} from '@/core/xiaomusic/push'
 import { acquireXiaoaiWakelock, releaseXiaoaiWakelock } from '@/utils/nativeModules/utils'
 import { log } from '@/utils/log'
 import settingState from '@/store/setting/state'
@@ -84,12 +88,14 @@ export function addUpdateListener(fn: UpdateListener) {
 }
 
 export function removeUpdateListener(fn: UpdateListener) {
-  _updateListeners = _updateListeners.filter(l => l !== fn)
+  _updateListeners = _updateListeners.filter((l) => l !== fn)
 }
 
 function notifyUpdate() {
   for (const fn of _updateListeners) {
-    try { fn() } catch {}
+    try {
+      fn()
+    } catch {}
   }
 }
 
@@ -108,7 +114,12 @@ function toSongItem(music: LX.Music.MusicInfo): SongItem {
 function decodeHtmlEntities(s: string): string {
   if (!s) return s
   const NAMED: Record<string, string> = {
-    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' ',
   }
   return s
     .replace(/&([a-zA-Z]+);/g, (m, name) => {
@@ -119,7 +130,9 @@ function decodeHtmlEntities(s: string): string {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, code) => String.fromCodePoint(parseInt(code, 16)))
 }
 
-export function getPlayMode(): PlayMode { return currentPlayMode }
+export function getPlayMode(): PlayMode {
+  return currentPlayMode
+}
 
 export function cyclePlayMode(): PlayMode {
   const modes: PlayMode[] = ['listLoop', 'singleLoop', 'random']
@@ -167,7 +180,11 @@ export function setDirectSong(music: LX.Music.MusicInfo) {
   lastDirectSong = toSongItem(music)
   log.info(`[歌单服务] setDirectSong: ${music.name}`)
   const sec = parseInterval((music as any).interval)
-  if (settingState.setting['common.xiaomi_auto_advance'] !== false && playlist.length > 0 && sec > 0) {
+  if (
+    settingState.setting['common.xiaomi_auto_advance'] !== false &&
+    playlist.length > 0 &&
+    sec > 0
+  ) {
     scheduleNextAfter(sec)
     log.info(`[歌单服务] 点歌重置连播定时: ${sec}s (${formatMMSS(sec)}) 后自动切回歌单下一首`)
   }
@@ -184,15 +201,33 @@ function durationText(interval: any): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-export function getDisplaySong(): { name: string; singer: string; source: string; pic?: string; duration?: string } | null {
+export function getDisplaySong(): {
+  name: string
+  singer: string
+  source: string
+  pic?: string
+  duration?: string
+} | null {
   if (lastDirectSong) {
     const m = lastDirectSong.musicInfo as any
-    return { name: lastDirectSong.name, singer: lastDirectSong.singer, source: lastDirectSong.source, pic: m.meta?.picUrl || m.img || '', duration: durationText(m.interval) }
+    return {
+      name: lastDirectSong.name,
+      singer: lastDirectSong.singer,
+      source: lastDirectSong.source,
+      pic: m.meta?.picUrl || m.img || '',
+      duration: durationText(m.interval),
+    }
   }
   const cur = getCurrent()
   if (cur) {
     const m = cur.song.musicInfo as any
-    return { name: cur.song.name, singer: cur.song.singer, source: cur.song.source, pic: m.meta?.picUrl || m.img || '', duration: durationText(m.interval) }
+    return {
+      name: cur.song.name,
+      singer: cur.song.singer,
+      source: cur.song.source,
+      pic: m.meta?.picUrl || m.img || '',
+      duration: durationText(m.interval),
+    }
   }
   return null
 }
@@ -214,11 +249,16 @@ function buildRandomOrder(pinIndex: number): number[] {
   const idxs = Array.from({ length: n }, (_, i) => i)
   for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
-    const t = idxs[i]; idxs[i] = idxs[j]; idxs[j] = t
+    const t = idxs[i]
+    idxs[i] = idxs[j]
+    idxs[j] = t
   }
   if (pinIndex >= 0 && pinIndex < n) {
     const p = idxs.indexOf(pinIndex)
-    if (p > 0) { idxs.splice(p, 1); idxs.unshift(pinIndex) }
+    if (p > 0) {
+      idxs.splice(p, 1)
+      idxs.unshift(pinIndex)
+    }
   }
   return idxs
 }
@@ -246,7 +286,9 @@ async function pushSong(index: number) {
   const sec = parseInterval(rawInterval)
   log.info(`[歌单服务] 推送第 ${index + 1}/${playlist.length} 首: ${item.source} - ${item.name}`)
   // 诊断日志：确认能否正确读出当前歌曲时长（决定自动连播定时器是否启动）
-  log.info(`[歌单服务] 当前歌曲时长解析: raw=${JSON.stringify(rawInterval)} → ${sec}s (${formatMMSS(sec)})`)
+  log.info(
+    `[歌单服务] 当前歌曲时长解析: raw=${JSON.stringify(rawInterval)} → ${sec}s (${formatMMSS(sec)})`
+  )
   await pushMusicToXiaomiSpeaker(item.musicInfo)
 
   // 自动连播：用已知歌曲时长起定时器（对齐原项目 set_next_music_timeout）
@@ -271,7 +313,11 @@ function isBilibili(music: LX.Music.MusicInfo): boolean {
   return typeof id === 'string' && id.startsWith('bilibili_')
 }
 
-export async function pushPlaylist(list: LX.Music.MusicInfo[], name = '', startIndex = 0): Promise<string> {
+export async function pushPlaylist(
+  list: LX.Music.MusicInfo[],
+  name = '',
+  startIndex = 0
+): Promise<string> {
   if (!list.length) throw new Error('歌单为空')
   const items = list.map(toSongItem)
   // 过滤哔哩哔哩：音箱无法解码其 DASH .m4s 分片，推送必失败，直接从队列剔除。
@@ -295,7 +341,9 @@ export async function pushPlaylist(list: LX.Music.MusicInfo[], name = '', startI
   listName = decodedName
   currentIndex = -1
   ensureRandomOrder() // 重建洗牌序列（当前位置=-1，从第一首开始）
-  log.info(`[歌单服务] 推送歌单: ${decodedName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩) 起始: ${startIndex + 1}`)
+  log.info(
+    `[歌单服务] 推送歌单: ${decodedName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩) 起始: ${startIndex + 1}`
+  )
 
   // 重映射起始索引：用户点的那首若是哔哩哔哩（已被过滤），顺移到其后第一首可播歌曲。
   let startFiltered = origToFiltered[startIndex] ?? -1
@@ -305,7 +353,7 @@ export async function pushPlaylist(list: LX.Music.MusicInfo[], name = '', startI
   }
 
   for (let i = startFiltered; i < playlist.length; i++) {
-    if (i > startFiltered) await new Promise(r => setTimeout(r, 300))
+    if (i > startFiltered) await new Promise((r) => setTimeout(r, 300))
     try {
       await pushSong(i)
       return decodedName
@@ -314,7 +362,7 @@ export async function pushPlaylist(list: LX.Music.MusicInfo[], name = '', startI
     }
   }
   for (let i = 0; i < startFiltered; i++) {
-    await new Promise(r => setTimeout(r, 300))
+    await new Promise((r) => setTimeout(r, 300))
     try {
       await pushSong(i)
       return decodedName
@@ -433,7 +481,9 @@ function scheduleNextAfter(sec: number) {
     advanceTimerTarget = null
     void autoAdvance()
   }, delayMs)
-  log.info(`[歌单服务] 已排程下一首：曲目 ${sec}s + 缓冲 ${buffer}s = ${formatMMSS(sec + buffer)} 后，预计 ${hh}:${mm}:${ss} 自动连播`)
+  log.info(
+    `[歌单服务] 已排程下一首：曲目 ${sec}s + 缓冲 ${buffer}s = ${formatMMSS(sec + buffer)} 后，预计 ${hh}:${mm}:${ss} 自动连播`
+  )
 }
 
 /** 定时器到点：自动连播下一首；失败则短暂延迟后重试，避免死链卡死。 */
@@ -464,21 +514,31 @@ export function pauseAdvanceTimer(): void {
   log.info('[歌单服务] ⏸️ 暂停连播定时 — 定时器已完全清除')
 }
 
-/**
- * 恢复自动连播定时器：按当前歌曲全长从头排程（不保留暂停时的剩余时间）。
- */
+/** 按当前真实进度恢复自动连播定时器。 */
 export function resumeAdvanceTimer() {
-  if (settingState.setting['common.xiaomi_auto_advance'] === false || !playlist.length || currentIndex < 0) {
+  if (
+    settingState.setting['common.xiaomi_auto_advance'] === false ||
+    !playlist.length ||
+    currentIndex < 0
+  ) {
     log.info('[歌单服务] ▶️ 恢复连播定时 — 跳过（自动连播已关闭或无歌单）')
     return
   }
-  const sec = parseInterval((playlist[currentIndex].musicInfo as any).interval)
-  if (sec > 0) {
-    scheduleNextAfter(sec)
-    log.info(`[歌单服务] ▶️ 恢复连播定时 — 按当前歌曲全长 ${sec}s (${formatMMSS(sec)}) 排程`)
-  } else {
-    log.info('[歌单服务] ▶️ 恢复连播定时 — 无法解析歌曲时长，跳过')
+  const musicInfo = playlist[currentIndex].musicInfo
+  const duration = parseInterval('interval' in musicInfo ? musicInfo.interval : undefined)
+  const remaining = Math.max(0.5, duration - getXiaomiPlaybackProgress().position)
+  if (duration > 0) {
+    scheduleNextAfter(remaining)
+    log.info(`[歌单服务] ▶️ 恢复连播定时 — 剩余 ${remaining}s 后切歌`)
   }
+}
+
+export async function seekCurrent(position: number): Promise<void> {
+  const wasPlaying = getXiaomiPlaybackProgress().isPlaying
+  await seekXiaomiSpeaker(position)
+  clearAdvanceTimer()
+  if (wasPlaying) resumeAdvanceTimer()
+  notifyUpdate()
 }
 
 /** 获取当前活跃歌单的歌曲列表。 */
@@ -503,7 +563,7 @@ export function getSongsFromCurrent(): SongItem[] {
  */
 export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') {
   if (!list.length) throw new Error('歌单为空')
-  const filtered = list.map(toSongItem).filter(item => !isBilibili(item.musicInfo))
+  const filtered = list.map(toSongItem).filter((item) => !isBilibili(item.musicInfo))
   if (!filtered.length) {
     log.warn('[歌单服务] ✋ 歌单全部为哔哩哔哩，无可加载歌曲')
     playlist = []
@@ -522,5 +582,7 @@ export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') 
   ensureRandomOrder()
   notifyUpdate()
   const filteredCount = list.length - filtered.length
-  log.info(`[歌单服务] 静默加载歌单: ${listName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩)`)
+  log.info(
+    `[歌单服务] 静默加载歌单: ${listName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩)`
+  )
 }

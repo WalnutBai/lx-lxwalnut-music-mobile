@@ -23,6 +23,7 @@ import * as networkLyric from '@/core/networkLyric'
 import { searchLog } from '@/utils/searchLog'
 import { playerLog } from '@/utils/playerLog'
 import { fixCorruptedSourceFields } from '@/config/migrate'
+import { initPlatformAccounts } from '@/core/platformAccount'
 
 let isFirstPush = true
 const handlePushedHomeScreen = async () => {
@@ -38,8 +39,8 @@ const handlePushedHomeScreen = async () => {
   }
 
   setTimeout(() => {
-    void initSync(settingState.setting);
-    bootLog('Sync service started with a delay.');
+    void initSync(settingState.setting)
+    bootLog('Sync service started with a delay.')
   }, 3000)
   if (settingState.setting['version.autoCheckUpdate']) {
     void loadCustomVersion().then(() => checkUpdate(false))
@@ -77,11 +78,13 @@ export default async () => {
   if (setting['player.isEnableSlideSwitchSong']) {
     updateSetting({ 'player.isEnableSlideSwitchSong': false })
   }
-  
+
   global.lx.isEnableLog = setting['common.isEnableLog'] ?? true
   global.lx.isEnableSyncLog = setting['common.isEnableSyncLog'] ?? false
   global.lx.isEnableUserApiLog = setting['common.isEnableUserApiLog'] ?? false
   bootLog('Log state restored.')
+  void initPlatformAccounts()
+  bootLog('Platform account status check started.')
 
   // 设置加载后，同步更新导航与原生 Activity 方向
   const { Navigation } = require('react-native-navigation')
@@ -93,18 +96,13 @@ export default async () => {
       orientation: ['portrait', 'landscape'],
     },
   })
-  
+
   searchLog.init()
   bootLog('Search Log inited.')
   playerLog.init()
   bootLog('Player Log inited.')
 
-  await Promise.all([
-    initTheme(setting),
-    initI18n(setting),
-    initUserApi(setting),
-    initUiMode(),
-  ])
+  await Promise.all([initTheme(setting), initI18n(setting), initUserApi(setting), initUiMode()])
   bootLog('Theme, I18n, UserApi inited.')
 
   setApiSource(setting['common.apiSource'])
@@ -123,7 +121,9 @@ export default async () => {
 
   // 恢复小爱音箱歌单播放模式（必须在 setting 加载完成后执行）
   const playlistService = require('@/core/xiaomusic/xiaomiPlaylistService')
-  try { playlistService.initPlayMode() } catch {}
+  try {
+    playlistService.initPlayMode()
+  } catch {}
 
   // 小爱语音点歌服务 + 前台保活
   if (setting['common.xiaoai_enabled'] || setting['common.xiaomi_keep_alive']) {
@@ -131,14 +131,18 @@ export default async () => {
     // 语音点歌轮询延迟启动，确保网络和登录模块就绪
     if (setting['common.xiaoai_enabled']) {
       setTimeout(() => {
-        try { xiaoaiModule.startPolling() } catch {}
+        try {
+          xiaoaiModule.startPolling()
+        } catch {}
       }, 5000)
     }
     // 前台保活（通知栏常驻）：用户曾开启过则必须随 App 启动重新拉起。
     // 否则锁屏后系统回收进程，语音点歌轮询（每 3s）被挂起，导致锁屏完全无法与小爱音响交互。
     if (setting['common.xiaomi_keep_alive']) {
       setTimeout(() => {
-        try { void xiaoaiModule.setKeepAlive(true) } catch {}
+        try {
+          void xiaoaiModule.setKeepAlive(true)
+        } catch {}
       }, 3000)
     }
   }

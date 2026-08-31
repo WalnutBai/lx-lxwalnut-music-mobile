@@ -305,12 +305,6 @@ declare global {
       'download.qualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
 
       /**
-       * 启动软件时是否恢复上次播放进度
-       */
-      'player.isCoverCircular': boolean
-      'player.isSavePlayTime': boolean
-
-      /**
        * 是否启用上滑播放栏显示播放列表
        */
       'player.isSwipeToShowPlaylist': boolean
@@ -603,10 +597,6 @@ declare global {
        */
       'list.isShowAlbumName': boolean
 
-      /**
-       * 是否显示歌曲时长
-       */
-      'list.isShowInterval': boolean
       'list.isShowCover': boolean
 
       /**
@@ -680,7 +670,6 @@ declare global {
        * 是否启用同步
        */
       'sync.enable': boolean
-      'sync.webdav.enable': boolean
       'sync.webdav.syncLists': boolean
       'sync.webdav.syncPlayStats': boolean
       'sync.webdav.syncDownloadTasks': boolean

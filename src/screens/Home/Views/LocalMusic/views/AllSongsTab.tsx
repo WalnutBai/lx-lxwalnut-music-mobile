@@ -26,6 +26,7 @@ import type { LocalSong } from '../types'
 import playerState from '@/store/player/state'
 import type { MutableRefObject } from 'react'
 import { addTempPlayList } from '@/core/player/tempPlayList'
+import { useHorizontalMode } from '@/utils/hooks'
 
 export default ({
   songs,
@@ -58,6 +59,8 @@ export default ({
   const theme = useTheme()
   const t = useI18n()
   const playMusicInfo = usePlayMusicInfo()
+  const isHorizontalMode = useHorizontalMode()
+  const columnCount = isHorizontalMode ? 2 : 1
   const [manage, setManage] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   // 单曲更多菜单
@@ -234,11 +237,14 @@ export default ({
   )
 
   // 滚动到正在播放的歌曲
-  const scrollToMusic = useCallback((musicId: string) => {
-    const index = filteredSongs.findIndex((s) => s.id === musicId)
-    if (index < 0) return
-    flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 })
-  }, [filteredSongs])
+  const scrollToMusic = useCallback(
+    (musicId: string) => {
+      const index = filteredSongs.findIndex((s) => s.id === musicId)
+      if (index < 0) return
+      flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 })
+    },
+    [filteredSongs]
+  )
 
   // 挂载时检查是否有待跳转的歌曲ID（从其他Tab切换过来时触发）
   useEffect(() => {
@@ -253,7 +259,8 @@ export default ({
   useEffect(() => {
     const handleJumpPosition = () => {
       const rawMusicInfo = playerState.playMusicInfo.musicInfo
-      const musicInfo = rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
+      const musicInfo =
+        rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
       if (!musicInfo) return
       // 延迟一帧确保列表已渲染
       requestAnimationFrame(() => scrollToMusic(musicInfo.id))
@@ -273,6 +280,7 @@ export default ({
         checked={selected.has(item.id)}
         showIndex={showIndex}
         index={index}
+        width={isHorizontalMode ? '50%' : '100%'}
         onPress={() => {
           if (manage) toggleSelect(item.id)
           else handlePlay(index)
@@ -282,7 +290,17 @@ export default ({
         onShowMenu={(position) => handleShowMenu(item, position)}
       />
     ),
-    [manage, selected, toggleSelect, handlePlay, handleLongPress, playMusicInfo, showIndex, handleShowMenu]
+    [
+      manage,
+      selected,
+      toggleSelect,
+      handlePlay,
+      handleLongPress,
+      playMusicInfo,
+      showIndex,
+      handleShowMenu,
+      isHorizontalMode,
+    ]
   )
 
   const header = useMemo(
@@ -316,7 +334,16 @@ export default ({
           </Button>
         </View>
       ) : null,
-    [manage, allSelected, selected.size, theme, t, handleSelectAll, handleOpenBatchEdit, handleRemove]
+    [
+      manage,
+      allSelected,
+      selected.size,
+      theme,
+      t,
+      handleSelectAll,
+      handleOpenBatchEdit,
+      handleRemove,
+    ]
   )
 
   const emptyComponent = useMemo(
@@ -335,15 +362,21 @@ export default ({
       {/* 管理模式：顶部批量操作工具栏（搜索框已常驻在顶部 Tab 栏区域，此处不再渲染） */}
       {header}
       <FlatList
+        key={`local_songs_${columnCount}`}
         ref={flatListRef}
         data={filteredSongs}
         keyExtractor={(song) => song.id}
         renderItem={renderItem}
+        numColumns={columnCount}
         maxToRenderPerBatch={4}
         windowSize={8}
         removeClippedSubviews={true}
         initialNumToRender={12}
-        getItemLayout={getItemLayout}
+        getItemLayout={(_, index) => ({
+          length: ITEM_HEIGHT,
+          offset: ITEM_HEIGHT * Math.floor(index / columnCount),
+          index,
+        })}
         style={{ flex: 1 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={emptyComponent}
@@ -364,7 +397,9 @@ export default ({
       {/* 批量编辑弹窗 */}
       <Modal ref={batchModalRef} animationType="fade" transparent bgColor="rgba(0,0,0,0.5)">
         <View style={styles.batchModalWrap}>
-          <View style={{ ...styles.batchModalCard, backgroundColor: theme['c-content-background'] }}>
+          <View
+            style={{ ...styles.batchModalCard, backgroundColor: theme['c-content-background'] }}
+          >
             <Text size={15} color={theme['c-font']} style={styles.batchModalTitle}>
               {t('local_music_batch_edit_title')}
             </Text>
@@ -393,7 +428,10 @@ export default ({
               }}
             />
             <View style={styles.batchModalBtns}>
-              <Button style={styles.batchModalBtn} onPress={() => batchModalRef.current?.setVisible(false)}>
+              <Button
+                style={styles.batchModalBtn}
+                onPress={() => batchModalRef.current?.setVisible(false)}
+              >
                 <Text color={theme['c-font']}>{t('cancel')}</Text>
               </Button>
               <Button style={styles.batchModalBtn} onPress={() => void handleBatchConfirm()}>

@@ -4,15 +4,36 @@ declare namespace LX {
       type: 'playListPart_v2'
       data: LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull
     }
+    interface BackupSelection {
+      lists: boolean
+      playStats: boolean
+      downloadTasks: boolean
+      settings: boolean
+      cookies: boolean
+      webAccounts: boolean
+    }
+    interface BackupWebAccounts {
+      webdav?: {
+        url?: string
+        username?: string
+        password?: string
+        path?: string
+        uploadPath?: string
+      }
+      oneDrive?: LX.OneDrive.AuthInfo
+    }
     interface AllDataV3 {
       type: 'allData_v3'
       data: {
-        lists: LX.List.ListDataFull
+        selection?: BackupSelection
+        lists?: LX.List.ListDataFull
         playHistory?: LX.Player.PlayHistoryItem[]
         playStats?: LX.Player.PlayStatsItem[]
-        downloadTasks: LX.Download.DownloadTask[]
-        settings: Partial<LX.AppSetting>
-        userApis: {
+        downloadTasks?: LX.Download.DownloadTask[]
+        settings?: Partial<LX.AppSetting>
+        cookies?: Partial<LX.AppSetting>
+        webAccounts?: BackupWebAccounts
+        userApis?: {
           list: LX.UserApi.UserApiInfo[]
           scripts: Record<string, string>
         }

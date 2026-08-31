@@ -23,7 +23,6 @@ interface SectionCardProps {
   children: ReactNode
   contentStyle?: StyleProp<ViewStyle>
 }
-
 const adjustColorOpacity = (color: string, opacity: number) => {
   const rgbaMatch = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/)
   if (rgbaMatch) {
@@ -59,6 +58,7 @@ const adjustColorOpacity = (color: string, opacity: number) => {
 
   return color
 }
+
 export const SectionCard = ({ children, contentStyle }: SectionCardProps) => {
   const theme = useTheme()
   const sectionOpacity = useSettingValue('theme.sectionOpacity')
@@ -102,9 +102,7 @@ export default ({ title, children, sectionId, showTitle = true }: Props) => {
     if (isInitializedRef.current) return
     isInitializedRef.current = true
     const storedValue = expandedStatus[sectionId] ?? true
-    if (storedValue !== expanded) {
-      setExpanded(storedValue)
-    }
+    if (storedValue !== expanded) setExpanded(storedValue)
   }, [])
 
   useEffect(() => {
@@ -123,9 +121,7 @@ export default ({ title, children, sectionId, showTitle = true }: Props) => {
     settingAction.updateSetting({ 'common.sectionExpandedStatus': newStatus })
   }, [expandedStatus, sectionId, expanded])
 
-  if (!showTitle) {
-    return <View>{children}</View>
-  }
+  if (!showTitle) return <View>{children}</View>
 
   return (
     <SectionCard>
@@ -170,7 +166,5 @@ const styles = createStyle({
     fontWeight: '600',
     flex: 1,
   },
-  iconContainer: {
-    paddingHorizontal: 8,
-  },
+  iconContainer: { paddingHorizontal: 8 },
 })

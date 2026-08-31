@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState, useCallback, useEffect } from 'react'
-import { FlatList, RefreshControl } from 'react-native'
+import { FlatList, RefreshControl, View } from 'react-native'
 import wyMusicSearch from '@/utils/musicSdk/wy/musicSearch'
 import txMusicSearch from '@/utils/musicSdk/tx/musicSearch'
 import kgMusicSearch from '@/utils/musicSdk/kg/musicSearch'
@@ -9,6 +9,7 @@ import AlbumListItem from '../../Views/SubscribedAlbums/ListItem'
 import MvListItem from './MvListItem'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
+import { useHorizontalMode } from '@/utils/hooks'
 
 interface SearchResultListProps {
   searchType: 'singer' | 'album' | 'mv'
@@ -34,6 +35,8 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
     const searchInfoRef = useRef({ text: '', page: 1, hasMore: true })
     const searchTypeRef = useRef(searchType)
     const theme = useTheme()
+    const isHorizontalMode = useHorizontalMode()
+    const columnCount = isHorizontalMode ? 2 : 1
 
     useEffect(() => {
       searchTypeRef.current = searchType
@@ -113,17 +116,25 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
       [handleLoad]
     )
 
-    const renderItem = ({ item }: { item: SearchItem }) => {
-      if (searchType === 'singer') return <SingerListItem artist={item} showFollowButton={true} />
-      if (searchType === 'album') return <AlbumListItem item={item} showSubscribeButton={true} />
-      return <MvListItem item={item} />
-    }
+    const renderItem = ({ item }: { item: SearchItem }) => (
+      <View style={{ width: isHorizontalMode ? '50%' : '100%' }}>
+        {searchType === 'singer' ? (
+          <SingerListItem artist={item} showFollowButton={true} />
+        ) : searchType === 'album' ? (
+          <AlbumListItem item={item} showSubscribeButton={true} />
+        ) : (
+          <MvListItem item={item} />
+        )}
+      </View>
+    )
 
     return (
       <FlatList
+        key={`search_${searchType}_${columnCount}`}
         ref={flatListRef}
         data={list}
         renderItem={renderItem}
+        numColumns={columnCount}
         keyExtractor={(item) => String(item.id)}
         onEndReached={() => handleLoad(searchInfoRef.current.text, searchInfoRef.current.page)}
         onEndReachedThreshold={0.5}

@@ -16,6 +16,7 @@ import LocalGridCard from '../components/LocalGridCard'
 import LocalCover from '../components/LocalCover'
 import DetailSongList from './DetailSongList'
 import type { LocalAlbum, LocalSong } from '../types'
+import { useHorizontalMode } from '@/utils/hooks'
 
 // 网格自适应参数（照搬歌单页面 Songlist/List）
 const MIN_WIDTH = scaleSizeW(110)
@@ -47,6 +48,8 @@ export default ({
   const theme = useTheme()
   const t = useI18n()
   const { onLayout, width } = useLayout()
+  const isHorizontalMode = useHorizontalMode()
+  const listColumnCount = isHorizontalMode ? 2 : 1
   // 详情视图：点专辑切到该专辑歌曲列表（同屏条件渲染，与 NewListUI→MusicList 一致）
   const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
 
@@ -55,7 +58,14 @@ export default ({
     for (const s of songs) {
       let album = map.get(s.albumKey)
       if (!album) {
-        album = { key: s.albumKey, name: s.album, artist: s.singer, songCount: 0, picUrl: s.picUrl, path: s.path }
+        album = {
+          key: s.albumKey,
+          name: s.album,
+          artist: s.singer,
+          songCount: 0,
+          picUrl: s.picUrl,
+          path: s.path,
+        }
         map.set(s.albumKey, album)
       }
       album.songCount++
@@ -85,15 +95,15 @@ export default ({
     [songs]
   )
 
-  // 网格列数自适应：宽屏 3 列基准，小屏自动 2 列（歌单页面同款算法）
   const rowInfo = useMemo(() => {
+    if (isHorizontalMode) return { num: 2, width: (width - GAP) / 2 }
     let w = width - GAP
     let n = width / (MIN_WIDTH + GAP)
     if (n > 10) n = 10
     const computedItemWidth = Math.floor(w / n)
     const num = Math.max(Math.floor(width / computedItemWidth), 2)
     return { num, width: (width - GAP) / num }
-  }, [width])
+  }, [isHorizontalMode, width])
 
   // 网格补白项（对齐歌单页面：最后一行不足时补透明项）
   const gridList = useMemo(() => {
@@ -111,7 +121,11 @@ export default ({
     ({ item }: { item: LocalAlbum }) => (
       <TouchableOpacity
         activeOpacity={0.5}
-        style={{ ...styles.row, borderBottomColor: theme['c-border-background'] }}
+        style={{
+          ...styles.row,
+          width: isHorizontalMode ? '50%' : '100%',
+          borderBottomColor: theme['c-border-background'],
+        }}
         onPress={() => handleOpen(item)}
       >
         <View style={styles.coverWrap}>
@@ -129,7 +143,7 @@ export default ({
         </Text>
       </TouchableOpacity>
     ),
-    [theme, t, handleOpen]
+    [theme, t, handleOpen, isHorizontalMode]
   )
 
   const renderGridItem = useCallback(
@@ -187,9 +201,11 @@ export default ({
           />
         ) : viewMode === 'list' ? (
           <FlatList
+            key={`album_list_${listColumnCount}`}
             data={filteredAlbums}
             keyExtractor={(album) => album.key}
             renderItem={renderListItem}
+            numColumns={listColumnCount}
             contentContainerStyle={{ paddingHorizontal: 12 }}
             style={{ flex: 1 }}
             ListEmptyComponent={emptyComponent}
@@ -200,7 +216,11 @@ export default ({
       </View>
       {detail ? (
         <View style={StyleSheet.absoluteFill}>
-          <DetailSongList title={detail.title} songs={detail.songs} onBack={() => setDetail(null)} />
+          <DetailSongList
+            title={detail.title}
+            songs={detail.songs}
+            onBack={() => setDetail(null)}
+          />
         </View>
       ) : null}
     </View>

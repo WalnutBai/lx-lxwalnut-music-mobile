@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
-import { View, BackHandler, TouchableOpacity, StyleSheet, TextInput as RNTextInput } from 'react-native'
+import {
+  View,
+  BackHandler,
+  TouchableOpacity,
+  StyleSheet,
+  TextInput as RNTextInput,
+} from 'react-native'
 import MusicList, { type MusicListType } from './MusicList'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
@@ -20,24 +26,46 @@ import { useIsWyPlaylistSubscribed, useWySubscribedPlaylists, useWyUid } from '@
 import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedPlaylist, removeWySubscribedPlaylist } from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
-import { type DetailInfo } from "@/screens/SonglistDetail/Header.tsx"
+import { type DetailInfo } from '@/screens/SonglistDetail/Header.tsx'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
-import {usePlayerMusicInfo} from "@/store/player/hook.ts"
+import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 const IMAGE_WIDTH = scaleSizeW(70)
 
-const ListHeader = ({ detailInfo, info, onBack, showSearchBar, searchText, isFuzzySearch, onToggleSearch, onSearchTextChanged, onToggleSearchMode }: { detailInfo: DetailInfo, info: ListInfoItem, onBack: () => void, showSearchBar: boolean, searchText: string, isFuzzySearch: boolean, onToggleSearch: () => void, onSearchTextChanged: (text: string) => void, onToggleSearchMode: () => void }) => {
+const ListHeader = ({
+  detailInfo,
+  info,
+  onBack,
+  showSearchBar,
+  searchText,
+  isFuzzySearch,
+  onToggleSearch,
+  onSearchTextChanged,
+  onToggleSearchMode,
+}: {
+  detailInfo: DetailInfo
+  info: ListInfoItem
+  onBack: () => void
+  showSearchBar: boolean
+  searchText: string
+  isFuzzySearch: boolean
+  onToggleSearch: () => void
+  onSearchTextChanged: (text: string) => void
+  onToggleSearchMode: () => void
+}) => {
   const theme = useTheme()
   const loggedInUserId = useWyUid()
   const isSubscribed = useIsWyPlaylistSubscribed(info.id)
 
   const isWyCreator = useMemo(() => {
-    return info.source === 'wy' &&
+    return (
+      info.source === 'wy' &&
       detailInfo.userId &&
       String(detailInfo.userId) === String(loggedInUserId)
+    )
   }, [info.source, detailInfo.userId, loggedInUserId])
 
   const showSubscribeButton = useMemo(() => {
@@ -46,27 +74,32 @@ const ListHeader = ({ detailInfo, info, onBack, showSearchBar, searchText, isFuz
 
   const toggleSubscribe = useCallback(() => {
     const newSubState = !isSubscribed
-    wyApi.subPlaylist(String(info.id), newSubState).then(() => {
-      toast(newSubState ? '收藏成功' : '取消收藏成功')
-      if (newSubState) {
-        addWySubscribedPlaylist({
-          id: info.id,
-          userId: detailInfo.userId as number,
-          name: detailInfo.name,
-          coverImgUrl: detailInfo.imgUrl || '',
-          trackCount: info.total || 0,
-        })
-      } else {
-        removeWySubscribedPlaylist(info.id)
-      }
-    }).catch(err => {
-      toast(`操作失败: ${err.message}，可能是Cookie已失效，请重新登录`)
-    })
+    wyApi
+      .subPlaylist(String(info.id), newSubState)
+      .then(() => {
+        toast(newSubState ? '收藏成功' : '取消收藏成功')
+        if (newSubState) {
+          addWySubscribedPlaylist({
+            id: info.id,
+            userId: detailInfo.userId as number,
+            name: detailInfo.name,
+            coverImgUrl: detailInfo.imgUrl || '',
+            trackCount: info.total || 0,
+          })
+        } else {
+          removeWySubscribedPlaylist(info.id)
+        }
+      })
+      .catch((err) => {
+        toast(`操作失败: ${err.message}，可能是Cookie已失效，请重新登录`)
+      })
   }, [isSubscribed, info, detailInfo])
 
   return (
     <>
-      <View style={{ ...styles.listHeaderContainer, borderBottomColor: theme['c-border-background'] }}>
+      <View
+        style={{ ...styles.listHeaderContainer, borderBottomColor: theme['c-border-background'] }}
+      >
         <View style={{ flexDirection: 'row', flexGrow: 0, flexShrink: 0, padding: 10 }}>
           <View style={{ ...styles.listItemImg, width: IMAGE_WIDTH, height: IMAGE_WIDTH }}>
             {info.isFavorites ? (
@@ -101,7 +134,11 @@ const ListHeader = ({ detailInfo, info, onBack, showSearchBar, searchText, isFuz
               </View>
               {showSubscribeButton && (
                 <TouchableOpacity style={styles.subscribeButton} onPress={toggleSubscribe}>
-                  <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : theme['c-font-label']} size={20} />
+                  <Icon
+                    name={isSubscribed ? 'love-filled' : 'love'}
+                    color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
+                    size={20}
+                  />
                 </TouchableOpacity>
               )}
             </View>
@@ -117,7 +154,10 @@ const ListHeader = ({ detailInfo, info, onBack, showSearchBar, searchText, isFuz
               value={searchText}
               onChangeText={onSearchTextChanged}
               autoFocus
-              style={{ ...styles.searchInput, backgroundColor: theme['c-primary-input-background'] }}
+              style={{
+                ...styles.searchInput,
+                backgroundColor: theme['c-primary-input-background'],
+              }}
             />
             <TouchableOpacity style={styles.searchModeButton} onPress={onToggleSearchMode}>
               {isFuzzySearch ? (
@@ -134,7 +174,19 @@ const ListHeader = ({ detailInfo, info, onBack, showSearchBar, searchText, isFuz
   )
 }
 
-export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onBack?: () => void, initialScrollToInfo: MusicInfoOnline | null }) => {
+export default ({
+  info,
+  onBack,
+  initialScrollToInfo,
+  showPlaylistTitle = false,
+  playlistTitleFallback = null,
+}: {
+  info: ListInfoItem
+  onBack?: () => void
+  initialScrollToInfo: MusicInfoOnline | null
+  showPlaylistTitle?: boolean
+  playlistTitleFallback?: string | null
+}) => {
   const musicListRef = useRef<MusicListType>(null)
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({
     name: info.name,
@@ -153,16 +205,21 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
   const playerMusicInfo = usePlayerMusicInfo()
   const initialScrollDoneRef = useRef(false)
   useEffect(() => {
+    if (!showPlaylistTitle) return
     setPlaylistTitle(info.name)
-    return () => setPlaylistTitle(null)
-  }, [info.name])
+    return () => setPlaylistTitle(playlistTitleFallback)
+  }, [info.name, playlistTitleFallback, showPlaylistTitle])
 
   const handleBack = onBack
 
-  const refreshList = useCallback((isRefresh = false) => {
-    if (global.lx.isEnableLog) console.log(`[SonglistDetail] refreshList`, { source: info.source, id: info.id, isRefresh })
-    musicListRef.current?.loadList(info.source, info.id, isRefresh).then(setDetailInfo)
-  }, [info.source, info.id])
+  const refreshList = useCallback(
+    (isRefresh = false) => {
+      if (global.lx.isEnableLog)
+        console.log(`[SonglistDetail] refreshList`, { source: info.source, id: info.id, isRefresh })
+      musicListRef.current?.loadList(info.source, info.id, isRefresh).then(setDetailInfo)
+    },
+    [info.source, info.id]
+  )
 
   useEffect(() => {
     const handleJumpPosition = () => {
@@ -189,7 +246,15 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
     const normalizeId = (id: string) =>
       id.toString().replace('kg__', '').replace('collection_', '').replace('id_', '')
 
-    const handlePlaylistUpdate = ({ source, listId, addedSong }: { source: string, listId: string, addedSong?: any }) => {
+    const handlePlaylistUpdate = ({
+      source,
+      listId,
+      addedSong,
+    }: {
+      source: string
+      listId: string
+      addedSong?: any
+    }) => {
       if (info.source === source && normalizeId(info.id) === normalizeId(listId)) {
         if (addedSong) {
           musicListRef.current?.addSongToList(addedSong)
@@ -226,12 +291,15 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
       isInitialMount.current = false
       return
     }
-    const updatedPlaylist = playlists.find(p => String(p.id) === String(info.id))
+    const updatedPlaylist = playlists.find((p) => String(p.id) === String(info.id))
     if (!updatedPlaylist) {
       return
     }
-    if (updatedPlaylist.name !== detailInfo.name || updatedPlaylist.description !== detailInfo.desc && updatedPlaylist.description != null) {
-      setDetailInfo(prev => ({
+    if (
+      updatedPlaylist.name !== detailInfo.name ||
+      (updatedPlaylist.description !== detailInfo.desc && updatedPlaylist.description != null)
+    ) {
+      setDetailInfo((prev) => ({
         ...prev,
         name: updatedPlaylist.name,
         desc: updatedPlaylist.description || '',
@@ -249,7 +317,7 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
   }, [detailInfo.total, initialScrollToInfo])
 
   const handleToggleSearch = useCallback(() => {
-    setShowSearchBar(prev => {
+    setShowSearchBar((prev) => {
       if (prev) {
         setSearchText('')
         setIsFuzzySearch(true)
@@ -263,18 +331,41 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
   }, [])
 
   const handleToggleSearchMode = useCallback(() => {
-    setIsFuzzySearch(prev => {
+    setIsFuzzySearch((prev) => {
       toast(prev ? '精确搜索' : '模糊搜索')
       return !prev
     })
   }, [])
 
-  const ListHeaderComponent = useMemo(() => (
-    <ListHeader detailInfo={detailInfo} info={info} onBack={handleBack} showSearchBar={showSearchBar} searchText={searchText} isFuzzySearch={isFuzzySearch} onToggleSearch={handleToggleSearch} onSearchTextChanged={handleSearchTextChanged} onToggleSearchMode={handleToggleSearchMode} />
-  ), [detailInfo, info, handleBack, showSearchBar, searchText, isFuzzySearch, handleToggleSearch, handleSearchTextChanged, handleToggleSearchMode])
+  const ListHeaderComponent = useMemo(
+    () => (
+      <ListHeader
+        detailInfo={detailInfo}
+        info={info}
+        onBack={handleBack}
+        showSearchBar={showSearchBar}
+        searchText={searchText}
+        isFuzzySearch={isFuzzySearch}
+        onToggleSearch={handleToggleSearch}
+        onSearchTextChanged={handleSearchTextChanged}
+        onToggleSearchMode={handleToggleSearchMode}
+      />
+    ),
+    [
+      detailInfo,
+      info,
+      handleBack,
+      showSearchBar,
+      searchText,
+      isFuzzySearch,
+      handleToggleSearch,
+      handleSearchTextChanged,
+      handleToggleSearchMode,
+    ]
+  )
 
   const handleListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
-    setDetailInfo(prev => ({
+    setDetailInfo((prev) => ({
       ...prev,
       total: newList.length,
     }))
@@ -284,7 +375,15 @@ export default ({ info, onBack, initialScrollToInfo }: { info: ListInfoItem, onB
     <View style={{ flex: 1 }}>
       <ListInfoContext.Provider value={info}>
         {ListHeaderComponent}
-        <MusicList ref={musicListRef} playingId={playerMusicInfo.id} componentId={commonState.componentIds[commonState.componentIds.length - 1]?.id} isCreator={true} searchText={searchText} isFuzzySearch={isFuzzySearch} onListUpdate={handleListUpdate} />
+        <MusicList
+          ref={musicListRef}
+          playingId={playerMusicInfo.id}
+          componentId={commonState.componentIds[commonState.componentIds.length - 1]?.id}
+          isCreator={true}
+          searchText={searchText}
+          isFuzzySearch={isFuzzySearch}
+          onListUpdate={handleListUpdate}
+        />
       </ListInfoContext.Provider>
     </View>
   )

@@ -68,7 +68,7 @@ export class StateEvent extends Event {
     this.emit('bgPicUpdated', bgPic)
   }
   playlistTitleUpdated(title: string | null) {
-    this.emit('playlistTitleUpdated', title)
+    this.emitSync('playlistTitleUpdated', title)
   }
   settingDetailTitleUpdated(title: string | null) {
     this.emitSync('settingDetailTitleUpdated', title)

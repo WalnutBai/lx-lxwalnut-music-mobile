@@ -80,7 +80,6 @@ export default memo(
     selectedList,
     rowInfo,
     isShowAlbumName,
-    isShowInterval,
     showCover,
   }: {
     item: LX.Music.MusicInfo
@@ -96,7 +95,6 @@ export default memo(
     selectedList: LX.Music.MusicInfo[]
     rowInfo: RowInfo
     isShowAlbumName: boolean
-    isShowInterval: boolean
     showCover: boolean
   }) => {
     const theme = useTheme()
@@ -206,15 +204,13 @@ export default memo(
               </Text>
             </View>
           </View>
-          {isShowInterval ? (
-            <Text
-              size={11}
-              color={active ? theme['c-primary-alpha-400'] : theme['c-500']}
-              numberOfLines={1}
-            >
-              {item.interval}
-            </Text>
-          ) : null}
+          <Text
+            size={11}
+            color={active ? theme['c-primary-alpha-400'] : theme['c-500']}
+            numberOfLines={1}
+          >
+            {item.interval}
+          </Text>
         </TouchableOpacity>
         {showLikeButton ? (
           <TouchableOpacity onPress={handleLike} style={styles.likeButton}>
@@ -236,7 +232,6 @@ export default memo(
       prevProps.item === nextProps.item &&
       prevProps.index === nextProps.index &&
       prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
-      prevProps.isShowInterval === nextProps.isShowInterval &&
       prevProps.activeIndex != nextProps.index &&
       nextProps.activeIndex != nextProps.index &&
       nextProps.selectedList.includes(nextProps.item) ==

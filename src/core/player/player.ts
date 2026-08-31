@@ -326,10 +326,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   if (!musicInfo) return
 
   setTimeout(() => {
-    global.app_event.setProgress(
-      settingState.setting['player.isSavePlayTime'] ? restorePlayInfo.time : 0,
-      restorePlayInfo.maxTime
-    )
+    global.app_event.setProgress(restorePlayInfo.time, restorePlayInfo.maxTime)
   })
 
   const playMusicInfo = playerState.playMusicInfo
@@ -419,7 +416,6 @@ export const handlePlay = async () => {
   global.lx.playerError = false
   global.lx.isPlayedStop &&= false
   resetRandomNextMusicInfo()
-
 
   if (global.lx.restorePlayInfo) {
     void handleRestorePlay(global.lx.restorePlayInfo)

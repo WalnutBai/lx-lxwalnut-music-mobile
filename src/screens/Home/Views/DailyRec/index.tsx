@@ -21,7 +21,7 @@ const Tabs = ({
   onTabChange,
   isStylized,
   setIsStylized,
-  onOpenModal
+  onOpenModal,
 }: {
   activeTab: 'songs' | 'playlists'
   onTabChange: (tab: 'songs' | 'playlists') => void
@@ -37,11 +37,21 @@ const Tabs = ({
           <TouchableOpacity
             onPress={() => setIsStylized(false)}
             style={[
-              { marginRight: 5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 0, borderWidth: BorderWidths.normal },
-              !isStylized ? { borderColor: theme['c-primary-font'] } : { borderColor: 'transparent' }
+              {
+                marginRight: 5,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 0,
+                borderWidth: BorderWidths.normal,
+              },
+              !isStylized
+                ? { borderColor: theme['c-primary-font'] }
+                : { borderColor: 'transparent' },
             ]}
           >
-            <Text color={!isStylized ? theme['c-primary-font'] : theme['c-font']} size={13}>默认推荐</Text>
+            <Text color={!isStylized ? theme['c-primary-font'] : theme['c-font']} size={13}>
+              默认推荐
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
@@ -49,8 +59,15 @@ const Tabs = ({
               else onOpenModal()
             }}
             style={[
-              { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 0, borderWidth: BorderWidths.normal },
-              isStylized ? { borderColor: theme['c-primary-font'] } : { borderColor: 'transparent' }
+              {
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 0,
+                borderWidth: BorderWidths.normal,
+              },
+              isStylized
+                ? { borderColor: theme['c-primary-font'] }
+                : { borderColor: 'transparent' },
             ]}
           >
             <Text color={isStylized ? theme['c-primary-font'] : theme['c-font']} size={13}>
@@ -58,11 +75,19 @@ const Tabs = ({
             </Text>
           </TouchableOpacity>
         </View>
-      ) : <View style={{ flex: 1 }} />}
+      ) : (
+        <View style={{ flex: 1 }} />
+      )}
       <View style={{ flexDirection: 'row' }}>
         <TouchableOpacity style={styles.tab} onPress={() => onTabChange('songs')}>
           <Text
-            style={[styles.tabText, { borderBottomColor: activeTab === 'songs' ? theme['c-primary-font-active'] : 'transparent' }]}
+            style={[
+              styles.tabText,
+              {
+                borderBottomColor:
+                  activeTab === 'songs' ? theme['c-primary-font-active'] : 'transparent',
+              },
+            ]}
             color={activeTab === 'songs' ? theme['c-primary-font'] : theme['c-font']}
           >
             推荐歌曲
@@ -70,7 +95,13 @@ const Tabs = ({
         </TouchableOpacity>
         <TouchableOpacity style={styles.tab} onPress={() => onTabChange('playlists')}>
           <Text
-            style={[styles.tabText, { borderBottomColor: activeTab === 'playlists' ? theme['c-primary-font-active'] : 'transparent' }]}
+            style={[
+              styles.tabText,
+              {
+                borderBottomColor:
+                  activeTab === 'playlists' ? theme['c-primary-font-active'] : 'transparent',
+              },
+            ]}
             color={activeTab === 'playlists' ? theme['c-primary-font'] : theme['c-font']}
           >
             推荐歌单
@@ -92,7 +123,7 @@ export default memo(() => {
   }, [activeTab])
 
   useEffect(() => {
-    loadStylizedSelection().then(data => {
+    loadStylizedSelection().then((data) => {
       if (data) setStylizedSelection(data)
     })
   }, [])
@@ -106,7 +137,9 @@ export default memo(() => {
   const navStatus = useSettingValue('common.navStatus')
   const visibleNavs = useMemo(() => {
     return NAV_MENUS.filter(
-      menu => menu.id !== 'nav_play_history' && (menu.id === 'nav_search' || menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      (menu) =>
+        menu.id !== 'nav_play_history' &&
+        (menu.id === 'nav_search' || menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
     )
   }, [navStatus])
   const activeNavId = useNavActiveId()
@@ -115,11 +148,14 @@ export default memo(() => {
     PanResponder.create({
       onMoveShouldSetPanResponder: (evt, gestureState) => {
         if (!isHomePageScrollEnabled) return false
-        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5 && Math.abs(gestureState.dx) > 10
+        return (
+          Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5 &&
+          Math.abs(gestureState.dx) > 10
+        )
       },
       onPanResponderRelease: (evt, gestureState) => {
         const { dx } = gestureState
-        const currentIndex = visibleNavs.findIndex(nav => nav.id === activeNavId)
+        const currentIndex = visibleNavs.findIndex((nav) => nav.id === activeNavId)
         if (activeTab === 'songs' && dx > 50 && currentIndex > 0) {
           setNavActiveId(visibleNavs[currentIndex - 1].id)
         }
@@ -136,12 +172,15 @@ export default memo(() => {
     pagerViewRef.current?.setPage(newTab === 'songs' ? 0 : 1)
   }
 
-  const onPageSelected = useCallback((event: PagerViewOnPageSelectedEvent) => {
-    const newTab = event.nativeEvent.position === 0 ? 'songs' : 'playlists'
-    if (newTab !== activeTab) {
-      setActiveTab(newTab)
-    }
-  }, [activeTab])
+  const onPageSelected = useCallback(
+    (event: PagerViewOnPageSelectedEvent) => {
+      const newTab = event.nativeEvent.position === 0 ? 'songs' : 'playlists'
+      if (newTab !== activeTab) {
+        setActiveTab(newTab)
+      }
+    },
+    [activeTab]
+  )
 
   const handleOpenDetail = useCallback((playlistInfo: ListInfoItem) => {
     setSelectedPlaylist(playlistInfo)
@@ -169,7 +208,11 @@ export default memo(() => {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={[{ flex: 1 }, selectedPlaylist ? { opacity: 0 } : null]} pointerEvents={selectedPlaylist ? 'none' : 'auto'} {...(isHomePageScrollEnabled ? panResponder.panHandlers : {})}>
+      <View
+        style={[{ flex: 1 }, selectedPlaylist ? { opacity: 0 } : null]}
+        pointerEvents={selectedPlaylist ? 'none' : 'auto'}
+        {...(isHomePageScrollEnabled ? panResponder.panHandlers : {})}
+      >
         <Tabs
           activeTab={activeTab}
           onTabChange={handleTabChange}
@@ -185,7 +228,9 @@ export default memo(() => {
           scrollEnabled={!isHomePageScrollEnabled}
         >
           <View key="1">
-            {(activeTab === 'songs') && <RecSongs isStylized={isStylized} stylizedSelection={stylizedSelection} />}
+            {activeTab === 'songs' && (
+              <RecSongs isStylized={isStylized} stylizedSelection={stylizedSelection} />
+            )}
           </View>
           <View key="2">
             <RecPlaylists onOpenDetail={handleOpenDetail} />
@@ -203,7 +248,13 @@ export default memo(() => {
       </View>
       {selectedPlaylist && (
         <View style={[StyleSheet.absoluteFill]}>
-          <SonglistDetail info={selectedPlaylist} onBack={handleCloseDetail} initialScrollToInfo={null} />
+          <SonglistDetail
+            info={selectedPlaylist}
+            onBack={handleCloseDetail}
+            initialScrollToInfo={null}
+            playlistTitleFallback={activeTab === 'songs' ? '每日推荐' : '推荐歌单'}
+            showPlaylistTitle
+          />
         </View>
       )}
     </View>

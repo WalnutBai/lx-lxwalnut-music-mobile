@@ -82,7 +82,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const musicAddModalRef = useRef<MusicAddModalType>(null)
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
-  const isShowInterval = useSettingValue('list.isShowInterval')
   const showCover = useSettingValue('list.isShowCover')
   const rowInfo = useRef({ rowNum: undefined, rowWidth: '100%' } as const).current
 
@@ -225,7 +224,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         playingId={playerMusicInfo.id}
         rowInfo={rowInfo}
         isShowAlbumName={isShowAlbumName}
-        isShowInterval={isShowInterval}
         listId={listIdForIcon ?? undefined}
         showCover={showCover}
         hideMenu={isOneDrive}

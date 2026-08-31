@@ -54,7 +54,6 @@ export default memo(
     rowInfo,
     isShowAlbumName,
     playingId,
-    isShowInterval,
     listId,
     showCover = true,
     hideMenu = false,
@@ -72,7 +71,6 @@ export default memo(
     selectedList: LX.Music.MusicInfoOnline[]
     rowInfo: RowInfo
     isShowAlbumName: boolean
-    isShowInterval: boolean
     playingId?: string | null
     listId?: string
     showCover?: boolean
@@ -80,6 +78,7 @@ export default memo(
   }) => {
     const theme = useTheme()
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
+    const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
     const isPlaying = playingId === item.id
     const isSelected = selectedList.includes(item)
     const isWyLiked = useIsWyLiked(meta.songId ?? item.id)
@@ -169,6 +168,9 @@ export default memo(
               {item.source === 'wy' && meta.originCoverType === 2 ? (
                 <Badge type="normal">cover</Badge>
               ) : null}
+              {bilibiliPageCount && bilibiliPageCount > 1 ? (
+                <Badge type="normal">{`${bilibiliPageCount}P`}</Badge>
+              ) : null}
               {historySource ? <Badge type="normal">{historySource}</Badge> : null}
               <Text
                 style={styles.listItemSingleText}
@@ -180,15 +182,13 @@ export default memo(
               </Text>
             </View>
           </View>
-          {isShowInterval ? (
-            <Text
-              size={11}
-              color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
-              numberOfLines={1}
-            >
-              {item.interval}
-            </Text>
-          ) : null}
+          <Text
+            size={11}
+            color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
+            numberOfLines={1}
+          >
+            {item.interval}
+          </Text>
         </TouchableOpacity>
 
         {showLikeButton ? (
@@ -215,7 +215,6 @@ export default memo(
       prevProps.index === nextProps.index &&
       prevProps.showSource === nextProps.showSource &&
       prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
-      prevProps.isShowInterval === nextProps.isShowInterval &&
       prevProps.listId === nextProps.listId &&
       prevProps.playingId === nextProps.playingId &&
       prevProps.hideMenu === nextProps.hideMenu &&

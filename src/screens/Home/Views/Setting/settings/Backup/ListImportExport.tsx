@@ -4,14 +4,10 @@ import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { handleExportList, handleImportList } from './actions'
 
 export interface SelectInfo {
-  // listInfo: LX.List.MyListInfo
-  // selectedList: LX.Music.MusicInfo[]
-  // index: number
-  // listId: string
-  // single: boolean
   action: 'import' | 'export'
+  selection: LX.ConfigFile.BackupSelection
 }
-const initSelectInfo = {}
+const initSelectInfo = {} as SelectInfo
 
 // export interface ListImportExportProps {
 //   // onRename: (listInfo: LX.List.UserListInfo) => void
@@ -21,19 +17,18 @@ const initSelectInfo = {}
 //   // onRemove: (listInfo: LX.List.MyListInfo) => void
 // }
 export interface ListImportExportType {
-  import: () => void
-  export: () => void
+  import: (selection: LX.ConfigFile.BackupSelection) => void
+  export: (selection: LX.ConfigFile.BackupSelection) => void
 }
 
 export default forwardRef<ListImportExportType, {}>((props, ref) => {
   const [visible, setVisible] = useState(false)
   const choosePathRef = useRef<ChoosePathType>(null)
-  const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
-  console.log('render import export')
+  const selectInfoRef = useRef<SelectInfo>(initSelectInfo)
 
   useImperativeHandle(ref, () => ({
-    import() {
-      selectInfoRef.current.action = 'import'
+    import(selection) {
+      selectInfoRef.current = { action: 'import', selection: { ...selection } }
       if (visible) {
         choosePathRef.current?.show({
           title: global.i18n.t('setting_backup_all_import_desc'),
@@ -51,8 +46,8 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
         })
       }
     },
-    export() {
-      selectInfoRef.current.action = 'export'
+    export(selection) {
+      selectInfoRef.current = { action: 'export', selection: { ...selection } }
       if (visible) {
         choosePathRef.current?.show({
           title: global.i18n.t('setting_backup_all_export_desc'),
@@ -73,12 +68,13 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
   }))
 
   const onConfirmPath = (path: string) => {
-    switch (selectInfoRef.current.action) {
+    const { action, selection } = selectInfoRef.current
+    switch (action) {
       case 'import':
-        handleImportList(path)
+        handleImportList(path, selection)
         break
       case 'export':
-        handleExportList(path)
+        handleExportList(path, selection)
         break
     }
   }

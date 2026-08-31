@@ -56,16 +56,39 @@ const XiaoaiDeviceModal = ({
                 key={d.did}
                 style={[
                   styles.item,
-                  { backgroundColor: selected ? theme['c-primary-light-100-alpha-200'] : 'transparent' },
+                  {
+                    backgroundColor: selected ? theme['c-primary-background-hover'] : 'transparent',
+                    borderColor: selected
+                      ? theme['c-primary-font-active']
+                      : theme['c-border-background'],
+                  },
                 ]}
                 onPress={() => handleSelect(d.did, d.name)}
                 activeOpacity={0.6}
               >
                 <View style={styles.itemMain}>
-                  <Text style={[styles.itemName, { color: theme['c-font'] }]} numberOfLines={1}>{d.name}</Text>
-                  <Text style={[styles.itemDid, { color: theme['c-font-label'] }]} numberOfLines={1}>{d.did}</Text>
+                  <Text style={[styles.itemName, { color: theme['c-font'] }]} numberOfLines={1}>
+                    {d.name}
+                  </Text>
+                  <Text
+                    style={[styles.itemDid, { color: theme['c-font-label'] }]}
+                    numberOfLines={1}
+                  >
+                    {d.did}
+                  </Text>
                 </View>
-                {selected ? <Text style={{ color: theme['c-primary-font'] }}>{t('xiaomusic_device_current')}</Text> : null}
+                {selected ? (
+                  <View
+                    style={[
+                      styles.currentBadge,
+                      { backgroundColor: theme['c-primary-background-active'] },
+                    ]}
+                  >
+                    <Text size={12} color={theme['c-primary-font']}>
+                      {t('xiaomusic_device_current')}
+                    </Text>
+                  </View>
+                ) : null}
               </TouchableOpacity>
             )
           })}
@@ -104,11 +127,10 @@ const styles = createStyle({
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingLeft: 10,
-    paddingRight: 10,
-    borderRadius: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
     marginBottom: 8,
   },
   itemMain: {
@@ -122,6 +144,11 @@ const styles = createStyle({
   itemDid: {
     fontSize: 12,
     marginTop: 4,
+  },
+  currentBadge: {
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   btns: {
     paddingBottom: 15,

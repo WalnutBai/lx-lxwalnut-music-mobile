@@ -48,6 +48,7 @@ export default memo(
     onLongPress,
     onToggleSelect,
     onShowMenu,
+    width = '100%',
   }: {
     song: LocalSong
     /** 当前播放中（高亮） */
@@ -66,6 +67,7 @@ export default memo(
     onToggleSelect?: () => void
     /** 更多按钮点击（传入按钮锚定坐标用于弹出菜单） */
     onShowMenu?: (position: { x: number; y: number; w: number; h: number }) => void
+    width?: '50%' | '100%'
   }) => {
     const theme = useTheme()
     const t = useI18n()
@@ -101,7 +103,9 @@ export default memo(
       <View
         style={{
           ...styles.row,
-          backgroundColor: active || checked ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)',
+          width,
+          backgroundColor:
+            active || checked ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)',
           borderLeftWidth: checked ? 3 : 0,
           borderLeftColor: checked ? theme['c-primary-font'] : 'transparent',
         }}

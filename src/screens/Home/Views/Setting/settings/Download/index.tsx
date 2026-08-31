@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, type ComponentType } from 'react'
+import { StyleSheet, View } from 'react-native'
 
 import Section from '../../components/Section'
 import IsEnable from './IsEnable'
@@ -14,6 +15,11 @@ import SubTitle from '../../components/SubTitle'
 import DownloadPath from "@/screens/Home/Views/Setting/settings/Download/DownloadPath.tsx";
 import IsWriteAlias from "@/screens/Home/Views/Setting/settings/Download/IsWriteAlias.tsx";
 import QualityBySource from '../../components/QualityBySource'
+const OPTION_ROWS: ComponentType[][] = [
+  [IsWriteTags, IsWriteAlias],
+  [IsWriteLyrics, IsWriteRomaLyrics],
+  [IsWriteEmbedLyrics, IsWriteCover],
+]
 
 export default memo(() => {
   const t = useI18n()
@@ -27,14 +33,32 @@ export default memo(() => {
         <QualityBySource kind="download" />
       </SubTitle>
       <SubTitle title={t('setting_download_options_title')}>
-        <IsWriteTags />
-        <IsWriteAlias />
-        <IsWriteLyrics />
-        <IsWriteRomaLyrics />
-        <IsWriteEmbedLyrics />
-        <IsWriteCover />
+        <View style={styles.options}>
+          {OPTION_ROWS.map((row, rowIndex) => (
+            <View key={rowIndex} style={styles.optionRow}>
+              {row.map((Option, columnIndex) => (
+                <View key={columnIndex} style={styles.option}>
+                  <Option />
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
       </SubTitle>
       <FileNameFormat />
     </Section>
   )
+})
+const styles = StyleSheet.create({
+  options: {
+    width: '100%',
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  option: {
+    flex: 1,
+    minWidth: 0,
+  }
 })

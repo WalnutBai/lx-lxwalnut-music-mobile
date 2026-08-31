@@ -1,12 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  TouchableOpacity,
-  FlatList,
-} from 'react-native'
+import { ScrollView, StyleSheet, TextInput, View, TouchableOpacity, FlatList } from 'react-native'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -14,6 +7,7 @@ import Text from '@/components/common/Text'
 import Input from '@/components/common/Input'
 import Button from '../Setting/components/Button'
 import CheckBoxItem from '../Setting/components/CheckBoxItem'
+import { SectionCard } from '../Setting/components/Section'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -25,13 +19,21 @@ import Slider from '@/components/common/Slider'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import playerState from '@/store/player/state'
 import {
+  addXiaomiProgressListener,
   fetchXiaomiDevices,
   stopXiaomiSpeaker,
   resumeXiaomiSpeaker,
   fetchXiaomiPlayerStatus,
+  getXiaomiPlaybackProgress,
   setXiaomiVolume,
+  type XiaomiPlaybackProgress,
 } from '@/core/xiaomusic/push'
 import { XiaomiNotLoggedInError } from '@/core/xiaomusic/xiaomiCloud'
+import {
+  addXiaomiSeekTraceListener,
+  emitXiaomiSeekTrace,
+  type XiaomiSeekTraceEntry,
+} from '@/core/xiaomusic/seekLog'
 import {
   startPolling,
   stopPolling,
@@ -41,11 +43,14 @@ import {
   addLogListener,
   removeLogListener,
 } from '@/core/xiaoaiService'
-import { ensureBatteryOptimizationExempt } from '@/utils/nativeModules/utils'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { formatPlayTime } from '@/utils/common'
 import { showXiaoaiHelpModal, showXiaoaiDeviceModal } from '@/navigation'
-
+import {
+  ensureBatteryOptimizationExempt,
+  onXiaoaiSeekLog,
+  type XiaoaiSeekLogEvent,
+} from '@/utils/nativeModules/utils'
 type ActiveTab = 'config' | 'list'
 
 // 兼容两种 interval 格式：
@@ -93,6 +98,10 @@ const XiaoaiSpeakerView = memo(() => {
   const [busy, setBusy] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useState(50)
+  const [playbackProgress, setPlaybackProgress] = useState<XiaomiPlaybackProgress>(
+    getXiaomiPlaybackProgress()
+  )
+  const [seekPreview, setSeekPreview] = useState<number | null>(null)
 
   const [updateTick, setUpdateTick] = useState(0)
   const flatListRef = useRef<FlatList>(null)
@@ -102,9 +111,13 @@ const XiaoaiSpeakerView = memo(() => {
 
   const advanceBufferSetting = useSettingValue('common.xiaomi_advance_buffer') as number
   const [bufferText, setBufferText] = useState(String(advanceBufferSetting ?? 2))
-  useEffect(() => { setBufferText(String(advanceBufferSetting ?? 2)) }, [advanceBufferSetting])
+  useEffect(() => {
+    setBufferText(String(advanceBufferSetting ?? 2))
+  }, [advanceBufferSetting])
   const [cardOpacityPreview, setCardOpacityPreview] = useState(cardBgOpacity)
-  useEffect(() => { setCardOpacityPreview(cardBgOpacity) }, [cardBgOpacity])
+  useEffect(() => {
+    setCardOpacityPreview(cardBgOpacity)
+  }, [cardBgOpacity])
 
   // 跟随主题内容背景色（深色主题下为深色），保留用户可调的卡片背景不透明度
   const contentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
@@ -118,8 +131,10 @@ const XiaoaiSpeakerView = memo(() => {
   const playlistName = currentInfo?.name ?? ''
   const playlistSongs = useMemo(() => {
     const songs = playlistService.getPlaylistSongs()
-    return songs.map(item => ({
-      name: item.name, singer: item.singer, source: item.source,
+    return songs.map((item) => ({
+      name: item.name,
+      singer: item.singer,
+      source: item.source,
       duration: getDurationText(item.musicInfo),
     }))
   }, [updateTick])
@@ -137,17 +152,23 @@ const XiaoaiSpeakerView = memo(() => {
   }, [])
 
   useEffect(() => {
-    console.log(`[XiaoaiSpeaker] mount hasPlaylist=${playlistService.isPlaylistActive()} total=${playlistService.getCurrent()?.total} idx=${playlistService.getCurrent()?.index}`)
+    console.log(
+      `[XiaoaiSpeaker] mount hasPlaylist=${playlistService.isPlaylistActive()} total=${playlistService.getCurrent()?.total} idx=${playlistService.getCurrent()?.index}`
+    )
     const handler = () => {
       const ci = playlistService.getCurrent()
       const inter = (playlistService as any).isInterruptActive?.()
-      console.log(`[XiaoaiSpeaker] playlistUpdate total=${ci?.total} idx=${ci?.index} name=${ci?.name} interrupt=${inter}`)
-      setUpdateTick(t => t + 1)
-      void fetchXiaomiPlayerStatus().then(s => setIsPlaying(s?.status === 1)).catch(() => {})
+      console.log(
+        `[XiaoaiSpeaker] playlistUpdate total=${ci?.total} idx=${ci?.index} name=${ci?.name} interrupt=${inter}`
+      )
+      setUpdateTick((t) => t + 1)
+      void fetchXiaomiPlayerStatus()
+        .then((s) => setIsPlaying(s?.status === 1))
+        .catch(() => {})
     }
     playlistService.addUpdateListener(handler)
     // 强制刷新一次，捕获监听器注册前可能已发生的状态变更
-    setUpdateTick(t => t + 1)
+    setUpdateTick((t) => t + 1)
     return () => {
       console.log('[XiaoaiSpeaker] unmount')
       playlistService.removeUpdateListener(handler)
@@ -155,15 +176,38 @@ const XiaoaiSpeakerView = memo(() => {
   }, [])
 
   useEffect(() => {
-    console.log(`[XiaoaiSpeaker] stateChanged hasPlaylist=${hasPlaylist} currentIndex=${currentIndex} songsLen=${playlistSongs.length}`)
+    console.log(
+      `[XiaoaiSpeaker] stateChanged hasPlaylist=${hasPlaylist} currentIndex=${currentIndex} songsLen=${playlistSongs.length}`
+    )
   }, [hasPlaylist, currentIndex, playlistSongs.length])
 
   useEffect(() => {
-    void fetchXiaomiPlayerStatus().then(s => {
-      setIsPlaying(s?.status === 1)
-      if (s?.volume != null) setVolume(s.volume)
-    }).catch(() => {})
-    setUpdateTick(t => t + 1)
+    void fetchXiaomiPlayerStatus()
+      .then((s) => {
+        setIsPlaying(s?.status === 1)
+        if (s?.volume != null) setVolume(s.volume)
+      })
+      .catch(() => {})
+    setUpdateTick((t) => t + 1)
+  }, [])
+  useEffect(() => {
+    const remove = addXiaomiProgressListener(setPlaybackProgress)
+    const progressTimer = setInterval(() => {
+      setPlaybackProgress(getXiaomiPlaybackProgress())
+    }, 250)
+    const statusTimer = setInterval(() => {
+      void fetchXiaomiPlayerStatus().then((status) => {
+        if (status) {
+          setIsPlaying(status.status === 1)
+          if (status.volume != null) setVolume(status.volume)
+        }
+      })
+    }, 1000)
+    return () => {
+      remove()
+      clearInterval(progressTimer)
+      clearInterval(statusTimer)
+    }
   }, [])
 
   const handleXiaomiCookieChanged = useCallback(
@@ -173,7 +217,7 @@ const XiaoaiSpeakerView = memo(() => {
         toast(t('setting_basic_xiaomi_cookie') + ' ' + t('saved'))
       }
     },
-    [t],
+    [t]
   )
 
   useEffect(() => {
@@ -194,7 +238,7 @@ const XiaoaiSpeakerView = memo(() => {
         toast(t('xiaomusic_no_device'))
         return
       }
-      const msg = `${t('xiaomusic_device_found')}：${devices.map(d => d.name).join('、')}`
+      const msg = `${t('xiaomusic_device_found')}：${devices.map((d) => d.name).join('、')}`
       setStatusText(msg)
       toast(msg)
       // 无论单台还是多台，都弹出设备列表让用户确认要控制的音箱
@@ -212,28 +256,22 @@ const XiaoaiSpeakerView = memo(() => {
     updateSetting({ 'common.xiaomusic_did': text })
   }, [])
 
-  const handleToggleService = useCallback(
-    (value: boolean) => {
-      updateSetting({ 'common.xiaoai_enabled': value })
-      if (value) {
-        if (!isServiceRunning()) startPolling()
-        // 请求忽略电池优化（Doze 白名单），避免锁屏静置后网络被系统挂起
-        void ensureBatteryOptimizationExempt()
-      } else {
-        stopPolling()
-      }
-    },
-    [],
-  )
+  const handleToggleService = useCallback((value: boolean) => {
+    updateSetting({ 'common.xiaoai_enabled': value })
+    if (value) {
+      if (!isServiceRunning()) startPolling()
+      // 请求忽略电池优化（Doze 白名单），避免锁屏静置后网络被系统挂起
+      void ensureBatteryOptimizationExempt()
+    } else {
+      stopPolling()
+    }
+  }, [])
 
-  const handleToggleKeepAlive = useCallback(
-    (value: boolean) => {
-      updateSetting({ 'common.xiaomi_keep_alive': value })
-      void setKeepAlive(value)
-      if (value) void ensureBatteryOptimizationExempt()
-    },
-    [],
-  )
+  const handleToggleKeepAlive = useCallback((value: boolean) => {
+    updateSetting({ 'common.xiaomi_keep_alive': value })
+    void setKeepAlive(value)
+    if (value) void ensureBatteryOptimizationExempt()
+  }, [])
 
   const handleBufferChanged = useCallback((text: string) => {
     setBufferText(text)
@@ -308,7 +346,7 @@ const XiaoaiSpeakerView = memo(() => {
 
   const handleCycleMode = useCallback(() => {
     playlistService.cyclePlayMode()
-    setUpdateTick(t => t + 1)
+    setUpdateTick((t) => t + 1)
   }, [])
 
   const handleStatus = useCallback(async () => {
@@ -341,7 +379,21 @@ const XiaoaiSpeakerView = memo(() => {
 
   const handleVolumeSlider = useCallback(async (val: number) => {
     setVolume(val)
-    try { await setXiaomiVolume(val) } catch {}
+    try {
+      await setXiaomiVolume(val)
+    } catch {}
+  }, [])
+  const handleSeekComplete = useCallback(async (value: number) => {
+    setBusy(true)
+    try {
+      await playlistService.seekCurrent(value)
+      setPlaybackProgress(getXiaomiPlaybackProgress())
+    } catch (error: unknown) {
+      toast(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSeekPreview(null)
+      setBusy(false)
+    }
   }, [])
 
   const [inputText, setInputText] = useState('')
@@ -373,13 +425,42 @@ const XiaoaiSpeakerView = memo(() => {
 
   useEffect(() => {
     const handler = (entry: ServiceLogEntry) => {
-      setDetailLogs(prev => [...prev.slice(-199), entry])
+      setDetailLogs((prev) => [...prev.slice(-199), entry])
     }
     addLogListener(handler)
     return () => removeLogListener(handler)
   }, [])
+  useEffect(() => {
+    return addXiaomiSeekTraceListener((entry: XiaomiSeekTraceEntry) => {
+      setDetailLogs((previous) => [
+        ...previous.slice(-199),
+        {
+          id: 1_000_000 + entry.id,
+          time: entry.time,
+          type: entry.level === 'error' ? 'error' : 'info',
+          message: `[小爱拖动][${entry.traceId}] ${entry.stage}\n${entry.message}`,
+        },
+      ])
+    })
+  }, [])
+  useEffect(() => {
+    return onXiaoaiSeekLog((event: XiaoaiSeekLogEvent) => {
+      emitXiaomiSeekTrace(
+        event.traceId,
+        event.stage,
+        event.message,
+        event.stage.includes('failure') ? 'error' : 'info'
+      )
+    })
+  }, [])
 
-  const renderSongItem = ({ item, index }: { item: { name: string; singer: string; source: string; duration: string }, index: number }) => {
+  const renderSongItem = ({
+    item,
+    index,
+  }: {
+    item: { name: string; singer: string; source: string; duration: string }
+    index: number
+  }) => {
     const isCurrent = index === currentIndex && hasPlaylist
     return (
       <TouchableOpacity
@@ -387,18 +468,24 @@ const XiaoaiSpeakerView = memo(() => {
         onPress={() => handlePushSong(index)}
         activeOpacity={0.5}
       >
-          <View style={styles.songIndex}>
-            <Text style={[styles.songIndexText, isCurrent && styles.songIndexActive]}>
-              {isCurrent ? '▶' : `${index + 1}`}
-            </Text>
+        <View style={styles.songIndex}>
+          <Text style={[styles.songIndexText, isCurrent && styles.songIndexActive]}>
+            {isCurrent ? '▶' : `${index + 1}`}
+          </Text>
         </View>
         <View style={styles.songInfo}>
-          <Text style={[styles.songName, isCurrent && styles.songNameActive]} numberOfLines={1}>{item.name}</Text>
-          <Text style={styles.songSinger} numberOfLines={1}>{item.singer}</Text>
+          <Text style={[styles.songName, isCurrent && styles.songNameActive]} numberOfLines={1}>
+            {item.name}
+          </Text>
+          <Text style={styles.songSinger} numberOfLines={1}>
+            {item.singer}
+          </Text>
         </View>
         <Text style={styles.songDuration}>{item.duration}</Text>
         {item.source ? (
-          <View style={[styles.sourceBadge, { backgroundColor: SOURCE_COLORS[item.source] || '#999' }]}>
+          <View
+            style={[styles.sourceBadge, { backgroundColor: SOURCE_COLORS[item.source] || '#999' }]}
+          >
             <Text style={styles.sourceBadgeText}>{SOURCE_NAMES[item.source] || item.source}</Text>
           </View>
         ) : null}
@@ -408,91 +495,133 @@ const XiaoaiSpeakerView = memo(() => {
 
   const renderConfig = () => (
     <ScrollView style={styles.scrollContent}>
-      <View style={styles.section}>
-        <View style={styles.cookieInputWrap}>
-          <Text style={styles.inputLabel}>{t('setting_basic_xiaomi_cookie')}</Text>
-          <Input
-            value={xiaomiCookie}
-            onChangeText={handleXiaomiCookieChanged}
-            placeholder={t('setting_basic_xiaomi_cookie_placeholder')}
-          />
-        </View>
-        <Text style={styles.sectionTitle}>{t('xiaomusic_did')}</Text>
-        <View style={styles.didRow}>
-          <Input
-            value={did}
-            onChangeText={handleDidChanged}
-            placeholder={t('xiaomusic_did_placeholder')}
-          />
-        </View>
-        <View style={styles.btnRow}>
-          <Button onPress={handleXiaomiLogin}>小米登录</Button>
-          <Button onPress={handleFetchDevices}>{t('xiaomusic_fetch_devices')}</Button>
-          <Button onPress={handleShowHelp}>{t('xiaomusic_help')}</Button>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <CheckBoxItem
-          check={enabled}
-          label={t('xiaomusic_voice_order')}
-          onChange={handleToggleService}
-        />
-        <CheckBoxItem
-          check={keepAlive}
-          label={t('xiaomusic_keep_alive')}
-          onChange={handleToggleKeepAlive}
-        />
-        <Text style={styles.sectionTitle}>{t('xiaomusic_default_source')}</Text>
-        <View style={styles.platformRow}>
-          {(['wy', 'tx', 'kg', 'kw', 'mg'] as const).map(p => {
-            const names: Record<string, string> = { wy: '网易', tx: 'QQ', kg: '酷狗', kw: '酷我', mg: '咪咕' }
-            const active = (defaultSourceSetting || 'wy') === p
-            return (
-              <TouchableOpacity
-                key={p}
-                style={[styles.platformBtn, active && { backgroundColor: SOURCE_COLORS[p] || '#4A90D9' }]}
-                onPress={() => updateSetting({ 'common.xiaomi_default_source': p })}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.platformBtnText, active && { color: '#fff' }]}>{names[p]}</Text>
-              </TouchableOpacity>
-            )
-          })}
-        </View>
-        <View style={styles.bufferRow}>
-          <Text style={styles.inputLabel}>{t('xiaomusic_buffer_speed')}</Text>
-          <TextInput
-            style={[styles.bufferInput, { color: theme['c-font'], borderColor: theme['c-font'] }]}
-            value={bufferText}
-            onChangeText={handleBufferChanged}
-            placeholder="2"
-            placeholderTextColor={theme['c-font-label']}
-            keyboardType="number-pad"
-            returnKeyType="done"
-          />
-          <Text style={styles.inputLabel}>{t('xiaomusic_seconds')}</Text>
-        </View>
-        <View style={styles.cardOpacityRow}>
-          <Text style={styles.inputLabel}>{t('xiaomusic_card_bg_opacity')}</Text>
-          <View style={styles.cardOpacitySlider}>
-            <Slider
-              minimumValue={0}
-              maximumValue={100}
-              step={1}
-              value={cardBgOpacity}
-              onValueChange={(v) => setCardOpacityPreview(v)}
-              onSlidingComplete={(v) => updateSetting({ 'common.xiaomusic_card_bg_opacity': v })}
+      <View style={styles.configCards}>
+        <SectionCard contentStyle={styles.configCard}>
+          <Text style={styles.cardTitle}>小米账号</Text>
+          <Text style={styles.cardDescription}>登录小米账号并维护小爱协同 Cookie</Text>
+          <View style={styles.cardInput}>
+            <Input
+              value={xiaomiCookie}
+              onChangeText={handleXiaomiCookieChanged}
+              placeholder={t('setting_basic_xiaomi_cookie_placeholder')}
             />
           </View>
-          <Text style={styles.inputLabel}>{cardOpacityPreview}</Text>
-        </View>
+          <Text style={styles.cardSubTitle}>{t('xiaomusic_did')}</Text>
+          <Text style={styles.cardDescription}>选择并保存需要控制的小爱音箱设备</Text>
+          <View style={styles.cardInput}>
+            <Input
+              value={did}
+              onChangeText={handleDidChanged}
+              placeholder={t('xiaomusic_did_placeholder')}
+            />
+          </View>
+          <View style={styles.cardActions}>
+            <Button onPress={handleXiaomiLogin}>小米登录</Button>
+            <Button onPress={handleFetchDevices}>{t('xiaomusic_fetch_devices')}</Button>
+            <Button onPress={handleShowHelp}>{t('xiaomusic_help')}</Button>
+          </View>
+        </SectionCard>
+
+        <SectionCard contentStyle={styles.configCard}>
+          <Text style={styles.cardTitle}>小爱账号</Text>
+          <Text style={styles.cardDescription}>控制语音服务与后台保活状态</Text>
+          <CheckBoxItem
+            check={enabled}
+            label={t('xiaomusic_voice_order')}
+            onChange={handleToggleService}
+          />
+          <CheckBoxItem
+            check={keepAlive}
+            label={t('xiaomusic_keep_alive')}
+            onChange={handleToggleKeepAlive}
+          />
+        </SectionCard>
+
+        <SectionCard contentStyle={styles.configCard}>
+          <Text style={styles.cardTitle}>音乐平台</Text>
+          <Text style={styles.cardDescription}>选择小爱协同默认使用的在线音乐平台</Text>
+          <View style={styles.platformCards}>
+            {(['wy', 'tx', 'kg', 'kw', 'mg'] as const).map((platform) => {
+              const names = {
+                wy: '网易音乐',
+                tx: 'QQ音乐',
+                kg: '酷狗音乐',
+                kw: '酷我音乐',
+                mg: '咪咕音乐',
+              }
+              const active = (defaultSourceSetting || 'wy') === platform
+              return (
+                <TouchableOpacity
+                  key={platform}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[
+                    styles.platformCard,
+                    {
+                      borderColor: active
+                        ? SOURCE_COLORS[platform] || theme['c-primary-font-active']
+                        : theme['c-border-background'],
+                      backgroundColor: active
+                        ? SOURCE_COLORS[platform] || '#4A90D9'
+                        : 'transparent',
+                    },
+                  ]}
+                  onPress={() => updateSetting({ 'common.xiaomi_default_source': platform })}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={styles.platformCardText}
+                    color={active ? '#fff' : theme['c-font']}
+                    weight={active ? '600' : '400'}
+                  >
+                    {names[platform]}
+                  </Text>
+                </TouchableOpacity>
+              )
+            })}
+          </View>
+        </SectionCard>
+      </View>
+
+      <View style={styles.configCardsNoTopPadding}>
+        <SectionCard contentStyle={styles.configCard}>
+          <View style={styles.bufferRow}>
+            <Text style={styles.inputLabel}>{t('xiaomusic_buffer_speed')}</Text>
+            <TextInput
+              style={[styles.bufferInput, { color: theme['c-font'], borderColor: theme['c-font'] }]}
+              value={bufferText}
+              onChangeText={handleBufferChanged}
+              placeholder="2"
+              placeholderTextColor={theme['c-font-label']}
+              keyboardType="number-pad"
+              returnKeyType="done"
+            />
+            <Text style={styles.inputLabel}>{t('xiaomusic_seconds')}</Text>
+          </View>
+          <View style={styles.cardOpacityRow}>
+            <Text style={styles.inputLabel}>{t('xiaomusic_card_bg_opacity')}</Text>
+            <View style={styles.cardOpacitySlider}>
+              <Slider
+                minimumValue={0}
+                maximumValue={100}
+                step={1}
+                value={cardBgOpacity}
+                onValueChange={(v) => setCardOpacityPreview(v)}
+                onSlidingComplete={(v) => updateSetting({ 'common.xiaomusic_card_bg_opacity': v })}
+              />
+            </View>
+            <Text style={styles.inputLabel}>{cardOpacityPreview}</Text>
+          </View>
+        </SectionCard>
       </View>
 
       <View style={styles.chatSection}>
         <View style={styles.chatInputRow}>
           <TextInput
-            style={[styles.chatInput, { color: theme['c-font'], borderColor: theme['c-border-background'] }]}
+            style={[
+              styles.chatInput,
+              { color: theme['c-font'], borderColor: theme['c-border-background'] },
+            ]}
             value={inputText}
             onChangeText={setInputText}
             placeholder={t('xiaomusic_cmd_placeholder')}
@@ -501,12 +630,22 @@ const XiaoaiSpeakerView = memo(() => {
             onSubmitEditing={handleSend}
             editable={!busy}
           />
-          <TouchableOpacity style={[styles.sendBtn, { backgroundColor: theme['c-primary'] || '#4A90D9' }]} onPress={handleSend} disabled={busy || !inputText.trim()} activeOpacity={0.5}>
+          <TouchableOpacity
+            style={[styles.sendBtn, { backgroundColor: theme['c-primary'] || '#4A90D9' }]}
+            onPress={handleSend}
+            disabled={busy || !inputText.trim()}
+            activeOpacity={0.5}
+          >
             <Text style={styles.sendBtnText}>{t('xiaomusic_send')}</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.logViewerFixed}>
-          <View style={[styles.logViewerFixedHeader, { borderBottomColor: theme['c-divider'] || '#eee' }]}>
+          <View
+            style={[
+              styles.logViewerFixedHeader,
+              { borderBottomColor: theme['c-divider'] || '#eee' },
+            ]}
+          >
             <Text style={styles.logViewerFixedTitle}>{t('xiaomusic_log_title')}</Text>
             <View style={styles.logViewerFixedActions}>
               <TouchableOpacity onPress={() => setDetailLogs([])} activeOpacity={0.5}>
@@ -518,19 +657,42 @@ const XiaoaiSpeakerView = memo(() => {
             {detailLogs.length === 0 ? (
               <Text style={styles.logViewerFixedEmpty}>{t('xiaomusic_log_empty')}</Text>
             ) : (
-              detailLogs.slice().reverse().map(entry => (
-                <View key={entry.id} style={styles.logEntry}>
-                  <Text selectable style={[styles.logEntryTime, {
-                    color: entry.type === 'error' ? '#e74c3c' : entry.type === 'push' ? '#27ae60' : entry.type === 'search' ? '#2980b9' : entry.type === 'cmd' ? '#8e44ad' : '#888'
-                  }]}>[{entry.time}]</Text>
-                  {entry.message.split('\n').map((line, i) => (
-                    <Text key={i} selectable style={[
-                      styles.logEntryMsg,
-                      line.startsWith('URL:') && styles.logEntryUrl,
-                    ]}>{line}</Text>
-                  ))}
-                </View>
-              ))
+              detailLogs
+                .slice()
+                .reverse()
+                .map((entry) => (
+                  <View key={entry.id} style={styles.logEntry}>
+                    <Text
+                      selectable
+                      style={[
+                        styles.logEntryTime,
+                        {
+                          color:
+                            entry.type === 'error'
+                              ? '#e74c3c'
+                              : entry.type === 'push'
+                                ? '#27ae60'
+                                : entry.type === 'search'
+                                  ? '#2980b9'
+                                  : entry.type === 'cmd'
+                                    ? '#8e44ad'
+                                    : '#888',
+                        },
+                      ]}
+                    >
+                      [{entry.time}]
+                    </Text>
+                    {entry.message.split('\n').map((line, i) => (
+                      <Text
+                        key={i}
+                        selectable
+                        style={[styles.logEntryMsg, line.startsWith('URL:') && styles.logEntryUrl]}
+                      >
+                        {line}
+                      </Text>
+                    ))}
+                  </View>
+                ))
             )}
           </ScrollView>
         </View>
@@ -545,7 +707,12 @@ const XiaoaiSpeakerView = memo(() => {
   const renderList = () => (
     <View style={{ flex: 1 }}>
       <View style={styles.section}>
-        <View style={[styles.playerCard, { backgroundColor: `rgba(${cardBgRgb},${cardBgOpacity / 100})` }]}>
+        <View
+          style={[
+            styles.playerCard,
+            { backgroundColor: `rgba(${cardBgRgb},${cardBgOpacity / 100})` },
+          ]}
+        >
           <View style={styles.playerCardRow}>
             {nowPlaying ? (
               <Image url={nowPlaying.pic} style={styles.playerCover} />
@@ -554,62 +721,150 @@ const XiaoaiSpeakerView = memo(() => {
             )}
             <View style={styles.playerInfo}>
               <View style={styles.playerTitleRow}>
-                <TouchableOpacity style={{ flex: 1 }} onPress={() => {
+                <TouchableOpacity
+                  style={{ flex: 1 }}
+                  onPress={() => {
+                    if (nowPlaying) {
+                      Clipboard.setString(`${nowPlaying.name} - ${nowPlaying.singer}`)
+                      toast(t('xiaomusic_copied'))
+                    }
+                  }}
+                  activeOpacity={0.6}
+                >
+                  <Text style={[styles.playerTitle]} numberOfLines={1}>
+                    {nowPlaying ? nowPlaying.name : ''}
+                  </Text>
+                </TouchableOpacity>
+                {nowPlaying ? (
+                  <View
+                    style={[
+                      styles.playerSourceBadge,
+                      { backgroundColor: SOURCE_COLORS[nowPlaying.source] || '#999' },
+                    ]}
+                  >
+                    <Text style={styles.playerSourceText}>
+                      {SOURCE_NAMES[nowPlaying.source] || nowPlaying.source}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                onPress={() => {
                   if (nowPlaying) {
                     Clipboard.setString(`${nowPlaying.name} - ${nowPlaying.singer}`)
                     toast(t('xiaomusic_copied'))
                   }
-                }} activeOpacity={0.6}>
-                  <Text style={[styles.playerTitle]} numberOfLines={1}>{nowPlaying ? nowPlaying.name : ''}</Text>
-                </TouchableOpacity>
-                {nowPlaying ? (
-                  <View style={[styles.playerSourceBadge, { backgroundColor: SOURCE_COLORS[nowPlaying.source] || '#999' }]}>
-                    <Text style={styles.playerSourceText}>{SOURCE_NAMES[nowPlaying.source] || nowPlaying.source}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <TouchableOpacity onPress={() => {
-                if (nowPlaying) {
-                  Clipboard.setString(`${nowPlaying.name} - ${nowPlaying.singer}`)
-                  toast(t('xiaomusic_copied'))
-                }
-              }} activeOpacity={0.6}>
-                <Text style={styles.playerSinger} numberOfLines={1}>{nowPlaying ? nowPlaying.singer : ''}</Text>
+                }}
+                activeOpacity={0.6}
+              >
+                <Text style={styles.playerSinger} numberOfLines={1}>
+                  {nowPlaying ? nowPlaying.singer : ''}
+                </Text>
               </TouchableOpacity>
               <View style={styles.playerMetaRow}>
                 {isDirectSong ? (
                   <Text style={styles.playerDirectBadge}>{t('xiaomusic_playing_now')}</Text>
                 ) : null}
-                <Text style={styles.playerListName} numberOfLines={1}>{hasPlaylist ? playlistName : ''}</Text>
-                <Text style={styles.playerTrackNum}>{hasPlaylist ? t('xiaomusic_track_num', { cur: trackIndex + 1, total: trackTotal }) : ''}</Text>
+                <Text style={styles.playerListName} numberOfLines={1}>
+                  {hasPlaylist ? playlistName : ''}
+                </Text>
+                <Text style={styles.playerTrackNum}>
+                  {hasPlaylist
+                    ? t('xiaomusic_track_num', { cur: trackIndex + 1, total: trackTotal })
+                    : ''}
+                </Text>
               </View>
             </View>
           </View>
+          <View style={styles.progressRow}>
+            <Text style={styles.progressTime}>
+              {formatPlayTime(seekPreview ?? playbackProgress.position)}
+            </Text>
+            <View style={styles.progressSlider}>
+              <Slider
+                value={seekPreview ?? playbackProgress.position}
+                minimumValue={0}
+                maximumValue={Math.max(1, playbackProgress.duration)}
+                step={1}
+                onSlidingStart={() => setSeekPreview(playbackProgress.position)}
+                onValueChange={setSeekPreview}
+                onSlidingComplete={(value) => void handleSeekComplete(value)}
+              />
+            </View>
+            <Text style={styles.progressTime}>{formatPlayTime(playbackProgress.duration)}</Text>
+          </View>
           <View style={styles.playerControlRow}>
-            <TouchableOpacity style={styles.playerCtrlBtn} onPress={handleCycleMode} activeOpacity={0.5}>
-              <Icon name={playMode === 'singleLoop' ? 'single-loop' : playMode === 'random' ? 'list-random' : 'list-loop'} color={theme['c-button-font']} size={22} />
+            <TouchableOpacity
+              style={styles.playerCtrlBtn}
+              onPress={handleCycleMode}
+              activeOpacity={0.5}
+            >
+              <Icon
+                name={
+                  playMode === 'singleLoop'
+                    ? 'single-loop'
+                    : playMode === 'random'
+                      ? 'list-random'
+                      : 'list-loop'
+                }
+                color={theme['c-button-font']}
+                size={22}
+              />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.playerCtrlBtn} onPress={handlePrev} disabled={busy || !hasPlaylist} activeOpacity={0.5}>
+            <TouchableOpacity
+              style={styles.playerCtrlBtn}
+              onPress={handlePrev}
+              disabled={busy || !hasPlaylist}
+              activeOpacity={0.5}
+            >
               <Icon name="prevMusic" color={theme['c-button-font']} size={24} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.playerCtrlBtn} onPress={handleTogglePlay} disabled={busy} activeOpacity={0.5}>
+            <TouchableOpacity
+              style={styles.playerCtrlBtn}
+              onPress={handleTogglePlay}
+              disabled={busy}
+              activeOpacity={0.5}
+            >
               <Icon name={isPlaying ? 'pause' : 'play'} color={theme['c-button-font']} size={24} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.playerCtrlBtn} onPress={handleNext} disabled={busy || !hasPlaylist} activeOpacity={0.5}>
+            <TouchableOpacity
+              style={styles.playerCtrlBtn}
+              onPress={handleNext}
+              disabled={busy || !hasPlaylist}
+              activeOpacity={0.5}
+            >
               <Icon name="nextMusic" color={theme['c-button-font']} size={24} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.playerCtrlBtn} onPress={handleAddToPlaylist} activeOpacity={0.5}>
+            <TouchableOpacity
+              style={styles.playerCtrlBtn}
+              onPress={handleAddToPlaylist}
+              activeOpacity={0.5}
+            >
               <Icon name="add-music" color={theme['c-button-font']} size={24} />
             </TouchableOpacity>
           </View>
           <View style={styles.volumeRow}>
-            <TouchableOpacity onPress={() => handleVolume(-1)} style={styles.volBtn} activeOpacity={0.5}>
+            <TouchableOpacity
+              onPress={() => handleVolume(-1)}
+              style={styles.volBtn}
+              activeOpacity={0.5}
+            >
               <Text style={styles.volBtnText}>−</Text>
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Slider value={volume} minimumValue={0} maximumValue={100} step={1} onValueChange={handleVolumeSlider} />
+              <Slider
+                value={volume}
+                minimumValue={0}
+                maximumValue={100}
+                step={1}
+                onValueChange={handleVolumeSlider}
+              />
             </View>
-            <TouchableOpacity onPress={() => handleVolume(1)} style={styles.volBtn} activeOpacity={0.5}>
+            <TouchableOpacity
+              onPress={() => handleVolume(1)}
+              style={styles.volBtn}
+              activeOpacity={0.5}
+            >
               <Text style={styles.volBtnText}>+</Text>
             </TouchableOpacity>
             <Text style={styles.volStatus}>{volume}</Text>
@@ -618,33 +873,54 @@ const XiaoaiSpeakerView = memo(() => {
       </View>
 
       <View style={[styles.section, { flex: 1 }]}>
-          <View style={[styles.songListCard, { flex: 1, backgroundColor: `rgba(${cardBgRgb},${cardBgOpacity / 100})` }]}>
-            <View style={styles.songListHeader}>
-              <Text style={styles.songListTitle} numberOfLines={1}>{hasPlaylist ? (playlistName || t('xiaomusic_playlist')) : t('xiaomusic_playlist')}</Text>
-              <View style={styles.songListActions}>
-                <TouchableOpacity onPress={scrollToCurrent} style={styles.songListLocateBtn} activeOpacity={0.5}>
-                  <SvgIcon name="locate" size={16} color={theme['c-button-font']} />
-                </TouchableOpacity>
-                <Text style={styles.songListCount}>{t('xiaomusic_songs_count', { n: trackTotal })}</Text>
-              </View>
+        <View
+          style={[
+            styles.songListCard,
+            { flex: 1, backgroundColor: `rgba(${cardBgRgb},${cardBgOpacity / 100})` },
+          ]}
+        >
+          <View style={styles.songListHeader}>
+            <Text style={styles.songListTitle} numberOfLines={1}>
+              {hasPlaylist ? playlistName || t('xiaomusic_playlist') : t('xiaomusic_playlist')}
+            </Text>
+            <View style={styles.songListActions}>
+              <TouchableOpacity
+                onPress={scrollToCurrent}
+                style={styles.songListLocateBtn}
+                activeOpacity={0.5}
+              >
+                <SvgIcon name="locate" size={16} color={theme['c-button-font']} />
+              </TouchableOpacity>
+              <Text style={styles.songListCount}>
+                {t('xiaomusic_songs_count', { n: trackTotal })}
+              </Text>
             </View>
-            {hasPlaylist && playlistSongs.length > 0 ? (
-              <FlatList
-                ref={flatListRef}
-                style={styles.songList}
-                contentContainerStyle={styles.songListContent}
-                data={playlistSongs}
-                keyExtractor={(_, idx) => String(idx)}
-                renderItem={renderSongItem}
-                getItemLayout={(_, index) => ({ length: SONG_ITEM_HEIGHT, offset: SONG_ITEM_HEIGHT * index, index })}
-                initialNumToRender={15}
-                scrollEventThrottle={1000}
-                onScroll={({ nativeEvent }) => { console.log(`[XiaoaiSpeaker] scroll offsetY=${nativeEvent.contentOffset.y.toFixed(0)} visibleIdx=${Math.round(nativeEvent.contentOffset.y / SONG_ITEM_HEIGHT)}`) }}
-              />
-            ) : (
-              <Text style={styles.songListEmpty}>{t('xiaomusic_no_song')}</Text>
-            )}
           </View>
+          {hasPlaylist && playlistSongs.length > 0 ? (
+            <FlatList
+              ref={flatListRef}
+              style={styles.songList}
+              contentContainerStyle={styles.songListContent}
+              data={playlistSongs}
+              keyExtractor={(_, idx) => String(idx)}
+              renderItem={renderSongItem}
+              getItemLayout={(_, index) => ({
+                length: SONG_ITEM_HEIGHT,
+                offset: SONG_ITEM_HEIGHT * index,
+                index,
+              })}
+              initialNumToRender={15}
+              scrollEventThrottle={1000}
+              onScroll={({ nativeEvent }) => {
+                console.log(
+                  `[XiaoaiSpeaker] scroll offsetY=${nativeEvent.contentOffset.y.toFixed(0)} visibleIdx=${Math.round(nativeEvent.contentOffset.y / SONG_ITEM_HEIGHT)}`
+                )
+              }}
+            />
+          ) : (
+            <Text style={styles.songListEmpty}>{t('xiaomusic_no_song')}</Text>
+          )}
+        </View>
       </View>
 
       <View style={{ height: 40 }} />
@@ -655,23 +931,29 @@ const XiaoaiSpeakerView = memo(() => {
   return (
     <View style={styles.container}>
       <View style={[styles.tabs, { borderBottomColor: theme['c-border-background'] }]}>
-        <TouchableOpacity
-          style={styles.tab}
-          onPress={() => setActiveTab('list')}
-        >
+        <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('list')}>
           <Text
-            style={[styles.tabText, { borderBottomColor: activeTab === 'list' ? theme['c-primary-font-active'] : 'transparent' }]}
+            style={[
+              styles.tabText,
+              {
+                borderBottomColor:
+                  activeTab === 'list' ? theme['c-primary-font-active'] : 'transparent',
+              },
+            ]}
             color={activeTab === 'list' ? theme['c-primary-font'] : theme['c-font']}
           >
             {t('xiaomusic_tab_list')}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tab}
-          onPress={() => setActiveTab('config')}
-        >
+        <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('config')}>
           <Text
-            style={[styles.tabText, { borderBottomColor: activeTab === 'config' ? theme['c-primary-font-active'] : 'transparent' }]}
+            style={[
+              styles.tabText,
+              {
+                borderBottomColor:
+                  activeTab === 'config' ? theme['c-primary-font-active'] : 'transparent',
+              },
+            ]}
             color={activeTab === 'config' ? theme['c-primary-font'] : theme['c-font']}
           >
             {t('xiaomusic_tab_config')}
@@ -702,6 +984,61 @@ const styles = createStyle({
     borderBottomWidth: 2,
   },
   section: { paddingVertical: 10 },
+  configCards: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+  },
+  configCardsNoTopPadding: {
+    paddingHorizontal: 12,
+  },
+  configCard: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  cardSubTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 14,
+    marginBottom: 4,
+  },
+  cardDescription: {
+    fontSize: 12,
+    color: '#888',
+    marginBottom: 12,
+  },
+  cardInput: {
+    marginBottom: 12,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  platformCards: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  platformCard: {
+    minHeight: 48,
+    width: '31%',
+    flexGrow: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 4,
+  },
+  platformCardText: {
+    fontSize: 13,
+  },
   sectionTitle: {
     paddingHorizontal: 25,
     marginTop: 10,
@@ -803,6 +1140,19 @@ const styles = createStyle({
   },
 
   // Chat / 文字指令输入
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+  },
+  progressSlider: {
+    flex: 1,
+  },
+  progressTime: {
+    width: 44,
+    textAlign: 'center',
+    fontSize: 11,
+  },
   chatSection: {
     paddingHorizontal: 25,
     paddingTop: 8,

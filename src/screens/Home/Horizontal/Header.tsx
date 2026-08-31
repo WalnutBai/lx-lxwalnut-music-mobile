@@ -22,6 +22,11 @@ import { requestSettingDetailBack } from '@/core/common'
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
 }
+const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
+  'nav_my_playlist',
+  'nav_tx_playlist',
+  'nav_kg_playlist',
+]
 
 const HEADER_HEIGHT = _HEADER_HEIGHT * 0.8
 
@@ -32,7 +37,8 @@ const Header = () => {
   const playlistTitle = usePlaylistTitle()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
-  const title = titleOverride || playlistTitle || t(id)
+  const title =
+    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || t(id)
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'

@@ -60,7 +60,7 @@ export default forwardRef<ListType, ListProps>(({ onSearch, onOpenDetail }, ref)
         return <SearchResultList ref={listRef} searchType="mv" source={currentSource} />
       case 'music':
       default:
-        return <MusicList ref={listRef} />
+        return <MusicList ref={listRef} onOpenDetail={onOpenDetail} />
     }
   }
 

@@ -1,20 +1,18 @@
-import { eapiRequest } from './utils/index'
+import { httpFetch } from '../../request'
+import { weapi } from './utils/crypto'
 
 export default {
-  _requestObj: null,
-  async getList(retryNum = 0) {
-    if (this._requestObj) this._requestObj.cancelHttp()
-    if (retryNum > 2) return Promise.reject(new Error('try max num'))
-
-    const _requestObj = eapiRequest('/api/search/chart/detail', {
-      id: 'HOT_SEARCH_SONG#@#',
+  async getList() {
+    const request = httpFetch('https://music.163.com/weapi/hotsearchlist/get', {
+      method: 'post',
+      headers: {
+        Referer: 'https://music.163.com/',
+      },
+      form: weapi({}),
     })
-    const { body, statusCode } = await _requestObj.promise
-    if (statusCode != 200 || body.code !== 200) throw new Error('获取热搜词失败')
-
-    return { source: 'wy', list: this.filterList(body.data.itemList) }
-  },
-  filterList(rawList) {
-    return rawList.map((item) => item.searchWord)
+    const { body, statusCode } = await request.promise
+    if (statusCode !== 200 || body.code !== 200) throw new Error('获取网易热搜词失败')
+    const list = (body.data || []).map((item) => item.searchWord).filter(Boolean)
+    return { source: 'wy', list }
   },
 }

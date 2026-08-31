@@ -4,11 +4,7 @@ import { getSyncHost } from '@/plugins/sync/data'
 import { triggerWebDAVSync } from '@/core/sync/webdavSync'
 
 export default async (setting: LX.AppSetting) => {
-  if (
-    setting['sync.webdav.enable'] &&
-    setting['sync.webdav.syncLists'] &&
-    setting['sync.webdav.url']
-  ) {
+  if (setting['sync.webdav.syncLists'] && setting['sync.webdav.url']) {
     void triggerWebDAVSync()
   }
   if (!setting['sync.enable']) return

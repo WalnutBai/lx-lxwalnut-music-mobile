@@ -1,5 +1,11 @@
-import { getWIFIIPV4Address, startProxyServer, stopProxyServer } from '@/utils/nativeModules/utils'
+import {
+  activateProxySession,
+  getWIFIIPV4Address,
+  startProxyServer,
+  stopProxyServer,
+} from '@/utils/nativeModules/utils'
 import { log } from '@/utils/log'
+import { emitXiaomiSeekTrace } from '@/core/xiaomusic/seekLog'
 
 // 本地代理监听端口（需与原生 UtilsModule.startProxyServer 约定一致）
 const PROXY_PORT = 18765
@@ -63,7 +69,11 @@ const doStart = async (): Promise<boolean> => {
           started = true
           localIp = ip
           localPort = PROXY_PORT
-          log.info('[本地代理] 端口已被占用，但探测到本地代理仍在运行，复用（port=', PROXY_PORT, '）')
+          log.info(
+            '[本地代理] 端口已被占用，但探测到本地代理仍在运行，复用（port=',
+            PROXY_PORT,
+            '）'
+          )
           return true
         }
         log.error('[本地代理] 端口被占用且探测无响应，无法中转 QQ 直链')
@@ -90,8 +100,40 @@ export const ensureProxyStarted = async (): Promise<boolean> => {
 }
 
 /** 把真实直链包装成本地代理 URL，供音箱拉取。 */
-export const buildProxyUrl = (realUrl: string): string => {
-  return `http://${localIp}:${localPort}/proxy?url=${encodeURIComponent(realUrl)}`
+export const buildProxyUrl = (
+  realUrl: string,
+  offsetSeconds = 0,
+  durationSeconds = 0,
+  traceId = ''
+): string => {
+  const sessionPath = traceId
+    ? `/proxy/${encodeURIComponent(traceId)}/${encodeURIComponent(String(offsetSeconds))}/${encodeURIComponent(String(durationSeconds))}`
+    : '/proxy'
+  const query = `url=${encodeURIComponent(realUrl)}`
+  return `http://${localIp}:${localPort}${sessionPath}?${query}`
+}
+
+/** 定位播放必须走手机中继，由原生代理把目标秒数映射到 MP3 帧字节偏移。 */
+export const rewriteForSpeakerAt = async (
+  url: string,
+  offsetSeconds: number,
+  durationSeconds: number,
+  traceId: string
+): Promise<string> => {
+  emitXiaomiSeekTrace(
+    traceId,
+    'relay-prepare',
+    `target=${offsetSeconds}s duration=${durationSeconds}s`
+  )
+  const target = await resolveRedirectUrl(url)
+  emitXiaomiSeekTrace(traceId, 'redirect-resolved', `changed=${target !== url} url=${target}`)
+  if (!(offsetSeconds > 0) || !(durationSeconds > 0)) return rewriteForSpeaker(target)
+  if (!(await ensureProxyStarted())) throw new Error('手机音频中继启动失败，无法拖动播放')
+  const closedStreams = await activateProxySession(traceId, true)
+  emitXiaomiSeekTrace(traceId, 'proxy-session-activated', `closedOldStreams=${closedStreams}`)
+  const relayUrl = buildProxyUrl(target, offsetSeconds, durationSeconds, traceId)
+  emitXiaomiSeekTrace(traceId, 'relay-url-created', `relay=${relayUrl}`)
+  return relayUrl
 }
 
 /**
@@ -107,9 +149,10 @@ const resolveRedirectOnce = async (url: string, method: 'HEAD' | 'GET'): Promise
     try {
       const resp = await fetch(url, {
         method,
-        headers: method === 'GET'
-          ? { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-0' }
-          : { 'User-Agent': 'Mozilla/5.0' },
+        headers:
+          method === 'GET'
+            ? { 'User-Agent': 'Mozilla/5.0', Range: 'bytes=0-0' }
+            : { 'User-Agent': 'Mozilla/5.0' },
         signal: ctrl.signal,
         redirect: 'follow',
       })
@@ -140,15 +183,16 @@ const resolveRedirectUrl = async (url: string): Promise<string> => {
  * 这是推歌给音箱前的「最后一公里」处理：wy/kg 直连，tx 走手机中转。
  */
 export const rewriteForSpeaker = async (url: string): Promise<string> => {
-  // 先解析网关/签名跳转，让判定基于真实 CDN 域名（HTTP→HTTPS 跳转代理无法跟随）
   const target = await resolveRedirectUrl(url)
   if (target !== url) log.info(`[本地代理] 解析跳转: ${url} -> ${target}`)
   if (!isProxyNeeded(target)) return target
-  const ok = await ensureProxyStarted()
-  if (!ok) {
+  if (!(await ensureProxyStarted())) {
     log.warn('[本地代理] 中转不可用，退回解析后的直链（防盗链源可能无法播放）')
     return target
   }
+  // 普通播放不参与 seek 会话校验；清空旧 seek 会话后使用兼容的 /proxy URL。
+  const closedStreams = await activateProxySession('')
+  log.info(`[本地代理] 普通播放会话已激活 closedOldStreams=${closedStreams}`)
   return buildProxyUrl(target)
 }
 

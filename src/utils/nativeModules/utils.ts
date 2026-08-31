@@ -26,6 +26,16 @@ export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promis
 // 本地音频代理（小爱音箱中转 QQ 等防盗链直链）：Android 端由 UtilsModule 原生实现，iOS 端待补。
 export const startProxyServer = UtilsModule.startProxyServer as (port: number) => Promise<number>
 export const stopProxyServer = UtilsModule.stopProxyServer as () => Promise<void>
+export const activateProxySession = async (
+  sessionId: string,
+  required = false
+): Promise<number> => {
+  if (typeof UtilsModule.activateProxySession === 'function') {
+    return UtilsModule.activateProxySession(sessionId)
+  }
+  if (required) throw new Error('当前 Debug APK 缺少代理会话接口，请重新安装最新 Debug APK')
+  return 0
+}
 
 // 小爱同步服务前台保活：常驻通知，把 App 锁死在状态栏，防止被系统后台杀掉（仅 Android 原生实现）。
 export const startXiaoAiService = (): void => {
@@ -100,6 +110,17 @@ export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): (()
   return () => {
     eventListener.remove()
   }
+}
+export interface XiaoaiSeekLogEvent {
+  traceId: string
+  stage: string
+  message: string
+}
+
+export const onXiaoaiSeekLog = (handler: (event: XiaoaiSeekLogEvent) => void): (() => void) => {
+  const eventEmitter = new NativeEventEmitter(UtilsModule)
+  const eventListener = eventEmitter.addListener('xiaoai-seek-log', handler)
+  return () => eventListener.remove()
 }
 
 export const getWindowSize = async (): Promise<{ width: number; height: number }> => {

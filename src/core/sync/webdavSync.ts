@@ -40,9 +40,7 @@ interface ListsSyncExtraData {
 void loadOperationQueue()
 
 const isAutomaticListSyncEnabled = () =>
-  settingState.setting['sync.webdav.enable'] &&
-  settingState.setting['sync.webdav.syncLists'] &&
-  !!settingState.setting['sync.webdav.url']
+  settingState.setting['sync.webdav.syncLists'] && !!settingState.setting['sync.webdav.url']
 
 const debouncedSync = debounce(() => {
   if (!isAutomaticListSyncEnabled()) return
@@ -286,8 +284,8 @@ export async function manualUploadSettingsAndApis() {
     toast('正在同步中，请稍后...')
     return
   }
-  if (!settingState.setting['sync.webdav.enable'] || !settingState.setting['sync.webdav.url']) {
-    toast('请先启用并配置 WebDAV 同步')
+  if (!settingState.setting['sync.webdav.url']) {
+    toast('请先配置 WebDAV 同步')
     return
   }
 
@@ -321,8 +319,8 @@ export async function manualDownloadSettingsAndApis() {
     toast('正在同步中，请稍后...')
     return
   }
-  if (!settingState.setting['sync.webdav.enable'] || !settingState.setting['sync.webdav.url']) {
-    toast('请先启用并配置 WebDAV 同步')
+  if (!settingState.setting['sync.webdav.url']) {
+    toast('请先配置 WebDAV 同步')
     return
   }
 
@@ -371,8 +369,8 @@ export async function manualUploadLists() {
     toast('正在同步中，请稍后...')
     return
   }
-  if (!settingState.setting['sync.webdav.enable'] || !settingState.setting['sync.webdav.url']) {
-    toast('请先启用并配置 WebDAV 同步')
+  if (!settingState.setting['sync.webdav.url']) {
+    toast('请先配置 WebDAV 同步')
     return
   }
 
@@ -404,8 +402,8 @@ export async function manualDownloadLists() {
     toast('正在同步中，请稍后...')
     return
   }
-  if (!settingState.setting['sync.webdav.enable'] || !settingState.setting['sync.webdav.url']) {
-    toast('请先启用并配置 WebDAV 同步')
+  if (!settingState.setting['sync.webdav.url']) {
+    toast('请先配置 WebDAV 同步')
     return
   }
 
@@ -444,8 +442,8 @@ export async function triggerWebDAVSync(isManual = false) {
     if (isManual) toast('正在同步中，请稍后...')
     return
   }
-  if (!settingState.setting['sync.webdav.enable'] || !settingState.setting['sync.webdav.url']) {
-    if (isManual) toast('请先启用并配置 WebDAV 同步')
+  if (!settingState.setting['sync.webdav.url']) {
+    if (isManual) toast('请先配置 WebDAV 同步')
     return
   }
   if (!isManual && !isAutomaticListSyncEnabled()) return

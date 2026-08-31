@@ -10,7 +10,7 @@ import settingState from '@/store/setting/state'
 import { onScreenStateChange } from '@/utils/nativeModules/utils'
 import { AppState } from 'react-native'
 import { updateScrobblePlayTime, updateScrobbleTotalTime } from '@/core/player/scrobble'
-import { LIST_IDS } from "@/config/constant.ts"
+import { LIST_IDS } from '@/config/constant.ts'
 import listState from '@/store/list/state'
 import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
 
@@ -43,14 +43,14 @@ export default () => {
       setNowPlayTime(position)
       updateScrobblePlayTime(position)
 
-      syncLyricClock(position * 1000, playerState.isPlay, settingState.setting['player.playbackRate'] || 1)
+      syncLyricClock(
+        position * 1000,
+        playerState.isPlay,
+        settingState.setting['player.playbackRate'] || 1
+      )
 
       if (!playerState.isPlay) return
-      if (
-        settingState.setting['player.isSavePlayTime'] &&
-        !playerState.playMusicInfo.isTempPlay &&
-        isScreenOn
-      ) {
+      if (!playerState.playMusicInfo.isTempPlay && isScreenOn) {
         delaySavePlayInfo()
       }
     })
@@ -99,7 +99,11 @@ export default () => {
     if (!playerState.musicInfo.id) return
     setNowPlayTime(time)
     updateScrobblePlayTime(time)
-    syncLyricClock(time * 1000, playerState.isPlay, settingState.setting['player.playbackRate'] || 1)
+    syncLyricClock(
+      time * 1000,
+      playerState.isPlay,
+      settingState.setting['player.playbackRate'] || 1
+    )
     void setCurrentTime(time)
     if (maxTime != null) {
       setMaxplayTime(maxTime)
@@ -131,7 +135,7 @@ export default () => {
   const handleSetPlayInfo = () => {
     handlePause()
     if (!playerState.playMusicInfo.isTempPlay) {
-      const playMusicInfo = playerState.playMusicInfo;
+      const playMusicInfo = playerState.playMusicInfo
       if (!playMusicInfo.listId) return
 
       const playInfoToSave: LX.Player.SavedPlayInfo = {

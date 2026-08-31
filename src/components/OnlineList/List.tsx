@@ -1,5 +1,5 @@
-import {useMemo, useRef, useState, forwardRef, useImperativeHandle, useEffect} from 'react'
-import {FlatList, type FlatListProps, Keyboard, RefreshControl, View} from 'react-native'
+import { useMemo, useRef, useState, forwardRef, useImperativeHandle, useEffect } from 'react'
+import { FlatList, type FlatListProps, Keyboard, RefreshControl, View } from 'react-native'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
 import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
@@ -68,7 +68,7 @@ const List = forwardRef<ListType, ListProps>(
       playingId,
       onListUpdate,
     },
-    ref,
+    ref
   ) => {
     const theme = useTheme()
     const flatListRef = useRef<FlatList>(null)
@@ -83,7 +83,6 @@ const List = forwardRef<ListType, ListProps>(
     const [status, setStatus] = useState<Status>('idle')
     const rowInfo = useRef(getRowInfo(rowType))
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
-    const isShowInterval = useSettingValue('list.isShowInterval')
     const instanceIdRef = useRef(++onlineListInstanceCounter)
 
     useImperativeHandle(ref, () => ({
@@ -95,7 +94,6 @@ const List = forwardRef<ListType, ListProps>(
         setShowSource(showSource)
         if (!isAppend && selectedListRef.current.length)
           setSelectedList((selectedListRef.current = []))
-
       },
       setIsMultiSelectMode(isMultiSelectMode) {
         isMultiSelectModeRef.current = isMultiSelectMode
@@ -128,7 +126,7 @@ const List = forwardRef<ListType, ListProps>(
         setStatus(val)
       },
       scrollToInfo(info) {
-        const index = currentList.findIndex(item => item.id === info.id)
+        const index = currentList.findIndex((item) => item.id === info.id)
         if (index > -1) {
           flatListRef.current?.scrollToIndex({
             index: Math.floor(index / (rowInfo.current.rowNum ?? 1)),
@@ -141,8 +139,8 @@ const List = forwardRef<ListType, ListProps>(
 
     useEffect(() => {
       const handleMusicInfoUpdate = (musicInfo: LX.Music.MusicInfo) => {
-        setCurrentList(currentList => {
-          const index = currentList.findIndex(item => item.id === musicInfo.id)
+        setCurrentList((currentList) => {
+          const index = currentList.findIndex((item) => item.id === musicInfo.id)
           if (index > -1) {
             const newList = [...currentList]
             newList[index] = musicInfo as LX.Music.MusicInfoOnline
@@ -203,7 +201,10 @@ const List = forwardRef<ListType, ListProps>(
         if (isMultiSelectModeRef.current) {
           handleSelect(item, index)
         } else {
-          if ((forcePlayList || settingState.setting['list.isClickPlayList']) && onPlayList != null) {
+          if (
+            (forcePlayList || settingState.setting['list.isClickPlayList']) &&
+            onPlayList != null
+          ) {
             onPlayList(index)
           } else {
             handlePlay(currentList[index])
@@ -238,7 +239,6 @@ const List = forwardRef<ListType, ListProps>(
           playingId={playingId}
           rowInfo={rowInfo.current}
           isShowAlbumName={isShowAlbumName}
-          isShowInterval={isShowInterval}
         />
       )
     }
@@ -255,7 +255,7 @@ const List = forwardRef<ListType, ListProps>(
           onRefresh={onRefresh}
         />
       ),
-      [status, onRefresh, theme],
+      [status, onRefresh, theme]
     )
 
     const footerComponent = useMemo(() => {
@@ -319,11 +319,11 @@ const List = forwardRef<ListType, ListProps>(
         />
       </View>
     )
-  },
+  }
 )
 
 type FooterLabel = 'list_loading' | 'list_end' | 'list_error' | null
-const Footer = ({ label, onLoadMore }: { label: FooterLabel, onLoadMore: () => void }) => {
+const Footer = ({ label, onLoadMore }: { label: FooterLabel; onLoadMore: () => void }) => {
   const theme = useTheme()
   const t = useI18n()
   const handlePress = () => {

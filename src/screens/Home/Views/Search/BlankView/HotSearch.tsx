@@ -1,12 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { type Source, type InitState } from '@/store/hotSearch/state'
 import Button from '@/components/common/Button'
 import { getList } from '@/core/hotSearch'
 import Text from '@/components/common/Text'
-import { createStyle } from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
+import { Icon } from '@/components/common/Icon'
 
 interface ListProps {
   onSearch: (keyword: string) => void
@@ -40,13 +41,13 @@ const ListItem = ({
 }
 
 export default forwardRef<HotSearchType, ListProps>((props, ref) => {
-  // const [listType, setListType] = useState<SearchState['searchType']>('music')
-  // const listRef = useRef<MusicListType>(null)
   const [list, setList] = useState<List>([])
+  const [loading, setLoading] = useState(false)
+  const sourceRef = useRef<Source>('all')
   const t = useI18n()
-  // const theme = useTheme()
-
+  const theme = useTheme()
   const isUnmountedRef = useRef(false)
+
   useEffect(() => {
     isUnmountedRef.current = false
     return () => {
@@ -54,24 +55,48 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
     }
   }, [])
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      show(source) {
-        void getList(source).then((list) => {
-          if (isUnmountedRef.current) return
-          setList(list)
-        })
-      },
-    }),
-    []
-  )
+  const load = (source: Source, refresh = false) => {
+    if (sourceRef.current !== source) setList([])
+    sourceRef.current = source
+    setLoading(true)
+    void getList(source, refresh)
+      .then((words) => {
+        if (isUnmountedRef.current) return
+        if (
+          refresh &&
+          words.length === list.length &&
+          words.every((word, index) => word === list[index])
+        ) {
+          toast('今日暂无更多热门搜索')
+        }
+        setList(words)
+      })
+      .finally(() => {
+        if (!isUnmountedRef.current) setLoading(false)
+      })
+  }
 
-  return list.length ? (
+  useImperativeHandle(ref, () => ({ show: (source) => load(source) }), [])
+
+  return list.length || loading ? (
     <ScrollView>
-      <Text style={styles.title} size={16}>
-        {t('search_hot_search')}
-      </Text>
+      <View style={styles.titleRow}>
+        <Text size={16}>{t('search_hot_search')}</Text>
+        <Button
+          style={styles.refreshButton}
+          disabled={loading}
+          onPress={() => load(sourceRef.current, true)}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={theme['c-font-label']} />
+          ) : (
+            <Icon name="list-loop" size={15} color={theme['c-font-label']} />
+          )}
+          <Text size={12} color={theme['c-font-label']}>
+            {t('search_hot_search_refresh')}
+          </Text>
+        </Button>
+      </View>
       <View style={styles.list}>
         {list.map((keyword) => (
           <ListItem keyword={keyword} key={keyword} onSearch={props.onSearch} />
@@ -82,10 +107,18 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
 })
 
 const styles = createStyle({
-  title: {
-    // paddingLeft: 15,
+  titleRow: {
     paddingTop: 15,
-    // paddingBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  refreshButton: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginLeft: 8,
+    paddingHorizontal: 8,
   },
   list: {
     // paddingLeft: 15,

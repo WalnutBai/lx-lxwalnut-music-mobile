@@ -6,6 +6,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { createStyle, toast } from '@/utils/tools'
 import CookieManager from '@react-native-cookies/cookies'
+import { checkPlatformAccount } from '@/core/platformAccount'
 
 const syncCookieToNative = async (cookie: string) => {
   const domain = 'https://music.163.com'
@@ -49,6 +50,7 @@ export default memo(() => {
   useEffect(() => {
     const handleCookieSet = (cookie: string) => {
       setCookie(cookie)
+      if (cookie) void checkPlatformAccount('wy')
     }
 
     global.app_event.on('wy-cookie-set', handleCookieSet)

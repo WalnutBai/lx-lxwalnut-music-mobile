@@ -111,7 +111,9 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
       const lists = await txUserApi.getCreatedPlaylists()
       const visibleLists = lists.filter(
         (item: PlaylistInfo) =>
-          !/^(猜你喜欢|猜您喜欢|每日\s*30\s*首|百万收藏|新歌推荐)/.test(String(item.name || '').trim())
+          !/^(猜你喜欢|猜您喜欢|每日\s*30\s*首|百万收藏|新歌推荐)/.test(
+            String(item.name || '').trim()
+          )
       )
       setCreatedPlaylists(visibleLists)
     } catch (err: any) {
@@ -351,7 +353,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
       </View>
       {selectedPlaylist && (
         <View style={[StyleSheet.absoluteFill]}>
-          <SonglistDetail info={selectedPlaylist} onBack={handleBack} />
+          <SonglistDetail info={selectedPlaylist} onBack={handleBack} initialScrollToInfo={null} />
         </View>
       )}
       {menuVisible && (

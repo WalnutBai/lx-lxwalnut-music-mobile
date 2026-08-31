@@ -1,56 +1,36 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, type ReactNode, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
+import { type PlatformAccountId, usePlatformAccount } from '@/core/platformAccount'
 import { SectionCard } from '../components/Section'
 
-type AccountInfo = {
-  name: string
-  avatar: string
-}
+const STATUS_TEXT = {
+  loggedOut: '点击进入登录页面',
+  unchecked: 'Cookie待检查，下拉刷新',
+  checking: '正在检查Cookie…',
+  valid: 'Cookie有效',
+  expired: 'Cookie过期点击重新登录',
+  error: 'Cookie检查失败，下拉重试',
+} as const
 
 interface Props {
+  accountId: PlatformAccountId
   platform: string
   cookie: string
-  loadAccount: () => Promise<AccountInfo>
   onLogin: () => void
   onLogout: () => void
+  cookieInput: ReactNode
 }
 
-export default memo(({ platform, cookie, loadAccount, onLogin, onLogout }: Props) => {
+export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInput }: Props) => {
   const theme = useTheme()
-  const [account, setAccount] = useState<AccountInfo | null>(null)
-  const [loading, setLoading] = useState(false)
+  const { profile, status } = usePlatformAccount(accountId, cookie)
   const confirmRef = useRef<ConfirmAlertType>(null)
-
-  useEffect(() => {
-    let active = true
-    setAccount(null)
-    if (!cookie) {
-      setLoading(false)
-      return () => {
-        active = false
-      }
-    }
-
-    setLoading(true)
-    void loadAccount()
-      .then((info) => {
-        if (active) setAccount(info)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [cookie, loadAccount])
-
+  const [cookieExpanded, setCookieExpanded] = useState(false)
   const loggedIn = Boolean(cookie)
   return (
     <>
@@ -62,16 +42,32 @@ export default memo(({ platform, cookie, loadAccount, onLogin, onLogout }: Props
           onPress={onLogin}
           style={styles.content}
         >
-          <Image url={account?.avatar} style={styles.avatar} />
+          <Image url={profile?.avatar} style={styles.avatar} />
           <View style={styles.info}>
             <Text size={16} weight="600" numberOfLines={1}>
-              {account?.name || (loggedIn ? `${platform}用户` : `${platform}登录`)}
+              {profile?.name || (loggedIn ? `${platform}用户` : `${platform}登录`)}
             </Text>
             <Text size={12} color={theme['c-font-label']} numberOfLines={1}>
-              {loading ? '正在读取账号信息…' : loggedIn ? '点击进入登录页' : '未登录，点击登录'}
+              {STATUS_TEXT[status]}
             </Text>
           </View>
-          {loading ? <ActivityIndicator size="small" color={theme['c-primary']} /> : null}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`${cookieExpanded ? '收起' : '展开'}${platform} CK`}
+            hitSlop={8}
+            onPress={(event) => {
+              event.stopPropagation()
+              setCookieExpanded((expanded) => !expanded)
+            }}
+            style={[styles.ckButton, { borderColor: theme['c-border-background'] }]}
+          >
+            <Text size={12} weight="600" color={theme['c-font-label']}>
+              CK
+            </Text>
+          </TouchableOpacity>
+          {status === 'checking' ? (
+            <ActivityIndicator size="small" color={theme['c-primary']} />
+          ) : null}
           {loggedIn ? (
             <TouchableOpacity
               accessibilityRole="button"
@@ -89,6 +85,15 @@ export default memo(({ platform, cookie, loadAccount, onLogin, onLogout }: Props
             <Icon name="chevron-right" size={17} color={theme['c-font-label']} />
           )}
         </TouchableOpacity>
+        <View
+          style={[
+            styles.cookieContent,
+            { borderTopColor: theme['c-border-background'] },
+            !cookieExpanded && styles.cookieContentHidden,
+          ]}
+        >
+          {cookieInput}
+        </View>
       </SectionCard>
       <ConfirmAlert
         ref={confirmRef}
@@ -114,6 +119,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
+  ckButton: {
+    minWidth: 42,
+    height: 32,
+    paddingHorizontal: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
+  },
+  cookieContent: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    paddingRight: 16,
+  },
+  cookieContentHidden: { display: 'none' },
   avatar: { width: 52, height: 52, borderRadius: 26 },
   info: { flex: 1, gap: 4, marginHorizontal: 12 },
   logout: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

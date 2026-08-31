@@ -12,7 +12,6 @@ import { type Lines } from 'lrc-file-parser'
 import { useTheme } from '@/store/theme/hook'
 import { BorderWidths } from '@/theme'
 import { formatPlayTime2 } from '@/utils'
-import { Icon } from '@/components/common/Icon'
 
 export interface PlayLineType {
   updateScrollInfo: (

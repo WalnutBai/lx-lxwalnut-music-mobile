@@ -118,6 +118,9 @@ export default {
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
+      if (body.code !== 0) {
+        throw new Error(body.message || `QQ音乐Cookie检查失败(${body.code})`)
+      }
 
       const info = extractAccountInfo(body)
       const numericUin = uin.replace(/^o/, '')

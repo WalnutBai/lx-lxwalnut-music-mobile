@@ -1,37 +1,58 @@
+import CryptoJS from 'crypto-js'
 import { httpFetch } from '../../request'
 import { decodeName } from '../../index'
+import { buildHeaders, SIGN_SALT } from './utils/shared'
 
 export default {
   _requestObj: null,
-  async getList(retryNum = 0) {
+  async getList() {
     if (this._requestObj) this._requestObj.cancelHttp()
-    if (retryNum > 2) return Promise.reject(new Error('try max num'))
-
-    const _requestObj = httpFetch(
-      'http://gateway.kugou.com/api/v3/search/hot_tab?signature=ee44edb9d7155821412d220bcaf509dd&appid=1005&clientver=10026&plat=0',
+    const clienttime = Math.floor(Date.now() / 1000)
+    const params = {
+      appid: '1005',
+      clienttime,
+      clientver: '20489',
+      dfid: '-',
+      mid: 'test_mid_123456',
+      navid: 1,
+      plat: 2,
+      uuid: '-',
+    }
+    const paramsString = Object.keys(params)
+      .sort()
+      .map((key) => `${key}=${params[key]}`)
+      .join('')
+    const signature = CryptoJS.MD5(
+      CryptoJS.enc.Utf8.parse(`${SIGN_SALT}${paramsString}${SIGN_SALT}`)
+    ).toString(CryptoJS.enc.Hex)
+    const query = Object.keys(params)
+      .sort()
+      .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(String(params[key]))}`)
+      .join('&')
+    this._requestObj = httpFetch(
+      `https://gateway.kugou.com/api/v3/search/hot_tab?${query}&signature=${signature}`,
       {
         method: 'get',
-        cache: null,
+        cache: 'default',
         headers: {
-          dfid: '1ssiv93oVqMp27cirf2CvoF1',
-          mid: '156798703528610303473757548878786007104',
-          clienttime: 1584257267,
+          ...buildHeaders(),
+          dfid: params.dfid,
+          mid: params.mid,
+          clienttime: String(clienttime),
           'x-router': 'msearch.kugou.com',
-          'user-agent': 'Android9-AndroidPhone-10020-130-0-searchrecommendprotocol-wifi',
-          'kg-rc': 1,
         },
       }
     )
-    const { body, statusCode } = await _requestObj.promise
-    if (statusCode != 200 || body.errcode !== 0) throw new Error('获取热搜词失败')
-    // console.log(body, statusCode)
-    return { source: 'kg', list: this.filterList(body.data.list) }
-  },
-  filterList(rawList) {
+    const { body, statusCode } = await this._requestObj.promise
+    if (statusCode !== 200 || body.status !== 1 || body.errcode !== 0) {
+      throw new Error('获取酷狗热搜词失败')
+    }
     const list = []
-    rawList.forEach((item) => {
-      item.keywords.map((k) => list.push(decodeName(k.keyword)))
-    })
-    return list
+    for (const group of body.data?.list || []) {
+      for (const item of group.keywords || []) {
+        if (item.keyword) list.push(decodeName(item.keyword))
+      }
+    }
+    return { source: 'kg', list }
   },
 }

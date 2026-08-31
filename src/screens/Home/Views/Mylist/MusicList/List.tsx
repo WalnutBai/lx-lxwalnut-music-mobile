@@ -5,10 +5,11 @@ import {
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  type FlatListProps, Keyboard,
+  type FlatListProps,
+  Keyboard,
 } from 'react-native'
 
-import OnlineListItem from '@/components/OnlineList/ListItem';
+import OnlineListItem from '@/components/OnlineList/ListItem'
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
 import { getListPosition, getListPrevSelectId, saveListPosition } from '@/utils/data'
@@ -66,7 +67,6 @@ const List = forwardRef<ListType, ListProps>(
     const waitJumpListPositionRef = useRef(false)
     const rowInfo = useRef(getRowInfo())
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
-    const isShowInterval = useSettingValue('list.isShowInterval')
     const isShowSource = useSettingValue('list.isShowSource')
 
     useImperativeHandle(ref, () => ({
@@ -283,12 +283,11 @@ const List = forwardRef<ListType, ListProps>(
             playingId={playerState.playMusicInfo.musicInfo?.id ?? ''}
             rowInfo={rowInfo.current}
             isShowAlbumName={isShowAlbumName}
-            isShowInterval={isShowInterval}
-            listId='dailyrec_wy'
+            listId="dailyrec_wy"
             showSource={isShowSource}
             showCover={showCover}
           />
-        );
+        )
       } else {
         return (
           <ListItem
@@ -302,10 +301,9 @@ const List = forwardRef<ListType, ListProps>(
             selectedList={selectedList}
             rowInfo={rowInfo.current}
             isShowAlbumName={isShowAlbumName}
-            isShowInterval={isShowInterval}
             showCover={showCover}
           />
-        );
+        )
       }
     }
     const getkey: FlatListType['keyExtractor'] = (item) => item.id

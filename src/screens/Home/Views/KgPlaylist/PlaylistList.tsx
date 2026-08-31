@@ -72,7 +72,8 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
   // 恢复完成前禁止保存：列表重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
   const restoredRef = useRef(false)
 
-  const playlists = mode === 'created' ? createdPlaylists.filter((item) => !item.isFavorites) : collectedPlaylists
+  const playlists =
+    mode === 'created' ? createdPlaylists.filter((item) => !item.isFavorites) : collectedPlaylists
 
   // 从歌单详情返回（selectedPlaylist 变 null）时重置恢复标记，重新恢复上次位置
   useEffect(() => {
@@ -136,7 +137,6 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
   useEffect(() => {
     fetchPlaylists()
   }, [fetchPlaylists])
-
 
   const onRefresh = useCallback(() => {
     fetchPlaylists(true)
@@ -286,14 +286,12 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
     }
   }, [newPlaylistName, fetchPlaylists, kgCookie])
 
-
   return (
     <View style={{ flex: 1 }}>
       <View
         style={[{ flex: 1, overflow: 'hidden' }, selectedPlaylist ? { opacity: 0 } : null]}
         pointerEvents={selectedPlaylist ? 'none' : 'auto'}
       >
-
         <FlatList
           ref={flatListRef}
           onScroll={handleScroll}
@@ -326,7 +324,7 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
       </View>
       {selectedPlaylist && (
         <View style={[StyleSheet.absoluteFill]}>
-          <SonglistDetail info={selectedPlaylist} onBack={handleBack} />
+          <SonglistDetail info={selectedPlaylist} onBack={handleBack} initialScrollToInfo={null} />
         </View>
       )}
       {menuVisible && (

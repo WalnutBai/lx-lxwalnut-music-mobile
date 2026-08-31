@@ -1,9 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { BackHandler, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
-import { Icon } from '@/components/common/Icon'
-import { SvgIcon } from '@/components/common/SvgIcon'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { setPlaylistTitle } from '@/core/common'
@@ -12,6 +8,7 @@ import SonglistDetail from '../../../SonglistDetail'
 import TXDailyRec from '../DailyRec/TXDailyRec'
 import PlaylistList from './PlaylistList'
 import PlatformSwitcher from '../PlatformSwitcher'
+import OnlinePlaylistCard from '../OnlinePlaylistCard'
 
 type Page =
   | 'home'
@@ -25,59 +22,7 @@ type Page =
   | 'newsong'
   | 'guess'
 
-const Card = memo(
-  ({
-    icon,
-    title,
-    count,
-    subtitle,
-    onPress,
-  }: {
-    icon: string
-    title: string
-    count?: string
-    subtitle?: string
-    onPress: () => void
-  }) => {
-    const theme = useTheme()
-    return (
-      <TouchableOpacity
-        style={[
-          styles.card,
-          {
-            borderColor: theme['c-border-background'],
-            backgroundColor: theme['c-primary-light-400-alpha-600'],
-          },
-        ]}
-        onPress={onPress}
-        activeOpacity={0.72}
-        accessibilityRole="button"
-        accessibilityLabel={title}
-      >
-        <View style={styles.cardTop}>
-          <SvgIcon name={icon} size={24} color={theme['c-primary']} />
-          <Icon name="chevron-right" size={17} color={theme['c-font-label']} />
-        </View>
-        <Text size={16} weight="600" numberOfLines={1}>
-          {title}
-        </Text>
-        {count ? (
-          <Text size={13} color={theme['c-font-label']} style={styles.cardMeta}>
-            {count}
-          </Text>
-        ) : null}
-        {subtitle ? (
-          <Text size={13} color={theme['c-font-label']} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </TouchableOpacity>
-    )
-  }
-)
-
 export default memo(() => {
-  const theme = useTheme()
   const cookie = useSettingValue('common.tx_cookie') as string
   const [playlists, setPlaylists] = useState<any[]>([])
   const [collectedCount, setCollectedCount] = useState(0)
@@ -176,51 +121,56 @@ export default memo(() => {
     <View style={styles.container}>
       <PlatformSwitcher active="tx" subtitle="QQ音乐空间" />
       <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
-        <Card icon="calendar" title="每日推荐" count="每日更新" onPress={() => setPage('daily')} />
-        <Card
+        <OnlinePlaylistCard
+          icon="calendar"
+          title="每日推荐"
+          count="每日更新"
+          onPress={() => setPage('daily')}
+        />
+        <OnlinePlaylistCard
           icon="heartbeat"
           title="我喜欢"
           count={`${firstPlaylist?.songCount ?? 0} 首`}
           onPress={() => setPage('liked')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="music-list"
           title="我的歌单"
           count={`${visiblePlaylists.length} 个`}
           onPress={() => setPage('playlists')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="album-disc"
           title="收藏歌单"
           count={`${collectedCount} 个`}
           subtitle="查看收藏内容"
           onPress={() => setPage('collected')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="music-list"
           title="主页推荐"
           subtitle="精选推荐内容"
           onPress={() => setPage('recommendHome')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="music-list"
           title="雷达推荐"
           subtitle="根据口味推荐"
           onPress={() => setPage('radar')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="album-disc"
           title="推荐歌单"
           subtitle="精选歌单内容"
           onPress={() => setPage('songlist')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="music-list"
           title="推荐新歌"
           subtitle="发现最新音乐"
           onPress={() => setPage('newsong')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="heartbeat"
           title="猜你喜欢"
           subtitle="根据你的口味推荐"
@@ -242,19 +192,4 @@ const styles = StyleSheet.create({
   },
   titleMeta: { marginTop: 3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  card: {
-    width: '48%',
-    minHeight: 112,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  cardMeta: { marginTop: 5 },
 })

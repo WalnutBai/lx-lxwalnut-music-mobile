@@ -33,6 +33,8 @@ import { confirmDialog, TEMP_FILE_PATH, toast } from '@/utils/tools'
 import { hash, selectFile, unlink } from '@/utils/fs'
 import type { FileType } from 'react-native-file-system'
 import PlatformSwitcher from '../PlatformSwitcher'
+import OnlinePlaylistCard from '../OnlinePlaylistCard'
+import { setPlaylistTitle } from '@/core/common'
 
 type Page =
   'home' | 'daily' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
@@ -72,60 +74,6 @@ const readList = (value: unknown, keys: string[] = []): unknown[] => {
   }
   return []
 }
-
-const Card = memo(
-  ({
-    icon,
-    title,
-    count,
-    subtitle,
-    onPress,
-  }: {
-    icon: string
-    title: string
-    count?: string
-    subtitle?: string
-    onPress: () => void
-  }) => {
-    const theme = useTheme()
-    return (
-      <TouchableOpacity
-        style={[
-          styles.card,
-          {
-            borderColor: theme['c-border-background'],
-            backgroundColor: theme['c-primary-light-400-alpha-600'],
-          },
-        ]}
-        onPress={onPress}
-        activeOpacity={0.72}
-        accessibilityRole="button"
-        accessibilityLabel={title}
-      >
-        <View>
-          <SvgIcon
-            name={icon === 'cloud' ? 'onedrive' : icon}
-            size={24}
-            color={theme['c-primary']}
-          />
-        </View>
-        <Text size={16} style={styles.boldText} numberOfLines={1}>
-          {title}
-        </Text>
-        {count ? (
-          <Text size={13} color={theme['c-font-label']} style={styles.cardMeta}>
-            {count}
-          </Text>
-        ) : null}
-        {subtitle ? (
-          <Text size={13} color={theme['c-font-label']} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </TouchableOpacity>
-    )
-  }
-)
 
 const Header = ({ title, onBack }: { title: string; onBack: () => void }) => {
   const theme = useTheme()
@@ -412,7 +360,24 @@ export default memo(() => {
         : null,
     [likedPlaylist]
   )
-  const goHome = useCallback(() => setPage('home'), [])
+  const goHome = useCallback(() => {
+    setPage('home')
+    setPlaylistTitle(null)
+  }, [])
+  useEffect(() => {
+    const titles: Partial<Record<Page, string>> = {
+      daily: '每日推荐',
+      liked: '我喜欢',
+      playlists: '我的歌单',
+      albums: '收藏专辑',
+      artists: '收藏歌手',
+      fm: '私人 FM',
+      newAlbums: '最新专辑',
+      cloud: '云盘',
+    }
+    setPlaylistTitle(titles[page] ?? null)
+    return () => setPlaylistTitle(null)
+  }, [page])
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (page === 'home') return false
@@ -425,7 +390,13 @@ export default memo(() => {
   if (page === 'daily') return <DailyRec />
   if (page === 'liked')
     return likedListInfo ? (
-      <SonglistDetail info={likedListInfo} onBack={goHome} initialScrollToInfo={null} />
+      <SonglistDetail
+        info={likedListInfo}
+        onBack={goHome}
+        initialScrollToInfo={null}
+        playlistTitleFallback="我喜欢"
+        showPlaylistTitle
+      />
     ) : (
       <View style={styles.empty}>
         <Text color={theme['c-font-label']}>暂无“我喜欢”歌单</Text>
@@ -448,45 +419,55 @@ export default memo(() => {
     <ScrollView style={styles.container}>
       <PlatformSwitcher active="wy" subtitle={uid ? `账号 ${uid}` : '网易音乐空间'} />
       <View style={styles.grid}>
-        <Card icon="calendar" title="每日推荐" count="每日更新" onPress={() => setPage('daily')} />
-        <Card icon="heartbeat" title="心动模式" subtitle="智能推荐队列" onPress={openHeartbeat} />
-        <Card
-          icon="love-filled"
+        <OnlinePlaylistCard
+          icon="calendar"
+          title="每日推荐"
+          count="每日更新"
+          onPress={() => setPage('daily')}
+        />
+        <OnlinePlaylistCard
+          icon="heartbeat"
           title="我喜欢"
           count={`${likedPlaylist?.trackCount ?? 0} 首`}
           onPress={() => setPage('liked')}
         />
-        <Card
+        <OnlinePlaylistCard
+          icon="heartbeat"
+          title="心动模式"
+          subtitle="智能推荐队列"
+          onPress={openHeartbeat}
+        />
+        <OnlinePlaylistCard
           icon="music-list"
           title="我的歌单"
           count={`${customPlaylists.length} 个`}
           onPress={() => setPage('playlists')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="album-disc"
           title="收藏专辑"
           count={`${albums.length} 张`}
           onPress={() => setPage('albums')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="artist"
           title="收藏歌手"
           count={`${artists.length} 位`}
           onPress={() => setPage('artists')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="music-list"
           title="私人 FM"
           subtitle="个性化推荐"
           onPress={() => setPage('fm')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="album-disc"
           title="最新专辑"
           subtitle="全部新碟"
           onPress={() => setPage('newAlbums')}
         />
-        <Card
+        <OnlinePlaylistCard
           icon="cloud"
           title="云盘"
           subtitle="歌曲、详情、删除、上传"
@@ -509,21 +490,6 @@ const styles = StyleSheet.create({
   },
   titleMeta: { marginTop: 3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  card: {
-    width: '48%',
-    minHeight: 112,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  cardMeta: { marginTop: 5 },
   header: {
     height: 52,
     flexDirection: 'row',

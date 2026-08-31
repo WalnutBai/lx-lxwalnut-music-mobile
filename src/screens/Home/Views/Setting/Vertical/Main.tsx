@@ -1,11 +1,20 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
-import { BackHandler, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import {
+  BackHandler,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { setSettingDetailTitle } from '@/core/common'
+import { refreshPlatformAccounts } from '@/core/platformAccount'
+import { useHorizontalMode } from '@/utils/hooks'
 import Basic from '../settings/Basic'
 import Player from '../settings/Player'
 import LyricDesktop from '../settings/LyricDesktop'
@@ -24,15 +33,7 @@ import Sound from '../settings/Sound'
 import { SectionCard } from '../components/Section'
 
 type GroupId =
-  | 'play'
-  | 'platform'
-  | 'basic'
-  | 'content'
-  | 'lyric_theme'
-  | 'download'
-  | 'data'
-  | 'about'
-  | 'other'
+  'play' | 'platform' | 'basic' | 'content' | 'theme' | 'download' | 'data' | 'about' | 'other'
 
 type SettingGroup = {
   id: GroupId
@@ -52,10 +53,10 @@ const GROUPS: SettingGroup[] = [
   },
   {
     id: 'play',
-    title: '播放设置',
-    description: '播放、音源与声音效果',
+    title: '播放与歌词',
+    description: '播放、音源、声音效果与桌面歌词',
     icon: 'play',
-    components: [Player, SourceManage, Sound],
+    components: [Player, SourceManage, Sound, LyricDesktop],
   },
   {
     id: 'platform',
@@ -72,11 +73,11 @@ const GROUPS: SettingGroup[] = [
     components: [Search, List],
   },
   {
-    id: 'lyric_theme',
-    title: '歌词与主题',
-    description: '歌词显示、桌面歌词与界面外观',
-    icon: 'lyric-on',
-    components: [ThemeScreen, LyricDesktop],
+    id: 'theme',
+    title: '主题设置',
+    description: '主题、背景与界面外观',
+    icon: 'theme',
+    components: [ThemeScreen],
   },
   {
     id: 'download',
@@ -93,32 +94,32 @@ const GROUPS: SettingGroup[] = [
     components: [Backup, Sync],
   },
   {
-    id: 'about',
-    title: '应用信息',
-    description: '软件更新、版本与项目介绍',
-    icon: 'available_updates',
-    components: [Version, About],
-  },
-  {
     id: 'other',
     title: '其他设置',
     description: '缓存、日志与内容规则',
     icon: 'eraser',
     components: [Other],
   },
+  {
+    id: 'about',
+    title: '应用信息',
+    description: '软件更新、版本与项目介绍',
+    icon: 'available_updates',
+    components: [Version, About],
+  },
 ]
 const SVG_ICONS: Partial<Record<GroupId, string>> = {
   play: 'setting-play',
   platform: 'platform-switch',
   basic: 'setting-basic',
-  lyric_theme: 'setting-theme',
+  theme: 'setting-theme',
   data: 'setting-data',
   about: 'setting-about',
   other: 'setting-other',
 }
 const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
   play: true,
-  lyric_theme: true,
+  theme: true,
   about: true,
 }
 
@@ -160,6 +161,7 @@ const GroupRow = memo(({ group, onPress }: { group: SettingGroup; onPress: () =>
 
 export default memo(() => {
   const theme = useTheme()
+  const isHorizontalMode = useHorizontalMode()
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
   const [groupId, setGroupId] = useState<GroupId | null>(null)
   const group = useMemo(() => GROUPS.find((item) => item.id === groupId) ?? null, [groupId])
@@ -174,6 +176,13 @@ export default memo(() => {
           ),
     [soundEnabled]
   )
+  const [refreshingAccounts, setRefreshingAccounts] = useState(false)
+
+  const refreshAccounts = useCallback(() => {
+    if (refreshingAccounts) return
+    setRefreshingAccounts(true)
+    void refreshPlatformAccounts().finally(() => setRefreshingAccounts(false))
+  }, [refreshingAccounts])
 
   const goBack = useCallback(() => {
     if (!groupId) return false
@@ -207,30 +216,49 @@ export default memo(() => {
     return () => setSettingDetailTitle(null)
   }, [])
 
-  if (group) {
-    return (
-      <View style={styles.container}>
-        <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.detailContent}>
-          {group.components.map((Component, index) => (
-            <Component key={`${group.id}_${index}`} />
-          ))}
-        </ScrollView>
-      </View>
-    )
-  }
-
   return (
-    <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
-      {groups.map((item) => (
-        <GroupRow key={item.id} group={item} onPress={() => openGroup(item.id)} />
-      ))}
-    </ScrollView>
+    <View style={styles.container}>
+      <ScrollView
+        style={group ? styles.hiddenPage : styles.visiblePage}
+        pointerEvents={group ? 'none' : 'auto'}
+        keyboardShouldPersistTaps="always"
+        contentContainerStyle={[styles.content, isHorizontalMode && styles.contentHorizontal]}
+      >
+        {groups.map((item) => (
+          <View key={item.id} style={isHorizontalMode ? styles.groupHalf : styles.groupFull}>
+            <GroupRow group={item} onPress={() => openGroup(item.id)} />
+          </View>
+        ))}
+      </ScrollView>
+      {group ? (
+        <View style={StyleSheet.absoluteFill}>
+          <ScrollView
+            keyboardShouldPersistTaps="always"
+            contentContainerStyle={styles.detailContent}
+            refreshControl={
+              group.id === 'platform' ? (
+                <RefreshControl refreshing={refreshingAccounts} onRefresh={refreshAccounts} />
+              ) : undefined
+            }
+          >
+            {group.components.map((Component, index) => (
+              <Component key={`${group.id}_${index}`} />
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
   )
 })
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  visiblePage: { flex: 1 },
+  hiddenPage: { flex: 1, opacity: 0 },
   content: { paddingHorizontal: 15, paddingVertical: 8 },
+  contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
+  groupHalf: { width: '50%', paddingHorizontal: 5 },
+  groupFull: { width: '100%' },
   detailContent: { paddingHorizontal: 15, paddingVertical: 15 },
   groupCard: { paddingHorizontal: 0, paddingVertical: 0 },
   groupRow: {

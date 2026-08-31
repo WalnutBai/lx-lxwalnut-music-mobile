@@ -47,7 +47,6 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSyncLog': false,
   'common.isEnableUserApiLog': false,
   'common.isEnableWebDAVLog': false,
-  'common.bilibili_multi_page': false,
 
   // 听歌统计自定义配置
   'playStats.minListenSeconds': 5,
@@ -73,6 +72,7 @@ const defaultSetting: LX.AppSetting = {
 
   'common.sectionExpandedStatus': {
     setting_player: true,
+    setting_play_strategy: true,
     setting_lyricDesktop: true,
     setting_download: true,
     setting_theme: true,
@@ -98,7 +98,6 @@ const defaultSetting: LX.AppSetting = {
   'player.playQualityMode': 'global',
   'player.playQualityBySource': { kw: '320k', kg: '320k', tx: '320k', wy: '320k', mg: '320k' },
   'player.isCoverCircular': false,
-  'player.isSavePlayTime': false,
   'player.isSwipeToShowPlaylist': true,
   'player.volume': 1,
   'player.playbackRate': 1,
@@ -171,7 +170,6 @@ const defaultSetting: LX.AppSetting = {
   'list.isClickPlayList': false,
   'list.isShowSource': true,
   'list.isShowAlbumName': true,
-  'list.isShowInterval': true,
   'list.isSaveScrollLocation': true,
   'list.addMusicLocationType': 'top',
   'list.isShowMyListSubMenu': false,
@@ -209,7 +207,6 @@ const defaultSetting: LX.AppSetting = {
   'download.qualityBySource': { kw: '320k', kg: '320k', tx: '320k', wy: '320k', mg: '320k' },
 
   'sync.enable': false,
-  'sync.webdav.enable': false,
   'sync.webdav.syncLists': false,
   'sync.webdav.syncPlayStats': true,
   'sync.webdav.syncDownloadTasks': true,

@@ -30,9 +30,7 @@ import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
 
-const hideKeys = ['list.isShowAlbumName', 'list.isShowInterval'] as Readonly<
-  Array<keyof LX.AppSetting>
->
+const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
 const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
   'nav_my_playlist',

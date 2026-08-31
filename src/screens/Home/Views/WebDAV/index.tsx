@@ -54,6 +54,7 @@ import WebDavDirPicker, {
   type WebDavDirPickerType,
 } from '@/screens/Home/Views/Setting/settings/Sync/WebDavDirPicker'
 import DriveSwitcher from '../DriveSwitcher'
+import { useHorizontalMode } from '@/utils/hooks'
 
 type ActiveTab = 'config' | 'list' | 'folders'
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
@@ -117,6 +118,7 @@ const SongItem = memo(
     onToggleSelect,
     onLongPress,
     onShowMenu,
+    width,
   }: {
     item: LX.WebDAV.MusicInfo
     index: number
@@ -131,6 +133,7 @@ const SongItem = memo(
       index: number,
       position: { x: number; y: number; w: number; h: number }
     ) => void
+    width: '50%' | '100%'
   }) => {
     const theme = useTheme()
     const moreButtonRef = useRef<TouchableOpacity>(null)
@@ -164,6 +167,7 @@ const SongItem = memo(
       <View
         style={{
           ...styles.songItem,
+          width,
           backgroundColor:
             isSelected || isPlaying ? theme['c-primary-background-hover'] : 'transparent',
           borderLeftWidth: isSelected ? 3 : 0,
@@ -233,6 +237,8 @@ export default memo(() => {
   const theme = useTheme()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const playMusicInfo = usePlayMusicInfo()
+  const isHorizontalMode = useHorizontalMode()
+  const columnCount = isHorizontalMode ? 2 : 1
   const [activeTab, setActiveTab] = useState<ActiveTab>('list')
   const [loading, setLoading] = useState(false)
   const [folderStack, setFolderStack] = useState<LX.WebDAV.DriveFolder[]>([])
@@ -773,6 +779,7 @@ export default memo(() => {
         onToggleSelect={handleToggleSelect}
         onLongPress={handleLongPressSong}
         onShowMenu={showMenu}
+        width={isHorizontalMode ? '50%' : '100%'}
       />
     ),
     [
@@ -783,6 +790,7 @@ export default memo(() => {
       selectedIds,
       handleToggleSelect,
       handleLongPressSong,
+      isHorizontalMode,
     ]
   )
 
@@ -1047,14 +1055,16 @@ export default memo(() => {
         </View>
       </View>
       <FlatList
+        key={`webdav_${columnCount}`}
         ref={listRef}
         data={filteredSongs}
         renderItem={renderSong}
         keyExtractor={(item) => item.id}
         style={{ flex: 1 }}
+        numColumns={columnCount}
         getItemLayout={(data, index) => ({
           length: ITEM_HEIGHT,
-          offset: ITEM_HEIGHT * index,
+          offset: ITEM_HEIGHT * Math.floor(index / columnCount),
           index,
         })}
         contentContainerStyle={{ paddingBottom: isMultiSelect ? scaleSizeH(40) : 0 }}

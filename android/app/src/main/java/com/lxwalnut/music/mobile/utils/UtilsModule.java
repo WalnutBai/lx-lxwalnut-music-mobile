@@ -42,6 +42,7 @@ import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.WritableNativeArray;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -56,6 +57,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Objects;
 
 import com.lxwalnut.music.mobile.XiaoAiForegroundService;
@@ -296,6 +300,26 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private volatile boolean proxyRunning = false;
   private final Object proxyLock = new Object();
   private volatile boolean proxyStarting = false;
+  private final Set<Socket> activeProxyClients = Collections.synchronizedSet(new HashSet<>());
+  private volatile String activeProxySessionId = "";
+
+  @ReactMethod
+  public void activateProxySession(String sessionId, Promise promise) {
+    activeProxySessionId = sessionId == null ? "" : sessionId;
+    int closed = 0;
+    synchronized (activeProxyClients) {
+      for (Socket socket : new ArrayList<>(activeProxyClients)) {
+        try {
+          socket.close();
+          closed++;
+        } catch (Exception ignore) {}
+      }
+      activeProxyClients.clear();
+    }
+    Log.i("UtilsModule", "[XiaoAISeek][" + activeProxySessionId + "] activated proxy session; closed=" + closed);
+    emitXiaoaiSeekLog(activeProxySessionId, "proxy-session-activated", "closedOldStreams=" + closed);
+    promise.resolve(closed);
+  }
 
   @ReactMethod
   public void startProxyServer(final int port, final Promise promise) {
@@ -376,7 +400,210 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
+  private static class ProxySeekInfo {
+    final long offset;
+    final long size;
+
+    ProxySeekInfo(long offset, long size) {
+      this.offset = offset;
+      this.size = size;
+    }
+  }
+
+  private long contentRangeTotal(String value) {
+    if (value == null) return 0;
+    int slash = value.lastIndexOf('/');
+    if (slash < 0) return 0;
+    try { return Long.parseLong(value.substring(slash + 1)); }
+    catch (NumberFormatException e) { return 0; }
+  }
+
+  private long contentRangeStart(String value) {
+    if (value == null) return 0;
+    int space = value.indexOf(' ');
+    int dash = value.indexOf('-');
+    if (dash < 0) return 0;
+    try { return Long.parseLong(value.substring(space >= 0 ? space + 1 : 0, dash)); }
+    catch (NumberFormatException e) { return 0; }
+  }
+
+  private byte[] readLimited(InputStream input, int limit) throws java.io.IOException {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    byte[] buffer = new byte[8192];
+    int remaining = limit;
+    while (remaining > 0) {
+      int count = input.read(buffer, 0, Math.min(buffer.length, remaining));
+      if (count < 0) break;
+      output.write(buffer, 0, count);
+      remaining -= count;
+    }
+    return output.toByteArray();
+  }
+
+  private int mp3FrameLength(byte[] data, int offset) {
+    if (offset + 4 > data.length || (data[offset] & 0xff) != 0xff || (data[offset + 1] & 0xe0) != 0xe0) return 0;
+    int versionBits = (data[offset + 1] >> 3) & 3;
+    int layerBits = (data[offset + 1] >> 1) & 3;
+    int bitrateIndex = (data[offset + 2] >> 4) & 15;
+    int sampleIndex = (data[offset + 2] >> 2) & 3;
+    if (versionBits == 1 || layerBits != 1 || bitrateIndex == 0 || bitrateIndex == 15 || sampleIndex == 3) return 0;
+    int[] mpeg1Bitrates = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
+    int[] mpeg2Bitrates = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0};
+    int[] sampleRates = {44100, 48000, 32000};
+    boolean mpeg1 = versionBits == 3;
+    int bitrate = (mpeg1 ? mpeg1Bitrates[bitrateIndex] : mpeg2Bitrates[bitrateIndex]) * 1000;
+    int sampleRate = sampleRates[sampleIndex] / (mpeg1 ? 1 : versionBits == 2 ? 2 : 4);
+    int padding = (data[offset + 2] >> 1) & 1;
+    return (mpeg1 ? 144 : 72) * bitrate / sampleRate + padding;
+  }
+
+  private int findMp3Frame(byte[] data, int start) {
+    for (int offset = Math.max(0, start); offset + 4 <= data.length; offset++) {
+      int length = mp3FrameLength(data, offset);
+      if (length <= 0 || offset + length + 4 > data.length) continue;
+      if (mp3FrameLength(data, offset + length) > 0) return offset;
+    }
+    return -1;
+  }
+
+  private long readUnsignedInt(byte[] data, int offset) {
+    if (offset < 0 || offset + 4 > data.length) return 0;
+    return ((long) (data[offset] & 0xff) << 24)
+      | ((long) (data[offset + 1] & 0xff) << 16)
+      | ((long) (data[offset + 2] & 0xff) << 8)
+      | (long) (data[offset + 3] & 0xff);
+  }
+
+  private boolean asciiEquals(byte[] data, int offset, String value) {
+    if (offset < 0 || offset + value.length() > data.length) return false;
+    for (int index = 0; index < value.length(); index++) {
+      if ((char) data[offset + index] != value.charAt(index)) return false;
+    }
+    return true;
+  }
+
+  private long estimateMp3Offset(byte[] head, int firstFrame, long sourceSize, double fraction) {
+    int versionBits = (head[firstFrame + 1] >> 3) & 3;
+    boolean mono = (head[firstFrame + 3] & 0xc0) == 0xc0;
+    int sideInfoLength = versionBits == 3 ? (mono ? 17 : 32) : (mono ? 9 : 17);
+    int xingOffset = firstFrame + 4 + sideInfoLength;
+    for (int markerOffset : new int[] { xingOffset, firstFrame + 32 }) {
+      if (asciiEquals(head, markerOffset, "VBRI") && markerOffset + 18 <= head.length) {
+        long bytes = readUnsignedInt(head, markerOffset + 10);
+        if (bytes > firstFrame) return firstFrame + (long) ((bytes - firstFrame) * fraction);
+      }
+      if (!asciiEquals(head, markerOffset, "Xing") && !asciiEquals(head, markerOffset, "Info")) continue;
+      long flags = readUnsignedInt(head, markerOffset + 4);
+      int cursor = markerOffset + 8;
+      if ((flags & 0x01) != 0) cursor += 4;
+      long bytes = 0;
+      if ((flags & 0x02) != 0) {
+        bytes = readUnsignedInt(head, cursor);
+        cursor += 4;
+      }
+      if ((flags & 0x04) != 0 && cursor + 100 <= head.length && bytes > firstFrame) {
+        double scaled = fraction * 99;
+        int index = Math.min(99, (int) Math.floor(scaled));
+        int next = Math.min(99, index + 1);
+        double part = (head[cursor + index] & 0xff)
+          + ((head[cursor + next] & 0xff) - (head[cursor + index] & 0xff)) * (scaled - index);
+        return firstFrame + (long) ((bytes - firstFrame) * part / 256d);
+      }
+      if (bytes > firstFrame) return firstFrame + (long) ((bytes - firstFrame) * fraction);
+    }
+    return firstFrame + (long) ((sourceSize - firstFrame) * fraction);
+  }
+
+  private void emitXiaoaiSeekLog(String traceId, String stage, String message) {
+    try {
+      WritableMap params = Arguments.createMap();
+      params.putString("traceId", traceId == null ? "no-trace" : traceId);
+      params.putString("stage", stage);
+      params.putString("message", message);
+      utilsEvent.sendEvent(utilsEvent.XIAOAI_SEEK_LOG, params);
+    } catch (Exception ignored) {}
+  }
+
+  private ProxySeekInfo locateMp3Offset(String url, double offsetSeconds, double durationSeconds, String traceId) throws Exception {
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] probe start target=" + offsetSeconds + " duration=" + durationSeconds);
+    emitXiaoaiSeekLog(traceId, "native-probe-start", "target=" + offsetSeconds + " duration=" + durationSeconds);
+    HttpURLConnection probe = (HttpURLConnection) new URL(url).openConnection();
+    probe.setInstanceFollowRedirects(true);
+    probe.setRequestProperty("User-Agent", "Mozilla/5.0");
+    probe.setRequestProperty("Range", "bytes=0-262143");
+    int code = probe.getResponseCode();
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] probe response code=" + code + " contentRange=" + probe.getHeaderField("Content-Range") + " contentType=" + probe.getContentType());
+    emitXiaoaiSeekLog(traceId, "native-probe-response", "code=" + code + " contentRange=" + probe.getHeaderField("Content-Range") + " contentType=" + probe.getContentType());
+    if (code != 200 && code != 206) throw new java.io.IOException("upstream " + code);
+    String contentType = String.valueOf(probe.getContentType()).toLowerCase(Locale.ROOT);
+    if (!contentType.contains("mpeg") && !url.toLowerCase(Locale.ROOT).split("\\?")[0].endsWith(".mp3")) {
+      probe.disconnect();
+      throw new java.io.IOException("seek only supports MP3");
+    }
+    long sourceSize = contentRangeTotal(probe.getHeaderField("Content-Range"));
+    if (sourceSize <= 0) sourceSize = probe.getContentLengthLong();
+    byte[] head;
+    try (InputStream input = probe.getInputStream()) { head = readLimited(input, 262144); }
+    finally { probe.disconnect(); }
+    if (sourceSize <= 0) throw new java.io.IOException("unknown source size");
+    int firstFrame = findMp3Frame(head, 0);
+    if (firstFrame < 0) throw new java.io.IOException("MP3 frame not found");
+    double fraction = Math.max(0, Math.min(offsetSeconds, durationSeconds)) / durationSeconds;
+    long estimate = Math.max(firstFrame, Math.min(sourceSize - 1, estimateMp3Offset(head, firstFrame, sourceSize, fraction)));
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] offset estimate sourceSize=" + sourceSize + " firstFrame=" + firstFrame + " fraction=" + fraction + " estimate=" + estimate);
+    emitXiaoaiSeekLog(traceId, "native-offset-estimate", "sourceSize=" + sourceSize + " firstFrame=" + firstFrame + " fraction=" + fraction + " estimate=" + estimate);
+    long windowStart = Math.max(0, estimate - 4096);
+    long windowEnd = Math.min(sourceSize - 1, estimate + 65535);
+    HttpURLConnection frameConnection = (HttpURLConnection) new URL(url).openConnection();
+    frameConnection.setInstanceFollowRedirects(true);
+    frameConnection.setRequestProperty("User-Agent", "Mozilla/5.0");
+    frameConnection.setRequestProperty("Range", "bytes=" + windowStart + "-" + windowEnd);
+    int frameCode = frameConnection.getResponseCode();
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] frame probe code=" + frameCode + " requested=" + windowStart + "-" + windowEnd + " contentRange=" + frameConnection.getHeaderField("Content-Range"));
+    emitXiaoaiSeekLog(traceId, "native-frame-probe", "code=" + frameCode + " requested=" + windowStart + "-" + windowEnd + " contentRange=" + frameConnection.getHeaderField("Content-Range"));
+    if (frameCode != 206) {
+      frameConnection.disconnect();
+      throw new java.io.IOException("upstream does not support byte ranges");
+    }
+    long actualStart = contentRangeStart(frameConnection.getHeaderField("Content-Range"));
+    byte[] window;
+    try (InputStream input = frameConnection.getInputStream()) { window = readLimited(input, 69632); }
+    finally { frameConnection.disconnect(); }
+    int targetStart = (int) Math.max(0, estimate - actualStart);
+    int frame = findMp3Frame(window, targetStart);
+    if (frame < 0) frame = findMp3Frame(window, Math.max(0, targetStart - 4096));
+    if (frame < 0) throw new java.io.IOException("target MP3 frame not found");
+    long sourceOffset = actualStart + frame;
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] frame aligned actualStart=" + actualStart + " frame=" + frame + " sourceOffset=" + sourceOffset);
+    emitXiaoaiSeekLog(traceId, "native-frame-aligned", "actualStart=" + actualStart + " frame=" + frame + " sourceOffset=" + sourceOffset);
+    return new ProxySeekInfo(sourceOffset, sourceSize);
+  }
+  private long[] parseByteRange(String range, long virtualSize) {
+    if (range == null || !range.startsWith("bytes=")) return null;
+    String value = range.substring(6).split(",")[0].trim();
+    int dash = value.indexOf('-');
+    if (dash < 0) return null;
+    try {
+      String startText = value.substring(0, dash).trim();
+      String endText = value.substring(dash + 1).trim();
+      long start;
+      long end;
+      if (startText.isEmpty()) {
+        long suffix = Long.parseLong(endText);
+        start = Math.max(0, virtualSize - suffix);
+        end = virtualSize - 1;
+      } else {
+        start = Long.parseLong(startText);
+        end = endText.isEmpty() ? virtualSize - 1 : Math.min(virtualSize - 1, Long.parseLong(endText));
+      }
+      return start <= end && start < virtualSize ? new long[] { start, end } : null;
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
   private void handleProxyRequest(Socket client) {
+    String traceId = "no-trace";
+    activeProxyClients.add(client);
     try {
       BufferedReader reader = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
       String firstLine = reader.readLine();
@@ -393,17 +620,35 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         }
       }
       String decodedUrl = null;
+      double offsetSeconds = 0;
+      double durationSeconds = 0;
+      boolean seekSessionRequest = false;
       int q = path.indexOf('?');
+      String requestPath = q >= 0 ? path.substring(0, q) : path;
+      String[] pathSegments = requestPath.split("/");
+      if (pathSegments.length >= 3 && pathSegments[1].equals("proxy")) {
+        traceId = URLDecoder.decode(pathSegments[2], "UTF-8");
+        seekSessionRequest = !traceId.equals("no-trace");
+        if (pathSegments.length >= 5) {
+          try { offsetSeconds = Double.parseDouble(URLDecoder.decode(pathSegments[3], "UTF-8")); } catch (NumberFormatException ignore) {}
+          try { durationSeconds = Double.parseDouble(URLDecoder.decode(pathSegments[4], "UTF-8")); } catch (NumberFormatException ignore) {}
+        }
+      }
       if (q >= 0) {
         String query = path.substring(q + 1);
         for (String kv : query.split("&")) {
           int eq = kv.indexOf('=');
-          if (eq > 0 && kv.substring(0, eq).equals("url")) {
-            decodedUrl = URLDecoder.decode(kv.substring(eq + 1), "UTF-8");
-            break;
-          }
+          if (eq <= 0) continue;
+          String key = kv.substring(0, eq);
+          String value = URLDecoder.decode(kv.substring(eq + 1), "UTF-8");
+          if (key.equals("url")) decodedUrl = value;
+          else if (key.equals("traceId") && traceId.equals("no-trace")) traceId = value;
+          else if (key.equals("offsetSeconds") && offsetSeconds == 0) try { offsetSeconds = Double.parseDouble(value); } catch (NumberFormatException ignore) {}
+          else if (key.equals("durationSeconds") && durationSeconds == 0) try { durationSeconds = Double.parseDouble(value); } catch (NumberFormatException ignore) {}
         }
       }
+      seekSessionRequest = seekSessionRequest || (offsetSeconds > 0 && durationSeconds > 0 && !traceId.equals("no-trace"));
+      Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] raw request path=" + requestPath + " target=" + offsetSeconds + " duration=" + durationSeconds);
       OutputStream out = client.getOutputStream();
       // 健康检查端点：供 JS 侧探测代理是否存活（端口被占用时据此判断是否可复用）。
       if (path.equals("/__health")) {
@@ -420,12 +665,47 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         client.close();
         return;
       }
-      Log.i("UtilsModule", "proxy request: " + decodedUrl + " range=" + range);
+      if (seekSessionRequest && !activeProxySessionId.isEmpty() && !activeProxySessionId.equals(traceId)) {
+        Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] rejected stale proxy session; active=" + activeProxySessionId);
+        emitXiaoaiSeekLog(traceId, "stale-session-rejected", "activeSession=" + activeProxySessionId);
+        writeProxyResponseHead(out, 410, "text/plain", 5, null);
+        out.write("stale".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        client.close();
+        return;
+      }
+      Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] speaker request received range=" + range + " target=" + offsetSeconds + " duration=" + durationSeconds);
+      emitXiaoaiSeekLog(traceId, "speaker-request", "range=" + range + " target=" + offsetSeconds + " duration=" + durationSeconds);
+      long sourceOffset = 0;
+      long sourceSize = 0;
+      if (offsetSeconds > 0 && durationSeconds > 0) {
+        ProxySeekInfo seek = locateMp3Offset(decodedUrl, offsetSeconds, durationSeconds, traceId);
+        sourceOffset = seek.offset;
+        sourceSize = seek.size;
+      }
+      long virtualSize = sourceSize > 0 ? sourceSize - sourceOffset : 0;
+      long[] requested = virtualSize > 0 ? parseByteRange(range, virtualSize) : null;
+      Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] upstream mapping sourceOffset=" + sourceOffset + " virtualSize=" + virtualSize + " speakerRange=" + range);
+      emitXiaoaiSeekLog(traceId, "upstream-mapping", "sourceOffset=" + sourceOffset + " virtualSize=" + virtualSize + " speakerRange=" + range);
       HttpURLConnection conn = (HttpURLConnection) new URL(decodedUrl).openConnection();
       conn.setInstanceFollowRedirects(true);
       conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
-      if (range != null && !range.isEmpty()) conn.setRequestProperty("Range", range);
+      if (sourceOffset > 0) {
+        long virtualStart = requested == null ? 0 : requested[0];
+        String upstreamEnd = requested == null ? "" : String.valueOf(sourceOffset + requested[1]);
+        conn.setRequestProperty("Range", "bytes=" + (sourceOffset + virtualStart) + "-" + upstreamEnd);
+      } else if (range != null && !range.isEmpty()) {
+        conn.setRequestProperty("Range", range);
+      }
       int code = conn.getResponseCode();
+      if (sourceOffset > 0 && code != 206) {
+        writeProxyResponseHead(out, 502, "text/plain", -1, null);
+        out.write("upstream does not support byte ranges".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        client.close();
+        conn.disconnect();
+        return;
+      }
       if (code >= 400) {
         writeProxyResponseHead(out, 502, "text/plain", -1, null);
         out.write(("upstream " + code).getBytes(StandardCharsets.UTF_8));
@@ -437,8 +717,15 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       String contentType = fixContentType(decodedUrl, conn.getContentType());
       long contentLength = conn.getContentLengthLong();
       String contentRange = conn.getHeaderField("Content-Range");
+      int responseCode = code;
+      if (sourceOffset > 0) {
+        long virtualStart = requested == null ? 0 : requested[0];
+        long virtualEnd = contentLength > 0 ? virtualStart + contentLength - 1 : virtualSize - 1;
+        contentRange = "bytes " + virtualStart + "-" + Math.min(virtualEnd, virtualSize - 1) + "/" + virtualSize;
+        responseCode = 206;
+      }
       InputStream in = conn.getInputStream();
-      writeProxyResponseHead(out, code, contentType, contentLength, contentRange);
+      writeProxyResponseHead(out, responseCode, contentType, contentLength, contentRange);
       byte[] buf = new byte[8192];
       int n;
       long total = 0;
@@ -450,10 +737,14 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       conn.disconnect();
       out.flush();
       client.close();
-      Log.i("UtilsModule", "proxy done code=" + code + " bytes=" + total + " url=" + decodedUrl);
+      Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] stream complete responseCode=" + responseCode + " bytes=" + total + " contentRange=" + contentRange);
+      emitXiaoaiSeekLog(traceId, "stream-complete", "responseCode=" + responseCode + " bytes=" + total + " contentRange=" + contentRange);
     } catch (Exception e) {
-      Log.e("UtilsModule", "proxy handle error: " + e.getMessage());
+      Log.e("UtilsModule", "[XiaoAISeek][" + traceId + "] proxy failure: " + e.getMessage(), e);
+      emitXiaoaiSeekLog(traceId, "native-failure", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
       try { client.close(); } catch (Exception ignore) {}
+    } finally {
+      activeProxyClients.remove(client);
     }
   }
 
@@ -472,6 +763,13 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void stopProxyServer(final Promise promise) {
     proxyRunning = false;
+    activeProxySessionId = "";
+    synchronized (activeProxyClients) {
+      for (Socket socket : new ArrayList<>(activeProxyClients)) {
+        try { socket.close(); } catch (Exception ignore) {}
+      }
+      activeProxyClients.clear();
+    }
     try {
       if (proxyServerSocket != null) proxyServerSocket.close();
     } catch (Exception ignore) {}

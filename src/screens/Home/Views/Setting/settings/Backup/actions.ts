@@ -7,7 +7,12 @@ import {
   overwriteListMusics,
 } from '@/core/list'
 import { updateSetting } from '@/core/common'
-import { filterSensitiveSettingsForSync, getAllDataForSync } from '@/core/sync/syncHelpers'
+import {
+  filterBackupSettings,
+  getAllDataForSync,
+  getBackupCookies,
+  getBackupWebdav,
+} from '@/core/sync/syncHelpers'
 import { overwriteUserApis } from '@/core/userApi'
 import { filterMusicList, fixNewMusicInfoQuality, toNewMusicInfo } from '@/utils'
 import { replacePlayStats } from '@/core/player/playStatsStore'
@@ -17,6 +22,7 @@ import { log } from '@/utils/log'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import listState from '@/store/list/state'
 import downloadState from '@/store/download/state'
+import { saveOneDriveAuth } from '@/core/oneDrive/auth'
 
 const getAllLists = async () => {
   const lists = []
@@ -166,35 +172,55 @@ const showConfirm = async () => {
   })
 }
 
-const importBackupData = async (data: LX.ConfigFile.AllDataV3['data']) => {
+const importBackupData = async (
+  data: LX.ConfigFile.AllDataV3['data'],
+  selection: LX.ConfigFile.BackupSelection
+) => {
   if (!(await showConfirm())) return true
 
-  if (data.lists) await overwriteListFull(data.lists)
+  if (selection.lists && data.lists) await overwriteListFull(data.lists)
 
-  if (Array.isArray(data.playHistory)) {
-    await savePlayHistory(data.playHistory)
-    global.app_event.playHistoryUpdated()
+  if (selection.playStats) {
+    if (Array.isArray(data.playHistory)) {
+      await savePlayHistory(data.playHistory)
+      global.app_event.playHistoryUpdated()
+    }
+    if (Array.isArray(data.playStats)) await replacePlayStats(data.playStats)
   }
 
-  if (Array.isArray(data.playStats)) {
-    await replacePlayStats(data.playStats)
-  }
-
-  if (Array.isArray(data.downloadTasks)) {
+  if (selection.downloadTasks && Array.isArray(data.downloadTasks)) {
     const tasks = normalizeRemoteSyncedDownloadTasks(data.downloadTasks)
     downloadState.tasks = tasks
     await saveDownloadTasks(tasks)
     global.app_event.download_list_changed()
   }
 
-  if (data.settings) updateSetting(filterSensitiveSettingsForSync(data.settings))
+  if (selection.settings) {
+    if (data.settings) updateSetting(filterBackupSettings(data.settings))
+    if (data.userApis) await overwriteUserApis(data.userApis)
+  }
 
-  if (data.userApis) await overwriteUserApis(data.userApis)
-  
+  if (selection.cookies) {
+    const cookies = data.cookies ?? getBackupCookies(data.settings ?? {})
+    if (Object.keys(cookies).length) updateSetting(cookies)
+  }
+
+  if (selection.webAccounts) {
+    const webdav = data.webAccounts?.webdav ?? getBackupWebdav(data.settings ?? {})
+    const webdavSettings: Partial<LX.AppSetting> = {}
+    if (webdav.url != null) webdavSettings['sync.webdav.url'] = webdav.url
+    if (webdav.username != null) webdavSettings['sync.webdav.username'] = webdav.username
+    if (webdav.password != null) webdavSettings['sync.webdav.password'] = webdav.password
+    if (webdav.path != null) webdavSettings['sync.webdav.path'] = webdav.path
+    if (webdav.uploadPath != null) webdavSettings['sync.webdav.uploadPath'] = webdav.uploadPath
+    if (Object.keys(webdavSettings).length) updateSetting(webdavSettings)
+    if (data.webAccounts?.oneDrive) await saveOneDriveAuth(data.webAccounts.oneDrive)
+  }
+
   toast('部分设置需要重启后生效')
 }
 
-const importPlayList = async (path: string) => {
+const importPlayList = async (path: string, selection: LX.ConfigFile.BackupSelection) => {
   let configData: any
   try {
     configData = await handleReadFile(path)
@@ -205,7 +231,7 @@ const importPlayList = async (path: string) => {
 
   switch (configData.type) {
     case 'defautlList':
-      if (!(await showConfirm())) return true
+      if (!selection.lists || !(await showConfirm())) return true
       await overwriteListMusics(
         LIST_IDS.DEFAULT,
         filterMusicList(
@@ -214,15 +240,15 @@ const importPlayList = async (path: string) => {
       )
       break
     case 'playList':
-      if (!(await showConfirm())) return true
+      if (!selection.lists || !(await showConfirm())) return true
       await importOldListData(configData.data)
       break
     case 'playList_v2':
-      if (!(await showConfirm())) return true
+      if (!selection.lists || !(await showConfirm())) return true
       await importNewListData(configData.data)
       break
     case 'allData':
-      if (!(await showConfirm())) return true
+      if (!selection.lists || !(await showConfirm())) return true
       if (configData.defaultList)
         await overwriteListMusics(
           LIST_IDS.DEFAULT,
@@ -235,35 +261,34 @@ const importPlayList = async (path: string) => {
       else await importOldListData(configData.playList)
       break
     case 'allData_v2':
-      if (!(await showConfirm())) return true
+      if (!selection.lists || !(await showConfirm())) return true
       await importNewListData(configData.playList)
       break
     case 'allData_v3':
-      return importBackupData(configData.data as LX.ConfigFile.AllDataV3['data'])
+      return importBackupData(configData.data as LX.ConfigFile.AllDataV3['data'], selection)
     case 'playListPart':
+      if (!selection.lists) return true
       configData.data.list = filterMusicList(
         (configData.data as LX.ConfigFile.MyListInfoPart['data']).list.map((m) => toNewMusicInfo(m))
       )
-
       void handleImportListPart(configData.data)
       return true
     case 'playListPart_v2':
+      if (!selection.lists) return true
       configData.data.list = filterMusicList(
         (configData.data as LX.ConfigFile.MyListInfoPart['data']).list
       ).map((m) => fixNewMusicInfoQuality(m))
-
       void handleImportListPart(configData.data)
       return true
-
     default:
       showImportTip(configData.type)
   }
 }
 
-export const handleImportList = (path: string) => {
+export const handleImportList = (path: string, selection: LX.ConfigFile.BackupSelection) => {
   console.log(path)
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
-  void importPlayList(path)
+  void importPlayList(path, selection)
     .then((skipTip) => {
       if (skipTip) return
       toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
@@ -274,10 +299,10 @@ export const handleImportList = (path: string) => {
     })
 }
 
-const exportAllList = async (path: string) => {
+const exportAllList = async (path: string, selection: LX.ConfigFile.BackupSelection) => {
   const data: LX.ConfigFile.AllDataV3 = {
     type: 'allData_v3',
-    data: await getAllDataForSync(),
+    data: await getAllDataForSync(selection),
   }
 
   try {
@@ -287,9 +312,9 @@ const exportAllList = async (path: string) => {
     throw error
   }
 }
-export const handleExportList = (path: string) => {
+export const handleExportList = (path: string, selection: LX.ConfigFile.BackupSelection) => {
   toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))
-  void exportAllList(path)
+  void exportAllList(path, selection)
     .then(() => {
       toast(global.i18n.t('setting_backup_part_export_list_tip_success'))
     })

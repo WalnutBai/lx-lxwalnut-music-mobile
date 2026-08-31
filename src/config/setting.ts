@@ -118,6 +118,7 @@ const mergeSetting = (
   ]
   const settingRecord = originSettingCopy as unknown as Record<string, unknown>
   for (const key of obsoleteGroupKeys) delete settingRecord[key]
+  delete settingRecord['list.isShowInterval']
 
   const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
   if (currentStatus) {
