@@ -13,6 +13,14 @@ import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
 import { overwriteUserApis } from '@/core/userApi'
+import { exportDataSnapshot, importDataSnapshot } from '@/plugins/storage'
+import {
+  existsFile,
+  mkdir,
+  privateStorageDirectoryPath,
+  readFileAsBase64,
+  writeFile,
+} from '@/utils/fs'
 
 const BACKUP_COOKIE_KEYS: Array<keyof LX.AppSetting> = [
   'common.wy_cookie',
@@ -79,6 +87,52 @@ export const getBackupWebdav = (
   return webdav
 }
 
+const DATA_SELECTION_KEYS = [
+  '@setting_v1',
+  '@user_list',
+  '@play_history',
+  '@play_stats',
+  '@download_list',
+  '@onedrive_auth',
+  '@onedrive_pending_auth',
+  '@onedrive_config',
+  '@webdav_music_config',
+] as const
+
+const shouldExcludeStorageKey = (key: string) =>
+  DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
+  key.startsWith('@list__') ||
+  key.startsWith('@user_api__') ||
+  key.startsWith('@lyric__') ||
+  key.startsWith('@music_url__') ||
+  key.startsWith('@music_other_source__') ||
+  key.startsWith('@wy_uid_cache__') ||
+  key === 'local_music_library' ||
+  key === '@similar_songs_cache'
+
+const collectPrivateFiles = async (dirNames: string[]) => {
+  const files: LX.ConfigFile.BackupPrivateFile[] = []
+  for (const dirName of dirNames) {
+    const dir = `${privateStorageDirectoryPath}/${dirName}`
+    if (!(await existsFile(dir))) continue
+    const entries = await import('@/utils/fs').then(({ readDir }) => readDir(dir))
+    for (const entry of entries) {
+      if (!entry.isFile) continue
+      files.push({ path: `${dirName}/${entry.name}`, data: await readFileAsBase64(entry.path) })
+    }
+  }
+  return files
+}
+
+const restorePrivateFiles = async (files: LX.ConfigFile.BackupPrivateFile[]) => {
+  for (const file of files) {
+    if (!/^(theme_images|backgrounds|fonts)\/[^/]+$/.test(file.path)) continue
+    const targetPath = `${privateStorageDirectoryPath}/${file.path}`
+    await mkdir(targetPath.slice(0, targetPath.lastIndexOf('/')))
+    await writeFile(targetPath, file.data, 'base64')
+  }
+}
+
 export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelection) => {
   const actualSelection = selection ?? {
     lists: true,
@@ -115,6 +169,9 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     const userApiScripts: Record<string, string> = {}
     for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
     data.userApis = { list: userApiList, scripts: userApiScripts }
+    data.appStorage = await exportDataSnapshot(shouldExcludeStorageKey)
+    data.privateStorageRoot = privateStorageDirectoryPath
+    data.privateFiles = await collectPrivateFiles(['theme_images', 'backgrounds', 'fonts'])
   }
   if (actualSelection.cookies) data.cookies = getBackupCookies(settingState.setting)
   if (actualSelection.webAccounts) {
@@ -147,7 +204,18 @@ export const restoreBackupData = async (
   }
 
   if (selection.settings) {
-    if (data.settings) updateSetting(filterBackupSettings(data.settings))
+    if (data.appStorage) await importDataSnapshot(data.appStorage)
+    if (data.privateFiles) await restorePrivateFiles(data.privateFiles)
+    if (data.settings) {
+      const settings = filterBackupSettings(data.settings)
+      if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
+        for (const key of ['theme.customBgPicPath'] as const) {
+          const value = settings[key]
+          if (typeof value === 'string') settings[key] = value.replace(data.privateStorageRoot, privateStorageDirectoryPath)
+        }
+      }
+      updateSetting(settings)
+    }
     if (data.userApis) await overwriteUserApis(data.userApis)
   }
 
