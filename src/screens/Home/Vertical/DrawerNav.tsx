@@ -292,36 +292,34 @@ const MenuItem = ({
 export default memo(() => {
   const theme = useTheme()
   const windowSize = useWindowSize()
-  const isCustomTheme = useSidebarFollowCustomTheme()
+  const useCustomTheme = useSidebarFollowCustomTheme()
+  const followGlobal = useSettingValue('theme.sidebarFollowGlobal')
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
   const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu')
   const showExitBtn = useSettingValue('common.showExitBtn')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
-  const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg')
   const dynamicPic = useBgPic()
-  const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || dynamicPic
   const blur = useSettingValue('theme.blur')
   const picOpacity = useSettingValue('theme.picOpacity')
 
-  // 自定义主题：把主题背景图（bg-image 竖横屏互备）应用到侧边栏；
-  // 预设主题：保持原有动态封面背景逻辑（dynamicBg + sidebarDynamicBg）
+  // 跟随全局时，动态背景优先；未启用动态背景时回退到自定义主题图片/颜色。
   const isLandscape = windowSize.width > windowSize.height
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
-  const themeBg = isCustomTheme
+  const themeBg = useCustomTheme
     ? isLandscape
       ? themeLandscapeBg || themePortraitBg
       : themePortraitBg || themeLandscapeBg
     : undefined
-  const hasThemeBg = isCustomTheme && !!themeBg
-  const sidebarBgSource = hasThemeBg
-    ? { uri: themeBg as string, headers: defaultHeaders }
-    : pic
-      ? { uri: pic, headers: defaultHeaders }
+  const dynamicBgEnabled = followGlobal && isDynamicBg && Boolean(dynamicPic)
+  const themeBgEnabled = followGlobal && useCustomTheme && Boolean(themeBg)
+  const sidebarBgSource = dynamicBgEnabled
+    ? { uri: dynamicPic as string, headers: defaultHeaders }
+    : themeBgEnabled
+      ? { uri: themeBg as string, headers: defaultHeaders }
       : undefined
-  const showSidebarBg = hasThemeBg || (isDynamicBg && isSidebarDynamicBg && pic)
+  const showSidebarBg = Boolean(sidebarBgSource)
   const fontColor = useSidebarFontColor()
 
   const handlePress = (id: IdType) => {
@@ -410,7 +408,7 @@ export default memo(() => {
           }}
           source={sidebarBgSource}
           resizeMode="cover"
-          blurRadius={hasThemeBg ? undefined : blur}
+          blurRadius={dynamicBgEnabled ? blur : undefined}
         >
           <View
             style={{

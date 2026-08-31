@@ -16,7 +16,7 @@ import { setSettingDetailTitle } from '@/core/common'
 import { refreshPlatformAccounts } from '@/core/platformAccount'
 import { useHorizontalMode } from '@/utils/hooks'
 import Basic from '../settings/Basic'
-import Player from '../settings/Player'
+import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
 import LyricDesktop from '../settings/LyricDesktop'
 import Search from '../settings/Search'
 import List from '../settings/List'
@@ -45,6 +45,13 @@ type SettingGroup = {
 
 const GROUPS: SettingGroup[] = [
   {
+    id: 'platform',
+    title: '平台设置',
+    description: '网易、QQ、酷狗账号与接口配置',
+    icon: 'music_time',
+    components: [PlatformScreen],
+  },
+  {
     id: 'basic',
     title: '基础设置',
     description: '应用启动、布局、语言与基础操作',
@@ -53,17 +60,10 @@ const GROUPS: SettingGroup[] = [
   },
   {
     id: 'play',
-    title: '播放与歌词',
+    title: '播放设置',
     description: '播放、音源、声音效果与桌面歌词',
     icon: 'play',
-    components: [Player, SourceManage, Sound, LyricDesktop],
-  },
-  {
-    id: 'platform',
-    title: '平台设置',
-    description: '网易、QQ、酷狗账号与接口配置',
-    icon: 'music_time',
-    components: [PlatformScreen],
+    components: [PlayerStyleSettings, SourceManage, PlayerStrategySettings, LyricDesktop, Sound],
   },
   {
     id: 'content',

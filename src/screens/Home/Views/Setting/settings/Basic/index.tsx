@@ -4,7 +4,6 @@ import Section from '../../components/Section'
 import Language from './Language'
 import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
-import IsEnableWordByWordLyric from './IsEnableWordByWordLyric'
 import IsPlayDetailKeepAwake from './IsPlayDetailKeepAwake'
 import IsPlayDetailNewUI from './IsPlayDetailNewUI'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
@@ -18,14 +17,13 @@ import IsShowMyListSubMenu from './IsShowMyListSubMenu'
 import IsShowExitBtn from './IsShowExitBtn'
 import IsNewListUI from './IsNewListUI'
 import { useI18n } from '@/lang/i18n'
-import NavMenu from "@/screens/Home/Views/Setting/settings/Basic/NavMenu.tsx";
+import NavMenu from '@/screens/Home/Views/Setting/settings/Basic/NavMenu.tsx'
 
 export default memo(() => {
   const t = useI18n()
 
   return (
     <Section title={t('setting_basic')} sectionId="setting_basic">
-      <IsEnableWordByWordLyric />
       <IsPlayDetailKeepAwake />
       <IsNewListUI />
       <IsShowMyListSubMenu />

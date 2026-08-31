@@ -158,6 +158,20 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   })
 }
 
+export const exportDataSnapshot = async (exclude: (key: string) => boolean = () => false) => {
+  const keys = (await getAllKeys()).filter(
+    (key) => !key.startsWith(PART_MARKER) && !key.startsWith(LEGACY_MARKER) && !exclude(key)
+  )
+  const entries = await Promise.all(
+    keys.map(async (key) => [key, await getData(key)] as [string, unknown])
+  )
+  return Object.fromEntries(entries.filter(([, value]) => value !== null))
+}
+
+export const importDataSnapshot = async (snapshot: Record<string, unknown>) => {
+  await saveDataMultiple(Object.entries(snapshot))
+}
+
 export const saveDataMultiple = async (datas: Array<[string, any]>) => {
   const allData: Array<[string, string]> = []
   for (const [key, value] of datas) {

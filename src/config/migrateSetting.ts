@@ -43,5 +43,13 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['theme.id'] = setting.themeId
   }
 
+  if (setting['theme.sidebarFollowGlobal'] == null) {
+    setting['theme.sidebarFollowGlobal'] = Boolean(
+      setting['theme.sidebarDynamicBg'] || setting['theme.sidebarFollowCustomTheme']
+    )
+  }
+  delete setting['theme.sidebarDynamicBg']
+  delete setting['theme.sidebarFollowCustomTheme']
+
   return setting
 }

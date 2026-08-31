@@ -41,23 +41,21 @@ export const useTheme = () => useContext(ThemeContext)
 // 自定义主题判定：所有用户创建/导入的主题 id 都以 user_theme_ 开头（预设 16 个不是）
 const isCustomThemeId = (id: string) => id.startsWith('user_theme_')
 
-/**
- * 侧边栏是否启用「自定义主题效果」（主题背景图 + 字体色）：
- * 仅当激活主题是自定义主题 且 设置开关 theme.sidebarFollowCustomTheme 开启时返回 true。
- */
+/** 侧边栏跟随全局开启，且当前使用用户导入/创建的主题。 */
 export const useSidebarFollowCustomTheme = () => {
   const theme = useTheme()
-  const isFollow = useSettingValue('theme.sidebarFollowCustomTheme')
-  return isCustomThemeId(theme.id) && !!isFollow
+  const followGlobal = useSettingValue('theme.sidebarFollowGlobal')
+  return isCustomThemeId(theme.id) && followGlobal
 }
 
 /**
- * 侧边栏字体色：启用自定义主题效果时用主题「字体色」(c-1000)，否则默认标签色(c-font-label)。
+ * 侧边栏字体色：跟随全局且使用自定义主题时采用主题字体色。
+ * 动态背景只覆盖图片来源，不改变主题定义的字体色。
  */
 export const useSidebarFontColor = () => {
   const theme = useTheme()
-  const isCustomTheme = useSidebarFollowCustomTheme()
-  return isCustomTheme ? theme['c-1000'] : theme['c-font-label']
+  const useCustomTheme = useSidebarFollowCustomTheme()
+  return useCustomTheme ? theme['c-1000'] : theme['c-font-label']
 }
 
 export const useTextShadow = () => {

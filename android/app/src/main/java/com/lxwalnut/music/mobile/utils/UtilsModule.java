@@ -296,12 +296,12 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   // 音箱的 player_play_url 只能让音箱自己去拉 URL；QQ 音乐直链做了 vkey/IP 绑定，音箱拉不动。
   // 手机起一个本地 HTTP server，收到音箱的 GET /proxy?url=<encoded> 后，用本机网络把真实直链
   // 流式拉取并转发给音箱，绕过 QQ 的防盗链绑定。仅 Android 实现（iOS 端待补）。
-  private ServerSocket proxyServerSocket = null;
-  private volatile boolean proxyRunning = false;
-  private final Object proxyLock = new Object();
-  private volatile boolean proxyStarting = false;
-  private final Set<Socket> activeProxyClients = Collections.synchronizedSet(new HashSet<>());
-  private volatile String activeProxySessionId = "";
+  private static ServerSocket proxyServerSocket = null;
+  private static volatile boolean proxyRunning = false;
+  private static final Object proxyLock = new Object();
+  private static volatile boolean proxyStarting = false;
+  private static final Set<Socket> activeProxyClients = Collections.synchronizedSet(new HashSet<>());
+  private static volatile String activeProxySessionId = "";
 
   @ReactMethod
   public void activateProxySession(String sessionId, Promise promise) {

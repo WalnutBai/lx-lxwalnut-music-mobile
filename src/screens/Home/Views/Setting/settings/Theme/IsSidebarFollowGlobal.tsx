@@ -9,17 +9,14 @@ import { useSettingValue } from '@/store/setting/hook'
 
 export default memo(() => {
   const t = useI18n()
-  const isSidebarFollowCustomTheme = useSettingValue('theme.sidebarFollowCustomTheme')
-  const setIsSidebarFollowCustomTheme = (isSidebarFollowCustomTheme: boolean) => {
-    updateSetting({ 'theme.sidebarFollowCustomTheme': isSidebarFollowCustomTheme })
-  }
+  const followGlobal = useSettingValue('theme.sidebarFollowGlobal')
 
   return (
     <View style={styles.content}>
       <CheckBoxItem
-        check={isSidebarFollowCustomTheme}
-        label={t('setting_basic_theme_sidebar_follow_custom_theme')}
-        onChange={setIsSidebarFollowCustomTheme}
+        check={followGlobal}
+        label={t('setting_basic_theme_sidebar_follow_global')}
+        onChange={(value) => updateSetting({ 'theme.sidebarFollowGlobal': value })}
       />
     </View>
   )

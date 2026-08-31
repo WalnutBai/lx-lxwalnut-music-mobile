@@ -16,25 +16,25 @@ export type VoiceCommandType =
   | 'unknown'
 
 const PLATFORM_MAP: Record<string, string> = {
-  '网易云': 'wy',
-  '网易': 'wy',
-  'QQ': 'tx',
-  '腾讯': 'tx',
-  '酷狗': 'kg',
-  '酷我': 'kw',
-  '咪咕': 'mg',
+  网易云: 'wy',
+  网易: 'wy',
+  QQ: 'tx',
+  腾讯: 'tx',
+  酷狗: 'kg',
+  酷我: 'kw',
+  咪咕: 'mg',
 }
 const PLATFORM_PREFIXES = Object.keys(PLATFORM_MAP)
 
 /** 平台+歌单前缀（如 "QQ歌单"、"网易歌单"）→ 平台 key */
 const PLATFORM_PLAYLIST_MAP: Record<string, string> = {
-  'QQ歌单': 'tx',
-  '腾讯歌单': 'tx',
-  '网易歌单': 'wy',
-  '网易云歌单': 'wy',
-  '酷狗歌单': 'kg',
-  '酷我歌单': 'kw',
-  '咪咕歌单': 'mg',
+  QQ歌单: 'tx',
+  腾讯歌单: 'tx',
+  网易歌单: 'wy',
+  网易云歌单: 'wy',
+  酷狗歌单: 'kg',
+  酷我歌单: 'kw',
+  咪咕歌单: 'mg',
 }
 
 export interface VoiceCommand {
@@ -64,11 +64,23 @@ function parseChsNumber(text: string): number {
   if (!isNaN(n)) return n
 
   const digits: Record<string, number> = {
-    '零': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
-    '五': 5, '六': 6, '七': 7, '八': 8, '九': 9,
+    零: 0,
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
   }
   const multipliers: Record<string, number> = {
-    '十': 10, '百': 100, '千': 1000, '万': 10000,
+    十: 10,
+    百: 100,
+    千: 1000,
+    万: 10000,
   }
 
   let result = 0
@@ -96,7 +108,10 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
   let text = trimmed
 
   // 去掉「小爱同学」「小爱」唤醒前缀，使唤醒词后紧跟的指令（如暂停/下一首）能被识别
-  text = text.replace(/^小爱同学/, '').replace(/^小爱/, '').trim()
+  text = text
+    .replace(/^小爱同学/, '')
+    .replace(/^小爱/, '')
+    .trim()
 
   // ── 必须先匹配平台+歌单前缀（如 "QQ歌单"），再匹配单平台前缀（如 "QQ"）──
   // 否则 "QQ歌单测试" 会被 "QQ" 吃掉，剩下 "歌单测试" 无法匹配。
@@ -127,14 +142,18 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
   }
 
   // 下一首 / 上一首
-  if (/^下一首$/.test(text)) return { type: 'play_next', query: '', raw, platform: platform || undefined }
-  if (/^上一首$/.test(text)) return { type: 'play_prev', query: '', raw, platform: platform || undefined }
+  if (/^下一首$/.test(text))
+    return { type: 'play_next', query: '', raw, platform: platform || undefined }
+  if (/^上一首$/.test(text))
+    return { type: 'play_prev', query: '', raw, platform: platform || undefined }
 
   // 暂停 / 停止
-  if (/^(暂停|停止)$/.test(text)) return { type: 'stop', query: '', raw, platform: platform || undefined }
+  if (/^(暂停|停止)$/.test(text))
+    return { type: 'stop', query: '', raw, platform: platform || undefined }
 
   // 继续 / 恢复 / 播放
-  if (/^(继续|恢复|播放|继续播放|恢复播放)$/.test(text)) return { type: 'resume', query: '', raw, platform: platform || undefined }
+  if (/^(继续|恢复|播放|继续播放|恢复播放)$/.test(text))
+    return { type: 'resume', query: '', raw, platform: platform || undefined }
 
   // ── 播放本地列表 / 播放本地歌单 + 名称 ──
   const localListMatch = text.match(/^播放本地(?:列表|歌单)(.+)$/)
@@ -183,14 +202,16 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
   // 播放 + 歌名（与点歌/我要听/我想听等同；单独「播放」已在前面匹配为 resume）
   if (/^播放/.test(text)) {
     const after = text.slice(2).trim()
-    if (after) return { type: 'play', query: cleanQuery(after), raw, platform: platform || undefined }
+    if (after)
+      return { type: 'play', query: cleanQuery(after), raw, platform: platform || undefined }
   }
 
   // ── 搜索歌曲XXX / 搜索XXX：全部搜索结果加入队列（替换原队列），立即推第一首，可说「第X首」换曲 ──
   const searchSongMatch = text.match(/^搜索(?:歌曲)?(.+)$/)
   if (searchSongMatch) {
     const after = searchSongMatch[1].trim()
-    if (after) return { type: 'search_song', query: cleanQuery(after), raw, platform: platform || undefined }
+    if (after)
+      return { type: 'search_song', query: cleanQuery(after), raw, platform: platform || undefined }
   }
 
   // 平台点歌仅支持「点歌」后缀（不再支持「搜」「听」，避免与「搜索歌曲」混淆）

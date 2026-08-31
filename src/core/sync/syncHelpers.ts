@@ -1,12 +1,18 @@
-import { getListMusics } from '@/core/list'
+import { getListMusics, overwriteListFull } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import { LIST_IDS } from '@/config/constant'
-import { getPlayHistory, getUserApiList, getUserApiScript } from '@/utils/data'
-import { getPlayStatsList, loadPlayStats } from '@/core/player/playStatsStore'
-import { normalizeDownloadTasksForSync } from '@/utils/data/download'
+import { getPlayHistory, getUserApiList, getUserApiScript, savePlayHistory } from '@/utils/data'
+import { getPlayStatsList, loadPlayStats, replacePlayStats } from '@/core/player/playStatsStore'
+import {
+  normalizeDownloadTasksForSync,
+  normalizeRemoteSyncedDownloadTasks,
+  saveDownloadTasks,
+} from '@/utils/data/download'
 import downloadState from '@/store/download/state'
-import { getOneDriveAuth } from '@/core/oneDrive/auth'
+import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
+import { updateSetting } from '@/core/common'
+import { overwriteUserApis } from '@/core/userApi'
 
 const BACKUP_COOKIE_KEYS: Array<keyof LX.AppSetting> = [
   'common.wy_cookie',
@@ -117,4 +123,48 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     if (oneDriveAuth) data.webAccounts.oneDrive = oneDriveAuth
   }
   return data
+}
+
+export const restoreBackupData = async (
+  data: LX.ConfigFile.AllDataV3['data'],
+  selection: LX.ConfigFile.BackupSelection
+) => {
+  if (selection.lists && data.lists) await overwriteListFull(data.lists)
+
+  if (selection.playStats) {
+    if (Array.isArray(data.playHistory)) {
+      await savePlayHistory(data.playHistory)
+      global.app_event.playHistoryUpdated()
+    }
+    if (Array.isArray(data.playStats)) await replacePlayStats(data.playStats)
+  }
+
+  if (selection.downloadTasks && Array.isArray(data.downloadTasks)) {
+    const tasks = normalizeRemoteSyncedDownloadTasks(data.downloadTasks)
+    downloadState.tasks = tasks
+    await saveDownloadTasks(tasks)
+    global.app_event.download_list_changed()
+  }
+
+  if (selection.settings) {
+    if (data.settings) updateSetting(filterBackupSettings(data.settings))
+    if (data.userApis) await overwriteUserApis(data.userApis)
+  }
+
+  if (selection.cookies) {
+    const cookies = data.cookies ?? getBackupCookies(data.settings ?? {})
+    if (Object.keys(cookies).length) updateSetting(cookies)
+  }
+
+  if (selection.webAccounts) {
+    const webdav = data.webAccounts?.webdav ?? getBackupWebdav(data.settings ?? {})
+    const webdavSettings: Partial<LX.AppSetting> = {}
+    if (webdav.url != null) webdavSettings['sync.webdav.url'] = webdav.url
+    if (webdav.username != null) webdavSettings['sync.webdav.username'] = webdav.username
+    if (webdav.password != null) webdavSettings['sync.webdav.password'] = webdav.password
+    if (webdav.path != null) webdavSettings['sync.webdav.path'] = webdav.path
+    if (webdav.uploadPath != null) webdavSettings['sync.webdav.uploadPath'] = webdav.uploadPath
+    if (Object.keys(webdavSettings).length) updateSetting(webdavSettings)
+    if (data.webAccounts?.oneDrive) await saveOneDriveAuth(data.webAccounts.oneDrive)
+  }
 }

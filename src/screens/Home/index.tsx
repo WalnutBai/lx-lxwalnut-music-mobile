@@ -50,6 +50,7 @@ export default ({ componentId }: Props) => {
   }, [componentId])
   useBackHandler(
     useCallback(() => {
+      if (commonState.componentIds.length > 1) return false
       if (
         commonState.navActiveId === 'nav_setting' &&
         (commonState.settingDetailTitle || global.lx.settingDetailActive)
@@ -58,9 +59,6 @@ export default ({ componentId }: Props) => {
         return true
       }
       const mylistBack = getMylistBackHandler()
-      if (commonState.componentIds.length > 1) {
-        return false
-      }
 
       if (mylistBack) {
         mylistBack()

@@ -13,11 +13,15 @@ export default () => {
   const isHorizontalMode = useHorizontalMode()
   useBackHandler(
     useCallback(() => {
-      if (commonState.navActiveId === 'nav_setting' && (commonState.settingDetailTitle || global.lx.settingDetailActive)) {
+      if (commonState.componentIds.length > 1) return false
+      if (
+        commonState.navActiveId === 'nav_setting' &&
+        (commonState.settingDetailTitle || global.lx.settingDetailActive)
+      ) {
         requestSettingDetailBack()
         return true
       }
-      if (commonState.componentIds.length == 1 && commonState.navActiveId == 'nav_setting') {
+      if (commonState.navActiveId == 'nav_setting') {
         setNavActiveId(commonState.lastNavActiveId)
         return true
       }

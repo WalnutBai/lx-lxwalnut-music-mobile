@@ -6,23 +6,11 @@ import {
   overwriteListFull,
   overwriteListMusics,
 } from '@/core/list'
-import { updateSetting } from '@/core/common'
-import {
-  filterBackupSettings,
-  getAllDataForSync,
-  getBackupCookies,
-  getBackupWebdav,
-} from '@/core/sync/syncHelpers'
-import { overwriteUserApis } from '@/core/userApi'
+import { getAllDataForSync, restoreBackupData } from '@/core/sync/syncHelpers'
 import { filterMusicList, fixNewMusicInfoQuality, toNewMusicInfo } from '@/utils'
-import { replacePlayStats } from '@/core/player/playStatsStore'
-import { savePlayHistory } from '@/utils/data'
-import { normalizeRemoteSyncedDownloadTasks, saveDownloadTasks } from '@/utils/data/download'
 import { log } from '@/utils/log'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import listState from '@/store/list/state'
-import downloadState from '@/store/download/state'
-import { saveOneDriveAuth } from '@/core/oneDrive/auth'
 
 const getAllLists = async () => {
   const lists = []
@@ -177,46 +165,7 @@ const importBackupData = async (
   selection: LX.ConfigFile.BackupSelection
 ) => {
   if (!(await showConfirm())) return true
-
-  if (selection.lists && data.lists) await overwriteListFull(data.lists)
-
-  if (selection.playStats) {
-    if (Array.isArray(data.playHistory)) {
-      await savePlayHistory(data.playHistory)
-      global.app_event.playHistoryUpdated()
-    }
-    if (Array.isArray(data.playStats)) await replacePlayStats(data.playStats)
-  }
-
-  if (selection.downloadTasks && Array.isArray(data.downloadTasks)) {
-    const tasks = normalizeRemoteSyncedDownloadTasks(data.downloadTasks)
-    downloadState.tasks = tasks
-    await saveDownloadTasks(tasks)
-    global.app_event.download_list_changed()
-  }
-
-  if (selection.settings) {
-    if (data.settings) updateSetting(filterBackupSettings(data.settings))
-    if (data.userApis) await overwriteUserApis(data.userApis)
-  }
-
-  if (selection.cookies) {
-    const cookies = data.cookies ?? getBackupCookies(data.settings ?? {})
-    if (Object.keys(cookies).length) updateSetting(cookies)
-  }
-
-  if (selection.webAccounts) {
-    const webdav = data.webAccounts?.webdav ?? getBackupWebdav(data.settings ?? {})
-    const webdavSettings: Partial<LX.AppSetting> = {}
-    if (webdav.url != null) webdavSettings['sync.webdav.url'] = webdav.url
-    if (webdav.username != null) webdavSettings['sync.webdav.username'] = webdav.username
-    if (webdav.password != null) webdavSettings['sync.webdav.password'] = webdav.password
-    if (webdav.path != null) webdavSettings['sync.webdav.path'] = webdav.path
-    if (webdav.uploadPath != null) webdavSettings['sync.webdav.uploadPath'] = webdav.uploadPath
-    if (Object.keys(webdavSettings).length) updateSetting(webdavSettings)
-    if (data.webAccounts?.oneDrive) await saveOneDriveAuth(data.webAccounts.oneDrive)
-  }
-
+  await restoreBackupData(data, selection)
   toast('部分设置需要重启后生效')
 }
 

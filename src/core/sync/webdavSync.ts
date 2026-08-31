@@ -1,6 +1,6 @@
 import * as webdav from '@/utils/webdav'
 import { overwriteListFull } from '@/core/list'
-import { filterSensitiveSettingsForSync, getAllDataForSync } from './syncHelpers'
+import { filterSensitiveSettingsForSync, getAllDataForSync, restoreBackupData } from './syncHelpers'
 import { confirmDialog, toast } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
@@ -9,7 +9,7 @@ import { webDAVLog } from '@/core/webdavMusic/logger'
 import { debounce } from '@/utils/common'
 import { getOperationQueue, clearOperationQueue, loadOperationQueue } from './opQueue'
 import { applyListOperation } from '@/utils/listManage'
-import { overwriteUserApis } from '@/core/userApi.ts'
+import { overwriteUserApis } from '@/core/userApi'
 import { getPlayStatsList, loadPlayStats, replacePlayStats } from '@/core/player/playStatsStore'
 import {
   normalizeDownloadTasksForSync,
@@ -40,7 +40,9 @@ interface ListsSyncExtraData {
 void loadOperationQueue()
 
 const isAutomaticListSyncEnabled = () =>
-  settingState.setting['sync.webdav.syncLists'] && !!settingState.setting['sync.webdav.url']
+  settingState.setting['sync.webdav.autoSync'] &&
+  settingState.setting['sync.webdav.syncLists'] &&
+  !!settingState.setting['sync.webdav.url']
 
 const debouncedSync = debounce(() => {
   if (!isAutomaticListSyncEnabled()) return
@@ -76,16 +78,23 @@ function getRemoteUserApisFilePath(): string {
   return `${cleanPath}/user_apis.json`
 }
 
-async function uploadUserApis(path: string): Promise<number> {
-  const timestamp = Date.now()
-  const { userApis } = await getAllDataForSync()
-  const dataObject = {
-    version: '2',
-    lastModified: timestamp,
-    data: userApis,
-  }
-  await webdav.uploadFile(path, JSON.stringify(dataObject))
-  return timestamp
+function getRemoteBackupFilePath(): string {
+  const path = settingState.setting['sync.webdav.path'] || '/LX_Music/'
+  const cleanPath = '/' + path.replace(/^\/|\/$/g, '')
+  return `${cleanPath}/backup.json`
+}
+
+const getWebDAVSelection = (): LX.ConfigFile.BackupSelection => ({
+  lists: settingState.setting['sync.webdav.syncLists'],
+  playStats: settingState.setting['sync.webdav.syncPlayStats'],
+  downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks'],
+  settings: settingState.setting['sync.webdav.syncSettings'],
+  cookies: settingState.setting['sync.webdav.syncCookies'],
+  webAccounts: settingState.setting['sync.webdav.syncWebAccounts'],
+})
+
+interface WebDAVBackupFile extends LX.ConfigFile.AllDataV3 {
+  lastModified: number
 }
 
 async function uploadLists(path: string, listsData: LX.List.ListDataFull): Promise<number> {
@@ -105,6 +114,27 @@ async function uploadLists(path: string, listsData: LX.List.ListDataFull): Promi
   }
   await webdav.uploadFile(path, JSON.stringify(dataObject))
   updateSetting({ 'sync.webdav.lastSyncTimeLists': timestamp })
+  return timestamp
+}
+
+async function uploadSettings(path: string): Promise<number> {
+  const timestamp = Date.now()
+  const { settings } = await getAllDataForSync()
+  const completeSettings = filterSensitiveSettingsForSync({ ...defaultSetting, ...settings })
+  await webdav.uploadFile(
+    path,
+    JSON.stringify({ version: '2', lastModified: timestamp, data: completeSettings })
+  )
+  return timestamp
+}
+
+async function uploadUserApis(path: string): Promise<number> {
+  const timestamp = Date.now()
+  const { userApis } = await getAllDataForSync()
+  await webdav.uploadFile(
+    path,
+    JSON.stringify({ version: '2', lastModified: timestamp, data: userApis })
+  )
   return timestamp
 }
 
@@ -262,21 +292,92 @@ async function applyMergedExtraData(remoteData: ListsSyncFile) {
   }
 }
 
-async function uploadSettings(path: string): Promise<number> {
-  const timestamp = Date.now()
-  const { settings } = await getAllDataForSync()
-  // 用 defaultSetting 兜底补全缺失键，确保云端设置文件始终完整（绝对完全备份）。
-  // 否则当源设备内存里的 settingState.setting 因热更新/未彻底重启而缺键时，
-  // 上传的 settings.json 会残缺，目标设备永远拿不到这些设置。
-  const completeSettings = filterSensitiveSettingsForSync({ ...defaultSetting, ...settings })
-
-  const dataObject = {
-    version: '2',
-    lastModified: timestamp,
-    data: completeSettings,
+export async function manualUploadBackup() {
+  if (isSyncing) {
+    toast('正在同步中，请稍后...')
+    return
   }
-  await webdav.uploadFile(path, JSON.stringify(dataObject))
-  return timestamp
+  if (!settingState.setting['sync.webdav.url']) {
+    toast('请先配置 WebDAV 同步')
+    return
+  }
+  const selection = getWebDAVSelection()
+  if (!Object.values(selection).some(Boolean)) {
+    toast('请至少选择一项同步内容')
+    return
+  }
+  const confirm = await confirmDialog({
+    title: '确认上传',
+    message: '这将使用所选本地数据覆盖 WebDAV 云端备份，确定要继续吗？',
+    confirmButtonText: '上传',
+  })
+  if (!confirm) return
+
+  isSyncing = true
+  toast('开始上传备份...')
+  try {
+    const timestamp = Date.now()
+    const backup: WebDAVBackupFile = {
+      type: 'allData_v3',
+      lastModified: timestamp,
+      data: await getAllDataForSync(selection),
+    }
+    await webdav.uploadFile(getRemoteBackupFilePath(), JSON.stringify(backup))
+    updateSetting({ 'sync.webdav.lastSyncTimeLists': timestamp })
+    toast('WebDAV 备份上传成功！')
+  } catch (error: any) {
+    webDAVLog.error(`[Manual Backup Upload] Failed: ${error.stack ?? error.message}`)
+    toast(`上传失败: ${error.message}`, 'long')
+  } finally {
+    isSyncing = false
+  }
+}
+
+export async function manualDownloadBackup() {
+  if (isSyncing) {
+    toast('正在同步中，请稍后...')
+    return
+  }
+  if (!settingState.setting['sync.webdav.url']) {
+    toast('请先配置 WebDAV 同步')
+    return
+  }
+  const selection = getWebDAVSelection()
+  if (!Object.values(selection).some(Boolean)) {
+    toast('请至少选择一项同步内容')
+    return
+  }
+  const confirm = await confirmDialog({
+    title: '确认下载',
+    message: '这将使用 WebDAV 云端备份覆盖所选本地数据，确定要继续吗？',
+    confirmButtonText: '下载',
+  })
+  if (!confirm) return
+
+  isSyncing = true
+  toast('开始下载备份...')
+  try {
+    const content = await webdav.downloadFile(getRemoteBackupFilePath())
+    if (!content) {
+      toast('云端未找到备份文件')
+      return
+    }
+    const backup = JSON.parse(content) as WebDAVBackupFile
+    if (backup.type !== 'allData_v3' || !backup.data) throw new Error('云端备份格式无效')
+    await restoreBackupData(backup.data, selection)
+    updateSetting({ 'sync.webdav.lastSyncTimeLists': backup.lastModified ?? Date.now() })
+    resetClientAfterRestore(selection)
+    toast('WebDAV 备份下载成功，部分设置需要重启后生效')
+  } catch (error: any) {
+    webDAVLog.error(`[Manual Backup Download] Failed: ${error.stack ?? error.message}`)
+    toast(`下载失败: ${error.message}`, 'long')
+  } finally {
+    isSyncing = false
+  }
+}
+
+const resetClientAfterRestore = (selection: LX.ConfigFile.BackupSelection) => {
+  if (selection.webAccounts) webdav.resetClient()
 }
 
 export async function manualUploadSettingsAndApis() {
@@ -288,7 +389,6 @@ export async function manualUploadSettingsAndApis() {
     toast('请先配置 WebDAV 同步')
     return
   }
-
   const confirm = await confirmDialog({
     title: '确认上传',
     message: '这将使用本地的“设置”和“自定义音源”完全覆盖云端的数据，此操作不可逆，确定要继续吗？',
@@ -299,12 +399,8 @@ export async function manualUploadSettingsAndApis() {
   isSyncing = true
   toast('开始上传...')
   try {
-    const remoteSettingsPath = getRemoteSettingsFilePath()
-    const remoteUserApisPath = getRemoteUserApisFilePath()
-
-    await uploadSettings(remoteSettingsPath)
-    await uploadUserApis(remoteUserApisPath)
-
+    await uploadSettings(getRemoteSettingsFilePath())
+    await uploadUserApis(getRemoteUserApisFilePath())
     toast('上传成功！')
   } catch (error: any) {
     webDAVLog.error(`[Manual Upload] Failed: ${error.stack ?? error.message}`)
@@ -323,7 +419,6 @@ export async function manualDownloadSettingsAndApis() {
     toast('请先配置 WebDAV 同步')
     return
   }
-
   const confirm = await confirmDialog({
     title: '确认下载',
     message: '这将使用云端的“设置”和“自定义音源”完全覆盖本地的数据，此操作不可逆，确定要继续吗？',
@@ -334,27 +429,21 @@ export async function manualDownloadSettingsAndApis() {
   isSyncing = true
   toast('开始下载...')
   try {
-    const remoteSettingsPath = getRemoteSettingsFilePath()
-    const remoteUserApisPath = getRemoteUserApisFilePath()
-
-    const remoteSettingsContent = await webdav.downloadFile(remoteSettingsPath)
-    if (remoteSettingsContent) {
-      const remoteSettingsData = JSON.parse(remoteSettingsContent)
-      const remoteData = remoteSettingsData?.data ?? {}
-      // 恢复=云端值直接覆盖本地（不再用 defaultSetting 铺底），保证与本地导入文件行为一致。
-      updateSetting(filterSensitiveSettingsForSync(remoteData))
+    const settingsContent = await webdav.downloadFile(getRemoteSettingsFilePath())
+    if (settingsContent) {
+      const remoteSettings = JSON.parse(settingsContent)
+      updateSetting(filterSensitiveSettingsForSync(remoteSettings?.data ?? {}))
     } else {
       toast('云端未找到设置文件，跳过设置同步')
     }
 
-    const remoteUserApisContent = await webdav.downloadFile(remoteUserApisPath)
-    if (remoteUserApisContent) {
-      const remoteApisData = JSON.parse(remoteUserApisContent)
-      await overwriteUserApis(remoteApisData.data)
+    const userApisContent = await webdav.downloadFile(getRemoteUserApisFilePath())
+    if (userApisContent) {
+      const remoteUserApis = JSON.parse(userApisContent)
+      await overwriteUserApis(remoteUserApis.data)
     } else {
       toast('云端未找到自定义音源文件，跳过音源同步')
     }
-
     toast('下载同步完成！')
   } catch (error: any) {
     webDAVLog.error(`[Manual Download] Failed: ${error.stack ?? error.message}`)
@@ -373,7 +462,6 @@ export async function manualUploadLists() {
     toast('请先配置 WebDAV 同步')
     return
   }
-
   const confirm = await confirmDialog({
     title: '确认上传歌单',
     message: '这将使用本地的“所有歌单”完全覆盖云端的数据，此操作不可逆，确定要继续吗？',
@@ -384,9 +472,8 @@ export async function manualUploadLists() {
   isSyncing = true
   toast('开始上传歌单...')
   try {
-    const remoteListsPath = getRemoteListsFilePath()
     const { lists } = await getAllDataForSync()
-    await uploadLists(remoteListsPath, lists)
+    await uploadLists(getRemoteListsFilePath(), lists)
     await clearOperationQueue()
     toast('歌单上传成功！')
   } catch (error: any) {
@@ -406,7 +493,6 @@ export async function manualDownloadLists() {
     toast('请先配置 WebDAV 同步')
     return
   }
-
   const confirm = await confirmDialog({
     title: '确认下载歌单',
     message: '这将使用云端的“所有歌单”完全覆盖本地的数据，此操作不可逆，确定要继续吗？',
@@ -417,18 +503,17 @@ export async function manualDownloadLists() {
   isSyncing = true
   toast('开始下载歌单...')
   try {
-    const remoteListsPath = getRemoteListsFilePath()
-    const remoteListsContent = await webdav.downloadFile(remoteListsPath)
-    if (remoteListsContent) {
-      const remoteData = normalizeRemoteListsData(JSON.parse(remoteListsContent))
-      await overwriteListFull(remoteData.data)
-      await applySyncedExtraData(remoteData)
-      await clearOperationQueue()
-      updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteData.lastModified })
-      toast('歌单下载同步完成！')
-    } else {
+    const content = await webdav.downloadFile(getRemoteListsFilePath())
+    if (!content) {
       toast('云端未找到歌单文件')
+      return
     }
+    const remoteData = normalizeRemoteListsData(JSON.parse(content))
+    await overwriteListFull(remoteData.data)
+    await applySyncedExtraData(remoteData)
+    await clearOperationQueue()
+    updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteData.lastModified })
+    toast('歌单下载同步完成！')
   } catch (error: any) {
     webDAVLog.error(`[Manual Download Lists] Failed: ${error.stack ?? error.message}`)
     toast(`下载失败: ${error.message}`, 'long')

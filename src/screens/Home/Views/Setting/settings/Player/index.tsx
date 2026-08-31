@@ -3,6 +3,7 @@ import { memo } from 'react'
 import Section from '../../components/Section'
 import IsCoverCircular from './IsCoverCircular'
 import IsOldPlayerStyle from '../Basic/IsOldPlayerStyle'
+import IsEnableWordByWordLyric from '../Basic/IsEnableWordByWordLyric'
 import IsSwipeToShowPlaylist from './IsSwipeToShowPlaylist'
 import PlayHighQuality from './PlayHighQuality'
 import IsHandleAudioFocus from './IsHandleAudioFocus'
@@ -19,10 +20,11 @@ import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 import FailureStrategy from './FailureStrategy'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
 
-const PlayerStyleSettings = () => (
-  <Section title="播放设置" sectionId="setting_player">
+export const PlayerStyleSettings = () => (
+  <Section title="播放器设置" sectionId="setting_player">
     <IsCoverCircular />
     <IsOldPlayerStyle />
+    <IsEnableWordByWordLyric />
     <IsS2T />
     <IsSwipeToShowPlaylist />
     <IsAutoCleanPlayedList />
@@ -37,11 +39,11 @@ const PlayerStyleSettings = () => (
   </Section>
 )
 
-const PlayerStrategySettings = () => (
+export const PlayerStrategySettings = () => (
   <Section title="播放策略" sectionId="setting_play_strategy">
+    <IsEnableFailureStrategy />
     <IsEnableAutoToggleSource />
     <ToggleSourceMaxRetry />
-    <IsEnableFailureStrategy />
     <FailureStrategy />
   </Section>
 )

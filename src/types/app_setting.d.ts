@@ -256,14 +256,9 @@ declare global {
       'theme.fontShadow': boolean
 
       /**
-       * 侧边栏动态背景
+       * 侧边栏跟随全局背景；动态背景优先于自定义主题背景
        */
-      'theme.sidebarDynamicBg': boolean
-
-      /**
-       * 侧边栏跟随自定义主题（背景图+字体色，仅自定义主题有效）
-       */
-      'theme.sidebarFollowCustomTheme': boolean
+      'theme.sidebarFollowGlobal': boolean
 
       /**
        * 我的列表UI动态背景
@@ -670,9 +665,13 @@ declare global {
        * 是否启用同步
        */
       'sync.enable': boolean
+      'sync.webdav.autoSync': boolean
       'sync.webdav.syncLists': boolean
       'sync.webdav.syncPlayStats': boolean
       'sync.webdav.syncDownloadTasks': boolean
+      'sync.webdav.syncSettings': boolean
+      'sync.webdav.syncCookies': boolean
+      'sync.webdav.syncWebAccounts': boolean
       'sync.webdav.url': string
       'sync.webdav.username': string
       'sync.webdav.password': string
