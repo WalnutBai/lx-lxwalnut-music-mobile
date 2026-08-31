@@ -2,7 +2,6 @@ import searchMusicState, { type Source } from '@/store/search/music/state'
 import searchMusicActions, { type SearchResult } from '@/store/search/music/action'
 import musicSdk from '@/utils/musicSdk'
 import { searchLog } from '@/utils/searchLog'
-import settingState from '@/store/setting/state'
 import { getMusicQualityInfo as wyGetMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
 import { getBatchMusicQualityInfo as txGetBatchMusicQualityInfo } from '@/utils/musicSdk/tx/quality_detail'
 
@@ -22,19 +21,21 @@ export const clearListInfo: typeof searchMusicActions.clearListInfo = (source) =
   searchMusicActions.clearListInfo(source)
 }
 
-const supplementQuality = async (list: LX.Music.MusicInfoOnline[], source: string): Promise<void> => {
-  if (!settingState.setting['common.quality_show_highest']) return
+const supplementQuality = async (
+  list: LX.Music.MusicInfoOnline[],
+  source: string
+): Promise<void> => {
   if (!list || list.length === 0) return
 
   try {
     if (source === 'wy') {
-      const needsSupplement = list.filter(item => {
+      const needsSupplement = list.filter((item) => {
         const q = (item.meta as any)?._qualitys ?? {}
         return !q.master && !q.atmos
       })
       if (needsSupplement.length === 0) return
 
-      const promises = needsSupplement.map(item => {
+      const promises = needsSupplement.map((item) => {
         const songId = item.meta?.songId || (item.meta as any)?.songId
         if (!songId) return Promise.resolve(null)
         const result = wyGetMusicQualityInfo(songId)
@@ -59,15 +60,17 @@ const supplementQuality = async (list: LX.Music.MusicInfoOnline[], source: strin
         }
       })
     } else if (source === 'tx') {
-      const songList = list.map(item => ({
-        id: item.meta?.songId || (item.meta as any)?.id || (item.meta as any)?.songmid,
-      })).filter(item => item.id)
+      const songList = list
+        .map((item) => ({
+          id: item.meta?.songId || (item.meta as any)?.id || (item.meta as any)?.songmid,
+        }))
+        .filter((item) => item.id)
 
       if (songList.length === 0) return
 
       const qualityMap = await txGetBatchMusicQualityInfo(songList).promise.catch(() => ({}))
 
-      list.forEach(item => {
+      list.forEach((item) => {
         const songId = item.meta?.songId || (item.meta as any)?.id || (item.meta as any)?.songmid
         const info = qualityMap[songId]
         if (!info) return
@@ -101,32 +104,32 @@ export const search = async (
   log.info('  - 源ID: ' + sourceId)
   log.info('[Search Music] 可用源列表: ' + searchMusicState.sources.join(', '))
   log.info('[Search Music] musicSdk keys: ' + Object.keys(musicSdk).join(', '))
-  
+
   const listInfo = searchMusicState.listInfos[sourceId]!
   if (!text) {
     log.info('[Search Music] 文本为空，返回空数组')
     return []
   }
-  
+
   const key = `${page}__${text}`
   log.info('[Search Music] 缓存key: ' + key)
-  
+
   if (sourceId == 'all') {
     log.info('[Search Music] 聚合搜索模式')
     listInfo.key = key
     let task = []
     for (const source of searchMusicState.sources) {
       if (source == 'all') continue
-      
+
       log.info('[Search Music] 检查源 "' + source + '":')
-      log.info('  - musicSdk[' + source + '] 存在: ' + (!!musicSdk[source]))
-      log.info('  - musicSdk[' + source + '].musicSearch 存在: ' + (!!musicSdk[source]?.musicSearch))
-      
+      log.info('  - musicSdk[' + source + '] 存在: ' + !!musicSdk[source])
+      log.info('  - musicSdk[' + source + '].musicSearch 存在: ' + !!musicSdk[source]?.musicSearch)
+
       if (!musicSdk[source]?.musicSearch) {
         log.warn('[Search Music] 源 "' + source + '" 没有 musicSearch，跳过')
         continue
       }
-      
+
       log.info('[Search Music] 添加源 "' + source + '" 到搜索任务')
       task.push(
         (
@@ -149,15 +152,24 @@ export const search = async (
         })
       )
     }
-    
+
     log.info('[Search Music] 共 ' + task.length + ' 个搜索任务')
     return Promise.all(task).then(async (results: SearchResult[]) => {
       log.info('[Search Music] 所有搜索任务完成')
       log.info('[Search Music] 结果统计:')
       results.forEach((r, i) => {
-        log.info('  - 结果 ' + (i + 1) + ': 源=' + r.source + ', 数量=' + r.list.length + ', 总页数=' + r.allPage)
+        log.info(
+          '  - 结果 ' +
+            (i + 1) +
+            ': 源=' +
+            r.source +
+            ', 数量=' +
+            r.list.length +
+            ', 总页数=' +
+            r.allPage
+        )
       })
-      
+
       if (key != listInfo.key) {
         log.info('[Search Music] key不匹配，返回空数组')
         return []
@@ -165,7 +177,7 @@ export const search = async (
       setSearchText(text)
       setSource(sourceId)
 
-      await Promise.all(results.map(r => supplementQuality(r.list, r.source)))
+      await Promise.all(results.map((r) => supplementQuality(r.list, r.source)))
 
       const finalList = setListInfo(results, page, text)
       log.info('[Search Music] 最终列表长度: ' + finalList.length)
@@ -175,21 +187,21 @@ export const search = async (
   } else {
     log.info('[Search Music] 单源搜索模式: ' + sourceId)
     log.info('[Search Music] 检查 musicSdk[' + sourceId + ']:')
-    log.info('  - 存在: ' + (!!musicSdk[sourceId]))
-    log.info('  - musicSearch 存在: ' + (!!musicSdk[sourceId]?.musicSearch))
-    
+    log.info('  - 存在: ' + !!musicSdk[sourceId])
+    log.info('  - musicSearch 存在: ' + !!musicSdk[sourceId]?.musicSearch)
+
     if (listInfo?.key == key && listInfo?.list.length) {
       log.info('[Search Music] 使用缓存结果')
       return listInfo?.list
     }
-    
+
     listInfo.key = key
-    
+
     if (!musicSdk[sourceId]?.musicSearch) {
       log.error('[Search Music] 源 "' + sourceId + '" 不存在或没有 musicSearch')
       return Promise.reject(new Error('source not found: ' + sourceId))
     }
-    
+
     log.info('[Search Music] 调用 musicSdk[' + sourceId + '].musicSearch.search(...)')
     return (
       musicSdk[sourceId]?.musicSearch
@@ -199,7 +211,7 @@ export const search = async (
           log.info('  - 结果数量: ' + data.list.length)
           log.info('  - 总页数: ' + data.allPage)
           log.info('  - 总数: ' + data.total)
-          
+
           if (key != listInfo.key) {
             log.info('[Search Music] key不匹配，返回空数组')
             return []

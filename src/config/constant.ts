@@ -112,11 +112,8 @@ export const NAV_MENUS = [
   { id: 'nav_search', icon: 'search-2' },
   { id: 'nav_love', icon: 'love' },
   { id: 'nav_my_playlist', icon: 'album' },
-  { id: 'nav_daily_rec', icon: 'svg:calendar' },
   { id: 'nav_kg_playlist', icon: 'album' },
-  { id: 'nav_kg_daily_rec', icon: 'svg:calendar' },
   { id: 'nav_tx_playlist', icon: 'album' },
-  { id: 'nav_tx_daily_rec', icon: 'svg:calendar' },
   { id: 'nav_songlist', icon: 'album' },
   { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_xiaoai', icon: 'svg:speaker' },
@@ -128,28 +125,17 @@ export const NAV_MENUS = [
 ] as const
 
 export type NAV_ID_Type = (typeof NAV_MENUS)[number]['id']
-
-export interface NavGroup {
-  id: string
-  label: string
-  icon: string
-  children: NAV_ID_Type[]
-}
-
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    id: 'group_online',
-    label: 'group_online',
-    icon: 'album',
-    children: ['nav_tx_playlist', 'nav_my_playlist', 'nav_kg_playlist'],
-  },
-  {
-    id: 'group_cloud',
-    label: 'group_cloud',
-    icon: 'svg:onedrive',
-    children: ['nav_webdav', 'nav_onedrive'],
-  },
-]
+export const SIDEBAR_NAV_IDS = [
+  'nav_search',
+  'nav_love',
+  'nav_my_playlist',
+  'nav_xiaoai',
+  'nav_local_music',
+  'nav_songlist',
+  'nav_top',
+  'nav_onedrive',
+  'nav_setting',
+] as const satisfies readonly NAV_ID_Type[]
 
 export const LXM_FILE_EXT_RXP = ['json', 'lxmc', 'bin']
 export const USER_API_SOURCE_FILE_EXT_RXP = ['js']

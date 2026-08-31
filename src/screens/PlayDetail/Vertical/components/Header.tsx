@@ -10,7 +10,6 @@ import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import playerState from '@/store/player/state'
 import Text from '@/components/common/Text'
-import settingState from '@/store/setting/state'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
@@ -154,11 +153,6 @@ const Title = () => {
         <>
           <Marquee style={styles.title} size={16}>
             {musicInfo.name}
-            {settingState.setting['list.isShowNeteaseExtraInfo'] &&
-            musicInfo.source === 'wy' &&
-            musicInfo.alias ? (
-              <Text color={theme['c-font-label']}> ({musicInfo.alias})</Text>
-            ) : null}
           </Marquee>
           {singerRender}
         </>

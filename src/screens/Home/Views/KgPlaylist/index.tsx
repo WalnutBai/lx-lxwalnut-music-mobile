@@ -4,7 +4,6 @@ import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
 import { useKgSubscribedPlaylists } from '@/store/user/hook'
 import KgDailyRec from '../KgDailyRec'
 import RecSongs from '../KgDailyRec/RecSongs'
@@ -67,7 +66,6 @@ const Card = memo(
 
 export default memo(() => {
   const theme = useTheme()
-  const cookie = useSettingValue('common.kg_cookie') as string
   const playlists = useKgSubscribedPlaylists()
   const [page, setPage] = useState<Page>('home')
 
@@ -82,7 +80,6 @@ export default memo(() => {
     return () => subscription.remove()
   }, [page])
 
-  if (!cookie) return null
   if (page === 'playlists') return <PlaylistList mode="created" />
   if (page === 'collected') return <PlaylistList mode="collected" />
   if (page === 'daily') return <KgDailyRec />
@@ -116,7 +113,12 @@ export default memo(() => {
       <PlatformSwitcher active="kg" subtitle="酷狗音乐空间" />
       <View style={styles.grid}>
         <Card icon="calendar" title="每日推荐" count="每日更新" onPress={() => setPage('daily')} />
-        <Card icon="music-list" title="新歌速递" count="每日更新" onPress={() => setPage('newSongs')} />
+        <Card
+          icon="music-list"
+          title="新歌速递"
+          count="每日更新"
+          onPress={() => setPage('newSongs')}
+        />
         <Card
           icon="heartbeat"
           title="我喜欢"
@@ -168,4 +170,3 @@ const styles = StyleSheet.create({
   },
   cardMeta: { marginTop: 5 },
 })
-

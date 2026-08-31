@@ -8,7 +8,12 @@ import { createStyle, exitApp as backHome, toast, confirmDialog } from '@/utils/
 import { NAV_MENUS } from '@/config/constant'
 import type { InitState } from '@/store/common/state'
 // import commonState from '@/store/common/state'
-import { exitApp, setNavActiveId } from '@/core/common'
+import {
+  exitApp,
+  getLastDriveNavId,
+  getLastOnlinePlaylistNavId,
+  setNavActiveId,
+} from '@/core/common'
 import { BorderWidths } from '@/theme'
 import { useSettingValue } from '@/store/setting/hook'
 import ImageBackground from '@/components/common/ImageBackground'
@@ -147,8 +152,8 @@ const MenuItem = ({
     const kgColor = '#87CEEB' // Kugou sky blue
 
     const isWy = id === 'nav_my_playlist' || id === 'nav_love'
-    const isTx = id === 'nav_tx_daily_rec' || id === 'nav_tx_playlist'
-    const isKg = id === 'nav_kg_daily_rec' || id === 'nav_kg_playlist'
+    const isTx = id === 'nav_tx_playlist'
+    const isKg = id === 'nav_kg_playlist'
 
     if (isWy) return wyColor
     if (isTx) return txColor
@@ -157,10 +162,16 @@ const MenuItem = ({
   }
 
   const brandColor = getBrandColor()
-  const iconColor =
-    activeId === id ? brandColor || theme['c-primary-font-active'] : brandColor || fontColor
+  const isOnlinePlaylist =
+    id === 'nav_my_playlist' &&
+    ['nav_my_playlist', 'nav_tx_playlist', 'nav_kg_playlist'].includes(activeId)
+  const isOnlineDrive = id === 'nav_onedrive' && activeId === 'nav_webdav'
+  const isActive = activeId === id || isOnlinePlaylist || isOnlineDrive
+  const iconColor = isActive
+    ? brandColor || theme['c-primary-font-active']
+    : brandColor || fontColor
 
-  return activeId == id ? (
+  return isActive ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
       <View style={styles.iconContent}>{renderIcon(icon, 20, iconColor)}</View>
       {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
@@ -188,8 +199,6 @@ export default memo(() => {
   const showExitBtn = useSettingValue('common.showExitBtn')
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
-  const navGroupEnabled = useSettingValue('common.navGroupEnabled')
-  const navFlatOrder = useSettingValue('common.navFlatOrder')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg')
   const dynamicPic = useBgPic()
@@ -235,7 +244,13 @@ export default memo(() => {
     }
 
     global.app_event.changeMenuVisible(false)
-    setNavActiveId(id as any)
+    const targetId =
+      id === 'nav_my_playlist'
+        ? getLastOnlinePlaylistNavId()
+        : id === 'nav_onedrive'
+          ? getLastDriveNavId()
+          : id
+    setNavActiveId(targetId as InitState['navActiveId'])
   }
 
   const handleMusicRecognitionPress = () => {
@@ -272,35 +287,25 @@ export default memo(() => {
   }
 
   const filteredNavMenus = useMemo(() => {
-    // 与竖屏侧边栏（DrawerNav）保持一致：分组关闭时使用 navFlatOrder，分组开启时使用 navOrder。
-    // 修复：此前横屏永远读 navOrder，竖屏分组关闭时读 navFlatOrder，导致横竖屏侧边栏排序不一致。
-    const order = navGroupEnabled
-      ? navOrder
-      : navFlatOrder && navFlatOrder.length > 0
-        ? navFlatOrder
-        : navOrder
-    if (!order)
-      return NAV_MENUS.filter(
-        (menu) =>
-          !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(
-            menu.id
-          ) &&
-          (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
-      )
-
-    return order
-      .filter(
-        (id) =>
-          !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(
-            id
-          )
-      )
+    const allowedIds: Partial<Record<InitState['navActiveId'], true>> = {
+      nav_search: true,
+      nav_love: true,
+      nav_my_playlist: true,
+      nav_xiaoai: true,
+      nav_local_music: true,
+      nav_songlist: true,
+      nav_top: true,
+      nav_onedrive: true,
+      nav_setting: true,
+    }
+    return (navOrder || [])
+      .filter((id) => allowedIds[id])
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
       .filter(
         (menu): menu is (typeof NAV_MENUS)[number] =>
           menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
       )
-  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled])
+  }, [navStatus, navOrder])
 
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
   const rawCutoutLeft = useCutoutLeft()

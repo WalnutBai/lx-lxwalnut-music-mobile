@@ -19,7 +19,7 @@ interface GlobalData {
   gettingUrlId: string
   isCarMode: boolean
 
-  playerError: boolean;
+  playerError: boolean
   // event_app: AppType
   // event_list: ListType
 
@@ -66,21 +66,23 @@ interface GlobalData {
   // syncKeyInfo: LX.Sync.KeyInfo
 }
 interface Artist {
-  id: string | number;
-  name: string;
+  id: string | number
+  name: string
 }
 declare global {
   var isDev: boolean
   var lx: GlobalData
   var i18n: I18n
   var app_event: AppEventTypes & {
-    showArtistSelector: (artists: Artist[], onSelect: (artist: Artist) => void) => void;
-    triggerSearch: (text: string) => void;
+    showArtistSelector: (artists: Artist[], onSelect: (artist: Artist) => void) => void
+    triggerSearch: (text: string) => void
     'wy-cookie-set': (cookie: string) => void
     'tx-cookie-set': (cookie: string) => void
+    'kg-cookie-set': (cookie: string) => void
     'xiaomi-cookie-set': (cookie: string) => void
     showWebLogin: () => void
     showTxWebLogin: () => void
+    showKgWebLogin: () => void
     showXiaomiWebLogin: () => void
     showVideoPlayer: (url: string) => void
   }

@@ -590,7 +590,8 @@ export function startPolling(): void {
 
   if (!cookie || !did) {
     emitLog('warn', 'Cookie或设备ID为空，无法启动轮询')
-    toast('请先在「设置」中配置小米 Cookie 和音箱设备 ID')
+    // 未配置时静默处理，不弹「请先配置小米 Cookie 和音箱设备 ID」提醒，
+    // 避免用户误开开关/未打算配置时被连续打扰
     return
   }
 

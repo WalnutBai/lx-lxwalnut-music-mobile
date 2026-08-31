@@ -32,16 +32,16 @@ export class StateEvent extends Event {
     this.emit('wyFollowedListChanged')
   }
   wySubscribedAlbumsChanged() {
-    this.emit('wySubscribedAlbumsChanged');
+    this.emit('wySubscribedAlbumsChanged')
   }
   wySubscribedPlaylistsChanged() {
-    this.emit('wySubscribedPlaylistsChanged');
+    this.emit('wySubscribedPlaylistsChanged')
   }
   txSubscribedPlaylistsChanged() {
-    this.emit('txSubscribedPlaylistsChanged');
+    this.emit('txSubscribedPlaylistsChanged')
   }
   kgSubscribedPlaylistsChanged() {
-    this.emit('kgSubscribedPlaylistsChanged');
+    this.emit('kgSubscribedPlaylistsChanged')
   }
 
   languageChanged(locale: I18n['locale']) {
@@ -71,7 +71,7 @@ export class StateEvent extends Event {
     this.emit('playlistTitleUpdated', title)
   }
   settingDetailTitleUpdated(title: string | null) {
-    this.emit('settingDetailTitleUpdated', title)
+    this.emitSync('settingDetailTitleUpdated', title)
   }
   settingDetailBackRequested() {
     this.emit('settingDetailBackRequested')

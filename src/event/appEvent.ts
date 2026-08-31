@@ -7,10 +7,10 @@ import DownloadTask = LX.Download.DownloadTask
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import userState from '@/store/user/state'
-import {COMPONENT_IDS, LIST_IDS, type NAV_ID_Type} from '@/config/constant'
-import {navigations} from "@/navigation";
-import {getDailyRecCache} from "@/utils/data.ts";
-import {toast} from "@/utils/tools.ts";
+import { COMPONENT_IDS, LIST_IDS, type NAV_ID_Type } from '@/config/constant'
+import { navigations } from '@/navigation'
+import { getDailyRecCache } from '@/utils/data.ts'
+import { toast } from '@/utils/tools.ts'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { isLocalMusicInfo } from '@/screens/Home/Views/LocalMusic/utils'
 
@@ -36,7 +36,7 @@ export class AppEvent extends Event {
    * My list updated
    */
   mylistUpdated(
-    lists: Array<LX.List.MyDefaultListInfo | LX.List.MyLoveListInfo | LX.List.UserListInfo>,
+    lists: Array<LX.List.MyDefaultListInfo | LX.List.MyLoveListInfo | LX.List.UserListInfo>
   ) {
     this.emit('mylistUpdated', lists)
   }
@@ -196,7 +196,8 @@ export class AppEvent extends Event {
     const playMusicInfo = playerState.playMusicInfo
     let listId = playMusicInfo.listId
     const rawMusicInfo = playMusicInfo.musicInfo
-    const musicInfo = rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
+    const musicInfo =
+      rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
 
     if (isOneDriveMusicInfo(musicInfo)) {
       if (commonState.navActiveId !== 'nav_onedrive') setNavActiveId('nav_onedrive')
@@ -232,7 +233,7 @@ export class AppEvent extends Event {
     if (!currentComponentId) return
 
     let navigatedToDetail = false
-    const currentComponent = commonState.componentIds[commonState.componentIds.length - 1];
+    const currentComponent = commonState.componentIds[commonState.componentIds.length - 1]
 
     if (listId.startsWith('artist_detail_')) {
       const artistId = listId.replace('artist_detail_', '')
@@ -242,15 +243,26 @@ export class AppEvent extends Event {
           mid: artistId,
           name: musicInfo.singer,
           source: musicInfo.source as string,
-          picUrl: (musicInfo as any)?.meta?.artistPic || (musicInfo as any)?.picUrl || (musicInfo.source === 'tx' && (musicInfo as any)?.artists?.[0]?.mid ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${(musicInfo as any).artists[0].mid}.jpg` : ''),
+          picUrl:
+            (musicInfo as any)?.meta?.artistPic ||
+            (musicInfo as any)?.picUrl ||
+            (musicInfo.source === 'tx' && (musicInfo as any)?.artists?.[0]?.mid
+              ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${(musicInfo as any).artists[0].mid}.jpg`
+              : ''),
         })
         navigatedToDetail = true
       }
     } else if (listId.startsWith('album_')) {
       const albumId = listId.replace('album_', '')
       if (currentComponent?.name !== COMPONENT_IDS.ALBUM_DETAIL_SCREEN) {
-        const albumMid = (musicInfo as any)?.meta?.albumMid || (musicInfo as any)?.albumMid || albumId
-        navigations.pushAlbumDetailScreen(currentComponentId, { id: albumId, mid: albumMid, name: musicInfo.meta?.albumName || '', source: musicInfo.source as LX.OnlineSource })
+        const albumMid =
+          (musicInfo as any)?.meta?.albumMid || (musicInfo as any)?.albumMid || albumId
+        navigations.pushAlbumDetailScreen(currentComponentId, {
+          id: albumId,
+          mid: albumMid,
+          name: musicInfo.meta?.albumName || '',
+          source: musicInfo.source as LX.OnlineSource,
+        })
         navigatedToDetail = true
       }
     } else if (listId.includes('__')) {
@@ -270,7 +282,9 @@ export class AppEvent extends Event {
           setNavActiveId(targetNavId)
         }
       } else if (source === 'wy') {
-        const isSubscribed = userState.wy_subscribed_playlists.some(p => String(p.id) === sourceId)
+        const isSubscribed = userState.wy_subscribed_playlists.some(
+          (p) => String(p.id) === sourceId
+        )
         targetNavId = isSubscribed ? 'nav_my_playlist' : 'nav_songlist'
         if (commonState.navActiveId !== targetNavId) {
           global.lx.jumpMyListPosition = true
@@ -283,18 +297,20 @@ export class AppEvent extends Event {
         }
       }
     } else if (listId.startsWith('dailyrec_wy')) {
-      setNavActiveId('nav_daily_rec')
+      setNavActiveId('nav_my_playlist')
     } else if (listId === 'similar_songs_list') {
       if (currentComponent?.name !== COMPONENT_IDS.SIMILAR_SONGS_SCREEN) {
-        const cache = await getDailyRecCache();
-        const allSimilarSongs = cache?.items.flatMap(item => item.similarSongs) ?? [];
+        const cache = await getDailyRecCache()
+        const allSimilarSongs = cache?.items.flatMap((item) => item.similarSongs) ?? []
         if (allSimilarSongs.length === 0) {
-          toast('找不到相似歌曲列表');
-          return;
+          toast('找不到相似歌曲列表')
+          return
         }
-        const uniqueSongs = Array.from(new Map(allSimilarSongs.map(song => [song.id, song])).values());
-        navigations.pushSimilarSongsScreen(currentComponentId, uniqueSongs);
-        navigatedToDetail = true;
+        const uniqueSongs = Array.from(
+          new Map(allSimilarSongs.map((song) => [song.id, song])).values()
+        )
+        navigations.pushSimilarSongsScreen(currentComponentId, uniqueSongs)
+        navigatedToDetail = true
       }
     } else {
       const targetNavId: NAV_ID_Type = 'nav_love'
@@ -304,10 +320,13 @@ export class AppEvent extends Event {
       }
     }
 
-    setTimeout(() => {
-      console.log('[appEvent] emitting jumpListPosition')
-      this.emit('jumpListPosition')
-    }, navigatedToDetail ? 500 : 200)
+    setTimeout(
+      () => {
+        console.log('[appEvent] emitting jumpListPosition')
+        this.emit('jumpListPosition')
+      },
+      navigatedToDetail ? 500 : 200
+    )
   }
 
   changeLoveListVisible(visible: boolean) {
@@ -337,6 +356,20 @@ export class AppEvent extends Event {
   triggerSearch(text: string) {
     this.emit('triggerSearch', text)
   }
+  triggerContextSearch(
+    scope: 'mylist' | 'local' | 'webdav' | 'onedrive' | 'setting',
+    text: string
+  ) {
+    this.emit('triggerContextSearch', scope, text)
+  }
+
+  openLocalMusicSearchResult(kind: 'local-folder' | 'local-album' | 'local-artist', value: string) {
+    this.emit('openLocalMusicSearchResult', kind, value)
+  }
+
+  openSettingGroup(groupId: string) {
+    this.emit('openSettingGroup', groupId)
+  }
 
   download_list_changed() {
     this.emit('download_list_changed')
@@ -344,16 +377,23 @@ export class AppEvent extends Event {
   download_task_add(task: DownloadTask) {
     this.emit('download_task_add', task)
   }
-  download_progress_update(payload: { id: string, progress: DownloadTask['progress'] }) {
+  download_progress_update(payload: { id: string; progress: DownloadTask['progress'] }) {
     this.emit('download_progress_update', payload)
   }
-  download_status_update(payload: { id: string, status: DownloadTask['status'], errorMsg?: string }) {
+  download_status_update(payload: {
+    id: string
+    status: DownloadTask['status']
+    errorMsg?: string
+  }) {
     this.emit('download_status_update', payload)
   }
-  download_metadata_update(payload: { id: string, metadataStatus: DownloadTask['metadataStatus'] }) {
+  download_metadata_update(payload: {
+    id: string
+    metadataStatus: DownloadTask['metadataStatus']
+  }) {
     this.emit('download_metadata_update', payload)
   }
-  download_quality_update(payload: { id: string, quality: string }) {
+  download_quality_update(payload: { id: string; quality: string }) {
     this.emit('download_quality_update', payload)
   }
   show_download_ball() {
@@ -362,7 +402,7 @@ export class AppEvent extends Event {
   showVideoPlayer(url: string) {
     this.emit('showVideoPlayer', url)
   }
-  playlist_updated(data: { source: string, listId: string }) {
+  playlist_updated(data: { source: string; listId: string }) {
     this.emit('playlist_updated', data)
   }
 

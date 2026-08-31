@@ -1,5 +1,5 @@
 import type { I18n } from '@/lang/i18n'
-import {NAV_ID_Type} from "@/config/constant.ts";
+import { NAV_ID_Type } from '@/config/constant.ts'
 
 declare global {
   namespace LX {
@@ -8,7 +8,7 @@ declare global {
 
     interface AppSetting {
       version: string
-      'version.autoCheckUpdate': boolean;
+      'version.autoCheckUpdate': boolean
       /**
        * 是否跟随系统切换亮暗主题
        */
@@ -27,6 +27,8 @@ declare global {
        * api id
        */
       'common.apiSource': string
+      'common.apiSourceMode': 'global' | 'platform'
+      'common.apiSourceBySource': Partial<Record<LX.OnlineSource, string>>
 
       /**
        * 歌曲分享方式
@@ -72,7 +74,6 @@ declare global {
        * 使用系统文件选择器
        */
       'common.useSystemFileSelector': boolean
-
 
       /**
        * 本地音乐库：仅扫描文件夹（开启后只读自定义文件夹白名单并忽略排除配置；关闭则全盘扫描，按排除文件夹开关跳过屏蔽目录）
@@ -192,14 +193,11 @@ declare global {
       'common.isEnableUserApiLog': boolean
       'common.isEnableWebDAVLog': boolean
 
-      'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>;
+      'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>
 
-      'common.navOrder': NAV_ID_Type[];
-      'common.navGroupExpanded': Record<string, boolean>;
-      'common.navGroupEnabled': boolean;
-      'common.navGroupOrder': Record<string, string[]>;
-      'common.navFlatOrder': NAV_ID_Type[];
-      'common.navGroupVisible': Record<string, boolean>;
+      'common.navOrder': NAV_ID_Type[]
+      'common.lastOnlinePlaylistNavId': 'nav_my_playlist' | 'nav_tx_playlist' | 'nav_kg_playlist'
+      'common.lastDriveNavId': 'nav_onedrive' | 'nav_webdav'
 
       /**
        * 主题id
@@ -290,7 +288,8 @@ declare global {
       /**
        * 切歌模式
        */
-      'player.togglePlayMethod': 'listLoop' | 'random' | 'list' | 'singleLoop' | 'heartbeat' | 'none'
+      'player.togglePlayMethod':
+        'listLoop' | 'random' | 'list' | 'singleLoop' | 'heartbeat' | 'none'
 
       /**
        * 播放音质设置
@@ -622,10 +621,6 @@ declare global {
 
       'list.isShowMyListSubMenu': boolean
       'list.isAutoSaveDailyRec': boolean
-      /**
-       * 显示网易歌曲附加信息（别名后缀 + VIP 标志）
-       */
-      'list.isShowNeteaseExtraInfo': boolean
 
       'menu.playLater': boolean
       'menu.addTo': boolean
@@ -634,7 +629,7 @@ declare global {
       'menu.songDetail': boolean
       'menu.dislike': boolean
 
-      'menu.downloadOneDrive': boolean,
+      'menu.downloadOneDrive': boolean
       'menu.downloadWebDav': boolean
 
       'menu.moveTo': boolean
@@ -662,8 +657,8 @@ declare global {
        * 是否写入歌词
        */
       'download.writeLyric': boolean
-       /**
-         * 是否写入罗马音歌词
+      /**
+       * 是否写入罗马音歌词
        */
       'download.writeRomaLyric': boolean
       /**
@@ -685,16 +680,16 @@ declare global {
        * 是否启用同步
        */
       'sync.enable': boolean
-      'sync.webdav.enable': boolean;
-      'sync.webdav.syncLists': boolean;
-      'sync.webdav.syncPlayStats': boolean;
-      'sync.webdav.syncDownloadTasks': boolean;
-      'sync.webdav.url': string;
-      'sync.webdav.username': string;
-      'sync.webdav.password': string;
-      'sync.webdav.path': string;
-      'sync.webdav.uploadPath': string;
-      'sync.webdav.lastSyncTimeLists': number;
+      'sync.webdav.enable': boolean
+      'sync.webdav.syncLists': boolean
+      'sync.webdav.syncPlayStats': boolean
+      'sync.webdav.syncDownloadTasks': boolean
+      'sync.webdav.url': string
+      'sync.webdav.username': string
+      'sync.webdav.password': string
+      'sync.webdav.path': string
+      'sync.webdav.uploadPath': string
+      'sync.webdav.lastSyncTimeLists': number
     }
   }
 }

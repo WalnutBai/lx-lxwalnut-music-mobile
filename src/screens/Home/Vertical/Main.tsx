@@ -20,25 +20,26 @@ import PagerView, {
   type PageScrollStateChangedNativeEvent,
   type PagerViewOnPageSelectedEvent,
 } from 'react-native-pager-view'
-import { setNavActiveId } from '@/core/common'
+import { getLastDriveNavId, getLastOnlinePlaylistNavId, setNavActiveId } from '@/core/common'
 import settingState from '@/store/setting/state'
-import DailyRec from '../Views/DailyRec'
-import TXDailyRec from '../Views/DailyRec/TXDailyRec'
-import MyPlaylist from '../Views/MyPlaylist'
+import OnlinePlaylist from '../Views/OnlinePlaylist'
 import { NAV_MENUS, type NAV_ID_Type } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook.ts'
 import { useTheme } from '@/store/theme/hook'
-import OneDrive from '../Views/OneDrive'
-import WebDAV from '../Views/WebDAV'
-import TXPlaylist from '../Views/TxPlaylist'
-import KgPlaylist from '../Views/KgPlaylist'
-import KgDailyRec from '../Views/KgDailyRec'
+import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
 
 const hideKeys = ['list.isShowAlbumName', 'list.isShowInterval'] as Readonly<
   Array<keyof LX.AppSetting>
 >
+
+const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
+  'nav_my_playlist',
+  'nav_tx_playlist',
+  'nav_kg_playlist',
+]
+const DRIVE_NAV_IDS: CommonState['navActiveId'][] = ['nav_onedrive', 'nav_webdav']
 
 const SearchPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_search')
@@ -149,78 +150,6 @@ const LeaderboardPage = () => {
   return visible ? component : null
 }
 
-const DailyRecPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_daily_rec')
-  const component = useMemo(() => <DailyRec />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_daily_rec') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const TXDailyRecPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_tx_daily_rec')
-  const component = useMemo(() => <TXDailyRec />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_tx_daily_rec') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
 const MylistPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_love')
   const component = useMemo(() => <Mylist />, [])
@@ -258,16 +187,14 @@ const MylistPage = () => {
 }
 
 const MyPlaylistPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_my_playlist')
-  const component = useMemo(() => <MyPlaylist />, [])
+  const [visible, setVisible] = useState(ONLINE_PLAYLIST_NAV_IDS.includes(commonState.navActiveId))
+  const component = useMemo(() => <OnlinePlaylist />, [])
   useEffect(() => {
     let currentId: CommonState['navActiveId'] = commonState.navActiveId
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       currentId = id
-      if (id == 'nav_my_playlist') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
+      if (ONLINE_PLAYLIST_NAV_IDS.includes(id)) {
+        requestAnimationFrame(() => setVisible(true))
       }
     }
     const handleHide = () => {
@@ -275,7 +202,7 @@ const MyPlaylistPage = () => {
       setVisible(false)
     }
     const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
+      if (keys.some((key) => hideKeys.includes(key))) handleHide()
     }
     global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
     global.state_event.on('themeUpdated', handleHide)
@@ -293,169 +220,21 @@ const MyPlaylistPage = () => {
   return visible ? component : null
 }
 
-const OneDrivePage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_onedrive')
-  const component = useMemo(() => <OneDrive />, [])
+const OnlineDrivePage = () => {
+  const [visible, setVisible] = useState(DRIVE_NAV_IDS.includes(commonState.navActiveId))
+  const component = useMemo(() => <OnlineDrive />, [])
   useEffect(() => {
     let currentId: CommonState['navActiveId'] = commonState.navActiveId
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       currentId = id
-      if (id == 'nav_onedrive') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
+      if (DRIVE_NAV_IDS.includes(id)) requestAnimationFrame(() => setVisible(true))
     }
     const handleHide = () => {
       if (currentId != 'nav_setting') return
       setVisible(false)
     }
     const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const WebDAVPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_webdav')
-  const component = useMemo(() => <WebDAV />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_webdav') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const TXPlaylistPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_tx_playlist')
-  const component = useMemo(() => <TXPlaylist />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_tx_playlist') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const KgPlaylistPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_kg_playlist')
-  const component = useMemo(() => <KgPlaylist />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_kg_playlist') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const KgDailyRecPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_kg_daily_rec')
-  const component = useMemo(() => <KgDailyRec />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_kg_daily_rec') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
+      if (keys.some((key) => hideKeys.includes(key))) handleHide()
     }
     global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
     global.state_event.on('themeUpdated', handleHide)
@@ -561,29 +340,14 @@ const Main = () => {
   const [activeNavId, setActiveNavIdState] = useState(commonState.navActiveId)
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
-  const navGroupEnabled = useSettingValue('common.navGroupEnabled')
-  const navFlatOrder = useSettingValue('common.navFlatOrder')
 
   const visibleNavs = useMemo(() => {
-    // 每日推荐从侧边栏删除，但仍是「我的列表」中的内部页面，必须保留在 PagerView 中。
-    const hiddenInternalNavs: NAV_ID_Type[] = [
-      'nav_daily_rec',
-      'nav_tx_daily_rec',
-      'nav_kg_daily_rec',
-    ]
-    const order = navGroupEnabled
-      ? navOrder
-      : navFlatOrder && navFlatOrder.length > 0
-        ? navFlatOrder
-        : navOrder
-    const pageOrder = [...(order || []), ...hiddenInternalNavs.filter((id) => !order?.includes(id))]
-    return pageOrder
-      .filter((id) => isMenuVisible(id, navStatus))
-      .map((id) => {
-        const menuInfo = NAV_MENUS.find((menu) => menu.id === id)
-        return menuInfo || { id, icon: 'unknown' }
-      })
-  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled])
+    return (navOrder || [])
+      .filter((id) => id !== 'nav_tx_playlist' && id !== 'nav_kg_playlist' && id !== 'nav_webdav')
+      .map((id) => NAV_MENUS.find((menu) => menu.id === id))
+      .filter((menu): menu is (typeof NAV_MENUS)[number] => menu !== undefined)
+      .filter((menu) => isMenuVisible(menu.id, navStatus))
+  }, [navStatus, navOrder])
 
   const { viewMap, indexMap } = useMemo(() => {
     const viewMap: Partial<Record<NAV_ID_Type, number>> = {}
@@ -592,6 +356,13 @@ const Main = () => {
       viewMap[nav.id] = index
       indexMap.push(nav.id)
     })
+    const onlineIndex = viewMap.nav_my_playlist
+    if (onlineIndex != null) {
+      viewMap.nav_tx_playlist = onlineIndex
+      viewMap.nav_kg_playlist = onlineIndex
+    }
+    const driveIndex = viewMap.nav_onedrive
+    if (driveIndex != null) viewMap.nav_webdav = driveIndex
     return { viewMap, indexMap }
   }, [visibleNavs])
 
@@ -609,12 +380,16 @@ const Main = () => {
       activeIndexRef.current = nativeEvent.position
       const selectedId = indexMap[activeIndexRef.current]
       if (!selectedId) return
-      if (selectedId) setActiveNavIdState(selectedId)
-      if (activeIndexRef.current !== viewMap[commonState.navActiveId]) {
-        setNavActiveId(selectedId)
-      }
+      const targetId =
+        selectedId === 'nav_my_playlist'
+          ? getLastOnlinePlaylistNavId()
+          : selectedId === 'nav_onedrive'
+            ? getLastDriveNavId()
+            : selectedId
+      setActiveNavIdState(targetId)
+      if (targetId !== commonState.navActiveId) setNavActiveId(targetId)
     },
-    [indexMap, viewMap]
+    [indexMap]
   )
 
   const onPageScrollStateChanged = useCallback(
@@ -692,15 +467,10 @@ const Main = () => {
     const pageComponents: Partial<Record<NAV_ID_Type, ReactNode>> = {
       nav_search: <SearchPage />,
       nav_songlist: <SongListPage />,
-      nav_top: <LeaderboardPage />,
-      nav_love: <MylistPage />,
-      nav_daily_rec: <DailyRecPage />,
-      nav_tx_daily_rec: <TXDailyRecPage />,
-      nav_my_playlist: <MyPlaylistPage />,
-      nav_onedrive: <OneDrivePage />,
-      nav_webdav: <WebDAVPage />,
-      nav_tx_playlist: <TXPlaylistPage />,
-      nav_kg_playlist: <KgPlaylistPage />,
+      nav_top: <Leaderboard />,
+      nav_love: <Mylist />,
+      nav_my_playlist: <OnlinePlaylist />,
+      nav_onedrive: <OnlineDrive />,
       nav_xiaoai: <XiaoaiSpeakerPage />,
       nav_local_music: <LocalMusicPage />,
       nav_setting: <SettingPage />,
@@ -722,7 +492,9 @@ const Main = () => {
         onPageSelected={onPageSelected}
         onPageScrollStateChanged={onPageScrollStateChanged}
         scrollEnabled={
-          !settingDetailTitle && settingState.setting['common.homePageScroll'] && activeNavId !== 'nav_play_history'
+          !settingDetailTitle &&
+          settingState.setting['common.homePageScroll'] &&
+          activeNavId !== 'nav_play_history'
         }
         style={styles.pagerView}
       >

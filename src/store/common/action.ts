@@ -17,20 +17,14 @@ export default {
   },
   removeComponentId(id: string) {
     const initialLength = state.componentIds.length
-    state.componentIds = state.componentIds.filter(item => item.id !== id)
+    state.componentIds = state.componentIds.filter((item) => item.id !== id)
     if (state.componentIds.length < initialLength) {
       global.state_event.componentIdsUpdated([...state.componentIds])
     }
   },
   setNavActiveId(id: InitState['navActiveId']) {
     state.navActiveId = id
-    if (
-      id != 'nav_setting' &&
-      id != 'nav_play_history' &&
-      id != 'nav_daily_rec' &&
-      id != 'nav_tx_daily_rec' &&
-      id != 'nav_kg_daily_rec'
-    ) state.lastNavActiveId = id
+    if (id != 'nav_setting' && id != 'nav_play_history') state.lastNavActiveId = id
     global.state_event.navActiveIdUpdated(id)
   },
   setLastNavActiveId(id: InitState['navActiveId']) {
@@ -54,5 +48,4 @@ export default {
     global.lx.settingDetailActive = Boolean(title)
     global.state_event.settingDetailTitleUpdated(title)
   },
-  
 }

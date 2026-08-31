@@ -47,6 +47,18 @@ export interface XiaomiToken {
   deviceId?: string
 }
 
+/**
+ * 未登录/未配置小米账号类错误。
+ * UI 层 catch 到该错误时静默处理（不弹「获取设备列表失败…」类提示），
+ * 其余真实错误（网络/HTTP/服务端异常）照常展示。
+ */
+export class XiaomiNotLoggedInError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'XiaomiNotLoggedInError'
+  }
+}
+
 let token: XiaomiToken | null = null
 
 /**
@@ -129,11 +141,11 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
   log.info('[小米云] 开始登录：userId 是否存在=', !!userId, ' serviceToken 来源=', settingToken ? 'setting(已验证)' : (storeToken ? 'cookieStore' : '无'), ' 长度=', serviceToken.length, ' 前缀=', serviceToken.slice(0, 18))
   if (!userId) {
     log.warn('[小米云] 登录中止：Cookie 缺少 userId')
-    throw new Error('Cookie 缺少 userId，请重新登录小米账号')
+    throw new XiaomiNotLoggedInError('Cookie 缺少 userId，请重新登录小米账号')
   }
   if (!serviceToken) {
     log.warn('[小米云] 登录中止：未找到 serviceToken，需重新登录小米账号获取')
-    throw new Error('尚未获取 serviceToken，请重新登录小米账号（登录成功后会自动获取）')
+    throw new XiaomiNotLoggedInError('尚未获取 serviceToken，请重新登录小米账号（登录成功后会自动获取）')
   }
   // 小米云部分 API（如对话记录）需要 deviceId cookie，它是一个客户端生成的随机 hex 标识
   const deviceId = genDeviceId()
@@ -146,7 +158,7 @@ const ensureToken = async (): Promise<XiaomiToken> => {
   if (token) return token
   const cookie = (settingState.setting['common.xiaomi_cookie'] || '').trim()
   if (!cookie) {
-    throw new Error('未配置小米 Cookie，请先在「设置 - 平台设置」登录小米账号')
+    throw new XiaomiNotLoggedInError('未配置小米 Cookie，请先在「设置 - 平台设置」登录小米账号')
   }
   return loginWithCookie(cookie)
 }

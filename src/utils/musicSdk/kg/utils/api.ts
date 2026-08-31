@@ -1,69 +1,86 @@
-import axios from 'axios';
-import { stringMd5 } from 'react-native-quick-md5';
-import { Buffer } from '@craftzdog/react-native-buffer';
-import { generateSidEdt, cryptoAesEncrypt, cryptoRSAEncrypt, cryptoAesDecrypt, rsaEncrypt2, playlistAesEncrypt, playlistAesDecrypt } from './crypto';
-import { formatPlayTime } from '@/utils/common';
-import { markCookieExpired } from '@/utils/hooks/useCookieGuard';
+import axios from 'axios'
+import { stringMd5 } from 'react-native-quick-md5'
+import { Buffer } from '@craftzdog/react-native-buffer'
+import {
+  generateSidEdt,
+  cryptoAesEncrypt,
+  cryptoRSAEncrypt,
+  cryptoAesDecrypt,
+  rsaEncrypt2,
+  playlistAesEncrypt,
+  playlistAesDecrypt,
+} from './crypto'
+import { formatPlayTime } from '@/utils/common'
+import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
+import { extractAccountInfo, normalizeAccountAvatar } from '@/utils/accountInfo'
 
 const KG_CONFIG = {
   appid: '1005',
   clientver: '20489',
   liteAppid: '3116',
   liteClientver: '11440',
-};
+}
 
-const KG_API_BASE = 'https://gateway.kugou.com';
-const KG_LOGIN_BASE = 'http://login.user.kugou.com';
-const KUGOU_API_SERVER = 'http://10.0.2.2:3000';
+const KG_API_BASE = 'https://gateway.kugou.com'
+const KG_LOGIN_BASE = 'http://login.user.kugou.com'
+const KUGOU_API_SERVER = 'http://10.0.2.2:3000'
 
-let cachedDevice: { headers: Record<string, string>; defaultParams: Record<string, any> } | null = null;
+let cachedDevice: { headers: Record<string, string>; defaultParams: Record<string, any> } | null =
+  null
 
-const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp';
+const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
-export type LogCallback = (message: string) => void;
+export type LogCallback = (message: string) => void
 
 function md5(str: string): string {
-  return stringMd5(str);
+  return stringMd5(str)
 }
 
 function randomString(length: number = 16): string {
-  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  let result = '';
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  let result = ''
   for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars.charAt(Math.floor(Math.random() * chars.length))
   }
-  return result;
+  return result
 }
 
 function generateDeviceId(): string {
-  return randomString(24);
+  return randomString(24)
 }
 
 function generateMid(): string {
-  const guid = randomString(32);
-  return md5(guid);
+  const guid = randomString(32)
+  return md5(guid)
 }
 
-export function signAndroidParams(params: Record<string, any>, data?: string, onLog?: LogCallback): string {
-  const sortedKeys = Object.keys(params).sort();
+export function signAndroidParams(
+  params: Record<string, any>,
+  data?: string,
+  onLog?: LogCallback
+): string {
+  const sortedKeys = Object.keys(params).sort()
   const paramsString = sortedKeys
     .map((key) => {
-      const value = typeof params[key] === 'object' ? JSON.stringify(params[key]) : params[key];
-      return `${key}=${value}`;
+      const value = typeof params[key] === 'object' ? JSON.stringify(params[key]) : params[key]
+      return `${key}=${value}`
     })
-    .join('');
+    .join('')
 
-  const dataStr = data || '';
-  const signStr = `${ANDROID_SIGN_SALT}${paramsString}${dataStr}${ANDROID_SIGN_SALT}`;
-  
-  const signature = md5(signStr);
-  return signature;
+  const dataStr = data || ''
+  const signStr = `${ANDROID_SIGN_SALT}${paramsString}${dataStr}${ANDROID_SIGN_SALT}`
+
+  const signature = md5(signStr)
+  return signature
 }
 
-export function generateHeadersAndParams(): { headers: Record<string, string>; defaultParams: Record<string, any> } {
-  const dfid = generateDeviceId();
-  const mid = generateMid();
-  const clienttime = Math.floor(Date.now() / 1000);
+export function generateHeadersAndParams(): {
+  headers: Record<string, string>
+  defaultParams: Record<string, any>
+} {
+  const dfid = generateDeviceId()
+  const mid = generateMid()
+  const clienttime = Math.floor(Date.now() / 1000)
 
   const headers = {
     'User-Agent': 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi',
@@ -75,7 +92,7 @@ export function generateHeadersAndParams(): { headers: Record<string, string>; d
     'kg-thash': '5d816a0',
     'kg-rec': '1',
     'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F',
-  };
+  }
 
   const defaultParams = {
     dfid,
@@ -84,9 +101,9 @@ export function generateHeadersAndParams(): { headers: Record<string, string>; d
     appid: KG_CONFIG.appid,
     clientver: KG_CONFIG.clientver,
     clienttime,
-  };
+  }
 
-  return { headers, defaultParams };
+  return { headers, defaultParams }
 }
 
 export async function sendCaptcha(
@@ -94,33 +111,35 @@ export async function sendCaptcha(
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string; ssaCode?: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   try {
-    const { headers, defaultParams } = cachedDevice || generateHeadersAndParams();
-    log(`${cachedDevice ? '复用缓存' : '生成'}设备信息: MID=${defaultParams.mid}, dfid=${defaultParams.dfid}`);
+    const { headers, defaultParams } = cachedDevice || generateHeadersAndParams()
+    log(
+      `${cachedDevice ? '复用缓存' : '生成'}设备信息: MID=${defaultParams.mid}, dfid=${defaultParams.dfid}`
+    )
 
     if (!cachedDevice) {
-      cachedDevice = { headers, defaultParams };
+      cachedDevice = { headers, defaultParams }
     }
 
     const dataMap = {
       businessid: 5,
       mobile: mobile,
       plat: 3,
-    };
+    }
 
-    const dataStr = JSON.stringify(dataMap);
-    const signature = signAndroidParams(defaultParams, dataStr, log);
-    log(`生成签名: ${signature}`);
+    const dataStr = JSON.stringify(dataMap)
+    const signature = signAndroidParams(defaultParams, dataStr, log)
+    log(`生成签名: ${signature}`)
 
-    log(`请求URL: ${KG_LOGIN_BASE}/v7/send_mobile_code`);
-    log(`请求体: ${dataStr}`);
-    log(`查询参数: ${JSON.stringify({ ...defaultParams, signature })}`);
-    log(`请求头: ${JSON.stringify(headers)}`);
-    log(`Cookie: mid=${defaultParams.mid}`);
+    log(`请求URL: ${KG_LOGIN_BASE}/v7/send_mobile_code`)
+    log(`请求体: ${dataStr}`)
+    log(`查询参数: ${JSON.stringify({ ...defaultParams, signature })}`)
+    log(`请求头: ${JSON.stringify(headers)}`)
+    log(`Cookie: mid=${defaultParams.mid}`)
 
     const response = await axios({
       baseURL: KG_LOGIN_BASE,
@@ -133,41 +152,41 @@ export async function sendCaptcha(
         Cookie: `mid=${defaultParams.mid}`,
       },
       timeout: 10000,
-    });
+    })
 
-    log(`响应状态: ${response.status}`);
-    log(`响应头: ${JSON.stringify(response.headers)}`);
-    log(`响应数据: ${JSON.stringify(response.data)}`);
+    log(`响应状态: ${response.status}`)
+    log(`响应头: ${JSON.stringify(response.headers)}`)
+    log(`响应数据: ${JSON.stringify(response.data)}`)
 
-    const ssaCode = response.headers['ssa-code'] || response.headers['SSA-CODE'];
+    const ssaCode = response.headers['ssa-code'] || response.headers['SSA-CODE']
     if (ssaCode) {
-      log(`需要人机验证: ssa-code=${ssaCode}`);
-      return { 
-        success: false, 
-        message: '需要人机验证', 
-        ssaCode: ssaCode 
-      };
+      log(`需要人机验证: ssa-code=${ssaCode}`)
+      return {
+        success: false,
+        message: '需要人机验证',
+        ssaCode: ssaCode,
+      }
     }
 
-    const result = response.data;
+    const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      log('验证码发送成功');
-      cachedDevice = null;
-      return { success: true, message: '验证码已发送' };
+      log('验证码发送成功')
+      cachedDevice = null
+      return { success: true, message: '验证码已发送' }
     } else {
-      log(`发送失败: error_code=${result.error_code}, msg=${result.msg || '未知错误'}`);
-      return { success: false, message: result.msg || `发送失败(${result.error_code})` };
+      log(`发送失败: error_code=${result.error_code}, msg=${result.msg || '未知错误'}`)
+      return { success: false, message: result.msg || `发送失败(${result.error_code})` }
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
       ? JSON.stringify(error.response.data)
-      : error.message || '网络错误';
-    log(`请求异常: ${errorMsg}`);
+      : error.message || '网络错误'
+    log(`请求异常: ${errorMsg}`)
     if (error.response) {
-      log(`HTTP状态码: ${error.response.status}`);
+      log(`HTTP状态码: ${error.response.status}`)
     }
-    console.error('发送验证码失败:', error);
-    return { success: false, message: errorMsg };
+    console.error('发送验证码失败:', error)
+    return { success: false, message: errorMsg }
   }
 }
 
@@ -178,23 +197,23 @@ export async function loginByPhone(
   userid?: string
 ): Promise<{ success: boolean; data?: any; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   try {
-    const dateTime = Date.now();
-    const { headers, defaultParams } = cachedDevice || generateHeadersAndParams();
+    const dateTime = Date.now()
+    const { headers, defaultParams } = cachedDevice || generateHeadersAndParams()
 
-    log(`设备信息: dfid=${defaultParams.dfid}, mid=${defaultParams.mid}, cached=${!!cachedDevice}`);
+    log(`设备信息: dfid=${defaultParams.dfid}, mid=${defaultParams.mid}, cached=${!!cachedDevice}`)
     if (userid) {
-      log(`指定登录 userid: ${userid}`);
+      log(`指定登录 userid: ${userid}`)
     }
 
-    const encrypt = cryptoAesEncrypt({ mobile: mobile, code: code });
-    const pk = cryptoRSAEncrypt({ clienttime_ms: dateTime, key: encrypt.key }).toUpperCase();
-    const params = encrypt.str;
-    log(`加密完成: pk长度=${pk.length}, params长度=${params.length}`);
+    const encrypt = cryptoAesEncrypt({ mobile: mobile, code: code })
+    const pk = cryptoRSAEncrypt({ clienttime_ms: dateTime, key: encrypt.key }).toUpperCase()
+    const params = encrypt.str
+    log(`加密完成: pk长度=${pk.length}, params长度=${params.length}`)
 
     const dataMap: Record<string, any> = {
       plat: 1,
@@ -207,18 +226,18 @@ export async function loginByPhone(
       key: md5(`${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${dateTime}`),
       pk: pk,
       params: params,
-    };
-
-    if (userid) {
-      dataMap.userid = userid;
     }
 
-    const dataStr = JSON.stringify(dataMap);
-    const signature = signAndroidParams(defaultParams, dataStr, log);
-    log(`生成签名: ${signature}`);
+    if (userid) {
+      dataMap.userid = userid
+    }
 
-    log(`请求URL: https://loginserviceretry.kugou.com/v7/login_by_verifycode`);
-    log(`请求体: ${dataStr.substring(0, 200)}...`);
+    const dataStr = JSON.stringify(dataMap)
+    const signature = signAndroidParams(defaultParams, dataStr, log)
+    log(`生成签名: ${signature}`)
+
+    log(`请求URL: https://loginserviceretry.kugou.com/v7/login_by_verifycode`)
+    log(`请求体: ${dataStr.substring(0, 200)}...`)
 
     const response = await axios({
       baseURL: 'https://loginserviceretry.kugou.com',
@@ -233,33 +252,34 @@ export async function loginByPhone(
         Cookie: `mid=${defaultParams.mid}`,
       },
       timeout: 10000,
-    });
+    })
 
-    log(`响应状态: ${response.status}`);
-    log(`响应数据: ${JSON.stringify(response.data)}`);
+    log(`响应状态: ${response.status}`)
+    log(`响应数据: ${JSON.stringify(response.data)}`)
 
-    const result = response.data;
+    const result = response.data
     if (result.status === 1 && result.data) {
-      const data = { ...result.data };
+      const data = { ...result.data }
 
       if (data.secu_params) {
         try {
-          const decrypted = cryptoAesDecrypt(data.secu_params, encrypt.key);
-          log(`secu_params 解密成功`);
+          const decrypted = cryptoAesDecrypt(data.secu_params, encrypt.key)
+          log(`secu_params 解密成功`)
           try {
-            const tokenObj = JSON.parse(decrypted);
-            Object.assign(data, tokenObj);
+            const tokenObj = JSON.parse(decrypted)
+            Object.assign(data, tokenObj)
           } catch {
-            data.token = decrypted;
+            data.token = decrypted
           }
         } catch (e: any) {
-          log(`secu_params 解密失败: ${e?.message}`);
+          log(`secu_params 解密失败: ${e?.message}`)
         }
       }
 
-      const { token, userid, vip_type, vip_token, t1 } = data;
-      log(`登录成功: userid=${userid}, token=${token?.substring(0, 20)}...`);
-      cachedDevice = null;
+      const { token, userid, vip_type, vip_token, t1 } = data
+      const account = extractAccountInfo(data)
+      log(`登录成功: userid=${userid}, token=${token?.substring(0, 20)}...`)
+      cachedDevice = null
       return {
         success: true,
         data: {
@@ -270,23 +290,25 @@ export async function loginByPhone(
           mid: defaultParams.mid,
           vip_type,
           vip_token,
+          nickname: account.name,
+          avatar: account.avatar,
         },
         message: '登录成功',
-      };
+      }
     } else {
-      log(`登录失败: error_code=${result.error_code}, msg=${result.msg || '未知错误'}`);
-      return { success: false, message: result.msg || `登录失败(${result.error_code})` };
+      log(`登录失败: error_code=${result.error_code}, msg=${result.msg || '未知错误'}`)
+      return { success: false, message: result.msg || `登录失败(${result.error_code})` }
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
       ? JSON.stringify(error.response.data)
-      : error.message || '网络错误';
-    log(`请求异常: ${errorMsg}`);
+      : error.message || '网络错误'
+    log(`请求异常: ${errorMsg}`)
     if (error.response) {
-      log(`HTTP状态码: ${error.response.status}`);
+      log(`HTTP状态码: ${error.response.status}`)
     }
-    console.error('登录失败:', error);
-    return { success: false, message: errorMsg };
+    console.error('登录失败:', error)
+    return { success: false, message: errorMsg }
   }
 }
 
@@ -296,16 +318,16 @@ export async function refreshToken(
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   try {
-    const dateTime = Date.now();
-    const { headers, defaultParams } = generateHeadersAndParams();
+    const dateTime = Date.now()
+    const { headers, defaultParams } = generateHeadersAndParams()
 
-    log(`生成设备标识: dfid=${defaultParams.dfid}`);
-    log(`生成MID: ${defaultParams.mid}`);
+    log(`生成设备标识: dfid=${defaultParams.dfid}`)
+    log(`生成MID: ${defaultParams.mid}`)
 
     const dataMap = {
       dfid: defaultParams.dfid,
@@ -318,15 +340,15 @@ export async function refreshToken(
       params: '',
       userid: userid,
       clienttime_ms: dateTime,
-    };
+    }
 
-    const dataStr = JSON.stringify(dataMap);
-    const signature = signAndroidParams(defaultParams, dataStr, log);
-    log(`生成签名: ${signature}`);
+    const dataStr = JSON.stringify(dataMap)
+    const signature = signAndroidParams(defaultParams, dataStr, log)
+    log(`生成签名: ${signature}`)
 
-    log(`请求URL: ${KG_LOGIN_BASE}/v5/login_by_token`);
-    log(`请求体: ${dataStr}`);
-    log(`查询参数: ${JSON.stringify({ ...defaultParams, signature })}`);
+    log(`请求URL: ${KG_LOGIN_BASE}/v5/login_by_token`)
+    log(`请求体: ${dataStr}`)
+    log(`查询参数: ${JSON.stringify({ ...defaultParams, signature })}`)
 
     const response = await axios({
       baseURL: KG_LOGIN_BASE,
@@ -336,15 +358,15 @@ export async function refreshToken(
       params: { ...defaultParams, signature },
       headers,
       timeout: 10000,
-    });
+    })
 
-    log(`响应状态: ${response.status}`);
-    log(`响应数据: ${JSON.stringify(response.data)}`);
+    log(`响应状态: ${response.status}`)
+    log(`响应数据: ${JSON.stringify(response.data)}`)
 
-    const result = response.data;
+    const result = response.data
     if (result.status === 1 && result.data) {
-      const { token: newToken, userid: newUserid, vip_type, vip_token } = result.data;
-      log(`刷新成功: userid=${newUserid || userid}`);
+      const { token: newToken, userid: newUserid, vip_type, vip_token } = result.data
+      log(`刷新成功: userid=${newUserid || userid}`)
       return {
         success: true,
         data: {
@@ -356,21 +378,21 @@ export async function refreshToken(
           vip_token,
         },
         message: '刷新成功',
-      };
+      }
     } else {
-      log(`刷新失败: error_code=${result.error_code}, msg=${result.msg || '未知错误'}`);
-      return { success: false, message: result.msg || `刷新失败(${result.error_code})` };
+      log(`刷新失败: error_code=${result.error_code}, msg=${result.msg || '未知错误'}`)
+      return { success: false, message: result.msg || `刷新失败(${result.error_code})` }
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
       ? JSON.stringify(error.response.data)
-      : error.message || '网络错误';
-    log(`请求异常: ${errorMsg}`);
+      : error.message || '网络错误'
+    log(`请求异常: ${errorMsg}`)
     if (error.response) {
-      log(`HTTP状态码: ${error.response.status}`);
+      log(`HTTP状态码: ${error.response.status}`)
     }
-    console.error('刷新登录失败:', error);
-    return { success: false, message: errorMsg };
+    console.error('刷新登录失败:', error)
+    return { success: false, message: errorMsg }
   }
 }
 
@@ -379,12 +401,12 @@ export async function getVerifyInfo(
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   try {
-    const { headers, defaultParams } = generateHeadersAndParams();
+    const { headers, defaultParams } = generateHeadersAndParams()
 
     const dataMap = {
       eventid: eventid,
@@ -395,12 +417,12 @@ export async function getVerifyInfo(
       i: '',
       sid: '',
       edt: '',
-    };
+    }
 
-    const dataStr = JSON.stringify(dataMap);
-    const signature = signAndroidParams(defaultParams, dataStr, log);
+    const dataStr = JSON.stringify(dataMap)
+    const signature = signAndroidParams(defaultParams, dataStr, log)
 
-    log(`请求URL: ${KG_API_BASE}/verifyservice/v3/get_verify_info`);
+    log(`请求URL: ${KG_API_BASE}/verifyservice/v3/get_verify_info`)
 
     const response = await axios({
       baseURL: KG_API_BASE,
@@ -413,25 +435,25 @@ export async function getVerifyInfo(
         Cookie: `mid=${defaultParams.mid}`,
       },
       timeout: 10000,
-    });
+    })
 
-    log(`响应状态: ${response.status}`);
-    log(`响应数据: ${JSON.stringify(response.data)}`);
+    log(`响应状态: ${response.status}`)
+    log(`响应数据: ${JSON.stringify(response.data)}`)
 
-    const result = response.data;
+    const result = response.data
     if (result.status === 1 && result.data) {
-      log('获取验证信息成功');
-      return { success: true, data: result.data, message: '获取成功' };
+      log('获取验证信息成功')
+      return { success: true, data: result.data, message: '获取成功' }
     } else {
-      log(`获取失败: ${result.msg || '未知错误'}`);
-      return { success: false, message: result.msg || '获取失败' };
+      log(`获取失败: ${result.msg || '未知错误'}`)
+      return { success: false, message: result.msg || '获取失败' }
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
       ? JSON.stringify(error.response.data)
-      : error.message || '网络错误';
-    log(`请求异常: ${errorMsg}`);
-    return { success: false, message: errorMsg };
+      : error.message || '网络错误'
+    log(`请求异常: ${errorMsg}`)
+    return { success: false, message: errorMsg }
   }
 }
 
@@ -444,36 +466,36 @@ export async function verifyUserInfo(
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
-  log(`=== verifyUserInfo 开始 ===`);
-  log(`入参: eventid=${eventid}, vType=${vType}, sid长度=${sid.length}, edt长度=${edt.length}`);
+  log(`=== verifyUserInfo 开始 ===`)
+  log(`入参: eventid=${eventid}, vType=${vType}, sid长度=${sid.length}, edt长度=${edt.length}`)
 
   try {
-    const { headers, defaultParams } = cachedDevice || generateHeadersAndParams();
-    log(`设备信息: mid=${defaultParams.mid}, dfid=${defaultParams.dfid}, cached=${!!cachedDevice}`);
+    const { headers, defaultParams } = cachedDevice || generateHeadersAndParams()
+    log(`设备信息: mid=${defaultParams.mid}, dfid=${defaultParams.dfid}, cached=${!!cachedDevice}`)
 
-    let finalSid = sid;
-    let finalEdt = edt;
+    let finalSid = sid
+    let finalEdt = edt
     if (!finalSid || !finalEdt) {
-      log(`sid/edt 为空，开始生成...`);
+      log(`sid/edt 为空，开始生成...`)
       try {
-        const simulate = generateSidEdt(defaultParams.mid, '0', defaultParams.dfid);
-        finalSid = simulate.sid;
-        finalEdt = simulate.edt;
-        log(`sid/edt 生成成功, sid长度=${finalSid.length}, edt长度=${finalEdt.length}`);
+        const simulate = generateSidEdt(defaultParams.mid, '0', defaultParams.dfid)
+        finalSid = simulate.sid
+        finalEdt = simulate.edt
+        log(`sid/edt 生成成功, sid长度=${finalSid.length}, edt长度=${finalEdt.length}`)
       } catch (genError: any) {
-        log(`sid/edt 生成失败: ${genError?.message}`);
+        log(`sid/edt 生成失败: ${genError?.message}`)
       }
     }
 
-    log(`开始生成 pk/params...`);
-    const encrypt = cryptoAesEncrypt({});
-    const pk = cryptoRSAEncrypt({ key: encrypt.key }).toUpperCase();
-    const params = encrypt.str;
-    log(`pk长度=${pk.length}, params长度=${params.length}, key=${encrypt.key}`);
+    log(`开始生成 pk/params...`)
+    const encrypt = cryptoAesEncrypt({})
+    const pk = cryptoRSAEncrypt({ key: encrypt.key }).toUpperCase()
+    const params = encrypt.str
+    log(`pk长度=${pk.length}, params长度=${params.length}, key=${encrypt.key}`)
 
     let dataMap: any = {
       eventid: eventid,
@@ -484,7 +506,7 @@ export async function verifyUserInfo(
       i: '',
       sid: finalSid,
       edt: finalEdt,
-    };
+    }
 
     if (vType === 23) {
       dataMap = {
@@ -492,7 +514,7 @@ export async function verifyUserInfo(
         verifycode: verifycode,
         pk: pk,
         params: params,
-      };
+      }
     }
 
     if (vType === 32) {
@@ -501,17 +523,17 @@ export async function verifyUserInfo(
         code: verifycode,
         pk: pk,
         params: params,
-      };
+      }
     }
 
-    const dataStr = JSON.stringify(dataMap);
-    log(`请求体: ${dataStr.substring(0, 300)}...`);
+    const dataStr = JSON.stringify(dataMap)
+    log(`请求体: ${dataStr.substring(0, 300)}...`)
 
-    const queryParams = { ...defaultParams, clientver: 11510 };
-    const signature = signAndroidParams(queryParams, dataStr, log);
+    const queryParams = { ...defaultParams, clientver: 11510 }
+    const signature = signAndroidParams(queryParams, dataStr, log)
 
-    log(`最终签名: ${signature}`);
-    log(`请求URL: https://verifyservice.kugou.com/v4/verify_user_info`);
+    log(`最终签名: ${signature}`)
+    log(`请求URL: https://verifyservice.kugou.com/v4/verify_user_info`)
 
     const response = await axios({
       baseURL: 'https://verifyservice.kugou.com',
@@ -524,58 +546,127 @@ export async function verifyUserInfo(
         Cookie: `mid=${defaultParams.mid}`,
       },
       timeout: 10000,
-    });
+    })
 
-    log(`响应状态: ${response.status}`);
-    log(`响应数据: ${JSON.stringify(response.data)}`);
+    log(`响应状态: ${response.status}`)
+    log(`响应数据: ${JSON.stringify(response.data)}`)
 
-    const result = response.data;
+    const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      log('=== verifyUserInfo 验证成功 ===');
-      return { success: true, message: '验证成功' };
+      log('=== verifyUserInfo 验证成功 ===')
+      return { success: true, message: '验证成功' }
     } else {
-      log(`=== verifyUserInfo 验证失败: ${result.msg || result.data || '未知错误'} ===`);
-      return { success: false, message: result.msg || result.data || '验证失败' };
+      log(`=== verifyUserInfo 验证失败: ${result.msg || result.data || '未知错误'} ===`)
+      return { success: false, message: result.msg || result.data || '验证失败' }
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
       ? JSON.stringify(error.response.data)
-      : error.message || '网络错误';
-    log(`=== verifyUserInfo 异常: ${errorMsg} ===`);
-    return { success: false, message: errorMsg };
+      : error.message || '网络错误'
+    log(`=== verifyUserInfo 异常: ${errorMsg} ===`)
+    return { success: false, message: errorMsg }
   }
 }
 
 export function buildCookieString(data: {
-  userid?: string;
-  token?: string;
-  t1?: string;
-  dfid?: string;
-  mid?: string;
+  userid?: string
+  token?: string
+  t1?: string
+  dfid?: string
+  mid?: string
+  nickname?: string
+  avatar?: string
 }): string {
-  const parts = [];
+  const parts = []
   if (data.userid) {
-    parts.push(`KugooID=${data.userid}`);
-    parts.push(`userid=${data.userid}`);
+    parts.push(`KugooID=${data.userid}`)
+    parts.push(`userid=${data.userid}`)
   }
   if (data.token) {
-    parts.push(`t=${data.token}`);
-    parts.push(`token=${data.token}`);
+    parts.push(`t=${data.token}`)
+    parts.push(`token=${data.token}`)
   }
-  if (data.t1) parts.push(`t1=${data.t1}`);
-  if (data.dfid) parts.push(`dfid=${data.dfid}`);
-  if (data.mid) parts.push(`mid=${data.mid}`);
-  return parts.join('; ');
+  if (data.t1) parts.push(`t1=${data.t1}`)
+  if (data.dfid) parts.push(`dfid=${data.dfid}`)
+  if (data.mid) parts.push(`mid=${data.mid}`)
+  if (data.nickname) parts.push(`lx_nickname=${encodeURIComponent(data.nickname)}`)
+  if (data.avatar) parts.push(`lx_avatar=${encodeURIComponent(data.avatar)}`)
+  return parts.join('; ')
 }
 
 function cookieToJson(cookie: string): Record<string, string> {
   const result: Record<string, string> = {}
   if (!cookie) return result
-  cookie.split(';').forEach(pair => {
+  cookie.split(';').forEach((pair) => {
     const [key, ...rest] = pair.split('=')
     if (key && rest.length) result[key.trim()] = rest.join('=').trim()
   })
   return result
+}
+export async function getUserInfo(cookie: string): Promise<{
+  success: boolean
+  data?: { name: string; avatar: string; userId: string }
+  message: string
+}> {
+  const cookieObj = cookieToJson(cookie)
+  const userid = cookieObj.userid || cookieObj.KugooID || ''
+  const token = cookieObj.token || cookieObj.t || ''
+  const cookieName = cookieObj.lx_nickname ? decodeURIComponent(cookieObj.lx_nickname) : ''
+  const cookieAvatar = cookieObj.lx_avatar ? decodeURIComponent(cookieObj.lx_avatar) : ''
+  if (!userid || !token) return { success: false, message: '缺少 userid 或 token' }
+
+  try {
+    const clienttime = Date.now()
+    const mid = cookieObj.mid || generateMid()
+    const data = {
+      p: cryptoRSAEncrypt({ clienttime, token }).toUpperCase(),
+      appid: KG_CONFIG.appid,
+      mid,
+      clientver: KG_CONFIG.clientver,
+      source: 0,
+      clienttime,
+      uuid: '-',
+      userid: Number(userid),
+      key: signParamsKey(String(clienttime)),
+    }
+    const response = await axios({
+      baseURL: 'http://relation.user.kugou.com',
+      url: '/v1/get_my_userinfo',
+      method: 'POST',
+      data,
+      headers: {
+        Host: 'relation.user.kugou.com',
+        Cookie: `userid=${userid}; token=${token}; mid=${mid}`,
+      },
+      timeout: 10000,
+    })
+    if (response.data?.status !== 1 && response.data?.error_code !== 0) {
+      return { success: false, message: response.data?.msg || '获取用户信息失败' }
+    }
+    const info = extractAccountInfo(response.data)
+    return {
+      success: true,
+      data: {
+        name: info.name || cookieName || `酷狗音乐用户 ${userid}`,
+        avatar: info.avatar || normalizeAccountAvatar(cookieAvatar),
+        userId: info.userId || userid,
+      },
+      message: '获取成功',
+    }
+  } catch (error: unknown) {
+    if (cookieName || cookieAvatar) {
+      return {
+        success: true,
+        data: {
+          name: cookieName || `酷狗音乐用户 ${userid}`,
+          avatar: normalizeAccountAvatar(cookieAvatar),
+          userId: userid,
+        },
+        message: '使用登录资料',
+      }
+    }
+    return { success: false, message: error instanceof Error ? error.message : '网络错误' }
+  }
 }
 
 export async function getUserPlaylists(
@@ -583,9 +674,9 @@ export async function getUserPlaylists(
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -683,7 +774,10 @@ export async function getUserPlaylists(
         }
       }
       log(`获取成功: 自建${createdList.length}个, 收藏${collectedList.length}个`)
-      return { success: true, data: { createdList, collectedList, total: result.data.list_count || allList.length } }
+      return {
+        success: true,
+        data: { createdList, collectedList, total: result.data.list_count || allList.length },
+      }
     } else {
       log(`获取失败: error_code=${result.error_code}`)
       return { success: false, message: `获取失败(${result.error_code})` }
@@ -699,7 +793,10 @@ export async function getUserPlaylists(
 
 function signParamsKey(data: string): string {
   const result = stringMd5(`${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${data}`)
-  if (global.lx.isEnableLog) console.log(`[KuGou] signParamsKey: md5('${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${data}') = ${result}`)
+  if (global.lx.isEnableLog)
+    console.log(
+      `[KuGou] signParamsKey: md5('${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${data}') = ${result}`
+    )
   return result
 }
 
@@ -751,9 +848,16 @@ export async function subscribePlaylist(
     }
 
     const dataStr = JSON.stringify(dataMap)
-    const queryParams = type === 0
-      ? { ...defaultParams, last_time: clienttime, last_area: 'gztx', userid: Number(userid), token }
-      : { ...defaultParams }
+    const queryParams =
+      type === 0
+        ? {
+            ...defaultParams,
+            last_time: clienttime,
+            last_area: 'gztx',
+            userid: Number(userid),
+            token,
+          }
+        : { ...defaultParams }
     const signature = signAndroidParams(queryParams, dataStr, log)
 
     const fullUrl = 'https://gateway.kugou.com/cloudlist.service/v5/add_list'
@@ -862,7 +966,7 @@ export async function unsubscribePlaylist(
     log(`请求URL: ${fullUrl}`)
     log(`请求头: ${JSON.stringify(fullHeaders)}`)
     log(`查询参数: ${JSON.stringify({ ...paramsMap, signature })}`)
-    log(`请求体(加密): ${aesEncrypt.str.substring(0, 100)}...`);
+    log(`请求体(加密): ${aesEncrypt.str.substring(0, 100)}...`)
 
     const queryString = Object.entries({ ...paramsMap, signature })
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
@@ -935,7 +1039,7 @@ export async function removeSongsFromPlaylist(
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
 
-    const resource = fileids.map(id => ({ fileid: Number(id) }))
+    const resource = fileids.map((id) => ({ fileid: Number(id) }))
 
     const dataMap = {
       listid: Number(listid),
@@ -997,9 +1101,9 @@ export async function addSongToPlaylist(
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -1016,17 +1120,19 @@ export async function addSongToPlaylist(
     const { headers, defaultParams } = generateHeadersAndParams()
     const clienttime = Math.floor(Date.now() / 1000)
 
-    const resource = [{
-      number: 1,
-      name: songInfo.name || '',
-      hash: songInfo.hash || '',
-      size: 0,
-      sort: 0,
-      timelen: 0,
-      bitrate: 0,
-      album_id: songInfo.album_id || 0,
-      mixsongid: songInfo.mixsongid || 0,
-    }];
+    const resource = [
+      {
+        number: 1,
+        name: songInfo.name || '',
+        hash: songInfo.hash || '',
+        size: 0,
+        sort: 0,
+        timelen: 0,
+        bitrate: 0,
+        album_id: songInfo.album_id || 0,
+        mixsongid: songInfo.mixsongid || 0,
+      },
+    ]
 
     const dataMap = {
       userid: Number(userid),
@@ -1040,7 +1146,7 @@ export async function addSongToPlaylist(
     }
 
     const dataStr = JSON.stringify(dataMap)
-    
+
     const queryParams = {
       ...defaultParams,
       last_time: clienttime,
@@ -1083,7 +1189,9 @@ export async function addSongToPlaylist(
       const addedSong = result.data?.info?.[0] || null
       return { success: true, message: '添加成功', song: addedSong }
     } else {
-      log(`添加失败: error_code=${result.error_code}, msg=${result.msg}, data=${JSON.stringify(result.data)}`)
+      log(
+        `添加失败: error_code=${result.error_code}, msg=${result.msg}, data=${JSON.stringify(result.data)}`
+      )
       return { success: false, message: result.msg || `添加失败(${result.error_code})` }
     }
   } catch (error: any) {
@@ -1103,9 +1211,9 @@ export async function getPlaylistSongs(
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
   const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`);
-    onLog?.(msg);
-  };
+    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
+    onLog?.(msg)
+  }
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -1160,7 +1268,9 @@ export async function getPlaylistSongs(
         singer: item.singername || '',
         albumName: item.album_name || '',
         albumMid: '',
-        img: item.image ? `https://imge.kugou.com/stdmusic/${item.image.replace('{size}', '400')}` : '',
+        img: item.image
+          ? `https://imge.kugou.com/stdmusic/${item.image.replace('{size}', '400')}`
+          : '',
         interval: item.duration ? formatPlayTime(Math.floor(item.duration / 1000)) : '',
         source: 'kg',
         order: index,

@@ -4,7 +4,6 @@ import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { Icon } from '@/components/common/Icon'
 import { createStyle, type RowInfo } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-import settingState from '@/store/setting/state'
 import { useAssertApiSupport } from '@/store/common/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
@@ -13,7 +12,11 @@ import Image from '@/components/common/Image'
 import PlayingIcon from '@/components/common/PlayingIcon'
 import { useI18n } from '@/lang'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
-import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic } from '@/components/OnlineList/listAction'
+import {
+  handleLikeMusic,
+  handleTxLikeMusic,
+  handleKgLikeMusic,
+} from '@/components/OnlineList/listAction'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
@@ -21,42 +24,27 @@ const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
   let info: { type: BadgeType | null; text: string } = { type: null, text: '' }
   const qualitys = (musicInfo.meta as LX.Music.MusicInfoMeta_online)?._qualitys ?? {}
-  const showHighest = settingState.setting['common.quality_show_highest']
-
-  if (showHighest) {
-    if (qualitys.master) {
-      info.type = 'secondary'
-      info.text = t('quality_lossless_master')
-    } else if (qualitys.atmos_plus) {
-      info.type = 'secondary'
-      info.text = t('quality_lossless_atmos_plus')
-    } else if (qualitys.atmos) {
-      info.type = 'secondary'
-      info.text = t('quality_lossless_atmos')
-    } else if (qualitys.hires) {
-      info.type = 'secondary'
-      info.text = t('quality_lossless_24bit')
-    } else if (qualitys.flac) {
-      info.type = 'sq'
-      info.text = t('quality_lossless')
-    } else if (qualitys['320k']) {
-      info.type = 'hq'
-      info.text = t('quality_high_quality')
-    }
-  } else {
-    if (qualitys.hires) {
-      info.type = 'secondary'
-      info.text = t('quality_lossless_24bit')
-    } else if (qualitys.flac) {
-      info.type = 'sq'
-      info.text = t('quality_lossless')
-    } else if (qualitys['320k']) {
-      info.type = 'hq'
-      info.text = t('quality_high_quality')
-    } else if (qualitys['192k']) {
-      info.type = 'hq'
-      info.text = '192k'
-    }
+  if (qualitys.master) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_master')
+  } else if (qualitys.atmos_plus) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_atmos_plus')
+  } else if (qualitys.atmos) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_atmos')
+  } else if (qualitys.hires) {
+    info.type = 'secondary'
+    info.text = t('quality_lossless_24bit')
+  } else if (qualitys.flac) {
+    info.type = 'sq'
+    info.text = t('quality_lossless')
+  } else if (qualitys['320k']) {
+    info.type = 'hq'
+    info.text = t('quality_high_quality')
+  } else if (qualitys['192k']) {
+    info.type = 'hq'
+    info.text = '192k'
   }
 
   return info
@@ -119,13 +107,22 @@ export default memo(
     const isWyLiked = useIsWyLiked(item.meta.songId)
     const txSongId = (item.meta as any).id
     const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
-    const txSongMid = isNumericId 
-      ? String(txSongId) 
-      : (item.meta as any).songmid || (item.meta as any).strMediaMid || (typeof item.id === 'string' && item.id.startsWith('tx_') ? item.id.slice(3) : item.id)
+    const txSongMid = isNumericId
+      ? String(txSongId)
+      : (item.meta as any).songmid ||
+        (item.meta as any).strMediaMid ||
+        (typeof item.id === 'string' && item.id.startsWith('tx_') ? item.id.slice(3) : item.id)
     const isTxLiked = useIsTxLiked(txSongMid)
     const isKgLiked = useIsKgLiked((item.meta as any).hash || item.meta.songId)
     const showLikeButton = item.source === 'wy' || item.source === 'tx' || item.source === 'kg'
-    const isLiked = item.source === 'wy' ? isWyLiked : item.source === 'tx' ? isTxLiked : item.source === 'kg' ? isKgLiked : false
+    const isLiked =
+      item.source === 'wy'
+        ? isWyLiked
+        : item.source === 'tx'
+          ? isTxLiked
+          : item.source === 'kg'
+            ? isKgLiked
+            : false
 
     const handleLike = () => {
       if (item.source === 'wy') {
@@ -137,7 +134,10 @@ export default memo(
       }
     }
 
-    const tagInfo = item.source === 'local' ? useLocalQualityTag(item as LX.Music.MusicInfoLocal) : useQualityTag(item as LX.Music.MusicInfoOnline)
+    const tagInfo =
+      item.source === 'local'
+        ? useLocalQualityTag(item as LX.Music.MusicInfoLocal)
+        : useQualityTag(item as LX.Music.MusicInfoOnline)
 
     const handleShowMenu = () => {
       if (moreButtonRef.current?.measure) {
@@ -174,9 +174,6 @@ export default memo(
             onLongPress(item, index)
           }}
         >
-
-
-
           <View style={showCover ? styles.sn : styles.snIndex}>
             {showCover ? (
               <Image url={item.meta.picUrl} style={styles.albumArt} />
@@ -191,13 +188,14 @@ export default memo(
           <View style={styles.itemInfo}>
             <Text color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>
               {item.name}
-              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source === 'wy' && item.alias ? <Text color={theme['c-font-label']}> ({item.alias})</Text> : null}
             </Text>
             <View style={styles.listItemSingle}>
               <Badge>{item.source.toUpperCase()}</Badge>
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
-              {settingState.setting['list.isShowNeteaseExtraInfo'] && item.source !== 'local' && (item as LX.Music.MusicInfoOnline).meta.fee === 1 ? <Badge type="vip">VIP</Badge> : null}
-              {item.source === 'wy' && (item as LX.Music.MusicInfoOnline).meta.originCoverType === 2 ? <Badge type="normal">cover</Badge> : null}
+              {item.source === 'wy' &&
+              (item as LX.Music.MusicInfoOnline).meta.originCoverType === 2 ? (
+                <Badge type="normal">cover</Badge>
+              ) : null}
               <Text
                 style={styles.listItemSingleText}
                 size={11}
@@ -220,7 +218,11 @@ export default memo(
         </TouchableOpacity>
         {showLikeButton ? (
           <TouchableOpacity onPress={handleLike} style={styles.likeButton}>
-            <Icon name={isLiked ? "love-filled" : "love"} size={16} color={isLiked ? theme['c-liked'] : theme['c-350']} />
+            <Icon
+              name={isLiked ? 'love-filled' : 'love'}
+              size={16}
+              color={isLiked ? theme['c-liked'] : theme['c-350']}
+            />
           </TouchableOpacity>
         ) : null}
         <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
@@ -238,7 +240,7 @@ export default memo(
       prevProps.activeIndex != nextProps.index &&
       nextProps.activeIndex != nextProps.index &&
       nextProps.selectedList.includes(nextProps.item) ==
-      prevProps.selectedList.includes(nextProps.item) &&
+        prevProps.selectedList.includes(nextProps.item) &&
       prevProps.showCover === nextProps.showCover
     )
   }

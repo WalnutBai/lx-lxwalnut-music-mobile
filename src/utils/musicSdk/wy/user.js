@@ -4,8 +4,34 @@ import { getWyUidCache, saveWyUidCache } from '@/utils/data'
 import { toast, toMD5 } from '@/utils/tools'
 import settingState from '@/store/setting/state'
 import { setWyVipType } from '@/store/user/action'
+import { extractAccountInfo } from '@/utils/accountInfo'
 
 export default {
+  async getUserInfo(cookie) {
+    if (!cookie) throw new Error('Cookie is required to get user info')
+    const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
+    const { body, statusCode } = await httpFetch('https://music.163.com/weapi/nuser/account/get', {
+      method: 'post',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+        origin: 'https://music.163.com',
+        Referer: 'https://music.163.com',
+        cookie,
+      },
+      form: weapi({ csrf_token: csrfToken || '' }),
+    }).promise
+    if (statusCode !== 200 || body.code !== 200 || !body.account) {
+      throw new Error('登录已过期或Cookie无效')
+    }
+    const info = extractAccountInfo(body)
+    return {
+      name: info.name || '网易云音乐用户',
+      avatar: info.avatar,
+      userId: info.userId || String(body.account.id),
+    }
+  },
+
   async getUid(cookie, retryNum = 0) {
     if (!cookie) throw new Error('Cookie is required to get UID')
     const maxRetries = 3

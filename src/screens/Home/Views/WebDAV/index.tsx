@@ -37,7 +37,10 @@ import { getPicPath } from '@/core/music'
 import settingState from '@/store/setting/state'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
-import WebDAVListMenu, { type WebDAVListMenuType, type SelectInfo as WebDAVSelectInfo } from './WebDAVListMenu'
+import WebDAVListMenu, {
+  type WebDAVListMenuType,
+  type SelectInfo as WebDAVSelectInfo,
+} from './WebDAVListMenu'
 import MetadataEditModal from '@/components/MetadataEditModal'
 import {
   handleWebDAVDownload,
@@ -47,12 +50,20 @@ import {
 } from './WebDAVListAction'
 import MultipleModeBar, { type MultipleModeBarType } from '@/components/OnlineList/MultipleModeBar'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
-import WebDavDirPicker, { type WebDavDirPickerType } from '@/screens/Home/Views/Setting/settings/Sync/WebDavDirPicker'
+import WebDavDirPicker, {
+  type WebDavDirPickerType,
+} from '@/screens/Home/Views/Setting/settings/Sync/WebDavDirPicker'
+import DriveSwitcher from '../DriveSwitcher'
 
 type ActiveTab = 'config' | 'list' | 'folders'
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
-const TabButton = ({ label, tab, activeTab, onPress }: {
+const TabButton = ({
+  label,
+  tab,
+  activeTab,
+  onPress,
+}: {
   label: string
   tab: ActiveTab
   activeTab: ActiveTab
@@ -153,7 +164,8 @@ const SongItem = memo(
       <View
         style={{
           ...styles.songItem,
-          backgroundColor: isSelected || isPlaying ? theme['c-primary-background-hover'] : 'transparent',
+          backgroundColor:
+            isSelected || isPlaying ? theme['c-primary-background-hover'] : 'transparent',
           borderLeftWidth: isSelected ? 3 : 0,
           borderLeftColor: isSelected ? theme['c-primary-font'] : 'transparent',
         }}
@@ -186,7 +198,11 @@ const SongItem = memo(
               </Text>
             </View>
             {detailText ? (
-              <Text size={10} color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']} numberOfLines={1}>
+              <Text
+                size={10}
+                color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
+                numberOfLines={1}
+              >
                 {detailText}
               </Text>
             ) : null}
@@ -248,7 +264,7 @@ export default memo(() => {
   const filteredSongs = useMemo(() => {
     let list = songs
     if (filterPath) {
-      list = list.filter(song => {
+      list = list.filter((song) => {
         const path = song.meta.remotePath
         if (!path) return false
         const lastSlashIndex = path.lastIndexOf('/')
@@ -259,25 +275,22 @@ export default memo(() => {
     const text = searchText.trim().toLowerCase()
     if (!text) return list
     return list.filter((item) => {
-      return [
-        item.name,
-        item.singer,
-        item.meta.fileName,
-        item.meta.filePath,
-      ].some(value => (value ?? '').toLowerCase().includes(text))
+      return [item.name, item.singer, item.meta.fileName, item.meta.filePath].some((value) =>
+        (value ?? '').toLowerCase().includes(text)
+      )
     })
   }, [searchText, songs, filterPath])
 
   const songFolders = useMemo(() => {
-    const foldersMap = new Map<string, { name: string, path: string, count: number }>()
-    songs.forEach(song => {
+    const foldersMap = new Map<string, { name: string; path: string; count: number }>()
+    songs.forEach((song) => {
       const path = song.meta.remotePath
       if (!path) return
       const lastSlashIndex = path.lastIndexOf('/')
       if (lastSlashIndex === -1) return
       const folderPath = path.substring(0, lastSlashIndex) || '/'
-      const folderName = folderPath === '/' ? '根目录' : (folderPath.split('/').pop() || '未知目录')
-      
+      const folderName = folderPath === '/' ? '根目录' : folderPath.split('/').pop() || '未知目录'
+
       const existing = foldersMap.get(folderPath)
       if (existing) {
         existing.count++
@@ -329,7 +342,7 @@ export default memo(() => {
   }, [])
 
   const loadConfig = useCallback(() => {
-    void getWebDAVConfig().then(config => {
+    void getWebDAVConfig().then((config) => {
       setSelectedFolder(config.selectedFolder ?? null)
       const songs = config.songs ?? []
       setSongs(songs)
@@ -371,34 +384,39 @@ export default memo(() => {
         }
         return song
       })
-    ).then(() => {
-      return getWebDAVConfig()
-    }).then((config) => {
-      setSongs(config.songs ?? [])
-      setScanText('')
-      toast('标签加载完成')
-    }).catch((err: any) => {
-      const message = err.message ?? String(err)
-      setScanText(message)
-      toast(message, 'long')
-    }).finally(() => {
-      setLoading(false)
-    })
+    )
+      .then(() => {
+        return getWebDAVConfig()
+      })
+      .then((config) => {
+        setSongs(config.songs ?? [])
+        setScanText('')
+        toast('标签加载完成')
+      })
+      .catch((err: any) => {
+        const message = err.message ?? String(err)
+        setScanText(message)
+        toast(message, 'long')
+      })
+      .finally(() => {
+        setLoading(false)
+      })
   }, [songs])
 
   const showMenu = useCallback(
-    (musicInfo: LX.WebDAV.MusicInfo, index: number, position: { x: number; y: number; w: number; h: number }) => {
-      webDAVListMenuRef.current?.show(
-        { musicInfo, index },
-        position
-      )
+    (
+      musicInfo: LX.WebDAV.MusicInfo,
+      index: number,
+      position: { x: number; y: number; w: number; h: number }
+    ) => {
+      webDAVListMenuRef.current?.show({ musicInfo, index }, position)
     },
     []
   )
 
   const handlePlay = useCallback(
     (musicInfo: LX.WebDAV.MusicInfo) => {
-      const index = songs.findIndex(item => item.id === musicInfo.id)
+      const index = songs.findIndex((item) => item.id === musicInfo.id)
       if (index < 0) return
       void overwriteListMusics(LIST_IDS.TEMP, songs).then(() => {
         void playList(LIST_IDS.TEMP, index).then(() => {
@@ -416,10 +434,12 @@ export default memo(() => {
 
   const handlePlayLater = useCallback((info: WebDAVSelectInfo) => {
     const musicInfo = info.musicInfo
-    addTempPlayList([{
-      listId: null,
-      musicInfo,
-    }])
+    addTempPlayList([
+      {
+        listId: null,
+        musicInfo,
+      },
+    ])
     toast('已添加到稍后播放')
   }, [])
 
@@ -433,12 +453,12 @@ export default memo(() => {
       toast('正在读取标签...')
       const fileMetadata = await readMetadata(musicInfo.meta.filePath)
       const picPath = await readPic(musicInfo.meta.filePath).catch(() => null)
-      
+
       if (!fileMetadata) {
         toast('没有找到标签信息')
         return
       }
-      
+
       const updates: Record<string, any> = {}
       if (fileMetadata.albumName) updates.albumName = fileMetadata.albumName
       if (fileMetadata.name && !musicInfo.name) updates.name = fileMetadata.name
@@ -447,14 +467,16 @@ export default memo(() => {
         const newPicUrl = picPath.startsWith('/') ? `file://${picPath}` : picPath
         updates.picUrl = newPicUrl
       }
-      
+
       if (Object.keys(updates).length > 0) {
         await updateWebDAVMusicMeta(musicInfo.id, updates)
-        setSongs(prevSongs => prevSongs.map(song => 
-          song.id === musicInfo.id 
-            ? { ...song, ...updates, meta: { ...song.meta, ...updates } }
-            : song
-        ))
+        setSongs((prevSongs) =>
+          prevSongs.map((song) =>
+            song.id === musicInfo.id
+              ? { ...song, ...updates, meta: { ...song.meta, ...updates } }
+              : song
+          )
+        )
         toast('标签加载成功')
       } else {
         toast('没有新的标签信息')
@@ -467,22 +489,26 @@ export default memo(() => {
   const handleDownload = useCallback((info: WebDAVSelectInfo) => {
     void handleWebDAVDownload(info.musicInfo).then((newPicUrl) => {
       if (newPicUrl) {
-        setSongs(prevSongs => prevSongs.map(song => 
-          song.id === info.musicInfo.id 
-            ? { ...song, meta: { ...song.meta, picUrl: newPicUrl } }
-            : song
-        ))
+        setSongs((prevSongs) =>
+          prevSongs.map((song) =>
+            song.id === info.musicInfo.id
+              ? { ...song, meta: { ...song.meta, picUrl: newPicUrl } }
+              : song
+          )
+        )
       }
     })
   }, [])
 
   const handleFetchPicFromOnline = useCallback((info: WebDAVSelectInfo) => {
     void handleFetchWebDAVPicFromOnline(info.musicInfo).then((newPicUrl) => {
-      setSongs(prevSongs => prevSongs.map(song => 
-        song.id === info.musicInfo.id 
-          ? { ...song, meta: { ...song.meta, picUrl: newPicUrl } }
-          : song
-      ))
+      setSongs((prevSongs) =>
+        prevSongs.map((song) =>
+          song.id === info.musicInfo.id
+            ? { ...song, meta: { ...song.meta, picUrl: newPicUrl } }
+            : song
+        )
+      )
     })
   }, [])
 
@@ -498,7 +524,7 @@ export default memo(() => {
 
   const handleRemove = useCallback((info: WebDAVSelectInfo) => {
     void handleWebDAVRemove(info.musicInfo).then(() => {
-      setSongs(prevSongs => prevSongs.filter(song => song.id !== info.musicInfo.id))
+      setSongs((prevSongs) => prevSongs.filter((song) => song.id !== info.musicInfo.id))
     })
   }, [])
 
@@ -526,13 +552,13 @@ export default memo(() => {
 
   useEffect(() => {
     const handleWebdavPicUpdated = (musicId: string, picUrl: string) => {
-      setSongs(prevSongs => prevSongs.map(song =>
-        song.id === musicId
-          ? { ...song, meta: { ...song.meta, picUrl } }
-          : song
-      ))
+      setSongs((prevSongs) =>
+        prevSongs.map((song) =>
+          song.id === musicId ? { ...song, meta: { ...song.meta, picUrl } } : song
+        )
+      )
     }
-    
+
     global.app_event.on('webdavPicUpdated', handleWebdavPicUpdated)
     return () => {
       global.app_event.off('webdavPicUpdated', handleWebdavPicUpdated)
@@ -570,8 +596,7 @@ export default memo(() => {
     if (!selectedFolder) {
       void confirmDialog({
         title: '扫描 WebDAV 根目录',
-        message:
-          '根目录扫描会递归读取所有子目录。文件夹很多时可能较慢。确定继续扫描根目录？',
+        message: '根目录扫描会递归读取所有子目录。文件夹很多时可能较慢。确定继续扫描根目录？',
         confirmButtonText: '继续扫描',
       }).then((confirmed) => {
         if (confirmed) runScan()
@@ -596,31 +621,38 @@ export default memo(() => {
       })
   }, [currentFolder])
 
-  const scrollToMusic = useCallback((musicId: string) => {
-    let list = filteredSongs
-    let index = list.findIndex(item => item.id === musicId)
-    if (index < 0 && searchText) {
-      setSearchText('')
-      list = songs
-      index = list.findIndex(item => item.id === musicId)
-    }
-    if (index < 0) return
-    setActiveTab('list')
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        listRef.current?.scrollToIndex({
-          index,
-          viewPosition: 0.3,
-          animated: true,
-        })
-      }, searchText ? 160 : 80)
-    })
-  }, [filteredSongs, searchText, songs])
+  const scrollToMusic = useCallback(
+    (musicId: string) => {
+      let list = filteredSongs
+      let index = list.findIndex((item) => item.id === musicId)
+      if (index < 0 && searchText) {
+        setSearchText('')
+        list = songs
+        index = list.findIndex((item) => item.id === musicId)
+      }
+      if (index < 0) return
+      setActiveTab('list')
+      requestAnimationFrame(() => {
+        setTimeout(
+          () => {
+            listRef.current?.scrollToIndex({
+              index,
+              viewPosition: 0.3,
+              animated: true,
+            })
+          },
+          searchText ? 160 : 80
+        )
+      })
+    },
+    [filteredSongs, searchText, songs]
+  )
 
   useEffect(() => {
     const handleJumpPosition = () => {
       const rawMusicInfo = playerState.playMusicInfo.musicInfo
-      const musicInfo = rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
+      const musicInfo =
+        rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
       if (!musicInfo) return
       pendingJumpIdRef.current = musicInfo.id
       scrollToMusic(musicInfo.id)
@@ -654,43 +686,56 @@ export default memo(() => {
     multipleModeBarRef.current?.show()
   }, [])
 
-  const handleToggleSelect = useCallback((item: LX.WebDAV.MusicInfo, index: number) => {
-    const id = item.id
-    if (rangeMode && lastSelectedIndexRef.current != null && lastSelectedIndexRef.current !== index) {
-      const [a, b] = [lastSelectedIndexRef.current, index].sort((x, y) => x - y)
-      const idxs: number[] = []
-      for (let i = a; i <= b; i++) idxs.push(i)
-      setSelectedIds(prev => {
-        const allSelected = idxs.every(i => prev.has(filteredSongs[i]?.id))
-        const next = new Set(prev)
-        for (const i of idxs) {
-          const song = filteredSongs[i]
-          if (!song) continue
-          if (allSelected) next.delete(song.id)
-          else next.add(song.id)
-        }
-        return next
-      })
-    } else {
-      setSelectedIds(prev => {
-        const next = new Set(prev)
-        if (next.has(id)) next.delete(id)
-        else next.add(id)
-        return next
-      })
-    }
-    lastSelectedIndexRef.current = index
-  }, [rangeMode, filteredSongs])
+  const handleToggleSelect = useCallback(
+    (item: LX.WebDAV.MusicInfo, index: number) => {
+      const id = item.id
+      if (
+        rangeMode &&
+        lastSelectedIndexRef.current != null &&
+        lastSelectedIndexRef.current !== index
+      ) {
+        const [a, b] = [lastSelectedIndexRef.current, index].sort((x, y) => x - y)
+        const idxs: number[] = []
+        for (let i = a; i <= b; i++) idxs.push(i)
+        setSelectedIds((prev) => {
+          const allSelected = idxs.every((i) => prev.has(filteredSongs[i]?.id))
+          const next = new Set(prev)
+          for (const i of idxs) {
+            const song = filteredSongs[i]
+            if (!song) continue
+            if (allSelected) next.delete(song.id)
+            else next.add(song.id)
+          }
+          return next
+        })
+      } else {
+        setSelectedIds((prev) => {
+          const next = new Set(prev)
+          if (next.has(id)) next.delete(id)
+          else next.add(id)
+          return next
+        })
+      }
+      lastSelectedIndexRef.current = index
+    },
+    [rangeMode, filteredSongs]
+  )
 
-  const handleLongPressSong = useCallback((item: LX.WebDAV.MusicInfo, index: number) => {
-    if (!isMultiSelect) handleEnterSelect(item.id, index)
-    else handleToggleSelect(item, index)
-  }, [isMultiSelect, handleEnterSelect, handleToggleSelect])
+  const handleLongPressSong = useCallback(
+    (item: LX.WebDAV.MusicInfo, index: number) => {
+      if (!isMultiSelect) handleEnterSelect(item.id, index)
+      else handleToggleSelect(item, index)
+    },
+    [isMultiSelect, handleEnterSelect, handleToggleSelect]
+  )
 
-  const handleSelectAllWebDAV = useCallback((isAll: boolean) => {
-    setSelectedIds(isAll ? new Set(filteredSongs.map(s => s.id)) : new Set())
-    multipleModeBarRef.current?.setIsSelectAll(isAll)
-  }, [filteredSongs])
+  const handleSelectAllWebDAV = useCallback(
+    (isAll: boolean) => {
+      setSelectedIds(isAll ? new Set(filteredSongs.map((s) => s.id)) : new Set())
+      multipleModeBarRef.current?.setIsSelectAll(isAll)
+    },
+    [filteredSongs]
+  )
 
   const handleExitSelectWebDAV = useCallback(() => {
     setIsMultiSelect(false)
@@ -701,7 +746,7 @@ export default memo(() => {
   }, [])
 
   const handleWebDAVBatchSelected = useCallback(() => {
-    const selected = songs.filter(s => selectedIds.has(s.id))
+    const selected = songs.filter((s) => selectedIds.has(s.id))
     if (!selected.length) return
     void handleWebDAVBatchDownload(selected)
     handleExitSelectWebDAV()
@@ -730,7 +775,15 @@ export default memo(() => {
         onShowMenu={showMenu}
       />
     ),
-    [handlePlay, showMenu, playMusicInfo.musicInfo?.id, isMultiSelect, selectedIds, handleToggleSelect, handleLongPressSong]
+    [
+      handlePlay,
+      showMenu,
+      playMusicInfo.musicInfo?.id,
+      isMultiSelect,
+      selectedIds,
+      handleToggleSelect,
+      handleLongPressSong,
+    ]
   )
 
   const headerText = useMemo(() => {
@@ -805,7 +858,7 @@ export default memo(() => {
           <Button
             style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
             disabled={!hasConfig || folderLoading || !folderStack.length}
-            onPress={() => setFolderStack(prev => prev.slice(0, -1))}
+            onPress={() => setFolderStack((prev) => prev.slice(0, -1))}
           >
             <Text color={theme['c-button-font']}>返回上级</Text>
           </Button>
@@ -823,11 +876,11 @@ export default memo(() => {
             正在读取目录...
           </Text>
         ) : folders.length ? (
-          folders.map(folder => (
+          folders.map((folder) => (
             <TouchableOpacity
               key={folder.id}
               style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
-              onPress={() => setFolderStack(prev => [...prev, folder])}
+              onPress={() => setFolderStack((prev) => [...prev, folder])}
             >
               <Text numberOfLines={1}>{folder.name}</Text>
               <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
@@ -854,15 +907,22 @@ export default memo(() => {
         }}
       >
         <View style={styles.folderItemInfo}>
-          <SvgIcon name="music-list" size={18} color={theme['c-primary-font']} style={{ marginRight: 10 }} />
+          <SvgIcon
+            name="music-list"
+            size={18}
+            color={theme['c-primary-font']}
+            style={{ marginRight: 10 }}
+          />
           <View style={{ flex: 1 }}>
             <Text>全部歌曲</Text>
           </View>
-          <Text size={12} color={theme['c-font-label']}>{songs.length} 首</Text>
+          <Text size={12} color={theme['c-font-label']}>
+            {songs.length} 首
+          </Text>
         </View>
       </TouchableOpacity>
       {songFolders.length ? (
-        songFolders.map(folder => (
+        songFolders.map((folder) => (
           <TouchableOpacity
             key={folder.path}
             style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
@@ -872,14 +932,21 @@ export default memo(() => {
             }}
           >
             <View style={styles.folderItemInfo}>
-              <SvgIcon name="folder" size={18} color={theme['c-primary-font']} style={{ marginRight: 10 }} />
+              <SvgIcon
+                name="folder"
+                size={18}
+                color={theme['c-primary-font']}
+                style={{ marginRight: 10 }}
+              />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1}>{folder.name}</Text>
                 <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
                   {folder.path}
                 </Text>
               </View>
-              <Text size={12} color={theme['c-font-label']}>{folder.count} 首</Text>
+              <Text size={12} color={theme['c-font-label']}>
+                {folder.count} 首
+              </Text>
             </View>
           </TouchableOpacity>
         ))
@@ -918,10 +985,15 @@ export default memo(() => {
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text numberOfLines={1} style={{ flex: 1 }}>
-                  {filterPath ? `文件夹：${filterPath.split('/').pop() || '根目录'}` : `已选择：${getFolderName(selectedFolder)}`}
+                  {filterPath
+                    ? `文件夹：${filterPath.split('/').pop() || '根目录'}`
+                    : `已选择：${getFolderName(selectedFolder)}`}
                 </Text>
                 {filterPath ? (
-                  <TouchableOpacity onPress={() => handleSetFilterPath(null)} style={{ marginLeft: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => handleSetFilterPath(null)}
+                    style={{ marginLeft: 8 }}
+                  >
                     <Icon name="close" size={12} color={theme['c-primary-font']} />
                   </TouchableOpacity>
                 ) : null}
@@ -933,23 +1005,41 @@ export default memo(() => {
           )}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>
-          <TouchableOpacity style={[styles.headerIconButton, { marginLeft: 6 }]} onPress={handleToggleSearch}>
-            <Icon name="search-2" size={16} color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']} />
+          <TouchableOpacity
+            style={[styles.headerIconButton, { marginLeft: 6 }]}
+            onPress={handleToggleSearch}
+          >
+            <Icon
+              name="search-2"
+              size={16}
+              color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']}
+            />
           </TouchableOpacity>
           {searchVisible ? (
-            <TouchableOpacity style={[styles.headerIconButton, { marginLeft: 6 }]} onPress={handleClearSearch}>
+            <TouchableOpacity
+              style={[styles.headerIconButton, { marginLeft: 6 }]}
+              onPress={handleClearSearch}
+            >
               <Icon name="close" size={13} color={theme['c-font-label']} />
             </TouchableOpacity>
           ) : null}
           <Button
-            style={{ ...styles.scanButton, backgroundColor: theme['c-button-background'], marginLeft: 6 }}
+            style={{
+              ...styles.scanButton,
+              backgroundColor: theme['c-button-background'],
+              marginLeft: 6,
+            }}
             disabled={!hasConfig || loading}
             onPress={handleScan}
           >
             <Text color={theme['c-button-font']}>扫描</Text>
           </Button>
           <Button
-            style={{ ...styles.scanButton, backgroundColor: theme['c-button-background'], marginLeft: 6 }}
+            style={{
+              ...styles.scanButton,
+              backgroundColor: theme['c-button-background'],
+              marginLeft: 6,
+            }}
             onPress={handleToggleMultiSelect}
           >
             <Text color={theme['c-button-font']}>{isMultiSelect ? '取消' : '多选'}</Text>
@@ -960,9 +1050,13 @@ export default memo(() => {
         ref={listRef}
         data={filteredSongs}
         renderItem={renderSong}
-        keyExtractor={item => item.id}
+        keyExtractor={(item) => item.id}
         style={{ flex: 1 }}
-        getItemLayout={(data, index) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index })}
+        getItemLayout={(data, index) => ({
+          length: ITEM_HEIGHT,
+          offset: ITEM_HEIGHT * index,
+          index,
+        })}
         contentContainerStyle={{ paddingBottom: isMultiSelect ? scaleSizeH(40) : 0 }}
         onScrollToIndexFailed={(info) => {
           listRef.current?.scrollToOffset({
@@ -972,7 +1066,9 @@ export default memo(() => {
         }}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text color={theme['c-font-label']}>{searchText.trim() ? '没有匹配的歌曲' : '还没有扫描到歌曲'}</Text>
+            <Text color={theme['c-font-label']}>
+              {searchText.trim() ? '没有匹配的歌曲' : '还没有扫描到歌曲'}
+            </Text>
           </View>
         }
         refreshControl={
@@ -996,11 +1092,31 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <View style={{ ...styles.tabs, borderBottomColor: theme['c-border-background'] }}>
-        <TabButton label="列表" tab="list" activeTab={activeTab} onPress={() => setActiveTab('list')} />
-        <TabButton label="文件列表" tab="folders" activeTab={activeTab} onPress={() => setActiveTab('folders')} />
-        <TabButton label="配置" tab="config" activeTab={activeTab} onPress={() => setActiveTab('config')} />
+        <TabButton
+          label="列表"
+          tab="list"
+          activeTab={activeTab}
+          onPress={() => setActiveTab('list')}
+        />
+        <TabButton
+          label="文件列表"
+          tab="folders"
+          activeTab={activeTab}
+          onPress={() => setActiveTab('folders')}
+        />
+        <TabButton
+          label="配置"
+          tab="config"
+          activeTab={activeTab}
+          onPress={() => setActiveTab('config')}
+        />
+        <DriveSwitcher active="webdav" />
       </View>
-      {activeTab === 'config' ? renderConfig() : activeTab === 'folders' ? renderFolders() : renderList()}
+      {activeTab === 'config'
+        ? renderConfig()
+        : activeTab === 'folders'
+          ? renderFolders()
+          : renderList()}
       <WebDAVListMenu
         ref={webDAVListMenuRef}
         onPlay={(info) => handlePlay(info.musicInfo)}

@@ -1,4 +1,5 @@
 import {
+  getUserInfo as kgGetUserInfo,
   getUserPlaylists as kgGetUserPlaylists,
   addSongToPlaylist as kgAddSongToPlaylist,
   removeSongsFromPlaylist as kgRemoveSongsFromPlaylist,
@@ -14,6 +15,13 @@ import {
 } from './utils/api'
 
 export default {
+  async getUserInfo(cookie) {
+    const result = await kgGetUserInfo(cookie)
+    if (!result.success || !result.data)
+      throw new Error(result.message || 'Failed to get user info')
+    return result.data
+  },
+
   /**
    * Get user playlist list
    * @param {string} cookie - KuGou Cookie string
@@ -50,7 +58,11 @@ export default {
    * @returns {Promise<{success: boolean, message: string}>}
    */
   async removeSongsFromPlaylist(cookie, listId, fileIds) {
-    const result = await kgRemoveSongsFromPlaylist(cookie, Number(listId), fileIds.map(id => Number(id)))
+    const result = await kgRemoveSongsFromPlaylist(
+      cookie,
+      Number(listId),
+      fileIds.map((id) => Number(id))
+    )
     if (!result.success) throw new Error(result.message || 'Failed to remove songs')
     return result
   },

@@ -3,7 +3,7 @@ import musicSdk from '@/utils/musicSdk'
 // import apiSourceInfo from '@renderer/utils/musicSdk/api-source-info'
 import { updateSetting } from './common'
 import settingState from '@/store/setting/state'
-import { destroyUserApi, setUserApi } from './userApi'
+import { refreshUserApiRoutes, setUserApi } from './userApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 
 export const setApiSource = (apiId: string) => {
@@ -17,20 +17,20 @@ export const setApiSource = (apiId: string) => {
     })
   }
   if (/^user_api/.test(apiId)) {
-    setUserApi(apiId).catch((err) => {
-      if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](false)
-      console.log(err)
-      let api = apiSourceInfo.find((api) => !api.disabled)
-      if (!api) return
-      if (api.id != settingState.setting['common.apiSource']) setApiSource(api.id)
-    })
+    setUserApi(apiId)
+      .then(() => {
+        refreshUserApiRoutes()
+        if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](true)
+      })
+      .catch((err) => {
+        if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](false)
+        console.log(err)
+        const api = apiSourceInfo.find((item) => !item.disabled)
+        if (api && api.id !== settingState.setting['common.apiSource']) setApiSource(api.id)
+      })
   } else {
-    // @ts-expect-error
     global.lx.qualityList = musicSdk.supportQuality[apiId] ?? {}
-    destroyUserApi()
     if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](true)
-    // apiSource.value = apiId
-    // void setUserApiAction(apiId)
   }
 
   if (apiId != settingState.setting['common.apiSource']) {

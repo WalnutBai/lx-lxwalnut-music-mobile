@@ -4,9 +4,13 @@ import Input, { type InputType } from '@/components/common/Input'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { useNavActiveId } from '@/store/common/hook'
+import { getSearchPlaceholder, getSearchScope } from '@/core/contextSearch'
 
 const GlobalSearch = () => {
   const theme = useTheme()
+  const navId = useNavActiveId()
+  const scope = getSearchScope(navId)
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
 
@@ -14,7 +18,8 @@ const GlobalSearch = () => {
     const searchText = text.trim()
     if (!searchText) return
 
-    global.app_event.triggerSearch(searchText)
+    if (scope === 'online') global.app_event.triggerSearch(searchText)
+    else global.app_event.triggerContextSearch(scope, searchText)
     setText('')
     inputRef.current?.blur()
   }
@@ -23,7 +28,7 @@ const GlobalSearch = () => {
     <View style={styles.container}>
       <Input
         ref={inputRef}
-        placeholder="搜索..."
+        placeholder={getSearchPlaceholder(scope)}
         value={text}
         onChangeText={setText}
         onSubmitEditing={handleSearch}

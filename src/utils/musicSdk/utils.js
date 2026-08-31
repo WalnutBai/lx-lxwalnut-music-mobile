@@ -1,7 +1,8 @@
 import { stringMd5 } from 'react-native-quick-md5'
 import { decodeName } from '../index'
-import settingState from '@/store/setting/state';
+import settingState from '@/store/setting/state'
 import { getLogFilter } from '@/utils/debugLog'
+import { getConfiguredUserApiId } from '@/core/userApi'
 
 export const QUALITYS = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '192k', '128k']
 
@@ -22,24 +23,28 @@ export const formatSingerName = (singers, nameKey = 'name', join = '、') => {
 
 export const resolveQualityAlias = (source, type) => {
   const shouldLog = getLogFilter('player_quality')
-  
-  const activeApiId = settingState.setting['common.apiSource'];
+  const activeApiId = getConfiguredUserApiId(source)
   if (!/^user_api/.test(activeApiId)) {
-    if (shouldLog) console.log(`[LX Music SDK] No custom API detected (activeApiId: '${activeApiId}'), skipping quality alias resolution.`);
-    return type;
+    if (shouldLog)
+      console.log(
+        `[LX Music SDK] No custom API detected (activeApiId: '${activeApiId}'), skipping quality alias resolution.`
+      )
+    return type
   }
-  const supportedQualities = global.lx.qualityList[source];
+  const supportedQualities = global.lx.qualityList[source]
   if (!supportedQualities) {
-    if (shouldLog) console.log(`[LX Music SDK] No quality configuration found for source '${source}', skipping quality alias resolution.`);
-    return type;
+    if (shouldLog)
+      console.log(
+        `[LX Music SDK] No quality configuration found for source '${source}', skipping quality alias resolution.`
+      )
+    return type
   }
-  if (
-    type === 'hires' &&
-    !supportedQualities.includes('hires')
-  ) {
-    if (shouldLog) console.log(`[LX Music SDK] Resolving quality alias for source '${source}': 'hires' -> 'flac24bit'`);
-    return 'flac24bit';
+  if (type === 'hires' && !supportedQualities.includes('hires')) {
+    if (shouldLog)
+      console.log(
+        `[LX Music SDK] Resolving quality alias for source '${source}': 'hires' -> 'flac24bit'`
+      )
+    return 'flac24bit'
   }
-
-  return type;
-};
+  return type
+}

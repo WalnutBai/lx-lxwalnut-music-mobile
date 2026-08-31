@@ -1,3 +1,5 @@
+import { SIDEBAR_NAV_IDS } from './constant'
+
 const defaultSetting: LX.AppSetting = {
   version: '2.0',
   'version.autoCheckUpdate': true,
@@ -5,6 +7,8 @@ const defaultSetting: LX.AppSetting = {
   'common.isDarkTheme': false,
   'common.langId': null,
   'common.apiSource': '',
+  'common.apiSourceMode': 'global',
+  'common.apiSourceBySource': {},
   'common.shareType': 'system',
   'common.isAgreePact': true,
   'common.autoHidePlayBar': true,
@@ -44,7 +48,6 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableUserApiLog': false,
   'common.isEnableWebDAVLog': false,
   'common.bilibili_multi_page': false,
-  'common.quality_show_highest': true,
 
   // 听歌统计自定义配置
   'playStats.minListenSeconds': 5,
@@ -58,45 +61,15 @@ const defaultSetting: LX.AppSetting = {
     nav_top: true,
     nav_love: true,
     nav_my_playlist: true,
-    nav_webdav: true,
     nav_onedrive: true,
     nav_xiaoai: true,
     nav_local_music: true,
   },
 
-  'common.navOrder': [
-    'nav_search',
-    'nav_love',
-    'nav_tx_playlist',
-    'nav_kg_playlist',
-    'nav_my_playlist',
-    'nav_xiaoai',
-    'nav_local_music',
-    'nav_songlist',
-    'nav_top',
-    'nav_webdav',
-    'nav_onedrive',
-    'nav_setting',
-  ],
+  'common.navOrder': [...SIDEBAR_NAV_IDS],
 
-  'common.navGroupExpanded': {},
-  'common.navGroupEnabled': true,
-  'common.navGroupOrder': {},
-  'common.navFlatOrder': [
-    'nav_search',
-    'nav_love',
-    'nav_tx_playlist',
-    'nav_kg_playlist',
-    'nav_my_playlist',
-    'nav_songlist',
-    'nav_top',
-    'nav_xiaoai',
-    'nav_local_music',
-    'nav_webdav',
-    'nav_onedrive',
-    'nav_setting',
-  ],
-  'common.navGroupVisible': {},
+  'common.lastOnlinePlaylistNavId': 'nav_my_playlist',
+  'common.lastDriveNavId': 'nav_onedrive',
 
   'common.sectionExpandedStatus': {
     setting_player: true,
@@ -184,7 +157,16 @@ const defaultSetting: LX.AppSetting = {
 
   'search.isShowHotSearch': true,
   'search.isShowHistorySearch': true,
-  'search.enabledSources': { kw: true, kg: true, tx: true, wy: true, mg: true, bilibili: true, git: true, all: true },
+  'search.enabledSources': {
+    kw: true,
+    kg: true,
+    tx: true,
+    wy: true,
+    mg: true,
+    bilibili: true,
+    git: true,
+    all: true,
+  },
 
   'list.isClickPlayList': false,
   'list.isShowSource': true,
@@ -194,7 +176,6 @@ const defaultSetting: LX.AppSetting = {
   'list.addMusicLocationType': 'top',
   'list.isShowMyListSubMenu': false,
   'list.isAutoSaveDailyRec': false,
-  'list.isShowNeteaseExtraInfo': false,
   'list.isShowCover': true,
   'list.isNewListUI': true,
 

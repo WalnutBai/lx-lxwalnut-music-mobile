@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { Icon } from './Icon'
+import { SvgIcon } from './SvgIcon'
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
 import type { Menus } from './Menu'
@@ -48,12 +49,39 @@ const ACTION_ICONS: Record<string, string> = {
   delete: 'remove',
   fetchPicFromOnline: 'album',
 }
+const ACTION_SVG_ICONS: Record<string, string> = {
+  playLater: 'action-play-later',
+  toggleSource: 'platform-switch',
+  editMetadata: 'action-edit-metadata',
+  fileInfo: 'action-file-info',
+  musicSourceDetail: 'action-song-detail',
+  artistDetail: 'artist',
+  albumDetail: 'album-disc',
+  similarSongs: 'action-similar',
+  dislike: 'action-dislike',
+  clearCache: 'action-clear-cache',
+  rename: 'action-rename',
+  duplicateMusic: 'action-deduplicate',
+  sync: 'action-sync',
+  import: 'action-import',
+  remove: 'action-remove',
+}
 
-const MusicActionSheet = <M extends Menus>({ menus, musicInfo, info, maxHeight, onPress, onHide }: Props<M>) => {
+const MusicActionSheet = <M extends Menus>({
+  menus,
+  musicInfo,
+  info,
+  maxHeight,
+  onPress,
+  onHide,
+}: Props<M>) => {
   const theme = useTheme()
   const contentHeight = 36 + menus.length * 52
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 106)
-  const listScrollStyle = maxListHeight != null && contentHeight > maxListHeight ? { maxHeight: maxListHeight } : undefined
+  const listScrollStyle =
+    maxListHeight != null && contentHeight > maxListHeight
+      ? { maxHeight: maxListHeight }
+      : undefined
 
   return (
     <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
@@ -86,10 +114,26 @@ const MusicActionSheet = <M extends Menus>({ menus, musicInfo, info, maxHeight, 
               onPress(menu)
               onHide()
             }}
-            style={[styles.item, { borderBottomColor: theme['c-border-background'] }, menu.disabled && styles.disabled]}
+            style={[
+              styles.item,
+              { borderBottomColor: theme['c-border-background'] },
+              menu.disabled && styles.disabled,
+            ]}
           >
             <View style={[styles.iconWrap, { backgroundColor: theme['c-primary-background'] }]}>
-              <Icon name={ACTION_ICONS[menu.action] || 'music_time'} size={19} color={theme['c-primary-font']} />
+              {ACTION_SVG_ICONS[menu.action] ? (
+                <SvgIcon
+                  name={ACTION_SVG_ICONS[menu.action]}
+                  size={19}
+                  color={theme['c-primary-font']}
+                />
+              ) : (
+                <Icon
+                  name={ACTION_ICONS[menu.action] || 'music_time'}
+                  size={19}
+                  color={theme['c-primary-font']}
+                />
+              )}
             </View>
             <Text numberOfLines={1} style={styles.label} size={15}>
               {menu.label}

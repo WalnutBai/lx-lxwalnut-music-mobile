@@ -1,10 +1,12 @@
+import CryptoJS from 'crypto-js'
 import { httpFetch } from '../../request'
 import { decodeName, formatPlayTime } from '../../index'
 import { formatSingerName } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import artist from './artist'
 import albumApi from './album'
-import { buildHeaders, getDeviceInfo, signAndroidParams } from './utils/shared'
+import { buildHeaders, SIGN_SALT, signAndroidParams } from './utils/shared'
+import { log } from '@/utils/log'
 
 export default {
   limit: 30,
@@ -209,56 +211,134 @@ export default {
     }
   },
   async searchMv(keyword, page = 1, limit = 20) {
-    const device = getDeviceInfo()
     const clienttime = Math.floor(Date.now() / 1000)
     const params = {
-      dfid: device.dfid || '-',
-      mid: device.mid || '-',
+      dfid: '-',
+      mid: 'test_mid_123456',
       uuid: '-',
       appid: '1005',
       clientver: '20489',
       clienttime,
-      keywords: keyword,
+      keyword,
       page,
       pagesize: limit,
       platform: 'AndroidFilter',
     }
-    const request = httpFetch('https://complexsearch.kugou.com/v1/search/mv', {
-      method: 'GET',
-      headers: {
-        ...buildHeaders(),
-        'x-router': 'complexsearch.kugou.com',
-        dfid: params.dfid,
-        mid: params.mid,
-        clienttime: String(clienttime),
-        Cookie: `mid=${params.mid}`,
-      },
-      params: { ...params, signature: signAndroidParams(params) },
+    const sortedParams = Object.keys(params)
+      .sort()
+      .map((key) => [key, params[key]])
+    const paramsString = sortedParams.map(([key, value]) => `${key}=${value}`).join('')
+    const signInput = `${SIGN_SALT}${paramsString}${SIGN_SALT}`
+    const quickSignature = signAndroidParams(params)
+    const cryptoSignature = CryptoJS.MD5(CryptoJS.enc.Utf8.parse(signInput)).toString(
+      CryptoJS.enc.Hex
+    )
+    const queryString = sortedParams
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+      .join('&')
+    const requestUrl = `https://complexsearch.kugou.com/v1/search/mv?${queryString}&signature=${cryptoSignature}`
+
+    log.info('[KG MV搜索] 请求详情', {
+      keyword,
+      page,
+      limit,
+      deviceMode: 'anonymous',
+      clienttime,
+      sortedParams,
+      paramsString,
+      quickSignature,
+      cryptoSignature,
+      signaturesMatch: quickSignature === cryptoSignature,
+      fixedVectorQuick: signAndroidParams({
+        dfid: '-',
+        mid: 'test_mid_123456',
+        uuid: '-',
+        appid: '1005',
+        clientver: '20489',
+        clienttime: 1700000000,
+        keyword: '晴天',
+        page: 1,
+        pagesize: 20,
+        platform: 'AndroidFilter',
+      }),
+      fixedVectorCrypto: CryptoJS.MD5(
+        CryptoJS.enc.Utf8.parse(
+          `${SIGN_SALT}appid=1005clienttime=1700000000clientver=20489dfid=-keyword=晴天mid=test_mid_123456page=1pagesize=20platform=AndroidFilteruuid=-${SIGN_SALT}`
+        )
+      ).toString(CryptoJS.enc.Hex),
+      fixedVectorExpected: 'dcb5ee54f693535fb6e6c8eca5868da8',
+      encodedQuery: queryString,
+      requestUrl,
     })
-    const { body } = await request.promise
-    if (!body || body.error_code !== 0) throw new Error('酷狗 MV 搜索失败')
-    const rawList = body.data?.lists || []
-    const list = rawList.map((item) => {
-      const rawPic = item.Pic || item.pic || item.imgurl || item.picurl || item.cover || ''
-      const picUrl = !rawPic
-        ? ''
-        : /^https?:/.test(rawPic)
-          ? rawPic.replace('{size}', '400').replace(/^http:/, 'https:')
-          : `https://imge.kugou.com/mvhdpic/400/${rawPic}`
-      return {
-        id: String(item.MvID || item.videoid || item.video_id || item.id || item.MvHash || ''),
-        name: item.MvName || item.mv_name || item.mvname || item.name || item.FileName || '未知 MV',
-        singer: item.SingerName || item.singername || item.singer_name || item.singer || '',
-        picUrl,
-        duration: item.Duration || item.duration || '',
-        playCount: item.MvHot || item.play_times || item.playCount || 0,
-        source: 'kg',
-        videoId: String(item.MvID || item.videoid || item.video_id || ''),
-        songId: String(item.AudioID || item.album_audio_id || item.audio_id || item.songid || ''),
-        mixSongId: String(item.MixSongID || item.mixsongid || item.album_audio_id || ''),
-      }
-    })
-    const total = body.data?.total || list.length
-    return { list, total, allPage: Math.ceil(total / limit), limit, source: 'kg' }
+
+    try {
+      const request = httpFetch(requestUrl, {
+        method: 'GET',
+        cache: 'default',
+        headers: {
+          ...buildHeaders(),
+          'x-router': 'complexsearch.kugou.com',
+          dfid: params.dfid,
+          mid: params.mid,
+          clienttime: String(clienttime),
+          Cookie: `mid=${params.mid}`,
+        },
+      })
+      const { body, statusCode, url } = await request.promise
+      const rawList = body?.data?.lists || []
+      log.info('[KG MV搜索] 响应详情', {
+        keyword,
+        page,
+        statusCode,
+        responseUrl: url,
+        requestedSignature: cryptoSignature,
+        status: body?.status,
+        errorCode: body?.error_code,
+        errorMessage: body?.error_msg || body?.error_message || '',
+        total: body?.data?.total || 0,
+        resultCount: rawList.length,
+        dataKeys: body?.data ? Object.keys(body.data) : [],
+        firstItemKeys: rawList[0] ? Object.keys(rawList[0]) : [],
+      })
+      if (!body || body.error_code !== 0) throw new Error(body?.error_msg || '酷狗 MV 搜索失败')
+
+      const list = rawList.map((item) => {
+        const rawPic = item.Pic || item.pic || item.imgurl || item.picurl || item.cover || ''
+        const picUrl = !rawPic
+          ? ''
+          : /^https?:/.test(rawPic)
+            ? rawPic.replace('{size}', '400').replace(/^http:/, 'https:')
+            : `https://imge.kugou.com/mvhdpic/400/${rawPic}`
+        return {
+          id: String(item.MvID || item.videoid || item.video_id || item.id || item.MvHash || ''),
+          name:
+            item.MvName || item.mv_name || item.mvname || item.name || item.FileName || '未知 MV',
+          singer: item.SingerName || item.singername || item.singer_name || item.singer || '',
+          picUrl,
+          duration: item.Duration || item.duration || '',
+          playCount: item.MvHot || item.play_times || item.playCount || 0,
+          source: 'kg',
+          videoId: String(item.MvID || item.videoid || item.video_id || ''),
+          songId: String(item.AudioID || item.album_audio_id || item.audio_id || item.songid || ''),
+          mixSongId: String(item.MixSongID || item.mixsongid || item.album_audio_id || ''),
+        }
+      })
+      const total = body.data?.total || list.length
+      log.info('[KG MV搜索] 映射完成', {
+        resultCount: list.length,
+        firstItem: list[0] || null,
+      })
+      return { list, total, allPage: Math.ceil(total / limit), limit, source: 'kg' }
+    } catch (error) {
+      log.error('[KG MV搜索] 失败', {
+        keyword,
+        page,
+        quickSignature,
+        cryptoSignature,
+        signaturesMatch: quickSignature === cryptoSignature,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      throw error
+    }
   },
 }

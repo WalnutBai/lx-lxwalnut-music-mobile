@@ -18,6 +18,7 @@ import { log } from '@/utils/log'
 import { state as userApiState } from '@/store/userApi'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
+import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi } from '@/core/userApi'
 
 const isEnableUserApiLog = () => global.lx.isEnableUserApiLog
 
@@ -368,19 +369,27 @@ export const QUALITY_RANK: readonly LX.Quality[] = [
 ]
 export type QualitySettingKind = 'play' | 'download'
 
-export const getPreferredQuality = (source: LX.OnlineSource, kind: QualitySettingKind = 'play'): LX.Quality => {
+export const getPreferredQuality = (
+  source: LX.OnlineSource,
+  kind: QualitySettingKind = 'play'
+): LX.Quality => {
   if (kind === 'download') {
     if (settingState.setting['download.qualityMode'] === 'platform') {
-      return settingState.setting['download.qualityBySource'][source] ?? settingState.setting['download.quality']
+      return (
+        settingState.setting['download.qualityBySource'][source] ??
+        settingState.setting['download.quality']
+      )
     }
     return settingState.setting['download.quality']
   }
   if (settingState.setting['player.playQualityMode'] === 'platform') {
-    return settingState.setting['player.playQualityBySource'][source] ?? settingState.setting['player.playQuality']
+    return (
+      settingState.setting['player.playQualityBySource'][source] ??
+      settingState.setting['player.playQuality']
+    )
   }
   return settingState.setting['player.playQuality']
 }
-
 
 export const getPlayQuality = (
   preferredQuality: LX.Quality,
@@ -583,24 +592,20 @@ export const getOnlineOtherSourceMusicUrl = async ({
 }
 
 export const getUserDefinedSourceList = (
-  excludeSourceId?: string
+  excludeSourceId?: string,
+  platform?: LX.OnlineSource
 ): Array<{ id: string; name: string }> => {
-  const currentSource = settingState.setting['common.apiSource']
-
-  const builtinSources = (musicSdk as any).sources
-    .filter((source: any) => source.id !== excludeSourceId)
-    .map((source: any) => ({ id: source.id, name: source.name }))
-
+  const currentSource = platform
+    ? getConfiguredUserApiId(platform)
+    : settingState.setting['common.apiSource']
+  const builtinSources: Array<{ id: string; name: string }> = musicSdk.sources
+  const filteredBuiltinSources = builtinSources
+    .filter((source) => source.id !== excludeSourceId)
+    .map((source) => ({ id: source.id, name: source.name }))
   const userSources = userApiState.list
-    .filter((api) => api.id !== excludeSourceId)
+    .filter((api) => api.id !== excludeSourceId && api.id !== currentSource)
     .map((api) => ({ id: api.id, name: api.name }))
-
-  if (/^user_api/.test(currentSource)) {
-    const otherUserSources = userSources.filter((s) => s.id !== currentSource)
-    return [...otherUserSources, ...builtinSources]
-  }
-
-  return [...userSources, ...builtinSources.filter((s: any) => s.id !== currentSource)]
+  return [...userSources, ...filteredBuiltinSources.filter((source) => source.id !== currentSource)]
 }
 
 export const tryUserDefinedSourceToggle = async ({
@@ -621,19 +626,18 @@ export const tryUserDefinedSourceToggle = async ({
   isFromCache: boolean
 }> => {
   const preferredQuality = getPreferredQuality(musicInfo.source)
-  const platformSdk = (musicSdk as any)[musicInfo.source]
-  const originalApiSource = settingState.setting['common.apiSource']
+  const sourceList = getUserDefinedSourceList(undefined, musicInfo.source)
 
   console.log('[播放策略] [切换音源] ========== 开始切换插件 ==========')
   console.log(
     '[播放策略] [切换音源] 当前平台:',
     musicInfo.source,
     '| 当前API源:',
-    originalApiSource
+    getConfiguredUserApiId(musicInfo.source)
   )
   console.log(
     '[播放策略] [切换音源] 可用插件列表:',
-    sourceList.map((s) => `${s.name}(${s.id})`).join(', ') || '无'
+    sourceList.map((source) => `${source.name}(${source.id})`).join(', ') || '无'
   )
   console.log('[播放策略] [切换音源] 最大尝试次数:', maxRetry)
 
@@ -643,25 +647,18 @@ export const tryUserDefinedSourceToggle = async ({
   const tryWithApiSource = async (
     apiSourceId: string
   ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean } | null> => {
-    if (apiSourceId !== originalApiSource) {
-      settingState.setting['common.apiSource'] = apiSourceId
-      if (/^user_api/.test(apiSourceId)) {
-        try {
-          const { setApiSource } = await import('@/core/apiSource')
-          setApiSource(apiSourceId)
-          await global.lx.apiInitPromise[0]
-        } catch {
-          settingState.setting['common.apiSource'] = originalApiSource
-          return null
-        }
-      } else {
-        settingState.setting['common.apiSource'] = apiSourceId
-      }
-    }
-
     try {
-      const oldMusicInfo = toOldMusicInfo(musicInfo)
-      const result = await platformSdk.getMusicUrl(oldMusicInfo, preferredQuality).promise
+      if (/^user_api/.test(apiSourceId)) {
+        await setUserApi(apiSourceId)
+        const adapter = getUserApiAdapterById(apiSourceId, musicInfo.source)
+        if (!adapter?.getMusicUrl) return null
+        const result = await adapter.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality)
+          .promise
+        return result.url ? result : null
+      }
+      const platformSdk = musicSdk[musicInfo.source]
+      const result = await platformSdk.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality)
+        .promise
       return result?.url ? result : null
     } catch (err: unknown) {
       console.log(
@@ -715,7 +712,6 @@ export const tryUserDefinedSourceToggle = async ({
           result.isQualityFallback !== true && QUALITY_RANK.includes(result.type)
             ? result.type
             : null
-        settingState.setting['common.apiSource'] = originalApiSource
         console.log(`[播放策略] [切换音源] ========== 切换插件成功! ==========`)
         console.log(`[播放策略] [切换音源] 成功插件: "${source.name}" (${source.id})`)
         onToggleSource(musicInfo)
@@ -728,12 +724,13 @@ export const tryUserDefinedSourceToggle = async ({
         }
       }
       console.log(`[播放策略] [切换音源]   插件 "${source.name}" 超时或未返回播放地址`)
-    } catch (err: any) {
-      console.log(`[播放策略] [切换音源]   插件 "${source.name}" 请求失败: ${err?.message || err}`)
+    } catch (err: unknown) {
+      console.log(
+        `[播放策略] [切换音源]   插件 "${source.name}" 请求失败: ${err instanceof Error ? err.message : String(err)}`
+      )
     }
   }
 
-  settingState.setting['common.apiSource'] = originalApiSource
   console.log('[播放策略] [切换音源] ========== 所有插件均尝试失败 ==========')
   throw new Error(global.i18n.t('toggle_source_failed'))
 }

@@ -1,4 +1,9 @@
-import { storageDataPrefix, storageDataPrefixOld, type NAV_ID_Type } from '@/config/constant'
+import {
+  SIDEBAR_NAV_IDS,
+  storageDataPrefix,
+  storageDataPrefixOld,
+  type NAV_ID_Type,
+} from '@/config/constant'
 import defaultSetting from '@/config/defaultSetting'
 import { getData, removeData, saveData } from '@/plugins/storage'
 import migrateSetting from './migrateSetting'
@@ -17,7 +22,18 @@ const arraysEqual = (a: any[], b: any[]): boolean => {
   return true
 }
 
-const DEEP_KEYS = ['common.navStatus', 'common.navOrder', 'common.sectionExpandedStatus', 'player.failureStrategy', 'search.enabledSources', 'common.navGroupExpanded', 'common.navGroupOrder', 'common.navFlatOrder', 'common.navGroupVisible', 'common.localMusic.scanFolders', 'common.localMusic.blockFolders', 'player.playQualityBySource', 'download.qualityBySource']
+const DEEP_KEYS = [
+  'common.navStatus',
+  'common.navOrder',
+  'common.sectionExpandedStatus',
+  'player.failureStrategy',
+  'search.enabledSources',
+  'common.localMusic.scanFolders',
+  'common.localMusic.blockFolders',
+  'common.apiSourceBySource',
+  'player.playQualityBySource',
+  'download.qualityBySource',
+]
 
 const mergeSetting = (
   originSetting: LX.AppSetting,
@@ -38,14 +54,20 @@ const mergeSetting = (
       const targetValue: any = targetSetting[key]
       const isPrimitive = checkPrimitiveType(targetValue)
       let shouldSkip = false
-      
+
       if (!isPrimitive && !DEEP_KEYS.includes(key as string)) {
         shouldSkip = true
       } else if (DEEP_KEYS.includes(key as string)) {
         if (Array.isArray(targetValue) && Array.isArray(originSettingCopy[key])) {
           if (arraysEqual(targetValue, originSettingCopy[key])) shouldSkip = true
-        } else if (typeof targetValue === 'object' && typeof originSettingCopy[key] === 'object' && targetValue !== null && originSettingCopy[key] !== null) {
-          if (JSON.stringify(targetValue) === JSON.stringify(originSettingCopy[key])) shouldSkip = true
+        } else if (
+          typeof targetValue === 'object' &&
+          typeof originSettingCopy[key] === 'object' &&
+          targetValue !== null &&
+          originSettingCopy[key] !== null
+        ) {
+          if (JSON.stringify(targetValue) === JSON.stringify(originSettingCopy[key]))
+            shouldSkip = true
         } else if (targetValue == originSettingCopy[key]) {
           shouldSkip = true
         }
@@ -70,92 +92,45 @@ const mergeSetting = (
     }
   }
 
-  // 后处理：确保 common.navOrder 包含默认配置中新增的项（如 nav_xiaoai）
-  const defaultOrder = defaultSetting['common.navOrder'] as NAV_ID_Type[]
+  // 侧边栏只接受当前白名单：过滤旧版本、已删除功能和未知幽灵 ID，并补齐新增入口。
   const currentOrder = originSettingCopy['common.navOrder'] as NAV_ID_Type[] | undefined
-  if (currentOrder && defaultOrder) {
-    const currentSet = new Set(currentOrder)
-    const missing = defaultOrder.filter(id => !currentSet.has(id))
-    if (missing.length > 0) {
-      const newOrder = [...currentOrder]
-      for (const id of missing) {
-        const defaultIdx = defaultOrder.indexOf(id)
-        if (defaultIdx > 0) {
-          const prevId = defaultOrder[defaultIdx - 1]
-          const prevIdx = newOrder.indexOf(prevId)
-          if (prevIdx >= 0) {
-            newOrder.splice(prevIdx + 1, 0, id)
-            continue
-          }
-        }
-        newOrder.push(id)
-      }
-      originSettingCopy['common.navOrder'] = newOrder
-      updatedSettingKeys.push('common.navOrder')
-      updatedSetting['common.navOrder'] = newOrder
-    }
+  const allowedIds: Partial<Record<NAV_ID_Type, true>> = Object.fromEntries(
+    SIDEBAR_NAV_IDS.map((id) => [id, true])
+  )
+  const sanitizedOrder = (currentOrder || []).filter(
+    (id, index, order) => allowedIds[id] && order.indexOf(id) === index
+  )
+  for (const id of SIDEBAR_NAV_IDS) {
+    if (!sanitizedOrder.includes(id)) sanitizedOrder.push(id)
   }
-  // 后处理：移除已废弃的 nav_play_stats（听歌统计入口已并入 nav_play_history）
-  const currentOrderPostFix = originSettingCopy['common.navOrder'] as NAV_ID_Type[] | undefined
-  if (currentOrderPostFix && currentOrderPostFix.includes('nav_play_stats' as NAV_ID_Type)) {
-    originSettingCopy['common.navOrder'] = currentOrderPostFix.filter((id) => id !== 'nav_play_stats')
+  if (!currentOrder || !arraysEqual(currentOrder, sanitizedOrder)) {
+    originSettingCopy['common.navOrder'] = sanitizedOrder
     updatedSettingKeys.push('common.navOrder')
-    updatedSetting['common.navOrder'] = originSettingCopy['common.navOrder']
-  }
-  const currentFlatPostFix = originSettingCopy['common.navFlatOrder'] as NAV_ID_Type[] | undefined
-  if (currentFlatPostFix && currentFlatPostFix.includes('nav_play_stats' as NAV_ID_Type)) {
-    originSettingCopy['common.navFlatOrder'] = currentFlatPostFix.filter((id) => id !== 'nav_play_stats')
-    updatedSettingKeys.push('common.navFlatOrder')
-    updatedSetting['common.navFlatOrder'] = originSettingCopy['common.navFlatOrder']
-  }
-  const currentStatusPostFix = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
-  if (currentStatusPostFix && 'nav_play_stats' in currentStatusPostFix) {
-    delete currentStatusPostFix['nav_play_stats']
-    updatedSettingKeys.push('common.navStatus')
-    updatedSetting['common.navStatus'] = { ...currentStatusPostFix }
-  }
-  // 后处理：确保 common.navStatus 包含默认配置中新增的项
-  if (defaultSetting['common.navStatus']) {
-    const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
-    if (currentStatus) {
-      let statusChanged = false
-      for (const [k, v] of Object.entries(defaultSetting['common.navStatus'])) {
-        if (!(k in currentStatus)) {
-          currentStatus[k] = v as boolean
-          statusChanged = true
-        }
-      }
-      if (statusChanged) {
-        updatedSettingKeys.push('common.navStatus')
-        updatedSetting['common.navStatus'] = { ...currentStatus }
-      }
-    }
+    updatedSetting['common.navOrder'] = sanitizedOrder
   }
 
-  // 后处理：确保 common.navFlatOrder 包含默认配置中新增的项（如 nav_xiaoai）
-  // navFlatOrder 是「分组关闭」时的扁平排序快照，旧版本升级后会缺后来新增的导航项，
-  // 导致侧边栏/横向滑动在分组关闭时丢失新功能入口，必须与 navOrder 一样补漏。
-  const currentFlatOrder = originSettingCopy['common.navFlatOrder'] as NAV_ID_Type[] | undefined
-  if (currentFlatOrder && currentFlatOrder.length > 0 && defaultOrder) {
-    const flatCurrentSet = new Set(currentFlatOrder)
-    const flatMissing = defaultOrder.filter(id => !flatCurrentSet.has(id))
-    if (flatMissing.length > 0) {
-      const newFlatOrder = [...currentFlatOrder]
-      for (const id of flatMissing) {
-        const defaultIdx = defaultOrder.indexOf(id)
-        if (defaultIdx > 0) {
-          const prevId = defaultOrder[defaultIdx - 1]
-          const prevIdx = newFlatOrder.indexOf(prevId)
-          if (prevIdx >= 0) {
-            newFlatOrder.splice(prevIdx + 1, 0, id)
-            continue
-          }
-        }
-        newFlatOrder.push(id)
-      }
-      originSettingCopy['common.navFlatOrder'] = newFlatOrder
-      updatedSettingKeys.push('common.navFlatOrder')
-      updatedSetting['common.navFlatOrder'] = newFlatOrder
+  const obsoleteGroupKeys = [
+    'common.navGroupExpanded',
+    'common.navGroupEnabled',
+    'common.navGroupOrder',
+    'common.navFlatOrder',
+    'common.navGroupVisible',
+  ]
+  const settingRecord = originSettingCopy as unknown as Record<string, unknown>
+  for (const key of obsoleteGroupKeys) delete settingRecord[key]
+
+  const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
+  if (currentStatus) {
+    const sanitizedStatus = Object.fromEntries(
+      Object.entries(currentStatus).filter(([id]) => allowedIds[id as NAV_ID_Type])
+    )
+    for (const [id, visible] of Object.entries(defaultSetting['common.navStatus'])) {
+      if (!(id in sanitizedStatus)) sanitizedStatus[id] = visible
+    }
+    if (JSON.stringify(currentStatus) !== JSON.stringify(sanitizedStatus)) {
+      originSettingCopy['common.navStatus'] = sanitizedStatus
+      updatedSettingKeys.push('common.navStatus')
+      updatedSetting['common.navStatus'] = sanitizedStatus
     }
   }
 

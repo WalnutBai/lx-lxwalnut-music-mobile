@@ -20,7 +20,7 @@ import {
   useWyUid,
 } from '@/store/user/hook'
 import { type ListInfoItem } from '@/store/songlist/state'
-import { setNavActiveId } from '@/core/common'
+import DailyRec from '../DailyRec'
 import { playOnlineList } from '@/core/list'
 import SonglistDetail from '../../../SonglistDetail'
 import FollowedArtists from '../FollowedArtists'
@@ -34,7 +34,8 @@ import { hash, selectFile, unlink } from '@/utils/fs'
 import type { FileType } from 'react-native-file-system'
 import PlatformSwitcher from '../PlatformSwitcher'
 
-type Page = 'home' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
+type Page =
+  'home' | 'daily' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
 
 type AlbumItem = {
   id: string
@@ -421,7 +422,7 @@ export default memo(() => {
     return () => subscription.remove()
   }, [page])
   const fmLoader = useCallback(() => wy.extended.getPersonalFm(), [])
-  if (!cookie) return null
+  if (page === 'daily') return <DailyRec />
   if (page === 'liked')
     return likedListInfo ? (
       <SonglistDetail info={likedListInfo} onBack={goHome} initialScrollToInfo={null} />
@@ -445,17 +446,9 @@ export default memo(() => {
   }
   return (
     <ScrollView style={styles.container}>
-      <PlatformSwitcher
-        active="wy"
-        subtitle={uid ? `账号 ${uid}` : '网易音乐空间'}
-      />
+      <PlatformSwitcher active="wy" subtitle={uid ? `账号 ${uid}` : '网易音乐空间'} />
       <View style={styles.grid}>
-        <Card
-          icon="calendar"
-          title="每日推荐"
-          count="每日更新"
-          onPress={() => setNavActiveId('nav_daily_rec')}
-        />
+        <Card icon="calendar" title="每日推荐" count="每日更新" onPress={() => setPage('daily')} />
         <Card icon="heartbeat" title="心动模式" subtitle="智能推荐队列" onPress={openHeartbeat} />
         <Card
           icon="love-filled"

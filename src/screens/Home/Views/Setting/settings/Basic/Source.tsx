@@ -18,6 +18,7 @@ import { useTheme } from '@/store/theme/hook'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { reorderUserApi } from '@/core/userApi'
 import { state as userApiState } from '@/store/userApi'
+import ApiSourceByPlatform from './ApiSourceByPlatform'
 
 const apiSourceList = apiSourceInfo.map((api) => ({
   id: api.id,
@@ -54,9 +55,7 @@ const BuiltInItem = ({
       }}
       need
     >
-      <Text style={styles.sourceLabel}>
-        {name}
-      </Text>
+      <Text style={styles.sourceLabel}>{name}</Text>
     </CheckBox>
   )
 }
@@ -97,151 +96,147 @@ const createAnim = (): DragAnim => ({
   opacity: new Animated.Value(1),
 })
 
-const UserApiItem = memo(({
-  item,
-  index,
-  isChecked,
-  isDragging,
-  isDragSource,
-  translateY,
-  scale,
-  opacity,
-  zIndex,
-  onLayoutHeight,
-  onLongPressStart,
-  onDragMove,
-  onDragRelease,
-  onDragCancel,
-  onChange,
-  dragHandleHint,
-}: UserApiItemProps) => {
-  const theme = useTheme()
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isActivatedRef = useRef(false)
+const UserApiItem = memo(
+  ({
+    item,
+    index,
+    isChecked,
+    isDragging,
+    isDragSource,
+    translateY,
+    scale,
+    opacity,
+    zIndex,
+    onLayoutHeight,
+    onLongPressStart,
+    onDragMove,
+    onDragRelease,
+    onDragCancel,
+    onChange,
+    dragHandleHint,
+  }: UserApiItemProps) => {
+    const theme = useTheme()
+    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const isActivatedRef = useRef(false)
 
-  const clearLongPressTimer = () => {
-    if (longPressTimer.current != null) {
-      clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
+    const clearLongPressTimer = () => {
+      if (longPressTimer.current != null) {
+        clearTimeout(longPressTimer.current)
+        longPressTimer.current = null
+      }
     }
-  }
 
-  useEffect(() => {
-    return () => {
-      clearLongPressTimer()
-    }
-  }, [])
+    useEffect(() => {
+      return () => {
+        clearLongPressTimer()
+      }
+    }, [])
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onStartShouldSetPanResponderCapture: () => true,
-        onMoveShouldSetPanResponder: (_e, gs) => {
-          if (!isActivatedRef.current) return false
-          return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
-        },
-        onMoveShouldSetPanResponderCapture: (_e, gs) => {
-          if (!isActivatedRef.current) return false
-          return Math.abs(gs.dy) > 2
-        },
-        onPanResponderGrant: () => {
-          clearLongPressTimer()
-          isActivatedRef.current = false
-          longPressTimer.current = setTimeout(() => {
-            longPressTimer.current = null
-            isActivatedRef.current = true
-            onLongPressStart(index)
-          }, LONG_PRESS_MS)
-        },
-        onPanResponderMove: (_e, gs) => {
-          if (!isActivatedRef.current) {
-            if (
-              Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
-              Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
-            ) {
-              clearLongPressTimer()
+    const panResponder = useMemo(
+      () =>
+        PanResponder.create({
+          onStartShouldSetPanResponder: () => true,
+          onStartShouldSetPanResponderCapture: () => true,
+          onMoveShouldSetPanResponder: (_e, gs) => {
+            if (!isActivatedRef.current) return false
+            return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
+          },
+          onMoveShouldSetPanResponderCapture: (_e, gs) => {
+            if (!isActivatedRef.current) return false
+            return Math.abs(gs.dy) > 2
+          },
+          onPanResponderGrant: () => {
+            clearLongPressTimer()
+            isActivatedRef.current = false
+            longPressTimer.current = setTimeout(() => {
+              longPressTimer.current = null
+              isActivatedRef.current = true
+              onLongPressStart(index)
+            }, LONG_PRESS_MS)
+          },
+          onPanResponderMove: (_e, gs) => {
+            if (!isActivatedRef.current) {
+              if (
+                Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
+                Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
+              ) {
+                clearLongPressTimer()
+              }
+              return
             }
-            return
-          }
-          onDragMove(gs.dy)
-        },
-        onPanResponderRelease: () => {
-          clearLongPressTimer()
-          if (isActivatedRef.current) {
-            isActivatedRef.current = false
-            onDragRelease()
-          }
-        },
-        onPanResponderTerminate: () => {
-          clearLongPressTimer()
-          if (isActivatedRef.current) {
-            isActivatedRef.current = false
-            onDragCancel()
-          }
-        },
-        onPanResponderTerminationRequest: () => !isActivatedRef.current,
-      }),
-    [index, onLongPressStart, onDragMove, onDragRelease, onDragCancel]
-  )
+            onDragMove(gs.dy)
+          },
+          onPanResponderRelease: () => {
+            clearLongPressTimer()
+            if (isActivatedRef.current) {
+              isActivatedRef.current = false
+              onDragRelease()
+            }
+          },
+          onPanResponderTerminate: () => {
+            clearLongPressTimer()
+            if (isActivatedRef.current) {
+              isActivatedRef.current = false
+              onDragCancel()
+            }
+          },
+          onPanResponderTerminationRequest: () => !isActivatedRef.current,
+        }),
+      [index, onLongPressStart, onDragMove, onDragRelease, onDragCancel]
+    )
 
-  const transform = isDragSource
-    ? [{ translateY }, { scale }]
-    : [{ translateY }]
-  const elevation = isDragSource ? 8 : 0
-  const shadowOpacity = isDragSource ? 0.25 : 0
+    const transform = isDragSource ? [{ translateY }, { scale }] : [{ translateY }]
+    const elevation = isDragSource ? 8 : 0
+    const shadowOpacity = isDragSource ? 0.25 : 0
 
-  return (
-    <Animated.View
-      onLayout={(e) => onLayoutHeight(index, e.nativeEvent.layout.height)}
-      style={[
-        styles.userApiItem,
-        {
-          backgroundColor: isDragSource ? theme['c-primary-background-active'] : 'transparent',
-          opacity,
-          transform,
-          zIndex,
-          elevation,
-          shadowOpacity,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowRadius: 4,
-        },
-      ]}
-    >
-      <View style={styles.userApiItemInfo}>
-        <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
+    return (
+      <Animated.View
+        onLayout={(e) => onLayoutHeight(index, e.nativeEvent.layout.height)}
+        style={[
+          styles.userApiItem,
+          {
+            backgroundColor: isDragSource ? theme['c-primary-background-active'] : 'transparent',
+            opacity,
+            transform,
+            zIndex,
+            elevation,
+            shadowOpacity,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowRadius: 4,
+          },
+        ]}
+      >
+        <View style={styles.userApiItemInfo}>
+          <View style={styles.dragHandle} {...panResponder.panHandlers}>
+            <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
+          </View>
+          <Text style={[styles.userApiItemName, { color: theme['c-font'] }]}>
+            {item.name}
+            {item.desc ? (
+              <Text style={styles.userApiItemDesc} color={theme['c-500']} size={13}>
+                {' '}
+                {item.desc}
+              </Text>
+            ) : null}
+            {item.statusLabel ? (
+              <Text style={styles.userApiItemStatus} size={13}>
+                {' '}
+                {item.statusLabel}
+              </Text>
+            ) : null}
+          </Text>
+          <CheckBox check={isChecked} label="" onChange={() => onChange(item.id)} />
         </View>
-        <Text style={[styles.userApiItemName, { color: theme['c-font'] }]}>
-          {item.name}
-          {item.desc ? (
-            <Text style={styles.userApiItemDesc} color={theme['c-500']} size={13}>
-              {' '}
-              {item.desc}
-            </Text>
-          ) : null}
-          {item.statusLabel ? (
-            <Text style={styles.userApiItemStatus} size={13}>
-              {' '}
-              {item.statusLabel}
-            </Text>
-          ) : null}
-        </Text>
-        <CheckBox
-          check={isChecked}
-          label=""
-          onChange={() => onChange(item.id)}
-        />
-      </View>
-      {isDragSource ? (
-        <Text size={11} color={theme['c-font-label']} style={styles.dragHint}>
-          {dragHandleHint}
-        </Text>
-      ) : null}
-    </Animated.View>
-  )
-})
+        {isDragSource ? (
+          <Text size={11} color={theme['c-font-label']} style={styles.dragHint}>
+            {dragHandleHint}
+          </Text>
+        ) : null}
+      </Animated.View>
+    )
+  }
+)
 
 export default memo(() => {
   const t = useI18n()
@@ -447,8 +442,14 @@ export default memo(() => {
           <BuiltInItem name={name} id={id} key={id} change={setApiSourceId} />
         ))}
       </View>
+      {userApiList.length > 0 ? <ApiSourceByPlatform /> : null}
       {userApiList.length > 0 && (
-        <View style={{ ...styles.userApiContainer, backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})` }}>
+        <View
+          style={{
+            ...styles.userApiContainer,
+            backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`,
+          }}
+        >
           <ScrollView
             style={styles.userApiScrollView}
             keyboardShouldPersistTaps={'always'}

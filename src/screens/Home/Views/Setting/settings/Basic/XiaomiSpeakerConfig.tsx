@@ -15,6 +15,7 @@ import {
   fetchXiaomiPlayerStatus,
   setXiaomiVolume,
 } from '@/core/xiaomusic/push';
+import { XiaomiNotLoggedInError } from '@/core/xiaomusic/xiaomiCloud';
 
 export default function XiaomiSpeakerConfig() {
   const t = useI18n();
@@ -38,6 +39,8 @@ export default function XiaomiSpeakerConfig() {
       // 无论单台还是多台，都弹出设备列表让用户确认要控制的音箱
       void showXiaoaiDeviceModal(devices);
     } catch (err: any) {
+      // 未登录/未配置小米账号：静默处理，不弹「获取设备列表失败…」提示
+      if (err instanceof XiaomiNotLoggedInError) return;
       const detail = t('xiaomusic_fetch_fail') + (err?.message || String(err));
       setStatusText(detail);
       toast(detail);

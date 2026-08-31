@@ -1,27 +1,28 @@
-import {useCallback, useEffect, useRef} from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useHorizontalMode } from '@/utils/hooks'
 import PageContent from '@/components/PageContent'
-import {setComponentId, setNavActiveId} from '@/core/common'
+import { setComponentId, setNavActiveId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
 import { navigations } from '@/navigation'
 import ArtistSelectorManager from '@/components/ArtistSelectorManager'
 import settingState from '@/store/setting/state'
-import {useI18n} from "@/lang";
-import {BackHandler} from "react-native";
-import {toast} from "@/utils/tools.ts";
+import { useI18n } from '@/lang'
+import { BackHandler } from 'react-native'
+import { toast } from '@/utils/tools.ts'
 import commonState from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { setSettingDetailTitle, requestSettingDetailBack } from '@/core/common'
 import { setSearchText as setSearchState } from '@/core/search/search'
-import WebLoginManager from "@/components/WebLoginManager.tsx";
-import QQWebLoginManager from "@/components/QQWebLoginManager.tsx";
-import KgWebLoginManager from "@/components/KgWebLoginManager.tsx";
-import XiaomiWebLoginManager from "@/components/XiaomiWebLoginManager.tsx";
-import DownloadBall from "@/components/DownloadBall";
-import VideoPlayerManager from "@/components/VideoPlayerManager.tsx";
+import WebLoginManager from '@/components/WebLoginManager.tsx'
+import QQWebLoginManager from '@/components/QQWebLoginManager.tsx'
+import KgWebLoginManager from '@/components/KgWebLoginManager.tsx'
+import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
+import DownloadBall from '@/components/DownloadBall'
+import ContextSearchManager from '@/components/ContextSearchManager'
+import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
 interface Props {
   componentId: string
 }
@@ -46,11 +47,13 @@ export default ({ componentId }: Props) => {
     return () => {
       global.app_event.off('triggerSearch', handleGlobalSearch)
     }
-
   }, [componentId])
   useBackHandler(
     useCallback(() => {
-      if (commonState.navActiveId === 'nav_setting' && (commonState.settingDetailTitle || global.lx.settingDetailActive)) {
+      if (
+        commonState.navActiveId === 'nav_setting' &&
+        (commonState.settingDetailTitle || global.lx.settingDetailActive)
+      ) {
         requestSettingDetailBack()
         return true
       }
@@ -59,10 +62,6 @@ export default ({ componentId }: Props) => {
         return false
       }
 
-      if (commonState.navActiveId === 'nav_daily_rec') {
-        setNavActiveId('nav_my_playlist')
-        return true
-      }
       if (mylistBack) {
         mylistBack()
         return true
@@ -91,7 +90,13 @@ export default ({ componentId }: Props) => {
 
   return (
     <>
-      <PageContent>{isHorizontalMode ? <Horizontal componentId={componentId} /> : <Vertical componentId={componentId} />}</PageContent>
+      <PageContent>
+        {isHorizontalMode ? (
+          <Horizontal componentId={componentId} />
+        ) : (
+          <Vertical componentId={componentId} />
+        )}
+      </PageContent>
       <ArtistSelectorManager />
       <WebLoginManager />
       <QQWebLoginManager />
@@ -99,5 +104,7 @@ export default ({ componentId }: Props) => {
       <XiaomiWebLoginManager />
       <VideoPlayerManager />
       <DownloadBall />
+      <ContextSearchManager />
     </>
-  )}
+  )
+}

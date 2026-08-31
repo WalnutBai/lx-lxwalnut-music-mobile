@@ -1,5 +1,7 @@
 import { useCallback, useState, useEffect, useRef, useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { View, TouchableOpacity, Animated } from 'react-native'
+import type { StyleProp, ViewStyle } from 'react-native'
 
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -11,10 +13,15 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 
 interface Props {
   title: string
-  children: React.ReactNode | React.ReactNode[]
+  children: ReactNode | ReactNode[]
   sectionId: keyof LX.AppSetting['common.sectionExpandedStatus']
   /** 为 false 时只渲染内容、不渲染标题头与折叠箭头（用于被合并进父面板时） */
   showTitle?: boolean
+}
+
+interface SectionCardProps {
+  children: ReactNode
+  contentStyle?: StyleProp<ViewStyle>
 }
 
 const adjustColorOpacity = (color: string, opacity: number) => {
@@ -25,7 +32,7 @@ const adjustColorOpacity = (color: string, opacity: number) => {
     const b = parseInt(rgbaMatch[3])
     return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
   }
-  
+
   const rgbMatch = color.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
   if (rgbMatch) {
     const r = parseInt(rgbMatch[1])
@@ -33,7 +40,7 @@ const adjustColorOpacity = (color: string, opacity: number) => {
     const b = parseInt(rgbMatch[3])
     return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
   }
-  
+
   const hexMatch = color.match(/#([0-9a-fA-F]{6})/)
   if (hexMatch) {
     const r = parseInt(hexMatch[1].slice(0, 2), 16)
@@ -41,7 +48,7 @@ const adjustColorOpacity = (color: string, opacity: number) => {
     const b = parseInt(hexMatch[1].slice(4, 6), 16)
     return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
   }
-  
+
   const hexMatch3 = color.match(/#([0-9a-fA-F]{3})/)
   if (hexMatch3) {
     const r = parseInt(hexMatch3[1][0] + hexMatch3[1][0], 16)
@@ -49,30 +56,48 @@ const adjustColorOpacity = (color: string, opacity: number) => {
     const b = parseInt(hexMatch3[1][2] + hexMatch3[1][2], 16)
     return `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
   }
-  
+
   return color
+}
+export const SectionCard = ({ children, contentStyle }: SectionCardProps) => {
+  const theme = useTheme()
+  const sectionOpacity = useSettingValue('theme.sectionOpacity')
+
+  return (
+    <View style={styles.container}>
+      <View
+        style={[
+          styles.contentContainer,
+          { backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity) },
+          contentStyle,
+        ]}
+      >
+        {children}
+      </View>
+    </View>
+  )
 }
 
 export default ({ title, children, sectionId, showTitle = true }: Props) => {
   const theme = useTheme()
-  const sectionOpacity = useSettingValue('theme.sectionOpacity')
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
-  
+
   const initialExpanded = expandedStatus[sectionId] ?? true
-  
+
   const rotateAnimRef = useRef(new Animated.Value(initialExpanded ? 0 : 1))
-  const rotateInterpolate = useMemo(() => 
-    rotateAnimRef.current.interpolate({
-      inputRange: [0, 1],
-      outputRange: ['0deg', '180deg'],
-    }),
-  []
+  const rotateInterpolate = useMemo(
+    () =>
+      rotateAnimRef.current.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '180deg'],
+      }),
+    []
   )
-  
+
   const isInitializedRef = useRef(false)
-  
+
   const [expanded, setExpanded] = useState(initialExpanded)
-  
+
   useEffect(() => {
     if (isInitializedRef.current) return
     isInitializedRef.current = true
@@ -103,25 +128,19 @@ export default ({ title, children, sectionId, showTitle = true }: Props) => {
   }
 
   return (
-    <View style={styles.container}>
-      <View style={{ ...styles.contentContainer, backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity) }}>
-        <TouchableOpacity style={styles.titleContainer} onPress={toggleExpanded} activeOpacity={0.7}>
-          <Text style={{ ...styles.title, borderLeftColor: theme['c-primary'] }} size={16}>
-            {title}
-          </Text>
-          <View style={styles.iconContainer}>
-            <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-              <SvgIcon 
-                name="collapse" 
-                size={18} 
-                color={theme['c-font-label']} 
-              />
-            </Animated.View>
-          </View>
-        </TouchableOpacity>
-        {expanded ? <View>{children}</View> : null}
-      </View>
-    </View>
+    <SectionCard>
+      <TouchableOpacity style={styles.titleContainer} onPress={toggleExpanded} activeOpacity={0.7}>
+        <Text style={{ ...styles.title, borderLeftColor: theme['c-primary'] }} size={16}>
+          {title}
+        </Text>
+        <View style={styles.iconContainer}>
+          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+            <SvgIcon name="collapse" size={18} color={theme['c-font-label']} />
+          </Animated.View>
+        </View>
+      </TouchableOpacity>
+      {expanded ? <View>{children}</View> : null}
+    </SectionCard>
   )
 }
 

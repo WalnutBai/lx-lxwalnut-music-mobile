@@ -12,7 +12,7 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
-import { FlatList, View, TouchableOpacity, ImageBackground } from 'react-native'
+import { Dimensions, FlatList, View, TouchableOpacity, ImageBackground } from 'react-native'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import playerState from '@/store/player/state'
@@ -30,6 +30,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import listState from '@/store/list/state'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { Icon } from '@/components/common/Icon.tsx'
+import { useWindowSize } from '@/utils/hooks'
 
 import OnlineListItem from '@/components/OnlineList/ListItem'
 import ListMenu, {
@@ -69,6 +70,8 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const flatListRef = useRef<FlatList>(null)
   const t = useI18n()
   const theme = useTheme()
+  const { height: windowHeight } = useWindowSize()
+  const panelHeight = Math.floor((windowHeight || Dimensions.get('window').height) * 0.72)
   const playerInfo = usePlayInfo()
   const playerMusicInfo = usePlayerMusicInfo()
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([])
@@ -420,7 +423,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 
   return (
     <>
-      <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide}>
+      <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide} height={panelHeight}>
         <View
           style={{
             ...styles.panelContent,

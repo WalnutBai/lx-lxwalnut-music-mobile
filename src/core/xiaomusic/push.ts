@@ -37,7 +37,9 @@ function getDid(): string {
 function ensureConfig(): { did: string } | null {
   const did = getDid()
   if (!did) {
-    toast(global.i18n.t('xiaomusic_no_did'))
+    // 未配置设备 ID：静默处理，不弹「未配置小爱协同设备 ID…」提醒。
+    // 该函数会被进入界面时的自动查询（fetchXiaomiPlayerStatus 等）多次调用，
+    // 未配置状态下弹 toast 会连续骚扰不想用此功能的用户。
     return null
   }
   return { did }

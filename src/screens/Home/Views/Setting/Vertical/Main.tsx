@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
 import { BackHandler, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -20,8 +21,18 @@ import ThemeScreen from '../settings/ThemeScreen'
 import PlatformScreen from '../settings/PlatformScreen'
 import SourceManage from '../settings/SourceManage'
 import Sound from '../settings/Sound'
+import { SectionCard } from '../components/Section'
 
-type GroupId = 'play' | 'basic' | 'content' | 'lyric_theme' | 'download' | 'data' | 'about' | 'other'
+type GroupId =
+  | 'play'
+  | 'platform'
+  | 'basic'
+  | 'content'
+  | 'lyric_theme'
+  | 'download'
+  | 'data'
+  | 'about'
+  | 'other'
 
 type SettingGroup = {
   id: GroupId
@@ -33,18 +44,25 @@ type SettingGroup = {
 
 const GROUPS: SettingGroup[] = [
   {
-    id: 'play',
-    title: '播放设置',
-    description: '播放、平台、音源与声音效果',
-    icon: 'play',
-    components: [Player, PlatformScreen, SourceManage, Sound],
-  },
-  {
     id: 'basic',
     title: '基础设置',
     description: '应用启动、布局、语言与基础操作',
     icon: 'setting',
     components: [Basic],
+  },
+  {
+    id: 'play',
+    title: '播放设置',
+    description: '播放、音源与声音效果',
+    icon: 'play',
+    components: [Player, SourceManage, Sound],
+  },
+  {
+    id: 'platform',
+    title: '平台设置',
+    description: '网易、QQ、酷狗账号与接口配置',
+    icon: 'music_time',
+    components: [PlatformScreen],
   },
   {
     id: 'content',
@@ -58,7 +76,7 @@ const GROUPS: SettingGroup[] = [
     title: '歌词与主题',
     description: '歌词显示、桌面歌词与界面外观',
     icon: 'lyric-on',
-    components: [LyricDesktop, ThemeScreen],
+    components: [ThemeScreen, LyricDesktop],
   },
   {
     id: 'download',
@@ -89,24 +107,54 @@ const GROUPS: SettingGroup[] = [
     components: [Other],
   },
 ]
+const SVG_ICONS: Partial<Record<GroupId, string>> = {
+  play: 'setting-play',
+  platform: 'platform-switch',
+  basic: 'setting-basic',
+  lyric_theme: 'setting-theme',
+  data: 'setting-data',
+  about: 'setting-about',
+  other: 'setting-other',
+}
+const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
+  play: true,
+  lyric_theme: true,
+  about: true,
+}
 
 const GroupRow = memo(({ group, onPress }: { group: SettingGroup; onPress: () => void }) => {
   const theme = useTheme()
   return (
-    <TouchableOpacity
-      style={[styles.groupRow, { borderBottomColor: theme['c-border-background'] }]}
-      onPress={onPress}
-      activeOpacity={0.65}
-      accessibilityRole="button"
-      accessibilityLabel={group.title}
-    >
-      <Icon name={group.icon} size={22} color={theme['c-font']} />
-      <View style={styles.groupInfo}>
-        <Text size={16} weight="600">{group.title}</Text>
-        <Text size={13} color={theme['c-font-label']} numberOfLines={1}>{group.description}</Text>
-      </View>
-      <Icon name="chevron-right" size={17} color={theme['c-font-label']} />
-    </TouchableOpacity>
+    <SectionCard contentStyle={styles.groupCard}>
+      <TouchableOpacity
+        style={styles.groupRow}
+        onPress={onPress}
+        activeOpacity={0.65}
+        accessibilityRole="button"
+        accessibilityLabel={group.title}
+      >
+        <View style={styles.groupIcon}>
+          {SVG_ICONS[group.id] ? (
+            <SvgIcon
+              name={SVG_ICONS[group.id]!}
+              size={LARGE_SVG_ICONS[group.id] ? 28.6 : 22}
+              color={theme['c-font']}
+            />
+          ) : (
+            <Icon name={group.icon} size={22} color={theme['c-font']} />
+          )}
+        </View>
+        <View style={styles.groupInfo}>
+          <Text size={16} weight="600">
+            {group.title}
+          </Text>
+          <Text size={13} color={theme['c-font-label']} numberOfLines={1}>
+            {group.description}
+          </Text>
+        </View>
+        <Icon name="chevron-right" size={17} color={theme['c-font-label']} />
+      </TouchableOpacity>
+    </SectionCard>
   )
 })
 
@@ -116,7 +164,14 @@ export default memo(() => {
   const [groupId, setGroupId] = useState<GroupId | null>(null)
   const group = useMemo(() => GROUPS.find((item) => item.id === groupId) ?? null, [groupId])
   const groups = useMemo(
-    () => soundEnabled ? GROUPS : GROUPS.map((item) => item.id === 'play' ? { ...item, components: item.components.filter((component) => component !== Sound) } : item),
+    () =>
+      soundEnabled
+        ? GROUPS
+        : GROUPS.map((item) =>
+            item.id === 'play'
+              ? { ...item, components: item.components.filter((component) => component !== Sound) }
+              : item
+          ),
     [soundEnabled]
   )
 
@@ -135,6 +190,13 @@ export default memo(() => {
     setGroupId(nextGroupId)
   }, [])
   useEffect(() => {
+    const handleOpenGroup = (nextGroupId: string) => {
+      if (GROUPS.some((item) => item.id === nextGroupId)) openGroup(nextGroupId as GroupId)
+    }
+    global.app_event.on('openSettingGroup', handleOpenGroup)
+    return () => global.app_event.off('openSettingGroup', handleOpenGroup)
+  }, [openGroup])
+  useEffect(() => {
     global.lx.settingDetailBackHandler = goBack
     return () => {
       if (global.lx.settingDetailBackHandler === goBack) global.lx.settingDetailBackHandler = null
@@ -149,7 +211,9 @@ export default memo(() => {
     return (
       <View style={styles.container}>
         <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.detailContent}>
-          {group.components.map((Component, index) => <Component key={`${group.id}_${index}`} />)}
+          {group.components.map((Component, index) => (
+            <Component key={`${group.id}_${index}`} />
+          ))}
         </ScrollView>
       </View>
     )
@@ -157,7 +221,9 @@ export default memo(() => {
 
   return (
     <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
-      {groups.map((item) => <GroupRow key={item.id} group={item} onPress={() => openGroup(item.id)} />)}
+      {groups.map((item) => (
+        <GroupRow key={item.id} group={item} onPress={() => openGroup(item.id)} />
+      ))}
     </ScrollView>
   )
 })
@@ -166,7 +232,22 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingHorizontal: 15, paddingVertical: 8 },
   detailContent: { paddingHorizontal: 15, paddingVertical: 15 },
-  groupRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  groupCard: { paddingHorizontal: 0, paddingVertical: 0 },
+  groupRow: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  groupIcon: { width: 28.6, alignItems: 'center', justifyContent: 'center' },
   groupInfo: { flex: 1, gap: 4, marginLeft: 14, marginRight: 10 },
-  backRow: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  backRow: {
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
 })

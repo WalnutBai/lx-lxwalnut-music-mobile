@@ -12,10 +12,21 @@ import Input, { type InputType } from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { toast } from '@/utils/tools'
-import { loadLibraryFromCache, useLocalLibrary, removeDuplicateSongs, fillMissingCtimes, scanCovers, scanFolder } from './store'
+import {
+  loadLibraryFromCache,
+  useLocalLibrary,
+  removeDuplicateSongs,
+  fillMissingCtimes,
+  scanCovers,
+  scanFolder,
+} from './store'
 import { loadUIPrefs, isUIPrefsLoaded, getUIPrefs, setUIPrefs } from './uiPrefs'
 import { getLocalDownloadDir } from './utils'
-import { LOCAL_MUSIC_SORT_ORDER, LOCAL_MUSIC_SORT_KEY_TEXT, type LocalMusicSortType } from './config'
+import {
+  LOCAL_MUSIC_SORT_ORDER,
+  LOCAL_MUSIC_SORT_KEY_TEXT,
+  type LocalMusicSortType,
+} from './config'
 import AllSongsTab from './views/AllSongsTab'
 import FoldersTab from './views/FoldersTab'
 import AlbumsTab from './views/AlbumsTab'
@@ -129,6 +140,21 @@ export default memo(() => {
       setPrefsReady(true)
     })
   }, [])
+  useEffect(() => {
+    const handleContextResult = (
+      kind: 'local-folder' | 'local-album' | 'local-artist',
+      value: string
+    ) => {
+      setPanelVisible(false)
+      setSearchBarVisible(true)
+      setSearchKeyword(value)
+      setActiveTab(
+        kind === 'local-folder' ? 'folders' : kind === 'local-album' ? 'albums' : 'artists'
+      )
+    }
+    global.app_event.on('openLocalMusicSearchResult', handleContextResult)
+    return () => global.app_event.off('openLocalMusicSearchResult', handleContextResult)
+  }, [])
 
   // 下拉刷新：强制扫描自身下载目录并入曲库（用户主动操作，不走节流）
   const handleRefresh = useCallback(async () => {
@@ -235,7 +261,11 @@ export default memo(() => {
             label={showIndex ? t('local_music_show_cover') : t('local_music_show_index')}
             onPress={handleToggleShowIndex}
           />
-          <PanelItem icon="single-loop" label={t('local_music_remove_duplicates')} onPress={() => void handleRemoveDuplicates()} />
+          <PanelItem
+            icon="single-loop"
+            label={t('local_music_remove_duplicates')}
+            onPress={() => void handleRemoveDuplicates()}
+          />
           <PanelItem icon="search-2" label={t('local_music_search')} onPress={handleSearch} />
           <PanelItem
             icon="download-2"
@@ -247,7 +277,8 @@ export default memo(() => {
     }
     if (activeTab === 'albums' || activeTab === 'artists') {
       const isGrid = activeTab === 'albums' ? albumsViewMode === 'grid' : artistsViewMode === 'grid'
-      const onToggle = activeTab === 'albums' ? handleToggleAlbumsViewMode : handleToggleArtistsViewMode
+      const onToggle =
+        activeTab === 'albums' ? handleToggleAlbumsViewMode : handleToggleArtistsViewMode
       return (
         <>
           <PanelItem
@@ -361,7 +392,15 @@ export default memo(() => {
             />
           ) : null}
           {activeTab === 'folders' ? (
-            <FoldersTab songs={songs} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+            <FoldersTab
+              songs={songs.filter((song) =>
+                [song.folder, song.folder.split('/').filter(Boolean).at(-1)].some((value) =>
+                  (value ?? '').toLowerCase().includes(searchKeyword.toLowerCase())
+                )
+              )}
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+            />
           ) : null}
           {activeTab === 'albums' ? (
             <AlbumsTab

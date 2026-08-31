@@ -1,40 +1,70 @@
-import { forwardRef, useImperativeHandle, useRef, useState, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
-import Modal, { type ModalType } from '@/components/common/Modal';
-import Video, { type VideoRef } from 'react-native-video';
+import { forwardRef, useImperativeHandle, useRef, useState, useCallback } from 'react'
+import { ActivityIndicator, Dimensions, StyleSheet, TouchableOpacity, View } from 'react-native'
+import Modal, { type ModalType } from '@/components/common/Modal'
+import Video, { type VideoRef } from 'react-native-video'
+import settingState from '@/store/setting/state'
+import { setScreenOrientation, setSystemBarsHidden } from '@/utils/nativeModules/utils'
 
 export interface VideoPlayerModalType {
-  show: (url: string) => void;
-};
+  show: (url: string) => void
+}
 
 export default forwardRef<VideoPlayerModalType, {}>((props, ref) => {
-  const videoRef = useRef<VideoRef>(null);
-  const modalRef = useRef<ModalType>(null);
-  const [videoUrl, setVideoUrl] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [showControls, setShowControls] = useState(false);
+  const videoRef = useRef<VideoRef>(null)
+  const modalRef = useRef<ModalType>(null)
+  const fullscreenRef = useRef(false)
+  const previousOrientationRef = useRef<'landscape' | 'portrait'>('portrait')
+  const [videoUrl, setVideoUrl] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [showControls, setShowControls] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+
+  const restoreScreen = useCallback(() => {
+    if (!fullscreenRef.current) return
+    fullscreenRef.current = false
+    setIsFullscreen(false)
+    setScreenOrientation(previousOrientationRef.current)
+    setSystemBarsHidden(settingState.setting['common.hideNavigationBar'] === true)
+  }, [])
 
   useImperativeHandle(ref, () => ({
     show(url) {
-      setVideoUrl(url);
-      setLoading(true);
-      setShowControls(false);
-      modalRef.current?.setVisible(true);
+      setVideoUrl(url)
+      setLoading(true)
+      setShowControls(false)
+      modalRef.current?.setVisible(true)
     },
-  }));
+  }))
 
   const handleClose = useCallback(() => {
-    modalRef.current?.setVisible(false);
-  }, []);
+    videoRef.current?.dismissFullscreenPlayer()
+    restoreScreen()
+    modalRef.current?.setVisible(false)
+  }, [restoreScreen])
 
   const handleModalHide = useCallback(() => {
-    setVideoUrl('');
-    setLoading(true);
-  }, []);
+    videoRef.current?.dismissFullscreenPlayer()
+    restoreScreen()
+    setVideoUrl('')
+    setLoading(true)
+  }, [restoreScreen])
+
+  const handleFullscreenPresent = useCallback(() => {
+    const { width, height } = Dimensions.get('window')
+    previousOrientationRef.current = width > height ? 'landscape' : 'portrait'
+    fullscreenRef.current = true
+    setIsFullscreen(true)
+    setScreenOrientation('landscape')
+    setSystemBarsHidden(true)
+  }, [])
+
+  const handleFullscreenPresented = useCallback(() => {
+    setSystemBarsHidden(true)
+  }, [])
 
   const toggleControls = useCallback(() => {
-    setShowControls(v => !v);
-  }, []);
+    setShowControls((visible) => !visible)
+  }, [])
 
   return (
     <Modal ref={modalRef} onHide={handleModalHide} statusBarPadding={false} bgHide={true}>
@@ -45,13 +75,23 @@ export default forwardRef<VideoPlayerModalType, {}>((props, ref) => {
             source={{ uri: videoUrl }}
             style={styles.video}
             controls={showControls}
-            resizeMode="contain"
+            controlsStyles={{
+              hideFullscreen: false,
+              hideNavigationBarOnFullScreenMode: true,
+              hideNotificationBarOnFullScreenMode: true,
+            }}
+            fullscreenOrientation="landscape"
+            fullscreenAutorotate={false}
+            resizeMode={isFullscreen ? 'cover' : 'contain'}
+            onFullscreenPlayerWillPresent={handleFullscreenPresent}
+            onFullscreenPlayerDidPresent={handleFullscreenPresented}
+            onFullscreenPlayerDidDismiss={restoreScreen}
             onLoadStart={() => setLoading(true)}
             onLoad={() => setLoading(false)}
             onPress={showControls ? toggleControls : undefined}
-            onError={(e) => {
-              console.error('Video Error:', e);
-              handleClose();
+            onError={(error) => {
+              console.error('Video Error:', error)
+              handleClose()
             }}
           />
         ) : null}
@@ -64,13 +104,11 @@ export default forwardRef<VideoPlayerModalType, {}>((props, ref) => {
           />
         )}
 
-        {loading && (
-          <ActivityIndicator style={styles.loading} size="large" color="#FFF" />
-        )}
+        {loading && <ActivityIndicator style={styles.loading} size="large" color="#FFF" />}
       </View>
     </Modal>
-  );
-});
+  )
+})
 
 const styles = StyleSheet.create({
   container: {

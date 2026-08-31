@@ -8,6 +8,7 @@ import { setLanguage as applyLanguage } from '@/lang/i18n'
 import settingActions from '@/store/setting/action'
 import commonActions from '@/store/common/action'
 import commonState, { type InitState as CommonStateType } from '@/store/common/state'
+import settingState from '@/store/setting/state'
 
 import { saveFontSize, saveViewPrevState } from '@/utils/data'
 import { showPactModal as handleShowPactModal } from '@/navigation'
@@ -72,18 +73,22 @@ export const removeComponentId = (id: string) => {
 
 export const setNavActiveId = (id: Parameters<typeof commonActions.setNavActiveId>['0']) => {
   if (id == commonState.navActiveId) return
+  if (id === 'nav_my_playlist' || id === 'nav_tx_playlist' || id === 'nav_kg_playlist') {
+    updateSetting({ 'common.lastOnlinePlaylistNavId': id })
+  } else if (id === 'nav_onedrive' || id === 'nav_webdav') {
+    updateSetting({ 'common.lastDriveNavId': id })
+  }
   commonActions.setNavActiveId(id)
-  if (
-    id != 'nav_setting' &&
-    id != 'nav_play_history' &&
-    id != 'nav_daily_rec' &&
-    id != 'nav_tx_daily_rec' &&
-    id != 'nav_kg_daily_rec'
-  ) {
+  if (id != 'nav_setting' && id != 'nav_play_history') {
     commonActions.setLastNavActiveId(id)
     saveViewPrevState({ id })
   }
 }
+
+export const getLastOnlinePlaylistNavId = () =>
+  settingState.setting['common.lastOnlinePlaylistNavId']
+
+export const getLastDriveNavId = () => settingState.setting['common.lastDriveNavId']
 
 export const setBgPic = (pic: string | null) => {
   commonActions.setBgPic(pic)

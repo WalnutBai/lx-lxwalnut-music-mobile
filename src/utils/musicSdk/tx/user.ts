@@ -12,8 +12,18 @@ import { txLog } from '@/utils/txLog'
 import getMusicInfo from './musicInfo'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
+import { extractAccountInfo } from '@/utils/accountInfo'
 
 const TX_API_HOST = 'c.y.qq.com'
+const getCookieValue = (cookie: string, name: string) =>
+  cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
+
+const hash33 = (value: string) => {
+  let hash = 5381
+  for (let index = 0; index < value.length; index++) hash += (hash << 5) + value.charCodeAt(index)
+  return hash & 0x7fffffff
+}
+
 const TX_MUSIC_U_FCG = 'https://u.y.qq.com/cgi-bin/musics.fcg'
 
 export default {
@@ -22,90 +32,108 @@ export default {
    * Supports QQ login (uin=xxx) and WeChat login (wxUin=xxx or wxuin=xxx)
    */
   extractUin(cookie: string): string | null {
-    if (!cookie) return null;
-    
+    if (!cookie) return null
+
     // QQ login: uin=xxx
-    const uinMatch = cookie.match(/(?:^|;)\s*uin=(\d+|o[A-Za-z0-9_-]+)/);
+    const uinMatch = cookie.match(/(?:^|;)\s*uin=(\d+|o[A-Za-z0-9_-]+)/)
     if (uinMatch) {
-      return uinMatch[1];
+      return uinMatch[1]
     }
 
     // WeChat login: wxUin=xxx or wxuin=xxx
-    const wxUinMatch = cookie.match(/(?:^|;)\s*(?:wxUin|wxuin)=(\d+|[A-Za-z0-9_-]+)/i);
+    const wxUinMatch = cookie.match(/(?:^|;)\s*(?:wxUin|wxuin)=(\d+|[A-Za-z0-9_-]+)/i)
     if (wxUinMatch) {
-      return wxUinMatch[1];
+      return wxUinMatch[1]
     }
 
     // euin fallback
-    const fakeUinMatch = cookie.match(/euin=([A-Za-z0-9_*]+)/);
+    const fakeUinMatch = cookie.match(/euin=([A-Za-z0-9_*]+)/)
     if (fakeUinMatch) {
-      const realUinMatch = cookie.match(/(?:^|;)\s*uin=(\d+)/);
+      const realUinMatch = cookie.match(/(?:^|;)\s*uin=(\d+)/)
       if (realUinMatch) {
-        return realUinMatch[1];
+        return realUinMatch[1]
       }
       // WeChat euin might be usable directly
-      return fakeUinMatch[1];
+      return fakeUinMatch[1]
     }
 
-    return null;
+    return null
   },
 
   /**
    * Get user info
    */
   async getUserInfo(retryNum = 0): Promise<any> {
-    const maxRetries = 3;
-    const retryDelay = 200;
-    const cookie = settingState.setting['common.tx_cookie'];
-
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
 
     if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie');
+      throw new Error('未设置QQ音乐Cookie')
     }
 
     try {
-      const uin = this.extractUin(cookie);
+      const uin = this.extractUin(cookie)
       if (!uin) {
-        throw new Error('Cookie中未找到uin');
+        throw new Error('Cookie中未找到uin')
       }
-
-      const bodyData = `cid=205360838&userid=${uin}&reqfrom=1`;
-
-      const requestObj = httpFetch(`https://${TX_API_HOST}/rsc/fcgi-bin/fcg_get_profile_homepage.fcg`, {
-        method: 'POST',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Referer': 'https://y.qq.com/',
-          'Cookie': cookie,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
-        },
-        body: bodyData,
-      });
-
-      const { body, statusCode } = await requestObj.promise;
+      const skey =
+        getCookieValue(cookie, 'p_skey') ||
+        getCookieValue(cookie, 'skey') ||
+        getCookieValue(cookie, 'qqmusic_key')
+      const requestObj = httpFetch(
+        `https://${TX_API_HOST}/rsc/fcgi-bin/fcg_get_profile_homepage.fcg`,
+        {
+          method: 'GET',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Referer: 'https://y.qq.com/',
+            cookie,
+            Accept: 'application/json',
+          },
+          params: {
+            g_tk: String(hash33(skey)),
+            format: 'json',
+            inCharset: 'utf-8',
+            outCharset: 'utf-8',
+            notice: '0',
+            cid: '205360838',
+            needNewCode: '0',
+            loginUin: uin,
+            hostUin: '0',
+            userid: uin,
+            reqfrom: '1',
+          },
+        }
+      )
+      const { body, statusCode } = await requestObj.promise
 
       if (statusCode !== 200) {
-        throw new Error('获取用户信息失败');
+        throw new Error('获取用户信息失败')
       }
 
       if (body.code === 1000) {
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
-        throw new Error('QQ音乐Cookie已过期，请重新获取');
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
-
+      const info = extractAccountInfo(body)
+      const numericUin = uin.replace(/^o/, '')
       return {
-        name: body.data?.nick || body.data?.name || 'QQ音乐用户',
-        avatar: body.data?.avatarUrl || body.data?.avatar || '',
-        uin: uin,
-      };
+        name: info.name || `QQ音乐用户 ${numericUin}`,
+        avatar:
+          info.avatar ||
+          (/^\d+$/.test(numericUin) ? `https://q1.qlogo.cn/g?b=qq&nk=${numericUin}&s=640` : ''),
+        uin,
+      }
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-        return this.getUserInfo(retryNum + 1);
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.getUserInfo(retryNum + 1)
       } else {
-        throw error;
+        throw error
       }
     }
   },
@@ -115,62 +143,65 @@ export default {
    * Including self-created playlists and "My Favorites" collection
    */
   async getUserPlaylists(retryNum = 0): Promise<any> {
-    const maxRetries = 3;
-    const retryDelay = 200;
-    const cookie = settingState.setting['common.tx_cookie'];
-
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
 
     if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie');
+      throw new Error('未设置QQ音乐Cookie')
     }
 
     try {
-      const uin = this.extractUin(cookie);
+      const uin = this.extractUin(cookie)
       if (!uin) {
-        throw new Error('Cookie中未找到uin');
+        throw new Error('Cookie中未找到uin')
       }
 
-      const bodyData = `hostUin=0&hostuin=${uin}&sin=0&size=200&g_tk=5381&loginUin=${uin}&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`;
+      const bodyData = `hostUin=0&hostuin=${uin}&sin=0&size=200&g_tk=5381&loginUin=${uin}&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`
 
       const requestObj = httpFetch(`https://${TX_API_HOST}/rsc/fcgi-bin/fcg_user_created_diss`, {
         method: 'POST',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Referer': 'https://y.qq.com/portal/profile.html',
-          'Cookie': cookie,
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Referer: 'https://y.qq.com/portal/profile.html',
+          Cookie: cookie,
           'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
+          Accept: 'application/json',
         },
         body: bodyData,
-      });
+      })
 
-      const { body } = await requestObj.promise;
-
+      const { body } = await requestObj.promise
 
       if (body.code === 1000) {
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
-      let dissList = body.data?.diss_list || body.data?.disslist;
+      let dissList = body.data?.diss_list || body.data?.disslist
 
       if (!dissList) {
         if (body.data?.hostname) {
-          dissList = [];
+          dissList = []
         } else {
-          throw new Error('获取用户歌单失败');
+          throw new Error('获取用户歌单失败')
         }
       }
 
-
-      const excludeDirids = [202, 205, 206];
-      const filteredCreatedList = dissList.filter((diss: any) => !excludeDirids.includes(diss.dirid));
-
+      const excludeDirids = [202, 205, 206]
+      const filteredCreatedList = dissList.filter(
+        (diss: any) => !excludeDirids.includes(diss.dirid)
+      )
 
       const createdPlaylists = filteredCreatedList.map((diss: any) => {
-        let cover = diss.disslogo || diss.diss_cover || diss.cover || '';
+        let cover = diss.disslogo || diss.diss_cover || diss.cover || ''
         if (diss.dirid === 201) {
-          cover = cover && cover !== '?n=1' ? cover : 'https://y.gtimg.cn/mediastyle/yqq/img/icon_favorite.png';
+          cover =
+            cover && cover !== '?n=1'
+              ? cover
+              : 'https://y.gtimg.cn/mediastyle/yqq/img/icon_favorite.png'
         }
         return {
           id: String(diss.dissid || diss.tid || diss.id),
@@ -182,17 +213,16 @@ export default {
           desc: diss.dissdesc || diss.desc || '',
           isFavorites: diss.dirid === 201,
           isCollected: false,
-        };
-      });
+        }
+      })
 
-
-      return createdPlaylists;
+      return createdPlaylists
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-        return this.getUserPlaylists(retryNum + 1);
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.getUserPlaylists(retryNum + 1)
       } else {
-        throw error;
+        throw error
       }
     }
   },
@@ -201,43 +231,45 @@ export default {
    * Get playlist detail (including song list)
    */
   async getPlaylistDetail(disstid: string, retryNum = 0): Promise<any> {
-    const maxRetries = 3;
-    const retryDelay = 200;
-    const cookie = settingState.setting['common.tx_cookie'];
-
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
 
     if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie');
+      throw new Error('未设置QQ音乐Cookie')
     }
 
     try {
-      const bodyData = `type=1&utf8=1&disstid=${disstid}&loginUin=0&hostUin=0&format=json&inCharset=utf8`;
+      const bodyData = `type=1&utf8=1&disstid=${disstid}&loginUin=0&hostUin=0&format=json&inCharset=utf8`
 
-      const requestObj = httpFetch(`https://${TX_API_HOST}/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg`, {
-        method: 'POST',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Referer': 'https://y.qq.com/n/yqq/playlist',
-          'Cookie': cookie,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
-        },
-        body: bodyData,
-      });
+      const requestObj = httpFetch(
+        `https://${TX_API_HOST}/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg`,
+        {
+          method: 'POST',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Referer: 'https://y.qq.com/n/yqq/playlist',
+            Cookie: cookie,
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+          },
+          body: bodyData,
+        }
+      )
 
-      const { body } = await requestObj.promise;
-
+      const { body } = await requestObj.promise
 
       if (!body.cdlist || !body.cdlist[0]) {
-        throw new Error('获取歌单详情失败');
+        throw new Error('获取歌单详情失败')
       }
 
-      const playlist = body.cdlist[0];
+      const playlist = body.cdlist[0]
 
       txLog.info('获取歌单详情成功:', {
         name: playlist.dissname || playlist.title,
         songCount: playlist.songlist?.length || 0,
-      });
+      })
 
       return {
         id: playlist.dissid || disstid,
@@ -263,13 +295,13 @@ export default {
           songmid: song.songmid || song.mid || '',
           interval: song.interval || 0,
         })),
-      };
+      }
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-        return this.getPlaylistDetail(disstid, retryNum + 1);
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.getPlaylistDetail(disstid, retryNum + 1)
       } else {
-        throw error;
+        throw error
       }
     }
   },
@@ -294,7 +326,7 @@ export default {
       throw new Error('未设置QQ音乐Cookie，请先在设置中配置QQ Cookie')
     }
 
-    const invalidMids = songMids.filter(mid => !mid)
+    const invalidMids = songMids.filter((mid) => !mid)
     if (invalidMids.length > 0) {
       txLog.error('部分歌曲 mid 为空', {
         invalidCount: invalidMids.length,
@@ -315,7 +347,7 @@ export default {
       try {
         const playlists = await this.getUserPlaylists()
         const targetPlaylist = playlists.find(
-          (p: any) => String(p.id) === String(listId) || String(p.tid) === String(listId),
+          (p: any) => String(p.id) === String(listId) || String(p.tid) === String(listId)
         )
         if (targetPlaylist) {
           dirid = targetPlaylist.dirid || 0
@@ -346,7 +378,11 @@ export default {
             const musicInfo = await getMusicInfo(mid)
             if (musicInfo && musicInfo.songId) {
               songInfo.push({ songId: musicInfo.songId, songType: 13 })
-              txLog.info('从 mid 获取到 songId', { mid, songId: musicInfo.songId, name: musicInfo.name })
+              txLog.info('从 mid 获取到 songId', {
+                mid,
+                songId: musicInfo.songId,
+                name: musicInfo.name,
+              })
             } else {
               txLog.warn('getMusicInfo 返回空，尝试备用方法', { mid })
               try {
@@ -355,7 +391,11 @@ export default {
                   const foundSong = searchResult[0]
                   if (foundSong.songId) {
                     songInfo.push({ songId: foundSong.songId, songType: 13 })
-                    txLog.info('通过搜索获取到 songId', { mid, songId: foundSong.songId, name: foundSong.name })
+                    txLog.info('通过搜索获取到 songId', {
+                      mid,
+                      songId: foundSong.songId,
+                      name: foundSong.name,
+                    })
                   } else {
                     txLog.error('搜索结果中没有 songId', { mid })
                     failedMids.push(mid)
@@ -417,18 +457,15 @@ export default {
         signLength: sign.length,
       })
 
-      const requestObj = httpFetch(
-        `${TX_MUSIC_U_FCG}?sign=${sign}`,
-        {
-          method: 'POST',
-          headers: {
-            'User-Agent': 'QQMusic 14090508(android 12)',
-            Referer: 'https://y.qq.com/',
-            Cookie: cookie,
-          },
-          body: payload,
+      const requestObj = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
+        method: 'POST',
+        headers: {
+          'User-Agent': 'QQMusic 14090508(android 12)',
+          Referer: 'https://y.qq.com/',
+          Cookie: cookie,
         },
-      )
+        body: payload,
+      })
 
       const { body, statusCode } = await requestObj.promise
 
@@ -461,7 +498,9 @@ export default {
           listId,
           songMids,
         })
-        errorLog.error(`[QQ音乐] 添加歌曲失败: ${errorMsg}, 歌单ID: ${listId}, 歌曲数量: ${songMids.length}`)
+        errorLog.error(
+          `[QQ音乐] 添加歌曲失败: ${errorMsg}, 歌单ID: ${listId}, 歌曲数量: ${songMids.length}`
+        )
         throw new Error(`${errorMsg}，可能是Cookie已失效，请重新登录QQ音乐`)
       }
 
@@ -492,7 +531,7 @@ export default {
 
       if (retryNum < maxRetries) {
         txLog.warn('添加歌曲失败, 重试次数:', retryNum + 1)
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.addSongToPlaylist(listId, songMids, retryNum + 1)
       } else {
         txLog.error('添加歌曲失败 (重试次数已达上限)', error.message)
@@ -506,23 +545,22 @@ export default {
    * Get "My Favorites" collected music
    */
   async getFavoritesMusic(page = 1, pageSize = 30, retryNum = 0): Promise<any> {
-    const maxRetries = 3;
-    const retryDelay = 200;
-    const cookie = settingState.setting['common.tx_cookie'];
-
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
 
     if (!cookie) {
-      throw new Error('未设置QQ音乐Cookie');
+      throw new Error('未设置QQ音乐Cookie')
     }
 
     try {
-      const uin = this.extractUin(cookie);
+      const uin = this.extractUin(cookie)
       if (!uin) {
-        throw new Error('Cookie中未找到uin');
+        throw new Error('Cookie中未找到uin')
       }
 
-      const playlists = await this.getUserPlaylists();
-      const favoritesPlaylist = playlists.find((p: any) => p.isFavorites);
+      const playlists = await this.getUserPlaylists()
+      const favoritesPlaylist = playlists.find((p: any) => p.isFavorites)
 
       if (!favoritesPlaylist) {
         return {
@@ -531,14 +569,14 @@ export default {
           page,
           pageSize,
           hasMore: false,
-        };
+        }
       }
 
-      const detail = await this.getPlaylistDetail(favoritesPlaylist.id);
+      const detail = await this.getPlaylistDetail(favoritesPlaylist.id)
 
-      const startIndex = (page - 1) * pageSize;
-      const endIndex = startIndex + pageSize;
-      const pagedList = detail.songs.slice(startIndex, endIndex);
+      const startIndex = (page - 1) * pageSize
+      const endIndex = startIndex + pageSize
+      const pagedList = detail.songs.slice(startIndex, endIndex)
 
       return {
         list: pagedList,
@@ -546,13 +584,13 @@ export default {
         page,
         pageSize,
         hasMore: endIndex < detail.songs.length,
-      };
+      }
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
-        return this.getFavoritesMusic(page, pageSize, retryNum + 1);
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.getFavoritesMusic(page, pageSize, retryNum + 1)
       } else {
-        throw error;
+        throw error
       }
     }
   },
@@ -573,18 +611,15 @@ export default {
     const cookie = settingState.setting['common.tx_cookie']
     const sign = await zzcSign(JSON.stringify(payload))
 
-    const requestObj = httpFetch(
-      `${TX_MUSIC_U_FCG}?sign=${sign}`,
-      {
-        method: 'POST',
-        headers: {
-          'User-Agent': 'QQMusic 14090508(android 12)',
-          Referer: 'https://y.qq.com/',
-          Cookie: cookie,
-        },
-        body: payload,
+    const requestObj = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
+      method: 'POST',
+      headers: {
+        'User-Agent': 'QQMusic 14090508(android 12)',
+        Referer: 'https://y.qq.com/',
+        Cookie: cookie,
       },
-    )
+      body: payload,
+    })
 
     const { body, statusCode } = await requestObj.promise
 
@@ -593,7 +628,8 @@ export default {
     }
 
     if (body.code === 1000) {
-      if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+      if (cookie)
+        markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
       throw new Error('QQ音乐Cookie已过期，请重新获取')
     }
 
@@ -657,7 +693,7 @@ export default {
       }))
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getCreatedPlaylists(retryNum + 1)
       }
       throw error
@@ -729,7 +765,7 @@ export default {
         total,
         page,
         pageSize,
-        hasMore: (page * pageSize) < total,
+        hasMore: page * pageSize < total,
         dirInfo: {
           id: data.dirinfo?.id,
           name: data.dirinfo?.title,
@@ -738,7 +774,7 @@ export default {
       }
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getFavSongs(page, pageSize, retryNum + 1)
       }
       throw error
@@ -812,7 +848,7 @@ export default {
       }
     } catch (error: any) {
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getFavPlaylists(page, pageSize, retryNum + 1)
       }
       throw error
@@ -829,7 +865,11 @@ export default {
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
 
-    txLog.info('=== removeSongFromPlaylist 开始 ===', { listId, songMids, songCount: songMids.length })
+    txLog.info('=== removeSongFromPlaylist 开始 ===', {
+      listId,
+      songMids,
+      songCount: songMids.length,
+    })
 
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
@@ -847,7 +887,7 @@ export default {
       try {
         const playlists = await this.getUserPlaylists()
         const targetPlaylist = playlists.find(
-          (p: any) => String(p.id) === String(listId) || String(p.tid) === String(listId),
+          (p: any) => String(p.id) === String(listId) || String(p.tid) === String(listId)
         )
         if (targetPlaylist) {
           dirid = targetPlaylist.dirid || 0
@@ -914,7 +954,9 @@ export default {
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
       }
       if (retCode !== 0) {
-        throw new Error(`${body?.req_0?.data?.retMsg || `删除歌曲失败，错误码: ${retCode}`}，可能是Cookie已失效，请重新登录QQ音乐`)
+        throw new Error(
+          `${body?.req_0?.data?.retMsg || `删除歌曲失败，错误码: ${retCode}`}，可能是Cookie已失效，请重新登录QQ音乐`
+        )
       }
 
       txLog.info('删除歌曲成功', { dirid, tid, songCount: songInfo.length })
@@ -931,7 +973,7 @@ export default {
       errorLog.error(`[QQ音乐] 删除歌曲失败: ${error.message}, 歌单ID: ${listId}`)
 
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.removeSongFromPlaylist(listId, songMids, retryNum + 1)
       }
       throw error
@@ -977,7 +1019,9 @@ export default {
         if (retCode === undefined || retCode === null) {
           throw new Error('删除歌单失败，Cookie无效或已过期，请重新登录QQ音乐')
         }
-        throw new Error(`${retMsg || `删除歌单失败，错误码: ${retCode}`}，可能是Cookie已失效，请重新登录QQ音乐`)
+        throw new Error(
+          `${retMsg || `删除歌单失败，错误码: ${retCode}`}，可能是Cookie已失效，请重新登录QQ音乐`
+        )
       }
 
       txLog.info('删除歌单成功', { dirid })
@@ -993,7 +1037,7 @@ export default {
       errorLog.error(`[QQ音乐] 删除歌单失败: ${error.message}, dirid: ${dirid}`)
 
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.deletePlaylist(dirid, retryNum + 1)
       }
       throw error
@@ -1032,7 +1076,9 @@ export default {
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
       }
       if (retCode !== 0) {
-        throw new Error(`${body?.req_0?.data?.retMsg || `创建歌单失败，错误码: ${retCode}`}，可能是Cookie已失效，请重新登录QQ音乐`)
+        throw new Error(
+          `${body?.req_0?.data?.retMsg || `创建歌单失败，错误码: ${retCode}`}，可能是Cookie已失效，请重新登录QQ音乐`
+        )
       }
 
       const newDirid = body?.req_0?.data?.dirid
@@ -1050,7 +1096,7 @@ export default {
       errorLog.error(`[QQ音乐] 创建歌单失败: ${error.message}`)
 
       if (retryNum < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.createPlaylist(name, retryNum + 1)
       }
       throw error
@@ -1115,12 +1161,14 @@ export default {
 
       txLog.info('searchSong: 获取成功', { songmid, songId, name: trackInfo.title })
 
-      return [{
-        songId,
-        songmid: trackInfo.mid,
-        name: trackInfo.title,
-        singer: (trackInfo.singer || []).map((s: any) => s.name).join('/'),
-      }]
+      return [
+        {
+          songId,
+          songmid: trackInfo.mid,
+          name: trackInfo.title,
+          singer: (trackInfo.singer || []).map((s: any) => s.name).join('/'),
+        },
+      ]
     } catch (error: any) {
       txLog.error('searchSong 失败', { songmid, error: error.message })
       return []
@@ -1148,4 +1196,4 @@ export default {
 
     return true
   },
-};
+}

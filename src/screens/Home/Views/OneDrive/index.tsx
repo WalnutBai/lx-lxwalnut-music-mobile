@@ -34,6 +34,7 @@ import {
   saveOneDriveSelectedFolder,
   scanOneDriveSongs,
 } from '@/core/oneDrive/drive'
+import DriveSwitcher from '../DriveSwitcher'
 
 type ActiveTab = 'config' | 'list'
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
@@ -103,7 +104,11 @@ const SongItem = memo(
               </Text>
             </View>
             {detailText ? (
-              <Text size={10} color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']} numberOfLines={1}>
+              <Text
+                size={10}
+                color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
+                numberOfLines={1}
+              >
                 {detailText}
               </Text>
             ) : null}
@@ -149,12 +154,9 @@ export default memo(() => {
     const text = searchText.trim().toLowerCase()
     if (!text) return songs
     return songs.filter((item) => {
-      return [
-        item.name,
-        item.singer,
-        item.meta.fileName,
-        item.meta.filePath,
-      ].some(value => (value ?? '').toLowerCase().includes(text))
+      return [item.name, item.singer, item.meta.fileName, item.meta.filePath].some((value) =>
+        (value ?? '').toLowerCase().includes(text)
+      )
     })
   }, [searchText, songs])
 
@@ -295,7 +297,7 @@ export default memo(() => {
 
   const handlePlay = useCallback(
     (musicInfo: LX.OneDrive.MusicInfo) => {
-      const index = songs.findIndex(item => item.id === musicInfo.id)
+      const index = songs.findIndex((item) => item.id === musicInfo.id)
       if (index < 0) return
       void overwriteListMusics(LIST_IDS.TEMP, songs).then(() => {
         void playList(LIST_IDS.TEMP, index)
@@ -304,31 +306,38 @@ export default memo(() => {
     [songs]
   )
 
-  const scrollToMusic = useCallback((musicId: string) => {
-    let list = filteredSongs
-    let index = list.findIndex(item => item.id === musicId)
-    if (index < 0 && searchText) {
-      setSearchText('')
-      list = songs
-      index = list.findIndex(item => item.id === musicId)
-    }
-    if (index < 0) return
-    setActiveTab('list')
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        listRef.current?.scrollToIndex({
-          index,
-          viewPosition: 0.3,
-          animated: true,
-        })
-      }, searchText ? 160 : 80)
-    })
-  }, [filteredSongs, searchText, songs])
+  const scrollToMusic = useCallback(
+    (musicId: string) => {
+      let list = filteredSongs
+      let index = list.findIndex((item) => item.id === musicId)
+      if (index < 0 && searchText) {
+        setSearchText('')
+        list = songs
+        index = list.findIndex((item) => item.id === musicId)
+      }
+      if (index < 0) return
+      setActiveTab('list')
+      requestAnimationFrame(() => {
+        setTimeout(
+          () => {
+            listRef.current?.scrollToIndex({
+              index,
+              viewPosition: 0.3,
+              animated: true,
+            })
+          },
+          searchText ? 160 : 80
+        )
+      })
+    },
+    [filteredSongs, searchText, songs]
+  )
 
   useEffect(() => {
     const handleJumpPosition = () => {
       const rawMusicInfo = playerState.playMusicInfo.musicInfo
-      const musicInfo = rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
+      const musicInfo =
+        rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
       if (!musicInfo) return
       pendingJumpIdRef.current = musicInfo.id
       scrollToMusic(musicInfo.id)
@@ -454,7 +463,8 @@ export default memo(() => {
           2. 账户类型选择“任何 Entra ID 租户 + 个人 Microsoft 帐户”。
         </Text>
         <Text style={styles.tip} color={theme['c-font-label']}>
-          3. 在“身份验证”里添加“移动和桌面应用程序”，重定向 URI 选择 https://login.microsoftonline.com/common/oauth2/nativeclient。
+          3. 在“身份验证”里添加“移动和桌面应用程序”，重定向 URI 选择
+          https://login.microsoftonline.com/common/oauth2/nativeclient。
         </Text>
         <Text style={styles.tip} color={theme['c-font-label']}>
           4. 在高级设置里开启“允许公共客户端流”，保存后复制“应用程序(客户端) ID”填到上面。
@@ -499,7 +509,7 @@ export default memo(() => {
           <Button
             style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
             disabled={!authInfo || folderLoading || !folderStack.length}
-            onPress={() => setFolderStack(prev => prev.slice(0, -1))}
+            onPress={() => setFolderStack((prev) => prev.slice(0, -1))}
           >
             <Text color={theme['c-button-font']}>返回上级</Text>
           </Button>
@@ -524,11 +534,11 @@ export default memo(() => {
             正在读取目录...
           </Text>
         ) : folders.length ? (
-          folders.map(folder => (
+          folders.map((folder) => (
             <TouchableOpacity
               key={folder.id}
               style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
-              onPress={() => setFolderStack(prev => [...prev, folder])}
+              onPress={() => setFolderStack((prev) => [...prev, folder])}
             >
               <Text numberOfLines={1}>{folder.name}</Text>
               <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
@@ -578,7 +588,11 @@ export default memo(() => {
           )}
         </View>
         <TouchableOpacity style={styles.headerIconButton} onPress={handleToggleSearch}>
-          <Icon name="search-2" size={16} color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']} />
+          <Icon
+            name="search-2"
+            size={16}
+            color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']}
+          />
         </TouchableOpacity>
         {searchVisible ? (
           <TouchableOpacity style={styles.headerIconButton} onPress={handleClearSearch}>
@@ -597,8 +611,12 @@ export default memo(() => {
         ref={listRef}
         data={filteredSongs}
         renderItem={renderSong}
-        keyExtractor={item => item.id}
-        getItemLayout={(data, index) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index })}
+        keyExtractor={(item) => item.id}
+        getItemLayout={(data, index) => ({
+          length: ITEM_HEIGHT,
+          offset: ITEM_HEIGHT * index,
+          index,
+        })}
         onScrollToIndexFailed={(info) => {
           listRef.current?.scrollToOffset({
             offset: Math.max(0, info.averageItemLength * info.index),
@@ -607,7 +625,9 @@ export default memo(() => {
         }}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text color={theme['c-font-label']}>{searchText.trim() ? '没有匹配的歌曲' : '还没有扫描到歌曲'}</Text>
+            <Text color={theme['c-font-label']}>
+              {searchText.trim() ? '没有匹配的歌曲' : '还没有扫描到歌曲'}
+            </Text>
           </View>
         }
       />
@@ -617,10 +637,7 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <View style={{ ...styles.tabs, borderBottomColor: theme['c-border-background'] }}>
-        <TouchableOpacity
-          style={styles.tab}
-          onPress={() => setActiveTab('config')}
-        >
+        <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('config')}>
           <Text
             style={{
               ...styles.tabText,
@@ -632,10 +649,7 @@ export default memo(() => {
             配置
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tab}
-          onPress={() => setActiveTab('list')}
-        >
+        <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('list')}>
           <Text
             style={{
               ...styles.tabText,
@@ -647,6 +661,7 @@ export default memo(() => {
             列表
           </Text>
         </TouchableOpacity>
+        <DriveSwitcher active="onedrive" />
       </View>
       {activeTab === 'config' ? renderConfig() : renderList()}
     </View>

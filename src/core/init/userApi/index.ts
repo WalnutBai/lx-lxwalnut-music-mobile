@@ -2,16 +2,28 @@ import {
   type InitParams,
   onScriptAction,
   sendAction,
+  supportsMultiUserApi,
   type ResponseParams,
   type UpdateInfoParams,
   type RequestParams,
 } from '@/utils/nativeModules/userApi'
-import { log, setUserApiList, setUserApiStatus } from '@/core/userApi'
+import {
+  log,
+  registerUserApiRuntime,
+  rejectUserApiRuntime,
+  setUserApi,
+  setUserApiList,
+  setUserApiStatus,
+  type UserApiAdapter,
+  type UserApiRuntimeApis,
+} from '@/core/userApi'
 import settingState from '@/store/setting/state'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
 import { confirmDialog, openUrl, tipDialog } from '@/utils/tools'
+
+const requestId = () => `request__${Math.random().toString().substring(2)}`
 
 export default async (setting: LX.AppSetting) => {
   const userApiRequestMap = new Map<
@@ -22,50 +34,45 @@ export default async (setting: LX.AppSetting) => {
       timeout: number
     }
   >()
-  const scriptRequestMap = new Map<string, { request: Promise<any>; abort: () => void }>()
+  const scriptRequestMap = new Map<string, { abort: () => void }>()
 
-  const cancelRequest = (requestKey: string, message: string) => {
+  const cancelRequest = (requestKey: string) => {
     const target = scriptRequestMap.get(requestKey)
     if (!target) return
     scriptRequestMap.delete(requestKey)
     target.abort()
   }
+
   const sendScriptRequest = (
+    apiId: string,
     requestKey: string,
     url: string,
     options: RequestParams['options']
   ) => {
-    let req = fetchData(url, options)
-    req.request
-      .then((response) => {
-        // console.log(response)
-        sendAction('response', {
-          error: null,
-          requestKey,
-          response,
-        })
-      })
-      .catch((err) => {
-        sendAction('response', {
-          error: err.message,
-          requestKey,
-          response: null,
-        })
-      })
-      .finally(() => {
-        scriptRequestMap.delete(requestKey)
-      })
-    scriptRequestMap.set(requestKey, req)
+    const request = fetchData(url, options)
+    request.request
+      .then(
+        (response: {
+          headers: Record<string, string>
+          body: unknown
+          statusCode: number
+          statusMessage: string
+          url: string
+          ok: boolean
+        }) => sendAction(apiId, 'response', { error: null, requestKey, response })
+      )
+      .catch((error: Error) =>
+        sendAction(apiId, 'response', { error: error.message, requestKey, response: null })
+      )
+      .finally(() => scriptRequestMap.delete(requestKey))
+    scriptRequestMap.set(requestKey, { abort: request.abort })
   }
-  const sendUserApiRequest = async (data: LX.UserApi.UserApiRequestParams) => {
-    const handleApiUpdate = () => {
-      const target = userApiRequestMap.get(data.requestKey)
-      if (!target) return
-      userApiRequestMap.delete(data.requestKey)
-      BackgroundTimer.clearTimeout(target.timeout)
-      target.reject(new Error('request failed'))
-    }
-    const requestPromise = new Promise<ResponseParams['result']>((resolve, reject) => {
+
+  const sendUserApiRequest = (
+    apiId: string,
+    data: LX.UserApi.UserApiRequestParams
+  ): Promise<ResponseParams['result']> => {
+    return new Promise<ResponseParams['result']>((resolve, reject) => {
       userApiRequestMap.set(data.requestKey, {
         resolve,
         reject,
@@ -76,13 +83,10 @@ export default async (setting: LX.AppSetting) => {
           target.reject(new Error('request timeout'))
         }, 20_000),
       })
-      sendAction('request', data)
-    }).finally(() => {
-      global.state_event.off('apiSourceUpdated', handleApiUpdate)
+      sendAction(apiId, 'request', data)
     })
-    global.state_event.on('apiSourceUpdated', handleApiUpdate)
-    return requestPromise
   }
+
   const handleUserApiResponse = ({ status, result, requestKey, errorMessage }: ResponseParams) => {
     const target = userApiRequestMap.get(requestKey)
     if (!target) return
@@ -91,139 +95,118 @@ export default async (setting: LX.AppSetting) => {
     if (status) target.resolve(result)
     else target.reject(new Error(errorMessage ?? 'failed'))
   }
-  const handleStateChange = ({ status, errorMessage, info }: InitParams) => {
-    // console.log(status, message, info)
-    setUserApiStatus(status, errorMessage)
-    if (!info || info.id !== settingState.setting['common.apiSource']) return
-    if (status) {
-      if (info.sources) {
-        let apis: any = {}
-        let qualitys: LX.QualityList = {}
-        for (const [source, { actions, type, qualitys: sourceQualitys }] of Object.entries(
-          info.sources ?? {}
-        )) {
-          if (type != 'music') continue
-          apis[source as LX.Source] = {}
-          for (const action of actions) {
-            switch (action) {
-              case 'musicUrl':
-                apis[source].getMusicUrl = (songInfo: LX.Music.MusicInfo, type: LX.Quality) => {
-                  const requestKey = `request__${Math.random().toString().substring(2)}`
-                  return {
-                    canceleFn() {
-                      // userApiRequestCancel(requestKey)
-                    },
-                    promise: sendUserApiRequest({
-                      requestKey,
-                      data: {
-                        source,
-                        action: 'musicUrl',
-                        info: {
-                          type,
-                          musicInfo: songInfo,
-                        },
-                      },
-                    })
-                      .then((res) => {
-                        const extraQuality = res.data.extra?.quality
-                        const declaredQuality =
-                          typeof extraQuality === 'object' ? extraQuality?.type : extraQuality
-                        return {
-                          type: (declaredQuality || type) as LX.Quality,
-                          url: res.data.url,
-                          isQualityFallback: !declaredQuality,
-                        }
-                      })
-                      .catch((err) => {
-                        console.log(err.message)
-                        throw err
-                      }),
-                  }
-                }
-                break
-              case 'lyric':
-                apis[source].getLyric = (songInfo: LX.Music.MusicInfo) => {
-                  const requestKey = `request__${Math.random().toString().substring(2)}`
-                  return {
-                    canceleFn() {
-                      // userApiRequestCancel(requestKey)
-                    },
-                    promise: sendUserApiRequest({
-                      requestKey,
-                      data: {
-                        source,
-                        action: 'lyric',
-                        info: {
-                          type,
-                          musicInfo: songInfo,
-                        },
-                      },
-                    })
-                      .then((res) => {
-                        // console.log(res)
-                        return res.data
-                      })
-                      .catch(async (err) => {
-                        console.log(err.message)
-                        return Promise.reject(err)
-                      }),
-                  }
-                }
-                break
-              case 'pic':
-                apis[source].getPic = (songInfo: LX.Music.MusicInfo) => {
-                  const requestKey = `request__${Math.random().toString().substring(2)}`
-                  return {
-                    canceleFn() {
-                      // userApiRequestCancel(requestKey)
-                    },
-                    promise: sendUserApiRequest({
-                      requestKey,
-                      data: {
-                        source,
-                        action: 'pic',
-                        info: {
-                          type,
-                          musicInfo: songInfo,
-                        },
-                      },
-                    })
-                      .then((res) => {
-                        // console.log(res)
-                        return res.data
-                      })
-                      .catch(async (err) => {
-                        console.log(err.message)
-                        return Promise.reject(err)
-                      }),
-                  }
-                }
-                break
-              default:
-                break
+
+  const createAdapter = (
+    apiId: string,
+    source: LX.Source,
+    actions: LX.UserApi.UserApiSourceInfoActions[]
+  ): UserApiAdapter => {
+    const adapter: UserApiAdapter = {}
+    if (actions.includes('musicUrl')) {
+      adapter.getMusicUrl = (songInfo, quality) => {
+        const requestKey = requestId()
+        return {
+          canceleFn() {},
+          promise: sendUserApiRequest(apiId, {
+            requestKey,
+            data: { source, action: 'musicUrl', info: { type: quality, musicInfo: songInfo } },
+          }).then((response: unknown) => {
+            if (!response || typeof response !== 'object' || !('data' in response)) {
+              throw new Error('invalid plugin response')
             }
-          }
-          qualitys[source as LX.Source] = sourceQualitys
+            const data = response.data
+            if (
+              !data ||
+              typeof data !== 'object' ||
+              !('url' in data) ||
+              typeof data.url !== 'string'
+            ) {
+              throw new Error('invalid plugin URL response')
+            }
+            const extra =
+              'extra' in data && data.extra && typeof data.extra === 'object' ? data.extra : null
+            const qualityValue = extra && 'quality' in extra ? extra.quality : undefined
+            const declared =
+              typeof qualityValue === 'object' && qualityValue && 'type' in qualityValue
+                ? qualityValue.type
+                : qualityValue
+            return {
+              type: (typeof declared === 'string' ? declared : quality) as LX.Quality,
+              url: data.url,
+              isQualityFallback: typeof declared !== 'string',
+            }
+          }),
         }
-        global.lx.qualityList = qualitys
-        global.lx.apis = apis
-        global.state_event.apiSourceUpdated(settingState.setting['common.apiSource'])
       }
-    } else {
-      if (errorMessage) {
+    }
+    if (actions.includes('lyric')) {
+      adapter.getLyric = (songInfo) => {
+        const requestKey = requestId()
+        return {
+          canceleFn() {},
+          promise: sendUserApiRequest(apiId, {
+            requestKey,
+            data: { source, action: 'lyric', info: { musicInfo: songInfo } },
+          }).then((response: unknown) => {
+            if (!response || typeof response !== 'object' || !('data' in response)) {
+              throw new Error('invalid plugin lyric response')
+            }
+            return response.data
+          }),
+        }
+      }
+    }
+    if (actions.includes('pic')) {
+      adapter.getPic = (songInfo) => {
+        const requestKey = requestId()
+        return {
+          canceleFn() {},
+          promise: sendUserApiRequest(apiId, {
+            requestKey,
+            data: { source, action: 'pic', info: { musicInfo: songInfo } },
+          }).then((response: unknown) => {
+            if (!response || typeof response !== 'object' || !('data' in response)) {
+              throw new Error('invalid plugin picture response')
+            }
+            return response.data
+          }),
+        }
+      }
+    }
+    return adapter
+  }
+
+  const handleStateChange = (apiId: string, { status, errorMessage, info }: InitParams) => {
+    if (apiId === settingState.setting['common.apiSource']) setUserApiStatus(status, errorMessage)
+    if (!status || !info?.sources) {
+      rejectUserApiRuntime(apiId, new Error(errorMessage || 'plugin initialization failed'))
+      if (errorMessage && apiId === settingState.setting['common.apiSource']) {
         void tipDialog({
-          message: `${global.i18n.t('user_api__init_failed_alert', { name: info.name })}\n${errorMessage}`,
-          // selection: true,
+          message: `${global.i18n.t('user_api__init_failed_alert', { name: info?.name || apiId })}\n${errorMessage}`,
           btnText: global.i18n.t('ok'),
         })
       }
+      return
     }
-    if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](status)
+
+    const apis: UserApiRuntimeApis = {}
+    const qualityList: LX.QualityList = {}
+    for (const [source, sourceInfo] of Object.entries(info.sources)) {
+      if (sourceInfo.type !== 'music') continue
+      apis[source as LX.Source] = createAdapter(apiId, source as LX.Source, sourceInfo.actions)
+      qualityList[source as LX.Source] = sourceInfo.qualitys
+    }
+    registerUserApiRuntime(apiId, apis, qualityList)
+    global.state_event.apiSourceUpdated(apiId)
   }
-  const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
-    if (!name && !log) return
+
+  const showUpdateAlert = (
+    apiId: string,
+    { name, log: updateLog, updateUrl }: UpdateInfoParams
+  ) => {
+    if (!name && !updateLog) return
     const message =
-      `${global.i18n.t('user_api_update_alert', { name: name || '' })}\n${log || ''}`.trim()
+      `${global.i18n.t('user_api_update_alert', { name: name || apiId })}\n${updateLog || ''}`.trim()
     if (!message) return
     if (updateUrl) {
       void confirmDialog({
@@ -231,59 +214,40 @@ export default async (setting: LX.AppSetting) => {
         confirmButtonText: global.i18n.t('user_api_update_alert_open_url'),
         cancelButtonText: global.i18n.t('close'),
       }).then((confirm) => {
-        if (!confirm) return
-        setTimeout(() => {
-          void openUrl(updateUrl)
-        }, 300)
+        if (confirm) setTimeout(() => void openUrl(updateUrl), 300)
       })
     } else {
-      void tipDialog({
-        message,
-        btnText: global.i18n.t('ok'),
-      })
+      void tipDialog({ message, btnText: global.i18n.t('ok') })
     }
   }
 
   onScriptAction((event) => {
-    // console.log('script actuon: ', event)
     switch (event.action) {
       case 'init':
-        if ((event as unknown as { errorMessage?: string }).errorMessage)
-          event.data.errorMessage = (event as unknown as { errorMessage: string }).errorMessage
-        handleStateChange(event.data)
+        handleStateChange(event.apiId, event.data)
         break
       case 'response':
         handleUserApiResponse(event.data)
         break
       case 'request':
-        sendScriptRequest(event.data.requestKey, event.data.url, event.data.options)
+        sendScriptRequest(event.apiId, event.data.requestKey, event.data.url, event.data.options)
         break
       case 'cancelRequest':
-        cancelRequest(event.data, 'request canceled')
+        cancelRequest(event.data)
         break
       case 'showUpdateAlert':
-        showUpdateAlert(event.data)
+        showUpdateAlert(event.apiId, event.data)
         break
       case 'log':
-        switch ((event as unknown as { type: keyof typeof log }).type) {
-          case 'log':
-          case 'info':
-            log.info((event as unknown as { log: string }).log)
-            break
-          case 'error':
-            log.error((event as unknown as { log: string }).log)
-            break
-          case 'warn':
-            log.warn((event as unknown as { log: string }).log)
-            break
-          default:
-            break
-        }
-        break
-      default:
+        log.info(`[${event.apiId}] ${String(event.data)}`)
         break
     }
   })
 
-  setUserApiList(await getUserApiList())
+  const list = await getUserApiList()
+  setUserApiList(list)
+  const pluginsToLoad = supportsMultiUserApi
+    ? list
+    : list.filter((api) => api.id === setting['common.apiSource']).slice(0, 1)
+  await Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id)))
 }
