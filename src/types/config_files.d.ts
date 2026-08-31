@@ -21,6 +21,14 @@ declare namespace LX {
         uploadPath?: string
       }
       oneDrive?: LX.OneDrive.AuthInfo
+      oneDrivePending?: LX.OneDrive.PendingAuth
+      oneDriveConfig?: LX.OneDrive.Config
+      webdavMusicConfig?: LX.WebDAV.Config
+    }
+
+    interface BackupPrivateFile {
+      path: string
+      data: string
     }
     interface AllDataV3 {
       type: 'allData_v3'
@@ -37,6 +45,9 @@ declare namespace LX {
           list: LX.UserApi.UserApiInfo[]
           scripts: Record<string, string>
         }
+        appStorage?: Record<string, unknown>
+        privateStorageRoot?: string
+        privateFiles?: BackupPrivateFile[]
       }
     }
   }
