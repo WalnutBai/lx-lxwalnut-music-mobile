@@ -1,9 +1,6 @@
-import {View, TouchableOpacity, PanResponder} from 'react-native'
-// import Button from '@/components/common/Button'
-// import { navigations } from '@/navigation'
-// import { BorderWidths } from '@/theme'
+import { View, TouchableOpacity, PanResponder } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
-import { useNavActiveId, useStatusbarHeight, usePlaylistTitle } from '@/store/common/hook'
+import { useNavActiveId, useStatusbarHeight, usePlaylistTitle, useSettingDetailTitle } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { Icon } from '@/components/common/Icon'
@@ -15,179 +12,88 @@ import { HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
 import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import GlobalSearch from '@/components/GlobalSearch'
-import React, {useRef} from "react";
+import React, { useRef } from 'react'
+import { requestSettingDetailBack } from '@/core/common'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
 }
 
-// const LeftTitle = () => {
-//   const id = useNavActiveId()
-//   const t = useI18n()
-
-//   return <Text style={styles.leftTitle} size={18}>{t(id)}</Text>
-// }
 const LeftHeader = () => {
   const theme = useTheme()
   const id = useNavActiveId()
+  const titleOverride = useSettingDetailTitle()
   const playlistTitle = usePlaylistTitle()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
-  const title = playlistTitle || t(id)
+  const title = titleOverride || playlistTitle || t(id)
+  const isSettingDetail = id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
   const openMenu = () => {
-    global.app_event.changeMenuVisible(true)
+    if (isSettingDetail) requestSettingDetailBack()
+    else global.app_event.changeMenuVisible(true)
   }
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (evt, gestureState) => {
-        const { dx, dy } = gestureState;
-        return Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10;
-      },
-      onPanResponderRelease: (evt, gestureState) => {
-        if (gestureState.dx > 40) {
-          global.app_event.changeMenuVisible(true);
-        }
-      },
-    }),
-  ).current;
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10,
+    onPanResponderRelease: (_, gestureState) => {
+      if (!isSettingDetail && gestureState.dx > 40) global.app_event.changeMenuVisible(true)
+    },
+  })).current
   return (
-    <View
-      style={{
-        ...styles.container,
-        height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
-        paddingTop: statusBarHeight,
-      }}
-      {...panResponder.panHandlers}
-    >
+    <View style={{ ...styles.container, height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight, paddingTop: statusBarHeight }} {...panResponder.panHandlers}>
       <View style={styles.left}>
-        <TouchableOpacity style={styles.btn} onPress={openMenu}>
-          <Icon color={theme['c-font']} name="menu" size={18} />
+        <TouchableOpacity style={styles.btn} onPress={openMenu} accessibilityRole="button" accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}>
+          <Icon color={theme['c-font']} name={isSettingDetail ? 'chevron-left' : 'menu'} size={18} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
-          <Text style={styles.leftTitle} size={18}>
-            {title}
-          </Text>
+          <Text style={styles.leftTitle} size={18}>{title}</Text>
         </TouchableOpacity>
       </View>
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}
-
-      {/* <TouchableOpacity style={styles.btn} onPress={openSetting}>
-        <Icon style={{ ...styles.btnText, color: theme['c-font'] }} name="setting" size={styles.btnText.fontSize} />
-      </TouchableOpacity> */}
     </View>
   )
 }
 
-// const RightTitle = () => {
-//   const id = useNavActiveId()
-//   const t = useI18n()
-
-//   return <Text style={styles.rightTitle} size={18}>{t(id)}</Text>
-// }
 const RightHeader = () => {
   const theme = useTheme()
-  const t = useI18n()
   const id = useNavActiveId()
+  const titleOverride = useSettingDetailTitle()
   const playlistTitle = usePlaylistTitle()
+  const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
-  const title = playlistTitle || t(id)
+  const title = titleOverride || playlistTitle || t(id)
+  const isSettingDetail = id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
   const openMenu = () => {
-    global.app_event.changeMenuVisible(true)
+    if (isSettingDetail) requestSettingDetailBack()
+    else global.app_event.changeMenuVisible(true)
   }
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (evt, gestureState) => {
-        const { dx, dy } = gestureState;
-        return Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10;
-      },
-      onPanResponderRelease: (evt, gestureState) => {
-        if (gestureState.dx < -40) {
-          global.app_event.changeMenuVisible(true);
-        }
-      },
-    }),
-  ).current;
   return (
-    <View
-      style={{
-        ...styles.container,
-        height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
-        paddingTop: statusBarHeight,
-      }}
-      {...panResponder.panHandlers}
-    >
+    <View style={{ ...styles.container, height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight, paddingTop: statusBarHeight }}>
       <View style={styles.left}>
-        <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
-          <Text style={styles.rightTitle} size={18}>
-            {title}
-          </Text>
+        <TouchableOpacity style={styles.titleBtn} onPress={openMenu} accessibilityRole="button" accessibilityLabel={isSettingDetail ? '返回' : title}>
+          {isSettingDetail ? <Icon color={theme['c-font']} name="chevron-left" size={18} /> : null}
+          <Text style={styles.rightTitle} size={18}>{title}</Text>
         </TouchableOpacity>
       </View>
-
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}
-      <TouchableOpacity style={styles.btn} onPress={openMenu}>
-        <Icon color={theme['c-font']} name="menu" size={18} />
+      <TouchableOpacity style={styles.btn} onPress={openMenu} accessibilityRole="button" accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}>
+        <Icon color={theme['c-font']} name={isSettingDetail ? 'chevron-left' : 'menu'} size={18} />
       </TouchableOpacity>
-      {/* <TouchableOpacity style={styles.btn} onPress={openSetting}>
-        <Icon style={{ ...styles.btnText, color: theme['c-font'] }} name="setting" size={styles.btnText.fontSize} />
-      </TouchableOpacity> */}
     </View>
   )
 }
 
-const Header = () => {
+export default () => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
-
-  return (
-    <>
-      <StatusBar />
-      {drawerLayoutPosition == 'left' ? <LeftHeader /> : <RightHeader />}
-    </>
-  )
+  return <><StatusBar />{drawerLayoutPosition === 'left' ? <LeftHeader /> : <RightHeader />}</>
 }
 
 const styles = createStyle({
-  container: {
-    // width: '100%',
-    paddingRight: 5,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-    zIndex: 10,
-  },
-  left: {
-    flex: 1,
-    flexDirection: 'row',
-    paddingLeft: 5,
-    alignItems: 'center',
-    height: '100%',
-  },
-  btn: {
-    // flex: 1,
-    width: HEADER_HEIGHT,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: '100%',
-  },
-  titleBtn: {
-    flex: 1,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-    height: '100%',
-    justifyContent: 'center',
-  },
-  leftTitle: {
-    paddingLeft: 14,
-    paddingRight: 16,
-  },
-  rightTitle: {
-    paddingLeft: 16,
-    paddingRight: 16,
-  },
+  container: { paddingRight: 5, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', zIndex: 10 },
+  left: { flex: 1, flexDirection: 'row', paddingLeft: 5, alignItems: 'center', height: '100%' },
+  btn: { width: HEADER_HEIGHT, alignItems: 'center', justifyContent: 'center', height: '100%' },
+  titleBtn: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center' },
+  leftTitle: { paddingLeft: 14, paddingRight: 16 },
+  rightTitle: { paddingLeft: 16, paddingRight: 16 },
 })
-
-export default Header

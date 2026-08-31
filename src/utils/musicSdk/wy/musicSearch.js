@@ -6,7 +6,7 @@ import musicDetailApi from './musicDetail'
 
 const NETEASE_SONG_ID_RXP = /(?:https?:\/\/)?(?:y\.)?music\.163\.com\/(?:m\/)?song\?id=(\d+)/i
 
-const safeDecode = value => {
+const safeDecode = (value) => {
   try {
     return decodeURIComponent(value)
   } catch {
@@ -14,14 +14,14 @@ const safeDecode = value => {
   }
 }
 
-const extractSongId = value => {
+const extractSongId = (value) => {
   if (!value) return null
   const text = safeDecode(value)
   const match = text.match(NETEASE_SONG_ID_RXP) || value.match(NETEASE_SONG_ID_RXP)
   return match ? match[1] : null
 }
 
-const getFirstSerpApiSongId = result => {
+const getFirstSerpApiSongId = (result) => {
   const list = Array.isArray(result?.organic_results) ? result.organic_results : []
   for (const item of list) {
     const songId = extractSongId(item.link) || extractSongId(item.redirect_link)
@@ -30,9 +30,9 @@ const getFirstSerpApiSongId = result => {
   return null
 }
 
-const uniqueListBySongId = list => {
+const uniqueListBySongId = (list) => {
   const ids = new Set()
-  return list.filter(item => {
+  return list.filter((item) => {
     const id = String(item.songmid || item.meta?.songId || item.id || '')
     if (!id || ids.has(id)) return false
     ids.add(id)
@@ -48,13 +48,13 @@ export default {
 
   musicSearch(str, page, limit) {
     const searchRequest = eapiRequest('/api/search/song/list/page', {
-        keyword: str,
-        needCorrect: '1',
-        channel: 'typing',
-        offset: limit * (page - 1),
-        scene: 'normal',
-        total: page == 1,
-        limit,
+      keyword: str,
+      needCorrect: '1',
+      channel: 'typing',
+      offset: limit * (page - 1),
+      scene: 'normal',
+      total: page == 1,
+      limit,
     })
     return searchRequest.promise.then(({ body }) => body)
   },
@@ -88,42 +88,42 @@ export default {
   },
 
   handleResult(rawList) {
-    if (!rawList) return [];
+    if (!rawList) return []
 
-    return rawList.map(item => {
+    return rawList.map((item) => {
       // console.log('[网易云原始数据]', JSON.stringify(item, null, 2))
       item = item.baseInfo.simpleSongData
 
-      const types = [];
-      const _types = {};
-      let size;
+      const types = []
+      const _types = {}
+      let size
 
       if (item.hr) {
-        size = sizeFormate(item.hr.size);
-        types.push({ type: 'hires', size });
-        _types.hires = { size };
+        size = sizeFormate(item.hr.size)
+        types.push({ type: 'hires', size })
+        _types.hires = { size }
       }
       if (item.sq) {
-        size = sizeFormate(item.sq.size);
-        types.push({ type: 'flac', size });
-        _types.flac = { size };
+        size = sizeFormate(item.sq.size)
+        types.push({ type: 'flac', size })
+        _types.flac = { size }
       }
       if (item.h) {
-        size = sizeFormate(item.h.size);
-        types.push({ type: '320k', size });
-        _types['320k'] = { size };
+        size = sizeFormate(item.h.size)
+        types.push({ type: '320k', size })
+        _types['320k'] = { size }
       }
       if (item.m && !_types['128k']) {
-        size = sizeFormate(item.m.size);
-        types.push({ type: '128k', size });
-        _types['128k'] = { size };
+        size = sizeFormate(item.m.size)
+        types.push({ type: '128k', size })
+        _types['128k'] = { size }
       }
       if (item.l && !_types['128k']) {
-        size = sizeFormate(item.l.size);
-        types.push({ type: '128k', size });
-        _types['128k'] = { size };
+        size = sizeFormate(item.l.size)
+        types.push({ type: '128k', size })
+        _types['128k'] = { size }
       }
-      types.reverse();
+      types.reverse()
 
       return {
         singer: this.getSinger(item.ar),
@@ -160,35 +160,36 @@ export default {
   search(str, page = 1, limit, retryNum = 0, options = {}) {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
     if (limit == null) limit = this.limit
-    return this.musicSearch(str, page, limit).then(async(result) => {
-      if (!result || result.code !== 200) {
-        console.log('retry search:', retryNum)
+    return this.musicSearch(str, page, limit)
+      .then(async (result) => {
+        if (!result || result.code !== 200) {
+          console.log('retry search:', retryNum)
+          return this.search(str, page, limit, retryNum, options)
+        }
+        let list = this.handleResult(result.data.resources || [])
+        if (!list) return this.search(str, page, limit, retryNum, options)
+        if (page === 1 && options.enableSerpApi) {
+          const serpList = await this.searchBySerpApi(str)
+          if (serpList.length) list = uniqueListBySongId([...serpList, ...list])
+        }
+
+        this.total = Math.max(result.data.totalCount || 0, list.length)
+        this.page = page
+        this.allPage = this.total ? Math.ceil(this.total / this.limit) : 0
+
+        return {
+          list,
+          allPage: this.allPage,
+          limit: this.limit,
+          total: this.total,
+          source: 'wy',
+        }
+      })
+      .catch((err) => {
+        console.log('搜索错误，准备重试:', err.message, '次数:', retryNum)
         return this.search(str, page, limit, retryNum, options)
-      }
-      let list = this.handleResult(result.data.resources || [])
-      if (!list) return this.search(str, page, limit, retryNum, options)
-      if (page === 1 && options.enableSerpApi) {
-        const serpList = await this.searchBySerpApi(str)
-        if (serpList.length) list = uniqueListBySongId([...serpList, ...list])
-      }
-
-      this.total = Math.max(result.data.totalCount || 0, list.length)
-      this.page = page
-      this.allPage = this.total ? Math.ceil(this.total / this.limit) : 0
-
-      return {
-        list,
-        allPage: this.allPage,
-        limit: this.limit,
-        total: this.total,
-        source: 'wy',
-      }
-    }).catch(err => {
-      console.log('搜索错误，准备重试:', err.message, '次数:', retryNum);
-      return this.search(str, page, limit, retryNum, options)
-    });
+      })
   },
-
 
   searchSinger(str, page = 1, limit = 20, retryNum = 0) {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
@@ -235,7 +236,7 @@ export default {
   },
   handleSingerResult(rawList) {
     if (!rawList) return []
-    return rawList.map(item => ({
+    return rawList.map((item) => ({
       id: item.id,
       name: item.name,
       picUrl: item.picUrl,
@@ -247,7 +248,7 @@ export default {
 
   handleAlbumResult(rawList) {
     if (!rawList) return []
-    return rawList.map(item => ({
+    return rawList.map((item) => ({
       id: item.id,
       name: item.name,
       picUrl: item.picUrl,
@@ -259,4 +260,34 @@ export default {
     }))
   },
 
+  searchMv(str, page = 1, limit = 20, retryNum = 0) {
+    if (++retryNum > 3) return Promise.reject(new Error('try max num'))
+    const searchRequest = eapiRequest('/api/cloudsearch/pc', {
+      s: str,
+      type: 1004,
+      limit,
+      total: page === 1,
+      offset: limit * (page - 1),
+    })
+    return searchRequest.promise.then(({ body: result }) => {
+      if (!result || result.code !== 200) return this.searchMv(str, page, limit, retryNum)
+      const rawList = result.result?.mvs || []
+      const list = rawList.map((item) => ({
+        id: String(item.id || item.mvid || ''),
+        name: item.name || item.mvName || item.mv_name || item.title || '未知 MV',
+        singer:
+          item.artistName ||
+          item.artist?.name ||
+          item.artists?.map((artist) => artist.name).join('、') ||
+          '',
+        picUrl: (item.cover || item.coverUrl || item.imgurl || '').replace(/^http:/, 'https:'),
+        duration: item.duration || '',
+        playCount: item.playCount || 0,
+        source: 'wy',
+        videoId: String(item.id || item.mvid || ''),
+      }))
+      const total = result.result?.mvCount || list.length
+      return { list, total, allPage: Math.ceil(total / limit), limit, source: 'wy' }
+    })
+  },
 }

@@ -21,6 +21,9 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import android.view.WindowManager;
 
 import androidx.core.app.LocaleManagerCompat;
@@ -58,6 +61,23 @@ import java.util.Objects;
 import com.lxwalnut.music.mobile.XiaoAiForegroundService;
 
 public class UtilsModule extends ReactContextBaseJavaModule {
+  private static volatile boolean systemBarsHidden = false;
+
+  public static void applySystemBarsHidden(Activity activity) {
+    activity.runOnUiThread(() -> {
+      Window window = activity.getWindow();
+      View decorView = window.getDecorView();
+      WindowCompat.setDecorFitsSystemWindows(window, false);
+      WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
+      controller.setSystemBarsBehavior(
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      );
+      int systemBars = WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars();
+      if (systemBarsHidden) controller.hide(systemBars);
+      else controller.show(systemBars);
+      Log.i("UtilsModule", "applySystemBarsHidden hidden=" + systemBarsHidden);
+    });
+  }
   private final ReactApplicationContext reactContext;
 
   private int listenerCount = 0;
@@ -738,6 +758,13 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     promise.resolve(null);
   }
 
+  @ReactMethod
+  public void setSystemBarsHidden(boolean hidden) {
+    systemBarsHidden = hidden;
+    Activity currentActivity = reactContext.getCurrentActivity();
+    if (currentActivity == null) return;
+    applySystemBarsHidden(currentActivity);
+  }
   @ReactMethod
   public void setScreenOrientation(String orientation) {
     Activity currentActivity = reactContext.getCurrentActivity();

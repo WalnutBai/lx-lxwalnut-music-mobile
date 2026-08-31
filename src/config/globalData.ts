@@ -43,6 +43,9 @@ global.lx = {
   jumpKgPlaylistPosition: false,
 
   settingActiveId: 'basic',
+  settingDetailTitle: null,
+  settingDetailBackHandler: null,
+  settingDetailActive: false,
 
   homePagerIdle: true,
 }

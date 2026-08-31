@@ -2,7 +2,6 @@ import { memo } from 'react'
 
 import Section from '../../components/Section'
 import Language from './Language'
-import FontSize from './FontSize'
 import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsEnableWordByWordLyric from './IsEnableWordByWordLyric'
@@ -40,7 +39,6 @@ export default memo(() => {
       <DrawerLayoutPosition />
       <NavMenu />
       <Language />
-      <FontSize />
       <ShareType />
     </Section>
   )

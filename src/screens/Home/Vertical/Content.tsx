@@ -4,6 +4,7 @@ import DrawerNav from './DrawerNav'
 import Header from './Header'
 import Main from './Main'
 import { useSettingValue } from '@/store/setting/hook'
+import { useSettingDetailTitle } from '@/store/common/hook'
 import { COMPONENT_IDS } from '@/config/constant'
 import DrawerLayoutFixed, {
   type DrawerLayoutFixedType,
@@ -15,6 +16,7 @@ const MAX_WIDTH = scaleSizeW(300)
 const Content = () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
+  const settingDetailTitle = useSettingDetailTitle()
 
   useEffect(() => {
     const changeVisible = (visible: boolean) => {
@@ -44,6 +46,7 @@ const Content = () => {
       visibleNavNames={[COMPONENT_IDS.home]}
       // drawerWidth={width}
       drawerPosition={drawerLayoutPosition}
+      drawerLockMode={settingDetailTitle ? 'locked-closed' : undefined}
       renderNavigationView={navigationView}
     >
       <Header />

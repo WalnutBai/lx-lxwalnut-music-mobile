@@ -70,6 +70,12 @@ export class StateEvent extends Event {
   playlistTitleUpdated(title: string | null) {
     this.emit('playlistTitleUpdated', title)
   }
+  settingDetailTitleUpdated(title: string | null) {
+    this.emit('settingDetailTitleUpdated', title)
+  }
+  settingDetailBackRequested() {
+    this.emit('settingDetailBackRequested')
+  }
 
   playerMusicInfoChanged(musicInfo: PlayerState['musicInfo']) {
     this.emit('playerMusicInfoChanged', musicInfo)

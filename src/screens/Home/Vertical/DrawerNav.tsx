@@ -17,7 +17,7 @@ import { Navigation } from 'react-native-navigation'
 import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
 import commonState from '@/store/common/state'
 import { setActiveList } from '@/core/list'
-import { navigations } from "@/navigation"
+import { navigations } from '@/navigation'
 import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
 import { startMusicRecognition } from '@/core/musicRecognition'
@@ -26,15 +26,12 @@ import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 
 interface MyListItemProps {
-  item: LX.List.MyListInfo;
-  onPress: () => void;
+  item: LX.List.MyListInfo
+  onPress: () => void
 }
 
-const MyListItem = memo(({
-  item,
-  onPress,
-}: MyListItemProps) => {
-  const theme = useTheme();
+const MyListItem = memo(({ item, onPress }: MyListItemProps) => {
+  const theme = useTheme()
   const fontColor = useSidebarFontColor()
 
   return (
@@ -43,44 +40,44 @@ const MyListItem = memo(({
         {item.name}
       </Text>
     </TouchableOpacity>
-  );
-});
+  )
+})
 
 const CollapsibleMyListItem = () => {
-  const t = useI18n();
-  const theme = useTheme();
+  const t = useI18n()
+  const theme = useTheme()
   const fontColor = useSidebarFontColor()
-  const allList = useMyList();
-  const [isExpanded, setExpanded] = useState(false);
-  const animation = useRef(new AnimatedType.Value(0)).current;
-  const contentHeight = useRef(0);
+  const allList = useMyList()
+  const [isExpanded, setExpanded] = useState(false)
+  const animation = useRef(new AnimatedType.Value(0)).current
+  const contentHeight = useRef(0)
 
   const toggleCollapse = () => {
-    const toValue = isExpanded ? 0 : 1;
+    const toValue = isExpanded ? 0 : 1
     AnimatedType.timing(animation, {
       toValue,
       duration: 300,
       easing: Easing.inOut(Easing.ease),
       useNativeDriver: false,
-    }).start();
-    setExpanded(!isExpanded);
-  };
+    }).start()
+    setExpanded(!isExpanded)
+  }
 
   const handleSelect = useCallback((listId: string) => {
-    setNavActiveId('nav_love');
-    setActiveList(listId);
-    global.app_event.changeMenuVisible(false);
-  }, []);
+    setNavActiveId('nav_love')
+    setActiveList(listId)
+    global.app_event.changeMenuVisible(false)
+  }, [])
 
   const animatedHeight = animation.interpolate({
     inputRange: [0, 1],
     outputRange: [0, contentHeight.current],
-  });
+  })
 
   const animatedOpacity = animation.interpolate({
     inputRange: [0, 0.5, 1],
     outputRange: [0, 0, 1],
-  });
+  })
 
   return (
     <View>
@@ -88,28 +85,28 @@ const CollapsibleMyListItem = () => {
         <View style={styles.iconContent}>
           <Icon name="love" size={20} color={fontColor} />
         </View>
-        <Text style={styles.text} color={fontColor}>{t('nav_love')}</Text>
+        <Text style={styles.text} color={fontColor}>
+          {t('nav_love')}
+        </Text>
       </TouchableOpacity>
 
-      <AnimatedType.View style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}>
+      <AnimatedType.View
+        style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}
+      >
         <View
           onLayout={(event) => {
-            contentHeight.current = event.nativeEvent.layout.height;
+            contentHeight.current = event.nativeEvent.layout.height
           }}
           style={{ position: 'absolute', width: '100%' }}
         >
           {allList.map((list) => (
-            <MyListItem
-              key={list.id}
-              item={list}
-              onPress={() => handleSelect(list.id)}
-            />
+            <MyListItem key={list.id} item={list} onPress={() => handleSelect(list.id)} />
           ))}
         </View>
       </AnimatedType.View>
     </View>
-  );
-};
+  )
+}
 
 const renderIcon = (icon: string, size: number, color: string) => {
   if (icon.startsWith('svg:')) {
@@ -118,7 +115,15 @@ const renderIcon = (icon: string, size: number, color: string) => {
   return <Icon name={icon} size={size} color={color} />
 }
 
-const CollapsibleGroupItem = ({ group, activeId, onPress }: { group: NavGroup; activeId: string; onPress: (id: string) => void }) => {
+const CollapsibleGroupItem = ({
+  group,
+  activeId,
+  onPress,
+}: {
+  group: NavGroup
+  activeId: string
+  onPress: (id: string) => void
+}) => {
   const t = useI18n()
   const theme = useTheme()
   const fontColor = useSidebarFontColor()
@@ -131,10 +136,11 @@ const CollapsibleGroupItem = ({ group, activeId, onPress }: { group: NavGroup; a
 
   const orderedChildren = useMemo(() => {
     const savedOrder = navGroupOrder[group.id]
-    const childIds = savedOrder && savedOrder.length > 0
-      ? savedOrder.filter(id => group.children.includes(id as any))
-      : group.children
-    return childIds.filter(id => (navStatus[id as keyof typeof navStatus] ?? true))
+    const childIds =
+      savedOrder && savedOrder.length > 0
+        ? savedOrder.filter((id) => group.children.includes(id as any))
+        : group.children
+    return childIds.filter((id) => navStatus[id as keyof typeof navStatus] ?? true)
   }, [group, navGroupOrder, navStatus])
 
   const toggleCollapse = () => {
@@ -148,29 +154,40 @@ const CollapsibleGroupItem = ({ group, activeId, onPress }: { group: NavGroup; a
     updateSetting({ 'common.navGroupExpanded': { ...navGroupExpanded, [group.id]: !isExpanded } })
   }
 
-  const animatedHeight = animation.interpolate({ inputRange: [0, 1], outputRange: [0, contentHeight] })
+  const animatedHeight = animation.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, contentHeight],
+  })
   const animatedOpacity = animation.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] })
 
-  const hasActiveChild = group.children.some(c => c === activeId)
+  const hasActiveChild = group.children.some((c) => c === activeId)
 
   return (
     <View>
       <TouchableOpacity style={styles.menuItem} onPress={toggleCollapse}>
-        <View style={styles.iconContent}>
-          {renderIcon(group.icon, 20, fontColor)}
-        </View>
-        <Text style={styles.text} color={fontColor}>{t(group.label as any)}</Text>
+        <View style={styles.iconContent}>{renderIcon(group.icon, 20, fontColor)}</View>
+        <Text style={styles.text} color={fontColor}>
+          {t(group.label as any)}
+        </Text>
       </TouchableOpacity>
-      <AnimatedType.View style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}>
+      <AnimatedType.View
+        style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}
+      >
         <View
-          onLayout={(e) => { setContentHeight(e.nativeEvent.layout.height) }}
+          onLayout={(e) => {
+            setContentHeight(e.nativeEvent.layout.height)
+          }}
           style={{ position: 'absolute', width: '100%' }}
         >
-          {orderedChildren.map(childId => {
-            const childMenu = NAV_MENUS.find(m => m.id === childId)
+          {orderedChildren.map((childId) => {
+            const childMenu = NAV_MENUS.find((m) => m.id === childId)
             if (!childMenu) return null
             return (
-              <TouchableOpacity key={childId} style={styles.subMenuItem} onPress={() => onPress(childId)}>
+              <TouchableOpacity
+                key={childId}
+                style={styles.subMenuItem}
+                onPress={() => onPress(childId)}
+              >
                 <Text size={14} color={fontColor} numberOfLines={1}>
                   {t(childId as any)}
                 </Text>
@@ -299,11 +316,7 @@ const Header = () => {
         backgroundColor: theme['c-primary-light-700-alpha-500'],
       }}
     >
-      <TouchableOpacity
-        style={styles.header}
-        onPress={handlePress}
-        activeOpacity={0.7}
-      >
+      <TouchableOpacity style={styles.header} onPress={handlePress} activeOpacity={0.7}>
         <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} size={28} />
         <Text style={styles.headerText} size={28} color={theme['c-primary-dark-100-alpha-300']}>
           LX-X Music
@@ -331,9 +344,7 @@ const MenuItem = ({
 
   return activeId == id ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
-      <View style={styles.iconContent}>
-        {renderIcon(icon, 20, theme['c-primary-font-active'])}
-      </View>
+      <View style={styles.iconContent}>{renderIcon(icon, 20, theme['c-primary-font-active'])}</View>
       <Text style={styles.text} color={theme['c-primary-font']}>
         {t(id)}
       </Text>
@@ -345,10 +356,10 @@ const MenuItem = ({
         onPress(id)
       }}
     >
-      <View style={styles.iconContent}>
-        {renderIcon(icon, 20, fontColor)}
-      </View>
-      <Text style={styles.text} color={fontColor}>{t(id)}</Text>
+      <View style={styles.iconContent}>{renderIcon(icon, 20, fontColor)}</View>
+      <Text style={styles.text} color={fontColor}>
+        {t(id)}
+      </Text>
     </TouchableOpacity>
   )
 }
@@ -357,20 +368,20 @@ export default memo(() => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const isCustomTheme = useSidebarFollowCustomTheme()
-  const navStatus = useSettingValue('common.navStatus');
-  const navOrder = useSettingValue('common.navOrder');
-  const navFlatOrder = useSettingValue('common.navFlatOrder');
-  const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu');
-  const showExitBtn = useSettingValue('common.showExitBtn');
-  const navGroupEnabled = useSettingValue('common.navGroupEnabled');
-  const navGroupVisible = useSettingValue('common.navGroupVisible');
-  const isDynamicBg = useSettingValue('theme.dynamicBg');
-  const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg');
-  const dynamicPic = useBgPic();
-  const customBgPicPath = useSettingValue('theme.customBgPicPath');
-  const pic = customBgPicPath || dynamicPic;
-  const blur = useSettingValue('theme.blur');
-  const picOpacity = useSettingValue('theme.picOpacity');
+  const navStatus = useSettingValue('common.navStatus')
+  const navOrder = useSettingValue('common.navOrder')
+  const navFlatOrder = useSettingValue('common.navFlatOrder')
+  const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu')
+  const showExitBtn = useSettingValue('common.showExitBtn')
+  const navGroupEnabled = useSettingValue('common.navGroupEnabled')
+  const navGroupVisible = useSettingValue('common.navGroupVisible')
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg')
+  const dynamicPic = useBgPic()
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const pic = customBgPicPath || dynamicPic
+  const blur = useSettingValue('theme.blur')
+  const picOpacity = useSettingValue('theme.picOpacity')
 
   // 自定义主题：把主题背景图（bg-image 竖横屏互备）应用到侧边栏；
   // 预设主题：保持原有动态封面背景逻辑（dynamicBg + sidebarDynamicBg）
@@ -378,12 +389,16 @@ export default memo(() => {
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isCustomTheme
-    ? (isLandscape ? (themeLandscapeBg || themePortraitBg) : (themePortraitBg || themeLandscapeBg))
+    ? isLandscape
+      ? themeLandscapeBg || themePortraitBg
+      : themePortraitBg || themeLandscapeBg
     : undefined
   const hasThemeBg = isCustomTheme && !!themeBg
   const sidebarBgSource = hasThemeBg
     ? { uri: themeBg as string, headers: defaultHeaders }
-    : (pic ? { uri: pic, headers: defaultHeaders } : undefined)
+    : pic
+      ? { uri: pic, headers: defaultHeaders }
+      : undefined
   const showSidebarBg = hasThemeBg || (isDynamicBg && isSidebarDynamicBg && pic)
   const fontColor = useSidebarFontColor()
   const activeId = useNavActiveId()
@@ -408,51 +423,76 @@ export default memo(() => {
   }
 
   const handleDownloadPress = () => {
-    global.app_event.changeMenuVisible(false);
-    navigations.pushDownloadManagerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
-  };
+    global.app_event.changeMenuVisible(false)
+    navigations.pushDownloadManagerScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!
+    )
+  }
   const handleHistoryPress = () => {
-    global.app_event.changeMenuVisible(false);
-    navigations.pushPlayStatsScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
-  };
+    global.app_event.changeMenuVisible(false)
+    navigations.pushPlayStatsScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!
+    )
+  }
   const handleMusicRecognitionPress = () => {
-    global.app_event.changeMenuVisible(false);
-    startMusicRecognition();
-  };
+    global.app_event.changeMenuVisible(false)
+    startMusicRecognition()
+  }
   const handleWebVisualizerPress = () => {
-    global.app_event.changeMenuVisible(false);
-    navigations.pushVisualizerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
-  };
+    global.app_event.changeMenuVisible(false)
+    navigations.pushVisualizerScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!
+    )
+  }
   const filteredNavMenus = useMemo(() => {
     // 分组关闭时使用 navFlatOrder，分组开启时使用 navOrder
-    const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder)
-    if (!order) return NAV_MENUS.filter(
-      menu => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(menu.id) && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
-    )
+    const order = navGroupEnabled
+      ? navOrder
+      : navFlatOrder && navFlatOrder.length > 0
+        ? navFlatOrder
+        : navOrder
+    if (!order)
+      return NAV_MENUS.filter(
+        (menu) =>
+          !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(
+            menu.id
+          ) &&
+          (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      )
     return order
-      .filter(id => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(id))
-      .map(id => NAV_MENUS.find(menu => menu.id === id))
-      .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)))
+      .filter(
+        (id) =>
+          !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(
+            id
+          )
+      )
+      .map((id) => NAV_MENUS.find((menu) => menu.id === id))
+      .filter(
+        (menu): menu is (typeof NAV_MENUS)[number] =>
+          menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      )
   }, [navStatus, navOrder, navFlatOrder, navGroupEnabled])
 
   const visibleGroups = useMemo(() => {
-    return NAV_GROUPS.filter(group => {
+    return NAV_GROUPS.filter((group) => {
       if (navGroupVisible && navGroupVisible[group.id] === false) return false
       return true
     })
   }, [navGroupVisible])
 
-  const groupChildIds = useMemo(() => new Set(NAV_GROUPS.flatMap(g => g.children)), [])
+  const groupChildIds = useMemo(() => new Set(NAV_GROUPS.flatMap((g) => g.children)), [])
 
   const menuWithGroups = useMemo(() => {
     if (!navGroupEnabled) {
-      return filteredNavMenus.map(menu => ({ type: 'menu' as const, menu }))
+      return filteredNavMenus.map((menu) => ({ type: 'menu' as const, menu }))
     }
-    const items: Array<{ type: 'menu'; menu: typeof NAV_MENUS[number] } | { type: 'group'; group: NavGroup }> = []
+    const items: Array<
+      { type: 'menu'; menu: (typeof NAV_MENUS)[number] } | { type: 'group'; group: NavGroup }
+    > = []
     const insertedGroupIds = new Set<string>()
     for (const menu of filteredNavMenus) {
       if (groupChildIds.has(menu.id as any)) {
-        const parentGroup = visibleGroups.find(g => g.children.includes(menu.id as any))
+        const parentGroup = visibleGroups.find((g) => g.children.includes(menu.id as any))
         if (parentGroup && !insertedGroupIds.has(parentGroup.id)) {
           items.push({ type: 'group', group: parentGroup })
           insertedGroupIds.add(parentGroup.id)
@@ -463,14 +503,21 @@ export default memo(() => {
     }
     for (const group of visibleGroups) {
       if (!insertedGroupIds.has(group.id)) {
-        const order = navOrder || NAV_MENUS.map(m => m.id)
-        const firstChildIdx = order.findIndex(id => group.children.includes(id as any))
+        const order = navOrder || NAV_MENUS.map((m) => m.id)
+        const firstChildIdx = order.findIndex((id) => group.children.includes(id as any))
         let insertIdx = items.length
         if (firstChildIdx >= 0) {
           for (let i = 0; i < items.length; i++) {
             const item = items[i]
-            const itemOrderIdx = order.indexOf(item.type === 'group' ? (NAV_GROUPS.find(g => g.id === item.group.id)?.children[0] as any) : item.menu.id)
-            if (itemOrderIdx > firstChildIdx) { insertIdx = i; break }
+            const itemOrderIdx = order.indexOf(
+              item.type === 'group'
+                ? (NAV_GROUPS.find((g) => g.id === item.group.id)?.children[0] as any)
+                : item.menu.id
+            )
+            if (itemOrderIdx > firstChildIdx) {
+              insertIdx = i
+              break
+            }
           }
         }
         items.splice(insertIdx, 0, { type: 'group', group })
@@ -480,7 +527,12 @@ export default memo(() => {
   }, [filteredNavMenus, visibleGroups, groupChildIds, navGroupEnabled])
 
   return (
-    <View style={{ ...styles.container, backgroundColor: showSidebarBg ? 'transparent' : theme['c-content-background'] }}>
+    <View
+      style={{
+        ...styles.container,
+        backgroundColor: showSidebarBg ? 'transparent' : theme['c-content-background'],
+      }}
+    >
       {showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{
@@ -508,20 +560,29 @@ export default memo(() => {
         <View style={styles.list}>
           {menuWithGroups.map((item, idx) => {
             if (item.type === 'group') {
-              return <CollapsibleGroupItem key={item.group.id} group={item.group} activeId={activeId} onPress={handlePress as any} />
+              return (
+                <CollapsibleGroupItem
+                  key={item.group.id}
+                  group={item.group}
+                  activeId={activeId}
+                  onPress={handlePress as any}
+                />
+              )
             }
             const menu = item.menu
             if (menu.id === 'nav_love') {
-              return isShowMyListSubMenu
-                ? <CollapsibleMyListItem key={menu.id} />
-                : <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
+              return isShowMyListSubMenu ? (
+                <CollapsibleMyListItem key={menu.id} />
+              ) : (
+                <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
+              )
             }
             return <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
           })}
         </View>
       </ScrollView>
 
-      {!navGroupEnabled ? <View style={styles.footer}>
+      <View style={styles.footer}>
         {showExitBtn ? (
           <>
             <TouchableOpacity style={styles.footerBtn} onPress={() => handlePress('nav_exit')}>
@@ -542,7 +603,7 @@ export default memo(() => {
         <TouchableOpacity style={styles.footerBtn} onPress={handleDownloadPress}>
           <Icon name="download-2" size={22} color={fontColor} />
         </TouchableOpacity>
-      </View> : null}
+      </View>
     </View>
   )
 })

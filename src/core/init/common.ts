@@ -1,11 +1,13 @@
+import { AppState } from 'react-native'
 import playerState from '@/store/player/state'
 import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
-import wyUserApi from '@/utils/musicSdk/wy/user';
-import txUserApi from '@/utils/musicSdk/tx/user';
-import { setWyFollowedArtists, setWyLikedSongs, setWySubscribedAlbums, setTxLikedSongs, setKgLikedSongs } from '@/store/user/action';
-import { getUserPlaylists, getPlaylistSongs } from '@/utils/musicSdk/kg/utils/api';
-import { toast } from '@/utils/tools';
+import { setSystemBarsHidden } from '@/utils/nativeModules/utils'
+import wyUserApi from '@/utils/musicSdk/wy/user'
+import txUserApi from '@/utils/musicSdk/tx/user'
+import { setWyFollowedArtists, setWyLikedSongs, setWySubscribedAlbums, setTxLikedSongs, setKgLikedSongs } from '@/store/user/action'
+import { getUserPlaylists, getPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
+import { toast } from '@/utils/tools'
 
 const formatUri = <T extends string | null>(url: T) => {
   return typeof url == 'string' && url.startsWith('/') ? `file://${url}` : url
@@ -153,7 +155,20 @@ export default async (setting: LX.AppSetting) => {
     if (keys.includes('common.isEnableUserApiLog')) {
       global.lx.isEnableUserApiLog = setting['common.isEnableUserApiLog']!
     }
-  };
+  }
+
+  let hideSystemBars = setting['common.hideNavigationBar'] === true
+  const applySystemBars = () => setSystemBarsHidden(hideSystemBars)
+  const handleNavigationBarUpdate = (keys: Array<keyof LX.AppSetting>, settings: Partial<LX.AppSetting>) => {
+    if (!keys.includes('common.hideNavigationBar')) return
+    hideSystemBars = settings['common.hideNavigationBar'] === true
+    applySystemBars()
+  }
+
+  applySystemBars()
+  AppState.addEventListener('change', (nextState) => {
+    if (nextState === 'active') applySystemBars()
+  })
 
   handlePicUpdate()
   global.state_event.on('playerMusicInfoChanged', handlePicUpdate)
@@ -161,5 +176,5 @@ export default async (setting: LX.AppSetting) => {
   global.state_event.on('configUpdated', handleWyCookieUpdate);
   global.state_event.on('configUpdated', handleTxCookieUpdate);
   global.state_event.on('configUpdated', handleKgCookieUpdate);
-  global.state_event.on('configUpdated', handleLogSettingUpdate);
+  global.state_event.on('configUpdated', handleNavigationBarUpdate)
 }

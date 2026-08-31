@@ -19,7 +19,6 @@ export const LIST_IDS = {
   PLAY_LATER: null,
 } as const
 
-
 export enum COMPONENT_IDS {
   home = 'home',
   playDetail = 'playDetail',
@@ -122,6 +121,8 @@ export const NAV_MENUS = [
   { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_xiaoai', icon: 'svg:speaker' },
   { id: 'nav_local_music', icon: 'album' },
+  { id: 'nav_webdav', icon: 'svg:onedrive' },
+  { id: 'nav_onedrive', icon: 'svg:onedrive' },
   { id: 'nav_play_history', icon: 'music_time' },
   { id: 'nav_setting', icon: 'setting' },
 ] as const
@@ -136,8 +137,18 @@ export interface NavGroup {
 }
 
 export const NAV_GROUPS: NavGroup[] = [
-  { id: 'group_online', label: 'group_online', icon: 'album', children: ['nav_tx_playlist', 'nav_my_playlist', 'nav_kg_playlist'] },
-  { id: 'group_cloud', label: 'group_cloud', icon: 'svg:onedrive', children: ['nav_webdav', 'nav_onedrive'] },
+  {
+    id: 'group_online',
+    label: 'group_online',
+    icon: 'album',
+    children: ['nav_tx_playlist', 'nav_my_playlist', 'nav_kg_playlist'],
+  },
+  {
+    id: 'group_cloud',
+    label: 'group_cloud',
+    icon: 'svg:onedrive',
+    children: ['nav_webdav', 'nav_onedrive'],
+  },
 ]
 
 export const LXM_FILE_EXT_RXP = ['json', 'lxmc', 'bin']
@@ -176,7 +187,7 @@ export const DEFAULT_SETTING = {
   search: {
     temp_source: 'wy' as LX.OnlineSource,
     source: 'wy' as LX.OnlineSource | 'wy',
-    type: 'music' as 'music' | 'songlist' | 'singer' | 'album',
+    type: 'music' as 'music' | 'songlist' | 'singer' | 'album' | 'mv',
   },
 
   viewPrevState: {

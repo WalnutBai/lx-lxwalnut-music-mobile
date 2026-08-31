@@ -9,7 +9,7 @@ import { useTheme } from '@/store/theme/hook'
 import { getSearchSetting } from '@/utils/data'
 import { BorderWidths } from '@/theme'
 
-const SEARCH_TYPE_LIST = ['music', 'songlist', 'singer', 'album'] as const
+const SEARCH_TYPE_LIST = ['music', 'songlist', 'singer', 'album', 'mv'] as const
 
 export default () => {
   const t = useI18n()
@@ -52,8 +52,7 @@ export default () => {
           <Text
             style={{
               ...styles.buttonText,
-              borderBottomColor:
-                type == t.id ? theme['c-font-label'] : 'transparent',
+              borderBottomColor: type == t.id ? theme['c-font-label'] : 'transparent',
             }}
             color={type == t.id ? theme['c-font-label'] : theme['c-font']}
           >

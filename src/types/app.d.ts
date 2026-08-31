@@ -45,6 +45,9 @@ interface GlobalData {
   jumpKgPlaylistPosition: boolean
 
   settingActiveId: SettingScreenIds
+  settingDetailTitle: string | null
+  settingDetailBackHandler: (() => boolean) | null
+  settingDetailActive: boolean
 
   /**
    * 首页是否正在滚动中，用于防止意外误触播放歌曲

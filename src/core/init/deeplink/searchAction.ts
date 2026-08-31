@@ -1,3 +1,4 @@
+import type { SearchType } from '@/store/search/state'
 import { setNavActiveId } from '@/core/common'
 import { saveSearchSetting } from '@/utils/data'
 import { setSearchText, addHistoryWord } from '@/core/search/search'
@@ -17,6 +18,7 @@ const TYPE_MAP: Record<string, string> = {
   songlist: 'songlist',
   singer: 'singer',
   album: 'album',
+  mv: 'mv',
 }
 
 const handleSearch = async (params: Record<string, any>) => {
@@ -32,14 +34,13 @@ const handleSearch = async (params: Record<string, any>) => {
     await saveSearchSetting({ source })
   }
 
-  let searchType = ''
   if (type) {
     searchType = TYPE_MAP[type] || type
-    const validTypes = ['music', 'songlist', 'singer', 'album']
+    const validTypes = ['music', 'songlist', 'singer', 'album', 'mv']
     if (!validTypes.includes(searchType)) {
       throw new Error(`Unknown search type: ${type}`)
     }
-    await saveSearchSetting({ type: searchType as any })
+    await saveSearchSetting({ type: searchType as SearchType })
   }
 
   setNavActiveId('nav_search')

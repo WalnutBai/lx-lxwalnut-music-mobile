@@ -12,12 +12,14 @@ import PicOpacity from "@/screens/Home/Views/Setting/settings/Theme/PicOpacity.t
 import SectionOpacity from "@/screens/Home/Views/Setting/settings/Theme/SectionOpacity.tsx";
 import SubContainerOpacity from "@/screens/Home/Views/Setting/settings/Theme/SubContainerOpacity.tsx";
 import SubTitle from '../../components/SubTitle';
+import HideNavigationBar from '../Basic/HideNavigationBar'
 import Slider, { type SliderProps } from '../../components/Slider';
 import { useI18n } from '@/lang';
 import { useSettingValue } from '@/store/setting/hook';
 import { useTheme } from '@/store/theme/hook';
 import { createStyle } from '@/utils/tools';
 import Text from '@/components/common/Text';
+import FontSize from '../Basic/FontSize'
 import { updateSetting } from '@/core/common';
 
 const BottomPlayerOpacity = memo(() => {
@@ -93,6 +95,8 @@ export default memo(() => {
       <SubContainerOpacity />
       <BottomPlayerOpacity />
       <IsFontShadow />
+      <HideNavigationBar />
+      <FontSize />
     </Section>
   )
 })

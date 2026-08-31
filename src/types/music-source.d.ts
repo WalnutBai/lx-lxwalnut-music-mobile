@@ -10,7 +10,6 @@
  * 3. Do not rename existing methods — Strictly follow the "no rename" rule, all differing methods coexist as optional properties
  */
 declare namespace LX {
-
   // ============================================================
 
   type AnyMusicInfo = LX.Music.MusicInfoOnline
@@ -92,6 +91,24 @@ declare namespace LX {
     }>
     total?: number
     hasMore?: boolean
+    source: LX.OnlineSource
+  }
+  interface MvSearchResult {
+    list: Array<{
+      id: string | number
+      name: string
+      singer?: string
+      picUrl?: string
+      duration?: string | number
+      playCount?: number
+      source: LX.OnlineSource
+      vid?: string
+      videoId?: string
+      songId?: string
+      mixSongId?: string
+    }>
+    total?: number
+    allPage?: number
     source: LX.OnlineSource
   }
 
@@ -253,7 +270,12 @@ declare namespace LX {
     }>
 
     /** Get playlist list */
-    getList(sortId: string | number, tagId: string, page: number, retryNum?: number): Promise<{
+    getList(
+      sortId: string | number,
+      tagId: string,
+      page: number,
+      retryNum?: number
+    ): Promise<{
       list: SongListItem[]
       total?: number
       hasMore?: boolean
@@ -267,7 +289,12 @@ declare namespace LX {
     getDetailPageUrl(id: string | number): Promise<string> | string
 
     /** Search playlists */
-    search(text: string, page: number, limit?: number, retryNum?: number): Promise<{
+    search(
+      text: string,
+      page: number,
+      limit?: number,
+      retryNum?: number
+    ): Promise<{
       list: SongListItem[]
       total?: number
       hasMore?: boolean
@@ -282,7 +309,12 @@ declare namespace LX {
 
     // --- kg specific ---
     /** Get playlist list - legacy API (kg) */
-    getSongList?(sortId: string | number, tagId: string, page: number, retryNum?: number): Promise<any>
+    getSongList?(
+      sortId: string | number,
+      tagId: string,
+      page: number,
+      retryNum?: number
+    ): Promise<any>
     /** Get recommended playlists (kg) */
     getSongListRecommend?(retryNum?: number): Promise<any>
     /** Get user playlist detail by link (kg) */
@@ -312,25 +344,50 @@ declare namespace LX {
     /** Get daily recommended songs (wy) */
     getList?(cookie: string, retryNum?: number): Promise<DailyRecResult>
     /** Save stylized tag (wy) */
-    saveStylizedTag?(cookie: string, categoryId: string, tagIds: string, retryNum?: number): Promise<any>
+    saveStylizedTag?(
+      cookie: string,
+      categoryId: string,
+      tagIds: string,
+      retryNum?: number
+    ): Promise<any>
     /** Get stylized recommendations (wy) */
     getStylizedList?(cookie: string, retryNum?: number): Promise<any>
     /** Get recommended playlists (wy) */
     getRecPlaylists?(cookie: string, retryNum?: number): Promise<RecommendSonglistResult>
     /** Get similar songs (wy) */
-    getSimilarSongs?(songId: string | number, limit?: number, offset?: number, retryNum?: number): Promise<DailyRecResult>
+    getSimilarSongs?(
+      songId: string | number,
+      limit?: number,
+      offset?: number,
+      retryNum?: number
+    ): Promise<DailyRecResult>
     /** Get heartbeat mode list (wy) */
-    getHeartbeatModeList?(cookie: string, playlistId?: string, songId?: string, retryNum?: number): Promise<DailyRecResult>
+    getHeartbeatModeList?(
+      cookie: string,
+      playlistId?: string,
+      songId?: string,
+      retryNum?: number
+    ): Promise<DailyRecResult>
 
     // --- tx specific ---
     /** Guess you like recommendation (tx) */
     getGuessRecommend?(retryNum?: number): Promise<DailyRecResult>
     /** Get home feed (tx) */
-    getHomeFeed?(page?: number, direction?: number, sNum?: number, vCache?: any[], retryNum?: number): Promise<DailyRecResult>
+    getHomeFeed?(
+      page?: number,
+      direction?: number,
+      sNum?: number,
+      vCache?: any[],
+      retryNum?: number
+    ): Promise<DailyRecResult>
     /** Radar recommendation (tx) */
     getRadarRecommend?(page?: number, retryNum?: number): Promise<DailyRecResult>
     /** Recommended playlists (tx) */
-    getRecommendSonglist?(page?: number, num?: number, retryNum?: number): Promise<RecommendSonglistResult>
+    getRecommendSonglist?(
+      page?: number,
+      num?: number,
+      retryNum?: number
+    ): Promise<RecommendSonglistResult>
     /** Recommended new songs (tx) */
     getRecommendNewsong?(retryNum?: number): Promise<DailyRecResult>
     /** Similar songs (tx) */
@@ -376,7 +433,10 @@ declare namespace LX {
     ): Promise<ArtistAlbumsResult>
 
     /** Get similar artists */
-    getSimilar(id: string | number, retryNum?: number): Promise<ArtistDetail[] | { artists: ArtistDetail[] }>
+    getSimilar(
+      id: string | number,
+      retryNum?: number
+    ): Promise<ArtistDetail[] | { artists: ArtistDetail[] }>
 
     // --- tx specific ---
     /** Get artist description (tx) */
@@ -417,24 +477,19 @@ declare namespace LX {
    *   - kg: adapted via kg/utils/api.ts, method signatures include cookie
    */
   interface UserModule {
-
     /** Get user playlists */
     getUserPlaylists(
-      ...args: [uid?: string | number, cookie?: string, retryNum?: number] | [retryNum?: number] | [cookie?: string]
+      ...args:
+        | [uid?: string | number, cookie?: string, retryNum?: number]
+        | [retryNum?: number]
+        | [cookie?: string]
     ): Promise<UserPlaylistsResult>
 
     /** Create playlist */
-    createPlaylist?(
-      name: string,
-      privacyOrRetry?: number | string,
-      retryNum?: number
-    ): Promise<any>
+    createPlaylist?(name: string, privacyOrRetry?: number | string, retryNum?: number): Promise<any>
 
     /** Delete playlist */
-    deletePlaylist?(
-      id: string | number,
-      retryNum?: number
-    ): Promise<any>
+    deletePlaylist?(id: string | number, retryNum?: number): Promise<any>
 
     /** Add songs to playlist */
     addSongToPlaylist?(
@@ -469,29 +524,25 @@ declare namespace LX {
     ): Promise<{ list: AnyMusicInfo[]; total?: number }>
 
     /** Get playlist detail (tx) */
-    getPlaylistDetail?(
-      disstid: string | number,
-      retryNum?: number
-    ): Promise<SongListDetail>
+    getPlaylistDetail?(disstid: string | number, retryNum?: number): Promise<SongListDetail>
 
     /** Subscribe/unsubscribe playlist */
     subPlaylist?(id: string | number, isSub: boolean, retryNum?: number): Promise<any>
 
     /** Unsubscribe playlist */
     unsubscribePlaylist?(
-      ...args:
-        | [cookie: string, listid: string | number]
-        | [id: string | number, isSub: boolean]
+      ...args: [cookie: string, listid: string | number] | [id: string | number, isSub: boolean]
     ): Promise<any>
 
     /** Subscribe playlist (kg) */
-    subscribePlaylist?(
-      cookie: string,
-      playlistInfo: any
-    ): Promise<any>
+    subscribePlaylist?(cookie: string, playlistInfo: any): Promise<any>
 
     /** Get favorited playlists */
-    getFavPlaylists?(page?: number, pageSize?: number, retryNum?: number): Promise<{
+    getFavPlaylists?(
+      page?: number,
+      pageSize?: number,
+      retryNum?: number
+    ): Promise<{
       list: FavPlaylistItem[]
       total?: number
       hasMore?: boolean
@@ -518,7 +569,11 @@ declare namespace LX {
     ): Promise<AnyMusicInfo[]>
 
     /** Get favorited songs (tx) */
-    getFavSongs?(page?: number, pageSize?: number, retryNum?: number): Promise<{
+    getFavSongs?(
+      page?: number,
+      pageSize?: number,
+      retryNum?: number
+    ): Promise<{
       list: AnyMusicInfo[]
       total?: number
       hasMore?: boolean
@@ -549,10 +604,20 @@ declare namespace LX {
     followSinger?(id: string | number, isFollow: boolean, retryNum?: number): Promise<any>
 
     /** Song scrobble/play record (wy) */
-    scrobble?(songId: string | number, sourceId: string | number, duration: number, retryNum?: number): Promise<any>
+    scrobble?(
+      songId: string | number,
+      sourceId: string | number,
+      duration: number,
+      retryNum?: number
+    ): Promise<any>
 
     /** Update playlist info (wy) */
-    updatePlaylist?(id: string | number, name: string, desc: string, retryNum?: number): Promise<any>
+    updatePlaylist?(
+      id: string | number,
+      name: string,
+      desc: string,
+      retryNum?: number
+    ): Promise<any>
 
     /** Get user-created playlists (tx) */
     getCreatedPlaylists?(retryNum?: number): Promise<UserPlaylistsResult>
@@ -580,7 +645,11 @@ declare namespace LX {
     }>
 
     /** Get leaderboard songs */
-    getList(bangid: string | number, page?: number, retryNum?: number): Promise<LeaderboardListResult>
+    getList(
+      bangid: string | number,
+      page?: number,
+      retryNum?: number
+    ): Promise<LeaderboardListResult>
 
     /** Get leaderboard detail page URL */
     getDetailPageUrl?(id: string | number): string
@@ -589,7 +658,7 @@ declare namespace LX {
   /**
    * Search module
    *
-   * Unified methods: search, searchSinger, searchAlbum
+   * Unified methods: search, searchSinger, searchAlbum, searchMv
    * Platform differences:
    *   - wy: musicSearch is internal method (lowercase first letter), search is public method
    *   - tx: musicSearch is internal method, search is public method
@@ -597,13 +666,37 @@ declare namespace LX {
    */
   interface MusicSearchModule {
     /** Search songs */
-    search(str: string, page?: number, limit?: number, retryNum?: number, options?: Record<string, any>): Promise<MusicSearchResult>
+    search(
+      str: string,
+      page?: number,
+      limit?: number,
+      retryNum?: number,
+      options?: Record<string, unknown>
+    ): Promise<MusicSearchResult>
 
     /** Search artists */
-    searchSinger(str: string, page?: number, limit?: number, retryNum?: number): Promise<SingerSearchResult>
+    searchSinger(
+      str: string,
+      page?: number,
+      limit?: number,
+      retryNum?: number
+    ): Promise<SingerSearchResult>
 
     /** Search albums */
-    searchAlbum(str: string, page?: number, limit?: number, retryNum?: number): Promise<AlbumSearchResult>
+    searchAlbum(
+      str: string,
+      page?: number,
+      limit?: number,
+      retryNum?: number
+    ): Promise<AlbumSearchResult>
+
+    /** Search music videos */
+    searchMv?(
+      str: string,
+      page?: number,
+      limit?: number,
+      retryNum?: number
+    ): Promise<MvSearchResult>
   }
 
   /**
@@ -626,24 +719,21 @@ declare namespace LX {
    */
   interface CommentModule {
     /** Get comments */
-    getComment(
-      musicInfo: AnyMusicInfo,
-      page?: number,
-      limit?: number
-    ): Promise<CommentResult>
+    getComment(musicInfo: AnyMusicInfo, page?: number, limit?: number): Promise<CommentResult>
 
     /** Get hot comments */
-    getHotComment(
-      musicInfo: AnyMusicInfo,
-      page?: number,
-      limit?: number
-    ): Promise<CommentResult>
+    getHotComment(musicInfo: AnyMusicInfo, page?: number, limit?: number): Promise<CommentResult>
 
     // --- wy specific ---
     /** Send comment (wy) */
     sendComment?(songmid: string, content: string, retryNum?: number): Promise<any>
     /** Reply to comment (wy) */
-    replyComment?(songmid: string, content: string, commentId: string | number, retryNum?: number): Promise<any>
+    replyComment?(
+      songmid: string,
+      content: string,
+      commentId: string | number,
+      retryNum?: number
+    ): Promise<any>
     /** Delete comment (wy) */
     deleteComment?(songmid: string, commentId: string | number, retryNum?: number): Promise<any>
 

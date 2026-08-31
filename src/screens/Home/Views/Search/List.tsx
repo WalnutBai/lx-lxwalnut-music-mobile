@@ -5,11 +5,11 @@ import type { Source as SongListSource } from '@/store/search/songlist/state'
 import MusicList, { type MusicListType } from './MusicList'
 import BlankView, { type BlankViewType } from './BlankView'
 import SonglistList from './SonglistList'
-import SearchResultList from "@/screens/Home/Views/Search/SearchResultList.tsx";
+import SearchResultList from '@/screens/Home/Views/Search/SearchResultList.tsx'
 
 interface ListProps {
   onSearch: (keyword: string) => void
-  onOpenDetail: (item: any) => void;
+  onOpenDetail: (item: any) => void
 }
 export interface ListType {
   loadList: (
@@ -56,6 +56,8 @@ export default forwardRef<ListType, ListProps>(({ onSearch, onOpenDetail }, ref)
         return <SearchResultList ref={listRef} searchType="singer" source={currentSource} />
       case 'album':
         return <SearchResultList ref={listRef} searchType="album" source={currentSource} />
+      case 'mv':
+        return <SearchResultList ref={listRef} searchType="mv" source={currentSource} />
       case 'music':
       default:
         return <MusicList ref={listRef} />

@@ -157,15 +157,12 @@ const MenuItem = ({
   }
 
   const brandColor = getBrandColor()
-  const iconColor = activeId === id
-    ? brandColor || theme['c-primary-font-active']
-    : brandColor || fontColor
+  const iconColor =
+    activeId === id ? brandColor || theme['c-primary-font-active'] : brandColor || fontColor
 
   return activeId == id ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
-      <View style={styles.iconContent}>
-        {renderIcon(icon, 20, iconColor)}
-      </View>
+      <View style={styles.iconContent}>{renderIcon(icon, 20, iconColor)}</View>
       {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
     </View>
   ) : (
@@ -175,9 +172,7 @@ const MenuItem = ({
         onPress(id)
       }}
     >
-      <View style={styles.iconContent}>
-        {renderIcon(icon, 20, iconColor)}
-      </View>
+      <View style={styles.iconContent}>{renderIcon(icon, 20, iconColor)}</View>
       {/* <Text style={styles.text} size={14}>{t(id)}</Text> */}
     </TouchableOpacity>
   )
@@ -191,17 +186,17 @@ export default memo(() => {
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
   const showExitBtn = useSettingValue('common.showExitBtn')
-  const navStatus = useSettingValue('common.navStatus');
-  const navOrder = useSettingValue('common.navOrder');
-  const navGroupEnabled = useSettingValue('common.navGroupEnabled');
-  const navFlatOrder = useSettingValue('common.navFlatOrder');
-  const isDynamicBg = useSettingValue('theme.dynamicBg');
-  const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg');
-  const dynamicPic = useBgPic();
-  const customBgPicPath = useSettingValue('theme.customBgPicPath');
-  const pic = customBgPicPath || dynamicPic;
-  const blur = useSettingValue('theme.blur');
-  const picOpacity = useSettingValue('theme.picOpacity');
+  const navStatus = useSettingValue('common.navStatus')
+  const navOrder = useSettingValue('common.navOrder')
+  const navGroupEnabled = useSettingValue('common.navGroupEnabled')
+  const navFlatOrder = useSettingValue('common.navFlatOrder')
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const isSidebarDynamicBg = useSettingValue('theme.sidebarDynamicBg')
+  const dynamicPic = useBgPic()
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const pic = customBgPicPath || dynamicPic
+  const blur = useSettingValue('theme.blur')
+  const picOpacity = useSettingValue('theme.picOpacity')
 
   // 自定义主题：把主题背景图（bg-image 竖横屏互备）应用到侧边栏；
   // 预设主题：保持原有动态封面背景逻辑（dynamicBg + sidebarDynamicBg）
@@ -209,12 +204,16 @@ export default memo(() => {
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isCustomTheme
-    ? (isLandscape ? (themeLandscapeBg || themePortraitBg) : (themePortraitBg || themeLandscapeBg))
+    ? isLandscape
+      ? themeLandscapeBg || themePortraitBg
+      : themePortraitBg || themeLandscapeBg
     : undefined
   const hasThemeBg = isCustomTheme && !!themeBg
   const sidebarBgSource = hasThemeBg
     ? { uri: themeBg as string, headers: defaultHeaders }
-    : (pic ? { uri: pic, headers: defaultHeaders } : undefined)
+    : pic
+      ? { uri: pic, headers: defaultHeaders }
+      : undefined
   const showSidebarBg = hasThemeBg || (isDynamicBg && isSidebarDynamicBg && pic)
   const fontColor = useSidebarFontColor()
 
@@ -240,9 +239,9 @@ export default memo(() => {
   }
 
   const handleMusicRecognitionPress = () => {
-    global.app_event.changeMenuVisible(false);
-    startMusicRecognition();
-  };
+    global.app_event.changeMenuVisible(false)
+    startMusicRecognition()
+  }
 
   const handleExitPress = () => {
     void confirmDialog({
@@ -252,36 +251,70 @@ export default memo(() => {
       if (!isExit) return
       exitApp('Exit Btn')
     })
-  };
+  }
   const handleWebVisualizerPress = () => {
-    global.app_event.changeMenuVisible(false);
-    navigations.pushVisualizerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
-  };
+    global.app_event.changeMenuVisible(false)
+    navigations.pushVisualizerScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!
+    )
+  }
   const handleHistoryPress = () => {
-    global.app_event.changeMenuVisible(false);
-    navigations.pushPlayStatsScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!);
-  };
+    global.app_event.changeMenuVisible(false)
+    navigations.pushPlayStatsScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!
+    )
+  }
+  const handleDownloadPress = () => {
+    global.app_event.changeMenuVisible(false)
+    navigations.pushDownloadManagerScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!
+    )
+  }
 
   const filteredNavMenus = useMemo(() => {
     // 与竖屏侧边栏（DrawerNav）保持一致：分组关闭时使用 navFlatOrder，分组开启时使用 navOrder。
     // 修复：此前横屏永远读 navOrder，竖屏分组关闭时读 navFlatOrder，导致横竖屏侧边栏排序不一致。
-    const order = navGroupEnabled ? navOrder : (navFlatOrder && navFlatOrder.length > 0 ? navFlatOrder : navOrder);
-    if (!order) return NAV_MENUS.filter(
-      menu => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(menu.id) && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
-    );
+    const order = navGroupEnabled
+      ? navOrder
+      : navFlatOrder && navFlatOrder.length > 0
+        ? navFlatOrder
+        : navOrder
+    if (!order)
+      return NAV_MENUS.filter(
+        (menu) =>
+          !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(
+            menu.id
+          ) &&
+          (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      )
 
     return order
-      .filter(id => !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(id))
-      .map(id => NAV_MENUS.find(menu => menu.id === id))
-      .filter((menu): menu is typeof NAV_MENUS[number] => menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true)));
-  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled]);
+      .filter(
+        (id) =>
+          !['nav_play_history', 'nav_daily_rec', 'nav_tx_daily_rec', 'nav_kg_daily_rec'].includes(
+            id
+          )
+      )
+      .map((id) => NAV_MENUS.find((menu) => menu.id === id))
+      .filter(
+        (menu): menu is (typeof NAV_MENUS)[number] =>
+          menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
+      )
+  }, [navStatus, navOrder, navFlatOrder, navGroupEnabled])
 
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
 
   return (
-    <View style={{ ...styles.container, marginLeft: cutoutLeft, borderRightColor: theme['c-border-background'], backgroundColor: showSidebarBg ? 'transparent' : undefined }}>
+    <View
+      style={{
+        ...styles.container,
+        marginLeft: cutoutLeft,
+        borderRightColor: theme['c-border-background'],
+        backgroundColor: showSidebarBg ? 'transparent' : undefined,
+      }}
+    >
       {showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{
@@ -310,34 +343,34 @@ export default memo(() => {
           {filteredNavMenus.map((menu) => (
             <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
           ))}
-          {!navGroupEnabled ? <>
-            <View style={styles.divider} />
-            <TouchableOpacity style={styles.menuItem} onPress={handleWebVisualizerPress}>
+          <View style={styles.divider} />
+          {showExitBtn ? (
+            <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
               <View style={styles.iconContent}>
-                <SvgIcon name="web-visualizer" size={22} color={fontColor} />
+                <Icon name="exit2" size={22} color={fontColor} />
               </View>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
-              <View style={styles.iconContent}>
-                <SvgIcon name="music-recognition" size={22} color={fontColor} />
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.menuItem} onPress={handleHistoryPress}>
-              <View style={styles.iconContent}>
-                <Icon name="music_time" size={22} color={fontColor} />
-              </View>
-            </TouchableOpacity>
-            {showExitBtn ? (
-              <>
-                <View style={styles.divider} />
-                <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
-                  <View style={styles.iconContent}>
-                    <Icon name="exit2" size={22} color={fontColor} />
-                  </View>
-                </TouchableOpacity>
-              </>
-            ) : null}
-          </> : null}
+          ) : null}
+          <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
+            <View style={styles.iconContent}>
+              <SvgIcon name="music-recognition" size={22} color={fontColor} />
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuItem} onPress={handleWebVisualizerPress}>
+            <View style={styles.iconContent}>
+              <SvgIcon name="web-visualizer" size={22} color={fontColor} />
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuItem} onPress={handleHistoryPress}>
+            <View style={styles.iconContent}>
+              <Icon name="music_time" size={22} color={fontColor} />
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuItem} onPress={handleDownloadPress}>
+            <View style={styles.iconContent}>
+              <Icon name="download-2" size={22} color={fontColor} />
+            </View>
+          </TouchableOpacity>
         </View>
       </ScrollView>
       {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}

@@ -12,8 +12,9 @@ import {useI18n} from "@/lang";
 import {BackHandler} from "react-native";
 import {toast} from "@/utils/tools.ts";
 import commonState from '@/store/common/state'
-import {useBackHandler} from "@/utils/hooks/useBackHandler.ts";
-import {getMylistBackHandler} from "@/utils/mylistBackState";
+import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
+import { getMylistBackHandler } from '@/utils/mylistBackState'
+import { setSettingDetailTitle, requestSettingDetailBack } from '@/core/common'
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from "@/components/WebLoginManager.tsx";
 import QQWebLoginManager from "@/components/QQWebLoginManager.tsx";
@@ -49,6 +50,10 @@ export default ({ componentId }: Props) => {
   }, [componentId])
   useBackHandler(
     useCallback(() => {
+      if (commonState.navActiveId === 'nav_setting' && (commonState.settingDetailTitle || global.lx.settingDetailActive)) {
+        requestSettingDetailBack()
+        return true
+      }
       const mylistBack = getMylistBackHandler()
       if (commonState.componentIds.length > 1) {
         return false

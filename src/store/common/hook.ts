@@ -106,6 +106,17 @@ export const usePlaylistTitle = () => {
 
   return value
 }
+export const useSettingDetailTitle = () => {
+  const [value, update] = useState(global.lx.settingDetailTitle ?? state.settingDetailTitle)
+
+  useEffect(() => {
+    const handleUpdate = (title: string | null) => update(title)
+    global.state_event.on('settingDetailTitleUpdated', handleUpdate)
+    return () => global.state_event.off('settingDetailTitleUpdated', handleUpdate)
+  }, [])
+
+  return value
+}
 
 export const useBgPic = () => {
   const [value, update] = useState(state.bgPic)

@@ -67,11 +67,16 @@ export default {
         responseKeys: body ? Object.keys(body) : [],
         reqCode: body?.req?.code,
         bodyCode: body?.code,
-        hasData: !!(body?.req?.data),
+        hasData: !!body?.req?.data,
         dataKeys: body?.req?.data ? Object.keys(body.req.data) : [],
       })
-      
-      if (!body || !body.req || body.code != this.successCode || body.req.code != this.successCode) {
+
+      if (
+        !body ||
+        !body.req ||
+        body.code != this.successCode ||
+        body.req.code != this.successCode
+      ) {
         txLog.warn('=== musicSearch 请求失败，准备重试 ===', {
           query: str,
           page,
@@ -158,8 +163,13 @@ export default {
       }
       list.push({
         id: String(item.id),
-        singer: formatSingerName(item.singer?.map(s => ({ ...s, name: stripHtml(s.name) })), 'name'),
-        artists: item.singer?.map(s => ({ id: s.id || s.mid, mid: s.mid, name: stripHtml(s.name) })) || [],
+        singer: formatSingerName(
+          item.singer?.map((s) => ({ ...s, name: stripHtml(s.name) })),
+          'name'
+        ),
+        artists:
+          item.singer?.map((s) => ({ id: s.id || s.mid, mid: s.mid, name: stripHtml(s.name) })) ||
+          [],
         name: stripHtml(item.title),
         albumName,
         albumId,
@@ -232,53 +242,57 @@ export default {
       retryNum,
       timestamp: new Date().toISOString(),
     })
-    return this.musicSearch(str, page, limit, 1).then(({ body, meta }) => {
-      txLog.info('=== searchSinger 返回 ===', {
-        query: str,
-        page,
-        bodyKeys: body ? Object.keys(body) : [],
-        itemSingerLength: body.item_singer?.length || 0,
-        singerLength: body.singer?.length || 0,
-        meta,
+    return this.musicSearch(str, page, limit, 1)
+      .then(({ body, meta }) => {
+        txLog.info('=== searchSinger 返回 ===', {
+          query: str,
+          page,
+          bodyKeys: body ? Object.keys(body) : [],
+          itemSingerLength: body.item_singer?.length || 0,
+          singerLength: body.singer?.length || 0,
+          meta,
+        })
+        const singerData = body.item_singer || body.singer || []
+        txLog.info('=== searchSinger 使用的数据来源 ===', {
+          source: body.item_singer ? 'item_singer' : body.singer ? 'singer' : 'empty',
+          dataLength: singerData.length,
+        })
+        const list = this.handleSingerResult(singerData)
+        txLog.info('=== searchSinger 处理完成 ===', {
+          query: str,
+          originalCount: body.item_singer?.length || 0,
+          processedCount: list.length,
+          firstItem: list[0]
+            ? {
+                id: list[0].id,
+                mid: list[0].mid,
+                name: list[0].name,
+                albumSize: list[0].albumSize,
+                songNum: list[0].songNum,
+                source: list[0].source,
+              }
+            : null,
+          total: meta.estimate_sum || 0,
+          allPage: Math.ceil((meta.estimate_sum || 0) / limit),
+        })
+        return {
+          list,
+          total: meta.estimate_sum || 0,
+          allPage: Math.ceil((meta.estimate_sum || 0) / limit),
+          limit,
+          source: 'tx',
+        }
       })
-      const singerData = body.item_singer || body.singer || []
-      txLog.info('=== searchSinger 使用的数据来源 ===', {
-        source: body.item_singer ? 'item_singer' : (body.singer ? 'singer' : 'empty'),
-        dataLength: singerData.length,
+      .catch((err) => {
+        txLog.error('=== searchSinger 出错 ===', {
+          query: str,
+          page,
+          error: err.message,
+          stack: err.stack,
+          retryNum,
+        })
+        return this.searchSinger(str, page, limit, retryNum)
       })
-      const list = this.handleSingerResult(singerData)
-      txLog.info('=== searchSinger 处理完成 ===', {
-        query: str,
-        originalCount: body.item_singer?.length || 0,
-        processedCount: list.length,
-        firstItem: list[0] ? { 
-          id: list[0].id,
-          mid: list[0].mid,
-          name: list[0].name,
-          albumSize: list[0].albumSize,
-          songNum: list[0].songNum,
-          source: list[0].source,
-        } : null,
-        total: meta.estimate_sum || 0,
-        allPage: Math.ceil((meta.estimate_sum || 0) / limit),
-      })
-      return {
-        list,
-        total: meta.estimate_sum || 0,
-        allPage: Math.ceil((meta.estimate_sum || 0) / limit),
-        limit,
-        source: 'tx',
-      }
-    }).catch(err => {
-      txLog.error('=== searchSinger 出错 ===', {
-        query: str,
-        page,
-        error: err.message,
-        stack: err.stack,
-        retryNum,
-      })
-      return this.searchSinger(str, page, limit, retryNum)
-    })
   },
 
   async searchAlbum(str, page = 1, limit = 20, retryNum = 0) {
@@ -304,26 +318,30 @@ export default {
         query: str,
         originalCount: body.item_album?.length || 0,
         processedCount: list.length,
-        firstItem: list[0] ? {
-          id: list[0].id,
-          mid: list[0].mid,
-          name: list[0].name,
-          artistName: list[0].artistName,
-          artistId: list[0].artistId,
-          size: list[0].size,
-          publishTime: list[0].publishTime,
-          source: list[0].source,
-        } : null,
+        firstItem: list[0]
+          ? {
+              id: list[0].id,
+              mid: list[0].mid,
+              name: list[0].name,
+              artistName: list[0].artistName,
+              artistId: list[0].artistId,
+              size: list[0].size,
+              publishTime: list[0].publishTime,
+              source: list[0].source,
+            }
+          : null,
         total: meta.estimate_sum || 0,
       })
 
       if (list.length > 0) {
-        const missingSizeAlbums = list.filter(a => !a.size)
+        const missingSizeAlbums = list.filter((a) => !a.size)
         if (missingSizeAlbums.length > 0) {
           const sizeResults = await Promise.all(
-            missingSizeAlbums.map(item => this.getAlbumSongCount(item.mid).catch(() => 0))
+            missingSizeAlbums.map((item) => this.getAlbumSongCount(item.mid).catch(() => 0))
           )
-          missingSizeAlbums.forEach((item, i) => { if (sizeResults[i]) item.size = sizeResults[i] })
+          missingSizeAlbums.forEach((item, i) => {
+            if (sizeResults[i]) item.size = sizeResults[i]
+          })
         }
         txLog.info('=== searchAlbum 获取成功 ===', {
           query: str,
@@ -368,41 +386,46 @@ export default {
         },
       },
     })
-    return request.then(({ body }) => {
-      const bodyCode = body?.code
-      const reqCode = body?.req?.code
-      
-      if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-        txLog.warn('=== getAlbumSongCount 获取失败 ===', {
+    return request
+      .then(({ body }) => {
+        const bodyCode = body?.code
+        const reqCode = body?.req?.code
+
+        if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
+          txLog.warn('=== getAlbumSongCount 获取失败 ===', {
+            albumMid,
+            bodyCode,
+            reqCode,
+            retryNum: retryNum + 1,
+          })
+
+          if (reqCode === 104400 || reqCode === 500003) {
+            txLog.warn('=== getAlbumSongCount 需要登录或参数错误，跳过重试 ===', {
+              albumMid,
+              reqCode,
+            })
+            return 0
+          }
+
+          return this.getAlbumSongCount(albumMid, ++retryNum)
+        }
+        const totalNum = body.req.data?.totalNum || body.req.data?.total_num || 0
+        txLog.info('=== getAlbumSongCount 获取成功 ===', {
           albumMid,
-          bodyCode,
-          reqCode,
+          totalNum,
+          dataKeys: body.req.data ? Object.keys(body.req.data) : [],
+        })
+        return totalNum
+      })
+      .catch((err) => {
+        txLog.error('=== getAlbumSongCount 出错 ===', {
+          albumMid,
+          error: err.message,
+          stack: err.stack,
           retryNum: retryNum + 1,
         })
-        
-        if (reqCode === 104400 || reqCode === 500003) {
-          txLog.warn('=== getAlbumSongCount 需要登录或参数错误，跳过重试 ===', { albumMid, reqCode })
-          return 0
-        }
-        
         return this.getAlbumSongCount(albumMid, ++retryNum)
-      }
-      const totalNum = body.req.data?.totalNum || body.req.data?.total_num || 0
-      txLog.info('=== getAlbumSongCount 获取成功 ===', {
-        albumMid,
-        totalNum,
-        dataKeys: body.req.data ? Object.keys(body.req.data) : [],
       })
-      return totalNum
-    }).catch(err => {
-      txLog.error('=== getAlbumSongCount 出错 ===', {
-        albumMid,
-        error: err.message,
-        stack: err.stack,
-        retryNum: retryNum + 1,
-      })
-      return this.getAlbumSongCount(albumMid, ++retryNum)
-    })
   },
 
   handleSingerResult(rawList) {
@@ -412,26 +435,28 @@ export default {
     }
     txLog.info('=== handleSingerResult 开始 ===', {
       rawListLength: rawList.length,
-      firstItem: rawList[0] ? {
-        id: rawList[0].id,
-        mid: rawList[0].mid,
-        name: rawList[0].name,
-        singer_name: rawList[0].singer_name,
-        singerPic: rawList[0].singerPic,
-        albumNum: rawList[0].albumNum,
-        songNum: rawList[0].songNum,
-        allKeys: Object.keys(rawList[0]),
-      } : null,
+      firstItem: rawList[0]
+        ? {
+            id: rawList[0].id,
+            mid: rawList[0].mid,
+            name: rawList[0].name,
+            singer_name: rawList[0].singer_name,
+            singerPic: rawList[0].singerPic,
+            albumNum: rawList[0].albumNum,
+            songNum: rawList[0].songNum,
+            allKeys: Object.keys(rawList[0]),
+          }
+        : null,
     })
     const extractMidFromPicUrl = (picUrl) => {
       if (!picUrl) return ''
       const match = picUrl.match(/M000([A-Za-z0-9]+)/)
       return match ? match[1] : ''
     }
-    
-    const result = rawList.map(item => {
+
+    const result = rawList.map((item) => {
       const mid = item.mid || extractMidFromPicUrl(item.singerPic) || String(item.id || '')
-      const picUrl = item.singerPic 
+      const picUrl = item.singerPic
         ? item.singerPic.replace(/R\d+x\d+M000/, 'R500x500M000').replace(/_\d+\.jpg$/, '_1.jpg')
         : ''
       return {
@@ -460,18 +485,20 @@ export default {
     }
     txLog.info('=== handleAlbumResult 开始 ===', {
       rawListLength: rawList.length,
-      firstItem: rawList[0] ? {
-        id: rawList[0].id,
-        mid: rawList[0].mid,
-        name: rawList[0].name,
-        pic: rawList[0].pic,
-        singer_list: rawList[0].singer_list,
-        time_public: rawList[0].time_public,
-        song_num: rawList[0].song_num,
-        allKeys: Object.keys(rawList[0]),
-      } : null,
+      firstItem: rawList[0]
+        ? {
+            id: rawList[0].id,
+            mid: rawList[0].mid,
+            name: rawList[0].name,
+            pic: rawList[0].pic,
+            singer_list: rawList[0].singer_list,
+            time_public: rawList[0].time_public,
+            song_num: rawList[0].song_num,
+            allKeys: Object.keys(rawList[0]),
+          }
+        : null,
     })
-    const result = rawList.map(item => {
+    const result = rawList.map((item) => {
       const mid = item.mid || item.albummid || ''
       const cleanName = stripHtml(item.name)
       return {
@@ -481,7 +508,14 @@ export default {
         picUrl: item.pic || '',
         artistName: item.singer_list?.[0]?.name || '',
         artistId: item.singer_list?.[0]?.id || 0,
-        size: item.song_num || item.songNum || item.total_num || item.totalNum || item.total || item.num || 0,
+        size:
+          item.song_num ||
+          item.songNum ||
+          item.total_num ||
+          item.totalNum ||
+          item.total ||
+          item.num ||
+          0,
         publishTime: item.time_public || '',
         source: 'tx',
       }
@@ -492,5 +526,37 @@ export default {
       firstProcessedItem: result[0] || null,
     })
     return result
+  },
+  async searchMv(str, page = 1, limit = 20, retryNum = 0) {
+    if (++retryNum > 3) return Promise.reject(new Error('try max num'))
+    try {
+      const { body, meta } = await this.musicSearch(str, page, limit, 4)
+      const rawList = body?.item_mv || body?.mv || []
+      const list = rawList.map((item) => {
+        const picUrl = item.pic || item.picurl || item.cover_pic || item.cover || ''
+        return {
+          id: String(item.vid || item.mv_id || item.id || ''),
+          name: stripHtml(item.name || item.title || item.mv_name || item.mvname || ''),
+          singer: stripHtml(
+            formatSingerName(
+              item.singer ||
+                item.singers ||
+                item.singer_list ||
+                (item.singername ? [{ name: item.singername }] : []),
+              'name'
+            )
+          ),
+          picUrl: picUrl.replace(/^http:/, 'https:'),
+          duration: item.duration || item.interval || '',
+          playCount: item.playcnt || item.play_count || 0,
+          source: 'tx',
+          vid: String(item.vid || item.mv_id || item.id || ''),
+        }
+      })
+      const total = meta?.estimate_sum || body?.mv_num || list.length
+      return { list, total, allPage: Math.ceil(total / limit), limit, source: 'tx' }
+    } catch (error) {
+      return this.searchMv(str, page, limit, retryNum)
+    }
   },
 }

@@ -47,5 +47,12 @@ export default {
   setPlaylistTitle(title: string | null) {
     state.playlistTitle = title
     global.state_event.playlistTitleUpdated(title)
-  }
+  },
+  setSettingDetailTitle(title: string | null) {
+    state.settingDetailTitle = title
+    global.lx.settingDetailTitle = title
+    global.lx.settingDetailActive = Boolean(title)
+    global.state_event.settingDetailTitleUpdated(title)
+  },
+  
 }

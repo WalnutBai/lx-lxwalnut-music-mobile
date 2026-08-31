@@ -4,6 +4,7 @@ import { formatSingerName } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import artist from './artist'
 import albumApi from './album'
+import { buildHeaders, getDeviceInfo, signAndroidParams } from './utils/shared'
 
 export default {
   limit: 30,
@@ -127,11 +128,16 @@ export default {
       }
 
       const idsToFetch = [...singerIds].slice(0, limit)
-      const detailPromises = idsToFetch.map(id => artist.getDetail(id).then(r => r.artist).catch(() => null))
+      const detailPromises = idsToFetch.map((id) =>
+        artist
+          .getDetail(id)
+          .then((r) => r.artist)
+          .catch(() => null)
+      )
       const results = await Promise.all(detailPromises)
 
-      const list = results.filter(item => item !== null && item.name)
-      
+      const list = results.filter((item) => item !== null && item.name)
+
       return { list }
     } catch (err) {
       console.error('[KuGou] searchSinger error:', err)
@@ -152,8 +158,14 @@ export default {
       for (const item of body.data.lists) {
         const id = String(item.AlbumID || item.albumid || '')
         if (!id || id === '0' || albumMap.has(id)) continue
-        
-        const img = (item.Image || item.img || item.AlbumImage || item.album_sizable_cover || '').replace('{size}', '480')
+
+        const img = (
+          item.Image ||
+          item.img ||
+          item.AlbumImage ||
+          item.album_sizable_cover ||
+          ''
+        ).replace('{size}', '480')
         albumMap.set(id, {
           id,
           name: item.AlbumName || item.albumname || item.album_name || '',
@@ -165,12 +177,17 @@ export default {
           source: 'kg',
         })
       }
-      const albums = [...albumMap.values()].filter(item => item.name)
+      const albums = [...albumMap.values()].filter((item) => item.name)
 
       const albumsToFetch = albums.slice(0, 30)
-      const detailPromises = albumsToFetch.map(a => albumApi.getAlbumDetail(a.id, 1, 1).then(r => ({ id: a.id, size: r.total })).catch(() => null))
+      const detailPromises = albumsToFetch.map((a) =>
+        albumApi
+          .getAlbumDetail(a.id, 1, 1)
+          .then((r) => ({ id: a.id, size: r.total }))
+          .catch(() => null)
+      )
       const details = await Promise.all(detailPromises)
-      
+
       const detailMap = new Map()
       for (const detail of details) {
         if (detail) detailMap.set(detail.id, detail.size)
@@ -180,7 +197,7 @@ export default {
           album.size = detailMap.get(album.id)
         }
       }
-      
+
       return {
         list: albums,
         total: body.data.total || albums.length,
@@ -190,5 +207,58 @@ export default {
       console.error('[KuGou] searchAlbum error:', err)
       return { list: [], total: 0, allPage: 0 }
     }
+  },
+  async searchMv(keyword, page = 1, limit = 20) {
+    const device = getDeviceInfo()
+    const clienttime = Math.floor(Date.now() / 1000)
+    const params = {
+      dfid: device.dfid || '-',
+      mid: device.mid || '-',
+      uuid: '-',
+      appid: '1005',
+      clientver: '20489',
+      clienttime,
+      keywords: keyword,
+      page,
+      pagesize: limit,
+      platform: 'AndroidFilter',
+    }
+    const request = httpFetch('https://complexsearch.kugou.com/v1/search/mv', {
+      method: 'GET',
+      headers: {
+        ...buildHeaders(),
+        'x-router': 'complexsearch.kugou.com',
+        dfid: params.dfid,
+        mid: params.mid,
+        clienttime: String(clienttime),
+        Cookie: `mid=${params.mid}`,
+      },
+      params: { ...params, signature: signAndroidParams(params) },
+    })
+    const { body } = await request.promise
+    if (!body || body.error_code !== 0) throw new Error('酷狗 MV 搜索失败')
+    const rawList = body.data?.lists || []
+    const list = rawList.map((item) => {
+      const rawPic = item.Pic || item.pic || item.imgurl || item.picurl || item.cover || ''
+      const picUrl = !rawPic
+        ? ''
+        : /^https?:/.test(rawPic)
+          ? rawPic.replace('{size}', '400').replace(/^http:/, 'https:')
+          : `https://imge.kugou.com/mvhdpic/400/${rawPic}`
+      return {
+        id: String(item.MvID || item.videoid || item.video_id || item.id || item.MvHash || ''),
+        name: item.MvName || item.mv_name || item.mvname || item.name || item.FileName || '未知 MV',
+        singer: item.SingerName || item.singername || item.singer_name || item.singer || '',
+        picUrl,
+        duration: item.Duration || item.duration || '',
+        playCount: item.MvHot || item.play_times || item.playCount || 0,
+        source: 'kg',
+        videoId: String(item.MvID || item.videoid || item.video_id || ''),
+        songId: String(item.AudioID || item.album_audio_id || item.audio_id || item.songid || ''),
+        mixSongId: String(item.MixSongID || item.mixsongid || item.album_audio_id || ''),
+      }
+    })
+    const total = body.data?.total || list.length
+    return { list, total, allPage: Math.ceil(total / limit), limit, source: 'kg' }
   },
 }

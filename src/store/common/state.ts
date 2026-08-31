@@ -9,6 +9,7 @@ export interface InitState {
   sourceNames: Record<LX.OnlineSource | 'all', string>
   bgPic: string | null
   playlistTitle: string | null
+  settingDetailTitle: string | null
 }
 
 const initData = {}
@@ -22,6 +23,7 @@ const state: InitState = {
   sourceNames: initData as InitState['sourceNames'],
   bgPic: null,
   playlistTitle: null,
+  settingDetailTitle: null,
 }
 
 export default state

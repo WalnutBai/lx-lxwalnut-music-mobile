@@ -91,3 +91,10 @@ export const setBgPic = (pic: string | null) => {
 export const setPlaylistTitle = (title: string | null) => {
   commonActions.setPlaylistTitle(title)
 }
+export const setSettingDetailTitle = (title: string | null) => {
+  commonActions.setSettingDetailTitle(title)
+}
+export const requestSettingDetailBack = () => {
+  if (global.lx.settingDetailBackHandler?.()) return
+  global.state_event.settingDetailBackRequested()
+}

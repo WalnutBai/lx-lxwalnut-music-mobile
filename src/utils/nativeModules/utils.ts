@@ -150,3 +150,6 @@ export const adjustSystemMediaVolume = (direction: 'up' | 'down'): Promise<void>
 
 export const setScreenOrientation = (orientation: 'landscape' | 'portrait' | 'auto'): void =>
   UtilsModule.setScreenOrientation(orientation)
+export const setSystemBarsHidden = (hidden: boolean): void => {
+  UtilsModule.setSystemBarsHidden(hidden)
+}

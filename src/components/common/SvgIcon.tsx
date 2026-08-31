@@ -142,6 +142,14 @@ const FolderIcon = ({ size, color }: { size: number; color: string }) => (
 )
 
 
+const PlatformSwitchIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 8h13m-3-3 3 3-3 3" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <Path d="M20 16H7m3-3-3 3 3 3" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+)
+
+
 const ExpandIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 1048 1024" fill="none">
     <Path
@@ -237,6 +245,8 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <ExpandIcon size={finalSize} color={color} />
       case 'collapse':
         return <CollapseIcon size={finalSize} color={color} />
+      case 'platform-switch':
+        return <PlatformSwitchIcon size={finalSize} color={color} />
       case 'lyric':
         return <LyricIcon size={finalSize} color={color} />
       case 'music-recognition':

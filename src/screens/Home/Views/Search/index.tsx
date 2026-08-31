@@ -8,18 +8,18 @@ import searchMusicState from '@/store/search/music/state'
 import searchSonglistState, { type ListInfoItem } from '@/store/search/songlist/state'
 import { getSearchSetting, saveSearchSetting } from '@/utils/data'
 import { consumePendingAction } from '@/core/pendingAction'
-import {createStyle, toast} from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/search'
 import SonglistDetail from '../../../SonglistDetail'
-import {COMPONENT_IDS} from "@/config/constant.ts"
+import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
 
 interface SearchInfo {
   temp_source: LX.OnlineSource
   source: LX.OnlineSource | 'all'
-  searchType: 'music' | 'songlist' | 'singer' | 'album'
+  searchType: 'music' | 'songlist' | 'singer' | 'album' | 'mv'
 }
 
 export default () => {
@@ -35,12 +35,12 @@ export default () => {
 
   const enabledSources = useSettingValue('search.enabledSources')
   const filteredMusicSources = useMemo(
-    () => searchMusicState.sources.filter(s => enabledSources[s] !== false),
-    [enabledSources],
+    () => searchMusicState.sources.filter((s) => enabledSources[s] !== false),
+    [enabledSources]
   )
   const filteredSonglistSources = useMemo(
-    () => searchSonglistState.sources.filter(s => enabledSources[s] !== false),
-    [enabledSources],
+    () => searchSonglistState.sources.filter((s) => enabledSources[s] !== false),
+    [enabledSources]
   )
 
   const filteredMusicSourcesRef = useRef(filteredMusicSources)
@@ -49,7 +49,10 @@ export default () => {
   filteredSonglistSourcesRef.current = filteredSonglistSources
 
   useEffect(() => {
-    const sources = searchInfo.current.searchType === 'songlist' ? filteredSonglistSourcesRef.current : filteredMusicSourcesRef.current
+    const sources =
+      searchInfo.current.searchType === 'songlist'
+        ? filteredSonglistSourcesRef.current
+        : filteredMusicSourcesRef.current
     if (sources.length > 0 && searchInfo.current.source) {
       headerBarRef.current?.setSourceList(sources, searchInfo.current.source)
     }
@@ -84,7 +87,7 @@ export default () => {
         listRef.current?.loadList(
           searchState.searchText,
           searchInfo.current.source,
-          searchInfo.current.searchType,
+          searchInfo.current.searchType
         )
       }
     }
@@ -110,6 +113,7 @@ export default () => {
         case 'music':
         case 'singer':
         case 'album':
+        case 'mv':
           headerBarRef.current?.setSourceList(filteredMusicSources, info.source)
           break
         case 'songlist':
@@ -120,7 +124,7 @@ export default () => {
       listRef.current?.loadList(
         searchState.searchText,
         searchInfo.current.source,
-        searchInfo.current.searchType,
+        searchInfo.current.searchType
       )
     })
 
@@ -146,6 +150,7 @@ export default () => {
           case 'music':
           case 'singer':
           case 'album':
+          case 'mv':
             headerBarRef.current?.setSourceList(filteredMusicSources, searchInfo.current.source)
             break
           case 'songlist':
@@ -154,11 +159,7 @@ export default () => {
         }
       }
       if (keyword) {
-        listRef.current?.loadList(
-          keyword,
-          searchInfo.current.source,
-          searchInfo.current.searchType,
-        )
+        listRef.current?.loadList(keyword, searchInfo.current.source, searchInfo.current.searchType)
       }
       setTimeout(() => headerBarRef.current?.focus(), 300)
     }
@@ -177,7 +178,10 @@ export default () => {
         searchInfo.current.source = info.source
         searchInfo.current.searchType = info.type
         headerBarRef.current?.setText(searchState.searchText)
-        const sources = info.type === 'songlist' ? filteredSonglistSourcesRef.current : filteredMusicSourcesRef.current
+        const sources =
+          info.type === 'songlist'
+            ? filteredSonglistSourcesRef.current
+            : filteredMusicSourcesRef.current
         headerBarRef.current?.setSourceList(sources, info.source)
         if (searchState.searchText) {
           listRef.current?.loadList(searchState.searchText, info.source, info.type)
@@ -239,7 +243,7 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      { !selectedList && (
+      {!selectedList && (
         <HeaderBar
           key={headerKey}
           ref={headerBarRef}
@@ -251,23 +255,22 @@ export default () => {
         />
       )}
       <View style={styles.content} onLayout={handleLayout}>
-        { selectedList
-          ? <SonglistDetail
-            componentId={commonState.componentIds.find(c => c.name === COMPONENT_IDS.home)?.id}
-            info={selectedList} onBack={() => setSelectedList(null)}
+        {selectedList ? (
+          <SonglistDetail
+            componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
+            info={selectedList}
+            onBack={() => setSelectedList(null)}
           />
-          : (
-            <>
-              <TipList ref={searchTipListRef} onSearch={handleSearch} />
-              <List ref={listRef} onSearch={handleSearch} onOpenDetail={handleOpenDetail} />
-            </>
-          )
-        }
+        ) : (
+          <>
+            <TipList ref={searchTipListRef} onSearch={handleSearch} />
+            <List ref={listRef} onSearch={handleSearch} onOpenDetail={handleOpenDetail} />
+          </>
+        )}
       </View>
     </View>
   )
 }
-
 
 const styles = createStyle({
   container: {
