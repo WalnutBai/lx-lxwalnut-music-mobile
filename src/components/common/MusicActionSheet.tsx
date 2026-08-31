@@ -101,10 +101,7 @@ const MusicActionSheet = <M extends Menus>({
 
   return (
     <View
-      style={[
-        styles.container,
-        { backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] },
-      ]}
+      style={[styles.container, { backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] }]}
     >
       {hasBg && bgSource ? (
         <ImageBackground
@@ -122,61 +119,61 @@ const MusicActionSheet = <M extends Menus>({
         </ImageBackground>
       ) : null}
       <View style={styles.content}>
-        <View style={styles.header}>
-          <MusicActionSheetHeader musicInfo={musicInfo} info={info} />
-          <TouchableOpacity
-            accessibilityLabel="关闭操作卡片"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={onHide}
-            style={styles.close}
-          >
-            <Icon name="close" size={20} color={theme['c-font-label']} />
-          </TouchableOpacity>
-        </View>
-        <ScrollView
-          style={listScrollStyle}
-          contentContainerStyle={styles.list}
-          keyboardShouldPersistTaps="always"
-          showsVerticalScrollIndicator={false}
+      <View style={styles.header}>
+        <MusicActionSheetHeader musicInfo={musicInfo} info={info} />
+        <TouchableOpacity
+          accessibilityLabel="关闭操作卡片"
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={onHide}
+          style={styles.close}
         >
-          {menus.map((menu) => (
-            <TouchableOpacity
-              key={menu.action}
-              accessibilityLabel={typeof menu.label === 'string' ? menu.label : menu.action}
-              accessibilityRole="button"
-              disabled={menu.disabled}
-              onPress={() => {
-                onPress(menu)
-                onHide()
-              }}
-              style={[
-                styles.item,
-                { borderBottomColor: theme['c-border-background'] },
-                menu.disabled && styles.disabled,
-              ]}
-            >
-              <View style={[styles.iconWrap, { backgroundColor: theme['c-primary-background'] }]}>
-                {ACTION_SVG_ICONS[menu.action] ? (
-                  <SvgIcon
-                    name={ACTION_SVG_ICONS[menu.action]}
-                    size={19}
-                    color={theme['c-primary-font']}
-                  />
-                ) : (
-                  <Icon
-                    name={ACTION_ICONS[menu.action] || 'music_time'}
-                    size={19}
-                    color={theme['c-primary-font']}
-                  />
-                )}
-              </View>
-              <Text numberOfLines={1} style={styles.label} size={15}>
-                {menu.label}
-              </Text>
-              <Icon name="chevron-right" size={14} color={theme['c-font-label']} />
-            </TouchableOpacity>
-          ))}
+          <Icon name="close" size={20} color={theme['c-font-label']} />
+        </TouchableOpacity>
+      </View>
+      <ScrollView
+        style={listScrollStyle}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="always"
+        showsVerticalScrollIndicator={false}
+      >
+        {menus.map((menu) => (
+          <TouchableOpacity
+            key={menu.action}
+            accessibilityLabel={typeof menu.label === 'string' ? menu.label : menu.action}
+            accessibilityRole="button"
+            disabled={menu.disabled}
+            onPress={() => {
+              onPress(menu)
+              onHide()
+            }}
+            style={[
+              styles.item,
+              { borderBottomColor: theme['c-border-background'] },
+              menu.disabled && styles.disabled,
+            ]}
+          >
+            <View style={[styles.iconWrap, { backgroundColor: theme['c-primary-background'] }]}>
+              {ACTION_SVG_ICONS[menu.action] ? (
+                <SvgIcon
+                  name={ACTION_SVG_ICONS[menu.action]}
+                  size={19}
+                  color={theme['c-primary-font']}
+                />
+              ) : (
+                <Icon
+                  name={ACTION_ICONS[menu.action] || 'music_time'}
+                  size={19}
+                  color={theme['c-primary-font']}
+                />
+              )}
+            </View>
+            <Text numberOfLines={1} style={styles.label} size={15}>
+              {menu.label}
+            </Text>
+            <Icon name="chevron-right" size={14} color={theme['c-font-label']} />
+          </TouchableOpacity>
+        ))}
         </ScrollView>
       </View>
     </View>

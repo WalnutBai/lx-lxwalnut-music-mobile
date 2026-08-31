@@ -54,6 +54,7 @@ export default memo(() => {
     return lastSyncTimeLists ? dateFormat(lastSyncTimeLists, 'Y-M-D h:m:s') : '从未'
   }, [lastSyncTimeLists])
 
+
   const handleEnableListSync = (enable: boolean) => {
     updateSetting({ 'sync.webdav.syncLists': enable })
   }
@@ -182,38 +183,38 @@ export default memo(() => {
             compact
             prefix={<SvgIcon name="folder" size={20} color={theme['c-font-label']} />}
           />
-        </View>
 
-        <View style={styles.btnRow}>
-          <Button onPress={handleTestConnection} disabled={isTesting}>
-            {isTesting ? '测试中...' : '测试连接'}
-          </Button>
-          <Button onPress={handleSyncNow} disabled={isSyncing}>
-            {isSyncing ? '同步中...' : '立即同步歌单'}
-          </Button>
-        </View>
+          <View style={styles.btnRow}>
+            <Button onPress={handleTestConnection} disabled={isTesting}>
+              {isTesting ? '测试中...' : '测试连接'}
+            </Button>
+            <Button onPress={handleSyncNow} disabled={isSyncing}>
+              {isSyncing ? '同步中...' : '立即同步歌单'}
+            </Button>
+          </View>
 
-        <View style={styles.btnRow}>
-          <Button onPress={handleUpload} disabled={isUploading}>
-            {isUploading ? '上传中...' : '上传设置与音源'}
-          </Button>
-          <Button onPress={handleDownload} disabled={isDownloading}>
-            {isDownloading ? '下载中...' : '下载设置与音源'}
-          </Button>
-        </View>
+          <View style={styles.btnRow}>
+            <Button onPress={handleUpload} disabled={isUploading}>
+              {isUploading ? '上传中...' : '上传设置与音源'}
+            </Button>
+            <Button onPress={handleDownload} disabled={isDownloading}>
+              {isDownloading ? '下载中...' : '下载设置与音源'}
+            </Button>
+          </View>
 
-        <View style={styles.btnRow}>
-          <Button onPress={handleUploadLists} disabled={isUploadingLists}>
-            {isUploadingLists ? '上传中...' : '上传歌单'}
-          </Button>
-          <Button onPress={handleDownloadLists} disabled={isDownloadingLists}>
-            {isDownloadingLists ? '下载中...' : '下载歌单'}
-          </Button>
-        </View>
+          <View style={styles.btnRow}>
+            <Button onPress={handleUploadLists} disabled={isUploadingLists}>
+              {isUploadingLists ? '上传中...' : '上传歌单'}
+            </Button>
+            <Button onPress={handleDownloadLists} disabled={isDownloadingLists}>
+              {isDownloadingLists ? '下载中...' : '下载歌单'}
+            </Button>
+          </View>
 
-        <Text style={styles.lastSyncText} size={12} color={theme['c-font-label']}>
-          上次歌单同步时间: {lastSyncTimeListsStr}
-        </Text>
+          <Text style={styles.lastSyncText} size={12} color={theme['c-font-label']}>
+            上次歌单同步时间: {lastSyncTimeListsStr}
+          </Text>
+        </View>
       </SubTitle>
 
       <IsEnable host={host} setHost={setHost} />
