@@ -11,6 +11,7 @@ import { type ListInfoItem } from '@/store/songlist/state'
 import SonglistDetail from '../../../SonglistDetail'
 import TXDailyRec from '../DailyRec/TXDailyRec'
 import PlaylistList from './PlaylistList'
+import PlatformSwitcher from '../PlatformSwitcher'
 
 type Page =
   | 'home'
@@ -173,17 +174,7 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.titleBar}>
-        <View>
-          <Text size={20} weight="600">
-            QQ音乐
-          </Text>
-          <Text size={13} color={theme['c-font-label']} style={styles.titleMeta}>
-            QQ音乐空间
-          </Text>
-        </View>
-        <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
-      </View>
+      <PlatformSwitcher active="tx" subtitle="QQ音乐空间" />
       <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
         <Card icon="calendar" title="每日推荐" count="每日更新" onPress={() => setPage('daily')} />
         <Card

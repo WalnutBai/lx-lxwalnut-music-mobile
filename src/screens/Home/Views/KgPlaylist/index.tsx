@@ -10,6 +10,7 @@ import KgDailyRec from '../KgDailyRec'
 import RecSongs from '../KgDailyRec/RecSongs'
 import SonglistDetail from '../../../SonglistDetail'
 import PlaylistList from './PlaylistList'
+import PlatformSwitcher from '../PlatformSwitcher'
 
 type Page = 'home' | 'playlists' | 'collected' | 'liked' | 'daily' | 'newSongs'
 
@@ -112,17 +113,7 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.titleBar}>
-        <View>
-          <Text size={20} weight="600">
-            酷狗音乐
-          </Text>
-          <Text size={13} color={theme['c-font-label']} style={styles.titleMeta}>
-            酷狗音乐空间
-          </Text>
-        </View>
-        <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
-      </View>
+      <PlatformSwitcher active="kg" subtitle="酷狗音乐空间" />
       <View style={styles.grid}>
         <Card icon="calendar" title="每日推荐" count="每日更新" onPress={() => setPage('daily')} />
         <Card icon="music-list" title="新歌速递" count="每日更新" onPress={() => setPage('newSongs')} />

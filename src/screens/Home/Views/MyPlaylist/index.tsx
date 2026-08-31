@@ -32,6 +32,7 @@ import wy from '@/utils/musicSdk/wy'
 import { confirmDialog, TEMP_FILE_PATH, toast } from '@/utils/tools'
 import { hash, selectFile, unlink } from '@/utils/fs'
 import type { FileType } from 'react-native-file-system'
+import PlatformSwitcher from '../PlatformSwitcher'
 
 type Page = 'home' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
 
@@ -444,17 +445,10 @@ export default memo(() => {
   }
   return (
     <ScrollView style={styles.container}>
-      <View style={styles.titleBar}>
-        <View>
-          <Text size={20} style={styles.boldText}>
-            网易云
-          </Text>
-          <Text size={13} color={theme['c-font-label']} style={styles.titleMeta}>
-            {uid ? `账号 ${uid}` : '网易音乐空间'}
-          </Text>
-        </View>
-        <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
-      </View>
+      <PlatformSwitcher
+        active="wy"
+        subtitle={uid ? `账号 ${uid}` : '网易音乐空间'}
+      />
       <View style={styles.grid}>
         <Card
           icon="calendar"
