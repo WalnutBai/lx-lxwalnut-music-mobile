@@ -15,8 +15,8 @@ import { useTheme } from '@/store/theme/hook'
 type Platform = PlatformAccountId
 
 const platforms = [
-  { id: 'tx', title: 'QQ音乐', navId: 'nav_tx_playlist', icon: 'platform-netease' },
-  { id: 'wy', title: '网易云', navId: 'nav_my_playlist', icon: 'platform-qq' },
+  { id: 'tx', title: 'QQ音乐', navId: 'nav_tx_playlist', icon: 'platform-qq' },
+  { id: 'wy', title: '网易云', navId: 'nav_my_playlist', icon: 'platform-netease' },
   { id: 'kg', title: '酷狗音乐', navId: 'nav_kg_playlist', icon: 'platform-kugou' },
 ] as const
 
