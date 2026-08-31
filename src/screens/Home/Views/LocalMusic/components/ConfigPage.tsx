@@ -8,6 +8,7 @@ import Button from '@/components/common/Button'
 import CheckBox from '@/components/common/CheckBox'
 import InputItem from '@/screens/Home/Views/Setting/components/InputItem'
 import ChoosePath, { type ChoosePathType } from '@/components/common/ChoosePath'
+import { SectionCard } from '@/screens/Home/Views/Setting/components/Section'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -133,6 +134,7 @@ export default () => {
         contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 30 }}
         keyboardShouldPersistTaps="always"
       >
+        <SectionCard contentStyle={styles.configCard}>
         {/* 1. 顶部：开始扫描 + 实时进度 */}
         <Button style={styles.scanBtn} onPress={isScanning ? cancelScan : handleStartScan}>
           <View style={styles.scanBtnInner}>
@@ -172,7 +174,9 @@ export default () => {
             {t('local_music_scan_error')}
           </Text>
         ) : null}
+        </SectionCard>
 
+        <SectionCard contentStyle={styles.configCard}>
         {/* 2. 仅扫描文件夹开关（优先级最高：勾选后自动关闭排除，保证扫描只走白名单） */}
         <View style={styles.checkRow}>
           <CheckBox
@@ -209,7 +213,9 @@ export default () => {
           </TouchableOpacity>
         </View>
         {renderDirList(scanFolders, 'scanFolders')}
+        </SectionCard>
 
+        <SectionCard contentStyle={styles.configCard}>
         {/* 4. 排除文件夹开关 + 屏蔽文件夹管理区（黑名单：加入后不再参与扫描）
             —— 与「仅扫描文件夹」互斥：仅扫描开启时禁止勾选（避免退回全盘扫描） */}
         <View style={styles.checkRow}>
@@ -242,7 +248,9 @@ export default () => {
           </TouchableOpacity>
         </View>
         {renderDirList(blockFolders, 'blockFolders')}
+        </SectionCard>
 
+        <SectionCard contentStyle={styles.configCard}>
         {/* 5. 其余扫描参数设置项 */}
         <Text size={15} color={theme['c-font']} style={styles.sectionTitle}>
           {t('local_music_section_settings')}
@@ -288,6 +296,7 @@ export default () => {
             marginRight={0}
           />
         </View>
+        </SectionCard>
       </ScrollView>
       {chooseVisible ? <ChoosePath ref={choosePathRef} onConfirm={onDirConfirm} /> : null}
     </>
@@ -295,6 +304,10 @@ export default () => {
 }
 
 const styles = {
+  configCard: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
   scanBtn: {
     marginTop: 4,
   },
