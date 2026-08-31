@@ -209,16 +209,6 @@ const miRequestOnce = async (
   baseUrl?: string
 ): Promise<any> => {
   const base = baseUrl ?? MINA_BASE
-  log.info(
-    '[小米云] 请求开始 method=',
-    data ? 'POST' : 'GET',
-    ' uri=',
-    uri,
-    ' base=',
-    base,
-    ' 已登录=',
-    !!token
-  )
   const t = await ensureToken()
   const cookieObj: Record<string, string> = { userId: t.userId, serviceToken: t.serviceToken }
   if (t.deviceId) cookieObj.deviceId = t.deviceId
@@ -238,9 +228,17 @@ const miRequestOnce = async (
 
   const resp = await fetch(url, { method: data ? 'POST' : 'GET', headers, body })
   const text = await resp.text()
-  log.info('[小米云] 响应 HTTP 状态=', resp.status, ' uri=', uri)
   if (!resp.ok) {
-    log.error('[小米云] HTTP 非 200，响应体(前300字符)=', text.slice(0, 300))
+    log.error(
+      '[小米云] HTTP 请求失败 method=',
+      data ? 'POST' : 'GET',
+      ' uri=',
+      uri,
+      ' status=',
+      resp.status,
+      ' 响应体(前300字符)=',
+      text.slice(0, 300)
+    )
     if (resp.status === 401) {
       token = null
       try {
@@ -255,10 +253,13 @@ const miRequestOnce = async (
   try {
     json = JSON.parse(text)
   } catch {
+    log.error('[小米云] 非 JSON 响应 uri=', uri, ' 响应体(前300字符)=', text.slice(0, 300))
     throw new Error('小米云返回非预期响应（非 JSON），请查看诊断日志')
   }
-  log.info('[小米云] 响应 code=', json.code, ' message=', json.message)
-  if (json.code !== 0) throw new Error(json.message || 'code ' + json.code)
+  if (json.code !== 0) {
+    log.error('[小米云] 业务请求失败 uri=', uri, ' code=', json.code, ' message=', json.message)
+    throw new Error(json.message || 'code ' + json.code)
+  }
   return json
 }
 
