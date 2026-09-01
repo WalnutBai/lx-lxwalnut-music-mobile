@@ -26,6 +26,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import Text from '@/components/common/Text'
 import { toast, confirmDialog } from '@/utils/tools'
 import SonglistDetail from '../../../SonglistDetail'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 import commonState from '@/store/common/state'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
@@ -142,21 +143,15 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
     fetchPlaylists(true)
   }, [fetchPlaylists])
 
-  useEffect(() => {
-    const onBackPress = () => {
-      if (selectedPlaylistRef.current) {
-        if (commonState.componentIds.length > 1) {
-          return false
-        }
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('kg-playlist-detail', 100, () => {
+        if (!selectedPlaylistRef.current) return false
         setSelectedPlaylist(null)
         return true
-      }
-      return false
-    }
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => subscription.remove()
-  }, [])
+      }),
+    []
+  )
 
   const handleItemPress = useCallback((info: PlaylistInfo) => {
     const playlistInfo = {

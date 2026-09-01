@@ -302,7 +302,6 @@ const hardwareCache: Record<string, string> = {}
 
 /** 获取小爱音箱设备列表（来自小米云）。 */
 export const fetchCloudDevices = async (): Promise<CloudDevice[]> => {
-  log.info('[小米云] 获取设备列表')
   const r = await minaRequest('/admin/v2/device_list?master=0')
   const list = (r.data || []) as any[]
   const devices = list.map((d) => ({
@@ -313,12 +312,6 @@ export const fetchCloudDevices = async (): Promise<CloudDevice[]> => {
   devices.forEach((d) => {
     if (d.did) hardwareCache[d.did] = d.hardware
   })
-  log.info(
-    '[小米云] 设备列表返回数量=',
-    devices.length,
-    ' 设备=',
-    devices.map((d) => `${d.name}(${d.did})`).join('、')
-  )
   return devices
 }
 
@@ -366,15 +359,11 @@ export const playUrlOnCloud = async (
   url: string,
   opts?: { skipRewrite?: boolean; forceNewSession?: boolean; traceId?: string }
 ): Promise<void> => {
-  log.info('[小米云] 播放请求 deviceId=', deviceId, ' url=', url)
   // 直链改写统一在 push 层完成（手机本地代理，带验证格式判定）。
   // 已是代理 URL（含 /proxy?url=）或调用方已定稿最终 URL（skipRewrite）时原样下发，
   // 避免二次改写把已验证可播的直链重新误判成 API 网关而中转。
   const finalUrl =
     !opts?.skipRewrite && !url.includes('/proxy?url=') ? await rewriteForSpeaker(url) : url
-  if (finalUrl !== url) {
-    log.info('[小米云] tx/防盗链直链已改写为本地代理 URL=', finalUrl)
-  }
   if (!hardwareCache[deviceId]) {
     const devs = await fetchCloudDevices()
     devs.forEach((d) => {
@@ -382,12 +371,6 @@ export const playUrlOnCloud = async (
     })
   }
   const hw = hardwareCache[deviceId] || ''
-  log.info(
-    '[小米云] 设备硬件型号=',
-    hw || '(未知)',
-    ' 使用接口=',
-    PLAY_MUSIC_HW.includes(hw) ? 'player_play_music' : 'player_play_url'
-  )
   if (opts?.forceNewSession) {
     emitXiaomiSeekTrace(opts.traceId || 'no-trace', 'stop-old-session-start', `device=${deviceId}`)
     try {
@@ -418,7 +401,6 @@ export const playUrlOnCloud = async (
     })
   }
   if (opts?.traceId) emitXiaomiSeekTrace(opts.traceId, 'cloud-command-complete', `hw=${hw}`)
-  log.info('[小米云] 播放请求已发送 deviceId=', deviceId)
 }
 
 export const pauseCloud = (deviceId: string) => {

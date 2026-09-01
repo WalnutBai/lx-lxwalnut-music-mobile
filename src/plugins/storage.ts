@@ -70,7 +70,9 @@ export const saveData = async (key: string, value: any) => {
     if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
       oldPartKeys = parseMeta(old)
     }
-  } catch { /* 读旧指针失败不影响写入 */ }
+  } catch {
+    /* 读旧指针失败不影响写入 */
+  }
 
   try {
     // 关键：分片与新主指针在同一次 multiSet 内写入，主 key 绝不会被先删除；
@@ -81,7 +83,9 @@ export const saveData = async (key: string, value: any) => {
     if (stale.length) {
       try {
         await AsyncStorage.multiRemove(stale)
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
   } catch (e: any) {
     log.error('storage error[saveData]:', key, e.message)
@@ -163,13 +167,41 @@ export const exportDataSnapshot = async (exclude: (key: string) => boolean = () 
     (key) => !key.startsWith(PART_MARKER) && !key.startsWith(LEGACY_MARKER) && !exclude(key)
   )
   const entries = await Promise.all(
-    keys.map(async (key) => [key, await getData(key)] as [string, unknown])
+    keys.map(async (key) => {
+      const raw = await AsyncStorage.getItem(key)
+      if (raw == null) return [key, null] as [string, unknown]
+      if (raw.startsWith(PART_MARKER) || raw.startsWith(LEGACY_MARKER)) {
+        return [key, await getData(key)] as [string, unknown]
+      }
+      const parsed = tryParse<unknown>(raw, key)
+      return [key, parsed === null ? { __lxRawStorageValue: raw } : parsed] as [string, unknown]
+    })
   )
   return Object.fromEntries(entries.filter(([, value]) => value !== null))
 }
 
-export const importDataSnapshot = async (snapshot: Record<string, unknown>) => {
-  await saveDataMultiple(Object.entries(snapshot))
+export const importDataSnapshot = async (
+  snapshot: Record<string, unknown>,
+  exclude: (key: string) => boolean = () => false
+) => {
+  const jsonEntries: Array<[string, unknown]> = []
+  const rawEntries: Array<[string, string]> = []
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (exclude(key)) continue
+    if (
+      value &&
+      typeof value === 'object' &&
+      Object.keys(value).length === 1 &&
+      '__lxRawStorageValue' in value &&
+      typeof value.__lxRawStorageValue === 'string'
+    ) {
+      rawEntries.push([key, value.__lxRawStorageValue])
+    } else {
+      jsonEntries.push([key, value])
+    }
+  }
+  if (jsonEntries.length) await saveDataMultiple(jsonEntries)
+  if (rawEntries.length) await AsyncStorage.multiSet(rawEntries)
 }
 
 export const saveDataMultiple = async (datas: Array<[string, any]>) => {

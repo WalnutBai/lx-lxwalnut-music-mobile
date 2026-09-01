@@ -13,14 +13,16 @@ import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
 import { overwriteUserApis } from '@/core/userApi'
-import { exportDataSnapshot, importDataSnapshot } from '@/plugins/storage'
+import { exportDataSnapshot, getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
   existsFile,
   mkdir,
   privateStorageDirectoryPath,
+  readDir,
   readFileAsBase64,
   writeFile,
 } from '@/utils/fs'
+import musicRecognition from '@/utils/nativeModules/musicRecognition'
 
 const BACKUP_COOKIE_KEYS: Array<keyof LX.AppSetting> = [
   'common.wy_cookie',
@@ -102,23 +104,24 @@ const DATA_SELECTION_KEYS = [
 const shouldExcludeStorageKey = (key: string) =>
   DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
   key.startsWith('@list__') ||
-  key.startsWith('@user_api__') ||
-  key.startsWith('@lyric__') ||
-  key.startsWith('@music_url__') ||
-  key.startsWith('@music_other_source__') ||
-  key.startsWith('@wy_uid_cache__') ||
-  key === 'local_music_library' ||
-  key === '@similar_songs_cache'
+  key.startsWith('@user_api__')
 
 const collectPrivateFiles = async (dirNames: string[]) => {
   const files: LX.ConfigFile.BackupPrivateFile[] = []
-  for (const dirName of dirNames) {
-    const dir = `${privateStorageDirectoryPath}/${dirName}`
-    if (!(await existsFile(dir))) continue
-    const entries = await import('@/utils/fs').then(({ readDir }) => readDir(dir))
-    for (const entry of entries) {
-      if (!entry.isFile) continue
-      files.push({ path: `${dirName}/${entry.name}`, data: await readFileAsBase64(entry.path) })
+  const pending = dirNames.map((path) => ({
+    path,
+    absolute: `${privateStorageDirectoryPath}/${path}`,
+  }))
+  while (pending.length) {
+    const current = pending.pop()!
+    if (!(await existsFile(current.absolute))) continue
+    for (const entry of await readDir(current.absolute)) {
+      const relativePath = `${current.path}/${entry.name}`
+      if (entry.isDirectory) {
+        pending.push({ path: relativePath, absolute: entry.path })
+      } else if (entry.isFile) {
+        files.push({ path: relativePath, data: await readFileAsBase64(entry.path) })
+      }
     }
   }
   return files
@@ -126,8 +129,15 @@ const collectPrivateFiles = async (dirNames: string[]) => {
 
 const restorePrivateFiles = async (files: LX.ConfigFile.BackupPrivateFile[]) => {
   for (const file of files) {
-    if (!/^(theme_images|backgrounds|fonts)\/[^/]+$/.test(file.path)) continue
-    const targetPath = `${privateStorageDirectoryPath}/${file.path}`
+    const segments = file.path.replace(/\\/g, '/').split('/')
+    if (
+      !['theme_images', 'backgrounds', 'fonts'].includes(segments[0]) ||
+      segments.length < 2 ||
+      segments.some((segment) => !segment || segment === '.' || segment === '..')
+    ) {
+      continue
+    }
+    const targetPath = `${privateStorageDirectoryPath}/${segments.join('/')}`
     await mkdir(targetPath.slice(0, targetPath.lastIndexOf('/')))
     await writeFile(targetPath, file.data, 'base64')
   }
@@ -172,12 +182,19 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     data.appStorage = await exportDataSnapshot(shouldExcludeStorageKey)
     data.privateStorageRoot = privateStorageDirectoryPath
     data.privateFiles = await collectPrivateFiles(['theme_images', 'backgrounds', 'fonts'])
+    data.recognitionSource = await musicRecognition.getRecognitionSource()
   }
   if (actualSelection.cookies) data.cookies = getBackupCookies(settingState.setting)
   if (actualSelection.webAccounts) {
     data.webAccounts = { webdav: getBackupWebdav(settingState.setting) }
     const oneDriveAuth = await getOneDriveAuth()
     if (oneDriveAuth) data.webAccounts.oneDrive = oneDriveAuth
+    const oneDrivePending = await getData<LX.OneDrive.PendingAuth>('@onedrive_pending_auth')
+    if (oneDrivePending) data.webAccounts.oneDrivePending = oneDrivePending
+    const oneDriveConfig = await getData<LX.OneDrive.Config>('@onedrive_config')
+    if (oneDriveConfig) data.webAccounts.oneDriveConfig = oneDriveConfig
+    const webdavMusicConfig = await getData<LX.WebDAV.Config>('@webdav_music_config')
+    if (webdavMusicConfig) data.webAccounts.webdavMusicConfig = webdavMusicConfig
   }
   return data
 }
@@ -204,19 +221,32 @@ export const restoreBackupData = async (
   }
 
   if (selection.settings) {
-    if (data.appStorage) await importDataSnapshot(data.appStorage)
     if (data.privateFiles) await restorePrivateFiles(data.privateFiles)
+    if (data.appStorage) {
+      let snapshot = data.appStorage
+      if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
+        snapshot = JSON.parse(
+          JSON.stringify(snapshot).split(data.privateStorageRoot).join(privateStorageDirectoryPath)
+        )
+      }
+      await importDataSnapshot(snapshot, shouldExcludeStorageKey)
+    }
     if (data.settings) {
       const settings = filterBackupSettings(data.settings)
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
         for (const key of ['theme.customBgPicPath'] as const) {
           const value = settings[key]
-          if (typeof value === 'string') settings[key] = value.replace(data.privateStorageRoot, privateStorageDirectoryPath)
+          if (typeof value === 'string') {
+            settings[key] = value.split(data.privateStorageRoot).join(privateStorageDirectoryPath)
+          }
         }
       }
       updateSetting(settings)
     }
     if (data.userApis) await overwriteUserApis(data.userApis)
+    if (data.recognitionSource) {
+      await musicRecognition.setRecognitionSource(data.recognitionSource)
+    }
   }
 
   if (selection.cookies) {
@@ -234,5 +264,14 @@ export const restoreBackupData = async (
     if (webdav.uploadPath != null) webdavSettings['sync.webdav.uploadPath'] = webdav.uploadPath
     if (Object.keys(webdavSettings).length) updateSetting(webdavSettings)
     if (data.webAccounts?.oneDrive) await saveOneDriveAuth(data.webAccounts.oneDrive)
+    if (data.webAccounts?.oneDrivePending) {
+      await saveData('@onedrive_pending_auth', data.webAccounts.oneDrivePending)
+    }
+    if (data.webAccounts?.oneDriveConfig) {
+      await saveData('@onedrive_config', data.webAccounts.oneDriveConfig)
+    }
+    if (data.webAccounts?.webdavMusicConfig) {
+      await saveData('@webdav_music_config', data.webAccounts.webdavMusicConfig)
+    }
   }
 }

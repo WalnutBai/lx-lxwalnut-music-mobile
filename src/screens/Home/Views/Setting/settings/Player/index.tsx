@@ -13,7 +13,6 @@ import IsShowBluetoothLyric from './IsShowBluetoothLyric'
 import IsShowLyricTranslation from './IsShowLyricTranslation'
 import IsShowLyricRoma from './IsShowLyricRoma'
 import IsS2T from './IsS2T'
-import MaxCache from './MaxCache'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
 import ToggleSourceMaxRetry from './ToggleSourceMaxRetry'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
@@ -22,20 +21,19 @@ import IsEnableCacheValidation from './IsEnableCacheValidation'
 
 export const PlayerStyleSettings = () => (
   <Section title="播放器设置" sectionId="setting_player">
+    <IsEnableWordByWordLyric />
+    <IsShowBluetoothLyric />
+    <IsEnableAudioPreload />
+    <IsEnableCacheValidation />
+    <IsAutoCleanPlayedList />
     <IsCoverCircular />
     <IsOldPlayerStyle />
-    <IsEnableWordByWordLyric />
-    <IsS2T />
     <IsSwipeToShowPlaylist />
-    <IsAutoCleanPlayedList />
-    <IsHandleAudioFocus />
-    <IsEnableAudioPreload />
-    <IsShowBluetoothLyric />
     <IsShowLyricTranslation />
     <IsShowLyricRoma />
-    <IsEnableCacheValidation />
-    <MaxCache />
+    <IsS2T />
     <PlayHighQuality />
+    <IsHandleAudioFocus />
   </Section>
 )
 

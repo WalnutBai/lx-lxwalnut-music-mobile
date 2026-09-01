@@ -146,21 +146,12 @@ const XiaoaiSpeakerView = memo(() => {
   const scrollToCurrent = useCallback(() => {
     const cur = playlistService.getCurrent()
     const idx = cur?.index
-    console.log(`[XiaoaiSpeaker] scrollToCurrent target=${idx} total=${cur?.total}`)
     if (idx == null || idx < 0 || !flatListRef.current) return
     flatListRef.current.scrollToIndex({ index: idx, animated: false, viewPosition: 0.5 })
   }, [])
 
   useEffect(() => {
-    console.log(
-      `[XiaoaiSpeaker] mount hasPlaylist=${playlistService.isPlaylistActive()} total=${playlistService.getCurrent()?.total} idx=${playlistService.getCurrent()?.index}`
-    )
     const handler = () => {
-      const ci = playlistService.getCurrent()
-      const inter = (playlistService as any).isInterruptActive?.()
-      console.log(
-        `[XiaoaiSpeaker] playlistUpdate total=${ci?.total} idx=${ci?.index} name=${ci?.name} interrupt=${inter}`
-      )
       setUpdateTick((t) => t + 1)
       void fetchXiaomiPlayerStatus()
         .then((s) => setIsPlaying(s?.status === 1))
@@ -170,16 +161,9 @@ const XiaoaiSpeakerView = memo(() => {
     // 强制刷新一次，捕获监听器注册前可能已发生的状态变更
     setUpdateTick((t) => t + 1)
     return () => {
-      console.log('[XiaoaiSpeaker] unmount')
       playlistService.removeUpdateListener(handler)
     }
   }, [])
-
-  useEffect(() => {
-    console.log(
-      `[XiaoaiSpeaker] stateChanged hasPlaylist=${hasPlaylist} currentIndex=${currentIndex} songsLen=${playlistSongs.length}`
-    )
-  }, [hasPlaylist, currentIndex, playlistSongs.length])
 
   useEffect(() => {
     void fetchXiaomiPlayerStatus()
@@ -292,7 +276,6 @@ const XiaoaiSpeakerView = memo(() => {
   const handleTogglePlay = useCallback(async () => {
     setBusy(true)
     try {
-      console.log('[handleTogglePlay] isPlaying=', isPlaying, '→ 取反')
       toast(t(isPlaying ? 'xiaomusic_toggle_playing' : 'xiaomusic_toggle_paused'))
       if (isPlaying) {
         await stopXiaomiSpeaker()
@@ -304,7 +287,6 @@ const XiaoaiSpeakerView = memo(() => {
         setIsPlaying(true)
       }
     } catch (err: any) {
-      console.log('[handleTogglePlay] catch err=', err?.message)
       toast(t('xiaomusic_op_fail') + (err?.message || ''))
     } finally {
       setBusy(false)
@@ -911,11 +893,6 @@ const XiaoaiSpeakerView = memo(() => {
               })}
               initialNumToRender={15}
               scrollEventThrottle={1000}
-              onScroll={({ nativeEvent }) => {
-                console.log(
-                  `[XiaoaiSpeaker] scroll offsetY=${nativeEvent.contentOffset.y.toFixed(0)} visibleIdx=${Math.round(nativeEvent.contentOffset.y / SONG_ITEM_HEIGHT)}`
-                )
-              }}
             />
           ) : (
             <Text style={styles.songListEmpty}>{t('xiaomusic_no_song')}</Text>

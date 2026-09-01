@@ -625,6 +625,7 @@ export function pushArtistDetailScreen(
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
+        gestureEnabled: true,
         animations: {
           push: {
             content: {
@@ -673,6 +674,7 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
+        gestureEnabled: true,
         animations: {
           push: {
             content: {

@@ -14,6 +14,7 @@ import { getCacheSize, clearCache } from '@/plugins/player/utils'
 import { sizeFormate } from '@/utils'
 import { clearLyric, clearMusicUrl, clearOtherSource, getMetaCache } from '@/utils/data'
 import { useI18n } from '@/lang'
+import MaxCache from './MaxCache'
 
 type CacheInfo = {
   resourceSize: string
@@ -131,7 +132,6 @@ export default memo(() => {
     void clearLyric(cacheInfo.lyricKeys).finally(() => {
       toast(t('setting_other_cache_clear_success_tip'))
       setLyricCleaning(false)
-      cachedInfo = { ...cacheInfo, lyricKeys: [] }
       setCacheInfo(cachedInfo)
     })
   }
@@ -161,6 +161,7 @@ export default memo(() => {
           disabled={!cacheInfo?.lyricKeys.length}
           onClear={clearLyricCache}
         />
+        <MaxCache />
       </View>
     </SubTitle>
   )

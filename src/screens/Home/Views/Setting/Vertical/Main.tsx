@@ -110,7 +110,7 @@ const GROUPS: SettingGroup[] = [
 ]
 const SVG_ICONS: Partial<Record<GroupId, string>> = {
   play: 'setting-play',
-  platform: 'platform-switch',
+  platform: 'account-permissions',
   basic: 'setting-basic',
   theme: 'setting-theme',
   data: 'setting-data',

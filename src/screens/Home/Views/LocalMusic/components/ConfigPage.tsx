@@ -96,25 +96,24 @@ export default () => {
     })
   }
 
-  const renderDirList = (
-    list: string[],
-    key: 'scanFolders' | 'blockFolders'
-  ) =>
+  const renderDirList = (list: string[], key: 'scanFolders' | 'blockFolders') =>
     list.length ? (
       <View style={styles.dirList}>
         {list.map((p) => (
           <View key={p} style={styles.dirItem}>
-            <Text
-              size={13}
-              numberOfLines={1}
-              color={theme['c-font']}
-              style={{ flex: 1 }}
-            >
+            <Text size={13} numberOfLines={1} color={theme['c-font']} style={{ flex: 1 }}>
               {p}
             </Text>
             <TouchableOpacity
               style={{ paddingHorizontal: 8, paddingVertical: 4 }}
-              onPress={() => handleRemoveDir(key === 'scanFolders' ? LM_SETTING_KEYS.scanFolders : LM_SETTING_KEYS.blockFolders, p)}
+              onPress={() =>
+                handleRemoveDir(
+                  key === 'scanFolders'
+                    ? LM_SETTING_KEYS.scanFolders
+                    : LM_SETTING_KEYS.blockFolders,
+                  p
+                )
+              }
             >
               <Icon name="close" color={theme['c-font-label']} size={16} />
             </TouchableOpacity>
@@ -135,167 +134,155 @@ export default () => {
         keyboardShouldPersistTaps="always"
       >
         <SectionCard contentStyle={styles.configCard}>
-        {/* 1. 顶部：开始扫描 + 实时进度 */}
-        <Button style={styles.scanBtn} onPress={isScanning ? cancelScan : handleStartScan}>
-          <View style={styles.scanBtnInner}>
-            <Icon
-              name={isScanning ? 'close' : 'download-2'}
-              color={theme['c-button-font']}
-              size={16}
+          {/* 1. 顶部：开始扫描 + 实时进度 */}
+          <Button style={styles.scanBtn} onPress={isScanning ? cancelScan : handleStartScan}>
+            <View style={styles.scanBtnInner}>
+              <Icon
+                name={isScanning ? 'close' : 'download-2'}
+                color={theme['c-button-font']}
+                size={16}
+              />
+              <Text color={theme['c-button-font']} size={15}>
+                {isScanning
+                  ? t('local_music_scan_cancel')
+                  : onlyScanFolders || blockEnabled
+                    ? t('local_music_scan_start')
+                    : t('local_music_scan_full')}
+              </Text>
+            </View>
+          </Button>
+          {isScanning && scanProgress ? (
+            <Text
+              size={12}
+              color={theme['c-font-label']}
+              style={{ marginTop: 8, lineHeight: 18 }}
+              numberOfLines={3}
+            >
+              {t('local_music_scan_progress', { count: scanProgress.count })}
+              {'\n'}
+              {scanProgress.currentPath}
+            </Text>
+          ) : null}
+          {!isScanning && scanProgress?.phase === 'done' ? (
+            <Text size={12} color={theme['c-font-label']} style={{ marginTop: 8 }}>
+              {t('local_music_scan_done', { count: scanProgress.count })}
+            </Text>
+          ) : null}
+          {!isScanning && scanProgress?.phase === 'error' ? (
+            <Text size={12} color="#e5484d" style={{ marginTop: 8 }}>
+              {t('local_music_scan_error')}
+            </Text>
+          ) : null}
+        </SectionCard>
+
+        <SectionCard contentStyle={styles.configCard}>
+          {/* 2. 仅扫描文件夹开关（优先级最高：勾选后自动关闭排除，保证扫描只走白名单） */}
+          <View style={styles.checkRow}>
+            <CheckBox
+              check={onlyScanFolders}
+              onChange={(v) => {
+                if (v && blockEnabled) toast(t('local_music_only_scan_force_off_block'))
+                void updateSetting({
+                  [LM_SETTING_KEYS.onlyScanFolders]: v,
+                  ...(v ? { [LM_SETTING_KEYS.blockEnabled]: false } : {}),
+                })
+              }}
+              label={t('local_music_only_scan_folders')}
+              helpTitle={t('local_music_only_scan_folders')}
+              helpDesc={t('local_music_only_scan_folders_tip')}
+              marginRight={0}
             />
-            <Text color={theme['c-button-font']} size={15}>
-              {isScanning
-                ? t('local_music_scan_cancel')
-                : (onlyScanFolders || blockEnabled)
-                  ? t('local_music_scan_start')
-                  : t('local_music_scan_full')}
-            </Text>
           </View>
-        </Button>
-        {isScanning && scanProgress ? (
-          <Text
-            size={12}
-            color={theme['c-font-label']}
-            style={{ marginTop: 8, lineHeight: 18 }}
-            numberOfLines={3}
-          >
-            {t('local_music_scan_progress', { count: scanProgress.count })}
-            {'\n'}
-            {scanProgress.currentPath}
-          </Text>
-        ) : null}
-        {!isScanning && scanProgress?.phase === 'done' ? (
-          <Text size={12} color={theme['c-font-label']} style={{ marginTop: 8 }}>
-            {t('local_music_scan_done', { count: scanProgress.count })}
-          </Text>
-        ) : null}
-        {!isScanning && scanProgress?.phase === 'error' ? (
-          <Text size={12} color="#e5484d" style={{ marginTop: 8 }}>
-            {t('local_music_scan_error')}
-          </Text>
-        ) : null}
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-        {/* 2. 仅扫描文件夹开关（优先级最高：勾选后自动关闭排除，保证扫描只走白名单） */}
-        <View style={styles.checkRow}>
-          <CheckBox
-            check={onlyScanFolders}
-            onChange={(v) => {
-              if (v && blockEnabled) {
-                toast(t('local_music_only_scan_force_off_block'))
-              }
-              void updateSetting({
-                [LM_SETTING_KEYS.onlyScanFolders]: v,
-                // 互斥：开启「仅扫描文件夹」自动关闭「排除文件夹」；开启排除时绝不自动关闭仅扫描
-                ...(v ? { [LM_SETTING_KEYS.blockEnabled]: false } : {}),
-              })
-            }}
-            label={t('local_music_only_scan_folders')}
-            helpTitle={t('local_music_only_scan_folders')}
-            helpDesc={t('local_music_only_scan_folders_tip')}
-            marginRight={0}
-          />
-        </View>
-
-        {/* 3. 自定义文件夹列表区（白名单：仅扫描模式/手动扫描的目录）
-            —— 与排除文件夹区同款布局：标题+数量居左、添加按钮居右、一行显示 */}
-        <View style={styles.blockHeader}>
-          <Text size={14} color={theme['c-font']}>
-            {t('local_music_section_folders')}
-            {scanFolders.length ? `（${scanFolders.length}）` : ''}
-          </Text>
-          <TouchableOpacity style={styles.addSmallBtn} onPress={() => handleAddDir('scan')}>
-            <Icon name="add-music" color={theme['c-primary']} size={16} />
-            <Text size={13} color={theme['c-primary']} style={{ marginLeft: 4 }}>
-              {t('local_music_add_scan_folder')}
+          <View style={styles.blockHeader}>
+            <Text size={14} color={theme['c-font']}>
+              {t('local_music_section_folders')}
+              {scanFolders.length ? `（${scanFolders.length}）` : ''}
             </Text>
-          </TouchableOpacity>
-        </View>
-        {renderDirList(scanFolders, 'scanFolders')}
+            <TouchableOpacity style={styles.addSmallBtn} onPress={() => handleAddDir('scan')}>
+              <Icon name="add-music" color={theme['c-primary']} size={16} />
+              <Text size={13} color={theme['c-primary']} style={{ marginLeft: 4 }}>
+                {t('local_music_add_scan_folder')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {renderDirList(scanFolders, 'scanFolders')}
         </SectionCard>
 
         <SectionCard contentStyle={styles.configCard}>
-        {/* 4. 排除文件夹开关 + 屏蔽文件夹管理区（黑名单：加入后不再参与扫描）
-            —— 与「仅扫描文件夹」互斥：仅扫描开启时禁止勾选（避免退回全盘扫描） */}
-        <View style={styles.checkRow}>
-          <CheckBox
-            check={blockEnabled}
-            onChange={(v) => {
-              if (v && onlyScanFolders) {
-                // 阻止：仅扫描开启时不能开排除（否则互斥关掉仅扫描 = 退回全盘扫描）
-                toast(t('local_music_exclude_blocked_by_only_scan'))
-                return
-              }
-              void updateSetting({ [LM_SETTING_KEYS.blockEnabled]: v })
-            }}
-            label={t('local_music_exclude_folders')}
-            helpTitle={t('local_music_exclude_folders')}
-            helpDesc={t('local_music_exclude_folders_tip')}
-            marginRight={0}
-          />
-        </View>
-        <View style={styles.blockHeader}>
-          <Text size={14} color={theme['c-font']}>
-            {t('local_music_block_folders')}
-            {blockFolders.length ? `（${blockFolders.length}）` : ''}
-          </Text>
-          <TouchableOpacity style={styles.addSmallBtn} onPress={() => handleAddDir('block')}>
-            <Icon name="add-music" color={theme['c-primary']} size={16} />
-            <Text size={13} color={theme['c-primary']} style={{ marginLeft: 4 }}>
-              {t('local_music_add_block_folder')}
+          {/* 3. 排除文件夹开关 + 屏蔽文件夹管理区 */}
+          <View style={styles.checkRow}>
+            <CheckBox
+              check={blockEnabled}
+              onChange={(v) => {
+                if (v && onlyScanFolders) {
+                  toast(t('local_music_exclude_blocked_by_only_scan'))
+                  return
+                }
+                void updateSetting({ [LM_SETTING_KEYS.blockEnabled]: v })
+              }}
+              label={t('local_music_exclude_folders')}
+              helpTitle={t('local_music_exclude_folders')}
+              helpDesc={t('local_music_exclude_folders_tip')}
+              marginRight={0}
+            />
+          </View>
+          <View style={styles.blockHeader}>
+            <Text size={14} color={theme['c-font']}>
+              {t('local_music_block_folders')}
+              {blockFolders.length ? `（${blockFolders.length}）` : ''}
             </Text>
-          </TouchableOpacity>
-        </View>
-        {renderDirList(blockFolders, 'blockFolders')}
+            <TouchableOpacity style={styles.addSmallBtn} onPress={() => handleAddDir('block')}>
+              <Icon name="add-music" color={theme['c-primary']} size={16} />
+              <Text size={13} color={theme['c-primary']} style={{ marginLeft: 4 }}>
+                {t('local_music_add_block_folder')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {renderDirList(blockFolders, 'blockFolders')}
         </SectionCard>
 
         <SectionCard contentStyle={styles.configCard}>
-        {/* 5. 其余扫描参数设置项 */}
-        <Text size={15} color={theme['c-font']} style={styles.sectionTitle}>
-          {t('local_music_section_settings')}
-        </Text>
-        {/* 时长过滤 */}
-        <View style={styles.settingRow}>
-          <CheckBox
-            check={enableDurationFilter}
-            onChange={(v) => void updateSetting({ [LM_SETTING_KEYS.enableDurationFilter]: v })}
-            label={t('local_music_duration_filter')}
-            helpTitle={t('local_music_duration_filter')}
-            helpDesc={t('local_music_duration_filter_tip')}
-            marginRight={0}
-          />
-        </View>
-        {enableDurationFilter ? (
-          /* 与播放设置「最大缓存大小」同款：InputItem 独立一行（竖排 label+输入框），
-             输入框 flexGrow 撑满至 maxWidth 300，不再被行容器挤压变小 */
-          <InputItem
-            label={t('local_music_min_duration')}
-            value={String(minDuration || LOCAL_MUSIC_DEFAULT_MIN_DURATION)}
-            keyboardType="number-pad"
-            onChanged={(text, cb) => {
-              const n = parseInt(text.trim(), 10)
-              if (!isNaN(n) && n > 0) {
-                void updateSetting({ [LM_SETTING_KEYS.minDuration]: n })
-                cb(String(n))
-              } else {
-                cb(String(minDuration || LOCAL_MUSIC_DEFAULT_MIN_DURATION))
-                toast(t('local_music_min_duration_invalid'), 'long')
-              }
-            }}
-          />
-        ) : null}
-        {/* Android 媒体库 */}
-        <View style={styles.settingRow}>
-          <CheckBox
-            check={useMediaStore}
-            onChange={(v) => void updateSetting({ [LM_SETTING_KEYS.useMediaStore]: v })}
-            label={t('local_music_use_media_store')}
-            helpTitle={t('local_music_use_media_store')}
-            helpDesc={t('local_music_use_media_store_tip')}
-            marginRight={0}
-          />
-        </View>
+          {/* 4. 其余扫描参数设置项 */}
+          <Text size={15} color={theme['c-font']} style={styles.sectionTitle}>
+            {t('local_music_section_settings')}
+          </Text>
+          <View style={styles.settingRow}>
+            <CheckBox
+              check={enableDurationFilter}
+              onChange={(v) => void updateSetting({ [LM_SETTING_KEYS.enableDurationFilter]: v })}
+              label={t('local_music_duration_filter')}
+              helpTitle={t('local_music_duration_filter')}
+              helpDesc={t('local_music_duration_filter_tip')}
+              marginRight={0}
+            />
+          </View>
+          {enableDurationFilter ? (
+            <InputItem
+              label={t('local_music_min_duration')}
+              value={String(minDuration || LOCAL_MUSIC_DEFAULT_MIN_DURATION)}
+              keyboardType="number-pad"
+              onChanged={(text, cb) => {
+                const n = parseInt(text.trim(), 10)
+                if (!isNaN(n) && n > 0) {
+                  void updateSetting({ [LM_SETTING_KEYS.minDuration]: n })
+                  cb(String(n))
+                } else {
+                  cb(String(minDuration || LOCAL_MUSIC_DEFAULT_MIN_DURATION))
+                  toast(t('local_music_min_duration_invalid'), 'long')
+                }
+              }}
+            />
+          ) : null}
+          <View style={styles.settingRow}>
+            <CheckBox
+              check={useMediaStore}
+              onChange={(v) => void updateSetting({ [LM_SETTING_KEYS.useMediaStore]: v })}
+              label={t('local_music_use_media_store')}
+              helpTitle={t('local_music_use_media_store')}
+              helpDesc={t('local_music_use_media_store_tip')}
+              marginRight={0}
+            />
+          </View>
         </SectionCard>
       </ScrollView>
       {chooseVisible ? <ChoosePath ref={choosePathRef} onConfirm={onDirConfirm} /> : null}

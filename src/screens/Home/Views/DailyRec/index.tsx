@@ -15,6 +15,7 @@ import { COMPONENT_IDS, NAV_MENUS } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
 import { useNavActiveId } from '@/store/common/hook'
 import { setNavActiveId, setPlaylistTitle } from '@/core/common'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 const Tabs = ({
   activeTab,
@@ -190,21 +191,16 @@ export default memo(() => {
     setSelectedPlaylist(null)
   }, [])
 
-  useEffect(() => {
-    const onBackPress = () => {
-      if (selectedPlaylistRef.current) {
-        if (commonState.componentIds.length > 1) {
-          return false
-        }
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('daily-rec-playlist-detail', 100, () => {
+        if (!selectedPlaylistRef.current) return false
         setSelectedPlaylist(null)
+        setPlaylistTitle(activeTab === 'songs' ? '每日推荐' : '推荐歌单')
         return true
-      }
-      return false
-    }
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => subscription.remove()
-  }, [])
+      }),
+    [activeTab]
+  )
 
   return (
     <View style={{ flex: 1 }}>

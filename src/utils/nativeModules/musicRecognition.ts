@@ -10,6 +10,8 @@ export interface MusicRecognitionInterface {
   hideFloatingButton(): void
   getLastRecordingPath(): Promise<string>
   playLastRecording(): void
+  getRecognitionSource(): Promise<'wy' | 'kg'>
+  setRecognitionSource(source: 'wy' | 'kg'): Promise<void>
   isAvailable(): boolean
 }
 
@@ -68,17 +70,34 @@ const musicRecognition: MusicRecognitionInterface = {
     if (!isNativeAvailable) return
     MusicRecognitionModule.playLastRecording()
   },
+
+  getRecognitionSource: () => {
+    if (!isNativeAvailable || typeof MusicRecognitionModule.getRecognitionSource !== 'function') {
+      return Promise.resolve('wy')
+    }
+    return MusicRecognitionModule.getRecognitionSource()
+  },
+
+  setRecognitionSource: (source) => {
+    if (!isNativeAvailable || typeof MusicRecognitionModule.setRecognitionSource !== 'function') {
+      return Promise.resolve()
+    }
+    return MusicRecognitionModule.setRecognitionSource(source)
+  },
 }
 
 export function startRecognitionListener(onResult: (event: RecognitionResult) => void) {
   if (!isNativeAvailable) return
   if (recognitionListener) recognitionListener.remove()
-  recognitionListener = DeviceEventEmitter.addListener('MusicRecognitionEvent', (event: RecognitionResult) => {
-    if (event.action === 'log') {
-      console.log(`[Native][log] ${event.message}`)
+  recognitionListener = DeviceEventEmitter.addListener(
+    'MusicRecognitionEvent',
+    (event: RecognitionResult) => {
+      if (event.action === 'log') {
+        console.log(`[Native][log] ${event.message}`)
+      }
+      onResult(event)
     }
-    onResult(event)
-  })
+  )
 }
 
 export function stopRecognitionListener() {

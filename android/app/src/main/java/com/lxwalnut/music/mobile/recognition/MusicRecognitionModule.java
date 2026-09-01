@@ -99,6 +99,19 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         if (!"kg".equals(this.recognitionSource)) this.recognitionSource = "wy";
     }
 
+    @ReactMethod
+    public void getRecognitionSource(Promise promise) {
+        promise.resolve(recognitionSource);
+    }
+
+    @ReactMethod
+    public void setRecognitionSource(String source, Promise promise) {
+        recognitionSource = "kg".equals(source) ? "kg" : "wy";
+        preferences.edit().putString("source", recognitionSource).apply();
+        mainHandler.post(this::updateRecognitionSourceOptions);
+        promise.resolve(null);
+    }
+
     private int getScreenWidth() {
         return reactContext.getResources().getDisplayMetrics().widthPixels;
     }

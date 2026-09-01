@@ -1,7 +1,6 @@
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { StyleSheet, View, Animated, PanResponder, ScrollView } from 'react-native'
 import Text from '@/components/common/Text'
-import SubTitle from '../../components/SubTitle'
 import CheckBox from '@/components/common/CheckBox'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
@@ -391,17 +390,15 @@ export default memo(() => {
   )
 
   return (
-    <SubTitle title={t('setting_basic_nav_menu')} collapsible sectionId="setting_basic_nav_menu">
-      <View style={styles.container}>
-        <ScrollView keyboardShouldPersistTaps="always">
-          <SortableList
-            items={items}
-            onReorder={handleReorder}
-            dragHint={t('setting_basic_nav_menu_reorder_tip')}
-          />
-        </ScrollView>
-      </View>
-    </SubTitle>
+    <View style={styles.container}>
+      <ScrollView keyboardShouldPersistTaps="always">
+        <SortableList
+          items={items}
+          onReorder={handleReorder}
+          dragHint={t('setting_basic_nav_menu_reorder_tip')}
+        />
+      </ScrollView>
+    </View>
   )
 })
 

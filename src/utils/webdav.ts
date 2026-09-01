@@ -1,40 +1,55 @@
-import { createClient, FileStat } from 'webdav';
-import { Buffer } from 'buffer';
-import RNFetchBlob from 'rn-fetch-blob';
-import settingState from '@/store/setting/state';
-import { webDAVLog } from '@/core/webdavMusic/logger';
+import { createClient, FileStat } from 'webdav'
+import { Buffer } from 'buffer'
+import RNFetchBlob from 'rn-fetch-blob'
+import settingState from '@/store/setting/state'
+import { webDAVLog } from '@/core/webdavMusic/logger'
 
-let client: any = null;
+let client: any = null
 
 function getClient() {
-  if (client) return client;
+  if (client) return client
 
-  const settings = settingState.setting;
-  const url = settings['sync.webdav.url'];
-  const username = settings['sync.webdav.username'];
-  const password = settings['sync.webdav.password'];
+  const settings = settingState.setting
+  const url = settings['sync.webdav.url']
+  const username = settings['sync.webdav.username']
+  const password = settings['sync.webdav.password']
 
   if (!url || !username) {
-    webDAVLog.warn('WebDAV 未配置: URL 或用户名为空');
-    return null;
+    webDAVLog.warn('WebDAV 未配置: URL 或用户名为空')
+    return null
   }
 
-  client = createClient(url, { username, password });
-  return client;
+  client = createClient(url, { username, password })
+  return client
 }
 
 /**
  * When WebDAV configuration changes, call this function to reset the client instance.
  */
 export function resetClient() {
-  client = null;
+  client = null
 }
 
 export async function testConnection(): Promise<boolean> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
-  await cli.getDirectoryContents('/');
-  return true;
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  await cli.getDirectoryContents('/')
+  return true
+}
+
+const retryLocked = async <T>(operation: () => Promise<T>, path: string): Promise<T> => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation()
+    } catch (error: unknown) {
+      const status =
+        error && typeof error === 'object' && 'status' in error ? error.status : undefined
+      if (status !== 423 || attempt >= 5) throw error
+      const delay = 1500 * (attempt + 1)
+      webDAVLog.warn(`WebDAV 资源暂时锁定，${delay}ms 后重试 (${attempt + 1}/5): ${path}`)
+      await new Promise<void>((resolve) => setTimeout(resolve, delay))
+    }
+  }
 }
 
 /**
@@ -43,20 +58,21 @@ export async function testConnection(): Promise<boolean> {
  * @param dirPath directory path to create
  */
 async function ensureDirectoryExists(cli: any, dirPath: string): Promise<void> {
-  if (!dirPath || dirPath === '/') return;
+  if (!dirPath || dirPath === '/') return
 
-  const segments = dirPath.split('/').filter(Boolean);
-  let currentPath = '';
+  const segments = dirPath.split('/').filter(Boolean)
+  let currentPath = ''
 
   for (const segment of segments) {
-    currentPath += `/${segment}`;
+    currentPath += `/${segment}`
     try {
-      if (!(await cli.exists(currentPath))) {
-        webDAVLog.info(`Directory ${currentPath} not found, creating it...`);
-        await cli.createDirectory(currentPath);
+      if (!(await retryLocked(() => cli.exists(currentPath), currentPath))) {
+        webDAVLog.info(`Directory ${currentPath} not found, creating it...`)
+        await retryLocked(() => cli.createDirectory(currentPath), currentPath)
       }
-    } catch (error: any) {
-      throw new Error(`创建目录 ${currentPath} 失败: ${error.message}`);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(`创建目录 ${currentPath} 失败: ${message}`)
     }
   }
 }
@@ -67,18 +83,18 @@ async function ensureDirectoryExists(cli: any, dirPath: string): Promise<void> {
  * @param content file content
  */
 export async function uploadFile(path: string, content: string): Promise<void> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
 
   // 1. 提取目录路径
-  const dirPath = path.substring(0, path.lastIndexOf('/'));
+  const dirPath = path.substring(0, path.lastIndexOf('/'))
 
   // 2. 确保目录存在
-  await ensureDirectoryExists(cli, dirPath);
+  await ensureDirectoryExists(cli, dirPath)
 
   // 3. 上传文件
-  webDAVLog.info(`All directories exist. Uploading file to ${path}...`);
-  await cli.putFileContents(path, content, { overwrite: true });
+  webDAVLog.info(`All directories exist. Uploading file to ${path}...`)
+  await retryLocked(() => cli.putFileContents(path, content, { overwrite: true }), path)
 }
 
 /**
@@ -86,18 +102,18 @@ export async function uploadFile(path: string, content: string): Promise<void> {
  * @param path full file path
  */
 export async function downloadFile(path: string): Promise<string | null> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
   try {
-    webDAVLog.info(`Attempting to download file: ${path}`);
-    return await cli.getFileContents(path, { format: "text" });
+    webDAVLog.info(`Attempting to download file: ${path}`)
+    return await retryLocked(() => cli.getFileContents(path, { format: 'text' }), path)
   } catch (error: any) {
     if (error.status === 404 || error.status === 409) {
-      webDAVLog.info(`downloadFile: File not found on server: ${path}`);
-      return null;
+      webDAVLog.info(`downloadFile: File not found on server: ${path}`)
+      return null
     }
-    webDAVLog.error(`downloadFile: Unexpected error for "${path}":`, error);
-    throw error;
+    webDAVLog.error(`downloadFile: Unexpected error for "${path}":`, error)
+    throw error
   }
 }
 
@@ -114,17 +130,17 @@ export function isWebDAVMusicInfo(musicInfo: LX.Music.MusicInfo | null | undefin
 }
 
 export async function getStat(path: string): Promise<FileStat | null> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
   try {
-    return await cli.stat(path) as Promise<FileStat>;
+    return (await cli.stat(path)) as Promise<FileStat>
   } catch (error: any) {
     if (error.status === 404 || error.status === 409) {
-      webDAVLog.info(`getStat: File or path not found for "${path}", returning null.`);
-      return null;
+      webDAVLog.info(`getStat: File or path not found for "${path}", returning null.`)
+      return null
     }
-    webDAVLog.error(`getStat: Unexpected error for "${path}":`, error);
-    throw error;
+    webDAVLog.error(`getStat: Unexpected error for "${path}":`, error)
+    throw error
   }
 }
 
@@ -132,8 +148,8 @@ export async function getStat(path: string): Promise<FileStat | null> {
  * 判断 WebDAV 是否已配置（地址与用户名均非空）。
  */
 export function isWebDavConfigured(): boolean {
-  const settings = settingState.setting;
-  return !!(settings['sync.webdav.url'] && settings['sync.webdav.username']);
+  const settings = settingState.setting
+  return !!(settings['sync.webdav.url'] && settings['sync.webdav.username'])
 }
 
 /**
@@ -148,56 +164,56 @@ export async function uploadWebDavFile({
   fileName,
   onProgress,
 }: {
-  localPath: string;
-  fileName: string;
-  onProgress?: (uploaded: number, total: number) => void;
+  localPath: string
+  fileName: string
+  onProgress?: (uploaded: number, total: number) => void
 }): Promise<{ remotePath: string }> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
 
-  const settings = settingState.setting;
-  const baseUrl = (settings['sync.webdav.url'] || '').replace(/\/+$/, '');
-  const username = settings['sync.webdav.username'] || '';
-  const password = settings['sync.webdav.password'] || '';
+  const settings = settingState.setting
+  const baseUrl = (settings['sync.webdav.url'] || '').replace(/\/+$/, '')
+  const username = settings['sync.webdav.username'] || ''
+  const password = settings['sync.webdav.password'] || ''
 
-  const basePath = (settings['sync.webdav.uploadPath'] || '/LX_Music/').replace(/\/+$/, '');
-  const remotePath = `${basePath}/${fileName}`;
-  const dirPath = remotePath.substring(0, remotePath.lastIndexOf('/'));
+  const basePath = (settings['sync.webdav.uploadPath'] || '/LX_Music/').replace(/\/+$/, '')
+  const remotePath = `${basePath}/${fileName}`
+  const dirPath = remotePath.substring(0, remotePath.lastIndexOf('/'))
 
   // 1. 确保目录存在
-  await ensureDirectoryExists(cli, dirPath);
+  await ensureDirectoryExists(cli, dirPath)
 
   // 2. 取文件大小（用于进度回调）
-  const stat = await RNFetchBlob.fs.stat(localPath);
-  const total = parseInt(stat.size, 10);
+  const stat = await RNFetchBlob.fs.stat(localPath)
+  const total = parseInt(stat.size, 10)
 
   // 3. 流式上传（RNFetchBlob.wrap 直接从磁盘读→网络写，不经过 JS 内存）
-  const fullUrl = `${baseUrl}${remotePath}`;
-  const auth = Buffer.from(`${username}:${password}`).toString('base64');
+  const fullUrl = `${baseUrl}${remotePath}`
+  const auth = Buffer.from(`${username}:${password}`).toString('base64')
 
-  webDAVLog.info(`uploadWebDavFile: 开始流式上传 ${localPath} → ${fullUrl} (${formatSize(total)})`);
+  webDAVLog.info(`uploadWebDavFile: 开始流式上传 ${localPath} → ${fullUrl} (${formatSize(total)})`)
 
   await RNFetchBlob.fetch(
     'PUT',
     fullUrl,
     {
-      'Authorization': `Basic ${auth}`,
+      Authorization: `Basic ${auth}`,
       'Content-Type': 'application/octet-stream',
     },
-    RNFetchBlob.wrap(localPath),
-  );
+    RNFetchBlob.wrap(localPath)
+  )
 
-  onProgress?.(total, total);
+  onProgress?.(total, total)
 
-  webDAVLog.info(`uploadWebDavFile: 文件已上传到 ${remotePath}`);
-  return { remotePath };
+  webDAVLog.info(`uploadWebDavFile: 文件已上传到 ${remotePath}`)
+  return { remotePath }
 }
 
 /** 字节→人类可读 */
 function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / 1048576).toFixed(1)}MB`;
+  if (bytes < 1024) return `${bytes}B`
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`
+  return `${(bytes / 1048576).toFixed(1)}MB`
 }
 
 /**
@@ -205,23 +221,23 @@ function formatSize(bytes: number): string {
  * 兼容 webdav 库返回数组或 { data } 两种形态。
  */
 export async function listDirectories(path: string): Promise<string[]> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
-  const contents = await cli.getDirectoryContents(path);
-  const items: any[] = Array.isArray(contents) ? contents : (contents as any)?.data ?? [];
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  const contents = await cli.getDirectoryContents(path)
+  const items: any[] = Array.isArray(contents) ? contents : ((contents as any)?.data ?? [])
   return items
     .filter((item: any) => item.type === 'directory')
     .map((item: any) => item.basename as string)
-    .sort((a: string, b: string) => a.localeCompare(b));
+    .sort((a: string, b: string) => a.localeCompare(b))
 }
 
 /**
  * 在 WebDAV 服务器上创建单层目录（父目录需已存在）。
  */
 export async function createDirectory(path: string): Promise<void> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
-  await cli.createDirectory(path);
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  await cli.createDirectory(path)
 }
 
 /**
@@ -231,9 +247,9 @@ export async function createDirectory(path: string): Promise<void> {
  * @param path 完整目录路径，如 /LX_Music/Old
  */
 export async function deleteDirectory(path: string): Promise<void> {
-  const cli = getClient();
-  if (!cli) throw new Error('WebDAV 未配置');
-  if (!path || path === '/') throw new Error('不能删除根目录');
-  webDAVLog.info(`deleteDirectory: 正在删除 ${path}`);
-  await cli.deleteFile(path);
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  if (!path || path === '/') throw new Error('不能删除根目录')
+  webDAVLog.info(`deleteDirectory: 正在删除 ${path}`)
+  await cli.deleteFile(path)
 }

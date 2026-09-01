@@ -162,9 +162,24 @@ const showConfirm = async () => {
 
 const importBackupData = async (
   data: LX.ConfigFile.AllDataV3['data'],
-  selection: LX.ConfigFile.BackupSelection
+  requestedSelection: LX.ConfigFile.BackupSelection
 ) => {
   if (!(await showConfirm())) return true
+  const storedSelection = data.selection
+  const selection: LX.ConfigFile.BackupSelection = {
+    lists: requestedSelection.lists && (storedSelection?.lists ?? !!data.lists),
+    playStats:
+      requestedSelection.playStats &&
+      (storedSelection?.playStats ?? (!!data.playStats || !!data.playHistory)),
+    downloadTasks:
+      requestedSelection.downloadTasks && (storedSelection?.downloadTasks ?? !!data.downloadTasks),
+    settings:
+      requestedSelection.settings &&
+      (storedSelection?.settings ?? (!!data.settings || !!data.userApis || !!data.appStorage)),
+    cookies: requestedSelection.cookies && (storedSelection?.cookies ?? !!data.cookies),
+    webAccounts:
+      requestedSelection.webAccounts && (storedSelection?.webAccounts ?? !!data.webAccounts),
+  }
   await restoreBackupData(data, selection)
   toast('部分设置需要重启后生效')
 }

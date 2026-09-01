@@ -275,7 +275,7 @@ export default {
     })
     return list
   },
-  async getList(ids = [], retryNum = 0) {
+  async getList(ids = [], retryNum = 0, forceQualityDetail = false) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
     try {
@@ -293,10 +293,13 @@ export default {
       })
       const { body, statusCode } = await requestObj.promise
       if (statusCode != 200 || body.code !== 200) throw new Error('获取歌曲详情失败')
-      return { source: 'wy', list: await this.filterList(body) }
+      return {
+        source: 'wy',
+        list: await this.filterList({ ...body, forceQualityDetail }),
+      }
     } catch (error) {
       console.log(`获取歌曲详情失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
-      return this.getList(ids, retryNum + 1)
+      return this.getList(ids, retryNum + 1, forceQualityDetail)
     }
   },
 }

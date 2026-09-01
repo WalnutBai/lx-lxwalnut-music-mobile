@@ -5,6 +5,7 @@ import RecPlaylists from './RecPlaylists'
 import SonglistDetail from '../../../../SonglistDetail'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { setPlaylistTitle } from '@/core/common'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 export type TXDailyRecSection = 'daily' | 'guess' | 'home' | 'radar' | 'songlist' | 'newsong'
 
@@ -25,18 +26,15 @@ export default memo(({ section = 'daily' }: { section?: TXDailyRecSection }) => 
   const selectedPlaylistRef = useRef(selectedPlaylist)
   selectedPlaylistRef.current = selectedPlaylist
 
-  useEffect(() => {
-    const onBackPress = () => {
-      if (!selectedPlaylistRef.current) return false
-      setSelectedPlaylist(null)
-      return true
-    }
-    const subscription = require('react-native').BackHandler.addEventListener(
-      'hardwareBackPress',
-      onBackPress
-    )
-    return () => subscription.remove()
-  }, [])
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('tx-daily-rec-playlist-detail', 100, () => {
+        if (!selectedPlaylistRef.current) return false
+        setSelectedPlaylist(null)
+        return true
+      }),
+    []
+  )
 
   const content =
     section === 'songlist' ? (

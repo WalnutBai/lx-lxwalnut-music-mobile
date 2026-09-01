@@ -23,21 +23,25 @@ export default memo(() => {
   const t = useI18n()
 
   return (
-    <Section title={t('setting_basic')} sectionId="setting_basic">
-      <IsPlayDetailKeepAwake />
-      <IsNewListUI />
-      <IsShowMyListSubMenu />
-      <IsPlayDetailNewUI />
-      <IsStartupAutoPlay />
-      <IsUseSystemFileSelector />
-      <IsAlwaysKeepStatusbarHeight />
-      <IsShowExitBtn />
-      <IsHomePageScroll />
-      <LandscapeMode />
-      <DrawerLayoutPosition />
-      <NavMenu />
-      <Language />
-      <ShareType />
-    </Section>
+    <>
+      <Section title={t('setting_basic')} sectionId="setting_basic">
+        <IsPlayDetailKeepAwake />
+        <IsNewListUI />
+        <IsShowMyListSubMenu />
+        <IsPlayDetailNewUI />
+        <IsStartupAutoPlay />
+        <IsUseSystemFileSelector />
+        <IsAlwaysKeepStatusbarHeight />
+        <IsShowExitBtn />
+        <IsHomePageScroll />
+        <LandscapeMode />
+        <DrawerLayoutPosition />
+        <Language />
+        <ShareType />
+      </Section>
+      <Section title={t('setting_basic_nav_menu')} sectionId="setting_basic_nav_menu">
+        <NavMenu />
+      </Section>
+    </>
   )
 })

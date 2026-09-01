@@ -13,6 +13,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import SonglistDetail from '../../../SonglistDetail'
 import { type ListInfoItem } from '@/store/songlist/state'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 type PlaylistListProps = {
   hiddenPlaylistId?: string | number
@@ -69,15 +70,16 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
     refreshPlaylists()
   }, [cookie, uid, playlists.length, refreshPlaylists])
 
-  useEffect(() => {
-    const onBackPress = () => {
-      if (!selectedPlaylistRef.current) return false
-      setSelectedPlaylist(null)
-      return true
-    }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => subscription.remove()
-  }, [])
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('wy-playlist-detail', 100, () => {
+        if (!selectedPlaylistRef.current) return false
+        setSelectedPlaylist(null)
+        setPlaylistTitle('我的歌单')
+        return true
+      }),
+    []
+  )
 
   const toListInfo = useCallback(
     (item: SubscribedPlaylistInfo): ListInfoItem => ({

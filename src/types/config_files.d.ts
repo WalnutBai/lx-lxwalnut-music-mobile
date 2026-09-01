@@ -48,6 +48,7 @@ declare namespace LX {
         appStorage?: Record<string, unknown>
         privateStorageRoot?: string
         privateFiles?: BackupPrivateFile[]
+        recognitionSource?: 'wy' | 'kg'
       }
     }
   }

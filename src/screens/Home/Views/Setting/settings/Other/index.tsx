@@ -4,7 +4,6 @@ import Section from '../../components/Section'
 import ResourceCache from './ResourceCache'
 import DislikeList from './DislikeList'
 import Log from './Log'
-// import MaxCache from './MaxCache'
 import { useI18n } from '@/lang'
 
 export default memo(() => {
@@ -15,7 +14,6 @@ export default memo(() => {
       <ResourceCache />
       <DislikeList />
       <Log />
-      {/* <MaxCache /> */}
     </Section>
   )
 })

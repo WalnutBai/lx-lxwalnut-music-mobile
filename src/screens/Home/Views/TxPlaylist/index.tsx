@@ -9,6 +9,7 @@ import TXDailyRec from '../DailyRec/TXDailyRec'
 import PlaylistList from './PlaylistList'
 import PlatformSwitcher from '../PlatformSwitcher'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 type Page =
   | 'home'
@@ -67,15 +68,15 @@ export default memo(() => {
   }, [cookie])
 
   const goHome = useCallback(() => setPage('home'), [])
-  useEffect(() => {
-    const onBackPress = () => {
-      if (page === 'home') return false
-      setPage('home')
-      return true
-    }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => subscription.remove()
-  }, [page])
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('tx-playlist-page', 10, () => {
+        if (page === 'home') return false
+        goHome()
+        return true
+      }),
+    [goHome, page]
+  )
 
   const visiblePlaylists = useMemo(
     () =>

@@ -35,6 +35,7 @@ import type { FileType } from 'react-native-file-system'
 import PlatformSwitcher from '../PlatformSwitcher'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import { setPlaylistTitle } from '@/core/common'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 type Page =
   'home' | 'daily' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
@@ -378,14 +379,15 @@ export default memo(() => {
     setPlaylistTitle(titles[page] ?? null)
     return () => setPlaylistTitle(null)
   }, [page])
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (page === 'home') return false
-      setPage('home')
-      return true
-    })
-    return () => subscription.remove()
-  }, [page])
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('wy-playlist-page', 10, () => {
+        if (page === 'home') return false
+        goHome()
+        return true
+      }),
+    [goHome, page]
+  )
   const fmLoader = useCallback(() => wy.extended.getPersonalFm(), [])
   if (page === 'daily') return <DailyRec />
   if (page === 'liked')

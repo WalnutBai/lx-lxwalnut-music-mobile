@@ -188,7 +188,9 @@ export default {
     let musicDetail
     try {
       musicDetail = await musicDetailApi.getList(
-        resp.body.playlist.trackIds.map((trackId) => trackId.id)
+        resp.body.playlist.trackIds.map((trackId) => trackId.id),
+        0,
+        true
       )
     } catch (err) {
       console.log(err)

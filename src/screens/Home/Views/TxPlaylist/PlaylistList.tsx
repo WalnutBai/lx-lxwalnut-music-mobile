@@ -26,6 +26,7 @@ import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Input from '@/components/common/Input'
 import playerState from '@/store/player/state'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 import listState from '@/store/list/state'
 import { LIST_IDS, TX_PLAYLIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
@@ -189,18 +190,15 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     fetchPlaylists(true)
   }, [fetchPlaylists])
 
-  useEffect(() => {
-    const onBackPress = () => {
-      if (selectedPlaylistRef.current) {
-        if (commonState.componentIds.length > 1) return false
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('tx-playlist-detail', 100, () => {
+        if (!selectedPlaylistRef.current) return false
         setSelectedPlaylist(null)
         return true
-      }
-      return false
-    }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => subscription.remove()
-  }, [])
+      }),
+    []
+  )
 
   const handleItemPress = useCallback((info: PlaylistInfo) => {
     const playlistInfo = {
