@@ -6,7 +6,6 @@ import IsAutoTheme from './Theme/IsAutoTheme'
 import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
 import IsSidebarFollowGlobal from './Theme/IsSidebarFollowGlobal'
-import IsMylistDynamicBg from './Theme/IsMylistDynamicBg'
 import IsLandscapeStretch from './Theme/IsLandscapeStretch'
 import IsFontShadow from './Theme/IsFontShadow'
 import Blur from './Theme/Blur'
@@ -16,6 +15,7 @@ import SectionOpacity from './Theme/SectionOpacity'
 import SubContainerOpacity from './Theme/SubContainerOpacity'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 import BottomPlayerRadius from './Theme/BottomPlayerRadius'
+import HideNavigationBar from './Basic/HideNavigationBar'
 
 export default memo(() => {
   const t = useI18n()
@@ -23,13 +23,13 @@ export default memo(() => {
   return (
     <Section title={t('setting_theme')} sectionId="setting_theme">
       <Theme />
-      <IsAutoTheme />
+      <HideNavigationBar />
       <IsDarkTheme />
       <IsDynamicBg />
-      <IsSidebarFollowGlobal />
-      <IsMylistDynamicBg />
       <IsFontShadow />
       <IsLandscapeStretch />
+      <IsSidebarFollowGlobal />
+      <IsAutoTheme />
       <CustomBg />
       <PicOpacity />
       <Blur />

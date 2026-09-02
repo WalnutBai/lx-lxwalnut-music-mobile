@@ -2,8 +2,8 @@ import { memo, useMemo } from 'react'
 
 import { StyleSheet, View } from 'react-native'
 
-import SubTitle from '../../components/SubTitle'
 import CheckBox from '@/components/common/CheckBox'
+import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
@@ -54,19 +54,32 @@ export default memo(() => {
   }, [t])
 
   return (
-    <SubTitle title={t('setting_basic_drawer_layout_position')}>
+    <View style={styles.row}>
+      <Text style={styles.title} numberOfLines={1}>
+        {t('setting_basic_drawer_layout_position')}
+      </Text>
       <View style={styles.list}>
         {list.map(({ position, name }) => (
           <Item key={position} position={position} label={name} />
         ))}
       </View>
-    </SubTitle>
+    </View>
   )
 })
 
 const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 25,
+    marginBottom: 18,
+  },
+  title: {
+    marginLeft: -10,
+    marginRight: 14,
+  },
   list: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexShrink: 0,
   },
 })

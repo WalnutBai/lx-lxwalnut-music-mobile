@@ -21,9 +21,12 @@ import ListMusicAdd, {
 import ListMusicMultiAdd, {
   type MusicMultiAddModalType as ListAddMultiType,
 } from '@/components/MusicMultiAddModal'
-import {createStyle, toast} from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
-import { handleWebDAVDownload, handleWebDAVBatchDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
+import {
+  handleWebDAVDownload,
+  handleWebDAVBatchDownload,
+} from '@/screens/Home/Views/WebDAV/WebDAVListAction'
 import { type LayoutChangeEvent, PanResponder, TouchableOpacity, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
 import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
@@ -35,15 +38,20 @@ import MetadataEditModal, {
   type MetadataEditProps,
 } from '@/components/MetadataEditModal'
 import MusicDownloadModal, { type MusicDownloadModalType } from './MusicDownloadModal'
-import BatchDownloadModal, { type BatchDownloadModalType } from '@/components/OnlineList/BatchDownloadModal'
+import BatchDownloadModal, {
+  type BatchDownloadModalType,
+} from '@/components/OnlineList/BatchDownloadModal'
 import MusicToggleModal, { type MusicToggleModalType } from './MusicToggleModal'
-import {handleShowAlbumDetail, handleShowArtistDetail} from "@/components/OnlineList/listAction.ts";
-import {useSettingValue} from "@/store/setting/hook.ts";
-import {updateSetting} from "@/core/common.ts";
-import {getMvUrl as getWyMvUrl} from "@/utils/musicSdk/wy/mv.js";
-import {getMvUrl as getTxMvUrl} from "@/utils/musicSdk/tx/mv.js";
-import {getMvUrl as getKgMvUrl} from "@/utils/musicSdk/kg/mv.js";
-import commonState from '@/store/common/state';
+import {
+  handleShowAlbumDetail,
+  handleShowArtistDetail,
+} from '@/components/OnlineList/listAction.ts'
+import { useSettingValue } from '@/store/setting/hook.ts'
+import { updateSetting } from '@/core/common.ts'
+import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
+import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
+import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
+import commonState from '@/store/common/state'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 
 export interface MusicListProps {
@@ -92,10 +100,10 @@ export default ({ onBack }: MusicListProps) => {
     })
   ).current
 
-  const showCover = useSettingValue('list.isShowCover');
+  const showCover = useSettingValue('list.isShowCover')
   const handleToggleView = useCallback(() => {
-    updateSetting({ 'list.isShowCover': !showCover });
-  }, [showCover]);
+    updateSetting({ 'list.isShowCover': !showCover })
+  }, [showCover])
 
   const hancelMultiSelect = useCallback(() => {
     if (isShowSearchBarModeBar.current) {
@@ -123,8 +131,10 @@ export default ({ onBack }: MusicListProps) => {
   const handleBatchDownload = useCallback(() => {
     const selectedList = listRef.current?.getSelectedList() ?? []
     if (!selectedList.length) return
-    const webdavList = selectedList.filter(m => isWebDAVMusicInfo(m)) as unknown as LX.WebDAV.MusicInfo[]
-    const otherList = selectedList.filter(m => !isWebDAVMusicInfo(m))
+    const webdavList = selectedList.filter((m) =>
+      isWebDAVMusicInfo(m)
+    ) as unknown as LX.WebDAV.MusicInfo[]
+    const otherList = selectedList.filter((m) => !isWebDAVMusicInfo(m))
     if (webdavList.length) void handleWebDAVBatchDownload(webdavList)
     if (otherList.length) {
       batchDownloadModalRef.current?.show(otherList)
@@ -134,71 +144,91 @@ export default ({ onBack }: MusicListProps) => {
   }, [hancelExitSelect])
   const handleShowArtist = useCallback((info: SelectInfo) => {
     if (info.musicInfo.source !== 'local') {
-      void handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, info.musicInfo);
+      void handleShowArtistDetail(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        info.musicInfo
+      )
     }
-  }, []);
+  }, [])
 
   const handleShowAlbum = useCallback((info: SelectInfo) => {
     if (info.musicInfo.source !== 'local') {
-      handleShowAlbumDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, info.musicInfo);
+      handleShowAlbumDetail(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        info.musicInfo
+      )
     }
-  }, []);
+  }, [])
 
   const handlePlayMv = useCallback((info: SelectInfo) => {
     console.log('[MV] 点击播放MV, source:', info.musicInfo.source, 'musicInfo:', info.musicInfo)
-    
+
     if (info.musicInfo.source === 'wy') {
-      const mvId = info.musicInfo.meta.mv;
+      const mvId = info.musicInfo.meta.mv
       if (!mvId) {
         console.log('[MV] 网易云: 无MV ID')
         return
       }
       console.log('[MV] 网易云: 获取MV URL, mvId:', mvId)
-      getWyMvUrl(mvId).then(data => {
-        console.log('[MV] 网易云: 获取MV URL成功:', data)
-        global.app_event.showVideoPlayer(data.url);
-      }).catch(err => {
-        console.error('[MV] 网易云: 获取MV失败:', err)
-        toast(err.message || '获取MV失败');
-      });
+      getWyMvUrl(mvId)
+        .then((data) => {
+          console.log('[MV] 网易云: 获取MV URL成功:', data)
+          global.app_event.showVideoPlayer(data.url)
+        })
+        .catch((err) => {
+          console.error('[MV] 网易云: 获取MV失败:', err)
+          toast(err.message || '获取MV失败')
+        })
     } else if (info.musicInfo.source === 'tx') {
-      const vid = info.musicInfo.meta.vid;
+      const vid = info.musicInfo.meta.vid
       if (!vid) {
         console.log('[MV] QQ: 无VID')
         return
       }
       console.log('[MV] QQ: 获取MV URL, vid:', vid)
-      getTxMvUrl(vid).then(data => {
-        console.log('[MV] QQ: 获取MV URL成功:', data)
-        global.app_event.showVideoPlayer(data.url);
-      }).catch(err => {
-        console.error('[MV] QQ: 获取MV失败:', err)
-        toast(err.message || '获取MV失败');
-      });
+      getTxMvUrl(vid)
+        .then((data) => {
+          console.log('[MV] QQ: 获取MV URL成功:', data)
+          global.app_event.showVideoPlayer(data.url)
+        })
+        .catch((err) => {
+          console.error('[MV] QQ: 获取MV失败:', err)
+          toast(err.message || '获取MV失败')
+        })
     } else if (info.musicInfo.source === 'kg') {
-      const mixSongId = info.musicInfo.meta.mixSongId || info.musicInfo.mixSongId || info.musicInfo.meta.songId;
-      const songName = info.musicInfo.name;
-      const singerName = info.musicInfo.singer;
+      const mixSongId =
+        info.musicInfo.meta.mixSongId || info.musicInfo.mixSongId || info.musicInfo.meta.songId
+      const songName = info.musicInfo.name
+      const singerName = info.musicInfo.singer
       if (!mixSongId) {
         console.log('[MV] 酷狗: 无mixSongId')
         toast('无法获取歌曲ID')
         return
       }
-      console.log('[MV] 酷狗: 开始获取MV, mixSongId:', mixSongId, 'songName:', songName, 'singerName:', singerName)
-      getKgMvUrl(String(mixSongId), songName, singerName).then(data => {
-        console.log('[MV] 酷狗: 获取MV URL成功:', data)
-        if (data && data.url) {
-          global.app_event.showVideoPlayer(data.url);
-        } else {
-          console.log('[MV] 酷狗: 返回数据无URL:', data)
-          toast('获取MV链接失败')
-        }
-      }).catch(err => {
-        console.error('[MV] 酷狗: 获取MV失败:', err)
-        toast(err.message || '该歌曲暂无MV');
-      });
+      console.log(
+        '[MV] 酷狗: 开始获取MV, mixSongId:',
+        mixSongId,
+        'songName:',
+        songName,
+        'singerName:',
+        singerName
+      )
+      getKgMvUrl(String(mixSongId), songName, singerName)
+        .then((data) => {
+          console.log('[MV] 酷狗: 获取MV URL成功:', data)
+          if (data && data.url) {
+            global.app_event.showVideoPlayer(data.url)
+          } else {
+            console.log('[MV] 酷狗: 返回数据无URL:', data)
+            toast('获取MV链接失败')
+          }
+        })
+        .catch((err) => {
+          console.error('[MV] 酷狗: 获取MV失败:', err)
+          toast(err.message || '该歌曲暂无MV')
+        })
     }
-  }, []);
+  }, [])
 
   const showMenu = useCallback(
     (musicInfo: LX.Music.MusicInfo, index: number, position: Position) => {
@@ -357,11 +387,13 @@ export default ({ onBack }: MusicListProps) => {
         onDownload={(info) => {
           if (isWebDAVMusicInfo(info.musicInfo)) {
             toast('正在下载...', 'short')
-            void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo).then((newPicUrl) => {
-              if (newPicUrl) toast('下载完成', 'short')
-            }).catch(() => {
-              toast('下载失败', 'short')
-            })
+            void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo)
+              .then((newPicUrl) => {
+                if (newPicUrl) toast('下载完成', 'short')
+              })
+              .catch(() => {
+                toast('下载失败', 'short')
+              })
             return
           }
           musicDownloadModalRef?.current?.show(info.musicInfo)

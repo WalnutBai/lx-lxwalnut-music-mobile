@@ -42,6 +42,8 @@ let lastDirectSong: SongItem | null = null
 let advanceTimer: any = null
 let advanceTimerTarget: number | null = null
 const PUSH_FAIL_GAP_SEC = 1 // 推送失败后隔 1 秒再试下一首，避免死链卡死
+const MAX_AUTO_ADVANCE_RETRIES = 3
+let autoAdvanceRetryCount = 0
 
 // 自动连播缓冲秒数：从设置读取（common.xiaomi_advance_buffer，默认 2 秒，用户可自定义）。
 // 当前曲时长结束后再额外等待缓冲秒数，吸收网络/解码延迟，避免切歌过早截断。
@@ -440,6 +442,7 @@ export function clearPlaylist() {
   currentIndex = -1
   listName = ''
   lastDirectSong = null
+  autoAdvanceRetryCount = 0
   clearAdvanceTimer()
   log.info('[歌单服务] 歌单已清空')
 }
@@ -461,6 +464,7 @@ function clearAdvanceTimer() {
 
 /** 排程「曲目时长 + 缓冲」后自动连播下一首。 */
 function scheduleNextAfter(sec: number) {
+  autoAdvanceRetryCount = 0
   clearAdvanceTimer()
   // 锁屏保活：排程期间持有 wakelock，保证定时器到点能真正唤醒并完成推歌
   try {
@@ -486,7 +490,7 @@ function scheduleNextAfter(sec: number) {
   )
 }
 
-/** 定时器到点：自动连播下一首；失败则短暂延迟后重试，避免死链卡死。 */
+/** 定时器到点：自动连播下一首；连续失败最多重试三次。 */
 async function autoAdvance() {
   if (!playlist.length || currentIndex < 0) return
   if (settingState.setting['common.xiaomi_auto_advance'] === false) {
@@ -496,9 +500,18 @@ async function autoAdvance() {
   log.info('[歌单服务] 定时到点，自动连播下一首')
   try {
     await playNext(true)
-  } catch (e: any) {
-    log.warn(`[歌单服务] 自动连播失败，${PUSH_FAIL_GAP_SEC}s 后重试下一首:`, e?.message)
+  } catch (error: unknown) {
     clearAdvanceTimer()
+    if (autoAdvanceRetryCount >= MAX_AUTO_ADVANCE_RETRIES) {
+      log.warn(`[歌单服务] 自动连播连续失败，已重试 ${MAX_AUTO_ADVANCE_RETRIES} 次，停止重试`)
+      return
+    }
+    autoAdvanceRetryCount++
+    const message = error instanceof Error ? error.message : String(error)
+    log.warn(
+      `[歌单服务] 自动连播失败，${PUSH_FAIL_GAP_SEC}s 后进行第 ${autoAdvanceRetryCount}/${MAX_AUTO_ADVANCE_RETRIES} 次重试:`,
+      message
+    )
     advanceTimer = BackgroundTimer.setTimeout(() => {
       advanceTimer = null
       void autoAdvance()
@@ -511,6 +524,7 @@ async function autoAdvance() {
  */
 export function pauseAdvanceTimer(): void {
   clearAdvanceTimer()
+  autoAdvanceRetryCount = 0
   log.info('[歌单服务] ⏸️ 暂停连播定时 — 定时器已完全清除')
 }
 

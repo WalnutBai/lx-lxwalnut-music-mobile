@@ -37,6 +37,8 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.PermissionAwareActivity;
+import com.facebook.react.bridge.BaseActivityEventListener;
+
 import com.facebook.react.modules.core.PermissionListener;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
 
@@ -56,10 +58,14 @@ import org.json.JSONObject;
 public class MusicRecognitionModule extends ReactContextBaseJavaModule implements PermissionListener {
     private static final String TAG = "MusicRecognition";
     private static final int PERMISSION_REQUEST_CODE = 1001;
+    private static final int MEDIA_PROJECTION_REQUEST_CODE = 1002;
+
     private static final int SAMPLE_RATE = 8000;
     private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO;
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
     private static final int RECORD_DURATION_SECONDS = 10;
+    private static final int NETEASE_THEME_COLOR = 0xFFE8434A;
+    private static final int KUGOU_THEME_COLOR = 0xFF7EB6FF;
 
     private final ReactApplicationContext reactContext;
     private final Handler mainHandler;
@@ -71,10 +77,14 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     private TextView statusTextView;
     private TextView wySourceView;
     private TextView kgSourceView;
+    private TextView microphoneInputView;
+    private TextView systemInputView;
+
+    private ImageView startButtonIconView;
     private LinearLayout resultsContainer;
     private View logoButtonView;
     private boolean isExpanded = false;
-    private String lastWavPath = null;
+    private String audioInputSource = "microphone";
     private boolean logoHidden = false;
     private Runnable autoHideRunnable = null;
     private static final int AUTO_HIDE_DELAY_MS = 10000;
@@ -89,6 +99,19 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     private WebView fingerprintWebView;
     private boolean fingerprintPageReady = false;
     private String pendingPcmBase64;
+    private final BaseActivityEventListener activityEventListener = new BaseActivityEventListener() {
+        @Override
+        public void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
+            if (requestCode != MEDIA_PROJECTION_REQUEST_CODE) return;
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                isRecording = false;
+                setStatus("未授权系统内声音捕获");
+                updateStartBtn("开始识别", false);
+                return;
+            }
+            startSystemRecording(resultCode, data);
+        }
+    };
 
     public MusicRecognitionModule(ReactApplicationContext reactContext) {
         super(reactContext);
@@ -97,6 +120,18 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         this.preferences = reactContext.getSharedPreferences("music_recognition", Context.MODE_PRIVATE);
         this.recognitionSource = preferences.getString("source", "wy");
         if (!"kg".equals(this.recognitionSource)) this.recognitionSource = "wy";
+        this.audioInputSource = preferences.getString("audio_input", "microphone");
+        if (!"system".equals(this.audioInputSource)) this.audioInputSource = "microphone";
+        reactContext.addActivityEventListener(activityEventListener);
+        deleteLegacyRecordingFiles();
+    }
+    @Override
+    public void invalidate() {
+        isRecording = false;
+        reactContext.removeActivityEventListener(activityEventListener);
+        MusicRecognitionCaptureService.stopCapture(reactContext);
+        releaseMicrophoneRecorder(audioRecord);
+        super.invalidate();
     }
 
     @ReactMethod
@@ -437,6 +472,9 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             logoHidden = false;
             snappedEdge = 0;
             logoWasHiddenAtTouchDown = false;
+            isRecording = false;
+            MusicRecognitionCaptureService.stopCapture(reactContext);
+            releaseMicrophoneRecorder(audioRecord);
             if (fingerprintWebView != null) {
                 fingerprintWebView.destroy();
                 fingerprintWebView = null;
@@ -452,6 +490,8 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 logoButtonView = null;
                 wySourceView = null;
                 kgSourceView = null;
+                microphoneInputView = null;
+                systemInputView = null;
                 isExpanded = false;
                 isRecording = false;
                 log("悬浮按钮已隐藏");
@@ -467,77 +507,22 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         mainHandler.post(this::hideFloatingButtonInternal);
     }
 
-    @ReactMethod
-    public void getLastRecordingPath(Promise promise) {
-        if (lastWavPath != null) {
-            promise.resolve(lastWavPath);
-        } else {
-            promise.reject("NO_RECORDING", "没有录制的音频文件");
+    private void deleteLegacyRecordingFiles() {
+        deleteRecordingFilesIn(reactContext.getExternalFilesDir(null));
+        deleteRecordingFilesIn(reactContext.getFilesDir());
+    }
+
+    private void deleteRecordingFilesIn(java.io.File directory) {
+        if (directory == null) return;
+        java.io.File[] files = directory.listFiles((dir, name) ->
+                name.startsWith("recording_") && name.endsWith(".wav"));
+        if (files == null) return;
+        for (java.io.File file : files) {
+            if (!file.delete()) Log.w(TAG, "无法删除旧录音文件: " + file.getAbsolutePath());
         }
     }
 
-    @ReactMethod
-    public void playLastRecording() {
-        if (lastWavPath == null) {
-            log("没有可播放的录音");
-            return;
-        }
-        try {
-            android.media.MediaPlayer player = new android.media.MediaPlayer();
-            player.setDataSource(lastWavPath);
-            player.prepare();
-            player.start();
-            player.setOnCompletionListener(mp -> {
-                mp.release();
-                log("播放完成");
-            });
-            log("开始播放录音: " + lastWavPath);
-        } catch (Exception e) {
-            log("播放失败: " + e.getMessage());
-        }
-    }
 
-    private String saveAsWav(byte[] pcmData) {
-        try {
-            java.io.File dir = reactContext.getExternalFilesDir(null);
-            if (dir == null) dir = reactContext.getFilesDir();
-            java.io.File file = new java.io.File(dir, "recording_" + System.currentTimeMillis() + ".wav");
-            
-            int totalDataLen = pcmData.length + 36;
-            int channels = 1;
-            int bitsPerSample = 16;
-            int byteRate = SAMPLE_RATE * channels * bitsPerSample / 8;
-            int blockAlign = channels * bitsPerSample / 8;
-
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(file);
-            java.io.DataOutputStream dos = new java.io.DataOutputStream(fos);
-
-            dos.writeBytes("RIFF");
-            dos.writeInt(Integer.reverseBytes(totalDataLen));
-            dos.writeBytes("WAVE");
-            dos.writeBytes("fmt ");
-            dos.writeInt(Integer.reverseBytes(16));
-            dos.writeShort(Short.reverseBytes((short) 1));
-            dos.writeShort(Short.reverseBytes((short) channels));
-            dos.writeInt(Integer.reverseBytes(SAMPLE_RATE));
-            dos.writeInt(Integer.reverseBytes(byteRate));
-            dos.writeShort(Short.reverseBytes((short) blockAlign));
-            dos.writeShort(Short.reverseBytes((short) bitsPerSample));
-            dos.writeBytes("data");
-            dos.writeInt(Integer.reverseBytes(pcmData.length));
-            dos.write(pcmData);
-
-            dos.flush();
-            dos.close();
-            fos.close();
-
-            log("WAV 文件已保存: " + file.getAbsolutePath() + " (" + file.length() + " bytes)");
-            return file.getAbsolutePath();
-        } catch (Exception e) {
-            log("保存 WAV 失败: " + e.getMessage());
-            return null;
-        }
-    }
 
     private FrameLayout createFloatingView() {
         FrameLayout container = new FrameLayout(reactContext);
@@ -782,12 +767,34 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         sourceLabel.setTextColor(0xFF666666);
         sourceRow.addView(sourceLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        wySourceView = createSourceOption("网易云", "wy");
+        wySourceView = createSourceOption("网易", "wy");
         kgSourceView = createSourceOption("酷狗", "kg");
         sourceRow.addView(wySourceView);
         sourceRow.addView(kgSourceView);
         updateRecognitionSourceOptions();
         panel.addView(sourceRow);
+        LinearLayout inputRow = new LinearLayout(reactContext);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams inputRowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        inputRowParams.topMargin = 8;
+        inputRow.setLayoutParams(inputRowParams);
+
+        TextView inputLabel = new TextView(reactContext);
+        inputLabel.setText("声音来源");
+        inputLabel.setTextSize(14);
+        inputLabel.setTextColor(0xFF666666);
+        inputRow.addView(inputLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        microphoneInputView = createAudioInputOption("麦克风", "microphone");
+        systemInputView = createAudioInputOption("系统内", "system");
+        inputRow.addView(microphoneInputView);
+        inputRow.addView(systemInputView);
+        updateAudioInputOptions();
+        panel.addView(inputRow);
 
         // 开始识别按钮 - 小清新
         FrameLayout startBtnWrapper = new FrameLayout(reactContext);
@@ -802,7 +809,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         startBtn.setId(android.R.id.button1);
         android.graphics.drawable.GradientDrawable btnBg = new android.graphics.drawable.GradientDrawable();
         btnBg.setCornerRadius(12);
-        btnBg.setColor(0xFF7EB6FF);
+        btnBg.setColor(getRecognitionThemeColor());
         startBtn.setBackground(btnBg);
 
         LinearLayout btnContent = new LinearLayout(reactContext);
@@ -810,15 +817,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         btnContent.setGravity(Gravity.CENTER);
         btnContent.setPadding(28, 14, 28, 14);
 
-        ImageView iconView = new ImageView(reactContext);
-        int iconResId = reactContext.getResources().getIdentifier("ic_music_recognition", "drawable", reactContext.getPackageName());
-        if (iconResId != 0) {
-            iconView.setImageResource(iconResId);
-        }
+        startButtonIconView = new ImageView(reactContext);
+        updateStartButtonIcon();
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(36, 36);
         iconParams.setMargins(0, 0, 10, 0);
-        iconView.setLayoutParams(iconParams);
-        iconView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        startButtonIconView.setLayoutParams(iconParams);
+        startButtonIconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
 
         TextView btnText = new TextView(reactContext);
         btnText.setId(android.R.id.text1);
@@ -827,7 +831,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         btnText.setTextColor(0xFFFFFFFF);
         btnText.setGravity(Gravity.CENTER);
 
-        btnContent.addView(iconView);
+        btnContent.addView(startButtonIconView);
         btnContent.addView(btnText);
         startBtn.addView(btnContent);
 
@@ -966,7 +970,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         btnBg.setColor(0xFFD0D0D0);
                         btnText.setTextColor(0xFF888888);
                     } else {
-                        btnBg.setColor(0xFF7EB6FF);
+                        btnBg.setColor(getRecognitionThemeColor());
                         btnText.setTextColor(0xFFFFFFFF);
                     }
                     btnFrame.setBackground(btnBg);
@@ -976,28 +980,20 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     }
 
     private void onStartRecognizeClick() {
-        // 如果正在识别，直接停止
         if (isRecording) {
-            log("正在识别中，停止识别");
             isRecording = false;
-            try {
-                if (audioRecord != null) {
-                    audioRecord.stop();
-                    audioRecord.release();
-                    audioRecord = null;
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Stop recording failed", e);
+            if ("system".equals(audioInputSource)) {
+                MusicRecognitionCaptureService.stopCapture(reactContext);
+            } else {
+                releaseMicrophoneRecorder(audioRecord);
             }
             setStatus("已停止识别");
             updateStartBtn("开始识别", false);
             return;
         }
-        log("点击开始识别");
 
         if (ContextCompat.checkSelfPermission(reactContext, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
-            log("麦克风权限未授予，请求权限...");
             Activity activity = getCurrentActivity();
             if (activity instanceof PermissionAwareActivity) {
                 ((PermissionAwareActivity) activity).requestPermissions(
@@ -1005,155 +1001,175 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         PERMISSION_REQUEST_CODE,
                         (requestCode, permissions, grantResults) -> {
                             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                                log("麦克风权限已授予");
-                                mainHandler.post(this::startRecording);
+                                mainHandler.post(this::startSelectedRecording);
                             } else {
-                                log("麦克风权限被拒绝");
-                                mainHandler.post(() -> setStatus("需要麦克风权限"));
+                                mainHandler.post(() -> setStatus("需要录音权限"));
                             }
                             return true;
                         }
                 );
             } else {
-                setStatus("需要麦克风权限");
+                setStatus("需要录音权限");
             }
             return;
         }
+        startSelectedRecording();
+    }
 
-        startRecording();
+    private void startSelectedRecording() {
+        if ("system".equals(audioInputSource)) requestSystemAudioCapture();
+        else startRecording();
+    }
+
+    private void requestSystemAudioCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            setStatus("系统内识别需要 Android 10 或更高版本");
+            return;
+        }
+        Activity activity = getCurrentActivity();
+        if (activity == null) {
+            setStatus("无法打开系统音频授权");
+            return;
+        }
+        android.media.projection.MediaProjectionManager manager =
+                (android.media.projection.MediaProjectionManager)
+                        reactContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        if (manager == null) {
+            setStatus("设备不支持系统音频捕获");
+            return;
+        }
+        isRecording = true;
+        setStatus("请授权捕获系统内声音");
+        updateStartBtn("等待系统授权...", true);
+        activity.startActivityForResult(manager.createScreenCaptureIntent(), MEDIA_PROJECTION_REQUEST_CODE);
+    }
+
+    private void startSystemRecording(int resultCode, Intent resultData) {
+        MusicRecognitionCaptureService.startCapture(
+                reactContext,
+                resultCode,
+                resultData,
+                new MusicRecognitionCaptureService.Listener() {
+                    @Override
+                    public void onCaptureStarted() {
+                        isRecording = true;
+                        setStatus("正在录制系统内声音...");
+                        updateStartBtn("识别中... " + RECORD_DURATION_SECONDS + "秒", true);
+                    }
+
+                    @Override
+                    public void onCaptureProgress(int remainingSeconds) {
+                        updateStartBtn("识别中... " + remainingSeconds + "秒", true);
+                    }
+
+                    @Override
+                    public void onCaptureComplete(byte[] pcmData) {
+                        isRecording = false;
+                        processCapturedAudio(pcmData);
+                    }
+
+                    @Override
+                    public void onCaptureError(String message) {
+                        isRecording = false;
+                        setStatus(message);
+                        updateStartBtn("重新识别", false);
+                    }
+                }
+        );
     }
 
     private void startRecording() {
-        log("初始化录音...");
         int bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT);
-        log("最小缓冲区大小: " + bufferSize + " 字节");
-
         if (bufferSize == AudioRecord.ERROR || bufferSize == AudioRecord.ERROR_BAD_VALUE) {
-            log("录音缓冲区初始化失败: " + bufferSize);
             setStatus("录音初始化失败");
             updateStartBtn("重新识别", false);
             return;
         }
 
         try {
-            audioRecord = new AudioRecord(
+            AudioRecord recorder = new AudioRecord(
                     MediaRecorder.AudioSource.MIC,
                     SAMPLE_RATE,
                     CHANNEL_CONFIG,
                     AUDIO_FORMAT,
                     bufferSize * 2
             );
-
-            if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) {
-                log("录音设备状态: " + audioRecord.getState() + " (期望: " + AudioRecord.STATE_INITIALIZED + ")");
+            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
+                recorder.release();
                 setStatus("录音设备初始化失败");
                 updateStartBtn("重新识别", false);
                 return;
             }
 
-            log("录音设备初始化成功");
-            log("开始录音... 采样率=" + SAMPLE_RATE + "Hz, 时长=" + RECORD_DURATION_SECONDS + "秒");
+            audioRecord = recorder;
             isRecording = true;
-            audioRecord.startRecording();
-            setStatus("录制中...");
+            recorder.startRecording();
+            setStatus("正在录制麦克风...");
             updateStartBtn("识别中... " + RECORD_DURATION_SECONDS + "秒", true);
-
-            new Thread(() -> {
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                byte[] buffer = new byte[bufferSize];
-                int totalBytes = SAMPLE_RATE * RECORD_DURATION_SECONDS * 2;
-                int bytesRead = 0;
-                int readCount = 0;
-                long maxAmplitude = 0;
-                long sumAmplitude = 0;
-                int sampleCount = 0;
-
-                log("总字节数: " + totalBytes + ", 缓冲区: " + bufferSize);
-
-                while (isRecording && bytesRead < totalBytes) {
-                    int read = audioRecord.read(buffer, 0, buffer.length);
-                    if (read > 0) {
-                        baos.write(buffer, 0, read);
-                        bytesRead += read;
-                        readCount++;
-
-                        // 计算音频振幅
-                        for (int i = 0; i < read - 1; i += 2) {
-                            short sample = (short) ((buffer[i] & 0xFF) | (buffer[i + 1] << 8));
-                            long amplitude = Math.abs(sample);
-                            if (amplitude > maxAmplitude) maxAmplitude = amplitude;
-                            sumAmplitude += amplitude;
-                            sampleCount++;
-                        }
-
-                        int remaining = (totalBytes - bytesRead) / (SAMPLE_RATE * 2);
-                        long avgAmplitude = sampleCount > 0 ? sumAmplitude / sampleCount : 0;
-
-                        final long finalMax = maxAmplitude;
-                        final long finalAvg = avgAmplitude;
-                        final int finalBytesRead = bytesRead;
-                        final int finalTotal = totalBytes;
-                        final int readBuf = read;
-                        final int finalSampleCount = sampleCount;
-
-                        mainHandler.post(() -> {
-                            setStatus("录制中...");
-                            updateStartBtn("识别中... " + remaining + "秒", true);
-                        });
-
-                        if (readCount % 20 == 0) {
-                            log("录制进度: " + bytesRead + "/" + totalBytes + " bytes | 读取次数: " + readCount
-                                    + " | 最大振幅: " + maxAmplitude + " | 平均振幅: " + (sampleCount > 0 ? sumAmplitude / sampleCount : 0));
-                        }
-                    } else {
-                        log("录音读取失败: " + read);
-                    }
-                }
-
-                isRecording = false;
-                try {
-                    audioRecord.stop();
-                    audioRecord.release();
-                    log("录音停止并释放");
-                } catch (Exception e) {
-                    Log.e(TAG, "Stop recording failed", e);
-                    log("停止录音失败: " + e.getMessage());
-                }
-                audioRecord = null;
-
-                byte[] pcmData = baos.toByteArray();
-                logToJS("录音完成: " + pcmData.length + " bytes | 采样数: " + sampleCount
-                        + " | 最大振幅: " + maxAmplitude + " | 平均振幅: " + (sampleCount > 0 ? sumAmplitude / sampleCount : 0));
-
-                // 显示前几个采样点
-                StringBuilder sampleStr = new StringBuilder("前20个采样点: ");
-                for (int i = 0; i < Math.min(40, pcmData.length); i += 2) {
-                    short s = (short) ((pcmData[i] & 0xFF) | (pcmData[i + 1] << 8));
-                    sampleStr.append(s).append(" ");
-                }
-                logToJS(sampleStr.toString());
-
-                // 保存为 WAV 文件
-                lastWavPath = saveAsWav(pcmData);
-                if (lastWavPath != null) {
-                    logToJS("WAV 已保存: " + lastWavPath);
-                }
-
-                setStatus("识别中...");
-                updateStartBtn("等待中...", true);
-                if ("wy".equals(recognitionSource)) sendToNeteaseApi(pcmData);
-                else sendToApi(pcmData);
-            }).start();
-
+            new Thread(() -> recordMicrophone(recorder, bufferSize), "RecognitionMicrophone").start();
         } catch (SecurityException e) {
-            log("录音权限异常: " + e.getMessage());
+            isRecording = false;
             setStatus("录音权限被拒绝");
             updateStartBtn("开始识别", false);
         } catch (Exception e) {
-            log("录音异常: " + e.getMessage());
+            isRecording = false;
             setStatus("录音失败: " + e.getMessage());
             updateStartBtn("重新识别", false);
         }
+    }
+
+    private void recordMicrophone(AudioRecord recorder, int bufferSize) {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[bufferSize];
+        int totalBytes = SAMPLE_RATE * RECORD_DURATION_SECONDS * 2;
+        int bytesRead = 0;
+        try {
+            while (isRecording && bytesRead < totalBytes) {
+                int read = recorder.read(buffer, 0, Math.min(buffer.length, totalBytes - bytesRead));
+                if (read > 0) {
+                    output.write(buffer, 0, read);
+                    bytesRead += read;
+                    int remaining = Math.max(0, (totalBytes - bytesRead) / (SAMPLE_RATE * 2));
+                    updateStartBtn("识别中... " + remaining + "秒", true);
+                } else if (read < 0) {
+                    throw new IllegalStateException("读取麦克风失败: " + read);
+                }
+            }
+            boolean completed = isRecording && bytesRead >= totalBytes;
+            isRecording = false;
+            releaseMicrophoneRecorder(recorder);
+            if (completed) processCapturedAudio(output.toByteArray());
+        } catch (Exception e) {
+            boolean stoppedByUser = !isRecording;
+            isRecording = false;
+            releaseMicrophoneRecorder(recorder);
+            if (!stoppedByUser) {
+                setStatus("录音失败: " + e.getMessage());
+                updateStartBtn("重新识别", false);
+            }
+        }
+    }
+
+    private synchronized void releaseMicrophoneRecorder(AudioRecord recorder) {
+        if (recorder == null || audioRecord != recorder) return;
+        audioRecord = null;
+        try {
+            recorder.stop();
+        } catch (Exception ignored) {
+        }
+        recorder.release();
+    }
+
+    private void processCapturedAudio(byte[] pcmData) {
+        if (pcmData.length == 0) {
+            setStatus("没有捕获到音频");
+            updateStartBtn("重新识别", false);
+            return;
+        }
+        setStatus("识别中...");
+        updateStartBtn("等待中...", true);
+        if ("wy".equals(recognitionSource)) sendToNeteaseApi(pcmData);
+        else sendToApi(pcmData);
     }
 
     private void sendToApi(byte[] pcmData) {
@@ -1301,17 +1317,64 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         });
         return option;
     }
-
-    private void updateRecognitionSourceOptions() {
-        updateRecognitionSourceOption(wySourceView, "wy".equals(recognitionSource));
-        updateRecognitionSourceOption(kgSourceView, "kg".equals(recognitionSource));
+    private TextView createAudioInputOption(String label, String source) {
+        TextView option = new TextView(reactContext);
+        option.setText(label);
+        option.setTextSize(13);
+        option.setGravity(Gravity.CENTER);
+        option.setPadding(18, 8, 18, 8);
+        option.setOnClickListener(v -> {
+            if (isRecording || source.equals(audioInputSource)) return;
+            audioInputSource = source;
+            preferences.edit().putString("audio_input", audioInputSource).apply();
+            updateAudioInputOptions();
+            if (resultsContainer != null) resultsContainer.removeAllViews();
+            setStatus("已切换声音来源：" + label);
+        });
+        return option;
     }
 
-    private void updateRecognitionSourceOption(TextView option, boolean active) {
+    private void updateAudioInputOptions() {
+        updateRecognitionSourceOption(
+                microphoneInputView,
+                "microphone".equals(audioInputSource),
+                getRecognitionThemeColor()
+        );
+        updateRecognitionSourceOption(
+                systemInputView,
+                "system".equals(audioInputSource),
+                getRecognitionThemeColor()
+        );
+    }
+
+
+    private int getRecognitionThemeColor() {
+        return "wy".equals(recognitionSource) ? NETEASE_THEME_COLOR : KUGOU_THEME_COLOR;
+    }
+
+    private void updateStartButtonIcon() {
+        if (startButtonIconView == null) return;
+        int iconResId = reactContext.getResources().getIdentifier(
+                "wy".equals(recognitionSource) ? "ic_recognition_netease" : "ic_recognition_kugou",
+                "drawable",
+                reactContext.getPackageName()
+        );
+        if (iconResId != 0) startButtonIconView.setImageResource(iconResId);
+    }
+
+    private void updateRecognitionSourceOptions() {
+        updateRecognitionSourceOption(wySourceView, "wy".equals(recognitionSource), NETEASE_THEME_COLOR);
+        updateRecognitionSourceOption(kgSourceView, "kg".equals(recognitionSource), KUGOU_THEME_COLOR);
+        updateAudioInputOptions();
+        updateStartButtonIcon();
+        if (!isRecording) updateStartBtn("开始识别", false);
+    }
+
+    private void updateRecognitionSourceOption(TextView option, boolean active, int themeColor) {
         if (option == null) return;
         android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
         background.setCornerRadius(12);
-        background.setColor(active ? 0xFF7EB6FF : 0x18AAAAAA);
+        background.setColor(active ? themeColor : 0x18AAAAAA);
         option.setTextColor(active ? 0xFFFFFFFF : 0xFF777777);
         option.setBackground(background);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(

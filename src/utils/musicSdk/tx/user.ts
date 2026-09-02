@@ -269,11 +269,6 @@ export default {
 
       const playlist = body.cdlist[0]
 
-      txLog.info('获取歌单详情成功:', {
-        name: playlist.dissname || playlist.title,
-        songCount: playlist.songlist?.length || 0,
-      })
-
       return {
         id: playlist.dissid || disstid,
         name: playlist.dissname || playlist.title || '未知歌单',
@@ -318,12 +313,6 @@ export default {
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
 
-    txLog.info('=== addSongToPlaylist 开始 ===', {
-      listId,
-      songMids,
-      songCount: songMids.length,
-    })
-
     if (!cookie) {
       txLog.error('未设置QQ音乐Cookie')
       throw new Error('未设置QQ音乐Cookie，请先在设置中配置QQ Cookie')
@@ -355,13 +344,6 @@ export default {
         if (targetPlaylist) {
           dirid = targetPlaylist.dirid || 0
           tid = targetPlaylist.tid || parseInt(listId) || 0
-          txLog.info('找到目标歌单，确定 dirid', {
-            name: targetPlaylist.name,
-            tid: targetPlaylist.tid,
-            id: targetPlaylist.id,
-            dirid: targetPlaylist.dirid,
-            useDirid: dirid,
-          })
         } else {
           txLog.warn('未找到目标歌单，使用默认 dirid=0', { listId })
         }
@@ -381,11 +363,6 @@ export default {
             const musicInfo = await getMusicInfo(mid)
             if (musicInfo && musicInfo.songId) {
               songInfo.push({ songId: musicInfo.songId, songType: 13 })
-              txLog.info('从 mid 获取到 songId', {
-                mid,
-                songId: musicInfo.songId,
-                name: musicInfo.name,
-              })
             } else {
               txLog.warn('getMusicInfo 返回空，尝试备用方法', { mid })
               try {
@@ -394,11 +371,6 @@ export default {
                   const foundSong = searchResult[0]
                   if (foundSong.songId) {
                     songInfo.push({ songId: foundSong.songId, songType: 13 })
-                    txLog.info('通过搜索获取到 songId', {
-                      mid,
-                      songId: foundSong.songId,
-                      name: foundSong.name,
-                    })
                   } else {
                     txLog.error('搜索结果中没有 songId', { mid })
                     failedMids.push(mid)
@@ -450,16 +422,6 @@ export default {
 
       const sign = await zzcSign(JSON.stringify(payload))
 
-      txLog.info('请求参数', {
-        uin,
-        listId,
-        dirid,
-        tid,
-        songCount: songMids.length,
-        apiUrl: TX_MUSIC_U_FCG,
-        signLength: sign.length,
-      })
-
       const requestObj = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
         method: 'POST',
         headers: {
@@ -471,13 +433,6 @@ export default {
       })
 
       const { body, statusCode } = await requestObj.promise
-
-      txLog.info('API响应', {
-        statusCode,
-        code: body?.code,
-        retCode: body?.req_0?.data?.retCode,
-        response: JSON.stringify(body).substring(0, 500),
-      })
 
       if (statusCode !== 200) {
         txLog.error('HTTP请求失败', { statusCode })
@@ -512,10 +467,6 @@ export default {
         throw new Error('添加歌曲失败，可能是Cookie已失效，请重新登录QQ音乐')
       }
 
-      txLog.info('添加歌曲成功', {
-        dirid,
-        songCount: songMids.length,
-      })
       errorLog.info(`[QQ音乐] 添加歌曲成功，歌单ID: ${listId}, 歌曲数量: ${songMids.length}`)
 
       return {
@@ -647,8 +598,6 @@ export default {
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
 
-    txLog.info('=== getCreatedPlaylists 开始 ===')
-
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
     }
@@ -675,8 +624,6 @@ export default {
       }
 
       const playlists = body.req_0?.data?.v_playlist || []
-
-      txLog.info('获取用户自建歌单成功', { count: playlists.length })
 
       const excludeDirids = [202, 205, 206]
       const filteredPlaylists = playlists.filter((p: any) => !excludeDirids.includes(p.dirId))
@@ -710,8 +657,6 @@ export default {
     const maxRetries = 3
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
-
-    txLog.info('=== getFavSongs 开始 ===', { page, pageSize })
 
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
@@ -750,8 +695,6 @@ export default {
       const data = body.req_0?.data || {}
       const songs = data.songlist || []
       const total = data.dirinfo?.songnum || 0
-
-      txLog.info('获取收藏歌曲成功', { count: songs.length, total })
 
       return {
         list: songs.map((song: any) => ({
@@ -792,8 +735,6 @@ export default {
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
 
-    txLog.info('=== getFavPlaylists 开始 ===', { page, pageSize })
-
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
     }
@@ -826,8 +767,6 @@ export default {
       const data = body.req_0?.data || {}
       const playlists = data.v_list || []
       const total = data.total || data.number || 0
-
-      txLog.info('获取收藏歌单成功', { count: playlists.length, total })
 
       return {
         list: playlists.map((p: any) => ({
@@ -868,12 +807,6 @@ export default {
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
 
-    txLog.info('=== removeSongFromPlaylist 开始 ===', {
-      listId,
-      songMids,
-      songCount: songMids.length,
-    })
-
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
     }
@@ -895,7 +828,6 @@ export default {
         if (targetPlaylist) {
           dirid = targetPlaylist.dirid || 0
           tid = targetPlaylist.tid || parseInt(listId) || 0
-          txLog.info('找到目标歌单', { name: targetPlaylist.name, dirid, tid })
         }
       } catch (err) {
         txLog.warn('获取歌单列表失败，使用默认 dirid=0', err)
@@ -962,7 +894,6 @@ export default {
         )
       }
 
-      txLog.info('删除歌曲成功', { dirid, tid, songCount: songInfo.length })
       errorLog.info(`[QQ音乐] 删除歌曲成功，歌单ID: ${listId}, 歌曲数量: ${songInfo.length}`)
 
       return {
@@ -990,8 +921,6 @@ export default {
     const maxRetries = 3
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
-
-    txLog.info('=== deletePlaylist 开始 ===', { dirid })
 
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
@@ -1027,7 +956,6 @@ export default {
         )
       }
 
-      txLog.info('删除歌单成功', { dirid })
       errorLog.info(`[QQ音乐] 删除歌单成功，dirid: ${dirid}`)
 
       return {
@@ -1056,8 +984,6 @@ export default {
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
 
-    txLog.info('=== createPlaylist 开始 ===', { name })
-
     if (!cookie) {
       throw new Error('未设置QQ音乐Cookie')
     }
@@ -1085,7 +1011,7 @@ export default {
       }
 
       const newDirid = body?.req_0?.data?.dirid
-      txLog.info('创建歌单成功', { name, dirid: newDirid })
+
       errorLog.info(`[QQ音乐] 创建歌单成功: ${name}, dirid: ${newDirid}`)
 
       return {
@@ -1125,8 +1051,6 @@ export default {
    * Fallback method when getMusicInfo fails
    */
   async searchSong(songmid: string): Promise<any[]> {
-    txLog.info('=== searchSong 开始 ===', { songmid })
-
     try {
       const payload = {
         comm: { ct: 24, cv: 1800 },
@@ -1140,10 +1064,7 @@ export default {
         },
       }
 
-      txLog.info('searchSong: 请求payload', { payload: JSON.stringify(payload) })
       const body = await this.sendSignedRequest(payload)
-
-      txLog.info('searchSong: 原始响应', { body: JSON.stringify(body) })
 
       if (!body || body.code !== 0) {
         txLog.warn('searchSong: 获取歌曲详情失败', { songmid, code: body?.code })
@@ -1161,8 +1082,6 @@ export default {
         txLog.warn('searchSong: songId 无效', { songmid, songId })
         return []
       }
-
-      txLog.info('searchSong: 获取成功', { songmid, songId, name: trackInfo.title })
 
       return [
         {
@@ -1191,10 +1110,8 @@ export default {
 
     if (like) {
       await this.addSongToPlaylist(likedListId, [songMid])
-      txLog.info('喜欢歌曲成功', { songMid })
     } else {
       await this.removeSongFromPlaylist(likedListId, [songMid])
-      txLog.info('取消喜欢歌曲成功', { songMid })
     }
 
     return true

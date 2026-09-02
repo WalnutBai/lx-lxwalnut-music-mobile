@@ -167,7 +167,7 @@ declare global {
       'common.lockLandscape': boolean
 
       'common.hideNavigationBar': boolean
-      'common.isEnableLog': boolean
+      'common.hideStatusBar': boolean
 
       /**
        * 听歌统计：单曲有效收听秒数阈值，低于该秒数不计入统计（默认 5 秒，可自定义）
@@ -256,14 +256,9 @@ declare global {
       'theme.fontShadow': boolean
 
       /**
-       * 侧边栏跟随全局背景；动态背景优先于自定义主题背景
+       * 主题和动态背景是否应用到侧边栏、我的列表等全局区域
        */
       'theme.sidebarFollowGlobal': boolean
-
-      /**
-       * 我的列表UI动态背景
-       */
-      'theme.mylistDynamicBg': boolean
 
       /**
        * 横屏界面拉伸（侧边栏延伸到刘海区域）
@@ -578,11 +573,6 @@ declare global {
       'search.enabledSources': Record<string, boolean>
 
       /**
-       * 是否启用双击列表里的歌曲时自动切换到当前列表播放（仅对歌单、排行榜有效）
-       */
-      'list.isClickPlayList': boolean
-
-      /**
        * 是否显示歌曲来源（仅对我的列表有效）
        */
       'list.isShowSource': boolean
@@ -616,6 +606,7 @@ declare global {
 
       'menu.downloadOneDrive': boolean
       'menu.downloadWebDav': boolean
+      'menu.downloadWyCloud': boolean
 
       'menu.moveTo': boolean
       'menu.changePosition': boolean

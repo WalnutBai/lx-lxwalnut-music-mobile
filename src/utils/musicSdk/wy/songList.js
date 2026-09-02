@@ -105,26 +105,21 @@ export default {
       }
     }
 
-    let limit = 1000
-    let rangeStart = (page - 1) * limit
+    const limit = 30
+    const rangeStart = (page - 1) * limit
     let list
-    if (body.playlist.trackIds.length == body.privileges.length) {
-      list = this.filterListDetail(body)
-    } else {
-      try {
-        list = (
-          await musicDetailApi.getList(
-            body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id)
-          )
-        ).list
-      } catch (err) {
-        console.log(err)
-        if (err.message == 'try max num') {
-          throw err
-        } else {
-          return this.getListDetail(rawId, page, ++tryNum)
-        }
-      }
+    try {
+      list = (
+        await musicDetailApi.getList(
+          body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id),
+          0,
+          true
+        )
+      ).list
+    } catch (err) {
+      console.log(err)
+      if (err.message == 'try max num') throw err
+      return this.getListDetail(rawId, page, ++tryNum)
     }
 
     return {
@@ -141,7 +136,7 @@ export default {
         author: body.playlist.creator.nickname,
         userId: body.playlist.userId,
       },
-    };
+    }
   },
   filterListDetail({ playlist: { tracks }, privileges }) {
     // console.log(tracks, privileges)
@@ -163,7 +158,7 @@ export default {
       }
       switch (privilege.maxbr) {
         case 999000:
-          size = item.sq ? sizeFormate(item.sq.size) : null;
+          size = item.sq ? sizeFormate(item.sq.size) : null
           types.push({ type: 'flac', size })
           _types.flac = {
             size,
@@ -243,7 +238,7 @@ export default {
             originCoverType: item.originCoverType,
             noCopyrightRcmd: item.noCopyrightRcmd,
             mv: item.mv,
-          }
+          },
         })
       }
     })

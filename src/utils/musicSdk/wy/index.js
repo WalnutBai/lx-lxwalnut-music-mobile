@@ -12,7 +12,7 @@ import * as apiCookie from './api-cookie'
 import artist from './artist'
 import album from './album'
 import extended from './extended'
-import {resolveQualityAlias} from "@/utils/musicSdk/utils";
+import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 import { getLogFilter } from '@/utils/debugLog'
 
 const wy = {
@@ -28,11 +28,18 @@ const wy = {
   extended,
   cookie: apiCookie,
   getMusicUrl(songInfo, type) {
-    if (getLogFilter('player_quality')) {
-      console.log('[LX Music SDK] Requested quality:', type);
+    const cloudSongId = songInfo?._cloudSongId || songInfo?.meta?.cloudSongId
+    if (cloudSongId) {
+      const requestObj = {}
+      requestObj.promise = extended.getCloudMusicUrl(cloudSongId).then((url) => ({ url, type }))
+      requestObj.cancelHttp = () => {}
+      return requestObj
     }
-    const qualityToRequest = resolveQualityAlias('wy', type);
-    return apis('wy').getMusicUrl(songInfo, qualityToRequest);
+    if (getLogFilter('player_quality')) {
+      console.log('[LX Music SDK] Requested quality:', type)
+    }
+    const qualityToRequest = resolveQualityAlias('wy', type)
+    return apis('wy').getMusicUrl(songInfo, qualityToRequest)
   },
   getLyric(songInfo) {
     return getLyric(songInfo.songmid)

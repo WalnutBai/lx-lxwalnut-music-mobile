@@ -16,7 +16,7 @@ import downloadActions from '@/store/download/action'
 import { filterFileName, sizeFormate } from '@/utils'
 import { getPreferredQuality } from '@/core/music/utils'
 import { getPicUrl } from '@/core/music/online'
-// import wySdk from '@/utils/musicSdk/wy'  // [已注释] 仅网易CK直连下载分支使用，该分支已整体禁用
+import wySdk from '@/utils/musicSdk/wy'
 import bilibiliSdk from '@/utils/musicSdk/bilibili'
 import {
   getOneDriveConfig,
@@ -47,7 +47,7 @@ const getDownloadHeaders = (task: DownloadTask) => {
   return task.musicInfo.source === 'wy' ? WY_MEDIA_HEADERS : DOWNLOAD_HEADERS
 }
 let currentDownloadTask: any | null = null
-type DownloadTarget = 'local' | 'onedrive' | 'webdav'
+type DownloadTarget = 'local' | 'onedrive' | 'webdav' | 'wycloud'
 
 // 封面图片大小上限（字节）：超过即视为异常，跳过封面写入，避免整读超大响应体 OOM
 const COVER_MAX_BYTES = 8 * 1024 * 1024
@@ -63,7 +63,10 @@ const COVER_MAX_BYTES = 8 * 1024 * 1024
 const downloadCoverToFile = async (picUrl: string, picPath: string): Promise<void> => {
   // 预检：确认是图片且大小在安全范围内，避免 RN fetch 整读超大响应体导致 OOM
   const headResp = await fetch(picUrl, { method: 'HEAD' })
-  const contentType = (headResp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const contentType = (headResp.headers.get('content-type') || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
   if (contentType && !contentType.startsWith('image/')) {
     throw new Error(`封面 URL 非图片类型: ${contentType || '未知'}`)
   }
@@ -153,6 +156,10 @@ const startDownload = async (task: DownloadTask) => {
       removeTask(task.id)
       return
     }
+  } else if (target === 'wycloud' && !settingState.setting['common.wy_cookie']) {
+    toast('未设置网易云 Cookie，请先登录网易云音乐', 'long')
+    removeTask(task.id)
+    return
   }
 
   let url: string = ''
@@ -310,17 +317,26 @@ const startDownload = async (task: DownloadTask) => {
           qualitySizes as Record<string, { size: string | null }>,
           (message) => console.log(`[下载音质验证] ${message}`)
         ) ??
-        findSuspectedQualityBySize(actualSizeMB, qualitySizes as Record<string, { size: string | null }>)
+        findSuspectedQualityBySize(
+          actualSizeMB,
+          qualitySizes as Record<string, { size: string | null }>
+        )
       if (matched && matched !== task.quality) {
         console.log(`[下载音质验证] 请求 ${task.quality} 实际 ${matched}，更新任务音质标注`)
         downloadActions.updateTask(task.id, { quality: matched as LX.Quality })
       }
     }
 
-    if (!isBilibiliSource) {
+    const target = getTaskTarget(task)
+    if (!isBilibiliSource && target !== 'wycloud') {
       await handleMetadata(task, downloadedFilePath)
-    } else {
+    } else if (isBilibiliSource) {
       console.log('[Download] Bilibili 源跳过元数据处理')
+      downloadActions.updateTask(task.id, {
+        metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
+      })
+    } else {
+      console.log('[Download] 网易云盘目标保留原始音频，跳过本地元数据改写')
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
       })
@@ -450,6 +466,65 @@ const startDownload = async (task: DownloadTask) => {
         })
         toast(`WebDAV 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
         // 上传失败不删本地缓存，保留文件以便「重新上传」
+        return
+      }
+    } else if (getTaskTarget(task) === 'wycloud') {
+      const downloadedExtension = downloadedFilePath.slice(downloadedFilePath.lastIndexOf('.') + 1)
+      const uploadFileName = `${task.fileName}.${downloadedExtension}`
+      const lyricPath =
+        downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc'
+      try {
+        toast(`${uploadFileName} 正在处理到网易云盘...`, 'short')
+        const uploadResult = await wySdk.extended.uploadCloudFile(
+          downloadedFilePath,
+          uploadFileName,
+          {
+            onProgress(uploaded: number, total: number) {
+              const uploadTotal = total
+              downloadActions.updateTask(task.id, {
+                progress: {
+                  ...task.progress,
+                  percent: uploadTotal > 0 ? uploaded / uploadTotal : 0,
+                  downloaded: uploaded,
+                  total: uploadTotal,
+                  speed: '网易云盘',
+                },
+              })
+            },
+            metadata: {
+              name: task.musicInfo.name,
+              singer: task.musicInfo.singer,
+              albumName: task.musicInfo.meta.albumName,
+            },
+            matchSongId: task.musicInfo.source === 'wy' ? task.musicInfo.meta.songId : undefined,
+          }
+        )
+        downloadActions.updateTask(task.id, {
+          status: 'completed',
+          remotePath: `网易云盘/${uploadFileName}`,
+          remoteUrl: '',
+          wyCloudResult: uploadResult.resultType,
+          progress: {
+            ...task.progress,
+            percent: 1,
+            downloaded: uploadResult.size,
+            total: uploadResult.size,
+            speed: '网易云盘',
+          },
+        })
+        await unlink(downloadedFilePath).catch(() => {})
+        await unlink(lyricPath).catch(() => {})
+        const successMessage = {
+          uploaded: `${uploadFileName} 已上传到网易云盘`,
+          imported: `${uploadFileName} 已导入网易云盘`,
+        }[uploadResult.resultType]
+        toast(successMessage, 'short')
+        return
+      } catch (uploadError: unknown) {
+        const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
+        console.error('[Download] 网易云盘上传失败:', uploadError)
+        downloadActions.updateTask(task.id, { status: 'error', errorMsg: message })
+        toast(`网易云盘上传失败: ${message}`, 'long')
         return
       }
     }
@@ -717,8 +792,13 @@ export const retryTask = (taskId: string) => {
 }
 
 export const retryUploadTask = (taskId: string) => {
-  const task = downloadState.tasks.find((t) => t.id === taskId)
+  const task = downloadState.tasks.find((item) => item.id === taskId)
   if (!task) return
+  if (task.target === 'wycloud') {
+    console.log('[Reupload] 网易云盘任务重新下载原始音频，避免重用旧版已改写缓存')
+    retryTask(taskId)
+    return
+  }
   // 仅对「远程目标 + 上传失败 + 本地已有下载文件」走重新上传；其余退回普通重新下载
   if (task.status !== 'error' || task.target === 'local' || !task.localFilePath) {
     return retryTask(taskId)

@@ -2,10 +2,16 @@ import { AppState } from 'react-native'
 import playerState from '@/store/player/state'
 import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
-import { setSystemBarsHidden } from '@/utils/nativeModules/utils'
+import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import wyUserApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
-import { setWyFollowedArtists, setWyLikedSongs, setWySubscribedAlbums, setTxLikedSongs, setKgLikedSongs } from '@/store/user/action'
+import {
+  setWyFollowedArtists,
+  setWyLikedSongs,
+  setWySubscribedAlbums,
+  setTxLikedSongs,
+  setKgLikedSongs,
+} from '@/store/user/action'
 import { getUserPlaylists, getPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
 import { toast } from '@/utils/tools'
 
@@ -42,110 +48,125 @@ export default async (setting: LX.AppSetting) => {
     } else setBgPic(null)
   }
 
-  const handleWyCookieUpdate = (keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) => {
-    if (!keys.includes('common.wy_cookie')) return;
-    const cookie = setting['common.wy_cookie'];
+  const handleWyCookieUpdate = (
+    keys: Array<keyof LX.AppSetting>,
+    setting: Partial<LX.AppSetting>
+  ) => {
+    if (!keys.includes('common.wy_cookie')) return
+    const cookie = setting['common.wy_cookie']
     if (cookie) {
-      console.log('正在刷新网易云数据...');
-      wyUserApi.getUid(cookie)
-        .then(uid => Promise.all([
-          wyUserApi.getLikedSongList(uid, cookie),
-          wyUserApi.getAllSublist(),
-          wyUserApi.getAllSubAlbumList(),
-        ]))
+      console.log('正在刷新网易云数据...')
+      wyUserApi
+        .getUid(cookie)
+        .then((uid) =>
+          Promise.all([
+            wyUserApi.getLikedSongList(uid, cookie),
+            wyUserApi.getAllSublist(),
+            wyUserApi.getAllSubAlbumList(),
+          ])
+        )
         .then(([likedIds, followedArtists, subscribedAlbums]) => {
-          setWyLikedSongs(likedIds);
-          setWyFollowedArtists(followedArtists);
-          setWySubscribedAlbums(subscribedAlbums);
+          setWyLikedSongs(likedIds)
+          setWyFollowedArtists(followedArtists)
+          setWySubscribedAlbums(subscribedAlbums)
         })
         .catch((err: any) => {
-          toast(`网易云数据获取失败: ${err.message}`);
-        });
+          toast(`网易云数据获取失败: ${err.message}`)
+        })
     } else {
     }
-  };
+  }
 
-  const handleTxCookieUpdate = async (keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) => {
-    if (!keys.includes('common.tx_cookie')) return;
-    const cookie = setting['common.tx_cookie'];
+  const handleTxCookieUpdate = async (
+    keys: Array<keyof LX.AppSetting>,
+    setting: Partial<LX.AppSetting>
+  ) => {
+    if (!keys.includes('common.tx_cookie')) return
+    const cookie = setting['common.tx_cookie']
     if (cookie) {
-      console.log('正在刷新QQ音乐数据...');
+      console.log('正在刷新QQ音乐数据...')
       try {
-        const allLikedMids: string[] = [];
-        let page = 1;
-        const pageSize = 100;
-        let hasMore = true;
+        const allLikedMids: string[] = []
+        let page = 1
+        const pageSize = 100
+        let hasMore = true
 
         while (hasMore) {
-          const result = await txUserApi.getFavSongs(page, pageSize);
+          const result = await txUserApi.getFavSongs(page, pageSize)
           if (result.list && result.list.length > 0) {
-            allLikedMids.push(...result.list.map((song: any) => song.mid));
+            allLikedMids.push(...result.list.map((song: any) => song.mid))
           }
-          hasMore = result.hasMore;
-          page++;
+          hasMore = result.hasMore
+          page++
         }
 
-        setTxLikedSongs(allLikedMids);
-        console.log(`QQ音乐喜欢歌曲加载成功，共 ${allLikedMids.length} 首`);
+        setTxLikedSongs(allLikedMids)
+        console.log(`QQ音乐喜欢歌曲加载成功，共 ${allLikedMids.length} 首`)
       } catch (err: any) {
-        toast(`QQ音乐数据获取失败: ${err.message}`);
+        toast(`QQ音乐数据获取失败: ${err.message}`)
       }
     } else {
-      setTxLikedSongs([]);
+      setTxLikedSongs([])
     }
-  };
+  }
 
-  const handleKgCookieUpdate = async (keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) => {
-    if (!keys.includes('common.kg_cookie')) return;
-    const cookie = setting['common.kg_cookie'];
+  const handleKgCookieUpdate = async (
+    keys: Array<keyof LX.AppSetting>,
+    setting: Partial<LX.AppSetting>
+  ) => {
+    if (!keys.includes('common.kg_cookie')) return
+    const cookie = setting['common.kg_cookie']
     if (cookie) {
-      console.log('正在刷新酷狗音乐数据...');
+      console.log('正在刷新酷狗音乐数据...')
       try {
-        const playlistsResult = await getUserPlaylists(cookie);
+        const playlistsResult = await getUserPlaylists(cookie)
         if (!playlistsResult.success || !playlistsResult.data) {
-          console.log('酷狗歌单获取失败');
-          return;
+          console.log('酷狗歌单获取失败')
+          return
         }
 
-        const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites);
+        const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
         if (!favoritesPlaylist) {
-          console.log('未找到酷狗"我喜欢"歌单');
-          setKgLikedSongs([]);
-          return;
+          console.log('未找到酷狗"我喜欢"歌单')
+          setKgLikedSongs([])
+          return
         }
 
-        const allLikedIds: string[] = [];
-        let page = 1;
-        const pageSize = 500;
-        let hasMore = true;
+        const allLikedIds: string[] = []
+        let page = 1
+        const pageSize = 500
+        let hasMore = true
 
         while (hasMore) {
-          const songsResult = await getPlaylistSongs(cookie, favoritesPlaylist.id, page, pageSize);
+          const songsResult = await getPlaylistSongs(cookie, favoritesPlaylist.id, page, pageSize)
           if (songsResult.success && songsResult.data?.list?.length) {
             for (const song of songsResult.data.list) {
-              const songId = song.hash || song.songmid || song.audio_id;
+              const songId = song.hash || song.songmid || song.audio_id
               if (songId) {
-                allLikedIds.push(String(songId));
+                allLikedIds.push(String(songId))
               }
             }
-            hasMore = songsResult.data.list.length === pageSize;
-            page++;
+            hasMore = songsResult.data.list.length === pageSize
+            page++
           } else {
-            hasMore = false;
+            hasMore = false
           }
         }
 
-        setKgLikedSongs(allLikedIds);
-        console.log(`酷狗喜欢歌曲加载成功，共 ${allLikedIds.length} 首`);
+        setKgLikedSongs(allLikedIds)
+        console.log(`酷狗喜欢歌曲加载成功，共 ${allLikedIds.length} 首`)
       } catch (err: any) {
-        toast(`酷狗数据获取失败: ${err.message}`);
+        toast(`酷狗数据获取失败: ${err.message}`)
       }
     } else {
-      setKgLikedSongs([]);
+      setKgLikedSongs([])
     }
-  };
+  }
 
-  const handleLogSettingUpdate = (keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) => {
+  const handleLogSettingUpdate = (
+    keys: Array<keyof LX.AppSetting>,
+    setting: Partial<LX.AppSetting>
+  ) => {
     if (keys.includes('common.isEnableLog')) {
       global.lx.isEnableLog = setting['common.isEnableLog']!
     }
@@ -157,12 +178,21 @@ export default async (setting: LX.AppSetting) => {
     }
   }
 
-  let hideSystemBars = setting['common.hideNavigationBar'] === true
-  const applySystemBars = () => setSystemBarsHidden(hideSystemBars)
-  const handleNavigationBarUpdate = (keys: Array<keyof LX.AppSetting>, settings: Partial<LX.AppSetting>) => {
-    if (!keys.includes('common.hideNavigationBar')) return
-    hideSystemBars = settings['common.hideNavigationBar'] === true
-    applySystemBars()
+  let hideNavigationBar = setting['common.hideNavigationBar'] === true
+  let hideStatusBar = setting['common.hideStatusBar'] === true
+  const applySystemBars = () => setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
+  const handleSystemBarsUpdate = (
+    keys: Array<keyof LX.AppSetting>,
+    settings: Partial<LX.AppSetting>
+  ) => {
+    if (keys.includes('common.hideNavigationBar')) {
+      hideNavigationBar = settings['common.hideNavigationBar'] === true
+    }
+    if (keys.includes('common.hideStatusBar')) {
+      hideStatusBar = settings['common.hideStatusBar'] === true
+    }
+    if (keys.includes('common.hideNavigationBar') || keys.includes('common.hideStatusBar'))
+      applySystemBars()
   }
 
   applySystemBars()
@@ -173,8 +203,8 @@ export default async (setting: LX.AppSetting) => {
   handlePicUpdate()
   global.state_event.on('playerMusicInfoChanged', handlePicUpdate)
   global.state_event.on('configUpdated', handleConfigUpdate)
-  global.state_event.on('configUpdated', handleWyCookieUpdate);
-  global.state_event.on('configUpdated', handleTxCookieUpdate);
-  global.state_event.on('configUpdated', handleKgCookieUpdate);
-  global.state_event.on('configUpdated', handleNavigationBarUpdate)
+  global.state_event.on('configUpdated', handleWyCookieUpdate)
+  global.state_event.on('configUpdated', handleTxCookieUpdate)
+  global.state_event.on('configUpdated', handleKgCookieUpdate)
+  global.state_event.on('configUpdated', handleSystemBarsUpdate)
 }

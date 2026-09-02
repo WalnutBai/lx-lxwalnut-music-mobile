@@ -2,8 +2,8 @@ import { memo, useMemo } from 'react'
 
 import { StyleSheet, View } from 'react-native'
 
-import SubTitle from '../../components/SubTitle'
 import CheckBox from '@/components/common/CheckBox'
+import Text from '@/components/common/Text'
 import type { I18n } from '@/lang'
 import { useI18n, langList } from '@/lang'
 import { setLanguage } from '@/core/common'
@@ -35,19 +35,32 @@ export default memo(() => {
   const t = useI18n()
 
   return (
-    <SubTitle title={t('setting_basic_lang')}>
+    <View style={styles.row}>
+      <Text style={styles.title} numberOfLines={1}>
+        {t('setting_basic_lang')}
+      </Text>
       <View style={styles.list}>
         {langList.map(({ locale, name }) => (
           <Item name={name} id={locale} key={locale} />
         ))}
       </View>
-    </SubTitle>
+    </View>
   )
 })
 
 const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 25,
+    marginBottom: 18,
+  },
+  title: {
+    marginLeft: -10,
+    marginRight: 14,
+  },
   list: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexShrink: 0,
   },
 })

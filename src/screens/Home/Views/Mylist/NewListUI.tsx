@@ -1,5 +1,18 @@
 import { memo, useCallback, useMemo, useState, useEffect, useRef } from 'react'
-import { View, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl, Animated, PanResponder, BackHandler, type GestureResponderEvent, type PanResponderGestureState, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import {
+  View,
+  TouchableOpacity,
+  FlatList,
+  ActivityIndicator,
+  RefreshControl,
+  Animated,
+  PanResponder,
+  BackHandler,
+  type GestureResponderEvent,
+  type PanResponderGestureState,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native'
 import { useMyList, useActiveListId, useListFetching } from '@/store/list/hook'
 import { setActiveList, updateUserListPosition } from '@/core/list'
 import { getListMusics, getListPrevSelectId } from '@/utils/data'
@@ -20,6 +33,7 @@ import DuplicateMusic, { type DuplicateMusicType } from './MyList/DuplicateMusic
 import ListImportExport, { type ListImportExportType } from './MyList/ListImportExport'
 import { handleRemove, handleSync } from './MyList/listAction'
 import { LIST_IDS, LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { useHorizontalMode } from '@/utils/hooks'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
@@ -51,250 +65,262 @@ const createAnim = (): DragAnim => ({
 
 type MenuPosition = { x: number; y: number; w: number; h: number }
 
-const FixedPlaylistCard = memo(({
-  item,
-  onPress,
-  onShowMenu,
-}: {
-  item: ListItemInfo
-  onPress: () => void
-  onShowMenu: (item: ListItemInfo, position: MenuPosition) => void
-}) => {
-  const theme = useTheme()
-  const fetching = useListFetching(item.id)
-  const moreButtonRef = useRef<TouchableOpacity>(null)
+const FixedPlaylistCard = memo(
+  ({
+    item,
+    onPress,
+    onShowMenu,
+  }: {
+    item: ListItemInfo
+    onPress: () => void
+    onShowMenu: (item: ListItemInfo, position: MenuPosition) => void
+  }) => {
+    const theme = useTheme()
+    const fetching = useListFetching(item.id)
+    const moreButtonRef = useRef<TouchableOpacity>(null)
 
-  const handleShowMenu = () => {
-    if (moreButtonRef.current?.measure) {
-      moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        onShowMenu(item, {
-          x: Math.ceil(px),
-          y: Math.ceil(py),
-          w: Math.ceil(width),
-          h: Math.ceil(height),
+    const handleShowMenu = () => {
+      if (moreButtonRef.current?.measure) {
+        moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
+          onShowMenu(item, {
+            x: Math.ceil(px),
+            y: Math.ceil(py),
+            w: Math.ceil(width),
+            h: Math.ceil(height),
+          })
         })
-      })
+      }
     }
-  }
 
-  return (
-    <Animated.View style={[styles.cardContainer, { height: CARD_HEIGHT }]}>
-      <TouchableOpacity onPress={onPress} style={styles.cardContent}>
-        <Image url={item.cover} style={styles.artwork} />
-        <View style={styles.info}>
-          <Text size={16} numberOfLines={2} color={theme['c-font']}>{item.name}</Text>
-          {item.total > 0 ? (
-            <Text size={12} color={theme['c-font-label']}>{item.total} 首</Text>
-          ) : null}
-        </View>
-        {fetching ? (
-          <Loading color={theme['c-font']} style={styles.loading} />
-        ) : null}
-      </TouchableOpacity>
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
-        <Icon name="dots-vertical" color={theme['c-350']} size={12} />
-      </TouchableOpacity>
-    </Animated.View>
-  )
-})
-
-const PlaylistCard = memo(({
-  item,
-  userListIndex,
-  onPress,
-  onShowMenu,
-  isDragging,
-  isDragSource,
-  translateY,
-  scale,
-  opacity,
-  zIndex,
-  onLayoutHeight,
-  onLongPressStart,
-  onDragMove,
-  onDragRelease,
-  onDragCancel,
-  onTouchStart,
-  onTouchEnd,
-}: {
-  item: ListItemInfo
-  userListIndex: number
-  onPress: () => void
-  onShowMenu: (item: ListItemInfo, index: number, position: MenuPosition) => void
-  isDragging: boolean
-  isDragSource: boolean
-  translateY: Animated.Value
-  scale: Animated.Value
-  opacity: Animated.Value
-  zIndex: number
-  onLayoutHeight: (index: number, height: number) => void
-  onLongPressStart: (index: number) => void
-  onDragMove: (dy: number) => void
-  onDragRelease: () => void
-  onDragCancel: () => void
-  onTouchStart: () => void
-  onTouchEnd: () => void
-}) => {
-  const theme = useTheme()
-  const fetching = useListFetching(item.id)
-  const moreButtonRef = useRef<TouchableOpacity>(null)
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isActivatedRef = useRef(false)
-
-  const clearLongPressTimer = () => {
-    if (longPressTimer.current != null) {
-      clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
-    }
-  }
-
-  useEffect(() => {
-    return () => {
-      clearLongPressTimer()
-    }
-  }, [])
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onStartShouldSetPanResponderCapture: () => true,
-        onMoveShouldSetPanResponder: (_e: GestureResponderEvent, gs: PanResponderGestureState) => {
-          if (!isActivatedRef.current) return false
-          return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
-        },
-        onMoveShouldSetPanResponderCapture: (
-          _e: GestureResponderEvent,
-          gs: PanResponderGestureState
-        ) => {
-          if (!isActivatedRef.current) return false
-          return Math.abs(gs.dy) > 2
-        },
-        onPanResponderGrant: () => {
-          onTouchStart()
-          clearLongPressTimer()
-          isActivatedRef.current = false
-          longPressTimer.current = setTimeout(() => {
-            longPressTimer.current = null
-            isActivatedRef.current = true
-            onLongPressStart(userListIndex)
-          }, LONG_PRESS_MS)
-        },
-        onPanResponderMove: (_e, gs) => {
-          if (!isActivatedRef.current) {
-            if (
-              Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
-              Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
-            ) {
-              clearLongPressTimer()
-            }
-            return
-          }
-          onDragMove(gs.dy)
-        },
-        onPanResponderRelease: () => {
-          onTouchEnd()
-          clearLongPressTimer()
-          if (isActivatedRef.current) {
-            isActivatedRef.current = false
-            onDragRelease()
-          }
-        },
-        onPanResponderTerminate: () => {
-          onTouchEnd()
-          clearLongPressTimer()
-          if (isActivatedRef.current) {
-            isActivatedRef.current = false
-            onDragCancel()
-          }
-        },
-        onPanResponderTerminationRequest: () => !isActivatedRef.current,
-      }),
-    [userListIndex, onLongPressStart, onDragMove, onDragRelease, onDragCancel, onTouchStart, onTouchEnd]
-  )
-
-  const handleShowMenu = () => {
-    if (moreButtonRef.current?.measure) {
-      moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        onShowMenu(item, userListIndex, {
-          x: Math.ceil(px),
-          y: Math.ceil(py),
-          w: Math.ceil(width),
-          h: Math.ceil(height),
-        })
-      })
-    }
-  }
-
-  const transform = isDragSource
-    ? [{ translateY }, { scale }]
-    : [{ translateY }]
-  const elevation = isDragSource ? 8 : 0
-  const shadowOpacity = isDragSource ? 0.25 : 0
-  const backgroundColor = isDragSource
-    ? theme['c-primary-background-active']
-    : 'transparent'
-
-  return (
-    <Animated.View
-      onLayout={(e) => onLayoutHeight(userListIndex, e.nativeEvent.layout.height)}
-      style={[
-        styles.cardContainer,
-        {
-          height: CARD_HEIGHT,
-          backgroundColor,
-          opacity,
-          transform,
-          zIndex,
-          elevation,
-          shadowOpacity,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowRadius: 4,
-        },
-      ]}
-    >
-      <TouchableOpacity onPress={onPress} style={styles.cardContent}>
-        <Image
-          url={item.cover}
-          style={styles.artwork}
-        />
-        <View style={styles.info}>
-          <Text size={16} numberOfLines={2} color={theme['c-font']}>
-            {item.name}
-          </Text>
-          {item.total > 0 ? (
-            <Text size={12} color={theme['c-font-label']}>
-              {item.total} 首
+    return (
+      <Animated.View style={[styles.cardContainer, { height: CARD_HEIGHT }]}>
+        <TouchableOpacity onPress={onPress} style={styles.cardContent}>
+          <Image url={item.cover} style={styles.artwork} />
+          <View style={styles.info}>
+            <Text size={16} numberOfLines={2} color={theme['c-font']}>
+              {item.name}
             </Text>
-          ) : null}
-        </View>
-        {fetching ? (
-          <Loading color={theme['c-font']} style={styles.loading} />
-        ) : null}
-      </TouchableOpacity>
-      {!item.isFixed && (
-        <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={21} />
-        </View>
-      )}
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
-        <Icon name="dots-vertical" color={theme['c-350']} size={12} />
-      </TouchableOpacity>
-    </Animated.View>
-  )
-})
+            {item.total > 0 ? (
+              <Text size={12} color={theme['c-font-label']}>
+                {item.total} 首
+              </Text>
+            ) : null}
+          </View>
+          {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
+        </TouchableOpacity>
+        <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
+          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+        </TouchableOpacity>
+      </Animated.View>
+    )
+  }
+)
+
+const PlaylistCard = memo(
+  ({
+    item,
+    userListIndex,
+    onPress,
+    onShowMenu,
+    isDragging,
+    isDragSource,
+    translateY,
+    scale,
+    opacity,
+    zIndex,
+    onLayoutHeight,
+    onLongPressStart,
+    onDragMove,
+    onDragRelease,
+    onDragCancel,
+    onTouchStart,
+    onTouchEnd,
+  }: {
+    item: ListItemInfo
+    userListIndex: number
+    onPress: () => void
+    onShowMenu: (item: ListItemInfo, index: number, position: MenuPosition) => void
+    isDragging: boolean
+    isDragSource: boolean
+    translateY: Animated.Value
+    scale: Animated.Value
+    opacity: Animated.Value
+    zIndex: number
+    onLayoutHeight: (index: number, height: number) => void
+    onLongPressStart: (index: number) => void
+    onDragMove: (dy: number) => void
+    onDragRelease: () => void
+    onDragCancel: () => void
+    onTouchStart: () => void
+    onTouchEnd: () => void
+  }) => {
+    const theme = useTheme()
+    const fetching = useListFetching(item.id)
+    const moreButtonRef = useRef<TouchableOpacity>(null)
+    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const isActivatedRef = useRef(false)
+
+    const clearLongPressTimer = () => {
+      if (longPressTimer.current != null) {
+        clearTimeout(longPressTimer.current)
+        longPressTimer.current = null
+      }
+    }
+
+    useEffect(() => {
+      return () => {
+        clearLongPressTimer()
+      }
+    }, [])
+
+    const panResponder = useMemo(
+      () =>
+        PanResponder.create({
+          onStartShouldSetPanResponder: () => false,
+          onStartShouldSetPanResponderCapture: () => true,
+          onMoveShouldSetPanResponder: (
+            _e: GestureResponderEvent,
+            gs: PanResponderGestureState
+          ) => {
+            if (!isActivatedRef.current) return false
+            return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
+          },
+          onMoveShouldSetPanResponderCapture: (
+            _e: GestureResponderEvent,
+            gs: PanResponderGestureState
+          ) => {
+            if (!isActivatedRef.current) return false
+            return Math.abs(gs.dy) > 2
+          },
+          onPanResponderGrant: () => {
+            onTouchStart()
+            clearLongPressTimer()
+            isActivatedRef.current = false
+            longPressTimer.current = setTimeout(() => {
+              longPressTimer.current = null
+              isActivatedRef.current = true
+              onLongPressStart(userListIndex)
+            }, LONG_PRESS_MS)
+          },
+          onPanResponderMove: (_e, gs) => {
+            if (!isActivatedRef.current) {
+              if (
+                Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
+                Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
+              ) {
+                clearLongPressTimer()
+              }
+              return
+            }
+            onDragMove(gs.dy)
+          },
+          onPanResponderRelease: () => {
+            onTouchEnd()
+            clearLongPressTimer()
+            if (isActivatedRef.current) {
+              isActivatedRef.current = false
+              onDragRelease()
+            }
+          },
+          onPanResponderTerminate: () => {
+            onTouchEnd()
+            clearLongPressTimer()
+            if (isActivatedRef.current) {
+              isActivatedRef.current = false
+              onDragCancel()
+            }
+          },
+          onPanResponderTerminationRequest: () => !isActivatedRef.current,
+        }),
+      [
+        userListIndex,
+        onLongPressStart,
+        onDragMove,
+        onDragRelease,
+        onDragCancel,
+        onTouchStart,
+        onTouchEnd,
+      ]
+    )
+
+    const handleShowMenu = () => {
+      if (moreButtonRef.current?.measure) {
+        moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
+          onShowMenu(item, userListIndex, {
+            x: Math.ceil(px),
+            y: Math.ceil(py),
+            w: Math.ceil(width),
+            h: Math.ceil(height),
+          })
+        })
+      }
+    }
+
+    const transform = isDragSource ? [{ translateY }, { scale }] : [{ translateY }]
+    const elevation = isDragSource ? 8 : 0
+    const shadowOpacity = isDragSource ? 0.25 : 0
+    const backgroundColor = isDragSource ? theme['c-primary-background-active'] : 'transparent'
+
+    return (
+      <Animated.View
+        onLayout={(e) => onLayoutHeight(userListIndex, e.nativeEvent.layout.height)}
+        style={[
+          styles.cardContainer,
+          {
+            height: CARD_HEIGHT,
+            backgroundColor,
+            opacity,
+            transform,
+            zIndex,
+            elevation,
+            shadowOpacity,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowRadius: 4,
+          },
+        ]}
+      >
+        <TouchableOpacity onPress={onPress} style={styles.cardContent}>
+          <Image url={item.cover} style={styles.artwork} />
+          <View style={styles.info}>
+            <Text size={16} numberOfLines={2} color={theme['c-font']}>
+              {item.name}
+            </Text>
+            {item.total > 0 ? (
+              <Text size={12} color={theme['c-font-label']}>
+                {item.total} 首
+              </Text>
+            ) : null}
+          </View>
+          {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
+        </TouchableOpacity>
+        {!item.isFixed && (
+          <View style={styles.dragHandle} {...panResponder.panHandlers}>
+            <SvgIcon name="drag-handle" color={theme['c-font-label']} size={21} />
+          </View>
+        )}
+        <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
+          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+        </TouchableOpacity>
+      </Animated.View>
+    )
+  }
+)
 
 export default memo(() => {
   const theme = useTheme()
   const allList = useMyList()
   const activeListId = useActiveListId()
+  const isHorizontalMode = useHorizontalMode()
+  const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
   // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
   // 若保存会覆盖已记忆位置，导致永远回到顶部
   const restoredRef = useRef(false)
 
-  const [listInfoMap, setListInfoMap] = useState<Map<string, { cover: string; total: number }>>(new Map())
+  const [listInfoMap, setListInfoMap] = useState<Map<string, { cover: string; total: number }>>(
+    new Map()
+  )
   const [isLoading, setIsLoading] = useState(true)
   const [hasError, setHasError] = useState(false)
   const [showMusicList, setShowMusicList] = useState(false)
@@ -393,7 +419,10 @@ export default memo(() => {
   const duplicateMusicRef = useRef<DuplicateMusicType>(null)
   const listImportExportRef = useRef<ListImportExportType>(null)
 
-  const userLists = useMemo(() => allList.filter(l => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE), [allList])
+  const userLists = useMemo(
+    () => allList.filter((l) => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE),
+    [allList]
+  )
 
   if (animsRef.current.length !== userLists.length) {
     if (animsRef.current.length < userLists.length) {
@@ -409,46 +438,50 @@ export default memo(() => {
   const fetchListInfo = useCallback(async (listId: string) => {
     try {
       const musics = await getListMusics(listId)
-      const cover = musics.length > 0 ? (musics[0].meta?.picUrl || '') : ''
+      const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
       return { cover, total: musics.length }
     } catch {
       return { cover: '', total: 0 }
     }
   }, [])
 
-  const refreshListInfo = useCallback(async (isBackgroundRefresh = false) => {
-    // 首次加载显示 loading，后台刷新保留已有数据避免闪烁
-    if (!isBackgroundRefresh) {
-      setIsLoading(true)
-    }
-    setHasError(false)
-    try {
-      const newMap = new Map<string, { cover: string; total: number }>()
-      for (const list of allList) {
-        const info = await fetchListInfo(list.id)
-        newMap.set(list.id, info)
+  const refreshListInfo = useCallback(
+    async (isBackgroundRefresh = false) => {
+      // 首次加载显示 loading，后台刷新保留已有数据避免闪烁
+      if (!isBackgroundRefresh) {
+        setIsLoading(true)
       }
-      setListInfoMap(newMap)
-    } catch {
-      setHasError(true)
-    } finally {
-      setIsLoading(false)
-      isFirstLoadRef.current = false
-    }
-  }, [allList, fetchListInfo])
+      setHasError(false)
+      try {
+        const newMap = new Map<string, { cover: string; total: number }>()
+        for (const list of allList) {
+          const info = await fetchListInfo(list.id)
+          newMap.set(list.id, info)
+        }
+        setListInfoMap(newMap)
+      } catch {
+        setHasError(true)
+      } finally {
+        setIsLoading(false)
+        isFirstLoadRef.current = false
+      }
+    },
+    [allList, fetchListInfo]
+  )
 
   useEffect(() => {
     void refreshListInfo()
   }, [refreshListInfo])
 
-
   useEffect(() => {
-    const subscription = Navigation.events().registerComponentDidAppearListener(({ componentId: appearedId }) => {
-      const homeId = commonState.componentIds.find(c => c.name === 'home')?.id
-      if (appearedId === homeId && !isFirstLoadRef.current) {
-        void refreshListInfo(true)
+    const subscription = Navigation.events().registerComponentDidAppearListener(
+      ({ componentId: appearedId }) => {
+        const homeId = commonState.componentIds.find((c) => c.name === 'home')?.id
+        if (appearedId === homeId && !isFirstLoadRef.current) {
+          void refreshListInfo(true)
+        }
       }
-    })
+    )
     return () => subscription.remove()
   }, [refreshListInfo])
 
@@ -479,7 +512,7 @@ export default memo(() => {
   }, [])
 
   const listItems = useMemo(() => {
-    return allList.map(list => {
+    return allList.map((list) => {
       const info = listInfoMap.get(list.id)
       return {
         id: list.id,
@@ -586,14 +619,17 @@ export default memo(() => {
     [computeTargetIndex, animateLayout]
   )
 
-  const persistReorder = useCallback((from: number, to: number) => {
-    if (from === to) return
-    const next = [...userLists]
-    const [moved] = next.splice(from, 1)
-    if (!moved) return
-    next.splice(to, 0, moved)
-    updateUserListPosition(to, [moved.id])
-  }, [userLists])
+  const persistReorder = useCallback(
+    (from: number, to: number) => {
+      if (from === to) return
+      const next = [...userLists]
+      const [moved] = next.splice(from, 1)
+      if (!moved) return
+      next.splice(to, 0, moved)
+      updateUserListPosition(to, [moved.id])
+    },
+    [userLists]
+  )
 
   const handleDragRelease = useCallback(() => {
     const from = draggingIndexRef.current
@@ -627,12 +663,15 @@ export default memo(() => {
     setIsTouchingDragHandle(false)
   }, [])
 
-  const showMenu = useCallback((item: ListItemInfo, index: number, position: Position) => {
-    const listInfo = allList.find(l => l.id === item.id)
-    if (listInfo) {
-      listMenuRef.current?.show({ listInfo, index, cover: item.cover }, position)
-    }
-  }, [allList])
+  const showMenu = useCallback(
+    (item: ListItemInfo, index: number, position: Position) => {
+      const listInfo = allList.find((l) => l.id === item.id)
+      if (listInfo) {
+        listMenuRef.current?.show({ listInfo, index, cover: item.cover }, position)
+      }
+    },
+    [allList]
+  )
 
   if (showMusicList) {
     return <MusicList onBack={handleBackToList} />
@@ -641,24 +680,30 @@ export default memo(() => {
   if (hasError) {
     return (
       <View style={styles.errorContainer}>
-        <Text size={16} color={theme['c-font']} style={styles.errorText}>加载失败</Text>
+        <Text size={16} color={theme['c-font']} style={styles.errorText}>
+          加载失败
+        </Text>
         <TouchableOpacity onPress={refreshListInfo} style={styles.retryButton}>
-          <Text size={14} color={theme['c-primary-font']}>点击尝试重新加载</Text>
+          <Text size={14} color={theme['c-primary-font']}>
+            点击尝试重新加载
+          </Text>
         </TouchableOpacity>
       </View>
     )
   }
 
   const renderItem = ({ item }: { item: ListItemInfo }) => {
-    const userListIndex = userLists.findIndex(l => l.id === item.id)
+    const userListIndex = userLists.findIndex((l) => l.id === item.id)
 
     if (item.isFixed) {
       return (
-        <FixedPlaylistCard
-          item={item}
-          onPress={() => handleItemPress(item)}
-          onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
-        />
+        <View style={isHorizontalMode ? styles.columnItem : undefined}>
+          <FixedPlaylistCard
+            item={item}
+            onPress={() => handleItemPress(item)}
+            onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
+          />
+        </View>
       )
     }
 
@@ -666,25 +711,27 @@ export default memo(() => {
     const isDragSource = draggingIndex === userListIndex
 
     return (
-      <PlaylistCard
-        item={item}
-        userListIndex={userListIndex}
-        onPress={() => handleItemPress(item)}
-        onShowMenu={showMenu}
-        isDragging={draggingIndex != null}
-        isDragSource={isDragSource}
-        translateY={anim.translateY}
-        scale={anim.scale}
-        opacity={anim.opacity}
-        zIndex={isDragSource ? 10 : 1}
-        onLayoutHeight={handleLayoutHeight}
-        onLongPressStart={handleLongPressStart}
-        onDragMove={handleDragMove}
-        onDragRelease={handleDragRelease}
-        onDragCancel={handleDragCancel}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      />
+      <View style={isHorizontalMode ? styles.columnItem : undefined}>
+        <PlaylistCard
+          item={item}
+          userListIndex={userListIndex}
+          onPress={() => handleItemPress(item)}
+          onShowMenu={showMenu}
+          isDragging={draggingIndex != null}
+          isDragSource={isDragSource}
+          translateY={anim.translateY}
+          scale={anim.scale}
+          opacity={anim.opacity}
+          zIndex={isDragSource ? 10 : 1}
+          onLayoutHeight={handleLayoutHeight}
+          onLongPressStart={handleLongPressStart}
+          onDragMove={handleDragMove}
+          onDragRelease={handleDragRelease}
+          onDragCancel={handleDragCancel}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        />
+      </View>
     )
   }
 
@@ -697,14 +744,20 @@ export default memo(() => {
       ) : (
         <>
           <FlatList
+            key={`mylist_${columnCount}`}
             ref={flatListRef}
             data={listItems}
             renderItem={renderItem}
-            keyExtractor={item => item.id}
+            numColumns={columnCount}
+            keyExtractor={(item) => item.id}
             onScroll={handleScroll}
             style={styles.listContainer}
             scrollEnabled={draggingIndex == null}
-            getItemLayout={(_, index) => ({ length: CARD_HEIGHT, offset: CARD_HEIGHT * index, index })}
+            getItemLayout={(_, index) => ({
+              length: CARD_HEIGHT,
+              offset: CARD_HEIGHT * Math.floor(index / columnCount),
+              index,
+            })}
             refreshControl={
               <RefreshControl
                 refreshing={isLoading}
@@ -745,6 +798,9 @@ const styles = createStyle({
   listContainer: {
     flex: 1,
   },
+  columnItem: {
+    width: '50%',
+  },
   cardContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -761,7 +817,7 @@ const styles = createStyle({
   artwork: {
     width: 70,
     height: 70,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   info: {
     flex: 1,

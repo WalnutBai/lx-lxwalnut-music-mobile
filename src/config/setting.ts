@@ -119,6 +119,21 @@ const mergeSetting = (
   const settingRecord = originSettingCopy as unknown as Record<string, unknown>
   for (const key of obsoleteGroupKeys) delete settingRecord[key]
   delete settingRecord['list.isShowInterval']
+  const legacyMylistBackground = settingRecord['theme.mylistDynamicBg']
+  if (typeof legacyMylistBackground === 'boolean') {
+    const targetRecord = targetSetting as unknown as Record<string, unknown>
+    const targetGlobalBackground = targetRecord['theme.sidebarFollowGlobal']
+    const mergedGlobalBackground =
+      (typeof targetGlobalBackground === 'boolean'
+        ? targetGlobalBackground
+        : originSettingCopy['theme.sidebarFollowGlobal']) || legacyMylistBackground
+    if (originSettingCopy['theme.sidebarFollowGlobal'] !== mergedGlobalBackground) {
+      originSettingCopy['theme.sidebarFollowGlobal'] = mergedGlobalBackground
+      updatedSettingKeys.push('theme.sidebarFollowGlobal')
+      updatedSetting['theme.sidebarFollowGlobal'] = mergedGlobalBackground
+    }
+  }
+  delete settingRecord['theme.mylistDynamicBg']
 
   const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
   if (currentStatus) {

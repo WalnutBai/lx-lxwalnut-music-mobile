@@ -8,12 +8,24 @@ import PlaylistList from './PlaylistList'
 import PlatformSwitcher from '../PlatformSwitcher'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
+import { setPlaylistTitle } from '@/core/common'
 
 type Page = 'home' | 'playlists' | 'collected' | 'liked' | 'daily' | 'newSongs'
 
 export default memo(() => {
   const playlists = useKgSubscribedPlaylists()
   const [page, setPage] = useState<Page>('home')
+  useEffect(() => {
+    const titles: Partial<Record<Page, string>> = {
+      playlists: '我的歌单',
+      collected: '收藏歌单',
+      liked: '我喜欢',
+      daily: '每日推荐',
+      newSongs: '新歌速递',
+    }
+    setPlaylistTitle(titles[page] ?? null)
+    return () => setPlaylistTitle(null)
+  }, [page])
 
   const goHome = useCallback(() => setPage('home'), [])
   useEffect(

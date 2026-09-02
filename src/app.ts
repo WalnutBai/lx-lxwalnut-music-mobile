@@ -11,42 +11,53 @@ import { tipDialog } from './utils/tools'
 
 // --- START: CONSOLE LOG PATCH (v2) ---
 if (__DEV__) {
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
+  const originalLog = console.log
+  const originalWarn = console.warn
+  const originalError = console.error
 
-  const PREFIX = '###RN_DEBUG_START###';
-  const SUFFIX = '###RN_DEBUG_END###';
+  const PREFIX = '###RN_DEBUG_START###'
+  const SUFFIX = '###RN_DEBUG_END###'
 
   /**
    * @param {'log' | 'warn' | 'error'} type
    * @param {any[]} args
    */
   const remoteLog = (type: 'log' | 'warn' | 'error', ...args: unknown[]) => {
+    if (
+      args.some(
+        (arg) =>
+          typeof arg === 'object' &&
+          arg !== null &&
+          'name' in arg &&
+          'message' in arg &&
+          arg.name === 'AbortError' &&
+          arg.message === 'Aborted'
+      )
+    )
+      return
     try {
       const payload = {
         type: type,
         payload: args,
-      };
+      }
 
-      originalLog(`${PREFIX}${JSON.stringify(payload)}${SUFFIX}`);
-
+      originalLog(`${PREFIX}${JSON.stringify(payload)}${SUFFIX}`)
     } catch (e) {
-      originalLog('Logger Patch Error:', e);
+      originalLog('Logger Patch Error:', e)
       if (type === 'warn') {
-        originalWarn.apply(console, args);
+        originalWarn.apply(console, args)
       } else if (type === 'error') {
-        originalError.apply(console, args);
+        originalError.apply(console, args)
       } else {
-        originalLog.apply(console, args);
+        originalLog.apply(console, args)
       }
     }
-  };
+  }
 
   // Override global console object
-  console.log = (...args) => remoteLog('log', ...args);
-  console.warn = (...args) => remoteLog('warn', ...args);
-  console.error = (...args) => remoteLog('error', ...args);
+  console.log = (...args) => remoteLog('log', ...args)
+  console.warn = (...args) => remoteLog('warn', ...args)
+  console.error = (...args) => remoteLog('error', ...args)
 }
 // --- END: CONSOLE LOG PATCH (v2) ---
 

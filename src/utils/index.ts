@@ -37,9 +37,11 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
     picUrl: oldMusicInfo.img || '',
   }
   const newInfo = {
-    id: typeof oldMusicInfo.songmid === 'string' && oldMusicInfo.songmid.startsWith(`${oldMusicInfo.source}_`) ? 
-      oldMusicInfo.songmid : 
-      `${oldMusicInfo.source}_${oldMusicInfo.songmid}`,
+    id:
+      typeof oldMusicInfo.songmid === 'string' &&
+      oldMusicInfo.songmid.startsWith(`${oldMusicInfo.source}_`)
+        ? oldMusicInfo.songmid
+        : `${oldMusicInfo.source}_${oldMusicInfo.songmid}`,
     name: oldMusicInfo.name || '',
     alias: oldMusicInfo.alias || '',
     singer: oldMusicInfo.singer || '',
@@ -58,7 +60,7 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
     meta.mv = oldMusicInfo.meta?.mv
     meta.noCopyrightRcmd = oldMusicInfo.noCopyrightRcmd || oldMusicInfo.meta?.noCopyrightRcmd
     if (oldMusicInfo.originCoverType || oldMusicInfo.meta?.originCoverType) {
-      meta.originCoverType = oldMusicInfo.originCoverType || oldMusicInfo.meta.originCoverType;
+      meta.originCoverType = oldMusicInfo.originCoverType || oldMusicInfo.meta.originCoverType
     }
     meta.qualitys = oldMusicInfo.types || []
     meta._qualitys = oldMusicInfo._types || {}
@@ -139,7 +141,8 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
     name: minfo.name,
     singer: minfo.singer,
     source: minfo.source,
-    songmid: minfo.meta?.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.songmid || minfo.id,
+    songmid:
+      minfo.meta?.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.songmid || minfo.id,
     interval: minfo.interval,
     albumName: minfo.meta?.albumName,
     img: minfo.meta?.picUrl ?? '',
@@ -157,6 +160,9 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
     oInfo.types = minfo.meta?.qualitys ?? (minfo as any).types ?? []
     oInfo._types = minfo.meta?._qualitys ?? (minfo as any)._types ?? {}
     oInfo.noCopyrightRcmd = minfo.meta?.noCopyrightRcmd
+    if (minfo.source === 'wy' && minfo.meta.cloudSongId) {
+      oInfo._cloudSongId = minfo.meta.cloudSongId
+    }
 
     switch (minfo.source) {
       case 'kg':
@@ -164,7 +170,14 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
         break
       case 'tx':
         oInfo.strMediaMid = minfo.meta?.strMediaMid || minfo.strMediaMid || ''
-        oInfo.songmid = minfo.meta?.songmid || minfo.songmid || minfo.meta?.songId || minfo.meta?.id || minfo.id || minfo.meta?.strMediaMid || ''
+        oInfo.songmid =
+          minfo.meta?.songmid ||
+          minfo.songmid ||
+          minfo.meta?.songId ||
+          minfo.meta?.id ||
+          minfo.id ||
+          minfo.meta?.strMediaMid ||
+          ''
         oInfo.albumMid = minfo.meta?.albumMid || minfo.albumMid || ''
         oInfo.songId = minfo.meta?.id || minfo.meta?.songId || minfo.songId || minfo.id || ''
         oInfo.vid = minfo.meta?.vid || minfo.vid || ''

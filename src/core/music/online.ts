@@ -75,7 +75,7 @@ export const getMusicUrl = async ({
   // }
 
   let currentMusicInfo = musicInfo
-  const preferredQuality = getPreferredQuality(currentMusicInfo.source)
+  const preferredQuality = quality ?? getPreferredQuality(currentMusicInfo.source)
 
   if (!silent) {
     console.log(`[online.ts] ${currentMusicInfo.source} | ${preferredQuality}`)
@@ -182,7 +182,7 @@ export const getMusicUrl = async ({
     }
   }
 
-  const targetQuality = quality ?? getPlayQuality(preferredQuality, currentMusicInfo, silent)
+  const targetQuality = getPlayQuality(preferredQuality, currentMusicInfo, silent)
 
   const enableCacheValidation = settingState.setting['player.enableCacheValidation']
 

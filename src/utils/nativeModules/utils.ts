@@ -174,3 +174,9 @@ export const setScreenOrientation = (orientation: 'landscape' | 'portrait' | 'au
 export const setSystemBarsHidden = (hidden: boolean): void => {
   UtilsModule.setSystemBarsHidden(hidden)
 }
+export const setSystemBarsVisibility = (
+  navigationBarHidden: boolean,
+  statusBarHidden: boolean
+): void => {
+  UtilsModule.setSystemBarsVisibility(navigationBarHidden, statusBarHidden)
+}

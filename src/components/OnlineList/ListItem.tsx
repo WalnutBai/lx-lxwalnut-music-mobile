@@ -57,6 +57,7 @@ export default memo(
     listId,
     showCover = true,
     hideMenu = false,
+    hideLike = false,
   }: {
     item: LX.Music.MusicInfoOnline
     index: number
@@ -75,6 +76,7 @@ export default memo(
     listId?: string
     showCover?: boolean
     hideMenu?: boolean
+    hideLike?: boolean
   }) => {
     const theme = useTheme()
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
@@ -191,7 +193,7 @@ export default memo(
           </Text>
         </TouchableOpacity>
 
-        {showLikeButton ? (
+        {showLikeButton && !hideLike ? (
           <TouchableOpacity onPress={handleLike} style={styles.likeButton}>
             <Icon
               name={isLiked ? 'love-filled' : 'love'}
@@ -218,6 +220,7 @@ export default memo(
       prevProps.listId === nextProps.listId &&
       prevProps.playingId === nextProps.playingId &&
       prevProps.hideMenu === nextProps.hideMenu &&
+      prevProps.hideLike === nextProps.hideLike &&
       (prevProps.item as any).playHistorySource === (nextProps.item as any).playHistorySource &&
       nextProps.selectedList.includes(nextProps.item) ==
         prevProps.selectedList.includes(nextProps.item) &&

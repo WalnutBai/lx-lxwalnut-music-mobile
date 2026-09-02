@@ -120,6 +120,7 @@ const getMusicPlayUrl = async (
   addLoadTimeout()
 
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  const selectedQuality = playerState.playQuality
   const isWebDAVMusic =
     'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
 
@@ -134,6 +135,7 @@ const getMusicPlayUrl = async (
     !isLocalMusic && toggleMusicInfo
       ? getMusicUrl({
           musicInfo: toggleMusicInfo,
+          quality: selectedQuality,
           isRefresh,
           allowToggleSource: false,
         })
@@ -142,6 +144,7 @@ const getMusicPlayUrl = async (
     .catch(async () => {
       const urlFetcher = {
         musicInfo,
+        quality: selectedQuality,
         isRefresh,
         allowToggleSource: false,
         onToggleSource(mInfo?: LX.Music.MusicInfoOnline) {
@@ -156,6 +159,7 @@ const getMusicPlayUrl = async (
       if (isLocalMusic && toggleMusicInfo) {
         return getMusicUrl({
           musicInfo: toggleMusicInfo,
+          quality: selectedQuality,
           isRefresh,
           allowToggleSource: false,
         })
@@ -196,7 +200,7 @@ const getMusicPlayUrl = async (
         return url
       }
 
-      const preferredQuality = getPreferredQuality(currentMusicInfo.source)
+      const preferredQuality = selectedQuality
       const requestedQuality = getPlayQuality(preferredQuality, currentMusicInfo)
       console.log(`[音质验证] ========== URL验证 ==========`)
       console.log(`[音质验证] 歌曲: ${currentMusicInfo.name}`)

@@ -35,7 +35,7 @@ export default memo(
             <Image
               url={item.img}
               nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`}
-              style={{ width: itemWidth, height: itemWidth, borderRadius: 4 }}
+              style={{ width: itemWidth, height: itemWidth, borderRadius: 14 }}
             />
             {showSource ? (
               <Text style={styles.sourceLabel} size={9} color="#fff">
@@ -64,7 +64,7 @@ const styles = createStyle({
   },
   listItemImg: {
     // backgroundColor: '#eee',
-    borderRadius: 4,
+    borderRadius: 14,
     marginBottom: 5,
     overflow: 'hidden',
     ...Platform.select({

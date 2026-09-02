@@ -65,7 +65,8 @@ import java.util.Objects;
 import com.lxwalnut.music.mobile.XiaoAiForegroundService;
 
 public class UtilsModule extends ReactContextBaseJavaModule {
-  private static volatile boolean systemBarsHidden = false;
+  private static volatile boolean navigationBarHidden = false;
+  private static volatile boolean statusBarHidden = false;
 
   public static void applySystemBarsHidden(Activity activity) {
     activity.runOnUiThread(() -> {
@@ -76,11 +77,30 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       controller.setSystemBarsBehavior(
         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
       );
-      int systemBars = WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars();
-      if (systemBarsHidden) controller.hide(systemBars);
-      else controller.show(systemBars);
-      Log.i("UtilsModule", "applySystemBarsHidden hidden=" + systemBarsHidden);
+      if (navigationBarHidden) controller.hide(WindowInsetsCompat.Type.navigationBars());
+      else controller.show(WindowInsetsCompat.Type.navigationBars());
+      if (statusBarHidden) controller.hide(WindowInsetsCompat.Type.statusBars());
+      else controller.show(WindowInsetsCompat.Type.statusBars());
+      Log.i("UtilsModule", "applySystemBarsHidden navigation=" + navigationBarHidden + " status=" + statusBarHidden);
     });
+  }
+
+  @ReactMethod
+  public void setSystemBarsHidden(boolean hidden) {
+    navigationBarHidden = hidden;
+    statusBarHidden = hidden;
+    Activity currentActivity = reactContext.getCurrentActivity();
+    if (currentActivity == null) return;
+    applySystemBarsHidden(currentActivity);
+  }
+
+  @ReactMethod
+  public void setSystemBarsVisibility(boolean navigationHidden, boolean statusHidden) {
+    navigationBarHidden = navigationHidden;
+    statusBarHidden = statusHidden;
+    Activity currentActivity = reactContext.getCurrentActivity();
+    if (currentActivity == null) return;
+    applySystemBarsHidden(currentActivity);
   }
   private final ReactApplicationContext reactContext;
 
@@ -1056,13 +1076,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     promise.resolve(null);
   }
 
-  @ReactMethod
-  public void setSystemBarsHidden(boolean hidden) {
-    systemBarsHidden = hidden;
-    Activity currentActivity = reactContext.getCurrentActivity();
-    if (currentActivity == null) return;
-    applySystemBarsHidden(currentActivity);
-  }
   @ReactMethod
   public void setScreenOrientation(String orientation) {
     Activity currentActivity = reactContext.getCurrentActivity();

@@ -10,6 +10,7 @@ import {
   COLOR_PICKER_MODAL,
 } from './screenNames'
 import themeState from '@/store/theme/state'
+import settingState from '@/store/setting/state'
 
 export const getStatusBarStyle = (isDark: boolean) => (isDark ? 'light' : 'dark')
 
@@ -34,7 +35,7 @@ export const showPactModal = () => {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -83,7 +84,7 @@ export const showVersionModal = (): Promise<boolean> => {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -115,7 +116,7 @@ export const showSyncModeModal = () => {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -174,7 +175,7 @@ export const showAnnouncementModal = (): Promise<boolean> => {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -212,7 +213,7 @@ export const showXiaoaiDeviceModal = (
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -244,7 +245,7 @@ export const showXiaoaiHelpModal = (): Promise<boolean> => {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -276,7 +277,7 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },

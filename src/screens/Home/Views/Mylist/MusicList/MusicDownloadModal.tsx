@@ -59,11 +59,15 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
     const [selectedQuality, setSelectedQuality] = useState<LX.Quality>('128k')
     const selectedQualityRef = useRef<LX.Quality>('128k')
     const hasUserSelectedQuality = useRef(false)
-    const [selectedTarget, setSelectedTarget] = useState<'local' | 'onedrive' | 'webdav'>('local')
+    const [selectedTarget, setSelectedTarget] = useState<
+      'local' | 'onedrive' | 'webdav' | 'wycloud'
+    >('local')
     const [playQualityList, setPlayQualityList] = useState<MusicOption[]>([])
     const [visible, setVisible] = useState(false)
     const showOneDriveDownload = useSettingValue('menu.downloadOneDrive')
     const showWebDavDownload = useSettingValue('menu.downloadWebDav')
+    const showWyCloudDownload = useSettingValue('menu.downloadWyCloud')
+    const wyCookie = useSettingValue('common.wy_cookie')
 
     const selectQuality = (quality: LX.Quality) => {
       selectedQualityRef.current = quality
@@ -153,9 +157,11 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
       const target =
         selectedTarget === 'webdav'
           ? 'webdav'
-          : showOneDriveDownload && selectedTarget === 'onedrive'
-            ? 'onedrive'
-            : 'local'
+          : selectedTarget === 'wycloud'
+            ? 'wycloud'
+            : showOneDriveDownload && selectedTarget === 'onedrive'
+              ? 'onedrive'
+              : 'local'
       if (target === 'onedrive') {
         try {
           await getValidOneDriveAuth()
@@ -166,6 +172,10 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
           )
           return
         }
+      }
+      if (target === 'wycloud' && !wyCookie) {
+        toast('未设置网易云 Cookie，请先登录网易云音乐', 'long')
+        return
       }
       const quality = selectedQualityRef.current
       void saveLastSelectQuality(quality)
@@ -206,7 +216,7 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
       <ConfirmAlert ref={alertRef} onConfirm={handleDownloadMusic} onHide={() => setVisible(false)}>
         <View style={styles.content}>
           <Title ref={titleRef} />
-          {showOneDriveDownload || showWebDavDownload ? (
+          {showOneDriveDownload || showWebDavDownload || showWyCloudDownload ? (
             <View style={styles.targetList}>
               <CheckBox
                 marginRight={8}
@@ -230,6 +240,15 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
                   check={selectedTarget === 'webdav'}
                   label="下载到 WebDAV"
                   onChange={() => setSelectedTarget('webdav')}
+                  need
+                />
+              ) : null}
+              {showWyCloudDownload ? (
+                <CheckBox
+                  marginRight={8}
+                  check={selectedTarget === 'wycloud'}
+                  label="下载到网易云盘"
+                  onChange={() => setSelectedTarget('wycloud')}
                   need
                 />
               ) : null}

@@ -1,9 +1,8 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { View, FlatList, TouchableOpacity, Image, RefreshControl } from 'react-native'
+import { View, FlatList, RefreshControl } from 'react-native'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
-import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import { createStyle, toast } from '@/utils/tools'
+import { toast } from '@/utils/tools'
 import txApi from '@/utils/musicSdk/tx'
 import { toNewMusicInfo } from '@/utils'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
@@ -13,6 +12,7 @@ import { setTempList, setActiveList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { clearPlayedList } from '@/core/player/playedList'
 import { type ListInfoItem } from '@/store/songlist/state'
+import PlaylistListItem from '../../MyPlaylist/ListItem'
 
 type RecType = 'daily' | 'guess' | 'home' | 'radar' | 'newsong'
 
@@ -29,34 +29,8 @@ const handlePlay = async (list: LX.Music.MusicInfoOnline[], listId: string, inde
 }
 const normalizeSongs = (songs: LX.Music.MusicInfoOnline[]): LX.Music.MusicInfoOnline[] =>
   songs
-    .map((song) => song.meta?.picUrl ? song : toNewMusicInfo(song))
+    .map((song) => (song.meta?.picUrl ? song : toNewMusicInfo(song)))
     .filter((song): song is LX.Music.MusicInfoOnline => Boolean(song) && song.source !== 'local')
-
-const PlaylistItem = ({
-  item,
-  onPress,
-}: {
-  item: { id: string; name: string; cover: string; playCount: number }
-  onPress: () => void
-}) => {
-  const theme = useTheme()
-  return (
-    <TouchableOpacity style={styles.item} onPress={onPress} activeOpacity={0.7}>
-      <Image
-        source={{ uri: item.cover || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg' }}
-        style={styles.cover}
-      />
-      <View style={styles.info}>
-        <Text style={styles.title} color={theme['c-font']} numberOfLines={1}>
-          {item.name}
-        </Text>
-        <Text style={styles.subtitle} color={theme['c-font-label']} size={12}>
-          {item.playCount > 0 ? `${(item.playCount / 10000).toFixed(1)}万` : '推荐'}
-        </Text>
-      </View>
-    </TouchableOpacity>
-  )
-}
 
 export default memo(({ type, onOpenDetail }: Props) => {
   const listRef = useRef<OnlineListType>(null)
@@ -169,16 +143,8 @@ export default memo(({ type, onOpenDetail }: Props) => {
   )
 
   const handlePlaylistPress = useCallback(
-    (item: { id: string; name: string; cover: string; playCount: number }) => {
-      onOpenDetail?.({
-        id: item.id,
-        name: item.name,
-        img: item.cover,
-        songCount: 0,
-        playCount: item.playCount,
-        source: 'tx',
-        author: '',
-      })
+    (info: ListInfoItem) => {
+      onOpenDetail?.(info)
     },
     [onOpenDetail]
   )
@@ -188,7 +154,18 @@ export default memo(({ type, onOpenDetail }: Props) => {
       <FlatList
         data={playlists}
         renderItem={({ item }) => (
-          <PlaylistItem item={item} onPress={() => handlePlaylistPress(item)} />
+          <PlaylistListItem
+            item={{
+              id: item.id,
+              name: item.name,
+              coverImgUrl: item.cover,
+              trackCount: 0,
+              creator: { nickname: '推荐' },
+              playCount: item.playCount,
+              source: 'tx',
+            }}
+            onPress={handlePlaylistPress}
+          />
         )}
         keyExtractor={(item) => item.id}
         refreshControl={
@@ -217,18 +194,4 @@ export default memo(({ type, onOpenDetail }: Props) => {
       />
     </View>
   )
-})
-
-const styles = createStyle({
-  item: {
-    flexDirection: 'row',
-    padding: 15,
-    borderBottomWidth: 0.5,
-    borderBottomColor: 'rgba(0,0,0,0.05)',
-    alignItems: 'center',
-  },
-  cover: { width: 60, height: 60, borderRadius: 6 },
-  info: { flex: 1, marginLeft: 12, justifyContent: 'center' },
-  title: { fontSize: 15, fontWeight: '500' },
-  subtitle: { marginTop: 4 },
 })

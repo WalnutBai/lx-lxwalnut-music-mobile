@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import Text from '@/components/common/Text'
 import InputItem, { type InputItemProps } from '../../components/InputItem'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
@@ -33,7 +34,9 @@ export default memo(() => {
 
   return (
     <View style={styles.row}>
-      <Text style={styles.label}>{t('setting_play_cache_size')}</Text>
+      <Text style={styles.label} numberOfLines={1}>
+        {t('setting_play_cache_size')}
+      </Text>
       <View style={styles.inputSlot}>
         <InputItem
           compact
@@ -44,7 +47,6 @@ export default memo(() => {
           placeholder={t('setting_play_cache_size_no_cache')}
         />
       </View>
-      <View style={styles.buttonSlot} />
     </View>
   )
 })
@@ -56,12 +58,11 @@ const styles = createStyle({
     alignItems: 'center',
   },
   label: {
-    flex: 1,
+    width: 168,
+    flexShrink: 0,
+    paddingRight: 2,
   },
   inputSlot: {
-    width: 104,
-  },
-  buttonSlot: {
-    width: 72,
+    width: 176,
   },
 })

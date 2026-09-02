@@ -8,8 +8,6 @@ export interface MusicRecognitionInterface {
   checkMicrophonePermission(): Promise<boolean>
   showFloatingButton(): void
   hideFloatingButton(): void
-  getLastRecordingPath(): Promise<string>
-  playLastRecording(): void
   getRecognitionSource(): Promise<'wy' | 'kg'>
   setRecognitionSource(source: 'wy' | 'kg'): Promise<void>
   isAvailable(): boolean
@@ -59,16 +57,6 @@ const musicRecognition: MusicRecognitionInterface = {
   hideFloatingButton: () => {
     if (!isNativeAvailable) return
     MusicRecognitionModule.hideFloatingButton()
-  },
-
-  getLastRecordingPath: () => {
-    if (!isNativeAvailable) return Promise.reject(new Error('Native module not available'))
-    return MusicRecognitionModule.getLastRecordingPath()
-  },
-
-  playLastRecording: () => {
-    if (!isNativeAvailable) return
-    MusicRecognitionModule.playLastRecording()
   },
 
   getRecognitionSource: () => {

@@ -122,3 +122,10 @@ npm run publish <version>      # Update changelog version (publish/index.js)
 
 - `.ncurc.js` rejects automatic upgrades for: `@types/react`, `@types/react-native`, `react`, `react-native`, `react-native-navigation`, `@react-native/metro-config`, `@react-native/babel-preset`, `@react-native/typescript-config`, `message2call`
 - Several deps are forked from lyswhut's repos (track-player, file-system, background-timer, local-media-metadata) — pin versions carefully
+
+## Mandatory User Authorization Guardrails
+
+- **App/device operations require explicit authorization.** Do not run ADB, app install/uninstall, app launch/stop, device control, UI automation, Logcat capture, Metro/device debugging, Gradle install tasks, or any command that interacts with a running app or connected device unless the user explicitly authorizes that exact operation in the current conversation.
+- **Never overwrite or discard working code without two-step confirmation.** Do not use `git restore`, `git checkout`, `git reset`, `git clean`, or any Git/IDE/filesystem equivalent that replaces, reverts, discards, or deletes existing code. If the user requests or permits such an operation, first state the exact command, affected paths, and data-loss risk, then ask again for explicit confirmation immediately before execution. Permission is valid only after that confirmation.
+- Before any authorized overwrite/revert, create a recoverable backup of every affected uncommitted file and verify the backup exists. A diff alone is not a sufficient backup when it may omit untracked files or prior working-tree states.
+- Read-only source inspection, compilation that does not install or launch an app, and ordinary surgical edits are allowed unless the user restricts them separately.

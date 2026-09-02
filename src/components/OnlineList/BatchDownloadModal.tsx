@@ -18,8 +18,12 @@ const BatchDownloadModal = forwardRef<BatchDownloadModalType, { onConfirm?: () =
     const selectedListRef = useRef<LX.Music.MusicInfo[]>([])
     const showOneDriveDownload = useSettingValue('menu.downloadOneDrive')
     const showWebDavDownload = useSettingValue('menu.downloadWebDav')
+    const showWyCloudDownload = useSettingValue('menu.downloadWyCloud')
+    const wyCookie = useSettingValue('common.wy_cookie')
     const [visible, setVisible] = useState(false)
-    const [selectedTarget, setSelectedTarget] = useState<'local' | 'onedrive' | 'webdav'>('local')
+    const [selectedTarget, setSelectedTarget] = useState<
+      'local' | 'onedrive' | 'webdav' | 'wycloud'
+    >('local')
 
     useImperativeHandle(ref, () => ({
       show(list) {
@@ -36,35 +40,40 @@ const BatchDownloadModal = forwardRef<BatchDownloadModalType, { onConfirm?: () =
 
     const title = `批量下载 ${selectedListRef.current.length} 首歌曲`
 
-    const handleConfirm = async() => {
-      const target = selectedTarget === 'webdav'
-        ? 'webdav'
-        : (showOneDriveDownload && selectedTarget === 'onedrive' ? 'onedrive' : 'local')
+    const handleConfirm = async () => {
+      const target =
+        selectedTarget === 'webdav'
+          ? 'webdav'
+          : selectedTarget === 'wycloud'
+            ? 'wycloud'
+            : showOneDriveDownload && selectedTarget === 'onedrive'
+              ? 'onedrive'
+              : 'local'
       if (target === 'onedrive') {
         try {
           await getValidOneDriveAuth()
         } catch (error: any) {
-          toast(`OneDrive 未登录或授权已过期，请重新登录：${error.message ?? String(error)}`, 'long')
+          toast(
+            `OneDrive 未登录或授权已过期，请重新登录：${error.message ?? String(error)}`,
+            'long'
+          )
           return
         }
       }
+      if (target === 'wycloud' && !wyCookie) {
+        toast('未设置网易云 Cookie，请先登录网易云音乐', 'long')
+        return
+      }
       alertRef.current?.setVisible(false)
-      void batchDownload(
-        selectedListRef.current,
-        target
-      )
+      void batchDownload(selectedListRef.current, target)
       onConfirm?.()
     }
 
     return visible ? (
-      <ConfirmAlert
-        ref={alertRef}
-        onConfirm={handleConfirm}
-        onHide={() => setVisible(false)}
-      >
+      <ConfirmAlert ref={alertRef} onConfirm={handleConfirm} onHide={() => setVisible(false)}>
         <View style={styles.content}>
           <Text style={styles.title}>{title}</Text>
-          {showOneDriveDownload || showWebDavDownload ? (
+          {showOneDriveDownload || showWebDavDownload || showWyCloudDownload ? (
             <View style={styles.group}>
               <CheckBox
                 marginRight={8}
@@ -88,6 +97,15 @@ const BatchDownloadModal = forwardRef<BatchDownloadModalType, { onConfirm?: () =
                   check={selectedTarget === 'webdav'}
                   label="下载到 WebDAV"
                   onChange={() => setSelectedTarget('webdav')}
+                  need
+                />
+              ) : null}
+              {showWyCloudDownload ? (
+                <CheckBox
+                  marginRight={8}
+                  check={selectedTarget === 'wycloud'}
+                  label="下载到网易云盘"
+                  onChange={() => setSelectedTarget('wycloud')}
                   need
                 />
               ) : null}

@@ -6,7 +6,6 @@ import wyApi from '@/utils/musicSdk/wy/user'
 import { useWySubscribedPlaylists, useWyUid } from '@/store/user/hook'
 import { type SubscribedPlaylistInfo } from '@/store/user/state'
 import { setWySubscribedPlaylists, removeWySubscribedPlaylist } from '@/store/user/action'
-import { setPlaylistTitle } from '@/core/common'
 import { toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -75,7 +74,6 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
       registerOnlinePlaylistBackHandler('wy-playlist-detail', 100, () => {
         if (!selectedPlaylistRef.current) return false
         setSelectedPlaylist(null)
-        setPlaylistTitle('我的歌单')
         return true
       }),
     []
@@ -138,7 +136,6 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
 
   const handleDetailBack = useCallback(() => {
     setSelectedPlaylist(null)
-    setPlaylistTitle('我的歌单')
   }, [])
 
   if (!cookie) return null
@@ -147,8 +144,6 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
       <SonglistDetail
         info={selectedPlaylist}
         onBack={handleDetailBack}
-        showPlaylistTitle
-        playlistTitleFallback="我的歌单"
         initialScrollToInfo={null}
       />
     )

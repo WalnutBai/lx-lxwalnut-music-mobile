@@ -80,7 +80,7 @@ const SETTING_GROUPS = [
   },
   {
     groupId: 'content',
-    title: '搜索与歌单',
+    title: '搜索与列表',
     subtitle: '搜索内容与播放列表管理',
     keywords: '搜索 歌单 列表 收藏 标签 排序',
   },

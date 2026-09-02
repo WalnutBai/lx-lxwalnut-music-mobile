@@ -23,14 +23,21 @@ export default () => {
   const theme = useTheme()
   const isNewListUI = useSettingValue('list.isNewListUI')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
-  const isMylistDynamicBg = useSettingValue('theme.mylistDynamicBg')
+  const applyGlobalBackground = useSettingValue('theme.sidebarFollowGlobal')
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || dynamicPic
+  const isLandscape = false
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = isLandscape
+    ? themeLandscapeBg || themePortraitBg
+    : themePortraitBg || themeLandscapeBg
+  const globalPic = customBgPicPath || (isDynamicBg ? dynamicPic : null) || themeBg
+  const blurGlobalBg = Boolean(customBgPicPath || (isDynamicBg && dynamicPic))
   const blur = useSettingValue('theme.blur')
   const picOpacity = useSettingValue('theme.picOpacity')
 
-  const showMylistBg = isDynamicBg && isMylistDynamicBg && pic
+  const showMylistBg = applyGlobalBackground && Boolean(globalPic)
   useEffect(() => {
     const handleFixDrawer = (id: CommonState['navActiveId']) => {
       if (id == 'nav_love') drawer.current?.fixWidth()
@@ -67,9 +74,11 @@ export default () => {
             bottom: 0,
             right: 0,
           }}
-          source={{ uri: pic, headers: defaultHeaders }}
+          source={
+            typeof globalPic === 'string' ? { uri: globalPic, headers: defaultHeaders } : globalPic
+          }
           resizeMode="cover"
-          blurRadius={blur}
+          blurRadius={blurGlobalBg ? blur : undefined}
         >
           <View
             style={{
@@ -93,7 +102,6 @@ export default () => {
     <DrawerLayoutFixed
       ref={drawer}
       visibleNavNames={[COMPONENT_IDS.home]}
-      // drawerWidth={width}
       widthPercentage={0.82}
       widthPercentageMax={MAX_WIDTH}
       drawerPosition={settingState.setting['common.drawerLayoutPosition']}

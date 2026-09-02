@@ -3,7 +3,11 @@ import { ActivityIndicator, Dimensions, StyleSheet, TouchableOpacity, View } fro
 import Modal, { type ModalType } from '@/components/common/Modal'
 import Video, { type VideoRef } from 'react-native-video'
 import settingState from '@/store/setting/state'
-import { setScreenOrientation, setSystemBarsHidden } from '@/utils/nativeModules/utils'
+import {
+  setScreenOrientation,
+  setSystemBarsHidden,
+  setSystemBarsVisibility,
+} from '@/utils/nativeModules/utils'
 
 export interface VideoPlayerModalType {
   show: (url: string) => void
@@ -24,7 +28,10 @@ export default forwardRef<VideoPlayerModalType, {}>((props, ref) => {
     fullscreenRef.current = false
     setIsFullscreen(false)
     setScreenOrientation(previousOrientationRef.current)
-    setSystemBarsHidden(settingState.setting['common.hideNavigationBar'] === true)
+    setSystemBarsVisibility(
+      settingState.setting['common.hideNavigationBar'] === true,
+      settingState.setting['common.hideStatusBar'] === true
+    )
   }, [])
 
   useImperativeHandle(ref, () => ({

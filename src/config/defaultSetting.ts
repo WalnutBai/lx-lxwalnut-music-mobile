@@ -43,6 +43,7 @@ const defaultSetting: LX.AppSetting = {
   'common.alwaysKeepStatusbarHeight': false,
   'common.lockLandscape': false,
   'common.hideNavigationBar': false,
+  'common.hideStatusBar': false,
   'common.isEnableLog': false,
   'common.isEnableSyncLog': false,
   'common.isEnableUserApiLog': false,
@@ -167,7 +168,6 @@ const defaultSetting: LX.AppSetting = {
     all: true,
   },
 
-  'list.isClickPlayList': false,
   'list.isShowSource': true,
   'list.isShowAlbumName': true,
   'list.isSaveScrollLocation': true,
@@ -186,6 +186,7 @@ const defaultSetting: LX.AppSetting = {
 
   'menu.downloadOneDrive': true,
   'menu.downloadWebDav': true,
+  'menu.downloadWyCloud': true,
 
   'menu.moveTo': true,
   'menu.changePosition': true,
@@ -229,7 +230,6 @@ const defaultSetting: LX.AppSetting = {
   'theme.blur': 5,
   'theme.fontShadow': true,
   'theme.sidebarFollowGlobal': true,
-  'theme.mylistDynamicBg': false,
   'theme.isLandscapeStretch': false,
   'theme.customBgPicPath': '',
   'theme.picOpacity': 60,

@@ -10,4 +10,7 @@
     <string name="xiaoai_service_channel_desc">小爱语音点歌后台同步保活</string>
     <string name="xiaoai_service_title">小爱同步服务</string>
     <string name="xiaoai_service_text">正在后台同步语音指令，保持运行</string>
+    <string name="recognition_capture_channel_name">听歌识曲</string>
+    <string name="recognition_capture_title">正在识别系统内声音</string>
+    <string name="recognition_capture_text">仅捕获设备播放的音频，不录入麦克风</string>
 </resources>

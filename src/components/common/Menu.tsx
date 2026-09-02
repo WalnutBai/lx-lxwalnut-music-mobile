@@ -26,7 +26,9 @@ export interface MenuSize {
   width?: number
   height?: number
 }
-export type Menus = Readonly<Array<{ action: string; label: string | React.ReactNode; disabled?: boolean }>>
+export type Menus = Readonly<
+  Array<{ action: string; label: string | React.ReactNode; disabled?: boolean }>
+>
 
 const styles = createStyle({
   mask: {
@@ -171,7 +173,13 @@ const Menu = ({
                   {menu.label}
                 </Text>
               ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start' }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: center ? 'center' : 'flex-start',
+                  }}
+                >
                   {menu.label}
                 </View>
               )}
@@ -195,7 +203,13 @@ const Menu = ({
                   {menu.label}
                 </Text>
               ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start' }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: center ? 'center' : 'flex-start',
+                  }}
+                >
                   {menu.label}
                 </View>
               )}
@@ -222,7 +236,13 @@ const Menu = ({
                   {menu.label}
                 </Text>
               ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start' }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: center ? 'center' : 'flex-start',
+                  }}
+                >
                   {menu.label}
                 </View>
               )}
@@ -278,9 +298,10 @@ const Component = <M extends Menus>(
   const [position, setPosition] = useState<Position>({ w: 0, h: 0, x: 0, y: 0 })
   const [menuSize, setMenuSize] = useState<MenuSize>({})
   const windowSize = useWindowSize()
+  const isLandscape = windowSize.width > windowSize.height
   const maxSheetHeight = Math.floor(windowSize.height * 0.88)
-  const calculatedSheetHeight = 22 + 84 + 36 + menus.length * 52
-  const actualSheetHeight = Math.min(calculatedSheetHeight, maxSheetHeight)
+  const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
+  const calculatedSheetHeight = 22 + 84 + 36 + menuRows * 52
 
   const hide = () => {
     if (presentation === 'sheet') sheetRef.current?.setVisible(false)
@@ -291,9 +312,12 @@ const Component = <M extends Menus>(
     const limited = calculatedSheetHeight > maxSheetHeight
     console.log('[MusicActionSheet] 计算出来的高度:', calculatedSheetHeight)
     console.log('[MusicActionSheet] 实际展开的高度:', measuredHeight)
-    console.log('[MusicActionSheet] 实际展开高度原因:', limited
-      ? `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
-      : `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容自然收缩`)
+    console.log(
+      '[MusicActionSheet] 实际展开高度原因:',
+      limited
+        ? `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
+        : `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容自然收缩`
+    )
   }
 
   useImperativeHandle(ref, () => ({
@@ -301,10 +325,13 @@ const Component = <M extends Menus>(
       if (presentation === 'sheet') {
         const limited = calculatedSheetHeight > maxSheetHeight
         console.log('[MusicActionSheet] 计算出来的高度:', calculatedSheetHeight)
-        console.log('[MusicActionSheet] 实际展开的高度:', actualSheetHeight)
-        console.log('[MusicActionSheet] 实际展开高度原因:', limited
-          ? `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
-          : `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容高度展开`)
+        console.log('[MusicActionSheet] 实际展开的高度:', calculatedSheetHeight)
+        console.log(
+          '[MusicActionSheet] 实际展开高度原因:',
+          limited
+            ? `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
+            : `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容高度展开`
+        )
       }
       setPosition(newPosition)
       if (nextMenuSize) setMenuSize(nextMenuSize)
@@ -322,7 +349,7 @@ const Component = <M extends Menus>(
         ref={sheetRef}
         onHide={onHide}
         onHeightChange={logSheetHeight}
-        height={actualSheetHeight}
+        height={Math.min(calculatedSheetHeight, maxSheetHeight)}
       >
         <MusicActionSheet
           menus={menus}

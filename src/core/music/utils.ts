@@ -798,6 +798,18 @@ export const handleGetOnlineMusicUrl = async ({
   if (!musicInfo.meta.albumName && oldMeta.albumName) {
     musicInfo.meta.albumName = oldMeta.albumName
   }
+  if (musicInfo.source === 'wy' && musicInfo.meta.isCloudMusic) {
+    const result = await musicSdk.wy.getMusicUrl(toOldMusicInfo(musicInfo), quality ?? '128k')
+      .promise
+    if (!result?.url) throw new Error('获取云盘播放链接失败')
+    return {
+      url: result.url,
+      musicInfo,
+      quality: quality ?? '128k',
+      qualityDeclared: false,
+      isFromCache: false,
+    }
+  }
 
   const preferredQuality = quality ?? getPreferredQuality(musicInfo.source)
   const targetQuality = getPlayQuality(preferredQuality, musicInfo, silent)

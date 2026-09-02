@@ -248,8 +248,6 @@ export default memo(() => {
             info={selectedPlaylist}
             onBack={handleCloseDetail}
             initialScrollToInfo={null}
-            playlistTitleFallback={activeTab === 'songs' ? '每日推荐' : '推荐歌单'}
-            showPlaylistTitle
           />
         </View>
       )}

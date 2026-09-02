@@ -50,6 +50,8 @@ declare namespace LX {
       } | null
       _full?: boolean
       mv?: number
+      cloudSongId?: string | number
+      isCloudMusic?: boolean
     }
 
     interface MusicInfoMeta_local extends MusicInfoMetaBase {

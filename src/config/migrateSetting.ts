@@ -29,7 +29,6 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['desktopLyric.textPosition.y'] = setting.desktopLyric?.textPosition?.y
     setting['desktopLyric.style.fontSize'] = setting.desktopLyric?.style?.fontSize
     setting['desktopLyric.style.opacity'] = setting.desktopLyric?.style?.opacity
-    setting['list.isClickPlayList'] = setting.list?.isClickPlayList
     setting['list.isShowSource'] = setting.list?.isShowSource
     setting['list.isSaveScrollLocation'] = setting.list?.isSaveScrollLocation
     setting['list.addMusicLocationType'] = setting.list?.addMusicLocationType
@@ -43,13 +42,24 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['theme.id'] = setting.themeId
   }
 
-  if (setting['theme.sidebarFollowGlobal'] == null) {
+  const hasLegacyBackgroundSetting =
+    typeof setting['theme.mylistDynamicBg'] === 'boolean' ||
+    typeof setting['theme.sidebarDynamicBg'] === 'boolean' ||
+    typeof setting['theme.sidebarFollowCustomTheme'] === 'boolean'
+  if (hasLegacyBackgroundSetting) {
     setting['theme.sidebarFollowGlobal'] = Boolean(
-      setting['theme.sidebarDynamicBg'] || setting['theme.sidebarFollowCustomTheme']
+      setting['theme.sidebarFollowGlobal'] ||
+      setting['theme.mylistDynamicBg'] ||
+      setting['theme.sidebarDynamicBg'] ||
+      setting['theme.sidebarFollowCustomTheme']
     )
   }
+  delete setting['theme.mylistDynamicBg']
   delete setting['theme.sidebarDynamicBg']
   delete setting['theme.sidebarFollowCustomTheme']
+  if (typeof setting['common.hideStatusBar'] !== 'boolean') {
+    setting['common.hideStatusBar'] = setting['common.hideNavigationBar'] === true
+  }
 
   return setting
 }

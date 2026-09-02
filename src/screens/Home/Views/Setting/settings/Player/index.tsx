@@ -32,8 +32,8 @@ export const PlayerStyleSettings = () => (
     <IsShowLyricTranslation />
     <IsShowLyricRoma />
     <IsS2T />
-    <PlayHighQuality />
     <IsHandleAudioFocus />
+    <PlayHighQuality />
   </Section>
 )
 

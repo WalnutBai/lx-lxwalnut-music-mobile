@@ -51,7 +51,6 @@ export default ({ componentId }: Props) => {
   }, [componentId])
   useBackHandler(
     useCallback(() => {
-      // 专辑、歌手等 RNN 原生详情在栈顶时，必须先交给原生 pop/侧滑返回。
       if (commonState.componentIds.length > 1) return false
       if (consumeOnlinePlaylistBack()) return true
       if (

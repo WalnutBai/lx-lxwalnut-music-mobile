@@ -82,7 +82,7 @@ export async function pushHomeScreen() {
                 },
                 statusBar: {
                   drawBehind: true,
-                  visible: true,
+                  visible: !settingState.setting['common.hideStatusBar'],
                   style: getStatusBarStyle(theme.isDark),
                   backgroundColor: 'transparent',
                 },
@@ -132,7 +132,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
           statusBar: {
             drawBehind: true,
-            visible: true,
+            visible: !settingState.setting['common.hideStatusBar'],
             style: getStatusBarStyle(theme.isDark),
             backgroundColor: 'transparent',
           },
@@ -225,7 +225,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
           },
           statusBar: {
             drawBehind: true,
-            visible: true,
+            visible: !settingState.setting['common.hideStatusBar'],
             style: getStatusBarStyle(theme.isDark),
             backgroundColor: 'transparent',
           },
@@ -359,7 +359,7 @@ export function pushCommentScreen(componentId: string) {
           },
           statusBar: {
             drawBehind: true,
-            visible: true,
+            visible: !settingState.setting['common.hideStatusBar'],
             style: getStatusBarStyle(theme.isDark),
             backgroundColor: 'transparent',
           },
@@ -617,7 +617,7 @@ export function pushArtistDetailScreen(
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -625,7 +625,7 @@ export function pushArtistDetailScreen(
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
-        gestureEnabled: true,
+        popGesture: true,
         animations: {
           push: {
             content: {
@@ -666,7 +666,7 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -674,7 +674,7 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
-        gestureEnabled: true,
+        popGesture: true,
         animations: {
           push: {
             content: {
@@ -712,7 +712,7 @@ export function pushDownloadManagerScreen(componentId: string) {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -757,7 +757,7 @@ export function pushPlayStatsScreen(componentId: string) {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -808,7 +808,7 @@ export function pushSimilarSongsScreen(
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },
@@ -856,7 +856,7 @@ export function pushThemeEditorScreen(componentId: string, themeId?: string) {
         },
         statusBar: {
           drawBehind: true,
-          visible: true,
+          visible: !settingState.setting['common.hideStatusBar'],
           style: getStatusBarStyle(theme.isDark),
           backgroundColor: 'transparent',
         },

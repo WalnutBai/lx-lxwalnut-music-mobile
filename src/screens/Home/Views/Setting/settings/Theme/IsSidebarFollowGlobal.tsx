@@ -11,12 +11,16 @@ export default memo(() => {
   const t = useI18n()
   const followGlobal = useSettingValue('theme.sidebarFollowGlobal')
 
+  const setFollowGlobal = (value: boolean) => {
+    updateSetting({ 'theme.sidebarFollowGlobal': value })
+  }
+
   return (
     <View style={styles.content}>
       <CheckBoxItem
         check={followGlobal}
         label={t('setting_basic_theme_sidebar_follow_global')}
-        onChange={(value) => updateSetting({ 'theme.sidebarFollowGlobal': value })}
+        onChange={setFollowGlobal}
       />
     </View>
   )

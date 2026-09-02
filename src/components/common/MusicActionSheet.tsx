@@ -1,8 +1,9 @@
 import { memo } from 'react'
 import { ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
+import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
 import { useBgPic } from '@/store/common/hook'
+import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { Icon } from './Icon'
 import { SvgIcon } from './SvgIcon'
@@ -80,6 +81,8 @@ const MusicActionSheet = <M extends Menus>({
   onHide,
 }: Props<M>) => {
   const theme = useTheme()
+  const { width, height } = useWindowSize()
+  const isLandscape = width > height
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const pic = customBgPicPath || dynamicPic
@@ -92,8 +95,9 @@ const MusicActionSheet = <M extends Menus>({
       ? { uri: themeBg, headers: defaultHeaders }
       : undefined
   const hasBg = Boolean(bgSource)
-  const contentHeight = 36 + menus.length * 52
-  const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 106)
+  const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
+  const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
+  const contentHeight = 36 + menuRows * 52
   const listScrollStyle =
     maxListHeight != null && contentHeight > maxListHeight
       ? { maxHeight: maxListHeight }
@@ -153,6 +157,7 @@ const MusicActionSheet = <M extends Menus>({
               }}
               style={[
                 styles.item,
+                isLandscape && styles.landscapeItem,
                 { borderBottomColor: theme['c-border-background'] },
                 menu.disabled && styles.disabled,
               ]}
@@ -223,12 +228,19 @@ const styles = createStyle({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 28,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   item: {
+    width: '100%',
     minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  landscapeItem: {
+    width: '50%',
+    paddingHorizontal: 8,
   },
   iconWrap: {
     width: 36,

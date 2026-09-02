@@ -23,7 +23,7 @@ import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { useWindowSize } from '@/utils/hooks'
-import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
+import { useSidebarFontColor } from '@/store/theme/hook'
 
 const NAV_WIDTH = 68
 
@@ -192,8 +192,7 @@ const MenuItem = ({
 export default memo(() => {
   const theme = useTheme()
   const windowSize = useWindowSize()
-  const useCustomTheme = useSidebarFollowCustomTheme()
-  const followGlobal = useSettingValue('theme.sidebarFollowGlobal')
+  const applyGlobalBackground = useSettingValue('theme.sidebarFollowGlobal')
   const lastExitPressed = useRef(0)
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
@@ -202,25 +201,24 @@ export default memo(() => {
   const navOrder = useSettingValue('common.navOrder')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicPic = useBgPic()
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const blur = useSettingValue('theme.blur')
   const picOpacity = useSettingValue('theme.picOpacity')
 
-  // 跟随全局时，动态背景优先；未启用动态背景时回退到自定义主题图片/颜色。
+  // 全局开关开启时：自定义背景优先，其次动态封面，最后使用当前主题背景。
   const isLandscape = windowSize.width > windowSize.height
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
-  const themeBg = useCustomTheme
-    ? isLandscape
-      ? themeLandscapeBg || themePortraitBg
-      : themePortraitBg || themeLandscapeBg
-    : undefined
-  const dynamicBgEnabled = followGlobal && isDynamicBg && Boolean(dynamicPic)
-  const themeBgEnabled = followGlobal && useCustomTheme && Boolean(themeBg)
-  const sidebarBgSource = dynamicBgEnabled
-    ? { uri: dynamicPic as string, headers: defaultHeaders }
-    : themeBgEnabled
-      ? { uri: themeBg as string, headers: defaultHeaders }
-      : undefined
+  const themeBg = isLandscape
+    ? themeLandscapeBg || themePortraitBg
+    : themePortraitBg || themeLandscapeBg
+  const globalBg = customBgPicPath || (isDynamicBg ? dynamicPic : null) || themeBg
+  const blurGlobalBg = Boolean(customBgPicPath || (isDynamicBg && dynamicPic))
+  const sidebarBgSource = !applyGlobalBackground
+    ? undefined
+    : typeof globalBg === 'string'
+      ? { uri: globalBg, headers: defaultHeaders }
+      : globalBg
   const showSidebarBg = Boolean(sidebarBgSource)
   const fontColor = useSidebarFontColor()
 
@@ -329,7 +327,7 @@ export default memo(() => {
           }}
           source={sidebarBgSource}
           resizeMode="cover"
-          blurRadius={dynamicBgEnabled ? blur : undefined}
+          blurRadius={blurGlobalBg ? blur : undefined}
         >
           <View
             style={{

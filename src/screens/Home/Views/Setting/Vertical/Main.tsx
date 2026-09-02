@@ -67,14 +67,14 @@ const GROUPS: SettingGroup[] = [
   },
   {
     id: 'content',
-    title: '搜索与歌单',
+    title: '搜索与列表',
     description: '搜索内容与管理播放列表',
     icon: 'search-2',
     components: [Search, List],
   },
   {
     id: 'theme',
-    title: '主题设置',
+    title: '主题与布局',
     description: '主题、背景与界面外观',
     icon: 'theme',
     components: [ThemeScreen],
@@ -164,7 +164,6 @@ export default memo(() => {
   const isHorizontalMode = useHorizontalMode()
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
   const [groupId, setGroupId] = useState<GroupId | null>(null)
-  const group = useMemo(() => GROUPS.find((item) => item.id === groupId) ?? null, [groupId])
   const groups = useMemo(
     () =>
       soundEnabled
@@ -176,6 +175,7 @@ export default memo(() => {
           ),
     [soundEnabled]
   )
+  const group = useMemo(() => groups.find((item) => item.id === groupId) ?? null, [groupId, groups])
   const [refreshingAccounts, setRefreshingAccounts] = useState(false)
 
   const refreshAccounts = useCallback(() => {
