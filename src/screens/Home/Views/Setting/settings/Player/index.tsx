@@ -1,7 +1,6 @@
 import { memo } from 'react'
 
 import Section from '../../components/Section'
-import IsCoverCircular from './IsCoverCircular'
 import IsOldPlayerStyle from '../Basic/IsOldPlayerStyle'
 import IsEnableWordByWordLyric from '../Basic/IsEnableWordByWordLyric'
 import IsSwipeToShowPlaylist from './IsSwipeToShowPlaylist'
@@ -18,15 +17,17 @@ import ToggleSourceMaxRetry from './ToggleSourceMaxRetry'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 import FailureStrategy from './FailureStrategy'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
+import PlayerLayoutSettings from '../PlayerLayoutSettings'
+import IsPlayDetailKeepAwake from '../Basic/IsPlayDetailKeepAwake'
 
 export const PlayerStyleSettings = () => (
-  <Section title="播放器设置" sectionId="setting_player">
+  <Section title="播放设置" sectionId="setting_player">
+    <IsPlayDetailKeepAwake />
     <IsEnableWordByWordLyric />
     <IsShowBluetoothLyric />
     <IsEnableAudioPreload />
     <IsEnableCacheValidation />
     <IsAutoCleanPlayedList />
-    <IsCoverCircular />
     <IsOldPlayerStyle />
     <IsSwipeToShowPlaylist />
     <IsShowLyricTranslation />
@@ -49,6 +50,7 @@ export const PlayerStrategySettings = () => (
 export default memo(() => (
   <>
     <PlayerStyleSettings />
+    <PlayerLayoutSettings />
     <PlayerStrategySettings />
   </>
 ))

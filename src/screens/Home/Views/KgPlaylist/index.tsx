@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
-import { BackHandler, StyleSheet, View } from 'react-native'
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native'
 import { useKgSubscribedPlaylists } from '@/store/user/hook'
 import KgDailyRec from '../KgDailyRec'
 import RecSongs from '../KgDailyRec/RecSongs'
@@ -71,7 +71,7 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <PlatformSwitcher active="kg" subtitle="酷狗音乐空间" />
-      <View style={styles.grid}>
+      <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
         <OnlinePlaylistCard
           icon="calendar"
           title="每日推荐"
@@ -103,7 +103,7 @@ export default memo(() => {
           subtitle="查看收藏内容"
           onPress={() => setPage('collected')}
         />
-      </View>
+      </ScrollView>
     </View>
   )
 })
@@ -118,5 +118,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   titleMeta: { marginTop: 3 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    paddingBottom: 60,
+  },
 })

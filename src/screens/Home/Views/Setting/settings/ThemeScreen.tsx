@@ -16,27 +16,31 @@ import SubContainerOpacity from './Theme/SubContainerOpacity'
 import BottomPlayerOpacity from './Theme/BottomPlayerOpacity'
 import BottomPlayerRadius from './Theme/BottomPlayerRadius'
 import HideNavigationBar from './Basic/HideNavigationBar'
+import LyricDesktop from './LyricDesktop'
 
 export default memo(() => {
   const t = useI18n()
 
   return (
-    <Section title={t('setting_theme')} sectionId="setting_theme">
-      <Theme />
-      <HideNavigationBar />
-      <IsDarkTheme />
-      <IsDynamicBg />
-      <IsFontShadow />
-      <IsLandscapeStretch />
-      <IsSidebarFollowGlobal />
-      <IsAutoTheme />
-      <CustomBg />
-      <PicOpacity />
-      <Blur />
-      <SectionOpacity />
-      <SubContainerOpacity />
-      <BottomPlayerOpacity />
-      <BottomPlayerRadius />
-    </Section>
+    <>
+      <Section title={t('setting_theme')} sectionId="setting_theme">
+        <Theme />
+        <HideNavigationBar />
+        <IsDarkTheme />
+        <IsDynamicBg />
+        <IsFontShadow />
+        <IsLandscapeStretch />
+        <IsSidebarFollowGlobal />
+        <IsAutoTheme />
+        <CustomBg />
+        <PicOpacity />
+        <Blur />
+        <SectionOpacity />
+        <SubContainerOpacity />
+        <BottomPlayerOpacity />
+        <BottomPlayerRadius />
+      </Section>
+      <LyricDesktop />
+    </>
   )
 })

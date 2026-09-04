@@ -48,6 +48,7 @@ const importOldListData = async (lists: any[]) => {
           source: list.source,
           sourceListId: list.sourceListId,
           locationUpdateTime: list.locationUpdateTime ?? null,
+          origin: list.origin,
         }
         allLists.push(listInfo as LX.List.UserListInfoFull)
       }
@@ -82,6 +83,7 @@ const importNewListData = async (
           source: (list as LX.List.UserListInfoFull).source,
           sourceListId: (list as LX.List.UserListInfoFull).sourceListId,
           locationUpdateTime: (list as LX.List.UserListInfoFull).locationUpdateTime ?? null,
+          origin: (list as LX.List.UserListInfoFull).origin,
         }
         allLists.push(data as LX.List.UserListInfoFull)
       }
@@ -140,6 +142,11 @@ export const handleImportListPart = async (
     list: userList.list,
     source: userList.source,
     sourceListId: userList.sourceListId,
+    origin:
+      userList.origin === 'created' ||
+      (!userList.origin && !userList.source && !userList.sourceListId)
+        ? 'created'
+        : 'collected',
     position: Math.max(position, -1),
   })
     .then(() => {

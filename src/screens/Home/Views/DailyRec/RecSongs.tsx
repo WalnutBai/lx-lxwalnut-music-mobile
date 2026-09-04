@@ -12,17 +12,12 @@ import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
-import {
-  getDailyRecCache,
-  saveDailyRecCache,
-  clearDailyRecCache,
-} from '@/utils/data'
+import { getDailyRecCache, saveDailyRecCache, clearDailyRecCache } from '@/utils/data'
 import { getDailyRecSongsCache, setDailyRecSongsCache, clearDailyRecSongsCache } from '@/core/cache'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
-
 
 import type { StylizedSelection } from './StylizedModal'
 
@@ -49,9 +44,10 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
 
   useEffect(() => {
     const handleJumpPosition = () => {
-      const listId = playerState.playMusicInfo.listId === LIST_IDS.TEMP
-        ? listState.tempListMeta.id
-        : playerState.playMusicInfo.listId
+      const listId =
+        playerState.playMusicInfo.listId === LIST_IDS.TEMP
+          ? listState.tempListMeta.id
+          : playerState.playMusicInfo.listId
 
       if (!listId?.startsWith('dailyrec_wy')) return
 
@@ -67,7 +63,6 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
     }
   }, [])
 
-
   useEffect(() => {
     if (!cookie) {
       setIsLoading(false)
@@ -79,18 +74,23 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
     if (isStylized && stylizedSelection) {
       setIsLoading(true)
       listRef.current?.setStatus('loading')
-      wyApi.dailyRec.saveStylizedTag(cookie, stylizedSelection.categoryId, stylizedSelection.tagIds).then(() => {
-        return wyApi.dailyRec.getStylizedList(cookie)
-      }).then((result: any) => {
-        listRef.current?.setList(result.list, false)
-        listRef.current?.setStatus('idle')
-      }).catch((err: any) => {
-        console.error(err)
-        toast(t('load_failed'), 'long')
-        listRef.current?.setStatus('error')
-      }).finally(() => {
-        setIsLoading(false)
-      })
+      wyApi.dailyRec
+        .saveStylizedTag(cookie, stylizedSelection.categoryId, stylizedSelection.tagIds)
+        .then(() => {
+          return wyApi.dailyRec.getStylizedList(cookie)
+        })
+        .then((result: any) => {
+          listRef.current?.setList(result.list, false)
+          listRef.current?.setStatus('idle')
+        })
+        .catch((err: any) => {
+          console.error(err)
+          toast(t('load_failed'), 'long')
+          listRef.current?.setStatus('error')
+        })
+        .finally(() => {
+          setIsLoading(false)
+        })
       return
     }
 
@@ -104,127 +104,144 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
     } else {
       setIsLoading(true)
       listRef.current?.setStatus('loading')
-      wyApi.dailyRec.getList(cookie).then(async result => {
-        listRef.current?.setList(result.list, false)
-        listRef.current?.setStatus('idle')
-        setDailyRecSongsCache(result.list)
+      wyApi.dailyRec
+        .getList(cookie)
+        .then(async (result) => {
+          listRef.current?.setList(result.list, false)
+          listRef.current?.setStatus('idle')
+          setDailyRecSongsCache(result.list)
 
-        if (!result.list || result.list.length === 0) {
-          setIsLoading(false)
-          return
-        }
-
-        void autoSaveDailyPlaylist(result.list)
-
-        const currentDailyRecId = result.list[0].id
-
-        if (similarSongsFetcher.isFetching) {
-          console.log('后台任务已在运行，本次加载跳过')
-          return
-        }
-
-        similarSongsFetcher.isFetching = true
-        similarSongsFetcher.currentDailyRecId = currentDailyRecId
-        console.log(`开始处理日推相似歌曲获取任务，日推ID: ${currentDailyRecId}`)
-        let cache = await getDailyRecCache()
-        if (!cache || cache.dailyRecId !== currentDailyRecId) {
-          console.log('缓存不存在或日推ID已变更，重新获取')
-          await clearDailyRecCache()
-          cache = {
-            dailyRecId: currentDailyRecId,
-            items: result.list.map(song => ({
-              dailySong: song,
-              similarSongs: [],
-              fetchStatus: 'pending',
-            })),
+          if (!result.list || result.list.length === 0) {
+            setIsLoading(false)
+            return
           }
-          await saveDailyRecCache(cache)
-        }
 
-        const songsToFetch = cache.items.filter(item => item.fetchStatus === 'pending').map(item => item.dailySong)
+          void autoSaveDailyPlaylist(result.list)
 
-        if (songsToFetch.length === 0) {
-          console.log('所有相似歌曲均已获取，无需操作')
-          setIsAllSimilarSongsFetched(true)
-          similarSongsFetcher.isFetching = false
-          setIsLoading(false)
-          return
-        }
+          const currentDailyRecId = result.list[0].id
 
-        console.log(`发现 ${songsToFetch.length} 首歌曲的相似推荐未获取，开始后台任务...`)
-        setIsAllSimilarSongsFetched(false)
-        const allDailySongIds = new Set(result.list.map(s => s.id))
+          if (similarSongsFetcher.isFetching) {
+            console.log('后台任务已在运行，本次加载跳过')
+            return
+          }
 
-        const processQueue = async () => {
-          const batch = songsToFetch.splice(0, BATCH_SIZE)
-          if (batch.length === 0) {
+          similarSongsFetcher.isFetching = true
+          similarSongsFetcher.currentDailyRecId = currentDailyRecId
+          console.log(`开始处理日推相似歌曲获取任务，日推ID: ${currentDailyRecId}`)
+          let cache = await getDailyRecCache()
+          if (!cache || cache.dailyRecId !== currentDailyRecId) {
+            console.log('缓存不存在或日推ID已变更，重新获取')
+            await clearDailyRecCache()
+            cache = {
+              dailyRecId: currentDailyRecId,
+              items: result.list.map((song) => ({
+                dailySong: song,
+                similarSongs: [],
+                fetchStatus: 'pending',
+              })),
+            }
+            await saveDailyRecCache(cache)
+          }
+
+          const songsToFetch = cache.items
+            .filter((item) => item.fetchStatus === 'pending')
+            .map((item) => item.dailySong)
+
+          if (songsToFetch.length === 0) {
+            console.log('所有相似歌曲均已获取，无需操作')
             setIsAllSimilarSongsFetched(true)
             similarSongsFetcher.isFetching = false
-            console.log('所有相似歌曲批次处理完成。')
+            setIsLoading(false)
             return
           }
 
-          if (similarSongsFetcher.currentDailyRecId !== currentDailyRecId) {
-            console.log("日推ID已变更，终止旧的后台任务。")
-            similarSongsFetcher.isFetching = false
-            return
-          }
+          console.log(`发现 ${songsToFetch.length} 首歌曲的相似推荐未获取，开始后台任务...`)
+          setIsAllSimilarSongsFetched(false)
+          const allDailySongIds = new Set(result.list.map((s) => s.id))
 
-          const promises = batch.map(song => wyApi.dailyRec.getSimilarSongs(song.meta.songId).catch(() => []))
-          const results = await Promise.all(promises)
+          const processQueue = async () => {
+            const batch = songsToFetch.splice(0, BATCH_SIZE)
+            if (batch.length === 0) {
+              setIsAllSimilarSongsFetched(true)
+              similarSongsFetcher.isFetching = false
+              console.log('所有相似歌曲批次处理完成。')
+              return
+            }
 
-          const currentCache = await getDailyRecCache()
-          if (!currentCache || currentCache.dailyRecId !== currentDailyRecId) return
+            if (similarSongsFetcher.currentDailyRecId !== currentDailyRecId) {
+              console.log('日推ID已变更，终止旧的后台任务。')
+              similarSongsFetcher.isFetching = false
+              return
+            }
 
-          for (let i = 0; i < batch.length; i++) {
-            const dailySong = batch[i]
-            const similarSongsRaw = results[i]
-            const cacheItem = currentCache.items.find(item => item.dailySong.id === dailySong.id)
+            const promises = batch.map((song) =>
+              wyApi.dailyRec.getSimilarSongs(song.meta.songId).catch(() => [])
+            )
+            const results = await Promise.all(promises)
 
-            if (!cacheItem) continue
+            const currentCache = await getDailyRecCache()
+            if (!currentCache || currentCache.dailyRecId !== currentDailyRecId) return
 
-            if (similarSongsRaw.length > 0) {
-              const uniqueSimilarSongs = similarSongsRaw.filter(s => !allDailySongIds.has(s.id))
-              uniqueSimilarSongs.forEach(ns => allDailySongIds.add(ns.id))
-              if (uniqueSimilarSongs.length > 0) {
-                const detailedSongs = await musicDetailApi.filterList({ songs: uniqueSimilarSongs, privileges: [] })
-                const existingSimilarIds = new Set(cacheItem.similarSongs.map(s => s.id))
-                const songsToAppend = detailedSongs.filter(s => !existingSimilarIds.has(s.id))
-                if (songsToAppend.length > 0) {
-                  cacheItem.similarSongs.push(...songsToAppend)
+            for (let i = 0; i < batch.length; i++) {
+              const dailySong = batch[i]
+              const similarSongsRaw = results[i]
+              const cacheItem = currentCache.items.find(
+                (item) => item.dailySong.id === dailySong.id
+              )
+
+              if (!cacheItem) continue
+
+              if (similarSongsRaw.length > 0) {
+                const uniqueSimilarSongs = similarSongsRaw.filter((s) => !allDailySongIds.has(s.id))
+                uniqueSimilarSongs.forEach((ns) => allDailySongIds.add(ns.id))
+                if (uniqueSimilarSongs.length > 0) {
+                  const detailedSongs = await musicDetailApi.filterList({
+                    songs: uniqueSimilarSongs,
+                    privileges: [],
+                    forceQualityDetail: true,
+                  })
+                  const existingSimilarIds = new Set(cacheItem.similarSongs.map((s) => s.id))
+                  const songsToAppend = detailedSongs.filter((s) => !existingSimilarIds.has(s.id))
+                  if (songsToAppend.length > 0) {
+                    cacheItem.similarSongs.push(...songsToAppend)
+                  }
                 }
               }
+              cacheItem.fetchStatus = 'fetched'
             }
-            cacheItem.fetchStatus = 'fetched'
+
+            await saveDailyRecCache(currentCache)
+            console.log(`批次完成，已更新 ${batch.length} 首歌曲的相似推荐缓存。`)
+            if (songsToFetch.length > 0) {
+              setTimeout(processQueue, 2000)
+            } else {
+              setIsAllSimilarSongsFetched(true)
+              similarSongsFetcher.isFetching = false
+              console.log('所有相似歌曲批次处理完成。')
+            }
           }
 
-          await saveDailyRecCache(currentCache)
-          console.log(`批次完成，已更新 ${batch.length} 首歌曲的相似推荐缓存。`)
-          if (songsToFetch.length > 0) {
-            setTimeout(processQueue, 2000)
-          } else {
-            setIsAllSimilarSongsFetched(true)
-            similarSongsFetcher.isFetching = false
-            console.log('所有相似歌曲批次处理完成。')
-          }
-        }
-
-        await processQueue()
-      }).catch(err => {
-        console.error(err)
-        toast(t('load_failed'), 'long')
-        listRef.current?.setStatus('error')
-      }).finally(() => {
-        setIsLoading(false)
-      })
+          await processQueue()
+        })
+        .catch((err) => {
+          console.error(err)
+          toast(t('load_failed'), 'long')
+          listRef.current?.setStatus('error')
+        })
+        .finally(() => {
+          setIsLoading(false)
+        })
     }
   }, [t, cookie, isStylized, stylizedSelection])
 
   useEffect(() => {
-    const handleReplaceMusic = (oldMusicInfoId: string, newMusicInfo: LX.Music.MusicInfoOnline | null) => {
+    const handleReplaceMusic = (
+      oldMusicInfoId: string,
+      newMusicInfo: LX.Music.MusicInfoOnline | null
+    ) => {
       const currentList = listRef.current?.getList()
       if (!currentList) return
-      const index = currentList.findIndex(s => s.id === oldMusicInfoId)
+      const index = currentList.findIndex((s) => s.id === oldMusicInfoId)
       if (index > -1) {
         const newList = [...currentList]
         if (newMusicInfo) {
@@ -247,48 +264,60 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
     listRef.current?.setStatus('refreshing')
 
     if (isStylized && stylizedSelection) {
-      wyApi.dailyRec.saveStylizedTag(cookie, stylizedSelection.categoryId, stylizedSelection.tagIds).then(() => {
-        return wyApi.dailyRec.getStylizedList(cookie)
-      }).then((result: any) => {
-        listRef.current?.setList(result.list, false)
-      }).catch((err: any) => {
-        console.error(err)
-        toast(t('load_failed'), 'long')
-        listRef.current?.setStatus('error')
-      }).finally(() => {
-        listRef.current?.setStatus('idle')
-      })
+      wyApi.dailyRec
+        .saveStylizedTag(cookie, stylizedSelection.categoryId, stylizedSelection.tagIds)
+        .then(() => {
+          return wyApi.dailyRec.getStylizedList(cookie)
+        })
+        .then((result: any) => {
+          listRef.current?.setList(result.list, false)
+        })
+        .catch((err: any) => {
+          console.error(err)
+          toast(t('load_failed'), 'long')
+          listRef.current?.setStatus('error')
+        })
+        .finally(() => {
+          listRef.current?.setStatus('idle')
+        })
       return
     }
 
     clearDailyRecSongsCache()
-    wyApi.dailyRec.getList(cookie).then(result => {
-      listRef.current?.setList(result.list, false)
-      setDailyRecSongsCache(result.list)
-      if (result.list && result.list.length > 0) {
-        void autoSaveDailyPlaylist(result.list)
-      }
-    }).catch(err => {
-      console.error(err)
-      toast(t('load_failed'), 'long')
-      listRef.current?.setStatus('error')
-    }).finally(() => {
-      listRef.current?.setStatus('idle')
-    })
+    wyApi.dailyRec
+      .getList(cookie)
+      .then((result) => {
+        listRef.current?.setList(result.list, false)
+        setDailyRecSongsCache(result.list)
+        if (result.list && result.list.length > 0) {
+          void autoSaveDailyPlaylist(result.list)
+        }
+      })
+      .catch((err) => {
+        console.error(err)
+        toast(t('load_failed'), 'long')
+        listRef.current?.setStatus('error')
+      })
+      .finally(() => {
+        listRef.current?.setStatus('idle')
+      })
   }, [cookie, t, isStylized, stylizedSelection])
 
-  const handleFindMore = async() => {
+  const handleFindMore = async () => {
     const cache = await getDailyRecCache()
-    const allSimilarSongs = cache?.items.flatMap(item => item.similarSongs) ?? []
+    const allSimilarSongs = cache?.items.flatMap((item) => item.similarSongs) ?? []
 
     if (allSimilarSongs.length === 0) {
       toast('暂无相似歌曲推荐')
       return
     }
 
-    const uniqueSongs = Array.from(new Map(allSimilarSongs.map(song => [song.id, song])).values())
+    const uniqueSongs = Array.from(new Map(allSimilarSongs.map((song) => [song.id, song])).values())
 
-    navigations.pushSimilarSongsScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, uniqueSongs)
+    navigations.pushSimilarSongsScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+      uniqueSongs
+    )
   }
 
   const ListFooter = () => {
@@ -296,22 +325,27 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
     return (
       <View style={{ alignItems: 'center', padding: 20 }}>
         <TouchableOpacity onPress={handleFindMore}>
-          <Text color={theme['c-font']} size={14}>更多相似歌曲</Text>
+          <Text color={theme['c-font']} size={14}>
+            更多相似歌曲
+          </Text>
         </TouchableOpacity>
       </View>
     )
   }
 
-  const handlePushToXiaomi = useCallback((selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
-    const list = listRef.current?.getList()
-    if (!list || !list.length) {
-      toast('歌单为空')
-      return
-    }
-    console.log(`[推送小爱] (网易每日推荐) 歌曲数: ${list.length}, 点击索引: ${selectInfo.index}`)
-    playlistService.pushPlaylist(list, '', selectInfo.index)
-    toast(`已推送每日推荐 ${list.length} 首到小爱音箱`)
-  }, [])
+  const handlePushToXiaomi = useCallback(
+    (selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
+      const list = listRef.current?.getList()
+      if (!list || !list.length) {
+        toast('歌单为空')
+        return
+      }
+      console.log(`[推送小爱] (网易每日推荐) 歌曲数: ${list.length}, 点击索引: ${selectInfo.index}`)
+      playlistService.pushPlaylist(list, '', selectInfo.index)
+      toast(`已推送每日推荐 ${list.length} 首到小爱音箱`)
+    },
+    []
+  )
 
   return (
     <View style={{ flex: 1 }}>

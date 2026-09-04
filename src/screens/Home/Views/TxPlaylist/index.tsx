@@ -192,5 +192,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   titleMeta: { marginTop: 3 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    paddingBottom: 60,
+  },
 })

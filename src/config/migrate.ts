@@ -10,6 +10,7 @@ interface OldUserListInfo {
   source?: LX.OnlineSource
   sourceListId?: string
   locationUpdateTime?: number
+  origin?: LX.List.UserListInfo['origin']
   list: any[]
 }
 
@@ -176,11 +177,11 @@ export const fixCorruptedSourceFields = async () => {
   if (await getData(MIGRATE_KEY)) return
 
   const sourceMap: Record<string, LX.OnlineSource> = {
-    'wy_': 'wy',
-    'tx_': 'tx',
-    'kg_': 'kg',
-    'kw_': 'kw',
-    'mg_': 'mg',
+    wy_: 'wy',
+    tx_: 'tx',
+    kg_: 'kg',
+    kw_: 'kw',
+    mg_: 'mg',
   }
 
   let fixedCount = 0
@@ -197,7 +198,9 @@ export const fixCorruptedSourceFields = async () => {
 
       for (const [prefix, correctSource] of Object.entries(sourceMap)) {
         if (musicInfo.id.startsWith(prefix) && (musicInfo as any).source !== correctSource) {
-          console.log(`[数据修复] 修正source: ${musicInfo.id} (${(musicInfo as any).source} -> ${correctSource})`)
+          console.log(
+            `[数据修复] 修正source: ${musicInfo.id} (${(musicInfo as any).source} -> ${correctSource})`
+          )
           list[i] = { ...musicInfo, source: correctSource } as LX.Music.MusicInfoOnline
           listNeedsUpdate = true
           fixedCount++

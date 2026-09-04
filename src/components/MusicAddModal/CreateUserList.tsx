@@ -9,7 +9,15 @@ import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedPlaylist } from '@/store/user/action'
 import { useWyUid } from '@/store/user/hook'
 
-export default ({ isEdit, onHide, playlistType }: { isEdit: boolean; onHide: () => void, playlistType: 'local' | 'online' }) => {
+export default ({
+  isEdit,
+  onHide,
+  playlistType,
+}: {
+  isEdit: boolean
+  onHide: () => void
+  playlistType: 'local' | 'online'
+}) => {
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
   const t = useI18n()
@@ -34,27 +42,31 @@ export default ({ isEdit, onHide, playlistType }: { isEdit: boolean; onHide: () 
         toast('请先登录网易云音乐，Cookie可能已失效')
         return
       }
-      wyApi.createPlaylist(name).then(playlist => {
-        toast('创建成功')
-        addWySubscribedPlaylist({
-          id: playlist.id,
-          userId: playlist.userId,
-          name: playlist.name,
-          coverImgUrl: playlist.coverImgUrl,
-          trackCount: playlist.trackCount,
+      wyApi
+        .createPlaylist(name)
+        .then((playlist) => {
+          toast('创建成功')
+          addWySubscribedPlaylist({
+            id: playlist.id,
+            userId: playlist.userId,
+            name: playlist.name,
+            coverImgUrl: playlist.coverImgUrl,
+            trackCount: playlist.trackCount,
+          })
         })
-      }).catch(err => {
-        toast(`创建失败: ${err.message}`)
-      })
+        .catch((err) => {
+          toast(`创建失败: ${err.message}`)
+        })
     } else {
       if (
-        (listState.userList.some((l) => l.name == name) &&
-          !(await confirmDialog({
-            message: global.i18n.t('list_duplicate_tip'),
-          })))
-      ) return
+        listState.userList.some((l) => l.name == name) &&
+        !(await confirmDialog({
+          message: global.i18n.t('list_duplicate_tip'),
+        }))
+      )
+        return
       void createUserList(listState.userList.length, [
-        { id: `userlist_${Date.now()}`, name, locationUpdateTime: null },
+        { id: `userlist_${Date.now()}`, name, locationUpdateTime: null, origin: 'created' },
       ])
     }
   }

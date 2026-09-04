@@ -194,6 +194,7 @@ declare global {
       'common.isEnableWebDAVLog': boolean
 
       'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>
+      'common.sectionExpandedStatus': Record<string, boolean>
 
       'common.navOrder': NAV_ID_Type[]
       'common.lastOnlinePlaylistNavId': 'nav_my_playlist' | 'nav_tx_playlist' | 'nav_kg_playlist'
@@ -246,22 +247,17 @@ declare global {
       'theme.bottomPlayerBgRadius': number
 
       /**
-       * 我的列表新UI
-       */
-      'list.isNewListUI': boolean
-
-      /**
        * 字体阴影
        */
       'theme.fontShadow': boolean
 
       /**
-       * 主题和动态背景是否应用到侧边栏、我的列表等全局区域
+       * 主题和动态背景是否应用到导航、我的列表等全局区域
        */
       'theme.sidebarFollowGlobal': boolean
 
       /**
-       * 横屏界面拉伸（侧边栏延伸到刘海区域）
+       * 横屏界面拉伸（导航延伸到刘海区域）
        */
       'theme.isLandscapeStretch': boolean
 

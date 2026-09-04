@@ -3,7 +3,7 @@ import { useRef, forwardRef, useImperativeHandle, useEffect } from 'react'
 import Button from '@/components/common/Button'
 // import { navigations } from '@/navigation'
 import Modal, { type ModalType } from './Modal'
-import {ListInfoItem, type Source} from '@/store/songlist/state'
+import { ListInfoItem, type Source } from '@/store/songlist/state'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
@@ -15,12 +15,11 @@ import commonState from '@/store/common/state'
 // }
 
 interface OpenListProps {
-  onOpenDetail: (item: ListInfoItem) => void;
+  onOpenDetail: (item: ListInfoItem) => void
 }
 export interface OpenListType {
   setInfo: (source: Source) => void
 }
-
 
 export default forwardRef<OpenListType, OpenListProps>(({ onOpenDetail }, ref) => {
   const t = useI18n()
@@ -63,7 +62,7 @@ export default forwardRef<OpenListType, OpenListProps>(({ onOpenDetail }, ref) =
       img: undefined,
       desc: undefined,
       source: songlistInfoRef.current.source,
-    });
+    })
   }
 
   // const handleSourceChange: ModalProps['onSourceChange'] = (source) => {

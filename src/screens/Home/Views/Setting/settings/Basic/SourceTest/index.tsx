@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { Animated, TextInput, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import Button from '../../../components/Button'
@@ -10,25 +19,29 @@ import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import { useStatus } from '@/store/userApi'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
+import { DEFAULT_KEYWORDS, DEFAULT_SETTINGS, sources } from '@/utils/sourceTest/constants'
 import {
-  DEFAULT_KEYWORDS,
-  DEFAULT_SETTINGS,
-  sources,
-} from '@/utils/sourceTest/constants'
-import { loadSavedKeywords, loadSavedSettings, saveKeywords, saveSettings } from '@/utils/sourceTest/storage'
+  loadSavedKeywords,
+  loadSavedSettings,
+  saveKeywords,
+  saveSettings,
+} from '@/utils/sourceTest/storage'
 import type { SourceKeywords, TestSpeed } from '@/utils/sourceTest/types'
 import { useTestRunner } from './useTestRunner'
 import ResultView from './ResultView'
 import TestLogModal, { type TestLogModalHandle } from './TestLogModal'
 import FaqModal, { type FaqModalHandle } from './FaqModal'
 import { styles } from './styles'
+interface Props {
+  standalone?: boolean
+}
 
-export default memo(() => {
+export default memo(({ standalone = false }: Props) => {
   const t = useI18n()
   const theme = useTheme()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
-  const apiStatus = useStatus()  // 监听API状态变化，触发重新渲染
+  const apiStatus = useStatus() // 监听API状态变化，触发重新渲染
 
   const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
   const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
@@ -36,7 +49,12 @@ export default memo(() => {
 
   // 当API状态变化时，重新计算支持的平台
   const supportedSourcesText = useMemo(() => {
-    return sources.filter(s => global.lx.qualityList[s.id]?.length > 0).map(s => s.name).join('、') || t('setting_basic_source_test_none')
+    return (
+      sources
+        .filter((s) => global.lx.qualityList[s.id]?.length > 0)
+        .map((s) => s.name)
+        .join('、') || t('setting_basic_source_test_none')
+    )
   }, [apiStatus, t])
 
   const [keywords, setKeywords] = useState<SourceKeywords>({ ...DEFAULT_KEYWORDS })
@@ -55,14 +73,15 @@ export default memo(() => {
 
   // 折叠展开状态
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
-  const initialExpanded = expandedStatus['setting_basic_source_test'] ?? true
+  const initialExpanded = expandedStatus['setting_source_test'] ?? true
   const [expanded, setExpanded] = useState(initialExpanded)
   const rotateAnimRef = useRef(new Animated.Value(initialExpanded ? 0 : 1))
-  const rotateInterpolate = useMemo(() =>
-    rotateAnimRef.current.interpolate({
-      inputRange: [0, 1],
-      outputRange: ['0deg', '180deg'],
-    }),
+  const rotateInterpolate = useMemo(
+    () =>
+      rotateAnimRef.current.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '180deg'],
+      }),
     []
   )
 
@@ -114,15 +133,28 @@ export default memo(() => {
         testSpeed,
       })
     }
-  }, [intervalSeconds, qualityIntervalSeconds, testTimeoutSeconds, qualityTimeoutSeconds, showErrors, showDowngrades, testMode, testSpeed, isLoaded])
+  }, [
+    intervalSeconds,
+    qualityIntervalSeconds,
+    testTimeoutSeconds,
+    qualityTimeoutSeconds,
+    showErrors,
+    showDowngrades,
+    testMode,
+    testSpeed,
+    isLoaded,
+  ])
 
   const handleKeywordChange = useCallback((sourceId: string, value: string) => {
-    setKeywords(prev => ({ ...prev, [sourceId]: value }))
+    setKeywords((prev) => ({ ...prev, [sourceId]: value }))
   }, [])
 
-  const handleNumericChange = useCallback((setter: Dispatch<SetStateAction<string>>) => (value: string) => {
-    setter(value.replace(/[^0-9]/g, ''))
-  }, [])
+  const handleNumericChange = useCallback(
+    (setter: Dispatch<SetStateAction<string>>) => (value: string) => {
+      setter(value.replace(/[^0-9]/g, ''))
+    },
+    []
+  )
 
   const handleTestModeChange = useCallback((mode: 'single' | 'full') => {
     setTestMode(mode)
@@ -156,48 +188,62 @@ export default memo(() => {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})` }]}>
-      <TouchableOpacity
-        style={styles.titleRow}
-        onPress={() => {
-          const newExpanded = !expanded
-          setExpanded(newExpanded)
-          const newStatus = { ...expandedStatus, ['setting_basic_source_test']: newExpanded }
-          settingAction.updateSetting({ 'common.sectionExpandedStatus': newStatus })
-        }}
-        activeOpacity={0.7}
-      >
-        <Text style={[styles.title, { color: theme['c-font'] }]}>
-          {t('setting_basic_source_test_title')}
-        </Text>
-        <View style={styles.iconContainer}>
-          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-            <SvgIcon
-              name="collapse"
-              size={16}
-              color={theme['c-font-label']}
-            />
-          </Animated.View>
-        </View>
-      </TouchableOpacity>
+    <View
+      style={[
+        styles.container,
+        standalone ? styles.standaloneContainer : null,
+        standalone ? null : { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})` },
+      ]}
+    >
+      {!standalone ? (
+        <TouchableOpacity
+          style={styles.titleRow}
+          onPress={() => {
+            const newExpanded = !expanded
+            setExpanded(newExpanded)
+            const newStatus = { ...expandedStatus, setting_source_test: newExpanded }
+            settingAction.updateSetting({ 'common.sectionExpandedStatus': newStatus })
+          }}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.title, { color: theme['c-font'] }]}>
+            {t('setting_basic_source_test_title')}
+          </Text>
+          <View style={styles.iconContainer}>
+            <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+              <SvgIcon name="collapse" size={16} color={theme['c-font-label']} />
+            </Animated.View>
+          </View>
+        </TouchableOpacity>
+      ) : null}
 
-      {expanded && (
+      {(standalone || expanded) && (
         <>
           <View style={styles.keywordsSection}>
             <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
               {t('setting_basic_source_test_keywords_title')}
             </Text>
-            {sources.map(source => (
+            {sources.map((source) => (
               <View key={source.id} style={styles.keywordRow}>
-                <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>
-                  {source.name}
-                </Text>
+                <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>{source.name}</Text>
                 <View style={styles.keywordContainer}>
                   <TextInput
-                    style={[styles.keywordInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
-                    placeholder={t('setting_basic_source_test_keyword_placeholder', { name: source.name })}
+                    style={[
+                      styles.keywordInput,
+                      {
+                        color: theme['c-font'],
+                        backgroundColor: theme['c-background'],
+                        textAlign: 'center',
+                      },
+                      customFontFamily ? { fontFamily: customFontFamily } : null,
+                    ]}
+                    placeholder={t('setting_basic_source_test_keyword_placeholder', {
+                      name: source.name,
+                    })}
                     placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
+                    placeholderTextStyle={
+                      customFontFamily ? { fontFamily: customFontFamily } : undefined
+                    }
                     value={keywords[source.id as keyof SourceKeywords]}
                     onChangeText={(value) => handleKeywordChange(source.id, value)}
                     editable={!isTesting}
@@ -207,9 +253,15 @@ export default memo(() => {
                 <View style={styles.singleTestBtnContainer}>
                   <Button
                     onPress={() => handleTestSingleSource(source)}
-                    disabled={testingSourceId === source.id || !keywords[source.id as keyof SourceKeywords].trim()}
+                    disabled={
+                      testingSourceId === source.id ||
+                      !keywords[source.id as keyof SourceKeywords].trim()
+                    }
                     ripple={{ borderless: true, radius: 20 }}
-                    style={[styles.singleTestBtn, testingSourceId === source.id && styles.singleTestBtnDisabled]}
+                    style={[
+                      styles.singleTestBtn,
+                      testingSourceId === source.id && styles.singleTestBtnDisabled,
+                    ]}
                   >
                     {t('setting_basic_source_test_single_btn')}
                   </Button>
@@ -221,7 +273,7 @@ export default memo(() => {
           <View style={styles.buttonRow}>
             <Button
               onPress={handleTest}
-              disabled={isTesting || !Object.values(keywords).some(k => k.trim())}
+              disabled={isTesting || !Object.values(keywords).some((k) => k.trim())}
               ripple={{ borderless: true, radius: 22 }}
               style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
             >
@@ -248,14 +300,18 @@ export default memo(() => {
             <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
             <CheckBox
               check={testMode === 'single'}
-              onChange={(check) => { if (check) handleTestModeChange('single') }}
+              onChange={(check) => {
+                if (check) handleTestModeChange('single')
+              }}
               label={t('setting_basic_source_test_mode_highest_quality')}
               disabled={isTesting}
               size={0.8}
             />
             <CheckBox
               check={testMode === 'full'}
-              onChange={(check) => { if (check) handleTestModeChange('full') }}
+              onChange={(check) => {
+                if (check) handleTestModeChange('full')
+              }}
               label={t('setting_basic_source_test_mode_global')}
               disabled={isTesting}
               size={0.8}
@@ -263,17 +319,23 @@ export default memo(() => {
           </View>
 
           <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
-            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_speed_group')}</Text>
+            <Text style={styles.optionGroupLabel}>
+              {t('setting_basic_source_test_speed_group')}
+            </Text>
             <CheckBox
               check={testSpeed === 'serial'}
-              onChange={(check) => { if (check) setTestSpeed('serial') }}
+              onChange={(check) => {
+                if (check) setTestSpeed('serial')
+              }}
               label={t('setting_basic_source_test_speed_serial')}
               disabled={isTesting}
               size={0.8}
             />
             <CheckBox
               check={testSpeed === 'parallel'}
-              onChange={(check) => { if (check) setTestSpeed('parallel') }}
+              onChange={(check) => {
+                if (check) setTestSpeed('parallel')
+              }}
               label={t('setting_basic_source_test_speed_parallel')}
               disabled={isTesting}
               size={0.8}
@@ -281,7 +343,9 @@ export default memo(() => {
           </View>
 
           <Text style={[styles.desc, { color: theme['c-font'], fontSize: 14 }]}>
-            {t('setting_basic_source_test_supported_platforms', { platforms: supportedSourcesText })}
+            {t('setting_basic_source_test_supported_platforms', {
+              platforms: supportedSourcesText,
+            })}
           </Text>
 
           <View style={styles.settingsRow}>
@@ -289,7 +353,15 @@ export default memo(() => {
               {t('setting_basic_source_test_timeout_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
+              style={[
+                styles.settingsInput,
+                {
+                  color: theme['c-font'],
+                  backgroundColor: theme['c-background'],
+                  textAlign: 'center',
+                },
+                customFontFamily ? { fontFamily: customFontFamily } : null,
+              ]}
               placeholder="20"
               placeholderTextColor={theme['c-font-label']}
               placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
@@ -306,7 +378,15 @@ export default memo(() => {
               {t('setting_basic_source_test_quality_timeout_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
+              style={[
+                styles.settingsInput,
+                {
+                  color: theme['c-font'],
+                  backgroundColor: theme['c-background'],
+                  textAlign: 'center',
+                },
+                customFontFamily ? { fontFamily: customFontFamily } : null,
+              ]}
               placeholder="5"
               placeholderTextColor={theme['c-font-label']}
               placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
@@ -323,7 +403,15 @@ export default memo(() => {
               {t('setting_basic_source_test_platform_interval_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
+              style={[
+                styles.settingsInput,
+                {
+                  color: theme['c-font'],
+                  backgroundColor: theme['c-background'],
+                  textAlign: 'center',
+                },
+                customFontFamily ? { fontFamily: customFontFamily } : null,
+              ]}
               placeholder="0"
               placeholderTextColor={theme['c-font-label']}
               placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}
@@ -340,7 +428,15 @@ export default memo(() => {
               {t('setting_basic_source_test_quality_interval_seconds')}
             </Text>
             <TextInput
-              style={[styles.settingsInput, { color: theme['c-font'], backgroundColor: theme['c-background'], textAlign: 'center' }, customFontFamily ? { fontFamily: customFontFamily } : null]}
+              style={[
+                styles.settingsInput,
+                {
+                  color: theme['c-font'],
+                  backgroundColor: theme['c-background'],
+                  textAlign: 'center',
+                },
+                customFontFamily ? { fontFamily: customFontFamily } : null,
+              ]}
               placeholder="0"
               placeholderTextColor={theme['c-font-label']}
               placeholderTextStyle={customFontFamily ? { fontFamily: customFontFamily } : undefined}

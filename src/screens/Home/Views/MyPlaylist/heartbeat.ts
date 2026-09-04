@@ -22,7 +22,7 @@ export const startWyHeartbeat = async (
     }
 
     const randomSongId = ids[Math.floor(Math.random() * ids.length)]
-    const musicInfoRes = await wyMusicDetailApi.getList([randomSongId])
+    const musicInfoRes = await wyMusicDetailApi.getList([randomSongId], 0, true)
     const firstSong = musicInfoRes.list[0]
     if (!firstSong) {
       toast('获取歌曲详情失败')

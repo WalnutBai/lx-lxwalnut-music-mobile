@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import {
   View,
   BackHandler,
+  PanResponder,
   TouchableOpacity,
   StyleSheet,
   TextInput as RNTextInput,
@@ -211,6 +212,25 @@ export default ({
   }, [info.name, playlistTitleFallback, showPlaylistTitle])
 
   const handleBack = onBack
+  const edgeSwipeResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
+          Boolean(handleBack) &&
+          gestureState.x0 <= 30 &&
+          gestureState.dx > 8 &&
+          Math.abs(gestureState.dx) > Math.abs(gestureState.dy),
+        onPanResponderRelease: (_event, gestureState) => {
+          const shouldExit =
+            Boolean(handleBack) &&
+            gestureState.dx > 50 &&
+            Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5
+          if (shouldExit && handleBack) handleBack()
+        },
+      }),
+    [handleBack, info.id, info.source]
+  )
 
   const refreshList = useCallback(
     (isRefresh = false) => {
@@ -372,7 +392,7 @@ export default ({
   }, [])
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} {...edgeSwipeResponder.panHandlers}>
       <ListInfoContext.Provider value={info}>
         {ListHeaderComponent}
         <MusicList

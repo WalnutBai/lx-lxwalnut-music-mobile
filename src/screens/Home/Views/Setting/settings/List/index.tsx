@@ -7,12 +7,14 @@ import IsAutoSaveDailyRec from './IsAutoSaveDailyRec'
 
 import { useI18n } from '@/lang'
 import MenuSettings from '@/screens/Home/Views/Setting/settings/List/MenuSettings.tsx'
+import IsShowMyListSubMenu from '../Basic/IsShowMyListSubMenu'
 
 export default memo(() => {
   const t = useI18n()
 
   return (
     <Section title={t('setting_list')} sectionId="setting_list">
+      <IsShowMyListSubMenu />
       <IsShowAlbumName />
       <IsAutoSaveDailyRec />
       <AddMusicLocationType />

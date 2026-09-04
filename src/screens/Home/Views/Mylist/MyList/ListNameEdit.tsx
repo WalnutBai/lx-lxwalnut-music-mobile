@@ -106,7 +106,9 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
       ).then((confirmed) => {
         if (!confirmed) return
         const now = Date.now()
-        void createUserList(position, [{ id: `userlist_${now}`, name, locationUpdateTime: now }])
+        void createUserList(position, [
+          { id: `userlist_${now}`, name, locationUpdateTime: now, origin: 'created' },
+        ])
       })
     }
     alertRef.current?.setVisible(false)

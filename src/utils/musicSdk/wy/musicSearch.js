@@ -75,7 +75,7 @@ export default {
       const songId = getFirstSerpApiSongId(body)
       if (!songId) return []
 
-      const detail = await musicDetailApi.getList([songId])
+      const detail = await musicDetailApi.getList([songId], 0, true)
       return detail?.list || []
     } catch (error) {
       console.log('wy serpapi search failed:', error.message)
@@ -167,6 +167,14 @@ export default {
           return this.search(str, page, limit, retryNum, options)
         }
         let list = this.handleResult(result.data.resources || [])
+        if (list.length) {
+          const detail = await musicDetailApi.getList(
+            list.map((item) => item.songmid),
+            0,
+            true
+          )
+          list = detail.list
+        }
         if (!list) return this.search(str, page, limit, retryNum, options)
         if (page === 1 && options.enableSerpApi) {
           const serpList = await this.searchBySerpApi(str)

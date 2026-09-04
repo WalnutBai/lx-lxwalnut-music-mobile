@@ -12,9 +12,16 @@ import { toOldMusicInfo } from '@/utils'
 import { httpFetch } from '@/utils/request'
 import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
 import userState from '@/store/user/state'
-import {weapi} from "@/utils/musicSdk/wy/utils/crypto.js";
-import {addWyLikedSong, removeWyLikedSong, addTxLikedSong, removeTxLikedSong, addKgLikedSong, removeKgLikedSong} from "@/store/user/action.ts";
-import {navigations} from "@/navigation";
+import { weapi } from '@/utils/musicSdk/wy/utils/crypto.js'
+import {
+  addWyLikedSong,
+  removeWyLikedSong,
+  addTxLikedSong,
+  removeTxLikedSong,
+  addKgLikedSong,
+  removeKgLikedSong,
+} from '@/store/user/action.ts'
+import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txApi from '@/utils/musicSdk/tx/user'
@@ -38,26 +45,45 @@ export const handleShowAlbumDetail = (componentId: string, musicInfo: LX.Music.M
   navigations.pushAlbumDetailScreen(componentId, albumInfo)
 }
 
-export const handleShowArtistDetail = async (componentId: string, musicInfo: LX.Music.MusicInfoOnline) => {
+export const handleShowArtistDetail = async (
+  componentId: string,
+  musicInfo: LX.Music.MusicInfoOnline
+) => {
   if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') {
     toast('暂不支持该音源查看歌手详情')
     return
   }
 
-  let artists = musicInfo.artists?.filter(a => a.id && a.id !== 0)
+  let artists = musicInfo.artists?.filter((a) => a.id && a.id !== 0)
 
   if (!artists?.length && musicInfo.singer) {
     try {
-      const singerNames = musicInfo.singer.split(/[、,，&/]/).map(s => s.trim()).filter(Boolean)
-      const foundArtists: Array<{ id: string | number, mid?: string, name: string, picUrl?: string }> = []
+      const singerNames = musicInfo.singer
+        .split(/[、,，&/]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const foundArtists: Array<{
+        id: string | number
+        mid?: string
+        name: string
+        picUrl?: string
+      }> = []
 
       for (const singerName of singerNames) {
-        const searchResult = await musicSdk[musicInfo.source].musicSearch.searchSinger(singerName, 1, 1)
+        const searchResult = await musicSdk[musicInfo.source].musicSearch.searchSinger(
+          singerName,
+          1,
+          1
+        )
         if (searchResult?.list?.length) {
           const firstResult = searchResult.list[0]
           const resultName = firstResult.name.toLowerCase()
           const searchName = singerName.toLowerCase()
-          if (resultName === searchName || resultName.includes(searchName) || searchName.includes(resultName)) {
+          if (
+            resultName === searchName ||
+            resultName.includes(searchName) ||
+            searchName.includes(resultName)
+          ) {
             foundArtists.push({
               id: firstResult.id,
               mid: firstResult.mid,
@@ -115,9 +141,15 @@ export const handleShowArtistDetail = async (componentId: string, musicInfo: LX.
     return
   }
 
-  const onSelect = (artist: { id: string | number, mid?: string, name: string }) => {
+  const onSelect = (artist: { id: string | number; mid?: string; name: string }) => {
     try {
-      navigations.pushArtistDetailScreen(componentId, { id: String(artist.id), mid: artist.mid, name: artist.name, picUrl: artist.picUrl, source: musicInfo.source })
+      navigations.pushArtistDetailScreen(componentId, {
+        id: String(artist.id),
+        mid: artist.mid,
+        name: artist.name,
+        picUrl: artist.picUrl,
+        source: musicInfo.source,
+      })
     } catch (error: any) {
       log.error('[handleShowArtistDetail] 跳转歌手详情页失败', {
         artistId: artist.id,
@@ -151,16 +183,16 @@ export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
   const like = !isLiked
 
   try {
-    await wyApi.likeSong(songId, like);
+    await wyApi.likeSong(songId, like)
     if (like) {
-      toast('喜欢成功');
-      addWyLikedSong(songId);
+      toast('喜欢成功')
+      addWyLikedSong(songId)
     } else {
-      toast('取消喜欢成功');
-      removeWyLikedSong(songId);
+      toast('取消喜欢成功')
+      removeWyLikedSong(songId)
     }
   } catch (error: any) {
-    toast(`操作失败: ${error.message}`);
+    toast(`操作失败: ${error.message}`)
   }
 }
 
@@ -175,8 +207,12 @@ export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
     return
   }
 
-  const rawSongMid = (musicInfo.meta as any).songmid || (musicInfo.meta as any).strMediaMid || musicInfo.id
-  const songMid = typeof rawSongMid === 'string' && rawSongMid.startsWith('tx_') ? rawSongMid.slice(3) : rawSongMid
+  const rawSongMid =
+    (musicInfo.meta as any).songmid || (musicInfo.meta as any).strMediaMid || musicInfo.id
+  const songMid =
+    typeof rawSongMid === 'string' && rawSongMid.startsWith('tx_')
+      ? rawSongMid.slice(3)
+      : rawSongMid
   const songId = (musicInfo.meta as any).id
 
   const isNumericId = songId && /^\d+$/.test(String(songId))
@@ -189,16 +225,16 @@ export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
   const like = !isLiked
 
   try {
-    await txApi.likeSong(songIdentifier, like);
+    await txApi.likeSong(songIdentifier, like)
     if (like) {
-      toast('喜欢成功');
-      addTxLikedSong(likeKey);
+      toast('喜欢成功')
+      addTxLikedSong(likeKey)
     } else {
-      toast('取消喜欢成功');
-      removeTxLikedSong(likeKey);
+      toast('取消喜欢成功')
+      removeTxLikedSong(likeKey)
     }
   } catch (error: any) {
-    toast(`操作失败: ${error.message}`);
+    toast(`操作失败: ${error.message}`)
   }
 }
 
@@ -228,13 +264,13 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
         toast('获取歌单列表失败')
         return
       }
-      
+
       const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
       if (!favoritesPlaylist || !favoritesPlaylist.listid) {
         toast('未找到"我喜欢"歌单，可能是Cookie已失效，请重新登录')
         return
       }
-      
+
       const meta = musicInfo.meta as any
       const songInfo = {
         name: musicInfo.name || '',
@@ -242,7 +278,7 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
         album_id: meta.albumId ? Number(meta.albumId) : 0,
         mixsongid: meta.mixsongid ? Number(meta.mixsongid) : 0,
       }
-      
+
       const result = await addSongToPlaylist(cookie, favoritesPlaylist.listid, songInfo)
       if (result.success) {
         toast('喜欢成功')
@@ -257,32 +293,40 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
         toast('获取歌单列表失败，可能是Cookie已失效，请重新登录')
         return
       }
-      
+
       const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
       if (!favoritesPlaylist || !favoritesPlaylist.listid) {
         toast('未找到"我喜欢"歌单，可能是Cookie已失效，请重新登录')
         return
       }
-      
+
       const songsResult = await getPlaylistSongs(cookie, favoritesPlaylist.id, 1, 500)
       if (!songsResult.success || !songsResult.data?.list) {
         toast('获取歌单歌曲失败')
         return
       }
-      
+
       const meta = musicInfo.meta as any
       const songHash = (meta.hash || '').toString().toLowerCase()
-      if (global.lx.isEnableLog) console.log('[KgLike] 查找歌曲:', { songHash, totalSongs: songsResult.data.list.length })
-      
+      if (global.lx.isEnableLog)
+        console.log('[KgLike] 查找歌曲:', { songHash, totalSongs: songsResult.data.list.length })
+
       const targetSong = songsResult.data.list.find((s: any) => {
         const sHash = (s.hash || '').toString().toLowerCase()
         return sHash === songHash || sHash.includes(songHash) || songHash.includes(sHash)
       })
-      
-      if (global.lx.isEnableLog) console.log('[KgLike] 找到歌曲:', { found: !!targetSong, fileId: targetSong?.fileId, listid: favoritesPlaylist.listid })
-      
+
+      if (global.lx.isEnableLog)
+        console.log('[KgLike] 找到歌曲:', {
+          found: !!targetSong,
+          fileId: targetSong?.fileId,
+          listid: favoritesPlaylist.listid,
+        })
+
       if (targetSong && targetSong.fileId && targetSong.fileId !== 0) {
-        const removeResult = await removeSongsFromPlaylist(cookie, favoritesPlaylist.listid, [Number(targetSong.fileId)])
+        const removeResult = await removeSongsFromPlaylist(cookie, favoritesPlaylist.listid, [
+          Number(targetSong.fileId),
+        ])
         if (removeResult.success) {
           toast('取消喜欢成功')
           removeKgLikedSong(likeKey)
@@ -339,7 +383,7 @@ export const handleShowMusicSourceDetail = async (minfo: LX.Music.MusicInfoOnlin
   void openUrl(url)
 }
 
-export const handleDislikeMusic = async(musicInfo: LX.Music.MusicInfoOnline, listId?: string) => {
+export const handleDislikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, listId?: string) => {
   if (listId === 'dailyrec_wy') {
     const cookie = settingState.setting['common.wy_cookie']
     if (!cookie) {
@@ -350,26 +394,37 @@ export const handleDislikeMusic = async(musicInfo: LX.Music.MusicInfoOnline, lis
     const songId = musicInfo.id.replace('wy_', '')
 
     try {
-      const { body, statusCode } = await httpFetch('https://music.163.com/weapi/v2/discovery/recommend/dislike', {
-        method: 'post',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-          origin: 'https://music.163.com',
-          Referer: 'https://music.163.com',
-          cookie,
-        },
-        form: weapi({
-          resId: songId,
-          resType: 4,
-          sceneType: 1,
-        }),
-      }).promise;
+      const { body, statusCode } = await httpFetch(
+        'https://music.163.com/weapi/v2/discovery/recommend/dislike',
+        {
+          method: 'post',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+            origin: 'https://music.163.com',
+            Referer: 'https://music.163.com',
+            cookie,
+          },
+          form: weapi({
+            resId: songId,
+            resType: 4,
+            sceneType: 1,
+          }),
+        }
+      ).promise
 
       if (statusCode == 200 && body.code === 200) {
-        const newMusicResult = await musicDetailApi.filterList({ songs: [body.data], privileges: [] })
+        const newMusicResult = await musicDetailApi.filterList({
+          songs: [body.data],
+          privileges: [],
+          forceQualityDetail: true,
+        })
         if (newMusicResult.length) {
           const newMusicInfo = newMusicResult[0]
-          global.list_event.daily_rec_music_replace(musicInfo.id, newMusicInfo as LX.Music.MusicInfoOnline)
+          global.list_event.daily_rec_music_replace(
+            musicInfo.id,
+            newMusicInfo as LX.Music.MusicInfoOnline
+          )
           toast('操作成功！')
         } else {
           global.list_event.daily_rec_music_replace(musicInfo.id, null)
@@ -388,9 +443,9 @@ export const handleDislikeMusic = async(musicInfo: LX.Music.MusicInfoOnline, lis
   const confirm = await confirmDialog({
     message: musicInfo.singer
       ? global.i18n.t('lists_dislike_music_singer_tip', {
-        name: musicInfo.name,
-        singer: musicInfo.singer,
-      })
+          name: musicInfo.name,
+          singer: musicInfo.singer,
+        })
       : global.i18n.t('lists_dislike_music_tip', { name: musicInfo.name }),
     cancelButtonText: global.i18n.t('cancel_button_text_2'),
     confirmButtonText: global.i18n.t('confirm_button_text'),

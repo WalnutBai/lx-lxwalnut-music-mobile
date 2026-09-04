@@ -581,7 +581,7 @@ export default memo(() => {
     if (uid) void startWyHeartbeat(likedPlaylist.id, uid, String(cookie))
   }
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
       <PlatformSwitcher active="wy" subtitle={uid ? `账号 ${uid}` : '网易音乐空间'} />
       <View style={styles.grid}>
         <OnlinePlaylistCard
@@ -645,6 +645,7 @@ export default memo(() => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 12 },
+  scrollContent: { paddingBottom: 60 },
   page: { flex: 1 },
   titleBar: {
     height: 72,

@@ -30,7 +30,7 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
   const [title, setTitle] = useState('相似歌曲')
   const playerMusicInfo = usePlayerMusicInfo()
 
-  const loadData = useCallback(async(isAppend = false) => {
+  const loadData = useCallback(async (isAppend = false) => {
     const musicInfo = currentMusicInfoRef.current
     if (!musicInfo || loadingRef.current) return
     if (isAppend && !hasMoreRef.current) return
@@ -48,20 +48,21 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
           PAGE_SIZE,
           isAppend ? offsetRef.current : 0
         )
-        detailList = await musicDetailApi.filterList({ songs: rawList ?? [], privileges: [] })
+        detailList = await musicDetailApi.filterList({
+          songs: rawList ?? [],
+          privileges: [],
+          forceQualityDetail: true,
+        })
       } else if (musicInfo.source === 'tx') {
-        detailList = await txApi.dailyRec.getSimilarSongs(
-          musicInfo.meta.id,
-          PAGE_SIZE
-        )
+        detailList = await txApi.dailyRec.getSimilarSongs(musicInfo.meta.id, PAGE_SIZE)
       }
 
       if (requestId !== requestIdRef.current) return
 
       const existsIds = new Set(
-        (isAppend ? currentListRef.current : [musicInfo]).map(item => item.id)
+        (isAppend ? currentListRef.current : [musicInfo]).map((item) => item.id)
       )
-      const nextList = detailList.filter(item => {
+      const nextList = detailList.filter((item) => {
         if (existsIds.has(item.id)) return false
         existsIds.add(item.id)
         return true

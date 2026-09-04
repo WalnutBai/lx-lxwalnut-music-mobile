@@ -17,7 +17,7 @@ import { refreshPlatformAccounts } from '@/core/platformAccount'
 import { useHorizontalMode } from '@/utils/hooks'
 import Basic from '../settings/Basic'
 import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
-import LyricDesktop from '../settings/LyricDesktop'
+import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
 import Search from '../settings/Search'
 import List from '../settings/List'
 import Sync from '../settings/Sync'
@@ -29,11 +29,11 @@ import About from '../settings/About'
 import ThemeScreen from '../settings/ThemeScreen'
 import PlatformScreen from '../settings/PlatformScreen'
 import SourceManage from '../settings/SourceManage'
+import SourceTest from '../settings/SourceTest'
 import Sound from '../settings/Sound'
 import { SectionCard } from '../components/Section'
 
-type GroupId =
-  'play' | 'platform' | 'basic' | 'content' | 'theme' | 'download' | 'data' | 'about' | 'other'
+type GroupId = 'play' | 'platform' | 'basic' | 'content' | 'theme' | 'download' | 'data' | 'about'
 
 type SettingGroup = {
   id: GroupId
@@ -61,9 +61,16 @@ const GROUPS: SettingGroup[] = [
   {
     id: 'play',
     title: '播放设置',
-    description: '播放、音源、声音效果与桌面歌词',
+    description: '播放、播放器布局、音源与声音效果',
     icon: 'play',
-    components: [PlayerStyleSettings, SourceManage, PlayerStrategySettings, LyricDesktop, Sound],
+    components: [
+      PlayerStyleSettings,
+      PlayerLayoutSettings,
+      SourceManage,
+      SourceTest,
+      PlayerStrategySettings,
+      Sound,
+    ],
   },
   {
     id: 'content',
@@ -75,7 +82,7 @@ const GROUPS: SettingGroup[] = [
   {
     id: 'theme',
     title: '主题与布局',
-    description: '主题、背景与界面外观',
+    description: '主题、背景、界面外观与桌面歌词',
     icon: 'theme',
     components: [ThemeScreen],
   },
@@ -89,16 +96,9 @@ const GROUPS: SettingGroup[] = [
   {
     id: 'data',
     title: '数据管理',
-    description: '备份恢复、同步与数据维护',
+    description: '备份、同步、缓存、日志与内容规则',
     icon: 'sd-card',
-    components: [Backup, Sync],
-  },
-  {
-    id: 'other',
-    title: '其他设置',
-    description: '缓存、日志与内容规则',
-    icon: 'eraser',
-    components: [Other],
+    components: [Backup, Sync, Other],
   },
   {
     id: 'about',
@@ -114,13 +114,11 @@ const SVG_ICONS: Partial<Record<GroupId, string>> = {
   basic: 'setting-basic',
   theme: 'setting-theme',
   data: 'setting-data',
-  about: 'setting-about',
-  other: 'setting-other',
+  about: 'setting-other',
 }
 const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
   play: true,
   theme: true,
-  about: true,
 }
 
 const GroupRow = memo(({ group, onPress }: { group: SettingGroup; onPress: () => void }) => {

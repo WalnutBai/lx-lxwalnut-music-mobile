@@ -92,7 +92,7 @@ const mergeSetting = (
     }
   }
 
-  // 侧边栏只接受当前白名单：过滤旧版本、已删除功能和未知幽灵 ID，并补齐新增入口。
+  // 导航只接受当前白名单：过滤旧版本、已删除功能和未知幽灵 ID，并补齐新增入口。
   const currentOrder = originSettingCopy['common.navOrder'] as NAV_ID_Type[] | undefined
   const allowedIds: Partial<Record<NAV_ID_Type, true>> = Object.fromEntries(
     SIDEBAR_NAV_IDS.map((id) => [id, true])
@@ -119,6 +119,11 @@ const mergeSetting = (
   const settingRecord = originSettingCopy as unknown as Record<string, unknown>
   for (const key of obsoleteGroupKeys) delete settingRecord[key]
   delete settingRecord['list.isShowInterval']
+  if (!originSettingCopy['common.showExitBtn']) {
+    originSettingCopy['common.showExitBtn'] = true
+    updatedSettingKeys.push('common.showExitBtn')
+    updatedSetting['common.showExitBtn'] = true
+  }
   const legacyMylistBackground = settingRecord['theme.mylistDynamicBg']
   if (typeof legacyMylistBackground === 'boolean') {
     const targetRecord = targetSetting as unknown as Record<string, unknown>

@@ -29,6 +29,7 @@ import { useTheme } from '@/store/theme/hook'
 import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
+import { subscribeMylistDetail } from '@/utils/mylistBackState'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
@@ -336,6 +337,7 @@ const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
   const pagerViewRef = useRef<ComponentRef<typeof PagerView>>(null)
   const [activeNavId, setActiveNavIdState] = useState(commonState.navActiveId)
+  const [mylistDetailActive, setMylistDetailActive] = useState(false)
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
 
@@ -400,6 +402,18 @@ const Main = () => {
   )
 
   useEffect(() => {
+    return subscribeMylistDetail((active) => {
+      const enabled =
+        !active &&
+        !settingDetailTitle &&
+        !!settingState.setting['common.homePageScroll'] &&
+        commonState.navActiveId !== 'nav_play_history'
+      setMylistDetailActive(active)
+      pagerViewRef.current?.setScrollEnabled(enabled)
+    })
+  }, [settingDetailTitle])
+
+  useEffect(() => {
     let index = viewMap[commonState.navActiveId]
     if (index == null && visibleNavs.length > 0) {
       index = 0
@@ -432,7 +446,10 @@ const Main = () => {
     const handleUpdate = (id: CommonState['navActiveId']) => {
       setActiveNavIdState(id)
       pagerViewRef.current?.setScrollEnabled(
-        !!settingState.setting['common.homePageScroll'] && id !== 'nav_play_history'
+        !mylistDetailActive &&
+          !settingDetailTitle &&
+          !!settingState.setting['common.homePageScroll'] &&
+          id !== 'nav_play_history'
       )
       let index = viewMap[id]
       if (index == null && visibleNavs.length > 0) {
@@ -449,7 +466,10 @@ const Main = () => {
     ) => {
       if (!keys.includes('common.homePageScroll')) return
       pagerViewRef.current?.setScrollEnabled(
-        !!setting['common.homePageScroll'] && commonState.navActiveId !== 'nav_play_history'
+        !mylistDetailActive &&
+          !settingDetailTitle &&
+          !!setting['common.homePageScroll'] &&
+          commonState.navActiveId !== 'nav_play_history'
       )
     }
 
@@ -459,7 +479,7 @@ const Main = () => {
       global.state_event.off('navActiveIdUpdated', handleUpdate)
       global.state_event.off('configUpdated', handleConfigUpdate)
     }
-  }, [viewMap, visibleNavs])
+  }, [viewMap, visibleNavs, mylistDetailActive, settingDetailTitle])
 
   const pages = useMemo(() => {
     const pageComponents: Partial<Record<NAV_ID_Type, ReactNode>> = {
@@ -491,6 +511,7 @@ const Main = () => {
         onPageScrollStateChanged={onPageScrollStateChanged}
         scrollEnabled={
           !settingDetailTitle &&
+          !mylistDetailActive &&
           settingState.setting['common.homePageScroll'] &&
           activeNavId !== 'nav_play_history'
         }

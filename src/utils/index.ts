@@ -31,10 +31,11 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
     return null
   }
 
+  const sourceMeta = oldMusicInfo.meta || {}
   const meta: Record<string, any> = {
     songId: oldMusicInfo.songmid,
-    albumName: oldMusicInfo.albumName || '',
-    picUrl: oldMusicInfo.img || '',
+    albumName: oldMusicInfo.albumName || sourceMeta.albumName || '',
+    picUrl: oldMusicInfo.img || sourceMeta.picUrl || '',
   }
   const newInfo = {
     id:
@@ -62,8 +63,8 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
     if (oldMusicInfo.originCoverType || oldMusicInfo.meta?.originCoverType) {
       meta.originCoverType = oldMusicInfo.originCoverType || oldMusicInfo.meta.originCoverType
     }
-    meta.qualitys = oldMusicInfo.types || []
-    meta._qualitys = oldMusicInfo._types || {}
+    meta.qualitys = oldMusicInfo.types || sourceMeta.qualitys || []
+    meta._qualitys = oldMusicInfo._types || sourceMeta._qualitys || {}
     meta.albumId = oldMusicInfo.albumId || ''
     if ((oldMusicInfo as any).mixSongId) meta.mixSongId = (oldMusicInfo as any).mixSongId
 

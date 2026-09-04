@@ -9,6 +9,7 @@ export const buildUserListInfoFull = ({
   sourceListId,
   list,
   locationUpdateTime,
+  origin,
 }: LX.List.UserListInfoFull) => {
   return {
     id,
@@ -16,6 +17,7 @@ export const buildUserListInfoFull = ({
     source,
     sourceListId,
     locationUpdateTime,
+    origin,
     list,
   }
 }

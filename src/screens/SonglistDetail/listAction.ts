@@ -76,5 +76,3 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
   })
   toast(global.i18n.t('collect_success'))
 }
-
-

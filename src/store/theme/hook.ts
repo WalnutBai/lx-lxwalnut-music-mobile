@@ -41,7 +41,7 @@ export const useTheme = () => useContext(ThemeContext)
 // 自定义主题判定：所有用户创建/导入的主题 id 都以 user_theme_ 开头（预设 16 个不是）
 const isCustomThemeId = (id: string) => id.startsWith('user_theme_')
 
-/** 侧边栏跟随全局开启，且当前使用用户导入/创建的主题。 */
+/** 导航跟随全局开启，且当前使用用户导入/创建的主题。 */
 export const useSidebarFollowCustomTheme = () => {
   const theme = useTheme()
   const followGlobal = useSettingValue('theme.sidebarFollowGlobal')
@@ -49,7 +49,7 @@ export const useSidebarFollowCustomTheme = () => {
 }
 
 /**
- * 侧边栏字体色：跟随全局且使用自定义主题时采用主题字体色。
+ * 导航字体色：跟随全局且使用自定义主题时采用主题字体色。
  * 动态背景只覆盖图片来源，不改变主题定义的字体色。
  */
 export const useSidebarFontColor = () => {

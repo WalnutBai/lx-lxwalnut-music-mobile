@@ -6,6 +6,11 @@ export const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
   },
+  standaloneContainer: {
+    marginTop: 0,
+    padding: 0,
+    borderRadius: 0,
+  },
   titleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -64,7 +64,8 @@ export default forwardRef<ListMenuType, ListMenuProps>(
           if (selectInfoRef.current.listInfo.id !== selectInfo.listInfo.id) return
 
           for (const song of listSongs) {
-            const cover = song.meta?.picUrl || await getPicPath({ musicInfo: song }).catch(() => '')
+            const cover =
+              song.meta?.picUrl || (await getPicPath({ musicInfo: song }).catch(() => ''))
             if (!cover) continue
             if (selectInfoRef.current.listInfo.id === selectInfo.listInfo.id) setListCover(cover)
             return

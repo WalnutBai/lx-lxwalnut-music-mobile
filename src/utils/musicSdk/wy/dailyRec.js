@@ -265,7 +265,7 @@ export default {
 
       const ids = (body.data || []).map((item) => item.id || item.songInfo?.id).filter((id) => id)
       if (!ids.length) return { list: [], source: 'wy' }
-      return await musicDetailApi.getList(ids)
+      return await musicDetailApi.getList(ids, 0, true)
     } catch (error) {
       console.log(`获取心动模式列表失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
       return this.getHeartbeatModeList(cookie, playlistId, songId, retryNum + 1)

@@ -70,7 +70,7 @@ const SETTING_GROUPS = [
     groupId: 'basic',
     title: '基础设置',
     subtitle: '应用启动、布局、语言与基础操作',
-    keywords: '启动 布局 语言 字体 横屏 侧边栏 导航 搜索框',
+    keywords: '启动 布局 语言 字体 横屏 导航 搜索框',
   },
   {
     groupId: 'play',

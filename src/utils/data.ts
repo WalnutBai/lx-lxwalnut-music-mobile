@@ -147,13 +147,6 @@ export const setListAutoUpdate = async (id: string, enable: boolean) => {
   listUpdateInfo[id] = targetInfo
   saveListUpdateInfoThrottle()
 }
-export const setListUpdateTime = async (id: string, time: number) => {
-  await initListUpdateInfo()
-  const targetInfo = listUpdateInfo[id] ?? { updateTime: 0, isAutoUpdate: false }
-  targetInfo.updateTime = time
-  listUpdateInfo[id] = targetInfo
-  saveListUpdateInfoThrottle()
-}
 // export const setListUpdateInfo = (id, { updateTime, isAutoUpdate }) => {
 //   listUpdateInfo[id] = { updateTime, isAutoUpdate }
 //   saveListUpdateInfo()
@@ -308,6 +301,10 @@ export const getUserLists = async (): Promise<LX.List.UserListInfo[]> => {
     if (info.sourceListId?.endsWith?.('.0')) {
       info.sourceListId = info.sourceListId.replace(idFixRxp, '')
     }
+    info.origin =
+      info.origin === 'created' || (!info.origin && !info.source && !info.sourceListId)
+        ? 'created'
+        : 'collected'
   }
   return list
 }
@@ -367,7 +364,11 @@ export const removeListMusics = async (ids: string[]): Promise<void> => {
 
 export const getMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) =>
   getData<string>(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`).then((url) => url ?? '')
-export const saveMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality, url: string) => {
+export const saveMusicUrl = async (
+  musicInfo: LX.Music.MusicInfo,
+  type: LX.Quality,
+  url: string
+) => {
   if (!url) return
   saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, url)
 }
@@ -414,13 +415,13 @@ export const getPlayerLyric = async (
     }
     return lyricInfo.lyric
       ? {
-        ...lyricInfo,
-        rawlrcInfo: rawLyricInfo,
-      }
+          ...lyricInfo,
+          rawlrcInfo: rawLyricInfo,
+        }
       : {
-        ...rawLyricInfo,
-        rawlrcInfo: rawLyricInfo,
-      }
+          ...rawLyricInfo,
+          rawlrcInfo: rawLyricInfo,
+        }
   })
 }
 
@@ -484,7 +485,9 @@ export const savePlayHistory = async (history: LX.Player.PlayHistoryItem[]) => {
 }
 
 export const getPlayHistory = async () => {
-  return getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey).then((history) => history ?? [])
+  return getData<LX.Player.PlayHistoryItem[] | null>(playHistoryStorageKey).then(
+    (history) => history ?? []
+  )
 }
 
 export const savePlayStats = async (list: LX.Player.PlayStatsItem[]) => {
@@ -657,8 +660,12 @@ export const saveLastSelectQuality = async (quality: LX.Quality) => {
   await saveData(lastSelectQualityKey, quality)
 }
 
-export const getWyUidCache = async (hashedCookie: string): Promise<{ uid: string, vipType: number } | null> => {
-  const data = await getData<string | { uid: string, vipType: number }>(wyUidCachePrefix + hashedCookie)
+export const getWyUidCache = async (
+  hashedCookie: string
+): Promise<{ uid: string; vipType: number } | null> => {
+  const data = await getData<string | { uid: string; vipType: number }>(
+    wyUidCachePrefix + hashedCookie
+  )
   if (typeof data === 'string') return { uid: data, vipType: 0 }
   return data
 }
@@ -666,7 +673,7 @@ export const saveWyUidCache = async (hashedCookie: string, uid: string, vipType:
   await saveData(wyUidCachePrefix + hashedCookie, { uid, vipType })
 }
 
-const similarSongsCacheKey = storageDataPrefix.similarSongsCache;
+const similarSongsCacheKey = storageDataPrefix.similarSongsCache
 export interface DailyRecCacheItem {
   dailySong: LX.Music.MusicInfoOnline
   similarSongs: LX.Music.MusicInfoOnline[]
@@ -686,19 +693,17 @@ export const saveDailyRecCache = async (cache: DailyRecCache) => {
 }
 
 export const clearDailyRecCache = async () => {
-  await removeData(similarSongsCacheKey);
-};
+  await removeData(similarSongsCacheKey)
+}
 
 const playlistTypeKey = storageDataPrefix.playlistType
 let playlistType: 'local' | 'wy' | 'tx'
 
 export const getPlaylistType = async (): Promise<string> => {
-  playlistType ??= await getData<'local' | 'wy' | 'tx'>(playlistTypeKey) ?? 'local'
+  playlistType ??= (await getData<'local' | 'wy' | 'tx'>(playlistTypeKey)) ?? 'local'
   return playlistType
 }
 export const savePlaylistType = async (type: 'local' | 'wy' | 'tx') => {
   playlistType = type
   await saveData(playlistTypeKey, type)
 }
-
-

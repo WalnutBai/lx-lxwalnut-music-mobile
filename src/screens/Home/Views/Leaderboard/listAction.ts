@@ -51,6 +51,7 @@ export const handleCollect = async (id: string, name: string, source: LX.OnlineS
     list,
     source,
     sourceListId: listId,
+    origin: 'collected',
   })
   toast(global.i18n.t('collect_success'))
 }

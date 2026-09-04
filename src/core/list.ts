@@ -13,8 +13,13 @@ import { clearPlayedList } from '@/core/player/playedList'
  * @param list Array of songs to play
  * @param index Index of the song to start playing
  */
-export const playOnlineList = async (listId: string, list: LX.Music.MusicInfoOnline[], index: number, isSkipPlay: boolean = false) => {
-  const targetMusic = list[index];
+export const playOnlineList = async (
+  listId: string,
+  list: LX.Music.MusicInfoOnline[],
+  index: number,
+  isSkipPlay: boolean = false
+) => {
+  const targetMusic = list[index]
   if (targetMusic) {
     console.log('[playOnlineList] === 播放歌曲信息诊断 ===', {
       listId,
@@ -27,16 +32,15 @@ export const playOnlineList = async (listId: string, list: LX.Music.MusicInfoOnl
       metaSongId: targetMusic.meta?.songId,
       metaId: targetMusic.meta?.id,
       metaKeys: targetMusic.meta ? Object.keys(targetMusic.meta) : [],
-    });
+    })
   }
-  
+
   await overwriteListMusics(LIST_IDS.TEMP, [...list])
   await setTempList(listId, list)
   clearPlayedList()
   setActiveList(LIST_IDS.TEMP)
   if (!isSkipPlay) void playList(LIST_IDS.TEMP, index)
 }
-
 
 /**
  * Overwrite all list data
@@ -141,9 +145,7 @@ export const clearListMusics = async (ids: string[]) => {
  */
 export const overwriteList = async (
   listInfoFull:
-    | LX.List.MyDefaultListInfoFull
-    | LX.List.MyLoveListInfoFull
-    | LX.List.UserListInfoFull
+    LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull
 ) => {
   let userListInfo
   switch (listInfoFull.id) {
@@ -160,6 +162,7 @@ export const overwriteList = async (
           source: userListInfo.source,
           sourceListId: userListInfo.sourceListId,
           locationUpdateTime: userListInfo.locationUpdateTime,
+          origin: userListInfo.origin,
         },
       ])
       break
@@ -180,6 +183,7 @@ export const createList = async ({
   list = [],
   source,
   sourceListId,
+  origin,
   position = -1,
 }: {
   name?: string
@@ -187,6 +191,7 @@ export const createList = async ({
   list?: LX.Music.MusicInfo[]
   source?: LX.OnlineSource
   sourceListId?: string
+  origin?: LX.List.UserListInfo['origin']
   position?: number
 }) => {
   await createUserList(position < 0 ? listState.userList.length : position, [
@@ -195,6 +200,7 @@ export const createList = async ({
       name: name ?? 'list',
       source,
       sourceListId,
+      origin: origin ?? (source && sourceListId ? 'collected' : 'created'),
       locationUpdateTime: position < 0 ? null : Date.now(),
     },
   ])
