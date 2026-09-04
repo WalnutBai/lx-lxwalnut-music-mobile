@@ -2,7 +2,7 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { parseVoiceCommand, type VoiceCommand } from '@/utils/voiceCommandHandler'
 import { toNewMusicInfo } from '@/utils'
-import { fetchConversation, loginWithCookie, getHardwareByDid } from '@/core/xiaomusic/xiaomiCloud'
+import { fetchConversation, loginWithCookie, getHardwareByDid, XiaomiNotLoggedInError } from '@/core/xiaomusic/xiaomiCloud'
 import {
   markXiaomiExternalInterruption,
   pushMusicToXiaomiSpeaker,
@@ -629,6 +629,12 @@ async function pollOnce(): Promise<void> {
         toast('小米云 CK 刷新后仍鉴权失败，请重新登录小米账号并重新获取 CK')
       }
       emitLog('error', '小米云 CK 自动刷新后仍返回 401')
+      stopPolling()
+      return
+    }
+    if (err instanceof XiaomiNotLoggedInError) {
+      emitLog('error', `[小米云] ${err.message}`)
+      stopPolling()
       return
     }
     emitLog('error', `轮询异常: ${err instanceof Error ? err.message : String(err)}`)

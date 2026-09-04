@@ -158,7 +158,7 @@ export const styles = StyleSheet.create({
   settingsLabel: {
     fontSize: 13,
     color: '#666666',
-    width: 104,
+    flexShrink: 0,
   },
 
   settingsInput: {

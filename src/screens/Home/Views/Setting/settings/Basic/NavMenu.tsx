@@ -360,23 +360,35 @@ const DraggableItem = memo(
 export default memo(() => {
   const t = useI18n()
   const navOrder = useSettingValue('common.navOrder')
+  const uiLayout = useSettingValue('list.uiLayout')
 
   const items = useMemo((): MenuItemData[] => {
-    const allowedIds: Partial<Record<NAV_ID_Type, true>> = Object.fromEntries(
-      SIDEBAR_NAV_IDS.map((id) => [id, true])
-    )
+    const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
+    const allowedIds: Partial<Record<NAV_ID_Type, boolean>> = {
+      nav_search: true,
+      nav_love: uiLayout !== 'v3',
+      nav_my_playlist: true,
+      nav_xiaoai: true,
+      nav_local_music: !isV2OrV3,
+      nav_songlist: !isV2OrV3,
+      nav_top: !isV2OrV3,
+      nav_onedrive: true,
+      nav_setting: true,
+    }
     return (navOrder || [])
       .filter((id, index, order) => allowedIds[id] && order.indexOf(id) === index)
       .map((id) => ({
         id,
         name:
           id === 'nav_my_playlist'
-            ? t('nav_online_playlist')
+            ? uiLayout === 'v3'
+              ? t('nav_music_library')
+              : t('nav_online_playlist')
             : id === 'nav_onedrive'
               ? t('nav_drive')
               : t(id as any),
       }))
-  }, [navOrder, t])
+  }, [navOrder, t, uiLayout])
 
   const handleReorder = useCallback(
     (from: number, to: number) => {

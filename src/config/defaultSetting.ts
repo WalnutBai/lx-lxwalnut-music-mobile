@@ -171,6 +171,7 @@ const defaultSetting: LX.AppSetting = {
     all: true,
   },
 
+  'list.uiLayout': 'v2',
   'list.isShowSource': true,
   'list.isShowAlbumName': true,
   'list.isSaveScrollLocation': true,
@@ -211,10 +212,12 @@ const defaultSetting: LX.AppSetting = {
 
   'sync.enable': false,
   'sync.webdav.autoSync': false,
-  'sync.webdav.syncLists': false,
+  'sync.webdav.syncLists': true,
   'sync.webdav.syncPlayStats': true,
-  'sync.webdav.syncDownloadTasks': true,
-  'sync.webdav.syncSettings': true,
+  'sync.webdav.syncDownloadTasks': false,
+  'sync.webdav.syncSettings': false,
+  'sync.webdav.syncThemes': true,
+  'sync.webdav.syncImages': true,
   'sync.webdav.syncCookies': false,
   'sync.webdav.syncWebAccounts': false,
   'sync.webdav.url': '',

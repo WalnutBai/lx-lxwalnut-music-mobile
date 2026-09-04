@@ -26,6 +26,9 @@ import { setMylistBackHandler } from '@/utils/mylistBackState'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
 import MusicList from './MusicList'
+import SonglistDetail from '../../../SonglistDetail'
+import { type ListInfoItem } from '@/store/songlist/state'
+import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 import ListMenu, { type ListMenuType, type Position } from './MyList/ListMenu'
 import ListNameEdit, { type ListNameEditType } from './MyList/ListNameEdit'
 import ListMusicSort, { type ListMusicSortType } from './MyList/ListMusicSort'
@@ -284,9 +287,14 @@ const PlaylistCard = memo(
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
           <Image url={item.cover} style={styles.artwork} />
           <View style={styles.info}>
-            <Text size={16} numberOfLines={1} ellipsizeMode="tail" color={theme['c-font']}>
-              {item.total > 0 ? `${item.name} · ${item.total} 首` : item.name}
+            <Text size={16} numberOfLines={2} color={theme['c-font']}>
+              {item.name}
             </Text>
+            {item.total > 0 ? (
+              <Text size={12} color={theme['c-font-label']}>
+                {item.total} 首
+              </Text>
+            ) : null}
           </View>
           {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
         </TouchableOpacity>
@@ -330,11 +338,14 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
   const [isLoading, setIsLoading] = useState(true)
   const [hasError, setHasError] = useState(false)
   const [showMusicList, setShowMusicList] = useState(false)
+  const [selectedPlaylist, setSelectedPlaylist] = useState<ListInfoItem | null>(null)
   const [isTouchingDragHandle, setIsTouchingDragHandle] = useState(false)
   const isFirstLoadRef = useRef(true)
 
   const showMusicListRef = useRef(false)
   const closingDetailRef = useRef(false)
+  const selectedPlaylistRef = useRef(selectedPlaylist)
+  selectedPlaylistRef.current = selectedPlaylist
 
   // 长按播放器跳转：卡片视图时先打开音乐列表，List.tsx 挂载后自行跳转
   useEffect(() => {
@@ -358,9 +369,15 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
 
   useEffect(() => {
     showMusicListRef.current = showMusicList
-    setMylistBackHandler(showMusicList ? handleBackToList : onBack)
+    if (selectedPlaylist) {
+      setMylistBackHandler(() => () => setSelectedPlaylist(null))
+    } else if (showMusicList) {
+      setMylistBackHandler(handleBackToList)
+    } else {
+      setMylistBackHandler(onBack)
+    }
     return () => setMylistBackHandler(null)
-  }, [handleBackToList, onBack, showMusicList])
+  }, [handleBackToList, onBack, showMusicList, selectedPlaylist])
 
   // 从歌单详情返回列表视图（showMusicList 变 false）时重置恢复标记，
   // 让 FlatList 重新挂载后再次恢复上次位置
@@ -368,6 +385,16 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
     if (showMusicList) return
     restoredRef.current = false
   }, [showMusicList])
+
+  useEffect(
+    () =>
+      registerOnlinePlaylistBackHandler('mylist-collected-detail', 100, () => {
+        if (!selectedPlaylistRef.current) return false
+        setSelectedPlaylist(null)
+        return true
+      }),
+    []
+  )
 
   // 列表视图展示且数据就绪时，恢复上次滚动位置；
   // 恢复完成前 onScroll 不保存（防初始 offset=0 覆盖记忆）
@@ -512,9 +539,30 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
     setShowMusicList(true)
   }, [activeListId, allList])
 
-  const handleItemPress = useCallback((item: ListItemInfo) => {
-    setActiveList(item.id)
-  }, [])
+  const toListInfo = useCallback(
+    (item: ListItemInfo, list: LX.List.UserListInfo): ListInfoItem => ({
+      id: list.sourceListId ?? list.id,
+      name: item.name,
+      author: '',
+      img: item.cover,
+      desc: '',
+      source: (list.source ?? 'wy') as LX.OnlineSource,
+      total: item.total,
+    }),
+    []
+  )
+
+  const handleItemPress = useCallback(
+    (item: ListItemInfo) => {
+      const userList = allList.find((l) => l.id === item.id)
+      if (userList?.source && userList?.sourceListId) {
+        setSelectedPlaylist(toListInfo(item, userList))
+        return
+      }
+      setActiveList(item.id)
+    },
+    [allList, toListInfo]
+  )
 
   const listItems = useMemo(() => {
     return allList.map((list) => {
@@ -677,6 +725,16 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
     },
     [allList]
   )
+
+  if (selectedPlaylist) {
+    return (
+      <SonglistDetail
+        info={selectedPlaylist}
+        onBack={() => setSelectedPlaylist(null)}
+        initialScrollToInfo={null}
+      />
+    )
+  }
 
   if (showMusicList) return <MusicList onBack={handleBackToList} />
 

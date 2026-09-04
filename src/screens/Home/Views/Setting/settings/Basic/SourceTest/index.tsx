@@ -349,7 +349,7 @@ export default memo(({ standalone = false }: Props) => {
           </Text>
 
           <View style={styles.settingsRow}>
-            <Text style={styles.settingsLabel}>
+            <Text style={styles.settingsLabel} numberOfLines={1}>
               {t('setting_basic_source_test_timeout_seconds')}
             </Text>
             <TextInput
@@ -374,7 +374,7 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel}>
+            <Text style={styles.settingsLabel} numberOfLines={1}>
               {t('setting_basic_source_test_quality_timeout_seconds')}
             </Text>
             <TextInput
@@ -399,7 +399,7 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel}>
+            <Text style={styles.settingsLabel} numberOfLines={1}>
               {t('setting_basic_source_test_platform_interval_seconds')}
             </Text>
             <TextInput
@@ -424,7 +424,7 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel}>
+            <Text style={styles.settingsLabel} numberOfLines={1}>
               {t('setting_basic_source_test_quality_interval_seconds')}
             </Text>
             <TextInput

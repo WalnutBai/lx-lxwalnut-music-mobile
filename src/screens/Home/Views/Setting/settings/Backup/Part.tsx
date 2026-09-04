@@ -16,6 +16,8 @@ const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
   playStats: true,
   downloadTasks: true,
   settings: true,
+  themes: true,
+  images: true,
   cookies: false,
   webAccounts: false,
 }
@@ -28,6 +30,8 @@ const OPTIONS: Array<{
   { key: 'playStats', label: 'setting_backup_option_play_stats' },
   { key: 'downloadTasks', label: 'setting_backup_option_download_tasks' },
   { key: 'settings', label: 'setting_backup_option_settings' },
+  { key: 'themes', label: 'setting_backup_option_themes' },
+  { key: 'images', label: 'setting_backup_option_images' },
   { key: 'cookies', label: 'setting_backup_option_cookies' },
   { key: 'webAccounts', label: 'setting_backup_option_web_accounts' },
 ]

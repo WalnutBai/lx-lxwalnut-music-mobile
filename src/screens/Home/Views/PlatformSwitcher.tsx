@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
@@ -14,17 +14,23 @@ import { useTheme } from '@/store/theme/hook'
 
 type Platform = PlatformAccountId
 
-const platforms = [
-  { id: 'tx', title: 'QQ音乐', navId: 'nav_tx_playlist', icon: 'platform-qq' },
-  { id: 'wy', title: '网易云', navId: 'nav_my_playlist', icon: 'platform-netease' },
-  { id: 'kg', title: '酷狗音乐', navId: 'nav_kg_playlist', icon: 'platform-kugou' },
-] as const
+type SwitcherItem =
+  | { id: Platform; title: string; navId: string; icon: string; type: 'platform' }
+  | { id: 'mylist'; title: string; navId: string; icon: string; type: 'mylist' }
 
-const COOKIE_KEYS = {
+const platformItems: SwitcherItem[] = [
+  { id: 'tx', title: 'QQ音乐', navId: 'nav_tx_playlist', icon: 'platform-qq', type: 'platform' },
+  { id: 'wy', title: '网易云', navId: 'nav_my_playlist', icon: 'platform-netease', type: 'platform' },
+  { id: 'kg', title: '酷狗音乐', navId: 'nav_kg_playlist', icon: 'platform-kugou', type: 'platform' },
+]
+
+const mylistItem: SwitcherItem = { id: 'mylist', title: '我的列表', navId: 'nav_love', icon: 'music-list', type: 'mylist' }
+
+const COOKIE_KEYS: Partial<Record<Platform, string>> = {
   wy: 'common.wy_cookie',
   tx: 'common.tx_cookie',
   kg: 'common.kg_cookie',
-} as const
+}
 
 const STATUS_TEXT: Record<PlatformCookieStatus, string> = {
   loggedOut: '未登录',
@@ -35,16 +41,76 @@ const STATUS_TEXT: Record<PlatformCookieStatus, string> = {
   error: 'Cookie检查失败',
 }
 
-export default memo(({ active }: { active: Platform; subtitle?: string }) => {
+const PlatformCard = memo(
+  ({
+    item,
+    selected,
+    onSelect,
+    cardWidth,
+  }: {
+    item: SwitcherItem
+    selected: boolean
+    onSelect: (item: SwitcherItem) => void
+    cardWidth: string
+  }) => {
+    const theme = useTheme()
+
+    return (
+      <ThemedCard
+        style={[styles.platformCard, { width: cardWidth }]}
+        contentStyle={[
+          styles.platformCardSurface,
+          { borderColor: theme['c-border-background'] },
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.platformButton}
+          onPress={() => onSelect(item)}
+          activeOpacity={0.72}
+          accessibilityRole="button"
+          accessibilityLabel={`切换到${item.title}`}
+          accessibilityState={{ selected }}
+        >
+          <SvgIcon name={item.icon} size={22} />
+          <Text
+            size={14}
+            weight={selected ? '600' : undefined}
+            color={selected ? theme['c-primary'] : theme['c-font']}
+            numberOfLines={1}
+          >
+            {item.title}
+          </Text>
+        </TouchableOpacity>
+      </ThemedCard>
+    )
+  }
+)
+
+export default memo(({ active }: { active: Platform | 'mylist' }) => {
   const theme = useTheme()
-  const cookie = useSettingValue(COOKIE_KEYS[active])
-  const { profile, status } = usePlatformAccount(active, cookie)
   const [expanded, setExpanded] = useState(false)
   const animation = useRef(new Animated.Value(0)).current
-  const activePlatform = platforms.find((platform) => platform.id === active) ?? platforms[1]
-  const accountSubtitle = profile?.name
-    ? `${profile.name} · ${STATUS_TEXT[status]}`
-    : STATUS_TEXT[status]
+  const uiLayout = useSettingValue('list.uiLayout')
+
+  const allItems = useMemo(() => {
+    if (uiLayout === 'v3') return [mylistItem, ...platformItems]
+    return platformItems
+  }, [uiLayout])
+
+  const activeItem = allItems.find((item) => item.id === active) ?? allItems[0]
+
+  const isMylist = activeItem.type === 'mylist'
+  const cookieKey = isMylist ? null : COOKIE_KEYS[activeItem.id as Platform]
+  const cookie = useSettingValue(cookieKey ?? '')
+  const { profile, status } = usePlatformAccount(
+    isMylist ? 'wy' : (activeItem.id as Platform),
+    cookie
+  )
+  const accountSubtitle = isMylist
+    ? '我的歌单和收藏'
+    : profile?.name
+      ? `${profile.name} · ${STATUS_TEXT[status]}`
+      : STATUS_TEXT[status]
 
   const toggle = () => {
     const nextExpanded = !expanded
@@ -57,11 +123,11 @@ export default memo(({ active }: { active: Platform; subtitle?: string }) => {
     }).start()
   }
 
-  const select = (platform: (typeof platforms)[number]) => {
+  const select = (item: SwitcherItem) => {
     setExpanded(false)
     animation.stopAnimation()
     animation.setValue(0)
-    setNavActiveId(platform.navId)
+    setNavActiveId(item.navId as any)
   }
 
   return (
@@ -71,13 +137,13 @@ export default memo(({ active }: { active: Platform; subtitle?: string }) => {
         onPress={toggle}
         activeOpacity={0.72}
         accessibilityRole="button"
-        accessibilityLabel={`切换音乐平台，当前${activePlatform.title}`}
+        accessibilityLabel={`切换音乐平台，当前${activeItem.title}`}
         accessibilityState={{ expanded }}
       >
         <View style={styles.titleBlock}>
           <View style={styles.titleLine}>
             <Text size={20} weight="600">
-              {activePlatform.title}
+              {activeItem.title}
             </Text>
             <SvgIcon name="platform-switch" size={20} color={theme['c-primary']} />
           </View>
@@ -91,42 +157,22 @@ export default memo(({ active }: { active: Platform; subtitle?: string }) => {
       <Animated.View
         pointerEvents={expanded ? 'auto' : 'none'}
         style={{
-          height: animation.interpolate({ inputRange: [0, 1], outputRange: [0, 84] }),
+          height: animation.interpolate({ inputRange: [0, 1], outputRange: [0, 160] }),
           opacity: animation,
           overflow: 'hidden',
         }}
       >
         <View style={styles.platformList}>
-          {platforms.map((platform) => {
-            const selected = platform.id === active
+          {allItems.map((item) => {
+            const selected = item.id === active
             return (
-              <ThemedCard
-                key={platform.id}
-                style={styles.platformCard}
-                contentStyle={[
-                  styles.platformCardSurface,
-                  { borderColor: theme['c-border-background'] },
-                ]}
-              >
-                <TouchableOpacity
-                  style={styles.platformButton}
-                  onPress={() => select(platform)}
-                  activeOpacity={0.72}
-                  accessibilityRole="button"
-                  accessibilityLabel={`切换到${platform.title}`}
-                  accessibilityState={{ selected }}
-                >
-                  <SvgIcon name={platform.icon} size={platform.id === 'tx' ? 28.6 : 22} />
-                  <Text
-                    size={14}
-                    weight={selected ? '600' : undefined}
-                    color={selected ? theme['c-primary'] : theme['c-font']}
-                    numberOfLines={1}
-                  >
-                    {platform.title}
-                  </Text>
-                </TouchableOpacity>
-              </ThemedCard>
+              <PlatformCard
+                key={item.id}
+                item={item}
+                selected={selected}
+                onSelect={select}
+                cardWidth="48%"
+              />
             )
           })}
         </View>
@@ -141,7 +187,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    paddingHorizontal: 12,
   },
   titleBlock: { flex: 1, marginRight: 12 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -149,19 +195,20 @@ const styles = StyleSheet.create({
   platformList: {
     width: '100%',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     paddingBottom: 12,
   },
-  platformCard: { width: '31.5%', marginBottom: 0 },
+  platformCard: { width: '48%', marginBottom: 8 },
   platformCardSurface: {
-    minHeight: 72,
+    height: 72,
     paddingHorizontal: 0,
     paddingVertical: 0,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
   },
   platformButton: {
-    minHeight: 72,
+    height: 72,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,

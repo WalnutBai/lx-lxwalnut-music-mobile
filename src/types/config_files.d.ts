@@ -9,6 +9,8 @@ declare namespace LX {
       playStats: boolean
       downloadTasks: boolean
       settings: boolean
+      themes: boolean
+      images: boolean
       cookies: boolean
       webAccounts: boolean
     }
@@ -48,6 +50,7 @@ declare namespace LX {
         appStorage?: Record<string, unknown>
         privateStorageRoot?: string
         privateFiles?: BackupPrivateFile[]
+        themesData?: LX.Theme[]
         recognitionSource?: 'wy' | 'kg'
       }
     }

@@ -28,7 +28,7 @@ import {
   setXiaomiVolume,
   type XiaomiPlaybackProgress,
 } from '@/core/xiaomusic/push'
-import { XiaomiNotLoggedInError } from '@/core/xiaomusic/xiaomiCloud'
+import { XiaomiNotLoggedInError, isGetStatusCloudFailing } from '@/core/xiaomusic/xiaomiCloud'
 import {
   addXiaomiSeekTraceListener,
   emitXiaomiSeekTrace,
@@ -179,18 +179,31 @@ const XiaoaiSpeakerView = memo(() => {
     const progressTimer = setInterval(() => {
       setPlaybackProgress(getXiaomiPlaybackProgress())
     }, 250)
-    const statusTimer = setInterval(() => {
+    let statusTimer: ReturnType<typeof setInterval> | null = null
+    let consecutiveFails = 0
+    const MAX_FAILS = 3
+    const pollStatus = () => {
       void fetchXiaomiPlayerStatus().then((status) => {
         if (status) {
           setIsPlaying(status.status === 1)
           if (status.volume != null) setVolume(status.volume)
+          consecutiveFails = 0
+          if (statusTimer == null) {
+            statusTimer = setInterval(pollStatus, 1000)
+          }
+        } else {
+          consecutiveFails++
+          if (consecutiveFails >= MAX_FAILS) {
+            if (statusTimer != null) { clearInterval(statusTimer); statusTimer = null }
+          }
         }
       })
-    }, 1000)
+    }
+    statusTimer = setInterval(pollStatus, 1000)
     return () => {
       remove()
       clearInterval(progressTimer)
-      clearInterval(statusTimer)
+      if (statusTimer != null) clearInterval(statusTimer)
     }
   }, [])
 

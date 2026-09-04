@@ -4,8 +4,9 @@ import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
-import Section from '../components/Section'
-import CheckBoxItem from '../components/CheckBoxItem'
+import Section from '@/screens/Home/Views/Setting/components/Section'
+import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
+import IsOldPlayerStyle from './IsOldPlayerStyle'
 
 export default memo(() => {
   const t = useI18n()
@@ -18,6 +19,7 @@ export default memo(() => {
   return (
     <Section title={t('setting_player_layout')} sectionId="setting_player_layout">
       <View style={styles.content}>
+        <IsOldPlayerStyle />
         <CheckBoxItem
           check={isNewUI}
           label={t('play_detail_setting_new_ui')}

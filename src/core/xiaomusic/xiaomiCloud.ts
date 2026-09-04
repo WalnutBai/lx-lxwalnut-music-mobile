@@ -257,7 +257,7 @@ const miRequestOnce = async (
     throw new Error('小米云返回非预期响应（非 JSON），请查看诊断日志')
   }
   if (json.code !== 0) {
-    log.error('[小米云] 业务请求失败 uri=', uri, ' code=', json.code, ' message=', json.message)
+    log.warn('[小米云] 业务请求失败 uri=', uri, ' code=', json.code, ' message=', json.message)
     throw new Error(json.message || 'code ' + json.code)
   }
   return json
@@ -540,9 +540,11 @@ export const fetchConversation = async (
   }
 }
 
+let getStatusCloudConsecutiveFails = 0
 export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatus | null> => {
   try {
     const r = await ubus(deviceId, 'player_get_play_status', 'mediaplayer', { media: 'app_ios' })
+    getStatusCloudConsecutiveFails = 0
     const infoRaw = r?.data?.info ?? r?.info
     const info = typeof infoRaw === 'string' ? JSON.parse(infoRaw || '{}') : infoRaw || {}
     const detailRaw = info.play_song_detail ?? info.playSongDetail ?? info.detail ?? {}
@@ -558,7 +560,14 @@ export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatu
       duration: Number.isFinite(durationMs) ? Math.max(0, durationMs / 1000) : undefined,
     }
   } catch (err) {
-    log.error('[小米云] 获取播放状态失败', err)
+    getStatusCloudConsecutiveFails++
+    if (getStatusCloudConsecutiveFails <= 2) {
+      log.error('[小米云] 获取播放状态失败', err)
+    } else if (getStatusCloudConsecutiveFails === 3) {
+      log.warn('[小米云] 获取播放状态连续失败，后续错误将静默处理')
+    }
     return null
   }
 }
+
+export const isGetStatusCloudFailing = (): boolean => getStatusCloudConsecutiveFails > 2

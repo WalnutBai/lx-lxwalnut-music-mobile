@@ -27,6 +27,8 @@ export default memo(() => {
   const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats')
   const isSyncDownloadTasks = useSettingValue('sync.webdav.syncDownloadTasks')
   const isSyncSettings = useSettingValue('sync.webdav.syncSettings')
+  const isSyncThemes = useSettingValue('sync.webdav.syncThemes')
+  const isSyncImages = useSettingValue('sync.webdav.syncImages')
   const isSyncCookies = useSettingValue('sync.webdav.syncCookies')
   const isSyncWebAccounts = useSettingValue('sync.webdav.syncWebAccounts')
   const webdavUrl = useSettingValue('sync.webdav.url')
@@ -140,6 +142,26 @@ export default memo(() => {
             >
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
                 {t('setting_backup_option_settings')}
+              </Text>
+            </CheckBoxItem>
+          </View>
+          <View style={styles.syncOption}>
+            <CheckBoxItem
+              check={isSyncThemes}
+              onChange={setSyncOption('sync.webdav.syncThemes')}
+            >
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
+                {t('setting_backup_option_themes')}
+              </Text>
+            </CheckBoxItem>
+          </View>
+          <View style={[styles.syncOption, styles.syncOptionSecond]}>
+            <CheckBoxItem
+              check={isSyncImages}
+              onChange={setSyncOption('sync.webdav.syncImages')}
+            >
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
+                {t('setting_backup_option_images')}
               </Text>
             </CheckBoxItem>
           </View>

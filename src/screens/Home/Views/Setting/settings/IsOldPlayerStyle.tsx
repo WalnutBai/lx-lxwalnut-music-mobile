@@ -5,7 +5,7 @@ import { memo } from 'react'
 import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
-import CheckBoxItem from '../../components/CheckBoxItem'
+import CheckBoxItem from '../components/CheckBoxItem'
 
 export default memo(() => {
   const t = useI18n()

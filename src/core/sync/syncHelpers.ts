@@ -104,7 +104,8 @@ const DATA_SELECTION_KEYS = [
 const shouldExcludeStorageKey = (key: string) =>
   DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
   key.startsWith('@list__') ||
-  key.startsWith('@user_api__')
+  key.startsWith('@user_api__') ||
+  key === '@theme'
 
 const collectPrivateFiles = async (dirNames: string[]) => {
   const files: LX.ConfigFile.BackupPrivateFile[] = []
@@ -149,6 +150,8 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     playStats: true,
     downloadTasks: true,
     settings: true,
+    themes: true,
+    images: true,
     cookies: false,
     webAccounts: false,
   }
@@ -180,9 +183,17 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
     data.userApis = { list: userApiList, scripts: userApiScripts }
     data.appStorage = await exportDataSnapshot(shouldExcludeStorageKey)
-    data.privateStorageRoot = privateStorageDirectoryPath
-    data.privateFiles = await collectPrivateFiles(['theme_images', 'backgrounds', 'fonts'])
     data.recognitionSource = await musicRecognition.getRecognitionSource()
+  }
+  const privateDirs: string[] = []
+  if (actualSelection.themes) privateDirs.push('fonts')
+  if (actualSelection.images) privateDirs.push('theme_images', 'backgrounds')
+  if (privateDirs.length) {
+    data.privateStorageRoot = privateStorageDirectoryPath
+    data.privateFiles = await collectPrivateFiles(privateDirs)
+  }
+  if (actualSelection.themes) {
+    data.themesData = (await getData('@theme')) as LX.Theme[] | undefined
   }
   if (actualSelection.cookies) data.cookies = getBackupCookies(settingState.setting)
   if (actualSelection.webAccounts) {
@@ -220,8 +231,9 @@ export const restoreBackupData = async (
     global.app_event.download_list_changed()
   }
 
+  if (data.privateFiles?.length) await restorePrivateFiles(data.privateFiles)
+
   if (selection.settings) {
-    if (data.privateFiles) await restorePrivateFiles(data.privateFiles)
     if (data.appStorage) {
       let snapshot = data.appStorage
       if (data.privateStorageRoot && data.privateStorageRoot !== privateStorageDirectoryPath) {
@@ -273,5 +285,9 @@ export const restoreBackupData = async (
     if (data.webAccounts?.webdavMusicConfig) {
       await saveData('@webdav_music_config', data.webAccounts.webdavMusicConfig)
     }
+  }
+
+  if (selection.themes && data.themesData) {
+    await saveData('@theme', data.themesData)
   }
 }

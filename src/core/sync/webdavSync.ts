@@ -89,6 +89,8 @@ const getWebDAVSelection = (): LX.ConfigFile.BackupSelection => ({
   playStats: settingState.setting['sync.webdav.syncPlayStats'],
   downloadTasks: settingState.setting['sync.webdav.syncDownloadTasks'],
   settings: settingState.setting['sync.webdav.syncSettings'],
+  themes: settingState.setting['sync.webdav.syncThemes'],
+  images: settingState.setting['sync.webdav.syncImages'],
   cookies: settingState.setting['sync.webdav.syncCookies'],
   webAccounts: settingState.setting['sync.webdav.syncWebAccounts'],
 })
@@ -119,12 +121,18 @@ async function uploadLists(path: string, listsData: LX.List.ListDataFull): Promi
 
 async function uploadSettings(path: string): Promise<number> {
   const timestamp = Date.now()
-  const { settings } = await getAllDataForSync()
+  const { settings, privateFiles, themesData } = await getAllDataForSync()
   const completeSettings = filterSensitiveSettingsForSync({ ...defaultSetting, ...settings })
-  await webdav.uploadFile(
-    path,
-    JSON.stringify({ version: '2', lastModified: timestamp, data: completeSettings })
-  )
+  const payload: Record<string, any> = {
+    version: '2',
+    lastModified: timestamp,
+    data: completeSettings,
+  }
+  if (settingState.setting['sync.webdav.syncThemes']) {
+    payload.privateFiles = privateFiles
+    payload.themesData = themesData
+  }
+  await webdav.uploadFile(path, JSON.stringify(payload))
   return timestamp
 }
 

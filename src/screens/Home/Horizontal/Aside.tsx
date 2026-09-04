@@ -199,6 +199,7 @@ export default memo(() => {
   const showExitBtn = useSettingValue('common.showExitBtn')
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
+  const uiLayout = useSettingValue('list.uiLayout')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -283,14 +284,15 @@ export default memo(() => {
   }
 
   const filteredNavMenus = useMemo(() => {
+    const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
     const allowedIds: Partial<Record<InitState['navActiveId'], true>> = {
       nav_search: true,
-      nav_love: true,
+      nav_love: uiLayout !== 'v3',
       nav_my_playlist: true,
       nav_xiaoai: true,
-      nav_local_music: true,
-      nav_songlist: true,
-      nav_top: true,
+      nav_local_music: !isV2OrV3,
+      nav_songlist: !isV2OrV3,
+      nav_top: !isV2OrV3,
       nav_onedrive: true,
       nav_setting: true,
     }
@@ -301,7 +303,7 @@ export default memo(() => {
         (menu): menu is (typeof NAV_MENUS)[number] =>
           menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
       )
-  }, [navStatus, navOrder])
+  }, [navStatus, navOrder, uiLayout])
 
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
   const rawCutoutLeft = useCutoutLeft()

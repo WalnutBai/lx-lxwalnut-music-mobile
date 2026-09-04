@@ -569,6 +569,11 @@ declare global {
       'search.enabledSources': Record<string, boolean>
 
       /**
+       * 我的列表 UI 样式：v1=平铺列表, v2=新样式卡片, v3=小爱面板
+       */
+      'list.uiLayout': 'v1' | 'v2' | 'v3'
+
+      /**
        * 是否显示歌曲来源（仅对我的列表有效）
        */
       'list.isShowSource': boolean
@@ -657,6 +662,8 @@ declare global {
       'sync.webdav.syncPlayStats': boolean
       'sync.webdav.syncDownloadTasks': boolean
       'sync.webdav.syncSettings': boolean
+      'sync.webdav.syncThemes': boolean
+      'sync.webdav.syncImages': boolean
       'sync.webdav.syncCookies': boolean
       'sync.webdav.syncWebAccounts': boolean
       'sync.webdav.url': string

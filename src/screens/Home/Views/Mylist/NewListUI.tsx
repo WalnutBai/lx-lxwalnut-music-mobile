@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
+import PlatformSwitcher from '../PlatformSwitcher'
 import MusicList from './MusicList'
 import CategoryList from './CategoryList'
 import { LIST_IDS } from '@/config/constant'
@@ -18,6 +19,7 @@ import { useMyList } from '@/store/list/hook'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import Text from '@/components/common/Text'
 import { setMylistBackHandler } from '@/utils/mylistBackState'
 import { getUserListOrigin, type MyListCategory } from './listCategory'
@@ -32,20 +34,44 @@ type CardInfo = {
   subtitle: string
   listId?: string
   category?: MyListCategory
-  navId?: 'nav_songlist' | 'nav_top'
+  navId?: 'nav_songlist' | 'nav_top' | 'nav_local_music'
 }
 
 export default memo(() => {
   const theme = useTheme()
   const allList = useMyList()
+  const uiLayout = useSettingValue('list.uiLayout')
   const [view, setView] = useState<ViewMode>('home')
   const viewRef = useRef<ViewMode>('home')
+  const [navTarget, setNavTarget] = useState<'nav_songlist' | 'nav_top' | null>(null)
+  const navTargetRef = useRef(navTarget)
+  navTargetRef.current = navTarget
 
   useEffect(() => {
     viewRef.current = view
-    setMylistBackHandler(view === 'home' ? null : () => setView('home'))
+    if (navTarget) {
+      setMylistBackHandler(() => {
+        setNavActiveId('nav_love')
+        setNavTarget(null)
+      })
+    } else {
+      setMylistBackHandler(view === 'home' ? null : () => setView('home'))
+    }
     return () => setMylistBackHandler(null)
-  }, [view])
+  }, [view, navTarget])
+
+  useEffect(() => {
+    if (!navTarget) return
+    const handleNavChange = (id: string) => {
+      if (id === 'nav_love' && navTargetRef.current) {
+        setNavTarget(null)
+      }
+    }
+    global.state_event.on('navActiveIdUpdated', handleNavChange)
+    return () => {
+      global.state_event.off('navActiveIdUpdated', handleNavChange)
+    }
+  }, [navTarget])
 
   useEffect(() => {
     const handleJumpPosition = () => {
@@ -125,7 +151,7 @@ export default memo(() => {
         icon: 'music-list',
         title: '试听列表',
         count: `${counts.get(LIST_IDS.DEFAULT) ?? 0} 首`,
-        subtitle: '本地试听列表',
+        subtitle: '',
         listId: LIST_IDS.DEFAULT,
       },
       {
@@ -133,7 +159,7 @@ export default memo(() => {
         icon: 'heartbeat',
         title: '我的收藏',
         count: `${counts.get(LIST_IDS.LOVE) ?? 0} 首`,
-        subtitle: '收藏的歌曲',
+        subtitle: '',
         listId: LIST_IDS.LOVE,
       },
       {
@@ -141,7 +167,7 @@ export default memo(() => {
         icon: 'music-list',
         title: '自建列表',
         count: `${categoryCounts.created} 个`,
-        subtitle: '用户创建的列表',
+        subtitle: '',
         category: 'created',
       },
       {
@@ -149,7 +175,7 @@ export default memo(() => {
         icon: 'heartbeat',
         title: '收藏和导入歌单',
         count: `${categoryCounts.collected} 个`,
-        subtitle: '收藏的在线歌单',
+        subtitle: '',
         category: 'collected',
       },
       {
@@ -166,6 +192,13 @@ export default memo(() => {
         subtitle: '查看音乐排行榜',
         navId: 'nav_top',
       },
+      {
+        key: 'nav-local-music',
+        icon: 'music-list',
+        title: '本地音乐',
+        subtitle: '浏览本地音乐',
+        navId: 'nav_local_music',
+      },
     ],
     [categoryCounts, counts]
   )
@@ -177,6 +210,7 @@ export default memo(() => {
     } else if (card.category) {
       setView(card.category)
     } else if (card.navId) {
+      setNavTarget(card.navId)
       setNavActiveId(card.navId)
     }
   }, [])
@@ -197,6 +231,11 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
+      {uiLayout === 'v3' && (
+        <View style={styles.switcherWrap}>
+          <PlatformSwitcher active="mylist" />
+        </View>
+      )}
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={theme['c-primary']} size="large" />
@@ -234,6 +273,7 @@ export default memo(() => {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  switcherWrap: { paddingHorizontal: 12 },
   content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 60 },
   row: { justifyContent: 'space-between' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

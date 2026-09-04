@@ -12,7 +12,6 @@ import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
 import SettingCoverSpin from './settings/SettingCoverSpin'
 import SettingShowSource from './settings/SettingShowSource'
 import SettingShowQuality from './settings/SettingShowQuality'
-import SettingCoverCircular from './settings/SettingCoverCircular'
 import SettingCoverSize from './settings/SettingCoverSize'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
@@ -59,7 +58,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
           <SettingShowPlayerOnLyric />
           <SettingShowSource />
           <SettingShowQuality />
-          <SettingCoverCircular />
         </View>
       </ScrollView>
     </Popup>

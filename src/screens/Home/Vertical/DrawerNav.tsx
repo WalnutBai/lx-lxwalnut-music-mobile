@@ -260,6 +260,7 @@ const MenuItem = ({
   const activeId = useNavActiveId()
   const theme = useTheme()
   const fontColor = useSidebarFontColor()
+  const uiLayout = useSettingValue('list.uiLayout')
 
   const isActive =
     activeId === id ||
@@ -267,11 +268,17 @@ const MenuItem = ({
       ['nav_my_playlist', 'nav_tx_playlist', 'nav_kg_playlist'].includes(activeId)) ||
     (id === 'nav_onedrive' && activeId === 'nav_webdav')
 
+  const getMenuLabel = () => {
+    if (id === 'nav_my_playlist') return uiLayout === 'v3' ? '音乐库' : '在线歌单'
+    if (id === 'nav_onedrive') return '云盘'
+    return t(id)
+  }
+
   return isActive ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
       <View style={styles.iconContent}>{renderIcon(icon, 20, theme['c-primary-font-active'])}</View>
       <Text style={styles.text} color={theme['c-primary-font']}>
-        {id === 'nav_my_playlist' ? '在线歌单' : id === 'nav_onedrive' ? '云盘' : t(id)}
+        {getMenuLabel()}
       </Text>
     </View>
   ) : (
@@ -283,7 +290,7 @@ const MenuItem = ({
     >
       <View style={styles.iconContent}>{renderIcon(icon, 20, fontColor)}</View>
       <Text style={styles.text} color={fontColor}>
-        {id === 'nav_my_playlist' ? '在线歌单' : id === 'nav_onedrive' ? '云盘' : t(id)}
+        {getMenuLabel()}
       </Text>
     </TouchableOpacity>
   )
@@ -296,6 +303,7 @@ export default memo(() => {
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
   const isShowMyListSubMenu = useSettingValue('list.isShowMyListSubMenu')
+  const uiLayout = useSettingValue('list.uiLayout')
   const showExitBtn = useSettingValue('common.showExitBtn')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicPic = useBgPic()
@@ -368,14 +376,15 @@ export default memo(() => {
     )
   }
   const filteredNavMenus = useMemo(() => {
+    const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
     const allowedIds: Partial<Record<InitState['navActiveId'], true>> = {
       nav_search: true,
-      nav_love: true,
+      nav_love: uiLayout !== 'v3',
       nav_my_playlist: true,
       nav_xiaoai: true,
-      nav_local_music: true,
-      nav_songlist: true,
-      nav_top: true,
+      nav_local_music: !isV2OrV3,
+      nav_songlist: !isV2OrV3,
+      nav_top: !isV2OrV3,
       nav_onedrive: true,
       nav_setting: true,
     }
@@ -386,7 +395,7 @@ export default memo(() => {
         (menu): menu is (typeof NAV_MENUS)[number] =>
           menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
       )
-  }, [navStatus, navOrder])
+  }, [navStatus, navOrder, uiLayout])
 
   return (
     <View

@@ -340,14 +340,21 @@ const Main = () => {
   const [mylistDetailActive, setMylistDetailActive] = useState(false)
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
+  const uiLayout = useSettingValue('list.uiLayout')
 
   const visibleNavs = useMemo(() => {
+    const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
     return (navOrder || [])
-      .filter((id) => id !== 'nav_tx_playlist' && id !== 'nav_kg_playlist' && id !== 'nav_webdav')
+      .filter((id) => {
+        if (id === 'nav_tx_playlist' || id === 'nav_kg_playlist' || id === 'nav_webdav') return false
+        if (isV2OrV3 && (id === 'nav_top' || id === 'nav_local_music' || id === 'nav_songlist')) return false
+        if (uiLayout === 'v3' && id === 'nav_love') return false
+        return true
+      })
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
       .filter((menu): menu is (typeof NAV_MENUS)[number] => menu !== undefined)
       .filter((menu) => isMenuVisible(menu.id, navStatus))
-  }, [navStatus, navOrder])
+  }, [navStatus, navOrder, uiLayout])
 
   const { viewMap, indexMap } = useMemo(() => {
     const viewMap: Partial<Record<NAV_ID_Type, number>> = {}
@@ -360,11 +367,12 @@ const Main = () => {
     if (onlineIndex != null) {
       viewMap.nav_tx_playlist = onlineIndex
       viewMap.nav_kg_playlist = onlineIndex
+      if (uiLayout === 'v3') viewMap.nav_love = onlineIndex
     }
     const driveIndex = viewMap.nav_onedrive
     if (driveIndex != null) viewMap.nav_webdav = driveIndex
     return { viewMap, indexMap }
-  }, [visibleNavs])
+  }, [visibleNavs, uiLayout])
 
   const getInitialIndex = () => {
     let idx = viewMap[commonState.navActiveId]
