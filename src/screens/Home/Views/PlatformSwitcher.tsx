@@ -154,8 +154,10 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
         </View>
         {isMylist ? (
           <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
+        ) : profile?.avatar ? (
+          <Image url={profile.avatar} style={styles.avatar} />
         ) : (
-          <Image url={profile?.avatar} style={styles.avatar} />
+          <SvgIcon name={activeItem.icon} size={28} color={theme['c-primary']} />
         )}
       </TouchableOpacity>
 
