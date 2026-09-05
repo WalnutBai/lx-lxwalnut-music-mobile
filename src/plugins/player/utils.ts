@@ -291,6 +291,10 @@ export const updateOptions = async (
       Capability.Pause,
       Capability.SkipToNext,
     ],
+
+    // LRC toggle icon on Rewind slot
+    // @ts-expect-error - using native drawable resource name
+    rewindIcon: { uri: isLyricEnabled ? 'ic_lyric_on' : 'ic_lyric_off' },
   })
 }
 

@@ -104,3 +104,11 @@ lx-x.zip
 /android/build_debug*.log
 /android/hs_err_pid*.log
 /android/replay_pid*.log
+
+
+# Local generated bundles, test assets, and agent recovery files
+/.tmp*/
+/.tmp*.bundle
+/regression-check-assets/
+/.omp-backups/
+/NUL

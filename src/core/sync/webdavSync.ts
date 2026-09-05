@@ -23,11 +23,15 @@ let isSyncing = false
 let nextListsUploadExtraData: ListsSyncExtraData | null = null
 import {
   WEBDAV_BACKUP_FILES,
+  WEBDAV_BACKUP_FILE_ALIASES,
   createWebDAVBackupFiles,
+  getSelectedWebDAVBackupFileNames,
   mergeBackupPart,
-  parseJsonBackupPart,
-  parseZipBackupPart,
+  parseWebDAVJsonFile,
+  parseWebDAVZipFile,
 } from './webdavBackupFormat'
+import { restoreCompatiblePlayStats } from './playHistoryCompat'
+import { validateListBackup } from './listBackupCompat'
 
 interface ListsSyncFile {
   version?: string
@@ -159,42 +163,24 @@ async function uploadUserApis(path: string): Promise<number> {
   return timestamp
 }
 
-const legacyPlayHistoryToStats = (
-  history?: LX.Player.PlayHistoryItem[]
-): LX.Player.PlayStatsItem[] | undefined => {
-  if (!Array.isArray(history)) return undefined
-  return history.map((item) => {
-    const musicInfo = item.musicInfo
-    const album = 'meta' in musicInfo && musicInfo.meta ? (musicInfo.meta.albumName ?? '') : ''
-    const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
-    return {
-      id: item.id,
-      musicId: musicInfo.id,
-      source: musicInfo.source,
-      mode: musicInfo.source === 'local' ? 'local' : 'online',
-      playedAt: item.playedAt,
-      playTime: item.playTime,
-      maxTime: item.maxTime,
-      quality: null,
-      name: musicInfo.name,
-      singer: musicInfo.singer,
-      album,
-      fingerprint: `${normalize(musicInfo.name)}|${normalize(musicInfo.singer)}|${normalize(album)}`,
-      musicInfo,
-    }
-  })
+const legacyPlayHistoryToStats = (history: unknown): LX.Player.PlayStatsItem[] | undefined => {
+  const stats = restoreCompatiblePlayStats(undefined, history)
+  return stats.length ? stats : undefined
 }
 
-const normalizeRemoteListsData = (remoteData: ListsSyncFile | any): ListsSyncFile => ({
-  ...remoteData,
-  data: remoteData.data,
-  lastModified: remoteData.lastModified ?? 0,
-  playStats: Array.isArray(remoteData.playStats)
-    ? remoteData.playStats
-    : legacyPlayHistoryToStats(remoteData.playHistory),
-  playHistory: Array.isArray(remoteData.playHistory) ? remoteData.playHistory : undefined,
-  downloadTasks: Array.isArray(remoteData.downloadTasks) ? remoteData.downloadTasks : undefined,
-})
+const normalizeRemoteListsData = (value: unknown): ListsSyncFile => {
+  const remoteData = value && typeof value === 'object' ? (value as Partial<ListsSyncFile>) : {}
+  return {
+    lastModified:
+      typeof remoteData.lastModified === 'number' && Number.isFinite(remoteData.lastModified)
+        ? remoteData.lastModified
+        : 0,
+    data: validateListBackup(remoteData.data),
+    playStats: restoreCompatiblePlayStats(remoteData.playStats, remoteData.playHistory),
+    playHistory: Array.isArray(remoteData.playHistory) ? remoteData.playHistory : undefined,
+    downloadTasks: Array.isArray(remoteData.downloadTasks) ? remoteData.downloadTasks : undefined,
+  }
+}
 
 const mergePlayStats = (
   localStats: LX.Player.PlayStatsItem[],
@@ -384,20 +370,27 @@ export async function manualDownloadBackup() {
 
   try {
     const parts = []
-    const categories = Object.keys(selection) as Array<keyof LX.ConfigFile.BackupSelection>
-    for (const category of categories) {
-      if (!selection[category]) continue
-      const name = WEBDAV_BACKUP_FILES[category]
-      const path = getRemoteBackupPartPath(name)
-      const content =
-        category === 'themes' || category === 'images'
-          ? await webdav.downloadBinaryFile(path)
-          : await webdav.downloadFile(path)
+    for (const name of getSelectedWebDAVBackupFileNames(selection)) {
+      const candidates = [name, WEBDAV_BACKUP_FILE_ALIASES[name]].filter(
+        (candidate): candidate is string => !!candidate
+      )
+      let content: string | null = null
+      let resolvedName = name
+      for (const candidate of candidates) {
+        const isZip = candidate.endsWith('.zip')
+        content = isZip
+          ? await webdav.downloadBinaryFile(getRemoteBackupPartPath(candidate))
+          : await webdav.downloadFile(getRemoteBackupPartPath(candidate))
+        if (content) {
+          resolvedName = candidate
+          break
+        }
+      }
       if (!content) continue
       parts.push(
-        category === 'themes' || category === 'images'
-          ? parseZipBackupPart(content, category)
-          : parseJsonBackupPart(content, category)
+        resolvedName.endsWith('.zip')
+          ? parseWebDAVZipFile(resolvedName, content)
+          : parseWebDAVJsonFile(resolvedName, content)
       )
     }
 

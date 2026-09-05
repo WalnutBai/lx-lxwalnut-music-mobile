@@ -1,5 +1,13 @@
 import { memo, useState, useCallback, useMemo, useRef } from 'react'
-import { View, TouchableOpacity, TextInput, PanResponder } from 'react-native'
+import {
+  KeyboardAvoidingView,
+  Platform,
+  PanResponder,
+  ScrollView,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import { fromHsv, toHsv } from 'react-native-color-picker'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
@@ -29,7 +37,9 @@ const rgbToHex = (color: string): string => {
   const b = parseInt(rgbMatch[3]).toString(16).padStart(2, '0')
   const aMatch = color.match(/rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/)
   if (aMatch) {
-    const a = Math.round(parseFloat(aMatch[1]) * 255).toString(16).padStart(2, '0')
+    const a = Math.round(parseFloat(aMatch[1]) * 255)
+      .toString(16)
+      .padStart(2, '0')
     return `#${r}${g}${b}${a}`
   }
   return `#${r}${g}${b}`
@@ -64,12 +74,15 @@ const SquarePicker = ({
 
   const hueColor = fromHsv({ h: hsv.h, s: 1, v: 1 })
 
-  const getRegion = useCallback((y: number): 'sv' | 'hue' | null => {
-    if (y >= 0 && y <= areaWidth) return 'sv'
-    const hueTop = areaWidth + hueGap
-    if (y >= hueTop && y <= hueTop + barHeight) return 'hue'
-    return null
-  }, [areaWidth, hueGap, barHeight])
+  const getRegion = useCallback(
+    (y: number): 'sv' | 'hue' | null => {
+      if (y >= 0 && y <= areaWidth) return 'sv'
+      const hueTop = areaWidth + hueGap
+      if (y >= hueTop && y <= hueTop + barHeight) return 'hue'
+      return null
+    },
+    [areaWidth, hueGap, barHeight]
+  )
 
   // 手指越界容差（dp）：允许略微滑出区域边界仍可拖到边缘值（v=0 / hue=360），
   // 超出容差说明手指已离开该区域或滑出屏幕，直接丢弃该次事件，指示点定格不乱跳
@@ -79,53 +92,84 @@ const SquarePicker = ({
   // Android 上手指出界后事件目标会被系统切换成更大的父视图，locationX/Y 会变成相对父级
   // 的坐标（突然偏移上百 px），导致指示点狂跳。因此按下时记录起点相对坐标 + 屏幕坐标，
   // 移动时用「起点相对坐标 + 屏幕位移」反推容器内位置（moveX/pageX 是屏幕坐标，与事件目标无关）。
-  const applyCoord = useCallback((rx: number, ry: number, region: 'sv' | 'hue') => {
-    // 坐标异常（滑出屏幕后可能爆出 NaN / 巨大值）直接忽略
-    if (!Number.isFinite(rx) || !Number.isFinite(ry)) return
-    // 横向滑出容器（左右出屏幕）→ 丢弃，指示点停在原地
-    if (rx < 0 || rx > areaWidth) return
-    if (region === 'sv') {
-      // 纵向只允许在方形区域内（带容差），滑到下方色条/外面则停止更新
-      if (ry < -TOUCH_TOLERANCE || ry > areaWidth + TOUCH_TOLERANCE) return
-      const s = clamp(rx / areaWidth)
-      const v = clamp(1 - ry / areaWidth)
-      onSVChange(s, v)
-    } else {
-      // 色条区域（带容差），滑出去则停止更新
-      const hueTop = areaWidth + hueGap
-      if (ry < hueTop - TOUCH_TOLERANCE || ry > hueTop + barHeight + TOUCH_TOLERANCE) return
-      // 注意：hue 为 0~360 的角度值，rx/areaWidth 是 0~1 占比，必须乘 360
-      const h = clamp((rx / areaWidth) * 360, 0, 360)
-      onHueChange(h)
-    }
-  }, [areaWidth, hueGap, barHeight, onSVChange, onHueChange])
+  const applyCoord = useCallback(
+    (rx: number, ry: number, region: 'sv' | 'hue') => {
+      // 坐标异常（滑出屏幕后可能爆出 NaN / 巨大值）直接忽略
+      if (!Number.isFinite(rx) || !Number.isFinite(ry)) return
+      // 横向滑出容器（左右出屏幕）→ 丢弃，指示点停在原地
+      if (rx < 0 || rx > areaWidth) return
+      if (region === 'sv') {
+        // 纵向只允许在方形区域内（带容差），滑到下方色条/外面则停止更新
+        if (ry < -TOUCH_TOLERANCE || ry > areaWidth + TOUCH_TOLERANCE) return
+        const s = clamp(rx / areaWidth)
+        const v = clamp(1 - ry / areaWidth)
+        onSVChange(s, v)
+      } else {
+        // 色条区域（带容差），滑出去则停止更新
+        const hueTop = areaWidth + hueGap
+        if (ry < hueTop - TOUCH_TOLERANCE || ry > hueTop + barHeight + TOUCH_TOLERANCE) return
+        // 注意：hue 为 0~360 的角度值，rx/areaWidth 是 0~1 占比，必须乘 360
+        const h = clamp((rx / areaWidth) * 360, 0, 360)
+        onHueChange(h)
+      }
+    },
+    [areaWidth, hueGap, barHeight, onSVChange, onHueChange]
+  )
 
   // 按下时的起点信息：容器内相对坐标 + 当时的屏幕坐标
-  const startRef = useRef<{ rx: number; ry: number; pageX: number; pageY: number; region: 'sv' | 'hue' | null }>({
-    rx: 0, ry: 0, pageX: 0, pageY: 0, region: null,
+  const startRef = useRef<{
+    rx: number
+    ry: number
+    pageX: number
+    pageY: number
+    region: 'sv' | 'hue' | null
+  }>({
+    rx: 0,
+    ry: 0,
+    pageX: 0,
+    pageY: 0,
+    region: null,
   })
 
   // PanResponder 锁死触摸目标：无论手指滑到哪里，事件都持续回传本容器，
   // 从机制上杜绝「出界后目标切换成父视图」导致的坐标乱跳。
-  const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (evt) => {
-      const { locationX, locationY } = evt.nativeEvent
-      const region = getRegion(locationY)
-      if (!region) return
-      startRef.current = { rx: locationX, ry: locationY, pageX: evt.nativeEvent.pageX, pageY: evt.nativeEvent.pageY, region }
-      applyCoord(locationX, locationY, region)
-    },
-    onPanResponderMove: (_evt, gestureState) => {
-      const s = startRef.current
-      if (!s.region) return
-      applyCoord(s.rx + (gestureState.moveX - s.pageX), s.ry + (gestureState.moveY - s.pageY), s.region)
-    },
-    onPanResponderRelease: () => { startRef.current.region = null },
-    onPanResponderTerminate: () => { startRef.current.region = null },
-  }), [getRegion, applyCoord])
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (evt) => {
+          const { locationX, locationY } = evt.nativeEvent
+          const region = getRegion(locationY)
+          if (!region) return
+          startRef.current = {
+            rx: locationX,
+            ry: locationY,
+            pageX: evt.nativeEvent.pageX,
+            pageY: evt.nativeEvent.pageY,
+            region,
+          }
+          applyCoord(locationX, locationY, region)
+        },
+        onPanResponderMove: (_evt, gestureState) => {
+          const s = startRef.current
+          if (!s.region) return
+          applyCoord(
+            s.rx + (gestureState.moveX - s.pageX),
+            s.ry + (gestureState.moveY - s.pageY),
+            s.region
+          )
+        },
+        onPanResponderRelease: () => {
+          startRef.current.region = null
+        },
+        onPanResponderTerminate: () => {
+          startRef.current.region = null
+        },
+      }),
+    [getRegion, applyCoord]
+  )
 
   const indicatorSize = scaleSizeW(16)
   const svLeft = hsv.s * areaWidth - indicatorSize / 2
@@ -184,7 +228,13 @@ const SquarePicker = ({
       {/* 横向色相条 */}
       <View
         pointerEvents="none"
-        style={{ width: areaWidth, height: barHeight, marginTop: hueGap, borderRadius: 4, overflow: 'hidden' }}
+        style={{
+          width: areaWidth,
+          height: barHeight,
+          marginTop: hueGap,
+          borderRadius: 4,
+          overflow: 'hidden',
+        }}
       >
         <Svg width={areaWidth} height={barHeight} style={{ position: 'absolute' }}>
           <Defs>
@@ -222,124 +272,142 @@ const SquarePicker = ({
   )
 }
 
-const ColorPickerModal = memo(({ componentId, initialColor, defaultColor, title, onConfirm, onCancel }: ColorPickerModalProps) => {
-  const t = useI18n()
-  const hexInitialColor = rgbToHex(initialColor || '#ffffff')
-  const hexDefaultColor = rgbToHex(defaultColor || '#ffffff')
-  const [hsv, setHsv] = useState(() => toHsv(hexInitialColor))
-  const [color, setColor] = useState(hexInitialColor)
-  const [areaWidth, setAreaWidth] = useState(0)
+const ColorPickerModal = memo(
+  ({
+    componentId,
+    initialColor,
+    defaultColor,
+    title,
+    onConfirm,
+    onCancel,
+  }: ColorPickerModalProps) => {
+    const t = useI18n()
+    const hexInitialColor = rgbToHex(initialColor || '#ffffff')
+    const hexDefaultColor = rgbToHex(defaultColor || '#ffffff')
+    const [hsv, setHsv] = useState(() => toHsv(hexInitialColor))
+    const [color, setColor] = useState(hexInitialColor)
+    const [areaWidth, setAreaWidth] = useState(0)
 
-  const handleClose = useCallback(() => {
-    void Navigation.dismissOverlay(componentId)
-  }, [componentId])
+    const handleClose = useCallback(() => {
+      void Navigation.dismissOverlay(componentId)
+    }, [componentId])
 
-  const handleConfirm = useCallback(() => {
-    onConfirm?.(color)
-    handleClose()
-  }, [color, onConfirm, handleClose])
+    const handleConfirm = useCallback(() => {
+      onConfirm?.(color)
+      handleClose()
+    }, [color, onConfirm, handleClose])
 
-  const handleCancel = useCallback(() => {
-    onCancel?.()
-    handleClose()
-  }, [onCancel, handleClose])
+    const handleCancel = useCallback(() => {
+      onCancel?.()
+      handleClose()
+    }, [onCancel, handleClose])
 
-  const handleReset = useCallback(() => {
-    setColor(hexDefaultColor)
-    setHsv(toHsv(hexDefaultColor))
-  }, [hexDefaultColor])
+    const handleReset = useCallback(() => {
+      setColor(hexDefaultColor)
+      setHsv(toHsv(hexDefaultColor))
+    }, [hexDefaultColor])
 
-  useBackHandler(() => {
-    handleCancel()
-    return true
-  })
-
-  const handleSVChange = useCallback((s: number, v: number) => {
-    setHsv((prev) => {
-      const next = { ...prev, s, v }
-      setColor(fromHsv(next))
-      return next
+    useBackHandler(() => {
+      handleCancel()
+      return true
     })
-  }, [])
 
-  const handleHueChange = useCallback((h: number) => {
-    setHsv((prev) => {
-      const next = { ...prev, h }
-      setColor(fromHsv(next))
-      return next
-    })
-  }, [])
+    const handleSVChange = useCallback((s: number, v: number) => {
+      setHsv((prev) => {
+        const next = { ...prev, s, v }
+        setColor(fromHsv(next))
+        return next
+      })
+    }, [])
 
-  const handleHexInput = useCallback((text: string) => {
-    const trimmed = text.trim()
-    if (/^#[0-9a-fA-F]{6}$/.test(trimmed) || /^#[0-9a-fA-F]{8}$/.test(trimmed)) {
-      setColor(trimmed)
-      setHsv(toHsv(trimmed))
-    } else {
-      setColor(text)
-    }
-  }, [])
+    const handleHueChange = useCallback((h: number) => {
+      setHsv((prev) => {
+        const next = { ...prev, h }
+        setColor(fromHsv(next))
+        return next
+      })
+    }, [])
 
-  return (
-    <View style={styles.overlay}>
-      <View style={styles.modalView}>
-        <View style={styles.modalHeader} />
-        <View style={styles.container}>
-          <Text style={[styles.title, { color: '#212121' }]}>{title}</Text>
+    const handleHexInput = useCallback((text: string) => {
+      const trimmed = text.trim()
+      if (/^#[0-9a-fA-F]{6}$/.test(trimmed) || /^#[0-9a-fA-F]{8}$/.test(trimmed)) {
+        setColor(trimmed)
+        setHsv(toHsv(trimmed))
+      } else {
+        setColor(text)
+      }
+    }, [])
 
-          <View
-            style={styles.pickerContainer}
-            onLayout={(e) => {
-              const w = e.nativeEvent.layout.width
-              setAreaWidth((prev) => (prev === w ? prev : w))
-            }}
+    return (
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={scaleSizeH(12)}
+      >
+        <View style={styles.modalView}>
+          <View style={styles.modalHeader} />
+          <ScrollView
+            style={styles.container}
+            contentContainerStyle={styles.containerContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            <SquarePicker
-              areaWidth={areaWidth}
-              hsv={hsv}
-              onSVChange={handleSVChange}
-              onHueChange={handleHueChange}
-            />
-          </View>
+            <Text style={[styles.title, { color: '#212121' }]}>{title}</Text>
 
-          <View style={[styles.hexRow, { borderBottomColor: '#e0e0e0' }]}>
-            <View style={[styles.previewColor, { backgroundColor: color }]} />
-            <TextInput
-              style={[styles.hexInput, { color: '#212121', backgroundColor: '#f5f5f5' }]}
-              value={color}
-              onChangeText={handleHexInput}
-              placeholder="#RRGGBB"
-              placeholderTextColor="#999999"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
+            <View
+              style={styles.pickerContainer}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width
+                setAreaWidth((prev) => (prev === w ? prev : w))
+              }}
+            >
+              <SquarePicker
+                areaWidth={areaWidth}
+                hsv={hsv}
+                onSVChange={handleSVChange}
+                onHueChange={handleHueChange}
+              />
+            </View>
 
-          <View style={styles.btnRow}>
-            <TouchableOpacity
-              style={[styles.btn, { backgroundColor: '#f5f5f5' }]}
-              onPress={handleReset}
-            >
-              <Text color="#212121">{t('btn_reset')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.btn, { backgroundColor: '#f5f5f5' }]}
-              onPress={handleCancel}
-            >
-              <Text color="#212121">{t('btn_cancel')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.btn, { backgroundColor: '#4daf7c' }]}
-              onPress={handleConfirm}
-            >
-              <Text color="#fff">{t('btn_confirm')}</Text>
-            </TouchableOpacity>
-          </View>
+            <View style={[styles.hexRow, { borderBottomColor: '#e0e0e0' }]}>
+              <View style={[styles.previewColor, { backgroundColor: color }]} />
+              <TextInput
+                style={[styles.hexInput, { color: '#212121', backgroundColor: '#f5f5f5' }]}
+                value={color}
+                onChangeText={handleHexInput}
+                placeholder="#RRGGBB"
+                placeholderTextColor="#999999"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+
+            <View style={styles.btnRow}>
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: '#f5f5f5' }]}
+                onPress={handleReset}
+              >
+                <Text color="#212121">{t('btn_reset')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: '#f5f5f5' }]}
+                onPress={handleCancel}
+              >
+                <Text color="#212121">{t('btn_cancel')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: '#4daf7c' }]}
+                onPress={handleConfirm}
+              >
+                <Text color="#fff">{t('btn_confirm')}</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
         </View>
-      </View>
-    </View>
-  )
-})
+      </KeyboardAvoidingView>
+    )
+  }
+)
 
 const styles = createStyle({
   overlay: {
@@ -363,7 +431,12 @@ const styles = createStyle({
     borderTopRightRadius: 4,
   },
   container: {
-    margin: scaleSizeW(15),
+    flexGrow: 0,
+    flexShrink: 1,
+    marginHorizontal: scaleSizeW(15),
+  },
+  containerContent: {
+    paddingVertical: scaleSizeH(15),
   },
   title: {
     fontSize: scaleSizeW(16),

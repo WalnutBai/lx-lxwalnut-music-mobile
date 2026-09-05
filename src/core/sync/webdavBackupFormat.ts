@@ -1,105 +1,52 @@
 import { base64ToUint8, createZip, parseZip, uint8ToBase64 } from '@/theme/themes/zipUtils'
 
 export const WEBDAV_BACKUP_FILES = {
-  lists: 'lists.json',
+  playlists: 'playlists.json',
+  settings: 'settings.json',
+  userApis: 'user_apis.json',
   playStats: 'play-stats.json',
   downloadTasks: 'download-tasks.json',
-  settings: 'settings.json',
   themes: 'themes.zip',
   images: 'images.zip',
-  cookies: 'cookies.json',
-  webAccounts: 'web-accounts.json',
+  accounts: 'accounts.json',
 } as const
 
-type BackupCategory = keyof typeof WEBDAV_BACKUP_FILES
-type BackupData = LX.ConfigFile.AllDataV3['data']
+export const WEBDAV_BACKUP_FILE_ALIASES: Partial<Record<string, string>> = {
+  [WEBDAV_BACKUP_FILES.playlists]: 'lists.json',
+  [WEBDAV_BACKUP_FILES.accounts]: 'web-accounts.json',
+}
 
-export interface BackupPart {
-  type: 'webdav_backup_part_v1'
-  category: BackupCategory
+type BackupData = LX.ConfigFile.AllDataV3['data']
+export type BackupPart = {
   lastModified: number
   data: BackupData
 }
-
 export interface BackupFile {
-  category: BackupCategory
   name: string
   content: string | Uint8Array
   binary: boolean
 }
 
-const createPart = (
-  category: BackupCategory,
-  lastModified: number,
-  data: BackupData
-): BackupPart => ({
-  type: 'webdav_backup_part_v1',
-  category,
-  lastModified,
-  data,
-})
+const legacyJson = (lastModified: number, data: unknown) =>
+  JSON.stringify({ version: '2', lastModified, data })
 
-const createJsonPart = (
-  category: Exclude<BackupCategory, 'themes' | 'images'>,
-  lastModified: number,
-  data: BackupData
-): string => {
-  let partData: BackupData = {}
-  switch (category) {
-    case 'lists':
-      partData = { lists: data.lists }
-      break
-    case 'playStats':
-      partData = { playHistory: data.playHistory, playStats: data.playStats }
-      break
-    case 'downloadTasks':
-      partData = { downloadTasks: data.downloadTasks }
-      break
-    case 'settings':
-      partData = {
-        settings: data.settings,
-        userApis: data.userApis,
-        appStorage: data.appStorage,
-        recognitionSource: data.recognitionSource,
-        privateStorageRoot: data.privateStorageRoot,
-      }
-      break
-    case 'cookies':
-      partData = { cookies: data.cookies }
-      break
-    case 'webAccounts':
-      partData = { webAccounts: data.webAccounts }
-      break
-  }
-  return JSON.stringify(createPart(category, lastModified, partData))
-}
+const partJson = (lastModified: number, data: BackupData) =>
+  JSON.stringify({ version: '3', lastModified, data })
 
 const createThemesZip = (data: BackupData, lastModified: number): Uint8Array => {
   const files: Array<{ name: string; data: string | Uint8Array }> = [
-    {
-      name: 'themes.json',
-      data: JSON.stringify(
-        createPart('themes', lastModified, {
-          themesData: data.themesData,
-          privateStorageRoot: data.privateStorageRoot,
-        })
-      ),
-    },
+    { name: 'themes.json', data: partJson(lastModified, { themesData: data.themesData }) },
   ]
   for (const file of data.privateFiles ?? []) {
-    if (file.path.startsWith('fonts/')) {
+    if (file.path.startsWith('fonts/'))
       files.push({ name: file.path, data: base64ToUint8(file.data) })
-    }
   }
   return base64ToUint8(createZip(files))
 }
 
 const createImagesZip = (data: BackupData, lastModified: number): Uint8Array => {
   const files: Array<{ name: string; data: string | Uint8Array }> = [
-    {
-      name: 'manifest.json',
-      data: JSON.stringify(createPart('images', lastModified, {})),
-    },
+    { name: 'manifest.json', data: partJson(lastModified, {}) },
   ]
   for (const file of data.privateFiles ?? []) {
     if (file.path.startsWith('theme_images/') || file.path.startsWith('backgrounds/')) {
@@ -115,26 +62,50 @@ export const createWebDAVBackupFiles = (
   lastModified: number
 ): BackupFile[] => {
   const files: BackupFile[] = []
-  const jsonCategories = [
-    'lists',
-    'playStats',
-    'downloadTasks',
-    'settings',
-    'cookies',
-    'webAccounts',
-  ] as const
-  for (const category of jsonCategories) {
-    if (!selection[category]) continue
+  if (selection.lists) {
     files.push({
-      category,
-      name: WEBDAV_BACKUP_FILES[category],
-      content: createJsonPart(category, lastModified, data),
+      name: WEBDAV_BACKUP_FILES.playlists,
+      content: JSON.stringify({
+        version: '2',
+        lastModified,
+        data: data.lists,
+        playHistory: selection.playStats ? data.playHistory : undefined,
+        playStats: selection.playStats ? data.playStats : undefined,
+        downloadTasks: selection.downloadTasks ? data.downloadTasks : undefined,
+      }),
+      binary: false,
+    })
+  }
+  if (selection.settings) {
+    files.push(
+      {
+        name: WEBDAV_BACKUP_FILES.settings,
+        content: legacyJson(lastModified, data.settings),
+        binary: false,
+      },
+      {
+        name: WEBDAV_BACKUP_FILES.userApis,
+        content: legacyJson(lastModified, data.userApis),
+        binary: false,
+      }
+    )
+  }
+  if (selection.playStats) {
+    files.push({
+      name: WEBDAV_BACKUP_FILES.playStats,
+      content: partJson(lastModified, { playHistory: data.playHistory, playStats: data.playStats }),
+      binary: false,
+    })
+  }
+  if (selection.downloadTasks) {
+    files.push({
+      name: WEBDAV_BACKUP_FILES.downloadTasks,
+      content: partJson(lastModified, { downloadTasks: data.downloadTasks }),
       binary: false,
     })
   }
   if (selection.themes) {
     files.push({
-      category: 'themes',
       name: WEBDAV_BACKUP_FILES.themes,
       content: createThemesZip(data, lastModified),
       binary: true,
@@ -142,48 +113,102 @@ export const createWebDAVBackupFiles = (
   }
   if (selection.images) {
     files.push({
-      category: 'images',
       name: WEBDAV_BACKUP_FILES.images,
       content: createImagesZip(data, lastModified),
       binary: true,
     })
   }
+  if (selection.cookies || selection.webAccounts) {
+    files.push({
+      name: WEBDAV_BACKUP_FILES.accounts,
+      content: partJson(lastModified, {
+        cookies: selection.cookies ? data.cookies : undefined,
+        webAccounts: selection.webAccounts ? data.webAccounts : undefined,
+      }),
+      binary: false,
+    })
+  }
   return files
 }
 
-const isBackupPart = (value: unknown): value is BackupPart => {
-  if (!value || typeof value !== 'object') return false
-  return (
-    'type' in value &&
-    value.type === 'webdav_backup_part_v1' &&
-    'category' in value &&
-    typeof value.category === 'string' &&
-    value.category in WEBDAV_BACKUP_FILES &&
-    'lastModified' in value &&
-    typeof value.lastModified === 'number' &&
-    'data' in value &&
-    !!value.data &&
-    typeof value.data === 'object'
-  )
-}
-
-export const parseJsonBackupPart = (content: string, category: BackupCategory): BackupPart => {
-  const value: unknown = JSON.parse(content)
-  if (!isBackupPart(value) || value.category !== category) {
-    throw new Error(`${WEBDAV_BACKUP_FILES[category]} 格式无效`)
+export const getSelectedWebDAVBackupFileNames = (
+  selection: LX.ConfigFile.BackupSelection
+): string[] => {
+  const names: string[] = []
+  if (selection.lists) names.push(WEBDAV_BACKUP_FILES.playlists)
+  if (selection.settings) {
+    names.push(WEBDAV_BACKUP_FILES.settings, WEBDAV_BACKUP_FILES.userApis)
   }
-  return value
+  if (selection.playStats) names.push(WEBDAV_BACKUP_FILES.playStats)
+  if (selection.downloadTasks) names.push(WEBDAV_BACKUP_FILES.downloadTasks)
+  if (selection.themes) names.push(WEBDAV_BACKUP_FILES.themes)
+  if (selection.images) names.push(WEBDAV_BACKUP_FILES.images)
+  if (selection.cookies || selection.webAccounts) names.push(WEBDAV_BACKUP_FILES.accounts)
+  return names
 }
 
-export const parseZipBackupPart = (
-  contentBase64: string,
-  category: 'themes' | 'images'
-): BackupPart => {
+const parseEnvelope = (content: string): { lastModified: number; data: unknown } => {
+  const value: unknown = JSON.parse(content)
+  if (!value || typeof value !== 'object' || !('data' in value)) throw new Error('备份文件格式无效')
+  const lastModified =
+    'lastModified' in value && typeof value.lastModified === 'number' ? value.lastModified : 0
+  return { lastModified, data: value.data }
+}
+
+export const parseWebDAVJsonFile = (name: string, content: string): BackupPart => {
+  const envelope = parseEnvelope(content)
+  const legacyName = Object.entries(WEBDAV_BACKUP_FILE_ALIASES).find(
+    ([, alias]) => alias === name
+  )?.[0]
+  const canonicalName = legacyName ?? name
+  switch (canonicalName) {
+    case WEBDAV_BACKUP_FILES.playlists: {
+      const value = JSON.parse(content) as Record<string, unknown>
+      const wrapped =
+        envelope.data && typeof envelope.data === 'object' && 'lists' in envelope.data
+          ? (envelope.data as BackupData)
+          : null
+      return {
+        lastModified: envelope.lastModified,
+        data: wrapped ?? {
+          lists: envelope.data as LX.List.ListDataFull,
+          playHistory: Array.isArray(value.playHistory)
+            ? (value.playHistory as LX.Player.PlayHistoryItem[])
+            : undefined,
+          playStats: Array.isArray(value.playStats)
+            ? (value.playStats as LX.Player.PlayStatsItem[])
+            : undefined,
+          downloadTasks: Array.isArray(value.downloadTasks)
+            ? (value.downloadTasks as LX.Download.DownloadTask[])
+            : undefined,
+        },
+      }
+    }
+    case WEBDAV_BACKUP_FILES.settings:
+      return {
+        lastModified: envelope.lastModified,
+        data:
+          envelope.data && typeof envelope.data === 'object' && 'settings' in envelope.data
+            ? (envelope.data as BackupData)
+            : { settings: envelope.data as Partial<LX.AppSetting> },
+      }
+    case WEBDAV_BACKUP_FILES.userApis:
+      return {
+        lastModified: envelope.lastModified,
+        data: { userApis: envelope.data as NonNullable<BackupData['userApis']> },
+      }
+    default:
+      if (!envelope.data || typeof envelope.data !== 'object') throw new Error(`${name} 格式无效`)
+      return { lastModified: envelope.lastModified, data: envelope.data as BackupData }
+  }
+}
+
+export const parseWebDAVZipFile = (name: string, contentBase64: string): BackupPart => {
   const files = parseZip(contentBase64)
-  const metadataName = category === 'themes' ? 'themes.json' : 'manifest.json'
+  const metadataName = name === WEBDAV_BACKUP_FILES.themes ? 'themes.json' : 'manifest.json'
   const metadata = files.find((file) => file.name === metadataName)
-  if (!metadata) throw new Error(`${WEBDAV_BACKUP_FILES[category]} 缺少 ${metadataName}`)
-  const part = parseJsonBackupPart(metadata.dataStr, category)
+  if (!metadata) throw new Error(`${name} 缺少 ${metadataName}`)
+  const part = parseWebDAVJsonFile(name, metadata.dataStr)
   part.data.privateFiles = files
     .filter((file) => file.name !== metadataName)
     .map((file) => ({ path: file.name, data: uint8ToBase64(file.data) }))
@@ -193,4 +218,5 @@ export const parseZipBackupPart = (
 export const mergeBackupPart = (target: BackupData, part: BackupPart): BackupData => ({
   ...target,
   ...part.data,
+  privateFiles: [...(target.privateFiles ?? []), ...(part.data.privateFiles ?? [])],
 })

@@ -23,6 +23,8 @@ import {
   writeFile,
 } from '@/utils/fs'
 import musicRecognition from '@/utils/nativeModules/musicRecognition'
+import { restoreCompatiblePlayStats } from './playHistoryCompat'
+import { restoreListBackupSafely } from './listBackupCompat'
 
 const BACKUP_COOKIE_KEYS: Array<keyof LX.AppSetting> = [
   'common.wy_cookie',
@@ -144,6 +146,20 @@ const restorePrivateFiles = async (files: LX.ConfigFile.BackupPrivateFile[]) => 
   }
 }
 
+const getCurrentListData = async (): Promise<LX.List.ListDataFull> => {
+  const defaultList = await getListMusics(listState.defaultList.id)
+  const loveList = await getListMusics(listState.loveList.id)
+  const tempList = await getListMusics(LIST_IDS.TEMP)
+  const userList = []
+  for await (const list of listState.userList) {
+    userList.push({ ...list, list: await getListMusics(list.id) })
+  }
+  return { defaultList, loveList, userList, tempList }
+}
+
+const restoreListsSafely = (value: unknown) =>
+  restoreListBackupSafely(value, getCurrentListData, overwriteListFull)
+
 export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelection) => {
   const actualSelection = selection ?? {
     lists: true,
@@ -156,16 +172,7 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     webAccounts: false,
   }
   const data: LX.ConfigFile.AllDataV3['data'] = { selection: actualSelection }
-  if (actualSelection.lists) {
-    const defaultList = await getListMusics(listState.defaultList.id)
-    const loveList = await getListMusics(listState.loveList.id)
-    const tempList = await getListMusics(LIST_IDS.TEMP)
-    const userList = []
-    for await (const list of listState.userList) {
-      userList.push({ ...list, list: await getListMusics(list.id) })
-    }
-    data.lists = { defaultList, loveList, userList, tempList }
-  }
+  if (actualSelection.lists) data.lists = await getCurrentListData()
   if (actualSelection.playStats) {
     data.playHistory = await getPlayHistory()
     await loadPlayStats()
@@ -214,14 +221,24 @@ export const restoreBackupData = async (
   data: LX.ConfigFile.AllDataV3['data'],
   selection: LX.ConfigFile.BackupSelection
 ) => {
-  if (selection.lists && data.lists) await overwriteListFull(data.lists)
+  if (selection.lists) {
+    if (!data.lists) throw new Error('备份中缺少歌单数据，已拒绝覆盖本地歌单')
+    await restoreListsSafely(data.lists)
+  }
 
   if (selection.playStats) {
     if (Array.isArray(data.playHistory)) {
       await savePlayHistory(data.playHistory)
       global.app_event.playHistoryUpdated()
     }
-    if (Array.isArray(data.playStats)) await replacePlayStats(data.playStats)
+    const compatibleStats = restoreCompatiblePlayStats(data.playStats, data.playHistory)
+    if (
+      compatibleStats.length ||
+      Array.isArray(data.playStats) ||
+      Array.isArray(data.playHistory)
+    ) {
+      await replacePlayStats(compatibleStats)
+    }
   }
 
   if (selection.downloadTasks && Array.isArray(data.downloadTasks)) {
