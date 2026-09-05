@@ -243,13 +243,10 @@ export default memo(
 
 const styles = createStyle({
   listItem: {
-    // width: '50%',
     flexDirection: 'row',
     flexWrap: 'nowrap',
-    // paddingLeft: 10,
     paddingRight: 2,
     alignItems: 'center',
-    // borderBottomWidth: BorderWidths.normal,
   },
   listItemLeft: {
     flex: 1,
@@ -280,46 +277,22 @@ const styles = createStyle({
   itemInfo: {
     flexGrow: 1,
     flexShrink: 1,
-    // paddingTop: 10,
-    // paddingBottom: 10,
     paddingRight: 2,
   },
-  // listItemTitle: {
-  //   flexGrow: 0,
-  //   flexShrink: 1,
-  // },
   listItemSingle: {
     paddingTop: 3,
     flexDirection: 'row',
-    // alignItems: 'flex-end',
   },
   listItemSingleText: {
-    // backgroundColor: 'rgba(0,0,0,0.2)',
     flexGrow: 0,
     flexShrink: 1,
     fontWeight: '300',
-    // fontSize: 15,
-  },
-  // listItemBadge: {
-  //   // fontSize: 10,
-  //   paddingLeft: 5,
-  //   paddingTop: 2,
-  //   alignSelf: 'flex-start',
-  // },
-  listItemRight: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    justifyContent: 'center',
   },
 
   moreButton: {
     height: '80%',
     paddingLeft: 10,
     paddingRight: 16,
-    // paddingTop: 10,
-    // paddingBottom: 10,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
     justifyContent: 'center',
   },
   likeButton: {

@@ -398,7 +398,7 @@
   "setting_basic_source_test_faq_reason2": "2. 目标歌曲版权库未开放对应高音质资源权限，不支持该档位音频分发。",
   "setting_basic_source_test_faq_reason3": "3. 音源接口BUG：部分音源存在资源档位错配Bug，典型表现为请求master臻品母带返回atmos杜比全景声资源，请求atmos档位却下发flac无损音频，规格标识与实际音频文件不匹配。",
   "setting_basic_source_test_faq_reason4": "4. 时效问题：今日上午、当前其他设备均可正常获取 master 母带资源，仅当前使用设备、在当前时段无法拉取高音质音频；该场景成因多为音频播放临时 URL 失效、临时鉴权权限受限导致测试失败",
-  "setting_basic_source_test_faq_solution": "解决方式：进入软件设置 - 其他设置页面，清除本地缓存后重新执行音质测试。",
+  "setting_basic_source_test_faq_solution": "解决方式：进入软件设置 - 数据管理 - 其他设置，清除本地缓存后重新执行音质测试。",
   "setting_basic_wy_cookie": "网易云音乐 Cookie",
   "setting_basic_wy_cookie_placeholder": "在此处粘贴你的 Cookie",
   "setting_basic_tx_cookie": "QQ音乐 Cookie",
@@ -1110,6 +1110,9 @@
   "setting_list_ui_layout_v1": "样式一",
   "setting_list_ui_layout_v2": "样式二",
   "setting_list_ui_layout_v3": "样式三",
+  "setting_list_ui_layout_v1_desc": "原本样式",
+  "setting_list_ui_layout_v2_desc": "将歌单、排行榜和本地音乐集中到“我的列表”卡片页。",
+  "setting_list_ui_layout_v3_desc": "在样式二基础上，将我的列表与网易、QQ、酷狗整合为“音乐库”。",
   "setting_list_nav_layout": "导航与布局",
   "nav_music_library": "音乐库"
 }

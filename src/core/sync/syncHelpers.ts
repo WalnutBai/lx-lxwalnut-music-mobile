@@ -231,7 +231,13 @@ export const restoreBackupData = async (
     global.app_event.download_list_changed()
   }
 
-  if (data.privateFiles?.length) await restorePrivateFiles(data.privateFiles)
+  const selectedPrivateFiles = data.privateFiles?.filter(
+    (file) =>
+      (selection.themes && file.path.startsWith('fonts/')) ||
+      (selection.images &&
+        (file.path.startsWith('theme_images/') || file.path.startsWith('backgrounds/')))
+  )
+  if (selectedPrivateFiles?.length) await restorePrivateFiles(selectedPrivateFiles)
 
   if (selection.settings) {
     if (data.appStorage) {

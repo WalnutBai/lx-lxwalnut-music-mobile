@@ -12,9 +12,11 @@ import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import PlatformSwitcher from '../PlatformSwitcher'
 import MusicList from './MusicList'
 import CategoryList from './CategoryList'
+import SongList from '../SongList'
+import Leaderboard from '../Leaderboard'
+import LocalMusic from '../LocalMusic'
 import { LIST_IDS } from '@/config/constant'
 import { getListMusics, setActiveList } from '@/core/list'
-import { setNavActiveId } from '@/core/common'
 import { useMyList } from '@/store/list/hook'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
@@ -36,6 +38,7 @@ type CardInfo = {
   category?: MyListCategory
   navId?: 'nav_songlist' | 'nav_top' | 'nav_local_music'
 }
+type NavTarget = NonNullable<CardInfo['navId']>
 
 export default memo(() => {
   const theme = useTheme()
@@ -43,15 +46,12 @@ export default memo(() => {
   const uiLayout = useSettingValue('list.uiLayout')
   const [view, setView] = useState<ViewMode>('home')
   const viewRef = useRef<ViewMode>('home')
-  const [navTarget, setNavTarget] = useState<'nav_songlist' | 'nav_top' | null>(null)
-  const navTargetRef = useRef(navTarget)
-  navTargetRef.current = navTarget
+  const [navTarget, setNavTarget] = useState<NavTarget | null>(null)
 
   useEffect(() => {
     viewRef.current = view
     if (navTarget) {
       setMylistBackHandler(() => {
-        setNavActiveId('nav_love')
         setNavTarget(null)
       })
     } else {
@@ -59,19 +59,6 @@ export default memo(() => {
     }
     return () => setMylistBackHandler(null)
   }, [view, navTarget])
-
-  useEffect(() => {
-    if (!navTarget) return
-    const handleNavChange = (id: string) => {
-      if (id === 'nav_love' && navTargetRef.current) {
-        setNavTarget(null)
-      }
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavChange)
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavChange)
-    }
-  }, [navTarget])
 
   useEffect(() => {
     const handleJumpPosition = () => {
@@ -211,9 +198,12 @@ export default memo(() => {
       setView(card.category)
     } else if (card.navId) {
       setNavTarget(card.navId)
-      setNavActiveId(card.navId)
     }
   }, [])
+
+  if (navTarget === 'nav_songlist') return <SongList />
+  if (navTarget === 'nav_top') return <Leaderboard />
+  if (navTarget === 'nav_local_music') return <LocalMusic />
 
   if (view === 'music') return <MusicList onBack={() => setView('home')} />
   if (view !== 'home') return <CategoryList category={view} onBack={() => setView('home')} />

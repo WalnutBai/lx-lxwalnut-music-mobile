@@ -97,6 +97,16 @@ export async function uploadFile(path: string, content: string): Promise<void> {
   await retryLocked(() => cli.putFileContents(path, content, { overwrite: true }), path)
 }
 
+export async function uploadBinaryFile(path: string, content: Uint8Array): Promise<void> {
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  await ensureDirectoryExists(cli, path.substring(0, path.lastIndexOf('/')))
+  await retryLocked(
+    () => cli.putFileContents(path, Buffer.from(content), { overwrite: true }),
+    path
+  )
+}
+
 /**
  * Download file, return null if file does not exist.
  * @param path full file path
@@ -113,6 +123,22 @@ export async function downloadFile(path: string): Promise<string | null> {
       return null
     }
     webDAVLog.error(`downloadFile: Unexpected error for "${path}":`, error)
+    throw error
+  }
+}
+
+export async function downloadBinaryFile(path: string): Promise<string | null> {
+  const cli = getClient()
+  if (!cli) throw new Error('WebDAV 未配置')
+  try {
+    const content = await retryLocked(() => cli.getFileContents(path, { format: 'binary' }), path)
+    if (typeof content === 'string') return Buffer.from(content, 'binary').toString('base64')
+    if (content instanceof ArrayBuffer) return Buffer.from(content).toString('base64')
+    return Buffer.from(content).toString('base64')
+  } catch (error: unknown) {
+    const status =
+      error && typeof error === 'object' && 'status' in error ? error.status : undefined
+    if (status === 404 || status === 409) return null
     throw error
   }
 }

@@ -11,6 +11,22 @@ import { filterMusicList, fixNewMusicInfoQuality, toNewMusicInfo } from '@/utils
 import { log } from '@/utils/log'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import listState from '@/store/list/state'
+import { readFileAsBase64, writeFile } from '@/utils/fs'
+import {
+  LOCAL_BACKUP_FILES,
+  createImagesBackup,
+  createOtherBackupData,
+  createThemesBackup,
+  mergeLocalBackupData,
+  parseLocalZipBackup,
+} from '@/core/sync/localBackupFormat'
+
+type ImportConfigData = {
+  type: string
+  data?: unknown
+  defaultList?: unknown
+  playList?: unknown
+}
 
 const getAllLists = async () => {
   const lists = []
@@ -183,6 +199,11 @@ const importBackupData = async (
     settings:
       requestedSelection.settings &&
       (storedSelection?.settings ?? (!!data.settings || !!data.userApis || !!data.appStorage)),
+    themes: requestedSelection.themes && (storedSelection?.themes ?? !!data.themesData),
+    images:
+      requestedSelection.images &&
+      (storedSelection?.images ??
+        !!data.privateFiles?.some((file) => !file.path.startsWith('fonts/'))),
     cookies: requestedSelection.cookies && (storedSelection?.cookies ?? !!data.cookies),
     webAccounts:
       requestedSelection.webAccounts && (storedSelection?.webAccounts ?? !!data.webAccounts),
@@ -191,12 +212,42 @@ const importBackupData = async (
   toast('部分设置需要重启后生效')
 }
 
+const importLocalZip = async (
+  path: string,
+  selection: LX.ConfigFile.BackupSelection
+): Promise<boolean> => {
+  const part = parseLocalZipBackup(await readFileAsBase64(path))
+  return importBackupData(part.data, selection)
+}
+
+const importLocalBackupFiles = async (
+  paths: string[],
+  selection: LX.ConfigFile.BackupSelection
+) => {
+  let data: LX.ConfigFile.AllDataV3['data'] = {}
+  for (const path of paths) {
+    let next: LX.ConfigFile.AllDataV3['data']
+    if (path.toLowerCase().endsWith('.zip')) {
+      next = parseLocalZipBackup(await readFileAsBase64(path)).data
+    } else {
+      const backup = await handleReadFile<ImportConfigData>(path)
+      if (backup.type !== 'allData_v3' || !backup.data) {
+        throw new Error('多文件导入仅支持当前三文件备份格式')
+      }
+      next = backup.data
+    }
+    data = mergeLocalBackupData(data, next)
+  }
+  return importBackupData(data, selection)
+}
+
 const importPlayList = async (path: string, selection: LX.ConfigFile.BackupSelection) => {
-  let configData: any
+  if (path.toLowerCase().endsWith('.zip')) return importLocalZip(path, selection)
+  let configData: ImportConfigData
   try {
-    configData = await handleReadFile(path)
-  } catch (error: any) {
-    log.error(error.stack)
+    configData = await handleReadFile<ImportConfigData>(path)
+  } catch (error: unknown) {
+    log.error(error instanceof Error ? error.stack : String(error))
     throw error
   }
 
@@ -212,11 +263,15 @@ const importPlayList = async (path: string, selection: LX.ConfigFile.BackupSelec
       break
     case 'playList':
       if (!selection.lists || !(await showConfirm())) return true
-      await importOldListData(configData.data)
+      await importOldListData(configData.data as unknown[])
       break
     case 'playList_v2':
       if (!selection.lists || !(await showConfirm())) return true
-      await importNewListData(configData.data)
+      await importNewListData(
+        configData.data as Array<
+          LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull
+        >
+      )
       break
     case 'allData':
       if (!selection.lists || !(await showConfirm())) return true
@@ -224,64 +279,95 @@ const importPlayList = async (path: string, selection: LX.ConfigFile.BackupSelec
         await overwriteListMusics(
           LIST_IDS.DEFAULT,
           filterMusicList(
-            (configData.defaultList as LX.List.MyDefaultListInfoFull).list.map((m) =>
-              toNewMusicInfo(m)
+            (configData.defaultList as LX.List.MyDefaultListInfoFull).list.map((music) =>
+              toNewMusicInfo(music)
             )
           )
         )
-      else await importOldListData(configData.playList)
+      else await importOldListData(configData.playList as unknown[])
       break
     case 'allData_v2':
       if (!selection.lists || !(await showConfirm())) return true
-      await importNewListData(configData.playList)
+      await importNewListData(
+        configData.playList as Array<
+          LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull
+        >
+      )
       break
     case 'allData_v3':
       return importBackupData(configData.data as LX.ConfigFile.AllDataV3['data'], selection)
     case 'playListPart':
       if (!selection.lists) return true
-      configData.data.list = filterMusicList(
-        (configData.data as LX.ConfigFile.MyListInfoPart['data']).list.map((m) => toNewMusicInfo(m))
-      )
-      void handleImportListPart(configData.data)
+      {
+        const listData = configData.data as LX.ConfigFile.MyListInfoPart['data']
+        listData.list = filterMusicList(listData.list.map((music) => toNewMusicInfo(music)))
+        void handleImportListPart(listData)
+      }
       return true
     case 'playListPart_v2':
       if (!selection.lists) return true
-      configData.data.list = filterMusicList(
-        (configData.data as LX.ConfigFile.MyListInfoPart['data']).list
-      ).map((m) => fixNewMusicInfoQuality(m))
-      void handleImportListPart(configData.data)
+      {
+        const listData = configData.data as LX.ConfigFile.MyListInfoPart['data']
+        listData.list = filterMusicList(listData.list).map((music) => fixNewMusicInfoQuality(music))
+        void handleImportListPart(listData)
+      }
       return true
     default:
       showImportTip(configData.type)
   }
 }
 
-export const handleImportList = (path: string, selection: LX.ConfigFile.BackupSelection) => {
-  console.log(path)
+export const handleImportList = (
+  path: string | string[],
+  selection: LX.ConfigFile.BackupSelection
+) => {
+  const paths = Array.isArray(path) ? path : [path]
+  if (!paths.length) return
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
-  void importPlayList(path, selection)
+  const task =
+    paths.length > 1
+      ? importLocalBackupFiles(paths, selection)
+      : importPlayList(paths[0], selection)
+  void task
     .then((skipTip) => {
       if (skipTip) return
       toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
     })
-    .catch((err) => {
-      log.error(err)
+    .catch((error: unknown) => {
+      log.error(error)
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })
 }
 
 const exportAllList = async (path: string, selection: LX.ConfigFile.BackupSelection) => {
-  const data: LX.ConfigFile.AllDataV3 = {
-    type: 'allData_v3',
-    data: await getAllDataForSync(selection),
+  const data = await getAllDataForSync(selection)
+  const timestamp = Date.now()
+  const tasks: Array<Promise<unknown>> = []
+  if (selection.themes) {
+    tasks.push(
+      writeFile(
+        `${path}/${LOCAL_BACKUP_FILES.themes}`,
+        createThemesBackup(data, timestamp),
+        'base64'
+      )
+    )
   }
-
-  try {
-    await handleSaveFile(path + '/lx_backup.lxmc', data)
-  } catch (error: any) {
-    log.error(error.stack)
-    throw error
+  if (selection.images) {
+    tasks.push(
+      writeFile(
+        `${path}/${LOCAL_BACKUP_FILES.images}`,
+        createImagesBackup(data, timestamp),
+        'base64'
+      )
+    )
   }
+  const otherSelection = { ...selection, themes: false, images: false }
+  if (Object.values(otherSelection).some(Boolean)) {
+    tasks.push(
+      handleSaveFile(`${path}/${LOCAL_BACKUP_FILES.other}`, createOtherBackupData(data, selection))
+    )
+  }
+  await Promise.all(tasks)
 }
 export const handleExportList = (path: string, selection: LX.ConfigFile.BackupSelection) => {
   toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))

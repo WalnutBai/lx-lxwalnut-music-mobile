@@ -273,25 +273,10 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  listItemTimeLabel: {
-    marginRight: 5,
-    fontWeight: '400',
-  },
   listItemSingleText: {
     flexGrow: 0,
     flexShrink: 1,
     fontWeight: '300',
-  },
-  listItemBadge: {
-    paddingLeft: 5,
-    paddingTop: 2,
-    alignSelf: 'flex-start',
-  },
-  listItemRight: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    justifyContent: 'center',
   },
   likeButton: {
     height: '80%',

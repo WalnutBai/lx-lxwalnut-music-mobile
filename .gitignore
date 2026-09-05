@@ -92,3 +92,15 @@ android/app/src/main/res/drawable-*/publish_*
 # graphify knowledge graph output (local only, rebuild with `graphify update .`)
 graphify-out/
 lx-x.zip
+
+# Local diagnostic artifacts
+/regression-check.js
+/current*.xml
+/detail-result.xml
+/home-after-back.xml
+/play-detail*.xml
+/window.xml
+/hs_err_pid*.log
+/android/build_debug*.log
+/android/hs_err_pid*.log
+/android/replay_pid*.log

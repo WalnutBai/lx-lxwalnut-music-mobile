@@ -21,6 +21,13 @@ import downloadState from '@/store/download/state'
 let listsChanged = false
 let isSyncing = false
 let nextListsUploadExtraData: ListsSyncExtraData | null = null
+import {
+  WEBDAV_BACKUP_FILES,
+  createWebDAVBackupFiles,
+  mergeBackupPart,
+  parseJsonBackupPart,
+  parseZipBackupPart,
+} from './webdavBackupFormat'
 
 interface ListsSyncFile {
   version?: string
@@ -82,6 +89,12 @@ function getRemoteBackupFilePath(): string {
   const path = settingState.setting['sync.webdav.path'] || '/LX_Music/'
   const cleanPath = '/' + path.replace(/^\/|\/$/g, '')
   return `${cleanPath}/backup.json`
+}
+
+function getRemoteBackupPartPath(name: string): string {
+  const path = settingState.setting['sync.webdav.path'] || '/LX_Music/'
+  const cleanPath = '/' + path.replace(/^\/|\/$/g, '')
+  return `${cleanPath}/${name}`
 }
 
 const getWebDAVSelection = (): LX.ConfigFile.BackupSelection => ({
@@ -320,22 +333,27 @@ export async function manualUploadBackup() {
     confirmButtonText: '上传',
   })
   if (!confirm) return
-
   isSyncing = true
   toast('开始上传备份...')
+
   try {
     const timestamp = Date.now()
-    const backup: WebDAVBackupFile = {
-      type: 'allData_v3',
-      lastModified: timestamp,
-      data: await getAllDataForSync(selection),
+    const data = await getAllDataForSync(selection)
+    const files = createWebDAVBackupFiles(data, selection, timestamp)
+    for (const file of files) {
+      const path = getRemoteBackupPartPath(file.name)
+      if (file.binary) {
+        await webdav.uploadBinaryFile(path, file.content as Uint8Array)
+      } else {
+        await webdav.uploadFile(path, file.content as string)
+      }
     }
-    await webdav.uploadFile(getRemoteBackupFilePath(), JSON.stringify(backup))
     updateSetting({ 'sync.webdav.lastSyncTimeLists': timestamp })
     toast('WebDAV 备份上传成功！')
-  } catch (error: any) {
-    webDAVLog.error(`[Manual Backup Upload] Failed: ${error.stack ?? error.message}`)
-    toast(`上传失败: ${error.message}`, 'long')
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    webDAVLog.error(`[Manual Backup Upload] Failed: ${message}`)
+    toast(`上传失败: ${message}`, 'long')
   } finally {
     isSyncing = false
   }
@@ -361,24 +379,55 @@ export async function manualDownloadBackup() {
     confirmButtonText: '下载',
   })
   if (!confirm) return
-
   isSyncing = true
   toast('开始下载备份...')
+
   try {
-    const content = await webdav.downloadFile(getRemoteBackupFilePath())
-    if (!content) {
-      toast('云端未找到备份文件')
-      return
+    const parts = []
+    const categories = Object.keys(selection) as Array<keyof LX.ConfigFile.BackupSelection>
+    for (const category of categories) {
+      if (!selection[category]) continue
+      const name = WEBDAV_BACKUP_FILES[category]
+      const path = getRemoteBackupPartPath(name)
+      const content =
+        category === 'themes' || category === 'images'
+          ? await webdav.downloadBinaryFile(path)
+          : await webdav.downloadFile(path)
+      if (!content) continue
+      parts.push(
+        category === 'themes' || category === 'images'
+          ? parseZipBackupPart(content, category)
+          : parseJsonBackupPart(content, category)
+      )
     }
-    const backup = JSON.parse(content) as WebDAVBackupFile
-    if (backup.type !== 'allData_v3' || !backup.data) throw new Error('云端备份格式无效')
-    await restoreBackupData(backup.data, selection)
-    updateSetting({ 'sync.webdav.lastSyncTimeLists': backup.lastModified ?? Date.now() })
+
+    let data: LX.ConfigFile.AllDataV3['data'] | null = null
+    let lastModified = 0
+    if (parts.length) {
+      data = { selection }
+      for (const part of parts) {
+        data = mergeBackupPart(data, part)
+        lastModified = Math.max(lastModified, part.lastModified)
+      }
+    } else {
+      const legacyContent = await webdav.downloadFile(getRemoteBackupFilePath())
+      if (!legacyContent) {
+        toast('云端未找到备份文件')
+        return
+      }
+      const backup = JSON.parse(legacyContent) as WebDAVBackupFile
+      if (backup.type !== 'allData_v3' || !backup.data) throw new Error('云端备份格式无效')
+      data = backup.data
+      lastModified = backup.lastModified
+    }
+    await restoreBackupData(data, selection)
+    updateSetting({ 'sync.webdav.lastSyncTimeLists': lastModified || Date.now() })
     resetClientAfterRestore(selection)
     toast('WebDAV 备份下载成功，部分设置需要重启后生效')
-  } catch (error: any) {
-    webDAVLog.error(`[Manual Backup Download] Failed: ${error.stack ?? error.message}`)
-    toast(`下载失败: ${error.message}`, 'long')
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    webDAVLog.error(`[Manual Backup Download] Failed: ${message}`)
+    toast(`下载失败: ${message}`, 'long')
   } finally {
     isSyncing = false
   }

@@ -9,10 +9,6 @@ export const searchLog = {
     this.isEnabled = settingValue !== undefined ? settingValue : false
   },
 
-  updateEnabled(enabled: boolean) {
-    this.isEnabled = enabled
-  },
-
   info(...msgs: any[]) {
     if (!global.lx.isEnableLog) return
     if (!this.isEnabled) return

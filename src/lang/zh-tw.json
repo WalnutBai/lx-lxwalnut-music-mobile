@@ -398,7 +398,7 @@
   "setting_basic_source_test_faq_reason2": "2. 目標歌曲版權庫未開放對應高音質資源權限，不支援該檔位音頻分發。",
   "setting_basic_source_test_faq_reason3": "3. 音源介面BUG：部分音源存在資源檔位錯配Bug，典型表現為請求master臻品母帶返回atmos杜比全景聲資源，請求atmos檔位卻下發flac無損音頻，規格標識與實際音頻檔案不匹配。",
   "setting_basic_source_test_faq_reason4": "4. 時效問題：今日上午、當前其他裝置均可正常取得 master 母帶資源，僅當前使用裝置、在當前時段無法拉取高音質音頻；該場景成因多為音頻播放臨時 URL 失效、臨時鑑權權限受限導致測試失敗",
-  "setting_basic_source_test_faq_solution": "解決方式：進入軟體設定 - 其他設定頁面，清除本機快取後重新執行音質測試。",
+  "setting_basic_source_test_faq_solution": "解決方式：進入軟體設定 - 資料管理 - 其他設定，清除本機快取後重新執行音質測試。",
   "setting_basic_wy_cookie": "網易雲音樂 Cookie",
   "setting_basic_wy_cookie_placeholder": "在此處貼上你的 Cookie",
   "setting_basic_tx_cookie": "QQ音樂 Cookie",
@@ -1108,6 +1108,9 @@
   "setting_list_ui_layout_v1": "樣式一",
   "setting_list_ui_layout_v2": "樣式二",
   "setting_list_ui_layout_v3": "樣式三",
+  "setting_list_ui_layout_v1_desc": "原本樣式",
+  "setting_list_ui_layout_v2_desc": "將歌單、排行榜和本機音樂集中到「我的列表」卡片頁。",
+  "setting_list_ui_layout_v3_desc": "在樣式二基礎上，將我的列表與網易、QQ、酷狗整合為「音樂庫」。",
   "setting_list_nav_layout": "導航與佈局",
   "nav_music_library": "音樂庫"
 }

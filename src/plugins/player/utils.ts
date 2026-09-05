@@ -291,18 +291,6 @@ export const updateOptions = async (
       Capability.Pause,
       Capability.SkipToNext,
     ],
-
-    // LRC toggle icon on Rewind slot
-    // @ts-expect-error - using native drawable resource name
-    rewindIcon: { uri: isLyricEnabled ? 'ic_lyric_on' : 'ic_lyric_off' },
-    // @ts-expect-error - using native drawable resource name
-    previousIcon: { uri: 'ic_notif_previous' },
-    // @ts-expect-error - using native drawable resource name
-    playIcon: { uri: 'ic_notif_play' },
-    // @ts-expect-error - using native drawable resource name
-    pauseIcon: { uri: 'ic_notif_pause' },
-    // @ts-expect-error - using native drawable resource name
-    nextIcon: { uri: 'ic_notif_next' },
   })
 }
 

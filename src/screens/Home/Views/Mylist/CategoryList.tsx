@@ -370,7 +370,7 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
   useEffect(() => {
     showMusicListRef.current = showMusicList
     if (selectedPlaylist) {
-      setMylistBackHandler(() => () => setSelectedPlaylist(null))
+      setMylistBackHandler(() => setSelectedPlaylist(null))
     } else if (showMusicList) {
       setMylistBackHandler(handleBackToList)
     } else {

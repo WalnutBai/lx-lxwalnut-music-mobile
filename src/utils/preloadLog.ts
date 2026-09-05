@@ -9,10 +9,6 @@ export const preloadLog = {
     this.isEnabled = settingValue !== undefined ? settingValue : false
   },
 
-  updateEnabled(enabled: boolean) {
-    this.isEnabled = enabled
-  },
-
   info(...msgs: any[]) {
     if (!this.isEnabled) return
     if (!global.lx.isEnableLog) return
