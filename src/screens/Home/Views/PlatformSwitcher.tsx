@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, StyleSheet, TouchableOpacity, View } from 'react-native'
+import Image from '@/components/common/Image'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import ThemedCard from '@/components/common/ThemedCard'
@@ -151,7 +152,11 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
             {accountSubtitle}
           </Text>
         </View>
-        <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
+        {isMylist ? (
+          <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
+        ) : (
+          <Image url={profile?.avatar} style={styles.avatar} />
+        )}
       </TouchableOpacity>
 
       <Animated.View
@@ -214,4 +219,5 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 8,
   },
+  avatar: { width: 40, height: 40, borderRadius: 20 },
 })
