@@ -7,6 +7,7 @@ import {
   Animated,
 } from 'react-native'
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { type Lines } from 'lrc-file-parser'
 import { useTheme } from '@/store/theme/hook'

@@ -12,8 +12,10 @@ import CommentBtn from './CommentBtn'
 import Btn from './Btn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import DesktopLyricBtn from './DesktopLyricBtn'
+import { BTN_WIDTH } from './Btn'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
+import { useSettingValue } from '@/store/setting/hook'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -158,6 +160,7 @@ export default memo(() => {
   const popupRef = useRef<SettingPopupType>(null)
   const playMusicInfo = usePlayMusicInfo()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
+  const isNewUI = useSettingValue('playDetail.style.newUI')
   const theme = useTheme()
   const back = () => {
     const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id
@@ -172,10 +175,19 @@ export default memo(() => {
         <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
           <Icon name="chevron-left" size={18} />
         </TouchableOpacity>
-        <Title />
-        <DesktopLyricBtn />
-        {isOneDrive ? null : <CommentBtn />}
-        <Btn icon="slider" onPress={showSetting} />
+        {isNewUI ? (
+          <>
+            <View style={{ width: BTN_WIDTH }} />
+            {!isOneDrive && <View style={{ width: BTN_WIDTH }} />}
+            <View style={{ width: BTN_WIDTH }} />
+          </>
+        ) : (
+          <>
+            <DesktopLyricBtn />
+            {isOneDrive ? null : <CommentBtn />}
+            <Btn icon="slider" onPress={showSetting} />
+          </>
+        )}
       </View>
       <SettingPopup ref={popupRef} position="left" direction="horizontal" />
     </View>

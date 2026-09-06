@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from 'react'
 import { View, AppState, Dimensions } from 'react-native'
 import { screenkeepAwake, screenUnkeepAwake, getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import StatusBar from '@/components/common/StatusBar'
-import MoreBtn from './MoreBtn'
+import MoreBtnNew from './MoreBtn/New'
 import Header from './components/Header'
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
@@ -43,6 +43,7 @@ const useCutoutLeft = () => {
 export default memo(({ componentId }: { componentId: string }) => {
   const statusBarHeight = useStatusbarHeight()
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
+  const isNewUI = useSettingValue('playDetail.style.newUI')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
@@ -81,7 +82,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         <View style={{ ...styles.left, marginLeft: cutoutLeft }}>
           <Header />
           <View style={styles.leftContent}>
-            <MoreBtn />
+            {isNewUI ? <MoreBtnNew /> : <MoreBtn />}
             <Pic componentId={componentId} />
           </View>
           <Player />

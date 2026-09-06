@@ -47,7 +47,7 @@ export type { Position }
 const getListName = (listId: string): string => {
   if (listId === listState.defaultList.id) return listState.defaultList.name
   if (listId === listState.loveList.id) return listState.loveList.name
-  const userList = listState.userList.find(l => l.id === listId)
+  const userList = listState.userList.find((l) => l.id === listId)
   return userList?.name || ''
 }
 
@@ -70,15 +70,16 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const menuDislike = useSettingValue('menu.dislike')
   const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
 
-  const menuSetting = useMemo(() => ({
-    playLater: menuPlayLater,
-    share: menuShare,
-    playMV: menuPlayMV,
-    songDetail: menuSongDetail,
-    dislike: menuDislike,
-  }), [
-    menuPlayLater, menuShare, menuPlayMV, menuSongDetail, menuDislike,
-  ])
+  const menuSetting = useMemo(
+    () => ({
+      playLater: menuPlayLater,
+      share: menuShare,
+      playMV: menuPlayMV,
+      songDetail: menuSongDetail,
+      dislike: menuDislike,
+    }),
+    [menuPlayLater, menuShare, menuPlayMV, menuSongDetail, menuDislike]
+  )
 
   useImperativeHandle(ref, () => ({
     show(info, position) {
@@ -97,13 +98,13 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   useEffect(() => {
     if (!selectInfo) return
 
-    const buildMenu = async() => {
+    const buildMenu = async () => {
       const musicInfo = selectInfo.musicInfo
       const isTempList = selectInfo.listId === LIST_IDS.TEMP
       const menu: Menus[number][] = []
 
       if (isTempList) {
-        // 临时列表：仅保留"稍后播放"、"分享歌曲"、"移除"
+        // 播放列表：仅保留"稍后播放"、"分享歌曲"、"移除"
         if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
         if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
         menu.push({ action: 'remove', label: t('delete') })
@@ -152,7 +153,8 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         }
       }
 
-      if (menuSetting.dislike) menu.push({ action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') })
+      if (menuSetting.dislike)
+        menu.push({ action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') })
       menu.push({ action: 'clearCache', label: t('clear_music_cache') })
       menu.push({ action: 'remove', label: t('delete') })
 
@@ -174,29 +176,61 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     const info = selectInfo
     if (!info) return
     switch (action) {
-      case 'playLater': props.onPlayLater(info); break
-      case 'download': props.onDownload(info); break
-      case 'add': props.onAdd(info); break
+      case 'playLater':
+        props.onPlayLater(info)
+        break
+      case 'download':
+        props.onDownload(info)
+        break
+      case 'add':
+        props.onAdd(info)
+        break
       case 'pushToXiaomi':
-        getListMusics(info.listId).then(songs => {
-          pushPlaylist(songs, getListName(info.listId), info.index).catch(err => {
+        getListMusics(info.listId).then((songs) => {
+          pushPlaylist(songs, getListName(info.listId), info.index).catch((err) => {
             toast('推送失败: ' + (err?.message || String(err)))
           })
         })
         break
-      case 'move': props.onMove(info); break
-      case 'editMetadata': props.onEditMetadata(info); break
-      case 'copyName': props.onCopyName(info); break
-      case 'changePosition': props.onChangePosition(info); break
-      case 'toggleSource': props.onToggleSource(info); break
-      case 'artistDetail': props.onArtistDetail(info); break
-      case 'albumDetail': props.onAlbumDetail(info); break
-      case 'similarSongs': props.onSimilarSongs(info); break
-      case 'dislike': props.onDislikeMusic(info); break
-      case 'clearCache': props.onClearCache(info); break
-      case 'musicSourceDetail': props.onMusicSourceDetail(info); break
-      case 'remove': props.onRemove(info); break
-      case 'playMv': props.onPlayMv(info); break
+      case 'move':
+        props.onMove(info)
+        break
+      case 'editMetadata':
+        props.onEditMetadata(info)
+        break
+      case 'copyName':
+        props.onCopyName(info)
+        break
+      case 'changePosition':
+        props.onChangePosition(info)
+        break
+      case 'toggleSource':
+        props.onToggleSource(info)
+        break
+      case 'artistDetail':
+        props.onArtistDetail(info)
+        break
+      case 'albumDetail':
+        props.onAlbumDetail(info)
+        break
+      case 'similarSongs':
+        props.onSimilarSongs(info)
+        break
+      case 'dislike':
+        props.onDislikeMusic(info)
+        break
+      case 'clearCache':
+        props.onClearCache(info)
+        break
+      case 'musicSourceDetail':
+        props.onMusicSourceDetail(info)
+        break
+      case 'remove':
+        props.onRemove(info)
+        break
+      case 'playMv':
+        props.onPlayMv(info)
+        break
       default:
         break
     }

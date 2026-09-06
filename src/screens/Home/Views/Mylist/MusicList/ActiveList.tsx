@@ -86,9 +86,20 @@ export default forwardRef<ActiveListType, ActiveListProps>(
           size={onBack ? 18 : 12}
         />
         {fetching ? <Loading color={theme['c-button-font']} style={styles.loading} /> : null}
-        <Text style={styles.currentListText} numberOfLines={1} color={theme['c-button-font']}>
-          {onBack ? '返回' : currentListName}
-        </Text>
+        {onBack ? (
+          <>
+            <Text style={styles.backText} color={theme['c-button-font']}>
+              返回
+            </Text>
+            <Text style={styles.currentListName} numberOfLines={1} color={theme['c-button-font']}>
+              {currentListName}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.currentListText} numberOfLines={1} color={theme['c-button-font']}>
+            {currentListName}
+          </Text>
+        )}
         <TouchableOpacity style={styles.currentListBtns} onPress={onToggleView}>
           <Icon color={theme['c-button-font']} name={showCover ? 'menu' : 'album'} />
         </TouchableOpacity>
@@ -114,6 +125,14 @@ const styles = createStyle({
     paddingRight: 10,
     // paddingTop: 10,
     // paddingBottom: 0,
+  },
+  backText: {
+    flexShrink: 0,
+  },
+  currentListName: {
+    flex: 1,
+    marginHorizontal: 8,
+    textAlign: 'center',
   },
   currentListText: {
     flex: 1,

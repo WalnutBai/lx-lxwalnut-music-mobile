@@ -21,11 +21,29 @@ type SwitcherItem =
 
 const platformItems: SwitcherItem[] = [
   { id: 'tx', title: 'QQ音乐', navId: 'nav_tx_playlist', icon: 'platform-qq', type: 'platform' },
-  { id: 'wy', title: '网易云', navId: 'nav_my_playlist', icon: 'platform-netease', type: 'platform' },
-  { id: 'kg', title: '酷狗音乐', navId: 'nav_kg_playlist', icon: 'platform-kugou', type: 'platform' },
+  {
+    id: 'wy',
+    title: '网易云',
+    navId: 'nav_my_playlist',
+    icon: 'platform-netease',
+    type: 'platform',
+  },
+  {
+    id: 'kg',
+    title: '酷狗音乐',
+    navId: 'nav_kg_playlist',
+    icon: 'platform-kugou',
+    type: 'platform',
+  },
 ]
 
-const mylistItem: SwitcherItem = { id: 'mylist', title: '我的列表', navId: 'nav_love', icon: 'music-list', type: 'mylist' }
+const mylistItem: SwitcherItem = {
+  id: 'mylist',
+  title: '我的列表',
+  navId: 'nav_love',
+  icon: 'music-list',
+  type: 'mylist',
+}
 
 const COOKIE_KEYS: Partial<Record<Platform, string>> = {
   wy: 'common.wy_cookie',
@@ -59,10 +77,7 @@ const PlatformCard = memo(
     return (
       <ThemedCard
         style={[styles.platformCard, { width: cardWidth }]}
-        contentStyle={[
-          styles.platformCardSurface,
-          { borderColor: theme['c-border-background'] },
-        ]}
+        contentStyle={[styles.platformCardSurface, { borderColor: theme['c-border-background'] }]}
       >
         <TouchableOpacity
           style={styles.platformButton}
@@ -164,7 +179,10 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
       <Animated.View
         pointerEvents={expanded ? 'auto' : 'none'}
         style={{
-          height: animation.interpolate({ inputRange: [0, 1], outputRange: [0, 160] }),
+          height: animation.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, uiLayout === 'v3' ? 160 : 80],
+          }),
           opacity: animation,
           overflow: 'hidden',
         }}
@@ -178,7 +196,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
                 item={item}
                 selected={selected}
                 onSelect={select}
-                cardWidth="48%"
+                cardWidth={uiLayout === 'v3' ? '48%' : '31.5%'}
               />
             )
           })}

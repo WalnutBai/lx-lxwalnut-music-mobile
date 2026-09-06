@@ -91,17 +91,17 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const pic = customBgPicPath || dynamicPic
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
-  const isLandscape = false // 临时列表弹窗固定竖屏方向
+  const isLandscape = false // 播放列表弹窗固定竖屏方向
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const hasThemeBg = !!themeBg
+  const isUserBackground = Boolean(pic) || typeof themeBg === 'string'
   const bgSource = (() => {
     if (pic) return { uri: pic, headers: defaultHeaders }
     if (typeof themeBg === 'string' && themeBg) return { uri: themeBg, headers: defaultHeaders }
-    return undefined
+    return themeBg
   })()
   const hasBg = !!bgSource
 
@@ -433,13 +433,15 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
               style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}
               source={bgSource}
               resizeMode="cover"
-              blurRadius={pic ? blur : undefined}
+              blurRadius={blur}
             >
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: theme['c-content-background'],
-                  opacity: picOpacity / 100,
+                  backgroundColor: isUserBackground
+                    ? theme['c-content-background']
+                    : theme['c-main-background'],
+                  opacity: isUserBackground ? picOpacity / 100 : 1,
                 }}
               />
             </ImageBackground>

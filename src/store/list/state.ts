@@ -27,7 +27,7 @@ const state: InitState = {
   },
   tempList: {
     id: LIST_IDS.TEMP,
-    name: '临时列表',
+    name: '播放列表',
     meta: {},
   },
   userList: [],

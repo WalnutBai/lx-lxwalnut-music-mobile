@@ -7,6 +7,8 @@ import { useSettingValue } from '@/store/setting/hook'
 import { createStyle, toast } from '@/utils/tools'
 import { batchDownload } from '@/core/download'
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
+import QualityBySource from '@/screens/Home/Views/Setting/components/QualityBySource'
+import SubTitle from '@/screens/Home/Views/Setting/components/SubTitle'
 
 export interface BatchDownloadModalType {
   show: (list: LX.Music.MusicInfo[]) => void
@@ -111,6 +113,9 @@ const BatchDownloadModal = forwardRef<BatchDownloadModalType, { onConfirm?: () =
               ) : null}
             </View>
           ) : null}
+          <SubTitle title="下载音质">
+            <QualityBySource kind="download" />
+          </SubTitle>
         </View>
       </ConfirmAlert>
     ) : null

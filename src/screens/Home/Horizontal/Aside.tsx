@@ -23,7 +23,7 @@ import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { useWindowSize } from '@/utils/hooks'
-import { useSidebarFontColor } from '@/store/theme/hook'
+import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 
 const NAV_WIDTH = 68
 
@@ -192,7 +192,7 @@ const MenuItem = ({
 export default memo(() => {
   const theme = useTheme()
   const windowSize = useWindowSize()
-  const applyGlobalBackground = useSettingValue('theme.sidebarFollowGlobal')
+  const applyGlobalBackground = useSidebarFollowCustomTheme()
   const lastExitPressed = useRef(0)
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
@@ -214,7 +214,6 @@ export default memo(() => {
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
   const globalBg = customBgPicPath || (isDynamicBg ? dynamicPic : null) || themeBg
-  const blurGlobalBg = Boolean(customBgPicPath || (isDynamicBg && dynamicPic))
   const sidebarBgSource = !applyGlobalBackground
     ? undefined
     : typeof globalBg === 'string'
@@ -329,7 +328,7 @@ export default memo(() => {
           }}
           source={sidebarBgSource}
           resizeMode="cover"
-          blurRadius={blurGlobalBg ? blur : undefined}
+          blurRadius={blur}
         >
           <View
             style={{

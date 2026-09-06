@@ -29,6 +29,13 @@ export default memo(({ componentId }: { componentId: string }) => {
     () => tasks.some((t) => t.status === 'paused' || t.status === 'error'),
     [tasks]
   )
+  const canClearQueue = useMemo(
+    () =>
+      tasks.some(
+        (task) => task.status === 'waiting' || task.status === 'paused' || task.status === 'error'
+      ),
+    [tasks]
+  )
 
   // 两个按钮互斥：有正在下载/等待的活跃任务时只显示「全部暂停」；
   // 没有活跃任务、且存在可恢复任务时才显示「全部继续」。杜绝两个同时出现。
@@ -51,7 +58,7 @@ export default memo(({ componentId }: { componentId: string }) => {
     resumeAllTasks()
   }, [canResumeAll, t])
 
-  // 「清空下载队列」始终显示；空态与成功提示由 clearPendingTasks 内部处理。
+  // 仅存在等待、暂停或失败任务时显示，与 clearPendingTasks 的实际清理范围一致。
   const handleClearQueue = useCallback(() => {
     clearPendingTasks()
   }, [])
@@ -66,12 +73,14 @@ export default memo(({ componentId }: { componentId: string }) => {
           下载管理
         </Text>
         <View style={styles.rightButtons}>
-          <TouchableOpacity activeOpacity={0.7} onPress={handleClearQueue} style={styles.button}>
-            <Icon name="remove" size={18} />
-            <Text size={14} style={{ marginLeft: 4 }}>
-              {t('download_clear_queue')}
-            </Text>
-          </TouchableOpacity>
+          {canClearQueue && (
+            <TouchableOpacity activeOpacity={0.7} onPress={handleClearQueue} style={styles.button}>
+              <Icon name="remove" size={18} />
+              <Text size={14} style={{ marginLeft: 4 }}>
+                {t('download_clear_queue')}
+              </Text>
+            </TouchableOpacity>
+          )}
           {canPauseAll && (
             <TouchableOpacity activeOpacity={0.7} onPress={handlePauseAll} style={styles.button}>
               <Icon name="pause" size={18} />

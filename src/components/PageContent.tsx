@@ -17,31 +17,29 @@ interface Props {
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
 
 export default ({ children }: Props) => {
-  const theme = useTheme();
-  const windowSize = useWindowSize();
-  const dynamicPic = useBgPic();
-  const customBgPicPath = useSettingValue('theme.customBgPicPath');
-  const pic = customBgPicPath || dynamicPic;
-  const picOpacity = useSettingValue('theme.picOpacity');
-  const blur = useSettingValue('theme.blur');
+  const theme = useTheme()
+  const windowSize = useWindowSize()
+  const dynamicPic = useBgPic()
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const pic = customBgPicPath || dynamicPic
+  const picOpacity = useSettingValue('theme.picOpacity')
+  const blur = useSettingValue('theme.blur')
   // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)
   const BLUR_RADIUS = blur
 
   const contentComponent = useMemo(() => {
     // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
-    const screenSize = Dimensions.get('screen');
-    const windowDims = Dimensions.get('window');
-    const bgWidth = Math.max(screenSize.width, windowSize.width);
-    const bgHeight = Math.max(screenSize.height, windowSize.height);
+    const screenSize = Dimensions.get('screen')
+    const windowDims = Dimensions.get('window')
+    const bgWidth = Math.max(screenSize.width, windowSize.width)
+    const bgHeight = Math.max(screenSize.height, windowSize.height)
 
     // 主题背景图片处理：与 CustomBg 完全一致的加载方式
     // 根据屏幕方向选择对应背景图，缺省互备（横屏无图用竖屏，反之亦然）
     const isLandscape = windowSize.width > windowSize.height
     const portraitBg = theme['bg-image']
     const landscapeBg = theme['bg-image-landscape']
-    const themeBg = isLandscape
-      ? (landscapeBg || portraitBg)
-      : (portraitBg || landscapeBg)
+    const themeBg = isLandscape ? landscapeBg || portraitBg : portraitBg || landscapeBg
     // 内置主题自带的底纹图是 require() 资源（number），自定义主题的用户背景图是 file:// 字符串。
     // 只有「播放页动态封面」或「自定义主题背景图」才进入图片直出模式（内容层不铺主背景色）；
     // 内置主题的底纹图必须保留 c-main-background 半透明蒙版，否则暗色主题（如黑灯瞎火）会明显变亮。
@@ -50,9 +48,7 @@ export default ({ children }: Props) => {
     const darkMaskEnabled = theme['enable-dark-mask'] === 'true'
     const hasBg = !!pic || (isUserBg && !darkMaskEnabled)
     // 如果是字符串 URI，包装为 { uri, headers } 格式（与 CustomBg 一致）
-    const themeBgSource = isUserBg
-      ? { uri: themeBg as string, headers: defaultHeaders }
-      : themeBg
+    const themeBgSource = isUserBg ? { uri: themeBg as string, headers: defaultHeaders } : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
 
     return (
@@ -68,7 +64,7 @@ export default ({ children }: Props) => {
           }}
           source={bgSource}
           resizeMode="cover"
-          blurRadius={pic ? BLUR_RADIUS : undefined}
+          blurRadius={bgSource ? BLUR_RADIUS : undefined}
         >
           {hasBg ? (
             <View
@@ -91,13 +87,13 @@ export default ({ children }: Props) => {
           {children}
         </View>
       </View>
-    );
-  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity]);
+    )
+  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity])
 
   return (
     <>
       <SizeView />
       {contentComponent}
     </>
-  );
+  )
 }

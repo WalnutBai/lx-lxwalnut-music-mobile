@@ -25,7 +25,7 @@ declare namespace LX {
 
     interface MyTempListInfo {
       id: 'temp'
-      name: '临时列表'
+      name: '播放列表'
       // list: LX.Music.MusicInfo[]
       // TODO: save default lists info
       meta: {

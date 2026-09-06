@@ -35,7 +35,7 @@ export default memo(() => {
   )
 
   return (
-    <SubTitle title={'背景图片不透明度'}>
+    <SubTitle title={'全局背景不透明度'}>
       <View style={styles.content}>
         <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
           {isSliding ? sliderValue : picOpacity}

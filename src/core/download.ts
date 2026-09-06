@@ -1,6 +1,6 @@
 import RNFetchBlob from 'rn-fetch-blob'
 import { Buffer } from 'buffer'
-import { toMD5, toast, requestStoragePermission } from '@/utils/tools'
+import { toMD5, toast, requestStoragePermission, confirmDialog } from '@/utils/tools'
 import { getMusicUrl, getLyricInfo } from '@/core/music'
 import { confirmQualityBySize, findSuspectedQualityBySize } from '@/core/music/urlValidator'
 import {
@@ -48,6 +48,7 @@ const getDownloadHeaders = (task: DownloadTask) => {
 }
 let currentDownloadTask: any | null = null
 type DownloadTarget = 'local' | 'onedrive' | 'webdav' | 'wycloud'
+type DuplicateDownloadMode = 'ask' | 'overwrite'
 
 // 封面图片大小上限（字节）：超过即视为异常，跳过封面写入，避免整读超大响应体 OOM
 const COVER_MAX_BYTES = 8 * 1024 * 1024
@@ -946,16 +947,15 @@ export const resumeAllTasks = () => {
   toast(`已恢复 ${resumedCount} 个下载任务`)
 }
 
-export const addTask = (
+export const addTask = async (
   musicInfo: LX.Music.MusicInfo,
   quality: LX.Quality,
   isForceCookie: boolean = false,
-  target: DownloadTarget = 'local'
+  target: DownloadTarget = 'local',
+  duplicateMode: DuplicateDownloadMode = 'ask'
 ) => {
   let extension = getFileExtension(quality)
-  if (musicInfo.source === 'bilibili') {
-    extension = 'mp3'
-  }
+  if (musicInfo.source === 'bilibili') extension = 'mp3'
 
   let finalSingerString = musicInfo.singer
   if (musicInfo.artists && musicInfo.artists.length > 6) {
@@ -965,10 +965,11 @@ export const addTask = (
         .map((artist) => artist.name)
         .join('、') + '...'
   }
-  let fileName = settingState.setting['download.fileName']
-    .replace('歌名', musicInfo.name)
-    .replace('歌手', finalSingerString)
-  fileName = filterFileName(fileName)
+  const fileName = filterFileName(
+    settingState.setting['download.fileName']
+      .replace('歌名', musicInfo.name)
+      .replace('歌手', finalSingerString)
+  )
   const id = toMD5(`${musicInfo.id}-${quality}-${target}`)
   const downloadDir =
     target !== 'local'
@@ -978,6 +979,29 @@ export const addTask = (
     target !== 'local'
       ? `${downloadDir}/lx_upload_${id}.${extension}`
       : `${downloadDir}/${fileName}.${extension}`
+
+  const existingTask = downloadState.tasks.find((task) => task.id === id)
+  if (existingTask) {
+    if (
+      existingTask.status === 'waiting' ||
+      existingTask.status === 'downloading' ||
+      taskQueue.some((task) => task.id === id) ||
+      activeDownloadTasks.has(id)
+    ) {
+      toast(`“${musicInfo.name}”正在下载或等待下载`)
+      return
+    }
+    if (duplicateMode === 'ask') {
+      const overwrite = await confirmDialog({
+        title: '重复下载',
+        message: `“${musicInfo.name}”的${quality.toUpperCase()}下载记录已存在，是否重新下载并覆盖？`,
+        cancelButtonText: '否',
+        confirmButtonText: '是',
+      })
+      if (overwrite !== true) return
+    }
+    await removeTaskInternal(existingTask.id)
+  }
 
   const task: DownloadTask = {
     id,
@@ -993,49 +1017,41 @@ export const addTask = (
     target,
   }
 
-  if (downloadState.tasks.some((t) => t.id === task.id)) {
-    console.warn(
-      `[DownQueue] addTask 跳过重复任务 | id=${task.id} | 歌名=${musicInfo.name} | 原因: 任务已存在`
-    )
-    toast('任务已存在')
-    return
-  }
-
-  console.log(
-    `[DownQueue] addTask 新增任务 | id=${task.id} | 歌名=${musicInfo.name} | 加入前队列长度=${taskQueue.length}`
-  )
   downloadActions.addTask(task)
   taskQueue.push(task)
   console.log(`[DownQueue] addTask 已入队 | 当前队列长度=${taskQueue.length}`)
   processQueue()
 }
 
-export const removeTask = (id: string) => {
+const removeTaskInternal = async (id: string) => {
   console.log(`[DownQueue] removeTask 调用 | id=${id}`)
   const taskToRemove = downloadState.tasks.find((t) => t.id === id)
   const activeTask = activeDownloadTasks.get(id)
   if (activeTask && taskToRemove && taskToRemove.status === 'downloading') {
-    activeTask.cancel(async () => {
-      try {
-        console.log(taskToRemove)
-        if (taskToRemove.filePath) {
-          await unlink(taskToRemove.filePath)
-          console.log(
-            `[Download Manager] Canceled and deleted partial file: ${taskToRemove.filePath}`
-          )
+    await new Promise<void>((resolve) => {
+      activeTask.cancel(async () => {
+        try {
+          if (taskToRemove.filePath) await unlink(taskToRemove.filePath)
+        } catch (error) {
+          console.error(`[Download Manager] Failed to delete partial file on remove:`, error)
+        } finally {
+          if (activeDownloadTasks.get(id) === activeTask) activeDownloadTasks.delete(id)
+          if (currentDownloadTask === activeTask) currentDownloadTask = null
+          resolve()
         }
-      } catch (error) {
-        console.error(`[Download Manager] Failed to delete partial file on remove:`, error)
-      }
-      currentDownloadTask = null
+      })
     })
   } else if (taskToRemove && taskToRemove.status !== 'completed' && taskToRemove.filePath) {
-    void unlink(taskToRemove.filePath).catch(() => {})
+    await unlink(taskToRemove.filePath).catch(() => {})
   }
   const taskIndex = taskQueue.findIndex((t) => t.id === id)
   if (taskIndex > -1) taskQueue.splice(taskIndex, 1)
   downloadActions.removeTask(id)
   processQueue()
+}
+
+export const removeTask = (id: string) => {
+  void removeTaskInternal(id)
 }
 
 /**
@@ -1056,34 +1072,45 @@ export const batchDownload = async (
   const hasWyMusic = musicInfos.some((m) => m.source === 'wy')
 
   if (hasWyMusic && !cookie) {
-    // toast('未配置网易云 Cookie，网易云音源将使用普通音质下载');  // [已注释] CK 已全部禁用，此提醒无意义
+    // 网易云歌曲在未登录时继续使用可用的非 Cookie 下载链路。
   }
 
-  // [已注释] 原 wyCount 仅用于「走 CK」提醒文案，CK 已禁用故不再统计。
-  // let wyCount = 0;
   let otherCount = 0
-
   for (const musicInfo of musicInfos) {
     if (musicInfo.source !== 'wy') otherCount++
   }
 
-  const tips = []
-  // [已注释] 原批量下载提示带「(API优先/Cookie兜底)」字样，即"走 CK"提醒；现 CK 整体禁用，去掉该提醒。
-  // if (wyCount > 0) tips.push(`${wyCount}首网易云${cookie ? '(API优先/Cookie兜底)' : '(API)'}`);
+  const tips: string[] = []
   if (otherCount > 0) tips.push(`${otherCount}首其他音源`)
-  toast(`准备添加 ${musicInfos.length} 首歌曲到下载队列 (${tips.join(', ')})`)
+  toast(
+    `准备添加 ${musicInfos.length} 首歌曲到下载队列${tips.length ? ` (${tips.join(', ')})` : ''}`
+  )
 
-  for (const musicInfo of musicInfos) {
-    // 关键修复：批量下载不再强制走网易 Cookie（isForceCookie 固定为 false）。
-    // 原因：原逻辑对网易云歌曲无条件 isForceCookie=true，导致批量下载绕过自定义API、
-    // 直接走用户填的网易 CK；当 CK 无会员时，VIP 歌曲会被 api-cookie.js 拒绝而报错。
-    // 单点下载因 isForceCookie 默认 false、走自定义API而不报错，印证了该差异。
-    // 现与播放逻辑对齐：优先自定义API，仅在API失败时由 core/music.getMusicUrl 内部以 CK 兜底。
+  const downloadItems = musicInfos.map((musicInfo) => ({
+    musicInfo,
+    quality: getPreferredQuality(musicInfo.source, 'download'),
+  }))
+  const duplicateCount = downloadItems.filter(({ musicInfo, quality }) => {
+    const id = toMD5(`${musicInfo.id}-${quality}-${target}`)
+    return downloadState.tasks.some((task) => task.id === id)
+  }).length
+  let duplicateMode: DuplicateDownloadMode = 'ask'
+  if (duplicateCount > 5) {
+    const overwriteAll = await confirmDialog({
+      title: '发现大量重复下载',
+      message: `当前选择中有 ${duplicateCount} 首歌曲存在相同音质的下载记录，是否全部重新下载并覆盖？选择“否”后将逐首询问。`,
+      cancelButtonText: '否，逐首选择',
+      confirmButtonText: '是，全部覆盖',
+    })
+    if (overwriteAll === true) duplicateMode = 'overwrite'
+  }
+
+  for (const [index, { musicInfo, quality }] of downloadItems.entries()) {
     const isForceCookie = false
     console.log(
-      `[BatchDownload] 添加第 ${musicInfos.indexOf(musicInfo) + 1}/${musicInfos.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | isForceCookie=${isForceCookie}`
+      `[BatchDownload] 添加第 ${index + 1}/${downloadItems.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | 音质=${quality} | isForceCookie=${isForceCookie}`
     )
-    addTask(musicInfo, getPreferredQuality(musicInfo.source, 'download'), isForceCookie, target)
+    await addTask(musicInfo, quality, isForceCookie, target, duplicateMode)
   }
   console.log(
     `[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`

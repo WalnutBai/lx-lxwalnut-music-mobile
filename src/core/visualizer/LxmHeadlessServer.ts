@@ -1,5 +1,6 @@
 import { NativeModules } from 'react-native'
 import { getMusicUrl, getLyricInfo } from '@/core/music/online'
+import { validateAudioUrl } from '@/core/music/urlValidator'
 import { getListMusicSync } from '@/utils/listManage'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
@@ -23,7 +24,9 @@ class LxmHeadlessServer {
   private pendingMessages: string[] = []
   private proxyPort = -1
 
-  setWebViewRef(ref: React.RefObject<any>) { this.webViewRef = ref }
+  setWebViewRef(ref: React.RefObject<any>) {
+    this.webViewRef = ref
+  }
 
   async initProxy() {
     if (this.proxyPort > 0) return this.proxyPort
@@ -61,7 +64,7 @@ class LxmHeadlessServer {
     if (ready) {
       this.initProxy()
       if (this.pendingMessages.length > 0) {
-        this.pendingMessages.forEach(m => this.sendRaw(m))
+        this.pendingMessages.forEach((m) => this.sendRaw(m))
         this.pendingMessages = []
       }
     }
@@ -95,7 +98,10 @@ class LxmHeadlessServer {
       }
     }
     const msg = JSON.stringify({ type, ...data })
-    if (!this.isReady) { this.pendingMessages.push(msg); return }
+    if (!this.isReady) {
+      this.pendingMessages.push(msg)
+      return
+    }
     this.sendRaw(msg)
   }
 
@@ -152,12 +158,17 @@ class LxmHeadlessServer {
       }
 
       console.log(`[Web播放器] ========== 开始验证URL ==========`)
-      const { valid, actualQuality, actualSize, format, httpStatus, error } = await validateAudioUrl(
-        url, quality, pMusicInfo.meta._qualitys,
-        (msg) => console.log(`[Web播放器] ${msg}`),
-        { source: pMusicInfo.source }
+      const { valid, actualQuality, actualSize, format, httpStatus, error } =
+        await validateAudioUrl(
+          url,
+          quality,
+          pMusicInfo.meta._qualitys,
+          (msg) => console.log(`[Web播放器] ${msg}`),
+          { source: pMusicInfo.source }
+        )
+      console.log(
+        `[Web播放器] 验证结果: valid=${valid}, actualQuality=${actualQuality}, actualSize=${actualSize}, format=${format}, httpStatus=${httpStatus}, error=${error}`
       )
-      console.log(`[Web播放器] 验证结果: valid=${valid}, actualQuality=${actualQuality}, actualSize=${actualSize}, format=${format}, httpStatus=${httpStatus}, error=${error}`)
 
       if (valid) {
         console.log(`[Web播放器] ✅ URL验证通过`)
@@ -181,12 +192,12 @@ class LxmHeadlessServer {
       const { getOtherSource } = await import('@/core/music/utils')
       const otherSources = await getOtherSource(pMusicInfo)
       console.log(`[Web播放器] 可用其他平台: ${otherSources.map((s: any) => s.source).join(', ')}`)
-      
+
       for (const source of otherSources) {
         try {
           setStatusText(`Web播放器: 尝试 ${source.source}...`)
           console.log(`[Web播放器] >>> 尝试平台: ${source.source} | 歌曲: ${source.name}`)
-          
+
           const url = await getMusicUrl({
             musicInfo: source,
             quality,
@@ -194,18 +205,20 @@ class LxmHeadlessServer {
             allowToggleSource: false,
             silent: true,
           })
-          
+
           if (!url || url.length <= 10) {
             console.log(`[Web播放器] ${source.source}: URL为空`)
             continue
           }
-          
+
           const { valid } = await validateAudioUrl(
-            url, quality, source.meta?._qualitys,
+            url,
+            quality,
+            source.meta?._qualitys,
             (msg) => console.log(`[Web播放器] ${msg}`),
             { source: source.source }
           )
-          
+
           if (valid) {
             console.log(`[Web播放器] ✅ 换源成功: ${source.source}`)
             setStatusText('')
@@ -216,7 +229,7 @@ class LxmHeadlessServer {
           console.log(`[Web播放器] ${source.source}: 失败 - ${e?.message}`)
         }
       }
-      
+
       console.log(`[Web播放器] 所有平台均失败，播放下一首`)
       setStatusText('Web播放器: 换源失败，跳到下一首')
       try {
@@ -232,7 +245,7 @@ class LxmHeadlessServer {
         void playNext(true)
       } catch {}
     }
-    
+
     return ''
   }
 
@@ -242,7 +255,12 @@ class LxmHeadlessServer {
       if (!listId) return []
       const list = getListMusicSync(listId)
       if (!list?.length) return []
-      return list.map((t: any, i: number) => ({ id: String(t.id || ''), title: t.name || t.title || '', artist: t.singer || t.artist || '', index: i }))
+      return list.map((t: any, i: number) => ({
+        id: String(t.id || ''),
+        title: t.name || t.title || '',
+        artist: t.singer || t.artist || '',
+        index: i,
+      }))
     } catch {
       return []
     }
@@ -256,14 +274,17 @@ class LxmHeadlessServer {
     if (cached && cached.length > 10) return cached
 
     try {
-      const info = await getLyricInfo({ musicInfo: pMusicInfo as any, isRefresh: false, allowToggleSource: false })
+      const info = await getLyricInfo({
+        musicInfo: pMusicInfo as any,
+        isRefresh: false,
+        allowToggleSource: false,
+      })
       const lrcText = info?.lyric || ''
       if (lrcText && lrcText.length > 10) return lrcText
     } catch {}
 
     return ''
   }
-
 }
 
 export const lxmHeadlessServer = new LxmHeadlessServer()

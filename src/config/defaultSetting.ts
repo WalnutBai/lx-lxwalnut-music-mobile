@@ -171,7 +171,7 @@ const defaultSetting: LX.AppSetting = {
     all: true,
   },
 
-  'list.uiLayout': 'v2',
+  'list.uiLayout': 'v1',
   'list.isShowSource': true,
   'list.isShowAlbumName': true,
   'list.isSaveScrollLocation': true,

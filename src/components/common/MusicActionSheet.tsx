@@ -89,11 +89,12 @@ const MusicActionSheet = <M extends Menus>({
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
   const themeBg = theme['bg-image'] || theme['bg-image-landscape']
+  const isUserBackground = Boolean(pic) || typeof themeBg === 'string'
   const bgSource = pic
     ? { uri: pic, headers: defaultHeaders }
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
-      : undefined
+      : themeBg
   const hasBg = Boolean(bgSource)
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
   const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
@@ -115,12 +116,17 @@ const MusicActionSheet = <M extends Menus>({
           style={styles.background}
           source={bgSource}
           resizeMode="cover"
-          blurRadius={pic ? blur : undefined}
+          blurRadius={blur}
         >
           <View
             style={[
               styles.backgroundOverlay,
-              { backgroundColor: theme['c-content-background'], opacity: picOpacity / 100 },
+              {
+                backgroundColor: isUserBackground
+                  ? theme['c-content-background']
+                  : theme['c-main-background'],
+                opacity: isUserBackground ? picOpacity / 100 : 1,
+              },
             ]}
           />
         </ImageBackground>

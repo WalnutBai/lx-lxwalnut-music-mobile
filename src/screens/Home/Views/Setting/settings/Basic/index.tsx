@@ -2,6 +2,7 @@ import { memo } from 'react'
 
 import Section from '../../components/Section'
 import Language from './Language'
+import FontSize from './FontSize'
 import ShareType from './ShareType'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
@@ -28,6 +29,7 @@ export default memo(() => {
         <ShareType />
         <LandscapeMode />
         <DrawerLayoutPosition />
+        <FontSize />
       </Section>
       <Section title={t('setting_basic_nav_menu')} sectionId="setting_basic_nav_menu">
         <NavMenu />

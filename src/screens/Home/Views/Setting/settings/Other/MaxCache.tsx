@@ -58,11 +58,12 @@ const styles = createStyle({
     alignItems: 'center',
   },
   label: {
-    width: 168,
-    flexShrink: 0,
-    paddingRight: 2,
+    flexShrink: 1,
+    paddingRight: 8,
   },
   inputSlot: {
-    width: 176,
+    width: 104,
+    marginTop: 7,
+    flexShrink: 0,
   },
 })

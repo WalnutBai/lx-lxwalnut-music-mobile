@@ -34,7 +34,7 @@ export default memo(() => {
   )
 
   return (
-    <SubTitle title={'背景模糊度'}>
+    <SubTitle title={'全局背景模糊'}>
       <View style={styles.content}>
         <Text style={[styles.value, { color: theme['c-primary-font'] }]}>
           {isSliding ? sliderSize : blur}
