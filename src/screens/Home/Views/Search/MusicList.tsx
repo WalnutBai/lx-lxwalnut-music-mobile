@@ -2,7 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import { search } from '@/core/search/music'
 import searchMusicState, { type Source } from '@/store/search/music/state'
-import { handlePlay } from '@/components/OnlineList/listAction'
+import { playOnlineList, setTempList } from '@/core/list'
+import listState from '@/store/list/state'
 
 export interface MusicListType {
   loadList: (text: string, source: Source) => void
@@ -112,7 +113,8 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
         })
     }
     const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
-      const musicInfo = listRef.current?.getList()[index]
+      const list = listRef.current?.getList() ?? []
+      const musicInfo = list[index]
       const bilibiliData = (musicInfo?.meta as Record<string, any> | undefined)?._bilibiliData
       if (musicInfo?.source === 'bilibili' && bilibiliData?.pageCount > 1) {
         onOpenDetail({
@@ -126,7 +128,27 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
         })
         return
       }
-      if (musicInfo) handlePlay(musicInfo)
+      if (!musicInfo) return
+
+      const { text, source } = searchInfoRef.current
+      const listId = `search__${source}__${text}`
+      void playOnlineList(listId, list, index).then(async () => {
+        const listInfo = searchMusicState.listInfos[source]!
+        for (let page = listInfo.page + 1; page <= listInfo.maxPage; page++) {
+          if (
+            searchInfoRef.current.text !== text ||
+            searchInfoRef.current.source !== source ||
+            listState.tempListMeta.id !== listId
+          ) {
+            return
+          }
+          const fullList = await search(text, page, source)
+          if (listState.tempListMeta.id !== listId) return
+          await setTempList(listId, [...fullList])
+          listRef.current?.setList(fullList, false, source == 'all')
+        }
+        listRef.current?.setStatus('end')
+      })
     }
 
     return (

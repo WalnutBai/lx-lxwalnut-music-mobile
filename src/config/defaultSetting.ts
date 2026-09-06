@@ -40,7 +40,7 @@ const defaultSetting: LX.AppSetting = {
   'common.xiaomi_advance_buffer': 2,
   'common.xiaomusic_card_bg_opacity': 45,
   'common.xiaomi_default_source': 'wy',
-  'common.alwaysKeepStatusbarHeight': false,
+  'common.alwaysKeepStatusbarHeight': true,
   'common.lockLandscape': false,
   'common.hideNavigationBar': false,
   'common.hideStatusBar': false,

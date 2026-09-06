@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View, AppState, Dimensions } from 'react-native'
 import { screenkeepAwake, screenUnkeepAwake, getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import StatusBar from '@/components/common/StatusBar'
@@ -17,6 +17,7 @@ import { createStyle } from '@/utils/tools'
 import { marginLeftRaw } from './constant'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist'
 
 const useCutoutLeft = () => {
   const [cutoutLeftDp, setCutoutLeftDp] = useState(() => {
@@ -47,6 +48,8 @@ export default memo(({ componentId }: { componentId: string }) => {
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
+  const playlistRef = useRef<PlayerPlaylistType>(null)
+  const handleShowPlaylist = useCallback(() => playlistRef.current?.show(), [])
   useEffect(() => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
     screenkeepAwake()
@@ -85,7 +88,7 @@ export default memo(({ componentId }: { componentId: string }) => {
             {isNewUI ? <MoreBtnNew /> : <MoreBtn />}
             <Pic componentId={componentId} />
           </View>
-          <Player />
+          <Player onShowPlaylist={handleShowPlaylist} />
           {/* <View style={styles.controlBtn} nativeID="pageIndicator">
             <MoreBtn />
             <ControlBtn />
@@ -95,6 +98,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           <Lyric />
         </View>
       </View>
+      <PlayerPlaylist ref={playlistRef} />
     </PageContent>
   )
 })

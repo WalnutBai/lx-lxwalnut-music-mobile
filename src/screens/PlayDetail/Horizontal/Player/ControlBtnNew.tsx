@@ -12,7 +12,7 @@ import { usePlayModeToggle } from '@/screens/PlayDetail/components/usePlayModeTo
 const MAIN_SIZE = scaleSizeW(42)
 const SIDE_SIZE = scaleSizeW(36)
 
-export default () => {
+export default ({ onShowPlaylist }: { onShowPlaylist: () => void }) => {
   const theme = useTheme()
   const isPlay = useIsPlay()
   const color = theme.isDark ? theme['c-font'] : theme['c-primary']
@@ -46,11 +46,7 @@ export default () => {
       >
         <Icon name="nextMusic" rawSize={mainIconSize} color={color} />
       </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.sideButton}
-        activeOpacity={0.5}
-        onPress={() => global.app_event.emit('showPlaylist')}
-      >
+      <TouchableOpacity style={styles.sideButton} activeOpacity={0.5} onPress={onShowPlaylist}>
         <Icon name="menu" rawSize={sideIconSize} color={color} />
       </TouchableOpacity>
     </View>

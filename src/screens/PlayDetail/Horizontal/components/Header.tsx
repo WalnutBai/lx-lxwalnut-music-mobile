@@ -16,6 +16,7 @@ import { BTN_WIDTH } from './Btn'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -175,12 +176,11 @@ export default memo(() => {
         <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
           <Icon name="chevron-left" size={18} />
         </TouchableOpacity>
+        <Title />
         {isNewUI ? (
-          <>
-            <View style={{ width: BTN_WIDTH }} />
-            {!isOneDrive && <View style={{ width: BTN_WIDTH }} />}
-            <View style={{ width: BTN_WIDTH }} />
-          </>
+          <View style={[styles.playbackInfo, { width: BTN_WIDTH * 3 }]}>
+            <PlaybackSourceQuality compact />
+          </View>
         ) : (
           <>
             <DesktopLyricBtn />
@@ -220,6 +220,12 @@ const styles = StyleSheet.create({
   icon: {
     paddingLeft: 4,
     paddingRight: 4,
+  },
+  playbackInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   singerContainer: {
     flexDirection: 'row',

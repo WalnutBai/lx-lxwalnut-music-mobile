@@ -70,8 +70,9 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const flatListRef = useRef<FlatList>(null)
   const t = useI18n()
   const theme = useTheme()
-  const { height: windowHeight } = useWindowSize()
+  const { width: windowWidth, height: windowHeight } = useWindowSize()
   const panelHeight = Math.floor((windowHeight || Dimensions.get('window').height) * 0.72)
+
   const playerInfo = usePlayInfo()
   const playerMusicInfo = usePlayerMusicInfo()
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([])
@@ -83,7 +84,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const showCover = useSettingValue('list.isShowCover')
-  const rowInfo = useRef({ rowNum: undefined, rowWidth: '100%' } as const).current
+  const isLandscape = windowWidth > windowHeight
+  const columnCount = isLandscape ? 2 : 1
+  const rowInfo = useMemo<RowInfo>(
+    () => ({ rowNum: columnCount, rowWidth: isLandscape ? '50%' : '100%' }),
+    [columnCount, isLandscape]
+  )
 
   // 背景图：与 PageContent / DrawerNav 同一套逻辑
   const dynamicPic = useBgPic()
@@ -91,13 +97,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const pic = customBgPicPath || dynamicPic
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
-  const isLandscape = false // 播放列表弹窗固定竖屏方向
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const isUserBackground = Boolean(pic) || typeof themeBg === 'string'
+  const isUserBackground = Boolean(pic) || theme.isCustom
   const bgSource = (() => {
     if (pic) return { uri: pic, headers: defaultHeaders }
     if (typeof themeBg === 'string' && themeBg) return { uri: themeBg, headers: defaultHeaders }
@@ -232,12 +237,15 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   }
 
   const getItemLayout = useCallback(
-    (data: any, index: number) => ({
-      length: scaleSizeH(LIST_ITEM_HEIGHT),
-      offset: scaleSizeH(LIST_ITEM_HEIGHT) * index,
-      index,
-    }),
-    []
+    (_data: ArrayLike<LX.Player.PlayMusic> | null | undefined, index: number) => {
+      const rowIndex = Math.floor(index / columnCount)
+      return {
+        length: scaleSizeH(LIST_ITEM_HEIGHT),
+        offset: scaleSizeH(LIST_ITEM_HEIGHT) * rowIndex,
+        index,
+      }
+    },
+    [columnCount]
   )
 
   const onAdd = (info: SelectInfo) => {
@@ -463,9 +471,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
             </TouchableOpacity>
           </View>
           <FlatList
+            key={`player-playlist-${columnCount}`}
             ref={flatListRef}
             style={styles.list}
             data={playlist}
+            numColumns={columnCount}
+            columnWrapperStyle={columnCount > 1 ? styles.row : undefined}
             renderItem={renderItem}
             keyExtractor={(item, index) => ('progress' in item ? item.id : item.id + index)}
             initialNumToRender={10}
@@ -527,5 +538,8 @@ const styles = createStyle({
   },
   list: {
     flex: 1,
+  },
+  row: {
+    justifyContent: 'space-between',
   },
 })

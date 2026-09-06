@@ -16,19 +16,19 @@ const PlayerOld = memo(() => (
   </View>
 ))
 
-const PlayerNew = memo(() => (
+const PlayerNew = memo(({ onShowPlaylist }: { onShowPlaylist: () => void }) => (
   <View
     style={[styles.container, styles.containerNew]}
     nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}
   >
-    <ControlBtnNew />
+    <ControlBtnNew onShowPlaylist={onShowPlaylist} />
     <PlayInfoOld />
   </View>
 ))
 
-export default memo(() => {
+export default memo(({ onShowPlaylist }: { onShowPlaylist: () => void }) => {
   const isNewUI = useSettingValue('playDetail.style.newUI')
-  return isNewUI ? <PlayerNew /> : <PlayerOld />
+  return isNewUI ? <PlayerNew onShowPlaylist={onShowPlaylist} /> : <PlayerOld />
 })
 
 const styles = createStyle({

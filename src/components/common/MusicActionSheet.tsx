@@ -88,8 +88,12 @@ const MusicActionSheet = <M extends Menus>({
   const pic = customBgPicPath || dynamicPic
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
-  const themeBg = theme['bg-image'] || theme['bg-image-landscape']
-  const isUserBackground = Boolean(pic) || typeof themeBg === 'string'
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = isLandscape
+    ? themeLandscapeBg || themePortraitBg
+    : themePortraitBg || themeLandscapeBg
+  const isUserBackground = Boolean(pic) || theme.isCustom
   const bgSource = pic
     ? { uri: pic, headers: defaultHeaders }
     : typeof themeBg === 'string' && themeBg
