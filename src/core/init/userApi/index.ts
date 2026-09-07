@@ -2,7 +2,6 @@ import {
   type InitParams,
   onScriptAction,
   sendAction,
-  supportsMultiUserApi,
   type ResponseParams,
   type UpdateInfoParams,
   type RequestParams,
@@ -246,8 +245,12 @@ export default async (setting: LX.AppSetting) => {
 
   const list = await getUserApiList()
   setUserApiList(list)
-  const pluginsToLoad = supportsMultiUserApi
-    ? list
-    : list.filter((api) => api.id === setting['common.apiSource']).slice(0, 1)
+  const configuredApiIds = new Set<string>([setting['common.apiSource']])
+  if (setting['common.apiSourceMode'] === 'platform') {
+    for (const apiId of Object.values(setting['common.apiSourceBySource'])) {
+      if (apiId) configuredApiIds.add(apiId)
+    }
+  }
+  const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))
   await Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id)))
 }
