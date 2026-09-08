@@ -1,4 +1,4 @@
-import {forwardRef, useCallback, useEffect, useImperativeHandle, useRef} from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import {
   clearListDetail,
@@ -23,9 +23,9 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   const listRef = useRef<OnlineListType>(null)
   const isUnmountedRef = useRef(false)
   const handleListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
-    if (isUnmountedRef.current) return;
-    boardState.listDetailInfo.list = newList;
-  }, []);
+    if (isUnmountedRef.current) return
+    boardState.listDetailInfo.list = newList
+  }, [])
 
   useImperativeHandle(
     ref,

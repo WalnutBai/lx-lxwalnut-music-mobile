@@ -15,6 +15,7 @@ interface RotationState {
   date: string
   pages: Partial<Record<Source, RotationPage>>
 }
+let rotationQueue: Promise<void> = Promise.resolve()
 
 const normalize = (list: string[]) => [...new Set(list.map((item) => item.trim()).filter(Boolean))]
 
@@ -56,27 +57,34 @@ const fetchPool = async (source: Source): Promise<string[]> => {
     .map(([keyword]) => keyword)
 }
 
-export const getList = async (source: Source, refresh = false): Promise<string[]> => {
-  const rotation = await loadRotation()
-  const savedPage = rotation.pages[source]
-  const page =
-    savedPage && Array.isArray(savedPage.current) && Array.isArray(savedPage.seen)
-      ? savedPage
-      : { current: [], seen: [] }
+export const getList = (source: Source, refresh = false): Promise<string[]> => {
+  const task = rotationQueue.then(async () => {
+    const rotation = await loadRotation()
+    const savedPage = rotation.pages[source]
+    const page =
+      savedPage && Array.isArray(savedPage.current) && Array.isArray(savedPage.seen)
+        ? savedPage
+        : { current: [], seen: [] }
 
-  if (!refresh && page.current.length) {
-    return hotSearchActions.setList(source, page.current)
-  }
+    if (!refresh && page.current.length) {
+      return hotSearchActions.setList(source, page.current)
+    }
 
-  const pool = await fetchPool(source)
-  if (!pool.length) return hotSearchActions.setList(source, page.current)
+    const pool = await fetchPool(source)
+    if (!pool.length) return hotSearchActions.setList(source, page.current)
 
-  const seen = new Set(page.seen)
-  const next = pool.filter((keyword) => !seen.has(keyword)).slice(0, BATCH_SIZE)
-  if (!next.length) return hotSearchActions.setList(source, page.current)
+    const seen = new Set(page.seen)
+    const next = pool.filter((keyword) => !seen.has(keyword)).slice(0, BATCH_SIZE)
+    if (!next.length) return hotSearchActions.setList(source, page.current)
 
-  for (const keyword of next) seen.add(keyword)
-  rotation.pages[source] = { current: next, seen: Array.from(seen) }
-  await saveData(storageDataPrefix.hotSearchRotation, rotation)
-  return hotSearchActions.setList(source, next)
+    for (const keyword of next) seen.add(keyword)
+    rotation.pages[source] = { current: next, seen: Array.from(seen) }
+    await saveData(storageDataPrefix.hotSearchRotation, rotation)
+    return hotSearchActions.setList(source, next)
+  })
+  rotationQueue = task.then(
+    () => undefined,
+    () => undefined
+  )
+  return task
 }

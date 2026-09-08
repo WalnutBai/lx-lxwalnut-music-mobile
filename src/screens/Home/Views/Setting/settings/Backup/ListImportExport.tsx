@@ -23,7 +23,7 @@ const initialSelection: LX.ConfigFile.BackupSelection = {
   themes: true,
   images: true,
   cookies: false,
-  webAccounts: false,
+  webAccounts: true,
 }
 
 export default forwardRef<ListImportExportType, {}>((props, ref) => {

@@ -9,8 +9,11 @@ import {
   setWyFollowedArtists,
   setWyLikedSongs,
   setWySubscribedAlbums,
+  setWySubscribedPlaylists,
+  setWyUid,
   setTxLikedSongs,
   setKgLikedSongs,
+  setKgSubscribedPlaylists,
 } from '@/store/user/action'
 import { getUserPlaylists, getPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
 import { toast } from '@/utils/tools'
@@ -60,15 +63,19 @@ export default async (setting: LX.AppSetting) => {
         .getUid(cookie)
         .then((uid) =>
           Promise.all([
+            Promise.resolve(uid),
             wyUserApi.getLikedSongList(uid, cookie),
             wyUserApi.getAllSublist(),
             wyUserApi.getAllSubAlbumList(),
+            wyUserApi.getUserPlaylists(uid, cookie),
           ])
         )
-        .then(([likedIds, followedArtists, subscribedAlbums]) => {
+        .then(([uid, likedIds, followedArtists, subscribedAlbums, subscribedPlaylists]) => {
+          setWyUid(uid)
           setWyLikedSongs(likedIds)
           setWyFollowedArtists(followedArtists)
           setWySubscribedAlbums(subscribedAlbums)
+          setWySubscribedPlaylists(subscribedPlaylists)
         })
         .catch((err: any) => {
           toast(`网易云数据获取失败: ${err.message}`)
@@ -124,8 +131,25 @@ export default async (setting: LX.AppSetting) => {
           console.log('酷狗歌单获取失败')
           return
         }
+        const allPlaylists = [
+          ...playlistsResult.data.createdList,
+          ...playlistsResult.data.collectedList,
+        ]
+        setKgSubscribedPlaylists(
+          allPlaylists.map((playlist) => ({
+            id: playlist.id || `kg_${playlist.listid}`,
+            listid: playlist.listid,
+            name: playlist.name,
+            cover: playlist.cover,
+            songCount: playlist.songCount,
+            desc: playlist.desc,
+            isCollected: playlist.isCollected || false,
+          }))
+        )
 
-        const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
+        const favoritesPlaylist = playlistsResult.data.createdList.find((playlist) =>
+          Boolean(playlist.isFavorites)
+        )
         if (!favoritesPlaylist) {
           console.log('未找到酷狗"我喜欢"歌单')
           setKgLikedSongs([])

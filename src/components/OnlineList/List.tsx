@@ -201,7 +201,7 @@ const List = forwardRef<ListType, ListProps>(
         if (isMultiSelectModeRef.current) {
           handleSelect(item, index)
         } else {
-          if (onPlayList != null) {
+          if ((forcePlayList || settingState.setting['list.isClickPlayList']) && onPlayList) {
             onPlayList(index)
           } else {
             handlePlay(currentList[index])

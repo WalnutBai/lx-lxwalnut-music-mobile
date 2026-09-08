@@ -2,6 +2,7 @@ import { memo } from 'react'
 
 import Section from '../../components/Section'
 import AddMusicLocationType from './AddMusicLocationType'
+import IsClickPlayList from './IsClickPlayList'
 import IsShowAlbumName from './IsShowAlbumName'
 import IsAutoSaveDailyRec from './IsAutoSaveDailyRec'
 
@@ -16,6 +17,7 @@ export default memo(() => {
   return (
     <Section title={t('setting_list')} sectionId="setting_list">
       <NavLayout />
+      <IsClickPlayList />
       <IsShowMyListSubMenu />
       <IsShowAlbumName />
       <IsAutoSaveDailyRec />

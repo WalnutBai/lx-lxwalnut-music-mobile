@@ -427,6 +427,7 @@
   "setting_dislike_list_input_tip": "歌曲名@藝術家\n歌曲名\n@藝術家",
   "setting_dislike_list_tips": "1. 每條一行，若歌曲或者藝術家名字中存在「@」符號，需要將其取代成「#」\n2. 指定某藝術家的某首歌：歌曲名@藝術家\n3. 指定某首歌：歌曲名\n4. 指定某藝術家：@藝術家",
   "setting_list": "清單佈局管理",
+  "setting_list_click_action": "點擊歌單、排行榜或搜尋結果中的歌曲時，將目前結果加入播放清單",
   "setting_list_add_music_location_type": "添加歌曲到清單時的位置",
   "setting_list_add_music_location_type_bottom": "底部",
   "setting_list_add_music_location_type_top": "頂部",

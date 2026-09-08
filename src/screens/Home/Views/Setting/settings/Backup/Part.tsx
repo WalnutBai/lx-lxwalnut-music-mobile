@@ -18,7 +18,7 @@ const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
   themes: true,
   images: true,
   cookies: false,
-  webAccounts: false,
+  webAccounts: true,
 }
 
 const OPTIONS: Array<{

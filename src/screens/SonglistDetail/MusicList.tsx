@@ -368,7 +368,6 @@ export default forwardRef<MusicListType, MusicListProps>(
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onListUpdate={handleListUpdate}
-        forcePlayList={true}
         listId={`${info.source}__${info.id}`}
         isCreator={finalIsCreator}
         playingId={playingId}

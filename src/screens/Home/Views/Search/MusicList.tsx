@@ -158,7 +158,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onPlayList={handlePlayList}
-        forcePlayList
         checkHomePagerIdle
       />
     )

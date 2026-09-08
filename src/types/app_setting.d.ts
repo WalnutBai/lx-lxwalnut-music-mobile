@@ -572,6 +572,10 @@ declare global {
        * 我的列表 UI 样式：v1=平铺列表, v2=新样式卡片, v3=小爱面板
        */
       'list.uiLayout': 'v1' | 'v2' | 'v3'
+      /**
+       * 点击歌单、排行榜或搜索结果中的歌曲时，是否将当前结果切换为播放列表
+       */
+      'list.isClickPlayList': boolean
 
       /**
        * 是否显示歌曲来源（仅对我的列表有效）
