@@ -1,98 +1,102 @@
-import { memo, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Animated, Easing, View } from 'react-native';
-import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook';
-import { useWindowSize } from '@/utils/hooks';
-import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant';
-import { createStyle } from '@/utils/tools';
-import { HEADER_HEIGHT } from './components/Header';
-import { BTN_WIDTH } from './MoreBtn/Btn';
-import { marginLeft } from './constant';
-import Image from '@/components/common/Image';
-import { useStatusbarHeight } from '@/store/common/hook';
-import { useSettingValue } from '@/store/setting/hook';
+import { memo, useEffect, useMemo, useRef, useCallback } from 'react'
+import { Animated, Easing, View } from 'react-native'
+import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook'
+import { useWindowSize } from '@/utils/hooks'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
+import { createStyle } from '@/utils/tools'
+import { HEADER_HEIGHT } from './components/Header'
+import { BTN_WIDTH } from './MoreBtn/Btn'
+import { marginLeft } from './constant'
+import Image from '@/components/common/Image'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { useSettingValue } from '@/store/setting/hook'
 
 export default memo(({ componentId }: { componentId: string }) => {
-  const musicInfo = usePlayerMusicInfo();
-  const { width: winWidth, height: winHeight } = useWindowSize();
-  const statusBarHeight = useStatusbarHeight();
-  const isPlay = useIsPlay();
-  const isCoverSpin = useSettingValue('playDetail.isCoverSpin');
-  const coverSizeRaw = useSettingValue('playDetail.style.coverSize');
-  const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100;
-  const spinValue = useRef(new Animated.Value(0)).current;
-  const animationRef = useRef<Animated.CompositeAnimation | null>(null);
-  const isAnimating = useRef(false);
-  const isUnmounted = useRef(false);
+  const musicInfo = usePlayerMusicInfo()
+  const { width: winWidth, height: winHeight } = useWindowSize()
+  const statusBarHeight = useStatusbarHeight()
+  const isPlay = useIsPlay()
+  const isCoverSpin = useSettingValue('playDetail.isCoverSpin')
+  const coverSizeRaw = useSettingValue('playDetail.style.coverSize')
+  const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
+  const coverRadius = useSettingValue('playDetail.style.coverRadius')
+  const spinValue = useRef(new Animated.Value(0)).current
+  const animationRef = useRef<Animated.CompositeAnimation | null>(null)
+  const isAnimating = useRef(false)
+  const isUnmounted = useRef(false)
 
-  const createAnimation = useCallback((value: number) => {
-    return Animated.timing(spinValue, {
-      toValue: 1,
-      duration: 25000 * (1 - value),
-      easing: Easing.linear,
-      useNativeDriver: true,
-    });
-  }, [spinValue]);
+  const createAnimation = useCallback(
+    (value: number) => {
+      return Animated.timing(spinValue, {
+        toValue: 1,
+        duration: 25000 * (1 - value),
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    },
+    [spinValue]
+  )
 
   const startAnimation = useCallback(() => {
-    if (isAnimating.current || !isCoverSpin || isUnmounted.current) return;
-    isAnimating.current = true;
-    spinValue.stopAnimation(value => {
-      if (isUnmounted.current) return;
-      animationRef.current = createAnimation(value);
+    if (isAnimating.current || !isCoverSpin || isUnmounted.current) return
+    isAnimating.current = true
+    spinValue.stopAnimation((value) => {
+      if (isUnmounted.current) return
+      animationRef.current = createAnimation(value)
       animationRef.current.start(({ finished }) => {
         if (finished && isAnimating.current && !isUnmounted.current) {
-          spinValue.setValue(0);
-          isAnimating.current = false;
-          startAnimation();
+          spinValue.setValue(0)
+          isAnimating.current = false
+          startAnimation()
         }
-      });
-    });
-  }, [spinValue, createAnimation, isCoverSpin]);
+      })
+    })
+  }, [spinValue, createAnimation, isCoverSpin])
 
   const stopAnimation = useCallback(() => {
-    if (!isAnimating.current) return;
-    isAnimating.current = false;
-    animationRef.current?.stop();
-    animationRef.current = null;
-    spinValue.stopAnimation();
-  }, [spinValue]);
+    if (!isAnimating.current) return
+    isAnimating.current = false
+    animationRef.current?.stop()
+    animationRef.current = null
+    spinValue.stopAnimation()
+  }, [spinValue])
 
   useEffect(() => {
     if (isPlay && isCoverSpin) {
-      startAnimation();
+      startAnimation()
     } else {
-      stopAnimation();
+      stopAnimation()
     }
-  }, [isPlay, isCoverSpin, startAnimation, stopAnimation]);
+  }, [isPlay, isCoverSpin, startAnimation, stopAnimation])
 
   useEffect(() => {
-    stopAnimation();
-    spinValue.setValue(0);
+    stopAnimation()
+    spinValue.setValue(0)
     if (isPlay && isCoverSpin) {
-      startAnimation();
+      startAnimation()
     }
-  }, [musicInfo.id, isCoverSpin, startAnimation, stopAnimation, spinValue]);
+  }, [musicInfo.id, isCoverSpin, startAnimation, stopAnimation, spinValue])
 
   useEffect(() => {
     return () => {
-      isUnmounted.current = true;
-      stopAnimation();
-    };
-  }, [stopAnimation]);
+      isUnmounted.current = true
+      stopAnimation()
+    }
+  }, [stopAnimation])
 
   const spin = spinValue.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
-  });
+  })
 
   const imageContainerStyle = useMemo(() => {
     let baseWidth = Math.min(
       (winWidth * 0.45 - marginLeft - BTN_WIDTH) * 0.76,
-      (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.62,
-    );
-    baseWidth -= baseWidth * (global.lx.fontSize - 1) * 0.3;
-    const imgWidth = baseWidth * (coverSize / 100);
-    const radius = isCoverSpin ? imgWidth / 2 : 4;
+      (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.62
+    )
+    baseWidth -= baseWidth * (global.lx.fontSize - 1) * 0.3
+    const imgWidth = baseWidth * (coverSize / 100)
+    const radius = isCoverSpin ? imgWidth / 2 : coverRadius
     return {
       width: imgWidth,
       height: imgWidth,
@@ -101,22 +105,36 @@ export default memo(({ componentId }: { componentId: string }) => {
       opacity: 1,
       backgroundColor: 'transparent',
       overflow: 'hidden',
-    };
-  }, [winWidth, winHeight, statusBarHeight, isCoverSpin, coverSize]);
+    }
+  }, [winWidth, winHeight, statusBarHeight, isCoverSpin, coverSize, coverRadius])
 
-  const imageStyle = useMemo(() => ({
-    width: '100%',
-    height: '100%',
-    borderRadius: imageContainerStyle.borderRadius,
-  } as any), [imageContainerStyle.borderRadius]);
+  const imageStyle = useMemo(
+    () =>
+      ({
+        width: '100%',
+        height: '100%',
+        borderRadius: imageContainerStyle.borderRadius,
+      }) as any,
+    [imageContainerStyle.borderRadius]
+  )
 
-  let contentHeight = (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.66;
-  contentHeight -= contentHeight * (global.lx.fontSize - 1) * 0.2;
+  let contentHeight = (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.66
+  contentHeight -= contentHeight * (global.lx.fontSize - 1) * 0.2
 
   return (
     <View style={{ ...styles.container, height: contentHeight }}>
       <View style={[styles.content, imageContainerStyle, { overflow: 'hidden' }]}>
-        <Animated.View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: imageContainerStyle.borderRadius, transform: [{ rotate: spin }] }}>
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: imageContainerStyle.borderRadius,
+            transform: [{ rotate: spin }],
+          }}
+        >
           <Image
             url={musicInfo.pic}
             nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
@@ -125,8 +143,8 @@ export default memo(({ componentId }: { componentId: string }) => {
         </Animated.View>
       </View>
     </View>
-  );
-});
+  )
+})
 
 const styles = createStyle({
   container: {
@@ -139,4 +157,4 @@ const styles = createStyle({
   content: {
     backgroundColor: 'rgba(0,0,0,0)',
   },
-});
+})

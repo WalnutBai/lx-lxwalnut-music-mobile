@@ -32,16 +32,9 @@ public class MainActivity extends NavigationActivity {
     }
 
     @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) com.lxwalnut.music.mobile.utils.UtilsModule.applySystemBarsHidden(this);
-    }
-
-    @Override
     protected void onStart() {
         super.onStart();
         pushShortcuts();
-        com.lxwalnut.music.mobile.utils.UtilsModule.applySystemBarsHidden(this);
     }
 
     @Override

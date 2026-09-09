@@ -28,7 +28,7 @@ export const toMusicInfo = (song: LocalSong): LX.Music.MusicInfoLocal => {
     name: song.name,
     singer: song.singer,
     source: 'local',
-    interval: song.duration || null,
+    interval: song.duration ? formatDuration(song.duration) : null,
     meta: {
       albumName: song.album,
       filePath: path,
@@ -41,9 +41,7 @@ export const toMusicInfo = (song: LocalSong): LX.Music.MusicInfoLocal => {
 }
 
 /** 判断是否为本地音乐（source=local 且非 OneDrive） */
-export const isLocalMusicInfo = (
-  musicInfo?: LX.Music.MusicInfo | LX.Download.ListItem | null
-) => {
+export const isLocalMusicInfo = (musicInfo?: LX.Music.MusicInfo | LX.Download.ListItem | null) => {
   if (!musicInfo) return false
   const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   return info.source === 'local' && !(info.meta as Partial<LX.OneDrive.MusicInfo['meta']>).oneDrive

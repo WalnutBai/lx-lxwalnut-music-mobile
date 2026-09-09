@@ -1,5 +1,6 @@
 import { Dimensions, StatusBar } from 'react-native'
 import { getWindowSize as getWindowSizeRaw } from './nativeModules/utils'
+import commonState from '@/store/common/state'
 // import { log } from './log'
 
 export type SizeHandler = (size: { width: number; height: number }) => void
@@ -55,10 +56,22 @@ export const windowSizeTools = {
     return size
   },
   setWindowSize(width: number, height: number) {
+    const previousSize = this.size
+    const previousOrientation = previousSize.width >= previousSize.height ? 'landscape' : 'portrait'
+    const nextOrientation = width >= height ? 'landscape' : 'portrait'
     this.size = {
       width: Math.round(width),
       height: Math.round(height),
     }
+    console.log('[OrientationTrace] window size changed', {
+      previous: `${previousSize.width}x${previousSize.height}`,
+      next: `${this.size.width}x${this.size.height}`,
+      previousOrientation,
+      nextOrientation,
+      orientationChanged: previousOrientation !== nextOrientation,
+      navActiveId: commonState.navActiveId,
+      reason: 'SizeView onLayout after Dimensions change',
+    })
     for (const handler of this.listeners) handler(this.size)
-  },
+  }
 }

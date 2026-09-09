@@ -26,6 +26,7 @@ import { addTempPlayList } from '@/core/player/tempPlayList'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import playerState from '@/store/player/state'
 import {
+  fillWebDAVSongDurations,
   getWebDAVConfig,
   listWebDAVFolders,
   saveWebDAVFilterPath,
@@ -324,7 +325,6 @@ export default memo(() => {
               },
             }
           }
-          // 没有封面的歌曲，自动从在线获取
           if (!song.meta.picUrl) {
             const newPicUrl = await handleFetchWebDAVPicFromOnline(song)
             if (newPicUrl) {
@@ -339,12 +339,25 @@ export default memo(() => {
             }
           }
         } catch (err) {
-          // ignore error
+          // ignore
         }
         return song
       })
     )
     setSongs(updatedSongs)
+  }, [])
+
+  const syncWebDAVTempPlaylist = useCallback((songList: LX.WebDAV.MusicInfo[]) => {
+    const currentMusicInfo = playerState.playMusicInfo.musicInfo
+    if (
+      playerState.playInfo.playerListId !== LIST_IDS.TEMP ||
+      !currentMusicInfo ||
+      !('meta' in currentMusicInfo) ||
+      currentMusicInfo.meta.webdav !== true
+    ) {
+      return
+    }
+    void overwriteListMusics(LIST_IDS.TEMP, songList)
   }, [])
 
   const loadConfig = useCallback(() => {
@@ -355,8 +368,12 @@ export default memo(() => {
       setScannedAt(config.scannedAt)
       setFilterPath(config.filterPath ?? null)
       void syncSongsCover(songs)
+      void fillWebDAVSongDurations().then((updatedConfig) => {
+        setSongs(updatedConfig.songs ?? [])
+        syncWebDAVTempPlaylist(updatedConfig.songs ?? [])
+      })
     })
-  }, [syncSongsCover])
+  }, [syncSongsCover, syncWebDAVTempPlaylist])
 
   const handleSetFilterPath = useCallback((path: string | null) => {
     setFilterPath(path)
@@ -424,14 +441,11 @@ export default memo(() => {
     (musicInfo: LX.WebDAV.MusicInfo) => {
       const index = songs.findIndex((item) => item.id === musicInfo.id)
       if (index < 0) return
-      void overwriteListMusics(LIST_IDS.TEMP, songs).then(() => {
-        void playList(LIST_IDS.TEMP, index).then(() => {
-          void (async () => {
-            const config = await getWebDAVConfig()
-            const updatedSongs = config.songs ?? []
-            setSongs(updatedSongs)
-            void syncSongsCover(updatedSongs)
-          })()
+      void fillWebDAVSongDurations().then((config) => {
+        const updatedSongs = config.songs ?? []
+        setSongs(updatedSongs)
+        void overwriteListMusics(LIST_IDS.TEMP, updatedSongs).then(() => {
+          void playList(LIST_IDS.TEMP, index)
         })
       })
     },
@@ -589,6 +603,10 @@ export default memo(() => {
           setScanText('')
           setActiveTab('list')
           toast(`扫描完成：${config.songs.length} 首`)
+          void fillWebDAVSongDurations().then((updatedConfig) => {
+            setSongs(updatedConfig.songs ?? [])
+            syncWebDAVTempPlaylist(updatedConfig.songs ?? [])
+          })
         })
         .catch((err: any) => {
           const message = err.message ?? String(err)

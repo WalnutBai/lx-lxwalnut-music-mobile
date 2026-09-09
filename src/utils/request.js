@@ -195,6 +195,24 @@ const blobToBuffer = (blob) => {
   })
 }
 
+const MAX_RESPONSE_SIZE = 10 * 1024 * 1024
+
+const getResponseContentLength = (response) => {
+  const headerValue = response.headers?.get?.('content-length')
+  if (headerValue) return parseInt(headerValue, 10)
+  const headerMap = response.headers?.map ?? {}
+  const headerKey = Object.keys(headerMap).find((key) => key.toLowerCase() === 'content-length')
+  return headerKey ? parseInt(headerMap[headerKey], 10) : 0
+}
+
+const assertResponseSize = (response, controller) => {
+  const contentLength = getResponseContentLength(response)
+  if (contentLength > MAX_RESPONSE_SIZE) {
+    controller.abort()
+    throw new Error(`Response too large: ${(contentLength / 1024 / 1024).toFixed(1)}MB`)
+  }
+}
+
 const fetchData = (url, { timeout = 15000, ...options }) => {
   const controller = new global.AbortController()
   let id = BackgroundTimer.setTimeout(() => {
@@ -212,21 +230,15 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
           signal: controller.signal,
         })
         .then((resp) => {
-          const cl = parseInt(resp.headers?.map?.['content-length'] || '0', 10)
-          if (cl > 10 * 1024 * 1024) {
-            controller.abort()
-            throw new Error(`Response too large: ${(cl / 1024 / 1024).toFixed(1)}MB`)
-          }
-          return (options.binary ? resp.blob() : resp.text()).then((text) => {
-            return {
-              headers: resp.headers.map,
-              body: text,
-              statusCode: resp.status,
-              statusMessage: resp.statusText,
-              url: resp.url,
-              ok: resp.ok,
-            }
-          })
+          assertResponseSize(resp, controller)
+          return (options.binary ? resp.blob() : resp.text()).then((text) => ({
+            headers: resp.headers.map,
+            body: text,
+            statusCode: resp.status,
+            statusMessage: resp.statusText,
+            url: resp.url,
+            ok: resp.ok,
+          }))
         })
         .then((resp) => {
           if (options.binary) {
@@ -234,29 +246,23 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
               resp.body = buffer
               return resp
             })
-          } else {
-            try {
-              const parsedBody = JSON.parse(resp.body)
-              if (parsedBody?.code === 301 && url.includes('music.163.com')) {
-                throw new Error('登录状态已过期')
-              }
-              if (parsedBody?.code === 1000 && url.includes('y.qq.com')) {
-                throw new Error('登录状态已过期')
-              }
-              resp.body = parsedBody
-            } catch (e) {
-              if (e.message.startsWith('登录状态已过期')) throw e
-            }
-            return resp
           }
-        })
-        .catch((err) => {
-          // console.log(err, err.code, err.message)
-          return Promise.reject(err)
+          try {
+            const parsedBody = JSON.parse(resp.body)
+            if (parsedBody?.code === 301 && url.includes('music.163.com')) {
+              throw new Error('登录状态已过期')
+            }
+            if (parsedBody?.code === 1000 && url.includes('y.qq.com')) {
+              throw new Error('登录状态已过期')
+            }
+            resp.body = parsedBody
+          } catch (error) {
+            if (error.message.startsWith('登录状态已过期')) throw error
+          }
+          return resp
         })
         .finally(() => {
-          if (id == null) return
-          BackgroundTimer.clearTimeout(id)
+          if (id != null) BackgroundTimer.clearTimeout(id)
         })
     }),
     abort() {
@@ -269,8 +275,7 @@ export const checkUrl = async (url, options = {}) => {
   return fetchData(url, { method: 'head', ...options }).request.then((resp) => {
     if (resp.statusCode === 200) {
       return Promise.resolve()
-    } else {
-      throw new Error(resp.statusCode)
     }
+    throw new Error(resp.statusCode)
   })
 }

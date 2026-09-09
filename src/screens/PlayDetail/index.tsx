@@ -22,7 +22,7 @@ export default ({ componentId }: { componentId: string }) => {
   }, [isHorizontalMode, componentId])
 
   return (
-    <PageContent>
+    <PageContent allowDynamicBackground>
       <StatusBar />
       <View style={styles.root}>
         {mountedV && (

@@ -38,6 +38,8 @@ import ListMenu, {
   type Position,
   type SelectInfo,
 } from '@/components/OnlineList/ListMenu'
+import { overwriteListMusics } from '@/core/list'
+import { fillWebDAVSongDurations } from '@/core/webdavMusic/drive'
 import { removeListMusics } from '@/core/list'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import {
@@ -93,8 +95,9 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 
   // 背景图：与 PageContent / DrawerNav 同一套逻辑
   const dynamicPic = useBgPic()
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || dynamicPic
+  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
   const themePortraitBg = theme['bg-image']
@@ -132,6 +135,29 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         setPlaylist(currentList)
       }
     }
+  }, [isVisible, playerInfo.playerListId])
+  useEffect(() => {
+    const handleListUpdate = (ids: string[]) => {
+      if (!isVisible || !playerInfo.playerListId || !ids.includes(playerInfo.playerListId)) return
+      setPlaylist(getListMusicSync(playerInfo.playerListId))
+    }
+    global.app_event.on('myListMusicUpdate', handleListUpdate)
+    return () => global.app_event.off('myListMusicUpdate', handleListUpdate)
+  }, [isVisible, playerInfo.playerListId])
+  useEffect(() => {
+    if (!isVisible || playerInfo.playerListId !== LIST_IDS.TEMP) return
+    const currentList = getListMusicSync(LIST_IDS.TEMP)
+    const hasWebDAVSong = currentList.some((item) => {
+      const musicInfo = 'progress' in item ? item.metadata.musicInfo : item
+      return 'webdav' in musicInfo.meta && musicInfo.meta.webdav === true
+    })
+    if (!hasWebDAVSong) return
+
+    void fillWebDAVSongDurations().then((config) => {
+      const updatedSongs = config.songs ?? []
+      void overwriteListMusics(LIST_IDS.TEMP, updatedSongs)
+      setPlaylist(updatedSongs)
+    })
   }, [isVisible, playerInfo.playerListId])
 
   useEffect(() => {

@@ -15,6 +15,7 @@ import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.app.UiModeManager;
 import android.media.AudioManager;
+import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
@@ -58,6 +59,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Objects;
@@ -1003,6 +1005,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     promise.resolve(params);
   }
 
+
   @ReactMethod
   public void getCutoutLeftPx(Promise promise) {
     try {
@@ -1045,6 +1048,34 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     } else {
       promise.resolve(1); // Configuration.UI_MODE_TYPE_NORMAL
     }
+  }
+
+  @ReactMethod
+  public void getRemoteAudioDuration(String url, String username, String password, Promise promise) {
+    new Thread(() -> {
+      MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+      try {
+        HashMap<String, String> headers = new HashMap<>();
+        if (!username.isEmpty() && !password.isEmpty()) {
+          String credentials = username + ":" + password;
+          String authorization = android.util.Base64.encodeToString(
+            credentials.getBytes(StandardCharsets.UTF_8),
+            android.util.Base64.NO_WRAP
+          );
+          headers.put("Authorization", "Basic " + authorization);
+        }
+        retriever.setDataSource(url, headers);
+        String duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+        promise.resolve(duration == null ? 0 : Double.parseDouble(duration) / 1000d);
+      } catch (Exception error) {
+        promise.reject("WEB_DAV_DURATION", error);
+      } finally {
+        try {
+          retriever.release();
+        } catch (Exception ignored) {
+        }
+      }
+    }, "WebDAVDuration").start();
   }
 
   @ReactMethod

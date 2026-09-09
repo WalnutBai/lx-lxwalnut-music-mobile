@@ -32,6 +32,20 @@ export default ({ componentId }: Props) => {
   const isHorizontalMode = useHorizontalMode()
   const t = useI18n()
   const lastBackPressed = useRef(0)
+  const previousHorizontalModeRef = useRef(isHorizontalMode)
+  useEffect(() => {
+    if (previousHorizontalModeRef.current === isHorizontalMode) return
+    console.log('[OrientationTrace] Home layout changed', {
+      previousLayout: previousHorizontalModeRef.current ? 'horizontal' : 'vertical',
+      nextLayout: isHorizontalMode ? 'horizontal' : 'vertical',
+      windowSize: `${windowSizeTools.getSize().width}x${windowSizeTools.getSize().height}`,
+      navActiveId: commonState.navActiveId,
+      uiLayout: settingState.setting['list.uiLayout'],
+      reason: 'useHorizontalMode changed after window size update',
+    })
+    previousHorizontalModeRef.current = isHorizontalMode
+  }, [isHorizontalMode])
+  const lastBackPressed = useRef(0)
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
 

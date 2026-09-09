@@ -1,21 +1,12 @@
 import { getData, saveData } from '@/plugins/storage'
 import { createClient, FileStat } from 'webdav'
 import settingState from '@/store/setting/state'
+import { getRemoteAudioDuration } from '@/utils/nativeModules/utils'
+import { formatPlayTime2 } from '@/utils/common'
 import { webDAVLog } from './logger'
 
 const CONFIG_KEY = '@webdav_music_config'
-const audioExts = new Set([
-  'mp3',
-  'flac',
-  'wav',
-  'm4a',
-  'aac',
-  'ogg',
-  'oga',
-  'opus',
-  'wma',
-  'ape',
-])
+const audioExts = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wma', 'ape'])
 
 function getClient() {
   const settings = settingState.setting
@@ -75,10 +66,10 @@ export const saveWebDAVConfig = async (config: LX.WebDAV.Config) => {
 export const listWebDAVFolders = async (folder?: LX.WebDAV.DriveFolder | null) => {
   const client = getClient()
   const basePath = folder?.path ?? '/'
-  
+
   let contents: Array<FileStat & { type: string }>
   try {
-    contents = await client.getDirectoryContents(basePath) as Array<FileStat & { type: string }>
+    contents = (await client.getDirectoryContents(basePath)) as Array<FileStat & { type: string }>
   } catch (error: any) {
     webDAVLog.error('listWebDAVFolders error', { error, status: error.status })
     if (error.status === 404 || error.status === 409) {
@@ -86,11 +77,11 @@ export const listWebDAVFolders = async (folder?: LX.WebDAV.DriveFolder | null) =
     }
     throw error
   }
-  
+
   return contents
-    .filter(item => item.type === 'directory')
+    .filter((item) => item.type === 'directory')
     .sort((a, b) => a.basename.localeCompare(b.basename))
-    .map<LX.WebDAV.DriveFolder>(item => ({
+    .map<LX.WebDAV.DriveFolder>((item) => ({
       id: normalizePath(folder?.path, item.basename),
       name: item.basename,
       parentId: folder?.id,
@@ -145,10 +136,10 @@ const scanFolder = async (
   const client = getClient()
   const result: LX.WebDAV.MusicInfo[] = []
   const basePath = folder?.path ?? '/'
-  
+
   let contents: Array<FileStat & { type: string }>
   try {
-    contents = await client.getDirectoryContents(basePath) as Array<FileStat & { type: string }>
+    contents = (await client.getDirectoryContents(basePath)) as Array<FileStat & { type: string }>
   } catch (error: any) {
     webDAVLog.error('scanFolder error', { error, status: error.status })
     if (error.status === 404 || error.status === 409) {
@@ -156,7 +147,7 @@ const scanFolder = async (
     }
     throw error
   }
-  
+
   for (const item of contents) {
     const path = normalizePath(folder?.path, item.basename)
     if (item.type === 'directory') {
@@ -194,13 +185,16 @@ export const scanWebDAVSongs = async (
   for (const song of config.songs ?? []) {
     existingSongsMap.set(song.id, song)
   }
-  
-  const mergedSongs = songs.map(newSong => {
+
+  const mergedSongs = songs.map((newSong) => {
     const existing = existingSongsMap.get(newSong.id)
-    if (existing) Object.assign(newSong.meta, existing.meta)
+    if (existing) {
+      Object.assign(newSong.meta, existing.meta)
+      newSong.interval = existing.interval
+    }
     return newSong
   })
-  
+
   config.selectedFolder = folder
   config.songs = mergedSongs
   config.scannedAt = Date.now()
@@ -208,7 +202,10 @@ export const scanWebDAVSongs = async (
   return config
 }
 
-export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
+export const getWebDAVDownloadUrl = async (
+  musicInfo: LX.WebDAV.MusicInfo,
+  includeAuth = false
+) => {
   let remoteFilePath = musicInfo.id.startsWith('webdav_')
     ? musicInfo.id.substring('webdav_'.length)
     : String(musicInfo.meta.remotePath || musicInfo.meta.songId || musicInfo.meta.filePath)
@@ -221,12 +218,20 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
   try {
     const config = await getWebDAVConfig()
     const selectedPath = config.selectedFolder?.path
-    console.log(`[WebDAV-URL] selectedFolder.path="${selectedPath}" | remoteFilePath="${remoteFilePath}"`)
-    if (selectedPath && !remoteFilePath.startsWith(selectedPath + '/') && remoteFilePath !== selectedPath) {
+    console.log(
+      `[WebDAV-URL] selectedFolder.path="${selectedPath}" | remoteFilePath="${remoteFilePath}"`
+    )
+    if (
+      selectedPath &&
+      !remoteFilePath.startsWith(selectedPath + '/') &&
+      remoteFilePath !== selectedPath
+    ) {
       const fileName = musicInfo.meta.fileName || remoteFilePath.split('/').pop()
       if (fileName) {
         remoteFilePath = `${selectedPath}/${fileName}`
-        console.log(`[WebDAV-URL] 修正路径: selectedFolder="${selectedPath}" → remoteFilePath="${remoteFilePath}"`)
+        console.log(
+          `[WebDAV-URL] 修正路径: selectedFolder="${selectedPath}" → remoteFilePath="${remoteFilePath}"`
+        )
       }
     }
   } catch (e) {
@@ -242,31 +247,59 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
   const pathStart = rawUrl.indexOf('/', authorityStart)
   const authorityEnd = pathStart === -1 ? rawUrl.length : pathStart
   const userInfoEnd = rawUrl.lastIndexOf('@', authorityEnd)
-  return userInfoEnd >= authorityStart
-    ? rawUrl.slice(0, authorityStart) + rawUrl.slice(userInfoEnd + 1)
-    : rawUrl
+  return includeAuth || userInfoEnd < authorityStart
+    ? rawUrl
+    : rawUrl.slice(0, authorityStart) + rawUrl.slice(userInfoEnd + 1)
+}
+export const fillWebDAVSongDurations = async () => {
+  const config = await getWebDAVConfig()
+  const username = settingState.setting['sync.webdav.username']
+  const password = settingState.setting['sync.webdav.password']
+  let changed = false
+
+  for (const song of config.songs) {
+    if (song.interval) continue
+    try {
+      const url = await getWebDAVDownloadUrl(song, true)
+      const duration = await getRemoteAudioDuration(url, username, password)
+      if (duration > 0) {
+        song.interval = formatPlayTime2(duration)
+        changed = true
+      }
+    } catch (error) {
+      webDAVLog.warn('读取WebDAV歌曲时长失败', { musicId: song.id, error })
+    }
+  }
+
+  if (changed) await saveWebDAVConfig(config)
+  return config
 }
 
 export interface WebDAVMusicMetaUpdate {
   picUrl?: string
   filePath?: string
+  interval?: string | null
 }
 
-export const updateWebDAVMusicMeta = async (musicId: string, update: WebDAVMusicMetaUpdate): Promise<void> => {
+export const updateWebDAVMusicMeta = async (
+  musicId: string,
+  update: WebDAVMusicMetaUpdate
+): Promise<void> => {
   const config = await getWebDAVConfig()
-  const songIndex = config.songs.findIndex(song => song.id === musicId)
+  const songIndex = config.songs.findIndex((song) => song.id === musicId)
   if (songIndex === -1) {
     return
   }
-  
-  const song = config.songs[songIndex]
+
   if (update.picUrl !== undefined) {
     song.meta.picUrl = update.picUrl
   }
   if (update.filePath !== undefined) {
     song.meta.filePath = update.filePath
   }
-  
+  if (update.interval !== undefined) {
+    song.interval = update.interval
+  }
   config.songs[songIndex] = song
   await saveWebDAVConfig(config)
 }

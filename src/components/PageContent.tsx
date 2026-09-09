@@ -12,16 +12,18 @@ import { useBgPic } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 interface Props {
   children: React.ReactNode
+  allowDynamicBackground?: boolean
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
 
-export default ({ children }: Props) => {
+export default ({ children, allowDynamicBackground = false }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const dynamicPic = useBgPic()
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || dynamicPic
+  const pic = customBgPicPath || (allowDynamicBackground || dynamicBgGlobal ? dynamicPic : null)
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
   // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)

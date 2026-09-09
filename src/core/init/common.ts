@@ -1,4 +1,3 @@
-import { AppState } from 'react-native'
 import playerState from '@/store/player/state'
 import { prefetch } from '@/components/common/ImageBackground'
 import { setBgPic } from '@/core/common'
@@ -17,6 +16,9 @@ import {
 } from '@/store/user/action'
 import { getUserPlaylists, getPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
 import { toast } from '@/utils/tools'
+import listState from '@/store/list/state'
+import syncSourceList, { getSourceListIdentity } from '@/core/syncSourceList'
+import { log } from '@/utils/log'
 
 const formatUri = <T extends string | null>(url: T) => {
   return typeof url == 'string' && url.startsWith('/') ? `file://${url}` : url
@@ -219,11 +221,6 @@ export default async (setting: LX.AppSetting) => {
       applySystemBars()
   }
 
-  applySystemBars()
-  AppState.addEventListener('change', (nextState) => {
-    if (nextState === 'active') applySystemBars()
-  })
-
   handlePicUpdate()
   global.state_event.on('playerMusicInfoChanged', handlePicUpdate)
   global.state_event.on('configUpdated', handleConfigUpdate)
@@ -231,4 +228,28 @@ export default async (setting: LX.AppSetting) => {
   global.state_event.on('configUpdated', handleTxCookieUpdate)
   global.state_event.on('configUpdated', handleKgCookieUpdate)
   global.state_event.on('configUpdated', handleSystemBarsUpdate)
+
+  const refreshingPlaylists = new Set<string>()
+  const handlePlaylistUpdated = ({ source, listId }: { source: string; listId: string }) => {
+    if (!['wy', 'tx', 'kg'].includes(source)) return
+    const target = listState.userList.find(
+      (list) =>
+        list.source === source &&
+        getSourceListIdentity(source, list.sourceListId || '') ===
+          getSourceListIdentity(source, listId)
+    )
+    if (!target || refreshingPlaylists.has(target.id)) return
+    refreshingPlaylists.add(target.id)
+    void syncSourceList(target)
+      .catch((error: unknown) => {
+        log.error('[歌单热更新失败]', {
+          listId: target.id,
+          source,
+          sourceListId: target.sourceListId,
+          error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+        })
+      })
+      .finally(() => refreshingPlaylists.delete(target.id))
+  }
+  global.app_event.on('playlist_updated', handlePlaylistUpdated)
 }

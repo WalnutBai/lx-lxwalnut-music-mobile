@@ -11,7 +11,12 @@ import syncSourceList from '@/core/syncSourceList'
 import { log } from '@/utils/log'
 import { filterFileName, filterMusicList, formatPlayTime2, toNewMusicInfo } from '@/utils'
 import { handleImportListPart } from '@/screens/Home/Views/Setting/settings/Backup/actions'
-import {readMetadata, scanAudioFiles, type MusicMetadataFull, readPic} from '@/utils/localMediaMetadata'
+import {
+  readMetadata,
+  scanAudioFiles,
+  type MusicMetadataFull,
+  readPic,
+} from '@/utils/localMediaMetadata'
 import settingState from '@/store/setting/state'
 import BackgroundTimer from 'react-native-background-timer'
 import { type FileType } from '@/utils/fs'
@@ -103,8 +108,15 @@ export const handleSync = (listInfo: LX.List.UserListInfo) => {
       .then(() => {
         toast(global.i18n.t('list_update_success', { name: listInfo.name }))
       })
-      .catch(() => {
-        toast(global.i18n.t('list_update_error', { name: listInfo.name }))
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error)
+        log.error('[歌单更新失败]', {
+          listId: listInfo.id,
+          source: listInfo.source,
+          sourceListId: listInfo.sourceListId,
+          error: error instanceof Error ? (error.stack ?? message) : message,
+        })
+        toast(`${global.i18n.t('list_update_error', { name: listInfo.name })}: ${message}`)
       })
   })
 }
@@ -171,11 +183,13 @@ const createLocalMusicInfos = async (
           console.error(`[本地导入] 读取元数据失败: ${path}`, err)
           return { path, info: null, picPath: null, error: err.message || '未知错误' }
         }
-      }),
+      })
     ).then((res) => {
       for (const { path, info, picPath, error } of res) {
         if (!info) {
-          console.log(`[本地导入] 读取失败: ${path.split('/').at(-1)} - ${error || 'readMetadata返回null'}`)
+          console.log(
+            `[本地导入] 读取失败: ${path.split('/').at(-1)} - ${error || 'readMetadata返回null'}`
+          )
           errorPath.push(path)
           continue
         }
@@ -222,10 +236,12 @@ const handleUpdateMusics = async (
   if (!total) total = filePaths.length
   const paths = filePaths.slice(index + 1, index + 11)
   console.log(`[本地导入] 当前批次: ${paths.length} 个文件`)
-  
+
   const musicInfos = await createLocalMusicInfos(paths, errorPath)
-  console.log(`[本地导入] 本批次成功: ${musicInfos.length} 个，失败: ${paths.length - musicInfos.length} 个`)
-  
+  console.log(
+    `[本地导入] 本批次成功: ${musicInfos.length} 个，失败: ${paths.length - musicInfos.length} 个`
+  )
+
   if (musicInfos.length) throttleUpdateMusics(musicInfos)
   index += 10
   if (filePaths.length - 1 > index)
@@ -256,23 +272,23 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
   console.log(`[本地导入] ========== 开始导入 ==========`)
   console.log(`[本地导入] 歌单: ${listInfo.name}`)
   console.log(`[本地导入] 路径: ${path}`)
-  
+
   setFetchingListStatus(listInfo.id, true)
   let importSuccess = false
   let importError = ''
   let importedCount = 0
-  
+
   try {
     console.log(`[本地导入] 扫描音频文件...`)
     const files = await scanAudioFiles(path)
     console.log(`[本地导入] 找到 ${files.length} 个音频文件`)
-    
+
     if (files.length) {
       console.log(`[本地导入] 音频文件列表:`)
       files.forEach((f, i) => {
         console.log(`[本地导入]   ${i + 1}. ${f.name} (${f.mimeType || '未知类型'})`)
       })
-      
+
       const throttleUpdateMusics = createThrottleAddMusics(
         async (listId, musicInfos) => {
           return updateListMusics(musicInfos.map((info) => ({ id: listId, musicInfo: info })))

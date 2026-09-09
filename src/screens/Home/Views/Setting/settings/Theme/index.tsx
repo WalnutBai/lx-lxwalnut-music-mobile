@@ -5,47 +5,48 @@ import Section from '../../components/Section'
 import Theme from './Theme'
 import IsAutoTheme from './IsAutoTheme'
 import IsDynamicBg from './IsDynamicBg'
+import IsDynamicBgGlobal from './IsDynamicBgGlobal'
 import IsFontShadow from './IsFontShadow'
-import Blur from "@/screens/Home/Views/Setting/settings/Theme/Blur.tsx";
-import CustomBg from "@/screens/Home/Views/Setting/settings/Theme/CustomBg.tsx";
-import PicOpacity from "@/screens/Home/Views/Setting/settings/Theme/PicOpacity.tsx";
-import SectionOpacity from "@/screens/Home/Views/Setting/settings/Theme/SectionOpacity.tsx";
-import SubContainerOpacity from "@/screens/Home/Views/Setting/settings/Theme/SubContainerOpacity.tsx";
-import SubTitle from '../../components/SubTitle';
+import Blur from '@/screens/Home/Views/Setting/settings/Theme/Blur.tsx'
+import CustomBg from '@/screens/Home/Views/Setting/settings/Theme/CustomBg.tsx'
+import PicOpacity from '@/screens/Home/Views/Setting/settings/Theme/PicOpacity.tsx'
+import SectionOpacity from '@/screens/Home/Views/Setting/settings/Theme/SectionOpacity.tsx'
+import SubContainerOpacity from '@/screens/Home/Views/Setting/settings/Theme/SubContainerOpacity.tsx'
+import SubTitle from '../../components/SubTitle'
 import HideNavigationBar from '../Basic/HideNavigationBar'
-import Slider, { type SliderProps } from '../../components/Slider';
-import { useI18n } from '@/lang';
-import { useSettingValue } from '@/store/setting/hook';
-import { useTheme } from '@/store/theme/hook';
-import { createStyle } from '@/utils/tools';
-import Text from '@/components/common/Text';
+import Slider, { type SliderProps } from '../../components/Slider'
+import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
+import { createStyle } from '@/utils/tools'
+import Text from '@/components/common/Text'
 import FontSize from '../Basic/FontSize'
-import { updateSetting } from '@/core/common';
+import { updateSetting } from '@/core/common'
 
 const BottomPlayerOpacity = memo(() => {
-  const t = useI18n();
-  const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity') ?? 35;
-  const theme = useTheme();
+  const t = useI18n()
+  const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity') ?? 35
+  const theme = useTheme()
 
-  const [sliderValue, setSliderValue] = useState(bottomPlayerBgOpacity);
-  const [isSliding, setSliding] = useState(false);
+  const [sliderValue, setSliderValue] = useState(bottomPlayerBgOpacity)
+  const [isSliding, setSliding] = useState(false)
 
   const handleSlidingStart = useCallback<NonNullable<SliderProps['onSlidingStart']>>(() => {
-    setSliding(true);
-  }, []);
+    setSliding(true)
+  }, [])
 
   const handleValueChange = useCallback<NonNullable<SliderProps['onValueChange']>>((value) => {
-    setSliderValue(value);
-  }, []);
+    setSliderValue(value)
+  }, [])
 
   const handleSlidingComplete = useCallback<NonNullable<SliderProps['onSlidingComplete']>>(
     (value) => {
-      setSliding(false);
-      if (bottomPlayerBgOpacity === value) return;
-      updateSetting({ 'theme.bottomPlayerBgOpacity': value });
+      setSliding(false)
+      if (bottomPlayerBgOpacity === value) return
+      updateSetting({ 'theme.bottomPlayerBgOpacity': value })
     },
     [bottomPlayerBgOpacity]
-  );
+  )
 
   return (
     <SubTitle title={t('setting_basic_theme_bottom_player_bg_opacity')}>
@@ -64,8 +65,8 @@ const BottomPlayerOpacity = memo(() => {
         />
       </View>
     </SubTitle>
-  );
-});
+  )
+})
 
 const styles = createStyle({
   content: {
@@ -80,7 +81,7 @@ const styles = createStyle({
     textAlign: 'right',
     marginRight: 4,
   },
-});
+})
 
 export default memo(() => {
   const t = useI18n()
@@ -89,6 +90,7 @@ export default memo(() => {
       <Theme />
       <IsAutoTheme />
       <IsDynamicBg />
+      <IsDynamicBgGlobal />
       <PicOpacity />
       <Blur />
       <SectionOpacity />

@@ -346,8 +346,10 @@ const Main = () => {
     const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
     return (navOrder || [])
       .filter((id) => {
-        if (id === 'nav_tx_playlist' || id === 'nav_kg_playlist' || id === 'nav_webdav') return false
-        if (isV2OrV3 && (id === 'nav_top' || id === 'nav_local_music' || id === 'nav_songlist')) return false
+        if (id === 'nav_tx_playlist' || id === 'nav_kg_playlist' || id === 'nav_webdav')
+          return false
+        if (isV2OrV3 && (id === 'nav_top' || id === 'nav_local_music' || id === 'nav_songlist'))
+          return false
         if (uiLayout === 'v3' && id === 'nav_love') return false
         return true
       })
@@ -388,18 +390,30 @@ const Main = () => {
       activeIndexRef.current = nativeEvent.position
       const selectedId = indexMap[activeIndexRef.current]
       if (!selectedId) return
+
+      const onlineNavIds: NAV_ID_Type[] = [
+        'nav_love',
+        'nav_my_playlist',
+        'nav_tx_playlist',
+        'nav_kg_playlist',
+      ]
+      const driveNavIds: NAV_ID_Type[] = ['nav_onedrive', 'nav_webdav']
       const targetId =
         selectedId === 'nav_my_playlist'
-          ? getLastOnlinePlaylistNavId()
+          ? onlineNavIds.includes(commonState.navActiveId)
+            ? commonState.navActiveId
+            : getLastOnlinePlaylistNavId()
           : selectedId === 'nav_onedrive'
-            ? getLastDriveNavId()
+            ? driveNavIds.includes(commonState.navActiveId)
+              ? commonState.navActiveId
+              : getLastDriveNavId()
             : selectedId
+
       setActiveNavIdState(targetId)
       if (targetId !== commonState.navActiveId) setNavActiveId(targetId)
     },
     [indexMap]
   )
-
   const onPageScrollStateChanged = useCallback(
     ({ nativeEvent }: PageScrollStateChangedNativeEvent) => {
       Keyboard.dismiss()

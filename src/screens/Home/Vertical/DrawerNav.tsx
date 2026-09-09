@@ -306,6 +306,7 @@ export default memo(() => {
   const uiLayout = useSettingValue('list.uiLayout')
   const showExitBtn = useSettingValue('common.showExitBtn')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const blur = useSettingValue('theme.blur')
@@ -318,7 +319,8 @@ export default memo(() => {
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const globalBg = customBgPicPath || (isDynamicBg ? dynamicPic : null) || themeBg
+  const globalBg =
+    customBgPicPath || (isDynamicBg && dynamicBgGlobal ? dynamicPic : null) || themeBg
   const sidebarBgSource = !applyGlobalBackground
     ? undefined
     : typeof globalBg === 'string'

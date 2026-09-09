@@ -255,13 +255,14 @@ export class ListEvent extends Event {
    * @param isRemote 是否属于远程操作
    */
   async list_music_update(musicInfos: LX.List.ListActionMusicUpdate, isRemote: boolean = false) {
-    musicInfos = musicInfos.filter((item) => item.id !== LIST_IDS.TEMP)
     if (!musicInfos.length) return
     const changedIds = await listMusicUpdateInfo(musicInfos)
     await checkUpdateList(changedIds)
+
+    const persistentMusicInfos = musicInfos.filter((item) => item.id !== LIST_IDS.TEMP)
     this.emit('list_music_update', musicInfos, isRemote)
-    if (!isRemote) {
-      await logOperation({ action: 'list_music_update', data: musicInfos })
+    if (!isRemote && persistentMusicInfos.length) {
+      await logOperation({ action: 'list_music_update', data: persistentMusicInfos })
       markListsChanged()
     }
   }

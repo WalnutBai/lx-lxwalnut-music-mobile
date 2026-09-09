@@ -6,6 +6,13 @@ import ListImportExport, { type ListImportExportType } from './ListImportExport'
 import { handleRemove, handleSync } from './listAction'
 import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
+
+const normalizeSourceListId = (source: string, id: string) => {
+  if (source !== 'tx') return id
+  const match = id.match(/(?:^|[?&])id=(\d+)/)
+  return match?.[1] || id.replace(/^tx__/, '')
+}
+
 export default () => {
   const [visible, setVisible] = useState(false)
   const listMenuRef = useRef<ListMenuType>(null)
@@ -25,7 +32,6 @@ export default () => {
       }
     }
     global.app_event.on('changeLoveListVisible', changeVisible)
-
     return () => {
       global.app_event.off('changeLoveListVisible', changeVisible)
     }

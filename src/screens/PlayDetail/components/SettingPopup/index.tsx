@@ -13,6 +13,7 @@ import SettingCoverSpin from './settings/SettingCoverSpin'
 import SettingShowSource from './settings/SettingShowSource'
 import SettingShowQuality from './settings/SettingShowQuality'
 import SettingCoverSize from './settings/SettingCoverSize'
+import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
 
@@ -51,6 +52,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
           <SettingPlaybackRate />
           <SettingLrcFontSize direction={direction} />
           <SettingCoverSize />
+          <SettingCoverRadius />
           <SettingMiniLyricFontSize />
           <SettingLrcAlign />
           <SettingMiniLyricAlign />

@@ -224,6 +224,10 @@ declare global {
        * 动态背景
        */
       'theme.dynamicBg': boolean
+      /**
+       * 是否将动态歌曲封面背景应用到播放详情页之外
+       */
+      'theme.dynamicBgGlobal': boolean
 
       /**
        * 动态背景模糊度
@@ -451,6 +455,11 @@ declare global {
        * 播放详情页-封面大小
        */
       'playDetail.style.coverSize': number
+      /**
+       * 播放详情页-关闭封面旋转时的圆角
+       */
+      'playDetail.style.coverRadius': number
+
       /**
        * 播放详情页-迷你歌词字体大小（值/10 = 实际字号）
        */

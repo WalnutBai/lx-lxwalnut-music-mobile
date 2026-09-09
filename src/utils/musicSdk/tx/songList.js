@@ -29,7 +29,7 @@ export default {
     hotTagHtml: /class="c_bg_link js_tag_item" data-id="\w+">.+?<\/a>/g,
     hotTag: /data-id="(\w+)">(.+?)<\/a>/,
     listDetailLink: /\/playlist\/(\d+)/,
-    listDetailLink2: /id=(\d+)/,
+    listDetailLink2: /(?:^|[?&])id=(\d+)/,
   },
   tagsUrl:
     'https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=%7B%22tags%22%3A%7B%22method%22%3A%22get_all_categories%22%2C%22param%22%3A%7B%22qq%22%3A%22%22%7D%2C%22module%22%3A%22playlist.PlaylistAllCategoriesServer%22%7D%7D',
@@ -231,16 +231,18 @@ export default {
 
     const requestObj_listDetail = httpFetch(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Referer': 'https://y.qq.com/',
-        'Cookie': cookie || '',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        Referer: 'https://y.qq.com/',
+        Cookie: cookie || '',
       },
     })
 
     const { body, statusCode } = await requestObj_listDetail.promise
 
     if (body?.code === 1000) {
-      if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+      if (cookie)
+        markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
       throw new Error('QQ音乐Cookie已过期，请重新获取')
     }
 
@@ -249,7 +251,7 @@ export default {
     }
 
     const retCode = body.req_0.data?.retCode
-    
+
     if (retCode !== undefined && retCode !== 0 && tryNum < 2) {
       return this.getListDetailNew(id, ++tryNum)
     }
@@ -259,39 +261,12 @@ export default {
       return Promise.reject(new Error('获取歌单详情失败'))
     }
 
-    let dissname = ''
-    let logo = ''
-    let desc = ''
-    let nickname = ''
-    let visitnum = 0
-
-    try {
-      const oldUrl = this.getListDetailUrl(id)
-      const { body: oldBody } = await httpFetch(oldUrl, {
-        headers: { Origin: 'https://y.qq.com', Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html` },
-      }).promise
-
-      if (oldBody?.cdlist?.[0]) {
-        const cdlist = oldBody.cdlist[0]
-        dissname = cdlist.dissname || ''
-        logo = cdlist.logo || ''
-        desc = cdlist.desc ? decodeName(cdlist.desc).replace(/<br>/g, '\n') : ''
-        nickname = cdlist.nickname || ''
-        visitnum = cdlist.visitnum || 0
-      } else {
-        dissname = data.dissinfo?.dissname || ''
-        logo = data.dissinfo?.logo || ''
-        desc = data.dissinfo?.desc ? decodeName(data.dissinfo.desc).replace(/<br>/g, '\n') : ''
-        nickname = data.dissinfo?.nickname || ''
-        visitnum = data.dissinfo?.visitnum || 0
-      }
-    } catch (e) {
-      dissname = data.dissinfo?.dissname || ''
-      logo = data.dissinfo?.logo || ''
-      desc = data.dissinfo?.desc ? decodeName(data.dissinfo.desc).replace(/<br>/g, '\n') : ''
-      nickname = data.dissinfo?.nickname || ''
-      visitnum = data.dissinfo?.visitnum || 0
-    }
+    const dirInfo = data.dirinfo || data.dissinfo || {}
+    const dissname = dirInfo.title || dirInfo.dissname || ''
+    const logo = dirInfo.picurl || dirInfo.logo || ''
+    const desc = dirInfo.desc || ''
+    const nickname = dirInfo.creator?.nick || dirInfo.host_nick || ''
+    const visitnum = dirInfo.listennum || 0
 
     return {
       list: await this.filterListDetailNew(data.songlist),
@@ -322,33 +297,33 @@ export default {
     const result = rawList
       .filter((item) => item.mid)
       .map((item) => {
-      const { types = [], _types = {} } = qualityInfoMap[item.id] || {}
+        const { types = [], _types = {} } = qualityInfoMap[item.id] || {}
 
-      return {
-        singer: formatSingerName(item.singer, 'name'),
-        name: item.title || item.name,
-        albumName: item.album.name,
-        albumId: item.album.mid,
-        source: 'tx',
-        interval: formatPlayTime(item.interval),
-        songId: item.id,
-        albumMid: item.album.mid,
-        strMediaMid: item.file?.media_mid || '',
-        songmid: item.mid,
-        img:
-          item.album.name === '' || item.album.name === '空'
-            ? item.singer?.length
-              ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg`
-              : ''
-            : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.album.mid}.jpg`,
-        lrc: null,
-        otherSource: null,
-        types,
-        _types,
-        typeUrl: {},
-        vid: item.mv?.vid || '',
-      }
-    })
+        return {
+          singer: formatSingerName(item.singer, 'name'),
+          name: item.title || item.name,
+          albumName: item.album.name,
+          albumId: item.album.mid,
+          source: 'tx',
+          interval: formatPlayTime(item.interval),
+          songId: item.id,
+          albumMid: item.album.mid,
+          strMediaMid: item.file?.media_mid || '',
+          songmid: item.mid,
+          img:
+            item.album.name === '' || item.album.name === '空'
+              ? item.singer?.length
+                ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg`
+                : ''
+              : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.album.mid}.jpg`,
+          lrc: null,
+          otherSource: null,
+          types,
+          _types,
+          typeUrl: {},
+          vid: item.mv?.vid || '',
+        }
+      })
     return result
   },
 
@@ -374,19 +349,29 @@ export default {
 
         const { body } = await httpFetch(url, {
           headers: {
-            'Cookie': cookie || '',
+            Cookie: cookie || '',
           },
         }).promise
 
         if (body?.code === 1000 || body?.req_0?.code === 1000) {
-          if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+          if (cookie)
+            markCookieExpired(
+              'tx',
+              stringMd5(cookie),
+              'QQ音乐 Cookie 已过期或未设置，请前往设置更新'
+            )
           throw new Error('QQ音乐Cookie已过期，请重新获取')
         }
 
         const tracks = body?.req_0?.data?.tracks || []
 
         if (tracks.length === 0) {
-          if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+          if (cookie)
+            markCookieExpired(
+              'tx',
+              stringMd5(cookie),
+              'QQ音乐 Cookie 已过期或未设置，请前往设置更新'
+            )
           throw new Error('QQ音乐Cookie已过期，请重新获取')
         }
 
@@ -407,7 +392,10 @@ export default {
           },
         }
       } catch (error) {
-        if (error.message && (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))) {
+        if (
+          error.message &&
+          (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))
+        ) {
           throw error
         }
         throw error
@@ -418,7 +406,10 @@ export default {
       const result = await this.getListDetailNew(id)
       return result
     } catch (error) {
-      if (error.message && (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))) {
+      if (
+        error.message &&
+        (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))
+      ) {
         throw error
       }
       return this.getListDetail(id, ++tryNum)
@@ -437,33 +428,33 @@ export default {
     return rawList
       .filter((item) => item.mid)
       .map((item) => {
-      const { types = [], _types = {} } = qualityInfoMap[item.id] || {}
+        const { types = [], _types = {} } = qualityInfoMap[item.id] || {}
 
-      return {
-        singer: formatSingerName(item.singer, 'name'),
-        name: item.title,
-        albumName: item.album.name,
-        albumId: item.album.mid,
-        source: 'tx',
-        interval: formatPlayTime(item.interval),
-        songId: item.id,
-        albumMid: item.album.mid,
-        strMediaMid: item.file.media_mid,
-        songmid: item.mid,
-        img:
-          item.album.name === '' || item.album.name === '空'
-            ? item.singer?.length
-              ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg`
-              : ''
-            : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.album.mid}.jpg`,
-        lrc: null,
-        otherSource: null,
-        types,
-        _types,
-        typeUrl: {},
-        vid: item.mv?.vid || '',
-      }
-    })
+        return {
+          singer: formatSingerName(item.singer, 'name'),
+          name: item.title,
+          albumName: item.album.name,
+          albumId: item.album.mid,
+          source: 'tx',
+          interval: formatPlayTime(item.interval),
+          songId: item.id,
+          albumMid: item.album.mid,
+          strMediaMid: item.file.media_mid,
+          songmid: item.mid,
+          img:
+            item.album.name === '' || item.album.name === '空'
+              ? item.singer?.length
+                ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg`
+                : ''
+              : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.album.mid}.jpg`,
+          lrc: null,
+          otherSource: null,
+          types,
+          _types,
+          typeUrl: {},
+          vid: item.mv?.vid || '',
+        }
+      })
   },
   getTags() {
     return Promise.all([this.getTag(), this.getHotTag()]).then(([tags, hotTag]) => ({

@@ -5,6 +5,7 @@ import Theme from './Theme/Theme'
 import IsAutoTheme from './Theme/IsAutoTheme'
 import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
+import IsDynamicBgGlobal from './Theme/IsDynamicBgGlobal'
 import IsSidebarFollowGlobal from './Theme/IsSidebarFollowGlobal'
 import IsLandscapeStretch from './Theme/IsLandscapeStretch'
 import IsFontShadow from './Theme/IsFontShadow'
@@ -28,6 +29,7 @@ export default memo(() => {
         <HideNavigationBar />
         <IsDarkTheme />
         <IsDynamicBg />
+        <IsDynamicBgGlobal />
         <IsFontShadow />
         <IsLandscapeStretch />
         <IsSidebarFollowGlobal />
