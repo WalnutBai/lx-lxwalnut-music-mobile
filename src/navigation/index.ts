@@ -2,7 +2,7 @@ import { Navigation } from 'react-native-navigation'
 import * as screenNames from './screenNames'
 import * as navigations from './navigation'
 import registerScreens from './registerScreens'
-import { removeComponentId } from '@/core/common'
+import commonActions from '@/store/common/action'
 import { onAppLaunched } from './regLaunchedEvent'
 import { initLogFilter } from '@/utils/debugLog'
 import settingState from '@/store/setting/state'
@@ -54,7 +54,7 @@ const init = (callback: () => void | Promise<void>) => {
   // 以声明式 RNN orientation 为唯一方向机制（不再用 didAppear 异步命令，那会导致「竖→横闪一下」）
   applyOrientationToAll()
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
-    removeComponentId(componentId)
+    commonActions.removeComponentId(componentId)
   })
   onAppLaunched(() => {
     console.log('Register app launched listener')

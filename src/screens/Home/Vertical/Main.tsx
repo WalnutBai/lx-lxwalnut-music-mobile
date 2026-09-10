@@ -389,8 +389,6 @@ const Main = () => {
     ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
       activeIndexRef.current = nativeEvent.position
       const selectedId = indexMap[activeIndexRef.current]
-      if (!selectedId) return
-
       const onlineNavIds: NAV_ID_Type[] = [
         'nav_love',
         'nav_my_playlist',

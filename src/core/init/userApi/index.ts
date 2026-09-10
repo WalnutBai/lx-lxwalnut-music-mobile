@@ -252,5 +252,8 @@ export default async (setting: LX.AppSetting) => {
     }
   }
   const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))
-  await Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id)))
+  // 只发起加载，不等待初始化（第二参 waitReady=false）：插件就绪由 init 事件驱动，
+  // registerUserApiRuntime -> refreshUserApiRoutes 自动生效。
+  // 此处一旦 await，插件不返回 init 事件就会永久挂起 init()，导致 pushHomeScreen 永不执行、界面白屏。
+  void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false)))
 }

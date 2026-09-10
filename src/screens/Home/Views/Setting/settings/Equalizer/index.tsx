@@ -28,7 +28,7 @@ import {
   CustomPreset,
 } from '@/utils/equalizer'
 import { onStateChange } from '@/plugins/player'
-import { logInfo, logWarn, logError } from '@/utils/audioFxLog'
+import { logError } from '@/utils/audioFxLog'
 
 type Status = 'loading' | 'ready' | 'error' | 'unsupported'
 
@@ -69,21 +69,32 @@ const normalizeFreq = (raw: number): number => {
 
 // 均衡器预设中文名：按 Android 标准 Equalizer 预设索引顺序映射，覆盖常见 10 种；
 // 超出范围的用「预设N」兜底，保证界面全中文、不依赖厂商返回的英文/本地化名。
-const PRESET_NAMES_CN = ['默认', '古典', '舞曲', '平直', '民谣', '重金属', '嘻哈', '爵士', '流行', '摇滚']
+const PRESET_NAMES_CN = [
+  '默认',
+  '古典',
+  '舞曲',
+  '平直',
+  '民谣',
+  '重金属',
+  '嘻哈',
+  '爵士',
+  '流行',
+  '摇滚',
+]
 // 内置标准预设曲线锚点（millibel，5 个语义频段位置：极低/低/中/高/极高，与 PRESET_NAMES_CN 一一对应）。
 // 仅作降级展示的「形状」；实际段数由设备 getNumberOfBands() 决定，点预设时按设备段数插值展开，
 // 保证 5 段/10 段设备全部滑块都能动。播放时若原生 applied=true 会用真实读回曲线覆盖。
 const PRESET_ANCHORS = [
-  [0, 0, 0, 0, 0],          // 默认
-  [100, 100, 0, 100, 100],   // 古典
-  [300, 0, -100, 0, 0],      // 舞曲
-  [0, 0, 0, 0, 0],           // 平直
-  [100, 0, 0, 0, 100],       // 民谣
-  [200, 0, -100, 0, 200],    // 重金属
-  [300, 100, 0, 0, 0],       // 嘻哈
-  [200, 0, 0, 0, 200],       // 爵士
-  [0, 100, 200, 100, 0],     // 流行
-  [200, 0, -100, 0, 200],    // 摇滚
+  [0, 0, 0, 0, 0], // 默认
+  [100, 100, 0, 100, 100], // 古典
+  [300, 0, -100, 0, 0], // 舞曲
+  [0, 0, 0, 0, 0], // 平直
+  [100, 0, 0, 0, 100], // 民谣
+  [200, 0, -100, 0, 200], // 重金属
+  [300, 100, 0, 0, 0], // 嘻哈
+  [200, 0, 0, 0, 200], // 爵士
+  [0, 100, 200, 100, 0], // 流行
+  [200, 0, -100, 0, 200], // 摇滚
 ]
 // 把 5 锚点按设备实际频段数 bands 线性插值展开，结果 snap 到 100 的整数倍（与滑块 step 一致）
 const resampleCurve = (anchor: number[], bands: number): number[] => {
@@ -151,7 +162,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   // 否则原生自动用保活轨道（EQ 始终可创建，调音板永久显示可调）
   const init = useCallback(async () => {
     if (!isSupported()) {
-      logWarn('[EQ] init 中止：NativeModules.EqualizerModule 不存在（不支持）')
       setStatus('unsupported')
       return
     }
@@ -159,7 +169,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     // 首帧即为 ready、滑块停在原位，不闪「初始化中」、不从 0 跳。
     // 播放会话绑定仍由 useEffect 里的 onStateChange(Playing/Paused) → applySavedEq() 负责。
     if (eqSnapshot) {
-      logInfo('[EQ] 复用 UI 快照，直接恢复界面（不重新初始化）')
       setBands(eqSnapshot.bands)
       setRange(eqSnapshot.range)
       setCenterFreqs(eqSnapshot.centerFreqs)
@@ -174,32 +183,21 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     }
     setStatus('loading')
     try {
-      logInfo('[EQ] init 开始：查询播放器音频会话')
       const sid = await getPlayerSessionId()
-      logInfo('[EQ] getPlayerSessionId ->', sid)
       if (sid > 0) {
-        logInfo('[EQ] 绑定均衡器到播放器会话', sid)
         setSessionId(sid)
-      } else {
-        logWarn('[EQ] 无播放会话，使用保活轨道（调音板永久可显示可调）')
       }
-
       const bandCount = await getNumberOfBands()
-      logInfo('[EQ] getNumberOfBands ->', bandCount)
       if (bandCount <= 0) {
         logError('[EQ] 频段数为 0，抛出异常 no bands')
         throw new Error('no bands')
       }
       const [min, max] = await getBandLevelRange()
-      logInfo('[EQ] getBandLevelRange ->', min, max)
-      const rawFreqs: number[] = []
       const freqs: number[] = []
       for (let i = 0; i < bandCount; i++) {
         const raw = await getCenterFreq(i)
-        rawFreqs.push(raw)
         freqs.push(normalizeFreq(raw))
       }
-      logInfo('[EQ] centerFreqs raw ->', JSON.stringify(rawFreqs), 'normalized ->', JSON.stringify(freqs.map(formatFreq)))
 
       const presetCount = await getNumberOfPresets()
       const presetList: { label: string; nativeIndex: number }[] = []
@@ -210,7 +208,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         if (label === '平直') continue
         presetList.push({ label, nativeIndex: i })
       }
-      logInfo('[EQ] init 预设列表(中文) ->', presetCount, JSON.stringify(presetList.map(p => p.label)))
 
       const saved = await loadEqConfig()
       const cps = await loadCustomPresets()
@@ -251,15 +248,12 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         selectedCustomId: initCustomId,
         customPresets: cps,
       }
-      logInfo('[EQ] init 完成并写入 UI 快照，status=ready 自定义预设数=' + cps.length + ' 已选customId=' + (initCustomId ?? '无'))
 
       // 用本地 bandCount 直接下发，避免闭包中 bands 状态尚未更新
       if (saved) {
-        logInfo('[EQ] init 应用已保存配置：enabled=' + saved.enabled + ' preset=' + saved.preset)
         setEnabled(saved.enabled)
         if (saved.preset >= 0) {
           usePreset(saved.preset)
-          logInfo('[EQ] init 已应用已保存预设 preset=' + saved.preset)
         }
         const n = Math.min(saved.levels.length, bandCount)
         for (let i = 0; i < n; i++) setBandLevel(i, saved.levels[i])
@@ -288,81 +282,94 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [init])
 
-  const handleToggle = useCallback((value: boolean) => {
-    setEnabledState(value)
-    setEnabled(value)
-    void saveEqConfig({ enabled: value, preset: selectedPreset, levels, customId: selectedCustomId ?? undefined })
-    updateSnapshot({ enabled: value })
-  }, [selectedPreset, levels, selectedCustomId, updateSnapshot])
+  const handleToggle = useCallback(
+    (value: boolean) => {
+      setEnabledState(value)
+      setEnabled(value)
+      void saveEqConfig({
+        enabled: value,
+        preset: selectedPreset,
+        levels,
+        customId: selectedCustomId ?? undefined,
+      })
+      updateSnapshot({ enabled: value })
+    },
+    [selectedPreset, levels, selectedCustomId, updateSnapshot]
+  )
 
-  const handleBandChange = useCallback((index: number, value: number) => {
-    const rounded = Math.round(value / 100) * 100
-    setLevels(prev => {
-      const next = [...prev]
-      next[index] = rounded
-      void saveEqConfig({ enabled, preset: -1, levels: next })
-      updateSnapshot({ levels: next, selectedPreset: -1, selectedCustomId: null })
-      return next
-    })
-    setSelectedPreset(-1)
-    setSelectedCustomId(null)
-    setBandLevel(index, rounded)
-  }, [enabled, updateSnapshot])
+  const handleBandChange = useCallback(
+    (index: number, value: number) => {
+      const rounded = Math.round(value / 100) * 100
+      setLevels((prev) => {
+        const next = [...prev]
+        next[index] = rounded
+        void saveEqConfig({ enabled, preset: -1, levels: next })
+        updateSnapshot({ levels: next, selectedPreset: -1, selectedCustomId: null })
+        return next
+      })
+      setSelectedPreset(-1)
+      setSelectedCustomId(null)
+      setBandLevel(index, rounded)
+    },
+    [enabled, updateSnapshot]
+  )
 
-  const handlePreset = useCallback(async (index: number) => {
-    logInfo('[EQ] 点击预设 index=' + index + ' 开关enabled=' + enabled)
-    // 先用内置标准曲线兜底（保活会话未播放时也能立刻切换可见），原生成功再覆盖
-    const fallback = resampleCurve(PRESET_ANCHORS[index] ?? [], bands)
-    const next: number[] = new Array(bands).fill(0).map((_, i) => fallback[i] ?? 0)
-    try {
-      const res = await getPresetLevels(index)
-      logInfo('[EQ] 预设' + index + ' 原生applied=' + res.applied + ' 读回曲线=' + JSON.stringify(res.levels))
-      if (res.applied && res.levels.length === bands) {
-        // 原生真实生效：用真实读回曲线
-        for (let i = 0; i < bands; i++) next[i] = res.levels[i]
-      } else {
-        logWarn('[EQ] 原生 usePreset 在保活/未播放会话上不适用，已改用内置标准预设曲线下发 index=' + index)
+  const handlePreset = useCallback(
+    async (index: number) => {
+      // 先用内置标准曲线兜底（保活会话未播放时也能立刻切换可见），原生成功再覆盖
+      const fallback = resampleCurve(PRESET_ANCHORS[index] ?? [], bands)
+      const next: number[] = new Array(bands).fill(0).map((_, i) => fallback[i] ?? 0)
+      try {
+        const res = await getPresetLevels(index)
+        if (res.applied && res.levels.length === bands) {
+          // 原生真实生效：用真实读回曲线
+          for (let i = 0; i < bands; i++) next[i] = res.levels[i]
+        } else {
+          logError(
+            '[EQ] 原生 usePreset 在保活/未播放会话上不适用，已改用内置标准预设曲线下发 index=' +
+              index
+          )
+        }
+      } catch (e: any) {
+        logError('[EQ] 未调节原因：getPresetLevels 抛错 code=' + e?.code + ' msg=' + e?.message, e)
       }
-    } catch (e: any) {
-      logWarn('[EQ] 未调节原因：getPresetLevels 抛错 code=' + (e?.code) + ' msg=' + (e?.message), e)
-    }
-    // 关键修复：无论原生 usePreset 是否成功，都把最终曲线下发到原生 Equalizer，
-    // 让点击预设即时生效（不必等下次播放/暂停触发 applySavedEq）。
-    // 仅在已绑定有效会话时有效；session=0（未播放且无保活会话）时原生会抛错，这里静默忽略。
-    try {
-      for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
-      logInfo('[EQ] 已把预设曲线下发到原生 Equalizer（' + bands + ' 段），点击预设即时生效')
-    } catch (e: any) {
-      logWarn('[EQ] 预设曲线下发原生失败（当前可能无有效音频会话）:', e?.message)
-    }
-    // 判断是否真的发生了调节：与当前滑块值对比
-    const changed = next.some((v, i) => v !== (levels[i] ?? 0))
-    logInfo('[EQ] 自动调节判定=' + changed + ' 原因=' + (changed ? '曲线与当前不同，已刷新滑块' : '曲线与当前一致，无需变动'))
-    setLevels(next)
-    setSelectedPreset(index)
-    setSelectedCustomId(null)
-    void saveEqConfig({ enabled, preset: index, levels: next })
-    updateSnapshot({ levels: next, selectedPreset: index, selectedCustomId: null })
-  }, [enabled, levels, bands, updateSnapshot])
+      // 关键修复：无论原生 usePreset 是否成功，都把最终曲线下发到原生 Equalizer，
+      // 让点击预设即时生效（不必等下次播放/暂停触发 applySavedEq）。
+      // 仅在已绑定有效会话时有效；session=0（未播放且无保活会话）时原生会抛错，这里静默忽略。
+      try {
+        for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
+      } catch (e: any) {
+        logError('[EQ] 预设曲线下发原生失败（当前可能无有效音频会话）:', e?.message)
+      }
+      setLevels(next)
+      setSelectedPreset(index)
+      setSelectedCustomId(null)
+      void saveEqConfig({ enabled, preset: index, levels: next })
+      updateSnapshot({ levels: next, selectedPreset: index, selectedCustomId: null })
+    },
+    [enabled, levels, bands, updateSnapshot]
+  )
 
   // 应用命名自定义预设：用其保存的曲线（按当前设备段数重采样）下发，并标记选中
-  const handleCustomPreset = useCallback(async (cp: CustomPreset) => {
-    const next = resampleTo(cp.levels, bands)
-    for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
-    setLevels(next)
-    setSelectedCustomId(cp.id)
-    setSelectedPreset(-1)
-    void saveEqConfig({ enabled, preset: -1, levels: next, customId: cp.id })
-    logInfo('[EQ] 应用自定义预设 name=' + cp.name + ' id=' + cp.id)
-    updateSnapshot({ levels: next, selectedCustomId: cp.id, selectedPreset: -1 })
-  }, [bands, enabled, updateSnapshot])
+  const handleCustomPreset = useCallback(
+    async (cp: CustomPreset) => {
+      const next = resampleTo(cp.levels, bands)
+      for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
+      setLevels(next)
+      setSelectedCustomId(cp.id)
+      setSelectedPreset(-1)
+      void saveEqConfig({ enabled, preset: -1, levels: next, customId: cp.id })
+      updateSnapshot({ levels: next, selectedCustomId: cp.id, selectedPreset: -1 })
+    },
+    [bands, enabled, updateSnapshot]
+  )
 
   // 把当前滑块曲线保存为命名自定义预设
   const handleSaveCustom = useCallback(async () => {
     const name = newName.trim()
     if (!name) return
     const cp = await saveCustomPreset(name, levels, bands)
-    setCustomPresets(prev => {
+    setCustomPresets((prev) => {
       const next = [...prev, cp]
       updateSnapshot({ customPresets: next })
       return next
@@ -372,24 +379,25 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     setShowSaveInput(false)
     setNewName('')
     void saveEqConfig({ enabled, preset: -1, levels, customId: cp.id })
-    logInfo('[EQ] 已保存并选中自定义预设 name=' + name)
     updateSnapshot({ selectedCustomId: cp.id, selectedPreset: -1 })
   }, [newName, levels, bands, enabled, updateSnapshot])
 
-  const handleDeleteCustom = useCallback(async (id: string) => {
-    await deleteCustomPreset(id)
-    setCustomPresets(prev => {
-      const next = prev.filter(c => c.id !== id)
-      updateSnapshot({ customPresets: next })
-      return next
-    })
-    if (selectedCustomId === id) {
-      setSelectedCustomId(null)
-      void saveEqConfig({ enabled, preset: -1, levels })
-      updateSnapshot({ selectedCustomId: null })
-    }
-    logInfo('[EQ] 已从列表移除自定义预设 id=' + id)
-  }, [selectedCustomId, enabled, levels, updateSnapshot])
+  const handleDeleteCustom = useCallback(
+    async (id: string) => {
+      await deleteCustomPreset(id)
+      setCustomPresets((prev) => {
+        const next = prev.filter((c) => c.id !== id)
+        updateSnapshot({ customPresets: next })
+        return next
+      })
+      if (selectedCustomId === id) {
+        setSelectedCustomId(null)
+        void saveEqConfig({ enabled, preset: -1, levels })
+        updateSnapshot({ selectedCustomId: null })
+      }
+    },
+    [selectedCustomId, enabled, levels, updateSnapshot]
+  )
 
   const styles = createStyle({
     row: {
@@ -577,9 +585,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
           </View>
         )}
 
-        {status === 'loading' && (
-          <Text style={styles.hint}>{t('setting_equalizer_loading')}</Text>
-        )}
+        {status === 'loading' && <Text style={styles.hint}>{t('setting_equalizer_loading')}</Text>}
 
         {status === 'ready' && (
           <View>
@@ -598,10 +604,18 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                 {presets.map((p) => (
                   <TouchableOpacity
                     key={p.nativeIndex}
-                    style={[styles.presetCell, selectedPreset === p.nativeIndex && styles.chipActive]}
+                    style={[
+                      styles.presetCell,
+                      selectedPreset === p.nativeIndex && styles.chipActive,
+                    ]}
                     onPress={() => void handlePreset(p.nativeIndex)}
                   >
-                    <Text style={[styles.chipText, selectedPreset === p.nativeIndex && styles.chipTextActive]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        selectedPreset === p.nativeIndex && styles.chipTextActive,
+                      ]}
+                    >
                       {p.label}
                     </Text>
                   </TouchableOpacity>
@@ -649,10 +663,13 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
 
               {customPresets.length > 0 && (
                 <View style={styles.presetGrid}>
-                  {customPresets.map(cp => (
+                  {customPresets.map((cp) => (
                     <View
                       key={cp.id}
-                      style={[styles.customCell, selectedCustomId === cp.id && styles.customCellActive]}
+                      style={[
+                        styles.customCell,
+                        selectedCustomId === cp.id && styles.customCellActive,
+                      ]}
                     >
                       <TouchableOpacity
                         style={{ width: '100%', alignItems: 'center', justifyContent: 'center' }}

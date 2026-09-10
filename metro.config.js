@@ -7,8 +7,6 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
  * @type {import('metro-config').MetroConfig}
  */
 const config = {
-  // ponytail: Windows spawn UNKNOWN; one in-process transform avoids child-process creation
-  maxWorkers: 1,
   resolver: {
     extraNodeModules: {
       // crypto: require.resolve('react-native-quick-crypto'),

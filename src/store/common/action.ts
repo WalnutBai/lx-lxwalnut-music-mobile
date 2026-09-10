@@ -23,6 +23,14 @@ export default {
     }
   },
   setNavActiveId(id: InitState['navActiveId']) {
+    const previousId = state.navActiveId
+    console.log('[OrientationTrace] navActiveId 最终赋值', {
+      previousId,
+      nextId: id,
+      changed: previousId !== id,
+      callerStack: new Error().stack,
+      reason: 'store/common/action.ts setter received navigation state',
+    })
     state.navActiveId = id
     if (id != 'nav_setting' && id != 'nav_play_history') state.lastNavActiveId = id
     global.state_event.navActiveIdUpdated(id)

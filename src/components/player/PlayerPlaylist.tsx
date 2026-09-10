@@ -38,8 +38,6 @@ import ListMenu, {
   type Position,
   type SelectInfo,
 } from '@/components/OnlineList/ListMenu'
-import { overwriteListMusics } from '@/core/list'
-import { fillWebDAVSongDurations } from '@/core/webdavMusic/drive'
 import { removeListMusics } from '@/core/list'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import {
@@ -144,22 +142,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     global.app_event.on('myListMusicUpdate', handleListUpdate)
     return () => global.app_event.off('myListMusicUpdate', handleListUpdate)
   }, [isVisible, playerInfo.playerListId])
-  useEffect(() => {
-    if (!isVisible || playerInfo.playerListId !== LIST_IDS.TEMP) return
-    const currentList = getListMusicSync(LIST_IDS.TEMP)
-    const hasWebDAVSong = currentList.some((item) => {
-      const musicInfo = 'progress' in item ? item.metadata.musicInfo : item
-      return 'webdav' in musicInfo.meta && musicInfo.meta.webdav === true
-    })
-    if (!hasWebDAVSong) return
-
-    void fillWebDAVSongDurations().then((config) => {
-      const updatedSongs = config.songs ?? []
-      void overwriteListMusics(LIST_IDS.TEMP, updatedSongs)
-      setPlaylist(updatedSongs)
-    })
-  }, [isVisible, playerInfo.playerListId])
-
   useEffect(() => {
     if (isVisible && playlist.length > 0) {
       const idx = playlist.findIndex(

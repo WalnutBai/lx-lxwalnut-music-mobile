@@ -17,7 +17,9 @@ export const setApiSource = (apiId: string) => {
     })
   }
   if (/^user_api/.test(apiId)) {
-    setUserApi(apiId)
+    // 启动/切换音源路径不等插件就绪（waitReady=false）：就绪由 init 事件驱动，失败只在 handleStateChange 提示。
+    // 若在此等待，插件 init 失败或超时会让下面的 catch 把用户的音源设置改写回内置源。
+    setUserApi(apiId, false)
       .then(() => {
         refreshUserApiRoutes()
         if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](true)

@@ -184,7 +184,6 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
     return filePath
   }
 
-  webDAVLog?.info('downloadWebDAVMusic: starting new download', { musicId: musicInfo.id, fileName })
   const downloadPromise = (async () => {
     try {
       await mkdir(downloadDir)
@@ -200,11 +199,6 @@ const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<stri
       }
 
       await downloadFile(downloadUrl, filePath, { headers }).promise
-
-      webDAVLog?.info('downloadWebDAVMusic: download completed successfully', {
-        musicId: musicInfo.id,
-        fileName,
-      })
 
       const fileMetadata = await readMetadata(filePath).catch(() => null)
 
@@ -297,7 +291,6 @@ export const getMusicUrl = async ({
   if (isWebDAV) {
     const module = await loadWebDAVModule()
     const streamUrl = await module.getWebDAVDownloadUrl(musicInfo as LX.WebDAV.MusicInfo)
-    webDAVLog?.info('getMusicUrl: WebDAV 直链播放', { streamUrl })
     return streamUrl
   }
 
@@ -377,13 +370,11 @@ export const getPicUrl = async ({
   }
 
   if (isWebDAVMusic) {
-    webDAVLog?.info('getPicUrl: WebDAV music has no local cover, return empty (use manual fetch)')
     return ''
   }
 
   try {
     const result = await getOnlineOtherSourcePicByLocal(musicInfo)
-    webDAVLog?.info('getPicUrl: fetched online cover', { url: result.url })
     return result.url
   } catch (err) {
     webDAVLog?.warn('getPicUrl: getOnlineOtherSourcePicByLocal failed', { err })

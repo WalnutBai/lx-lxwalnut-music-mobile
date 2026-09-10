@@ -22,14 +22,14 @@ const TAG_PATTERNS: Record<string, string[]> = {
 }
 
 let initialized = false
-const originalConsoleLog = console.log
-const originalConsoleError = console.error
-const originalConsoleWarn = console.warn
+let outputConsoleLog = console.log
+let outputConsoleError = console.error
+let outputConsoleWarn = console.warn
 
 const shouldBlock = (args: any[]): boolean => {
-  const text = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')
+  const text = args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')
   for (const [category, patterns] of Object.entries(TAG_PATTERNS)) {
-    if (!logFilters[category] && patterns.some(p => text.includes(p))) {
+    if (!logFilters[category] && patterns.some((p) => text.includes(p))) {
       return true
     }
   }
@@ -45,22 +45,19 @@ export const initLogFilter = async () => {
     if (saved) Object.assign(logFilters, JSON.parse(saved))
   } catch {}
 
+  outputConsoleLog = console.log
+  outputConsoleError = console.error
+  outputConsoleWarn = console.warn
   console.log = (...args: any[]) => {
-    if (!shouldBlock(args)) {
-      originalConsoleLog(...args)
-    }
+    if (!shouldBlock(args)) outputConsoleLog(...args)
   }
 
   console.error = (...args: any[]) => {
-    if (!shouldBlock(args)) {
-      originalConsoleError(...args)
-    }
+    if (!shouldBlock(args)) outputConsoleError(...args)
   }
 
   console.warn = (...args: any[]) => {
-    if (!shouldBlock(args)) {
-      originalConsoleWarn(...args)
-    }
+    if (!shouldBlock(args)) outputConsoleWarn(...args)
   }
 }
 

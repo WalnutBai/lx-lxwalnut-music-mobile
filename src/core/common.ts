@@ -72,7 +72,8 @@ export const removeComponentId = (id: string) => {
 }
 
 export const setNavActiveId = (id: Parameters<typeof commonActions.setNavActiveId>['0']) => {
-  if (id == commonState.navActiveId) return
+  const previousId = commonState.navActiveId
+  if (id == previousId) return
   if (id === 'nav_my_playlist' || id === 'nav_tx_playlist' || id === 'nav_kg_playlist') {
     updateSetting({ 'common.lastOnlinePlaylistNavId': id })
   } else if (id === 'nav_onedrive' || id === 'nav_webdav') {

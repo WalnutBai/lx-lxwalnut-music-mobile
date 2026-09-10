@@ -189,7 +189,6 @@ const getMusicPlayUrl = async (
 
       // WebDAV 歌曲使用直链流式播放，跳过 HTTP URL 验证（需要 Basic Auth，验证器不带认证头）
       if (isWebDAVMusic) {
-        console.log(`[WebDAV] 直链流式播放，跳过URL验证`)
         return url
       }
 

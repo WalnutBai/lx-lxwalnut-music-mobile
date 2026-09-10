@@ -337,6 +337,7 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
   const [showMusicList, setShowMusicList] = useState(false)
   const [isTouchingDragHandle, setIsTouchingDragHandle] = useState(false)
   const isFirstLoadRef = useRef(true)
+  const listInfoRefreshGenerationRef = useRef(0)
 
   const showMusicListRef = useRef(false)
   const closingDetailRef = useRef(false)
@@ -455,31 +456,29 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
       return { cover: '', total: 0 }
     }
   }, [])
-
   const refreshListInfo = useCallback(
     async (isBackgroundRefresh = false) => {
-      // 首次加载显示 loading，后台刷新保留已有数据避免闪烁
-      if (!isBackgroundRefresh) {
-        setIsLoading(true)
-      }
+      const generation = ++listInfoRefreshGenerationRef.current
+      if (!isBackgroundRefresh) setIsLoading(true)
       setHasError(false)
       try {
-        const newMap = new Map<string, { cover: string; total: number }>()
-        for (const list of allList) {
-          const info = await fetchListInfo(list.id)
-          newMap.set(list.id, info)
-        }
-        setListInfoMap(newMap)
+        const entries = await Promise.all(
+          allList.map(async (list) => [list.id, await fetchListInfo(list.id)] as const)
+        )
+        if (generation !== listInfoRefreshGenerationRef.current) return
+        setListInfoMap(new Map(entries))
       } catch {
+        if (generation !== listInfoRefreshGenerationRef.current) return
         setHasError(true)
       } finally {
-        setIsLoading(false)
-        isFirstLoadRef.current = false
+        if (generation === listInfoRefreshGenerationRef.current) {
+          setIsLoading(false)
+          isFirstLoadRef.current = false
+        }
       }
     },
     [allList, fetchListInfo]
   )
-
   useEffect(() => {
     void refreshListInfo()
   }, [refreshListInfo])
@@ -495,6 +494,14 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
     )
     return () => subscription.remove()
   }, [refreshListInfo])
+  useEffect(() => {
+    const handleListMusicUpdate = (ids: string[]) => {
+      if (!ids.some((id) => allList.some((list) => list.id === id))) return
+      void refreshListInfo(true)
+    }
+    global.app_event.on('myListMusicUpdate', handleListMusicUpdate)
+    return () => global.app_event.off('myListMusicUpdate', handleListMusicUpdate)
+  }, [allList, refreshListInfo])
 
   useEffect(() => {
     resetAllAnims()

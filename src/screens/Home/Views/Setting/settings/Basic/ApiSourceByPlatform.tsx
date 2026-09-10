@@ -46,7 +46,8 @@ export default memo(() => {
     if (apiId) next[source] = apiId
     else delete next[source]
     updateSetting({ 'common.apiSourceBySource': next })
-    if (apiId) void setUserApi(apiId).finally(refreshUserApiRoutes)
+    // 插件 init 失败或等待就绪超时都会 reject，必须兜底，否则产生未处理的 Promise 拒绝
+    if (apiId) void setUserApi(apiId).catch(() => {}).finally(refreshUserApiRoutes)
     else refreshUserApiRoutes()
   }
 

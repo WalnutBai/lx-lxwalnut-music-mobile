@@ -481,6 +481,14 @@ export default memo(() => {
     )
     return () => subscription.remove()
   }, [refreshListInfo])
+  useEffect(() => {
+    const handleListMusicUpdate = (ids: string[]) => {
+      if (!ids.some((id) => allList.some((list) => list.id === id))) return
+      void refreshListInfo(true)
+    }
+    global.app_event.on('myListMusicUpdate', handleListMusicUpdate)
+    return () => global.app_event.off('myListMusicUpdate', handleListMusicUpdate)
+  }, [allList, refreshListInfo])
 
   useEffect(() => {
     resetAllAnims()

@@ -103,26 +103,41 @@ export const rejectUserApiRuntime = (apiId: string, error: Error) => {
   readyWaiters.delete(apiId)
 }
 
-const waitUntilReady = (apiId: string) => {
+// 等待插件就绪的兜底时长：即使插件始终不返回 init 事件，也要让调用方（导入插件、备份恢复等）能拿到结果，
+// 避免无限期挂起。
+const READY_TIMEOUT = 10_000
+
+const waitUntilReady = (apiId: string): Promise<void> => {
   if (runtimes.has(apiId)) return Promise.resolve()
-  return new Promise<void>((resolve, reject) => {
+  const ready = new Promise<void>((resolve, reject) => {
     const waiters = readyWaiters.get(apiId) ?? []
     waiters.push({ resolve, reject })
     readyWaiters.set(apiId, waiters)
   })
+  const timeout = new Promise<never>((_, reject) => {
+    setTimeout(() => {
+      // 允许后续重新加载，不要永久卡在 loading 状态
+      loadingIds.delete(apiId)
+      reject(new Error('plugin initialization timeout'))
+    }, READY_TIMEOUT)
+  })
+  return Promise.race([ready, timeout])
 }
 
-export const setUserApi = async (apiId: string) => {
+// waitReady=false 用于启动路径：发起加载后立即返回，不等插件就绪。
+// 插件就绪由 init 事件驱动（registerUserApiRuntime -> refreshUserApiRoutes），失败也只在 handleStateChange 里提示，
+// 不会让调用方（setApiSource）走进 catch 分支把用户的音源设置改写回内置源。
+export const setUserApi = async (apiId: string, waitReady = true) => {
   if (runtimes.has(apiId)) return
   const target = state.list.find((api) => api.id === apiId)
   if (!target) throw new Error('api not found')
-  const ready = waitUntilReady(apiId)
+  const ready = waitReady ? waitUntilReady(apiId) : null
   if (!loadingIds.has(apiId)) {
     loadingIds.add(apiId)
     const script = await getUserApiScript(target.id)
     loadScript({ ...target, script })
   }
-  await ready
+  if (ready) await ready
 }
 
 export const destroyUserApi = (apiId?: string) => {

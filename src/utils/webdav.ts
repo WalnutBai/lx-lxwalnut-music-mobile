@@ -67,7 +67,6 @@ async function ensureDirectoryExists(cli: any, dirPath: string): Promise<void> {
     currentPath += `/${segment}`
     try {
       if (!(await retryLocked(() => cli.exists(currentPath), currentPath))) {
-        webDAVLog.info(`Directory ${currentPath} not found, creating it...`)
         await retryLocked(() => cli.createDirectory(currentPath), currentPath)
       }
     } catch (error: unknown) {
@@ -93,7 +92,6 @@ export async function uploadFile(path: string, content: string): Promise<void> {
   await ensureDirectoryExists(cli, dirPath)
 
   // 3. 上传文件
-  webDAVLog.info(`All directories exist. Uploading file to ${path}...`)
   await retryLocked(() => cli.putFileContents(path, content, { overwrite: true }), path)
 }
 
@@ -115,11 +113,9 @@ export async function downloadFile(path: string): Promise<string | null> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
   try {
-    webDAVLog.info(`Attempting to download file: ${path}`)
     return await retryLocked(() => cli.getFileContents(path, { format: 'text' }), path)
   } catch (error: any) {
     if (error.status === 404 || error.status === 409) {
-      webDAVLog.info(`downloadFile: File not found on server: ${path}`)
       return null
     }
     webDAVLog.error(`downloadFile: Unexpected error for "${path}":`, error)
@@ -162,7 +158,6 @@ export async function getStat(path: string): Promise<FileStat | null> {
     return (await cli.stat(path)) as Promise<FileStat>
   } catch (error: any) {
     if (error.status === 404 || error.status === 409) {
-      webDAVLog.info(`getStat: File or path not found for "${path}", returning null.`)
       return null
     }
     webDAVLog.error(`getStat: Unexpected error for "${path}":`, error)
@@ -217,8 +212,6 @@ export async function uploadWebDavFile({
   const fullUrl = `${baseUrl}${remotePath}`
   const auth = Buffer.from(`${username}:${password}`).toString('base64')
 
-  webDAVLog.info(`uploadWebDavFile: 开始流式上传 ${localPath} → ${fullUrl} (${formatSize(total)})`)
-
   await RNFetchBlob.fetch(
     'PUT',
     fullUrl,
@@ -231,7 +224,6 @@ export async function uploadWebDavFile({
 
   onProgress?.(total, total)
 
-  webDAVLog.info(`uploadWebDavFile: 文件已上传到 ${remotePath}`)
   return { remotePath }
 }
 
@@ -276,6 +268,5 @@ export async function deleteDirectory(path: string): Promise<void> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
   if (!path || path === '/') throw new Error('不能删除根目录')
-  webDAVLog.info(`deleteDirectory: 正在删除 ${path}`)
   await cli.deleteFile(path)
 }

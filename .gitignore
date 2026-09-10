@@ -111,4 +111,6 @@ lx-x.zip
 /.tmp*.bundle
 /regression-check-assets/
 /.omp-backups/
+/.omp-metro-index.bundle
+/.omp-verify-workers/
 /NUL

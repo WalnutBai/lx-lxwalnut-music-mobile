@@ -31,6 +31,11 @@ let cachedDevice: { headers: Record<string, string>; defaultParams: Record<strin
 const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
 export type LogCallback = (message: string) => void
+const emitErrorLog = (msg: string, onLog?: LogCallback) => {
+  if (!/(失败|异常|错误|过期|无效|无法|缺少|未登录|未设置|未找到|不支持)/.test(msg)) return
+  if (global.lx.isEnableLog) console.error(`[KuGou] ${msg}`)
+  onLog?.(msg)
+}
 
 function md5(str: string): string {
   return stringMd5(str)
@@ -110,10 +115,7 @@ export async function sendCaptcha(
   mobile: string,
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string; ssaCode?: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   try {
     const { headers, defaultParams } = cachedDevice || generateHeadersAndParams()
@@ -196,10 +198,7 @@ export async function loginByPhone(
   onLog?: LogCallback,
   userid?: string
 ): Promise<{ success: boolean; data?: any; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   try {
     const dateTime = Date.now()
@@ -317,10 +316,7 @@ export async function refreshToken(
   userid: string,
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   try {
     const dateTime = Date.now()
@@ -400,10 +396,7 @@ export async function getVerifyInfo(
   eventid: string,
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -465,10 +458,7 @@ export async function verifyUserInfo(
   edt: string,
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   log(`=== verifyUserInfo 开始 ===`)
   log(`入参: eventid=${eventid}, vType=${vType}, sid长度=${sid.length}, edt长度=${edt.length}`)
@@ -663,10 +653,7 @@ export async function getUserPlaylists(
   cookie: string,
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -676,8 +663,6 @@ export async function getUserPlaylists(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
-
-  log(`获取歌单: userid=${userid}`)
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -714,8 +699,6 @@ export async function getUserPlaylists(
       timeout: 10000,
     })
 
-    log(`响应状态: ${response.status}`)
-
     const result = response.data
     if (result.status === 1 && result.data) {
       const myUserId = Number(userid)
@@ -748,22 +731,17 @@ export async function getUserPlaylists(
         return 0
       })
       const emptyCoverPlaylists = createdList.filter((p: any) => !p.cover && p.songCount > 0)
-      log(`需要获取封面的歌单: ${emptyCoverPlaylists.map((p: any) => p.name).join(', ')}`)
       for (const playlist of emptyCoverPlaylists) {
         try {
           const songsResult = await getPlaylistSongs(cookie, playlist.id, 1, 1)
           if (songsResult.success && songsResult.data?.list?.length) {
             const firstSong = songsResult.data.list[0]
-            log(`歌单"${playlist.name}"第一首歌曲封面: ${firstSong.img || '空'}`)
             playlist.cover = firstSong.img || ''
-          } else {
-            log(`歌单"${playlist.name}"获取歌曲失败或无歌曲`)
           }
         } catch (e) {
-          log(`获取歌单"${playlist.name}"封面失败: ${e}`)
+          log(`获取歌单\"${playlist.name}\"封面失败: ${e}`)
         }
       }
-      log(`获取成功: 自建${createdList.length}个, 收藏${collectedList.length}个`)
       return {
         success: true,
         data: { createdList, collectedList, total: result.data.list_count || allList.length },
@@ -783,10 +761,6 @@ export async function getUserPlaylists(
 
 function signParamsKey(data: string): string {
   const result = stringMd5(`${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${data}`)
-  if (global.lx.isEnableLog)
-    console.log(
-      `[KuGou] signParamsKey: md5('${KG_CONFIG.appid}${ANDROID_SIGN_SALT}${KG_CONFIG.clientver}${data}') = ${result}`
-    )
   return result
 }
 
@@ -802,10 +776,7 @@ export async function subscribePlaylist(
   },
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -817,7 +788,6 @@ export async function subscribePlaylist(
   }
 
   const type = playlistInfo.type ?? 1
-  log(`${type === 1 ? '收藏' : '新建'}歌单: ${playlistInfo.name}`)
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -858,9 +828,6 @@ export async function subscribePlaylist(
       Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
     }
     delete fullHeaders['Content-Type']
-    log(`请求URL: ${fullUrl}`)
-    log(`请求头: ${JSON.stringify(fullHeaders)}`)
-    log(`查询参数: ${JSON.stringify({ ...queryParams, signature })}`)
 
     const response = await axios({
       url: fullUrl,
@@ -871,12 +838,8 @@ export async function subscribePlaylist(
       timeout: 10000,
     })
 
-    log(`响应状态: ${response.status}`)
-    log(`响应数据: ${JSON.stringify(response.data)}`)
-
     const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      log(`${type === 1 ? '收藏' : '新建'}成功`)
       return { success: true, message: `${type === 1 ? '收藏' : '新建'}成功` }
     } else {
       log(`操作失败: error_code=${result.error_code}`)
@@ -896,10 +859,7 @@ export async function unsubscribePlaylist(
   listid: number,
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -909,8 +869,6 @@ export async function unsubscribePlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
-
-  log(`删除歌单: listid=${listid}`)
 
   try {
     const clienttime = Math.floor(Date.now() / 1000)
@@ -923,7 +881,6 @@ export async function unsubscribePlaylist(
 
     const aesEncrypt = playlistAesEncrypt(dataMap)
     const rsaData = { aes: aesEncrypt.key, uid: userid, token }
-    log(`RSA加密数据: ${JSON.stringify(rsaData)}`)
     const p = rsaEncrypt2(JSON.stringify(rsaData)).toUpperCase()
 
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -953,10 +910,6 @@ export async function unsubscribePlaylist(
       Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
     }
     delete fullHeaders['Content-Type']
-    log(`请求URL: ${fullUrl}`)
-    log(`请求头: ${JSON.stringify(fullHeaders)}`)
-    log(`查询参数: ${JSON.stringify({ ...paramsMap, signature })}`)
-    log(`请求体(加密): ${aesEncrypt.str.substring(0, 100)}...`)
 
     const queryString = Object.entries({ ...paramsMap, signature })
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
@@ -969,27 +922,20 @@ export async function unsubscribePlaylist(
       body: aesEncrypt.str,
     })
 
-    log(`响应状态: ${fetchResponse.status}`)
-
     const arrayBuffer = await fetchResponse.arrayBuffer()
     const uint8Array = new Uint8Array(arrayBuffer)
-    log(`响应数据长度: ${uint8Array.length}`)
 
     let result: any
     try {
       const textDecoder = new TextDecoder('utf-8')
       const text = textDecoder.decode(uint8Array)
       result = JSON.parse(text)
-      log(`JSON解析: ${JSON.stringify(result)}`)
     } catch {
       const base64Str = Buffer.from(uint8Array).toString('base64')
-      log(`Base64: ${base64Str.substring(0, 100)}...`)
       result = playlistAesDecrypt({ str: base64Str, key: aesEncrypt.key })
-      log(`AES解密: ${JSON.stringify(result)}`)
     }
 
     if (result && (result.status === 1 || result.error_code === 0)) {
-      log('删除成功')
       return { success: true, message: '删除成功' }
     } else {
       log(`删除失败: ${JSON.stringify(result)}`)
@@ -1010,10 +956,7 @@ export async function removeSongsFromPlaylist(
   fileids: number[],
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -1023,8 +966,6 @@ export async function removeSongsFromPlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
-
-  log(`从歌单删除歌曲: listid=${listid}, fileids=${fileids.join(',')}`)
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -1052,9 +993,6 @@ export async function removeSongsFromPlaylist(
       Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
     }
     delete fullHeaders['Content-Type']
-    log(`请求URL: ${fullUrl}`)
-    log(`请求头: ${JSON.stringify(fullHeaders)}`)
-    log(`查询参数: ${JSON.stringify({ ...defaultParams, signature })}`)
 
     const response = await axios({
       url: fullUrl,
@@ -1065,11 +1003,8 @@ export async function removeSongsFromPlaylist(
       timeout: 10000,
     })
 
-    log(`响应状态: ${response.status}`)
-
     const result = response.data
     if (result.status === 1 || result.error_code === 0) {
-      log('删除成功')
       return { success: true, message: '删除成功' }
     } else {
       log(`删除失败: error_code=${result.error_code}`)
@@ -1090,10 +1025,7 @@ export async function addSongToPlaylist(
   songInfo: { name: string; hash: string; album_id?: number; mixsongid?: number },
   onLog?: LogCallback
 ): Promise<{ success: boolean; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
@@ -1103,8 +1035,6 @@ export async function addSongToPlaylist(
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
     return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
   }
-
-  log(`添加歌曲到歌单: listid=${listid}, song=${songInfo.name}`)
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -1156,10 +1086,6 @@ export async function addSongToPlaylist(
     }
     delete fullHeaders['Content-Type']
 
-    log(`请求URL: ${fullUrl}`)
-    log(`请求头: ${JSON.stringify(fullHeaders)}`)
-    log(`查询参数: ${JSON.stringify({ ...queryParams, signature })}`)
-
     const response = await axios({
       url: fullUrl,
       method: 'POST',
@@ -1169,13 +1095,8 @@ export async function addSongToPlaylist(
       timeout: 10000,
     })
 
-    log(`响应状态: ${response.status}`)
-    log(`响应数据: ${JSON.stringify(response.data)}`)
-
     const result = response.data
-    log(`响应原始数据: ${JSON.stringify(result)}`)
     if (result.status === 1 || result.error_code === 0) {
-      log('添加成功')
       const addedSong = result.data?.info?.[0] || null
       return { success: true, message: '添加成功', song: addedSong }
     } else {
@@ -1200,16 +1121,11 @@ export async function getPlaylistSongs(
   pagesize: number = 100,
   onLog?: LogCallback
 ): Promise<{ success: boolean; data?: any; message: string }> {
-  const log = (msg: string) => {
-    if (global.lx.isEnableLog) console.log(`[KuGou] ${msg}`)
-    onLog?.(msg)
-  }
+  const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
   const userid = cookieObj.userid || cookieObj.KugooID || ''
   const token = cookieObj.token || cookieObj.t || ''
-
-  log(`获取歌单详情: id=${globalCollectionId}, page=${page}`)
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()
@@ -1269,7 +1185,6 @@ export async function getPlaylistSongs(
         albumId: item.album_id || 0,
         mixSongId: item.mixsongid || 0,
       }))
-      log(`获取成功: ${list.length} 首歌曲`)
       return { success: true, data: { list, total: result.data.total || list.length } }
     } else {
       return { success: false, message: `获取失败(${result.error_code})` }

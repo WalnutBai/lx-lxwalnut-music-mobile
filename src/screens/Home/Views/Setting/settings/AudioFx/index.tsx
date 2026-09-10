@@ -26,7 +26,7 @@ import {
 } from '@/utils/audioFx'
 import { onStateChange } from '@/plugins/player'
 import type { AudioFxConfig } from '@/utils/audioFx'
-import { logInfo, logWarn, logError } from '@/utils/audioFxLog'
+import { logError } from '@/utils/audioFxLog'
 
 const DEFAULT_CONFIG: AudioFxConfig = {
   bass: { enabled: false, strength: 0 },
@@ -42,47 +42,71 @@ type Status = 'loading' | 'ready' | 'error' | 'unsupported'
 // 拖动时原生滑块被频繁重建，导致滑块位置跳变、渲染错乱。提升到模块作用域后类型身份稳定，不再重建。
 type AudioFxStyles = Record<string, any>
 
-const SliderRow = memo(({ styles, valueText, min, max, step, value, onChange, onComplete }: {
-  styles: AudioFxStyles
-  valueText: string
-  min: number
-  max: number
-  step: number
-  value: number
-  onChange: (v: number) => void
-  /** 松手时才落盘（拖动过程中不写存储），与均衡器一致 */
-  onComplete?: () => void
-}) => (
-  <View style={styles.sliderRow}>
-    <Slider
-      minimumValue={min}
-      maximumValue={max}
-      step={step}
-      value={value}
-      onValueChange={onChange}
-      onSlidingComplete={onComplete}
-    />
-    <Text style={styles.sliderVal}>{valueText}</Text>
-  </View>
-))
-
-const Module = memo(({ styles, title, desc, enabled, onToggle, children }: {
-  styles: AudioFxStyles
-  title: string
-  desc?: string
-  enabled: boolean
-  onToggle: (v: boolean) => void
-  children?: ReactNode
-}) => (
-  <View style={styles.module}>
-    <View style={styles.moduleHeader}>
-      <Text style={styles.moduleTitle}>{title}</Text>
-      <Switch value={enabled} onValueChange={onToggle} thumbColor={enabled ? '#fff' : '#f4f3f4'} />
+const SliderRow = memo(
+  ({
+    styles,
+    valueText,
+    min,
+    max,
+    step,
+    value,
+    onChange,
+    onComplete,
+  }: {
+    styles: AudioFxStyles
+    valueText: string
+    min: number
+    max: number
+    step: number
+    value: number
+    onChange: (v: number) => void
+    /** 松手时才落盘（拖动过程中不写存储），与均衡器一致 */
+    onComplete?: () => void
+  }) => (
+    <View style={styles.sliderRow}>
+      <Slider
+        minimumValue={min}
+        maximumValue={max}
+        step={step}
+        value={value}
+        onValueChange={onChange}
+        onSlidingComplete={onComplete}
+      />
+      <Text style={styles.sliderVal}>{valueText}</Text>
     </View>
-    {desc ? <Text style={styles.moduleDesc}>{desc}</Text> : null}
-    {enabled && children ? <View style={styles.moduleBody}>{children}</View> : null}
-  </View>
-))
+  )
+)
+
+const Module = memo(
+  ({
+    styles,
+    title,
+    desc,
+    enabled,
+    onToggle,
+    children,
+  }: {
+    styles: AudioFxStyles
+    title: string
+    desc?: string
+    enabled: boolean
+    onToggle: (v: boolean) => void
+    children?: ReactNode
+  }) => (
+    <View style={styles.module}>
+      <View style={styles.moduleHeader}>
+        <Text style={styles.moduleTitle}>{title}</Text>
+        <Switch
+          value={enabled}
+          onValueChange={onToggle}
+          thumbColor={enabled ? '#fff' : '#f4f3f4'}
+        />
+      </View>
+      {desc ? <Text style={styles.moduleDesc}>{desc}</Text> : null}
+      {enabled && children ? <View style={styles.moduleBody}>{children}</View> : null}
+    </View>
+  )
+)
 
 export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   const t = useI18n()
@@ -90,7 +114,10 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
 
   const [status, setStatus] = useState<Status>('loading')
   const [config, setConfig] = useState<AudioFxConfig>({ ...DEFAULT_CONFIG })
-  const [reverbPresets, setReverbPresets] = useState<{ names: string[]; values: number[] }>({ names: [], values: [] })
+  const [reverbPresets, setReverbPresets] = useState<{ names: string[]; values: number[] }>({
+    names: [],
+    values: [],
+  })
 
   // 拖动时要以「最新配置」为基准做增量修改，但 setState 是异步的，闭包里拿到的 config 会滞后一帧，
   // 于是用 ref 镜像一份最新值。这与均衡器 handleBandChange 用函数式 setLevels(prev => ...) 取最新值同理。
@@ -107,16 +134,16 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   // 把配置整体下发到原生（仅初始化与恢复默认时调用；拖动路径绝不走这里）
   const applyConfigToNative = useCallback((cfg: AudioFxConfig) => {
     try {
-      logInfo('[AudioFx] 下发配置到原生 | bass=' + JSON.stringify(cfg.bass)
-        + ' virtualizer=' + JSON.stringify(cfg.virtualizer)
-        + ' loudness=' + JSON.stringify(cfg.loudness)
-      + ' reverb=' + JSON.stringify(cfg.reverb))
-      setBassEnabled(cfg.bass.enabled); if (cfg.bass.enabled) setBassStrength(cfg.bass.strength)
-      setVirtualizerEnabled(cfg.virtualizer.enabled); if (cfg.virtualizer.enabled) setVirtualizerStrength(cfg.virtualizer.strength)
-      setLoudnessEnabled(cfg.loudness.enabled); if (cfg.loudness.enabled) setLoudnessGain(cfg.loudness.gain)
-      setReverbEnabled(cfg.reverb.enabled); if (cfg.reverb.enabled) setReverbPreset(cfg.reverb.preset)
+      setBassEnabled(cfg.bass.enabled)
+      if (cfg.bass.enabled) setBassStrength(cfg.bass.strength)
+      setVirtualizerEnabled(cfg.virtualizer.enabled)
+      if (cfg.virtualizer.enabled) setVirtualizerStrength(cfg.virtualizer.strength)
+      setLoudnessEnabled(cfg.loudness.enabled)
+      if (cfg.loudness.enabled) setLoudnessGain(cfg.loudness.gain)
+      setReverbEnabled(cfg.reverb.enabled)
+      if (cfg.reverb.enabled) setReverbPreset(cfg.reverb.preset)
     } catch (e) {
-      logWarn('[AudioFx] 下发失败', e)
+      logError('[AudioFx] 下发失败', e)
     }
   }, [])
 
@@ -131,36 +158,50 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
    * 滞后期间原生滑块处于 isSliding 状态会忽略受控 value，松手后迟到的旧 value 才落下来，
    * 于是滑块被拉回旧位置 —— 这正是「拉到最高会一帧一帧往上跳」「回不到初始位置」的原因。
    */
-  const patch = useCallback(<K extends keyof AudioFxConfig>(
-    key: K,
-    value: Partial<AudioFxConfig[K]>,
-    native?: () => void
-  ) => {
-    setCfg({ ...cfgRef.current, [key]: { ...cfgRef.current[key], ...value } })
-    try {
-      native?.()
-    } catch {
-      // 原生模块缺失（未打包）时静默忽略，界面照常可调、配置照常保存
-    }
-  }, [setCfg])
+  const patch = useCallback(
+    <K extends keyof AudioFxConfig>(
+      key: K,
+      value: Partial<AudioFxConfig[K]>,
+      native?: () => void
+    ) => {
+      setCfg({ ...cfgRef.current, [key]: { ...cfgRef.current[key], ...value } })
+      try {
+        native?.()
+      } catch {
+        // 原生模块缺失（未打包）时静默忽略，界面照常可调、配置照常保存
+      }
+    },
+    [setCfg]
+  )
 
   /** 开关切换：只动这一个音效，不再连带重跑其余 4 个 */
-  const toggle = useCallback((key: keyof AudioFxConfig, enabled: boolean) => {
-    patch(key, { enabled } as any, () => {
-      const cur = cfgRef.current
-      switch (key) {
-        case 'bass':
-          setBassEnabled(enabled); if (enabled) setBassStrength(cur.bass.strength); break
-        case 'virtualizer':
-          setVirtualizerEnabled(enabled); if (enabled) setVirtualizerStrength(cur.virtualizer.strength); break
-        case 'loudness':
-          setLoudnessEnabled(enabled); if (enabled) setLoudnessGain(cur.loudness.gain); break
-        case 'reverb':
-          setReverbEnabled(enabled); if (enabled) setReverbPreset(cur.reverb.preset); break
-      }
-    })
-    persist()
-  }, [patch, persist])
+  const toggle = useCallback(
+    (key: keyof AudioFxConfig, enabled: boolean) => {
+      patch(key, { enabled } as any, () => {
+        const cur = cfgRef.current
+        switch (key) {
+          case 'bass':
+            setBassEnabled(enabled)
+            if (enabled) setBassStrength(cur.bass.strength)
+            break
+          case 'virtualizer':
+            setVirtualizerEnabled(enabled)
+            if (enabled) setVirtualizerStrength(cur.virtualizer.strength)
+            break
+          case 'loudness':
+            setLoudnessEnabled(enabled)
+            if (enabled) setLoudnessGain(cur.loudness.gain)
+            break
+          case 'reverb':
+            setReverbEnabled(enabled)
+            if (enabled) setReverbPreset(cur.reverb.preset)
+            break
+        }
+      })
+      persist()
+    },
+    [patch, persist]
+  )
 
   const supported = isSupported()
 
@@ -179,7 +220,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         if (sid > 0) setSessionId(sid)
         applyConfigToNative(cfg)
       }
-      logInfo('[AudioFx] init 完成，supported=' + isSupported())
     } catch (e: any) {
       logError('[AudioFx] init 失败', e)
       setStatus('ready')
@@ -196,7 +236,9 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         void applySavedAudioFx()
       }
     })
-    return () => { unsub() }
+    return () => {
+      unsub()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [init])
 
@@ -205,114 +247,115 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     setCfg(next)
     persist()
     applyConfigToNative(next)
-    logInfo('[AudioFx] 已恢复默认')
   }, [setCfg, persist, applyConfigToNative])
 
-  const styles = useMemo(() => createStyle({
-    hint: {
-      fontSize: 13,
-      color: theme['c-font-label'],
-      paddingVertical: 16,
-      textAlign: 'center',
-    },
-    banner: {
-      fontSize: 12,
-      color: theme['c-font-label'],
-      backgroundColor: theme['c-primary-alpha-500'],
-      borderRadius: 8,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      marginBottom: 12,
-    },
-    module: {
-      paddingVertical: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: theme['c-border-background'],
-    },
-    moduleHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    moduleTitle: {
-      fontSize: 14,
-      color: theme['c-font'],
-    },
-    moduleDesc: {
-      fontSize: 12,
-      color: theme['c-font-label'],
-      marginTop: 4,
-    },
-    moduleBody: {
-      marginTop: 12,
-    },
-    sliderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    sliderVal: {
-      width: 64,
-      fontSize: 12,
-      color: theme['c-font-label'],
-      textAlign: 'right',
-    },
-    presetWrap: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'space-between',
-      marginTop: 4,
-    },
-    presetCell: {
-      width: '23%',
-      paddingVertical: 9,
-      borderRadius: 8,
-      marginBottom: 10,
-      backgroundColor: theme['c-primary-alpha-800'],
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    presetActive: {
-      backgroundColor: theme['c-primary'],
-    },
-    presetText: {
-      fontSize: 12,
-      color: theme['c-primary-font'],
-    },
-    presetTextActive: {
-      color: '#fff',
-    },
-    resetBtn: {
-      marginTop: 8,
-      alignSelf: 'flex-end',
-      paddingHorizontal: 16,
-      paddingVertical: 6,
-      borderRadius: 14,
-      backgroundColor: theme['c-primary-alpha-800'],
-    },
-    resetText: {
-      color: theme['c-primary-font'],
-      fontSize: 13,
-    },
-  }), [theme])
+  const styles = useMemo(
+    () =>
+      createStyle({
+        hint: {
+          fontSize: 13,
+          color: theme['c-font-label'],
+          paddingVertical: 16,
+          textAlign: 'center',
+        },
+        banner: {
+          fontSize: 12,
+          color: theme['c-font-label'],
+          backgroundColor: theme['c-primary-alpha-500'],
+          borderRadius: 8,
+          paddingVertical: 8,
+          paddingHorizontal: 12,
+          marginBottom: 12,
+        },
+        module: {
+          paddingVertical: 10,
+          borderBottomWidth: 1,
+          borderBottomColor: theme['c-border-background'],
+        },
+        moduleHeader: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        },
+        moduleTitle: {
+          fontSize: 14,
+          color: theme['c-font'],
+        },
+        moduleDesc: {
+          fontSize: 12,
+          color: theme['c-font-label'],
+          marginTop: 4,
+        },
+        moduleBody: {
+          marginTop: 12,
+        },
+        sliderRow: {
+          flexDirection: 'row',
+          alignItems: 'center',
+        },
+        sliderVal: {
+          width: 64,
+          fontSize: 12,
+          color: theme['c-font-label'],
+          textAlign: 'right',
+        },
+        presetWrap: {
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          marginTop: 4,
+        },
+        presetCell: {
+          width: '23%',
+          paddingVertical: 9,
+          borderRadius: 8,
+          marginBottom: 10,
+          backgroundColor: theme['c-primary-alpha-800'],
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        presetActive: {
+          backgroundColor: theme['c-primary'],
+        },
+        presetText: {
+          fontSize: 12,
+          color: theme['c-primary-font'],
+        },
+        presetTextActive: {
+          color: '#fff',
+        },
+        resetBtn: {
+          marginTop: 8,
+          alignSelf: 'flex-end',
+          paddingHorizontal: 16,
+          paddingVertical: 6,
+          borderRadius: 14,
+          backgroundColor: theme['c-primary-alpha-800'],
+        },
+        resetText: {
+          color: theme['c-primary-font'],
+          fontSize: 13,
+        },
+      }),
+    [theme]
+  )
 
   return (
     <Section title={t('setting_audiofx')} sectionId="setting_audiofx" showTitle={showTitle}>
       <View>
-        {!supported && (
-          <Text style={styles.banner}>{t('setting_audiofx_need_package')}</Text>
-        )}
-        {status === 'loading' && (
-          <Text style={styles.hint}>{t('setting_audiofx_loading')}</Text>
-        )}
+        {!supported && <Text style={styles.banner}>{t('setting_audiofx_need_package')}</Text>}
+        {status === 'loading' && <Text style={styles.hint}>{t('setting_audiofx_loading')}</Text>}
 
         {status !== 'loading' && (
           <View>
-            <Module styles={styles}
+            <Module
+              styles={styles}
               title={t('setting_audiofx_bass')}
               enabled={config.bass.enabled}
               onToggle={(v) => toggle('bass', v)}
             >
-              <SliderRow styles={styles}
+              <SliderRow
+                styles={styles}
                 valueText={`${Math.round(config.bass.strength / 10)}%`}
                 min={0}
                 max={1000}
@@ -326,12 +369,14 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
               />
             </Module>
 
-            <Module styles={styles}
+            <Module
+              styles={styles}
               title={t('setting_audiofx_stereo')}
               enabled={config.virtualizer.enabled}
               onToggle={(v) => toggle('virtualizer', v)}
             >
-              <SliderRow styles={styles}
+              <SliderRow
+                styles={styles}
                 valueText={`${Math.round(config.virtualizer.strength / 10)}%`}
                 min={0}
                 max={1000}
@@ -345,12 +390,14 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
               />
             </Module>
 
-            <Module styles={styles}
+            <Module
+              styles={styles}
               title={t('setting_audiofx_loudness')}
               enabled={config.loudness.enabled}
               onToggle={(v) => toggle('loudness', v)}
             >
-              <SliderRow styles={styles}
+              <SliderRow
+                styles={styles}
                 valueText={`${(config.loudness.gain / 100).toFixed(1)} dB`}
                 min={0}
                 max={1200}
@@ -364,7 +411,8 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
               />
             </Module>
 
-            <Module styles={styles}
+            <Module
+              styles={styles}
               title={t('setting_audiofx_reverb')}
               enabled={config.reverb.enabled}
               onToggle={(v) => toggle('reverb', v)}
@@ -383,7 +431,9 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
                           persist()
                         }}
                       >
-                        <Text style={[styles.presetText, active && styles.presetTextActive]}>{name}</Text>
+                        <Text style={[styles.presetText, active && styles.presetTextActive]}>
+                          {name}
+                        </Text>
                       </TouchableOpacity>
                     )
                   })}

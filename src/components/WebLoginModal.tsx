@@ -7,6 +7,7 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import { toast } from '@/utils/tools'
+import { log } from '@/utils/log'
 import wyApi from '@/utils/musicSdk/wy/user'
 import CookieManager from '@react-native-cookies/cookies'
 
@@ -66,6 +67,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   useImperativeHandle(ref, () => ({
     show() {
+      log.info('[登录][网易][网页]打开登录页面')
       loggedInRef.current = false
       isCheckingRef.current = false
       isExtractingRef.current = false
@@ -79,19 +81,32 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const validateCookie = useCallback(
     async (cookie: unknown, source: string) => {
-      if (loggedInRef.current || isCheckingRef.current) return
-      if (!hasSessionCookie(cookie)) {
+      log.info('[登录][网易][网页]收到 Cookie 候选', {
+        source,
+        cookieLength: typeof cookie === 'string' ? cookie.length : 0,
+        hasMusicU: typeof cookie === 'string' && cookie.includes('MUSIC_U='),
+        hasMusicA: typeof cookie === 'string' && cookie.includes('MUSIC_A='),
+      })
+      if (loggedInRef.current || isCheckingRef.current) {
+        log.info('[登录][网易][网页]跳过 Cookie 校验', {
+          reason: loggedInRef.current ? '已登录' : '正在校验',
+        })
         return
       }
-
+      if (!hasSessionCookie(cookie)) {
+        log.warn('[登录][网易][网页]Cookie 候选不含有效会话字段', { source })
+        return
+      }
       isCheckingRef.current = true
       try {
         const uid = await wyApi.getUid(cookie)
+        log.info('[登录][网易][网页]Cookie 校验成功', { source, uid: String(uid) })
         loggedInRef.current = true
         global.app_event.emit('wy-cookie-set', cookie)
         toast('登录成功，已自动获取Cookie！')
         handleClose()
       } catch (error) {
+        log.error('[登录][网易][网页]Cookie 校验失败', { source, error })
         toast(`网易登录验证失败：${error instanceof Error ? error.message : String(error)}`, 'long')
       } finally {
         isCheckingRef.current = false
@@ -102,6 +117,9 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
+      log.info('[登录][网易][网页]收到 WebView 消息', {
+        dataLength: event.nativeEvent.data?.length || 0,
+      })
       void validateCookie(event.nativeEvent.data, 'webview-message')
     },
     [validateCookie]
@@ -109,15 +127,27 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const extractCookies = useCallback(
     async (url: string, source: string) => {
-      if (loggedInRef.current || isExtractingRef.current) return
+      log.info('[登录][网易][网页]开始读取 WebView Cookie', { source, url })
+      if (loggedInRef.current || isExtractingRef.current) {
+        log.info('[登录][网易][网页]跳过 Cookie 读取', {
+          reason: loggedInRef.current ? '已登录' : '正在读取',
+        })
+        return
+      }
       isExtractingRef.current = true
       try {
         const cookies = await CookieManager.get(url, true)
         const cookieString = Object.values(cookies)
           .map((cookie) => `${cookie.name}=${cookie.value}`)
           .join('; ')
+        log.info('[登录][网易][网页]WebView Cookie 读取完成', {
+          source,
+          cookieCount: Object.keys(cookies).length,
+          cookieLength: cookieString.length,
+        })
         await validateCookie(cookieString, source)
       } catch (error) {
+        log.error('[登录][网易][网页]WebView Cookie 读取失败', { source, url, error })
       } finally {
         isExtractingRef.current = false
       }
@@ -127,6 +157,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const handleNavigationStateChange = useCallback(
     (navState: WebViewNavigation) => {
+      log.info('[登录][网易][网页]页面导航', { url: navState.url })
       void extractCookies(navState.url, 'navigation')
     },
     [extractCookies]

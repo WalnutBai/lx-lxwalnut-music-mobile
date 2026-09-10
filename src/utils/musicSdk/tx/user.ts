@@ -467,8 +467,6 @@ export default {
         throw new Error('添加歌曲失败，可能是Cookie已失效，请重新登录QQ音乐')
       }
 
-      errorLog.info(`[QQ音乐] 添加歌曲成功，歌单ID: ${listId}, 歌曲数量: ${songMids.length}`)
-
       return {
         success: true,
         message: '添加成功',
@@ -894,8 +892,6 @@ export default {
         )
       }
 
-      errorLog.info(`[QQ音乐] 删除歌曲成功，歌单ID: ${listId}, 歌曲数量: ${songInfo.length}`)
-
       return {
         success: true,
         message: '删除成功',
@@ -956,8 +952,6 @@ export default {
         )
       }
 
-      errorLog.info(`[QQ音乐] 删除歌单成功，dirid: ${dirid}`)
-
       return {
         success: true,
         message: '删除成功',
@@ -1011,8 +1005,6 @@ export default {
       }
 
       const newDirid = body?.req_0?.data?.dirid
-
-      errorLog.info(`[QQ音乐] 创建歌单成功: ${name}, dirid: ${newDirid}`)
 
       return {
         success: true,

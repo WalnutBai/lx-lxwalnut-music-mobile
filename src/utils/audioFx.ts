@@ -1,6 +1,6 @@
 import { NativeModules } from 'react-native'
 import { getData, saveData } from '@/plugins/storage'
-import { logInfo, logWarn, logError, logValidity } from '@/utils/audioFxLog'
+import { logError } from '@/utils/audioFxLog'
 
 const AudioFxModule = (NativeModules as any).AudioFxModule
 const TrackPlayerModule = (NativeModules as any).TrackPlayerModule
@@ -45,7 +45,10 @@ const num = (v: any, min: number, max: number, def: number): number => {
  */
 const normalizeConfig = (raw: any): AudioFxConfig => ({
   bass: { enabled: !!raw?.bass?.enabled, strength: num(raw?.bass?.strength, 0, 1000, 0) },
-  virtualizer: { enabled: !!raw?.virtualizer?.enabled, strength: num(raw?.virtualizer?.strength, 0, 1000, 0) },
+  virtualizer: {
+    enabled: !!raw?.virtualizer?.enabled,
+    strength: num(raw?.virtualizer?.strength, 0, 1000, 0),
+  },
   loudness: { enabled: !!raw?.loudness?.enabled, gain: num(raw?.loudness?.gain, 0, 1200, 0) },
   reverb: { enabled: !!raw?.reverb?.enabled, preset: num(raw?.reverb?.preset, 0, 6, 0) },
 })
@@ -57,7 +60,7 @@ export async function loadAudioFxConfig(): Promise<AudioFxConfig> {
     cache = cfg && typeof cfg === 'object' ? normalizeConfig(cfg) : { ...DEFAULT_CONFIG }
   } catch (e: any) {
     // 读取异常（如原生存储层故障）绝不让配置读取中断初始化：回落默认配置
-    logWarn('[AudioFx] 读取已保存配置失败，回落默认配置：' + (e?.message ?? e))
+    logError('[AudioFx] 读取已保存配置失败，回落默认配置：' + (e?.message ?? e))
     cache = { ...DEFAULT_CONFIG }
   }
   return cache
@@ -126,34 +129,37 @@ export async function getReverbPresets(): Promise<{ names: string[]; values: num
  * 再下发已保存的各音效配置。未播放（会话=0）时直接跳过，等待下次播放触发。
  */
 export async function applySavedAudioFx(): Promise<void> {
-  if (!AudioFxModule) {
-    logWarn('[AudioFx] 自动套用跳过：AudioFxModule 不存在')
-    return
-  }
+  if (!AudioFxModule) return
   const sid = await getPlayerSessionId()
-  if (!sid || sid <= 0) {
-    logWarn('[AudioFx] 生命周期已触发，但播放器当前无有效音频会话，无法挂接音效；等待播放开始重试')
-    return
-  }
-  logInfo('[AudioFx] 自动套用：绑定播放器会话 id=' + sid)
+  if (!sid || sid <= 0) return
   setSessionId(sid)
 
   const cfg = await loadAudioFxConfig()
   const apply = (fn: () => void) => {
     try {
       fn()
-    } catch (e) {
-      logWarn('[AudioFx] 应用失败', e)
+    } catch (e: unknown) {
+      logError('[AudioFx] 应用失败', e)
     }
   }
-  if (cfg.bass.enabled) apply(() => { setBassEnabled(true); setBassStrength(cfg.bass.strength) })
-  if (cfg.virtualizer.enabled) apply(() => { setVirtualizerEnabled(true); setVirtualizerStrength(cfg.virtualizer.strength) })
-  if (cfg.loudness.enabled) apply(() => { setLoudnessEnabled(true); setLoudnessGain(cfg.loudness.gain) })
-  if (cfg.reverb.enabled) apply(() => { setReverbEnabled(true); setReverbPreset(cfg.reverb.preset) })
-  logInfo('[AudioFx] 已应用已保存配置 | bass=' + JSON.stringify(cfg.bass)
-    + ' virtualizer=' + JSON.stringify(cfg.virtualizer)
-    + ' loudness=' + JSON.stringify(cfg.loudness)
-    + ' reverb=' + JSON.stringify(cfg.reverb))
-  // 关键有效性校验：输出绑定是否与播放流一致
-  void logValidity(sid, sid)
+  if (cfg.bass.enabled)
+    apply(() => {
+      setBassEnabled(true)
+      setBassStrength(cfg.bass.strength)
+    })
+  if (cfg.virtualizer.enabled)
+    apply(() => {
+      setVirtualizerEnabled(true)
+      setVirtualizerStrength(cfg.virtualizer.strength)
+    })
+  if (cfg.loudness.enabled)
+    apply(() => {
+      setLoudnessEnabled(true)
+      setLoudnessGain(cfg.loudness.gain)
+    })
+  if (cfg.reverb.enabled)
+    apply(() => {
+      setReverbEnabled(true)
+      setReverbPreset(cfg.reverb.preset)
+    })
 }

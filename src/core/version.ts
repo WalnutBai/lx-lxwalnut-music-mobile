@@ -20,7 +20,6 @@ export const loadCustomVersion = async () => {
     const customVersion = await AsyncStorage.getItem(STORAGE_KEY_VERSION)
     if (customVersion && customVersion.trim()) {
       versionActions.setVersionInfo({ version: customVersion.trim() })
-      console.log('[Version] 使用自定义版本号:', customVersion.trim())
     }
   } catch {}
 }
@@ -41,23 +40,17 @@ export const hideModal = (componentId: string) => {
 }
 
 export const checkUpdate = async (silent = false) => {
-  console.log('[Version] ========== 开始检查更新 ==========')
-  console.log('[Version] 当前版本:', versionState.versionInfo.version)
   versionActions.setVersionInfo({ status: 'checking' })
   let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
   try {
     const { version, desc, history } = await getVersionInfo()
-    console.log('[Version] 获取到版本信息:')
-    console.log('  - 最新版本:', version)
-    console.log('  - 更新说明:', desc?.substring(0, 150))
-    console.log('  - 历史版本:', history?.map((h: any) => h.version).join(', '))
     versionInfo.newVersion = {
       version,
       desc,
       history,
     }
   } catch (err) {
-    console.log('[Version] 获取版本信息失败:', (err as any)?.message)
+    log.error('[Version] 获取版本信息失败:', (err as any)?.message)
     versionInfo.newVersion = {
       version: '0.0.0',
       desc: '',
@@ -88,7 +81,6 @@ export const checkUpdate = async (silent = false) => {
       showModal()
     }
   }
-
 }
 
 export const downloadUpdate = () => {
@@ -97,19 +89,19 @@ export const downloadUpdate = () => {
   const version = versionState.versionInfo.newVersion!.version
   log.info(`[Update] Starting download for version ${version}`)
 
-  downloadNewVersion(
-    version,
-    (total: number, current: number) => {
-      versionActions.setProgress({ total, current })
-    }
-  )
+  downloadNewVersion(version, (total: number, current: number) => {
+    versionActions.setProgress({ total, current })
+  })
     .then(() => {
       versionActions.setVersionInfo({ status: 'downloaded' })
       log.info(`[Update] Download completed for version ${version}`)
     })
     .catch((err: any) => {
       versionActions.setVersionInfo({ status: 'error' })
-      log.error(`[Update] Download failed for version ${version}:`, err?.message || err || 'Unknown error')
+      log.error(
+        `[Update] Download failed for version ${version}:`,
+        err?.message || err || 'Unknown error'
+      )
     })
 }
 

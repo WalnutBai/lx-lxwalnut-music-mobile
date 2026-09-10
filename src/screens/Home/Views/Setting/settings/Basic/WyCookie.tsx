@@ -5,6 +5,7 @@ import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { createStyle, toast } from '@/utils/tools'
+import { log } from '@/utils/log'
 import CookieManager from '@react-native-cookies/cookies'
 import { checkPlatformAccount } from '@/core/platformAccount'
 
@@ -38,8 +39,11 @@ export default memo(() => {
   const cookie = useSettingValue('common.wy_cookie')
 
   const setCookie = (val: string) => {
+    log.info('[登录][网易]开始写入 Cookie', { hasCookie: Boolean(val), cookieLength: val.length })
     updateSetting({ 'common.wy_cookie': val })
-    void syncCookieToNative(val).catch(() => {})
+    void syncCookieToNative(val)
+      .then(() => log.info('[登录][网易]Cookie 已写入设置并同步原生'))
+      .catch((error) => log.error('[登录][网易]Cookie 同步原生失败', error))
   }
 
   const handleChanged: InputItemProps['onChanged'] = (text, callback) => {

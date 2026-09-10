@@ -1,6 +1,6 @@
 import { NativeModules } from 'react-native'
 import { getData, saveData } from '@/plugins/storage'
-import { logInfo, logWarn, logError, logValidity } from '@/utils/audioFxLog'
+import { logError } from '@/utils/audioFxLog'
 
 const EqualizerModule = (NativeModules as any).EqualizerModule
 const TrackPlayerModule = (NativeModules as any).TrackPlayerModule
@@ -51,7 +51,11 @@ export async function loadCustomPresets(): Promise<CustomPreset[]> {
   return Array.isArray(list) ? list : []
 }
 
-export async function saveCustomPreset(name: string, levels: number[], bands: number): Promise<CustomPreset> {
+export async function saveCustomPreset(
+  name: string,
+  levels: number[],
+  bands: number
+): Promise<CustomPreset> {
   const list = await loadCustomPresets()
   const cp: CustomPreset = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -61,14 +65,15 @@ export async function saveCustomPreset(name: string, levels: number[], bands: nu
   }
   list.push(cp)
   await saveData(CUSTOM_PRESETS_KEY, list)
-  logInfo('[EQ] 保存自定义预设 name=' + name + ' id=' + cp.id + ' bands=' + bands)
   return cp
 }
 
 export async function deleteCustomPreset(id: string): Promise<void> {
   const list = await loadCustomPresets()
-  await saveData(CUSTOM_PRESETS_KEY, list.filter(c => c.id !== id))
-  logInfo('[EQ] 删除自定义预设 id=' + id)
+  await saveData(
+    CUSTOM_PRESETS_KEY,
+    list.filter((c) => c.id !== id)
+  )
 }
 
 /**
@@ -156,39 +161,30 @@ export function setEnabled(enabled: boolean): void {
  */
 export async function applySavedEq(): Promise<void> {
   if (!EqualizerModule) {
-    logWarn('[EQ] 自动套用跳过：EqualizerModule 不存在')
     return
   }
   const sid = await getPlayerSessionId()
   if (!sid || sid <= 0) {
-    logWarn('[EQ] 生命周期已触发，但播放器当前无有效音频会话（未播放），无法挂接 EQ；等待播放开始重试')
     return
   }
-  logInfo('[EQ] 自动套用：绑定播放器会话 id=' + sid)
   setSessionId(sid)
 
   const cfg = await loadEqConfig()
   if (!cfg) {
-    logWarn('[EQ] 自动套用跳过原因：无已保存的 EQ 配置')
     return
   }
   if (!cfg.enabled) {
-    logWarn('[EQ] 自动套用跳过原因：均衡器开关为关闭（enabled=false），仅挂接不调节')
     return
   }
-  logInfo('[EQ] 自动套用开始：preset=' + cfg.preset + ' enabled=' + cfg.enabled + ' levels=' + JSON.stringify(cfg.levels))
   try {
     const bands = await EqualizerModule.getNumberOfBands()
     EqualizerModule.setEnabled(true)
     if (cfg.preset >= 0) {
       try {
         EqualizerModule.usePreset(cfg.preset)
-        logInfo('[EQ] 自动套用：已应用预设 preset=' + cfg.preset)
       } catch (e) {
-        logWarn('[EQ] 自动套用：usePreset 失败（设备预设集不同或 disabled），改用手动 levels', e)
+        logError('[EQ] 自动套用：usePreset 失败（设备预设集不同或 disabled），改用手动 levels', e)
       }
-    } else {
-      logInfo('[EQ] 自动套用：无预设（preset<0），直接套用自定义 levels')
     }
     const levels = cfg.levels ?? []
     const n = Math.min(levels.length, bands)
@@ -196,13 +192,10 @@ export async function applySavedEq(): Promise<void> {
       try {
         EqualizerModule.setBandLevel(i, levels[i])
       } catch (e) {
-        logWarn('[EQ] 自动套用：setBandLevel(' + i + ') 失败:', e)
+        logError('[EQ] 自动套用：setBandLevel(' + i + ') 失败:', e)
       }
     }
-    logInfo('[EQ] 自动套用完成：增益已下发, bands=' + bands)
   } catch (e) {
     logError('[EQ] 自动套用失败（音频会话可能尚未激活），实例创建失败:', e)
   }
-  // 关键有效性校验：无论是否创建成功都输出结论，便于区分「代码未执行/执行但无效/生效」
-  void logValidity(sid, sid)
 }

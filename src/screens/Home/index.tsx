@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useHorizontalMode } from '@/utils/hooks'
+import { Dimensions } from 'react-native'
+import { windowSizeTools } from '@/utils/windowSizeTools'
 import PageContent from '@/components/PageContent'
 import { setComponentId, setNavActiveId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
@@ -10,7 +12,6 @@ import ArtistSelectorManager from '@/components/ArtistSelectorManager'
 import settingState from '@/store/setting/state'
 import { useI18n } from '@/lang'
 import { BackHandler } from 'react-native'
-import { toast } from '@/utils/tools.ts'
 import commonState from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
@@ -18,6 +19,10 @@ import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
 import { setSettingDetailTitle, requestSettingDetailBack } from '@/core/common'
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from '@/components/WebLoginManager.tsx'
+import WyPhoneLoginManager from '@/components/WyPhoneLoginManager.tsx'
+import WyLoginChoiceManager from '@/components/WyLoginChoiceManager.tsx'
+import QQLoginChoiceManager from '@/components/QQLoginChoiceManager.tsx'
+import QQPhoneLoginManager from '@/components/QQPhoneLoginManager.tsx'
 import QQWebLoginManager from '@/components/QQWebLoginManager.tsx'
 import KgWebLoginManager from '@/components/KgWebLoginManager.tsx'
 import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
@@ -34,18 +39,47 @@ export default ({ componentId }: Props) => {
   const lastBackPressed = useRef(0)
   const previousHorizontalModeRef = useRef(isHorizontalMode)
   useEffect(() => {
-    if (previousHorizontalModeRef.current === isHorizontalMode) return
-    console.log('[OrientationTrace] Home layout changed', {
-      previousLayout: previousHorizontalModeRef.current ? 'horizontal' : 'vertical',
-      nextLayout: isHorizontalMode ? 'horizontal' : 'vertical',
-      windowSize: `${windowSizeTools.getSize().width}x${windowSizeTools.getSize().height}`,
+    const handleDimensionsChange = ({
+      window,
+      screen,
+    }: {
+      window: { width: number; height: number }
+      screen: { width: number; height: number }
+    }) => {
+      console.log('[OrientationTrace] Dimensions.change 触发', {
+        window: `${Math.round(window.width)}x${Math.round(window.height)}`,
+        screen: `${Math.round(screen.width)}x${Math.round(screen.height)}`,
+        orientation: window.width >= window.height ? 'landscape' : 'portrait',
+        navActiveId: commonState.navActiveId,
+        uiLayout: settingState.setting['list.uiLayout'],
+        reason: 'React Native 原生 Dimensions.change 事件',
+      })
+    }
+    const subscription = Dimensions.addEventListener('change', handleDimensionsChange)
+    console.log('[OrientationTrace] Dimensions监听已注册', {
       navActiveId: commonState.navActiveId,
       uiLayout: settingState.setting['list.uiLayout'],
-      reason: 'useHorizontalMode changed after window size update',
+      reason: 'Home组件挂载后注册原生方向监听',
+    })
+    return () => {
+      subscription.remove()
+      console.log('[OrientationTrace] Dimensions监听已移除', {
+        navActiveId: commonState.navActiveId,
+        reason: 'Home组件卸载',
+      })
+    }
+  }, [])
+  useEffect(() => {
+    if (previousHorizontalModeRef.current === isHorizontalMode) return
+    console.log('[OrientationTrace] Home布局状态改变', {
+      previousLayout: previousHorizontalModeRef.current ? 'horizontal' : 'vertical',
+      nextLayout: isHorizontalMode ? 'horizontal' : 'vertical',
+      navActiveId: commonState.navActiveId,
+      uiLayout: settingState.setting['list.uiLayout'],
+      reason: 'useHorizontalMode状态改变',
     })
     previousHorizontalModeRef.current = isHorizontalMode
   }, [isHorizontalMode])
-  const lastBackPressed = useRef(0)
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
 
@@ -110,7 +144,11 @@ export default ({ componentId }: Props) => {
         )}
       </PageContent>
       <ArtistSelectorManager />
+      <WyLoginChoiceManager />
+      <WyPhoneLoginManager />
       <WebLoginManager />
+      <QQLoginChoiceManager />
+      <QQPhoneLoginManager />
       <QQWebLoginManager />
       <KgWebLoginManager />
       <XiaomiWebLoginManager />

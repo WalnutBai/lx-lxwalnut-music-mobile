@@ -1,40 +1,54 @@
-import { forwardRef, useImperativeHandle, useRef, useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Animated } from 'react-native';
-import Modal, { type ModalType } from '@/components/common/Modal';
-import WebView, { type WebViewNavigation } from 'react-native-webview';
-import { useTheme } from '@/store/theme/hook';
-import { useStatusbarHeight } from '@/store/common/hook';
-import { Icon } from '@/components/common/Icon';
-import Text from '@/components/common/Text';
-import { toast } from '@/utils/tools';
-import CookieManager from '@react-native-cookies/cookies';
+import { forwardRef, useImperativeHandle, useRef, useCallback, useEffect, useState } from 'react'
+import { View, StyleSheet, TouchableOpacity, Animated } from 'react-native'
+import Modal, { type ModalType } from '@/components/common/Modal'
+import WebView, { type WebViewNavigation } from 'react-native-webview'
+import { useTheme } from '@/store/theme/hook'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { Icon } from '@/components/common/Icon'
+import Text from '@/components/common/Text'
+import { log } from '@/utils/log'
+import { toast } from '@/utils/tools'
+import CookieManager from '@react-native-cookies/cookies'
 
-const LOGIN_URL = 'https://y.qq.com/n/ryqq/login';
+const LOGIN_URL = 'https://y.qq.com/n/ryqq/login'
 
 export interface QQWebLoginModalType {
-  show: () => void;
+  show: () => void
 }
 
 const Header = ({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) => {
-  const theme = useTheme();
-  const statusBarHeight = useStatusbarHeight();
+  const theme = useTheme()
+  const statusBarHeight = useStatusbarHeight()
 
   return (
-    <View style={[styles.header, { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-content-background'] }]}>
+    <View
+      style={[
+        styles.header,
+        {
+          height: 56 + statusBarHeight,
+          paddingTop: statusBarHeight,
+          backgroundColor: theme['c-content-background'],
+        },
+      ]}
+    >
       <TouchableOpacity onPress={onClose} style={styles.backButton} activeOpacity={0.7}>
         <Icon name="chevron-left" size={26} color={theme['c-font']} />
       </TouchableOpacity>
-      <Text size={18} weight="600">QQ音乐登录</Text>
+      <Text size={18} weight="600">
+        QQ音乐登录
+      </Text>
       <TouchableOpacity onPress={onLogout} style={styles.logoutButton} activeOpacity={0.8}>
         <Icon name="exit" size={14} color="#ffffff" />
-        <Text size={14} color="#ffffff" weight="500">退出登录</Text>
+        <Text size={14} color="#ffffff" weight="500">
+          退出登录
+        </Text>
       </TouchableOpacity>
     </View>
-  );
-};
+  )
+}
 
 const LoadingSpinner = () => {
-  const spinAnim = useRef(new Animated.Value(0)).current;
+  const spinAnim = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
     Animated.loop(
@@ -43,88 +57,90 @@ const LoadingSpinner = () => {
         duration: 1000,
         useNativeDriver: true,
       })
-    ).start();
-  }, [spinAnim]);
+    ).start()
+  }, [spinAnim])
 
   const spin = spinAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
-  });
+  })
 
-  return (
-    <Animated.View style={[styles.loadingSpinner, { transform: [{ rotate: spin }] }]} />
-  );
-};
+  return <Animated.View style={[styles.loadingSpinner, { transform: [{ rotate: spin }] }]} />
+}
 
 const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => {
-  const modalRef = useRef<ModalType>(null);
-  const webViewRef = useRef<WebView>(null);
-  const theme = useTheme();
-  const [isLoading, setIsLoading] = useState(true);
+  const modalRef = useRef<ModalType>(null)
+  const webViewRef = useRef<WebView>(null)
+  const theme = useTheme()
+  const [isLoading, setIsLoading] = useState(true)
 
   useImperativeHandle(ref, () => ({
     show() {
-      setIsLoading(true);
-      modalRef.current?.setVisible(true);
+      log.info('[登录][QQ][网页]打开登录页面')
+      setIsLoading(true)
+      modalRef.current?.setVisible(true)
     },
-  }));
-
+  }))
   const handleClose = useCallback(() => {
-    modalRef.current?.setVisible(false);
-  }, []);
-
+    log.info('[登录][QQ][网页]关闭登录页面')
+    modalRef.current?.setVisible(false)
+  }, [])
   const handleNavigationStateChange = (navState: WebViewNavigation) => {
-    console.log('QQ登录: 页面导航状态变化:', navState.url);
-    setIsLoading(false);
-  };
-
+    log.info('[登录][QQ][网页]页面导航', { url: navState.url })
+    setIsLoading(false)
+  }
   const handleLoadStart = () => {
-    setIsLoading(true);
-  };
-
+    log.info('[登录][QQ][网页]页面开始加载')
+    setIsLoading(true)
+  }
   const handleLoadEnd = () => {
-    setIsLoading(false);
-  };
+    log.info('[登录][QQ][网页]页面加载完成')
+    setIsLoading(false)
+  }
 
   const handleGetCookie = async () => {
-    console.log('QQ登录: 用户手动点击获取Cookie');
-    if (!webViewRef.current) return;
-
+    log.info('[登录][QQ][网页]开始读取 Cookie')
+    if (!webViewRef.current) {
+      log.warn('[登录][QQ][网页]读取 Cookie 失败', { reason: 'WebView ref为空' })
+      return
+    }
     try {
-      const cookies = await CookieManager.get(LOGIN_URL, true);
+      const cookies = await CookieManager.get(LOGIN_URL, true)
       const cookieString = Object.values(cookies)
-        .map(c => `${c.name}=${c.value}`)
-        .join('; ');
-      console.log('QQ登录: CookieManager captured cookies:', cookieString);
-
+        .map((c) => `${c.name}=${c.value}`)
+        .join('; ')
+      log.info('[登录][QQ][网页]Cookie读取完成', {
+        cookieCount: Object.keys(cookies).length,
+        cookieLength: cookieString.length,
+        hasUin: cookieString.includes('uin=') || cookieString.includes('qqmusic_uin='),
+      })
       if (!cookieString || cookieString.length < 10) {
-        toast('未获取到Cookie，可能是Cookie已失效，请重新登录');
-        return;
+        log.warn('[登录][QQ][网页]Cookie为空或过短')
+        toast('未获取到Cookie，可能是Cookie已失效，请重新登录')
+        return
       }
-
-      global.app_event.emit('tx-cookie-set', cookieString);
-      toast('Cookie获取成功！');
-      handleClose();
+      global.app_event.emit('tx-cookie-set', cookieString)
+      log.info('[登录][QQ][网页]Cookie写入事件已发出', { cookieLength: cookieString.length })
+      toast('Cookie获取成功！')
+      handleClose()
     } catch (err) {
-      console.error('QQ登录: Cookie获取失败:', err);
-      toast('Cookie获取失败，请手动输入');
+      log.error('[登录][QQ][网页]Cookie获取失败', err)
+      toast('Cookie获取失败，请手动输入')
     }
-  };
-
+  }
   const handleLogout = async () => {
-    console.log('QQ登录: 用户点击退出登录');
+    log.info('[登录][QQ][网页]开始退出登录')
     try {
-      await CookieManager.clearAll();
-      global.app_event.emit('tx-cookie-set', '');
-      toast('已退出登录');
-      if (webViewRef.current) {
-        webViewRef.current.reload();
-      }
+      await CookieManager.clearAll()
+      global.app_event.emit('tx-cookie-set', '')
+      log.info('[登录][QQ][网页]退出登录成功')
+      toast('已退出登录')
+      if (webViewRef.current) webViewRef.current.reload()
     } catch (err) {
-      console.error('QQ登录: 退出登录失败:', err);
-      toast('退出登录失败');
+      log.error('[登录][QQ][网页]退出登录失败', err)
+      toast('退出登录失败')
     }
-  };
+  }
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
@@ -143,29 +159,40 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
           {isLoading && (
             <View style={styles.loadingOverlay}>
               <LoadingSpinner />
-              <Text size={14} style={{ color: theme['c-font-label'], marginTop: 12 }}>正在加载登录页面...</Text>
+              <Text size={14} style={{ color: theme['c-font-label'], marginTop: 12 }}>
+                正在加载登录页面...
+              </Text>
             </View>
           )}
         </View>
-        <View style={[styles.footer, { backgroundColor: theme['c-content-background'], borderTopColor: theme['c-border'] }]}>
+        <View
+          style={[
+            styles.footer,
+            { backgroundColor: theme['c-content-background'], borderTopColor: theme['c-border'] },
+          ]}
+        >
           <View style={[styles.footerCard, { backgroundColor: '#fff5f5', borderColor: '#ffd6d6' }]}>
             <Icon name="help" size={14} color="#ff6b6b" />
-            <Text style={[styles.tip, { color: '#ff6b6b' }]} size={13}>请等待登录完全完成后再获取Cookie，否则会获取错误（约等待3秒）</Text>
+            <Text style={[styles.tip, { color: '#ff6b6b' }]} size={13}>
+              请等待登录完全完成后再获取Cookie，否则会获取错误（约等待3秒）
+            </Text>
           </View>
           <TouchableOpacity
             onPress={handleGetCookie}
             style={[styles.getCookieBtn, { backgroundColor: '#1677ff' }]}
             activeOpacity={0.8}
           >
-            <Text size={16} color="#ffffff" weight="600">获取Cookie</Text>
+            <Text size={16} color="#ffffff" weight="600">
+              获取Cookie
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
     </Modal>
-  );
-});
+  )
+})
 
-export default QQWebLoginModal;
+export default QQWebLoginModal
 
 const styles = StyleSheet.create({
   container: {
@@ -265,4 +292,4 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
   },
-});
+})

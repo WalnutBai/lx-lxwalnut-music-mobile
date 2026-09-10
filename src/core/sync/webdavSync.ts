@@ -591,13 +591,11 @@ export async function triggerWebDAVSync(isManual = false) {
   try {
     const remoteListsContent = await webdav.downloadFile(remoteListsPath)
     if (!isManual && !isAutomaticListSyncEnabled()) {
-      webDAVLog.info('[Sync] Automatic list sync was disabled while downloading; aborting apply.')
       return
     }
     const localOpQueue = getOperationQueue()
 
     if (remoteListsContent === null) {
-      webDAVLog.info('[Sync] Remote lists not found. Uploading local state.')
       const { lists } = await getAllDataForSync()
       await uploadLists(remoteListsPath, lists)
       await clearOperationQueue()
@@ -608,7 +606,6 @@ export async function triggerWebDAVSync(isManual = false) {
       const localTimestamp = settingState.setting['sync.webdav.lastSyncTimeLists'] ?? 0
 
       if (localTimestamp === 0) {
-        webDAVLog.info('[Sync] First sync detected with existing remote data. Prompting user.')
         const userChoice = await confirmDialog({
           title: '首次同步确认',
           message:
@@ -618,14 +615,12 @@ export async function triggerWebDAVSync(isManual = false) {
         })
 
         if (userChoice === true) {
-          webDAVLog.info('[Sync] User chose to upload local state during first sync.')
           const { lists: currentLocalLists } = await getAllDataForSync()
           await uploadLists(remoteListsPath, currentLocalLists)
           await clearOperationQueue()
           toast('本地歌单已上传覆盖云端！')
           return
         } else if (userChoice === false) {
-          webDAVLog.info('[Sync] User chose to download remote state during first sync.')
           await overwriteListFull(remoteData.data)
           await applySyncedExtraData(remoteData)
           await clearOperationQueue()
@@ -633,7 +628,6 @@ export async function triggerWebDAVSync(isManual = false) {
           toast('已从云端同步歌单数据到本地！')
           return
         } else {
-          webDAVLog.info('[Sync] First sync resolution cancelled.')
           if (isManual) toast('同步已取消')
           return
         }
@@ -644,15 +638,11 @@ export async function triggerWebDAVSync(isManual = false) {
         localOpQueue.length > 0 || listsChanged || (await hasLocalExtraDataChanges(remoteData))
 
       if (hasRemoteUpdate) {
-        webDAVLog.info('[Sync] Remote is newer. Starting merge process.')
         let mergedData = remoteData.data
         let conflictOccurred = false
 
         if (hasLocalChanges) {
           nextListsUploadExtraData = await getMergedExtraData(remoteData)
-          webDAVLog.info(
-            `[Sync] Applying ${localOpQueue.length} local operations onto remote data.`
-          )
           try {
             for (const op of localOpQueue) {
               mergedData = await applyListOperation(mergedData, op)
@@ -676,24 +666,20 @@ export async function triggerWebDAVSync(isManual = false) {
             confirmButtonText: '本地覆盖云端',
           })
           if (userChoice === true) {
-            webDAVLog.info('[Sync] Conflict resolved by user: Force pushing local state.')
             const { lists: currentLocalLists } = await getAllDataForSync()
             await uploadLists(remoteListsPath, currentLocalLists)
             await clearOperationQueue()
             toast('已强制使用本地歌单覆盖云端！')
           } else if (userChoice === false) {
-            webDAVLog.info('[Sync] Conflict resolved by user: Force pulling remote state.')
             await overwriteListFull(remoteData.data)
             await applySyncedExtraData(remoteData)
             await clearOperationQueue()
             updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteTimestamp })
             toast('已从云端同步歌单，本地更改已放弃！')
           } else {
-            webDAVLog.info('[Sync] Conflict resolution cancelled by user.')
             toast('操作已取消')
           }
         } else {
-          webDAVLog.info('[Sync] Merge successful or only remote changes detected.')
           await overwriteListFull(mergedData)
           if (hasLocalChanges) {
             await uploadLists(remoteListsPath, mergedData)
@@ -707,13 +693,11 @@ export async function triggerWebDAVSync(isManual = false) {
           await clearOperationQueue()
         }
       } else if (hasLocalChanges) {
-        webDAVLog.info('[Sync] Local has unsynced changes. Uploading.')
         const { lists: currentLocalLists } = await getAllDataForSync()
         await uploadLists(remoteListsPath, currentLocalLists)
         await clearOperationQueue()
         if (isManual) toast('本地歌单已上传！')
       } else if (isManual) {
-        webDAVLog.info('[Sync] Lists are up to date.')
         toast('歌单已是最新，无需同步')
       }
     }

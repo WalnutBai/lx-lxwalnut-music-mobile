@@ -24,7 +24,7 @@ export default memo(() => {
             <SerpApiKey />
           </>
         }
-        onLogin={() => global.app_event.emit('showWebLogin')}
+        onLogin={() => global.app_event.emit('showWyLoginChoice')}
         onLogout={() => {
           global.app_event.emit('wy-cookie-set', '')
           toast('已退出网易云音乐')
@@ -35,7 +35,7 @@ export default memo(() => {
         platform="QQ音乐"
         cookie={txCookie}
         cookieInput={<TxCookie />}
-        onLogin={() => global.app_event.emit('showTxWebLogin')}
+        onLogin={() => global.app_event.emit('showTxLoginChoice')}
         onLogout={() => {
           global.app_event.emit('tx-cookie-set', '')
           toast('已退出QQ音乐')
