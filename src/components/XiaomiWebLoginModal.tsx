@@ -8,6 +8,7 @@ import { Icon } from '@/components/common/Icon';
 import Text from '@/components/common/Text';
 import { toast } from '@/utils/tools';
 import CookieManager from '@react-native-cookies/cookies';
+import { clearCookiesByDomains } from '@/utils/cookies';
 import CryptoJS from 'crypto-js';
 import { updateSetting } from '@/core/common';
 import { log } from '@/utils/log';
@@ -19,6 +20,14 @@ const LOGIN_URL = 'https://account.xiaomi.com/';
 
 // serviceLogin 接口地址（换取 MiNA serviceToken 的第一步）
 const SL_URL = 'https://account.xiaomi.com/pass/serviceLogin?sid=micoapi&_json=true';
+
+// 退出登录时只清这些域名（与登录流程涉及的域名保持一致），不再清空全部域名。
+const XIAOMI_COOKIE_DOMAINS = [
+  'https://account.xiaomi.com',
+  'https://api2.mina.mi.com',
+  'https://sts.api.io.mi.com',
+  'https://mina.mi.com',
+];
 
 // ★ 关键：serviceLogin / sts 必须带上 miservice（小米官方 APP）的 User-Agent。
 // 经 PC 实测（真实账号，2x2 对照实验）确认：当 UA 是「浏览器 / MiHome」类且携带全套护照
@@ -312,7 +321,9 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   const handleLogout = async () => {
     console.log('小米登录: 用户点击退出登录');
     try {
-      await CookieManager.clearAll();
+      // ⚠️ 原来是 CookieManager.clearAll()，在 Android 上会清空**所有域名**的 cookie，
+      // 把网易 / QQ / 酷狗的会话一起干掉。这里只清小米自己的域名。
+      await clearCookiesByDomains(XIAOMI_COOKIE_DOMAINS);
       global.app_event.emit('xiaomi-cookie-set', '');
       updateSetting({ 'common.xiaomi_service_token': '' });
       toast('已退出登录');

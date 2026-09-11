@@ -7,26 +7,32 @@ import { updateSetting } from '@/core/common'
 import { createStyle, toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 import CookieManager from '@react-native-cookies/cookies'
+import { clearCookiesByDomain } from '@/utils/cookies'
 import { checkPlatformAccount } from '@/core/platformAccount'
 
+const WY_DOMAIN = 'https://music.163.com'
+
 const syncCookieToNative = async (cookie: string) => {
-  const domain = 'https://music.163.com'
   try {
-    await CookieManager.clearAll(true)
+    // ⚠️ 只清 music.163.com 自己的 cookie。
+    // 这里原本用的是 CookieManager.clearAll()，在 Android 上会把**所有域名**的 cookie 一起清掉，
+    // 连带干掉 QQ / 小米 / 酷狗的登录会话（小米运行时靠 cookie jar 鉴权，会被直接弄坏）。
+    await clearCookiesByDomain(WY_DOMAIN)
 
     if (cookie) {
       const cookiePairs = cookie.split(';').map((pair) => pair.trim())
-      for (const pair of cookiePairs) {
-        const [name, ...valueParts] = pair.split('=')
-        if (name && valueParts.length > 0) {
-          await CookieManager.set(domain, {
+      await Promise.all(
+        cookiePairs.map(async (pair) => {
+          const [name, ...valueParts] = pair.split('=')
+          if (!name || valueParts.length === 0) return
+          await CookieManager.set(WY_DOMAIN, {
             name: name.trim(),
             value: valueParts.join('=').trim(),
             domain: '.music.163.com',
             path: '/',
           })
-        }
-      }
+        })
+      )
     }
   } catch (error) {
     toast('Cookie 同步失败，部分请求可能异常', 'long')

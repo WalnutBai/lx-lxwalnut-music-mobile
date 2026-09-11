@@ -21,8 +21,19 @@ export default {
       },
       form: weapi({ csrf_token: csrfToken || '' }),
     }).promise
-    if (statusCode !== 200 || body.code !== 200 || !body.account) {
+    // 区分「凭证真的失效」与「网络/服务异常」。
+    // 原来只要 statusCode/code 非 200 或没有 account 就一律抛「登录已过期或Cookie无效」，
+    // 而 core/platformAccount.ts 的 isExpiredError 会按「过期/无效」字样判定状态，
+    // 于是限流、风控、服务端抖动都会被账号卡显示成「已过期」，让人误以为 CK 坏了。
+    if (statusCode !== 200) {
+      throw new Error(`网易账号接口请求失败（HTTP ${statusCode}），请稍后重试`)
+    }
+    // 网易的约定：未登录或凭证失效时返回 code 200 但没有 account。
+    if (!body.account) {
       throw new Error('登录已过期或Cookie无效')
+    }
+    if (body.code !== 200) {
+      throw new Error(`网易账号接口返回异常（code=${body.code}），请稍后重试`)
     }
     const info = extractAccountInfo(body)
     return {
@@ -36,6 +47,8 @@ export default {
     if (!cookie) throw new Error('Cookie is required to get UID')
     const maxRetries = 3
     const retryDelay = 200
+    // 凭证失效属于确定性失败：重试没有意义，且会连弹多次提示。用它跳出重试。
+    let authFailed = false
 
     try {
       const hashedCookie = toMD5(cookie)
@@ -61,10 +74,14 @@ export default {
       })
       const { body, statusCode } = await request.promise
 
-      if (statusCode !== 200 || body.code !== 200) throw new Error('获取UID失败')
-      if (!body.account) {
+      // 网易的约定：HTTP/code 都正常但没有 account，就是凭证失效（不再重试）。
+      if (statusCode === 200 && body.code === 200 && !body.account) {
+        authFailed = true
         toast('登录已过期或Cookie无效', 'long')
         throw new Error('登录已过期或Cookie无效')
+      }
+      if (statusCode !== 200 || body.code !== 200) {
+        throw new Error(`网易账号接口返回异常（HTTP ${statusCode} / code=${body?.code}）`)
       }
 
       const uid = body.account.id
@@ -72,6 +89,7 @@ export default {
       await saveWyUidCache(hashedCookie, String(uid), body.account.vipType)
       return uid
     } catch (error) {
+      if (authFailed) throw error
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getUid(cookie, retryNum + 1)

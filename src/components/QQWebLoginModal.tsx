@@ -9,8 +9,24 @@ import Text from '@/components/common/Text'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import CookieManager from '@react-native-cookies/cookies'
+import { clearCookiesByDomains } from '@/utils/cookies'
 
 const LOGIN_URL = 'https://y.qq.com/n/ryqq/login'
+
+// 退出登录时只清这些域名，不再用会清空全部域名的 CookieManager.clearAll()。
+const QQ_COOKIE_DOMAINS = ['https://y.qq.com', 'https://ptlogin2.qq.com']
+
+// 网页登录成功后，y.qq.com 会写入的登录态字段。缺了这些说明登录还没完成。
+const QQ_SESSION_FIELDS = ['qqmusic_key', 'qm_keyst', 'p_skey', 'skey']
+
+const hasQQSession = (cookie: string) => {
+  if (!cookie) return false
+  const hasUin = /(?:^|;\s*)(?:uin|qqmusic_uin|wxuin)=/.test(cookie)
+  const hasKey = QQ_SESSION_FIELDS.some((field) =>
+    new RegExp(`(?:^|;\\s*)${field}=`).test(cookie)
+  )
+  return hasUin && hasKey
+}
 
 export interface QQWebLoginModalType {
   show: () => void
@@ -119,6 +135,19 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         toast('未获取到Cookie，可能是Cookie已失效，请重新登录')
         return
       }
+      // 只判长度不够：没登录完就点「获取Cookie」，会把半成品 jar 存成正式 CK，
+      // 之后请求失败又显示「已过期」。这里要求必须含登录态字段。
+      if (!hasQQSession(cookieString)) {
+        log.warn('[登录][QQ][网页]Cookie不含登录态字段，拒绝写入', {
+          hasUin: /(?:^|;\s*)(?:uin|qqmusic_uin|wxuin)=/.test(cookieString),
+          matchedKeyFields: QQ_SESSION_FIELDS.filter((field) =>
+            new RegExp(`(?:^|;\\s*)${field}=`).test(cookieString)
+          ),
+          cookie: cookieString,
+        })
+        toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
+        return
+      }
       global.app_event.emit('tx-cookie-set', cookieString)
       log.info('[登录][QQ][网页]Cookie写入事件已发出', { cookieLength: cookieString.length })
       toast('Cookie获取成功！')
@@ -131,7 +160,9 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
   const handleLogout = async () => {
     log.info('[登录][QQ][网页]开始退出登录')
     try {
-      await CookieManager.clearAll()
+      // ⚠️ 原来是 CookieManager.clearAll()，在 Android 上会清空**所有域名**的 cookie，
+      // 把网易 / 小米 / 酷狗的会话一起干掉。这里只清 QQ 自己的域名。
+      await clearCookiesByDomains(QQ_COOKIE_DOMAINS)
       global.app_event.emit('tx-cookie-set', '')
       log.info('[登录][QQ][网页]退出登录成功')
       toast('已退出登录')

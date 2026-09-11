@@ -10,6 +10,8 @@ import { toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 import wyApi from '@/utils/musicSdk/wy/user'
 import CookieManager from '@react-native-cookies/cookies'
+import { getCookieField } from '@/utils/cookies'
+import settingState from '@/store/setting/state'
 
 const LOGIN_URL = 'https://music.163.com/m/login'
 const SUCCESS_URL_FLAG = 'music.163.com'
@@ -97,12 +99,27 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         log.warn('[登录][网易][网页]Cookie 候选不含有效会话字段', { source })
         return
       }
+      // ⚠️ 防止「打开一次登录页就把已保存的好 CK 覆盖掉」。
+      // 本页面在 onLoadEnd / 每次导航都会读 jar 并校验，只要 jar 里有可用会话就会写回设置。
+      // 但 jar 里的串与原始 CK 不一定等价（字段可能更少），反复覆盖会让 CK 越写越差，
+      // 之后请求失败又被判成「已过期」。所以：会话与已保存的相同就什么都不做。
+      const candidate = String(cookie)
+      const savedCookie = settingState.setting['common.wy_cookie'] || ''
+      const candidateMusicU = getCookieField(candidate, 'MUSIC_U')
+      const savedMusicU = getCookieField(savedCookie, 'MUSIC_U')
+      if (candidateMusicU && savedMusicU && candidateMusicU === savedMusicU) {
+        log.info('[登录][网易][网页]读到的会话与已保存的相同，跳过覆盖', {
+          source,
+          musicULength: candidateMusicU.length,
+        })
+        return
+      }
       isCheckingRef.current = true
       try {
         const uid = await wyApi.getUid(cookie)
         log.info('[登录][网易][网页]Cookie 校验成功', { source, uid: String(uid) })
         loggedInRef.current = true
-        global.app_event.emit('wy-cookie-set', cookie)
+        global.app_event.emit('wy-cookie-set', candidate)
         toast('登录成功，已自动获取Cookie！')
         handleClose()
       } catch (error) {
