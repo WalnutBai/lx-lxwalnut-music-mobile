@@ -145,6 +145,98 @@ const transformSongList = (rawList) => {
 export default {
   _requestObj: null,
 
+  /**
+   * musickey 体系「主页推荐」：App 首页推荐流的真实内容是个性化推荐歌曲
+   * （type 200 歌曲卡），并非歌单——歌单位置只有功能入口（每日30首/百万收藏/歌手漫游）。
+   * 流程：get_recommend_feed 收集歌曲卡 id → CgiGetTrackInfo 批量拉完整曲目信息
+   * （mid/歌手/专辑/音质，musickey 实测可用）→ transformSongList 合成可播放歌曲列表。
+   */
+  async getHomeRecommendSongs(retryNum = 0) {
+    if (retryNum > 2) return Promise.reject(new Error('try max num'))
+    try {
+      const cookie = settingState.setting['common.tx_cookie']
+      const param = { direction: 0, page: 1, s_num: 0, v_cache: [] }
+      let body
+      let statusCode
+      if (isMusickeyOnly(cookie)) {
+        ;({ body, statusCode } = await signedCgi(
+          'music.recommend.RecommendFeed',
+          'get_recommend_feed',
+          param
+        ))
+      } else {
+        const payload = {
+          comm: buildComm(),
+          req_0: {
+            module: 'music.recommend.RecommendFeed',
+            method: 'get_recommend_feed',
+            param,
+          },
+        }
+        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+        ;({ body, statusCode } = await httpFetch(url, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Referer: 'https://y.qq.com/',
+            Cookie: cookie || '',
+          },
+        }).promise)
+      }
+
+      if (statusCode !== 200) throw new Error(`HTTP错误: ${statusCode}`)
+      if (body.code === 1000) {
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        throw new Error('QQ音乐Cookie已过期，请重新获取')
+      }
+      if (body.code !== 0) throw new Error(`API错误: code=${body.code}`)
+
+      const songIds = []
+      ;(body.req_0?.data?.v_shelf || []).forEach((shelf) => {
+        ;(shelf.v_niche || []).forEach((niche) => {
+          ;(niche.v_card || []).forEach((card) => {
+            if (card.type === 200 && card.id) songIds.push(card.id)
+          })
+        })
+      })
+      if (!songIds.length) throw new Error('主页推荐流中没有歌曲卡')
+
+      // 批量拉完整曲目信息（每批 30 个）
+      const tracks = []
+      for (let i = 0; i < songIds.length; i += 30) {
+        const chunk = songIds.slice(i, i + 30)
+        const trackParam = {
+          ctx: 0,
+          client: 1,
+          types: chunk.map(() => 0),
+          modify_stamp: chunk.map(() => 0),
+          ids: chunk,
+        }
+        ;({ body, statusCode } = await signedCgi(
+          'music.trackInfo.UniformRuleCtrl',
+          'CgiGetTrackInfo',
+          trackParam
+        ))
+        if (statusCode !== 200) throw new Error(`HTTP错误: ${statusCode}`)
+        if (body.code !== 0) throw new Error(`API错误: code=${body.code}`)
+        const chunkTracks = body?.req_0?.data?.tracks || []
+        if (chunkTracks.length) tracks.push(...chunkTracks)
+      }
+      if (!tracks.length) throw new Error('主页推荐歌曲详情为空')
+
+      return { list: transformSongList(tracks), source: 'tx' }
+    } catch (error) {
+      if (
+        error.message &&
+        (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期'))
+      ) {
+        return Promise.reject(error)
+      }
+      return this.getHomeRecommendSongs(retryNum + 1)
+    }
+  },
+
   async getHomeFeed(page = 1, direction = 0, sNum = 0, vCache = [], retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
