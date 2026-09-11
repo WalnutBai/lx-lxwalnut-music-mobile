@@ -212,21 +212,27 @@ export default {
       if (!songIds.length) throw new Error('主页推荐流中没有歌曲卡')
 
       // 批量拉完整曲目信息（每批 30 个）
+      // ⚠️ CgiGetTrackInfo 是匿名接口：绝不带 qq/authst/tmeLoginType 身份，也不带 Cookie——
+      // 带了反而可能因身份失效被 10006 拒绝（PC 实测匿名可用且返回完整 mid/音质信息）
       const tracks = []
       for (let i = 0; i < songIds.length; i += 30) {
         const chunk = songIds.slice(i, i + 30)
-        const trackParam = {
-          ctx: 0,
-          client: 1,
-          types: chunk.map(() => 0),
-          modify_stamp: chunk.map(() => 0),
-          ids: chunk,
+        const payload = {
+          comm: buildComm(),
+          req_0: {
+            module: 'music.trackInfo.UniformRuleCtrl',
+            method: 'CgiGetTrackInfo',
+            param: {
+              ctx: 0,
+              client: 1,
+              types: chunk.map(() => 0),
+              modify_stamp: chunk.map(() => 0),
+              ids: chunk,
+            },
+          },
         }
-        ;({ body, statusCode } = await signedCgi(
-          'music.trackInfo.UniformRuleCtrl',
-          'CgiGetTrackInfo',
-          trackParam
-        ))
+        const trackUrl = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+        ;({ body, statusCode } = await httpFetch(trackUrl).promise)
         if (statusCode !== 200) throw new Error(`HTTP错误: ${statusCode}`)
         if (body.code !== 0) throw new Error(`API错误: code=${body.code}`)
         const chunkTracks = body?.req_0?.data?.tracks || []
