@@ -15,7 +15,6 @@ import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/s
 import SonglistDetail from '../../../SonglistDetail'
 import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
 import { log } from '@/utils/log'
 
 interface SearchInfo {
@@ -25,7 +24,6 @@ interface SearchInfo {
 }
 
 export default () => {
-  const theme = useTheme()
   const headerBarRef = useRef<HeaderBarType>(null)
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
@@ -242,10 +240,14 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      {/* ⚠️ 头部与列表全程保持挂载且布局零扰动：详情以全屏覆盖层盖在页面之上（absolute），
-          页面本身的布局（尺寸/位置/滚动状态）从打开到返回一个像素都不变，
-          彻底避免任何布局切换引发的 FlatList 重建/滚动归零 */}
-      <View pointerEvents={selectedList ? 'none' : 'auto'} style={styles.pageContent}>
+      {/* ⚠️ 头部与列表全程保持挂载：详情以全屏覆盖层盖在页面之上（absolute）。
+          打开详情时页面仅改透明度（opacity:0）——⚠️ 只用 opacity、绝不能切 position/布局，
+          布局零变化则 FlatList 不重建、滚动位置原生保留；
+          详情覆盖层保持透明底，透出全局背景图（详情页本就是透明底设计） */}
+      <View
+        pointerEvents={selectedList ? 'none' : 'auto'}
+        style={selectedList ? styles.pageHidden : styles.pageContent}
+      >
         <HeaderBar
           key={headerKey}
           ref={headerBarRef}
@@ -261,7 +263,7 @@ export default () => {
         </View>
       </View>
       {selectedList ? (
-        <View style={[styles.detailHost, { backgroundColor: theme['c-content-background'] }]}>
+        <View style={styles.detailHost}>
           <SonglistDetail
             componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
             info={selectedList}
@@ -284,6 +286,12 @@ const styles = createStyle({
   },
   pageContent: {
     flex: 1,
+  },
+  // 仅透明度变化：不触发任何布局重算（此前 absolute+opacity 的布局切换会导致
+  // FlatList 按列数重建、滚动归零——就是「整页抽搐」的来源）
+  pageHidden: {
+    flex: 1,
+    opacity: 0,
   },
   content: {
     flex: 1,
