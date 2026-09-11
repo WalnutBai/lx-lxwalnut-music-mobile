@@ -6,6 +6,7 @@ import Songlist, {
   type SonglistType,
 } from '@/screens/Home/Views/SongList/components/Songlist'
 import searchSonglistState, {ListInfoItem, type Source} from '@/store/search/songlist/state'
+import { SEARCH_SONGLIST_SCROLL_POSITION_KEY } from '@/config/constant'
 
 // export type MusicListProps = Pick<OnlineListProps,
 // 'onLoadMore'
@@ -28,7 +29,8 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
     () => ({
       async loadList(text, source) {
         // const listDetailInfo = searchSonglistState.listDetailInfo
-        listRef.current?.setList([], source == 'all')
+        // ⚠️ 缓存命中时不能先清空再回填：那会把保持挂载的列表内容瞬间清掉，
+        // 滚动位置随之归零（返回详情后位置丢失的元凶之一）。只在需要重新请求时才清空。
         if (
           searchSonglistState.searchText == text &&
           searchSonglistState.source == source &&
@@ -40,26 +42,27 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
               source == 'all'
             )
           })
-        } else {
-          listRef.current?.setStatus('loading')
-          const page = 1
-          searchInfoRef.current.text = text
-          searchInfoRef.current.source = source
-          return search(text, page, source)
-            .then((list) => {
-              // const result = setListInfo(listDetail, id, page)
-              if (isUnmountedRef.current) return
-              requestAnimationFrame(() => {
-                listRef.current?.setList(list, source == 'all')
-                listRef.current?.setStatus(
-                  searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle'
-                )
-              })
-            })
-            .catch(() => {
-              listRef.current?.setStatus('error')
-            })
+          return
         }
+        listRef.current?.setList([], source == 'all')
+        listRef.current?.setStatus('loading')
+        const page = 1
+        searchInfoRef.current.text = text
+        searchInfoRef.current.source = source
+        return search(text, page, source)
+          .then((list) => {
+            // const result = setListInfo(listDetail, id, page)
+            if (isUnmountedRef.current) return
+            requestAnimationFrame(() => {
+              listRef.current?.setList(list, source == 'all')
+              listRef.current?.setStatus(
+                searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle'
+              )
+            })
+          })
+          .catch(() => {
+            listRef.current?.setStatus('error')
+          })
       },
     }),
     []
@@ -106,5 +109,13 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
       })
   }
 
-  return <Songlist ref={listRef} onRefresh={handleRefresh} onLoadMore={handleLoadMore} onOpenDetail={onOpenDetail} />
+  return (
+    <Songlist
+      ref={listRef}
+      onRefresh={handleRefresh}
+      onLoadMore={handleLoadMore}
+      onOpenDetail={onOpenDetail}
+      scrollPositionKey={SEARCH_SONGLIST_SCROLL_POSITION_KEY}
+    />
+  )
 })

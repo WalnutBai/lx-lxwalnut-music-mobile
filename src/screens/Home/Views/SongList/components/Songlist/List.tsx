@@ -21,6 +21,8 @@ export interface ListProps {
   onRefresh: () => void
   onLoadMore: () => void
   onOpenDetail: (item: ListInfoItem, index: number) => void
+  /** 滚动位置记忆的存储 key；缺省用歌单界面的公共 key（搜索界面等其它使用方必须传独立 key） */
+  scrollPositionKey?: string
 }
 export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 
@@ -30,8 +32,9 @@ export interface ListType {
   scrollToTop: () => void
 }
 
-export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenDetail }, ref) => {
-  const flatListRef = useRef<FlatList>(null)
+export default forwardRef<ListType, ListProps>(
+  ({ onRefresh, onLoadMore, onOpenDetail, scrollPositionKey = SONG_LIST_SCROLL_POSITION_KEY }, ref) => {
+    const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<ListInfoItem[]>([])
   const [showSource, setShowSource] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
@@ -64,7 +67,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   useEffect(() => {
     if (restoredRef.current || currentList.length === 0 || width == 0) return
     let cancelled = false
-    void getListPosition(SONG_LIST_SCROLL_POSITION_KEY).then((offset) => {
+    void getListPosition(scrollPositionKey).then((offset) => {
       if (cancelled) return
       if (!offset) {
         // 无记忆位置：无需恢复，直接进入正常保存状态
@@ -105,7 +108,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
 
   const handleScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!restoredRef.current) return
-    void saveListPosition(SONG_LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
+    void saveListPosition(scrollPositionKey, nativeEvent.contentOffset.y)
   }, [])
 
   const handleLoadMore = () => {
@@ -203,7 +206,6 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
           onScroll={handleScroll}
           scrollEventThrottle={100}
           onScrollBeginDrag={Keyboard.dismiss}
-          scrollEventThrottle={100}
           windowSize={8}
           removeClippedSubviews={true}
           renderItem={renderItem}

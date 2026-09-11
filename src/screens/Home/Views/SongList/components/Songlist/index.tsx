@@ -6,6 +6,8 @@ export interface SonglistProps {
   onRefresh: ListProps['onRefresh']
   onLoadMore: ListProps['onLoadMore']
   onOpenDetail: (item: ListInfoItem, index: number) => void
+  /** 滚动位置记忆的存储 key；不同界面共用本组件时必须各自独立，否则互相覆盖 */
+  scrollPositionKey?: string
 }
 
 export interface SonglistType {
@@ -15,7 +17,7 @@ export interface SonglistType {
 }
 
 export default forwardRef<SonglistType, SonglistProps>(
-  ({ onRefresh, onLoadMore, onOpenDetail }, ref) => {
+  ({ onRefresh, onLoadMore, onOpenDetail, scrollPositionKey }, ref) => {
     const listRef = useRef<ListType>(null)
 
     useImperativeHandle(ref, () => ({
@@ -36,6 +38,7 @@ export default forwardRef<SonglistType, SonglistProps>(
         onRefresh={onRefresh}
         onLoadMore={onLoadMore}
         onOpenDetail={onOpenDetail}
+        scrollPositionKey={scrollPositionKey}
       />
     )
   }

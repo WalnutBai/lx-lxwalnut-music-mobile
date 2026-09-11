@@ -261,12 +261,17 @@ export default () => {
             info={selectedList}
             onBack={() => setSelectedList(null)}
           />
-        ) : (
-          <>
-            <TipList ref={searchTipListRef} onSearch={handleSearch} />
-            <List ref={listRef} onSearch={handleSearch} onOpenDetail={handleOpenDetail} />
-          </>
-        )}
+        ) : null}
+        {/* ⚠️ 与歌单界面（SongList/Content）同款：打开详情时列表保持挂载（仅视觉隐藏）。
+            之前 selectedList ? Detail : List 的写法会在返回时整个卸载重建列表，
+            分页数据虽可从 store 恢复，但滚动位置会丢（表现为返回瞬间跳回顶部）。 */}
+        <View
+          pointerEvents={selectedList ? 'none' : 'auto'}
+          style={[styles.listContent, selectedList ? styles.hidden : null]}
+        >
+          <TipList ref={searchTipListRef} onSearch={handleSearch} />
+          <List ref={listRef} onSearch={handleSearch} onOpenDetail={handleOpenDetail} />
+        </View>
       </View>
     </View>
   )
@@ -279,5 +284,16 @@ const styles = createStyle({
   },
   content: {
     flex: 1,
+  },
+  listContent: {
+    flex: 1,
+  },
+  hidden: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    opacity: 0,
   },
 })
