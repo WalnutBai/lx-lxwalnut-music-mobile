@@ -316,6 +316,8 @@ export const validateAudioUrl = async (
     return { valid: true, actualQuality: '192k' }
   }
 
+  // resp 提升到 try 外声明：catch 分支的日志要引用它（原先在 catch 里访问会 ReferenceError）
+  let resp: Response | undefined
   try {
     logger('========== 开始验证 ==========')
     logger(`请求音质: ${requestedQuality || '未指定'}`)
@@ -330,7 +332,7 @@ export const validateAudioUrl = async (
       method: 'HEAD'
     })
 
-    const resp = await Promise.race([fetchPromise, timeoutPromise])
+    resp = await Promise.race([fetchPromise, timeoutPromise])
 
     logger(`HEAD请求: status=${resp.status} ct=${resp.headers.get('content-type')} cl=${resp.headers.get('content-length')}`)
 

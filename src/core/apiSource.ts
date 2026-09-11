@@ -5,6 +5,15 @@ import { updateSetting } from './common'
 import settingState from '@/store/setting/state'
 import { refreshUserApiRoutes, setUserApi } from './userApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
+import { toast } from '@/utils/tools'
+
+const SOURCE_NAMES: Record<string, string> = {
+  kw: '酷我',
+  kg: '酷狗',
+  tx: 'QQ',
+  wy: '网易',
+  mg: '咪咕',
+}
 
 export const setApiSource = (apiId: string) => {
   if (global.lx.apiInitPromise[1]) {
@@ -37,6 +46,17 @@ export const setApiSource = (apiId: string) => {
 
   if (apiId != settingState.setting['common.apiSource']) {
     updateSetting({ 'common.apiSource': apiId })
+    // 平台固定模式下，切换默认插件不影响已单独固定插件的平台——这是历史踩坑点，必须主动提示
+    if (/^user_api/.test(apiId) && settingState.setting['common.apiSourceMode'] === 'platform') {
+      const pinnedSources = Object.entries(settingState.setting['common.apiSourceBySource'] ?? {})
+        .filter(([, id]) => !!id)
+        .map(([source]) => SOURCE_NAMES[source] ?? source)
+      if (pinnedSources.length) {
+        toast(
+          `注意：${pinnedSources.join('、')} 平台已单独固定插件，本次切换对它们不生效（可在下方“插件模式”中调整）`
+        )
+      }
+    }
     requestAnimationFrame(() => {
       global.state_event.apiSourceUpdated(apiId)
     })

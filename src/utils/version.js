@@ -8,7 +8,7 @@ import { log } from '@/utils/log'
 const abis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86', 'universal']
 
 // 检测是否开启代理/VPN：尝试访问 github.com，3秒内响应则认为开了代理
-const detectProxy = (): Promise<boolean> => {
+const detectProxy = () => {
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
       resolve(false)

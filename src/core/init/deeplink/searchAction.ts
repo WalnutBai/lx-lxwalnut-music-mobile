@@ -25,6 +25,8 @@ const handleSearch = async (params: Record<string, any>) => {
   const { keyword, platform, type } = params
 
   let source = ''
+  // 声明在函数作用域：下方 searchDeepLink 也需要引用（原先未声明，触发即 ReferenceError）
+  let searchType: string | undefined
   if (platform) {
     source = PLATFORM_MAP[platform] || platform
     const validSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'bilibili']

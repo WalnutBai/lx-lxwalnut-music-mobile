@@ -2,7 +2,7 @@ import apiSourceInfo from './api-source-info'
 // import api_mobi_kw from './kw/api-mobi'
 import settingState from '@/store/setting/state'
 import bilibili from './bilibili'
-import { getConfiguredUserApiId, getUserApiAdapter } from '@/core/userApi'
+import { getConfiguredUserApiId, resolveUserApiAdapter } from '@/core/userApi'
 
 const apiList = {
   // mobi_api_kw: api_mobi_kw,
@@ -19,9 +19,10 @@ const apis = (source) => {
   if (source === 'bilibili') return bilibili
   const apiId = getConfiguredUserApiId(source)
   if (/^user_api/.test(apiId)) {
-    const adapter = getUserApiAdapter(source)
+    // 平台固定插件不支持该平台时自动回退默认插件（详见 resolveUserApiAdapter 注释）
+    const { id, adapter } = resolveUserApiAdapter(source)
     if (adapter) return adapter
-    throw new Error(`Plugin ${apiId} does not support ${source}`)
+    throw new Error(`Plugin ${id} does not support ${source}`)
   }
   const api = apiList[`${apiId}_api_${source}`]
   if (api) return api

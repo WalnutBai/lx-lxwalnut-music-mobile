@@ -740,6 +740,9 @@ export function isServiceRunning(): boolean {
   return isPolling
 }
 
+// 类型补全：原先 VoiceCommandType 未声明（仅类型位置、无运行时影响），取自 TYPE_LABELS 的 key
+type VoiceCommandType = keyof typeof TYPE_LABELS
+
 export interface TextCommandResult {
   command: string
   type: VoiceCommandType

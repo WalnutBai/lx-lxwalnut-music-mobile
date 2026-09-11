@@ -26,6 +26,9 @@ import {
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
+// 类型补全：原先裸用 DownloadTask（声明缺失，仅类型位置、无运行时影响）
+type DownloadTask = LX.Download.DownloadTask
+
 const taskQueue: DownloadTask[] = []
 const ABSOLUTE_MAX_CONCURRENT_DOWNLOADS = 3
 const getMaxConcurrentDownloads = () => {
