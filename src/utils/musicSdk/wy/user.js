@@ -16,6 +16,9 @@ let lastRefreshCookie = ''
 const randHex = (len) =>
   Array.from({ length: len }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
 
+const WNMCID = `${randHex(6)}.${Date.now()}.01.0`
+const NMTID = `00O${randHex(38)}`
+
 // 对齐 api-enhanced processCookieObject 的 pc profile：续期接口要求 Cookie 携带这些环境字段，
 // 缺了会返回 code 400（2026-09-11 实测）
 const enrichWyCookie = (cookie) =>
@@ -25,6 +28,9 @@ const enrichWyCookie = (cookie) =>
     'ntes_kaola_ad=1',
     `_ntes_nuid=${randHex(32)}`,
     `_ntes_nnid=${randHex(32)},${Date.now()}`,
+    `WNMCID=${WNMCID}`,
+    `WEVNSM=1.0.0`,
+    `NMTID=${NMTID}`,
     'os=pc',
     'appver=3.1.17.204416',
     'osver=Microsoft-Windows-10-Professional-build-19045-64bit',
