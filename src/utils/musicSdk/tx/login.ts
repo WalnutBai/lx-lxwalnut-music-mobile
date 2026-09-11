@@ -374,7 +374,10 @@ export interface QQRefreshResult {
   reason?: string
 }
 
-export const refreshQQCredential = async (cookie: string): Promise<QQRefreshResult> => {
+export const refreshQQCredential = async (
+  cookie: string,
+  force = false
+): Promise<QQRefreshResult> => {
   if (!cookie) return { success: false, reason: 'no cookie' }
   const credential = parseQQCookieCredential(cookie)
   // 没有 musickey（skey 体系）或没有 refresh_key（存量 CK / 网页登录）都无法续期，静默跳过
@@ -382,7 +385,7 @@ export const refreshQQCredential = async (cookie: string): Promise<QQRefreshResu
   if (!credential.refreshKey) {
     return { success: false, skipped: true, reason: 'no refresh_key (need re-login to gain renewal ability)' }
   }
-  if (Date.now() - lastQQRefreshAt < QQ_REFRESH_INTERVAL) {
+  if (!force && Date.now() - lastQQRefreshAt < QQ_REFRESH_INTERVAL) {
     return { success: true, skipped: true }
   }
   try {

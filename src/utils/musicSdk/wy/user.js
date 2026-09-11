@@ -106,10 +106,10 @@ export default {
    * 3. 轮换后的新 CK 通过 wy-cookie-set 事件走统一持久化链路（与登录流程一致）。
    * 1 小时节流 + App 存活期间常驻定时器；失败仅记日志不影响调用方。
    */
-  async refreshLoginToken(cookie) {
+  async refreshLoginToken(cookie, force = false) {
     if (!cookie) return { success: false, reason: 'no cookie' }
     const REFRESH_INTERVAL = 1 * 60 * 60 * 1000
-    if (Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
+    if (!force && Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
       return { success: true, skipped: true }
     }
     try {
