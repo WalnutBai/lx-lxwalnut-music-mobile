@@ -41,7 +41,7 @@ export const hideModal = (componentId: string) => {
 
 export const checkUpdate = async (silent = false) => {
   versionActions.setVersionInfo({ status: 'checking' })
-  let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
+  let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo, isLatest: false }
   try {
     const { version, desc, history } = await getVersionInfo()
     versionInfo.newVersion = {
@@ -64,11 +64,11 @@ export const checkUpdate = async (silent = false) => {
   } else {
     versionInfo.status = 'idle'
     versionInfo.isUnknown = false
-    if (compareVer(versionInfo.version, versionInfo.newVersion.version) != -1) {
-      versionInfo.isLatest = true
-    }
+    versionInfo.isLatest = compareVer(versionInfo.version, versionInfo.newVersion.version) != -1
   }
 
+  const ignoredVersion = await getIgnoreVersion()
+  versionActions.setIgnoreVersion(ignoredVersion)
   versionActions.setVersionInfo(versionInfo)
 
   if (!versionInfo.isLatest && !silent) {
@@ -77,7 +77,7 @@ export const checkUpdate = async (silent = false) => {
       if (Date.now() - time < 7 * 86400000) return
       saveIgnoreVersionFailTipTime(Date.now())
       showModal()
-    } else if (versionInfo.newVersion.version != (await getIgnoreVersion())) {
+    } else if (versionInfo.newVersion.version != ignoredVersion) {
       showModal()
     }
   }

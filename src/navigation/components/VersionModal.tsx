@@ -62,7 +62,8 @@ const VideoPlayer = ({ url }: { url: string }) => {
 const parseInlineMarkdown = (text: string, theme: any): React.ReactNode[] => {
   const parts: React.ReactNode[] = []
   // 支持: 链接、行内代码、粗体、斜体、彩色字体
-  const regex = /\[([^\]]+)\]\(([^)]+)\)|`(.+?)`|\*\*(.+?)\*\*|\*(.+?)\*|<color=(.+?)>(.+?)<\/color>/g
+  const regex =
+    /\[([^\]]+)\]\(([^)]+)\)|`(.+?)`|\*\*(.+?)\*\*|\*(.+?)\*|<color=(.+?)>(.+?)<\/color>/g
   let lastIndex = 0
   let match: RegExpExecArray | null
 
@@ -136,7 +137,12 @@ const CodeBlock = ({ code, theme }: { code: string; theme: any }) => {
   return (
     <View style={[styles.markdownCodeBlock, { backgroundColor: theme['c-content-background'] }]}>
       <TouchableOpacity style={styles.copyBtn} onPress={handleCopy}>
-        <Text style={[styles.copyBtnText, { color: copied ? theme['c-primary'] : theme['c-font-label'] }]}>
+        <Text
+          style={[
+            styles.copyBtnText,
+            { color: copied ? theme['c-primary'] : theme['c-font-label'] },
+          ]}
+        >
           {copied ? '已复制' : '复制'}
         </Text>
       </TouchableOpacity>
@@ -167,9 +173,7 @@ const MarkdownText = ({ content }: { content: string }) => {
           i++
         }
         i++ // 跳过结束的 ```
-        result.push(
-          <CodeBlock key={`code-${i}`} code={codeLines.join('\n')} theme={theme} />
-        )
+        result.push(<CodeBlock key={`code-${i}`} code={codeLines.join('\n')} theme={theme} />)
         continue
       }
 
@@ -192,9 +196,15 @@ const MarkdownText = ({ content }: { content: string }) => {
           const imageSource = resolveImageSource(url)
           if (imageSource) {
             const size = sizeStr ? parseInt(sizeStr, 10) : 100
-            const imageStyle = size !== 100
-              ? { width: `${size}%` as any, height: 150 * (size / 100), alignSelf: 'center' as const, borderRadius: 4 }
-              : styles.markdownImage
+            const imageStyle =
+              size !== 100
+                ? {
+                    width: `${size}%` as any,
+                    height: 150 * (size / 100),
+                    alignSelf: 'center' as const,
+                    borderRadius: 4,
+                  }
+                : styles.markdownImage
             result.push(
               <Image
                 key={`img-${i}`}
@@ -211,31 +221,64 @@ const MarkdownText = ({ content }: { content: string }) => {
       }
 
       if (line.startsWith('# ')) {
-        result.push(<Text key={i} style={[styles.markdownH1, { color: theme['c-font'] }]}>{line.slice(2)}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownH1, { color: theme['c-font'] }]}>
+            {line.slice(2)}
+          </Text>
+        )
       } else if (line.startsWith('## ')) {
-        result.push(<Text key={i} style={[styles.markdownH2, { color: theme['c-font'] }]}>{line.slice(3)}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownH2, { color: theme['c-font'] }]}>
+            {line.slice(3)}
+          </Text>
+        )
       } else if (line.startsWith('### ')) {
-        result.push(<Text key={i} style={[styles.markdownH3, { color: theme['c-font'] }]}>{line.slice(4)}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownH3, { color: theme['c-font'] }]}>
+            {line.slice(4)}
+          </Text>
+        )
       } else if (line.match(/^(\s*)[-*]\s/)) {
         const indent = line.match(/^(\s*)/)?.[0].length ?? 0
         const content = line.replace(/^\s*[-*]\s/, '')
         const parsed = parseInlineMarkdown(content, theme)
         const paddingLeft = 10 + Math.floor(indent / 2) * 12
-        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>• {parsed}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>
+            • {parsed}
+          </Text>
+        )
       } else if (line.match(/^\s*\d+\.\s/)) {
         const indent = line.match(/^(\s*)/)?.[0].length ?? 0
         const parsed = parseInlineMarkdown(line.trim(), theme)
         const paddingLeft = 10 + Math.floor(indent / 2) * 12
-        result.push(<Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>{parsed}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownListItem, { color: theme['c-font'], paddingLeft }]}>
+            {parsed}
+          </Text>
+        )
       } else if (line.startsWith('> ')) {
-        result.push(<Text key={i} style={[styles.markdownQuote, { color: theme['c-font-label'] }]}>{line.slice(2)}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownQuote, { color: theme['c-font-label'] }]}>
+            {line.slice(2)}
+          </Text>
+        )
       } else if (line.startsWith('---') || line.startsWith('***')) {
-        result.push(<View key={i} style={[styles.markdownDivider, { backgroundColor: theme['c-border-background'] }]} />)
+        result.push(
+          <View
+            key={i}
+            style={[styles.markdownDivider, { backgroundColor: theme['c-border-background'] }]}
+          />
+        )
       } else if (line.trim() === '') {
         result.push(<View key={i} style={styles.markdownEmptyLine} />)
       } else {
         const parsed = parseInlineMarkdown(line, theme)
-        result.push(<Text key={i} style={[styles.markdownParagraph, { color: theme['c-font'] }]}>{parsed}</Text>)
+        result.push(
+          <Text key={i} style={[styles.markdownParagraph, { color: theme['c-font'] }]}>
+            {parsed}
+          </Text>
+        )
       }
       i++
     }
@@ -259,7 +302,15 @@ const VersionItem = ({ version, desc }: VersionInfo) => {
 }
 
 const Content = memo(
-  ({ title, newVersionInfo, currentVersion }: { title: string; newVersionInfo: VersionInfo | null; currentVersion: string }) => {
+  ({
+    title,
+    newVersionInfo,
+    currentVersion,
+  }: {
+    title: string
+    newVersionInfo: VersionInfo | null
+    currentVersion: string
+  }) => {
     const t = useI18n()
 
     const history = useMemo(() => {
@@ -417,7 +468,7 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
     setIgnoreVersion(
       ignoreVersion != versionInfo.newVersion!.version ? versionInfo.newVersion!.version : null
     )
-    // handleCancel()
+    hideModal(componentId)
   }
 
   const handleManualUpdate = () => {
@@ -436,7 +487,11 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
 
   return (
     <ModalContent>
-      <Content title={title} newVersionInfo={versionInfo.newVersion} currentVersion={versionInfo.version} />
+      <Content
+        title={title}
+        newVersionInfo={versionInfo.newVersion}
+        currentVersion={versionInfo.version}
+      />
       {tip.length ? (
         <Text style={styles.tip} color={theme['c-primary-font']}>
           {tip}

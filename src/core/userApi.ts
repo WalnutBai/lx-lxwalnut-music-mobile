@@ -4,9 +4,10 @@ import {
   getUserApiScript,
   removeUserApi as removeUserApiFromStore,
   setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore,
+  setUserApiIgnoredUpdate as setUserApiIgnoredUpdateFromStore,
   setUserApiList as setUserApiListFromStore,
 } from '@/utils/data'
-import { destroy, destroyScript, loadScript } from '@/utils/nativeModules/userApi'
+import { destroy, destroyScript, loadScript, updateScriptInfo } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { getAllKeys, removeDataMultiple, saveDataMultiple } from '@/plugins/storage'
 import { storageDataPrefix } from '@/config/constant'
@@ -60,16 +61,52 @@ export const getConfiguredUserApiId = (source: LX.OnlineSource): string => {
   return setting['common.apiSourceBySource'][source] || globalId
 }
 
+/**
+ * 解析某平台实际应使用的插件适配器。
+ * 平台模式下若「单独固定的插件」没有提供该平台的适配器（插件过时/能力缺失），
+ * 自动回退到默认插件——否则该平台会直接报 "Plugin xxx does not support xx" 而彻底不可用，
+ * 且用户切换默认插件也无法自救（固定项不随默认插件变化）。
+ */
+export const resolveUserApiAdapter = (
+  source: LX.OnlineSource
+): { id: string; adapter?: UserApiAdapter; isFallback: boolean } => {
+  const setting = settingState.setting
+  const globalId = setting['common.apiSource']
+  const pinned =
+    setting['common.apiSourceMode'] === 'platform'
+      ? setting['common.apiSourceBySource'][source]
+      : undefined
+  if (pinned && pinned !== globalId) {
+    const pinnedAdapter = runtimes.get(pinned)?.apis[source]
+    if (pinnedAdapter) return { id: pinned, adapter: pinnedAdapter, isFallback: false }
+    const fallbackAdapter = runtimes.get(globalId)?.apis[source]
+    if (fallbackAdapter) {
+      console.log(
+        `[音源路由] 平台固定插件 ${pinned} 不支持 ${source}，已回退到默认插件 ${globalId}`
+      )
+      return { id: globalId, adapter: fallbackAdapter, isFallback: true }
+    }
+    return { id: pinned, adapter: undefined, isFallback: false }
+  }
+  return { id: pinned || globalId, adapter: runtimes.get(pinned || globalId)?.apis[source], isFallback: false }
+}
+
 export const refreshUserApiRoutes = () => {
   const apis: UserApiRuntimeApis = {}
   const qualityList: LX.QualityList = {}
   for (const source of ONLINE_SOURCES) {
-    const apiId = getConfiguredUserApiId(source)
-    const runtime = runtimes.get(apiId)
-    const adapter = runtime?.apis[source]
-    const qualities = runtime?.qualityList[source]
-    if (adapter) apis[source] = adapter
-    if (qualities) qualityList[source] = qualities
+    const { adapter, isFallback } = resolveUserApiAdapter(source)
+    if (!adapter) continue
+    apis[source] = adapter
+    if (!isFallback) {
+      const apiId = getConfiguredUserApiId(source)
+      const qualities = runtimes.get(apiId)?.qualityList[source]
+      if (qualities) qualityList[source] = qualities
+    } else {
+      const globalId = settingState.setting['common.apiSource']
+      const qualities = runtimes.get(globalId)?.qualityList[source]
+      if (qualities) qualityList[source] = qualities
+    }
   }
   global.lx.apis = apis as typeof global.lx.apis
   global.lx.qualityList = qualityList
@@ -189,6 +226,12 @@ export const removeUserApi = async (ids: string[]) => {
 export const setUserApiAllowShowUpdateAlert = async (id: string, enable: boolean) => {
   await setUserApiAllowShowUpdateAlertFromStore(id, enable)
   action.setUserApiAllowShowUpdateAlert(id, enable)
+}
+
+export const setUserApiIgnoredUpdate = async (id: string, signature: string | null) => {
+  await setUserApiIgnoredUpdateFromStore(id, signature)
+  action.setUserApiIgnoredUpdate(id, signature || undefined)
+  updateScriptInfo(id, { ignoredUpdateSignature: signature || undefined })
 }
 
 export const reorderUserApi = async (list: LX.UserApi.UserApiInfo[]) => {

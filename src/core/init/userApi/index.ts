@@ -1,3 +1,4 @@
+import { Alert } from 'react-native'
 import {
   type InitParams,
   onScriptAction,
@@ -11,18 +12,48 @@ import {
   registerUserApiRuntime,
   rejectUserApiRuntime,
   setUserApi,
+  setUserApiIgnoredUpdate,
   setUserApiList,
   setUserApiStatus,
   type UserApiAdapter,
   type UserApiRuntimeApis,
 } from '@/core/userApi'
-import settingState from '@/store/setting/state'
+import { state as userApiState } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
-import { confirmDialog, openUrl, tipDialog } from '@/utils/tools'
+import { openUrl, tipDialog } from '@/utils/tools'
+import settingState from '@/store/setting/state'
 
+const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
+  `${apiId}\n${update.name || ''}\n${update.log || ''}\n${update.updateUrl || ''}`
+
+// 插件运行时请求的唯一 key 生成器（getMusicUrl/getLyric/getPic 适配器与请求映射表都靠它配对）
 const requestId = () => `request__${Math.random().toString().substring(2)}`
+
+const showUpdateAlert = (apiId: string, { name, log: updateLog, updateUrl }: UpdateInfoParams) => {
+  if (!name && !updateLog) return
+  const message =
+    `${global.i18n.t('user_api_update_alert', { name: name || apiId })}\n${updateLog || ''}`.trim()
+  if (!message) return
+  const signature = getUpdateAlertSignature(apiId, { name, log: updateLog, updateUrl })
+  if (userApiState.list.find((api) => api.id === apiId)?.ignoredUpdateSignature === signature)
+    return
+  const buttons = [
+    { text: global.i18n.t('close') },
+    {
+      text: global.i18n.t('version_btn_ignore'),
+      onPress: () => void setUserApiIgnoredUpdate(apiId, signature),
+    },
+  ]
+  if (updateUrl) {
+    buttons.push({
+      text: global.i18n.t('user_api_update_alert_open_url'),
+      onPress: () => setTimeout(() => void openUrl(updateUrl), 300),
+    })
+  }
+  Alert.alert('', message, buttons)
+}
 
 export default async (setting: LX.AppSetting) => {
   const userApiRequestMap = new Map<
@@ -199,27 +230,6 @@ export default async (setting: LX.AppSetting) => {
     global.state_event.apiSourceUpdated(apiId)
   }
 
-  const showUpdateAlert = (
-    apiId: string,
-    { name, log: updateLog, updateUrl }: UpdateInfoParams
-  ) => {
-    if (!name && !updateLog) return
-    const message =
-      `${global.i18n.t('user_api_update_alert', { name: name || apiId })}\n${updateLog || ''}`.trim()
-    if (!message) return
-    if (updateUrl) {
-      void confirmDialog({
-        message,
-        confirmButtonText: global.i18n.t('user_api_update_alert_open_url'),
-        cancelButtonText: global.i18n.t('close'),
-      }).then((confirm) => {
-        if (confirm) setTimeout(() => void openUrl(updateUrl), 300)
-      })
-    } else {
-      void tipDialog({ message, btnText: global.i18n.t('ok') })
-    }
-  }
-
   onScriptAction((event) => {
     switch (event.action) {
       case 'init':
@@ -235,7 +245,7 @@ export default async (setting: LX.AppSetting) => {
         cancelRequest(event.data)
         break
       case 'showUpdateAlert':
-        showUpdateAlert(event.apiId, event.data)
+        void showUpdateAlert(event.apiId, event.data)
         break
       case 'log':
         log.info(`[${event.apiId}] ${String(event.data)}`)

@@ -25,6 +25,8 @@ import ListMusicMultiAdd, {
 } from '@/components/MusicMultiAddModal'
 import { createStyle, toast } from '@/utils/tools'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
+import { getListDetail } from '@/core/songlist'
+import { getSourceListIdentity } from '@/core/syncSourceList'
 import {
   handleWebDAVDownload,
   handleWebDAVBatchDownload,
@@ -347,6 +349,7 @@ export default ({ onBack }: MusicListProps) => {
   }, [currentListId])
 
   const [collectedCover, setCollectedCover] = useState('')
+  const [collectedDesc, setCollectedDesc] = useState('')
 
   useEffect(() => {
     if (!isCollected || !currentList) return
@@ -358,26 +361,47 @@ export default ({ onBack }: MusicListProps) => {
       origin: currentList.origin,
     }))
     let cancelled = false
-    void getListMusics(currentList.id).then((musics) => {
+    void getListMusics(currentList.id).then(async (musics) => {
       if (cancelled) return
       const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
-      console.log('[歌单加载] MusicList collected playlist loaded', JSON.stringify({
-        id: currentList.id,
-        name: currentList.name,
-        musicCount: musics.length,
-        coverUrl: cover,
-        firstSongName: musics[0]?.name ?? '',
-        firstSongPicUrl: musics[0]?.meta?.picUrl ?? '',
-      }))
       setCollectedCover(cover)
       songlistState.listDetailInfo.list = musics as LX.Music.MusicInfoOnline[]
       songlistState.listDetailInfo.id = currentList.id
       songlistState.listDetailInfo.source = currentList.source ?? 'kw'
       songlistState.listDetailInfo.total = musics.length
+
+      let apiDesc = ''
+      let apiCover = cover
+      if (currentList.source && currentList.sourceListId) {
+        try {
+          const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
+          if (detailId) {
+            const detail = await getListDetail(detailId, currentList.source, 1)
+            apiDesc = detail.info?.desc || ''
+            apiCover = detail.info?.img || cover
+          }
+        } catch (e) {
+          console.log('[歌单加载] getListDetail failed, using fallback', e)
+        }
+      }
+
+      if (cancelled) return
+      if (apiCover !== cover) setCollectedCover(apiCover)
+      if (apiDesc) setCollectedDesc(apiDesc)
+
       songlistState.listDetailInfo.info = {
         name: currentList.name,
-        img: cover,
+        img: apiCover,
+        desc: apiDesc,
       }
+
+      console.log('[歌单加载] MusicList collected playlist loaded', JSON.stringify({
+        id: currentList.id,
+        name: currentList.name,
+        musicCount: musics.length,
+        coverUrl: apiCover,
+        desc: apiDesc,
+      }))
     })
     return () => {
       cancelled = true
@@ -402,7 +426,7 @@ export default ({ onBack }: MusicListProps) => {
         {isCollected && (() => {
           const headerData = {
             name: currentList?.name ?? '',
-            desc: '',
+            desc: collectedDesc,
             playCount: '',
             imgUrl: collectedCover,
           }

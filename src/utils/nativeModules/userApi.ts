@@ -19,6 +19,10 @@ export const loadScript = (info: LX.UserApi.UserApiInfo & { script: string }) =>
     script: info.script,
   })
 }
+export const updateScriptInfo = (id: string, patch: Partial<LX.UserApi.UserApiInfo>): void => {
+  const info = loadScriptInfos.get(id)
+  if (info) Object.assign(info, patch)
+}
 
 export interface SendResponseParams {
   requestKey: string
@@ -94,7 +98,7 @@ export const onScriptAction = (handler: (event: ActionsEvent) => void): (() => v
     if (event.action === 'init') {
       if (event.data.info) event.data.info = { ...loadInfo, ...event.data.info, id: apiId }
       else event.data.info = { ...loadInfo, id: apiId }
-    } else if (event.action === 'showUpdateAlert' && !loadInfo?.allowShowUpdateAlert) {
+    } else if (event.action === 'showUpdateAlert' && loadInfo?.allowShowUpdateAlert === false) {
       return
     }
     handler({ ...event, apiId } as ActionsEvent)

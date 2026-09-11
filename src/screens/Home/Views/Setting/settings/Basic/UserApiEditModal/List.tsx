@@ -6,7 +6,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useUserApiList, state as userApiState } from '@/store/userApi'
 import { useSettingValue } from '@/store/setting/hook'
-import { removeUserApi, setUserApiAllowShowUpdateAlert } from '@/core/userApi'
+import { removeUserApi, setUserApiAllowShowUpdateAlert, setUserApiIgnoredUpdate } from '@/core/userApi'
 import { BorderRadius } from '@/theme'
 import CheckBox from '@/components/common/CheckBox'
 import { Icon } from '@/components/common/Icon'
@@ -23,12 +23,14 @@ const ListItem = ({
   activeId,
   onRemove,
   onChangeAllowShowUpdateAlert,
+  onClearIgnoredUpdate,
   onExport,
 }: {
   item: LX.UserApi.UserApiInfo
   activeId: string
   onRemove: (id: string, name: string) => void
   onChangeAllowShowUpdateAlert: (id: string, enabled: boolean) => void
+  onClearIgnoredUpdate: (id: string) => void
   onExport: (id: string) => void
 }) => {
   const theme = useTheme()
@@ -75,6 +77,11 @@ const ListItem = ({
           onChange={changeAllowShowUpdateAlert}
           size={0.86}
         />
+        {item.ignoredUpdateSignature ? (
+          <TouchableOpacity onPress={() => onClearIgnoredUpdate(item.id)}>
+            <Text size={12} color={theme['c-primary']}>{t('user_api_update_ignore_cancel')}</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       <View style={styles.listItemRight}>
         <TouchableOpacity style={styles.btn} onPress={handleExport}>
@@ -118,6 +125,9 @@ export default ({ onExport }: UserApiEditModalProps) => {
   const handleChangeAllowShowUpdateAlert = useCallback((id: string, enabled: boolean) => {
     void setUserApiAllowShowUpdateAlert(id, enabled)
   }, [])
+  const handleClearIgnoredUpdate = useCallback((id: string) => {
+    void setUserApiIgnoredUpdate(id, null)
+  }, [])
 
   return (
     <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
@@ -131,6 +141,7 @@ export default ({ onExport }: UserApiEditModalProps) => {
                 activeId={apiSource}
                 onRemove={handleRemove}
                 onChangeAllowShowUpdateAlert={handleChangeAllowShowUpdateAlert}
+                onClearIgnoredUpdate={handleClearIgnoredUpdate}
                 onExport={onExport}
               />
             )

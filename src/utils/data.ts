@@ -646,6 +646,12 @@ export const setUserApiAllowShowUpdateAlert = async (id: string, enable: boolean
   targetApi.allowShowUpdateAlert = enable
   await saveData(userApiPrefix, userApis)
 }
+export const setUserApiIgnoredUpdate = async (id: string, signature: string | null) => {
+  const targetApi = userApis?.find((api) => api.id == id)
+  if (!targetApi) return
+  targetApi.ignoredUpdateSignature = signature || undefined
+  await saveData(userApiPrefix, userApis)
+}
 
 export const setUserApiList = async (list: LX.UserApi.UserApiInfo[]) => {
   userApis = [...list]

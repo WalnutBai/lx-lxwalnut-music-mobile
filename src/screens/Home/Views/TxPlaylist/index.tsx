@@ -144,7 +144,6 @@ export default memo(() => {
           icon="album-disc"
           title="收藏歌单"
           count={`${collectedCount} 个`}
-          subtitle="查看收藏内容"
           onPress={() => setPage('collected')}
         />
         <OnlinePlaylistCard
