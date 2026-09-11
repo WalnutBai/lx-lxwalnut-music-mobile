@@ -22,6 +22,86 @@ export interface QQPhoneLoginModalType {
   show: () => void
 }
 
+/**
+ * 构建净化的验证页 HTML：
+ * - 加载腾讯官方的 music SDK 与 SafetyCaptcha 组件（滑块验证能力保持原样）
+ * - ⚠️ 把 Music.client.open 整个替换为空操作 —— 这是页面唯一的「拉起 QQ 音乐客户端 / 操作客户端」通道，
+ *   断掉后无论组件内部怎么调，都不可能打开 QQ 音乐客户端
+ * - 强制 browser.weixin = false，杜绝「请跳转到QQ音乐打开」分支
+ * - 定时扫描并隐藏页面里「打开 QQ 音乐客户端」一类提示文字（不影响滑块 iframe）
+ * - 验证完成后 postMessage 通知 RN 自动重发验证码
+ */
+const buildCaptchaHtml = (captchaPageUrl: string) => {
+  const urlJson = JSON.stringify(captchaPageUrl)
+  return `<!DOCTYPE html><html><head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=0,viewport-fit=cover"/>
+<title>安全验证</title>
+<script src="https://y.qq.com/lib/commercial/h5/music-2.3.0.min.js"></script>
+<script>
+(function(){
+  function stub(){
+    try{
+      if (window.Music && window.Music.client) {
+        window.Music.client.open = function(){};
+        window.Music.client.close = function(){};
+        if (window.Music.browser) window.Music.browser.weixin = false;
+        return;
+      }
+    }catch(e){}
+    setTimeout(stub, 50);
+  }
+  stub();
+})();
+</script>
+<link rel="stylesheet" href="https://y.qq.com/music/safety-web/safety-captcha/index.css"/>
+<style>html,body{margin:0;padding:0}#captcha-wrapper{width:100%;height:100%}</style>
+</head><body>
+<div id="captcha-wrapper"></div>
+<script src="https://y.qq.com/music/safety-web/safety-captcha/index.js"></script>
+<script>
+(function(){
+  var done = false;
+  function sweep(){
+    try{
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+      var node;
+      while ((node = walker.nextNode())) {
+        if (/打开[^。]{0,8}QQ|QQ音乐[^。]{0,4}客户端|跳转到QQ音乐|下载[^。]{0,6}客户端/.test(node.nodeValue || '')) {
+          if (node.parentElement) node.parentElement.style.display = 'none';
+        }
+      }
+    }catch(e){}
+  }
+  setInterval(sweep, 800);
+  function notify(){
+    if (done) return;
+    done = true;
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('captchaDone');
+  }
+  try {
+    new window.SafetyCaptcha({
+      fullScreenShow: true,
+      verifyUrl: ${urlJson},
+      callback: function(){ sweep(); notify(); },
+      initiativeCloseCb: function(){ sweep(); notify(); }
+    });
+  } catch (e) {
+    document.getElementById('captcha-wrapper').innerText = '验证组件加载失败，请返回重试';
+  }
+  setTimeout(sweep, 600);
+})();
+</script>
+</body></html>`
+}
+
+/** securityURL 短链 → 腾讯验证组件实际需要的最终页面 URL（与官方页跳转后的 location.href 一致） */
+const toCaptchaPageUrl = (securityUrl: string) => {
+  const idx = securityUrl.indexOf('?')
+  const query = idx >= 0 ? securityUrl.slice(idx) : ''
+  return `https://y.qq.com/m/client/safety_captcha/index.html${query}`
+}
+
 export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
   const theme = useTheme()
@@ -36,6 +116,8 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   const qimei = useRef<QQQimei | null>(null)
   const timer = useRef<NodeJS.Timeout | null>(null)
   const sendRef = useRef<() => void>(() => {})
+  // 风控自动重试计数：前几次被拦静默重发，仍被拦才展示净化版验证页
+  const captchaRetryRef = useRef(0)
 
   useEffect(
     () => () => {
@@ -104,14 +186,33 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       const auth = await prepare()
       const result = await sendQQPhoneCode(auth.device, auth.qimei, phone)
       if (result.event === 'captcha') {
-        if (result.securityUrl) setVerifyUrl(result.securityUrl)
-        else toast('需要安全验证，但未返回验证页地址', 'long')
+        // 触发腾讯风控时先静默重试发码（多数场景直接通过，不必弹验证页）；
+        // 重试仍被拦才展示「净化版」验证页 —— 页面里的客户端拉起通道(JSB)已被禁用，
+        // 且「打开QQ音乐客户端」类提示文字会被自动隐藏，用户不会看到任何客户端相关内容。
+        if (captchaRetryRef.current < 2) {
+          captchaRetryRef.current += 1
+          const delay = 1500 * captchaRetryRef.current
+          log.warn('[登录][QQ][手机号]触发风控，静默重试发码', {
+            attempt: captchaRetryRef.current,
+            delayMs: delay,
+          })
+          setTimeout(() => sendRef.current?.(), delay)
+          return
+        }
+        captchaRetryRef.current = 0
+        if (result.securityUrl) {
+          log.warn('[登录][QQ][手机号]展示净化版验证页', { securityUrl: result.securityUrl })
+          setVerifyUrl(result.securityUrl)
+        } else {
+          toast('需要安全验证，但未返回验证页地址', 'long')
+        }
         return
       }
       if (result.event === 'frequency') {
         toast('操作过于频繁，请稍后再试', 'long')
         return
       }
+      captchaRetryRef.current = 0
       toast('QQ验证码已发送')
       setCooldown(60)
       timer.current = setInterval(
@@ -139,6 +240,17 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
     setVerifyUrl('')
     setTimeout(() => sendRef.current?.(), 500)
   }, [])
+
+  const handleWebViewMessage = useCallback(
+    (event: { nativeEvent: { data: string } }) => {
+      if (event.nativeEvent.data === 'captchaDone') {
+        log.info('[登录][QQ][手机号]验证组件回调完成，自动重发验证码')
+        setVerifyUrl('')
+        setTimeout(() => sendRef.current?.(), 500)
+      }
+    },
+    []
+  )
 
   const login = useCallback(async () => {
     if (!phone || !code) {
@@ -210,17 +322,17 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
               editable={!logging}
             />
             <TouchableOpacity onPress={sendCode} disabled={cooldown > 0 || sending || logging}>
-              <Text size={14} color={cooldown > 0 ? theme['c-font-label'] : '#1677ff'}>
+              <Text size={14} color={cooldown > 0 ? theme['c-font-label'] : '#f0b400'}>
                 {cooldown > 0 ? `${cooldown}s` : sending ? '发送中...' : '获取验证码'}
               </Text>
             </TouchableOpacity>
           </View>
           <TouchableOpacity
-            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#1677ff' }]}
+            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#ffdc01' }]}
             onPress={login}
             disabled={logging}
           >
-            <Text size={16} color="#fff" weight="600">{logging ? '登录中...' : '登录'}</Text>
+            <Text size={16} color="#333" weight="600">{logging ? '登录中...' : '登录'}</Text>
           </TouchableOpacity>
           <Text size={12} color={theme['c-font-label']} style={styles.smsTip}>
             手机号仅用于QQ音乐官方发送验证码与登录接口，不予保存；{'\n'}本地仅存储登录凭证。
@@ -237,28 +349,28 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
                 </TouchableOpacity>
               </View>
               <WebView
-                source={{ uri: verifyUrl }}
+                source={{
+                  html: buildCaptchaHtml(toCaptchaPageUrl(verifyUrl)),
+                  baseUrl: 'https://y.qq.com',
+                }}
                 style={{ flex: 1 }}
                 javaScriptEnabled
                 domStorageEnabled
-                useWebKit
                 cacheEnabled={false}
                 incognito
                 nestedScrollEnabled
                 overScrollMode="never"
                 bounces={false}
                 setSupportMultipleWindows={false}
-                allowsFullscreenVideo
-                mediaPlaybackRequiresUserAction={false}
+                onMessage={handleWebViewMessage}
                 onShouldStartLoadWithRequest={(request) => {
-                  // 验证页完成滑块后可能触发 scheme 跳转（如 qqmusic://）拉起 QQ 音乐 App，
-                  // 这里只放行 http/https，拦截一切 scheme 跳转。
+                  // 双保险：页面/组件若尝试任何 scheme 跳转（如 qqmusic://）一律拦截
                   const url = request.url || ''
-                  return url.startsWith('http://') || url.startsWith('https://')
+                  return url.startsWith('http://') || url.startsWith('https://') || url === 'about:blank'
                 }}
               />
               <TouchableOpacity style={styles.verifyDoneBtn} onPress={handleVerifyDone} activeOpacity={0.8}>
-                <Text size={15} color="#fff" weight="600">验证完成</Text>
+                <Text size={15} color="#333" weight="600">完成验证</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -327,6 +439,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1677ff',
+    backgroundColor: '#ffdc01',
   },
 })

@@ -2,9 +2,57 @@ import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
 import { getWyUidCache, saveWyUidCache } from '@/utils/data'
 import { toast, toMD5 } from '@/utils/tools'
+import { log } from '@/utils/log'
+import RNFetchBlob from 'rn-fetch-blob'
 import settingState from '@/store/setting/state'
 import { setWyVipType } from '@/store/user/action'
 import { extractAccountInfo } from '@/utils/accountInfo'
+
+// 网易登录票据续期节流：距上次续期不足 1 小时则跳过（票据半天就失效，续得勤一点才稳）
+let lastTokenRefreshAt = 0
+let refreshTimer = null
+let lastRefreshCookie = ''
+
+const randHex = (len) =>
+  Array.from({ length: len }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
+
+// 对齐 api-enhanced processCookieObject 的 pc profile：续期接口要求 Cookie 携带这些环境字段，
+// 缺了会返回 code 400（2026-09-11 实测）
+const enrichWyCookie = (cookie) =>
+  [
+    cookie,
+    '__remember_me=true',
+    'ntes_kaola_ad=1',
+    `_ntes_nuid=${randHex(32)}`,
+    `_ntes_nnid=${randHex(32)},${Date.now()}`,
+    'os=pc',
+    'appver=3.1.17.204416',
+    'osver=Microsoft-Windows-10-Professional-build-19045-64bit',
+    'channel=netease',
+  ].join('; ')
+
+// 从 Set-Cookie 文本提取票据字段合并回 cookie 字符串（续期会轮换 MUSIC_U / __csrf）
+const WY_SYNC_FIELDS = ['MUSIC_U', '__csrf', 'MUSIC_R_T', 'MUSIC_A_T', 'MUSIC_R_U']
+const mergeWySetCookie = (cookie, setCookie) => {
+  if (!setCookie) return cookie
+  let merged = cookie
+  let changed = false
+  for (const name of WY_SYNC_FIELDS) {
+    const m = setCookie.match(new RegExp(`(?:^|[;,.\\s])${name}=([^;,\\s]+)`))
+    if (!m || !m[1]) continue
+    const value = m[1]
+    const fieldRe = new RegExp(`(?:^|;)\\s*${name}=[^;]*`)
+    const oldMatch = merged.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))
+    if (oldMatch && oldMatch[1] === value) continue
+    if (oldMatch) {
+      merged = merged.replace(fieldRe, `${name}=${value}`)
+    } else {
+      merged = `${merged}; ${name}=${value}`
+    }
+    changed = true
+  }
+  return changed ? merged : cookie
+}
 
 export default {
   async getUserInfo(cookie) {
@@ -36,10 +84,99 @@ export default {
       throw new Error(`网易账号接口返回异常（code=${body?.code}），请稍后重试`)
     }
     const info = extractAccountInfo(body)
+    // 票据续期：网易的登录票据（含 remember=true 的短信登录）是短期设计，必须定期调用官方
+    // 续期接口 /api/login/token/refresh 续命，否则约半天就失效（「网易手机登录半天就过期」的根因）。
+    // 账号校验成功后顺带续期（启动时 checkPlatformAccount 会走到这里），节流由 refreshLoginToken 内部处理。
+    void this.refreshLoginToken(cookie)
     return {
       name: info.name || '网易云音乐用户',
       avatar: info.avatar,
       userId: info.userId || String(body.account.id),
+    }
+  },
+
+  /**
+   * 续期网易登录票据（官方接口 /weapi/login/token/refresh，与 API/api-enhanced login_refresh 同构）。
+   *
+   * ⚠️ 实测要点（2026-09-11，真实 CK）：
+   * 1. 必须用 weapi 加密 + Cookie 里带 os/appver/osver/channel/__remember_me 等环境字段
+   *    （明文 /api/ 形式一律 code 400）；这些字段对齐 api-enhanced processCookieObject 的 pc profile。
+   * 2. **续期会轮换 MUSIC_U**（并下发新 __csrf / MUSIC_R_T / MUSIC_A_T / MUSIC_R_U），
+   *    必须用 RNFetchBlob 读 Set-Cookie 并把新票据写回存储，否则续完反而变无效 CK。
+   * 3. 轮换后的新 CK 通过 wy-cookie-set 事件走统一持久化链路（与登录流程一致）。
+   * 1 小时节流 + App 存活期间常驻定时器；失败仅记日志不影响调用方。
+   */
+  async refreshLoginToken(cookie) {
+    if (!cookie) return { success: false, reason: 'no cookie' }
+    const REFRESH_INTERVAL = 1 * 60 * 60 * 1000
+    if (Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
+      return { success: true, skipped: true }
+    }
+    try {
+      const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
+      lastRefreshCookie = cookie
+      const enrichedCookie = enrichWyCookie(cookie)
+      const payload = weapi({ csrf_token: csrfToken, e_r: true })
+      const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
+        'POST',
+        'https://music.163.com/weapi/login/token/refresh',
+        {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+          origin: 'https://music.163.com',
+          Referer: 'https://music.163.com',
+          Cookie: enrichedCookie,
+        },
+        `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
+      )
+      const info = resp.info()
+      const headers = info.headers || {}
+      const setCookieKey = Object.keys(headers).find((k) => k.toLowerCase() === 'set-cookie')
+      const setCookie = setCookieKey ? headers[setCookieKey] : ''
+      const text = await resp.text()
+      let body = {}
+      try {
+        body = JSON.parse(text)
+      } catch {
+        /* 响应体非 JSON 时忽略，以 code 判断 */
+      }
+      const code = body?.code
+      log.info('[登录][网易]票据续期', { statusCode: info.status, response: JSON.stringify(body) })
+
+      if (info.status !== 200 || code !== 200) {
+        log.error('[登录][网易]票据续期失败', {
+          statusCode: info.status,
+          code,
+          response: JSON.stringify(body),
+        })
+        return { success: false }
+      }
+
+      lastTokenRefreshAt = Date.now()
+      // App 存活期间保持每小时自动续期（不依赖重启触发）
+      if (!refreshTimer) {
+        refreshTimer = setInterval(() => {
+          if (lastRefreshCookie) void this.refreshLoginToken(lastRefreshCookie)
+        }, REFRESH_INTERVAL)
+      }
+
+      // 续期会轮换票据：提取 Set-Cookie 里的新字段合并回本地 CK，并走统一持久化事件
+      const newCookie = mergeWySetCookie(cookie, setCookie)
+      if (newCookie && newCookie !== cookie) {
+        const oldMu = (cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
+        const newMu = (newCookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
+        log.warn('[登录][网易]票据已轮换，更新本地 CK', {
+          musicURotated: oldMu !== newMu,
+          cookieLength: newCookie.length,
+        })
+        lastRefreshCookie = newCookie
+        global.app_event.emit('wy-cookie-set', newCookie)
+      }
+      return { success: true }
+    } catch (error) {
+      log.error('[登录][网易]票据续期异常', error instanceof Error ? error.message : String(error))
+      return { success: false }
     }
   },
 

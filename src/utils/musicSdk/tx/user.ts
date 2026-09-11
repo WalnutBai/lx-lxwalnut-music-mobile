@@ -518,10 +518,20 @@ export default {
         txLog.warn('部分歌曲获取 songId 失败', { failedMids, successCount: songInfo.length })
       }
 
+      // ⚠️ 写接口 comm 要求与读接口不同（2026-09-11 实测，songlist AddSonglist 为探针）：
+      // - 必须 ct=11 / cv=14090008（ct24/cv1800 一律 code 80105 静默拒绝）
+      // - 必须 tmeAppID:'qqmusic'（缺失即 80105）
+      // - v/chid 可选；QIMEI/设备指纹等完全不需要
+      // - 认证三元组 qq/authst/tmeLoginType 由 sendSignedRequest 注入
+      // 失败形态有两种：裸 comm → {"code":1000}；精简 comm → {"code":80105, data.retCode:0, dirId:0}
+      // —— 后者 retCode=0 会伪装成成功，所以下方成功判定必须同时校验外层 code 与 dirId。
       const payload = {
         comm: {
-          ct: 24,
-          cv: 1800,
+          ct: 11,
+          cv: 14090008,
+          v: 14090008,
+          chid: '10003505',
+          tmeAppID: 'qqmusic',
         },
         req_0: {
           module: 'music.musicasset.PlaylistDetailWrite',
@@ -535,31 +545,37 @@ export default {
         },
       }
 
-      const sign = await zzcSign(JSON.stringify(payload))
+      const body = await this.sendSignedRequest(payload)
 
-      const requestObj = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
-        method: 'POST',
-        headers: {
-          'User-Agent': 'QQMusic 14090508(android 12)',
-          Referer: 'https://y.qq.com/',
-          Cookie: cookie,
-        },
-        body: payload,
-      })
+      // 完整请求/响应日志（软件内日志页可见），用于排查「提示成功但没写进服务器」一类问题
+      txLog.info(
+        `[QQ音乐] 添加歌曲请求完成`,
+        `listId=${listId} dirid=${dirid} tid=${tid} songMids=${JSON.stringify(songMids)} ` +
+          `songInfo=${JSON.stringify(songInfo)} comm=${JSON.stringify(body?.comm ?? payload.comm)} ` +
+          `响应=${JSON.stringify(body)}`
+      )
 
-      const { body, statusCode } = await requestObj.promise
-
-      if (statusCode !== 200) {
-        txLog.error('HTTP请求失败', { statusCode })
-        errorLog.error(`[QQ音乐] HTTP请求失败，状态码: ${statusCode}`)
-        throw new Error(`HTTP请求失败，状态码: ${statusCode}`)
-      }
-
+      const outerCode = body?.code
       const retCode = body?.req_0?.data?.retCode
-      if (retCode === 1000 || retCode === 1001) {
+      const resultDirId = body?.req_0?.data?.result?.dirId
+      if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
         txLog.error('未登录或登录已过期')
         errorLog.error('[QQ音乐] 未登录或登录已过期，请更新QQ Cookie')
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
+      }
+
+      if (outerCode !== 0 && outerCode !== undefined) {
+        const errorMsg = `添加歌曲失败，服务端拒绝(外层code=${outerCode})`
+        txLog.error('添加歌曲失败', {
+          outerCode,
+          retCode,
+          dirid,
+          listId,
+          songMids,
+          response: JSON.stringify(body),
+        })
+        errorLog.error(`[QQ音乐] 添加歌曲失败: ${errorMsg}, 歌单ID: ${listId}`)
+        throw new Error(`${errorMsg}，可能是Cookie已失效，请重新登录QQ音乐`)
       }
 
       if (retCode !== 0 && retCode !== undefined) {
@@ -580,6 +596,19 @@ export default {
       if (retCode === undefined) {
         errorLog.error(`[QQ音乐] 添加歌曲失败: 返回数据异常, 歌单ID: ${listId}`)
         throw new Error('添加歌曲失败，可能是Cookie已失效，请重新登录QQ音乐')
+      }
+
+      // ⚠️ retCode=0 不代表写成功：静默拒绝形态是 code=80105 + retCode=0 + dirId=0。
+      // 必须确认服务端回传了真实 dirId 才算成功，否则 UI 会「提示成功但歌没进列表」。
+      if (!resultDirId) {
+        txLog.error('添加歌曲失败：服务端未确认写入（dirId 为空，疑似静默拒绝）', {
+          outerCode,
+          retCode,
+          resultDirId,
+          response: JSON.stringify(body),
+        })
+        errorLog.error(`[QQ音乐] 添加歌曲失败: 服务端未确认写入, 歌单ID: ${listId}`)
+        throw new Error('添加歌曲失败：服务器未确认写入，请稍后重试或重新登录')
       }
 
       return {
@@ -1046,9 +1075,28 @@ export default {
 
       const body = await this.sendSignedRequest(payload)
 
+      // 完整请求/响应日志（软件内日志页可见），与 addSongToPlaylist 对齐，便于排查静默失败
+      txLog.info(
+        `[QQ音乐] 删除歌曲请求完成`,
+        `listId=${listId} dirid=${dirid} tid=${tid} songMids=${JSON.stringify(songMids)} ` +
+          `响应=${JSON.stringify(body)}`
+      )
+
+      const outerCode = body?.code
       const retCode = body?.req_0?.data?.retCode
-      if (retCode === 1000 || retCode === 1001) {
+      if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
+      }
+      if (outerCode !== 0 && outerCode !== undefined) {
+        txLog.error('删除歌曲失败：服务端拒绝', {
+          outerCode,
+          retCode,
+          dirid,
+          listId,
+          songMids,
+          response: JSON.stringify(body),
+        })
+        throw new Error(`删除歌曲失败，服务端拒绝(外层code=${outerCode})，可能是Cookie已失效`)
       }
       if (retCode !== 0) {
         throw new Error(

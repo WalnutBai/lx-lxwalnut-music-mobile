@@ -235,13 +235,13 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
               editable={!logging}
             />
             <TouchableOpacity onPress={sendCaptcha} disabled={cooldown > 0 || sending || logging}>
-              <Text size={14} color={cooldown > 0 ? theme['c-font-label'] : '#1677ff'}>
+              <Text size={14} color={cooldown > 0 ? theme['c-font-label'] : '#C20C0C'}>
                 {cooldown > 0 ? `${cooldown}s` : sending ? '发送中...' : '获取验证码'}
               </Text>
             </TouchableOpacity>
           </View>
           <TouchableOpacity
-            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#1677ff' }]}
+            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#C20C0C' }]}
             onPress={login}
             disabled={logging}
           >
