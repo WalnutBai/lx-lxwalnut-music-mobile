@@ -6,7 +6,7 @@ import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import songList from './songList'
 import { zzcSign } from './utils/crypto'
-import { parseQQCookieCredential, buildQQComm, getQQAuthContext } from './login'
+import { parseQQCookieCredential, buildQQComm, getQQAuthContext, qqCredentialToCookie } from './login'
 import { txLog } from '@/utils/txLog'
 
 const buildComm = () => {
@@ -40,9 +40,18 @@ const signedCgi = async (module, method, param, extraComm = {}) => {
     req_0: { module, method, param },
   }
   const sign = await zzcSign(JSON.stringify(payload))
+  // ⚠️ 身份必须双通道携带：comm 注入 qq/authst + Cookie 头带当前票据。
+  // 部分接口（如 CgiGetTrackInfo）只认 Cookie 通道，缺了返回 10006（2026-09-11 真机实锤）。
+  let credentialCookie = ''
+  if (credential) {
+    credentialCookie = qqCredentialToCookie(credential)
+  } else if (cookie) {
+    credentialCookie = cookie
+  }
   const { body, statusCode } = await httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
     method: 'post',
     params: { sign, _: String(Date.now()) },
+    headers: credentialCookie ? { Cookie: credentialCookie } : {},
     body: payload,
   }).promise
   // 只在失败时输出，且把「请求 + 响应」一次打全 —— 用户可从软件内「日志」页直接复制反馈。
