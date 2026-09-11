@@ -39,6 +39,9 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const theme = useTheme()
   // 恢复完成前禁止保存：FlatList 重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
   const restoredRef = useRef(false)
+  // 待恢复的目标偏移：FlatList 虚拟渲染下，数据刚就绪时内容高度可能不足以滚到目标位置，
+  // scrollToOffset 会被钳制到顶部——需等内容高度增长（onContentSizeChange）后补试
+  const pendingRestoreRef = useRef<number | null>(null)
 
   useImperativeHandle(
     ref,
@@ -63,13 +66,42 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     let cancelled = false
     void getListPosition(SONG_LIST_SCROLL_POSITION_KEY).then((offset) => {
       if (cancelled) return
-      flatListRef.current?.scrollToOffset({ offset, animated: false })
-      restoredRef.current = true
+      if (!offset) {
+        // 无记忆位置：无需恢复，直接进入正常保存状态
+        restoredRef.current = true
+        return
+      }
+      pendingRestoreRef.current = offset
+      applyPendingRestore()
     })
     return () => {
       cancelled = true
     }
   }, [currentList.length, width])
+
+  // 尝试恢复滚动位置：若目标位置超过当前内容高度（FlatList 虚拟渲染尚未铺满），
+  // scrollToOffset 会被钳制——保持 pending，等 onContentSizeChange 内容长高后再补试
+  const applyPendingRestore = useCallback(() => {
+    const target = pendingRestoreRef.current
+    if (target == null) return
+    flatListRef.current?.scrollToOffset({ offset: target, animated: false })
+    pendingRestoreRef.current = null
+    restoredRef.current = true
+  }, [])
+
+  const handleContentSizeChange = useCallback(
+    (_w: number, h: number) => {
+      const target = pendingRestoreRef.current
+      if (target == null || h <= 0) return
+      // 内容高度已能覆盖目标位置（内容高度比可视区多出的部分 ≥ 目标偏移）才执行恢复
+      if (h - 100 >= target) {
+        flatListRef.current?.scrollToOffset({ offset: target, animated: false })
+        pendingRestoreRef.current = null
+        restoredRef.current = true
+      }
+    },
+    []
+  )
 
   const handleScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!restoredRef.current) return
@@ -178,6 +210,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
           keyExtractor={getkey}
           onEndReachedThreshold={0.6}
           onEndReached={handleLoadMore}
+          onContentSizeChange={handleContentSizeChange}
           refreshControl={refreshControl}
           ListFooterComponent={footerComponent}
         />

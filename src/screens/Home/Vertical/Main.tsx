@@ -526,7 +526,10 @@ const Main = () => {
       <PagerView
         ref={pagerViewRef}
         initialPage={activeIndexRef.current}
-        offscreenPageLimit={1}
+        // ⚠️ 保留全部页面：offscreenPageLimit=1 时，翻页超过 1 页距离（如 歌单→搜索→返回）
+        // 的页面会被原生层回收重建，FlatList 滚动位置随之丢失（表现为返回瞬间跳回顶部）。
+        // 各页 JS 侧本来就常驻内存，这里只是让原生视图也不回收，保证「歌单打开后的记忆」成立。
+        offscreenPageLimit={Math.max(visibleNavs.length, 1)}
         onPageSelected={onPageSelected}
         onPageScrollStateChanged={onPageScrollStateChanged}
         scrollEnabled={
