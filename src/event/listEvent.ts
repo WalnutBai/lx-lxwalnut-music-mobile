@@ -19,8 +19,8 @@ import {
 import { LIST_IDS } from '@/config/constant'
 import { setActiveList, setUserList } from '@/core/list'
 import listState from '@/store/list/state'
+import { markListsChanged } from '@/core/sync/webdavSync'
 import { logOperation } from '@/core/sync/opQueue'
-const markListsChanged = () => global.app_event.webdavSyncChanged('lists')
 
 const updateUserList = async (userLists: LX.List.UserListInfo[]) => {
   await saveUserList(userLists)

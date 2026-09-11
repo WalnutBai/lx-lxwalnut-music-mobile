@@ -17,6 +17,10 @@ import {
   saveDownloadTasks,
 } from '@/utils/data/download'
 import downloadState from '@/store/download/state'
+
+let listsChanged = false
+let isSyncing = false
+let nextListsUploadExtraData: ListsSyncExtraData | null = null
 import {
   WEBDAV_BACKUP_FILES,
   WEBDAV_BACKUP_FILE_ALIASES,
@@ -44,89 +48,28 @@ interface ListsSyncExtraData {
   downloadTasks: LX.Download.DownloadTask[]
 }
 
-type WebDAVSyncDomain =
-  | 'lists'
-  | 'playStats'
-  | 'downloadTasks'
-  | 'settings'
-  | 'themes'
-  | 'images'
-  | 'cookies'
-  | 'webAccounts'
+void loadOperationQueue()
 
-let listsChanged = false
-let isSyncing = false
-let suppressAutoSync = false
-let nextListsUploadExtraData: ListsSyncExtraData | null = null
-const pendingDomains = new Set<WebDAVSyncDomain>()
-
-let pendingVersion = 0
-
-const isAutomaticSyncEnabled = () =>
+const isAutomaticListSyncEnabled = () =>
   settingState.setting['sync.webdav.autoSync'] &&
-  !!settingState.setting['sync.webdav.url'] &&
-  Object.values(getWebDAVSelection()).some(Boolean)
-const withAutoSyncSuppressed = async <T>(task: () => Promise<T>): Promise<T> => {
-  const previous = suppressAutoSync
-  suppressAutoSync = true
-  try {
-    return await task()
-  } finally {
-    suppressAutoSync = previous
-  }
-}
+  settingState.setting['sync.webdav.syncLists'] &&
+  !!settingState.setting['sync.webdav.url']
 
 const debouncedSync = debounce(() => {
-  if (settingState.setting['sync.webdav.autoSyncFrequency'] !== 'realtime') return
-  if (!pendingDomains.size || isSyncing || !isAutomaticSyncEnabled()) return
-  const requestVersion = pendingVersion
-  void uploadSelectedBackup().then((success) => {
-    if (!success) return
-    if (requestVersion === pendingVersion) {
-      pendingDomains.clear()
+  if (!isAutomaticListSyncEnabled()) return
+  if (listsChanged) {
+    void triggerWebDAVSync(false).finally(() => {
       listsChanged = false
-    } else if (pendingDomains.size) {
-      debouncedSync()
-    }
-  })
+    })
+  }
 }, 3000)
 
-export const markWebDAVSyncChanged = (domain: WebDAVSyncDomain) => {
-  if (suppressAutoSync || !isAutomaticSyncEnabled()) return
-  if (!getWebDAVSelection()[domain]) return
-  if (domain === 'lists') listsChanged = true
-  if (settingState.setting['sync.webdav.autoSyncFrequency'] !== 'realtime') return
-  pendingDomains.add(domain)
-  pendingVersion += 1
-  if (isSyncing) return
+export const markListsChanged = () => {
+  if (!isAutomaticListSyncEnabled()) return
+  listsChanged = true
   debouncedSync()
 }
-
-export const markListsChanged = () => markWebDAVSyncChanged('lists')
-
-global.app_event.on('webdavSyncChanged', (domain) => markWebDAVSyncChanged(domain))
-global.state_event.on('configUpdated', (keys) => {
-  for (const key of keys) {
-    const keyName = String(key)
-    if (keyName.startsWith('sync.webdav.')) continue
-    if (keyName.startsWith('theme.')) {
-      markWebDAVSyncChanged('themes')
-      continue
-    }
-    if (
-      keyName === 'common.wy_cookie' ||
-      keyName === 'common.tx_cookie' ||
-      keyName === 'common.kg_cookie' ||
-      keyName === 'common.xiaomi_cookie' ||
-      keyName === 'common.xiaomi_service_token' ||
-      keyName === 'common.wy_serpapi_key'
-    ) {
-      markWebDAVSyncChanged('cookies')
-    } else {
-      markWebDAVSyncChanged('settings')
-    }
-  }
-})
+global.app_event.on('playStatsUpdated', markListsChanged)
 
 function getRemoteListsFilePath(): string {
   const path = settingState.setting['sync.webdav.path'] || '/LX_Music/'
@@ -168,72 +111,6 @@ const getWebDAVSelection = (): LX.ConfigFile.BackupSelection => ({
   cookies: settingState.setting['sync.webdav.syncCookies'],
   webAccounts: settingState.setting['sync.webdav.syncWebAccounts'],
 })
-const uploadSelectedBackup = async (): Promise<boolean> => {
-  if (isSyncing || !isAutomaticSyncEnabled()) return false
-  const selection = getWebDAVSelection()
-  if (!Object.values(selection).some(Boolean)) return false
-
-  isSyncing = true
-  try {
-    const timestamp = Date.now()
-    const data = await getAllDataForSync(selection)
-    for (const file of createWebDAVBackupFiles(data, selection, timestamp)) {
-      const path = getRemoteBackupPartPath(file.name)
-      if (file.binary) await webdav.uploadBinaryFile(path, file.content as Uint8Array)
-      else await webdav.uploadFile(path, file.content as string)
-    }
-    suppressAutoSync = true
-    try {
-      updateSetting({ 'sync.webdav.lastSyncTimeLists': timestamp })
-    } finally {
-      suppressAutoSync = false
-    }
-    return true
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error)
-    webDAVLog.error(`[Automatic Backup] Failed: ${message}`)
-    toast(`自动同步失败: ${message}`, 'long')
-    return false
-  } finally {
-    isSyncing = false
-  }
-}
-
-export const triggerScheduledWebDAVSync = async () => {
-  const frequency = settingState.setting['sync.webdav.autoSyncFrequency']
-  if (!settingState.setting['sync.webdav.autoSync'] || !settingState.setting['sync.webdav.url'])
-    return false
-  if (frequency === 'realtime') return false
-  if (!isAutomaticSyncEnabled()) return false
-
-  const now = new Date()
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const thursday = new Date(now)
-  thursday.setDate(now.getDate() + (4 - (now.getDay() || 7)))
-  const weekYear = thursday.getFullYear()
-  const weekOne = new Date(weekYear, 0, 4)
-  const weekOneMonday = new Date(weekOne)
-  weekOneMonday.setDate(4 - (weekOne.getDay() || 7) + 1)
-  const weekNumber = Math.floor((thursday.getTime() - weekOneMonday.getTime()) / 604800000) + 1
-  const week = `${weekYear}-W${String(weekNumber).padStart(2, '0')}`
-  const shouldRun =
-    frequency === 'startup' ||
-    (frequency === 'daily' && settingState.setting['sync.webdav.lastAutoSyncDay'] !== day) ||
-    (frequency === 'weekly' && settingState.setting['sync.webdav.lastAutoSyncWeek'] !== week)
-  if (!shouldRun || isSyncing) return false
-  const success = await uploadSelectedBackup()
-  if (!success) return false
-  suppressAutoSync = true
-  try {
-    updateSetting({
-      ...(frequency === 'daily' ? { 'sync.webdav.lastAutoSyncDay': day } : {}),
-      ...(frequency === 'weekly' ? { 'sync.webdav.lastAutoSyncWeek': week } : {}),
-    })
-  } finally {
-    suppressAutoSync = false
-  }
-  return true
-}
 
 interface WebDAVBackupFile extends LX.ConfigFile.AllDataV3 {
   lastModified: number
@@ -536,7 +413,7 @@ export async function manualDownloadBackup() {
       data = backup.data
       lastModified = backup.lastModified
     }
-    await withAutoSyncSuppressed(() => restoreBackupData(data, selection))
+    await restoreBackupData(data, selection)
     updateSetting({ 'sync.webdav.lastSyncTimeLists': lastModified || Date.now() })
     resetClientAfterRestore(selection)
     toast('WebDAV 备份下载成功，部分设置需要重启后生效')
@@ -646,7 +523,6 @@ export async function manualUploadLists() {
   toast('开始上传歌单...')
   try {
     const { lists } = await getAllDataForSync()
-    if (!lists) throw new Error('本地歌单数据不可用')
     await uploadLists(getRemoteListsFilePath(), lists)
     await clearOperationQueue()
     toast('歌单上传成功！')
@@ -683,8 +559,8 @@ export async function manualDownloadLists() {
       return
     }
     const remoteData = normalizeRemoteListsData(JSON.parse(content))
-    await withAutoSyncSuppressed(() => overwriteListFull(remoteData.data))
-    await withAutoSyncSuppressed(() => applySyncedExtraData(remoteData))
+    await overwriteListFull(remoteData.data)
+    await applySyncedExtraData(remoteData)
     await clearOperationQueue()
     updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteData.lastModified })
     toast('歌单下载同步完成！')
@@ -697,20 +573,16 @@ export async function manualDownloadLists() {
 }
 
 export async function triggerWebDAVSync(isManual = false) {
-  if (!isManual) return uploadSelectedBackup()
   if (isSyncing) {
-    toast('正在同步中，请稍后...')
-    return false
+    if (isManual) toast('正在同步中，请稍后...')
+    return
   }
   if (!settingState.setting['sync.webdav.url']) {
-    toast('请先配置 WebDAV 同步')
-    return false
+    if (isManual) toast('请先配置 WebDAV 同步')
+    return
   }
-  const selection = getWebDAVSelection()
-  if (!Object.values(selection).some(Boolean)) {
-    toast('请至少选择一项同步内容')
-    return false
-  }
+  if (!isManual && !isAutomaticListSyncEnabled()) return
+
   isSyncing = true
   if (isManual) toast('开始同步歌单...')
 
@@ -718,11 +590,13 @@ export async function triggerWebDAVSync(isManual = false) {
 
   try {
     const remoteListsContent = await webdav.downloadFile(remoteListsPath)
+    if (!isManual && !isAutomaticListSyncEnabled()) {
+      return
+    }
     const localOpQueue = getOperationQueue()
 
     if (remoteListsContent === null) {
       const { lists } = await getAllDataForSync()
-      if (!lists) throw new Error('本地歌单数据不可用')
       await uploadLists(remoteListsPath, lists)
       await clearOperationQueue()
       if (isManual) toast('歌单上传成功！')
@@ -742,14 +616,13 @@ export async function triggerWebDAVSync(isManual = false) {
 
         if (userChoice === true) {
           const { lists: currentLocalLists } = await getAllDataForSync()
-          if (!currentLocalLists) throw new Error('本地歌单数据不可用')
           await uploadLists(remoteListsPath, currentLocalLists)
           await clearOperationQueue()
           toast('本地歌单已上传覆盖云端！')
           return
         } else if (userChoice === false) {
-          await withAutoSyncSuppressed(() => overwriteListFull(remoteData.data))
-          await withAutoSyncSuppressed(() => applySyncedExtraData(remoteData))
+          await overwriteListFull(remoteData.data)
+          await applySyncedExtraData(remoteData)
           await clearOperationQueue()
           updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteTimestamp })
           toast('已从云端同步歌单数据到本地！')
@@ -794,13 +667,12 @@ export async function triggerWebDAVSync(isManual = false) {
           })
           if (userChoice === true) {
             const { lists: currentLocalLists } = await getAllDataForSync()
-            if (!currentLocalLists) throw new Error('本地歌单数据不可用')
             await uploadLists(remoteListsPath, currentLocalLists)
             await clearOperationQueue()
             toast('已强制使用本地歌单覆盖云端！')
           } else if (userChoice === false) {
-            await withAutoSyncSuppressed(() => overwriteListFull(remoteData.data))
-            await withAutoSyncSuppressed(() => applySyncedExtraData(remoteData))
+            await overwriteListFull(remoteData.data)
+            await applySyncedExtraData(remoteData)
             await clearOperationQueue()
             updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteTimestamp })
             toast('已从云端同步歌单，本地更改已放弃！')
@@ -814,14 +686,14 @@ export async function triggerWebDAVSync(isManual = false) {
             await applyMergedExtraData(remoteData)
             if (isManual) toast('歌单合并同步成功！')
           } else {
-            await withAutoSyncSuppressed(() => applySyncedExtraData(remoteData))
+            await applySyncedExtraData(remoteData)
+            updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteTimestamp })
             if (isManual) toast('歌单已从云端同步！')
           }
           await clearOperationQueue()
         }
       } else if (hasLocalChanges) {
         const { lists: currentLocalLists } = await getAllDataForSync()
-        if (!currentLocalLists) throw new Error('本地歌单数据不可用')
         await uploadLists(remoteListsPath, currentLocalLists)
         await clearOperationQueue()
         if (isManual) toast('本地歌单已上传！')

@@ -1,6 +1,6 @@
 import { LIST_IDS } from '@/config/constant'
+import { markListsChanged } from '@/core/sync/webdavSync'
 import { getPlayHistory, savePlayHistory } from '@/utils/data'
-const markPlayStatsChanged = () => global.app_event.webdavSyncChanged('playStats')
 
 const MAX_HISTORY_SIZE = 5000
 const MAX_HISTORY_TIME = 31 * 24 * 60 * 60 * 1000
@@ -28,14 +28,8 @@ export const resolvePlayHistorySource = (listId: string | null): LX.Player.PlayH
   const sourceListId = listId
   if (sourceListId === 'search') return 'Search'
   if (sourceListId === LIST_IDS.DEFAULT) return 'Search'
-  if (
-    sourceListId.startsWith('dailyrec_') ||
-    sourceListId === 'heartbeat' ||
-    sourceListId === 'similar_songs_list'
-  )
-    return 'Rec'
-  if (sourceListId.startsWith('artist_detail_') || sourceListId.startsWith('album_'))
-    return 'Detail'
+  if (sourceListId.startsWith('dailyrec_') || sourceListId === 'heartbeat' || sourceListId === 'similar_songs_list') return 'Rec'
+  if (sourceListId.startsWith('artist_detail_') || sourceListId.startsWith('album_')) return 'Detail'
   return 'List'
 }
 
@@ -49,7 +43,7 @@ const addPlayHistoryInternal = async ({
   const day = getHistoryDay(playedAt)
   const history = await getPlayHistory()
   const existedIndex = history.findIndex(
-    (item) => item.musicInfo.id === musicInfo.id && getHistoryDay(item.playedAt) === day
+    item => item.musicInfo.id === musicInfo.id && getHistoryDay(item.playedAt) === day
   )
 
   const source = resolvePlayHistorySource(listId)
@@ -72,19 +66,16 @@ const addPlayHistoryInternal = async ({
 
   await savePlayHistory(history)
   global.app_event.playHistoryUpdated()
-  markPlayStatsChanged()
+  markListsChanged()
 }
 
 export const addPlayHistory = (params: AddPlayHistoryParams) => {
   const nextTask = addPlayHistoryQueue.catch(() => {}).then(() => addPlayHistoryInternal(params))
-  addPlayHistoryQueue = nextTask.then(
-    () => undefined,
-    () => undefined
-  )
+  addPlayHistoryQueue = nextTask.then(() => undefined, () => undefined)
   return nextTask
 }
 
 export const getPlayHistoryByRange = async (startTime: number, endTime: number) => {
   const history = await getPlayHistory()
-  return history.filter((item) => item.playedAt >= startTime && item.playedAt <= endTime)
+  return history.filter(item => item.playedAt >= startTime && item.playedAt <= endTime)
 }

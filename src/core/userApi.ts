@@ -88,11 +88,7 @@ export const resolveUserApiAdapter = (
     }
     return { id: pinned, adapter: undefined, isFallback: false }
   }
-  return {
-    id: pinned || globalId,
-    adapter: runtimes.get(pinned || globalId)?.apis[source],
-    isFallback: false,
-  }
+  return { id: pinned || globalId, adapter: runtimes.get(pinned || globalId)?.apis[source], isFallback: false }
 }
 
 export const refreshUserApiRoutes = () => {
@@ -206,7 +202,6 @@ export const importUserApi = async (script: string) => {
   const info = await addUserApi(script)
   action.addUserApi(info)
   await setUserApi(info.id)
-  global.app_event.webdavSyncChanged('settings')
 }
 
 export const removeUserApi = async (ids: string[]) => {
@@ -226,7 +221,6 @@ export const removeUserApi = async (ids: string[]) => {
   if (changed) updateSetting({ 'common.apiSourceBySource': bySource })
   action.setUserApiList(list)
   refreshUserApiRoutes()
-  global.app_event.webdavSyncChanged('settings')
 }
 
 export const setUserApiAllowShowUpdateAlert = async (id: string, enable: boolean) => {
@@ -243,7 +237,6 @@ export const setUserApiIgnoredUpdate = async (id: string, signature: string | nu
 export const reorderUserApi = async (list: LX.UserApi.UserApiInfo[]) => {
   const persisted = await setUserApiListFromStore(list)
   action.setUserApiList(persisted)
-  global.app_event.webdavSyncChanged('settings')
 }
 
 export const overwriteUserApis = async (data: {
@@ -269,7 +262,6 @@ export const overwriteUserApis = async (data: {
   destroyUserApi()
   action.setUserApiList(data.list)
   await Promise.allSettled(data.list.map((api) => setUserApi(api.id)))
-  global.app_event.webdavSyncChanged('settings')
 }
 
 export const log = {

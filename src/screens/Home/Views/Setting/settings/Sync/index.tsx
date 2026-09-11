@@ -23,7 +23,6 @@ export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
   const isAutoSync = useSettingValue('sync.webdav.autoSync')
-  const autoSyncFrequency = useSettingValue('sync.webdav.autoSyncFrequency')
   const isSyncLists = useSettingValue('sync.webdav.syncLists')
   const isSyncPlayStats = useSettingValue('sync.webdav.syncPlayStats')
   const isSyncDownloadTasks = useSettingValue('sync.webdav.syncDownloadTasks')
@@ -37,12 +36,6 @@ export default memo(() => {
   const webdavPassword = useSettingValue('sync.webdav.password')
   const webdavPath = useSettingValue('sync.webdav.path')
   const lastSyncTime = useSettingValue('sync.webdav.lastSyncTimeLists')
-  const frequencyOptions = [
-    ['realtime', '实时更新'],
-    ['startup', '每次启动更新'],
-    ['daily', '每天更新一次'],
-    ['weekly', '每周更新一次'],
-  ] as const
 
   const [isTesting, setIsTesting] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
@@ -111,24 +104,9 @@ export default memo(() => {
             <CheckBoxItem
               check={isAutoSync}
               label={t('setting_sync_webdav_auto')}
+              helpDesc={t('setting_sync_webdav_auto_desc')}
               onChange={setSyncOption('sync.webdav.autoSync')}
             />
-          </View>
-          <View style={styles.syncOptionFull}>
-            <Text style={styles.frequencyTitle}>更新频率</Text>
-            <View style={styles.frequencyOptions}>
-              {frequencyOptions.map(([value, label]) => (
-                <CheckBoxItem
-                  key={value}
-                  check={autoSyncFrequency === value}
-                  onChange={() => updateSetting({ 'sync.webdav.autoSyncFrequency': value })}
-                >
-                  <Text numberOfLines={1} style={styles.syncOptionLabel}>
-                    {label}
-                  </Text>
-                </CheckBoxItem>
-              ))}
-            </View>
           </View>
           <View style={styles.syncOption}>
             <CheckBoxItem check={isSyncLists} onChange={setSyncOption('sync.webdav.syncLists')}>
@@ -168,14 +146,20 @@ export default memo(() => {
             </CheckBoxItem>
           </View>
           <View style={styles.syncOption}>
-            <CheckBoxItem check={isSyncThemes} onChange={setSyncOption('sync.webdav.syncThemes')}>
+            <CheckBoxItem
+              check={isSyncThemes}
+              onChange={setSyncOption('sync.webdav.syncThemes')}
+            >
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
                 {t('setting_backup_option_themes')}
               </Text>
             </CheckBoxItem>
           </View>
           <View style={[styles.syncOption, styles.syncOptionSecond]}>
-            <CheckBoxItem check={isSyncImages} onChange={setSyncOption('sync.webdav.syncImages')}>
+            <CheckBoxItem
+              check={isSyncImages}
+              onChange={setSyncOption('sync.webdav.syncImages')}
+            >
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.syncOptionLabel}>
                 {t('setting_backup_option_images')}
               </Text>
@@ -279,14 +263,6 @@ const styles = createStyle({
   syncOptionSecond: {
     width: '70%',
     marginLeft: '-20%',
-  },
-  frequencyTitle: {
-    marginLeft: 25,
-    marginBottom: 4,
-  },
-  frequencyOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
   },
   syncOptionLabel: {
     flexShrink: 1,

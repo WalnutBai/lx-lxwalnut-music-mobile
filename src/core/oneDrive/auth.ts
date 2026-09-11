@@ -69,9 +69,7 @@ const requestDeviceToken = async (params: Record<string, string>) => {
   }
 }
 
-const getAccountInfo = async (
-  accessToken: string
-): Promise<LX.OneDrive.AccountInfo | undefined> => {
+const getAccountInfo = async (accessToken: string): Promise<LX.OneDrive.AccountInfo | undefined> => {
   const response = await fetch(GRAPH_ME_URL, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -91,16 +89,15 @@ export const getOneDriveAuth = async () => getData<LX.OneDrive.AuthInfo>(AUTH_IN
 
 export const saveOneDriveAuth = async (authInfo: LX.OneDrive.AuthInfo) => {
   await saveData(AUTH_INFO_KEY, authInfo)
-  global.app_event.webdavSyncChanged('webAccounts')
 }
 
 export const clearOneDriveAuth = async () => {
   await removeData(AUTH_INFO_KEY)
   await removeData(PENDING_AUTH_KEY)
-  global.app_event.webdavSyncChanged('webAccounts')
 }
 
-export const getPendingOneDriveAuth = async () => getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)
+export const getPendingOneDriveAuth = async () =>
+  getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)
 
 export const createOneDriveDeviceCode = async (clientId: string) => {
   const cleanClientId = clientId.trim()
@@ -133,7 +130,7 @@ export const createOneDriveDeviceCode = async (clientId: string) => {
   } as LX.OneDrive.DeviceCodeInfo
 }
 
-const wait = async (time: number) => new Promise((resolve) => setTimeout(resolve, time))
+const wait = async (time: number) => new Promise(resolve => setTimeout(resolve, time))
 
 export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeInfo) => {
   let interval = deviceInfo.interval
