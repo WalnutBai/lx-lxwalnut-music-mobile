@@ -17,22 +17,22 @@ export default memo(() => {
   const handleWyRefresh = async () => {
     if (!wyCookie) return '请先登录网易云'
     const result = await wyApi.refreshLoginToken(wyCookie, true)
-    if (result.success && !result.skipped) return '网易 CK 续期成功'
-    if (result.skipped) return '刚刚已续期，暂无需重复'
-    return '续期失败，请查看日志'
+    if (result.success && !result.skipped) return '网易 CK 续杯成功'
+    if (result.skipped) return '刚刚已续杯，暂无需重复'
+    return '续杯失败，请查看日志'
   }
 
   const handleTxRefresh = async () => {
     if (!txCookie) return '请先登录 QQ 音乐'
     const result = await refreshQQCredential(txCookie, true)
     if (result.skipped) {
-      if (result.reason === 'not musickey credential') return '网页登录 CK 无续期通道，无需续期'
-      if (result.reason?.startsWith('no refresh_key')) return '该 CK 缺少续期钥匙，请重新登录一次 QQ 手机号'
-      if (result.reason?.startsWith('backoff')) return '刚刚尝试过续期未成功，请稍后再试'
-      return '24 小时内已续期，暂无需重复'
+      if (result.reason === 'not musickey credential') return '网页登录 CK 无续杯通道，无需续杯'
+      if (result.reason?.startsWith('no refresh_key')) return '该 CK 缺少续杯钥匙，请重新登录一次 QQ 手机号'
+      if (result.reason?.startsWith('backoff')) return '刚刚尝试过续杯未成功，请稍后再试'
+      return '24 小时内已续杯，暂无需重复'
     }
-    if (result.success) return result.rotated ? 'QQ CK 续期成功（票据已更新）' : 'QQ CK 续期成功'
-    return '续期失败，请查看日志'
+    if (result.success) return result.rotated ? 'QQ CK 续杯成功（票据已更新）' : 'QQ CK 续杯成功'
+    return '续杯失败，请查看日志'
   }
 
   return (

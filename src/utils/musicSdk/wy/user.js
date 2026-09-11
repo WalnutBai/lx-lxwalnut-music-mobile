@@ -13,6 +13,8 @@ let lastTokenRefreshAt = 0
 let wyLastAttemptAt = 0
 let refreshTimer = null
 let lastRefreshCookie = ''
+// CK 过期自动续杯防抖：检测到凭证失效触发强制续杯后，10 分钟内不重复触发
+let lastExpiryAutoRenewAt = 0
 
 const randHex = (len) =>
   Array.from({ length: len }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
@@ -43,6 +45,16 @@ export default {
     }
     // 网易的约定：未登录或凭证失效时返回 code 200 但没有 account。
     if (!body?.account) {
+      // ⚠️ CK 过期自动续杯：检测到凭证失效立即强制触发续杯（不等 1 小时节流）。
+      // 独立 10 分钟防抖：若 CK 已彻底失效（续杯救不回），避免每次校验都重试造成骚扰。
+      const now = Date.now()
+      if (now - lastExpiryAutoRenewAt > 10 * 60 * 1000) {
+        lastExpiryAutoRenewAt = now
+        log.warn('[登录][网易]检测到 CK 过期/失效，自动触发续杯', {
+          cookieLength: (cookie || '').length,
+        })
+        void this.refreshLoginToken(cookie, true)
+      }
       throw new Error('登录已过期或Cookie无效')
     }
     if (body?.code !== 200) {

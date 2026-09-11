@@ -25,7 +25,7 @@ interface Props {
   onLogin: () => void
   onLogout: () => void
   cookieInput: ReactNode
-  /** 手动触发 CK 续期（网易/QQ 专属）。返回给用户的 toast 文案；返回空串表示静默。 */
+  /** 手动触发 CK 续杯（网易/QQ 专属）。返回给用户的 toast 文案；返回空串表示静默。 */
   onRefresh?: () => Promise<string | void>
 }
 
@@ -44,7 +44,7 @@ export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInp
       const message = await onRefresh()
       if (message) toast(message, 'long')
     } catch (error) {
-      toast(error instanceof Error ? error.message : '续期失败，请稍后重试', 'long')
+      toast(error instanceof Error ? error.message : '续杯失败，请稍后重试', 'long')
     } finally {
       setRefreshing(false)
     }
@@ -71,7 +71,7 @@ export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInp
           {loggedIn && onRefresh ? (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={`手动续期${platform}CK`}
+              accessibilityLabel={`手动续杯${platform}CK`}
               hitSlop={8}
               disabled={refreshing}
               onPress={(event) => {
@@ -84,7 +84,7 @@ export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInp
                 <ActivityIndicator size="small" color={theme['c-primary']} />
               ) : (
                 <Text size={12} weight="600" color={theme['c-font-label']}>
-                  续期
+                  续杯
                 </Text>
               )}
             </TouchableOpacity>
