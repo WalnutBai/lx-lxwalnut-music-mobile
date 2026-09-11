@@ -399,12 +399,13 @@ export const refreshQQCredential = async (
   qqLastAttemptAt = Date.now()
   try {
     const { device, qimei } = await getQQAuthContext()
-    // ⚠️ 参数形态严格对齐参考实现 refresh_credential 的 loginType=2 分支（不多带 str_musicid）
+    // ⚠️ 参数形态严格对齐参考实现 refresh_credential 的 loginType=2 分支：
+    // expired_in 是数字（凭证模型的 expired_at 默认 0），不能传空字符串（会导致 10006）
     const param = {
       openid: '',
       access_token: '',
       refresh_token: '',
-      expired_in: '',
+      expired_in: 0,
       musicid: credential.musicid,
       musickey: credential.musickey,
       refresh_key: credential.refreshKey,

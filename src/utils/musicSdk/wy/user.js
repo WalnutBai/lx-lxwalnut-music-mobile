@@ -29,6 +29,7 @@ const enrichWyCookie = (cookie) =>
     'ntes_kaola_ad=1',
     `_ntes_nuid=${randHex(32)}`,
     `_ntes_nnid=${randHex(32)},${Date.now()}`,
+    `deviceId=${randHex(32)}`,
     `WNMCID=${WNMCID}`,
     `WEVNSM=1.0.0`,
     `NMTID=${NMTID}`,
