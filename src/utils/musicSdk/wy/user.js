@@ -10,6 +10,7 @@ import { extractAccountInfo } from '@/utils/accountInfo'
 
 // 网易登录票据续期节流：距上次续期不足 1 小时则跳过（票据半天就失效，续得勤一点才稳）
 let lastTokenRefreshAt = 0
+let wyLastAttemptAt = 0
 let refreshTimer = null
 let lastRefreshCookie = ''
 
@@ -118,6 +119,11 @@ export default {
     if (!force && Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
       return { success: true, skipped: true }
     }
+    // 失败退避：10 分钟内失败过就不重复尝试，避免反复触发风控
+    if (!force && Date.now() - wyLastAttemptAt < 10 * 60 * 1000) {
+      return { success: false, skipped: true, reason: 'backoff (recent attempt failed)' }
+    }
+    wyLastAttemptAt = Date.now()
     try {
       const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
       lastRefreshCookie = cookie
