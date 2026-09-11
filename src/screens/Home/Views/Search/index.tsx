@@ -15,6 +15,7 @@ import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/s
 import SonglistDetail from '../../../SonglistDetail'
 import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
 import { log } from '@/utils/log'
 
 interface SearchInfo {
@@ -24,6 +25,7 @@ interface SearchInfo {
 }
 
 export default () => {
+  const theme = useTheme()
   const headerBarRef = useRef<HeaderBarType>(null)
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
@@ -240,12 +242,10 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      {/* ⚠️ 头部与列表整体保持挂载：打开详情时仅视觉隐藏（同歌单界面 SongList/Content 模式），
-          返回时原样显现——不重建头部、不重载数据、滚动位置原生保留 */}
-      <View
-        pointerEvents={selectedList ? 'none' : 'auto'}
-        style={[styles.pageContent, selectedList ? styles.hidden : null]}
-      >
+      {/* ⚠️ 头部与列表全程保持挂载且布局零扰动：详情以全屏覆盖层盖在页面之上（absolute），
+          页面本身的布局（尺寸/位置/滚动状态）从打开到返回一个像素都不变，
+          彻底避免任何布局切换引发的 FlatList 重建/滚动归零 */}
+      <View pointerEvents={selectedList ? 'none' : 'auto'} style={styles.pageContent}>
         <HeaderBar
           key={headerKey}
           ref={headerBarRef}
@@ -261,14 +261,16 @@ export default () => {
         </View>
       </View>
       {selectedList ? (
-        <SonglistDetail
-          componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
-          info={selectedList}
-          onBack={() => {
-            log.info('[搜索][歌单]返回列表')
-            setSelectedList(null)
-          }}
-        />
+        <View style={[styles.detailHost, { backgroundColor: theme['c-content-background'] }]}>
+          <SonglistDetail
+            componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
+            info={selectedList}
+            onBack={() => {
+              log.info('[搜索][歌单]返回列表')
+              setSelectedList(null)
+            }}
+          />
+        </View>
       ) : null}
     </View>
   )
@@ -276,6 +278,7 @@ export default () => {
 
 const styles = createStyle({
   container: {
+    position: 'relative',
     width: '100%',
     flex: 1,
   },
@@ -285,12 +288,12 @@ const styles = createStyle({
   content: {
     flex: 1,
   },
-  hidden: {
+  detailHost: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    opacity: 0,
+    zIndex: 2,
   },
 })
