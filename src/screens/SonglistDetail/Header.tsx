@@ -1,7 +1,7 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useState } from 'react'
 import { View } from 'react-native'
 import { BorderWidths } from '@/theme'
-import ButtonBar from './ActionBar'
+import ButtonBar, { type ActionBarProps } from './ActionBar'
 import { useNavigationComponentDidAppear } from '@/navigation'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { scaleSizeW } from '@/utils/pixelRatio'
@@ -53,8 +53,8 @@ const Pic = ({
   const [animated, setAnimated] = useState(false)
   const info = useListInfo()
   useEffect(() => {
-    if (animated) setPic(imgUrl)
-  }, [imgUrl, animated])
+    setPic(imgUrl)
+  }, [imgUrl])
 
   useNavigationComponentDidAppear(componentId, () => {
     setAnimated(true)
@@ -80,6 +80,9 @@ const Pic = ({
 
 export interface HeaderProps {
   componentId: string
+  detailInfo?: DetailInfo
+  actionBarProps?: Partial<ActionBarProps>
+  skipStatusBarPadding?: boolean
 }
 
 export interface HeaderType {
@@ -95,7 +98,7 @@ export interface DetailInfo {
 }
 
 export default forwardRef<HeaderType, HeaderProps>(
-  ({ componentId }: { componentId: string }, ref) => {
+  ({ componentId, detailInfo: detailInfoProp, actionBarProps, skipStatusBarPadding }, ref) => {
     const statusBarHeight = useStatusbarHeight()
     const theme = useTheme()
     const info = useListInfo()
@@ -106,10 +109,19 @@ export default forwardRef<HeaderType, HeaderProps>(
       imgUrl: info.img,
     })
 
+    const resolvedInfo = detailInfoProp ?? detailInfo
+
     useImperativeHandle(
       ref,
       () => ({
         setInfo(info) {
+          console.log('[歌单加载] Header setInfo', JSON.stringify({
+            name: info.name,
+            desc: info.desc,
+            imgUrl: info.imgUrl,
+            playCount: info.playCount,
+            total: info.total,
+          }))
           setDetailInfo(info)
         },
       }),
@@ -120,15 +132,15 @@ export default forwardRef<HeaderType, HeaderProps>(
       <View
         style={{
           ...styles.container,
-          paddingTop: statusBarHeight,
+          paddingTop: skipStatusBarPadding ? 0 : statusBarHeight,
           borderBottomColor: theme['c-border-background'],
         }}
       >
         <View style={{ flexDirection: 'row', flexGrow: 0, flexShrink: 0, padding: 10 }}>
           <Pic
             componentId={componentId}
-            playCount={detailInfo.playCount}
-            imgUrl={detailInfo.imgUrl}
+            playCount={resolvedInfo.playCount}
+            imgUrl={resolvedInfo.imgUrl}
             isFavorites={info.isFavorites}
           />
           <View
@@ -136,22 +148,16 @@ export default forwardRef<HeaderType, HeaderProps>(
             nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}
           >
             <Text size={14} numberOfLines={1}>
-              {detailInfo.name}
+              {resolvedInfo.name}
             </Text>
             <View style={{ flexGrow: 0, flexShrink: 1 }}>
               <Text size={13} color={theme['c-font-label']} numberOfLines={4}>
-                {detailInfo.desc}
+                {resolvedInfo.desc}
               </Text>
             </View>
           </View>
         </View>
-        <ButtonBar />
-        {/* <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View style={{ flexGrow: 0, flexShrink: 1, paddingTop: 5, paddingRight: 5 }}>
-              <Text style={{ fontSize: 12, color: AppColors.normal20 }} numberOfLines={ 1 }>{playCount || '-'}</Text>
-              <Text style={{ fontSize: 12, color: AppColors.normal30 }} numberOfLines={ 1 }>{this.props.selectListInfo.author || this.props.listDetailData.info.author}</Text>
-            </View>
-      </View> */}
+        <ButtonBar {...actionBarProps} />
       </View>
     )
   }
@@ -164,26 +170,9 @@ const styles = createStyle({
     borderBottomWidth: BorderWidths.normal,
   },
   listItemImg: {
-    // backgroundColor: '#eee',
     flexGrow: 0,
     flexShrink: 0,
     overflow: 'hidden',
-    // width: 70,
-    // height: 70,
-    // ...Platform.select({
-    //   ios: {
-    //     shadowColor: '#000',
-    //     shadowOffset: {
-    //       width: 0,
-    //       height: 1,
-    //     },
-    //     shadowOpacity: 0.20,
-    //     shadowRadius: 1.41,
-    //   },
-    //   android: {
-    //     elevation: 2,
-    //   },
-    // }),
   },
   playCount: {
     position: 'absolute',

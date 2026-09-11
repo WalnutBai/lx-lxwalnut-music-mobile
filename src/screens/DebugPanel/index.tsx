@@ -93,8 +93,9 @@ const LOG_TOGGLES: LogToggle[] = [
   { key: 'source_test', label: '源测试日志', description: '控制 [源测试] 日志总开关' },
   { key: 'source_test_detail', label: '音源日志详情', description: '开启后输出详细日志；关闭时隐藏 URL，仅保留关键结果' },
   { key: 'player_quality', label: '播放器实际音质展示日志', description: '控制控制台中 [播放策略][音质验证] 等日志输出' },
-  { key: 'local_quality', label: '本地音质识别日志', description: '控制控制台中 [本地音质] 日志输出' },
-  { key: 'play_stats', label: '听歌统计日志', description: '控制控制台中 [听歌统计] 日志输出' },
+  { key: 'local_quality', label: '本地音质识别日志', description: '控制 [本地音质] 日志输出' },
+  { key: 'play_stats', label: '听歌统计日志', description: '控制 [听歌统计] 日志输出' },
+  { key: 'playlist_load', label: '歌单加载日志', description: '控制 [歌单加载] 日志输出，记录封面、介绍、控制栏加载状态' },
 ]
 
 const loadToggles = async (): Promise<Record<string, boolean>> => {

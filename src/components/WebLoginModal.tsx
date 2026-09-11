@@ -51,7 +51,7 @@ const Header = ({ onClose }: { onClose: () => void }) => {
       <TouchableOpacity onPress={onClose} style={styles.backButton}>
         <Icon name="chevron-left" size={24} color={theme['c-font']} />
       </TouchableOpacity>
-      <Text size={18}>网易云音乐登录</Text>
+      <Text size={18}>网易云网页登录</Text>
       <View style={styles.backButton} />
     </View>
   )

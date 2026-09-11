@@ -35,7 +35,7 @@ const Header = ({ onClose, onLogout }: { onClose: () => void; onLogout: () => vo
         <Icon name="chevron-left" size={26} color={theme['c-font']} />
       </TouchableOpacity>
       <Text size={18} weight="600">
-        QQ音乐登录
+        QQ音乐网页登录
       </Text>
       <TouchableOpacity onPress={onLogout} style={styles.logoutButton} activeOpacity={0.8}>
         <Icon name="exit" size={14} color="#ffffff" />

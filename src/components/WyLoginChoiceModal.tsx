@@ -34,7 +34,7 @@ export default forwardRef<WyLoginChoiceModalType, object>((_, ref) => {
           style={[styles.button, { borderColor: theme['c-border-background'] }]}
           onPress={() => choose('showWebLogin')}
         >
-          <Text>扫码登录（网页登录）</Text>
+          <Text>网页登录</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => modalRef.current?.setVisible(false)}>
           <Text color={theme['c-font-label']}>取消</Text>

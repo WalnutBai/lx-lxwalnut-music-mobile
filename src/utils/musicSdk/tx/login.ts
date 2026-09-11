@@ -14,6 +14,7 @@ export interface QQCredential {
   musicid: number
   musickey: string
   loginType?: number
+  encryptUin?: string
 }
 export interface QQDevice {
   androidId: string
@@ -183,18 +184,39 @@ export const buildQQComm = (
   rom: device.fingerprint,
 })
 
+/**
+ * 模块级 device/qimei 缓存。
+ * App 版 musicu.fcg 请求的 comm 里必须带设备指纹与 QIMEI（只带 qq/authst 不够），
+ * user.ts 与 dailyRec.js 共用这一份，避免各处重复造。
+ */
+let _qqDevice: QQDevice | null = null
+let _qqQimeiPromise: Promise<QQQimei> | null = null
+
+export const getQQAuthContext = (): Promise<{ device: QQDevice; qimei: QQQimei }> => {
+  _qqDevice = _qqDevice || createQQDevice()
+  if (!_qqQimeiPromise) {
+    _qqQimeiPromise = getQQQimei(_qqDevice).catch((error) => {
+      _qqQimeiPromise = null
+      throw error
+    })
+  }
+  return _qqQimeiPromise.then((qimei) => ({ device: _qqDevice as QQDevice, qimei }))
+}
+
 const qqCgi = async (
   device: QQDevice,
   qimei: QQQimei,
   module: string,
   method: string,
   param: Record<string, unknown>,
-  comm: Record<string, unknown> = {}
+  comm: Record<string, unknown> = {},
+  allowError = false
 ) => {
   log.info('[登录][QQ][CGI]开始请求', {
     module,
     method,
-    paramKeys: Object.keys(param),
+    param: JSON.stringify(param),
+    comm: JSON.stringify(comm),
     hasQimei: Boolean(qimei.q16 && qimei.q36),
   })
   const payload = {
@@ -207,28 +229,79 @@ const qqCgi = async (
     params: { sign, _: String(Date.now()) },
     body: payload,
   }).promise
-  const result = body?.req_0?.data
+  const result = body?.req_0
   log.info('[登录][QQ][CGI]收到响应', {
     module,
     method,
     outerCode: body?.code,
     innerCode: result?.code,
-    hasData: Boolean(result?.data),
-    message: result?.msg || result?.message || '',
+    response: JSON.stringify(result),
+    fullBody: JSON.stringify(body),
   })
-  if (body?.code !== 0 || result?.code) throw new Error(result?.msg || `QQ ${method} 失败`)
+  if (!allowError && (body?.code !== 0 || result?.code)) {
+    const code = result?.code ?? body?.code
+    const data = result?.data as Record<string, unknown> | undefined
+    const message =
+      (data?.errMsg as string) ||
+      (data?.msg as string) ||
+      (data?.message as string) ||
+      (result?.msg as string) ||
+      (result?.message as string) ||
+      `QQ ${method} 失败(code=${code})`
+    throw new Error(message)
+  }
   return result
 }
 
-export const sendQQPhoneCode = (device: QQDevice, qimei: QQQimei, phone: string) =>
-  qqCgi(
+// SendPhoneAuthCode 返回码（与 QQMusicApi-new 的 PhoneLoginEvents 一致）
+// 0 = 发送成功；20276 = 需要安全验证（滑块，附 securityURL）；100001 = 操作过于频繁
+export type QQPhoneCodeEvent = 'send' | 'captcha' | 'frequency'
+export interface QQPhoneCodeResult {
+  event: QQPhoneCodeEvent
+  securityUrl: string
+}
+
+export const sendQQPhoneCode = async (
+  device: QQDevice,
+  qimei: QQQimei,
+  phone: string
+): Promise<QQPhoneCodeResult> => {
+  const result = await qqCgi(
     device,
     qimei,
     'music.login.LoginServer',
     'SendPhoneAuthCode',
     { tmeAppid: 'qqmusic', areaCode: '86', phoneNo: phone },
-    { tmeLoginMethod: 3 }
+    { tmeLoginMethod: 3 },
+    true
   )
+  const code = result?.code
+  const data = (result?.data || {}) as {
+    securityURL?: string
+    errMsg?: string
+    msg?: string
+    message?: string
+  }
+  log.info('[登录][QQ][手机号]发送验证码响应解析', {
+    code,
+    hasSecurityURL: Boolean(data.securityURL),
+    data: JSON.stringify(data),
+  })
+  // 需要安全验证（滑块）：code=20276，或响应体带 securityURL（robot defense 场景）
+  if (code === 20276 || Boolean(data.securityURL)) {
+    return { event: 'captcha', securityUrl: data.securityURL || '' }
+  }
+  if (code === 100001) return { event: 'frequency', securityUrl: '' }
+  if (code == null || code === 0) return { event: 'send', securityUrl: '' }
+  throw new Error(
+    data.errMsg ||
+      data.msg ||
+      data.message ||
+      (result?.msg as string) ||
+      (result?.message as string) ||
+      'QQ验证码发送失败'
+  )
+}
 export const loginQQPhone = async (
   device: QQDevice,
   qimei: QQQimei,
@@ -244,12 +317,65 @@ export const loginQQPhone = async (
     { tmeLoginMethod: 3, tmeLoginType: 0 }
   )
   const credential = data?.data || data
+  log.info('[登录][QQ][手机号]登录接口原始返回', {
+    req0: JSON.stringify(data),
+  })
+  log.info('[登录][QQ][手机号]凭证字段名列表', {
+    keys: Object.keys(credential || {}),
+  })
+  log.info('[登录][QQ][手机号]凭证完整内容', {
+    credential: JSON.stringify(credential),
+  })
+  log.info('[登录][QQ][手机号]凭证逐字段', {
+    musicid: credential?.musicid,
+    musickey: credential?.musickey,
+    loginType: credential?.loginType,
+    encryptUin: credential?.encryptUin,
+    encryptUinLen: String(credential?.encryptUin ?? '').length,
+    // 兜底打印其它可能的加密 uin 字段名，防止字段名不是 encryptUin 导致漏提
+    encrypt_uin: (credential as any)?.encrypt_uin,
+    EncryptUin: (credential as any)?.EncryptUin,
+    euin: (credential as any)?.euin,
+    strEncryptUin: (credential as any)?.strEncryptUin,
+  })
   if (!credential?.musicid || !credential?.musickey) throw new Error('QQ 登录凭证字段不完整')
   return {
     musicid: Number(credential.musicid),
     musickey: credential.musickey,
     loginType: Number(credential.loginType || 0),
+    // encryptUin 是收藏歌曲/收藏歌单/主页等接口必需的加密 uin（musicu.fcg 体系的 enc_host_uin/uin 参数），
+    // 手机号登录的 Cookie 里没有 euin 字段，必须从这里单独提取并持久化。
+    encryptUin: String(credential.encryptUin || ''),
   }
 }
-export const qqCredentialToCookie = (credential: QQCredential) =>
-  `uin=${credential.musicid}; qqmusic_uin=${credential.musicid}; qm_keyst=${credential.musickey}; qqmusic_key=${credential.musickey}; login_type=${credential.loginType || 0}`
+export const qqCredentialToCookie = (credential: QQCredential) => {
+  const parts = [
+    `uin=${credential.musicid}`,
+    `qqmusic_uin=${credential.musicid}`,
+    `qm_keyst=${credential.musickey}`,
+    `qqmusic_key=${credential.musickey}`,
+    `login_type=${credential.loginType || 0}`,
+  ]
+  if (credential.encryptUin) parts.push(`euin=${credential.encryptUin}`)
+  return parts.join('; ')
+}
+
+/**
+ * 从 Cookie 字符串解析 musickey 体系凭证（手机号登录 / QQ音乐 web 登录）。
+ * musickey 体系：登录态由 comm 里的 qq(musicid) + authst(musickey) + tmeLoginType 承载，
+ * 而非 Cookie 里的 skey。返回 null 表示该 Cookie 不是 musickey 体系（网页/扫码登录的 skey 体系）。
+ */
+export const parseQQCookieCredential = (cookie: string): QQCredential | null => {
+  if (!cookie) return null
+  const getVal = (name: string) =>
+    cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
+  const musickey = getVal('qqmusic_key') || getVal('qm_keyst')
+  const musicid = getVal('qqmusic_uin') || getVal('uin')
+  if (!musickey || !musicid) return null
+  return {
+    musicid: Number(musicid),
+    musickey,
+    loginType: Number(getVal('login_type') || 0),
+    encryptUin: getVal('euin'),
+  }
+}

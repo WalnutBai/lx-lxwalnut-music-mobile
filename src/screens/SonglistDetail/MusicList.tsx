@@ -194,7 +194,18 @@ export default forwardRef<MusicListType, MusicListProps>(
                   total: listDetail.total,
                 })
               const result = setListDetail(listDetail, id, page)
-              if (isUnmountedRef.current) return createDetailInfo(result.info)
+              const detailInfoResult = createDetailInfo(result.info)
+              console.log('[歌单加载] SonglistDetail loadList', JSON.stringify({
+                source, id,
+                name: detailInfoResult.name,
+                desc: detailInfoResult.desc,
+                imgUrl: detailInfoResult.imgUrl,
+                total: detailInfoResult.total,
+                contextImg: info.img,
+                contextName: info.name,
+                contextDesc: info.desc,
+              }))
+              if (isUnmountedRef.current) return detailInfoResult
               const filtered = searchText.trim() ? filterList(result.list, searchText) : result.list
               requestAnimationFrame(() => {
                 fullListRef.current = result.list

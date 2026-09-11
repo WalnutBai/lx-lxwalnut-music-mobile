@@ -1,6 +1,8 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import listState from '@/store/list/state'
+import songlistState from '@/store/songlist/state'
+import { useActiveListId } from '@/store/list/hook'
 import settingState from '@/store/setting/state'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
 import {
@@ -29,6 +31,7 @@ import {
 } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
 import { type LayoutChangeEvent, PanResponder, TouchableOpacity, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
+import Header from '@/screens/SonglistDetail/Header'
 import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
 import ListSearchBar, { type ListSearchBarType } from './ListSearchBar'
 import ListMusicSearch, { type ListMusicSearchType } from './ListMusicSearch'
@@ -53,6 +56,10 @@ import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
 import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
 import commonState from '@/store/common/state'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
+import syncSourceList from '@/core/syncSourceList'
+import { playList } from '@/core/player/player'
+import { getListMusics } from '@/core/list'
+import { useI18n } from '@/lang'
 
 export interface MusicListProps {
   onBack?: () => void
@@ -60,6 +67,7 @@ export interface MusicListProps {
 
 export default ({ onBack }: MusicListProps) => {
   console.log(`[MusicList] 渲染 | onBack 已传入: ${typeof onBack === 'function'}`)
+  const t = useI18n()
   const activeListRef = useRef<ActiveListType>(null)
   const listMusicSearchRef = useRef<ListMusicSearchType>(null)
   const listRef = useRef<ListType>(null)
@@ -101,6 +109,11 @@ export default ({ onBack }: MusicListProps) => {
   ).current
 
   const showCover = useSettingValue('list.isShowCover')
+  const currentListId = useActiveListId()
+  const isCollected = useMemo(() => {
+    const list = listState.allList.find((l) => l.id === currentListId)
+    return list?.origin === 'collected' && !!list.source
+  }, [currentListId])
   const handleToggleView = useCallback(() => {
     updateSetting({ 'list.isShowCover': !showCover })
   }, [showCover])
@@ -311,6 +324,70 @@ export default ({ onBack }: MusicListProps) => {
     handleUpdateMusicInfo(selectedInfoRef.current.listId, selectedInfoRef.current.musicInfo, info)
   }, [])
 
+  const [syncing, setSyncing] = useState(false)
+  const handleSync = useCallback(async () => {
+    if (!currentListId || !isCollected) return
+    const list = listState.allList.find((l) => l.id === currentListId)
+    if (!list || !list.source || !list.sourceListId) return
+    if (syncing) return
+    setSyncing(true)
+    try {
+      await syncSourceList(list as LX.List.UserListInfo)
+      toast(t('list_sync'))
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      toast(message || '更新失败')
+    } finally {
+      setSyncing(false)
+    }
+  }, [currentListId, isCollected, syncing])
+
+  const currentList = useMemo(() => {
+    return listState.allList.find((l) => l.id === currentListId)
+  }, [currentListId])
+
+  const [collectedCover, setCollectedCover] = useState('')
+
+  useEffect(() => {
+    if (!isCollected || !currentList) return
+    console.log('[歌单加载] MusicList collected playlist start', JSON.stringify({
+      id: currentList.id,
+      name: currentList.name,
+      source: currentList.source,
+      sourceListId: currentList.sourceListId,
+      origin: currentList.origin,
+    }))
+    let cancelled = false
+    void getListMusics(currentList.id).then((musics) => {
+      if (cancelled) return
+      const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
+      console.log('[歌单加载] MusicList collected playlist loaded', JSON.stringify({
+        id: currentList.id,
+        name: currentList.name,
+        musicCount: musics.length,
+        coverUrl: cover,
+        firstSongName: musics[0]?.name ?? '',
+        firstSongPicUrl: musics[0]?.meta?.picUrl ?? '',
+      }))
+      setCollectedCover(cover)
+      songlistState.listDetailInfo.list = musics as LX.Music.MusicInfoOnline[]
+      songlistState.listDetailInfo.id = currentList.id
+      songlistState.listDetailInfo.source = currentList.source ?? 'kw'
+      songlistState.listDetailInfo.total = musics.length
+      songlistState.listDetailInfo.info = {
+        name: currentList.name,
+        img: cover,
+      }
+    })
+    return () => {
+      cancelled = true
+      songlistState.listDetailInfo.list = []
+      songlistState.listDetailInfo.id = ''
+      songlistState.listDetailInfo.total = 0
+      songlistState.listDetailInfo.info = {}
+    }
+  }, [isCollected, currentList])
+
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
       <View style={{ zIndex: 2 }}>
@@ -322,6 +399,31 @@ export default ({ onBack }: MusicListProps) => {
           onToggleView={handleToggleView}
           onBack={onBack}
         />
+        {isCollected && (() => {
+          const headerData = {
+            name: currentList?.name ?? '',
+            desc: '',
+            playCount: '',
+            imgUrl: collectedCover,
+          }
+          console.log('[歌单加载] MusicList Header render', JSON.stringify(headerData))
+          return (
+            <Header
+              componentId={commonState.componentIds[commonState.componentIds.length - 1]?.id ?? ''}
+              skipStatusBarPadding
+              detailInfo={headerData}
+              actionBarProps={{
+                onBack: onBack ?? (() => {}),
+                leftLabel: t('list_sync'),
+                onLeftPress: handleSync,
+                middleLabel: t('play_all'),
+                onMiddlePress: () => { if (currentListId) void playList(currentListId, 0) },
+                rightLabel: t('back'),
+                onRightPress: onBack ?? (() => {}),
+              }}
+            />
+          )
+        })()}
         <MultipleModeBar
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}

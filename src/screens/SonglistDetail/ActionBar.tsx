@@ -10,7 +10,17 @@ import songlistState from '@/store/songlist/state'
 import { useI18n } from '@/lang'
 import { useListInfo } from './state'
 
-export default memo(({ onBack }: { onBack: () => void }) => {
+export interface ActionBarProps {
+  onBack: () => void
+  leftLabel?: string
+  onLeftPress?: () => void
+  middleLabel?: string
+  onMiddlePress?: () => void
+  rightLabel?: string
+  onRightPress?: () => void
+}
+
+export default memo(({ onBack, ...overrides }: ActionBarProps) => {
   const theme = useTheme()
   const t = useI18n()
   const info = useListInfo()
@@ -30,18 +40,20 @@ export default memo(({ onBack }: { onBack: () => void }) => {
 
   return (
     <View style={styles.container}>
-      <Button onPress={handleCollection} style={styles.controlBtn}>
+      <Button onPress={overrides.onLeftPress ?? handleCollection} style={styles.controlBtn}>
         <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
-          {t('collect_songlist')}
+          {overrides.leftLabel ?? t('collect_songlist')}
         </Text>
       </Button>
-      <Button onPress={handlePlayAll} style={styles.controlBtn}>
+      <Button onPress={overrides.onMiddlePress ?? handlePlayAll} style={styles.controlBtn}>
         <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
-          {t('play_all')}
+          {overrides.middleLabel ?? t('play_all')}
         </Text>
       </Button>
-      <Button onPress={onBack} style={styles.controlBtn}>
-        <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>{t('back')}</Text>
+      <Button onPress={overrides.onRightPress ?? onBack} style={styles.controlBtn}>
+        <Text style={{ ...styles.controlBtnText, color: theme['c-button-font'] }}>
+          {overrides.rightLabel ?? t('back')}
+        </Text>
       </Button>
     </View>
   )

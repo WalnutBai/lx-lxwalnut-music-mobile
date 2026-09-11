@@ -5,12 +5,62 @@ import { formatSingerName } from '@/utils/musicSdk/utils'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import songList from './songList'
+import { zzcSign } from './utils/crypto'
+import { parseQQCookieCredential, buildQQComm, getQQAuthContext } from './login'
+import { txLog } from '@/utils/txLog'
 
 const buildComm = () => {
   return {
     cv: 1602,
     ct: 20,
   }
+}
+
+// 判断当前 Cookie 是否为 musickey 体系（手机号登录），且没有 skey（即无法走网页版 wk_v15 请求）。
+const isMusickeyOnly = (cookie) => {
+  const credential = parseQQCookieCredential(cookie)
+  if (!credential) return false
+  const hasSkey = /(?:^|;)\s*(skey|p_skey)=/.test(cookie || '')
+  return !hasSkey
+}
+
+// 设备/qimei 上下文复用 login.ts 的共享缓存（getQQAuthContext），不再各自维护一份。
+
+/**
+ * App 版签名请求（musickey 体系专用）：
+ * comm 注入 qq/authst/tmeLoginType（buildQQComm 会带上），POST 到 musicu.fcg 并 zzc 签名。
+ * 用于替代网页版 wk_v15 GET 请求（网页版依赖 Cookie 里的 skey，手机号登录没有 skey）。
+ */
+const signedCgi = async (module, method, param, extraComm = {}) => {
+  const cookie = settingState.setting['common.tx_cookie'] || ''
+  const credential = parseQQCookieCredential(cookie)
+  const { device, qimei } = await getQQAuthContext()
+  const payload = {
+    comm: { ...buildQQComm(device, qimei, credential || undefined), ...extraComm },
+    req_0: { module, method, param },
+  }
+  txLog.info('=== [QQ][dailyRec]App版签名请求 ===', {
+    module,
+    method,
+    comm: JSON.stringify(payload.comm),
+    param: JSON.stringify(param),
+    hasCredential: Boolean(credential),
+  })
+  const sign = await zzcSign(JSON.stringify(payload))
+  const { body, statusCode } = await httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+    method: 'post',
+    params: { sign, _: String(Date.now()) },
+    body: payload,
+  }).promise
+  txLog.info('=== [QQ][dailyRec]App版签名请求响应 ===', {
+    module,
+    method,
+    statusCode,
+    outerCode: body?.code,
+    innerCode: body?.req_0?.code,
+    response: JSON.stringify(body),
+  })
+  return { body, statusCode }
 }
 
 const transformSong = (item, index) => {
@@ -101,31 +151,37 @@ export default {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
     try {
-      const payload = {
-        comm: buildComm(),
-        req_0: {
-          module: 'music.recommend.RecommendFeed',
-          method: 'get_recommend_feed',
-          param: {
-            direction,
-            page,
-            s_num: sNum,
-            v_cache: vCache,
-          },
-        },
+      const cookie = settingState.setting['common.tx_cookie']
+      const param = {
+        direction,
+        page,
+        s_num: sNum,
+        v_cache: vCache,
       }
 
-      const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-
-      const cookie = settingState.setting['common.tx_cookie']
-      
-      const { body, statusCode } = await httpFetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Referer': 'https://y.qq.com/',
-          'Cookie': cookie || '',
-        },
-      }).promise
+      let body
+      let statusCode
+      if (isMusickeyOnly(cookie)) {
+        // musickey 体系：网页版 wk_v15 依赖 skey，改走 App 版 POST + 签名。
+        ;({ body, statusCode } = await signedCgi('music.recommend.RecommendFeed', 'get_recommend_feed', param))
+      } else {
+        const payload = {
+          comm: buildComm(),
+          req_0: {
+            module: 'music.recommend.RecommendFeed',
+            method: 'get_recommend_feed',
+            param,
+          },
+        }
+        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+        ;({ body, statusCode } = await httpFetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Referer': 'https://y.qq.com/',
+            'Cookie': cookie || '',
+          },
+        }).promise)
+      }
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
@@ -178,29 +234,36 @@ export default {
 
     try {
       const cookie = settingState.setting['common.tx_cookie']
-      
-      const payload = {
-        comm: buildComm(),
-        req_0: {
-          module: 'music.radioProxy.MbTrackRadioSvr',
-          method: 'get_radio_track',
-          param: {
-            id: 99,
-            num: 5,
-            from: 0,
-            scene: 0,
-            song_ids: [],
-          },
-        },
+      const param = {
+        id: 99,
+        num: 5,
+        from: 0,
+        scene: 0,
+        song_ids: [],
       }
 
-      const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-
-      const { body, statusCode } = await httpFetch(url, {
-        headers: {
-          'Cookie': cookie || '',
-        },
-      }).promise
+      let body
+      let statusCode
+      if (isMusickeyOnly(cookie)) {
+        // musickey 体系（手机号登录）：网页版 wk_v15 依赖 skey，拿不到个性化推荐，
+        // 改走 App 版 POST + 签名 + comm 注入 qq/authst/tmeLoginType。
+        ;({ body, statusCode } = await signedCgi('music.radioProxy.MbTrackRadioSvr', 'get_radio_track', param))
+      } else {
+        const payload = {
+          comm: buildComm(),
+          req_0: {
+            module: 'music.radioProxy.MbTrackRadioSvr',
+            method: 'get_radio_track',
+            param,
+          },
+        }
+        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+        ;({ body, statusCode } = await httpFetch(url, {
+          headers: {
+            'Cookie': cookie || '',
+          },
+        }).promise)
+      }
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
@@ -238,10 +301,17 @@ export default {
   async getDailyRecommend(retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
-    try {
-      const cookie = settingState.setting['common.tx_cookie']
-      if (!cookie) throw new Error('未设置QQ音乐Cookie')
+    const cookie = settingState.setting['common.tx_cookie']
+    if (!cookie) throw new Error('未设置QQ音乐Cookie')
 
+    // musickey 体系（手机号登录）没有 skey，抓 Mac 首页（依赖 skey）拿不到「今日私享」，
+    // 回退到 App 版「猜你喜欢」（get_radio_track，每日推荐本质即个性化推荐）。
+    if (isMusickeyOnly(cookie)) {
+      txLog.info('=== [QQ][dailyRec]getDailyRecommend 走 musickey 体系，回退到猜你喜欢 ===')
+      return this.getGuessRecommend(retryNum)
+    }
+
+    try {
       // 1. 抓取 QQ Music Mac 首页，提取「今日私享」歌单 ID
       const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
         headers: {

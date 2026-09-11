@@ -10,6 +10,7 @@ const logFilters: Record<string, boolean> = {
   local_quality: true,
   play_stats: true,
   plugin_logs: false,
+  playlist_load: true,
 }
 
 const TAG_PATTERNS: Record<string, string[]> = {
@@ -19,6 +20,7 @@ const TAG_PATTERNS: Record<string, string[]> = {
   local_quality: ['[本地音质]'],
   play_stats: ['[听歌统计]'],
   plugin_logs: ['[在线播放]', '[在线匹配源]'],
+  playlist_load: ['[歌单加载]'],
 }
 
 let initialized = false
