@@ -201,7 +201,7 @@ export default {
       
       const vShelf = data.v_shelf || []
       const playlists = []
-      
+
       vShelf.forEach((shelf) => {
         const vNiche = shelf.v_niche || []
         vNiche.forEach((niche) => {
@@ -220,7 +220,22 @@ export default {
           })
         })
       })
-      
+
+      // App 版 feed（musickey）里卡片以功能入口（猜你喜欢/每日30首/雷达/百万收藏）和歌曲卡为主，
+      // 歌单卡极少，被调用方按名称过滤功能卡后常为空——回退到「推荐歌单」流（PlaylistSquare，
+      // 不依赖 skey，实测 musickey 可用），保证「主页推荐」tab 有内容。
+      if (!playlists.length) {
+        const rec = await this.getRecommendSonglist(page, 25)
+        const list = (rec?.songlists ?? []).map((s) => ({
+          id: String(s.id),
+          name: s.title,
+          cover: s.picurl || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
+          playCount: s.listennum || 0,
+          source: 'tx',
+        }))
+        if (list.length) return { list, source: 'tx' }
+      }
+
       return { list: playlists, source: 'tx' }
     } catch (error) {
       return this.getHomeFeed(page, direction, sNum, vCache, retryNum + 1)
@@ -296,6 +311,27 @@ export default {
     }
   },
 
+  /**
+   * musickey 体系合成版「每日推荐」：App 没有独立的每日 30 首接口（「今日私享」依赖 skey 网页、
+   * 「每日30首」卡片跳的是专用页），用「猜你喜欢」电台连续拉取合成 30 首。
+   * PC 实测（2026-09-11，真实 musickey）：连续 6 次拉取共 30 首，无重复。
+   */
+  async composeDailyRecommend() {
+    const collected = []
+    const seenIds = new Set()
+    for (let pull = 0; pull < 10 && collected.length < 30; pull++) {
+      const res = await this.getGuessRecommend()
+      for (const song of res?.list ?? []) {
+        const songId = song?.meta?.songId
+        if (!songId || seenIds.has(songId)) continue
+        seenIds.add(songId)
+        collected.push(song)
+      }
+    }
+    if (!collected.length) throw new Error('猜你喜欢拉取为空')
+    return { list: collected.slice(0, 30), source: 'tx' }
+  },
+
   async getDailyRecommend(retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
@@ -303,9 +339,9 @@ export default {
     if (!cookie) throw new Error('未设置QQ音乐Cookie')
 
     // musickey 体系（手机号登录）没有 skey，抓 Mac 首页（依赖 skey）拿不到「今日私享」，
-    // 回退到 App 版「猜你喜欢」（get_radio_track，每日推荐本质即个性化推荐）。
+    // 改用「猜你喜欢」电台连续拉取合成 30 首（PC 实测 6 次拉取 30 首全不重复）。
     if (isMusickeyOnly(cookie)) {
-      return this.getGuessRecommend(retryNum)
+      return this.composeDailyRecommend()
     }
 
     try {
