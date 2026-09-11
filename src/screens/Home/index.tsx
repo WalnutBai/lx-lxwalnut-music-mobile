@@ -21,6 +21,7 @@ import { setSettingDetailTitle, requestSettingDetailBack } from '@/core/common'
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from '@/components/WebLoginManager.tsx'
 import WyPhoneLoginManager from '@/components/WyPhoneLoginManager.tsx'
+import WyRenewalManager from '@/components/WyRenewalManager.tsx'
 import WyLoginChoiceManager from '@/components/WyLoginChoiceManager.tsx'
 import QQLoginChoiceManager from '@/components/QQLoginChoiceManager.tsx'
 import QQPhoneLoginManager from '@/components/QQPhoneLoginManager.tsx'
@@ -147,6 +148,7 @@ export default ({ componentId }: Props) => {
       <ArtistSelectorManager />
       <WyLoginChoiceManager />
       <WyPhoneLoginManager />
+      <WyRenewalManager />
       <WebLoginManager />
       <QQLoginChoiceManager />
       <QQPhoneLoginManager />

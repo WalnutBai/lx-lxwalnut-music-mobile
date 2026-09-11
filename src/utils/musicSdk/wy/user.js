@@ -3,8 +3,7 @@ import { weapi } from './utils/crypto'
 import { getWyUidCache, saveWyUidCache } from '@/utils/data'
 import { toast, toMD5 } from '@/utils/tools'
 import { log } from '@/utils/log'
-import RNFetchBlob from 'rn-fetch-blob'
-import forge from 'node-forge'
+import { requestWyRenewal } from '@/utils/wyRenewal'
 import settingState from '@/store/setting/state'
 import { setWyVipType } from '@/store/user/action'
 import { extractAccountInfo } from '@/utils/accountInfo'
@@ -18,33 +17,7 @@ let lastRefreshCookie = ''
 const randHex = (len) =>
   Array.from({ length: len }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
 
-// eapi 通道（官方 App 同款加密）必需：密钥 + 稳定的设备环境
-const EAPI_KEY = 'e82ckenh8dichen8'
-const WY_DEVICE_ID = randHex(32)
 const NMTID = `00O${randHex(38)}`
-
-// 从 Set-Cookie 文本提取票据字段合并回 cookie 字符串（续期会轮换 MUSIC_U / __csrf）
-const WY_SYNC_FIELDS = ['MUSIC_U', '__csrf', 'MUSIC_R_T', 'MUSIC_A_T', 'MUSIC_R_U']
-const mergeWySetCookie = (cookie, setCookie) => {
-  if (!setCookie) return cookie
-  let merged = cookie
-  let changed = false
-  for (const name of WY_SYNC_FIELDS) {
-    const m = setCookie.match(new RegExp(`(?:^|[;,.\\s])${name}=([^;,\\s]+)`))
-    if (!m || !m[1]) continue
-    const value = m[1]
-    const fieldRe = new RegExp(`(?:^|;)\\s*${name}=[^;]*`)
-    const oldMatch = merged.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))
-    if (oldMatch && oldMatch[1] === value) continue
-    if (oldMatch) {
-      merged = merged.replace(fieldRe, `${name}=${value}`)
-    } else {
-      merged = `${merged}; ${name}=${value}`
-    }
-    changed = true
-  }
-  return changed ? merged : cookie
-}
 
 export default {
   async getUserInfo(cookie) {
@@ -111,96 +84,21 @@ export default {
     wyLastAttemptAt = Date.now()
     try {
       lastRefreshCookie = cookie
-      // ⚠️ 续期必须走 eapi 通道（官方 Android App 同款加密）：weapi 形式的请求内容即使完全正确，
-      // 也会被网易在「发新凭证」这类敏感接口上按客户端指纹拦截（实测 PC 重放设备请求成功、设备直发 400/301）。
-      // eapi 构造对齐 api-enhanced：AES-ECB(eapiKey) + md5 签名，header 字段放加密体内部，Cookie 用 header 键值对。
       const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
-      const uri = '/api/login/token/refresh'
-      const header = {
-        osver: '14',
-        deviceId: WY_DEVICE_ID,
-        os: 'android',
-        appver: '8.20.20.231215173437',
-        versioncode: '140',
-        mobilename: '',
-        buildver: String(Math.floor(Date.now() / 1000)),
-        resolution: '1920x1080',
-        __csrf: csrfToken,
-        channel: 'netease',
-        requestId: `${Date.now()}_${String(Math.floor(Math.random() * 1000)).padStart(4, '0')}`,
-        MUSIC_U: (cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || '',
-        NMTID,
-      }
-      const data = { e_r: false, header }
-      const payloadText = JSON.stringify(data)
-      const message = `nobody${uri}use${payloadText}md5forencrypt`
-      const digest = forge.md.md5.create().update(message).digest().toHex()
-      const encrypted = `${uri}-36cd479b6b5-${payloadText}-36cd479b6b5-${digest}`
-      const cipher = forge.cipher.createCipher('AES-ECB', forge.util.createBuffer(EAPI_KEY))
-      cipher.start()
-      cipher.update(forge.util.createBuffer(encrypted))
-      cipher.finish()
-      const params = forge.util.bytesToHex(cipher.output)
-      const requestBody = `params=${encodeURIComponent(params)}`
-      const requestHeaders = {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent':
-          'Mozilla/5.0 (iPhone; CPU iPhone OS 16_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Mobile/15E148 Safari/604.1',
-        Cookie: Object.keys(header)
-          .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(header[k])}`)
-          .join('; '),
-      }
-      // 诊断日志：请求全量（URL/头/Cookie/密文参数），失败时能完整还原现场，不做任何截断
-      log.info(
-        '[登录][网易]票据续期请求',
-        JSON.stringify({
-          url: 'https://interface.music.163.com/eapi/login/token/refresh',
-          headers: requestHeaders,
-          bodyLength: requestBody.length,
-          payloadParamsLength: params.length,
-        })
-      )
-      const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
-        'POST',
-        'https://interface.music.163.com/eapi/login/token/refresh',
-        requestHeaders,
-        requestBody
-      )
-      const info = resp.info()
-      const headers = info.headers || {}
-      const setCookieKey = Object.keys(headers).find((k) => k.toLowerCase() === 'set-cookie')
-      const setCookie = setCookieKey ? headers[setCookieKey] : ''
-      const text = await resp.text()
-      let body = {}
-      try {
-        body = JSON.parse(text)
-      } catch {
-        /* 响应体非 JSON 时忽略，以 code 判断 */
-      }
-      const code = body?.code
-      log.info('[登录][网易]票据续期', {
-        statusCode: info.status,
-        responseHeaders: JSON.stringify(headers),
-        response: JSON.stringify(body),
-        rawBodyText: text,
-      })
+      // ⚠️ 续期必须经隐藏 WebView 的浏览器栈发出：该接口按客户端传输指纹拦截，
+      // okhttp 直发被拒（400/301），浏览器环境放行（详见 utils/wyRenewal.ts 注释）。
+      // weapi 密文参数在 RN 侧计算，WebView 只负责用浏览器指纹发出并回传结果。
+      const payload = weapi({ csrf_token: csrfToken })
+      const body = `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
+      const result = await Promise.race([
+        requestWyRenewal(cookie, body),
+        new Promise((resolve) => setTimeout(() => resolve({ code: -1, musicU: '', csrf: '', rawBody: 'renewal timeout' }), 30000)),
+      ])
+      const code = result.code
+      log.info('[登录][网易]票据续期', { code, rawBody: result.rawBody, musicURotated: Boolean(result.musicU) })
 
-      if (info.status !== 200 || code !== 200) {
-        // 失败时输出完整现场：发出的请求 + 收到的全部响应（含响应头），不猜测原因，供直接定位
-        log.error('[登录][网易]票据续期失败（完整现场）', {
-          request: {
-            url: 'https://interface.music.163.com/eapi/login/token/refresh',
-            headers: requestHeaders,
-            bodyLength: requestBody.length,
-          },
-          response: {
-            statusCode: info.status,
-            headers: JSON.stringify(headers),
-            setCookie,
-            rawBodyText: text,
-            parsedCode: code,
-          },
-        })
+      if (code !== 200) {
+        log.error('[登录][网易]票据续期失败', { code, rawBody: result.rawBody })
         return { success: false }
       }
 
@@ -212,9 +110,12 @@ export default {
         }, REFRESH_INTERVAL)
       }
 
-      // 续期会轮换票据：提取 Set-Cookie 里的新字段合并回本地 CK，并走统一持久化事件
-      const newCookie = mergeWySetCookie(cookie, setCookie)
-      if (newCookie && newCookie !== cookie) {
+      // 续期会轮换票据：新 MUSIC_U / __csrf 由 WebView Cookie 存储读回，走统一持久化事件
+      const newCookie =
+        result.musicU || result.csrf
+          ? `MUSIC_U=${result.musicU}; __csrf=${result.csrf}`
+          : cookie
+      if (newCookie !== cookie) {
         const oldMu = (cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
         const newMu = (newCookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
         log.warn('[登录][网易]票据已轮换，更新本地 CK', {
