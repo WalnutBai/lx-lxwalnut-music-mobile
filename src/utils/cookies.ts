@@ -47,6 +47,13 @@ export const clearCookiesByDomain = async (url: string): Promise<number> => {
     )
 
     log.info('[Cookie] 已按域名清理', { url, total: list.length, cleared })
+
+    // 自检：过期覆盖在个别 ROM 上可能不生效。留一条可核对的事实，便于真机排查。
+    const left = Object.keys((await CookieManager.get(url, true)) ?? {})
+    if (left.length) {
+      log.warn('[Cookie] 清理后该域名下仍残留 cookie', { url, remaining: left })
+    }
+
     return cleared
   } catch (error) {
     log.error('[Cookie] 按域名清理失败', { url, error })

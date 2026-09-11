@@ -35,23 +35,19 @@ const buildAuthComm = (cookie: string, base: Record<string, unknown> = {}) => {
 }
 
 // 手机号登录是否无 skey（musickey 体系）。
-const isTxMusickeyOnly = (cookie: string) => {
-  if (!parseQQCookieCredential(cookie)) return false
-  return !(getCookieValue(cookie, 'skey') || getCookieValue(cookie, 'p_skey'))
-}
 
 /**
- * euin（加密 uin）判定：只判非空。
+ * euin（加密 uin）取值注意 —— 改前必读的实测结论：
  *
- * ⚠️ 实测结论（2026-09-11 用真实账号直接打 QQ 接口验证，勿再凭猜测改回去）：
- * - 手机号登录返回的 encryptUin 被服务端打码（形如 `owSloKCsow4zov**`），
- *   **但打码值本身就是可用值**，服务端认它 —— 绝不能因为含 `*` 就丢弃。
- * - 收藏歌单 `CgiGetPlaylistFavInfo` 的 `uin`：传 euin ✅；传明文 musicid ❌（code 80050）；省略 ❌（code 80050）。
- * - 我喜欢 `CgiGetDiss(dirid=201)`：传不传 `enc_host_uin` 都 ✅（comm 里的 qq/authst 已能识别用户）。
- * - 主页 `GetHomepageHeader`：`uin` 传 euin 或明文 musicid 都 ✅，
- *   但 comm 的 **`ct/cv` 必须是 App 平台版本号（11/14090008）**，用 24/1800 会 code 10000 且 Name 为空。
+ * - 手机号登录返回的 `encryptUin` 被服务端打码（形如 `owSloKCsow4zov**`），
+ *   **但打码值本身就是可用值**，服务端认它，绝不能因为含 `*` 就丢弃。
+ * - 收藏歌单 `CgiGetPlaylistFavInfo` 的 `uin`：传 euin 可以；传明文 musicid 或省略都返回 code 80050。
+ * - 我喜欢 `CgiGetDiss(dirid=201)`：传不传 `enc_host_uin` 都可以（comm 里的 qq/authst 已能识别用户）。
+ * - 主页 `GetHomepageHeader`：`uin` 传 euin 或明文 musicid 都可以，
+ *   但 comm 的 `ct/cv` 必须是 App 平台版本号（11/14090008），用 24/1800 会 code 10000 且 Name 为空。
+ *
+ * 因此取值统一用 `this.extractEuin(cookie)` 后判非空即可，不要再加「含 * 即无效」之类的过滤。
  */
-const hasEuin = (euin: string | null | undefined) => Boolean(euin)
 
 const hash33 = (value: string) => {
   let hash = 5381
@@ -235,14 +231,14 @@ export default {
         body: homepagePayload,
       }).promise
       const base = homepageBody?.req_0?.data?.Info?.BaseInfo
-      txLog.info('=== [QQ][user]getUserInfoByMusickey 主页信息 ===', {
-        outerCode: homepageBody?.code,
-        innerCode: homepageBody?.req_0?.code,
-        isHost: base?.IsHost,
-        name: base?.Name || '',
-        avatar: base?.Avatar || '',
-        response: JSON.stringify(homepageBody),
-      })
+      if (homepageBody?.code !== 0 || homepageBody?.req_0?.code || !base?.Name) {
+        txLog.warn('=== [QQ][user]取昵称/头像返回异常 ===', {
+          outerCode: homepageBody?.code,
+          innerCode: homepageBody?.req_0?.code,
+          hasName: Boolean(base?.Name),
+          response: JSON.stringify(homepageBody),
+        })
+      }
       if (base?.Name) name = String(base.Name)
       if (base?.Avatar) avatar = String(base.Avatar)
     } catch (error) {
@@ -270,9 +266,6 @@ export default {
     const musickeyCred = parseQQCookieCredential(cookie)
     const hasSkey = Boolean(getCookieValue(cookie, 'skey') || getCookieValue(cookie, 'p_skey'))
     if (musickeyCred && !hasSkey) {
-      txLog.info('=== [QQ][user]getUserPlaylists 走 musickey 体系新接口 ===', {
-        musicid: musickeyCred.musicid,
-      })
       return this.getCreatedPlaylists(retryNum)
     }
 
@@ -281,11 +274,6 @@ export default {
       if (!uin) {
         throw new Error('Cookie中未找到uin')
       }
-
-      txLog.info('=== [QQ][user]getUserPlaylists 走 skey 老接口 ===', {
-        uin,
-        hasSkey,
-      })
 
       const bodyData = `hostUin=0&hostuin=${uin}&sin=0&size=200&g_tk=5381&loginUin=${uin}&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`
 
@@ -694,17 +682,7 @@ export default {
     const signedPayload = { ...payload, comm: buildAuthComm(cookie, payload?.comm || {}) }
     const module = payload?.req_0?.module || ''
     const method = payload?.req_0?.method || ''
-    const credential = parseQQCookieCredential(cookie)
-    txLog.info('=== [QQ][user]发送签名请求 ===', {
-      module,
-      method,
-      comm: JSON.stringify(signedPayload.comm),
-      param: JSON.stringify(payload?.req_0?.param || {}),
-      hasMusickey: Boolean(credential?.musickey),
-      hasEncryptUin: Boolean(credential?.encryptUin),
-      musicid: credential?.musicid ?? '',
-      loginType: credential?.loginType ?? '',
-    })
+    const param = payload?.req_0?.param || {}
     const sign = await zzcSign(JSON.stringify(signedPayload))
 
     const requestObj = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
@@ -719,16 +697,26 @@ export default {
 
     const { body, statusCode } = await requestObj.promise
 
-    txLog.info('=== [QQ][user]签名请求响应 ===', {
-      module,
-      method,
-      statusCode,
-      outerCode: body?.code,
-      innerCode: body?.req_0?.code,
-      retCode: body?.req_0?.data?.retCode,
-      hasData: Boolean(body?.req_0?.data),
-      response: JSON.stringify(body),
-    })
+    // 只在失败时输出，且把「请求 + 响应」一次打全 —— 用户可从软件内「日志」页直接复制这段反馈。
+    const outerCode = body?.code
+    const innerCode = body?.req_0?.code
+    const failed =
+      statusCode !== 200 ||
+      (outerCode !== undefined && outerCode !== 0) ||
+      Boolean(innerCode)
+    if (failed) {
+      txLog.error('=== [QQ][user]签名请求失败 ===', {
+        module,
+        method,
+        statusCode,
+        outerCode,
+        innerCode,
+        param: JSON.stringify(param),
+        comm: JSON.stringify(signedPayload.comm),
+        hasMusickey: Boolean(parseQQCookieCredential(cookie)?.musickey),
+        response: JSON.stringify(body),
+      })
+    }
 
     if (statusCode !== 200) {
       throw new Error(`HTTP请求失败，状态码: ${statusCode}`)
@@ -765,10 +753,6 @@ export default {
         })
         throw new Error('Cookie中未找到uin')
       }
-      txLog.info('=== [QQ][user]getCreatedPlaylists 请求 ===', {
-        uin,
-      })
-
       const payload = {
         comm: { ct: 24, cv: 1800 },
         req_0: {
@@ -781,19 +765,15 @@ export default {
       const body = await this.sendSignedRequest(payload)
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
+        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn('=== [QQ][user]getCreatedPlaylists 接口返回异常 ===', {
           outerCode: body.code,
           innerCode: body.req_0?.code,
-          response: JSON.stringify(body),
         })
         throw new Error('获取用户自建歌单失败')
       }
 
       const playlists = body.req_0?.data?.v_playlist || []
-      txLog.info('=== [QQ][user]getCreatedPlaylists 解析结果 ===', {
-        playlistCount: playlists.length,
-        hasVPlaylist: Boolean(body.req_0?.data?.v_playlist),
-      })
 
       const excludeDirids = [202, 205, 206]
       const filteredPlaylists = playlists.filter((p: any) => !excludeDirids.includes(p.dirId))
@@ -833,12 +813,8 @@ export default {
     }
 
     try {
-      // 直接取 Cookie 里的 euin（打码值也可用，见 hasEuin 的实测注释）。
+      // 直接取 Cookie 里的 euin（打码值也可用，见文件顶部 euin 实测注释）。
       const euin = this.extractEuin(cookie)
-      txLog.info('=== [QQ][user]getFavSongs euin 来源 ===', {
-        euin: euin || '(空)',
-        isMusickeyOnly: isTxMusickeyOnly(cookie),
-      })
 
       const param: Record<string, unknown> = {
         disstid: 0,
@@ -862,18 +838,12 @@ export default {
 
       const body = await this.sendSignedRequest(payload)
 
-      // 记录响应里的 creator euin（与其他接口返回的 euin 交叉核对用）。
-      const creatorEuin = body?.req_0?.data?.dirinfo?.creator?.encrypt_uin
-      txLog.info('=== [QQ][user]getFavSongs 响应里的 creator euin ===', {
-        creatorEuin: creatorEuin || '',
-        creatorEuinLen: String(creatorEuin || '').length,
-      })
-
       if (body.code !== 0 || body.req_0?.code !== 0) {
+        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn('=== [QQ][user]getFavSongs 接口返回异常 ===', {
           outerCode: body.code,
           innerCode: body.req_0?.code,
-          response: JSON.stringify(body),
+          hasEuin: Boolean(euin),
         })
         throw new Error('获取收藏歌曲失败')
       }
@@ -881,11 +851,6 @@ export default {
       const data = body.req_0?.data || {}
       const songs = data.songlist || []
       const total = data.dirinfo?.songnum || 0
-      txLog.info('=== [QQ][user]getFavSongs 解析结果 ===', {
-        songCount: songs.length,
-        total,
-        hasSonglist: Boolean(data.songlist),
-      })
 
       return {
         list: songs.map((song: any) => ({
@@ -933,10 +898,6 @@ export default {
     try {
       // ⚠️ 收藏歌单**必须**传 euin：传明文 musicid 或省略都会 code 80050（2026-09-11 实测）。
       const euin = this.extractEuin(cookie)
-      txLog.info('=== [QQ][user]getFavPlaylists euin 来源 ===', {
-        euin: euin || '(空：接口会返回 80050)',
-        isMusickeyOnly: isTxMusickeyOnly(cookie),
-      })
 
       const param: Record<string, unknown> = {
         offset: (page - 1) * pageSize,
@@ -956,10 +917,11 @@ export default {
       const body = await this.sendSignedRequest(payload)
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
+        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn('=== [QQ][user]getFavPlaylists 接口返回异常 ===', {
           outerCode: body.code,
           innerCode: body.req_0?.code,
-          response: JSON.stringify(body),
+          hasEuin: Boolean(euin),
         })
         throw new Error('获取收藏歌单失败')
       }
@@ -967,11 +929,6 @@ export default {
       const data = body.req_0?.data || {}
       const playlists = data.v_list || []
       const total = data.total || data.number || 0
-      txLog.info('=== [QQ][user]getFavPlaylists 解析结果 ===', {
-        playlistCount: playlists.length,
-        total,
-        hasVList: Boolean(data.v_list),
-      })
 
       return {
         list: playlists.map((p: any) => ({

@@ -54,10 +54,6 @@ export const createQQDevice = (): QQDevice => ({
 })
 
 export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
-  log.info('[登录][QQ][QIMEI]开始获取', {
-    androidIdLength: device.androidId.length,
-    deviceModel: device.model,
-  })
   const timestamp = Math.floor(Date.now() / 1000)
   const key = randomHex(16)
   const nonce = randomHex(16)
@@ -122,18 +118,11 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
     },
   }).promise
   let responseData: unknown = body?.data
-  log.info('[登录][QQ][QIMEI]原始响应结构', {
-    responseCode: body?.code,
-    responseMessage: body?.msg || body?.message || '',
-    bodyKeys: body && typeof body === 'object' ? Object.keys(body) : [],
-    dataType: typeof responseData,
-    dataLength: typeof responseData === 'string' ? responseData.length : 0,
-  })
   if (typeof responseData === 'string') {
     try {
       responseData = JSON.parse(responseData)
     } catch (error) {
-      log.error('[登录][QQ][QIMEI]响应 data JSON 解析失败', error)
+      log.error('[登录][QQ][QIMEI]响应 data JSON 解析失败', { rawData: responseData, body, error })
       throw new Error('QIMEI 响应格式错误')
     }
   }
@@ -142,19 +131,16 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
   const qimeiData = result as { q16?: string; q36?: string } | null
   const q16 = qimeiData?.q16 || ''
   const q36 = qimeiData?.q36 || '6c9d3cd110abca9b16311cee10001e717614'
-  log.info('[登录][QQ][QIMEI]解析后字段', {
-    dataKeys: data && typeof data === 'object' ? Object.keys(data) : [],
-    resultKeys: result && typeof result === 'object' ? Object.keys(result) : [],
-    q16Length: q16.length,
-    q36Length: q36.length,
-    usedQ36Fallback: !qimeiData?.q36,
-  })
   if (!q16) {
-    log.error('[登录][QQ][QIMEI]响应缺少 q16')
+    log.error('[登录][QQ][QIMEI]响应缺少 q16', {
+      responseCode: body?.code,
+      responseMessage: body?.msg || body?.message || '',
+      parsed: responseData,
+      body,
+    })
     throw new Error('QIMEI 返回字段不完整')
   }
   if (!qimeiData?.q36) log.warn('[登录][QQ][QIMEI]q36 为空，使用兼容默认值')
-  log.info('[登录][QQ][QIMEI]获取成功')
   return { q16, q36 }
 }
 
@@ -212,13 +198,6 @@ const qqCgi = async (
   comm: Record<string, unknown> = {},
   allowError = false
 ) => {
-  log.info('[登录][QQ][CGI]开始请求', {
-    module,
-    method,
-    param: JSON.stringify(param),
-    comm: JSON.stringify(comm),
-    hasQimei: Boolean(qimei.q16 && qimei.q36),
-  })
   const payload = {
     comm: { ...buildQQComm(device, qimei), ...comm },
     req_0: { module, method, param },
@@ -230,14 +209,6 @@ const qqCgi = async (
     body: payload,
   }).promise
   const result = body?.req_0
-  log.info('[登录][QQ][CGI]收到响应', {
-    module,
-    method,
-    outerCode: body?.code,
-    innerCode: result?.code,
-    response: JSON.stringify(result),
-    fullBody: JSON.stringify(body),
-  })
   if (!allowError && (body?.code !== 0 || result?.code)) {
     const code = result?.code ?? body?.code
     const data = result?.data as Record<string, unknown> | undefined
@@ -248,6 +219,16 @@ const qqCgi = async (
       (result?.msg as string) ||
       (result?.message as string) ||
       `QQ ${method} 失败(code=${code})`
+    // 失败时把「请求 + 响应」一次性打全，用户可直接从软件内「日志」页复制反馈
+    log.error('[登录][QQ][CGI]请求失败', {
+      module,
+      method,
+      param: JSON.stringify(param),
+      comm: JSON.stringify(payload.comm),
+      code,
+      response: JSON.stringify(body),
+      error: message,
+    })
     throw new Error(message)
   }
   return result
@@ -282,25 +263,29 @@ export const sendQQPhoneCode = async (
     msg?: string
     message?: string
   }
-  log.info('[登录][QQ][手机号]发送验证码响应解析', {
-    code,
-    hasSecurityURL: Boolean(data.securityURL),
-    data: JSON.stringify(data),
-  })
   // 需要安全验证（滑块）：code=20276，或响应体带 securityURL（robot defense 场景）
   if (code === 20276 || Boolean(data.securityURL)) {
+    log.warn('[登录][QQ][手机号]发送验证码被要求安全验证', { code, data: JSON.stringify(data) })
     return { event: 'captcha', securityUrl: data.securityURL || '' }
   }
-  if (code === 100001) return { event: 'frequency', securityUrl: '' }
+  if (code === 100001) {
+    log.warn('[登录][QQ][手机号]发送验证码频率受限', { code })
+    return { event: 'frequency', securityUrl: '' }
+  }
   if (code == null || code === 0) return { event: 'send', securityUrl: '' }
-  throw new Error(
+  const message =
     data.errMsg ||
-      data.msg ||
-      data.message ||
-      (result?.msg as string) ||
-      (result?.message as string) ||
-      'QQ验证码发送失败'
-  )
+    data.msg ||
+    data.message ||
+    (result?.msg as string) ||
+    (result?.message as string) ||
+    'QQ验证码发送失败'
+  log.error('[登录][QQ][手机号]发送验证码失败', {
+    code,
+    data: JSON.stringify(data),
+    error: message,
+  })
+  throw new Error(message)
 }
 export const loginQQPhone = async (
   device: QQDevice,
@@ -317,28 +302,14 @@ export const loginQQPhone = async (
     { tmeLoginMethod: 3, tmeLoginType: 0 }
   )
   const credential = data?.data || data
-  log.info('[登录][QQ][手机号]登录接口原始返回', {
-    req0: JSON.stringify(data),
-  })
-  log.info('[登录][QQ][手机号]凭证字段名列表', {
-    keys: Object.keys(credential || {}),
-  })
-  log.info('[登录][QQ][手机号]凭证完整内容', {
-    credential: JSON.stringify(credential),
-  })
-  log.info('[登录][QQ][手机号]凭证逐字段', {
-    musicid: credential?.musicid,
-    musickey: credential?.musickey,
-    loginType: credential?.loginType,
-    encryptUin: credential?.encryptUin,
-    encryptUinLen: String(credential?.encryptUin ?? '').length,
-    // 兜底打印其它可能的加密 uin 字段名，防止字段名不是 encryptUin 导致漏提
-    encrypt_uin: (credential as any)?.encrypt_uin,
-    EncryptUin: (credential as any)?.EncryptUin,
-    euin: (credential as any)?.euin,
-    strEncryptUin: (credential as any)?.strEncryptUin,
-  })
-  if (!credential?.musicid || !credential?.musickey) throw new Error('QQ 登录凭证字段不完整')
+  if (!credential?.musicid || !credential?.musickey) {
+    log.error('[登录][QQ][手机号]登录凭证不完整', {
+      response: JSON.stringify(data),
+      credential: JSON.stringify(credential),
+      keys: Object.keys(credential || {}),
+    })
+    throw new Error('QQ 登录凭证字段不完整')
+  }
   return {
     musicid: Number(credential.musicid),
     musickey: credential.musickey,

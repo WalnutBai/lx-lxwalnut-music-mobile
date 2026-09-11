@@ -1,9 +1,10 @@
 import { log } from '@/utils/log'
 
 export const txLog = {
-  // info 为调试级日志：不额外检查 isEnableLog，确保排查问题时必定输出
-  // （此前 txLog 只有 warn/error，调用 txLog.info 会抛 "txLog.info is not a function"，
-  //   导致 QQ 用户数据接口在打第一行日志时就崩溃、什么都拿不到）。
+  // info 保留给临时调试用（当前业务代码不调用：QQ 侧只保留失败日志，避免刷屏）。
+  // ⚠️ 必须保留这个方法：历史上它不存在，调用 txLog.info 会抛
+  // "txLog.info is not a function"，导致 QQ 用户数据接口在打第一行日志时就崩溃。
+  // 它不额外检查 isEnableLog，确保排查问题时必定输出。
   info(...msgs: any[]) {
     const msg = msgs
       .map((m) =>

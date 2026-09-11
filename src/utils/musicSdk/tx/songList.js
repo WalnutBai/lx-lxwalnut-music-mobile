@@ -7,6 +7,7 @@ import dailyRec from './dailyRec'
 import settingState from '@/store/setting/state'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
+import { log } from '@/utils/log'
 
 export default {
   _requestObj_tags: null,
@@ -291,7 +292,7 @@ export default {
     try {
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      console.error('Failed to fetch quality info:', error)
+      log.error('[QQ][songList] 获取音质信息失败，本次跳过音质字段', error)
     }
 
     const result = rawList
@@ -422,7 +423,7 @@ export default {
     try {
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      console.error('Failed to fetch quality info:', error)
+      log.error('[QQ][songList] 获取音质信息失败，本次跳过音质字段', error)
     }
 
     return rawList

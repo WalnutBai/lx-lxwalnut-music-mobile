@@ -92,30 +92,24 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
 
   useImperativeHandle(ref, () => ({
     show() {
-      log.info('[登录][QQ][网页]打开登录页面')
       setIsLoading(true)
       modalRef.current?.setVisible(true)
     },
   }))
   const handleClose = useCallback(() => {
-    log.info('[登录][QQ][网页]关闭登录页面')
     modalRef.current?.setVisible(false)
   }, [])
-  const handleNavigationStateChange = (navState: WebViewNavigation) => {
-    log.info('[登录][QQ][网页]页面导航', { url: navState.url })
+  const handleNavigationStateChange = (_navState: WebViewNavigation) => {
     setIsLoading(false)
   }
   const handleLoadStart = () => {
-    log.info('[登录][QQ][网页]页面开始加载')
     setIsLoading(true)
   }
   const handleLoadEnd = () => {
-    log.info('[登录][QQ][网页]页面加载完成')
     setIsLoading(false)
   }
 
   const handleGetCookie = async () => {
-    log.info('[登录][QQ][网页]开始读取 Cookie')
     if (!webViewRef.current) {
       log.warn('[登录][QQ][网页]读取 Cookie 失败', { reason: 'WebView ref为空' })
       return
@@ -125,13 +119,8 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
       const cookieString = Object.values(cookies)
         .map((c) => `${c.name}=${c.value}`)
         .join('; ')
-      log.info('[登录][QQ][网页]Cookie读取完成', {
-        cookieCount: Object.keys(cookies).length,
-        cookieLength: cookieString.length,
-        hasUin: cookieString.includes('uin=') || cookieString.includes('qqmusic_uin='),
-      })
       if (!cookieString || cookieString.length < 10) {
-        log.warn('[登录][QQ][网页]Cookie为空或过短')
+        log.warn('[登录][QQ][网页]Cookie为空或过短', { cookieCount: Object.keys(cookies).length })
         toast('未获取到Cookie，可能是Cookie已失效，请重新登录')
         return
       }
@@ -149,7 +138,6 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         return
       }
       global.app_event.emit('tx-cookie-set', cookieString)
-      log.info('[登录][QQ][网页]Cookie写入事件已发出', { cookieLength: cookieString.length })
       toast('Cookie获取成功！')
       handleClose()
     } catch (err) {
@@ -158,13 +146,11 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
     }
   }
   const handleLogout = async () => {
-    log.info('[登录][QQ][网页]开始退出登录')
     try {
       // ⚠️ 原来是 CookieManager.clearAll()，在 Android 上会清空**所有域名**的 cookie，
       // 把网易 / 小米 / 酷狗的会话一起干掉。这里只清 QQ 自己的域名。
       await clearCookiesByDomains(QQ_COOKIE_DOMAINS)
       global.app_event.emit('tx-cookie-set', '')
-      log.info('[登录][QQ][网页]退出登录成功')
       toast('已退出登录')
       if (webViewRef.current) webViewRef.current.reload()
     } catch (err) {

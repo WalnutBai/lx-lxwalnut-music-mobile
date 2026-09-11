@@ -1,4 +1,5 @@
 import getTxMusicInfo from './musicInfo'
+import { log } from '@/utils/log'
 import { updateListMusics } from '@/core/list'
 import playerState from '@/store/player/state'
 import { allMusicList } from '@/utils/listManage'
@@ -76,15 +77,11 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
       if (list.some(item => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
     }
     if (listIdsToUpdate.length) {
-      if (!silent) console.log('[TX详情] 回写本地列表:', listIdsToUpdate)
       void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })))
-    } else if (!silent) {
-      console.log('[TX详情] 本地列表未找到该歌曲，仅更新播放对象')
     }
 
     // 同步当前播放对象
     if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
-      if (!silent) console.log('[TX详情] 更新当前播放对象音质信息')
       playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta
     }
 
@@ -92,13 +89,12 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
     return updatedMusicInfo
   } catch (error) {
     if (++retryNum > 2) {
-      console.error(`[TX详情] 获取 ${currentMusicInfo.name} 音质详情失败:`, error)
+      log.error('[QQ][detail] 获取音质详情失败', { name: currentMusicInfo.name, error })
       fetchingDetails.delete(fetchKey)
       return { ...currentMusicInfo, meta: { ...currentMusicInfo.meta, _full: false } }
     }
 
     const delay = 200
-    if (!silent) console.log(`[TX详情] 重试获取 ${currentMusicInfo.name} 音质详情 (第 ${retryNum} 次)`)
     await new Promise(resolve => setTimeout(resolve, delay))
 
     return fetchAndApplyTxDetailedQuality(currentMusicInfo, retryNum, silent)

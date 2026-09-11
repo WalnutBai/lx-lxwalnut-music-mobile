@@ -29,11 +29,11 @@ export default {
       throw new Error(`网易账号接口请求失败（HTTP ${statusCode}），请稍后重试`)
     }
     // 网易的约定：未登录或凭证失效时返回 code 200 但没有 account。
-    if (!body.account) {
+    if (!body?.account) {
       throw new Error('登录已过期或Cookie无效')
     }
-    if (body.code !== 200) {
-      throw new Error(`网易账号接口返回异常（code=${body.code}），请稍后重试`)
+    if (body?.code !== 200) {
+      throw new Error(`网易账号接口返回异常（code=${body?.code}），请稍后重试`)
     }
     const info = extractAccountInfo(body)
     return {
@@ -75,12 +75,12 @@ export default {
       const { body, statusCode } = await request.promise
 
       // 网易的约定：HTTP/code 都正常但没有 account，就是凭证失效（不再重试）。
-      if (statusCode === 200 && body.code === 200 && !body.account) {
+      if (statusCode === 200 && body?.code === 200 && !body?.account) {
         authFailed = true
         toast('登录已过期或Cookie无效', 'long')
         throw new Error('登录已过期或Cookie无效')
       }
-      if (statusCode !== 200 || body.code !== 200) {
+      if (statusCode !== 200 || body?.code !== 200) {
         throw new Error(`网易账号接口返回异常（HTTP ${statusCode} / code=${body?.code}）`)
       }
 

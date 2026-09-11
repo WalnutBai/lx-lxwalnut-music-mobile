@@ -39,27 +39,25 @@ const signedCgi = async (module, method, param, extraComm = {}) => {
     comm: { ...buildQQComm(device, qimei, credential || undefined), ...extraComm },
     req_0: { module, method, param },
   }
-  txLog.info('=== [QQ][dailyRec]App版签名请求 ===', {
-    module,
-    method,
-    comm: JSON.stringify(payload.comm),
-    param: JSON.stringify(param),
-    hasCredential: Boolean(credential),
-  })
   const sign = await zzcSign(JSON.stringify(payload))
   const { body, statusCode } = await httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
     method: 'post',
     params: { sign, _: String(Date.now()) },
     body: payload,
   }).promise
-  txLog.info('=== [QQ][dailyRec]App版签名请求响应 ===', {
-    module,
-    method,
-    statusCode,
-    outerCode: body?.code,
-    innerCode: body?.req_0?.code,
-    response: JSON.stringify(body),
-  })
+  // 只在失败时输出，且把「请求 + 响应」一次打全 —— 用户可从软件内「日志」页直接复制反馈。
+  if (statusCode !== 200 || (body?.code !== undefined && body.code !== 0) || body?.req_0?.code) {
+    txLog.error('=== [QQ][dailyRec]签名请求失败 ===', {
+      module,
+      method,
+      statusCode,
+      outerCode: body?.code,
+      innerCode: body?.req_0?.code,
+      param: JSON.stringify(param),
+      comm: JSON.stringify(payload.comm),
+      response: JSON.stringify(body),
+    })
+  }
   return { body, statusCode }
 }
 
@@ -131,7 +129,7 @@ const transformSong = (item, index) => {
       },
     }
   } catch (error) {
-    console.error(`[TX DailyRec] transformSong[${index}] failed:`, error.message)
+    txLog.error(`[QQ][dailyRec]transformSong[${index}] 解析失败`, error?.message || error)
     return null
   }
 }
@@ -307,7 +305,6 @@ export default {
     // musickey 体系（手机号登录）没有 skey，抓 Mac 首页（依赖 skey）拿不到「今日私享」，
     // 回退到 App 版「猜你喜欢」（get_radio_track，每日推荐本质即个性化推荐）。
     if (isMusickeyOnly(cookie)) {
-      txLog.info('=== [QQ][dailyRec]getDailyRecommend 走 musickey 体系，回退到猜你喜欢 ===')
       return this.getGuessRecommend(retryNum)
     }
 

@@ -48,10 +48,18 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
     ref,
     () => ({
       show: () => {
-        log.info('[登录][QQ][手机号]打开登录界面')
+        // 与酷狗登录弹窗一致：重新打开时把 UI 状态全部复位。
+        // 尤其是 cooldown —— 关闭弹窗只清了定时器，若不复位，「获取验证码」会永远停在倒计时不可点。
+        if (timer.current) {
+          clearInterval(timer.current)
+          timer.current = null
+        }
         setPhone('')
         setCode('')
         setVerifyUrl('')
+        setSending(false)
+        setLogging(false)
+        setCooldown(0)
         modalRef.current?.setVisible(true)
       },
     }),
@@ -70,10 +78,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   const prepare = useCallback(async () => {
     try {
       device.current ??= createQQDevice()
-      log.info('[登录][QQ][手机号]设备参数准备完成', {
-        model: device.current.model,
-        sdk: device.current.sdk,
-      })
       if (!qimei.current) {
         try {
           qimei.current = await getQQQimei(device.current)
@@ -82,10 +86,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
           qimei.current = await getQQQimei(device.current)
         }
       }
-      log.info('[登录][QQ][手机号]QIMEI 准备完成', {
-        hasQ16: Boolean(qimei.current.q16),
-        hasQ36: Boolean(qimei.current.q36),
-      })
       return { device: device.current, qimei: qimei.current }
     } catch (error) {
       log.error('[登录][QQ][手机号]设备/QIMEI准备失败', error)
@@ -94,7 +94,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   }, [])
 
   const sendCode = useCallback(async () => {
-    log.info('[登录][QQ][手机号]开始发送验证码', { phone })
     if (!/^\d{5,20}$/.test(phone)) {
       log.warn('[登录][QQ][手机号]验证码发送前校验失败', { reason: '手机号格式错误' })
       return toast('请输入正确手机号')
@@ -105,17 +104,14 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       const auth = await prepare()
       const result = await sendQQPhoneCode(auth.device, auth.qimei, phone)
       if (result.event === 'captcha') {
-        log.info('[登录][QQ][手机号]需要安全验证，内嵌 WebView 打开验证页', { securityUrl: result.securityUrl })
         if (result.securityUrl) setVerifyUrl(result.securityUrl)
         else toast('需要安全验证，但未返回验证页地址', 'long')
         return
       }
       if (result.event === 'frequency') {
-        log.warn('[登录][QQ][手机号]操作过于频繁')
         toast('操作过于频繁，请稍后再试', 'long')
         return
       }
-      log.info('[登录][QQ][手机号]验证码发送成功')
       toast('QQ验证码已发送')
       setCooldown(60)
       timer.current = setInterval(
@@ -140,13 +136,11 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   sendRef.current = sendCode
 
   const handleVerifyDone = useCallback(() => {
-    log.info('[登录][QQ][手机号]滑块验证完成，关闭验证页并重新发送验证码')
     setVerifyUrl('')
     setTimeout(() => sendRef.current?.(), 500)
   }, [])
 
   const login = useCallback(async () => {
-    log.info('[登录][QQ][手机号]开始登录', { phone, codeLength: code.length })
     if (!phone || !code) {
       log.warn('[登录][QQ][手机号]登录前校验失败', { reason: '手机号或验证码为空' })
       return toast('请输入手机号和验证码')
@@ -155,21 +149,8 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
     try {
       const auth = await prepare()
       const credential = await loginQQPhone(auth.device, auth.qimei, phone, code)
-      log.info('[登录][QQ][手机号]Credential获取成功', {
-        musicid: credential.musicid,
-        hasMusickey: Boolean(credential.musickey),
-        loginType: credential.loginType,
-        hasEncryptUin: Boolean(credential.encryptUin),
-        encryptUin: credential.encryptUin,
-        encryptUinLen: String(credential.encryptUin ?? '').length,
-      })
       const cookie = qqCredentialToCookie(credential)
-      log.info('[登录][QQ][手机号]生成的完整 Cookie', {
-        cookie,
-        cookieLength: cookie.length,
-      })
       global.app_event.emit('tx-cookie-set', cookie)
-      log.info('[登录][QQ][手机号]Cookie写入事件已发出', { cookieLength: cookie.length })
       toast('QQ音乐登录成功')
       handleClose()
     } catch (error) {
@@ -273,9 +254,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
                   // 验证页完成滑块后可能触发 scheme 跳转（如 qqmusic://）拉起 QQ 音乐 App，
                   // 这里只放行 http/https，拦截一切 scheme 跳转。
                   const url = request.url || ''
-                  if (url.startsWith('http://') || url.startsWith('https://')) return true
-                  log.info('[登录][QQ][手机号]拦截验证页 scheme 跳转', { url })
-                  return false
+                  return url.startsWith('http://') || url.startsWith('https://')
                 }}
               />
               <TouchableOpacity style={styles.verifyDoneBtn} onPress={handleVerifyDone} activeOpacity={0.8}>

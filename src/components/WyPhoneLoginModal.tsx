@@ -47,8 +47,17 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     () => ({
       show: () => {
         log.info('[登录][网易][手机号]打开登录界面')
+        // 与酷狗登录弹窗一致：重新打开时把 UI 状态全部复位。
+        // 尤其是 cooldown —— 关闭弹窗只清了定时器，若不复位，「获取验证码」会永远停在倒计时不可点。
+        if (timer.current) {
+          clearInterval(timer.current)
+          timer.current = null
+        }
         setPhone('')
         setCaptcha('')
+        setSending(false)
+        setLogging(false)
+        setCooldown(0)
         modalRef.current?.setVisible(true)
       },
     }),
@@ -87,7 +96,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         form: formData,
       }).promise
       log.info('[登录][网易][手机号]验证码接口返回', { response: JSON.stringify(body) })
-      if (body.code !== 200) throw new Error(body.msg || body.message || '验证码发送失败')
+      if (body?.code !== 200) throw new Error(body?.msg || body?.message || '验证码发送失败')
       log.info('[登录][网易][手机号]验证码发送成功')
       toast('验证码已发送')
       setCooldown(60)
@@ -153,8 +162,8 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         setCookie,
         response: JSON.stringify(body),
       })
-      if (body.code !== 200 || !cookie) {
-        throw new Error((body.msg as string) || (body.message as string) || '登录失败，未获取到 Cookie')
+      if (body?.code !== 200 || !cookie) {
+        throw new Error((body?.msg as string) || (body?.message as string) || '登录失败，未获取到 Cookie')
       }
       // 校验 cookie 有效性（复用网页登录的 getUid 校验，防止拿到无效凭证）
       let uid: unknown
