@@ -13,7 +13,7 @@ import getMusicInfo from './musicInfo'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import { extractAccountInfo } from '@/utils/accountInfo'
-import { buildQQComm, createQQDevice, getQQQimei, parseQQCookieCredential } from './login'
+import { buildQQComm, createQQDevice, getQQQimei, parseQQCookieCredential, refreshQQCredential } from './login'
 
 const TX_API_HOST = 'c.y.qq.com'
 const getCookieValue = (cookie: string, name: string) =>
@@ -113,6 +113,8 @@ export default {
     const hasSkey = Boolean(getCookieValue(cookie, 'p_skey') || getCookieValue(cookie, 'skey'))
     // 手机号登录：凭证是 musickey（musicu.fcg 体系），没有 skey，走新接口校验
     if (musickey && !hasSkey) {
+      // 票据自动续期（24h 节流，内部处理跳过逻辑）：启动账号校验成功后顺带续期
+      void refreshQQCredential(cookie)
       return this.getUserInfoByMusickey(cookie, uin, musickey)
     }
     const skey =

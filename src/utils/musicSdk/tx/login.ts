@@ -15,6 +15,8 @@ export interface QQCredential {
   musickey: string
   loginType?: number
   encryptUin?: string
+  // 票据续期用的刷新钥匙：手机号登录返回，必须持久化，否则 CK 过期/被轮换后无法自救
+  refreshKey?: string
 }
 export interface QQDevice {
   androidId: string
@@ -317,6 +319,8 @@ export const loginQQPhone = async (
     // encryptUin 是收藏歌曲/收藏歌单/主页等接口必需的加密 uin（musicu.fcg 体系的 enc_host_uin/uin 参数），
     // 手机号登录的 Cookie 里没有 euin 字段，必须从这里单独提取并持久化。
     encryptUin: String(credential.encryptUin || ''),
+    // refresh_key 是票据续期（Login + loginMode=2）必需的刷新钥匙，不持久化就无法自救
+    refreshKey: String(credential.refresh_key || ''),
   }
 }
 export const qqCredentialToCookie = (credential: QQCredential) => {
@@ -328,6 +332,7 @@ export const qqCredentialToCookie = (credential: QQCredential) => {
     `login_type=${credential.loginType || 0}`,
   ]
   if (credential.encryptUin) parts.push(`euin=${credential.encryptUin}`)
+  if (credential.refreshKey) parts.push(`refresh_key=${credential.refreshKey}`)
   return parts.join('; ')
 }
 
@@ -348,5 +353,96 @@ export const parseQQCookieCredential = (cookie: string): QQCredential | null => 
     musickey,
     loginType: Number(getVal('login_type') || 0),
     encryptUin: getVal('euin'),
+    refreshKey: getVal('refresh_key'),
+  }
+}
+
+// ================= 票据自动续期（参考 API/QQMusicApi-new login.refresh_credential） =================
+// musickey 体系（loginType=2）：Login 接口 + loginMode=2 + refresh_key → 服务端签发全新 musickey（轮换式）。
+// 频率保守取 24h：QQ musickey 本身长期有效，且 Login 是风控敏感接口，高频调用反而容易触发限制。
+// 仅 musickey 体系可续期（需要 refresh_key）；网页 skey 体系无续期通道，跳过。
+
+const QQ_REFRESH_INTERVAL = 24 * 60 * 60 * 1000
+let lastQQRefreshAt = 0
+let qqRefreshTimer: ReturnType<typeof setInterval> | null = null
+let lastQQRefreshCookie = ''
+
+export interface QQRefreshResult {
+  success: boolean
+  rotated?: boolean
+  skipped?: boolean
+  reason?: string
+}
+
+export const refreshQQCredential = async (cookie: string): Promise<QQRefreshResult> => {
+  if (!cookie) return { success: false, reason: 'no cookie' }
+  const credential = parseQQCookieCredential(cookie)
+  // 没有 musickey（skey 体系）或没有 refresh_key（存量 CK / 网页登录）都无法续期，静默跳过
+  if (!credential) return { success: false, skipped: true, reason: 'not musickey credential' }
+  if (!credential.refreshKey) {
+    return { success: false, skipped: true, reason: 'no refresh_key (need re-login to gain renewal ability)' }
+  }
+  if (Date.now() - lastQQRefreshAt < QQ_REFRESH_INTERVAL) {
+    return { success: true, skipped: true }
+  }
+  try {
+    const { device, qimei } = await getQQAuthContext()
+    const param = {
+      openid: '',
+      access_token: '',
+      refresh_token: '',
+      expired_in: '',
+      str_musicid: String(credential.musicid),
+      musicid: credential.musicid,
+      musickey: credential.musickey,
+      refresh_key: credential.refreshKey,
+      loginMode: 2,
+    }
+    const result = await qqCgi(
+      device,
+      qimei,
+      'music.login.LoginServer',
+      'Login',
+      param,
+      { tmeLoginType: credential.loginType || 2 },
+      true
+    )
+    const code = result?.code
+    const data = (result?.data || {}) as Record<string, unknown>
+    log.info('[登录][QQ]票据续期', { code, response: JSON.stringify(result) })
+    if (code !== 0 || !data?.musickey) {
+      log.error('[登录][QQ]票据续期失败', {
+        code,
+        response: JSON.stringify(result),
+        hasRefreshKey: Boolean(credential.refreshKey),
+      })
+      return { success: false }
+    }
+    lastQQRefreshAt = Date.now()
+    // App 存活期间保持定时续期（不依赖重启触发）
+    if (!qqRefreshTimer) {
+      qqRefreshTimer = setInterval(() => {
+        if (lastQQRefreshCookie) void refreshQQCredential(lastQQRefreshCookie)
+      }, QQ_REFRESH_INTERVAL)
+    }
+    // 续期会轮换 musickey（可能同时更新 refresh_key / encryptUin）：重组 Cookie 并走统一持久化事件
+    const newCredential: QQCredential = {
+      musicid: Number(data.musicid || credential.musicid),
+      musickey: String(data.musickey),
+      loginType: Number(data.loginType || credential.loginType || 2),
+      encryptUin: String(data.encryptUin || credential.encryptUin || ''),
+      refreshKey: String(data.refresh_key || credential.refreshKey || ''),
+    }
+    const newCookie = qqCredentialToCookie(newCredential)
+    const rotated = newCookie !== cookie
+    if (rotated) {
+      log.warn('[登录][QQ]票据已轮换，更新本地 CK', { cookieLength: newCookie.length })
+      lastQQRefreshCookie = newCookie
+      global.app_event.emit('tx-cookie-set', newCookie)
+    }
+    return { success: true, rotated }
+  } catch (error) {
+    log.error('[登录][QQ]票据续期异常', error instanceof Error ? error.message : String(error))
+    return { success: false }
   }
 }
