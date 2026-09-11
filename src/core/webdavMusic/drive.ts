@@ -59,6 +59,7 @@ export const saveWebDAVFilterPath = async (filterPath: string | null) => {
 
 export const saveWebDAVConfig = async (config: LX.WebDAV.Config) => {
   await saveData(CONFIG_KEY, config)
+  global.app_event.webdavSyncChanged('webAccounts')
 }
 
 export const listWebDAVFolders = async (folder?: LX.WebDAV.DriveFolder | null) => {

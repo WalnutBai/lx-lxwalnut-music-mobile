@@ -40,10 +40,7 @@ export default memo(({ section = 'daily' }: { section?: TXDailyRecSection }) => 
     section === 'songlist' ? (
       <RecPlaylists onOpenDetail={setSelectedPlaylist} />
     ) : (
-      <RecSongs
-        type={section}
-        onOpenDetail={section === 'home' ? setSelectedPlaylist : undefined}
-      />
+      <RecSongs type={section} />
     )
 
   return (

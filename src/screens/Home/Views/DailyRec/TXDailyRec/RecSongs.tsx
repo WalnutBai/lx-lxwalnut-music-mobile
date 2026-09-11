@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { View, FlatList, RefreshControl } from 'react-native'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
+import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
 import txApi from '@/utils/musicSdk/tx'
 import { toNewMusicInfo } from '@/utils'
@@ -10,6 +11,8 @@ import { LIST_IDS } from '@/config/constant'
 import { setTempList, setActiveList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { clearPlayedList } from '@/core/player/playedList'
+import { type ListInfoItem } from '@/store/songlist/state'
+import PlaylistListItem from '../../MyPlaylist/ListItem'
 
 type RecType = 'daily' | 'guess' | 'home' | 'radar' | 'newsong'
 
@@ -29,9 +32,43 @@ const normalizeSongs = (songs: LX.Music.MusicInfoOnline[]): LX.Music.MusicInfoOn
     .map((song) => (song.meta?.picUrl ? song : toNewMusicInfo(song)))
     .filter((song): song is LX.Music.MusicInfoOnline => Boolean(song) && song.source !== 'local')
 
-export default memo(({ type }: Props) => {
+export default memo(({ type, onOpenDetail }: Props) => {
   const listRef = useRef<OnlineListType>(null)
   const playerMusicInfo = usePlayerMusicInfo()
+  const [playlists, setPlaylists] = useState<
+    { id: string; name: string; cover: string; playCount: number }[]
+  >([])
+  const [loading, setLoading] = useState(false)
+  const theme = useTheme()
+
+  const loadPlaylists = useCallback(
+    async (refresh = false) => {
+      if (type !== 'home') return
+      if (!refresh && playlists.length > 0) return
+      setLoading(true)
+      try {
+        const result = await txApi.dailyRec.getHomeFeed()
+        const list = (result?.list ?? []).filter((item: any) => {
+          const name = String(item.name || '').trim()
+          return !/^(猜你喜欢|猜您喜欢|每日\s*30\s*首|百万收藏|新歌推荐)/.test(name)
+        })
+        setPlaylists(
+          list.map((item: any) => ({
+            id: String(item.id),
+            name: item.name,
+            cover: item.cover,
+            playCount: item.playCount,
+          }))
+        )
+      } catch {
+        toast('加载失败', 'long')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [type, playlists.length]
+  )
+
   const fetchSongs = useCallback(async () => {
     try {
       let result: { list: LX.Music.MusicInfoOnline[] } | null = null
@@ -43,12 +80,6 @@ export default memo(({ type }: Props) => {
         }
         case 'guess': {
           const response = await txApi.dailyRec.getGuessRecommend()
-          result = { list: response?.list ?? [] }
-          break
-        }
-        case 'home': {
-          // 主页推荐：App 首页推荐流的个性化歌曲（musickey 下该流没有歌单卡）
-          const response = await txApi.dailyRec.getHomeRecommendSongs()
           result = { list: response?.list ?? [] }
           break
         }
@@ -75,14 +106,20 @@ export default memo(({ type }: Props) => {
   }, [type])
 
   useEffect(() => {
-    listRef.current?.setStatus('refreshing')
-    void fetchSongs()
-  }, [type, fetchSongs])
+    if (type === 'home') void loadPlaylists()
+    else {
+      listRef.current?.setStatus('refreshing')
+      void fetchSongs()
+    }
+  }, [type, loadPlaylists, fetchSongs])
 
   const handleRefresh = useCallback(() => {
-    listRef.current?.setStatus('refreshing')
-    void fetchSongs()
-  }, [fetchSongs])
+    if (type === 'home') void loadPlaylists(true)
+    else {
+      listRef.current?.setStatus('refreshing')
+      void fetchSongs()
+    }
+  }, [type, loadPlaylists, fetchSongs])
 
   const handlePlayList = useCallback(
     (index: number) => {
@@ -104,6 +141,43 @@ export default memo(({ type }: Props) => {
     },
     []
   )
+
+  const handlePlaylistPress = useCallback(
+    (info: ListInfoItem) => {
+      onOpenDetail?.(info)
+    },
+    [onOpenDetail]
+  )
+
+  if (type === 'home') {
+    return (
+      <FlatList
+        data={playlists}
+        renderItem={({ item }) => (
+          <PlaylistListItem
+            item={{
+              id: item.id,
+              name: item.name,
+              coverImgUrl: item.cover,
+              trackCount: 0,
+              creator: { nickname: '推荐' },
+              playCount: item.playCount,
+              source: 'tx',
+            }}
+            onPress={handlePlaylistPress}
+          />
+        )}
+        keyExtractor={(item) => item.id}
+        refreshControl={
+          <RefreshControl
+            colors={[theme['c-primary']]}
+            refreshing={loading}
+            onRefresh={handleRefresh}
+          />
+        }
+      />
+    )
+  }
 
   return (
     <View style={{ flex: 1 }}>

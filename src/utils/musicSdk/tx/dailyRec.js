@@ -256,37 +256,31 @@ export default {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
     try {
-      const cookie = settingState.setting['common.tx_cookie']
-      const param = {
-        direction,
-        page,
-        s_num: sNum,
-        v_cache: vCache,
+      const payload = {
+        comm: buildComm(),
+        req_0: {
+          module: 'music.recommend.RecommendFeed',
+          method: 'get_recommend_feed',
+          param: {
+            direction,
+            page,
+            s_num: sNum,
+            v_cache: vCache,
+          },
+        },
       }
 
-      let body
-      let statusCode
-      if (isMusickeyOnly(cookie)) {
-        // musickey 体系：网页版 wk_v15 依赖 skey，改走 App 版 POST + 签名。
-        ;({ body, statusCode } = await signedCgi('music.recommend.RecommendFeed', 'get_recommend_feed', param))
-      } else {
-        const payload = {
-          comm: buildComm(),
-          req_0: {
-            module: 'music.recommend.RecommendFeed',
-            method: 'get_recommend_feed',
-            param,
-          },
-        }
-        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-        ;({ body, statusCode } = await httpFetch(url, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Referer': 'https://y.qq.com/',
-            'Cookie': cookie || '',
-          },
-        }).promise)
-      }
+      const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+
+      const cookie = settingState.setting['common.tx_cookie']
+      
+      const { body, statusCode } = await httpFetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Referer': 'https://y.qq.com/',
+          'Cookie': cookie || '',
+        },
+      }).promise
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
@@ -308,52 +302,32 @@ export default {
       
       const vShelf = data.v_shelf || []
       const playlists = []
-
-      // App 版 feed 的卡片大多是功能入口（猜你喜欢/每日30首/雷达/百万收藏/歌手漫游等），
-      // 不是真正的推荐歌单——按名称排除，剩下的才是可用歌单卡
-      const FUNCTIONAL_CARD_TITLES =
-        /^(猜你喜欢|猜您喜欢|每日\s*30\s*首|百万收藏|新歌推荐|歌手漫游|私人漫游|雷达模式|私人雷达)/
-
+      
       vShelf.forEach((shelf) => {
         const vNiche = shelf.v_niche || []
         vNiche.forEach((niche) => {
           const vCard = niche.v_card || []
           vCard.forEach((card) => {
-            if (card.type !== 500) return
-            const name = String(card.title || '').trim()
-            if (!name || FUNCTIONAL_CARD_TITLES.test(name)) return
-            playlists.push({
-              id: String(card.id),
-              name,
-              cover: card.cover || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
-              playCount: card.cnt || 0,
-              source: 'tx',
-              cardType: card.type,
-            })
+            if (card.type === 500 || card.type === 700) {
+              playlists.push({
+                id: String(card.id),
+                name: card.title,
+                cover: card.cover || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
+                playCount: card.cnt || 0,
+                source: 'tx',
+                cardType: card.type,
+              })
+            }
           })
         })
       })
-
-      // musickey 的 App 版 feed 基本没有真实歌单卡（全是功能入口+歌曲卡），
-      // 排除功能卡后为空 → 回退到「推荐歌单」流（PlaylistSquare，不依赖 skey，
-      // 实测 musickey 可用），保证「主页推荐」tab 有十多个歌单
-      if (!playlists.length) {
-        const rec = await this.getRecommendSonglist(page, 25)
-        const list = (rec?.songlists ?? []).map((s) => ({
-          id: String(s.id),
-          name: s.title,
-          cover: s.picurl || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
-          playCount: s.listennum || 0,
-          source: 'tx',
-        }))
-        if (list.length) return { list, source: 'tx' }
-      }
-
+      
       return { list: playlists, source: 'tx' }
     } catch (error) {
       return this.getHomeFeed(page, direction, sNum, vCache, retryNum + 1)
     }
   },
+
 
   async getGuessRecommend(retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))

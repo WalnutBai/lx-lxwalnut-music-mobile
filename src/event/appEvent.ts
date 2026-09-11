@@ -172,6 +172,20 @@ export class AppEvent extends Event {
     this.emit('playStatsUpdated')
   }
 
+  webdavSyncChanged(
+    domain:
+      | 'lists'
+      | 'playStats'
+      | 'downloadTasks'
+      | 'settings'
+      | 'themes'
+      | 'images'
+      | 'cookies'
+      | 'webAccounts'
+  ) {
+    this.emit('webdavSyncChanged', domain)
+  }
+
   changeMenuVisible(visible: boolean) {
     this.emit('changeMenuVisible', visible)
   }

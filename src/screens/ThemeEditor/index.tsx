@@ -16,12 +16,7 @@ import { createThemeColors } from '@/theme/themes/utils'
 import defaultThemes from '@/theme/themes/themes'
 import { applyTheme } from '@/core/theme'
 import themeState from '@/store/theme/state'
-import {
-  privateStorageDirectoryPath,
-  mkdir,
-  copyFile,
-  unlink,
-} from '@/utils/fs'
+import { privateStorageDirectoryPath, mkdir, copyFile, unlink } from '@/utils/fs'
 import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import SwipeBackView from '@/components/common/SwipeBackView'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
@@ -79,7 +74,9 @@ const rgbToHex = (color: string): string => {
   const b = parseInt(match[3]).toString(16).padStart(2, '0')
   const aMatch = color.match(/rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/)
   if (aMatch) {
-    const a = Math.round(parseFloat(aMatch[1]) * 255).toString(16).padStart(2, '0')
+    const a = Math.round(parseFloat(aMatch[1]) * 255)
+      .toString(16)
+      .padStart(2, '0')
     return `#${r}${g}${b}${a}`
   }
   return `#${r}${g}${b}`
@@ -90,9 +87,12 @@ const getDefaultColor = (itemKey: string): string => {
   const green = defaultThemes[0] as unknown as LX.Theme
   if (itemKey === 'primary') return rgbToHex(green.config.themeColors['c-primary'])
   if (itemKey === 'font') return rgbToHex(green.config.themeColors['c-1000'])
-  if (itemKey === 'appBg') return rgbToHex(resolveColor(green.config.extInfo['c-app-background'], green))
-  if (itemKey === 'mainBg') return rgbToHex(resolveColor(green.config.extInfo['c-main-background'], green))
-  if (itemKey === 'badgePrimary') return rgbToHex(resolveColor(green.config.extInfo['c-badge-primary'], green))
+  if (itemKey === 'appBg')
+    return rgbToHex(resolveColor(green.config.extInfo['c-app-background'], green))
+  if (itemKey === 'mainBg')
+    return rgbToHex(resolveColor(green.config.extInfo['c-main-background'], green))
+  if (itemKey === 'badgePrimary')
+    return rgbToHex(resolveColor(green.config.extInfo['c-badge-primary'], green))
   if (itemKey === 'badgeSecondary') return rgbToHex(green.config.extInfo['c-badge-secondary'])
   return '#ffffff'
 }
@@ -227,23 +227,33 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     light: { portrait: '', landscape: '' },
     dark: { portrait: '', landscape: '' },
   })
-  useEffect(() => { editingThemeRef.current = editingTheme }, [editingTheme])
-  useEffect(() => { tempPathsRef.current = tempPaths }, [tempPaths])
+  useEffect(() => {
+    editingThemeRef.current = editingTheme
+  }, [editingTheme])
+  useEffect(() => {
+    tempPathsRef.current = tempPaths
+  }, [tempPaths])
   // 长按删除时标记，避免松手后 onPress 误触发文件选择器
   const longPressedRef = useRef(false)
 
   // 获取当前编辑模式的配置
-  const getActiveConfig = useCallback((theme: LX.Theme): LX.Theme['config'] => {
-    return editMode === 'light' ? theme.config : (theme.darkConfig || theme.config)
-  }, [editMode])
+  const getActiveConfig = useCallback(
+    (theme: LX.Theme): LX.Theme['config'] => {
+      return editMode === 'light' ? theme.config : theme.darkConfig || theme.config
+    },
+    [editMode]
+  )
 
   // 构造一个使用当前模式 config 的临时 theme，供 resolveColor 解析 var() 颜色
-  const activeThemeForColor = useCallback((theme: LX.Theme): LX.Theme => {
-    if (editMode === 'dark' && theme.darkConfig) {
-      return { ...theme, config: theme.darkConfig, isDark: true }
-    }
-    return theme
-  }, [editMode])
+  const activeThemeForColor = useCallback(
+    (theme: LX.Theme): LX.Theme => {
+      if (editMode === 'dark' && theme.darkConfig) {
+        return { ...theme, config: theme.darkConfig, isDark: true }
+      }
+      return theme
+    },
+    [editMode]
+  )
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.THEME_EDITOR, componentId)
@@ -297,7 +307,8 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
+        const target =
+          editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
         target.themeColors = createThemeColors(color, fontColor, dark)
         return newTheme
       })
@@ -319,13 +330,19 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         currentColor = rgbToHex(activeConfig.themeColors['c-1000'])
         title = t('theme_edit_modal__font')
       } else if (itemKey === 'appBg') {
-        currentColor = rgbToHex(resolveColor(activeConfig.extInfo['c-app-background'], activeThemeForColor(editingTheme)))
+        currentColor = rgbToHex(
+          resolveColor(activeConfig.extInfo['c-app-background'], activeThemeForColor(editingTheme))
+        )
         title = t('theme_edit_modal__app_bg')
       } else if (itemKey === 'mainBg') {
-        currentColor = rgbToHex(resolveColor(activeConfig.extInfo['c-main-background'], activeThemeForColor(editingTheme)))
+        currentColor = rgbToHex(
+          resolveColor(activeConfig.extInfo['c-main-background'], activeThemeForColor(editingTheme))
+        )
         title = t('theme_edit_modal__main_bg')
       } else if (itemKey === 'badgePrimary') {
-        currentColor = rgbToHex(resolveColor(activeConfig.extInfo['c-badge-primary'], activeThemeForColor(editingTheme)))
+        currentColor = rgbToHex(
+          resolveColor(activeConfig.extInfo['c-badge-primary'], activeThemeForColor(editingTheme))
+        )
         title = t('theme_edit_modal__badge_primary')
       } else if (itemKey === 'badgeSecondary') {
         currentColor = rgbToHex(activeConfig.extInfo['c-badge-secondary'])
@@ -338,7 +355,8 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
+        const target =
+          editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
 
         if (itemKey === 'primary') {
           target.themeColors = createThemeColors(
@@ -381,8 +399,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         return rgbToHex(resolveColor(activeConfig.extInfo['c-main-background'], colorTheme))
       if (itemKey === 'badgePrimary')
         return rgbToHex(resolveColor(activeConfig.extInfo['c-badge-primary'], colorTheme))
-      if (itemKey === 'badgeSecondary')
-        return rgbToHex(activeConfig.extInfo['c-badge-secondary'])
+      if (itemKey === 'badgeSecondary') return rgbToHex(activeConfig.extInfo['c-badge-secondary'])
       return '#ffffff'
     },
     [editingTheme, getActiveConfig, activeThemeForColor]
@@ -407,93 +424,114 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
 
   // 加载预设模板作为编辑主题的基础
   // 用户可以查看所有预设主题的默认参数，但预设本身不可修改
-  const handleLoadTemplate = useCallback((templateId: string) => {
-    const source = (defaultThemes as unknown as LX.Theme[]).find((t) => t.id === templateId)
-    if (!source) return
+  const handleLoadTemplate = useCallback(
+    (templateId: string) => {
+      const source = (defaultThemes as unknown as LX.Theme[]).find((t) => t.id === templateId)
+      if (!source) return
 
-    const current = editingThemeRef.current
-    setEditingTheme((prev) => {
-      if (!prev) return prev
-      const newTheme = copyTheme(prev)
-      newTheme.id = current?.id || 'user_theme_' + Date.now()
-      newTheme.name = current?.name || ''
-      newTheme.isCustom = true
+      const current = editingThemeRef.current
+      setEditingTheme((prev) => {
+        if (!prev) return prev
+        const newTheme = copyTheme(prev)
+        newTheme.id = current?.id || 'user_theme_' + Date.now()
+        newTheme.name = current?.name || ''
+        newTheme.isCustom = true
 
-      // 只替换6个颜色数值，保留用户已有的图片
-      const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || (newTheme.darkConfig = {
-        themeColors: { ...prev.config.themeColors },
-        extInfo: { ...prev.config.extInfo },
-      }))
-      // 替换颜色配置
-      target.themeColors = { ...source.config.themeColors }
-      // 替换 extInfo 中的非图片字段
-      target.extInfo['c-app-background'] = source.config.extInfo['c-app-background']
-      target.extInfo['c-main-background'] = source.config.extInfo['c-main-background']
-      target.extInfo['c-badge-primary'] = source.config.extInfo['c-badge-primary']
-      target.extInfo['c-badge-secondary'] = source.config.extInfo['c-badge-secondary']
-      target.extInfo['c-liked'] = source.config.extInfo['c-liked'] || target.extInfo['c-liked']
-      // bg-image 和 bg-image-landscape 保持不变（保留用户图片）
-      return newTheme
-    })
-    if (!current?.name) setThemeName('')
-    setShowTemplatePicker(false)
-  }, [editMode])
+        // 只替换6个颜色数值，保留用户已有的图片
+        const target =
+          editMode === 'light'
+            ? newTheme.config
+            : newTheme.darkConfig ||
+              (newTheme.darkConfig = {
+                themeColors: { ...prev.config.themeColors },
+                extInfo: { ...prev.config.extInfo },
+              })
+        // 替换颜色配置
+        target.themeColors = { ...source.config.themeColors }
+        // 替换 extInfo 中的非图片字段
+        target.extInfo['c-app-background'] = source.config.extInfo['c-app-background']
+        target.extInfo['c-main-background'] = source.config.extInfo['c-main-background']
+        target.extInfo['c-badge-primary'] = source.config.extInfo['c-badge-primary']
+        target.extInfo['c-badge-secondary'] = source.config.extInfo['c-badge-secondary']
+        target.extInfo['c-liked'] = source.config.extInfo['c-liked'] || target.extInfo['c-liked']
+        // bg-image 和 bg-image-landscape 保持不变（保留用户图片）
+        return newTheme
+      })
+      if (!current?.name) setThemeName('')
+      setShowTemplatePicker(false)
+    },
+    [editMode]
+  )
 
-  const handleSelectBgImage = useCallback((orient: BgOrient) => {
-    fileSelectRef.current?.show(
-      {
-        title: t('theme_edit_modal__select_bg_file'),
-        dirOnly: false,
-        filter: ['jpg', 'jpeg', 'png', 'webp'],
-      },
-      async (path: string) => {
-        // 用 ref 获取最新状态，避免闭包过期导致横屏替换竖屏
-        const currentTheme = editingThemeRef.current
-        if (!path || !currentTheme) return
-        try {
-          await mkdir(THEME_BG_DIR)
-          const extension = path.split('.').pop()?.split('?')[0] || 'jpg'
-          const fileName = `${currentTheme.id}_${orient}_${Date.now()}.${extension}`
-          const newPath = `${THEME_BG_DIR}/${fileName}`
-          await copyFile(path, newPath)
-          const oldTempPath = tempPathsRef.current[editMode][orient]
-          if (oldTempPath) {
-            void unlink(oldTempPath).catch(() => {})
+  const handleSelectBgImage = useCallback(
+    (orient: BgOrient) => {
+      fileSelectRef.current?.show(
+        {
+          title: t('theme_edit_modal__select_bg_file'),
+          dirOnly: false,
+          filter: ['jpg', 'jpeg', 'png', 'webp'],
+        },
+        async (path: string) => {
+          // 用 ref 获取最新状态，避免闭包过期导致横屏替换竖屏
+          const currentTheme = editingThemeRef.current
+          if (!path || !currentTheme) return
+          try {
+            await mkdir(THEME_BG_DIR)
+            const extension = path.split('.').pop()?.split('?')[0] || 'jpg'
+            const fileName = `${currentTheme.id}_${orient}_${Date.now()}.${extension}`
+            const newPath = `${THEME_BG_DIR}/${fileName}`
+            await copyFile(path, newPath)
+            const oldTempPath = tempPathsRef.current[editMode][orient]
+            if (oldTempPath) {
+              void unlink(oldTempPath).catch(() => {})
+            }
+            setTempPaths((prev) => ({
+              ...prev,
+              [editMode]: { ...prev[editMode], [orient]: newPath },
+            }))
+            const previewUri = `file://${newPath}`
+            setPreviewUris((prev) => ({
+              ...prev,
+              [editMode]: { ...prev[editMode], [orient]: previewUri },
+            }))
+            setEditingTheme((prev) => {
+              if (!prev) return prev
+              const newTheme = copyTheme(prev)
+              const target =
+                editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
+              // 与 CustomBg 一致：直接存完整 file:// URI，避免后续路径拼接出错
+              target.extInfo[BG_FIELD[orient]] = previewUri
+              return newTheme
+            })
+          } catch (error: any) {
+            console.error('选择背景图片失败:', error)
+            toast(t('theme_edit_modal__bg_image_error') || `设置背景图片失败: ${error.message}`)
           }
-          setTempPaths((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: newPath } }))
-          const previewUri = `file://${newPath}`
-          setPreviewUris((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: previewUri } }))
-          setEditingTheme((prev) => {
-            if (!prev) return prev
-            const newTheme = copyTheme(prev)
-            const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
-            // 与 CustomBg 一致：直接存完整 file:// URI，避免后续路径拼接出错
-            target.extInfo[BG_FIELD[orient]] = previewUri
-            return newTheme
-          })
-        } catch (error: any) {
-          console.error('选择背景图片失败:', error)
-          toast(t('theme_edit_modal__bg_image_error') || `设置背景图片失败: ${error.message}`)
         }
-      }
-    )
-  }, [t, editMode])
+      )
+    },
+    [t, editMode]
+  )
 
-  const handleRemoveBgImage = useCallback((orient: BgOrient) => {
-    const oldTempPath = tempPathsRef.current[editMode][orient]
-    if (oldTempPath) {
-      void unlink(oldTempPath).catch(() => {})
-      setTempPaths((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: '' } }))
-    }
-    setPreviewUris((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: '' } }))
-    setEditingTheme((prev) => {
-      if (!prev) return prev
-      const newTheme = copyTheme(prev)
-      const target = editMode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
-      target.extInfo[BG_FIELD[orient]] = ''
-      return newTheme
-    })
-  }, [editMode])
+  const handleRemoveBgImage = useCallback(
+    (orient: BgOrient) => {
+      const oldTempPath = tempPathsRef.current[editMode][orient]
+      if (oldTempPath) {
+        void unlink(oldTempPath).catch(() => {})
+        setTempPaths((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: '' } }))
+      }
+      setPreviewUris((prev) => ({ ...prev, [editMode]: { ...prev[editMode], [orient]: '' } }))
+      setEditingTheme((prev) => {
+        if (!prev) return prev
+        const newTheme = copyTheme(prev)
+        const target =
+          editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
+        target.extInfo[BG_FIELD[orient]] = ''
+        return newTheme
+      })
+    },
+    [editMode]
+  )
 
   // ===== 主题字体（主题属性，随主题导出/导入） =====
 
@@ -554,6 +592,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     const savedTheme = copyTheme(editingTheme)
     savedTheme.name = themeName.trim().substring(0, 20)
     await saveTheme(savedTheme)
+    global.app_event.webdavSyncChanged('images')
     // 删除已更换/移除的旧背景图文件（亮色+暗色各自的竖屏+横屏）
     ;(['light', 'dark'] as const).forEach((mode) => {
       ;(['portrait', 'landscape'] as BgOrient[]).forEach((orient) => {
@@ -586,7 +625,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     // 迁移全部 4 张图（亮色/暗色 × 竖屏/横屏）到新主题专属文件，
     // 避免新主题继续借用旧主题的图片文件（旧主题被删后引用会变成死链导致导出丢失）
     for (const mode of ['light', 'dark'] as const) {
-      const target = mode === 'light' ? newTheme.config : (newTheme.darkConfig || newTheme.config)
+      const target = mode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
       for (const orient of ['portrait', 'landscape'] as BgOrient[]) {
         const tmp = tempPaths[mode]?.[orient]
         const srcUri = tmp || (target.extInfo[BG_FIELD[orient]] as string) || ''
@@ -621,6 +660,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       }
     }
     await saveTheme(newTheme)
+    global.app_event.webdavSyncChanged('images')
     toast(t('theme_edit_modal__save_success'))
     void pop(componentId)
   }, [editingTheme, themeName, tempPaths, editMode, t, componentId])
@@ -678,7 +718,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               marginRight: 4,
             }}
           >
-            <Text size={13} color={editMode === 'light' ? '#fff' : '#212121'}>亮色</Text>
+            <Text size={13} color={editMode === 'light' ? '#fff' : '#212121'}>
+              亮色
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setEditMode('dark')}
@@ -689,7 +731,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               backgroundColor: editMode === 'dark' ? '#333' : 'transparent',
             }}
           >
-            <Text size={13} color={editMode === 'dark' ? '#fff' : '#212121'}>暗色</Text>
+            <Text size={13} color={editMode === 'dark' ? '#fff' : '#212121'}>
+              暗色
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -722,18 +766,18 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                       }
                       handleSelectBgImage(orient)
                     }}
-                    onLongPress={uri ? () => {
-                      longPressedRef.current = true
-                      handleRemoveBgImage(orient)
-                    } : undefined}
+                    onLongPress={
+                      uri
+                        ? () => {
+                            longPressedRef.current = true
+                            handleRemoveBgImage(orient)
+                          }
+                        : undefined
+                    }
                   >
                     {uri ? (
                       <>
-                        <Image
-                          source={{ uri }}
-                          style={styles.previewBgImage}
-                          resizeMode="cover"
-                        />
+                        <Image source={{ uri }} style={styles.previewBgImage} resizeMode="cover" />
                         {editMode === 'dark' && darkMaskOn ? (
                           <View
                             style={{
@@ -770,21 +814,13 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
 
           {/* 徽章预览 */}
           <View style={styles.previewBadges}>
-            <View
-              style={[
-                styles.themeBadge,
-                { backgroundColor: getColorDisplay('badgePrimary') },
-              ]}
-            >
+            <View style={[styles.themeBadge, { backgroundColor: getColorDisplay('badgePrimary') }]}>
               <Text style={styles.themeBadgeText} color="#fff">
                 {'HQ'}
               </Text>
             </View>
             <View
-              style={[
-                styles.themeBadge,
-                { backgroundColor: getColorDisplay('badgeSecondary') },
-              ]}
+              style={[styles.themeBadge, { backgroundColor: getColorDisplay('badgeSecondary') }]}
             >
               <Text style={styles.themeBadgeText} color="#fff">
                 {'SQ'}
@@ -822,7 +858,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               <Text style={[styles.inputLabel, { color: '#212121' }]}>
                 {t('theme_font_import')}
               </Text>
-              <Text style={[styles.inputLabel, { color: '#999999', fontSize: 12 }]} numberOfLines={1}>
+              <Text
+                style={[styles.inputLabel, { color: '#999999', fontSize: 12 }]}
+                numberOfLines={1}
+              >
                 {editingTheme.config.extInfo['font-name']
                   ? `当前：${editingTheme.config.extInfo['font-name']}`
                   : t('theme_font_none')}
@@ -834,7 +873,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                 activeOpacity={0.8}
                 style={styles.fontActionBtn}
               >
-                <Text size={13} color="#e05c5c">{t('theme_font_remove')}</Text>
+                <Text size={13} color="#e05c5c">
+                  {t('theme_font_remove')}
+                </Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
@@ -842,7 +883,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               activeOpacity={0.8}
               style={[styles.fontActionBtn, { backgroundColor: '#4daf7c' }]}
             >
-              <Text size={13} color="#ffffff">{t('theme_font_select')}</Text>
+              <Text size={13} color="#ffffff">
+                {t('theme_font_select')}
+              </Text>
             </TouchableOpacity>
           </View>
           {/* 暗色蒙版开关 — 仅暗色模式显示 */}
@@ -930,7 +973,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           </TouchableOpacity>
           {themeId ? (
             <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: '#ffffff', borderColor: getColorDisplay('primary') }]}
+              style={[
+                styles.actionBtn,
+                { backgroundColor: '#ffffff', borderColor: getColorDisplay('primary') },
+              ]}
               onPress={handleSaveNew}
             >
               <Text color={getColorDisplay('primary')}>{t('theme_edit_modal__save_new')}</Text>
@@ -974,12 +1020,7 @@ const ColorItem = memo(
   }) => {
     return (
       <TouchableOpacity style={styles.colorItem} onPress={onPress} activeOpacity={0.7}>
-        <View
-          style={[
-            styles.colorSwatch,
-            { backgroundColor: color, borderColor: borderColor },
-          ]}
-        />
+        <View style={[styles.colorSwatch, { backgroundColor: color, borderColor: borderColor }]} />
         <Text
           style={[styles.colorLabel, { color: textColor }]}
           numberOfLines={2}
@@ -1001,132 +1042,255 @@ interface TemplatePickerProps {
   currentThemeId?: string
 }
 
-const TemplatePicker = memo(({ themes, onSelect, onClose, currentThemeId }: TemplatePickerProps) => {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selectedTheme = themes.find((t) => t.id === selectedId) || null
+const TemplatePicker = memo(
+  ({ themes, onSelect, onClose, currentThemeId }: TemplatePickerProps) => {
+    const [selectedId, setSelectedId] = useState<string | null>(null)
+    const selectedTheme = themes.find((t) => t.id === selectedId) || null
 
-  return (
-    <View style={templateStyles.overlay}>
-      <View style={templateStyles.modal}>
-        {/* 标题栏 */}
-        <View style={templateStyles.header}>
-          <TouchableOpacity onPress={onClose} style={templateStyles.closeBtn}>
-            <Icon name="chevron-left" size={20} color="#212121" />
-          </TouchableOpacity>
-          <Text style={templateStyles.title} color="#212121">选择预设模板</Text>
-          <View style={templateStyles.headerRight} />
-        </View>
-
-        {/* 单列模板列表 */}
-        <ScrollView style={templateStyles.list} keyboardShouldPersistTaps="handled">
-          <View style={templateStyles.grid}>
-            {themes.map((theme) => {
-              const isDark = theme.isDark
-              const bgColor = isDark ? '#131313' : '#ffffff'
-              const textColor = isDark ? '#e5e5e5' : '#212121'
-              const primaryColor = rgbToHex(theme.config.themeColors['c-primary'])
-              const fontColor = rgbToHex(theme.config.themeColors['c-1000'])
-              const isSelected = selectedId === theme.id
-              const isCurrent = currentThemeId === theme.id
-              const expanded = selectedId === theme.id
-              return (
-                <View key={theme.id} style={templateStyles.cardWrapper}>
-                  <TouchableOpacity
-                    style={[
-                      templateStyles.card,
-                      {
-                        backgroundColor: bgColor,
-                        borderColor: isSelected ? primaryColor : isCurrent ? '#4daf7c' : '#e0e0e0',
-                        borderWidth: isSelected || isCurrent ? 2 : 1,
-                      },
-                    ]}
-                    onPress={() => setSelectedId(expanded ? null : theme.id)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={templateStyles.cardRow}>
-                      <View style={templateStyles.cardPreview}>
-                        <View style={[templateStyles.colorDot, { backgroundColor: primaryColor }]} />
-                        <View style={[templateStyles.colorDot, { backgroundColor: fontColor }]} />
-                        <View style={[templateStyles.colorDot, { backgroundColor: primaryColor, opacity: 0.5 }]} />
-                      </View>
-                      <View style={templateStyles.cardInfo}>
-                        <Text style={[templateStyles.cardName, { color: textColor }]} numberOfLines={1}>
-                          {theme.name}
-                        </Text>
-                        <View style={templateStyles.cardTagRow}>
-                          {isDark ? (
-                            <Text style={[templateStyles.cardTag, { color: textColor, backgroundColor: 'rgba(255,255,255,0.1)' }]}>
-                              暗色
-                            </Text>
-                          ) : (
-                            <Text style={[templateStyles.cardTag, { color: textColor, backgroundColor: 'rgba(0,0,0,0.05)' }]}>
-                              亮色
-                            </Text>
-                          )}
-                        </View>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* 展开的详情 */}
-                  {expanded ? (
-                    <View style={[templateStyles.cardDetail, { backgroundColor: isDark ? '#1a1a1a' : '#f8f8f8' }]}>
-                      <View style={templateStyles.colorList}>
-                        <View style={templateStyles.colorRow}>
-                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(theme.config.themeColors['c-primary']) }]} />
-                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>主色</Text>
-                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
-                            {rgbToHex(theme.config.themeColors['c-primary'])}
-                          </Text>
-                        </View>
-                        <View style={templateStyles.colorRow}>
-                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(theme.config.themeColors['c-1000']) }]} />
-                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>字体色</Text>
-                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
-                            {rgbToHex(theme.config.themeColors['c-1000'])}
-                          </Text>
-                        </View>
-                        <View style={templateStyles.colorRow}>
-                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(resolveColor(theme.config.extInfo['c-app-background'], theme)) }]} />
-                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>应用背景</Text>
-                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
-                            {rgbToHex(resolveColor(theme.config.extInfo['c-app-background'], theme))}
-                          </Text>
-                        </View>
-                        <View style={templateStyles.colorRow}>
-                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(resolveColor(theme.config.extInfo['c-main-background'], theme)) }]} />
-                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>内容背景</Text>
-                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
-                            {rgbToHex(resolveColor(theme.config.extInfo['c-main-background'], theme))}
-                          </Text>
-                        </View>
-                        <View style={templateStyles.colorRow}>
-                          <View style={[templateStyles.colorSwatch, { backgroundColor: rgbToHex(resolveColor(theme.config.extInfo['c-badge-primary'], theme)) }]} />
-                          <Text style={templateStyles.colorLabel} color={isDark ? '#ccc' : '#333'}>标签主色</Text>
-                          <Text style={templateStyles.colorValue} color={isDark ? '#999' : '#666'}>
-                            {rgbToHex(resolveColor(theme.config.extInfo['c-badge-primary'], theme))}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <TouchableOpacity
-                        style={[templateStyles.useBtn, { backgroundColor: rgbToHex(theme.config.themeColors['c-primary']) }]}
-                        onPress={() => onSelect(theme.id)}
-                        activeOpacity={0.7}
-                      >
-                        <Text color="#ffffff" style={templateStyles.useBtnText}>使用此模板</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : null}
-                </View>
-              )
-            })}
+    return (
+      <View style={templateStyles.overlay}>
+        <View style={templateStyles.modal}>
+          {/* 标题栏 */}
+          <View style={templateStyles.header}>
+            <TouchableOpacity onPress={onClose} style={templateStyles.closeBtn}>
+              <Icon name="chevron-left" size={20} color="#212121" />
+            </TouchableOpacity>
+            <Text style={templateStyles.title} color="#212121">
+              选择预设模板
+            </Text>
+            <View style={templateStyles.headerRight} />
           </View>
-        </ScrollView>
+
+          {/* 单列模板列表 */}
+          <ScrollView style={templateStyles.list} keyboardShouldPersistTaps="handled">
+            <View style={templateStyles.grid}>
+              {themes.map((theme) => {
+                const isDark = theme.isDark
+                const bgColor = isDark ? '#131313' : '#ffffff'
+                const textColor = isDark ? '#e5e5e5' : '#212121'
+                const primaryColor = rgbToHex(theme.config.themeColors['c-primary'])
+                const fontColor = rgbToHex(theme.config.themeColors['c-1000'])
+                const isSelected = selectedId === theme.id
+                const isCurrent = currentThemeId === theme.id
+                const expanded = selectedId === theme.id
+                return (
+                  <View key={theme.id} style={templateStyles.cardWrapper}>
+                    <TouchableOpacity
+                      style={[
+                        templateStyles.card,
+                        {
+                          backgroundColor: bgColor,
+                          borderColor: isSelected
+                            ? primaryColor
+                            : isCurrent
+                              ? '#4daf7c'
+                              : '#e0e0e0',
+                          borderWidth: isSelected || isCurrent ? 2 : 1,
+                        },
+                      ]}
+                      onPress={() => setSelectedId(expanded ? null : theme.id)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={templateStyles.cardRow}>
+                        <View style={templateStyles.cardPreview}>
+                          <View
+                            style={[templateStyles.colorDot, { backgroundColor: primaryColor }]}
+                          />
+                          <View style={[templateStyles.colorDot, { backgroundColor: fontColor }]} />
+                          <View
+                            style={[
+                              templateStyles.colorDot,
+                              { backgroundColor: primaryColor, opacity: 0.5 },
+                            ]}
+                          />
+                        </View>
+                        <View style={templateStyles.cardInfo}>
+                          <Text
+                            style={[templateStyles.cardName, { color: textColor }]}
+                            numberOfLines={1}
+                          >
+                            {theme.name}
+                          </Text>
+                          <View style={templateStyles.cardTagRow}>
+                            {isDark ? (
+                              <Text
+                                style={[
+                                  templateStyles.cardTag,
+                                  { color: textColor, backgroundColor: 'rgba(255,255,255,0.1)' },
+                                ]}
+                              >
+                                暗色
+                              </Text>
+                            ) : (
+                              <Text
+                                style={[
+                                  templateStyles.cardTag,
+                                  { color: textColor, backgroundColor: 'rgba(0,0,0,0.05)' },
+                                ]}
+                              >
+                                亮色
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+
+                    {/* 展开的详情 */}
+                    {expanded ? (
+                      <View
+                        style={[
+                          templateStyles.cardDetail,
+                          { backgroundColor: isDark ? '#1a1a1a' : '#f8f8f8' },
+                        ]}
+                      >
+                        <View style={templateStyles.colorList}>
+                          <View style={templateStyles.colorRow}>
+                            <View
+                              style={[
+                                templateStyles.colorSwatch,
+                                {
+                                  backgroundColor: rgbToHex(theme.config.themeColors['c-primary']),
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={templateStyles.colorLabel}
+                              color={isDark ? '#ccc' : '#333'}
+                            >
+                              主色
+                            </Text>
+                            <Text
+                              style={templateStyles.colorValue}
+                              color={isDark ? '#999' : '#666'}
+                            >
+                              {rgbToHex(theme.config.themeColors['c-primary'])}
+                            </Text>
+                          </View>
+                          <View style={templateStyles.colorRow}>
+                            <View
+                              style={[
+                                templateStyles.colorSwatch,
+                                { backgroundColor: rgbToHex(theme.config.themeColors['c-1000']) },
+                              ]}
+                            />
+                            <Text
+                              style={templateStyles.colorLabel}
+                              color={isDark ? '#ccc' : '#333'}
+                            >
+                              字体色
+                            </Text>
+                            <Text
+                              style={templateStyles.colorValue}
+                              color={isDark ? '#999' : '#666'}
+                            >
+                              {rgbToHex(theme.config.themeColors['c-1000'])}
+                            </Text>
+                          </View>
+                          <View style={templateStyles.colorRow}>
+                            <View
+                              style={[
+                                templateStyles.colorSwatch,
+                                {
+                                  backgroundColor: rgbToHex(
+                                    resolveColor(theme.config.extInfo['c-app-background'], theme)
+                                  ),
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={templateStyles.colorLabel}
+                              color={isDark ? '#ccc' : '#333'}
+                            >
+                              应用背景
+                            </Text>
+                            <Text
+                              style={templateStyles.colorValue}
+                              color={isDark ? '#999' : '#666'}
+                            >
+                              {rgbToHex(
+                                resolveColor(theme.config.extInfo['c-app-background'], theme)
+                              )}
+                            </Text>
+                          </View>
+                          <View style={templateStyles.colorRow}>
+                            <View
+                              style={[
+                                templateStyles.colorSwatch,
+                                {
+                                  backgroundColor: rgbToHex(
+                                    resolveColor(theme.config.extInfo['c-main-background'], theme)
+                                  ),
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={templateStyles.colorLabel}
+                              color={isDark ? '#ccc' : '#333'}
+                            >
+                              内容背景
+                            </Text>
+                            <Text
+                              style={templateStyles.colorValue}
+                              color={isDark ? '#999' : '#666'}
+                            >
+                              {rgbToHex(
+                                resolveColor(theme.config.extInfo['c-main-background'], theme)
+                              )}
+                            </Text>
+                          </View>
+                          <View style={templateStyles.colorRow}>
+                            <View
+                              style={[
+                                templateStyles.colorSwatch,
+                                {
+                                  backgroundColor: rgbToHex(
+                                    resolveColor(theme.config.extInfo['c-badge-primary'], theme)
+                                  ),
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={templateStyles.colorLabel}
+                              color={isDark ? '#ccc' : '#333'}
+                            >
+                              标签主色
+                            </Text>
+                            <Text
+                              style={templateStyles.colorValue}
+                              color={isDark ? '#999' : '#666'}
+                            >
+                              {rgbToHex(
+                                resolveColor(theme.config.extInfo['c-badge-primary'], theme)
+                              )}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <TouchableOpacity
+                          style={[
+                            templateStyles.useBtn,
+                            { backgroundColor: rgbToHex(theme.config.themeColors['c-primary']) },
+                          ]}
+                          onPress={() => onSelect(theme.id)}
+                          activeOpacity={0.7}
+                        >
+                          <Text color="#ffffff" style={templateStyles.useBtnText}>
+                            使用此模板
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+                  </View>
+                )
+              })}
+            </View>
+          </ScrollView>
+        </View>
       </View>
-    </View>
-  )
-})
+    )
+  }
+)
 
 const styles = createStyle({
   container: {
