@@ -28,6 +28,7 @@ export default memo(() => {
     if (result.skipped) {
       if (result.reason === 'not musickey credential') return '网页登录 CK 无续期通道，无需续期'
       if (result.reason?.startsWith('no refresh_key')) return '该 CK 缺少续期钥匙，请重新登录一次 QQ 手机号'
+      if (result.reason?.startsWith('backoff')) return '刚刚尝试过续期未成功，请稍后再试'
       return '24 小时内已续期，暂无需重复'
     }
     if (result.success) return result.rotated ? 'QQ CK 续期成功（票据已更新）' : 'QQ CK 续期成功'
