@@ -40,6 +40,7 @@ export default () => {
     injectedRef.current = request.id
     // 先把当前 CK 同步进 WebView Cookie 存储，保证 fetch 带上正确票据
     const fields = request.cookie.split(';').map((s) => s.trim()).filter(Boolean)
+    log.info('[登录][网易]WebView 续期：开始写入 Cookie', { id: request.id, fields: fields.length })
     void Promise.all(
       fields.map(async (pair) => {
         const idx = pair.indexOf('=')
@@ -50,10 +51,11 @@ export default () => {
           true
         )
       })
-    ).then(() => {
-      log.info('[登录][网易]WebView 续期：注入请求', { id: request.id })
-      // 全阶段回报：start / status / error 任一环节出问题都能从日志看到，不再"静默超时"
-      webViewRef.current?.injectJavaScript(`(function(){
+    ).then(
+      () => {
+        log.info('[登录][网易]WebView 续期：Cookie 写入完成，注入请求', { id: request.id })
+        // 全阶段回报：start / status / error 任一环节出问题都能从日志看到，不再"静默超时"
+        webViewRef.current?.injectJavaScript(`(function(){
         var post = function (o) {
           try { window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify(o)) } catch (e) {}
         };
@@ -75,7 +77,15 @@ export default () => {
           post({ id: ${request.id}, error: 'inject: ' + String(e) })
         }
       });`)
-    })
+      },
+      (err) => {
+        // Cookie 写入失败不能静默吞掉——此前无 catch 时整条链静默死亡，表现为零日志超时
+        log.error('[登录][网易]WebView 续期：Cookie 写入失败', {
+          id: request.id,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    )
   }, [request, pageReady])
 
   const handleMessage = (event: { nativeEvent: { data: string } }) => {
@@ -142,8 +152,15 @@ export default () => {
         onMessage={handleMessage}
         onShouldStartLoadWithRequest={(e) => {
           const url = e.url || ''
+          let host = ''
+          try {
+            host = new URL(url).hostname || ''
+          } catch {
+            log.warn('[登录][网易]WebView 无法解析的跳转地址', { url })
+            return false
+          }
           // 允许网易主域/子域（含重定向链），其余（外链广告等）拦截
-          const ok = /(^|\.)music\.163\.com$/.test(new URL(url).hostname || '')
+          const ok = /(^|\.)music\.163\.com$/.test(host)
           if (!ok) log.warn('[登录][网易]WebView 拦截跳转', { url })
           return ok
         }}
