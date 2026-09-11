@@ -124,18 +124,31 @@ export default {
       const enrichedCookie = enrichWyCookie(cookie)
       // ⚠️ 不能带 e_r 字段：e_r=true 表示要求服务器加密响应，App 拿到的是加密体（表现为空 {}）导致续期假失败
       const payload = weapi({ csrf_token: csrfToken })
+      const requestBody = `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
+      const requestHeaders = {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+        origin: 'https://music.163.com',
+        Referer: 'https://music.163.com',
+        Cookie: enrichedCookie,
+      }
+      // 诊断日志：请求全量（URL/头/Cookie/密文参数），失败时能完整还原现场，不做任何截断
+      log.info(
+        '[登录][网易]票据续期请求',
+        JSON.stringify({
+          url: 'https://music.163.com/weapi/login/token/refresh',
+          headers: requestHeaders,
+          body: requestBody,
+          payloadParamsLength: payload.params.length,
+          payloadEncSecKeyLength: payload.encSecKey.length,
+        })
+      )
       const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
         'POST',
         'https://music.163.com/weapi/login/token/refresh',
-        {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-          origin: 'https://music.163.com',
-          Referer: 'https://music.163.com',
-          Cookie: enrichedCookie,
-        },
-        `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
+        requestHeaders,
+        requestBody
       )
       const info = resp.info()
       const headers = info.headers || {}
@@ -149,13 +162,28 @@ export default {
         /* 响应体非 JSON 时忽略，以 code 判断 */
       }
       const code = body?.code
-      log.info('[登录][网易]票据续期', { statusCode: info.status, response: JSON.stringify(body) })
+      log.info('[登录][网易]票据续期', {
+        statusCode: info.status,
+        responseHeaders: JSON.stringify(headers),
+        response: JSON.stringify(body),
+        rawBodyText: text,
+      })
 
       if (info.status !== 200 || code !== 200) {
-        log.error('[登录][网易]票据续期失败', {
-          statusCode: info.status,
-          code,
-          response: JSON.stringify(body),
+        // 失败时输出完整现场：发出的请求 + 收到的全部响应（含响应头），不猜测原因，供直接定位
+        log.error('[登录][网易]票据续期失败（完整现场）', {
+          request: {
+            url: 'https://music.163.com/weapi/login/token/refresh',
+            headers: requestHeaders,
+            body: requestBody,
+          },
+          response: {
+            statusCode: info.status,
+            headers: JSON.stringify(headers),
+            setCookie,
+            rawBodyText: text,
+            parsedCode: code,
+          },
         })
         return { success: false }
       }
