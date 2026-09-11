@@ -60,33 +60,38 @@ export default () => {
     ).then(
       () => {
         log.info('[登录][网易]WebView 续期：Cookie 写入完成，注入请求', { id: request.id })
-        // fetch 发出即不管（fire-and-forget）：结果通过 Cookie 轮询判定，
-        // postMessage 仅作诊断回报（部分设备上不可达，不作为成败依据）
+        // fetch 发出即不管（fire-and-forget）：成败通过「Cookie 轮询」判定，
+        // 同时把执行状态/服务器响应写进状态 Cookie（document.cookie 不依赖消息通道，
+        // 实测设备的 postMessage/scheme 通道均不可达，状态 Cookie 是唯一可靠回传）
         webViewRef.current?.injectJavaScript(`(function(){
-        var post = function (o) {
-          try {
-            window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify(o))
-          } catch (e) {}
+        var setStatus = function (v) {
+          try { document.cookie = 'wy_renewal_status=' + v + '; path=/' } catch (e) {}
         };
         try {
-          post({ id: ${request.id}, stage: 'start', href: String(location.href) })
+          setStatus('start_' + Date.now())
+          var ctrl = new AbortController()
+          var timer = setTimeout(function () { try { ctrl.abort() } catch (e) {} }, 20000)
           fetch('https://music.163.com/weapi/login/token/refresh', {
             method: 'POST',
             credentials: 'include',
+            signal: ctrl.signal,
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: '${request.body}'
           }).then(function (r) {
             return r.text().then(function (t) {
-              post({ id: ${request.id}, status: r.status, body: t })
+              clearTimeout(timer)
+              setStatus('resp' + r.status + '_' + encodeURIComponent(String(t).slice(0, 120)))
             })
           }).catch(function (e) {
-            post({ id: ${request.id}, error: String(e) })
+            clearTimeout(timer)
+            setStatus('err_' + encodeURIComponent(String(e).slice(0, 120)))
           });
         } catch (e) {
-          post({ id: ${request.id}, error: 'inject: ' + String(e) })
+          setStatus('inject_' + encodeURIComponent(String(e).slice(0, 120)))
         }
       });`)
-        // 成败判定：轮询 Cookie 存储，MUSIC_U 变化 = 服务器签发了新票据
+        // 成败判定：轮询 Cookie 存储，MUSIC_U 变化 = 服务器签发了新票据；
+        // wy_renewal_status 状态 Cookie 记录 fetch 执行状态与服务器响应（确定性证据）
         const oldMusicU = (request.cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
         let attempts = 0
         const pollTimer = setInterval(() => {
@@ -94,24 +99,29 @@ export default () => {
           void CookieManager.get(PAGE_URL, true).then((cookies) => {
             const musicU = cookies?.MUSIC_U?.value || ''
             const csrf = cookies?.__csrf?.value || ''
+            const statusRaw = cookies?.wy_renewal_status?.value || ''
+            const status = statusRaw ? decodeURIComponent(statusRaw) : ''
+            const rotated = Boolean(musicU) && musicU !== oldMusicU
             log.info('[登录][网易]WebView Cookie 轮询', {
               id: request.id,
               attempt: attempts,
               hasMusicU: Boolean(musicU),
-              rotated: Boolean(musicU) && musicU !== oldMusicU,
+              rotated,
+              fetchStatus: status || '(未出现，脚本可能未执行)',
             })
-            if (musicU && musicU !== oldMusicU) {
+            if (musicU && rotated) {
               clearInterval(pollTimer)
               log.info('[登录][网易]WebView 续期完成：票据已轮换', {
                 id: request.id,
                 oldPrefix: oldMusicU.slice(0, 12),
                 newPrefix: musicU.slice(0, 12),
+                fetchStatus: status,
               })
               completeWyRenewal(request.id, {
                 code: 200,
                 musicU,
                 csrf,
-                rawBody: 'rotated (cookie poll)',
+                rawBody: status || 'rotated (cookie poll)',
               })
               setRequest(null)
             } else if (attempts >= POLL_MAX) {
@@ -119,13 +129,13 @@ export default () => {
               log.error('[登录][网易]WebView 续期失败：Cookie 未轮换', {
                 id: request.id,
                 attempts,
-                note: 'fetch 未成功或服务器拒绝（无新票据落库）',
+                fetchStatus: status || '(脚本未执行或状态 Cookie 写入失败)',
               })
               completeWyRenewal(request.id, {
                 code: -1,
                 musicU: '',
                 csrf: '',
-                rawBody: 'cookie poll timeout: MUSIC_U not rotated',
+                rawBody: `cookie poll timeout: MUSIC_U not rotated; fetchStatus=${status || 'none'}`,
               })
               setRequest(null)
             }
