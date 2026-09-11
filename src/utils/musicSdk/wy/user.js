@@ -116,7 +116,8 @@ export default {
       const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
       lastRefreshCookie = cookie
       const enrichedCookie = enrichWyCookie(cookie)
-      const payload = weapi({ csrf_token: csrfToken, e_r: true })
+      // ⚠️ 不能带 e_r 字段：e_r=true 表示要求服务器加密响应，App 拿到的是加密体（表现为空 {}）导致续期假失败
+      const payload = weapi({ csrf_token: csrfToken })
       const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
         'POST',
         'https://music.163.com/weapi/login/token/refresh',
