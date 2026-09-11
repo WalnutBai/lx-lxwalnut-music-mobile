@@ -202,28 +202,34 @@ export default {
       const vShelf = data.v_shelf || []
       const playlists = []
 
+      // App 版 feed 的卡片大多是功能入口（猜你喜欢/每日30首/雷达/百万收藏/歌手漫游等），
+      // 不是真正的推荐歌单——按名称排除，剩下的才是可用歌单卡
+      const FUNCTIONAL_CARD_TITLES =
+        /^(猜你喜欢|猜您喜欢|每日\s*30\s*首|百万收藏|新歌推荐|歌手漫游|私人漫游|雷达模式|私人雷达)/
+
       vShelf.forEach((shelf) => {
         const vNiche = shelf.v_niche || []
         vNiche.forEach((niche) => {
           const vCard = niche.v_card || []
           vCard.forEach((card) => {
-            if (card.type === 500 || card.type === 700) {
-              playlists.push({
-                id: String(card.id),
-                name: card.title,
-                cover: card.cover || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
-                playCount: card.cnt || 0,
-                source: 'tx',
-                cardType: card.type,
-              })
-            }
+            if (card.type !== 500) return
+            const name = String(card.title || '').trim()
+            if (!name || FUNCTIONAL_CARD_TITLES.test(name)) return
+            playlists.push({
+              id: String(card.id),
+              name,
+              cover: card.cover || 'https://y.gtimg.cn/mediastyle/y/img/cover_qzone_130.jpg',
+              playCount: card.cnt || 0,
+              source: 'tx',
+              cardType: card.type,
+            })
           })
         })
       })
 
-      // App 版 feed（musickey）里卡片以功能入口（猜你喜欢/每日30首/雷达/百万收藏）和歌曲卡为主，
-      // 歌单卡极少，被调用方按名称过滤功能卡后常为空——回退到「推荐歌单」流（PlaylistSquare，
-      // 不依赖 skey，实测 musickey 可用），保证「主页推荐」tab 有内容。
+      // musickey 的 App 版 feed 基本没有真实歌单卡（全是功能入口+歌曲卡），
+      // 排除功能卡后为空 → 回退到「推荐歌单」流（PlaylistSquare，不依赖 skey，
+      // 实测 musickey 可用），保证「主页推荐」tab 有十多个歌单
       if (!playlists.length) {
         const rec = await this.getRecommendSonglist(page, 25)
         const list = (rec?.songlists ?? []).map((s) => ({
