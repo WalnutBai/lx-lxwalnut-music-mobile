@@ -11,35 +11,26 @@ import {
 } from '@/utils/wyRenewal'
 
 const PAGE_URL = 'https://music.163.com/'
-// 桌面 UA：手机 UA 会被 302 到 m.music.163.com，而 weapi 同源要求页面必须停在 music.163.com
+const WEAPI_URL = 'https://music.163.com/weapi/login/token/refresh'
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
-// 轮询参数：续期成功服务器会立即 Set-Cookie 轮换 MUSIC_U，2s 一次最多 14 次（28s，留在外层 30s 超时之内）
+// 轮询参数：POST 响应的 Set-Cookie 会立即落库，2s 一次最多 10 次（20s，留在外层 30s 超时之内）
 const POLL_INTERVAL = 2000
-const POLL_MAX = 14
+const POLL_MAX = 10
 
 /**
  * 网易票据续期的隐藏 WebView 执行器（挂载于 Home 根部）。
  *
  * 流程：wy/user.js 发起续期 → 队列 → 本组件把当前 CK 写入 WebView Cookie 存储 →
- * 等待 music.163.com 页面加载完成 → 注入 fetch（浏览器栈发出，指纹放行）→ 服务器轮换
- * 票据并通过 Set-Cookie 写入 WebView 存储 → 轮询 CookieManager 发现 MUSIC_U 变化 →
- * 回调 wy/user.js 持久化。
- *
- * ⚠️ 关键时序：注入必须发生在「本次挂载的页面 onLoadEnd 之后」——此前 pageReady 状态
- * 残留导致脚本被注入进尚未加载/空白页面，随后被页面加载整体冲掉（真机实测的病根）。
- * ⚠️ 成败判定不依赖 JS 消息回传（实测设备上 postMessage/scheme 通道均不可达）：
- * 轮询 Cookie 存储，MUSIC_U 轮换 = 服务器签发新票据；状态 Cookie 记录 fetch 现场。
+ * WebView 以 POST 导航方式直接请求 weapi 续期接口（浏览器栈发出，指纹放行，
+ * ⚠️ 不用 injectJavaScript/fetch——真机实测注入脚本与消息回传通道均不可达）→
+ * 响应的 Set-Cookie（轮换后的新票据）自动写入 WebView 存储 → 轮询 CookieManager
+ * 发现 MUSIC_U 变化 → 回调 wy/user.js 持久化。
  */
 export default () => {
-  const webViewRef = useRef<WebView>(null)
   const [request, setRequest] = useState<WyRenewalRequest | null>(null)
-  // 页面是否已加载：只在「本次挂载的 WebView」onLoadEnd 后为 true；新挂载即重置
-  const pageLoadedRef = useRef(false)
-  const hadRequestRef = useRef(false)
-  const webViewGenRef = useRef(0)
-  const injectedKeyRef = useRef('')
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [readyToPost, setReadyToPost] = useState(false)
+  const pollStartedRef = useRef('')
 
   useEffect(() => {
     setWyRenewalListener((req) => setRequest(req))
@@ -48,78 +39,19 @@ export default () => {
     return () => setWyRenewalListener(null)
   }, [])
 
-  const stopPolling = () => {
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current)
-      pollTimerRef.current = null
-    }
-  }
-
-  const startPolling = (req: WyRenewalRequest) => {
-    stopPolling()
-    const oldMusicU = (req.cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
-    let attempts = 0
-    pollTimerRef.current = setInterval(() => {
-      attempts += 1
-      void CookieManager.get(PAGE_URL, true).then((cookies) => {
-        const musicU = cookies?.MUSIC_U?.value || ''
-        const csrf = cookies?.__csrf?.value || ''
-        const statusRaw = cookies?.wy_renewal_status?.value || ''
-        const status = statusRaw ? decodeURIComponent(statusRaw) : ''
-        const rotated = Boolean(musicU) && musicU !== oldMusicU
-        log.info('[登录][网易]WebView Cookie 轮询', {
-          id: req.id,
-          attempt: attempts,
-          hasMusicU: Boolean(musicU),
-          rotated,
-          fetchStatus: status || '(状态 Cookie 未出现)',
-        })
-        if (musicU && rotated) {
-          stopPolling()
-          log.info('[登录][网易]WebView 续期完成：票据已轮换', {
-            id: req.id,
-            oldPrefix: oldMusicU.slice(0, 12),
-            newPrefix: musicU.slice(0, 12),
-            fetchStatus: status,
-          })
-          completeWyRenewal(req.id, {
-            code: 200,
-            musicU,
-            csrf,
-            rawBody: status || 'rotated (cookie poll)',
-          })
-          setRequest(null)
-        } else if (attempts >= POLL_MAX) {
-          stopPolling()
-          log.error('[登录][网易]WebView 续期失败：Cookie 未轮换', {
-            id: req.id,
-            attempts,
-            fetchStatus: status || '(脚本未在页面上执行)',
-          })
-          completeWyRenewal(req.id, {
-            code: -1,
-            musicU: '',
-            csrf: '',
-            rawBody: `cookie poll timeout: MUSIC_U not rotated; fetchStatus=${status || 'none'}`,
-          })
-          setRequest(null)
-        }
-      })
-    }, POLL_INTERVAL)
-  }
-
-  const tryInject = (req: WyRenewalRequest) => {
-    // 页面必须已完成本次挂载后的加载，否则脚本会被随后的页面加载冲掉
-    if (!pageLoadedRef.current) {
-      log.info('[登录][网易]WebView 页面尚未加载完成，等待 onLoadEnd 后注入', { id: req.id })
+  // 请求到达：先把 CK 写入 WebView Cookie 存储，完成后再挂载 WebView 发起 POST 导航
+  useEffect(() => {
+    if (!request) {
+      setReadyToPost(false)
       return
     }
-    const key = `${webViewGenRef.current}:${req.id}`
-    if (injectedKeyRef.current === key) return
-    injectedKeyRef.current = key
-    // 先把当前 CK 同步进 WebView Cookie 存储，保证 fetch 带上正确票据
-    const fields = req.cookie.split(';').map((s) => s.trim()).filter(Boolean)
-    log.info('[登录][网易]WebView 续期：开始写入 Cookie', { id: req.id, fields: fields.length })
+    setReadyToPost(false)
+    const fields = request.cookie.split(';').map((s) => s.trim()).filter(Boolean)
+    log.info('[登录][网易]WebView 续期：开始写入 Cookie', {
+      id: request.id,
+      fields: fields.length,
+    })
+    let cancelled = false
     void Promise.all(
       fields.map(async (pair) => {
         const idx = pair.indexOf('=')
@@ -132,89 +64,102 @@ export default () => {
       })
     ).then(
       () => {
-        log.info('[登录][网易]WebView 续期：Cookie 写入完成，注入请求', { id: req.id })
-        // fetch 发出即不管（fire-and-forget）：成败通过 Cookie 轮询判定，
-        // 执行状态/服务器响应写入状态 Cookie（消息通道在设备上不可达）
-        webViewRef.current?.injectJavaScript(`(function(){
-        var setStatus = function (v) {
-          try { document.cookie = 'wy_renewal_status=' + v + '; path=/' } catch (e) {}
-        };
-        try {
-          setStatus('start_' + Date.now())
-          var ctrl = new AbortController()
-          var timer = setTimeout(function () { try { ctrl.abort() } catch (e) {} }, 20000)
-          fetch('https://music.163.com/weapi/login/token/refresh', {
-            method: 'POST',
-            credentials: 'include',
-            signal: ctrl.signal,
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: '${req.body}'
-          }).then(function (r) {
-            return r.text().then(function (t) {
-              clearTimeout(timer)
-              setStatus('resp' + r.status + '_' + encodeURIComponent(String(t).slice(0, 120)))
-            })
-          }).catch(function (e) {
-            clearTimeout(timer)
-            setStatus('err_' + encodeURIComponent(String(e).slice(0, 120)))
-          });
-        } catch (e) {
-          setStatus('inject_' + encodeURIComponent(String(e).slice(0, 120)))
-        }
-      });`)
-        startPolling(req)
+        if (cancelled) return
+        log.info('[登录][网易]WebView 续期：Cookie 写入完成，发起 POST 导航', { id: request.id })
+        setReadyToPost(true)
       },
       (err) => {
-        // Cookie 写入失败不能静默吞掉——此前无 catch 时整条链静默死亡，表现为零日志超时
+        if (cancelled) return
         log.error('[登录][网易]WebView 续期：Cookie 写入失败', {
-          id: req.id,
+          id: request.id,
           error: err instanceof Error ? err.message : String(err),
         })
+        completeWyRenewal(request.id, {
+          code: -1,
+          musicU: '',
+          csrf: '',
+          rawBody: `cookie write failed: ${err instanceof Error ? err.message : String(err)}`,
+        })
+        setRequest(null)
       }
     )
-  }
-
-  useEffect(() => {
-    if (!request) {
-      hadRequestRef.current = false
-      return
+    return () => {
+      cancelled = true
     }
-    if (!hadRequestRef.current) {
-      // WebView 将新挂载：页面需要重新加载，旧页面加载状态作废
-      hadRequestRef.current = true
-      webViewGenRef.current += 1
-      pageLoadedRef.current = false
-    }
-    tryInject(request)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request])
 
-  const handleMessage = (event: { nativeEvent: { data: string } }) => {
-    // postMessage 仅作诊断回报（设备上不可达，不作为成败依据）
-    try {
-      const msg = JSON.parse(event.nativeEvent.data) as Record<string, unknown>
-      if (msg.stage === 'start') {
-        log.info('[登录][网易]WebView fetch 已开始（诊断）', { href: msg.href })
-      } else if (msg.error) {
-        log.error('[登录][网易]WebView fetch 异常（诊断）', { error: String(msg.error) })
-      } else if (msg.status) {
-        log.info('[登录][网易]WebView fetch 响应（诊断）', {
-          status: msg.status,
-          body: String(msg.body).slice(0, 120),
+  const startPolling = (req: WyRenewalRequest) => {
+    if (pollStartedRef.current === String(req.id)) return
+    pollStartedRef.current = String(req.id)
+    const oldMusicU = (req.cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
+    let attempts = 0
+    const pollTimer = setInterval(() => {
+      attempts += 1
+      void CookieManager.get(PAGE_URL, true).then((cookies) => {
+        const musicU = cookies?.MUSIC_U?.value || ''
+        const csrf = cookies?.__csrf?.value || ''
+        const rotated = Boolean(musicU) && musicU !== oldMusicU
+        log.info('[登录][网易]WebView Cookie 轮询', {
+          id: req.id,
+          attempt: attempts,
+          hasMusicU: Boolean(musicU),
+          rotated,
         })
-      }
-    } catch {
-      log.warn('[登录][网易]WebView 消息无法解析', { data: String(event.nativeEvent.data).slice(0, 200) })
+        if (musicU && rotated) {
+          clearInterval(pollTimer)
+          log.info('[登录][网易]WebView 续期完成：票据已轮换', {
+            id: req.id,
+            oldPrefix: oldMusicU.slice(0, 12),
+            newPrefix: musicU.slice(0, 12),
+          })
+          completeWyRenewal(req.id, {
+            code: 200,
+            musicU,
+            csrf,
+            rawBody: 'rotated (post navigation)',
+          })
+          setRequest(null)
+        } else if (attempts >= POLL_MAX) {
+          clearInterval(pollTimer)
+          log.error('[登录][网易]WebView 续期失败：Cookie 未轮换', {
+            id: req.id,
+            attempts,
+            note: 'POST 响应未下发新票据（服务器拒绝），或导航未完成',
+          })
+          completeWyRenewal(req.id, {
+            code: -1,
+            musicU: '',
+            csrf: '',
+            rawBody: 'cookie poll timeout: MUSIC_U not rotated (post navigation)',
+          })
+          setRequest(null)
+        }
+      })
+    }, POLL_INTERVAL)
+  }
+
+  const handleLoadEnd = (url: string) => {
+    if (!request) return
+    if (url.startsWith(WEAPI_URL)) {
+      // POST 导航的响应已到达（Set-Cookie 已落库），开始轮询
+      log.info('[登录][网易]WebView 续期：POST 响应到达', { id: request.id, url })
+      startPolling(request)
+    } else if (url === PAGE_URL) {
+      log.info('[登录][网易]WebView 页面加载结束（等待 POST 导航）', { id: request.id })
     }
   }
 
-  if (!request) return null
+  if (!request || !readyToPost) return null
 
   return (
     <View style={styles.host} pointerEvents="none">
       <WebView
-        ref={webViewRef}
-        source={{ uri: PAGE_URL }}
+        source={{
+          uri: WEAPI_URL,
+          method: 'POST',
+          body: request.body,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        }}
         style={styles.webview}
         userAgent={DESKTOP_UA}
         javaScriptEnabled
@@ -222,13 +167,7 @@ export default () => {
         sharedCookiesEnabled
         setSupportMultipleWindows={false}
         onLoadStart={(e) => log.info('[登录][网易]WebView 加载开始', { url: e.nativeEvent.url })}
-        onLoadEnd={(e) => {
-          log.info('[登录][网易]WebView 加载结束', { url: e.nativeEvent.url })
-          // 本次挂载的页面真正可用，此刻注入才不会被页面加载冲掉
-          pageLoadedRef.current = true
-          if (request) tryInject(request)
-        }}
-        onMessage={handleMessage}
+        onLoadEnd={(e) => handleLoadEnd(e.nativeEvent.url || '')}
         onShouldStartLoadWithRequest={(e) => {
           const url = e.url || ''
           let host = ''
@@ -237,7 +176,6 @@ export default () => {
           } catch {
             return false
           }
-          // 允许网易主域/子域（含重定向链），其余（外链广告等）拦截
           return /(^|\.)music\.163\.com$/.test(host)
         }}
       />
