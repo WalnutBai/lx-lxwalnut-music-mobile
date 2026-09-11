@@ -8,6 +8,7 @@ import Songlist, {
 } from '@/screens/Home/Views/SongList/components/Songlist'
 import searchSonglistState, {ListInfoItem, type Source} from '@/store/search/songlist/state'
 import { SEARCH_SONGLIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { saveListPosition } from '@/utils/data'
 
 // export type MusicListProps = Pick<OnlineListProps,
 // 'onLoadMore'
@@ -52,6 +53,10 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
         }
         listRef.current?.setList([], source == 'all')
         listRef.current?.setStatus('loading')
+        // ⚠️ 新搜索（新关键词/新音源）= 新结果：立即作废上一次的滚动位置记忆。
+        // 否则列表组件一旦重建，会把旧搜索保存的偏移「恢复」到新结果上——
+        // 表现为新歌单出现在上一次的滚动位置、且迭代恢复反复抽搐。
+        void saveListPosition(SEARCH_SONGLIST_SCROLL_POSITION_KEY, 0)
         const page = 1
         searchInfoRef.current.text = text
         searchInfoRef.current.source = source
