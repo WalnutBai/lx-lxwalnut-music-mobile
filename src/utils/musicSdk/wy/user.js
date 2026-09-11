@@ -132,10 +132,10 @@ export default {
         NMTID,
       }
       const data = { e_r: false, header }
-      const text = JSON.stringify(data)
-      const message = `nobody${uri}use${text}md5forencrypt`
+      const payloadText = JSON.stringify(data)
+      const message = `nobody${uri}use${payloadText}md5forencrypt`
       const digest = forge.md.md5.create().update(message).digest().toHex()
-      const encrypted = `${uri}-36cd479b6b5-${text}-36cd479b6b5-${digest}`
+      const encrypted = `${uri}-36cd479b6b5-${payloadText}-36cd479b6b5-${digest}`
       const cipher = forge.cipher.createCipher('AES-ECB', forge.util.createBuffer(EAPI_KEY))
       cipher.start()
       cipher.update(forge.util.createBuffer(encrypted))
