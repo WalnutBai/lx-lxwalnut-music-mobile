@@ -11,6 +11,7 @@ import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { SONG_LIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
+import { log } from '@/utils/log'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -42,9 +43,11 @@ export default forwardRef<ListType, ListProps>(
   const theme = useTheme()
   // 恢复完成前禁止保存：FlatList 重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
   const restoredRef = useRef(false)
-  // 待恢复的目标偏移：FlatList 虚拟渲染下，数据刚就绪时内容高度可能不足以滚到目标位置，
-  // scrollToOffset 会被钳制到顶部——需等内容高度增长（onContentSizeChange）后补试
+  // 待恢复的目标偏移：FlatList 虚拟渲染下内容是「滚到哪渲染到哪」逐步长高的，
+  // 一次性 scrollToOffset 会被钳制（内容不够长）——必须迭代逼近：滚一段→内容长一段→再滚
   const pendingRestoreRef = useRef<number | null>(null)
+  const restoreAttemptsRef = useRef(0)
+  const RESTORE_MAX_ATTEMPTS = 40
 
   useImperativeHandle(
     ref,
@@ -57,13 +60,15 @@ export default forwardRef<ListType, ListProps>(
         setStatus(val)
       },
       scrollToTop() {
+        pendingRestoreRef.current = null
+        restoredRef.current = true
         flatListRef.current?.scrollToOffset({ offset: 0, animated: false })
       },
     }),
     []
   )
 
-  // 数据就绪（列表非空且已布局）后恢复上次滚动位置；恢复完成前 onScroll 不保存
+  // 数据就绪（列表非空且已布局）后恢复上次滚动位置
   useEffect(() => {
     if (restoredRef.current || currentList.length === 0 || width == 0) return
     let cancelled = false
@@ -75,41 +80,58 @@ export default forwardRef<ListType, ListProps>(
         return
       }
       pendingRestoreRef.current = offset
-      applyPendingRestore()
+      restoreAttemptsRef.current = 0
+      tryRestore()
     })
     return () => {
       cancelled = true
     }
   }, [currentList.length, width])
 
-  // 尝试恢复滚动位置：若目标位置超过当前内容高度（FlatList 虚拟渲染尚未铺满），
-  // scrollToOffset 会被钳制——保持 pending，等 onContentSizeChange 内容长高后再补试
-  const applyPendingRestore = useCallback(() => {
+  // 迭代逼近目标位置：每次 scrollToOffset 让 FlatList 渲染更远的内容（内容随之长高），
+  // 实际到达位置由 onScroll 回报校验；到位或超次（记忆已过期）为止
+  const tryRestore = useCallback(() => {
     const target = pendingRestoreRef.current
     if (target == null) return
     flatListRef.current?.scrollToOffset({ offset: target, animated: false })
-    pendingRestoreRef.current = null
-    restoredRef.current = true
   }, [])
 
-  const handleContentSizeChange = useCallback(
-    (_w: number, h: number) => {
-      const target = pendingRestoreRef.current
-      if (target == null || h <= 0) return
-      // 内容高度已能覆盖目标位置（内容高度比可视区多出的部分 ≥ 目标偏移）才执行恢复
-      if (h - 100 >= target) {
-        flatListRef.current?.scrollToOffset({ offset: target, animated: false })
-        pendingRestoreRef.current = null
-        restoredRef.current = true
-      }
-    },
-    []
-  )
+  const handleContentSizeChange = useCallback(() => {
+    if (pendingRestoreRef.current != null) tryRestore()
+  }, [tryRestore])
 
   const handleScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!restoredRef.current) return
-    void saveListPosition(scrollPositionKey, nativeEvent.contentOffset.y)
-  }, [])
+    const y = nativeEvent.contentOffset.y
+    const target = pendingRestoreRef.current
+    if (target == null) {
+      if (restoredRef.current) {
+        void saveListPosition(scrollPositionKey, y)
+      }
+      return
+    }
+    // 恢复中：校验实际到达位置
+    if (Math.abs(y - target) <= 80) {
+      pendingRestoreRef.current = null
+      restoredRef.current = true
+      void saveListPosition(scrollPositionKey, y)
+      log.info('[列表]滚动位置恢复完成', { key: scrollPositionKey, target, actual: y })
+      return
+    }
+    restoreAttemptsRef.current += 1
+    if (restoreAttemptsRef.current > RESTORE_MAX_ATTEMPTS) {
+      // 放弃：目标位置无法到达（记忆已过期），从当前位置进入正常保存状态
+      log.warn('[列表]滚动位置恢复放弃（超次）', {
+        key: scrollPositionKey,
+        target,
+        actual: y,
+        attempts: restoreAttemptsRef.current,
+      })
+      pendingRestoreRef.current = null
+      restoredRef.current = true
+      return
+    }
+    requestAnimationFrame(() => tryRestore())
+  }, [scrollPositionKey, tryRestore])
 
   const handleLoadMore = () => {
     if (status != 'idle') return
