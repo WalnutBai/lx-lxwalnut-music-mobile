@@ -15,6 +15,7 @@ import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/s
 import SonglistDetail from '../../../SonglistDetail'
 import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
+import { log } from '@/utils/log'
 
 interface SearchInfo {
   temp_source: LX.OnlineSource
@@ -80,16 +81,11 @@ export default () => {
     return () => subscription.remove()
   }, [])
 
+  // ⚠️ 返回详情时不再重新加载：列表与头部全程保持挂载，数据/滚动位置原样保留
+  // （此前这里 setHeaderKey 重建头部 + loadList 重载数据，返回瞬间整页抽搐、位置错乱）
   useEffect(() => {
     if (!selectedList) {
-      setHeaderKey(Date.now())
-      if (searchState.searchText) {
-        listRef.current?.loadList(
-          searchState.searchText,
-          searchInfo.current.source,
-          searchInfo.current.searchType
-        )
-      }
+      log.info('[搜索][歌单]返回列表（保持挂载，不重载）', { searchText: searchState.searchText })
     }
   }, [selectedList])
 
@@ -238,12 +234,18 @@ export default () => {
   }
 
   const handleOpenDetail = useCallback((item: ListInfoItem) => {
+    log.info('[搜索][歌单]打开详情（列表保持挂载）', { id: item.id, name: item.name })
     setSelectedList(item)
   }, [])
 
   return (
     <View style={styles.container}>
-      {!selectedList && (
+      {/* ⚠️ 头部与列表整体保持挂载：打开详情时仅视觉隐藏（同歌单界面 SongList/Content 模式），
+          返回时原样显现——不重建头部、不重载数据、滚动位置原生保留 */}
+      <View
+        pointerEvents={selectedList ? 'none' : 'auto'}
+        style={[styles.pageContent, selectedList ? styles.hidden : null]}
+      >
         <HeaderBar
           key={headerKey}
           ref={headerBarRef}
@@ -253,26 +255,21 @@ export default () => {
           onHideTipList={handleHideTipList}
           onShowTipList={handleShowTipList}
         />
-      )}
-      <View style={styles.content} onLayout={handleLayout}>
-        {selectedList ? (
-          <SonglistDetail
-            componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
-            info={selectedList}
-            onBack={() => setSelectedList(null)}
-          />
-        ) : null}
-        {/* ⚠️ 与歌单界面（SongList/Content）同款：打开详情时列表保持挂载（仅视觉隐藏）。
-            之前 selectedList ? Detail : List 的写法会在返回时整个卸载重建列表，
-            分页数据虽可从 store 恢复，但滚动位置会丢（表现为返回瞬间跳回顶部）。 */}
-        <View
-          pointerEvents={selectedList ? 'none' : 'auto'}
-          style={[styles.listContent, selectedList ? styles.hidden : null]}
-        >
+        <View style={styles.content} onLayout={handleLayout}>
           <TipList ref={searchTipListRef} onSearch={handleSearch} />
           <List ref={listRef} onSearch={handleSearch} onOpenDetail={handleOpenDetail} />
         </View>
       </View>
+      {selectedList ? (
+        <SonglistDetail
+          componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
+          info={selectedList}
+          onBack={() => {
+            log.info('[搜索][歌单]返回列表')
+            setSelectedList(null)
+          }}
+        />
+      ) : null}
     </View>
   )
 }
@@ -282,10 +279,10 @@ const styles = createStyle({
     width: '100%',
     flex: 1,
   },
-  content: {
+  pageContent: {
     flex: 1,
   },
-  listContent: {
+  content: {
     flex: 1,
   },
   hidden: {
