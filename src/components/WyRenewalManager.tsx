@@ -18,6 +18,27 @@ const DESKTOP_UA =
 const POLL_INTERVAL = 2000
 const POLL_MAX = 10
 
+const randHex = (len: number) =>
+  Array.from({ length: len }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
+
+// 续期接口必需的 Cookie 环境字段（PC 实测：缺了服务器回 400）。
+// source.headers 在 POST 下不受支持，浏览器导航会自动携带 Cookie 存储里的全部字段，
+// 所以把这些字段作为 Cookie 写入，效果与自定义 Cookie 头完全等价（对齐 api-enhanced pc profile）。
+const ENV_COOKIE_FIELDS: Array<[string, string]> = [
+  ['__remember_me', 'true'],
+  ['ntes_kaola_ad', '1'],
+  ['_ntes_nuid', randHex(32)],
+  ['_ntes_nnid', `${randHex(32)},${Date.now()}`],
+  ['deviceId', randHex(32)],
+  ['WNMCID', `${randHex(6)}.${Date.now()}.01.0`],
+  ['WEVNSM', '1.0.0'],
+  ['NMTID', `00O${randHex(38)}`],
+  ['os', 'pc'],
+  ['appver', '3.1.17.204416'],
+  ['osver', 'Microsoft-Windows-10-Professional-build-19045-64bit'],
+  ['channel', 'netease'],
+]
+
 /**
  * 网易票据续期的隐藏 WebView 执行器（挂载于 Home 根部）。
  *
@@ -46,10 +67,14 @@ export default () => {
       return
     }
     setReadyToPost(false)
-    const fields = request.cookie.split(';').map((s) => s.trim()).filter(Boolean)
+    const fields = [
+      ...request.cookie.split(';').map((s) => s.trim()).filter(Boolean),
+      ...ENV_COOKIE_FIELDS.map(([n, v]) => `${n}=${v}`),
+    ]
     log.info('[登录][网易]WebView 续期：开始写入 Cookie', {
       id: request.id,
       fields: fields.length,
+      note: 'CK 字段 + 环境字段（PC 实测缺环境字段服务器回 400）',
     })
     let cancelled = false
     void Promise.all(
@@ -158,7 +183,9 @@ export default () => {
           uri: WEAPI_URL,
           method: 'POST',
           body: request.body,
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          // 注意：source.headers 在 POST 下不受支持（真机警告），Content-Type 由
+          // Android WebView.postUrl 默认给 application/x-www-form-urlencoded，正好符合 weapi 要求；
+          // 其余身份/环境信息全部经 Cookie 存储携带
         }}
         style={styles.webview}
         userAgent={DESKTOP_UA}
