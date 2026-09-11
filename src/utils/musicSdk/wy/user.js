@@ -4,6 +4,7 @@ import { getWyUidCache, saveWyUidCache } from '@/utils/data'
 import { toast, toMD5 } from '@/utils/tools'
 import { log } from '@/utils/log'
 import RNFetchBlob from 'rn-fetch-blob'
+import forge from 'node-forge'
 import settingState from '@/store/setting/state'
 import { setWyVipType } from '@/store/user/action'
 import { extractAccountInfo } from '@/utils/accountInfo'
@@ -17,27 +18,10 @@ let lastRefreshCookie = ''
 const randHex = (len) =>
   Array.from({ length: len }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
 
-const WNMCID = `${randHex(6)}.${Date.now()}.01.0`
+// eapi 通道（官方 App 同款加密）必需：密钥 + 稳定的设备环境
+const EAPI_KEY = 'e82ckenh8dichen8'
+const WY_DEVICE_ID = randHex(32)
 const NMTID = `00O${randHex(38)}`
-
-// 对齐 api-enhanced processCookieObject 的 pc profile：续期接口要求 Cookie 携带这些环境字段，
-// 缺了会返回 code 400（2026-09-11 实测）
-const enrichWyCookie = (cookie) =>
-  [
-    cookie,
-    '__remember_me=true',
-    'ntes_kaola_ad=1',
-    `_ntes_nuid=${randHex(32)}`,
-    `_ntes_nnid=${randHex(32)},${Date.now()}`,
-    `deviceId=${randHex(32)}`,
-    `WNMCID=${WNMCID}`,
-    `WEVNSM=1.0.0`,
-    `NMTID=${NMTID}`,
-    'os=pc',
-    'appver=3.1.17.204416',
-    'osver=Microsoft-Windows-10-Professional-build-19045-64bit',
-    'channel=netease',
-  ].join('; ')
 
 // 从 Set-Cookie 文本提取票据字段合并回 cookie 字符串（续期会轮换 MUSIC_U / __csrf）
 const WY_SYNC_FIELDS = ['MUSIC_U', '__csrf', 'MUSIC_R_T', 'MUSIC_A_T', 'MUSIC_R_U']
@@ -126,34 +110,59 @@ export default {
     }
     wyLastAttemptAt = Date.now()
     try {
-      const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
       lastRefreshCookie = cookie
-      const enrichedCookie = enrichWyCookie(cookie)
-      // ⚠️ 不能带 e_r 字段：e_r=true 表示要求服务器加密响应，App 拿到的是加密体（表现为空 {}）导致续期假失败
-      const payload = weapi({ csrf_token: csrfToken })
-      const requestBody = `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
+      // ⚠️ 续期必须走 eapi 通道（官方 Android App 同款加密）：weapi 形式的请求内容即使完全正确，
+      // 也会被网易在「发新凭证」这类敏感接口上按客户端指纹拦截（实测 PC 重放设备请求成功、设备直发 400/301）。
+      // eapi 构造对齐 api-enhanced：AES-ECB(eapiKey) + md5 签名，header 字段放加密体内部，Cookie 用 header 键值对。
+      const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
+      const uri = '/api/login/token/refresh'
+      const header = {
+        osver: '14',
+        deviceId: WY_DEVICE_ID,
+        os: 'android',
+        appver: '8.20.20.231215173437',
+        versioncode: '140',
+        mobilename: '',
+        buildver: String(Math.floor(Date.now() / 1000)),
+        resolution: '1920x1080',
+        __csrf: csrfToken,
+        channel: 'netease',
+        requestId: `${Date.now()}_${String(Math.floor(Math.random() * 1000)).padStart(4, '0')}`,
+        MUSIC_U: (cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || '',
+        NMTID,
+      }
+      const data = { e_r: false, header }
+      const text = JSON.stringify(data)
+      const message = `nobody${uri}use${text}md5forencrypt`
+      const digest = forge.md.md5.create().update(message).digest().toHex()
+      const encrypted = `${uri}-36cd479b6b5-${text}-36cd479b6b5-${digest}`
+      const cipher = forge.cipher.createCipher('AES-ECB', forge.util.createBuffer(EAPI_KEY))
+      cipher.start()
+      cipher.update(forge.util.createBuffer(encrypted))
+      cipher.finish()
+      const params = forge.util.bytesToHex(cipher.output)
+      const requestBody = `params=${encodeURIComponent(params)}`
       const requestHeaders = {
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-        origin: 'https://music.163.com',
-        Referer: 'https://music.163.com',
-        Cookie: enrichedCookie,
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 16_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Mobile/15E148 Safari/604.1',
+        Cookie: Object.keys(header)
+          .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(header[k])}`)
+          .join('; '),
       }
       // 诊断日志：请求全量（URL/头/Cookie/密文参数），失败时能完整还原现场，不做任何截断
       log.info(
         '[登录][网易]票据续期请求',
         JSON.stringify({
-          url: 'https://music.163.com/weapi/login/token/refresh',
+          url: 'https://interface.music.163.com/eapi/login/token/refresh',
           headers: requestHeaders,
-          body: requestBody,
-          payloadParamsLength: payload.params.length,
-          payloadEncSecKeyLength: payload.encSecKey.length,
+          bodyLength: requestBody.length,
+          payloadParamsLength: params.length,
         })
       )
       const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
         'POST',
-        'https://music.163.com/weapi/login/token/refresh',
+        'https://interface.music.163.com/eapi/login/token/refresh',
         requestHeaders,
         requestBody
       )
@@ -180,9 +189,9 @@ export default {
         // 失败时输出完整现场：发出的请求 + 收到的全部响应（含响应头），不猜测原因，供直接定位
         log.error('[登录][网易]票据续期失败（完整现场）', {
           request: {
-            url: 'https://music.163.com/weapi/login/token/refresh',
+            url: 'https://interface.music.163.com/eapi/login/token/refresh',
             headers: requestHeaders,
-            body: requestBody,
+            bodyLength: requestBody.length,
           },
           response: {
             statusCode: info.status,
