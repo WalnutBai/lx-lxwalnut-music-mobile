@@ -23,9 +23,19 @@ export const BETA_MODE = true
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
-  announcementId: 'beta_260911_1',
-  title: '9.11 Beta 测试版',
+  announcementId: 'beta_260912_1',
+  title: '9.12 Beta 测试版',
   content: [
+    `## 9.12 Beta
+
+### 新增
+
+- 播放详情页支持动态背景，动态背景仅作用于播放详情页
+
+### 优化
+
+- 优化搜索歌单时展开歌单返回位置记忆功能
+- 优化 WebDAV 备份选择与更新频率功能`,
     `## 9.11 Beta
 
 ### 新增
@@ -37,12 +47,16 @@ const betaAnnouncement = {
 
 - 动态背景仅应用到播放详情页
 - 一定程度上延长 CK 的存活周期
+- WebDAV 自动同步支持按备份内容选择同步项目，并新增实时更新、每次启动更新、每天更新一次、每周更新一次四种更新频率
 
 ### 修复
 
 - 修复插件更新导致软件初始化失败的问题
-- 修复聚合页面歌单切换时，横屏和竖屏状态下界面无法保持一致的问题`,
-    `## 26.09.05 Beta 测试版
+- 修复聚合页面歌单切换时，横屏和竖屏状态下界面无法保持一致的问题
+
+---
+
+## 26.09.05 Beta 测试版
 
 ### 新增
 
@@ -61,6 +75,8 @@ const betaAnnouncement = {
 - 修复上一 Beta 版本中内置主题应用于全局时未启用蒙版的问题
 - 修复上一 Beta 版本 Web 端界面无法播放的问题
 - 修复上一 Beta 版本字体大小调节选项丢失的问题
+
+---
 
 ## 历史更新（26.09.04）
 

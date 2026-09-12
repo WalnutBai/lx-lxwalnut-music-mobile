@@ -134,7 +134,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
           statusBar: {
             drawBehind: true,
-            visible: true,
+            visible: !settingState.setting['common.hideStatusBar'],
             style: getStatusBarStyle(theme.isDark),
             backgroundColor: 'transparent',
           },
