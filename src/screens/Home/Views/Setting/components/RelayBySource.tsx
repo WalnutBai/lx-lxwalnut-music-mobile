@@ -42,6 +42,17 @@ export default memo(() => {
     [sources]
   )
 
+  const targetMenusBySource = useMemo(
+    () =>
+      Object.fromEntries(
+        sources.map((source) => [
+          source,
+          targetMenus.filter((item) => source === 'qs' || item.action !== 'qs'),
+        ])
+      ) as Record<LX.OnlineSource, Array<{ action: RelayTarget; label: string }>>,
+    [sources, targetMenus]
+  )
+
   const updateTarget = (source: LX.OnlineSource, target: RelayTarget) => {
     updateSetting({
       'player.relayBySource': {
@@ -67,12 +78,13 @@ export default memo(() => {
       </View>
       {enabled
         ? sources.map((source) => {
-            const target = (relayBySource[source] ?? 'none') as RelayTarget
+            const configuredTarget = (relayBySource[source] ?? 'none') as RelayTarget
+            const target = source !== 'qs' && configuredTarget === 'qs' ? 'none' : configuredTarget
             return (
               <View style={styles.row} key={source}>
                 <Text>{SOURCE_LABELS[source]}</Text>
                 <DorpDownMenu
-                  menus={targetMenus.filter(
+                  menus={targetMenusBySource[source].filter(
                     (item) => item.action === 'none' || item.action !== source
                   )}
                   activeId={target}

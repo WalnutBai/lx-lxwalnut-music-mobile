@@ -42,7 +42,7 @@ const buildProbeSuccess = (
   if (getLength <= 0) return null
   const getHeaders = getResp.headers as unknown as Headers
   const urlExt = extractFileExtension(getHeaders, url, logger)
-  if (!urlExt && isNonAudioContentType(getHeaders)) {
+  if (!urlExt && isNonAudioContentType(getHeaders, url)) {
     logger(
       `❌ GET响应为非音频Content-Type，URL无效 (ct=${getResp.headers.get('content-type')} url=${url})`
     )

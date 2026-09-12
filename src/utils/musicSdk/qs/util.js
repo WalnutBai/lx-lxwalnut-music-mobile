@@ -11,11 +11,11 @@ import RNFetchBlob from 'rn-fetch-blob'
 import { NativeModules } from 'react-native'
 const qsAudioDurationCache = new Map()
 
-export const setQsAudioDuration = (url, duration) => {
-  if (url && duration > 0) qsAudioDurationCache.set(url, duration)
+export const setQsAudioDuration = (trackId, duration) => {
+  if (trackId && duration > 0) qsAudioDurationCache.set(String(trackId), duration)
 }
 
-export const getQsAudioDuration = (url) => qsAudioDurationCache.get(url) || 0
+export const getQsAudioDuration = (trackId) => qsAudioDurationCache.get(String(trackId)) || 0
 
 const WEB_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'
@@ -242,7 +242,7 @@ export const getQsPlayInfo = async (trackId, type) => {
     hasPlayAuth: typeof entry.PlayAuth === 'string' && entry.PlayAuth.length > 0,
   })
   const duration = Number(entry.Duration) || 0
-  setQsAudioDuration(url, duration)
+  setQsAudioDuration(trackId, duration)
   return {
     url,
     playAuth: typeof entry.PlayAuth === 'string' ? entry.PlayAuth : '',

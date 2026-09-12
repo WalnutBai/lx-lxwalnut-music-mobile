@@ -2,6 +2,7 @@ import { httpFetch } from '../../request'
 import { formatPlayTime, decodeName } from '../../index'
 import { assertQishuiEnabled } from '@/core/qishui'
 const PLAYLIST_ID_REG = /(?:playlist_id=|\/playlist\/)(\d+)/
+const PLAYLIST_SHORT_REG = /qishui\.douyin\.com\/s\/\w+/
 const PLAYLIST_ID_ONLY_REG = /^\d+$/
 
 const API_BASE = 'https://api.qishui.com/luna/pc/playlist/detail'

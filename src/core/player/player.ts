@@ -104,6 +104,10 @@ const resolveRelayMusic = async (
     relayLog('跳过转播：首选目标无效', { source, preferredTarget })
     return null
   }
+  if (preferredTarget === 'qs' && source !== 'qs') {
+    relayLog('跳过转播：非汽水来源禁止转播到汽水', { source, preferredTarget })
+    return null
+  }
   if (preferredTarget === 'qs' && !isQishuiEnabled()) {
     relayLog('跳过转播：目标汽水平台未启用', { source, preferredTarget })
     return null
@@ -276,8 +280,9 @@ const resolveRelayMusic = async (
 }
 
 const readQishuiAudioDuration = async (url: string) => {
-  const duration = getQsAudioDuration(url)
-  console.log('[汽水自动转播] 读取HTTP资源实际时长', { duration, urlScheme: 'https' })
+  const trackId = playerState.playMusicInfo.musicInfo?.meta?.songId
+  const duration = getQsAudioDuration(trackId)
+  console.log('[汽水自动转播] 读取HTTP资源实际时长', { trackId, duration, urlScheme: 'https' })
   return duration
 }
 
@@ -431,8 +436,13 @@ const getMusicPlayUrl = async (
     actualSource: null,
   }
 
-  if (isWebDAVMusic || !/^https?:\/\//i.test(url)) {
-    if (!isWebDAVMusic) console.log(`[本地] 本地文件直链播放，跳过URL验证`)
+  if (isWebDAVMusic || !/^https?:\/\//i.test(url) || resolvedMusicInfo.source === 'qs') {
+    if (!isWebDAVMusic && resolvedMusicInfo.source !== 'qs') {
+      console.log(`[本地] 本地文件直链播放，跳过URL验证`)
+    }
+    if (resolvedMusicInfo.source === 'qs' && /^https?:\/\//i.test(url)) {
+      console.log('[汽水播放] HTTP直链跳过通用URL验证，交给播放器', { urlScheme: 'https' })
+    }
     return result
   }
 
