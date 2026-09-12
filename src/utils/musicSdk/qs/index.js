@@ -11,6 +11,7 @@ import musicUrl from './musicUrl'
 import lyric from './lyric'
 import songList from './songList'
 import { assertQishuiEnabled, isQishuiEnabled } from '@/core/qishui'
+export { getQsAudioDuration } from './util'
 
 const qs = {
   musicSearch,

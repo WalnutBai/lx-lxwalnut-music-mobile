@@ -20,15 +20,6 @@ const cache = new Map<string, CacheValue>()
 const LIST_LOAD_LIMIT = 30
 
 /**
- * Get sort list
- * @param source
- * @returns
- */
-export const getSortList = (source: LX.OnlineSource) => {
-  return songlistState.sortList[source]!
-}
-
-/**
  * Get tag list
  * @param source
  * @returns

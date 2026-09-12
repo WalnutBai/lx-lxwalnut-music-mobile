@@ -17,7 +17,3 @@ export const consumePendingAction = (type: PendingAction['type']): any | null =>
   }
   return null
 }
-
-export const hasPendingAction = (type: PendingAction['type']): boolean => {
-  return pendingAction?.type === type
-}

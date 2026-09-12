@@ -10,40 +10,44 @@ let isPreloading = false
 const preloadNextMusic = async () => {
   if (isPreloading) return
   if (!settingState.setting['player.isEnableAudioPreload']) return
-  
+
   const currentMusicInfo = playerState.playMusicInfo.musicInfo
   if (!currentMusicInfo) {
     preloadLog.info('No current music info, skipping preload')
     return
   }
-  
+
   isPreloading = true
   preloadLog.info('========== Preload Start ==========')
-  
+
   try {
     const nextPlayMusicInfo = await getNextPlayMusicInfo()
     if (!nextPlayMusicInfo) {
       preloadLog.info('No next song to preload')
       return
     }
-    
+
     const musicInfo = nextPlayMusicInfo.musicInfo
     if ('progress' in musicInfo) {
       preloadLog.info('Skipping download item, not preloading')
       return
     }
-    
-    preloadLog.info(`Target: "${musicInfo.name}" - "${musicInfo.singer}" (source: ${musicInfo.source}, id: ${musicInfo.id})`)
-    
+
+    preloadLog.info(
+      `Target: "${musicInfo.name}" - "${musicInfo.singer}" (source: ${musicInfo.source}, id: ${musicInfo.id})`
+    )
+
     let success = false
     let currentInfo = musicInfo
     let tryCount = 0
     const maxTries = 5
-    
+
     while (!success && tryCount < maxTries) {
       try {
-        preloadLog.info(`Attempt ${tryCount + 1}/${maxTries} for "${currentInfo.name}" from "${currentInfo.source}"`)
-        
+        preloadLog.info(
+          `Attempt ${tryCount + 1}/${maxTries} for "${currentInfo.name}" from "${currentInfo.source}"`
+        )
+
         const url = await getMusicUrl({
           musicInfo: currentInfo,
           isRefresh: false,
@@ -56,12 +60,16 @@ const preloadNextMusic = async () => {
             }
           },
         })
-        
+
         success = true
-        preloadLog.info(`Success! URL cached for "${currentInfo.name}" (length: ${url?.length || 0})`)
+        preloadLog.info(
+          `Success! URL cached for "${currentInfo.name}" (length: ${url?.length || 0})`
+        )
       } catch (err: any) {
-        preloadLog.error(`Failed attempt ${tryCount + 1} for "${currentInfo.name}": ${err?.message || err}`)
-        
+        preloadLog.error(
+          `Failed attempt ${tryCount + 1} for "${currentInfo.name}": ${err?.message || err}`
+        )
+
         if (tryCount < maxTries - 1) {
           const nextInfo = await getNextPlayMusicInfo()
           if (nextInfo && 'progress' in nextInfo.musicInfo === false) {
@@ -73,10 +81,10 @@ const preloadNextMusic = async () => {
           }
         }
       }
-      
+
       tryCount++
     }
-    
+
     if (!success) {
       preloadLog.warn(`All ${tryCount} attempts failed, no URL cached`)
     }
@@ -92,8 +100,4 @@ export const startPreload = () => {
   if (!settingState.setting['player.isEnableAudioPreload']) return
   preloadLog.init()
   void preloadNextMusic()
-}
-
-export const stopPreload = () => {
-  isPreloading = false
 }

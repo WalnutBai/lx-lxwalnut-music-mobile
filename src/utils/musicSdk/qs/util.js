@@ -9,6 +9,13 @@ import { httpFetch } from '../../request'
 import { temporaryDirectoryPath, downloadFile } from '../../fs'
 import RNFetchBlob from 'rn-fetch-blob'
 import { NativeModules } from 'react-native'
+const qsAudioDurationCache = new Map()
+
+export const setQsAudioDuration = (url, duration) => {
+  if (url && duration > 0) qsAudioDurationCache.set(url, duration)
+}
+
+export const getQsAudioDuration = (url) => qsAudioDurationCache.get(url) || 0
 
 const WEB_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'
@@ -70,10 +77,14 @@ const QUALITY_MAP = {
   master: 'hi_res',
   flac: 'hi_res',
   hires: 'hi_res',
+  atmos: 'spatial',
+  atmos_plus: 'spatial',
   spatial: 'spatial',
   highest: 'highest',
   higher: 'higher',
   '320k': 'highest',
+  '128k': 'medium',
+  standard: 'medium',
   medium: 'medium',
 }
 
@@ -218,12 +229,25 @@ export const getQsPlayInfo = async (trackId, type) => {
 
   const want = QUALITY_MAP[type] || 'highest'
   const entry = list.find((item) => item.Quality === want) || list[0]
-  const url = entry.MainPlayUrl || entry.BackupPlayUrl
+  const mainUrl = entry.MainPlayUrl || ''
+  const backupUrl = entry.BackupPlayUrl || ''
+  const url = mainUrl || backupUrl
   if (!url) throw new Error('qs: 未找到音频链接')
+  console.log('[QS 原始播放URL]', {
+    trackId: String(trackId),
+    requestedQuality: type || '',
+    actualQuality: entry.Quality || '',
+    url,
+    urlType: mainUrl ? 'MainPlayUrl' : 'BackupPlayUrl',
+    hasPlayAuth: typeof entry.PlayAuth === 'string' && entry.PlayAuth.length > 0,
+  })
+  const duration = Number(entry.Duration) || 0
+  setQsAudioDuration(url, duration)
   return {
     url,
     playAuth: typeof entry.PlayAuth === 'string' ? entry.PlayAuth : '',
     quality: entry.Quality,
+    duration,
   }
 }
 

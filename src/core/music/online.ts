@@ -271,11 +271,20 @@ export const getMusicUrl = async ({
     )
     if (identityError) throw new Error(identityError)
     const declaredQuality = result.qualityDeclared ? result.quality : undefined
-    if (!silent) {
-      console.log(
-        `[online.ts] 插件返回: ${declaredQuality ?? '未声明'} | 请求: ${targetQuality} | ${result.url}`
-      )
+    if (
+      !isPreload &&
+      resultMusicInfo.source === 'qs' &&
+      result.qualityDeclared &&
+      QUALITY_RANK.includes(result.quality)
+    ) {
+      if (playerState.playQuality !== result.quality) {
+        console.log(`[汽水音质确认] ${playerState.playQuality} -> ${result.quality}`)
+        playerAction.setPlayQuality(result.quality)
+      }
     }
+    console.log(
+      `[online.ts] 插件返回: ${declaredQuality ?? '未声明'} | 请求: ${targetQuality} | ${result.url}`
+    )
 
     if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
       if (!isPreload) {
