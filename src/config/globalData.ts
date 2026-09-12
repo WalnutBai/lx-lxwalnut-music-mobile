@@ -26,9 +26,12 @@ global.lx = {
 
   isPlayedStop: false,
 
-  isEnableLog: true,
+  isEnableLog: false,
+  isEnableAccountLog: false,
+  isEnablePlayerLog: false,
+  isEnableSearchLog: false,
   isEnableSyncLog: false,
-  isEnableUserApiLog: false,
+  isEnableXiaoaiLog: false,
 
   playerTrackId: '',
 

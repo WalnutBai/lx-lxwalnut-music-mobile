@@ -23,7 +23,6 @@ export interface DrawerLayoutFixedType {
 // 抽屉宽度硬下限：任何情况下都不能为 0，否则 DrawerLayoutAndroid 不初始化抽屉视图，openDrawer 变空操作。
 const MIN_DRAWER_WIDTH = 1
 
-const TAG = '[DrawerFixed]'
 
 const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
   ({ visibleNavNames, widthPercentage, widthPercentageMax, children, ...props }, ref) => {
@@ -46,7 +45,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       useCallback(
         (visible) => {
           if (!visible || !changedRef.current.width) return
-          console.log(`${TAG} 页面重新可见 → 触发抽屉重测`)
           fixDrawerWidth()
         },
         [fixDrawerWidth]
@@ -58,17 +56,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       () => ({
         openDrawer() {
           const refExists = !!drawerLayoutRef.current
-          console.log(
-            `${TAG} openDrawer 调用 | drawerWidth=${drawerWidth} ` +
-              `drawerPosition=${JSON.stringify(props.drawerPosition)} ` +
-              `renderNavIsFn=${typeof props.renderNavigationView === 'function'} refExists=${refExists}`
-          )
           if (!refExists) {
-            console.log(`${TAG} openDrawer 失败：native ref 为空`)
             return
-          }
-          if (drawerWidth <= MIN_DRAWER_WIDTH) {
-            console.log(`${TAG} openDrawer 警告：drawerWidth=${drawerWidth} 过小，展开后可能看不到`)
           }
           drawerLayoutRef.current?.openDrawer()
         },
@@ -100,11 +89,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         const computed = widthPercentageMax && widthPercentageMax > 0 ? Math.min(wp, widthPercentageMax) : wp
         const safeWidth = !Number.isFinite(computed) || computed <= 0 ? MIN_DRAWER_WIDTH : computed
         setDrawerWidth(safeWidth)
-        console.log(
-          `${TAG} onLayout 实测宽度=${width} widthPercentage=${widthPercentage} max=${
-            widthPercentageMax ?? '无'
-          } => drawerWidth=${safeWidth}`
-        )
 
         // 强制触发一次 1px 抖动重测，让 DrawerLayoutAndroid 在挂载/返回后正确初始化抽屉
         changedRef.current.changed = true
@@ -113,13 +97,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       [widthPercentage, widthPercentageMax]
     )
 
-    const handleDrawerSlide = (e: any) => {
-      const offset = e?.nativeEvent?.offset
-      console.log(`${TAG} onDrawerSlide | offset=${offset} (drawerWidth=${drawerWidth})`)
-    }
-    const handleDrawerState = (newState: string) => {
-      console.log(`${TAG} onDrawerStateChanged | ${newState} (drawerWidth=${drawerWidth})`)
-    }
 
     return (
       <View onLayout={handleLayout} style={{ width: w, flex: 1 }}>
@@ -127,8 +104,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           ref={drawerLayoutRef}
           keyboardDismissMode="on-drag"
           drawerWidth={drawerWidth}
-          onDrawerSlide={handleDrawerSlide}
-          onDrawerStateChanged={handleDrawerState}
           {...props}
         >
           <View style={{ marginRight: w == '100%' ? 0 : -1, flex: 1 }}>{children}</View>

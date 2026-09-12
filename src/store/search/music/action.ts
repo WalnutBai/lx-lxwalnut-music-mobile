@@ -2,6 +2,7 @@ import state, { type InitState, type Source } from './state'
 import { sortInsert, similar, arrPush } from '@/utils/common'
 import { deduplicationList, toNewMusicInfo } from '@/utils'
 import { log } from '@/utils/log'
+import { isQishuiEnabled } from '@/core/qishui'
 
 export interface SearchResult {
   list: LX.Music.MusicInfoOnline[]
@@ -49,6 +50,7 @@ const setLists = (
   const onlyBilibili = results.length === 1 && results[0].source === 'bilibili'
   
   for (const source of results) {
+    if (source.source === 'qs' && !isQishuiEnabled()) continue
     state.maxPages[source.source] = source.allPage
     limit = Math.max(source.limit, limit)
     if (source.allPage < page) continue
@@ -81,8 +83,10 @@ const setLists = (
 const setList = (datas: SearchResult, page: number, text: string): LX.Music.MusicInfoOnline[] => {
   // console.log(datas.source, datas.list)
   let listInfo = state.listInfos[datas.source]!
-  const list = datas.list.map(convertMusicInfo).filter((item): item is LX.Music.MusicInfoOnline => item !== null)
-  listInfo.list = deduplicationList(page == 1 ? list : [...listInfo.list, ...list])
+  const list = datas.list
+    .filter((item) => item.source !== 'qs' || isQishuiEnabled())
+    .map(convertMusicInfo)
+    .filter((item): item is LX.Music.MusicInfoOnline => item !== null)
   if (page == 1 || (datas.total && datas.list.length)) listInfo.total = datas.total
   else listInfo.total = datas.limit * page
   listInfo.maxPage = datas.allPage

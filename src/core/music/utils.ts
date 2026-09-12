@@ -20,21 +20,6 @@ import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi } from '@/core/userApi'
 
-const isEnableUserApiLog = () => global.lx.isEnableUserApiLog
-
-const userApiLog = {
-  info: (...msgs: any[]) => {
-    if (!global.lx.isEnableLog) return
-    if (!isEnableUserApiLog()) return
-    log.info(...msgs)
-  },
-  error: (...msgs: any[]) => {
-    if (!global.lx.isEnableLog) return
-    if (!isEnableUserApiLog()) return
-    log.error(...msgs)
-  },
-}
-
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
 const otherSourceCache = new Map<
@@ -403,7 +388,6 @@ export const getPlayQuality = (
   const startIndex = QUALITY_RANK.indexOf(validPreferredQuality)
 
   const searchIndex = startIndex === -1 ? 0 : startIndex
-
   for (let i = searchIndex; i < QUALITY_RANK.length; i++) {
     const quality = QUALITY_RANK[i]
     if (availableQualities[quality]) {

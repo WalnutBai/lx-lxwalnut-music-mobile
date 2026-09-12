@@ -1,31 +1,18 @@
 import { log as writeLog } from '@/utils/log'
 
 export default {
-  r_info(...params: any[]) {
-    if (!global.lx.isEnableLog) return
-    writeLog.info(...params)
+  r_info(..._params: unknown[]) {},
+  r_warn(...params: unknown[]) {
+    writeLog.warn('[同步备份] ', ...params)
   },
-  r_warn(...params: any[]) {
-    if (!global.lx.isEnableLog) return
-    writeLog.warn(...params)
+  r_error(...params: unknown[]) {
+    writeLog.error('[同步备份] ', ...params)
   },
-  r_error(...params: any[]) {
-    if (!global.lx.isEnableLog) return
-    writeLog.error(...params)
+  info(..._params: unknown[]) {},
+  warn(...params: unknown[]) {
+    writeLog.warn('[同步备份] ', ...params)
   },
-  info(...params: any[]) {
-    if (!global.lx.isEnableLog) return
-    if (!global.lx.isEnableSyncLog) return
-    writeLog.info(...params)
-  },
-  warn(...params: any[]) {
-    if (!global.lx.isEnableLog) return
-    if (!global.lx.isEnableSyncLog) return
-    writeLog.warn(...params)
-  },
-  error(...params: any[]) {
-    if (!global.lx.isEnableLog) return
-    if (!global.lx.isEnableSyncLog) return
-    writeLog.error(...params)
+  error(...params: unknown[]) {
+    writeLog.error('[同步备份] ', ...params)
   },
 }

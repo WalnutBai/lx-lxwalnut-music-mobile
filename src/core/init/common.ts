@@ -193,15 +193,12 @@ export default async (setting: LX.AppSetting) => {
     keys: Array<keyof LX.AppSetting>,
     setting: Partial<LX.AppSetting>
   ) => {
-    if (keys.includes('common.isEnableLog')) {
-      global.lx.isEnableLog = setting['common.isEnableLog']!
-    }
-    if (keys.includes('common.isEnableSyncLog')) {
-      global.lx.isEnableSyncLog = setting['common.isEnableSyncLog']!
-    }
-    if (keys.includes('common.isEnableUserApiLog')) {
-      global.lx.isEnableUserApiLog = setting['common.isEnableUserApiLog']!
-    }
+    if (keys.includes('common.isEnableLog')) global.lx.isEnableLog = setting['common.isEnableLog']!
+    if (keys.includes('common.isEnableAccountLog')) global.lx.isEnableAccountLog = setting['common.isEnableAccountLog']!
+    if (keys.includes('common.isEnablePlayerLog')) global.lx.isEnablePlayerLog = setting['common.isEnablePlayerLog']!
+    if (keys.includes('common.isEnableSearchLog')) global.lx.isEnableSearchLog = setting['common.isEnableSearchLog']!
+    if (keys.includes('common.isEnableSyncLog')) global.lx.isEnableSyncLog = setting['common.isEnableSyncLog']!
+    if (keys.includes('common.isEnableXiaoaiLog')) global.lx.isEnableXiaoaiLog = setting['common.isEnableXiaoaiLog']!
   }
 
   let hideNavigationBar = setting['common.hideNavigationBar'] === true

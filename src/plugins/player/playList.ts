@@ -121,6 +121,12 @@ const getTrackHeaders = (musicInfo: LX.Player.PlayMusic, url?: string) => {
     }
     return headers
   }
+  if (source === 'qs') {
+    return {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+      Referer: 'https://www.qishui.com/',
+    }
+  }
   return undefined
 }
 

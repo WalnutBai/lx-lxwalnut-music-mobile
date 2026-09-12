@@ -158,62 +158,41 @@ npm run publish <ver>    # 更新 changelog 版本
 
 # 三、日志输出方式
 
-软件共有 **5 类日志出口**，按「使用者 / 落点 / 写法」区分：
+当前软件日志采用统一入口和单行格式，按五个业务组控制可选日志；错误证据和音源测试保持独立保留。
 
-### 3.1 Debug RN（React Native 原生调试）
-- 开发期 `console.log/warn/error` 经 `src/app.ts` 包装，自动包裹 `###RN_DEBUG_START### ... ###RN_DEBUG_END###` 标记。
-- 配合 **Flipper / React DevTools**（`npm run rd`）查看；生产包经 `transform-remove-console` 仅保留 error/warn。
+### 3.1 五个可选日志组
+- **账号登录日志**：账号、Cookie、Token、验证码、风控、续期、User API 和各平台登录。
+- **播放音频日志**：播放器、播放 URL、音质选择、缓存、预加载、音效、均衡器和播放恢复。
+- **搜索匹配日志**：搜索请求、多源搜索、歌曲匹配、结果解析和备用音源。
+- **同步备份日志**：LX 同步、WebDAV、备份上传下载、恢复和冲突合并。
+- **小爱控制日志**：小米云控、对话 API、歌单推送、设备状态、暂停/恢复、音量和保活。
 
-### 3.2 电脑面板输出（debug_tool.py + debugger.html）
-- `debug_tool.py`：Python 脚本，启动 Metro，通过 **WebSocket** 代理结构化日志，并起一个本地 Web 服务托管 `debugger.html`。
-- `debugger.html`：自研 Web 调试 UI，实时展示带标记的 console 输出（需启动时传入工程绝对路径）。
-- 这是「在电脑浏览器里看手机日志」的主通道。
+`common.isEnableLog` 是总开关；业务开关为 `common.isEnableAccountLog`、`common.isEnablePlayerLog`、`common.isEnableSearchLog`、`common.isEnableSyncLog`、`common.isEnableXiaoaiLog`。
 
-### 3.3 软件设置内（App 内 DebugPanel + 设置开关）
-- **DebugPanel 页**（`src/screens/DebugPanel/index.tsx`）：日志过滤开关，由 `src/utils/debugLog.ts` 实现（`shouldBlock` + `TAG_PATTERNS`，持久化于 AsyncStorage `debug_panel_log_filters`）。可调类别：
-  - `announcement` → 控制 `[Announcement]` 日志
-  - `source_test` → 控制 `[源测试]`、`[LX Music SDK]`
-  - `player_quality` → 控制 `[播放策略]`、`[音质验证]`、`[音质选择]`、`[用户选择音质]`
-  - `plugin_logs` → 控制 `[在线播放]`、`[在线匹配源]`（默认关）
-  - 另含「缓存探活调试」「自定义版本号 / 公告 ID 注入」等调试开关。
-- **设置项开关日志**：
-  - `playerLog`（`common.isEnablePlayerLog`）→ 输出 `[Player]` 标签日志
-  - `searchLog`（`common.isEnableSearchLog`）→ 输出 `[Search]` 标签日志
-  - 总开关 `global.lx.isEnableLog` 门控上述两者
+所有可选 `info/warn` 均经过统一入口：先判断总开关，再按业务前缀或稳定关键词归类；无法归类的可选日志只受总开关控制。普通 `info` 仅保留失败、异常、重试、超时、状态、解析、校验等证据，开始、成功、参数回显、心跳和重复状态不写入文件。
 
-### 3.4 落盘文件（持久化 / 可导出）
-- `src/utils/log.ts`：统一日志封装 `log.info/warn/error`，写入 `temporaryDirectoryPath/error.log`（超过 5MB 自动截断），同时回显 console。提供 `getLogs()/clearLogs()`。
-- `source_test.log`：`sourceTestLog` 专用，记录音源测试日志（同时 `console.log('[源测试] ...')`）。
-- `bootLog`（`src/utils/bootLog.ts`）：内存态开机日志，`getBootLog()` 可取。
+### 3.2 统一格式与安全规则
+- 日志输出为“时间 + 级别 + 单行消息”，多余空白和换行被压缩。
+- 对象、数组、Error 统一序列化；循环引用写为 `[Circular]`。
+- Cookie、Token、密码、验证码、QIMEI、签名、手机号等字段统一写为 `[REDACTED]`。
+- 错误堆栈保留，敏感字段先脱敏；超过 5 MB 清空，查看最多读取最近 1 MB。
 
-### 3.5 其他输出方式
-- **toast**：UI 层即时反馈（图谱核心节点 `toast()`）。
-- **崩溃日志**：`react-native-exception-handler` 捕获未处理异常。
-- **状态栏文案**：播放错误/状态通过 `playStatus.setStatusText` 显示。
-- **原生 Logcat**：Android 侧 `Log.d/Log.e`（如 `AudioFxModule`、`EqualizerModule`）经 `adb logcat` 查看。
+### 3.3 错误日志（始终保留）
+- `log.error(...)` 和 `console.error(...)` 写入 `temporaryDirectoryPath/error.log`，不受总开关或五个业务开关影响。
+- JS / Native 未处理异常进入错误日志；错误证据不能因关闭日志而丢失。
 
-### 3.6 日志写法速查
+### 3.4 音源测试日志（固定保留）
+- `sourceTestLog` 独立写入 `source_test.log`，只保留失败、异常、超时、拒绝、无效结果。
+- 不受总开关和五个业务开关影响。
 
-```ts
-// 1) 通用落盘日志（推荐）
-import { log } from '@/utils/log'
-log.info('xxx')        // → error.log + console
-log.warn('xxx')
-log.error(err)
+### 3.5 外部调试输出
+- `console.log/warn` 统一进入可选日志入口；生产环境不再直接输出普通控制台日志。
+- 开发期错误额外通过 `###RN_DEBUG_START###...###RN_DEBUG_END###` 转发，转发前经过同一套脱敏格式化。
+- Android 原生日志与 JS `error.log` 独立。
 
-// 2) 受设置开关控制的专题日志
-import playerLog from '@/utils/playerLog'
-playerLog.info('[Player] 播放开始')   // 需 common.isEnablePlayerLog + global.lx.isEnableLog
-
-// 3) 带标签的 console（DebugPanel 可过滤）
-console.log('[Announcement] ...')
-console.log('[源测试] ...')
-console.log('[播放策略] ...')
-
-// 4) DebugPanel 过滤开关
-import { setLogFilter, getLogFilter } from '@/utils/debugLog'
-setLogFilter('player_quality', false)   // 关闭该类日志在控制台的打印
-```
+### 3.6 明确不属于普通日志的内容
+- `bootLog` 仅用于启动失败弹窗的内存缓冲。
+- 不再保留公告、播放音质、本地音质、歌单加载、插件、小米云等独立开关；小米登录归账号登录日志，小米云控制归小爱控制日志。
 
 ---
 

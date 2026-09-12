@@ -4,6 +4,7 @@ import musicSdk from '@/utils/musicSdk'
 import { searchLog } from '@/utils/searchLog'
 import { getMusicQualityInfo as wyGetMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
 import { getBatchMusicQualityInfo as txGetBatchMusicQualityInfo } from '@/utils/musicSdk/tx/quality_detail'
+import { assertQishuiEnabled, isQishuiEnabled } from '@/core/qishui'
 
 const log = searchLog
 
@@ -103,6 +104,7 @@ export const search = async (
   page: number,
   sourceId: Source
 ): Promise<LX.Music.MusicInfoOnline[]> => {
+  assertQishuiEnabled(sourceId)
   log.info('========== [Search Music] 搜索开始 ==========')
   log.info('[Search Music] 参数:')
   log.info('  - 关键词: "' + text + '"')
@@ -125,7 +127,7 @@ export const search = async (
     listInfo.key = key
     let task = []
     for (const source of searchMusicState.sources) {
-      if (source == 'all') continue
+      if (source == 'all' || (source === 'qs' && !isQishuiEnabled())) continue
 
       log.info('[Search Music] 检查源 "' + source + '":')
       log.info('  - musicSdk[' + source + '] 存在: ' + !!musicSdk[source])

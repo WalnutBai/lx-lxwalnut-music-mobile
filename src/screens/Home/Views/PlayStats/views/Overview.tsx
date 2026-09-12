@@ -4,6 +4,7 @@ import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle, toast } from '@/utils/tools'
+import { useWindowSize } from '@/utils/hooks'
 import { playOnlineList } from '@/core/list'
 import Card, { EmptyTip } from '../components/Card'
 import Heatmap from '../components/Heatmap'
@@ -60,7 +61,17 @@ const StatCell = memo(({ value, label }: { value: string; label: string }) => {
 
 /** 「最爱 xx」一行 */
 const FavoriteRow = memo(
-  ({ label, item, emptyText, countText }: { label: string; item?: TopItem; emptyText: string; countText: string }) => {
+  ({
+    label,
+    item,
+    emptyText,
+    countText,
+  }: {
+    label: string
+    item?: TopItem
+    emptyText: string
+    countText: string
+  }) => {
     const theme = useTheme()
     return (
       <View style={styles.favRow}>
@@ -147,10 +158,15 @@ const PreferenceGroup = memo(
                 key={i.key}
                 style={{
                   ...styles.tag,
-                  backgroundColor: index === 0 ? theme['c-primary-alpha-800'] : theme['c-button-background'],
+                  backgroundColor:
+                    index === 0 ? theme['c-primary-alpha-800'] : theme['c-button-background'],
                 }}
               >
-                <Text size={12} numberOfLines={1} color={index === 0 ? theme['c-primary-font'] : theme['c-font']}>
+                <Text
+                  size={12}
+                  numberOfLines={1}
+                  color={index === 0 ? theme['c-primary-font'] : theme['c-font']}
+                >
                   {i.name}
                 </Text>
                 <Text size={10} color={theme['c-font-label']} style={styles.tagValue}>
@@ -178,6 +194,8 @@ export default memo(({ list, now }: Props) => {
   const theme = useTheme()
   const t = useI18n()
   const [showAllRecent, setShowAllRecent] = useState(false)
+  const { width, height } = useWindowSize()
+  const isLandscape = width > height
 
   const units = useMemo(
     () => ({
@@ -201,22 +219,25 @@ export default memo(({ list, now }: Props) => {
   const topArtist = useMemo(() => buildTopArtists(monthItems, 'count', 1)[0], [monthItems])
   const topSong = useMemo(() => buildTopSongs(monthItems, 'count', 1)[0], [monthItems])
   const topAlbum = useMemo(() => buildTopAlbums(monthItems, 'count', 1)[0], [monthItems])
-  const habits = useMemo(() => buildHabits(monthItems, year, month, now), [monthItems, year, month, now])
+  const habits = useMemo(
+    () => buildHabits(monthItems, year, month, now),
+    [monthItems, year, month, now]
+  )
 
   const prefArtists = useMemo(() => buildTopArtists(list, 'time', 6), [list])
   const prefAlbums = useMemo(() => buildTopAlbums(list, 'time', 6), [list])
   const prefSources = useMemo(() => buildTopSources(list, 'time', 6), [list])
 
   const heatmap = useMemo(() => buildHeatmap(list, 8, now), [list, now])
-  const recent = useMemo(() => getRecentPlays(list, showAllRecent ? 100 : 20), [list, showAllRecent])
+  const recent = useMemo(
+    () => getRecentPlays(list, showAllRecent ? 100 : 20),
+    [list, showAllRecent]
+  )
   const rankByTime = useMemo(() => buildTopSongs(list, 'time', 10), [list])
   const rankByCount = useMemo(() => buildTopSongs(list, 'count', 10), [list])
 
   const noData = t('play_stats_no_data')
-  const weekLabels = useMemo(
-    () => ['一', '二', '三', '四', '五', '六', '日'],
-    []
-  )
+  const weekLabels = useMemo(() => ['一', '二', '三', '四', '五', '六', '日'], [])
 
   const handlePlay = useCallback(
     (items: StatsItem[], index: number) => {
@@ -243,193 +264,232 @@ export default memo(({ list, now }: Props) => {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-      {/* ① 本月听歌报告 */}
-      <Card title={t('play_stats_monthly_title')}>
-        <View style={styles.cellRow}>
-          <StatCell value={formatDuration(summary.totalSec, units)} label={t('play_stats_monthly_total_time')} />
-          <StatCell
-            value={t('play_stats_play_times', { count: summary.playCount })}
-            label={t('play_stats_monthly_play_count')}
-          />
-        </View>
-        <View style={styles.cellRow}>
-          <StatCell
-            value={t('play_stats_days', { count: summary.activeDays })}
-            label={t('play_stats_monthly_active_days')}
-          />
-          <StatCell
-            value={t('play_stats_songs', { count: summary.distinctSongs })}
-            label={t('play_stats_monthly_distinct')}
-          />
-        </View>
-      </Card>
+      <View style={isLandscape ? styles.grid : undefined}>
+        {/* ① 本月听歌报告 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_monthly_title')}
+        >
+          <View style={styles.cellRow}>
+            <StatCell
+              value={formatDuration(summary.totalSec, units)}
+              label={t('play_stats_monthly_total_time')}
+            />
+            <StatCell
+              value={t('play_stats_play_times', { count: summary.playCount })}
+              label={t('play_stats_monthly_play_count')}
+            />
+          </View>
+          <View style={styles.cellRow}>
+            <StatCell
+              value={t('play_stats_days', { count: summary.activeDays })}
+              label={t('play_stats_monthly_active_days')}
+            />
+            <StatCell
+              value={t('play_stats_songs', { count: summary.distinctSongs })}
+              label={t('play_stats_monthly_distinct')}
+            />
+          </View>
+        </Card>
 
-      {/* ② 这个月最常听 */}
-      <Card title={t('play_stats_favorite_title')}>
-        <FavoriteRow
-          label={t('play_stats_favorite_artist')}
-          item={topArtist}
-          emptyText={noData}
-          countText={t('play_stats_play_times', { count: topArtist?.count ?? 0 })}
-        />
-        <FavoriteRow
-          label={t('play_stats_favorite_song')}
-          item={topSong}
-          emptyText={noData}
-          countText={t('play_stats_play_times', { count: topSong?.count ?? 0 })}
-        />
-        <FavoriteRow
-          label={t('play_stats_favorite_album')}
-          item={topAlbum}
-          emptyText={noData}
-          countText={t('play_stats_play_times', { count: topAlbum?.count ?? 0 })}
-        />
-      </Card>
+        {/* ② 这个月最常听 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_favorite_title')}
+        >
+          <FavoriteRow
+            label={t('play_stats_favorite_artist')}
+            item={topArtist}
+            emptyText={noData}
+            countText={t('play_stats_play_times', { count: topArtist?.count ?? 0 })}
+          />
+          <FavoriteRow
+            label={t('play_stats_favorite_song')}
+            item={topSong}
+            emptyText={noData}
+            countText={t('play_stats_play_times', { count: topSong?.count ?? 0 })}
+          />
+          <FavoriteRow
+            label={t('play_stats_favorite_album')}
+            item={topAlbum}
+            emptyText={noData}
+            countText={t('play_stats_play_times', { count: topAlbum?.count ?? 0 })}
+          />
+        </Card>
 
-      {/* ③ 听歌习惯 */}
-      <Card title={t('play_stats_habit_title')}>
-        <View style={styles.cellRow}>
-          <StatCell
-            value={habits.topBucket >= 0 ? t(PERIOD_KEYS[habits.topBucket]) : noData}
-            label={t('play_stats_habit_period')}
-          />
-          <StatCell
-            value={t('play_stats_days', { count: habits.longestStreak })}
-            label={t('play_stats_habit_streak')}
-          />
-        </View>
-        <View style={styles.cellRow}>
-          <StatCell value={formatDuration(habits.activeAvgSec, units)} label={t('play_stats_habit_daily_avg')} />
-          <StatCell
-            value={`${Math.round(habits.activeRatio * 100)}%`}
-            label={t('play_stats_habit_active_ratio')}
-          />
-        </View>
-        <View style={styles.bucketRow}>
-          {habits.bucketSecs.map((sec, index) => (
-            <View key={index} style={styles.bucketItem}>
-              <View style={styles.bucketBarBox}>
-                <View
-                  style={{
-                    ...styles.bucketBar,
-                    height: `${Math.max((sec / maxBucket) * 100, sec > 0 ? 6 : 2)}%`,
-                    backgroundColor:
-                      index === habits.topBucket ? theme['c-primary'] : theme['c-primary-alpha-600'],
-                  }}
-                />
+        {/* ③ 听歌习惯 */}
+        <Card style={isLandscape ? styles.gridCard : undefined} title={t('play_stats_habit_title')}>
+          <View style={styles.cellRow}>
+            <StatCell
+              value={habits.topBucket >= 0 ? t(PERIOD_KEYS[habits.topBucket]) : noData}
+              label={t('play_stats_habit_period')}
+            />
+            <StatCell
+              value={t('play_stats_days', { count: habits.longestStreak })}
+              label={t('play_stats_habit_streak')}
+            />
+          </View>
+          <View style={styles.cellRow}>
+            <StatCell
+              value={formatDuration(habits.activeAvgSec, units)}
+              label={t('play_stats_habit_daily_avg')}
+            />
+            <StatCell
+              value={`${Math.round(habits.activeRatio * 100)}%`}
+              label={t('play_stats_habit_active_ratio')}
+            />
+          </View>
+          <View style={styles.bucketRow}>
+            {habits.bucketSecs.map((sec, index) => (
+              <View key={index} style={styles.bucketItem}>
+                <View style={styles.bucketBarBox}>
+                  <View
+                    style={{
+                      ...styles.bucketBar,
+                      height: `${Math.max((sec / maxBucket) * 100, sec > 0 ? 6 : 2)}%`,
+                      backgroundColor:
+                        index === habits.topBucket
+                          ? theme['c-primary']
+                          : theme['c-primary-alpha-600'],
+                    }}
+                  />
+                </View>
+                <Text size={10} color={theme['c-font-label']} style={styles.bucketLabel}>
+                  {PERIOD_RANGES[index]}
+                </Text>
               </View>
-              <Text size={10} color={theme['c-font-label']} style={styles.bucketLabel}>
-                {PERIOD_RANGES[index]}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </Card>
+            ))}
+          </View>
+        </Card>
 
-      {/* ④ 长期偏好画像 */}
-      <Card title={t('play_stats_preference_title')} desc={t('play_stats_preference_desc')}>
-        <PreferenceGroup label={t('play_stats_preference_artist')} items={prefArtists} emptyText={noData} />
-        <PreferenceGroup label={t('play_stats_preference_album')} items={prefAlbums} emptyText={noData} />
-        <PreferenceGroup
-          label={t('play_stats_preference_source')}
-          items={prefSources.map((i) => ({
-            ...i,
-            name: SOURCE_KEY_MAP[i.name] ? t(SOURCE_KEY_MAP[i.name] as any) : i.name,
-          }))}
-          emptyText={noData}
-        />
-      </Card>
+        {/* ④ 长期偏好画像 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_preference_title')}
+          desc={t('play_stats_preference_desc')}
+        >
+          <PreferenceGroup
+            label={t('play_stats_preference_artist')}
+            items={prefArtists}
+            emptyText={noData}
+          />
+          <PreferenceGroup
+            label={t('play_stats_preference_album')}
+            items={prefAlbums}
+            emptyText={noData}
+          />
+          <PreferenceGroup
+            label={t('play_stats_preference_source')}
+            items={prefSources.map((i) => ({
+              ...i,
+              name: SOURCE_KEY_MAP[i.name] ? t(SOURCE_KEY_MAP[i.name] as any) : i.name,
+            }))}
+            emptyText={noData}
+          />
+        </Card>
 
-      {/* ⑤ 听歌热力图 */}
-      <Card title={t('play_stats_heatmap_title')} desc={t('play_stats_heatmap_desc')}>
-        <Heatmap
-          weeks={heatmap.weeks}
-          lessText={t('play_stats_heatmap_less')}
-          moreText={t('play_stats_heatmap_more')}
-          weekLabels={weekLabels}
-        />
-      </Card>
+        {/* ⑤ 听歌热力图 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_heatmap_title')}
+          desc={t('play_stats_heatmap_desc')}
+        >
+          <Heatmap
+            weeks={heatmap.weeks}
+            lessText={t('play_stats_heatmap_less')}
+            moreText={t('play_stats_heatmap_more')}
+            weekLabels={weekLabels}
+          />
+        </Card>
 
-      {/* ⑥ 最近播放 */}
-      <Card
-        title={t('play_stats_recent_title')}
-        right={
-          list.length > 20 ? (
-            <TouchableOpacity
-              onPress={() => {
-                setShowAllRecent((v) => !v)
-              }}
-            >
-              <Text size={12} color={theme['c-primary-font']}>
-                {t('play_stats_recent_more')}
-              </Text>
-            </TouchableOpacity>
-          ) : null
-        }
-      >
-        {recent.length ? (
-          recent.map((item, index) => (
-            <RankRow
-              key={item.id}
-              index={index}
-              title={item.name || t('play_stats_unknown_song')}
-              subtitle={item.singer || t('play_stats_unknown_artist')}
-              value={formatShortDuration(item.playTime)}
-              onPress={() => {
-                handlePlay(recent, index)
-              }}
-            />
-          ))
-        ) : (
-          <EmptyTip text={noData} />
-        )}
-      </Card>
+        {/* ⑥ 最近播放 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_recent_title')}
+          right={
+            list.length > 20 ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setShowAllRecent((v) => !v)
+                }}
+              >
+                <Text size={12} color={theme['c-primary-font']}>
+                  {t('play_stats_recent_more')}
+                </Text>
+              </TouchableOpacity>
+            ) : null
+          }
+        >
+          {recent.length ? (
+            recent.map((item, index) => (
+              <RankRow
+                key={item.id}
+                index={index}
+                title={item.name || t('play_stats_unknown_song')}
+                subtitle={item.singer || t('play_stats_unknown_artist')}
+                value={formatShortDuration(item.playTime)}
+                onPress={() => {
+                  handlePlay(recent, index)
+                }}
+              />
+            ))
+          ) : (
+            <EmptyTip text={noData} />
+          )}
+        </Card>
 
-      {/* ⑦ 听歌时长排行 */}
-      <Card title={t('play_stats_rank_time_title')}>
-        {rankByTime.length ? (
-          rankByTime.map((item, index) => (
-            <RankRow
-              key={item.key}
-              index={index}
-              title={item.name}
-              subtitle={item.extra}
-              value={formatDuration(item.totalSec, units)}
-              onPress={() => {
-                handlePlay(
-                  rankByTime.map((i) => i.sample),
-                  index
-                )
-              }}
-            />
-          ))
-        ) : (
-          <EmptyTip text={noData} />
-        )}
-      </Card>
+        {/* ⑦ 听歌时长排行 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_rank_time_title')}
+        >
+          {rankByTime.length ? (
+            rankByTime.map((item, index) => (
+              <RankRow
+                key={item.key}
+                index={index}
+                title={item.name}
+                subtitle={item.extra}
+                value={formatDuration(item.totalSec, units)}
+                onPress={() => {
+                  handlePlay(
+                    rankByTime.map((i) => i.sample),
+                    index
+                  )
+                }}
+              />
+            ))
+          ) : (
+            <EmptyTip text={noData} />
+          )}
+        </Card>
 
-      {/* ⑧ 播放次数排行 */}
-      <Card title={t('play_stats_rank_count_title')}>
-        {rankByCount.length ? (
-          rankByCount.map((item, index) => (
-            <RankRow
-              key={item.key}
-              index={index}
-              title={item.name}
-              subtitle={item.extra}
-              value={t('play_stats_play_times', { count: item.count })}
-              onPress={() => {
-                handlePlay(
-                  rankByCount.map((i) => i.sample),
-                  index
-                )
-              }}
-            />
-          ))
-        ) : (
-          <EmptyTip text={noData} />
-        )}
-      </Card>
+        {/* ⑧ 播放次数排行 */}
+        <Card
+          style={isLandscape ? styles.gridCard : undefined}
+          title={t('play_stats_rank_count_title')}
+        >
+          {rankByCount.length ? (
+            rankByCount.map((item, index) => (
+              <RankRow
+                key={item.key}
+                index={index}
+                title={item.name}
+                subtitle={item.extra}
+                value={t('play_stats_play_times', { count: item.count })}
+                onPress={() => {
+                  handlePlay(
+                    rankByCount.map((i) => i.sample),
+                    index
+                  )
+                }}
+              />
+            ))
+          ) : (
+            <EmptyTip text={noData} />
+          )}
+        </Card>
+      </View>
     </ScrollView>
   )
 })
@@ -440,6 +500,14 @@ const styles = createStyle({
   },
   scrollContent: {
     paddingBottom: 20,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  gridCard: {
+    width: '48%',
+    marginHorizontal: '1%',
   },
   cellRow: {
     flexDirection: 'row',

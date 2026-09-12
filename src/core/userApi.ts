@@ -273,25 +273,13 @@ export const overwriteUserApis = async (data: {
 }
 
 export const log = {
-  r_info(...params: unknown[]) {
-    if (global.lx.isEnableLog) writeLog.info(...params)
-  },
-  r_warn(...params: unknown[]) {
-    if (global.lx.isEnableLog) writeLog.warn(...params)
-  },
-  r_error(...params: unknown[]) {
-    if (global.lx.isEnableLog) writeLog.error(...params)
-  },
-  log(...params: unknown[]) {
-    if (global.lx.isEnableLog && global.lx.isEnableUserApiLog) writeLog.info(...params)
-  },
-  info(...params: unknown[]) {
-    if (global.lx.isEnableLog && global.lx.isEnableUserApiLog) writeLog.info(...params)
-  },
+  r_info(..._params: unknown[]) {},
+  r_warn(...params: unknown[]) { writeLog.warn('[UserAPI] ', ...params) },
+  r_error(...params: unknown[]) { writeLog.error('[UserAPI] ', ...params) },
+  log(..._params: unknown[]) {},
+  info(..._params: unknown[]) {},
   warn(...params: unknown[]) {
-    if (global.lx.isEnableLog && global.lx.isEnableUserApiLog) writeLog.warn(...params)
+    if (global.lx.isEnableLog && global.lx.isEnableAccountLog) writeLog.warn('[UserAPI] ', ...params)
   },
-  error(...params: unknown[]) {
-    if (global.lx.isEnableLog && global.lx.isEnableUserApiLog) writeLog.error(...params)
-  },
+  error(...params: unknown[]) { writeLog.error('[UserAPI] ', ...params) },
 }

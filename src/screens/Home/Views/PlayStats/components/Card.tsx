@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { View, type StyleProp, type ViewStyle } from 'react-native'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
@@ -9,12 +9,13 @@ interface CardProps {
   desc?: string
   right?: ReactNode
   children: ReactNode
+  style?: StyleProp<ViewStyle>
 }
 
-export default memo(({ title, desc, right, children }: CardProps) => {
+export default memo(({ title, desc, right, children, style }: CardProps) => {
   const theme = useTheme()
   return (
-    <View style={{ ...styles.card, backgroundColor: theme['c-content-background'] }}>
+    <View style={[styles.card, style, { backgroundColor: theme['c-content-background'] }]}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={{ ...styles.bar, backgroundColor: theme['c-primary'] }} />

@@ -40,6 +40,143 @@ import {
   checkNotificationPermission,
   debounceBackgroundTimer,
 } from '@/utils/tools'
+import { isQishuiEnabled } from '@/core/qishui'
+type RelayTarget = LX.OnlineSource | 'none'
+
+const RELAY_SOURCE_LABELS: Record<LX.OnlineSource, string> = {
+  kw: '酷我',
+  kg: '酷狗',
+  tx: 'QQ',
+  wy: '网易',
+  mg: '咪咕',
+  qs: '汽水',
+}
+
+const resolveRelayMusic = async (
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
+  isRefresh: boolean
+): Promise<{
+  url: string
+  musicInfo: LX.Music.MusicInfoOnline
+  requestedQuality: LX.Quality
+  actualQuality?: string
+  qualityConfidence?: 'confirmed' | 'suspected'
+} | null> => {
+  const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  const source = currentMusicInfo.source
+  const target = settingState.setting['player.relayBySource'][source] as RelayTarget | undefined
+  const relayLog = (...messages: unknown[]) => console.log('[转播诊断]', ...messages)
+
+  relayLog('进入转播决策', {
+    enabled: settingState.setting['player.relayEnabled'],
+    source,
+    target,
+    songId: currentMusicInfo.id,
+    songName: currentMusicInfo.name,
+    isRefresh,
+  })
+  if (!settingState.setting['player.relayEnabled']) {
+    relayLog('跳过转播：总开关关闭')
+    return null
+  }
+  if (source === 'local') {
+    relayLog('跳过转播：本地歌曲')
+    return null
+  }
+  if (!target || target === 'none' || target === source || !(target in RELAY_SOURCE_LABELS)) {
+    relayLog('跳过转播：当前来源没有有效目标', { source, target })
+    return null
+  }
+  if (target === 'qs' && !isQishuiEnabled()) {
+    relayLog('跳过转播：目标汽水平台未启用', { source, target })
+    return null
+  }
+
+  try {
+    const matchedSources = await getOtherSource(musicInfo, isRefresh)
+    relayLog('跨平台搜索完成', {
+      source,
+      target,
+      count: matchedSources.length,
+      sources: matchedSources.map((item) => item.source),
+    })
+    const matchedMusicInfo = matchedSources.find((item) => item.source === target)
+    if (!matchedMusicInfo) {
+      relayLog('未找到目标平台匹配歌曲', { source, target })
+      return null
+    }
+
+    const preferredQuality = getPreferredQuality(target)
+    const requestedQuality = getPlayQuality(preferredQuality, matchedMusicInfo)
+    const qualitySizes = matchedMusicInfo.meta?._qualitys ?? {}
+    relayLog('找到目标平台歌曲', {
+      source,
+      target,
+      targetSongId: matchedMusicInfo.id,
+      targetSongName: matchedMusicInfo.name,
+      targetSinger: matchedMusicInfo.singer,
+      preferredQuality,
+      requestedQuality,
+      availableQualities: Object.keys(qualitySizes),
+    })
+
+    const url = await getMusicUrl({
+      musicInfo: matchedMusicInfo,
+      isRefresh,
+      quality: requestedQuality,
+      allowToggleSource: false,
+    })
+    if (!url) {
+      relayLog('目标平台取链返回空', { source, target, requestedQuality })
+      return null
+    }
+
+    let actualQuality: string | undefined = requestedQuality
+    let qualityConfidence: 'confirmed' | 'suspected' | undefined
+    if (/^https?:\/\//i.test(url)) {
+      const validation = await validateAudioUrl(url, requestedQuality, qualitySizes, undefined, {
+        source: target,
+      })
+      actualQuality = validation.actualQuality ?? requestedQuality
+      qualityConfidence = validation.qualityConfidence
+      relayLog('目标URL音质验证', {
+        source,
+        target,
+        requestedQuality,
+        actualQuality,
+        qualityConfidence,
+        validationPassed: validation.valid,
+        actualSize: validation.actualSize,
+        format: validation.format,
+        httpStatus: validation.httpStatus,
+      })
+      if (!validation.valid) return null
+    }
+
+    relayLog('目标平台取链成功', {
+      source,
+      target,
+      requestedQuality,
+      actualQuality,
+      urlScheme: url.split(':', 1)[0],
+      urlLength: url.length,
+    })
+    return {
+      url,
+      musicInfo: { ...matchedMusicInfo, id: currentMusicInfo.id },
+      requestedQuality,
+      actualQuality,
+      qualityConfidence,
+    }
+  } catch (error: unknown) {
+    relayLog('转播异常，回退原始播放', {
+      source,
+      target,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return null
+  }
+}
 
 const createGettingUrlId = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem) => {
   const tInfo =
@@ -204,10 +341,6 @@ const getMusicPlayUrl = async (
 
       const preferredQuality = selectedQuality
       const requestedQuality = getPlayQuality(preferredQuality, currentMusicInfo)
-      console.log(`[音质验证] ========== URL验证 ==========`)
-      console.log(`[音质验证] 歌曲: ${currentMusicInfo.name}`)
-      console.log(`[音质验证] 用户偏好: ${preferredQuality} | 平台请求: ${requestedQuality}`)
-
       const qualitySizes = currentMusicInfo.meta?._qualitys || {}
       const {
         valid: isValid,
@@ -220,6 +353,15 @@ const getMusicPlayUrl = async (
         (msg) => console.log(`[URL验证] ${msg}`),
         { source: currentMusicInfo.source }
       )
+      console.log('[播放诊断] 普通播放URL音质解析', {
+        source: currentMusicInfo.source,
+        playerQuality: selectedQuality,
+        requestedQuality,
+        availableQualities: Object.keys(qualitySizes),
+        actualQuality,
+        qualityConfidence,
+        validationPassed: isValid,
+      })
       if (!isValid) {
         console.log(`[音质验证] ❌ URL验证失败，触发降级策略`)
         setStatusText('URL验证失败，尝试降级...')
@@ -281,42 +423,110 @@ const getMusicPlayUrl = async (
       return strategyResult?.url ?? null
     })
 }
+const playLog = (...messages: unknown[]) => console.log('[播放诊断]', ...messages)
 
 export const setMusicUrl = (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   isRefresh?: boolean,
   allowToggleSource?: boolean
 ) => {
-  console.log(
-    `[setMusicUrl] ${isRefresh ? '刷新' : '首次'}获取 | ${(musicInfo as any).name || '未知'} | 音质: ${playerState.playQuality}`
-  )
+  const originalMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  playLog('开始获取播放资源', {
+    songId: musicInfo.id,
+    songName: originalMusicInfo.name,
+    source: originalMusicInfo.source,
+    isRefresh: !!isRefresh,
+    relayEnabled: settingState.setting['player.relayEnabled'],
+    relayMapping: settingState.setting['player.relayBySource'][originalMusicInfo.source],
+    playerQuality: playerState.playQuality,
+  })
   if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
+    playLog('取消获取：当前歌曲状态已变化', { songId: musicInfo.id })
     return
   }
 
   if (cancelDelayRetry) cancelDelayRetry()
   global.lx.gettingUrlId = createGettingUrlId(musicInfo)
-  void getMusicPlayUrl(musicInfo, isRefresh, false, allowToggleSource)
-    .then((url) => {
-      if (!url) return
-      const currentMusicInfo = playerState.playMusicInfo.musicInfo
-      if (musicInfo.id === currentMusicInfo?.id) {
-        console.log(
-          `[播放] ${currentMusicInfo.name} | 音质: ${playerState.playQuality} | url=${url}`
-        )
-        global.lx.gettingUrlId = ''
-        clearLoadTimeout()
-        setStatusText('')
-        setResource(currentMusicInfo, url, playerState.progress.nowPlayTime)
 
-        preloadLog.info(`Current song URL ready, triggering preload`)
-        startPreload()
-      } else {
-        setStatusText('')
+  const getResolvedUrl = async () => {
+    const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh)
+    if (relayResult) {
+      return {
+        ...relayResult,
+        actualSource: relayResult.musicInfo.source,
       }
+    }
+
+    playLog('转播未返回结果，进入原始播放流程', {
+      source: originalMusicInfo.source,
+      playerQuality: playerState.playQuality,
     })
-    .catch((err: any) => {
-      setStatusText(err.message as string)
+    const url = await getMusicPlayUrl(musicInfo, isRefresh, false, allowToggleSource)
+    return url
+      ? {
+          url,
+          musicInfo,
+          actualSource: null,
+          requestedQuality: playerState.playQuality,
+          actualQuality: playerState.playQuality,
+          qualityConfidence: undefined,
+        }
+      : null
+  }
+
+  void getResolvedUrl()
+    .then((result) => {
+      if (!result) {
+        playLog('播放资源解析无结果', { songId: musicInfo.id })
+        return
+      }
+      const currentMusicInfo = playerState.playMusicInfo.musicInfo
+      if (musicInfo.id !== currentMusicInfo?.id) {
+        playLog('丢弃过期播放结果', {
+          requestedSongId: musicInfo.id,
+          currentSongId: currentMusicInfo?.id,
+        })
+        setStatusText('')
+        return
+      }
+
+      const effectiveQuality =
+        result.actualQuality && QUALITY_RANK.includes(result.actualQuality as LX.Quality)
+          ? (result.actualQuality as LX.Quality)
+          : result.requestedQuality
+      if (playerState.playQuality !== effectiveQuality) {
+        playerAction.setPlayQuality(effectiveQuality)
+      }
+      playerAction.setActualSource(result.actualSource)
+      playLog('最终提交TrackPlayer', {
+        originalSongId: musicInfo.id,
+        trackSongId: result.musicInfo.id,
+        originalSource: originalMusicInfo.source,
+        actualSource: result.actualSource,
+        resultSource:
+          'progress' in result.musicInfo
+            ? result.musicInfo.metadata.musicInfo.source
+            : result.musicInfo.source,
+        requestedQuality: result.requestedQuality,
+        actualQuality: result.actualQuality,
+        effectiveQuality,
+        qualityConfidence: result.qualityConfidence,
+        urlScheme: result.url.split(':', 1)[0],
+        urlLength: result.url.length,
+      })
+
+      global.lx.gettingUrlId = ''
+      clearLoadTimeout()
+      setStatusText('')
+      setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
+
+      preloadLog.info(`Current song URL ready, triggering preload`)
+      startPreload()
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      playLog('播放资源解析异常', { songId: musicInfo.id, error: message })
+      setStatusText(message)
       global.app_event.error()
     })
     .finally(() => {

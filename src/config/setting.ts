@@ -32,6 +32,7 @@ const DEEP_KEYS = [
   'common.localMusic.blockFolders',
   'common.apiSourceBySource',
   'player.playQualityBySource',
+  'player.relayBySource',
   'download.qualityBySource',
 ]
 

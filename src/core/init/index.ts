@@ -80,8 +80,11 @@ export default async () => {
   }
 
   global.lx.isEnableLog = setting['common.isEnableLog'] ?? true
+  global.lx.isEnableAccountLog = setting['common.isEnableAccountLog'] ?? false
+  global.lx.isEnablePlayerLog = setting['common.isEnablePlayerLog'] ?? false
+  global.lx.isEnableSearchLog = setting['common.isEnableSearchLog'] ?? false
   global.lx.isEnableSyncLog = setting['common.isEnableSyncLog'] ?? false
-  global.lx.isEnableUserApiLog = setting['common.isEnableUserApiLog'] ?? false
+  global.lx.isEnableXiaoaiLog = setting['common.isEnableXiaoaiLog'] ?? false
   bootLog('Log state restored.')
   void initPlatformAccounts()
   bootLog('Platform account status check started.')

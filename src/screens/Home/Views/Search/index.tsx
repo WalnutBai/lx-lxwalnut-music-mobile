@@ -35,13 +35,20 @@ export default () => {
   selectedListRef.current = selectedList
 
   const enabledSources = useSettingValue('search.enabledSources')
+  const isQishuiEnabled = useSettingValue('debug.enableQishui')
   const filteredMusicSources = useMemo(
-    () => searchMusicState.sources.filter((s) => enabledSources[s] !== false),
-    [enabledSources]
+    () =>
+      searchMusicState.sources.filter(
+        (source) => enabledSources[source] !== false && (source !== 'qs' || isQishuiEnabled)
+      ),
+    [enabledSources, isQishuiEnabled]
   )
   const filteredSonglistSources = useMemo(
-    () => searchSonglistState.sources.filter((s) => enabledSources[s] !== false),
-    [enabledSources]
+    () =>
+      searchSonglistState.sources.filter(
+        (source) => enabledSources[source] !== false && (source !== 'qs' || isQishuiEnabled)
+      ),
+    [enabledSources, isQishuiEnabled]
   )
 
   const filteredMusicSourcesRef = useRef(filteredMusicSources)
@@ -51,13 +58,28 @@ export default () => {
 
   useEffect(() => {
     const sources =
-      searchInfo.current.searchType === 'songlist'
-        ? filteredSonglistSourcesRef.current
-        : filteredMusicSourcesRef.current
-    if (sources.length > 0 && searchInfo.current.source) {
-      headerBarRef.current?.setSourceList(sources, searchInfo.current.source)
+      searchInfo.current.searchType === 'songlist' ? filteredSonglistSources : filteredMusicSources
+    if (sources.length === 0) return
+    if (searchInfo.current.source === 'qs' && !isQishuiEnabled) {
+      searchMusicState.listInfos.qs!.list = []
+      searchMusicState.listInfos.qs!.page = 0
+      searchMusicState.listInfos.qs!.maxPage = 0
+      searchSonglistState.listInfos.qs!.list = []
+      searchSonglistState.listInfos.qs!.page = 0
+      searchSonglistState.listInfos.qs!.maxPage = 0
+      searchMusicState.listInfos.all.list = searchMusicState.listInfos.all.list.filter((item) => item.source !== 'qs')
+      searchSonglistState.listInfos.all.list = searchSonglistState.listInfos.all.list.filter((item) => item.source !== 'qs')
+      const nextSource = sources.find((source) => source !== 'all') ?? 'all'
+      searchInfo.current.source = nextSource
+      void saveSearchSetting({ source: nextSource })
+      headerBarRef.current?.setSourceList(sources, nextSource)
+      if (searchState.searchText) {
+        listRef.current?.loadList(searchState.searchText, nextSource, searchInfo.current.searchType)
+      }
+      return
     }
-  }, [filteredMusicSources, filteredSonglistSources])
+    if (searchInfo.current.source) headerBarRef.current?.setSourceList(sources, searchInfo.current.source)
+  }, [filteredMusicSources, filteredSonglistSources, isQishuiEnabled])
 
   const [headerKey, setHeaderKey] = useState(Date.now())
 
@@ -103,17 +125,20 @@ export default () => {
   useEffect(() => {
     void getSearchSetting().then((info) => {
       searchInfo.current.temp_source = info.temp_source
-      searchInfo.current.source = info.source
+      searchInfo.current.source =
+        !isQishuiEnabled && info.source === 'qs'
+          ? (filteredMusicSourcesRef.current.find((item) => item !== 'all') ?? 'all')
+          : info.source
       searchInfo.current.searchType = info.type
       switch (info.type) {
         case 'music':
         case 'singer':
         case 'album':
         case 'mv':
-          headerBarRef.current?.setSourceList(filteredMusicSources, info.source)
+          headerBarRef.current?.setSourceList(filteredMusicSources, searchInfo.current.source)
           break
         case 'songlist':
-          headerBarRef.current?.setSourceList(filteredSonglistSources, info.source)
+          headerBarRef.current?.setSourceList(filteredSonglistSources, searchInfo.current.source)
           break
       }
       headerBarRef.current?.setText(searchState.searchText)
@@ -137,6 +162,10 @@ export default () => {
     const handleSearchDeepLink = async (keyword: string, source: string, type: string) => {
       const info = await getSearchSetting()
       searchInfo.current.source = (source || info.source) as LX.OnlineSource
+      if (searchInfo.current.source === 'qs' && !isQishuiEnabled) {
+        searchInfo.current.source =
+          filteredMusicSourcesRef.current.find((item) => item !== 'all') ?? 'all'
+      }
       searchInfo.current.searchType = (type || info.type) as SearchType
       if (type) {
         global.app_event.searchTypeChanged(searchInfo.current.searchType)
@@ -165,7 +194,7 @@ export default () => {
       global.app_event.off('searchTypeChanged', handleTypeChange)
       global.app_event.off('searchDeepLink', handleSearchDeepLink)
     }
-  }, [headerKey])
+  }, [headerKey, isQishuiEnabled, filteredMusicSources, filteredSonglistSources])
 
   useEffect(() => {
     const handleNavChange = async (id: string) => {
@@ -206,6 +235,7 @@ export default () => {
     layoutHeightRef.current = e.nativeEvent.layout.height
   }
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
+    if (source === 'qs' && !isQishuiEnabled) return
     setSelectedList(null)
     searchInfo.current.source = source
     void saveSearchSetting({ source })

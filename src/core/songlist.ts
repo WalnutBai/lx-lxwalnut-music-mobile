@@ -7,6 +7,7 @@ import songlistActions from '@/store/songlist/action'
 import { deduplicationList, toNewMusicInfo } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
 import { log } from '@/utils/log'
+import { assertQishuiEnabled } from '@/core/qishui'
 
 interface DetailPageCache {
   data: ListDetailInfo
@@ -81,6 +82,7 @@ export const getList = async (
   page: number,
   isRefresh = false
 ): Promise<ListInfo> => {
+  assertQishuiEnabled(source)
   let pageKey = `slist__${source}__${sortId}__${tabId}__${page}`
 
   let listCache = cache.get(pageKey) as ListInfo
@@ -109,6 +111,7 @@ const getListDetailLimit = async (
   id: string,
   page: number
 ): Promise<ListDetailInfo> => {
+  assertQishuiEnabled(source)
   const listKey = `sdetail__${source}__${id}`
   const prevPageKey = `sdetail__${source}__${id}__${page - 1}`
   const tempListKey = `sdetail__${source}__${id}__temp`
@@ -200,6 +203,7 @@ export const getListDetail = async (
   page: number,
   isRefresh = false
 ): Promise<ListDetailInfo> => {
+  assertQishuiEnabled(source)
   const listKey = `sdetail__${source}__${id}`
   const pageKey = `sdetail__${source}__${id}__${page}`
 
@@ -226,6 +230,7 @@ export const getListDetailAll = async (
   id: string,
   isRefresh = false
 ): Promise<LX.Music.MusicInfoOnline[]> => {
+  assertQishuiEnabled(source)
   // console.log(tabId)
   const listKey = `sdetail__${source}__${id}`
   let listCache = cache.get(listKey) as LimitDetailCache

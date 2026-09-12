@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
 import { StyleSheet, View, type ViewStyle } from 'react-native'
 
 import { createStyle } from '@/utils/tools'
@@ -7,6 +7,7 @@ import SourceSelector, {
   type SourceSelectorProps as _SourceSelectorProps,
 } from '@/components/SourceSelector'
 import songlistState, { type Source, type InitState } from '@/store/songlist/state'
+import { useSettingValue } from '@/store/setting/hook'
 
 type Sources = Readonly<InitState['sources']>
 type SourceSelectorCommonProps = _SourceSelectorProps<Sources>
@@ -24,15 +25,21 @@ export interface SourceSelectorType {
 export default forwardRef<SourceSelectorType, SourceSelectorProps>(
   ({ style, onSourceChange }, ref) => {
     const sourceSelectorRef = useRef<SourceSelectorCommonType>(null)
+    const isQishuiEnabled = useSettingValue('debug.enableQishui')
+    const sources = useMemo(
+      () => songlistState.sources.filter((source) => source !== 'qs' || isQishuiEnabled),
+      [isQishuiEnabled]
+    )
 
     useImperativeHandle(
       ref,
       () => ({
         setSource(source) {
-          sourceSelectorRef.current?.setSourceList(songlistState.sources, source)
+          const activeSource = source === 'qs' && !isQishuiEnabled ? sources[0] : source
+          sourceSelectorRef.current?.setSourceList(sources, activeSource)
         },
       }),
-      []
+      [isQishuiEnabled, sources]
     )
 
     return (

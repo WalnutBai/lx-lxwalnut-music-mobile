@@ -16,6 +16,7 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { useWySubscribedPlaylists } from '@/store/user/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 interface SonglistInfo {
@@ -33,6 +34,7 @@ export default () => {
   selectedListRef.current = selectedList
   const songlistInfo = useRef<SonglistInfo>({ source: 'kw', sortId: '5', tagId: '' })
   const [headerKey, setHeaderKey] = useState(Date.now())
+  const isQishuiEnabled = useSettingValue('debug.enableQishui')
   const subscribedPlaylists = useWySubscribedPlaylists()
 
   const loadList = useCallback(() => {
@@ -70,6 +72,17 @@ export default () => {
       loadList()
     })
   }, [loadList, headerKey])
+  useEffect(() => {
+    if (isQishuiEnabled || songlistInfo.current.source !== 'qs') return
+    const nextSource = songlistState.sources.find((source) => source !== 'qs') ?? 'kw'
+    const nextSortId = songlistState.sortList[nextSource]?.[0]?.id ?? ''
+    songlistInfo.current.source = nextSource
+    songlistInfo.current.sortId = nextSortId
+    songlistInfo.current.tagId = ''
+    void saveSongListSetting({ source: nextSource, sortId: nextSortId, tagId: '', tagName: '' })
+    headerBarRef.current?.setSource(nextSource, nextSortId, '', '')
+    listRef.current?.loadList(nextSource, nextSortId, '', true)
+  }, [isQishuiEnabled, loadList])
 
   useEffect(() => {
     const handleJumpPosition = () => {

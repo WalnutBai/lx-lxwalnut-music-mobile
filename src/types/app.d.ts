@@ -32,8 +32,11 @@ interface GlobalData {
   isScreenKeepAwake: boolean
   isPlayedStop: boolean
   isEnableLog: boolean
+  isEnableAccountLog: boolean
+  isEnablePlayerLog: boolean
+  isEnableSearchLog: boolean
   isEnableSyncLog: boolean
-  isEnableUserApiLog: boolean
+  isEnableXiaoaiLog: boolean
   playerTrackId: string
 
   qualityList: LX.QualityList

@@ -74,6 +74,7 @@ export class XiaomiNotLoggedInError extends Error {
 }
 
 let token: XiaomiToken | null = null
+let lastMissingServiceTokenCookie = ''
 
 /**
  * 从共享 cookie store 实时读取 serviceToken。
@@ -101,16 +102,15 @@ const readServiceTokenFromStore = async (): Promise<string> => {
       const keys = cookies ? Object.keys(cookies) : []
       const st = (cookies as any)?.serviceToken?.value
       log.info(
-        `[小米云] 读cookie 域=${url} 全部key=[${keys.join(',')}] serviceToken存在=${!!st} 前缀=${st ? st.slice(0, 18) : '空'} 长度=${st ? st.length : 0}`
+        `[账号登录] [小米登录] 读cookie 域=${url} 全部key=[${keys.join(',')}] serviceToken存在=${!!st} 前缀=${st ? st.slice(0, 18) : '空'} 长度=${st ? st.length : 0}`
       )
       if (st) {
         log.info(
-          `[小米云] 从 cookie store 读取到 serviceToken，域=${url} 长度=`,
+          `[账号登录] [小米登录] 从 cookie store 读取到 serviceToken，域=${url} 长度=`,
           st.length,
           ' 前缀=',
           st.slice(0, 18)
         )
-        // MiNA 域命中即视为正确 token（优先返回）
         if (
           url.startsWith('https://sts.api.io.mi.com') ||
           url.startsWith('https://api2.mina.mi.com') ||
@@ -118,16 +118,15 @@ const readServiceTokenFromStore = async (): Promise<string> => {
         ) {
           return st
         }
-        // account.xiaomi.com 的是 passport token，先记下，最后才用
         if (!fallback) fallback = st
       }
     } catch (e) {
-      log.warn(`[小米云] 读取 cookie store 失败，域=${url}`, e)
+      log.warn(`[账号登录] [小米登录] 读取 cookie store 失败，域=${url}`, e)
     }
   }
   if (fallback) {
     log.warn(
-      '[小米云] 未从 MiNA 域读到 serviceToken，仅拿到 account.xiaomi.com 的 passport token（可能 401）'
+      '[账号登录] [小米登录] 未从 MiNA 域读到 serviceToken，仅拿到 account.xiaomi.com 的 passport token（可能 401）'
     )
   }
   return fallback
@@ -164,7 +163,7 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
     } catch {}
   }
   log.info(
-    '[小米云] 开始登录：userId 是否存在=',
+    '[账号登录] [小米登录] 开始登录：userId 是否存在=',
     !!userId,
     ' serviceToken 来源=',
     settingToken ? 'setting(已验证)' : storeToken ? 'cookieStore' : '无',
@@ -174,19 +173,25 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
     serviceToken.slice(0, 18)
   )
   if (!userId) {
-    log.warn('[小米云] 登录中止：Cookie 缺少 userId')
+    if (lastMissingServiceTokenCookie !== cookie) {
+      lastMissingServiceTokenCookie = cookie
+      log.error('[账号登录] [小米登录] 登录中止：Cookie 缺少 userId')
+    }
     throw new XiaomiNotLoggedInError('Cookie 缺少 userId，请重新登录小米账号')
   }
   if (!serviceToken) {
-    log.warn('[小米云] 登录中止：未找到 serviceToken，需重新登录小米账号获取')
+    if (lastMissingServiceTokenCookie !== cookie) {
+      lastMissingServiceTokenCookie = cookie
+      log.error('[账号登录] [小米登录] 登录中止：未找到 serviceToken，需重新登录小米账号获取')
+    }
     throw new XiaomiNotLoggedInError(
       '尚未获取 serviceToken，请重新登录小米账号（登录成功后会自动获取）'
     )
   }
-  // 小米云部分 API（如对话记录）需要 deviceId cookie，它是一个客户端生成的随机 hex 标识
+  lastMissingServiceTokenCookie = ''
   const deviceId = genDeviceId()
   token = { userId, serviceToken, deviceId }
-  log.info('[小米云] 登录成功（使用已获取的 serviceToken），deviceId=', deviceId)
+  log.info('[账号登录] [小米登录] 登录成功（使用已获取的 serviceToken），deviceId=', deviceId)
   return token
 }
 
@@ -230,7 +235,7 @@ const miRequestOnce = async (
   const text = await resp.text()
   if (!resp.ok) {
     log.error(
-      '[小米云] HTTP 请求失败 method=',
+      '[小爱控制] [小米云] HTTP 请求失败 method=',
       data ? 'POST' : 'GET',
       ' uri=',
       uri,
@@ -244,7 +249,7 @@ const miRequestOnce = async (
       try {
         await updateSetting({ 'common.xiaomi_service_token': '' })
       } catch {}
-      log.warn('[小米云] 401 鉴权失败，准备自动刷新 CK')
+      log.warn('[小爱控制] [小米云] 401 鉴权失败，准备自动刷新 CK')
     }
     throw new Error(`小米云返回 HTTP ${resp.status}`)
   }
@@ -253,12 +258,22 @@ const miRequestOnce = async (
   try {
     json = JSON.parse(text)
   } catch {
-    log.error('[小米云] 非 JSON 响应 uri=', uri, ' 响应体(前300字符)=', text.slice(0, 300))
-    throw new Error('小米云返回非预期响应（非 JSON），请查看诊断日志')
+    log.error(
+      '[小爱控制] [小米云] 非 JSON 响应 uri=',
+      uri,
+      ' 响应体(前300字符)=',
+      text.slice(0, 300)
+    )
   }
   if (json.code !== 0) {
-    log.warn('[小米云] 业务请求失败 uri=', uri, ' code=', json.code, ' message=', json.message)
-    throw new Error(json.message || 'code ' + json.code)
+    log.warn(
+      '[小爱控制] [小米云] 业务请求失败 uri=',
+      uri,
+      ' code=',
+      json.code,
+      ' message=',
+      json.message
+    )
   }
   return json
 }
@@ -276,7 +291,7 @@ const miRequest = async (
     const refreshed = await refreshXiaomiCookie()
     if (!refreshed) throw error
     token = null
-    log.info('[小米云] CK 自动刷新成功，重建 token 后重试原请求 uri=', uri)
+    log.info('[小爱控制] [小米云] CK 自动刷新成功，重建 token 后重试原请求 uri=', uri)
     try {
       return await miRequestOnce(uri, data, baseUrl)
     } catch (retryError: unknown) {
@@ -404,28 +419,28 @@ export const playUrlOnCloud = async (
 }
 
 export const pauseCloud = (deviceId: string) => {
-  log.info('[小米云] 暂停/停止 deviceId=', deviceId)
+  log.info('[小爱控制] [小米云] 暂停/停止 deviceId=', deviceId)
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'pause',
     media: 'app_ios',
   })
 }
 export const stopCloud = (deviceId: string) => {
-  log.info('[小米云] 停止 deviceId=', deviceId)
+  log.info('[小爱控制] [小米云] 停止 deviceId=', deviceId)
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'stop',
     media: 'app_ios',
   })
 }
 export const playCloud = (deviceId: string) => {
-  log.info('[小米云] 继续播放 deviceId=', deviceId)
+  log.info('[小爱控制] [小米云] 继续播放 deviceId=', deviceId)
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'play',
     media: 'app_ios',
   })
 }
 export const setVolumeCloud = (deviceId: string, volume: number) => {
-  log.info('[小米云] 设置音量 deviceId=', deviceId, ' volume=', volume)
+  log.info('[小爱控制] [小米云] 设置音量 deviceId=', deviceId, ' volume=', volume)
   return ubus(deviceId, 'player_set_volume', 'mediaplayer', { volume, media: 'app_ios' })
 }
 
@@ -489,7 +504,7 @@ export const fetchConversation = async (
     const resp = await fetch(url, { method: 'GET', headers: { 'User-Agent': UA } })
     const text = await resp.text()
     if (!resp.ok) {
-      log.warn('[对话API] 请求失败 HTTP', resp.status, 'body=', text.slice(0, 300))
+      log.warn('[小爱控制] [对话API] 请求失败 HTTP', resp.status, 'body=', text.slice(0, 300))
       if (resp.status === 401) {
         token = null
         try {
@@ -498,7 +513,7 @@ export const fetchConversation = async (
         if (!hasRetried) {
           const refreshed = await refreshXiaomiCookie()
           if (refreshed) {
-            log.info('[对话API] CK 自动刷新成功，重试对话请求')
+            log.info('[小爱控制] [对话API] CK 自动刷新成功，重试对话请求')
             return fetchConversation(hardware, true)
           }
         }
@@ -535,7 +550,7 @@ export const fetchConversation = async (
     })
   } catch (err: unknown) {
     if (err instanceof Error && err.message === '小米云返回 HTTP 401') throw err
-    log.warn('[对话API] 请求异常:', err instanceof Error ? err.message : String(err))
+    log.warn('[小爱控制] [对话API] 请求异常:', err instanceof Error ? err.message : String(err))
     return []
   }
 }
@@ -562,9 +577,9 @@ export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatu
   } catch (err) {
     getStatusCloudConsecutiveFails++
     if (getStatusCloudConsecutiveFails <= 2) {
-      log.error('[小米云] 获取播放状态失败', err)
+      log.error('[小爱控制] [小米云] 获取播放状态失败', err)
     } else if (getStatusCloudConsecutiveFails === 3) {
-      log.warn('[小米云] 获取播放状态连续失败，后续错误将静默处理')
+      log.warn('[小爱控制] [小米云] 获取播放状态连续失败，后续错误将静默处理')
     }
     return null
   }

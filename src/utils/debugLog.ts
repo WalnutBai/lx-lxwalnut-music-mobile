@@ -28,12 +28,12 @@ let outputConsoleLog = console.log
 let outputConsoleError = console.error
 let outputConsoleWarn = console.warn
 
-const shouldBlock = (args: any[]): boolean => {
-  const text = args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')
+const shouldBlock = (args: unknown[]): boolean => {
+  const text = args
+    .map((value) => (typeof value === 'string' ? value : JSON.stringify(value)))
+    .join(' ')
   for (const [category, patterns] of Object.entries(TAG_PATTERNS)) {
-    if (!logFilters[category] && patterns.some((p) => text.includes(p))) {
-      return true
-    }
+    if (!logFilters[category] && patterns.some((pattern) => text.includes(pattern))) return true
   }
   return false
 }
@@ -50,15 +50,13 @@ export const initLogFilter = async () => {
   outputConsoleLog = console.log
   outputConsoleError = console.error
   outputConsoleWarn = console.warn
-  console.log = (...args: any[]) => {
+  console.log = (...args: unknown[]) => {
     if (!shouldBlock(args)) outputConsoleLog(...args)
   }
-
-  console.error = (...args: any[]) => {
+  console.error = (...args: unknown[]) => {
     if (!shouldBlock(args)) outputConsoleError(...args)
   }
-
-  console.warn = (...args: any[]) => {
+  console.warn = (...args: unknown[]) => {
     if (!shouldBlock(args)) outputConsoleWarn(...args)
   }
 }
@@ -70,6 +68,4 @@ export const setLogFilter = async (category: string, enabled: boolean) => {
   } catch {}
 }
 
-export const getLogFilter = (category: string): boolean => {
-  return logFilters[category] ?? false
-}
+export const getLogFilter = (category: string): boolean => logFilters[category] ?? false

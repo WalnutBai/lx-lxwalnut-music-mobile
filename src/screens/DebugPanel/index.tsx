@@ -1,9 +1,19 @@
-import { memo, useState, useEffect, useCallback } from 'react'
-import { View, Text, Switch, StyleSheet, TextInput, TouchableOpacity, Alert, ScrollView } from 'react-native'
+import { memo, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
+import {
+  View,
+  Text,
+  Switch,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+  Animated,
+} from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useTheme } from '@/store/theme/hook'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
-import { Icon } from '@/components/common/Icon'
+import { useWindowSize } from '@/utils/hooks'
 import { pop } from '@/navigation'
 import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
@@ -20,6 +30,9 @@ import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
 import { useVersionInfo } from '@/store/version/hook'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import { Icon } from '@/components/common/Icon'
+import RelayBySource from '@/screens/Home/Views/Setting/components/RelayBySource'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -32,7 +45,69 @@ const CACHE_MODES: { key: DebugCacheMode; label: string; desc: string }[] = [
   { key: 'force-valid', label: '模拟假200', desc: '复现bug：探活判有效→过期URL进播放→可能切平台' },
 ]
 
-const DebugCacheModeSection = memo(({ theme }: { theme: any }) => {
+type DebugSectionProps = {
+  title: string
+  description: string
+  expanded: boolean
+  onToggle: () => void
+  children: ReactNode
+  theme: LX.ActiveTheme
+  landscape?: boolean
+}
+
+const DebugSection = memo(
+  ({ title, description, expanded, onToggle, children, theme, landscape }: DebugSectionProps) => {
+    const rotateAnimRef = useRef(new Animated.Value(expanded ? 0 : 1))
+    const rotateInterpolate = useMemo(
+      () =>
+        rotateAnimRef.current.interpolate({
+          inputRange: [0, 1],
+          outputRange: ['0deg', '180deg'],
+        }),
+      []
+    )
+
+    useEffect(() => {
+      Animated.spring(rotateAnimRef.current, {
+        toValue: expanded ? 0 : 1,
+        useNativeDriver: true,
+        friction: 7,
+        tension: 40,
+      }).start()
+    }, [expanded])
+
+    return (
+      <View
+        style={[
+          styles.sectionCard,
+          landscape ? styles.landscapeCard : undefined,
+          { backgroundColor: theme['c-content-background'] },
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.sectionHeader}
+          onPress={onToggle}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+        >
+          <View style={styles.sectionHeaderText}>
+            <Text style={[styles.sectionTitle, { color: theme['c-font'] }]}>{title}</Text>
+            <Text style={[styles.sectionDescription, { color: theme['c-font-label'] }]}>
+              {description}
+            </Text>
+          </View>
+          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+            <SvgIcon name="collapse" color={theme['c-font-label']} size={18} />
+          </Animated.View>
+        </TouchableOpacity>
+        {expanded ? <View style={styles.sectionBody}>{children}</View> : null}
+      </View>
+    )
+  }
+)
+
+const DebugCacheModeSection = memo(({ theme }: { theme: LX.ActiveTheme }) => {
   const debugCacheMode = useSettingValue('player.debugCacheMode') as DebugCacheMode
   const debugInjectFakeUrl = useSettingValue('player.debugInjectFakeUrl') as boolean
 
@@ -45,16 +120,21 @@ const DebugCacheModeSection = memo(({ theme }: { theme: any }) => {
   }, [])
 
   return (
-    <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>缓存探活调试</Text>
+    <View style={styles.subSection}>
+      <Text style={[styles.subSectionTitle, { color: theme['c-font-label'] }]}>缓存探活策略</Text>
       <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-        当前: {debugCacheMode === 'none' ? '正常' : CACHE_MODES.find(m => m.key === debugCacheMode)?.label ?? '正常'}
+        当前:{' '}
+        {debugCacheMode === 'none'
+          ? '正常'
+          : (CACHE_MODES.find((m) => m.key === debugCacheMode)?.label ?? '正常')}
       </Text>
-      {CACHE_MODES.map(m => (
+      {CACHE_MODES.map((m) => (
         <View key={m.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
           <View style={styles.toggleInfo}>
             <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{m.label}</Text>
-            <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{m.desc}</Text>
+            <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+              {m.desc}
+            </Text>
           </View>
           <Switch
             value={debugCacheMode === m.key}
@@ -81,7 +161,6 @@ const DebugCacheModeSection = memo(({ theme }: { theme: any }) => {
     </View>
   )
 })
-
 interface LogToggle {
   key: string
   label: string
@@ -91,17 +170,25 @@ interface LogToggle {
 const LOG_TOGGLES: LogToggle[] = [
   { key: 'announcement', label: '公告日志', description: '控制控制台中 [Announcement] 日志输出' },
   { key: 'source_test', label: '源测试日志', description: '控制 [源测试] 日志总开关' },
-  { key: 'source_test_detail', label: '音源日志详情', description: '开启后输出详细日志；关闭时隐藏 URL，仅保留关键结果' },
-  { key: 'player_quality', label: '播放器实际音质展示日志', description: '控制控制台中 [播放策略][音质验证] 等日志输出' },
+  {
+    key: 'source_test_detail',
+    label: '音源日志详情',
+    description: '开启后输出详细日志；关闭时隐藏 URL，仅保留关键结果',
+  },
+  {
+    key: 'player_quality',
+    label: '播放器实际音质展示日志',
+    description: '控制 [播放策略][音质验证] 等日志输出',
+  },
   { key: 'local_quality', label: '本地音质识别日志', description: '控制 [本地音质] 日志输出' },
   { key: 'play_stats', label: '听歌统计日志', description: '控制 [听歌统计] 日志输出' },
-  { key: 'playlist_load', label: '歌单加载日志', description: '控制 [歌单加载] 日志输出，记录封面、介绍、控制栏加载状态' },
+  { key: 'playlist_load', label: '歌单加载日志', description: '控制 [歌单加载] 日志输出' },
 ]
 
 const loadToggles = async (): Promise<Record<string, boolean>> => {
-  const defaults = LOG_TOGGLES.reduce<Record<string, boolean>>((acc, item) => {
-    acc[item.key] = item.key !== 'source_test_detail'
-    return acc
+  const defaults = LOG_TOGGLES.reduce<Record<string, boolean>>((values, item) => {
+    values[item.key] = item.key !== 'source_test_detail'
+    return values
   }, {})
   try {
     const saved = await AsyncStorage.getItem(STORAGE_KEY)
@@ -114,7 +201,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const versionInfo = useVersionInfo()
-  const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const [loaded, setLoaded] = useState(false)
   const [customVersion, setCustomVersion] = useState('')
   const [customAnnouncementId, setCustomAnnouncementId] = useState('')
@@ -122,11 +208,23 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const [playerDebugEnabled, setPlayerDebugEnabled] = useState(false)
   const [fakeApi, setFakeApi] = useState('')
   const [realApi, setRealApi] = useState(0)
-  const [qualityRecheckState, setQualityRecheckState] = useState<'idle' | 'running' | 'done'>('idle')
+  const [qualityRecheckState, setQualityRecheckState] = useState<'idle' | 'running' | 'done'>(
+    'idle'
+  )
   const [qualityRecheckMsg, setQualityRecheckMsg] = useState('')
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong') as boolean
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
+  const isQishuiEnabled = useSettingValue('debug.enableQishui') as boolean
+  const [toggles, setToggles] = useState<Record<string, boolean>>({})
+  const { width, height } = useWindowSize()
+  const isLandscape = width > height
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    runtime: true,
+  })
+  const toggleSection = useCallback((id: string) => {
+    setExpandedSections((current) => ({ ...current, [id]: !current[id] }))
+  }, [])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.DEBUG_PANEL, componentId)
@@ -143,20 +241,20 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       setCurrentLocalId(localId)
       setPlayerDebugEnabled(playerDebug === 'true')
       setRealApi(getRealAndroidApi())
-      getFakeAndroidApi().then(v => setFakeApi(v == null ? '' : String(v)))
+      getFakeAndroidApi().then((value) => setFakeApi(value == null ? '' : String(value)))
       setLoaded(true)
     })
-    return () => { removeComponentId(componentId) }
+    return () => {
+      removeComponentId(componentId)
+    }
   }, [componentId])
 
   const back = () => {
     void pop(componentId)
   }
-
   const handleToggle = (key: string, value: boolean) => {
-    const newToggles = { ...toggles, [key]: value }
-    setLogFilter(key, value)
-    setToggles(newToggles)
+    setToggles((current) => ({ ...current, [key]: value }))
+    void setLogFilter(key, value)
   }
 
   const handleSaveVersion = useCallback(async () => {
@@ -253,200 +351,314 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   return (
     <View style={[styles.container, { backgroundColor: theme['c-background'] }]}>
       <StatusBar />
-      <View style={[styles.header, { paddingTop: statusBarHeight + scaleSizeH(8), backgroundColor: theme['c-primary-background'] }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: statusBarHeight + scaleSizeH(8),
+            backgroundColor: theme['c-primary-background'],
+          },
+        ]}
+      >
         <Icon name="chevron-left" color={theme['c-font']} size={24} onPress={back} />
         <Text style={[styles.headerTitle, { color: theme['c-font'] }]}>调试面板</Text>
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView style={styles.content}>
-        {/* ===== 输入框组（置顶） ===== */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>版本号伪装</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>自定义版本号（重启后生效）</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'], backgroundColor: theme['c-content-background'], borderColor: theme['c-divider'] }]}
-              value={customVersion}
-              onChangeText={setCustomVersion}
-              placeholder="例如: 25.01.01"
-              placeholderTextColor={theme['c-font-label']}
-            />
-            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]} onPress={handleSaveVersion}>
-              <Text style={styles.saveBtnText}>保存</Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={handleRecheckVersion}>
-            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>重新检测版本</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>公告 ID 调试</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>当前本地公告 ID: {currentLocalId || '无'}</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>自定义本地公告 ID（用于触发公告弹窗）</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'], backgroundColor: theme['c-content-background'], borderColor: theme['c-divider'] }]}
-              value={customAnnouncementId}
-              onChangeText={setCustomAnnouncementId}
-              placeholder="输入 ID 后点保存"
-              placeholderTextColor={theme['c-font-label']}
-            />
-            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]} onPress={handleSaveAnnouncementId}>
-              <Text style={styles.saveBtnText}>保存</Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]} onPress={handleRecheckAnnouncement}>
-            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>重新检查公告</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>安卓版本伪装</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-            真实 API level: {realApi}（{realApi >= 29 ? `Android ${realApi - 19}` : 'Android < 10'}）
-          </Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-            伪装 API level（留空清除，重启后生效）。29=Android 10，28=Android 9，低于 29 会触发低版本兼容警告弹窗
-          </Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'], backgroundColor: theme['c-content-background'], borderColor: theme['c-divider'] }]}
-              value={fakeApi}
-              onChangeText={setFakeApi}
-              placeholder="例如: 28"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="numeric"
-            />
-            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]} onPress={handleSaveFakeApi}>
-              <Text style={styles.saveBtnText}>保存</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* ===== 开关组 ===== */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>播放器调试</Text>
-          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
-            <View style={styles.toggleInfo}>
-              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>播放器 Debug 模式</Text>
-              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>开启后在播放器三点菜单中显示"Debug 模式"按钮，可直接输入 URL 播放</Text>
-            </View>
-            <Switch
-              value={playerDebugEnabled}
-              onValueChange={handlePlayerDebugToggle}
-              trackColor={{ false: '#767577', true: theme['c-primary'] }}
-              thumbColor={playerDebugEnabled ? '#fff' : '#f4f3f4'}
-            />
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>歌词调试</Text>
-          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
-            <View style={styles.toggleInfo}>
-              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>逐字歌词调试</Text>
-              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>开启后在逐字歌词上显示红绿色块：红块=文字实际宽度，绿块=已播遮罩位置，用于调试 clip 遮罩对齐</Text>
-            </View>
-            <Switch
-              value={!!debugLyricOverlay}
-              onValueChange={(v) => updateSetting({ 'player.debugLyricOverlay': v })}
-              trackColor={{ false: '#767577', true: theme['c-primary'] }}
-              thumbColor={debugLyricOverlay ? '#fff' : '#f4f3f4'}
-            />
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>测试功能</Text>
-          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
-            <View style={styles.toggleInfo}>
-              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>音频设置</Text>
-              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                控制「音频设置」（均衡器/音效）功能：关闭时从设置分组隐藏该入口
-              </Text>
-            </View>
-            <Switch
-              value={!!isEnableSoundSetting}
-              onValueChange={(v) => updateSetting({ 'player.isEnableSoundSetting': v })}
-              trackColor={{ false: '#767577', true: theme['c-primary'] }}
-              thumbColor={isEnableSoundSetting ? '#fff' : '#f4f3f4'}
-            />
-          </View>
-          <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
-            <View style={styles.toggleInfo}>
-              <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>滑动切歌</Text>
-              <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                已从设置界面隐藏的实验功能：播放详情页左右滑动切歌。开启后生效
-              </Text>
-            </View>
-            <Switch
-              value={!!isEnableSlideSwitchSong}
-              onValueChange={(v) => updateSetting({ 'player.isEnableSlideSwitchSong': v })}
-              trackColor={{ false: '#767577', true: theme['c-primary'] }}
-              thumbColor={isEnableSlideSwitchSong ? '#fff' : '#f4f3f4'}
-            />
-          </View>
-        </View>
-
-        <DebugCacheModeSection theme={theme} />
-
-        {/* ===== 本地音质识别调试 ===== */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>本地音质识别调试</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-            手动触发一次全量音质重检（不跳过已有音质，逐首强制重读并记录日志）。
-            打开下方「本地音质识别日志」开关后，可在控制台查看每首歌的原始参数与判定结果，用于排查识别是否正确。
-          </Text>
-          <TouchableOpacity
-            style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'], marginTop: scaleSizeH(4) }]}
-            onPress={handleRecheckAllQualities}
-            disabled={qualityRecheckState === 'running'}
+      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+        <View style={isLandscape ? styles.grid : undefined}>
+          <DebugSection
+            title="运行环境"
+            description="版本、公告与 Android 兼容性验证"
+            expanded={!!expandedSections.runtime}
+            onToggle={() => toggleSection('runtime')}
+            theme={theme}
+            landscape={isLandscape}
           >
-            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
-              {qualityRecheckState === 'running' ? '重检中…' : '手动重检本地音质'}
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+              自定义版本号（重启后生效）
             </Text>
-          </TouchableOpacity>
-          {qualityRecheckMsg ? (
-            <Text style={[styles.inputLabel, { color: theme['c-font-label'], marginTop: scaleSizeH(6) }]}>
-              {qualityRecheckMsg}
-            </Text>
-          ) : null}
-        </View>
+            <View style={styles.inputRow}>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    color: theme['c-font'],
+                    backgroundColor: theme['c-background'],
+                    borderColor: theme['c-divider'],
+                  },
+                ]}
+                value={customVersion}
+                onChangeText={setCustomVersion}
+                placeholder="例如: 25.01.01"
+                placeholderTextColor={theme['c-font-label']}
+              />
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]}
+                onPress={handleSaveVersion}
+              >
+                <Text style={styles.saveBtnText}>保存</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
+              onPress={handleRecheckVersion}
+            >
+              <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
+                重新检测版本
+              </Text>
+            </TouchableOpacity>
 
-        {/* ===== 听歌统计调试 ===== */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>听歌统计调试</Text>
-          <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-            打印当前听歌统计的条数及按播放模式/音源的分组（结果见控制台 [听歌统计] 摘要），并强制落盘一次。
-            用于排查 4 种播放模式（在线/本地/Web/小爱）是否都正确计入。
-          </Text>
-          <TouchableOpacity
-            style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'], marginTop: scaleSizeH(4) }]}
-            onPress={handleDumpStats}
+            <Text
+              style={[styles.inputLabel, styles.fieldSpacing, { color: theme['c-font-label'] }]}
+            >
+              当前本地公告 ID：{currentLocalId || '无'}
+            </Text>
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+              自定义本地公告 ID（用于触发公告弹窗）
+            </Text>
+            <View style={styles.inputRow}>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    color: theme['c-font'],
+                    backgroundColor: theme['c-background'],
+                    borderColor: theme['c-divider'],
+                  },
+                ]}
+                value={customAnnouncementId}
+                onChangeText={setCustomAnnouncementId}
+                placeholder="输入 ID 后点保存"
+                placeholderTextColor={theme['c-font-label']}
+              />
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]}
+                onPress={handleSaveAnnouncementId}
+              >
+                <Text style={styles.saveBtnText}>保存</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
+              onPress={handleRecheckAnnouncement}
+            >
+              <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
+                重新检查公告
+              </Text>
+            </TouchableOpacity>
+
+            <Text
+              style={[styles.inputLabel, styles.fieldSpacing, { color: theme['c-font-label'] }]}
+            >
+              真实 API level：{realApi}（
+              {realApi >= 29 ? `Android ${realApi - 19}` : 'Android < 10'}）
+            </Text>
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+              伪装 API level（留空清除，重启后生效）。29=Android 10，28=Android 9
+            </Text>
+            <View style={styles.inputRow}>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    color: theme['c-font'],
+                    backgroundColor: theme['c-background'],
+                    borderColor: theme['c-divider'],
+                  },
+                ]}
+                value={fakeApi}
+                onChangeText={setFakeApi}
+                placeholder="例如: 28"
+                placeholderTextColor={theme['c-font-label']}
+                keyboardType="numeric"
+              />
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: theme['c-primary'] }]}
+                onPress={handleSaveFakeApi}
+              >
+                <Text style={styles.saveBtnText}>保存</Text>
+              </TouchableOpacity>
+            </View>
+          </DebugSection>
+
+          <DebugSection
+            title="播放器与缓存"
+            description="播放器入口、缓存探活与故障复现"
+            expanded={!!expandedSections.player}
+            onToggle={() => toggleSection('player')}
+            theme={theme}
+            landscape={isLandscape}
           >
-            <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>打印听歌统计摘要</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* ===== 控制台日志开关（置底） ===== */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>控制台日志开关</Text>
-          {LOG_TOGGLES.map(item => (
-            <View key={item.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
+            <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{item.label}</Text>
-                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>{item.description}</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>
+                  播放器 Debug 模式
+                </Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  在播放器三点菜单中显示 Debug 模式按钮，可直接输入 URL 播放
+                </Text>
               </View>
               <Switch
-                value={toggles[item.key]}
-                onValueChange={(value) => handleToggle(item.key, value)}
+                value={playerDebugEnabled}
+                onValueChange={handlePlayerDebugToggle}
                 trackColor={{ false: '#767577', true: theme['c-primary'] }}
-                thumbColor={toggles[item.key] ? '#fff' : '#f4f3f4'}
+                thumbColor={playerDebugEnabled ? '#fff' : '#f4f3f4'}
               />
             </View>
-          ))}
+            <DebugCacheModeSection theme={theme} />
+          </DebugSection>
+
+          <DebugSection
+            title="歌词与实验"
+            description="歌词可视化、音频设置与手势实验项"
+            expanded={!!expandedSections.experimental}
+            onToggle={() => toggleSection('experimental')}
+            theme={theme}
+            landscape={isLandscape}
+          >
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>逐字歌词调试</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  显示红绿色块，检查文字实际宽度与已播遮罩位置
+                </Text>
+              </View>
+              <Switch
+                value={!!debugLyricOverlay}
+                onValueChange={(v) => updateSetting({ 'player.debugLyricOverlay': v })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={debugLyricOverlay ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>汽水音乐</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  关闭后隐藏并阻断汽水搜索、歌单导入、转播、播放与歌词
+                </Text>
+              </View>
+              <Switch
+                value={isQishuiEnabled !== false}
+                onValueChange={(value) => updateSetting({ 'debug.enableQishui': value })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={isQishuiEnabled !== false ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>音频设置</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  控制均衡器/音效入口是否显示
+                </Text>
+              </View>
+              <Switch
+                value={!!isEnableSoundSetting}
+                onValueChange={(v) => updateSetting({ 'player.isEnableSoundSetting': v })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={isEnableSoundSetting ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>滑动切歌</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  播放详情页左右滑动切歌实验功能
+                </Text>
+              </View>
+              <Switch
+                value={!!isEnableSlideSwitchSong}
+                onValueChange={(v) => updateSetting({ 'player.isEnableSlideSwitchSong': v })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={isEnableSlideSwitchSong ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.subSection}>
+              <Text style={[styles.subSectionTitle, { color: theme['c-font-label'] }]}>转播设置</Text>
+              <RelayBySource />
+            </View>
+          </DebugSection>
+
+          <DebugSection
+            title="媒体诊断"
+            description="本地音质识别与重检结果"
+            expanded={!!expandedSections.media}
+            onToggle={() => toggleSection('media')}
+            theme={theme}
+            landscape={isLandscape}
+          >
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+              逐首强制重读本地歌曲音质并记录日志，结果会持久化。
+            </Text>
+            <TouchableOpacity
+              style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
+              onPress={handleRecheckAllQualities}
+              disabled={qualityRecheckState === 'running'}
+            >
+              <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
+                {qualityRecheckState === 'running' ? '重检中…' : '手动重检本地音质'}
+              </Text>
+            </TouchableOpacity>
+            {qualityRecheckMsg ? (
+              <Text
+                style={[
+                  styles.inputLabel,
+                  { color: theme['c-font-label'], marginTop: scaleSizeH(8) },
+                ]}
+              >
+                {qualityRecheckMsg}
+              </Text>
+            ) : null}
+          </DebugSection>
+
+          <DebugSection
+            title="统计诊断"
+            description="查看听歌统计分组并强制落盘"
+            expanded={!!expandedSections.stats}
+            onToggle={() => toggleSection('stats')}
+            theme={theme}
+            landscape={isLandscape}
+          >
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+              打印播放条数、播放模式和音源分组，确认在线/本地/Web/小爱是否正确计入。
+            </Text>
+            <TouchableOpacity
+              style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
+              onPress={handleDumpStats}
+            >
+              <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
+                打印听歌统计摘要
+              </Text>
+            </TouchableOpacity>
+          </DebugSection>
+          <DebugSection
+            title="控制台日志开关"
+            description="公告、音源测试、音质、统计与歌单加载日志"
+            expanded={!!expandedSections.logs}
+            onToggle={() => toggleSection('logs')}
+            theme={theme}
+            landscape={isLandscape}
+          >
+            {LOG_TOGGLES.map((item) => (
+              <View
+                key={item.key}
+                style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}
+              >
+                <View style={styles.toggleInfo}>
+                  <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>{item.label}</Text>
+                  <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                    {item.description}
+                  </Text>
+                </View>
+                <Switch
+                  value={!!toggles[item.key]}
+                  onValueChange={(value) => handleToggle(item.key, value)}
+                  trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                  thumbColor={toggles[item.key] ? '#fff' : '#f4f3f4'}
+                />
+              </View>
+            ))}
+          </DebugSection>
         </View>
       </ScrollView>
     </View>
@@ -466,43 +678,68 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: scaleSizeW(18), fontWeight: 'bold' },
   content: { flex: 1 },
-  section: { padding: scaleSizeW(16) },
-  sectionTitle: { fontSize: scaleSizeW(14), fontWeight: '600', marginBottom: scaleSizeH(12), textTransform: 'uppercase' },
+  contentContainer: { padding: scaleSizeW(12), paddingBottom: scaleSizeH(24) },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  sectionCard: {
+    width: '100%',
+    borderRadius: 12,
+    marginBottom: scaleSizeH(12),
+    overflow: 'hidden',
+  },
+  landscapeCard: { width: '48.5%' },
+  sectionHeader: {
+    minHeight: scaleSizeH(64),
+    paddingHorizontal: scaleSizeW(16),
+    paddingVertical: scaleSizeH(12),
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sectionHeaderText: { flex: 1, paddingRight: scaleSizeW(10) },
+  sectionTitle: { fontSize: scaleSizeW(15), fontWeight: '600' },
+  sectionDescription: {
+    fontSize: scaleSizeW(11),
+    marginTop: scaleSizeH(3),
+    lineHeight: scaleSizeH(16),
+  },
+  sectionBody: { paddingHorizontal: scaleSizeW(16), paddingBottom: scaleSizeH(14) },
+  subSection: { paddingTop: scaleSizeH(8) },
+  subSectionTitle: { fontSize: scaleSizeW(12), fontWeight: '600', marginBottom: scaleSizeH(4) },
+  fieldSpacing: { marginTop: scaleSizeH(14) },
   toggleItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: scaleSizeH(12),
+    minHeight: scaleSizeH(56),
+    paddingVertical: scaleSizeH(8),
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   toggleInfo: { flex: 1, marginRight: scaleSizeW(12) },
-  toggleLabel: { fontSize: scaleSizeW(16), marginBottom: scaleSizeH(2) },
-  toggleDescription: { fontSize: scaleSizeW(12) },
-  inputLabel: { fontSize: scaleSizeW(12), marginBottom: scaleSizeH(4) },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: scaleSizeH(8),
-  },
+  toggleLabel: { fontSize: scaleSizeW(15), marginBottom: scaleSizeH(2) },
+  toggleDescription: { fontSize: scaleSizeW(11), lineHeight: scaleSizeH(16) },
+  inputLabel: { fontSize: scaleSizeW(12), lineHeight: scaleSizeH(17), marginBottom: scaleSizeH(4) },
+  inputRow: { flexDirection: 'row', alignItems: 'center', marginBottom: scaleSizeH(8) },
   input: {
     flex: 1,
     height: scaleSizeH(40),
     borderWidth: 1,
-    borderRadius: 4,
+    borderRadius: 8,
     paddingHorizontal: scaleSizeW(10),
     fontSize: scaleSizeW(14),
     marginRight: scaleSizeW(8),
   },
   saveBtn: {
+    minHeight: scaleSizeH(40),
+    justifyContent: 'center',
     paddingHorizontal: scaleSizeW(16),
-    paddingVertical: scaleSizeH(10),
-    borderRadius: 4,
+    borderRadius: 8,
   },
   saveBtnText: { color: '#fff', fontSize: scaleSizeW(14) },
   recheckBtn: {
+    minHeight: scaleSizeH(42),
     paddingVertical: scaleSizeH(10),
-    borderRadius: 4,
+    borderRadius: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  recheckBtnText: { fontSize: scaleSizeW(14) },
+  recheckBtnText: { fontSize: scaleSizeW(14), fontWeight: '500' },
 })

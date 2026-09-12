@@ -185,13 +185,13 @@ declare global {
        * 听歌统计：是否统计 Web 播放
        */
       'playStats.enableWeb': boolean
-      /**
-       * 听歌统计：是否统计小爱协同播放
-       */
-      'playStats.enableXiaoai': boolean
+      /** 日志总开关；错误日志与音源测试日志始终保留。 */
+      'common.isEnableLog': boolean
+      'common.isEnableAccountLog': boolean
+      'common.isEnablePlayerLog': boolean
+      'common.isEnableSearchLog': boolean
       'common.isEnableSyncLog': boolean
-      'common.isEnableUserApiLog': boolean
-      'common.isEnableWebDAVLog': boolean
+      'common.isEnableXiaoaiLog': boolean
 
       'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>
       'common.sectionExpandedStatus': Record<string, boolean>
@@ -287,6 +287,11 @@ declare global {
       'player.playQuality': LX.Quality
       'player.playQualityMode': 'global' | 'platform'
       'player.playQualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
+      /**
+       * 主动转播设置：原平台到目标平台。
+       */
+      'player.relayEnabled': boolean
+      'player.relayBySource': Partial<Record<LX.OnlineSource, LX.OnlineSource | 'none'>>
       /**
        * 下载音质设置
        */
@@ -418,6 +423,8 @@ declare global {
        * [调试] 逐字歌词渲染调试：开启后显示红绿色块辅助定位 clip 遮罩对齐问题
        */
       'player.debugLyricOverlay': boolean
+      /** [调试] 汽水音乐总开关；关闭时隐藏并阻断全部汽水业务。 */
+      'debug.enableQishui': boolean
 
       /**
        * [调试] 是否启用音频设置功能（均衡器/音效）。关闭时隐藏设置分组中的「音频设置」入口

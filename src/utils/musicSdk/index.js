@@ -1,3 +1,4 @@
+import qs from './qs'
 import kw from './kw'
 import kg from './kg'
 import tx from './tx'
@@ -5,6 +6,7 @@ import wy from './wy'
 import mg from './mg'
 import bilibili from './bilibili'
 import { supportQuality } from './api-source'
+import { isQishuiEnabled } from '@/core/qishui'
 
 const sources = {
   sources: [
@@ -32,6 +34,10 @@ const sources = {
       name: '哔哩哔哩',
       id: 'bilibili',
     },
+    {
+      name: '汽水音乐',
+      id: 'qs',
+    },
   ],
   kw,
   kg,
@@ -39,6 +45,7 @@ const sources = {
   wy,
   mg,
   bilibili,
+  qs,
 }
 
 const musicSdk = {
@@ -62,6 +69,7 @@ export const searchMusic = async ({ name, singer, source: s, limit = 25 }) => {
   const musicName = trimStr(name)
   const tasks = []
   const excludeSource = ['xm', 'bilibili']
+  if (!isQishuiEnabled()) excludeSource.push('qs')
   for (const source of sources.sources) {
     if (!sources[source.id].musicSearch || source.id == s || excludeSource.includes(source.id))
       continue

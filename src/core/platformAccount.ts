@@ -39,7 +39,9 @@ const emitUpdate = () => {
 
 const getCookie = (platform: PlatformAccountId) => {
   const key = `common.${platform}_cookie` as
-    'common.wy_cookie' | 'common.tx_cookie' | 'common.kg_cookie'
+    | 'common.wy_cookie'
+    | 'common.tx_cookie'
+    | 'common.kg_cookie'
   return settingState.setting[key] || ''
 }
 

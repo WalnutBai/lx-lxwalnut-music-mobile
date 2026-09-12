@@ -12,9 +12,8 @@ export default memo(() => {
   const theme = useTheme()
   const t = useI18n()
   const [isSponsorVisible, setIsSponsorVisible] = useState(true)
-  const [sponsorWidth, setSponsorWidth] = useState(0)
   const openHomePage = () => {
-    void openUrl('https://github.com/WalnutBai/lx-lxwalnut-music-mobile#readme') 
+    void openUrl('https://github.com/WalnutBai/lx-lxwalnut-music-mobile#readme')
   }
 
   const textLinkStyle = {
@@ -36,10 +35,7 @@ export default memo(() => {
           <Text style={textLinkStyle}>https://github.com/WalnutBai/lx-lxwalnut-music-mobile</Text>
         </TouchableOpacity>
       </View>
-      <View
-        style={styles.sponsor}
-        onLayout={({ nativeEvent }) => setSponsorWidth(nativeEvent.layout.width)}
-      >
+      <View style={styles.sponsor}>
         <Text style={styles.sponsorText}>
           如果 LX-X Music 对你有所帮助，欢迎通过赞助支持项目的持续开发与维护。
         </Text>
@@ -53,14 +49,10 @@ export default memo(() => {
         >
           <Text style={styles.sponsorTitle}>赞助项目</Text>
         </TouchableOpacity>
-        {isSponsorVisible && sponsorWidth > 0 ? (
+        {isSponsorVisible ? (
           <Image
             source={require('@/resources/images/sponsor-code.png')}
-            style={{
-              width: Math.min(sponsorWidth, 240),
-              height: Math.min(sponsorWidth, 240),
-              marginTop: 4,
-            }}
+            style={styles.sponsorImage}
             resizeMode="contain"
             accessibilityLabel="LX-X Music 赞助码"
           />
@@ -129,6 +121,12 @@ const styles = createStyle({
     marginTop: 6,
     fontSize: 14,
     textAlign: 'left',
+  },
+  sponsorImage: {
+    width: 240,
+    height: 240,
+    marginTop: 4,
+    alignSelf: 'center',
   },
   text: {
     fontSize: 14,

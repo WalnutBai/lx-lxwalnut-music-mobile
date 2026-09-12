@@ -26,9 +26,11 @@ export default memo(() => {
   // 改用响应式读取，确保恢复/外部修改设置后界面能实时刷新
   // （原 useState(settingState.setting[...]) 仅在挂载时快照一次，会导致显示值与实际值不一致）
   const isEnableLog = useSettingValue('common.isEnableLog')
-  const isEnableSyncErrorLog = useSettingValue('common.isEnableSyncLog')
-  const isEnableUserApiLog = useSettingValue('common.isEnableUserApiLog')
-  const isEnableWebDAVLog = useSettingValue('common.isEnableWebDAVLog')
+  const isEnableAccountLog = useSettingValue('common.isEnableAccountLog')
+  const isEnablePlayerLog = useSettingValue('common.isEnablePlayerLog')
+  const isEnableSearchLog = useSettingValue('common.isEnableSearchLog')
+  const isEnableSyncLog = useSettingValue('common.isEnableSyncLog')
+  const isEnableXiaoaiLog = useSettingValue('common.isEnableXiaoaiLog')
   const [maxLogLines, setMaxLogLines] = useState(DEFAULT_MAX_LOG_LINES)
 
   const copyToClipboard = async (text: string) => {
@@ -104,19 +106,14 @@ export default memo(() => {
     updateSetting({ 'common.isEnableLog': enable })
   }
 
-  const handleSetEnableSyncErrorLog = (enable: boolean) => {
+  const handleSetEnableAccountLog = (enable: boolean) => updateSetting({ 'common.isEnableAccountLog': enable })
+  const handleSetEnablePlayerLog = (enable: boolean) => updateSetting({ 'common.isEnablePlayerLog': enable })
+  const handleSetEnableSearchLog = (enable: boolean) => updateSetting({ 'common.isEnableSearchLog': enable })
+  const handleSetEnableSyncLog = (enable: boolean) => {
     global.lx.isEnableSyncLog = enable
     updateSetting({ 'common.isEnableSyncLog': enable })
   }
-
-  const handleSetEnableUserApiLog = (enable: boolean) => {
-    global.lx.isEnableUserApiLog = enable
-    updateSetting({ 'common.isEnableUserApiLog': enable })
-  }
-
-  const handleSetEnableWebDAVLog = (enable: boolean) => {
-    updateSetting({ 'common.isEnableWebDAVLog': enable })
-  }
+  const handleSetEnableXiaoaiLog = (enable: boolean) => updateSetting({ 'common.isEnableXiaoaiLog': enable })
 
   useEffect(() => {
     isUnmountedRef.current = false
@@ -134,24 +131,11 @@ export default memo(() => {
             label={t('setting_other_log_enable_all')}
             onChange={handleSetEnableLog}
           />
-          <CheckBoxItem
-            check={isEnableSyncErrorLog}
-            label={t('setting_other_log_sync_log')}
-            onChange={handleSetEnableSyncErrorLog}
-            disabled={!isEnableLog}
-          />
-          <CheckBoxItem
-            check={isEnableUserApiLog}
-            label={t('setting_other_log_user_api_log')}
-            onChange={handleSetEnableUserApiLog}
-            disabled={!isEnableLog}
-          />
-          <CheckBoxItem
-            check={isEnableWebDAVLog}
-            label={t('setting_other_log_webdav_log')}
-            onChange={handleSetEnableWebDAVLog}
-            disabled={!isEnableLog}
-          />
+          <CheckBoxItem check={isEnableAccountLog} label={t('setting_other_log_account_log')} onChange={handleSetEnableAccountLog} disabled={!isEnableLog} />
+          <CheckBoxItem check={isEnablePlayerLog} label={t('setting_other_log_player_log')} onChange={handleSetEnablePlayerLog} disabled={!isEnableLog} />
+          <CheckBoxItem check={isEnableSearchLog} label={t('setting_other_log_search_log')} onChange={handleSetEnableSearchLog} disabled={!isEnableLog} />
+          <CheckBoxItem check={isEnableSyncLog} label={t('setting_other_log_sync_log')} onChange={handleSetEnableSyncLog} disabled={!isEnableLog} />
+          <CheckBoxItem check={isEnableXiaoaiLog} label={t('setting_other_log_xiaoai_log')} onChange={handleSetEnableXiaoaiLog} disabled={!isEnableLog} />
         </View>
         <View style={styles.logLimitRow}>
           <View style={styles.logLimitInput}>

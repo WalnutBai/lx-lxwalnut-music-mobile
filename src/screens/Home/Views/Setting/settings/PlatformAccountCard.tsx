@@ -25,7 +25,6 @@ interface Props {
   onLogin: () => void
   onLogout: () => void
   cookieInput: ReactNode
-  /** 手动触发 CK 续杯（网易/QQ 专属）。返回给用户的 toast 文案；返回空串表示静默。 */
   onRefresh?: () => Promise<string | void>
 }
 

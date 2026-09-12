@@ -1,6 +1,5 @@
 import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
-import { proLog } from '@/utils/pro-log'
 import { bootLog, getBootLog } from '@/utils/bootLog'
 import '@/config/globalData'
 import { getFontSize } from '@/utils/data'
@@ -18,10 +17,6 @@ if (__DEV__) {
   const PREFIX = '###RN_DEBUG_START###'
   const SUFFIX = '###RN_DEBUG_END###'
 
-  /**
-   * @param {'log' | 'warn' | 'error'} type
-   * @param {any[]} args
-   */
   const remoteLog = (type: 'log' | 'warn' | 'error', ...args: unknown[]) => {
     if (
       args.some(
@@ -36,25 +31,16 @@ if (__DEV__) {
     )
       return
     try {
-      const payload = {
-        type: type,
-        payload: args,
-      }
-
+      const payload = { type, payload: args }
       originalLog(`${PREFIX}${JSON.stringify(payload)}${SUFFIX}`)
-    } catch (e) {
-      originalLog('Logger Patch Error:', e)
-      if (type === 'warn') {
-        originalWarn.apply(console, args)
-      } else if (type === 'error') {
-        originalError.apply(console, args)
-      } else {
-        originalLog.apply(console, args)
-      }
+    } catch (error) {
+      originalLog('Logger Patch Error:', error)
+      if (type === 'warn') originalWarn.apply(console, args)
+      else if (type === 'error') originalError.apply(console, args)
+      else originalLog.apply(console, args)
     }
   }
 
-  // Override global console object
   console.log = (...args) => remoteLog('log', ...args)
   console.warn = (...args) => remoteLog('warn', ...args)
   console.error = (...args) => remoteLog('error', ...args)
