@@ -922,7 +922,6 @@ export const getOnlineOtherSourcePicUrl = async ({
   while ((musicInfo = musicInfos.shift()!)) {
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
-    // if (!assertApiSupport(musicInfo.source)) continue
     console.log(
       'try toggle to: ',
       musicInfo.source,
@@ -1027,7 +1026,6 @@ export const getOnlineOtherSourceLyricInfo = async ({
   while ((musicInfo = musicInfos.shift()!)) {
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
-    // if (!assertApiSupport(musicInfo.source)) continue
     console.log(
       'try toggle to: ',
       musicInfo.source,

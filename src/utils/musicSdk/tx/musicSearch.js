@@ -31,46 +31,82 @@ export default {
   musicSearch(str, page, limit, searchType = 0, retryNum = 0) {
     if (retryNum > 5) return Promise.reject(new Error('搜索失败'))
 
-    const searchRequest = signRequest({
-      comm: getComm(),
-      req: {
-        module: 'music.search.SearchCgiService',
-        method: 'DoSearchForQQMusicMobile',
-        param: {
-          search_type: searchType,
-          searchid: Math.random().toString().slice(2),
-          query: str,
-          page_num: page,
-          num_per_page: limit,
-          highlight: 0,
-          nqc_flag: 0,
-          multi_zhida: 0,
-          cat: 2,
-          grp: 1,
-          sin: 0,
-          sem: 0,
-        },
-      },
-    })
+    const requestData =
+      searchType === 0
+        ? {
+            comm: {
+              _channelid: '0',
+              _os_version: '6.2.9200-2',
+              ct: '19',
+              cv: '2151',
+              guid: '1F70E520B2EAA7D25E11760783C53CA9',
+              patch: '118',
+              psrf_access_token_expiresAt: 0,
+              psrf_qqaccess_token: '',
+              psrf_qqopenid: '',
+              psrf_qqunionid: '',
+              tmeAppID: 'qqmusic',
+              tmeLoginType: 0,
+              uin: '0',
+              wid: '7223299733393904640',
+            },
+            'music.search.SearchCgiService': {
+              module: 'music.search.SearchCgiService',
+              method: 'DoSearchForQQMusicDesktop',
+              param: {
+                grp: 1,
+                num_per_page: limit,
+                page_num: page,
+                query: str,
+                remoteplace: 'txt.newclient.top',
+                search_type: 0,
+                searchid: this.getSearchId(),
+              },
+            },
+          }
+        : {
+            comm: getComm(),
+            req: {
+              module: 'music.search.SearchCgiService',
+              method: 'DoSearchForQQMusicMobile',
+              param: {
+                search_type: searchType,
+                searchid: Math.random().toString().slice(2),
+                query: str,
+                page_num: page,
+                num_per_page: limit,
+                highlight: 0,
+                nqc_flag: 0,
+                multi_zhida: 0,
+                cat: 2,
+                grp: 1,
+                sin: 0,
+                sem: 0,
+              },
+            },
+          }
+
+    const searchRequest = signRequest(requestData)
     return searchRequest.then(({ body }) => {
-      if (
-        !body ||
-        !body.req ||
-        body.code != this.successCode ||
-        body.req.code != this.successCode
-      ) {
+      const req = body?.['music.search.SearchCgiService'] ?? body?.req
+      if (!body || !req || body.code != this.successCode || req.code != this.successCode) {
         txLog.warn('=== musicSearch 请求失败，准备重试 ===', {
           query: str,
           page,
+          searchType,
           bodyCode: body?.code,
-          reqCode: body?.req?.code,
+          reqCode: req?.code,
           retryNum: retryNum + 1,
         })
-        return this.musicSearch(str, page, limit, searchType, ++retryNum)
+        return this.musicSearch(str, page, limit, searchType, retryNum + 1)
       }
-
-      return body.req.data
+      return req.data
     })
+  },
+  getSearchId() {
+    let guid = ''
+    for (let i = 0; i < 32; i++) guid += Math.floor(Math.random() * 16).toString(16)
+    return guid.toUpperCase() + String(Math.floor(Math.random() * 100000)).padStart(5, '0')
   },
   handleResult(rawList) {
     if (!rawList || !Array.isArray(rawList)) return []
@@ -172,9 +208,9 @@ export default {
     if (limit == null) limit = this.limit
 
     return this.musicSearch(str, page, limit).then(({ body, meta }) => {
-      let list = this.handleResult(body.item_song)
-
-      this.total = meta.estimate_sum
+      const rawList = body?.song?.list ?? body?.item_song ?? []
+      const list = this.handleResult(rawList)
+      this.total = meta?.sum ?? meta?.estimate_sum ?? 0
       this.page = page
       this.allPage = Math.ceil(this.total / limit)
 

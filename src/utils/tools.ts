@@ -1,3 +1,4 @@
+import { isQishuiEnabled } from '@/core/qishui'
 import {
   Platform,
   ToastAndroid,
@@ -81,8 +82,12 @@ export const TEMP_FILE_PATH = temporaryDirectoryPath + '/tempFile'
 // }
 
 export const checkStoragePermissions = async () => {
-  const writeGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE)
-  const readGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE)
+  const writeGranted = await PermissionsAndroid.check(
+    PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
+  )
+  const readGranted = await PermissionsAndroid.check(
+    PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE
+  )
   console.log('checkStoragePermissions', { writeGranted, readGranted })
   return writeGranted && readGranted
 }
@@ -171,7 +176,12 @@ export const openUrl = async (url: string): Promise<void> =>
   Linking.canOpenURL(url).then(async () => Linking.openURL(url))
 
 export const assertApiSupport = (source: LX.Source): boolean => {
-  return source == 'local' || source == 'bilibili' || global.lx.qualityList[source] != null
+  return (
+    source == 'local' ||
+    source == 'bilibili' ||
+    (source == 'qs' && isQishuiEnabled()) ||
+    global.lx.qualityList[source] != null
+  )
 }
 
 // const handleRemoveDataMultiple = async keys => {

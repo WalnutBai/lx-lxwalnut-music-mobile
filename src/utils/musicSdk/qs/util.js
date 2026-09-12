@@ -1,9 +1,8 @@
 /**
  * 汽水音乐 SDK —— 工具模块
  *
- * 汽水音频 = MP4 容器 + AES-128-CTR 样本级加密（stsd 标 enca），
- * 普通播放器读不出声，必须先在本地解密成合法 .m4a。
- * 解密由 Android 原生模块 SodaDecrypt 在原生后台线程完成（不卡 JS 主线程）。
+ * 汽水接口可能返回普通 MP4，也可能返回带 PlayAuth 的加密音频：
+ * 无 PlayAuth 时直接交给播放器；有 PlayAuth 时由 SodaDecrypt 解密。
  */
 
 import { httpFetch } from '../../request'
@@ -11,8 +10,10 @@ import { temporaryDirectoryPath, downloadFile } from '../../fs'
 import RNFetchBlob from 'rn-fetch-blob'
 import { NativeModules } from 'react-native'
 
-const WEB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'
-const ANDROID_SEARCH_UA = 'com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)'
+const WEB_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'
+const ANDROID_SEARCH_UA =
+  'com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)'
 const WEB_PARAMS = 'aid=386088&device_platform=web&channel=pc_web'
 const ANDROID_SEARCH_PARAMS = {
   device_platform: 'android',
@@ -73,12 +74,12 @@ const QUALITY_MAP = {
   highest: 'highest',
   higher: 'higher',
   '320k': 'highest',
-  medium: 'medium'
+  medium: 'medium',
 }
 
 export const qsApiGet = (path, params = {}) => {
   const allParams = new URLSearchParams({
-    ...Object.fromEntries(WEB_PARAMS.split('&').map(p => p.split('='))),
+    ...Object.fromEntries(WEB_PARAMS.split('&').map((p) => p.split('='))),
     ...params,
   })
   const url = `https://api.qishui.com${path}?${allParams}`
@@ -174,7 +175,10 @@ export const getTrackDetail = async (trackId) => {
   const seoTrack = data?.seo_track?.track || data?.track || {}
   const lyricContent = data?.lyric?.content || ''
   const translatedContent = data?.translated_lyric?.content || ''
-  const artists = (seoTrack.artists || []).map((artist) => artist.name).filter(Boolean).join(' / ')
+  const artists = (seoTrack.artists || [])
+    .map((artist) => artist.name)
+    .filter(Boolean)
+    .join(' / ')
   const coverUrl = buildCoverUrl(seoTrack.album?.url_cover)
   const urlPlayerInfo = data?.track_player?.url_player_info
   let audioUrl = ''
@@ -224,20 +228,19 @@ export const getQsPlayInfo = async (trackId, type) => {
 }
 
 /**
- * 下载加密音频 -> 调用原生模块解密（原生线程）-> 返回 file:// 解密文件路径。
- * 按 trackId 缓存：同一首歌命中后秒开，不再重复下载+解密。
+ * 下载汽水音频；明文音频直接返回，加密音频才调用原生解密。
+ * 按 trackId 缓存：同一首歌命中后秒开，不再重复下载/解密。
  */
 export const downloadAndDecrypt = async (url, playAuth, trackId) => {
   const encPath = `${temporaryDirectoryPath}/qs_${trackId}.m4a`
   const decPath = `${temporaryDirectoryPath}/qs_dec_${trackId}.m4a`
 
-  // 命中缓存：同一首歌已解密过，直接返回，避免重复下载+解密
+  // 命中解密缓存：同一首歌已解密过，直接返回，避免重复下载+解密
   const cached = await RNFetchBlob.fs.exists(decPath).catch(() => false)
   if (cached) {
     console.log('[qs/util] ✅ 命中缓存（秒开）', trackId)
     return `file://${decPath}`
   }
-  console.log('[qs/util] ⬇️ 缓存未命中，下载 + 原生解密', trackId)
 
   if (!(await RNFetchBlob.fs.exists(encPath).catch(() => false))) {
     await downloadFile(url, encPath, {
@@ -245,10 +248,16 @@ export const downloadAndDecrypt = async (url, playAuth, trackId) => {
     }).promise
   }
 
-  // 原生模块在 Android 后台线程完成 AES-CTR 解密，JS 主线程不被阻塞
+  // 当前接口返回普通 MP4 时不提供 PlayAuth；此时文件可直接交给播放器。
+  if (!playAuth) {
+    console.log('[qs/util] ✅ 明文音频，跳过解密', trackId)
+    return `file://${encPath}`
+  }
+
+  console.log('[qs/util] ⬇️ 加密音频，下载 + 原生解密', trackId)
   const outPath = await NativeModules.SodaDecrypt.decryptSodaAudio(
     String(encPath),
-    playAuth == null ? '' : String(playAuth),
+    String(playAuth),
     String(decPath)
   )
   await RNFetchBlob.fs.unlink(encPath).catch(() => {})

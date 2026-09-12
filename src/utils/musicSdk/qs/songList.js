@@ -1,14 +1,15 @@
 import { httpFetch } from '../../request'
 import { formatPlayTime, decodeName } from '../../index'
+import { buildTypes } from './musicSearch'
 import { assertQishuiEnabled } from '@/core/qishui'
-
 const PLAYLIST_ID_REG = /(?:playlist_id=|\/playlist\/)(\d+)/
 const PLAYLIST_SHORT_REG = /qishui\.douyin\.com\/s\/\w+/
 const PLAYLIST_ID_ONLY_REG = /^\d+$/
 
 const API_BASE = 'https://api.qishui.com/luna/pc/playlist/detail'
 const SEARCH_PAGE_SIZE = 20
-const ANDROID_SEARCH_UA = 'com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)'
+const ANDROID_SEARCH_UA =
+  'com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)'
 const ANDROID_SEARCH_PARAMS = {
   device_platform: 'android',
   os: 'android',
@@ -98,100 +99,89 @@ export default {
     const id = await this.getListId(rawId)
     console.log('[qs/songList] 解析后的歌单 ID:', id)
 
-    const allSongs = []
-    let cursor = ''
-    let hasMore = true
+    const cursor = page > 1 ? String((page - 1) * 30) : ''
     let info = {}
     let total = 0
 
-    do {
-      const url = `${API_BASE}?playlist_id=${encodeURIComponent(id)}&cursor=${encodeURIComponent(cursor)}&count=100&aid=386088&device_platform=web&channel=pc_web`
-      console.log('[qs/songList] 请求歌单详情:', url.substring(0, 150))
-      const requestObj = httpFetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-          'Referer': 'https://www.qishui.com/',
-        },
-      })
+    const url = `${API_BASE}?playlist_id=${encodeURIComponent(id)}&cursor=${encodeURIComponent(cursor)}&count=30&aid=386088&device_platform=web&channel=pc_web`
+    console.log('[qs/songList] 请求歌单详情:', url.substring(0, 150))
+    const requestObj = httpFetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+        Referer: 'https://www.qishui.com/',
+      },
+    })
 
-      const { statusCode, body } = await requestObj.promise
-      console.log('[qs/songList] 响应 status:', statusCode, 'tracks:', body?.media_resources?.length ?? 0)
-      console.log('[qs/songList] body keys:', Object.keys(body || {}))
-      // api.qishui.com 返回 status_info 而不是 status_code
-      if (statusCode !== 200 || !body) {
-        console.error('[qs/songList] 请求失败，重试...')
-        return this.getListDetail(rawId, page, ++tryNum)
+    const { statusCode, body } = await requestObj.promise
+    console.log(
+      '[qs/songList] 响应 status:',
+      statusCode,
+      'page:',
+      page,
+      'tracks:',
+      body?.media_resources?.length ?? 0
+    )
+    console.log('[qs/songList] body keys:', Object.keys(body || {}))
+    if (statusCode !== 200 || !body) {
+      console.error('[qs/songList] 请求失败，重试...')
+      return this.getListDetail(rawId, page, ++tryNum)
+    }
+
+    const playlist = body.playlist || {}
+    info = {
+      name: decodeName(playlist.title || ''),
+      img: playlist.cover?.url || '',
+      desc: decodeName(playlist.description || ''),
+      author: playlist.owner?.nickname || '',
+      play_count: '',
+      userId: playlist.owner?.id || '',
+    }
+    total = playlist.count_tracks || 0
+
+    const resources = body.media_resources || []
+    console.log('[qs/songList] media_resources 数量:', resources.length)
+    const allSongs = []
+    let trackCount = 0
+    resources.forEach((item) => {
+      if (item.type !== 'track') return
+      const track = item.entity?.track_wrapper?.track
+      if (!track) return
+
+      const artists = track.artists || []
+      const singer = artists.map((a) => a.name).join('、')
+      const coverObj = track.album?.url_cover
+      let img = ''
+      if (coverObj?.urls?.length && coverObj.uri) {
+        const base = coverObj.urls[0]
+        img = `${base}${base.endsWith('/') ? '' : '/'}${coverObj.uri}~${coverObj.template_prefix}-crop-center:720:720.jpg`
       }
-
-      const playlist = body.playlist || {}
-      console.log('[qs/songList] playlist title:', playlist.title, 'count_tracks:', playlist.count_tracks)
-      if (!info.name && playlist) {
-        info = {
-          name: decodeName(playlist.title || ''),
-          img: playlist.cover?.url || '',
-          desc: decodeName(playlist.description || ''),
-          author: playlist.owner?.nickname || '',
-          play_count: '',
-          userId: playlist.owner?.id || '',
-        }
-      }
-      total = playlist.count_tracks || total
-
-      const resources = body.media_resources || []
-      console.log('[qs/songList] media_resources 数量:', resources.length)
-      let trackCount = 0
-      resources.forEach((item) => {
-        if (item.type !== 'track') return
-        const track = item.entity?.track_wrapper?.track
-        if (!track) return
-
-        const artists = track.artists || []
-        const singer = artists.map((a) => a.name).join('、')
-        // 从 album.url_cover 构建封面 URL
-        const coverObj = track.album?.url_cover
-        let img = ''
-        if (coverObj?.urls?.length && coverObj.uri) {
-          const base = coverObj.urls[0]
-          img = `${base}${base.endsWith('/') ? '' : '/'}${coverObj.uri}~${coverObj.template_prefix}-crop-center:720:720.jpg`
-        }
-
-        allSongs.push({
-          singer: decodeName(singer),
-          name: decodeName(track.name),
-          albumName: decodeName(track.album?.name || ''),
-          albumId: track.album?.id || '',
-          source: 'qs',
-          interval: formatPlayTime(Math.floor((track.duration || 0) / 1000)),
-          songId: track.id,
-          songmid: track.id,
-          img,
-          lrc: null,
-          otherSource: null,
-          types: [
-            { type: '128k', size: '' },
-            { type: '320k', size: '' },
-          ],
-          _types: {
-            '128k': {},
-            '320k': {},
-          },
-          typeUrl: {},
-          vid: '',
-        })
-        trackCount++
+      const { types, _types } = buildTypes(track.bit_rates)
+      allSongs.push({
+        singer: decodeName(singer),
+        name: decodeName(track.name),
+        albumName: decodeName(track.album?.name || ''),
+        albumId: track.album?.id || '',
+        source: 'qs',
+        interval: formatPlayTime(Math.floor((track.duration || 0) / 1000)),
+        songId: track.id,
+        songmid: track.id,
+        img,
+        lrc: null,
+        otherSource: null,
+        types,
+        _types,
+        typeUrl: {},
+        vid: '',
       })
-      console.log('[qs/songList] 本页解析到歌曲:', trackCount, '首')
-
-      hasMore = body.has_more === true && !!body.next_cursor
-      cursor = body.next_cursor || ''
-      console.log('[qs/songList] has_more:', hasMore, 'next_cursor:', cursor.substring(0, 20))
-    } while (hasMore)
-
+      trackCount++
+    })
+    console.log('[qs/songList] 本页解析到歌曲:', trackCount, '首')
     console.log('[qs/songList] 歌单加载完成, 总共:', allSongs.length, '首')
     return {
       list: allSongs,
-      page: 1,
-      limit: allSongs.length,
+      page,
+      limit: 30,
       total: total || allSongs.length,
       source: 'qs',
       info,

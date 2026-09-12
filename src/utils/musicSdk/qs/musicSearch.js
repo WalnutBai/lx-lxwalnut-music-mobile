@@ -21,20 +21,18 @@ const formatPlayTime = (seconds) => {
   const secs = Math.floor(seconds % 60)
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
 }
-
 // 构建封面（参照 music-lib/soda 的 sodaBuildImageURL）
 const buildCoverUrl = (image) => {
   if (!image || !Array.isArray(image.urls) || image.urls.length === 0) return ''
   let cover = (image.urls[0] || '').trim()
   const uri = (image.uri || '').trim()
   if (uri && !cover.includes(uri)) cover += uri
-  // 未带尺寸后缀时补一个缩略图后缀
   if (cover && !cover.includes('~')) cover += '~c5_375x375.jpg'
   return cover
 }
 
 // 由 bit_rates 推导出 lx 的音质列表（找不到则给默认 128k）
-const buildTypes = (bitRates) => {
+export const buildTypes = (bitRates) => {
   const QUALITY_MAP = {
     standard: '128k',
     medium: '128k',
@@ -81,11 +79,14 @@ const parseSearchResponse = (data) => {
     const track = item?.entity?.track
     if (!track || !track.id) continue
 
-    const artists = (track.artists || []).map(a => ({ id: '', name: a.name || '' }))
-    const singer = artists.map(a => a.name).filter(Boolean).join(' / ') || '未知歌手'
-    const durationSec = track.duration > 1000
-      ? Math.round(track.duration / 1000)
-      : (track.duration || 0)
+    const artists = (track.artists || []).map((a) => ({ id: '', name: a.name || '' }))
+    const singer =
+      artists
+        .map((a) => a.name)
+        .filter(Boolean)
+        .join(' / ') || '未知歌手'
+    const durationSec =
+      track.duration > 1000 ? Math.round(track.duration / 1000) : track.duration || 0
     const cover = buildCoverUrl(track.album?.url_cover)
     const albumName = track.album?.name || ''
     const trackId = String(track.id)
@@ -115,7 +116,7 @@ const parseSearchResponse = (data) => {
         picUrl: cover,
         qualitys: types,
         _qualitys: _types,
-      }
+      },
     })
   }
   return list
@@ -157,7 +158,14 @@ export default {
       const hasMore = list.length >= WEB_PAGE_SIZE
       const allPage = hasMore ? page + 1 : page
       const total = (page - 1) * WEB_PAGE_SIZE + list.length
-      console.log('[QS Search] result', { keyword: kw, page, listLength: list.length, total, allPage, hasMore })
+      console.log('[QS Search] result', {
+        keyword: kw,
+        page,
+        listLength: list.length,
+        total,
+        allPage,
+        hasMore,
+      })
 
       this.total = total
       this.page = page

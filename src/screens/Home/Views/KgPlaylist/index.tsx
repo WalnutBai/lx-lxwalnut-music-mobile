@@ -3,6 +3,7 @@ import { BackHandler, ScrollView, StyleSheet, View } from 'react-native'
 import { useKgSubscribedPlaylists } from '@/store/user/hook'
 import KgDailyRec from '../KgDailyRec'
 import RecSongs from '../KgDailyRec/RecSongs'
+import KgTopCard from '../KgTopCard'
 import SonglistDetail from '../../../SonglistDetail'
 import PlaylistList from './PlaylistList'
 import PlatformSwitcher from '../PlatformSwitcher'
@@ -10,7 +11,7 @@ import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 import { setPlaylistTitle } from '@/core/common'
 
-type Page = 'home' | 'playlists' | 'collected' | 'liked' | 'daily' | 'newSongs'
+type Page = 'home' | 'playlists' | 'collected' | 'liked' | 'daily' | 'newSongs' | 'topCard'
 
 export default memo(() => {
   const playlists = useKgSubscribedPlaylists()
@@ -22,6 +23,7 @@ export default memo(() => {
       liked: '我喜欢',
       daily: '每日推荐',
       newSongs: '新歌速递',
+      topCard: '歌曲推荐',
     }
     setPlaylistTitle(titles[page] ?? null)
     return () => setPlaylistTitle(null)
@@ -42,6 +44,7 @@ export default memo(() => {
   if (page === 'collected') return <PlaylistList mode="collected" />
   if (page === 'daily') return <KgDailyRec />
   if (page === 'newSongs') return <RecSongs type="everyday" />
+  if (page === 'topCard') return <KgTopCard />
 
   const createdPlaylists = playlists.filter((item) => !item.isCollected)
   const favorites = createdPlaylists[0]
@@ -102,6 +105,13 @@ export default memo(() => {
           count={`${playlists.filter((item) => item.isCollected).length} 个`}
           subtitle="查看收藏内容"
           onPress={() => setPage('collected')}
+        />
+        <OnlinePlaylistCard
+          icon="music-list"
+          title="歌曲推荐"
+          count="精选 · 怀旧 · 热门"
+          subtitle="按风格选曲"
+          onPress={() => setPage('topCard')}
         />
       </ScrollView>
     </View>

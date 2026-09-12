@@ -362,6 +362,31 @@ export const removeListMusics = async (ids: string[]): Promise<void> => {
   // delaySaveListScrollPosition(global.lx.listScrollPosition)
 }
 
+const musicUrlQualities = [
+  '128k',
+  '320k',
+  'flac',
+  'hires',
+  'atmos',
+  'atmos_plus',
+  'master',
+] as const
+
+export const hasMusicUrlByMusic = async (musicInfo: LX.Music.MusicInfo) => {
+  const keys = musicUrlQualities.map(
+    (quality) => `${storageDataPrefix.musicUrl}${musicInfo.id}_${quality}`
+  )
+  const values = await getDataMultiple(keys)
+  return values.some(([, url]) => typeof url === 'string' && url.length > 0)
+}
+
+export const clearMusicUrlByMusic = async (musicInfo: LX.Music.MusicInfo) => {
+  const keys = musicUrlQualities.map(
+    (quality) => `${storageDataPrefix.musicUrl}${musicInfo.id}_${quality}`
+  )
+  await removeDataMultiple(keys)
+}
+
 export const getMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) =>
   getData<string>(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`).then((url) => url ?? '')
 export const saveMusicUrl = async (

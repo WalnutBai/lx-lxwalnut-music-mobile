@@ -191,7 +191,11 @@ export default ({
             columnWrapperStyle={{ justifyContent: 'space-evenly' }}
             maxToRenderPerBatch={4}
             windowSize={8}
-            removeClippedSubviews={true}
+            // ⚠️ 关闭裁剪：本网格是多列 + 可变行高（标题 1~2 行、副标题可有可无），
+            // 无法提供 getItemLayout，Android 上 removeClippedSubviews 会依据「估算」的
+            // 单元格位置裁剪原生视图，估算偏差时会把仍在视口内的卡片整张裁掉（滑动时消失、回滑才出现）。
+            // 渲染窗口已由 windowSize={8} 限住，关掉裁剪的内存代价很小。
+            removeClippedSubviews={false}
             style={{ flex: 1 }}
             ListEmptyComponent={emptyComponent}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

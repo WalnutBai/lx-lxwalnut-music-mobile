@@ -320,11 +320,15 @@ export default memo(() => {
       requestAnimationFrame(() => {
         setTimeout(
           () => {
-            listRef.current?.scrollToIndex({
-              index,
-              viewPosition: 0.3,
-              animated: true,
-            })
+            try {
+              listRef.current?.scrollToIndex({
+                index,
+                viewPosition: 0.3,
+                animated: true,
+              })
+            } catch {
+              // 80/160ms 内列表可能因搜索/过滤/数据刷新而变化，索引越界时降级为不滚动而非崩溃
+            }
           },
           searchText ? 160 : 80
         )

@@ -23,6 +23,7 @@ import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
 import { setMylistBackHandler } from '@/utils/mylistBackState'
+import { useHorizontalMode } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
 import MusicList from './MusicList'
@@ -310,6 +311,8 @@ export default memo(() => {
   const theme = useTheme()
   const allList = useMyList()
   const activeListId = useActiveListId()
+  const isHorizontalMode = useHorizontalMode()
+  const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
   // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
   // 若保存会覆盖已记忆位置，导致永远回到顶部
@@ -702,37 +705,40 @@ export default memo(() => {
 
     if (item.isFixed) {
       return (
-        <FixedPlaylistCard
-          item={item}
-          onPress={() => handleItemPress(item)}
-          onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
-        />
+        <View style={isHorizontalMode ? styles.columnItem : undefined}>
+          <FixedPlaylistCard
+            item={item}
+            onPress={() => handleItemPress(item)}
+            onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
+          />
+        </View>
       )
     }
-
     const anim = animsRef.current[userListIndex] ?? createAnim()
     const isDragSource = draggingIndex === userListIndex
 
     return (
-      <PlaylistCard
-        item={item}
-        userListIndex={userListIndex}
-        onPress={() => handleItemPress(item)}
-        onShowMenu={showMenu}
-        isDragging={draggingIndex != null}
-        isDragSource={isDragSource}
-        translateY={anim.translateY}
-        scale={anim.scale}
-        opacity={anim.opacity}
-        zIndex={isDragSource ? 10 : 1}
-        onLayoutHeight={handleLayoutHeight}
-        onLongPressStart={handleLongPressStart}
-        onDragMove={handleDragMove}
-        onDragRelease={handleDragRelease}
-        onDragCancel={handleDragCancel}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      />
+      <View style={isHorizontalMode ? styles.columnItem : undefined}>
+        <PlaylistCard
+          item={item}
+          userListIndex={userListIndex}
+          onPress={() => handleItemPress(item)}
+          onShowMenu={showMenu}
+          isDragging={draggingIndex != null}
+          isDragSource={isDragSource}
+          translateY={anim.translateY}
+          scale={anim.scale}
+          opacity={anim.opacity}
+          zIndex={isDragSource ? 10 : 1}
+          onLayoutHeight={handleLayoutHeight}
+          onLongPressStart={handleLongPressStart}
+          onDragMove={handleDragMove}
+          onDragRelease={handleDragRelease}
+          onDragCancel={handleDragCancel}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        />
+      </View>
     )
   }
 
@@ -745,16 +751,19 @@ export default memo(() => {
       ) : (
         <>
           <FlatList
+            key={`mylist_grid_${columnCount}`}
             ref={flatListRef}
             data={listItems}
             renderItem={renderItem}
+            numColumns={columnCount}
+            columnWrapperStyle={columnCount > 1 ? styles.columnWrapper : undefined}
             keyExtractor={(item) => item.id}
             onScroll={handleScroll}
             style={styles.listContainer}
             scrollEnabled={draggingIndex == null}
             getItemLayout={(_, index) => ({
               length: CARD_HEIGHT,
-              offset: CARD_HEIGHT * index,
+              offset: CARD_HEIGHT * Math.floor(index / columnCount),
               index,
             })}
             refreshControl={
@@ -796,6 +805,12 @@ const styles = createStyle({
   },
   listContainer: {
     flex: 1,
+  },
+  columnWrapper: {
+    justifyContent: 'flex-start',
+  },
+  columnItem: {
+    width: '50%',
   },
   cardContainer: {
     flexDirection: 'row',

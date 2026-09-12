@@ -78,6 +78,9 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([])
   const [isVisible, setIsVisible] = useState(false)
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout>>()
+  // 始终指向最新的 playlist，供延时 scrollToIndex 使用（避免闭包捕获旧列表长度）
+  const playlistRef = useRef<LX.Player.PlayMusic[]>([])
+  playlistRef.current = playlist
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
   const listMenuRef = useRef<ListMenuType>(null)
   const musicAddModalRef = useRef<MusicAddModalType>(null)
@@ -144,19 +147,26 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   }, [isVisible, playerInfo.playerListId])
   useEffect(() => {
     if (isVisible && playlist.length > 0) {
-      const idx = playlist.findIndex(
-        (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
-      )
-      if (idx > -1) {
-        clearTimeout(scrollTimerRef.current)
-        scrollTimerRef.current = setTimeout(() => {
+      clearTimeout(scrollTimerRef.current)
+      scrollTimerRef.current = setTimeout(() => {
+        const current = playlistRef.current
+        if (current.length === 0) return
+        const idx = current.findIndex(
+          (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
+        )
+        if (idx <= -1) return
+        // 夹取到 FlatList 当前 data 的实际长度范围内，避免多列/数据不同步时越界
+        const safeIndex = Math.min(idx, current.length - 1)
+        try {
           flatListRef.current?.scrollToIndex({
-            index: idx,
+            index: safeIndex,
             viewPosition: 0.5,
             animated: false,
           })
-        }, 100)
-      }
+        } catch {
+          // 极端情况下 getItemLayout 越界仍可能抛 Invariant，兜住不崩溃
+        }
+      }, 100)
     }
   }, [isVisible, playlist, playerMusicInfo.id])
 

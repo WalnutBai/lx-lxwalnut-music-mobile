@@ -254,6 +254,13 @@ const startDownload = async (task: DownloadTask) => {
       reuploadPaths.delete(task.id)
       finalFilePath = downloadedFilePath // 避免后续重命名把缓存文件移走
       console.log('[Reupload] 复用已下载文件，跳过下载:', downloadedFilePath)
+    } else if (url.startsWith('file://') || url.startsWith('/')) {
+      // 汽水 SDK 已完成下载/解密，返回的是本地文件 URI，不能再交给 RNFetchBlob 发起 HTTP 请求。
+      downloadedFilePath = url.startsWith('file://') ? url.slice('file://'.length) : url
+      if (!(await RNFetchBlob.fs.exists(downloadedFilePath))) {
+        throw new Error(`本地音频文件不存在: ${downloadedFilePath}`)
+      }
+      console.log('[Download] 使用音源已准备好的本地文件:', downloadedFilePath)
     } else {
       const downloadTask = RNFetchBlob.config({
         path: downloadFilePath,
@@ -295,8 +302,6 @@ const startDownload = async (task: DownloadTask) => {
       const res = await downloadTask
       downloadedFilePath = res.path()
       console.log('下载完成:', downloadedFilePath)
-      // 记下本地已下载路径，便于上传失败后可「重新上传」而不必重新下载
-      downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath })
     }
 
     if (finalFilePath !== downloadedFilePath) {
@@ -308,6 +313,7 @@ const startDownload = async (task: DownloadTask) => {
         console.warn('[Download] 重命名失败:', renameError)
       }
     }
+    downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath })
 
     // 只在完整下载大小唯一命中元数据档位时，才确认真实音质。
     // 精确匹配优先；无精确命中时用疑似兜底（0.5~2x 内最接近档位），

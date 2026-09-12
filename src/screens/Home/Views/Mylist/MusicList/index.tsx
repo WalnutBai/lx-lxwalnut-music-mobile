@@ -353,23 +353,33 @@ export default ({ onBack }: MusicListProps) => {
 
   useEffect(() => {
     if (!isCollected || !currentList) return
-    console.log('[歌单加载] MusicList collected playlist start', JSON.stringify({
-      id: currentList.id,
-      name: currentList.name,
-      source: currentList.source,
-      sourceListId: currentList.sourceListId,
-      origin: currentList.origin,
-    }))
+    console.log(
+      `[歌单加载] MusicList collected playlist start`,
+      JSON.stringify({
+        id: currentList.id,
+        name: currentList.name,
+        source: currentList.source,
+        sourceListId: currentList.sourceListId,
+        origin: currentList.origin,
+      })
+    )
     let cancelled = false
-    void getListMusics(currentList.id).then(async (musics) => {
-      if (cancelled) return
+    const applyMusics = (musics: LX.Music.MusicInfo[]) => {
       const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
       setCollectedCover(cover)
       songlistState.listDetailInfo.list = musics as LX.Music.MusicInfoOnline[]
       songlistState.listDetailInfo.id = currentList.id
       songlistState.listDetailInfo.source = currentList.source ?? 'kw'
       songlistState.listDetailInfo.total = musics.length
+      return cover
+    }
 
+    void (async () => {
+      let musics = await getListMusics(currentList.id)
+      if (cancelled) return
+      applyMusics(musics)
+
+      const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
       let apiDesc = ''
       let apiCover = cover
       if (currentList.source && currentList.sourceListId) {
@@ -395,14 +405,17 @@ export default ({ onBack }: MusicListProps) => {
         desc: apiDesc,
       }
 
-      console.log('[歌单加载] MusicList collected playlist loaded', JSON.stringify({
-        id: currentList.id,
-        name: currentList.name,
-        musicCount: musics.length,
-        coverUrl: apiCover,
-        desc: apiDesc,
-      }))
-    })
+      console.log(
+        `[歌单加载] MusicList collected playlist loaded`,
+        JSON.stringify({
+          id: currentList.id,
+          name: currentList.name,
+          musicCount: musics.length,
+          coverUrl: apiCover,
+          desc: apiDesc,
+        })
+      )
+    })()
     return () => {
       cancelled = true
       songlistState.listDetailInfo.list = []
@@ -423,31 +436,36 @@ export default ({ onBack }: MusicListProps) => {
           onToggleView={handleToggleView}
           onBack={onBack}
         />
-        {isCollected && (() => {
-          const headerData = {
-            name: currentList?.name ?? '',
-            desc: collectedDesc,
-            playCount: '',
-            imgUrl: collectedCover,
-          }
-          console.log('[歌单加载] MusicList Header render', JSON.stringify(headerData))
-          return (
-            <Header
-              componentId={commonState.componentIds[commonState.componentIds.length - 1]?.id ?? ''}
-              skipStatusBarPadding
-              detailInfo={headerData}
-              actionBarProps={{
-                onBack: onBack ?? (() => {}),
-                leftLabel: t('list_sync'),
-                onLeftPress: handleSync,
-                middleLabel: t('play_all'),
-                onMiddlePress: () => { if (currentListId) void playList(currentListId, 0) },
-                rightLabel: t('back'),
-                onRightPress: onBack ?? (() => {}),
-              }}
-            />
-          )
-        })()}
+        {isCollected &&
+          (() => {
+            const headerData = {
+              name: currentList?.name ?? '',
+              desc: collectedDesc,
+              playCount: '',
+              imgUrl: collectedCover,
+            }
+            console.log('[歌单加载] MusicList Header render', JSON.stringify(headerData))
+            return (
+              <Header
+                componentId={
+                  commonState.componentIds[commonState.componentIds.length - 1]?.id ?? ''
+                }
+                skipStatusBarPadding
+                detailInfo={headerData}
+                actionBarProps={{
+                  onBack: onBack ?? (() => {}),
+                  leftLabel: t('list_sync'),
+                  onLeftPress: handleSync,
+                  middleLabel: t('play_all'),
+                  onMiddlePress: () => {
+                    if (currentListId) void playList(currentListId, 0)
+                  },
+                  rightLabel: t('back'),
+                  onRightPress: onBack ?? (() => {}),
+                }}
+              />
+            )
+          })()}
         <MultipleModeBar
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}

@@ -241,7 +241,11 @@ export default ({
     (musicId: string) => {
       const index = filteredSongs.findIndex((s) => s.id === musicId)
       if (index < 0) return
-      flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 })
+      try {
+        flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 })
+      } catch {
+        // 100ms 内列表可能因过滤/扫描而变化，索引越界时降级为不滚动而非崩溃
+      }
     },
     [filteredSongs]
   )

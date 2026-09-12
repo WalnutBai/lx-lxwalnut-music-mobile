@@ -57,7 +57,9 @@ export default {
       return {
         id: `${item.Audioid}_${item.FileHash}`,
         singer: decodeName(formatSingerName(item.Singers, 'name')),
-        name: decodeName(item.SongName),
+        name: decodeName(
+          `${item.OriSongName || item.SongName}${item.Suffix ? ` ${item.Suffix}` : ''}`
+        ),
         albumName: decodeName(item.AlbumName),
         albumId: item.AlbumID,
         songmid: item.Audioid,

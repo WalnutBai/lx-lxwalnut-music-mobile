@@ -1,4 +1,5 @@
 import { type COMPONENT_IDS } from '@/config/constant'
+import { isQishuiEnabled } from '@/core/qishui'
 import { useEffect, useState } from 'react'
 import state, { type InitState } from './state'
 
@@ -42,7 +43,7 @@ export const useComponentIds = () => {
 }
 
 const hasVisible = (visibleNames: COMPONENT_IDS[], ids: InitState['componentIds']) => {
-  const names = ids.map(item => item.name)
+  const names = ids.map((item) => item.name)
   return names.length == visibleNames.length ? visibleNames.every((n) => names.includes(n)) : false
 }
 export const usePageVisible = (
@@ -66,18 +67,23 @@ export const usePageVisible = (
 }
 
 export const useAssertApiSupport = (source: LX.Source) => {
-  const [value, update] = useState(global.lx.qualityList[source] != null || source == 'local' || source == 'bilibili')
+  const getSupported = () =>
+    global.lx.qualityList[source] != null ||
+    source == 'local' ||
+    source == 'bilibili' ||
+    (source == 'qs' && isQishuiEnabled())
+  const [value, update] = useState(getSupported)
 
   useEffect(() => {
-    const handleUpdate = () => {
-      update(global.lx.qualityList[source] != null || source == 'local' || source == 'bilibili')
-    }
+    const handleUpdate = () => update(getSupported())
 
     global.state_event.on('apiSourceUpdated', handleUpdate)
+    global.state_event.on('configUpdated', handleUpdate)
     return () => {
       global.state_event.off('apiSourceUpdated', handleUpdate)
+      global.state_event.off('configUpdated', handleUpdate)
     }
-  }, [])
+  }, [source])
 
   return value
 }

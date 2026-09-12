@@ -21,6 +21,13 @@ import { setMusicInfo } from '@/core/player/playInfo'
 
 export type FailureStrategy = 'togglePlatform' | 'lowerQuality' | 'toggleSource' | 'playNext'
 
+export type FailureStrategyResult = {
+  url: string
+  index: number
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
+  actualSource: string | null
+}
+
 // 记录已尝试过本地文件播放的歌曲ID，防止因文件损坏导致死循环
 const locallyRetriedSongs = new Set<string>()
 
@@ -59,7 +66,7 @@ const syncConfirmedQuality = (
 const tryRefreshSameSource = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   currentMusicInfo: any
-): Promise<{ url: string; index: number } | null> => {
+): Promise<FailureStrategyResult | null> => {
   console.log(
     `[播放策略] [同源重取] 进入检查: isOnline=${isOnlineMusic(currentMusicInfo)}, source=${currentMusicInfo?.source}, hasQualitys=${!!currentMusicInfo?.meta?._qualitys}`
   )
@@ -91,7 +98,7 @@ const tryRefreshSameSource = async (
 
     const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
     console.log(`[播放策略] [同源重取] ✅ 成功，实际音质: ${effectiveQuality}`)
-    return { url, index: -1 }
+    return { url, index: -1, musicInfo, actualSource: null }
   } catch (e) {
     console.log(`[播放策略] [同源重取] 失败: ${(e as any)?.message || e}`)
     return null
@@ -108,7 +115,7 @@ const tryLowerQuality = async (
   isRefresh: boolean,
   triedUrls: Set<string>,
   index: number
-): Promise<{ url: string; index: number } | null> => {
+): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
     console.log('[播放策略] [降低音质] 非在线歌曲，跳过')
     return null
@@ -163,7 +170,7 @@ const tryLowerQuality = async (
           const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
           console.log(`[播放策略] [降低音质] 成功! 实际音质: ${effectiveQuality}`)
           setStatusText(`降级到 ${effectiveQuality} 成功`)
-          return { url, index }
+          return { url, index, musicInfo, actualSource: null }
         }
         if (url) {
           console.log(`[播放策略] [降低音质] ${quality} 返回已尝试URL，跳过`)
@@ -196,7 +203,7 @@ const tryTogglePlatform = async (
   isRefresh: boolean,
   triedUrls: Set<string>,
   index: number
-): Promise<{ url: string; index: number } | null> => {
+): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
     console.log('[播放策略] [切换平台] 非在线歌曲，跳过')
     return null
@@ -204,12 +211,23 @@ const tryTogglePlatform = async (
 
   try {
     setStatusText('尝试切换平台...')
+    // ⚠️ 这一行是必需的：下面 215/219 行都在用 otherSources，
+    // 一旦缺失就是 ReferenceError（切换平台策略整体失效）。
     const otherSources = await getOtherSource(musicInfo)
     console.log(
       '[播放策略] [切换平台] 可用其他平台:',
       otherSources.map((s: any) => s.source)
     )
+    const currentActualSource = playerState.playMusicInfo.actualSource
+    const hasCurrentCandidate = otherSources.some(
+      (candidate) => candidate.source === currentActualSource
+    )
+    let reachedCurrentSource = !hasCurrentCandidate
     for (const source of otherSources) {
+      if (!reachedCurrentSource) {
+        if (source.source === currentActualSource) reachedCurrentSource = true
+        continue
+      }
       if (isShouldStop(currentMusicInfo)) {
         console.log('[播放策略] [切换平台] 播放已停止或歌曲已切换，终止')
         return null
@@ -264,7 +282,9 @@ const tryTogglePlatform = async (
           setStatusText(`切换到 ${source.source} 成功`)
           playerAction.setActualSource(source.source)
           console.log(`[播放策略] 设置 actualSource: ${source.source}`)
-          return { url, index }
+          // 播放器随后仍可能报告 PlaybackError；保留当前策略入口，
+          // 下一轮由 actualSource 跳过当前候选并继续尝试后续平台。
+          return { url, index: index - 1, musicInfo: source, actualSource: source.source }
         }
         if (url) {
           console.log('[播放策略] [切换平台]', source.source, '返回已尝试URL，跳过')
@@ -289,7 +309,7 @@ const tryToggleSource = async (
   isRefresh: boolean,
   triedUrls: Set<string>,
   index: number
-): Promise<{ url: string; index: number } | null> => {
+): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
     console.log('[播放策略] [切换音源] 非在线歌曲，跳过')
     return null
@@ -340,7 +360,12 @@ const tryToggleSource = async (
     setStatusText('切换音源成功')
     playerAction.setActualSource(result.musicInfo.source)
     console.log(`[播放策略] 设置 actualSource: ${result.musicInfo.source}`)
-    return { url: result.url, index }
+    return {
+      url: result.url,
+      index,
+      musicInfo: result.musicInfo,
+      actualSource: result.musicInfo.source,
+    }
   } catch (e: any) {
     console.log('[播放策略] [切换音源] 失败:', e?.message)
   }
@@ -464,7 +489,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
       }
     }
   } catch {}
-
   return null
 }
 
@@ -485,7 +509,7 @@ export const executeFailureStrategy = async (
   triedUrls?: Set<string> | null,
   startIndex = 0,
   allowToggleSource?: boolean
-): Promise<{ url: string; index: number } | null> => {
+): Promise<FailureStrategyResult | null> => {
   if (!triedUrls) triedUrls = new Set()
   const strategies = (settingState.setting['player.failureStrategy'] ?? []) as FailureStrategy[]
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
@@ -559,7 +583,7 @@ export const executeFailureStrategy = async (
       }
       // 直接返回本地文件路径，外层 getMusicPlayUrl → setMusicUrl 会通过
       // setResource 正常播放本地文件，沿用现有播放器内核
-      return { url: localFile, index: -1 }
+      return { url: localFile, index: -1, musicInfo, actualSource: null }
     }
     console.log('[播放策略] ❌ 未找到本地文件，执行兜底播放下一首')
     setStatusText('未找到本地缓存文件')
@@ -583,7 +607,10 @@ export const executeFailureStrategy = async (
     '[播放策略] 解析后策略队列:',
     strategies.map((s) => 播放策略名称[s] || s)
   )
-  console.log('[播放策略] 当前音质偏好:', getPreferredQuality((currentMusicInfo as LX.Music.MusicInfoOnline).source))
+  console.log(
+    '[播放策略] 当前音质偏好:',
+    getPreferredQuality((currentMusicInfo as LX.Music.MusicInfoOnline).source)
+  )
   console.log(
     '[播放策略] 自动换音源:',
     settingState.setting['player.enableAutoToggleSource'] ? '开启' : '关闭',
@@ -611,7 +638,7 @@ export const executeFailureStrategy = async (
       `[播放策略] ---- 执行策略 ${i + 1}/${strategies.length}: ${播放策略名称[strategy] || strategy} ----`
     )
 
-    let result: { url: string; index: number } | null = null
+    let result: FailureStrategyResult | null = null
 
     switch (strategy) {
       case 'lowerQuality':

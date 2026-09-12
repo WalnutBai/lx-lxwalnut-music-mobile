@@ -8,6 +8,7 @@ import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import { setNowPlayTime } from '@/core/player/progress'
 import { updateScrobbleInfo } from '@/core/player/scrobble'
+import playerAction from '@/store/player/action'
 
 export default () => {
   let retryNum = 0
@@ -61,11 +62,17 @@ export default () => {
     clearLoadingTimeout()
     if (global.lx.isPlayedStop) return
 
-    if (settingState.setting['player.enableFailureStrategy'] && playerState.playMusicInfo.musicInfo && retryNum < 2) {
+    if (
+      settingState.setting['player.enableFailureStrategy'] &&
+      playerState.playMusicInfo.musicInfo &&
+      retryNum < 2
+    ) {
       if (retryNum === 0) setStatusText('音频加载失败，进行3次重试')
       let musicInfo = playerState.playMusicInfo.musicInfo
       void getPosition()
-        .then((position) => { if (position) setNowPlayTime(position) })
+        .then((position) => {
+          if (position) setNowPlayTime(position)
+        })
         .finally(() => {
           if (playerState.playMusicInfo.musicInfo !== musicInfo) return
           retryNum++
@@ -82,12 +89,19 @@ export default () => {
       void getCurrentTrack()
         .then((track: any) => {
           if (track?.url) triedUrls!.add(track.url)
-          return executeFailureStrategy(currentMusicInfo, true, new Error('Playback failed'), triedUrls, strategyStartIndex)
+          return executeFailureStrategy(
+            currentMusicInfo,
+            true,
+            new Error('Playback failed'),
+            triedUrls,
+            strategyStartIndex
+          )
         })
         .then((result) => {
           if (result) {
             strategyStartIndex = result.index + 1
-            setResource(currentMusicInfo, result.url, playerState.progress.nowPlayTime)
+            playerAction.setActualSource(result.actualSource)
+            setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
           } else {
             triedUrls = null
             strategyStartIndex = 0

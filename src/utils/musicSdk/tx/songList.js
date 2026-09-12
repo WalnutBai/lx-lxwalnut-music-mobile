@@ -202,9 +202,7 @@ export default {
     return id
   },
   async getListDetailNew(id, tryNum = 0) {
-    if (tryNum > 2) {
-      return Promise.reject(new Error('try max num'))
-    }
+    if (tryNum > 2) return this.getListDetail2(id)
 
     id = await this.getListId(id)
 
@@ -227,19 +225,15 @@ export default {
     }
 
     const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-
     const cookie = settingState.setting['common.tx_cookie']
-
-    const requestObj_listDetail = httpFetch(url, {
+    const { body } = await httpFetch(url, {
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         Referer: 'https://y.qq.com/',
         Cookie: cookie || '',
       },
-    })
-
-    const { body, statusCode } = await requestObj_listDetail.promise
+    }).promise
 
     if (body?.code === 1000) {
       if (cookie)
@@ -247,40 +241,83 @@ export default {
       throw new Error('QQ音乐Cookie已过期，请重新获取')
     }
 
-    if (!body || !body.req_0) {
-      return this.getListDetailNew(id, ++tryNum)
-    }
-
-    const retCode = body.req_0.data?.retCode
-
-    if (retCode !== undefined && retCode !== 0 && tryNum < 2) {
-      return this.getListDetailNew(id, ++tryNum)
-    }
-
-    const data = body.req_0.data
-    if (!data || !data.songlist) {
-      return Promise.reject(new Error('获取歌单详情失败'))
+    const data = body?.req_0?.data
+    if (!body?.req_0 || (data?.retCode !== undefined && data.retCode !== 0) || !data?.songlist) {
+      return this.getListDetailNew(id, tryNum + 1)
     }
 
     const dirInfo = data.dirinfo || data.dissinfo || {}
-    const dissname = dirInfo.title || dirInfo.dissname || ''
-    const logo = dirInfo.picurl || dirInfo.logo || ''
-    const desc = dirInfo.desc || ''
-    const nickname = dirInfo.creator?.nick || dirInfo.host_nick || ''
-    const visitnum = dirInfo.listennum || 0
-
+    const songs = data.songlist
     return {
-      list: await this.filterListDetailNew(data.songlist),
+      list: await this.filterListDetailNew(songs),
       page: 1,
-      limit: data.songlist.length + 1,
-      total: data.songlist.length,
+      limit: songs.length + 1,
+      total: data.total_song_num ?? data.songnum ?? songs.length,
       source: 'tx',
       info: {
-        name: dissname,
-        img: logo,
-        desc,
-        author: nickname,
-        play_count: visitnum ? formatPlayCount(visitnum) : '',
+        name: dirInfo.title || dirInfo.dissname || '',
+        img: dirInfo.picurl || dirInfo.logo || '',
+        desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
+        author: dirInfo.creator?.nick || dirInfo.host_nick || '',
+        play_count: formatPlayCount(dirInfo.listennum || 0),
+      },
+    }
+  },
+  async getListDetail2(id, tryNum = 0) {
+    if (tryNum > 2) return Promise.reject(new Error('try max num'))
+    const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+      method: 'post',
+      headers: {
+        Origin: 'https://y.qq.com',
+        Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html`,
+      },
+      body: {
+        comm: {
+          cv: 4747474,
+          ct: 24,
+          format: 'json',
+          inCharset: 'utf-8',
+          outCharset: 'utf-8',
+          platform: 'yqq.json',
+          needNewCode: 1,
+          uin: 0,
+        },
+        req_1: {
+          module: 'music.srfDissInfo.aiDissInfo',
+          method: 'uniform_get_Dissinfo',
+          param: {
+            disstid: parseInt(id),
+            userinfo: 1,
+            tag: 1,
+            orderlist: 1,
+            song_begin: 0,
+            song_num: this.limit_song,
+            onlysonglist: 0,
+            enc_host_uin: '',
+          },
+        },
+      },
+    })
+    const { body } = await requestObj.promise
+    if (body?.code !== this.successCode) return this.getListDetail2(id, tryNum + 1)
+    if (body.req_1?.code !== this.successCode) throw new Error('获取歌单详情失败')
+
+    const result = body.req_1.data
+    const songs = result?.songlist ?? []
+    if (!songs.length) throw new Error('获取歌单详情失败')
+    const dirInfo = result.dirinfo || result.dissinfo || {}
+    return {
+      list: await this.filterListDetail(songs),
+      page: 1,
+      limit: this.limit_song,
+      total: result.total_song_num ?? result.songnum ?? songs.length,
+      source: 'tx',
+      info: {
+        name: dirInfo.title || dirInfo.dissname || '',
+        img: dirInfo.picurl || dirInfo.logo || '',
+        desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
+        author: dirInfo.host_nick || dirInfo.creator?.nick || '',
+        play_count: formatPlayCount(dirInfo.listennum || 0),
       },
     }
   },
@@ -413,7 +450,7 @@ export default {
       ) {
         throw error
       }
-      return this.getListDetail(id, ++tryNum)
+      return this.getListDetail(id, tryNum + 1)
     }
   },
   async filterListDetail(rawList) {

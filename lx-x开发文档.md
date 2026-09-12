@@ -59,7 +59,7 @@ lx-x/
 │  ├─ lang/                 # zh-cn.json、zh-tw.json（i18n-ally）
 │  ├─ types/                # ~20 个 .d.ts（setting/music/sync/player/theme 等）
 │  └─ utils/
-│     ├─ musicSdk/          # 可插拔音源适配器：wy / tx / kg / kw / mg / bilibili
+│     ├─ musicSdk/          # 软件内置平台 SDK：wy / tx / kg / kw / mg / qs / bilibili
 │     ├─ log.ts debugLog.ts playerLog.ts searchLog.ts txLog.ts bootLog.ts preloadLog.ts
 │     ├─ audioFx.ts equalizer.ts     # 音效 / 均衡器 JS 桥
 │     ├─ fs.ts data.ts tools.ts common.ts
@@ -142,8 +142,7 @@ npm run publish <ver>    # 更新 changelog 版本
 |---|---|---|
 | 原项目（上游） | `Yuanma/lx-music-mobile` | LX Music Mobile 原始架构、音乐 SDK 模式、RN 工程结构的基础 |
 | 二改项目 | `Yuanma/lx-netease-music-mobile` | 网易云单平台改版，本项目（三改）的直接基座 |
-| 本项目（三改） | `lx-x/`（基于 lx-netease-music-mobile） | 在二改基础上扩展多音源（QQ/酷狗/酷我/哔哩/咪咕）、歌手&专辑搜索、多平台登录、听歌识曲、小爱协同等 |
-| Web 播放器参考 | `API/sonic-topography` | 应用内 WebView 网页播放器 / 可视化（其构建产物 `sonic-topography/assets` 已打包进 `android/app/src/main/assets`） |
+| 本项目（三改） | `lx-x/`（基于 lx-netease-music-mobile） | 在二改基础上扩展多音源（QQ/酷狗/酷我/哔哩/咪咕/汽水）、歌手&专辑搜索、多平台登录、听歌识曲、小爱协同等 |
 | 网易 API 源码参考 | `Yuanma/lx-netease-music-mobile` | 网易云接口、加密/签名（crypto）实现参考 |
 | QQ 源码参考 | `API/QQMusicApi-new` | QQ 音乐接口实现参考 |
 | 酷狗 API 参考 | `API/KuGouMusicApi` | 酷狗接口实现参考（含 `infSign` 签名，见 `src/utils/musicSdk/kg/vendors/infSign.min.js`） |
@@ -199,8 +198,7 @@ npm run publish <ver>    # 更新 changelog 版本
 # 四、软件的所有功能
 
 ## 在线与本地播放
-- **在线听歌**：多音源（网易云 wy / QQ tx / 酷狗 kg / 酷我 kw / 咪咕 mg / 哔哩 bilibili）在线播放，自动选源与失败恢复。
-- **本地听歌**：扫描本地音乐、WebDAV 挂载目录播放。
+- **在线听歌**：多音源（网易云 wy / QQ tx / 酷狗 kg / 酷我 kw / 咪咕 mg / 汽水 qs / 哔哩 bilibili）在线播放，自动选源与失败恢复。
 - **WebDAV 播放**：直接流式播放 WebDAV 上的音乐文件（不下载）。
 - **歌曲下载**：支持选中音质下载到本地（下载管理器 `DownloadManager`）。
 
@@ -228,8 +226,7 @@ npm run publish <ver>    # 更新 changelog 版本
 - **主题编辑**：`ThemeEditor` 自定义主题、配色、背景图导出。
 
 ## 音源质量
-- **音源测试**：测试第三方音源的最高支持音质与实际可用状态（`SourceTest`）。
-- **音源实际音质测试逻辑**：探测各音源 `qualityList`、搜索/播放接口可用性、限流识别，校验实际返回音质与请求是否一致（见第五章 `matchQualityBySize`）。
+- **音源测试**：测试第三方音源的最高支持音质与实际可用状态（`SourceTest`）；当前测试列表仍是 kw / kg / tx / wy / mg，不包含内置汽水 qs。
 
 ## Web 与扩展
 - **Web 播放器**：内嵌基于 `sonic-topography` 的网页播放器 / 可视化。
@@ -663,8 +660,7 @@ case 'my_new_section':
 - **网易云** `musicSdk/wy`：接口参数加密（参考 `Yuanma/lx-netease-music-mobile`）。
 - **QQ** `musicSdk/tx`：签名 + cookie 登录态（`KgWebLoginModal` 类 Web 登录）。
 - **酷狗** `musicSdk/kg/vendors/infSign.min.js`：内置 `infSign` 签名算法（图谱显示 `KC()/mt()` 间接调用）。
-- **咪咕** `musicSdk/mg`：缺少 `getMusicUrl`，无法推送至小爱（retry 跳过）。
-
+- **咪咕** `musicSdk/mg`：搜索、歌单、歌词、封面由内置 SDK 实现；播放 URL 通过 `apis('mg')` 进入当前用户 API 适配器，不能把两类能力混为一谈。
 ---
 
 # 十五、二次开发指引（原第十章，顺延）
@@ -782,6 +778,51 @@ case 'my_new_section':
 - 渲染器 `AnnouncementModal.tsx` 自研逐行 markdown（##/###、列表、`>`、`code`、粗体；代码块可复制）。
 - 调试坑：debug 弹不出（`announcement.ts` 崩溃，`content` 是数组却调 `.substring` 抛 TypeError 被吞 → 永不调 showModal）。
 
+## 17.10 内置平台 SDK 与用户自定义 User API 边界（必须遵守）
+
+项目存在两套不同的音源实现，名称相似但职责不同：
+
+### 17.10.1 两类实现
+
+- **内置平台 SDK**：位于 `src/utils/musicSdk/<source>/`，由软件随包提供。负责各平台的搜索、歌单、歌词、封面、详情以及部分播放 URL 逻辑。聚合入口为 `src/utils/musicSdk/index.js`；当前平台包括 `kw`、`kg`、`tx`、`wy`、`mg`、`qs`、`bilibili`。
+- **用户自定义 User API**：由 `src/core/userApi.ts` 与 `src/core/init/userApi/index.ts` 加载运行。插件通过 `info.sources[source].actions` 声明 `musicUrl`、`lyric`、`pic` 等能力；运行时的 `global.lx.qualityList` 表示当前用户 API 播放能力和音质声明。
+
+### 17.10.2 资源路由铁律
+
+- 在线平台歌曲的**辅助歌词/封面/搜索/歌单**，默认走 `musicSdk[source]` 的内置实现。不得用 `global.lx.qualityList`、`getUserApiAdapter`、`getConfiguredUserApiId` 或用户插件是否声明平台，过滤或决定这些内置资源候选。
+- 在线平台歌曲的**播放 URL**，必须根据该平台的真实实现判断：`qs` 的播放由内置 `musicSdk.qs` 完成；`kw`、`kg`、`tx`、`wy`、`mg` 的播放入口目前部分经 `apis(source)` 进入当前用户 API 适配器。播放能力判断与歌词/封面能力判断不是同一张表。
+- **本地/OneDrive 歌曲**当前存在历史 `apis('local').getMusicUrl/getLyric/getPic` 入口，表示先尝试用户 API 的 `local` 适配能力，再回退内置跨平台匹配；修改本地资源链时必须明确这是独立的历史契约，不能套用在线平台歌曲规则。
+- QQ 内置 SDK 在缺少 `albumId` 时会从 `tx` 的 `apis('tx').getPic` 回退；这是缺字段的特殊回退路径，不能据此把所有内置歌词/封面都视为用户插件资源。
+
+### 17.10.3 灰显、音源测试与汽水
+
+- `src/screens/Home/Views/Mylist/MusicList/ListItem.tsx` 的灰显由 `useAssertApiSupport` 控制；`global.lx.qualityList[source]` 只表示当前播放 URL 能力。`local`、`bilibili` 有专门豁免；`qs` 由 `debug.enableQishui` 控制，启用时是内置可用源，关闭时不可用。
+- `SourceTest` 当前使用五个平台列表和 `global.lx.qualityList`，所以不会自动覆盖内置汽水；若扩展测试，必须为内置 SDK 能力与 User API 播放能力分别建模。
+- 汽水播放接口可能返回普通 MP4 或带 `PlayAuth` 的加密音频：无 `PlayAuth` 直接把下载文件交给播放器，有 `PlayAuth` 才调用 Android `SodaDecrypt`；不能看到 `SodaDecrypt` 就假定所有汽水音频都必须解密。
+
+### 17.10.4 辅助候选与换源日志
+
+- `getOtherSource()` 是内置平台之间的匹配搜索，按歌名、歌手、专辑、时长分级匹配；它不是用户插件搜索。
+- `getOnlineOtherSourcePicUrl()` 与 `getOnlineOtherSourceLyricInfo()` 只应尝试内置候选的 `getPic/getLyric`。两者曾复用同一条 `try toggle to:` 日志，日志必须结合调用链解读，不能当成音频已经切源。
+- `tryUserDefinedSourceToggle()` 是播放失败时的用户 API 换源策略，但当前实现同时把 `userApiState.list` 与 `musicSdk.sources` 放入一个列表；日志中的“插件”可能实际指内置平台 SDK。修改此处时要区分 User API ID（如 `user_api...`）与平台 ID（如 `mg`、`qs`）。
+
+### 17.10.5 今日已确认的边界事故
+
+- 在线平台辅助歌词/封面曾错误加入 `assertApiSupport` 过滤，已撤销；该过滤会把内置资源错误地绑定到用户播放插件能力。
+- 汽水曾因未写入 `global.lx.qualityList` 被歌曲列表灰显；现由 `debug.enableQishui` 单独决定显示支持状态。
+- 汽水搜索单源结果曾未写回 `listInfo.list`，导致首屏返回成功但后续反复请求 `page=1/cursor=0`；现已修复为首屏覆盖、后续分页追加。
+- `mg/lyric.js` 曾因对象方法之间缺少逗号阻塞 Metro；已修复。
+
+### 17.10.6 审计出的遗留风险
+
+- **用户插件与内置平台混合列表**：`src/core/music/utils.ts:578-720` 的“切换插件”列表和日志概念混合，影响重试次数、日志含义和故障定位；不要把它当作纯 User API 列表。
+- **本地/OneDrive 的 `local` User API 入口**：`src/core/music/utils.ts:240-342`、`src/core/music/local.ts`、`src/core/oneDrive/music.ts` 仍会优先请求 `apis('local')`；这是现存历史行为，若产品要求完全内置化，必须单独迁移并验证，不能通过修改在线歌曲辅助链解决。
+- **SourceTest 遗漏内置汽水**：`src/utils/sourceTest/constants.ts:3-9` 没有 `qs`，支持摘要也只读 `qualityList`；这属于测试模型遗漏，不代表汽水搜索或播放一定不可用。
+- **辅助候选日志缺少资源类型**：歌词和封面共用 `try toggle to:`，排查时必须同时看 `getOnlineOtherSourcePicUrl` / `getOnlineOtherSourceLyricInfo` 调用栈。
+
+---
+
+ ## 17.10 调试 / 日志 / 验证
 ## 17.10 调试 / 日志 / 验证
 
 - 原生日志：`adb logcat -s AudioFxModule` / `EqualizerModule`；RN 日志经 `###RN_DEBUG_START###/###RN_DEBUG_END###` 标记供电脑面板抓取。

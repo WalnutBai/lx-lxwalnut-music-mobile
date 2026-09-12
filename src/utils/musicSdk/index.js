@@ -88,12 +88,18 @@ export const findMusic = async (musicInfo) => {
   const lists = await searchMusic({ name, singer, source: s, limit: 25 })
 
   console.log(`[跨平台搜索] ========== 开始搜索 ==========`)
-  console.log(`[跨平台搜索] 歌曲: "${name}" | 歌手: "${singer}" | 时长: ${interval} | 排除平台: ${s}`)
-  console.log(`[跨平台搜索] 搜索结果: ${lists.map(l => `${l.source}(${l.list.length}首)`).join(', ') || '无'}`)
+  console.log(
+    `[跨平台搜索] 歌曲: "${name}" | 歌手: "${singer}" | 时长: ${interval} | 排除平台: ${s}`
+  )
+  console.log(
+    `[跨平台搜索] 搜索结果: ${lists.map((l) => `${l.source}(${l.list.length}首)`).join(', ') || '无'}`
+  )
   for (const source of lists) {
     console.log(`[跨平台搜索] --- ${source.source} 前5首 ---`)
     source.list.slice(0, 5).forEach((item, i) => {
-      console.log(`[跨平台搜索]   ${i+1}. name="${item.name}" singer="${item.singer}" interval="${item.interval}" album="${item.albumName || ''}"`)
+      console.log(
+        `[跨平台搜索]   ${i + 1}. name="${item.name}" singer="${item.singer}" interval="${item.interval}" album="${item.albumName || ''}"`
+      )
     })
   }
 
@@ -162,7 +168,7 @@ export const findMusic = async (musicInfo) => {
         item.fMusicName = filterStr(String(item.name ?? '').toLowerCase())
         item.fAlbumName = filterStr(String(item.albumName ?? '').toLowerCase())
         item.fInterval = getIntv(item.interval)
-        
+
         if (!isEqualsInterval(item.fInterval)) {
           item.name = null
           continue
@@ -215,32 +221,50 @@ export const findMusic = async (musicInfo) => {
   const newResult = []
   if (result.length) {
     newResult.push(
-      ...sortByPlatformPriority(sortMusic(
-        result,
-        (item) =>
-          item.fSinger == fSinger && item.fMusicName == fMusicName && item.interval == interval
-      ))
+      ...sortByPlatformPriority(
+        sortMusic(
+          result,
+          (item) =>
+            item.fSinger == fSinger && item.fMusicName == fMusicName && item.interval == interval
+        )
+      )
     )
     newResult.push(
-      ...sortByPlatformPriority(sortMusic(
-        result,
-        (item) =>
-          item.fMusicName == fMusicName && item.fSinger == fSinger && item.fAlbumName == fAlbumName
-      ))
+      ...sortByPlatformPriority(
+        sortMusic(
+          result,
+          (item) =>
+            item.fMusicName == fMusicName &&
+            item.fSinger == fSinger &&
+            item.fAlbumName == fAlbumName
+        )
+      )
     )
     newResult.push(
-      ...sortByPlatformPriority(sortMusic(result, (item) => item.fSinger == fSinger && item.fMusicName == fMusicName))
+      ...sortByPlatformPriority(
+        sortMusic(result, (item) => item.fSinger == fSinger && item.fMusicName == fMusicName)
+      )
     )
     newResult.push(
-      ...sortByPlatformPriority(sortMusic(result, (item) => item.fMusicName == fMusicName && item.interval == interval))
+      ...sortByPlatformPriority(
+        sortMusic(result, (item) => item.fMusicName == fMusicName && item.interval == interval)
+      )
     )
     newResult.push(
-      ...sortByPlatformPriority(sortMusic(result, (item) => item.fSinger == fSinger && item.interval == interval))
+      ...sortByPlatformPriority(
+        sortMusic(result, (item) => item.fSinger == fSinger && item.interval == interval)
+      )
     )
-    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.interval == interval)))
-    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.fMusicName == fMusicName)))
+    newResult.push(
+      ...sortByPlatformPriority(sortMusic(result, (item) => item.interval == interval))
+    )
+    newResult.push(
+      ...sortByPlatformPriority(sortMusic(result, (item) => item.fMusicName == fMusicName))
+    )
     newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.fSinger == fSinger)))
-    newResult.push(...sortByPlatformPriority(sortMusic(result, (item) => item.fAlbumName == fAlbumName)))
+    newResult.push(
+      ...sortByPlatformPriority(sortMusic(result, (item) => item.fAlbumName == fAlbumName))
+    )
     for (const item of result) {
       delete item.fSinger
       delete item.fMusicName
@@ -252,12 +276,14 @@ export const findMusic = async (musicInfo) => {
   console.log(`[跨平台搜索] ========== 搜索完成 ==========`)
   console.log(`[跨平台搜索] 匹配结果: ${newResult.length}首`)
   for (const item of newResult) {
-    console.log(`[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`)
+    console.log(
+      `[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`
+    )
   }
 
   sortByPlatformPriority(newResult)
 
-  console.log(`[跨平台搜索] 排序后: ${newResult.map(i => i.source).join(' > ')}`)
+  console.log(`[跨平台搜索] 排序后: ${newResult.map((i) => i.source).join(' > ')}`)
 
   return newResult
 }

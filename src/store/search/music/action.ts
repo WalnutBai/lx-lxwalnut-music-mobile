@@ -48,7 +48,7 @@ const setLists = (
   let limit = 0
   let list = [] as LX.Music.MusicInfoOnline[]
   const onlyBilibili = results.length === 1 && results[0].source === 'bilibili'
-  
+
   for (const source of results) {
     if (source.source === 'qs' && !isQishuiEnabled()) continue
     state.maxPages[source.source] = source.allPage
@@ -58,15 +58,17 @@ const setLists = (
     pages.push(source.allPage)
     totals.push(source.total)
   }
-  
-  let convertedList = list.map(convertMusicInfo).filter((item): item is LX.Music.MusicInfoOnline => item !== null)
-  
+
+  let convertedList = list
+    .map(convertMusicInfo)
+    .filter((item): item is LX.Music.MusicInfoOnline => item !== null)
+
   if (onlyBilibili) {
     list = convertedList
   } else {
     list = handleSortList(convertedList, text)
   }
-  
+
   let listInfo = state.listInfos.all
   listInfo.maxPage = Math.max(0, ...pages)
   const total = Math.max(0, ...totals)
@@ -82,7 +84,7 @@ const setLists = (
 
 const setList = (datas: SearchResult, page: number, text: string): LX.Music.MusicInfoOnline[] => {
   // console.log(datas.source, datas.list)
-  let listInfo = state.listInfos[datas.source]!
+  const listInfo = state.listInfos[datas.source]!
   const list = datas.list
     .filter((item) => item.source !== 'qs' || isQishuiEnabled())
     .map(convertMusicInfo)
@@ -92,6 +94,7 @@ const setList = (datas: SearchResult, page: number, text: string): LX.Music.Musi
   listInfo.maxPage = datas.allPage
   listInfo.page = page
   listInfo.limit = datas.limit
+  listInfo.list = page > 1 ? [...listInfo.list, ...list] : list
   state.source = datas.source
 
   return listInfo.list
