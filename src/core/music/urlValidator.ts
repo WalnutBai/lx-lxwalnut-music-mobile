@@ -453,7 +453,6 @@ export const validateAudioUrl = async (
             if (getLength > 0) {
               const getHeaders = getResp.headers as unknown as Headers
               const urlExt = extractFileExtension(getHeaders, url, logger)
-              }
               logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
               const actualSizeMB = getLength / (1024 * 1024)
               return {
