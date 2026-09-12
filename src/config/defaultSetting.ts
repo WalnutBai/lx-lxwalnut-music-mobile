@@ -50,7 +50,8 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSearchLog': false,
   'common.isEnableSyncLog': false,
   'common.isEnableXiaoaiLog': false,
-  'debug.enableQishui': true,
+  'debug.enableQishui': false,
+  'debug.showRelaySetting': false,
 
   // 听歌统计自定义配置
   'playStats.minListenSeconds': 5,

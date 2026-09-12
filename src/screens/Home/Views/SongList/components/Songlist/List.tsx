@@ -109,56 +109,26 @@ export default forwardRef<ListType, ListProps>(
       }
     }, [currentList.length, width])
 
-    // 迭代逼近目标位置：每次 scrollToOffset 让 FlatList 渲染更远的内容（内容随之长高），
-    // 实际到达位置由 onScroll 回报校验；到位或超次（记忆已过期）为止
+    // 恢复位置只执行一次：避免两列布局下 onContentSizeChange 反复 scrollToOffset 抢占用户手势。
     const tryRestore = useCallback(() => {
       const target = pendingRestoreRef.current
       if (target == null) return
+      pendingRestoreRef.current = null
+      restoredRef.current = true
       flatListRef.current?.scrollToOffset({ offset: target, animated: false })
     }, [])
-
-    const handleContentSizeChange = useCallback(() => {
-      if (pendingRestoreRef.current != null) tryRestore()
-    }, [tryRestore])
 
     const handleScroll = useCallback(
       ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
         const y = nativeEvent.contentOffset.y
-        const target = pendingRestoreRef.current
-        if (target == null) {
-          if (restoredRef.current) {
-            void saveListPosition(scrollPositionKey, y)
-          }
-          return
-        }
-        // 恢复中：校验实际到达位置
-        if (Math.abs(y - target) <= 80) {
-          pendingRestoreRef.current = null
-          restoredRef.current = true
-          void saveListPosition(scrollPositionKey, y)
-          log.info('[列表]滚动位置恢复完成', { key: scrollPositionKey, target, actual: y })
-          return
-        }
-        restoreAttemptsRef.current += 1
-        if (restoreAttemptsRef.current > RESTORE_MAX_ATTEMPTS) {
-          // 放弃：目标位置无法到达（记忆已过期），从当前位置进入正常保存状态
-          log.warn('[列表]滚动位置恢复放弃（超次）', {
-            key: scrollPositionKey,
-            target,
-            actual: y,
-            attempts: restoreAttemptsRef.current,
-          })
-          pendingRestoreRef.current = null
-          restoredRef.current = true
-          return
-        }
-        requestAnimationFrame(() => tryRestore())
+        if (!restoredRef.current) return
+        void saveListPosition(scrollPositionKey, y)
       },
-      [scrollPositionKey, tryRestore]
+      [scrollPositionKey]
     )
+
     const handleScrollBeginDrag = useCallback(() => {
       Keyboard.dismiss()
-      restoreCancelledRef.current = true
       pendingRestoreRef.current = null
       restoredRef.current = true
     }, [])
@@ -263,7 +233,6 @@ export default forwardRef<ListType, ListProps>(
             keyExtractor={getkey}
             onEndReachedThreshold={0.6}
             onEndReached={handleLoadMore}
-            onContentSizeChange={handleContentSizeChange}
             refreshControl={refreshControl}
             ListFooterComponent={footerComponent}
           />

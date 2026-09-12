@@ -32,7 +32,6 @@ import { useVersionInfo } from '@/store/version/hook'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { Icon } from '@/components/common/Icon'
-import RelayBySource from '@/screens/Home/Views/Setting/components/RelayBySource'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -216,6 +215,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong') as boolean
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
   const isQishuiEnabled = useSettingValue('debug.enableQishui') as boolean
+  const showRelaySetting = useSettingValue('debug.showRelaySetting') as boolean
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const { width, height } = useWindowSize()
   const isLandscape = width > height
@@ -547,6 +547,20 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>显示转播设置</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  控制播放设置中“转播设置”区域是否显示，不影响转播功能本身
+                </Text>
+              </View>
+              <Switch
+                value={showRelaySetting !== false}
+                onValueChange={(value) => updateSetting({ 'debug.showRelaySetting': value })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={showRelaySetting !== false ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
                 <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>音频设置</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
                   控制均衡器/音效入口是否显示
@@ -572,10 +586,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 trackColor={{ false: '#767577', true: theme['c-primary'] }}
                 thumbColor={isEnableSlideSwitchSong ? '#fff' : '#f4f3f4'}
               />
-            </View>
-            <View style={styles.subSection}>
-              <Text style={[styles.subSectionTitle, { color: theme['c-font-label'] }]}>转播设置</Text>
-              <RelayBySource />
             </View>
           </DebugSection>
 

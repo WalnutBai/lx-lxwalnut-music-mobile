@@ -425,6 +425,8 @@ declare global {
       'player.debugLyricOverlay': boolean
       /** [调试] 汽水音乐总开关；关闭时隐藏并阻断全部汽水业务。 */
       'debug.enableQishui': boolean
+      /** [调试] 是否在播放设置中显示转播设置。 */
+      'debug.showRelaySetting': boolean
 
       /**
        * [调试] 是否启用音频设置功能（均衡器/音效）。关闭时隐藏设置分组中的「音频设置」入口
