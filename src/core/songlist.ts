@@ -106,60 +106,91 @@ const getListDetailLimit = async (
   const listKey = `sdetail__${source}__${id}`
   const prevPageKey = `sdetail__${source}__${id}__${page - 1}`
   const tempListKey = `sdetail__${source}__${id}__temp`
+  const tempSourcePageKey = `${tempListKey}__source_page`
 
   let listCache = cache.get(listKey) as LimitDetailCache
   if (!listCache) cache.set(listKey, (listCache = new Map()))
-  let sourcePage = 0
-  {
-    const prevPageData = listCache.get(prevPageKey) as DetailPageCache
-    if (prevPageData) sourcePage = prevPageData.sourcePage
-  }
+  let sourcePage = (listCache.get(tempSourcePageKey) as number | undefined) ?? 0
+  const prevPageData = listCache.get(prevPageKey) as DetailPageCache
+  if (prevPageData) sourcePage = prevPageData.sourcePage
 
   return (
-    musicSdk[source]?.songList.getListDetail(id, sourcePage + 1).then((result: ListDetailInfo) => {
-      if (listCache !== cache.get(listKey)) {
-        cache.set(listKey, (listCache = new Map()))
-      }
-      result.list = deduplicationList(
-        result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
-      )
-      let p = page
-      const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
-      if (tempList) {
-        listCache.delete(tempListKey)
-        listCache.set(`sdetail__${source}__${id}__${p}`, {
-          data: {
-            ...result,
-            list: [...tempList, ...result.list.splice(0, LIST_LOAD_LIMIT - tempList.length)],
-            page: p,
-            limit: LIST_LOAD_LIMIT,
-          },
-          sourcePage,
-        })
-        p++
-      }
-      sourcePage++
-      do {
-        if (
-          result.list.length < LIST_LOAD_LIMIT &&
-          sourcePage < Math.ceil(result.total / result.limit)
-        ) {
-          listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
-          break
+    musicSdk[source]?.songList
+      .getListDetail(id, sourcePage + 1)
+      .then(async (result: ListDetailInfo) => {
+        if (listCache !== cache.get(listKey)) {
+          cache.set(listKey, (listCache = new Map()))
         }
-        listCache.set(`sdetail__${source}__${id}__${p}`, {
-          data: {
-            ...result,
-            list: result.list.splice(0, LIST_LOAD_LIMIT),
-            page: p,
-            limit: LIST_LOAD_LIMIT,
-          },
+        const rawCount = result.list.length
+        result.list = deduplicationList(
+          result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
+        )
+        console.log('[DEBUG-QQ-PLAYLIST] core-page', {
+          source,
+          id: String(id),
+          requestedPage: page,
           sourcePage,
+          rawCount,
+          normalizedCount: result.list.length,
+          total: result.total,
+          sourceLimit: result.limit,
+          cacheKeys: Array.from(listCache.keys()).filter((key) => typeof key === 'string'),
         })
-        p++
-      } while (result.list.length > 0)
-      return (listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache).data
-    }) ?? Promise.reject(new Error('source not found'))
+        let p = page
+        const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
+        if (tempList) {
+          listCache.delete(tempListKey)
+          listCache.delete(tempSourcePageKey)
+          listCache.set(`sdetail__${source}__${id}__${p}`, {
+            data: {
+              ...result,
+              list: [...tempList, ...result.list.splice(0, LIST_LOAD_LIMIT - tempList.length)],
+              page: p,
+              limit: LIST_LOAD_LIMIT,
+            },
+            sourcePage,
+          })
+          p++
+        }
+        sourcePage++
+        do {
+          if (
+            result.list.length < LIST_LOAD_LIMIT &&
+            sourcePage < Math.ceil(result.total / result.limit)
+          ) {
+            listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
+            listCache.set(tempSourcePageKey, sourcePage)
+            console.log('[DEBUG-QQ-PLAYLIST] temp-page', {
+              source,
+              id: String(id),
+              requestedPage: page,
+              sourcePage,
+              tempCount: (listCache.get(tempListKey) as ListDetailInfo['list']).length,
+            })
+            return getListDetailLimit(source, id, page)
+          }
+          listCache.set(`sdetail__${source}__${id}__${p}`, {
+            data: {
+              ...result,
+              list: result.list.splice(0, LIST_LOAD_LIMIT),
+              page: p,
+              limit: LIST_LOAD_LIMIT,
+            },
+            sourcePage,
+          })
+          p++
+        } while (result.list.length > 0)
+        const pageData = listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache
+        console.log('[DEBUG-QQ-PLAYLIST] page-result', {
+          source,
+          id: String(id),
+          requestedPage: page,
+          found: Boolean(pageData),
+          finalCount: pageData?.data?.list?.length ?? 0,
+        })
+        if (!pageData) throw new Error(`歌单分页数据为空: ${source}/${id}/page=${page}`)
+        return pageData.data
+      }) ?? Promise.reject(new Error('source not found'))
   )
 }
 

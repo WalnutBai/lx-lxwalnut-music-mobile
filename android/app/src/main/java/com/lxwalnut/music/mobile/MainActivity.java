@@ -30,6 +30,34 @@ public class MainActivity extends NavigationActivity {
         super.onCreate(savedInstanceState);
         setupEdgeToEdge();
     }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        android.util.Log.i("LX_LIFECYCLE", "MainActivity onResume task=" + getTaskId());
+    }
+
+    @Override
+    protected void onPause() {
+        android.util.Log.i("LX_LIFECYCLE", "MainActivity onPause task=" + getTaskId());
+        super.onPause();
+    }
+    @Override
+    public void onUserLeaveHint() {
+        android.util.Log.i("LX_LIFECYCLE", "MainActivity onUserLeaveHint task=" + getTaskId());
+        super.onUserLeaveHint();
+    }
+
+    @Override
+    protected void onStop() {
+        android.util.Log.i("LX_LIFECYCLE", "MainActivity onStop task=" + getTaskId() + " isFinishing=" + isFinishing());
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        android.util.Log.e("LX_LIFECYCLE", "MainActivity onDestroy task=" + getTaskId() + " isFinishing=" + isFinishing() + " changingConfig=" + isChangingConfigurations());
+        super.onDestroy();
+    }
 
     @Override
     protected void onStart() {

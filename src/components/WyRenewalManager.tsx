@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import CookieManager from '@react-native-cookies/cookies'
 import WebView from 'react-native-webview'
-import { log } from '@/utils/log'
 import {
   completeWyRenewal,
   setWyRenewalListener,
@@ -71,11 +70,6 @@ export default () => {
       ...request.cookie.split(';').map((s) => s.trim()).filter(Boolean),
       ...ENV_COOKIE_FIELDS.map(([n, v]) => `${n}=${v}`),
     ]
-    log.info('[登录][网易]WebView 续期：开始写入 Cookie', {
-      id: request.id,
-      fields: fields.length,
-      note: 'CK 字段 + 环境字段（PC 实测缺环境字段服务器回 400）',
-    })
     let cancelled = false
     void Promise.all(
       fields.map(async (pair) => {
@@ -90,15 +84,10 @@ export default () => {
     ).then(
       () => {
         if (cancelled) return
-        log.info('[登录][网易]WebView 续期：Cookie 写入完成，发起 POST 导航', { id: request.id })
         setReadyToPost(true)
       },
       (err) => {
         if (cancelled) return
-        log.error('[登录][网易]WebView 续期：Cookie 写入失败', {
-          id: request.id,
-          error: err instanceof Error ? err.message : String(err),
-        })
         completeWyRenewal(request.id, {
           code: -1,
           musicU: '',
@@ -120,58 +109,47 @@ export default () => {
     let attempts = 0
     const pollTimer = setInterval(() => {
       attempts += 1
-      void CookieManager.get(PAGE_URL, true).then((cookies) => {
-        const musicU = cookies?.MUSIC_U?.value || ''
-        const csrf = cookies?.__csrf?.value || ''
-        const rotated = Boolean(musicU) && musicU !== oldMusicU
-        log.info('[登录][网易]WebView Cookie 轮询', {
-          id: req.id,
-          attempt: attempts,
-          hasMusicU: Boolean(musicU),
-          rotated,
-        })
-        if (musicU && rotated) {
+      void CookieManager.get(PAGE_URL, true).then(
+        (cookies) => {
+          const musicU = cookies?.MUSIC_U?.value || ''
+          const csrf = cookies?.__csrf?.value || ''
+          const rotated = Boolean(musicU) && musicU !== oldMusicU
+          if (rotated) {
+            clearInterval(pollTimer)
+            completeWyRenewal(req.id, {
+              code: 200,
+              musicU,
+              csrf,
+              rawBody: 'rotated (post navigation)',
+            })
+            setRequest(null)
+          } else if (attempts >= POLL_MAX) {
+            clearInterval(pollTimer)
+            completeWyRenewal(req.id, {
+              code: -1,
+              musicU: '',
+              csrf: '',
+              rawBody: 'cookie poll timeout: MUSIC_U not rotated (post navigation)',
+            })
+            setRequest(null)
+          }
+        },
+        (error) => {
           clearInterval(pollTimer)
-          log.info('[登录][网易]WebView 续期完成：票据已轮换', {
-            id: req.id,
-            oldPrefix: oldMusicU.slice(0, 12),
-            newPrefix: musicU.slice(0, 12),
-          })
-          completeWyRenewal(req.id, {
-            code: 200,
-            musicU,
-            csrf,
-            rawBody: 'rotated (post navigation)',
-          })
-          setRequest(null)
-        } else if (attempts >= POLL_MAX) {
-          clearInterval(pollTimer)
-          log.error('[登录][网易]WebView 续期失败：Cookie 未轮换', {
-            id: req.id,
-            attempts,
-            note: 'POST 响应未下发新票据（服务器拒绝），或导航未完成',
-          })
           completeWyRenewal(req.id, {
             code: -1,
             musicU: '',
             csrf: '',
-            rawBody: 'cookie poll timeout: MUSIC_U not rotated (post navigation)',
+            rawBody: `cookie read failed: ${error instanceof Error ? error.message : String(error ?? 'unknown error')}`,
           })
           setRequest(null)
         }
-      })
+      )
     }, POLL_INTERVAL)
   }
 
   const handleLoadEnd = (url: string) => {
-    if (!request) return
-    if (url.startsWith(WEAPI_URL)) {
-      // POST 导航的响应已到达（Set-Cookie 已落库），开始轮询
-      log.info('[登录][网易]WebView 续期：POST 响应到达', { id: request.id, url })
-      startPolling(request)
-    } else if (url === PAGE_URL) {
-      log.info('[登录][网易]WebView 页面加载结束（等待 POST 导航）', { id: request.id })
-    }
+    if (request && url.startsWith(WEAPI_URL)) startPolling(request)
   }
 
   if (!request || !readyToPost) return null
@@ -193,7 +171,6 @@ export default () => {
         domStorageEnabled
         sharedCookiesEnabled
         setSupportMultipleWindows={false}
-        onLoadStart={(e) => log.info('[登录][网易]WebView 加载开始', { url: e.nativeEvent.url })}
         onLoadEnd={(e) => handleLoadEnd(e.nativeEvent.url || '')}
         onShouldStartLoadWithRequest={(e) => {
           const url = e.url || ''

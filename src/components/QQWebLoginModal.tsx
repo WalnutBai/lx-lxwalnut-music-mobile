@@ -121,7 +121,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         .join('; ')
       if (!cookieString || cookieString.length < 10) {
         log.warn('[登录][QQ][网页]Cookie为空或过短', { cookieCount: Object.keys(cookies).length })
-        toast('未获取到Cookie，可能是Cookie已失效，请重新登录')
+        toast('未获取到Cookie，请确认QQ登录已完成后重试')
         return
       }
       // 只判长度不够：没登录完就点「获取Cookie」，会把半成品 jar 存成正式 CK，

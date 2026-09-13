@@ -384,41 +384,38 @@ export const refreshQQCredential = async (
 ): Promise<QQRefreshResult> => {
   if (!cookie) return { success: false, reason: 'no cookie' }
   const credential = parseQQCookieCredential(cookie)
-  // 没有 musickey（skey 体系）或没有 refresh_key（存量 CK / 网页登录）都无法续期，静默跳过
   if (!credential) return { success: false, skipped: true, reason: 'not musickey credential' }
   if (!credential.refreshKey) {
-    return { success: false, skipped: true, reason: 'no refresh_key (need re-login to gain renewal ability)' }
+    return {
+      success: false,
+      skipped: true,
+      reason: 'no refresh_key (need re-login to gain renewal ability)',
+    }
   }
   if (!force && Date.now() - lastQQRefreshAt < QQ_REFRESH_INTERVAL) {
     return { success: true, skipped: true }
   }
-  // 失败退避：刚失败过（10 分钟内）不再连续尝试，避免反复触发风控
   if (!force && Date.now() - qqLastAttemptAt < QQ_RETRY_BACKOFF) {
     return { success: false, skipped: true, reason: 'backoff (recent attempt failed)' }
   }
   qqLastAttemptAt = Date.now()
   try {
     const { device, qimei } = await getQQAuthContext()
-    // ⚠️ 参数形态严格对齐参考实现 refresh_credential 的 loginType=2 分支：
-    // expired_in 是数字（凭证模型的 expired_at 默认 0），不能传空字符串（会导致 10006）
-    const param = {
-      openid: '',
-      access_token: '',
-      refresh_token: '',
-      expired_in: 0,
-      musicid: credential.musicid,
-      musickey: credential.musickey,
-      refresh_key: credential.refreshKey,
-      loginMode: 2,
-    }
-    // ⚠️ 身份必须双通道携带：comm 注入 qq/authst + Cookie 头带当前票据
-    // （参考实现 credential=target 时两者都会带上；此前缺这两者导致 code 10006）
     const result = await qqCgi(
       device,
       qimei,
       'music.login.LoginServer',
       'Login',
-      param,
+      {
+        openid: '',
+        access_token: '',
+        refresh_token: '',
+        expired_in: 0,
+        musicid: credential.musicid,
+        musickey: credential.musickey,
+        refresh_key: credential.refreshKey,
+        loginMode: 2,
+      },
       {
         tmeLoginType: credential.loginType || 2,
         qq: String(credential.musicid),
@@ -429,25 +426,18 @@ export const refreshQQCredential = async (
     )
     const code = result?.code
     const data = (result?.data || {}) as Record<string, unknown>
-    log.info('[登录][QQ]票据续期', { code, response: JSON.stringify(result) })
-    if (code !== 0 || !data?.musickey) {
-      qqLastAttemptAt = Date.now()
-      log.error('[登录][QQ]票据续期失败', {
-        code,
-        response: JSON.stringify(result),
-        hasRefreshKey: Boolean(credential.refreshKey),
-        musicid: credential.musicid,
-      })
-      return { success: false }
+    if (code !== 0 || !data.musickey) {
+      const reason = String(data.message || result?.message || `接口返回 code=${code ?? 'unknown'}`)
+      log.error(`[续杯][QQ] 失败: ${reason}`)
+      return { success: false, reason }
     }
+
     lastQQRefreshAt = Date.now()
-    // App 存活期间保持定时续期（不依赖重启触发）
     if (!qqRefreshTimer) {
       qqRefreshTimer = setInterval(() => {
         if (lastQQRefreshCookie) void refreshQQCredential(lastQQRefreshCookie)
       }, QQ_REFRESH_INTERVAL)
     }
-    // 续期会轮换 musickey（可能同时更新 refresh_key / encryptUin）：重组 Cookie 并走统一持久化事件
     const newCredential: QQCredential = {
       musicid: Number(data.musicid || credential.musicid),
       musickey: String(data.musickey),
@@ -458,13 +448,13 @@ export const refreshQQCredential = async (
     const newCookie = qqCredentialToCookie(newCredential)
     const rotated = newCookie !== cookie
     if (rotated) {
-      log.warn('[登录][QQ]票据已轮换，更新本地 CK', { cookieLength: newCookie.length })
       lastQQRefreshCookie = newCookie
       global.app_event.emit('tx-cookie-set', newCookie)
     }
     return { success: true, rotated }
   } catch (error) {
-    log.error('[登录][QQ]票据续期异常', error instanceof Error ? error.message : String(error))
-    return { success: false }
+    const reason = error instanceof Error ? error.message : String(error ?? 'unknown error')
+    log.error(`[续杯][QQ] 失败: ${reason}`)
+    return { success: false, reason }
   }
 }

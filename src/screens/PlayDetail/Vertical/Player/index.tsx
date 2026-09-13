@@ -21,10 +21,8 @@ const PlayerOld = memo(({ componentId }: { componentId: string }) => {
   )
 })
 
-export default memo(({ componentId, isNewUI }: { componentId: string, isNewUI: boolean }) => {
-  return isNewUI
-    ? <PlayerNew componentId={componentId} />
-    : <PlayerOld componentId={componentId} />
+export default memo(({ componentId, isNewUI }: { componentId: string; isNewUI: boolean }) => {
+  return isNewUI ? <PlayerNew componentId={componentId} /> : <PlayerOld componentId={componentId} />
 })
 
 const styles = createStyle({

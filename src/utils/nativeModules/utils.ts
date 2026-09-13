@@ -2,7 +2,7 @@ import { AppState, NativeEventEmitter, NativeModules } from 'react-native'
 
 const { UtilsModule } = NativeModules
 
-export const exitApp = UtilsModule.exitApp
+export const exitApp = (reason = 'Unknown') => UtilsModule.exitApp(reason)
 
 export const getSupportedAbis = UtilsModule.getSupportedAbis
 

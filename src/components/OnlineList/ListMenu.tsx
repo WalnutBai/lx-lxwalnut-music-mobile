@@ -1,6 +1,5 @@
 import { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import { useI18n } from '@/lang'
-import settingState from '@/store/setting/state'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
 import { useSettingValue } from '@/store/setting/hook.ts'
@@ -8,10 +7,6 @@ import { toast } from '@/utils/tools'
 import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 
-const isTxCookieExpired = (): boolean => {
-  const cookie = settingState.setting['common.tx_cookie']
-  return !cookie || cookie.trim() === ''
-}
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoOnline
@@ -132,12 +127,8 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
 
     return [...menu, ...wyMenuItems, ...remainingMenu]
   }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator])
-
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
-    if (action === 'remove' && selectInfo.musicInfo?.source === 'tx' && isTxCookieExpired()) {
-      toast('QQ音乐Cookie已过期，请重新获取')
-      return
-    }
+
 
     switch (action) {
       case 'play':

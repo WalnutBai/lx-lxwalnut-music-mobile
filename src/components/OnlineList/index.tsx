@@ -260,7 +260,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         })
       } else if (listId.startsWith('kg__')) {
         if (!kgCookie) {
-          toast('请先登录酷狗音乐，Cookie可能已失效')
+          toast('请先登录酷狗音乐')
           return
         }
         const playlistId = listId.replace('kg__', '')

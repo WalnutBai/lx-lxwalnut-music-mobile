@@ -152,23 +152,31 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         const current = playlistRef.current
         if (current.length === 0) return
         const idx = current.findIndex(
-          (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
+          (item) =>
+            ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
         )
         if (idx <= -1) return
-        // 夹取到 FlatList 当前 data 的实际长度范围内，避免多列/数据不同步时越界
+        // 当前歌曲已在首次渲染范围内时不要强制居中，否则会把列表第一行顶出弹窗。
+        const firstVisibleCount = Math.max(
+          1,
+          Math.floor(panelHeight / scaleSizeH(LIST_ITEM_HEIGHT)) - 1
+        )
+        if (idx < firstVisibleCount) return
         const safeIndex = Math.min(idx, current.length - 1)
         try {
           flatListRef.current?.scrollToIndex({
             index: safeIndex,
             viewPosition: 0.5,
+            viewOffset: scaleSizeH(LIST_ITEM_HEIGHT) / 2,
             animated: false,
           })
         } catch {
           // 极端情况下 getItemLayout 越界仍可能抛 Invariant，兜住不崩溃
         }
       }, 100)
+      return () => clearTimeout(scrollTimerRef.current)
     }
-  }, [isVisible, playlist, playerMusicInfo.id])
+  }, [isVisible, panelHeight, playlist, playerMusicInfo.id])
 
   const handlePlay = useCallback(
     (index: number) => {

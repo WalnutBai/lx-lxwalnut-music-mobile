@@ -161,7 +161,8 @@ export default memo(() => {
   const popupRef = useRef<SettingPopupType>(null)
   const playMusicInfo = usePlayMusicInfo()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
-  const isNewUI = useSettingValue('playDetail.style.newUI')
+  const style = useSettingValue('playDetail.style.newUI')
+  const isNewUI = style === 'v2' || style === true
   const theme = useTheme()
   const back = () => {
     const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id

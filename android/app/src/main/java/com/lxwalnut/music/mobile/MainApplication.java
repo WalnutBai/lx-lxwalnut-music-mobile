@@ -79,9 +79,20 @@ public class MainApplication extends NavigationApplication {
   @Override
   public void onCreate() {
     super.onCreate();
+    android.util.Log.i("LX_LIFECYCLE", "MainApplication onCreate pid=" + android.os.Process.myPid());
+    Thread.UncaughtExceptionHandler systemHandler = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+      android.util.Log.e("LX_CRASH", "Uncaught exception thread=" + thread.getName(), error);
+      android.util.Log.e("LX_CRASH", "Process will terminate after uncaught exception");
+      if (systemHandler != null) {
+        systemHandler.uncaughtException(thread, error);
+      } else {
+        android.os.Process.killProcess(android.os.Process.myPid());
+        System.exit(10);
+      }
+    });
 
     if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
-      // If you opted-in for the New Architecture, we load the native entry point for this app.
       DefaultNewArchitectureEntryPoint.load();
     }
     if (System.getenv("NO_FLIPPER") == null) {

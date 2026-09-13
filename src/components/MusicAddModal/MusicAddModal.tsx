@@ -285,7 +285,7 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
       }
 
       if (!kgCookie) {
-        toast('请先登录酷狗音乐，Cookie可能已失效')
+        toast('请先登录酷狗音乐')
         return;
       }
 

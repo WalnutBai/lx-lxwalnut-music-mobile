@@ -6,4 +6,4 @@ export { default as useDeviceOrientation } from './useDeviceOrientation'
 
 export { useDrag } from './useDrag'
 export { useUnmounted } from './useUnmounted'
-export { markCookieExpired, showCookieExpiredToast } from './useCookieGuard'
+export { markCookieExpired } from './useCookieGuard'

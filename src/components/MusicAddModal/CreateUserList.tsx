@@ -39,7 +39,7 @@ export default ({
 
     if (playlistType === 'online') {
       if (!uid) {
-        toast('请先登录网易云音乐，Cookie可能已失效')
+        toast('请先登录网易云音乐')
         return
       }
       wyApi

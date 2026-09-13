@@ -80,7 +80,7 @@ export default async (setting: LX.AppSetting) => {
           setWySubscribedPlaylists(subscribedPlaylists)
         })
         .catch((err: any) => {
-          toast(`网易云数据获取失败: ${err.message}`)
+          log.error('[登录][网易]数据初始化失败', err)
         })
     } else {
     }

@@ -100,8 +100,8 @@ export const formatLogMessage = (msgs: unknown[]): string =>
     .map((msg) => {
       const value = sanitizeValue(msg)
       if (typeof value === 'string') return value
-      if (value === undefined) return 'undefined'
-      if (value === null) return 'null'
+      if (value === undefined) return 'Unknown error (undefined)'
+      if (value === null) return 'Unknown error (null)'
       return JSON.stringify(value) ?? String(value)
     })
     .join(' ')
@@ -115,12 +115,14 @@ const isXiaoaiMessage = (msg: string): boolean =>
   )
 
 const isAccountMessage = (msg: string): boolean =>
-  /\[账号登录\]|\[登录\]|UserAPI|KgLogin|Verify|Cookie|Token|验证码|QIMEI|serviceToken|小米登录/i.test(
+  /\[账号登录\]|\[登录\]|\[续杯\]|UserAPI|KgLogin|Verify|Cookie|Token|验证码|QIMEI|serviceToken|小米登录/i.test(
     msg
   )
 
+const isAudioFxMessage = (msg: string): boolean => /\[AudioFx-UI\]|均衡器|音效/i.test(msg)
+
 const isPlayerMessage = (msg: string): boolean =>
-  /\[播放音频\]|\[播放策略\]|\[MV\]|\[预加载\]|\[音质|\[Player\]|\[Playback\]|AudioFx|均衡器|播放器|播放 URL/i.test(
+  /\[播放音频\]|\[播放策略\]|\[MV\]|\[预加载\]|\[音质|\[Player\]|\[Playback\]|播放器|播放 URL/i.test(
     msg
   )
 
@@ -139,6 +141,7 @@ const isOptionalLogEnabled = (msg: string): boolean => {
   if (settingState.setting['common.isEnableLog'] !== true) return false
   if (isXiaoaiMessage(msg)) return settingState.setting['common.isEnableXiaoaiLog'] === true
   if (isAccountMessage(msg)) return settingState.setting['common.isEnableAccountLog'] === true
+  if (isAudioFxMessage(msg)) return settingState.setting['player.isEnableAudioFxLog'] === true
   if (isPlayerMessage(msg)) return settingState.setting['common.isEnablePlayerLog'] === true
   if (isSearchMessage(msg)) return settingState.setting['common.isEnableSearchLog'] === true
   if (isSyncMessage(msg)) return settingState.setting['common.isEnableSyncLog'] === true
@@ -182,9 +185,10 @@ export const log = {
     append('WARN', [message])
   },
   error(...msgs: unknown[]) {
-    // 错误证据始终保留，但同样统一格式并脱敏。
-    append('ERROR', msgs)
-  },
+    const message = formatLogMessage(msgs)
+    if (!isOptionalLogEnabled(message)) return
+    append('ERROR', [message])
+  }
 }
 
 export const getSourceTestLogs = async () => readFile(sourceTestLogPath)

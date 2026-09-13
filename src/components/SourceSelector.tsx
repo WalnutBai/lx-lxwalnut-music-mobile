@@ -28,6 +28,17 @@ export const useSourceListI18n = (list: Sources) => {
   }, [list, t])
 }
 
+/**
+ * 过滤掉被调试面板关闭的音源（目前只有「汽水音乐」）。
+ * 关闭 `debug.enableQishui` 后，任何平台列表都不应再出现 'qs' —— 统一走这里，避免各处各写一遍而漏掉某一处。
+ * @param list 原始平台列表
+ * @param isQishuiEnabled `useSettingValue('debug.enableQishui')` 的返回值
+ */
+export const filterEnabledSources = <T extends LX.OnlineSource>(
+  list: readonly T[],
+  isQishuiEnabled: unknown
+): T[] => list.filter((source) => source !== 'qs' || !!isQishuiEnabled)
+
 const Component = <S extends Sources>(
   { fontSize = 15, center, onSourceChange }: SourceSelectorProps<S>,
   ref: Ref<SourceSelectorType<S>>

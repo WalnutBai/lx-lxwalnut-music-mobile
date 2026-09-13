@@ -170,17 +170,15 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
-  public void exitApp() {
-    // https://github.com/wumke/react-native-exit-app/blob/master/android/src/main/java/com/github/wumke/RNExitApp/RNExitAppModule.java
-    // android.os.Process.killProcess(android.os.Process.myPid());
-
-    // https://stackoverflow.com/questions/6330200/how-to-quit-android-application-programmatically
+  public void exitApp(String reason) {
+    String exitReason = reason == null || reason.isEmpty() ? "Unknown" : reason;
+    Log.e("LX_EXIT", "主动退出 reason=" + exitReason);
     Activity currentActivity = reactContext.getCurrentActivity();
-    Log.d("Utils", "Exit app...");
     if (currentActivity == null) {
-      Log.d("Utils", "killProcess");
+      Log.e("LX_EXIT", "当前 Activity 为空，killProcess reason=" + exitReason);
       android.os.Process.killProcess(android.os.Process.myPid());
     } else {
+      Log.e("LX_EXIT", "finishAndRemoveTask reason=" + exitReason + " task=" + currentActivity.getTaskId());
       currentActivity.finishAndRemoveTask();
       System.exit(0);
     }

@@ -1,7 +1,7 @@
 import { httpFetch } from '../../request'
 import { weapi } from './utils/crypto'
 import { getWyUidCache, saveWyUidCache } from '@/utils/data'
-import { toast, toMD5 } from '@/utils/tools'
+import { toMD5 } from '@/utils/tools'
 import { log } from '@/utils/log'
 import { requestWyRenewal } from '@/utils/wyRenewal'
 import settingState from '@/store/setting/state'
@@ -50,9 +50,6 @@ export default {
       const now = Date.now()
       if (now - lastExpiryAutoRenewAt > 10 * 60 * 1000) {
         lastExpiryAutoRenewAt = now
-        log.warn('[登录][网易]检测到 CK 过期/失效，自动触发续杯', {
-          cookieLength: (cookie || '').length,
-        })
         void this.refreshLoginToken(cookie, true)
       }
       throw new Error('登录已过期或Cookie无效')
@@ -89,7 +86,6 @@ export default {
     if (!force && Date.now() - lastTokenRefreshAt < REFRESH_INTERVAL) {
       return { success: true, skipped: true }
     }
-    // 失败退避：10 分钟内失败过就不重复尝试，避免反复触发风控
     if (!force && Date.now() - wyLastAttemptAt < 10 * 60 * 1000) {
       return { success: false, skipped: true, reason: 'backoff (recent attempt failed)' }
     }
@@ -97,50 +93,42 @@ export default {
     try {
       lastRefreshCookie = cookie
       const csrfToken = (cookie.match(/__csrf=([^;]+)/) || [])[1] || ''
-      // ⚠️ 续期必须经隐藏 WebView 的浏览器栈发出：该接口按客户端传输指纹拦截，
-      // okhttp 直发被拒（400/301），浏览器环境放行（详见 utils/wyRenewal.ts 注释）。
-      // weapi 密文参数在 RN 侧计算，WebView 只负责用浏览器指纹发出并回传结果。
       const payload = weapi({ csrf_token: csrfToken })
       const body = `params=${encodeURIComponent(payload.params)}&encSecKey=${encodeURIComponent(payload.encSecKey)}`
       const result = await Promise.race([
         requestWyRenewal(cookie, body),
-        new Promise((resolve) => setTimeout(() => resolve({ code: -1, musicU: '', csrf: '', rawBody: 'renewal timeout' }), 30000)),
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ code: -1, musicU: '', csrf: '', rawBody: 'renewal timeout' }),
+            30000
+          )
+        ),
       ])
-      const code = result.code
-      log.info('[登录][网易]票据续期', { code, rawBody: result.rawBody, musicURotated: Boolean(result.musicU) })
-
-      if (code !== 200) {
-        log.error('[登录][网易]票据续期失败', { code, rawBody: result.rawBody })
-        return { success: false }
+      if (result.code !== 200) {
+        const reason = result.rawBody || `接口返回 code=${result.code ?? 'unknown'}`
+        log.error(`[续杯][网易] 失败: ${reason}`)
+        return { success: false, reason }
       }
 
       lastTokenRefreshAt = Date.now()
-      // App 存活期间保持每小时自动续期（不依赖重启触发）
       if (!refreshTimer) {
         refreshTimer = setInterval(() => {
           if (lastRefreshCookie) void this.refreshLoginToken(lastRefreshCookie)
         }, REFRESH_INTERVAL)
       }
 
-      // 续期会轮换票据：新 MUSIC_U / __csrf 由 WebView Cookie 存储读回，走统一持久化事件
-      const newCookie =
-        result.musicU || result.csrf
-          ? `MUSIC_U=${result.musicU}; __csrf=${result.csrf}`
-          : cookie
-      if (newCookie !== cookie) {
-        const oldMu = (cookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
-        const newMu = (newCookie.match(/MUSIC_U=([^;]+)/) || [])[1] || ''
-        log.warn('[登录][网易]票据已轮换，更新本地 CK', {
-          musicURotated: oldMu !== newMu,
-          cookieLength: newCookie.length,
-        })
+      const newCookie = result.musicU
+        ? `${cookie}; MUSIC_U=${result.musicU}${result.csrf ? `; __csrf=${result.csrf}` : ''}`
+        : cookie
+      if (result.musicU) {
         lastRefreshCookie = newCookie
         global.app_event.emit('wy-cookie-set', newCookie)
       }
       return { success: true }
     } catch (error) {
-      log.error('[登录][网易]票据续期异常', error instanceof Error ? error.message : String(error))
-      return { success: false }
+      const reason = error instanceof Error ? error.message : String(error ?? 'unknown error')
+      log.error(`[续杯][网易] 失败: ${reason}`)
+      return { success: false, reason }
     }
   },
 
@@ -178,7 +166,6 @@ export default {
       // 网易的约定：HTTP/code 都正常但没有 account，就是凭证失效（不再重试）。
       if (statusCode === 200 && body?.code === 200 && !body?.account) {
         authFailed = true
-        toast('登录已过期或Cookie无效', 'long')
         throw new Error('登录已过期或Cookie无效')
       }
       if (statusCode !== 200 || body?.code !== 200) {

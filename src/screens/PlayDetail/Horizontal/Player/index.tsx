@@ -27,7 +27,8 @@ const PlayerNew = memo(({ onShowPlaylist }: { onShowPlaylist: () => void }) => (
 ))
 
 export default memo(({ onShowPlaylist }: { onShowPlaylist: () => void }) => {
-  const isNewUI = useSettingValue('playDetail.style.newUI')
+  const style = useSettingValue('playDetail.style.newUI')
+  const isNewUI = style === 'v2' || style === true
   return isNewUI ? <PlayerNew onShowPlaylist={onShowPlaylist} /> : <PlayerOld />
 })
 

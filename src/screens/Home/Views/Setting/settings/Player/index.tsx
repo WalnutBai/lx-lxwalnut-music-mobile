@@ -1,7 +1,23 @@
 import { memo } from 'react'
+import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+import CheckBoxItem from '../../components/CheckBoxItem'
+
+const AudioFxLogSetting = memo(() => {
+  const t = useI18n()
+  const enabled = useSettingValue('player.isEnableAudioFxLog')
+  return (
+    <CheckBoxItem
+      check={enabled}
+      label={t('setting_play_audiofx_log')}
+      helpDesc={t('setting_play_audiofx_log_tip')}
+      onChange={(value) => updateSetting({ 'player.isEnableAudioFxLog': value })}
+    />
+  )
+})
 
 import Section from '../../components/Section'
-import { useI18n } from '@/lang'
 import IsEnableWordByWordLyric from '../Basic/IsEnableWordByWordLyric'
 import IsSwipeToShowPlaylist from './IsSwipeToShowPlaylist'
 import PlayHighQuality from './PlayHighQuality'
@@ -28,6 +44,7 @@ export const PlayerStyleSettings = () => {
       <IsEnableWordByWordLyric />
       <IsShowBluetoothLyric />
       <IsEnableAudioPreload />
+      <AudioFxLogSetting />
       <IsEnableCacheValidation />
       <IsAutoCleanPlayedList />
       <IsSwipeToShowPlaylist />

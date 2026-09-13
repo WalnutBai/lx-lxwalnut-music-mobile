@@ -249,10 +249,22 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
   })
   client.addEventListener('close', ({ code }) => {
     const err = new Error('closed')
-    try {
-      for (const handler of closeEvents) void handler(err)
-    } catch (err: any) {
-      log.error(err?.message)
+    for (const handler of closeEvents) {
+      try {
+        Promise.resolve(handler(err)).catch((handlerError: unknown) => {
+          const message =
+            handlerError instanceof Error
+              ? (handlerError.stack ?? handlerError.message)
+              : String(handlerError ?? 'unknown close handler error')
+          log.error('[同步备份] close handler error:', message)
+        })
+      } catch (handlerError: unknown) {
+        const message =
+          handlerError instanceof Error
+            ? (handlerError.stack ?? handlerError.message)
+            : String(handlerError ?? 'unknown close handler error')
+        log.error('[同步备份] close handler error:', message)
+      }
     }
     closeEvents = []
     disconnected = true

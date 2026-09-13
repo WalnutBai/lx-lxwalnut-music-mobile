@@ -192,6 +192,8 @@ declare global {
       'common.isEnableSearchLog': boolean
       'common.isEnableSyncLog': boolean
       'common.isEnableXiaoaiLog': boolean
+      /** 是否记录原生均衡器与音效日志 */
+      'player.isEnableAudioFxLog': boolean
 
       'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>
       'common.sectionExpandedStatus': Record<string, boolean>
@@ -456,10 +458,9 @@ declare global {
       'playDetail.isShowQuality': boolean
 
       /**
-       * 播放详情页-新UI样式
+       * 播放详情页样式：样式一为旧UI，样式二为新UI
        */
-      'playDetail.style.newUI': boolean
-
+      'playDetail.style.newUI': 'v1' | 'v2' | boolean
       /**
        * 播放详情页-封面大小
        */

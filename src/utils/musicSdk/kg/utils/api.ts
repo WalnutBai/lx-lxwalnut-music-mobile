@@ -632,7 +632,7 @@ export async function getUserInfo(cookie: string): Promise<{
     })
     if (response.data?.status !== 1 && response.data?.error_code !== 0) {
       const code = response.data?.error_code
-      throw new Error(response.data?.msg || `酷狗Cookie已过期或无效(${code ?? 'unknown'})`)
+      throw new Error(response.data?.msg || `酷狗账号接口失败(${code ?? 'unknown'})`)
     }
     const info = extractAccountInfo(response.data)
     return {
@@ -661,7 +661,7 @@ export async function getUserPlaylists(
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
-    return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
+    return { success: false, message: '缺少 userid 或 token' }
   }
 
   try {
@@ -784,7 +784,7 @@ export async function subscribePlaylist(
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
-    return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
+    return { success: false, message: '缺少 userid 或 token' }
   }
 
   const type = playlistInfo.type ?? 1
@@ -867,7 +867,7 @@ export async function unsubscribePlaylist(
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
-    return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
+    return { success: false, message: '缺少 userid 或 token' }
   }
 
   try {
@@ -964,7 +964,7 @@ export async function removeSongsFromPlaylist(
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
-    return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
+    return { success: false, message: '缺少 userid 或 token' }
   }
 
   try {
@@ -1033,7 +1033,7 @@ export async function addSongToPlaylist(
 
   if (!userid || !token) {
     markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
-    return { success: false, message: '缺少 userid 或 token，Cookie可能已失效，请重新登录' }
+    return { success: false, message: '缺少 userid 或 token' }
   }
 
   try {

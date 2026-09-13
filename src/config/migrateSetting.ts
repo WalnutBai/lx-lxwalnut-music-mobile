@@ -57,6 +57,9 @@ export default (setting: any): Partial<LX.AppSetting> => {
   delete setting['theme.mylistDynamicBg']
   delete setting['theme.sidebarDynamicBg']
   delete setting['theme.sidebarFollowCustomTheme']
+  if (typeof setting['playDetail.style.newUI'] === 'boolean') {
+    setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v2' : 'v1'
+  }
   if (typeof setting['common.hideStatusBar'] !== 'boolean') {
     setting['common.hideStatusBar'] = setting['common.hideNavigationBar'] === true
   }

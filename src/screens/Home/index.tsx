@@ -3,10 +3,10 @@ import { useHorizontalMode } from '@/utils/hooks'
 import { Dimensions } from 'react-native'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import PageContent from '@/components/PageContent'
-import { setComponentId, setNavActiveId } from '@/core/common'
+import { setComponentId, setNavActiveId, exitApp } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
-import Vertical from './Vertical'
 import Horizontal from './Horizontal'
+import Vertical from './Vertical'
 import { navigations } from '@/navigation'
 import ArtistSelectorManager from '@/components/ArtistSelectorManager'
 import settingState from '@/store/setting/state'
@@ -126,7 +126,8 @@ export default ({ componentId }: Props) => {
 
       const now = Date.now()
       if (lastBackPressed.current && now - lastBackPressed.current < 2000) {
-        BackHandler.exitApp()
+        console.log('[AppExit] 系统返回键连续两次，主动退出')
+        exitApp('System Back Double Press')
         return true
       }
 

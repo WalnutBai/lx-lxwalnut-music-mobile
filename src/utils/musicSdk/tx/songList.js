@@ -1,3 +1,5 @@
+import txUser from './user'
+import { parseQQCookieCredential } from './login'
 import { httpFetch } from '../../request'
 import { decodeName, formatPlayTime, dateFormat, formatPlayCount } from '../../index'
 import { formatSingerName } from '../utils'
@@ -202,9 +204,65 @@ export default {
     return id
   },
   async getListDetailNew(id, tryNum = 0) {
+    const cookie = settingState.setting['common.tx_cookie']
+    const credential = parseQQCookieCredential(cookie)
+    const hasSkey = /(?:^|;)\s*(?:skey|p_skey)=/.test(cookie)
+    console.log('[DEBUG-QQ-PLAYLIST] request-start', {
+      id: String(id),
+      retry: tryNum,
+      hasCookie: Boolean(cookie),
+      authType: credential && !hasSkey ? 'musickey' : 'skey',
+    })
     if (tryNum > 2) return this.getListDetail2(id)
 
     id = await this.getListId(id)
+    if (credential && !hasSkey) {
+      const body = await txUser.sendSignedRequest({
+        comm: { ct: 24, cv: 1800 },
+        req_0: {
+          module: 'music.srfDissInfo.DissInfo',
+          method: 'CgiGetDiss',
+          param: {
+            disstid: parseInt(id),
+            dirid: 0,
+            tag: true,
+            song_begin: 0,
+            song_num: 999999,
+            userinfo: true,
+            orderlist: true,
+            onlysonglist: false,
+          },
+        },
+      })
+      const data = body?.req_0?.data
+      const songs = data?.songlist || []
+      console.log('[DEBUG-QQ-PLAYLIST] musickey-response', {
+        id: String(id),
+        outerCode: body?.code,
+        reqCode: body?.req_0?.code,
+        rawSongCount: songs.length,
+        totalSongNum: data?.total_song_num ?? data?.songnum ?? null,
+      })
+      if (body?.code !== 0 || body?.req_0?.code !== 0 || !songs.length) {
+        throw new Error('QQ手机号歌单接口未返回歌曲')
+      }
+      const dirInfo = data.dirinfo || data.dissinfo || {}
+      const list = await this.filterListDetailNew(songs)
+      return {
+        list,
+        page: 1,
+        limit: songs.length + 1,
+        total: data.total_song_num ?? data.songnum ?? songs.length,
+        source: 'tx',
+        info: {
+          name: dirInfo.title || dirInfo.dissname || '',
+          img: dirInfo.picurl || dirInfo.logo || '',
+          desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
+          author: dirInfo.creator?.nick || dirInfo.host_nick || '',
+          play_count: formatPlayCount(dirInfo.listennum || 0),
+        },
+      }
+    }
 
     const payload = {
       comm: { ct: 24, cv: 1800 },
@@ -221,11 +279,11 @@ export default {
           orderlist: true,
           onlysonglist: false,
         },
+        module: 'music.srfDissInfo.DissInfo',
       },
     }
 
     const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-    const cookie = settingState.setting['common.tx_cookie']
     const { body } = await httpFetch(url, {
       headers: {
         'User-Agent':
@@ -235,21 +293,49 @@ export default {
       },
     }).promise
 
+    const data = body?.req_0?.data
+    const songs = data?.songlist || []
+    console.log('[DEBUG-QQ-PLAYLIST] response', {
+      id: String(id),
+      outerCode: body?.code,
+      reqCode: body?.req_0?.code,
+      retCode: data?.retCode,
+      rawSongCount: songs.length,
+      totalSongNum: data?.total_song_num ?? data?.songnum ?? null,
+      hasDirInfo: Boolean(data?.dirinfo || data?.dissinfo),
+    })
     if (body?.code === 1000) {
-      if (cookie)
-        markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
       throw new Error('QQ音乐Cookie已过期，请重新获取')
     }
-
-    const data = body?.req_0?.data
-    if (!body?.req_0 || (data?.retCode !== undefined && data.retCode !== 0) || !data?.songlist) {
-      return this.getListDetailNew(id, tryNum + 1)
+    if (
+      !body?.req_0 ||
+      (data?.retCode !== undefined && data.retCode !== 0) ||
+      !data?.songlist ||
+      songs.length === 0
+    ) {
+      console.log('[DEBUG-QQ-PLAYLIST] fallback-legacy', {
+        id: String(id),
+        reason: songs.length === 0 ? 'empty-songlist' : 'invalid-response',
+        totalSongNum: data?.total_song_num ?? data?.songnum ?? null,
+      })
+      try {
+        return await this.getListDetail2(id)
+      } catch (error) {
+        error.qqLegacyAttempted = true
+        throw error
+      }
     }
 
     const dirInfo = data.dirinfo || data.dissinfo || {}
-    const songs = data.songlist
+    const list = await this.filterListDetailNew(songs)
+    console.log('[DEBUG-QQ-PLAYLIST] filtered', {
+      id: String(id),
+      rawSongCount: songs.length,
+      filteredSongCount: list.length,
+      droppedCount: songs.length - list.length,
+    })
     return {
-      list: await this.filterListDetailNew(songs),
+      list,
       page: 1,
       limit: songs.length + 1,
       total: data.total_song_num ?? data.songnum ?? songs.length,
@@ -264,12 +350,19 @@ export default {
     }
   },
   async getListDetail2(id, tryNum = 0) {
-    if (tryNum > 2) return Promise.reject(new Error('try max num'))
+    if (tryNum > 2) return Promise.reject(new Error('获取QQ歌单详情失败'))
+    const cookie = settingState.setting['common.tx_cookie']
+    console.log('[DEBUG-QQ-PLAYLIST] legacy-request', {
+      id: String(id),
+      retry: tryNum,
+      hasCookie: Boolean(cookie),
+    })
     const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
       method: 'post',
       headers: {
         Origin: 'https://y.qq.com',
         Referer: `https://y.qq.com/n/yqq/playsquare/${id}.html`,
+        Cookie: cookie || '',
       },
       body: {
         comm: {
@@ -299,12 +392,19 @@ export default {
       },
     })
     const { body } = await requestObj.promise
-    if (body?.code !== this.successCode) return this.getListDetail2(id, tryNum + 1)
-    if (body.req_1?.code !== this.successCode) throw new Error('获取歌单详情失败')
-
-    const result = body.req_1.data
+    const result = body?.req_1?.data
     const songs = result?.songlist ?? []
-    if (!songs.length) throw new Error('获取歌单详情失败')
+    console.log('[DEBUG-QQ-PLAYLIST] legacy-response', {
+      id: String(id),
+      outerCode: body?.code,
+      reqCode: body?.req_1?.code,
+      rawSongCount: songs.length,
+      totalSongNum: result?.total_song_num ?? result?.songnum ?? null,
+    })
+    if (body?.code !== this.successCode) return this.getListDetail2(id, tryNum + 1)
+    if (body.req_1?.code !== this.successCode || !songs.length) {
+      throw new Error('获取QQ歌单详情失败')
+    }
     const dirInfo = result.dirinfo || result.dissinfo || {}
     return {
       list: await this.filterListDetail(songs),
@@ -321,7 +421,6 @@ export default {
       },
     }
   },
-
   async filterListDetailNew(rawList) {
     const qualityInfoRequest = getBatchMusicQualityInfo(rawList)
     let qualityInfoMap = {}
@@ -367,7 +466,7 @@ export default {
 
   async getListDetail(id, tryNum = 0) {
     if (tryNum > 2) {
-      return Promise.reject(new Error('try max num'))
+      return Promise.reject(new Error('获取QQ歌单详情失败'))
     }
 
     id = await this.getListId(id)
@@ -402,7 +501,6 @@ export default {
         }
 
         const tracks = body?.req_0?.data?.tracks || []
-
         if (tracks.length === 0) {
           if (cookie)
             markCookieExpired(
@@ -414,7 +512,6 @@ export default {
         }
 
         const list = await this.filterListDetailNew(tracks)
-
         return {
           list,
           page: 1,
@@ -446,7 +543,9 @@ export default {
     } catch (error) {
       if (
         error.message &&
-        (error.message.includes('Cookie已过期') || error.message.includes('登录状态已过期'))
+        (error.message.includes('Cookie已过期') ||
+          error.message.includes('登录状态已过期') ||
+          error.qqLegacyAttempted)
       ) {
         throw error
       }
@@ -463,7 +562,7 @@ export default {
       log.error('[QQ][songList] 获取音质信息失败，本次跳过音质字段', error)
     }
 
-    return rawList
+    const result = rawList
       .filter((item) => item.mid)
       .map((item) => {
         const { types = [], _types = {} } = qualityInfoMap[item.id] || {}
@@ -493,6 +592,7 @@ export default {
           vid: item.mv?.vid || '',
         }
       })
+    return result
   },
   getTags() {
     return Promise.all([this.getTag(), this.getHotTag()]).then(([tags, hotTag]) => ({

@@ -7,11 +7,9 @@
  * 再用 CookieManager 读回并走 wy-cookie-set 持久化链路。
  */
 
-import { log } from '@/utils/log'
-
 export interface WyRenewalRequest {
   id: number
-  /** 当前完整 CK（先写入 WebView Cookie 存储 再发请求） */
+  /** 当前完整 CK（先写入 WebView Cookie 存储再发请求） */
   cookie: string
   /** weapi 表单体（params/encSecKey 已 URL 编码），由 RN 侧计算 */
   body: string
@@ -33,49 +31,27 @@ let pending: WyRenewalRequest | null = null
 let pendingResolve: ((result: WyRenewalResult) => void) | null = null
 let listener: ((req: WyRenewalRequest) => void) | null = null
 
-/** 由 WyRenewalManager 注册；注册时会补发排队中的请求（处理「请求先于组件挂载」的启动时序） */
-export const setWyRenewalListener = (l: ((req: WyRenewalRequest) => void) | null) => {
-  log.info('[登录][网易]WebView 队列', { event: l ? 'listener 注册' : 'listener 注销' })
-  listener = l
-  if (l && pending) {
-    log.info('[登录][网易]WebView 队列', { event: '补发排队请求', id: pending.id })
-    l(pending)
-  }
+export const setWyRenewalListener = (next: ((req: WyRenewalRequest) => void) | null) => {
+  listener = next
+  if (listener && pending) listener(pending)
 }
 
-/** 取走当前排队中的请求（组件挂载时同步调用，与 listener 二选一即可） */
+export const completeWyRenewal = (id: number, result: WyRenewalResult) => {
+  if (!pending || pending.id !== id) return
+  pending = null
+  const resolve = pendingResolve
+  pendingResolve = null
+  resolve?.(result)
+}
+
 export const takePendingWyRenewal = (): WyRenewalRequest | null => pending
 
 export const requestWyRenewal = (cookie: string, body: string): Promise<WyRenewalResult> => {
   const req: WyRenewalRequest = { id: ++renewId, cookie, body }
   pending = req
-  log.info('[登录][网易]WebView 队列', {
-    event: '收到续期请求',
-    id: req.id,
-    cookieLength: cookie.length,
-    bodyLength: body.length,
-    hasListener: Boolean(listener),
-  })
-  const promise = new Promise<WyRenewalResult>((res) => {
-    pendingResolve = res
+  const promise = new Promise<WyRenewalResult>((resolve) => {
+    pendingResolve = resolve
   })
   if (listener) listener(req)
-  else log.error('[登录][网易]WebView 队列', { event: '无 listener，请求挂起等待组件挂载', id: req.id })
   return promise
-}
-
-export const completeWyRenewal = (reqId: number, result: WyRenewalResult) => {
-  log.info('[登录][网易]WebView 队列', { event: '完成回调', id: reqId, code: result.code })
-  if (pending?.id !== reqId || !pendingResolve) {
-    log.warn('[登录][网易]WebView 队列', {
-      event: '完成回调被忽略（id 不匹配或已无挂起请求）',
-      reqId,
-      pendingId: pending?.id ?? null,
-    })
-    return
-  }
-  pending = null
-  const resolve = pendingResolve
-  pendingResolve = null
-  resolve(result)
 }

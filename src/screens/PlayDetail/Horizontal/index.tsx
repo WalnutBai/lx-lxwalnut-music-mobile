@@ -45,7 +45,8 @@ const useCutoutLeft = () => {
 export default memo(({ componentId }: { componentId: string }) => {
   const statusBarHeight = useStatusbarHeight()
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
-  const isNewUI = useSettingValue('playDetail.style.newUI')
+  const style = useSettingValue('playDetail.style.newUI')
+  const isNewUI = style === 'v2' || style === true
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft

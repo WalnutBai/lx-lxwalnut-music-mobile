@@ -510,7 +510,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
           </DebugSection>
 
           <DebugSection
-            title="歌词与实验"
+            title="实验功能"
             description="歌词可视化、音频设置与手势实验项"
             expanded={!!expandedSections.experimental}
             onToggle={() => toggleSection('experimental')}

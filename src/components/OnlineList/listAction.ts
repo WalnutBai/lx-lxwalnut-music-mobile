@@ -267,7 +267,7 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
 
       const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
       if (!favoritesPlaylist || !favoritesPlaylist.listid) {
-        toast('未找到"我喜欢"歌单，可能是Cookie已失效，请重新登录')
+        toast('未找到“我喜欢”歌单')
         return
       }
 
@@ -284,19 +284,19 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
         toast('喜欢成功')
         addKgLikedSong(likeKey)
       } else {
-        toast(`操作失败: ${result.message}，可能是Cookie已失效，请重新登录`)
+        toast(`操作失败: ${result.message}`)
       }
     } else {
       const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
       const playlistsResult = await getUserPlaylists(cookie)
       if (!playlistsResult.success || !playlistsResult.data) {
-        toast('获取歌单列表失败，可能是Cookie已失效，请重新登录')
+        toast('获取歌单列表失败')
         return
       }
 
       const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
       if (!favoritesPlaylist || !favoritesPlaylist.listid) {
-        toast('未找到"我喜欢"歌单，可能是Cookie已失效，请重新登录')
+        toast('未找到“我喜欢”歌单')
         return
       }
 
@@ -331,14 +331,14 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
           toast('取消喜欢成功')
           removeKgLikedSong(likeKey)
         } else {
-          toast(`操作失败: ${removeResult.message}，可能是Cookie已失效，请重新登录`)
+          toast(`操作失败: ${removeResult.message}`)
         }
       } else {
-        toast('未找到歌曲信息，可能是Cookie已失效，请重新登录')
+        toast('未找到歌曲信息')
       }
     }
   } catch (error: any) {
-    toast(`操作失败: ${error.message}，可能是Cookie已失效，请重新登录`)
+    toast(`操作失败: ${error.message}`)
   }
 }
 

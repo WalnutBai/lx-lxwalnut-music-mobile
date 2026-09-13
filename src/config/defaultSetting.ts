@@ -147,6 +147,7 @@ const defaultSetting: LX.AppSetting = {
   'player.debugCacheMode': 'none',
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
+  'player.isEnableAudioFxLog': false,
   'playDetail.isKeepAwake': false,
 
   'playDetail.isCoverSpin': true,

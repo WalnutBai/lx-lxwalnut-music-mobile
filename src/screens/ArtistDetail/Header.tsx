@@ -55,7 +55,7 @@ export default memo(({ artist, onFollow, componentId }: Props) => {
         removeWyFollowedArtist(artist.id)
       }
     }).catch((err: any) => {
-      toast(`操作失败: ${err.message}，可能是Cookie已失效，请重新登录`)
+      toast(`操作失败: ${err.message}`)
     })
   }
 

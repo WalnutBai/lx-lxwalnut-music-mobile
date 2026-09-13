@@ -231,7 +231,8 @@ const VerticalOld = memo(({ componentId }: { componentId: string }) => {
 })
 
 export default memo(({ componentId }: { componentId: string }) => {
-  const isNewUI = useSettingValue('playDetail.style.newUI')
+  const style = useSettingValue('playDetail.style.newUI')
+  const isNewUI = style === 'v2' || style === true
   return isNewUI ? (
     <VerticalNew componentId={componentId} />
   ) : (

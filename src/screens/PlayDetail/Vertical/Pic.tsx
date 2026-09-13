@@ -30,7 +30,8 @@ export default memo(
     const coverSizeRaw = useSettingValue('playDetail.style.coverSize')
     const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
     const coverRadius = useSettingValue('playDetail.style.coverRadius')
-    const isNewUI = useSettingValue('playDetail.style.newUI')
+    const style = useSettingValue('playDetail.style.newUI')
+    const isNewUI = style === 'v2' || style === true
     const spinValue = useRef(new Animated.Value(0)).current
     const animationRef = useRef<Animated.CompositeAnimation | null>(null)
     const isAnimating = useRef(false)
