@@ -187,6 +187,8 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    // QmDeve AndroidLiquidGlassView engine (liquid glass, API 33+ AGSL refraction, graceful fallback below)
+    implementation 'com.qmdeve.liquidglass:core:1.0.5'
     if (System.getenv("NO_FLIPPER") != "1") {
         implementation("com.facebook.react:flipper-integration")
     }

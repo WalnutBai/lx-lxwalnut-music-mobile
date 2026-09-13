@@ -10,17 +10,17 @@ import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
 
 import { useSettingValue } from '@/store/setting/hook'
-import PaletteBackground from '@/screens/PlayDetail/components/PaletteBackground'
+import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 interface Props {
   children: React.ReactNode
   allowDynamicBackground?: boolean
-  /** 允许使用封面主色渐变背景（QQ 风格，仅播放详情页传入；仍受 playDetail.bgStyle 设置控制） */
-  enablePaletteBg?: boolean
+  /** 允许使用封面渐变背景（落雪风格，仅播放详情页传入；仍受 playDetail.bgStyle 设置控制） */
+  enableGradientBg?: boolean
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
 
-export default ({ children, allowDynamicBackground = false, enablePaletteBg = false }: Props) => {
+export default ({ children, allowDynamicBackground = false, enableGradientBg = false }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const dynamicPic = useBgPic()
@@ -32,9 +32,9 @@ export default ({ children, allowDynamicBackground = false, enablePaletteBg = fa
   const bgStyle = useSettingValue('playDetail.bgStyle')
   // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)
   const BLUR_RADIUS = blur
-  // 主色渐变模式：仅在启用方（播放详情页）+ 设置选 palette + 有动态封面时生效；
-  // 渐变层叠在旧模糊背景之上，主色未就绪/原生模块缺失时自动露出旧背景兜底
-  const paletteEnabled = enablePaletteBg && bgStyle === 'palette' && typeof pic === 'string'
+  // 封面渐变模式（落雪风格）：仅在启用方（播放详情页）+ 设置选 gradient + 有动态封面时生效。
+  // 渐变组件自带纯色底板和防闪烁淡入，此模式下不再渲染旧的模糊背景层（省一次全图模糊解码）
+  const gradientEnabled = enableGradientBg && bgStyle === 'gradient' && typeof pic === 'string'
 
   const contentComponent = useMemo(() => {
     // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
@@ -62,31 +62,34 @@ export default ({ children, allowDynamicBackground = false, enablePaletteBg = fa
 
     return (
       <View style={{ flex: 1, overflow: 'hidden' }}>
-        <ImageBackground
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            height: bgHeight,
-            width: bgWidth,
-            backgroundColor: theme['c-content-background'],
-          }}
-          source={bgSource}
-          resizeMode="cover"
-          blurRadius={bgSource ? BLUR_RADIUS : undefined}
-        >
-          {hasBg ? (
-            <View
-              style={{
-                flex: 1,
-                flexDirection: 'column',
-                backgroundColor: theme['c-content-background'],
-                opacity: picOpacity / 100,
-              }}
-            ></View>
-          ) : null}
-        </ImageBackground>
-        {paletteEnabled && pic ? <PaletteBackground pic={pic} /> : null}
+        {gradientEnabled && pic ? (
+          <GradientBackground pic={pic} blur={BLUR_RADIUS} />
+        ) : (
+          <ImageBackground
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              height: bgHeight,
+              width: bgWidth,
+              backgroundColor: theme['c-content-background'],
+            }}
+            source={bgSource}
+            resizeMode="cover"
+            blurRadius={bgSource ? BLUR_RADIUS : undefined}
+          >
+            {hasBg ? (
+              <View
+                style={{
+                  flex: 1,
+                  flexDirection: 'column',
+                  backgroundColor: theme['c-content-background'],
+                  opacity: picOpacity / 100,
+                }}
+              ></View>
+            ) : null}
+          </ImageBackground>
+        )}
         <View
           style={{
             flex: 1,
@@ -98,7 +101,7 @@ export default ({ children, allowDynamicBackground = false, enablePaletteBg = fa
         </View>
       </View>
     )
-  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity, paletteEnabled])
+  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity, gradientEnabled])
 
   return (
     <>

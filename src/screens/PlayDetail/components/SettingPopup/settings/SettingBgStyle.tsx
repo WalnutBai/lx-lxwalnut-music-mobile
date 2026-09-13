@@ -10,7 +10,7 @@ import CheckBox from '@/components/common/CheckBox'
 
 type BgStyle_Type = LX.AppSetting['playDetail.bgStyle']
 
-const BG_STYLE_LIST = ['palette', 'blur'] as const
+const BG_STYLE_LIST = ['gradient', 'blur'] as const
 
 const useActive = (id: BgStyle_Type) => {
   const x = useSettingValue('playDetail.bgStyle')

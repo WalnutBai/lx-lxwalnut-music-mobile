@@ -508,9 +508,9 @@ declare global {
       'playDetail.isShowLyricProgressSetting': boolean
 
       /**
-       * 播放页背景风格：palette=封面主色渐变（QQ 风格），blur=封面模糊（旧方案）
+       * 播放页背景风格：gradient=封面渐变（落雪风格），blur=封面模糊（旧方案）
        */
-      'playDetail.bgStyle': 'blur' | 'palette'
+      'playDetail.bgStyle': 'blur' | 'gradient'
 
       /** 播放详情页四套独立配置：样式一/二 × 竖屏/横屏 */
       'playDetail.profiles': PlayDetailProfiles

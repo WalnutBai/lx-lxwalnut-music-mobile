@@ -164,8 +164,8 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lrcFontSize': 200,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
-  // 播放页背景风格：palette=封面主色渐变（QQ 风格），blur=封面模糊（旧方案）；原生模块缺失时自动回退 blur
-  'playDetail.bgStyle': 'palette',
+  // 播放页背景风格：gradient=封面渐变（落雪风格，图片直出+纵向渐变遮罩+防闪烁），blur=封面模糊（旧方案）
+  'playDetail.bgStyle': 'gradient',
   'playDetail.profiles': createDefaultPlayDetailProfiles(),
 
   'desktopLyric.enable': false,

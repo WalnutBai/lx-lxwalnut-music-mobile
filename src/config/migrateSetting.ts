@@ -49,6 +49,10 @@ export default (setting: any): Partial<LX.AppSetting> => {
   if (typeof setting['playDetail.style.newUI'] === 'boolean') {
     setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v2' : 'v1'
   }
+  // 旧测试版曾用过 playDetail.bgStyle='palette'（主色取色方案，已废弃），统一迁到 'gradient'
+  if (setting['playDetail.bgStyle'] === 'palette') {
+    setting['playDetail.bgStyle'] = 'gradient'
+  }
   if (typeof setting['common.hideStatusBar'] !== 'boolean') {
     setting['common.hideStatusBar'] = setting['common.hideNavigationBar'] === true
   }

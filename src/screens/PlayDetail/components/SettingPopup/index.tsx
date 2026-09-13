@@ -24,7 +24,7 @@ import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
 import SettingBgStyle from './settings/SettingBgStyle'
-import PaletteBackground from '@/screens/PlayDetail/components/PaletteBackground'
+import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 
 export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
   direction: 'vertical' | 'horizontal'
@@ -116,11 +116,11 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
   const hasBg = Boolean(bgSource)
-  // 与 PageContent 同规则：设置选 palette 且背景源是可提取主色的 uri（动态封面/自定义主题图）时，
-  // 在模糊背景之上叠主色渐变；渐变未就绪时露出模糊背景兜底
+  // 与 PageContent 同规则：设置选 gradient 且背景源是 URI（动态封面/自定义主题图）时，
+  // 弹窗背景用封面渐变（自带底板与防闪烁淡入），未就绪时露出下方模糊背景兜底
   const bgStyle = useSettingValue('playDetail.bgStyle')
-  const paletteEnabled =
-    bgStyle === 'palette' && hasBg && bgSource != null && typeof bgSource === 'object'
+  const gradientEnabled =
+    bgStyle === 'gradient' && hasBg && bgSource != null && typeof bgSource === 'object'
 
   const toggleGroup = useCallback((group: SettingGroupId) => {
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
@@ -170,8 +170,8 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
             />
           </ImageBackground>
         ) : null}
-        {hasBg && bgSource != null && typeof bgSource === 'object' && paletteEnabled ? (
-          <PaletteBackground pic={(bgSource as { uri: string }).uri} />
+        {gradientEnabled && bgSource != null && typeof bgSource === 'object' ? (
+          <GradientBackground pic={(bgSource as { uri: string }).uri} blur={blur} />
         ) : null}
         <ScrollView contentContainerStyle={styles.contentContainer}>
           <View onStartShouldSetResponder={() => true}>

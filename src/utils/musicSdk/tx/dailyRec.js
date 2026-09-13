@@ -1,12 +1,17 @@
 import { httpFetch } from '../../request'
-import settingState from "@/store/setting/state"
+import settingState from '@/store/setting/state'
 import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '@/utils/musicSdk/utils'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import songList from './songList'
 import { zzcSign } from './utils/crypto'
-import { parseQQCookieCredential, buildQQComm, getQQAuthContext, qqCredentialToCookie } from './login'
+import {
+  parseQQCookieCredential,
+  buildQQComm,
+  getQQAuthContext,
+  qqCredentialToCookie,
+} from './login'
 import { txLog } from '@/utils/txLog'
 
 const buildComm = () => {
@@ -75,14 +80,14 @@ const transformSong = (item, index) => {
     const singer = formatSingerName(item.singer, 'name')
     const albumName = item.album?.name || ''
     const albumMid = item.album?.mid || ''
-    
+
     let img = ''
     if (albumName && albumName !== '空') {
       img = `https://y.gtimg.cn/music/photo_new/T002R500x500M000${albumMid}.jpg`
     } else if (item.singer?.length) {
       img = `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg`
     }
-    
+
     const qualitys = [{ type: '128k', size: null }]
     const _qualitys = { '128k': { size: null } }
 
@@ -117,7 +122,7 @@ const transformSong = (item, index) => {
         _qualitys.master = { size: sizeFormate(file.size_new[0]) }
       }
     }
-    
+
     return {
       id: 'tx_' + item.mid,
       name: item.title || item.name || '',
@@ -145,10 +150,8 @@ const transformSong = (item, index) => {
 
 const transformSongList = (rawList) => {
   if (!rawList || !Array.isArray(rawList)) return []
-  
-  return rawList
-    .map((item, index) => transformSong(item, index))
-    .filter(Boolean)
+
+  return rawList.map((item, index) => transformSong(item, index)).filter(Boolean)
 }
 
 export default {
@@ -273,21 +276,23 @@ export default {
       const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
 
       const cookie = settingState.setting['common.tx_cookie']
-      
+
       const { body, statusCode } = await httpFetch(url, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Referer': 'https://y.qq.com/',
-          'Cookie': cookie || '',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Referer: 'https://y.qq.com/',
+          Cookie: cookie || '',
         },
       }).promise
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
-      
+
       if (body.code === 1000) {
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -299,10 +304,10 @@ export default {
       if (!data) {
         throw new Error('返回数据为空')
       }
-      
+
       const vShelf = data.v_shelf || []
       const playlists = []
-      
+
       vShelf.forEach((shelf) => {
         const vNiche = shelf.v_niche || []
         vNiche.forEach((niche) => {
@@ -321,13 +326,12 @@ export default {
           })
         })
       })
-      
+
       return { list: playlists, source: 'tx' }
     } catch (error) {
       return this.getHomeFeed(page, direction, sNum, vCache, retryNum + 1)
     }
   },
-
 
   async getGuessRecommend(retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
@@ -347,7 +351,11 @@ export default {
       if (isMusickeyOnly(cookie)) {
         // musickey 体系（手机号登录）：网页版 wk_v15 依赖 skey，拿不到个性化推荐，
         // 改走 App 版 POST + 签名 + comm 注入 qq/authst/tmeLoginType。
-        ;({ body, statusCode } = await signedCgi('music.radioProxy.MbTrackRadioSvr', 'get_radio_track', param))
+        ;({ body, statusCode } = await signedCgi(
+          'music.radioProxy.MbTrackRadioSvr',
+          'get_radio_track',
+          param
+        ))
       } else {
         const payload = {
           comm: buildComm(),
@@ -360,7 +368,7 @@ export default {
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
         ;({ body, statusCode } = await httpFetch(url, {
           headers: {
-            'Cookie': cookie || '',
+            Cookie: cookie || '',
           },
         }).promise)
       }
@@ -368,9 +376,10 @@ export default {
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
-      
+
       if (body.code === 1000) {
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -380,7 +389,7 @@ export default {
 
       const reqData = body.req_0?.data
       const tracks = reqData?.tracks || []
-      
+
       if (tracks.length === 0) {
         const altTracks = reqData?.songlist || reqData?.songs || reqData?.list || []
         if (altTracks.length > 0) {
@@ -388,7 +397,7 @@ export default {
         }
         throw new Error('返回歌曲列表为空')
       }
-      
+
       return { list: transformSongList(tracks), source: 'tx' }
     } catch (error) {
       if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
@@ -435,8 +444,9 @@ export default {
       // 1. 抓取 QQ Music Mac 首页，提取「今日私享」歌单 ID
       const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Cookie': cookie,
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          Cookie: cookie,
         },
         dataType: 'raw',
       }).promise
@@ -444,7 +454,8 @@ export default {
       const html = typeof pageResult.body === 'string' ? pageResult.body : String(pageResult.body)
 
       // 解析：找包含"今日私享"的 playlist__item，提取 data-rid
-      const itemRegex = /<div[^>]*class="[^"]*playlist__item[^"]*"[^>]*>[\s\S]*?<div[^>]*class="[^"]*playlist__name[^"]*"[^>]*>今日私享<\/div>[\s\S]*?<a[^>]*data-rid="(\d+)"[^>]*>/i
+      const itemRegex =
+        /<div[^>]*class="[^"]*playlist__item[^"]*"[^>]*>[\s\S]*?<div[^>]*class="[^"]*playlist__name[^"]*"[^>]*>今日私享<\/div>[\s\S]*?<a[^>]*data-rid="(\d+)"[^>]*>/i
       const itemMatch = html.match(itemRegex)
       let playlistId = itemMatch ? itemMatch[1] : ''
 
@@ -502,7 +513,8 @@ export default {
       }
 
       if (body.code === 1000) {
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -514,7 +526,7 @@ export default {
 
       let songs = []
       if (reqData?.VecSongs?.length) {
-        songs = reqData.VecSongs.map(item => item.Track)
+        songs = reqData.VecSongs.map((item) => item.Track)
       } else if (reqData?.songs?.length) {
         songs = reqData.songs
       } else if (reqData?.songlist?.length) {
@@ -562,10 +574,11 @@ export default {
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
-      
+
       if (body.code === 1000) {
         const cookie = settingState.setting['common.tx_cookie']
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -597,9 +610,9 @@ export default {
           }
         }).filter(Boolean)
       }
-      
+
       if (!songlists.length && data.v_playlist?.length) {
-        songlists = data.v_playlist.map(item => ({
+        songlists = data.v_playlist.map((item) => ({
           id: String(item.tid),
           title: item.title || item.name || '',
           picurl: item.cover_url_medium || item.coverUrl || '',
@@ -646,10 +659,11 @@ export default {
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
-      
+
       if (body.code === 1000) {
         const cookie = settingState.setting['common.tx_cookie']
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -662,11 +676,11 @@ export default {
       if (!songlist.length && reqData?.songs?.length) {
         songlist = reqData.songs
       }
-      
+
       if (songlist.length === 0) {
         throw new Error('返回歌曲列表为空')
       }
-      
+
       return {
         list: transformSongList(songlist),
         lan: reqData?.lan || '',
@@ -688,7 +702,7 @@ export default {
 
     try {
       const cookie = settingState.setting['common.tx_cookie']
-      
+
       const payload = {
         comm: buildComm(),
         req_0: {
@@ -704,16 +718,17 @@ export default {
 
       const { body, statusCode } = await httpFetch(url, {
         headers: {
-          'Cookie': cookie || '',
+          Cookie: cookie || '',
         },
       }).promise
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
-      
+
       if (body.code === 1000) {
-        if (cookie) markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
 
@@ -740,11 +755,11 @@ export default {
       if (!songlist.length && reqData?.vecSong?.length) {
         songlist = reqData.vecSong.map((item) => item.track || item)
       }
-      
+
       if (songlist.length === 0) {
         throw new Error('返回歌曲列表为空')
       }
-      
+
       return transformSongList(songlist)
     } catch (error) {
       return this.getSimilarSongs(songMid, limit, retryNum + 1)
