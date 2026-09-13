@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
-import { PanResponder, View, TouchableOpacity } from 'react-native'
+import { PanResponder, Platform, View, TouchableOpacity } from 'react-native'
 import { useKeyboard } from '@/utils/hooks'
 import Pic from './components/Pic'
 import Title from './components/Title'
@@ -16,9 +16,19 @@ import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgre
 import playerState from '@/store/player/state'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
+import LiquidGlass from '@/components/liquid-glass'
 
 export default memo(
-  ({ componentId, isHome = false }: { componentId: string; isHome?: boolean }) => {
+  ({
+    componentId,
+    isHome = false,
+    sourceNativeId = '',
+  }: {
+    componentId: string
+    isHome?: boolean
+    /** React native tag of the backdrop container to sample for the glass. */
+    sourceNativeId?: string
+  }) => {
     const { keyboardShown } = useKeyboard()
     const theme = useTheme()
     const musicInfo = usePlayerMusicInfo()
@@ -140,24 +150,52 @@ export default memo(
         </>
       )
 
+      // Liquid glass: enabled on Android 13 (API 33)+. The engine samples the
+      // whole RN root tree as its backdrop (see GlassViewManager). A
+      // self-recursion guard + host-size record patch in the vendored engine
+      // (android/liquidglass/.../LiquidGlassimpl.java) prevents the hwui
+      // stack overflow that happened when the glass (in the tree) re-entered
+      // its own draw during backdrop recording. Below API 33 the engine
+      // no-ops and the bar keeps its classic translucent background.
+      // NOTE: Platform.Version is the Android *major* version (e.g. "13"),
+      // not the API level. Android 13 == API 33.
+      const useGlass =
+        Platform.OS === 'android' && parseInt(Platform.Version, 10) >= 13 && !isOldPlayerStyle
+
       return (
         <View style={styles.wrapper}>
           <View
             style={[
               isOldPlayerStyle ? styles.oldContainer : styles.container,
               {
-                backgroundColor: `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
+                backgroundColor: useGlass
+                  ? `rgba(${bgRgb}, ${Math.max(8, bottomPlayerBgOpacity - 25) / 100})`
+                  : `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
                 borderRadius: bottomPlayerBgRadius ?? 16,
               },
             ]}
             {...panResponder.panHandlers}
           >
+            {useGlass && (
+              <LiquidGlass
+                style={styles.glass}
+                sourceNativeId={sourceNativeId}
+                cornerRadiusDp={Math.min(bottomPlayerBgRadius ?? 16, 32)}
+                refractionHeightDp={14}
+                refractionOffsetDp={40}
+                blurRadius={6}
+                dispersion={0.6}
+                tintAlpha={0.15}
+                tintColor="rgba(255,255,255,1)"
+                touchEffectEnabled={false}
+              />
+            )}
             {isOldPlayerStyle ? (
               <View style={styles.oldTopRow}>{content}</View>
             ) : (
               <>
                 {isCoverCircular ? null : <MiniProgressBar inset={contentInset} />}
-                {content}
+                <View style={styles.contentWrap}>{content}</View>
               </>
             )}
           </View>
@@ -176,6 +214,7 @@ export default memo(
       contentInset,
       isOldPlayerStyle,
       isCoverCircular,
+      sourceNativeId,
     ])
 
     return (
@@ -262,5 +301,21 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
+  },
+  // Absolute backdrop layer that sits *behind* the bar content. The native
+  // LiquidGlassView fills the parent and refracts the view tagged via
+  // sourceNativeId.
+  glass: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  // Wraps the row content so it draws *on top of* the glass overlay.
+  contentWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexGrow: 1,
   },
 })

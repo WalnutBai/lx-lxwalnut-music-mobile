@@ -141,7 +141,42 @@ export const handleShowArtistDetail = async (
     return
   }
 
-  const onSelect = (artist: { id: string | number; mid?: string; name: string }) => {
+  // 补全歌手头像（ArtistSelectorModal.getArtistImage 读 picUrl）
+  // tx: musicInfo.artists 只有 id/mid/name，按 mid 拼 y.gtimg.cn 头像直链
+  if (musicInfo.source === 'tx') {
+    for (const a of artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>) {
+      if (!a.picUrl && a.mid) {
+        a.picUrl = `https://y.gtimg.cn/music/photo_new/T001R500x500M000${a.mid}.jpg`
+      }
+    }
+  } else if (musicInfo.source === 'wy') {
+    // wy: musicInfo.artists (item.ar) 只有 {id,name}，无图片直链（网易云图片走 picId+CDN）。
+    // 用已有 searchSinger 的 picUrl（cloudsearch 透传的图片直链）按名字回填。
+    const missing = (artists as Array<{ id: string | number; name: string; picUrl?: string }>).filter(
+      (a) => !a.picUrl && a.id && a.id !== 0
+    )
+    if (missing.length) {
+      await Promise.all(
+        missing.map(async (a) => {
+          try {
+            const res = await musicSdk['wy'].musicSearch.searchSinger(String(a.name), 1, 3)
+            const found = res?.list?.find(
+              (s: any) => String(s?.id) === String(a.id)
+            )
+            const picUrl: string = found?.picUrl || ''
+            if (picUrl) a.picUrl = picUrl
+          } catch (error) {
+            log.warn('[handleShowArtistDetail] 补全网易云歌手头像失败', {
+              artist: a.name,
+              message: (error as any)?.message,
+            })
+          }
+        })
+      )
+    }
+  }
+
+  const onSelect = (artist: { id: string | number; mid?: string; name: string; picUrl?: string }) => {
     try {
       navigations.pushArtistDetailScreen(componentId, {
         id: String(artist.id),

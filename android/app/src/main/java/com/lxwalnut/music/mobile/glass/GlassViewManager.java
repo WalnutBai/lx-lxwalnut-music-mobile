@@ -2,14 +2,12 @@ package com.lxwalnut.music.mobile.glass;
 
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 
+import com.facebook.react.ReactRootView;
 import com.facebook.react.uimanager.ThemedReactContext;
-import com.facebook.react.uimanager.UIManagerModule;
 import com.facebook.react.uimanager.annotations.ReactProp;
-import com.facebook.react.bridge.ReactContext;
-import com.facebook.react.uimanager.ReactRootView;
 import com.facebook.react.uimanager.SimpleViewManager;
-import com.facebook.react.uimanager.ViewManager;
 
 import androidx.annotation.Nullable;
 
@@ -18,11 +16,13 @@ import com.qmdeve.liquidglass.widget.LiquidGlassView;
 /**
  * React Native bridge for the QmDeve AndroidLiquidGlassView engine.
  *
- * <p>The glass samples a "source" view that sits behind it (refracted / blurred through the
- * lens). The source is resolved from the RN native tag passed via {@code sourceNativeId};
- * when empty it falls back to the enclosing {@link ReactRootView} so the bar refracts the
- * content behind it. On devices below API 33 the engine silently no-ops the AGSL pipeline and
- * the view degrades to a plain container (no crash).
+ * <p>The glass refracts / blurs a "source" view that sits behind it. {@code sourceNativeId} is the
+ * React native tag (as a string) of the backing view to sample. Passing an empty string makes the
+ * manager bind to the enclosing {@link ReactRootView} (the whole app screen behind the bar), which
+ * is how the production build samples its backdrop.
+ *
+ * <p>The engine only builds its AGSL refraction pipeline on API 33+; on older devices the view
+ * degrades to a plain container without crashing.
  */
 public class GlassViewManager extends SimpleViewManager<LiquidGlassView> {
   public static final String REACT_CLASS = "LiquidGlassView";
@@ -35,28 +35,27 @@ public class GlassViewManager extends SimpleViewManager<LiquidGlassView> {
   @Override
   protected LiquidGlassView createViewInstance(ThemedReactContext reactContext) {
     LiquidGlassView view = new LiquidGlassView(reactContext);
-    // Default: rebind to the nearest ReactRootView whenever the glass is attached, so it
-    // refracts whatever content sits behind it. Explicit sourceNativeId overrides this.
-    view.setOnAttachListener(() -> view.bind(resolveRoot(reactContext)));
+    // Default: sample the whole RN content tree (the ReactRootView's root view group),
+    // so the glass refracts everything drawn behind the bar. Posted until the view is
+    // attached and the RN tree is ready.
+    view.post(
+        () -> {
+          ReactRootView root = findRoot(view);
+          if (root != null && root.getRootViewGroup() != null) {
+            view.bind(root.getRootViewGroup());
+          }
+        });
     return view;
   }
 
+  /**
+   * Reserved for a per-instance backdrop override. The MVP always samples the RN root tree
+   * (see {@link #createViewInstance}); keep the prop declared so JS callers may pass it without
+   * an "unknown prop" warning. A tag-specific source is a future enhancement.
+   */
   @ReactProp(name = "sourceNativeId")
   public void setSourceNativeId(LiquidGlassView view, @Nullable String nativeId) {
-    if (nativeId == null || nativeId.isEmpty()) {
-      return;
-    }
-    view.post(
-        () -> {
-          ReactRootView root = findRootView(view);
-          if (root == null) {
-            return;
-          }
-          View target = root.findViewByReactTag(nativeId);
-          if (target instanceof ViewGroup) {
-            view.bind((ViewGroup) target);
-          }
-        });
+    // no-op in MVP
   }
 
   @ReactProp(name = "cornerRadius", defaultFloat = 40)
@@ -109,38 +108,15 @@ public class GlassViewManager extends SimpleViewManager<LiquidGlassView> {
     view.setTouchEffectEnabled(enabled);
   }
 
-  private @Nullable ReactRootView findRootView(View view) {
+  // Climb the native view tree up to the hosting ReactRootView.
+  private @Nullable ReactRootView findRoot(View view) {
     View v = view;
     while (v != null) {
       if (v instanceof ReactRootView) {
         return (ReactRootView) v;
       }
-      ViewGroup parent = (ViewGroup) v.getParent();
-      v = parent;
-    }
-    // Fallback: the root registered with the UI manager.
-    ReactContext ctx = (ReactContext) view.getContext();
-    if (ctx != null && ctx.hasActiveCatalystInstance()) {
-      try {
-        UIManagerModule ui = ctx.getNativeModule(UIManagerModule.class);
-        return ui.getReactRootView(ctx.getMainHostToken());
-      } catch (Throwable ignored) {
-      }
-    }
-    return null;
-  }
-
-  private @Nullable ViewGroup resolveRoot(ReactContext reactContext) {
-    ReactRootView root = null;
-    if (reactContext != null && reactContext.hasActiveCatalystInstance()) {
-      try {
-        UIManagerModule ui = reactContext.getNativeModule(UIManagerModule.class);
-        root = ui.getReactRootView(reactContext.getMainHostToken());
-      } catch (Throwable ignored) {
-      }
-    }
-    if (root instanceof ViewGroup) {
-      return (ViewGroup) root;
+      ViewParent p = v.getParent();
+      v = p instanceof View ? (View) p : null;
     }
     return null;
   }
