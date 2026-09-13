@@ -23,7 +23,7 @@ export const BETA_MODE = true
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
-  announcementId: 'beta_260912_1',
+  announcementId: 'beta_260912_3',
   title: '9.12 Beta 测试版',
   content: [
     `## 9.12 Beta
@@ -42,8 +42,7 @@ const betaAnnouncement = {
 
 ### 修复
 
-- 歌单在分辨率过大的情况下，会导致刷新距离过长，出现的无法继续加载刷新BUG
-- 修复大概5个问题。`,
+- 歌单在分辨率过大的情况下，会导致刷新距离过长，出现的无法继续加载刷新BUG`,
     `## 9.11 Beta
 
 ### 新增
