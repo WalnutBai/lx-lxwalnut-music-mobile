@@ -78,7 +78,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [componentId, isKeepAwake])
 
   return (
-    <PageContent allowDynamicBackground>
+    <PageContent allowDynamicBackground enablePaletteBg>
       <StatusBar />
       <View style={{ ...styles.container, paddingTop: statusBarHeight }}>
         <View style={{ ...styles.left, marginLeft: cutoutLeft }}>

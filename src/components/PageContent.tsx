@@ -10,14 +10,17 @@ import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
 
 import { useSettingValue } from '@/store/setting/hook'
+import PaletteBackground from '@/screens/PlayDetail/components/PaletteBackground'
 interface Props {
   children: React.ReactNode
   allowDynamicBackground?: boolean
+  /** 允许使用封面主色渐变背景（QQ 风格，仅播放详情页传入；仍受 playDetail.bgStyle 设置控制） */
+  enablePaletteBg?: boolean
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
 
-export default ({ children, allowDynamicBackground = false }: Props) => {
+export default ({ children, allowDynamicBackground = false, enablePaletteBg = false }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const dynamicPic = useBgPic()
@@ -26,8 +29,12 @@ export default ({ children, allowDynamicBackground = false }: Props) => {
   const pic = customBgPicPath || (allowDynamicBackground || dynamicBgGlobal ? dynamicPic : null)
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
+  const bgStyle = useSettingValue('playDetail.bgStyle')
   // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)
   const BLUR_RADIUS = blur
+  // 主色渐变模式：仅在启用方（播放详情页）+ 设置选 palette + 有动态封面时生效；
+  // 渐变层叠在旧模糊背景之上，主色未就绪/原生模块缺失时自动露出旧背景兜底
+  const paletteEnabled = enablePaletteBg && bgStyle === 'palette' && typeof pic === 'string'
 
   const contentComponent = useMemo(() => {
     // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
@@ -79,6 +86,7 @@ export default ({ children, allowDynamicBackground = false }: Props) => {
             ></View>
           ) : null}
         </ImageBackground>
+        {paletteEnabled && pic ? <PaletteBackground pic={pic} /> : null}
         <View
           style={{
             flex: 1,
@@ -90,7 +98,7 @@ export default ({ children, allowDynamicBackground = false }: Props) => {
         </View>
       </View>
     )
-  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity])
+  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity, paletteEnabled])
 
   return (
     <>

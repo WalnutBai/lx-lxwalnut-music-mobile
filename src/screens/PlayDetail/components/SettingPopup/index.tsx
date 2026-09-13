@@ -23,6 +23,8 @@ import SettingCoverSize from './settings/SettingCoverSize'
 import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
+import SettingBgStyle from './settings/SettingBgStyle'
+import PaletteBackground from '@/screens/PlayDetail/components/PaletteBackground'
 
 export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
   direction: 'vertical' | 'horizontal'
@@ -32,7 +34,7 @@ export interface SettingPopupType {
   show: () => void
 }
 
-type SettingGroupId = 'playback' | 'lyrics' | 'cover' | 'info'
+type SettingGroupId = 'playback' | 'lyrics' | 'cover' | 'info' | 'background'
 
 const SettingGroup = ({
   title,
@@ -92,6 +94,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
     lyrics: true,
     cover: true,
     info: true,
+    background: true,
   })
   const popupRef = useRef<PopupType>(null)
   const t = useI18n()
@@ -113,6 +116,11 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
   const hasBg = Boolean(bgSource)
+  // 与 PageContent 同规则：设置选 palette 且背景源是可提取主色的 uri（动态封面/自定义主题图）时，
+  // 在模糊背景之上叠主色渐变；渐变未就绪时露出模糊背景兜底
+  const bgStyle = useSettingValue('playDetail.bgStyle')
+  const paletteEnabled =
+    bgStyle === 'palette' && hasBg && bgSource != null && typeof bgSource === 'object'
 
   const toggleGroup = useCallback((group: SettingGroupId) => {
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
@@ -162,6 +170,9 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
             />
           </ImageBackground>
         ) : null}
+        {hasBg && bgSource != null && typeof bgSource === 'object' && paletteEnabled ? (
+          <PaletteBackground pic={(bgSource as { uri: string }).uri} />
+        ) : null}
         <ScrollView contentContainerStyle={styles.contentContainer}>
           <View onStartShouldSetResponder={() => true}>
             <SettingGroup
@@ -199,6 +210,13 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
             >
               <SettingShowSource />
               <SettingShowQuality />
+            </SettingGroup>
+            <SettingGroup
+              title="背景风格"
+              expanded={expandedGroups.background}
+              onToggle={() => toggleGroup('background')}
+            >
+              <SettingBgStyle />
             </SettingGroup>
           </View>
         </ScrollView>

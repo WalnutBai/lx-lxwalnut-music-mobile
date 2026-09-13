@@ -35,7 +35,7 @@ export default ({ componentId }: { componentId: string }) => {
   }, [isHorizontalMode, profiles, style])
 
   return (
-    <PageContent allowDynamicBackground>
+    <PageContent allowDynamicBackground enablePaletteBg>
       <StatusBar />
       <View style={styles.root}>
         {mountedV && (

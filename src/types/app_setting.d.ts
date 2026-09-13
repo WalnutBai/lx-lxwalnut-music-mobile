@@ -506,6 +506,12 @@ declare global {
        * 播放详情页-是否允许通过歌词调整播放进度
        */
       'playDetail.isShowLyricProgressSetting': boolean
+
+      /**
+       * 播放页背景风格：palette=封面主色渐变（QQ 风格），blur=封面模糊（旧方案）
+       */
+      'playDetail.bgStyle': 'blur' | 'palette'
+
       /** 播放详情页四套独立配置：样式一/二 × 竖屏/横屏 */
       'playDetail.profiles': PlayDetailProfiles
       /**
