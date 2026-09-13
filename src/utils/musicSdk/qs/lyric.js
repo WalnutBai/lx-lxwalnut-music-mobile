@@ -13,23 +13,30 @@ const getLyric = (songInfo) => {
   console.log('[qs/lyric] getLyric 被调用')
   console.log('[qs/lyric] trackId:', trackId)
 
-  const p = getTrackDetail(trackId).then(detail => {
-    console.log('[qs/lyric] 歌词长度:', detail.lyric.length, '翻译长度:', detail.translated.length)
-    return {
-      lyric: detail.lyric,
-      tlyric: detail.translated,
-      rlyric: '',
-      lxlyric: '',
-    }
-  }).catch(err => {
-    console.error('[qs/lyric] 获取歌词失败:', err.message)
-    return {
-      lyric: '',
-      tlyric: '',
-      rlyric: '',
-      lxlyric: '',
-    }
-  })
+  const p = getTrackDetail(trackId)
+    .then((detail) => {
+      console.log(
+        '[qs/lyric] 歌词长度:',
+        detail.lyric.length,
+        '翻译长度:',
+        detail.translated.length
+      )
+      return {
+        lyric: detail.lyric,
+        tlyric: detail.translated,
+        rlyric: '',
+        lxlyric: '',
+      }
+    })
+    .catch((err) => {
+      console.error('[qs/lyric] 获取歌词失败:', err.message)
+      return {
+        lyric: '',
+        tlyric: '',
+        rlyric: '',
+        lxlyric: '',
+      }
+    })
 
   return {
     promise: p,

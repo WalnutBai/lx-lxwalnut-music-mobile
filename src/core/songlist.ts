@@ -222,7 +222,13 @@ export const getListDetailAll = async (
   isRefresh = false
 ): Promise<LX.Music.MusicInfoOnline[]> => {
   assertQishuiEnabled(source)
-  // console.log(tabId)
+  if (source === 'qs') {
+    const result = await musicSdk[source]!.songList.getListDetail(id, 1)
+    return deduplicationList(
+      result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
+    )
+  }
+
   const listKey = `sdetail__${source}__${id}`
   let listCache = cache.get(listKey) as LimitDetailCache
   if (!listCache || isRefresh) {
@@ -239,12 +245,12 @@ export const getListDetailAll = async (
     .then(async (result) => {
       if (result.total <= result.limit) return result.list
 
-      let maxPage = Math.ceil(result.total / result.limit)
+      const maxPage = Math.ceil(result.total / result.limit)
       const loadDetail = async (loadPage = 2): Promise<LX.Music.MusicInfoOnline[]> => {
         return loadPage == maxPage
           ? loadData(loadPage).then((result) => result.list)
           : loadData(loadPage).then((result1) =>
-              loadDetail(++loadPage).then((result2) => [...result1.list, ...result2])
+              loadDetail(loadPage + 1).then((result2) => [...result1.list, ...result2])
             )
       }
       return loadDetail().then((result2) => [...result.list, ...result2])

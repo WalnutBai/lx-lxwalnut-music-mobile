@@ -7,7 +7,12 @@ import commonState from '@/store/common/state'
 import { createStyle, toast, clipboardWriteText } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic, handleShowArtistDetail } from '@/components/OnlineList/listAction'
+import {
+  handleLikeMusic,
+  handleTxLikeMusic,
+  handleKgLikeMusic,
+  handleShowArtistDetail,
+} from '@/components/OnlineList/listAction'
 import playerState from '@/store/player/state'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
 import { useWindowSize } from '@/utils/hooks'
@@ -17,15 +22,29 @@ export default memo(() => {
   const theme = useTheme()
   const { height: winHeight } = useWindowSize()
   const isSmallWindow = winHeight < 700
-  const musicInfo = playMusicInfo.musicInfo ? ('progress' in playMusicInfo.musicInfo ? playMusicInfo.musicInfo.metadata.musicInfo : playMusicInfo.musicInfo) : null
+  const musicInfo = playMusicInfo.musicInfo
+    ? 'progress' in playMusicInfo.musicInfo
+      ? playMusicInfo.musicInfo.metadata.musicInfo
+      : playMusicInfo.musicInfo
+    : null
 
   const handleArtistPress = (artist: { id: string | number; mid?: string; name: string }) => {
-    if (!musicInfo || (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')) return
+    if (
+      !musicInfo ||
+      (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
+    )
+      return
     if (!artist.id || artist.id === 0) {
-      handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, musicInfo)
+      handleShowArtistDetail(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        musicInfo
+      )
       return
     }
-    navigations.pushArtistDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, { id: String(artist.id), mid: artist.mid, name: artist.name, source: musicInfo.source })
+    navigations.pushArtistDetailScreen(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+      { id: String(artist.id), mid: artist.mid, name: artist.name, source: musicInfo.source }
+    )
   }
 
   const handleAlbumPress = () => {
@@ -36,9 +55,15 @@ export default memo(() => {
     const albumMid = (musicInfo.meta as any)?.albumMid || musicInfo.albumMid || albumId
     if (!albumId || !albumName) return
     if (musicInfo.source === 'tx') {
-      navigations.pushAlbumDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, { id: String(albumId), mid: albumMid, name: albumName, source: 'tx' })
+      navigations.pushAlbumDetailScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        { id: String(albumId), mid: albumMid, name: albumName, source: 'tx' }
+      )
     } else {
-      navigations.pushAlbumDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, { id: String(albumId), name: albumName, source: musicInfo.source })
+      navigations.pushAlbumDetailScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+        { id: String(albumId), name: albumName, source: musicInfo.source }
+      )
     }
   }
 
@@ -58,7 +83,6 @@ export default memo(() => {
   const songName = musicInfo?.name || ''
   const artistText = musicInfo?.singer || ''
   const albumName = musicInfo?.meta?.albumName || musicInfo?.albumName || ''
-
   const artists = musicInfo?.artists || []
 
   const wySongId = (musicInfo?.source === 'wy' && musicInfo.meta?.songId) || ''
@@ -66,19 +90,32 @@ export default memo(() => {
 
   const txLikeKey = (() => {
     if (musicInfo?.source !== 'tx') return ''
-    const rawSongMid = (musicInfo.meta as any)?.songmid || (musicInfo.meta as any)?.strMediaMid || musicInfo.id
-    const songMid = typeof rawSongMid === 'string' && rawSongMid.startsWith('tx_') ? rawSongMid.slice(3) : rawSongMid
+    const rawSongMid =
+      (musicInfo.meta as any)?.songmid || (musicInfo.meta as any)?.strMediaMid || musicInfo.id
+    const songMid =
+      typeof rawSongMid === 'string' && rawSongMid.startsWith('tx_')
+        ? rawSongMid.slice(3)
+        : rawSongMid
     const songId = (musicInfo.meta as any)?.id
     const isNumericId = songId && /^\d+$/.test(String(songId))
     return isNumericId ? String(songId) : songMid
   })()
   const isTxLiked = useIsTxLiked(txLikeKey)
 
-  const kgSongId = (musicInfo?.source === 'kg' && ((musicInfo.meta as any)?.hash || musicInfo.meta?.songId)) || ''
+  const kgSongId =
+    (musicInfo?.source === 'kg' && ((musicInfo.meta as any)?.hash || musicInfo.meta?.songId)) || ''
   const isKgLiked = useIsKgLiked(kgSongId)
 
-  const isLiked = musicInfo?.source === 'wy' ? isWyLiked : musicInfo?.source === 'tx' ? isTxLiked : musicInfo?.source === 'kg' ? isKgLiked : false
-  const showLikeBtn = musicInfo?.source === 'wy' || musicInfo?.source === 'tx' || musicInfo?.source === 'kg'
+  const isLiked =
+    musicInfo?.source === 'wy'
+      ? isWyLiked
+      : musicInfo?.source === 'tx'
+        ? isTxLiked
+        : musicInfo?.source === 'kg'
+          ? isKgLiked
+          : false
+  const showLikeBtn =
+    musicInfo?.source === 'wy' || musicInfo?.source === 'tx' || musicInfo?.source === 'kg'
 
   const songNameColor = theme.isDark ? theme['c-font'] : theme['c-primary']
   const secondaryColor = theme.isDark ? theme['c-font-label'] : theme['c-primary-alpha-200']
@@ -92,52 +129,76 @@ export default memo(() => {
   return (
     <View style={[styles.container, isSmallWindow && { marginTop: 8, marginBottom: 4 }]}>
       <View style={styles.songNameRow}>
-        <TouchableOpacity onPress={handleSongNamePress} activeOpacity={0.6} style={styles.songNameTouch}>
-          <Text
-            numberOfLines={1}
-            size={28}
-            bold
-            color={songNameColor}
-            style={styles.songName}
-          >
+        <TouchableOpacity
+          onPress={handleSongNamePress}
+          activeOpacity={0.6}
+          style={styles.songNameTouch}
+        >
+          <Text numberOfLines={1} size={28} bold color={songNameColor} style={styles.songName}>
             {songName}
           </Text>
         </TouchableOpacity>
         {showLikeBtn && (
           <TouchableOpacity onPress={handleLikePress} activeOpacity={0.6} style={styles.heartBtn}>
-            <Icon name={isLiked ? 'love-filled' : 'love'} color={isLiked ? '#ff4d4f' : songNameColor} size={28} />
+            <Icon
+              name={isLiked ? 'love-filled' : 'love'}
+              color={isLiked ? '#ff4d4f' : songNameColor}
+              size={28}
+            />
           </TouchableOpacity>
         )}
       </View>
 
-      <View style={styles.artistWrapper}>
+      <View style={styles.artistAlbumRow}>
         {artists.length > 0 ? (
-          <View style={styles.artistRow}>
-            {artists.map((artist, index) => (
-              <TouchableOpacity key={artist.id || index} onPress={() => handleArtistPress(artist)}>
-                <Text numberOfLines={1} size={16} color={secondaryColor}>
-                  {artist.name}
-                  {index < artists.length - 1 ? '、' : ''}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          artists.map((artist, index) => (
+            <TouchableOpacity
+              key={artist.id || index}
+              style={styles.artistButton}
+              onPress={() => handleArtistPress(artist)}
+            >
+              <Text style={styles.artistText} size={16} color={secondaryColor}>
+                {artist.name}
+                {index < artists.length - 1 ? '、' : ''}
+              </Text>
+            </TouchableOpacity>
+          ))
         ) : (
-          <TouchableOpacity onPress={() => handleShowArtistDetail(commonState.componentIds[commonState.componentIds.length - 1]?.id!, musicInfo)}>
-            <Text numberOfLines={1} size={16} color={secondaryColor}>
+          <TouchableOpacity
+            style={styles.artistButton}
+            onPress={() =>
+              handleShowArtistDetail(
+                commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+                musicInfo
+              )
+            }
+          >
+            <Text style={styles.artistText} size={16} color={secondaryColor}>
               {artistText}
             </Text>
           </TouchableOpacity>
         )}
+        {albumName ? (
+          <>
+            <Text style={styles.separator} size={16} color={secondaryColor}>
+              {' - '}
+            </Text>
+            <TouchableOpacity
+              style={styles.albumButton}
+              onPress={handleAlbumPress}
+              disabled={
+                musicInfo?.source !== 'wy' &&
+                musicInfo?.source !== 'tx' &&
+                musicInfo?.source !== 'kg'
+              }
+            >
+              <Text style={styles.albumText} size={16} color={secondaryColor}>
+                {albumName}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
       </View>
-
-      {albumName ? (
-        <TouchableOpacity onPress={handleAlbumPress} disabled={musicInfo?.source !== 'wy' && musicInfo?.source !== 'tx' && musicInfo?.source !== 'kg'}>
-          <Text numberOfLines={1} size={14} color={secondaryColor}>
-            {albumName}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
     </View>
   )
 })
@@ -163,12 +224,24 @@ const styles = createStyle({
   heartBtn: {
     paddingHorizontal: 5,
   },
-  artistWrapper: {
-    marginBottom: 4,
-  },
-  artistRow: {
+  artistAlbumRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     flexWrap: 'wrap',
+    alignItems: 'baseline',
+  },
+  artistButton: {
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  artistText: {
+    flexShrink: 1,
+  },
+  separator: {},
+  albumButton: {
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  albumText: {
+    flexShrink: 1,
   },
 })
