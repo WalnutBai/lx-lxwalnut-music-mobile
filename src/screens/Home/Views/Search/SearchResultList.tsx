@@ -34,13 +34,15 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
     const [loading, setLoading] = useState(false)
     const searchInfoRef = useRef({ text: '', page: 1, hasMore: true })
     const searchTypeRef = useRef(searchType)
+    const requestIdRef = useRef(0)
     const theme = useTheme()
     const isHorizontalMode = useHorizontalMode()
     const columnCount = isHorizontalMode ? 2 : 1
 
     useEffect(() => {
       searchTypeRef.current = searchType
-    }, [searchType])
+      requestIdRef.current++
+    }, [searchType, source])
 
     useEffect(() => {
       setList([])
@@ -51,6 +53,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
     const handleLoad = useCallback(
       (text: string, page: number, isRefresh = false) => {
         if (loading || (!isRefresh && !searchInfoRef.current.hasMore)) return
+        const requestId = ++requestIdRef.current
         setLoading(true)
 
         if (source !== 'wy' && source !== 'tx' && source !== 'kg') {
@@ -86,12 +89,13 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
 
         searchPromise
           .then((result) => {
-            if (searchTypeRef.current !== searchType) return
-            setList(isRefresh ? result.list : [...list, ...result.list])
+            if (requestId !== requestIdRef.current || searchTypeRef.current !== searchType) return
+            setList((currentList) => (isRefresh ? result.list : [...currentList, ...result.list]))
             searchInfoRef.current.page = page + 1
             searchInfoRef.current.hasMore = result.list.length > 0 && page < (result.allPage ?? 0)
           })
           .catch((error: unknown) => {
+            if (requestId !== requestIdRef.current || searchTypeRef.current !== searchType) return
             log.error('[SearchResultList] 搜索出错', {
               searchType,
               source,
@@ -100,9 +104,11 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
               error: error instanceof Error ? error.message : '搜索失败',
             })
           })
-          .finally(() => setLoading(false))
+          .finally(() => {
+            if (requestId === requestIdRef.current) setLoading(false)
+          })
       },
-      [loading, list, searchType, source]
+      [loading, searchType, source]
     )
 
     useImperativeHandle(

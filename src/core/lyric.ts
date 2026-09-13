@@ -6,6 +6,7 @@ import {
   toggleTranslation as lrcToggleTranslation,
   toggleRoma as lrcToggleRoma,
   init as lrcInit,
+  getLyricDisplayInfo,
 } from '@/plugins/lyric'
 import {
   playDesktopLyric,
@@ -38,6 +39,9 @@ const handleSetLyric = async (
   wordLyric?: string
 ) => {
   lrcSetLyric(lyric, translation, romalrc, wordLyric)
+  if (playerState.playMusicInfo.musicInfo?.source === 'wy' && romalrc) {
+    console.log('[网易歌词诊断] 播放器实际挂载罗马音', getLyricDisplayInfo())
+  }
   await setDesktopLyric(lyric, translation, romalrc, wordLyric)
 }
 

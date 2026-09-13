@@ -1,12 +1,11 @@
 import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { View, AppState, Animated, PanResponder } from 'react-native'
 
-import Header, { HEADER_HEIGHT } from './components/Header'
+import Header from './components/Header'
 import Player from './Player'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
 import Pic from './Pic'
 import Lyric from './Lyric'
-import SongInfo from './components/SongInfo'
 import MiniLyric from '../components/MiniLyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
@@ -15,7 +14,6 @@ import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
 import { playNext, playPrev } from '@/core/player/player'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
-import { scaleSizeW } from '@/utils/pixelRatio'
 
 const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
   const initedRef = useRef(false)
@@ -29,7 +27,7 @@ const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
   }
 }
 
-const VerticalNew = memo(({ componentId }: { componentId: string }) => {
+const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
   const [pageIndex, setPageIndex] = useState(0)
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)
@@ -39,11 +37,6 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
   const miniLyricAlign = useSettingValue('playDetail.style.miniLyricAlign')
   const isShowPlayerOnLyric = useSettingValue('playDetail.isShowPlayerOnLyric')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
-
-  const maxCoverHeight = useMemo(() => {
-    const availableHeight = winHeight - HEADER_HEIGHT
-    return Math.round(availableHeight * 0.38)
-  }, [winHeight])
 
   const slideOffset = useRef(new Animated.Value(0)).current
   const maxSlide = winHeight * 0.5
@@ -204,39 +197,23 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
       screenUnkeepAwake()
     }
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
-
-  const containerPaddingH = useMemo(() => scaleSizeW(10), [])
-
   return (
     <>
-      <Header isNewUI={true} pageIndex={pageIndex} />
+      <Header isNewUI={false} pageIndex={pageIndex} />
       <View style={styles.container} {...panResponder.panHandlers}>
         <PagerView onPageSelected={onPageSelected} style={styles.pagerView} ref={pagerViewRef}>
           <View collapsable={false} style={styles.pageContainer}>
-            <Animated.View
-              collapsable={false}
-              style={[styles.picPageContainerNew, slideStyle, { paddingTop: containerPaddingH }]}
-            >
-              <View style={styles.picContainer}>
-                <Pic componentId={componentId} maxCoverHeight={maxCoverHeight} />
-              </View>
-              <View
+            <Animated.View collapsable={false} style={[styles.picPageContainerOld, slideStyle]}>
+              <Pic componentId={componentId} />
+              <MiniLyric
+                onPress={handleSwitchToLyricPage}
                 style={[
-                  styles.infoContainer,
-                  { paddingHorizontal: containerPaddingH, marginTop: containerPaddingH },
+                  styles.miniLyricContainer,
+                  styles[
+                    `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
+                  ],
                 ]}
-              >
-                <SongInfo />
-                <MiniLyric
-                  onPress={handleSwitchToLyricPage}
-                  style={[
-                    styles.miniLyricContainerNew,
-                    styles[
-                      `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
-                    ],
-                  ]}
-                />
-              </View>
+              />
             </Animated.View>
           </View>
           <View collapsable={false}>
@@ -244,7 +221,7 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
           </View>
         </PagerView>
         {(pageIndex === 0 || (pageIndex === 1 && isShowPlayerOnLyric)) && (
-          <Player componentId={componentId} isNewUI={true} />
+          <Player componentId={componentId} isNewUI={false} />
         )}
       </View>
       <PlayerPlaylist ref={playlistRef} />
@@ -252,7 +229,7 @@ const VerticalNew = memo(({ componentId }: { componentId: string }) => {
   )
 })
 
-export default VerticalNew
+export default VerticalStyleOne
 
 const styles = createStyle({
   container: {
@@ -264,25 +241,18 @@ const styles = createStyle({
   },
   pageContainer: {
     flex: 1,
-    flexDirection: 'column',
     position: 'relative',
   },
-  picPageContainerNew: {
+  picPageContainerOld: {
     flex: 1,
-    flexDirection: 'column',
+    justifyContent: 'center',
     position: 'relative',
-    overflow: 'hidden',
   },
-  picContainer: {
-    alignItems: 'center',
-    flexShrink: 0,
-  },
-  infoContainer: {
-    flex: 0,
-    flexShrink: 0,
-  },
-  miniLyricContainerNew: {
-    paddingHorizontal: 10,
+  miniLyricContainer: {
+    position: 'absolute',
+    bottom: '6%',
+    left: 0,
+    right: 0,
   },
   miniLyricAlignLeft: {
     alignItems: 'flex-start',

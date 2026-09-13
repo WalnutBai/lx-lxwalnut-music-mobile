@@ -1,4 +1,5 @@
 import { SIDEBAR_NAV_IDS } from './constant'
+import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
 
 const defaultSetting: LX.AppSetting = {
   version: '2.0',
@@ -163,6 +164,7 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lrcFontSize': 200,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
+  'playDetail.profiles': createDefaultPlayDetailProfiles(),
 
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
@@ -269,7 +271,6 @@ const defaultSetting: LX.AppSetting = {
   'theme.dynamicBgGlobal': true,
   'theme.blur': 5,
   'theme.fontShadow': true,
-  'theme.sidebarFollowGlobal': true,
   'theme.isLandscapeStretch': false,
   'theme.customBgPicPath': '',
   'theme.picOpacity': 60,

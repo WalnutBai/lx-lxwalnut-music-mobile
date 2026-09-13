@@ -443,7 +443,9 @@ const getMusicPlayUrl = async (
     if (resolvedMusicInfo.source === 'qs' && /^https?:\/\//i.test(url)) {
       console.log('[汽水播放] HTTP直链跳过通用URL验证，交给播放器', { urlScheme: 'https' })
     }
-    return result
+    return resolvedMusicInfo.source === 'qs'
+      ? { ...result, requestedQuality: selectedQuality, actualQuality: playerState.playQuality }
+      : result
   }
 
   const requestedQuality = getPlayQuality(
@@ -548,12 +550,7 @@ export const setMusicUrl = (
           songId: musicInfo.id,
           actualDuration,
         })
-        return {
-          ...originalResult,
-          requestedQuality: playerState.playQuality,
-          actualQuality: playerState.playQuality,
-          qualityConfidence: undefined,
-        }
+        return originalResult
       }
 
       const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh, true, actualDuration)
@@ -567,12 +564,7 @@ export const setMusicUrl = (
         songId: musicInfo.id,
         actualDuration,
       })
-      return {
-        ...originalResult,
-        requestedQuality: playerState.playQuality,
-        actualQuality: playerState.playQuality,
-        qualityConfidence: undefined,
-      }
+      return originalResult
     }
 
     const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh)
@@ -687,6 +679,23 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
+      if (musicInfo.source === 'wy') {
+        console.log('[网易歌词诊断] 播放器收到最终歌词', {
+          songId: musicInfo.id,
+          source: musicInfo.source,
+          lyricLength: lyricInfo.lyric?.length ?? 0,
+          translationLength: lyricInfo.tlyric?.length ?? 0,
+          romanLength: lyricInfo.rlyric?.length ?? 0,
+          romanTimedLines:
+            lyricInfo.rlyric?.split(/\r\n|\n|\r/).filter((line) => /^\[[\d:.]+\]/.test(line)).length ?? 0,
+          rawRomanLength: lyricInfo.rawlrcInfo?.rlyric?.length ?? 0,
+          rawRomanTimedLines:
+            lyricInfo.rawlrcInfo?.rlyric
+              ?.split(/\r\n|\n|\r/)
+              .filter((line) => /^\[[\d:.]+\]/.test(line)).length ?? 0,
+          wordLyricLength: lyricInfo.lxlyric?.length ?? 0,
+        })
+      }
       setMusicInfo({
         lrc: lyricInfo.lyric,
         tlrc: lyricInfo.tlyric,
@@ -723,6 +732,24 @@ const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) =>
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
+      if (musicInfo.source === 'wy') {
+        console.log('[网易歌词诊断] 播放器收到最终歌词', {
+          songId: musicInfo.id,
+          source: musicInfo.source,
+          lyricLength: lyricInfo.lyric?.length ?? 0,
+          translationLength: lyricInfo.tlyric?.length ?? 0,
+          romanLength: lyricInfo.rlyric?.length ?? 0,
+          romanTimedLines:
+            lyricInfo.rlyric?.split(/\r\n|\n|\r/).filter((line) => /^\[[\d:.]+\]/.test(line)).length ?? 0,
+          rawRomanLength: lyricInfo.rawlrcInfo?.rlyric?.length ?? 0,
+          rawRomanTimedLines:
+            lyricInfo.rawlrcInfo?.rlyric
+              ?.split(/\r\n|\n|\r/)
+              .filter((line) => /^\[[\d:.]+\]/.test(line))
+              .length ?? 0,
+          wordLyricLength: lyricInfo.lxlyric?.length ?? 0,
+        })
+      }
       setMusicInfo({
         lrc: lyricInfo.lyric,
         tlrc: lyricInfo.tlyric,

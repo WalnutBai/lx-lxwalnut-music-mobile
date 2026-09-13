@@ -162,7 +162,7 @@ export default memo(() => {
   const playMusicInfo = usePlayMusicInfo()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
   const style = useSettingValue('playDetail.style.newUI')
-  const isNewUI = style === 'v2' || style === true
+  const isNewUI = style === 'v2' || style === 'v3' || style === true
   const theme = useTheme()
   const back = () => {
     const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id

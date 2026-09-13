@@ -34,6 +34,7 @@ const DEEP_KEYS = [
   'player.playQualityBySource',
   'player.relayBySource',
   'download.qualityBySource',
+  'playDetail.profiles',
 ]
 
 const mergeSetting = (
@@ -125,21 +126,10 @@ const mergeSetting = (
     updatedSettingKeys.push('common.showExitBtn')
     updatedSetting['common.showExitBtn'] = true
   }
-  const legacyMylistBackground = settingRecord['theme.mylistDynamicBg']
-  if (typeof legacyMylistBackground === 'boolean') {
-    const targetRecord = targetSetting as unknown as Record<string, unknown>
-    const targetGlobalBackground = targetRecord['theme.sidebarFollowGlobal']
-    const mergedGlobalBackground =
-      (typeof targetGlobalBackground === 'boolean'
-        ? targetGlobalBackground
-        : originSettingCopy['theme.sidebarFollowGlobal']) || legacyMylistBackground
-    if (originSettingCopy['theme.sidebarFollowGlobal'] !== mergedGlobalBackground) {
-      originSettingCopy['theme.sidebarFollowGlobal'] = mergedGlobalBackground
-      updatedSettingKeys.push('theme.sidebarFollowGlobal')
-      updatedSetting['theme.sidebarFollowGlobal'] = mergedGlobalBackground
-    }
-  }
   delete settingRecord['theme.mylistDynamicBg']
+  delete settingRecord['theme.sidebarDynamicBg']
+  delete settingRecord['theme.sidebarFollowCustomTheme']
+  delete settingRecord['theme.sidebarFollowGlobal']
 
   const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
   if (currentStatus) {

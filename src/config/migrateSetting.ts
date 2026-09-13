@@ -42,21 +42,10 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['theme.id'] = setting.themeId
   }
 
-  const hasLegacyBackgroundSetting =
-    typeof setting['theme.mylistDynamicBg'] === 'boolean' ||
-    typeof setting['theme.sidebarDynamicBg'] === 'boolean' ||
-    typeof setting['theme.sidebarFollowCustomTheme'] === 'boolean'
-  if (hasLegacyBackgroundSetting) {
-    setting['theme.sidebarFollowGlobal'] = Boolean(
-      setting['theme.sidebarFollowGlobal'] ||
-      setting['theme.mylistDynamicBg'] ||
-      setting['theme.sidebarDynamicBg'] ||
-      setting['theme.sidebarFollowCustomTheme']
-    )
-  }
   delete setting['theme.mylistDynamicBg']
   delete setting['theme.sidebarDynamicBg']
   delete setting['theme.sidebarFollowCustomTheme']
+  delete setting['theme.sidebarFollowGlobal']
   if (typeof setting['playDetail.style.newUI'] === 'boolean') {
     setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v2' : 'v1'
   }

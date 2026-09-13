@@ -1,10 +1,17 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
-import Popup, { type PopupType, type PopupProps } from '@/components/common/Popup'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { Animated, ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import type { ReactNode } from 'react'
+import Popup, { type PopupProps, type PopupType } from '@/components/common/Popup'
+import { SvgIcon } from '@/components/common/SvgIcon'
+import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import { useBgPic } from '@/store/common/hook'
+import { defaultHeaders } from '@/components/common/Image'
+import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
-import SettingVolume from './settings/SettingVolume'
 import SettingPlaybackRate from './settings/SettingPlaybackRate'
 import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
@@ -25,43 +32,225 @@ export interface SettingPopupType {
   show: () => void
 }
 
+type SettingGroupId = 'playback' | 'lyrics' | 'cover' | 'info'
+
+const SettingGroup = ({
+  title,
+  expanded,
+  onToggle,
+  children,
+}: {
+  title: string
+  expanded: boolean
+  onToggle: () => void
+  children: ReactNode
+}) => {
+  const theme = useTheme()
+  const rotate = useRef(new Animated.Value(expanded ? 0 : 1)).current
+
+  useEffect(() => {
+    Animated.spring(rotate, {
+      toValue: expanded ? 0 : 1,
+      useNativeDriver: true,
+      friction: 7,
+      tension: 40,
+    }).start()
+  }, [expanded, rotate])
+
+  const rotateInterpolate = rotate.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  })
+
+  return (
+    <View style={styles.group}>
+      <View style={[styles.card, { backgroundColor: theme['c-content-background'] }]}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          activeOpacity={0.7}
+          onPress={onToggle}
+          style={styles.groupHeader}
+        >
+          <View style={styles.headerText}>
+            <Text style={[styles.groupTitle, { color: theme['c-font'] }]}>{title}</Text>
+          </View>
+          <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
+            <SvgIcon name="collapse" size={18} color={theme['c-font-label']} />
+          </Animated.View>
+        </TouchableOpacity>
+        {expanded ? <View style={styles.groupContent}>{children}</View> : null}
+      </View>
+    </View>
+  )
+}
+
 export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...props }, ref) => {
   const [visible, setVisible] = useState(false)
+  const [expandedGroups, setExpandedGroups] = useState<Record<SettingGroupId, boolean>>({
+    playback: true,
+    lyrics: true,
+    cover: true,
+    info: true,
+  })
   const popupRef = useRef<PopupType>(null)
-  // console.log('render import export')
   const t = useI18n()
+  const theme = useTheme()
+  const dynamicPic = useBgPic()
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
+  const picOpacity = useSettingValue('theme.picOpacity')
+  const blur = useSettingValue('theme.blur')
+  const isLandscape = direction === 'horizontal'
+  const themeBg = isLandscape
+    ? theme['bg-image-landscape'] || theme['bg-image']
+    : theme['bg-image'] || theme['bg-image-landscape']
+  const isUserBackground = Boolean(pic) || theme.isCustom
+  const bgSource = pic
+    ? { uri: pic, headers: defaultHeaders }
+    : typeof themeBg === 'string' && themeBg
+      ? { uri: themeBg, headers: defaultHeaders }
+      : themeBg
+  const hasBg = Boolean(bgSource)
 
-  useImperativeHandle(ref, () => ({
-    show() {
-      if (visible) popupRef.current?.setVisible(true)
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => {
-          popupRef.current?.setVisible(true)
-        })
-      }
-    },
-  }))
+  const toggleGroup = useCallback((group: SettingGroupId) => {
+    setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
+  }, [])
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      show() {
+        if (visible) popupRef.current?.setVisible(true)
+        else {
+          setVisible(true)
+          requestAnimationFrame(() => {
+            popupRef.current?.setVisible(true)
+          })
+        }
+      },
+    }),
+    [visible]
+  )
 
   return visible ? (
     <Popup ref={popupRef} title={t('play_detail_setting_title')} {...props}>
-      <ScrollView>
-        <View onStartShouldSetResponder={() => true}>
-          <SettingLyricProgress />
-          <SettingVolume />
-          <SettingPlaybackRate />
-          <SettingLrcFontSize direction={direction} />
-          <SettingCoverSize />
-          <SettingCoverRadius />
-          <SettingMiniLyricFontSize />
-          <SettingLrcAlign />
-          <SettingMiniLyricAlign />
-          <SettingCoverSpin />
-          <SettingShowPlayerOnLyric />
-          <SettingShowSource />
-          <SettingShowQuality />
-        </View>
-      </ScrollView>
+      <View
+        style={[
+          styles.popupBody,
+          { backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] },
+        ]}
+      >
+        {hasBg && bgSource ? (
+          <ImageBackground
+            style={styles.background}
+            source={bgSource}
+            resizeMode="cover"
+            blurRadius={blur}
+          >
+            <View
+              style={[
+                styles.backgroundOverlay,
+                {
+                  backgroundColor: isUserBackground
+                    ? theme['c-content-background']
+                    : theme['c-main-background'],
+                  opacity: isUserBackground ? picOpacity / 100 : 1,
+                },
+              ]}
+            />
+          </ImageBackground>
+        ) : null}
+        <ScrollView contentContainerStyle={styles.contentContainer}>
+          <View onStartShouldSetResponder={() => true}>
+            <SettingGroup
+              title="播放控制"
+              expanded={expandedGroups.playback}
+              onToggle={() => toggleGroup('playback')}
+            >
+              <SettingLyricProgress />
+              <SettingPlaybackRate />
+            </SettingGroup>
+            <SettingGroup
+              title="歌词显示"
+              expanded={expandedGroups.lyrics}
+              onToggle={() => toggleGroup('lyrics')}
+            >
+              <SettingLrcFontSize direction={direction} />
+              <SettingMiniLyricFontSize />
+              <SettingLrcAlign />
+              <SettingMiniLyricAlign />
+              <SettingShowPlayerOnLyric />
+            </SettingGroup>
+            <SettingGroup
+              title="封面显示"
+              expanded={expandedGroups.cover}
+              onToggle={() => toggleGroup('cover')}
+            >
+              <SettingCoverSize />
+              <SettingCoverRadius />
+              <SettingCoverSpin />
+            </SettingGroup>
+            <SettingGroup
+              title="播放信息"
+              expanded={expandedGroups.info}
+              onToggle={() => toggleGroup('info')}
+            >
+              <SettingShowSource />
+              <SettingShowQuality />
+            </SettingGroup>
+          </View>
+        </ScrollView>
+      </View>
     </Popup>
   ) : null
+})
+
+const styles = StyleSheet.create({
+  group: {
+    marginHorizontal: scaleSizeW(12),
+    marginBottom: scaleSizeH(12),
+  },
+  card: {
+    borderRadius: scaleSizeH(12),
+    overflow: 'hidden',
+  },
+  groupHeader: {
+    minHeight: scaleSizeH(64),
+    paddingHorizontal: scaleSizeW(16),
+    paddingVertical: scaleSizeH(12),
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerText: {
+    flex: 1,
+    paddingRight: scaleSizeW(10),
+  },
+  groupTitle: {
+    fontSize: scaleSizeW(15),
+    fontWeight: '600',
+  },
+  groupContent: {
+    paddingHorizontal: scaleSizeW(16),
+    paddingBottom: scaleSizeH(14),
+  },
+  contentContainer: {
+    paddingTop: scaleSizeH(8),
+    paddingBottom: scaleSizeH(12),
+  },
+  popupBody: {
+    position: 'relative',
+    flexShrink: 1,
+  },
+  background: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    right: 0,
+  },
+  backgroundOverlay: {
+    flex: 1,
+  },
 })

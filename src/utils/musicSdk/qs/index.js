@@ -11,6 +11,7 @@ import musicUrl from './musicUrl'
 import lyric from './lyric'
 import songList from './songList'
 import { assertQishuiEnabled, isQishuiEnabled } from '@/core/qishui'
+import { resolveUserApiAdapter } from '@/core/userApi'
 export { getQsAudioDuration } from './util'
 
 const qs = {
@@ -24,7 +25,10 @@ const qs = {
    */
   getMusicUrl(songInfo, type) {
     assertQishuiEnabled('qs')
-    return musicUrl.getMusicUrl(songInfo, type)
+    const adapter = resolveUserApiAdapter('qs').adapter
+    return adapter?.getMusicUrl
+      ? adapter.getMusicUrl(songInfo, type)
+      : musicUrl.getMusicUrl(songInfo, type)
   },
 
   /**
@@ -33,7 +37,8 @@ const qs = {
    */
   getLyric(songInfo) {
     assertQishuiEnabled('qs')
-    return lyric.getLyric(songInfo)
+    const adapter = resolveUserApiAdapter('qs').adapter
+    return adapter?.getLyric ? adapter.getLyric(songInfo) : lyric.getLyric(songInfo)
   },
 
   /**
@@ -41,10 +46,13 @@ const qs = {
    */
   getPic(songInfo) {
     assertQishuiEnabled('qs')
-    return {
-      promise: Promise.resolve(songInfo.img || ''),
-      cancelHttp: () => {},
-    }
+    const adapter = resolveUserApiAdapter('qs').adapter
+    return adapter?.getPic
+      ? adapter.getPic(songInfo)
+      : {
+          promise: Promise.resolve(songInfo.img || ''),
+          cancelHttp: () => {},
+        }
   },
 
   /**

@@ -80,6 +80,22 @@ const lrcTools = {
     this.lrc!.setLyric(this.lyricText, extendedLyrics)
   },
 }
+
+export const getLyricDisplayInfo = () => {
+  const romaIndex = lrcTools.isShowTranslation && lrcTools.translationText ? 1 : 0
+  return {
+    mainLineCount: lrcTools.currentLines.length,
+    romanLineCount:
+      lrcTools.romaText
+        ?.split(/\r\n|\n|\r/)
+        .filter((line) => /^\[[\d:.]+\]/.test(line) && line.replace(/^\[[\d:.]+\]/, '').trim())
+        .length ?? 0,
+    displayedRomanLineCount: lrcTools.currentLines.filter(
+      (line) => !!line.extendedLyrics[romaIndex]
+    ).length,
+  }
+}
+
 export const isCurrentWordLyricForced = () => lrcTools.wordText.startsWith('[lx:force-word]')
 
 export const init = async () => {

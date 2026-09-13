@@ -51,9 +51,7 @@ export default () => {
       })
     })
     handleBoundChange(boundInfo.current.source, id)
-    requestAnimationFrame(() => {
-      drawer.current?.closeDrawer()
-    })
+    drawer.current?.closeDrawer()
   }
   const onPlay: BoardsListProps['onPlay'] = (id) => {
     boundInfo.current.id = id
@@ -64,9 +62,7 @@ export default () => {
     void handleCollect(id, name, boundInfo.current.source)
   }
   const onShowBound = () => {
-    requestAnimationFrame(() => {
-      drawer.current?.openDrawer()
-    })
+    drawer.current?.openDrawer()
   }
   const onSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     boundInfo.current.source = source
@@ -94,14 +90,7 @@ export default () => {
     )
   }
 
-  // const theme = useTheme()
-
   useEffect(() => {
-    const handleFixDrawer = (id: CommonState['navActiveId']) => {
-      if (id == 'nav_top') drawer.current?.fixWidth()
-    }
-    global.state_event.on('navActiveIdUpdated', handleFixDrawer)
-
     isUnmountedRef.current = false
     void getLeaderboardSetting().then(({ source, boardId }) => {
       boundInfo.current.source = source
@@ -115,7 +104,6 @@ export default () => {
     })
 
     return () => {
-      global.state_event.off('navActiveIdUpdated', handleFixDrawer)
       isUnmountedRef.current = true
     }
   }, [])

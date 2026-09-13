@@ -136,34 +136,56 @@ const parseTools = {
     const [m, s, ms] = arr
     return parseInt(m) * 3600000 + parseInt(s) * 1000 + parseInt(ms)
   },
-  fixTimeTag(lrc, targetlrc) {
-    let lrcLines = lrc.split('\n')
-    const targetlrcLines = targetlrc.split('\n')
-    const timeRxp = /^\[([\d:.]+)\]/
-    let temp = []
-    let newLrc = []
-    targetlrcLines.forEach((line) => {
-      const result = timeRxp.exec(line)
-      if (!result) return
-      const words = line.replace(timeRxp, '')
-      if (!words.trim()) return
-      const t1 = this.getIntv(result[1])
+  fixTimeTag(lrc, targetlrc, label = 'extended') {
+    const parseTimedLines = (text) =>
+      text
+        .split(/\r\n|\n|\r/)
+        .map((line) => {
+          const result = /^\[([\d:.]+)\]/.exec(line)
+          const text = result ? line.replace(/^\[[\d:.]+\]/, '').trim() : ''
+          return result && text ? { tag: result[0], time: this.getIntv(result[1]), text } : null
+        })
+        .filter(Boolean)
 
-      while (lrcLines.length) {
-        const lrcLine = lrcLines.shift()
-        const lrcLineResult = timeRxp.exec(lrcLine)
-        if (!lrcLineResult) continue
-        const t2 = this.getIntv(lrcLineResult[1])
-        if (Math.abs(t1 - t2) < 100) {
-          const lrc = line.replace(timeRxp, lrcLineResult[0]).trim()
-          if (!lrc) continue
-          newLrc.push(lrc)
-          break
+    const lrcLines = parseTimedLines(lrc)
+    const targetlrcLines = parseTimedLines(targetlrc)
+    const matchedDeltas = []
+    const newLrc = []
+    let sourceIndex = 0
+    const sameLineCount = lrcLines.length === targetlrcLines.length
+
+    for (let targetIndex = 0; targetIndex < targetlrcLines.length; targetIndex++) {
+      const targetLine = targetlrcLines[targetIndex]
+      let matchIndex = -1
+
+      if (sameLineCount) {
+        matchIndex = targetIndex
+      } else {
+        let closestDelta = Infinity
+        for (let index = sourceIndex; index < lrcLines.length; index++) {
+          const delta = Math.abs(lrcLines[index].time - targetLine.time)
+          if (delta < closestDelta) {
+            closestDelta = delta
+            matchIndex = index
+          }
+          if (lrcLines[index].time > targetLine.time && delta > closestDelta) break
         }
-        temp.push(lrcLine)
       }
-      lrcLines = [...temp, ...lrcLines]
-      temp = []
+
+      if (matchIndex < sourceIndex || !lrcLines[matchIndex]) continue
+      const sourceLine = lrcLines[matchIndex]
+      matchedDeltas.push(Math.abs(sourceLine.time - targetLine.time))
+      newLrc.push(`${sourceLine.tag}${targetLine.text}`)
+      sourceIndex = matchIndex + 1
+    }
+
+    console.log('[网易歌词诊断] 罗马音/翻译时间对齐', {
+      label,
+      sourceLines: lrcLines.length,
+      targetLines: targetlrcLines.length,
+      matchedLines: newLrc.length,
+      maxDeltaMs: matchedDeltas.length ? Math.max(...matchedDeltas) : null,
+      strategy: sameLineCount ? 'line-order' : 'nearest-monotonic',
     })
     return newLrc.join('\n')
   },
@@ -175,28 +197,35 @@ const parseTools = {
       lxlyric: '',
     }
     if (ylrc) {
-      let lines = this.parseHeaderInfo(ylrc)
+      const lines = this.parseHeaderInfo(ylrc)
       if (lines) {
         const result = this.parseLyric(lines)
         if (ytlrc) {
           const lines = this.parseHeaderInfo(ytlrc)
-          if (lines) {
-            // if (lines.length == result.lyricLines.length) {
-            info.tlyric = this.fixTimeTag(result.lyric, lines.join('\n'))
-            // } else info.tlyric = lines.join('\n')
-          }
+          if (lines) info.tlyric = this.fixTimeTag(result.lyric, lines.join('\n'), 'translation')
         }
-        if (yrlrc) {
-          const lines = this.parseHeaderInfo(yrlrc)
-          if (lines) {
-            // if (lines.length == result.lyricLines.length) {
-            info.rlyric = this.fixTimeTag(result.lyric, lines.join('\n'))
-            // } else info.rlyric = lines.join('\n')
+        if (yrlrc || rlrc) {
+          const parseTimedLines = (text) =>
+            (this.parseHeaderInfo(text) ?? []).filter((line) => {
+              return /^\[[\d:.]+\]/.test(line) && line.replace(/^\[[\d:.]+\]/, '').trim()
+            })
+          const yromaLines = parseTimedLines(yrlrc)
+          const romaLines = parseTimedLines(rlrc)
+          const romaSource = yromaLines.length >= romaLines.length ? yromaLines : romaLines
+          const alignmentSource = lrc || result.lyric
+          if (romaSource.length && alignmentSource) {
+            info.rlyric = this.fixTimeTag(alignmentSource, romaSource.join('\n'), 'roma')
           }
+          console.log('[网易歌词诊断] 罗马音来源选择', {
+            yromaLines: yromaLines.length,
+            romaLines: romaLines.length,
+            selected: romaSource === yromaLines ? 'yromalrc' : 'romalrc',
+            alignedLines: info.rlyric ? info.rlyric.split(/\r\n|\n|\r/).filter(Boolean).length : 0,
+          })
         }
 
         const timeRxp = /^\[[\d:.]+\]/
-        const headers = lines.filter((l) => timeRxp.test(l)).join('\n')
+        const headers = lines.filter((line) => timeRxp.test(line)).join('\n')
         info.lyric = `${headers}\n${result.lyric}`
         info.lxlyric = result.lxlyric
         return info
@@ -206,11 +235,17 @@ const parseTools = {
       const lines = this.parseHeaderInfo(lrc)
       if (lines) info.lyric = lines.join('\n')
     }
-    if (tlrc) {
+    if (tlrc && lrc) {
+      const lines = this.parseHeaderInfo(tlrc)
+      if (lines) info.tlyric = this.fixTimeTag(lrc, lines.join('\n'), 'translation')
+    } else if (tlrc) {
       const lines = this.parseHeaderInfo(tlrc)
       if (lines) info.tlyric = lines.join('\n')
     }
-    if (rlrc) {
+    if (rlrc && lrc) {
+      const lines = this.parseHeaderInfo(rlrc)
+      if (lines) info.rlyric = this.fixTimeTag(lrc, lines.join('\n'), 'roma')
+    } else if (rlrc) {
       const lines = this.parseHeaderInfo(rlrc)
       if (lines) info.rlyric = lines.join('\n')
     }
@@ -283,43 +318,80 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
 
   const promise = new Promise((resolve, reject) => {
     const attempt = (num) => {
-      requestObj.promise.then(({ body, statusCode }) => {
-        if (statusCode !== 200 || body.code !== 200) {
-          throw new Error('获取歌词响应码无效');
-        }
+      requestObj.promise
+        .then(({ body, statusCode }) => {
+          if (statusCode !== 200 || body.code !== 200) {
+            throw new Error('获取歌词响应码无效')
+          }
 
-        if (body?.lrc?.lyric) {
-          const fixTimeLabelLrc = fixTimeLabel(body.lrc.lyric, body.tlyric?.lyric, body.romalrc?.lyric);
-          const info = parseTools.parse(
-            body.yrc?.lyric,
-            body.ytlrc?.lyric,
-            body.yromalrc?.lyric,
-            fixTimeLabelLrc.lrc,
-            fixTimeLabelLrc.tlrc,
-            fixTimeLabelLrc.romalrc,
-          );
-          resolve(info);
-        } else {
-          resolve({ lyric: '', tlyric: '', rlyric: '', lxlyric: '' });
-        }
-      }).catch(error => {
-        if (num >= 2) {
-          console.error(`获取歌词失败 (已达最大重试次数): ${songmid}`, error);
-          reject(new Error('Get lyric failed'));
-        } else {
-          console.log(`获取歌词失败，将在200ms后进行第 ${num + 2} 次重试...`);
-          setTimeout(() => {
-            const nextRequest = eapiRequest('/api/song/lyric/v1', { id: songmid, cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0 });
-            requestObj.promise = nextRequest.promise;
-            requestObj.cancelHttp = nextRequest.cancelHttp;
-            attempt(num + 1);
-          }, 200);
-        }
-      });
-    };
+          if (body?.lrc?.lyric) {
+            const countTimedLines = (text) =>
+              typeof text === 'string'
+                ? text
+                    .split(/\r\n|\n|\r/)
+                    .filter(
+                      (line) =>
+                        /^\[[\d:.]+\]/.test(line) &&
+                        line.replace(/^\[[\d:.]+\]/, '').trim()
+                    ).length
+                : 0
+            console.log('[网易歌词诊断] 接口原始歌词', {
+              songId: String(songmid),
+              lrcLines: countTimedLines(body.lrc?.lyric),
+              yrcLines: countTimedLines(body.yrc?.lyric),
+              romaLines: countTimedLines(body.romalrc?.lyric),
+              yromaLines: countTimedLines(body.yromalrc?.lyric),
+              hasTranslation: !!body.tlyric?.lyric,
+            })
 
-    attempt(0);
-  });
+            const fixed = fixTimeLabel(body.lrc.lyric, body.tlyric?.lyric, body.romalrc?.lyric)
+            const info = parseTools.parse(
+              body.yrc?.lyric,
+              body.ytlrc?.lyric,
+              body.yromalrc?.lyric,
+              fixed.lrc,
+              fixed.tlrc,
+              fixed.romalrc
+            )
+            console.log('[网易歌词诊断] 解析结果', {
+              songId: String(songmid),
+              lyricLines: countTimedLines(info.lyric),
+              romanLines: countTimedLines(info.rlyric),
+              wordLyricLines: countTimedLines(info.lxlyric),
+            })
+            resolve(info)
+          } else {
+            resolve({ lyric: '', tlyric: '', rlyric: '', lxlyric: '' })
+          }
+        })
+        .catch((error) => {
+          if (num >= 2) {
+            console.error(`获取歌词失败 (已达最大重试次数): ${songmid}`, error)
+            reject(new Error('Get lyric failed'))
+          } else {
+            console.log(`获取歌词失败，将在200ms后进行第 ${num + 2} 次重试...`)
+            setTimeout(() => {
+              const nextRequest = eapiRequest('/api/song/lyric/v1', {
+                id: songmid,
+                cp: false,
+                tv: 0,
+                lv: 0,
+                rv: 0,
+                kv: 0,
+                yv: 0,
+                ytv: 0,
+                yrv: 0,
+              })
+              requestObj.promise = nextRequest.promise
+              requestObj.cancelHttp = nextRequest.cancelHttp
+              attempt(num + 1)
+            }, 200)
+          }
+        })
+    }
+
+    attempt(0)
+  })
 
   return {
     promise,

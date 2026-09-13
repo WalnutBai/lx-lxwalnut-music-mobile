@@ -67,65 +67,69 @@ const AnimatedIndicatorDot = ({ isActive }: { isActive: boolean }) => {
   )
 }
 
-const HeaderNew = memo(({ pageIndex }: { pageIndex?: number }) => {
-  const popupRef = useRef<SettingPopupType>(null)
-  const timerModalRef = useRef<TimeoutExitEditModalType>(null)
-  const statusBarHeight = useStatusbarHeight()
-  const theme = useTheme()
-  const timeInfo = useTimeInfo()
-  const { width: winWidth } = useWindowSize()
-  const playMusicInfo = usePlayMusicInfo()
-  const musicInfo = playMusicInfo.musicInfo
-  const back = () => {
-    const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id
-    if (compId) void pop(compId)
-  }
-  const showSetting = () => {
-    popupRef.current?.show()
-  }
-  const showTimer = () => {
-    timerModalRef.current?.show()
-  }
-  const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
-  const activeIndex = pageIndex ?? 0
+const HeaderNew = memo(
+  ({ pageIndex, pageCount = 2 }: { pageIndex?: number; pageCount?: 2 | 3 }) => {
+    const popupRef = useRef<SettingPopupType>(null)
+    const timerModalRef = useRef<TimeoutExitEditModalType>(null)
+    const statusBarHeight = useStatusbarHeight()
+    const theme = useTheme()
+    const timeInfo = useTimeInfo()
+    const { width: winWidth } = useWindowSize()
+    const playMusicInfo = usePlayMusicInfo()
+    const musicInfo = playMusicInfo.musicInfo
+    const back = () => {
+      const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+      if (compId) void pop(compId)
+    }
+    const showSetting = () => {
+      popupRef.current?.show()
+    }
+    const showTimer = () => {
+      timerModalRef.current?.show()
+    }
+    const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+    const activeIndex = pageIndex ?? 0
+    const isThreePage = pageCount === 3
 
-  const sideAreaWidth = winWidth * 0.2
-  const iconGap = scaleSizeW(12)
-  const dotGap = scaleSizeW(8)
-  const containerPadding = scaleSizeW(10)
+    const sideAreaWidth = winWidth * 0.2
+    const iconGap = scaleSizeW(12)
+    const dotGap = scaleSizeW(8)
+    const containerPadding = scaleSizeW(10)
 
-  return (
-    <View
-      style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}
-      nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}
-    >
-      <StatusBar />
-      <View style={[styles.containerNew, { paddingHorizontal: containerPadding }]}>
-        <View style={[styles.leftArea, { width: sideAreaWidth }]}>
-          <Icon name="chevron-left" color={iconColor} size={24} onPress={back} />
-        </View>
-        <View style={styles.centerArea}>
-          <View style={[styles.pageIndicator, { gap: dotGap }]}>
-            <AnimatedIndicatorDot isActive={activeIndex === 0} />
-            <AnimatedIndicatorDot isActive={activeIndex === 1} />
+    return (
+      <View
+        style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}
+        nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}
+      >
+        <StatusBar />
+        <View style={[styles.containerNew, { paddingHorizontal: containerPadding }]}>
+          <View style={[styles.leftArea, { width: sideAreaWidth }]}>
+            <Icon name="chevron-left" color={iconColor} size={24} onPress={back} />
+          </View>
+          <View style={styles.centerArea}>
+            <View style={[styles.pageIndicator, { gap: dotGap }]}>
+              <AnimatedIndicatorDot isActive={activeIndex === 0} />
+              <AnimatedIndicatorDot isActive={activeIndex === 1} />
+              {isThreePage ? <AnimatedIndicatorDot isActive={activeIndex === 2} /> : null}
+            </View>
+          </View>
+          <View style={[styles.rightArea, { width: sideAreaWidth, gap: iconGap }]}>
+            <PlaybackSourceQuality />
+            <Icon
+              name="music_time"
+              color={timeInfo.active ? theme['c-primary-font-active'] : iconColor}
+              size={ICON_SIZE}
+              onPress={showTimer}
+            />
+            <Icon name="slider" color={iconColor} size={ICON_SIZE} onPress={showSetting} />
           </View>
         </View>
-        <View style={[styles.rightArea, { width: sideAreaWidth, gap: iconGap }]}>
-          <PlaybackSourceQuality />
-          <Icon
-            name="music_time"
-            color={timeInfo.active ? theme['c-primary-font-active'] : iconColor}
-            size={ICON_SIZE}
-            onPress={showTimer}
-          />
-          <Icon name="slider" color={iconColor} size={ICON_SIZE} onPress={showSetting} />
-        </View>
+        <SettingPopup ref={popupRef} direction="vertical" />
+        <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
       </View>
-      <SettingPopup ref={popupRef} direction="vertical" />
-      <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
-    </View>
-  )
-})
+    )
+  }
+)
 
 export default HeaderNew
 

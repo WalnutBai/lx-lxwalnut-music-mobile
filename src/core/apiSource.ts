@@ -13,6 +13,7 @@ const SOURCE_NAMES: Record<string, string> = {
   tx: 'QQ',
   wy: '网易',
   mg: '咪咕',
+  qs: '汽水',
 }
 
 export const setApiSource = (apiId: string) => {

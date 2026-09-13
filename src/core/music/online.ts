@@ -271,15 +271,18 @@ export const getMusicUrl = async ({
     )
     if (identityError) throw new Error(identityError)
     const declaredQuality = result.qualityDeclared ? result.quality : undefined
-    if (
-      !isPreload &&
-      resultMusicInfo.source === 'qs' &&
-      result.qualityDeclared &&
-      QUALITY_RANK.includes(result.quality)
-    ) {
-      if (playerState.playQuality !== result.quality) {
-        console.log(`[汽水音质确认] ${playerState.playQuality} -> ${result.quality}`)
-        playerAction.setPlayQuality(result.quality)
+    if (!isPreload && resultMusicInfo.source === 'qs') {
+      const effectiveQuality =
+        result.qualityDeclared && QUALITY_RANK.includes(result.quality)
+          ? result.quality
+          : targetQuality
+      if (playerState.playQuality !== effectiveQuality) {
+        if (result.qualityDeclared) {
+          console.log(`[汽水音质确认] ${playerState.playQuality} -> ${effectiveQuality}`)
+        } else {
+          console.log(`[汽水音质回退] 未声明实际音质，按请求档位使用 ${effectiveQuality}`)
+        }
+        playerAction.setPlayQuality(effectiveQuality)
       }
     }
     console.log(

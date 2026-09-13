@@ -1,4 +1,4 @@
-import { View, TouchableOpacity, PanResponder } from 'react-native'
+import { View, TouchableOpacity } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import {
   useNavActiveId,
@@ -17,7 +17,7 @@ import { HEADER_HEIGHT } from '@/config/constant'
 import { type InitState as CommonState } from '@/store/common/state'
 import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import GlobalSearch from '@/components/GlobalSearch'
-import React, { useRef } from 'react'
+import React from 'react'
 import { requestSettingDetailBack } from '@/core/common'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
@@ -45,15 +45,6 @@ const LeftHeader = () => {
     if (isSettingDetail) requestSettingDetailBack()
     else global.app_event.changeMenuVisible(true)
   }
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gestureState) =>
-        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10,
-      onPanResponderRelease: (_, gestureState) => {
-        if (!isSettingDetail && gestureState.dx > 40) global.app_event.changeMenuVisible(true)
-      },
-    })
-  ).current
   return (
     <View
       style={{
@@ -61,7 +52,6 @@ const LeftHeader = () => {
         height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
         paddingTop: statusBarHeight,
       }}
-      {...panResponder.panHandlers}
     >
       <View style={styles.left}>
         <TouchableOpacity

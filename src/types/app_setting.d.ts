@@ -5,6 +5,25 @@ declare global {
   namespace LX {
     type AddMusicLocationType = 'top' | 'bottom'
     type DownloadFileNameFormat = '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
+    interface PlayDetailProfile {
+      playbackRate: number
+      lyricProgressEnabled: boolean
+      lrcFontSize: number
+      lyricAlign: 'center' | 'left' | 'right'
+      miniLyricFontSize: number
+      miniLyricAlign: 'center' | 'left' | 'right'
+      coverSize: number
+      coverRadius: number
+      coverSpin: boolean
+      showPlayerOnLyric: boolean
+      showSource: boolean
+      showQuality: boolean
+    }
+
+    type PlayDetailProfiles = Record<
+      'v1_portrait' | 'v1_landscape' | 'v2_portrait' | 'v2_landscape',
+      PlayDetailProfile
+    >
 
     interface AppSetting {
       version: string
@@ -258,11 +277,6 @@ declare global {
       'theme.fontShadow': boolean
 
       /**
-       * 主题和动态背景是否应用到导航、我的列表等全局区域
-       */
-      'theme.sidebarFollowGlobal': boolean
-
-      /**
        * 横屏界面拉伸（导航延伸到刘海区域）
        */
       'theme.isLandscapeStretch': boolean
@@ -458,9 +472,9 @@ declare global {
       'playDetail.isShowQuality': boolean
 
       /**
-       * 播放详情页样式：样式一为旧UI，样式二为新UI
+       * 播放详情页样式：样式一为旧UI，样式二和样式三为新UI
        */
-      'playDetail.style.newUI': 'v1' | 'v2' | boolean
+      'playDetail.style.newUI': 'v1' | 'v2' | 'v3' | boolean
       /**
        * 播放详情页-封面大小
        */
@@ -492,6 +506,8 @@ declare global {
        * 播放详情页-是否允许通过歌词调整播放进度
        */
       'playDetail.isShowLyricProgressSetting': boolean
+      /** 播放详情页四套独立配置：样式一/二 × 竖屏/横屏 */
+      'playDetail.profiles': PlayDetailProfiles
       /**
        * 播放详情页是否保持屏幕常亮
        */

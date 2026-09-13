@@ -68,11 +68,6 @@ export const buildTypes = (bitRates) => {
 const parseSearchResponse = (data) => {
   const groups = data?.result_groups
   const items = Array.isArray(groups) && groups.length > 0 ? groups[0]?.data || [] : []
-  console.log('[QS Search] parse', {
-    responseKeys: data && typeof data === 'object' ? Object.keys(data) : [],
-    groupCount: Array.isArray(groups) ? groups.length : 0,
-    itemCount: Array.isArray(items) ? items.length : 0,
-  })
   if (!Array.isArray(groups) || groups.length === 0) return []
   const list = []
   for (const item of items) {
@@ -158,14 +153,6 @@ export default {
       const hasMore = list.length >= WEB_PAGE_SIZE
       const allPage = hasMore ? page + 1 : page
       const total = (page - 1) * WEB_PAGE_SIZE + list.length
-      console.log('[QS Search] result', {
-        keyword: kw,
-        page,
-        listLength: list.length,
-        total,
-        allPage,
-        hasMore,
-      })
 
       this.total = total
       this.page = page

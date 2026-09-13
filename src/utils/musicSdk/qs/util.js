@@ -94,22 +94,8 @@ export const qsApiGet = (path, params = {}) => {
     ...params,
   })
   const url = `https://api.qishui.com${path}?${allParams}`
-  console.error('[QS Search] request', { path, params, url })
   const req = httpFetch(url, { method: 'get', headers: { 'User-Agent': WEB_UA } })
-  return req.promise.then(({ body, statusCode, headers }) => {
-    const bodyType = Array.isArray(body) ? 'array' : typeof body
-    const bodyText = typeof body === 'string' ? body : JSON.stringify(body ?? '')
-    const headerMap = headers || {}
-    console.error('[QS Search] response', {
-      path,
-      statusCode,
-      bodyType,
-      bodyLength: bodyText.length,
-      bodyKeys: body && typeof body === 'object' ? Object.keys(body) : [],
-      contentLength: headerMap['content-length'] || headerMap['Content-Length'] || '',
-      server: headerMap.server || '',
-      requestId: headerMap['x-tt-logid'] || '',
-    })
+  return req.promise.then(({ body, statusCode }) => {
     if (statusCode !== 200) throw new Error(`qs: request failed (${statusCode})`)
     if (!body || (typeof body === 'string' && body.trim() === '')) {
       throw new Error(`qs: search endpoint returned empty body (status=${statusCode})`)
@@ -128,7 +114,6 @@ export const qsAndroidSearch = (keyword, cursor, count) => {
     _rticket: String(Date.now()),
   })
   const url = `https://api.qishui.com/luna/search/track?${params}`
-  console.error('[QS Search] android request', { keyword, cursor, count, url })
   const req = httpFetch(url, {
     method: 'get',
     headers: {
@@ -136,17 +121,7 @@ export const qsAndroidSearch = (keyword, cursor, count) => {
       'Content-Type': 'application/json; charset=UTF-8',
     },
   })
-  return req.promise.then(({ body, statusCode, headers }) => {
-    const bodyText = typeof body === 'string' ? body : JSON.stringify(body ?? '')
-    const headerMap = headers || {}
-    console.error('[QS Search] android response', {
-      statusCode,
-      bodyType: Array.isArray(body) ? 'array' : typeof body,
-      bodyLength: bodyText.length,
-      bodyKeys: body && typeof body === 'object' ? Object.keys(body) : [],
-      contentLength: headerMap['content-length'] || headerMap['Content-Length'] || '',
-      requestId: headerMap['x-tt-logid'] || '',
-    })
+  return req.promise.then(({ body, statusCode }) => {
     if (statusCode !== 200) throw new Error(`qs: android search request failed (${statusCode})`)
     if (!body || (typeof body === 'string' && body.trim() === '')) {
       throw new Error(`qs: android search returned empty body (status=${statusCode})`)
@@ -158,17 +133,7 @@ export const qsAndroidSearch = (keyword, cursor, count) => {
 const getSeoTrackDetail = async (trackId) => {
   const params = new URLSearchParams({ track_id: String(trackId), device_platform: 'web' })
   const url = `https://beta-luna.douyin.com/luna/h5/seo_track?${params}`
-  console.error('[QS Detail] SEO request', { trackId: String(trackId), url })
-  const req = httpFetch(url, { method: 'get', headers: { 'User-Agent': WEB_UA } })
-  const { body, statusCode, headers } = await req.promise
-  const bodyText = typeof body === 'string' ? body : JSON.stringify(body ?? '')
-  console.error('[QS Detail] SEO response', {
-    trackId: String(trackId),
-    statusCode,
-    bodyLength: bodyText.length,
-    bodyKeys: body && typeof body === 'object' ? Object.keys(body) : [],
-    contentLength: headers?.['content-length'] || '',
-  })
+  const { body, statusCode } = await httpFetch(url, { method: 'get', headers: { 'User-Agent': WEB_UA } }).promise
   if (statusCode !== 200 || !body) throw new Error(`qs: SEO detail failed (${statusCode})`)
   return body
 }

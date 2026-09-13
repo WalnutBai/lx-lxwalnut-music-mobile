@@ -194,9 +194,23 @@ const HeaderOld = memo(({ pageIndex }: { pageIndex?: number }) => {
   )
 })
 
-export default memo(({ isNewUI, pageIndex }: { isNewUI: boolean; pageIndex?: number }) => {
-  return isNewUI ? <HeaderNew pageIndex={pageIndex} /> : <HeaderOld pageIndex={pageIndex} />
-})
+export default memo(
+  ({
+    isNewUI,
+    pageIndex,
+    pageCount,
+  }: {
+    isNewUI: boolean
+    pageIndex?: number
+    pageCount?: 2 | 3
+  }) => {
+    return isNewUI ? (
+      <HeaderNew pageIndex={pageIndex} pageCount={pageCount} />
+    ) : (
+      <HeaderOld pageIndex={pageIndex} />
+    )
+  }
+)
 
 const styles = StyleSheet.create({
   containerOld: {

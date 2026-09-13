@@ -23,6 +23,7 @@ export default forwardRef<ListType, ListProps>(({ onSearch, onOpenDetail }, ref)
   const [listType, setListType] = useState<SearchState['searchType']>('music')
   const [showBlankView, setShowListView] = useState(true)
   const [currentSource, setCurrentSource] = useState<MusicSource | SongListSource>('wy')
+  const [listKey, setListKey] = useState('')
   const listRef = useRef<MusicListType>(null)
   const blankViewRef = useRef<BlankViewType>(null)
 
@@ -34,6 +35,7 @@ export default forwardRef<ListType, ListProps>(({ onSearch, onOpenDetail }, ref)
         if (text) {
           setShowListView(false)
           setListType(type)
+          setListKey(`${type}:${source}:${text}`)
           requestAnimationFrame(() => {
             listRef.current?.loadList(text, source)
           })
@@ -51,16 +53,16 @@ export default forwardRef<ListType, ListProps>(({ onSearch, onOpenDetail }, ref)
   const renderList = () => {
     switch (listType) {
       case 'songlist':
-        return <SonglistList ref={listRef} onOpenDetail={onOpenDetail} />
+        return <SonglistList key={listKey} ref={listRef} onOpenDetail={onOpenDetail} />
       case 'singer':
-        return <SearchResultList ref={listRef} searchType="singer" source={currentSource} />
+        return <SearchResultList key={listKey} ref={listRef} searchType="singer" source={currentSource} />
       case 'album':
-        return <SearchResultList ref={listRef} searchType="album" source={currentSource} />
+        return <SearchResultList key={listKey} ref={listRef} searchType="album" source={currentSource} />
       case 'mv':
-        return <SearchResultList ref={listRef} searchType="mv" source={currentSource} />
+        return <SearchResultList key={listKey} ref={listRef} searchType="mv" source={currentSource} />
       case 'music':
       default:
-        return <MusicList ref={listRef} onOpenDetail={onOpenDetail} />
+        return <MusicList key={listKey} ref={listRef} onOpenDetail={onOpenDetail} />
     }
   }
 

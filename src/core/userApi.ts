@@ -52,7 +52,7 @@ const runtimes = new Map<string, Runtime>()
 const readyWaiters = new Map<string, ReadyWaiter[]>()
 const loadingIds = new Set<string>()
 
-const ONLINE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg']
+const ONLINE_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs']
 
 export const getConfiguredUserApiId = (source: LX.OnlineSource): string => {
   const setting = settingState.setting
@@ -274,12 +274,19 @@ export const overwriteUserApis = async (data: {
 
 export const log = {
   r_info(..._params: unknown[]) {},
-  r_warn(...params: unknown[]) { writeLog.warn('[UserAPI] ', ...params) },
-  r_error(...params: unknown[]) { writeLog.error('[UserAPI] ', ...params) },
+  r_warn(...params: unknown[]) {
+    writeLog.warn('[UserAPI] ', ...params)
+  },
+  r_error(...params: unknown[]) {
+    writeLog.error('[UserAPI] ', ...params)
+  },
   log(..._params: unknown[]) {},
   info(..._params: unknown[]) {},
   warn(...params: unknown[]) {
-    if (global.lx.isEnableLog && global.lx.isEnableAccountLog) writeLog.warn('[UserAPI] ', ...params)
+    if (global.lx.isEnableLog && global.lx.isEnableAccountLog)
+      writeLog.warn('[UserAPI] ', ...params)
   },
-  error(...params: unknown[]) { writeLog.error('[UserAPI] ', ...params) },
+  error(...params: unknown[]) {
+    writeLog.error('[UserAPI] ', ...params)
+  },
 }

@@ -6,7 +6,6 @@ import IsAutoTheme from './Theme/IsAutoTheme'
 import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
 import IsDynamicBgGlobal from './Theme/IsDynamicBgGlobal'
-import IsSidebarFollowGlobal from './Theme/IsSidebarFollowGlobal'
 import IsLandscapeStretch from './Theme/IsLandscapeStretch'
 import IsFontShadow from './Theme/IsFontShadow'
 import Blur from './Theme/Blur'
@@ -32,7 +31,6 @@ export default memo(() => {
         <IsDynamicBgGlobal />
         <IsFontShadow />
         <IsLandscapeStretch />
-        <IsSidebarFollowGlobal />
         <IsAutoTheme />
         <CustomBg />
         <PicOpacity />

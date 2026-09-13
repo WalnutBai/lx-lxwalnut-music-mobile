@@ -14,7 +14,7 @@ import AnimatedSlideUpPanel, {
 import { useI18n } from '@/lang'
 import { Dimensions, FlatList, View, TouchableOpacity, ImageBackground } from 'react-native'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { useSidebarFollowCustomTheme, useTheme } from '@/store/theme/hook'
 import playerState from '@/store/player/state'
 import { getListMusicSync } from '@/utils/listManage'
 import { usePlayInfo, usePlayerMusicInfo } from '@/store/player/hook'
@@ -70,6 +70,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const flatListRef = useRef<FlatList>(null)
   const t = useI18n()
   const theme = useTheme()
+  const applyGlobalBackground = useSidebarFollowCustomTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const panelHeight = Math.floor((windowHeight || Dimensions.get('window').height) * 0.72)
 
@@ -94,7 +95,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     [columnCount, isLandscape]
   )
 
-  // 背景图：与 PageContent / DrawerNav 同一套逻辑
+  // 背景图与导航栏使用同一开关：仅自定义主题且开关开启时显示。
   const dynamicPic = useBgPic()
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -106,13 +107,15 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const isUserBackground = Boolean(pic) || theme.isCustom
-  const bgSource = (() => {
-    if (pic) return { uri: pic, headers: defaultHeaders }
-    if (typeof themeBg === 'string' && themeBg) return { uri: themeBg, headers: defaultHeaders }
-    return themeBg
-  })()
-  const hasBg = !!bgSource
+  const bgSource = !applyGlobalBackground
+    ? undefined
+    : (() => {
+        if (pic) return { uri: pic, headers: defaultHeaders }
+        if (typeof themeBg === 'string' && themeBg) return { uri: themeBg, headers: defaultHeaders }
+        return themeBg
+      })()
+  const isUserBackground = applyGlobalBackground && (Boolean(pic) || theme.isCustom)
+  const hasBg = Boolean(bgSource)
 
   useImperativeHandle(ref, () => ({
     show() {

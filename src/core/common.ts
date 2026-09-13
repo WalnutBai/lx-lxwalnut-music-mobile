@@ -14,6 +14,7 @@ import { saveFontSize, saveViewPrevState } from '@/utils/data'
 import { showPactModal as handleShowPactModal } from '@/navigation'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 import { log } from '@/utils/log'
+import { withActivePlayDetailProfileUpdate } from '@/core/playDetailProfile'
 /**
  * 初始化设置
  */
@@ -28,8 +29,10 @@ export const initSetting = async () => {
  * @param setting 新设置
  */
 export const updateSetting = (setting: Partial<LX.AppSetting>) => {
-  settingActions.updateSetting(setting)
+  const profiles = settingState.setting['playDetail.profiles']
+  settingActions.updateSetting(withActivePlayDetailProfileUpdate(setting, profiles))
 }
+
 
 export const setLanguage = (locale: Parameters<typeof applyLanguage>[0]) => {
   updateSetting({ 'common.langId': locale })

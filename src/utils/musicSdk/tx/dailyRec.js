@@ -727,12 +727,18 @@ export default {
         songlist = reqData.songs
       }
 
-      if (!songlist.length && reqData?.song?.length) {
-        songlist = reqData.song.flatMap(item => item.song || [])
+      if (!songlist.length && reqData?.vecSongNew?.length) {
+        songlist = reqData.vecSongNew.flatMap((group) =>
+          (group.songs || group.song || []).map((item) => item.track || item)
+        )
       }
-      
+
+      if (!songlist.length && reqData?.song?.length) {
+        songlist = reqData.song.flatMap((item) => item.song || [])
+      }
+
       if (!songlist.length && reqData?.vecSong?.length) {
-        songlist = reqData.vecSong.map(item => item.track || item)
+        songlist = reqData.vecSong.map((item) => item.track || item)
       }
       
       if (songlist.length === 0) {

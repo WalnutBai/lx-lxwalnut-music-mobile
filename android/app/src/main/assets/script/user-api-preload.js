@@ -150,13 +150,14 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   const events = {
     request: null,
   }
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'git', 'local']
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'git', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     kg: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     tx: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     wy: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     mg: ['128k', '320k', 'flac', 'hires'],
+    qs: ['128k', '192k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus'],
     git: ['128k', '320k', 'flac'],
     local: [],
   }
@@ -166,6 +167,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     tx: ['musicUrl'],
     wy: ['musicUrl'],
     mg: ['musicUrl'],
+    qs: ['musicUrl'],
     git: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
@@ -231,19 +233,35 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
           let result
           switch (data.action) {
             case 'musicUrl':
-              if (
-                typeof response != 'string' ||
-                response.length > 2048 ||
-                !/^https?:/.test(response)
-              )
-                throw new Error('failed')
-              result = {
-                source: data.source,
-                action: data.action,
-                data: {
-                  type: data.info.type,
-                  url: response,
-                },
+              {
+                const musicUrl =
+                  typeof response == 'string'
+                    ? { url: response }
+                    : response && typeof response == 'object'
+                      ? response
+                      : null
+                if (
+                  !musicUrl ||
+                  typeof musicUrl.url != 'string' ||
+                  musicUrl.url.length > 2048 ||
+                  !/^https?:/.test(musicUrl.url)
+                )
+                  throw new Error('failed')
+                const quality =
+                  typeof musicUrl.quality == 'string'
+                    ? musicUrl.quality
+                    : typeof musicUrl.type == 'string'
+                      ? musicUrl.type
+                      : null
+                result = {
+                  source: data.source,
+                  action: data.action,
+                  data: {
+                    type: data.info.type,
+                    url: musicUrl.url,
+                    ...(quality ? { extra: { quality } } : {}),
+                  },
+                }
               }
               break
             case 'lyric':

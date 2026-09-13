@@ -94,7 +94,7 @@ const setList = (datas: SearchResult, page: number, text: string): LX.Music.Musi
   listInfo.maxPage = datas.allPage
   listInfo.page = page
   listInfo.limit = datas.limit
-  listInfo.list = page > 1 ? [...listInfo.list, ...list] : list
+  listInfo.list = deduplicationList(page > 1 ? [...listInfo.list, ...list] : list)
   state.source = datas.source
 
   return listInfo.list
