@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { Dimensions, View } from 'react-native'
 import { useHorizontalMode } from '@/utils/hooks'
-import { Dimensions } from 'react-native'
-import { windowSizeTools } from '@/utils/windowSizeTools'
 import PageContent from '@/components/PageContent'
-import { setComponentId, setNavActiveId, exitApp } from '@/core/common'
+import PlayerBar from '@/components/player/PlayerBar'
+import { setComponentId, setNavActiveId, exitApp, requestSettingDetailBack } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import Horizontal from './Horizontal'
 import Vertical from './Vertical'
@@ -17,7 +17,6 @@ import commonState from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
-import { setSettingDetailTitle, requestSettingDetailBack } from '@/core/common'
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from '@/components/WebLoginManager.tsx'
 import WyPhoneLoginManager from '@/components/WyPhoneLoginManager.tsx'
@@ -31,6 +30,7 @@ import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
 import DownloadBall from '@/components/DownloadBall'
 import ContextSearchManager from '@/components/ContextSearchManager'
 import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
+
 interface Props {
   componentId: string
 }
@@ -40,6 +40,7 @@ export default ({ componentId }: Props) => {
   const t = useI18n()
   const lastBackPressed = useRef(0)
   const previousHorizontalModeRef = useRef(isHorizontalMode)
+
   useEffect(() => {
     const handleDimensionsChange = ({
       window,
@@ -71,6 +72,7 @@ export default ({ componentId }: Props) => {
       })
     }
   }, [])
+
   useEffect(() => {
     if (previousHorizontalModeRef.current === isHorizontalMode) return
     console.log('[OrientationTrace] Home布局状态改变', {
@@ -82,6 +84,7 @@ export default ({ componentId }: Props) => {
     })
     previousHorizontalModeRef.current = isHorizontalMode
   }, [isHorizontalMode])
+
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
 
@@ -99,6 +102,7 @@ export default ({ componentId }: Props) => {
       global.app_event.off('triggerSearch', handleGlobalSearch)
     }
   }, [componentId])
+
   useBackHandler(
     useCallback(() => {
       if (commonState.componentIds.length > 1) return false
@@ -140,11 +144,14 @@ export default ({ componentId }: Props) => {
   return (
     <>
       <PageContent>
-        {isHorizontalMode ? (
-          <Horizontal componentId={componentId} />
-        ) : (
-          <Vertical componentId={componentId} />
-        )}
+        <View style={styles.root}>
+          {isHorizontalMode ? (
+            <Horizontal componentId={componentId} />
+          ) : (
+            <Vertical componentId={componentId} />
+          )}
+          <PlayerBar componentId={componentId} isHome />
+        </View>
       </PageContent>
       <ArtistSelectorManager />
       <WyLoginChoiceManager />
@@ -161,4 +168,11 @@ export default ({ componentId }: Props) => {
       <ContextSearchManager />
     </>
   )
+}
+
+const styles = {
+  root: {
+    flex: 1,
+    position: 'relative' as const,
+  },
 }

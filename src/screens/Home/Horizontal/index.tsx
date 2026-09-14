@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { View } from 'react-native'
 import Aside from './Aside'
-import PlayerBar from '@/components/player/PlayerBar'
 import StatusBar from '@/components/common/StatusBar'
 import Header from './Header'
 import commonState from '@/store/common/state'
@@ -40,7 +39,6 @@ export default ({ componentId }: { componentId: string }) => {
         <View style={styles.content}>
           <Header />
           <Main />
-          <PlayerBar componentId={componentId} isHome />
         </View>
       </View>
     </>

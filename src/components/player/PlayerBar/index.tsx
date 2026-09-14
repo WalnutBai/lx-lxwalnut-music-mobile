@@ -141,10 +141,10 @@ export default memo(
       )
 
       return (
-        <View style={styles.wrapper}>
+        <View pointerEvents="box-none" style={styles.floatingPlayerHost}>
           <View
             style={[
-              isOldPlayerStyle ? styles.oldContainer : styles.container,
+              isOldPlayerStyle ? styles.oldCapsule : styles.capsule,
               {
                 backgroundColor: `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
                 borderRadius: bottomPlayerBgRadius ?? 16,
@@ -188,17 +188,22 @@ export default memo(
 )
 
 const styles = createStyle({
-  wrapper: {
+  floatingPlayerHost: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     paddingHorizontal: 10,
     paddingBottom: 12,
     paddingTop: 4,
+    zIndex: 50,
+    elevation: 50,
   },
-  container: {
+  capsule: {
     width: '100%',
     paddingVertical: 10,
     paddingLeft: 12,
     paddingRight: 12,
-    // 圆角由 theme.bottomPlayerBgRadius 设置项以内联样式注入，此处不再硬编码四角
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.35)',
@@ -220,9 +225,6 @@ const styles = createStyle({
     flexShrink: 1,
     paddingLeft: 5,
     height: '100%',
-    // justifyContent: 'space-evenly',
-    // height: 48,
-    // backgroundColor: 'rgba(0, 0, 0, .1)',
   },
   right: {
     flexDirection: 'row',
@@ -238,17 +240,11 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  // row: {
-  //   flexDirection: 'row',
-  //   flexGrow: 0,
-  //   flexShrink: 0,
-  // },
-  oldContainer: {
+  oldCapsule: {
     width: '100%',
     paddingVertical: 10,
     paddingLeft: 12,
     paddingRight: 12,
-    // 圆角由 theme.bottomPlayerBgRadius 设置项以内联样式注入，此处不再硬编码四角
     flexDirection: 'column',
     alignItems: 'stretch',
     backgroundColor: 'rgba(255, 255, 255, 0.35)',

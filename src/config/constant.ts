@@ -1,3 +1,4 @@
+export const PLAYER_BAR_SAFE_HEIGHT = 96
 export const HEADER_HEIGHT = 42
 export const LIST_ITEM_HEIGHT = 70
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'

@@ -6,11 +6,12 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
+import { useSettingValue } from '@/store/setting/hook'
 import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
-import { useSettingValue } from '@/store/setting/hook'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 
 // 每个 OnlineList 实例分配稳定唯一 id，用于诊断追踪
 let onlineListInstanceCounter = 0
@@ -311,6 +312,7 @@ const List = forwardRef<ListType, ListProps>(
           onEndReached={handleLoadMore}
           progressViewOffset={progressViewOffset}
           ListHeaderComponent={ListHeaderComponent}
+          contentContainerStyle={styles.listContentContainer}
           refreshControl={refreshControl}
           ListFooterComponent={footerComponent}
         />
@@ -345,6 +347,9 @@ const styles = createStyle({
   listContent: {
     flexGrow: 1,
     flexShrink: 1,
+  },
+  listContentContainer: {
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   footer: {
     textAlign: 'center',
