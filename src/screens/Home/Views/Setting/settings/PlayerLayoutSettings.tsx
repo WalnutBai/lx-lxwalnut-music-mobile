@@ -12,7 +12,7 @@ import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import Text from '@/components/common/Text'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
 
-type PlayDetailStyle = 'v1' | 'v2' | 'v3'
+type PlayDetailStyle = 'v1' | 'v2'
 
 const STYLE_OPTIONS = [
   {
@@ -24,11 +24,6 @@ const STYLE_OPTIONS = [
     value: 'v2',
     labelKey: 'play_detail_setting_style_v2',
     descKey: 'play_detail_setting_style_v2_desc',
-  },
-  {
-    value: 'v3',
-    labelKey: 'play_detail_setting_style_v3',
-    descKey: 'play_detail_setting_style_v3_desc',
   },
 ] satisfies ReadonlyArray<{
   value: PlayDetailStyle
@@ -45,7 +40,7 @@ export default memo(() => {
   const isCoverSpin = useSettingValue('playDetail.isCoverSpin')
   const isCoverCircular = useSettingValue('player.isCoverCircular')
   const currentStyle: PlayDetailStyle =
-    style === true ? 'v2' : style === false ? 'v1' : style === 'v1' || style === 'v3' ? style : 'v2'
+    style === true || style === 'v3' ? 'v2' : style === false ? 'v1' : style === 'v1' ? 'v1' : 'v2'
 
   return (
     <Section title={t('setting_player_layout')} sectionId="setting_player_layout">

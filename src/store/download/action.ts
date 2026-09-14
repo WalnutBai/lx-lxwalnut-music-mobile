@@ -58,7 +58,15 @@ export default {
     const taskIndex = state.tasks.findIndex((t) => t.id === id)
     if (taskIndex > -1) {
       Object.assign(state.tasks[taskIndex], updatedFields)
-      global.app_event.download_list_changed()
+      // ⚠️ 只有 progress 变化时**不刷新整表**：
+      // 下载进度每跳一次都会调到这里（多条并发任务时每秒十余次），而 useDownloadTasks 会因此
+      // 重建整个 data 数组 → VirtualizedList 的 componentDidUpdate 每次都重算渲染窗口，
+      // 滚动中窗口一旦被算成空/算到错误区间就会整列空白。
+      // 进度由 ListItem 自己订阅的 download_progress_update 更新，父级无需重渲染；
+      // status / metadataStatus / quality / localFilePath 等变化仍需刷新（Header 按钮与行样式依赖）。
+      if (Object.keys(updatedFields).some((key) => key !== 'progress')) {
+        global.app_event.download_list_changed()
+      }
       if (updatedFields.progress) {
         global.app_event.download_progress_update({ id, progress: updatedFields.progress })
       }

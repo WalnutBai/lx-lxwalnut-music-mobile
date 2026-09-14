@@ -18,7 +18,7 @@ import { log } from '@/utils/log'
 import { state as userApiState } from '@/store/userApi'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
-import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi } from '@/core/userApi'
+import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi, waitUserApiSourceReady } from '@/core/userApi'
 
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
@@ -745,6 +745,13 @@ export const handleGetOnlineMusicUrl = async ({
 }> => {
   if (!(await global.lx.apiInitPromise[0])) {
     throw new Error('source init failed')
+  }
+
+  // 冷启动就绪门控：用户插件适配器（global.lx.apis[source]）在插件 init 事件后才注册。
+  // 1d5b327 起 setApiSource 改为发起即返回（waitReady=false），首播若早于 init 就会拿到未就绪的链路而失败、
+  // 进而被失败策略误切平台。此处等待适配器真正就绪（默认 8s 超时后交失败策略），还原 8/19 前的行为。
+  if (!(await waitUserApiSourceReady(musicInfo.source))) {
+    throw new Error('user api source not ready')
   }
 
   if (!musicInfo.meta) {

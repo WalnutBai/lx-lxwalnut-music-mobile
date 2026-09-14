@@ -3,7 +3,8 @@ import musicSdk from '@/utils/musicSdk'
 // import apiSourceInfo from '@renderer/utils/musicSdk/api-source-info'
 import { updateSetting } from './common'
 import settingState from '@/store/setting/state'
-import { refreshUserApiRoutes, setUserApi } from './userApi'
+import { refreshUserApiRoutes, setUserApi, destroyUserApi } from './userApi'
+import { supportsMultiUserApi } from '@/utils/nativeModules/userApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { toast } from '@/utils/tools'
 
@@ -16,6 +17,17 @@ const SOURCE_NAMES: Record<string, string> = {
   qs: '汽水',
 }
 
+// 切换默认音源时，释放「不再需要」的旧用户插件实例：
+// - 老原生模块（不支持多脚本）：必须只保留一个脚本，否则事件按「最后加载的插件」归属 → 串台，一律销毁旧的；
+// - 支持多脚本：若旧插件仍被某平台单独固定，则保留；否则销毁，避免 runtimes/脚本只增不减（内存累积）。
+const releaseUnusedPreviousPlugin = (nextApiId: string) => {
+  const previousApiId = settingState.setting['common.apiSource']
+  if (previousApiId === nextApiId || !/^user_api/.test(previousApiId)) return
+  const pinnedIds = new Set(Object.values(settingState.setting['common.apiSourceBySource'] ?? {}))
+  if (supportsMultiUserApi && pinnedIds.has(previousApiId)) return
+  destroyUserApi(previousApiId)
+}
+
 export const setApiSource = (apiId: string) => {
   if (global.lx.apiInitPromise[1]) {
     global.lx.apiInitPromise[0] = new Promise((resolve) => {
@@ -26,6 +38,7 @@ export const setApiSource = (apiId: string) => {
       }
     })
   }
+  releaseUnusedPreviousPlugin(apiId)
   if (/^user_api/.test(apiId)) {
     // 启动/切换音源路径不等插件就绪（waitReady=false）：就绪由 init 事件驱动，失败只在 handleStateChange 提示。
     // 若在此等待，插件 init 失败或超时会让下面的 catch 把用户的音源设置改写回内置源。

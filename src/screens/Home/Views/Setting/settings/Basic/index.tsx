@@ -22,6 +22,10 @@ export default memo(() => {
     <>
       <Section title={t('setting_basic')} sectionId="setting_basic">
         <IsStartupAutoPlay />
+        {/* 2026-09-14 修复："启动后打开播放详情页"开关被漏渲染——组件与开关逻辑一直都在，
+            Home 也仍会读 player.startupPushPlayDetailScreen 决定是否 push 播放详情页，
+            唯独这里少了这一行，导致该设置项从设置页消失。 */}
+        <IsStartupPushPlayDetailScreen />
         <IsUseSystemFileSelector />
         <IsAlwaysKeepStatusbarHeight />
         <IsHomePageScroll />

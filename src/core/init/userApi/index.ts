@@ -3,6 +3,7 @@ import {
   type InitParams,
   onScriptAction,
   sendAction,
+  supportsMultiUserApi,
   type ResponseParams,
   type UpdateInfoParams,
   type RequestParams,
@@ -216,6 +217,11 @@ export default async (setting: LX.AppSetting) => {
           btnText: global.i18n.t('ok'),
         })
       }
+      if (apiId !== settingState.setting['common.apiSource']) {
+        // 平台单独固定的插件：界面状态只反映默认插件，失败会被静默回退到默认插件（resolveUserApiAdapter），
+        // 这里补一条日志，便于排查「某平台为什么没用我固定的插件」。
+        log.warn(`平台固定插件 ${info?.name || apiId} 初始化失败：${errorMessage || '未知错误'}`)
+      }
       return
     }
 
@@ -257,8 +263,18 @@ export default async (setting: LX.AppSetting) => {
   setUserApiList(list)
   const configuredApiIds = new Set<string>([setting['common.apiSource']])
   if (setting['common.apiSourceMode'] === 'platform') {
-    for (const apiId of Object.values(setting['common.apiSourceBySource'])) {
-      if (apiId) configuredApiIds.add(apiId)
+    if (supportsMultiUserApi) {
+      for (const apiId of Object.values(setting['common.apiSourceBySource'])) {
+        if (apiId) configuredApiIds.add(apiId)
+      }
+    } else {
+      // 多插件并存依赖原生支持多脚本（destroyScript）。老原生模块只有一个脚本槽位，
+      // 事件不带 apiId 时会按「最后加载的插件」归属 → 多插件必然串台（A 的请求算到 B 头上）。
+      // 此时降级为单插件模式：只加载默认插件；平台固定项由 resolveUserApiAdapter 自动回退到默认插件，
+      // 功能不受影响，只是「平台单独固定插件」这项能力被忽略。
+      log.warn(
+        '[UserAPI] 原生模块不支持多插件（无 destroyScript），已忽略平台单独固定插件，降级为单插件模式'
+      )
     }
   }
   const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))

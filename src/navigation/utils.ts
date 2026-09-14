@@ -41,7 +41,7 @@ export const showPactModal = () => {
         },
         navigationBar: {
           // visible: false,
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
         // animations: {
 
@@ -89,7 +89,7 @@ export const showVersionModal = (): Promise<boolean> => {
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
       },
     },
@@ -122,7 +122,7 @@ export const showSyncModeModal = () => {
         },
         navigationBar: {
           // visible: false,
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
         // animations: {
 
@@ -180,7 +180,7 @@ export const showAnnouncementModal = (): Promise<boolean> => {
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
       },
     },
@@ -218,7 +218,7 @@ export const showXiaoaiDeviceModal = (
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
       },
     },
@@ -250,7 +250,7 @@ export const showXiaoaiHelpModal = (): Promise<boolean> => {
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
       },
     },
@@ -282,7 +282,7 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: 'transparent',
         },
       },
     },
@@ -331,7 +331,7 @@ export const showColorPickerModal = (
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            backgroundColor: '#ffffff',
+            backgroundColor: 'transparent',
           },
         },
       },

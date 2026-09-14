@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef, useState, useCallback, useEffect } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { Platform, ScrollView, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useNavActiveId, useStatusbarHeight, useBgPic } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -16,7 +16,7 @@ import {
 } from '@/core/common'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
-import { Animated as AnimatedType, Easing } from 'react-native'
+import { startMusicRecognition } from '@/core/musicRecognition'
 import { useMyList } from '@/store/list/hook'
 import { Navigation } from 'react-native-navigation'
 import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
@@ -25,7 +25,6 @@ import { setActiveList } from '@/core/list'
 import { navigations } from '@/navigation'
 import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
-import { startMusicRecognition } from '@/core/musicRecognition'
 import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 
@@ -35,7 +34,6 @@ interface MyListItemProps {
 }
 
 const MyListItem = memo(({ item, onPress }: MyListItemProps) => {
-  const theme = useTheme()
   const fontColor = useSidebarFontColor()
 
   return (
@@ -49,22 +47,12 @@ const MyListItem = memo(({ item, onPress }: MyListItemProps) => {
 
 const CollapsibleMyListItem = () => {
   const t = useI18n()
-  const theme = useTheme()
   const fontColor = useSidebarFontColor()
   const allList = useMyList()
   const [isExpanded, setExpanded] = useState(false)
-  const animation = useRef(new AnimatedType.Value(0)).current
-  const contentHeight = useRef(0)
 
   const toggleCollapse = () => {
-    const toValue = isExpanded ? 0 : 1
-    AnimatedType.timing(animation, {
-      toValue,
-      duration: 300,
-      easing: Easing.inOut(Easing.ease),
-      useNativeDriver: false,
-    }).start()
-    setExpanded(!isExpanded)
+    setExpanded((expanded) => !expanded)
   }
 
   const handleSelect = useCallback((listId: string) => {
@@ -72,16 +60,6 @@ const CollapsibleMyListItem = () => {
     setActiveList(listId)
     global.app_event.changeMenuVisible(false)
   }, [])
-
-  const animatedHeight = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, contentHeight.current],
-  })
-
-  const animatedOpacity = animation.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0, 0, 1],
-  })
 
   return (
     <View>
@@ -93,24 +71,17 @@ const CollapsibleMyListItem = () => {
           {t('nav_love')}
         </Text>
       </TouchableOpacity>
-
-      <AnimatedType.View
-        style={{ height: animatedHeight, opacity: animatedOpacity, overflow: 'hidden' }}
-      >
-        <View
-          onLayout={(event) => {
-            contentHeight.current = event.nativeEvent.layout.height
-          }}
-          style={{ position: 'absolute', width: '100%' }}
-        >
+      {isExpanded ? (
+        <View>
           {allList.map((list) => (
             <MyListItem key={list.id} item={list} onPress={() => handleSelect(list.id)} />
           ))}
         </View>
-      </AnimatedType.View>
+      ) : null}
     </View>
   )
 }
+
 
 const renderIcon = (icon: string, size: number, color: string) => {
   if (icon.startsWith('svg:')) {
@@ -432,7 +403,7 @@ export default memo(() => {
         <View style={styles.list}>
           {filteredNavMenus.map((menu) => {
             if (menu.id === 'nav_love') {
-              return isShowMyListSubMenu ? (
+              return isShowMyListSubMenu && uiLayout === 'v1' ? (
                 <CollapsibleMyListItem key={menu.id} />
               ) : (
                 <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />

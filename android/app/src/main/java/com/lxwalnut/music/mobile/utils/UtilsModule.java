@@ -75,10 +75,33 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       Window window = activity.getWindow();
       View decorView = window.getDecorView();
       WindowCompat.setDecorFitsSystemWindows(window, false);
+      boolean immersive = navigationBarHidden || statusBarHidden;
+      int windowBackground = immersive ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT;
+      decorView.setBackgroundColor(windowBackground);
+      View contentView = window.findViewById(android.R.id.content);
+      if (contentView != null) contentView.setBackgroundColor(windowBackground);
+      if (immersive) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+      } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+      }
+      window.setNavigationBarColor(
+        navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT
+      );
+      int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+      if (navigationBarHidden || statusBarHidden) {
+        layoutFlags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+      }
+      if (navigationBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+      if (statusBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+      decorView.setSystemUiVisibility(layoutFlags);
       WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
       controller.setSystemBarsBehavior(
         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
       );
+      controller.setAppearanceLightNavigationBars(false);
       if (navigationBarHidden) controller.hide(WindowInsetsCompat.Type.navigationBars());
       else controller.show(WindowInsetsCompat.Type.navigationBars());
       if (statusBarHidden) controller.hide(WindowInsetsCompat.Type.statusBars());

@@ -7,6 +7,7 @@ import { handleSearchAction } from './searchAction'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { setNavActiveId } from '@/core/common'
 import { setPendingAction } from '@/core/pendingAction'
+import settingState from '@/store/setting/state'
 import { extname, stat } from '@/utils/fs'
 import { handleFileMusicAction, handleFileJSAction, handleFileLXMCAction } from './fileAction'
 
@@ -70,8 +71,20 @@ const handleLinkAction = async (link: string) => {
         setTimeout(() => global.app_event.searchDeepLink(params.keyword || '', '', params.type || ''), 100)
       } else if (action === 'songlist' || params.target === 'songlist') {
         setPendingAction({ type: 'songlistImport' })
-        setNavActiveId('nav_songList')
-        setTimeout(() => global.app_event.openSonglistImport(), 100)
+        // 2026-09-14 修复：这里原为 'nav_songList'（大写 L），不是合法 nav id，
+        // 导致「网页/外部链接 → 通过链接导入歌单」时导航静默失败、导入弹窗永不弹出（无日志、无报错、无交互）。
+        // 合法 id 是 'nav_songlist'（小写 l，见 @/config/constant 的 NAV_ID_Type）。
+        const uiLayout = settingState.setting['list.uiLayout']
+        if (uiLayout === 'v2' || uiLayout === 'v3') {
+          // 新版布局下「歌单」不占主页页面（Home/Vertical/Main 的 visibleNavs 会过滤掉 nav_songlist），
+          // 只作为「我的列表」的内联子视图存在；直接切 nav_songlist 会没有页面可显示，
+          // 于是 SongList 不挂载、导入弹窗永远不弹。这里改为进「我的列表」再切到它的歌单子视图。
+          setNavActiveId('nav_love')
+          setTimeout(() => global.app_event.openMylistNavTarget('nav_songlist'), 100)
+        } else {
+          setNavActiveId('nav_songlist')
+        }
+        setTimeout(() => global.app_event.openSonglistImport(), 300)
       } else if (action === 'setting' || params.target === 'setting') {
         setNavActiveId('nav_setting')
       }

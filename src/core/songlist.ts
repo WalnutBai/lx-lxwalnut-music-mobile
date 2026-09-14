@@ -272,21 +272,38 @@ export const getListDetailAll = async (
     if (pageCache) return pageCache.data
     return getListDetailLimit(source, id, page)
   }
-  return loadData(1)
-    .then(async (result) => {
-      if (result.total <= result.limit) return result.list
 
-      const maxPage = Math.ceil(result.total / result.limit)
-      const loadDetail = async (loadPage = 2): Promise<LX.Music.MusicInfoOnline[]> => {
-        return loadPage == maxPage
-          ? loadData(loadPage).then((result) => result.list)
-          : loadData(loadPage).then((result1) =>
-              loadDetail(loadPage + 1).then((result2) => [...result1.list, ...result2])
-            )
-      }
-      return loadDetail().then((result2) => [...result.list, ...result2])
+  // ⚠️ 铁律：这里是「逐页串行」拉完整张表，不要再写成递归版 loadDetail。
+  // 旧实现是
+  //   loadData(1).then((result) => { const loadDetail = (p = 2) => p == maxPage ? ... : loadDetail(p+1)... ; return loadDetail() })
+  // 函数体 `a == b ? X : Y` 会先求值 `++a`，所以每次 loadDetail(p) 都在真正发请求之前
+  // 就改写了外层 p，递归调用点读到的一直是旧值 → 同一页被反复请求、且每进一层把整棵
+  // 子树再展开一遍（4639 首 / 30 = 155 页 → 指数级扇出）。真机日志表现：
+  // requestedPage=2,3,4... 一路单调递增、没有收敛、卡在歌单详情页出不来。
+  // 2026-09-15 由真机日志定位（[DEBUG-QQ-PLAYLIST] core-page 序列）。
+  const allList: LX.Music.MusicInfoOnline[] = []
+  let page = 1
+  let maxPage = 1
+  const startedAt = Date.now()
+  // 逐页拉，直到某页为空或越过 maxPage 为止
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const result = await loadData(page)
+    allList.push(...(result.list as LX.Music.MusicInfoOnline[]))
+    maxPage = Math.ceil(result.total / result.limit)
+    if (!result.list.length || result.list.length < result.limit || page >= maxPage) break
+    page++
+  }
+  if (global.lx.isEnableLog)
+    log.info('[歌单整表] getListDetailAll 完成', {
+      source,
+      id: String(id),
+      pages: page,
+      maxPage,
+      total: allList.length,
+      costMs: Date.now() - startedAt,
     })
-    .then((list) => deduplicationList(list))
+  return deduplicationList(allList)
 }
 
 export const clearListDetailCache = (source: LX.OnlineSource, id: string) => {

@@ -1,3 +1,5 @@
+import { setComponentId } from '@/core/common'
+import { COMPONENT_IDS } from '@/config/constant'
 import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { View, AppState, Animated, PanResponder } from 'react-native'
 
@@ -28,6 +30,9 @@ const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
 }
 
 const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
+  useEffect(() => {
+    setComponentId(COMPONENT_IDS.playDetail, componentId)
+  }, [componentId])
   const [pageIndex, setPageIndex] = useState(0)
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)

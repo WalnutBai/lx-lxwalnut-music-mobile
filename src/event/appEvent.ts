@@ -206,6 +206,15 @@ export class AppEvent extends Event {
     this.emit('openSonglistImport')
   }
 
+  /**
+   * 切换到「我的列表」的内联子视图（歌单 / 排行榜 / 本地音乐）。
+   * 新版布局（v2/v3）下这三个页面不在主页翻页列表里（Home/Vertical/Main 的 visibleNavs 会过滤掉），
+   * 只能从「我的列表」进入；深链「通过链接导入歌单」等外部入口需要这条通道。
+   */
+  openMylistNavTarget(navId: 'nav_songlist' | 'nav_top' | 'nav_local_music') {
+    this.emit('openMylistNavTarget', navId)
+  }
+
   async jumpListPosition() {
     const playMusicInfo = playerState.playMusicInfo
     let listId = playMusicInfo.listId

@@ -89,11 +89,18 @@ public class MainActivity extends NavigationActivity {
         WindowCompat.setDecorFitsSystemWindows(window, false);
         android.util.Log.i(tag, "setDecorFitsSystemWindows(false)");
 
-        // Make status bar and navigation bar transparent
+        // Keep the gesture navigation area transparent so only the system pill is visible.
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.setStatusBarColor(0x00000000);
         window.setNavigationBarColor(0x00000000);
-        android.util.Log.i(tag, "Status/nav bar set to transparent");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+            window.setNavigationBarDividerColor(0x00000000);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowCompat.getInsetsController(window, window.getDecorView()).setAppearanceLightNavigationBars(false);
+        }
+        android.util.Log.i(tag, "Status/nav bar transparent; nav contrast disabled");
 
         // Log window dimensions
         android.util.DisplayMetrics dm = new android.util.DisplayMetrics();

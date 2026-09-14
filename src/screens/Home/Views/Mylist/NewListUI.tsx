@@ -74,6 +74,13 @@ export default memo(() => {
     return () => global.app_event.off('jumpListPosition', handleJumpPosition)
   }, [allList])
 
+  // 外部入口（深链「通过链接导入歌单」等）切换到子视图：新版布局下歌单/排行榜/本地音乐只在这里能打开
+  useEffect(() => {
+    const handleNavTarget = (navId: NavTarget) => setNavTarget(navId)
+    global.app_event.on('openMylistNavTarget', handleNavTarget)
+    return () => global.app_event.off('openMylistNavTarget', handleNavTarget)
+  }, [])
+
   useEffect(() => {
     const handleBackPress = () => {
       if (commonState.componentIds.length > 1 || viewRef.current === 'home') return false

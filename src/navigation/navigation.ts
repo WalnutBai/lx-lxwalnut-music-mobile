@@ -89,7 +89,7 @@ export async function pushHomeScreen() {
                 },
                 navigationBar: {
                   visible: !settingState.setting['common.hideNavigationBar'],
-                  backgroundColor: theme['c-content-background'],
+                  backgroundColor: 'transparent',
                 },
                 orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
                 layout: {
@@ -140,7 +140,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
           navigationBar: {
             visible: !settingState.setting['common.hideNavigationBar'],
-            backgroundColor: theme['c-content-background'],
+            backgroundColor: 'transparent',
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
@@ -267,7 +267,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
           },
           navigationBar: {
             visible: !settingState.setting['common.hideNavigationBar'],
-            backgroundColor: theme['c-content-background'],
+            backgroundColor: 'transparent',
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
@@ -401,7 +401,7 @@ export function pushCommentScreen(componentId: string) {
           },
           navigationBar: {
             visible: !settingState.setting['common.hideNavigationBar'],
-            backgroundColor: theme['c-content-background'],
+            backgroundColor: 'transparent',
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],

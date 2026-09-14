@@ -1,9 +1,10 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
 import { View } from 'react-native'
 
 import SourceSelector, {
   type SourceSelectorType as _SourceSelectorType,
   // type SourceSelectorProps as _SourceSelectorProps,
+  filterEnabledSources,
 } from '@/components/SourceSelector'
 import BoardsList, { type BoardsListType, type BoardsListProps } from '../BoardsList'
 import { BorderWidths } from '@/theme'
@@ -11,6 +12,7 @@ import { createStyle } from '@/utils/tools'
 import { handleCollect, handlePlay } from '../listAction'
 import boardState, { type InitState } from '@/store/leaderboard/state'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import { getBoardsList } from '@/core/leaderboard'
 
 type Sources = Readonly<InitState['sources']>
@@ -33,18 +35,24 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
     source: 'kw',
     id: null,
   })
+  const isQishuiEnabled = useSettingValue('debug.enableQishui')
+  // 调试面板关闭「汽水音乐」后，排行榜的平台列表也要一并隐藏（与搜索、歌单页保持一致）
+  const sources = useMemo(
+    () => filterEnabledSources(boardState.sources, isQishuiEnabled),
+    [isQishuiEnabled]
+  )
   useImperativeHandle(
     ref,
     () => ({
       setBound(source, listId) {
         boundInfo.current = { source, id: listId }
-        sourceSelectorRef.current?.setSourceList(boardState.sources, source)
+        sourceSelectorRef.current?.setSourceList(sources, source)
         void getBoardsList(source).then((list) => {
           boardsListRef.current?.setList(list, listId)
         })
       },
     }),
-    []
+    [sources]
   )
 
   const onSourceChange = (source: LX.OnlineSource) => {

@@ -291,6 +291,7 @@ export default ({
     }
   }, [info.id, info.source, refreshList])
 
+
   useEffect(() => {
     const onBackPress = () => {
       const lastScreen = commonState.componentIds[commonState.componentIds.length - 1]
