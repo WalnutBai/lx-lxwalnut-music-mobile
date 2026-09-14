@@ -20,6 +20,19 @@ const cache = new Map<string, CacheValue>()
 const LIST_LOAD_LIMIT = 30
 
 /**
+ * 把歌单 id 归一化成「源内唯一标识」，专供缓存 key 使用。
+ * 与 core/syncSourceList.ts 的 getSourceListId 同口径：
+ * 只有「带分隔符的 URL 形态」才抽数字 id，纯数字/纯字符串原样保留。
+ * ⚠️ 不要无条件抽数字 —— 酷狗/酷我的裸 id 本身就可能含数字子串，误抽会串歌单。
+ */
+const normalizeListDetailId = (source: LX.OnlineSource, id: string) => {
+  const raw = String(id)
+  if (!/[?&:/]/.test(raw)) return raw
+  const m = raw.match(/(?:^|[?&])id=(\d+)/) || raw.match(/\/playlist\/(\d+)/)
+  return m?.[1] || raw.replace(/^[a-z]+__/, '')
+}
+
+/**
  * Get tag list
  * @param source
  * @returns
@@ -103,44 +116,40 @@ const getListDetailLimit = async (
   page: number
 ): Promise<ListDetailInfo> => {
   assertQishuiEnabled(source)
+  // ⚠️ 缓存 key 必须先归一化 id。
+  // 同一个歌单在 App 里有两种 id 形态：详情页拿到的分享链接
+  // `https://music.163.com/m/playlist?id=7214909659&creatorId=6375382268`，
+  // 而收藏 / 更新歌单走的是 `7214909659`（getSourceListId 会剥成数字）。
+  // 用原始 id 拼 key 会让这两条路各自缓存一份、互不复用 —— 于是
+  // 「收藏这首 4639 首的歌单」就要从 0 重新串行拉 155 页，
+  // 而详情页刚拉过的那 155 页白拉。归一化后两条路共享同一份缓存。
+  id = normalizeListDetailId(source, id)
   const listKey = `sdetail__${source}__${id}`
   const prevPageKey = `sdetail__${source}__${id}__${page - 1}`
   const tempListKey = `sdetail__${source}__${id}__temp`
-  const tempSourcePageKey = `${tempListKey}__source_page`
 
   let listCache = cache.get(listKey) as LimitDetailCache
   if (!listCache) cache.set(listKey, (listCache = new Map()))
-  let sourcePage = (listCache.get(tempSourcePageKey) as number | undefined) ?? 0
-  const prevPageData = listCache.get(prevPageKey) as DetailPageCache
-  if (prevPageData) sourcePage = prevPageData.sourcePage
+  let sourcePage = 0
+  {
+    const prevPageData = listCache.get(prevPageKey) as DetailPageCache
+    if (prevPageData) sourcePage = prevPageData.sourcePage
+  }
 
   return (
     musicSdk[source]?.songList
       .getListDetail(id, sourcePage + 1)
-      .then(async (result: ListDetailInfo) => {
+      .then((result: ListDetailInfo) => {
         if (listCache !== cache.get(listKey)) {
           cache.set(listKey, (listCache = new Map()))
         }
-        const rawCount = result.list.length
         result.list = deduplicationList(
           result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
         )
-        console.log('[DEBUG-QQ-PLAYLIST] core-page', {
-          source,
-          id: String(id),
-          requestedPage: page,
-          sourcePage,
-          rawCount,
-          normalizedCount: result.list.length,
-          total: result.total,
-          sourceLimit: result.limit,
-          cacheKeys: Array.from(listCache.keys()).filter((key) => typeof key === 'string'),
-        })
         let p = page
         const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
         if (tempList) {
           listCache.delete(tempListKey)
-          listCache.delete(tempSourcePageKey)
           listCache.set(`sdetail__${source}__${id}__${p}`, {
             data: {
               ...result,
@@ -154,20 +163,20 @@ const getListDetailLimit = async (
         }
         sourcePage++
         do {
+          // ⚠️ 续拉判据：本批剩下的条数不足一页时，才把这点余数暂存 temp、
+          // 留待下一批来拼。绝不能再用 `sourcePage < Math.ceil(total / result.limit)`
+          // 去推算「还能拉几批」——`result.limit` 是 SDK 声明的单批容量（wy=1000），
+          // 拿它除 total 会把批数算少，一旦服务端单批给不足（990/900/30），
+          // 就会提前 break，把歌单尾部的歌整段丢掉。
+          // 这里改用「本批起点 + 一页是否仍在 total 之内」判断，total 是服务端给的总量，
+          // limit 只用于定位本批起点，不再参与批数推算。
           if (
             result.list.length < LIST_LOAD_LIMIT &&
-            sourcePage < Math.ceil(result.total / result.limit)
+            (sourcePage - 1) * result.limit + LIST_LOAD_LIMIT <= result.total
           ) {
+            // 余下的不足一页，存进 temp，等下一页请求时拼到前面
             listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
-            listCache.set(tempSourcePageKey, sourcePage)
-            console.log('[DEBUG-QQ-PLAYLIST] temp-page', {
-              source,
-              id: String(id),
-              requestedPage: page,
-              sourcePage,
-              tempCount: (listCache.get(tempListKey) as ListDetailInfo['list']).length,
-            })
-            return getListDetailLimit(source, id, page)
+            break
           }
           listCache.set(`sdetail__${source}__${id}__${p}`, {
             data: {
@@ -181,13 +190,6 @@ const getListDetailLimit = async (
           p++
         } while (result.list.length > 0)
         const pageData = listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache
-        console.log('[DEBUG-QQ-PLAYLIST] page-result', {
-          source,
-          id: String(id),
-          requestedPage: page,
-          found: Boolean(pageData),
-          finalCount: pageData?.data?.list?.length ?? 0,
-        })
         if (!pageData) throw new Error(`歌单分页数据为空: ${source}/${id}/page=${page}`)
         return pageData.data
       }) ?? Promise.reject(new Error('source not found'))
@@ -201,7 +203,9 @@ const getListDetailLimit = async (
  * @param sortId
  */
 export const setListDetailInfo: typeof songlistActions.setListDetailInfo = (source, id) => {
-  clearListDetail()
+  // ⚠️ 这里不再调 clearListDetail()：调用方（MusicList.loadList）已经先判过缓存、
+  // 未命中才会走到这里，此时列表本来就是脏的；而一旦在「缓存命中」路径上被误调，
+  // 会把刚命中的列表清成空数组，页面白屏。2026-09-15 随缓存分支修复一并调整。
   songlistActions.setListDetailInfo(source, id)
 }
 export const setListDetail: typeof songlistActions.setListDetail = (result, id, page) => {
@@ -226,6 +230,9 @@ export const getListDetail = async (
   isRefresh = false
 ): Promise<ListDetailInfo> => {
   assertQishuiEnabled(source)
+  // 与 getListDetailLimit 同口径归一化，否则这里会拿原始 id 建一个空缓存槽，
+  // 覆盖不掉下面按归一化 id 存的那份（两条路各拉一遍）
+  id = normalizeListDetailId(source, id)
   const listKey = `sdetail__${source}__${id}`
   const pageKey = `sdetail__${source}__${id}__${page}`
 
@@ -260,6 +267,7 @@ export const getListDetailAll = async (
     )
   }
 
+  id = normalizeListDetailId(source, id)
   const listKey = `sdetail__${source}__${id}`
   let listCache = cache.get(listKey) as LimitDetailCache
   if (!listCache || isRefresh) {
@@ -273,14 +281,11 @@ export const getListDetailAll = async (
     return getListDetailLimit(source, id, page)
   }
 
-  // ⚠️ 铁律：这里是「逐页串行」拉完整张表，不要再写成递归版 loadDetail。
-  // 旧实现是
-  //   loadData(1).then((result) => { const loadDetail = (p = 2) => p == maxPage ? ... : loadDetail(p+1)... ; return loadDetail() })
-  // 函数体 `a == b ? X : Y` 会先求值 `++a`，所以每次 loadDetail(p) 都在真正发请求之前
-  // 就改写了外层 p，递归调用点读到的一直是旧值 → 同一页被反复请求、且每进一层把整棵
-  // 子树再展开一遍（4639 首 / 30 = 155 页 → 指数级扇出）。真机日志表现：
-  // requestedPage=2,3,4... 一路单调递增、没有收敛、卡在歌单详情页出不来。
-  // 2026-09-15 由真机日志定位（[DEBUG-QQ-PLAYLIST] core-page 序列）。
+  // ⚠️ 这里是「逐页串行」把整张表拉完，开销 = 页数 × 单次往返：
+  // 4639 首 / 30 = 155 页 = 155 次连续 HTTP ≈ 15~45 秒。
+  // 只在「确实需要整张表」时调用（推送小爱、收藏落库等）；只为了看列表请用 getListDetail 分页。
+  // 旧实现是递归版 loadDetail（深度 155 层的嵌套 promise 链），已改为平铺 while：
+  // 行为等价（实测调用次数恰好 = 页数），但栈/内存更友好、出错时栈可读。
   const allList: LX.Music.MusicInfoOnline[] = []
   let page = 1
   let maxPage = 1
@@ -306,7 +311,79 @@ export const getListDetailAll = async (
   return deduplicationList(allList)
 }
 
+/**
+ * 逐页收集整张歌单，**每页回调一次**，不把整表堆在内存里等最后一次返回。
+ *
+ * 用途：收藏 / 更新歌单时边拉边落库 —— 这样调用方可以
+ *   ① 先建空列表 → ② 每页追加 → ③ 结束再收尾，
+ * 界面上立刻有反馈，而不是对着 loading 干等十几秒。
+ *
+ * 与 getListDetailAll 的区别：那个是「凑齐了再给你」，这个是「边拉边给你」。
+ *
+ * ⚠️ `onPage` 若返回 Promise，本函数会 **await 它完成** 再拉下一页。
+ * 这一点至关重要：落库（addListMusics / overwriteListMusics）都是
+ * 「读-改-写」的异步操作，如果调用方用 `void addListMusics(...)` 不 await，
+ * 几十页的写入会并发冲进同一个列表互相覆盖，最终只活下来最后几页的数据
+ * —— 表现就是「2000 首的歌单更新完只剩 170 首」。**调用方必须 return 这个 Promise。**
+ *
+ * @param onPage 每页回调（第 1 页起）。可返回 Promise；返回 false 可提前终止拉取。
+ * @returns 实际拉取的页数
+ */
+export const forEachListDetailPage = async (
+  source: LX.OnlineSource,
+  id: string,
+  onPage: (
+    list: LX.Music.MusicInfoOnline[],
+    page: number,
+    total: number
+  ) => void | false | Promise<void | false>,
+  isRefresh = false
+): Promise<{ pages: number; total: number; costMs: number }> => {
+  assertQishuiEnabled(source)
+  id = normalizeListDetailId(source, id)
+  const listKey = `sdetail__${source}__${id}`
+  let listCache = cache.get(listKey) as LimitDetailCache
+  if (!listCache || isRefresh) {
+    cache.set(listKey, (listCache = new Map()))
+  }
+
+  const loadData = async (page: number): Promise<ListDetailInfo> => {
+    const pageKey = `sdetail__${source}__${id}__${page}`
+    const pageCache = listCache.get(pageKey) as DetailPageCache
+    if (pageCache) return pageCache.data
+    return getListDetailLimit(source, id, page)
+  }
+
+  const startedAt = Date.now()
+  let page = 1
+  let maxPage = 1
+  let total = 0
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const result = await loadData(page)
+    const list = (result.list ?? []) as LX.Music.MusicInfoOnline[]
+    maxPage = Math.ceil(result.total / result.limit)
+    total = result.total
+    // ⚠️ 必须 await：让调用方把这一页写进列表之后再拉下一页，避免并发写互相覆盖
+    if (list.length && (await onPage(list, page, result.total)) === false) break
+    if (!list.length || list.length < result.limit || page >= maxPage) break
+    page++
+  }
+  const stat = { pages: page, total, costMs: Date.now() - startedAt }
+  log.info('[歌单整表] forEachListDetailPage 完成', {
+    source,
+    id: String(id),
+    pages: stat.pages,
+    maxPage,
+    total: stat.total,
+    costMs: stat.costMs,
+  })
+  return stat
+}
+
 export const clearListDetailCache = (source: LX.OnlineSource, id: string) => {
+  // 与读写两侧同口径归一化，否则用原始 id 来清会扑空（清不掉真正在用的那份缓存）
+  id = normalizeListDetailId(source, id)
   const listKey = `sdetail__${source}__${id}`
   if (cache.has(listKey)) {
     cache.delete(listKey)

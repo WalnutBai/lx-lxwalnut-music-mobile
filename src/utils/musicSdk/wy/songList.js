@@ -63,20 +63,29 @@ export default {
     const { id, cookie } = await this.getListId(rawId)
     if (cookie) this.cookie = cookie
 
-    const requestObj_listDetail = httpFetch('https://music.163.com/weapi/v3/playlist/detail', {
+    // ⚠️ 必须用 linuxapi + /api/linux/forward（对齐上游），不能用 weapi/v3/playlist/detail。
+    // 原因：weapi/v3/playlist/detail 服务端会对 playlist.trackIds 做上限截断
+    // （实测 2000 首的歌单只返回 990 条），而本函数下游全部依赖
+    // `body.playlist.trackIds.length` 作为 total 与取歌 id 列表 ——
+    // 一旦被截断，就会出现「歌单明明 2000 首，收藏只进来 990 首」的丢歌事故。
+    // linuxapi 的 n=100000 能拿到完整 trackIds，上游多年来一直用它。
+    const requestObj_listDetail = httpFetch('https://music.163.com/api/linux/forward', {
       method: 'post',
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-        origin: 'https://music.163.com',
-        Referer: 'https://music.163.com',
-        cookie: this.cookie,
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
+        Cookie: this.cookie,
       },
-      form: weapi({
-        id,
-        n: this.limit_song,
-        s: 8,
-        csrf_token: '',
+      credentials: 'omit',
+      cache: 'default',
+      form: linuxapi({
+        method: 'POST',
+        url: 'https://music.163.com/api/v3/playlist/detail',
+        params: {
+          id,
+          n: this.limit_song,
+          s: 8,
+        },
       }),
     })
 
@@ -105,17 +114,24 @@ export default {
       }
     }
 
-    const limit = 30
+    // ⚠️ 这里必须是 1000，与上游（lx-music-mobile）一致；且必须配合
+    // core/songlist.ts 的 getListDetailLimit 使用「上游 break 版」实现。
+    // 两者是配对的：SDK 一次拿 1000 首 → 内存切成 33 个 30 首的本地页槽。
+    // 4639 首的歌单只需 5 次 HTTP（上游实测），而不是 155 次。
+    // 若改成 30，则每页 1 次 HTTP = 155 次连续往返 ≈ 15~45 秒（这就是本仓「加载很久」的根因）。
+    // ⚠️ 不要只改这里：limit 与 getListDetailLimit 的切页实现必须同时是「上游版」，混用会丢歌。
+    const limit = 1000
     const rangeStart = (page - 1) * limit
     let list
     try {
-      list = (
-        await musicDetailApi.getList(
-          body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id),
-          0,
-          true
-        )
-      ).list
+      // ⚠️ 第三个参数 forceQualityDetail 必须是 false（= 不传），对齐上游。
+      // 传 true 会强制 musicDetail.filterList 走 else 分支 →
+      // getBatchMusicQualityInfo(idList) → 「每首歌一个 HTTP 请求」。
+      // 1000 首的歌单 = 1000 个并发请求，全部失败并刷屏
+      // 「获取歌曲 xxx 音质信息失败」——这就是「更新批量报错 + 时长巨长」的根因。
+      // 不传时走 if 分支：直接从接口返回的 songs[].hMusic/mMusic/lMusic/sqMusic/hrMusic
+      // 字段同步读音质，**零额外请求**。上游多年来一直是这么做的。
+      list = (await musicDetailApi.getList(body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id))).list
     } catch (err) {
       console.log(err)
       if (err.message == 'try max num') throw err

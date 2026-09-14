@@ -154,7 +154,6 @@ export default forwardRef<MusicListType, MusicListProps>(
       ref,
       () => ({
         async loadList(source, id, isRefresh = false) {
-          clearListDetail()
           const listDetailInfo = songlistState.listDetailInfo
           const createDetailInfo = (detail: typeof listDetailInfo.info): DetailInfo => ({
             name: (info.name || detail.name) ?? '',
@@ -165,7 +164,12 @@ export default forwardRef<MusicListType, MusicListProps>(
             total: listDetailInfo.total,
           })
 
+          // ⚠️ 缓存命中判断必须在 clearListDetail() 之前。
+          // clearListDetail() 会把 listDetailInfo.id 清成 ''，放在判断之前会让
+          // 下面的 id === id 永远为假 → 缓存分支成为死代码 → 每次打开同一个歌单
+          // 都重新整表请求（大歌单 = 重新串行拉 155 页）。2026-09-15 定位。
           if (
+            !isRefresh &&
             listDetailInfo.id === id &&
             listDetailInfo.source === source &&
             listDetailInfo.list.length
@@ -195,16 +199,6 @@ export default forwardRef<MusicListType, MusicListProps>(
                 })
               const result = setListDetail(listDetail, id, page)
               const detailInfoResult = createDetailInfo(result.info)
-              console.log('[歌单加载] SonglistDetail loadList', JSON.stringify({
-                source, id,
-                name: detailInfoResult.name,
-                desc: detailInfoResult.desc,
-                imgUrl: detailInfoResult.imgUrl,
-                total: detailInfoResult.total,
-                contextImg: info.img,
-                contextName: info.name,
-                contextDesc: info.desc,
-              }))
               if (isUnmountedRef.current) return detailInfoResult
               const filtered = searchText.trim() ? filterList(result.list, searchText) : result.list
               requestAnimationFrame(() => {

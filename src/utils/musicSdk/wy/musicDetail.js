@@ -275,8 +275,30 @@ export default {
     })
     return list
   },
+  /**
+   * 批量取歌曲详情。
+   *
+   * ⚠️ 必须分批：`weapi/v3/song/detail` 的 `c` 字段是把 id 明文拼进表单的，
+   * 2000 个 id 会让 body 涨到 ~76KB，服务端会静默截断 —— 拿不满的 id
+   * 对应的歌会直接消失，表现就是「2000 首的歌单收藏完只剩 990 首」。
+   * 上游只把它当「单批 1000 首」用（songList 里手写 slice），
+   * 这里把分批收进本函数，调用方传多少都能拿全。
+   */
   async getList(ids = [], retryNum = 0, forceQualityDetail = false) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
+    if (!ids.length) return { source: 'wy', list: [] }
+
+    const BATCH_SIZE = 500
+    if (ids.length > BATCH_SIZE) {
+      const batches = []
+      for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+        batches.push(ids.slice(i, i + BATCH_SIZE))
+      }
+      const results = await Promise.all(
+        batches.map((batch) => this.getList(batch, retryNum, forceQualityDetail))
+      )
+      return { source: 'wy', list: results.flatMap((r) => r.list) }
+    }
 
     try {
       const requestObj = httpFetch('https://music.163.com/weapi/v3/song/detail', {

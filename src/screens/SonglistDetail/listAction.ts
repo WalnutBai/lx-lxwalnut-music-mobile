@@ -1,6 +1,6 @@
-import { createList, setTempList } from '@/core/list'
+import { addListMusics, createList, setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
-import { getListDetail, getListDetailAll } from '@/core/songlist'
+import { forEachListDetailPage, getListDetail, getListDetailAll } from '@/core/songlist'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import syncSourceList, { getSourceListIdentity } from '@/core/syncSourceList'
@@ -91,26 +91,63 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
     return
   }
 
-  // 首次收藏：整表拉取后建列表。
-  // ⚠️ 这里必须自己兜住异常：本函数由 ActionBar 以 void 方式调用，
-  // 一旦 getListDetailAll / createList 抛错就会变成 unhandled promise rejection，
-  // 表现为点按钮「无交互、无日志、无报错」。2026-09-14 实测定位。
+  // 首次收藏：**分批边拉边落库**。
+  // ⚠️ 两个反例（都踩过）：
+  //  ① 先 getListDetailAll 拿全部再 createList —— 大歌单整表要串行拉完
+  //     才落库，期间界面空白，体感就是「永久等待」。
+  //  ② 每页都 `void addListMusics(...)`（不 await）—— 几十页写入并发冲进
+  //     同一个列表互相覆盖，2000 首只活下来 170 首。
+  // 而每页都 `await addListMusics(...)` 数据虽然对，但每次落库都会做
+  // 全量 JSON 深拷贝 + 全量写盘 + 全量操作日志写盘，67 页 = 67 次全量拷贝
+  // → 「更新时间巨长」。所以按 BATCH_PAGES 攒够再写一次。
+  //
+  // ⚠️ 异常必须自己兜住：本函数由 ActionBar 以 void 方式调用，
+  // 一旦抛错就会变成 unhandled promise rejection（无提示、无日志）。
+  const BATCH_PAGES = 10 // 10 页 × 30 首 = 300 首落一次库
+  const newListId = `${source}_${toMD5(listId)}`
+  let created = false
   try {
-    const list = await getListDetailAll(source, id)
     await createList({
       name,
-      id: `${source}_${toMD5(listId)}`,
-      list,
+      id: newListId,
+      list: [],
       source,
       sourceListId: id,
       origin: 'collected',
     })
+    created = true
     toast(global.i18n.t('collect_success'))
+
+    let buffer: LX.Music.MusicInfoOnline[] = []
+    let bufferPages = 0
+    const stat = await forEachListDetailPage(source, id, async (pageList) => {
+      buffer.push(...pageList)
+      bufferPages++
+      if (bufferPages < BATCH_PAGES) return
+      const batch = buffer
+      buffer = []
+      bufferPages = 0
+      await addListMusics(newListId, batch, 'bottom')
+    })
+    if (buffer.length) await addListMusics(newListId, buffer, 'bottom')
+
+    log.info('[歌单收藏] 分批拉取完成', {
+      newListId,
+      pages: stat.pages,
+      total: stat.total,
+      costMs: stat.costMs,
+    })
+    if (!stat.total) {
+      // 拉了个空歌单：列表已经建出来了，明确告诉用户，别让人以为成功了
+      toast(global.i18n.t('collect_failed'))
+    }
   } catch (err: unknown) {
     log.error('[歌单收藏失败]', {
       id,
       source,
       name,
+      newListId,
+      created,
       error: err instanceof Error ? (err.stack ?? err.message) : String(err),
     })
     toast(global.i18n.t('collect_failed'))

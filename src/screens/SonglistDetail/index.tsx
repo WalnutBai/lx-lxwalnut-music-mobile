@@ -258,7 +258,12 @@ export default ({
   }, [info.id, info.source])
 
   useEffect(() => {
-    refreshList(true)
+    // ⚠️ 这里必须是 false，不能是 true。
+    // refreshList(true) 会强制整表重拉：`getListDetail` 的 isRefresh 只清缓存、
+    // 并不减少拉取量，而 getListDetailAll 是「按 30 首一页逐页串行」拉完整张表 ——
+    // 4639 首 = 155 页 = 155 次连续 HTTP 往返 ≈ 15~45 秒。
+    // 表现就是「进歌单详情页 / 点收藏，一直在加载、永不结束」。2026-09-15 定位。
+    refreshList(false)
   }, [refreshList])
 
   useEffect(() => {

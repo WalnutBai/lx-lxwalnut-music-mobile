@@ -1,27 +1,32 @@
-import { memo, useEffect, useRef, useState, useCallback } from 'react';
-import { View } from 'react-native';
-import PageContent from '@/components/PageContent';
-import Header from './Header';
-import SongList from './SongList';
-import wyApi from '@/utils/musicSdk/wy/artist';
-import txApi from '@/utils/musicSdk/tx/artist';
-import kgApi from '@/utils/musicSdk/kg/artist';
-import { toast } from '@/utils/tools';
-import {setComponentId, updateSetting} from '@/core/common';
-import PlayerBar from '@/components/player/PlayerBar';
-import { createStyle } from '@/utils/tools';
-import { getArtistCache, setArtistCache,
-  clearArtistCache, getArtistDetailCache, setArtistDetailCache } from '@/core/cache';
-import {useSettingValue} from "@/store/setting/hook.ts";
+import { memo, useEffect, useRef, useState, useCallback } from 'react'
+import { View } from 'react-native'
+import PageContent from '@/components/PageContent'
+import Header from './Header'
+import SongList from './SongList'
+import wyApi from '@/utils/musicSdk/wy/artist'
+import txApi from '@/utils/musicSdk/tx/artist'
+import kgApi from '@/utils/musicSdk/kg/artist'
+import { toast } from '@/utils/tools'
+import { setComponentId, updateSetting } from '@/core/common'
+import PlayerBar from '@/components/player/PlayerBar'
+import { createStyle } from '@/utils/tools'
+import {
+  getArtistCache,
+  setArtistCache,
+  clearArtistCache,
+  getArtistDetailCache,
+  setArtistDetailCache,
+} from '@/core/cache'
+import { useSettingValue } from '@/store/setting/hook.ts'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
 import { type OnlineListType } from '@/components/OnlineList'
-import {usePlayerMusicInfo} from "@/store/player/hook.ts";
+import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import { log } from '@/utils/log'
 
-const SONG_LIMIT = 100;
-const ALBUM_LIMIT = 100;
+const SONG_LIMIT = 100
+const ALBUM_LIMIT = 100
 
 const getApi = (source) => {
   if (source === 'tx') return txApi
@@ -35,263 +40,315 @@ const getArtistParam = (artistInfo) => {
   return artistInfo.id
 }
 
-export default memo(({ componentId, artistInfo }: { componentId: string, artistInfo: { id: string, mid?: string, name: string, source?: string } }) => {
-  const [artistDetail, setArtistDetail] = useState(null);
-  const [songs, setSongs] = useState({ list: [], hasMore: true, page: 1, loading: false, sort: 'hot' });
-  const [albums, setAlbums] = useState({ list: [], hasMore: true, page: 1, loading: false });
-  const [activeTab, setActiveTab] = useState('songs');
-  const albumViewMode = useSettingValue('artistDetail.albumViewMode')
-  const componentIdRef = useRef(componentId)
-  const songListRef = useRef<any>(null)
-  const pendingScrollInfoRef = useRef<LX.Music.MusicInfoOnline | null>(null)
-  const isFirstSortEffect = useRef(true)
-  const playerMusicInfo = usePlayerMusicInfo()
+export default memo(
+  ({
+    componentId,
+    artistInfo,
+  }: {
+    componentId: string
+    artistInfo: { id: string; mid?: string; name: string; source?: string }
+  }) => {
+    const [artistDetail, setArtistDetail] = useState(null)
+    const [songs, setSongs] = useState({
+      list: [],
+      hasMore: true,
+      page: 1,
+      loading: false,
+      sort: 'hot',
+    })
+    const [albums, setAlbums] = useState({ list: [], hasMore: true, page: 1, loading: false })
+    const [activeTab, setActiveTab] = useState('songs')
+    const albumViewMode = useSettingValue('artistDetail.albumViewMode')
+    const componentIdRef = useRef(componentId)
+    const songListRef = useRef<any>(null)
+    const pendingScrollInfoRef = useRef<LX.Music.MusicInfoOnline | null>(null)
+    const isFirstSortEffect = useRef(true)
+    const playerMusicInfo = usePlayerMusicInfo()
 
-  const handleSongListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
-    setSongs(prev => ({
-      ...prev,
-      list: newList,
-    }))
-  }, [])
+    const handleSongListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
+      setSongs((prev) => ({
+        ...prev,
+        list: newList,
+      }))
+    }, [])
 
+    useEffect(() => {
+      const handleJumpPosition = () => {
+        let listId = playerState.playMusicInfo.listId
+        if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
+        if (listId !== `artist_detail_${artistInfo.id}`) return
 
-
-  useEffect(() => {
-    const handleJumpPosition = () => {
-      let listId = playerState.playMusicInfo.listId
-      if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-      if (listId !== `artist_detail_${artistInfo.id}`) return
-
-      const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline
-      if (musicInfo) {
-        if (songs.list.length) {
-          songListRef.current?.scrollToInfo(musicInfo)
-        } else {
-          pendingScrollInfoRef.current = musicInfo
+        const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline
+        if (musicInfo) {
+          if (songs.list.length) {
+            songListRef.current?.scrollToInfo(musicInfo)
+          } else {
+            pendingScrollInfoRef.current = musicInfo
+          }
         }
       }
-    }
 
-    global.app_event.on('jumpListPosition', handleJumpPosition)
-    return () => {
-      global.app_event.off('jumpListPosition', handleJumpPosition)
-    }
-  }, [artistInfo.id, songs.list])
-  useEffect(() => {
-    if (pendingScrollInfoRef.current && songs.list.length) {
-      setTimeout(() => {
-        if (songListRef.current) {
-          songListRef.current.scrollToInfo(pendingScrollInfoRef.current);
-          pendingScrollInfoRef.current = null;
+      global.app_event.on('jumpListPosition', handleJumpPosition)
+      return () => {
+        global.app_event.off('jumpListPosition', handleJumpPosition)
+      }
+    }, [artistInfo.id, songs.list])
+    useEffect(() => {
+      if (pendingScrollInfoRef.current && songs.list.length) {
+        setTimeout(() => {
+          if (songListRef.current) {
+            songListRef.current.scrollToInfo(pendingScrollInfoRef.current)
+            pendingScrollInfoRef.current = null
+          }
+        }, 300)
+      }
+    }, [songs.list])
+
+    useEffect(() => {
+      setComponentId('ARTIST_DETAIL', componentId)
+      componentIdRef.current = componentId
+      const api = getApi(artistInfo.source)
+      const artistParam = getArtistParam(artistInfo)
+
+      const cachedDetail = getArtistDetailCache(artistParam)
+      if (cachedDetail) {
+        setArtistDetail(cachedDetail)
+      } else {
+        api
+          .getDetail(artistParam)
+          .then((data) => {
+            setArtistDetailCache(artistInfo.id, data)
+            setArtistDetail(data)
+          })
+          .catch((err) => {
+            log.error('[ArtistDetail] 歌手详情获取失败', {
+              artistId: artistInfo.id,
+              artistParam,
+              error: err.message,
+            })
+            toast('获取歌手信息失败')
+          })
+      }
+    }, [componentId, artistInfo.id, artistInfo.source])
+
+    const loadSongs = useCallback(
+      (sort, page, isRefresh = false) => {
+        const currentApi = getApi(artistInfo.source)
+        const currentArtistParam = getArtistParam(artistInfo)
+        const cacheKey = `${currentArtistParam}_songs_${sort}_${page}`
+
+        const cachedData = getArtistCache(cacheKey)
+        if (!isRefresh && cachedData) {
+          setSongs((p) => ({
+            ...p,
+            list: page === 1 ? cachedData.list : [...p.list, ...cachedData.list],
+            hasMore: cachedData.hasMore,
+            page: page + 1,
+            loading: false,
+            sort,
+          }))
+          return
         }
-      }, 300);
-    };
-  }, [songs.list])
 
-  useEffect(() => {
-    setComponentId('ARTIST_DETAIL', componentId);
-    componentIdRef.current = componentId;
-    const api = getApi(artistInfo.source)
-    const artistParam = getArtistParam(artistInfo)
+        setSongs((prev) => {
+          if (!isRefresh && (prev.loading || !prev.hasMore)) {
+            return prev
+          }
+          const offset = (page - 1) * SONG_LIMIT
+          currentApi
+            .getSongs(currentArtistParam, sort, SONG_LIMIT, offset)
+            .then((data) => {
+              setArtistCache(cacheKey, { list: data.list, hasMore: data.hasMore })
 
-    const cachedDetail = getArtistDetailCache(artistParam);
-    if (cachedDetail) {
-      setArtistDetail(cachedDetail);
-    } else {
-      api.getDetail(artistParam).then(data => {
-        setArtistDetailCache(artistInfo.id, data);
-        setArtistDetail(data);
-      }).catch((err) => {
-        log.error('[ArtistDetail] 歌手详情获取失败', { artistId: artistInfo.id, artistParam, error: err.message })
-        toast('获取歌手信息失败');
-      });
-    }
-  }, [componentId, artistInfo.id, artistInfo.source]);
+              setSongs((p) => ({
+                ...p,
+                list: page === 1 ? data.list : [...p.list, ...data.list],
+                hasMore: data.hasMore,
+                page: page + 1,
+                loading: false,
+                sort,
+              }))
+            })
+            .catch((err) => {
+              log.error('[ArtistDetail] 歌手歌曲加载失败', {
+                artistId: artistInfo.id,
+                artistParam: currentArtistParam,
+                sort,
+                page,
+                error: err.message,
+                stack: err.stack,
+              })
+              toast('获取歌曲失败')
+              setSongs((p) => ({ ...p, loading: false }))
+            })
+          return { ...prev, loading: true }
+        })
+      },
+      [artistInfo.id, artistInfo.source]
+    )
 
-  const loadSongs = useCallback((sort, page, isRefresh = false) => {
-    const currentApi = getApi(artistInfo.source)
-    const currentArtistParam = getArtistParam(artistInfo)
-    const cacheKey = `${currentArtistParam}_songs_${sort}_${page}`;
+    const loadAlbums = useCallback(
+      (page, isRefresh = false) => {
+        const currentApi = getApi(artistInfo.source)
+        const currentArtistParam = getArtistParam(artistInfo)
 
-    const cachedData = getArtistCache(cacheKey);
-    if (!isRefresh && cachedData) {
-      setSongs(p => ({
-        ...p,
-        list: page === 1 ? cachedData.list : [...p.list, ...cachedData.list],
-        hasMore: cachedData.hasMore,
-        page: page + 1,
-        loading: false,
-        sort,
-      }));
-      return;
-    }
+        const cacheKey = `${currentArtistParam}_albums_${page}`
 
-    setSongs(prev => {
-      if (!isRefresh && (prev.loading || !prev.hasMore)) {
-        return prev;
+        const cachedData = getArtistCache(cacheKey)
+        if (!isRefresh && cachedData) {
+          setAlbums((p) => ({
+            ...p,
+            list: page === 1 ? cachedData.hotAlbums : [...p.list, ...cachedData.hotAlbums],
+            hasMore: cachedData.hasMore,
+            page: page + 1,
+            loading: false,
+          }))
+          return
+        }
+
+        setAlbums((prev) => {
+          if (!isRefresh && (prev.loading || !prev.hasMore)) {
+            return prev
+          }
+          const offset = (page - 1) * ALBUM_LIMIT
+          currentApi
+            .getAlbums(currentArtistParam, ALBUM_LIMIT, offset)
+            .then((data) => {
+              setArtistCache(cacheKey, { hotAlbums: data.hotAlbums, hasMore: data.hasMore })
+
+              setAlbums((p) => ({
+                ...p,
+                list: page === 1 ? data.hotAlbums : [...p.list, ...data.hotAlbums],
+                hasMore: data.hasMore,
+                page: page + 1,
+                loading: false,
+              }))
+            })
+            .catch((err) => {
+              log.error('[ArtistDetail] 歌手专辑加载失败', {
+                artistId: artistInfo.id,
+                error: err.message,
+              })
+              toast('获取专辑失败')
+              setAlbums((p) => ({ ...p, loading: false }))
+            })
+          return { ...prev, loading: true }
+        })
+      },
+      [artistInfo.id, artistInfo.source]
+    )
+
+    useEffect(() => {
+      if (activeTab === 'songs') {
+        if (songs.list.length === 0) loadSongs(songs.sort, 1, false)
+      } else {
+        if (albums.list.length === 0) loadAlbums(1, false)
       }
-      const offset = (page - 1) * SONG_LIMIT;
-      currentApi.getSongs(currentArtistParam, sort, SONG_LIMIT, offset).then(data => {
-        setArtistCache(cacheKey, { list: data.list, hasMore: data.hasMore });
+    }, [activeTab, artistInfo.id])
 
-        setSongs(p => ({
-          ...p,
-          list: page === 1 ? data.list : [...p.list, ...data.list],
-          hasMore: data.hasMore,
-          page: page + 1,
-          loading: false,
-          sort,
-        }));
-      }).catch((err) => {
-        log.error('[ArtistDetail] 歌手歌曲加载失败', { artistId: artistInfo.id, artistParam: currentArtistParam, sort, page, error: err.message, stack: err.stack })
-        toast('获取歌曲失败');
-        setSongs(p => ({ ...p, loading: false }));
-      });
-      return { ...prev, loading: true };
-    });
-  }, [artistInfo.id, artistInfo.source]);
-
-  const loadAlbums = useCallback((page, isRefresh = false) => {
-    const currentApi = getApi(artistInfo.source)
-    const currentArtistParam = getArtistParam(artistInfo)
-
-    const cacheKey = `${currentArtistParam}_albums_${page}`;
-
-    const cachedData = getArtistCache(cacheKey);
-    if (!isRefresh && cachedData) {
-      setAlbums(p => ({
-        ...p,
-        list: page === 1 ? cachedData.hotAlbums : [...p.list, ...cachedData.hotAlbums],
-        hasMore: cachedData.hasMore,
-        page: page + 1,
-        loading: false,
-      }));
-      return;
-    }
-
-    setAlbums(prev => {
-      if (!isRefresh && (prev.loading || !prev.hasMore)) {
-        return prev;
+    useEffect(() => {
+      if (isFirstSortEffect.current) {
+        isFirstSortEffect.current = false
+        return
       }
-      const offset = (page - 1) * ALBUM_LIMIT;
-      currentApi.getAlbums(currentArtistParam, ALBUM_LIMIT, offset).then(data => {
-        setArtistCache(cacheKey, { hotAlbums: data.hotAlbums, hasMore: data.hasMore });
+      setSongs((prev) => ({ ...prev, page: 1, list: [], hasMore: true }))
+      loadSongs(songs.sort, 1, true)
+    }, [songs.sort])
 
-        setAlbums(p => ({
-          ...p,
-          list: page === 1 ? data.hotAlbums : [...p.list, ...data.hotAlbums],
-          hasMore: data.hasMore,
-          page: page + 1,
-          loading: false,
-        }));
-      }).catch((err) => {
-        log.error('[ArtistDetail] 歌手专辑加载失败', { artistId: artistInfo.id, error: err.message })
-        toast('获取专辑失败');
-        setAlbums(p => ({ ...p, loading: false }));
-      });
-      return { ...prev, loading: true };
-    });
-  }, [artistInfo.id, artistInfo.source]);
-
-
-  useEffect(() => {
-    if (activeTab === 'songs') {
-      if (songs.list.length === 0) loadSongs(songs.sort, 1, false);
-    } else {
-      if (albums.list.length === 0) loadAlbums(1, false);
+    const handleLoadMoreSongs = () => {
+      loadSongs(songs.sort, songs.page)
     }
-  }, [activeTab, artistInfo.id]);
 
-  useEffect(() => {
-    if (isFirstSortEffect.current) {
-      isFirstSortEffect.current = false;
-      return;
+    const handleLoadMoreAlbums = () => {
+      loadAlbums(albums.page)
     }
-    setSongs(prev => ({ ...prev, page: 1, list: [], hasMore: true }));
-    loadSongs(songs.sort, 1, true);
-  }, [songs.sort]);
 
-  const handleLoadMoreSongs = () => {
-    loadSongs(songs.sort, songs.page);
-  };
-
-  const handleLoadMoreAlbums = () => {
-    loadAlbums(albums.page);
-  };
-
-  const handleSortChange = (newSort) => {
-    if (songs.sort === newSort) return;
-    const cacheKeyParam = artistInfo.source === 'tx' ? (artistInfo.mid || artistInfo.id) : artistInfo.id
-    clearArtistCache(cacheKeyParam);
-    setSongs(prev => ({ ...prev, sort: newSort, list: [], page: 1, hasMore: true }));
-  };
-
-  const handleTabChange = (newTab) => {
-    if (activeTab === newTab) return;
-    setActiveTab(newTab);
-  };
-
-  const handleRefresh = useCallback(() => {
-    const refreshApi = getApi(artistInfo.source)
-    const refreshParam = getArtistParam(artistInfo)
-
-    clearArtistCache(refreshParam);
-
-    refreshApi.getDetail(refreshParam).then(data => {
-      setArtistDetailCache(refreshParam, data);
-      setArtistDetail(data);
-    }).catch((err) => {
-      log.error('[ArtistDetail] 刷新歌手信息失败', { artistId: artistInfo.id, error: err.message })
-      toast('刷新歌手信息失败');
-    });
-
-    if (activeTab === 'songs') {
-      setSongs(prev => ({ ...prev, page: 1, list: [], hasMore: true }));
-      loadSongs(songs.sort, 1, true);
-    } else {
-      setAlbums(prev => ({ ...prev, page: 1, list: [], hasMore: true }));
-      loadAlbums(1, true);
+    const handleSortChange = (newSort) => {
+      if (songs.sort === newSort) return
+      const cacheKeyParam =
+        artistInfo.source === 'tx' ? artistInfo.mid || artistInfo.id : artistInfo.id
+      clearArtistCache(cacheKeyParam)
+      setSongs((prev) => ({ ...prev, sort: newSort, list: [], page: 1, hasMore: true }))
     }
-  }, [artistInfo.id, songs.sort, loadSongs, activeTab, loadAlbums]);
 
+    const handleTabChange = (newTab) => {
+      if (activeTab === newTab) return
+      setActiveTab(newTab)
+    }
 
-  const handleAlbumViewModeChange = useCallback((mode: 'grid' | 'list') => {
-    updateSetting({ 'artistDetail.albumViewMode': mode })
-  }, [])
+    const handleRefresh = useCallback(() => {
+      const refreshApi = getApi(artistInfo.source)
+      const refreshParam = getArtistParam(artistInfo)
 
-  const apiHasPic = artistDetail?.artist && (artistDetail.artist.avatar || artistDetail.artist.cover || artistDetail.artist.picUrl || artistDetail.artist.singerPic)
-  const displayArtist = apiHasPic ? artistDetail.artist : artistInfo
+      clearArtistCache(refreshParam)
 
-  return (
-    <PageContent>
-      <View style={styles.container}>
-        <Header artist={displayArtist} componentId={componentIdRef.current} />
-        <SongList
-          componentId={componentId}
-          songs={songs}
-          albums={albums}
-          activeTab={activeTab}
-          ref={songListRef as any}
-          artistId={artistInfo.id}
-          albumViewMode={albumViewMode}
-          onTabChange={handleTabChange}
-          onLoadMoreSongs={handleLoadMoreSongs}
-          onLoadMoreAlbums={handleLoadMoreAlbums}
-          onSortChange={handleSortChange}
-          onRefresh={handleRefresh}
-          onAlbumViewModeChange={handleAlbumViewModeChange}
-          onSongListUpdate={handleSongListUpdate}
-          playingId={playerMusicInfo.id}
-        />
-        <PlayerBar componentId={componentId} />
-      </View>
-    </PageContent>
-  );
-});
+      refreshApi
+        .getDetail(refreshParam)
+        .then((data) => {
+          setArtistDetailCache(refreshParam, data)
+          setArtistDetail(data)
+        })
+        .catch((err) => {
+          log.error('[ArtistDetail] 刷新歌手信息失败', {
+            artistId: artistInfo.id,
+            error: err.message,
+          })
+          toast('刷新歌手信息失败')
+        })
+
+      if (activeTab === 'songs') {
+        setSongs((prev) => ({ ...prev, page: 1, list: [], hasMore: true }))
+        loadSongs(songs.sort, 1, true)
+      } else {
+        setAlbums((prev) => ({ ...prev, page: 1, list: [], hasMore: true }))
+        loadAlbums(1, true)
+      }
+    }, [artistInfo.id, songs.sort, loadSongs, activeTab, loadAlbums])
+
+    const handleAlbumViewModeChange = useCallback((mode: 'grid' | 'list') => {
+      updateSetting({ 'artistDetail.albumViewMode': mode })
+    }, [])
+
+    const apiHasPic =
+      artistDetail?.artist &&
+      (artistDetail.artist.avatar ||
+        artistDetail.artist.cover ||
+        artistDetail.artist.picUrl ||
+        artistDetail.artist.singerPic)
+    const displayArtist = apiHasPic ? artistDetail.artist : artistInfo
+
+    return (
+      <PageContent>
+        <View style={styles.container}>
+          <Header artist={displayArtist} componentId={componentIdRef.current} />
+          <SongList
+            componentId={componentId}
+            songs={songs}
+            albums={albums}
+            activeTab={activeTab}
+            ref={songListRef as any}
+            artistId={artistInfo.id}
+            albumViewMode={albumViewMode}
+            onTabChange={handleTabChange}
+            onLoadMoreSongs={handleLoadMoreSongs}
+            onLoadMoreAlbums={handleLoadMoreAlbums}
+            onSortChange={handleSortChange}
+            onRefresh={handleRefresh}
+            onAlbumViewModeChange={handleAlbumViewModeChange}
+            onSongListUpdate={handleSongListUpdate}
+            playingId={playerMusicInfo.id}
+          />
+          <PlayerBar componentId={componentId} />
+        </View>
+      </PageContent>
+    )
+  }
+)
 
 const styles = createStyle({
   container: {
     flex: 1,
     flexDirection: 'column',
+    position: 'relative',
   },
 })

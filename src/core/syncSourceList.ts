@@ -1,7 +1,7 @@
 // import { dateFormat } from '@/utils/common'
 import { getListUpdateInfo, saveListUpdateInfo } from '@/utils/data'
-import { overwriteListMusics, setFetchingListStatus } from './list'
-import { getListDetailAll } from '@/core/songlist'
+import { addListMusics, overwriteListMusics, setFetchingListStatus } from './list'
+import { forEachListDetailPage, getListDetailAll } from '@/core/songlist'
 import { getListDetailAll as getBoardListAll } from '@/core/leaderboard'
 import { log } from '@/utils/log'
 
@@ -58,12 +58,52 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
   }
 
   try {
-    const list = await fetchList(
-      targetListInfo.id,
-      targetListInfo.source,
-      targetListInfo.sourceListId
-    )
-    await overwriteListMusics(targetListInfo.id, list)
+    // ⚠️ 逐页落库的两种写法都是坑，这里用「分批」折中：
+    //
+    // ① `void addListMusics(...)`（不 await）—— 几十页写入并发冲进同一个列表，
+    //    每次落库都是「读-改-写」，互相覆盖后只剩最后几页 → 2000 首更新完只剩 170 首。
+    // ② 每页都 `await addListMusics(...)` —— 数据对了，但每次落库都会做
+    //    全量 JSON 深拷贝（applyListOperation: `JSON.parse(JSON.stringify(data))`）
+    //    + 全量写盘（checkUpdateList → saveListMusics）+ 全量操作日志写盘
+    //    （logOperation 每次把整个队列序列化）。67 页 = 67 次全量拷贝，
+    //    净写入量约 6.8 万首的对象序列化 → 「更新时间巨长」。
+    //
+    // 所以按 BATCH_PAGES 攒够再写一次：既把全量拷贝次数从 67 降到 ~7，
+    // 又保留了「中途失败不至于全丢 + 界面渐进增长」。
+    //
+    // 排行榜（board__）仍走一次性拉取：它的 total 很小且接口语义不同。
+    const BATCH_PAGES = 10 // 10 页 × 30 首 = 300 首落一次库
+    const sourceListId = targetListInfo.sourceListId
+    if (!/^board__/.test(sourceListId)) {
+      setFetchingListStatus(targetListInfo.id, true)
+      try {
+        // 先清空，避免旧歌和新歌混在一起（分批 append 无法做整体去重）
+        await overwriteListMusics(targetListInfo.id, [])
+        let buffer: LX.Music.MusicInfoOnline[] = []
+        let bufferPages = 0
+        await forEachListDetailPage(
+          targetListInfo.source,
+          getSourceListId(targetListInfo.source, sourceListId),
+          async (pageList) => {
+            buffer.push(...pageList)
+            bufferPages++
+            if (bufferPages < BATCH_PAGES) return
+            const batch = buffer
+            buffer = []
+            bufferPages = 0
+            await addListMusics(targetListInfo.id, batch, 'bottom')
+          },
+          true
+        )
+        // 收尾：把最后不足一批的补上
+        if (buffer.length) await addListMusics(targetListInfo.id, buffer, 'bottom')
+      } finally {
+        setFetchingListStatus(targetListInfo.id, false)
+      }
+    } else {
+      const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
+      await overwriteListMusics(targetListInfo.id, list)
+    }
     const updateInfo = await getListUpdateInfo()
     await saveListUpdateInfo({
       ...updateInfo,
