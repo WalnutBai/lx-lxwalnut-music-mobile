@@ -22,6 +22,7 @@ import com.lxwalnut.music.mobile.visualizer.ProxyPackage;
 import com.lxwalnut.music.mobile.audiofx.AudioFxPackage;
 import com.lxwalnut.music.mobile.audioQuality.AudioQualityPackage;
 import com.lxwalnut.music.mobile.font.FontPackage;
+import com.lxwalnut.music.mobile.blur.BlurBackdropPackage;
 import com.lxwalnut.music.mobile.soda.SodaDecryptPackage;
 
 public class MainApplication extends NavigationApplication {
@@ -51,6 +52,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new AudioFxPackage());
           packages.add(new AudioQualityPackage());
           packages.add(new FontPackage());
+          packages.add(new BlurBackdropPackage());
           packages.add(new SodaDecryptPackage());
           return packages;
         }

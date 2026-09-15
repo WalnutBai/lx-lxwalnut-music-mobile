@@ -164,7 +164,7 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lrcFontSize': 200,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
-  // 播放页背景风格：gradient=封面渐变（落雪风格，图片直出+纵向渐变遮罩+防闪烁），blur=封面模糊（旧方案）
+  // 播放页背景风格：保留 blur 普通模糊与 gradient 原有渐变；trueGaussianGradient 为 LE 式真高斯模糊加渐变。
   'playDetail.bgStyle': 'gradient',
   'playDetail.profiles': createDefaultPlayDetailProfiles(),
 

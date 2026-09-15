@@ -114,3 +114,8 @@ lx-x.zip
 /.omp-metro-index.bundle
 /.omp-verify-workers/
 /NUL
+
+# MCP / APK reverse-engineering tool dumps and local test media
+/le-*.json
+/mcp-tools.json
+/.agnes/

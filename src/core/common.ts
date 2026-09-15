@@ -1,5 +1,5 @@
 import { hideDesktopLyric } from './desktopLyric'
-import { exitApp as utilExitApp } from '@/utils/nativeModules/utils'
+import { exitApp as utilExitApp, setStartupThemeMode } from '@/utils/nativeModules/utils'
 import { updateWidget } from '@/utils/nativeModules/musicWidget'
 import { destroy as destroyPlayer } from '@/plugins/player/utils'
 import { initSetting as initAppSetting } from '@/config/setting'
@@ -21,6 +21,12 @@ import { withActivePlayDetailProfileUpdate } from '@/core/playDetailProfile'
 export const initSetting = async () => {
   const setting = (await initAppSetting()).setting
   settingActions.updateSetting(setting)
+  const mode = setting['common.isAutoTheme']
+    ? 'system'
+    : setting['common.isDarkTheme']
+      ? 'dark'
+      : 'light'
+  setStartupThemeMode(mode)
   return setting
 }
 
@@ -31,8 +37,14 @@ export const initSetting = async () => {
 export const updateSetting = (setting: Partial<LX.AppSetting>) => {
   const profiles = settingState.setting['playDetail.profiles']
   settingActions.updateSetting(withActivePlayDetailProfileUpdate(setting, profiles))
+  const nextSetting = { ...settingState.setting, ...setting }
+  const mode = nextSetting['common.isAutoTheme']
+    ? 'system'
+    : nextSetting['common.isDarkTheme']
+      ? 'dark'
+      : 'light'
+  setStartupThemeMode(mode)
 }
-
 
 export const setLanguage = (locale: Parameters<typeof applyLanguage>[0]) => {
   updateSetting({ 'common.langId': locale })

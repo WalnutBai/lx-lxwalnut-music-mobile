@@ -129,6 +129,28 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
   private final ReactApplicationContext reactContext;
 
+  @ReactMethod
+  public void setStartupThemeMode(String mode) {
+    if (!"dark".equals(mode) && !"light".equals(mode) && !"system".equals(mode)) return;
+    reactContext
+      .getSharedPreferences("lx_startup_theme", Context.MODE_PRIVATE)
+      .edit()
+      .putString("mode", mode)
+      .apply();
+    Activity currentActivity = reactContext.getCurrentActivity();
+    if (currentActivity != null) {
+      currentActivity.runOnUiThread(() -> {
+        boolean dark = "dark".equals(mode)
+          || ("system".equals(mode)
+            && (currentActivity.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+              == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        currentActivity.getWindow().setBackgroundDrawableResource(
+          dark ? com.lxwalnut.music.mobile.R.color.window_background_dark : com.lxwalnut.music.mobile.R.color.window_background
+        );
+      });
+    }
+  }
+
   private int listenerCount = 0;
 
   UtilsEvent utilsEvent;

@@ -178,3 +178,7 @@ export const setSystemBarsVisibility = (
 ): void => {
   UtilsModule.setSystemBarsVisibility(navigationBarHidden, statusBarHidden)
 }
+
+export const setStartupThemeMode = (mode: 'system' | 'dark' | 'light'): void => {
+  UtilsModule.setStartupThemeMode(mode)
+}

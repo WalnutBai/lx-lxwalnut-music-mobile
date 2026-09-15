@@ -1,6 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
-import { PanResponder, View, TouchableOpacity } from 'react-native'
-import { useKeyboard } from '@/utils/hooks'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Dimensions, PanResponder, View, TouchableOpacity } from 'react-native'
+import { useKeyboard, useWindowSize } from '@/utils/hooks'
 import Pic from './components/Pic'
 import Title from './components/Title'
 import PlayInfo from './components/PlayInfo'
@@ -16,10 +16,39 @@ import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgre
 import playerState from '@/store/player/state'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
+import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
+const NAV_WIDTH = 68
+
+const useLandscapeSidebarInset = (enabled: boolean, isLandscapeStretch: boolean) => {
+  const [cutoutLeft, setCutoutLeft] = useState(() => {
+    const screen = Dimensions.get('screen')
+    const window = Dimensions.get('window')
+    return Math.max(0, screen.width - window.width)
+  })
+
+  useEffect(() => {
+    if (!enabled || isLandscapeStretch) return
+    const update = () => {
+      void getCutoutLeftPx().then((px) => {
+        const { PixelRatio } = require('react-native')
+        setCutoutLeft(px > 0 ? Math.round(px / PixelRatio.get()) : 0)
+      })
+    }
+    update()
+    const subscription = Dimensions.addEventListener('change', update)
+    return () => subscription.remove()
+  }, [enabled, isLandscapeStretch])
+
+  return enabled ? NAV_WIDTH + (isLandscapeStretch ? 0 : cutoutLeft) : 0
+}
 
 export default memo(
   ({ componentId, isHome = false }: { componentId: string; isHome?: boolean }) => {
     const { keyboardShown } = useKeyboard()
+    const { width: windowWidth, height: windowHeight } = useWindowSize()
+    const isLandscapeHome = isHome && windowWidth > windowHeight
+    const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
+    const landscapeSidebarInset = useLandscapeSidebarInset(isLandscapeHome, isLandscapeStretch)
     const theme = useTheme()
     const musicInfo = usePlayerMusicInfo()
     const longPressedRef = useRef(false)
@@ -31,7 +60,6 @@ export default memo(
     const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
     const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
     const isCoverCircular = useSettingValue('player.isCoverCircular')
-
     // 圆角开大后，封面/文字会贴近圆弧，超过阈值就让左侧内容与进度条向内让出一点空间
     // 三个控制按钮（上一首/播放暂停/下一首、列表按钮）保持原位不动
     const contentInset = useMemo(() => {
@@ -141,7 +169,10 @@ export default memo(
       )
 
       return (
-        <View pointerEvents="box-none" style={styles.floatingPlayerHost}>
+        <View
+          pointerEvents="box-none"
+          style={[styles.floatingPlayerHost, { left: landscapeSidebarInset }]}
+        >
           <View
             style={[
               isOldPlayerStyle ? styles.oldCapsule : styles.capsule,
@@ -176,6 +207,7 @@ export default memo(
       contentInset,
       isOldPlayerStyle,
       isCoverCircular,
+      landscapeSidebarInset,
     ])
 
     return (

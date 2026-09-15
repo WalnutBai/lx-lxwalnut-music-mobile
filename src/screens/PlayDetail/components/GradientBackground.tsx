@@ -1,20 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, StyleSheet, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import { Animated, Platform, StyleSheet, View } from 'react-native'
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
+import BlurBackdropView from '@/components/BlurBackdropView'
 import { defaultHeaders } from '@/components/common/Image'
-
-/**
- * 播放页「封面渐变」背景（落雪风格）：封面强模糊后整图铺满，
- * 上面压一层顶部到底部、由深到浅的纯色渐变遮罩（顶部保留封面包彩，底部接近纯色）。
- *
- * 切歌防闪烁机制（对应此前"先闪大图再变渐变"的 bug）：
- * - 每首歌一个独立背景层，新层初始 opacity=0，等图片解码+模糊完成（onLoad）后
- *   才 350ms 淡入，期间一直显示上一首的背景；
- * - 所有层之下垫一张不透明纯色底板，首屏（没有上一首）时显示底板而非未处理的封面；
- * - 层淡入完成后才清理旧层，加载失败则保持旧背景，任何时刻都不露原图。
- */
 
 interface LayerItem {
   id: number
@@ -27,6 +17,8 @@ interface Rgb {
   b: number
 }
 
+const MAX_BACKGROUND_LAYERS = 3
+
 const parseColor = (color: string): Rgb => {
   const trimmed = color.trim()
   if (trimmed.startsWith('#')) {
@@ -36,13 +28,13 @@ const parseColor = (color: string): Rgb => {
       const r = parseInt(hex.slice(0, 2), 16)
       const g = parseInt(hex.slice(2, 4), 16)
       const b = parseInt(hex.slice(4, 6), 16)
-      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b }
+      if (![r, g, b].some(Number.isNaN)) return { r, g, b }
     }
   }
-  const m = trimmed.match(/rgba?\(([^)]+)\)/)
-  if (m) {
-    const parts = m[1].split(',').map((p) => parseFloat(p))
-    if (parts.length >= 3 && parts.every((p) => !Number.isNaN(p))) {
+  const match = trimmed.match(/rgba?\(([^)]+)\)/)
+  if (match) {
+    const parts = match[1].split(',').map((part) => parseFloat(part))
+    if (parts.length >= 3 && !parts.slice(0, 3).some(Number.isNaN)) {
       return { r: parts[0], g: parts[1], b: parts[2] }
     }
   }
@@ -50,24 +42,17 @@ const parseColor = (color: string): Rgb => {
 }
 
 const luminance = ({ r, g, b }: Rgb) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-
 const toCssRgb = ({ r, g, b }: Rgb) =>
   `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`
 
-/** 单个背景层：透明加载 → onLoad 后淡入 → 淡入完成回调清理旧层 */
 const Layer = memo(
-  ({
-    item,
-    blur,
-    washColor,
-    washStops,
-    onShown,
-    onFailed,
-  }: {
+  ({ item, blur, washColor, washStops, trueGaussian, isLightTheme, onShown, onFailed }: {
     item: LayerItem
     blur: number
     washColor: string
     washStops: [number, number, number]
+    trueGaussian: boolean
+    isLightTheme: boolean
     onShown: (id: number) => void
     onFailed: (id: number) => void
   }) => {
@@ -75,80 +60,130 @@ const Layer = memo(
     const gradientId = useRef(`pd-gradient-${item.id}`).current
 
     const handleLoad = useCallback(() => {
+      console.log('[BLUR-TRACE] image-loaded', {
+        layerId: item.id,
+        mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
+        blurRadius: blur,
+        api: Platform.Version,
+      })
       Animated.timing(opacity, {
         toValue: 1,
         duration: 350,
         useNativeDriver: true,
       }).start(({ finished }) => {
-        if (finished) onShown(item.id)
+        if (finished) {
+          console.log('[BLUR-TRACE] layer-shown', { layerId: item.id })
+          onShown(item.id)
+        }
       })
-    }, [opacity, onShown, item.id])
+    }, [blur, item.id, onShown, opacity, trueGaussian])
 
-    const handleError = useCallback(() => onFailed(item.id), [onFailed, item.id])
+    const handleError = useCallback(() => {
+      console.log('[BLUR-TRACE] image-error', { layerId: item.id })
+      onFailed(item.id)
+    }, [item.id, onFailed])
 
     return (
       <Animated.View style={[styles.absolute, { opacity }]} pointerEvents="none">
-        <ImageBackground
-          source={{ uri: item.pic, headers: defaultHeaders }}
-          resizeMode="cover"
+        <BlurBackdropView
           blurRadius={blur}
+          trueGaussian={trueGaussian}
+          collapsable={false}
           style={styles.absolute}
-          onLoad={handleLoad}
-          onError={handleError}
+          onBlurStateChange={(event) => {
+            console.log('[BLUR-TRACE] native-state', {
+              layerId: item.id,
+              mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
+              ...event.nativeEvent,
+            })
+          }}
         >
-          <Svg width="100%" height="100%">
-            <Defs>
+          <ImageBackground
+            source={{ uri: item.pic, headers: defaultHeaders }}
+            resizeMode="cover"
+            blurRadius={(Platform.Version as unknown as number) >= 31 ? 0 : blur}
+            imageStyle={trueGaussian ? styles.trueGaussianImage : undefined}
+            style={styles.absolute}
+            onLoad={handleLoad}
+            onError={handleError}
+          />
+        </BlurBackdropView>
+        <Svg width="100%" height="100%" style={styles.absolute}>
+          <Defs>
+            {trueGaussian ? (
               <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={washColor} stopOpacity={washStops[0]} />
-                <Stop offset="0.5" stopColor={washColor} stopOpacity={washStops[1]} />
-                <Stop offset="1" stopColor={washColor} stopOpacity={washStops[2]} />
+                <Stop offset="0" stopColor={isLightTheme ? '#B7B0C1' : '#45414D'} stopOpacity={0.72} />
+                <Stop offset="0.22" stopColor={isLightTheme ? '#C9C2D1' : '#615A68'} stopOpacity={0.8} />
+                <Stop offset="0.45" stopColor={isLightTheme ? '#E1DDE6' : '#88818E'} stopOpacity={0.92} />
+                <Stop offset="0.7" stopColor={isLightTheme ? '#F1EFF3' : '#B4AEB8'} stopOpacity={0.97} />
+                <Stop offset="1" stopColor={isLightTheme ? '#FAF9FB' : '#D5D1D8'} stopOpacity={0.99} />
               </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
-          </Svg>
-        </ImageBackground>
+            ) : (
+              <RadialGradient id={gradientId} cx="50%" cy="38%" r="82%" fx="50%" fy="38%">
+                <Stop offset="0" stopColor={washColor} stopOpacity={washStops[0]} />
+                <Stop offset="0.58" stopColor={washColor} stopOpacity={washStops[1]} />
+                <Stop offset="1" stopColor={washColor} stopOpacity={washStops[2]} />
+              </RadialGradient>
+            )}
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+        </Svg>
       </Animated.View>
     )
   }
 )
 
-export default memo(({ pic, blur }: { pic: string; blur: number }) => {
+export default memo(({ pic, blur, trueGaussian = false }: {
+  pic: string
+  blur: number
+  trueGaussian?: boolean
+}) => {
   const theme = useTheme()
   const [layers, setLayers] = useState<LayerItem[]>(() => [{ id: 0, pic }])
   const idRef = useRef(0)
 
   const handlePicChange = useCallback((next: string) => {
-    setLayers((prev) => {
-      if (prev.length && prev[prev.length - 1].pic === next) return prev
-      return [...prev, { id: ++idRef.current, pic: next }]
+    setLayers((previous) => {
+      if (previous.length && previous[previous.length - 1].pic === next) return previous
+      const nextLayers = [...previous, { id: ++idRef.current, pic: next }]
+      const retainedLayers = nextLayers.length <= MAX_BACKGROUND_LAYERS
+        ? nextLayers
+        : [nextLayers[0], ...nextLayers.slice(-(MAX_BACKGROUND_LAYERS - 1))]
+      console.log('[BLUR-TRACE] layer-queued', {
+        layerId: retainedLayers[retainedLayers.length - 1].id,
+        layerCount: retainedLayers.length,
+        maxLayers: MAX_BACKGROUND_LAYERS,
+      })
+      return retainedLayers
     })
   }, [])
 
-  // pic 变化只入队新层，不动旧层 —— 旧背景在新层就绪前始终完整可见
   useEffect(() => {
     handlePicChange(pic)
-  }, [pic, handlePicChange])
+  }, [handlePicChange, pic])
 
   const handleShown = useCallback((id: number) => {
-    // 新层淡入完成：清掉它下面的所有旧层（保留更晚入队、正在加载的层）
-    setLayers((prev) => prev.filter((l) => l.id === id || l.id > id))
+    setLayers((previous) => previous.filter((layer) => layer.id === id || layer.id > id))
   }, [])
 
   const handleFailed = useCallback((id: number) => {
-    // 新层加载失败：移除失败层，旧背景继续显示
-    setLayers((prev) => prev.filter((l) => l.id !== id))
+    setLayers((previous) => previous.filter((layer) => layer.id !== id))
   }, [])
 
-  // 浅色主题往白洗（落雪纸感），深色主题往主题底色洗（暗调氛围）
   const base = parseColor(theme['c-content-background'])
   const isLightTheme = luminance(base) > 0.55
   const washColor = isLightTheme ? '#FFFFFF' : toCssRgb(base)
   const washStops: [number, number, number] = isLightTheme
-    ? [0.38, 0.68, 0.94]
-    : [0.35, 0.62, 0.92]
+    ? [0.38, 0.16, 0.02]
+    : [0.24, 0.1, 0.02]
+  const effectiveBlur = trueGaussian ? Math.max(blur, 6) : Math.max(blur, 0)
 
-  // 渐变模式下模糊下限 8：封面包彩要留住但图案必须不可辨（theme.blur 弱时不再露大图）
-  const effectiveBlur = Math.max(blur, 8)
+  console.log('[BLUR-TRACE] background-mode', {
+    mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
+    api: Platform.Version,
+    blurRadius: effectiveBlur,
+    layerCount: layers.length,
+  })
 
   return (
     <View style={styles.absolute} pointerEvents="none">
@@ -160,6 +195,8 @@ export default memo(({ pic, blur }: { pic: string; blur: number }) => {
           blur={effectiveBlur}
           washColor={washColor}
           washStops={washStops}
+          trueGaussian={trueGaussian}
+          isLightTheme={isLightTheme}
           onShown={handleShown}
           onFailed={handleFailed}
         />
@@ -175,5 +212,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  trueGaussianImage: {
+    transform: [{ scale: 1.35 }, { translateY: -48 }],
   },
 })

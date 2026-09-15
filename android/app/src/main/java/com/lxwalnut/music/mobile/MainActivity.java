@@ -1,9 +1,12 @@
 package com.lxwalnut.music.mobile;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,8 +26,19 @@ import com.reactnativenavigation.NavigationActivity;
 import java.util.Arrays;
 
 public class MainActivity extends NavigationActivity {
+    private void applyStartupBackground() {
+        SharedPreferences preferences = getSharedPreferences("lx_startup_theme", MODE_PRIVATE);
+        String mode = preferences.getString("mode", "system");
+        boolean dark = "dark".equals(mode)
+            || ("system".equals(mode)
+                && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.parseColor(dark ? "#000000" : "#F5F5F5")));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        applyStartupBackground();
         Intent intent = normalizeSharedFileIntent(getIntent());
         if (intent != null) setIntent(intent);
         super.onCreate(savedInstanceState);

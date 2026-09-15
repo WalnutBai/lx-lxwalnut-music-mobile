@@ -32,9 +32,12 @@ export default ({ children, allowDynamicBackground = false, enableGradientBg = f
   const bgStyle = useSettingValue('playDetail.bgStyle')
   // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)
   const BLUR_RADIUS = blur
-  // 封面渐变模式（落雪风格）：仅在启用方（播放详情页）+ 设置选 gradient + 有动态封面时生效。
-  // 渐变组件自带纯色底板和防闪烁淡入，此模式下不再渲染旧的模糊背景层（省一次全图模糊解码）
-  const gradientEnabled = enableGradientBg && bgStyle === 'gradient' && typeof pic === 'string'
+  // gradient 保留原有封面渐变；trueGaussianGradient 使用 LE 式 RenderNode/RenderEffect 背景和深浅渐变。
+  const gradientEnabled =
+    enableGradientBg &&
+    (bgStyle === 'gradient' || bgStyle === 'trueGaussianGradient') &&
+    typeof pic === 'string'
+  const trueGaussianGradientEnabled = enableGradientBg && bgStyle === 'trueGaussianGradient' && typeof pic === 'string'
 
   const contentComponent = useMemo(() => {
     // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
@@ -63,7 +66,7 @@ export default ({ children, allowDynamicBackground = false, enableGradientBg = f
     return (
       <View style={{ flex: 1, overflow: 'hidden' }}>
         {gradientEnabled && pic ? (
-          <GradientBackground pic={pic} blur={BLUR_RADIUS} />
+          <GradientBackground pic={pic} blur={BLUR_RADIUS} trueGaussian={trueGaussianGradientEnabled} />
         ) : (
           <ImageBackground
             style={{
@@ -101,7 +104,7 @@ export default ({ children, allowDynamicBackground = false, enableGradientBg = f
         </View>
       </View>
     )
-  }, [children, pic, theme, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity, gradientEnabled])
+  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity, gradientEnabled])
 
   return (
     <>

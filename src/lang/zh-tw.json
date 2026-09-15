@@ -231,6 +231,7 @@
   "play_detail_setting_bg_style": "背景風格",
   "play_detail_setting_bg_style_gradient": "封面漸變",
   "play_detail_setting_bg_style_blur": "封面模糊",
+  "play_detail_setting_bg_style_trueGaussianGradient": "真高斯模糊加漸變",
   "play_detail_setting_lrc_font_size": "歌詞字體大小",
   "play_detail_setting_playback_rate": "播放速率",
   "play_detail_setting_playback_rate_reset": "重設",
