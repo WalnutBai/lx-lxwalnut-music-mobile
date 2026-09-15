@@ -326,7 +326,15 @@ const List = forwardRef<ListType, ListProps>(
           horizontal={false}
           // updateCellsBatchingPeriod={80}
           windowSize={8}
-          removeClippedSubviews={true}
+          // ⚠️ 关闭裁剪：Android 上 removeClippedSubviews 按「估算」的单元格位置裁原生视图。
+          // 本列表是多列 + 可变行高（标题 1~2 行），挂载时序异常时（如播放中从播放详情页返回）
+          // 会把仍在视口内的行整行 GONE 掉；全部 cell 被 GONE 后内容容器高度塌成 0，
+          // 原生 scroll 事件随之带上 contentSize.height=0，被 _onScroll 写回
+          // _scrollMetrics.contentLength → 命中 VirtualizedList 的 `contentLength <= 0` 短路保护
+          // （_adjustCellsAroundViewport 提前 return），渲染窗口永久卡在 initialNumToRender=12，
+          // 表现为「播放后打开歌单只渲染顶部 12 首、退出重进才恢复」。2026-09-15 定位。
+          // 与 4443585 关闭多列网格裁剪（歌单网格 / 本地专辑 / 本地歌手）的修复同源。
+          removeClippedSubviews={false}
           initialNumToRender={12}
           renderItem={renderItem}
           keyExtractor={getkey}
