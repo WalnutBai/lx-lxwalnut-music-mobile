@@ -23,6 +23,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   const spinValue = useRef(new Animated.Value(0)).current
   const animationRef = useRef<Animated.CompositeAnimation | null>(null)
   const isAnimating = useRef(false)
+  // 原生驱动下 spinValue.stopAnimation(cb) 的回调是异步的（走 NativeAnimatedAPI.getValue），
+  // 可能在 stopAnimation() 之后才回来。每次启停都递增该令牌，作废尚未触发的旧回调。
+  const animTokenRef = useRef(0)
   const isUnmounted = useRef(false)
 
   const createAnimation = useCallback(
@@ -40,8 +43,11 @@ export default memo(({ componentId }: { componentId: string }) => {
   const startAnimation = useCallback(() => {
     if (isAnimating.current || !isCoverSpin || isUnmounted.current) return
     isAnimating.current = true
+    const token = ++animTokenRef.current
     spinValue.stopAnimation((value) => {
-      if (isUnmounted.current) return
+      // 回调是异步的，可能在 stopAnimation() 之后才触发；此时必须丢弃，
+      // 否则会把已停止的旋转重新启动。
+      if (isUnmounted.current || token !== animTokenRef.current || !isAnimating.current) return
       animationRef.current = createAnimation(value)
       animationRef.current.start(({ finished }) => {
         if (finished && isAnimating.current && !isUnmounted.current) {
@@ -54,6 +60,8 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [spinValue, createAnimation, isCoverSpin])
 
   const stopAnimation = useCallback(() => {
+    // 先作废挂起中的启动回调，再处理停止
+    animTokenRef.current++
     if (!isAnimating.current) return
     isAnimating.current = false
     animationRef.current?.stop()
