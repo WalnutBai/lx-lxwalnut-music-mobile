@@ -15,7 +15,7 @@ import CategoryList from './CategoryList'
 import SongList from '../SongList'
 import Leaderboard from '../Leaderboard'
 import LocalMusic from '../LocalMusic'
-import { LIST_IDS } from '@/config/constant'
+import { LIST_IDS, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { getListMusics, setActiveList } from '@/core/list'
 import { useMyList } from '@/store/list/hook'
 import commonState from '@/store/common/state'
@@ -271,7 +271,8 @@ export default memo(() => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   switcherWrap: { paddingHorizontal: 12 },
-  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 60 },
+  // paddingBottom 用悬浮播放器的安全高度（原来写死的 60 是按旧版固定播放器算的，偏小）
+  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: PLAYER_BAR_SAFE_HEIGHT },
   row: { justifyContent: 'space-between' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   retry: { marginTop: 16, paddingHorizontal: 20, paddingVertical: 12 },

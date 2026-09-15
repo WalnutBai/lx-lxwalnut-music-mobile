@@ -15,6 +15,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { setSettingDetailTitle } from '@/core/common'
 import { refreshPlatformAccounts } from '@/core/platformAccount'
 import { useHorizontalMode } from '@/utils/hooks'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Basic from '../settings/Basic'
 import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
 import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
@@ -253,11 +254,16 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   visiblePage: { flex: 1 },
   hiddenPage: { flex: 1, opacity: 0 },
-  content: { paddingHorizontal: 15, paddingVertical: 8 },
+  // paddingBottom 统一留出悬浮迷你播放器的高度，避免最后一项被胶囊盖住点不到
+  content: { paddingHorizontal: 15, paddingVertical: 8, paddingBottom: PLAYER_BAR_SAFE_HEIGHT },
   contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   groupHalf: { width: '50%', paddingHorizontal: 5 },
   groupFull: { width: '100%' },
-  detailContent: { paddingHorizontal: 15, paddingVertical: 15 },
+  detailContent: {
+    paddingHorizontal: 15,
+    paddingVertical: 15,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
+  },
   groupCard: { paddingHorizontal: 0, paddingVertical: 0 },
   groupRow: {
     minHeight: 72,

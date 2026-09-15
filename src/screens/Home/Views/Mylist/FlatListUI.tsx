@@ -33,7 +33,7 @@ import ListMusicSort, { type ListMusicSortType } from './MyList/ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './MyList/DuplicateMusic'
 import ListImportExport, { type ListImportExportType } from './MyList/ListImportExport'
 import { handleRemove, handleSync } from './MyList/listAction'
-import { LIST_IDS, LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { LIST_IDS, LIST_SCROLL_POSITION_KEY, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
@@ -760,6 +760,7 @@ export default memo(() => {
             keyExtractor={(item) => item.id}
             onScroll={handleScroll}
             style={styles.listContainer}
+            contentContainerStyle={styles.listContentContainer}
             scrollEnabled={draggingIndex == null}
             getItemLayout={(_, index) => ({
               length: CARD_HEIGHT,
@@ -805,6 +806,11 @@ const styles = createStyle({
   },
   listContainer: {
     flex: 1,
+  },
+  // 悬浮迷你播放器不再占据布局高度，列表底部留出它的高度，
+  // 保证滑到底时最后一张歌单卡片仍可点到
+  listContentContainer: {
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   columnWrapper: {
     justifyContent: 'flex-start',
