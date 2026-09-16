@@ -12,7 +12,6 @@ import {
 } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
-import { invalidateMusicUrl } from '@/utils/data'
 import { requestMsg } from '@/utils/message'
 import { existsFile, readDir, stat } from '@/utils/fs'
 import { filterFileName } from '@/utils'
@@ -57,52 +56,6 @@ const syncConfirmedQuality = (
     playerAction.setPlayQuality(effectiveQuality)
   }
   return effectiveQuality
-}
-
-/**
- * 同源重取：清当前音质缓存 → 重新获取 → 校验
- * 作为失败策略链的硬编码前置步骤，在所有用户配置策略之前执行
- */
-const tryRefreshSameSource = async (
-  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
-  currentMusicInfo: any
-): Promise<FailureStrategyResult | null> => {
-  console.log(
-    `[播放策略] [同源重取] 进入检查: isOnline=${isOnlineMusic(currentMusicInfo)}, source=${currentMusicInfo?.source}, hasQualitys=${!!currentMusicInfo?.meta?._qualitys}`
-  )
-  if (!isOnlineMusic(currentMusicInfo)) return null
-
-  const quality = getPreferredQuality(currentMusicInfo.source)
-  console.log(`[播放策略] [同源重取] 尝试清缓存后重新获取 (${currentMusicInfo.source}/${quality})`)
-
-  try {
-    await invalidateMusicUrl(currentMusicInfo, quality)
-    const url = await getMusicUrl({
-      musicInfo,
-      quality,
-      isRefresh: true,
-      allowToggleSource: false,
-      silent: true,
-    })
-    if (!url) return null
-
-    const qualitySizes = currentMusicInfo.meta?._qualitys || {}
-    const { valid, actualQuality, qualityConfidence } = await validateAudioUrl(
-      url,
-      quality,
-      qualitySizes,
-      undefined,
-      { timeout: 5000, source: currentMusicInfo.source }
-    )
-    if (!valid) return null
-
-    const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
-    console.log(`[播放策略] [同源重取] ✅ 成功，实际音质: ${effectiveQuality}`)
-    return { url, index: -1, musicInfo, actualSource: null }
-  } catch (e) {
-    console.log(`[播放策略] [同源重取] 失败: ${(e as any)?.message || e}`)
-    return null
-  }
 }
 
 /**
@@ -523,11 +476,6 @@ export const executeFailureStrategy = async (
   }
 
   const isOnline = isOnlineMusic(currentMusicInfo)
-
-  // 硬编码前置：同源重取（清缓存 → 重新获取 → 校验）
-  // 不受 enableFailureStrategy 门控，不在用户策略链里，用户无法删/重排
-  const refreshResult = await tryRefreshSameSource(musicInfo, currentMusicInfo)
-  if (refreshResult) return refreshResult
 
   // 断网检测：完全断网时跳过所有在线恢复策略，优先播放本地文件
   const isOffline = await checkNetworkConnectivity()

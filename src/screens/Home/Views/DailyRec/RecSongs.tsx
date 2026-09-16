@@ -18,6 +18,7 @@ import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
+import { scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 import type { StylizedSelection } from './StylizedModal'
 
@@ -31,9 +32,11 @@ const similarSongsFetcher = {
 interface RecSongsProps {
   isStylized?: boolean
   stylizedSelection?: StylizedSelection | null
+  /** 长按播放器定位：列表加载完成后滚到这首歌 */
+  initialScrollToInfo?: LX.Music.MusicInfoOnline | null
 }
 
-export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
+export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null }: RecSongsProps) => {
   const listRef = useRef<OnlineListType>(null)
   const [isLoading, setIsLoading] = useState(true)
   const t = useI18n()
@@ -41,6 +44,16 @@ export default memo(({ isStylized, stylizedSelection }: RecSongsProps) => {
   const playerMusicInfo = usePlayerMusicInfo()
   const theme = useTheme()
   const [isAllSimilarSongsFetched, setIsAllSimilarSongsFetched] = useState(false)
+
+  // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
+  useEffect(() => {
+    if (!initialScrollToInfo) return
+    return scrollToPlayingWhenReady(
+      () => listRef.current?.getList(),
+      (info) => listRef.current?.scrollToInfo(info),
+      initialScrollToInfo
+    )
+  }, [initialScrollToInfo])
 
   useEffect(() => {
     const handleJumpPosition = () => {

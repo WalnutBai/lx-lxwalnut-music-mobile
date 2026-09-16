@@ -14,7 +14,7 @@ import { saveFontSize, saveViewPrevState } from '@/utils/data'
 import { showPactModal as handleShowPactModal } from '@/navigation'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 import { log } from '@/utils/log'
-import { withActivePlayDetailProfileUpdate } from '@/core/playDetailProfile'
+import { withActivePlayDetailProfileUpdate, withGlobalPlayDetailProfileUpdate } from '@/core/playDetailProfile'
 /**
  * 初始化设置
  */
@@ -36,7 +36,14 @@ export const initSetting = async () => {
  */
 export const updateSetting = (setting: Partial<LX.AppSetting>) => {
   const profiles = settingState.setting['playDetail.profiles']
-  settingActions.updateSetting(withActivePlayDetailProfileUpdate(setting, profiles))
+  // 两个包装器互斥：播放详情页可见时按当前方向档案写，不可见时按「全局开关」写进四个档案。
+  // 具体分工见 playDetailProfile.ts 里的注释。
+  settingActions.updateSetting(
+    withActivePlayDetailProfileUpdate(
+      withGlobalPlayDetailProfileUpdate(setting, profiles),
+      profiles
+    )
+  )
   const nextSetting = { ...settingState.setting, ...setting }
   const mode = nextSetting['common.isAutoTheme']
     ? 'system'

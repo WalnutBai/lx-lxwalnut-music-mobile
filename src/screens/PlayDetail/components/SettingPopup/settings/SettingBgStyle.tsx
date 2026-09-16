@@ -10,7 +10,15 @@ import CheckBox from '@/components/common/CheckBox'
 
 type BgStyle_Type = LX.AppSetting['playDetail.bgStyle']
 
-const BG_STYLE_LIST = ['gradient', 'blur', 'trueGaussianGradient'] as const
+// 背景风格只保留两项：全局背景图（＝背景图用主题设置里的全局背景/播放页动态封面，并叠加全局背景模糊＋全局背景不透明度）、
+// 模糊渐变（真高斯模糊加渐变）。
+// 历史值 'gradient' / 'blur' / 'palette' 由 config/setting.ts 的归一化统一迁到 'global'。
+//
+// ⚠️ 这里的 'global' 标签叫「全局背景图」，**不要**再叫「跟随全局」：
+// 同一个「背景风格」分组里的 SettingBgFollowGlobal（背景不透明度 / 模糊度是否跟随全局）
+// 才叫「跟随全局」。两者含义正交 —— 这个管「背景图片从哪来」，那个管「调节用谁的档位」。
+// 曾经因为两个都叫「跟随全局」导致用户看不懂（2026-09-16 修正）。
+const BG_STYLE_LIST = ['global', 'trueGaussianGradient'] as const
 
 const useActive = (id: BgStyle_Type) => {
   const x = useSettingValue('playDetail.bgStyle')
@@ -53,7 +61,6 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      <Text>{t('play_detail_setting_bg_style')}</Text>
       <View style={styles.content}>
         <View style={styles.list}>
           {list.map(({ id, name }) => (

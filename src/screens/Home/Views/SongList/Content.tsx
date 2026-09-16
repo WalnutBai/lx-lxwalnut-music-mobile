@@ -17,6 +17,7 @@ import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { useWySubscribedPlaylists } from '@/store/user/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { takeJumpIntent } from '@/core/jumpIntent'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 interface SonglistInfo {
@@ -86,6 +87,9 @@ export default () => {
 
   useEffect(() => {
     const handleJumpPosition = () => {
+      // 只有真的在「歌单广场」页面上时才接管；否则会误抢其他平台页的跳转意图
+      if (commonState.navActiveId !== 'nav_songlist') return
+
       let listId = playerState.playMusicInfo.listId
       if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
       if (!listId || !listId.includes('__')) return
@@ -108,6 +112,8 @@ export default () => {
           : playerState.playMusicInfo.musicInfo
       if (musicInfo) setScrollToMusicInfo(musicInfo as MusicInfoOnline)
       setSelectedList(targetListInfo)
+      // 定位意图已被本页消费
+      takeJumpIntent()
     }
     global.app_event.on('jumpListPosition', handleJumpPosition)
     return () => {

@@ -212,9 +212,12 @@ export const createList = async ({
  * @param id
  */
 export const setActiveList = (id: string) => {
+  // 即使 id 未变化也必须记录本次选择：MusicList / MusicList/List / ActiveList 挂载时
+  // 都用 getListPrevSelectId() 决定「打开哪个列表」，同值时不写缓存会导致
+  // 「明明点了列表 A，打开的却是上一次的列表」。
+  saveListPrevSelectId(id)
   if (listState.activeListId == id) return
   listAction.setActiveList(id)
-  saveListPrevSelectId(id)
 }
 
 /**

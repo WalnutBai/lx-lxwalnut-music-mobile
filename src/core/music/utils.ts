@@ -840,23 +840,15 @@ export const handleGetOnlineMusicUrl = async ({
       reqPromise = Promise.reject(err)
     }
 
-    return reqPromise
-      .then((result: { url: string; type: LX.Quality; isQualityFallback?: boolean }) => {
+    // 单次请求：只请求目标档位一次，失败直接抛出，不再自动降档轮询。
+    // 降档改由失败策略「降低音质」逐档驱动，每档一次。
+    return reqPromise.then(
+      (result: { url: string; type: LX.Quality; isQualityFallback?: boolean }) => {
         if (!result.url || result.url.length < 10) {
         }
         return result
-      })
-      .catch((err: any) => {
-        if (err.message == requestMsg.tooManyRequests) {
-          throw err
-        }
-
-        if (qualities.length > 1) {
-          return tryGetMusicUrlWithFallback(qualities.slice(1))
-        }
-
-        throw err
-      })
+      }
+    )
   }
 
   const availableQualities = Object.keys(musicInfo.meta._qualitys ?? {}) as LX.Quality[]
@@ -878,34 +870,10 @@ export const handleGetOnlineMusicUrl = async ({
       }
     })
     .catch(async (err: any) => {
-      if (!allowToggleSource) {
-        throw err
-      }
-
-      if (err.message == requestMsg.tooManyRequests) {
-        throw err
-      }
-
-      onToggleSource()
-
-      return getOtherSource(musicInfo).then((otherSource) => {
-        if (otherSource.length > 0) {
-          console.log(`[跨平台搜索] 搜索到 ${otherSource.length} 首可换源歌曲`)
-          for (const item of otherSource) {
-            console.log(
-              `[跨平台搜索]   ${item.source} | ${item.name} - ${item.singer} | 时长: ${item.interval}`
-            )
-          }
-          return getOnlineOtherSourceMusicUrl({
-            musicInfos: [...otherSource],
-            onToggleSource,
-            quality,
-            isRefresh,
-            retryedSource: [musicInfo.source],
-          })
-        }
-        throw err
-      })
+      // 内建跨平台换源已删除（2026-09-16）：播放取 URL 失败一律抛出，
+      // 交由上层「播放失败策略」的「切换平台」统一处理，避免两套换源各行其是。
+      // 注意：allowToggleSource 仍用于 goToToggleSource 等上层判断，此处不再读取。
+      throw err
     })
 }
 

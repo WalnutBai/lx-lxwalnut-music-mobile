@@ -31,6 +31,7 @@ export const getMusicUrl = async ({
   onToggleSource,
   allowToggleSource,
   isPreload = false,
+  silent = false,
 }: {
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   isRefresh?: boolean
@@ -38,6 +39,7 @@ export const getMusicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
   isPreload?: boolean
+  silent?: boolean
 }): Promise<string> => {
   const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
   assertQishuiEnabled(source)
@@ -58,6 +60,7 @@ export const getMusicUrl = async ({
       onToggleSource,
       allowToggleSource,
       isPreload,
+      silent,
     })
   }
 }

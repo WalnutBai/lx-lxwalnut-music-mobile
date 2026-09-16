@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View, FlatList, RefreshControl } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
@@ -13,12 +14,15 @@ import { playList } from '@/core/player/player'
 import { clearPlayedList } from '@/core/player/playedList'
 import { type ListInfoItem } from '@/store/songlist/state'
 import PlaylistListItem from '../../MyPlaylist/ListItem'
+import { scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 type RecType = 'daily' | 'guess' | 'home' | 'radar' | 'newsong'
 
 interface Props {
   type: RecType
   onOpenDetail?: (playlistInfo: ListInfoItem) => void
+  /** 长按播放器定位：列表加载完成后滚到这首歌 */
+  initialScrollToInfo?: LX.Music.MusicInfoOnline | null
 }
 
 const handlePlay = async (list: LX.Music.MusicInfoOnline[], listId: string, index = 0) => {
@@ -32,7 +36,7 @@ const normalizeSongs = (songs: LX.Music.MusicInfoOnline[]): LX.Music.MusicInfoOn
     .map((song) => (song.meta?.picUrl ? song : toNewMusicInfo(song)))
     .filter((song): song is LX.Music.MusicInfoOnline => Boolean(song) && song.source !== 'local')
 
-export default memo(({ type, onOpenDetail }: Props) => {
+export default memo(({ type, onOpenDetail, initialScrollToInfo }: Props) => {
   const listRef = useRef<OnlineListType>(null)
   const playerMusicInfo = usePlayerMusicInfo()
   const [playlists, setPlaylists] = useState<
@@ -40,6 +44,16 @@ export default memo(({ type, onOpenDetail }: Props) => {
   >([])
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
+
+  // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
+  useEffect(() => {
+    if (!initialScrollToInfo) return
+    return scrollToPlayingWhenReady(
+      () => listRef.current?.getList(),
+      (info) => listRef.current?.scrollToInfo(info),
+      initialScrollToInfo
+    )
+  }, [initialScrollToInfo])
 
   const loadPlaylists = useCallback(
     async (refresh = false) => {
@@ -168,6 +182,7 @@ export default memo(({ type, onOpenDetail }: Props) => {
           />
         )}
         keyExtractor={(item) => item.id}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

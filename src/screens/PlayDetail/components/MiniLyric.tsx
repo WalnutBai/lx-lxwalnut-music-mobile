@@ -5,6 +5,7 @@ import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
+import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
 
 const MiniLyric = ({ onPress, style }: { onPress?: () => void; style?: any }) => {
@@ -14,8 +15,10 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void; style?: any }) =>
   const wordLines = useLrcWordSet()
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
-  const textAlign = useSettingValue('playDetail.style.miniLyricAlign')
-  const miniLyricFontSize = useSettingValue('playDetail.style.miniLyricFontSize')
+  // 这两项属于「四套独立配置」，必须走档案读取：扁平值是派生值，
+  // 旋转后要等被动 effect + 延迟的 configUpdated 才刷新，直接读会闪上一方向的值
+  const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
+  const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
 
   const { currentLine, translationLine, lineTime, isWordLine, lineTotal } = useMemo(() => {
     if (activeLine < 0 || lyricLines.length <= activeLine) {

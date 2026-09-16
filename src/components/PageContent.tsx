@@ -11,27 +11,54 @@ import { useBgPic } from '@/store/common/hook'
 
 import { useSettingValue } from '@/store/setting/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+// 播放详情页「四套独立配置」的读取 hook。PageContent 本来就已经依赖 PlayDetail 子树
+// （上面那行 GradientBackground），这里不算引入新的分层依赖。
+import { usePlayDetailProfileValue } from '@/screens/PlayDetail/usePlayDetailProfileValue'
 interface Props {
   children: React.ReactNode
   allowDynamicBackground?: boolean
   /** 允许使用封面渐变背景（落雪风格，仅播放详情页传入；仍受 playDetail.bgStyle 设置控制） */
   enableGradientBg?: boolean
+  /**
+   * 使用「播放详情页」独立的不透明度 / 模糊度（仅播放详情页传入）。
+   * 不传时一律用主题设置里的全局值 —— 主页面等其它页面不受播放详情页的设置影响。
+   */
+  usePlayDetailBgValues?: boolean
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
 
-export default ({ children, allowDynamicBackground = false, enableGradientBg = false }: Props) => {
+export default ({
+  children,
+  allowDynamicBackground = false,
+  enableGradientBg = false,
+  usePlayDetailBgValues = false,
+}: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const dynamicPic = useBgPic()
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const pic = customBgPicPath || (allowDynamicBackground || dynamicBgGlobal ? dynamicPic : null)
-  const picOpacity = useSettingValue('theme.picOpacity')
-  const blur = useSettingValue('theme.blur')
+  const globalPicOpacity = useSettingValue('theme.picOpacity')
+  const globalBlur = useSettingValue('theme.blur')
   const bgStyle = useSettingValue('playDetail.bgStyle')
+
+  // 播放详情页独立的背景调节（样式一/二 × 横竖屏 四套）。
+  // 用 usePlayDetailProfileValue 而不是 useSettingValue：前者在渲染期直接读「当前方向」的
+  // 档案，旋转后首帧就是新方向的值，不会先闪一帧上一个方向的不透明度/模糊度。
+  const pdBgFollowGlobal = usePlayDetailProfileValue('playDetail.bgFollowGlobal')
+  const pdBgPicOpacity = usePlayDetailProfileValue('playDetail.bgPicOpacity')
+  const pdBgBlur = usePlayDetailProfileValue('playDetail.bgBlur')
+  // 只有「播放详情页 + 用户关掉了跟随全局」才用独立值；否则（主页面 / 跟随全局）用全局值。
+  const useIndependentBg = usePlayDetailBgValues && !pdBgFollowGlobal
+  const picOpacity = useIndependentBg ? pdBgPicOpacity : globalPicOpacity
+  const blur = useIndependentBg ? pdBgBlur : globalBlur
+
   // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)
   const BLUR_RADIUS = blur
+  // 模糊渐变分支独立于新增的两个滑块，始终用全局模糊值（不受「跟随全局」开关影响）
+  const GRADIENT_BLUR_RADIUS = globalBlur
   // gradient 保留原有封面渐变；trueGaussianGradient 使用 LE 式 RenderNode/RenderEffect 背景和深浅渐变。
   const gradientEnabled =
     enableGradientBg &&
@@ -66,7 +93,11 @@ export default ({ children, allowDynamicBackground = false, enableGradientBg = f
     return (
       <View style={{ flex: 1, overflow: 'hidden' }}>
         {gradientEnabled && pic ? (
-          <GradientBackground pic={pic} blur={BLUR_RADIUS} trueGaussian={trueGaussianGradientEnabled} />
+          <GradientBackground
+            pic={pic}
+            blur={GRADIENT_BLUR_RADIUS}
+            trueGaussian={trueGaussianGradientEnabled}
+          />
         ) : (
           <ImageBackground
             style={{
@@ -104,7 +135,7 @@ export default ({ children, allowDynamicBackground = false, enableGradientBg = f
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, picOpacity, gradientEnabled])
+  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled])
 
   return (
     <>

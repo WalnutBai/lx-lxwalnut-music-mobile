@@ -10,6 +10,7 @@ import MvListItem from './MvListItem'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { useHorizontalMode } from '@/utils/hooks'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 
 interface SearchResultListProps {
   searchType: 'singer' | 'album' | 'mv'
@@ -142,6 +143,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
         renderItem={renderItem}
         numColumns={columnCount}
         keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         onEndReached={() => handleLoad(searchInfoRef.current.text, searchInfoRef.current.page)}
         onEndReachedThreshold={0.5}
         refreshControl={

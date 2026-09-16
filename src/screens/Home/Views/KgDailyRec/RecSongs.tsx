@@ -9,11 +9,14 @@ import { LIST_IDS } from '@/config/constant'
 import { setTempList, setActiveList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { clearPlayedList } from '@/core/player/playedList'
+import { scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 type RecType = 'recommend' | 'everyday'
 
 interface Props {
   type: RecType
+  /** 长按播放器定位：列表加载完成后滚到这首歌 */
+  initialScrollToInfo?: LX.Music.MusicInfoOnline | null
 }
 
 const handlePlay = async (list: LX.Music.MusicInfoOnline[], listId: string, index = 0) => {
@@ -23,9 +26,19 @@ const handlePlay = async (list: LX.Music.MusicInfoOnline[], listId: string, inde
   void playList(LIST_IDS.TEMP, index)
 }
 
-export default memo(({ type }: Props) => {
+export default memo(({ type, initialScrollToInfo }: Props) => {
   const listRef = useRef<OnlineListType>(null)
   const playerMusicInfo = usePlayerMusicInfo()
+
+  // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
+  useEffect(() => {
+    if (!initialScrollToInfo) return
+    return scrollToPlayingWhenReady(
+      () => listRef.current?.getList(),
+      (info) => listRef.current?.scrollToInfo(info),
+      initialScrollToInfo
+    )
+  }, [initialScrollToInfo])
 
   const fetchSongs = useCallback(async () => {
     try {

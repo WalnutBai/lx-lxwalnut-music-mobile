@@ -50,9 +50,14 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v2' : 'v1'
   }
   if (setting['playDetail.style.newUI'] === 'v3') setting['playDetail.style.newUI'] = 'v2'
-  // 旧测试版曾用过 playDetail.bgStyle='palette'（主色取色方案，已废弃），统一迁到 'gradient'
-  if (setting['playDetail.bgStyle'] === 'palette') {
-    setting['playDetail.bgStyle'] = 'gradient'
+  // 背景风格已收敛为两项（跟随全局 / 真高斯模糊加渐变）：
+  // 旧值 palette（主色取色，已废弃）、gradient、blur 统一迁到 'global'
+  if (
+    setting['playDetail.bgStyle'] === 'palette' ||
+    setting['playDetail.bgStyle'] === 'gradient' ||
+    setting['playDetail.bgStyle'] === 'blur'
+  ) {
+    setting['playDetail.bgStyle'] = 'global'
   }
   if (typeof setting['common.hideStatusBar'] !== 'boolean') {
     setting['common.hideStatusBar'] = setting['common.hideNavigationBar'] === true

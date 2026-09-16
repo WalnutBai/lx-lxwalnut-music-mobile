@@ -58,6 +58,11 @@ const CollapsibleMyListItem = () => {
   const handleSelect = useCallback((listId: string) => {
     setNavActiveId('nav_love')
     setActiveList(listId)
+    // 显式通知「我的列表」页面进入该列表：setActiveList 在 id 未变化时会提前 return
+    // 且不发事件，仅靠 activeListId 的变化无法可靠触发「进入列表详情」
+    // （试听列表 LIST_IDS.DEFAULT 更是被 FlatListUI 的判断排除在外），
+    // 会导致用户点了具体列表却只停在「我的列表」总览。见 FlatListUI 的 openMyList 监听
+    global.app_event.openMyList(listId)
     global.app_event.changeMenuVisible(false)
   }, [])
 

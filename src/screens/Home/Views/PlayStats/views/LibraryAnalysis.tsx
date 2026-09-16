@@ -2,6 +2,7 @@
 // 数据源为本地音乐曲库（useLocalLibrary），聚合逻辑见 playStatsAggregation.buildLibraryAnalysis
 import { memo, useEffect, useMemo } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -151,7 +152,7 @@ const styles = createStyle({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 20,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   loading: {
     flex: 1,

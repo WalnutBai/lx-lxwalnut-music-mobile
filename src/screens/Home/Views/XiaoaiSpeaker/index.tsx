@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, TextInput, View, TouchableOpacity, FlatList } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -1353,7 +1354,7 @@ const styles = createStyle({
   },
   songListContent: {
     paddingHorizontal: 14,
-    paddingBottom: 8,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   songListEmpty: {
     textAlign: 'center',

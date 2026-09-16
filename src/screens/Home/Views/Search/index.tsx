@@ -13,9 +13,11 @@ import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/search'
 import SonglistDetail from '../../../SonglistDetail'
-import { COMPONENT_IDS } from '@/config/constant.ts'
+import { COMPONENT_IDS, LIST_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
 import { log } from '@/utils/log'
+import playerState from '@/store/player/state'
+import listState from '@/store/list/state'
 
 interface SearchInfo {
   temp_source: LX.OnlineSource
@@ -195,6 +197,23 @@ export default () => {
       global.app_event.off('searchDeepLink', handleSearchDeepLink)
     }
   }, [headerKey, isQishuiEnabled, filteredMusicSources, filteredSonglistSources])
+
+  useEffect(() => {
+    // 长按播放器定位：当前歌曲来自搜索结果时，确保搜索页停在「歌曲」类型，
+    // 具体的滚动由 MusicList 在列表数据到达后完成。
+    const handleJumpPosition = () => {
+      let listId = playerState.playMusicInfo.listId
+      if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
+      if (!listId || !listId.startsWith('search__')) return
+      if (searchInfo.current.searchType !== 'music') {
+        global.app_event.searchTypeChanged('music')
+      }
+    }
+    global.app_event.on('jumpListPosition', handleJumpPosition)
+    return () => {
+      global.app_event.off('jumpListPosition', handleJumpPosition)
+    }
+  }, [])
 
   useEffect(() => {
     const handleNavChange = async (id: string) => {

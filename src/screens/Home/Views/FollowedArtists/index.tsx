@@ -7,6 +7,7 @@ import { setWyFollowedArtists } from '@/store/user/action'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useHorizontalMode } from '@/utils/hooks'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 
 export default memo(() => {
   const followedArtists = useWyFollowedArtists()
@@ -41,6 +42,7 @@ export default memo(() => {
         )}
         keyExtractor={item => String(item.id)}
         columnWrapperStyle={isHorizontal ? styles.columnWrapper : undefined}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

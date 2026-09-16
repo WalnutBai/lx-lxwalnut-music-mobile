@@ -4,6 +4,7 @@
 // 行右侧三点菜单：扫描（单独热更新该文件夹）/ 加入排除列表
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import { useTheme } from '@/store/theme/hook'
@@ -127,7 +128,7 @@ export default ({
           data={folders}
           keyExtractor={(folder) => folder.path}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingHorizontal: 12 }}
+          contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
           ListEmptyComponent={emptyComponent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         />

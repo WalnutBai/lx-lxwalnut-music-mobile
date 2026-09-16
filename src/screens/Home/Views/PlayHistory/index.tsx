@@ -11,6 +11,8 @@ import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle, toast } from '@/utils/tools'
+import playerState from '@/store/player/state'
+import { getPlayingMusicInfo, scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 type HistoryMusicInfo = LX.Music.MusicInfoOnline & {
   playHistoryId: string
@@ -202,6 +204,30 @@ export default memo(() => {
   const handlePlayList = useCallback((index: number) => {
     void playOnlineList('play_history', list, index)
   }, [list])
+
+  // 长按播放器定位：当前歌曲来自播放历史时，等它出现在当天列表里再滚过去
+  const jumpScrollCleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const handleJumpPosition = () => {
+      if (playerState.playMusicInfo.listId !== 'play_history') return
+      const info = getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null
+      if (!info) return
+
+      jumpScrollCleanupRef.current?.()
+      jumpScrollCleanupRef.current = scrollToPlayingWhenReady(
+        () => listRef.current?.getList(),
+        (target) => listRef.current?.scrollToInfo(target),
+        info,
+        { maxTries: 5, interval: 300 }
+      )
+    }
+    global.app_event.on('jumpListPosition', handleJumpPosition)
+    return () => {
+      global.app_event.off('jumpListPosition', handleJumpPosition)
+      jumpScrollCleanupRef.current?.()
+      jumpScrollCleanupRef.current = null
+    }
+  }, [])
 
   const handlePageSelected = useCallback(({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
     const position = nativeEvent.position

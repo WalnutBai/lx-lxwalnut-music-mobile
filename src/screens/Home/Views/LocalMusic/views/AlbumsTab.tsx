@@ -6,6 +6,7 @@
 // 详情打开时仅隐藏（保留滚动位置，返回不重置），详情透明背景继承上一级 PageContent 不透底
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
@@ -200,6 +201,7 @@ export default ({
             // 渲染窗口已由 windowSize={8} 限住，关掉裁剪的内存代价很小。
             removeClippedSubviews={false}
             style={{ flex: 1 }}
+            contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
             ListEmptyComponent={emptyComponent}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           />
@@ -210,7 +212,10 @@ export default ({
             keyExtractor={(album) => album.key}
             renderItem={renderListItem}
             numColumns={listColumnCount}
-            contentContainerStyle={{ paddingHorizontal: 12 }}
+            contentContainerStyle={{
+              paddingHorizontal: 12,
+              paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
+            }}
             style={{ flex: 1 }}
             ListEmptyComponent={emptyComponent}
             extraData={searchKeyword}

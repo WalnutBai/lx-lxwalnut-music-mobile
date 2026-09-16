@@ -18,6 +18,7 @@ import { NativeModules } from 'react-native'
 import { requestStoragePermission, confirmDialog, toast } from '@/utils/tools'
 import { LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from '../config'
 import { startScan, cancelScan, useLocalScanState } from '../store'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 
 const MediaStoreModule = (NativeModules as any).MediaStoreModule
 
@@ -130,7 +131,11 @@ export default () => {
     <>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 30 }}
+        contentContainerStyle={{
+          paddingHorizontal: 12,
+          paddingTop: 10,
+          paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
+        }}
         keyboardShouldPersistTaps="always"
       >
         <SectionCard contentStyle={styles.configCard}>

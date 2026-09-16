@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, useCallback } from 'react'
 import { RefreshControl, View, FlatList } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
@@ -71,6 +72,7 @@ export default memo(({ onOpenDetail }: Props) => {
           />
         )}
         keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

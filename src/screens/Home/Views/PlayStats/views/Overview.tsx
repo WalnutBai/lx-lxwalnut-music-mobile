@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -499,7 +500,7 @@ const styles = createStyle({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 20,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   grid: {
     flexDirection: 'row',

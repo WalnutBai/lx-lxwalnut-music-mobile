@@ -8,6 +8,7 @@ import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import ListItem from './ListItem'
 import { useSettingValue } from '@/store/setting/hook'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 
 export default memo(() => {
   const subscribedAlbums = useWySubscribedAlbums()
@@ -51,6 +52,7 @@ export default memo(() => {
         key="album-list"
         renderItem={({ item }) => <ListItem item={item} showSubscribeButton={false} />}
         keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

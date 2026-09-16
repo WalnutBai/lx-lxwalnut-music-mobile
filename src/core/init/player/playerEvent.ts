@@ -1,16 +1,16 @@
-import { playNext, setMusicUrl } from '@/core/player/player'
+import { playNext, retrySameSourceUrl } from '@/core/player/player'
 import { executeFailureStrategy } from '@/core/player/playerErrorHandler'
 import { setStatusText } from '@/core/player/playStatus'
 import { getPosition, isEmpty, setStop, setResource } from '@/plugins/player'
 import { getCurrentTrack } from '@/plugins/player/playList'
 import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
-import settingState from '@/store/setting/state'
 import { setNowPlayTime } from '@/core/player/progress'
 import { updateScrobbleInfo } from '@/core/player/scrobble'
 import playerAction from '@/store/player/action'
 
 export default () => {
+  // 本歌是否已触发过同源重取（重取本身由 player.ts 的 retrySameSourceUrl 统一实现）
   let retryNum = 0
   let strategyRetryCount = 0
   let strategyStartIndex = 0
@@ -32,6 +32,7 @@ export default () => {
     loadingTimeout = null
   }
 
+  // 同源重取的兜底超时由 player.ts 的 retrySameSourceUrl 统一管理，此处不再维护
   const clearDelayNextTimeout = () => {
     if (!delayNextTimeout) return
     BackgroundTimer.clearTimeout(delayNextTimeout)
@@ -62,21 +63,26 @@ export default () => {
     clearLoadingTimeout()
     if (global.lx.isPlayedStop) return
 
-    if (
-      settingState.setting['player.enableFailureStrategy'] &&
-      playerState.playMusicInfo.musicInfo &&
-      retryNum < 2
-    ) {
-      if (retryNum === 0) setStatusText('音频加载失败，进行3次重试')
-      let musicInfo = playerState.playMusicInfo.musicInfo
+    // 播放失败 → 同源重取（与「取 URL 失败」共用 player.ts 的唯一实现，本歌只触发一次）
+    if (playerState.playMusicInfo.musicInfo && retryNum === 0) {
+      const musicInfo = playerState.playMusicInfo.musicInfo
+      retryNum++
       void getPosition()
         .then((position) => {
           if (position) setNowPlayTime(position)
         })
         .finally(() => {
           if (playerState.playMusicInfo.musicInfo !== musicInfo) return
-          retryNum++
-          setMusicUrl(playerState.playMusicInfo.musicInfo, true)
+          void retrySameSourceUrl(musicInfo, playerState.playQuality, musicInfo.id).then((url) => {
+            // 重取是异步的（最长 2×5s），期间可能已换歌：与 setMusicUrl 同口径再校验一次，
+            // 避免把上一首的 URL 提交到新歌上
+            if (playerState.playMusicInfo.musicInfo?.id !== musicInfo.id) return
+            if (url) {
+              setResource(musicInfo, url, playerState.progress.nowPlayTime)
+              return
+            }
+            handleError()
+          })
         })
       return
     }

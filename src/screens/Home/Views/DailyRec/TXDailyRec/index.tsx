@@ -9,55 +9,64 @@ import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackSta
 
 export type TXDailyRecSection = 'daily' | 'guess' | 'home' | 'radar' | 'songlist' | 'newsong'
 
-export default memo(({ section = 'daily' }: { section?: TXDailyRecSection }) => {
-  useEffect(() => {
-    const titles: Partial<Record<TXDailyRecSection, string>> = {
-      daily: '每日推荐',
-      guess: '猜你喜欢',
-      home: '主页推荐',
-      radar: '雷达推荐',
-      songlist: '推荐歌单',
-      newsong: '推荐新歌',
-    }
-    setPlaylistTitle(titles[section] ?? null)
-    return () => setPlaylistTitle(null)
-  }, [section])
-  const [selectedPlaylist, setSelectedPlaylist] = useState<ListInfoItem | null>(null)
-  const selectedPlaylistRef = useRef(selectedPlaylist)
-  selectedPlaylistRef.current = selectedPlaylist
+export default memo(
+  ({
+    section = 'daily',
+    initialScrollToInfo = null,
+  }: {
+    section?: TXDailyRecSection
+    /** 长按播放器定位：列表加载完成后滚到这首歌 */
+    initialScrollToInfo?: LX.Music.MusicInfoOnline | null
+  }) => {
+    useEffect(() => {
+      const titles: Partial<Record<TXDailyRecSection, string>> = {
+        daily: '每日推荐',
+        guess: '猜你喜欢',
+        home: '主页推荐',
+        radar: '雷达推荐',
+        songlist: '推荐歌单',
+        newsong: '推荐新歌',
+      }
+      setPlaylistTitle(titles[section] ?? null)
+      return () => setPlaylistTitle(null)
+    }, [section])
+    const [selectedPlaylist, setSelectedPlaylist] = useState<ListInfoItem | null>(null)
+    const selectedPlaylistRef = useRef(selectedPlaylist)
+    selectedPlaylistRef.current = selectedPlaylist
 
-  useEffect(
-    () =>
-      registerOnlinePlaylistBackHandler('tx-daily-rec-playlist-detail', 100, () => {
-        if (!selectedPlaylistRef.current) return false
-        setSelectedPlaylist(null)
-        return true
-      }),
-    []
-  )
-
-  const content =
-    section === 'songlist' ? (
-      <RecPlaylists onOpenDetail={setSelectedPlaylist} />
-    ) : (
-      <RecSongs type={section} />
+    useEffect(
+      () =>
+        registerOnlinePlaylistBackHandler('tx-daily-rec-playlist-detail', 100, () => {
+          if (!selectedPlaylistRef.current) return false
+          setSelectedPlaylist(null)
+          return true
+        }),
+      []
     )
 
-  return (
-    <View style={styles.container}>
-      <View style={selectedPlaylist ? styles.hidden : styles.content}>{content}</View>
-      {selectedPlaylist ? (
-        <View style={StyleSheet.absoluteFill}>
-          <SonglistDetail
-            info={selectedPlaylist}
-            onBack={() => setSelectedPlaylist(null)}
-            initialScrollToInfo={null}
-          />
-        </View>
-      ) : null}
-    </View>
-  )
-})
+    const content =
+      section === 'songlist' ? (
+        <RecPlaylists onOpenDetail={setSelectedPlaylist} />
+      ) : (
+        <RecSongs type={section} initialScrollToInfo={initialScrollToInfo} />
+      )
+
+    return (
+      <View style={styles.container}>
+        <View style={selectedPlaylist ? styles.hidden : styles.content}>{content}</View>
+        {selectedPlaylist ? (
+          <View style={StyleSheet.absoluteFill}>
+            <SonglistDetail
+              info={selectedPlaylist}
+              onBack={() => setSelectedPlaylist(null)}
+              initialScrollToInfo={initialScrollToInfo}
+            />
+          </View>
+        ) : null}
+      </View>
+    )
+  }
+)
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

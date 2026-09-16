@@ -5,6 +5,7 @@ import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import BlurBackdropView from '@/components/BlurBackdropView'
 import { defaultHeaders } from '@/components/common/Image'
+import { useWindowSize } from '@/utils/hooks'
 
 interface LayerItem {
   id: number
@@ -46,13 +47,16 @@ const toCssRgb = ({ r, g, b }: Rgb) =>
   `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`
 
 const Layer = memo(
-  ({ item, blur, washColor, washStops, trueGaussian, isLightTheme, onShown, onFailed }: {
+  ({ item, blur, washColor, washStops, trueGaussian, isLightTheme, rectWidth, rectHeight, onShown, onFailed }: {
     item: LayerItem
     blur: number
     washColor: string
     washStops: [number, number, number]
     trueGaussian: boolean
     isLightTheme: boolean
+    /** 渐变遮罩尺寸：必须传具体数值，不能用百分比，见下方 Rect 注释 */
+    rectWidth: number | string
+    rectHeight: number | string
     onShown: (id: number) => void
     onFailed: (id: number) => void
   }) => {
@@ -126,7 +130,17 @@ const Layer = memo(
               </RadialGradient>
             )}
           </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+          {/*
+            这里必须用具体数值，不能用 width="100%" height="100%"。
+            react-native-svg 的 VirtualView 把画布尺寸缓存在 canvasWidth/canvasHeight 字段里，
+            百分比要经 relativeOnWidth/Height → getCanvasWidth/Height 读取该缓存，而缓存只在
+            SvgView 的 prop setter 触发的 clearChildCache() 里失效。本组件被 memo 包裹且
+            pic/blur/trueGaussian 在旋转时都不变，Svg 的 props 不会更新，onSizeChanged 也只
+            invalidate() 重绘、不清子缓存 —— 于是遮罩会一直按旧方向的画布尺寸绘制
+            （横屏切竖屏后只覆盖上半屏，下半屏露出未模糊未压暗的原图）。
+            传数值走 NUMBER 分支（value * scale），不读画布缓存，旋转后能正确铺满。
+          */}
+          <Rect width={rectWidth} height={rectHeight} fill={`url(#${gradientId})`} />
         </Svg>
       </Animated.View>
     )
@@ -139,6 +153,7 @@ export default memo(({ pic, blur, trueGaussian = false }: {
   trueGaussian?: boolean
 }) => {
   const theme = useTheme()
+  const { width: winWidth, height: winHeight } = useWindowSize()
   const [layers, setLayers] = useState<LayerItem[]>(() => [{ id: 0, pic }])
   const idRef = useRef(0)
 
@@ -177,6 +192,9 @@ export default memo(({ pic, blur, trueGaussian = false }: {
     ? [0.38, 0.16, 0.02]
     : [0.24, 0.1, 0.02]
   const effectiveBlur = trueGaussian ? Math.max(blur, 6) : Math.max(blur, 0)
+  // 遮罩尺寸跟随窗口；窗口尺寸尚未就绪时退回百分比（仅启动早期可能出现）
+  const rectWidth: number | string = winWidth > 0 ? winWidth : '100%'
+  const rectHeight: number | string = winHeight > 0 ? winHeight : '100%'
 
   console.log('[BLUR-TRACE] background-mode', {
     mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
@@ -197,6 +215,8 @@ export default memo(({ pic, blur, trueGaussian = false }: {
           washStops={washStops}
           trueGaussian={trueGaussian}
           isLightTheme={isLightTheme}
+          rectWidth={rectWidth}
+          rectHeight={rectHeight}
           onShown={handleShown}
           onFailed={handleFailed}
         />

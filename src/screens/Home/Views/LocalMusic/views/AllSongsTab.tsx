@@ -4,6 +4,7 @@
 // 单曲更多菜单（复用 Menu 组件）含「文件信息 / 本地删除」；点击单曲自动载入当前列表为播放队列
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import Button from '@/components/common/Button'
 import Modal, { type ModalType } from '@/components/common/Modal'
@@ -382,6 +383,7 @@ export default ({
           index,
         })}
         style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={emptyComponent}
         extraData={manage ? selected : `${showIndex ? 1 : 0}_${playMusicInfo?.id ?? ''}`}

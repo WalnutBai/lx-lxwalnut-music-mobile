@@ -331,6 +331,77 @@ const { addDelayNextTimeout: addLoadTimeout, clearDelayNextTimeout: clearLoadTim
 
 type MusicPlayUrlResult = FailureStrategyResult
 
+// ==================== 同源重取（全项目唯一实现） ====================
+// 「取 URL 失败」与「播放失败」两条触发路径共用这一份实现：
+// 对同一首歌、同一音质清缓存重取，最多 2 次，每次 5s 兜底。
+// 开关：player.enableFailureStrategy（设置页「同源重取两次」）——此处是唯一读取点。
+const SAME_SOURCE_RETRY_MAX = 2
+// 单次重取的兜底超时：只兜「连 URL 都没取到」的空转，到点即推进（下一次重取 / 交给失败策略）。
+// 不打断已进入播放加载的流程；被放弃的请求自身仍受 HTTP 超时约束，会自行结束。
+export const SAME_SOURCE_RETRY_TIMEOUT_MS = 5000
+
+const withFallbackTimeout = <T>(task: Promise<T>, ms: number): Promise<T | null> =>
+  new Promise<T | null>((resolve) => {
+    let settled = false
+    const timer = BackgroundTimer.setTimeout(() => {
+      if (settled) return
+      settled = true
+      resolve(null)
+    }, ms)
+    void task
+      .then((value) => {
+        if (settled) return
+        settled = true
+        BackgroundTimer.clearTimeout(timer)
+        resolve(value)
+      })
+      .catch(() => {
+        if (settled) return
+        settled = true
+        BackgroundTimer.clearTimeout(timer)
+        resolve(null)
+      })
+  })
+
+/** 同源重取：返回可用 URL；开关关闭或两次均失败时返回 null */
+export const retrySameSourceUrl = async (
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
+  quality: LX.Quality,
+  expectSongId?: string
+): Promise<string | null> => {
+  if (!settingState.setting['player.enableFailureStrategy']) return null
+
+  for (let i = 0; i < SAME_SOURCE_RETRY_MAX; i++) {
+    if (global.lx.isPlayedStop) return null
+    // 已换歌即中断，避免把上一首的重取结果用到新歌上
+    if (expectSongId && playerState.playMusicInfo.musicInfo?.id !== expectSongId) return null
+    const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+    console.log(
+      `[同源重取] 第 ${i + 1}/${SAME_SOURCE_RETRY_MAX} 次 | ${currentMusicInfo.source} | 音质 ${quality} | 兜底 ${
+        SAME_SOURCE_RETRY_TIMEOUT_MS / 1000
+      }s`
+    )
+    setStatusText('音频加载失败，同源重取中')
+    const url = await withFallbackTimeout(
+      getMusicUrl({
+        musicInfo,
+        quality,
+        isRefresh: true,
+        allowToggleSource: false,
+        silent: true,
+      }),
+      SAME_SOURCE_RETRY_TIMEOUT_MS
+    )
+    if (url) {
+      console.log(`[同源重取] ✅ 第 ${i + 1} 次成功`)
+      return url
+    }
+    console.log(`[同源重取] ❌ 第 ${i + 1} 次未取到 URL`)
+  }
+  console.log('[同源重取] 两次均未取到 URL，交给失败策略')
+  return null
+}
+
 let cancelDelayRetry: (() => void) | null = null
 const delayRetry = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
@@ -415,6 +486,11 @@ const getMusicPlayUrl = async (
       })
       if (url) resolvedMusicInfo = toggleMusicInfo
     } catch {}
+  }
+
+  if (!url) {
+    // 取 URL 失败 → 同源重取（与「播放失败」共用同一实现，最多 2 次）
+    url = await retrySameSourceUrl(musicInfo, selectedQuality, currentMusicInfo.id)
   }
 
   if (!url) {

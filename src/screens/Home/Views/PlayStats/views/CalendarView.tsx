@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import Badge from '@/components/common/Badge'
 import { QUALITY_BADGE_TYPE, getQualityBadgeText } from '@/utils/qualityBadge'
@@ -305,7 +306,7 @@ const styles = createStyle({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 20,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   monthNav: {
     flexDirection: 'row',

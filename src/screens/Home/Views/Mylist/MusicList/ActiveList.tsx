@@ -56,9 +56,17 @@ export default forwardRef<ActiveListType, ActiveListProps>(
     }
 
     useEffect(() => {
+      let cancelled = false
       void getListPrevSelectId().then((id) => {
+        // 组件已卸载（例如用户已返回卡片总览）时不要再写入：
+        // 这个异步结果若迟到，会把 activeListId 改回上一个列表，
+        // 触发 FlatListUI 重新进入列表详情，表现为「返回后又自己跳回列表」。
+        if (cancelled) return
         setActiveList(id)
       })
+      return () => {
+        cancelled = true
+      }
     }, [])
 
     return (

@@ -5,6 +5,7 @@ import type { StateEventTypes } from '@/event/stateEvent'
 import type { I18n } from '@/lang/i18n'
 import type { Buffer as _Buffer } from 'buffer'
 import type { SettingScreenIds } from '@/screens/Home/Views/Setting'
+import type { JumpIntent } from '@/core/jumpIntent'
 
 // interface Process {
 //   env: {
@@ -44,8 +45,13 @@ interface GlobalData {
   apiInitPromise: [Promise<boolean>, boolean, (success: boolean) => void]
 
   jumpMyListPosition: boolean
-  jumpTxPlaylistPosition: boolean
-  jumpKgPlaylistPosition: boolean
+
+  /**
+   * 长按播放器定位当前歌曲所在列表的「跳转意图」。
+   * 取代原先的 jumpTxPlaylistPosition / jumpKgPlaylistPosition 布尔位
+   * （布尔位表达不了平台内的子列表）。详见 `@/core/jumpIntent`。
+   */
+  jumpIntent: JumpIntent | null
 
   settingActiveId: SettingScreenIds
   settingDetailTitle: string | null

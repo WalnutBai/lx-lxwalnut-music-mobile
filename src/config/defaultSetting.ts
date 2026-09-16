@@ -164,8 +164,15 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lrcFontSize': 200,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
-  // 播放页背景风格：保留 blur 普通模糊与 gradient 原有渐变；trueGaussianGradient 为 LE 式真高斯模糊加渐变。
-  'playDetail.bgStyle': 'gradient',
+  // 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
+  // trueGaussianGradient=LE 式真高斯模糊加渐变。
+  'playDetail.bgStyle': 'global',
+  // 播放页背景的「不透明度 / 模糊度」独立调节（四套独立配置的一部分）。
+  // 默认跟随全局，且默认值取全局默认（theme.picOpacity / theme.blur），老用户观感零变化。
+  // 注意：这三项是派生值，真实数据在 playDetail.profiles 里，见 core/playDetailProfile.ts。
+  'playDetail.bgFollowGlobal': true,
+  'playDetail.bgPicOpacity': 60,
+  'playDetail.bgBlur': 5,
   'playDetail.profiles': createDefaultPlayDetailProfiles(),
 
   'desktopLyric.enable': false,

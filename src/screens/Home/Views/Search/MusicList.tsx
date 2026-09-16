@@ -4,6 +4,9 @@ import { search } from '@/core/search/music'
 import searchMusicState, { type Source } from '@/store/search/music/state'
 import { playOnlineList, setTempList } from '@/core/list'
 import listState from '@/store/list/state'
+import playerState from '@/store/player/state'
+import { LIST_IDS } from '@/config/constant'
+import { getPlayingMusicInfo, scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 export interface MusicListType {
   loadList: (text: string, source: Source) => void
@@ -69,6 +72,33 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
         isUnmountedRef.current = true
         requestIdRef.current++
         loadingQueryKeyRef.current = null
+      }
+    }, [])
+
+    // 长按播放器定位：当前歌曲来自搜索结果时，等结果列表里出现这首歌再滚过去
+    const jumpScrollCleanupRef = useRef<(() => void) | null>(null)
+    useEffect(() => {
+      const handleJumpPosition = () => {
+        let listId = playerState.playMusicInfo.listId
+        if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
+        if (!listId || !listId.startsWith('search__')) return
+
+        const info = getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null
+        if (!info) return
+
+        jumpScrollCleanupRef.current?.()
+        jumpScrollCleanupRef.current = scrollToPlayingWhenReady(
+          () => listRef.current?.getList(),
+          (target) => listRef.current?.scrollToInfo(target),
+          info,
+          { maxTries: 5, interval: 300 }
+        )
+      }
+      global.app_event.on('jumpListPosition', handleJumpPosition)
+      return () => {
+        global.app_event.off('jumpListPosition', handleJumpPosition)
+        jumpScrollCleanupRef.current?.()
+        jumpScrollCleanupRef.current = null
       }
     }, [])
 

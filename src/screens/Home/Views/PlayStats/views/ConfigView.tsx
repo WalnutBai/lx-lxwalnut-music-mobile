@@ -1,6 +1,7 @@
 // 统计配置 tab：自定义统计阈值、不统计的播放模式、清空统计、统计说明
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View, TextInput, Switch } from 'react-native'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { useTheme } from '@/store/theme/hook'
@@ -130,7 +131,7 @@ const styles = createStyle({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 20,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   threshold: {
     flexDirection: 'row',

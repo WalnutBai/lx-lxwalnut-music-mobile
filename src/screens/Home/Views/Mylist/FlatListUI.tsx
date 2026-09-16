@@ -353,6 +353,36 @@ export default memo(() => {
     }
   }, [])
 
+  // 显式打开某个列表（卡片点击 / 侧边栏子菜单）：切到列表详情视图。
+  // 这里必须绕开下面那个监听 activeListId 的 effect，原因见该 effect 上方注释。
+  const openListExplicitly = useCallback((listId: string) => {
+    // 显式选择优先：清掉可能残留的「跳到当前播放列表」标记。
+    // 该标记由 jumpListPosition 流程设置、由 MusicList/List 挂载时消费；
+    // 若 MusicList 已经打开时收到 jumpListPosition，标记不会被消费而残留下来，
+    // 之后 List 再挂载就会跳到播放中的列表，覆盖用户刚点的列表。
+    global.lx.jumpMyListPosition = false
+    // setActiveList 内部会同步写 saveListPrevSelectId，
+    // 保证 MusicList/List 与 ActiveList 挂载时读到的都是本次选择的列表
+    setActiveList(listId)
+    setShowMusicList(true)
+  }, [])
+
+  // 侧边栏「我的列表」子菜单的显式入口：无条件进入该列表的详情视图。
+  // 不能依赖下面那个监听 activeListId 的 effect ——
+  //   1) 用户点的列表恰好已经是 activeListId 时，setActiveList 会提前 return、不发事件，effect 不会执行；
+  //   2) 试听列表（LIST_IDS.DEFAULT）被那个 effect 的判断显式排除，永远进不去。
+  // 两种情况下用户都只会停在卡片总览，使子菜单失去意义。
+  useEffect(() => {
+    const handleOpenMyList = (listId: string) => {
+      if (!listId || listId === LIST_IDS.TEMP) return
+      openListExplicitly(listId)
+    }
+    global.app_event.on('openMyList', handleOpenMyList)
+    return () => {
+      global.app_event.off('openMyList', handleOpenMyList)
+    }
+  }, [openListExplicitly])
+
   const handleBackToList = useCallback(() => {
     setShowMusicList(false)
     setActiveList(LIST_IDS.DEFAULT)
@@ -508,16 +538,21 @@ export default memo(() => {
     resetAllAnims()
   }, [allList, userLists, resetAllAnims])
 
+  // 兜底入口：其它流程（长按播放器定位、播放临时列表等）只改了 activeListId，
+  // 这里跟随它的变化进入列表详情。注意试听列表（LIST_IDS.DEFAULT）被排除在外，
+  // 因为「返回卡片总览」也会把 activeListId 置为 DEFAULT，放行会导致返回后立刻又被弹回列表。
   useEffect(() => {
     if (activeListId && activeListId !== LIST_IDS.DEFAULT) {
       setShowMusicList(true)
     }
   }, [activeListId])
 
-  const handleItemPress = useCallback((item: ListItemInfo) => {
-    setActiveList(item.id)
-    setShowMusicList(true)
-  }, [])
+  const handleItemPress = useCallback(
+    (item: ListItemInfo) => {
+      openListExplicitly(item.id)
+    },
+    [openListExplicitly]
+  )
 
   const listItems = useMemo(() => {
     return allList.map((list) => {

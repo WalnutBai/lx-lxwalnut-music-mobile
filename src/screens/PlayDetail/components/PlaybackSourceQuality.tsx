@@ -4,7 +4,7 @@ import { TouchableOpacity } from 'react-native'
 import Badge, { type BadgeType } from '@/components/common/Badge'
 import Text from '@/components/common/Text'
 import { usePlayMusicInfo, usePlayQuality, useStatusText } from '@/store/player/hook'
-import { useSettingValue } from '@/store/setting/hook'
+import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
 import QualitySelectPopup, { type QualitySelectPopupType } from './QualitySelectPopup'
 
@@ -44,8 +44,9 @@ export default memo(({ compact = false }: { compact?: boolean }) => {
   const playQuality = usePlayQuality()
   const playMusicInfo = usePlayMusicInfo()
   const statusText = useStatusText() ?? ''
-  const isShowSource = useSettingValue('playDetail.isShowSource')
-  const isShowQuality = useSettingValue('playDetail.isShowQuality')
+  // 显示来源 / 显示音质是「四套独立配置」字段，按当前方向档案读取（详见 usePlayDetailProfileValue）
+  const isShowSource = usePlayDetailProfileValue('playDetail.isShowSource')
+  const isShowQuality = usePlayDetailProfileValue('playDetail.isShowQuality')
   const musicInfo = playMusicInfo.musicInfo
   const isLoading =
     statusText.includes('尝试切换') ||

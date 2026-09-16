@@ -1,12 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View, AppState, Dimensions } from 'react-native'
 import { screenkeepAwake, screenUnkeepAwake, getCutoutLeftPx } from '@/utils/nativeModules/utils'
-import StatusBar from '@/components/common/StatusBar'
 import MoreBtn from './MoreBtn'
 import Header from './components/Header'
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
-import PageContent from '@/components/PageContent'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 
 import Pic from './Pic'
@@ -77,9 +75,10 @@ export default memo(({ componentId }: { componentId: string }) => {
     }
   }, [componentId, isKeepAwake])
 
+  // 背景（PageContent）与 StatusBar 由上层 PlayDetail/index.tsx 统一提供，
+  // 这里不再重复包一层，否则横屏会渲染两遍背景（两次图片解码 + 两次模糊）。
   return (
-    <PageContent allowDynamicBackground enableGradientBg>
-      <StatusBar />
+    <>
       <View style={{ ...styles.container, paddingTop: statusBarHeight }}>
         <View style={{ ...styles.left, marginLeft: cutoutLeft }}>
           <Header />
@@ -98,7 +97,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         </View>
       </View>
       <PlayerPlaylist ref={playlistRef} />
-    </PageContent>
+    </>
   )
 })
 

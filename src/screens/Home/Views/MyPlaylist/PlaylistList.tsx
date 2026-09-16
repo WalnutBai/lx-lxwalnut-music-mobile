@@ -9,6 +9,10 @@ import { setWySubscribedPlaylists, removeWySubscribedPlaylist } from '@/store/us
 import { toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { PLAYER_BAR_SAFE_HEIGHT, LIST_IDS } from '@/config/constant'
+import playerState from '@/store/player/state'
+import listState from '@/store/list/state'
+import { peekJumpIntent, takeJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import SonglistDetail from '../../../SonglistDetail'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -127,16 +131,64 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
     })
   }, [])
 
-  const handleItemPress = useCallback(
-    (item: SubscribedPlaylistInfo) => {
+  // 长按定位打开的歌单详情需要滚到正在播放的歌；手动点开时为 null
+  const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+
+  const openPlaylist = useCallback(
+    (item: SubscribedPlaylistInfo, scrollInfo: LX.Music.MusicInfoOnline | null) => {
+      setDetailScrollInfo(scrollInfo)
       setSelectedPlaylist(toListInfo(item))
     },
     [toListInfo]
   )
 
+  const handleItemPress = useCallback(
+    (item: SubscribedPlaylistInfo) => openPlaylist(item, null),
+    [openPlaylist]
+  )
+
   const handleDetailBack = useCallback(() => {
     setSelectedPlaylist(null)
   }, [])
+
+  const handleJumpPosition = useCallback((): boolean => {
+    let listId = playerState.playMusicInfo.listId
+    if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
+    if (!listId || !listId.startsWith('wy__')) return false
+
+    const wyPlaylistId = listId.replace('wy__', '')
+    const target = playlists.find((p) => String(p.id) === wyPlaylistId)
+    if (!target) return false
+
+    requestAnimationFrame(() => {
+      openPlaylist(target, getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null)
+    })
+    return true
+  }, [playlists, openPlaylist])
+
+  // 长按定位：本页是被「跳转意图」带进来的，但歌单数据是异步拉的，
+  // 挂载那一刻可能还没有数据，所以数据到达后要补一次。
+  const jumpPendingRef = useRef(false)
+
+  useEffect(() => {
+    const intent = peekJumpIntent()
+    if (intent?.source === 'wy' && intent.kind === 'songlist' && intent.id) {
+      takeJumpIntent()
+      jumpPendingRef.current = true
+    }
+
+    global.app_event.on('jumpListPosition', handleJumpPosition)
+    return () => {
+      global.app_event.off('jumpListPosition', handleJumpPosition)
+    }
+  }, [handleJumpPosition])
+
+  useEffect(() => {
+    if (!jumpPendingRef.current) return
+    if (playlists.length === 0) return
+    jumpPendingRef.current = false
+    if (!handleJumpPosition()) toast('该歌单不在你的歌单列表中')
+  }, [playlists, handleJumpPosition])
 
   if (!cookie) return null
   if (selectedPlaylist) {
@@ -144,7 +196,7 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
       <SonglistDetail
         info={selectedPlaylist}
         onBack={handleDetailBack}
-        initialScrollToInfo={null}
+        initialScrollToInfo={detailScrollInfo}
       />
     )
   }
@@ -159,6 +211,7 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
           <ListItem item={item} onPress={handleItemPress} onMenuPress={handleMenuPress} />
         )}
         keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

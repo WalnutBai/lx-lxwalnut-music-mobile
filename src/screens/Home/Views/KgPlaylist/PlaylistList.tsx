@@ -33,8 +33,9 @@ import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/Confirm
 import Input from '@/components/common/Input'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
-import { LIST_IDS, KG_PLAYLIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { LIST_IDS, KG_PLAYLIST_SCROLL_POSITION_KEY, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
+import { peekJumpIntent, takeJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
 
 interface PlaylistInfo {
   id: string
@@ -153,45 +154,65 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
     []
   )
 
-  const handleItemPress = useCallback((info: PlaylistInfo) => {
-    const playlistInfo = {
-      id: info.id,
-      listid: info.listid,
-      name: info.name,
-      author: '',
-      img: info.cover,
-      play_count: 0,
-      desc: info.desc,
-      source: 'kg',
-      userId: '',
-      total: info.songCount,
-      isFavorites: info.isFavorites,
-    }
-    setSelectedPlaylist(playlistInfo)
-  }, [])
-  const handleJumpPosition = useCallback(() => {
+  // 长按定位打开的歌单详情需要滚到正在播放的歌；手动点开时为 null
+  const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+
+  const openPlaylist = useCallback(
+    (info: PlaylistInfo, scrollInfo: LX.Music.MusicInfoOnline | null) => {
+      const playlistInfo = {
+        id: info.id,
+        listid: info.listid,
+        name: info.name,
+        author: '',
+        img: info.cover,
+        play_count: 0,
+        desc: info.desc,
+        source: 'kg',
+        userId: '',
+        total: info.songCount,
+        isFavorites: info.isFavorites,
+      }
+      setDetailScrollInfo(scrollInfo)
+      setSelectedPlaylist(playlistInfo)
+    },
+    []
+  )
+
+  const handleItemPress = useCallback(
+    (info: PlaylistInfo) => openPlaylist(info, null),
+    [openPlaylist]
+  )
+
+  const handleJumpPosition = useCallback((): boolean => {
     let listId = playerState.playMusicInfo.listId
     if (listId === LIST_IDS.TEMP) {
       listId = listState.tempListMeta.id
     }
-    if (!listId || !listId.startsWith('kg__')) return
+    if (!listId || !listId.startsWith('kg__')) return false
 
     const kgPlaylistId = listId.replace('kg__', '')
     const allPlaylists = [...createdPlaylists, ...collectedPlaylists]
+    // 酷狗的 id 有两种形态（`id` 与 `listid`），两个都比一遍
     const targetPlaylist = allPlaylists.find(
       (p) => String(p.id) === kgPlaylistId || String(p.listid) === kgPlaylistId
     )
-    if (targetPlaylist) {
-      requestAnimationFrame(() => {
-        handleItemPress(targetPlaylist)
-      })
-    }
-  }, [createdPlaylists, collectedPlaylists, handleItemPress])
+    if (!targetPlaylist) return false
+
+    requestAnimationFrame(() => {
+      openPlaylist(targetPlaylist, getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null)
+    })
+    return true
+  }, [createdPlaylists, collectedPlaylists, openPlaylist])
+
+  // 长按定位：本页是被「跳转意图」带进来的，但歌单数据是异步拉的，
+  // 挂载那一刻可能还没有数据，所以数据到达后要补一次。
+  const jumpPendingRef = useRef(false)
 
   useEffect(() => {
-    if (global.lx.jumpKgPlaylistPosition) {
-      global.lx.jumpKgPlaylistPosition = false
-      handleJumpPosition()
+    const intent = peekJumpIntent()
+    if (intent?.source === 'kg' && intent.kind === 'songlist' && intent.id) {
+      takeJumpIntent()
+      jumpPendingRef.current = true
     }
 
     global.app_event.on('jumpListPosition', handleJumpPosition)
@@ -199,6 +220,13 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
       global.app_event.off('jumpListPosition', handleJumpPosition)
     }
   }, [handleJumpPosition])
+
+  useEffect(() => {
+    if (!jumpPendingRef.current) return
+    if (createdPlaylists.length === 0 && collectedPlaylists.length === 0) return
+    jumpPendingRef.current = false
+    if (!handleJumpPosition()) toast('该歌单不在你的歌单列表中')
+  }, [createdPlaylists, collectedPlaylists, handleJumpPosition])
 
   const handleBack = useCallback(() => {
     setSelectedPlaylist(null)
@@ -298,7 +326,7 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
           )}
           keyExtractor={(item) => `${item.id}-${item.isCollected ? 'collected' : 'created'}`}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingRight: 0 }}
+          contentContainerStyle={{ paddingRight: 0, paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
           refreshControl={
             <RefreshControl
               colors={[theme['c-primary']]}
@@ -319,7 +347,11 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
       </View>
       {selectedPlaylist && (
         <View style={[StyleSheet.absoluteFill]}>
-          <SonglistDetail info={selectedPlaylist} onBack={handleBack} initialScrollToInfo={null} />
+          <SonglistDetail
+            info={selectedPlaylist}
+            onBack={handleBack}
+            initialScrollToInfo={detailScrollInfo}
+          />
         </View>
       )}
       {menuVisible && (

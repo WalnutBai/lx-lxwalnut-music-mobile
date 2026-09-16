@@ -18,6 +18,12 @@ declare global {
       showPlayerOnLyric: boolean
       showSource: boolean
       showQuality: boolean
+      /** 播放详情页背景不透明度/模糊度是否跟随「主题设置」里的全局值 */
+      bgFollowGlobal: boolean
+      /** 播放详情页背景不透明度（0–100），仅 bgFollowGlobal 为 false 时生效 */
+      bgPicOpacity: number
+      /** 播放详情页背景模糊（0–10），仅 bgFollowGlobal 为 false 时生效 */
+      bgBlur: number
     }
 
     type PlayDetailProfiles = Record<
@@ -508,9 +514,26 @@ declare global {
       'playDetail.isShowLyricProgressSetting': boolean
 
       /**
-       * 播放页背景风格：blur=原有普通封面模糊，gradient=原有封面渐变，trueGaussianGradient=真高斯模糊加渐变
+       * 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
+       * trueGaussianGradient=真高斯模糊加渐变。
+       * 'gradient'（旧封面渐变）已下线，仅为兼容既有的渲染分支判断保留，设置项不再产出该值。
        */
-      'playDetail.bgStyle': 'blur' | 'gradient' | 'trueGaussianGradient'
+      'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient'
+
+      /**
+       * 播放详情页背景的「不透明度 / 模糊度」是否跟随全局
+       * （全局值＝主题设置里的 `theme.picOpacity` / `theme.blur`）。
+       *
+       * 下面两个键都是**派生值**：与 `playDetail.style.coverSize` 等同属「四套独立配置」，
+       * 真实数据存在 `playDetail.profiles` 里，由 `PlayDetail/index.tsx` 在进入/旋转时
+       * 从当前方向档案同步过来。写入仍然走这两个扁平键（`updateSetting` 会按当前方向
+       * 归档到 `playDetail.profiles`，见 `core/playDetailProfile.ts`）。
+       */
+      'playDetail.bgFollowGlobal': boolean
+      /** 播放详情页背景不透明度（0–100），仅 `playDetail.bgFollowGlobal` 为 false 时生效 */
+      'playDetail.bgPicOpacity': number
+      /** 播放详情页背景模糊（0–10），仅 `playDetail.bgFollowGlobal` 为 false 时生效 */
+      'playDetail.bgBlur': number
 
       /** 播放详情页四套独立配置：样式一/二 × 竖屏/横屏 */
       'playDetail.profiles': PlayDetailProfiles

@@ -16,7 +16,7 @@ import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { confirmDialog, createStyle, openUrl, toast } from '@/utils/tools'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
-import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
+import { LIST_IDS, LIST_ITEM_HEIGHT, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { overwriteListMusics } from '@/core/list'
 import { playList } from '@/core/player/player'
@@ -694,6 +694,7 @@ const styles = createStyle({
   },
   content: {
     padding: 12,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   panel: {
     borderWidth: StyleSheet.hairlineWidth,

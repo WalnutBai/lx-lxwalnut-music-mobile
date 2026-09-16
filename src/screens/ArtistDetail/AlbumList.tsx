@@ -5,6 +5,7 @@ import { useHorizontalMode, useLayout } from '@/utils/hooks'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 
@@ -124,6 +125,6 @@ const styles = createStyle({
     alignItems: 'center',
   },
   listContentContainer: {
-    paddingBottom: 96,
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
 })

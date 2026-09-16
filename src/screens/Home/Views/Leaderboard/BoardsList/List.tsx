@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useState } from 'react'
 import { View, ScrollView } from 'react-native'
 
 import { createStyle } from '@/utils/tools'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { type Position } from './ListMenu'
 import ListItem, { type ListItemProps } from './ListItem'
 import { type BoardItem } from '@/store/leaderboard/state'
@@ -45,7 +46,11 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
   }
 
   return (
-    <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
+    <ScrollView
+      style={styles.scrollView}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps={'always'}
+    >
       <View>
         {list.map((item, index) => {
           return (
@@ -68,5 +73,9 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
 const styles = createStyle({
   scrollView: {
     flexShrink: 1,
+  },
+  // 底部留出悬浮迷你播放器的高度，避免最后一个榜单被胶囊盖住点不到
+  scrollContent: {
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
 })

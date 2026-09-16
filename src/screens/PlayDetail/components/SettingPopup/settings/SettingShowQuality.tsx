@@ -5,7 +5,7 @@ import { useI18n } from '@/lang';
 import CheckBox from '@/components/common/CheckBox';
 import styles from './style';
 
-export default () => {
+export default ({ inline = false }: { inline?: boolean } = {}) => {
   const t = useI18n();
   const isShowQuality = useSettingValue('playDetail.isShowQuality');
   const setShowQuality = (show: boolean) => {
@@ -13,7 +13,7 @@ export default () => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={inline ? [styles.container, styles.containerInline] : styles.container}>
       <View style={styles.content}>
         <CheckBox
           check={isShowQuality}

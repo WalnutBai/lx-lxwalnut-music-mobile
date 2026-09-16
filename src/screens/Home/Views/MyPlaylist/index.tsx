@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { SvgIcon } from '@/components/common/SvgIcon'
+import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -42,6 +43,7 @@ import { addTempPlayList } from '@/core/player/tempPlayList'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { log } from '@/utils/log'
 import { readMetadata } from '@/utils/localMediaMetadata'
+import { peekJumpIntent, clearJumpIntent, getPlayingMusicInfo, scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 type Page =
   'home' | 'daily' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
@@ -82,11 +84,27 @@ const readList = (value: unknown, keys: string[] = []): unknown[] => {
   return []
 }
 
-const PersonalFmPage = memo(() => {
+const PersonalFmPage = memo(
+  ({
+    initialScrollToInfo = null,
+  }: {
+    /** 长按播放器定位：列表加载完成后滚到这首歌 */
+    initialScrollToInfo?: LX.Music.MusicInfoOnline | null
+  }) => {
   const listRef = useRef<OnlineListType>(null)
   const playMusicInfo = usePlayMusicInfo()
   const mountedRef = useRef(true)
   const loadSequenceRef = useRef(0)
+
+  // 长按播放器定位：FM 每次都是新拉的随机列表，等目标歌曲进列表后再滚过去
+  useEffect(() => {
+    if (!initialScrollToInfo) return
+    return scrollToPlayingWhenReady(
+      () => listRef.current?.getList(),
+      (info) => listRef.current?.scrollToInfo(info),
+      initialScrollToInfo
+    )
+  }, [initialScrollToInfo])
 
   const load = useCallback((trigger: 'initial' | 'refresh' = 'refresh') => {
     const requestId = ++loadSequenceRef.current
@@ -269,7 +287,13 @@ const CLOUD_LIST_ID = 'wy_cloud'
 const CLOUD_ROW_INFO = getRowInfo('single')
 const EMPTY_CLOUD_SELECTION: LX.Music.MusicInfoOnline[] = []
 
-const CloudPage = memo(() => {
+const CloudPage = memo(
+  ({
+    initialScrollToInfo = null,
+  }: {
+    /** 长按播放器定位：列表加载完成后滚到这首歌 */
+    initialScrollToInfo?: LX.Music.MusicInfoOnline | null
+  }) => {
   const theme = useTheme()
   const playMusicInfo = usePlayMusicInfo()
   const menuRef = useRef<MenuType>(null)
@@ -278,10 +302,29 @@ const CloudPage = memo(() => {
   const [loading, setLoading] = useState(false)
   const mountedRef = useRef(true)
   const loadSequenceRef = useRef(0)
+  // 云盘是普通 ScrollView（非虚拟列表），滚动靠逐行 onLayout 量出来的偏移量
+  const scrollViewRef = useRef<ScrollView>(null)
+  const rowOffsetsRef = useRef<number[]>([])
+  const pendingScrollIdRef = useRef<string | null>(initialScrollToInfo?.id ?? null)
   const [selected, setSelected] = useState<{
     musicInfo: LX.Music.MusicInfoOnline
     index: number
   } | null>(null)
+
+  // 长按播放器定位：等数据到达、且目标行量出偏移量之后再滚
+  useEffect(() => {
+    const targetId = pendingScrollIdRef.current
+    if (!targetId) return
+    const index = songs.findIndex((item) => item.id === targetId)
+    if (index < 0) return
+    const timer = setTimeout(() => {
+      const y = rowOffsetsRef.current[index]
+      if (y == null) return
+      pendingScrollIdRef.current = null
+      scrollViewRef.current?.scrollTo({ y, animated: true })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [songs])
   const menus = useMemo(
     () => [
       { action: 'playLater', label: '稍后播放' },
@@ -456,25 +499,32 @@ const CloudPage = memo(() => {
         </TouchableOpacity>
       </View>
       <ScrollView
+        ref={scrollViewRef}
         refreshControl={
           <RefreshControl colors={[theme['c-primary']]} refreshing={loading} onRefresh={load} />
         }
       >
         {songs.map((musicInfo, index) => (
-          <ListItem
+          <View
             key={musicInfo.id}
-            item={musicInfo}
-            index={index}
-            onPress={() => void playOnlineList(CLOUD_LIST_ID, songs, index)}
-            onLongPress={() => {}}
-            onShowMenu={showMenu}
-            selectedList={EMPTY_CLOUD_SELECTION}
-            rowInfo={CLOUD_ROW_INFO}
-            isShowAlbumName={true}
-            playingId={playMusicInfo.musicInfo?.id}
-            listId={CLOUD_LIST_ID}
-            hideLike={true}
-          />
+            onLayout={(e) => {
+              rowOffsetsRef.current[index] = e.nativeEvent.layout.y
+            }}
+          >
+            <ListItem
+              item={musicInfo}
+              index={index}
+              onPress={() => void playOnlineList(CLOUD_LIST_ID, songs, index)}
+              onLongPress={() => {}}
+              onShowMenu={showMenu}
+              selectedList={EMPTY_CLOUD_SELECTION}
+              rowInfo={CLOUD_ROW_INFO}
+              isShowAlbumName={true}
+              playingId={playMusicInfo.musicInfo?.id}
+              listId={CLOUD_LIST_ID}
+              hideLike={true}
+            />
+          </View>
         ))}
         {!loading && !songs.length ? (
           <Text style={styles.emptyText} color={theme['c-font-label']}>
@@ -502,10 +552,16 @@ export default memo(() => {
   const albums = useWySubscribedAlbums()
   const artists = useWyFollowedArtists()
   const [page, setPage] = useState<Page>('home')
+  // 长按播放器定位：需要滚到目标歌曲时把歌曲信息交给子列表
+  const [jumpScrollInfo, setJumpScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+  const pageRef = useRef<Page>(page)
+  pageRef.current = page
   const likedPlaylist = useMemo(
     () => playlists.find((item) => item.name.endsWith('喜欢的音乐')),
     [playlists]
   )
+  const likedIdRef = useRef<string | null>(null)
+  likedIdRef.current = likedPlaylist ? String(likedPlaylist.id) : null
   const customPlaylists = useMemo(
     () =>
       playlists.filter((item) => !likedPlaylist || String(item.id) !== String(likedPlaylist.id)),
@@ -529,8 +585,78 @@ export default memo(() => {
     [likedPlaylist]
   )
   const goHome = useCallback(() => {
+    // 返回卡片墙时无条件清掉跳转意图与定位信息，避免残留污染下一次跳转
+    clearJumpIntent()
+    setJumpScrollInfo(null)
     setPage('home')
     setPlaylistTitle(null)
+  }, [])
+
+  const handleJumpPosition = useCallback(() => {
+    const intent = peekJumpIntent()
+    if (!intent || intent.source !== 'wy') return
+
+    /**
+     * @param keepIntent 目标子页是否会自己消费意图。
+     *   只有 `PlaylistList`（我的歌单）会；其余子页都是靠 `initialScrollToInfo` 这个 prop
+     *   拿信息，所以必须在这里清掉意图，否则它会残留下来，
+     *   等用户下次手动进入本页时被误当成一次新的跳转。
+     */
+    const go = (nextPage: Page, scrollInfo: LX.Music.MusicInfoOnline | null, keepIntent = false) => {
+      if (pageRef.current === nextPage) {
+        // 已经停在目标子页：子列表会靠 jumpListPosition 事件自己滚过去
+        clearJumpIntent()
+        return
+      }
+      setJumpScrollInfo(scrollInfo)
+      setPage(nextPage)
+      if (!keepIntent) clearJumpIntent()
+    }
+
+    const playingMusicInfo = getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null
+
+    if (intent.kind === 'dailyRec') {
+      go('daily', playingMusicInfo)
+      return
+    }
+    if (intent.kind === 'personalFm') {
+      go('fm', playingMusicInfo)
+      return
+    }
+    if (intent.kind === 'cloud') {
+      go('cloud', playingMusicInfo)
+      return
+    }
+    if (intent.kind === 'songlist') {
+      const targetId = String(intent.id ?? '')
+      if (targetId && likedIdRef.current === targetId) {
+        go('liked', playingMusicInfo)
+        return
+      }
+      // 已订阅的网易歌单：交给 MyPlaylist/PlaylistList 打开对应卡片
+      go('playlists', null, true)
+      return
+    }
+
+    // 其余 kind（topCard / userList / search / playHistory）不属于本页
+    clearJumpIntent()
+  }, [])
+
+  useEffect(() => {
+    // 挂载时先消费一次：OnlinePlaylist 在 nav 切换时会卸载重挂本组件，
+    // 这正是「切到网易云空间」的时机。
+    handleJumpPosition()
+    global.app_event.on('jumpListPosition', handleJumpPosition)
+    return () => {
+      global.app_event.off('jumpListPosition', handleJumpPosition)
+    }
+  }, [handleJumpPosition])
+
+  // 手动点卡片进入子页：清掉跳转上下文，避免被上一次的定位信息干扰
+  const goPage = useCallback((next: Page) => {
+    clearJumpIntent()
+    setJumpScrollInfo(null)
+    setPage(next)
   }, [])
   useEffect(() => {
     const titles: Partial<Record<Page, string>> = {
@@ -558,10 +684,10 @@ export default memo(() => {
     [goHome, page]
   )
   const fmLoader = useCallback(() => wy.extended.getPersonalFm(), [])
-  if (page === 'daily') return <DailyRec />
+  if (page === 'daily') return <DailyRec initialScrollToInfo={jumpScrollInfo} />
   if (page === 'liked')
     return likedListInfo ? (
-      <SonglistDetail info={likedListInfo} onBack={goHome} initialScrollToInfo={null} />
+      <SonglistDetail info={likedListInfo} onBack={goHome} initialScrollToInfo={jumpScrollInfo} />
     ) : (
       <View style={styles.empty}>
         <Text color={theme['c-font-label']}>暂无“我喜欢”歌单</Text>
@@ -570,12 +696,12 @@ export default memo(() => {
   if (page === 'playlists') return <PlaylistList hiddenPlaylistId={likedPlaylist?.id} />
   if (page === 'albums') return <SubscribedAlbums />
   if (page === 'artists') return <FollowedArtists />
-  if (page === 'fm') return <PersonalFmPage />
+  if (page === 'fm') return <PersonalFmPage initialScrollToInfo={jumpScrollInfo} />
   if (page === 'newAlbums') return <AlbumsPage />
-  if (page === 'cloud') return <CloudPage />
+  if (page === 'cloud') return <CloudPage initialScrollToInfo={jumpScrollInfo} />
   const openHeartbeat = () => {
     if (!likedPlaylist) {
-      setPage('liked')
+      goPage('liked')
       return
     }
     if (uid) void startWyHeartbeat(likedPlaylist.id, uid, String(cookie))
@@ -588,13 +714,13 @@ export default memo(() => {
           icon="calendar"
           title="每日推荐"
           count="每日更新"
-          onPress={() => setPage('daily')}
+          onPress={() => goPage('daily')}
         />
         <OnlinePlaylistCard
           icon="heartbeat"
           title="我喜欢"
           count={`${likedPlaylist?.trackCount ?? 0} 首`}
-          onPress={() => setPage('liked')}
+          onPress={() => goPage('liked')}
         />
         <OnlinePlaylistCard
           icon="heartbeat"
@@ -606,37 +732,37 @@ export default memo(() => {
           icon="music-list"
           title="我的歌单"
           count={`${customPlaylists.length} 个`}
-          onPress={() => setPage('playlists')}
+          onPress={() => goPage('playlists')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
           title="收藏专辑"
           count={`${albums.length} 张`}
-          onPress={() => setPage('albums')}
+          onPress={() => goPage('albums')}
         />
         <OnlinePlaylistCard
           icon="artist"
           title="收藏歌手"
           count={`${artists.length} 位`}
-          onPress={() => setPage('artists')}
+          onPress={() => goPage('artists')}
         />
         <OnlinePlaylistCard
           icon="music-list"
           title="私人 FM"
           subtitle="个性化推荐"
-          onPress={() => setPage('fm')}
+          onPress={() => goPage('fm')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
           title="最新专辑"
           subtitle="全部新碟"
-          onPress={() => setPage('newAlbums')}
+          onPress={() => goPage('newAlbums')}
         />
         <OnlinePlaylistCard
           icon="cloud"
           title="云盘"
           subtitle="歌曲、详情、删除、上传"
-          onPress={() => setPage('cloud')}
+          onPress={() => goPage('cloud')}
         />
       </View>
     </ScrollView>
@@ -645,7 +771,7 @@ export default memo(() => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 12 },
-  scrollContent: { paddingBottom: 60 },
+  scrollContent: { paddingBottom: PLAYER_BAR_SAFE_HEIGHT },
   page: { flex: 1 },
   titleBar: {
     height: 72,

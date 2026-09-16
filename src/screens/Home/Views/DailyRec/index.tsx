@@ -113,7 +113,13 @@ const Tabs = ({
   )
 }
 
-export default memo(() => {
+export default memo(
+  ({
+    initialScrollToInfo = null,
+  }: {
+    /** 长按播放器定位：列表加载完成后滚到这首歌 */
+    initialScrollToInfo?: LX.Music.MusicInfoOnline | null
+  }) => {
   const [activeTab, setActiveTab] = useState<'songs' | 'playlists'>('songs')
   const [isStylized, setIsStylized] = useState(false)
   const [showStylizedModal, setShowStylizedModal] = useState(false)
@@ -225,7 +231,11 @@ export default memo(() => {
         >
           <View key="1">
             {activeTab === 'songs' && (
-              <RecSongs isStylized={isStylized} stylizedSelection={stylizedSelection} />
+              <RecSongs
+                isStylized={isStylized}
+                stylizedSelection={stylizedSelection}
+                initialScrollToInfo={initialScrollToInfo}
+              />
             )}
           </View>
           <View key="2">
@@ -247,7 +257,7 @@ export default memo(() => {
           <SonglistDetail
             info={selectedPlaylist}
             onBack={handleCloseDetail}
-            initialScrollToInfo={null}
+            initialScrollToInfo={initialScrollToInfo}
           />
         </View>
       )}

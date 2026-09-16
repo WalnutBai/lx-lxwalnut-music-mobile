@@ -16,7 +16,9 @@ import { useStatusbarHeight } from '@/store/common/hook'
 
 const IMAGE_WIDTH = scaleSizeW(70)
 
-const CountText = memo(
+// 播放次数「从底部向上弹出」动画。
+// 原项目实现，2026-09-16 恢复：此前 index.tsx 内联 ListHeader 里被替换成了静态 Text。
+export const CountText = memo(
   ({ count }: { count: string }) => {
     const [animFade] = useAnimateOnecNumber(0, 1, 250, false)
     const [animTranslateY] = useAnimateOnecNumber(10, 0, 250, false)
@@ -38,26 +40,51 @@ const CountText = memo(
   }
 )
 
-const Pic = ({
+// 歌单封面。
+// 导出以便 index.tsx 的 ListHeader 复用，避免维护两套封面实现。
+//
+// ⚠️ 关于 animated（2026-09-16 修正）：
+// 原项目靠 RNN「push 新 screen」的共享元素转场，要求目标侧封面在转场开始时是空图，
+// 因此用 componentDidAppear 事件把 animated 置位后才渲染真图。
+// 但本项目的歌单详情是「同一 Home 页内用 selectedList 状态切换」渲染的（无 screen 跳转），
+// componentDidAppear 永远不会触发 → animated 恒 false。
+// 所以这里改为**由外部显式控制** animated，两种架构都能正确工作：
+//   - 内联切换场景（当前）：外部在入场动画开始时传 false、结束时传 true；
+//   - 若将来改回 RNN push：外部传 componentDidAppear 的结果即可。
+export const Pic = ({
   componentId,
   playCount,
   imgUrl,
   isFavorites,
+  animated: animatedProp,
 }: {
-  componentId: string
+  componentId?: string
   playCount: string
   imgUrl?: string
   isFavorites?: boolean
+  /** 封面是否已就绪（可渲染真图）。缺省时视为已就绪，保证非转场场景封面正常显示。 */
+  animated?: boolean
 }) => {
-  const [pic, setPic] = useState(imgUrl)
-  const [animated, setAnimated] = useState(false)
   const info = useListInfo()
-  useEffect(() => {
-    setPic(imgUrl)
-  }, [imgUrl])
+  const [animatedState, setAnimatedState] = useState(false)
+  const animated = animatedProp ?? animatedState
 
-  useNavigationComponentDidAppear(componentId, () => {
-    setAnimated(true)
+  // 与底部播放器同数据源：转场/入场动画完成前保持空图，动画结束后再渲染真图。
+  const [pic, setPic] = useState(animated ? imgUrl : undefined)
+  useEffect(() => {
+    if (animated) setPic(imgUrl)
+  }, [imgUrl, animated])
+
+  // 兼容 RNN 转场场景：未显式传 animated 时，用 componentDidAppear 驱动。
+  // （内联切换场景下该事件不触发，由外部 animatedProp 接管）
+  useEffect(() => {
+    if (animatedProp != null) return
+    if (!componentId) setAnimatedState(true)
+  }, [componentId, animatedProp])
+
+  useNavigationComponentDidAppear(componentId ?? '', () => {
+    if (animatedProp != null) return
+    setAnimatedState(true)
   })
 
   return (

@@ -24,6 +24,9 @@ import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
 import SettingBgStyle from './settings/SettingBgStyle'
+import SettingBgFollowGlobal from './settings/SettingBgFollowGlobal'
+import SettingBgPicOpacity from './settings/SettingBgPicOpacity'
+import SettingBgBlur from './settings/SettingBgBlur'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 
 export interface SettingPopupProps extends Omit<PopupProps, 'children'> {
@@ -208,8 +211,10 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
               expanded={expandedGroups.info}
               onToggle={() => toggleGroup('info')}
             >
-              <SettingShowSource />
-              <SettingShowQuality />
+              <View style={styles.infoRow}>
+                <SettingShowSource inline />
+                <SettingShowQuality inline />
+              </View>
             </SettingGroup>
             <SettingGroup
               title="背景风格"
@@ -217,6 +222,15 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
               onToggle={() => toggleGroup('background')}
             >
               <SettingBgStyle />
+              {/* SettingBgStyle 选「背景图片从哪来」（全局背景图 / 模糊渐变）；
+                  下面三项是播放详情页独立的「不透明度 / 模糊度档位」（样式一/二 × 横竖屏 四套独立）。
+                  「跟随全局」勾上 → 用主题设置里的全局档位，两个滑块置灰不生效；
+                  取消勾选 → 用两个滑块的值。
+                  注意：分组里只有一个「跟随全局」，就是下面那个开关（SettingBgStyle 的那项叫「全局背景图」）。
+                  背景风格选「模糊渐变」时这三项都不起作用。 */}
+              <SettingBgFollowGlobal />
+              <SettingBgPicOpacity />
+              <SettingBgBlur />
             </SettingGroup>
           </View>
         </ScrollView>
@@ -252,6 +266,11 @@ const styles = StyleSheet.create({
   groupContent: {
     paddingHorizontal: scaleSizeW(16),
     paddingBottom: scaleSizeH(14),
+  },
+  // 播放信息组的两个开关并排显示
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   contentContainer: {
     paddingTop: scaleSizeH(8),
