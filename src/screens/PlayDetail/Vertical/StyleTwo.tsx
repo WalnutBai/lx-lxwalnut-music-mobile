@@ -15,6 +15,9 @@ import commonState, { type InitState as CommonState } from '@/store/common/state
 import { createStyle } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
+// 迷你歌词对齐 / 歌词页播放器开关是「四套独立配置」字段（按 样式×方向 分档），
+// 必须用 usePlayDetailProfileValue，理由见该 hook 的注释。
+import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { playNext, playPrev } from '@/core/player/player'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import { scaleSizeW } from '@/utils/pixelRatio'
@@ -279,8 +282,8 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const { height: winHeight } = useWindowSize()
   const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong')
-  const miniLyricAlign = useSettingValue('playDetail.style.miniLyricAlign')
-  const isShowPlayerOnLyric = useSettingValue('playDetail.isShowPlayerOnLyric')
+  const miniLyricAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
+  const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
 
   useEffect(() => {

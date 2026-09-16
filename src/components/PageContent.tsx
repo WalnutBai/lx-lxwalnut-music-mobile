@@ -10,7 +10,9 @@ import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
 
 import { useSettingValue } from '@/store/setting/hook'
-import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import GradientBackground, {
+  type GaussianVariant,
+} from '@/screens/PlayDetail/components/GradientBackground'
 // 播放详情页「四套独立配置」的读取 hook。PageContent 本来就已经依赖 PlayDetail 子树
 // （上面那行 GradientBackground），这里不算引入新的分层依赖。
 import { usePlayDetailProfileValue } from '@/screens/PlayDetail/usePlayDetailProfileValue'
@@ -59,12 +61,16 @@ export default ({
   const BLUR_RADIUS = blur
   // 模糊渐变分支独立于新增的两个滑块，始终用全局模糊值（不受「跟随全局」开关影响）
   const GRADIENT_BLUR_RADIUS = globalBlur
-  // gradient 保留原有封面渐变；trueGaussianGradient 使用 LE 式 RenderNode/RenderEffect 背景和深浅渐变。
+  // gradient 保留原有封面渐变；trueGaussianGradient / trueGaussianGradientDark 走同一条
+  // LE 式 RenderNode/RenderEffect 渲染链路，只换垂直蒙版档位（提亮 / 压暗）。
+  const isTrueGaussianStyle =
+    bgStyle === 'trueGaussianGradient' || bgStyle === 'trueGaussianGradientDark'
   const gradientEnabled =
     enableGradientBg &&
-    (bgStyle === 'gradient' || bgStyle === 'trueGaussianGradient') &&
+    (bgStyle === 'gradient' || isTrueGaussianStyle) &&
     typeof pic === 'string'
-  const trueGaussianGradientEnabled = enableGradientBg && bgStyle === 'trueGaussianGradient' && typeof pic === 'string'
+  const trueGaussianGradientEnabled = enableGradientBg && isTrueGaussianStyle && typeof pic === 'string'
+  const gaussianVariant: GaussianVariant = bgStyle === 'trueGaussianGradientDark' ? 'darken' : 'brighten'
 
   const contentComponent = useMemo(() => {
     // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
@@ -97,6 +103,7 @@ export default ({
             pic={pic}
             blur={GRADIENT_BLUR_RADIUS}
             trueGaussian={trueGaussianGradientEnabled}
+            variant={gaussianVariant}
           />
         ) : (
           <ImageBackground
@@ -135,7 +142,7 @@ export default ({
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled])
+  }, [children, pic, theme, bgStyle, gaussianVariant, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled])
 
   return (
     <>

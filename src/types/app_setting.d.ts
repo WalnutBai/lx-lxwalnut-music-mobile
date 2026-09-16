@@ -514,11 +514,13 @@ declare global {
       'playDetail.isShowLyricProgressSetting': boolean
 
       /**
-       * 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
-       * trueGaussianGradient=真高斯模糊加渐变。
+       * 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度）。
+       * 真高斯模糊加渐变分两档，共用同一套渲染链路，只换垂直蒙版配色与模糊强度：
+       * - trueGaussianGradient=提亮档（轻模糊，蒙版自上而下提亮，底部浅白/浅紫）
+       * - trueGaussianGradientDark=压暗档（强模糊，蒙版自上而下压暗，灰紫暗调）
        * 'gradient'（旧封面渐变）已下线，仅为兼容既有的渲染分支判断保留，设置项不再产出该值。
        */
-      'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient'
+      'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient' | 'trueGaussianGradientDark'
 
       /**
        * 播放详情页背景的「不透明度 / 模糊度」是否跟随全局

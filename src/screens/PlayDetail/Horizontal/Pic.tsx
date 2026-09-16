@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useCallback, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Animated, Easing, View } from 'react-native'
 import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook'
 import { useWindowSize } from '@/utils/hooks'
-import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle } from '@/utils/tools'
 import { HEADER_HEIGHT } from './components/Header'
 import { BTN_WIDTH } from './MoreBtn/Btn'
@@ -11,29 +11,16 @@ import Image from '@/components/common/Image'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
-import commonState from '@/store/common/state'
-import { useNavigationComponentDidAppear } from '@/navigation'
 
 export default memo(({ componentId }: { componentId: string }) => {
   const musicInfo = usePlayerMusicInfo()
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const isPlay = useIsPlay()
-  // ⚠️ 共享元素转场（navigation.ts:154-161）要求目标侧封面在转场开始时是「空封面」，
-  // 由转场把底部播放栏的缩略图补间过来；若直接渲染真图，转场会失去起点 → 无动画。
-  // 原项目实现，2026-09-16 恢复。初始值直接判断栈里是否已有 playDetail（非转场进入时不需要等待）。
-  const [animated, setAnimated] = useState(
-    commonState.componentIds.some((item) => item.name === COMPONENT_IDS.playDetail)
-  )
-  const [pic, setPic] = useState(musicInfo.pic)
-  useEffect(() => {
-    if (animated) setPic(musicInfo.pic)
-  }, [musicInfo.pic, animated])
-
-  useNavigationComponentDidAppear(componentId, () => {
-    setAnimated(true)
-  })
-
+  // ⚠️ 共享元素转场（navigation.ts:154-161）需要目标侧封面在转场开始时是「空封面」，
+  // 由转场把底部播放栏的缩略图补间过来；这里改为直接渲染真图，
+  // 转场会失去起点 → 打开动画实际不会播放。2026-09-16 按用户要求回退半成品动画，
+  // 详见 memory/2026-09-16.md。要恢复动画需连同 SonglistDetail 那半套一起重做。
   // 封面旋转 / 尺寸 / 圆角都是「四套独立配置」字段，必须按当前方向档案读取。
   // 若读扁平值，竖屏→横屏的首帧仍会拿到竖屏的 coverSpin=false / coverRadius，
   // 圆形封面会先被当成矩形、随后才切回圆形（要等被动 effect 同步完才纠正）。
@@ -130,13 +117,12 @@ export default memo(({ componentId }: { componentId: string }) => {
       width: imgWidth,
       height: imgWidth,
       borderRadius: radius,
-      // 转场期间先不投影，转场结束后再抬起，避免阴影跟着共享元素一起飞。
-      elevation: animated ? 3 : 0,
+      elevation: 3,
       opacity: 1,
       backgroundColor: 'transparent',
       overflow: 'hidden',
     }
-  }, [winWidth, winHeight, statusBarHeight, isCoverSpin, coverSize, coverRadius, animated])
+  }, [winWidth, winHeight, statusBarHeight, isCoverSpin, coverSize, coverRadius])
 
   const imageStyle = useMemo(
     () =>
@@ -166,7 +152,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           }}
         >
           <Image
-            url={pic}
+            url={musicInfo.pic}
             nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
             style={imageStyle}
           />

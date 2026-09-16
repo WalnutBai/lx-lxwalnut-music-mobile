@@ -146,11 +146,16 @@ const mergeSetting = (
     }
   }
 
-  // 背景风格收敛为两项（跟随全局 / 真高斯模糊加渐变）：palette / gradient / blur 等历史值与脏值
+  // 背景风格收敛为三项（跟随全局 / 真高斯模糊加渐变·提亮 / ·压暗）：palette / gradient / blur 等历史值与脏值
   // 统一归一到 'global'。migrateSetting 只在「从 v1 之前的旧存储迁移」时才执行，已装用户的存量值
   // 不经过它，必须在这里纠正，否则设置项会出现两个按钮都不选中、而背景渲染仍停在旧分支。
+  // ⚠️ 新增背景风格枚举值时必须同步加进下面的白名单，否则该值会被这里当成脏值擦成 'global'。
   const bgStyle = originSettingCopy['playDetail.bgStyle']
-  if (bgStyle !== 'global' && bgStyle !== 'trueGaussianGradient') {
+  if (
+    bgStyle !== 'global' &&
+    bgStyle !== 'trueGaussianGradient' &&
+    bgStyle !== 'trueGaussianGradientDark'
+  ) {
     originSettingCopy['playDetail.bgStyle'] = 'global'
     updatedSettingKeys.push('playDetail.bgStyle')
     updatedSetting['playDetail.bgStyle'] = 'global'

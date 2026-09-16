@@ -20,6 +20,71 @@ interface Rgb {
 
 const MAX_BACKGROUND_LAYERS = 3
 
+/**
+ * 真高斯模糊加渐变的两档视觉策略。两档共用同一条渲染链路（原生 `BlurBackdropView` 真高斯
+ * + 一层垂直 `LinearGradient` 蒙版），差别只有两处：真高斯半径下限、垂直蒙版配色。
+ *
+ * - `brighten`（提亮档）：轻模糊 + 蒙版自上而下提亮（底部浅白 / 浅紫）
+ * - `darken`（压暗档）：强模糊 + 蒙版自上而下压暗（灰紫暗调）
+ *
+ * 蒙版固定 5 个 stop，offset 恒为 [0, 0.22, 0.45, 0.7, 1]（自上而下），与下面数组一一对应。
+ * **调手感直接改这张表即可**，这是两档唯一的参数入口。
+ */
+export type GaussianVariant = 'brighten' | 'darken'
+
+interface GaussianVariantConfig {
+  /** 真高斯半径下限（dp）。压暗档要更强的模糊，提亮档只需轻微模糊。 */
+  minBlur: number
+  /** 浅色主题下的垂直蒙版：`[颜色, 不透明度]`，自上而下 5 档 */
+  lightThemeStops: readonly (readonly [string, number])[]
+  /** 深色主题下的垂直蒙版：`[颜色, 不透明度]`，自上而下 5 档 */
+  darkThemeStops: readonly (readonly [string, number])[]
+}
+
+const GAUSSIAN_STOP_OFFSETS = [0, 0.22, 0.45, 0.7, 1] as const
+
+const GAUSSIAN_VARIANTS: Record<GaussianVariant, GaussianVariantConfig> = {
+  // 提亮档：保持 2026-09-15 上线时的观感，数值未动。
+  brighten: {
+    minBlur: 6,
+    lightThemeStops: [
+      ['#B7B0C1', 0.72],
+      ['#C9C2D1', 0.8],
+      ['#E1DDE6', 0.92],
+      ['#F1EFF3', 0.97],
+      ['#FAF9FB', 0.99],
+    ],
+    darkThemeStops: [
+      ['#45414D', 0.72],
+      ['#615A68', 0.8],
+      ['#88818E', 0.92],
+      ['#B4AEB8', 0.97],
+      ['#D5D1D8', 0.99],
+    ],
+  },
+  // 压暗档：灰紫暗调。
+  // 深色主题下前景是浅色文字，压暗后对比度反而更好；
+  // 浅色主题下前景是深色文字，真压暗会把文字糊进背景，所以换成「中性灰紫中调」——
+  // 比提亮档整体更暗更灰，但仍给深色文字留足对比度。
+  darken: {
+    minBlur: 20,
+    lightThemeStops: [
+      ['#8C8598', 0.7],
+      ['#948DA0', 0.76],
+      ['#9E97A9', 0.82],
+      ['#A8A2B3', 0.86],
+      ['#B2ACBD', 0.89],
+    ],
+    darkThemeStops: [
+      ['#221F29', 0.8],
+      ['#2C2834', 0.84],
+      ['#38333F', 0.88],
+      ['#443E4B', 0.91],
+      ['#4F4857', 0.94],
+    ],
+  },
+}
+
 const parseColor = (color: string): Rgb => {
   const trimmed = color.trim()
   if (trimmed.startsWith('#')) {
@@ -47,13 +112,14 @@ const toCssRgb = ({ r, g, b }: Rgb) =>
   `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`
 
 const Layer = memo(
-  ({ item, blur, washColor, washStops, trueGaussian, isLightTheme, rectWidth, rectHeight, onShown, onFailed }: {
+  ({ item, blur, washColor, washStops, trueGaussian, gaussianStops, rectWidth, rectHeight, onShown, onFailed }: {
     item: LayerItem
     blur: number
     washColor: string
     washStops: [number, number, number]
     trueGaussian: boolean
-    isLightTheme: boolean
+    /** 真高斯档位的垂直蒙版（来自 GAUSSIAN_VARIANTS，是模块级常量，引用稳定，不会击穿 memo） */
+    gaussianStops: readonly (readonly [string, number])[]
     /** 渐变遮罩尺寸：必须传具体数值，不能用百分比，见下方 Rect 注释 */
     rectWidth: number | string
     rectHeight: number | string
@@ -116,11 +182,14 @@ const Layer = memo(
           <Defs>
             {trueGaussian ? (
               <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={isLightTheme ? '#B7B0C1' : '#45414D'} stopOpacity={0.72} />
-                <Stop offset="0.22" stopColor={isLightTheme ? '#C9C2D1' : '#615A68'} stopOpacity={0.8} />
-                <Stop offset="0.45" stopColor={isLightTheme ? '#E1DDE6' : '#88818E'} stopOpacity={0.92} />
-                <Stop offset="0.7" stopColor={isLightTheme ? '#F1EFF3' : '#B4AEB8'} stopOpacity={0.97} />
-                <Stop offset="1" stopColor={isLightTheme ? '#FAF9FB' : '#D5D1D8'} stopOpacity={0.99} />
+                {gaussianStops.map(([color, opacity], index) => (
+                  <Stop
+                    key={GAUSSIAN_STOP_OFFSETS[index]}
+                    offset={GAUSSIAN_STOP_OFFSETS[index]}
+                    stopColor={color}
+                    stopOpacity={opacity}
+                  />
+                ))}
               </LinearGradient>
             ) : (
               <RadialGradient id={gradientId} cx="50%" cy="38%" r="82%" fx="50%" fy="38%">
@@ -147,10 +216,12 @@ const Layer = memo(
   }
 )
 
-export default memo(({ pic, blur, trueGaussian = false }: {
+export default memo(({ pic, blur, trueGaussian = false, variant = 'brighten' }: {
   pic: string
   blur: number
   trueGaussian?: boolean
+  /** 真高斯模糊加渐变的档位，仅在 trueGaussian 为真时生效 */
+  variant?: GaussianVariant
 }) => {
   const theme = useTheme()
   const { width: winWidth, height: winHeight } = useWindowSize()
@@ -191,13 +262,17 @@ export default memo(({ pic, blur, trueGaussian = false }: {
   const washStops: [number, number, number] = isLightTheme
     ? [0.38, 0.16, 0.02]
     : [0.24, 0.1, 0.02]
-  const effectiveBlur = trueGaussian ? Math.max(blur, 6) : Math.max(blur, 0)
+  // 真高斯档位的垂直蒙版：先按档位取配置，再按主题取深浅两套配色。
+  // GAUSSIAN_VARIANTS 是模块级常量表，取到的是稳定引用 —— 不会因为父组件重渲染而击穿 Layer 的 memo。
+  const gaussianConfig = GAUSSIAN_VARIANTS[variant]
+  const gaussianStops = isLightTheme ? gaussianConfig.lightThemeStops : gaussianConfig.darkThemeStops
+  const effectiveBlur = trueGaussian ? Math.max(blur, gaussianConfig.minBlur) : Math.max(blur, 0)
   // 遮罩尺寸跟随窗口；窗口尺寸尚未就绪时退回百分比（仅启动早期可能出现）
   const rectWidth: number | string = winWidth > 0 ? winWidth : '100%'
   const rectHeight: number | string = winHeight > 0 ? winHeight : '100%'
 
   console.log('[BLUR-TRACE] background-mode', {
-    mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
+    mode: trueGaussian ? `trueGaussianGradient:${variant}` : 'gradient',
     api: Platform.Version,
     blurRadius: effectiveBlur,
     layerCount: layers.length,
@@ -214,7 +289,7 @@ export default memo(({ pic, blur, trueGaussian = false }: {
           washColor={washColor}
           washStops={washStops}
           trueGaussian={trueGaussian}
-          isLightTheme={isLightTheme}
+          gaussianStops={gaussianStops}
           rectWidth={rectWidth}
           rectHeight={rectHeight}
           onShown={handleShown}

@@ -20,6 +20,10 @@ import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+// 歌词字号 / 对齐 / 进度条开关都是「四套独立配置」字段（按 样式×方向 分档）。
+// 必须用 usePlayDetailProfileValue：useSettingValue 把值缓存在 useState 里、要等延迟的
+// configUpdated 才刷新，旋转后新方向首帧会读到上一个方向的值并上屏。
+import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
@@ -39,8 +43,8 @@ interface LineProps {
 const LrcLine = memo(
   ({ line, lineNum, activeLine, onLayout, onPress }: LineProps) => {
     const theme = useTheme()
-    const lrcFontSize = useSettingValue('playDetail.horizontal.style.lrcFontSize')
-    const textAlign = useSettingValue('playDetail.style.align')
+    const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
+    const textAlign = usePlayDetailProfileValue('playDetail.style.align')
     const isActive = activeLine == lineNum
     const isPlayed = lineNum < activeLine
     const size = lrcFontSize / 10
@@ -173,7 +177,7 @@ export default () => {
     lineHeights: [],
   })
   const scrollCancelRef = useRef<(() => void) | null>(null)
-  const isShowLyricProgressSetting = useSettingValue('playDetail.isShowLyricProgressSetting')
+  const isShowLyricProgressSetting = usePlayDetailProfileValue('playDetail.isShowLyricProgressSetting')
 
   const initialDistanceRef = useRef(0)
   const lastDistanceRef = useRef(0)

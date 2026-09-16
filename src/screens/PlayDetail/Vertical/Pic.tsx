@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useCallback, useState } from 'react'
 import { View, Animated, Easing, TouchableWithoutFeedback, Platform } from 'react-native'
 import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook'
 import { useWindowSize } from '@/utils/hooks'
-import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { HEADER_HEIGHT } from './components/Header'
 import Image from '@/components/common/Image'
 import { useStatusbarHeight } from '@/store/common/hook'
@@ -16,8 +16,19 @@ import { getPicUrl } from '@/core/music/online'
 import { getFileExtensionFromUrl } from '@/screens/Home/Views/Mylist/MusicList/download/utils'
 import settingState from '@/store/setting/state'
 import { getPreferredQuality } from '@/core/music/utils'
-import commonState from '@/store/common/state'
-import { useNavigationComponentDidAppear } from '@/navigation'
+
+/**
+ * 前景封面尺寸的整体校准系数（只作用于「样式二 / v2 / newUI」分支）。
+ *
+ * 2026-09-16：用户反馈圆形封面比目标图高约 1cm —— 在 ~250dp 的封面上约 20%，故整体收一档。
+ * ⚠️ 这个数值是按用户口述幅度折算的，**未经实机校准**（无设备授权）。偏大 / 偏小只改这一个数：
+ *   - `1`      = 完全恢复改动前的尺寸
+ *   - `0.78`   = 比原来小 22%（当前值）
+ * 改动时保持一个系数同时作用于宽、高上限，否则不同窗口尺寸下的观感会不一致。
+ *
+ * 只影响前景封面；**不要**顺手去动背景层的 transform（那是另一条链路）。
+ */
+const COVER_SIZE_CALIBRATION = 0.78
 
 export default memo(
   ({ componentId, maxCoverHeight }: { componentId: string; maxCoverHeight?: number }) => {
@@ -29,20 +40,10 @@ export default memo(
     const { width: winWidth, height: winHeight } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
     const isPlay = useIsPlay()
-    // ⚠️ 共享元素转场（navigation.ts:154-161）要求目标侧封面在转场开始时是「空封面」，
-    // 由转场把底部播放栏的缩略图补间过来；若直接渲染真图，转场会失去起点 → 无动画。
-    // 原项目实现，2026-09-16 恢复。初始值直接判断栈里是否已有 playDetail（非转场进入时不用等待）。
-    const [animated, setAnimated] = useState(
-      commonState.componentIds.some((item) => item.name === COMPONENT_IDS.playDetail)
-    )
-    const [pic, setPic] = useState(playerMusicInfo.pic)
-    useEffect(() => {
-      if (animated) setPic(playerMusicInfo.pic)
-    }, [playerMusicInfo.pic, animated])
-
-    useNavigationComponentDidAppear(componentId, () => {
-      setAnimated(true)
-    })
+    // ⚠️ 共享元素转场（navigation.ts:154-161）需要目标侧封面在转场开始时是「空封面」，
+    // 由转场把底部播放栏的缩略图补间过来；这里改为直接渲染真图，
+    // 转场会失去起点 → 打开动画实际不会播放。2026-09-16 按用户要求回退半成品动画，
+    // 详见 memory/2026-09-16.md。要恢复动画需连同 SonglistDetail 那半套一起重做。
     // 封面旋转 / 尺寸 / 圆角都是「四套独立配置」字段，必须按当前方向档案读取。
     // 若读扁平值，横屏→竖屏的首帧仍会拿到横屏的 coverSpin=true，
     // 于是矩形封面先被当成圆形并启动自转（要等被动 effect 同步完才纠正）。
@@ -144,11 +145,15 @@ export default memo(
       if (maxCoverHeight != null) {
         heightLimit = maxCoverHeight
       } else if (isNewUI) {
-        heightLimit = availableHeight * (isSmallWindow ? 0.3 : 0.45)
+        heightLimit = availableHeight * (isSmallWindow ? 0.3 : 0.45) * COVER_SIZE_CALIBRATION
       } else {
         heightLimit = availableHeight * 0.5
       }
-      const widthLimit = isNewUI ? winWidth * (isSmallWindow ? 0.55 : 0.65) : winWidth * 0.85
+      // 竖屏手机上实际生效的**永远是宽度上限**：winHeight ≥ 700 时 availableHeight * 0.45
+      // 恒大于 winWidth * 0.65（例：360×800 屏 → 322dp vs 234dp），所以调封面大小真正起作用的是这里。
+      const widthLimit = isNewUI
+        ? winWidth * (isSmallWindow ? 0.55 : 0.65) * COVER_SIZE_CALIBRATION
+        : winWidth * 0.85
       const baseWidth = Math.min(widthLimit, heightLimit)
       const imgWidth = baseWidth * (coverSize / 100)
       const radius = isCoverSpin ? imgWidth / 2 : coverRadius
@@ -156,8 +161,7 @@ export default memo(
         width: imgWidth,
         height: imgWidth,
         borderRadius: radius,
-        // 转场期间先不投影，转场结束后再抬起，避免阴影跟着共享元素一起飞。
-        elevation: animated ? 3 : 0,
+        elevation: 3,
         opacity: 1,
         backgroundColor: 'transparent',
         overflow: 'hidden',
@@ -171,7 +175,6 @@ export default memo(
       coverRadius,
       isNewUI,
       maxCoverHeight,
-      animated,
     ])
 
     const imageStyle = useMemo(
@@ -312,8 +315,7 @@ export default memo(
               <Image
                 // 与底部播放器同数据源：state.musicInfo.pic 由 getPicPath 实时提取（本地歌曲走 readPic(filePath)），
                 // 不用扫描时存的 meta.picUrl（可能为空或指向已失效的 local-media-covers 缓存）。
-                // url 走 pic 状态：转场完成前保持空图，共享元素转场才有起点（原项目实现）。
-                url={pic}
+                url={playerMusicInfo.pic}
                 nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
                 style={imageStyle}
               />

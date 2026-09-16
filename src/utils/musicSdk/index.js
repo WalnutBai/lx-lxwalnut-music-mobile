@@ -6,7 +6,6 @@ import wy from './wy'
 import mg from './mg'
 import bilibili from './bilibili'
 import { supportQuality } from './api-source'
-import { isQishuiEnabled } from '@/core/qishui'
 
 const sources = {
   sources: [
@@ -68,8 +67,15 @@ export const searchMusic = async ({ name, singer, source: s, limit = 25 }) => {
   const trimStr = (str) => (typeof str == 'string' ? str.trim() : str)
   const musicName = trimStr(name)
   const tasks = []
+  // 排除规则：
+  // - 'xm'（小爱）始终排除：其 musicSearch 不参与跨平台匹配。
+  // - 'bilibili' 始终排除：不能从其它平台自动切到 bilibili。
+  // - 'qs'（汽水）单向排除：**其它平台不允许自动切换到汽水**；
+  //   但汽水本身的歌允许切出去（因此当 s === 'qs' 时不排除，让它能搜到其它 5 个平台）。
+  //   2026-09-16 修：原先写成「未启用汽水才排除」，导致启用汽水后
+  //   其它平台会把它当候选目标自动切换过去。
   const excludeSource = ['xm', 'bilibili']
-  if (!isQishuiEnabled()) excludeSource.push('qs')
+  if (s !== 'qs') excludeSource.push('qs')
   for (const source of sources.sources) {
     if (!sources[source.id].musicSearch || source.id == s || excludeSource.includes(source.id))
       continue

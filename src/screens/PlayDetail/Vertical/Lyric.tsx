@@ -20,6 +20,10 @@ import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+// 歌词字号 / 对齐都是「四套独立配置」字段（按 样式×方向 分档）。
+// 必须用 usePlayDetailProfileValue：useSettingValue 把值缓存在 useState 里、要等延迟的
+// configUpdated 才刷新，旋转后新方向首帧会读到上一个方向的值并上屏。
+import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
 import LyricWord from '../components/LyricWord'
 import { setSpText } from '@/utils/pixelRatio'
@@ -40,8 +44,8 @@ interface LineProps {
 const LrcLine = memo(
   ({ line, lineNum, activeLine, onLayout, onPress, isSmallWindow }: LineProps) => {
     const theme = useTheme()
-    const lrcFontSize = useSettingValue('playDetail.vertical.style.lrcFontSize')
-    const textAlign = useSettingValue('playDetail.style.align')
+    const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
+    const textAlign = usePlayDetailProfileValue('playDetail.style.align')
     const isActive = activeLine == lineNum
     const size = lrcFontSize / 10
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')

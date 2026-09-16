@@ -11,9 +11,11 @@ import MusicList, { type MusicListType } from './MusicList'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
+import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
+import { scaleSizeW } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import { BorderWidths } from '@/theme'
 import { setPlaylistTitle } from '@/core/common'
@@ -26,15 +28,15 @@ import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedPlaylist, removeWySubscribedPlaylist } from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
 import { type DetailInfo } from '@/screens/SonglistDetail/Header.tsx'
-import { Pic } from '@/screens/SonglistDetail/Header.tsx'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
+const IMAGE_WIDTH = scaleSizeW(70)
+
 const ListHeader = ({
-  componentId,
   detailInfo,
   info,
   onBack,
@@ -45,7 +47,6 @@ const ListHeader = ({
   onSearchTextChanged,
   onToggleSearchMode,
 }: {
-  componentId?: string
   detailInfo: DetailInfo
   info: ListInfoItem
   onBack: () => void
@@ -59,11 +60,6 @@ const ListHeader = ({
   const theme = useTheme()
   const loggedInUserId = useWyUid()
   const isSubscribed = useIsWyPlaylistSubscribed(info.id)
-  // 共享元素转场需要 componentId 来监听 componentDidAppear（转场结束）事件。
-  // 父级的 useMemo 依赖列表不含 componentId，外部传入可能拿到陈旧值，
-  // 因此这里与 MusicList 同口径，直接从 commonState 取当前栈顶组件 id 作为兜底。
-  const headerComponentId =
-    componentId ?? commonState.componentIds[commonState.componentIds.length - 1]?.id
 
   const isWyCreator = useMemo(() => {
     return (
@@ -106,16 +102,24 @@ const ListHeader = ({
         style={{ ...styles.listHeaderContainer, borderBottomColor: theme['c-border-background'] }}
       >
         <View style={{ flexDirection: 'row', flexGrow: 0, flexShrink: 0, padding: 10 }}>
-          {/* 封面与播放次数复用 Header.tsx 的实现（2026-09-16 恢复歌单打开动画）：
-              ① 封面走共享元素转场（nativeID + navigation.ts 的 sharedElementTransitions），
-                 Pic 内部用 animated 状态机在转场完成前保持空图，转场才有起点；
-              ② 播放次数在转场完成后由底部向上弹出（CountText / useAnimateOnecNumber）。 */}
-          <Pic
-            componentId={headerComponentId}
-            playCount={detailInfo.playCount}
-            imgUrl={detailInfo.imgUrl}
-            isFavorites={info.isFavorites}
-          />
+          <View style={{ ...styles.listItemImg, width: IMAGE_WIDTH, height: IMAGE_WIDTH }}>
+            {info.isFavorites ? (
+              <View style={styles.favoritesPlaceholder}>
+                <Icon name="love-filled" color="#FF4D6A" size={36} />
+              </View>
+            ) : (
+              <Image
+                nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`}
+                url={detailInfo.imgUrl}
+                style={{ flex: 1, borderRadius: 4 }}
+              />
+            )}
+            {detailInfo.playCount ? (
+              <Text style={styles.playCount} numberOfLines={1}>
+                {detailInfo.playCount}
+              </Text>
+            ) : null}
+          </View>
           <View
             style={{ flexDirection: 'column', flexGrow: 1, flexShrink: 1, paddingLeft: 5 }}
             nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}
@@ -362,7 +366,6 @@ export default ({
   const ListHeaderComponent = useMemo(
     () => (
       <ListHeader
-        componentId={commonState.componentIds[commonState.componentIds.length - 1]?.id}
         detailInfo={detailInfo}
         info={info}
         onBack={handleBack}
@@ -418,6 +421,24 @@ const styles = createStyle({
     flexWrap: 'nowrap',
     borderBottomWidth: BorderWidths.normal,
   },
+  listItemImg: {
+    flexGrow: 0,
+    flexShrink: 0,
+    overflow: 'hidden',
+  },
+  playCount: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    fontSize: 12,
+    paddingLeft: 3,
+    paddingRight: 3,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    color: '#fff',
+    borderBottomLeftRadius: 4,
+    borderBottomRightRadius: 4,
+  },
   descContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -456,5 +477,12 @@ const styles = createStyle({
     paddingRight: 5,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  favoritesPlaceholder: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 4,
   },
 })
