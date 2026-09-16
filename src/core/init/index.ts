@@ -1,4 +1,4 @@
-import { initSetting, showPactModal, updateSetting } from '@/core/common'
+import { initSetting, showPactModal } from '@/core/common'
 import registerPlaybackService from '@/plugins/player/service'
 import initTheme from './theme'
 import initI18n from './i18n'
@@ -73,10 +73,6 @@ export default async () => {
   bootLog('Font size changed.')
   const setting = await initSetting()
   bootLog('Setting inited.')
-  // 滑动切歌功能已隐藏到调试面板，强制关闭已开启的用户设置（避免报错，平滑迁移）
-  if (setting['player.isEnableSlideSwitchSong']) {
-    updateSetting({ 'player.isEnableSlideSwitchSong': false })
-  }
 
   global.lx.isEnableLog = setting['common.isEnableLog'] ?? true
   global.lx.isEnableAccountLog = setting['common.isEnableAccountLog'] ?? false

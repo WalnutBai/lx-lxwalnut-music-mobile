@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput as RNTextInput,
+  Animated,
 } from 'react-native'
 import MusicList, { type MusicListType } from './MusicList'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -13,6 +14,7 @@ import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
+import Button from '@/components/common/Button'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
 import { scaleSizeW } from '@/utils/pixelRatio'
@@ -32,6 +34,7 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
+import { useI18n } from '@/lang'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 const IMAGE_WIDTH = scaleSizeW(70)
@@ -46,6 +49,13 @@ const ListHeader = ({
   onToggleSearch,
   onSearchTextChanged,
   onToggleSearchMode,
+  isMultiSelectMode,
+  selectMode,
+  onSwitchSelectMode,
+  onSelectAll,
+  onExitSelectMode,
+  onBatchDownload,
+  isSelectAll,
 }: {
   detailInfo: DetailInfo
   info: ListInfoItem
@@ -56,10 +66,30 @@ const ListHeader = ({
   onToggleSearch: () => void
   onSearchTextChanged: (text: string) => void
   onToggleSearchMode: () => void
+  isMultiSelectMode: boolean
+  selectMode: 'single' | 'range'
+  onSwitchSelectMode: (mode: 'single' | 'range') => void
+  onSelectAll: (isAll: boolean) => void
+  onExitSelectMode: () => void
+  onBatchDownload: () => void
+  isSelectAll: boolean
 }) => {
   const theme = useTheme()
+  const t = useI18n()
   const loggedInUserId = useWyUid()
   const isSubscribed = useIsWyPlaylistSubscribed(info.id)
+  const animFade = useRef(new Animated.Value(1)).current
+  const prevIsMultiSelect = useRef(isMultiSelectMode)
+
+  useEffect(() => {
+    if (prevIsMultiSelect.current !== isMultiSelectMode) {
+      if (isMultiSelectMode) {
+        animFade.setValue(0)
+        Animated.timing(animFade, { toValue: 1, duration: 200, useNativeDriver: true }).start()
+      }
+      prevIsMultiSelect.current = isMultiSelectMode
+    }
+  }, [isMultiSelectMode, animFade])
 
   const isWyCreator = useMemo(() => {
     return (
@@ -146,8 +176,8 @@ const ListHeader = ({
           </View>
           <TouchableOpacity style={styles.searchIcon} onPress={onToggleSearch}>
             <Icon name="search-2" size={20} color={theme['c-font-label']} />
-          </TouchableOpacity>
-        </View>
+            </TouchableOpacity>
+          </View>
         {showSearchBar && (
           <View style={styles.searchBarContainer}>
             <Input
@@ -169,7 +199,45 @@ const ListHeader = ({
             </TouchableOpacity>
           </View>
         )}
-        <ActionBar onBack={onBack} />
+        {isMultiSelectMode ? (
+          <Animated.View style={[styles.multiSelectBar, { opacity: animFade }]}>
+            <View style={styles.multiSelectBtnGroup}>
+              <Button
+                onPress={() => onSwitchSelectMode('single')}
+                style={{
+                  ...styles.multiSelectBtn,
+                  backgroundColor:
+                    selectMode === 'single' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
+                }}
+              >
+                <Text size={13} color={theme['c-button-font']}>{t('list_select_single')}</Text>
+              </Button>
+              <Button
+                onPress={() => onSwitchSelectMode('range')}
+                style={{
+                  ...styles.multiSelectBtn,
+                  backgroundColor:
+                    selectMode === 'range' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
+                }}
+              >
+                <Text size={13} color={theme['c-button-font']}>{t('list_select_range')}</Text>
+              </Button>
+            </View>
+            <TouchableOpacity onPress={onBatchDownload} style={styles.multiSelectBtn}>
+              <Text size={13} color={theme['c-button-font']}>{t('download')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => onSelectAll(!isSelectAll)} style={styles.multiSelectBtn}>
+              <Text size={13} color={theme['c-button-font']}>
+                {t(isSelectAll ? 'list_select_unall' : 'list_select_all')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onExitSelectMode} style={styles.multiSelectBtn}>
+              <Text size={13} color={theme['c-button-font']}>{t('list_select_cancel')}</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        ) : (
+          <ActionBar onBack={onBack} />
+        )}
       </View>
     </>
   )
@@ -200,6 +268,7 @@ export default ({
   const [showSearchBar, setShowSearchBar] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [isFuzzySearch, setIsFuzzySearch] = useState(true)
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
   const playlists = useWySubscribedPlaylists()
   const isInitialMount = useRef(true)
   const loggedInUserId = useWyUid()
@@ -363,6 +432,35 @@ export default ({
     })
   }, [])
 
+  const handleMultiSelectModeChange = useCallback((isMulti: boolean) => {
+    setIsMultiSelectMode(isMulti)
+    if (!isMulti) {
+      setIsSelectAll(false)
+      setSelectMode('single')
+    }
+  }, [])
+
+  const [selectMode, setSelectMode] = useState<'single' | 'range'>('single')
+  const [isSelectAll, setIsSelectAll] = useState(false)
+
+  const handleSwitchSelectMode = useCallback((mode: 'single' | 'range') => {
+    setSelectMode(mode)
+    musicListRef.current?.switchSelectMode(mode)
+  }, [])
+
+  const handleSelectAll = useCallback((isAll: boolean) => {
+    setIsSelectAll(isAll)
+    musicListRef.current?.selectAll(isAll)
+  }, [])
+
+  const handleExitSelectMode = useCallback(() => {
+    musicListRef.current?.exitMultiSelectMode()
+  }, [])
+
+  const handleBatchDownload = useCallback(() => {
+    musicListRef.current?.batchDownload()
+  }, [])
+
   const ListHeaderComponent = useMemo(
     () => (
       <ListHeader
@@ -375,6 +473,13 @@ export default ({
         onToggleSearch={handleToggleSearch}
         onSearchTextChanged={handleSearchTextChanged}
         onToggleSearchMode={handleToggleSearchMode}
+        isMultiSelectMode={isMultiSelectMode}
+        selectMode={selectMode}
+        onSwitchSelectMode={handleSwitchSelectMode}
+        onSelectAll={handleSelectAll}
+        onExitSelectMode={handleExitSelectMode}
+        onBatchDownload={handleBatchDownload}
+        isSelectAll={isSelectAll}
       />
     ),
     [
@@ -387,6 +492,13 @@ export default ({
       handleToggleSearch,
       handleSearchTextChanged,
       handleToggleSearchMode,
+      isMultiSelectMode,
+      selectMode,
+      handleSwitchSelectMode,
+      handleSelectAll,
+      handleExitSelectMode,
+      handleBatchDownload,
+      isSelectAll,
     ]
   )
 
@@ -409,6 +521,8 @@ export default ({
           searchText={searchText}
           isFuzzySearch={isFuzzySearch}
           onListUpdate={handleListUpdate}
+          onMultiSelectModeChange={handleMultiSelectModeChange}
+          hideMultipleModeBar={true}
         />
       </ListInfoContext.Provider>
     </View>
@@ -484,5 +598,23 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 4,
+  },
+  multiSelectBar: {
+    flexDirection: 'row',
+    width: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  multiSelectBtnGroup: {
+    flexDirection: 'row',
+    flex: 1,
+  },
+  multiSelectBtn: {
+    paddingLeft: 18,
+    paddingRight: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 12,
+    paddingBottom: 12,
   },
 })

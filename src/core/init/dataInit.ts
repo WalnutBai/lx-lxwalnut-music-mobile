@@ -19,6 +19,7 @@ import {
   setWyUid,
   setTxLikedSongs,
   setTxSubscribedPlaylists,
+  setTxSubscribedAlbums,
   setKgSubscribedPlaylists,
   setKgLikedSongs
 } from '@/store/user/action.ts'
@@ -117,6 +118,14 @@ export default async (appSetting: LX.AppSetting) => {
       bootLog('Tx playlists inited.')
     }).catch(err => {
       bootLog(`Tx playlists init failed: ${err.message}`)
+    })
+
+    bootLog('Tx subscribed albums init...')
+    txUserApi.getAllFavAlbums().then(albums => {
+      setTxSubscribedAlbums(albums)
+      bootLog(`Tx subscribed albums inited. (${albums.length} albums)`)
+    }).catch(err => {
+      bootLog(`Tx subscribed albums init failed: ${err.message}`)
     })
   }
 

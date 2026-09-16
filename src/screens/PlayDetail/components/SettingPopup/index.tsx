@@ -19,6 +19,7 @@ import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
 import SettingCoverSpin from './settings/SettingCoverSpin'
 import SettingShowSource from './settings/SettingShowSource'
 import SettingShowQuality from './settings/SettingShowQuality'
+import SettingShowAlbumName from './settings/SettingShowAlbumName'
 import SettingCoverSize from './settings/SettingCoverSize'
 import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
@@ -215,6 +216,9 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
                 <SettingShowSource inline />
                 <SettingShowQuality inline />
               </View>
+              {/* 「显示专辑」控制的是歌曲信息区里的「歌手 - 专辑」那一段，
+                  与上面的平台/音质同属播放信息，但单独占一行，三个挤一行会放不下 */}
+              <SettingShowAlbumName />
             </SettingGroup>
             <SettingGroup
               title="背景风格"

@@ -19,15 +19,17 @@ interface PlaylistItem {
   isFavorites?: boolean
   isCollected?: boolean
   dirid?: number
+  tid?: number | string
 }
 
 interface ListItemProps {
   item: PlaylistItem
   onPress: (item: PlaylistItem) => void
   onMenuPress: (item: PlaylistItem, position: Position) => void
+  onToggleFav?: (item: PlaylistItem) => void
 }
 
-export default memo(({ item, onPress, onMenuPress }: ListItemProps) => {
+export default memo(({ item, onPress, onMenuPress, onToggleFav }: ListItemProps) => {
   const theme = useTheme()
   const menuBtnRef = useRef<TouchableOpacity>(null)
 
@@ -39,6 +41,8 @@ export default memo(({ item, onPress, onMenuPress }: ListItemProps) => {
   }
 
   const showMenu = !(item.isFavorites || item.isCollected)
+  // 收藏歌单（别人的歌单）不能删，只能取消收藏 —— 这里给一颗实心爱心，点击即取消收藏
+  const showFavButton = Boolean(item.isCollected && onToggleFav)
 
   return (
     <TouchableOpacity
@@ -62,6 +66,18 @@ export default memo(({ item, onPress, onMenuPress }: ListItemProps) => {
           </Text>
         ) : null}
       </View>
+
+      {showFavButton && (
+        <TouchableOpacity
+          style={styles.favButton}
+          onPress={(e) => {
+            e.stopPropagation()
+            onToggleFav?.(item)
+          }}
+        >
+          <Icon name="love-filled" color={theme['c-liked']} size={20} />
+        </TouchableOpacity>
+      )}
 
       {showMenu && (
         <TouchableOpacity
@@ -111,6 +127,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   menuButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  favButton: {
     paddingHorizontal: 10,
     paddingVertical: 5,
     justifyContent: 'center',

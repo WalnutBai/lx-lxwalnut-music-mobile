@@ -53,6 +53,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableXiaoaiLog': false,
   'debug.enableQishui': false,
   'debug.showRelaySetting': false,
+  'debug.showPlaybackIdentity': false,
 
   // 听歌统计自定义配置
   'playStats.minListenSeconds': 5,
@@ -137,12 +138,13 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowNotificationImage': true,
   'player.isS2t': false,
   'player.isShowBluetoothLyric': false,
-  'player.isEnableSlideSwitchSong': false,
   'player.isEnableWordByWordLyric': false,
   'player.isOldPlayerStyle': false,
   'player.enableAutoToggleSource': false,
   'player.toggleSourceMaxRetry': 3,
   'player.enableFailureStrategy': false,
+  // 链接获取等待时长（秒）：主流程向插件索取播放链接的超时，同时也是同源重取单次的兜底超时
+  'player.mainProcessTimeout': '8',
   'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
   'player.enableCacheValidation': true,
   'player.debugCacheMode': 'none',
@@ -155,6 +157,7 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.isShowPlayerOnLyric': true,
   'playDetail.isShowSource': true,
   'playDetail.isShowQuality': true,
+  'playDetail.isShowAlbumName': true,
   'playDetail.style.newUI': true,
   'playDetail.style.align': 'center',
   'playDetail.style.miniLyricAlign': 'center',
@@ -165,11 +168,8 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
   // 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
-  // trueGaussianGradient=LE 式真高斯模糊加渐变·提亮档，trueGaussianGradientDark=同链路的压暗档。
+  // trueGaussianGradient=LE 式真高斯模糊加渐变。
   'playDetail.bgStyle': 'global',
-  // 播放页背景的「不透明度 / 模糊度」独立调节（四套独立配置的一部分）。
-  // 默认跟随全局，且默认值取全局默认（theme.picOpacity / theme.blur），老用户观感零变化。
-  // 注意：这三项是派生值，真实数据在 playDetail.profiles 里，见 core/playDetailProfile.ts。
   'playDetail.bgFollowGlobal': true,
   'playDetail.bgPicOpacity': 60,
   'playDetail.bgBlur': 5,
@@ -181,8 +181,10 @@ const defaultSetting: LX.AppSetting = {
   'desktopLyric.maxLineNum': 5,
   'desktopLyric.isSingleLine': false,
   'desktopLyric.showToggleAnima': true,
+  // ⚠️ 桌面歌词窗口位置的单位是「屏幕宽/高的百分比(0-100)」，不是像素：
+  // 原生按 `lyricViewX / 100` 还原（LyricView.java），写像素会被放大 100 倍后钳到屏幕底部。
   'desktopLyric.position.x': 0,
-  'desktopLyric.position.y': 0,
+  'desktopLyric.position.y': 15,
   'desktopLyric.textPosition.x': 'center',
   'desktopLyric.textPosition.y': 'center',
   'desktopLyric.style.fontSize': 180,

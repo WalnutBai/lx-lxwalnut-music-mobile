@@ -9,9 +9,10 @@ import { dateFormat } from '@/utils/common';
 import { useStatusbarHeight } from '@/store/common/hook';
 import { Icon } from '@/components/common/Icon';
 import { navigations } from '@/navigation';
-import { useIsWyAlbumSubscribed } from '@/store/user/hook';
+import { useIsWyAlbumSubscribed, useIsTxAlbumSubscribed } from '@/store/user/hook';
 import wyApi from '@/utils/musicSdk/wy/user';
-import { addWySubscribedAlbum, removeWySubscribedAlbum } from '@/store/user/action';
+import txUserApi from '@/utils/musicSdk/tx/user';
+import { addWySubscribedAlbum, removeWySubscribedAlbum, addTxSubscribedAlbum, removeTxSubscribedAlbum } from '@/store/user/action';
 import { type SubscribedAlbumInfo } from '@/store/user/state';
 import { log } from '@/utils/log';
 
@@ -23,7 +24,10 @@ interface Props {
 export default memo(({ albumInfo, componentId }: Props) => {
   const theme = useTheme();
   const statusBarHeight = useStatusbarHeight();
-  const isSubscribed = useIsWyAlbumSubscribed(albumInfo.id);
+  const isWySubscribed = useIsWyAlbumSubscribed(albumInfo.id);
+  // QQ(tx) 收藏专辑用的是**数字专辑 ID**（numericAlbumId），不是 albumInfo.id（对 tx 而言实际是 mid）
+  const isTxSubscribed = useIsTxAlbumSubscribed(albumInfo.numericAlbumId);
+  const isSubscribed = albumInfo.source === 'tx' ? isTxSubscribed : isWySubscribed;
   const [isPreviewVisible, setPreviewVisible] = useState(false);
   const albumPic = albumInfo.picUrl || albumInfo.img;
 
@@ -43,6 +47,35 @@ export default memo(({ albumInfo, componentId }: Props) => {
   };
 
   const toggleSubscribe = () => {
+    // QQ 音乐：收藏专辑走 music.musicasset.AlbumFavWrite，需要数字专辑 ID
+    if (albumInfo.source === 'tx') {
+      const numericId = albumInfo.numericAlbumId;
+      if (!numericId) {
+        toast('正在加载专辑信息，请稍后...');
+        return;
+      }
+      const newSubState = !isTxSubscribed;
+      txUserApi.favAlbum(numericId, newSubState).then(() => {
+        toast(newSubState ? '收藏成功' : '取消收藏成功');
+        if (newSubState) {
+          const albumInfoForStore: SubscribedAlbumInfo = {
+            id: numericId,
+            name: albumInfo.name,
+            picUrl: albumInfo.picUrl,
+            artists: albumInfo.artists,
+            publishTime: albumInfo.publishTime,
+            size: albumInfo.size,
+          };
+          addTxSubscribedAlbum(albumInfoForStore);
+        } else {
+          removeTxSubscribedAlbum(numericId);
+        }
+      }).catch((err: any) => {
+        toast(`操作失败: ${err.message}`);
+      });
+      return;
+    }
+
     if (!albumInfo.id) {
       toast('正在加载专辑信息，请稍后...');
       return;
@@ -90,7 +123,7 @@ export default memo(({ albumInfo, componentId }: Props) => {
             {albumInfo.publishTime ? `${dateFormat(albumInfo.publishTime, 'Y.M.D') || albumInfo.publishTime} • ` : ''}{albumInfo.size || albumInfo.total} 首
           </Text>
         </View>
-        {albumInfo.source !== 'tx' && albumInfo.source !== 'kg' && (
+        {albumInfo.source !== 'kg' && (
           <TouchableOpacity style={styles.followButton} onPress={toggleSubscribe}>
             <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : '#fff'} size={18} />
           </TouchableOpacity>

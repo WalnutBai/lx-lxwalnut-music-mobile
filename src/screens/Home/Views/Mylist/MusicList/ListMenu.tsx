@@ -9,6 +9,7 @@ import { getListMusics } from '@/core/list'
 import listState from '@/store/list/state'
 import { toast } from '@/utils/tools'
 import { LIST_IDS } from '@/config/constant'
+import { showPlaybackIdentity } from '@/utils/music'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -69,6 +70,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const menuSongDetail = useSettingValue('menu.songDetail')
   const menuDislike = useSettingValue('menu.dislike')
   const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
+  const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
   const menuSetting = useMemo(
     () => ({
@@ -156,6 +158,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       if (menuSetting.dislike)
         menu.push({ action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') })
       menu.push({ action: 'clearCache', label: t('clear_music_cache') })
+      if (showPlaybackIdentitySetting) menu.push({ action: 'playbackIdentity', label: '播放标识' })
       menu.push({ action: 'remove', label: t('delete') })
 
       if (musicInfo.source == 'local') {
@@ -170,7 +173,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     }
 
     void buildMenu()
-  }, [selectInfo, menuSetting, t])
+  }, [selectInfo, menuSetting, t, showPlaybackIdentitySetting])
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     const info = selectInfo
@@ -224,6 +227,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(info)
+        break
+      case 'playbackIdentity':
+        showPlaybackIdentity(info.musicInfo)
         break
       case 'remove':
         props.onRemove(info)

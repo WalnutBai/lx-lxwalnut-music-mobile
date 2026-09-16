@@ -194,15 +194,15 @@ export default memo(() => {
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="新歌速递"
-          count="每日更新"
-          onPress={() => goPage('newSongs')}
-        />
-        <OnlinePlaylistCard
-          icon="music-list"
           title="我的歌单"
           count={`${otherCount} 个`}
           onPress={() => goPage('playlists')}
+        />
+        <OnlinePlaylistCard
+          icon="music-list"
+          title="新歌速递"
+          count="每日更新"
+          onPress={() => goPage('newSongs')}
         />
         <OnlinePlaylistCard
           icon="album-disc"

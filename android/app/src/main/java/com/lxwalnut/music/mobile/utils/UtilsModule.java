@@ -22,6 +22,7 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -1068,6 +1069,59 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         }
       }
       promise.resolve(0);
+    } catch (Exception e) {
+      promise.resolve(0);
+    }
+  }
+
+  /**
+   * 获取底部系统栏（三键导航条 / 手势提示条）的高度（px）。
+   * 应用开启了 edge-to-edge（setDecorFitsSystemWindows(false)），窗口会铺到系统栏下方，
+   * 因此底部悬浮控件（如播放条）需要自行让出这段高度，否则会被三键导航遮挡。
+   * 系统栏被用户隐藏时返回 0。
+   */
+  @ReactMethod
+  public void getBottomInsetPx(Promise promise) {
+    try {
+      Activity currentActivity = reactContext.getCurrentActivity();
+      if (currentActivity == null) {
+        promise.resolve(0);
+        return;
+      }
+      Window window = currentActivity.getWindow();
+      View decorView = window.getDecorView();
+      int bottom = 0;
+      boolean resolved = false;
+      // API 30+：优先用平台 WindowInsets（navigationBars | tappableElement）
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        android.view.WindowInsets windowInsets = decorView.getRootWindowInsets();
+        if (windowInsets != null) {
+          android.graphics.Insets platformInsets = windowInsets.getInsets(
+            android.view.WindowInsets.Type.navigationBars()
+              | android.view.WindowInsets.Type.tappableElement()
+          );
+          bottom = platformInsets.bottom;
+          resolved = true;
+        }
+      }
+      // 回退：androidx WindowInsetsCompat（低版本或平台 insets 不可用）
+      if (!resolved) {
+        WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decorView);
+        if (compat != null) {
+          androidx.core.graphics.Insets compatInsets = compat.getInsets(
+            WindowInsetsCompat.Type.navigationBars() | WindowInsetsCompat.Type.tappableElement()
+          );
+          bottom = compatInsets.bottom;
+          resolved = true;
+        }
+      }
+      if (!resolved) {
+        promise.resolve(0);
+        return;
+      }
+      // 两个 inset 已按位或合并，取较宽者；手势导航下 navigationBars 可能为 0，
+      // 而 tappableElement 为手势条高度，因此合并后能覆盖两种导航方式。
+      promise.resolve(Math.max(bottom, 0));
     } catch (Exception e) {
       promise.resolve(0);
     }

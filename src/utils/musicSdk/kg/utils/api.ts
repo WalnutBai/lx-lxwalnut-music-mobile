@@ -1114,6 +1114,103 @@ export async function addSongToPlaylist(
   }
 }
 
+export async function addSongsToPlaylist(
+  cookie: string,
+  listid: number,
+  songsInfo: Array<{ name: string; hash: string; album_id?: number; mixsongid?: number }>,
+  onLog?: LogCallback
+): Promise<{ success: boolean; message: string; addedCount: number }> {
+  const log = (msg: string) => emitErrorLog(msg, onLog)
+
+  const cookieObj = cookieToJson(cookie)
+  const userid = cookieObj.userid || cookieObj.KugooID || ''
+  const token = cookieObj.token || cookieObj.t || ''
+
+  if (!userid || !token) {
+    markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
+    return { success: false, message: '缺少 userid 或 token', addedCount: 0 }
+  }
+
+  if (!songsInfo.length) {
+    return { success: true, message: '无歌曲需要添加', addedCount: 0 }
+  }
+
+  try {
+    const { headers, defaultParams } = generateHeadersAndParams()
+    const clienttime = Math.floor(Date.now() / 1000)
+
+    const resource = songsInfo.map((song, index) => ({
+      number: index + 1,
+      name: song.name || '',
+      hash: song.hash || '',
+      size: 0,
+      sort: 0,
+      timelen: 0,
+      bitrate: 0,
+      album_id: song.album_id || 0,
+      mixsongid: song.mixsongid || 0,
+    }))
+
+    const dataMap = {
+      userid: Number(userid),
+      token,
+      listid,
+      list_ver: 0,
+      type: 0,
+      slow_upload: 1,
+      scene: 'false;null',
+      data: resource,
+    }
+
+    const dataStr = JSON.stringify(dataMap)
+
+    const queryParams = {
+      ...defaultParams,
+      last_time: clienttime,
+      last_area: 'gztx',
+      userid: Number(userid),
+      token,
+    }
+
+    const signature = signAndroidParams(queryParams, dataStr, log)
+
+    const fullUrl = 'https://gateway.kugou.com/cloudlist.service/v6/add_song'
+    const fullHeaders: Record<string, string> = {
+      ...headers,
+      dfid: cookieObj.dfid || headers.dfid,
+      mid: cookieObj.mid || headers.mid,
+      Cookie: `mid=${cookieObj.mid || defaultParams.mid}`,
+    }
+    delete fullHeaders['Content-Type']
+
+    const response = await axios({
+      url: fullUrl,
+      method: 'POST',
+      data: dataMap,
+      params: { ...queryParams, signature },
+      headers: fullHeaders,
+      timeout: 30000,
+    })
+
+    const result = response.data
+    if (result.status === 1 || result.error_code === 0) {
+      const addedCount = result.data?.info?.length || songsInfo.length
+      return { success: true, message: '添加成功', addedCount }
+    } else {
+      log(
+        `批量添加失败: error_code=${result.error_code}, msg=${result.msg}, data=${JSON.stringify(result.data)}`
+      )
+      return { success: false, message: result.msg || `添加失败(${result.error_code})`, addedCount: 0 }
+    }
+  } catch (error: any) {
+    const errorMsg = error.response?.data
+      ? JSON.stringify(error.response.data)
+      : error.message || '网络错误'
+    log(`异常: ${errorMsg}`)
+    return { success: false, message: errorMsg, addedCount: 0 }
+  }
+}
+
 export async function getPlaylistSongs(
   cookie: string,
   globalCollectionId: string,

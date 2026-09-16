@@ -199,7 +199,7 @@ export default ({
             width={itemWidth}
           />
         ))}
-        {playlistType === 'local' && <EditListItem itemWidth={itemWidth} playlistType={playlistType} />}
+        <EditListItem itemWidth={itemWidth} playlistType={playlistType} />
       </View>
     </ScrollView>
   )

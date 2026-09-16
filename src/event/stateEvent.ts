@@ -40,6 +40,9 @@ export class StateEvent extends Event {
   txSubscribedPlaylistsChanged() {
     this.emit('txSubscribedPlaylistsChanged')
   }
+  txSubscribedAlbumsChanged() {
+    this.emit('txSubscribedAlbumsChanged')
+  }
   kgSubscribedPlaylistsChanged() {
     this.emit('kgSubscribedPlaylistsChanged')
   }

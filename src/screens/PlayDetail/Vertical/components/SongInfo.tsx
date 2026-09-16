@@ -16,12 +16,15 @@ import {
 import playerState from '@/store/player/state'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
 import { useWindowSize } from '@/utils/hooks'
+import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
 
 export default memo(() => {
   const playMusicInfo = usePlayMusicInfo()
   const theme = useTheme()
   const { height: winHeight } = useWindowSize()
   const isSmallWindow = winHeight < 700
+  // 「显示专辑」是四套独立配置字段，按当前方向档案读（详见 usePlayDetailProfileValue）
+  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const musicInfo = playMusicInfo.musicInfo
     ? 'progress' in playMusicInfo.musicInfo
       ? playMusicInfo.musicInfo.metadata.musicInfo
@@ -178,7 +181,7 @@ export default memo(() => {
             </Text>
           </TouchableOpacity>
         )}
-        {albumName ? (
+        {isShowAlbumName && albumName ? (
           <>
             <Text style={styles.separator} size={16} color={secondaryColor}>
               {' - '}

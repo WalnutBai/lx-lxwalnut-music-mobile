@@ -18,6 +18,8 @@ declare global {
       showPlayerOnLyric: boolean
       showSource: boolean
       showQuality: boolean
+      /** 播放详情页歌曲信息区是否显示专辑名（歌手 - 专辑） */
+      showAlbumName: boolean
       /** 播放详情页背景不透明度/模糊度是否跟随「主题设置」里的全局值 */
       bgFollowGlobal: boolean
       /** 播放详情页背景不透明度（0–100），仅 bgFollowGlobal 为 false 时生效 */
@@ -392,11 +394,6 @@ declare global {
       'player.isShowBluetoothLyric': boolean
 
       /**
-       * 是否启用滑动切歌
-       */
-      'player.isEnableSlideSwitchSong': boolean
-
-      /**
        * 是否启用逐字歌词
        */
       'player.isEnableWordByWordLyric': boolean
@@ -427,6 +424,12 @@ declare global {
       'player.enableFailureStrategy': boolean
 
       /**
+       * 链接获取等待时长，单位秒。主流程（向插件索取播放链接）单次请求超时，
+       * 同时也是同源重取单次的兜底超时。
+       */
+      'player.mainProcessTimeout': string
+
+      /**
        * 是否启用缓存URL验证（播放前检查缓存URL是否可用）
        */
       'player.enableCacheValidation': boolean
@@ -449,6 +452,8 @@ declare global {
       'debug.enableQishui': boolean
       /** [调试] 是否在播放设置中显示转播设置。 */
       'debug.showRelaySetting': boolean
+      /** [调试/实验] 是否在歌曲「更多」菜单显示「播放标识」入口（复制各平台歌曲原生 ID）。 */
+      'debug.showPlaybackIdentity': boolean
 
       /**
        * [调试] 是否启用音频设置功能（均衡器/音效）。关闭时隐藏设置分组中的「音频设置」入口
@@ -476,6 +481,11 @@ declare global {
        * 播放详情页-是否显示实际播放音质
        */
       'playDetail.isShowQuality': boolean
+
+      /**
+       * 播放详情页-歌曲信息区是否显示专辑名（歌手 - 专辑）
+       */
+      'playDetail.isShowAlbumName': boolean
 
       /**
        * 播放详情页样式：样式一为旧UI，样式二和样式三为新UI
@@ -514,13 +524,11 @@ declare global {
       'playDetail.isShowLyricProgressSetting': boolean
 
       /**
-       * 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度）。
-       * 真高斯模糊加渐变分两档，共用同一套渲染链路，只换垂直蒙版配色与模糊强度：
-       * - trueGaussianGradient=提亮档（轻模糊，蒙版自上而下提亮，底部浅白/浅紫）
-       * - trueGaussianGradientDark=压暗档（强模糊，蒙版自上而下压暗，灰紫暗调）
+       * 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
+       * trueGaussianGradient=真高斯模糊加渐变。
        * 'gradient'（旧封面渐变）已下线，仅为兼容既有的渲染分支判断保留，设置项不再产出该值。
        */
-      'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient' | 'trueGaussianGradientDark'
+      'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient'
 
       /**
        * 播放详情页背景的「不透明度 / 模糊度」是否跟随全局

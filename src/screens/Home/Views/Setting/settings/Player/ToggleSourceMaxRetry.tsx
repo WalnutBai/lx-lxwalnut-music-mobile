@@ -1,7 +1,8 @@
 import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 
-import InputItem, { type InputItemProps } from '../../components/InputItem'
+import { type InputItemProps } from '../../components/InputItem'
+import InputRowItem from '../../components/InputRowItem'
 import { createStyle, toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
@@ -35,7 +36,7 @@ export default memo(() => {
 
   return (
     <View style={styles.content}>
-      <InputItem
+      <InputRowItem
         value={retry}
         label={t('setting_play_toggle_source_max_retry')}
         onChanged={setRetry}

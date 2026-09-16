@@ -265,6 +265,24 @@ export default {
     const basicInfo = detailInfo?.basicInfo || detailInfo?.album || {}
     const singers = detailInfo?.singers || detailInfo?.singer?.singerList || []
 
+    // QQ 收藏专辑（FavAlbum）需要**数字专辑 ID**，而本文件里 id / mid / albumId 实际都存的是 albumMid，
+    // 所以这里额外把数字 ID 挖出来，供专辑详情页的收藏按钮使用。
+    // 候选来源按可靠度排序：接口顶层 albumId → 详情 basicInfo.albumId → 首曲 songInfo.album.id。
+    const firstSongInfo = firstSong?.songInfo || firstSong
+    const toNumericAlbumId = (...candidates) => {
+      for (const value of candidates) {
+        if (value === null || value === undefined || value === '') continue
+        const num = Number(value)
+        if (Number.isFinite(num) && num > 0) return num
+      }
+      return null
+    }
+    const numericAlbumId = toNumericAlbumId(
+      data.albumId,
+      basicInfo.albumId,
+      firstSongInfo?.album?.id
+    )
+
     const artistName = singers.length
       ? formatSingerName(
           singers.map((s) => ({ name: s.name || s.singerName })),
@@ -296,6 +314,7 @@ export default {
       publishTime: basicInfo.time_public || basicInfo.publishDate || data.time_public || '',
       size: data.totalNum || data.total_num || songList.length,
       source: 'tx',
+      numericAlbumId,
     }
   },
 }

@@ -54,6 +54,7 @@ export interface InitState {
   wy_vip_type: number
   tx_liked_song_ids: Set<string>
   tx_subscribed_playlists: TxPlaylistInfo[]
+  tx_subscribed_albums: SubscribedAlbumInfo[]
   kg_liked_song_ids: Set<string>
   kg_subscribed_playlists: KgPlaylistInfo[]
 }
@@ -66,6 +67,7 @@ const state: InitState = {
   wy_vip_type: 0,
   tx_liked_song_ids: new Set(),
   tx_subscribed_playlists: [],
+  tx_subscribed_albums: [],
   kg_liked_song_ids: new Set(),
   kg_subscribed_playlists: [],
 }

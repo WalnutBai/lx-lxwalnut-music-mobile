@@ -1,21 +1,5 @@
 import { memo } from 'react'
 import { useI18n } from '@/lang'
-import { useSettingValue } from '@/store/setting/hook'
-import { updateSetting } from '@/core/common'
-import CheckBoxItem from '../../components/CheckBoxItem'
-
-const AudioFxLogSetting = memo(() => {
-  const t = useI18n()
-  const enabled = useSettingValue('player.isEnableAudioFxLog')
-  return (
-    <CheckBoxItem
-      check={enabled}
-      label={t('setting_play_audiofx_log')}
-      helpDesc={t('setting_play_audiofx_log_tip')}
-      onChange={(value) => updateSetting({ 'player.isEnableAudioFxLog': value })}
-    />
-  )
-})
 
 import Section from '../../components/Section'
 import IsEnableWordByWordLyric from '../Basic/IsEnableWordByWordLyric'
@@ -30,6 +14,7 @@ import IsShowLyricRoma from './IsShowLyricRoma'
 import IsS2T from './IsS2T'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
 import ToggleSourceMaxRetry from './ToggleSourceMaxRetry'
+import RequestTimeout from './RequestTimeout'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 import FailureStrategy from './FailureStrategy'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
@@ -44,7 +29,6 @@ export const PlayerStyleSettings = () => {
       <IsEnableWordByWordLyric />
       <IsShowBluetoothLyric />
       <IsEnableAudioPreload />
-      <AudioFxLogSetting />
       <IsEnableCacheValidation />
       <IsAutoCleanPlayedList />
       <IsSwipeToShowPlaylist />
@@ -62,6 +46,7 @@ export const PlayerStrategySettings = () => {
   return (
     <Section title={t('setting_play_strategy')} sectionId="setting_play_strategy">
       <IsEnableFailureStrategy />
+      <RequestTimeout />
       <IsEnableAutoToggleSource />
       <ToggleSourceMaxRetry />
       <FailureStrategy />

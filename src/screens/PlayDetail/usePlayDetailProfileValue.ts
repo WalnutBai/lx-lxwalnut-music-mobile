@@ -25,6 +25,7 @@ const FLAT_KEY_TO_PROFILE_FIELD = {
   'playDetail.isShowPlayerOnLyric': 'showPlayerOnLyric',
   'playDetail.isShowSource': 'showSource',
   'playDetail.isShowQuality': 'showQuality',
+  'playDetail.isShowAlbumName': 'showAlbumName',
   'playDetail.bgFollowGlobal': 'bgFollowGlobal',
   'playDetail.bgPicOpacity': 'bgPicOpacity',
   'playDetail.bgBlur': 'bgBlur',

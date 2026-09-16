@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, useEffect, useRef } from 'react'
 import { ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
-import { useNavActiveId, useStatusbarHeight, useBgPic } from '@/store/common/hook'
+import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -16,14 +16,11 @@ import {
 } from '@/core/common'
 import { BorderWidths } from '@/theme'
 import { useSettingValue } from '@/store/setting/hook'
-import ImageBackground from '@/components/common/ImageBackground'
-import { defaultHeaders } from '@/components/common/Image'
 import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { startMusicRecognition } from '@/core/musicRecognition'
-import { useWindowSize } from '@/utils/hooks'
-import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
+import { useSidebarFontColor } from '@/store/theme/hook'
 
 const NAV_WIDTH = 68
 
@@ -191,8 +188,6 @@ const MenuItem = ({
 
 export default memo(() => {
   const theme = useTheme()
-  const windowSize = useWindowSize()
-  const applyGlobalBackground = useSidebarFollowCustomTheme()
   const lastExitPressed = useRef(0)
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
@@ -200,28 +195,6 @@ export default memo(() => {
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
   const uiLayout = useSettingValue('list.uiLayout')
-  const isDynamicBg = useSettingValue('theme.dynamicBg')
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const dynamicPic = useBgPic()
-  const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const blur = useSettingValue('theme.blur')
-  const picOpacity = useSettingValue('theme.picOpacity')
-
-  // 全局开关开启时：自定义背景优先，其次动态封面，最后使用当前主题背景。
-  const isLandscape = windowSize.width > windowSize.height
-  const themePortraitBg = theme['bg-image']
-  const themeLandscapeBg = theme['bg-image-landscape']
-  const themeBg = isLandscape
-    ? themeLandscapeBg || themePortraitBg
-    : themePortraitBg || themeLandscapeBg
-  const globalBg =
-    customBgPicPath || (isDynamicBg && dynamicBgGlobal ? dynamicPic : null) || themeBg
-  const sidebarBgSource = !applyGlobalBackground
-    ? undefined
-    : typeof globalBg === 'string'
-      ? { uri: globalBg, headers: defaultHeaders }
-      : globalBg
-  const showSidebarBg = Boolean(sidebarBgSource)
   const fontColor = useSidebarFontColor()
 
   const handlePress = (id: IdType) => {
@@ -316,31 +289,11 @@ export default memo(() => {
         ...styles.container,
         marginLeft: cutoutLeft,
         borderRightColor: theme['c-border-background'],
-        backgroundColor: showSidebarBg ? 'transparent' : undefined,
+        // 侧栏不再自绘背景：由最外层 Home 的整屏 PageContent 背景直接透出，
+        // 保证横屏下侧栏与主屏是「同一张连续图」，而非各自 cover 裁切出的两块。
+        backgroundColor: 'transparent',
       }}
     >
-      {showSidebarBg && sidebarBgSource ? (
-        <ImageBackground
-          style={{
-            position: 'absolute',
-            left: -cutoutLeft,
-            top: 0,
-            bottom: 0,
-            right: 0,
-          }}
-          source={sidebarBgSource}
-          resizeMode="cover"
-          blurRadius={blur}
-        >
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: theme['c-content-background'],
-              opacity: picOpacity / 100,
-            }}
-          />
-        </ImageBackground>
-      ) : null}
       <Header />
       <ScrollView style={styles.menus}>
         <View style={styles.list}>

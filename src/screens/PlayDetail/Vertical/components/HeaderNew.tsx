@@ -15,7 +15,7 @@ import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/
 import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import Text from '@/components/common/Text'
-import { useStatusbarHeight } from '@/store/common/hook'
+import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
 import useWindowSize from '@/utils/hooks/useWindowSize'
 import Btn from './Btn'
 import TimeoutExitBtn from './TimeoutExitBtn'
@@ -23,6 +23,7 @@ import Marquee from './Marquee'
 import StatusBar from '@/components/common/StatusBar'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
@@ -31,7 +32,7 @@ const DOT_INACTIVE_WIDTH = scaleSizeW(8)
 const DOT_HEIGHT = scaleSizeW(8)
 const DOT_BORDER_RADIUS = DOT_HEIGHT / 2
 
-const AnimatedIndicatorDot = ({ isActive }: { isActive: boolean }) => {
+const AnimatedIndicatorDot = ({ isActive, color }: { isActive: boolean; color: string }) => {
   const animatedWidth = useRef(
     new Animated.Value(isActive ? DOT_ACTIVE_WIDTH : DOT_INACTIVE_WIDTH)
   ).current
@@ -60,7 +61,7 @@ const AnimatedIndicatorDot = ({ isActive }: { isActive: boolean }) => {
         width: animatedWidth,
         height: DOT_HEIGHT,
         borderRadius: DOT_BORDER_RADIUS,
-        backgroundColor: '#000',
+        backgroundColor: color,
         opacity: animatedOpacity,
       }}
     />
@@ -87,7 +88,9 @@ const HeaderNew = memo(
     const showTimer = () => {
       timerModalRef.current?.show()
     }
-    const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+    const bgPic = useBgPic()
+    const coverIconColor = useCoverLuminance(bgPic)
+    const iconColor = coverIconColor ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
     const activeIndex = pageIndex ?? 0
     const isThreePage = pageCount === 3
 
@@ -108,9 +111,11 @@ const HeaderNew = memo(
           </View>
           <View style={styles.centerArea}>
             <View style={[styles.pageIndicator, { gap: dotGap }]}>
-              <AnimatedIndicatorDot isActive={activeIndex === 0} />
-              <AnimatedIndicatorDot isActive={activeIndex === 1} />
-              {isThreePage ? <AnimatedIndicatorDot isActive={activeIndex === 2} /> : null}
+              <AnimatedIndicatorDot isActive={activeIndex === 0} color={iconColor} />
+              <AnimatedIndicatorDot isActive={activeIndex === 1} color={iconColor} />
+              {isThreePage ? (
+                <AnimatedIndicatorDot isActive={activeIndex === 2} color={iconColor} />
+              ) : null}
             </View>
           </View>
           <View style={[styles.rightArea, { width: sideAreaWidth, gap: iconGap }]}>

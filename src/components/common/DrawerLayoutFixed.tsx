@@ -244,7 +244,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
     const backdropOpacity = offset.interpolate({
       inputRange: drawerPosition === 'left' ? [hiddenOffset, 0] : [0, hiddenOffset],
-      outputRange: [0, 0.45],
+      outputRange: drawerPosition === 'left' ? [0, 0.45] : [0.45, 0],
       extrapolate: 'clamp',
     })
 

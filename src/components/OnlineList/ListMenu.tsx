@@ -6,6 +6,7 @@ import { useSettingValue } from '@/store/setting/hook.ts'
 import { toast } from '@/utils/tools'
 import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
+import { showPlaybackIdentity } from '@/utils/music'
 
 
 export interface SelectInfo {
@@ -51,6 +52,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     songDetail: useSettingValue('menu.songDetail'),
     dislike: useSettingValue('menu.dislike'),
   }
+  const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
   useImperativeHandle(ref, () => ({
     show(newSelectInfo, position) {
@@ -125,8 +127,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
 
     remainingMenu.push({ action: 'remove', label: t('delete') })
 
+    if (showPlaybackIdentitySetting && selectInfo.musicInfo) {
+      remainingMenu.push({ action: 'playbackIdentity', label: '播放标识' })
+    }
+
     return [...menu, ...wyMenuItems, ...remainingMenu]
-  }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator])
+  }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator, showPlaybackIdentitySetting])
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
 
 
@@ -168,6 +174,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
+        break
+      case 'playbackIdentity':
+        showPlaybackIdentity(selectInfo.musicInfo)
         break
       case 'dislike':
         props.onDislikeMusic(selectInfo)

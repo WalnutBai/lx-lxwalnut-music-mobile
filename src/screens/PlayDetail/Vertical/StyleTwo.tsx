@@ -1,5 +1,5 @@
 import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
-import { View, AppState, Animated, PanResponder, TouchableOpacity, ScrollView } from 'react-native'
+import { View, AppState, Animated, TouchableOpacity, ScrollView } from 'react-native'
 
 import Header, { HEADER_HEIGHT } from './components/Header'
 import Player from './Player'
@@ -18,7 +18,6 @@ import { useSettingValue } from '@/store/setting/hook'
 // 迷你歌词对齐 / 歌词页播放器开关是「四套独立配置」字段（按 样式×方向 分档），
 // 必须用 usePlayDetailProfileValue，理由见该 hook 的注释。
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
-import { playNext, playPrev } from '@/core/player/player'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import Image from '@/components/common/Image'
@@ -43,6 +42,8 @@ import {
 
 const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
   const playMusicInfo = usePlayMusicInfo()
+  // 「显示专辑」是四套独立配置字段，按当前方向档案读（详见 usePlayDetailProfileValue）
+  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const rawMusicInfo = playMusicInfo.musicInfo
   const musicInfo =
     rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
@@ -87,8 +88,22 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
           const result = await kgMusicSearch.searchSinger(online.singer, 1, 1)
           pic = result?.list?.[0]?.picUrl || ''
         } else if (online.source === 'wy') {
-          const result = await wyMusicSearch.searchSinger(online.singer, 1, 1)
-          pic = result?.list?.[0]?.picUrl || ''
+          // 网易 musicInfo 可能没有 artists（pc 分支只写 singer 串），此时 singer 形如「伊赫、InnerSa」。
+          // 实测网易歌手搜索 type=100 对「顿号整串」返回 0 条，导致多歌手歌曲永远取不到头像；
+          // 必须按分隔符拆开逐个搜，取第一个命中且带图的结果（单歌手行为保持不变）。
+          const names = online.singer
+            .split(/[、,，&/]/)
+            .map((name) => name.trim())
+            .filter(Boolean)
+          for (const name of names) {
+            const result = await wyMusicSearch.searchSinger(name, 1, 3)
+            const list: Array<{ name?: string; picUrl?: string }> = result?.list ?? []
+            const found = list.find((s) => s.name === name) ?? list[0]
+            if (found?.picUrl) {
+              pic = found.picUrl
+              break
+            }
+          }
         } else if (online.source === 'tx') {
           const result = await txMusicSearch.searchSinger(online.singer, 1, 1)
           pic = result?.list?.[0]?.picUrl || ''
@@ -189,7 +204,7 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
           ))}
         </View>
       </View>
-      {albumName ? (
+      {isShowAlbumName && albumName ? (
         <View style={styles.infoLine}>
           {online.meta?.picUrl ? (
             <Image url={online.meta.picUrl} style={styles.infoAvatar} />
@@ -281,7 +296,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   const showLyricRef = useRef(false)
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const { height: winHeight } = useWindowSize()
-  const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong')
   const miniLyricAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
@@ -295,109 +309,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     const availableHeight = winHeight - HEADER_HEIGHT
     return Math.round(availableHeight * 0.38)
   }, [winHeight])
-
-  const slideOffset = useRef(new Animated.Value(0)).current
-  const maxSlide = winHeight * 0.5
-  const slideThreshold = winHeight * 0.12
-  const velocityThreshold = 800
-  const isAnimating = useRef(false)
-
-  const isEnableSlideSwitchSongRef = useRef(isEnableSlideSwitchSong)
-  const pageIndexRef = useRef(pageIndex)
-  useEffect(() => {
-    isEnableSlideSwitchSongRef.current = isEnableSlideSwitchSong
-  }, [isEnableSlideSwitchSong])
-  useEffect(() => {
-    pageIndexRef.current = pageIndex
-  }, [pageIndex])
-
-  const resetSlide = useCallback(() => {
-    Animated.spring(slideOffset, {
-      toValue: 0,
-      tension: 65,
-      friction: 11,
-      useNativeDriver: true,
-    }).start()
-  }, [slideOffset])
-
-  const animateOut = useCallback(
-    (direction: 'up' | 'down') => {
-      if (isAnimating.current) return
-      isAnimating.current = true
-      const toValue = direction === 'up' ? -winHeight : winHeight
-      Animated.timing(slideOffset, {
-        toValue,
-        duration: 300,
-        useNativeDriver: true,
-      }).start(() => {
-        slideOffset.setValue(0)
-        isAnimating.current = false
-      })
-    },
-    [slideOffset, winHeight]
-  )
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onStartShouldSetPanResponderCapture: () => false,
-        onMoveShouldSetPanResponder: (_, gestureState) => {
-          if (!isEnableSlideSwitchSongRef.current || pageIndexRef.current !== playerPageIndex) return false
-          const { dy, dx } = gestureState
-          return Math.abs(dy) > 15 && Math.abs(dy) > Math.abs(dx) * 1.2
-        },
-        onMoveShouldSetPanResponderCapture: (_, gestureState) => {
-          if (!isEnableSlideSwitchSongRef.current || pageIndexRef.current !== playerPageIndex) return false
-          const { dy, dx } = gestureState
-          return Math.abs(dy) > 20 && Math.abs(dy) > Math.abs(dx) * 1.5
-        },
-        onPanResponderMove: (_, gestureState) => {
-          const { dy } = gestureState
-          const dampening = dy > 0 ? 0.6 : 0.8
-          const dampedDy = dy * dampening
-          const clampedDy = Math.max(-maxSlide, Math.min(maxSlide, dampedDy))
-          slideOffset.setValue(clampedDy)
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          const { dy, vy } = gestureState
-          const shouldPlayNext = dy < -slideThreshold || vy < -velocityThreshold / 1000
-          const shouldPlayPrev = dy > slideThreshold || vy > velocityThreshold / 1000
-
-          if (shouldPlayNext) {
-            animateOut('up')
-            setTimeout(() => void playNext(), 150)
-          } else if (shouldPlayPrev) {
-            animateOut('down')
-            setTimeout(() => void playPrev(), 150)
-          } else {
-            resetSlide()
-          }
-        },
-        onPanResponderTerminate: () => {
-          resetSlide()
-        },
-        onPanResponderTerminationRequest: () => {
-          return false
-        },
-      }),
-    [maxSlide, slideThreshold, velocityThreshold, slideOffset, animateOut, resetSlide, playerPageIndex]
-  )
-
-  const slideStyle = useMemo(() => {
-    const scale = slideOffset.interpolate({
-      inputRange: [-maxSlide, 0, maxSlide],
-      outputRange: [0.92, 1, 0.92],
-    })
-    const opacity = slideOffset.interpolate({
-      inputRange: [-maxSlide, -maxSlide * 0.3, 0, maxSlide * 0.3, maxSlide],
-      outputRange: [0.7, 0.9, 1, 0.9, 0.7],
-    })
-    return {
-      transform: [{ translateY: slideOffset }, { scale }],
-      opacity,
-    }
-  }, [slideOffset, maxSlide])
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
     setPageIndex(nativeEvent.position)
@@ -460,7 +371,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   return (
     <>
       <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2} />
-      <View style={styles.container} {...panResponder.panHandlers}>
+      <View style={styles.container}>
         <PagerView
           key={showInfoPage ? 'three-page' : 'two-page'}
           initialPage={playerPageIndex}
@@ -476,7 +387,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
               <View key="player-page" collapsable={false} style={styles.pageContainer}>
                 <Animated.View
                   collapsable={false}
-                  style={[styles.picPageContainerNew, slideStyle, { paddingTop: containerPaddingH }]}
+                  style={[styles.picPageContainerNew, { paddingTop: containerPaddingH }]}
                 >
                   <View style={styles.picContainer}>
                     <Pic componentId={componentId} maxCoverHeight={maxCoverHeight} />

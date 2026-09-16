@@ -7,6 +7,7 @@ import { type ListInfoItem } from '@/store/songlist/state'
 import SonglistDetail from '../../../SonglistDetail'
 import TXDailyRec from '../DailyRec/TXDailyRec'
 import PlaylistList from './PlaylistList'
+import TxSubscribedAlbums from '../TxSubscribedAlbums'
 import PlatformSwitcher from '../PlatformSwitcher'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
@@ -18,6 +19,7 @@ type Page =
   | 'liked'
   | 'playlists'
   | 'collected'
+  | 'albums'
   | 'daily'
   | 'recommendHome'
   | 'radar'
@@ -41,6 +43,7 @@ export default memo(() => {
   const [playlists, setPlaylists] = useState<any[]>([])
   const [collectedPlaylists, setCollectedPlaylists] = useState<any[]>([])
   const [collectedCount, setCollectedCount] = useState(0)
+  const [albumCount, setAlbumCount] = useState(0)
   const [page, setPage] = useState<Page>('home')
   // 长按播放器定位：需要滚到目标歌曲时把歌曲信息交给子列表
   const [jumpScrollInfo, setJumpScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
@@ -54,6 +57,7 @@ export default memo(() => {
       liked: '我喜欢',
       playlists: '我的歌单',
       collected: '收藏歌单',
+      albums: '收藏专辑',
       daily: '每日推荐',
       recommendHome: '主页推荐',
       radar: '雷达推荐',
@@ -85,6 +89,29 @@ export default memo(() => {
         setPlaylists([])
         setCollectedPlaylists([])
         setCollectedCount(0)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [cookie])
+
+  // 「收藏专辑」卡片只显示总数，单独取一页（size=1）拿 total 即可；
+  // 与上面歌单的拉取分开，避免它失败时把其它卡片的数据一起清空。
+  useEffect(() => {
+    if (!cookie) {
+      setAlbumCount(0)
+      return
+    }
+    let cancelled = false
+    txUserApi
+      .getFavAlbums(1, 1)
+      .then((res) => {
+        if (cancelled) return
+        setAlbumCount(res?.total ?? 0)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAlbumCount(0)
       })
     return () => {
       cancelled = true
@@ -207,6 +234,7 @@ export default memo(() => {
   if (page === 'playlists')
     return <PlaylistList mode="created" hiddenPlaylistId={firstPlaylist?.id} />
   if (page === 'collected') return <PlaylistList mode="collected" />
+  if (page === 'albums') return <TxSubscribedAlbums />
   if (page === 'daily') return <TXDailyRec section="daily" initialScrollToInfo={jumpScrollInfo} />
   if (page === 'recommendHome')
     return <TXDailyRec section="home" initialScrollToInfo={jumpScrollInfo} />
@@ -244,6 +272,12 @@ export default memo(() => {
           title="收藏歌单"
           count={`${collectedCount} 个`}
           onPress={() => goPage('collected')}
+        />
+        <OnlinePlaylistCard
+          icon="album-disc"
+          title="收藏专辑"
+          count={`${albumCount} 张`}
+          onPress={() => goPage('albums')}
         />
         <OnlinePlaylistCard
           icon="music-list"

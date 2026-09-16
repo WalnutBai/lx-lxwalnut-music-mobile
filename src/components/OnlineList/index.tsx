@@ -1,4 +1,4 @@
-import {useRef, forwardRef, useImperativeHandle, useCallback} from 'react'
+import {useRef, useState, forwardRef, useImperativeHandle, useCallback} from 'react'
 import { View } from 'react-native'
 import List, { type ListProps, type ListType, type Status, type RowInfoType } from './List'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
@@ -59,6 +59,8 @@ export interface OnlineListProps {
   isCreator?: boolean
   componentId?: string
   onPushToXiaomi?: (info: SelectInfo) => void
+  onMultiSelectModeChange?: (isMultiSelect: boolean) => void
+  hideMultipleModeBar?: boolean
 }
 
 export interface OnlineListType {
@@ -66,6 +68,10 @@ export interface OnlineListType {
   setStatus: (val: Status) => void
   getList: () => LX.Music.MusicInfoOnline[]
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
+  exitMultiSelectMode: () => void
+  switchSelectMode: (mode: SelectMode) => void
+  selectAll: (isAll: boolean) => void
+  batchDownload: () => void
 }
 
 export default forwardRef<OnlineListType, OnlineListProps>(
@@ -86,6 +92,8 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       isCreator = false,
       componentId: componentId_raw,
       onPushToXiaomi,
+      onMultiSelectModeChange,
+      hideMultipleModeBar = false,
     },
     ref,
   ) => {
@@ -97,6 +105,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
     const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
     const batchDownloadModalRef = useRef<BatchDownloadModalType>(null)
     const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
+    const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
     const t = useI18n()
     const subscribedPlaylists = useWySubscribedPlaylists()
     const kgCookie = useSettingValue('common.kg_cookie')
@@ -104,7 +113,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
     useImperativeHandle(ref, () => ({
       setList(list, isAppend = false, showSource = false) {
         listRef.current?.setList(list, isAppend, showSource)
-        multipleModeBarRef.current?.setIsSelectAll(false)
+        if (!hideMultipleModeBar) {
+          multipleModeBarRef.current?.setIsSelectAll(false)
+        }
       },
       setStatus(val) {
         listRef.current?.setStatus(val)
@@ -115,22 +126,44 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       scrollToInfo(info) {
         listRef.current?.scrollToInfo(info)
       },
+      exitMultiSelectMode() {
+        hancelExitSelect()
+      },
+      switchSelectMode(mode) {
+        hancelSwitchSelectMode(mode)
+      },
+      selectAll(isAll) {
+        listRef.current?.selectAll(isAll)
+      },
+      batchDownload() {
+        handleBatchDownload()
+      },
     }))
 
     const hancelMultiSelect = () => {
-      multipleModeBarRef.current?.show()
+      setIsMultiSelectMode(true)
+      onMultiSelectModeChange?.(true)
+      if (!hideMultipleModeBar) {
+        multipleModeBarRef.current?.show()
+      }
       listRef.current?.setIsMultiSelectMode(true)
     }
 
     const hancelSwitchSelectMode = (mode: SelectMode) => {
-      multipleModeBarRef.current?.setSwitchMode(mode)
+      if (!hideMultipleModeBar) {
+        multipleModeBarRef.current?.setSwitchMode(mode)
+      }
       listRef.current?.setSelectMode(mode)
     }
 
     const hancelExitSelect = useCallback(() => {
-      multipleModeBarRef.current?.exitSelectMode()
+      setIsMultiSelectMode(false)
+      onMultiSelectModeChange?.(false)
+      if (!hideMultipleModeBar) {
+        multipleModeBarRef.current?.exitSelectMode()
+      }
       listRef.current?.setIsMultiSelectMode(false)
-    }, [])
+    }, [onMultiSelectModeChange, hideMultipleModeBar])
 
     const handleBatchDownload = useCallback(() => {
       const selectedList = listRef.current?.getSelectedList() ?? []
@@ -327,7 +360,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             listId={listId}
             onShowMenu={showMenu}
             onMuiltSelectMode={hancelMultiSelect}
-            onSelectAll={(isAll) => multipleModeBarRef.current?.setIsSelectAll(isAll)}
+            onSelectAll={(isAll) => {
+              if (!hideMultipleModeBar) multipleModeBarRef.current?.setIsSelectAll(isAll)
+            }}
             onRefresh={onRefresh}
             onLoadMore={onLoadMore}
             onPlayList={onPlayList}
@@ -340,13 +375,15 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             forcePlayList={forcePlayList}
             onListUpdate={onListUpdate}
           />
-          <MultipleModeBar
-            ref={multipleModeBarRef}
-            onSwitchMode={hancelSwitchSelectMode}
-            onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
-            onExitSelectMode={hancelExitSelect}
-            onDownload={handleBatchDownload}
-          />
+          {!hideMultipleModeBar && (
+            <MultipleModeBar
+              ref={multipleModeBarRef}
+              onSwitchMode={hancelSwitchSelectMode}
+              onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
+              onExitSelectMode={hancelExitSelect}
+              onDownload={handleBatchDownload}
+            />
+          )}
           <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
           <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
         </View>

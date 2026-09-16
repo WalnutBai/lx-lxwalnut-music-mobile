@@ -333,12 +333,17 @@ type MusicPlayUrlResult = FailureStrategyResult
 
 // ==================== 同源重取（全项目唯一实现） ====================
 // 「取 URL 失败」与「播放失败」两条触发路径共用这一份实现：
-// 对同一首歌、同一音质清缓存重取，最多 2 次，每次 5s 兜底。
+// 对同一首歌、同一音质清缓存重取，最多 2 次，每次兜底超时取「链接获取等待时长」。
 // 开关：player.enableFailureStrategy（设置页「同源重取两次」）——此处是唯一读取点。
 const SAME_SOURCE_RETRY_MAX = 2
 // 单次重取的兜底超时：只兜「连 URL 都没取到」的空转，到点即推进（下一次重取 / 交给失败策略）。
 // 不打断已进入播放加载的流程；被放弃的请求自身仍受 HTTP 超时约束，会自行结束。
-export const SAME_SOURCE_RETRY_TIMEOUT_MS = 5000
+// 与主流程超时共用设置页「链接获取等待时长」（player.mainProcessTimeout，单位秒，默认 8s）。
+const SAME_SOURCE_RETRY_TIMEOUT_DEFAULT_SEC = 8
+const getSameSourceRetryTimeoutMs = (): number => {
+  const sec = parseInt(String(settingState.setting['player.mainProcessTimeout'] ?? ''), 10)
+  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : SAME_SOURCE_RETRY_TIMEOUT_DEFAULT_SEC * 1000
+}
 
 const withFallbackTimeout = <T>(task: Promise<T>, ms: number): Promise<T | null> =>
   new Promise<T | null>((resolve) => {
@@ -371,6 +376,8 @@ export const retrySameSourceUrl = async (
 ): Promise<string | null> => {
   if (!settingState.setting['player.enableFailureStrategy']) return null
 
+  const timeoutMs = getSameSourceRetryTimeoutMs()
+
   for (let i = 0; i < SAME_SOURCE_RETRY_MAX; i++) {
     if (global.lx.isPlayedStop) return null
     // 已换歌即中断，避免把上一首的重取结果用到新歌上
@@ -378,7 +385,7 @@ export const retrySameSourceUrl = async (
     const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
     console.log(
       `[同源重取] 第 ${i + 1}/${SAME_SOURCE_RETRY_MAX} 次 | ${currentMusicInfo.source} | 音质 ${quality} | 兜底 ${
-        SAME_SOURCE_RETRY_TIMEOUT_MS / 1000
+        timeoutMs / 1000
       }s`
     )
     setStatusText('音频加载失败，同源重取中')
@@ -390,7 +397,7 @@ export const retrySameSourceUrl = async (
         allowToggleSource: false,
         silent: true,
       }),
-      SAME_SOURCE_RETRY_TIMEOUT_MS
+      timeoutMs
     )
     if (url) {
       console.log(`[同源重取] ✅ 第 ${i + 1} 次成功`)
@@ -732,6 +739,17 @@ export const setMusicUrl = (
 const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   const musicInfo = playerState.playMusicInfo.musicInfo
   if (!musicInfo) return
+
+  // ⚠️ 启动恢复播放时必须把运行态音质初始化成「当前平台 / 全局」的设置值。
+  // playerState.playQuality 的初值是硬编码的 '320k'（=HQ 徽标），而恢复分支在 handlePlay
+  // 里提前 return，走不到下面的 getPreferredQuality 重置逻辑；不补这一步的话，
+  // 重启后无论哪个平台都会显示/播放 HQ（点播放取 URL 也是读这个值），直到切歌才被纠正。
+  const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  const preferredQuality = getPreferredQuality(currentMusicInfo.source as LX.OnlineSource)
+  if (playerState.playQuality !== preferredQuality) {
+    console.log(`[启动恢复] 初始化音质: ${playerState.playQuality} -> ${preferredQuality}`)
+    playerAction.setPlayQuality(preferredQuality)
+  }
 
   setTimeout(() => {
     global.app_event.setProgress(restorePlayInfo.time, restorePlayInfo.maxTime)

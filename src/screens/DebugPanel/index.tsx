@@ -212,10 +212,10 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   )
   const [qualityRecheckMsg, setQualityRecheckMsg] = useState('')
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
-  const isEnableSlideSwitchSong = useSettingValue('player.isEnableSlideSwitchSong') as boolean
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
   const isQishuiEnabled = useSettingValue('debug.enableQishui') as boolean
   const showRelaySetting = useSettingValue('debug.showRelaySetting') as boolean
+  const showPlaybackIdentity = useSettingValue('debug.showPlaybackIdentity') as boolean
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const { width, height } = useWindowSize()
   const isLandscape = width > height
@@ -521,7 +521,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               <View style={styles.toggleInfo}>
                 <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>逐字歌词调试</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  显示红绿色块，检查文字实际宽度与已播遮罩位置
+                  显示文字宽度与已播遮罩调试色块
                 </Text>
               </View>
               <Switch
@@ -533,7 +533,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>汽水音乐</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>汽水平台</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
                   关闭后隐藏并阻断汽水搜索、歌单导入、转播、播放与歌词
                 </Text>
@@ -549,7 +549,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               <View style={styles.toggleInfo}>
                 <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>显示转播设置</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  控制播放设置中“转播设置”区域是否显示，不影响转播功能本身
+                  控制转播设置区域的显示
                 </Text>
               </View>
               <Switch
@@ -561,9 +561,23 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>音频设置</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>播放标识</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  控制均衡器/音效入口是否显示
+                  在歌曲「更多」菜单显示「播放标识」入口，点击展示并复制各平台原生歌曲 ID
+                </Text>
+              </View>
+              <Switch
+                value={showPlaybackIdentity !== false}
+                onValueChange={(value) => updateSetting({ 'debug.showPlaybackIdentity': value })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={showPlaybackIdentity !== false ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>打开均衡器</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  控制均衡器与音效入口的显示
                 </Text>
               </View>
               <Switch
@@ -571,20 +585,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 onValueChange={(v) => updateSetting({ 'player.isEnableSoundSetting': v })}
                 trackColor={{ false: '#767577', true: theme['c-primary'] }}
                 thumbColor={isEnableSoundSetting ? '#fff' : '#f4f3f4'}
-              />
-            </View>
-            <View style={styles.toggleItem}>
-              <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>滑动切歌</Text>
-                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  播放详情页左右滑动切歌实验功能
-                </Text>
-              </View>
-              <Switch
-                value={!!isEnableSlideSwitchSong}
-                onValueChange={(v) => updateSetting({ 'player.isEnableSlideSwitchSong': v })}
-                trackColor={{ false: '#767577', true: theme['c-primary'] }}
-                thumbColor={isEnableSlideSwitchSong ? '#fff' : '#f4f3f4'}
               />
             </View>
           </DebugSection>

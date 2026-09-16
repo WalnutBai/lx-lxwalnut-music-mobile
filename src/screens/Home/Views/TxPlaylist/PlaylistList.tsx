@@ -41,6 +41,7 @@ interface PlaylistInfo {
   isFavorites?: boolean
   isCollected?: boolean
   dirid?: number
+  tid?: number | string
 }
 
 interface PlaylistListProps {
@@ -182,6 +183,21 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     (info: PlaylistInfo) => openPlaylist(info, null),
     [openPlaylist]
   )
+
+  // 收藏歌单的「取消收藏」：走 PlaylistFavWrite/CancelFavPlaylist，参数是歌单 tid（数字），
+  // 不能用 deletePlaylist(dirid) —— 那是删自己的自建歌单，别人的歌单没有 dirid。
+  const handleToggleFav = useCallback(async (item: PlaylistInfo) => {
+    const tid = item.tid ?? item.id
+    try {
+      await txUserApi.favPlaylist(tid, false)
+      toast('已取消收藏')
+      setCollectedPlaylists((prev) =>
+        prev.filter((p) => String(p.tid ?? p.id) !== String(tid))
+      )
+    } catch (err: any) {
+      toast(`取消收藏失败: ${err.message}`)
+    }
+  }, [])
 
   const handleJumpPosition = useCallback((): boolean => {
     let listId = playerState.playMusicInfo.listId
@@ -354,7 +370,12 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
           onScrollBeginDrag={Keyboard.dismiss}
           data={playlists}
           renderItem={({ item }) => (
-            <ListItem item={item} onPress={handleItemPress} onMenuPress={handleMenuPress} />
+            <ListItem
+              item={item}
+              onPress={handleItemPress}
+              onMenuPress={handleMenuPress}
+              onToggleFav={handleToggleFav}
+            />
           )}
           keyExtractor={(item) => `${item.id}-${item.isCollected ? 'collected' : 'created'}`}
           showsVerticalScrollIndicator={false}

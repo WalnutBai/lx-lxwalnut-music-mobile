@@ -479,7 +479,8 @@ export default {
           req_0: {
             module: 'music.radioProxy.MbTrackRadioSvr',
             method: 'get_radio_track',
-            param: { id: 99, num: 5, from: 0, scene: 0, song_ids: [] },
+            // num 与 dailyRec.getGuessRecommend 保持一致：一次取满 30 首，不要只给 5 首
+            param: { id: 99, num: 30, from: 0, scene: 0, song_ids: [] },
           },
         }
         const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`

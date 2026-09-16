@@ -12,6 +12,7 @@ import { getPlaylistType, savePlaylistType } from '@/utils/data'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txApi from '@/utils/musicSdk/tx/user'
 import kgApi from '@/utils/musicSdk/kg/user'
+import { addSongsToPlaylist as kgBatchAddSongs } from '@/utils/musicSdk/kg/utils/api'
 import {addWyLikedSong, updateWySubscribedPlaylistTrackCount, addTxLikedSong, addKgLikedSong} from '@/store/user/action'
 import { clearListDetailCache } from '@/core/songlist'
 import {Text, View} from "react-native";
@@ -196,7 +197,16 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         return
       }
       
-      const songMids = selectedList.map(m => String((m.meta as any).mid || (m.meta as any).songmid || (m.meta as any).strMediaMid || m.meta.songId)).reverse()
+      // 优先用数字 songId（meta.songId / meta.id）直接加歌单；
+      // 仅在无数字 id 时退回 meta.mid / songmid / strMediaMid 走反查兜底。
+      // 旧逻辑优先取 meta.mid（字符串 mid），专辑歌曲会因此误报“没有有效的歌曲可以添加”。
+      const songMids = selectedList
+        .map((m) => {
+          const numericId = (m.meta as any).songId ?? (m.meta as any).id
+          if (numericId != null && /^\d+$/.test(String(numericId))) return String(numericId)
+          return String((m.meta as any).mid || (m.meta as any).songmid || (m.meta as any).strMediaMid || m.meta.songId)
+        })
+        .reverse()
       
       log.info('[MusicMultiAddModal] QQ歌单添加开始', {
         toListId,
@@ -279,50 +289,29 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         songNames: selectedList.map(m => m.name),
       })
 
-      const addSongsSequentially = async () => {
-        let successCount = 0
-        for (const music of selectedList) {
-          try {
-            const songInfo = {
-              name: music.name,
-              hash: music.meta.hash || '',
-              album_id: Number(music.meta.albumId) || 0,
-              mixsongid: Number(music.meta.mixSongId || music.meta.songId) || 0,
-            }
-            await kgApi.addSongToPlaylist(cookie, listid, songInfo)
-            successCount++
-            log.info('[MusicMultiAddModal] 酷狗歌单添加单首歌曲成功', {
-              songName: music.name,
-              successCount,
-            })
+      const songsInfo = selectedList.map(music => ({
+        name: music.name,
+        hash: music.meta.hash || '',
+        album_id: Number(music.meta.albumId) || 0,
+        mixsongid: Number(music.meta.mixSongId || music.meta.songId) || 0,
+      }))
+
+      kgBatchAddSongs(cookie, listid, songsInfo).then((result) => {
+        onAdded?.()
+        if (result.success) {
+          selectedList.forEach(music => {
             if (music.meta.fee !== undefined) {
               addKgLikedSong(String(music.meta.songId || music.meta.hash))
             }
-          } catch (err: any) {
-            log.error('[MusicMultiAddModal] 酷狗歌单添加单首歌曲失败', {
-              songName: music.name,
-              songHash: music.meta.hash,
-              songId: music.meta.songId,
-              error: err.message || err,
-              stack: err.stack,
-              listid,
-            })
-          }
-        }
-        return successCount
-      }
-
-      addSongsSequentially().then((successCount) => {
-        onAdded?.()
-        if (successCount === selectedList.length) {
+          })
           toast(t('list_edit_action_tip_add_success'))
         } else {
-          toast(`成功添加 ${successCount}/${selectedList.length} 首歌曲`)
+          toast(result.message || t('list_edit_action_tip_add_failed'))
         }
         global.app_event.playlist_updated({ source: 'kg', listId: toListId })
-        log.info('[MusicMultiAddModal] 酷狗歌单添加完成', { toListId: listid, successCount, total: selectedList.length })
+        log.info('[MusicMultiAddModal] 酷狗歌单批量添加完成', { toListId: listid, songCount: selectedList.length, success: result.success })
       }).catch((err) => {
-        log.error('[MusicMultiAddModal] 酷狗歌单添加失败', {
+        log.error('[MusicMultiAddModal] 酷狗歌单批量添加失败', {
           error: err.message || err,
           toListId: listid,
           songCount: selectedList.length,

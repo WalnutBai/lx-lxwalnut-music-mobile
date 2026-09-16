@@ -32,6 +32,23 @@ const isMusickeyOnly = (cookie) => {
 // 设备/qimei 上下文复用 login.ts 的共享缓存（getQQAuthContext），不再各自维护一份。
 
 /**
+ * QQ 的「每日推荐」本质是一个**系统自动歌单**，标题就叫「每日30首」
+ * （不同版本里也可能写成「每日 30 首」）。它一天才更新一次、固定 30 首，
+ * 并不是「每次刷新给一批新歌」的流式接口。
+ *
+ * ⚠️ 之前 musickey 体系拿不到它时，用「猜你喜欢」电台连续随机凑 30 首顶替，
+ * 结果就是刷新一次换一批、可以无限刷 —— 那不是每日推荐。现在改回用真正的每日歌单。
+ */
+const DAILY_PLAYLIST_TITLE_RE = /每日\s*30\s*首/
+
+/** 每日推荐一天一换，按「本地日期」缓存：同一天内刷新应该还是同一批 */
+const dailyCache = { date: '', list: [] }
+const getTodayKey = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
  * App 版签名请求（musickey 体系专用）：
  * comm 注入 qq/authst/tmeLoginType（buildQQComm 会带上），POST 到 musicu.fcg 并 zzc 签名。
  * 用于替代网页版 wk_v15 GET 请求（网页版依赖 Cookie 里的 skey，手机号登录没有 skey）。
@@ -338,9 +355,11 @@ export default {
 
     try {
       const cookie = settingState.setting['common.tx_cookie']
+      // ⚠️ num 一次要满 30 首：猜你喜欢电台单次上限就是靠这个参数控制的，
+      // 早期写成 5，导致「猜你喜欢」卡片只显示 5 首、每日推荐兜底要连打 10 次才凑够 30 首。
       const param = {
         id: 99,
-        num: 5,
+        num: 30,
         from: 0,
         scene: 0,
         song_ids: [],
@@ -408,14 +427,93 @@ export default {
   },
 
   /**
-   * musickey 体系合成版「每日推荐」：App 没有独立的每日 30 首接口（「今日私享」依赖 skey 网页、
-   * 「每日30首」卡片跳的是专用页），用「猜你喜欢」电台连续拉取合成 30 首。
-   * PC 实测（2026-09-11，真实 musickey）：连续 6 次拉取共 30 首，无重复。
+   * 从主页推荐流里找 QQ「每日30首」系统歌单的 id。
+   * 扫 get_recommend_feed 的所有卡片，命中第一个「标题匹配 + 有 id」的即返回；找不到返回空串。
+   * 失败只记日志不抛错 —— 它只是每日推荐的第一选择，拿不到还有兜底路径。
+   */
+  async findDailyPlaylistCardId() {
+    try {
+      const cookie = settingState.setting['common.tx_cookie']
+      const param = { direction: 0, page: 1, s_num: 0, v_cache: [] }
+
+      let body
+      if (isMusickeyOnly(cookie)) {
+        ;({ body } = await signedCgi(
+          'music.recommend.RecommendFeed',
+          'get_recommend_feed',
+          param
+        ))
+      } else {
+        const payload = {
+          comm: buildComm(),
+          req_0: {
+            module: 'music.recommend.RecommendFeed',
+            method: 'get_recommend_feed',
+            param,
+          },
+        }
+        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+        ;({ body } = await httpFetch(url, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Referer: 'https://y.qq.com/',
+            Cookie: cookie || '',
+          },
+        }).promise)
+      }
+
+      if (!body || body.code !== 0) return ''
+
+      const shelves = body.req_0?.data?.v_shelf || []
+      for (const shelf of shelves) {
+        for (const niche of shelf.v_niche || []) {
+          for (const card of niche.v_card || []) {
+            if (!card?.id) continue
+            if (DAILY_PLAYLIST_TITLE_RE.test(String(card.title || ''))) return String(card.id)
+          }
+        }
+      }
+      return ''
+    } catch (error) {
+      txLog.warn('[QQ][dailyRec] 查找「每日30首」歌单失败', error?.message || error)
+      return ''
+    }
+  },
+
+  /**
+   * 真正的 QQ「每日推荐」：取「每日30首」系统歌单的前 30 首。
+   * 结果按本地日期缓存 —— 这个歌单本身一天才换一次，所以同一天内刷新必须还是同一批。
+   */
+  async getDaily30Songs() {
+    const today = getTodayKey()
+    if (dailyCache.date === today && dailyCache.list.length) {
+      return dailyCache.list
+    }
+
+    const playlistId = await this.findDailyPlaylistCardId()
+    if (!playlistId) throw new Error('推荐流中没有找到「每日30首」歌单')
+
+    const detail = await songList.getListDetail(playlistId, 1)
+    const songs = (detail?.list ?? []).slice(0, 30)
+    if (!songs.length) throw new Error('「每日30首」歌单为空')
+
+    dailyCache.date = today
+    dailyCache.list = songs
+    return songs
+  },
+
+  /**
+   * 兜底用的合成版「每日推荐」：只有在拿不到「每日30首」歌单时才用。
+   * 「猜你喜欢」电台每次返回都是新的随机歌，所以它**不能**代表每日推荐
+   * （刷新一次换一批、可以无限刷），仅作最后退路。
+   * num 已提到 30，正常一次就够；循环只是给"返回了重复歌曲"补位用的，
+   * 万一服务端不认 num=30 仍按 5 首返回，这里会自动退回多轮拉取，不会变差。
    */
   async composeDailyRecommend() {
     const collected = []
     const seenIds = new Set()
-    for (let pull = 0; pull < 10 && collected.length < 30; pull++) {
+    for (let pull = 0; pull < 4 && collected.length < 30; pull++) {
       const res = await this.getGuessRecommend()
       for (const song of res?.list ?? []) {
         const songId = song?.meta?.songId
@@ -434,55 +532,66 @@ export default {
     const cookie = settingState.setting['common.tx_cookie']
     if (!cookie) throw new Error('未设置QQ音乐Cookie')
 
-    // musickey 体系（手机号登录）没有 skey，抓 Mac 首页（依赖 skey）拿不到「今日私享」，
-    // 改用「猜你喜欢」电台连续拉取合成 30 首（PC 实测 6 次拉取 30 首全不重复）。
-    if (isMusickeyOnly(cookie)) {
-      return this.composeDailyRecommend()
-    }
-
+    // ① 首选：真正的「每日30首」系统歌单（一天一换、固定 30 首）。
+    //    命中就直接返回，同一天内走缓存，刷新不会再换一批。
     try {
-      // 1. 抓取 QQ Music Mac 首页，提取「今日私享」歌单 ID
-      const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          Cookie: cookie,
-        },
-        dataType: 'raw',
-      }).promise
-
-      const html = typeof pageResult.body === 'string' ? pageResult.body : String(pageResult.body)
-
-      // 解析：找包含"今日私享"的 playlist__item，提取 data-rid
-      const itemRegex =
-        /<div[^>]*class="[^"]*playlist__item[^"]*"[^>]*>[\s\S]*?<div[^>]*class="[^"]*playlist__name[^"]*"[^>]*>今日私享<\/div>[\s\S]*?<a[^>]*data-rid="(\d+)"[^>]*>/i
-      const itemMatch = html.match(itemRegex)
-      let playlistId = itemMatch ? itemMatch[1] : ''
-
-      // 备选匹配：直接从 a 标签找 data-rid + 今日私享文字
-      if (!playlistId) {
-        const altRegex = /<a[^>]*data-rid="(\d+)"[^>]*>[\s\S]{0,200}今日私享[\s\S]{0,200}<\/a>/i
-        const altMatch = html.match(altRegex)
-        if (altMatch) playlistId = altMatch[1]
-      }
-
-      if (!playlistId) {
-        throw new Error('未找到今日私享歌单')
-      }
-
-      // 2. 获取歌单歌曲详情
-      const detail = await songList.getListDetail(playlistId, 1)
-      const songs = detail?.list ?? []
-
-      if (!songs.length) throw new Error('今日私享歌单为空')
-
-      return { list: songs, source: 'tx' }
+      const list = await this.getDaily30Songs()
+      return { list, source: 'tx' }
     } catch (error) {
-      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
-        return Promise.reject(error)
-      }
-      return this.getDailyRecommend(retryNum + 1)
+      txLog.warn('[QQ][dailyRec] 每日30首获取失败，走兜底', error?.message || error)
     }
+
+    // ② 有 skey 时抓 Mac 首页的「今日私享」歌单（也是真正的每日推荐，依赖 skey 网页）。
+    //    musickey 体系（手机号登录）没有 skey，抓不到，直接跳到 ③。
+    if (!isMusickeyOnly(cookie)) {
+      try {
+        // 1. 抓取 QQ Music Mac 首页，提取「今日私享」歌单 ID
+        const pageResult = await httpFetch('https://c.y.qq.com/node/musicmac/v6/index.html', {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            Cookie: cookie,
+          },
+          dataType: 'raw',
+        }).promise
+
+        const html = typeof pageResult.body === 'string' ? pageResult.body : String(pageResult.body)
+
+        // 解析：找包含"今日私享"的 playlist__item，提取 data-rid
+        const itemRegex =
+          /<div[^>]*class="[^"]*playlist__item[^"]*"[^>]*>[\s\S]*?<div[^>]*class="[^"]*playlist__name[^"]*"[^>]*>今日私享<\/div>[\s\S]*?<a[^>]*data-rid="(\d+)"[^>]*>/i
+        const itemMatch = html.match(itemRegex)
+        let playlistId = itemMatch ? itemMatch[1] : ''
+
+        // 备选匹配：直接从 a 标签找 data-rid + 今日私享文字
+        if (!playlistId) {
+          const altRegex = /<a[^>]*data-rid="(\d+)"[^>]*>[\s\S]{0,200}今日私享[\s\S]{0,200}<\/a>/i
+          const altMatch = html.match(altRegex)
+          if (altMatch) playlistId = altMatch[1]
+        }
+
+        if (!playlistId) {
+          throw new Error('未找到今日私享歌单')
+        }
+
+        // 2. 获取歌单歌曲详情
+        const detail = await songList.getListDetail(playlistId, 1)
+        const songs = detail?.list ?? []
+
+        if (!songs.length) throw new Error('今日私享歌单为空')
+
+        return { list: songs.slice(0, 30), source: 'tx' }
+      } catch (error) {
+        const msg = String(error?.message ?? '')
+        if (msg.includes('登录状态已过期') || msg.includes('Cookie已过期')) {
+          return Promise.reject(error)
+        }
+      }
+    }
+
+    // ③ 最后兜底：仍然用「猜你喜欢」电台合成（老逻辑）。
+    //    它每次返回的是新的随机歌，只能保证"有 30 首"，不保证"每天是同一批"。
+    return this.composeDailyRecommend()
   },
 
   async getRadarRecommend(page = 1, retryNum = 0) {

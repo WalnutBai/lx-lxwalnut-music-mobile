@@ -8,17 +8,43 @@ import { dateFormat } from '@/utils/common'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 import { Icon } from '@/components/common/Icon'
-import { useIsWyAlbumSubscribed } from '@/store/user/hook'
+import { useIsWyAlbumSubscribed, useIsTxAlbumSubscribed } from '@/store/user/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
-import { addWySubscribedAlbum, removeWySubscribedAlbum } from '@/store/user/action'
+import txUserApi from '@/utils/musicSdk/tx/user'
+import {
+  addWySubscribedAlbum,
+  removeWySubscribedAlbum,
+  addTxSubscribedAlbum,
+  removeTxSubscribedAlbum,
+} from '@/store/user/action'
 import { formatSingerName } from '@/utils/musicSdk/utils'
 import { type SubscribedAlbumInfo } from '@/store/user/state'
 import { log } from '@/utils/log'
 
 
+/**
+ * QQ（企鹅）收藏专辑要的是**数字专辑 ID**，而列表项里的 id 在不同来源下可能是 mid：
+ * - 收藏专辑页 / 搜索结果：id 是数字
+ * - 专辑详情回传：id 是 albumMid
+ * 所以统一按「优先 numericAlbumId → 再看 id 是不是数字」取，取不到就不显示爱心（避免点了必失败）。
+ */
+const getTxAlbumNumericId = (item: any): number | null => {
+  for (const value of [item?.numericAlbumId, item?.id]) {
+    if (value === null || value === undefined || value === '') continue
+    const num = Number(value)
+    if (Number.isFinite(num) && num > 0) return num
+  }
+  return null
+}
+
 export default memo(({ item, showSubscribeButton = false }: { item: any, showSubscribeButton?: boolean }) => {
   const theme = useTheme()
-  const isSubscribed = useIsWyAlbumSubscribed(item.id)
+  const isTx = item.source === 'tx'
+  const txAlbumId = getTxAlbumNumericId(item)
+  // hooks 不能条件调用，两个都调，最后按音源取用
+  const isWySubscribed = useIsWyAlbumSubscribed(isTx ? undefined : item.id)
+  const isTxSubscribed = useIsTxAlbumSubscribed(txAlbumId)
+  const isSubscribed = isTx ? isTxSubscribed : isWySubscribed
 
   const extractMidFromPicUrl = (picUrl: string) => {
     if (!picUrl) return ''
@@ -62,6 +88,33 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
   const toggleSubscribe = useCallback((event) => {
     event.stopPropagation()
     const newSubState = !isSubscribed
+
+    // QQ（企鹅）专辑：走 AlbumFavWrite / FavAlbum / CancelFavAlbum，入参是数字专辑 ID
+    if (isTx) {
+      if (!txAlbumId) {
+        toast('无法获取该专辑的数字ID，暂不支持收藏')
+        return
+      }
+      txUserApi.favAlbum(txAlbumId, newSubState).then(() => {
+        toast(newSubState ? '收藏成功' : '取消收藏成功')
+        if (newSubState) {
+          addTxSubscribedAlbum({
+            id: txAlbumId,
+            name: item.name,
+            picUrl: item.picUrl,
+            artists: item.artists ?? [{ name: item.artistName, id: item.artistId }],
+            publishTime: item.publishTime,
+            size: item.size,
+          })
+        } else {
+          removeTxSubscribedAlbum(txAlbumId)
+        }
+      }).catch(err => {
+        toast(`操作失败: ${err.message}`)
+      })
+      return
+    }
+
     wyApi.subAlbum(String(item.id), newSubState).then(() => {
       toast(newSubState ? '收藏成功' : '取消收藏成功')
       if (newSubState) {
@@ -80,7 +133,7 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
     }).catch(err => {
       toast(`操作失败: ${err.message}`)
     })
-  }, [isSubscribed, item])
+  }, [isSubscribed, isTxSubscribed, isTx, txAlbumId, item])
 
   return (
     <TouchableOpacity style={styles.container} onPress={handlePress}>
@@ -91,7 +144,7 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
         <Text size={12} color={theme['c-font-label']}>
           {item.size} 首</Text>
       </View>
-      {showSubscribeButton && item.source !== 'tx' && item.source !== 'kg' && (
+      {showSubscribeButton && item.source !== 'kg' && (!isTx || txAlbumId != null) && (
         <TouchableOpacity style={styles.subscribeButton} onPress={toggleSubscribe}>
           <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : theme['c-font-label']} size={20} />
         </TouchableOpacity>

@@ -27,16 +27,22 @@ export interface MusicListProps {
   playingId: string | null
   searchText: string
   isFuzzySearch: boolean
+  onMultiSelectModeChange?: OnlineListProps['onMultiSelectModeChange']
+  hideMultipleModeBar?: boolean
 }
 
 export interface MusicListType {
   loadList: (source: LX.OnlineSource, listId: string, isRefresh?: boolean) => Promise<DetailInfo>
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
   addSongToList: (rawSong: any) => void
+  exitMultiSelectMode: () => void
+  switchSelectMode: (mode: 'single' | 'range') => void
+  selectAll: (isAll: boolean) => void
+  batchDownload: () => void
 }
 
 export default forwardRef<MusicListType, MusicListProps>(
-  ({ componentId, isCreator, playingId, searchText, isFuzzySearch }, ref) => {
+  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, hideMultipleModeBar }, ref) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const info = useListInfo()
@@ -273,6 +279,18 @@ export default forwardRef<MusicListType, MusicListProps>(
             log.info(`[乐观更新] 已添加歌曲到列表: ${song.name}, 当前共 ${currentList.length} 首`)
           }
         },
+        exitMultiSelectMode() {
+          listRef.current?.exitMultiSelectMode()
+        },
+        switchSelectMode(mode) {
+          listRef.current?.switchSelectMode(mode)
+        },
+        selectAll(isAll) {
+          listRef.current?.selectAll(isAll)
+        },
+        batchDownload() {
+          listRef.current?.batchDownload()
+        },
       }),
       [info.source, info.id]
     )
@@ -377,6 +395,8 @@ export default forwardRef<MusicListType, MusicListProps>(
         isCreator={finalIsCreator}
         playingId={playingId}
         onPushToXiaomi={handlePushToXiaomi}
+        onMultiSelectModeChange={onMultiSelectModeChange}
+        hideMultipleModeBar={hideMultipleModeBar}
       />
     )
   }

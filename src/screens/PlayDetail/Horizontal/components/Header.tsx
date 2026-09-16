@@ -17,11 +17,14 @@ import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
+import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
 const Title = () => {
   const theme = useTheme()
+  // 「显示专辑」是四套独立配置字段，按当前方向档案读（详见 usePlayDetailProfileValue）
+  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const playMusicInfo = usePlayMusicInfo()
   const musicInfo = playMusicInfo.musicInfo
     ? 'progress' in playMusicInfo.musicInfo
@@ -75,6 +78,7 @@ const Title = () => {
     if (!musicInfo) return null
     const albumName = musicInfo.meta?.albumName || musicInfo.albumName
     const albumId = (musicInfo.meta as any)?.albumId || musicInfo.albumId
+    const showAlbum = isShowAlbumName && !!albumName
 
     if (!musicInfo.artists?.length || musicInfo.source == 'local') {
       return (
@@ -91,7 +95,7 @@ const Title = () => {
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
-          {albumName ? (
+          {showAlbum ? (
             <TouchableOpacity
               style={{ flexShrink: 1 }}
               onPress={handleAlbumPress}
@@ -141,7 +145,7 @@ const Title = () => {
         ) : null}
       </View>
     )
-  }, [musicInfo, theme, handleArtistPress, handleAlbumPress])
+  }, [musicInfo, theme, handleArtistPress, handleAlbumPress, isShowAlbumName])
 
   return (
     <View style={styles.titleContent}>

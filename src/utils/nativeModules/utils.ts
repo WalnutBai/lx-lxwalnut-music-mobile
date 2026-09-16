@@ -131,6 +131,16 @@ export const getCutoutLeftPx = async (): Promise<number> => {
   return UtilsModule.getCutoutLeftPx()
 }
 
+/**
+ * 底部系统栏（三键导航条 / 手势提示条）高度，单位 px。
+ * 应用是 edge-to-edge 的，窗口铺到系统栏下方，底部悬浮控件需要自行让出这段高度。
+ * 老版本 Debug APK 缺少该接口时返回 0（不影响手势导航设备）。
+ */
+export const getBottomInsetPx = async (): Promise<number> => {
+  if (typeof UtilsModule.getBottomInsetPx !== 'function') return 0
+  return UtilsModule.getBottomInsetPx()
+}
+
 export const onWindowSizeChange = (
   handler: (size: { width: number; height: number }) => void
 ): (() => void) => {

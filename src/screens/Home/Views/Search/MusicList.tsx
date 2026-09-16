@@ -19,6 +19,10 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
     const isUnmountedRef = useRef(false)
     const requestIdRef = useRef(0)
     const loadingQueryKeyRef = useRef<string | null>(null)
+    // 补页循环的令牌：任何一次新的搜索 / 新的点击播放都会 +1，作废上一次的补页循环。
+    // ⚠️ 补页循环与搜索请求共用 searchMusicState.listInfos[源].key 作在途令牌，
+    //    两者并发时会把对方的 key 冲掉（对方拿到 []，界面表现为「搜索没结果」）。
+    const prefetchTokenRef = useRef(0)
     useImperativeHandle(
       ref,
       () => ({
@@ -27,6 +31,7 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
           if (loadingQueryKeyRef.current === queryKey) return
           loadingQueryKeyRef.current = queryKey
           const requestId = ++requestIdRef.current
+          prefetchTokenRef.current++
           searchInfoRef.current = { text, source }
           listRef.current?.setList([], false, source == 'all')
           if (
@@ -162,10 +167,16 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
 
       const { text, source } = searchInfoRef.current
       const listId = `search__${source}__${text}`
+      const prefetchToken = ++prefetchTokenRef.current
       void playOnlineList(listId, list, index).then(async () => {
         const listInfo = searchMusicState.listInfos[source]!
         for (let page = listInfo.page + 1; page <= listInfo.maxPage; page++) {
+          // ⚠️ 列表已卸载（用户清空关键词 / 换词 → 本组件被卸载）时必须停止补页。
+          //    否则在途请求会继续改写 searchMusicState.listInfos[源].key，
+          //    把用户新一次搜索写入的 key 冲掉 → 新搜索被判过期 → 返回 []（第二次搜索没结果）。
           if (
+            isUnmountedRef.current ||
+            prefetchTokenRef.current !== prefetchToken ||
             searchInfoRef.current.text !== text ||
             searchInfoRef.current.source !== source ||
             listState.tempListMeta.id !== listId
@@ -173,7 +184,18 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
             return
           }
           const fullList = await search(text, page, source)
-          if (listState.tempListMeta.id !== listId) return
+          // ⚠️ 绝不能把空列表写进 TEMP：临时列表被写空后 watchList 会判定
+          //    「当前播放的歌已不在列表里」→ playNext → 列表为空 → handleToggleStop()
+          //    → setPlayMusicInfo(null, null) + setProgress(0,0)，播放器与进度被一起清掉。
+          //    返回空数组只有两种可能：查询已被新搜索改写（上面已拦），或确无更多数据。
+          if (
+            isUnmountedRef.current ||
+            prefetchTokenRef.current !== prefetchToken ||
+            listState.tempListMeta.id !== listId ||
+            !fullList.length
+          ) {
+            return
+          }
           await setTempList(listId, [...fullList])
           listRef.current?.setList(fullList, false, source == 'all')
         }

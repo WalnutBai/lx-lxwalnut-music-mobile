@@ -21,19 +21,13 @@ interface Rgb {
 const MAX_BACKGROUND_LAYERS = 3
 
 /**
- * 真高斯模糊加渐变的两档视觉策略。两档共用同一条渲染链路（原生 `BlurBackdropView` 真高斯
- * + 一层垂直 `LinearGradient` 蒙版），差别只有两处：真高斯半径下限、垂直蒙版配色。
- *
- * - `brighten`（提亮档）：轻模糊 + 蒙版自上而下提亮（底部浅白 / 浅紫）
- * - `darken`（压暗档）：强模糊 + 蒙版自上而下压暗（灰紫暗调）
- *
- * 蒙版固定 5 个 stop，offset 恒为 [0, 0.22, 0.45, 0.7, 1]（自上而下），与下面数组一一对应。
- * **调手感直接改这张表即可**，这是两档唯一的参数入口。
+ * 真高斯模糊加渐变的视觉参数。这里保持原有的提亮蒙版，不再通过压暗档制造另一种背景观感；
+ * 只把原生 RenderEffect 的模糊半径调高，让封面背景本身更柔和、更明显地呈现高斯模糊。
  */
-export type GaussianVariant = 'brighten' | 'darken'
+export type GaussianVariant = 'brighten'
 
 interface GaussianVariantConfig {
-  /** 真高斯半径下限（dp）。压暗档要更强的模糊，提亮档只需轻微模糊。 */
+  /** 真高斯半径下限（dp）。提高下限以增强原生 RenderEffect 的模糊强度。 */
   minBlur: number
   /** 浅色主题下的垂直蒙版：`[颜色, 不透明度]`，自上而下 5 档 */
   lightThemeStops: readonly (readonly [string, number])[]
@@ -44,7 +38,7 @@ interface GaussianVariantConfig {
 const GAUSSIAN_STOP_OFFSETS = [0, 0.22, 0.45, 0.7, 1] as const
 
 const GAUSSIAN_VARIANTS: Record<GaussianVariant, GaussianVariantConfig> = {
-  // 提亮档：保持 2026-09-15 上线时的观感，数值未动。
+  // 保持原有蒙版配色，只增强真实高斯模糊半径。
   brighten: {
     minBlur: 6,
     lightThemeStops: [
@@ -60,27 +54,6 @@ const GAUSSIAN_VARIANTS: Record<GaussianVariant, GaussianVariantConfig> = {
       ['#88818E', 0.92],
       ['#B4AEB8', 0.97],
       ['#D5D1D8', 0.99],
-    ],
-  },
-  // 压暗档：灰紫暗调。
-  // 深色主题下前景是浅色文字，压暗后对比度反而更好；
-  // 浅色主题下前景是深色文字，真压暗会把文字糊进背景，所以换成「中性灰紫中调」——
-  // 比提亮档整体更暗更灰，但仍给深色文字留足对比度。
-  darken: {
-    minBlur: 20,
-    lightThemeStops: [
-      ['#8C8598', 0.7],
-      ['#948DA0', 0.76],
-      ['#9E97A9', 0.82],
-      ['#A8A2B3', 0.86],
-      ['#B2ACBD', 0.89],
-    ],
-    darkThemeStops: [
-      ['#221F29', 0.8],
-      ['#2C2834', 0.84],
-      ['#38333F', 0.88],
-      ['#443E4B', 0.91],
-      ['#4F4857', 0.94],
     ],
   },
 }
@@ -309,6 +282,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   trueGaussianImage: {
-    transform: [{ scale: 1.35 }, { translateY: -48 }],
+    // 原先向上偏移过多，背景封面整体显得偏高；只回收一部分偏移，让封面背景略向下。
+    transform: [{ scale: 1.35 }, { translateY: -24 }],
   },
 })

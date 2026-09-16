@@ -9,7 +9,6 @@ import settingState from '@/store/setting/state'
 import { zzcSign } from './utils/crypto'
 import { log as errorLog } from '@/utils/log'
 import { txLog } from '@/utils/txLog'
-import getMusicInfo from './musicInfo'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import { extractAccountInfo } from '@/utils/accountInfo'
@@ -470,6 +469,14 @@ export default {
 
       const songInfo: { songId: number; songType: number }[] = []
       const failedMids: string[] = []
+      const failedReasons: Record<string, string> = {}
+
+      // 诊断日志（console 直出，电脑端 Metro 终端可见，不依赖软件内日志开关）
+      console.log(
+        `[QQ歌单添加诊断] 开始 | listId=${listId} 共 ${songMids.length} 首` +
+          ` | mids=${JSON.stringify(songMids.slice(0, 20))}` +
+          ` | ck=${cookie ? '有' : '无'} | dirid=${dirid} tid=${tid}`
+      )
 
       for (const mid of songMids) {
         try {
@@ -477,42 +484,38 @@ export default {
             const parsedId = parseInt(mid)
             songInfo.push({ songId: parsedId, songType: 13 })
           } else {
-            const musicInfo = await getMusicInfo(mid)
-            if (musicInfo && musicInfo.songId) {
-              songInfo.push({ songId: musicInfo.songId, songType: 13 })
+            // 非数字 mid（QQ 歌曲 mid，如 002SYy9J47BRU2）：直接取数字 songId 加到歌单。
+            // 根因：旧逻辑先用 getMusicInfo（musicInfo.js:38 在无 file.media_mid 时直接 return null），
+            // 再走 searchSong 兜底；而 searchSong 用签名 comm（ct:24/cv:1800）对同一 mid 取不到 track_info，
+            // 导致这类“详情存在但无 media_mid”的歌曲一律误报“没有有效的歌曲可以添加”。
+            // 加歌单只需要 track_info.id（数字 songId），不需要 file.media_mid（仅播放取链需要），
+            // 故这里改用 getSongIdByMid，只抽 id，不再依赖 media_mid，也不走失败的 searchSong。
+            const songId = await this.getSongIdByMid(mid)
+            if (songId) {
+              songInfo.push({ songId, songType: 13 })
+              console.log(`[QQ歌单添加诊断] mid=${mid} 取 songId 成功 | songId=${songId}`)
             } else {
-              txLog.warn('getMusicInfo 返回空，尝试备用方法', { mid })
-              try {
-                const searchResult = await this.searchSong(mid)
-                if (searchResult && searchResult.length > 0) {
-                  const foundSong = searchResult[0]
-                  if (foundSong.songId) {
-                    songInfo.push({ songId: foundSong.songId, songType: 13 })
-                  } else {
-                    txLog.error('搜索结果中没有 songId', { mid })
-                    failedMids.push(mid)
-                  }
-                } else {
-                  txLog.error('无法获取歌曲 songId', { mid })
-                  errorLog.error(`[QQ音乐] 无法获取歌曲 songId: ${mid}`)
-                  failedMids.push(mid)
-                }
-              } catch (searchErr: any) {
-                txLog.error('搜索歌曲失败', { mid, error: searchErr.message })
-                failedMids.push(mid)
-              }
+              failedMids.push(mid)
+              failedReasons[mid] = 'getSongIdByMid返回空(详情无track_info或songId无效)'
+              console.log(`[QQ歌单添加诊断] mid=${mid} getSongIdByMid返回空 | 无法解析songId`)
             }
           }
         } catch (err: any) {
-          txLog.error('获取歌曲详情失败', { mid, error: err.message })
-          errorLog.error(`[QQ音乐] 获取歌曲详情失败: ${mid}, 错误: ${err.message}`)
           failedMids.push(mid)
+          failedReasons[mid] = `异常: ${err.message}`
+          console.log(`[QQ歌单添加诊断] mid=${mid} 获取歌曲详情异常: ${err.message}`)
         }
       }
 
       if (songInfo.length === 0) {
-        txLog.error('没有有效的歌曲可以添加', { failedMids })
-        errorLog.error(`[QQ音乐] 没有有效的歌曲可以添加`)
+        // 触发条件：所有 mid 都没能解析出 songId（songInfo 为空）才弹“没有有效的歌曲可以添加”
+        console.error(
+          `[QQ歌单添加诊断] 触发"没有有效的歌曲可以添加" | 入参 ${songMids.length} 首` +
+            ` | 成功解析 ${songInfo.length} 首 | 失败 ${failedMids.length} 首` +
+            ` | failedMids=${JSON.stringify(failedMids)}` +
+            ` | 失败原因=${JSON.stringify(failedReasons)}` +
+            ` | dirid=${dirid} tid=${tid}`
+        )
         throw new Error('没有有效的歌曲可以添加')
       }
 
@@ -1035,20 +1038,13 @@ export default {
             const parsedId = parseInt(mid)
             songInfo.push({ songId: parsedId, songType: 13 })
           } else {
-            const musicInfo = await getMusicInfo(mid)
-            if (musicInfo && musicInfo.songId) {
-              songInfo.push({ songId: musicInfo.songId, songType: 13 })
+            // 与 addSongToPlaylist 同源 bug：旧逻辑 getMusicInfo 无 media_mid 返回 null 后走失败的 searchSong。
+            // 改为直接取数字 songId（track_info.id），不依赖 file.media_mid。
+            const songId = await this.getSongIdByMid(mid)
+            if (songId) {
+              songInfo.push({ songId, songType: 13 })
             } else {
-              try {
-                const searchResult = await this.searchSong(mid)
-                if (searchResult && searchResult.length > 0 && searchResult[0].songId) {
-                  songInfo.push({ songId: searchResult[0].songId, songType: 13 })
-                } else {
-                  failedMids.push(mid)
-                }
-              } catch {
-                failedMids.push(mid)
-              }
+              failedMids.push(mid)
             }
           }
         } catch (err: any) {
@@ -1253,53 +1249,48 @@ export default {
   },
 
   /**
-   * Get song detail by songmid
-   * Fallback method when getMusicInfo fails
+   * 仅取 QQ 歌曲的数字 songId（用于加/删歌单，不需要 file.media_mid）。
+   * 复用 musicInfo.js 那个已验证可用的公开详情接口（comm ct:19/cv:1859/uin:0，无需签名），
+   * 只抽 track_info.id，不依赖 file.media_mid —— 部分歌曲 track_info 存在但 media_mid 为空，
+   * 旧逻辑 getMusicInfo 会因此返回 null 并走失败的 searchSong 兜底，导致误报“没有有效的歌曲可以添加/删除”。
    */
-  async searchSong(songmid: string): Promise<any[]> {
+  async getSongIdByMid(songmid: string): Promise<number | null> {
     try {
-      const payload = {
-        comm: { ct: 24, cv: 1800 },
-        req: {
-          module: 'music.pf_song_detail_svr',
-          method: 'get_song_detail_yqq',
-          param: {
-            song_type: 0,
-            song_mid: songmid,
+      const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        method: 'post',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)',
+        },
+        body: {
+          comm: { ct: '19', cv: '1859', uin: '0' },
+          req: {
+            module: 'music.pf_song_detail_svr',
+            method: 'get_song_detail_yqq',
+            param: { song_type: 0, song_mid: songmid },
           },
         },
+      })
+      const { body } = await requestObj.promise
+      if (!body || body.code !== 0 || body.req?.code !== 0) {
+        console.log(
+          `[QQ歌单添加诊断] getSongIdByMid 接口异常 | mid=${songmid} | code=${body?.code} reqCode=${body?.req?.code}`
+        )
+        return null
       }
-
-      const body = await this.sendSignedRequest(payload)
-
-      if (!body || body.code !== 0) {
-        txLog.warn('searchSong: 获取歌曲详情失败', { songmid, code: body?.code })
-        return []
-      }
-
       const trackInfo = body.req?.data?.track_info
       if (!trackInfo) {
-        txLog.warn('searchSong: 未找到歌曲信息', { songmid })
-        return []
+        console.log(`[QQ歌单添加诊断] getSongIdByMid 无 track_info | mid=${songmid}`)
+        return null
       }
-
       const songId = trackInfo.id
       if (!songId || songId === 0) {
-        txLog.warn('searchSong: songId 无效', { songmid, songId })
-        return []
+        console.log(`[QQ歌单添加诊断] getSongIdByMid songId 无效 | mid=${songmid} | songId=${songId}`)
+        return null
       }
-
-      return [
-        {
-          songId,
-          songmid: trackInfo.mid,
-          name: trackInfo.title,
-          singer: (trackInfo.singer || []).map((s: any) => s.name).join('/'),
-        },
-      ]
+      return songId
     } catch (error: any) {
-      txLog.error('searchSong 失败', { songmid, error: error.message })
-      return []
+      console.log(`[QQ歌单添加诊断] getSongIdByMid 异常 | mid=${songmid} | ${error.message}`)
+      return null
     }
   },
 
@@ -1321,5 +1312,276 @@ export default {
     }
 
     return true
+  },
+
+  /**
+   * 收藏 / 取消收藏专辑（QQ 音乐）。
+   *
+   * 对应 music.musicasset.AlbumFavWrite 的 FavAlbum / CancelFavAlbum，
+   * 与 API/QQMusicApi-new 的 album.fav_album / del_fav_album 同构。
+   *
+   * ⚠️ v_albumId 必须是**数字专辑 ID**，不是 albumMid ——
+   * 本 SDK 里各处流转的 albumId 字段实际存的是 mid，调用前必须先取到数字 ID，
+   * 否则服务端会静默拒绝（与收藏歌单 v_playlistId 同为数字 id）。
+   *
+   * @param albumId 数字专辑 ID
+   * @param isFav true=收藏, false=取消收藏
+   */
+  async favAlbum(albumId: number | string, isFav: boolean, retryNum = 0): Promise<any> {
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
+
+    if (!cookie) {
+      throw new Error('未设置QQ音乐Cookie')
+    }
+
+    const numericId = Number(albumId)
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      throw new Error('专辑ID无效（QQ收藏专辑需要数字专辑ID）')
+    }
+
+    try {
+      const payload = {
+        comm: { ct: 24, cv: 1800 },
+        req_0: {
+          module: 'music.musicasset.AlbumFavWrite',
+          method: isFav ? 'FavAlbum' : 'CancelFavAlbum',
+          param: { v_albumId: [numericId] },
+        },
+      }
+
+      const body = await this.sendSignedRequest(payload)
+
+      const outerCode = body?.code
+      const innerCode = body?.req_0?.code
+      const data = body?.req_0?.data || {}
+      const result = data.result
+      const failedIds: number[] = data.v_failedAlbumId || []
+
+      // 登录态失效：1000 / 1001
+      if (outerCode === 1000 || innerCode === 1000 || result === 1000 || result === 1001) {
+        throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
+      }
+      if (outerCode !== undefined && outerCode !== 0) {
+        throw new Error(`收藏专辑失败，服务端拒绝(外层code=${outerCode})，可能是Cookie已失效`)
+      }
+      if (innerCode !== undefined && innerCode !== 0) {
+        throw new Error(`收藏专辑失败(错误码: ${innerCode})，可能是Cookie已失效`)
+      }
+      if (result !== undefined && result !== 0) {
+        throw new Error(data.retMsg || `收藏专辑失败，错误码: ${result}`)
+      }
+      // 与 addSongToPlaylist 同理：成功但无确认视为静默拒绝
+      if (failedIds.length) {
+        throw new Error('收藏专辑失败：服务器未确认写入')
+      }
+
+      return { success: true, message: isFav ? '收藏成功' : '取消收藏成功' }
+    } catch (error: any) {
+      txLog.error('收藏专辑失败', { error: error.message, albumId: numericId, isFav })
+      errorLog.error(`[QQ音乐] 收藏专辑失败: ${error.message}`)
+
+      if (retryNum < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.favAlbum(albumId, isFav, retryNum + 1)
+      }
+      throw error
+    }
+  },
+
+  /**
+   * 获取用户收藏的专辑（QQ 音乐）。
+   *
+   * 对应 music.musicasset.AlbumFavRead / CgiGetAlbumFavInfo，
+   * 与 API/QQMusicApi-new 的 user.get_fav_album 同构。
+   *
+   * ⚠️ 和收藏歌单（getFavPlaylists）一样**必须传 euin**：
+   * 传明文 musicid 或省略都会报错（euink 打码值本身可用，见文件顶部 euin 实测注释）。
+   *
+   * @param page 页码，从 1 开始
+   * @param num 每页数量
+   */
+  async getFavAlbums(page = 1, num = 30, retryNum = 0): Promise<any> {
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
+
+    if (!cookie) {
+      throw new Error('未设置QQ音乐Cookie')
+    }
+
+    try {
+      const euin = this.extractEuin(cookie)
+
+      const param: Record<string, unknown> = {
+        offset: (page - 1) * num,
+        size: num,
+      }
+      if (euin) param.euin = euin
+
+      const payload = {
+        comm: { ct: 24, cv: 1800 },
+        req_0: {
+          module: 'music.musicasset.AlbumFavRead',
+          method: 'CgiGetAlbumFavInfo',
+          param,
+        },
+      }
+
+      const body = await this.sendSignedRequest(payload)
+
+      if (body.code !== 0 || body.req_0?.code !== 0) {
+        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
+        txLog.warn('=== [QQ][user]getFavAlbums 接口返回异常 ===', {
+          outerCode: body.code,
+          innerCode: body.req_0?.code,
+          hasEuin: Boolean(euin),
+        })
+        throw new Error('获取收藏专辑失败')
+      }
+
+      const data = body.req_0?.data || {}
+      const rawList = data.v_list || []
+      const total = data.total || 0
+
+      return {
+        list: rawList.map((item: any) => ({
+          id: item.id,
+          mid: item.mid || item.albumMid || '',
+          name: item.name || item.title || '',
+          picUrl: item.mid
+            ? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${item.mid}.jpg`
+            : '',
+          artists: (item.v_singer || item.singers || []).map((s: any) => ({
+            id: s.id ?? s.singerID ?? s.singerId,
+            mid: s.mid ?? s.singerMid,
+            name: s.name ?? s.singerName ?? '',
+          })),
+          // pubtime 是秒级时间戳；没有时退回 time_public（形如 2023-01-01）
+          publishTime: item.pubtime
+            ? new Date(Number(item.pubtime) * 1000).toISOString().slice(0, 10)
+            : item.time_public || '',
+          size: item.songnum ?? 0,
+          source: 'tx',
+        })),
+        total,
+        page,
+        pageSize: num,
+        hasMore: data.hasmore === 1,
+      }
+    } catch (error: any) {
+      if (retryNum < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.getFavAlbums(page, num, retryNum + 1)
+      }
+      throw error
+    }
+  },
+
+  /**
+   * 收藏 / 取消收藏歌单（QQ 音乐）。
+   *
+   * 对应 music.musicasset.PlaylistFavWrite 的 FavPlaylist / CancelFavPlaylist，
+   * 与 API/QQMusicApi-new 的 user.fav_songlist / unfav_songlist 同构。
+   *
+   * ⚠️ 两个易错点（与 favAlbum 同源）：
+   * 1. `v_playlistId` 要的是歌单的 **tid / disstid（数字）**，**不是**自建歌单的 dirid
+   *    —— 收藏列表里别人的歌单没有 dirid，用 dirid 会打到错误的写接口上。
+   * 2. param 必须带 `uin`，且值是 **euin（加密 uin，打码值可用）**，
+   *    传明文 musicid 或省略都会失败（见文件顶部 euin 实测注释）。
+   *
+   * 成功判定与 favAlbum 一致：外层 code / 内层 code / data.result 都要看，
+   * 另外 v_failedPlaylistId 非空视为静默失败。
+   *
+   * @param playlistId 歌单 tid（数字）
+   * @param isFav true=收藏, false=取消收藏
+   */
+  async favPlaylist(playlistId: number | string, isFav: boolean, retryNum = 0): Promise<any> {
+    const maxRetries = 3
+    const retryDelay = 200
+    const cookie = settingState.setting['common.tx_cookie']
+
+    if (!cookie) {
+      throw new Error('未设置QQ音乐Cookie')
+    }
+
+    const numericId = Number(playlistId)
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      throw new Error('歌单ID无效（QQ收藏歌单需要数字 tid）')
+    }
+
+    try {
+      const euin = this.extractEuin(cookie)
+      const param: Record<string, unknown> = { v_playlistId: [numericId] }
+      if (euin) param.uin = euin
+
+      const payload = {
+        comm: { ct: 24, cv: 1800 },
+        req_0: {
+          module: 'music.musicasset.PlaylistFavWrite',
+          method: isFav ? 'FavPlaylist' : 'CancelFavPlaylist',
+          param,
+        },
+      }
+
+      const body = await this.sendSignedRequest(payload)
+
+      const outerCode = body?.code
+      const innerCode = body?.req_0?.code
+      const data = body?.req_0?.data || {}
+      const result = data.result
+      const failedIds: number[] = data.v_failedPlaylistId || []
+
+      if (outerCode === 1000 || innerCode === 1000 || result === 1000 || result === 1001) {
+        throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
+      }
+      if (outerCode !== undefined && outerCode !== 0) {
+        throw new Error(
+          `${isFav ? '收藏' : '取消收藏'}歌单失败，服务端拒绝(外层code=${outerCode})，可能是Cookie已失效`
+        )
+      }
+      if (innerCode !== undefined && innerCode !== 0) {
+        throw new Error(
+          `${isFav ? '收藏' : '取消收藏'}歌单失败(错误码: ${innerCode})，可能是Cookie已失效`
+        )
+      }
+      if (result !== undefined && result !== 0) {
+        throw new Error(data.retMsg || `${isFav ? '收藏' : '取消收藏'}歌单失败，错误码: ${result}`)
+      }
+      if (failedIds.length) {
+        throw new Error(`${isFav ? '收藏' : '取消收藏'}歌单失败：服务器未确认写入`)
+      }
+
+      return { success: true, message: isFav ? '收藏成功' : '已取消收藏' }
+    } catch (error: any) {
+      txLog.error('收藏歌单操作失败', { error: error.message, playlistId: numericId, isFav })
+      errorLog.error(`[QQ音乐] 收藏歌单操作失败: ${error.message}`)
+
+      if (retryNum < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay))
+        return this.favPlaylist(playlistId, isFav, retryNum + 1)
+      }
+      throw error
+    }
+  },
+
+  /**
+   * 获取全部收藏专辑（自动翻页，与 wy 的 getAllSubAlbumList 对齐）。
+   * 带页数上限兜底，避免异常数据导致死循环。
+   */
+  async getAllFavAlbums(): Promise<any[]> {
+    const limit = 50
+    const maxPages = 20
+    let allAlbums: any[] = []
+    let page = 1
+    while (page <= maxPages) {
+      const result = await this.getFavAlbums(page, limit)
+      const list = result?.list || []
+      allAlbums = allAlbums.concat(list)
+      if (!result?.hasMore || list.length < limit) break
+      page += 1
+    }
+    return allAlbums
   },
 }

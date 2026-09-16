@@ -185,6 +185,49 @@ export const useTxSubscribedPlaylists = () => {
   return list;
 };
 
+export const useIsTxAlbumSubscribed = (albumId: string | number | undefined) => {
+  const strId = String(albumId)
+  const [isSubscribed, setIsSubscribed] = useState(() =>
+    albumId === undefined || albumId === null ? false : state.tx_subscribed_albums.some(a => String(a.id) === strId),
+  )
+
+  useEffect(() => {
+    if (albumId === undefined || albumId === null) {
+      setIsSubscribed(false)
+      return
+    }
+
+    const handleUpdate = () => {
+      const newSubscribedStatus = state.tx_subscribed_albums.some(a => String(a.id) === strId)
+      setIsSubscribed(newSubscribedStatus)
+    }
+
+    global.state_event.on('txSubscribedAlbumsChanged', handleUpdate)
+    handleUpdate()
+
+    return () => {
+      global.state_event.off('txSubscribedAlbumsChanged', handleUpdate)
+    }
+  }, [strId, albumId])
+
+  return isSubscribed
+}
+
+export const useTxSubscribedAlbums = () => {
+  const [list, setList] = useState(() => state.tx_subscribed_albums)
+  useEffect(() => {
+    const handleUpdate = () => {
+      setList([...state.tx_subscribed_albums])
+    }
+    global.state_event.on('txSubscribedAlbumsChanged', handleUpdate)
+    handleUpdate()
+    return () => {
+      global.state_event.off('txSubscribedAlbumsChanged', handleUpdate)
+    }
+  }, [])
+  return list
+}
+
 export const useIsKgLiked = (songId: string | number) => {
   const strId = String(songId)
   const [isLiked, setIsLiked] = useState(() => state.kg_liked_song_ids.has(strId))

@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useI18n } from '@/lang'
 import Menu, { type MenuType, type Position, type Menus } from '@/components/common/Menu'
 import { useSettingValue } from '@/store/setting/hook'
+import { showPlaybackIdentity } from '@/utils/music'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -36,6 +37,7 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const menuShare = useSettingValue('menu.share')
   const menuPlayMV = useSettingValue('menu.playMV')
   const menuSongDetail = useSettingValue('menu.songDetail')
+  const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
   useEffect(() => {
     void AsyncStorage.getItem('debug_player_mode').then(value => {
@@ -64,6 +66,7 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     if (musicInfo?.source === 'local') {
       menuItems.push({ action: 'editTag', label: t('edit_metadata') })
       menuItems.push({ action: 'fileInfo', label: t('local_music_view_file_info') })
+      if (showPlaybackIdentitySetting) menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
       if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
       return menuItems
     }
@@ -85,10 +88,11 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     }
     menuItems.push({ action: 'similarSongs', label: '相似歌曲' })
     menuItems.push({ action: 'clearCache', label: t('clear_music_cache') })
+    if (showPlaybackIdentitySetting) menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
     if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
 
     return menuItems
-  }, [menuPlayMV, menuShare, menuSongDetail, playerDebugEnabled, t])
+  }, [menuPlayMV, menuShare, menuSongDetail, showPlaybackIdentitySetting, playerDebugEnabled, t])
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     const selectInfo = selectInfoRef.current
@@ -116,6 +120,9 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
         break
       case 'debugPlay':
         props.onDebugPlay(selectInfo)
+        break
+      case 'playbackIdentity':
+        showPlaybackIdentity(selectInfo.musicInfo)
         break
       default:
         break

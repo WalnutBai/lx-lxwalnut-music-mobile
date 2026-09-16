@@ -11,6 +11,7 @@ import {
   setWySubscribedPlaylists,
   setWyUid,
   setTxLikedSongs,
+  setTxSubscribedAlbums,
   setKgLikedSongs,
   setKgSubscribedPlaylists,
 } from '@/store/user/action'
@@ -114,8 +115,18 @@ export default async (setting: LX.AppSetting) => {
       } catch (err: any) {
         toast(`QQ音乐数据获取失败: ${err.message}`)
       }
+
+      // 收藏专辑：给列表项/详情页的爱心提供初始填充状态
+      try {
+        const albums = await txUserApi.getAllFavAlbums()
+        setTxSubscribedAlbums(albums)
+        console.log(`QQ音乐收藏专辑加载成功，共 ${albums.length} 张`)
+      } catch (err: any) {
+        console.log(`QQ音乐收藏专辑获取失败: ${err.message}`)
+      }
     } else {
       setTxLikedSongs([])
+      setTxSubscribedAlbums([])
     }
   }
 

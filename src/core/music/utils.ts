@@ -719,6 +719,39 @@ export const tryUserDefinedSourceToggle = async ({
   throw new Error(global.i18n.t('toggle_source_failed'))
 }
 
+// 主流程超时：宿主等待「插件返回播放链接」的上限（player.mainProcessTimeout，单位秒，默认 8s）。
+// 超时即抛错，交由上层「播放失败策略」处理。
+// ⚠️ 与 player.ts 的 withFallbackTimeout 语义不同：那个超时后 resolve(null) 表示「本次没取到，继续下一轮重试」，
+// 这里必须 reject，才能把「该平台取链接失败」这一结论向上传递，而不是被当成一次可重试的空结果。
+const MAIN_PROCESS_TIMEOUT_DEFAULT_SEC = 8
+const getMainProcessTimeoutMs = (): number => {
+  const sec = parseInt(String(settingState.setting['player.mainProcessTimeout'] ?? ''), 10)
+  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : MAIN_PROCESS_TIMEOUT_DEFAULT_SEC * 1000
+}
+const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    let settled = false
+    const timer = BackgroundTimer.setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error(`获取播放链接超时（${ms / 1000}s）`))
+    }, ms)
+    void task.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        BackgroundTimer.clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        if (settled) return
+        settled = true
+        BackgroundTimer.clearTimeout(timer)
+        reject(err)
+      }
+    )
+  })
+
 /**
  * Get online music URL
  */
@@ -842,13 +875,15 @@ export const handleGetOnlineMusicUrl = async ({
 
     // 单次请求：只请求目标档位一次，失败直接抛出，不再自动降档轮询。
     // 降档改由失败策略「降低音质」逐档驱动，每档一次。
-    return reqPromise.then(
-      (result: { url: string; type: LX.Quality; isQualityFallback?: boolean }) => {
-        if (!result.url || result.url.length < 10) {
-        }
-        return result
+    // 外层套主流程超时：到点仍没拿到链接就抛错，直接交给播放失败策略。
+    return withMainProcessTimeout<{ url: string; type: LX.Quality; isQualityFallback?: boolean }>(
+      reqPromise,
+      getMainProcessTimeoutMs()
+    ).then((result) => {
+      if (!result.url || result.url.length < 10) {
       }
-    )
+      return result
+    })
   }
 
   const availableQualities = Object.keys(musicInfo.meta._qualitys ?? {}) as LX.Quality[]

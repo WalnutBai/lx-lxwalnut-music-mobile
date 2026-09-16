@@ -52,6 +52,7 @@ const ACTION_ICONS: Record<string, string> = {
   export: 'share',
   delete: 'remove',
   fetchPicFromOnline: 'album',
+  playbackIdentity: 'music_time',
 }
 const ACTION_SVG_ICONS: Record<string, string> = {
   pushToXiaomi: 'speaker',
@@ -70,6 +71,7 @@ const ACTION_SVG_ICONS: Record<string, string> = {
   sync: 'action-sync',
   import: 'action-import',
   remove: 'action-remove',
+  playbackIdentity: 'action-file-info',
 }
 
 const MusicActionSheet = <M extends Menus>({

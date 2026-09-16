@@ -26,6 +26,7 @@ const createProfile = (lrcFontSize: number): LX.PlayDetailProfile => ({
   showPlayerOnLyric: true,
   showSource: true,
   showQuality: true,
+  showAlbumName: true,
   bgFollowGlobal: true,
   bgPicOpacity: DEFAULT_BG_PIC_OPACITY,
   bgBlur: DEFAULT_BG_BLUR,
@@ -104,6 +105,7 @@ export const activatePlayDetailProfile = (
       'playDetail.isShowPlayerOnLyric': profile.showPlayerOnLyric,
       'playDetail.isShowSource': profile.showSource,
       'playDetail.isShowQuality': profile.showQuality,
+      'playDetail.isShowAlbumName': profile.showAlbumName,
       // 播放详情页背景的不透明度 / 模糊度：与上面几项同属「四套独立配置」，
       // 但只在 playDetail.bgStyle === 'global' 分支被 PageContent 消费
       // （模糊渐变分支独立，不受这两个值影响）。
@@ -151,6 +153,9 @@ export const withGlobalPlayDetailProfileUpdate = (
   }
   if (setting['playDetail.isShowSource'] !== undefined) {
     profilePatch.showSource = setting['playDetail.isShowSource']
+  }
+  if (setting['playDetail.isShowAlbumName'] !== undefined) {
+    profilePatch.showAlbumName = setting['playDetail.isShowAlbumName']
   }
   if (setting['playDetail.isCoverSpin'] !== undefined) {
     profilePatch.coverSpin = setting['playDetail.isCoverSpin']
@@ -209,6 +214,9 @@ export const withActivePlayDetailProfileUpdate = (
   }
   if (setting['playDetail.isShowQuality'] !== undefined) {
     profilePatch.showQuality = setting['playDetail.isShowQuality']
+  }
+  if (setting['playDetail.isShowAlbumName'] !== undefined) {
+    profilePatch.showAlbumName = setting['playDetail.isShowAlbumName']
   }
   if (setting['playDetail.bgFollowGlobal'] !== undefined) {
     profilePatch.bgFollowGlobal = setting['playDetail.bgFollowGlobal']

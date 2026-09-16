@@ -150,6 +150,25 @@ export const removeTxSubscribedPlaylist = (id: string | number) => {
   global.state_event.txSubscribedPlaylistsChanged()
 }
 
+export const setTxSubscribedAlbums = (albums: SubscribedAlbumInfo[]) => {
+  state.tx_subscribed_albums = albums
+  global.state_event.txSubscribedAlbumsChanged()
+}
+export const addTxSubscribedAlbum = (album: SubscribedAlbumInfo) => {
+  if (state.tx_subscribed_albums.some(a => String(a.id) === String(album.id))) return
+  state.tx_subscribed_albums = [album, ...state.tx_subscribed_albums]
+  global.state_event.txSubscribedAlbumsChanged()
+}
+export const removeTxSubscribedAlbum = (id: string | number) => {
+  const strId = String(id)
+  const index = state.tx_subscribed_albums.findIndex(a => String(a.id) === strId)
+  if (index < 0) return
+  const newList = [...state.tx_subscribed_albums]
+  newList.splice(index, 1)
+  state.tx_subscribed_albums = newList
+  global.state_event.txSubscribedAlbumsChanged()
+}
+
 export const setKgLikedSongs = (ids: (string | number)[]) => {
   state.kg_liked_song_ids = new Set(ids.map(String))
   global.state_event.kgLikedListChanged()
