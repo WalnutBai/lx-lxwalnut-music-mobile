@@ -86,7 +86,7 @@ export default memo(({ artist, showFollowButton = false }: { artist: any, showFo
             ? `歌曲: ${artist.songNum || 0}  专辑: ${artist.albumSize || 0}`
             : artist.source === 'kg'
               ? `歌曲: ${artist.songNum || 0}  专辑: ${artist.albumSize || 0}`
-              : `专辑: ${artist.albumSize}`}
+              : `歌曲: ${artist.songNum || 0}  专辑: ${artist.albumSize || 0}`}
         </Text>
       </View>
       {showFollowButton && artist.source !== 'tx' && artist.source !== 'kg' && (

@@ -12,6 +12,10 @@ import { useIsWyAlbumSubscribed } from '@/store/user/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedAlbum, removeWySubscribedAlbum } from '@/store/user/action'
 import { type SubscribedAlbumInfo } from '@/store/user/state'
+import { scaleSizeH } from '@/utils/pixelRatio'
+import { LIST_ITEM_HEIGHT } from '@/config/constant'
+
+const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
 export default memo(({ componentId, item, width, viewMode }: { componentId: string, item: any, width: number, viewMode: 'grid' | 'list' }) => {
   const theme = useTheme()
@@ -66,16 +70,20 @@ export default memo(({ componentId, item, width, viewMode }: { componentId: stri
   if (viewMode === 'list') {
     return (
       <TouchableOpacity style={[listStyles.container, { width }]} onPress={handlePress}>
-        <Image url={item.picUrl} style={listStyles.artwork} />
+        <View style={listStyles.coverCol}>
+          <Image url={item.picUrl} style={listStyles.artwork} />
+        </View>
         <View style={listStyles.info}>
           <Text style={listStyles.name} numberOfLines={1}>{item.name}</Text>
-          <Text style={listStyles.time} size={12} color={theme['c-font-label']}>
-            {item.size} 首
-          </Text>
+          <View style={listStyles.metaRow}>
+            <Text size={11} color={theme['c-font-label']}>
+              {item.size} 首
+            </Text>
+          </View>
         </View>
         {item.source === 'wy' && (
           <TouchableOpacity style={listStyles.likeButton} onPress={toggleSubscribe}>
-            <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : theme['c-font-label']} size={18} />
+            <Icon name={isSubscribed ? 'love-filled' : 'love'} color={isSubscribed ? theme['c-liked'] : theme['c-font-label']} size={16} />
           </TouchableOpacity>
         )}
       </TouchableOpacity>
@@ -135,25 +143,36 @@ const listStyles = createStyle({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 0,
+    height: ITEM_HEIGHT,
+    paddingRight: 2,
+  },
+  coverCol: {
+    width: 70,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   artwork: {
-    width: 60,
-    height: 60,
-    borderRadius: 6,
+    width: 52,
+    height: 52,
+    borderRadius: 4,
   },
   info: {
     flex: 1,
-    marginLeft: 15,
     justifyContent: 'center',
+    paddingLeft: 2,
+    paddingRight: 2,
   },
   name: {
-    fontSize: 15,
-    marginBottom: 5,
+    marginBottom: 4,
   },
-  time: {},
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   likeButton: {
-    paddingHorizontal: 25,
+    height: '80%',
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 })

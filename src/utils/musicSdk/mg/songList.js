@@ -1,4 +1,5 @@
 import { httpFetch } from '../../request'
+import { pickAuthorAvatar } from '../utils'
 import { formatPlayCount } from '../../index'
 import { filterMusicInfoListV5 } from './musicInfo'
 import { createSignature } from './musicSearch'
@@ -108,6 +109,14 @@ export default {
         img: body.data.imgItem.img,
         desc: body.data.summary,
         author: body.data.ownerName,
+        // 发布者头像：咪咕该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
+        authorAvatar: pickAuthorAvatar('mg', body.data, [
+          'ownerPic',
+          'ownerIcon',
+          'ownerImgUrl',
+          'ownerHeadPic',
+          'ownerAvatar',
+        ]),
         play_count: formatPlayCount(body.data.opNumItem.playNum),
       }
       return cachedDetailInfo

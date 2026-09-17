@@ -50,6 +50,8 @@ export interface OnlineListProps {
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   ListFooterComponent?: ListProps['ListFooterComponent']
+  /** 外部监听列表滚动 */
+  onScroll?: ListProps['onScroll']
   checkHomePagerIdle?: boolean
   rowType?: RowInfoType
   listId?: string
@@ -61,6 +63,8 @@ export interface OnlineListProps {
   onPushToXiaomi?: (info: SelectInfo) => void
   onMultiSelectModeChange?: (isMultiSelect: boolean) => void
   hideMultipleModeBar?: boolean
+  /** 当全选状态因用户手动勾选而变化时回调（hideMultipleModeBar=true 时用于同步外部浮动栏） */
+  onSelectAllChange?: (isAll: boolean) => void
 }
 
 export interface OnlineListType {
@@ -68,7 +72,11 @@ export interface OnlineListType {
   setStatus: (val: Status) => void
   getList: () => LX.Music.MusicInfoOnline[]
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
+  /** 回到列表顶部（一体滚动时头部内的输入框展开需要） */
+  scrollToTop: (animated?: boolean) => void
   exitMultiSelectMode: () => void
+  /** 进入多选模式（歌单详情页头部的「批量操作」按钮入口，等价于长按列表项） */
+  enterMultiSelectMode: () => void
   switchSelectMode: (mode: SelectMode) => void
   selectAll: (isAll: boolean) => void
   batchDownload: () => void
@@ -83,6 +91,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       progressViewOffset,
       ListHeaderComponent,
       ListFooterComponent,
+      onScroll,
       checkHomePagerIdle = false,
       rowType,
       listId,
@@ -94,6 +103,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       onPushToXiaomi,
       onMultiSelectModeChange,
       hideMultipleModeBar = false,
+      onSelectAllChange,
     },
     ref,
   ) => {
@@ -126,8 +136,14 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       scrollToInfo(info) {
         listRef.current?.scrollToInfo(info)
       },
+      scrollToTop(animated = false) {
+        listRef.current?.scrollToTop(animated)
+      },
       exitMultiSelectMode() {
         hancelExitSelect()
+      },
+      enterMultiSelectMode() {
+        hancelMultiSelect()
       },
       switchSelectMode(mode) {
         hancelSwitchSelectMode(mode)
@@ -362,6 +378,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             onMuiltSelectMode={hancelMultiSelect}
             onSelectAll={(isAll) => {
               if (!hideMultipleModeBar) multipleModeBarRef.current?.setIsSelectAll(isAll)
+              onSelectAllChange?.(isAll)
             }}
             onRefresh={onRefresh}
             onLoadMore={onLoadMore}
@@ -369,6 +386,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             progressViewOffset={progressViewOffset}
             ListHeaderComponent={ListHeaderComponent}
             ListFooterComponent={ListFooterComponent}
+            onScroll={onScroll}
             checkHomePagerIdle={checkHomePagerIdle}
             rowType={rowType}
             playingId={playingId}

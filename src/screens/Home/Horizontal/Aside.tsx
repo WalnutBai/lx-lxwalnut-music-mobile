@@ -102,12 +102,15 @@ const styles = createStyle({
   },
 })
 
-const Header = () => {
+const Header = ({ onNavigate }: { onNavigate?: () => void }) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
 
   const handleLogoPress = () => {
     setNavActiveId('nav_love')
+    // 推栈屏（如歌手详情）里点侧栏要先退回首页，否则只改了首页当前页、被推栈屏盖住，
+    // 用户看到的就是「点了没反应」
+    onNavigate?.()
   }
 
   return (
@@ -186,9 +189,15 @@ const MenuItem = ({
   )
 }
 
-export default memo(() => {
+// onNavigate：可选的「导航后回调」，给推栈屏（如横屏歌手详情）复用同一个侧栏用 ——
+// 那些屏是 RNN 推上去的，点侧栏必须先 pop 回首页，否则当前页变了却被推栈屏盖着。
+export default memo(({ onNavigate }: { onNavigate?: () => void }) => {
   const theme = useTheme()
   const lastExitPressed = useRef(0)
+  useEffect(() => {
+    console.log('[RotTrace] 横屏侧栏 Aside 已挂载')
+    return () => console.log('[RotTrace] 横屏侧栏 Aside 已卸载')
+  }, [])
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')
   const showExitBtn = useSettingValue('common.showExitBtn')
@@ -222,6 +231,7 @@ export default memo(() => {
           ? getLastDriveNavId()
           : id
     setNavActiveId(targetId as InitState['navActiveId'])
+    onNavigate?.()
   }
 
   const handleMusicRecognitionPress = () => {
@@ -294,7 +304,7 @@ export default memo(() => {
         backgroundColor: 'transparent',
       }}
     >
-      <Header />
+      <Header onNavigate={onNavigate} />
       <ScrollView style={styles.menus}>
         <View style={styles.list}>
           {filteredNavMenus.map((menu) => (

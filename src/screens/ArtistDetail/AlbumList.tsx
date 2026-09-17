@@ -1,5 +1,12 @@
 import { memo, useMemo } from 'react'
-import { FlatList, View, RefreshControl } from 'react-native'
+import {
+  FlatList,
+  View,
+  RefreshControl,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type FlatListProps,
+} from 'react-native'
 import AlbumListItem from './AlbumListItem'
 import { useHorizontalMode, useLayout } from '@/utils/hooks'
 import { useTheme } from '@/store/theme/hook'
@@ -12,6 +19,20 @@ import { createStyle } from '@/utils/tools'
 const MIN_WIDTH = scaleSizeW(120)
 const HORIZONTAL_SPACING = 24
 
+interface AlbumListProps {
+  componentId: string
+  albums: any[]
+  loading: boolean
+  hasMore: boolean
+  onLoadMore: () => void
+  onRefresh: () => void
+  /** 列表顶部占位（歌手详情页用来给可折叠头部留位置） */
+  ListHeaderComponent?: FlatListProps<any>['ListHeaderComponent']
+  /** 列表滚动回调（歌手详情页用来驱动头部折叠） */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  viewMode: 'grid' | 'list'
+}
+
 export default memo(
   ({
     componentId,
@@ -21,8 +42,9 @@ export default memo(
     onLoadMore,
     onRefresh,
     ListHeaderComponent,
+    onScroll,
     viewMode,
-  }) => {
+  }: AlbumListProps) => {
     const { onLayout, width } = useLayout()
     const theme = useTheme()
     const t = useI18n()
@@ -46,7 +68,7 @@ export default memo(
     }, [width, viewMode, isHorizontal])
 
     const renderItem = ({ item }: { item: any }) => {
-      if (item.id.toString().startsWith('white__')) {
+      if (item?.id != null && item.id.toString().startsWith('white__')) {
         return <View style={{ width: rowInfo.itemWidth }} />
       }
       return (
@@ -90,11 +112,13 @@ export default memo(
             numColumns={rowInfo.num}
             data={list}
             renderItem={renderItem}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item) => String(item?.id ?? '')}
             onEndReached={onLoadMore}
             onEndReachedThreshold={0.5}
             ListHeaderComponent={ListHeaderComponent}
             contentContainerStyle={styles.listContentContainer}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
             ListFooterComponent={ListFooterComponent}
             refreshControl={
               <RefreshControl
@@ -114,7 +138,6 @@ export default memo(
 const styles = createStyle({
   container: {
     flex: 1,
-    paddingHorizontal: 8,
   },
   row: {
     justifyContent: 'space-between',

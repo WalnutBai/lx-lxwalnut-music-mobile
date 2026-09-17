@@ -7,6 +7,7 @@ import type { SelectMode } from './MultipleModeBar'
 import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
 import { useSettingValue } from '@/store/setting/hook'
+import { useWindowSize } from '@/utils/hooks'
 import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
@@ -29,6 +30,8 @@ export interface ListProps {
   progressViewOffset?: number
   ListHeaderComponent?: FlatListType['ListEmptyComponent']
   ListFooterComponent?: FlatListType['ListFooterComponent']
+  /** 外部监听列表滚动 */
+  onScroll?: FlatListType['onScroll']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
   forcePlayList?: boolean
@@ -46,6 +49,12 @@ export interface ListType {
   getList: () => LX.Music.MusicInfoOnline[]
   setStatus: (val: Status) => void
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
+  /**
+   * 回到列表顶部。
+   * 头部作为 ListHeaderComponent 一体滚动后，头部内的输入框（如歌单页搜索栏）
+   * 展开时若列表已滚动，输入框会留在屏幕外，需要先回顶。
+   */
+  scrollToTop: (animated?: boolean) => void
 }
 
 export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
@@ -63,6 +72,7 @@ const List = forwardRef<ListType, ListProps>(
       progressViewOffset,
       ListHeaderComponent,
       ListFooterComponent,
+      onScroll,
       checkHomePagerIdle,
       rowType,
       forcePlayList,
@@ -82,7 +92,15 @@ const List = forwardRef<ListType, ListProps>(
     const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
     const [visibleMultiSelect, setVisibleMultiSelect] = useState(false)
     const [status, setStatus] = useState<Status>('idle')
-    const rowInfo = useRef(getRowInfo(rowType))
+    /*
+      列数必须跟随当前窗口尺寸重算：横竖屏切换后屏宽/屏高互换，列表要从单列变双列（或反之）。
+      以前用 useRef 只在首次渲染算一次，旋转后列数不更新、FlatList 也不会按新布局重建，
+      表现就是旋转后列表仍是旧的列数、行高与容器不匹配。
+      改为随窗口尺寸重算，并让 FlatList 的 key 跟着 rowNum 变化（见下方 key）：
+      key 变化会重建 FlatList 按新列数排版，列表数据保存在 currentList 里，不会丢。
+    */
+    const { width: winWidth, height: winHeight } = useWindowSize()
+    const rowInfo = useMemo(() => getRowInfo(rowType), [rowType, winWidth, winHeight])
     const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const instanceIdRef = useRef(++onlineListInstanceCounter)
 
@@ -130,11 +148,14 @@ const List = forwardRef<ListType, ListProps>(
         const index = currentList.findIndex((item) => item.id === info.id)
         if (index > -1) {
           flatListRef.current?.scrollToIndex({
-            index: Math.floor(index / (rowInfo.current.rowNum ?? 1)),
+            index: Math.floor(index / (rowInfo.rowNum ?? 1)),
             viewPosition: 0.3,
             animated: true,
           })
         }
+      },
+      scrollToTop(animated = false) {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated })
       },
     }))
 
@@ -235,7 +256,7 @@ const List = forwardRef<ListType, ListProps>(
           onShowMenu={onShowMenu}
           selectedList={selectedList}
           playingId={playingId}
-          rowInfo={rowInfo.current}
+          rowInfo={rowInfo}
           isShowAlbumName={isShowAlbumName}
         />
       )
@@ -291,12 +312,12 @@ const List = forwardRef<ListType, ListProps>(
     return (
       <View style={styles.list}>
         <FlatList
-          key={`onlinelist_grid_${rowInfo.current.rowNum}`}
+          key={`onlinelist_grid_${rowInfo.rowNum}`}
           ref={flatListRef}
           style={styles.listContent}
           data={currentList}
           extraData={currentList.length}
-          numColumns={rowInfo.current.rowNum}
+          numColumns={rowInfo.rowNum}
           horizontal={false}
           maxToRenderPerBatch={6}
           // updateCellsBatchingPeriod={80}
@@ -306,6 +327,8 @@ const List = forwardRef<ListType, ListProps>(
           keyExtractor={getkey}
           getItemLayout={getItemLayout}
           onScrollBeginDrag={handleScrollBeginDrag}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           // onRefresh={onRefresh}
           // refreshing={refreshing}
           onEndReachedThreshold={0.5}

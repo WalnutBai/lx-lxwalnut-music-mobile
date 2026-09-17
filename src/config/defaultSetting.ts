@@ -231,7 +231,7 @@ const defaultSetting: LX.AppSetting = {
   'menu.moveTo': true,
   'menu.changePosition': true,
   'menu.changeSource': true,
-  'artistDetail.albumViewMode': 'grid',
+  'artistDetail.albumViewMode': 'list',
 
   'download.enable': true,
   'download.concurrentCount': 1,

@@ -25,7 +25,6 @@ export interface MultipleModeBarType {
 
 export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
   ({ onSelectAll, onSwitchMode, onExitSelectMode, onDownload }, ref) => {
-    // const isGetDetailFailedRef = useRef(false)
     const [visible, setVisible] = useState(false)
     const [animatePlayed, setAnimatPlayed] = useState(true)
     const animFade = useRef(new Animated.Value(0)).current
@@ -54,7 +53,6 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
     }))
 
     const handleShow = useCallback(() => {
-      // console.log('show List')
       setVisible(true)
       setAnimatPlayed(false)
       requestAnimationFrame(() => {
@@ -100,9 +98,8 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
     const animaStyle = useMemo(
       () => ({
         ...styles.container,
-        // backgroundColor: theme['c-content-background'],
         borderBottomColor: theme['c-border-background'],
-        opacity: visibleBar ? animFade : 0, // Bind opacity to animated value
+        opacity: visibleBar ? animFade : 0,
         transform: [{ translateY: animTranslateY }],
       }),
       [animFade, animTranslateY, theme, visibleBar]
@@ -143,11 +140,9 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
               <Text color={theme['c-button-font']}>{global.i18n.t('list_select_range')}</Text>
             </Button>
           </View>
-
           <TouchableOpacity onPress={onDownload} style={styles.btn}>
             <Text color={theme['c-button-font']}>{global.i18n.t('download')}</Text>
           </TouchableOpacity>
-
           <TouchableOpacity onPress={handleSelectAll} style={styles.btn}>
             <Text color={theme['c-button-font']}>
               {global.i18n.t(isSelectAll ? 'list_select_unall' : 'list_select_all')}
@@ -189,7 +184,6 @@ const styles = createStyle({
     flex: 1,
   },
   btn: {
-    // flex: 1,
     paddingLeft: 18,
     paddingRight: 18,
     alignItems: 'center',

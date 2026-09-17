@@ -7,7 +7,7 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react'
-import { useSettingDetailTitle } from '@/store/common/hook'
+import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
 import { Keyboard, View } from 'react-native'
 import Search from '../Views/Search'
 import SongList from '../Views/SongList'
@@ -335,9 +335,18 @@ const SettingPage = () => {
 }
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
+  // 整屏覆盖的子页面（歌单详情等）打开时，横向翻页也必须禁用（竖屏详情页是铺满全屏的）：
+  // 否则在详情里左右滑就会切到别的导航页，详情层却还挂在原来那页上，页面完全不独立。
+  const isFullscreenDetail = useHideHomeHeader()
   const pagerViewRef = useRef<ComponentRef<typeof PagerView>>(null)
   const [activeNavId, setActiveNavIdState] = useState(commonState.navActiveId)
   const [mylistDetailActive, setMylistDetailActive] = useState(false)
+
+  useEffect(() => {
+    console.log('[RotTrace] 竖屏 Main(PagerView) 已挂载', { navActiveId: commonState.navActiveId })
+    return () =>
+      console.log('[RotTrace] 竖屏 Main(PagerView) 已卸载', { navActiveId: commonState.navActiveId })
+  }, [])
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
   const uiLayout = useSettingValue('list.uiLayout')
@@ -425,13 +434,25 @@ const Main = () => {
     return subscribeMylistDetail((active) => {
       const enabled =
         !active &&
+        !isFullscreenDetail &&
         !settingDetailTitle &&
         !!settingState.setting['common.homePageScroll'] &&
         commonState.navActiveId !== 'nav_play_history'
       setMylistDetailActive(active)
       pagerViewRef.current?.setScrollEnabled(enabled)
     })
-  }, [settingDetailTitle])
+  }, [settingDetailTitle, isFullscreenDetail])
+
+  // 整屏覆盖层开合时同步一次：关闭后要恢复用户设置的翻页能力。
+  useEffect(() => {
+    pagerViewRef.current?.setScrollEnabled(
+      !isFullscreenDetail &&
+        !settingDetailTitle &&
+        !mylistDetailActive &&
+        !!settingState.setting['common.homePageScroll'] &&
+        commonState.navActiveId !== 'nav_play_history'
+    )
+  }, [isFullscreenDetail, settingDetailTitle, mylistDetailActive])
 
   useEffect(() => {
     let index = viewMap[commonState.navActiveId]
@@ -466,7 +487,8 @@ const Main = () => {
     const handleUpdate = (id: CommonState['navActiveId']) => {
       setActiveNavIdState(id)
       pagerViewRef.current?.setScrollEnabled(
-        !mylistDetailActive &&
+        !isFullscreenDetail &&
+          !mylistDetailActive &&
           !settingDetailTitle &&
           !!settingState.setting['common.homePageScroll'] &&
           id !== 'nav_play_history'
@@ -486,7 +508,8 @@ const Main = () => {
     ) => {
       if (!keys.includes('common.homePageScroll')) return
       pagerViewRef.current?.setScrollEnabled(
-        !mylistDetailActive &&
+        !isFullscreenDetail &&
+          !mylistDetailActive &&
           !settingDetailTitle &&
           !!setting['common.homePageScroll'] &&
           commonState.navActiveId !== 'nav_play_history'
@@ -499,7 +522,7 @@ const Main = () => {
       global.state_event.off('navActiveIdUpdated', handleUpdate)
       global.state_event.off('configUpdated', handleConfigUpdate)
     }
-  }, [viewMap, visibleNavs, mylistDetailActive, settingDetailTitle])
+  }, [viewMap, visibleNavs, mylistDetailActive, settingDetailTitle, isFullscreenDetail])
 
   const pages = useMemo(() => {
     const pageComponents: Partial<Record<NAV_ID_Type, ReactNode>> = {
@@ -533,6 +556,7 @@ const Main = () => {
         onPageSelected={onPageSelected}
         onPageScrollStateChanged={onPageScrollStateChanged}
         scrollEnabled={
+          !isFullscreenDetail &&
           !settingDetailTitle &&
           !mylistDetailActive &&
           settingState.setting['common.homePageScroll'] &&

@@ -15,6 +15,8 @@ import { BackHandler } from 'react-native'
 import { toast } from '@/utils/tools'
 import commonState from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
+import { useSettingValue } from '@/store/setting/hook'
+import { useHideHomeHeader } from '@/store/common/hook'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
 import { setSearchText as setSearchState } from '@/core/search/search'
@@ -37,9 +39,16 @@ interface Props {
 
 export default ({ componentId }: Props) => {
   const isHorizontalMode = useHorizontalMode()
+  // 整屏覆盖的子页面（歌单详情等）打开时，横屏侧栏会整条让开（见 Horizontal/index.tsx）。
+  // 播放器必须同步取消「侧栏留白」，否则会偏右 68dp、左边空出一条给不存在的侧栏。
+  const isFullscreenDetail = useHideHomeHeader()
   const t = useI18n()
   const lastBackPressed = useRef(0)
   const previousHorizontalModeRef = useRef(isHorizontalMode)
+  const bgStyle = useSettingValue('playDetail.bgStyle')
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const enableHomeGradient = bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal
 
   useEffect(() => {
     const handleDimensionsChange = ({
@@ -84,6 +93,13 @@ export default ({ componentId }: Props) => {
     })
     previousHorizontalModeRef.current = isHorizontalMode
   }, [isHorizontalMode])
+
+  useEffect(() => {
+    console.log('[RotTrace] Home isFullscreenDetail 变化', {
+      isFullscreenDetail,
+      navActiveId: commonState.navActiveId,
+    })
+  }, [isFullscreenDetail])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
@@ -143,13 +159,15 @@ export default ({ componentId }: Props) => {
 
   return (
     <>
-      <PageContent>
+      <PageContent allowDynamicBackground={enableHomeGradient} enableGradientBg={enableHomeGradient}>
         <View style={styles.root}>
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />
           ) : (
             <Vertical componentId={componentId} />
           )}
+          {/* ⚠️ 不再传 landscapeSidebarHidden：横屏侧栏恒常驻（歌单详情打开时也只让开顶栏），
+              播放栏必须一直为侧栏留白，否则详情打开时播放栏会滑到侧栏上方盖住它。 */}
           <PlayerBar componentId={componentId} isHome />
         </View>
       </PageContent>

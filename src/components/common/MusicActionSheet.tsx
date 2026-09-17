@@ -10,6 +10,7 @@ import { SvgIcon } from './SvgIcon'
 import { defaultHeaders } from './Image'
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
+import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import type { Menus } from './Menu'
 
 interface Props<M extends Menus = Menus> {
@@ -91,6 +92,11 @@ const MusicActionSheet = <M extends Menus>({
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
+  const bgStyle = useSettingValue('playDetail.bgStyle')
+
+  // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
+  const useGradient = bgStyle === 'trueGaussianGradient' && dynamicBgGlobal && typeof dynamicPic === 'string'
+
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isLandscape
@@ -102,7 +108,7 @@ const MusicActionSheet = <M extends Menus>({
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
-  const hasBg = Boolean(bgSource)
+  const hasBg = Boolean(bgSource) || useGradient
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
   const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
   const contentHeight = 36 + menuRows * 52
@@ -118,7 +124,11 @@ const MusicActionSheet = <M extends Menus>({
         { backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] },
       ]}
     >
-      {hasBg && bgSource ? (
+      {hasBg && useGradient && typeof dynamicPic === 'string' ? (
+        <View style={styles.background}>
+          <GradientBackground pic={dynamicPic} blur={blur} trueGaussian />
+        </View>
+      ) : hasBg && bgSource ? (
         <ImageBackground
           style={styles.background}
           source={bgSource}

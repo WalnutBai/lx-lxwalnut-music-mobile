@@ -250,6 +250,9 @@ export default {
       picUrl: item.picUrl,
       alias: item.alias,
       albumSize: item.albumSize,
+      // 网易搜索接口返回的歌曲数是 musicSize（不是 songNum），这里映射成 songNum 统一字段，
+      // 让关注/搜索列表的歌手行能像 tx/kg 一样显示「歌曲: x  专辑: y」。
+      songNum: item.musicSize,
       source: 'wy',
     }))
   },

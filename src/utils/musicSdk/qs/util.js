@@ -253,7 +253,10 @@ export const downloadAndDecrypt = async (url, playAuth, trackId) => {
   return `file://${outPath}`
 }
 
-function buildCoverUrl(image) {
+// 汽水封面拼接唯一实现：urls 里挑一个可用基址 + uri + 模板前缀。
+// ⚠️ 各平台的封面字段名不同：汽水是 url_cover（{urls,uri,template_prefix}），没有 cover.url。
+// 需要拼封面一律 import 本函数，不要再各自内联复制（历史上 songList / musicSearch 各抄了一份）。
+export function buildCoverUrl(image) {
   if (!image?.urls?.length) return ''
   const base = image.urls.find(Boolean) || ''
   if (!base || !image.uri) return base

@@ -27,6 +27,7 @@ import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
+import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 
 interface MyListItemProps {
   item: LX.List.MyListInfo
@@ -287,6 +288,10 @@ export default memo(() => {
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const blur = useSettingValue('theme.blur')
   const picOpacity = useSettingValue('theme.picOpacity')
+  const bgStyle = useSettingValue('playDetail.bgStyle')
+
+  // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
+  const useGradient = bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
 
   // 全局开关开启时：自定义背景优先，其次动态封面，最后使用当前主题背景。
   const isLandscape = windowSize.width > windowSize.height
@@ -302,7 +307,7 @@ export default memo(() => {
     : typeof globalBg === 'string'
       ? { uri: globalBg, headers: defaultHeaders }
       : globalBg
-  const showSidebarBg = Boolean(sidebarBgSource)
+  const showSidebarBg = Boolean(sidebarBgSource) || useGradient
   const fontColor = useSidebarFontColor()
 
   const handlePress = (id: IdType) => {
@@ -381,7 +386,9 @@ export default memo(() => {
         backgroundColor: showSidebarBg ? 'transparent' : theme['c-content-background'],
       }}
     >
-      {showSidebarBg && sidebarBgSource ? (
+      {useGradient && typeof dynamicPic === 'string' ? (
+        <GradientBackground pic={dynamicPic} blur={blur} trueGaussian />
+      ) : showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{
             position: 'absolute',

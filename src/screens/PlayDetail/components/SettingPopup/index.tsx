@@ -217,8 +217,9 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
                 <SettingShowQuality inline />
               </View>
               {/* 「显示专辑」控制的是歌曲信息区里的「歌手 - 专辑」那一段，
-                  与上面的平台/音质同属播放信息，但单独占一行，三个挤一行会放不下 */}
-              <SettingShowAlbumName />
+                  与上面的平台/音质同属播放信息，但单独占一行，三个挤一行会放不下。
+                  这里也走 inline：让复选框左边沿和上排两个并排开关贴齐同一个 groupContent.paddingLeft。 */}
+              <SettingShowAlbumName inline />
             </SettingGroup>
             <SettingGroup
               title="背景风格"

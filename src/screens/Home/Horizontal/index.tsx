@@ -19,6 +19,9 @@ const styles = createStyle({
 })
 
 export default ({ componentId }: { componentId: string }) => {
+  // ⚠️ 横屏侧栏必须恒常驻：它曾由「整屏覆盖」标记门控，旋转时 Home 外壳整树重建，
+  // 新挂载的横屏树首帧读到旧标记 → 侧栏被跳过渲染 → 「旋转后侧栏整条消失、卡片撑满、播放栏错位」。
+  // 现在横屏打开歌单详情只让顶部那条导航/标题栏让开（见 Home/Horizontal/Header.tsx），侧栏不动。
   useEffect(() => {
     console.log('[OrientationTrace] Horizontal布局已挂载', {
       navActiveId: commonState.navActiveId,

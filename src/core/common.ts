@@ -128,6 +128,18 @@ export const setPlaylistTitle = (title: string | null) => {
 export const setSettingDetailTitle = (title: string | null) => {
   commonActions.setSettingDetailTitle(title)
 }
+
+/**
+ * 声明「本页以整屏覆盖层形态接管界面」（如歌单详情），首页顶栏随之隐藏；
+ * 组件卸载时调用 releaseFullscreenDetail 归还。传入的 navId 一般取覆盖层打开时的
+ * 当前导航页 id，避免首页常驻页面在切走后仍把别的页顶栏隐藏掉。
+ */
+export const requestFullscreenDetail = (navId: string) => {
+  commonActions.requestFullscreenDetail(navId)
+}
+export const releaseFullscreenDetail = (navId: string) => {
+  commonActions.releaseFullscreenDetail(navId)
+}
 export const requestSettingDetailBack = () => {
   if (global.lx.settingDetailBackHandler?.()) return
   global.state_event.settingDetailBackRequested()

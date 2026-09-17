@@ -149,3 +149,32 @@ export const useSourceNames = () => {
 
   return value
 }
+
+export const useFullscreenDetailCounts = () => {
+  const [value, update] = useState(state.fullscreenDetailCounts)
+
+  useEffect(() => {
+    global.state_event.on('fullscreenDetailUpdated', update)
+    // ⚠️ 订阅建立后立刻对齐一次store：
+    // 组件在 render 阶段就把初始值读走了，而这次 commit 期间旧树的卸载/挂载副作用可能刚好
+    // 改过这个标记（如窗口方向翻转换树、覆盖层卸载归还计数）。那次事件早于本次订阅，
+    // 收不到的话本组件会永远停在旧快照上（典型表现：首页顶栏再也不显示）。
+    update(state.fullscreenDetailCounts)
+    return () => {
+      global.state_event.off('fullscreenDetailUpdated', update)
+    }
+  }, [])
+
+  return value
+}
+
+/**
+ * 当前首页导航页是否有「整屏覆盖」的子页面打开（如歌单详情）。
+ * 为真时首页顶栏需要隐藏：覆盖层只铺满导航页区域，顶栏若不隐藏就会压在覆盖层上方，
+ * 页面看起来就不独立（歌手详情页是独立屏幕，天然不存在这个问题）。
+ */
+export const useHideHomeHeader = () => {
+  const navId = useNavActiveId()
+  const counts = useFullscreenDetailCounts()
+  return (counts[navId] ?? 0) > 0
+}

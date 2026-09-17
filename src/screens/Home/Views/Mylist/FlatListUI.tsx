@@ -314,6 +314,22 @@ export default memo(() => {
   const isHorizontalMode = useHorizontalMode()
   const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
+
+  useEffect(() => {
+    console.log('[RotTrace] 我的列表 FlatListUI 方向', { isHorizontalMode, columnCount })
+  }, [isHorizontalMode, columnCount])
+  const rootLayoutRef = useRef('')
+  const handleRootLayout = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    const { width, height } = e.nativeEvent.layout
+    const key = `${Math.round(width)}x${Math.round(height)}`
+    if (rootLayoutRef.current === key) return
+    rootLayoutRef.current = key
+    console.log('[RotTrace] 我的列表容器宽度', {
+      width: Math.round(width),
+      height: Math.round(height),
+      isHorizontalMode,
+    })
+  }
   // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
   // 若保存会覆盖已记忆位置，导致永远回到顶部
   const restoredRef = useRef(false)
@@ -778,7 +794,7 @@ export default memo(() => {
   }
 
   return (
-    <View style={styles.content}>
+    <View style={styles.content} onLayout={handleRootLayout}>
       {isLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator color={theme['c-primary-font']} size="large" />

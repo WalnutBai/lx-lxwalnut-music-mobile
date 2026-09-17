@@ -375,16 +375,24 @@ export class AppEvent extends Event {
     if (listId.startsWith('artist_detail_')) {
       const artistId = listId.replace('artist_detail_', '')
       if (currentComponent?.name !== COMPONENT_IDS.ARTIST_DETAIL) {
+        /*
+          ⚠️ 这个后缀同时被当成 id 和 mid 传下去，而 QQ 的 `GetHomepageHeader` 只认 mid。
+          旧版本把数字 id 写进了列表 ID（`artist_detail_4558`），直接当 mid 传会让接口
+          返回 req.code 26009 → 歌手详情重试 3 次后失败，页面「不加载」。
+          这里从歌曲自带的 `artists[0].mid` 兜底纠正（网易 / 酷狗认的就是 id，不受影响）。
+        */
+        const txArtistMid =
+          musicInfo.source === 'tx' ? (musicInfo as any)?.artists?.[0]?.mid || '' : ''
         navigations.pushArtistDetailScreen(currentComponentId, {
           id: artistId,
-          mid: artistId,
+          mid: txArtistMid || artistId,
           name: musicInfo.singer,
           source: musicInfo.source as string,
           picUrl:
             (musicInfo as any)?.meta?.artistPic ||
             (musicInfo as any)?.picUrl ||
-            (musicInfo.source === 'tx' && (musicInfo as any)?.artists?.[0]?.mid
-              ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${(musicInfo as any).artists[0].mid}.jpg`
+            (txArtistMid
+              ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${txArtistMid}.jpg`
               : ''),
         })
         navigatedToDetail = true

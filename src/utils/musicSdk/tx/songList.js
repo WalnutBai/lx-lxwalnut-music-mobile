@@ -2,7 +2,7 @@ import txUser from './user'
 import { parseQQCookieCredential } from './login'
 import { httpFetch } from '../../request'
 import { decodeName, formatPlayTime, dateFormat, formatPlayCount } from '../../index'
-import { formatSingerName } from '../utils'
+import { formatSingerName, pickAuthorAvatar } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { zzcSign } from './utils/crypto'
 import dailyRec from './dailyRec'
@@ -259,6 +259,15 @@ export default {
           img: dirInfo.picurl || dirInfo.logo || '',
           desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
           author: dirInfo.creator?.nick || dirInfo.host_nick || '',
+          // 发布者头像：QQ 的 creator 字段名随接口版本不同，逐个兜底
+          authorAvatar: pickAuthorAvatar('tx', dirInfo, [
+            'creator.headurl',
+            'creator.head_pic',
+            'creator.headpic',
+            'creator.avatar',
+            'creator_info.headurl',
+            'creator_info.head_pic',
+          ]),
           play_count: formatPlayCount(dirInfo.listennum || 0),
         },
       }
@@ -345,6 +354,15 @@ export default {
         img: dirInfo.picurl || dirInfo.logo || '',
         desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
         author: dirInfo.creator?.nick || dirInfo.host_nick || '',
+        // 发布者头像：QQ 的 creator 字段名随接口版本不同，逐个兜底
+        authorAvatar: pickAuthorAvatar('tx', dirInfo, [
+          'creator.headurl',
+          'creator.head_pic',
+          'creator.headpic',
+          'creator.avatar',
+          'creator_info.headurl',
+          'creator_info.head_pic',
+        ]),
         play_count: formatPlayCount(dirInfo.listennum || 0),
       },
     }
@@ -417,6 +435,15 @@ export default {
         img: dirInfo.picurl || dirInfo.logo || '',
         desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
         author: dirInfo.host_nick || dirInfo.creator?.nick || '',
+        // 发布者头像：QQ 的 creator 字段名随接口版本不同，逐个兜底
+        authorAvatar: pickAuthorAvatar('tx', dirInfo, [
+          'creator.headurl',
+          'creator.head_pic',
+          'creator.headpic',
+          'creator.avatar',
+          'creator_info.headurl',
+          'creator_info.head_pic',
+        ]),
         play_count: formatPlayCount(dirInfo.listennum || 0),
       },
     }

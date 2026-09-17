@@ -31,6 +31,7 @@ import listState from '@/store/list/state'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
+import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 
 import OnlineListItem from '@/components/OnlineList/ListItem'
 import ListMenu, {
@@ -102,6 +103,11 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
+  const bgStyle = useSettingValue('playDetail.bgStyle')
+
+  // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
+  const useGradient = bgStyle === 'trueGaussianGradient' && dynamicBgGlobal && typeof dynamicPic === 'string'
+
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isLandscape
@@ -115,7 +121,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         return themeBg
       })()
   const isUserBackground = applyGlobalBackground && (Boolean(pic) || theme.isCustom)
-  const hasBg = Boolean(bgSource)
+  const hasBg = Boolean(bgSource) || useGradient
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -465,7 +471,11 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
             backgroundColor: hasBg ? 'transparent' : theme['c-content-background'],
           }}
         >
-          {hasBg && bgSource ? (
+          {hasBg && useGradient && typeof dynamicPic === 'string' ? (
+            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}>
+              <GradientBackground pic={dynamicPic} blur={blur} trueGaussian />
+            </View>
+          ) : hasBg && bgSource ? (
             <ImageBackground
               style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}
               source={bgSource}

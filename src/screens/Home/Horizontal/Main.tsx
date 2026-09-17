@@ -14,6 +14,15 @@ const Main = () => {
   const [id, setId] = useState(commonState.navActiveId)
 
   useEffect(() => {
+    console.log('[RotTrace] 横屏 Main 已挂载', { id: commonState.navActiveId })
+    return () => console.log('[RotTrace] 横屏 Main 已卸载', { id: commonState.navActiveId })
+  }, [])
+
+  useEffect(() => {
+    console.log('[RotTrace] 横屏 Main 当前页', { id, navActiveId: commonState.navActiveId })
+  }, [id])
+
+  useEffect(() => {
     const handleUpdate = (id: CommonState['navActiveId']) => {
       requestAnimationFrame(() => {
         setId(id)

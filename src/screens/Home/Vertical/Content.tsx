@@ -4,7 +4,7 @@ import DrawerNav from './DrawerNav'
 import Header from './Header'
 import Main from './Main'
 import { useSettingValue } from '@/store/setting/hook'
-import { useSettingDetailTitle } from '@/store/common/hook'
+import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
 import { COMPONENT_IDS } from '@/config/constant'
 import DrawerLayoutFixed, {
   type DrawerLayoutFixedType,
@@ -17,6 +17,10 @@ const Content = () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   const settingDetailTitle = useSettingDetailTitle()
+  // 有整屏覆盖的子页面（歌单详情等）打开时抽屉必须一起锁死（竖屏详情页是铺满全屏的）：
+  // 覆盖层只是 DrawerLayoutFixed 的 children，抽屉在它外面，不锁就能从边缘拉出来，
+  // 页面看起来就不独立（歌手详情页是原生推栈的独立屏幕，天然不存在这个问题）。
+  const isFullscreenDetail = useHideHomeHeader()
 
   useEffect(() => {
     const changeVisible = (visible: boolean) => {
@@ -45,7 +49,7 @@ const Content = () => {
       visibleNavNames={[COMPONENT_IDS.home]}
       // drawerWidth={width}
       drawerPosition={drawerLayoutPosition}
-      drawerLockMode={settingDetailTitle ? 'locked-closed' : undefined}
+      drawerLockMode={settingDetailTitle || isFullscreenDetail ? 'locked-closed' : undefined}
       renderNavigationView={navigationView}
     >
       <Header />

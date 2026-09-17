@@ -1,6 +1,7 @@
 import { httpFetch } from '../../request'
 import { formatPlayTime, decodeName } from '../../index'
 import { assertQishuiEnabled } from '@/core/qishui'
+import { buildCoverUrl } from './util'
 const PLAYLIST_ID_REG = /(?:playlist_id=|\/playlist\/)(\d+)/
 const PLAYLIST_SHORT_REG = /qishui\.douyin\.com\/s\/\w+/
 const PLAYLIST_ID_ONLY_REG = /^\d+$/
@@ -138,7 +139,10 @@ export default {
       if (!info.name && playlist) {
         info = {
           name: decodeName(playlist.title || ''),
-          img: playlist.cover?.url || '',
+          // ⚠️ 详情接口的 playlist 没有 cover 字段（历史写法 playlist.cover?.url 恒为空串 →
+          // 歌单详情页封面永远显示占位图）。真实字段是 url_cover = {urls,uri,template_prefix}，
+          // 与搜索结果同一结构，统一走 buildCoverUrl。2026-09-17 定位。
+          img: buildCoverUrl(playlist.url_cover),
           desc: decodeName(playlist.description || ''),
           author: playlist.owner?.nickname || '',
           play_count: '',
@@ -157,12 +161,8 @@ export default {
 
         const artists = track.artists || []
         const singer = artists.map((a) => a.name).join('、')
-        const coverObj = track.album?.url_cover
-        let img = ''
-        if (coverObj?.urls?.length && coverObj.uri) {
-          const base = coverObj.urls[0]
-          img = `${base}${base.endsWith('/') ? '' : '/'}${coverObj.uri}~${coverObj.template_prefix}-crop-center:720:720.jpg`
-        }
+        // 歌曲封面：同一份 buildCoverUrl（原内联拼法与 util 完全重复，已收敛）
+        const img = buildCoverUrl(track.album?.url_cover)
 
         allSongs.push({
           singer: decodeName(singer),

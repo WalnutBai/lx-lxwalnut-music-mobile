@@ -164,6 +164,15 @@ export class StateEvent extends Event {
     this.emit('sourceNamesUpdated', names)
   }
 
+  /**
+   * 「子页面整屏覆盖」请求变化。
+   * 歌单详情这类以覆盖层形态打开、需要完全接管整屏的页面，打开时登记请求、
+   * 关闭时释放；首页顶栏据此隐藏（让覆盖层像歌手详情页一样独立）。
+   */
+  fullscreenDetailUpdated(counts: CommonState['fullscreenDetailCounts']) {
+    this.emitSync('fullscreenDetailUpdated', counts)
+  }
+
   announcementUpdated(info: AnnouncementState) {
     this.emit('announcementUpdated', info)
   }

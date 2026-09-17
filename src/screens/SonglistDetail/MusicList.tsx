@@ -19,6 +19,7 @@ import txUserApi from '@/utils/musicSdk/tx/user'
 import { log } from '@/utils/log'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { toast } from '@/utils/tools'
+import { filterOnlineList } from '@/utils/listSearch'
 
 export interface MusicListProps {
   componentId: string
@@ -28,21 +29,28 @@ export interface MusicListProps {
   searchText: string
   isFuzzySearch: boolean
   onMultiSelectModeChange?: OnlineListProps['onMultiSelectModeChange']
+  onSelectAllChange?: OnlineListProps['onSelectAllChange']
   hideMultipleModeBar?: boolean
+  /** 歌单详情头部（一体滚动）：作为列表的第一项，随列表一起滚走 */
+  ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
 }
 
 export interface MusicListType {
   loadList: (source: LX.OnlineSource, listId: string, isRefresh?: boolean) => Promise<DetailInfo>
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
+  /** 回到列表顶部（头部内的搜索栏展开时需要） */
+  scrollToTop: (animated?: boolean) => void
   addSongToList: (rawSong: any) => void
   exitMultiSelectMode: () => void
+  /** 进入多选模式（页面头部「批量操作」按钮入口） */
+  enterMultiSelectMode: () => void
   switchSelectMode: (mode: 'single' | 'range') => void
   selectAll: (isAll: boolean) => void
   batchDownload: () => void
 }
 
 export default forwardRef<MusicListType, MusicListProps>(
-  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, hideMultipleModeBar }, ref) => {
+  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent }, ref) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const info = useListInfo()
@@ -50,29 +58,7 @@ export default forwardRef<MusicListType, MusicListProps>(
     const [kgIsUserCreated, setKgIsUserCreated] = useState(false)
     const fullListRef = useRef<LX.Music.MusicInfoOnline[]>([])
 
-    const filterList = useCallback(
-      (list: LX.Music.MusicInfoOnline[], keyword: string, fuzzy: boolean) => {
-        if (!keyword.trim()) return list
-        const textLower = keyword.trim().toLowerCase()
-        if (!fuzzy) {
-          // 严格模式：精确子串匹配
-          return list.filter(
-            (song) =>
-              song.name?.toLowerCase().includes(textLower) ||
-              song.singer?.toLowerCase().includes(textLower) ||
-              (song as any).meta?.albumName?.toLowerCase().includes(textLower)
-          )
-        }
-        // 模糊模式：允许字符间有间隔
-        const chars = textLower.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/, '\\$&'))
-        const regex = new RegExp(chars.join('.*'), 'i')
-        return list.filter((song) => {
-          const str = `${song.name}${song.singer}${(song as any).meta?.albumName || ''}`
-          return regex.test(str)
-        })
-      },
-      []
-    )
+    const filterList = filterOnlineList
 
     useEffect(() => {
       if (fullListRef.current.length > 0) {
@@ -165,9 +151,16 @@ export default forwardRef<MusicListType, MusicListProps>(
             name: (info.name || detail.name) ?? '',
             desc: detail.desc || info.desc || '',
             playCount: info.play_count ?? detail.play_count ?? '',
-            imgUrl: info.img ?? detail.img,
+            // ⚠️ 必须用 || 而不是 ??：列表项的 img 常常是空串（不是 undefined/null），
+            // `'' ?? detail.img` 会原样返回空串 → 详情接口拿到了封面也显示不出来。
+            // 汽水（qs）歌单的封面就是被这里吞掉的。2026-09-17 定位。
+            imgUrl: info.img || detail.img || '',
             userId: info.userId || detail.userId,
             total: listDetailInfo.total,
+            // 发布者：五平台歌单详情接口都已在 info.author 返回，这里只是把它透传给头部
+            author: detail.author || '',
+            // 发布者头像：可能为空串（该平台/该接口没有头像字段），头部据此决定是否渲染头像
+            authorAvatar: detail.authorAvatar || '',
           })
 
           // ⚠️ 缓存命中判断必须在 clearListDetail() 之前。
@@ -250,6 +243,9 @@ export default forwardRef<MusicListType, MusicListProps>(
             })
           }
         },
+        scrollToTop(animated = false) {
+          listRef.current?.scrollToTop(animated)
+        },
         addSongToList(rawSong: any) {
           const { decodeName } = require('@/utils/index')
           const song: LX.Music.MusicInfoOnline = {
@@ -281,6 +277,9 @@ export default forwardRef<MusicListType, MusicListProps>(
         },
         exitMultiSelectMode() {
           listRef.current?.exitMultiSelectMode()
+        },
+        enterMultiSelectMode() {
+          listRef.current?.enterMultiSelectMode()
         },
         switchSelectMode(mode) {
           listRef.current?.switchSelectMode(mode)
@@ -396,7 +395,9 @@ export default forwardRef<MusicListType, MusicListProps>(
         playingId={playingId}
         onPushToXiaomi={handlePushToXiaomi}
         onMultiSelectModeChange={onMultiSelectModeChange}
+        onSelectAllChange={onSelectAllChange}
         hideMultipleModeBar={hideMultipleModeBar}
+        ListHeaderComponent={ListHeaderComponent}
       />
     )
   }

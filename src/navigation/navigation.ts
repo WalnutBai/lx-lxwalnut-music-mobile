@@ -635,10 +635,28 @@ export function pushTabBasedApp() {
   })
 }
  */
+/*
+  同一歌手详情页的防重复时间窗（ms）。
+  Navigation.push 本身不去重，用户快速连点两下时两次调用都会落到原生导航，
+  同一个歌手就被压进两个详情页（返回要退两次）。这里在唯一的 push 出口记录
+  最近一次的目标与时刻，窗口内命中同一目标直接忽略。
+*/
+const ARTIST_PUSH_DEDUPE_WINDOW = 600
+let lastArtistPushKey = ''
+let lastArtistPushAt = 0
+
 export function pushArtistDetailScreen(
   componentId: string,
   artistInfo: { id: string; mid?: string; name: string; picUrl?: string; source?: string }
 ) {
+  const pushKey = `${artistInfo?.source ?? ''}:${artistInfo?.id ?? ''}`
+  const now = Date.now()
+  if (pushKey === lastArtistPushKey && now - lastArtistPushAt < ARTIST_PUSH_DEDUPE_WINDOW) {
+    return Promise.resolve(pushKey)
+  }
+  lastArtistPushKey = pushKey
+  lastArtistPushAt = now
+
   const theme = themeState.theme
   return Navigation.push(componentId, {
     component: {

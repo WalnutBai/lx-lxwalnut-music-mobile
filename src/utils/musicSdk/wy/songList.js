@@ -109,6 +109,8 @@ export default {
           img: body.playlist.coverImgUrl,
           desc: body.playlist.description,
           author: body.playlist.creator.nickname,
+          // 发布者头像：网易云 creator 对象自带 avatarUrl（歌单详情页发布者行渲染用）
+          authorAvatar: body.playlist.creator.avatarUrl || '',
           userId: body.playlist.userId,
         },
       }
@@ -150,6 +152,8 @@ export default {
         img: body.playlist.coverImgUrl,
         desc: body.playlist.description,
         author: body.playlist.creator.nickname,
+        // 发布者头像：网易云 creator 对象自带 avatarUrl（歌单详情页发布者行渲染用）
+        authorAvatar: body.playlist.creator.avatarUrl || '',
         userId: body.playlist.userId,
       },
     }

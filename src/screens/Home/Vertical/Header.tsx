@@ -5,6 +5,7 @@ import {
   useStatusbarHeight,
   usePlaylistTitle,
   useSettingDetailTitle,
+  useHideHomeHeader,
 } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
@@ -129,10 +130,17 @@ const RightHeader = () => {
 
 export default () => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
+  // 有整屏覆盖的子页面（歌单详情等）打开时隐藏顶栏：竖屏下详情页是铺满全屏的（不只是横屏收顶栏），
+  // 覆盖层只铺满导航页区域，顶栏留在上面会让页面显得不独立。
+  const hideForFullscreenDetail = useHideHomeHeader()
   return (
     <>
       <StatusBar />
-      {drawerLayoutPosition === 'left' ? <LeftHeader /> : <RightHeader />}
+      {hideForFullscreenDetail ? null : drawerLayoutPosition === 'left' ? (
+        <LeftHeader />
+      ) : (
+        <RightHeader />
+      )}
     </>
   )
 }

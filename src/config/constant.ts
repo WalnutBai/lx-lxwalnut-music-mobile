@@ -162,6 +162,25 @@ export const MUSIC_TOGGLE_MODE_LIST = [
   MUSIC_TOGGLE_MODE.none,
 ] as const
 
+/**
+ * 在线平台标签的品牌底色（歌单/专辑详情页头部左上角那个「来源平台」小按钮用，配白字）。
+ *
+ * ⚠️ 必须是**实色**：标签是按钮样式（实底 + 白字），白字落在浅色/半透明底上会糊成一团。
+ * ⚠️ 覆盖全部 7 个在线平台，键与 `lang` 的 `source_real_*`、`ListInfoItem.source` 一致。
+ * 网易（红）/ QQ（黄）/ 酷我（绿）/ 酷狗（蓝）/ 咪咕（粉）取各自品牌色；
+ * 哔哩哔哩用它的标志粉，汽水音乐用带气泡感的青绿。
+ * ⚠️ 这里只管观感，**不参与任何业务判断** —— 判断平台一律用 `source` 字段本身。
+ */
+export const SOURCE_BRAND_COLORS: Record<string, string> = {
+  kw: '#14B85C',
+  kg: '#2E7BF6',
+  tx: '#F0A800',
+  wy: '#C20C0C',
+  mg: '#FF4D8D',
+  qs: '#00C2B8',
+  bilibili: '#FB7299',
+}
+
 export const DEFAULT_SETTING = {
   leaderboard: {
     source: 'kw' as LX.OnlineSource,

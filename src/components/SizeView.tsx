@@ -24,8 +24,20 @@ export default memo(
       ({
         nativeEvent: { layout },
       }: LayoutChangeEvent | { nativeEvent: { layout: { width: number; height: number } } }) => {
-        // console.log('handleLayout')
-        if (!dimensionsChangedRef.current) return
+        const currentSize = windowSizeTools.getSize()
+        const sizeChanged =
+          Math.round(currentSize.width) !== Math.round(layout.width) ||
+          Math.round(currentSize.height) !== Math.round(layout.height)
+        /*
+          ⚠️ 两个门控含义不同，必须分开判断：
+          - dimensionsChangedRef：Dimensions 变更后需要重算一次状态栏高度（由 change 事件置位）；
+          - sizeChanged：布局尺寸本身变了（横竖屏切换）→ 必须同步 windowSizeTools。
+          旋转时 onLayout 往往早于 Dimensions 的 change 事件到达，若只看 dimensionsChangedRef，
+          这一次布局会被整个跳过；而尺寸稳定后不会再有新的 onLayout，
+          windowSizeTools 就永远停在旧方向 —— 表现为横屏后渐变蒙版宽度、列表列数还是竖屏的，
+          以及「一半渐变、一半露出未被压住的模糊原图」这种割裂画面。
+        */
+        if (!dimensionsChangedRef.current && !sizeChanged) return
         void getWindowSize().then((size) => {
           dimensionsChangedRef.current = false
           // console.log(layout, size)
@@ -37,8 +49,7 @@ export default memo(
             setStatusbarHeight(height)
           }
           // console.log(layout, size)
-          const currentSize = windowSizeTools.getSize()
-          if (currentSize.width != layout.width || currentSize.height != layout.height) {
+          if (sizeChanged) {
             windowSizeTools.setWindowSize(layout.width, layout.height)
           }
         })

@@ -24,6 +24,11 @@ interface Props {
    * 不传时一律用主题设置里的全局值 —— 主页面等其它页面不受播放详情页的设置影响。
    */
   usePlayDetailBgValues?: boolean
+  /**
+   * 完全禁用背景（歌手详情页使用）：忽略自定义背景图、动态封面、主题底纹图，
+   * 内容层直接铺主题主背景色。页面的视觉背景由页面内部自己绘制（如歌手页的高斯渐变头部）。
+   */
+  disableBackground?: boolean
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
@@ -33,13 +38,16 @@ export default ({
   allowDynamicBackground = false,
   enableGradientBg = false,
   usePlayDetailBgValues = false,
+  disableBackground = false,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const dynamicPic = useBgPic()
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || (allowDynamicBackground || dynamicBgGlobal ? dynamicPic : null)
+  const pic = disableBackground
+    ? null
+    : customBgPicPath || (allowDynamicBackground || dynamicBgGlobal ? dynamicPic : null)
   const globalPicOpacity = useSettingValue('theme.picOpacity')
   const globalBlur = useSettingValue('theme.blur')
   const bgStyle = useSettingValue('playDetail.bgStyle')
@@ -80,14 +88,18 @@ export default ({
     const isLandscape = windowSize.width > windowSize.height
     const portraitBg = theme['bg-image']
     const landscapeBg = theme['bg-image-landscape']
-    const themeBg = isLandscape ? landscapeBg || portraitBg : portraitBg || landscapeBg
+    const themeBg = disableBackground
+      ? null
+      : isLandscape
+        ? landscapeBg || portraitBg
+        : portraitBg || landscapeBg
     // 内置主题自带的底纹图是 require() 资源（number），自定义主题的用户背景图是 file:// 字符串。
     // 只有「播放页动态封面」或「自定义主题背景图」才进入图片直出模式（内容层不铺主背景色）；
     // 内置主题的底纹图必须保留 c-main-background 半透明蒙版，否则暗色主题（如黑灯瞎火）会明显变亮。
-    const isUserBg = typeof themeBg === 'string'
+    const isUserBg = !disableBackground && typeof themeBg === 'string'
     // 暗色蒙版开关：自定义主题暗色变体可关闭蒙版让背景图直出；默认开启（字段非 'false'）
     const darkMaskEnabled = theme['enable-dark-mask'] === 'true'
-    const hasBg = !!pic || (isUserBg && !darkMaskEnabled)
+    const hasBg = disableBackground ? false : !!pic || (isUserBg && !darkMaskEnabled)
     // 如果是字符串 URI，包装为 { uri, headers } 格式（与 CustomBg 一致）
     const themeBgSource = isUserBg ? { uri: themeBg as string, headers: defaultHeaders } : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
@@ -100,7 +112,7 @@ export default ({
             blur={GRADIENT_BLUR_RADIUS}
             trueGaussian={trueGaussianGradientEnabled}
           />
-        ) : (
+        ) : disableBackground ? null : (
           <ImageBackground
             style={{
               position: 'absolute',
@@ -137,7 +149,7 @@ export default ({
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled])
+  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground])
 
   return (
     <>

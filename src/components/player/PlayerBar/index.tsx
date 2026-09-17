@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Dimensions, PanResponder, View, TouchableOpacity } from 'react-native'
+import { Dimensions, PanResponder, View, TouchableOpacity, LayoutChangeEvent } from 'react-native'
 import { useKeyboard, useWindowSize } from '@/utils/hooks'
 import Pic from './components/Pic'
 import Title from './components/Title'
@@ -17,6 +17,7 @@ import playerState from '@/store/player/state'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import { getCutoutLeftPx, getBottomInsetPx } from '@/utils/nativeModules/utils'
+import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -73,16 +74,32 @@ const useLandscapeSidebarInset = (enabled: boolean, isLandscapeStretch: boolean)
 }
 
 export default memo(
-  ({ componentId, isHome = false }: { componentId: string; isHome?: boolean }) => {
+  ({
+    componentId,
+    isHome = false,
+    landscapeSidebarHidden = false,
+  }: {
+    componentId: string
+    isHome?: boolean
+    /** 横屏侧栏是否已经让开（首页的整屏覆盖子页面，如歌单详情）。为真时播放器不再为侧栏留位。 */
+    landscapeSidebarHidden?: boolean
+  }) => {
     const { keyboardShown } = useKeyboard()
     const { width: windowWidth, height: windowHeight } = useWindowSize()
     const isLandscapeHome = isHome && windowWidth > windowHeight
     const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
-    const landscapeSidebarInset = useLandscapeSidebarInset(isLandscapeHome, isLandscapeStretch)
+    const rawLandscapeSidebarInset = useLandscapeSidebarInset(isLandscapeHome, isLandscapeStretch)
+    // 侧栏让开时把侧栏宽度从留白里扣掉，否则播放器会整块右移 68dp、左边空出一条
+    // 给一个已经不存在的侧栏。挖孔避让（cutoutLeft）保留，所以用 Math.max 兜住不减成负数。
+    const landscapeSidebarInset =
+      isLandscapeHome && landscapeSidebarHidden
+        ? Math.max(0, rawLandscapeSidebarInset - NAV_WIDTH)
+        : rawLandscapeSidebarInset
     const bottomInset = useBottomInset()
     const theme = useTheme()
     const musicInfo = usePlayerMusicInfo()
     const longPressedRef = useRef(false)
+    const [measuredHeight, setMeasuredHeight] = useState(0)
     const playlistRef = useRef<PlayerPlaylistType>(null)
     const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
     const picOpacity = useSettingValue('theme.picOpacity')
@@ -202,6 +219,7 @@ export default memo(
       return (
         <View
           pointerEvents="box-none"
+          onLayout={handlePlayerBarLayout}
           style={[
             styles.floatingPlayerHost,
             {
@@ -248,11 +266,15 @@ export default memo(
       bottomInset,
     ])
 
+    const handlePlayerBarLayout = useCallback((e: LayoutChangeEvent) => {
+      setMeasuredHeight(e.nativeEvent.layout.height)
+    }, [])
+
     return (
-      <>
+      <PlayerBarHeightProvider value={measuredHeight}>
         {keyboardShown ? null : playerComponent}
         <PlayerPlaylist ref={playlistRef} />
-      </>
+      </PlayerBarHeightProvider>
     )
   }
 )

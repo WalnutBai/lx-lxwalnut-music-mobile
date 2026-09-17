@@ -6,6 +6,59 @@ import { getComm } from './utils/common'
 import settingState from '@/store/setting/state'
 import { txLog } from '@/utils/txLog'
 
+const CDATA_RE = /<!\[CDATA\[([\s\S]*?)\]\]>/g
+
+/**
+ * 专辑歌曲数的补全并发上限。
+ *
+ * ⚠️ 必须是**小批串行**，绝不能一次全并发（原来是 `Promise.all` 一次发满整页）：
+ * QQ 的 `GetAlbumList` 对**每张**专辑都返回 `totalNum: 0`（2026-09-17 实测，
+ * `albumList[].totalNum` 恒为 0，`song_num/songNum/total/num` 全无），
+ * 所以「专辑行上的 N 首」只能逐张问 `GetAlbumSongList` —— 一页 100 张 = 100 个请求。
+ * 实测周杰伦 43 张专辑就是 43 个并发请求，而这会连锁打挂整页：
+ *   ① 安卓 OkHttp 单域名并发上限只有 5，多出来的请求全在本地排队；
+ *   ② `utils/request.js` 的 15s 超时是**发起即计时**（AbortController 在 fetch 之前就起表），
+ *      排在后面的请求还没出网就已经用完 15s → 直接 abort；
+ *   ③ 于是同一时刻的其它请求（歌手详情 GetHomepageHeader / 歌曲列表 / 简介）也排在队尾，
+ *      一起超时 → 用户看到的「QQ 歌手详情页不加载」，且详情拿不到 songNum，
+ *      控制卡只能退回显示已加载条数（用户报的「控制栏只显示当前列表加载了多少首」）。
+ * 网易（wy）根本没有这段补全、酷狗（kg）是接口自带 `album.songcount`，所以只有 QQ 中招。
+ *
+ * 取 4 = 略小于 OkHttp 的单域名上限 5，留一个空位给页面自身的请求（详情 / 歌曲列表）随时插队。
+ */
+const ALBUM_SIZE_CONCURRENCY = 4
+
+/**
+ * 去掉 XML 里的 CDATA 包裹，只留正文。
+ * QQ 的歌手百科字段全部是 `<![CDATA[...]]>` 包着的。
+ */
+const unwrapCdata = (str) => (str || '').replace(CDATA_RE, '$1')
+
+/**
+ * 从 QQ 歌手百科 XML 里抠出指定标签的正文。
+ *
+ * RN 环境没有 DOMParser，只能用正则。百科 XML 的实际结构（周杰伦约 1.6 万字）：
+ * <info>
+ *   <id>4558</id>
+ *   <desc><![CDATA[ 完整简介 ]]></desc>
+ *   <basic>
+ *     <item><key><![CDATA[外文名]]></key><value><![CDATA[Jay Chou]]></value></item>
+ *     ... 别名 / 国籍 / 出生地 / 职业 / 生日 / 出道日期 / 主要成就 / 代表作品 ...
+ *   </basic>
+ *   <other>
+ *     <item><key><![CDATA[从艺历程]]></key><value><![CDATA[...]]></value></item>
+ *     ... 获奖记录 / 个人生活 ...
+ *   </other>
+ * </info>
+ *
+ * ⚠️ `wiki` 是整坨 XML，不能直接当简介用，必须取 <desc> 这一段。
+ */
+const extractWikiText = (wiki, tag) => {
+  if (!wiki) return ''
+  const match = wiki.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))
+  return match ? unwrapCdata(match[1]).trim() : ''
+}
+
 function getUinFromCookie() {
   const cookie = settingState.setting['common.tx_cookie'] || ''
 
@@ -86,15 +139,39 @@ const artistApi = {
       const data = body.req.data
 
       const baseInfo = data.Info?.BaseInfo || {}
+      const infoSinger = data.Info?.Singer || {}
       const singerInfo = data.singer || {}
 
-      const artistName = baseInfo.Name || singerInfo.name || data.singer_name || ''
+      /*
+        ⚠️ `Info.BaseInfo.Name` 是**歌手主页上的自定义名**，主页没配名字时它就是个空字符串，
+        而此时 `Info.Singer.Name` 一定有值。实测（2026-09-18）：
+          周杰伦  → BaseInfo.Name「周杰伦」      / Info.Singer.Name「周杰伦」
+          陈奕迅  → BaseInfo.Name「陈奕迅所长」  / Info.Singer.Name「陈奕迅」
+          孙燕姿  → BaseInfo.Name 为空串（主页没配）→ 只认 BaseInfo 时整页没有歌手名
+        所以必须把 `Info.Singer.Name` 作为第二兜底，否则「歌手名字没了」。
+      */
+      const artistName =
+        baseInfo.Name ||
+        infoSinger.Name ||
+        infoSinger.name ||
+        singerInfo.name ||
+        data.singer_name ||
+        ''
       const artistPicUrl = baseInfo.Avatar || singerInfo.pic || data.singer_pic || ''
+      // ⚠️ 实测 GetHomepageHeader 的 Info.BaseInfo 里**没有** Desc 字段
+      // （只有 IsHost / IsSinger / EncryptedUin / Name / Avatar / BackgroundImage ...），
+      // 所以这里恒为空、必然走下面的 getSingerDesc 兜底。别再指望从 BaseInfo 拿简介。
       let artistDesc = baseInfo.Desc || data.singer_desc || ''
 
-      if (!artistDesc) {
-        artistDesc = await this.getSingerDesc(artistMid).catch(() => '')
-      }
+      // ⚠️ GetHomepageHeader 不返回歌曲数 / 专辑数（Info 里只有 FansNum / FollowNum 之类），
+      // 只能另外问两个列表接口的 total。num 传 1 只为取数，不解析列表。
+      // 数量拿不到不影响详情展示，统一 catch 降级为 0。
+      const [desc, songNum, albumSize] = await Promise.all([
+        artistDesc ? Promise.resolve(artistDesc) : this.getSingerDesc(artistMid).catch(() => ''),
+        this.getSongCount(artistMid).catch(() => 0),
+        this.getAlbumCount(artistMid).catch(() => 0),
+      ])
+      artistDesc = desc
 
       let formattedPicUrl = ''
       if (artistPicUrl) {
@@ -116,8 +193,8 @@ const artistApi = {
           name: artistName,
           picUrl: formattedPicUrl,
           alias: data.singer_alias ? data.singer_alias.split('|') : [],
-          albumSize: data.album_num || baseInfo.AlbumCount || 0,
-          songNum: data.song_num || baseInfo.SongCount || 0,
+          albumSize: albumSize,
+          songNum: songNum,
           briefDesc: artistDesc,
           source: 'tx',
         },
@@ -253,12 +330,17 @@ const artistApi = {
 
       const missingSizeAlbums = hotAlbums.filter((a) => !a.size)
       if (missingSizeAlbums.length > 0) {
-        const sizeResults = await Promise.all(
-          missingSizeAlbums.map((item) => this.getAlbumSongCount(item.mid).catch(() => 0))
-        )
-        missingSizeAlbums.forEach((item, i) => {
-          if (sizeResults[i]) item.size = sizeResults[i]
-        })
+        // ⚠️ 分批串行，不能改成 Promise.all 一次全发（原因见 ALBUM_SIZE_CONCURRENCY 的注释：
+        // 一次全发会把 OkHttp 的单域名连接占满，导致同页的详情 / 歌曲列表请求排队到 15s 超时）。
+        for (let i = 0; i < missingSizeAlbums.length; i += ALBUM_SIZE_CONCURRENCY) {
+          const batch = missingSizeAlbums.slice(i, i + ALBUM_SIZE_CONCURRENCY)
+          const sizeResults = await Promise.all(
+            batch.map((item) => this.getAlbumSongCount(item.mid).catch(() => 0))
+          )
+          batch.forEach((item, j) => {
+            if (sizeResults[j]) item.size = sizeResults[j]
+          })
+        }
       }
 
       return {
@@ -486,6 +568,10 @@ const artistApi = {
       return Promise.resolve('')
     }
 
+    // ⚠️ 参数名是 wiki_singer / ex_singer / group_singer / pic / photos，而且必须是整数 1。
+    // 写成 groups / wikis（老代码就这么写的）或传布尔 true，接口都不报错，只是 wiki 恒为 "";
+    // 传 true 还会直接返回 code 10006。正确参数名参考后端的
+    // API/QQMusicApi-new/qqmusic_api/modules/singer.py 的 get_desc()。
     const request = signRequest({
       comm: getComm(),
       req: {
@@ -493,8 +579,11 @@ const artistApi = {
         method: 'GetSingerDetail',
         param: {
           singer_mids: [artistMid],
-          groups: 1,
-          wikis: 1,
+          group_singer: 1,
+          wiki_singer: 1,
+          ex_singer: 1,
+          pic: 1,
+          photos: 1,
         },
       },
     })
@@ -516,9 +605,9 @@ const artistApi = {
         let desc = ''
         if (singerList.length > 0) {
           const singer = singerList[0]
+          // wiki 是 XML，要取里面的 <desc>；拿不到再退回 ex_info.desc（短简介）
           desc =
-            singer.wiki_content ||
-            singer.wiki ||
+            extractWikiText(singer.wiki, 'desc') ||
             singer.ex_info?.desc ||
             singer.exInfo?.desc ||
             singer.desc ||
@@ -591,6 +680,114 @@ const artistApi = {
           retryNum: retryNum + 1,
         })
         return this.getAlbumSongCount(albumMid, ++retryNum)
+      })
+  },
+
+  // 歌手歌曲总数。GetHomepageHeader 不返回歌曲数，只能单独问歌曲列表接口的 total。
+  // num 传 1 只为取 totalNum，不解析列表本身。拿不到统一降级为 0。
+  getSongCount(artistMid, retryNum = 0) {
+    if (!artistMid || artistMid === 'undefined' || artistMid === '') {
+      txLog.warn('=== getSongCount 参数为空 ===', { artistMid, retryNum })
+      return Promise.resolve(0)
+    }
+
+    if (retryNum > 2) {
+      txLog.warn('=== getSongCount 重试次数超限 ===', { artistMid, retryNum })
+      return Promise.resolve(0)
+    }
+
+    const request = signRequest({
+      comm: getComm(),
+      req: {
+        module: 'musichall.song_list_server',
+        method: 'GetSingerSongList',
+        param: {
+          singerMid: artistMid,
+          begin: 0,
+          num: 1,
+          order: 1,
+        },
+      },
+    })
+    return request
+      .then(({ body }) => {
+        const bodyCode = body?.code
+        const reqCode = body?.req?.code
+
+        if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
+          txLog.warn('=== getSongCount 获取失败 ===', {
+            artistMid,
+            bodyCode,
+            reqCode,
+            retryNum: retryNum + 1,
+          })
+          return this.getSongCount(artistMid, ++retryNum)
+        }
+        const total = body.req.data?.totalNum || body.req.data?.total_num || 0
+        return total
+      })
+      .catch((err) => {
+        txLog.error('=== getSongCount 出错 ===', {
+          artistMid,
+          error: err.message,
+          stack: err.stack,
+          retryNum: retryNum + 1,
+        })
+        return this.getSongCount(artistMid, ++retryNum)
+      })
+  },
+
+  // 歌手专辑总数。GetHomepageHeader 不返回专辑数，只能单独问专辑列表接口的 total。
+  // num 传 1 只为取 total，不解析列表本身。拿不到统一降级为 0。
+  getAlbumCount(artistMid, retryNum = 0) {
+    if (!artistMid || artistMid === 'undefined' || artistMid === '') {
+      txLog.warn('=== getAlbumCount 参数为空 ===', { artistMid, retryNum })
+      return Promise.resolve(0)
+    }
+
+    if (retryNum > 2) {
+      txLog.warn('=== getAlbumCount 重试次数超限 ===', { artistMid, retryNum })
+      return Promise.resolve(0)
+    }
+
+    const request = signRequest({
+      comm: getComm(),
+      req: {
+        module: 'music.musichallAlbum.AlbumListServer',
+        method: 'GetAlbumList',
+        param: {
+          singerMid: artistMid,
+          begin: 0,
+          num: 1,
+        },
+      },
+    })
+    return request
+      .then(({ body }) => {
+        const bodyCode = body?.code
+        const reqCode = body?.req?.code
+
+        if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
+          txLog.warn('=== getAlbumCount 获取失败 ===', {
+            artistMid,
+            bodyCode,
+            reqCode,
+            retryNum: retryNum + 1,
+          })
+          return this.getAlbumCount(artistMid, ++retryNum)
+        }
+        const total =
+          body.req.data?.total || body.req.data?.totalNum || body.req.data?.total_num || 0
+        return total
+      })
+      .catch((err) => {
+        txLog.error('=== getAlbumCount 出错 ===', {
+          artistMid,
+          error: err.message,
+          stack: err.stack,
+          retryNum: retryNum + 1,
+        })
+        return this.getAlbumCount(artistMid, ++retryNum)
       })
   },
 }

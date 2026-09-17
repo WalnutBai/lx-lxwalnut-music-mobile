@@ -5,12 +5,16 @@ import Text from '@/components/common/Text'
 import Button from '@/components/common/Button'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { BorderWidths } from '@/theme'
 import { scaleSizeH } from '@/utils/pixelRatio'
+import useBottomInset from '@/hooks/useBottomInset'
+import { usePlayerBarHeight } from '@/context/PlayerBarHeightContext'
+import { useSettingValue } from '@/store/setting/hook'
 
 export type SelectMode = 'single' | 'range'
 
 export const MULTI_SELECT_BAR_HEIGHT = scaleSizeH(40)
+/** 播放栏未测量时的兜底高度（dp） */
+const FALLBACK_PLAYER_BAR_HEIGHT = 55
 
 export interface MultipleModeBarProps {
   onSwitchMode: (mode: SelectMode) => void
@@ -27,7 +31,6 @@ export interface MultipleModeBarType {
 
 export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
   ({ onSelectAll, onSwitchMode, onExitSelectMode, onDownload }, ref) => {
-    // const isGetDetailFailedRef = useRef(false)
     const [visible, setVisible] = useState(false)
     const [animatePlayed, setAnimatPlayed] = useState(true)
     const animFade = useRef(new Animated.Value(0)).current
@@ -35,6 +38,10 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
     const [selectMode, setSelectMode] = useState<SelectMode>('single')
     const [isSelectAll, setIsSelectAll] = useState(false)
     const theme = useTheme()
+    const bottomInset = useBottomInset()
+    const playerBarHeight = usePlayerBarHeight()
+    const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
+    const bottomPlayerBgRadius = useSettingValue('theme.bottomPlayerBgRadius')
 
     useImperativeHandle(ref, () => ({
       show() {
@@ -52,7 +59,6 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
     }))
 
     const handleShow = useCallback(() => {
-      // console.log('show List')
       setVisible(true)
       setAnimatPlayed(false)
       requestAnimationFrame(() => {
@@ -95,16 +101,39 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
       })
     }, [animFade, animTranslateY])
 
+    const effectivePlayerBarHeight = playerBarHeight > 0 ? playerBarHeight : FALLBACK_PLAYER_BAR_HEIGHT
+    const bottomPos = bottomInset + effectivePlayerBarHeight + 16
+
+    const cardBg = useMemo(() => {
+      const contentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+      const m = contentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+      const rgb = m ? `${m[1]}, ${m[2]}, ${m[3]}` : '255, 255, 255'
+      return `rgba(${rgb}, ${bottomPlayerBgOpacity / 100})`
+    }, [theme, bottomPlayerBgOpacity])
+
     const animaStyle = useMemo(
       () => ({
-        ...styles.container,
+        position: 'absolute' as const,
+        left: 10,
+        right: 10,
+        bottom: bottomPos,
         height: MULTI_SELECT_BAR_HEIGHT,
-        // backgroundColor: theme['c-content-background'],
-        borderBottomColor: theme['c-border-background'],
-        opacity: animFade, // Bind opacity to animated value
+        flexDirection: 'row' as const,
+        alignItems: 'center' as const,
+        borderRadius: bottomPlayerBgRadius ?? 14,
+        paddingHorizontal: 4,
+        shadowColor: 'rgba(0, 0, 0, 0.2)',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 51,
+        zIndex: 51,
+        overflow: 'hidden' as const,
+        backgroundColor: cardBg,
+        opacity: animFade,
         transform: [{ translateY: animTranslateY }],
       }),
-      [animFade, animTranslateY, theme]
+      [animFade, animTranslateY, bottomPos, cardBg, bottomPlayerBgRadius]
     )
 
     const handleSelectAll = useCallback(() => {
@@ -127,7 +156,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
                   selectMode == 'single' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
               }}
             >
-              <Text color={theme['c-button-font']}>{global.i18n.t('list_select_single')}</Text>
+              <Text size={13} color={theme['c-button-font']}>{global.i18n.t('list_select_single')}</Text>
             </Button>
             <Button
               onPress={() => {
@@ -139,21 +168,21 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
                   selectMode == 'range' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
               }}
             >
-              <Text color={theme['c-button-font']}>{global.i18n.t('list_select_range')}</Text>
+              <Text size={13} color={theme['c-button-font']}>{global.i18n.t('list_select_range')}</Text>
             </Button>
           </View>
 
           <TouchableOpacity onPress={onDownload} style={styles.btn}>
-            <Text color={theme['c-button-font']}>{global.i18n.t('download')}</Text>
+            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('download')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity onPress={handleSelectAll} style={styles.btn}>
-            <Text color={theme['c-button-font']}>
+            <Text size={13} color={theme['c-button-font']}>
               {global.i18n.t(isSelectAll ? 'list_select_unall' : 'list_select_all')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={onExitSelectMode} style={styles.btn}>
-            <Text color={theme['c-button-font']}>{global.i18n.t('list_select_cancel')}</Text>
+            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('list_select_cancel')}</Text>
           </TouchableOpacity>
         </Animated.View>
       )
@@ -173,25 +202,15 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
 )
 
 const styles = createStyle({
-  container: {
-    flex: 1,
-    position: 'absolute',
-    left: 0,
-    bottom: 0,
-    width: '100%',
-    // height: 40,
-    flexDirection: 'row',
-    borderBottomWidth: BorderWidths.normal,
-  },
   switchBtn: {
     flexDirection: 'row',
     flex: 1,
   },
   btn: {
-    // flex: 1,
-    paddingLeft: 18,
-    paddingRight: 18,
+    paddingLeft: 14,
+    paddingRight: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 12,
   },
 })

@@ -62,6 +62,8 @@ import syncSourceList from '@/core/syncSourceList'
 import { playList } from '@/core/player/player'
 import { getListMusics } from '@/core/list'
 import { useI18n } from '@/lang'
+import SonglistDetail from '@/screens/SonglistDetail'
+import { type ListInfoItem } from '@/store/songlist/state'
 
 export interface MusicListProps {
   onBack?: () => void
@@ -425,144 +427,136 @@ export default ({ onBack }: MusicListProps) => {
     }
   }, [isCollected, currentList])
 
+  const songlistDetailInfo = useMemo<ListInfoItem | null>(() => {
+    if (!isCollected || !currentList || !currentList.source || !currentList.sourceListId) return null
+    const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
+    if (!detailId) return null
+    return {
+      id: detailId,
+      source: currentList.source,
+      name: currentList.name,
+      author: '',
+      img: collectedCover || undefined,
+      desc: collectedDesc || undefined,
+    }
+  }, [isCollected, currentList, collectedCover, collectedDesc])
+
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
-      <View style={{ zIndex: 2 }}>
-        <ActiveList
-          ref={activeListRef}
-          onShowSearchBar={handleShowSearch}
-          onScrollToTop={hancelScrollToTop}
-          showCover={showCover}
-          onToggleView={handleToggleView}
+      {songlistDetailInfo ? (
+        <SonglistDetail
+          info={songlistDetailInfo}
           onBack={onBack}
+          initialScrollToInfo={null}
         />
-        {isCollected &&
-          (() => {
-            const headerData = {
-              name: currentList?.name ?? '',
-              desc: collectedDesc,
-              playCount: '',
-              imgUrl: collectedCover,
-            }
-            console.log('[歌单加载] MusicList Header render', JSON.stringify(headerData))
-            return (
-              <Header
-                componentId={
-                  commonState.componentIds[commonState.componentIds.length - 1]?.id ?? ''
-                }
-                skipStatusBarPadding
-                detailInfo={headerData}
-                actionBarProps={{
-                  onBack: onBack ?? (() => {}),
-                  leftLabel: t('list_sync'),
-                  onLeftPress: handleSync,
-                  middleLabel: t('play_all'),
-                  onMiddlePress: () => {
-                    if (currentListId) void playList(currentListId, 0)
-                  },
-                  rightLabel: t('back'),
-                  onRightPress: onBack ?? (() => {}),
-                }}
-              />
-            )
-          })()}
-        <MultipleModeBar
-          ref={multipleModeBarRef}
-          onSwitchMode={hancelSwitchSelectMode}
-          onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
-          onExitSelectMode={hancelExitSelect}
-          onDownload={handleBatchDownload}
-        />
-        <ListSearchBar
-          ref={listSearchBarRef}
-          onSearch={(keyword) =>
-            listMusicSearchRef.current?.search(keyword, layoutHeightRef.current)
-          }
-          onExitSearch={handleExitSearch}
-        />
-      </View>
-      <View style={{ flex: 1 }} onLayout={onLayout}>
-        <List
-          ref={listRef}
-          onShowMenu={showMenu}
-          onMuiltSelectMode={hancelMultiSelect}
-          onSelectAll={(isAll) => multipleModeBarRef.current?.setIsSelectAll(isAll)}
-          showCover={showCover}
-        />
-        <ListMusicSearch ref={listMusicSearchRef} onScrollToInfo={handleScrollToInfo} />
-      </View>
-      <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
-      <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={hancelExitSelect} />
-      <MusicPositionModal
-        ref={musicPositionModalRef}
-        onUpdatePosition={(info, postion) => {
-          handleUpdateMusicPosition(
-            postion,
-            info.listId,
-            info.musicInfo,
-            info.selectedList,
-            hancelExitSelect
-          )
-        }}
-      />
-      {settingState.setting['download.enable'] && (
-        <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
-      )}
-      <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
-      <ListMenu
-        ref={listMenuRef}
-        onPlay={(info) => {
-          handlePlay(info.listId, info.index)
-        }}
-        onPlayLater={(info) => {
-          hancelExitSelect()
-          handlePlayLater(info.listId, info.musicInfo, info.selectedList, hancelExitSelect)
-        }}
-        onRemove={(info) => {
-          hancelExitSelect()
-          handleRemove(info.listId, info.musicInfo, info.selectedList, hancelExitSelect)
-        }}
-        onDislikeMusic={(info) => {
-          void handleDislikeMusic(info.musicInfo)
-        }}
-        onCopyName={(info) => {
-          handleShare(info.musicInfo)
-        }}
-        onDownload={(info) => {
-          if (isWebDAVMusicInfo(info.musicInfo)) {
-            toast('正在下载...', 'short')
-            void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo)
-              .then((newPicUrl) => {
-                if (newPicUrl) toast('下载完成', 'short')
-              })
-              .catch(() => {
-                toast('下载失败', 'short')
-              })
-            return
-          }
-          musicDownloadModalRef?.current?.show(info.musicInfo)
-        }}
-        onMusicSourceDetail={(info) => {
-          void handleShowMusicSourceDetail(info.musicInfo)
-        }}
-        onAdd={handleAddMusic}
-        onMove={handleMoveMusic}
-        onEditMetadata={handleEditMetadata}
-        onChangePosition={(info) => musicPositionModalRef.current?.show(info)}
-        onToggleSource={(info) => musicToggleModalRef.current?.show(info)}
-        onArtistDetail={handleShowArtist}
-        onAlbumDetail={handleShowAlbum}
-        onSimilarSongs={(info) => {
-          similarSongsModalRef.current?.show(info.musicInfo)
-        }}
-        onPlayMv={handlePlayMv}
-        onClearCache={(info) => {
-          void handleClearMusicCache(info.musicInfo)
-        }}
-      />
-      <MetadataEditModal ref={metadataEditTypeRef} onUpdate={handleUpdateMetadata} />
-      <MusicToggleModal ref={musicToggleModalRef} />
-      <SimilarSongsModal ref={similarSongsModalRef} />
+      ) : (<>
+          <View style={{ zIndex: 2 }}>
+            <ActiveList
+              ref={activeListRef}
+              onShowSearchBar={handleShowSearch}
+              onScrollToTop={hancelScrollToTop}
+              showCover={showCover}
+              onToggleView={handleToggleView}
+              onBack={onBack}
+            />
+            <MultipleModeBar
+              ref={multipleModeBarRef}
+              onSwitchMode={hancelSwitchSelectMode}
+              onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
+              onExitSelectMode={hancelExitSelect}
+              onDownload={handleBatchDownload}
+            />
+            <ListSearchBar
+              ref={listSearchBarRef}
+              onSearch={(keyword) =>
+                listMusicSearchRef.current?.search(keyword, layoutHeightRef.current)
+              }
+              onExitSearch={handleExitSearch}
+            />
+          </View>
+          <View style={{ flex: 1 }} onLayout={onLayout}>
+            <List
+              ref={listRef}
+              onShowMenu={showMenu}
+              onMuiltSelectMode={hancelMultiSelect}
+              onSelectAll={(isAll) => multipleModeBarRef.current?.setIsSelectAll(isAll)}
+              showCover={showCover}
+            />
+            <ListMusicSearch ref={listMusicSearchRef} onScrollToInfo={handleScrollToInfo} />
+          </View>
+          <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
+          <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={hancelExitSelect} />
+          <MusicPositionModal
+            ref={musicPositionModalRef}
+            onUpdatePosition={(info, postion) => {
+              handleUpdateMusicPosition(
+                postion,
+                info.listId,
+                info.musicInfo,
+                info.selectedList,
+                hancelExitSelect
+              )
+            }}
+          />
+          {settingState.setting['download.enable'] && (
+            <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
+          )}
+          <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
+          <ListMenu
+            ref={listMenuRef}
+            onPlay={(info) => {
+              handlePlay(info.listId, info.index)
+            }}
+            onPlayLater={(info) => {
+              hancelExitSelect()
+              handlePlayLater(info.listId, info.musicInfo, info.selectedList, hancelExitSelect)
+            }}
+            onRemove={(info) => {
+              hancelExitSelect()
+              handleRemove(info.listId, info.musicInfo, info.selectedList, hancelExitSelect)
+            }}
+            onDislikeMusic={(info) => {
+              void handleDislikeMusic(info.musicInfo)
+            }}
+            onCopyName={(info) => {
+              handleShare(info.musicInfo)
+            }}
+            onDownload={(info) => {
+              if (isWebDAVMusicInfo(info.musicInfo)) {
+                toast('正在下载...', 'short')
+                void handleWebDAVDownload(info.musicInfo as unknown as LX.WebDAV.MusicInfo)
+                  .then((newPicUrl) => {
+                    if (newPicUrl) toast('下载完成', 'short')
+                  })
+                  .catch(() => {
+                    toast('下载失败', 'short')
+                  })
+                return
+              }
+              musicDownloadModalRef?.current?.show(info.musicInfo)
+            }}
+            onMusicSourceDetail={(info) => {
+              void handleShowMusicSourceDetail(info.musicInfo)
+            }}
+            onAdd={handleAddMusic}
+            onMove={handleMoveMusic}
+            onEditMetadata={handleEditMetadata}
+            onChangePosition={(info) => musicPositionModalRef.current?.show(info)}
+            onToggleSource={(info) => musicToggleModalRef.current?.show(info)}
+            onArtistDetail={handleShowArtist}
+            onAlbumDetail={handleShowAlbum}
+            onSimilarSongs={(info) => {
+              similarSongsModalRef.current?.show(info.musicInfo)
+            }}
+            onPlayMv={handlePlayMv}
+            onClearCache={(info) => {
+              void handleClearMusicCache(info.musicInfo)
+            }}
+          />
+          <MetadataEditModal ref={metadataEditTypeRef} onUpdate={handleUpdateMetadata} />
+          <MusicToggleModal ref={musicToggleModalRef} />
+          <SimilarSongsModal ref={similarSongsModalRef} />
+        </>)}
     </View>
   )
 }

@@ -56,4 +56,41 @@ export default {
     global.lx.settingDetailActive = Boolean(title)
     global.state_event.settingDetailTitleUpdated(title)
   },
+  /** 登记一次「子页面整屏覆盖」请求，首页对应导航页的顶栏会被隐藏 */
+  requestFullscreenDetail(navId: string) {
+    const counts = { ...state.fullscreenDetailCounts }
+    counts[navId] = (counts[navId] ?? 0) + 1
+    state.fullscreenDetailCounts = counts
+    console.log('[RotTrace] requestFullscreenDetail', { navId, counts: { ...counts } })
+    global.state_event.fullscreenDetailUpdated(counts)
+  },
+  /** 释放一次「子页面整屏覆盖」请求，计数归零后首页顶栏恢复 */
+  releaseFullscreenDetail(navId: string) {
+    const current = state.fullscreenDetailCounts[navId] ?? 0
+    console.log('[RotTrace] releaseFullscreenDetail 进入', {
+      navId,
+      current,
+      counts: { ...state.fullscreenDetailCounts },
+    })
+    if (current <= 0) return
+    const counts = { ...state.fullscreenDetailCounts }
+    const next = current - 1
+    if (next > 0) counts[navId] = next
+    else delete counts[navId]
+    state.fullscreenDetailCounts = counts
+    global.state_event.fullscreenDetailUpdated(counts)
+  },
+  /**
+   * 清空所有「整屏覆盖」登记（窗口方向翻转时由 utils/windowSizeTools.ts 调用）。
+   * ⚠️ Home 外壳是 `isHorizontalMode ? <Horizontal/> : <Vertical/>` 二选一渲染，
+   * 方向一翻就整树换树，旧树里的详情覆盖层必然被卸载，它登记的标记必须一起作废。
+   * 不在这里提前清掉的话：新树在 render 阶段就已经读走了旧计数快照（此时旧树的卸载清理还没跑），
+   * 而新树的状态订阅要等 effect 才建立、之后再也收不到那一次释放事件 → 首页顶栏永久不显示。
+   */
+  resetFullscreenDetail() {
+    if (!Object.keys(state.fullscreenDetailCounts).length) return
+    state.fullscreenDetailCounts = {}
+    console.log('[RotTrace] resetFullscreenDetail', { reason: '窗口方向翻转，旧树的覆盖层登记作废' })
+    global.state_event.fullscreenDetailUpdated(state.fullscreenDetailCounts)
+  },
 }

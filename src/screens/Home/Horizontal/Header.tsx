@@ -4,6 +4,7 @@ import {
   useStatusbarHeight,
   usePlaylistTitle,
   useSettingDetailTitle,
+  useHideHomeHeader,
 } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -42,9 +43,13 @@ const Header = () => {
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
+  // 有整屏覆盖的子页面（歌单详情等）打开时隐藏顶栏，让覆盖层完全独立
+  const hideForFullscreenDetail = useHideHomeHeader()
   const handleTitlePress = () => {
     if (isSettingDetail) requestSettingDetailBack()
   }
+
+  if (hideForFullscreenDetail) return null
 
   return (
     <View

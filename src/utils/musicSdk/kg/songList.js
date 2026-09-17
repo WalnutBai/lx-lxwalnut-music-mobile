@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import { decodeName, dateFormat, formatPlayCount } from '../../index'
+import { pickAuthorAvatar } from '../utils'
 import infSign from './vendors/infSign.min'
 import { signatureParams } from './util'
 import { filterData } from './quality_detail'
@@ -445,6 +446,14 @@ export default {
         img: listInfo.pic && listInfo.pic.replace('{size}', 240),
         // desc: body.result.info.list_desc,
         author: listInfo.list_create_username,
+        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
+        authorAvatar: pickAuthorAvatar('kg', listInfo, [
+          'list_create_userpic',
+          'list_create_user_pic',
+          'create_user_pic',
+          'user_pic',
+          'avatar',
+        ]),
         // play_count: formatPlayCount(listInfo.count),
       },
     }
@@ -547,6 +556,8 @@ export default {
         img: info.imgurl && info.imgurl.replace('{size}', 240),
         desc: info.intro,
         author: info.nickname,
+        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
+        authorAvatar: pickAuthorAvatar('kg', info, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
         play_count: formatPlayCount(info.playcount),
       },
     }
@@ -598,6 +609,8 @@ export default {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
         author: listInfo.nickname,
+        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
+        authorAvatar: pickAuthorAvatar('kg', listInfo, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
       },
     }
   },
@@ -617,6 +630,8 @@ export default {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
         author: listInfo.nickname,
+        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
+        authorAvatar: pickAuthorAvatar('kg', listInfo, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
       },
     }
   },
