@@ -456,6 +456,22 @@ declare global {
       'debug.showPlaybackIdentity': boolean
 
       /**
+       * [调试/实验] 是否在播放详情页设置弹窗的「背景风格」分组里展开「高级设置」。
+       *
+       * 展开后多出两块内容（在 `SettingPopup/index.tsx` 里由同一个布尔条件挂载）：
+       * 「背景蒙版」（封面主色 / 参考蒙版 / 加强模糊）与「参数调试」（20+ 输入框）。
+       * 这两块都是「调功能」的量，常驻会把「背景风格」「跟随全局」「不透明度」
+       * 「模糊度」这些日常开关挤出视口，所以默认 `false`（收起）、只在调试面板的实验功能里放行。
+       *
+       * ⚠️ 与 `playDetail.bgTune`.enabled 是两件事：后者才决定是否接管渲染链，
+       * 收起面板不会关掉正在生效的参数，只是不再渲染那些输入框。
+       *
+       * 它是原始布尔，`mergeSetting` 会走通用分支自动落盘（**不要**加进 `DEEP_KEYS` ——
+       * 那是给对象/数组用的）。
+       */
+      'debug.showBgAdvanced': boolean
+
+      /**
        * [调试] 是否启用音频设置功能（均衡器/音效）。关闭时隐藏设置分组中的「音频设置」入口
        */
       'player.isEnableSoundSetting': boolean
@@ -529,6 +545,46 @@ declare global {
        * 'gradient'（旧封面渐变）已下线，仅为兼容既有的渲染分支判断保留，设置项不再产出该值。
        */
       'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient'
+
+      /**
+       * 播放页「真高斯模糊渐变」档的蒙版预设 —— 只在 `bgStyle === 'trueGaussianGradient'` 时生效。
+       *
+       * 存在的理由：蒙版（那层竖向渐变）的手感很难靠改代码调准，前两轮按参考实现的 alpha 曲线 /
+       * 7 层结构改过，一次「太淡」一次「太浓」，都被判不如原始版本。于是改成把两个**互不干扰的
+       * 单变量**做成开关，让用户在自己的设备上直接试，而不是靠猜。
+       *
+       * - `original`  原始蒙版（浅紫灰 → 近白），默认值，观感与改造前完全一致
+       * - `tint`      只换色板：五档的**不透明度与 offset 一个不动**，只把颜色按封面主色的
+       *               色相/饱和度重新着色并整体压暗一档（解决「偏亮 / 底部太白」）
+       * - `blur`      只加强模糊：模糊下限 16→28dp、增益 4→7（解决「模糊不够强」），蒙版一个不动
+       * - `tintBlur`  两者同时开
+       * - `reference` 参考实现的**蒙版结构**：把「单层五档灰→白」换成参考的两层竖向渐变
+       *               （主渐变 `rawColor → canvasColor` @ `[0,0.34,0.78,1]` + 内容护盾
+       *               @ `[0,0.22,0.54,0.82,1]`），颜色由封面主色派生（`mix(raw, 中和色, f)`），
+       *               alpha 用参考的原值。**仍然只换蒙版**：模糊强度、柔化层、几何、封面缩放
+       *               一个不动，便于与 `original` 直接对比归因。
+       * - `referenceBlur` 参考蒙版 + 加强模糊
+       */
+      'playDetail.bgMaskStyle': 'original' | 'tint' | 'blur' | 'tintBlur' | 'reference' | 'referenceBlur'
+
+      /**
+       * 播放页「真高斯模糊渐变」档的**参数调试**（动态模板）。
+       *
+       * 把参考实现 `SkiaBackgroundCanvas` 的 7 层全部摊开成显式参数（模糊半径、降采样、
+       * 封面缩放/位移、7 层的颜色与不透明度、两层渐变每档的 alpha 与位置），由用户自己拧到满意。
+       * 模型与默认值（＝实际默认模糊界面预设）见 `core/bgTune.ts`；可视化拖拽见
+       * `screens/PlayDetail/components/BgTuneDebugOverlay.tsx`。
+       *
+       * `enabled` 为 true 时**接管**背景渲染，`playDetail.bgMaskStyle` 与全局模糊滑块都不再生效。
+       */
+      'playDetail.bgTune': import('@/core/bgTune').BgTuneParams
+
+      /**
+       * 是否开启「界面调试」—— 在播放详情页上叠一层可拖拽的编辑界面：
+       * 每条分隔线对应渐变的一档，上下拖动改该档的位置；拖动两条线之间的「渲染区」可整体平移该区间。
+       * 只影响显示，不改渲染逻辑；关掉即回到正常界面。
+       */
+      'playDetail.bgTuneDebug': boolean
 
       /**
        * 播放详情页背景的「不透明度 / 模糊度」是否跟随全局

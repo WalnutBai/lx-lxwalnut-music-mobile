@@ -220,6 +220,7 @@ export default memo(({
       >
         {artistPic ? (
           <GradientBackground
+            instanceId="artist-detail"
             pic={artistPic}
             blur={globalBlur}
             trueGaussian

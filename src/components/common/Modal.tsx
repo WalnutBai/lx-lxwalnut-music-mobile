@@ -1,7 +1,9 @@
 // import { createStyle } from '@/utils/tools'
-import { useImperativeHandle, forwardRef, useState, useMemo } from 'react'
+import { useImperativeHandle, forwardRef, useState, useMemo, useEffect } from 'react'
 import { Modal, TouchableWithoutFeedback, View, type ModalProps as _ModalProps } from 'react-native'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 // import { useWindowSize } from '@/utils/hooks'
 
 // const styles = createStyle({
@@ -59,6 +61,8 @@ export default forwardRef<ModalType, ModalProps>(
     const [visible, setVisible] = useState(false)
     // const { window: windowSize } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
+    const hideNavigationBar = useSettingValue('common.hideNavigationBar')
+    const hideStatusBar = useSettingValue('common.hideStatusBar')
     const handleRequestClose = () => {
       if (keyHide) {
         setVisible(false)
@@ -81,6 +85,14 @@ export default forwardRef<ModalType, ModalProps>(
     }))
 
     const memoChildren = useMemo(() => children, [children])
+
+    useEffect(() => {
+      if (visible) {
+        requestAnimationFrame(() => {
+          setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
+        })
+      }
+    }, [visible, hideNavigationBar, hideStatusBar])
 
     return (
       <Modal

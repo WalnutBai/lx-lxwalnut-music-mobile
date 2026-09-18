@@ -387,7 +387,7 @@ export default memo(() => {
       }}
     >
       {useGradient && typeof dynamicPic === 'string' ? (
-        <GradientBackground pic={dynamicPic} blur={blur} trueGaussian />
+        <GradientBackground instanceId="drawer-nav" pic={dynamicPic} blur={blur} trueGaussian />
       ) : showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{

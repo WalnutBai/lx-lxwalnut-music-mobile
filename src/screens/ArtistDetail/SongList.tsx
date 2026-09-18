@@ -286,10 +286,18 @@ const SongList = forwardRef<SongListRef, SongListProps>(({
     scrollToInfo: (info) => {
       songListRef.current?.scrollToInfo(info)
     },
-    switchSelectMode: (mode) => handleSwitchSelectMode(mode),
-    selectAll: (isAll) => handleSelectAll(isAll),
-    exitMultiSelectMode: () => handleExitSelectMode(),
-    batchDownload: () => handleBatchDownload(),
+    switchSelectMode: (mode) => {
+      songListRef.current?.switchSelectMode(mode)
+    },
+    selectAll: (isAll) => {
+      songListRef.current?.selectAll(isAll)
+    },
+    exitMultiSelectMode: () => {
+      songListRef.current?.exitMultiSelectMode()
+    },
+    batchDownload: () => {
+      songListRef.current?.batchDownload()
+    },
   }))
 
   useEffect(() => {

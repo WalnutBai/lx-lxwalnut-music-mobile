@@ -1,6 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle, toast } from '@/utils/tools'
+import { createStyle } from '@/utils/tools'
 import { memo, useCallback } from 'react'
 import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
@@ -12,8 +12,7 @@ export default memo(() => {
   const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
   const setSwipeToShowPlaylist = useCallback((isSwipeToShowPlaylist: boolean) => {
     updateSetting({ 'player.isSwipeToShowPlaylist': isSwipeToShowPlaylist })
-    toast(t('setting_play_handle_audio_focus_tip'), 'long')
-  }, [t])
+  }, [])
 
   return (
     <View style={styles.content}>

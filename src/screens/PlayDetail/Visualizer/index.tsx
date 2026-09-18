@@ -25,6 +25,9 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   useEffect(() => {
     syncRef.current = new WebViewSyncManager(webViewRef)
+    // 进入 Web 播放页立即终止主进程播放 —— 不能等 WebView 加载完（ready/jsReady
+    // 要等页面 onLoadEnd + bundle 执行，通常几百毫秒起），否则那段时间原生仍在出声。
+    syncRef.current.activate()
     return () => {
       try {
         webViewRef.current?.injectJavaScript('window.pauseAudio&&window.pauseAudio()')
@@ -52,7 +55,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   useEffect(() => {
     if (!ready || !jsReady) return
     syncRef.current?.setReady(true)
-    syncRef.current?.activate()
     const t1 = setTimeout(() => syncRef.current?.onTrackChanged(), 500)
     return () => { clearTimeout(t1) }
   }, [ready, jsReady])

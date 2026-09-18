@@ -1,10 +1,22 @@
 import { useState, useEffect } from 'react'
-import { Dimensions } from 'react-native'
-import { getBottomInsetPx } from '@/utils/nativeModules/utils'
+import { AppState, Dimensions, PixelRatio } from 'react-native'
+import { getBottomInsetPx, onBottomInsetChange } from '@/utils/nativeModules/utils'
+
+/** 物理像素 → dp（RN 样式单位）。系统上报的值随机型变化，这里只做单位换算，不写死任何高度。 */
+const toDp = (px: number) => (px > 0 ? Math.round(px / PixelRatio.get()) : 0)
+
+/** 启动瞬间窗口可能还没挂载完（原生读到 0），补几次取样自愈 */
+const STARTUP_RETRY_DELAYS = [120, 400, 900]
 
 /**
- * 获取底部安全区域高度（dp），适配手势导航（小白条）和三键导航。
- * 导航方式切换 / 横竖屏切换时自动更新。
+ * 底部安全区域高度（dp），适配手势导航（小白条）与三键导航。
+ *
+ * ⚠️ 高度始终由系统实时上报（原生按当前窗口 insets 解析），因此各机型自动适配，没有写死数值。
+ * 以下时机都会重新取样，避免出现「启动时算不出、之后一直停在 0」导致底部播放条贴到屏幕：
+ *   1) 挂载时立即取一次，并在启动阶段补几次重试；
+ *   2) 原生上报的底部安全区域变化（隐藏小白条开关、视频全屏、导航方式切换）；
+ *   3) 尺寸变化（横竖屏切换）；
+ *   4) 应用回到前台。
  */
 const useBottomInset = () => {
   const [bottomInset, setBottomInset] = useState(0)
@@ -14,17 +26,34 @@ const useBottomInset = () => {
     let token = 0
     const update = () => {
       const current = ++token
-      void getBottomInsetPx().then((px) => {
-        if (!alive || current !== token) return
-        const { PixelRatio } = require('react-native')
-        setBottomInset(px > 0 ? Math.round(px / PixelRatio.get()) : 0)
-      })
+      void getBottomInsetPx()
+        .then((px) => {
+          if (!alive || current !== token) return
+          setBottomInset(toDp(px))
+        })
+        .catch(() => {
+          // 取不到时保持上一次的值，等下一次时机再刷新
+        })
     }
     update()
-    const subscription = Dimensions.addEventListener('change', update)
+
+    const retryTimers = STARTUP_RETRY_DELAYS.map((delay) => setTimeout(update, delay))
+    const offInsetChange = onBottomInsetChange((px) => {
+      if (!alive) return
+      token++
+      setBottomInset(toDp(px))
+    })
+    const dimensionSubscription = Dimensions.addEventListener('change', update)
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') update()
+    })
+
     return () => {
       alive = false
-      subscription.remove()
+      retryTimers.forEach(clearTimeout)
+      offInsetChange()
+      dimensionSubscription.remove()
+      appStateSubscription.remove()
     }
   }, [])
 

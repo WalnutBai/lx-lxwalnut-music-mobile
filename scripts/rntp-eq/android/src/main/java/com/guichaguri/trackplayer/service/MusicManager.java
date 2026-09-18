@@ -65,6 +65,7 @@ public class MusicManager {
     private boolean stopWithApp = false;
     // private boolean alwaysPauseOnInterruption = false;
     private String playState = null;
+    private boolean shouldHandleAudioFocus = true;
 
     @SuppressLint("InvalidWakeLockTag")
     public MusicManager(MusicService service) {
@@ -123,6 +124,7 @@ public class MusicManager {
     public LocalPlayback createLocalPlayback(Bundle options) {
         boolean autoUpdateMetadata = options.getBoolean("autoUpdateMetadata", true);
         boolean shouldHandleAudioFocus = options.getBoolean("handleAudioFocus", true);
+        this.shouldHandleAudioFocus = shouldHandleAudioFocus;
         boolean shouldEnableAudioOffload = options.getBoolean("audioOffload", true);
         int minBuffer = (int)Utils.toMillis(options.getDouble("minBuffer", Utils.toSeconds(DEFAULT_MIN_BUFFER_MS)));
         int maxBuffer = (int)Utils.toMillis(options.getDouble("maxBuffer", Utils.toSeconds(DEFAULT_MAX_BUFFER_MS)));
@@ -324,6 +326,7 @@ public class MusicManager {
     }
 
     public void onAudioFocusChange(boolean permanent, boolean paused, boolean ducking) {
+        if (!shouldHandleAudioFocus) return;
         Bundle bundle = new Bundle();
         bundle.putBoolean("permanent", permanent);
         bundle.putBoolean("paused", paused);

@@ -172,6 +172,7 @@ const ListHeader = ({
       <View pointerEvents="none" style={[styles.gradient, { height: headerHeight }]}>
         {detailInfo.imgUrl ? (
           <GradientBackground
+            instanceId="songlist-detail"
             pic={detailInfo.imgUrl}
             blur={globalBlur}
             trueGaussian

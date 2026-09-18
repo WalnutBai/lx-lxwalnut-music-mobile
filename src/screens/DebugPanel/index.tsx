@@ -216,6 +216,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const isQishuiEnabled = useSettingValue('debug.enableQishui') as boolean
   const showRelaySetting = useSettingValue('debug.showRelaySetting') as boolean
   const showPlaybackIdentity = useSettingValue('debug.showPlaybackIdentity') as boolean
+  const showBgAdvanced = useSettingValue('debug.showBgAdvanced') as boolean
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const { width, height } = useWindowSize()
   const isLandscape = width > height
@@ -585,6 +586,20 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 onValueChange={(v) => updateSetting({ 'player.isEnableSoundSetting': v })}
                 trackColor={{ false: '#767577', true: theme['c-primary'] }}
                 thumbColor={isEnableSoundSetting ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>背景高级设置</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  在播放详情页「设置 → 背景风格」里展开「背景蒙版」与「参数调试」。默认关闭
+                </Text>
+              </View>
+              <Switch
+                value={!!showBgAdvanced}
+                onValueChange={(value) => updateSetting({ 'debug.showBgAdvanced': value })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={showBgAdvanced ? '#fff' : '#f4f3f4'}
               />
             </View>
           </DebugSection>

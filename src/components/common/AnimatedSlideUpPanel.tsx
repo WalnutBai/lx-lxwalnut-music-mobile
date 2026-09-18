@@ -1,6 +1,8 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Animated, BackHandler, Easing, Modal, StyleSheet, TouchableWithoutFeedback, View } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
+import { useSettingValue } from '@/store/setting/hook'
+import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 
 export interface AnimatedSlideUpPanelType {
   setVisible: (visible: boolean) => void
@@ -18,6 +20,8 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const { height: windowHeight } = useWindowSize()
     const [isVisible, setIsVisible] = useState(false)
     const animatedValue = useRef(new Animated.Value(windowHeight)).current
+    const hideNavigationBar = useSettingValue('common.hideNavigationBar')
+    const hideStatusBar = useSettingValue('common.hideStatusBar')
 
     const show = useCallback(() => {
       setIsVisible(true)
@@ -57,6 +61,14 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       })
       return () => subscription.remove()
     }, [hide, isVisible])
+
+    useEffect(() => {
+      if (isVisible) {
+        requestAnimationFrame(() => {
+          setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
+        })
+      }
+    }, [isVisible, hideNavigationBar, hideStatusBar])
 
     if (!isVisible) return null
 

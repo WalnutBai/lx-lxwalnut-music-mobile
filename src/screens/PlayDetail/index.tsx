@@ -4,10 +4,12 @@ import { useHorizontalMode } from '@/utils/hooks'
 
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
+import BgTuneDebugOverlay from './components/BgTuneDebugOverlay'
 import PageContent from '@/components/PageContent'
 import StatusBar from '@/components/common/StatusBar'
 import { useSettingValue } from '@/store/setting/hook'
 import settingActions from '@/store/setting/action'
+import { updateSetting } from '@/core/common'
 import { setPlaybackRate } from '@/plugins/player'
 import {
   activatePlayDetailProfile,
@@ -20,6 +22,14 @@ export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useHorizontalMode()
   const style = useSettingValue('playDetail.style.newUI')
   const profiles = useSettingValue('playDetail.profiles')
+  // 界面调试（可视化拖拽编辑器）开关。放在这里而不是 PageContent：
+  // PageContent 是通用背景容器（首页 / 歌手页都在用），调试界面只属于播放详情页。
+  const bgTuneDebug = useSettingValue('playDetail.bgTuneDebug')
+
+  /** 退出调试界面：只关掉这个开关，已调好的参数（`playDetail.bgTune`）原样保留 */
+  const closeBgTuneDebug = useCallback(() => {
+    updateSetting({ 'playDetail.bgTuneDebug': false })
+  }, [])
 
   // 把当前方向对应档案里的值同步到扁平设置上（播放详情页内部一律读扁平设置）
   const applyProfile = useCallback(() => {
@@ -76,6 +86,12 @@ export default ({ componentId }: { componentId: string }) => {
       ) : (
         <Vertical key="play-detail-vertical" componentId={componentId} />
       )}
+      {/*
+        界面调试（可视化拖拽编辑器）—— 开启后进入一个覆盖全屏的**透明**调试界面：
+        能看到每层渐变的分隔线，拖线改阈值百分比、拖虚线框整段平移。
+        必须排在最后：它是 PageContent children 的最后一个节点，才压在所有内容之上。
+      */}
+      {bgTuneDebug ? <BgTuneDebugOverlay onClose={closeBgTuneDebug} /> : null}
     </PageContent>
   )
 }

@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import playerState from '@/store/player/state'
 import { lxmHeadlessServer } from '@/core/visualizer/LxmHeadlessServer'
 import { recordExternalPlay } from '@/core/init/player/playStats'
+import { pause } from '@/core/player/player'
 
 export type PlayMode = 'listLoop' | 'singleLoop' | 'random' | 'list' | 'none'
 type SyncCallback = (type: string, data: any) => void
@@ -18,6 +19,8 @@ export class WebViewSyncManager {
   private currentIndex = -1
   private playMode: PlayMode = 'listLoop'
   private dispatchLock = false
+  // Web 播放接管期间，是否已经把原生播放器停下来（避免重复调用与退出时误恢复）
+  private nativePausedByWeb = false
 
   private static SWITCH_DEBOUNCE_MS = 800
   private static POLL_INTERVAL = 150
@@ -30,7 +33,29 @@ export class WebViewSyncManager {
 
   addSyncCallback(cb: SyncCallback) { this.syncCallbacks.push(cb) }
 
-  activate() {}
+  /**
+   * 交给 Web 播放：无条件终止原生播放器，只保留「当前曲目 / 列表」等状态。
+   * 由 index.tsx 在页面就绪时立即调用 —— 必须赶在取播放地址之前，
+   * 否则取地址那几秒里原生仍在出声（表现为「有效果但有延迟」）。
+   * 必须用 pause 而不是 stop —— stop 会让播放列表变成空（isEmpty），
+   * 而 headless 同步链路（取地址、取歌词、切曲）依赖这些状态。
+   */
+  activate() {
+    this.takeoverNativePlayback()
+  }
+
+  private takeoverNativePlayback() {
+    if (this.nativePausedByWeb) return
+    this.nativePausedByWeb = true
+    pause().catch(() => {})
+  }
+
+  private releaseNativePlayback() {
+    if (!this.nativePausedByWeb) return
+    this.nativePausedByWeb = false
+    // 只是把控制权还给原生（保持暂停），不自动续播 —— 续播由用户按下播放键决定
+  }
+
   deactivate() { this.isSwitchingTrack = false; this.expectedSongId = ''; if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = null } }
 
   private canSwitchTrack() {
@@ -138,6 +163,9 @@ export class WebViewSyncManager {
       const uiId = pMusicInfo.id || ''
       if (this.expectedSongId && uiId !== this.expectedSongId) return
 
+      // 兜底：页面就绪时若 activate() 未被调用（异常路径），这里再补一次
+      this.takeoverNativePlayback()
+
       const [url, lrc] = await Promise.all([
         lxmHeadlessServer.getSongUrl(),
         lxmHeadlessServer.getLrc(),
@@ -162,6 +190,9 @@ export class WebViewSyncManager {
         duration: this.parseInterval(pMusicInfo.interval), album: pMusicInfo.meta?.albumName || '',
         lrc: lrc || '',
       })
+      // Web 端 loadAndPlay 在「目标 URL 与当前 src 相同」时会整段跳过播放（防重载），
+      // 表现为：原生已停、Web 却没出声。此时补一条 play 指令强制起播。
+      lxmHeadlessServer.send('play', {})
       if (list.length > 0) {
         lxmHeadlessServer.send('loadPlaylist', { list, currentIndex: this.currentIndex })
       }
@@ -193,6 +224,7 @@ export class WebViewSyncManager {
 
   destroy() {
     this.deactivate()
+    this.releaseNativePlayback()
     try {
       lxmHeadlessServer.send('exitSync', {})
       this.webViewRef.current?.injectJavaScript('window.pauseAudio()')

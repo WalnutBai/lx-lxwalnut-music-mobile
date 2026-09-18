@@ -194,7 +194,7 @@ export default memo(() => {
           </>
         )}
       </View>
-      <SettingPopup ref={popupRef} position="left" direction="horizontal" />
+      <SettingPopup ref={popupRef} direction="horizontal" />
     </View>
   )
 })

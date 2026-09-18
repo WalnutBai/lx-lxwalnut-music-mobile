@@ -1,0 +1,17 @@
+/**
+ * 可平铺噪点贴图（第 ⑦ 层）—— 32×32 灰度随机噪声，内联成 data URI。
+ *
+ * 为什么内联而不是放一张 png 进仓库：
+ * 1. 参考实现本身就是内联 base64（`source={{ uri: "data:image/png;base64,..." }}` +
+ *    `resizeMode="repeat"`），照搬口径最省事；
+ * 2. 本项目**没有** `assets/` 目录（`src/navigation/navigation.ts` 里那些
+ *    `require("assets/icons/...")` 指向的文件并不存在），所以不能想当然地 `require` 一张图。
+ *
+ * 贴图内容：每像素 0–255 均匀随机、均值 ≈128，`resizeMode="repeat"` 平铺后在大面积纯色区
+ * 把色阶台阶打散（抗 banding）。实际使用时整体不透明度只有 0.016 量级，肉眼基本不可见。
+ *
+ * 生成方式（可复现）：`random.seed(20260918)` → 32×32 LA 随机 → PNG optimize → base64，
+ * 1540 字节 PNG / 2056 字符 base64。
+ */
+export const NOISE_TEXTURE_URI =
+  'data:image/png;base64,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'

@@ -154,6 +154,23 @@ export const onWindowSizeChange = (
   }
 }
 
+/**
+ * 订阅「底部安全区域高度变化」（物理像素）。
+ * 系统导航栏显隐（隐藏小白条开关、视频全屏、导航方式切换）时由原生主动上报。
+ * 老版本 Debug APK 不含该事件时只是不会触发，不影响其它逻辑。
+ */
+export const onBottomInsetChange = (handler: (px: number) => void): (() => void) => {
+  const eventEmitter = new NativeEventEmitter(UtilsModule)
+  const eventListener = eventEmitter.addListener('bottom-inset-changed', (event) => {
+    const px = (event as { px?: number })?.px
+    if (typeof px === 'number') handler(px)
+  })
+
+  return () => {
+    eventListener.remove()
+  }
+}
+
 export const isIgnoringBatteryOptimization = async (): Promise<boolean> => {
   return UtilsModule.isIgnoringBatteryOptimization()
 }

@@ -473,7 +473,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         >
           {hasBg && useGradient && typeof dynamicPic === 'string' ? (
             <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}>
-              <GradientBackground pic={dynamicPic} blur={blur} trueGaussian />
+              <GradientBackground instanceId="player-playlist" pic={dynamicPic} blur={blur} trueGaussian />
             </View>
           ) : hasBg && bgSource ? (
             <ImageBackground

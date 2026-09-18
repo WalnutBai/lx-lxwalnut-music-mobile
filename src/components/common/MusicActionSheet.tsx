@@ -126,7 +126,7 @@ const MusicActionSheet = <M extends Menus>({
     >
       {hasBg && useGradient && typeof dynamicPic === 'string' ? (
         <View style={styles.background}>
-          <GradientBackground pic={dynamicPic} blur={blur} trueGaussian />
+          <GradientBackground instanceId="music-action-sheet" pic={dynamicPic} blur={blur} trueGaussian />
         </View>
       ) : hasBg && bgSource ? (
         <ImageBackground

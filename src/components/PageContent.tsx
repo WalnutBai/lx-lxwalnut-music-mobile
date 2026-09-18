@@ -51,6 +51,12 @@ export default ({
   const globalPicOpacity = useSettingValue('theme.picOpacity')
   const globalBlur = useSettingValue('theme.blur')
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  // 「模糊渐变」档的蒙版预设（原始 / 封面主色 / 加强模糊 / 两者）。只在播放详情页的
+  // 渐变分支被消费；其它页面用 ImageBackground，不受影响。
+  const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
+  // 参数调试（动态模板）：全局设置，开启后接管「模糊渐变」档的整条渲染链。
+  // 与 bgMaskStyle 同类（全局、不参与四套独立配置），所以用 useSettingValue。
+  const bgTune = useSettingValue('playDetail.bgTune')
 
   // 播放详情页独立的背景调节（样式一/二 × 横竖屏 四套）。
   // 用 usePlayDetailProfileValue 而不是 useSettingValue：前者在渲染期直接读「当前方向」的
@@ -70,11 +76,36 @@ export default ({
   // gradient 保留原有封面渐变；trueGaussianGradient 使用同一条
   // LE 式 RenderNode/RenderEffect 渲染链路，只增强真实高斯模糊，不额外压暗背景。
   const isTrueGaussianStyle = bgStyle === 'trueGaussianGradient'
+  /*
+    开启参数调试或「封面主色 / 参考蒙版」后，播放详情页必须真正进入 GradientBackground。
+    之前这里仍只看 bgStyle：如果用户停在 global，相关设置虽然已经打开，
+    PageContent 仍会走 ImageBackground，主渐变的动态颜色自然完全不会生效。
+    只在播放详情页（usePlayDetailBgValues）让这些设置接管，避免影响首页等其它 PageContent。
+  */
+  const tuneTakesOverGradient =
+    enableGradientBg &&
+    usePlayDetailBgValues &&
+    !!bgTune?.enabled &&
+    typeof pic === 'string'
+  const coverColorMaskTakesOverGradient =
+    enableGradientBg &&
+    usePlayDetailBgValues &&
+    (bgMaskStyle === 'tint' ||
+      bgMaskStyle === 'tintBlur' ||
+      bgMaskStyle === 'reference' ||
+      bgMaskStyle === 'referenceBlur') &&
+    typeof pic === 'string'
   const gradientEnabled =
     enableGradientBg &&
-    (bgStyle === 'gradient' || isTrueGaussianStyle) &&
+    (bgStyle === 'gradient' ||
+      isTrueGaussianStyle ||
+      tuneTakesOverGradient ||
+      coverColorMaskTakesOverGradient) &&
     typeof pic === 'string'
-  const trueGaussianGradientEnabled = enableGradientBg && isTrueGaussianStyle && typeof pic === 'string'
+  const trueGaussianGradientEnabled =
+    enableGradientBg &&
+    (isTrueGaussianStyle || tuneTakesOverGradient || coverColorMaskTakesOverGradient) &&
+    typeof pic === 'string'
 
   const contentComponent = useMemo(() => {
     // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
@@ -108,9 +139,12 @@ export default ({
       <View style={{ flex: 1, overflow: 'hidden' }}>
         {gradientEnabled && pic ? (
           <GradientBackground
+            instanceId="play-detail-main"
             pic={pic}
             blur={GRADIENT_BLUR_RADIUS}
             trueGaussian={trueGaussianGradientEnabled}
+            maskStyle={bgMaskStyle}
+            tune={bgTune}
           />
         ) : disableBackground ? null : (
           <ImageBackground
@@ -149,7 +183,7 @@ export default ({
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground])
+  }, [children, pic, theme, bgStyle, bgMaskStyle, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground])
 
   return (
     <>

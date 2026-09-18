@@ -23,7 +23,7 @@ export default () => {
       <TimeoutExitBtn />
       <MusicAddBtn />
       <HeaderBtn icon="slider" onPress={() => popupRef.current?.show()} />
-      <SettingPopup ref={popupRef} position="left" direction="horizontal" />
+      <SettingPopup ref={popupRef} direction="horizontal" />
     </View>
   )
 }

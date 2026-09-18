@@ -70,25 +70,179 @@ import com.lxwalnut.music.mobile.XiaoAiForegroundService;
 public class UtilsModule extends ReactContextBaseJavaModule {
   private static volatile boolean navigationBarHidden = false;
   private static volatile boolean statusBarHidden = false;
+  /** 最近一次上报给 JS 的底部安全区域高度（px），用于去重 */
+  private static volatile int lastReportedBottomInsetPx = -1;
+  /** 静态方法（applySystemBarsHidden）需要向 JS 发事件，保留一份实例引用 */
+  private static volatile UtilsModule instance;
+
+  /**
+   * 旧系统（API < 30）专用的导航栏高度兜底：读系统资源 `navigation_bar_height`。
+   *
+   * ⚠️ 只在 API < 30 用，**绝不在 API ≥ 30 用**（2026-09-18 实测）：
+   *   本机 Android 16 手势导航下该资源 = 47.2dp = 153px，而真实小白条只有 52px —— 差 101px。
+   *   但 API < 30 的老设备绝大多数是**三键导航**，此时该资源值恰恰是准确的（153px 对三键机正是对的）。
+   *   并且 `WindowInsetsCompat.getInsetsIgnoringVisibility` 在 API ≤ 29 官方文档明说是
+   *   「approximation」（近似）—— 隐藏导航栏时不可靠，所以老系统才需要这层资源兜底。
+   */
+  private static int getNavigationBarHeightFromResources(Activity activity) {
+    try {
+      android.content.res.Resources res = activity.getResources();
+      int id = res.getIdentifier("navigation_bar_height", "dimen", "android");
+      if (id > 0) return res.getDimensionPixelSize(id);
+    } catch (Throwable ignored) {
+    }
+    return 0;
+  }
+
+  /**
+   * 解析底部安全区域高度（px）。
+   *
+   * ✅ 方案（2026-09-18 真机探针实测后定稿，先后推翻三版写法）：
+   *   唯一正确来源 = **`getInsetsIgnoringVisibility(navigationBars | tappableElement).bottom`**。
+   *
+   * 实测数据（MIUI 手势导航，1220x2712 @520dpi，本机 `navigation_bar_height` 资源 = 153px 但
+   * 实际小白条仅 52px —— 所以**绝不能用资源兜底**，那会多留 101px 空白，比贴屏更糟）：
+   *   ┌─────────┬──────────────────────────┬────────────────────────────────────────┐
+   *   │ 状态    │ getInsets().bottom       │ getInsetsIgnoringVisibility().bottom   │
+   *   ├─────────┼──────────────────────────┼────────────────────────────────────────┤
+   *   │ 显示    │ 52                       │ 52                                     │
+   *   │ 隐藏    │ 0   ← 之前误信此值→贴屏   │ **52**  ← 正解，隐藏时仍给出真实占位    │
+   *   └─────────┴──────────────────────────┴────────────────────────────────────────┘
+   *   横屏（ROTATION_90 / 270）实测同样恒为 52，与竖屏一致 → 横竖屏统一口径，无需分方向处理。
+   *
+   * 跨系统/跨版本适配（重要，勿删）：
+   *   · **Android 11+（API ≥ 30，任意 OEM：AOSP/Pixel/MIUI/HyperOS/ColorOS/OneUI/EMUI…）**：
+   *     走平台 `WindowInsets.getInsetsIgnoringVisibility`。这是 AOSP 平台 API 契约
+   *     —— 官方明文「This value does not change based on the visibility state of those elements」，
+   *     即隐藏系统栏时仍返回其占位高度，**各 ROM 都保证该语义**，故跨系统成立。
+   *   · **Android 10 及以下（API ≤ 29）**：平台无该 API，只能走 AndroidX 兼容实现；官方文档明说
+   *     API ≤ 29 的返回值是「approximation（近似）」，隐藏导航栏时不可靠 → **此分支额外与系统资源
+   *     `navigation_bar_height` 取较大者兜底**（老设备多为三键导航，该资源此时恰好准确）。
+   *
+   * 历史错误（勿重蹈）：
+   *   ① 用 `isNavigationBarVisible()⇒0`：ROM 隐藏小白条时仍把小白条画在屏上 → 贴屏。
+   *   ② 用 `max(getInsets, getInsetsIgnoringVisibility)`：看似保险，其实 `getInsets`=0 无害，
+   *      真正的坑是**下面第 ③ 条的资源兜底**把它一起放大。
+   *   ③ **在 API ≥ 30 用手势导航机型的资源兜底**：本机该资源 = 153px（三键时代旧值），
+   *      与实际 52px 严重不符 → 底部多留 ~101px 巨大空白。（资源兜底现已**限定 API ≤ 29**，见上。）
+   *   insets 对象完全拿不到（窗口未挂载等）时返回 0，交给 JS 侧重试自愈。
+   */
+  private static int resolveBottomInsetPx(Activity activity) {
+    Window window = activity.getWindow();
+    View decorView = window.getDecorView();
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      // 1) Android 11+：平台 WindowInsets「忽略可见性」值 —— 隐藏小白条时仍给出真实占位高度，
+      //    这是 AOSP 契约，各 OEM 一致；**此分支绝不用资源兜底**（手势导航资源值是三键旧值）。
+      android.view.WindowInsets windowInsets = decorView.getRootWindowInsets();
+      if (windowInsets != null) {
+        int navTypes = android.view.WindowInsets.Type.navigationBars()
+          | android.view.WindowInsets.Type.tappableElement();
+        return Math.max(windowInsets.getInsetsIgnoringVisibility(navTypes).bottom, 0);
+      }
+      return 0; // 窗口未挂载完，交 JS 重试
+    }
+    // 2) Android 10 及以下：androidx 兼容实现（官方标注为近似）+ 系统资源兜底取较大者。
+    int compatBottom = 0;
+    WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decorView);
+    if (compat != null) {
+      int navTypes = WindowInsetsCompat.Type.navigationBars()
+        | WindowInsetsCompat.Type.tappableElement();
+      compatBottom = compat.getInsetsIgnoringVisibility(navTypes).bottom;
+    }
+    // 老设备多为三键导航，navigation_bar_height 此时是准确的；与近似值取大者更稳。
+    int resource = getNavigationBarHeightFromResources(activity);
+    return Math.max(Math.max(compatBottom, 0), Math.max(resource, 0));
+  }
+
+  /** 重新解析并上报底部安全区域（数值未变化时不重复上报） */
+  private static void notifyBottomInsetChanged(Activity activity) {
+    UtilsModule self = instance;
+    if (self == null || activity == null) return;
+    try {
+      int px = resolveBottomInsetPx(activity);
+      if (px == lastReportedBottomInsetPx) return;
+      lastReportedBottomInsetPx = px;
+      self.utilsEvent.sendBottomInset(px);
+    } catch (Throwable ignored) {
+    }
+  }
 
   public static void applySystemBarsHidden(Activity activity) {
     activity.runOnUiThread(() -> {
-      Window window = activity.getWindow();
-      View decorView = window.getDecorView();
-      WindowCompat.setDecorFitsSystemWindows(window, false);
-      boolean immersive = navigationBarHidden || statusBarHidden;
-      int windowBackground = immersive ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT;
-      decorView.setBackgroundColor(windowBackground);
-      View contentView = window.findViewById(android.R.id.content);
-      if (contentView != null) contentView.setBackgroundColor(windowBackground);
-      if (immersive) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-      } else {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+      // ── Activity 窗口 ──
+      applyToWindow(activity.getWindow(), activity);
+
+      // ── 其他窗口（React Native Modal / Dialog 等独立窗口）──
+      // React Native 的 <Modal> 会创建独立的 Dialog 窗口，其 DecorView 不在 Activity 视图树内，
+      // 因此上面的 setSystemUiVisibility / WindowInsetsController 只作用于 Activity 窗口，
+      // Dialog 窗口仍使用默认的导航栏样式（白色背景 + 可见）。
+      // 通过 WindowManagerGlobal.mViews（所有已添加到 WindowManager 的 DecorView 列表），
+      // 找到非 Activity 的 DecorView 并同步应用相同的系统栏设置。
+      try {
+        java.lang.reflect.Field globalField =
+            activity.getWindowManager().getClass().getDeclaredField("mGlobal");
+        globalField.setAccessible(true);
+        Object wmGlobal = globalField.get(activity.getWindowManager());
+        java.lang.reflect.Field viewsField =
+            wmGlobal.getClass().getDeclaredField("mViews");
+        viewsField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.ArrayList<View> allViews =
+            (java.util.ArrayList<View>) viewsField.get(wmGlobal);
+        for (View v : allViews) {
+          if (v == null) continue;
+          // 跳过 Activity 自身的 DecorView（已处理）
+          if (v == activity.getWindow().getDecorView()) continue;
+          applyToDialogDecorView(v, activity);
+        }
+      } catch (Throwable t) {
+        Log.w("UtilsModule", "applySystemBarsHidden: failed to iterate windows", t);
       }
-      window.setNavigationBarColor(
-        navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT
-      );
+
+      // 系统栏显隐会改变底部安全区域，稍等 insets 派发完成后主动上报给 JS，
+      // 否则播放条 / 浮动栏的底部留白要等到下次尺寸变化才更新。
+      activity.getWindow().getDecorView().postDelayed(() -> notifyBottomInsetChanged(activity), 150);
+    });
+  }
+
+  /** 对单个窗口（Activity 窗口）应用系统栏设置 */
+  private static void applyToWindow(Window window, Activity activity) {
+    View decorView = window.getDecorView();
+    WindowCompat.setDecorFitsSystemWindows(window, false);
+    boolean immersive = navigationBarHidden || statusBarHidden;
+    int windowBackground = immersive ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT;
+    decorView.setBackgroundColor(windowBackground);
+    View contentView = window.findViewById(android.R.id.content);
+    if (contentView != null) contentView.setBackgroundColor(windowBackground);
+    window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+    window.setNavigationBarColor(
+      navigationBarHidden ? android.graphics.Color.BLACK : android.graphics.Color.TRANSPARENT
+    );
+    int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+      | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+      | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    if (navigationBarHidden || statusBarHidden) {
+      layoutFlags |= View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+    }
+    if (navigationBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+    if (statusBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+    decorView.setSystemUiVisibility(layoutFlags);
+    WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
+    controller.setSystemBarsBehavior(
+      WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    );
+    controller.setAppearanceLightNavigationBars(false);
+    if (navigationBarHidden) controller.hide(WindowInsetsCompat.Type.navigationBars());
+    else controller.show(WindowInsetsCompat.Type.navigationBars());
+    if (statusBarHidden) controller.hide(WindowInsetsCompat.Type.statusBars());
+    else controller.show(WindowInsetsCompat.Type.statusBars());
+    Log.i("UtilsModule", "applySystemBarsHidden navigation=" + navigationBarHidden + " status=" + statusBarHidden);
+  }
+
+  /** 对 Dialog / Modal 的 DecorView 应用相同的系统栏设置 */
+  private static void applyToDialogDecorView(View decorView, Activity activity) {
+    try {
+      // systemUiVisibility 在所有 API 级别都有效，作为主路径 + 兜底
       int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
@@ -98,17 +252,28 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       if (navigationBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
       if (statusBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
       decorView.setSystemUiVisibility(layoutFlags);
-      WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
-      controller.setSystemBarsBehavior(
-        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-      );
-      controller.setAppearanceLightNavigationBars(false);
-      if (navigationBarHidden) controller.hide(WindowInsetsCompat.Type.navigationBars());
-      else controller.show(WindowInsetsCompat.Type.navigationBars());
-      if (statusBarHidden) controller.hide(WindowInsetsCompat.Type.statusBars());
-      else controller.show(WindowInsetsCompat.Type.statusBars());
-      Log.i("UtilsModule", "applySystemBarsHidden navigation=" + navigationBarHidden + " status=" + statusBarHidden);
-    });
+      // API 30+ 同时用 WindowInsetsController 确保生效
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (decorView.getWindowInsetsController() != null) {
+          if (navigationBarHidden) {
+            decorView.getWindowInsetsController().hide(android.view.WindowInsets.Type.navigationBars());
+          } else {
+            decorView.getWindowInsetsController().show(android.view.WindowInsets.Type.navigationBars());
+          }
+          if (statusBarHidden) {
+            decorView.getWindowInsetsController().hide(android.view.WindowInsets.Type.statusBars());
+          } else {
+            decorView.getWindowInsetsController().show(android.view.WindowInsets.Type.statusBars());
+          }
+          decorView.getWindowInsetsController().setSystemBarsBehavior(
+              android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+          );
+        }
+      }
+      Log.i("UtilsModule", "applyToDialogDecorView navigation=" + navigationBarHidden + " status=" + statusBarHidden);
+    } catch (Throwable t) {
+      Log.w("UtilsModule", "applyToDialogDecorView failed", t);
+    }
   }
 
   @ReactMethod
@@ -160,6 +325,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     super(reactContext);
     this.reactContext = reactContext;
     utilsEvent = new UtilsEvent(reactContext);
+    instance = this;
     registerScreenBroadcastReceiver();
   }
 
@@ -1078,7 +1244,9 @@ public class UtilsModule extends ReactContextBaseJavaModule {
    * 获取底部系统栏（三键导航条 / 手势提示条）的高度（px）。
    * 应用开启了 edge-to-edge（setDecorFitsSystemWindows(false)），窗口会铺到系统栏下方，
    * 因此底部悬浮控件（如播放条）需要自行让出这段高度，否则会被三键导航遮挡。
-   * 系统栏被用户隐藏时返回 0。
+   *
+   * ⚠️ **即使系统栏被用户隐藏（沉浸式 / 「隐藏小白条」开关），也照常返回该机型导航栏的占位高度**
+   * （需求：始终保留小白条安全距离）。详见 `resolveBottomInsetPx` 的注释。
    */
   @ReactMethod
   public void getBottomInsetPx(Promise promise) {
@@ -1088,41 +1256,12 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         promise.resolve(0);
         return;
       }
-      Window window = currentActivity.getWindow();
-      View decorView = window.getDecorView();
-      int bottom = 0;
-      boolean resolved = false;
-      // API 30+：优先用平台 WindowInsets（navigationBars | tappableElement）
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        android.view.WindowInsets windowInsets = decorView.getRootWindowInsets();
-        if (windowInsets != null) {
-          android.graphics.Insets platformInsets = windowInsets.getInsets(
-            android.view.WindowInsets.Type.navigationBars()
-              | android.view.WindowInsets.Type.tappableElement()
-          );
-          bottom = platformInsets.bottom;
-          resolved = true;
-        }
-      }
-      // 回退：androidx WindowInsetsCompat（低版本或平台 insets 不可用）
-      if (!resolved) {
-        WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decorView);
-        if (compat != null) {
-          androidx.core.graphics.Insets compatInsets = compat.getInsets(
-            WindowInsetsCompat.Type.navigationBars() | WindowInsetsCompat.Type.tappableElement()
-          );
-          bottom = compatInsets.bottom;
-          resolved = true;
-        }
-      }
-      if (!resolved) {
-        promise.resolve(0);
-        return;
-      }
-      // 两个 inset 已按位或合并，取较宽者；手势导航下 navigationBars 可能为 0，
-      // 而 tappableElement 为手势条高度，因此合并后能覆盖两种导航方式。
-      promise.resolve(Math.max(bottom, 0));
-    } catch (Exception e) {
+      int bottom = resolveBottomInsetPx(currentActivity);
+      // 解析内部用 getInsetsIgnoringVisibility：隐藏小白条（沉浸式）时 getInsets 会变 0，
+      // 但 ignoringVisibility 仍给出该机型的真实占位高度（本机实测恒为 52px），故横竖屏一致。
+      lastReportedBottomInsetPx = Math.max(bottom, 0);
+      promise.resolve(lastReportedBottomInsetPx);
+    } catch (Throwable e) {
       promise.resolve(0);
     }
   }

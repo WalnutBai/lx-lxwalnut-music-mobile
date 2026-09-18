@@ -16,39 +16,12 @@ import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgre
 import playerState from '@/store/player/state'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
-import { getCutoutLeftPx, getBottomInsetPx } from '@/utils/nativeModules/utils'
+import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
+import useBottomInset from '@/hooks/useBottomInset'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
-
-
-const useBottomInset = () => {
-  const [bottomInset, setBottomInset] = useState(0)
-
-  useEffect(() => {
-    let alive = true
-    let token = 0
-    const update = () => {
-      const current = ++token
-      void getBottomInsetPx().then((px) => {
-        if (!alive || current !== token) return
-        const { PixelRatio } = require('react-native')
-        // 原生返回物理像素，这里换算成 dp（RN 的样式单位）
-        setBottomInset(px > 0 ? Math.round(px / PixelRatio.get()) : 0)
-      })
-    }
-    update()
-    // 导航方式切换 / 横竖屏切换都会改变 inset，尺寸变化时重新取一次
-    const subscription = Dimensions.addEventListener('change', update)
-    return () => {
-      alive = false
-      subscription.remove()
-    }
-  }, [])
-
-  return bottomInset
-}
 
 const useLandscapeSidebarInset = (enabled: boolean, isLandscapeStretch: boolean) => {
   const [cutoutLeft, setCutoutLeft] = useState(() => {

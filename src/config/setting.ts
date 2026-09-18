@@ -6,6 +6,7 @@ import {
 } from '@/config/constant'
 import defaultSetting from '@/config/defaultSetting'
 import { getData, removeData, saveData } from '@/plugins/storage'
+import { normalizeBgTune } from '@/core/bgTune'
 import migrateSetting from './migrateSetting'
 import settingState from '@/store/setting/state'
 import { migrateMetaData, migrateListData } from './migrate'
@@ -35,6 +36,9 @@ const DEEP_KEYS = [
   'player.relayBySource',
   'download.qualityBySource',
   'playDetail.profiles',
+  // 参数调试是个对象（7 层参数 + 两层渐变的档位数组）。不在这个白名单里的话，
+  // mergeSetting 会把非原始类型的值直接跳过 —— 表现为「面板里改了没反应」。
+  'playDetail.bgTune',
 ]
 
 const mergeSetting = (
@@ -158,6 +162,36 @@ const mergeSetting = (
     originSettingCopy['playDetail.bgStyle'] = 'global'
     updatedSettingKeys.push('playDetail.bgStyle')
     updatedSetting['playDetail.bgStyle'] = 'global'
+  }
+
+  /*
+    蒙版预设的脏值归一化 —— 与上面 bgStyle 同理：已装用户的存量值不经过 migrateSetting，
+    必须在这里纠正，否则设置项会出现「开关都不选中」而渲染仍停在旧分支。
+
+    2026-09-19 起 UI 上只剩「封面主色」一个开关（删掉了「参考蒙版」与「加强模糊」），
+    所以存量值要**就地降档**而不是一律打回 original：
+    - `reference` / `referenceBlur` → `original`（那条颜色方案整体下线）
+    - `blur` / `tintBlur` → 去掉「加强模糊」那一半，保留颜色方案（`original` / `tint`）
+  */
+  const bgMaskStyle = originSettingCopy['playDetail.bgMaskStyle']
+  if (bgMaskStyle !== undefined && bgMaskStyle !== 'original' && bgMaskStyle !== 'tint') {
+    // `tintBlur` 保留颜色方案、丢掉「加强模糊」那一半；其余（含非法值）一律回到原始
+    const next = bgMaskStyle === 'tintBlur' ? 'tint' : 'original'
+    originSettingCopy['playDetail.bgMaskStyle'] = next
+    updatedSettingKeys.push('playDetail.bgMaskStyle')
+    updatedSetting['playDetail.bgMaskStyle'] = next
+  }
+
+  // 参数调试对象的脏值归一化 —— 逐字段回落，一个字段坏了不会把整份配置清空。
+  // 存储里的值可能来自旧版本 / 手改 / 云端同步，形状不可信（档位数组长度也要校验）。
+  const bgTune = originSettingCopy['playDetail.bgTune']
+  if (bgTune !== undefined) {
+    const normalizedBgTune = normalizeBgTune(bgTune)
+    if (JSON.stringify(normalizedBgTune) !== JSON.stringify(bgTune)) {
+      originSettingCopy['playDetail.bgTune'] = normalizedBgTune
+      updatedSettingKeys.push('playDetail.bgTune')
+      updatedSetting['playDetail.bgTune'] = normalizedBgTune
+    }
   }
 
   return {

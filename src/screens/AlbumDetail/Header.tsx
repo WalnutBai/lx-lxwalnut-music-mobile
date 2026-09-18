@@ -207,6 +207,7 @@ export default memo(
         <View pointerEvents="none" style={[styles.gradient, { height: headerHeight }]}>
           {detailInfo.picUrl ? (
             <GradientBackground
+              instanceId="album-detail"
               pic={detailInfo.picUrl}
               blur={globalBlur}
               trueGaussian

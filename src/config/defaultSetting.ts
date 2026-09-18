@@ -1,5 +1,6 @@
 import { SIDEBAR_NAV_IDS } from './constant'
 import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
+import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
   version: '2.0',
@@ -54,6 +55,13 @@ const defaultSetting: LX.AppSetting = {
   'debug.enableQishui': false,
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
+  // 「实验功能」：是否在播放详情页设置弹窗的「背景风格」分组里，展开那块「高级设置」。
+  // 它同时控制两块内容 ——「背景蒙版」（封面主色 / 参考蒙版 / 加强模糊）与「参数调试」面板；
+  // 两者都是「调功能」的量（偶尔调一次），常驻会把「背景风格」「跟随全局」
+  // 「不透明度」「模糊度」这些日常开关挤出视口，所以默认收起、按需展开。
+  // ⚠️ 与 'playDetail.bgTune'.enabled 是两件事：后者才决定是否接管渲染链，
+  // 收起面板不会关掉正在生效的参数。
+  'debug.showBgAdvanced': false,
 
   // 听歌统计自定义配置
   'playStats.minListenSeconds': 5,
@@ -146,7 +154,7 @@ const defaultSetting: LX.AppSetting = {
   // 链接获取等待时长（秒）：主流程向插件索取播放链接的超时，同时也是同源重取单次的兜底超时
   'player.mainProcessTimeout': '8',
   'player.failureStrategy': ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource'],
-  'player.enableCacheValidation': true,
+  'player.enableCacheValidation': false,
   'player.debugCacheMode': 'none',
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
@@ -170,6 +178,15 @@ const defaultSetting: LX.AppSetting = {
   // 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
   // trueGaussianGradient=LE 式真高斯模糊加渐变。
   'playDetail.bgStyle': 'global',
+  // 蒙版预设：'original'（原始观感）/ 'tint'（封面主色着色 + 压暗）/ 'blur'（加强模糊）/
+  // 'tintBlur'（两者同时）。默认 original，保证升级后观感零变化。
+  'playDetail.bgMaskStyle': 'original',
+  // 参数调试（动态模板）：默认关闭，预置值 = lx-x 默认模糊界面（bgMaskStyle:'original'）的精确复刻
+  // （见 core/bgTune.ts 的 cloneOriginalTune）。开启后画面与「默认模糊界面」零差异，
+  // 用户从这一版开始微调；「填入默认模糊预设」仍回到同一套实际默认观感。
+  'playDetail.bgTune': cloneOriginalTune(),
+  // 「界面调试」：在播放详情页叠一层可拖拽的分隔线编辑器，只影响显示。
+  'playDetail.bgTuneDebug': false,
   'playDetail.bgFollowGlobal': true,
   'playDetail.bgPicOpacity': 60,
   'playDetail.bgBlur': 5,
@@ -274,21 +291,21 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.uploadPath': '/LX_Music/',
   'sync.webdav.lastSyncTimeLists': 0,
 
-  'theme.id': 'green',
-  'theme.lightId': 'green',
+  'theme.id': 'mid_autumn',
+  'theme.lightId': 'mid_autumn',
   'theme.darkId': 'black',
   'theme.hideBgDark': false,
   'theme.dynamicBg': true,
   'theme.dynamicBgGlobal': true,
   'theme.blur': 5,
-  'theme.fontShadow': true,
+  'theme.fontShadow': false,
   'theme.isLandscapeStretch': false,
   'theme.customBgPicPath': '',
   'theme.picOpacity': 60,
   'theme.sectionOpacity': 45,
   'theme.subContainerOpacity': 30,
   'theme.bottomPlayerBgOpacity': 55,
-  'theme.bottomPlayerBgRadius': 16,
+  'theme.bottomPlayerBgRadius': 32,
 }
 
 if (new Date().getMonth() < 2) {
