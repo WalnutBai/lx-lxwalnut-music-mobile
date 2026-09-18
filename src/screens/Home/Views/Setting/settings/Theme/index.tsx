@@ -88,9 +88,9 @@ export default memo(() => {
   return (
     <Section title={t('setting_theme')} sectionId="setting_theme">
       <Theme />
-      <IsAutoTheme />
       <IsDynamicBg />
       <IsDynamicBgGlobal />
+      <IsAutoTheme />
       <PicOpacity />
       <Blur />
       <SectionOpacity />

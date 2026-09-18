@@ -17,6 +17,7 @@ import {
   toHex,
 } from '@/utils/color'
 import {
+  collapseTuneIntoEndColor,
   deriveTunePalette,
   EMPTY_PALETTE,
   resolveTuneColor,
@@ -895,11 +896,13 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   /*
     参数调试（`playDetail.bgTune`）是否接管渲染。
 
-    只在「真高斯 + 无 endColor」时接管：endColor 是歌手详情页那种半屏渐变，
-    由调用方按页面底色钉死，与播放详情背景不是一回事。
+    接管范围 = 真高斯 + 非 opaque。原先还排除 endColor（半屏渐变的终点色由调用方按页面底色
+    钉死），2026-09-19 起放开：歌单详情页要用播放详情页那套参数，同时又必须保留「末端收敛到
+    页面底色」这条契约 —— 收敛交给下面的 `tuneEndCollapse`（把最后一档换成 endColor 并拉出一段
+    纯色带），而不是整体放弃接管。
     必须在这里（coverColor 之前）算出来 —— 取封面主色的 hook 要按它决定开不开。
   */
-  const tuneEnabled = !!tune?.enabled && trueGaussian && !endColor
+  const tuneEnabled = !!tune?.enabled && trueGaussian && !opaque
   /*
     封面主色。未开启时传 undefined —— hook 内部直接返回 undefined，不发起任何网络/解码。
     取色是异步的，首帧通常拿不到（除非命中模块级缓存）：此时 buildTintStops / buildReferenceMask
@@ -957,6 +960,15 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
       mainOffsets: tune.gradient.map((stop) => stop.pos),
     }
   }, [tuneEnabled, tune, tunePalette, tuneTintStops, base])
+  // 半屏（endColor）在接管场景下的末端收敛：保留参数前 N-1 档、末档换成页面底色，
+  // 实现见 `core/bgTune.ts` 的 `collapseTuneIntoEndColor`（纯函数，可单独验证）。
+  const tuneEndCollapse = useMemo(
+    () =>
+      tuneResolved
+        ? collapseTuneIntoEndColor(tuneResolved.main, tuneResolved.mainOffsets, endColor)
+        : null,
+    [tuneResolved, endColor]
+  )
   // 歌手详情页等需要「融入页面背景」的场景传入 endColor；
   // 此时用 endColor 作为底层占位色，让封面加载前的纯色区域和页面背景一致，
   // 避免用户先看到白色块再突然变成模糊渐变。
@@ -986,6 +998,8 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   // 真高斯档位的垂直蒙版：按主题取深浅两套配色。
   // GAUSSIAN_STOPS_* 是模块级常量，取到的是稳定引用 —— 不会因为父组件重渲染而击穿 Layer 的 memo。
   const gaussianStops: readonly (readonly [string, number])[] = useMemo(() => {
+    // 参数调试 + 半屏：先做末端收敛，其余档位仍完全由参数决定
+    if (tuneEndCollapse) return tuneEndCollapse.stops
     // 参数调试优先：⑤ 主渐变完全由参数决定
     if (tuneResolved) return tuneResolved.main
     // 参考蒙版：⑤ 主渐变（rawColor → canvasColor），位置数组见 REF_MAIN_OFFSETS
@@ -1004,12 +1018,13 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
       [endColor, 1.0],
       [endColor, 1.0],
     ] as const
-  }, [isLightTheme, endColor, tintStops, referenceMask, tuneResolved])
+  }, [isLightTheme, endColor, tintStops, referenceMask, tuneResolved, tuneEndCollapse])
   const gaussianOffsets = useMemo(() => {
+    if (tuneEndCollapse) return tuneEndCollapse.offsets
     if (tuneResolved) return tuneResolved.mainOffsets
     if (referenceMask) return REF_MAIN_OFFSETS
     return endColor ? GAUSSIAN_STOP_OFFSETS_WITH_END : GAUSSIAN_STOP_OFFSETS
-  }, [endColor, referenceMask, tuneResolved])
+  }, [endColor, referenceMask, tuneResolved, tuneEndCollapse])
 
   // 诊断 effect 的依赖必须在 effect 之前完成初始化。原先 rectWidth/rectHeight
   // 写在 effect 之后，在启用 TDZ 的 Hermes/Babel 配置下会导致首轮渲染读到未初始化常量。
@@ -1067,7 +1082,9 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     if (!pic) failureReasons.push('没有封面 URL')
     if (!trueGaussian) failureReasons.push('当前不是 trueGaussian 渲染路径')
     if (opaque) failureReasons.push('当前是 opaque 不透明渐变场景，未渲染照片主渐变')
-    if (endColor) failureReasons.push('当前是 endColor 半屏渐变场景，封面主色被禁用')
+    // 接管之后走的是 `tuneEndCollapse` 那条收敛路径，封面派生色依然会参与前几档，
+    // 所以不能再把 endColor 记成「封面主色被禁用」
+    if (endColor && !tuneEnabled) failureReasons.push('当前是 endColor 半屏渐变场景，封面主色被禁用')
     if (!coverColorRequested) failureReasons.push('未开启封面主色，且参数主渐变没有使用 raw、auto 或 shield 动态色 token')
     if (coverColorRequested && !coverColor) failureReasons.push('封面主色尚未取到或取色失败，当前回落到配置颜色')
     if (coverColorRequested && !coverColorApplied) failureReasons.push('封面主色已请求，但动态主渐变 stops 尚未应用')
@@ -1181,8 +1198,13 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   const effectiveDownsample = tuneEnabled && tune ? tune.downsample : GAUSSIAN_DOWNSAMPLE_FACTOR
   const effectiveImageScale = tuneEnabled && tune ? tune.imageScale : DEFAULT_IMAGE_SCALE
   const effectiveImageOffsetY = tuneEnabled && tune ? tune.imageOffsetY : DEFAULT_IMAGE_OFFSET_Y
-  // ① 底色：参数调试档由参数给（含 alpha），否则沿用原来的不透明占位色
-  const baseLayerColor = tuneEnabled && tune && tuneResolved ? tuneResolved.base : washColor
+  // ① 底色：参数调试档由参数给（含 alpha），否则沿用原来的不透明占位色。
+  // ⚠️ 半屏（endColor）场景例外 —— 底色是「封面还没加载出来之前」整块区域的占位色，
+  // 用参数里的 `baseColor`（默认纯白）会让歌单/歌手页一进来先闪一下白块，
+  // 所以这里仍然钉死成页面底色本身。
+  const baseLayerColor = tuneEnabled && tune && tuneResolved
+    ? (endColor ? endColor : tuneResolved.base)
+    : washColor
   const baseLayerAlpha = tuneEnabled && tune ? tune.baseAlpha : 1
   // ⑦ 噪点层：只在参数调试档、且不透明度 > 0 时渲染
   const noiseAlpha = tuneEnabled && tune ? tune.noiseAlpha : 0

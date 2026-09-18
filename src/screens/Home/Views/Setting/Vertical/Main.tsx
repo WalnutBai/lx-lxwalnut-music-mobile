@@ -218,7 +218,7 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <ScrollView
-        style={group ? styles.hiddenPage : styles.visiblePage}
+        style={[group ? styles.hiddenPage : styles.visiblePage, { backgroundColor: 'transparent' }]}
         pointerEvents={group ? 'none' : 'auto'}
         keyboardShouldPersistTaps="always"
         contentContainerStyle={[styles.content, isHorizontalMode && styles.contentHorizontal]}
@@ -234,6 +234,7 @@ export default memo(() => {
           <ScrollView
             keyboardShouldPersistTaps="always"
             contentContainerStyle={styles.detailContent}
+            style={{ backgroundColor: 'transparent' }}
             refreshControl={
               group.id === 'platform' ? (
                 <RefreshControl refreshing={refreshingAccounts} onRefresh={refreshAccounts} />

@@ -205,7 +205,7 @@ export default ({ onClose }: Props) => {
   )
 
   const resetToReference = useCallback(() => {
-    // 重置 = 回到默认模糊界面的精确复刻（cloneOriginalTune），
+    // 重置 = 回到软件默认模糊界面参数（cloneOriginalTune），
     // 与「默认参数调试」初值一致；「填入默认模糊预设」也回到同一套起点。
     const next = { ...cloneOriginalTune(), enabled: true }
     updateSetting({ 'playDetail.bgTune': next })

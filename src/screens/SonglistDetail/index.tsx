@@ -22,6 +22,7 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import {
   COVER_RADIUS,
   COVER_SIZE,
@@ -91,6 +92,16 @@ const ListHeader = ({
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const globalBlur = useSettingValue('theme.blur')
+  // 背景参数（`playDetail.bgTune`）：2026-09-19 起歌单详情页与播放详情页共用同一套，
+  // 由 `GradientBackground` 接管；半屏特有的「末端收敛到页面底色」由组件自己处理（endColor）。
+  const bgTune = useSettingValue('playDetail.bgTune')
+  /*
+    页面底色 = 主题底 + 少量封面主色（见 `utils/hooks/useDetailPageBaseColor`）。
+    头部渐变末端（`endColor`）与列表区底色（root 的 backgroundColor）**共用同一个色** ——
+    列表是纯白时头部末端就必须收敛到纯白，否则会露出硬边；而收敛到纯白又会与上方
+    仍在渐变的部分形成肉眼可见的割裂。取同一个色同时解决这两件事。
+  */
+  const pageBaseColor = useDetailPageBaseColor(detailInfo.imgUrl)
   const loggedInUserId = useWyUid()
   const isSubscribed = useIsWyPlaylistSubscribed(info.id)
   /** 横屏：屏高远小于竖屏，头部高度与内部间距都要另算，否则内容会溢出到列表区 */
@@ -168,7 +179,7 @@ const ListHeader = ({
 
   return (
     <View style={[styles.container, { height: headerHeight }]}>
-      {/* 整块头部铺满真高斯模糊渐变：封面照片透过蒙版形成色调，末端收敛成完全不透明的页面底色 */}
+      {/* 整块头部铺满真高斯模糊渐变：封面照片透过蒙版形成色调，末端收敛到页面底色（与列表区同色） */}
       <View pointerEvents="none" style={[styles.gradient, { height: headerHeight }]}>
         {detailInfo.imgUrl ? (
           <GradientBackground
@@ -177,7 +188,8 @@ const ListHeader = ({
             blur={globalBlur}
             trueGaussian
             height={headerHeight}
-            endColor={theme['c-main-background']}
+            endColor={pageBaseColor}
+            tune={bgTune}
           />
         ) : null}
       </View>
@@ -346,6 +358,12 @@ export default ({
   const playerMusicInfo = usePlayerMusicInfo()
   const initialScrollDoneRef = useRef(false)
   const theme = useTheme()
+  /*
+    整页底色（含列表区）：必须与 ListHeader 传给 `GradientBackground` 的 `endColor`
+    取同一个值（同一个 hook 返回同一个色）—— 头部渐变末端收敛到它、列表区铺的也是它，
+    交接处才零色差。
+  */
+  const pageBaseColor = useDetailPageBaseColor(detailInfo.imgUrl)
   const statusBarHeight = useStatusbarHeight()
   // 详情模式：由首页某个导航页以覆盖层方式打开（传了 onBack）。
   // ⚠️ 这里登记的语义已经收窄为「让首页顶栏让开」：横屏打开歌单详情时只保留左侧导航栏，
@@ -615,7 +633,7 @@ export default ({
 
   return (
     <View
-      style={[styles.root, { backgroundColor: theme['c-main-background'] }]}
+      style={[styles.root, { backgroundColor: pageBaseColor }]}
       {...edgeSwipeResponder.panHandlers}
     >
       <ListInfoContext.Provider value={info}>

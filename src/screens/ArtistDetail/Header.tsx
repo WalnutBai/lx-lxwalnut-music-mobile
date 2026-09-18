@@ -8,6 +8,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { useIsWyArtistFollowed } from '@/store/user/hook'
 import { addWyFollowedArtist, removeWyFollowedArtist } from '@/store/user/action'
@@ -18,6 +19,19 @@ import { BorderWidths } from '@/theme'
 import ListControlPanel from '@/components/ListControlPanel'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
 import { SEARCH_BAR_EXTRA, LANDSCAPE_DESC_MAX_HEIGHT } from '@/components/listDetailHeaderLayout'
+
+/**
+ * 歌手头像 / 封面地址：各平台字段名不统一，接口没给图时按 mid 拼 QQ 的 gtimg 地址兜底。
+ *
+ * ⚠️ 导出给 `ArtistDetail/index.tsx` 用 —— 页面容器底色（`useDetailPageBaseColor`）与
+ * 头部渐变必须依据同一张图取色，两处各写一份 fallback 迟早会分叉。
+ */
+export const getArtistPic = (artist: any): string =>
+  artist?.avatar ||
+  artist?.cover ||
+  artist?.picUrl ||
+  artist?.singerPic ||
+  (artist?.mid ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${artist.mid}.jpg` : '')
 
 /**
  * 整块头部（封面渐变 + 信息 + Tab）占屏高比例。
@@ -132,6 +146,11 @@ export default memo(({
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const globalBlur = useSettingValue('theme.blur')
+  /*
+    背景参数（`playDetail.bgTune`）：与歌单 / 专辑 / 播放详情页共用同一套，由
+    `GradientBackground` 接管；半屏特有的「末端收敛到页面底色」由组件自己处理（endColor）。
+  */
+  const bgTune = useSettingValue('playDetail.bgTune')
   const similarArtistsModalRef = useRef<SimilarArtistsModalType>(null)
   const [isDescExpanded, setDescExpanded] = useState(false)
   const isFollowed = useIsWyArtistFollowed(artist?.id)
@@ -169,7 +188,13 @@ export default memo(({
   */
   const songCount = artist?.songNum ?? artist?.musicSize ?? 0
   const albumCount = artist?.albumSize ?? 0
-  const artistPic = artist?.avatar || artist?.cover || artist?.picUrl || artist?.singerPic || (artist?.mid ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${artist.mid}.jpg` : '')
+  const artistPic = getArtistPic(artist)
+  /*
+    页面底色 = 主题底 + 少量封面主色。头部渐变末端收敛到它，
+    `PageContent` 的内容层底色也取同一个值（见 index.tsx 的 contentBackgroundColor）——
+    两者必须是同一个色，否则头部与列表交界处会露出色差硬边。
+  */
+  const pageBaseColor = useDetailPageBaseColor(artistPic)
 
   const toggleFollow = () => {
     if (!artist?.name) {
@@ -213,7 +238,7 @@ export default memo(({
 
   return (
     <View style={styles.container}>
-      {/* 封面渐变铺满整块头部：照片透过蒙版形成色调，末端收敛成完全不透明的页面底色，与列表背景同色无缝 */}
+      {/* 封面渐变铺满整块头部：照片透过蒙版形成色调，末端收敛到页面底色（与列表区同色） */}
       <View
         pointerEvents="none"
         style={[styles.gradient, { height: gradientHeight }]}
@@ -225,7 +250,8 @@ export default memo(({
             blur={globalBlur}
             trueGaussian
             height={gradientHeight}
-            endColor={theme['c-main-background']}
+            endColor={pageBaseColor}
+            tune={bgTune}
           />
         ) : null}
       </View>

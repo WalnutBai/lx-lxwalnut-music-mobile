@@ -233,37 +233,42 @@ export const applyCoverToStops = (
 
 /* ============================================================================
  * 两套预设：
- * - ORIGINAL_TUNE  = lx-x 默认模糊界面（`bgMaskStyle: 'original'`）的精确复刻。
- *                   作 **参数调试的默认值与「填入默认模糊预设」目标**：开启后画面与
- *                   「默认模糊界面」零差异，用户从这一版开始微调。
+ * - ORIGINAL_TUNE  = **软件默认模糊界面参数**（2026-09-19 由用户在设备上逐档调定后导出，
+ *                   直接钉为默认）。一处定义、三处复用：`playDetail.bgTune` 的默认值、
+ *                   调试面板「重置」/「填入默认模糊预设」的目标、`normalizeBgTune`
+ *                   缺字段时的兜底 —— 三者同一份，保证「开启模糊界面」在任何入口
+ *                   拿到的都是这一套观感。
  * - REFERENCE_TUNE = 参考 APK（`createSurfaceScheme` 非 lyric 分支）的实测研究数据。
  *                   仅保留作对照，不作为用户进入调节时的起始值，避免调节目标与实际
  *                   模糊界面分叉。
  * ========================================================================== */
 
 /**
- * 原始默认界面预设。数值逐项对齐 `GradientBackground.tsx` 里 `bgMaskStyle: 'original'`
- * 这条渲染链（浅色主题、默认 `theme.blur = 5`）：
+ * 软件默认模糊界面参数。
  *
- * - 模糊：`max(5 × GAUSSIAN_BLUR_GAIN(4), GAUSSIAN_MIN_BLUR(16)) = 20`（不是参考的 16）
- * - 降采样：`GAUSSIAN_DOWNSAMPLE_FACTOR = 6`
- * - 封面几何：`DEFAULT_IMAGE_SCALE = 1.35` / `DEFAULT_IMAGE_OFFSET_Y = -24`（不是参考的 1.16 / 0）
- * - ⑤ 主渐变：`GAUSSIAN_STOPS_LIGHT` @ `GAUSSIAN_STOP_OFFSETS`（5 档固定色，非封面派生）
- * - ⑥ 内容护盾：原始界面**没有**这一层 ⇒ 全部 alpha 设 0（渲染成透明，不显示）
- * - ③ 染色 / ④ 环境色：原始界面没有 ⇒ alpha 0
- * - ⑦ 噪点：原始界面没有 ⇒ alpha 0
- * - 柔化叠加层：原始界面**有**（`GAUSSIAN_SOFT_OVERLAY_ALPHA = 0.16`，色 = 主题内容底色，浅色即白）
- *   ⇒ 这是参考路径缺失、必须补上的那一层，否则一开启参数调试就丢一层、对比度肉眼可见变化
+ * 由来：用户在参数调试面板逐档拧出来的最终稿，导出后原样钉为默认（见 doc §15）。
+ * 与更早那版「精确复刻 `bgMaskStyle:'original'` 渲染链」的差异：
  *
- * ⚠️ 浅色主题精确复刻；深色主题下原始界面用 `GAUSSIAN_STOPS_DARK`，此预设未覆盖
- * （深色用户开启后会偏亮一档，属已知限制，见 doc §11.14）。
+ * - `enabled: true` —— 默认就由参数接管，用户开启模糊界面看到的**就是**这一套，
+ *   而不是「先复刻一份默认观感、再等用户手动打开调试」；
+ * - ⑤ 主渐变 5 档 → 4 档，位置是拖出来的 `0 / 0.5 / 0.75 / 1`，首档 alpha 压到 0.01
+ *   （顶部近乎留白，把渐变重心整体下移）；
+ * - 封面 Y 位移 `-24` → `10`（封面向下挪，避开顶部区域）；
+ * - 模糊 / 降采样 / 缩放保持默认界面的 `20 / 6 / 1.35`；③ 染色 ④ 环境色 ⑦ 噪点仍为 0；
+ *   柔化叠加层仍为 `bg @ 0.16`。
+ *
+ * ⚠️ 只在浅色主题下调过：⑤ 的 4 档全是字面色（不是 `raw` / `auto` 派生 token），深色主题下
+ * 既不随封面变化、也不随主题翻转，属已知取舍（上一版预设同样只覆盖浅色）。
+ *
+ * ⚠️ 每档的 `src` 是「跟随封面主色回写」的来源基准（见 `BgTuneStop.src`）。这里是字面色、
+ * `src === color`，带与不带渲染结果完全一致；保留是为了与用户导出的文本逐字一致。
  */
 export const ORIGINAL_TUNE: BgTuneParams = {
-  enabled: false,
+  enabled: true,
   blur: 20,
   downsample: 6,
   imageScale: 1.35,
-  imageOffsetY: -24,
+  imageOffsetY: 10,
   baseColor: '#FFFFFF',
   baseAlpha: 1,
   textureAlpha: 1,
@@ -272,11 +277,10 @@ export const ORIGINAL_TUNE: BgTuneParams = {
   ambientColor: '#FFFFFF',
   ambientAlpha: 0,
   gradient: [
-    { color: '#B7B0C1', alpha: 0.32, pos: 0 },
-    { color: '#C9C2D1', alpha: 0.5, pos: 0.22 },
-    { color: '#E1DDE6', alpha: 0.92, pos: 0.45 },
-    { color: '#F1EFF3', alpha: 0.97, pos: 0.7 },
-    { color: '#FAF9FB', alpha: 0.99, pos: 1 },
+    { color: '#B7B0C1', alpha: 0.01, pos: 0, src: '#B7B0C1' },
+    { color: '#C9C2D1', alpha: 0.5, pos: 0.5, src: '#C9C2D1' },
+    { color: '#F1EFF3', alpha: 0.85, pos: 0.75, src: '#F1EFF3' },
+    { color: '#FAF9FB', alpha: 0.95, pos: 1, src: '#FAF9FB' },
   ],
   noiseAlpha: 0,
   softOverlayColor: 'bg',
@@ -627,4 +631,130 @@ export const removeStop = (stops: BgTuneStop[], index: number): BgTuneStop[] => 
   if (stops.length <= MIN_STOPS) return stops
   if (index < 0 || index >= stops.length) return stops
   return stops.filter((_s, i) => i !== index)
+}
+
+/* ============================================================================
+ * 半屏场景（歌手 / 歌单 / 专辑详情页头部）的末端收敛
+ * ========================================================================== */
+
+/**
+ * 页面底色里混入封面主色的比例（{@link tintPageBase} 的默认值）。
+ *
+ * 0.08 是「看得出来不再是死白、但还不会被认成灰底」的量级：白底混 8% 一个中明度封面色
+ * 大约落到 `rgb(249,249,250)`，与纯白的差约 6/255 —— 因为整页统一换成这个色、
+ * 没有纯白作对照，观感只会是「没那么刺眼」。
+ */
+export const PAGE_BASE_TINT_RATIO = 0.08
+
+/**
+ * 半屏详情页的**页面底色微调**：把页面底色与封面主色按 `ratio` 混合。
+ *
+ * 为什么需要：歌单 / 歌手 / 专辑页的列表区底色就是主题的 `c-main-background`
+ * （`theme/themes/createThemes.js` 里浅色主题一律 `rgba(255,255,255,1)`），
+ * 头部渐变末端又必须收敛到这个色、否则交接处会出现色差硬边。
+ * 于是「底部一片死白」是**结构决定的**，只改头部无解。
+ *
+ * 做法：把页面底色本身混入少量封面主色，头部收敛终点（`endColor`）与列表底色**同时**
+ * 换用这个色 —— 整页统一基调、交接处零色差，底色也不再是纯白，
+ * 接近「封面化开成一片柔和的淡底」的观感。
+ *
+ * ⚠️ 封面主色未取到（首帧 / 取色失败）时原样返回 `baseColor`，退化为原来的行为。
+ * `analyzeCover` 有模块级缓存 + 在途去重，多个 hook 盯同一张封面只下载/解码一次。
+ */
+export const tintPageBase = (
+  baseColor: string,
+  coverColor: string | undefined,
+  ratio: number = PAGE_BASE_TINT_RATIO
+): string => {
+  if (!coverColor || ratio <= 0) return baseColor
+  return toCssRgb(mixRgb(parseColor(baseColor), parseColor(coverColor), Math.min(ratio, 1)))
+}
+
+/**
+ * 参数调试接管 + **半屏**（渲染侧传了 `endColor`）时的**末端收敛**。
+ *
+ * 全屏场景（播放详情页）最后一档是什么颜色、多少不透明度都由用户说了算；半屏头部不行 ——
+ * 它的渐变必须在容器底边之前走完、并以一段完全不透明的 `endColor` 色带收尾，否则会露出
+ * 模糊封面的裁断边缘、或与下方列表背景不同色，出现一条硬边。
+ *
+ * 做法：保留参数的前 N-1 档；从倒数第二档的**实际颜色**出发，插三档「逐步混入终点色」的
+ * 过渡档（颜色与不透明度同步走向终点），最后接一小段纯 `endColor` 色带压住容器底边。
+ *
+ * 位置：三档过渡**均匀铺满剩余空间的前 92%**，纯色带只占最后 8%（相对剩余空间）。
+ * 2026-09-19 第二版：用户真机反馈「白得太彻底」——上一版把后三档钉在 55% 锚点，等于
+ * 在锚点处就收进纯终点色、此后一路到底边都是平躺的纯色带（占头部高度 12.5%），
+ * 肉眼读到的是「渐变提前结束 + 一条白带」。现在改成混色一路走到底边之前（占 23% 屏高），
+ * 纯色带压到 2%，观感是渐变自然延伸进列表区。
+ *
+ * ⚠️ 代价：半屏场景下参数里**最后一档的颜色与 alpha 不生效** —— 这是收敛契约决定的，
+ * 不是配置没生效。改参数时看不到最后一档的变化，属预期。
+ *
+ * @param main 已解析成实际色的 ⑤ 主渐变（`[颜色, alpha][]`）
+ * @param offsets 与 `main` 逐项对应的位置 0–1
+ * @param endColor 半屏场景的终点色（页面底色）；空串 = 不收敛（全屏场景）
+ * @returns null = 不需要收敛（没传终点色、或档位太少构不成渐变）
+ */
+export const collapseTuneIntoEndColor = (
+  main: readonly (readonly [string, number])[],
+  offsets: readonly number[],
+  endColor: string | undefined
+): { stops: readonly (readonly [string, number])[], offsets: readonly number[] } | null => {
+  if (!endColor) return null
+  const total = Math.min(main.length, offsets.length)
+  if (total < MIN_STOPS) return null
+
+  const head = main.slice(0, total - 1)
+  const headOffsets = offsets.slice(0, total - 1)
+  const previousPos = headOffsets[headOffsets.length - 1] ?? 0
+  const [previousColor, previousAlpha] = head[head.length - 1] ?? [endColor, 1]
+
+  /*
+    没有剩余空间可匀时（用户把倒数第二档也拖到了底边），**只把最后一档换成终点色**、
+    不再插过渡档 —— 插进去只会得到「位置倒退」的序列，而 `LinearGradient` 的 stop
+    一旦乱序整条渐变直接失效，比少一档过渡糟糕得多。
+  */
+  const remaining = 1 - previousPos
+  if (remaining <= 0.02) {
+    return {
+      stops: [...head, [endColor, 1]] as readonly (readonly [string, number])[],
+      offsets: [...headOffsets, 1] as readonly number[],
+    }
+  }
+
+  /*
+    过渡用**混色**而不是直接跳到终点色（2026-09-19 用户真机反馈：歌单页从封面渐变到
+    列表背景「非常白、很割裂」）。
+
+    根因：播放详情那套参数的重心是给全屏设计的 —— 倒数第二档往往还带着明显的封面色调
+    （如 `#F1EFF3@0.85`）、且位置压得很低（0.75），半屏头部只剩 25% 的空间留给收敛，
+    两档陡变会让「灰紫 → 纯白」挤在一小段里完成，肉眼就是一条割裂带。
+
+    解法：从倒数第二档的**实际颜色**出发，按比例逐步混入终点色、不透明度同步走向 1 ——
+    三档过渡均匀铺满剩余空间的前 92%，只在最后 8% 用不透明终点色压住容器底边。
+    颜色解析失败时（fallback `transparent` 之类）parseColor 会返回纯白，混出来仍偏白，
+    视觉上等价于提前进入终点色，可接受，不做额外分支。
+  */
+  const previousRgb = parseColor(previousColor)
+  const endRgb = parseColor(endColor)
+  const mixWithEnd = (factor: number) => toCssRgb(mixRgb(previousRgb, endRgb, factor))
+  const alphaAt = (factor: number) => previousAlpha + (1 - previousAlpha) * factor
+  const at = (fraction: number) => previousPos + remaining * fraction
+
+  return {
+    stops: [
+      ...head,
+      [mixWithEnd(0.3), alphaAt(0.3)],
+      [mixWithEnd(0.58), alphaAt(0.58)],
+      [mixWithEnd(0.82), alphaAt(0.82)],
+      [endColor, 1],
+      [endColor, 1],
+    ] as readonly (readonly [string, number])[],
+    /*
+      位置：三档过渡均匀铺在剩余空间的前 92%（歌单页 4 档参数实测
+      `… → 0.805 → 0.865 → 0.925 → 0.98 → 1`，纯色带只占头部高度 2%）。
+
+      位置序列严格单调不减 —— `LinearGradient` 的 stop 一旦乱序整条渐变直接失效。
+    */
+    offsets: [...headOffsets, at(0.22), at(0.46), at(0.7), at(0.92), 1] as readonly number[],
+  }
 }

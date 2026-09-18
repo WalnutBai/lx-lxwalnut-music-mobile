@@ -6,6 +6,7 @@ import Text from '@/components/common/Text'
 import ListControlPanel from '@/components/ListControlPanel'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import { createStyle } from '@/utils/tools'
 import { dateFormat } from '@/utils/common'
 import { useTheme } from '@/store/theme/hook'
@@ -123,6 +124,17 @@ export default memo(
     const { width: winWidth, height: winHeight } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
     const globalBlur = useSettingValue('theme.blur')
+    /*
+      背景参数（`playDetail.bgTune`）：与歌单 / 歌手 / 播放详情页共用同一套，由
+      `GradientBackground` 接管；半屏特有的「末端收敛到页面底色」由组件自己处理（endColor）。
+    */
+    const bgTune = useSettingValue('playDetail.bgTune')
+    /*
+      页面底色 = 主题底 + 少量封面主色。头部渐变末端收敛到它，
+      `PageContent` 的内容层底色也取同一个值（见 index.tsx 的 contentBackgroundColor）——
+      两者必须是同一个色，否则头部与列表交界处会露出色差硬边。
+    */
+    const pageBaseColor = useDetailPageBaseColor(detailInfo.picUrl)
     const [isPreviewVisible, setPreviewVisible] = useState(false)
 
     /** 横屏：屏高远小于竖屏，头部高度与内部间距都要另算，否则内容会溢出到列表区 */
@@ -212,7 +224,8 @@ export default memo(
               blur={globalBlur}
               trueGaussian
               height={headerHeight}
-              endColor={theme['c-main-background']}
+              endColor={pageBaseColor}
+              tune={bgTune}
             />
           ) : null}
         </View>

@@ -48,7 +48,7 @@ export default ({ componentId }: Props) => {
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const enableHomeGradient = bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal
+  const enableHomeGradient = isDynamicBg && dynamicBgGlobal
 
   useEffect(() => {
     const handleDimensionsChange = ({

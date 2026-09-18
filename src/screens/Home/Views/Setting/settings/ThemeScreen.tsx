@@ -27,10 +27,10 @@ export default memo(() => {
         <Theme />
         <HideNavigationBar />
         <IsDarkTheme />
-        <IsDynamicBg />
-        <IsDynamicBgGlobal />
         <IsFontShadow />
         <IsLandscapeStretch />
+        <IsDynamicBg />
+        <IsDynamicBgGlobal />
         <IsAutoTheme />
         <CustomBg />
         <PicOpacity />

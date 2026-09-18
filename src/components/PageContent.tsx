@@ -1,5 +1,5 @@
 // import { useEffect, useState } from 'react'
-import { View, Dimensions } from 'react-native'
+import { View, StyleSheet } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import { useWindowSize } from '@/utils/hooks'
@@ -29,6 +29,16 @@ interface Props {
    * 内容层直接铺主题主背景色。页面的视觉背景由页面内部自己绘制（如歌手页的高斯渐变头部）。
    */
   disableBackground?: boolean
+  /**
+   * 内容层底色（仅 `disableBackground` 时生效）。
+   *
+   * 歌手 / 专辑详情页自己绘制整块高斯渐变头部，头部末端必须收敛到页面底色 ——
+   * 传这个值让「内容层底色」与「头部收敛终点」共用同一个色（见
+   * `utils/hooks/useDetailPageBaseColor`）：交接处零色差，且底色不再是大片纯白。
+   *
+   * 不传时沿用 `c-main-background` 的原行为。
+   */
+  contentBackgroundColor?: string
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
@@ -39,6 +49,7 @@ export default ({
   enableGradientBg = false,
   usePlayDetailBgValues = false,
   disableBackground = false,
+  contentBackgroundColor,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
@@ -97,23 +108,12 @@ export default ({
     typeof pic === 'string'
   const gradientEnabled =
     enableGradientBg &&
-    (bgStyle === 'gradient' ||
-      isTrueGaussianStyle ||
-      tuneTakesOverGradient ||
-      coverColorMaskTakesOverGradient) &&
     typeof pic === 'string'
   const trueGaussianGradientEnabled =
     enableGradientBg &&
-    (isTrueGaussianStyle || tuneTakesOverGradient || coverColorMaskTakesOverGradient) &&
     typeof pic === 'string'
 
   const contentComponent = useMemo(() => {
-    // Use screen dimensions for background to cover cutout/notch area in edge-to-edge mode
-    const screenSize = Dimensions.get('screen')
-    const windowDims = Dimensions.get('window')
-    const bgWidth = Math.max(screenSize.width, windowSize.width)
-    const bgHeight = Math.max(screenSize.height, windowSize.height)
-
     // 主题背景图片处理：与 CustomBg 完全一致的加载方式
     // 根据屏幕方向选择对应背景图，缺省互备（横屏无图用竖屏，反之亦然）
     const isLandscape = windowSize.width > windowSize.height
@@ -149,11 +149,7 @@ export default ({
         ) : disableBackground ? null : (
           <ImageBackground
             style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              height: bgHeight,
-              width: bgWidth,
+              ...StyleSheet.absoluteFillObject,
               backgroundColor: theme['c-content-background'],
             }}
             source={bgSource}
@@ -176,14 +172,14 @@ export default ({
           style={{
             flex: 1,
             flexDirection: 'column',
-            backgroundColor: hasBg ? undefined : theme['c-main-background'],
+            backgroundColor: hasBg ? undefined : (contentBackgroundColor ?? theme['c-main-background']),
           }}
         >
           {children}
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, bgMaskStyle, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground])
+  }, [children, pic, theme, bgStyle, bgMaskStyle, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground, contentBackgroundColor])
 
   return (
     <>

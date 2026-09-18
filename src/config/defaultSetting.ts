@@ -181,9 +181,10 @@ const defaultSetting: LX.AppSetting = {
   // 蒙版预设：'original'（原始观感）/ 'tint'（封面主色着色 + 压暗）/ 'blur'（加强模糊）/
   // 'tintBlur'（两者同时）。默认 original，保证升级后观感零变化。
   'playDetail.bgMaskStyle': 'original',
-  // 参数调试（动态模板）：默认关闭，预置值 = lx-x 默认模糊界面（bgMaskStyle:'original'）的精确复刻
-  // （见 core/bgTune.ts 的 cloneOriginalTune）。开启后画面与「默认模糊界面」零差异，
-  // 用户从这一版开始微调；「填入默认模糊预设」仍回到同一套实际默认观感。
+  // 参数调试（动态模板）：默认**开启**，预置值 = 软件默认模糊界面参数
+  // （见 core/bgTune.ts 的 ORIGINAL_TUNE / cloneOriginalTune，2026-09-19 用户在设备上调定）。
+  // 这一份同时是「重置」「填入默认模糊预设」的目标和缺字段兜底，
+  // 所以用户开启模糊界面时永远拿到同一套观感；要回到老的渲染链就关掉 enabled。
   'playDetail.bgTune': cloneOriginalTune(),
   // 「界面调试」：在播放详情页叠一层可拖拽的分隔线编辑器，只影响显示。
   'playDetail.bgTuneDebug': false,

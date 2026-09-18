@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import PageContent from '@/components/PageContent'
 import Header, { type AlbumArtistItem, type AlbumDetailInfo } from './Header'
+import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 // ⚠️ 直接复用首页横屏那根侧栏，不要另写一份（能复用就绝不自写）
 import Aside from '@/screens/Home/Horizontal/Aside'
@@ -430,6 +431,13 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     }
   }, [displayAlbumInfo, albumDetail.list])
 
+  /*
+    页面底色 = 主题底 + 少量封面主色。`PageContent` 的内容层铺它，
+    头部渐变（Header）也收敛到同一个色 —— 同色才不会在交界处露出硬边，
+    同时底色不再是纯白，与上方渐变之间不会有肉眼可见的割裂。
+  */
+  const pageBaseColor = useDetailPageBaseColor(detailInfo.picUrl)
+
   log.info('[AlbumDetail] === 界面渲染诊断 ===', {
     albumId: albumInfo.id,
     hasAlbumDetail: !!albumDetail.info,
@@ -501,11 +509,13 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
 
   return (
     /*
-      ⚠️ disableBackground：本页自己绘制整块高斯渐变头部（末端收敛到 c-main-background），
-      必须让内容层铺不透明的主题主背景色，否则「自定义背景图 / 动态封面」会在头部渐变之下露出来
+      ⚠️ disableBackground：本页自己绘制整块高斯渐变头部（末端收敛到页面底色），
+      必须让内容层铺不透明的底色，否则「自定义背景图 / 动态封面」会在头部渐变之下露出来
       —— 表现为头部下方突然切到壁纸、一条硬边（与歌手详情页同一处理，songlist 页则是根容器自己铺色）。
+      ⚠️ contentBackgroundColor 必须与头部收敛终点同色（`useDetailPageBaseColor`）：
+      铺的是「主题底 + 少量封面主色」，不再是纯白 —— 否则底部一片死白、与上方渐变割裂。
     */
-    <PageContent disableBackground>
+    <PageContent disableBackground contentBackgroundColor={pageBaseColor}>
       <View style={styles.container}>
         {/* ⚠️ 横屏保留左侧导航栏（与首页横屏、歌手详情页一致），竖屏不渲染。
             点侧栏项先 pop 掉本页再切页，否则只改了首页当前页、被本页盖住，看起来像点了没反应 */}

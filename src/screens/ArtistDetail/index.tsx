@@ -2,6 +2,9 @@ import { memo, useEffect, useRef, useState, useCallback } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import PageContent from '@/components/PageContent'
 import SongList from './SongList'
+// ⚠️ 封面地址推导只有 Header 那一份（getArtistPic）—— 页面底色与头部渐变必须依据同一张图取色
+import { getArtistPic } from './Header'
+import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 // ⚠️ 直接复用首页横屏那根侧栏，不要另写一份（能复用就绝不自写）
 import Aside from '@/screens/Home/Horizontal/Aside'
 import { useStatusbarHeight } from '@/store/common/hook'
@@ -360,6 +363,13 @@ export default memo(
         }
       : (artistInfo ?? {})
 
+    /*
+      页面底色 = 主题底 + 少量封面主色。`PageContent` 的内容层铺它，
+      头部渐变（Header）也收敛到同一个色 —— 同色才不会在交界处露出硬边，
+      同时底色不再是纯白，与上方渐变之间不会有肉眼可见的割裂。
+    */
+    const pageBaseColor = useDetailPageBaseColor(getArtistPic(displayArtist))
+
     const handleMultiSelectModeChange = useCallback((isMulti: boolean) => {
       setIsMultiSelectMode(isMulti)
       if (!isMulti) {
@@ -391,7 +401,7 @@ export default memo(
     }, [])
 
     return (
-      <PageContent disableBackground>
+      <PageContent disableBackground contentBackgroundColor={pageBaseColor}>
         <View style={styles.container}>
           {/* ⚠️ 横屏保留左侧导航栏（与首页横屏一致），竖屏不渲染。
               点侧栏项先 pop 掉本页再切页，否则只改了首页当前页、被本页盖住，看起来像点了没反应 */}
