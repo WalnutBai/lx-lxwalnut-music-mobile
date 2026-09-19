@@ -278,6 +278,13 @@ const styles = createStyle({
     shadowRadius: 6,
     overflow: 'hidden',
   },
+  gradientBg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   left: {
     flexGrow: 1,
     flexShrink: 1,

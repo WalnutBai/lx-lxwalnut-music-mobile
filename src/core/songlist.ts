@@ -92,15 +92,35 @@ export const getList = async (
   let listCache = cache.get(pageKey) as ListInfo
   if (listCache) {
     if (isRefresh) cache.delete(pageKey)
-    else return listCache
+    else {
+      console.log(
+        `[推荐歌单] 命中缓存 source=${source} tagId=${tabId} sortId=${sortId} page=${page} 条数=${listCache.list.length}`
+      )
+      return listCache
+    }
   }
 
-  return musicSdk[source]?.songList.getList(sortId, tabId, page).then((result: ListInfo) => {
+  console.log(`[推荐歌单] 发起拉取 source=${source} tagId=${tabId} sortId=${sortId} page=${page}`)
+  try {
+    const result = await musicSdk[source]?.songList.getList(sortId, tabId, page)
+    // ⚠️ 上面这行在 `musicSdk[source]` 缺失时会对 undefined 取属性 → TypeError。
+    //    以前这个 TypeError 直接被调用方的 .catch(() => setStatus('error')) 吞掉，
+    //    界面只剩「加载失败」，完全看不到是「源不存在」还是「接口挂了」。保留原写法，
+    //    但把结果与异常都打出来。2026-09-19
     cache.set(pageKey, result)
+    console.log(
+      `[推荐歌单] 上游返回 source=${source} 条数=${result.list.length} total=${result.total} limit=${result.limit}`
+    )
     return result
-    // if (pageKey != listInfo.key) return
-    // setList(result, tabId, sortId, page)
-  })
+  } catch (err: any) {
+    console.error(
+      `[推荐歌单 ✗] 拉取失败 source=${source} tagId=${tabId} sortId=${sortId} page=${page}：name=${
+        err?.name
+      } message=${err?.message} stack=${err?.stack}（若 message 里出现 reading 'getList'/'then'，说明该源在 musicSdk 里没有 songList 实现）`,
+      err
+    )
+    throw err
+  }
 }
 
 /**
@@ -136,6 +156,11 @@ const getListDetailLimit = async (
     if (prevPageData) sourcePage = prevPageData.sourcePage
   }
 
+  // 不受日志开关门控：歌单加载失败必须能在 Metro 里直接看到「请求了谁、拿到什么」。
+  console.log(
+    `[歌单详情] 发起拉取 source=${source} id=${id} page=${page} 上游页=${sourcePage + 1}`
+  )
+
   return (
     musicSdk[source]?.songList
       .getListDetail(id, sourcePage + 1)
@@ -145,6 +170,9 @@ const getListDetailLimit = async (
         }
         result.list = deduplicationList(
           result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
+        )
+        console.log(
+          `[歌单详情] 上游返回 source=${source} id=${id} 上游页=${sourcePage + 1} 本批=${result.list.length} total=${result.total} limit=${result.limit}`
         )
         let p = page
         const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
@@ -192,8 +220,17 @@ const getListDetailLimit = async (
         const pageData = listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache
         if (!pageData) throw new Error(`歌单分页数据为空: ${source}/${id}/page=${page}`)
         return pageData.data
-      }) ?? Promise.reject(new Error('source not found'))
-  )
+      }) ?? Promise.reject(new Error(`歌单详情 SDK 不存在：source=${source}`))
+  ).catch((err: any) => {
+    // 这里是「歌单打开后显示加载失败」的最终落点：把 source/id/页码 + 完整错误（含堆栈）打出来。
+    console.error(
+      `[歌单详情 ✗] 拉取失败 source=${source} id=${id} page=${page} 上游页=${
+        sourcePage + 1
+      }：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+      err
+    )
+    throw err
+  })
 }
 
 /**
@@ -242,7 +279,14 @@ export const getListDetail = async (
   }
 
   let pageCache = listCache.get(pageKey) as DetailPageCache
-  if (pageCache) return pageCache.data
+  if (pageCache) {
+    // 命中本地分页缓存 = 根本没有发 HTTP。这个日志用来区分
+    // 「打开歌单后压根没请求」和「请求了但失败」——两者现象都是列表不动/报错，但原因完全不同。
+    console.log(
+      `[歌单详情] 命中本地缓存 source=${source} id=${id} page=${page} 条数=${pageCache.data.list.length}`
+    )
+    return pageCache.data
+  }
 
   return getListDetailLimit(source, id, page)
 }

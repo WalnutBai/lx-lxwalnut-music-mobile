@@ -71,7 +71,13 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
               )
             })
           })
-          .catch(() => {
+          .catch((err: any) => {
+            console.error(
+              `[搜索歌单 ✗] loadList 失败 源=${source} 关键词="${text}" page=${page}：name=${
+                err?.name
+              } message=${err?.message} stack=${err?.stack}`,
+              err
+            )
             listRef.current?.setStatus('error')
           })
       },
@@ -98,7 +104,13 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
           searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle'
         )
       })
-      .catch(() => {
+      .catch((err: any) => {
+        console.error(
+          `[搜索歌单 ✗] 请求失败 源=${searchInfoRef.current.source} 关键词="${
+            searchInfoRef.current.text
+          }" page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+          err
+        )
         listRef.current?.setStatus('error')
       })
   }
@@ -115,7 +127,13 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
           searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle'
         )
       })
-      .catch(() => {
+      .catch((err: any) => {
+        console.error(
+          `[搜索歌单 ✗] 请求失败 源=${searchInfoRef.current.source} 关键词="${
+            searchInfoRef.current.text
+          }" page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+          err
+        )
         listRef.current?.setStatus('error')
       })
   }

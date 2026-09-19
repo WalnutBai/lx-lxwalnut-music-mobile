@@ -759,6 +759,11 @@ declare global {
       'list.isShowCover': boolean
 
       /**
+       * 是否使用旧版我的列表抽屉 UI
+       */
+      'list.isOldMyListUI': boolean
+
+      /**
        * 是否自动恢复列表滚动位置（仅对我的列表有效）
        */
       'list.isSaveScrollLocation': boolean

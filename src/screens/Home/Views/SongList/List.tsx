@@ -43,7 +43,13 @@ export default forwardRef<ListType, { onOpenDetail: (item: ListInfoItem) => void
               listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
             })
           })
-          .catch(() => {
+          .catch((err: any) => {
+            console.error(
+              `[推荐歌单列表 ✗] loadList 失败 源=${source} tagId=${tagId} sortId=${sortId} page=${page}：name=${
+                err?.name
+              } message=${err?.message} stack=${err?.stack}`,
+              err
+            )
             if (songlistState.listInfo.list.length && page == 1) clearList()
             listRef.current?.setStatus('error')
           })
@@ -79,7 +85,15 @@ export default forwardRef<ListType, { onOpenDetail: (item: ListInfoItem) => void
           listRef.current?.setList(result.list)
           listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
         })
-        .catch(() => {
+        .catch((err: any) => {
+          console.error(
+            `[推荐歌单列表 ✗] 请求失败 源=${songlistState.listInfo.source} tagId=${
+              songlistState.listInfo.tagId
+            } sortId=${songlistState.listInfo.sortId} page=${page}：name=${err?.name} message=${
+              err?.message
+            } stack=${err?.stack}`,
+            err
+          )
           if (songlistState.listInfo.list.length && page == 1) clearList()
           listRef.current?.setStatus('error')
         })
@@ -105,7 +119,15 @@ export default forwardRef<ListType, { onOpenDetail: (item: ListInfoItem) => void
           listRef.current?.setList(result.list)
           listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
         })
-        .catch(() => {
+        .catch((err: any) => {
+          console.error(
+            `[推荐歌单列表 ✗] 请求失败 源=${songlistState.listInfo.source} tagId=${
+              songlistState.listInfo.tagId
+            } sortId=${songlistState.listInfo.sortId} page=${page}：name=${err?.name} message=${
+              err?.message
+            } stack=${err?.stack}`,
+            err
+          )
           if (songlistState.listInfo.list.length && page == 1) clearList()
           listRef.current?.setStatus('error')
         })

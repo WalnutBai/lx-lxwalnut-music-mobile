@@ -14,25 +14,111 @@ const defaultHeaders = {
 // var proxiedRequest = request.defaults({'proxy': proxyUrl});
 
 /**
+ * 业务成功码白名单。
+ * 各平台把「成功」写在自己的响应体 `code` 里：网易云 200、QQ 0、酷狗 1、咪咕 0、B 站 0。
+ * 不在这个集合里的 code 一律当成「业务失败」，会把整份响应体打到控制台。
+ */
+const SUCCESS_CODES = [0, 1, 200]
+
+/**
+ * 判断响应体是不是一份「看起来失败了」的载荷。
+ *
+ * ⚠️ 为什么需要它：这一层只能看到 HTTP 状态码。歌单/搜索的失败**大量发生在 200 OK 之内** ——
+ * 例如网易云歌单详情用的是 `/api/linux/forward`，服务端会返回 200 但 body.code=401/-447，
+ * 而 SDK 侧拿到非成功码后只会「静默重试 3 次然后抛 `try max num`」，
+ * 真正的原因（statusCode / body.code / body.message）被整个丢掉。
+ * 所以这里主动把「HTTP 200 但业务码不对」这一档也打出来。2026-09-19。
+ *
+ * @returns {boolean} true = 需要打日志（非对象/非 JSON、或 code 不在成功白名单里）
+ */
+const isFailedBody = (body) => {
+  // 解析失败时 body 还是原始字符串（HTML 错误页 / 风控页 / 空响应）。
+  // 非空字符串才值得报 —— 空字符串多为 HEAD 探针或本来就无体，报了纯噪音。
+  if (typeof body === 'string') return body.trim().length > 0
+  if (body == null) return false
+  if (typeof body !== 'object') return false
+  if (Array.isArray(body)) return false
+  const code = body.code
+  if (code === undefined || code === null) return false
+  const n = Number(code)
+  if (!Number.isFinite(n)) return false
+  return !SUCCESS_CODES.includes(n)
+}
+
+/**
+ * 请求体可能是字符串（已序列化的 JSON / form），也可能是对象（各 SDK 直接传的 `body: {...}`，
+ * 因为 handleRequestData 用的是解构后的局部副本，不会把序列化结果写回调用方的 options）。
+ * 直接拼进模板串会变成 `[object Object]`，所以这里统一序列化一次。
+ */
+const bodyForLog = (body) => {
+  if (typeof body === 'string') return body
+  try {
+    return JSON.stringify(body)
+  } catch (err) {
+    return String(body)
+  }
+}
+
+/**
  * Automatic retry on request timeout
  * @param {*} url
  * @param {*} options
  */
 export const httpFetch = (url, options = { method: 'get' }) => {
+  const method = String(options.method || 'get').toUpperCase()
+  const startedAt = Date.now()
+  const prefix = `[HTTP ${method} ${url}]`
+  // 请求发起：完整 URL + 完整请求体（不截断），用于确认「到底请求了哪个接口、带了什么参数」
+  console.log(
+    `${prefix} → 发起`,
+    options.body ? `body=${bodyForLog(options.body)}` : '',
+    options.params ? `params=${JSON.stringify(options.params)}` : ''
+  )
   const requestObj = fetchData(url, options)
   return {
-    promise: requestObj.request.catch((err) => {
-      switch (err.message) {
-        case 'socket hang up':
-          return Promise.reject(new Error(requestMsg.unachievable))
-        case 'Aborted':
-          return Promise.reject(new Error(requestMsg.timeout))
-        case 'Network request failed':
-          return Promise.reject(new Error(requestMsg.notConnectNetwork))
-        default:
-          return Promise.reject(err)
+    promise: requestObj.request.then(
+      (resp) => {
+        const costMs = Date.now() - startedAt
+        console.log(
+          `${prefix} ← ${resp.statusCode} ${resp.statusMessage} ${costMs}ms 响应体长度=${
+            typeof resp.body === 'string' ? resp.body.length : 'obj'
+          }`
+        )
+        // ⚠️ 序列化只在出错时做（惰性）：成功路径上每次请求都 JSON.stringify 整个响应体
+        //    纯属浪费（搜索结果动辄几十条）。字符串响应原样打，别再加一层引号。
+        if (resp.statusCode !== 200) {
+          console.error(
+            `${prefix} ✗ HTTP 状态码非 200：status=${resp.statusCode} statusText=${
+              resp.statusMessage
+            } 耗时=${costMs}ms 完整响应=${options.binary ? '[binary]' : bodyForLog(resp.body)}`
+          )
+        } else if (!options.binary && isFailedBody(resp.body)) {
+          console.error(
+            `${prefix} ✗ 业务失败（HTTP 200 但 code 不在成功集合）：完整响应=${bodyForLog(
+              resp.body
+            )}`
+          )
+        }
+        return resp
+      },
+      (err) => {
+        console.error(
+          `${prefix} ✗ 请求异常：耗时=${Date.now() - startedAt}ms name=${err?.name} message=${
+            err?.message
+          } stack=${err?.stack}`
+        )
+        switch (err.message) {
+          case 'socket hang up':
+            return Promise.reject(new Error(requestMsg.unachievable))
+          case 'Aborted':
+            return Promise.reject(new Error(requestMsg.timeout))
+          case 'Network request failed':
+            return Promise.reject(new Error(requestMsg.notConnectNetwork))
+          default:
+            return Promise.reject(err)
+        }
       }
-    }),
+    ),
     cancelHttp() {
       requestObj.abort()
     },
@@ -57,7 +143,9 @@ export const httpGet = (url, options, callback) => {
       callback(null, resp, resp.body)
     })
     .catch((err) => {
-      // debugRequest && console.log(JSON.stringify(err))
+      console.error(
+        `[HTTP GET ${url}] ✗ 请求异常（回调式）：name=${err?.name} message=${err?.message} stack=${err?.stack}`
+      )
       callback(err, null, null)
     })
 
@@ -258,6 +346,13 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
             resp.body = parsedBody
           } catch (error) {
             if (error.message.startsWith('登录状态已过期')) throw error
+            // ⚠️ 以前这里**静默吞掉**解析失败：resp.body 保持字符串，下游 SDK 拿
+            // `body.code` 只会得到 undefined，最后抛一个毫无信息量的错（如 wy 的
+            // `try max num`），于是「歌单/搜索加载失败」永远查不出原因。
+            // 现在把完整原始响应打出来 —— 服务端返回 HTML 错误页 / 风控页 / 空响应都看得见。
+            console.error(
+              `[HTTP ${url}] ✗ 响应不是合法 JSON（已保持原始字符串交给下游）：解析错误=${error?.message} 原始响应=${resp.body}`
+            )
           }
           return resp
         })

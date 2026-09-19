@@ -63,6 +63,7 @@ export default memo(({ type, onOpenDetail, initialScrollToInfo }: Props) => {
       try {
         const result = await txApi.dailyRec.getHomeFeed()
         const list = (result?.list ?? []).filter((item: any) => {
+          if (item.cardType !== 500) return false
           const name = String(item.name || '').trim()
           return !/^(猜你喜欢|猜您喜欢|每日\s*30\s*首|百万收藏|新歌推荐)/.test(name)
         })

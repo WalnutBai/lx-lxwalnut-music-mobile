@@ -148,15 +148,15 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
 
   return (
     <View>
-      <TouchableOpacity
-        style={styles.titleBar}
-        onPress={toggle}
-        activeOpacity={0.72}
-        accessibilityRole="button"
-        accessibilityLabel={`切换音乐平台，当前${activeItem.title}`}
-        accessibilityState={{ expanded }}
-      >
-        <View style={styles.titleBlock}>
+      <View style={styles.titleBar}>
+        <TouchableOpacity
+          style={styles.titleBlock}
+          onPress={toggle}
+          activeOpacity={0.72}
+          accessibilityRole="button"
+          accessibilityLabel={`切换音乐平台，当前${activeItem.title}`}
+          accessibilityState={{ expanded }}
+        >
           <View style={styles.titleLine}>
             <Text size={20} weight="600">
               {activeItem.title}
@@ -166,7 +166,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
           <Text size={13} color={theme['c-font-label']} style={styles.titleMeta} numberOfLines={1}>
             {accountSubtitle}
           </Text>
-        </View>
+        </TouchableOpacity>
         {isMylist ? (
           <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
         ) : profile?.avatar ? (
@@ -174,7 +174,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
         ) : (
           <SvgIcon name={activeItem.icon} size={28} color={theme['c-primary']} />
         )}
-      </TouchableOpacity>
+      </View>
 
       <Animated.View
         pointerEvents={expanded ? 'auto' : 'none'}

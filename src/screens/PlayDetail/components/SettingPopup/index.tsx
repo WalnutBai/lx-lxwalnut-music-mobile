@@ -178,21 +178,26 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   // 常驻会把上面四个日常开关挤出视口；放调试面板才不会污染正常设置界面。
   // ⚠️ 与 bgTune.enabled 无关 —— 收起只是不再渲染那些输入框，不关掉正在生效的参数。
   const showBgAdvanced = useSettingValue('debug.showBgAdvanced') as boolean
-  // 设置面板本身也是一层背景实例，必须跟播放详情页使用同一套动态蒙版/参数调试。
-  // 否则页面背景已经按封面变色，但打开设置后这里又挂一层 original 渐变，
-  // 用户看到的就会像「换歌后颜色完全没变」（RN_DEBUG 中表现为另一实例 tuneEnabled:false）。
-  const useTuneGradient =
-    !!bgTune?.enabled ||
-    bgMaskStyle === 'tint' ||
-    bgMaskStyle === 'tintBlur' ||
-    bgMaskStyle === 'reference' ||
-    bgMaskStyle === 'referenceBlur'
   // 与 PageContent 保持同一张实际背景图：自定义背景优先，其次才是动态封面。
   // 之前这里强制使用 dynamicPic，会和播放详情页的 pic 分叉，导致设置面板显示另一首歌/另一张封面。
   const gradientPic = typeof pic === 'string' ? pic : undefined
-  const useGradient =
-    (bgStyle === 'trueGaussianGradient' || useTuneGradient) &&
-    !!gradientPic
+  /*
+    档位判定必须与其它「全局背景面」逐字一致 —— `MusicActionSheet`（更多操作栏）、
+    `Home/Vertical/DrawerNav`（侧栏）、`player/PlayerPlaylist`（播放列表）用的都是
+    `bgStyle === 'trueGaussianGradient'`：
+
+    - 「模糊渐变」档 → GradientBackground（参数化真高斯链）；
+    - 「全局模糊」档 → 下面的 ImageBackground（模糊封面 + 全局不透明度 / 模糊度）。
+
+    ⚠️ 2026-09-19 修复：这里原本还带 `|| useTuneGradient`（`bgTune.enabled` 默认为 true，
+    再加上蒙版预设 tint/tintBlur/reference/referenceBlur 也会命中），等于把「全局模糊」档
+    重新顶回渐变链 —— 与 `PageContent` 同日删掉的 `tuneTakesOverGradient` 是**同一类错误**：
+
+    参数调试 / 蒙版预设只在「模糊渐变」档**内部**生效，不能改变档位本身走哪条链。
+    否则用户选「全局模糊」时，播放详情页主体是模糊界面，一打开设置面板却变成模糊渐变，
+    观感直接割裂（用户报「播放详情页的设置没有跟着全局模糊走」）。
+  */
+  const useGradient = bgStyle === 'trueGaussianGradient' && !!gradientPic
   const gradientEnabled =
     bgStyle === 'gradient' && hasBg && bgSource != null && typeof bgSource === 'object'
 

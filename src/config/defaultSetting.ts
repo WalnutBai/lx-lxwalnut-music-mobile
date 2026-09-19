@@ -261,6 +261,7 @@ const defaultSetting: LX.AppSetting = {
   'list.isShowMyListSubMenu': false,
   'list.isAutoSaveDailyRec': false,
   'list.isShowCover': true,
+  'list.isOldMyListUI': false,
 
   'menu.playLater': true,
   'menu.addTo': true,

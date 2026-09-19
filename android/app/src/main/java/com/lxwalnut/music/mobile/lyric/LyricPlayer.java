@@ -20,6 +20,15 @@ public class LyricPlayer {
 
   String lyric = "";
   ArrayList<String> extendedLyrics = new ArrayList<>();
+  /**
+   * `extendedLyrics` 里「翻译」那一项的**下标**，-1 = 本次没有翻译（只有音译或什么都没有）。
+   * 由子类在调用 {@link #setLyric(String, ArrayList)} 之前设置（见 `Lyric.refreshLyric`）。
+   *
+   * 用途：解析时把每行的翻译单独存到 line 的 `"translation"` 键 —— 桌面歌词的「多行」要按
+   * 行号直接取「这一行的翻译」，**不能靠 extendedLyrics 的下标**：某一行没有翻译时那一项
+   * 会被整段跳过，下标就整体错位了（把音译当成翻译）。
+   */
+  protected int translationIndex = -1;
   List<HashMap> lines = new ArrayList<>();
   HashMap tags = new HashMap();
   boolean isPlay = false;
@@ -123,7 +132,7 @@ public class LyricPlayer {
       .replaceAll(t_rxp_3, ".$1");
   }
 
-  private void parseExtendedLyric(HashMap linesMap, String extendedLyric) {
+  private void parseExtendedLyric(HashMap linesMap, String extendedLyric, boolean isTranslation) {
     String[] extendedLyricLines = extendedLyric.split("\r\n|\n|\r");
     for (String translationLine : extendedLyricLines) {
       String line = translationLine.trim();
@@ -137,7 +146,11 @@ public class LyricPlayer {
             String timeStr = timeMatchResult.group();
             timeStr = formatTimeLabel(timeStr);
             HashMap targetLine = (HashMap) linesMap.get(timeStr);
-            if (targetLine != null) ((ArrayList<String>) targetLine.get("extendedLyrics")).add(text);
+            if (targetLine != null) {
+              ((ArrayList<String>) targetLine.get("extendedLyrics")).add(text);
+              // 单独记一份「纯翻译」给桌面歌词多行用（extendedLyrics 那份要原样推给 JS，不能动）
+              if (isTranslation) targetLine.put("translation", text);
+            }
           }
         }
       }
@@ -202,6 +215,8 @@ public class LyricPlayer {
             lineInfo.put("time", time);
             lineInfo.put("text", text);
             lineInfo.put("extendedLyrics", new ArrayList<String>(extendedLyrics.size()));
+            // 纯翻译（可能没有 —— 用空串占位，省得消费端到处判 null），见 parseExtendedLyric
+            lineInfo.put("translation", "");
             timeMap.put(timeStr, time);
             linesMap.put(timeStr, lineInfo);
           }
@@ -209,8 +224,8 @@ public class LyricPlayer {
       }
     }
 
-    for (String extendedLyric : extendedLyrics) {
-      parseExtendedLyric(linesMap, extendedLyric);
+    for (int i = 0; i < extendedLyrics.size(); i++) {
+      parseExtendedLyric(linesMap, extendedLyrics.get(i), i == translationIndex);
     }
 
     Set<Entry<String, Integer>> set = timeMap.entrySet();

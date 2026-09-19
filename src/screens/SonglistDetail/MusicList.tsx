@@ -212,6 +212,13 @@ export default forwardRef<MusicListType, MusicListProps>(
             .catch((err) => {
               if (global.lx.isEnableLog)
                 log.info(`[SonglistDetail] loadList error`, { error: err?.message })
+              // 不受门控：这里是「打开歌单 → 加载失败」的第一现场
+              console.error(
+                `[歌单详情页 ✗] loadList 失败 source=${source} id=${id} isRefresh=${isRefresh}：name=${
+                  err?.name
+                } message=${err?.message} stack=${err?.stack}`,
+                err
+              )
               if (songlistState.listDetailInfo.list.length && page === 1) clearListDetail()
               listRef.current?.setStatus('error')
               throw err
@@ -309,21 +316,28 @@ export default forwardRef<MusicListType, MusicListProps>(
     const handleRefresh: OnlineListProps['onRefresh'] = () => {
       const page = 1
       listRef.current?.setStatus('refreshing')
-      getListDetail(
-        songlistState.listDetailInfo.id,
-        songlistState.listDetailInfo.source,
-        page,
-        true
-      )
+      // ⚠️ 拉取用的 source/id 只能取本页自己的 `info`，**绝不能读 `songlistState.listDetailInfo`**。
+      //    那是个全局共享槽位，一旦被别的歌单的失败路径 `clearListDetail()` 重置回默认值
+      //    （`source:'kw'` / `id:''`，见 `store/songlist/state.ts` 与 `store/songlist/action.ts`），
+      //    这里就会向酷我发一个 **pid 为空** 的请求，拿回 0 首再把空结果写回 store ⇒ 页面永久空。
+      //    2026-09-19 由真机日志 `[歌单详情] 发起拉取 source=kw id=` 定位。
+      const source = info.source
+      const id = info.id
+      console.log(`[歌单详情页] 下拉刷新 source=${source} id=${id} page=${page}`)
+      getListDetail(id, source, page, true)
         .then((listDetail) => {
-          const result = setListDetail(listDetail, songlistState.listDetailInfo.id, page)
+          const result = setListDetail(listDetail, id, page)
           if (isUnmountedRef.current) return
           fullListRef.current = result.list
           const filtered = filterList(result.list, searchText)
           listRef.current?.setList(filtered)
-          listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
+          listRef.current?.setStatus(result.maxPage <= page ? 'end' : 'idle')
         })
-        .catch(() => {
+        .catch((err) => {
+          console.error(
+            `[歌单详情页 ✗] 下拉刷新失败 id=${id} source=${source} page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+            err
+          )
           if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
           listRef.current?.setStatus('error')
         })
@@ -331,25 +345,47 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
       listRef.current?.setStatus('loading')
-      const page = songlistState.listDetailInfo.list.length
-        ? songlistState.listDetailInfo.page + 1
-        : 1
-      getListDetail(songlistState.listDetailInfo.id, songlistState.listDetailInfo.source, page)
+      // ⚠️ 同一个坑的第二处（也是真机日志里真正被打中的那一处）：
+      //    错误态页脚「加载失败😥，点击尝试重新加载」的 onPress 直接调的就是这个
+      //    `onLoadMore`（见 `components/OnlineList/List.tsx` 的 Footer）。若这里读全局 store，
+      //    重试会打到 `kw` + 空 id 上，永远拿 0 首，页面再也回不来。
+      //    ⇒ 源/id 一律取本页 `info`；页码要额外确认「store 里存的确实是这张歌单」，
+      //      否则按第一页整页重载处理。2026-09-19 定位。
+      const source = info.source
+      const id = info.id
+      const storeIsThisList =
+        songlistState.listDetailInfo.source === source && songlistState.listDetailInfo.id === id
+      const loadedCount = storeIsThisList ? songlistState.listDetailInfo.list.length : 0
+      const page = loadedCount ? songlistState.listDetailInfo.page + 1 : 1
+      console.log(
+        `[歌单详情页] 加载更多/重试 source=${source} id=${id} page=${page} 已加载=${loadedCount} storeIsThisList=${storeIsThisList}`
+      )
+      getListDetail(id, source, page)
         .then((listDetail) => {
-          const result = setListDetail(listDetail, songlistState.listDetailInfo.id, page)
+          const result = setListDetail(listDetail, id, page)
           if (isUnmountedRef.current) return
-          // 追加新数据并按 ID 去重
-          const existingIds = new Set(fullListRef.current.map((m) => m.id))
-          const newSongs = result.list.filter((m) => !existingIds.has(m.id))
-          fullListRef.current = [...fullListRef.current, ...newSongs]
+          // page === 1 是「首屏 / 重试整页重载」⇒ 直接替换；翻页才追加并按 ID 去重
+          if (page === 1) {
+            fullListRef.current = [...result.list]
+          } else {
+            const existingIds = new Set(fullListRef.current.map((m) => m.id))
+            const newSongs = result.list.filter((m) => !existingIds.has(m.id))
+            fullListRef.current = [...fullListRef.current, ...newSongs]
+          }
           // 同步更新列表显示
           const filtered = searchText.trim()
             ? filterList(fullListRef.current, searchText)
             : fullListRef.current
           listRef.current?.setList(filtered)
-          listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
+          listRef.current?.setStatus(result.maxPage <= page ? 'end' : 'idle')
         })
         .catch((err) => {
+          console.error(
+            `[歌单详情页 ✗] 加载更多/重试失败 id=${id} source=${source} page=${page} 已加载=${
+              fullListRef.current.length
+            }：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+            err
+          )
           if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
           listRef.current?.setStatus('error')
         })

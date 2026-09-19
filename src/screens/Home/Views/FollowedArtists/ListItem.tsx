@@ -66,6 +66,12 @@ export default memo(({ artist, showFollowButton = false }: { artist: any, showFo
     })
   }
   const alias = artist.alias && artist.alias.length ? ` ${artist.alias[0]}` : ''
+  /*
+    网易「收藏歌手」接口（artist/sublist）返回项只有 albumSize / mvSize，没有歌曲数，
+    所以 songNum 由列表页按需补拉歌手详情后写入。补全之前不能拿 `|| 0` 顶上去，
+    否则会显示成「歌曲: 0」这种看似真实、实际上是假的数字。
+  */
+  const hasSongNum = typeof artist.songNum === 'number'
 
   return (
     <TouchableOpacity style={styles.container} onPress={handlePress}>
@@ -82,11 +88,9 @@ export default memo(({ artist, showFollowButton = false }: { artist: any, showFo
           {alias ? <Text size={12} color={theme['c-font-label']}>{alias}</Text> : null}
         </Text>
         <Text size={12} color={theme['c-font-label']}>
-          {artist.source === 'tx'
-            ? `歌曲: ${artist.songNum || 0}  专辑: ${artist.albumSize || 0}`
-            : artist.source === 'kg'
-              ? `歌曲: ${artist.songNum || 0}  专辑: ${artist.albumSize || 0}`
-              : `歌曲: ${artist.songNum || 0}  专辑: ${artist.albumSize || 0}`}
+          {hasSongNum
+            ? `歌曲: ${artist.songNum}  专辑: ${artist.albumSize || 0}`
+            : `专辑: ${artist.albumSize || 0}`}
         </Text>
       </View>
       {showFollowButton && artist.source !== 'tx' && artist.source !== 'kg' && (

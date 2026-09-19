@@ -40,7 +40,8 @@ export default memo(() => {
     if (!artist.id || artist.id === 0) {
       handleShowArtistDetail(
         commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-        musicInfo
+        musicInfo,
+        artist
       )
       return
     }

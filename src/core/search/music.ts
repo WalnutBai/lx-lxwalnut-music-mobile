@@ -105,6 +105,10 @@ export const search = async (
   sourceId: Source
 ): Promise<LX.Music.MusicInfoOnline[]> => {
   assertQishuiEnabled(sourceId)
+  // ⚠️ 这里用 console 而不是 searchLog.info：searchLog.info 是个空函数（见 utils/searchLog.ts），
+  //    而 log.* 全部被 common.isEnableLog 开关门控（默认 false）。
+  //    结果就是「搜索失败」时控制台一片空白 —— 加一条不受门控的起始行，失败时能对上号。
+  console.log(`[搜索] 开始 关键词="${text}" page=${page} source=${sourceId}`)
   log.info('========== [Search Music] 搜索开始 ==========')
   log.info('[Search Music] 参数:')
   log.info('  - 关键词: "' + text + '"')
@@ -150,6 +154,14 @@ export const search = async (
           ) as Promise<SearchResult>) ?? Promise.reject(new Error('source not found: ' + source))
         ).catch((error: any) => {
           log.error('[Search Music] 源 "' + source + '" 搜索失败: ' + error.message)
+          // 聚合搜索里单个源失败会被吞成空列表（不影响其它源），但必须留下痕迹，
+          // 否则界面只是「少了一个源的歌」，完全查不出是哪个源、为什么挂。2026-09-19
+          console.error(
+            `[搜索 ✗] 聚合模式 源=${source} 关键词="${text}" page=${page} 失败：name=${
+              error?.name
+            } message=${error?.message} stack=${error?.stack}`,
+            error
+          )
           return {
             allPage: 1,
             limit: 30,
@@ -236,6 +248,13 @@ export const search = async (
     ).catch((err: any) => {
       log.error('[Search Music] 源 "' + sourceId + '" 搜索失败: ' + err.message)
       log.error('========== [Search Music] 搜索错误 ==========')
+      // 搜索失败时界面只有一句「加载失败」；这里把完整原因（含堆栈）落到控制台。
+      console.error(
+        `[搜索 ✗] 单源模式 源=${sourceId} 关键词="${text}" page=${page} 失败：name=${
+          err?.name
+        } message=${err?.message} stack=${err?.stack}`,
+        err
+      )
       if (listInfo.list.length && page == 1) clearListInfo(sourceId)
       throw err
     })

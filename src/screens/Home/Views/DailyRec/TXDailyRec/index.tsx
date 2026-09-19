@@ -48,7 +48,18 @@ export default memo(
       section === 'songlist' ? (
         <RecPlaylists onOpenDetail={setSelectedPlaylist} />
       ) : (
-        <RecSongs type={section} initialScrollToInfo={initialScrollToInfo} />
+        /*
+          ⚠️ `onOpenDetail` 只有在 `section === 'home'` 时才需要传：
+          `RecSongs` 里 `type === 'home'` 走的是**歌单列表**分支（getHomeFeed），
+          点卡片 → `handlePlaylistPress` → `onOpenDetail?.(info)`。不传就等于点击被静默吞掉
+          （`e631ba3` 那次「主页推荐回退基线」误删过这一行，表现为「主页推荐里的歌单打不开」）。
+          其余 section 走的是歌曲列表（OnlineList），传了也不会被用到。
+        */
+        <RecSongs
+          type={section}
+          onOpenDetail={section === 'home' ? setSelectedPlaylist : undefined}
+          initialScrollToInfo={initialScrollToInfo}
+        />
       )
 
     return (

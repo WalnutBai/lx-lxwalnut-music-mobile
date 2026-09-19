@@ -104,6 +104,13 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
               page,
               error: error instanceof Error ? error.message : '搜索失败',
             })
+            // 不受日志开关门控（log.error 默认被 common.isEnableLog 挡掉），完整打错误 + 堆栈
+            console.error(
+              `[搜索结果聚合 ✗] 失败 类型=${searchType} 源=${source} 关键词="${text}" page=${page}：name=${
+                (error as any)?.name
+              } message=${(error as any)?.message} stack=${(error as any)?.stack}`,
+              error
+            )
           })
           .finally(() => {
             if (requestId === requestIdRef.current) setLoading(false)

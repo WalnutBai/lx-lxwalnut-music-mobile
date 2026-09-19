@@ -193,6 +193,9 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
           {artists.map((artist, index) => (
             <TouchableOpacity
               key={String(artist.id) + index}
+              // 与主页面 Header 的歌手点击保持一致：传整首 online、**不传指定歌手** ——
+              // handleShowArtistDetail 解析出多位歌手时会从底部弹出艺人选择窗（单歌手直接跳）。
+              // ⚠️ 别改成传第三参 preferArtist 直跳被点的这位：那是另一个交互口径（2026-09-19 用户定稿弹窗）。
               onPress={() => void handleShowArtistDetail(componentId, online)}
               activeOpacity={0.6}
             >

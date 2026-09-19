@@ -59,8 +59,14 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
                 searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle'
               )
             })
-            .catch(() => {
+            .catch((err: any) => {
               if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+              console.error(
+                `[搜索歌曲 ✗] loadList 失败 源=${source} 关键词="${text}" page=${page}：name=${
+                  err?.name
+                } message=${err?.message} stack=${err?.stack}`,
+                err
+              )
               listRef.current?.setStatus('error')
             })
             .finally(() => {
@@ -122,8 +128,14 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
             searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle'
           )
         })
-        .catch(() => {
+        .catch((err: any) => {
           if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+          console.error(
+            `[搜索歌曲 ✗] 请求失败 源=${source} 关键词="${text}" page=${page}：name=${
+              err?.name
+            } message=${err?.message} stack=${err?.stack}`,
+            err
+          )
           listRef.current?.setStatus('error')
         })
         .finally(() => {
@@ -142,8 +154,14 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
           listRef.current?.setList(list, true, source == 'all')
           listRef.current?.setStatus(info.maxPage <= page ? 'end' : 'idle')
         })
-        .catch(() => {
+        .catch((err: any) => {
           if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+          console.error(
+            `[搜索歌曲 ✗] 请求失败 源=${source} 关键词="${text}" page=${page}：name=${
+              err?.name
+            } message=${err?.message} stack=${err?.stack}`,
+            err
+          )
           listRef.current?.setStatus('error')
         })
     }

@@ -5,6 +5,11 @@ export interface FollowedArtistInfo {
   albumSize: number
   picUrl: string
   img1v1Url: string
+  /**
+   * 歌曲数。网易「收藏歌手」接口（artist/sublist）不返回这个字段（只有 albumSize / mvSize），
+   * 所以在列表页按需补拉歌手详情写入；补全前为 undefined（列表会省略「歌曲」这一段，而不是显示 0）。
+   */
+  songNum?: number
 }
 export interface SubscribedAlbumInfo {
   id: string | number
@@ -21,6 +26,8 @@ export interface SubscribedPlaylistInfo {
   coverImgUrl: string
   trackCount: number
   description?: string
+  /** 网易 user/playlist 原样透传：true = 收藏（订阅）的歌单，非自建 */
+  subscribed?: boolean
 }
 
 export interface TxPlaylistInfo {

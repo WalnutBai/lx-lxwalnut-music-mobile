@@ -122,16 +122,28 @@ export default {
         return { list: [] }
       }
 
-      const singerIds = new Set()
+      // 记录 id → name。搜歌结果里的 Singers 是合唱全员（顺序取决于谁先出现在结果里），
+      // 必须把「名字与搜索词匹配」的歌手排到最前 —— 否则 limit=1 时取到的常是合唱的
+      // 另一位歌手（例：搜 HOYO-MiX 结果第一位是知更鸟），上层按名字校验就失败了。
+      const singerMap = new Map()
       for (const song of body.data.lists) {
         if (song.Singers && song.Singers.length > 0) {
           for (const s of song.Singers) {
-            if (s.id) singerIds.add(s.id)
+            if (s.id && !singerMap.has(s.id)) singerMap.set(s.id, s.name)
           }
         }
       }
+      const nameMatchesKeyword = (name, keyword) => {
+        const n = String(name || '').toLowerCase()
+        const k = String(keyword || '').toLowerCase()
+        if (!n || !k) return false
+        return n === k || n.includes(k) || k.includes(n)
+      }
+      const allIds = [...singerMap.keys()]
+      const matchedIds = allIds.filter((id) => nameMatchesKeyword(singerMap.get(id), keyword))
+      const restIds = allIds.filter((id) => !matchedIds.includes(id))
 
-      const idsToFetch = [...singerIds].slice(0, limit)
+      const idsToFetch = [...matchedIds, ...restIds].slice(0, limit)
       const detailPromises = idsToFetch.map((id) =>
         artist
           .getDetail(id)

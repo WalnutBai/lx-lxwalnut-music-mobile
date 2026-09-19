@@ -468,6 +468,11 @@ public class LyricView extends Activity implements View.OnTouchListener {
     if (layoutParams.y != y) layoutParams.y = y;
 
     windowManager.updateViewLayout(textView, layoutParams);
+
+    // 多行文本是在 setLyric 里按 maxLineNum 截断拼出来的，只改 maxLines 不会让已经显示的
+    // 那句变行数 —— 必须拿缓存（当前行 + 后续行）重放一次，否则用户调完滑块要等下一句
+    // 才看出效果，看着就像「没生效」。
+    setLyric(currentLyric, currentExtendedLyrics);
   }
 
   public void setWidth(int width) {

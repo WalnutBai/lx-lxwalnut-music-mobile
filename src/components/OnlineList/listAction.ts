@@ -45,9 +45,53 @@ export const handleShowAlbumDetail = (componentId: string, musicInfo: LX.Music.M
   navigations.pushAlbumDetailScreen(componentId, albumInfo)
 }
 
+/** 名字宽松匹配（与搜索补全的校验一致）：全等或互相包含，忽略大小写。 */
+const sameArtistName = (a: string, b: string) => {
+  const x = a.toLowerCase()
+  const y = b.toLowerCase()
+  return x === y || x.includes(y) || y.includes(x)
+}
+
+/** 歌手 id 是否可直接用于跳转。kg 的歌手 id 是纯数字 —— StyleTwo 兜底拆分会拿歌手名当 id（`{ id: name }`），这种假 id 必须拦下来走按名搜索。 */
+const hasValidArtistId = (source: string, id: string | number | undefined | null) => {
+  if (id === undefined || id === null || id === '' || id === 0) return false
+  if (source === 'kg') return /^\d+$/.test(String(id))
+  return true
+}
+
+/**
+ * 按歌手名搜索并做名字匹配校验，返回名字命中的那位（含 id/mid/name/picUrl），失败返回 null。
+ * ⚠️ 不只看第一位：kg 的 searchSinger 是「用歌手名搜歌 → 从结果歌曲里提取歌手」的间接法，
+ * 合唱曲会带回其他歌手；wy/tx 的歌手搜索也可能有同名前后缀。所以在返回列表里找名字匹配的。
+ * kg 取 8 个（间接法命中面小）、其余取 3 个。
+ */
+const resolveArtistByName = async (
+  source: 'wy' | 'tx' | 'kg',
+  singerName: string
+): Promise<{ id: string | number; mid?: string; name: string; picUrl?: string } | null> => {
+  const searchResult = await musicSdk[source].musicSearch.searchSinger(
+    singerName,
+    1,
+    source === 'kg' ? 8 : 3
+  )
+  if (!searchResult?.list?.length) return null
+  const hit = searchResult.list.find((s: any) => sameArtistName(s.name, singerName))
+  if (hit) {
+    return { id: hit.id, mid: hit.mid, name: hit.name, picUrl: hit.picUrl }
+  }
+  return null
+}
+
 export const handleShowArtistDetail = async (
   componentId: string,
-  musicInfo: LX.Music.MusicInfoOnline
+  musicInfo: LX.Music.MusicInfoOnline,
+  /**
+   * 用户点名要看的歌手（播放详情页逐个歌手可点击的场景）。
+   * 不传 = 旧语义（整首歌解析，多人时弹选择器）。
+   * 传入后优先跳这位 —— 否则会落回「整首歌解析 → 永远命中第一位」的链路，
+   * 这是「多歌手点谁都跳第一位」bug 的根源（kg 无 artists 只能按名搜，第二位常匹配失败）。
+   */
+  preferArtist?: { id?: string | number; mid?: string; name: string }
 ) => {
   if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') {
     toast('暂不支持该音源查看歌手详情')
@@ -70,28 +114,8 @@ export const handleShowArtistDetail = async (
       }> = []
 
       for (const singerName of singerNames) {
-        const searchResult = await musicSdk[musicInfo.source].musicSearch.searchSinger(
-          singerName,
-          1,
-          1
-        )
-        if (searchResult?.list?.length) {
-          const firstResult = searchResult.list[0]
-          const resultName = firstResult.name.toLowerCase()
-          const searchName = singerName.toLowerCase()
-          if (
-            resultName === searchName ||
-            resultName.includes(searchName) ||
-            searchName.includes(resultName)
-          ) {
-            foundArtists.push({
-              id: firstResult.id,
-              mid: firstResult.mid,
-              name: firstResult.name,
-              picUrl: firstResult.picUrl,
-            })
-          }
-        }
+        const found = await resolveArtistByName(musicInfo.source, singerName)
+        if (found) foundArtists.push(found)
       }
 
       if (foundArtists.length === 0 && musicInfo.name) {
@@ -193,6 +217,25 @@ export const handleShowArtistDetail = async (
         error: error.message,
       })
     }
+  }
+
+  // 用户点名了某位歌手：优先跳这位，不落回「整首歌解析」的旧链路。
+  // 解析结果里找不到（kg 兜底拆分的假 id / 搜索补全只命中了别人）→ 按名字单独搜。
+  if (preferArtist) {
+    const matched = (
+      artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>
+    ).find((a) => sameArtistName(a.name, preferArtist.name) && hasValidArtistId(musicInfo.source, a.id))
+    if (matched) {
+      onSelect(matched)
+      return
+    }
+    const resolved = await resolveArtistByName(musicInfo.source, preferArtist.name).catch(() => null)
+    if (resolved) {
+      onSelect(resolved)
+      return
+    }
+    toast(`未找到歌手「${preferArtist.name}」`)
+    return
   }
 
   if (artists.length > 1) {

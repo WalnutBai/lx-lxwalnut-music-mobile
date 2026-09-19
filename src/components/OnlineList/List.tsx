@@ -142,6 +142,18 @@ const List = forwardRef<ListType, ListProps>(
         return currentList
       },
       setStatus(val) {
+        // 状态迁移是「加载失败」最直接的路标：loading → error 就是用户看到红字那一刻。
+        // 不受日志开关门控，方便直接在 Metro / RN_DEBUG 里定位是哪个列表挂了。2026-09-19
+        console.log(
+          `[列表状态] listId=${listId ?? '(未命名)'} 实例=${instanceIdRef.current} ${status} → ${val}`
+        )
+        if (val === 'error') {
+          console.error(
+            `[列表状态 ✗] listId=${listId ?? '(未命名)'} 实例=${
+              instanceIdRef.current
+            } 进入 error（界面下脚会显示「加载失败😥，点击尝试重新加载」），上一步状态=${status}`
+          )
+        }
         setStatus(val)
       },
       scrollToInfo(info) {

@@ -24,6 +24,8 @@ export const search = async (
   sourceId: Source
 ): Promise<ListInfoItem[]> => {
   assertQishuiEnabled(sourceId)
+  // 不受日志开关门控的起始行，便于把失败对到具体关键词/音源上。2026-09-19
+  console.log(`[搜索歌单] 开始 关键词="${text}" page=${page} source=${sourceId}`)
   if (sourceId === 'bilibili') {
     toast('哔哩哔哩音源暂不支持歌单搜索')
     return []
@@ -51,7 +53,13 @@ export const search = async (
             searchSonglistState.listInfos.all.limit
           ) as Promise<SearchResult>) ?? Promise.reject(new Error('source not found: ' + source))
         ).catch((error: any) => {
-          console.log(error)
+          // 以前只有一句裸 console.log(error)，看不出是哪个源、哪个关键词。
+          console.error(
+            `[搜索歌单 ✗] 聚合模式 源=${source} 关键词="${text}" page=${page} 失败：name=${
+              error?.name
+            } message=${error?.message} stack=${error?.stack}`,
+            error
+          )
           return {
             list: [],
             total: 0,
@@ -78,6 +86,12 @@ export const search = async (
         return setListInfo(data, page, text)
       }) ?? Promise.reject(new Error('source not found: ' + sourceId))
     ).catch((err: any) => {
+      console.error(
+        `[搜索歌单 ✗] 单源模式 源=${sourceId} 关键词="${text}" page=${page} 失败：name=${
+          err?.name
+        } message=${err?.message} stack=${err?.stack}`,
+        err
+      )
       if (listInfo.list.length && page == 1) clearListInfo(sourceId)
       throw err
     })

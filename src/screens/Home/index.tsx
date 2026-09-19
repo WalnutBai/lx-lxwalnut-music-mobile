@@ -48,7 +48,18 @@ export default ({ componentId }: Props) => {
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const enableHomeGradient = isDynamicBg && dynamicBgGlobal
+  /*
+    「动态背景应用到全局」是否生效（只取决于这两个开关，与背景风格无关）。
+
+    ⚠️ 2026-09-19 恢复档位判定：`10908e9` 曾把 `bgStyle === 'trueGaussianGradient'`
+    从这里删掉，于是首页**永远**渲染封面渐变 —— 用户选「全局模糊」时，侧栏 / 播放列表 /
+    更多操作栏都已经是模糊界面，只有首页还是模糊渐变，两边对不上。
+    首页必须和那几个「全局背景面」用同一档判定：模糊渐变 → 渐变链；全局模糊 → ImageBackground。
+    `allowDynamicBackground` 仍只跟这两个开关走 —— 它管的是「用不用当前封面」，
+    不该被档位牵连。
+  */
+  const dynamicBgApplied = isDynamicBg && dynamicBgGlobal
+  const enableHomeGradient = dynamicBgApplied && bgStyle === 'trueGaussianGradient'
 
   useEffect(() => {
     const handleDimensionsChange = ({
@@ -159,7 +170,7 @@ export default ({ componentId }: Props) => {
 
   return (
     <>
-      <PageContent allowDynamicBackground={enableHomeGradient} enableGradientBg={enableHomeGradient}>
+      <PageContent allowDynamicBackground={dynamicBgApplied} enableGradientBg={enableHomeGradient}>
         <View style={styles.root}>
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />

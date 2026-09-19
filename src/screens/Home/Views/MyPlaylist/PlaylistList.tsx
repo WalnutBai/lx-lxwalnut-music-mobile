@@ -19,10 +19,23 @@ import { type ListInfoItem } from '@/store/songlist/state'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 type PlaylistListProps = {
+  /** created = 自建歌单（我的歌单），collected = 收藏歌单。与 QQ / 酷狗的歌单分离保持一致 */
+  mode?: 'created' | 'collected'
   hiddenPlaylistId?: string | number
 }
 
-export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
+/** 收藏歌单判定：网易 user/playlist 把自建与收藏混在一个列表里返回，
+ *  收藏项的特征是 subscribed === true，或创建者不是当前账号（userId != 我的 uid）。 */
+export const isCollectedWyPlaylist = (
+  item: SubscribedPlaylistInfo,
+  uid: string | null
+): boolean => {
+  if (item.subscribed === true) return true
+  if (!uid) return false
+  return String(item.userId) !== uid
+}
+
+export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) => {
   const playlists = useWySubscribedPlaylists()
   const uid = useWyUid()
   const cookie = useSettingValue('common.wy_cookie') as string
@@ -36,13 +49,17 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
   const selectedPlaylistRef = useRef(selectedPlaylist)
   selectedPlaylistRef.current = selectedPlaylist
 
-  const visiblePlaylists = useMemo(
-    () =>
-      playlists.filter(
-        (playlist) => hiddenPlaylistId == null || String(playlist.id) !== String(hiddenPlaylistId)
-      ),
-    [hiddenPlaylistId, playlists]
-  )
+  const visiblePlaylists = useMemo(() => {
+    const scoped =
+      mode === 'collected'
+        ? playlists.filter((playlist) => isCollectedWyPlaylist(playlist, uid))
+        : playlists.filter((playlist) => !isCollectedWyPlaylist(playlist, uid))
+    // 「我喜欢」只在「我的歌单」里隐藏（首页有独立卡片）；收藏列表本来就不含它
+    if (mode === 'collected' || hiddenPlaylistId == null) return scoped
+    return scoped.filter(
+      (playlist) => String(playlist.id) !== String(hiddenPlaylistId)
+    )
+  }, [mode, uid, hiddenPlaylistId, playlists])
 
   const refreshPlaylists = useCallback(() => {
     if (!cookie || !uid) {
@@ -107,6 +124,22 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
     setMenuVisible(false)
     const item = selectedItemRef.current
     if (!item) return
+    if (action === 'unsub') {
+      confirmDialog({
+        message: `确定要取消收藏歌单"${item.name}"吗？`,
+        confirmButtonText: '取消收藏',
+      }).then(async (confirmed) => {
+        if (!confirmed) return
+        try {
+          await wyApi.subPlaylist(item.id, false)
+          toast('已取消收藏')
+          refreshPlaylists()
+        } catch (err: unknown) {
+          toast(`取消收藏失败: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      })
+      return
+    }
     if (action === 'edit') {
       playlistEditModalRef.current?.show({
         id: String(item.id),
@@ -129,7 +162,7 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
         toast(`删除失败: ${err instanceof Error ? err.message : String(err)}`)
       }
     })
-  }, [])
+  }, [refreshPlaylists])
 
   // 长按定位打开的歌单详情需要滚到正在播放的歌；手动点开时为 null
   const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
@@ -223,10 +256,14 @@ export default memo(({ hiddenPlaylistId }: PlaylistListProps) => {
       {menuVisible ? (
         <Menu
           ref={menuRef}
-          menus={[
-            { action: 'edit', label: '编辑' },
-            { action: 'delete', label: '删除' },
-          ]}
+          menus={
+            mode === 'collected'
+              ? [{ action: 'unsub', label: '取消收藏' }]
+              : [
+                  { action: 'edit', label: '编辑' },
+                  { action: 'delete', label: '删除' },
+                ]
+          }
           onPress={handleMenuAction}
           onHide={() => setMenuVisible(false)}
           presentation="sheet"

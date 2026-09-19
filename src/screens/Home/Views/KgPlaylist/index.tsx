@@ -185,7 +185,7 @@ export default memo(() => {
           count="每日更新"
           onPress={() => goPage('daily')}
         />
-        {/* 「我喜欢」在「新歌速递」之前 —— 这是产品指定的卡片顺序，不要按其他平台（QQ/网易）的顺序对齐 */}
+        {/* 前四张卡片顺序（每日推荐/我喜欢/我的歌单/收藏歌单）为三平台统一规范，不要调整 */}
         <OnlinePlaylistCard
           icon="heartbeat"
           title="我喜欢"
@@ -199,17 +199,17 @@ export default memo(() => {
           onPress={() => goPage('playlists')}
         />
         <OnlinePlaylistCard
-          icon="music-list"
-          title="新歌速递"
-          count="每日更新"
-          onPress={() => goPage('newSongs')}
-        />
-        <OnlinePlaylistCard
           icon="album-disc"
           title="收藏歌单"
           count={`${playlists.filter((item) => item.isCollected).length} 个`}
           subtitle="查看收藏内容"
           onPress={() => goPage('collected')}
+        />
+        <OnlinePlaylistCard
+          icon="music-list"
+          title="新歌速递"
+          count="每日更新"
+          onPress={() => goPage('newSongs')}
         />
         <OnlinePlaylistCard
           icon="music-list"

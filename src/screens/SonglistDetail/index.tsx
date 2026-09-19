@@ -428,7 +428,20 @@ export default ({
     (isRefresh = false) => {
       if (global.lx.isEnableLog)
         console.log(`[SonglistDetail] refreshList`, { source: info.source, id: info.id, isRefresh })
-      musicListRef.current?.loadList(info.source, info.id, isRefresh).then(setDetailInfo)
+      musicListRef.current
+        ?.loadList(info.source, info.id, isRefresh)
+        .then(setDetailInfo)
+        // ⚠️ 必须接住：`MusicList.loadList` 的 catch 会 `throw err` 继续往上抛，
+        //    而这里原先没有 `.catch` ⇒ 变成 unhandled rejection，被 RN 的全局异常处理
+        //    记成一条「Non-fatal JS exception」，真实错误反而看不出来。2026-09-19 定位。
+        .catch((err) => {
+          console.error(
+            `[歌单详情页 ✗] refreshList 失败 source=${info.source} id=${info.id} isRefresh=${isRefresh}：name=${
+              err?.name
+            } message=${err?.message} stack=${err?.stack}`,
+            err
+          )
+        })
     },
     [info.source, info.id]
   )

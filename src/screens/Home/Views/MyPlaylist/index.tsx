@@ -24,7 +24,7 @@ import SonglistDetail from '../../../SonglistDetail'
 import FollowedArtists from '../FollowedArtists'
 import SubscribedAlbums from '../SubscribedAlbums'
 import AlbumListItem from '../SubscribedAlbums/ListItem'
-import PlaylistList from './PlaylistList'
+import PlaylistList, { isCollectedWyPlaylist } from './PlaylistList'
 import { startWyHeartbeat } from './heartbeat'
 import wy from '@/utils/musicSdk/wy'
 import { confirmDialog, getRowInfo, TEMP_FILE_PATH, toast } from '@/utils/tools'
@@ -46,7 +46,7 @@ import { readMetadata } from '@/utils/localMediaMetadata'
 import { peekJumpIntent, clearJumpIntent, getPlayingMusicInfo, scrollToPlayingWhenReady } from '@/core/jumpIntent'
 
 type Page =
-  'home' | 'daily' | 'liked' | 'playlists' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
+  'home' | 'daily' | 'liked' | 'playlists' | 'collected' | 'albums' | 'artists' | 'fm' | 'newAlbums' | 'cloud'
 
 type AlbumItem = {
   id: string
@@ -562,10 +562,14 @@ export default memo(() => {
   )
   const likedIdRef = useRef<string | null>(null)
   likedIdRef.current = likedPlaylist ? String(likedPlaylist.id) : null
-  const customPlaylists = useMemo(
-    () =>
-      playlists.filter((item) => !likedPlaylist || String(item.id) !== String(likedPlaylist.id)),
-    [likedPlaylist, playlists]
+  // 与 QQ / 酷狗一致：歌单按来源分离 —— 自建（我的歌单）/ 收藏（收藏歌单）
+  const createdPlaylists = useMemo(
+    () => playlists.filter((item) => !isCollectedWyPlaylist(item, uid)),
+    [playlists, uid]
+  )
+  const collectedPlaylists = useMemo(
+    () => playlists.filter((item) => isCollectedWyPlaylist(item, uid)),
+    [playlists, uid]
   )
   const likedListInfo = useMemo<ListInfoItem | null>(
     () =>
@@ -663,6 +667,7 @@ export default memo(() => {
       daily: '每日推荐',
       liked: '我喜欢',
       playlists: '我的歌单',
+      collected: '收藏歌单',
       albums: '收藏专辑',
       artists: '收藏歌手',
       fm: '私人 FM',
@@ -693,7 +698,8 @@ export default memo(() => {
         <Text color={theme['c-font-label']}>暂无“我喜欢”歌单</Text>
       </View>
     )
-  if (page === 'playlists') return <PlaylistList hiddenPlaylistId={likedPlaylist?.id} />
+  if (page === 'playlists') return <PlaylistList mode="created" hiddenPlaylistId={likedPlaylist?.id} />
+  if (page === 'collected') return <PlaylistList mode="collected" />
   if (page === 'albums') return <SubscribedAlbums />
   if (page === 'artists') return <FollowedArtists />
   if (page === 'fm') return <PersonalFmPage initialScrollToInfo={jumpScrollInfo} />
@@ -723,16 +729,26 @@ export default memo(() => {
           onPress={() => goPage('liked')}
         />
         <OnlinePlaylistCard
+          icon="music-list"
+          title="我的歌单"
+          count={`${
+            createdPlaylists.filter(
+              (item) => !likedPlaylist || String(item.id) !== String(likedPlaylist.id)
+            ).length
+          } 个`}
+          onPress={() => goPage('playlists')}
+        />
+        <OnlinePlaylistCard
+          icon="album-disc"
+          title="收藏歌单"
+          count={`${collectedPlaylists.length} 个`}
+          onPress={() => goPage('collected')}
+        />
+        <OnlinePlaylistCard
           icon="heartbeat"
           title="心动模式"
           subtitle="智能推荐队列"
           onPress={openHeartbeat}
-        />
-        <OnlinePlaylistCard
-          icon="music-list"
-          title="我的歌单"
-          count={`${customPlaylists.length} 个`}
-          onPress={() => goPage('playlists')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
