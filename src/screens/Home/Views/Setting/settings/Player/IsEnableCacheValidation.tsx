@@ -23,7 +23,6 @@ export default memo(() => {
     <CheckBoxItem
       check={isEnableCacheValidation}
       label={t('setting_play_cache_validation')}
-      helpDesc={t('setting_play_cache_validation_desc')}
       onChange={setEnableCacheValidation}
     />
   )

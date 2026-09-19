@@ -9,6 +9,13 @@ export type PlayDetailProfileKey =
  * 必须与 `config/defaultSetting.ts` 里的 `theme.picOpacity` / `theme.blur` 保持一致：
  * 老用户升级后 `bgFollowGlobal` 为 true（背景走全局值），观感零变化；
  * 用户第一次关掉「跟随全局」时，滑块也从这两个值起步，与刚看到的全局背景衔接。
+ *
+ * ⚠️ `bgPicOpacity` 值域是 **0–100**（每档 1 = 1%），消费点按 `值 / 100` 换算。
+ * 2026-09-19 曾短暂收窄为 0–20（默认 12），同日回退到本档；被那次折算改过的设备
+ * 由 `config/setting.ts` 的 `initSetting` 反向还原（判定 `version === '2.1'`）。
+ *
+ * ⚠️ `bgBlur` 值域是 **0–20**（每档 1），与全局 `theme.blur` 同域；
+ * 2026-09-19 由 0–10 扩档，值直接作 `blurRadius` 消费、无换算。
  */
 const DEFAULT_BG_PIC_OPACITY = 60
 const DEFAULT_BG_BLUR = 5

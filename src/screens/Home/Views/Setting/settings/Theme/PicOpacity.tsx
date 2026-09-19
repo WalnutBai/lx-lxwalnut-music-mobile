@@ -34,6 +34,15 @@ export default memo(() => {
     [picOpacity]
   )
 
+  /*
+    ⚠️ 值域是 0–100（步长 1 = 1%），消费点一律按 `值 / 100` 换算
+    （PageContent / MusicActionSheet / PlayerPlaylist / DrawerNav / SettingPopup 共 5 处）。
+    改这个上限必须同步改全部换算点，否则会出现「一半界面用新值域」的错位观感。
+
+    2026-09-19：曾短暂收窄为 0–20，**同日按用户要求回退到 0–100** ——
+    用户当时说错了对象（真正要改的是两处「模糊度」）。已经启动过一次、
+    被旧折算逻辑改过的设备，由 `config/setting.ts` 的 `initSetting` 反向还原。
+  */
   return (
     <SubTitle title={'全局背景不透明度'}>
       <View style={styles.content}>

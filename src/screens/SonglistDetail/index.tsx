@@ -19,7 +19,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useSettingValue } from '@/store/setting/hook'
+import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
@@ -92,9 +92,10 @@ const ListHeader = ({
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const globalBlur = useSettingValue('theme.blur')
+  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
   // 背景参数（`playDetail.bgTune`）：2026-09-19 起歌单详情页与播放详情页共用同一套，
   // 由 `GradientBackground` 接管；半屏特有的「末端收敛到页面底色」由组件自己处理（endColor）。
-  const bgTune = useSettingValue('playDetail.bgTune')
+  const bgTune = useBgTune()
   /*
     页面底色 = 主题底 + 少量封面主色（见 `utils/hooks/useDetailPageBaseColor`）。
     头部渐变末端（`endColor`）与列表区底色（root 的 backgroundColor）**共用同一个色** ——
@@ -190,6 +191,7 @@ const ListHeader = ({
             height={headerHeight}
             endColor={pageBaseColor}
             tune={bgTune}
+            forceRenderScript={forceRenderScript}
           />
         ) : null}
       </View>

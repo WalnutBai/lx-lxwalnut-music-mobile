@@ -22,9 +22,9 @@ declare global {
       showAlbumName: boolean
       /** 播放详情页背景不透明度/模糊度是否跟随「主题设置」里的全局值 */
       bgFollowGlobal: boolean
-      /** 播放详情页背景不透明度（0–100），仅 bgFollowGlobal 为 false 时生效 */
+      /** 播放详情页背景不透明度（0–100，每档 1 = 1%），仅 bgFollowGlobal 为 false 时生效 */
       bgPicOpacity: number
-      /** 播放详情页背景模糊（0–10），仅 bgFollowGlobal 为 false 时生效 */
+      /** 播放详情页背景模糊（0–20，每档 1），仅 bgFollowGlobal 为 false 时生效 */
       bgBlur: number
     }
 
@@ -259,10 +259,21 @@ declare global {
       'theme.dynamicBgGlobal': boolean
 
       /**
-       * 动态背景模糊度
+       * 动态背景模糊度（全局背景模糊）。
+       * ⚠️ 值域 **0–20**（每档 1），2026-09-19 由 0–10 扩档。
+       * 该值直接作为 `blurRadius` 消费（PageContent 的 `BLUR_RADIUS`、各页的
+       * `blurRadius={blur}` / `blur={blur}`），**没有归一化换算**，所以只改上限即可；
+       * 存量 0–10 的旧值仍落在新值域内，观感不变、无需迁移。
        */
       'theme.blur': number
 
+      /**
+       * 全局背景不透明度。
+       * ⚠️ 值域 **0–100**（每档 1 = 1%），消费点按 `值 / 100` 换算
+       * （PageContent / MusicActionSheet / PlayerPlaylist / DrawerNav / SettingPopup）。
+       * 2026-09-19 曾短暂收窄为 0–20（默认 12），同日回退到本档；被那次折算改过的设备
+       * 由 `config/setting.ts` 的 `initSetting` 反向还原（判定 `version === '2.1'`）。
+       */
       'theme.picOpacity': number
 
       'theme.customBgPicPath': string
@@ -270,7 +281,10 @@ declare global {
       'theme.sectionOpacity': number
 
       /**
-       * 底层播放器（迷你播放条）背景不透明度
+       * 底层播放器（迷你播放条）背景不透明度。
+       * ⚠️ 值域 0–100（每档 1 = 1%），消费点按 `值 / 100` 换算，共 3 处：
+       * PlayerBar / FloatingMultiSelectBar / MultipleModeBar。
+       * 2026-09-19 默认值由 55 提到 95（存量设备靠 `version < '2.3'` 的迁移跟随）。
        */
       'theme.bottomPlayerBgOpacity': number
 
@@ -575,9 +589,29 @@ declare global {
        * 模型与默认值（＝实际默认模糊界面预设）见 `core/bgTune.ts`；可视化拖拽见
        * `screens/PlayDetail/components/BgTuneDebugOverlay.tsx`。
        *
-       * `enabled` 为 true 时**接管**背景渲染，`playDetail.bgMaskStyle` 与全局模糊滑块都不再生效。
+       * ⚠️ 渲染侧只看「有没有传这份参数」，**不再看 `enabled`**（2026-09-19）：
+       * 凡是传了本参数的实例（播放详情页 / 设置面板 / 歌单·专辑·歌手头部）一律用它，
+       * 于是「开启模糊界面」与「参数调试里看到的」是同一套观感。
+       * `enabled` 现在只是面板上的开关，不再切换渲染链。
        */
       'playDetail.bgTune': import('@/core/bgTune').BgTuneParams
+
+      /**
+       * `playDetail.bgTune` 默认值的**版本号**（哨兵键，不参与渲染）。
+       *
+       * 为什么需要它：`mergeSetting` 对已存在的键只保留存储值、不回落到默认值，
+       * 所以改 `core/bgTune.ts` 的 `ORIGINAL_TUNE` 没法传播到已装设备。
+       * 读取侧的 `resolveBgTune()`（`store/setting/hook.ts` 的 `useBgTune`）与
+       * `initSetting` 的迁移都用它判定「存储里那份参数是哪一版」，落后就换成
+       * `cloneOriginalTune()`。
+       *
+       * ⚠️ 改 `ORIGINAL_TUNE` 时必须同步 +1 `core/bgTune.ts` 的 `BG_TUNE_REV`。
+       * ⚠️⚠️ 本键**不在** `config/defaultSetting.ts` 里 —— 一旦写进默认值，
+       * `initSetting` 落盘时会给每台设备都补一个当前版本号，读取侧就会把存储里的
+       * 旧参数误判成「用户改过的」，版本号彻底失效。它只由「用户真改参数」与
+       * `initSetting` 的迁移成对写入。
+       */
+      'playDetail.bgTuneRev': number
 
       /**
        * 是否开启「界面调试」—— 在播放详情页上叠一层可拖拽的编辑界面：
@@ -596,9 +630,9 @@ declare global {
        * 归档到 `playDetail.profiles`，见 `core/playDetailProfile.ts`）。
        */
       'playDetail.bgFollowGlobal': boolean
-      /** 播放详情页背景不透明度（0–100），仅 `playDetail.bgFollowGlobal` 为 false 时生效 */
+      /** 播放详情页背景不透明度（0–100，每档 1 = 1%），仅 `playDetail.bgFollowGlobal` 为 false 时生效 */
       'playDetail.bgPicOpacity': number
-      /** 播放详情页背景模糊（0–10），仅 `playDetail.bgFollowGlobal` 为 false 时生效 */
+      /** 播放详情页背景模糊（0–20，每档 1，与全局 `theme.blur` 同域），仅 `playDetail.bgFollowGlobal` 为 false 时生效 */
       'playDetail.bgBlur': number
 
       /** 播放详情页四套独立配置：样式一/二 × 竖屏/横屏 */
@@ -607,6 +641,11 @@ declare global {
        * 播放详情页是否保持屏幕常亮
        */
       'playDetail.isKeepAwake': boolean
+      /**
+       * 播放详情页模糊渐变是否强制使用 RenderScript 路径（软件降级）。
+       * 用于性能对比测试，关闭时走硬件加速（RenderEffect）。
+       */
+      'playDetail.forceRenderScript': boolean
 
       /**
        * 是否启用桌面歌词

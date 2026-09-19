@@ -7,7 +7,7 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
+import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import { useBgPic } from '@/store/common/hook'
 import { defaultHeaders } from '@/components/common/Image'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
@@ -32,6 +32,7 @@ import SettingBgTune from './settings/SettingBgTune'
 import SettingBgFollowGlobal from './settings/SettingBgFollowGlobal'
 import SettingBgPicOpacity from './settings/SettingBgPicOpacity'
 import SettingBgBlur from './settings/SettingBgBlur'
+import SettingForceRenderScript from './settings/SettingForceRenderScript'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import { useSidebarFollowCustomTheme } from '@/store/theme/hook'
 
@@ -170,7 +171,8 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const hasBg = Boolean(bgSource)
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
-  const bgTune = useSettingValue('playDetail.bgTune')
+  const bgTune = useBgTune()
+  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
   // 「高级设置」的显隐。这块开关**不在本弹窗里** —— 它是调试面板「实验功能」里的
   // `debug.showBgAdvanced`（默认关闭）。理由：这些项是「调功能」的量，日常用不到，
   // 常驻会把上面四个日常开关挤出视口；放调试面板才不会污染正常设置界面。
@@ -238,6 +240,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                 trueGaussian
                 maskStyle={bgMaskStyle}
                 tune={bgTune}
+                forceRenderScript={forceRenderScript}
               />
             </View>
           ) : hasBg && bgSource ? (
@@ -313,8 +316,18 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                 expanded={expandedGroups.background}
                 onToggle={() => toggleGroup('background')}
               >
-                <SettingBgStyle />
-                <SettingBgFollowGlobal />
+                {/* 第一行：「模糊渐变」（单档，占满一行）。
+                    `inline` 是**对齐**要求：本行的勾选框必须与下一行「全局模糊」的左边缘
+                    严格重合。非 inline 的 `styles.container` 自带 `paddingLeft: 15`，
+                    而下一行的 inline 变体是 0，加上 `groupContent` 的 `paddingHorizontal: 16`
+                    就会出现 31 vs 16 的错位（2026-09-19 用户报「模糊渐变和全局模糊没有对齐」）。 */}
+                <SettingBgStyle inline />
+                {/* 第二行：「全局模糊」(= 原「全局背景图」) 与「跟随全局配置」并排 */}
+                <View style={styles.infoRow}>
+                  <SettingBgStyle id="global" inline />
+                  <SettingBgFollowGlobal inline />
+                </View>
+                {/* 第三、四行：两个滑块各占一行（按用户要求：不透明度在前、模糊度在后） */}
                 <SettingBgPicOpacity />
                 <SettingBgBlur />
                 {/* 日常项到此为止 —— 以下两块都是「调功能」的量（背景蒙版：选方案；
@@ -326,6 +339,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                     {/* 只对「模糊渐变」档生效；放在参数调试之前 —— 它是「选方案」，
                         参数调试是「手动接管」，先选方案再进手动更合阅读顺序 */}
                     <SettingBgMaskStyle />
+                    <SettingForceRenderScript />
                     {/* pic 必须与本弹窗的背景实例同源（`customBgPicPath || dynamicPic`）：
                         面板侧要拿封面主色来判断「主渐变输入框为什么不跟着变」，
                         自己再调一次 useBgPic() 迟早会和这里分叉 */}

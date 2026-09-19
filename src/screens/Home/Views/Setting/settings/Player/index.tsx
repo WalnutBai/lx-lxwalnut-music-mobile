@@ -26,10 +26,10 @@ export const PlayerStyleSettings = () => {
   return (
     <Section title={t('setting_player')} sectionId="setting_player">
       <IsEnableWordByWordLyric />
-      <IsShowBluetoothLyric />
-      <IsPlayDetailKeepAwake />
       <IsEnableAudioPreload />
       <IsEnableCacheValidation />
+      <IsShowBluetoothLyric />
+      <IsPlayDetailKeepAwake />
       <IsAutoCleanPlayedList />
       <IsSwipeToShowPlaylist />
       <IsHandleAudioFocus />

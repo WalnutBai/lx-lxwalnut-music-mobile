@@ -27,7 +27,7 @@ import { PanResponder, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
 import Button from '@/components/common/Button'
 import Clipboard from '@react-native-clipboard/clipboard'
-import { useSettingValue } from '@/store/setting/hook'
+import { useBgTune } from '@/store/setting/hook'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -77,7 +77,7 @@ interface Props {
 export default ({ onClose }: Props) => {
   const t = useI18n()
   const theme = useTheme()
-  const tune = useSettingValue('playDetail.bgTune')
+  const tune = useBgTune()
 
   /** 当前编辑哪一层：⑤ 主渐变 还是 ⑥ 内容护盾 */
   const [layer, setLayer] = useState<BgTuneGradientKey>('gradient')

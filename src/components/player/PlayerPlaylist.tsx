@@ -104,6 +104,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
   const useGradient = bgStyle === 'trueGaussianGradient' && dynamicBgGlobal && typeof dynamicPic === 'string'
@@ -473,7 +474,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         >
           {hasBg && useGradient && typeof dynamicPic === 'string' ? (
             <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}>
-              <GradientBackground instanceId="player-playlist" pic={dynamicPic} blur={blur} trueGaussian />
+              <GradientBackground instanceId="player-playlist" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
             </View>
           ) : hasBg && bgSource ? (
             <ImageBackground

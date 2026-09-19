@@ -23,10 +23,23 @@ export const BETA_MODE = true
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
-  announcementId: 'beta_260915_1',
-  title: '9.15 Beta 测试版',
+  announcementId: 'beta_260917_1',
+  title: '9.17 Beta 测试版',
   content: [
-    `## 9.15 Beta
+    `## 9.17 Beta
+
+### 优化
+
+- 布局微调
+- 初始设置微调
+
+### 修复
+
+- 修复右侧导航栏全局阴影显示异常的问题
+- 修复导航键方式下界面适配的问题`,
+    `## 历史日志
+
+## 9.15 Beta
 
 ### 新增
 
@@ -44,8 +57,7 @@ const betaAnnouncement = {
 - 修复启动时序问题导致部分插件启动后无法正常播放的问题
 - 修复部分列表无法展开的问题
 - 修复侧边栏无法展开的问题
-- 修复部分界面滑动到一定距离后无法触发继续加载的问题`,
-    `## 历史日志
+- 修复部分界面滑动到一定距离后无法触发继续加载的问题
 
 ## 9.12 Beta
 

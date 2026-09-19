@@ -524,7 +524,7 @@ const buildReferenceMask = (
 }
 
 const Layer = memo(
-  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, gaussianStops, gaussianOffsets, rectWidth, rectHeight, onShown, onFailed }: {
+  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, forceRenderScript, gaussianStops, gaussianOffsets, rectWidth, rectHeight, onShown, onFailed }: {
     /** 背景实例标识，避免播放详情与弹窗共用 SVG 渐变 ID */
     instanceId: string
     item: LayerItem
@@ -560,6 +560,8 @@ const Layer = memo(
     imageOffsetY: number
     /** 原生降采样系数（1 = 关闭降采样） */
     downsampleFactor: number
+    /** 强制使用 RenderScript 路径（软件降级） */
+    forceRenderScript: boolean
     /** 真高斯档位的垂直蒙版（来自 GAUSSIAN_STOPS_* 模块级常量，引用稳定，不会击穿 memo） */
     gaussianStops: readonly (readonly [string, number])[]
     /** 与 gaussianStops 对应的偏移数组 */
@@ -647,6 +649,7 @@ const Layer = memo(
           blurRadius={blur}
           trueGaussian={trueGaussian}
           downsampleFactor={trueGaussian ? downsampleFactor : 1}
+          forceRenderScript={forceRenderScript}
           collapsable={false}
           /*
             ② 模糊封面组的整体不透明度 —— 对应参考的 `textureOpacity`。
@@ -757,7 +760,7 @@ const Layer = memo(
   }
 )
 
-const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', tune }: {
+const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', tune, forceRenderScript = false }: {
   /** 每个可见背景层的稳定标识，供 SVG 渐变缓存隔离和日志定位使用 */
   instanceId?: string
   pic: string
@@ -802,6 +805,8 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
    * 未传或未开启时行为与改造前完全一致。
    */
   tune?: BgTuneParams
+  /** 强制使用 RenderScript 路径（软件降级） */
+  forceRenderScript?: boolean
 }) => {
   const theme = useTheme()
   const { width: winWidth, height: winHeight } = useWindowSize()
@@ -896,13 +901,27 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   /*
     参数调试（`playDetail.bgTune`）是否接管渲染。
 
-    接管范围 = 真高斯 + 非 opaque。原先还排除 endColor（半屏渐变的终点色由调用方按页面底色
-    钉死），2026-09-19 起放开：歌单详情页要用播放详情页那套参数，同时又必须保留「末端收敛到
-    页面底色」这条契约 —— 收敛交给下面的 `tuneEndCollapse`（把最后一档换成 endColor 并拉出一段
-    纯色带），而不是整体放弃接管。
+    接管范围 = **调用方传了 `tune`** + 真高斯 + 非 opaque。
+
+    ⚠️ 2026-09-19 第二版：**判定里不再有 `tune.enabled`**。
+    以前关掉「开启参数调试」会回落到主题色板那条**另一套**渲染链
+    （封面位移 `DEFAULT_IMAGE_OFFSET_Y = -24`、五档蒙版 alpha 0.32/0.50/0.92/0.97/0.99），
+    于是「开启模糊界面」和「参数调试里看到的」变成两套观感：封面位置差 34px、
+    整条不透明度曲线都不一样 —— 正是用户报的「封面高度调高了、透明度也变了」。
+    用户的契约是：模糊界面**永远**用他调定并被钉进代码的那一套
+    （`core/bgTune.ts` 的 `ORIGINAL_TUNE`）。所以这里只认「有没有参数」，
+    `enabled` 退回成纯 UI 开关，不再切换渲染链。
+
+    凡是传了 `tune` 的实例一律走参数链：播放详情页 / 设置面板 / 歌单·专辑·歌手头部。
+    没传 `tune` 的实例（抽屉、播放列表、操作面板）保持原来的主题色板，不受影响。
+
+    原先还排除 endColor（半屏渐变的终点色由调用方按页面底色钉死），2026-09-19 起放开：
+    歌单详情页要用播放详情页那套参数，同时又必须保留「末端收敛到页面底色」这条契约 ——
+    收敛交给下面的 `tuneEndCollapse`（把最后一档换成 endColor 并拉出一段纯色带），
+    而不是整体放弃接管。
     必须在这里（coverColor 之前）算出来 —— 取封面主色的 hook 要按它决定开不开。
   */
-  const tuneEnabled = !!tune?.enabled && trueGaussian && !opaque
+  const tuneEnabled = !!tune && trueGaussian && !opaque
   /*
     封面主色。未开启时传 undefined —— hook 内部直接返回 undefined，不发起任何网络/解码。
     取色是异步的，首帧通常拿不到（除非命中模块级缓存）：此时 buildTintStops / buildReferenceMask
@@ -1313,6 +1332,7 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
           imageScale={effectiveImageScale}
           imageOffsetY={effectiveImageOffsetY}
           downsampleFactor={effectiveDownsample}
+          forceRenderScript={forceRenderScript}
           gaussianStops={gaussianStops}
           gaussianOffsets={gaussianOffsets}
           rectWidth={rectWidth}

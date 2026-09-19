@@ -63,7 +63,6 @@ export default memo(() => {
             ))}
           </View>
         </SubTitle>
-        <IsOldPlayerStyle />
         <CheckBoxItem
           check={isShowQuality}
           label={t('play_detail_setting_show_quality')}
@@ -84,6 +83,7 @@ export default memo(() => {
           label={t('setting_player_cover_circular')}
           onChange={(value) => updateSetting({ 'player.isCoverCircular': value })}
         />
+        <IsOldPlayerStyle />
       </View>
     </Section>
   )

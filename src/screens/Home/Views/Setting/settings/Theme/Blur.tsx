@@ -33,6 +33,12 @@ export default memo(() => {
     [blur]
   )
 
+  /*
+    ⚠️ 值域是 0–20（20 档，每档 1），2026-09-19 由 0–10 扩档而来。
+    该值直接作为 `blurRadius` 消费（PageContent 的 `BLUR_RADIUS`、各页的
+    `blurRadius={blur}` / `blur={blur}`），没有归一化换算，所以只改上限即可。
+    存量 0–10 的旧值仍落在新值域内、观感不变，因此不需要值域迁移。
+  */
   return (
     <SubTitle title={'全局背景模糊'}>
       <View style={styles.content}>
@@ -41,7 +47,7 @@ export default memo(() => {
         </Text>
         <Slider
           minimumValue={0}
-          maximumValue={10}
+          maximumValue={20}
           onSlidingComplete={handleSlidingComplete}
           onValueChange={handleValueChange}
           onSlidingStart={handleSlidingStart}

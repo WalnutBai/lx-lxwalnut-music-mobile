@@ -21,8 +21,8 @@ export default memo(() => {
     <Section title={t('setting_lyric_desktop')} sectionId="setting_lyricDesktop">
       <IsShowLyric />
       <IsLockLyric />
-      <IsShowToggleAnima />
       <IsSingleLine />
+      <IsShowToggleAnima />
       <Theme />
       <TextSize />
       <ViewWidth />

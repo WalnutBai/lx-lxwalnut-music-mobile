@@ -35,6 +35,11 @@ interface BlurBackdropViewProps extends ViewProps {
    * 传 1 表示关闭降采样，退化成全分辨率模糊。
    */
   downsampleFactor?: number
+  /**
+   * 强制使用 RenderScript 路径（软件降级），即使设备支持 RenderEffect（API 31+）。
+   * 用于性能对比测试。
+   */
+  forceRenderScript?: boolean
   onBlurStateChange?: (event: NativeSyntheticEvent<BlurState>) => void
 }
 

@@ -3,6 +3,7 @@ import { exitApp as utilExitApp, setStartupThemeMode } from '@/utils/nativeModul
 import { updateWidget } from '@/utils/nativeModules/musicWidget'
 import { destroy as destroyPlayer } from '@/plugins/player/utils'
 import { initSetting as initAppSetting } from '@/config/setting'
+import { BG_TUNE_REV } from '@/core/bgTune'
 import { setLanguage as applyLanguage } from '@/lang/i18n'
 
 import settingActions from '@/store/setting/action'
@@ -35,6 +36,25 @@ export const initSetting = async () => {
  * @param setting 新设置
  */
 export const updateSetting = (setting: Partial<LX.AppSetting>) => {
+  /*
+    「参数调试」写入**盖章** —— 见 `core/bgTune.ts` 的 `BG_TUNE_REV`。
+
+    读取侧 `resolveBgTune()`（`store/setting/hook.ts` 的 `useBgTune`）靠这个版本号区分
+    「用户在当前版本下亲手改过的参数」与「存量设备里那一版旧默认值」；
+    没盖章的存储值会被读取侧换成 `cloneOriginalTune()`（＝软件默认模糊界面参数）。
+
+    ⚠️ 只对**真的改了值**的写入盖章：补丁里的值和 store 里现在这份不同才算用户改动。
+    无差别盖章会把「原样回写同一份旧值」（初始化 / 云端同步把存储值重新应用一遍）也标成
+    「用户改过的」，那串旧默认值从此被永久采信 —— 版本号失效，改多少次默认值都传不到
+    设备上（2026-09-19 踩过这个坑）。
+  */
+  if (
+    'playDetail.bgTune' in setting &&
+    JSON.stringify(setting['playDetail.bgTune']) !==
+      JSON.stringify(settingState.setting['playDetail.bgTune'])
+  ) {
+    setting = { ...setting, 'playDetail.bgTuneRev': BG_TUNE_REV }
+  }
   const profiles = settingState.setting['playDetail.profiles']
   // 两个包装器互斥：播放详情页可见时按当前方向档案写，不可见时按「全局开关」写进四个档案。
   // 具体分工见 playDetailProfile.ts 里的注释。

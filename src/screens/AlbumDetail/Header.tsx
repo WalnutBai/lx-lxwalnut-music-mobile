@@ -12,7 +12,7 @@ import { dateFormat } from '@/utils/common'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useSettingValue } from '@/store/setting/hook'
+import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import { navigations } from '@/navigation'
 import {
   COVER_RADIUS,
@@ -124,11 +124,12 @@ export default memo(
     const { width: winWidth, height: winHeight } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
     const globalBlur = useSettingValue('theme.blur')
+    const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
     /*
       背景参数（`playDetail.bgTune`）：与歌单 / 歌手 / 播放详情页共用同一套，由
       `GradientBackground` 接管；半屏特有的「末端收敛到页面底色」由组件自己处理（endColor）。
     */
-    const bgTune = useSettingValue('playDetail.bgTune')
+    const bgTune = useBgTune()
     /*
       页面底色 = 主题底 + 少量封面主色。头部渐变末端收敛到它，
       `PageContent` 的内容层底色也取同一个值（见 index.tsx 的 contentBackgroundColor）——
@@ -226,6 +227,7 @@ export default memo(
               height={headerHeight}
               endColor={pageBaseColor}
               tune={bgTune}
+              forceRenderScript={forceRenderScript}
             />
           ) : null}
         </View>

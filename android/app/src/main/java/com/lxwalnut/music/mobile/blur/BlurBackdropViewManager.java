@@ -70,14 +70,14 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
             @NonNull ReactViewGroup view,
             String state,
             float radiusDp,
-            float radiusPx
+            float radiusPx,
+            String algorithm
     ) {
         WritableMap event = Arguments.createMap();
         event.putString("state", state);
         event.putInt("api", Build.VERSION.SDK_INT);
-        // 实际走的模糊算法：API 31+ 是 rendereffect，以下版本是 renderscript。
-        // 真机排查「到底有没有用上真高斯」时直接看这个字段，不必猜。
-        event.putString("algorithm", HAS_RENDER_EFFECT ? "rendereffect" : "renderscript");
+        // 实际走的模糊算法：根据 forceRenderScript 标志判断
+        event.putString("algorithm", algorithm);
         event.putDouble("radiusDp", radiusDp);
         event.putDouble("radiusPx", radiusPx);
         ((ThemedReactContext) view.getContext())
@@ -92,6 +92,7 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
         private float radiusDp;
         private float radiusPx;
         private float downsampleFactor = DEFAULT_DOWNSAMPLE_FACTOR;
+        private boolean forceRenderScript;
 
         /*
           RenderScript 路径的复用对象。
@@ -152,6 +153,13 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
             invalidate();
         }
 
+        void setForceRenderScript(boolean force) {
+            if (force == forceRenderScript) return;
+            forceRenderScript = force;
+            drawReported = false;
+            invalidate();
+        }
+
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
             if (!nativeBlurEnabled) {
@@ -198,7 +206,8 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
             float contentScale = downsampled ? 1f / factor : 1f;
             float nodeRadius = radiusPx * contentScale;
 
-            if (HAS_RENDER_EFFECT && blurNode != null) {
+            boolean useRenderEffect = HAS_RENDER_EFFECT && !forceRenderScript && blurNode != null;
+            if (useRenderEffect) {
                 blurNode.setPosition(0, 0, nodeWidth, nodeHeight);
                 Canvas recordingCanvas = blurNode.beginRecording(nodeWidth, nodeHeight);
                 recordingCanvas.save();
@@ -224,7 +233,7 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
 
             if (!drawReported) {
                 drawReported = true;
-                emitState(this, "drawn", radiusDp, radiusPx);
+                emitState(this, "drawn", radiusDp, radiusPx, useRenderEffect ? "rendereffect" : "renderscript");
             }
         }
 
@@ -405,8 +414,10 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
     @ReactProp(name = "trueGaussian", defaultBoolean = false)
     public void setTrueGaussian(@NonNull ReactViewGroup view, boolean enabled) {
         if (view instanceof BlurBackdropView) {
-            ((BlurBackdropView) view).setBlurEnabled(enabled);
-            emitState(view, enabled ? "native-enabled" : "image-fallback", 0f, 0f);
+            BlurBackdropView blurView = (BlurBackdropView) view;
+            blurView.setBlurEnabled(enabled);
+            String algorithm = blurView.forceRenderScript ? "renderscript" : (HAS_RENDER_EFFECT ? "rendereffect" : "renderscript");
+            emitState(view, enabled ? "native-enabled" : "image-fallback", 0f, 0f, algorithm);
         }
     }
 
@@ -414,10 +425,12 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
     public void setBlurRadius(@NonNull ReactViewGroup view, float radiusDp) {
         if (!Float.isFinite(radiusDp) || radiusDp <= 0f) {
             if (view instanceof BlurBackdropView) {
-                ((BlurBackdropView) view).setBlurEnabled(false);
-                ((BlurBackdropView) view).setRadius(0f, 0f);
+                BlurBackdropView blurView = (BlurBackdropView) view;
+                blurView.setBlurEnabled(false);
+                blurView.setRadius(0f, 0f);
             }
-            emitState(view, "cleared", radiusDp, 0f);
+            String algorithm = (view instanceof BlurBackdropView && ((BlurBackdropView) view).forceRenderScript) ? "renderscript" : (HAS_RENDER_EFFECT ? "rendereffect" : "renderscript");
+            emitState(view, "cleared", radiusDp, 0f, algorithm);
             return;
         }
 
@@ -427,7 +440,8 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
         if (view instanceof BlurBackdropView) {
             ((BlurBackdropView) view).setRadius(appliedRadiusDp, radiusPx);
         }
-        emitState(view, "configured", appliedRadiusDp, radiusPx);
+        String algorithm = (view instanceof BlurBackdropView && ((BlurBackdropView) view).forceRenderScript) ? "renderscript" : (HAS_RENDER_EFFECT ? "rendereffect" : "renderscript");
+        emitState(view, "configured", appliedRadiusDp, radiusPx, algorithm);
     }
 
     /**
@@ -438,6 +452,17 @@ public class BlurBackdropViewManager extends ViewGroupManager<ReactViewGroup> {
     public void setDownsampleFactor(@NonNull ReactViewGroup view, float factor) {
         if (view instanceof BlurBackdropView) {
             ((BlurBackdropView) view).setDownsampleFactor(factor);
+        }
+    }
+
+    /**
+     * 强制使用 RenderScript 路径（软件降级），即使设备支持 RenderEffect（API 31+）。
+     * 用于性能对比测试。
+     */
+    @ReactProp(name = "forceRenderScript", defaultBoolean = false)
+    public void setForceRenderScript(@NonNull ReactViewGroup view, boolean force) {
+        if (view instanceof BlurBackdropView) {
+            ((BlurBackdropView) view).setForceRenderScript(force);
         }
     }
 

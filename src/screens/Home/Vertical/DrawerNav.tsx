@@ -289,6 +289,7 @@ export default memo(() => {
   const blur = useSettingValue('theme.blur')
   const picOpacity = useSettingValue('theme.picOpacity')
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
   const useGradient = bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
@@ -387,7 +388,7 @@ export default memo(() => {
       }}
     >
       {useGradient && typeof dynamicPic === 'string' ? (
-        <GradientBackground instanceId="drawer-nav" pic={dynamicPic} blur={blur} trueGaussian />
+        <GradientBackground instanceId="drawer-nav" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
       ) : showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{

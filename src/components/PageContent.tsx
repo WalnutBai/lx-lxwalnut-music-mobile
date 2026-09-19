@@ -9,7 +9,7 @@ import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
 
-import { useSettingValue } from '@/store/setting/hook'
+import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 // 播放详情页「四套独立配置」的读取 hook。PageContent 本来就已经依赖 PlayDetail 子树
 // （上面那行 GradientBackground），这里不算引入新的分层依赖。
@@ -66,8 +66,10 @@ export default ({
   // 渐变分支被消费；其它页面用 ImageBackground，不受影响。
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
   // 参数调试（动态模板）：全局设置，开启后接管「模糊渐变」档的整条渲染链。
-  // 与 bgMaskStyle 同类（全局、不参与四套独立配置），所以用 useSettingValue。
-  const bgTune = useSettingValue('playDetail.bgTune')
+  // 与 bgMaskStyle 同类（全局、不参与四套独立配置）；用 useBgTune 而不是裸 useSettingValue ——
+  // 它多一层版本校验，保证拿到的永远是当前代码版本的默认模糊界面参数（见 core/bgTune.ts 的 BG_TUNE_REV）。
+  const bgTune = useBgTune()
+  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   // 播放详情页独立的背景调节（样式一/二 × 横竖屏 四套）。
   // 用 usePlayDetailProfileValue 而不是 useSettingValue：前者在渲染期直接读「当前方向」的
@@ -88,30 +90,31 @@ export default ({
   // LE 式 RenderNode/RenderEffect 渲染链路，只增强真实高斯模糊，不额外压暗背景。
   const isTrueGaussianStyle = bgStyle === 'trueGaussianGradient'
   /*
-    开启参数调试或「封面主色 / 参考蒙版」后，播放详情页必须真正进入 GradientBackground。
-    之前这里仍只看 bgStyle：如果用户停在 global，相关设置虽然已经打开，
-    PageContent 仍会走 ImageBackground，主渐变的动态颜色自然完全不会生效。
-    只在播放详情页（usePlayDetailBgValues）让这些设置接管，避免影响首页等其它 PageContent。
+    「背景风格」这一项只存在于播放详情页 —— 首页只有它自己的 `enableHomeGradient`
+    （`dynamicBg && dynamicBgGlobal`），根本没有 bgStyle 这个概念，所以 bgStyle 门控
+    **只对传了 `usePlayDetailBgValues` 的页面生效**：
+
+    - 停在「模糊渐变」→ 进 GradientBackground（参数化真高斯链）；
+    - 停在「全局背景图」→ 进下面的 ImageBackground（自定义背景图 / 动态封面 / 主题背景图，
+      叠加全局或播放详情页独立的模糊度与不透明度）。
+
+    ⚠️ 2026-09-19 修复回归：`10908e9`（「简化首页渐变启用逻辑，移除冗余的 bgStyle 判断」）
+    把这段判断整段删掉了 —— 本意是修首页渐变（当时首页确实被 bgStyle 误挡），
+    副作用却是播放详情页无论选哪一档都进 GradientBackground，「全局背景图」于是渲染成
+    一块近白板（tune 的底色是 #FFFFFF、主渐变末档 0.95 白），功能彻底失去意义。
+    修法 = 只对「有背景风格设置的页面」恢复门控，首页维持 10908e9 之后的行为。
+
+    ⚠️ 原 `tuneTakesOverGradient` / `coverColorMaskTakesOverGradient` 两个变量已于同日删除：
+    它们的作用是让「开启参数调试」或「封面主色 / 参考蒙版」把播放详情页**顶进**渐变链，
+    但 `bgTune.enabled` 默认为 true，留着就等于「全局背景图」档永远被顶回渐变 —— 与上面这条
+    门控直接冲突。结论：参数调试只在「模糊渐变」档内生效，不能改变档位本身走哪条链。
   */
-  const tuneTakesOverGradient =
-    enableGradientBg &&
-    usePlayDetailBgValues &&
-    !!bgTune?.enabled &&
-    typeof pic === 'string'
-  const coverColorMaskTakesOverGradient =
-    enableGradientBg &&
-    usePlayDetailBgValues &&
-    (bgMaskStyle === 'tint' ||
-      bgMaskStyle === 'tintBlur' ||
-      bgMaskStyle === 'reference' ||
-      bgMaskStyle === 'referenceBlur') &&
-    typeof pic === 'string'
+  const pageHasBgStyleSetting = usePlayDetailBgValues
   const gradientEnabled =
     enableGradientBg &&
-    typeof pic === 'string'
-  const trueGaussianGradientEnabled =
-    enableGradientBg &&
-    typeof pic === 'string'
+    typeof pic === 'string' &&
+    (!pageHasBgStyleSetting || isTrueGaussianStyle)
+  const trueGaussianGradientEnabled = gradientEnabled
 
   const contentComponent = useMemo(() => {
     // 主题背景图片处理：与 CustomBg 完全一致的加载方式
@@ -145,6 +148,7 @@ export default ({
             trueGaussian={trueGaussianGradientEnabled}
             maskStyle={bgMaskStyle}
             tune={bgTune}
+            forceRenderScript={forceRenderScript}
           />
         ) : disableBackground ? null : (
           <ImageBackground
@@ -162,6 +166,7 @@ export default ({
                   flex: 1,
                   flexDirection: 'column',
                   backgroundColor: theme['c-content-background'],
+                  // 不透明度值域 0–100（每档 1 = 1%）：全局值与播放详情页独立值同域。
                   opacity: picOpacity / 100,
                 }}
               ></View>

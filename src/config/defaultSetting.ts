@@ -3,7 +3,19 @@ import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
 import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
-  version: '2.0',
+  /*
+    ⚠️ 2026-09-19 再 +1 到 '2.3'：把「底层播放器背景不透明度」的默认值 55 → 95，
+    并让存量设备跟上（`config/setting.ts` 的 `initSetting` 里 `compareVer(version,'2.3') < 0`
+    **且** 值仍等于旧默认 55 才改写 —— 用户自己拖过的值不动）。
+
+    更早的 '2.2'：不是又一次值域变更，而是为了**识别并撤销** 2.1。
+    2.1 那次把两个「背景不透明度」由 0–100 收窄成 0–20（默认 60 → 12），
+    同日按用户要求回退 —— 用户真正要改的是两处「模糊度」。
+    已经启动过一次的设备，值已被 /5 折算、`setting.version` 也被写成了 '2.1'，
+    所以 `config/setting.ts` 的 `initSetting` 用 `version === '2.1'` 精准挑出这批设备
+    并 ×5 还原（语义等价：12/20 = 60/100）。新装设备与从未跑过 2.1 的设备都不会命中。
+  */
+  version: '2.3',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -112,7 +124,7 @@ const defaultSetting: LX.AppSetting = {
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,
   'player.togglePlayMethod': 'listLoop',
-  'player.playQuality': '320k',
+  'player.playQuality': 'flac',
   'player.playQualityMode': 'global',
   'player.playQualityBySource': {
     kw: '320k',
@@ -131,7 +143,7 @@ const defaultSetting: LX.AppSetting = {
     mg: 'none',
     qs: 'none',
   },
-  'player.isCoverCircular': false,
+  'player.isCoverCircular': true,
   'player.isSwipeToShowPlaylist': true,
   'player.volume': 1,
   'player.playbackRate': 1,
@@ -147,7 +159,7 @@ const defaultSetting: LX.AppSetting = {
   'player.isS2t': false,
   'player.isShowBluetoothLyric': false,
   'player.isEnableWordByWordLyric': false,
-  'player.isOldPlayerStyle': false,
+  'player.isOldPlayerStyle': true,
   'player.enableAutoToggleSource': false,
   'player.toggleSourceMaxRetry': 3,
   'player.enableFailureStrategy': false,
@@ -160,6 +172,7 @@ const defaultSetting: LX.AppSetting = {
   'player.isEnableSoundSetting': false,
   'player.isEnableAudioFxLog': false,
   'playDetail.isKeepAwake': false,
+  'playDetail.forceRenderScript': false,
 
   'playDetail.isCoverSpin': true,
   'playDetail.isShowPlayerOnLyric': true,
@@ -169,7 +182,7 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.style.newUI': true,
   'playDetail.style.align': 'center',
   'playDetail.style.miniLyricAlign': 'center',
-  'playDetail.style.coverSize': 100,
+  'playDetail.style.coverSize': 140,
   'playDetail.style.coverRadius': 16,
   'playDetail.style.miniLyricFontSize': 130,
   'playDetail.vertical.style.lrcFontSize': 200,
@@ -177,19 +190,33 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.isShowLyricProgressSetting': true,
   // 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
   // trueGaussianGradient=LE 式真高斯模糊加渐变。
-  'playDetail.bgStyle': 'global',
+  'playDetail.bgStyle': 'trueGaussianGradient',
   // 蒙版预设：'original'（原始观感）/ 'tint'（封面主色着色 + 压暗）/ 'blur'（加强模糊）/
   // 'tintBlur'（两者同时）。默认 original，保证升级后观感零变化。
   'playDetail.bgMaskStyle': 'original',
   // 参数调试（动态模板）：默认**开启**，预置值 = 软件默认模糊界面参数
   // （见 core/bgTune.ts 的 ORIGINAL_TUNE / cloneOriginalTune，2026-09-19 用户在设备上调定）。
   // 这一份同时是「重置」「填入默认模糊预设」的目标和缺字段兜底，
-  // 所以用户开启模糊界面时永远拿到同一套观感；要回到老的渲染链就关掉 enabled。
+  // 所以用户开启模糊界面时永远拿到同一套观感。
   'playDetail.bgTune': cloneOriginalTune(),
+  /*
+    ⚠️ 这里**刻意没有** `playDetail.bgTuneRev`（哨兵键，常量见 core/bgTune.ts 的 `BG_TUNE_REV`）。
+
+    它一旦写进默认值，`initSetting` 落盘「默认值 ∪ 存储值」时就会给**每台设备**都补一个
+    当前版本号，读取侧的 `resolveBgTune()` 于是误判成「用户在当前版本下改过」，
+    把存储里的旧参数原样采信 —— 版本号失效，默认值再怎么改都传不到设备上（2026-09-19 踩过）。
+
+    所以这个键只能由两处写入：用户真改参数时（core/common.ts 的 updateSetting 盖章）、
+    以及 initSetting 的迁移与 `cloneOriginalTune()` 成对写入。
+  */
   // 「界面调试」：在播放详情页叠一层可拖拽的分隔线编辑器，只影响显示。
   'playDetail.bgTuneDebug': false,
   'playDetail.bgFollowGlobal': true,
+  // 值域 0–100（每档 1 = 1%），换算见 PageContent 的 `picOpacity / 100`。
+  // 2026-09-19：曾短暂收窄为 0–20、默认 12；同日回退到 0–100、默认 60。
   'playDetail.bgPicOpacity': 60,
+  // 播放详情页背景模糊度，值域 0–20（每档 1），与全局 `theme.blur` 同域；
+  // 2026-09-19 由 0–10 扩档为 20 档，默认 5 未变。直接作 `blurRadius` 消费，无换算。
   'playDetail.bgBlur': 5,
   'playDetail.profiles': createDefaultPlayDetailProfiles(),
 
@@ -226,7 +253,7 @@ const defaultSetting: LX.AppSetting = {
   },
 
   'list.uiLayout': 'v1',
-  'list.isClickPlayList': false,
+  'list.isClickPlayList': true,
   'list.isShowSource': true,
   'list.isShowAlbumName': true,
   'list.isSaveScrollLocation': true,
@@ -261,7 +288,7 @@ const defaultSetting: LX.AppSetting = {
   'download.writeMetadata': true,
   'download.writePicture': true,
   'download.writeAlias': false,
-  'download.quality': '320k',
+  'download.quality': '128k',
   'download.qualityMode': 'global',
   'download.qualityBySource': {
     kw: '320k',
@@ -298,14 +325,23 @@ const defaultSetting: LX.AppSetting = {
   'theme.hideBgDark': false,
   'theme.dynamicBg': true,
   'theme.dynamicBgGlobal': true,
+  // 全局背景模糊，值域 0–20（每档 1）。该值直接作 `blurRadius` 消费，无归一化换算。
+  // 2026-09-19 由 0–10 扩档为 20 档；默认 5 未变，所以观感与扩档前一致、无需迁移。
   'theme.blur': 5,
   'theme.fontShadow': false,
   'theme.isLandscapeStretch': false,
   'theme.customBgPicPath': '',
+  // 全局背景不透明度，值域 0–100（每档 1 = 1%）。
+  // 2026-09-19：曾短暂收窄为 0–20（默认 12），同日按用户要求回退到 0–100、默认 60。
+  // ⚠️ 改这个上限必须同步 5 处 `值 / 100` 换算（PageContent / MusicActionSheet /
+  //    PlayerPlaylist / DrawerNav / SettingPopup）。
   'theme.picOpacity': 60,
   'theme.sectionOpacity': 45,
   'theme.subContainerOpacity': 30,
-  'theme.bottomPlayerBgOpacity': 55,
+  // 底层播放器（/多选操作条）背景不透明度，值域 0–100（每档 1 = 1%）。
+  // 消费点一律按 `值 / 100` 换算，共 3 处：PlayerBar:208 / FloatingMultiSelectBar:93 / MultipleModeBar:111。
+  // 2026-09-19 由 55 提到 95（存量设备靠 version '2.3' 的迁移跟随，见 config/setting.ts）。
+  'theme.bottomPlayerBgOpacity': 95,
   'theme.bottomPlayerBgRadius': 32,
 }
 

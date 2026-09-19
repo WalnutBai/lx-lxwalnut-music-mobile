@@ -20,7 +20,6 @@ export default memo(() => {
         check={isOldPlayerStyle}
         label={t('setting_basic_restore_old_player_style')}
         onChange={setIsOldPlayerStyle}
-        helpDesc={t('setting_basic_restore_old_player_style_tip')}
       />
     </View>
   )

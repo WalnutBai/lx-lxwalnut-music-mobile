@@ -29,7 +29,8 @@
  * 正常用户永远看不到这两块，需要的人自己开。
  *
  * `debug.showBgAdvanced` 是原始布尔，`mergeSetting` 自动落盘；它不参与 `bgTune` 的
- * 渲染决策 —— `bgTune.enabled` 才决定是否接管渲染链。
+ * 渲染决策 —— 但它和 `bgTune.enabled` 都不切换渲染链：凡是传了这份参数的实例
+ * （播放详情页 / 设置面板 / 歌单·专辑·歌手头部）一律用它渲染，`enabled` 只是面板上的开关。
  *
  * ⚠️ 数字输入框用**本地草稿 + 失焦提交**，不是逐键提交：
  * 逐键提交的话，想把 `16` 改成 `160`，输到 `1` 的瞬间就生效了，画面会先崩一下；
@@ -43,7 +44,7 @@ import Input from '@/components/common/Input'
 import CheckBox from '@/components/common/CheckBox'
 import Button from '@/components/common/Button'
 import Clipboard from '@react-native-clipboard/clipboard'
-import { useSettingValue } from '@/store/setting/hook'
+import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -316,7 +317,7 @@ const ColorField = ({
 export default ({ pic }: { pic?: string | null }) => {
   const t = useI18n()
   const theme = useTheme()
-  const tune = useSettingValue('playDetail.bgTune')
+  const tune = useBgTune()
   const tuneDebug = useSettingValue('playDetail.bgTuneDebug')
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
   const playMusicInfo = usePlayMusicInfo()
@@ -416,7 +417,7 @@ export default ({ pic }: { pic?: string | null }) => {
     } else {
       reasons.push(`封面主色与面板数据都没变（封面主色仍是 ${coverText ?? 'none'}）→ 输入框不动是正确行为`)
     }
-    if (!tune.enabled) reasons.push('参数调试未开启 → 渲染器当前根本不用 playDetail.bgTune.gradient（走主题色板），此时面板数据与画面无关')
+    if (!tune.enabled) reasons.push('「开启参数调试」开关是关的 —— 它现在只是面板上的开关，不再切换渲染链：播放详情页一律用 playDetail.bgTune（见 GradientBackground 的 tuneEnabled）')
     if (!coverColor) reasons.push('封面主色没取到（null）→ 派生色回落 fallback（透明）；这不是「输入框不更新」，是取色没回来，看 [COVER-ANALYSIS]')
     if (editingColorFields > 0) reasons.push(`当前有 ${editingColorFields} 个颜色框正在输入 → ColorField 的编辑守卫会拒绝外部值同步，框里是你正在敲的内容`)
 

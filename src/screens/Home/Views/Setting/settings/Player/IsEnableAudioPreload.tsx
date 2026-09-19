@@ -20,7 +20,6 @@ export default memo(() => {
       <CheckBoxItem
         check={isEnableAudioPreload}
         onChange={setIsEnableAudioPreload}
-        helpDesc={t('setting_play_audio_preload_desc')}
         label={t('setting_play_audio_preload')}
       />
     </View>

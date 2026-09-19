@@ -294,6 +294,50 @@ export const cloneOriginalTune = (): BgTuneParams => ({
 })
 
 /**
+ * 软件默认模糊界面参数的**版本号**（哨兵键 `playDetail.bgTuneRev` 的期望值）。
+ *
+ * ⚠️ 改 {@link ORIGINAL_TUNE} 时**必须 +1**。
+ *
+ * 为什么需要它：`config/setting.ts` 的 `mergeSetting` 对**已存在**的键只保留存储值、
+ * 不回落到默认值。所以只要设备上存过一次 `playDetail.bgTune`，以后无论怎么改
+ * `ORIGINAL_TUNE`，那台设备都拿不到 —— 症状就是「默认值怎么改都没反应，
+ * 开启模糊界面仍是旧观感，跟参数调试里看到的不一样」。
+ *
+ * 版本号让「存储里那份参数属于哪一版」变得可判定，于是两处都能把它纠回来：
+ * - **读取侧** {@link resolveBgTune}：版本号对不上就直接拿 `cloneOriginalTune()` 渲染。
+ *   运行中的实例、热重载、乃至不清数据的升级都**立即一致，不需要重启**；
+ * - **启动侧** `config/setting.ts` 的 `initSetting`：把存储里的值就地覆写，
+ *   让落盘数据自洽（下次冷启动同样正确）。
+ *
+ * ⚠️⚠️ **这个版本号刻意不放进 `config/defaultSetting.ts`**（v2 起）。
+ * v1 时它是默认值里的一个键，而 `initSetting` 落盘的是「默认值 ∪ 存储值」的整个对象 ——
+ * 于是**每台设备启动一次就会白得一个 `bgTuneRev = 1`**，读取侧因此认为
+ * 「用户在当前版本下改过」，把存储里那串旧参数原样采信 ⇒ 版本号形同虚设、
+ * 改多少次默认值都传不到设备上（2026-09-19 踩过）。现在只有两条路能写这个键：
+ * ① 用户在参数面板 / 调试界面里**真改了一次参数**（`core/common.ts` 的 `updateSetting` 盖章）；
+ * ② `config/setting.ts` 的 `initSetting` 迁移时与 `cloneOriginalTune()` **成对**写入。
+ *
+ * 改 {@link ORIGINAL_TUNE} 时 +1 本常量即可（键不参与渲染，只是「这是哪一版」的标记）。
+ */
+export const BG_TUNE_REV = 2
+
+/**
+ * 读「参数调试」参数时的统一解析口径 —— 保证**任何入口拿到的都是当前代码版本的
+ * 默认模糊界面参数**，除非用户是在当前版本下亲手改过它。
+ *
+ * 版本号一致 ⇒ 原样返回存储值（保住对象引用，避免击穿下游 memo）；
+ * 对不上 ⇒ 返回 `cloneOriginalTune()`，即那一份用户调定并钉进代码的默认参数。
+ *
+ * ⚠️ 只有「用户在当前版本下改过」才会让版本号一致，所以旧设备不会卡在旧值上；
+ * 而用户在参数面板 / 调试界面里的每一次改动都会被 `updateSetting()` 盖章，
+ * 因此也不会被本函数当成旧版默认值丢掉。
+ */
+export const resolveBgTune = (
+  stored: BgTuneParams | undefined | null,
+  rev: unknown
+): BgTuneParams => (stored && rev === BG_TUNE_REV ? stored : cloneOriginalTune())
+
+/**
  * 参考预设。数值逐项来自 `ref.disasm` 的 `createSurfaceScheme`（第十六轮逐行重读）：
  * `textureOpacity 0.36` / `imageTint 0.06` / `ambientOverlay 0.03` / `r12 0.34` / `r11 0.12`
  * / `gradientLocations [0,0.34,0.78,1]` / `contentShieldLocations [0,0.22,0.54,0.82,1]`

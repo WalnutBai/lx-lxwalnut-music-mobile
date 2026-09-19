@@ -93,6 +93,7 @@ const MusicActionSheet = <M extends Menus>({
   const picOpacity = useSettingValue('theme.picOpacity')
   const blur = useSettingValue('theme.blur')
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
   const useGradient = bgStyle === 'trueGaussianGradient' && dynamicBgGlobal && typeof dynamicPic === 'string'
@@ -126,7 +127,7 @@ const MusicActionSheet = <M extends Menus>({
     >
       {hasBg && useGradient && typeof dynamicPic === 'string' ? (
         <View style={styles.background}>
-          <GradientBackground instanceId="music-action-sheet" pic={dynamicPic} blur={blur} trueGaussian />
+          <GradientBackground instanceId="music-action-sheet" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
         </View>
       ) : hasBg && bgSource ? (
         <ImageBackground

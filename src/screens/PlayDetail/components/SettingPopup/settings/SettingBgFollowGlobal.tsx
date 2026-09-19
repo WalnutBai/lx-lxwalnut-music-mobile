@@ -14,7 +14,7 @@ import styles from './style'
  * 该开关与两个滑块都属于「四套独立配置」（样式一/二 × 横竖屏），
  * 写入会由 core/playDetailProfile.ts 归档到当前方向的档案。
  */
-export default () => {
+export default ({ inline = false }: { inline?: boolean } = {}) => {
   const t = useI18n()
   const isFollowGlobal = useSettingValue('playDetail.bgFollowGlobal')
   const setFollowGlobal = (isFollow: boolean) => {
@@ -22,7 +22,7 @@ export default () => {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={inline ? [styles.container, styles.containerInline] : styles.container}>
       <View style={styles.content}>
         <CheckBox
           check={isFollowGlobal}
