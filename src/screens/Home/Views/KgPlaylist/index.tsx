@@ -202,7 +202,6 @@ export default memo(() => {
           icon="album-disc"
           title="收藏歌单"
           count={`${playlists.filter((item) => item.isCollected).length} 个`}
-          subtitle="查看收藏内容"
           onPress={() => goPage('collected')}
         />
         <OnlinePlaylistCard
@@ -215,7 +214,6 @@ export default memo(() => {
           icon="music-list"
           title="歌曲推荐"
           count="精选 · 怀旧 · 热门"
-          subtitle="按风格选曲"
           onPress={() => goPage('topCard')}
         />
       </ScrollView>

@@ -40,6 +40,9 @@ interface GlobalData {
   isEnableXiaoaiLog: boolean
   playerTrackId: string
 
+  /** 上一次成功提交给播放器的解析后轨道 musicId（可能来自切换后的平台） */
+  playerResolvedMusicId: string
+
   qualityList: LX.QualityList
   apis: Partial<LX.UserApi.UserApiSources>
   apiInitPromise: [Promise<boolean>, boolean, (success: boolean) => void]

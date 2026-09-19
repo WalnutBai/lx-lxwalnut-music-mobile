@@ -427,7 +427,9 @@ export default ({ onBack }: MusicListProps) => {
     }
   }, [isCollected, currentList])
 
+  const isOldMyListUI = useSettingValue('list.isOldMyListUI')
   const songlistDetailInfo = useMemo<ListInfoItem | null>(() => {
+    if (isOldMyListUI) return null
     if (!isCollected || !currentList || !currentList.source || !currentList.sourceListId) return null
     const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
     if (!detailId) return null
@@ -439,7 +441,7 @@ export default ({ onBack }: MusicListProps) => {
       img: collectedCover || undefined,
       desc: collectedDesc || undefined,
     }
-  }, [isCollected, currentList, collectedCover, collectedDesc])
+  }, [isCollected, currentList, collectedCover, collectedDesc, isOldMyListUI])
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>

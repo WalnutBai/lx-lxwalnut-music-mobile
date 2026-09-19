@@ -609,6 +609,10 @@ export const setMusicUrl = (
     return
   }
 
+  // 真正开始取资源前清空「已提交解析 id」：保证只在本次成功提交后才置位，
+  // 续播比对不会引用到上一首（或本次失败）的脏值。
+  global.lx.playerResolvedMusicId = ''
+
   if (cancelDelayRetry) cancelDelayRetry()
   global.lx.gettingUrlId = createGettingUrlId(musicInfo)
 
@@ -697,6 +701,10 @@ export const setMusicUrl = (
         playerAction.setPlayQuality(effectiveQuality)
       }
       playerAction.setActualSource(result.actualSource)
+      // 记录上一次成功提交的解析后轨道 id（可能来自切换平台，如 tx_xxx），
+      // 供续播 play() 精确比对：平台切换后轨道前缀与原始歌曲裸 id 不一致，
+      // 不能用 startsWith(originalId) 判定，否则会被误判 mismatch 而重跑失败策略。
+      global.lx.playerResolvedMusicId = result.musicInfo.id
       playLog('最终提交TrackPlayer', {
         originalSongId: musicInfo.id,
         trackSongId: result.musicInfo.id,
@@ -1253,7 +1261,14 @@ export const play = () => {
     'progress' in currentMusicInfo ? currentMusicInfo.metadata.musicInfo.id : currentMusicInfo.id
 
   const loadedTrackId = global.lx.playerTrackId || ''
-  const isTrackMismatch = !isEmpty() && !loadedTrackId.startsWith(currentId)
+  // 轨道 id 形如 `${musicId}__//${random}__//${url}`，取出 musicId 部分再比对。
+  const loadedMusicId = loadedTrackId.split('__//')[0]
+  const resolvedMusicId = global.lx.playerResolvedMusicId
+  // 精确匹配：已加载轨道就是本次成功提交的解析后轨道（含平台切换后的 tx_xxx 等）。
+  // 兜底 startsWith(originalId)：解析 id 尚未置位（如取资源失败）时，按原始歌曲裸 id 判定。
+  // 两者都不满足才视为真 mismatch → 重取，避免平台切换后误判导致续播重跑失败策略。
+  const isTrackMismatch =
+    !isEmpty() && loadedMusicId !== resolvedMusicId && !loadedMusicId.startsWith(currentId)
 
   if (isEmpty() || isTrackMismatch) {
     if (createGettingUrlId(currentMusicInfo) != global.lx.gettingUrlId)

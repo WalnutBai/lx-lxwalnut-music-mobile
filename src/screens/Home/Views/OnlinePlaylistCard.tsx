@@ -76,7 +76,12 @@ export default memo(
             {title}
           </Text>
           {count ? (
-            <Text size={13} color={theme['c-font-label']} style={styles.cardMeta}>
+            <Text
+              size={13}
+              color={theme['c-font-label']}
+              style={styles.cardMeta}
+              numberOfLines={1}
+            >
               {count}
             </Text>
           ) : null}

@@ -35,6 +35,10 @@ global.lx = {
 
   playerTrackId: '',
 
+  // 上一次成功提交给播放器的「解析后轨道 musicId」（可能来自切换后的平台，如 tx_xxx）。
+  // 续播判定用它与 playerTrackId 精确比对，避免平台切换后与原始歌曲裸 id 前缀不一致被误判为 mismatch。
+  playerResolvedMusicId: '',
+
   gettingUrlId: '',
 
   qualityList: {},

@@ -18,7 +18,7 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
 import { createStyle } from '@/utils/tools'
-import { LIST_SCROLL_POSITION_KEY, LIST_IDS } from '@/config/constant'
+import { LIST_SCROLL_POSITION_KEY, LIST_IDS, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList, updateUserListPosition } from '@/core/list'
 import Text from '@/components/common/Text'
@@ -564,6 +564,7 @@ export default ({
       ref={flatListRef}
       onScroll={handleScroll}
       style={styles.container}
+      contentContainerStyle={styles.listContent}
       data={allList}
       maxToRenderPerBatch={9}
       windowSize={9}
@@ -581,6 +582,9 @@ const styles = createStyle({
   container: {
     flexShrink: 1,
     flexGrow: 0,
+  },
+  listContent: {
+    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   listItem: {
     height: 'auto',
