@@ -188,7 +188,9 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
       const prefetchToken = ++prefetchTokenRef.current
       void playOnlineList(listId, list, index).then(async () => {
         const listInfo = searchMusicState.listInfos[source]!
-        for (let page = listInfo.page + 1; page <= listInfo.maxPage; page++) {
+        const maxPrefetchPages = 50
+        const prefetchEnd = Math.min(listInfo.maxPage, listInfo.page + maxPrefetchPages)
+        for (let page = listInfo.page + 1; page <= prefetchEnd; page++) {
           // ⚠️ 列表已卸载（用户清空关键词 / 换词 → 本组件被卸载）时必须停止补页。
           //    否则在途请求会继续改写 searchMusicState.listInfos[源].key，
           //    把用户新一次搜索写入的 key 冲掉 → 新搜索被判过期 → 返回 []（第二次搜索没结果）。

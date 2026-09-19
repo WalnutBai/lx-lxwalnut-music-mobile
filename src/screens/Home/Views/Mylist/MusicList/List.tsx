@@ -124,7 +124,14 @@ const List = forwardRef<ListType, ListProps>(
             if (currentListIdRef.current != id) return
             selectedListRef.current = []
             setSelectedList([])
-            setList([...list])
+            // 同一首歌可能被多次添加到本地列表（手动添加/同步导入），按 id 去重避免 FlatList key 冲突
+            const seen = new Set<string>()
+            const deduped = list.filter((item) => {
+              if (seen.has(item.id)) return false
+              seen.add(item.id)
+              return true
+            })
+            setList([...deduped])
             requestAnimationFrame(() => {
               isUpdateingList = false
               listFirstScrollRef.current = true
@@ -156,7 +163,13 @@ const List = forwardRef<ListType, ListProps>(
           if (currentListIdRef.current != id) return
           selectedListRef.current = []
           setSelectedList([])
-          setList([...list])
+          const seen = new Set<string>()
+          const deduped = list.filter((item) => {
+            if (seen.has(item.id)) return false
+            seen.add(item.id)
+            return true
+          })
+          setList([...deduped])
         })
       }
 
@@ -307,7 +320,12 @@ const List = forwardRef<ListType, ListProps>(
         )
       }
     }
-    const getkey: FlatListType['keyExtractor'] = (item) => item.id
+    const getkey: FlatListType['keyExtractor'] = (item, index) => {
+      // 同一首歌在列表里存了两份（手动重复添加/同步导入）时 id 撞车，
+      // 用 index 兜底保证 key 唯一，避免 React "two children with the same key" 警告
+      const dupCount = currentList.filter((i) => i.id === item.id).length
+      return dupCount > 1 ? `${item.id}_${index}` : item.id
+    }
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
       const len = ITEM_HEIGHT
       const off = ITEM_HEIGHT * index

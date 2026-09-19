@@ -69,48 +69,19 @@ export default ({ componentId }: Props) => {
       window: { width: number; height: number }
       screen: { width: number; height: number }
     }) => {
-      console.log('[OrientationTrace] Dimensions.change 触发', {
-        window: `${Math.round(window.width)}x${Math.round(window.height)}`,
-        screen: `${Math.round(screen.width)}x${Math.round(screen.height)}`,
-        orientation: window.width >= window.height ? 'landscape' : 'portrait',
-        navActiveId: commonState.navActiveId,
-        uiLayout: settingState.setting['list.uiLayout'],
-        reason: 'React Native 原生 Dimensions.change 事件',
-      })
     }
     const subscription = Dimensions.addEventListener('change', handleDimensionsChange)
-    console.log('[OrientationTrace] Dimensions监听已注册', {
-      navActiveId: commonState.navActiveId,
-      uiLayout: settingState.setting['list.uiLayout'],
-      reason: 'Home组件挂载后注册原生方向监听',
-    })
     return () => {
       subscription.remove()
-      console.log('[OrientationTrace] Dimensions监听已移除', {
-        navActiveId: commonState.navActiveId,
-        reason: 'Home组件卸载',
-      })
     }
   }, [])
 
   useEffect(() => {
     if (previousHorizontalModeRef.current === isHorizontalMode) return
-    console.log('[OrientationTrace] Home布局状态改变', {
-      previousLayout: previousHorizontalModeRef.current ? 'horizontal' : 'vertical',
-      nextLayout: isHorizontalMode ? 'horizontal' : 'vertical',
-      navActiveId: commonState.navActiveId,
-      uiLayout: settingState.setting['list.uiLayout'],
-      reason: 'useHorizontalMode状态改变',
-    })
     previousHorizontalModeRef.current = isHorizontalMode
   }, [isHorizontalMode])
 
-  useEffect(() => {
-    console.log('[RotTrace] Home isFullscreenDetail 变化', {
-      isFullscreenDetail,
-      navActiveId: commonState.navActiveId,
-    })
-  }, [isFullscreenDetail])
+
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
@@ -157,7 +128,6 @@ export default ({ componentId }: Props) => {
 
       const now = Date.now()
       if (lastBackPressed.current && now - lastBackPressed.current < 2000) {
-        console.log('[AppExit] 系统返回键连续两次，主动退出')
         exitApp('System Back Double Press')
         return true
       }

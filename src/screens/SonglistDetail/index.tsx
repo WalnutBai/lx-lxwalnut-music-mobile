@@ -383,17 +383,7 @@ export default ({
     // 若用全局布尔，某个页里的详情层在切页后仍挂载，会把别的页顶栏也隐藏掉。
     const navId = commonState.navActiveId
     requestFullscreenDetail(navId)
-    console.log('[RotTrace] 歌单详情覆盖层挂载', {
-      navId,
-      listId: `${info.source}__${info.id}`,
-      name: info.name,
-    })
     return () => {
-      console.log('[RotTrace] 歌单详情覆盖层卸载', {
-        navId,
-        listId: `${info.source}__${info.id}`,
-        currentNavActiveId: commonState.navActiveId,
-      })
       releaseFullscreenDetail(navId)
     }
   }, [isDetailOverlay])

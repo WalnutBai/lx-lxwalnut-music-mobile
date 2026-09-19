@@ -64,11 +64,6 @@ export const windowSizeTools = {
       width: Math.round(width),
       height: Math.round(height),
     }
-    console.log('[RotTrace] windowSizeTools.setWindowSize', {
-      from: `${this.size.width}x${this.size.height}`,
-      to: `${next.width}x${next.height}`,
-      isHorizontalMode: next.width / next.height > HORIZONTAL_RATIO,
-    })
     // ⚠️ 方向翻转时，必须在这里（通知监听者触发换树渲染之前）先清掉「整屏覆盖」登记：
     // Home 外壳按方向二选一渲染，一翻就整树换树、旧树里的歌单详情覆盖层随之卸载；
     // 而新树在 render 阶段就会读走旧计数（那时旧树的卸载清理还没执行），

@@ -142,18 +142,6 @@ const List = forwardRef<ListType, ListProps>(
         return currentList
       },
       setStatus(val) {
-        // 状态迁移是「加载失败」最直接的路标：loading → error 就是用户看到红字那一刻。
-        // 不受日志开关门控，方便直接在 Metro / RN_DEBUG 里定位是哪个列表挂了。2026-09-19
-        console.log(
-          `[列表状态] listId=${listId ?? '(未命名)'} 实例=${instanceIdRef.current} ${status} → ${val}`
-        )
-        if (val === 'error') {
-          console.error(
-            `[列表状态 ✗] listId=${listId ?? '(未命名)'} 实例=${
-              instanceIdRef.current
-            } 进入 error（界面下脚会显示「加载失败😥，点击尝试重新加载」），上一步状态=${status}`
-          )
-        }
         setStatus(val)
       },
       scrollToInfo(info) {
@@ -273,7 +261,21 @@ const List = forwardRef<ListType, ListProps>(
         />
       )
     }
-    const getkey: FlatListType['keyExtractor'] = (item) => (item as any).playHistoryId ?? item.id
+    // 列表里已出现的 key 计数（O(n) 预计算，避免 keyExtractor 每次 O(n) 扫描）
+    const keyCounts = useMemo(() => {
+      const counts = new Map<string, number>()
+      for (const item of currentList) {
+        const key = (item as any).playHistoryId ?? item.id
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
+      return counts
+    }, [currentList])
+    const getkey: FlatListType['keyExtractor'] = (item, index) => {
+      const base = (item as any).playHistoryId ?? item.id
+      // 同一首歌在列表里存了两份（手动重复添加/同步导入）时 id 撞车，
+      // 用 index 兜底保证 key 唯一，避免 React "two children with the same key" 警告
+      return (keyCounts.get(base) ?? 0) > 1 ? `${base}_${index}` : base
+    }
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
       return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
     }

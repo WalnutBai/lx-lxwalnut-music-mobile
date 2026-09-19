@@ -195,8 +195,7 @@ export default memo(({ onNavigate }: { onNavigate?: () => void }) => {
   const theme = useTheme()
   const lastExitPressed = useRef(0)
   useEffect(() => {
-    console.log('[RotTrace] 横屏侧栏 Aside 已挂载')
-    return () => console.log('[RotTrace] 横屏侧栏 Aside 已卸载')
+    return () => {}
   }, [])
   // console.log('render drawer nav')
   const isCarMode = useSettingValue('common.isCarMode')

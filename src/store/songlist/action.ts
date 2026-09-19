@@ -35,8 +35,16 @@ export default {
     state.listDetailInfo.id = id
   },
   setListDetail(result: ListDetailInfo, id: string, page: number) {
-    state.listDetailInfo.list =
-      page == 1 ? [...result.list] : [...state.listDetailInfo.list, ...result.list]
+    const prev = state.listDetailInfo.list
+    const appended = page == 1 ? [...result.list] : [...prev, ...result.list]
+    // 同一首歌可能跨页重复出现（分页接口边界重叠），按 id 去重避免 FlatList key 冲突
+    const seen = new Set<string>()
+    state.listDetailInfo.list = appended.filter((song) => {
+      const key = (song as any).playHistoryId ?? song.id
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
     state.listDetailInfo.id = id
     state.listDetailInfo.source = result.source
     if (page == 1 || (result.total && result.list.length)) state.listDetailInfo.total = result.total

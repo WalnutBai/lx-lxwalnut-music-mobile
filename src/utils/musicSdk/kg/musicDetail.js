@@ -67,15 +67,11 @@ export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, si
       if (list.some(item => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
     }
     if (listIdsToUpdate.length) {
-      if (!silent) console.log('[KG详情] 回写本地列表:', listIdsToUpdate)
       void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })))
-    } else if (!silent) {
-      console.log('[KG详情] 本地列表未找到该歌曲，仅更新播放对象')
     }
 
     // 同步当前播放对象
     if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
-      if (!silent) console.log('[KG详情] 更新当前播放对象音质信息')
       playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta
     }
 
@@ -89,7 +85,6 @@ export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, si
     }
 
     const delay = 200
-    if (!silent) console.log(`[KG详情] 重试获取 ${currentMusicInfo.name} 音质详情 (第 ${retryNum} 次)`)
     await new Promise(resolve => setTimeout(resolve, delay))
 
     return fetchAndApplyKgDetailedQuality(currentMusicInfo, retryNum, silent)

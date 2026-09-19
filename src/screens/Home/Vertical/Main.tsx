@@ -343,9 +343,7 @@ const Main = () => {
   const [mylistDetailActive, setMylistDetailActive] = useState(false)
 
   useEffect(() => {
-    console.log('[RotTrace] 竖屏 Main(PagerView) 已挂载', { navActiveId: commonState.navActiveId })
-    return () =>
-      console.log('[RotTrace] 竖屏 Main(PagerView) 已卸载', { navActiveId: commonState.navActiveId })
+    return () => {}
   }, [])
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')

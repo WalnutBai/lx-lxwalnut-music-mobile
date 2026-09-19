@@ -78,8 +78,7 @@ export const getMusicUrl = async ({
   const preferredQuality = quality ?? getPreferredQuality(currentMusicInfo.source)
 
   if (!silent) {
-    console.log(`[online.ts] ${currentMusicInfo.source} | ${preferredQuality}`)
-    console.log('播放：currentMusicInfo:', currentMusicInfo)
+    console.log(`[歌曲原数据] ${JSON.stringify(currentMusicInfo)}`)
   }
 
   // 兼容旧格式（flat types/_types 挂根级而非 meta 下，如 getListDetail 返回的数据）
@@ -121,13 +120,11 @@ export const getMusicUrl = async ({
     }
 
     if (preferredQualityIndex < maxAvailableQualityIndex) {
-      if (!silent) console.log('用户想要的音质比当前已知的最好音质还要高，获取音质详情')
       const detailed = await fetchAndApplyDetailedQuality(currentMusicInfo, 0, silent)
       if (detailed && detailed.meta._full) {
         currentMusicInfo = detailed
       }
     } else {
-      if (!silent) console.log('用户想要的音质比当前已知的最好音质还要低，无需获取音质详情')
       void fetchAndApplyDetailedQuality(currentMusicInfo, 0, silent)
     }
   }
@@ -146,13 +143,11 @@ export const getMusicUrl = async ({
     }
 
     if (preferredQualityIndex < maxAvailableQualityIndex) {
-      if (!silent) console.log('[TX详情] 用户想要的音质比当前已知的最好音质还要高，获取音质详情')
       const detailed = await fetchAndApplyTxDetailedQuality(currentMusicInfo, 0, silent)
       if (detailed && detailed.meta._full) {
         currentMusicInfo = detailed
       }
     } else {
-      if (!silent) console.log('[TX详情] 用户想要的音质不高于当前已知的最好音质，后台补全音质详情')
       void fetchAndApplyTxDetailedQuality(currentMusicInfo, 0, silent)
     }
   }
@@ -171,13 +166,11 @@ export const getMusicUrl = async ({
     }
 
     if (preferredQualityIndex < maxAvailableQualityIndex) {
-      if (!silent) console.log('[KG详情] 用户想要的音质比当前已知的最好音质还要高，获取音质详情')
       const detailed = await fetchAndApplyKgDetailedQuality(currentMusicInfo, 0, silent)
       if (detailed && detailed.meta._full) {
         currentMusicInfo = detailed
       }
     } else {
-      if (!silent) console.log('[KG详情] 用户想要的音质不高于当前已知的最好音质，后台补全音质详情')
       void fetchAndApplyKgDetailedQuality(currentMusicInfo, 0, silent)
     }
   }
@@ -208,7 +201,7 @@ export const getMusicUrl = async ({
         cachedUrl = 'http://127.0.0.1:1/expired_url_simulated'
         if (!silent) console.log(`[URL缓存] 🔧 调试：已注入假URL，模拟过期`)
       }
-      if (!silent) console.log(`[URL缓存] 缓存命中，探活验证中 (音质: ${targetQuality})`)
+      if (!silent) console.log(`[URL缓存] 缓存命中, 探活验证中 (音质: ${targetQuality}) URL: ${cachedUrl}`)
       // 轻量探活：验证缓存 URL 是否仍然有效
       // 网络异常时保守保留缓存（catch → return cachedUrl），仅"明确失效"才清缓存当 miss
       try {
@@ -231,7 +224,7 @@ export const getMusicUrl = async ({
         }
         if (isValid) {
           if (!silent)
-            console.log(`[URL缓存] ✅ 探活通过${debugTag}，使用缓存 (音质: ${targetQuality})`)
+            console.log(`[URL缓存] ✅ 探活通过${debugTag}，使用缓存 (音质: ${targetQuality}) URL: ${cachedUrl}`)
           return cachedUrl
         }
         if (!silent)
@@ -242,7 +235,8 @@ export const getMusicUrl = async ({
         // 不 return，落空继续向下走正常请求逻辑 → 同 targetQuality / 同平台重新请求
       } catch (e) {
         // 探活本身网络出错（如断网），保守保留缓存，避免断网时丢掉可用缓存
-        if (!silent) console.log(`[URL缓存] ⚠️ 探活异常，保守保留缓存: ${(e as any)?.message || e}`)
+        if (!silent)
+          console.log(`[URL缓存] ⚠️ 探活异常，保守保留缓存: ${(e as any)?.message || e} URL: ${cachedUrl}`)
         return cachedUrl
       }
     } else {
@@ -254,7 +248,6 @@ export const getMusicUrl = async ({
 
   // 永远优先走自定义源（与 QQ/酷狗一致）。CK 直连兜底已整体禁用，自定义源失败即抛错。
   try {
-    if (!silent) console.log('Attempting to get music URL via custom API')
     const result = await handleGetOnlineMusicUrl({
       musicInfo: currentMusicInfo,
       quality: targetQuality,
@@ -285,27 +278,32 @@ export const getMusicUrl = async ({
         playerAction.setPlayQuality(effectiveQuality)
       }
     }
-    console.log(
-      `[online.ts] 插件返回: ${declaredQuality ?? '未声明'} | 请求: ${targetQuality} | ${result.url}`
-    )
-
     if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
       if (!isPreload) {
         playerAction.setActualSource(result.musicInfo.source)
       }
       if (!silent)
         console.log(
-          `[online.ts] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source}`
+          `[API获取] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source} | URL: ${result.url}`
         )
       if (result.qualityDeclared) saveUrl(result.musicInfo, result.quality, result.url)
-    } else if (result.qualityDeclared) {
-      saveUrl(currentMusicInfo, result.quality, result.url)
+    } else {
+      if (result.qualityDeclared) {
+        if (!silent)
+          console.log(`[URL缓存] 保存 (qualityDeclared, quality: ${result.quality}) URL: ${result.url}`)
+        saveUrl(currentMusicInfo, result.quality, result.url)
+      } else if (shouldSaveCache) {
+        if (!silent)
+          console.log(`[URL缓存] 保存 (qualityUndeclared, fallback quality: ${targetQuality}) URL: ${result.url}`)
+        saveUrl(currentMusicInfo, targetQuality, result.url)
+      } else {
+        if (!silent) console.log(`[URL缓存] 跳过保存 (缓存未开启) URL: ${result.url}`)
+      }
     }
-    if (!silent) console.log(`[API获取] ✅ 成功 (请求音质: ${targetQuality})`)
-    if (!silent) console.log(`[API来源] URL: ${result.url}`)
-    if (shouldSaveCache && !result.qualityDeclared) {
-      console.log(`[URL缓存] 跳过：音源未声明实际音质`)
-    }
+    if (!silent)
+      console.log(
+        `[API获取] ✅ 成功 | 声明: ${declaredQuality ?? '未声明'} | 请求: ${targetQuality} | 平台: ${currentMusicInfo.source} | URL: ${result.url}`
+      )
     return result.url
   } catch (apiError) {
     if (!silent) console.log(`[online.ts] 插件失败: ${(apiError as any)?.message || apiError}`)

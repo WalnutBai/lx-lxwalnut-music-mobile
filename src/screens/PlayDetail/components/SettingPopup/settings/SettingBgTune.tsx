@@ -71,7 +71,7 @@ import {
 } from '@/core/bgTune'
 // ⚠️ 这两个是渲染器本体的实现（不是在面板里再写一份）：
 // `buildTintStops` = 「封面主色」把字面色按封面色相重染的那个函数，
-// `formatGradientStops` = 渲染侧 `[GRADIENT-CHECK]` 的逐档格式，两边必须逐字一致才能对照。
+// `formatGradientStops` = 渲染侧的逐档格式，两边必须逐字一致才能对照。
 import { buildTintStops, formatGradientStops } from '@/screens/PlayDetail/components/GradientBackground'
 import styles from './style'
 

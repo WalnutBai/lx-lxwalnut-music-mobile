@@ -308,31 +308,8 @@ const Component = <M extends Menus>(
     else modalRef.current?.setVisible(false)
   }
 
-  const logSheetHeight = (measuredHeight: number) => {
-    const limited = calculatedSheetHeight > maxSheetHeight
-    console.log('[MusicActionSheet] 计算出来的高度:', calculatedSheetHeight)
-    console.log('[MusicActionSheet] 实际展开的高度:', measuredHeight)
-    console.log(
-      '[MusicActionSheet] 实际展开高度原因:',
-      limited
-        ? `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
-        : `功能项 ${menus.length} 个，内容计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容自然收缩`
-    )
-  }
-
   useImperativeHandle(ref, () => ({
     show(newPosition, nextMenuSize) {
-      if (presentation === 'sheet') {
-        const limited = calculatedSheetHeight > maxSheetHeight
-        console.log('[MusicActionSheet] 计算出来的高度:', calculatedSheetHeight)
-        console.log('[MusicActionSheet] 实际展开的高度:', calculatedSheetHeight)
-        console.log(
-          '[MusicActionSheet] 实际展开高度原因:',
-          limited
-            ? `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 超过屏幕上限 ${maxSheetHeight}px，实际高度取上限，列表内部滚动`
-            : `功能项 ${menus.length} 个，计算高度 ${calculatedSheetHeight}px 未超过屏幕上限 ${maxSheetHeight}px，实际高度按内容高度展开`
-        )
-      }
       setPosition(newPosition)
       if (nextMenuSize) setMenuSize(nextMenuSize)
       requestAnimationFrame(() => {
@@ -348,7 +325,6 @@ const Component = <M extends Menus>(
       <AnimatedSlideUpPanel
         ref={sheetRef}
         onHide={onHide}
-        onHeightChange={logSheetHeight}
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
       >
         <MusicActionSheet

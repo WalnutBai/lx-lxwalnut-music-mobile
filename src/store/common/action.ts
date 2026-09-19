@@ -24,13 +24,6 @@ export default {
   },
   setNavActiveId(id: InitState['navActiveId']) {
     const previousId = state.navActiveId
-    console.log('[OrientationTrace] navActiveId 最终赋值', {
-      previousId,
-      nextId: id,
-      changed: previousId !== id,
-      callerStack: new Error().stack,
-      reason: 'store/common/action.ts setter received navigation state',
-    })
     state.navActiveId = id
     if (id != 'nav_setting' && id != 'nav_play_history') state.lastNavActiveId = id
     global.state_event.navActiveIdUpdated(id)
@@ -61,17 +54,11 @@ export default {
     const counts = { ...state.fullscreenDetailCounts }
     counts[navId] = (counts[navId] ?? 0) + 1
     state.fullscreenDetailCounts = counts
-    console.log('[RotTrace] requestFullscreenDetail', { navId, counts: { ...counts } })
     global.state_event.fullscreenDetailUpdated(counts)
   },
   /** 释放一次「子页面整屏覆盖」请求，计数归零后首页顶栏恢复 */
   releaseFullscreenDetail(navId: string) {
     const current = state.fullscreenDetailCounts[navId] ?? 0
-    console.log('[RotTrace] releaseFullscreenDetail 进入', {
-      navId,
-      current,
-      counts: { ...state.fullscreenDetailCounts },
-    })
     if (current <= 0) return
     const counts = { ...state.fullscreenDetailCounts }
     const next = current - 1
@@ -90,7 +77,6 @@ export default {
   resetFullscreenDetail() {
     if (!Object.keys(state.fullscreenDetailCounts).length) return
     state.fullscreenDetailCounts = {}
-    console.log('[RotTrace] resetFullscreenDetail', { reason: '窗口方向翻转，旧树的覆盖层登记作废' })
     global.state_event.fullscreenDetailUpdated(state.fullscreenDetailCounts)
   },
 }

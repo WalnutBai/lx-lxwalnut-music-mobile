@@ -26,7 +26,6 @@ import {
 } from '@/core/bgTune'
 import { NOISE_TEXTURE_URI } from '@/utils/noiseTexture'
 import { useBgTunePreview } from '@/core/bgTuneDebug'
-import { usePlayMusicInfo } from '@/store/player/hook'
 
 interface LayerItem {
   id: number
@@ -65,27 +64,7 @@ const makeGradientId = (instanceId: string, source: string) => {
   return `pd-gradient-${safeInstanceId}-${(hash >>> 0).toString(36)}`
 }
 
-/* ============================================================================
- * [GRADIENT-CHECK] —— 「换歌之后主渐变到底有没有跟着变」的**单一**对照日志
- *
- * 背景组件在页面里同时存在多份实例（`play-detail-main` / `setting-popup` / 歌单、抽屉等），
- * 每份都各算一遍 stops。原先每份实例各打一整坨对象（`[BG-MAIN-GRADIENT]`），
- * 而用户真正要的四件事 —— ① 当前歌曲实际主渐变每一档的颜色 ② 播放设置里主渐变配的每一档
- * ③ 两者是否一致 ④ 不一致的原因 —— 全被埋在几十个字段里，看不出重点。
- *
- * 这里改成「实例上报 → 模块级合并 → 一次打印」：
- *   - 每份实例只把**主渐变的逐档结果**塞进注册表，自己不打日志；
- *   - 160ms 内的多次上报合并成一条 `[GRADIENT-CHECK]`；
- *   - 打印顺序固定 `play-detail-main` → `setting-popup` → 其它实例。
- *
- * 之所以要合并：封面取色是异步的，同一首歌会经历「首帧回落色板 → 取色完成」两次上报，
- * 分开打印很容易被误读成「同一首歌出现了两套颜色」。
- *
- * ⚠️ 没有 `play-detail-main` 时**不打印** —— 首页抽屉、歌单页自带的背景实例也算这个组件，
- * 不拦一道的话用户在别的页面操作也会被这行日志刷屏。
- * ========================================================================== */
-
-/** 逐档诊断项（`[GRADIENT-CHECK]` 与本文件导出的 `formatGradientStops` 共用） */
+/** 逐档诊断项（渲染侧与设置侧共用） */
 export interface GradientCheckStop {
   /** 该档在 0~1 里的位置（渐变 stop 是「档位」不是「区域」） */
   pos: number
@@ -99,47 +78,13 @@ export interface GradientCheckStop {
   resolved?: string | null
 }
 
-interface GradientCheckEntry {
-  instanceId: string
-  songName: string
-  singerName: string
-  pic: string
-  coverColor: string | null
-  maskStyle: string
-  tuneEnabled: boolean
-  /**
-   * 该实例实际走的渲染路径。
-   * ⚠️ 只有 `trueGaussianGradient` 才用 `stops` 那套纵向主渐变；`gradient` 档画的是径向 wash，
-   * 不标出来的话会把「不是这条路」误读成「这条路的颜色不对」。
-   */
-  path: string
-  /** 这份实例的遮罩画布尺寸，用来区分「哪个实例是屏幕上那一层」 */
-  rect: string
-  /** 实际传给 SVG 的主渐变逐档 */
-  stops: GradientCheckStop[]
-  /** 主渐变是否有任一一档 alpha > 0（= 肉眼可见） */
-  visible: boolean
-  /** 封面主色是否真的进了渲染（取色没回来时是 false） */
-  dynamicApplied: boolean
-  /** 设置里 `playDetail.bgTune.gradient` 的逐档（含解析结果） */
-  configured: GradientCheckStop[]
-  /** 本实例自己的失败原因 */
-  reasons: string[]
-}
-
-/** 上报合并窗口（ms）—— 取色是异步的，窗口太短会把同一首歌打成两条 */
-const GRADIENT_CHECK_DEBOUNCE = 160
-
-const gradientCheckRegistry = new Map<string, GradientCheckEntry>()
-let gradientCheckTimer: ReturnType<typeof setTimeout> | null = null
-
 /**
  * 逐档打印成 `2档(0.22~0.45) #C9C2D1@0.5`。
  *
  * 用「第 N 档 + 区间」表达而不是百分比：渐变 stop 是档位，相邻档位之间由系统插值，
  * 用户要核对的是「哪一档是什么颜色、透明度多少」，不是「某一点是什么颜色」。
  */
-export const formatGradientStops = (stops: GradientCheckStop[]): string => {
+export const formatGradientStops = (stops: readonly GradientCheckStop[]): string => {
   if (!stops.length) return '[]'
   return stops
     .map((stop, index) => {
@@ -149,99 +94,6 @@ export const formatGradientStops = (stops: GradientCheckStop[]): string => {
       return `${index + 1}档(${from}~${to}) ${color}@${stop.alpha}`
     })
     .join(' | ')
-}
-
-/**
- * 逐档比对「实际渲染」与「配置档」：位置、透明度必须全等；
- * 颜色按**配置侧的解析结果**比 —— 配置里写 `raw` 不算不一致，写成字面色却没生效才算。
- */
-const sameGradientStops = (actual: GradientCheckStop[], configured: GradientCheckStop[]): boolean =>
-  actual.length === configured.length &&
-  actual.every((stop, index) => {
-    const target = configured[index]
-    return stop.pos === target.pos && stop.alpha === target.alpha && stop.color === (target.resolved ?? target.color)
-  })
-
-const flushGradientCheck = () => {
-  gradientCheckTimer = null
-  const entries = Array.from(gradientCheckRegistry.values())
-  const main = entries.find((entry) => entry.instanceId === 'play-detail-main')
-  // 目标页是播放详情主背景：没有主实例（首页抽屉 / 歌单页自带的背景实例）时直接不打印
-  if (!main) return
-  /*
-    剔除「还留着上一首歌」的残留条目。
-
-    这些实例（歌单抽屉、操作面板、首页侧边栏）在别的页面也注册过；某一份没跟着换歌
-    重新上报时，它的 stops 属于上一首歌，混进来会让人以为「同一首歌出现了两套颜色」。
-    songName 全部来自同一个 `usePlayMusicInfo`，正常情况必然一致，所以这条过滤不会误杀。
-  */
-  const current = entries.filter((entry) => entry.songName === main.songName)
-  const popup = current.find((entry) => entry.instanceId === 'setting-popup')
-  const others = current.filter((entry) => entry !== main && entry !== popup)
-  // 配置档优先取主实例的；主实例没拿到（例如该入口没传 tune）就退到任意一份有的
-  const configuredSource = main.configured.length
-    ? main
-    : (current.find((entry) => entry.configured.length) ?? null)
-  const hasConfigured = configuredSource != null && configuredSource.configured.length > 0
-
-  const reasons: string[] = []
-  const pics = new Set(current.map((entry) => entry.pic))
-  if (pics.size > 1) {
-    reasons.push(`实例的封面不是同一张（${current.map((entry) => `${entry.instanceId}:${entry.pic}`).join('  vs  ')}）→ 你眼前看到的可能是另一份实例`)
-  }
-  const covers = new Set(current.map((entry) => entry.coverColor ?? 'null'))
-  if (covers.size > 1) {
-    reasons.push(`实例的封面主色不同（${current.map((entry) => `${entry.instanceId}:${entry.coverColor ?? 'null'}`).join('  vs  ')}）`)
-  }
-  if (!popup) reasons.push('setting-popup 未渲染（设置弹窗当前没打开，或 useGradient 条件不满足）')
-
-  const match = hasConfigured ? sameGradientStops(main.stops, configuredSource!.configured) : false
-  if (!hasConfigured) {
-    reasons.push('没有拿到 playDetail.bgTune 的配置档（参数调试未开启或该入口没传 tune）→ 无法与设置逐档对照')
-  } else if (!match) {
-    reasons.push('play-detail-main 的最终 stops 与设置里的主渐变配置档逐档对不上 → 直接看上面两行的差异')
-  }
-  main.reasons.forEach((reason) => {
-    reasons.push(`play-detail-main：${reason}`)
-  })
-  if (popup) {
-    popup.reasons.forEach((reason) => {
-      reasons.push(`setting-popup：${reason}`)
-    })
-    reasons.push(
-      sameGradientStops(main.stops, popup.stops)
-        ? 'play-detail-main 与 setting-popup 的最终 stops 完全一致'
-        : 'play-detail-main 与 setting-popup 的最终 stops 不一致 → 两份实例的 pic / coverColor / tune 传参不同（看上面两行）'
-    )
-  }
-  if (!main.visible) {
-    reasons.push('主渐变所有档位 alpha 都是 0 → 颜色就算变了屏幕也不会变（不可见 ≠ 没更新）')
-  }
-
-  const describe = (entry: GradientCheckEntry) =>
-    `${formatGradientStops(entry.stops)} cover=${entry.coverColor ?? 'none'} path=${entry.path} tune=${entry.tuneEnabled ? 'on' : 'off'} mainAlpha=${entry.visible ? 'visible' : 'all-zero'} dynamic=${entry.dynamicApplied ? 'applied' : 'not-applied'} rect=${entry.rect}`
-  const lines = [
-    `[GRADIENT-CHECK] song=${main.songName} singer=${main.singerName} maskStyle=${main.maskStyle}`,
-    `  configuredSetting=${hasConfigured ? formatGradientStops(configuredSource!.configured) : '（未拿到 playDetail.bgTune）'}`,
-    `  play-detail-main=${describe(main)} pic=${main.pic}`,
-    `  setting-popup=${popup ? `${describe(popup)} pic=${popup.pic}` : 'not-rendered'}`,
-  ]
-  others.forEach((entry) => {
-    lines.push(`  ${entry.instanceId}=${describe(entry)}`)
-  })
-  lines.push(`  match=${match ? 'true' : 'false'}`)
-  lines.push(`  reason=${reasons.length ? reasons.join('；') : '主实例与设置配置档逐档一致，无异常'}`)
-  console.log(lines.join('\n'))
-}
-
-const reportGradientCheck = (entry: GradientCheckEntry) => {
-  gradientCheckRegistry.set(entry.instanceId, entry)
-  if (gradientCheckTimer) clearTimeout(gradientCheckTimer)
-  gradientCheckTimer = setTimeout(flushGradientCheck, GRADIENT_CHECK_DEBOUNCE)
-}
-
-const clearGradientCheck = (instanceId: string) => {
-  gradientCheckRegistry.delete(instanceId)
 }
 
 /**
@@ -596,16 +448,8 @@ const Layer = memo(
     )
 
     const handleLoad = useCallback(() => {
-      console.log('[BLUR-TRACE] image-loaded', {
-        layerId: item.id,
-        mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
-        blurRadius: blur,
-        api: Platform.Version,
-        instant,
-      })
       if (instant) {
         // 图层一直是可见状态，这里只需回收旧图层，不播淡入
-        console.log('[BLUR-TRACE] layer-shown', { layerId: item.id })
         onShown(item.id)
         return
       }
@@ -615,29 +459,16 @@ const Layer = memo(
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished) {
-          console.log('[BLUR-TRACE] layer-shown', { layerId: item.id })
           onShown(item.id)
         }
       })
     }, [blur, instant, item.id, onShown, opacity, trueGaussian])
 
     const handleError = useCallback(() => {
-      console.log('[BLUR-TRACE] image-error', { layerId: item.id })
       onFailed(item.id)
     }, [item.id, onFailed])
 
-    // 记录图层容器的实际尺寸（模糊图和蒙版共用这个容器）。
-    // 它必须等于 rectHeight（蒙版高度）：一旦容器比蒙版高，模糊图的底边就会
-    // 露在蒙版之外，表现为「封面底边成了一条直线」。日志用于直接核对两者。
-    const handleLayerLayout = useCallback((event: { nativeEvent: { layout: { width: number, height: number } } }) => {
-      console.log('[BLUR-TRACE] layer-size', {
-        layerId: item.id,
-        width: Math.round(event.nativeEvent.layout.width),
-        height: Math.round(event.nativeEvent.layout.height),
-        rectWidth,
-        rectHeight,
-      })
-    }, [item.id, rectHeight, rectWidth])
+    const handleLayerLayout = useCallback(() => {}, [])
 
     return (
       <Animated.View
@@ -659,13 +490,7 @@ const Layer = memo(
             值越小，底下的 ① 底色越透出来、模糊封面越退成一层纹理。
           */
           style={textureAlpha >= 1 ? styles.absolute : [styles.absolute, { opacity: textureAlpha }]}
-          onBlurStateChange={(event) => {
-            console.log('[BLUR-TRACE] native-state', {
-              layerId: item.id,
-              mode: trueGaussian ? 'trueGaussianGradient' : 'gradient',
-              ...event.nativeEvent,
-            })
-          }}
+          onBlurStateChange={() => {}}
         >
           <ImageBackground
             source={{ uri: item.pic, headers: defaultHeaders }}
@@ -810,9 +635,6 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
 }) => {
   const theme = useTheme()
   const { width: winWidth, height: winHeight } = useWindowSize()
-  const playMusicInfo = usePlayMusicInfo()
-  const songName = playMusicInfo.musicInfo?.name || '(未知歌曲)'
-  const singerName = playMusicInfo.musicInfo?.singer || ''
   const [layers, setLayers] = useState<LayerItem[]>(() => [{ id: 0, pic }])
   const idRef = useRef(0)
   /*
@@ -851,11 +673,6 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
       const retainedLayers = nextLayers.length <= MAX_BACKGROUND_LAYERS
         ? nextLayers
         : [nextLayers[0], ...nextLayers.slice(-(MAX_BACKGROUND_LAYERS - 1))]
-      console.log('[BLUR-TRACE] layer-queued', {
-        layerId: retainedLayers[retainedLayers.length - 1].id,
-        layerCount: retainedLayers.length,
-        maxLayers: MAX_BACKGROUND_LAYERS,
-      })
       return retainedLayers
     })
   }, [])
@@ -1078,104 +895,6 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     const key = stopBaseColor(stop).trim().toLowerCase()
     return key === 'raw' || key === 'auto' || key === 'shield'
   })
-  useEffect(() => {
-    const hasVisibleMainAlpha = gaussianStops.some(([, alpha]) => alpha > 0)
-    const tintStopsApplied = tuneEnabled ? !!tuneTintStops : !!tintStops
-    const coverColorRequested = tintMaskEnabled || referenceMaskEnabled || (tuneEnabled && tuneMainHasDynamicToken)
-    const coverColorApplied = tintMaskEnabled
-      ? tintStopsApplied
-      : referenceMaskEnabled
-        ? !!referenceMask
-        : tuneEnabled && tuneMainHasDynamicToken
-          ? !!coverColor && !!tuneResolved
-          : false
-    // opaque 分支会在下面提前 return，不会渲染 Layer 内的主渐变 SVG。
-    const mainGradientRequested = trueGaussian && !opaque
-    const mainGradientRendered =
-      mainGradientRequested &&
-      gaussianStops.length > 0 &&
-      gaussianOffsets.length === gaussianStops.length
-    const mainGradientVisible = mainGradientRendered && hasVisibleMainAlpha
-    const failureReasons: string[] = []
-
-    if (!pic) failureReasons.push('没有封面 URL')
-    if (!trueGaussian) failureReasons.push('当前不是 trueGaussian 渲染路径')
-    if (opaque) failureReasons.push('当前是 opaque 不透明渐变场景，未渲染照片主渐变')
-    // 接管之后走的是 `tuneEndCollapse` 那条收敛路径，封面派生色依然会参与前几档，
-    // 所以不能再把 endColor 记成「封面主色被禁用」
-    if (endColor && !tuneEnabled) failureReasons.push('当前是 endColor 半屏渐变场景，封面主色被禁用')
-    if (!coverColorRequested) failureReasons.push('未开启封面主色，且参数主渐变没有使用 raw、auto 或 shield 动态色 token')
-    if (coverColorRequested && !coverColor) failureReasons.push('封面主色尚未取到或取色失败，当前回落到配置颜色')
-    if (coverColorRequested && !coverColorApplied) failureReasons.push('封面主色已请求，但动态主渐变 stops 尚未应用')
-    if (mainGradientRequested && gaussianStops.length === 0) failureReasons.push('主渐变没有可渲染的 stops')
-    if (mainGradientRequested && !hasVisibleMainAlpha) failureReasons.push('主渐变所有档位 alpha 都是 0，动态颜色已应用但当前完全透明')
-
-    /*
-      上报给模块级的 [GRADIENT-CHECK] 合并器，由它在合并窗口结束后一次性打印
-      「实际 / 配置 / 是否一致 / 不一致原因」。本实例自己不打日志 ——
-      同一个页面同时存在多份实例，各打各的会互相淹没。
-    */
-    reportGradientCheck({
-      instanceId,
-      songName,
-      singerName,
-      pic: pic ?? '',
-      coverColor: coverColor ?? null,
-      maskStyle: maskStyle ?? 'original',
-      tuneEnabled,
-      path: opaque ? 'opaque' : trueGaussian ? 'trueGaussianGradient' : 'gradient',
-      rect: `${rectWidth}x${rectHeight}`,
-      stops: gaussianStops.map(([color, alpha], index) => ({
-        pos: gaussianOffsets[index] ?? 0,
-        color,
-        alpha,
-      })),
-      visible: mainGradientVisible,
-      dynamicApplied: coverColorApplied,
-      configured: (tune?.gradient ?? []).map((stop, index) => ({
-        pos: stop.pos,
-        color: stop.color,
-        alpha: stop.alpha,
-        resolved: tuneResolved?.main[index]?.[0] ?? null,
-      })),
-      reasons: failureReasons,
-    })
-  }, [
-    coverColor,
-    endColor,
-    gaussianOffsets,
-    instanceId,
-    opaque,
-    pic,
-    rectHeight,
-    rectWidth,
-    gaussianStops,
-    maskStyle,
-    singerName,
-    songName,
-    tintMaskEnabled,
-    tintStops,
-    trueGaussian,
-    tune,
-    tuneEnabled,
-    tuneMainHasDynamicToken,
-    tuneResolved,
-    tuneTintStops,
-    referenceMaskEnabled,
-  ])
-
-  /*
-    卸载时把自己从 [GRADIENT-CHECK] 注册表里摘掉。
-
-    单独一个 effect 而不是写在上面的诊断 effect 里：那个 effect 每次依赖变化都会
-    cleanup + 重跑，放在里面会让实例在「注销 → 重新注册」之间短暂消失，
-    合并窗口正好落在这个间隙时就会把已挂载的实例打成 not-rendered。
-    依赖只有 instanceId —— 它在本组件生命周期里不会变，所以这个 effect 只在真正卸载时清理。
-  */
-  useEffect(() => () => {
-    clearGradientCheck(instanceId)
-  }, [instanceId])
-
   /*
     ③④ 染色 / 环境色（参数调试档），或原始档的柔化叠加层。
 
@@ -1227,39 +946,6 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   const baseLayerAlpha = tuneEnabled && tune ? tune.baseAlpha : 1
   // ⑦ 噪点层：只在参数调试档、且不透明度 > 0 时渲染
   const noiseAlpha = tuneEnabled && tune ? tune.noiseAlpha : 0
-  console.log('[BLUR-TRACE] background-mode', {
-    instanceId,
-    mode: opaque ? 'opaqueGradient' : trueGaussian ? 'trueGaussianGradient' : 'gradient',
-    api: Platform.Version,
-    blurRadius: effectiveBlur,
-    layerCount: renderedLayers.length,
-    maxLayers: trueGaussian ? TRUE_GAUSSIAN_LAYERS : MAX_BACKGROUND_LAYERS,
-    softOverlayAlpha: softOverlayColor ? GAUSSIAN_SOFT_OVERLAY_ALPHA : null,
-    // 蒙版预设：maskStyle 是设置值，tintApplied=false 表示「要着色但封面色还没取到/取失败」
-    maskStyle,
-    tintApplied: !!tintStops,
-    // 参考蒙版：referenceApplied=false 同样表示「要切结构但封面色还没取到/取失败」（此时回落原始单层）
-    referenceApplied: !!referenceMask,
-    referenceMainStops: referenceMask ? referenceMask.main.map(([c, a]) => `${c}@${a}`) : null,
-    // 参数调试：tuneEnabled=true 时上面的 maskStyle/tintApplied/referenceApplied 全部被忽略
-    tuneEnabled,
-    tuneResolvedReady: !!tuneResolved,
-    tuneDownsample: effectiveDownsample,
-    tuneImageScale: effectiveImageScale,
-    tuneImageOffsetY: effectiveImageOffsetY,
-    tuneNoiseAlpha: noiseAlpha,
-    tuneTextureAlpha: tuneEnabled && tune ? tune.textureAlpha : null,
-    tuneBase: tuneEnabled && tuneResolved ? `${tuneResolved.base}@${baseLayerAlpha}` : null,
-    tuneOverlays: overlays.map((o) => `${o.key}:${o.color}@${o.alpha}`),
-    tuneMain: tuneResolved ? tuneResolved.main.map(([c, a], i) => `${c}@${a}@${tuneResolved.mainOffsets[i]}`) : null,
-    strongBlur: strongBlurEnabled,
-    coverColor: coverColor ?? null,
-    endColor: endColor ?? null,
-    rectWidth,
-    rectHeight,
-    containerSize,
-    winSize: `${winWidth}x${winHeight}`,
-  })
 
   /*
     不透明模式（歌手详情页）：

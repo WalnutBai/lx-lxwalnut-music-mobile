@@ -33,25 +33,27 @@ const initial = async ({
   await updateOptions()
   await setVolume(volume)
   await setPlaybackRate(playRate)
-  // 播放器音频会话已建立，重应用已保存的均衡器/音效配置。
-  // 用 safeApply 包裹：即便音频效果模块因极端情况（如模块未就绪）不可用，
-  // 也绝不允许其抛出异常中断播放器初始化，避免「Init Failed」。
-  safeApply(applySavedEq)
-  safeApply(applySavedAudioFx)
-  // 播放开始/恢复时自动挂接并套用已保存的均衡器/音效配置（需绑定有效音频会话）
+  // 不在初始化阶段套用均衡器/音效配置：此时尚未播放、音频会话 id 为 0，
+  // applySaved* 内部会因 sid<=0 直接早退，调用等同空操作，且旧设备在模块未就绪时会崩。
+  // 已保存配置的恢复统一放在「播放开始/恢复」时由下方 onStateChange 处理。
+  // 播放开始/恢复时自动挂接并套用已保存的均衡器/音效配置（需绑定有效音频会话；
+  // 内部已做 enabled 判断，用户未启用时直接早退，不会触发任何音效）
   onStateChange((state) => {
     if (state === 'Playing' || state === 'Paused') {
-      safeApply(applySavedEq)
-      safeApply(applySavedAudioFx)
+      safeApply(() => applySavedEq())
+      safeApply(() => applySavedAudioFx())
     }
   })
 }
 
 /**
  * 安全套用音频效果（均衡器/音效）。
- * 防御性包裹：音频效果模块偶发因模块加载顺序（release 构建 inlineRequires 下的循环依赖）
- * 解析为 undefined，直接调用会抛「Cannot read property 'X' of undefined」并中断初始化。
- * 这里吞掉此类异常，保证播放器核心功能不受音频效果模块影响。
+ * ⚠️ 必须传 thunk（延迟调用），不可直接传 `safeApply(applySavedAudioFx)`：
+ * Metro 用 transform-modules-commonjs 编译后，具名导入会被改写成 `_audioFx.applySavedAudioFx`，
+ * 属性访问发生在「把参数传给 safeApply 之前」。一旦 `_audioFx` 因 release 包 inlineRequires 的
+ * 循环依赖解析为 undefined，参数求值那一行就抛「Cannot read property 'applySavedAudioFx' of undefined」，
+ * 且位于 safeApply 之外，typeof 检查根本来不及执行 → 播放器初始化被中断（表现为部分设备「有动效没声音」/崩）。
+ * 改成 `safeApply(() => applySavedAudioFx())` 后，属性访问落到本函数内部的 try/catch 里，可被吞掉。
  */
 const safeApply = (fn: (() => void) | undefined) => {
   if (typeof fn !== 'function') {

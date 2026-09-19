@@ -28,6 +28,7 @@ import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import useBottomInset from '@/hooks/useBottomInset'
 
 interface MyListItemProps {
   item: LX.List.MyListInfo
@@ -276,6 +277,9 @@ const MenuItem = ({
 export default memo(() => {
   const theme = useTheme()
   const windowSize = useWindowSize()
+  // 抽屉容器是 top:0/bottom:0 全屏高，底部工具栏会直接贴到屏幕物理底边，
+  // 三键导航时被系统导航栏压住导致按钮点不到，这里让出系统栏高度（手势导航/三键导航自适应，不写死数值）
+  const bottomInset = useBottomInset()
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
@@ -427,7 +431,7 @@ export default memo(() => {
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { paddingBottom: bottomInset + 5 }]}>
         {showExitBtn ? (
           <>
             <TouchableOpacity style={styles.footerBtn} onPress={() => handlePress('nav_exit')}>

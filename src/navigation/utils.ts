@@ -16,9 +16,27 @@ export const getStatusBarStyle = (isDark: boolean) => (isDark ? 'light' : 'dark'
 
 export const dismissOverlay = async (compId: string) => Navigation.dismissOverlay(compId)
 
-export const pop = async (compId: string) => Navigation.pop(compId)
-export const popToRoot = async (compId: string) => Navigation.popToRoot(compId)
-export const popTo = async (compId: string) => Navigation.popTo(compId)
+export const pop = async (compId: string) => {
+  try {
+    await Navigation.pop(compId)
+  } catch {
+    // 组件已不在栈中（已被 dismiss 或不是栈顶），静默忽略
+  }
+}
+export const popToRoot = async (compId: string) => {
+  try {
+    await Navigation.popToRoot(compId)
+  } catch {
+    // 同上
+  }
+}
+export const popTo = async (compId: string) => {
+  try {
+    await Navigation.popTo(compId)
+  } catch {
+    // 同上
+  }
+}
 
 export const showPactModal = () => {
   const theme = themeState.theme

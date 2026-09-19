@@ -68,24 +68,11 @@ export const httpFetch = (url, options = { method: 'get' }) => {
   const method = String(options.method || 'get').toUpperCase()
   const startedAt = Date.now()
   const prefix = `[HTTP ${method} ${url}]`
-  // 请求发起：完整 URL + 完整请求体（不截断），用于确认「到底请求了哪个接口、带了什么参数」
-  console.log(
-    `${prefix} → 发起`,
-    options.body ? `body=${bodyForLog(options.body)}` : '',
-    options.params ? `params=${JSON.stringify(options.params)}` : ''
-  )
   const requestObj = fetchData(url, options)
   return {
     promise: requestObj.request.then(
       (resp) => {
         const costMs = Date.now() - startedAt
-        console.log(
-          `${prefix} ← ${resp.statusCode} ${resp.statusMessage} ${costMs}ms 响应体长度=${
-            typeof resp.body === 'string' ? resp.body.length : 'obj'
-          }`
-        )
-        // ⚠️ 序列化只在出错时做（惰性）：成功路径上每次请求都 JSON.stringify 整个响应体
-        //    纯属浪费（搜索结果动辄几十条）。字符串响应原样打，别再加一层引号。
         if (resp.statusCode !== 200) {
           console.error(
             `${prefix} ✗ HTTP 状态码非 200：status=${resp.statusCode} statusText=${
@@ -334,6 +321,10 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
               resp.body = buffer
               return resp
             })
+          }
+          // 跳过二进制响应（如 favicon.ico）：包含 null 字节的字符串不可能是合法 JSON
+          if (typeof resp.body === 'string' && resp.body.includes('\0')) {
+            return resp
           }
           try {
             const parsedBody = JSON.parse(resp.body)

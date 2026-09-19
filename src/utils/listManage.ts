@@ -221,7 +221,14 @@ export const listMusicOverwrite = async (
   listId: string,
   musicInfos: LX.Music.MusicInfo[]
 ): Promise<string[]> => {
-  setMusicList(listId, musicInfos)
+  // 覆盖写入前按 id 去重：同步/导入数据可能含重复条目，直接写入会导致列表 FlatList key 冲突
+  const seen = new Set<string>()
+  const deduped = musicInfos.filter((item) => {
+    if (!item.id || seen.has(item.id)) return false
+    seen.add(item.id)
+    return true
+  })
+  setMusicList(listId, deduped)
   return [listId]
 }
 

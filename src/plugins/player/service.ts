@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-track-player'
 import playerState from '@/store/player/state'
 // import { store } from '@/store'
@@ -13,6 +14,7 @@ import settingState from '@/store/setting/state'
 import { onWidgetPlayPause, onWidgetPrev, onWidgetNext } from '@/utils/nativeModules/musicWidget'
 import { playerLog } from '@/utils/playerLog'
 import { getAllKeys, removeDataMultiple } from '@/plugins/storage'
+import { log } from '@/utils/log'
 
 let isInitialized = false
 
@@ -64,10 +66,24 @@ const registerPlaybackService = async () => {
     }
   })
 
-  // Stop is triggered by notification swipe-to-dismiss
+  // RemoteStop 由「用户划掉通知」或「系统/ROM 清理媒体通知」触发，两者信号完全一致。
+  // ⚠️ 原生 deleteIntent 绑定的是 ACTION_STOP 媒体按键（MetadataManager.java），
+  // 无法区分来源；此前直接 exitApp 会在用户毫无操作时把整个应用关掉（表现为「闪退」）。
+  // 现改为：只暂停播放，应用保留在后台，绝不退出。
   TrackPlayer.addEventListener(TPEvent.RemoteStop, () => {
-    // console.log('remote-stop -> exit app')
-    void handleExitApp('Notification Dismissed')
+    void (async () => {
+      const position = await TrackPlayer.getPosition().catch(() => -1)
+      const playState = await TrackPlayer.getState().catch(() => -1)
+      console.log(
+        `[RemoteStop] 通知被清除（用户划掉或系统清理）→ 仅暂停播放，不退出应用 | appState=${AppState.currentState} playState=${playState} pos=${position}`,
+      )
+      log.warn('[RemoteStop] 通知被清除，仅暂停播放，不退出应用', {
+        appState: AppState.currentState,
+        playState,
+        position,
+      })
+    })()
+    void pause()
   })
 
   // Widget button handlers

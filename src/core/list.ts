@@ -21,17 +21,13 @@ export const playOnlineList = async (
 ) => {
   const targetMusic = list[index]
   if (targetMusic) {
-    console.log('[playOnlineList] === 播放歌曲信息诊断 ===', {
+    console.log('[播放歌曲]', {
       listId,
       index,
       musicId: targetMusic.id,
       musicName: targetMusic.name,
       musicSource: targetMusic.source,
-      musicSongmid: targetMusic.songmid,
-      metaSongmid: targetMusic.meta?.songmid,
       metaSongId: targetMusic.meta?.songId,
-      metaId: targetMusic.meta?.id,
-      metaKeys: targetMusic.meta ? Object.keys(targetMusic.meta) : [],
     })
   }
 

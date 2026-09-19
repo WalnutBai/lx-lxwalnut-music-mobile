@@ -41,7 +41,7 @@ const buildProbeSuccess = (
   const getLength = getResp.totalBytes
   if (getLength <= 0) return null
   const getHeaders = getResp.headers as unknown as Headers
-  const urlExt = extractFileExtension(getHeaders, url, logger)
+  const { ext: urlExt } = extractFileExtension(getHeaders, url)
   if (!urlExt && isNonAudioContentType(getHeaders, url)) {
     logger(
       `❌ GET响应为非音频Content-Type，URL无效 (ct=${getResp.headers.get('content-type')} url=${url})`
@@ -52,7 +52,7 @@ const buildProbeSuccess = (
   const actualSizeMB = getLength / (1024 * 1024)
   return {
     valid: true,
-    ...detectQualityBySize(actualSizeMB, qualitySizes, logger),
+    ...detectQualityBySize(actualSizeMB, qualitySizes),
     actualSize: actualSizeMB,
     format: urlExt,
     httpStatus: getResp.status,
@@ -151,11 +151,8 @@ export interface ValidateOptions {
  */
 export const extractFileExtension = (
   headers: Headers,
-  url: string,
-  logger: LogFn = noopLog
-): string => {
-  let urlExt = ''
-
+  url: string
+): { ext: string; source: string } => {
   // 1. Content-Disposition（最准确）
   const contentDisposition = headers.get('content-disposition')
   if (contentDisposition) {
@@ -163,15 +160,12 @@ export const extractFileExtension = (
     if (filenameMatch) {
       const realFileName = decodeURIComponent(filenameMatch[1].replace(/"/g, ''))
       const realFileExt = realFileName.split('.').pop()?.toLowerCase() || ''
-      if (realFileExt) {
-        urlExt = realFileExt
-        logger(`扩展名来源: Content-Disposition -> ${urlExt}`)
-      }
+      if (realFileExt) return { ext: realFileExt, source: 'Content-Disposition' }
     }
   }
 
   // 2. URL 路径
-  if (!urlExt && url) {
+  if (url) {
     const urlWithoutQuery = url.split('?')[0]
     const urlParts = urlWithoutQuery.split('.')
     const urlExtCandidate = urlParts.length > 1 ? urlParts[urlParts.length - 1].toLowerCase() : ''
@@ -180,23 +174,16 @@ export const extractFileExtension = (
       urlExtCandidate &&
       (PLAYABLE_EXTENSIONS.has(urlExtCandidate) || ENCRYPTED_EXTENSIONS.has(urlExtCandidate))
     ) {
-      urlExt = urlExtCandidate
-      logger(`扩展名来源: URL路径 -> ${urlExt}`)
+      return { ext: urlExtCandidate, source: 'URL路径' }
     }
   }
 
   // 3. Content-Type
-  if (!urlExt) {
-    const contentType = (headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
-    const contentTypeExt = AUDIO_CONTENT_TYPES[contentType] || ''
-    if (contentTypeExt) {
-      urlExt = contentTypeExt
-      logger(`扩展名来源: Content-Type -> ${urlExt}`)
-    }
-  }
+  const contentType = (headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const contentTypeExt = AUDIO_CONTENT_TYPES[contentType] || ''
+  if (contentTypeExt) return { ext: contentTypeExt, source: 'Content-Type' }
 
-  logger(`最终扩展名: ${urlExt || '未知'}`)
-  return urlExt
+  return { ext: '', source: '未知' }
 }
 
 /**
@@ -248,6 +235,15 @@ export const confirmQualityBySize = (
   qualitySizes: Record<string, { size: string | null }> | undefined,
   logger: LogFn
 ): string | undefined => {
+  const result = confirmQualityBySizeSilent(actualSizeMB, qualitySizes)
+  if (result) logger(`真实音质已按大小确认: ${result}（${actualSizeMB.toFixed(2)}MB）`)
+  return result
+}
+
+const confirmQualityBySizeSilent = (
+  actualSizeMB: number,
+  qualitySizes: Record<string, { size: string | null }> | undefined
+): string | undefined => {
   if (!qualitySizes || actualSizeMB <= 0) return undefined
 
   const matches: string[] = []
@@ -263,20 +259,7 @@ export const confirmQualityBySize = (
     }
   }
 
-  if (matches.length === 1) {
-    const quality = matches[0]
-    logger(`真实音质已按大小确认: ${quality}（${actualSizeMB.toFixed(2)}MB）`)
-    return quality
-  }
-
-  if (matches.length > 1) {
-    logger(
-      `真实音质未确认：${actualSizeMB.toFixed(2)}MB 同时精确匹配多个元数据档位 (${matches.join(', ')})`
-    )
-    return undefined
-  }
-
-  logger(`真实音质未确认：${actualSizeMB.toFixed(2)}MB 未精确匹配任何元数据档位`)
+  if (matches.length === 1) return matches[0]
   return undefined
 }
 
@@ -311,18 +294,25 @@ export const findSuspectedQualityBySize = (
 
 const detectQualityBySize = (
   actualSizeMB: number,
-  qualitySizes: Record<string, { size: string | null }> | undefined,
-  logger: LogFn
+  qualitySizes: Record<string, { size: string | null }> | undefined
 ): Pick<ValidateResult, 'actualQuality' | 'qualityConfidence'> => {
-  const confirmedQuality = confirmQualityBySize(actualSizeMB, qualitySizes, logger)
+  const confirmedQuality = confirmQualityBySizeSilent(actualSizeMB, qualitySizes)
   if (confirmedQuality) return { actualQuality: confirmedQuality, qualityConfidence: 'confirmed' }
 
   const suspectedQuality = findSuspectedQualityBySize(actualSizeMB, qualitySizes)
-  if (suspectedQuality) {
-    logger(`真实音质疑似: ${suspectedQuality}（${actualSizeMB.toFixed(2)}MB；仅大小近似兜底）`)
-    return { actualQuality: suspectedQuality, qualityConfidence: 'suspected' }
-  }
+  if (suspectedQuality) return { actualQuality: suspectedQuality, qualityConfidence: 'suspected' }
   return {}
+}
+
+const getTheoreticalSizeMB = (
+  requestedQuality: string | undefined,
+  qualitySizes?: Record<string, { size: string | null }>
+): string => {
+  if (!requestedQuality || !qualitySizes) return '未知'
+  const sizeStr = qualitySizes[requestedQuality]?.size
+  if (!sizeStr) return '未知'
+  const mb = parseSizeToMB(sizeStr)
+  return mb > 0 ? `${mb.toFixed(2)}MB` : '未知'
 }
 
 /**
@@ -358,8 +348,7 @@ export const validateAudioUrl = async (
   // resp 提升到 try 外声明：catch 分支的日志要引用它（原先在 catch 里访问会 ReferenceError）
   let resp: Response | undefined
   try {
-    logger('========== 开始验证 ==========')
-    logger(`请求音质: ${requestedQuality || '未指定'}`)
+    const theoreticalSizeMB = getTheoreticalSizeMB(requestedQuality, qualitySizes)
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       setTimeout(() => reject(new Error('HEAD请求超时')), timeout)
@@ -372,10 +361,6 @@ export const validateAudioUrl = async (
     })
 
     resp = await Promise.race([fetchPromise, timeoutPromise])
-
-    logger(
-      `HEAD请求: status=${resp.status} ct=${resp.headers.get('content-type')} cl=${resp.headers.get('content-length')}`
-    )
 
     // HEAD 请求失败时，尝试 GET 请求验证
     if (!resp.ok) {
@@ -397,7 +382,7 @@ export const validateAudioUrl = async (
             )
             if (getLength > 0) {
               const getHeaders = getResp.headers as unknown as Headers
-              const urlExt = extractFileExtension(getHeaders, url, logger)
+              const { ext: urlExt } = extractFileExtension(getHeaders, url)
               if (!urlExt && isNonAudioContentType(getHeaders, url)) {
                 logger(
                   `❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`
@@ -408,7 +393,7 @@ export const validateAudioUrl = async (
               const actualSizeMB = getLength / (1024 * 1024)
               return {
                 valid: true,
-                ...detectQualityBySize(actualSizeMB, qualitySizes, logger),
+                ...detectQualityBySize(actualSizeMB, qualitySizes),
                 actualSize: actualSizeMB,
                 format: urlExt,
                 httpStatus: getResp.status,
@@ -433,7 +418,7 @@ export const validateAudioUrl = async (
     const cl = resp.headers.get('content-length')
     const contentLength = cl ? parseInt(cl) : 0
     const actualSizeMB = contentLength > 0 ? contentLength / (1024 * 1024) : 0
-    logger(`content-length: ${cl} (${actualSizeMB.toFixed(2)}MB)`)
+    logger(`HEAD: status=${resp.status} ct=${resp.headers.get('content-type')} cl=${cl || 0}`)
 
     // content-length 为 0 时，尝试 GET 请求验证
     if (cl && contentLength === 0) {
@@ -452,12 +437,12 @@ export const validateAudioUrl = async (
             )
             if (getLength > 0) {
               const getHeaders = getResp.headers as unknown as Headers
-              const urlExt = extractFileExtension(getHeaders, url, logger)
+              const { ext: urlExt } = extractFileExtension(getHeaders, url)
               logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
               const actualSizeMB = getLength / (1024 * 1024)
               return {
                 valid: true,
-                ...detectQualityBySize(actualSizeMB, qualitySizes, logger),
+                ...detectQualityBySize(actualSizeMB, qualitySizes),
                 actualSize: actualSizeMB,
                 format: urlExt,
                 httpStatus: getResp.status,
@@ -480,7 +465,7 @@ export const validateAudioUrl = async (
     }
 
     // 提取文件扩展名
-    const urlExt = extractFileExtension(resp.headers, url, logger)
+    const { ext: urlExt, source: extSource } = extractFileExtension(resp.headers, url)
 
     // 既无法从 URL 推断格式、Content-Type 又明确非音频（HTML/JSON 网关页）→ 判无效
     if (!urlExt && isNonAudioContentType(resp.headers, url)) {
@@ -507,18 +492,17 @@ export const validateAudioUrl = async (
       }
     }
 
-    logger(`✅ 格式检测通过: ${urlExt}`)
-
     const { actualQuality, qualityConfidence } = detectQualityBySize(
       actualSizeMB,
-      qualitySizes,
-      logger
+      qualitySizes
     )
-    if (actualQuality && actualQuality !== requestedQuality) {
-      logger(`音质不匹配: 请求 ${requestedQuality}，实际 ${actualQuality}`)
-    }
-
-    logger('========== 验证结束: 通过 ==========')
+    const qualityLabel = actualQuality
+      ? `${actualQuality}${qualityConfidence === 'suspected' ? '(疑似)' : ''}`
+      : '未识别'
+    logger(
+      `格式: ${urlExt || '未知'}(${extSource}) | 音质: 请求 ${requestedQuality || '未知'} → 实际 ${qualityLabel} | 理论: ${theoreticalSizeMB} | 实际: ${actualSizeMB.toFixed(2)}MB`
+    )
+    logger('✅ 验证通过')
     return {
       valid: true,
       actualQuality,

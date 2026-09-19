@@ -25,6 +25,7 @@ import {
   getPreferredQuality,
   QUALITY_RANK,
   tryUserDefinedSourceToggle,
+  resetQualitySelectionDedup,
 } from '@/core/music/utils'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { executeFailureStrategy, type FailureStrategyResult } from './playerErrorHandler'
@@ -81,7 +82,7 @@ const resolveRelayMusic = async (
     : configuredTarget
   const relayLog = (...messages: unknown[]) => console.log('[转播诊断]', ...messages)
 
-  relayLog('进入转播决策', {
+  const relayDecision = {
     enabled: settingState.setting['player.relayEnabled'],
     source,
     preferredTarget,
@@ -91,27 +92,28 @@ const resolveRelayMusic = async (
     songId: currentMusicInfo.id,
     songName: currentMusicInfo.name,
     isRefresh,
-  })
+  }
   if (!forceQishuiRelay && !settingState.setting['player.relayEnabled']) {
-    relayLog('跳过转播：总开关关闭')
+    relayLog('转播决策', { ...relayDecision, 结果: '跳过(总开关关闭)' })
     return null
   }
   if (source === 'local') {
-    relayLog('跳过转播：本地歌曲')
+    relayLog('转播决策', { ...relayDecision, 结果: '跳过(本地歌曲)' })
     return null
   }
   if (!isRelayTarget(preferredTarget) || preferredTarget === source) {
-    relayLog('跳过转播：首选目标无效', { source, preferredTarget })
+    relayLog('转播决策', { ...relayDecision, 结果: '跳过(首选目标无效)' })
     return null
   }
   if (preferredTarget === 'qs' && source !== 'qs') {
-    relayLog('跳过转播：非汽水来源禁止转播到汽水', { source, preferredTarget })
+    relayLog('转播决策', { ...relayDecision, 结果: '跳过(非汽水来源禁止转播到汽水)' })
     return null
   }
   if (preferredTarget === 'qs' && !isQishuiEnabled()) {
-    relayLog('跳过转播：目标汽水平台未启用', { source, preferredTarget })
+    relayLog('转播决策', { ...relayDecision, 结果: '跳过(目标汽水平台未启用)' })
     return null
   }
+  relayLog('转播决策', { ...relayDecision, 结果: '进入跨平台搜索' })
 
   try {
     const relayMusicInfo = forceQishuiRelay
@@ -126,7 +128,7 @@ const resolveRelayMusic = async (
         : { ...musicInfo, interval: '' }
       : musicInfo
     if (forceQishuiRelay) {
-      console.log('[汽水自动转播] 开始搜索全部候选平台', {
+      relayLog('开始跨平台搜索', {
         source,
         preferredTarget,
         songId: currentMusicInfo.id,
@@ -150,22 +152,12 @@ const resolveRelayMusic = async (
       : fallbackCandidates
     const phase = preferredCandidate ? 'preferred' : 'fallback'
 
-    if (!preferredCandidate) {
-      console.log('[汽水自动转播] 首选平台未匹配，进入备用匹配', {
-        source,
-        preferredTarget,
-        fallbackCandidates: fallbackCandidates.map((item) => item.source),
-      })
-    }
     if (!candidates.length) {
-      console.log('[汽水自动转播] 没有任何匹配平台，回退汽水', {
-        source,
-        preferredTarget,
-      })
+      relayLog('没有任何匹配平台，回退汽水', { source, preferredTarget })
       return null
     }
 
-    console.log('[汽水自动转播] 按现有匹配优先级准备尝试平台', {
+    relayLog('准备尝试平台', {
       source,
       preferredTarget,
       phase,
@@ -177,7 +169,7 @@ const resolveRelayMusic = async (
       const preferredQuality = getPreferredQuality(target)
       const requestedQuality = getPlayQuality(preferredQuality, matchedMusicInfo)
       const qualitySizes = matchedMusicInfo.meta?._qualitys ?? {}
-      console.log('[汽水自动转播] 尝试平台', {
+      relayLog('尝试平台', {
         source,
         target,
         preferredTarget,
@@ -218,24 +210,14 @@ const resolveRelayMusic = async (
           target,
           preferredTarget,
           phase: target === preferredTarget ? 'preferred' : 'fallback',
+          songId: currentMusicInfo.id,
+          songName: currentMusicInfo.name,
+          targetSongId: matchedMusicInfo.id,
+          targetSongName: matchedMusicInfo.name,
           requestedQuality,
           actualQuality,
           urlScheme: url.split(':', 1)[0],
         })
-        if (forceQishuiRelay) {
-          console.log('[汽水自动转播] 转播成功', {
-            source,
-            target,
-            preferredTarget,
-            phase: target === preferredTarget ? 'preferred' : 'fallback',
-            songId: currentMusicInfo.id,
-            songName: currentMusicInfo.name,
-            targetSongId: matchedMusicInfo.id,
-            targetSongName: matchedMusicInfo.name,
-            requestedQuality,
-            actualQuality,
-          })
-        }
         return {
           url,
           musicInfo: { ...matchedMusicInfo, id: currentMusicInfo.id },
@@ -244,7 +226,7 @@ const resolveRelayMusic = async (
           qualityConfidence,
         }
       } catch (error: unknown) {
-        console.log('[汽水自动转播] 平台尝试失败，继续下一个候选', {
+        relayLog('平台尝试失败，继续下一个候选', {
           source,
           target,
           preferredTarget,
@@ -254,7 +236,7 @@ const resolveRelayMusic = async (
       }
     }
 
-    console.log('[汽水自动转播] 两阶段转播均失败，回退汽水', {
+    relayLog('转播失败，回退汽水', {
       source,
       preferredTarget,
       candidates: candidates.map((item) => item.source),
@@ -264,17 +246,10 @@ const resolveRelayMusic = async (
     relayLog('转播异常，回退原始播放', {
       source,
       preferredTarget,
+      songId: currentMusicInfo.id,
+      songName: currentMusicInfo.name,
       error: error instanceof Error ? error.message : String(error),
     })
-    if (forceQishuiRelay) {
-      console.log('[汽水自动转播] 转播异常，回退汽水', {
-        source,
-        preferredTarget,
-        songId: currentMusicInfo.id,
-        songName: currentMusicInfo.name,
-        error: error instanceof Error ? error.message : String(error),
-      })
-    }
     return null
   }
 }
@@ -282,7 +257,6 @@ const resolveRelayMusic = async (
 const readQishuiAudioDuration = async (url: string) => {
   const trackId = playerState.playMusicInfo.musicInfo?.meta?.songId
   const duration = getQsAudioDuration(trackId)
-  console.log('[汽水自动转播] 读取HTTP资源实际时长', { trackId, duration, urlScheme: 'https' })
   return duration
 }
 
@@ -545,16 +519,28 @@ const getMusicPlayUrl = async (
     requestedQuality,
     qualitySizes,
     (msg) => console.log(`[URL验证] ${msg}`),
-    { source: resolvedMusicInfo.source }
+    { source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source }
   )
-  console.log('[播放诊断] 普通播放URL音质解析', {
-    source: resolvedMusicInfo.source,
-    playerQuality: selectedQuality,
+  let qualityConfirmed = false
+  let qualityLabel = ''
+  if (isValid && actualQuality && QUALITY_RANK.includes(actualQuality as LX.Quality)) {
+    if (playerState.playQuality !== actualQuality) {
+      qualityLabel =
+        qualityConfidence === 'suspected' ? `${actualQuality}(疑似)` : actualQuality
+      playerAction.setPlayQuality(actualQuality as LX.Quality)
+      qualityConfirmed = true
+    }
+  }
+  const qualityLabelForLog = actualQuality
+    ? `${actualQuality}${qualityConfidence === 'suspected' ? '(疑似)' : ''}`
+    : '未识别'
+  console.log('[播放诊断] 音质解析', {
+    source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source,
     requestedQuality,
+    actualQuality: qualityLabelForLog,
     availableQualities: Object.keys(qualitySizes),
-    actualQuality,
-    qualityConfidence,
     validationPassed: isValid,
+    qualityApplied: qualityConfirmed ? `${playerState.playQuality} -> ${qualityLabel}` : 'unchanged',
   })
 
   if (!isValid) {
@@ -569,17 +555,6 @@ const getMusicPlayUrl = async (
       allowToggleSource
     )
   }
-
-  if (actualQuality && QUALITY_RANK.includes(actualQuality as LX.Quality)) {
-    if (playerState.playQuality !== actualQuality) {
-      const qualityLabel =
-        qualityConfidence === 'suspected' ? `${actualQuality}(疑似)` : actualQuality
-      console.log(`[音质确认] ${playerState.playQuality} -> ${qualityLabel}`)
-      playerAction.setPlayQuality(actualQuality as LX.Quality)
-    }
-  }
-
-  console.log(`[音质验证] ✅ URL验证通过`)
   return {
     ...result,
     requestedQuality,
@@ -625,7 +600,7 @@ export const setMusicUrl = (
       const shouldRelay =
         (actualDuration >= 27 && actualDuration <= 33) ||
         (actualDuration >= 57 && actualDuration <= 63)
-      console.log('[汽水自动转播] 实际资源判定（先于转播配置）', {
+      playLog('汽水实际资源判定', {
         songId: musicInfo.id,
         songName: originalMusicInfo.name,
         metadataInterval: originalMusicInfo.interval,
@@ -633,7 +608,7 @@ export const setMusicUrl = (
         shouldRelay,
       })
       if (!shouldRelay) {
-        console.log('[汽水自动转播] 实际时长不在27-33秒或57-63秒范围内，直接播放汽水', {
+        playLog('汽水直接播放（实际时长不在转播区间）', {
           songId: musicInfo.id,
           actualDuration,
         })
@@ -642,13 +617,21 @@ export const setMusicUrl = (
 
       const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh, true, actualDuration)
       if (relayResult) {
+        playLog('汽水转播成功', {
+          source: relayResult.musicInfo.source,
+          target: relayResult.actualSource,
+          requestedQuality: relayResult.requestedQuality,
+          actualQuality: relayResult.actualQuality,
+          urlScheme: relayResult.url.split(':', 1)[0],
+        })
         return {
           ...relayResult,
           actualSource: relayResult.musicInfo.source,
         }
       }
-      console.log('[汽水自动转播] 转播失败，使用已获取的汽水原资源', {
+      playLog('汽水转播失败，使用原资源', {
         songId: musicInfo.id,
+        songName: originalMusicInfo.name,
         actualDuration,
       })
       return originalResult
@@ -656,6 +639,10 @@ export const setMusicUrl = (
 
     const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh)
     if (relayResult) {
+      playLog('转播成功，使用跨平台资源', {
+        source: relayResult.musicInfo.source,
+        resultSource: relayResult.actualSource,
+      })
       return {
         ...relayResult,
         actualSource: relayResult.musicInfo.source,
@@ -781,23 +768,6 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
-      if (musicInfo.source === 'wy') {
-        console.log('[网易歌词诊断] 播放器收到最终歌词', {
-          songId: musicInfo.id,
-          source: musicInfo.source,
-          lyricLength: lyricInfo.lyric?.length ?? 0,
-          translationLength: lyricInfo.tlyric?.length ?? 0,
-          romanLength: lyricInfo.rlyric?.length ?? 0,
-          romanTimedLines:
-            lyricInfo.rlyric?.split(/\r\n|\n|\r/).filter((line) => /^\[[\d:.]+\]/.test(line)).length ?? 0,
-          rawRomanLength: lyricInfo.rawlrcInfo?.rlyric?.length ?? 0,
-          rawRomanTimedLines:
-            lyricInfo.rawlrcInfo?.rlyric
-              ?.split(/\r\n|\n|\r/)
-              .filter((line) => /^\[[\d:.]+\]/.test(line)).length ?? 0,
-          wordLyricLength: lyricInfo.lxlyric?.length ?? 0,
-        })
-      }
       setMusicInfo({
         lrc: lyricInfo.lyric,
         tlrc: lyricInfo.tlyric,
@@ -834,24 +804,6 @@ const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) =>
   void getLyricInfo({ musicInfo })
     .then((lyricInfo) => {
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
-      if (musicInfo.source === 'wy') {
-        console.log('[网易歌词诊断] 播放器收到最终歌词', {
-          songId: musicInfo.id,
-          source: musicInfo.source,
-          lyricLength: lyricInfo.lyric?.length ?? 0,
-          translationLength: lyricInfo.tlyric?.length ?? 0,
-          romanLength: lyricInfo.rlyric?.length ?? 0,
-          romanTimedLines:
-            lyricInfo.rlyric?.split(/\r\n|\n|\r/).filter((line) => /^\[[\d:.]+\]/.test(line)).length ?? 0,
-          rawRomanLength: lyricInfo.rawlrcInfo?.rlyric?.length ?? 0,
-          rawRomanTimedLines:
-            lyricInfo.rawlrcInfo?.rlyric
-              ?.split(/\r\n|\n|\r/)
-              .filter((line) => /^\[[\d:.]+\]/.test(line))
-              .length ?? 0,
-          wordLyricLength: lyricInfo.lxlyric?.length ?? 0,
-        })
-      }
       setMusicInfo({
         lrc: lyricInfo.lyric,
         tlrc: lyricInfo.tlyric,
@@ -900,6 +852,7 @@ export const handlePlay = async () => {
   const globalDefaultQuality = getPreferredQuality(musicInfo.source)
   if (playerState.playQuality !== globalDefaultQuality) {
     console.log(`[切歌] 重置音质: ${playerState.playQuality} -> ${globalDefaultQuality}`)
+    resetQualitySelectionDedup()
     playerAction.setPlayQuality(globalDefaultQuality)
   }
 

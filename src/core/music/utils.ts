@@ -376,6 +376,12 @@ export const getPreferredQuality = (
   return settingState.setting['player.playQuality']
 }
 
+let lastLoggedQualitySelection = ''
+
+export const resetQualitySelectionDedup = () => {
+  lastLoggedQualitySelection = ''
+}
+
 export const getPlayQuality = (
   preferredQuality: LX.Quality,
   musicInfo: LX.Music.MusicInfoOnline,
@@ -392,14 +398,22 @@ export const getPlayQuality = (
     const quality = QUALITY_RANK[i]
     if (availableQualities[quality]) {
       if (!silent && getLogFilter('player_quality')) {
-        console.log(`[音质选择] 偏好: ${preferredQuality} -> 实际: ${quality}`)
+        const msg = `偏好: ${preferredQuality} -> 实际: ${quality}`
+        if (msg !== lastLoggedQualitySelection) {
+          lastLoggedQualitySelection = msg
+          console.log(`[音质选择] ${msg}`)
+        }
       }
       return quality
     }
   }
 
   if (!silent && getLogFilter('player_quality')) {
-    console.log(`[音质选择] 偏好: ${preferredQuality} -> 兜底: 128k`)
+    const msg = `偏好: ${preferredQuality} -> 兜底: 128k`
+    if (msg !== lastLoggedQualitySelection) {
+      lastLoggedQualitySelection = msg
+      console.log(`[音质选择] ${msg}`)
+    }
   }
   return '128k'
 }
@@ -933,11 +947,7 @@ export const getOnlineOtherSourcePicUrl = async ({
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     console.log(
-      'try toggle to: ',
-      musicInfo.source,
-      musicInfo.name,
-      musicInfo.singer,
-      musicInfo.interval
+      `[换源] 尝试平台: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
     break
@@ -1037,11 +1047,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     console.log(
-      'try toggle to: ',
-      musicInfo.source,
-      musicInfo.name,
-      musicInfo.singer,
-      musicInfo.interval
+      `[换源] 尝试平台: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
     break

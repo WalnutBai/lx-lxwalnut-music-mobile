@@ -288,12 +288,6 @@ export function analyzeCover(picUrl: string): Promise<CoverAnalysis | undefined>
     try {
       const res = await fetch(picUrl, { headers: defaultHeaders })
       if (!res.ok) {
-        console.log('[COVER-ANALYSIS]', {
-          requestedUrl: picUrl,
-          resolvedUrl: typeof res.url === 'string' && res.url ? res.url : picUrl,
-          source: 'http-failed',
-          status: res.status,
-        })
         return undefined
       }
       const bytes = new Uint8Array(await res.arrayBuffer())
@@ -302,18 +296,8 @@ export function analyzeCover(picUrl: string): Promise<CoverAnalysis | undefined>
         resolvedUrl: typeof res.url === 'string' && res.url ? res.url : picUrl,
       })
       cache.set(picUrl, result)
-      console.log('[COVER-ANALYSIS]', {
-        ...result.diagnostics,
-        dominantColor: result.dominantColor ?? null,
-        iconColor: result.iconColor,
-      })
       return result
     } catch (error) {
-      console.log('[COVER-ANALYSIS]', {
-        requestedUrl: picUrl,
-        source: 'fetch-or-decode-failed',
-        reason: error instanceof Error ? error.message : String(error),
-      })
       return undefined
     } finally {
       inflight.delete(picUrl)

@@ -10,17 +10,8 @@ import { getTrackDetail } from './util'
 const getLyric = (songInfo) => {
   // 兼容：搜索结果经 toNewMusicInfo 转换后 songmid 会丢失，仅剩 meta.songId
   const trackId = songInfo.songmid || songInfo.meta?.songId || songInfo.songId
-  console.log('[qs/lyric] getLyric 被调用')
-  console.log('[qs/lyric] trackId:', trackId)
-
   const p = getTrackDetail(trackId)
     .then((detail) => {
-      console.log(
-        '[qs/lyric] 歌词长度:',
-        detail.lyric.length,
-        '翻译长度:',
-        detail.translated.length
-      )
       return {
         lyric: detail.lyric,
         tlyric: detail.translated,

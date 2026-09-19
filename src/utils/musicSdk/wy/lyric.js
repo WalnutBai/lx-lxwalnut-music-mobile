@@ -149,7 +149,6 @@ const parseTools = {
 
     const lrcLines = parseTimedLines(lrc)
     const targetlrcLines = parseTimedLines(targetlrc)
-    const matchedDeltas = []
     const newLrc = []
     let sourceIndex = 0
     const sameLineCount = lrcLines.length === targetlrcLines.length
@@ -174,19 +173,10 @@ const parseTools = {
 
       if (matchIndex < sourceIndex || !lrcLines[matchIndex]) continue
       const sourceLine = lrcLines[matchIndex]
-      matchedDeltas.push(Math.abs(sourceLine.time - targetLine.time))
       newLrc.push(`${sourceLine.tag}${targetLine.text}`)
       sourceIndex = matchIndex + 1
     }
 
-    console.log('[网易歌词诊断] 罗马音/翻译时间对齐', {
-      label,
-      sourceLines: lrcLines.length,
-      targetLines: targetlrcLines.length,
-      matchedLines: newLrc.length,
-      maxDeltaMs: matchedDeltas.length ? Math.max(...matchedDeltas) : null,
-      strategy: sameLineCount ? 'line-order' : 'nearest-monotonic',
-    })
     return newLrc.join('\n')
   },
   parse(ylrc, ytlrc, yrlrc, lrc, tlrc, rlrc) {
@@ -216,12 +206,6 @@ const parseTools = {
           if (romaSource.length && alignmentSource) {
             info.rlyric = this.fixTimeTag(alignmentSource, romaSource.join('\n'), 'roma')
           }
-          console.log('[网易歌词诊断] 罗马音来源选择', {
-            yromaLines: yromaLines.length,
-            romaLines: romaLines.length,
-            selected: romaSource === yromaLines ? 'yromalrc' : 'romalrc',
-            alignedLines: info.rlyric ? info.rlyric.split(/\r\n|\n|\r/).filter(Boolean).length : 0,
-          })
         }
 
         const timeRxp = /^\[[\d:.]+\]/
@@ -325,25 +309,6 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
           }
 
           if (body?.lrc?.lyric) {
-            const countTimedLines = (text) =>
-              typeof text === 'string'
-                ? text
-                    .split(/\r\n|\n|\r/)
-                    .filter(
-                      (line) =>
-                        /^\[[\d:.]+\]/.test(line) &&
-                        line.replace(/^\[[\d:.]+\]/, '').trim()
-                    ).length
-                : 0
-            console.log('[网易歌词诊断] 接口原始歌词', {
-              songId: String(songmid),
-              lrcLines: countTimedLines(body.lrc?.lyric),
-              yrcLines: countTimedLines(body.yrc?.lyric),
-              romaLines: countTimedLines(body.romalrc?.lyric),
-              yromaLines: countTimedLines(body.yromalrc?.lyric),
-              hasTranslation: !!body.tlyric?.lyric,
-            })
-
             const fixed = fixTimeLabel(body.lrc.lyric, body.tlyric?.lyric, body.romalrc?.lyric)
             const info = parseTools.parse(
               body.yrc?.lyric,
@@ -353,12 +318,6 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
               fixed.tlrc,
               fixed.romalrc
             )
-            console.log('[网易歌词诊断] 解析结果', {
-              songId: String(songmid),
-              lyricLines: countTimedLines(info.lyric),
-              romanLines: countTimedLines(info.rlyric),
-              wordLyricLines: countTimedLines(info.lxlyric),
-            })
             resolve(info)
           } else {
             resolve({ lyric: '', tlyric: '', rlyric: '', lxlyric: '' })
