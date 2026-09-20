@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { Animated, Image, Platform, StyleSheet, View } from 'react-native'
+import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
@@ -375,8 +375,94 @@ const buildReferenceMask = (
   }
 }
 
+/* ============================================================================
+ * 色板「换内容」的交叉淡出（换歌 / 异步取色完成）
+ * ========================================================================== */
+
+/**
+ * 色板内容更新时的交叉淡出时长。
+ *
+ * 与真高斯档封面图的 Fresco 交叉淡入（{@link TRUE_GAUSSIAN_FADE_MS} = 350ms）同量级，
+ * 让「蒙版换色」和「封面换图」同时收尾 —— 否则会出现「图已经换完了、色还停在上一首」的错位感。
+ */
+const STOPS_CROSSFADE_MS = 360
+
+/**
+ * 两份色板是否逐档等价（颜色 + 不透明度）。
+ *
+ * 用内容比较而不是引用比较：上游 `tuneTintStops` 这类 useMemo 的依赖里混着 `coverColor`，
+ * 取色回来的值与当前值相同时照样会产出**新数组** —— 按引用比较会白白触发一次交叉淡出
+ * （表现为背景莫名闪一下）。
+ */
+const sameStops = (
+  a: readonly (readonly [string, number])[] | null | undefined,
+  b: readonly (readonly [string, number])[] | null | undefined
+) => {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let index = 0; index < a.length; index++) {
+    if (a[index][0] !== b[index][0] || a[index][1] !== b[index][1]) return false
+  }
+  return true
+}
+
+/**
+ * 给一份色板挂上「上一版」与它的淡出进度。
+ *
+ * ⚠️ 为什么需要它：渐变 SVG 的 id 参与色板 hash、而 id 又被当作 React key（见
+ * {@link makeGradientId}）—— 色板一变整棵 `<Svg>` 就被卸载重建，新节点要一两帧才完成
+ * 原生绘制，**中间那几帧没有蒙版**，露出的是没被压暗的模糊封面，就是换歌时那一「闪」。
+ * 这里把旧色板留在新色板**之上**淡出：全程至少有一层完整蒙版在场，不存在空蒙版帧。
+ *
+ * @param stops 当前色板（null = 这一层根本不渲染）
+ * @returns `previous` 上一版色板（渲染在新层之上，不透明度用 `reverse`）；
+ *          `reverse` = 1 → 0 的淡出进度（1 = 旧层已退出）
+ */
+const useStopsCrossfade = (stops: readonly (readonly [string, number])[] | null | undefined) => {
+  const [previous, setPrevious] = useState<readonly (readonly [string, number])[] | null>(null)
+  const lastRef = useRef(stops)
+  const fade = useRef(new Animated.Value(1)).current
+  const reverse = useMemo(
+    () => fade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+    [fade]
+  )
+
+  useEffect(() => {
+    const last = lastRef.current
+    lastRef.current = stops
+    /*
+      只在「两份都有内容、且内容真的不同」时做交叉：
+      - 内容相同（只是引用新）→ 不动，避免白闪；
+      - 首帧 / 从无到有 / 从有到无 → 这一层本来就要出现或消失，交给层级自己的
+        不透明度去处理。硬拿一个空色板当旧层，反而会先把画面退成「没有蒙版」。
+    */
+    if (sameStops(last, stops) || !last || !stops) {
+      if (!stops) {
+        // 这一层整个退出：把淡出进度归位并丢掉旧色板，避免残留一层不可见节点
+        fade.setValue(1)
+        setPrevious((current) => (current ? null : current))
+      }
+      return
+    }
+    setPrevious(last)
+    fade.setValue(0)
+    const animation = Animated.timing(fade, {
+      toValue: 1,
+      duration: STOPS_CROSSFADE_MS,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    })
+    animation.start(({ finished }) => {
+      if (finished) setPrevious(null)
+    })
+    return () => animation.stop()
+  }, [stops, fade])
+
+  return { previous, reverse }
+}
+
 const Layer = memo(
-  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, forceRenderScript, gaussianStops, gaussianOffsets, rectWidth, rectHeight, onShown, onFailed }: {
+  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, forceRenderScript, gaussianStops, gaussianOffsets, fadeStops, fadeProgress, rectWidth, rectHeight, onShown, onFailed }: {
     /** 背景实例标识，避免播放详情与弹窗共用 SVG 渐变 ID */
     instanceId: string
     item: LayerItem
@@ -418,6 +504,18 @@ const Layer = memo(
     gaussianStops: readonly (readonly [string, number])[]
     /** 与 gaussianStops 对应的偏移数组 */
     gaussianOffsets: readonly number[]
+    /**
+     * 过渡层（歌词页「封面主色」蒙版）的色板 —— 压在 `gaussianStops` 那层之上，只动不透明度。
+     *
+     * ⚠️ 必须独立成层：基础层的渐变 id 依赖色板，而 id 又是 React key，色板一变整棵 `<Svg>`
+     * 就被卸载重建、中间至少一帧没有蒙版（切歌词页时的「闪」就是这个）。这一层的色板在过渡
+     * 期间保持不变，于是全程零重建。偏移复用 `gaussianOffsets`（两层档位数一致）。
+     *
+     * 不传 = 不渲染该层（非播放详情页的实例都不传）。
+     */
+    fadeStops?: readonly (readonly [string, number])[] | null
+    /** 过渡层的不透明度（0 = 只见基础层）。跟手更新只改原生属性，不触发 React 渲染 */
+    fadeProgress?: Animated.Value
     /** 渐变遮罩尺寸：必须传具体数值，不能用百分比，见下方 Rect 注释 */
     rectWidth: number | string
     rectHeight: number | string
@@ -439,6 +537,91 @@ const Layer = memo(
         : `${washColor}|${washStops.join('|')}`
       return makeGradientId(`${instanceId}-${item.id}`, source)
     }, [gaussianOffsets, gaussianStops, instanceId, item.id, trueGaussian, washColor, washStops])
+    /*
+      两个蒙版色板各自挂一份「上一版」，换歌 / 异步取色完成时做交叉淡出。
+
+      ⚠️ 为什么是「要退场的那一层在上、保持不变的那一层在下」，而不是两层互相反向淡入淡出：
+      蒙版本身是半透明色板，两层反向时中间几档会**同时半透明**——上层 (1-p)·a、下层 p·a，
+      合成后的总不透明度低于单层，底部（a = 0.95）在过渡中点会多透出约 20% 的背景，
+      用户看到的就是「颜色突然变浅/变亮一下」。改成「下面那层始终满不透明、上面那层淡出」后，
+      任何时刻下层的权重都是完整的，合成结果只会「多一层色」、不会「少一层色」，
+      而两个端点（0 / 1）又各自退化成单层。
+      这也是「从歌词页回主屏比切过去时差」的直接原因 —— 那个方向原来正是下层在淡入。
+    */
+    const tintCrossfade = useStopsCrossfade(trueGaussian ? (fadeStops ?? null) : null)
+    const baseCrossfade = useStopsCrossfade(trueGaussian ? gaussianStops : null)
+    /*
+      过渡层（歌词页「封面主色」）自身的不透明度。
+
+      只认「有没有翻过页」这一件事，所以进度一离开 0 就整体点亮（0.02~0.04 那段快速上升）——
+      绝不能让它在 0~1 之间线性淡入，那又退回了上面说的「下层不满」偏透问题。
+      停在 0 时给 0，是为了让播放主页（常态）不多画一层全屏 Svg。
+    */
+    const tintLayerOpacity = useMemo(
+      () =>
+        fadeProgress
+          ? fadeProgress.interpolate({
+              inputRange: [0, 0.02, 0.04, 1],
+              outputRange: [0, 0, 1, 1],
+              // 钳制外推：进度理论上恒在 [0,1]，但滚动回调偶发的浮点越界不该让不透明度跑到区间外
+              extrapolate: 'clamp',
+            })
+          : 1,
+      [fadeProgress]
+    )
+    /*
+      基础蒙版的淡出 —— 与翻页进度反向（1 → 0）。
+      它压在所有层最上面：进度推到底时它已淡没，画面只剩过渡色板那一层
+      （= 改造前 maskStyle 直接等于 tint 时的观感）。
+    */
+    const baseMaskOpacity = useMemo(
+      () =>
+        fadeProgress
+          ? fadeProgress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, 0],
+              extrapolate: 'clamp',
+            })
+          : null,
+      [fadeProgress]
+    )
+    /*
+      两个色板组内部「旧色板」这条进度：0 → 1（1 = 旧层已退出）。
+
+      层级可见度不用乘进来 —— 上面两层容器分别担着「翻页进度」和「1 - 翻页进度」，
+      组内这层的不透明度是容器 alpha 的**天然相乘**（嵌套 View 的 alpha 在 Android 上逐级相乘）。
+      播放主页（翻页进度 0）时过渡色板组整组 alpha = 0，组里的旧色板自然也不可见。
+    */
+    /** 渲染一层真高斯线性渐变蒙版。id 由色板内容决定、并兼作 React key（见 makeGradientId） */
+    const renderStopsLayer = (
+      suffix: string,
+      stops: readonly (readonly [string, number])[],
+      layerOpacity: Animated.WithAnimatedValue<number>
+    ) => {
+      const id = makeGradientId(
+        `${instanceId}-${item.id}-${suffix}`,
+        stops.map(([color, stopOpacity], index) => `${color}|${stopOpacity}|${gaussianOffsets[index]}`).join(';')
+      )
+      return (
+        <Animated.View key={id} style={[styles.absolute, { opacity: layerOpacity }]} pointerEvents="none">
+          <Svg key={id} width={rectWidth} height={rectHeight} preserveAspectRatio="none" style={styles.absolute}>
+            <Defs>
+              <LinearGradient key={id} id={id} x1="0" y1="0" x2="0" y2="1">
+                {stops.map(([color, stopOpacity], index) => (
+                  <Stop
+                    key={gaussianOffsets[index]}
+                    offset={gaussianOffsets[index]}
+                    stopColor={color}
+                    stopOpacity={stopOpacity}
+                  />
+                ))}
+              </LinearGradient>
+            </Defs>
+            <Rect key={id} width={rectWidth} height={rectHeight} fill={`url(#${id})`} />
+          </Svg>
+        </Animated.View>
+      )
+    }
 
     // 封面缩放 / 位移由参数驱动，用 useMemo 保证引用稳定（否则每次渲染都新建 style 数组，
     // 会让 ImageBackground 的 style 比较失败、白白重设一次 source）。
@@ -534,58 +717,104 @@ const Layer = memo(
           />
         ))}
         {/*
-          Svg 自身的画布尺寸同样必须用确定数值，不能给 "100%"。
-          给百分比时 bbWidth/bbHeight 要等原生测量完成才能解析，首帧解析出来是 0，
-          于是蒙版整帧画不出来 —— 用户会先看到一张「裸露的模糊封面」，下一帧才变成渐变。
-          配合 preserveAspectRatio="none"，让 viewBox 直接拉伸铺满容器：
-          既不依赖父尺寸解析，也不会因为 viewBox 与容器宽高有零点几的舍入差而产生
-          等比缩放（等比缩放会让蒙版缩不到容器底边，底部漏出一条未被覆盖的模糊图边缘）。
+          蒙版区（真高斯档：最多四层，自下而上）。
+
+          ⚠️ 这个顺序与不透明度分配是整套过渡的核心，别按直觉调换：
+
+          ① tint 新色板   不透明度 = 翻页进度（停主页时 0，翻过页 ≈1）
+          ② tint 旧色板   压在 ① 之上，不透明度 1 → 0（换歌 / 取色完成时）
+          ③ base 新色板   压在 ② 之上，不透明度 = 1 - 翻页进度
+          ④ base 旧色板   压在 ③ 之上，不透明度 1 → 0（同上）
+
+          - 「保持不变的那层在下、要退场的那层在上」：下面那层始终满不透明，合成结果
+            只会「多一层色」、不会「少一层色」，过渡中点不会透出背景（理由见上面的长注释）。
+          - 「换内容」与「翻页」是两条正交的轴：翻页换的是用哪套色板（③按进度压在最上面，
+            ② 只是被它盖住），换歌换的是色板自身的内容（②在 ① 之上淡出）。同时发生也不打架。
+          - 每层的渐变 id 仍由色板内容决定、并兼作 React key（绕 react-native-svg 原生渐变
+            按 id 缓存、不重建就不重绘的问题）—— 但旧层一直在场，即使新层的原生节点晚一两帧
+            才画出来，屏幕上也不会出现「没有蒙版」的帧。
         */}
-        <Svg
-          key={gradientId}
-          width={rectWidth}
-          height={rectHeight}
-          preserveAspectRatio="none"
-          style={styles.absolute}
-        >
-          <Defs>
-            {trueGaussian ? (
-              <LinearGradient key={gradientId} id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                {gaussianStops.map(([color, opacity], index) => (
-                  <Stop
-                    key={gaussianOffsets[index]}
-                    offset={gaussianOffsets[index]}
-                    stopColor={color}
-                    stopOpacity={opacity}
-                  />
-                ))}
-              </LinearGradient>
-            ) : (
-              <RadialGradient key={gradientId} id={gradientId} cx="50%" cy="38%" r="82%" fx="50%" fy="38%">
-                <Stop offset="0" stopColor={washColor} stopOpacity={washStops[0]} />
-                <Stop offset="0.58" stopColor={washColor} stopOpacity={washStops[1]} />
-                <Stop offset="1" stopColor={washColor} stopOpacity={washStops[2]} />
-              </RadialGradient>
-            )}
-          </Defs>
-          {/*
-            这里必须用具体数值，不能用 width="100%" height="100%"。
-            react-native-svg 的 VirtualView 把画布尺寸缓存在 canvasWidth/canvasHeight 字段里，
-            百分比要经 relativeOnWidth/Height → getCanvasWidth/Height 读取该缓存，而缓存只在
-            SvgView 的 prop setter 触发的 clearChildCache() 里失效。本组件被 memo 包裹且
-            pic/blur/trueGaussian 在旋转时都不变，Svg 的 props 不会更新，onSizeChanged 也只
-            invalidate() 重绘、不清子缓存 —— 于是遮罩会一直按旧方向的画布尺寸绘制
-            （横屏切竖屏后只覆盖上半屏，下半屏露出未模糊未压暗的原图）。
-            传数值走 NUMBER 分支（value * scale），不读画布缓存，旋转后能正确铺满。
-          */}
-          <Rect key={gradientId} width={rectWidth} height={rectHeight} fill={`url(#${gradientId})`} />
-        </Svg>
+        {trueGaussian ? (
+          <>
+            {/*
+              过渡色板组（歌词页「封面主色」）：整组不透明度 = 翻页进度。
+              组内「新在下、旧在上」—— 旧色板压在新色板之上淡出。
+              旧色板那条淡出进度**不用**再乘组的不透明度：嵌套 View 的 alpha 天然逐级相乘，
+              播放主页（组不透明度 0）时组里的一切都不可见。
+            */}
+            {fadeStops ? (
+              <Animated.View
+                style={[styles.absolute, { opacity: tintLayerOpacity }]}
+                pointerEvents="none"
+              >
+                {renderStopsLayer('mask-tint-next', fadeStops, 1)}
+                {tintCrossfade.previous
+                  ? renderStopsLayer('mask-tint-prev', tintCrossfade.previous, tintCrossfade.reverse)
+                  : null}
+              </Animated.View>
+            ) : null}
+            {/*
+              基础色板组：整组不透明度 = 1 - 翻页进度，压在所有层最上面。
+              组内同样是「新在下、旧在上」，用于参数档把封面主色写进 token（`raw` / `auto`）
+              时基础色板也会随封面变的情况。
+            */}
+            <Animated.View
+              style={[styles.absolute, baseMaskOpacity ? { opacity: baseMaskOpacity } : null]}
+              pointerEvents="none"
+            >
+              {renderStopsLayer('mask-base-next', gaussianStops, 1)}
+              {baseCrossfade.previous
+                ? renderStopsLayer('mask-base-prev', baseCrossfade.previous, baseCrossfade.reverse)
+                : null}
+            </Animated.View>
+          </>
+        ) : (
+          <Animated.View
+            style={[styles.absolute, baseMaskOpacity ? { opacity: baseMaskOpacity } : null]}
+            pointerEvents="none"
+          >
+            {/*
+              Svg 自身的画布尺寸同样必须用确定数值，不能给 "100%"。
+              给百分比时 bbWidth/bbHeight 要等原生测量完成才能解析，首帧解析出来是 0，
+              于是蒙版整帧画不出来 —— 用户会先看到一张「裸露的模糊封面」，下一帧才变成渐变。
+              配合 preserveAspectRatio="none"，让 viewBox 直接拉伸铺满容器：
+              既不依赖父尺寸解析，也不会因为 viewBox 与容器宽高有零点几的舍入差而产生
+              等比缩放（等比缩放会让蒙版缩不到容器底边，底部漏出一条未被覆盖的模糊图边缘）。
+            */}
+            <Svg
+              key={gradientId}
+              width={rectWidth}
+              height={rectHeight}
+              preserveAspectRatio="none"
+              style={styles.absolute}
+            >
+              <Defs>
+                <RadialGradient key={gradientId} id={gradientId} cx="50%" cy="38%" r="82%" fx="50%" fy="38%">
+                  <Stop offset="0" stopColor={washColor} stopOpacity={washStops[0]} />
+                  <Stop offset="0.58" stopColor={washColor} stopOpacity={washStops[1]} />
+                  <Stop offset="1" stopColor={washColor} stopOpacity={washStops[2]} />
+                </RadialGradient>
+              </Defs>
+              {/*
+                这里必须用具体数值，不能用 width="100%" height="100%"。
+                react-native-svg 的 VirtualView 把画布尺寸缓存在 canvasWidth/canvasHeight 字段里，
+                百分比要经 relativeOnWidth/Height → getCanvasWidth/Height 读取该缓存，而缓存只在
+                SvgView 的 prop setter 触发的 clearChildCache() 里失效。本组件被 memo 包裹且
+                pic/blur/trueGaussian 在旋转时都不变，Svg 的 props 不会更新，onSizeChanged 也只
+                invalidate() 重绘、不清子缓存 —— 于是遮罩会一直按旧方向的画布尺寸绘制
+                （横屏切竖屏后只覆盖上半屏，下半屏露出未模糊未压暗的原图）。
+                传数值走 NUMBER 分支（value * scale），不读画布缓存，旋转后能正确铺满。
+              */}
+              <Rect key={gradientId} width={rectWidth} height={rectHeight} fill={`url(#${gradientId})`} />
+            </Svg>
+          </Animated.View>
+        )}
       </Animated.View>
     )
   }
 )
 
-const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', tune, forceRenderScript = false }: {
+const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', maskStyleFadeProgress, tune, forceRenderScript = false }: {
   /** 每个可见背景层的稳定标识，供 SVG 渐变缓存隔离和日志定位使用 */
   instanceId?: string
   pic: string
@@ -622,6 +851,14 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
    * 详见 `types/app_setting.d.ts` 里该键的注释。
    */
   maskStyle?: LX.AppSetting['playDetail.bgMaskStyle']
+  /**
+   * 蒙版覆盖（`maskStyle` 的运行时值）的过渡进度：0 = 用「未覆盖」的原色板，1 = 用 `maskStyle`。
+   *
+   * 传了它表示调用方在做**运行时蒙版切换**（播放详情页的歌词页，见 `lyricMaskFade.ts`）。
+   * 此时本组件不再让色板切换去驱动渐变 id 重建，而是把两套色板分成两层、只动上层不透明度 ——
+   * 否则每次切换都会有两三帧「没有蒙版的裸露模糊封面」，正是「切歌词页一闪一闪」的成因。
+   */
+  maskStyleFadeProgress?: Animated.Value
   /**
    * 参数调试（`playDetail.bgTune`）—— 见 `core/bgTune.ts`。
    *
@@ -716,6 +953,16 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   const strongBlurEnabled =
     maskStyle === 'blur' || maskStyle === 'tintBlur' || maskStyle === 'referenceBlur'
   /*
+    歌词页蒙版的「交叉淡入」是否启用。
+
+    调用方（`PageContent`）只在**运行时覆盖**真的生效时下传进度（用户自己就选了封面主色档时
+    不下传），所以这里只要「有进度 + 当前档位确实是封面主色」两条。启用后：
+    - 主渐变（`gaussianStops`）固定用**未重染**的色板当底；
+    - 重染过的色板改由过渡层渲染，不透明度跟随进度。
+    于是色板切换不再触发渐变 id 变化、也就不会重建整棵 SVG（切歌词页那一闪的根因）。
+  */
+  const lyricMaskFadeEnabled = maskStyleFadeProgress != null && tintMaskEnabled
+  /*
     参数调试（`playDetail.bgTune`）是否接管渲染。
 
     接管范围 = **调用方传了 `tune`** + 真高斯 + 非 opaque。
@@ -782,20 +1029,35 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     此时画面退成「裸露的模糊封面」，而不是变成一片白；底色那层单独回落到主题内容底色，
     避免底部出现一个透出页面背后内容的洞。
   */
+  /*
+    参数里「颜色 token」→ 真实 css 色，**不带**封面主色重染的那一版。
+
+    单独 memo 出来是为了歌词页的蒙版过渡：基础层要用「未重染」的色板、过渡层用重染过的，
+    两者必须由同一份输入算出，否则过渡两端会各自漂移。
+  */
+  const tuneMainBase = useMemo(
+    () =>
+      tuneEnabled && tune
+        ? tune.gradient.map((stop) =>
+            [resolveTuneColor(stopBaseColor(stop), tunePalette, 'transparent'), stop.alpha] as const
+          )
+        : null,
+    [tuneEnabled, tune, tunePalette]
+  )
   const tuneResolved = useMemo(() => {
-    if (!tuneEnabled || !tune) return null
-    const toPairs = (stops: BgTuneParams['gradient']) =>
-      stops.map((stop) => [resolveTuneColor(stopBaseColor(stop), tunePalette, 'transparent'), stop.alpha] as const)
+    if (!tuneEnabled || !tune || !tuneMainBase) return null
     return {
       // 底色是「画布底」，兜底必须不透明（否则底部会透出页面背后内容）；其余层兜底用透明，
       // 宁可少一层也别在取色完成前闪一片白
       base: resolveTuneColor(tune.baseColor, tunePalette, toCssRgb(base)),
       tint: resolveTuneColor(tune.tintColor, tunePalette, 'transparent'),
       ambient: resolveTuneColor(tune.ambientColor, tunePalette, 'transparent'),
-      main: tuneTintStops ?? toPairs(tune.gradient),
+      // 蒙版过渡期间主渐变必须停在「未重染」那一版，重染过的色板交给过渡层单独渲染
+      // （见 lyricFadeStops）—— 否则基础层自己就是重染色，两层叠起来过渡就失去意义。
+      main: lyricMaskFadeEnabled ? tuneMainBase : (tuneTintStops ?? tuneMainBase),
       mainOffsets: tune.gradient.map((stop) => stop.pos),
     }
-  }, [tuneEnabled, tune, tunePalette, tuneTintStops, base])
+  }, [tuneEnabled, tune, tunePalette, tuneMainBase, tuneTintStops, lyricMaskFadeEnabled, base])
   // 半屏（endColor）在接管场景下的末端收敛：保留参数前 N-1 档、末档换成页面底色，
   // 实现见 `core/bgTune.ts` 的 `collapseTuneIntoEndColor`（纯函数，可单独验证）。
   const tuneEndCollapse = useMemo(
@@ -831,6 +1093,16 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     () => (referenceMaskEnabled ? buildReferenceMask(coverColor, isLightTheme) : null),
     [referenceMaskEnabled, coverColor, isLightTheme]
   )
+  /*
+    过渡层（歌词页「封面主色」）的色板 —— 与基础层同一份输入重染出来的那一版。
+    两个分支各自对应自己的基础层：参数调试档用参数里的 token 作底，非参数档用主题色板作底。
+    只在过渡启用时才有值；否则整层不渲染，行为与改造前完全一致。
+  */
+  const lyricFadeStops = useMemo(() => {
+    if (!lyricMaskFadeEnabled) return null
+    if (tuneEnabled && tune) return tuneTintStops
+    return buildTintStops(coverColor, isLightTheme, isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK)
+  }, [lyricMaskFadeEnabled, tuneEnabled, tune, tuneTintStops, coverColor, isLightTheme])
   // 真高斯档位的垂直蒙版：按主题取深浅两套配色。
   // GAUSSIAN_STOPS_* 是模块级常量，取到的是稳定引用 —— 不会因为父组件重渲染而击穿 Layer 的 memo。
   const gaussianStops: readonly (readonly [string, number])[] = useMemo(() => {
@@ -840,7 +1112,9 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     if (tuneResolved) return tuneResolved.main
     // 参考蒙版：⑤ 主渐变（rawColor → canvasColor），位置数组见 REF_MAIN_OFFSETS
     if (referenceMask) return referenceMask.main
-    const themeStops = tintStops ?? (isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK)
+    const themeStops = (tintStops && !lyricMaskFadeEnabled)
+      ? tintStops
+      : (isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK)
     if (!endColor) return themeStops
     // 传入终点色时，从第 3 档开始滑向该颜色，并且从 0.66 起就已经是完全不透明的
     // 终点色（配 GAUSSIAN_STOP_OFFSETS_WITH_END 的 0.66 偏移）。
@@ -854,7 +1128,7 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
       [endColor, 1.0],
       [endColor, 1.0],
     ] as const
-  }, [isLightTheme, endColor, tintStops, referenceMask, tuneResolved, tuneEndCollapse])
+  }, [isLightTheme, endColor, tintStops, referenceMask, tuneResolved, tuneEndCollapse, lyricMaskFadeEnabled])
   const gaussianOffsets = useMemo(() => {
     if (tuneEndCollapse) return tuneEndCollapse.offsets
     if (tuneResolved) return tuneResolved.mainOffsets
@@ -1021,6 +1295,8 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
           forceRenderScript={forceRenderScript}
           gaussianStops={gaussianStops}
           gaussianOffsets={gaussianOffsets}
+          fadeStops={lyricFadeStops}
+          fadeProgress={lyricMaskFadeEnabled ? maskStyleFadeProgress : undefined}
           rectWidth={rectWidth}
           rectHeight={rectHeight}
           onShown={handleShown}

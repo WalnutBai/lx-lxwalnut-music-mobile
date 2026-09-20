@@ -3,7 +3,11 @@ import { View, AppState, Animated, TouchableOpacity, ScrollView } from 'react-na
 
 import Header, { HEADER_HEIGHT } from './components/Header'
 import Player from './Player'
-import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
+import PagerView, {
+  type PagerViewOnPageSelectedEvent,
+  type PagerViewOnPageScrollEvent,
+  type PageScrollStateChangedNativeEvent,
+} from 'react-native-pager-view'
 import Pic from './Pic'
 import Lyric from './Lyric'
 import SongInfo from './components/SongInfo'
@@ -18,6 +22,8 @@ import { useSettingValue } from '@/store/setting/hook'
 // 迷你歌词对齐 / 歌词页播放器开关是「四套独立配置」字段（按 样式×方向 分档），
 // 必须用 usePlayDetailProfileValue，理由见该 hook 的注释。
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
+// 歌词页「封面主色」蒙版的过渡进度 —— 滑动过程中跟随手指，不再等翻页停稳才硬切
+import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import Image from '@/components/common/Image'
@@ -297,23 +303,44 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   const [pageIndex, setPageIndex] = useState(playerPageIndex)
   const pagerViewRef = useRef<PagerView>(null)
   const showLyricRef = useRef(false)
+  // 与 pageIndex 同步的 ref：换歌时要读「用户当前停在哪一页」，
+  // 但不能把 pageIndex 写进那个 effect 的依赖（否则 setPageIndex 会自我触发）。
+  const pageIndexRef = useRef(playerPageIndex)
+  /*
+    ⚠️ 滑动中标志 —— 「反向翻页会闪两下」的修复核心，别删。
+
+    写背景蒙版进度的一共有两条路径：跟手的 `onPageScroll`（连续值）与 `pageIndex` 变化时
+    下面那个 effect（**直接写终点值**）。后者会被 ViewPager2 在**滑动还没停稳时**触发
+    （`ScrollEventAdapter.onScrolled` 的 mDispatchSelected 分支，注释原文
+    「Drag started settling, ... dispatch onPageSelected now」），两条路径于是同时往同一个
+    Animated.Value 上写：松手瞬间先被写成终点值 → settle 期间又被跟手值拉回中间 →
+    最后才平滑走到终点。用户看到的就是「两个过渡」。完整证据链见 StyleOne 同名字段。
+  */
+  const isScrollingRef = useRef(false)
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const { height: winHeight } = useWindowSize()
   const miniLyricAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
 
+  // 换歌只换内容，不改变用户停留的分页 —— 停在歌词页就继续停在歌词页。
+  // （原先这里无条件 setPage(playerPageIndex) 并把 showLyricRef 清掉，导致换歌必回主界面。）
+  // 跨平台换歌时「有没有信息页」会变、PagerView 因 key 变化重建，所以 initialPage 也要
+  // 跟着走，见下面的 restorePage。
   useEffect(() => {
-    setPageIndex(playerPageIndex)
-    showLyricRef.current = false
-    requestAnimationFrame(() => pagerViewRef.current?.setPage(playerPageIndex))
-  }, [musicInfo?.id, playerPageIndex])
+    const maxPage = showInfoPage ? 2 : 1
+    const target = showLyricRef.current ? lyricPageIndex : Math.min(pageIndexRef.current, maxPage)
+    pageIndexRef.current = target
+    setPageIndex(target)
+    requestAnimationFrame(() => pagerViewRef.current?.setPage(target))
+  }, [musicInfo?.id, lyricPageIndex, showInfoPage])
   const maxCoverHeight = useMemo(() => {
     const availableHeight = winHeight - HEADER_HEIGHT
     return Math.round(availableHeight * 0.38)
   }, [winHeight])
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
+    pageIndexRef.current = nativeEvent.position
     setPageIndex(nativeEvent.position)
     showLyricRef.current = nativeEvent.position === lyricPageIndex
     if (isKeepAwake || showLyricRef.current) {
@@ -322,6 +349,37 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
       screenUnkeepAwake()
     }
   }
+  // 歌词页蒙版进度跟随手指，见 `lyricMaskProgressFromScroll`（歌词页下标随「有没有信息页」变，
+  // 所以下标要传进去，不能写死页码）。
+  const onPageScroll = ({ nativeEvent }: PagerViewOnPageScrollEvent) => {
+    setLyricMaskFadeProgress(
+      lyricMaskProgressFromScroll(nativeEvent.position, nativeEvent.offset, lyricPageIndex)
+    )
+  }
+  /*
+    滑动状态（idle / dragging / settling）。这里干两件事：
+
+    ① 记录「是否仍在滑动」，供下面那个 effect 判断该不该插手 —— ViewPager2 会在滑动
+       尚未停稳时就派发 onPageSelected，见 isScrollingRef 的注释；
+    ② 停稳（idle）时按当前页码**精确校正**一次：`onPageScroll` 的最后一帧不保证正好落在
+       0 / 1（松手那一帧的 offset 常有零点几的残差），不校正就会停在半路上。
+  */
+  const onPageScrollStateChanged = ({ nativeEvent }: PageScrollStateChangedNativeEvent) => {
+    const scrolling = nativeEvent.pageScrollState !== 'idle'
+    isScrollingRef.current = scrolling
+    if (scrolling) return
+    setLyricMaskFadeProgress(pageIndexRef.current === lyricPageIndex ? 1 : 0)
+  }
+  // 页码 = lyricPageIndex 时是歌词页（信息页有无会让它变成 1 或 2，所以要进依赖）。
+  // 只处理**非滑动状态**下的页码变化（首帧、程序化跳页、PagerView 重建）；滑动过程中的
+  // 变化一律跳过，交给 onPageScroll 的连续值 —— 否则向后翻会被提前写成终点。
+  useEffect(() => {
+    if (isScrollingRef.current) return
+    setLyricMaskFadeProgress(pageIndex === lyricPageIndex ? 1 : 0)
+  }, [pageIndex, lyricPageIndex])
+  // 卸载时归零：离开播放详情页、或旋成横屏都不能残留上一次的进度。单独成一个 effect、
+  // 而不是上面那个的清理函数 —— 清理函数分不清「依赖变化」和「卸载」。
+  useEffect(() => () => setLyricMaskFadeProgress(0), [])
 
   const handleSwitchToLyricPage = useCallback(() => {
     pagerViewRef.current?.setPage(lyricPageIndex)
@@ -370,6 +428,11 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     }
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
   const containerPaddingH = useMemo(() => scaleSizeW(10), [])
+  // PagerView 的 key 会随「是否有信息页」变化而重建，而 initialPage 只在挂载那一刻生效：
+  // 用当前停留位置（而不是恒定的 playerPageIndex），跨平台换歌才不会被重建打回主界面。
+  const restorePage = showLyricRef.current
+    ? lyricPageIndex
+    : Math.min(pageIndexRef.current, showInfoPage ? 2 : 1)
 
   return (
     <>
@@ -377,7 +440,9 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
       <View style={styles.container}>
         <PagerView
           key={showInfoPage ? 'three-page' : 'two-page'}
-          initialPage={playerPageIndex}
+          initialPage={restorePage}
+          onPageScroll={onPageScroll}
+          onPageScrollStateChanged={onPageScrollStateChanged}
           onPageSelected={onPageSelected}
           style={styles.pagerView}
           ref={pagerViewRef}

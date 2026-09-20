@@ -28,13 +28,23 @@ export default function useCoverPalette(picUrl?: string | null): string | undefi
       setColor(undefined)
       return
     }
-    // 切歌未命中缓存先清空，避免沿用上一首的封面色把背景染成错误色相。
-    setColor(getCachedCoverAnalysis(picUrl)?.dominantColor)
+    /*
+      ⚠️ 只在命中缓存时立刻换色；未命中**保留当前色**，等分析结果回来再切（2026-09-20 改）。
+
+      原先这里无条件 `setColor(cached?.dominantColor)` —— 未命中缓存时先落成 undefined，
+      蒙版于是先回落一趟原始色板，等分析完成再切到新主色：**换歌时连着跳两次颜色**
+      （用户感知就是「颜色突然变浅、又突然变深」）。
+      保留旧色的代价只是在新主色算出来之前（本地缓存命中时通常几十毫秒）沿用上一首的色相，
+      而这段时间封面图本来就在做 350ms 交叉淡入，观感上远比跳两次自然。
+      分析确实取不到主色时仍会走下面那次 `setColor(undefined)`，不会一直留着旧色。
+    */
+    const cached = getCachedCoverAnalysis(picUrl)?.dominantColor
+    if (cached) setColor(cached)
     const reqId = ++reqIdRef.current
     void analyzeCover(picUrl).then((result) => {
       if (reqId !== reqIdRef.current) return
-      // 取不到主色时保持 undefined，调用方回落原始色板
-      if (result?.dominantColor) setColor(result.dominantColor)
+      // 取不到主色时回落原始色板
+      setColor(result?.dominantColor)
     })
   }, [picUrl])
 

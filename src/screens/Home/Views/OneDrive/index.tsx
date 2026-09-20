@@ -410,11 +410,11 @@ export default memo(() => {
     >
       <View style={{ ...styles.panel, borderColor: theme['c-border-background'] }}>
         <Text style={styles.label}>登录状态</Text>
-        <Text color={authInfo ? theme['c-primary-font'] : theme['c-font-label']}>
+        <Text color={authInfo ? theme['c-primary-font'] : theme['c-font']}>
           {authInfo ? `已登录${accountName ? `：${accountName}` : ''}` : '未登录'}
         </Text>
         {authInfo ? (
-          <Text style={styles.meta} color={theme['c-font-label']}>
+          <Text style={styles.meta} color={theme['c-font']}>
             Access Token 过期时间：{formatTime(authInfo.expiresAt)}
           </Text>
         ) : null}
@@ -429,7 +429,7 @@ export default memo(() => {
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={setClientId}
-          placeholderTextColor={theme['c-font-label']}
+          placeholderTextColor={theme['c-font']}
           selectionColor={theme['c-primary-light-100-alpha-300']}
           style={{
             ...styles.input,
@@ -437,7 +437,7 @@ export default memo(() => {
             color: theme['c-font'],
           }}
         />
-        <Text style={styles.tip} color={theme['c-font-label']}>
+        <Text style={styles.tip} color={theme['c-font']}>
           权限：Files.Read、User.Read、offline_access。
         </Text>
         <View style={styles.buttonRow}>
@@ -460,20 +460,20 @@ export default memo(() => {
 
       <View style={{ ...styles.panel, borderColor: theme['c-border-background'] }}>
         <Text style={styles.label}>配置方法</Text>
-        <Text style={styles.tip} color={theme['c-font-label']}>
+        <Text style={styles.tip} color={theme['c-font']}>
           1. 打开 Azure Portal，进入“应用注册”，新建应用。
         </Text>
-        <Text style={styles.tip} color={theme['c-font-label']}>
+        <Text style={styles.tip} color={theme['c-font']}>
           2. 账户类型选择“任何 Entra ID 租户 + 个人 Microsoft 帐户”。
         </Text>
-        <Text style={styles.tip} color={theme['c-font-label']}>
+        <Text style={styles.tip} color={theme['c-font']}>
           3. 在“身份验证”里添加“移动和桌面应用程序”，重定向 URI 选择
           https://login.microsoftonline.com/common/oauth2/nativeclient。
         </Text>
-        <Text style={styles.tip} color={theme['c-font-label']}>
+        <Text style={styles.tip} color={theme['c-font']}>
           4. 在高级设置里开启“允许公共客户端流”，保存后复制“应用程序(客户端) ID”填到上面。
         </Text>
-        <Text style={styles.tip} color={theme['c-font-label']}>
+        <Text style={styles.tip} color={theme['c-font']}>
           5. 点击设备码登录，浏览器授权完成后回来选择音乐目录并扫描。
         </Text>
       </View>
@@ -485,17 +485,17 @@ export default memo(() => {
             <Text selectable size={22} color={theme['c-primary-font']} style={styles.codeText}>
               {deviceInfo.userCode}
             </Text>
-            <Text selectable style={styles.tip} color={theme['c-font-label']}>
+            <Text selectable style={styles.tip} color={theme['c-font']}>
               {deviceInfo.message ?? `打开 ${deviceInfo.verificationUri} 输入上面的代码。`}
             </Text>
           </>
         ) : (
-          <Text style={styles.tip} color={theme['c-font-label']}>
+          <Text style={styles.tip} color={theme['c-font']}>
             点击“设备码登录”后，会打开微软登录页；按页面提示输入这里显示的代码。
           </Text>
         )}
         {statusText ? (
-          <Text style={styles.meta} color={theme['c-font-label']}>
+          <Text style={styles.meta} color={theme['c-font']}>
             {statusText}
           </Text>
         ) : null}
@@ -503,10 +503,10 @@ export default memo(() => {
 
       <View style={{ ...styles.panel, borderColor: theme['c-border-background'] }}>
         <Text style={styles.label}>目录</Text>
-        <Text color={theme['c-font-label']} style={styles.meta}>
+        <Text color={theme['c-font']} style={styles.meta}>
           当前：{getFolderName(currentFolder)}
         </Text>
-        <Text color={theme['c-font-label']} style={styles.meta}>
+        <Text color={theme['c-font']} style={styles.meta}>
           已选：{getFolderName(selectedFolder)}
         </Text>
         <View style={styles.buttonRow}>
@@ -534,7 +534,7 @@ export default memo(() => {
         </View>
 
         {folderLoading ? (
-          <Text style={styles.tip} color={theme['c-font-label']}>
+          <Text style={styles.tip} color={theme['c-font']}>
             正在读取目录...
           </Text>
         ) : folders.length ? (
@@ -545,13 +545,13 @@ export default memo(() => {
               onPress={() => setFolderStack((prev) => [...prev, folder])}
             >
               <Text numberOfLines={1}>{folder.name}</Text>
-              <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
+              <Text size={11} color={theme['c-font']} numberOfLines={1}>
                 {folder.path}
               </Text>
             </TouchableOpacity>
           ))
         ) : (
-          <Text style={styles.tip} color={theme['c-font-label']}>
+          <Text style={styles.tip} color={theme['c-font']}>
             {authInfo ? '当前目录没有子目录。' : '登录后可以浏览 OneDrive 目录。'}
           </Text>
         )}

@@ -393,6 +393,11 @@ declare global {
       'player.isShowLyricRoma': boolean
 
       /**
+       * 歌词是否加粗显示
+       */
+      'player.isLyricBold': boolean
+
+      /**
        * 是否在通知栏显示歌曲图片
        */
       'player.isShowNotificationImage': boolean

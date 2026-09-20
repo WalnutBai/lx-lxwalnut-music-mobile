@@ -231,7 +231,14 @@ export const getMusicUrl = async ({
           console.log(
             `[URL缓存] ❌ 探活失败 (httpStatus: ${probeResult.httpStatus}${debugTag})，清除过期缓存，重新请求`
           )
-        await invalidateMusicUrl(currentMusicInfo, targetQuality)
+        // ⚠️ 清缓存必须单独兜异常：外层那个 catch 是给「探活请求本身出错」兜底的，
+        // 它会把异常保守解释成「网络不通」并 `return cachedUrl`。若把写盘失败也丢进去，
+        // 就会把这条已确认失效的 URL 当可用返回（且 `invalidateMusicUrl` 现已 await，真会抛）。
+        try {
+          await invalidateMusicUrl(currentMusicInfo, targetQuality)
+        } catch (e) {
+          if (!silent) console.log(`[URL缓存] ⚠️ 清除过期缓存失败: ${(e as any)?.message || e}`)
+        }
         // 不 return，落空继续向下走正常请求逻辑 → 同 targetQuality / 同平台重新请求
       } catch (e) {
         // 探活本身网络出错（如断网），保守保留缓存，避免断网时丢掉可用缓存

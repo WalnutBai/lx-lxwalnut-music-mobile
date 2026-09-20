@@ -4,7 +4,18 @@ import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
   /*
-    ⚠️ 2026-09-19 再 +1 到 '2.3'：把「底层播放器背景不透明度」的默认值 55 → 95，
+    ⚠️ 2026-09-20 再 +1 到 '2.5'：把「软件默认主题」由「月里嫦娥」(`mid_autumn`) 改为
+    「乌漆嘛黑」(`ming`，原名「青出于黑」)，并让存量设备跟上（`config/setting.ts` 的
+    `initSetting` 里 `compareVer(version,'2.5') < 0` **且** `theme.id` 仍等于旧默认
+    `'mid_autumn'` 才改写 —— 用户自己选过的任何主题一律不动，只跟随「从未改过主题」的设备）。
+
+    ⚠️ 2026-09-20 +1 到 '2.4'：把竖屏新UI（`v2_portrait` 档案）的
+    「歌词字体大小」默认值 200 → 250、「封面显示大小」默认值 100 → 150，
+    并让存量设备跟上（`config/setting.ts` 的 `initSetting` 里
+    `compareVer(version,'2.4') < 0` **且** 值仍等于旧默认才改写 —— 用户自己拖过的值不动）。
+    只有竖屏新UI这一套档案改，v1 竖屏与两套横屏维持原值。
+
+    ⚠️ 2026-09-19 +1 到 '2.3'：把「底层播放器背景不透明度」的默认值 55 → 95，
     并让存量设备跟上（`config/setting.ts` 的 `initSetting` 里 `compareVer(version,'2.3') < 0`
     **且** 值仍等于旧默认 55 才改写 —— 用户自己拖过的值不动）。
 
@@ -15,7 +26,7 @@ const defaultSetting: LX.AppSetting = {
     所以 `config/setting.ts` 的 `initSetting` 用 `version === '2.1'` 精准挑出这批设备
     并 ×5 还原（语义等价：12/20 = 60/100）。新装设备与从未跑过 2.1 的设备都不会命中。
   */
-  version: '2.3',
+  version: '2.5',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -155,6 +166,8 @@ const defaultSetting: LX.AppSetting = {
   'player.isEnableAudioPreload': false,
   'player.isShowLyricTranslation': true,
   'player.isShowLyricRoma': false,
+  // 歌词加粗：开启后歌词页所有行统一加粗（含翻译行）
+  'player.isLyricBold': false,
   'player.isShowNotificationImage': true,
   'player.isS2t': false,
   'player.isShowBluetoothLyric': false,
@@ -182,10 +195,14 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.style.newUI': true,
   'playDetail.style.align': 'center',
   'playDetail.style.miniLyricAlign': 'center',
-  'playDetail.style.coverSize': 140,
+  // 竖屏新UI的默认值（真正生效的是 `playDetail.profiles.v2_portrait.coverSize`，
+  // 本键只是它的镜像，由 `core/playDetailProfile.ts` 在进入/旋转时同步）。
+  'playDetail.style.coverSize': 150,
   'playDetail.style.coverRadius': 16,
   'playDetail.style.miniLyricFontSize': 130,
-  'playDetail.vertical.style.lrcFontSize': 200,
+  // 竖屏默认值（同样只是 `playDetail.profiles.v2_portrait.lrcFontSize` 的镜像）。
+  // 横屏那套默认值未动，见 `core/playDetailProfile.ts` 的 createDefaultPlayDetailProfiles。
+  'playDetail.vertical.style.lrcFontSize': 250,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
   // 播放页背景风格：global=跟随全局（主题里的全局背景模糊＋全局背景不透明度），
@@ -320,7 +337,12 @@ const defaultSetting: LX.AppSetting = {
   'sync.webdav.uploadPath': '/LX_Music/',
   'sync.webdav.lastSyncTimeLists': 0,
 
-  'theme.id': 'mid_autumn',
+  // 软件默认主题：「乌漆嘛黑」(`ming`，原名「青出于黑」)。2026-09-20 由 'mid_autumn' 改来，
+  // 存量设备靠 version '2.5' 的迁移跟随（见 config/setting.ts）。
+  // ⚠️ `theme.lightId` / `theme.darkId` 是全项目**无消费点**的死键（只有这里与
+  //    types/app_setting.d.ts 声明，没有任何读取），真正决定当前主题的只有 `theme.id`；
+  //    亮/暗由 `common.isDarkTheme` / `common.isAutoTheme` 决定（见 theme/themes/index.ts:593 getTheme）。
+  'theme.id': 'ming',
   'theme.lightId': 'mid_autumn',
   'theme.darkId': 'black',
   'theme.hideBgDark': false,

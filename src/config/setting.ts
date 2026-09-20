@@ -349,6 +349,82 @@ export const initSetting = async () => {
     setting['theme.bottomPlayerBgOpacity'] = 95
   }
 
+  /*
+    竖屏新UI「歌词字体大小 / 封面显示大小」默认值升级（200 → 250、100 → 150，2026-09-20）。
+
+    为什么必须有这一步：`mergeSetting` 对**已存在**的键只保留存储值、不回落到默认值
+    （见上面 processKey 的 skip 判定），而这两个尺寸真正生效的是
+    `playDetail.profiles.v2_portrait` 里的字段。只改 `config/defaultSetting.ts` 与
+    `core/playDetailProfile.ts` 的话，凡是进过播放详情页、拖过这两个滑块的设备
+    都会永远停在旧值 —— 表现就是「默认值改了完全没反应」。
+
+    ⚠️ 判定要**同时**满足：
+      ① `compareVer(setting.version, '2.4') < 0` —— 这台设备还没跑过本次启动；
+      ② 值仍**恰好等于旧默认** —— 用户自己拖过的值一律不动。
+    只按 ①：用户把值拖回旧默认再重启会被反复覆写；
+    只按 ②：同一个版本内每次启动都会触发，等于这两个值永远拖不回旧默认。
+    跑过一次后 `updateSetting` 把 version 落成 '2.4'，下次启动 ① 不再成立 —— 幂等。
+    新装设备（`setting` 为 null）走全默认值，根本不进这一段。
+
+    ⚠️ 扁平键与档案**必须一起改**：消费方 `usePlayDetailProfileValue` 读的是
+    「当前方向档案」，扁平键只是它在进入/旋转时的镜像。只改扁平键的话，
+    用户一进播放详情页就会被旧档案值覆盖回去；只改档案则设置面板显示旧值
+    （它读扁平键）。两边的旧默认本来就不一致（封面 140 / 100），各自按自己的旧值判定。
+
+    ⚠️ 只有 `v2_portrait`（竖屏新UI）这一套改；v1 竖屏与两套横屏维持原值。
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.4') < 0) {
+    if (setting['playDetail.vertical.style.lrcFontSize'] === 200) {
+      setting['playDetail.vertical.style.lrcFontSize'] = 250
+    }
+    if (setting['playDetail.style.coverSize'] === 140) {
+      setting['playDetail.style.coverSize'] = 150
+    }
+
+    const profiles = setting['playDetail.profiles'] as LX.PlayDetailProfiles | undefined
+    const portraitProfile = profiles?.v2_portrait
+    if (profiles && portraitProfile && typeof portraitProfile === 'object') {
+      const nextPortrait = { ...portraitProfile }
+      let changed = false
+      if (nextPortrait.lrcFontSize === 200) {
+        nextPortrait.lrcFontSize = 250
+        changed = true
+      }
+      if (nextPortrait.coverSize === 100) {
+        nextPortrait.coverSize = 150
+        changed = true
+      }
+      if (changed) setting['playDetail.profiles'] = { ...profiles, v2_portrait: nextPortrait }
+    }
+  }
+
+  /*
+    软件默认主题更换（2026-09-20）：「月里嫦娥」(`mid_autumn`) → 「乌漆嘛黑」(`ming`)。
+
+    为什么必须有这一步：`mergeSetting` 对**已存在**的键只保留存储值、不回落到默认值
+    （见上面 processKey 的 skip 判定），所以只改 `config/defaultSetting.ts` 的话，
+    凡是启动过一次的设备都会停在旧默认主题「月里嫦娥」—— 表现就是「默认值改了完全没反应」。
+
+    ⚠️ 判定要**同时**满足：
+      ① `compareVer(setting.version, '2.5') < 0` —— 这台设备还没跑过本次启动；
+      ② `theme.id` 仍**恰好等于旧默认** `'mid_autumn'` —— 这是「用户从没自己选过主题」的判据。
+         `theme.id` 是用户显式选择（`core/theme.ts` 里切主题即 `updateSetting({ 'theme.id': id })`），
+         所以只跟随从未改过的设备；选过任何别的主题（含自定义主题、以及 1–2 月自动切到的
+         `happy_new_year`）一律不动。
+
+    只按 ①：用户把主题选回「月里嫦娥」再重启会被反复覆写；
+    只按 ②：同一个版本内每次启动都会触发，等于这个主题再也选不回来。
+    跑过一次后 `updateSetting` 把 version 落成 '2.5'，下次启动 ① 不再成立 —— 幂等。
+    新装设备（`setting` 为 null）走全默认值 `ming`，根本不进这一段。
+  */
+  if (
+    setting &&
+    compareVer((setting.version as string) ?? '', '2.5') < 0 &&
+    setting['theme.id'] === 'mid_autumn'
+  ) {
+    setting['theme.id'] = 'ming'
+  }
+
   const updatedSetting = updateSetting(setting, true)
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
 

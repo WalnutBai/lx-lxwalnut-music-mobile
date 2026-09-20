@@ -12,6 +12,7 @@ import IsSwipeToShowPlaylist from './IsSwipeToShowPlaylist'
 import IsHandleAudioFocus from './IsHandleAudioFocus'
 import IsShowLyricTranslation from './IsShowLyricTranslation'
 import IsShowLyricRoma from './IsShowLyricRoma'
+import IsLyricBold from './IsLyricBold'
 import PlayHighQuality from './PlayHighQuality'
 import IsS2T from './IsS2T'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
@@ -35,6 +36,7 @@ export const PlayerStyleSettings = () => {
       <IsHandleAudioFocus />
       <IsShowLyricTranslation />
       <IsShowLyricRoma />
+      <IsLyricBold />
       <IsS2T />
       <PlayHighQuality />
     </Section>

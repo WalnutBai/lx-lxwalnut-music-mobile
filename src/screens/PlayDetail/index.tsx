@@ -4,6 +4,9 @@ import { useHorizontalMode } from '@/utils/hooks'
 
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
+// 歌词页「封面主色」蒙版的过渡进度（运行时，不落盘）—— 滑动过程中 0→1 跟随手指，
+// 背景层据此把原色板与封面色板交叉淡入，而不是等翻页停稳后硬切（见该模块顶部注释）
+import { lyricMaskFadeProgress } from './lyricMaskFade'
 import BgTuneDebugOverlay from './components/BgTuneDebugOverlay'
 import PageContent from '@/components/PageContent'
 import StatusBar from '@/components/common/StatusBar'
@@ -79,7 +82,20 @@ export default ({ componentId }: { componentId: string }) => {
     // usePlayDetailBgValues：启用播放详情页独立的不透明度 / 模糊度（四套独立配置）。
     // 这是播放详情页唯一的 PageContent（横屏的内层已在 Horizontal/StyleOne|StyleTwo 里去掉），
     // 横竖屏共用同一层背景。
-    <PageContent allowDynamicBackground enableGradientBg usePlayDetailBgValues>
+    <PageContent
+      allowDynamicBackground
+      enableGradientBg
+      usePlayDetailBgValues
+      /*
+        蒙版固定用「封面主色」档，由 `maskStyleFadeProgress` 决定显示多少：
+        播放主页 0（用户原色板）、歌词页 1、翻页过程中是中间值。
+        以前这里是 `isLyricPage ? 'tint' : undefined` —— 布尔只能在翻页停稳后翻转，
+        于是蒙版在那一刻硬切（还伴随整棵渐变 SVG 重建）⇒ 切歌词页「一闪一闪」。
+        竖屏分页写进度、横屏不分页（卸载时归零），见 `lyricMaskFade.ts`。
+      */
+      maskStyleOverride="tint"
+      maskStyleFadeProgress={lyricMaskFadeProgress}
+    >
       <StatusBar />
       {isHorizontalMode ? (
         <Horizontal key="play-detail-horizontal" componentId={componentId} />

@@ -1,5 +1,5 @@
 // import { useEffect, useState } from 'react'
-import { View, StyleSheet } from 'react-native'
+import { View, StyleSheet, Animated } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import { useWindowSize } from '@/utils/hooks'
@@ -39,6 +39,27 @@ interface Props {
    * 不传时沿用 `c-main-background` 的原行为。
    */
   contentBackgroundColor?: string
+  /**
+   * 覆盖「模糊渐变」档的蒙版预设（不传 = 沿用用户设置 `playDetail.bgMaskStyle`）。
+   *
+   * 目前只有播放详情页在用：竖屏固定传 `tint`（封面主色，底部加深），
+   * 由下面的 `maskStyleFadeProgress` 决定**这个覆盖能显示多少** —— 播放主页是 0（用户原色板）、
+   * 歌词页是 1、翻页过程中是中间值。
+   * 走覆盖而不是改设置项，是为了不把切页动作写进用户的持久化配置
+   * （见 `screens/PlayDetail/lyricMaskFade.ts`）。
+   *
+   * ⚠️ 用户自己就选了封面主色档（`tint` / `tintBlur`）时覆盖整条失效：两页本来同色，
+   * 不需要过渡，否则主页反而会被换回原色板。
+   */
+  maskStyleOverride?: LX.AppSetting['playDetail.bgMaskStyle']
+  /**
+   * 蒙版覆盖的过渡进度（0 = 用户原色板，1 = 覆盖档位）。
+   *
+   * 背景层据此把「原色板」与「覆盖档色板」分成两层叠着画、只动上层不透明度 ——
+   * 原因是渐变 SVG 的 id 参与色板 hash、id 又是 React key，色板一变整棵 `<Svg>` 会被
+   * 卸载重建，中间至少一帧没有蒙版（就是切歌词页时那个「闪」）。见 `lyricMaskFade.ts`。
+   */
+  maskStyleFadeProgress?: Animated.Value
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
@@ -50,6 +71,8 @@ export default ({
   usePlayDetailBgValues = false,
   disableBackground = false,
   contentBackgroundColor,
+  maskStyleOverride,
+  maskStyleFadeProgress,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
@@ -65,6 +88,18 @@ export default ({
   // 「模糊渐变」档的蒙版预设（原始 / 封面主色 / 加强模糊 / 两者）。只在播放详情页的
   // 渐变分支被消费；其它页面用 ImageBackground，不受影响。
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
+  /*
+    歌词页的运行时覆盖（封面主色）。两种档位本身就以封面主色为底（`tint` / `tintBlur`），
+    覆盖等于没覆盖 —— 此时整条覆盖与过渡都失效，避免把主页也换成原始色板。
+  */
+  const maskStyleIsTintPreset = bgMaskStyle === 'tint' || bgMaskStyle === 'tintBlur'
+  const maskStyleOverrideApplies = maskStyleOverride != null && !maskStyleIsTintPreset
+  const maskStyle = maskStyleOverrideApplies ? maskStyleOverride : bgMaskStyle
+  /*
+    过渡进度只在「覆盖真的生效」时下传：背景层据此把原色板与覆盖色板分成两层交叉淡入，
+    而不是靠换色板触发整棵渐变 SVG 重建（那样每换一次就闪一帧，见 `lyricMaskFade.ts`）。
+  */
+  const maskStyleFade = maskStyleOverrideApplies ? maskStyleFadeProgress : undefined
   // 参数调试（动态模板）：全局设置，开启后接管「模糊渐变」档的整条渲染链。
   // 与 bgMaskStyle 同类（全局、不参与四套独立配置）；用 useBgTune 而不是裸 useSettingValue ——
   // 它多一层版本校验，保证拿到的永远是当前代码版本的默认模糊界面参数（见 core/bgTune.ts 的 BG_TUNE_REV）。
@@ -146,7 +181,8 @@ export default ({
             pic={pic}
             blur={GRADIENT_BLUR_RADIUS}
             trueGaussian={trueGaussianGradientEnabled}
-            maskStyle={bgMaskStyle}
+            maskStyle={maskStyle}
+            maskStyleFadeProgress={maskStyleFade}
             tune={bgTune}
             forceRenderScript={forceRenderScript}
           />
@@ -184,7 +220,7 @@ export default ({
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, bgMaskStyle, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground, contentBackgroundColor])
+  }, [children, pic, theme, bgStyle, maskStyle, maskStyleFade, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground, contentBackgroundColor])
 
   return (
     <>

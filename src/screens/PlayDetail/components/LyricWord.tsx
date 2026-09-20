@@ -119,29 +119,30 @@ interface LineRange {
   total: number
 }
 
-// ponytail: 缓存按 text+size 做 key，字号差 <3px 复用（2px 不改变断行）
+// ponytail: 缓存按 text+size+fontWeight 做 key，字号差 <3px 复用（2px 不改变断行）
 const measurementCache = new Map<string, TextLine[]>()
 
 const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, textAlign, fontWeight = '400', lineHeight, numberOfLines, isActive = false, total }: LyricWordProps) => {
-  const cacheKey = `${text}:${size}`
+  const cacheKey = `${text}:${size}:${fontWeight}`
   const [textLines, setTextLines] = useState<TextLine[]>(() => measurementCache.get(cacheKey) ?? [])
   const [measured, setMeasured] = useState(() => measurementCache.has(cacheKey))
   const usedPlayedColor = isActive ? playedColor : unplayedColor
 
   useEffect(() => {
-    const key = `${text}:${size}`
+    const key = `${text}:${size}:${fontWeight}`
     const cached = measurementCache.get(key)
     if (cached) { setTextLines(cached); setMeasured(true); return }
-    // 字号差 <1px 复用旧缓存（0.5px 不改变断行）
+    // 字号差 <1px 复用旧缓存（0.5px 不改变断行）。
+    // 但字重会改变文本宽度进而改变断行，所以只复用同字重的缓存（歌词加粗开关）。
     for (const [k, v] of measurementCache.entries()) {
-      if (k.startsWith(`${text}:`)) {
-        const cs = parseFloat(k.split(':').pop()!)
+      if (k.startsWith(`${text}:`) && k.endsWith(`:${fontWeight}`)) {
+        const cs = parseFloat(k.split(':').slice(-2)[0])
         if (Math.abs(cs - size) < 1) { setTextLines(v); setMeasured(true); return }
         setTextLines(v); setMeasured(false); return
       }
     }
     setTextLines([]); setMeasured(false)
-  }, [text, size])
+  }, [text, size, fontWeight])
 
   const handleTextLayout = (e: TextLayoutEvent) => {
     if (measured) return
@@ -156,7 +157,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     // 只接受完整的测量结果：总字符数必须等于原文长度
     // 避免容器宽度未确定时返回的不完整断行被缓存
     if (cursor !== text.length) return
-    measurementCache.set(`${text}:${size}`, lines)
+    measurementCache.set(`${text}:${size}:${fontWeight}`, lines)
     setTextLines(lines)
     setMeasured(true)
   }

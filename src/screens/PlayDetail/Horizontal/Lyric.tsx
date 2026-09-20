@@ -30,6 +30,9 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
+import { useBgPic } from '@/store/common/hook'
+// 歌词配色跟随背景图明暗反色（取不到图时回落主题色，见 hook 内注释）
+import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 
 type FlatListType = FlatListProps<Line>
 
@@ -39,9 +42,10 @@ interface LineProps {
   activeLine: number
   onLayout: (lineNum: number, height: number, width: number) => void
   onPress: (index: number) => void
+  lyricColors?: LyricColors | null
 }
 const LrcLine = memo(
-  ({ line, lineNum, activeLine, onLayout, onPress }: LineProps) => {
+  ({ line, lineNum, activeLine, onLayout, onPress, lyricColors }: LineProps) => {
     const theme = useTheme()
     const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
     const textAlign = usePlayDetailProfileValue('playDetail.style.align')
@@ -51,17 +55,29 @@ const LrcLine = memo(
     const lineHeight = setSpText(size) * 1.3
 
     const colors = useMemo(() => {
+      // 跟随背景反色：颜色本身已带 alpha，不再叠 opacity
+      if (lyricColors) {
+        return isActive
+          ? ([lyricColors.active, lyricColors.activeTranslation, 1] as const)
+          : ([lyricColors.inactive, lyricColors.inactiveTranslation, 1] as const)
+      }
       return isActive
         ? ([theme['c-primary'], theme['c-primary-alpha-200'], 1] as const)
         : ([theme['c-350'], theme['c-300'], 0.8] as const)
-    }, [isActive, theme])
+    }, [isActive, theme, lyricColors])
 
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
     const wordLines = useLrcWordSet()
     const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
     const hasWordData = shouldShowWordLyric && !!wordLines[lineNum]?.length
+    // 歌词加粗（player.isLyricBold）：开启后所有行（含翻译行）统一加粗
+    const isLyricBold = useSettingValue('player.isLyricBold')
+    // 逐字模式下的行 + 翻译行：原本只有当前行加粗
+    const activeOnlyWeight = isLyricBold || (isActive && !hasWordData) ? 'bold' : 'normal'
+    // 非逐字模式下的原文行：已播行原本也加粗
+    const playedWeight = isLyricBold || ((isPlayed || isActive) && !hasWordData) ? 'bold' : 'normal'
     const wordPlayedColor = colors[0]
-    const wordUnplayedColor = theme['c-350']
+    const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-350']
     // 翻译行无独立逐字时间戳，显式计算"原文逐字行总时长"，让翻译与原文逐字行同步开始/结束。
     const mainWords = wordLines[lineNum]
     const wordTotal = mainWords?.length
@@ -91,7 +107,7 @@ const LrcLine = memo(
               isActive={isActive}
               size={size}
               textAlign={textAlign}
-              fontWeight={isActive && !hasWordData ? 'bold' : 'normal'}
+              fontWeight={activeOnlyWeight}
               lineHeight={lineHeight}
             />
           ) : (
@@ -100,7 +116,7 @@ const LrcLine = memo(
                 ...styles.lineText,
                 textAlign,
                 lineHeight,
-                fontWeight: (isPlayed || isActive) && !hasWordData ? 'bold' : 'normal',
+                fontWeight: playedWeight,
               }}
               textBreakStrategy="simple"
               color={colors[0]}
@@ -119,12 +135,12 @@ const LrcLine = memo(
                 words={wordLines[lineNum]}
                 lineTime={line.time}
                 total={lineTotal > 0 ? lineTotal : 4000}
-                unplayedColor={theme['c-350']}
+                unplayedColor={wordUnplayedColor}
                 playedColor={colors[1]}
                 isActive={isActive}
                 size={size * 0.8}
                 textAlign={textAlign}
-                fontWeight={isActive && !hasWordData ? 'bold' : 'normal'}
+                fontWeight={activeOnlyWeight}
                 lineHeight={lineHeight * 0.8}
               />
             ) : (
@@ -134,7 +150,7 @@ const LrcLine = memo(
                   ...styles.lineTranslationText,
                   textAlign,
                   lineHeight: lineHeight * 0.8,
-                  fontWeight: isActive && !hasWordData ? 'bold' : 'normal',
+                  fontWeight: activeOnlyWeight,
                 }}
                 textBreakStrategy="simple"
                 color={colors[1]}
@@ -155,7 +171,8 @@ const LrcLine = memo(
       prevProps.line === nextProps.line &&
       prevProps.activeLine != nextProps.lineNum &&
       nextProps.activeLine != nextProps.lineNum &&
-      prevProps.onPress === nextProps.onPress
+      prevProps.onPress === nextProps.onPress &&
+      prevProps.lyricColors === nextProps.lyricColors
     )
   }
 )
@@ -164,6 +181,8 @@ const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 export default () => {
   const lyricLines = useLrcSet()
   const { line } = useLrcPlay()
+  // 取一次、整列表共用：每行各调一次会挂 N 个订阅（换歌时 N 次 setState）
+  const lyricColors = useLyricColors(useBgPic())
   const flatListRef = useRef<FlatList>(null)
   const playLineRef = useRef<PlayLineType>(null)
   const isPauseScrollRef = useRef(true)
@@ -428,10 +447,11 @@ export default () => {
           activeLine={line}
           onLayout={handleLineLayout}
           onPress={handleLinePress}
+          lyricColors={lyricColors}
         />
       )
     },
-    [line, handleLineLayout, handleLinePress]
+    [line, handleLineLayout, handleLinePress, lyricColors]
   )
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 

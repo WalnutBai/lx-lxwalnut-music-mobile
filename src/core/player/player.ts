@@ -411,11 +411,14 @@ const delayRetry = async (
   })
 }
 
+// `allowDeadUrlRetry`：「验到 URL 已死」时是否允许再走一轮正常获取流程（见下方 !isValid 分支）。
+// 只有本轮由本函数自己递归发起的那一次会传 false，防止无限重取。
 const getMusicPlayUrl = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   isRefresh = false,
   isRetryed = false,
-  allowToggleSource?: boolean
+  allowToggleSource?: boolean,
+  allowDeadUrlRetry = true
 ): Promise<MusicPlayUrlResult | null> => {
   setStatusText(global.i18n.t('player__getting_url'))
   addLoadTimeout()
@@ -510,17 +513,14 @@ const getMusicPlayUrl = async (
     resolvedMusicInfo as LX.Music.MusicInfoOnline
   )
   const qualitySizes = (resolvedMusicInfo as LX.Music.MusicInfoOnline).meta?._qualitys || {}
-  const {
-    valid: isValid,
-    actualQuality,
-    qualityConfidence,
-  } = await validateAudioUrl(
+  const validation = await validateAudioUrl(
     url,
     requestedQuality,
     qualitySizes,
     (msg) => console.log(`[URL验证] ${msg}`),
     { source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source }
   )
+  const { valid: isValid, actualQuality, qualityConfidence } = validation
   let qualityConfirmed = false
   let qualityLabel = ''
   if (isValid && actualQuality && QUALITY_RANK.includes(actualQuality as LX.Quality)) {
@@ -544,6 +544,36 @@ const getMusicPlayUrl = async (
   })
 
   if (!isValid) {
+    /*
+      「验到 URL 已死」≠「播放失败」，两者不该走同一条路。
+
+      缓存探活失败后 `online.ts` 会清缓存继续往下重新请求，但那条链只能自愈
+      「取链接时命中过期缓存」一种情况；本轮 URL 也可能是刚取回来的（或探活因网络异常
+      保守放行），此时只有走到播放器这一步验证才暴露 403（网易 CDN 路径首段就是签名
+      过期时刻，实测 403 + `X-AUTH-MSG: auth failed - expired url`）。
+      旧实现这里直接 `executeFailureStrategy`，第一顺位「降低音质」立刻把 master 降到
+      下一档，于是表现为「重新申请却变成 SQ」。
+
+      改为先按正常播放的取链接流程重跑一轮 —— 与首次播放完全同一份实现：
+      清过期缓存 + 一次主路由（`getMusicUrl`）+ 两次同源重取（`retrySameSourceUrl`）。
+      递归时 `isRefresh: true`：`online.ts` 会清缓存并跳过缓存短路分支，确保真打接口；
+      `allowDeadUrlRetry: false` 保证只重取一轮，重取回来的 URL 若仍失效才交给失败策略。
+
+      仅对「URL 层面」的失效重取（httpStatus >= 400：403 过期 / 404 / 410 …；
+      或 error：连接失败、超时）。返回 200 却判无效的属于格式/内容问题
+      （加密格式黑名单、非音频 Content-Type、大小对不上），重取同一个源没有意义，
+      照旧直接交给失败策略。
+    */
+    const isDeadUrl = (validation.httpStatus ?? 0) >= 400 || !!validation.error
+    if (allowDeadUrlRetry && isDeadUrl) {
+      console.log(
+        `[音质验证] ❌ URL已失效 (httpStatus: ${validation.httpStatus ?? '无'}${
+          validation.error ? `, error: ${validation.error}` : ''
+        })，按正常流程清缓存重取（主路由 + 同源重取）`
+      )
+      setStatusText('链接已失效，重新获取')
+      return await getMusicPlayUrl(musicInfo, true, isRetryed, allowToggleSource, false)
+    }
     console.log(`[音质验证] ❌ URL验证失败，触发降级策略`)
     setStatusText('URL验证失败，尝试降级...')
     return executeFailureStrategy(

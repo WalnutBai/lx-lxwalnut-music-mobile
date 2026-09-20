@@ -20,14 +20,14 @@ export type PlayDetailProfileKey =
 const DEFAULT_BG_PIC_OPACITY = 60
 const DEFAULT_BG_BLUR = 5
 
-const createProfile = (lrcFontSize: number): LX.PlayDetailProfile => ({
+const createProfile = (lrcFontSize: number, coverSize: number): LX.PlayDetailProfile => ({
   playbackRate: 1,
   lyricProgressEnabled: true,
   lrcFontSize,
   lyricAlign: 'center',
   miniLyricFontSize: 130,
   miniLyricAlign: 'center',
-  coverSize: 100,
+  coverSize,
   coverRadius: 16,
   coverSpin: true,
   showPlayerOnLyric: true,
@@ -39,11 +39,21 @@ const createProfile = (lrcFontSize: number): LX.PlayDetailProfile => ({
   bgBlur: DEFAULT_BG_BLUR,
 })
 
+/**
+ * 四套档案的默认值。`coverSize` 单位是百分比（50–150，消费点按 `值 / 100` 换算）；
+ * `lrcFontSize` 直接作字号消费（设置面板滑块 100–300）。
+ *
+ * ⚠️ 2026-09-20：竖屏新UI（`v2_portrait`）的两个尺寸默认值按用户要求调大
+ * —— 歌词字体大小 200 → 250、封面显示大小 100 → 150，**只动这一套**；
+ * v1 竖屏与横屏两套维持原值（200/220、封面 100）。
+ * 存量设备的对应值由 `config/setting.ts` 的 `initSetting` 迁移
+ * （`compareVer(version,'2.4') < 0` 且值仍等于旧默认才改写）。
+ */
 export const createDefaultPlayDetailProfiles = (): LX.PlayDetailProfiles => ({
-  v1_portrait: createProfile(200),
-  v1_landscape: createProfile(220),
-  v2_portrait: createProfile(200),
-  v2_landscape: createProfile(220),
+  v1_portrait: createProfile(200, 100),
+  v1_landscape: createProfile(220, 100),
+  v2_portrait: createProfile(250, 150),
+  v2_landscape: createProfile(220, 100),
 })
 
 /**

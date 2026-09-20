@@ -146,11 +146,34 @@ function getHslSaturation(rgb: [number, number, number]): number {
 }
 
 /**
+ * HSL 色相（0–360）。与 `getHslSaturation` 同一套阈值口径；饱和度为 0 时返回 0
+ * （调用方不应对无色相的色块做色相聚合）。
+ */
+function getHslHue(rgb: [number, number, number]): number {
+  const r = Math.max(0, Math.min(255, rgb[0])) / 255
+  const g = Math.max(0, Math.min(255, rgb[1])) / 255
+  const b = Math.max(0, Math.min(255, rgb[2])) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  if (max === min) return 0
+  const delta = max - min
+  let hue: number
+  if (max === r) hue = (g - b) / delta + (g < b ? 6 : 0)
+  else if (max === g) hue = (b - r) / delta + 2
+  else hue = (r - g) / delta + 4
+  return hue * 60
+}
+
+/**
  * 参考 APK 不让大面积的黑边、白底或灰色占位块仅凭人口夺走主色。
  * 这里保留同样的软惩罚（0.26），不硬编码排除中性色，以免纯黑/纯白专辑封面失去可用主色。
+ *
+ * `populationOverride`：色相聚合后以「家族总人口」参与人口权重（见 analyzeBytes），
+ * 其余评分口径不变。
  */
-function scoreSwatch(swatch: Swatch): number {
-  const population = Number.isFinite(swatch.population) ? swatch.population : 0
+function scoreSwatch(swatch: Swatch, populationOverride?: number): number {
+  const rawPopulation = populationOverride ?? swatch.population
+  const population = Number.isFinite(rawPopulation) ? rawPopulation : 0
   const rgb = getSwatchRgb(swatch)
   if (population <= 0 || !rgb) return -1
 
@@ -214,23 +237,61 @@ function analyzeBytes(
     const swatches = MMCQ(sampled, { colorCount: 64 }) as Swatch[]
     let bestHex: Swatch | null = null
     let bestHexScore = -1
+    let bestHexPopulation = 0
     let bestIcon: Swatch | null = null
-    for (const swatch of swatches) {
-      if (!swatch) continue
 
+    // 主题色家族聚合 —— 2026-09-20 真机实测（《轻淅 La vaguelette》封面）发现：
+    // MMCQ 经常把同一主题色拆成多个小簇（蓝紫主题色被拆成 3-5 个簇，单簇人口被摊薄、
+    // 单簇评分压不过别人），而大面积底色/肤色往往整簇保留，仅凭 log10 人口权重抢走主色，
+    // 「封面主色」蒙版因此被染成与封面观感完全不符的灰调。
+    // 按「色相 ±15°」把色块聚合成家族、以家族总人口参与评分；家族代表色块取家族内
+    // 人口最大的单簇。评分公式（scoreSwatch）本身不动 —— 单变量约束不破。
+    // 低饱和（< 0.1）色块色相不稳定（灰底的「色相」是噪声），不参与聚合、各自成族。
+    interface HueFamily {
+      hue: number
+      population: number
+      head: Swatch
+    }
+    const families: HueFamily[] = []
+    const HUE_FAMILY_WINDOW = 15
+    for (const swatch of swatches) {
+      if (!swatch || !swatch.hex) continue
+      const rgb = getSwatchRgb(swatch)
+      if (!rgb || !(swatch.population > 0)) continue
+      const saturation = getHslSaturation(rgb)
+      if (saturation >= 0.1) {
+        const hue = getHslHue(rgb)
+        const family = families.find((f) => {
+          if (f.hue < 0) return false
+          const delta = Math.abs(f.hue - hue)
+          return Math.min(delta, 360 - delta) <= HUE_FAMILY_WINDOW
+        })
+        if (family) {
+          family.population += swatch.population
+          if (swatch.population > family.head.population) family.head = swatch
+          continue
+        }
+        families.push({ hue, population: swatch.population, head: swatch })
+        continue
+      }
+      families.push({ hue: -1, population: swatch.population, head: swatch })
+    }
+    for (const family of families) {
       // 参考 APK 的 `pickPaletteColor` 对基础色块的 roleWeight 为 1，
       // 再按 getSwatchScore 排序；这能避免黑色背景仅凭面积压过黄色主体。
-      const score = swatch.hex ? scoreSwatch(swatch) : -1
+      const score = scoreSwatch(family.head, family.population)
       if (
-        swatch.hex &&
-        (score > bestHexScore ||
-          (score === bestHexScore &&
-            (!bestHex || swatch.population > bestHex.population)))
+        score > bestHexScore ||
+        (score === bestHexScore && family.population > bestHexPopulation)
       ) {
-        bestHex = swatch
+        bestHex = family.head
         bestHexScore = score
+        bestHexPopulation = family.population
       }
+    }
 
+    for (const swatch of swatches) {
+      if (!swatch) continue
       // 顶部图标仍沿用原来的「最大自然色块」口径，避免把主色修正扩大到无关行为。
       if (swatch.bodyTextColor && (!bestIcon || swatch.population > bestIcon.population)) {
         bestIcon = swatch
