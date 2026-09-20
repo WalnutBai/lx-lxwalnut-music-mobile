@@ -23,10 +23,23 @@ export const BETA_MODE = true
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
-  announcementId: 'beta_260917_1',
-  title: '9.17 Beta 测试版',
+  announcementId: 'beta_260919_1',
+  title: '9.19 Beta 测试版',
   content: [
-    `## 9.17 Beta
+    `## 9.19 Beta
+
+### 优化
+
+- 优化部分界面下文字显示不清晰的问题
+
+### 修复
+
+- 修复暂停时拖动进度条会意外触发播放的问题
+- 修复全局背景透明度无法调节的问题
+- 修复部分设备初始化时失败的问题`,
+    `## 历史日志
+
+## 9.17 Beta
 
 ### 优化
 
@@ -36,8 +49,7 @@ const betaAnnouncement = {
 ### 修复
 
 - 修复右侧导航栏全局阴影显示异常的问题
-- 修复导航键方式下界面适配的问题`,
-    `## 历史日志
+- 修复导航键方式下界面适配的问题
 
 ## 9.15 Beta
 

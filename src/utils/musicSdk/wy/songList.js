@@ -63,37 +63,99 @@ export default {
     const { id, cookie } = await this.getListId(rawId)
     if (cookie) this.cookie = cookie
 
-    // ⚠️ 必须用 linuxapi + /api/linux/forward（对齐上游），不能用 weapi/v3/playlist/detail。
-    // 原因：weapi/v3/playlist/detail 服务端会对 playlist.trackIds 做上限截断
-    // （实测 2000 首的歌单只返回 990 条），而本函数下游全部依赖
-    // `body.playlist.trackIds.length` 作为 total 与取歌 id 列表 ——
-    // 一旦被截断，就会出现「歌单明明 2000 首，收藏只进来 990 首」的丢歌事故。
-    // linuxapi 的 n=100000 能拿到完整 trackIds，上游多年来一直用它。
-    const requestObj_listDetail = httpFetch('https://music.163.com/api/linux/forward', {
-      method: 'post',
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-        Cookie: this.cookie,
-      },
-      credentials: 'omit',
-      cache: 'default',
-      form: linuxapi({
-        method: 'POST',
-        url: 'https://music.163.com/api/v3/playlist/detail',
-        params: {
+    // 双端点策略（2026-09-20 真机/沙箱实测修正旧结论）：
+    // - 匿名 weapi 与 linux/forward 的 trackIds 都是全量返回（4409 首歌单实测两端点均 4409 条），
+    //   旧注释「weapi 截断 2000 首只回 990」已证伪（提交 2869d29 引入的错误归因）。
+    // - 之前「不填 CK 就报错」的真相：linux/forward 是网易 Linux 客户端端点，部分网络 IP
+    //   （校园网/蜂窝 CGNAT 等共享出口）会触发 -462 人机验证 / 405 操作频繁；填 CK 只是
+    //   让登录态绕过 IP 风控。weapi（网页端点）在同网络下实测不触发。
+    // - 主用 weapi（对齐上游 lx-lxwalnut），失败回退 linux/forward，两全其美；
+    //   重试前退避 1s，避免无间隔连发加重 IP 频控。
+    // - Cookie 交给请求层统一注入（utils/request.js 对 music.163.com 注入 common.wy_cookie），
+    //   仅「id###token」私有歌单场景显式带 token，避免大小写两个 Cookie 头并存。
+    const headersBase = {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+      origin: 'https://music.163.com',
+      Referer: 'https://music.163.com',
+    }
+    if (cookie) headersBase.cookie = cookie
+
+    let body = null
+    // 终态错误（401 隐私歌单 / -462 IP 风控人机验证）：重试无意义，直接抛给页面
+    let terminalError = null
+    try {
+      const requestObj_listDetail = httpFetch('https://music.163.com/weapi/v3/playlist/detail', {
+        method: 'post',
+        headers: headersBase,
+        credentials: 'omit',
+        cache: 'default',
+        form: weapi({
           id,
           n: this.limit_song,
           s: 8,
-        },
-      }),
-    })
+          csrf_token: '',
+        }),
+      })
 
-    const { statusCode, body } = await requestObj_listDetail.promise
-    if (statusCode !== 200 || body.code !== this.successCode) {
-      if (body.code === 401) {
-        throw new Error(body.message || '该歌单为隐私歌单或需要登录')
+      const r = await requestObj_listDetail.promise
+      if (r.statusCode === 200 && r.body?.code === this.successCode && r.body?.playlist) {
+        body = r.body
+      } else if (r.body?.code === 401) {
+        terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
+      } else if (r.body?.code === -462) {
+        // -462 verifyType 40：网易对该网络 IP 要求人机验证，换端点/重试都无效
+        terminalError = new Error('网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试')
+      } else {
+        console.log(`[wy 歌单详情] weapi 主端点失败（code=${r.body?.code} status=${r.statusCode}），改走 linux/forward 兜底`)
       }
+    } catch (err) {
+      console.log('[wy 歌单详情] weapi 主端点异常：', err.message)
+    }
+    if (terminalError) throw terminalError
+
+    if (!body) {
+      // 兜底：网易 Linux 客户端端点（对齐上游 lx-music-mobile 的传统实现）
+      try {
+        const requestObj_listDetailFallback = httpFetch('https://music.163.com/api/linux/forward', {
+          method: 'post',
+          headers: {
+            ...headersBase,
+            'User-Agent':
+              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
+          },
+          credentials: 'omit',
+          cache: 'default',
+          form: linuxapi({
+            method: 'POST',
+            url: 'https://music.163.com/api/v3/playlist/detail',
+            params: {
+              id,
+              n: this.limit_song,
+              s: 8,
+            },
+          }),
+        })
+
+        const r = await requestObj_listDetailFallback.promise
+        if (r.statusCode === 200 && r.body?.code === this.successCode && r.body?.playlist) {
+          body = r.body
+        } else if (r.body?.code === 401) {
+          terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
+        } else if (r.body?.code === -462) {
+          terminalError = new Error('网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试')
+        } else {
+          console.log(`[wy 歌单详情] linux/forward 兜底也失败（code=${r.body?.code} status=${r.statusCode}）`)
+        }
+      } catch (err) {
+        console.log('[wy 歌单详情] linux/forward 兜底异常：', err.message)
+      }
+    }
+    if (terminalError) throw terminalError
+
+    if (!body) {
+      // 退避后再重试：无间隔连发会加重网易 IP 频控（405 操作频繁）
+      await new Promise((resolve) => setTimeout(resolve, 1000))
       return this.getListDetail(rawId, page, ++tryNum)
     }
     if (!body.playlist.trackIds || body.playlist.trackIds.length === 0) {

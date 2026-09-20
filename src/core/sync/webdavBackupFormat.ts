@@ -1,4 +1,4 @@
-import { base64ToUint8, createZip, parseZip, uint8ToBase64 } from '@/theme/themes/zipUtils'
+import { base64ToUint8, createZipBytes, parseZip, uint8ToBase64 } from '@/theme/themes/zipUtils'
 
 export const WEBDAV_BACKUP_FILES = {
   playlists: 'playlists.json',
@@ -41,7 +41,8 @@ const createThemesZip = (data: BackupData, lastModified: number): Uint8Array => 
     if (file.path.startsWith('fonts/'))
       files.push({ name: file.path, data: base64ToUint8(file.data) })
   }
-  return base64ToUint8(createZip(files))
+  // 直接产字节：以前 createZip 返回 base64 再 base64ToUint8 转回来，几 MB 数据白过两轮逐字节循环
+  return createZipBytes(files)
 }
 
 const createImagesZip = (data: BackupData, lastModified: number): Uint8Array => {
@@ -53,17 +54,26 @@ const createImagesZip = (data: BackupData, lastModified: number): Uint8Array => 
       files.push({ name: file.path, data: base64ToUint8(file.data) })
     }
   }
-  return base64ToUint8(createZip(files))
+  return createZipBytes(files)
 }
 
-export const createWebDAVBackupFiles = (
+/** 让出 JS 线程一个宏任务：大文件（zip / 全量 JSON）逐个打包之间调用，避免连续重活把 UI 冻住到同步结束 */
+const yieldToUI = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+/**
+ * 逐个产出备份文件（async generator）。
+ *
+ * ⚠️ 以前是一次性同步构建全部文件（含 themes.zip / images.zip 的纯 JS 打包）再循环上传 ——
+ * 打包期间 JS 线程完全冻结，界面无法交互直到整个同步结束。现在改成逐文件产出，
+ * 每个文件之间让出一帧，消费端还能穿插网络上传的天然空档。
+ */
+export async function* createWebDAVBackupFiles(
   data: BackupData,
   selection: LX.ConfigFile.BackupSelection,
   lastModified: number
-): BackupFile[] => {
-  const files: BackupFile[] = []
+): AsyncGenerator<BackupFile> {
   if (selection.lists) {
-    files.push({
+    yield {
       name: WEBDAV_BACKUP_FILES.playlists,
       content: JSON.stringify({
         version: '2',
@@ -74,61 +84,65 @@ export const createWebDAVBackupFiles = (
         downloadTasks: selection.downloadTasks ? data.downloadTasks : undefined,
       }),
       binary: false,
-    })
+    }
+    await yieldToUI()
   }
   if (selection.settings) {
-    files.push(
-      {
-        name: WEBDAV_BACKUP_FILES.settings,
-        content: legacyJson(lastModified, data.settings),
-        binary: false,
-      },
-      {
-        name: WEBDAV_BACKUP_FILES.userApis,
-        content: legacyJson(lastModified, data.userApis),
-        binary: false,
-      }
-    )
+    yield {
+      name: WEBDAV_BACKUP_FILES.settings,
+      content: legacyJson(lastModified, data.settings),
+      binary: false,
+    }
+    await yieldToUI()
+    yield {
+      name: WEBDAV_BACKUP_FILES.userApis,
+      content: legacyJson(lastModified, data.userApis),
+      binary: false,
+    }
+    await yieldToUI()
   }
   if (selection.playStats) {
-    files.push({
+    yield {
       name: WEBDAV_BACKUP_FILES.playStats,
       content: partJson(lastModified, { playHistory: data.playHistory, playStats: data.playStats }),
       binary: false,
-    })
+    }
+    await yieldToUI()
   }
   if (selection.downloadTasks) {
-    files.push({
+    yield {
       name: WEBDAV_BACKUP_FILES.downloadTasks,
       content: partJson(lastModified, { downloadTasks: data.downloadTasks }),
       binary: false,
-    })
+    }
+    await yieldToUI()
   }
   if (selection.themes) {
-    files.push({
+    yield {
       name: WEBDAV_BACKUP_FILES.themes,
       content: createThemesZip(data, lastModified),
       binary: true,
-    })
+    }
+    await yieldToUI()
   }
   if (selection.images) {
-    files.push({
+    yield {
       name: WEBDAV_BACKUP_FILES.images,
       content: createImagesZip(data, lastModified),
       binary: true,
-    })
+    }
+    await yieldToUI()
   }
   if (selection.cookies || selection.webAccounts) {
-    files.push({
+    yield {
       name: WEBDAV_BACKUP_FILES.accounts,
       content: partJson(lastModified, {
         cookies: selection.cookies ? data.cookies : undefined,
         webAccounts: selection.webAccounts ? data.webAccounts : undefined,
       }),
       binary: false,
-    })
+    }
   }
-  return files
 }
 
 export const getSelectedWebDAVBackupFileNames = (

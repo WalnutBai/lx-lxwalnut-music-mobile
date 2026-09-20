@@ -13,7 +13,7 @@ import downloadState from '@/store/download/state'
 import { getOneDriveAuth, saveOneDriveAuth } from '@/core/oneDrive/auth'
 import { updateSetting } from '@/core/common'
 import { overwriteUserApis } from '@/core/userApi'
-import { exportDataSnapshot, getData, importDataSnapshot, saveData } from '@/plugins/storage'
+import { getData, importDataSnapshot, saveData } from '@/plugins/storage'
 import {
   existsFile,
   mkdir,
@@ -189,8 +189,13 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     const userApiScripts: Record<string, string> = {}
     for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
     data.userApis = { list: userApiList, scripts: userApiScripts }
-    data.appStorage = await exportDataSnapshot(shouldExcludeStorageKey)
     data.recognitionSource = await musicRecognition.getRecognitionSource()
+    /*
+      ⚠️ 不再收集 data.appStorage（全量存储快照）：以前这里会逐 key 读一遍 AsyncStorage
+      并 JSON.parse（用户有几百个 URL 缓存键时就是几百次 bridge 往返），但收集结果
+      从未写进任何上传文件（createWebDAVBackupFiles 不消费它）—— 纯属同步卡顿的死重。
+      恢复侧的 data.appStorage 消费保留，兼容旧版云端 legacy backup.json。
+    */
   }
   const privateDirs: string[] = []
   if (actualSelection.themes) privateDirs.push('fonts')

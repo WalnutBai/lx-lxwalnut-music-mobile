@@ -45,6 +45,29 @@ import { isQishuiEnabled } from '@/core/qishui'
 import { getQsAudioDuration } from '@/utils/musicSdk/qs'
 type RelayTarget = LX.OnlineSource | 'none'
 
+/*
+  ==================== 播放意图（playIntent） ====================
+  true = 当前确实希望播放器发声。
+
+  ⚠️ 只在「用户动作」边界改写：`play()` / `setMusicUrl()` 置 true，
+  `pause()` / `stop()` 置 false。**不能由播放器状态事件驱动** —— 正常切歌时
+  `handlePlay()` 会先 `setStop()` + `app_event.pause()`，那一刻 `playerState.isPlay`
+  也是 false，拿它当判据会把每一次合法切歌都误判成「暂停态」。
+
+  为什么要这个标记：暂停态下 seek（拖进度条）会让 ExoPlayer 进入 STATE_BUFFERING，
+  而 `ExoPlayback.getState()`（node_modules/react-native-track-player/.../ExoPlayback.java:250）
+  对 `STATE_BUFFERING && !playWhenReady` 返回 STATE_CONNECTING ⇒ JS 收到 `playerLoadstart`。
+  若照旧启动「加载失败」25s 计时（`core/init/player/playerEvent.ts`），到点会走
+  handleError → 失败策略 → `setResource()` → `handlePlayMusic()` 里那句硬编码的
+  `TrackPlayer.play()`（`plugins/player/playList.ts:295`），于是变成
+  「暂停时拖进度条，约半分钟后突然自动播放」。用本标记把这条链在入口掐掉。
+*/
+let playIntent = false
+export const setPlayIntent = (val: boolean) => {
+  playIntent = val
+}
+export const getPlayIntent = () => playIntent
+
 const RELAY_SOURCE_LABELS: Record<LX.OnlineSource, string> = {
   kw: '酷我',
   kg: '酷狗',
@@ -599,6 +622,9 @@ export const setMusicUrl = (
   isRefresh?: boolean,
   allowToggleSource?: boolean
 ) => {
+  // 「解析并加载这首歌」= 本次一定要发声（本函数的所有调用方都是播放语义：
+  // 切歌 / 点播放时重取 / 换音质重取）。详见文件顶部的 playIntent 说明。
+  setPlayIntent(true)
   const originalMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   playLog('开始获取播放资源', {
     songId: musicInfo.id,
@@ -1239,6 +1265,9 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
 export const play = () => {
   if (playerState.playMusicInfo.musicInfo == null) return
 
+  // 用户明确要求发声 → 置位播放意图（下面两个分支都会真的让播放器播起来）。
+  setPlayIntent(true)
+
   const currentMusicInfo = playerState.playMusicInfo.musicInfo
   const currentId =
     'progress' in currentMusicInfo ? currentMusicInfo.metadata.musicInfo.id : currentMusicInfo.id
@@ -1266,6 +1295,8 @@ export const play = () => {
  * Pause playback
  */
 export const pause = async () => {
+  // 用户明确要求停下 → 撤销播放意图。此后暂停态下的 seek 只改位置，不再被当成「加载中」。
+  setPlayIntent(false)
   await setPause()
 }
 
@@ -1273,6 +1304,7 @@ export const pause = async () => {
  * Stop playback
  */
 export const stop = async () => {
+  setPlayIntent(false)
   await setStop()
   setTimeout(() => {
     global.app_event.stop()

@@ -29,30 +29,17 @@ const crc32 = (data: Uint8Array): number => {
 // base64 字符表
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
-/**
- * Uint8Array → base64 字符串
- */
-export const uint8ToBase64 = (bytes: Uint8Array): string => {
-  let result = ''
-  const len = bytes.length
-  for (let i = 0; i < len; i += 3) {
-    const b0 = bytes[i]
-    const b1 = i + 1 < len ? bytes[i + 1] : 0
-    const b2 = i + 2 < len ? bytes[i + 2] : 0
-    result += B64_CHARS[b0 >> 2]
-    result += B64_CHARS[((b0 & 3) << 4) | (b1 >> 4)]
-    result += i + 1 < len ? B64_CHARS[((b1 & 15) << 2) | (b2 >> 6)] : '='
-    result += i + 2 < len ? B64_CHARS[b2 & 63] : '='
-  }
-  return result
-}
+// base64 字符对应的字节值表（uint8ToBase64 输出用）
+const B64_BYTES = (() => {
+  const table = new Uint8Array(64)
+  for (let i = 0; i < 64; i++) table[i] = B64_CHARS.charCodeAt(i)
+  return table
+})()
 
-/**
- * base64 字符串 → Uint8Array
- */
-export const base64ToUint8 = (b64: string): Uint8Array => {
-  const lookup: number[] = new Array(128)
-  for (let i = 0; i < 128; i++) lookup[i] = -1
+// base64 字符 → 6bit 值的查找表（base64ToUint8 用，模块级只建一次 ——
+// 以前每次调用都重建 128 长度数组 + 3 个填充循环，图片逐张解码时是白做的开销）
+const B64_LOOKUP = (() => {
+  const lookup = new Int8Array(128).fill(-1)
   for (let i = 0; i < 26; i++) {
     lookup[65 + i] = i
     lookup[97 + i] = i + 26
@@ -60,12 +47,55 @@ export const base64ToUint8 = (b64: string): Uint8Array => {
   for (let i = 0; i < 10; i++) lookup[48 + i] = i + 52
   lookup[43] = 62
   lookup[47] = 63
+  return lookup
+})()
 
+// String.fromCharCode.apply 单次调用的安全参数上限
+const FROM_CHAR_CODE_CHUNK = 0x8000
+
+/**
+ * Uint8Array → base64 字符串
+ *
+ * ⚠️ 性能关键路径（WebDAV 同步的 themes.zip / images.zip 都走这里）：
+ * 以前是逐 3 字节往结果字符串 += 4 个字符 —— 几 MB 的 zip 就是几百万次字符串拼接，
+ * Hermes 上能把 JS 线程冻结几十秒（同步期间整个界面卡死）。现在先把 base64 写进
+ * Uint8Array（纯数字运算），最后分块 String.fromCharCode 一次性转字符串。
+ */
+export const uint8ToBase64 = (bytes: Uint8Array): string => {
+  const len = bytes.length
+  const outLen = Math.ceil(len / 3) * 4
+  const out = new Uint8Array(outLen)
+  let pos = 0
+  for (let i = 0; i < len; i += 3) {
+    const b0 = bytes[i]
+    const b1 = i + 1 < len ? bytes[i + 1] : 0
+    const b2 = i + 2 < len ? bytes[i + 2] : 0
+    out[pos++] = B64_BYTES[b0 >> 2]
+    out[pos++] = B64_BYTES[((b0 & 3) << 4) | (b1 >> 4)]
+    out[pos++] = i + 1 < len ? B64_BYTES[((b1 & 15) << 2) | (b2 >> 6)] : 61 // '='
+    out[pos++] = i + 2 < len ? B64_BYTES[b2 & 63] : 61
+  }
+  const chunks: string[] = []
+  for (let i = 0; i < outLen; i += FROM_CHAR_CODE_CHUNK) {
+    chunks.push(
+      String.fromCharCode.apply(null, out.subarray(i, Math.min(i + FROM_CHAR_CODE_CHUNK, outLen)) as unknown as number[])
+    )
+  }
+  return chunks.join('')
+}
+
+/**
+ * base64 字符串 → Uint8Array
+ * 主循环仍是逐字符解码（输出直接写 Uint8Array，无字符串拼接），
+ * 查找表已提到模块级。
+ */
+export const base64ToUint8 = (b64: string): Uint8Array => {
   // 计算输出长度
   let outLen = 0
   for (let i = 0; i < b64.length; i++) {
-    if (b64[i] === '=') break
-    if (lookup[b64.charCodeAt(i)] >= 0) outLen++
+    const code = b64.charCodeAt(i)
+    if (code === 61) break // '='
+    if (code < 128 && B64_LOOKUP[code] >= 0) outLen++
   }
   outLen = Math.floor(outLen * 3 / 4)
 
@@ -74,10 +104,10 @@ export const base64ToUint8 = (b64: string): Uint8Array => {
   let bits = 0
   let accum = 0
   for (let i = 0; i < b64.length; i++) {
-    const c = b64.charCodeAt(i)
-    if (c === 61) break // '='
-    if (c >= 128) continue
-    const val = lookup[c]
+    const code = b64.charCodeAt(i)
+    if (code === 61) break // '='
+    if (code >= 128) continue
+    const val = B64_LOOKUP[code]
     if (val < 0) continue
     accum = (accum << 6) | val
     bits += 6
@@ -152,13 +182,13 @@ const uint8ToStr = (bytes: Uint8Array): string => {
 }
 
 // 写入小端 16 位整数到 Uint8Array
-const writeU16 = (arr: number[], offset: number, val: number) => {
+const writeU16 = (arr: Uint8Array, offset: number, val: number) => {
   arr[offset] = val & 0xFF
   arr[offset + 1] = (val >>> 8) & 0xFF
 }
 
 // 写入小端 32 位整数到 Uint8Array
-const writeU32 = (arr: number[], offset: number, val: number) => {
+const writeU32 = (arr: Uint8Array, offset: number, val: number) => {
   arr[offset] = val & 0xFF
   arr[offset + 1] = (val >>> 8) & 0xFF
   arr[offset + 2] = (val >>> 16) & 0xFF
@@ -171,9 +201,14 @@ interface ZipFileData {
 }
 
 /**
- * 创建 ZIP 文件（返回 base64 字符串）
+ * 创建 ZIP 文件（STORED 无压缩模式），返回原始字节。
+ *
+ * ⚠️ 性能关键路径（WebDAV 同步 themes.zip / images.zip、本地备份、主题导出都走这里）：
+ * 以前先把整个 zip 缓冲 `Array.from` 成普通 JS number 数组（几 MB = 几百万个 boxed 元素，
+ * 内存与 GC 都是灾难），所有写入都在这个数组上做、最后再逐字节复制回 Uint8Array。
+ * 现在直接在 Uint8Array 上写，文件数据用 `buffer.set` 整块拷贝。
  */
-export const createZip = (files: { name: string; data: string | Uint8Array }[]): string => {
+export const createZipBytes = (files: { name: string; data: string | Uint8Array }[]): Uint8Array => {
   // 准备文件数据（全部转为 Uint8Array）
   const zipFiles: ZipFileData[] = files.map((f) => ({
     name: f.name,
@@ -182,101 +217,99 @@ export const createZip = (files: { name: string; data: string | Uint8Array }[]):
 
   // 计算总大小
   let totalSize = 0
-  const entries: { name: string; data: Uint8Array; offset: number; crc: number; size: number }[] = []
+  const entries: { nameBytes: Uint8Array; data: Uint8Array; offset: number; crc: number; size: number }[] = []
 
   for (const file of zipFiles) {
     const nameBytes = strToUint8(file.name)
     const crc = crc32(file.data)
     const size = file.data.length
-    const localHeaderSize = 30 + nameBytes.length
-    entries.push({ name: file.name, data: file.data, offset: totalSize, crc, size })
-    totalSize += localHeaderSize + size
+    entries.push({ nameBytes, data: file.data, offset: totalSize, crc, size })
+    totalSize += 30 + nameBytes.length + size
   }
 
   // 计算中央目录大小
   let centralDirSize = 0
   for (const entry of entries) {
-    const nameBytes = strToUint8(entry.name)
-    centralDirSize += 46 + nameBytes.length
+    centralDirSize += 46 + entry.nameBytes.length
   }
 
   const eocdSize = 22
   const finalSize = totalSize + centralDirSize + eocdSize
   const buffer = new Uint8Array(finalSize)
-  const view: number[] = Array.from(buffer)
 
   // 写入本地文件头 + 文件数据
   let pos = 0
   for (const entry of entries) {
-    const nameBytes = strToUint8(entry.name)
-
     // Local File Header (30 bytes)
-    writeU32(view, pos, 0x04034b50) // signature
-    writeU16(view, pos + 4, 20) // version needed
-    writeU16(view, pos + 6, 0) // flags
-    writeU16(view, pos + 8, 0) // compression: stored
-    writeU16(view, pos + 10, 0) // mod time
-    writeU16(view, pos + 12, 0) // mod date
-    writeU32(view, pos + 14, entry.crc) // CRC-32
-    writeU32(view, pos + 18, entry.size) // compressed size
-    writeU32(view, pos + 22, entry.size) // uncompressed size
-    writeU16(view, pos + 26, nameBytes.length) // filename length
-    writeU16(view, pos + 28, 0) // extra field length
+    writeU32(buffer, pos, 0x04034b50) // signature
+    writeU16(buffer, pos + 4, 20) // version needed
+    writeU16(buffer, pos + 6, 0) // flags
+    writeU16(buffer, pos + 8, 0) // compression: stored
+    writeU16(buffer, pos + 10, 0) // mod time
+    writeU16(buffer, pos + 12, 0) // mod date
+    writeU32(buffer, pos + 14, entry.crc) // CRC-32
+    writeU32(buffer, pos + 18, entry.size) // compressed size
+    writeU32(buffer, pos + 22, entry.size) // uncompressed size
+    writeU16(buffer, pos + 26, entry.nameBytes.length) // filename length
+    writeU16(buffer, pos + 28, 0) // extra field length
     pos += 30
 
-    // 文件名
-    for (let i = 0; i < nameBytes.length; i++) view[pos++] = nameBytes[i]
-
-    // 文件数据
-    for (let i = 0; i < entry.data.length; i++) view[pos++] = entry.data[i]
+    // 文件名 + 文件数据（整块拷贝，不再逐字节循环）
+    buffer.set(entry.nameBytes, pos)
+    pos += entry.nameBytes.length
+    buffer.set(entry.data, pos)
+    pos += entry.data.length
   }
 
   // 写入中央目录
   const centralDirStart = pos
   for (const entry of entries) {
-    const nameBytes = strToUint8(entry.name)
-
     // Central Directory File Header (46 bytes)
-    writeU32(view, pos, 0x02014b50) // signature
-    writeU16(view, pos + 4, 20) // version made by
-    writeU16(view, pos + 6, 20) // version needed
-    writeU16(view, pos + 8, 0) // flags
-    writeU16(view, pos + 10, 0) // compression: stored
-    writeU16(view, pos + 12, 0) // mod time
-    writeU16(view, pos + 14, 0) // mod date
-    writeU32(view, pos + 16, entry.crc) // CRC-32
-    writeU32(view, pos + 20, entry.size) // compressed size
-    writeU32(view, pos + 24, entry.size) // uncompressed size
-    writeU16(view, pos + 28, nameBytes.length) // filename length
-    writeU16(view, pos + 30, 0) // extra field length
-    writeU16(view, pos + 32, 0) // file comment length
-    writeU16(view, pos + 34, 0) // disk number start
-    writeU16(view, pos + 36, 0) // internal file attributes
-    writeU32(view, pos + 38, 0) // external file attributes
-    writeU32(view, pos + 42, entry.offset) // relative offset of local header
+    writeU32(buffer, pos, 0x02014b50) // signature
+    writeU16(buffer, pos + 4, 20) // version made by
+    writeU16(buffer, pos + 6, 20) // version needed
+    writeU16(buffer, pos + 8, 0) // flags
+    writeU16(buffer, pos + 10, 0) // compression: stored
+    writeU16(buffer, pos + 12, 0) // mod time
+    writeU16(buffer, pos + 14, 0) // mod date
+    writeU32(buffer, pos + 16, entry.crc) // CRC-32
+    writeU32(buffer, pos + 20, entry.size) // compressed size
+    writeU32(buffer, pos + 24, entry.size) // uncompressed size
+    writeU16(buffer, pos + 28, entry.nameBytes.length) // filename length
+    writeU16(buffer, pos + 30, 0) // extra field length
+    writeU16(buffer, pos + 32, 0) // file comment length
+    writeU16(buffer, pos + 34, 0) // disk number start
+    writeU16(buffer, pos + 36, 0) // internal file attributes
+    writeU32(buffer, pos + 38, 0) // external file attributes
+    writeU32(buffer, pos + 42, entry.offset) // relative offset of local header
     pos += 46
 
     // 文件名
-    for (let i = 0; i < nameBytes.length; i++) view[pos++] = nameBytes[i]
+    buffer.set(entry.nameBytes, pos)
+    pos += entry.nameBytes.length
   }
 
   const centralDirEnd = pos
 
   // 写入 EOCD (22 bytes)
-  writeU32(view, pos, 0x06054b50) // signature
-  writeU16(view, pos + 4, 0) // disk number
-  writeU16(view, pos + 6, 0) // disk number with central directory
-  writeU16(view, pos + 8, entries.length) // number of entries on this disk
-  writeU16(view, pos + 10, entries.length) // total number of entries
-  writeU32(view, pos + 12, centralDirEnd - centralDirStart) // size of central directory
-  writeU32(view, pos + 16, centralDirStart) // offset of central directory
-  writeU16(view, pos + 20, 0) // comment length
-  pos += 22
+  writeU32(buffer, pos, 0x06054b50) // signature
+  writeU16(buffer, pos + 4, 0) // disk number
+  writeU16(buffer, pos + 6, 0) // disk number with central directory
+  writeU16(buffer, pos + 8, entries.length) // number of entries on this disk
+  writeU16(buffer, pos + 10, entries.length) // total number of entries
+  writeU32(buffer, pos + 12, centralDirEnd - centralDirStart) // size of central directory
+  writeU32(buffer, pos + 16, centralDirStart) // offset of central directory
+  writeU16(buffer, pos + 20, 0) // comment length
 
-  // 复制回 Uint8Array
-  for (let i = 0; i < finalSize; i++) buffer[i] = view[i]
+  return buffer
+}
 
-  return uint8ToBase64(buffer)
+/**
+ * 创建 ZIP 文件（返回 base64 字符串）—— API 保持不变（主题导入导出等既有调用点）。
+ * WebDAV 同步路径请直接用 {@link createZipBytes}，避免 base64 ↔ 字节的双重往返。
+ */
+export const createZip = (files: { name: string; data: string | Uint8Array }[]): string => {
+  return uint8ToBase64(createZipBytes(files))
 }
 
 /**

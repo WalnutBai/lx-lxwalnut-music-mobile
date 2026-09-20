@@ -177,7 +177,7 @@ const uploadSelectedBackup = async (): Promise<boolean> => {
   try {
     const timestamp = Date.now()
     const data = await getAllDataForSync(selection)
-    for (const file of createWebDAVBackupFiles(data, selection, timestamp)) {
+    for await (const file of createWebDAVBackupFiles(data, selection, timestamp)) {
       const path = getRemoteBackupPartPath(file.name)
       if (file.binary) await webdav.uploadBinaryFile(path, file.content as Uint8Array)
       else await webdav.uploadFile(path, file.content as string)
@@ -448,8 +448,7 @@ export async function manualUploadBackup() {
   try {
     const timestamp = Date.now()
     const data = await getAllDataForSync(selection)
-    const files = createWebDAVBackupFiles(data, selection, timestamp)
-    for (const file of files) {
+    for await (const file of createWebDAVBackupFiles(data, selection, timestamp)) {
       const path = getRemoteBackupPartPath(file.name)
       if (file.binary) {
         await webdav.uploadBinaryFile(path, file.content as Uint8Array)
