@@ -36,7 +36,6 @@ const LineWord = memo(({
   textAlign,
   fontWeight = '400',
   lineHeight,
-  numberOfLines,
   isActive = false,
   clipMode = false,
 }: LineWordProps) => {
@@ -84,11 +83,16 @@ const LineWord = memo(({
           style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: textWidth, backgroundColor: 'rgba(255,0,0,0.30)' }}
         />
       )}
+      {/* ⚠️ 溢出策略必须与普通歌词一致：**不给 numberOfLines**，宽度不够就交给原生折行，
+          绝不截断成省略号（普通歌词就是 `AnimatedColorText` 不传 numberOfLines）。
+          并且必须用 `textBreakStrategy="simple"` —— 与 LyricWord 测量层的隐藏 Text 同策略。
+          两侧策略不同会导致同一段文本断点不同：测量按字符塞满，渲染按词断行时放不下，
+          于是单行 Text 直接出省略号（就是"歌词正常、逐字缺字"的成因）。 */}
       <Text
         size={size}
         color={unplayedColor}
         style={sharedStyle}
-        numberOfLines={numberOfLines}
+        textBreakStrategy="simple"
         onLayout={handleTextLayout}
       >{text}</Text>
       {/* [DEBUG-GREEN] 绿块：已播遮罩层 */}
@@ -97,11 +101,13 @@ const LineWord = memo(({
         pointerEvents="none"
         style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden', backgroundColor: debugOverlay ? 'rgba(0,255,0,0.30)' : undefined }}
       >
+        {/* 遮罩层用 width 固定文字布局宽度（外层容器宽度=动画裁剪宽度，不固定会被压成 0）。
+            同样不限制行数：万一该行放不下，两层一起折行，与普通歌词表现一致。 */}
         <Text
           size={size}
           color={playedColor}
           style={[sharedStyle, textWidth ? { width: textWidth } : null]}
-          numberOfLines={numberOfLines}
+          textBreakStrategy="simple"
         >{text}</Text>
       </View>
     </View>
@@ -134,11 +140,13 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     if (cached) { setTextLines(cached); setMeasured(true); return }
     // 字号差 <1px 复用旧缓存（0.5px 不改变断行）。
     // 但字重会改变文本宽度进而改变断行，所以只复用同字重的缓存（歌词加粗开关）。
+    // ⚠️ 不同字号的缓存**绝不能**拿来先渲染：断行是按旧字号算出来的，套到新字号上
+    //    每行都会变宽 → 单行 Text 放不下 → 截断成省略号（"歌词正常、逐字缺字"的直接成因）。
+    //    字号变了就清空，先按普通歌词渲染完整文本，等新断行测完再切逐字。
     for (const [k, v] of measurementCache.entries()) {
       if (k.startsWith(`${text}:`) && k.endsWith(`:${fontWeight}`)) {
         const cs = parseFloat(k.split(':').slice(-2)[0])
         if (Math.abs(cs - size) < 1) { setTextLines(v); setMeasured(true); return }
-        setTextLines(v); setMeasured(false); return
       }
     }
     setTextLines([]); setMeasured(false)
@@ -213,7 +221,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
 
   const sharedStyle = { textAlign, fontWeight, lineHeight } as const
 
-  // 单行快速通道
+  // 单行快速通道（外部显式要求单行时跳过测量）
   if (numberOfLines === 1) {
     return (
       <View>
@@ -228,7 +236,6 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           textAlign={textAlign}
           fontWeight={fontWeight}
           lineHeight={lineHeight}
-          numberOfLines={1}
           clipMode={true}
           isActive={isActive}
         />
@@ -236,43 +243,20 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     )
   }
 
-  // 测量阶段：隐藏 Text 自由换行，onTextLayout 获取视觉行。
-  // 只接受完整测量（cursor === text.length），避免宽度未确定时的错误断行。
-  if (!measured && textLines.length === 0) {
-    return (
-      <View style={{ opacity: 0 }} pointerEvents="none">
-        <Text
-          size={size}
-          style={sharedStyle}
-          textBreakStrategy="simple"
-          onTextLayout={handleTextLayout}
-        >{text}</Text>
-      </View>
-    )
-  }
-
-  // 有 fallback textLines：显示旧 textLines 的 LineWord，同时后台测量新字号
-  if (!measured && textLines.length > 0) {
+  // 未测量（首次遇到该文本/字号，或字号变化后缓存失效）：
+  // 先按**普通歌词的方式**渲染完整文本（原生折行、不截断），同时用隐藏 Text 后台测量视觉行，
+  // 测完再切到逐字分行渲染。这样测量期间绝不会出现"拿旧断行先渲染 → 一行放不下 → 省略号"。
+  // 只接受完整测量（cursor === text.length）；若测量始终不完整，则一直停留在普通歌词形态，
+  // 表现与普通歌词完全一致（不截断），不会缺字。
+  if (!measured) {
     return (
       <View>
-        {textLines.map((line, i) => (
-          <LineWord
-            key={i}
-            text={line.text}
-            words={null}
-            lineTime={lineTime + (lineRanges[i]?.lineStartTime ?? 0)}
-            total={lineRanges[i]?.total ?? 4000}
-            unplayedColor={unplayedColor}
-            playedColor={usedPlayedColor}
-            size={size}
-            textAlign={textAlign}
-            fontWeight={fontWeight}
-            lineHeight={lineHeight}
-            numberOfLines={1}
-            clipMode={true}
-            isActive={isActive}
-          />
-        ))}
+        <Text
+          size={size}
+          color={unplayedColor}
+          style={sharedStyle}
+          textBreakStrategy="simple"
+        >{text}</Text>
         <View style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} pointerEvents="none">
           <Text
             size={size}
@@ -301,7 +285,6 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
               textAlign={textAlign}
               fontWeight={fontWeight}
               lineHeight={lineHeight}
-              numberOfLines={1}
               clipMode={true}
               isActive={isActive}
             />
@@ -318,7 +301,6 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
               textAlign={textAlign}
               fontWeight={fontWeight}
               lineHeight={lineHeight}
-              numberOfLines={numberOfLines}
               isActive={isActive}
             />
           )}
