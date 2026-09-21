@@ -105,7 +105,60 @@ export async function pushHomeScreen() {
     },
   })
 }
+/*
+  播放详情页 push 去重锁。
+
+  进播放详情页要先建原生页面再渲染，这段「点了没反应」的窗口里用户会反复点，
+  而 Navigation.push 本身不去重 —— 点三下就压进三个播放详情页，返回要退三次，
+  多份实例还会叠加（更多菜单、播放/歌词状态都被复制一份）。
+  这里在唯一的 push 出口加锁：锁住期间丢弃重复请求，等播放详情页真正挂载
+  （componentIds 里出现 playDetail）或它被 pop 掉（说明是下一次打开）时解锁，
+  另有超时兜底。锁只拦「同一次打开的并发点击」，不拦用户正常的下一次打开。
+*/
+const PLAY_DETAIL_PUSH_LOCK_TIMEOUT = 2000
+let playDetailPushLocked = false
+let playDetailPushLockTimer: ReturnType<typeof setTimeout> | null = null
+// 本次打开是否已经看到播放详情页进入导航栈，用于区分「还没打开」与「打开后又被关掉」
+let playDetailPushSeen = false
+
+const releasePlayDetailPushLock = () => {
+  playDetailPushLocked = false
+  if (playDetailPushLockTimer) {
+    clearTimeout(playDetailPushLockTimer)
+    playDetailPushLockTimer = null
+  }
+}
+
+let playDetailPushLockWatched = false
+const watchPlayDetailPushLock = () => {
+  if (playDetailPushLockWatched) return
+  if (!global.state_event) return
+  playDetailPushLockWatched = true
+  global.state_event.on('componentIdsUpdated', (ids) => {
+    const hasPlayDetail = ids.some((c) => c.name === COMPONENT_IDS.playDetail)
+    if (hasPlayDetail) {
+      // 播放详情页已挂载，这次打开完成
+      playDetailPushSeen = true
+      releasePlayDetailPushLock()
+    } else if (playDetailPushSeen) {
+      // 播放详情页已被 pop 掉，放开锁以便下次打开
+      playDetailPushSeen = false
+      releasePlayDetailPushLock()
+    }
+  })
+}
+
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
+  watchPlayDetailPushLock()
+  // 栈里已经有播放详情页：无论是连点还是从播放详情页内再次触发，都不再压新页
+  if (commonState.componentIds.some((c) => c.name === COMPONENT_IDS.playDetail)) return
+  // 上一次打开还在路上（原生页面尚未挂载），丢弃这次重复点击
+  if (playDetailPushLocked) return
+
+  playDetailPushLocked = true
+  if (playDetailPushLockTimer) clearTimeout(playDetailPushLockTimer)
+  playDetailPushLockTimer = setTimeout(releasePlayDetailPushLock, PLAY_DETAIL_PUSH_LOCK_TIMEOUT)
+
   const lockLandscape = settingState.setting['common.lockLandscape']
 
   // 进入播放器前，先把首页方向同步为当前策略：

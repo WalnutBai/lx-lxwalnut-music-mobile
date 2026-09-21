@@ -324,7 +324,8 @@ export default memo(({
               <View style={[styles.descWrapper, isLandscape && styles.descWrapperLandscape]}>
                 <ScrollView nestedScrollEnabled={true}>
                   <TouchableOpacity activeOpacity={0.8} onPress={() => setDescExpanded(!isDescExpanded)}>
-                    <Text size={12} color={theme['c-font-label']}>
+                    {/* 简介跟随主题色（2026-09-21）：原来是灰色的 `c-font-label` */}
+                    <Text size={12} color={theme['c-primary']}>
                       {truncatedDesc}
                     </Text>
                   </TouchableOpacity>

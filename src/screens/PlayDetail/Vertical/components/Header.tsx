@@ -21,6 +21,9 @@ import Marquee from './Marquee'
 import StatusBar from '@/components/common/StatusBar'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import HeaderNew from './HeaderNew'
+// 转场元素容器：RNN 会把带这个 nativeID 的 view 摘到窗口级 overlay 做入场动画，
+// 期间按下其内部按钮会让 RN 测量到「不在任何 ReactRootView 内」的视图而崩进程。
+import TransitionGuardView from '../../components/TransitionGuardView'
 import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
@@ -182,7 +185,7 @@ const HeaderOld = memo(({ pageIndex }: { pageIndex?: number }) => {
   const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
 
   return (
-    <View
+    <TransitionGuardView
       style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}
       nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}
     >
@@ -195,7 +198,7 @@ const HeaderOld = memo(({ pageIndex }: { pageIndex?: number }) => {
       </View>
       <SettingPopup ref={popupRef} direction="vertical" />
       <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
-    </View>
+    </TransitionGuardView>
   )
 })
 

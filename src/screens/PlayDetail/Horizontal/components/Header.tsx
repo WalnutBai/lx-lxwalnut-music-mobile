@@ -18,6 +18,9 @@ import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
+// 转场元素容器：RNN 会把带这个 nativeID 的 view 摘到窗口级 overlay 做入场动画，
+// 期间按下其内部按钮会让 RN 测量到「不在任何 ReactRootView 内」的视图而崩进程。
+import TransitionGuardView from '../../components/TransitionGuardView'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
@@ -177,7 +180,10 @@ export default memo(() => {
     popupRef.current?.show()
   }
   return (
-    <View style={{ height: HEADER_HEIGHT }} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
+    <TransitionGuardView
+      style={{ height: HEADER_HEIGHT }}
+      nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}
+    >
       <View style={styles.container}>
         <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
           <Icon name="chevron-left" size={18} />
@@ -196,7 +202,7 @@ export default memo(() => {
         )}
       </View>
       <SettingPopup ref={popupRef} direction="horizontal" />
-    </View>
+    </TransitionGuardView>
   )
 })
 

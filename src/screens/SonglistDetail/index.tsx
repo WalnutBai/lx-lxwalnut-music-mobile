@@ -288,7 +288,8 @@ const ListHeader = ({
               )}
               {!!detailInfo.desc && (
                 <View style={[styles.descWrapper, isLandscape && styles.descWrapperLandscape]}>
-                  <Text size={12} color={theme['c-font-label']} numberOfLines={3}>
+                  {/* 简介跟随主题色（2026-09-21）：原来是灰色的 `c-font-label` */}
+                  <Text size={12} color={theme['c-primary']} numberOfLines={3}>
                     {detailInfo.desc}
                   </Text>
                 </View>

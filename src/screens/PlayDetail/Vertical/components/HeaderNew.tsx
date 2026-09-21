@@ -25,6 +25,9 @@ import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
 import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
+// 转场元素容器：RNN 会把带这个 nativeID 的 view 摘到窗口级 overlay 做入场动画，
+// 期间按下其内部按钮会让 RN 测量到「不在任何 ReactRootView 内」的视图而崩进程。
+import TransitionGuardView from '../../components/TransitionGuardView'
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
 const DOT_ACTIVE_WIDTH = scaleSizeW(18)
@@ -100,7 +103,7 @@ const HeaderNew = memo(
     const containerPadding = scaleSizeW(10)
 
     return (
-      <View
+      <TransitionGuardView
         style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}
         nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}
       >
@@ -131,7 +134,7 @@ const HeaderNew = memo(
         </View>
         <SettingPopup ref={popupRef} direction="vertical" />
         <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
-      </View>
+      </TransitionGuardView>
     )
   }
 )

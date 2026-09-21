@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import PlayInfo from './components/PlayInfo'
 import ControlBtn from './components/ControlBtn'
 import FeatureBtns from '../FeatureBtns'
+import TransitionGuardView from '../../components/TransitionGuardView'
 import { createStyle } from '@/utils/tools'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { useWindowSize } from '@/utils/hooks'
@@ -18,14 +19,14 @@ const PlayerNew = memo(({ componentId }: { componentId: string }) => {
   }), [winHeight])
 
   return (
-    <View
+    <TransitionGuardView
       style={[styles.container, containerStyle]}
       nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}
     >
       <FeatureBtns componentId={componentId} />
       <PlayInfo />
       <ControlBtn isNewUI={true} />
-    </View>
+    </TransitionGuardView>
   )
 })
 
