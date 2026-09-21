@@ -125,47 +125,60 @@ interface LineRange {
   total: number
 }
 
-// ponytail: 缓存按 text+size+fontWeight 做 key，字号差 <3px 复用（2px 不改变断行）
-const measurementCache = new Map<string, TextLine[]>()
+// 断行结果只在「同样的字号 + 字重 + 容器宽度」下成立，所以缓存值里必须记住测量时的宽度。
+interface CachedLines {
+  lines: TextLine[]
+  width: number
+}
+// ponytail: 缓存按 text+size+fontWeight 做 key，字号差 <1px 且宽度一致才复用
+const measurementCache = new Map<string, CachedLines>()
 
 const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, textAlign, fontWeight = '400', lineHeight, numberOfLines, isActive = false, total }: LyricWordProps) => {
   const cacheKey = `${text}:${size}:${fontWeight}`
-  const [textLines, setTextLines] = useState<TextLine[]>(() => measurementCache.get(cacheKey) ?? [])
+  // 测量容器的可用宽度（由父级撑满决定，只能靠 onLayout 拿）
+  const [boxWidth, setBoxWidth] = useState(0)
+  const [textLines, setTextLines] = useState<TextLine[]>(() => measurementCache.get(cacheKey)?.lines ?? [])
   const [measured, setMeasured] = useState(() => measurementCache.has(cacheKey))
   const usedPlayedColor = isActive ? playedColor : unplayedColor
 
+  const handleWrapLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
+    const w = Math.round(nativeEvent.layout.width)
+    setBoxWidth((prev) => (prev !== w ? w : prev))
+  }, [])
+
   useEffect(() => {
+    if (numberOfLines === 1) return
     const key = `${text}:${size}:${fontWeight}`
     const cached = measurementCache.get(key)
-    if (cached) { setTextLines(cached); setMeasured(true); return }
-    // 字号差 <1px 复用旧缓存（0.5px 不改变断行）。
-    // 但字重会改变文本宽度进而改变断行，所以只复用同字重的缓存（歌词加粗开关）。
-    // ⚠️ 不同字号的缓存**绝不能**拿来先渲染：断行是按旧字号算出来的，套到新字号上
-    //    每行都会变宽 → 单行 Text 放不下 → 截断成省略号（"歌词正常、逐字缺字"的直接成因）。
-    //    字号变了就清空，先按普通歌词渲染完整文本，等新断行测完再切逐字。
-    for (const [k, v] of measurementCache.entries()) {
-      if (k.startsWith(`${text}:`) && k.endsWith(`:${fontWeight}`)) {
-        const cs = parseFloat(k.split(':').slice(-2)[0])
-        if (Math.abs(cs - size) < 1) { setTextLines(v); setMeasured(true); return }
-      }
+    // ⚠️ 断行与容器宽度强相关：宽度未知时先用现有缓存兜底，一旦宽度已知就必须一致，
+    //    否则拿「按别的宽度断的行」渲染 → 该行放不下 → 行内二次折行 + 行首尾溢出。
+    //    字号差 <1px 复用（0.5px 不改变断行）；字重会改变文本宽度，所以只复用同字重的缓存。
+    //    宽度不符/字号不符就清空，先按普通歌词渲染完整文本，等新断行测完再切逐字。
+    if (cached && (boxWidth <= 0 || cached.width === boxWidth)) {
+      setTextLines(cached.lines); setMeasured(true); return
     }
     setTextLines([]); setMeasured(false)
-  }, [text, size, fontWeight])
+  }, [text, size, fontWeight, boxWidth, numberOfLines])
 
   const handleTextLayout = (e: TextLayoutEvent) => {
     if (measured) return
     let cursor = 0
     const lines = e.nativeEvent.lines.map((line) => {
+      // ⚠️ 原生按空格断行时，行尾那个空格算在本行里（cursor 必须按原始长度推进，
+      //    否则字符区间与 words 时间轴错位）。但**渲染必须去掉行尾空白**：
+      //    Android 居中排版的行宽 getLineWidth() 含尾随空白，尾随空格会把可见字形
+      //    整体左移半个空格宽、溢出本行盒子，而遮罩层（已播色那个 overflow:hidden 的
+      //    View）正好从这个盒子的左边界裁 → 行首字被削掉半边（"两边有不可显示区域"）。
       const t = line.text
-      const item = { text: t, start: cursor, end: cursor + t.length, width: line.width }
+      const start = cursor
       cursor += t.length
-      return item
+      return { text: t.replace(/\s+$/, ''), start, end: cursor, width: line.width }
     })
     if (lines.length === 0) return
     // 只接受完整的测量结果：总字符数必须等于原文长度
     // 避免容器宽度未确定时返回的不完整断行被缓存
     if (cursor !== text.length) return
-    measurementCache.set(`${text}:${size}:${fontWeight}`, lines)
+    measurementCache.set(`${text}:${size}:${fontWeight}`, { lines, width: boxWidth })
     setTextLines(lines)
     setMeasured(true)
   }
@@ -250,14 +263,15 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
   // 表现与普通歌词完全一致（不截断），不会缺字。
   if (!measured) {
     return (
-      <View>
+      <View onLayout={handleWrapLayout}>
         <Text
           size={size}
           color={unplayedColor}
           style={sharedStyle}
           textBreakStrategy="simple"
         >{text}</Text>
-        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} pointerEvents="none">
+        {/* key 带宽度：宽度一变就重挂载，保证按新宽度重新测一次断行 */}
+        <View key={`m-${boxWidth}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} pointerEvents="none">
           <Text
             size={size}
             style={sharedStyle}
@@ -270,7 +284,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
   }
 
   return (
-    <View>
+    <View onLayout={handleWrapLayout}>
       {textLines.length > 0
         ? textLines.map((line, i) => (
             <LineWord
