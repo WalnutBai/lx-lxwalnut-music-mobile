@@ -217,7 +217,7 @@ export default forwardRef<MusicListType, MusicListProps>(
                 `[歌单详情页 ✗] loadList 失败 source=${source} id=${id} isRefresh=${isRefresh}：name=${
                   err?.name
                 } message=${err?.message} stack=${err?.stack}`,
-                err
+                err instanceof Error ? err.message : err
               )
               if (songlistState.listDetailInfo.list.length && page === 1) clearListDetail()
               listRef.current?.setStatus('error')
@@ -336,7 +336,7 @@ export default forwardRef<MusicListType, MusicListProps>(
         .catch((err) => {
           console.error(
             `[歌单详情页 ✗] 下拉刷新失败 id=${id} source=${source} page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
           if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
           listRef.current?.setStatus('error')
@@ -384,7 +384,7 @@ export default forwardRef<MusicListType, MusicListProps>(
             `[歌单详情页 ✗] 加载更多/重试失败 id=${id} source=${source} page=${page} 已加载=${
               fullListRef.current.length
             }：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
           if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
           listRef.current?.setStatus('error')

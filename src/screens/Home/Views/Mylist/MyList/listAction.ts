@@ -180,7 +180,7 @@ const createLocalMusicInfos = async (
           const picPath = await readPic(path).catch(() => null)
           return { path, info, picPath, error: null }
         } catch (err) {
-          console.error(`[本地导入] 读取元数据失败: ${path}`, err)
+          console.error(`[本地导入] 读取元数据失败: ${path}`, err instanceof Error ? err.message : err)
           return { path, info: null, picPath: null, error: err.message || '未知错误' }
         }
       })
@@ -317,7 +317,7 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
       importError = '未找到音频文件'
     }
   } catch (error) {
-    console.error(`[本地导入] 导入失败:`, error)
+    console.error(`[本地导入] 导入失败:`, error instanceof Error ? error.message : error)
     importError = error.message || '未知错误'
     toast(`导入失败: ${error.message}`, 'long')
   } finally {

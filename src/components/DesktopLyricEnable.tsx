@@ -44,7 +44,7 @@ export default forwardRef<DesktopLyricEnableType, {}>((props, ref) => {
         await checkDesktopLyricOverlayPermission()
         await showDesktopLyric()
       } catch (err) {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         handleShowModal()
         // return false
       }

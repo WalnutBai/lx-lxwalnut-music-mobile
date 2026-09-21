@@ -35,7 +35,7 @@ export const handlePlay = async (
     try {
       list = (await getListDetail(id, source, 1)).list
     } catch (err) {
-      console.error('[handlePlay] 获取歌单详情失败:', err)
+      console.error('[handlePlay] 获取歌单详情失败:', err instanceof Error ? err.message : err)
       toast('获取歌单失败，请稍后重试')
       return
     }
@@ -57,7 +57,7 @@ export const handlePlay = async (
       void playList(LIST_IDS.TEMP, index)
     }
   } catch (err) {
-    console.error('[handlePlay] 获取完整歌单失败:', err)
+    console.error('[handlePlay] 获取完整歌单失败:', err instanceof Error ? err.message : err)
     if (!isPlayingList) {
       toast('获取歌单失败，请稍后重试')
     }

@@ -117,7 +117,7 @@ export const getList = async (
       `[推荐歌单 ✗] 拉取失败 source=${source} tagId=${tabId} sortId=${sortId} page=${page}：name=${
         err?.name
       } message=${err?.message} stack=${err?.stack}（若 message 里出现 reading 'getList'/'then'，说明该源在 musicSdk 里没有 songList 实现）`,
-      err
+      err instanceof Error ? err.message : err
     )
     throw err
   }
@@ -227,7 +227,7 @@ const getListDetailLimit = async (
       `[歌单详情 ✗] 拉取失败 source=${source} id=${id} page=${page} 上游页=${
         sourcePage + 1
       }：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
-      err
+      err instanceof Error ? err.message : err
     )
     throw err
   })

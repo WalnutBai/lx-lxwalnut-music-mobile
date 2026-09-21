@@ -182,7 +182,7 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getUid(cookie, retryNum + 1)
       } else {
-        console.error('获取UID失败 (重试次数已达上限)', error)
+        console.error('获取UID失败 (重试次数已达上限)', error instanceof Error ? error.message : error)
         throw error
       }
     }
@@ -294,7 +294,7 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getUserPlaylists(uid, cookie, retryNum + 1)
       } else {
-        console.error('获取用户歌单失败 (重试次数已达上限)', error)
+        console.error('获取用户歌单失败 (重试次数已达上限)', error instanceof Error ? error.message : error)
         throw error
       }
     }
@@ -329,7 +329,7 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.createPlaylist(name, privacy, retryNum + 1)
       } else {
-        console.error('创建歌单失败 (重试次数已达上限)', error)
+        console.error('创建歌单失败 (重试次数已达上限)', error instanceof Error ? error.message : error)
         throw error
       }
     }
@@ -362,7 +362,7 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.deletePlaylist(id, retryNum + 1)
       } else {
-        console.error('删除歌单失败 (重试次数已达上限)', error)
+        console.error('删除歌单失败 (重试次数已达上限)', error instanceof Error ? error.message : error)
         throw error
       }
     }
@@ -396,7 +396,7 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.updatePlaylist(id, name, desc, retryNum + 1)
       } else {
-        console.error('编辑歌单失败 (重试次数已达上限)', error)
+        console.error('编辑歌单失败 (重试次数已达上限)', error instanceof Error ? error.message : error)
         throw error
       }
     }
@@ -444,12 +444,12 @@ export default {
       if (body.code !== 200 && body.code !== 201) throw new Error(body.message || '操作失败')
       return body
     } catch (error) {
-      console.error(`歌曲操作失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error)
+      console.error(`歌曲操作失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error instanceof Error ? error.message : error)
       if (retryNum < maxRetries - 1) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.manipulatePlaylistTracks(op, pid, tracks, retryNum + 1)
       } else {
-        console.error('歌曲操作失败 (已达最大重试次数)', error)
+        console.error('歌曲操作失败 (已达最大重试次数)', error instanceof Error ? error.message : error)
         throw error
       }
     }
@@ -708,12 +708,12 @@ export default {
       console.log('歌曲打点成功:', songId)
       return body
     } catch (error) {
-      console.error(`歌曲打点失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error)
+      console.error(`歌曲打点失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error instanceof Error ? error.message : error)
       if (retryNum < maxRetries - 1) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.scrobble(songId, sourceId, duration, retryNum + 1)
       } else {
-        console.error('歌曲打点失败 (已达最大重试次数)', error)
+        console.error('歌曲打点失败 (已达最大重试次数)', error instanceof Error ? error.message : error)
         throw error
       }
     }

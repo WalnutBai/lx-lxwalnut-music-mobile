@@ -828,7 +828,7 @@ export const retryUploadTask = (taskId: string) => {
       downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined })
       reuploadPaths.set(t.id, localPath)
       void startDownload(t).catch((err) => {
-        console.error('[Reupload] 重新上传失败:', err)
+        console.error('[Reupload] 重新上传失败:', err instanceof Error ? err.message : err)
         downloadActions.updateTask(t.id, { status: 'error', errorMsg: err?.message || String(err) })
       })
     })
@@ -1042,7 +1042,7 @@ const removeTaskInternal = async (id: string) => {
         try {
           if (taskToRemove.filePath) await unlink(taskToRemove.filePath)
         } catch (error) {
-          console.error(`[Download Manager] Failed to delete partial file on remove:`, error)
+          console.error(`[Download Manager] Failed to delete partial file on remove:`, error instanceof Error ? error.message : error)
         } finally {
           if (activeDownloadTasks.get(id) === activeTask) activeDownloadTasks.delete(id)
           if (currentDownloadTask === activeTask) currentDownloadTask = null

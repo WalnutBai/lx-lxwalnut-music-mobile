@@ -124,7 +124,7 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
           toast(`获取歌单失败: ${result.message}`)
         }
       } catch (err: any) {
-        console.error('获取酷狗歌单失败:', err)
+        console.error('获取酷狗歌单失败:', err instanceof Error ? err.message : err)
         if (!isRefresh) {
           toast(`获取歌单失败: ${err.message}`)
         }

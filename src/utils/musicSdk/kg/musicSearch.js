@@ -48,7 +48,7 @@ export default {
       const qualityInfoRequest = getBatchMusicQualityInfo(hashList)
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      console.error('Failed to fetch quality info:', error)
+      console.error('Failed to fetch quality info:', error instanceof Error ? error.message : error)
     }
 
     return items.map((item) => {
@@ -156,7 +156,7 @@ export default {
 
       return { list }
     } catch (err) {
-      console.error('[KuGou] searchSinger error:', err)
+      console.error('[KuGou] searchSinger error:', err instanceof Error ? err.message : err)
       return { list: [] }
     }
   },
@@ -220,7 +220,7 @@ export default {
         allPage: Math.ceil((body.data.total || albums.length) / limit),
       }
     } catch (err) {
-      console.error('[KuGou] searchAlbum error:', err)
+      console.error('[KuGou] searchAlbum error:', err instanceof Error ? err.message : err)
       return { list: [], total: 0, allPage: 0 }
     }
   },

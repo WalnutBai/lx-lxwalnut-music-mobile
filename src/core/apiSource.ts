@@ -49,7 +49,7 @@ export const setApiSource = (apiId: string) => {
       })
       .catch((err) => {
         if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](false)
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         const api = apiSourceInfo.find((item) => !item.disabled)
         if (api && api.id !== settingState.setting['common.apiSource']) setApiSource(api.id)
       })

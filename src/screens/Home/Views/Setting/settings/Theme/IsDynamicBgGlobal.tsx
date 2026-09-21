@@ -16,7 +16,18 @@ export default memo(() => {
       <CheckBoxItem
         check={enabled}
         label={t('setting_basic_theme_dynamic_bg_global')}
-        onChange={(dynamicBgGlobal) => updateSetting({ 'theme.dynamicBgGlobal': dynamicBgGlobal })}
+        /*
+          ⚠️ 与「主题模糊渐变」（`theme.gradientBg`）互斥：一个是当前歌曲封面、一个是主题背景图，
+          两者都是全屏背景，同时开只会互相打架。打开这里就顺带关掉它；
+          反向同理，见 `IsThemeGradientBg.tsx`。
+        */
+        onChange={(dynamicBgGlobal) =>
+          updateSetting(
+            dynamicBgGlobal
+              ? { 'theme.dynamicBgGlobal': true, 'theme.gradientBg': false }
+              : { 'theme.dynamicBgGlobal': false }
+          )
+        }
       />
     </View>
   )

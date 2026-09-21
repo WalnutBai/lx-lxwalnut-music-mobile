@@ -65,7 +65,7 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
                 `[搜索歌曲 ✗] loadList 失败 源=${source} 关键词="${text}" page=${page}：name=${
                   err?.name
                 } message=${err?.message} stack=${err?.stack}`,
-                err
+                err instanceof Error ? err.message : err
               )
               listRef.current?.setStatus('error')
             })
@@ -134,7 +134,7 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
             `[搜索歌曲 ✗] 请求失败 源=${source} 关键词="${text}" page=${page}：name=${
               err?.name
             } message=${err?.message} stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
           listRef.current?.setStatus('error')
         })
@@ -160,7 +160,7 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
             `[搜索歌曲 ✗] 请求失败 源=${source} 关键词="${text}" page=${page}：name=${
               err?.name
             } message=${err?.message} stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
           listRef.current?.setStatus('error')
         })

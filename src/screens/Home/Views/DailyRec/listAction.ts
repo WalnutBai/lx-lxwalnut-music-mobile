@@ -76,7 +76,7 @@ export const autoSaveDailyPlaylist = async(songList: LX.Music.MusicInfoOnline[])
       toast(`已自动保存每日推荐: ${playlistName}`);
     } catch (error: any) {
       toast(`自动保存每日推荐失败: ${error.message}`);
-      console.error('自动保存每日推荐失败:', error);
+      console.error('自动保存每日推荐失败:', error instanceof Error ? error.message : error);
     }
   }
 };

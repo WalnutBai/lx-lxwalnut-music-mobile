@@ -149,7 +149,7 @@ on(EVENT_NAMES.request, ({ source, action, info }) => {
   switch (action) {
     case "musicUrl":
       return getMediaSource(info.musicInfo, info.type).catch(err => {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         return Promise.reject(err)
       })
     default:

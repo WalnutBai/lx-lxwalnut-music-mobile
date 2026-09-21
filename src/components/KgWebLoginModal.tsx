@@ -78,7 +78,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
         console.log('[KgLogin] 未知回调类型:', d.type)
         setShowVerify(false)
       }
-    } catch (err) { console.error('[KgLogin] handleVerifyMsg error:', err); setShowVerify(false) }
+    } catch (err) { console.error('[KgLogin] handleVerifyMsg error:', err instanceof Error ? err.message : err); setShowVerify(false) }
   }, [])
 
   const handleSendCode = useCallback(async () => {
@@ -98,7 +98,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
         if (vr.success && vr.data?.txappid) { setVerifyHtml(generateVerifyHtml(vr.data.txappid, result.ssaCode)); setShowVerify(true) }
         else { console.log('[KgLogin] getVerifyInfo failed:', vr.message); toast('获取验证信息失败') }
       } else { console.log('[KgLogin] sendCaptcha failed:', result.message); toast(result.message || '发送验证码失败') }
-    } catch (err: any) { console.error('[KgLogin] sendCaptcha error:', err); toast('发送验证码失败: ' + (err.message || '')) } finally {
+    } catch (err: any) { console.error('[KgLogin] sendCaptcha error:', err instanceof Error ? err.message : err); toast('发送验证码失败: ' + (err.message || '')) } finally {
       setSending(false); setCooldown(2)
       cdRef.current = setInterval(() => { setCooldown(p => { if (p <= 1) { if (cdRef.current) { clearInterval(cdRef.current); cdRef.current = null }; return 0 }; return p - 1 }) }, 1000)
     }

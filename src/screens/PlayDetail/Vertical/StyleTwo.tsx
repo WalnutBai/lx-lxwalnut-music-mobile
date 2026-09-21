@@ -318,6 +318,52 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   */
   const isScrollingRef = useRef(false)
   const playlistRef = useRef<PlayerPlaylistType>(null)
+  /*
+    ── 悬浮迷你歌词（歌词延伸到按钮区上方，方案C）──────────────────────────
+    ⚠️⚠️ 崩溃红线（2026-09-21 实测闪退，别再踩）：
+    styles.container 这个父节点里有 Reanimated 管理的 PagerView（还有条件挂载的 Player）。
+    上一版把歌词浮层写成「测量回调完成后才条件挂载」进该容器 → 正好踩中
+    Reanimated 3.15.5 的树脱钩 bug（ReanimatedNativeHierarchyManager:337 把待删视图留在
+    原生并追加到尾部，下次 manageChildren 按旧下标插入 → IndexOutOfBoundsException
+    index=2 count=1）→ 进播放详情页必闪退。
+    因此本实现铁律：
+      ① 浮层**首帧常驻挂载**（无条件渲染），显隐只动 opacity —— 属性更新不碰原生子视图列表；
+      ② 测量回调里只 setStyle（top/left/width），绝不做挂载/卸载；
+      ③ 浮层整层 pointerEvents="none"，点击「切歌词页」由页面内等高透明占位承接。
+  */
+  const containerRef = useRef<View>(null)
+  const lyricAnchorRef = useRef<View>(null)
+  const overlayOpacity = useRef(new Animated.Value(0)).current
+  // 浮层是否已完成首次定位（未定位前保持透明，避免闪现在错误位置）
+  const overlayMeasuredRef = useRef(false)
+  const [overlayLayout, setOverlayLayout] = useState<{
+    top: number
+    left: number
+    width: number
+  } | null>(null)
+  // 浮层歌词自然高度 → 回填给页面内占位，保证封面/歌名布局与原来完全一致（防跳动）
+  const [placeholderHeight, setPlaceholderHeight] = useState(0)
+
+  const updateOverlayOpacity = useCallback((value: number) => {
+    if (!overlayMeasuredRef.current) return
+    overlayOpacity.setValue(Math.min(1, Math.max(0, value)))
+  }, [])
+
+  // 只更新样式值（top/left/width），绝不挂载/卸载 —— 见上方崩溃红线
+  const measureLyricOverlay = useCallback(() => {
+    containerRef.current?.measureInWindow((cx, cy, cw) => {
+      if (cw === 0) return
+      lyricAnchorRef.current?.measureInWindow((ax, ay, aw) => {
+        if (aw === 0) return
+        setOverlayLayout({ top: ay - cy, left: ax - cx, width: aw })
+        if (!overlayMeasuredRef.current) {
+          overlayMeasuredRef.current = true
+          if (pageIndexRef.current === playerPageIndex) updateOverlayOpacity(1)
+        }
+      })
+    })
+  }, [playerPageIndex, updateOverlayOpacity])
+
   const { height: winHeight } = useWindowSize()
   const miniLyricAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
@@ -355,6 +401,9 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     setLyricMaskFadeProgress(
       lyricMaskProgressFromScroll(nativeEvent.position, nativeEvent.offset, lyricPageIndex)
     )
+    // 悬浮歌词跟手淡出：离播放页越远越透明（与背景蒙版同一套 position+offset 口径）
+    const progress = nativeEvent.position + nativeEvent.offset
+    updateOverlayOpacity(1 - Math.abs(progress - playerPageIndex))
   }
   /*
     滑动状态（idle / dragging / settling）。这里干两件事：
@@ -376,7 +425,9 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   useEffect(() => {
     if (isScrollingRef.current) return
     setLyricMaskFadeProgress(pageIndex === lyricPageIndex ? 1 : 0)
-  }, [pageIndex, lyricPageIndex])
+    // 非滑动状态下的页码变化（首帧、程序化跳页、PagerView 重建）→ 浮层直接走终点值
+    updateOverlayOpacity(pageIndex === playerPageIndex ? 1 : 0)
+  }, [pageIndex, lyricPageIndex, playerPageIndex, updateOverlayOpacity])
   // 卸载时归零：离开播放详情页、或旋成横屏都不能残留上一次的进度。单独成一个 effect、
   // 而不是上面那个的清理函数 —— 清理函数分不清「依赖变化」和「卸载」。
   useEffect(() => () => setLyricMaskFadeProgress(0), [])
@@ -428,6 +479,9 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     }
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
   const containerPaddingH = useMemo(() => scaleSizeW(10), [])
+  // 对齐样式只算一次（两处复用：页面内占位 + 悬浮浮层），也避免重复的 TS7053 索引报错翻倍
+  const miniLyricAlignStyle =
+    styles[`miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`]
   // PagerView 的 key 会随「是否有信息页」变化而重建，而 initialPage 只在挂载那一刻生效：
   // 用当前停留位置（而不是恒定的 playerPageIndex），跨平台换歌才不会被重建打回主界面。
   const restorePage = showLyricRef.current
@@ -437,7 +491,11 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   return (
     <>
       <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2} />
-      <View style={styles.container}>
+      <View
+        ref={containerRef}
+        style={styles.container}
+        onLayout={measureLyricOverlay}
+      >
         <PagerView
           key={showInfoPage ? 'three-page' : 'two-page'}
           initialPage={restorePage}
@@ -467,14 +525,18 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
                     ]}
                   >
                     <SongInfo />
-                    <MiniLyric
+                    {/* 锚点（0 高，标记歌词起点）+ 等高透明占位（承接点击切歌词页、撑住布局）。
+                        两者常驻挂载，只更新样式值；歌词本体渲染在 container 末尾的浮层里。 */}
+                    <View
+                      ref={lyricAnchorRef}
+                      collapsable={false}
+                      onLayout={measureLyricOverlay}
+                      style={styles.lyricAnchor}
+                    />
+                    <TouchableOpacity
+                      activeOpacity={0.6}
                       onPress={handleSwitchToLyricPage}
-                      style={[
-                        styles.miniLyricContainerNew,
-                        styles[
-                          `miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`
-                        ],
-                      ]}
+                      style={[styles.miniLyricContainerNew, miniLyricAlignStyle, { height: placeholderHeight }]}
                     />
                   </View>
                 </Animated.View>
@@ -488,6 +550,28 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
         {(pageIndex === playerPageIndex || (pageIndex === lyricPageIndex && isShowPlayerOnLyric)) && (
           <Player componentId={componentId} isNewUI={true} />
         )}
+        {/* 悬浮迷你歌词 —— ⚠️ 常驻挂载、绝不条件渲染（崩溃红线见组件内注释）。
+            视觉画在 Player 之上（后渲染者在上），事件整层穿透，按钮照常可点；
+            显隐只由 opacity 驱动（翻页跟手淡出）。 */}
+        <Animated.View
+          collapsable={false}
+          pointerEvents="none"
+          style={[styles.lyricOverlay, overlayLayout, { opacity: overlayOpacity }]}
+        >
+          <View
+            collapsable={false}
+            onLayout={({ nativeEvent }) => {
+              // 浮层内容自然高度 → 回填页面内占位，布局与原 MiniLyric 占位一致、不跳动
+              const h = Math.round(nativeEvent.layout.height)
+              setPlaceholderHeight((prev) => (prev === h ? prev : h))
+            }}
+          >
+            <MiniLyric
+              onPress={handleSwitchToLyricPage}
+              style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
+            />
+          </View>
+        </Animated.View>
       </View>
       <PlayerPlaylist ref={playlistRef} />
     </>
@@ -633,6 +717,12 @@ const styles = createStyle({
   },
   miniLyricAlignRight: {
     alignItems: 'flex-end',
+  },
+  lyricAnchor: {
+    height: 0,
+  },
+  lyricOverlay: {
+    position: 'absolute',
   },
   similarSection: {
     marginTop: 18,

@@ -109,7 +109,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
               `[搜索结果聚合 ✗] 失败 类型=${searchType} 源=${source} 关键词="${text}" page=${page}：name=${
                 (error as any)?.name
               } message=${(error as any)?.message} stack=${(error as any)?.stack}`,
-              error
+              error instanceof Error ? error.message : error
             )
           })
           .finally(() => {

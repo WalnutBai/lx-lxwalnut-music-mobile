@@ -125,7 +125,7 @@ export default forwardRef<VideoPlayerModalType, {}>((props, ref) => {
           onLoad={() => setLoading(false)}
           onPress={showControls ? toggleControls : undefined}
           onError={(error) => {
-            console.error('Video Error:', error)
+            console.error('Video Error:', error instanceof Error ? error.message : error)
             close()
           }}
         />

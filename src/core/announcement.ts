@@ -168,7 +168,7 @@ export const checkAnnouncement = async (silent = false) => {
       announcementActions.setAnnouncementInfo({ status: 'idle' })
     }
   } catch (err) {
-    console.error('[Announcement] 检查失败:', err)
+    console.error('[Announcement] 检查失败:', err instanceof Error ? err.message : err)
     announcementActions.setAnnouncementInfo({ status: 'error' })
   }
   logger('========== 公告检查完成 ==========')
@@ -219,7 +219,7 @@ export const forceShowAnnouncement = async () => {
       showModal()
     }
   } catch (err) {
-    console.error('[Announcement] 强制展示失败:', err)
+    console.error('[Announcement] 强制展示失败:', err instanceof Error ? err.message : err)
   }
 }
 
@@ -271,7 +271,7 @@ export const openAnnouncement = async () => {
         return
       }
     } catch (err) {
-      console.error('[Announcement] 获取公告失败:', err)
+      console.error('[Announcement] 获取公告失败:', err instanceof Error ? err.message : err)
       return
     }
   } else {

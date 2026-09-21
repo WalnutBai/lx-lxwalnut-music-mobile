@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
@@ -76,6 +77,54 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   private static volatile UtilsModule instance;
 
   /**
+   * 「本机最后一次实测到的真实小白条占位高度」缓存（px），持久化到 SharedPreferences。
+   *
+   * ⚠️ 为什么需要它（2026-09-20）：
+   *   `getInsetsIgnoringVisibility` 只覆盖「小白条存在、但被沉浸式隐藏」——隐藏时它仍返回占位高度。
+   *   但当用户在**系统设置里关闭手势提示条**（MIUI/HyperOS「隐藏手势提示条」等）时，
+   *   系统认为导航栏根本不存在，insets 恒为 0 → 之前直接返回 0 → 底部播放条贴屏。
+   *   此时系统不再提供任何占位高度来源（资源 `navigation_bar_height` 是三键旧值，本机 153px ≠ 真实 52px，
+   *   绝不能用），只能用本机历史实测值兜底。
+   */
+  private static final String INSET_PREF_NAME = "lx_bottom_inset_cache";
+  private static final String INSET_PREF_KEY = "last_inset_px";
+  private static volatile int cachedBottomInsetPx = -1; // -1 = 尚未从磁盘读过
+
+  private static int readCachedBottomInsetPx(Context context) {
+    if (cachedBottomInsetPx >= 0) return cachedBottomInsetPx;
+    try {
+      SharedPreferences sp = context.getSharedPreferences(INSET_PREF_NAME, Context.MODE_PRIVATE);
+      cachedBottomInsetPx = sp.getInt(INSET_PREF_KEY, 0);
+    } catch (Throwable ignored) {
+      cachedBottomInsetPx = 0;
+    }
+    return cachedBottomInsetPx;
+  }
+
+  private static void saveCachedBottomInsetPx(Context context, int px) {
+    if (px <= 0 || px == cachedBottomInsetPx) return;
+    cachedBottomInsetPx = px;
+    try {
+      SharedPreferences sp = context.getSharedPreferences(INSET_PREF_NAME, Context.MODE_PRIVATE);
+      sp.edit().putInt(INSET_PREF_KEY, px).apply();
+    } catch (Throwable ignored) {
+    }
+  }
+
+  /**
+   * 从未观测到过小白条高度（全新安装 + 系统层已关闭小白条）时的最后兜底。
+   * 手势提示条在各机型上约 16dp（本机实测 52px @ density 3.25 = 16dp），按屏幕密度换算，不读资源。
+   */
+  private static int getFallbackInsetPx(Activity activity) {
+    try {
+      return Math.round(android.util.TypedValue.applyDimension(
+        android.util.TypedValue.COMPLEX_UNIT_DIP, 16f, activity.getResources().getDisplayMetrics()));
+    } catch (Throwable ignored) {
+      return 0;
+    }
+  }
+
+  /**
    * 旧系统（API < 30）专用的导航栏高度兜底：读系统资源 `navigation_bar_height`。
    *
    * ⚠️ 只在 API < 30 用，**绝不在 API ≥ 30 用**（2026-09-18 实测）：
@@ -115,6 +164,9 @@ public class UtilsModule extends ReactContextBaseJavaModule {
    *     走平台 `WindowInsets.getInsetsIgnoringVisibility`。这是 AOSP 平台 API 契约
    *     —— 官方明文「This value does not change based on the visibility state of those elements」，
    *     即隐藏系统栏时仍返回其占位高度，**各 ROM 都保证该语义**，故跨系统成立。
+   *     ⚠️ 但它只覆盖「导航栏存在、被隐藏」；**系统设置里关闭手势提示条**（如 MIUI「隐藏手势提示条」）
+   *     时导航栏对系统已不存在，insets 恒为 0 → 此时依次用「本机历史实测值（SharedPreferences 持久化，
+   *     见 saveCachedBottomInsetPx）」「16dp 手势条约值」兜底，保证始终保留安全距离。
    *   · **Android 10 及以下（API ≤ 29）**：平台无该 API，只能走 AndroidX 兼容实现；官方文档明说
    *     API ≤ 29 的返回值是「approximation（近似）」，隐藏导航栏时不可靠 → **此分支额外与系统资源
    *     `navigation_bar_height` 取较大者兜底**（老设备多为三键导航，该资源此时恰好准确）。
@@ -137,7 +189,15 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       if (windowInsets != null) {
         int navTypes = android.view.WindowInsets.Type.navigationBars()
           | android.view.WindowInsets.Type.tappableElement();
-        return Math.max(windowInsets.getInsetsIgnoringVisibility(navTypes).bottom, 0);
+        int inset = Math.max(windowInsets.getInsetsIgnoringVisibility(navTypes).bottom, 0);
+        if (inset > 0) {
+          saveCachedBottomInsetPx(activity, inset);
+          return inset;
+        }
+        // 系统层关闭小白条（如 MIUI「隐藏手势提示条」）：导航栏对系统已不存在，insets 恒为 0。
+        // 需求仍是「始终保留小白条安全距离」→ 依次用本机历史实测值 / 16dp 手势条约值兜底。
+        int cached = Math.max(readCachedBottomInsetPx(activity), 0);
+        return cached > 0 ? cached : getFallbackInsetPx(activity);
       }
       return 0; // 窗口未挂载完，交 JS 重试
     }

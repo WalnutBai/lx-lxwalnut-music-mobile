@@ -26,7 +26,7 @@ const defaultSetting: LX.AppSetting = {
     所以 `config/setting.ts` 的 `initSetting` 用 `version === '2.1'` 精准挑出这批设备
     并 ×5 还原（语义等价：12/20 = 60/100）。新装设备与从未跑过 2.1 的设备都不会命中。
   */
-  version: '2.5',
+  version: '2.6',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -348,6 +348,16 @@ const defaultSetting: LX.AppSetting = {
   'theme.hideBgDark': false,
   'theme.dynamicBg': true,
   'theme.dynamicBgGlobal': true,
+  /*
+    主题模糊渐变：把**当前主题的背景图**送进播放详情页那条「真高斯模糊 + 上下渐变蒙版」链，
+    作为全局背景（首页 / 列表 / 侧栏 / 更多操作栏 / 播放列表 / 播放详情设置面板）。
+
+    ⚠️ 与 `theme.dynamicBgGlobal` **互斥**（只能开一个）：后者用的是「当前歌曲封面」，
+    前者用的是「主题背景图」，两者都是全屏背景、同时开没有意义且会互相打架。
+    互斥由设置项自己保证（见 settings/Theme/IsThemeGradientBg.tsx 与 IsDynamicBgGlobal.tsx），
+    不在这里做兜底 —— 默认值 false，新装设备不会撞上。
+  */
+  'theme.gradientBg': false,
   // 全局背景模糊，值域 0–20（每档 1）。该值直接作 `blurRadius` 消费，无归一化换算。
   // 2026-09-19 由 0–10 扩档为 20 档；默认 5 未变，所以观感与扩档前一致、无需迁移。
   'theme.blur': 5,

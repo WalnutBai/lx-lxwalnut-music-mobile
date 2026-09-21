@@ -97,7 +97,7 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
           listRef.current?.setStatus('idle')
         })
         .catch((err: any) => {
-          console.error(err)
+          console.error(err instanceof Error ? err.message : err)
           toast(t('load_failed'), 'long')
           listRef.current?.setStatus('error')
         })
@@ -237,7 +237,7 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
           await processQueue()
         })
         .catch((err) => {
-          console.error(err)
+          console.error(err instanceof Error ? err.message : err)
           toast(t('load_failed'), 'long')
           listRef.current?.setStatus('error')
         })
@@ -286,7 +286,7 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
           listRef.current?.setList(result.list, false)
         })
         .catch((err: any) => {
-          console.error(err)
+          console.error(err instanceof Error ? err.message : err)
           toast(t('load_failed'), 'long')
           listRef.current?.setStatus('error')
         })
@@ -307,7 +307,7 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
         }
       })
       .catch((err) => {
-        console.error(err)
+        console.error(err instanceof Error ? err.message : err)
         toast(t('load_failed'), 'long')
         listRef.current?.setStatus('error')
       })

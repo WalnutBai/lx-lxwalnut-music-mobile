@@ -114,7 +114,7 @@ export const showVersionModal = (): Promise<boolean> => {
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[Version] Failed to show overlay:', err)
+      console.error('[Version] Failed to show overlay:', err instanceof Error ? err.message : err)
       return false
     })
 }
@@ -208,7 +208,7 @@ export const showAnnouncementModal = (): Promise<boolean> => {
       return true
     })
     .catch((err) => {
-      console.error('[Announcement] Failed to show overlay:', err)
+      console.error('[Announcement] Failed to show overlay:', err instanceof Error ? err.message : err)
       return false
     })
 }
@@ -243,7 +243,7 @@ export const showXiaoaiDeviceModal = (
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[XiaoaiDevice] Failed to show overlay:', err)
+      console.error('[XiaoaiDevice] Failed to show overlay:', err instanceof Error ? err.message : err)
       return false
     })
 }
@@ -275,7 +275,7 @@ export const showXiaoaiHelpModal = (): Promise<boolean> => {
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[XiaoaiHelp] Failed to show overlay:', err)
+      console.error('[XiaoaiHelp] Failed to show overlay:', err instanceof Error ? err.message : err)
       return false
     })
 }
@@ -307,7 +307,7 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[AndroidVersionWarning] Failed to show overlay:', err)
+      console.error('[AndroidVersionWarning] Failed to show overlay:', err instanceof Error ? err.message : err)
       return false
     })
 }
@@ -354,7 +354,7 @@ export const showColorPickerModal = (
         },
       },
     }).catch((err) => {
-      console.error('[ColorPicker] Failed to show overlay:', err)
+      console.error('[ColorPicker] Failed to show overlay:', err instanceof Error ? err.message : err)
       handleResult(null)
     })
   })

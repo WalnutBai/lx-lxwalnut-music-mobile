@@ -143,7 +143,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         if (global.lx.isEnableLog) console.log('[MV] 网易云: 获取MV URL成功:', data)
         global.app_event.showVideoPlayer(data.url)
       }).catch(err => {
-        console.error('[MV] 网易云: 获取MV失败:', err)
+        console.error('[MV] 网易云: 获取MV失败:', err instanceof Error ? err.message : err)
         toast(err.message || '获取MV失败')
       })
     } else if (info.musicInfo.source === 'tx') {
@@ -157,7 +157,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         if (global.lx.isEnableLog) console.log('[MV] QQ: 获取MV URL成功:', data)
         global.app_event.showVideoPlayer(data.url)
       }).catch(err => {
-        console.error('[MV] QQ: 获取MV失败:', err)
+        console.error('[MV] QQ: 获取MV失败:', err instanceof Error ? err.message : err)
         toast(err.message || '获取MV失败')
       })
     } else if (info.musicInfo.source === 'kg') {
@@ -179,7 +179,7 @@ export default memo(({ componentId }: { componentId: string }) => {
           toast('获取MV链接失败')
         }
       }).catch(err => {
-        console.error('[MV] 酷狗: 获取MV失败:', err)
+        console.error('[MV] 酷狗: 获取MV失败:', err instanceof Error ? err.message : err)
         toast(err.message || '该歌曲暂无MV')
       })
     }

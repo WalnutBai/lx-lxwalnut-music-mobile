@@ -11,6 +11,7 @@ import { defaultHeaders } from './Image'
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import type { Menus } from './Menu'
 
 interface Props<M extends Menus = Menus> {
@@ -109,7 +110,9 @@ const MusicActionSheet = <M extends Menus>({
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
-  const hasBg = Boolean(bgSource) || useGradient
+  // 「主题模糊渐变」：同一条渐变链、图源换成当前主题背景图（与「动态背景应用到全局」互斥）
+  const themeGradientPic = useThemeGradientBg()
+  const hasBg = Boolean(bgSource) || useGradient || !!themeGradientPic
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
   const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
   const contentHeight = 36 + menuRows * 52
@@ -128,6 +131,10 @@ const MusicActionSheet = <M extends Menus>({
       {hasBg && useGradient && typeof dynamicPic === 'string' ? (
         <View style={styles.background}>
           <GradientBackground instanceId="music-action-sheet" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
+        </View>
+      ) : hasBg && themeGradientPic ? (
+        <View style={styles.background}>
+          <GradientBackground instanceId="music-action-sheet" pic={themeGradientPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
         </View>
       ) : hasBg && bgSource ? (
         <ImageBackground

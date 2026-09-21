@@ -48,12 +48,12 @@ const startLyricSocket = () => {
       try {
         lyricSocket?.setBroadcast(true);
       } catch (err) {
-        console.error('>>>>> [网络歌词] 设置广播模式失败, 可能是不支持或被占用:', err);
+        console.error('>>>>> [网络歌词] 设置广播模式失败, 可能是不支持或被占用:', err instanceof Error ? err.message : err);
       }
     });
 
     lyricSocket.on('error', (err) => {
-      console.error('>>>>> [网络歌词] UDP 歌词广播 Socket 错误:', err);
+      console.error('>>>>> [网络歌词] UDP 歌词广播 Socket 错误:', err instanceof Error ? err.message : err);
       destroyLyricSocket();
     });
   } catch {}

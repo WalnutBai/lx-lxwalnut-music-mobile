@@ -206,7 +206,7 @@ export default memo(({ componentId }: { componentId: string }) => {
                 setTimeout(() => setRefreshKey(k => k + 1), 1500)
               })
               .catch((err: any) => {
-                console.error('Delete comment failed:', err)
+                console.error('Delete comment failed:', err instanceof Error ? err.message : err)
                 toast(t('comment_delete_failed' as any) as string)
               })
           },
@@ -236,7 +236,7 @@ export default memo(({ componentId }: { componentId: string }) => {
         setTimeout(() => setRefreshKey(k => k + 1), 1500)
       })
       .catch((err: any) => {
-        console.error('Send comment failed:', err)
+        console.error('Send comment failed:', err instanceof Error ? err.message : err)
         toast(t((replyInfo ? 'comment_reply_failed' : 'comment_send_failed') as any) as string)
       })
       .finally(() => {

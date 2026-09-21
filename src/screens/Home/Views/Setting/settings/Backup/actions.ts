@@ -69,7 +69,7 @@ const importOldListData = async (lists: any[]) => {
         allLists.push(listInfo as LX.List.UserListInfoFull)
       }
     } catch (err) {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
     }
   }
   const defaultList = allLists.shift()!.list
@@ -104,7 +104,7 @@ const importNewListData = async (
         allLists.push(data as LX.List.UserListInfoFull)
       }
     } catch (err) {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
     }
   }
   const defaultList = allLists.shift()!.list

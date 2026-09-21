@@ -63,5 +63,32 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+  // 【X-Music 补丁 2026-09-20】点击设置抽屉（右侧滑入面板）左侧的空白区域也可直接关闭。
+  // 背景：部分机型系统状态栏无法隐藏，会挡住右上角叉号，导致面板永远无法关闭。
+  // 方案：document 捕获阶段监听点击 —— 面板打开时，点击落在面板外（左侧空白）
+  // 就程序化点击面板头部的关闭按钮（与手动点叉号走同一条 React 事件路径）。
+  (function () {
+    function findPanel() {
+      var divs = document.querySelectorAll('div[style*="slideInRight"]')
+      for (var i = 0; i < divs.length; i++) {
+        var st = divs[i].style
+        if (st.position === 'absolute' && st.right === '0px' && st.zIndex === '30') return divs[i]
+      }
+      return null
+    }
+    document.addEventListener('click', function (e) {
+      var panel = findPanel()
+      if (!panel) return
+      if (panel.contains(e.target)) return
+      var content = panel.children[1]
+      if (!content) return
+      var closeBtn = content.querySelector('button')
+      if (closeBtn) {
+        try { closeBtn.click() } catch (err) {}
+      }
+    }, true)
+  })()
+    </script>
   </body>
 </html>

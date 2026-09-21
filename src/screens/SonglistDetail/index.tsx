@@ -429,7 +429,7 @@ export default ({
             `[歌单详情页 ✗] refreshList 失败 source=${info.source} id=${info.id} isRefresh=${isRefresh}：name=${
               err?.name
             } message=${err?.message} stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
         })
     },

@@ -63,7 +63,7 @@ const safeApply = (fn: (() => void) | undefined) => {
   try {
     void fn()
   } catch (e) {
-    console.error('[Player] 套用音频效果失败（已忽略，不影响播放器初始化）:', e)
+    console.error('[Player] 套用音频效果失败（已忽略，不影响播放器初始化）:', e instanceof Error ? e.message : e)
   }
 }
 

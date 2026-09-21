@@ -187,7 +187,7 @@ export async function sendCaptcha(
     if (error.response) {
       log(`HTTP状态码: ${error.response.status}`)
     }
-    console.error('发送验证码失败:', error)
+    console.error('发送验证码失败:', error instanceof Error ? error.message : error)
     return { success: false, message: errorMsg }
   }
 }
@@ -306,7 +306,7 @@ export async function loginByPhone(
     if (error.response) {
       log(`HTTP状态码: ${error.response.status}`)
     }
-    console.error('登录失败:', error)
+    console.error('登录失败:', error instanceof Error ? error.message : error)
     return { success: false, message: errorMsg }
   }
 }
@@ -387,7 +387,7 @@ export async function refreshToken(
     if (error.response) {
       log(`HTTP状态码: ${error.response.status}`)
     }
-    console.error('刷新登录失败:', error)
+    console.error('刷新登录失败:', error instanceof Error ? error.message : error)
     return { success: false, message: errorMsg }
   }
 }

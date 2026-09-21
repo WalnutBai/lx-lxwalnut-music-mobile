@@ -124,7 +124,7 @@ export default memo(() => {
         listRef.current?.setStatus('idle')
       })
       .catch((err: any) => {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         toast(err.message || t('play_history_load_fail'))
         listRef.current?.setStatus('error')
       })

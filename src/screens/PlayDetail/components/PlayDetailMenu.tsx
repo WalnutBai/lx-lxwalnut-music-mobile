@@ -4,6 +4,8 @@ import { useI18n } from '@/lang'
 import Menu, { type MenuType, type Position, type Menus } from '@/components/common/Menu'
 import { useSettingValue } from '@/store/setting/hook'
 import { showPlaybackIdentity } from '@/utils/music'
+import { pushMusicToXiaomiSpeaker } from '@/core/xiaomusic/push'
+import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -38,6 +40,8 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const menuPlayMV = useSettingValue('menu.playMV')
   const menuSongDetail = useSettingValue('menu.songDetail')
   const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
+  // 与列表菜单（OnlineList/ListMenu、Mylist/MusicList/ListMenu）的「推送小爱」同款门控：配置了小米 Cookie 才显示
+  const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
 
   useEffect(() => {
     void AsyncStorage.getItem('debug_player_mode').then(value => {
@@ -88,11 +92,13 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     }
     menuItems.push({ action: 'similarSongs', label: '相似歌曲' })
     menuItems.push({ action: 'clearCache', label: t('clear_music_cache') })
+    // 「推送小爱」：与列表上的小爱功能完全一致，仅在小爱功能可用（已配置小米 Cookie）时显示
+    if (xiaomiCookie) menuItems.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') })
     if (showPlaybackIdentitySetting) menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
     if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
 
     return menuItems
-  }, [menuPlayMV, menuShare, menuSongDetail, showPlaybackIdentitySetting, playerDebugEnabled, t])
+  }, [menuPlayMV, menuShare, menuSongDetail, showPlaybackIdentitySetting, playerDebugEnabled, xiaomiCookie, t])
 
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     const selectInfo = selectInfoRef.current
@@ -111,6 +117,11 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
         break
       case 'clearCache':
         props.onClearCache(selectInfo)
+        break
+      // 与列表菜单的同名动作行为完全一致（OnlineList/ListMenu 的 fallback 分支）
+      case 'pushToXiaomi':
+        void pushMusicToXiaomiSpeaker(selectInfo.musicInfo)
+        playlistService.setDirectSong(selectInfo.musicInfo)
         break
       case 'editTag':
         props.onEditTag(selectInfo)

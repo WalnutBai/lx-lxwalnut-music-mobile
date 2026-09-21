@@ -54,7 +54,7 @@ export const createHttpFetch = async (url, options, retryNum = 0) => {
   try {
     result = await httpFetch(url, options).promise
   } catch (err) {
-    console.log(err)
+    console.log(err instanceof Error ? err.message : err)
     return createHttpFetch(url, options, ++retryNum)
   }
   // console.log(result.statusCode, result.body)

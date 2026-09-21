@@ -29,6 +29,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import useBottomInset from '@/hooks/useBottomInset'
+import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 interface MyListItemProps {
   item: LX.List.MyListInfo
@@ -312,7 +313,15 @@ export default memo(() => {
     : typeof globalBg === 'string'
       ? { uri: globalBg, headers: defaultHeaders }
       : globalBg
-  const showSidebarBg = Boolean(sidebarBgSource) || useGradient
+  /*
+    「主题模糊渐变」：用当前主题背景图走播放详情页那条渐变链。
+    与上面「动态封面渐变」是同一个渲染链、不同图源，且两者互斥（设置项保证二选一）。
+    `applyGlobalBackground`（侧栏跟随全局背景）仍然尊重 —— 关掉时侧栏本来就不带背景图。
+    ⚠️ 必须在 showSidebarBg 之前声明（后者要读 themeGradientEnabled）。
+  */
+  const themeGradientPic = useThemeGradientBg()
+  const themeGradientEnabled = applyGlobalBackground && !!themeGradientPic
+  const showSidebarBg = Boolean(sidebarBgSource) || useGradient || themeGradientEnabled
   const fontColor = useSidebarFontColor()
 
   const handlePress = (id: IdType) => {
@@ -393,6 +402,8 @@ export default memo(() => {
     >
       {useGradient && typeof dynamicPic === 'string' ? (
         <GradientBackground instanceId="drawer-nav" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
+      ) : themeGradientEnabled && themeGradientPic ? (
+        <GradientBackground instanceId="drawer-nav" pic={themeGradientPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
       ) : showSidebarBg && sidebarBgSource ? (
         <ImageBackground
           style={{

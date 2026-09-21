@@ -292,12 +292,12 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
             await RNFetchBlob.fs.scanFile([{ path: filePath }])
             console.log('Media store updated successfully.')
           } catch (err) {
-            console.error('Failed to force update media store:', err)
+            console.error('Failed to force update media store:', err instanceof Error ? err.message : err)
             await RNFetchBlob.fs.scanFile([{ path: filePath }])
           }
           toast(`写入标签成功!`, 'short')
         } catch (err) {
-          console.log(err)
+          console.log(err instanceof Error ? err.message : err)
           toast(`${fileName} 写入元数据失败!`, 'short')
         }
       }
@@ -330,7 +330,7 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
             toast('写入歌词成功!', 'short')
           }
         } catch (err) {
-          console.log(err)
+          console.log(err instanceof Error ? err.message : err)
           toast(`${fileName} 写入歌词失败!`, 'short')
         }
       }
@@ -349,17 +349,17 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
           await RNFetchBlob.fs.unlink(picPath)
           toast(`写入封面成功!`, 'short')
         } catch (err) {
-          console.log(err)
+          console.log(err instanceof Error ? err.message : err)
           toast(`${fileName} 写入封面失败!`, 'short')
         }
       }
       toast(`路径: ${filePath}`, 'long')
     } catch (e) {
-      console.log(e)
+      console.log(e instanceof Error ? e.message : e)
       toast(`文件下载失败：${e}`)
     }
   } catch (e) {
-    console.log(e)
+    console.log(e instanceof Error ? e.message : e)
     return await Promise.reject(e ?? '权限获取失败')
   }
 }

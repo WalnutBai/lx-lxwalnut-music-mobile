@@ -29,7 +29,7 @@ const fixThemeColorFormat = (theme: LX.Theme): LX.Theme => {
       console.log('[Theme] Fixed theme color format for', theme.id)
     }
   } catch (err) {
-    console.error('[Theme] fixThemeColorFormat error:', err)
+    console.error('[Theme] fixThemeColorFormat error:', err instanceof Error ? err.message : err)
   }
   return theme
 }
@@ -117,7 +117,7 @@ export const removeTheme = async (id: string) => {
       await unlink(path)
       console.log('[Theme Remove] 已删除图片:', path)
     } catch (err) {
-      console.error('[Theme Remove] 删除图片失败:', path, err)
+      console.error('[Theme Remove] 删除图片失败:', path, err instanceof Error ? err.message : err)
     }
   }
   // 清理被删主题的专属字体文件（字体按主题 id 命名，每个主题独占，直接删）
@@ -130,7 +130,7 @@ export const removeTheme = async (id: string) => {
       await unlink(removedFontPath)
       console.log('[Theme Remove] 已删除字体:', removedFontPath)
     } catch (err) {
-      console.error('[Theme Remove] 删除字体失败:', removedFontPath, err)
+      console.error('[Theme Remove] 删除字体失败:', removedFontPath, err instanceof Error ? err.message : err)
     }
   }
   console.log('[Theme Remove] 清理完成')
@@ -282,7 +282,7 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
             await writeFile(fontPath, fontBase64, 'base64')
             themeData.config.extInfo['font-family'] = `file://${fontPath}`
           } catch (err) {
-            console.error('[Theme Import] 字体解包失败，清空引用:', err)
+            console.error('[Theme Import] 字体解包失败，清空引用:', err instanceof Error ? err.message : err)
             delete themeData.config.extInfo['font-family']
             delete themeData.config.extInfo['font-name']
           }
@@ -344,7 +344,7 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
     await saveTheme(themeData)
     return themeData
   } catch (err) {
-    console.error('Import theme failed:', err)
+    console.error('Import theme failed:', err instanceof Error ? err.message : err)
     throw err
   }
 }
@@ -426,7 +426,7 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
         zipFiles.length
       )
     } catch (err) {
-      console.error(`[Theme Export] ${label} | readFileAsBase64 失败（路径: ${readPath}）:`, err)
+      console.error(`[Theme Export] ${label} | readFileAsBase64 失败（路径: ${readPath}）:`, err instanceof Error ? err.message : err)
       targetExtInfo[field] = ''
     }
   }
@@ -488,7 +488,7 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
           (fontBase64 as string).length
         )
       } catch (err) {
-        console.error('[Theme Export] 字体读取失败，清空引用:', err)
+        console.error('[Theme Export] 字体读取失败，清空引用:', err instanceof Error ? err.message : err)
         delete exportData.config.extInfo['font-family']
         delete exportData.config.extInfo['font-name']
       }

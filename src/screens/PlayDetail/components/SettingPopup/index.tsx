@@ -34,6 +34,7 @@ import SettingBgPicOpacity from './settings/SettingBgPicOpacity'
 import SettingBgBlur from './settings/SettingBgBlur'
 import SettingForceRenderScript from './settings/SettingForceRenderScript'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import { useSidebarFollowCustomTheme } from '@/store/theme/hook'
 
 export interface SettingPopupProps {
@@ -168,7 +169,12 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
       : typeof themeBg === 'string' && themeBg
         ? { uri: themeBg, headers: defaultHeaders }
         : themeBg
-  const hasBg = Boolean(bgSource)
+  /*
+    「主题模糊渐变」的图源 —— 当前主题背景图。
+    ⚠️ 必须在 hasBg / bgStyle 之前声明：下面两处都要读它（const 有 TDZ，顺序反了会崩）。
+  */
+  const themeGradientPic = useThemeGradientBg()
+  const hasBg = Boolean(bgSource) || !!themeGradientPic
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
   const bgTune = useBgTune()
@@ -198,6 +204,13 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     观感直接割裂（用户报「播放详情页的设置没有跟着全局模糊走」）。
   */
   const useGradient = bgStyle === 'trueGaussianGradient' && !!gradientPic
+  /*
+    「主题模糊渐变」：本弹窗属于播放详情页，**与播放详情页同一条门控** ——
+    停在「模糊渐变」档（`bgStyle === 'trueGaussianGradient'`）时仍用封面渐变；
+    其余档位才跟随主题背景图（与 PageContent 的 themeGradientEnabled 逐字一致）。
+  */
+  const useThemeGradient =
+    (bgStyle !== 'trueGaussianGradient' || !gradientPic) && !!themeGradientPic
   const gradientEnabled =
     bgStyle === 'gradient' && hasBg && bgSource != null && typeof bgSource === 'object'
 
@@ -241,6 +254,20 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
               <GradientBackground
                 instanceId="setting-popup"
                 pic={gradientPic}
+                blur={blur}
+                trueGaussian
+                maskStyle={bgMaskStyle}
+                tune={bgTune}
+                forceRenderScript={forceRenderScript}
+              />
+            </View>
+          ) : hasBg && useThemeGradient && themeGradientPic ? (
+            <View style={styles.backgroundLayer}>
+              <GradientBackground
+                instanceId="setting-popup"
+                pic={themeGradientPic}
+                /* 与上面封面分支对齐：蒙版预设与界面参数照常生效，取色仍走当前歌曲封面 */
+                palettePic={gradientPic}
                 blur={blur}
                 trueGaussian
                 maskStyle={bgMaskStyle}

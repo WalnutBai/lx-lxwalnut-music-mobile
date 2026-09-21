@@ -130,7 +130,7 @@ const addRecognizedSong = async (musicInfo: LX.Music.MusicInfo) => {
       await Navigation.pop(existingPlayDetail.id)
       commonAction.removeComponentId(existingPlayDetail.id)
     } catch (error) {
-      console.log('[MusicRecognition] pop previous PlayDetail failed:', error)
+      console.log('[MusicRecognition] pop previous PlayDetail failed:', error instanceof Error ? error.message : error)
     }
   }
 

@@ -40,7 +40,7 @@ export const playSonglist = async (source: LX.OnlineSource, link: string, playIn
   try {
     await playSongListDetail(source, link, playIndex)
   } catch (err) {
-    console.error(err)
+    console.error(err instanceof Error ? err.message : err)
     throw new Error('Get play list failed.')
   }
 }

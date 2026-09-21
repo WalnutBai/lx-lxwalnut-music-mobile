@@ -197,7 +197,7 @@ export default {
       // 字段同步读音质，**零额外请求**。上游多年来一直是这么做的。
       list = (await musicDetailApi.getList(body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id))).list
     } catch (err) {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       if (err.message == 'try max num') throw err
       return this.getListDetail(rawId, page, ++tryNum)
     }

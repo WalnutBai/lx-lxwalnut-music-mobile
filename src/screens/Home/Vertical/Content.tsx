@@ -12,6 +12,9 @@ import DrawerLayoutFixed, {
 import { scaleSizeW } from '@/utils/pixelRatio'
 
 const MAX_WIDTH = scaleSizeW(300)
+// ── [取证] 模块加载即求值：此时 pixelRatio 的 scale 依赖的窗口尺寸还没就绪，
+// 若为 0/NaN 则抽屉「最大宽度」限制实际已被绕过（回退到屏幕宽），取证完毕后删除 ──
+console.log('[DrawerFix][MAX_WIDTH] =', MAX_WIDTH)
 
 const Content = () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)

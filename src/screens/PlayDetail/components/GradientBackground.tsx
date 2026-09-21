@@ -814,7 +814,7 @@ const Layer = memo(
   }
 )
 
-const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', maskStyleFadeProgress, tune, forceRenderScript = false }: {
+const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', maskStyleFadeProgress, palettePic, tune, forceRenderScript = false }: {
   /** 每个可见背景层的稳定标识，供 SVG 渐变缓存隔离和日志定位使用 */
   instanceId?: string
   pic: string
@@ -851,6 +851,14 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
    * 详见 `types/app_setting.d.ts` 里该键的注释。
    */
   maskStyle?: LX.AppSetting['playDetail.bgMaskStyle']
+  /**
+   * 取色图源 —— 需要封面主色时，从哪张图取主色。不传 = 用 `pic` 自己（原有行为）。
+   *
+   * 「主题模糊渐变」专用：那一档喂进来的是**主题背景图**，但歌词页的「封面主色」蒙版
+   * 要的是**当前歌曲封面**的主色 —— 底图换了、取色源不能跟着换，否则染色出来的是
+   * 主题图自己的颜色，与播放页那套（随歌变色）对不上。
+   */
+  palettePic?: string
   /**
    * 蒙版覆盖（`maskStyle` 的运行时值）的过渡进度：0 = 用「未覆盖」的原色板，1 = 用 `maskStyle`。
    *
@@ -993,7 +1001,7 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     同一份在途去重，所以这次等待并不会比原有链路多花一次下载。
   */
   const coverColor = useCoverPalette(
-    tintMaskEnabled || referenceMaskEnabled || tuneEnabled ? pic : undefined
+    tintMaskEnabled || referenceMaskEnabled || tuneEnabled ? (palettePic || pic) : undefined
   )
 
   const base = parseColor(theme['c-content-background'])

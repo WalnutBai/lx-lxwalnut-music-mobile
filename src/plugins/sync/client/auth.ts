@@ -24,7 +24,7 @@ const hello = async (urlInfo: LX.Sync.UrlInfo) =>
     })
     .catch((err: any) => {
       log.error('[auth] hello', err.message)
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       return false
     })
 
@@ -36,7 +36,7 @@ const getServerId = async (urlInfo: LX.Sync.UrlInfo) =>
     })
     .catch((err: any) => {
       log.error('[auth] getServerId', err.message)
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       throw err
     })
 

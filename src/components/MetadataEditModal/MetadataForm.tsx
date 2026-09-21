@@ -128,7 +128,7 @@ export default forwardRef<MetadataFormType>((_props, ref) => {
         })
       })
       .catch((err) => {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         if (isUnmounted.current || path != filePath.current) return
         toast(t('metadata_edit_modal_form_match_pic_failed'))
       })

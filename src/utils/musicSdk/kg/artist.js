@@ -53,7 +53,7 @@ const artistApi = {
         listData.map((item) => item.hash).filter(Boolean)
       ).promise
     } catch (error) {
-      console.warn('[KuGou] 歌手歌曲音质详情获取失败，保留基础歌曲信息:', error)
+      console.warn('[KuGou] 歌手歌曲音质详情获取失败，保留基础歌曲信息:', error instanceof Error ? error.message : error)
     }
     listData = listData.map((item) => {
       const qualityInfo = qualityInfoMap[item.hash]

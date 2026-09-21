@@ -834,7 +834,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
       global.app_event.lyricUpdated()
     })
     .catch((err) => {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))
     })
@@ -870,7 +870,7 @@ const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) =>
       global.app_event.lyricUpdated()
     })
     .catch((err) => {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))
     })

@@ -55,7 +55,7 @@ export default memo(({ onOpenDetail }: { onOpenDetail: (info: any) => void }) =>
               adaptedList[i].coverImgUrl = detail.info.img || adaptedList[i].coverImgUrl
             }
           } catch (e) {
-            console.log('Failed to fetch radar detail:', e)
+            console.log('Failed to fetch radar detail:', e instanceof Error ? e.message : e)
           }
         }
       }

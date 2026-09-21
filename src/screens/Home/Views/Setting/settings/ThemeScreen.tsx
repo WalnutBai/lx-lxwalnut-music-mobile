@@ -6,6 +6,7 @@ import IsAutoTheme from './Theme/IsAutoTheme'
 import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
 import IsDynamicBgGlobal from './Theme/IsDynamicBgGlobal'
+import IsThemeGradientBg from './Theme/IsThemeGradientBg'
 import IsLandscapeStretch from './Theme/IsLandscapeStretch'
 import IsFontShadow from './Theme/IsFontShadow'
 import Blur from './Theme/Blur'
@@ -27,6 +28,8 @@ export default memo(() => {
         <Theme />
         <HideNavigationBar />
         <IsDarkTheme />
+        {/* 主题模糊渐变 —— 紧跟在「切换暗色主题」下面 */}
+        <IsThemeGradientBg />
         <IsFontShadow />
         <IsLandscapeStretch />
         <IsDynamicBg />

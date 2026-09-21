@@ -48,7 +48,7 @@ export default forwardRef<ListType, { onOpenDetail: (item: ListInfoItem) => void
               `[推荐歌单列表 ✗] loadList 失败 源=${source} tagId=${tagId} sortId=${sortId} page=${page}：name=${
                 err?.name
               } message=${err?.message} stack=${err?.stack}`,
-              err
+              err instanceof Error ? err.message : err
             )
             if (songlistState.listInfo.list.length && page == 1) clearList()
             listRef.current?.setStatus('error')
@@ -92,7 +92,7 @@ export default forwardRef<ListType, { onOpenDetail: (item: ListInfoItem) => void
             } sortId=${songlistState.listInfo.sortId} page=${page}：name=${err?.name} message=${
               err?.message
             } stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
           if (songlistState.listInfo.list.length && page == 1) clearList()
           listRef.current?.setStatus('error')
@@ -126,7 +126,7 @@ export default forwardRef<ListType, { onOpenDetail: (item: ListInfoItem) => void
             } sortId=${songlistState.listInfo.sortId} page=${page}：name=${err?.name} message=${
               err?.message
             } stack=${err?.stack}`,
-            err
+            err instanceof Error ? err.message : err
           )
           if (songlistState.listInfo.list.length && page == 1) clearList()
           listRef.current?.setStatus('error')

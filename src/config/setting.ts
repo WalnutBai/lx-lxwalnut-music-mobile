@@ -425,6 +425,37 @@ export const initSetting = async () => {
     setting['theme.id'] = 'ming'
   }
 
+  /*
+    动态背景默认状态升级（2026-09-20，version < '2.6'）：三键同时落位为「开启」——
+      - `theme.dynamicBg`（使用动态背景）→ true
+      - `theme.dynamicBgGlobal`（动态背景应用到全局）→ true
+      - `playDetail.bgStyle`（背景风格）→ 'trueGaussianGradient'（模糊渐变，两个动态背景之一，
+        另一个是 'global' 全局模糊）
+
+    为什么必须有这一步：`mergeSetting` 对**已存在**的键只保留存储值、不回落到默认值
+    （见 processKey 的 skip 判定）。`playDetail.bgStyle` 的默认值 2026-09-19 已由
+    'global' 改为 'trueGaussianGradient'，但当时**没加迁移** —— 凡是启动过一次的设备
+    都永远停在旧默认 'global'（全局模糊），表现就是「默认背景还是全局模糊、不是模糊渐变」。
+    两个布尔键同理，旧落盘的 false 不会跟随新默认。
+
+    ⚠️ 判定只看 `compareVer(setting.version, '2.6') < 0`（还没跑过本次启动），**不做**
+    「值等于旧默认才改」的值守卫 —— 本次意图就是「存量设备统一拉到三连开」，
+    存量里的 false / 'global' 无论是旧默认还是手动关的，一律落位；
+    跑过一次后 version 落成 '2.6'，之后用户手动关掉任何一个都不会再被覆写 —— 幂等。
+    新装设备（setting 为 null）走全默认值，根本不进这一段（三个默认值本就是开启态）。
+
+    ⚠️ 顺序：必须留在 `updateSetting` 之前 —— updateSetting 内 mergeSetting 的 bgStyle
+    脏值归一化会把历史值（palette/gradient/blur）擦成 'global'；本段先把存量值直接翻成
+    'trueGaussianGradient'（白名单成员），归一化不会再改写它，历史值也不会漏网。
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.6') < 0) {
+    if (setting['theme.dynamicBg'] === false) setting['theme.dynamicBg'] = true
+    if (setting['theme.dynamicBgGlobal'] === false) setting['theme.dynamicBgGlobal'] = true
+    if (setting['playDetail.bgStyle'] !== 'trueGaussianGradient') {
+      setting['playDetail.bgStyle'] = 'trueGaussianGradient'
+    }
+  }
+
   const updatedSetting = updateSetting(setting, true)
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
 

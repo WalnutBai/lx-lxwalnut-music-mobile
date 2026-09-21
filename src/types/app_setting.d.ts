@@ -259,6 +259,17 @@ declare global {
       'theme.dynamicBgGlobal': boolean
 
       /**
+       * 主题模糊渐变：用**当前主题的背景图**（而不是歌曲封面）走播放详情页那条
+       * 真高斯模糊 + 上下渐变蒙版的渲染链，作为全局背景。
+       *
+       * ⚠️ 与 `theme.dynamicBgGlobal` 互斥（二选一），互斥由设置项的 onChange 保证。
+       * 播放详情页是唯一有额外门控的消费点：它选了「模糊渐变」档
+       * （`playDetail.bgStyle === 'trueGaussianGradient'`）时仍走自己的封面渐变，
+       * 其余档位才跟随主题。
+       */
+      'theme.gradientBg': boolean
+
+      /**
        * 动态背景模糊度（全局背景模糊）。
        * ⚠️ 值域 **0–20**（每档 1），2026-09-19 由 0–10 扩档。
        * 该值直接作为 `blurRadius` 消费（PageContent 的 `BLUR_RADIUS`、各页的

@@ -8,6 +8,7 @@ import { scaleSizeAbsHR } from '@/utils/pixelRatio'
 import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
+import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
@@ -150,6 +151,21 @@ export default ({
     typeof pic === 'string' &&
     (!pageHasBgStyleSetting || isTrueGaussianStyle)
   const trueGaussianGradientEnabled = gradientEnabled
+  /*
+    「主题模糊渐变」（`theme.gradientBg`）—— 与上一条是**同一个渲染链、不同图源**：
+    这里送进去的是**当前主题的背景图**（而非歌曲封面），出来的同样是真高斯模糊 + 自上而下的渐变蒙版。
+
+    ⚠️ 播放详情页是唯一额外门控的消费点：它停在「模糊渐变」档（`bgStyle === 'trueGaussianGradient'`）
+    时仍走自己的**封面**渐变；其余档位才跟随主题（`!pic` 表示当前没有封面可渐变，同样落到主题）。
+    其它页面没有 bgStyle 设置，所以不能用 `isTrueGaussianStyle` 直接拦 —— 那会把所有普通页面一起拦掉
+    （该档位现在是软件默认值，见 config/defaultSetting.ts）。
+    与 `theme.dynamicBgGlobal` 的互斥由设置项保证（二选一）。
+  */
+  const themeGradientPic = useThemeGradientBg()
+  const themeGradientEnabled =
+    !!themeGradientPic &&
+    !disableBackground &&
+    (!pageHasBgStyleSetting || !isTrueGaussianStyle || !pic)
 
   const contentComponent = useMemo(() => {
     // 主题背景图片处理：与 CustomBg 完全一致的加载方式
@@ -168,7 +184,9 @@ export default ({
     const isUserBg = !disableBackground && typeof themeBg === 'string'
     // 暗色蒙版开关：自定义主题暗色变体可关闭蒙版让背景图直出；默认开启（字段非 'false'）
     const darkMaskEnabled = theme['enable-dark-mask'] === 'true'
-    const hasBg = disableBackground ? false : !!pic || (isUserBg && !darkMaskEnabled)
+    const hasBg = disableBackground
+      ? false
+      : !!pic || (isUserBg && !darkMaskEnabled) || themeGradientEnabled
     // 如果是字符串 URI，包装为 { uri, headers } 格式（与 CustomBg 一致）
     const themeBgSource = isUserBg ? { uri: themeBg as string, headers: defaultHeaders } : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
@@ -181,6 +199,24 @@ export default ({
             pic={pic}
             blur={GRADIENT_BLUR_RADIUS}
             trueGaussian={trueGaussianGradientEnabled}
+            maskStyle={maskStyle}
+            maskStyleFadeProgress={maskStyleFade}
+            tune={bgTune}
+            forceRenderScript={forceRenderScript}
+          />
+        ) : themeGradientEnabled && themeGradientPic ? (
+          <GradientBackground
+            instanceId="theme-gradient-main"
+            pic={themeGradientPic}
+            /*
+              歌词页「封面主色」：这一层铺的是主题背景图，但蒙版要染的是**当前歌曲封面**的主色
+              —— 底图换了、取色源不能跟着换，否则染出来的是主题图自己的颜色，
+              与播放详情页那套「随歌变色」对不上（见 GradientBackground 的 `palettePic`）。
+              没有封面时（主页 / 未播放）不传，回落成按主题背景图自己取色。
+            */
+            palettePic={typeof pic === 'string' ? pic : undefined}
+            blur={GRADIENT_BLUR_RADIUS}
+            trueGaussian
             maskStyle={maskStyle}
             maskStyleFadeProgress={maskStyleFade}
             tune={bgTune}
@@ -220,7 +256,7 @@ export default ({
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, maskStyle, maskStyleFade, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, disableBackground, contentBackgroundColor])
+  }, [children, pic, theme, bgStyle, maskStyle, maskStyleFade, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, themeGradientPic, themeGradientEnabled, disableBackground, contentBackgroundColor])
 
   return (
     <>

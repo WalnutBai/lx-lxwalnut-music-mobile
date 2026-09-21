@@ -193,7 +193,7 @@ export default ({ onBack }: MusicListProps) => {
           global.app_event.showVideoPlayer(data.url)
         })
         .catch((err) => {
-          console.error('[MV] 网易云: 获取MV失败:', err)
+          console.error('[MV] 网易云: 获取MV失败:', err instanceof Error ? err.message : err)
           toast(err.message || '获取MV失败')
         })
     } else if (info.musicInfo.source === 'tx') {
@@ -209,7 +209,7 @@ export default ({ onBack }: MusicListProps) => {
           global.app_event.showVideoPlayer(data.url)
         })
         .catch((err) => {
-          console.error('[MV] QQ: 获取MV失败:', err)
+          console.error('[MV] QQ: 获取MV失败:', err instanceof Error ? err.message : err)
           toast(err.message || '获取MV失败')
         })
     } else if (info.musicInfo.source === 'kg') {
@@ -241,7 +241,7 @@ export default ({ onBack }: MusicListProps) => {
           }
         })
         .catch((err) => {
-          console.error('[MV] 酷狗: 获取MV失败:', err)
+          console.error('[MV] 酷狗: 获取MV失败:', err instanceof Error ? err.message : err)
           toast(err.message || '该歌曲暂无MV')
         })
     }
@@ -393,7 +393,7 @@ export default ({ onBack }: MusicListProps) => {
             apiCover = detail.info?.img || cover
           }
         } catch (e) {
-          console.log('[歌单加载] getListDetail failed, using fallback', e)
+          console.log('[歌单加载] getListDetail failed, using fallback', e instanceof Error ? e.message : e)
         }
       }
 

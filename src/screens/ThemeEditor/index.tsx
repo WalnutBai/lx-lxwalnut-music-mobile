@@ -504,7 +504,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               return newTheme
             })
           } catch (error: any) {
-            console.error('选择背景图片失败:', error)
+            console.error('选择背景图片失败:', error instanceof Error ? error.message : error)
             toast(t('theme_edit_modal__bg_image_error') || `设置背景图片失败: ${error.message}`)
           }
         }

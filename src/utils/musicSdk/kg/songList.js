@@ -669,6 +669,14 @@ export default {
     }
     if (link.includes('chain='))
       return this.getUserListDetail3(link.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'), page)
+    // 酷狗概念版/活动分享落地页：t1.kugou.com 短链 302 到
+    // activity.kugou.com/share/...index.html?...global_specialid=collection_xxx（2026-09-20 curl 实测）。
+    // 该形态此前不被识别，会掉进下方 .html 分支把路径里的 'index' 误当歌单 id → try max num。
+    // global_specialid 的 collection_ 前缀值与 getUserListDetail2 的入参（global_collection_id）同构。
+    if (link.includes('global_specialid='))
+      return this.getUserListDetail2(
+        link.replace(/^.*?global_specialid=(\w+)(?:&.*$|#.*$|$)/, '$1')
+      )
     if (link.includes('.html')) {
       if (link.includes('zlist.html')) {
         link = link.replace(/^(.*)zlist\.html/, 'https://m3ws.kugou.com/zlist/list')
@@ -711,6 +719,10 @@ export default {
         return this.getUserListDetail3(
           location.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'),
           page
+        )
+      if (location.includes('global_specialid='))
+        return this.getUserListDetail2(
+          location.replace(/^.*?global_specialid=(\w+)(?:&.*$|#.*$|$)/, '$1')
         )
       if (location.includes('.html')) {
         if (location.includes('zlist.html')) {

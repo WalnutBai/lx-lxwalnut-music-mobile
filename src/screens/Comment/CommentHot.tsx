@@ -40,7 +40,7 @@ export default ({
         return commentInfo
       })
       .catch(async (err) => {
-        console.log(err)
+        console.log(err instanceof Error ? err.message : err)
         if (err.message != '取消请求') {
           listInfo.current.isLoading = false
           // setIsLoading(false)

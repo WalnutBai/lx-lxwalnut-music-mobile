@@ -63,7 +63,7 @@ export default memo(({ type, initialScrollToInfo }: Props) => {
         toast('暂无推荐歌曲')
       }
     } catch (error) {
-      console.error(`[KG DailyRec] 获取${type}失败:`, error)
+      console.error(`[KG DailyRec] 获取${type}失败:`, error instanceof Error ? error.message : error)
       toast('加载失败，请检查酷狗登录状态')
       listRef.current?.setStatus('error')
     }

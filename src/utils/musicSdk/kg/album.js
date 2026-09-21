@@ -53,7 +53,7 @@ const albumApi = {
         result.map((item) => item.hash).filter(Boolean)
       ).promise
     } catch (error) {
-      console.warn('[KuGou] 专辑歌曲音质详情获取失败，保留基础歌曲信息:', error)
+      console.warn('[KuGou] 专辑歌曲音质详情获取失败，保留基础歌曲信息:', error instanceof Error ? error.message : error)
     }
     result = result.map((item) => {
       const qualityInfo = qualityInfoMap[item.hash]

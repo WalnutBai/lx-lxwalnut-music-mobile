@@ -1,4 +1,13 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   Animated,
   Dimensions,
@@ -32,6 +41,20 @@ interface Props {
 export interface DrawerLayoutFixedType {
   openDrawer: () => void
   closeDrawer: () => void
+}
+
+/**
+ * 安全读取动画值当前值（仅供取证日志使用）。
+ * ⚠️ 必须双重防御：部分 Hermes 构建里 const 的 TDZ 未严格生效，声明前读取会得到 undefined
+ * （此时直接 `.__getValue()` 会抛「Cannot read property '__getValue' of undefined」并整树崩溃）。
+ * 取证代码绝不能反过来把 App 搞崩，所以这里可选链 + try/catch 全兜住，读不到就返回 undefined。
+ */
+const readLiveOffset = (value?: { __getValue?: () => number }) => {
+  try {
+    return value?.__getValue?.()
+  } catch {
+    return undefined
+  }
 }
 
 const OPEN_DURATION = 220
@@ -77,6 +100,29 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const gestureStartRef = useRef(hiddenOffset)
     const offset = useRef(new Animated.Value(hiddenOffset)).current
 
+    // ── [取证] 抽屉几何变化史（定位冷启动「先展开一半再收回」，取证完毕后连区块一起删除）──
+    // 抽屉可见宽度 = 自身宽度 drawerWidth + 当前偏移 offset（闭合时应为 -drawerWidth）。
+    // 只要宽度变大而偏移还是旧值，就会露出「新宽 - 旧宽」，随后被纠回 —— 正是肉眼看到的“先展开再收回”。
+    // 所以这里把每一次宽度/偏移变化连同当时的 offset 实际值一起打印出来。
+    // ⚠️ 必须放在 offset 声明之后，否则取 offset 会命中 TDZ 直接崩。
+    const drawerDebugPrevRef = useRef<string>('')
+    {
+      const currentOffset = readLiveOffset(offset as unknown as { __getValue?: () => number })
+      const key = [
+        `direction=${drawerPosition}`,
+        `screenWidth=${screenWidth}`,
+        `percentage=${percentage}`,
+        `maxWidth=${maxWidth}`,
+        `drawerWidth=${drawerWidth}`,
+        `hiddenOffset=${hiddenOffset}`,
+        `liveOffset=${String(currentOffset)}`,
+      ].join(' ')
+      if (drawerDebugPrevRef.current !== key) {
+        console.log(`[DrawerFix][geometry] ${drawerDebugPrevRef.current || '(首次)'} => ${key}`)
+        drawerDebugPrevRef.current = key
+      }
+    }
+
     const setMountedState = useCallback((value: boolean) => {
       mountedRef.current = value
       setMounted(value)
@@ -97,6 +143,10 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     )
 
     const closeDrawer = useCallback(() => {
+      // ── [取证] 记录每一次关闭动作的来源调用栈 ──
+      console.log(
+        `[DrawerFix][closeDrawer] called openRef=${openRef.current} mounted=${mountedRef.current} hiddenOffset=${hiddenOffset} stack=\n${new Error('trace').stack}`
+      )
       if (drawerLockMode === 'locked-open' || !mountedRef.current || !openRef.current) return
       openRef.current = false
       const token = ++transitionRef.current
@@ -110,6 +160,11 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     }, [animateTo, drawerLockMode, hiddenOffset, offset, onDrawerClose, setMountedState])
 
     const openDrawer = useCallback(() => {
+      // ── [取证] 记录每一次展开动作的来源调用栈 ──
+      // 冷启动若非用户点击也出现展开，栈里会直接写出是哪个模块 emit 了 changeMenuVisible(true)。
+      console.log(
+        `[DrawerFix][openDrawer] called openRef=${openRef.current} mounted=${mountedRef.current} drawerWidth=${drawerWidth} hiddenOffset=${hiddenOffset} stack=\n${new Error('trace').stack}`
+      )
       if (drawerLockMode === 'locked-closed' || openRef.current) return
       openRef.current = true
       const token = ++transitionRef.current
@@ -138,10 +193,21 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       else if (drawerLockMode === 'locked-open') openDrawer()
     }, [closeDrawer, drawerLockMode, openDrawer])
 
-    useEffect(() => {
+    // ⚠️ 必须是 useLayoutEffect（在绘制前同步），不能用 useEffect（绘制后才执行）：
+    // 抽屉宽度随窗口尺寸变化而每次渲染重算，但 offset 这个 Animated 值只在首次渲染创建一次。
+    // 若把纠正放在 useEffect，宽度变大的那一次会先按旧偏移画出一帧（露出「新宽-旧宽」），
+    // 下一帧才被拉回去 —— 表现为冷启动时侧边栏先展开一段、随后又自动收回。
+    // useLayoutEffect 在 commit 之后、绘制之前同步执行，可以彻底消掉这一帧。
+    useLayoutEffect(() => {
+      const liveOffset = readLiveOffset(offset as unknown as { __getValue?: () => number })
+      if (typeof liveOffset === 'number' && liveOffset !== hiddenOffset) {
+        console.log(
+          `[DrawerFix][resync] 几何变化后重同步偏移 ${liveOffset} => ${hiddenOffset}（绘制前，不应被肉眼看到）drawerWidth=${drawerWidth} direction=${drawerPosition} mounted=${mountedRef.current} open=${openRef.current}`
+        )
+      }
       offset.stopAnimation()
       if (!mountedRef.current) offset.setValue(hiddenOffset)
-    }, [hiddenOffset, offset])
+    }, [drawerPosition, drawerWidth, hiddenOffset, offset])
 
     const settleAfterGesture = useCallback(
       (shouldClose: boolean) => {
@@ -292,7 +358,16 @@ const styles = StyleSheet.create({
   host: { flex: 1 },
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000, elevation: 1000 },
   backdrop: { backgroundColor: '#000' },
-  drawer: { position: 'absolute', top: 0, bottom: 0, elevation: 1001 },
+  /*
+    ⚠️ overflow 必须显式为 hidden：RN 的 Android View **默认不裁剪子元素**
+    （ReactViewGroup.java 的 mOverflow 默认为 null，只有显式 hidden/scroll 才走裁剪）。
+    抽屉关闭时整体 translateX(-drawerWidth) 移出屏幕，只要内容画得比抽屉宽就会溢出到屏幕上：
+    侧栏开启动态背景后，GradientBackground 在容器 onLayout 之前用「窗口宽度」当画布宽
+    （本机 375 vs 抽屉 262），多出的 113dp 正好画在屏幕左边缘 —— 肉眼看就是
+    「侧边栏打开了一半」，等容器测出真实宽度后又缩回去，即「突然收回」。
+    显式裁剪后，任何子元素都不可能画到抽屉外面，这条不变量由抽屉自己保证。
+  */
+  drawer: { position: 'absolute', top: 0, bottom: 0, elevation: 1001, overflow: 'hidden' },
   edgeHandle: { position: 'absolute', bottom: 0, width: EDGE_WIDTH, zIndex: 999, elevation: 999 },
   edgeHandleLeft: { left: 0 },
   edgeHandleRight: { right: 0 },

@@ -114,7 +114,7 @@ export default memo(() => {
         toast(CARD_NAMES[cardId] ? `暂无${CARD_NAMES[cardId]}推荐` : '暂无推荐歌曲')
       }
     } catch (error) {
-      console.error(`[KG TopCard] 获取 card=${cardId} 失败:`, error)
+      console.error(`[KG TopCard] 获取 card=${cardId} 失败:`, error instanceof Error ? error.message : error)
       toast('加载失败，请检查酷狗登录状态')
       listRef.current?.setStatus('error')
     }

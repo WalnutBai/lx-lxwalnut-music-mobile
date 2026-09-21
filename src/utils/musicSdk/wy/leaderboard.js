@@ -193,7 +193,7 @@ export default {
         true
       )
     } catch (err) {
-      console.log(err)
+      console.log(err instanceof Error ? err.message : err)
       if (err.message == 'try max num') {
         throw err
       } else {

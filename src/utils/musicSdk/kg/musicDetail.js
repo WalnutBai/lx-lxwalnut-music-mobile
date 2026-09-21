@@ -79,7 +79,7 @@ export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, si
     return updatedMusicInfo
   } catch (error) {
     if (++retryNum > 2) {
-      console.error(`[KG详情] 获取 ${currentMusicInfo.name} 音质详情失败:`, error)
+      console.error(`[KG详情] 获取 ${currentMusicInfo.name} 音质详情失败:`, error instanceof Error ? error.message : error)
       fetchingDetails.delete(fetchKey)
       return { ...currentMusicInfo, meta: { ...currentMusicInfo.meta, _full: false } }
     }
