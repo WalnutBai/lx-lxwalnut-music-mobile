@@ -4,6 +4,12 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import BlurBackdropView from '@/components/BlurBackdropView'
+import {
+  blurLog,
+  getActiveGaussianLayers,
+  registerGaussianLayer,
+  unregisterGaussianLayer,
+} from '@/utils/webPlayerLog'
 import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
 import useCoverPalette from '@/utils/hooks/useCoverPalette'
@@ -893,6 +899,19 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   useEffect(() => {
     setCurrentPic((previous) => (previous === pic ? previous : pic))
   }, [pic])
+  /*
+    真高斯层登记 —— 供「上层平移动画（侧边栏抽屉）掉帧」的诊断读取。
+    `trueGaussian` 才是原生每帧重算的那条链；`opaque` 模式压根不渲染照片层与模糊层。
+  */
+  useEffect(() => {
+    if (!trueGaussian || opaque) return
+    registerGaussianLayer(instanceId, blur)
+    blurLog('上线', `真高斯层上线 ${instanceId}`, { blur, 当前活跃: getActiveGaussianLayers() })
+    return () => {
+      unregisterGaussianLayer(instanceId)
+      blurLog('下线', `真高斯层下线 ${instanceId}`, { 剩余活跃: getActiveGaussianLayers() })
+    }
+  }, [instanceId, trueGaussian, blur, opaque])
   /*
     容器实测尺寸。蒙版的画布尺寸必须跟着「容器实际布局出来的宽高」走，不能只依赖窗口尺寸：
     横竖屏切换时 windowSizeTools 的更新要经过「外层的尺寸哨兵 onLayout → 异步取窗口尺寸 → 广播」

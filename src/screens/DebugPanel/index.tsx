@@ -32,6 +32,7 @@ import { useVersionInfo } from '@/store/version/hook'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { Icon } from '@/components/common/Icon'
+import { getWebPlayerLogs, clearWebPlayerLogs, subscribeWebPlayerLogs, copyWebPlayerLogs, formatWebPlayerLogs } from '@/utils/webPlayerLog'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -222,9 +223,29 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const isLandscape = width > height
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     runtime: true,
+    webplayer: false,
   })
   const toggleSection = useCallback((id: string) => {
     setExpandedSections((current) => ({ ...current, [id]: !current[id] }))
+  }, [])
+
+  const [webLogs, setWebLogs] = useState('')
+  const [webLogsDirty, setWebLogsDirty] = useState(false)
+  useEffect(() => {
+    const refresh = () => setWebLogs(formatWebPlayerLogs())
+    refresh()
+    const unsub = subscribeWebPlayerLogs(() => setWebLogsDirty(true))
+    const timer = setInterval(() => {
+      setWebLogsDirty((d) => {
+        if (d) { refresh(); return false }
+        return d
+      })
+    }, 500)
+    return () => { unsub(); clearInterval(timer) }
+  }, [])
+  const handleCopyWebLogs = useCallback(async () => {
+    const ok = await copyWebPlayerLogs()
+    Alert.alert(ok ? '已复制' : '复制失败', ok ? 'Web 播放器日志已复制到剪贴板' : '剪贴板不可用')
   }, [])
 
   useEffect(() => {
@@ -684,6 +705,38 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               </View>
             ))}
           </DebugSection>
+
+          <DebugSection
+            title="Web播放器日志"
+            description="Web播放器交互 / 播放状态 / 渲染状态（控制台 [Web播放器] 同步可见）"
+            expanded={!!expandedSections.webplayer}
+            onToggle={() => toggleSection('webplayer')}
+            theme={theme}
+            landscape={isLandscape}
+          >
+            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
+              实时记录 Web 播放器与软件的交互内容、播放状态（是否出声）与渲染状态（canvas/WebGL 是否可用）。日志同时输出到控制台（手机 logcat 与电脑 Chrome DevTools 均可见）。
+            </Text>
+            <View style={styles.webLogBtnRow}>
+              <TouchableOpacity
+                style={[styles.recheckBtn, styles.webLogBtn, { backgroundColor: theme['c-button-background'] }]}
+                onPress={handleCopyWebLogs}
+              >
+                <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>复制全部</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.recheckBtn, styles.webLogBtn, { backgroundColor: theme['c-button-background'] }]}
+                onPress={() => { clearWebPlayerLogs(); setWebLogs('') }}
+              >
+                <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>清空</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={[styles.webLogBox, { backgroundColor: theme['c-content-background'], borderColor: theme['c-font'] }]} nestedScrollEnabled>
+              <Text selectable style={[styles.webLogText, { color: theme['c-font'] }]}>
+                {webLogs || '（暂无日志，进入 Web 播放器后此处会实时刷新）'}
+              </Text>
+            </ScrollView>
+          </DebugSection>
         </View>
       </ScrollView>
     </View>
@@ -767,4 +820,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   recheckBtnText: { fontSize: scaleSizeW(14), fontWeight: '500' },
+  webLogBtnRow: { flexDirection: 'row', justifyContent: 'flex-start', marginBottom: scaleSizeH(8) },
+  webLogBtn: { minWidth: scaleSizeW(96), marginRight: scaleSizeW(8), paddingHorizontal: scaleSizeW(12) },
+  webLogBox: { maxHeight: scaleSizeH(320), borderRadius: 8, padding: scaleSizeW(8), borderWidth: StyleSheet.hairlineWidth },
+  webLogText: { fontSize: scaleSizeW(10), lineHeight: scaleSizeH(14) },
 })

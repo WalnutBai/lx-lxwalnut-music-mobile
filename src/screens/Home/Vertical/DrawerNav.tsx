@@ -29,6 +29,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import useBottomInset from '@/hooks/useBottomInset'
+import { drawerLog } from '@/utils/webPlayerLog'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 interface MyListItemProps {
@@ -276,6 +277,18 @@ const MenuItem = ({
 }
 
 export default memo(() => {
+  // ── 渲染取证：与抽屉容器的帧采样对照，判断掉帧是否由「过渡期重建侧栏子树」造成 ──
+  // 抽屉打开后若这里不打 point，说明侧栏没重建、动画掉帧来自原生渲染/合成，而非 JS。
+  const drawerNavRenderSeqRef = useRef(0)
+  const drawerNavLastRenderAtRef = useRef(0)
+  drawerNavRenderSeqRef.current++
+  {
+    const now = Date.now()
+    drawerLog('渲染', `DrawerNav 第 ${drawerNavRenderSeqRef.current} 次渲染`, {
+      距上次: drawerNavLastRenderAtRef.current ? now - drawerNavLastRenderAtRef.current : 0,
+    })
+    drawerNavLastRenderAtRef.current = now
+  }
   const theme = useTheme()
   const windowSize = useWindowSize()
   // 抽屉容器是 top:0/bottom:0 全屏高，底部工具栏会直接贴到屏幕物理底边，

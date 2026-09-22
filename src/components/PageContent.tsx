@@ -3,7 +3,7 @@ import { View, StyleSheet, Animated } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import { useWindowSize } from '@/utils/hooks'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { scaleSizeAbsHR } from '@/utils/pixelRatio'
 import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
@@ -11,6 +11,7 @@ import { useBgPic } from '@/store/common/hook'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 import { useBgTune, useSettingValue } from '@/store/setting/hook'
+import { blurLog } from '@/utils/webPlayerLog'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 // 播放详情页「四套独立配置」的读取 hook。PageContent 本来就已经依赖 PlayDetail 子树
 // （上面那行 GradientBackground），这里不算引入新的分层依赖。
@@ -166,6 +167,36 @@ export default ({
     !!themeGradientPic &&
     !disableBackground &&
     (!pageHasBgStyleSetting || !isTrueGaussianStyle || !pic)
+
+  // ── 背景分支诊断（回答「背景到底关干净了没有」）──
+  // 侧边栏打开掉帧与「屏幕上是否还有全屏真高斯模糊层」强相关：原生那层模糊是每次
+  // dispatchDraw 重算的（见 BlurBackdropViewManager），抽屉平移会让它所在区域反复重新合成。
+  // 设置里的开关关掉 ≠ 那一层真的下线，这里记录实际走到的分支，只在分支变化时打一条。
+  const bgBranch = disableBackground
+    ? 'none'
+    : gradientEnabled && pic
+      ? 'gradient(图源渐变·真高斯)'
+      : themeGradientEnabled && themeGradientPic
+        ? 'theme-gradient(主题图·真高斯)'
+        : 'image(ImageBackground)'
+  useEffect(() => {
+    blurLog('分支', `PageContent 背景分支 ${bgBranch}`, {
+      有图: !!pic,
+      主题渐变图: !!themeGradientPic,
+      允许渐变: enableGradientBg,
+      允许动态背景: allowDynamicBackground,
+      模糊: BLUR_RADIUS,
+      禁用背景: disableBackground,
+    })
+  }, [
+    bgBranch,
+    pic,
+    themeGradientPic,
+    enableGradientBg,
+    allowDynamicBackground,
+    BLUR_RADIUS,
+    disableBackground,
+  ])
 
   const contentComponent = useMemo(() => {
     // 主题背景图片处理：与 CustomBg 完全一致的加载方式
