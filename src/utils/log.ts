@@ -109,31 +109,25 @@ export const formatLogMessage = (msgs: unknown[]): string =>
     .replace(/[ \t]{2,}/g, ' ')
     .trim()
 
-const isXiaoaiMessage = (msg: string): boolean =>
-  /\[小爱控制\]|\[小爱服务\]|\[小爱推送\]|\[歌单服务\]|\[小爱打断\]|\[推送验证\]|\[对话API\]|Xiaoai|xiaomusic/i.test(
-    msg
-  )
+// 用户面板日志统一规范（docs/用户面板统一日志规范.md）：
+// 正文格式为 `MODULE event key=value ...`，模块名必须位于行首。
+// 分类匹配据此只认行首模块名，不再匹配中文前缀。
+const isXiaoaiMessage = (msg: string): boolean => /^XIAOAI\b/.test(msg)
 
-const isAccountMessage = (msg: string): boolean =>
-  /\[账号登录\]|\[登录\]|\[续杯\]|UserAPI|KgLogin|Verify|Cookie|Token|验证码|QIMEI|serviceToken|小米登录/i.test(
-    msg
-  )
+const isAccountMessage = (msg: string): boolean => /^ACCOUNT\b/.test(msg)
 
-const isAudioFxMessage = (msg: string): boolean => /\[AudioFx-UI\]|均衡器|音效/i.test(msg)
+const isAudioFxMessage = (msg: string): boolean => /^AUDIOFX\b/.test(msg)
 
-const isPlayerMessage = (msg: string): boolean =>
-  /\[播放音频\]|\[播放策略\]|\[MV\]|\[预加载\]|\[音质|\[Player\]|\[Playback\]|播放器|播放 URL/i.test(
-    msg
-  )
+const isPlayerMessage = (msg: string): boolean => /^PLAYER\b/.test(msg)
 
-const isSearchMessage = (msg: string): boolean =>
-  /\[搜索匹配\]|\[Search|\[Bilibili Search\]|搜索|匹配/i.test(msg)
+const isSearchMessage = (msg: string): boolean => /^SEARCH\b/.test(msg)
 
-const isSyncMessage = (msg: string): boolean =>
-  /\[同步备份\]|\[auth\]|Sync|WebDAV|备份|恢复|冲突/i.test(msg)
+const isSyncMessage = (msg: string): boolean => /^SYNC\b/.test(msg)
 
+// INFO 级仅记录诊断证据（回退、降级、风控、状态迁移），成功类日志一律静默。
+// 英文词表与规范 reason 枚举对应；保留中文词兜底，命中即说明存在漏改的旧埋点。
 const isEvidenceInfo = (msg: string): boolean =>
-  /失败|异常|错误|重试|超时|无效|无法|不支持|拒绝|缺少|未找到|回退|冲突|状态|耗时|实际|解析|校验|疑似|风控|频率受限/i.test(
+  /failed|failure|error|retry|retries|timeout|expired|fallback|fallback_to|skipped|skip|unreachable|invalid|unsupported|not_found|conflict|rate_limited|risk_control|refused|denied|missing|cancelled|decode_failed|parse_failed|empty_result|unknown|crash|exception|abort|exhausted|degraded|blocked|状态|耗时|风控|频率受限/i.test(
     msg
   )
 

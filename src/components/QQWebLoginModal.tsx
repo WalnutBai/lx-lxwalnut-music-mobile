@@ -111,7 +111,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
 
   const handleGetCookie = async () => {
     if (!webViewRef.current) {
-      log.warn('[登录][QQ][网页]读取 Cookie 失败', { reason: 'WebView ref为空' })
+      log.warn('ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown action=manual_retry_required')
       return
     }
     try {
@@ -120,20 +120,14 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         .map((c) => `${c.name}=${c.value}`)
         .join('; ')
       if (!cookieString || cookieString.length < 10) {
-        log.warn('[登录][QQ][网页]Cookie为空或过短', { cookieCount: Object.keys(cookies).length })
+        log.warn('ACCOUNT cookie_empty_detected platform=tx stage=extract reason=empty_result action=manual_retry_required')
         toast('未获取到Cookie，请确认QQ登录已完成后重试')
         return
       }
       // 只判长度不够：没登录完就点「获取Cookie」，会把半成品 jar 存成正式 CK，
       // 之后请求失败又显示「已过期」。这里要求必须含登录态字段。
       if (!hasQQSession(cookieString)) {
-        log.warn('[登录][QQ][网页]Cookie不含登录态字段，拒绝写入', {
-          hasUin: /(?:^|;\s*)(?:uin|qqmusic_uin|wxuin)=/.test(cookieString),
-          matchedKeyFields: QQ_SESSION_FIELDS.filter((field) =>
-            new RegExp(`(?:^|;\\s*)${field}=`).test(cookieString)
-          ),
-          cookie: cookieString,
-        })
+        log.warn('ACCOUNT cookie_rejected platform=tx stage=validate reason=invalid_param action=keep_old_cookie')
         toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
         return
       }
@@ -141,7 +135,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
       toast('Cookie获取成功！')
       handleClose()
     } catch (err) {
-      log.error('[登录][QQ][网页]Cookie获取失败', err)
+      log.error('ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown', err)
       toast('Cookie获取失败，请手动输入')
     }
   }
@@ -154,7 +148,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
       toast('已退出登录')
       if (webViewRef.current) webViewRef.current.reload()
     } catch (err) {
-      log.error('[登录][QQ][网页]退出登录失败', err)
+      log.error('ACCOUNT logout_failed platform=tx stage=clear_cookie reason=unknown', err)
       toast('退出登录失败')
     }
   }

@@ -1,4 +1,4 @@
-﻿import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View, Switch, TouchableOpacity } from 'react-native'
 
 import Section from '../../components/Section'
@@ -143,7 +143,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       setReverbEnabled(cfg.reverb.enabled)
       if (cfg.reverb.enabled) setReverbPreset(cfg.reverb.preset)
     } catch (e) {
-      logError('[AudioFx] 下发失败', e)
+      logError(`fx_apply_failed stage=native_push reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
     }
   }, [])
 
@@ -221,7 +221,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         applyConfigToNative(cfg)
       }
     } catch (e: any) {
-      logError('[AudioFx] init 失败', e)
+      logError(`fx_init_failed stage=config_load reason=${e?.message ?? 'unknown'}`)
       setStatus('ready')
     }
   }, [applyConfigToNative, setCfg])

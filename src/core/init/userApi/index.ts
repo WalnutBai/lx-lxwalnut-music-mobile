@@ -220,7 +220,10 @@ export default async (setting: LX.AppSetting) => {
       if (apiId !== settingState.setting['common.apiSource']) {
         // 平台单独固定的插件：界面状态只反映默认插件，失败会被静默回退到默认插件（resolveUserApiAdapter），
         // 这里补一条日志，便于排查「某平台为什么没用我固定的插件」。
-        log.warn(`平台固定插件 ${info?.name || apiId} 初始化失败：${errorMessage || '未知错误'}`)
+        log.warn(
+          `ACCOUNT user_api_init_failed name=${info?.name || apiId} reason=unknown action=fallback_to_default`,
+          errorMessage
+        )
       }
       return
     }
@@ -254,7 +257,6 @@ export default async (setting: LX.AppSetting) => {
         void showUpdateAlert(event.apiId, event.data)
         break
       case 'log':
-        log.info(`[${event.apiId}] ${String(event.data)}`)
         break
     }
   })
@@ -272,9 +274,7 @@ export default async (setting: LX.AppSetting) => {
       // 事件不带 apiId 时会按「最后加载的插件」归属 → 多插件必然串台（A 的请求算到 B 头上）。
       // 此时降级为单插件模式：只加载默认插件；平台固定项由 resolveUserApiAdapter 自动回退到默认插件，
       // 功能不受影响，只是「平台单独固定插件」这项能力被忽略。
-      log.warn(
-        '[UserAPI] 原生模块不支持多插件（无 destroyScript），已忽略平台单独固定插件，降级为单插件模式'
-      )
+      log.warn('ACCOUNT user_api_downgraded reason=unsupported fallback=single_plugin_mode')
     }
   }
   const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))

@@ -97,13 +97,9 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
           })
           .catch((error: unknown) => {
             if (requestId !== requestIdRef.current || searchTypeRef.current !== searchType) return
-            log.error('[SearchResultList] 搜索出错', {
-              searchType,
-              source,
-              text,
-              page,
-              error: error instanceof Error ? error.message : '搜索失败',
-            })
+            log.error(
+              `SEARCH request_failed keyword="${text}" source=${source} page=${page} type=${searchType} reason=${error instanceof Error ? error.message : 'unknown'}`
+            )
             // 不受日志开关门控（log.error 默认被 common.isEnableLog 挡掉），完整打错误 + 堆栈
             console.error(
               `[搜索结果聚合 ✗] 失败 类型=${searchType} 源=${source} 关键词="${text}" page=${page}：name=${

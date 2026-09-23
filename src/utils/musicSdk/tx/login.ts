@@ -124,7 +124,7 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
     try {
       responseData = JSON.parse(responseData)
     } catch (error) {
-      log.error('[登录][QQ][QIMEI]响应 data JSON 解析失败', { rawData: responseData, body, error })
+      log.error('ACCOUNT qimei_parse_failed platform=tx stage=parse reason=parse_failed', error)
       throw new Error('QIMEI 响应格式错误')
     }
   }
@@ -134,15 +134,10 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
   const q16 = qimeiData?.q16 || ''
   const q36 = qimeiData?.q36 || '6c9d3cd110abca9b16311cee10001e717614'
   if (!q16) {
-    log.error('[登录][QQ][QIMEI]响应缺少 q16', {
-      responseCode: body?.code,
-      responseMessage: body?.msg || body?.message || '',
-      parsed: responseData,
-      body,
-    })
+    log.error(`ACCOUNT qimei_fetch_failed platform=tx stage=parse reason=empty_result code=${body?.code ?? 'unknown'}`)
     throw new Error('QIMEI 返回字段不完整')
   }
-  if (!qimeiData?.q36) log.warn('[登录][QQ][QIMEI]q36 为空，使用兼容默认值')
+  if (!qimeiData?.q36) log.warn('ACCOUNT qimei_fallback platform=tx reason=empty_result fallback=use_default_q36')
   return { q16, q36 }
 }
 
@@ -224,15 +219,7 @@ const qqCgi = async (
       (result?.message as string) ||
       `QQ ${method} 失败(code=${code})`
     // 失败时把「请求 + 响应」一次性打全，用户可直接从软件内「日志」页复制反馈
-    log.error('[登录][QQ][CGI]请求失败', {
-      module,
-      method,
-      param: JSON.stringify(param),
-      comm: JSON.stringify(payload.comm),
-      code,
-      response: JSON.stringify(body),
-      error: message,
-    })
+    log.error(`ACCOUNT cgi_request_failed platform=tx code=${code ?? 'unknown'} reason=unknown`, message)
     throw new Error(message)
   }
   return result
@@ -269,11 +256,11 @@ export const sendQQPhoneCode = async (
   }
   // 需要安全验证（滑块）：code=20276，或响应体带 securityURL（robot defense 场景）
   if (code === 20276 || Boolean(data.securityURL)) {
-    log.warn('[登录][QQ][手机号]发送验证码被要求安全验证', { code, data: JSON.stringify(data) })
+    log.warn(`ACCOUNT send_captcha_blocked platform=tx code=${code ?? 'unknown'} reason=risk_control action=captcha_verify_required`)
     return { event: 'captcha', securityUrl: data.securityURL || '' }
   }
   if (code === 100001) {
-    log.warn('[登录][QQ][手机号]发送验证码频率受限', { code })
+    log.warn(`ACCOUNT send_captcha_rate_limited platform=tx code=${code} reason=rate_limited action=retry_later`)
     return { event: 'frequency', securityUrl: '' }
   }
   if (code == null || code === 0) return { event: 'send', securityUrl: '' }
@@ -284,11 +271,7 @@ export const sendQQPhoneCode = async (
     (result?.msg as string) ||
     (result?.message as string) ||
     'QQ验证码发送失败'
-  log.error('[登录][QQ][手机号]发送验证码失败', {
-    code,
-    data: JSON.stringify(data),
-    error: message,
-  })
+  log.error(`ACCOUNT send_captcha_failed platform=tx code=${code ?? 'unknown'} reason=unknown`, message)
   throw new Error(message)
 }
 export const loginQQPhone = async (
@@ -307,11 +290,7 @@ export const loginQQPhone = async (
   )
   const credential = data?.data || data
   if (!credential?.musicid || !credential?.musickey) {
-    log.error('[登录][QQ][手机号]登录凭证不完整', {
-      response: JSON.stringify(data),
-      credential: JSON.stringify(credential),
-      keys: Object.keys(credential || {}),
-    })
+    log.error('ACCOUNT login_failed platform=tx stage=parse_credential reason=invalid_param')
     throw new Error('QQ 登录凭证字段不完整')
   }
   return {
@@ -428,7 +407,7 @@ export const refreshQQCredential = async (
     const data = (result?.data || {}) as Record<string, unknown>
     if (code !== 0 || !data.musickey) {
       const reason = String(data.message || result?.message || `接口返回 code=${code ?? 'unknown'}`)
-      log.error(`[续杯][QQ] 失败: ${reason}`)
+      log.error(`ACCOUNT cookie_refresh_failed platform=tx stage=refresh reason=unknown code=${code ?? 'unknown'}`, reason)
       return { success: false, reason }
     }
 
@@ -454,7 +433,7 @@ export const refreshQQCredential = async (
     return { success: true, rotated }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error ?? 'unknown error')
-    log.error(`[续杯][QQ] 失败: ${reason}`)
+    log.error('ACCOUNT cookie_refresh_failed platform=tx stage=refresh reason=unknown', reason)
     return { success: false, reason }
   }
 }

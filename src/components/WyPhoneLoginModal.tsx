@@ -46,7 +46,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     ref,
     () => ({
       show: () => {
-        log.info('[登录][网易][手机号]打开登录界面')
         // 与酷狗登录弹窗一致：重新打开时把 UI 状态全部复位。
         // 尤其是 cooldown —— 关闭弹窗只清了定时器，若不复位，「获取验证码」会永远停在倒计时不可点。
         if (timer.current) {
@@ -80,24 +79,20 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
   }, [])
 
   const sendCaptcha = useCallback(async () => {
-    log.info('[登录][网易][手机号]开始发送验证码', { phone })
     if (!/^\d{5,20}$/.test(phone)) {
-      log.warn('[登录][网易][手机号]验证码发送前校验失败', { reason: '手机号格式错误' })
+      log.warn('ACCOUNT send_captcha_skipped platform=wy stage=validate reason=invalid_param action=input_required')
       return toast('请输入正确手机号')
     }
     if (cooldown > 0) return
     setSending(true)
     try {
       const formData = { ctcode: '86', secrete: 'music_middleuser_pclogin', cellphone: phone }
-      log.info('[登录][网易][手机号]验证码请求体', { url: SEND_CAPTCHA_URL, form: JSON.stringify(formData) })
       const { body } = await httpFetch(SEND_CAPTCHA_URL, {
         method: 'post',
         headers: { Referer: 'https://music.163.com' },
         form: formData,
       }).promise
-      log.info('[登录][网易][手机号]验证码接口返回', { response: JSON.stringify(body) })
       if (body?.code !== 200) throw new Error(body?.msg || body?.message || '验证码发送失败')
-      log.info('[登录][网易][手机号]验证码发送成功')
       toast('验证码已发送')
       setCooldown(60)
       timer.current = setInterval(
@@ -113,7 +108,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         1000
       )
     } catch (error) {
-      log.error('[登录][网易][手机号]验证码发送失败', error)
+      log.error('ACCOUNT send_captcha_failed platform=wy stage=send_captcha reason=unknown', error)
       toast(error instanceof Error ? error.message : '验证码发送失败', 'long')
     } finally {
       setSending(false)
@@ -121,19 +116,17 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
   }, [phone, cooldown])
 
   const login = useCallback(async () => {
-    log.info('[登录][网易][手机号]开始登录', { phone })
     if (!/^\d{5,20}$/.test(phone)) {
-      log.warn('[登录][网易][手机号]登录前校验失败', { reason: '手机号格式错误' })
+      log.warn('ACCOUNT login_skipped platform=wy stage=validate reason=invalid_param action=input_required')
       return toast('请输入正确手机号')
     }
     if (!captcha) {
-      log.warn('[登录][网易][手机号]登录前校验失败', { reason: '验证码为空' })
+      log.warn('ACCOUNT login_skipped platform=wy stage=validate reason=invalid_param action=input_required')
       return toast('请输入验证码')
     }
     setLogging(true)
     try {
       const formBody = `type=1&https=true&phone=${encodeURIComponent(phone)}&countrycode=86&captcha=${encodeURIComponent(captcha)}&remember=true`
-      log.info('[登录][网易][手机号]登录请求体', { url: LOGIN_URL, formBody })
       const resp = await RNFetchBlob.config({ timeout: 20000 }).fetch(
         'POST',
         LOGIN_URL,
@@ -155,13 +148,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         /* 响应体非 JSON 时忽略，后续以 cookie 是否存在判断 */
       }
       const cookie = extractLoginCookie(body, setCookie)
-      log.info('[登录][网易][手机号]登录接口返回', {
-        code: body?.code,
-        hasToken: Boolean(body?.token),
-        hasMusicU: cookie.includes('MUSIC_U='),
-        setCookie,
-        response: JSON.stringify(body),
-      })
       if (body?.code !== 200 || !cookie) {
         throw new Error((body?.msg as string) || (body?.message as string) || '登录失败，未获取到 Cookie')
       }
@@ -170,16 +156,14 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
       try {
         uid = await wyApi.getUid(cookie)
       } catch (error) {
-        log.error('[登录][网易][手机号]Cookie 校验失败', error)
+        log.error('ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown', error)
         throw new Error(`登录凭证校验失败：${error instanceof Error ? error.message : String(error)}`)
       }
-      log.info('[登录][网易][手机号]Cookie 校验通过', { uid: String(uid) })
       global.app_event.emit('wy-cookie-set', cookie)
-      log.info('[登录][网易][手机号]成功并已发出 Cookie 写入事件', { cookieLength: cookie.length })
       toast('网易云登录成功')
       handleClose()
     } catch (error) {
-      log.error('[登录][网易][手机号]登录失败', error)
+      log.error('ACCOUNT login_failed platform=wy reason=unknown', error)
       toast(error instanceof Error ? error.message : '登录失败', 'long')
     } finally {
       setLogging(false)

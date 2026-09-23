@@ -6,7 +6,6 @@ import songlistState, {
 import songlistActions from '@/store/songlist/action'
 import { deduplicationList, toNewMusicInfo } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
-import { log } from '@/utils/log'
 import { assertQishuiEnabled } from '@/core/qishui'
 
 interface DetailPageCache {
@@ -333,7 +332,6 @@ export const getListDetailAll = async (
   const allList: LX.Music.MusicInfoOnline[] = []
   let page = 1
   let maxPage = 1
-  const startedAt = Date.now()
   // 逐页拉，直到某页为空或越过 maxPage 为止
   // eslint-disable-next-line no-constant-condition
   while (true) {
@@ -343,15 +341,6 @@ export const getListDetailAll = async (
     if (!result.list.length || result.list.length < result.limit || page >= maxPage) break
     page++
   }
-  if (global.lx.isEnableLog)
-    log.info('[歌单整表] getListDetailAll 完成', {
-      source,
-      id: String(id),
-      pages: page,
-      maxPage,
-      total: allList.length,
-      costMs: Date.now() - startedAt,
-    })
   return deduplicationList(allList)
 }
 
@@ -414,14 +403,6 @@ export const forEachListDetailPage = async (
     page++
   }
   const stat = { pages: page, total, costMs: Date.now() - startedAt }
-  log.info('[歌单整表] forEachListDetailPage 完成', {
-    source,
-    id: String(id),
-    pages: stat.pages,
-    maxPage,
-    total: stat.total,
-    costMs: stat.costMs,
-  })
   return stat
 }
 

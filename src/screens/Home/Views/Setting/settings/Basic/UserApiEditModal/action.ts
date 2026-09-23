@@ -10,7 +10,7 @@ export const handleImportScript = async (script: string) => {
       toast(global.i18n.t('user_api_import_success_tip'))
     })
     .catch((error: any) => {
-      log.error(error.stack)
+      log.error('ACCOUNT user_api_import_failed stage=import reason=unknown', error.stack)
       toast(global.i18n.t('user_api_import_failed_tip', { message: error.message }), 'long')
     })
 }
@@ -26,7 +26,10 @@ export const handleImportLocalFiles = async (paths: string[]) => {
       success++
     } catch (error: unknown) {
       failed++
-      log.error(error instanceof Error ? (error.stack ?? error.message) : String(error))
+      log.error(
+        'ACCOUNT user_api_import_failed stage=import reason=unknown',
+        error instanceof Error ? (error.stack ?? error.message) : String(error)
+      )
     }
   }
   toast(
@@ -54,7 +57,7 @@ export const handleExportUserApi = async (apiId: string, path: string) => {
     await writeFile(fullPath, script)
     toast(global.i18n.t('user_api_export_success_tip'))
   } catch (error: any) {
-    log.error(error.stack)
+    log.error('ACCOUNT user_api_export_failed stage=export reason=unknown', error.stack)
     toast(global.i18n.t('user_api_export_failed_tip', { message: error.message }), 'long')
   }
 }

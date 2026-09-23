@@ -191,7 +191,7 @@ const uploadSelectedBackup = async (): Promise<boolean> => {
     return true
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    webDAVLog.error(`[Automatic Backup] Failed: ${message}`)
+    webDAVLog.error(`auto_backup_failed reason=${message}`)
     toast(`自动同步失败: ${message}`, 'long')
     return false
   } finally {
@@ -460,7 +460,7 @@ export async function manualUploadBackup() {
     toast('WebDAV 备份上传成功！')
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    webDAVLog.error(`[Manual Backup Upload] Failed: ${message}`)
+    webDAVLog.error(`manual_backup_upload_failed reason=${message}`)
     toast(`上传失败: ${message}`, 'long')
   } finally {
     isSyncing = false
@@ -541,7 +541,7 @@ export async function manualDownloadBackup() {
     toast('WebDAV 备份下载成功，部分设置需要重启后生效')
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    webDAVLog.error(`[Manual Backup Download] Failed: ${message}`)
+    webDAVLog.error(`manual_backup_download_failed reason=${message}`)
     toast(`下载失败: ${message}`, 'long')
   } finally {
     isSyncing = false
@@ -575,7 +575,7 @@ export async function manualUploadSettingsAndApis() {
     await uploadUserApis(getRemoteUserApisFilePath())
     toast('上传成功！')
   } catch (error: any) {
-    webDAVLog.error(`[Manual Upload] Failed: ${error.stack ?? error.message}`)
+    webDAVLog.error(`manual_upload_failed reason=${error.stack ?? error.message}`)
     toast(`上传失败: ${error.message}`, 'long')
   } finally {
     isSyncing = false
@@ -618,7 +618,7 @@ export async function manualDownloadSettingsAndApis() {
     }
     toast('下载同步完成！')
   } catch (error: any) {
-    webDAVLog.error(`[Manual Download] Failed: ${error.stack ?? error.message}`)
+    webDAVLog.error(`manual_download_failed reason=${error.stack ?? error.message}`)
     toast(`下载失败: ${error.message}`, 'long')
   } finally {
     isSyncing = false
@@ -650,7 +650,7 @@ export async function manualUploadLists() {
     await clearOperationQueue()
     toast('歌单上传成功！')
   } catch (error: any) {
-    webDAVLog.error(`[Manual Upload Lists] Failed: ${error.stack ?? error.message}`)
+    webDAVLog.error(`manual_upload_lists_failed reason=${error.stack ?? error.message}`)
     toast(`上传失败: ${error.message}`, 'long')
   } finally {
     isSyncing = false
@@ -688,7 +688,7 @@ export async function manualDownloadLists() {
     updateSetting({ 'sync.webdav.lastSyncTimeLists': remoteData.lastModified })
     toast('歌单下载同步完成！')
   } catch (error: any) {
-    webDAVLog.error(`[Manual Download Lists] Failed: ${error.stack ?? error.message}`)
+    webDAVLog.error(`manual_download_lists_failed reason=${error.stack ?? error.message}`)
     toast(`下载失败: ${error.message}`, 'long')
   } finally {
     isSyncing = false
@@ -829,7 +829,7 @@ export async function triggerWebDAVSync(isManual = false) {
       }
     }
   } catch (error: any) {
-    webDAVLog.error(`[Sync] Sync failed: ${error.stack ?? error.message}`)
+    webDAVLog.error(`sync_failed reason=${error.stack ?? error.message}`)
     toast(`同步失败: ${error.message}`, 'long')
   } finally {
     isSyncing = false

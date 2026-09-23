@@ -98,7 +98,7 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
             })
             .catch((err) => {
               if (isUnmounted.current) return
-              log.warn('open document failed: ' + err.message)
+              log.warn(`LIBRARY file_select_failed stage=system_selector reason=${err?.message ?? 'unknown'} fallback=internal_selector`)
               void confirmDialog({
                 message: t('storage_file_no_select_file_failed_tip'),
                 bgClose: false,

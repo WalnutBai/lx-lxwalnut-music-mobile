@@ -79,12 +79,12 @@ export const testSource = async ({
   try {
     const sdk = musicSdk[source.id]
     if (!sdk) {
-      log.error(`[${source.name}] 错误: 未找到平台SDK`)
+      log.error(`APP sdk_not_found platform=${source.id} stage=test_init reason=not_found`)
       throw new Error(`平台 ${source.name} SDK不存在`)
     }
 
     if (!sdk.musicSearch) {
-      log.error(`[${source.name}] 错误: 该平台不支持搜索接口`)
+      log.error(`APP search_api_unsupported platform=${source.id} stage=test_init reason=unsupported`)
       throw new Error(`${source.name} 不支持搜索接口`)
     }
 

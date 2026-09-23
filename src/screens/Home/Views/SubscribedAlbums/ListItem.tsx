@@ -19,7 +19,6 @@ import {
 } from '@/store/user/action'
 import { formatSingerName } from '@/utils/musicSdk/utils'
 import { type SubscribedAlbumInfo } from '@/store/user/state'
-import { log } from '@/utils/log'
 
 
 /**
@@ -54,15 +53,6 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
 
   const handlePress = () => {
     const albumMid = item.mid || extractMidFromPicUrl(item.picUrl) || String(item.id)
-    log.info('[SubscribedAlbums/ListItem] === 点击专辑 ===', {
-      albumId: item.id,
-      albumMid: albumMid,
-      albumName: item.name,
-      albumSource: item.source,
-      albumSize: item.size,
-      albumArtist: item.artists || item.artistName,
-      timestamp: new Date().toISOString(),
-    })
     const albumInfo = {
       id: String(item.id),
       mid: albumMid,
@@ -76,13 +66,7 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
       size: item.size,
       publishTime: item.publishTime,
     }
-    log.info('[SubscribedAlbums/ListItem] === 传递的专辑信息 ===', albumInfo)
     navigations.pushAlbumDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, albumInfo)
-    log.info('[SubscribedAlbums/ListItem] === 跳转请求已发送 ===', {
-      albumId: item.id,
-      albumMid: albumMid,
-      albumSource: item.source,
-    })
   }
 
   const toggleSubscribe = useCallback((event) => {

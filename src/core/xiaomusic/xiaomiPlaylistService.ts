@@ -54,14 +54,6 @@ function getAdvanceBufferSec(): number {
   return Math.min(n, 60)
 }
 
-/** 把秒数格式化为 mm:ss 便于日志阅读。 */
-function formatMMSS(sec: number): string {
-  if (!Number.isFinite(sec) || sec <= 0) return '00:00'
-  const m = Math.floor(sec / 60)
-  const s = Math.floor(sec % 60)
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
 // ── 随机模式：状态保持洗牌（照搬原项目 update_playlist 的 Pin-to-Top 思路）──
 // 随机模式只洗一次牌、按顺序播，一轮播完再整列重洗并把当前曲钉到队首，
 // 避免反复洗牌导致歌曲重复/漏播，且上一首/下一首在洗牌序列里自然可回退。
@@ -140,7 +132,6 @@ export function cyclePlayMode(): PlayMode {
   const modes: PlayMode[] = ['listLoop', 'singleLoop', 'random']
   const idx = (modes.indexOf(currentPlayMode) + 1) % modes.length
   currentPlayMode = modes[idx]
-  log.info(`[歌单服务] 切换播放模式: ${currentPlayMode}`)
   settingActions.updateSetting({ 'common.xiaomi_play_mode': currentPlayMode })
   ensureRandomOrder() // 切入随机时重建洗牌序列
   notifyUpdate()
@@ -161,7 +152,6 @@ export function initPlayMode() {
   const saved = settingState.setting['common.xiaomi_play_mode']
   if (saved && ['listLoop', 'singleLoop', 'random'].includes(saved)) {
     currentPlayMode = saved
-    log.info(`[歌单服务] 恢复播放模式: ${currentPlayMode}`)
   }
 }
 
@@ -180,7 +170,6 @@ export function getCurrent(): CurrentInfo | null {
 export function setDirectSong(music: LX.Music.MusicInfo) {
   clearAdvanceTimer()
   lastDirectSong = toSongItem(music)
-  log.info(`[歌单服务] setDirectSong: ${music.name}`)
   const sec = parseInterval((music as any).interval)
   if (
     settingState.setting['common.xiaomi_auto_advance'] !== false &&
@@ -188,7 +177,6 @@ export function setDirectSong(music: LX.Music.MusicInfo) {
     sec > 0
   ) {
     scheduleNextAfter(sec)
-    log.info(`[歌单服务] 点歌重置连播定时: ${sec}s (${formatMMSS(sec)}) 后自动切回歌单下一首`)
   }
   notifyUpdate()
 }
@@ -272,13 +260,12 @@ function ensureRandomOrder() {
   if (currentPlayMode !== 'random') return
   randomOrder = buildRandomOrder(currentIndex)
   randomPos = currentIndex >= 0 ? randomOrder.indexOf(currentIndex) : -1
-  log.info(`[歌单服务] 重建随机洗牌序列（${randomOrder.length} 首，当前位置=${randomPos}）`)
 }
 
 async function pushSong(index: number) {
   lastDirectSong = null
   if (index < 0 || index >= playlist.length) {
-    log.warn('[歌单服务] 索引越界:', index)
+    log.warn(`XIAOAI play_index_out_of_range index=${index} total=${playlist.length} reason=invalid_param action=try_next`)
     throw new Error('索引越界')
   }
   currentIndex = index
@@ -286,11 +273,6 @@ async function pushSong(index: number) {
   const item = playlist[index]
   const rawInterval = (item.musicInfo as any).interval
   const sec = parseInterval(rawInterval)
-  log.info(`[歌单服务] 推送第 ${index + 1}/${playlist.length} 首: ${item.source} - ${item.name}`)
-  // 诊断日志：确认能否正确读出当前歌曲时长（决定自动连播定时器是否启动）
-  log.info(
-    `[歌单服务] 当前歌曲时长解析: raw=${JSON.stringify(rawInterval)} → ${sec}s (${formatMMSS(sec)})`
-  )
   await pushMusicToXiaomiSpeaker(item.musicInfo)
 
   // 自动连播：用已知歌曲时长起定时器（对齐原项目 set_next_music_timeout）
@@ -299,9 +281,9 @@ async function pushSong(index: number) {
   } else {
     clearAdvanceTimer()
     if (settingState.setting['common.xiaomi_auto_advance'] === false) {
-      log.info('[歌单服务] 自动连播开关已关闭，不排程下一首')
+      // 自动连播已关闭，正常路径，静默
     } else if (sec <= 0) {
-      log.warn('[歌单服务] 无法获取时长，自动连播定时器未启动（需手动切歌）')
+      log.warn(`XIAOAI advance_timer_skipped reason=parse_failed action=manual_skip`)
     }
   }
   notifyUpdate()
@@ -334,7 +316,6 @@ export async function pushPlaylist(
       filtered.push(item)
     }
   })
-  const filteredCount = items.length - filtered.length
   if (!filtered.length) {
     throw new Error('歌单里没有可播放的歌曲（哔哩哔哩暂不支持推送到音箱）')
   }
@@ -343,9 +324,6 @@ export async function pushPlaylist(
   listName = decodedName
   currentIndex = -1
   ensureRandomOrder() // 重建洗牌序列（当前位置=-1，从第一首开始）
-  log.info(
-    `[歌单服务] 推送歌单: ${decodedName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩) 起始: ${startIndex + 1}`
-  )
 
   // 重映射起始索引：用户点的那首若是哔哩哔哩（已被过滤），顺移到其后第一首可播歌曲。
   let startFiltered = origToFiltered[startIndex] ?? -1
@@ -360,7 +338,7 @@ export async function pushPlaylist(
       await pushSong(i)
       return decodedName
     } catch (err: any) {
-      log.warn(`[歌单服务] ⏭️ 第 ${i + 1} 首推送失败 (${err?.message})，300ms 后试下一首`)
+      log.warn(`XIAOAI push_failed index=${i + 1} reason=${err?.message} action=try_next`)
     }
   }
   for (let i = 0; i < startFiltered; i++) {
@@ -369,7 +347,7 @@ export async function pushPlaylist(
       await pushSong(i)
       return decodedName
     } catch (err: any) {
-      log.warn(`[歌单服务] ⏭️ 第 ${i + 1} 首推送失败 (${err?.message})，300ms 后试下一首`)
+      log.warn(`XIAOAI push_failed index=${i + 1} reason=${err?.message} action=try_next`)
     }
   }
   throw new Error('歌单所有歌曲均无法获取音频')
@@ -444,7 +422,6 @@ export function clearPlaylist() {
   lastDirectSong = null
   autoAdvanceRetryCount = 0
   clearAdvanceTimer()
-  log.info('[歌单服务] 歌单已清空')
 }
 
 // ── 自动连播定时器（替代原轮询监控器，对齐原项目 xiaomusic）─────────────────
@@ -475,19 +452,11 @@ function scheduleNextAfter(sec: number) {
   const buffer = getAdvanceBufferSec()
   const delayMs = Math.max(0.5, sec + buffer) * 1000
   advanceTimerTarget = Date.now() + delayMs
-  // 计算定时器触发的墙钟时间，打印「哪一分哪一秒」播放下一首
-  const target = new Date(advanceTimerTarget)
-  const hh = String(target.getHours()).padStart(2, '0')
-  const mm = String(target.getMinutes()).padStart(2, '0')
-  const ss = String(target.getSeconds()).padStart(2, '0')
   advanceTimer = BackgroundTimer.setTimeout(() => {
     advanceTimer = null
     advanceTimerTarget = null
     void autoAdvance()
   }, delayMs)
-  log.info(
-    `[歌单服务] 已排程下一首：曲目 ${sec}s + 缓冲 ${buffer}s = ${formatMMSS(sec + buffer)} 后，预计 ${hh}:${mm}:${ss} 自动连播`
-  )
 }
 
 /** 定时器到点：自动连播下一首；连续失败最多重试三次。 */
@@ -497,20 +466,20 @@ async function autoAdvance() {
     clearAdvanceTimer()
     return
   }
-  log.info('[歌单服务] 定时到点，自动连播下一首')
   try {
     await playNext(true)
   } catch (error: unknown) {
     clearAdvanceTimer()
     if (autoAdvanceRetryCount >= MAX_AUTO_ADVANCE_RETRIES) {
-      log.warn(`[歌单服务] 自动连播连续失败，已重试 ${MAX_AUTO_ADVANCE_RETRIES} 次，停止重试`)
+      log.warn(
+        `XIAOAI auto_advance_failed attempt=${autoAdvanceRetryCount} maxAttempts=${MAX_AUTO_ADVANCE_RETRIES} reason=${error instanceof Error ? error.message : String(error)} action=stop_retry`
+      )
       return
     }
     autoAdvanceRetryCount++
     const message = error instanceof Error ? error.message : String(error)
     log.warn(
-      `[歌单服务] 自动连播失败，${PUSH_FAIL_GAP_SEC}s 后进行第 ${autoAdvanceRetryCount}/${MAX_AUTO_ADVANCE_RETRIES} 次重试:`,
-      message
+      `XIAOAI auto_advance_retry attempt=${autoAdvanceRetryCount} maxAttempts=${MAX_AUTO_ADVANCE_RETRIES} reason=${message} action=retry`
     )
     advanceTimer = BackgroundTimer.setTimeout(() => {
       advanceTimer = null
@@ -525,7 +494,7 @@ async function autoAdvance() {
 export function pauseAdvanceTimer(): void {
   clearAdvanceTimer()
   autoAdvanceRetryCount = 0
-  log.info('[歌单服务] ⏸️ 暂停连播定时 — 定时器已完全清除')
+  log.info(`XIAOAI advance_timer_paused`)
 }
 
 /** 按当前真实进度恢复自动连播定时器。 */
@@ -535,7 +504,7 @@ export function resumeAdvanceTimer() {
     !playlist.length ||
     currentIndex < 0
   ) {
-    log.info('[歌单服务] ▶️ 恢复连播定时 — 跳过（自动连播已关闭或无歌单）')
+    log.info(`XIAOAI advance_timer_resume_skipped reason=disabled`)
     return
   }
   const musicInfo = playlist[currentIndex].musicInfo
@@ -543,7 +512,6 @@ export function resumeAdvanceTimer() {
   const remaining = Math.max(0.5, duration - getXiaomiPlaybackProgress().position)
   if (duration > 0) {
     scheduleNextAfter(remaining)
-    log.info(`[歌单服务] ▶️ 恢复连播定时 — 剩余 ${remaining}s 后切歌`)
   }
 }
 
@@ -579,7 +547,7 @@ export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') 
   if (!list.length) throw new Error('歌单为空')
   const filtered = list.map(toSongItem).filter((item) => !isBilibili(item.musicInfo))
   if (!filtered.length) {
-    log.warn('[歌单服务] ✋ 歌单全部为哔哩哔哩，无可加载歌曲')
+    log.warn(`XIAOAI playlist_load_skipped reason=unsupported action=skip`)
     playlist = []
     listName = decodeHtmlEntities(name)
     currentIndex = -1
@@ -595,8 +563,4 @@ export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') 
   clearAdvanceTimer()
   ensureRandomOrder()
   notifyUpdate()
-  const filteredCount = list.length - filtered.length
-  log.info(
-    `[歌单服务] 静默加载歌单: ${listName || '未命名'} (${filtered.length} 首，已过滤 ${filteredCount} 首哔哩哔哩)`
-  )
 }

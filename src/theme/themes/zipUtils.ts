@@ -356,7 +356,16 @@ export const parseZip = (zipBase64: string): { name: string; data: Uint8Array; d
     if (method === 0) {
       // STORED 模式：直接读取文件数据
       const fileData = bytes.subarray(dataStart, dataStart + actualSize)
-      files.push({ name, data: fileData, dataStr: uint8ToStr(fileData) })
+      files.push({
+        name,
+        data: fileData,
+        // 惰性解码：所有调用方只对元数据 json（themes.json/manifest.json/theme.json）读 dataStr，
+        // 图片等二进制文件只读 data。若在这里同步解码每个文件，下载大 images.zip 时
+        // 会对每张图片逐字节做字符串拼接，把 JS 线程冻结数秒（上传侧已修，这里是下载侧同源问题）
+        get dataStr() {
+          return uint8ToStr(fileData)
+        },
+      })
     }
 
     // 移动到下一个条目

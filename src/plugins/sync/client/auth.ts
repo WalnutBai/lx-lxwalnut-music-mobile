@@ -23,7 +23,7 @@ const hello = async (urlInfo: LX.Sync.UrlInfo) =>
       return false
     })
     .catch((err: any) => {
-      log.error('[auth] hello', err.message)
+      log.error(`hello_request_failed stage=hello reason=${err.message}`)
       console.log(err instanceof Error ? err.message : err)
       return false
     })
@@ -35,7 +35,7 @@ const getServerId = async (urlInfo: LX.Sync.UrlInfo) =>
       return text.replace(SYNC_CODE.idPrefix, '')
     })
     .catch((err: any) => {
-      log.error('[auth] getServerId', err.message)
+      log.error(`get_server_id_failed stage=get_server_id reason=${err.message}`)
       console.log(err instanceof Error ? err.message : err)
       throw err
     })
@@ -69,7 +69,7 @@ const codeAuth = async (urlInfo: LX.Sync.UrlInfo, serverId: string, authCode: st
       try {
         msg = rsaDecrypt(Buffer.from(text, 'base64'), privateKey).toString()
       } catch (err: any) {
-        log.error('[auth] codeAuth decryptMsg error', err.message)
+        log.error(`auth_decrypt_failed stage=code_auth reason=${err.message}`)
         throw new Error(SYNC_CODE.authFailed)
       }
       // console.log(msg)
@@ -92,7 +92,7 @@ const keyAuth = async (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
     try {
       msg = aesDecrypt(text, keyInfo.key)
     } catch (err: any) {
-      log.error('[auth] keyAuth decryptMsg error', err.message)
+      log.error(`auth_decrypt_failed stage=key_auth reason=${err.message}`)
       throw new Error(SYNC_CODE.authFailed)
     }
     if (msg != SYNC_CODE.helloMsg) return Promise.reject(new Error(SYNC_CODE.authFailed))

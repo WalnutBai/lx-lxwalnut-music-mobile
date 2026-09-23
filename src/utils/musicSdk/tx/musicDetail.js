@@ -89,7 +89,7 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
     return updatedMusicInfo
   } catch (error) {
     if (++retryNum > 2) {
-      log.error('[QQ][detail] 获取音质详情失败', { name: currentMusicInfo.name, error })
+      log.error(`SEARCH quality_detail_failed musicId=${songmid} reason=${error?.message ?? 'unknown'}`)
       fetchingDetails.delete(fetchKey)
       return { ...currentMusicInfo, meta: { ...currentMusicInfo.meta, _full: false } }
     }

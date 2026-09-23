@@ -3,7 +3,6 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import { log } from '@/utils/log'
 
 export interface WyLoginChoiceModalType {
   show: () => void
@@ -14,7 +13,6 @@ export default forwardRef<WyLoginChoiceModalType, object>((_, ref) => {
   const theme = useTheme()
   useImperativeHandle(ref, () => ({ show: () => modalRef.current?.setVisible(true) }), [])
   const choose = (event: 'showWyPhoneLogin' | 'showWebLogin') => {
-    log.info('[登录][网易]选择登录方式', { event })
     modalRef.current?.setVisible(false)
     global.app_event.emit(event)
   }

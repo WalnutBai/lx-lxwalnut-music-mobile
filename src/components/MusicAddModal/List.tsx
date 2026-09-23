@@ -146,7 +146,7 @@ export default ({
         }
       }
     } catch (err: any) {
-      log.warn('[MusicAddModal] 刷新歌单失败', { type, error: err.message })
+      log.warn(`LIBRARY playlist_refresh_failed platform=${type} reason=${err?.message ?? 'unknown'} action=keep_old`)
     } finally {
       setIsRefreshing(false)
     }

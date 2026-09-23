@@ -15,7 +15,7 @@ function getClient() {
   const password = settings['sync.webdav.password']
 
   if (!url || !username) {
-    webDAVLog.warn('WebDAV 未配置: URL 或用户名为空')
+    webDAVLog.warn('client_init_failed stage=get_client reason=invalid_param')
     return null
   }
 
@@ -46,7 +46,7 @@ const retryLocked = async <T>(operation: () => Promise<T>, path: string): Promis
         error && typeof error === 'object' && 'status' in error ? error.status : undefined
       if (status !== 423 || attempt >= 5) throw error
       const delay = 1500 * (attempt + 1)
-      webDAVLog.warn(`WebDAV 资源暂时锁定，${delay}ms 后重试 (${attempt + 1}/5): ${path}`)
+      webDAVLog.warn(`request_locked url=${path} attempt=${attempt + 1} maxAttempts=5 delay=${delay} reason=conflict action=retry_after`)
       await new Promise<void>((resolve) => setTimeout(resolve, delay))
     }
   }

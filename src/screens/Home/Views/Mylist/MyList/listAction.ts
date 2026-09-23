@@ -36,7 +36,7 @@ const readListData = async (path: string) => {
   try {
     configData = await handleReadFile(path)
   } catch (error: any) {
-    log.error(error.stack)
+    log.error(`LIBRARY list_import_read_failed path=${path} stage=read_file reason=${error?.message ?? 'unknown'}`)
     throw error
   }
   let listData: LX.ConfigFile.MyListInfoPart['data']
@@ -63,7 +63,7 @@ export const handleImport = (path: string, position: number) => {
       void handleImportListPart(listData, position)
     })
     .catch((err) => {
-      log.error(err)
+      log.error(`LIBRARY list_import_failed path=${path} stage=import reason=${err?.message ?? 'unknown'}`)
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })
 }
@@ -81,7 +81,7 @@ const exportList = async (listInfo: LX.List.MyListInfo, path: string) => {
   try {
     await handleSaveFile(`${path}/lx_list_part_${filterFileName(listInfo.name)}.lxmc`, data)
   } catch (error: any) {
-    log.error(error.stack)
+    log.error(`LIBRARY list_export_failed name="${listInfo.name}" path=${path} stage=save_file reason=${error?.message ?? 'unknown'}`)
   }
 }
 export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
@@ -91,7 +91,7 @@ export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
       toast(global.i18n.t('setting_backup_part_export_list_tip_success'))
     })
     .catch((err: any) => {
-      log.error(err.message)
+      log.error(`LIBRARY list_export_failed name="${listInfo.name}" stage=export reason=${err?.message ?? 'unknown'}`)
       toast(
         global.i18n.t('setting_backup_part_export_list_tip_failed') + ': ' + (err.message as string)
       )
@@ -110,12 +110,9 @@ export const handleSync = (listInfo: LX.List.UserListInfo) => {
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
-        log.error('[歌单更新失败]', {
-          listId: listInfo.id,
-          source: listInfo.source,
-          sourceListId: listInfo.sourceListId,
-          error: error instanceof Error ? (error.stack ?? message) : message,
-        })
+        log.error(
+          `LIBRARY list_update_failed listId=${listInfo.id} source=${listInfo.source} stage=sync reason=${message}`
+        )
         toast(`${global.i18n.t('list_update_error', { name: listInfo.name })}: ${message}`)
       })
   })
@@ -253,7 +250,7 @@ const handleUpdateMusics = async (
       errorPath.forEach((p, i) => {
         console.log(`[本地导入]   ${i + 1}. ${p.split('/').at(-1)}`)
       })
-      log.warn('Parse metadata failed:\n' + errorPath.map((p) => p.split('/').at(-1)).join('\n'))
+      log.warn(`LIBRARY metadata_parse_failed count=${errorPath.length} reason=parse_failed action=skip`)
       toast(
         global.i18n.t('list_select_local_file_result_failed_tip', {
           total,

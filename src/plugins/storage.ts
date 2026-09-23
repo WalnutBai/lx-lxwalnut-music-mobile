@@ -39,7 +39,7 @@ const tryParse = <T>(raw: string, context?: string): T | null => {
   try {
     return JSON.parse(raw) as T
   } catch (e: any) {
-    log.error('storage parse error' + (context ? '[' + context + ']' : '') + ':', e.message)
+    log.error(`STORAGE parse_failed stage=parse name=${context ?? 'unknown'} reason=${e.message}`)
     return null
   }
 }
@@ -88,7 +88,7 @@ export const saveData = async (key: string, value: any) => {
       }
     }
   } catch (e: any) {
-    log.error('storage error[saveData]:', key, e.message)
+    log.error(`STORAGE save_data_failed stage=save name=${key} reason=${e.message}`)
     throw e
   }
 }
@@ -98,7 +98,7 @@ export const getData = async <T = unknown>(key: string): Promise<T | null> => {
   try {
     value = await AsyncStorage.getItem(key)
   } catch (e: any) {
-    log.error('storage error[getData]:', key, e.message)
+    log.error(`STORAGE get_data_failed stage=read name=${key} reason=${e.message}`)
     throw e
   }
   if (value == null) return value
@@ -113,7 +113,7 @@ export const removeData = async (key: string) => {
   try {
     value = await AsyncStorage.getItem(key)
   } catch (e: any) {
-    log.error('storage error[removeData]:', key, e.message)
+    log.error(`STORAGE remove_data_failed stage=remove name=${key} reason=${e.message}`)
     throw e
   }
   const toRemove = [key]
@@ -123,7 +123,7 @@ export const removeData = async (key: string) => {
   try {
     await AsyncStorage.multiRemove(toRemove)
   } catch (e: any) {
-    log.error('storage error[removeData]:', key, e.message)
+    log.error(`STORAGE remove_data_failed stage=remove name=${key} reason=${e.message}`)
     throw e
   }
 }
@@ -133,7 +133,7 @@ export const getAllKeys = async () => {
   try {
     keys = await AsyncStorage.getAllKeys()
   } catch (e: any) {
-    log.error('storage error[getAllKeys]:', e.message)
+    log.error(`STORAGE get_keys_failed stage=list_keys reason=${e.message}`)
     throw e
   }
 
@@ -146,7 +146,7 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   try {
     datas = (await AsyncStorage.multiGet(keys)) as RawData
   } catch (e: any) {
-    log.error('storage error[getDataMultiple]:', e.message)
+    log.error(`STORAGE get_data_failed stage=multi_read reason=${e.message}`)
     throw e
   }
   const promises: Array<Promise<unknown>> = []
@@ -212,7 +212,7 @@ export const saveDataMultiple = async (datas: Array<[string, any]>) => {
   try {
     await AsyncStorage.multiSet(allData)
   } catch (e: any) {
-    log.error('storage error[saveDataMultiple]:', e.message)
+    log.error(`STORAGE save_data_failed stage=multi_save reason=${e.message}`)
     throw e
   }
 }
@@ -230,7 +230,7 @@ export const removeDataMultiple = async (keys: string[]) => {
   try {
     await AsyncStorage.multiRemove(allKeys)
   } catch (e: any) {
-    log.error('storage error[removeDataMultiple]:', e.message)
+    log.error(`STORAGE remove_data_failed stage=multi_remove reason=${e.message}`)
     throw e
   }
 }
@@ -239,7 +239,7 @@ export const clearAll = async () => {
   try {
     await AsyncStorage.clear()
   } catch (e: any) {
-    log.error('storage error[clearAll]:', e.message)
+    log.error(`STORAGE clear_all_failed stage=clear reason=${e.message}`)
     throw e
   }
 }

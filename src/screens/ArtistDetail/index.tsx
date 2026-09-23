@@ -153,11 +153,9 @@ export default memo(
             setArtistDetail(data)
           })
           .catch((err) => {
-            log.error('[ArtistDetail] 歌手详情获取失败', {
-              artistId: artistInfo.id,
-              artistParam,
-              error: err.message,
-            })
+            log.error(
+              `SEARCH artist_detail_load_failed source=${artistInfo.source} id=${artistParam} reason=${err?.message ?? 'unknown'}`
+            )
             toast('获取歌手信息失败')
           })
       }
@@ -202,14 +200,9 @@ export default memo(
               }))
             })
             .catch((err) => {
-              log.error('[ArtistDetail] 歌手歌曲加载失败', {
-                artistId: artistInfo.id,
-                artistParam: currentArtistParam,
-                sort,
-                page,
-                error: err.message,
-                stack: err.stack,
-              })
+              log.error(
+                `SEARCH artist_songs_load_failed source=${artistInfo.source} id=${currentArtistParam} type=${sort} page=${page} stage=fetch_songs reason=${err?.message ?? 'unknown'}`
+              )
               toast('获取歌曲失败')
               setSongs((p) => ({ ...p, loading: false }))
             })
@@ -257,10 +250,9 @@ export default memo(
               }))
             })
             .catch((err) => {
-              log.error('[ArtistDetail] 歌手专辑加载失败', {
-                artistId: artistInfo.id,
-                error: err.message,
-              })
+              log.error(
+                `SEARCH artist_albums_load_failed source=${artistInfo.source} id=${currentArtistParam} page=${page} stage=fetch_albums reason=${err?.message ?? 'unknown'}`
+              )
               toast('获取专辑失败')
               setAlbums((p) => ({ ...p, loading: false }))
             })
@@ -321,10 +313,9 @@ export default memo(
           setArtistDetail(data)
         })
         .catch((err) => {
-          log.error('[ArtistDetail] 刷新歌手信息失败', {
-            artistId: artistInfo.id,
-            error: err.message,
-          })
+          log.error(
+            `SEARCH artist_detail_refresh_failed source=${artistInfo.source} id=${refreshParam} reason=${err?.message ?? 'unknown'}`
+          )
           toast('刷新歌手信息失败')
         })
 

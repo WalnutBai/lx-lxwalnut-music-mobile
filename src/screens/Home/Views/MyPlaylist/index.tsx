@@ -109,41 +109,25 @@ const PersonalFmPage = memo(
   const load = useCallback((trigger: 'initial' | 'refresh' = 'refresh') => {
     const requestId = ++loadSequenceRef.current
     const startedAt = Date.now()
-    log.info('[网易页面][开始加载]', { feature: '私人 FM', requestId, trigger })
     listRef.current?.setStatus(trigger === 'initial' ? 'loading' : 'refreshing')
     wy.extended
       .getPersonalFm()
       .then((nextList) => {
         const superseded = requestId !== loadSequenceRef.current
         if (!mountedRef.current || superseded) {
-          log.warn('[网易页面][忽略过期响应]', {
-            feature: '私人 FM',
-            requestId,
-            durationMs: Date.now() - startedAt,
-            reason: mountedRef.current ? 'superseded' : 'unmounted',
-          })
+          log.warn(
+            `SEARCH fm_load_stale requestId=${requestId} elapsed=${Date.now() - startedAt}ms reason=${mountedRef.current ? 'conflict' : 'cancelled'} action=ignore`
+          )
           return
         }
-        log.info('[网易页面][加载成功]', {
-          feature: '私人 FM',
-          requestId,
-          durationMs: Date.now() - startedAt,
-          nextCount: nextList.length,
-        })
         listRef.current?.setList(nextList)
         listRef.current?.setStatus('idle')
       })
       .catch((error: unknown) => {
         const superseded = requestId !== loadSequenceRef.current
-        log.error('[网易页面][加载失败]', {
-          feature: '私人 FM',
-          requestId,
-          trigger,
-          durationMs: Date.now() - startedAt,
-          superseded,
-          mounted: mountedRef.current,
-          error: error instanceof Error ? error.stack || error.message : String(error),
-        })
+        log.error(
+          `SEARCH fm_load_failed requestId=${requestId} trigger=${trigger} elapsed=${Date.now() - startedAt}ms reason=${error instanceof Error ? error.message : String(error)}`
+        )
         if (mountedRef.current && !superseded) {
           listRef.current?.setStatus('error')
           toast(`私人 FM 加载失败: ${error instanceof Error ? error.message : String(error)}`)
@@ -157,10 +141,6 @@ const PersonalFmPage = memo(
     return () => {
       mountedRef.current = false
       loadSequenceRef.current++
-      log.info('[网易页面][离开]', {
-        feature: '私人 FM',
-        lastRequestId: loadSequenceRef.current,
-      })
     }
   }, [load])
 
@@ -192,7 +172,6 @@ const AlbumsPage = memo(() => {
   const load = useCallback((trigger: 'initial' | 'refresh' = 'refresh') => {
     const requestId = ++loadSequenceRef.current
     const startedAt = Date.now()
-    log.info('[网易页面][开始加载]', { feature: '最新专辑', requestId, trigger })
     setLoading(true)
     wy.extended
       .getNewAlbums()
@@ -215,33 +194,18 @@ const AlbumsPage = memo(() => {
           .filter((item) => item.id)
         const superseded = requestId !== loadSequenceRef.current
         if (!mountedRef.current || superseded) {
-          log.warn('[网易页面][忽略过期响应]', {
-            feature: '最新专辑',
-            requestId,
-            durationMs: Date.now() - startedAt,
-            reason: mountedRef.current ? 'superseded' : 'unmounted',
-          })
+          log.warn(
+            `SEARCH new_albums_load_stale requestId=${requestId} elapsed=${Date.now() - startedAt}ms reason=${mountedRef.current ? 'conflict' : 'cancelled'} action=ignore`
+          )
           return
         }
-        log.info('[网易页面][加载成功]', {
-          feature: '最新专辑',
-          requestId,
-          durationMs: Date.now() - startedAt,
-          nextCount: nextList.length,
-        })
         setList(nextList)
       })
       .catch((error: unknown) => {
         const superseded = requestId !== loadSequenceRef.current
-        log.error('[网易页面][加载失败]', {
-          feature: '最新专辑',
-          requestId,
-          trigger,
-          durationMs: Date.now() - startedAt,
-          superseded,
-          mounted: mountedRef.current,
-          error: error instanceof Error ? error.stack || error.message : String(error),
-        })
+        log.error(
+          `SEARCH new_albums_load_failed requestId=${requestId} trigger=${trigger} elapsed=${Date.now() - startedAt}ms reason=${error instanceof Error ? error.message : String(error)}`
+        )
         if (mountedRef.current && !superseded) {
           toast(`最新专辑加载失败: ${error instanceof Error ? error.message : String(error)}`)
         }
@@ -256,10 +220,6 @@ const AlbumsPage = memo(() => {
     load('initial')
     return () => {
       mountedRef.current = false
-      log.info('[网易页面][离开]', {
-        feature: '最新专辑',
-        lastRequestId: loadSequenceRef.current,
-      })
     }
   }, [load])
 
@@ -337,40 +297,24 @@ const CloudPage = memo(
   const load = useCallback((trigger: 'initial' | 'refresh' | 'mutation' = 'refresh') => {
     const requestId = ++loadSequenceRef.current
     const startedAt = Date.now()
-    log.info('[网易页面][开始加载]', { feature: '云盘', requestId, trigger })
     setLoading(true)
     wy.extended
       .getCloudMusicList()
       .then((nextSongs) => {
         const superseded = requestId !== loadSequenceRef.current
         if (!mountedRef.current || superseded) {
-          log.warn('[网易页面][忽略过期响应]', {
-            feature: '云盘',
-            requestId,
-            durationMs: Date.now() - startedAt,
-            reason: mountedRef.current ? 'superseded' : 'unmounted',
-          })
+          log.warn(
+            `SEARCH cloud_list_load_stale requestId=${requestId} elapsed=${Date.now() - startedAt}ms reason=${mountedRef.current ? 'conflict' : 'cancelled'} action=ignore`
+          )
           return
         }
-        log.info('[网易页面][加载成功]', {
-          feature: '云盘',
-          requestId,
-          durationMs: Date.now() - startedAt,
-          nextCount: nextSongs.length,
-        })
         setSongs(nextSongs)
       })
       .catch((error: unknown) => {
         const superseded = requestId !== loadSequenceRef.current
-        log.error('[网易页面][加载失败]', {
-          feature: '云盘',
-          requestId,
-          trigger,
-          durationMs: Date.now() - startedAt,
-          superseded,
-          mounted: mountedRef.current,
-          error: error instanceof Error ? error.stack || error.message : String(error),
-        })
+        log.error(
+          `SEARCH cloud_list_load_failed requestId=${requestId} trigger=${trigger} elapsed=${Date.now() - startedAt}ms reason=${error instanceof Error ? error.message : String(error)}`
+        )
         if (mountedRef.current && !superseded) {
           toast(`云盘加载失败: ${error instanceof Error ? error.message : String(error)}`)
         }
@@ -384,7 +328,6 @@ const CloudPage = memo(
     load('initial')
     return () => {
       mountedRef.current = false
-      log.info('[网易页面][离开]', { feature: '云盘', lastRequestId: loadSequenceRef.current })
     }
   }, [load])
   const upload = useCallback(async () => {
@@ -675,7 +618,6 @@ export default memo(() => {
       cloud: '云盘',
     }
     const title = titles[page]
-    log.info('[网易页面][切换]', { page, title: title ?? '网易首页' })
     setPlaylistTitle(title ?? null)
     return () => setPlaylistTitle(null)
   }, [page])

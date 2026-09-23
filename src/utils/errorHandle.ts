@@ -76,13 +76,13 @@ const errorHandler = (e: Error, isFatal: boolean) => {
 
   if (isReporting) {
     // 重入 = 有人把我们的上报又当成新异常丢了回来。只留一行痕迹，绝不继续放大。
-    log.error('[CrashReport] JS异常(重入，已忽略)', { type: crashType, ...detail })
+    log.error(`CRASH crash_report_ignored handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`, detail.stack)
     return
   }
   isReporting = true
   try {
     const payload = { type: crashType, ...detail }
-    log.error('[CrashReport] JS异常', payload)
+    log.error(`CRASH crash_report handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`, detail.stack)
     console.log('[CrashReport] JS异常', payload)
 
     const excludedErrors = ["Failed to construct 'Response'"]
@@ -122,6 +122,6 @@ const errorHandler = (e: Error, isFatal: boolean) => {
 setJSExceptionHandler(errorHandler)
 
 setNativeExceptionHandler((errorString) => {
-  log.error('[CrashReport] Native异常', errorString)
+  log.error('CRASH crash_report handler=native_exception', errorString)
   console.log('[CrashReport] Native异常', errorString)
 }, false)

@@ -15,7 +15,6 @@ import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/s
 import SonglistDetail from '../../../SonglistDetail'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
-import { log } from '@/utils/log'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 
@@ -107,11 +106,6 @@ export default () => {
 
   // ⚠️ 返回详情时不再重新加载：列表与头部全程保持挂载，数据/滚动位置原样保留
   // （此前这里 setHeaderKey 重建头部 + loadList 重载数据，返回瞬间整页抽搐、位置错乱）
-  useEffect(() => {
-    if (!selectedList) {
-      log.info('[搜索][歌单]返回列表（保持挂载，不重载）', { searchText: searchState.searchText })
-    }
-  }, [selectedList])
 
   const handleSearch: HeaderBarProps['onSearch'] = useCallback((text) => {
     handleHideTipList()
@@ -283,7 +277,6 @@ export default () => {
   }
 
   const handleOpenDetail = useCallback((item: ListInfoItem) => {
-    log.info('[搜索][歌单]打开详情（列表保持挂载）', { id: item.id, name: item.name })
     setSelectedList(item)
   }, [])
 
@@ -317,7 +310,6 @@ export default () => {
             componentId={commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id}
             info={selectedList}
             onBack={() => {
-              log.info('[搜索][歌单]返回列表')
               setSelectedList(null)
             }}
           />

@@ -81,7 +81,7 @@ export default async (setting: LX.AppSetting) => {
           setWySubscribedPlaylists(subscribedPlaylists)
         })
         .catch((err: any) => {
-          log.error('[登录][网易]数据初始化失败', err)
+          log.error(`APP user_data_init_failed platform=wy stage=fetch reason=${err?.message ?? 'unknown'}`)
         })
     } else {
     }
@@ -250,12 +250,9 @@ export default async (setting: LX.AppSetting) => {
     refreshingPlaylists.add(target.id)
     void syncSourceList(target)
       .catch((error: unknown) => {
-        log.error('[歌单热更新失败]', {
-          listId: target.id,
-          source,
-          sourceListId: target.sourceListId,
-          error: error instanceof Error ? (error.stack ?? error.message) : String(error),
-        })
+        log.error(
+          `APP playlist_sync_failed stage=sync id=${target.id} source=${source} reason=${error instanceof Error ? error.message : String(error)}`
+        )
       })
       .finally(() => refreshingPlaylists.delete(target.id))
   }

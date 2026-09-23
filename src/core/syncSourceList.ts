@@ -114,12 +114,9 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
     })
   } catch (error: unknown) {
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error)
-    log.error('[歌单更新失败]', {
-      listId: targetListInfo.id,
-      source: targetListInfo.source,
-      sourceListId: targetListInfo.sourceListId,
-      error: message,
-    })
+    log.error(
+      `SEARCH playlist_update_failed listId=${targetListInfo.id} source=${targetListInfo.source} sourceListId=${targetListInfo.sourceListId} reason=${message}`
+    )
     throw error
   }
 }

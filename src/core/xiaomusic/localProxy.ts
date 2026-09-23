@@ -50,7 +50,7 @@ const doStart = async (): Promise<boolean> => {
   try {
     const ip = await getWIFIIPV4Address()
     if (!ip || ip === '0.0.0.0') {
-      log.error('[本地代理] 获取 WiFi IP 失败（未在 WiFi 网络或权限不足），无法中转 QQ 直链')
+      log.error(`XIAOAI proxy_start_failed stage=get_wifi_ip reason=network`)
       return false
     }
     try {
@@ -58,7 +58,6 @@ const doStart = async (): Promise<boolean> => {
       started = true
       localIp = ip
       localPort = port
-      log.info('[本地代理] 代理已启动 IP=', ip, ' port=', port)
       return true
     } catch (e: any) {
       const msg = String(e?.message || e?.code || '')
@@ -69,17 +68,13 @@ const doStart = async (): Promise<boolean> => {
           started = true
           localIp = ip
           localPort = PROXY_PORT
-          log.info(
-            '[本地代理] 端口已被占用，但探测到本地代理仍在运行，复用（port=',
-            PROXY_PORT,
-            '）'
-          )
+          log.info(`XIAOAI proxy_reused port=${PROXY_PORT} reason=conflict action=reuse`)
           return true
         }
-        log.error('[本地代理] 端口被占用且探测无响应，无法中转 QQ 直链')
+        log.error(`XIAOAI proxy_start_failed port=${PROXY_PORT} stage=bind reason=conflict`)
         return false
       }
-      log.error('[本地代理] 启动失败', e)
+      log.error(`XIAOAI proxy_start_failed port=${PROXY_PORT} stage=bind reason=${msg || 'unknown'}`)
       return false
     }
   } catch {
@@ -174,7 +169,7 @@ const resolveRedirectUrl = async (url: string): Promise<string> => {
   if (head !== null) return head
   const get = await resolveRedirectOnce(url, 'GET')
   if (get !== null) return get
-  log.warn('[本地代理] 解析跳转失败，使用原始 URL')
+  log.warn(`XIAOAI redirect_resolve_failed url=${url} reason=network action=use_original`)
   return url
 }
 
@@ -184,15 +179,13 @@ const resolveRedirectUrl = async (url: string): Promise<string> => {
  */
 export const rewriteForSpeaker = async (url: string): Promise<string> => {
   const target = await resolveRedirectUrl(url)
-  if (target !== url) log.info(`[本地代理] 解析跳转: ${url} -> ${target}`)
   if (!isProxyNeeded(target)) return target
   if (!(await ensureProxyStarted())) {
-    log.warn('[本地代理] 中转不可用，退回解析后的直链（防盗链源可能无法播放）')
+    log.warn(`XIAOAI proxy_fallback reason=unavailable action=use_direct_url`)
     return target
   }
   // 普通播放不参与 seek 会话校验；清空旧 seek 会话后使用兼容的 /proxy URL。
   const closedStreams = await activateProxySession('')
-  log.info(`[本地代理] 普通播放会话已激活 closedOldStreams=${closedStreams}`)
   return buildProxyUrl(target)
 }
 
@@ -207,5 +200,4 @@ export const stopProxy = async (): Promise<void> => {
   started = false
   localPort = 0
   localIp = ''
-  log.info('[本地代理] 代理已停止')
 }

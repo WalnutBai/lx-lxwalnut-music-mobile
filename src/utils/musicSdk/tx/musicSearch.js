@@ -90,14 +90,9 @@ export default {
     return searchRequest.then(({ body }) => {
       const req = body?.['music.search.SearchCgiService'] ?? body?.req
       if (!body || !req || body.code != this.successCode || req.code != this.successCode) {
-        txLog.warn('=== musicSearch 请求失败，准备重试 ===', {
-          query: str,
-          page,
-          searchType,
-          bodyCode: body?.code,
-          reqCode: req?.code,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `request_retry keyword="${str}" page=${page} type=${searchType} code=${body?.code} reqCode=${req?.code} attempt=${retryNum + 1} reason=unknown`
+        )
         return this.musicSearch(str, page, limit, searchType, retryNum + 1)
       }
       return req.data
@@ -241,14 +236,10 @@ export default {
           source: 'tx',
         }
       })
-      .catch((err) => {
-        txLog.error('=== searchSinger 出错 ===', {
-          query: str,
-          page,
-          error: err.message,
-          stack: err.stack,
-          retryNum,
-        })
+      .catch(() => {
+        txLog.error(
+          `artist_search_failed keyword="${str}" page=${page} attempt=${retryNum} reason=unknown`
+        )
         return this.searchSinger(str, page, limit, retryNum)
       })
   },
@@ -280,21 +271,17 @@ export default {
         limit,
         source: 'tx',
       }
-    } catch (err) {
-      txLog.error('=== searchAlbum 出错 ===', {
-        query: str,
-        page,
-        error: err.message,
-        stack: err.stack,
-        retryNum,
-      })
+    } catch {
+      txLog.error(
+        `album_search_failed keyword="${str}" page=${page} attempt=${retryNum} reason=unknown`
+      )
       return this.searchAlbum(str, page, limit, retryNum)
     }
   },
 
   getAlbumSongCount(albumMid, retryNum = 0) {
     if (retryNum > 2) {
-      txLog.warn('=== getAlbumSongCount 重试次数超限 ===', { albumMid, retryNum })
+      txLog.warn(`album_song_count_failed id=${albumMid} attempt=${retryNum} reason=unknown action=skip`)
       return Promise.resolve(0)
     }
 
@@ -316,18 +303,12 @@ export default {
         const reqCode = body?.req?.code
 
         if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-          txLog.warn('=== getAlbumSongCount 获取失败 ===', {
-            albumMid,
-            bodyCode,
-            reqCode,
-            retryNum: retryNum + 1,
-          })
+          txLog.warn(
+            `album_song_count_failed id=${albumMid} code=${bodyCode} reqCode=${reqCode} attempt=${retryNum + 1} reason=unknown`
+          )
 
           if (reqCode === 104400 || reqCode === 500003) {
-            txLog.warn('=== getAlbumSongCount 需要登录或参数错误，跳过重试 ===', {
-              albumMid,
-              reqCode,
-            })
+            txLog.warn(`album_song_count_failed id=${albumMid} code=${reqCode} reason=unknown action=skip`)
             return 0
           }
 
@@ -337,20 +318,17 @@ export default {
 
         return totalNum
       })
-      .catch((err) => {
-        txLog.error('=== getAlbumSongCount 出错 ===', {
-          albumMid,
-          error: err.message,
-          stack: err.stack,
-          retryNum: retryNum + 1,
-        })
+      .catch(() => {
+        txLog.error(
+          `album_song_count_failed id=${albumMid} attempt=${retryNum + 1} reason=network`
+        )
         return this.getAlbumSongCount(albumMid, ++retryNum)
       })
   },
 
   handleSingerResult(rawList) {
     if (!rawList) {
-      txLog.warn('=== handleSingerResult rawList 为空 ===')
+      txLog.warn(`artist_parse_failed reason=empty_result action=use_empty_list`)
       return []
     }
 
@@ -382,7 +360,7 @@ export default {
 
   handleAlbumResult(rawList) {
     if (!rawList) {
-      txLog.warn('=== handleAlbumResult rawList 为空 ===')
+      txLog.warn(`album_parse_failed reason=empty_result action=use_empty_list`)
       return []
     }
 

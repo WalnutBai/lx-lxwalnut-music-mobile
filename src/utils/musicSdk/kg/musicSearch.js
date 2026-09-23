@@ -252,39 +252,6 @@ export default {
       .join('&')
     const requestUrl = `https://complexsearch.kugou.com/v1/search/mv?${queryString}&signature=${cryptoSignature}`
 
-    log.info('[KG MV搜索] 请求详情', {
-      keyword,
-      page,
-      limit,
-      deviceMode: 'anonymous',
-      clienttime,
-      sortedParams,
-      paramsString,
-      quickSignature,
-      cryptoSignature,
-      signaturesMatch: quickSignature === cryptoSignature,
-      fixedVectorQuick: signAndroidParams({
-        dfid: '-',
-        mid: 'test_mid_123456',
-        uuid: '-',
-        appid: '1005',
-        clientver: '20489',
-        clienttime: 1700000000,
-        keyword: '晴天',
-        page: 1,
-        pagesize: 20,
-        platform: 'AndroidFilter',
-      }),
-      fixedVectorCrypto: CryptoJS.MD5(
-        CryptoJS.enc.Utf8.parse(
-          `${SIGN_SALT}appid=1005clienttime=1700000000clientver=20489dfid=-keyword=晴天mid=test_mid_123456page=1pagesize=20platform=AndroidFilteruuid=-${SIGN_SALT}`
-        )
-      ).toString(CryptoJS.enc.Hex),
-      fixedVectorExpected: 'dcb5ee54f693535fb6e6c8eca5868da8',
-      encodedQuery: queryString,
-      requestUrl,
-    })
-
     try {
       const request = httpFetch(requestUrl, {
         method: 'GET',
@@ -300,20 +267,6 @@ export default {
       })
       const { body, statusCode, url } = await request.promise
       const rawList = body?.data?.lists || []
-      log.info('[KG MV搜索] 响应详情', {
-        keyword,
-        page,
-        statusCode,
-        responseUrl: url,
-        requestedSignature: cryptoSignature,
-        status: body?.status,
-        errorCode: body?.error_code,
-        errorMessage: body?.error_msg || body?.error_message || '',
-        total: body?.data?.total || 0,
-        resultCount: rawList.length,
-        dataKeys: body?.data ? Object.keys(body.data) : [],
-        firstItemKeys: rawList[0] ? Object.keys(rawList[0]) : [],
-      })
       if (!body || body.error_code !== 0) throw new Error(body?.error_msg || '酷狗 MV 搜索失败')
 
       const list = rawList.map((item) => {
@@ -338,20 +291,11 @@ export default {
         }
       })
       const total = body.data?.total || list.length
-      log.info('[KG MV搜索] 映射完成', {
-        resultCount: list.length,
-        firstItem: list[0] || null,
-      })
       return { list, total, allPage: Math.ceil(total / limit), limit, source: 'kg' }
     } catch (error) {
-      log.error('[KG MV搜索] 失败', {
-        keyword,
-        page,
-        quickSignature,
-        cryptoSignature,
-        signaturesMatch: quickSignature === cryptoSignature,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      log.error(
+        `SEARCH mv_search_failed source=kg keyword="${keyword}" page=${page} reason=${error instanceof Error ? error.message : String(error)}`
+      )
       throw error
     }
   },

@@ -157,22 +157,14 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
           readTimeout: 30000,
           begin({ statusCode, contentLength: len }) {
             httpStatus = statusCode
-            log.info(`[Update] Download begin, statusCode: ${statusCode}, contentLength: ${len}`)
             contentLength = len
-            if (statusCode !== 200 && statusCode !== 206) {
-              downloadError = new Error(`HTTP error ${statusCode}`)
-              log.error(`[Update] HTTP error: ${statusCode}`)
-            }
             onDownload(len, 0)
           },
           progress({ contentLength: len, bytesWritten }) {
             downloadedBytes = bytesWritten
-            log.info(`[Update] Download progress: ${bytesWritten}/${len} (${((bytesWritten/len)*100).toFixed(1)}%)`)
             onDownload(len, bytesWritten)
           },
-          resumable() {
-            log.info(`[Update] Download is resumable`)
-          },
+          resumable() {},
         })
         downloadJobId = jobId
 
@@ -182,9 +174,7 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
             return
           }
 
-          log.info(`[Update] Download completed, checking file exists...`)
           const fileExists = await existsFile(savePath)
-          log.info(`[Update] File exists: ${fileExists}`)
 
           if (!fileExists) {
             reject(new Error(`Download completed but file not found at ${savePath}`))
@@ -192,10 +182,9 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
           }
 
           const statInfo = await stat(savePath)
-          log.info(`[Update] File stats: ${JSON.stringify(statInfo)}`)
 
           if (statInfo.size !== contentLength && contentLength > 0) {
-            log.warn(`[Update] File size mismatch: expected ${contentLength}, got ${statInfo.size}`)
+            log.warn(`APP download_size_mismatch id=${version} expected=${contentLength} actual=${statInfo.size} reason=conflict action=continue`)
           }
 
           apkSavePath = savePath
@@ -205,27 +194,24 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
 
       return result
     } catch (err) {
-      log.error(`[Update] Download failed from ${url}:`, err?.message || err)
+      log.error(`APP download_update_failed url=${url} attempt=${i + 1} reason=${err?.message || err || 'unknown'}`)
       lastError = err
       continue
     }
   }
 
-  log.error(`[Update] All download URLs failed`)
+  log.error(`APP download_update_failed stage=all_urls_exhausted maxAttempts=${urls.length} reason=unknown`)
   throw lastError
 }
 
 export const updateApp = async () => {
-  log.info(`[Update] updateApp called, apkSavePath: ${apkSavePath}`)
   if (!apkSavePath) throw new Error('apk Save Path is null')
-  
+
   const fileExists = await existsFile(apkSavePath)
-  log.info(`[Update] APK file exists before install: ${fileExists}`)
-  
+
   if (!fileExists) {
     throw new Error(`APK file not found at: ${apkSavePath}`)
   }
-  
-  log.info(`[Update] Installing APK from: ${apkSavePath}`)
+
   await installApk(apkSavePath, APP_PROVIDER_NAME)
 }

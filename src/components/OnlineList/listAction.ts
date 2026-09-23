@@ -148,7 +148,9 @@ export const handleShowArtistDetail = async (
             }
           }
         } catch (e: any) {
-          log.error('[handleShowArtistDetail] 歌曲名搜索出错', { error: e.message })
+          log.error(
+            `SEARCH artist_resolve_failed name="${musicInfo.name}" stage=song_search reason=${e?.message ?? 'unknown'}`
+          )
         }
       }
 
@@ -156,7 +158,7 @@ export const handleShowArtistDetail = async (
         artists = foundArtists
       }
     } catch (error: any) {
-      log.error('[handleShowArtistDetail] 搜索API出错', { error: error.message })
+      log.error(`SEARCH artist_resolve_failed stage=artist_search reason=${error?.message ?? 'unknown'}`)
     }
   }
 
@@ -190,10 +192,9 @@ export const handleShowArtistDetail = async (
             const picUrl: string = found?.picUrl || ''
             if (picUrl) a.picUrl = picUrl
           } catch (error) {
-            log.warn('[handleShowArtistDetail] 补全网易云歌手头像失败', {
-              artist: a.name,
-              message: (error as any)?.message,
-            })
+            log.warn(
+              `SEARCH artist_pic_backfill_failed name="${a.name}" reason=${(error as any)?.message ?? 'unknown'} action=skip`
+            )
           }
         })
       )
@@ -210,12 +211,9 @@ export const handleShowArtistDetail = async (
         source: musicInfo.source,
       })
     } catch (error: any) {
-      log.error('[handleShowArtistDetail] 跳转歌手详情页失败', {
-        artistId: artist.id,
-        artistName: artist.name,
-        source: musicInfo.source,
-        error: error.message,
-      })
+      log.error(
+        `SEARCH artist_page_open_failed id=${artist.id} name="${artist.name}" source=${musicInfo.source} reason=${error?.message ?? 'unknown'}`
+      )
     }
   }
 

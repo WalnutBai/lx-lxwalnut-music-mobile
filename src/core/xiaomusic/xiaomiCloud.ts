@@ -99,18 +99,8 @@ const readServiceTokenFromStore = async (): Promise<string> => {
   for (const url of SERVICE_TOKEN_CANDIDATES) {
     try {
       const cookies = await CookieManager.get(url, true)
-      const keys = cookies ? Object.keys(cookies) : []
       const st = (cookies as any)?.serviceToken?.value
-      log.info(
-        `[账号登录] [小米登录] 读cookie 域=${url} 全部key=[${keys.join(',')}] serviceToken存在=${!!st} 前缀=${st ? st.slice(0, 18) : '空'} 长度=${st ? st.length : 0}`
-      )
       if (st) {
-        log.info(
-          `[账号登录] [小米登录] 从 cookie store 读取到 serviceToken，域=${url} 长度=`,
-          st.length,
-          ' 前缀=',
-          st.slice(0, 18)
-        )
         if (
           url.startsWith('https://sts.api.io.mi.com') ||
           url.startsWith('https://api2.mina.mi.com') ||
@@ -121,13 +111,11 @@ const readServiceTokenFromStore = async (): Promise<string> => {
         if (!fallback) fallback = st
       }
     } catch (e) {
-      log.warn(`[账号登录] [小米登录] 读取 cookie store 失败，域=${url}`, e)
+      log.warn(`XIAOAI cookie_read_failed url=${url} reason=${e instanceof Error ? e.message : String(e)} action=try_next`)
     }
   }
   if (fallback) {
-    log.warn(
-      '[账号登录] [小米登录] 未从 MiNA 域读到 serviceToken，仅拿到 account.xiaomi.com 的 passport token（可能 401）'
-    )
+    log.warn(`XIAOAI service_token_fallback reason=not_found action=use_passport_token`)
   }
   return fallback
 }
@@ -162,27 +150,17 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
       serviceToken = decodeURIComponent(serviceToken)
     } catch {}
   }
-  log.info(
-    '[账号登录] [小米登录] 开始登录：userId 是否存在=',
-    !!userId,
-    ' serviceToken 来源=',
-    settingToken ? 'setting(已验证)' : storeToken ? 'cookieStore' : '无',
-    ' 长度=',
-    serviceToken.length,
-    ' 前缀=',
-    serviceToken.slice(0, 18)
-  )
   if (!userId) {
     if (lastMissingServiceTokenCookie !== cookie) {
       lastMissingServiceTokenCookie = cookie
-      log.error('[账号登录] [小米登录] 登录中止：Cookie 缺少 userId')
+      log.error(`XIAOAI login_aborted stage=parse_cookie reason=invalid_param`)
     }
     throw new XiaomiNotLoggedInError('Cookie 缺少 userId，请重新登录小米账号')
   }
   if (!serviceToken) {
     if (lastMissingServiceTokenCookie !== cookie) {
       lastMissingServiceTokenCookie = cookie
-      log.error('[账号登录] [小米登录] 登录中止：未找到 serviceToken，需重新登录小米账号获取')
+      log.error(`XIAOAI login_aborted stage=read_service_token reason=not_found action=relogin_required`)
     }
     throw new XiaomiNotLoggedInError(
       '尚未获取 serviceToken，请重新登录小米账号（登录成功后会自动获取）'
@@ -191,7 +169,6 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
   lastMissingServiceTokenCookie = ''
   const deviceId = genDeviceId()
   token = { userId, serviceToken, deviceId }
-  log.info('[账号登录] [小米登录] 登录成功（使用已获取的 serviceToken），deviceId=', deviceId)
   return token
 }
 
@@ -235,21 +212,14 @@ const miRequestOnce = async (
   const text = await resp.text()
   if (!resp.ok) {
     log.error(
-      '[小爱控制] [小米云] HTTP 请求失败 method=',
-      data ? 'POST' : 'GET',
-      ' uri=',
-      uri,
-      ' status=',
-      resp.status,
-      ' 响应体(前300字符)=',
-      text.slice(0, 300)
+      `XIAOAI request_failed method=${data ? 'POST' : 'GET'} url=${url} status=${resp.status} stage=api_request reason=http_status_${resp.status >= 500 ? '5xx' : '4xx'} response="${text.slice(0, 300)}"`
     )
     if (resp.status === 401) {
       token = null
       try {
         await updateSetting({ 'common.xiaomi_service_token': '' })
       } catch {}
-      log.warn('[小爱控制] [小米云] 401 鉴权失败，准备自动刷新 CK')
+      log.warn(`XIAOAI token_rejected status=401 reason=cookie_expired action=refresh_cookie`)
     }
     throw new Error(`小米云返回 HTTP ${resp.status}`)
   }
@@ -259,20 +229,12 @@ const miRequestOnce = async (
     json = JSON.parse(text)
   } catch {
     log.error(
-      '[小爱控制] [小米云] 非 JSON 响应 uri=',
-      uri,
-      ' 响应体(前300字符)=',
-      text.slice(0, 300)
+      `XIAOAI response_parse_failed url=${url} stage=parse_json reason=parse_failed response="${text.slice(0, 300)}"`
     )
   }
   if (json.code !== 0) {
     log.warn(
-      '[小爱控制] [小米云] 业务请求失败 uri=',
-      uri,
-      ' code=',
-      json.code,
-      ' message=',
-      json.message
+      `XIAOAI business_code_error url=${url} code=${json.code} reason=unknown action=propagate`
     )
   }
   return json
@@ -291,7 +253,7 @@ const miRequest = async (
     const refreshed = await refreshXiaomiCookie()
     if (!refreshed) throw error
     token = null
-    log.info('[小爱控制] [小米云] CK 自动刷新成功，重建 token 后重试原请求 uri=', uri)
+    log.info(`XIAOAI request_retried url=${uri} reason=cookie_expired`)
     try {
       return await miRequestOnce(uri, data, baseUrl)
     } catch (retryError: unknown) {
@@ -419,28 +381,24 @@ export const playUrlOnCloud = async (
 }
 
 export const pauseCloud = (deviceId: string) => {
-  log.info('[小爱控制] [小米云] 暂停/停止 deviceId=', deviceId)
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'pause',
     media: 'app_ios',
   })
 }
 export const stopCloud = (deviceId: string) => {
-  log.info('[小爱控制] [小米云] 停止 deviceId=', deviceId)
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'stop',
     media: 'app_ios',
   })
 }
 export const playCloud = (deviceId: string) => {
-  log.info('[小爱控制] [小米云] 继续播放 deviceId=', deviceId)
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'play',
     media: 'app_ios',
   })
 }
 export const setVolumeCloud = (deviceId: string, volume: number) => {
-  log.info('[小爱控制] [小米云] 设置音量 deviceId=', deviceId, ' volume=', volume)
   return ubus(deviceId, 'player_set_volume', 'mediaplayer', { volume, media: 'app_ios' })
 }
 
@@ -504,7 +462,9 @@ export const fetchConversation = async (
     const resp = await fetch(url, { method: 'GET', headers: { 'User-Agent': UA } })
     const text = await resp.text()
     if (!resp.ok) {
-      log.warn('[小爱控制] [对话API] 请求失败 HTTP', resp.status, 'body=', text.slice(0, 300))
+      log.warn(
+        `XIAOAI request_failed url=${url} status=${resp.status} stage=fetch_conversation reason=http_status_${resp.status >= 500 ? '5xx' : '4xx'} action=${resp.status === 401 ? 'refresh_cookie' : 'skip'}`
+      )
       if (resp.status === 401) {
         token = null
         try {
@@ -513,7 +473,7 @@ export const fetchConversation = async (
         if (!hasRetried) {
           const refreshed = await refreshXiaomiCookie()
           if (refreshed) {
-            log.info('[小爱控制] [对话API] CK 自动刷新成功，重试对话请求')
+            log.info(`XIAOAI request_retried url=${url} reason=cookie_expired`)
             return fetchConversation(hardware, true)
           }
         }
@@ -550,7 +510,9 @@ export const fetchConversation = async (
     })
   } catch (err: unknown) {
     if (err instanceof Error && err.message === '小米云返回 HTTP 401') throw err
-    log.warn('[小爱控制] [对话API] 请求异常:', err instanceof Error ? err.message : String(err))
+    log.warn(
+      `XIAOAI request_failed url=${url} stage=fetch_conversation reason=${err instanceof Error ? err.message : String(err)} action=skip`
+    )
     return []
   }
 }
@@ -577,9 +539,11 @@ export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatu
   } catch (err) {
     getStatusCloudConsecutiveFails++
     if (getStatusCloudConsecutiveFails <= 2) {
-      log.error('[小爱控制] [小米云] 获取播放状态失败', err)
+      log.error(
+        `XIAOAI status_query_failed device=${deviceId} stage=cloud_command reason=${err instanceof Error ? err.message : String(err)}`
+      )
     } else if (getStatusCloudConsecutiveFails === 3) {
-      log.warn('[小爱控制] [小米云] 获取播放状态连续失败，后续错误将静默处理')
+      log.warn(`XIAOAI status_query_degraded reason=unknown action=silence_errors`)
     }
     return null
   }

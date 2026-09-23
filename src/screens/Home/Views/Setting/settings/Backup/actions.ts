@@ -144,7 +144,7 @@ export const handleImportListPart = async (
           toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
         })
         .catch((err) => {
-          log.error(err)
+          log.error(`SYNC import_list_failed stage=overwrite_list reason=${err?.message}`)
           toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
         })
       return
@@ -169,7 +169,7 @@ export const handleImportListPart = async (
       toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
     })
     .catch((err) => {
-      log.error(err)
+      log.error(`SYNC import_list_failed stage=create_list reason=${err?.message}`)
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })
 }
@@ -247,7 +247,9 @@ const importPlayList = async (path: string, selection: LX.ConfigFile.BackupSelec
   try {
     configData = await handleReadFile<ImportConfigData>(path)
   } catch (error: unknown) {
-    log.error(error instanceof Error ? error.stack : String(error))
+    log.error(
+      `SYNC import_list_failed stage=read_file reason=${error instanceof Error ? error.message : String(error)}`
+    )
     throw error
   }
 
@@ -334,7 +336,9 @@ export const handleImportList = (
       toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
     })
     .catch((error: unknown) => {
-      log.error(error)
+      log.error(
+        `SYNC import_list_failed reason=${error instanceof Error ? error.message : String(error)}`
+      )
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })
 }
@@ -376,7 +380,7 @@ export const handleExportList = (path: string, selection: LX.ConfigFile.BackupSe
       toast(global.i18n.t('setting_backup_part_export_list_tip_success'))
     })
     .catch((err: any) => {
-      log.error(err.message)
+      log.error(`SYNC export_list_failed reason=${err?.message}`)
       toast(
         global.i18n.t('setting_backup_part_export_list_tip_failed') + ': ' + (err.message as string)
       )

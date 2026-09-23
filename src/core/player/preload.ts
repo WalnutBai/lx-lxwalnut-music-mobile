@@ -67,7 +67,7 @@ const preloadNextMusic = async () => {
         )
       } catch (err: any) {
         preloadLog.error(
-          `Failed attempt ${tryCount + 1} for "${currentInfo.name}": ${err?.message || err}`
+          `preload_failed musicId=${currentInfo.id} source=${currentInfo.source} attempt=${tryCount + 1} maxAttempts=${maxTries} reason=${err?.message || 'unknown'}`
         )
 
         if (tryCount < maxTries - 1) {
@@ -86,10 +86,10 @@ const preloadNextMusic = async () => {
     }
 
     if (!success) {
-      preloadLog.warn(`All ${tryCount} attempts failed, no URL cached`)
+      preloadLog.warn(`preload_failed stage=attempts_exhausted attempt=${tryCount} maxAttempts=${maxTries} reason=unknown`)
     }
   } catch (err: any) {
-    preloadLog.error(`Unexpected error: ${err?.message || err}`)
+    preloadLog.error(`preload_failed stage=preload reason=${err?.message || 'unknown'}`)
   } finally {
     isPreloading = false
     preloadLog.info('========== Preload End ==========')

@@ -17,7 +17,6 @@ export const clearCookiesByDomain = async (url: string): Promise<number> => {
     const cookies = await CookieManager.get(url, true)
     const list = Object.values(cookies ?? {})
     if (!list.length) {
-      log.info('[Cookie] 域名下没有 cookie，无需清理', { url })
       return 0
     }
 
@@ -41,22 +40,20 @@ export const clearCookiesByDomain = async (url: string): Promise<number> => {
           )
           cleared += 1
         } catch (error) {
-          log.warn('[Cookie] 删除单条 cookie 失败', { url, name: cookie.name, error })
+          log.warn(`ACCOUNT cookie_clear_item_failed url=${url} name=${cookie.name} reason=unknown action=continue`, error)
         }
       })
     )
 
-    log.info('[Cookie] 已按域名清理', { url, total: list.length, cleared })
-
     // 自检：过期覆盖在个别 ROM 上可能不生效。留一条可核对的事实，便于真机排查。
     const left = Object.keys((await CookieManager.get(url, true)) ?? {})
     if (left.length) {
-      log.warn('[Cookie] 清理后该域名下仍残留 cookie', { url, remaining: left })
+      log.warn(`ACCOUNT cookie_clear_incomplete url=${url} reason=unknown action=retry_required`)
     }
 
     return cleared
   } catch (error) {
-    log.error('[Cookie] 按域名清理失败', { url, error })
+    log.error(`ACCOUNT cookie_clear_failed url=${url} stage=clear reason=unknown`, error)
     return 0
   }
 }

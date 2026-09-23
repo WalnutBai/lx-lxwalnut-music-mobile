@@ -154,7 +154,7 @@ export const pushMusicToXiaomiSpeaker = async (
           url,
           quality,
           qualitySizes,
-          (message) => log.info(`[推送验证] ${message}`),
+          () => {},
           { source }
         )
         if (!validation.valid) continue
@@ -167,7 +167,7 @@ export const pushMusicToXiaomiSpeaker = async (
         break
       } catch (error: unknown) {
         log.warn(
-          `[小爱推送] ${quality} 获取失败: ${error instanceof Error ? error.message : String(error)}`
+          `XIAOAI load_url_retry quality=${quality} reason=${error instanceof Error ? error.message : String(error)} action=try_next_quality`
         )
       }
     }
@@ -192,9 +192,6 @@ export const pushMusicToXiaomiSpeaker = async (
       interruptedByExternal: false,
     }
     notifyProgress()
-    log.info(
-      `[小爱推送] ✅ 推送到音箱: ${musicInfo.name} | 平台: ${source} | 音质: ${usedQuality} | URL: ${finalUrl}`
-    )
     await recordExternalPlay(musicInfo as LX.Music.MusicInfo, 'xiaoai', duration)
   } finally {
     settingState.setting['player.enableCacheValidation'] = originalCacheValidation
@@ -215,7 +212,9 @@ export const stopXiaomiSpeaker = async (): Promise<void> => {
     setSessionPosition(position, false)
     toast(global.i18n.t('xiaomusic_paused'))
   } catch (error: unknown) {
-    log.error('[小爱控制] 暂停失败', error)
+    log.error(
+      `XIAOAI pause_failed device=${cfg.did} stage=cloud_command reason=${error instanceof Error ? error.message : String(error)}`
+    )
     toast(
       global.i18n.t('xiaomusic_op_fail') + (error instanceof Error ? error.message : String(error))
     )
@@ -347,7 +346,7 @@ export const markXiaomiExternalInterruption = (): XiaomiPlaybackProgress | null 
   playbackSession.pausedByUser = false
   setSessionPosition(progress.position, false)
   log.info(
-    `[小爱打断] 冻结断点 position=${progress.position.toFixed(2)}s duration=${progress.duration.toFixed(2)}s track=${playbackSession.musicInfo.name} source=${playbackSession.musicInfo.source}`
+    `XIAOAI playback_interrupted position=${progress.position.toFixed(2)}s duration=${progress.duration.toFixed(2)}s name="${playbackSession.musicInfo.name}" source=${playbackSession.musicInfo.source} action=freeze`
   )
   return progress
 }
@@ -357,11 +356,10 @@ export const setXiaomiVolume = async (volume: number): Promise<void> => {
   const cfg = ensureConfig()
   if (!cfg) return
   const v = Math.max(0, Math.min(100, Math.round(volume)))
-  log.info('[小爱控制] 设置音量 deviceId=', cfg.did, ' volume=', v)
   try {
     await setVolumeCloud(cfg.did, v)
   } catch (err: any) {
-    log.error('[小爱控制] 设置音量失败', err)
+    log.error(`XIAOAI volume_set_failed device=${cfg.did} stage=cloud_command reason=${err?.message}`)
     toast(global.i18n.t('xiaomusic_volume_fail') + (err?.message || String(err)))
   }
 }

@@ -70,12 +70,9 @@ export const handleCollectAlbum = async ({
       await overwriteListMusics(existing.id, list)
       toast(global.i18n.t('list_update_success', { name: existing.name }))
     } catch (err: unknown) {
-      log.error('[专辑更新失败]', {
-        listId: existing.id,
-        source,
-        albumId,
-        error: err instanceof Error ? (err.stack ?? err.message) : String(err),
-      })
+      log.error(
+        `LIBRARY album_update_failed listId=${existing.id} source=${source} id=${albumId} stage=overwrite reason=${err instanceof Error ? err.message : String(err)}`
+      )
       toast(global.i18n.t('list_update_error', { name: existing.name }))
     }
     return
@@ -93,15 +90,10 @@ export const handleCollectAlbum = async ({
     })
     await addListMusics(newListId, list, 'bottom')
     toast(global.i18n.t('collect_success'))
-    log.info('[专辑收藏] 完成', { newListId, source, albumId, total: list.length })
   } catch (err: unknown) {
-    log.error('[专辑收藏失败]', {
-      newListId,
-      source,
-      albumId,
-      name,
-      error: err instanceof Error ? (err.stack ?? err.message) : String(err),
-    })
+    log.error(
+      `LIBRARY album_collect_failed listId=${newListId} source=${source} id=${albumId} name="${name}" reason=${err instanceof Error ? err.message : String(err)}`
+    )
     toast(global.i18n.t('collect_failed'))
   }
 }

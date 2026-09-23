@@ -85,7 +85,7 @@ function getUinFromCookie() {
     return uin
   }
 
-  txLog.warn('=== getUinFromCookie 未提取到uin ===', {})
+  txLog.warn(`uin_extract_failed reason=parse_failed action=use_default`)
   return '0'
 }
 
@@ -94,12 +94,14 @@ const artistApi = {
 
   async getDetail(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error('=== txApi.getDetail 参数为空 ===', { artistMid, retryNum })
+      txLog.error(`artist_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
       return Promise.reject(new Error('歌手ID为空'))
     }
 
     if (retryNum > 2) {
-      txLog.error('=== txApi.getDetail 重试次数超限 ===', { artistMid, retryNum })
+      txLog.error(
+        `artist_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
       return Promise.reject(new Error('获取歌手详情失败'))
     }
 
@@ -127,12 +129,9 @@ const artistApi = {
         body.code != this.successCode ||
         body.req.code != this.successCode
       ) {
-        txLog.warn('=== txApi.getDetail 获取失败，准备重试 ===', {
-          artistMid,
-          bodyCode: body?.code,
-          reqCode: body?.req?.code,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `artist_request_retry artistMid=${artistMid} bodyCode=${body?.code ?? 'none'} reqCode=${body?.req?.code ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+        )
         return this.getDetail(artistMid, ++retryNum)
       }
 
@@ -200,24 +199,23 @@ const artistApi = {
         },
       }
     } catch (error) {
-      txLog.error('=== txApi.getDetail 出错 ===', {
-        artistMid,
-        error: error.message,
-        stack: error.stack,
-        retryNum: retryNum + 1,
-      })
+      txLog.error(
+        `artist_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
       return this.getDetail(artistMid, ++retryNum)
     }
   },
 
   async getSongs(artistMid, order = 'hot', limit = 100, offset = 0, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error('=== txApi.getSongs 参数为空 ===', { artistMid, retryNum })
+      txLog.error(`artist_songs_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
       return Promise.reject(new Error('歌手ID为空'))
     }
 
     if (retryNum > 2) {
-      txLog.error('=== txApi.getSongs 重试次数超限 ===', { artistMid, retryNum })
+      txLog.error(
+        `artist_songs_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
       return Promise.reject(new Error('获取歌手歌曲失败'))
     }
 
@@ -248,12 +246,9 @@ const artistApi = {
         body.code != this.successCode ||
         body.req.code != this.successCode
       ) {
-        txLog.warn('=== txApi.getSongs 获取失败，准备重试 ===', {
-          artistMid,
-          bodyCode: body?.code,
-          reqCode: body?.req?.code,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `artist_songs_request_retry artistMid=${artistMid} bodyCode=${body?.code ?? 'none'} reqCode=${body?.req?.code ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+        )
         return this.getSongs(artistMid, order, limit, offset, ++retryNum)
       }
 
@@ -267,24 +262,23 @@ const artistApi = {
         hasMore: offset + limit < total,
       }
     } catch (error) {
-      txLog.error('=== txApi.getSongs 出错 ===', {
-        artistMid,
-        error: error.message,
-        stack: error.stack,
-        retryNum: retryNum + 1,
-      })
+      txLog.error(
+        `artist_songs_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
       return this.getSongs(artistMid, order, limit, offset, ++retryNum)
     }
   },
 
   async getAlbums(artistMid, limit = 100, offset = 0, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error('=== txApi.getAlbums 参数为空 ===', { artistMid, retryNum })
+      txLog.error(`artist_albums_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
       return Promise.reject(new Error('歌手ID为空'))
     }
 
     if (retryNum > 2) {
-      txLog.error('=== txApi.getAlbums 重试次数超限 ===', { artistMid, retryNum })
+      txLog.error(
+        `artist_albums_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
       return Promise.reject(new Error('获取歌手专辑失败'))
     }
 
@@ -314,12 +308,9 @@ const artistApi = {
         body.code != this.successCode ||
         body.req.code != this.successCode
       ) {
-        txLog.warn('=== txApi.getAlbums 获取失败，准备重试 ===', {
-          artistMid,
-          bodyCode: body?.code,
-          reqCode: body?.req?.code,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `artist_albums_request_retry artistMid=${artistMid} bodyCode=${body?.code ?? 'none'} reqCode=${body?.req?.code ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+        )
         return this.getAlbums(artistMid, limit, offset, ++retryNum)
       }
 
@@ -348,24 +339,23 @@ const artistApi = {
         hasMore: offset + limit < total,
       }
     } catch (error) {
-      txLog.error('=== txApi.getAlbums 出错 ===', {
-        artistMid,
-        error: error.message,
-        stack: error.stack,
-        retryNum: retryNum + 1,
-      })
+      txLog.error(
+        `artist_albums_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
       return this.getAlbums(artistMid, limit, offset, ++retryNum)
     }
   },
 
   async getSimilar(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error('=== txApi.getSimilar 参数为空 ===', { artistMid, retryNum })
+      txLog.error(`artist_similar_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
       return Promise.reject(new Error('歌手ID为空'))
     }
 
     if (retryNum > 2) {
-      txLog.warn('=== txApi.getSimilar 重试次数超限 ===', { artistMid, retryNum })
+      txLog.error(
+        `artist_similar_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
       return Promise.reject(new Error('获取相似歌手失败'))
     }
 
@@ -401,12 +391,9 @@ const artistApi = {
         body.code != this.successCode ||
         body.req.code != this.successCode
       ) {
-        txLog.warn('=== txApi.getSimilar 获取失败，准备重试 ===', {
-          artistMid,
-          bodyCode: body?.code,
-          reqCode: body?.req?.code,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `artist_similar_request_retry artistMid=${artistMid} bodyCode=${body?.code ?? 'none'} reqCode=${body?.req?.code ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+        )
         return this.getSimilar(artistMid, ++retryNum)
       }
 
@@ -424,12 +411,9 @@ const artistApi = {
 
       return similarArtists
     } catch (error) {
-      txLog.error('=== txApi.getSimilar 出错 ===', {
-        artistMid,
-        error: error.message,
-        stack: error.stack,
-        retryNum: retryNum + 1,
-      })
+      txLog.error(
+        `artist_similar_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
       return this.getSimilar(artistMid, ++retryNum)
     }
   },
@@ -564,7 +548,9 @@ const artistApi = {
 
   getSingerDesc(artistMid, retryNum = 0) {
     if (retryNum > 2) {
-      txLog.warn('=== getSingerDesc 重试次数超限 ===', { artistMid, retryNum })
+      txLog.warn(
+        `artist_desc_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown action=skip`
+      )
       return Promise.resolve('')
     }
 
@@ -593,12 +579,9 @@ const artistApi = {
         const reqCode = body?.req?.code
 
         if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-          txLog.warn('=== getSingerDesc 获取失败 ===', {
-            artistMid,
-            bodyCode,
-            reqCode,
-            retryNum: retryNum + 1,
-          })
+          txLog.warn(
+            `artist_desc_request_retry artistMid=${artistMid} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+          )
           return this.getSingerDesc(artistMid, ++retryNum)
         }
         const singerList = body.req.data?.singerlist || body.req.data?.singer_list || []
@@ -617,19 +600,18 @@ const artistApi = {
         return desc
       })
       .catch((err) => {
-        txLog.error('=== getSingerDesc 出错 ===', {
-          artistMid,
-          error: err.message,
-          stack: err.stack,
-          retryNum: retryNum + 1,
-        })
+        txLog.error(
+          `artist_desc_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+        )
         return this.getSingerDesc(artistMid, ++retryNum)
       })
   },
 
   getAlbumSongCount(albumMid, retryNum = 0) {
     if (retryNum > 2) {
-      txLog.warn('=== getAlbumSongCount 重试次数超限 ===', { albumMid, retryNum })
+      txLog.warn(
+        `artist_album_songcount_request_failed albumMid=${albumMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown action=skip`
+      )
       return Promise.resolve(0)
     }
 
@@ -651,18 +633,14 @@ const artistApi = {
         const reqCode = body?.req?.code
 
         if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-          txLog.warn('=== getAlbumSongCount 获取失败 ===', {
-            albumMid,
-            bodyCode,
-            reqCode,
-            retryNum: retryNum + 1,
-          })
+          txLog.warn(
+            `artist_album_songcount_request_retry albumMid=${albumMid} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+          )
 
           if (reqCode === 104400 || reqCode === 500003) {
-            txLog.warn('=== getAlbumSongCount 需要登录或参数错误，跳过重试 ===', {
-              albumMid,
-              reqCode,
-            })
+            txLog.warn(
+              `artist_album_songcount_request_skipped albumMid=${albumMid} code=${reqCode} reason=${reqCode === 104400 ? 'auth_failed' : 'invalid_param'} action=skip_retry`
+            )
             return 0
           }
 
@@ -673,12 +651,9 @@ const artistApi = {
         return totalNum
       })
       .catch((err) => {
-        txLog.error('=== getAlbumSongCount 出错 ===', {
-          albumMid,
-          error: err.message,
-          stack: err.stack,
-          retryNum: retryNum + 1,
-        })
+        txLog.error(
+          `artist_album_songcount_request_failed albumMid=${albumMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+        )
         return this.getAlbumSongCount(albumMid, ++retryNum)
       })
   },
@@ -687,12 +662,14 @@ const artistApi = {
   // num 传 1 只为取 totalNum，不解析列表本身。拿不到统一降级为 0。
   getSongCount(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.warn('=== getSongCount 参数为空 ===', { artistMid, retryNum })
+      txLog.warn(`artist_song_count_request_failed artistMid=${artistMid} stage=validate reason=invalid_param action=skip`)
       return Promise.resolve(0)
     }
 
     if (retryNum > 2) {
-      txLog.warn('=== getSongCount 重试次数超限 ===', { artistMid, retryNum })
+      txLog.warn(
+        `artist_song_count_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown action=skip`
+      )
       return Promise.resolve(0)
     }
 
@@ -715,24 +692,18 @@ const artistApi = {
         const reqCode = body?.req?.code
 
         if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-          txLog.warn('=== getSongCount 获取失败 ===', {
-            artistMid,
-            bodyCode,
-            reqCode,
-            retryNum: retryNum + 1,
-          })
+          txLog.warn(
+            `artist_song_count_request_retry artistMid=${artistMid} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+          )
           return this.getSongCount(artistMid, ++retryNum)
         }
         const total = body.req.data?.totalNum || body.req.data?.total_num || 0
         return total
       })
       .catch((err) => {
-        txLog.error('=== getSongCount 出错 ===', {
-          artistMid,
-          error: err.message,
-          stack: err.stack,
-          retryNum: retryNum + 1,
-        })
+        txLog.error(
+          `artist_song_count_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+        )
         return this.getSongCount(artistMid, ++retryNum)
       })
   },
@@ -741,12 +712,14 @@ const artistApi = {
   // num 传 1 只为取 total，不解析列表本身。拿不到统一降级为 0。
   getAlbumCount(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.warn('=== getAlbumCount 参数为空 ===', { artistMid, retryNum })
+      txLog.warn(`artist_album_count_request_failed artistMid=${artistMid} stage=validate reason=invalid_param action=skip`)
       return Promise.resolve(0)
     }
 
     if (retryNum > 2) {
-      txLog.warn('=== getAlbumCount 重试次数超限 ===', { artistMid, retryNum })
+      txLog.warn(
+        `artist_album_count_request_failed artistMid=${artistMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown action=skip`
+      )
       return Promise.resolve(0)
     }
 
@@ -768,12 +741,9 @@ const artistApi = {
         const reqCode = body?.req?.code
 
         if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-          txLog.warn('=== getAlbumCount 获取失败 ===', {
-            artistMid,
-            bodyCode,
-            reqCode,
-            retryNum: retryNum + 1,
-          })
+          txLog.warn(
+            `artist_album_count_request_retry artistMid=${artistMid} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+          )
           return this.getAlbumCount(artistMid, ++retryNum)
         }
         const total =
@@ -781,12 +751,9 @@ const artistApi = {
         return total
       })
       .catch((err) => {
-        txLog.error('=== getAlbumCount 出错 ===', {
-          artistMid,
-          error: err.message,
-          stack: err.stack,
-          retryNum: retryNum + 1,
-        })
+        txLog.error(
+          `artist_album_count_request_failed artistMid=${artistMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+        )
         return this.getAlbumCount(artistMid, ++retryNum)
       })
   },

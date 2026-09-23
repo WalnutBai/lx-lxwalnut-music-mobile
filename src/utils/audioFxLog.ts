@@ -16,7 +16,7 @@ import playerState from '@/store/player/state'
  *  - error: 致命失败（实例创建失败、绑定失败、无有效播放流仍被调用等）
  */
 
-const PREFIX = '[AudioFx-UI]'
+const PREFIX = 'AUDIOFX'
 
 /** 当前播放曲目 id，供日志唯一标识使用 */
 const getMusicId = (): string => {
@@ -28,7 +28,7 @@ const getMusicId = (): string => {
   }
 }
 
-const wrap = (...msgs: any[]): any[] => [PREFIX, `[music=${getMusicId()}]`, ...msgs]
+const wrap = (...msgs: any[]): any[] => [PREFIX, `music=${getMusicId()}`, ...msgs]
 
 /** 致命错误：实例创建失败、会话不匹配、绑定失效 */
 export const logError = (...msgs: any[]): void => {

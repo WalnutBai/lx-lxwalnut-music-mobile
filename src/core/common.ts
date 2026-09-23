@@ -85,9 +85,9 @@ let isDestroying = false
 export const exitApp = (reason: string) => {
   const exitReason = reason || 'Unknown'
   console.log('[AppExit] 用户/应用主动退出', { reason: exitReason })
-  log.error('[AppExit] 主动退出', { reason: exitReason })
+  log.info(`APP app_exit reason=${exitReason}`)
   if (isDestroying) {
-    log.warn('[AppExit] 重复退出请求已忽略', { reason: exitReason })
+    log.warn(`APP exit_request_ignored reason=conflict action=skip`)
     return
   }
   isDestroying = true
@@ -97,7 +97,6 @@ export const exitApp = (reason: string) => {
     hideDesktopLyricView(),
     updateWidget('', '', '', false).catch(() => {}),
   ]).finally(() => {
-    log.error('[AppExit] 清理完成，调用原生退出', { reason: exitReason })
     isDestroying = false
     utilExitApp(exitReason)
   })

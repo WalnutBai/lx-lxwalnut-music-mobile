@@ -59,7 +59,6 @@ function emitLog(
     message,
     details,
   }
-  log.info('[服务日志]', type, message, details ? JSON.stringify(details) : '')
   for (const cb of logListeners) cb(entry)
 }
 
@@ -98,11 +97,10 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('search', `搜索 [${sourceName}] ${query}`, { platform: source, query })
-  log.info(`[小爱服务] [SEARCH] 搜索 (${sourceName}): ${query}`)
 
   if (!musicSdk[source]) {
     emitLog('error', `音源 ${sourceName} 不可用，回退网易云`, { platform: source, query })
-    log.info(`[小爱服务] [FAIL] 音源 ${sourceName} 不可用，回退网易云`)
+    log.info(`XIAOAI source_fallback from=${source} to=wy reason=unavailable`)
     return searchAndPush(query, defaultSource())
   }
 
@@ -110,7 +108,7 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
   const list: any[] = result?.list ?? []
   if (list.length === 0) {
     emitLog('search', `${sourceName} 未搜到: ${query}`, { platform: source, query })
-    log.info(`[小爱服务] [FAIL] ${sourceName} 未搜到: ${query}`)
+    log.error(`XIAOAI search_no_match keyword="${query}" source=${source} reason=empty_result`)
     return
   }
 
@@ -123,16 +121,11 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
     query,
     resultCount: String(list.length),
   })
-  log.info(`[小爱服务] [LIST] ${sourceName} 结果 (共${list.length}条):`)
-  for (let i = 0; i < Math.min(list.length, 5); i++) {
-    log.info(`  #${i + 1}: ${list[i].name} - ${list[i].singer} | 平台: ${list[i].source || '?'}`)
-  }
-
   for (let i = 0; i < Math.min(list.length, 3); i++) {
     const item = list[i]
     const musicInfo = toNewMusicInfo(item) as LX.Music.MusicInfoOnline
     if (!musicInfo) {
-      log.info(`[小爱服务] [SKIP] 跳过 #${i + 1}: ${item.name}（转换失败）`)
+      log.warn(`XIAOAI song_convert_failed index=${i + 1} name="${item.name}" reason=parse_failed action=skip`)
       continue
     }
     try {
@@ -145,19 +138,18 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
         url: lastUrl,
         platform: source,
       })
-      log.info(`[小爱服务] [OK] 推送成功: ${item.name}，已同步卡片状态`)
       return
     } catch {
       emitLog('error', `候选 #${i + 1} ${item.name} 获取URL失败`, {
         songName: item.name,
         platform: source,
       })
-      log.info(`[小爱服务] [SKIP] 跳过 #${i + 1}: ${item.name}（获取URL失败）`)
+      log.warn(`XIAOAI push_failed index=${i + 1} name="${item.name}" reason=unknown action=skip`)
     }
   }
 
   emitLog('error', `${sourceName} 所有候选均无法获取有效音频`, { platform: source, query })
-  log.info(`[小爱服务] [FAIL] ${sourceName} 所有候选均无法获取有效音频`)
+  log.error(`XIAOAI push_failed keyword="${query}" source=${source} stage=push reason=empty_result`)
 }
 
 /**
@@ -170,11 +162,10 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('search', `搜索歌曲 [${sourceName}] ${query}`, { platform: source, query })
-  log.info(`[小爱服务] [SEARCH] 搜索歌曲 (${sourceName}): ${query}`)
 
   if (!musicSdk[source]) {
     emitLog('error', `音源 ${sourceName} 不可用，回退网易云`, { platform: source, query })
-    log.info(`[小爱服务] [FAIL] 音源 ${sourceName} 不可用，回退网易云`)
+    log.info(`XIAOAI source_fallback from=${source} to=wy reason=unavailable`)
     return handleSearchSong(query, defaultSource())
   }
 
@@ -182,7 +173,7 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
   const list: any[] = result?.list ?? []
   if (list.length === 0) {
     emitLog('search', `${sourceName} 未搜到: ${query}`, { platform: source, query })
-    log.info(`[小爱服务] [FAIL] ${sourceName} 未搜到: ${query}`)
+    log.error(`XIAOAI search_no_match keyword="${query}" source=${source} reason=empty_result`)
     return
   }
 
@@ -191,7 +182,7 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
     .filter(Boolean) as LX.Music.MusicInfoOnline[]
   if (songs.length === 0) {
     emitLog('error', `${sourceName} 搜索结果转换失败`, { platform: source, query })
-    log.info(`[小爱服务] [FAIL] ${sourceName} 搜索结果转换失败`)
+    log.error(`XIAOAI song_convert_failed keyword="${query}" source=${source} reason=parse_failed`)
     return
   }
 
@@ -202,10 +193,9 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
     const cur = playlistService.getCurrent()
     if (cur) {
       toast(`正在播放: ${cur.song.name}`)
-      log.info(`[小爱服务] [OK] 已推送第 1/${cur.total} 首: ${cur.song.name} - ${cur.song.singer}`)
     }
   } catch (err: any) {
-    log.warn(`[小爱服务] [FAIL] 第 1 首推送失败: ${err?.message}（队列已就绪，可说「第X首」换曲）`)
+    log.warn(`XIAOAI push_failed keyword="${query}" source=${source} reason=${err?.message} action=queue_ready`)
   }
 
   const songLines = songs
@@ -217,40 +207,31 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
     query,
     resultCount: String(songs.length),
   })
-  log.info(`[小爱服务] [LIST] ${sourceName} 搜索结果队列 (共${songs.length}条):`)
-  for (let i = 0; i < songs.length; i++) {
-    log.info(`  #${i + 1}: ${songs[i].name} - ${songs[i].singer}`)
-  }
 }
 
 async function handlePlaylistSearch(query: string, platform?: string): Promise<void> {
   const source = platform || defaultSource()
   if (!musicSdk[source]) {
-    log.info(`[小爱服务] [FAIL] 音源 ${SOURCE_NAMES[source] || source} 不可用`)
+    log.error(`XIAOAI playlist_search_failed source=${source} stage=source_check reason=unsupported`)
     return
   }
-
-  log.info(`[小爱服务] [SEARCH] 搜索在线歌单: ${query} (${SOURCE_NAMES[source] || source})`)
 
   const result = await musicSdk[source].songList.search(query, 1, 10)
   const playlists = result?.list ?? []
   if (!playlists.length) {
-    log.info(`[小爱服务] [FAIL] 未找到匹配的歌单: ${query}`)
+    log.error(`XIAOAI playlist_search_failed keyword="${query}" source=${source} reason=not_found`)
     return
   }
 
   const target = playlists[0]
-  log.info(`[小爱服务] 歌单: ${target.name} (ID: ${target.id})`)
 
   const detail = await musicSdk[source].songList.getListDetail(target.id, 1)
   const songs: LX.Music.MusicInfoOnline[] = detail?.list ?? []
   if (!songs.length) {
-    log.info(`[小爱服务] [FAIL] 歌单 "${target.name}" 为空`)
+    log.error(`XIAOAI playlist_play_failed stage=detail listId=${target.id} name="${target.name}" reason=empty_result`)
     return
   }
-  log.info(`[小爱服务] [LIST] 歌单共 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, target.name)
-  log.info(`[小爱服务] [OK] 已推送在线歌单 "${target.name}" (${songs.length} 首)`)
 }
 
 /**
@@ -261,11 +242,10 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('search', `搜索[${sourceName}]账号歌单: ${query}`, { platform: source, query })
-  log.info(`[小爱服务] [SEARCH] 搜索${sourceName}账号歌单: ${query}`)
 
   if (!musicSdk[source] || !musicSdk[source].user) {
     emitLog('error', `${sourceName} 用户歌单功能不可用或未登录`)
-    log.info(`[小爱服务] [FAIL] ${sourceName} 用户歌单功能不可用`)
+    log.error(`XIAOAI playlist_search_failed source=${source} stage=user_playlists reason=unsupported`)
     return
   }
 
@@ -292,7 +272,7 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}歌单失败: ${err?.message}`)
-    log.info(`[小爱服务] [FAIL] 获取${sourceName}歌单失败: ${err?.message}`)
+    log.error(`XIAOAI playlist_fetch_failed source=${source} stage=user_playlists reason=${err?.message}`)
     return
   }
 
@@ -301,15 +281,12 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
   )
   if (!candidates.length) {
     emitLog('error', `未找到匹配的${sourceName}歌单: ${query}`)
-    log.info(`[小爱服务] [FAIL] 未找到匹配的${sourceName}歌单: ${query}`)
+    log.error(`XIAOAI playlist_match_failed keyword="${query}" source=${source} reason=not_found`)
     return
   }
 
   const exactMatch = candidates.find((p) => p.name === query)
   const match = exactMatch ?? candidates.sort((a, b) => b.name.length - a.name.length)[0]
-  log.info(
-    `[小爱服务] [LIST] 匹配歌单: ${match.name} (ID: ${match.id || match.dissid}) (歌曲数: ${match.songCount || 0})`
-  )
   const detailId = match.id || match.dissid || match.listid
   if (!detailId) {
     emitLog('error', `歌单${match.name}缺少ID`)
@@ -320,20 +297,17 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
   const songs: LX.Music.MusicInfoOnline[] = detail?.list ?? []
   if (!songs.length) {
     emitLog('error', `歌单"${match.name}"为空`)
-    log.info(`[小爱服务] [FAIL] 歌单"${match.name}"为空`)
+    log.error(`XIAOAI playlist_play_failed stage=detail listId=${detailId} name="${match.name}" reason=empty_result`)
     return
   }
-  log.info(`[小爱服务] [LIST] 歌单共 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, match.name)
   emitLog('push', `推送歌单: ${match.name} (${songs.length} 首)`)
-  log.info(`[小爱服务] [OK] 已推送${sourceName}歌单 "${match.name}" (${songs.length} 首)`)
 }
 
 async function handleDailyRecommend(platform: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('info', `正在获取${sourceName}每日推荐...`)
-  log.info(`[小爱服务] [MUSIC] 获取${sourceName}每日推荐`)
 
   let songs: LX.Music.MusicInfoOnline[] = []
   try {
@@ -358,25 +332,22 @@ async function handleDailyRecommend(platform: string): Promise<void> {
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}每日推荐失败: ${err?.message}`)
-    log.info(`[小爱服务] [FAIL] 获取${sourceName}每日推荐失败: ${err?.message}`)
+    log.error(`XIAOAI daily_recommend_failed source=${source} reason=${err?.message}`)
     return
   }
 
   if (!songs.length) {
     emitLog('error', `${sourceName}每日推荐为空`)
-    log.info(`[小爱服务] [FAIL] ${sourceName}每日推荐为空`)
+    log.error(`XIAOAI daily_recommend_failed source=${source} reason=empty_result`)
     return
   }
-  log.info(`[小爱服务] [LIST] ${sourceName}每日推荐 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, `${sourceName}每日推荐`)
-  log.info(`[小爱服务] [OK] 已推送${sourceName}每日推荐 (${songs.length} 首)`)
 }
 
 async function handleGuessRecommend(platform: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
   emitLog('info', `正在获取${sourceName}猜你喜欢...`)
-  log.info(`[小爱服务] [MUSIC] 获取${sourceName}猜你喜欢`)
 
   let songs: LX.Music.MusicInfoOnline[] = []
   try {
@@ -391,7 +362,7 @@ async function handleGuessRecommend(platform: string): Promise<void> {
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}猜你喜欢失败: ${err?.message}`)
-    log.info(`[小爱服务] [FAIL] 获取${sourceName}猜你喜欢失败: ${err?.message}`)
+    log.error(`XIAOAI guess_recommend_failed source=${source} reason=${err?.message}`)
     return
   }
 
@@ -399,9 +370,7 @@ async function handleGuessRecommend(platform: string): Promise<void> {
     emitLog('error', `${sourceName}猜你喜欢为空`)
     return
   }
-  log.info(`[小爱服务] [LIST] ${sourceName}猜你喜欢 ${songs.length} 首`)
   await playlistService.pushPlaylist(songs, `${sourceName}猜你喜欢`)
-  log.info(`[小爱服务] [OK] 已推送${sourceName}猜你喜欢 (${songs.length} 首)`)
 }
 
 async function handleLocalListPlay(listName: string): Promise<void> {
@@ -413,28 +382,24 @@ async function handleLocalListPlay(listName: string): Promise<void> {
 
   const match = allLists.find((l) => l.name.includes(listName) || listName.includes(l.name))
   if (!match) {
-    log.info(`[小爱服务] [FAIL] 未找到本地列表: ${listName}`)
+    log.error(`XIAOAI local_list_match_failed name="${listName}" reason=not_found`)
     toast(`未找到本地列表: ${listName}`)
     return
   }
 
-  log.info(`[小爱服务] [LIST] 找到列表: ${match.name} (ID: ${match.id})`)
   const songs = await getListMusics(match.id)
   if (!songs.length) {
-    log.info(`[小爱服务] [FAIL] 列表 "${match.name}" 为空`)
+    log.error(`XIAOAI local_list_play_failed listId=${match.id} name="${match.name}" stage=load reason=empty_result`)
     toast(`列表 "${match.name}" 为空`)
     return
   }
   await playlistService.pushPlaylist(songs as LX.Music.MusicInfo[], match.name)
-  log.info(`[小爱服务] [OK] 已推送本地列表 "${match.name}" (${songs.length} 首)`)
 }
 
 async function handleCommand(cmd: VoiceCommand): Promise<void> {
-  const src = cmd.platform ? ` [${SOURCE_NAMES[cmd.platform] || cmd.platform}]` : ''
   const details: Record<string, string> = {}
   if (cmd.query) details.query = cmd.query
   if (cmd.platform) details.platform = cmd.platform
-  log.info('[小爱服务] 处理指令:', cmd.type, 'query:', cmd.query, src)
 
   switch (cmd.type) {
     case 'play':
@@ -501,7 +466,7 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
             toast(`正在播放第 ${cur.index + 1}/${cur.total} 首: ${cur.song.name}`)
           }
         } catch (err: any) {
-          log.warn('[小爱服务] 播放索引失败:', err?.message)
+          log.warn(`XIAOAI play_index_failed index=${cmd.index} reason=${err?.message} action=skip`)
           toast(err?.message || '播放失败')
         }
       }
@@ -514,7 +479,7 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
         const cur = playlistService.getCurrent()
         if (cur) toast(`下一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
       } catch (err: any) {
-        log.warn('[小爱服务] 下一首失败:', err?.message)
+        log.warn(`XIAOAI play_next_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是最后一首')
       }
       break
@@ -526,7 +491,7 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
         const cur = playlistService.getCurrent()
         if (cur) toast(`上一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
       } catch (err: any) {
-        log.warn('[小爱服务] 上一首失败:', err?.message)
+        log.warn(`XIAOAI play_prev_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是第一首')
       }
       break
@@ -535,24 +500,22 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       emitLog('cmd', '暂停播放', details)
       await stopXiaomiSpeaker()
       playlistService.pauseAdvanceTimer()
-      log.info('[小爱服务] [PAUSE] 暂停时已完全清除自动连播定时器')
       break
 
     case 'resume':
       emitLog('cmd', '继续播放', details)
       await resumeXiaomiSpeaker()
       playlistService.resumeAdvanceTimer()
-      log.info('[小爱服务] [RESUME] 恢复后已按当前歌曲全长重新排程自动连播')
       break
 
     case 'set_volume':
       emitLog('info', `音量控制: ${cmd.volume}`, { volume: String(cmd.volume ?? '') })
-      log.info('[小爱服务] 音量控制指令暂由音箱原生处理:', cmd.type, cmd.volume)
+      log.info(`XIAOAI command_delegated text=set_volume action=native_device`)
       break
 
     case 'unknown':
       emitLog('unknown_cmd', `未识别: ${cmd.raw}`, { raw: cmd.raw })
-      log.info('[小爱服务] 未识别的指令:', cmd.raw)
+      log.warn(`XIAOAI command_ignored text="${cmd.raw}" reason=invalid_param`)
       break
   }
 }
@@ -617,7 +580,6 @@ async function pollOnce(): Promise<void> {
             position: interrupted.position.toFixed(2),
             duration: interrupted.duration.toFixed(2),
           })
-          log.info('[小爱服务] [INTERRUPT] 外部命令已冻结断点与自动连播计时器')
         }
         emitLog('info', `[非命令] ${rec.query}`)
       }
@@ -712,10 +674,10 @@ export async function setKeepAlive(enabled: boolean): Promise<void> {
     try {
       startXiaoAiService()
     } catch (e: any) {
-      log.warn('[小爱服务] 前台保活启动失败:', e?.message)
+      log.warn(`XIAOAI keepalive_start_failed reason=${e?.message} action=continue`)
     }
   } else {
-    log.warn('[小爱服务] 通知权限未授予，未启动前台保活（进程可能被后台杀掉）')
+    log.warn(`XIAOAI keepalive_skipped reason=auth_failed action=continue`)
   }
 }
 
@@ -733,7 +695,6 @@ export function stopPolling(): void {
       /* 原生未实现时忽略 */
     }
   }
-  log.info('[小爱服务] [STOP] 已停止')
 }
 
 export function isServiceRunning(): boolean {

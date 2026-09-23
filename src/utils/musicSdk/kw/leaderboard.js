@@ -267,7 +267,9 @@ export default {
       rn: this.limit,
     }
     const requestUrl = `https://wbd.kuwo.cn/api/bd/bang/bang_info?${wbdCrypto.buildParam(requestBody)}`
-    const request = httpFetch(requestUrl, { cache: 'default' }).promise
+    // 响应是 AES-128-ECB 密文（wbdCrypto.decodeData 解密），httpFetch 的通用业务码检查
+    // 只认明文 JSON，会把密文误报为「业务失败」并把整份密文打进日志 —— 跳过，由 SDK 自行判断
+    const request = httpFetch(requestUrl, { cache: 'default', skipBusinessCheck: true }).promise
 
     return request.then(({ statusCode, body }) => {
       const rawData = wbdCrypto.decodeData(body)

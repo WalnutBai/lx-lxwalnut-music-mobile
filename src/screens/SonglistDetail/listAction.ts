@@ -80,12 +80,9 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
       await syncSourceList(targetList)
       toast(global.i18n.t('list_update_success', { name: targetList.name }))
     } catch (err: unknown) {
-      log.error('[歌单更新失败]', {
-        listId: targetList.id,
-        source: targetList.source,
-        sourceListId: targetList.sourceListId,
-        error: err instanceof Error ? (err.stack ?? err.message) : String(err),
-      })
+      log.error(
+        `LIBRARY list_update_failed listId=${targetList.id} source=${targetList.source} stage=sync reason=${err instanceof Error ? err.message : String(err)}`
+      )
       toast(global.i18n.t('list_update_error', { name: targetList.name }))
     }
     return
@@ -131,25 +128,14 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
     })
     if (buffer.length) await addListMusics(newListId, buffer, 'bottom')
 
-    log.info('[歌单收藏] 分批拉取完成', {
-      newListId,
-      pages: stat.pages,
-      total: stat.total,
-      costMs: stat.costMs,
-    })
     if (!stat.total) {
       // 拉了个空歌单：列表已经建出来了，明确告诉用户，别让人以为成功了
       toast(global.i18n.t('collect_failed'))
     }
   } catch (err: unknown) {
-    log.error('[歌单收藏失败]', {
-      id,
-      source,
-      name,
-      newListId,
-      created,
-      error: err instanceof Error ? (err.stack ?? err.message) : String(err),
-    })
+    log.error(
+      `LIBRARY list_collect_failed id=${id} source=${source} listId=${newListId} created=${created} name="${name}" reason=${err instanceof Error ? err.message : String(err)}`
+    )
     toast(global.i18n.t('collect_failed'))
   }
 }

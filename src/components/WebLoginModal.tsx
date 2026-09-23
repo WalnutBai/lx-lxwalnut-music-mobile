@@ -69,7 +69,6 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   useImperativeHandle(ref, () => ({
     show() {
-      log.info('[登录][网易][网页]打开登录页面')
       loggedInRef.current = false
       isCheckingRef.current = false
       isExtractingRef.current = false
@@ -83,20 +82,11 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const validateCookie = useCallback(
     async (cookie: unknown, source: string) => {
-      log.info('[登录][网易][网页]收到 Cookie 候选', {
-        source,
-        cookieLength: typeof cookie === 'string' ? cookie.length : 0,
-        hasMusicU: typeof cookie === 'string' && cookie.includes('MUSIC_U='),
-        hasMusicA: typeof cookie === 'string' && cookie.includes('MUSIC_A='),
-      })
       if (loggedInRef.current || isCheckingRef.current) {
-        log.info('[登录][网易][网页]跳过 Cookie 校验', {
-          reason: loggedInRef.current ? '已登录' : '正在校验',
-        })
         return
       }
       if (!hasSessionCookie(cookie)) {
-        log.warn('[登录][网易][网页]Cookie 候选不含有效会话字段', { source })
+        log.warn(`ACCOUNT cookie_rejected platform=wy stage=validate reason=invalid_param action=keep_old_cookie cookieSource=${source}`)
         return
       }
       // ⚠️ 防止「打开一次登录页就把已保存的好 CK 覆盖掉」。
@@ -108,22 +98,17 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
       const candidateMusicU = getCookieField(candidate, 'MUSIC_U')
       const savedMusicU = getCookieField(savedCookie, 'MUSIC_U')
       if (candidateMusicU && savedMusicU && candidateMusicU === savedMusicU) {
-        log.info('[登录][网易][网页]读到的会话与已保存的相同，跳过覆盖', {
-          source,
-          musicULength: candidateMusicU.length,
-        })
         return
       }
       isCheckingRef.current = true
       try {
         const uid = await wyApi.getUid(cookie)
-        log.info('[登录][网易][网页]Cookie 校验成功', { source, uid: String(uid) })
         loggedInRef.current = true
         global.app_event.emit('wy-cookie-set', candidate)
         toast('登录成功，已自动获取Cookie！')
         handleClose()
       } catch (error) {
-        log.error('[登录][网易][网页]Cookie 校验失败', { source, error })
+        log.error(`ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown cookieSource=${source}`, error)
         toast(`网易登录验证失败：${error instanceof Error ? error.message : String(error)}`, 'long')
       } finally {
         isCheckingRef.current = false
@@ -134,9 +119,6 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      log.info('[登录][网易][网页]收到 WebView 消息', {
-        dataLength: event.nativeEvent.data?.length || 0,
-      })
       void validateCookie(event.nativeEvent.data, 'webview-message')
     },
     [validateCookie]
@@ -144,11 +126,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const extractCookies = useCallback(
     async (url: string, source: string) => {
-      log.info('[登录][网易][网页]开始读取 WebView Cookie', { source, url })
       if (loggedInRef.current || isExtractingRef.current) {
-        log.info('[登录][网易][网页]跳过 Cookie 读取', {
-          reason: loggedInRef.current ? '已登录' : '正在读取',
-        })
         return
       }
       isExtractingRef.current = true
@@ -157,14 +135,9 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         const cookieString = Object.values(cookies)
           .map((cookie) => `${cookie.name}=${cookie.value}`)
           .join('; ')
-        log.info('[登录][网易][网页]WebView Cookie 读取完成', {
-          source,
-          cookieCount: Object.keys(cookies).length,
-          cookieLength: cookieString.length,
-        })
         await validateCookie(cookieString, source)
       } catch (error) {
-        log.error('[登录][网易][网页]WebView Cookie 读取失败', { source, url, error })
+        log.error(`ACCOUNT cookie_read_failed platform=wy stage=extract reason=unknown cookieSource=${source} url=${url}`, error)
       } finally {
         isExtractingRef.current = false
       }
@@ -174,7 +147,6 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   const handleNavigationStateChange = useCallback(
     (navState: WebViewNavigation) => {
-      log.info('[登录][网易][网页]页面导航', { url: navState.url })
       void extractCookies(navState.url, 'navigation')
     },
     [extractCookies]

@@ -78,16 +78,9 @@ const signedCgi = async (module, method, param, extraComm = {}) => {
   }).promise
   // 只在失败时输出，且把「请求 + 响应」一次打全 —— 用户可从软件内「日志」页直接复制反馈。
   if (statusCode !== 200 || (body?.code !== undefined && body.code !== 0) || body?.req_0?.code) {
-    txLog.error('=== [QQ][dailyRec]签名请求失败 ===', {
-      module,
-      method,
-      statusCode,
-      outerCode: body?.code,
-      innerCode: body?.req_0?.code,
-      param: JSON.stringify(param),
-      comm: JSON.stringify(payload.comm),
-      response: JSON.stringify(body),
-    })
+    txLog.error(
+      `daily_rec_request_failed module=${module} method=${method} stage=api_response statusCode=${statusCode} outerCode=${body?.code ?? 'none'} innerCode=${body?.req_0?.code ?? 'none'} param=${JSON.stringify(param)} reason=${statusCode !== 200 ? (statusCode >= 500 ? 'http_status_5xx' : 'http_status_4xx') : 'unknown'} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
+    )
   }
   return { body, statusCode }
 }
@@ -160,7 +153,7 @@ const transformSong = (item, index) => {
       },
     }
   } catch (error) {
-    txLog.error(`[QQ][dailyRec]transformSong[${index}] 解析失败`, error?.message || error)
+    txLog.error(`daily_rec_parse_failed stage=transform_song index=${index} reason=parse_failed`)
     return null
   }
 }
@@ -476,7 +469,7 @@ export default {
       }
       return ''
     } catch (error) {
-      txLog.warn('[QQ][dailyRec] 查找「每日30首」歌单失败', error?.message || error)
+      txLog.warn(`daily_rec_playlist_not_found reason=unknown action=fallback_to_alternative`)
       return ''
     }
   },
@@ -538,7 +531,7 @@ export default {
       const list = await this.getDaily30Songs()
       return { list, source: 'tx' }
     } catch (error) {
-      txLog.warn('[QQ][dailyRec] 每日30首获取失败，走兜底', error?.message || error)
+      txLog.warn(`daily_rec_fallback reason=unknown action=fallback_to_alternative`)
     }
 
     // ② 有 skey 时抓 Mac 首页的「今日私享」歌单（也是真正的每日推荐，依赖 skey 网页）。

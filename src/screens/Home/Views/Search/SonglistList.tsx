@@ -1,5 +1,4 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { log } from '@/utils/log'
 
 import { search } from '@/core/search/songlist'
 import Songlist, {
@@ -38,11 +37,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail }, r
           searchSonglistState.source == source &&
           searchSonglistState.listInfos[searchSonglistState.source]!.list.length
         ) {
-          log.info('[搜索][歌单]loadList 命中缓存', {
-            text,
-            source,
-            listLength: searchSonglistState.listInfos[source]!.list.length,
-          })
           requestAnimationFrame(() => {
             listRef.current?.setList(
               searchSonglistState.listInfos[searchSonglistState.source]!.list,

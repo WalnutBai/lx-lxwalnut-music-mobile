@@ -140,9 +140,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   };
 
   // 隐藏 WebView 开始加载
-  const handleStsLoadStart = (navState: any) => {
-    log.info('[小米登录] 隐藏 WebView onLoadStart phase=', webViewPhase, ' url=', navState?.url?.slice(0, 80));
-  };
+  const handleStsLoadStart = (navState: any) => {};
 
   // 隐藏 WebView 读 serviceLogin 响应体后，经 postMessage 回传，前缀 'SL:' 表示成功
   const handleWebViewMessage = (event: any) => {
@@ -150,7 +148,6 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
     const data: string = event?.nativeEvent?.data || '';
     if (data.startsWith('SL:')) {
       const text = data.slice(3);
-      log.info('[诊断] serviceLogin WebView 回传响应体长度=', text.length, ' 前120=', text.slice(0, 120));
       if (slResolveRef.current) {
         const r = slResolveRef.current;
         slResolveRef.current = null;
@@ -162,7 +159,6 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   // 隐藏 WebView 完成加载。serviceLogin 阶段：注入 JS 读取响应体并 postMessage；
   // sts 阶段：无论最终 HTTP 状态如何，Set-Cookie 通常已写入共享 cookie store，直接唤醒等待。
   const handleStsLoadEnd = (navState?: any) => {
-    log.info('[小米登录] 隐藏 WebView onLoadEnd phase=', webViewPhase, ' url=', navState?.url?.slice(0, 80));
     if (webViewPhase === 'serviceLogin') {
       const js = `window.ReactNativeWebView.postMessage('SL:' + (document.body ? document.body.innerText : (document.documentElement ? document.documentElement.innerText : '')));`;
       stsWebViewRef.current?.injectJavaScript(js);
@@ -178,7 +174,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   // serviceLogin 阶段的错误直接透传给等待方；sts 即便报 ERR_HTTP_RESPONSE_CODE_FAILURE 等错误，
   // Set-Cookie 往往也已下发，因此把 onError 也当作"完成"来唤醒等待，避免流程卡死。
   const handleStsError = (err: any) => {
-    log.error('[小米登录] 隐藏 WebView onError phase=', webViewPhase, ' description=', err?.nativeEvent?.description, ' url=', err?.nativeEvent?.url);
+    log.error(`XIAOAI webview_error stage=${webViewPhase} url=${err?.nativeEvent?.url} reason=${err?.nativeEvent?.description || 'unknown'}`);
     if (webViewPhase === 'serviceLogin') {
       if (slRejectRef.current) {
         const r = slRejectRef.current;
@@ -205,7 +201,6 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   //   3. sts 是 GET，仅需 location + clientSign（encodeURIComponent 后再把 %2F 还原成 /），
   //      通过 Set-Cookie 把 MiNA serviceToken 写回 api2.mina.mi.com 域。
   const fetchServiceToken = async (userId: string): Promise<void> => {
-    log.info('[小米登录] 隐藏 WebView 加载 serviceLogin（UA=miservice APP，WebView 自动带全部护照 Cookie）');
     // 第一步：隐藏 WebView 加载 serviceLogin，注入 JS 读取响应体（APP UA 下返回含 nonce/ssecurity 的完整响应）
     const slText = await new Promise<string>((resolve, reject) => {
       slResolveRef.current = resolve;
@@ -213,13 +208,10 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       setWebViewPhase('serviceLogin');
       setServiceLoginUrl(SL_URL);
     });
-    log.info('[诊断] serviceLogin 原始响应(前250)=', slText.slice(0, 250));
     const s = slText.indexOf('{');
     const e = slText.lastIndexOf('}');
     if (s < 0 || e < 0) throw new Error('serviceLogin 返回格式异常: ' + slText.slice(0, 100));
     const sl = JSON.parse(slText.slice(s, e + 1));
-    log.info('[小米登录] serviceLogin code=', sl.code);
-    try { log.info('[诊断] 解析后 JSON 全部 key=', JSON.stringify(Object.keys(sl))); } catch {}
     if (sl.code !== 0) throw new Error('serviceLogin 失败: ' + (sl.message || sl.code));
     const { location } = sl;
     // 关键：从原始文本按字符串提取 nonce（大整数，避免 JSON.parse 丢精度）和 ssecurity
@@ -227,8 +219,6 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
     const nonceStr = nonceMatch ? nonceMatch[1] : String((sl as any).nonce);
     const ssecMatch = slText.match(/"ssecurity"\s*:\s*"([^"]+)"/);
     const ssecStr = ssecMatch ? ssecMatch[1] : (sl as any).ssecurity;
-    log.info('[诊断] location=', String(location).slice(0, 150));
-    log.info('[诊断] nonce(字符串)=', nonceStr.slice(0, 24), ' ssecurity(前12)=', String(ssecStr).slice(0, 12));
     if (!nonceStr || !ssecStr) {
       throw new Error('serviceLogin 响应缺少 nonce/ssecurity，说明 UA/ Cookie 组合仍触发了第一阶段响应');
     }
@@ -238,17 +228,13 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
     const clientSign = CryptoJS.enc.Base64.stringify(CryptoJS.SHA1(nsec));
     // JS 的 encodeURIComponent 会编码 '/'，而 Python 的 quote(safe='/') 不会，故把 %2F 还原回 '/'
     const stsUrl = `${location}&clientSign=${encodeURIComponent(clientSign).replace(/%2F/g, '/')}`;
-    log.info('[诊断] clientSign(前40)=', clientSign.slice(0, 40));
-    log.info('[诊断] stsUrl(前250)=', stsUrl.slice(0, 250));
 
     // 第二步：隐藏 WebView 加载 sts（纯签名鉴权，等待 Set-Cookie 回写 MiNA serviceToken）
-    log.info('[小米登录] 隐藏 WebView 加载 sts（纯签名鉴权，等待 Set-Cookie 回写 MiNA serviceToken）');
     await new Promise<void>((resolve) => {
       stsResolveRef.current = resolve;
       setWebViewPhase('sts');
       setStsUrl(stsUrl);
     });
-    log.info('[小米登录] sts 导航完成，MiNA serviceToken 应已写入 cookie store（域=api2.mina.mi.com）');
   };
 
   const handleGetCookie = async (silent = false): Promise<boolean> => {
@@ -275,7 +261,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       try {
         await fetchServiceToken(userId)
       } catch (e) {
-        log.error('[小米登录] 换取 serviceToken 失败', e)
+        log.error(`XIAOAI service_token_fetch_failed stage=service_login reason=${e instanceof Error ? e.message : String(e)} action=continue`)
       }
 
       const stsUrls = [
@@ -287,17 +273,14 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
         'https://mina.mi.com',
       ]
       let serviceToken = ''
-      let serviceTokenFrom = ''
       for (const u of stsUrls) {
         const c = await CookieManager.get(u, true)
         const st = (c as any)?.serviceToken?.value
         if (st && !st.startsWith('2.0&V1_passport')) {
           serviceToken = st
-          serviceTokenFrom = u
           if (u.startsWith('https://api2.mina.mi.com') || u.startsWith('https://sts.api.io.mi.com') || u.startsWith('https://mina.mi.com')) break
         }
       }
-      log.info('[小米登录] 最终选定 serviceToken 长度=', serviceToken.length, ' 来自=', serviceTokenFrom)
 
       if (!serviceToken) {
         updateSetting({ 'common.xiaomi_cookie': cookieString, 'common.xiaomi_service_token': '' })

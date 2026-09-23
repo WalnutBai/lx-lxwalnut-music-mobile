@@ -45,15 +45,6 @@ const getApi = (source: string) => {
 }
 
 export default memo(({ componentId, albumInfo }: { componentId: string; albumInfo: any }) => {
-  log.info('[AlbumDetail] === 专辑详情页初始化 ===', {
-    componentId,
-    albumInfo,
-    albumSource: albumInfo.source,
-    albumId: albumInfo.id,
-    albumMid: albumInfo.mid,
-    albumName: albumInfo.name,
-    timestamp: new Date().toISOString(),
-  })
   const theme = useTheme()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
@@ -124,14 +115,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   }, [playListId])
 
   useEffect(() => {
-    log.info('[AlbumDetail] === 开始加载专辑详情 ===', {
-      albumId: albumInfo.id,
-      albumMid: albumInfo.mid,
-      albumSource: albumInfo.source,
-      albumName: albumInfo.name,
-    })
     setComponentId(COMPONENT_IDS.ALBUM_DETAIL_SCREEN, componentId)
-    log.info('[AlbumDetail] === 设置列表状态为loading ===')
     listRef.current?.setStatus('loading')
 
     const api = getApi(source)
@@ -139,10 +123,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     api
       .getAlbum(albumParam)
       .then((data) => {
-        log.info('[AlbumDetail] 专辑加载成功', {
-          albumId: albumInfo.id,
-          listLength: data.list?.length || 0,
-        })
         fullListRef.current = data.list ?? []
         setAlbumDetail(data)
         listRef.current?.setList(data.list ?? [])
@@ -155,11 +135,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   }, [componentId, albumParam, source])
 
   const onRefresh = useCallback(() => {
-    log.info('[AlbumDetail] === 下拉刷新专辑详情 ===', {
-      albumId: albumInfo.id,
-      albumMid: albumInfo.mid,
-      albumSource: albumInfo.source,
-    })
     listRef.current?.setStatus('refreshing')
 
     const refreshApi = getApi(source)
@@ -167,20 +142,15 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     refreshApi
       .getAlbum(albumParam)
       .then((data) => {
-        log.info('[AlbumDetail] === 刷新专辑详情成功 ===', {
-          albumId: albumInfo.id,
-          listLength: data.list.length,
-        })
         fullListRef.current = data.list ?? []
         setAlbumDetail(data)
         listRef.current?.setList(data.list ?? [])
         listRef.current?.setStatus('idle')
       })
       .catch((err) => {
-        log.error('[AlbumDetail] === 刷新专辑详情失败 ===', {
-          albumId: albumInfo.id,
-          error: err.message,
-        })
+        log.error(
+          `SEARCH album_detail_refresh_failed source=${source} id=${albumParam} reason=${err?.message ?? 'unknown'}`
+        )
         toast('刷新专辑信息失败')
         listRef.current?.setStatus('error')
       })
@@ -199,25 +169,13 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   const handlePlayList = useCallback(
     (index: number) => {
       const list = getDisplayedList()
-      log.info('[AlbumDetail] === 点击播放专辑 ===', {
-        albumId: albumInfo.id,
-        albumSource: albumInfo.source,
-        playIndex: index,
-        totalSongs: list.length,
-      })
       if (!list.length) {
-        log.warn('[AlbumDetail] === 无法播放，专辑列表为空 ===', {
-          albumId: albumInfo.id,
-        })
+        log.warn(
+          `PLAYER play_skipped source=${albumInfo.source} id=${albumInfo.id} reason=empty_result action=ignore`
+        )
         return
       }
-      log.info('[AlbumDetail] === 调用playOnlineList ===', {
-        listId: playListId,
-        playIndex: index,
-        totalSongs: list.length,
-      })
       void playOnlineList(playListId, list, index)
-      log.info('[AlbumDetail] === 播放请求已发送 ===')
     },
     [getDisplayedList, playListId, albumInfo.id, albumInfo.source]
   )
@@ -247,10 +205,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     // 搜索中的列表是被裁剪过的，那时不能拿它当「专辑全量」，否则歌曲数与本地收藏都会缩水。
     if (searchTextRef.current.trim()) return
     fullListRef.current = newList
-    log.info('[AlbumDetail] === 列表数据更新 ===', {
-      oldListLength: fullListRef.current.length,
-      newListLength: newList.length,
-    })
     setAlbumDetail((prev) => ({
       ...prev,
       list: newList,
@@ -390,13 +344,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       publishTime: albumDetail.info?.publishTime || albumInfo.publishTime || '',
       total: albumDetail.list.length || albumDetail.info?.total || albumDetail.info?.size,
     }
-    log.info('[AlbumDetail] === displayAlbumInfo构造 ===', {
-      albumId: albumInfo.id,
-      albumInfoPublishTime: albumInfo.publishTime,
-      albumDetailInfoPublishTime: albumDetail.info?.publishTime,
-      resultPublishTime: info.publishTime,
-      hasAlbumDetail: !!albumDetail.info,
-    })
     return info
   }, [albumInfo, albumDetail.info, albumDetail.list])
 
@@ -437,20 +384,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
     同时底色不再是纯白，与上方渐变之间不会有肉眼可见的割裂。
   */
   const pageBaseColor = useDetailPageBaseColor(detailInfo.picUrl)
-
-  log.info('[AlbumDetail] === 界面渲染诊断 ===', {
-    albumId: albumInfo.id,
-    hasAlbumDetail: !!albumDetail.info,
-    displayAlbumName: displayAlbumInfo.name,
-    displayAlbumPicUrl: displayAlbumInfo.picUrl || displayAlbumInfo.img,
-    displayAlbumPublishTime: displayAlbumInfo.publishTime,
-    displayAlbumArtists: displayAlbumInfo.artists,
-    displayAlbumSource: displayAlbumInfo.source,
-    albumDetailInfoPublishTime: albumDetail.info?.publishTime,
-    albumDetailInfoArtists: albumDetail.info?.artists,
-    songsListLength: albumDetail.list.length,
-    timestamp: new Date().toISOString(),
-  })
 
   const ListHeaderComponent = useMemo(
     () => (

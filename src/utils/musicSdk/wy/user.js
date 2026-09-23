@@ -106,7 +106,7 @@ export default {
       ])
       if (result.code !== 200) {
         const reason = result.rawBody || `接口返回 code=${result.code ?? 'unknown'}`
-        log.error(`[续杯][网易] 失败: ${reason}`)
+        log.error(`ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown code=${result.code ?? 'unknown'}`)
         return { success: false, reason }
       }
 
@@ -127,7 +127,7 @@ export default {
       return { success: true }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error ?? 'unknown error')
-      log.error(`[续杯][网易] 失败: ${reason}`)
+      log.error('ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown', reason)
       return { success: false, reason }
     }
   },

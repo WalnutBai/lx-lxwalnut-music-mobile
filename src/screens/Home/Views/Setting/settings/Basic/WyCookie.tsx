@@ -45,11 +45,9 @@ export default memo(() => {
   const cookie = useSettingValue('common.wy_cookie')
 
   const setCookie = (val: string) => {
-    log.info('[登录][网易]开始写入 Cookie', { hasCookie: Boolean(val), cookieLength: val.length })
     updateSetting({ 'common.wy_cookie': val })
     void syncCookieToNative(val)
-      .then(() => log.info('[登录][网易]Cookie 已写入设置并同步原生'))
-      .catch((error) => log.error('[登录][网易]Cookie 同步原生失败', error))
+      .catch((error) => log.error('ACCOUNT cookie_sync_failed platform=wy stage=sync_native reason=unknown', error))
   }
 
   const handleChanged: InputItemProps['onChanged'] = (text, callback) => {

@@ -1,4 +1,4 @@
-﻿import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { View, Switch, TouchableOpacity, TextInput } from 'react-native'
 
 import Section from '../../components/Section'
@@ -189,7 +189,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       }
       const bandCount = await getNumberOfBands()
       if (bandCount <= 0) {
-        logError('[EQ] 频段数为 0，抛出异常 no bands')
+        logError('eq_init_failed stage=get_bands reason=empty_result')
         throw new Error('no bands')
       }
       const [min, max] = await getBandLevelRange()
@@ -259,7 +259,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         for (let i = 0; i < n; i++) setBandLevel(i, saved.levels[i])
       }
     } catch (e: any) {
-      logError('[EQ] init 失败！code=', e?.code, 'message=', e?.message, 'err=', e)
+      logError(`eq_init_failed stage=config_load code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`)
       setStatus('error')
     }
   }, [])
@@ -325,13 +325,10 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
           // 原生真实生效：用真实读回曲线
           for (let i = 0; i < bands; i++) next[i] = res.levels[i]
         } else {
-          logError(
-            '[EQ] 原生 usePreset 在保活/未播放会话上不适用，已改用内置标准预设曲线下发 index=' +
-              index
-          )
+          logError(`eq_apply_skipped stage=use_preset preset=${index} reason=unsupported action=use_builtin_curve`)
         }
       } catch (e: any) {
-        logError('[EQ] 未调节原因：getPresetLevels 抛错 code=' + e?.code + ' msg=' + e?.message, e)
+        logError(`eq_preset_levels_failed stage=get_preset_levels code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`)
       }
       // 关键修复：无论原生 usePreset 是否成功，都把最终曲线下发到原生 Equalizer，
       // 让点击预设即时生效（不必等下次播放/暂停触发 applySavedEq）。
@@ -339,7 +336,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       try {
         for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
       } catch (e: any) {
-        logError('[EQ] 预设曲线下发原生失败（当前可能无有效音频会话）:', e?.message)
+        logError(`eq_apply_failed stage=set_band_levels reason=${e?.message ?? 'unknown'}`)
       }
       setLevels(next)
       setSelectedPreset(index)

@@ -233,17 +233,14 @@ export default {
       }).promise
       const base = homepageBody?.req_0?.data?.Info?.BaseInfo
       if (homepageBody?.code !== 0 || homepageBody?.req_0?.code || !base?.Name) {
-        txLog.warn('=== [QQ][user]取昵称/头像返回异常 ===', {
-          outerCode: homepageBody?.code,
-          innerCode: homepageBody?.req_0?.code,
-          hasName: Boolean(base?.Name),
-          response: JSON.stringify(homepageBody),
-        })
+        txLog.warn(
+          `user_profile_fetch_failed stage=api_response outerCode=${homepageBody?.code ?? 'none'} innerCode=${homepageBody?.req_0?.code ?? 'none'} hasName=${Boolean(base?.Name)} reason=unknown action=keep_default response=${JSON.stringify(homepageBody)?.slice(0, 500) ?? 'none'}`
+        )
       }
       if (base?.Name) name = String(base.Name)
       if (base?.Avatar) avatar = String(base.Avatar)
     } catch (error) {
-      txLog.warn('=== [QQ][user]getUserInfoByMusickey 取昵称/头像失败（不影响校验）===', error)
+      txLog.warn(`user_profile_fetch_failed stage=api_request reason=unknown action=keep_default`)
     }
 
     return { name, avatar, uin }
@@ -430,22 +427,20 @@ export default {
     const cookie = settingState.setting['common.tx_cookie']
 
     if (!cookie) {
-      txLog.error('未设置QQ音乐Cookie')
+      txLog.error(`playlist_add_failed stage=validate reason=auth_failed`)
       throw new Error('未设置QQ音乐Cookie，请先在设置中配置QQ Cookie')
     }
 
     const invalidMids = songMids.filter((mid) => !mid)
     if (invalidMids.length > 0) {
-      txLog.error('部分歌曲 mid 为空', {
-        invalidCount: invalidMids.length,
-      })
+      txLog.error(`playlist_add_failed stage=validate reason=invalid_param invalidCount=${invalidMids.length}`)
       throw new Error('部分歌曲 mid 为空')
     }
 
     try {
       const uin = this.extractUin(cookie)
       if (!uin) {
-        txLog.error('Cookie中未找到uin')
+        txLog.error(`playlist_add_failed stage=extract_uin reason=parse_failed`)
         throw new Error('Cookie中未找到uin，请检查Cookie是否正确')
       }
 
@@ -461,10 +456,10 @@ export default {
           dirid = targetPlaylist.dirid || 0
           tid = targetPlaylist.tid || parseInt(listId) || 0
         } else {
-          txLog.warn('未找到目标歌单，使用默认 dirid=0', { listId })
+          txLog.warn(`playlist_resolve_failed listId=${listId} reason=not_found action=use_default_dirid`)
         }
       } catch (err) {
-        txLog.warn('获取歌单列表失败，使用默认 dirid=0', err)
+        txLog.warn(`user_playlists_request_failed reason=unknown action=use_default_dirid`)
       }
 
       const songInfo: { songId: number; songType: number }[] = []
@@ -520,7 +515,9 @@ export default {
       }
 
       if (failedMids.length > 0) {
-        txLog.warn('部分歌曲获取 songId 失败', { failedMids, successCount: songInfo.length })
+        txLog.warn(
+          `song_id_resolve_failed reason=empty_result failedCount=${failedMids.length} successCount=${songInfo.length} action=skip`
+        )
       }
 
       // ⚠️ 写接口 comm 要求与读接口不同（2026-09-11 实测，songlist AddSonglist 为探针）：
@@ -552,67 +549,47 @@ export default {
 
       const body = await this.sendSignedRequest(payload)
 
-      // 完整请求/响应日志（软件内日志页可见），用于排查「提示成功但没写进服务器」一类问题
-      txLog.info(
-        `[QQ音乐] 添加歌曲请求完成`,
-        `listId=${listId} dirid=${dirid} tid=${tid} songMids=${JSON.stringify(songMids)} ` +
-          `songInfo=${JSON.stringify(songInfo)} comm=${JSON.stringify(body?.comm ?? payload.comm)} ` +
-          `响应=${JSON.stringify(body)}`
-      )
-
       const outerCode = body?.code
       const retCode = body?.req_0?.data?.retCode
       const resultDirId = body?.req_0?.data?.result?.dirId
       if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
-        txLog.error('未登录或登录已过期')
-        errorLog.error('[QQ音乐] 未登录或登录已过期，请更新QQ Cookie')
+        txLog.error(
+          `playlist_add_failed stage=api_response reason=cookie_expired outerCode=${outerCode} retCode=${retCode} listId=${listId}`
+        )
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx reason=cookie_expired listId=${listId}`)
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
       }
 
       if (outerCode !== 0 && outerCode !== undefined) {
         const errorMsg = `添加歌曲失败，服务端拒绝(外层code=${outerCode})`
-        txLog.error('添加歌曲失败', {
-          outerCode,
-          retCode,
-          dirid,
-          listId,
-          songMids,
-          response: JSON.stringify(body),
-        })
-        errorLog.error(`[QQ音乐] 添加歌曲失败: ${errorMsg}, 歌单ID: ${listId}`)
+        txLog.error(
+          `playlist_add_failed stage=api_response reason=unknown code=${outerCode} retCode=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
+        )
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx code=${outerCode} listId=${listId}`)
         throw new Error(`${errorMsg}，可能是Cookie已失效，请重新登录QQ音乐`)
       }
 
       if (retCode !== 0 && retCode !== undefined) {
         const errorMsg = body?.req_0?.data?.retMsg || `添加歌曲失败，错误码: ${retCode}`
-        txLog.error('添加歌曲失败', {
-          retCode,
-          msg: body?.req_0?.data?.retMsg,
-          dirid,
-          listId,
-          songMids,
-        })
-        errorLog.error(
-          `[QQ音乐] 添加歌曲失败: ${errorMsg}, 歌单ID: ${listId}, 歌曲数量: ${songMids.length}`
+        txLog.error(
+          `playlist_add_failed stage=api_response reason=unknown code=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)}`
         )
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx code=${retCode} listId=${listId}`)
         throw new Error(`${errorMsg}，可能是Cookie已失效，请重新登录QQ音乐`)
       }
 
       if (retCode === undefined) {
-        errorLog.error(`[QQ音乐] 添加歌曲失败: 返回数据异常, 歌单ID: ${listId}`)
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=parse reason=parse_failed listId=${listId}`)
         throw new Error('添加歌曲失败，可能是Cookie已失效，请重新登录QQ音乐')
       }
 
       // ⚠️ retCode=0 不代表写成功：静默拒绝形态是 code=80105 + retCode=0 + dirId=0。
       // 必须确认服务端回传了真实 dirId 才算成功，否则 UI 会「提示成功但歌没进列表」。
       if (!resultDirId) {
-        txLog.error('添加歌曲失败：服务端未确认写入（dirId 为空，疑似静默拒绝）', {
-          outerCode,
-          retCode,
-          resultDirId,
-          response: JSON.stringify(body),
-        })
-        errorLog.error(`[QQ音乐] 添加歌曲失败: 服务端未确认写入, 歌单ID: ${listId}`)
+        txLog.error(
+          `playlist_add_failed stage=verify reason=unknown outerCode=${outerCode} retCode=${retCode} dirId=${resultDirId} listId=${listId} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
+        )
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=verify reason=unknown listId=${listId}`)
         throw new Error('添加歌曲失败：服务器未确认写入，请稍后重试或重新登录')
       }
 
@@ -621,22 +598,20 @@ export default {
         message: '添加成功',
       }
     } catch (error: any) {
-      txLog.error('添加歌曲异常', {
-        error: error.message,
-        stack: error.stack,
-        listId,
-        songMids,
-        retryNum,
-      })
-      errorLog.error(`[QQ音乐] 添加歌曲异常: ${error.message}, 歌单ID: ${listId}`)
+      txLog.error(
+        `playlist_add_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
+      )
+      errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=api_request reason=unknown listId=${listId}`)
 
       if (retryNum < maxRetries) {
-        txLog.warn('添加歌曲失败, 重试次数:', retryNum + 1)
+        txLog.warn(`playlist_add_retry attempt=${retryNum + 1} maxAttempts=3 reason=unknown`)
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.addSongToPlaylist(listId, songMids, retryNum + 1)
       } else {
-        txLog.error('添加歌曲失败 (重试次数已达上限)', error.message)
-        errorLog.error(`[QQ音乐] 添加歌曲失败 (重试次数已达上限): ${error.message}`)
+        txLog.error(
+          `playlist_add_failed attempt=${retryNum + 1} maxAttempts=3 stage=retry_exhausted reason=unknown`
+        )
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=retry_exhausted reason=unknown listId=${listId}`)
         throw error
       }
     }
@@ -739,17 +714,9 @@ export default {
       (outerCode !== undefined && outerCode !== 0) ||
       Boolean(innerCode)
     if (failed) {
-      txLog.error('=== [QQ][user]签名请求失败 ===', {
-        module,
-        method,
-        statusCode,
-        outerCode,
-        innerCode,
-        param: JSON.stringify(param),
-        comm: JSON.stringify(signedPayload.comm),
-        hasMusickey: Boolean(parseQQCookieCredential(cookie)?.musickey),
-        response: JSON.stringify(body),
-      })
+      txLog.error(
+        `request_failed module=${module} method=${method} stage=api_response statusCode=${statusCode} outerCode=${outerCode ?? 'none'} innerCode=${innerCode ?? 'none'} param=${JSON.stringify(param).slice(0, 500)} hasMusickey=${Boolean(parseQQCookieCredential(cookie)?.musickey)} reason=${statusCode !== 200 ? (statusCode >= 500 ? 'http_status_5xx' : 'http_status_4xx') : 'unknown'} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
+      )
     }
 
     if (statusCode !== 200) {
@@ -780,11 +747,9 @@ export default {
     try {
       const uin = this.extractUin(cookie)
       if (!uin) {
-        txLog.warn('=== [QQ][user]getCreatedPlaylists 未找到 uin ===', {
-          hasUin: cookie.includes('uin='),
-          hasQqmusicUin: cookie.includes('qqmusic_uin='),
-          cookie,
-        })
+        txLog.warn(
+          `user_playlists_request_failed stage=extract_uin reason=parse_failed hasUin=${cookie.includes('uin=')} hasQqmusicUin=${cookie.includes('qqmusic_uin=')} attempt=${retryNum + 1} maxAttempts=3`
+        )
         throw new Error('Cookie中未找到uin')
       }
       const payload = {
@@ -800,10 +765,9 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
-        txLog.warn('=== [QQ][user]getCreatedPlaylists 接口返回异常 ===', {
-          outerCode: body.code,
-          innerCode: body.req_0?.code,
-        })
+        txLog.warn(
+          `user_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+        )
         throw new Error('获取用户自建歌单失败')
       }
 
@@ -874,11 +838,9 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
-        txLog.warn('=== [QQ][user]getFavSongs 接口返回异常 ===', {
-          outerCode: body.code,
-          innerCode: body.req_0?.code,
-          hasEuin: Boolean(euin),
-        })
+        txLog.warn(
+          `user_fav_songs_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+        )
         throw new Error('获取收藏歌曲失败')
       }
 
@@ -952,11 +914,9 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
-        txLog.warn('=== [QQ][user]getFavPlaylists 接口返回异常 ===', {
-          outerCode: body.code,
-          innerCode: body.req_0?.code,
-          hasEuin: Boolean(euin),
-        })
+        txLog.warn(
+          `user_fav_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+        )
         throw new Error('获取收藏歌单失败')
       }
 
@@ -1026,7 +986,7 @@ export default {
           tid = targetPlaylist.tid || parseInt(listId) || 0
         }
       } catch (err) {
-        txLog.warn('获取歌单列表失败，使用默认 dirid=0', err)
+        txLog.warn(`user_playlists_request_failed reason=unknown action=use_default_dirid`)
       }
 
       const songInfo: { songId: number; songType: number }[] = []
@@ -1048,7 +1008,7 @@ export default {
             }
           }
         } catch (err: any) {
-          txLog.error('获取歌曲详情失败', { mid, error: err.message })
+          txLog.error(`song_detail_fetch_failed musicId=${mid} stage=api_request reason=unknown`)
           failedMids.push(mid)
         }
       }
@@ -1073,27 +1033,15 @@ export default {
 
       const body = await this.sendSignedRequest(payload)
 
-      // 完整请求/响应日志（软件内日志页可见），与 addSongToPlaylist 对齐，便于排查静默失败
-      txLog.info(
-        `[QQ音乐] 删除歌曲请求完成`,
-        `listId=${listId} dirid=${dirid} tid=${tid} songMids=${JSON.stringify(songMids)} ` +
-          `响应=${JSON.stringify(body)}`
-      )
-
       const outerCode = body?.code
       const retCode = body?.req_0?.data?.retCode
       if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
       }
       if (outerCode !== 0 && outerCode !== undefined) {
-        txLog.error('删除歌曲失败：服务端拒绝', {
-          outerCode,
-          retCode,
-          dirid,
-          listId,
-          songMids,
-          response: JSON.stringify(body),
-        })
+        txLog.error(
+          `playlist_remove_failed stage=api_response reason=unknown code=${outerCode} retCode=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
+        )
         throw new Error(`删除歌曲失败，服务端拒绝(外层code=${outerCode})，可能是Cookie已失效`)
       }
       if (retCode !== 0) {
@@ -1109,8 +1057,10 @@ export default {
         failedCount: failedMids.length,
       }
     } catch (error: any) {
-      txLog.error('删除歌曲失败', { error: error.message, listId, songMids })
-      errorLog.error(`[QQ音乐] 删除歌曲失败: ${error.message}, 歌单ID: ${listId}`)
+      txLog.error(
+        `playlist_remove_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
+      )
+      errorLog.error(`ACCOUNT playlist_remove_failed platform=tx stage=api_request reason=unknown listId=${listId}`)
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1168,8 +1118,10 @@ export default {
         dirid: body?.req_0?.data?.dirid,
       }
     } catch (error: any) {
-      txLog.error('删除歌单失败', { error: error.message, dirid })
-      errorLog.error(`[QQ音乐] 删除歌单失败: ${error.message}, dirid: ${dirid}`)
+      txLog.error(
+        `playlist_delete_failed stage=api_request reason=unknown dirid=${dirid} attempt=${retryNum + 1} maxAttempts=3`
+      )
+      errorLog.error(`ACCOUNT playlist_delete_failed platform=tx stage=api_request reason=unknown dirid=${dirid}`)
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1223,8 +1175,10 @@ export default {
         name: name,
       }
     } catch (error: any) {
-      txLog.error('创建歌单失败', { error: error.message, name })
-      errorLog.error(`[QQ音乐] 创建歌单失败: ${error.message}`)
+      txLog.error(
+        `playlist_create_failed stage=api_request reason=unknown name="${name}" attempt=${retryNum + 1} maxAttempts=3`
+      )
+      errorLog.error(`ACCOUNT playlist_create_failed platform=tx stage=api_request reason=unknown`)
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1243,7 +1197,7 @@ export default {
       const likedList = playlists.find((p: any) => p.dirid === 201 || p.isFavorites)
       return likedList ? String(likedList.id || likedList.tid) : null
     } catch (error: any) {
-      txLog.error('获取"我喜欢"歌单ID失败', { error: error.message })
+      txLog.error(`user_liked_list_fetch_failed stage=api_request reason=unknown`)
       return null
     }
   },
@@ -1379,8 +1333,10 @@ export default {
 
       return { success: true, message: isFav ? '收藏成功' : '取消收藏成功' }
     } catch (error: any) {
-      txLog.error('收藏专辑失败', { error: error.message, albumId: numericId, isFav })
-      errorLog.error(`[QQ音乐] 收藏专辑失败: ${error.message}`)
+      txLog.error(
+        `album_fav_failed stage=api_request reason=unknown albumId=${numericId} isFav=${isFav} attempt=${retryNum + 1} maxAttempts=3`
+      )
+      errorLog.error(`ACCOUNT album_fav_failed platform=tx stage=api_request reason=unknown albumId=${numericId}`)
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1433,11 +1389,9 @@ export default {
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
         // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
-        txLog.warn('=== [QQ][user]getFavAlbums 接口返回异常 ===', {
-          outerCode: body.code,
-          innerCode: body.req_0?.code,
-          hasEuin: Boolean(euin),
-        })
+        txLog.warn(
+          `user_fav_albums_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
+        )
         throw new Error('获取收藏专辑失败')
       }
 
@@ -1555,8 +1509,10 @@ export default {
 
       return { success: true, message: isFav ? '收藏成功' : '已取消收藏' }
     } catch (error: any) {
-      txLog.error('收藏歌单操作失败', { error: error.message, playlistId: numericId, isFav })
-      errorLog.error(`[QQ音乐] 收藏歌单操作失败: ${error.message}`)
+      txLog.error(
+        `playlist_fav_failed stage=api_request reason=unknown playlistId=${numericId} isFav=${isFav} attempt=${retryNum + 1} maxAttempts=3`
+      )
+      errorLog.error(`ACCOUNT playlist_fav_failed platform=tx stage=api_request reason=unknown playlistId=${numericId}`)
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))

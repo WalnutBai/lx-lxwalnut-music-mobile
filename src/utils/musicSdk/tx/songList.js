@@ -455,7 +455,7 @@ export default {
     try {
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      log.error('[QQ][songList] 获取音质信息失败，本次跳过音质字段', error)
+      log.warn(`SEARCH quality_info_failed total=${rawList.length} reason=${error?.message ?? 'unknown'} action=skip_quality_fields`)
     }
 
     const result = rawList
@@ -587,7 +587,7 @@ export default {
     try {
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      log.error('[QQ][songList] 获取音质信息失败，本次跳过音质字段', error)
+      log.warn(`SEARCH quality_info_failed total=${rawList.length} reason=${error?.message ?? 'unknown'} action=skip_quality_fields`)
     }
 
     const result = rawList

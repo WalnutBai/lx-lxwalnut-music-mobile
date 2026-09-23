@@ -24,21 +24,15 @@ const searchHeaders = {
 
 let cookie = null
 async function getCookie() {
-  log.info('[Bilibili Search] getCookie - cookie缓存状态: ' + (cookie ? '已缓存' : '未缓存'))
   if (!cookie) {
     try {
-      log.info('[Bilibili Search] getCookie - 开始请求指纹接口')
       const requestObj = httpFetch('https://api.bilibili.com/x/frontend/finger/spi', {
         headers: { 'User-Agent': UA },
       })
       const { body } = await requestObj.promise
-      log.info('[Bilibili Search] getCookie - 响应body类型: ' + typeof body)
-      log.info('[Bilibili Search] getCookie - 响应body: ' + JSON.stringify(body))
       cookie = body?.data
-      log.info('[Bilibili Search] getCookie - cookie获取成功: ' + JSON.stringify(cookie))
-    } catch (error) {
-      log.error('[Bilibili Search] Cookie获取失败: ' + error.message)
-      log.error('[Bilibili Search] Cookie获取失败堆栈: ' + (error.stack || '无'))
+    } catch {
+      log.warn(`cookie_fetch_failed source=bilibili stage=get_cookie reason=network fallback=empty_cookie`)
       cookie = { b_3: '', b_4: '' }
     }
   }
@@ -48,7 +42,6 @@ async function getCookie() {
 function getCookieString() {
   if (!cookie) return ''
   const cookieStr = `buvid3=${cookie.b_3};buvid4=${cookie.b_4}`
-  log.info('[Bilibili Search] getCookieString: ' + cookieStr)
   return cookieStr
 }
 
@@ -116,7 +109,6 @@ function formatMedia(result) {
 }
 
 async function getVideoDetail(bvid, aid) {
-  log.info('[Bilibili Search] getVideoDetail 开始 - bvid: ' + bvid + ', aid: ' + aid)
   const params = bvid ? { bvid } : { aid }
   try {
     const requestObj = httpFetch('https://api.bilibili.com/x/web-interface/view', {
@@ -125,11 +117,9 @@ async function getVideoDetail(bvid, aid) {
     })
     const { body } = await requestObj.promise
     const data = typeof body === 'string' ? JSON.parse(body) : body
-    log.info('[Bilibili Search] getVideoDetail - 响应code: ' + data?.code)
-    log.info('[Bilibili Search] getVideoDetail - 页数: ' + (data?.data?.pages?.length || 0))
     return data
-  } catch (err) {
-    log.error('[Bilibili Search] getVideoDetail 失败: ' + (err?.message || err))
+  } catch {
+    log.error(`video_detail_failed source=bilibili stage=fetch reason=network`)
     return null
   }
 }
@@ -141,19 +131,6 @@ const musicSearchModule = {
   allPage: 1,
 
   async handleResult(searchResults, page, limit, total = 0, numPages = 0) {
-    log.info(
-      '[Bilibili Search] handleResult - 原始结果数量: ' +
-        searchResults.length +
-        ', page: ' +
-        page +
-        ', limit: ' +
-        limit +
-        ', total: ' +
-        total +
-        ', numPages: ' +
-        numPages
-    )
-
     const sortedResults = searchResults
     this.total = total || sortedResults.length
     this.allPage = numPages || Math.ceil(this.total / limit)
@@ -162,10 +139,7 @@ const musicSearchModule = {
     const videoDetails = await Promise.all(
       sortedResults.map((item) => {
         if (!item.bvid && !item.aid) return Promise.resolve(null)
-        return getVideoDetail(item.bvid, item.aid).catch((err) => {
-          log.warn('[Bilibili Search] getVideoDetail 失败: ' + (err?.message || err))
-          return null
-        })
+        return getVideoDetail(item.bvid, item.aid).catch(() => null)
       })
     )
 
@@ -209,38 +183,15 @@ const musicSearchModule = {
   },
 
   async search(keyword, page = 1, limit, retryNum = 0) {
-    const startTime = Date.now()
-    log.info('[Bilibili Search] ========== search 开始 ==========')
-    log.info(
-      '[Bilibili Search] keyword: ' +
-        keyword +
-        ', page: ' +
-        page +
-        ', limit: ' +
-        limit +
-        ', retryNum: ' +
-        retryNum
-    )
-    log.info(
-      '[Bilibili Search] 当前模块状态: total=' +
-        this.total +
-        ', allPage=' +
-        this.allPage +
-        ', page=' +
-        this.page
-    )
-
     if (retryNum > 2) {
-      log.error('[Bilibili Search] 重试次数超过上限，放弃搜索')
+      log.error(`request_failed source=bilibili keyword="${keyword}" page=${page} stage=retry_exhausted reason=network`)
       return Promise.reject(new Error('搜索失败，请稍后重试'))
     }
 
     if (limit == null) limit = this.limit
 
     try {
-      log.info('[Bilibili Search] 开始获取Cookie')
       await getCookie()
-      log.info('[Bilibili Search] Cookie获取完成，Cookie状态: ' + (cookie ? '已设置' : '未设置'))
 
       const params = {
         context: '',
@@ -260,87 +211,40 @@ const musicSearchModule = {
         search_type: 'video',
         dynamic_offset: 0,
       }
-      log.info('[Bilibili Search] 搜索参数: ' + JSON.stringify(params))
-
       const requestHeaders = { ...searchHeaders, cookie: getCookieString() }
-      log.info('[Bilibili Search] 请求头: ' + JSON.stringify(requestHeaders))
 
       const requestObj = httpFetch('https://api.bilibili.com/x/web-interface/search/type', {
         headers: requestHeaders,
         params,
       })
-      log.info('[Bilibili Search] httpFetch 创建成功，等待响应')
 
       const response = await requestObj.promise
-      log.info('[Bilibili Search] 响应获取成功')
-      log.info('[Bilibili Search] 响应类型: ' + typeof response)
-      log.info(
-        '[Bilibili Search] 响应键: ' + JSON.stringify(response ? Object.keys(response) : 'null')
-      )
 
       let data = response.body
-      log.info('[Bilibili Search] response.body 类型: ' + typeof data)
 
       if (typeof data === 'string') {
-        log.info('[Bilibili Search] response.body 是字符串，长度: ' + data.length)
-        log.info('[Bilibili Search] response.body 前200字符: ' + data.substring(0, 200))
         try {
           data = JSON.parse(data)
-          log.info('[Bilibili Search] JSON解析成功')
-        } catch (parseError) {
-          log.error('[Bilibili Search] JSON解析失败: ' + parseError.message)
-          log.error('[Bilibili Search] JSON解析失败堆栈: ' + (parseError.stack || '无'))
-          log.error('[Bilibili Search] 原始字符串: ' + data)
+        } catch {
+          log.error(`parse_failed source=bilibili stage=json_parse reason=parse_failed`)
           return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })
-        }
-      } else {
-        log.info('[Bilibili Search] response.body 已经是对象')
-      }
-
-      log.info('[Bilibili Search] data 类型: ' + typeof data)
-      log.info('[Bilibili Search] data 是否为 null: ' + (data == null))
-
-      if (data) {
-        log.info('[Bilibili Search] data.code: ' + data.code + ', data.message: ' + data.message)
-        log.info('[Bilibili Search] data.data 是否存在: ' + (data.data != null))
-        if (data.data) {
-          log.info('[Bilibili Search] data.data 键: ' + JSON.stringify(Object.keys(data.data)))
-          log.info('[Bilibili Search] data.data.result 是否存在: ' + (data.data.result != null))
-          log.info(
-            '[Bilibili Search] data.data.result 类型: ' +
-              (Array.isArray(data.data.result) ? 'array' : typeof data.data.result)
-          )
-          log.info(
-            '[Bilibili Search] data.data.result 长度: ' +
-              (data.data.result ? data.data.result.length : 0)
-          )
-          log.info('[Bilibili Search] data.data.numResults: ' + data.data.numResults)
-          log.info('[Bilibili Search] data.data.numPages: ' + data.data.numPages)
         }
       }
 
       if (data.code !== 0 && data.code !== undefined) {
-        log.error('[Bilibili Search] API错误: code=' + data.code + ', message=' + data.message)
+        log.error(`request_failed source=bilibili stage=api_response code=${data.code} reason=unknown`)
         return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })
       }
 
       if (!data?.data?.result) {
-        log.info('[Bilibili Search] data.data.result 为空，返回空列表')
         return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })
       }
-
-      log.info('[Bilibili Search] 开始格式化搜索结果，原始数量: ' + data.data.result.length)
 
       let searchResults
       try {
         searchResults = data.data.result.map(formatMedia)
-        log.info('[Bilibili Search] formatMedia 完成，结果数量: ' + searchResults.length)
-        if (searchResults.length > 0) {
-          log.info('[Bilibili Search] 第一个结果: ' + JSON.stringify(searchResults[0]))
-        }
-      } catch (formatErr) {
-        log.error('[Bilibili Search] formatMedia 失败: ' + (formatErr?.message || formatErr))
-        log.error('[Bilibili Search] formatMedia 堆栈: ' + (formatErr?.stack || '无'))
+      } catch {
+        log.error(`parse_failed source=bilibili stage=format_media reason=parse_failed`)
         return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })
       }
 
@@ -353,10 +257,8 @@ const musicSearchModule = {
           data.data.numResults,
           data.data.numPages
         )
-        log.info('[Bilibili Search] handleResult 完成，list数量: ' + list.length)
-      } catch (handleErr) {
-        log.error('[Bilibili Search] handleResult 失败: ' + (handleErr?.message || handleErr))
-        log.error('[Bilibili Search] handleResult 堆栈: ' + (handleErr?.stack || '无'))
+      } catch {
+        log.error(`parse_failed source=bilibili stage=handle_result reason=parse_failed`)
         return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })
       }
 
@@ -367,31 +269,15 @@ const musicSearchModule = {
         limit,
         source: 'bilibili',
       }
-      const endTime = Date.now()
-      const duration = endTime - startTime
-      log.info('[Bilibili Search] ========== search 成功结束 ==========')
-      log.info(
-        '[Bilibili Search] 返回结果: list数量=' +
-          result.list.length +
-          ', allPage=' +
-          result.allPage +
-          ', total=' +
-          result.total
-      )
-      log.info('[Bilibili Search] 搜索耗时: ' + duration + 'ms')
-      log.info('[Bilibili Search] 是否还有更多数据: ' + (this.allPage > page ? '是' : '否'))
       return Promise.resolve(result)
     } catch (error) {
-      log.error('[Bilibili Search] ========== search 异常 ==========')
-      log.error('[Bilibili Search] 错误消息: ' + (error?.message || error))
-      log.error('[Bilibili Search] 错误堆栈: ' + (error?.stack || '无'))
-      log.error('[Bilibili Search] 错误类型: ' + typeof error)
+      log.error(`request_failed source=bilibili keyword="${keyword}" page=${page} reason=unknown`)
       if (
         error.message?.includes('ECONNREFUSED') ||
         error.message?.includes('ETIMEDOUT') ||
         error.message?.includes('Network')
       ) {
-        log.info('[Bilibili Search] 网络错误，重试 (retryNum=' + (retryNum + 1) + ')')
+        log.warn(`request_retry source=bilibili keyword="${keyword}" page=${page} attempt=${retryNum + 1} reason=network`)
         return this.search(keyword, page, limit, retryNum + 1)
       }
       return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })

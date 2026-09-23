@@ -183,7 +183,7 @@ export async function applySavedEq(): Promise<void> {
       try {
         EqualizerModule.usePreset(cfg.preset)
       } catch (e) {
-        logError('[EQ] 自动套用：usePreset 失败（设备预设集不同或 disabled），改用手动 levels', e)
+        logError(`eq_apply_failed stage=use_preset preset=${cfg.preset} reason=${e instanceof Error ? e.message : String(e ?? 'unknown')} action=use_saved_levels`)
       }
     }
     const levels = cfg.levels ?? []
@@ -192,10 +192,10 @@ export async function applySavedEq(): Promise<void> {
       try {
         EqualizerModule.setBandLevel(i, levels[i])
       } catch (e) {
-        logError('[EQ] 自动套用：setBandLevel(' + i + ') 失败:', e)
+        logError(`eq_apply_failed stage=set_band_level id=${i} reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
       }
     }
   } catch (e) {
-    logError('[EQ] 自动套用失败（音频会话可能尚未激活），实例创建失败:', e)
+    logError(`eq_apply_failed stage=instance_init reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
   }
 }

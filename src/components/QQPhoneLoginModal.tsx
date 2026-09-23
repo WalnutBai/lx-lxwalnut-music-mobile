@@ -164,20 +164,20 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         try {
           qimei.current = await getQQQimei(device.current)
         } catch (error) {
-          log.warn('[登录][QQ][手机号]QIMEI 获取失败，重试一次', error)
+          log.warn('ACCOUNT qimei_fetch_retry platform=tx attempt=1 reason=unknown', error)
           qimei.current = await getQQQimei(device.current)
         }
       }
       return { device: device.current, qimei: qimei.current }
     } catch (error) {
-      log.error('[登录][QQ][手机号]设备/QIMEI准备失败', error)
+      log.error('ACCOUNT qimei_fetch_failed platform=tx stage=get_qimei reason=unknown', error)
       throw error
     }
   }, [])
 
   const sendCode = useCallback(async () => {
     if (!/^\d{5,20}$/.test(phone)) {
-      log.warn('[登录][QQ][手机号]验证码发送前校验失败', { reason: '手机号格式错误' })
+      log.warn('ACCOUNT send_captcha_skipped platform=tx stage=validate reason=invalid_param action=input_required')
       return toast('请输入正确手机号')
     }
     if (cooldown > 0) return
@@ -192,16 +192,13 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         if (captchaRetryRef.current < 2) {
           captchaRetryRef.current += 1
           const delay = 1500 * captchaRetryRef.current
-          log.warn('[登录][QQ][手机号]触发风控，静默重试发码', {
-            attempt: captchaRetryRef.current,
-            delayMs: delay,
-          })
+          log.warn(`ACCOUNT send_captcha_retry platform=tx attempt=${captchaRetryRef.current} reason=risk_control`)
           setTimeout(() => sendRef.current?.(), delay)
           return
         }
         captchaRetryRef.current = 0
         if (result.securityUrl) {
-          log.warn('[登录][QQ][手机号]展示净化版验证页', { securityUrl: result.securityUrl })
+          log.warn('ACCOUNT captcha_page_shown platform=tx reason=risk_control action=captcha_verify_required')
           setVerifyUrl(result.securityUrl)
         } else {
           toast('需要安全验证，但未返回验证页地址', 'long')
@@ -228,7 +225,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         1000
       )
     } catch (error) {
-      log.error('[登录][QQ][手机号]验证码发送失败', error)
+      log.error('ACCOUNT send_captcha_failed platform=tx reason=unknown', error)
       toast(error instanceof Error ? error.message : 'QQ验证码发送失败', 'long')
     } finally {
       setSending(false)
@@ -244,7 +241,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   const handleWebViewMessage = useCallback(
     (event: { nativeEvent: { data: string } }) => {
       if (event.nativeEvent.data === 'captchaDone') {
-        log.info('[登录][QQ][手机号]验证组件回调完成，自动重发验证码')
         setVerifyUrl('')
         setTimeout(() => sendRef.current?.(), 500)
       }
@@ -254,7 +250,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
 
   const login = useCallback(async () => {
     if (!phone || !code) {
-      log.warn('[登录][QQ][手机号]登录前校验失败', { reason: '手机号或验证码为空' })
+      log.warn('ACCOUNT login_skipped platform=tx stage=validate reason=invalid_param action=input_required')
       return toast('请输入手机号和验证码')
     }
     setLogging(true)
@@ -266,7 +262,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       toast('QQ音乐登录成功')
       handleClose()
     } catch (error) {
-      log.error('[登录][QQ][手机号]登录失败', error)
+      log.error('ACCOUNT login_failed platform=tx reason=unknown', error)
       toast(error instanceof Error ? error.message : 'QQ登录失败', 'long')
     } finally {
       setLogging(false)

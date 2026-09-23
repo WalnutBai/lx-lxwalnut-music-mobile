@@ -13,7 +13,7 @@ function getClient() {
   const password = settings['sync.webdav.password']
 
   if (!url || !username) {
-    webDAVLog.error('WebDAV 未配置')
+    webDAVLog.error('client_init_failed stage=get_client reason=not_found')
     throw new Error('WebDAV 未配置')
   }
 
@@ -70,7 +70,9 @@ export const listWebDAVFolders = async (folder?: LX.WebDAV.DriveFolder | null) =
   try {
     contents = (await client.getDirectoryContents(basePath)) as Array<FileStat & { type: string }>
   } catch (error: any) {
-    webDAVLog.error('listWebDAVFolders error', { error, status: error.status })
+    webDAVLog.error(
+      `list_folders_failed stage=list_dir status=${error?.status ?? 'unknown'} reason=${error?.message ?? 'unknown'}`
+    )
     if (error.status === 404 || error.status === 409) {
       return []
     }
@@ -140,7 +142,9 @@ const scanFolder = async (
   try {
     contents = (await client.getDirectoryContents(basePath)) as Array<FileStat & { type: string }>
   } catch (error: any) {
-    webDAVLog.error('scanFolder error', { error, status: error.status })
+    webDAVLog.error(
+      `scan_folder_failed stage=list_dir status=${error?.status ?? 'unknown'} reason=${error?.message ?? 'unknown'}`
+    )
     if (error.status === 404 || error.status === 409) {
       return result
     }
@@ -158,7 +162,9 @@ const scanFolder = async (
           ))
         )
       } catch (error: any) {
-        webDAVLog.error('scanFolder recursive error', { path, error, status: error.status })
+        webDAVLog.error(
+          `scan_folder_failed stage=scan_recursive url=${path} status=${error?.status ?? 'unknown'} reason=${error?.message ?? 'unknown'}`
+        )
         // Skip folders that return 403 or other errors
       }
       onProgress?.(result.length, path)
@@ -222,9 +228,9 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
       }
     }
   } catch (error) {
-    webDAVLog.warn('getWebDAVConfig failed', {
-      error: error instanceof Error ? error.message : String(error),
-    })
+    webDAVLog.warn(
+      `config_read_failed stage=fix_legacy_path reason=${error instanceof Error ? error.message : String(error)} fallback=use_raw_path`
+    )
   }
 
   // webdav 库会把 Basic Auth 凭据嵌入 URL；TrackPlayer 不可靠支持 userinfo，

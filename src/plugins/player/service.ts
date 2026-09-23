@@ -77,11 +77,9 @@ const registerPlaybackService = async () => {
       console.log(
         `[RemoteStop] 通知被清除（用户划掉或系统清理）→ 仅暂停播放，不退出应用 | appState=${AppState.currentState} playState=${playState} pos=${position}`,
       )
-      log.warn('[RemoteStop] 通知被清除，仅暂停播放，不退出应用', {
-        appState: AppState.currentState,
-        playState,
-        position,
-      })
+      log.warn(
+        `PLAYER remote_stop_ignored reason=cancelled action=pause_only appState=${AppState.currentState} playState=${playState} position=${position}`
+      )
     })()
     void pause()
   })
@@ -105,7 +103,7 @@ const registerPlaybackService = async () => {
 
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async (err: any) => {
     console.log(`[PlaybackError] msg=${err?.message} code=${err?.code}`)
-    playerLog.error('PlaybackError:', err?.message || err?.code || 'Unknown')
+    playerLog.error(`playback_failed musicId=${playerState.playMusicInfo.musicInfo?.id ?? 'unknown'} stage=playback reason=${err?.message || err?.code || 'unknown'}`)
 
     try {
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
@@ -118,7 +116,7 @@ const registerPlaybackService = async () => {
         await removeDataMultiple(cacheKeys)
       }
     } catch (e) {
-      playerLog.warn('Cache clear failed:', e)
+      playerLog.warn(`cache_clear_failed stage=playback_error_cleanup reason=${e instanceof Error ? e.message : String(e ?? 'unknown')} action=skip`)
     }
 
     global.app_event.error()

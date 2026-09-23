@@ -173,10 +173,6 @@ export default forwardRef<MusicListType, MusicListProps>(
             listDetailInfo.source === source &&
             listDetailInfo.list.length
           ) {
-            if (global.lx.isEnableLog)
-              log.info(`[SonglistDetail] loadList cache hit`, {
-                listCount: listDetailInfo.list.length,
-              })
             requestAnimationFrame(() => {
               fullListRef.current = listDetailInfo.list
               listRef.current?.setList(listDetailInfo.list)
@@ -187,15 +183,8 @@ export default forwardRef<MusicListType, MusicListProps>(
           listRef.current?.setStatus('loading')
           const page = 1
           setListDetailInfo(info.source, info.id)
-          if (global.lx.isEnableLog)
-            log.info(`[SonglistDetail] loadList start`, { source, id, page, isRefresh })
           return getListDetail(id, source, page, isRefresh)
             .then((listDetail) => {
-              if (global.lx.isEnableLog)
-                log.info(`[SonglistDetail] loadList got data`, {
-                  songCount: listDetail.list.length,
-                  total: listDetail.total,
-                })
               const result = setListDetail(listDetail, id, page)
               const detailInfoResult = createDetailInfo(result.info)
               if (isUnmountedRef.current) return detailInfoResult
@@ -211,7 +200,9 @@ export default forwardRef<MusicListType, MusicListProps>(
             })
             .catch((err) => {
               if (global.lx.isEnableLog)
-                log.info(`[SonglistDetail] loadList error`, { error: err?.message })
+                log.error(
+                  `SEARCH list_load_failed source=${source} listId=${id} page=${page} stage=fetch_page reason=${err?.message ?? 'unknown'}`
+                )
               // 不受门控：这里是「打开歌单 → 加载失败」的第一现场
               console.error(
                 `[歌单详情页 ✗] loadList 失败 source=${source} id=${id} isRefresh=${isRefresh}：name=${
@@ -279,7 +270,6 @@ export default forwardRef<MusicListType, MusicListProps>(
             fullListRef.current = currentList
             const filtered = filterList(currentList, searchText)
             listRef.current?.setList(filtered)
-            log.info(`[乐观更新] 已添加歌曲到列表: ${song.name}, 当前共 ${currentList.length} 首`)
           }
         },
         exitMultiSelectMode() {

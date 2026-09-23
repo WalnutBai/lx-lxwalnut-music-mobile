@@ -50,7 +50,7 @@ export const checkUpdate = async (silent = false) => {
       history,
     }
   } catch (err) {
-    log.error('[Version] 获取版本信息失败:', (err as any)?.message)
+    log.error(`APP version_check_failed stage=fetch_version_info reason=${(err as any)?.message ?? 'unknown'}`)
     versionInfo.newVersion = {
       version: '0.0.0',
       desc: '',
@@ -87,20 +87,17 @@ export const downloadUpdate = () => {
   versionActions.setVersionInfo({ status: 'downloading' })
   versionActions.setProgress({ total: 0, current: 0 })
   const version = versionState.versionInfo.newVersion!.version
-  log.info(`[Update] Starting download for version ${version}`)
 
   downloadNewVersion(version, (total: number, current: number) => {
     versionActions.setProgress({ total, current })
   })
     .then(() => {
       versionActions.setVersionInfo({ status: 'downloaded' })
-      log.info(`[Update] Download completed for version ${version}`)
     })
     .catch((err: any) => {
       versionActions.setVersionInfo({ status: 'error' })
       log.error(
-        `[Update] Download failed for version ${version}:`,
-        err?.message || err || 'Unknown error'
+        `APP download_update_failed id=${version} stage=download reason=${err?.message || err || 'unknown'}`
       )
     })
 }

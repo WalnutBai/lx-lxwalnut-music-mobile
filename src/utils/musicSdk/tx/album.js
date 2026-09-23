@@ -10,7 +10,9 @@ export default {
 
   async getAlbumDetail(albumMid, retryNum = 0) {
     if (retryNum > 2) {
-      txLog.error('=== txApi.getAlbumDetail 重试次数超限 ===', { albumMid, retryNum })
+      txLog.error(
+        `album_detail_request_failed albumMid=${albumMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
       return Promise.reject(new Error('获取专辑详情失败'))
     }
 
@@ -36,12 +38,9 @@ export default {
         body.code != this.successCode ||
         body.req.code != this.successCode
       ) {
-        txLog.warn('=== txApi.getAlbumDetail 获取失败，准备重试 ===', {
-          albumMid,
-          bodyCode: body?.code,
-          reqCode: body?.req?.code,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `album_detail_retry albumMid=${albumMid} bodyCode=${body?.code ?? 'none'} reqCode=${body?.req?.code ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+        )
         return this.getAlbumDetail(albumMid, ++retryNum)
       }
 
@@ -49,19 +48,18 @@ export default {
 
       return data
     } catch (error) {
-      txLog.error('=== txApi.getAlbumDetail 出错 ===', {
-        albumMid,
-        error: error.message,
-        stack: error.stack,
-        retryNum: retryNum + 1,
-      })
+      txLog.error(
+        `album_detail_request_failed albumMid=${albumMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
       return this.getAlbumDetail(albumMid, ++retryNum)
     }
   },
 
   async getAlbum(albumMid, retryNum = 0) {
     if (retryNum > 2) {
-      txLog.error('=== txApi.getAlbum 重试次数超限 ===', { albumMid, retryNum })
+      txLog.error(
+        `album_request_failed albumMid=${albumMid} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
       return Promise.reject(new Error('获取专辑详情失败'))
     }
 
@@ -87,15 +85,14 @@ export default {
       const reqCode = body?.req?.code
 
       if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-        txLog.warn('=== txApi.getAlbum 获取失败 ===', {
-          albumMid,
-          bodyCode,
-          reqCode,
-          retryNum: retryNum + 1,
-        })
+        txLog.warn(
+          `album_request_retry albumMid=${albumMid} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+        )
 
         if (reqCode === 104400 || reqCode === 500003) {
-          txLog.warn('=== txApi.getAlbum 需要登录或参数错误，跳过重试 ===', { albumMid, reqCode })
+          txLog.warn(
+            `album_request_skipped albumMid=${albumMid} code=${reqCode} reason=${reqCode === 104400 ? 'auth_failed' : 'invalid_param'} action=skip_retry`
+          )
           return Promise.reject(new Error(`获取专辑详情失败: 错误码${reqCode}`))
         }
 
@@ -124,10 +121,7 @@ export default {
       try {
         detailInfo = await this.getAlbumDetail(albumMid)
       } catch (e) {
-        txLog.warn('=== txApi.getAlbum 获取专辑详情失败，使用默认信息 ===', {
-          albumMid,
-          error: e.message,
-        })
+        txLog.warn(`album_detail_fallback albumMid=${albumMid} reason=unknown action=use_default_info`)
       }
 
       const info = this.handleAlbumInfo(data, albumMid, detailInfo)
@@ -137,12 +131,9 @@ export default {
         info,
       }
     } catch (error) {
-      txLog.error('=== txApi.getAlbum 出错 ===', {
-        albumMid,
-        error: error.message,
-        stack: error.stack,
-        retryNum: retryNum + 1,
-      })
+      txLog.error(
+        `album_request_failed albumMid=${albumMid} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
       return this.getAlbum(albumMid, ++retryNum)
     }
   },

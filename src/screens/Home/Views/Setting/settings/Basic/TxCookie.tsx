@@ -2,7 +2,6 @@ import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import InputItem from '../../components/InputItem'
 import { createStyle, toast } from '@/utils/tools'
-import { log } from '@/utils/log'
 import { memo, useCallback, useEffect } from 'react'
 import { View } from 'react-native'
 import { useI18n } from '@/lang'
@@ -14,7 +13,6 @@ export default memo(() => {
 
   const handleTxCookieChanged = useCallback(
     (text: string) => {
-      log.info('[登录][QQ]手动更新 Cookie', { hasCookie: Boolean(text), cookieLength: text.length })
       updateSetting({ 'common.tx_cookie': text })
       if (text && text.length > 50) {
         toast(t('setting_basic_tx_cookie') + ' ' + t('saved'))
@@ -25,10 +23,6 @@ export default memo(() => {
 
   useEffect(() => {
     const handleCookieSet = (cookie: string) => {
-      log.info('[登录][QQ]收到 Cookie 写入事件', {
-        hasCookie: Boolean(cookie),
-        cookieLength: cookie.length,
-      })
       updateSetting({ 'common.tx_cookie': cookie })
       if (cookie) void checkPlatformAccount('tx')
     }

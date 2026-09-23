@@ -49,14 +49,21 @@ const isFailedBody = (body) => {
  * 请求体可能是字符串（已序列化的 JSON / form），也可能是对象（各 SDK 直接传的 `body: {...}`，
  * 因为 handleRequestData 用的是解构后的局部副本，不会把序列化结果写回调用方的 options）。
  * 直接拼进模板串会变成 `[object Object]`，所以这里统一序列化一次。
+ * 字符串截断到 500 字符：加密接口（酷我 bang_info 等）的密文响应是 URL 编码长串，
+ * 还有 HTML 风控页，全量打进日志就是几千行的噪音，保留前缀足够定位。
  */
+const LOG_BODY_MAX = 500
 const bodyForLog = (body) => {
-  if (typeof body === 'string') return body
-  try {
-    return JSON.stringify(body)
-  } catch (err) {
-    return String(body)
-  }
+  const str = typeof body === 'string' ? body : (() => {
+    try {
+      return JSON.stringify(body)
+    } catch (err) {
+      return String(body)
+    }
+  })()
+  return str.length > LOG_BODY_MAX
+    ? `${str.slice(0, LOG_BODY_MAX)}…(截断，共 ${str.length} 字符)`
+    : str
 }
 
 /**
@@ -79,7 +86,7 @@ export const httpFetch = (url, options = { method: 'get' }) => {
               resp.statusMessage
             } 耗时=${costMs}ms 完整响应=${options.binary ? '[binary]' : bodyForLog(resp.body)}`
           )
-        } else if (!options.binary && isFailedBody(resp.body)) {
+        } else if (!options.binary && !options.skipBusinessCheck && isFailedBody(resp.body)) {
           console.error(
             `${prefix} ✗ 业务失败（HTTP 200 但 code 不在成功集合）：完整响应=${bodyForLog(
               resp.body
@@ -340,10 +347,16 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
             // ⚠️ 以前这里**静默吞掉**解析失败：resp.body 保持字符串，下游 SDK 拿
             // `body.code` 只会得到 undefined，最后抛一个毫无信息量的错（如 wy 的
             // `try max num`），于是「歌单/搜索加载失败」永远查不出原因。
-            // 现在把完整原始响应打出来 —— 服务端返回 HTML 错误页 / 风控页 / 空响应都看得见。
-            console.error(
-              `[HTTP ${url}] ✗ 响应不是合法 JSON（已保持原始字符串交给下游）：解析错误=${error?.message} 原始响应=${resp.body}`
-            )
+            // 现在把原始响应打出来 —— 服务端返回 HTML 错误页 / 风控页 / 空响应都看得见。
+            // ⚠️ skipBusinessCheck（加密接口）跳过：响应是密文，parse 失败是预期路径，
+            // SDK 层会自行解密；且必须用 bodyForLog 截断，否则密文/风控页满屏刷日志。
+            if (!options.skipBusinessCheck) {
+              console.error(
+                `[HTTP ${url}] ✗ 响应不是合法 JSON（已保持原始字符串交给下游）：解析错误=${
+                  error?.message
+                } 原始响应=${bodyForLog(resp.body)}`
+              )
+            }
           }
           return resp
         })

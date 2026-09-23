@@ -29,12 +29,9 @@ const request = async (url, data = {}) => {
       form: weapi({ ...data, csrf_token: csrfToken || '' }),
     }).promise
   } catch (error) {
-    log.error('[网易扩展][请求异常]', {
-      traceId,
-      endpoint: url,
-      durationMs: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : String(error),
-    })
+    log.error(
+      `SEARCH request_failed source=wy stage=${url} traceId=${traceId} reason=${toLogReason(error, 'network')} elapsed=${Date.now() - startedAt}ms`
+    )
     throw error
   }
 
@@ -42,14 +39,11 @@ const request = async (url, data = {}) => {
   const isCloudDetailResponse = url === '/v1/cloud/get/byids' && Array.isArray(body)
   if (statusCode !== 200 || (body?.code !== 200 && !isCloudDetailResponse)) {
     const message = body?.message || '网易云请求失败'
-    log.error('[网易扩展][请求失败]', {
-      traceId,
-      endpoint: url,
-      durationMs: Date.now() - startedAt,
-      statusCode,
-      bodyCode: body?.code,
-      message,
-    })
+    const reason =
+      statusCode >= 500 ? 'http_status_5xx' : statusCode >= 400 ? 'http_status_4xx' : 'unknown'
+    log.error(
+      `SEARCH request_failed source=wy stage=${url} traceId=${traceId} code=${statusCode} reason=${reason} elapsed=${Date.now() - startedAt}ms response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
+    )
     throw new Error(message)
   }
   return body
@@ -68,6 +62,16 @@ const getErrorMessage = (error) => {
   return String(error)
 }
 
+const toLogReason = (error, fallback = 'unknown') => {
+  const text = getErrorMessage(error)
+  if (/超时|timeout/i.test(text)) return 'timeout'
+  if (/登录状态已过期|cookie/i.test(text)) return 'cookie_expired'
+  if (/HTTP\s*5\d\d/.test(text)) return 'http_status_5xx'
+  if (/HTTP\s*4\d\d/.test(text)) return 'http_status_4xx'
+  if (/无法连接|无法访问|network|connect/i.test(text)) return 'network'
+  return fallback
+}
+
 const uploadRequest = async (url, data, crypto = 'eapi', timeout = 15000) => {
   const cookie = settingState.setting['common.wy_cookie']
   if (!cookie) throw new Error('未设置网易云 Cookie')
@@ -79,7 +83,6 @@ const uploadRequest = async (url, data, crypto = 'eapi', timeout = 15000) => {
       ? `https://music.163.com/weapi${url}`
       : `https://interfacepc.music.163.com/eapi${url}`
   try {
-    log.info('[网易云盘上传][请求开始]', { traceId, stage: url, crypto, timeout })
     const { body, statusCode } = await httpFetch(endpoint, {
       timeout,
       method: 'post',
@@ -93,16 +96,6 @@ const uploadRequest = async (url, data, crypto = 'eapi', timeout = 15000) => {
           ? weapi({ ...data, csrf_token: csrfToken || '' })
           : eapi(`/api${url}`, data),
     }).promise
-    log.info('[网易云盘上传][请求响应]', {
-      traceId,
-      stage: url,
-      crypto,
-      durationMs: Date.now() - startedAt,
-      statusCode,
-      bodyCode: body?.code,
-      bodyMessage: body?.message || body?.msg,
-      bodyKeys: body && typeof body === 'object' ? Object.keys(body).slice(0, 20) : [],
-    })
     if (statusCode !== 200 || body?.code !== 200) {
       throw new Error(
         body?.message || body?.msg || `HTTP ${statusCode}，业务码 ${body?.code ?? '缺失'}`
@@ -111,13 +104,9 @@ const uploadRequest = async (url, data, crypto = 'eapi', timeout = 15000) => {
     return body
   } catch (error) {
     const message = getErrorMessage(error)
-    log.error('[网易云盘上传][请求失败]', {
-      traceId,
-      stage: url,
-      crypto,
-      durationMs: Date.now() - startedAt,
-      message,
-    })
+    log.error(
+      `LIBRARY cloud_upload_failed platform=wy stage=${url} crypto=${crypto} traceId=${traceId} reason=${toLogReason(message)} elapsed=${Date.now() - startedAt}ms`
+    )
     throw error instanceof Error ? error : new Error(message)
   }
 }
@@ -148,54 +137,35 @@ const readCloudUrl = (body) => {
 export default {
   async getPersonalFm() {
     const startedAt = Date.now()
-    log.info('[网易私人FM][开始加载]')
     try {
       const body = await request('/v1/radio/get')
       const songs = normalizeRadioList(body)
       const ids = songs.map((song) => song?.id).filter(Boolean)
       const list = ids.length ? (await musicDetailApi.getList(ids, 0, true)).list : []
-      log.info('[网易私人FM][加载成功]', {
-        durationMs: Date.now() - startedAt,
-        rawCount: songs.length,
-        convertedCount: list.length,
-        missingCoverCount: list.filter((item) => !(item?.meta?.picUrl || item?.img)).length,
-      })
       return list
     } catch (error) {
-      log.error('[网易私人FM][加载失败]', {
-        durationMs: Date.now() - startedAt,
-        error: error instanceof Error ? error.stack || error.message : String(error),
-      })
+      log.error(
+        `SEARCH fm_load_failed source=wy stage=api_request reason=${toLogReason(error)} elapsed=${Date.now() - startedAt}ms`
+      )
       throw error
     }
   },
 
   async getNewAlbums(limit = 30, offset = 0, area = 'ALL') {
     const startedAt = Date.now()
-    log.info('[网易最新专辑][开始加载]', { limit, offset, area })
     try {
       const body = await request('/album/new', { limit, offset, total: true, area })
       const list = Array.isArray(body?.albums) ? body.albums : []
-      log.info('[网易最新专辑][加载成功]', {
-        durationMs: Date.now() - startedAt,
-        listCount: list.length,
-        total: body?.total ?? 0,
-      })
       return { list, total: body?.total || 0 }
     } catch (error) {
-      log.error('[网易最新专辑][加载失败]', {
-        durationMs: Date.now() - startedAt,
-        limit,
-        offset,
-        area,
-        error: error instanceof Error ? error.stack || error.message : String(error),
-      })
+      log.error(
+        `SEARCH latest_albums_load_failed source=wy stage=api_request limit=${limit} offset=${offset} reason=${toLogReason(error)} elapsed=${Date.now() - startedAt}ms`
+      )
       throw error
     }
   },
 
   async getCloudSongs(limit = 100, offset = 0) {
-    log.info('[网易云盘][开始请求列表]', { limit, offset })
     return request('/v1/cloud/get', { limit, offset })
   },
 
@@ -226,20 +196,11 @@ export default {
           },
         }
       })
-      log.info('[网易云盘][列表加载成功]', {
-        durationMs: Date.now() - startedAt,
-        recordCount: records.length,
-        simpleSongCount: songs.length,
-        convertedCount: result.length,
-      })
       return result
     } catch (error) {
-      log.error('[网易云盘][列表加载失败]', {
-        durationMs: Date.now() - startedAt,
-        limit,
-        offset,
-        error: error instanceof Error ? error.stack || error.message : String(error),
-      })
+      log.error(
+        `SEARCH cloud_list_load_failed source=wy stage=api_request limit=${limit} offset=${offset} reason=${toLogReason(error)} elapsed=${Date.now() - startedAt}ms`
+      )
       throw error
     }
   },
@@ -311,7 +272,6 @@ export default {
     let published
     let resultType = 'uploaded'
     if (!check.needUpload) {
-      log.info('[网易云盘上传][文件命中服务器去重，执行导入]')
       const importCheck = await uploadRequest('/cloud/upload/check/v2', {
         uploadType: 0,
         songs: JSON.stringify([{ md5, songId: matchSongId || -2, bitrate, fileSize: size }]),
@@ -364,16 +324,11 @@ export default {
       )
       const uploadResult = uploadToken.result || {}
       if (!uploadResult.objectKey || !uploadResult.token) throw new Error('获取文件上传 token 失败')
-      log.info('[网易云盘上传][LBS请求开始]', { bucket })
       const lbsResponse = await httpFetch(
         `https://wanproxy.127.net/lbs?version=1.0&bucketname=${bucket}`
       ).promise
       const lbs = lbsResponse.body
       const uploadUrl = lbs?.upload?.[0]
-      log.info('[网易云盘上传][LBS请求响应]', {
-        statusCode: lbsResponse.statusCode,
-        hasUploadUrl: Boolean(uploadUrl),
-      })
       if (lbsResponse.statusCode !== 200 || !uploadUrl) {
         throw new Error(`获取上传服务器地址失败（HTTP ${lbsResponse.statusCode}）`)
       }
@@ -400,10 +355,6 @@ export default {
       const uploadResponse = await uploadTask
       const uploadStatus = uploadResponse.info().status
       const uploadBody = uploadResponse.text()
-      log.info('[网易云盘上传][NOS响应]', {
-        statusCode: uploadStatus,
-        body: uploadBody.slice(0, 500),
-      })
       if (uploadStatus < 200 || uploadStatus >= 300) {
         throw new Error(`NOS 文件上传失败（HTTP ${uploadStatus}）：${uploadBody.slice(0, 200)}`)
       }
@@ -449,25 +400,12 @@ export default {
           songId: cloudSongId,
           adjustSongId: catalogSongId,
         })
-        log.info('[网易云盘上传][歌曲匹配成功]', { cloudSongId, catalogSongId })
       } catch (error) {
-        log.warn('[网易云盘上传][歌曲匹配失败，不影响导入结果]', {
-          cloudSongId,
-          catalogSongId,
-          error: getErrorMessage(error),
-        })
+        log.warn(
+          `LIBRARY song_match_failed platform=wy cloudSongId=${cloudSongId} catalogSongId=${catalogSongId} reason=${toLogReason(error)} action=continue_import`
+        )
       }
-    } else {
-      log.info('[网易云盘上传][歌曲匹配跳过]', {
-        cloudSongId,
-        catalogSongId,
-        reason:
-          String(cloudSongId) === String(catalogSongId)
-            ? '导入结果已关联目标曲库歌曲'
-            : '缺少有效匹配参数',
-      })
     }
-    log.info('[网易云盘上传][处理完成]', { resultType, cloudSongId, catalogSongId, size })
     return { ...published, resultType, cloudSongId, catalogSongId, size }
   },
 }

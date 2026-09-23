@@ -13,7 +13,7 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 
-const DEFAULT_MAX_LOG_LINES = 2000
+const DEFAULT_MAX_LOG_LINES = 200
 const LIST_MAX_HEIGHT = Dimensions.get('window').height * 0.5
 
 export default memo(() => {

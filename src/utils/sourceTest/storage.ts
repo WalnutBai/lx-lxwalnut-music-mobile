@@ -15,7 +15,7 @@ export const saveKeywords = async (keywords: SourceKeywords) => {
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(keywords))
   } catch (error) {
-    log.error('[源测试] 保存关键词失败:', error)
+    log.error(`APP keyword_save_failed stage=storage reason=${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
@@ -31,6 +31,6 @@ export const saveSettings = async (settings: TestSettings) => {
   try {
     await AsyncStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
   } catch (error) {
-    log.error('[源测试] 保存设置失败:', error)
+    log.error(`APP settings_save_failed stage=storage reason=${error instanceof Error ? error.message : String(error)}`)
   }
 }

@@ -201,7 +201,7 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       console.error(`[编辑标签] 错误信息: ${err.message}`)
       console.error(`[编辑标签] 错误堆栈: ${err.stack || '无'}`)
       console.error(`[编辑标签] 文件路径: ${filePath.current}`)
-      log.error(`save (${filePath.current}) metadata failed: \n${err.message}`)
+      log.error(`LIBRARY metadata_save_failed path=${filePath.current} reason=${err?.message ?? 'unknown'}`)
       toast(global.i18n.t('metadata_edit_modal_failed'), 'long')
       return
     } finally {

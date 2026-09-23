@@ -77,22 +77,9 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
     const { selectedList, listId: fromListId } = selectInfo
     dialogRef.current?.setVisible(false)
     
-    log.info('[MusicMultiAddModal] handleSelect 开始', {
-      playlistType,
-      toListId: listInfo.id,
-      toListName: listInfo.name,
-      fromListId,
-      selectedCount: selectedList.length,
-      selectedSongs: selectedList.map(m => ({
-        name: m.name,
-        source: m.source,
-        songId: m.meta?.songId,
-      })),
-    })
-    
     if (playlistType === 'wy') {
       if (!selectedList.length) {
-        log.error('[MusicMultiAddModal] 网易歌单添加失败: selectedList 为空')
+        log.error('LIBRARY song_add_failed platform=wy stage=validate reason=invalid_param')
         return
       }
       
@@ -102,25 +89,14 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       });
       
       if (invalidSongs.length > 0) {
-        log.error('[MusicMultiAddModal] 网易歌单添加失败: 部分歌曲 ID 格式不正确', {
-          invalidCount: invalidSongs.length,
-          invalidSongs: invalidSongs.map(m => ({
-            name: m.name,
-            source: m.source,
-            songId: m.meta?.songId,
-          })),
-          expected: '纯数字ID',
-        })
+        log.error(`LIBRARY song_add_failed platform=wy stage=validate count=${invalidSongs.length} reason=invalid_param`)
         toast(`${invalidSongs.length}首歌曲不支持添加到网易云歌单（ID格式不兼容）`)
         return;
       }
       
       const toListId = String(listInfo.id)
       if (toListId.startsWith('tx__')) {
-        log.error('[MusicMultiAddModal] 网易歌单添加失败: 目标歌单 ID 格式错误', {
-          toListId,
-          expected: '网易云歌单ID（纯数字）',
-        })
+        log.error(`LIBRARY song_add_failed platform=wy stage=validate listId=${toListId} reason=invalid_param`)
         toast('目标歌单 ID 格式错误，请选择网易云歌单')
         return
       }
@@ -140,13 +116,10 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         updateWySubscribedPlaylistTrackCount(toListId, songIds.length)
         clearListDetailCache('wy', toListId)
         global.app_event.playlist_updated({ source: 'wy', listId: toListId })
-        log.info('[MusicMultiAddModal] 网易歌单添加成功', { toListId, songCount: songIds.length })
       }).catch((err) => {
-        log.error('[MusicMultiAddModal] 网易歌单添加失败', {
-          error: err.message || err,
-          toListId,
-          songCount: songIds.length,
-        })
+        log.error(
+          `LIBRARY song_add_failed platform=wy listId=${toListId} count=${songIds.length} reason=${err?.message ?? 'unknown'}`
+        )
         toast(err.message || t('list_edit_action_tip_add_failed'))
       })
       return
@@ -154,45 +127,27 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
     
     if (playlistType === 'tx') {
       if (!selectedList.length) {
-        log.error('[MusicMultiAddModal] QQ歌单添加失败: selectedList 为空')
+        log.error('LIBRARY song_add_failed platform=tx stage=validate reason=invalid_param')
         return
       }
       
       const nonTxSongs = selectedList.filter(m => m.source !== 'tx');
       if (nonTxSongs.length > 0) {
-        log.error('[MusicMultiAddModal] QQ歌单添加失败: 部分歌曲来源不是QQ音乐', {
-          nonTxCount: nonTxSongs.length,
-          nonTxSongs: nonTxSongs.map(m => ({
-            name: m.name,
-            source: m.source,
-          })),
-          note: 'QQ歌单只能添加QQ音乐的歌曲',
-        })
+        log.error(`LIBRARY song_add_failed platform=tx stage=validate count=${nonTxSongs.length} reason=unsupported`)
         toast(`QQ歌单只能添加QQ音乐的歌曲，有${nonTxSongs.length}首歌曲不支持跨平台添加`)
         return;
       }
       
       const invalidSongs = selectedList.filter(m => !(m.meta as any).mid && !(m.meta as any).songmid && !(m.meta as any).strMediaMid && !m.meta.songId);
       if (invalidSongs.length > 0) {
-        log.error('[MusicMultiAddModal] QQ歌单添加失败: 部分歌曲 mid 为空', {
-          invalidCount: invalidSongs.length,
-          invalidSongs: invalidSongs.map(m => ({
-            name: m.name,
-            source: m.source,
-            meta: m.meta,
-          })),
-        })
+        log.error(`LIBRARY song_add_failed platform=tx stage=validate count=${invalidSongs.length} reason=invalid_param`)
         toast(`${invalidSongs.length}首歌曲 mid 为空，无法添加`)
         return;
       }
       
       const toListId = String(listInfo.id).replace('tx__', '')
       if (!toListId || toListId === String(listInfo.id)) {
-        log.error('[MusicMultiAddModal] QQ歌单添加失败: 目标歌单 ID 格式错误', {
-          originalId: listInfo.id,
-          toListId,
-          expected: 'tx__开头的ID',
-        })
+        log.error(`LIBRARY song_add_failed platform=tx stage=validate listId=${listInfo.id} reason=invalid_param`)
         toast('目标歌单 ID 格式错误，请选择 QQ 歌单')
         return
       }
@@ -208,13 +163,6 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         })
         .reverse()
       
-      log.info('[MusicMultiAddModal] QQ歌单添加开始', {
-        toListId,
-        songCount: songMids.length,
-        songMids,
-        songSources: selectedList.map(m => m.source),
-      })
-      
       txApi.addSongToPlaylist(toListId, songMids).then(() => {
         if (listInfo.dirid === 201) {
           for (const music of selectedList) {
@@ -229,20 +177,17 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       }).then(() => {
         onAdded?.()
         toast(t('list_edit_action_tip_add_success'))
-        log.info('[MusicMultiAddModal] QQ歌单添加成功', { toListId, songCount: songMids.length })
       }).catch((err) => {
-        log.error('[MusicMultiAddModal] QQ歌单添加失败', {
-          error: err.message || err,
-          toListId,
-          songCount: songMids.length,
-        })
+        log.error(
+          `LIBRARY song_add_failed platform=tx listId=${toListId} count=${songMids.length} reason=${err?.message ?? 'unknown'}`
+        )
         toast(err.message || t('list_edit_action_tip_add_failed'))
       })
       return
     }
     if (playlistType === 'kg') {
       if (!selectedList.length) {
-        log.error('[MusicMultiAddModal] 酷狗歌单添加失败: selectedList 为空')
+        log.error('LIBRARY song_add_failed platform=kg stage=validate reason=invalid_param')
         return
       }
 
@@ -254,40 +199,20 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
 
       const nonKgSongs = selectedList.filter(m => m.source !== 'kg');
       if (nonKgSongs.length > 0) {
-        log.error('[MusicMultiAddModal] 酷狗歌单添加失败: 部分歌曲来源不是酷狗', {
-          nonKgCount: nonKgSongs.length,
-          nonKgSongs: nonKgSongs.map(m => ({
-            name: m.name,
-            source: m.source,
-          })),
-          note: '酷狗歌单只能添加酷狗音乐的歌曲',
-        })
+        log.error(`LIBRARY song_add_failed platform=kg stage=validate count=${nonKgSongs.length} reason=unsupported`)
         toast(`酷狗歌单只能添加酷狗音乐的歌曲，有${nonKgSongs.length}首歌曲不支持跨平台添加`)
         return;
       }
 
       const invalidSongs = selectedList.filter(m => !m.meta.hash && !m.meta.songId);
       if (invalidSongs.length > 0) {
-        log.error('[MusicMultiAddModal] 酷狗歌单添加失败: 部分歌曲 hash 为空', {
-          invalidCount: invalidSongs.length,
-          invalidSongs: invalidSongs.map(m => ({
-            name: m.name,
-            source: m.source,
-            meta: m.meta,
-          })),
-        })
+        log.error(`LIBRARY song_add_failed platform=kg stage=validate count=${invalidSongs.length} reason=invalid_param`)
         toast(`${invalidSongs.length}首歌曲 hash 为空，无法添加`)
         return;
       }
 
       const toListId = String(listInfo.id).replace('kg__', '')
       const listid = Number(toListId)
-
-      log.info('[MusicMultiAddModal] 酷狗歌单添加开始', {
-        toListId: listid,
-        songCount: selectedList.length,
-        songNames: selectedList.map(m => m.name),
-      })
 
       const songsInfo = selectedList.map(music => ({
         name: music.name,
@@ -309,13 +234,10 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           toast(result.message || t('list_edit_action_tip_add_failed'))
         }
         global.app_event.playlist_updated({ source: 'kg', listId: toListId })
-        log.info('[MusicMultiAddModal] 酷狗歌单批量添加完成', { toListId: listid, songCount: selectedList.length, success: result.success })
       }).catch((err) => {
-        log.error('[MusicMultiAddModal] 酷狗歌单批量添加失败', {
-          error: err.message || err,
-          toListId: listid,
-          songCount: selectedList.length,
-        })
+        log.error(
+          `LIBRARY song_batch_add_failed platform=kg listId=${listid} count=${selectedList.length} reason=${err?.message ?? 'unknown'}`
+        )
         toast(err.message || t('list_edit_action_tip_add_failed'))
       })
       return

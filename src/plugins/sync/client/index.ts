@@ -45,7 +45,7 @@ const connectServer = async (host: string, authCode?: string) => {
       case SYNC_CODE.missingAuthCode:
         break
       default:
-        log.r_warn(err.message)
+        log.r_warn(`connect_failed reason=${err.message} action=retry_required`)
         break
     }
 
@@ -56,7 +56,6 @@ const connectServer = async (host: string, authCode?: string) => {
 const disconnectServer = async (isResetStatus = true) =>
   handleDisconnect()
     .then(() => {
-      log.info('disconnect...')
       if (isResetStatus) {
         connectId++
         sendSyncStatus({
@@ -66,7 +65,7 @@ const disconnectServer = async (isResetStatus = true) =>
       }
     })
     .catch((err: any) => {
-      log.error(`disconnect error: ${err.message as string}`)
+      log.error(`disconnect_failed reason=${err.message as string}`)
       sendSyncMessage(err.message as string)
     })
 
