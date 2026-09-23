@@ -11,6 +11,7 @@ import SubTitle from '@/screens/Home/Views/Setting/components/SubTitle'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import Text from '@/components/common/Text'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
+import IsFixedBottomPlayer from './IsFixedBottomPlayer'
 import FloatingPlayerPosition from './FloatingPlayerPosition'
 
 type PlayDetailStyle = 'v1' | 'v2'
@@ -40,6 +41,8 @@ export default memo(() => {
   const isShowSource = useSettingValue('playDetail.isShowSource')
   const isCoverSpin = useSettingValue('playDetail.isCoverSpin')
   const isCoverCircular = useSettingValue('player.isCoverCircular')
+  // 固定布局下悬浮位置调节没有意义，隐藏
+  const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
   const currentStyle: PlayDetailStyle =
     style === true || style === 'v3' ? 'v2' : style === false ? 'v1' : style === 'v1' ? 'v1' : 'v2'
 
@@ -85,7 +88,8 @@ export default memo(() => {
           onChange={(value) => updateSetting({ 'player.isCoverCircular': value })}
         />
         <IsOldPlayerStyle />
-        <FloatingPlayerPosition />
+        <IsFixedBottomPlayer />
+        {isFixedBottomPlayer ? null : <FloatingPlayerPosition />}
       </View>
     </Section>
   )

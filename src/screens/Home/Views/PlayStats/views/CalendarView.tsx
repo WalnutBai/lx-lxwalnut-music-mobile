@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import Badge from '@/components/common/Badge'
 import { QUALITY_BADGE_TYPE, getQualityBadgeText } from '@/utils/qualityBadge'
@@ -33,6 +33,7 @@ interface Props {
 export default memo(({ list, now }: Props) => {
   const theme = useTheme()
   const t = useI18n()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const confirmRef = useRef<ConfirmAlertType>(null)
   const pendingDeleteRef = useRef<string | null>(null)
 
@@ -131,7 +132,7 @@ export default memo(({ list, now }: Props) => {
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
         <Card
           title={t('play_stats_calendar_title')}
           right={
@@ -305,9 +306,7 @@ const styles = createStyle({
   scroll: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  scrollContent: {},
   monthNav: {
     flexDirection: 'row',
     alignItems: 'center',

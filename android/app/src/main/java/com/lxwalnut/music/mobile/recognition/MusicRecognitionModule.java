@@ -1494,25 +1494,27 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
 
     /**
      * 唤起应用到前台
+     * 注意：应用已在前台时绝不能再 startActivity 自己 —— MainActivity 是 singleTask，
+     * Android 14+ 复用非 stopped 状态的已存在实例会抛
+     * IllegalStateException: Can't start activity that is not stopped（闪退）。
+     * 该异常在系统回发的 transaction 中抛出，调用处的 try/catch 接不住。
+     * 识别悬浮窗是 FLAG_NOT_FOCUSABLE，不会夺走 Activity 焦点，hasWindowFocus 判定可靠。
      */
     private void bringAppToForeground() {
         try {
             Activity currentActivity = getCurrentActivity();
-            if (currentActivity != null) {
-                // 应用在前台但可能不在当前 Activity
-                Intent intent = new Intent(reactContext, currentActivity.getClass());
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                reactContext.startActivity(intent);
-            } else {
-                // 应用在后台，通过包名启动
-                String packageName = reactContext.getPackageName();
-                Intent launchIntent = reactContext.getPackageManager().getLaunchIntentForPackage(packageName);
-                if (launchIntent != null) {
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                    reactContext.startActivity(launchIntent);
-                }
+            if (currentActivity != null && currentActivity.hasWindowFocus()) {
+                log("应用已在前台，无需唤起");
+                return;
             }
-            log("已唤起应用到前台");
+            // 应用在后台，通过包名启动
+            String packageName = reactContext.getPackageName();
+            Intent launchIntent = reactContext.getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                reactContext.startActivity(launchIntent);
+                log("已唤起应用到前台");
+            }
         } catch (Exception e) {
             Log.e(TAG, "bringAppToForeground failed", e);
             log("唤起应用失败: " + e.getMessage());

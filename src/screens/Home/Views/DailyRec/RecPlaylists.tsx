@@ -1,7 +1,7 @@
 import { memo, useEffect, useState, useCallback } from 'react'
 import { View, FlatList, RefreshControl, Keyboard } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import wyApi from '@/utils/musicSdk/wy/dailyRec'
@@ -14,6 +14,7 @@ export default memo(({ onOpenDetail }: { onOpenDetail: (info: any) => void }) =>
   const [loading, setLoading] = useState(true)
   const cookie = useSettingValue('common.wy_cookie') as string
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   const loadPlaylists = useCallback((isRefresh = false) => {
     if (!cookie) {
@@ -89,7 +90,7 @@ export default memo(({ onOpenDetail }: { onOpenDetail: (info: any) => void }) =>
         data={playlists}
         renderItem={({ item }) => <ListItem item={item} onPress={handleItemPress} />}
         keyExtractor={item => String(item.id)}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View, FlatList, RefreshControl } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
@@ -44,6 +44,7 @@ export default memo(({ type, onOpenDetail, initialScrollToInfo }: Props) => {
   >([])
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
   useEffect(() => {
@@ -183,7 +184,7 @@ export default memo(({ type, onOpenDetail, initialScrollToInfo }: Props) => {
           />
         )}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

@@ -33,7 +33,8 @@ import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
-import { SONG_LIST_SCROLL_POSITION_KEY, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { SONG_LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListPosition, saveListPosition } from '@/utils/data'
 
 type FlatListType = FlatListProps<ListInfoItem>
@@ -88,6 +89,7 @@ export default forwardRef<ListType, ListProps>(
     { onRefresh, onLoadMore, onOpenDetail, scrollPositionKey = SONG_LIST_SCROLL_POSITION_KEY },
     ref
   ) => {
+    const bottomSafePadding = useBottomPlayerSafePadding()
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setList] = useState<ListInfoItem[]>([])
     const [showSource, setShowSource] = useState(false)
@@ -458,7 +460,7 @@ export default forwardRef<ListType, ListProps>(
             onEndReachedThreshold={END_REACHED_RATIO}
             refreshControl={refreshControl}
             ListFooterComponent={footerComponent}
-            contentContainerStyle={styles.listContentContainer}
+            contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
           />
         )}
       </View>
@@ -494,9 +496,7 @@ const styles = createStyle({
     paddingRight: 10,
   },
   // 底部留出悬浮迷你播放器的高度，避免最后一张歌单卡片被胶囊盖住点不到
-  listContentContainer: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  listContentContainer: {},
   footer: {
     textAlign: 'center',
     padding: 10,

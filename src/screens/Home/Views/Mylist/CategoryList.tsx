@@ -32,7 +32,8 @@ import ListMusicSort, { type ListMusicSortType } from './MyList/ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './MyList/DuplicateMusic'
 import ListImportExport, { type ListImportExportType } from './MyList/ListImportExport'
 import { handleRemove, handleSync } from './MyList/listAction'
-import { LIST_IDS, LIST_SCROLL_POSITION_KEY, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { LIST_IDS, LIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useHorizontalMode } from '@/utils/hooks'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -309,6 +310,7 @@ const PlaylistCard = memo(
 )
 
 export default memo(({ category, onBack }: { category: MyListCategory; onBack: () => void }) => {
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const theme = useTheme()
   const allLists = useMyList()
   const allList = useMemo(
@@ -771,7 +773,7 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
             keyExtractor={(item) => item.id}
             onScroll={handleScroll}
             style={styles.listContainer}
-            contentContainerStyle={styles.listContentContainer}
+            contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
             scrollEnabled={draggingIndex == null}
             getItemLayout={(_, index) => ({
               length: CARD_HEIGHT,
@@ -819,9 +821,7 @@ const styles = createStyle({
     flex: 1,
   },
   // 底部留出悬浮迷你播放器的高度，避免最后一张歌单卡片被胶囊盖住点不到
-  listContentContainer: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  listContentContainer: {},
   columnItem: {
     width: '50%',
   },

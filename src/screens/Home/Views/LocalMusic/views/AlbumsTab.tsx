@@ -6,7 +6,7 @@
 // 详情打开时仅隐藏（保留滚动位置，返回不重置），详情透明背景继承上一级 PageContent 不透底
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
@@ -51,6 +51,7 @@ export default ({
   const { onLayout, width } = useLayout()
   const isHorizontalMode = useHorizontalMode()
   const listColumnCount = isHorizontalMode ? 2 : 1
+  const bottomSafePadding = useBottomPlayerSafePadding()
   // 详情视图：点专辑切到该专辑歌曲列表（同屏条件渲染，与 NewListUI→MusicList 一致）
   const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
 
@@ -201,7 +202,7 @@ export default ({
             // 渲染窗口已由 windowSize={8} 限住，关掉裁剪的内存代价很小。
             removeClippedSubviews={false}
             style={{ flex: 1 }}
-            contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+            contentContainerStyle={{ paddingBottom: bottomSafePadding }}
             ListEmptyComponent={emptyComponent}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           />
@@ -214,7 +215,7 @@ export default ({
             numColumns={listColumnCount}
             contentContainerStyle={{
               paddingHorizontal: 12,
-              paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
+              paddingBottom: bottomSafePadding,
             }}
             style={{ flex: 1 }}
             ListEmptyComponent={emptyComponent}

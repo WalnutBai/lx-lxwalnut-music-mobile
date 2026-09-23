@@ -2,7 +2,7 @@
 // 数据源为本地音乐曲库（useLocalLibrary），聚合逻辑见 playStatsAggregation.buildLibraryAnalysis
 import { memo, useEffect, useMemo } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -48,6 +48,7 @@ const StatCell = memo(({ value, label }: { value: string; label: string }) => {
 
 export default memo(() => {
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const t = useI18n()
   const library = useLocalLibrary()
 
@@ -77,7 +78,7 @@ export default memo(() => {
 
   if (!analysis) {
     return (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
         <Card title={t('play_stats_library_title')}>
           <EmptyTip text={t('play_stats_library_empty')} />
         </Card>
@@ -117,7 +118,7 @@ export default memo(() => {
   const formatCount = (seg: DonutSegment) => t('play_stats_songs', { count: seg.value })
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
       <Card title={t('play_stats_library_title')}>
         <View style={styles.statRow}>
           <StatCell value={String(analysis.songCount)} label={t('play_stats_library_song_count')} />
@@ -151,9 +152,7 @@ const styles = createStyle({
   scroll: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  scrollContent: {},
   loading: {
     flex: 1,
     alignItems: 'center',

@@ -78,7 +78,7 @@ const lrcTools = {
     if (this.isShowTranslation && this.translationText) extendedLyrics.push(this.translationText)
     if (this.isShowRoma && this.romaText) extendedLyrics.push(this.romaText)
     this.wordText = wordLyric ?? ''
-    this.lrc!.setLyric(this.lyricText, extendedLyrics)
+    this.lrc?.setLyric(this.lyricText, extendedLyrics)
   },
 }
 
@@ -116,7 +116,7 @@ export const setLyric = (
   lrcTools.setLyric(wordLyric)
 }
 export const setPlaybackRate = (playbackRate: number) => {
-  lrcTools.lrc!.setPlaybackRate(playbackRate)
+  lrcTools.lrc?.setPlaybackRate(playbackRate)
 }
 export const toggleTranslation = (isShow: boolean) => {
   lrcTools.isShowTranslation = isShow
@@ -130,11 +130,11 @@ export const toggleRoma = (isShow: boolean) => {
 }
 export const play = (time: number) => {
   lrcTools.isPlay = true
-  lrcTools.lrc!.play(time)
+  lrcTools.lrc?.play(time)
 }
 export const pause = () => {
   lrcTools.isPlay = false
-  lrcTools.lrc!.pause()
+  lrcTools.lrc?.pause()
 }
 
 // on lyric play hook

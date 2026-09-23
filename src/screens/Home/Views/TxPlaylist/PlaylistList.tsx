@@ -28,7 +28,8 @@ import Input from '@/components/common/Input'
 import playerState from '@/store/player/state'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 import listState from '@/store/list/state'
-import { LIST_IDS, TX_PLAYLIST_SCROLL_POSITION_KEY, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { LIST_IDS, TX_PLAYLIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { peekJumpIntent, takeJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
 
@@ -54,6 +55,7 @@ type TabType = 'created' | 'collected'
 export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) => {
   const t = useI18n()
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const [activeTab, setActiveTab] = useState<TabType>(mode)
   const [createdPlaylists, setCreatedPlaylists] = useState<PlaylistInfo[]>([])
   const [collectedPlaylists, setCollectedPlaylists] = useState<PlaylistInfo[]>([])
@@ -379,7 +381,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
           )}
           keyExtractor={(item) => `${item.id}-${item.isCollected ? 'collected' : 'created'}`}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingRight: 0, paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+          contentContainerStyle={{ paddingRight: 0, paddingBottom: bottomSafePadding }}
           refreshControl={
             <RefreshControl
               colors={[theme['c-primary']]}

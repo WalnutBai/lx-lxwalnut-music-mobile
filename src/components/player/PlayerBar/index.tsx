@@ -23,6 +23,9 @@ const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
 
+// 旧版固定布局的底部间隙（9/15 悬浮化重构前的原值）
+const FIXED_PLAYER_BOTTOM_GAP = 12
+
 const useLandscapeSidebarInset = (enabled: boolean, isLandscapeStretch: boolean) => {
   const [cutoutLeft, setCutoutLeft] = useState(() => {
     const screen = Dimensions.get('screen')
@@ -80,6 +83,8 @@ export default memo(
     const bottomPlayerBgRadius = useSettingValue('theme.bottomPlayerBgRadius')
     const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
     const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
+    // 底部播放器布局：true=旧版固定布局（流式占位，内容不被遮挡），false=悬浮胶囊
+    const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
     const isCoverCircular = useSettingValue('player.isCoverCircular')
     // 悬浮底栏位置调节：左边距只收左边缘（右侧始终不动，窗口变窄即缩小），
     // 下边距把整个悬浮窗从底部抬高
@@ -195,15 +200,23 @@ export default memo(
 
       return (
         <View
-          pointerEvents="box-none"
+          // 悬浮 host 覆盖在内容上，自身空白区域必须放行触摸（box-none）；
+          // 固定布局是普通流式元素，保持默认即可
+          pointerEvents={isFixedBottomPlayer ? 'auto' : 'box-none'}
           onLayout={handlePlayerBarLayout}
           style={[
-            styles.floatingPlayerHost,
-            {
-              left: landscapeSidebarInset + floatingPlayerLeftMargin,
-              bottom: floatingPlayerBottomMargin,
-              paddingBottom: PLAYER_BOTTOM_GAP + bottomInset,
-            },
+            isFixedBottomPlayer ? styles.fixedPlayerWrapper : styles.floatingPlayerHost,
+            isFixedBottomPlayer
+              ? {
+                  // 横屏下为左侧栏让位（竖屏为 0），等效旧版在侧栏右侧的布局
+                  marginLeft: landscapeSidebarInset,
+                  paddingBottom: FIXED_PLAYER_BOTTOM_GAP,
+                }
+              : {
+                  left: landscapeSidebarInset + floatingPlayerLeftMargin,
+                  bottom: floatingPlayerBottomMargin,
+                  paddingBottom: PLAYER_BOTTOM_GAP + bottomInset,
+                },
           ]}
         >
           <View
@@ -240,6 +253,7 @@ export default memo(
       contentInset,
       isOldPlayerStyle,
       isCoverCircular,
+      isFixedBottomPlayer,
       landscapeSidebarInset,
       bottomInset,
       floatingPlayerLeftMargin,
@@ -251,7 +265,9 @@ export default memo(
     }, [])
 
     return (
-      <PlayerBarHeightProvider value={measuredHeight}>
+      // 固定布局下播放器在流式布局中占位、不覆盖任何内容，
+      // 消费方（多选栏等）据此贴到列表底部，传 0
+      <PlayerBarHeightProvider value={isFixedBottomPlayer ? 0 : measuredHeight}>
         {keyboardShown ? null : playerComponent}
         <PlayerPlaylist ref={playlistRef} />
       </PlayerBarHeightProvider>
@@ -270,6 +286,11 @@ const styles = createStyle({
     paddingTop: 4,
     zIndex: 50,
     elevation: 50,
+  },
+  // 旧版固定布局：普通流式元素，占位在页面底部，内容区自动收缩不被遮挡
+  fixedPlayerWrapper: {
+    paddingHorizontal: 10,
+    paddingTop: 4,
   },
   capsule: {
     width: '100%',

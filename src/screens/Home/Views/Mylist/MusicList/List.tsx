@@ -22,7 +22,7 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -55,6 +55,7 @@ const usePlayIndex = () => {
 
 const List = forwardRef<ListType, ListProps>(
   ({ onShowMenu, onMuiltSelectMode, onSelectAll, showCover }, ref) => {
+    const bottomSafePadding = useBottomPlayerSafePadding()
     // const t = useI18n()
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setList] = useState<LX.List.ListMusics>([])
@@ -359,7 +360,7 @@ const List = forwardRef<ListType, ListProps>(
           keyExtractor={getkey}
           extraData={activeIndex}
           getItemLayout={getItemLayout}
-          contentContainerStyle={styles.listContentContainer}
+          contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
         />
       </View>
     )
@@ -378,9 +379,7 @@ const styles = createStyle({
     flexShrink: 1,
   },
   // 底部留出悬浮迷你播放器的高度，避免最后一首歌被胶囊盖住点不到
-  listContentContainer: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  listContentContainer: {},
 })
 
 export default List

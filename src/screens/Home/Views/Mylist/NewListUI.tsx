@@ -15,7 +15,8 @@ import CategoryList from './CategoryList'
 import SongList from '../SongList'
 import Leaderboard from '../Leaderboard'
 import LocalMusic from '../LocalMusic'
-import { LIST_IDS, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { LIST_IDS } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListMusics, setActiveList } from '@/core/list'
 import { useMyList } from '@/store/list/hook'
 import commonState from '@/store/common/state'
@@ -43,6 +44,7 @@ type NavTarget = NonNullable<CardInfo['navId']>
 export default memo(() => {
   const theme = useTheme()
   const allList = useMyList()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const uiLayout = useSettingValue('list.uiLayout')
   const [view, setView] = useState<ViewMode>('home')
   const viewRef = useRef<ViewMode>('home')
@@ -244,7 +246,7 @@ export default memo(() => {
           numColumns={2}
           keyExtractor={(item) => item.key}
           columnWrapperStyle={styles.row}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}
           refreshControl={
             <RefreshControl
               refreshing={loading}
@@ -272,7 +274,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   switcherWrap: { paddingHorizontal: 12 },
   // paddingBottom 用悬浮播放器的安全高度（原来写死的 60 是按旧版固定播放器算的，偏小）
-  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: PLAYER_BAR_SAFE_HEIGHT },
+  content: { paddingHorizontal: 12, paddingTop: 12 },
   row: { justifyContent: 'space-between' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   retry: { marginTop: 16, paddingHorizontal: 20, paddingVertical: 12 },

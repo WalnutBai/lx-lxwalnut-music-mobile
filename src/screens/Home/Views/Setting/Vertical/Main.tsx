@@ -15,7 +15,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { setSettingDetailTitle } from '@/core/common'
 import { refreshPlatformAccounts } from '@/core/platformAccount'
 import { useHorizontalMode } from '@/utils/hooks'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Basic from '../settings/Basic'
 import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
 import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
@@ -160,6 +160,7 @@ const GroupRow = memo(({ group, onPress }: { group: SettingGroup; onPress: () =>
 
 export default memo(() => {
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const isHorizontalMode = useHorizontalMode()
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
   const [groupId, setGroupId] = useState<GroupId | null>(null)
@@ -221,7 +222,7 @@ export default memo(() => {
         style={[group ? styles.hiddenPage : styles.visiblePage, { backgroundColor: 'transparent' }]}
         pointerEvents={group ? 'none' : 'auto'}
         keyboardShouldPersistTaps="always"
-        contentContainerStyle={[styles.content, isHorizontalMode && styles.contentHorizontal]}
+        contentContainerStyle={[styles.content, isHorizontalMode && styles.contentHorizontal, { paddingBottom: bottomSafePadding }]}
       >
         {groups.map((item) => (
           <View key={item.id} style={isHorizontalMode ? styles.groupHalf : styles.groupFull}>
@@ -233,7 +234,7 @@ export default memo(() => {
         <View style={StyleSheet.absoluteFill}>
           <ScrollView
             keyboardShouldPersistTaps="always"
-            contentContainerStyle={styles.detailContent}
+            contentContainerStyle={[styles.detailContent, { paddingBottom: bottomSafePadding }]}
             style={{ backgroundColor: 'transparent' }}
             refreshControl={
               group.id === 'platform' ? (
@@ -256,14 +257,13 @@ const styles = StyleSheet.create({
   visiblePage: { flex: 1 },
   hiddenPage: { flex: 1, opacity: 0 },
   // paddingBottom 统一留出悬浮迷你播放器的高度，避免最后一项被胶囊盖住点不到
-  content: { paddingHorizontal: 15, paddingVertical: 8, paddingBottom: PLAYER_BAR_SAFE_HEIGHT },
+  content: { paddingHorizontal: 15, paddingVertical: 8 },
   contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   groupHalf: { width: '50%', paddingHorizontal: 5 },
   groupFull: { width: '100%' },
   detailContent: {
     paddingHorizontal: 15,
     paddingVertical: 15,
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   groupCard: { paddingHorizontal: 0, paddingVertical: 0 },
   groupRow: {

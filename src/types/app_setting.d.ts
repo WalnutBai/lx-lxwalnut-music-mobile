@@ -449,6 +449,11 @@ declare global {
       'player.isOldPlayerStyle': boolean
 
       /**
+       * 底部播放器布局：true=旧版固定布局（流式占位，内容不被遮挡），false=悬浮胶囊
+       */
+      'player.isFixedBottomPlayer': boolean
+
+      /**
        * 是否启用自动切换音源（播放失败时自动尝试其他音源）
        */
       'player.enableAutoToggleSource': boolean

@@ -10,7 +10,7 @@ import MvListItem from './MvListItem'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { useHorizontalMode } from '@/utils/hooks'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 interface SearchResultListProps {
   searchType: 'singer' | 'album' | 'mv'
@@ -39,6 +39,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
     const theme = useTheme()
     const isHorizontalMode = useHorizontalMode()
     const columnCount = isHorizontalMode ? 2 : 1
+    const bottomSafePadding = useBottomPlayerSafePadding()
 
     useEffect(() => {
       searchTypeRef.current = searchType
@@ -146,7 +147,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
         renderItem={renderItem}
         numColumns={columnCount}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         onEndReached={() => handleLoad(searchInfoRef.current.text, searchInfoRef.current.page)}
         onEndReachedThreshold={0.5}
         refreshControl={

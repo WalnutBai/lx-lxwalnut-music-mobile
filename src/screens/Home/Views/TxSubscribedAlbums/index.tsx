@@ -7,7 +7,7 @@ import { toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import ListItem from '../SubscribedAlbums/ListItem'
 import { useSettingValue } from '@/store/setting/hook'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 /**
  * QQ 音乐「收藏专辑」列表。
@@ -20,6 +20,7 @@ export default memo(() => {
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
   const cookie = useSettingValue('common.tx_cookie') as string
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   const onRefresh = useCallback(() => {
     if (!cookie) {
@@ -56,7 +57,7 @@ export default memo(() => {
         key="tx-album-list"
         renderItem={({ item }) => <ListItem item={item} showSubscribeButton={true} />}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

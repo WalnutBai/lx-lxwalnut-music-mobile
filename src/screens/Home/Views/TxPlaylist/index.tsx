@@ -11,7 +11,7 @@ import TxSubscribedAlbums from '../TxSubscribedAlbums'
 import PlatformSwitcher from '../PlatformSwitcher'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { peekJumpIntent, clearJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
 
 type Page =
@@ -40,6 +40,7 @@ const REC_SECTION_TO_PAGE: Partial<Record<string, Page>> = {
 
 export default memo(() => {
   const cookie = useSettingValue('common.tx_cookie') as string
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const [playlists, setPlaylists] = useState<any[]>([])
   const [collectedPlaylists, setCollectedPlaylists] = useState<any[]>([])
   const [collectedCount, setCollectedCount] = useState(0)
@@ -248,7 +249,7 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <PlatformSwitcher active="tx" subtitle="QQ音乐空间" />
-      <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.grid, { paddingBottom: bottomSafePadding }]} showsVerticalScrollIndicator={false}>
         <OnlinePlaylistCard
           icon="calendar"
           title="每日推荐"
@@ -328,6 +329,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
 })

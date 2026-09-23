@@ -12,7 +12,7 @@ import { useHorizontalMode, useLayout } from '@/utils/hooks'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { scaleSizeW } from '@/utils/pixelRatio'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 
@@ -49,6 +49,7 @@ export default memo(
     const theme = useTheme()
     const t = useI18n()
     const isHorizontal = useHorizontalMode()
+    const bottomSafePadding = useBottomPlayerSafePadding()
 
     const rowInfo = useMemo(() => {
       if (width === 0) return { num: 3, itemWidth: 0 }
@@ -116,7 +117,7 @@ export default memo(
             onEndReached={onLoadMore}
             onEndReachedThreshold={0.5}
             ListHeaderComponent={ListHeaderComponent}
-            contentContainerStyle={styles.listContentContainer}
+            contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
             onScroll={onScroll}
             scrollEventThrottle={16}
             ListFooterComponent={ListFooterComponent}
@@ -147,7 +148,5 @@ const styles = createStyle({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  listContentContainer: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  listContentContainer: {},
 })

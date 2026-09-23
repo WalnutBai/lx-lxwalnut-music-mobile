@@ -6,6 +6,7 @@ import Theme from './Theme'
 import IsAutoTheme from './IsAutoTheme'
 import IsDynamicBg from './IsDynamicBg'
 import IsDynamicBgGlobal from './IsDynamicBgGlobal'
+import PlayDetailBgStyle from './PlayDetailBgStyle'
 import IsFontShadow from './IsFontShadow'
 import Blur from '@/screens/Home/Views/Setting/settings/Theme/Blur.tsx'
 import CustomBg from '@/screens/Home/Views/Setting/settings/Theme/CustomBg.tsx'
@@ -89,6 +90,7 @@ export default memo(() => {
     <Section title={t('setting_theme')} sectionId="setting_theme">
       <Theme />
       <IsDynamicBg />
+      <PlayDetailBgStyle />
       <IsDynamicBgGlobal />
       <IsAutoTheme />
       <PicOpacity />

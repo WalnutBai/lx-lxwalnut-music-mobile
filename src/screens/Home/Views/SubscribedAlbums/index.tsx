@@ -8,13 +8,14 @@ import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import ListItem from './ListItem'
 import { useSettingValue } from '@/store/setting/hook'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 export default memo(() => {
   const subscribedAlbums = useWySubscribedAlbums()
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
   const cookie = useSettingValue('common.wy_cookie') as string
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   const onRefresh = useCallback(() => {
     if (!cookie) {
@@ -52,7 +53,7 @@ export default memo(() => {
         key="album-list"
         renderItem={({ item }) => <ListItem item={item} showSubscribeButton={false} />}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

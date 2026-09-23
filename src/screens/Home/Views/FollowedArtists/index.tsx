@@ -8,13 +8,14 @@ import { setWyFollowedArtists } from '@/store/user/action'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useHorizontalMode } from '@/utils/hooks'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 export default memo(() => {
   const followedArtists = useWyFollowedArtists()
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
   const isHorizontal = useHorizontalMode()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   /*
     网易「收藏歌手」接口（artist/sublist）只返回专辑数（albumSize）和 MV 数（mvSize），
     全文没有歌曲数字段 → 列表里的「歌曲」恒为 0（实测 2026-09-19，明文 /api/ 与 /weapi/ 两种形式一致）。
@@ -80,7 +81,7 @@ export default memo(() => {
         )}
         keyExtractor={item => String(item.id)}
         columnWrapperStyle={isHorizontal ? styles.columnWrapper : undefined}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

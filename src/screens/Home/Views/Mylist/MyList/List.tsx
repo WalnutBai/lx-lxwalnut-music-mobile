@@ -18,7 +18,8 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
 import { createStyle } from '@/utils/tools'
-import { LIST_SCROLL_POSITION_KEY, LIST_IDS, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { LIST_SCROLL_POSITION_KEY, LIST_IDS } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList, updateUserListPosition } from '@/core/list'
 import Text from '@/components/common/Text'
@@ -325,6 +326,7 @@ export default ({
   onShowMenu: (info: { listInfo: LX.List.MyListInfo; index: number }, position: Position) => void
 }) => {
   const flatListRef = useRef<FlatList>(null)
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const allList = useMyList()
   const activeListId = useActiveListId()
 
@@ -564,7 +566,7 @@ export default ({
       ref={flatListRef}
       onScroll={handleScroll}
       style={styles.container}
-      contentContainerStyle={styles.listContent}
+      contentContainerStyle={[styles.listContent, { paddingBottom: bottomSafePadding }]}
       data={allList}
       maxToRenderPerBatch={9}
       windowSize={9}
@@ -583,9 +585,7 @@ const styles = createStyle({
     flexShrink: 1,
     flexGrow: 0,
   },
-  listContent: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  listContent: {},
   listItem: {
     height: 'auto',
     flexDirection: 'row',

@@ -1,7 +1,7 @@
 // 统计配置 tab：自定义统计阈值、不统计的播放模式、清空统计、统计说明
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View, TextInput, Switch } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import { useTheme } from '@/store/theme/hook'
@@ -41,6 +41,7 @@ const ModeRow = memo(({ label, checked, onChange }: { label: string; checked: bo
 export default memo(() => {
   const theme = useTheme()
   const t = useI18n()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const minListen = useSettingValue('playStats.minListenSeconds')
   const enableOnline = useSettingValue('playStats.enableOnline')
   const enableLocal = useSettingValue('playStats.enableLocal')
@@ -71,7 +72,7 @@ export default memo(() => {
   }, [t])
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
       <Card title={t('play_stats_config_title')}>
         <View style={styles.threshold}>
           <View style={styles.thresholdLabel}>
@@ -130,9 +131,7 @@ const styles = createStyle({
   scroll: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  scrollContent: {},
   threshold: {
     flexDirection: 'row',
     alignItems: 'center',

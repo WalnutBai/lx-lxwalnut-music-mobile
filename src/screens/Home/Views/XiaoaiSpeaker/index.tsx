@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, TextInput, View, TouchableOpacity, FlatList } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -86,6 +86,7 @@ const SOURCE_COLORS: Record<string, string> = {
 const XiaoaiSpeakerView = memo(() => {
   const t = useI18n()
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
   const did = useSettingValue('common.xiaomusic_did')
@@ -896,7 +897,7 @@ const XiaoaiSpeakerView = memo(() => {
             <FlatList
               ref={flatListRef}
               style={styles.songList}
-              contentContainerStyle={styles.songListContent}
+              contentContainerStyle={[styles.songListContent, { paddingBottom: bottomSafePadding }]}
               data={playlistSongs}
               keyExtractor={(_, idx) => String(idx)}
               renderItem={renderSongItem}
@@ -1354,7 +1355,6 @@ const styles = createStyle({
   },
   songListContent: {
     paddingHorizontal: 14,
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   songListEmpty: {
     textAlign: 'center',

@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
@@ -194,6 +194,7 @@ interface Props {
 export default memo(({ list, now }: Props) => {
   const theme = useTheme()
   const t = useI18n()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const [showAllRecent, setShowAllRecent] = useState(false)
   const { width, height } = useWindowSize()
   const isLandscape = width > height
@@ -264,7 +265,7 @@ export default memo(({ list, now }: Props) => {
   const maxBucket = Math.max(...habits.bucketSecs, 1)
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
       <View style={isLandscape ? styles.grid : undefined}>
         {/* ① 本月听歌报告 */}
         <Card
@@ -499,9 +500,7 @@ const styles = createStyle({
   scroll: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  scrollContent: {},
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

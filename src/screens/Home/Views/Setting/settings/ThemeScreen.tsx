@@ -6,6 +6,7 @@ import IsAutoTheme from './Theme/IsAutoTheme'
 import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
 import IsDynamicBgGlobal from './Theme/IsDynamicBgGlobal'
+import PlayDetailBgStyle from './Theme/PlayDetailBgStyle'
 import IsThemeGradientBg from './Theme/IsThemeGradientBg'
 import IsLandscapeStretch from './Theme/IsLandscapeStretch'
 import IsFontShadow from './Theme/IsFontShadow'
@@ -33,6 +34,8 @@ export default memo(() => {
         <IsFontShadow />
         <IsLandscapeStretch />
         <IsDynamicBg />
+        {/* 播放详情页背景风格入口（模糊渐变/全局模糊）—— 紧跟在「使用动态背景」下面 */}
+        <PlayDetailBgStyle />
         <IsDynamicBgGlobal />
         <IsAutoTheme />
         <CustomBg />

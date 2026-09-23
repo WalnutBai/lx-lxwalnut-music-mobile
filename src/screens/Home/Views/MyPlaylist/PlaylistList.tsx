@@ -9,7 +9,8 @@ import { setWySubscribedPlaylists, removeWySubscribedPlaylist } from '@/store/us
 import { toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
-import { PLAYER_BAR_SAFE_HEIGHT, LIST_IDS } from '@/config/constant'
+import { LIST_IDS } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { peekJumpIntent, takeJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
@@ -40,6 +41,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
   const uid = useWyUid()
   const cookie = useSettingValue('common.wy_cookie') as string
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const [loading, setLoading] = useState(true)
   const [selectedPlaylist, setSelectedPlaylist] = useState<ListInfoItem | null>(null)
   const [menuVisible, setMenuVisible] = useState(false)
@@ -244,7 +246,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
           <ListItem item={item} onPress={handleItemPress} onMenuPress={handleMenuPress} />
         )}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

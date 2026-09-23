@@ -176,6 +176,8 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowBluetoothLyric': false,
   'player.isEnableWordByWordLyric': false,
   'player.isOldPlayerStyle': true,
+  // 底部播放器布局：false=悬浮胶囊（覆盖内容，列表靠 SAFE_HEIGHT padding 让位），true=旧版固定布局（流式占位）
+  'player.isFixedBottomPlayer': false,
   'player.enableAutoToggleSource': false,
   'player.toggleSourceMaxRetry': 3,
   'player.enableFailureStrategy': false,

@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -489,6 +489,7 @@ const CloudPage = memo(
 
 export default memo(() => {
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const cookie = useSettingValue('common.wy_cookie')
   const uid = useWyUid()
   const playlists = useWySubscribedPlaylists()
@@ -655,7 +656,7 @@ export default memo(() => {
     if (uid) void startWyHeartbeat(likedPlaylist.id, uid, String(cookie))
   }
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
       <PlatformSwitcher active="wy" subtitle={uid ? `账号 ${uid}` : '网易音乐空间'} />
       <View style={styles.grid}>
         <OnlinePlaylistCard
@@ -729,7 +730,7 @@ export default memo(() => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 12 },
-  scrollContent: { paddingBottom: PLAYER_BAR_SAFE_HEIGHT },
+  scrollContent: {},
   page: { flex: 1 },
   titleBar: {
     height: 72,

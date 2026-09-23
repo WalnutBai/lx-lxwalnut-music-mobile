@@ -632,6 +632,7 @@
   "setting_player": "播放設定",
   "setting_play_strategy": "播放策略",
   "setting_player_cover_circular": "底部播放器圓進度條",
+  "setting_player_fixed_bottom_player": "使用舊版固定底部播放器",
   "setting_player_swipe_to_show_playlist": "上滑播放欄顯示播放清單",
   "setting_play_enable_auto_toggle_source": "啟用自動換音源",
   "setting_play_enable_auto_toggle_source_tip": "開啟後，當當前音源播放失敗時，將自動嘗試切換到其他可用音源（如自訂源插件或其他內建源）進行播放。\n\n注意：切換音源過程中需要逐個嘗試不同插件的 API 介面，可能會導致歌曲切換時出現短暫的等待時間（通常 1-8 秒）。建議在音源播放不穩定時啟用此功能以提高播放成功率。",

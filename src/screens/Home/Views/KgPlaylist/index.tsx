@@ -9,7 +9,7 @@ import PlaylistList from './PlaylistList'
 import PlatformSwitcher from '../PlatformSwitcher'
 import OnlinePlaylistCard from '../OnlinePlaylistCard'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { setPlaylistTitle } from '@/core/common'
 import { peekJumpIntent, clearJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
 
@@ -23,6 +23,7 @@ const REC_SECTION_TO_PAGE: Partial<Record<string, Page>> = {
 
 export default memo(() => {
   const playlists = useKgSubscribedPlaylists()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const [page, setPage] = useState<Page>('home')
   // 长按播放器定位：需要滚到目标歌曲时把歌曲信息交给子列表
   const [jumpScrollInfo, setJumpScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
@@ -178,7 +179,7 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <PlatformSwitcher active="kg" subtitle="酷狗音乐空间" />
-      <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.grid, { paddingBottom: bottomSafePadding }]} showsVerticalScrollIndicator={false}>
         <OnlinePlaylistCard
           icon="calendar"
           title="每日推荐"
@@ -235,6 +236,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
 })

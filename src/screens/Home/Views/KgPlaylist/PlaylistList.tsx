@@ -33,7 +33,8 @@ import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/Confirm
 import Input from '@/components/common/Input'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
-import { LIST_IDS, KG_PLAYLIST_SCROLL_POSITION_KEY, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { LIST_IDS, KG_PLAYLIST_SCROLL_POSITION_KEY } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { peekJumpIntent, takeJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
 
@@ -54,6 +55,7 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
   const t = useI18n()
   const theme = useTheme()
   const kgCookie = useSettingValue('common.kg_cookie') as string
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const [createdPlaylists, setCreatedPlaylists] = useState<PlaylistInfo[]>([])
   const [collectedPlaylists, setCollectedPlaylists] = useState<PlaylistInfo[]>([])
   const [loading, setLoading] = useState(true)
@@ -326,7 +328,7 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
           )}
           keyExtractor={(item) => `${item.id}-${item.isCollected ? 'collected' : 'created'}`}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingRight: 0, paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+          contentContainerStyle={{ paddingRight: 0, paddingBottom: bottomSafePadding }}
           refreshControl={
             <RefreshControl
               colors={[theme['c-primary']]}

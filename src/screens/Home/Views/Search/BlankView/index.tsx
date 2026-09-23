@@ -5,7 +5,7 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import HistorySearch, { type HistorySearchType } from './HistorySearch'
 import HotSearch, { type HotSearchType } from './HotSearch'
 
@@ -27,6 +27,7 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
   const isShowHistorySearch = useSettingValue('search.isShowHistorySearch')
   const t = useI18n()
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   const handleShow = (_source: Source) => {
     hotSearchRef.current?.show('all')
@@ -51,7 +52,7 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
 
   return visible ? (
     isShowHotSearch || isShowHistorySearch ? (
-      <ScrollView contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: bottomSafePadding }}>
         <View style={styles.content}>
           {isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} /> : null}
           {isShowHistorySearch ? (

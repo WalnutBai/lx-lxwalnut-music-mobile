@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, useCallback } from 'react'
 import { RefreshControl, View, FlatList } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
@@ -26,6 +26,7 @@ export default memo(({ onOpenDetail }: Props) => {
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
   const t = useI18n()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const loadPlaylists = useCallback(
     async (refresh = false) => {
       if (!refresh && playlists.length > 0) return
@@ -72,7 +73,7 @@ export default memo(({ onOpenDetail }: Props) => {
           />
         )}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

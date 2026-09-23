@@ -4,7 +4,7 @@
 // 系统侧滑/返回键 → 返回上一级列表（拦截并消费事件，避免触发 App 级「再按一次退出」）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler, FlatList, View, TouchableOpacity } from 'react-native'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
@@ -33,6 +33,7 @@ export default ({
   onBack?: () => void
 }) => {
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const t = useI18n()
   const playMusicInfo = usePlayMusicInfo()
   // 单曲更多菜单
@@ -175,7 +176,7 @@ export default ({
         removeClippedSubviews={true}
         initialNumToRender={12}
         getItemLayout={getItemLayout}
-        contentContainerStyle={{ paddingBottom: PLAYER_BAR_SAFE_HEIGHT }}
+        contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         ListEmptyComponent={emptyComponent}
         extraData={playMusicInfo?.id}
       />

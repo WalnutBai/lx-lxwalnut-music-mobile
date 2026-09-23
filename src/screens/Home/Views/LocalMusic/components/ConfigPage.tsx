@@ -18,7 +18,7 @@ import { NativeModules } from 'react-native'
 import { requestStoragePermission, confirmDialog, toast } from '@/utils/tools'
 import { LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from '../config'
 import { startScan, cancelScan, useLocalScanState } from '../store'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 const MediaStoreModule = (NativeModules as any).MediaStoreModule
 
@@ -26,6 +26,7 @@ export default () => {
   const t = useI18n()
   const theme = useTheme()
   const { isScanning, scanProgress } = useLocalScanState()
+  const bottomSafePadding = useBottomPlayerSafePadding()
 
   const onlyScanFolders = useSettingValue(LM_SETTING_KEYS.onlyScanFolders)
   const scanFolders = useSettingValue(LM_SETTING_KEYS.scanFolders)
@@ -134,7 +135,7 @@ export default () => {
         contentContainerStyle={{
           paddingHorizontal: 12,
           paddingTop: 10,
-          paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
+          paddingBottom: bottomSafePadding,
         }}
         keyboardShouldPersistTaps="always"
       >

@@ -12,7 +12,7 @@ import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
-import { PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 // 每个 OnlineList 实例分配稳定唯一 id，用于诊断追踪
 let onlineListInstanceCounter = 0
@@ -82,6 +82,7 @@ const List = forwardRef<ListType, ListProps>(
     ref
   ) => {
     const theme = useTheme()
+    const bottomSafePadding = useBottomPlayerSafePadding()
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setCurrentList] = useState<LX.Music.MusicInfoOnline[]>([])
     const [showSource, setShowSource] = useState(false)
@@ -349,7 +350,7 @@ const List = forwardRef<ListType, ListProps>(
           onEndReached={handleLoadMore}
           progressViewOffset={progressViewOffset}
           ListHeaderComponent={ListHeaderComponent}
-          contentContainerStyle={styles.listContentContainer}
+          contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
           refreshControl={refreshControl}
           ListFooterComponent={footerComponent}
         />
@@ -385,9 +386,7 @@ const styles = createStyle({
     flexGrow: 1,
     flexShrink: 1,
   },
-  listContentContainer: {
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
-  },
+  listContentContainer: {},
   footer: {
     textAlign: 'center',
     padding: 10,

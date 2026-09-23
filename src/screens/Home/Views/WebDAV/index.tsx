@@ -18,7 +18,8 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
 import { confirmDialog, createStyle, toast } from '@/utils/tools'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
-import { LIST_IDS, LIST_ITEM_HEIGHT, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
+import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { overwriteListMusics } from '@/core/list'
 import { playList } from '@/core/player/player'
@@ -235,6 +236,7 @@ const SongItem = memo(
 
 export default memo(() => {
   const theme = useTheme()
+  const bottomSafePadding = useBottomPlayerSafePadding()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const playMusicInfo = usePlayMusicInfo()
   const isHorizontalMode = useHorizontalMode()
@@ -832,7 +834,7 @@ export default memo(() => {
       keyboardShouldPersistTaps="handled"
       onScrollBeginDrag={Keyboard.dismiss}
       style={styles.scroll}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}
     >
       <View style={{ ...styles.panel, borderColor: theme['c-border-background'] }}>
         <Text style={styles.label}>连接状态</Text>
@@ -909,7 +911,7 @@ export default memo(() => {
   )
 
   const renderFolders = () => (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}>
       <TouchableOpacity
         style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
         onPress={() => {
@@ -1171,7 +1173,6 @@ const styles = createStyle({
   },
   content: {
     padding: 12,
-    paddingBottom: PLAYER_BAR_SAFE_HEIGHT,
   },
   panel: {
     borderWidth: StyleSheet.hairlineWidth,
