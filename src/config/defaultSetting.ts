@@ -156,6 +156,9 @@ const defaultSetting: LX.AppSetting = {
   },
   'player.isCoverCircular': true,
   'player.isSwipeToShowPlaylist': true,
+  // 悬浮底栏位置调节：左边距只收左边缘（右侧不动），下边距抬高整个悬浮窗
+  'player.floatingPlayerLeftMargin': 0,
+  'player.floatingPlayerBottomMargin': 0,
   'player.volume': 1,
   'player.playbackRate': 1,
   'player.cacheSize': '1024',

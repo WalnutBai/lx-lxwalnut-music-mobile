@@ -168,12 +168,18 @@ export default {
         }
         let list = this.handleResult(result.data.resources || [])
         if (list.length) {
-          const detail = await musicDetailApi.getList(
-            list.map((item) => item.songmid),
-            0,
-            true
-          )
-          list = detail.list
+          // 补充逐曲音质信息走的是 weapi/v3/song/detail，该接口被网易风控(-462)拦截时
+          // 不能让整个搜索失败 —— 降级为直接使用 eapi 搜索返回的原始列表（仅缺音质标记）
+          try {
+            const detail = await musicDetailApi.getList(
+              list.map((item) => item.songmid),
+              0,
+              true
+            )
+            list = detail.list
+          } catch (err) {
+            console.log('song detail supplement failed, fallback to raw search result:', err.message)
+          }
         }
         if (!list) return this.search(str, page, limit, retryNum, options)
         if (page === 1 && options.enableSerpApi) {

@@ -32,12 +32,13 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: 100, // offset time(ms), default is 150 ms
+      // 负值 = 延后切行。原 +100（提前）叠加音频输出延迟后实测歌词超前约 207ms，
+      // 用户复现实测 drift 恒定 207ms（LYRDIAG 日志），校准为 -100 对准演唱瞬间。
+      offset: -100,
     })
   },
   onPlay(line: number, text: string) {
     this.currentLineData.line = line
-    // console.log(line)
     this.currentLineData.text = text
     for (const hook of this.playHooks) hook(line, text)
   },
@@ -128,12 +129,10 @@ export const toggleRoma = (isShow: boolean) => {
   lrcTools.setLyric(lrcTools.wordText)
 }
 export const play = (time: number) => {
-  // console.log(time)
   lrcTools.isPlay = true
   lrcTools.lrc!.play(time)
 }
 export const pause = () => {
-  // console.log('pause')
   lrcTools.isPlay = false
   lrcTools.lrc!.pause()
 }

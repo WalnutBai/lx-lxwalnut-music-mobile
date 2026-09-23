@@ -354,6 +354,21 @@ declare global {
       'player.isSwipeToShowPlaylist': boolean
 
       /**
+       * 底部播放器封面是否圆形显示
+       */
+      'player.isCoverCircular': boolean
+
+      /**
+       * 悬浮底栏左边距（px，-100~100）：调大左边缘右移、悬浮窗变窄，右侧始终不动；负值时左边缘移出屏幕外
+       */
+      'player.floatingPlayerLeftMargin': number
+
+      /**
+       * 悬浮底栏下边距（px，-100~100）：调大悬浮窗整体上移；负值时下沉移出屏幕外
+       */
+      'player.floatingPlayerBottomMargin': number
+
+      /**
        * 音量大小
        */
       'player.volume': number

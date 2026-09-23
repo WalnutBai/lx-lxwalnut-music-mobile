@@ -11,6 +11,7 @@ import SubTitle from '@/screens/Home/Views/Setting/components/SubTitle'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import Text from '@/components/common/Text'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
+import FloatingPlayerPosition from './FloatingPlayerPosition'
 
 type PlayDetailStyle = 'v1' | 'v2'
 
@@ -84,6 +85,7 @@ export default memo(() => {
           onChange={(value) => updateSetting({ 'player.isCoverCircular': value })}
         />
         <IsOldPlayerStyle />
+        <FloatingPlayerPosition />
       </View>
     </Section>
   )

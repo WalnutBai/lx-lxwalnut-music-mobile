@@ -81,6 +81,10 @@ export default memo(
     const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
     const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
     const isCoverCircular = useSettingValue('player.isCoverCircular')
+    // 悬浮底栏位置调节：左边距只收左边缘（右侧始终不动，窗口变窄即缩小），
+    // 下边距把整个悬浮窗从底部抬高
+    const floatingPlayerLeftMargin = useSettingValue('player.floatingPlayerLeftMargin') ?? 0
+    const floatingPlayerBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
     // 圆角开大后，封面/文字会贴近圆弧，超过阈值就让左侧内容与进度条向内让出一点空间
     // 三个控制按钮（上一首/播放暂停/下一首、列表按钮）保持原位不动
     const contentInset = useMemo(() => {
@@ -196,7 +200,8 @@ export default memo(
           style={[
             styles.floatingPlayerHost,
             {
-              left: landscapeSidebarInset,
+              left: landscapeSidebarInset + floatingPlayerLeftMargin,
+              bottom: floatingPlayerBottomMargin,
               paddingBottom: PLAYER_BOTTOM_GAP + bottomInset,
             },
           ]}
@@ -237,6 +242,8 @@ export default memo(
       isCoverCircular,
       landscapeSidebarInset,
       bottomInset,
+      floatingPlayerLeftMargin,
+      floatingPlayerBottomMargin,
     ])
 
     const handlePlayerBarLayout = useCallback((e: LayoutChangeEvent) => {

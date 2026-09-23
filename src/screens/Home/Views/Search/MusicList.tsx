@@ -2,8 +2,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import { search } from '@/core/search/music'
 import searchMusicState, { type Source } from '@/store/search/music/state'
-import { playOnlineList, setTempList } from '@/core/list'
+import { playOnlineList, setTempList, addListMusics } from '@/core/list'
 import listState from '@/store/list/state'
+import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import { getPlayingMusicInfo, scrollToPlayingWhenReady } from '@/core/jumpIntent'
@@ -183,6 +184,15 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
       }
       if (!musicInfo) return
 
+      // 点搜索歌曲：把这一首加入「试听列表」(DEFAULT) 留存，但不切换过去播放——
+      // 临时列表(TEMP)负责把整张搜索结果当临时歌单给用户连听，两者互不干扰。
+      // 刻意不调用 playList(DEFAULT)，否则会把当前播放切到试听列表、耽误临时列表的整列连听。
+      void addListMusics(
+        LIST_IDS.DEFAULT,
+        [musicInfo],
+        settingState.setting['list.addMusicLocationType']
+      )
+
       const { text, source } = searchInfoRef.current
       const listId = `search__${source}__${text}`
       const prefetchToken = ++prefetchTokenRef.current
@@ -230,6 +240,7 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onPlayList={handlePlayList}
+        forcePlayList
         checkHomePagerIdle
       />
     )
