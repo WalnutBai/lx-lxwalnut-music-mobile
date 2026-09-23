@@ -1,4 +1,4 @@
-import { addListMusics, createList, setTempList } from '@/core/list'
+import { addListMusics, createList, getListMusics, setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { forEachListDetailPage, getListDetail, getListDetailAll } from '@/core/songlist'
 import { LIST_IDS } from '@/config/constant'
@@ -6,6 +6,7 @@ import listState from '@/store/list/state'
 import syncSourceList, { getSourceListIdentity } from '@/core/syncSourceList'
 import { confirmDialog, toMD5, toast } from '@/utils/tools'
 import { log } from '@/utils/log'
+import { logListHead } from '@/utils/debugLog'
 import { type Source } from '@/store/songlist/state'
 
 const getListId = (id: string, source: LX.OnlineSource) => `${source}__${id}`
@@ -76,9 +77,26 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
       confirmButtonText: global.i18n.t('confirm_button_text'),
     })
     if (!confirm) return
+    // 排序取证：详情页点「更新歌单」的触发点。目标本地列表 id/是否命中缓存都在这一行。
+    console.log(
+      `[歌单加载] 更新歌单触发(详情页) source=${source} id=${id} 本地列表=${targetList.id} name=${targetList.name}`
+    )
     try {
       await syncSourceList(targetList)
       toast(global.i18n.t('list_update_success', { name: targetList.name }))
+      // 排序取证⑤：写完之后把本地列表**读回来**打头部 —— 与「更新歌单写入完成」对照，
+      // 可判定「落库这一层」有没有把顺序写错（而不是只看内存里那份）。
+      void getListMusics(targetList.id)
+        .then((musics) => {
+          logListHead('更新歌单后本地列表(读回)', musics, `listId=${targetList.id}`)
+        })
+        .catch((err: unknown) => {
+          console.log(
+            `[歌单加载] 更新歌单后读回失败 listId=${targetList.id} reason=${
+              err instanceof Error ? err.message : String(err)
+            }`
+          )
+        })
     } catch (err: unknown) {
       log.error(
         `LIBRARY list_update_failed listId=${targetList.id} source=${targetList.source} stage=sync reason=${err instanceof Error ? err.message : String(err)}`

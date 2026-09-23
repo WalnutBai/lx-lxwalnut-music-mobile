@@ -4,6 +4,7 @@ import { addListMusics, overwriteListMusics, setFetchingListStatus } from './lis
 import { forEachListDetailPage, getListDetailAll } from '@/core/songlist'
 import { getListDetailAll as getBoardListAll } from '@/core/leaderboard'
 import { log } from '@/utils/log'
+import { logListHead } from '@/utils/debugLog'
 
 export const getSourceListIdentity = (source: LX.OnlineSource, sourceListId: string) => {
   if (source === 'tx') {
@@ -74,6 +75,13 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
     // 排行榜（board__）仍走一次性拉取：它的 total 很小且接口语义不同。
     const BATCH_PAGES = 10 // 10 页 × 30 首 = 300 首落一次库
     const sourceListId = targetListInfo.sourceListId
+    // 排序取证：更新歌单 = 把整张源歌单重写进「我的列表」里的本地副本。
+    // 这条日志给出「谁被更新、源是谁、走哪条分支」，与下面的写入头 10 首配对看。
+    console.log(
+      `[歌单加载] 更新歌单开始 listId=${targetListInfo.id} name=${targetListInfo.name} source=${
+        targetListInfo.source
+      } sourceListId=${sourceListId} mode=${/^board__/.test(sourceListId) ? 'board' : 'normal'}`
+    )
     if (!/^board__/.test(sourceListId)) {
       setFetchingListStatus(targetListInfo.id, true)
       try {
@@ -81,10 +89,13 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
         await overwriteListMusics(targetListInfo.id, [])
         let buffer: LX.Music.MusicInfoOnline[] = []
         let bufferPages = 0
-        await forEachListDetailPage(
+        // 排序取证：第一页就是写进本地列表的头 10 首
+        let head: LX.Music.MusicInfoOnline[] = []
+        const stat = await forEachListDetailPage(
           targetListInfo.source,
           getSourceListId(targetListInfo.source, sourceListId),
           async (pageList) => {
+            if (!head.length) head = pageList
             buffer.push(...pageList)
             bufferPages++
             if (bufferPages < BATCH_PAGES) return
@@ -97,12 +108,23 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
         )
         // 收尾：把最后不足一批的补上
         if (buffer.length) await addListMusics(targetListInfo.id, buffer, 'bottom')
+        // 排序取证④：本地副本写入完成后的头 10 首（应与「逐页拉取完成」完全一致）
+        logListHead(
+          '更新歌单写入完成',
+          head,
+          `listId=${targetListInfo.id} source=${targetListInfo.source} pages=${stat.pages} total=${stat.total} costMs=${stat.costMs}`
+        )
       } finally {
         setFetchingListStatus(targetListInfo.id, false)
       }
     } else {
       const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
       await overwriteListMusics(targetListInfo.id, list)
+      logListHead(
+        '更新歌单写入完成',
+        list,
+        `listId=${targetListInfo.id} source=${targetListInfo.source} mode=board`
+      )
     }
     const updateInfo = await getListUpdateInfo()
     await saveListUpdateInfo({

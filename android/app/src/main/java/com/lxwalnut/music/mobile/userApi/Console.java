@@ -13,11 +13,17 @@ public class Console implements QuickJSContext.Console {
     this.eventHandler = eventHandler;
   }
 
+  private static final int MAX_LOG_LENGTH = 2000;
+
   private void sendLog(String type, String log) {
+    String truncated = log;
+    if (truncated != null && truncated.length() > MAX_LOG_LENGTH) {
+      truncated = truncated.substring(0, MAX_LOG_LENGTH) + "...(truncated)";
+    }
     Message message = this.eventHandler.obtainMessage();
     message.what = HandlerWhat.LOG;
-    message.obj = new Object[]{type, log};
-    Log.d("UserApi Log", "[" + type + "]" + log);
+    message.obj = new Object[]{type, truncated};
+    Log.d("UserApi Log", "[" + type + "]" + truncated);
     this.eventHandler.sendMessage(message);
   }
 

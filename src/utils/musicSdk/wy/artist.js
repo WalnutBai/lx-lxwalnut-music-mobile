@@ -18,12 +18,22 @@ const artistApi = {
     })
     try {
       const { body } = await requestObj.promise
+      if (body.code === -462) {
+        // 风控验证页：重试只会加深风控，立即拒绝交给调用方降级（歌曲数缺失不影响页面打开）
+        if (!artistApi.riskControlWarned) {
+          artistApi.riskControlWarned = true
+          console.warn('[WY_ARTIST] head info blocked by risk control code=-462, degrade without retry')
+        }
+        return Promise.reject(new Error('artist detail blocked by risk control'))
+      }
       if (body.code !== 200) throw new Error('获取歌手详情失败')
       return body.data
     } catch (error) {
       return artistApi.getDetail(id, retryNum + 1)
     }
   },
+
+  riskControlWarned: false,
 
   async getSongs(id, order = 'hot', limit = 100, offset = 0, retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('获取歌手歌曲失败'))

@@ -25,6 +25,7 @@ import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
 import { openUrl, tipDialog } from '@/utils/tools'
 import settingState from '@/store/setting/state'
+import { diagLog } from '@/utils/jankMonitor'
 
 const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
   `${apiId}\n${update.name || ''}\n${update.log || ''}\n${update.updateUrl || ''}`
@@ -81,6 +82,7 @@ export default async (setting: LX.AppSetting) => {
     options: RequestParams['options']
   ) => {
     const request = fetchData(url, options)
+    diagLog('URLCHAIN', 'plugin http start', requestKey, url.slice(0, 60))
     request.request
       .then(
         (response: {
@@ -90,11 +92,15 @@ export default async (setting: LX.AppSetting) => {
           statusMessage: string
           url: string
           ok: boolean
-        }) => sendAction(apiId, 'response', { error: null, requestKey, response })
+        }) => {
+          diagLog('URLCHAIN', 'plugin http done', requestKey, response.statusCode)
+          return sendAction(apiId, 'response', { error: null, requestKey, response })
+        }
       )
-      .catch((error: Error) =>
-        sendAction(apiId, 'response', { error: error.message, requestKey, response: null })
-      )
+      .catch((error: Error) => {
+        diagLog('URLCHAIN', 'plugin http failed', requestKey, error.message)
+        return sendAction(apiId, 'response', { error: error.message, requestKey, response: null })
+      })
       .finally(() => scriptRequestMap.delete(requestKey))
     scriptRequestMap.set(requestKey, { abort: request.abort })
   }
@@ -115,10 +121,12 @@ export default async (setting: LX.AppSetting) => {
         }, 20_000),
       })
       sendAction(apiId, 'request', data)
+      diagLog('URLCHAIN', 'plugin req sent', apiId, data.data.action, data.requestKey)
     })
   }
 
   const handleUserApiResponse = ({ status, result, requestKey, errorMessage }: ResponseParams) => {
+    diagLog('URLCHAIN', 'plugin resp got', requestKey, status)
     const target = userApiRequestMap.get(requestKey)
     if (!target) return
     userApiRequestMap.delete(requestKey)

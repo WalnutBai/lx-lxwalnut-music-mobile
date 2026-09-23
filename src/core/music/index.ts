@@ -18,11 +18,12 @@ import {
   getPicUrl as getOneDrivePicUrl,
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
-import { handleGetOnlinePicUrl } from './utils'
+import { diagLog } from '@/utils/jankMonitor'
+import { handleGetOnlinePicUrl, findOnlineCoverUrl } from './utils'
 import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
 import { assertQishuiEnabled } from '@/core/qishui'
 
-export { handleGetOnlinePicUrl }
+export { handleGetOnlinePicUrl, findOnlineCoverUrl }
 
 export const getMusicUrl = async ({
   musicInfo,
@@ -101,6 +102,7 @@ export const getLyricInfo = async ({
 }): Promise<LX.Player.LyricInfo> => {
   const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
   assertQishuiEnabled(source)
+  diagLog('URLCHAIN', 'getLyricInfo enter', source)
   let lyricInfo: LX.Player.LyricInfo
   let route: 'download' | 'local' | 'onedrive' | 'online'
   if ('progress' in musicInfo) {
@@ -133,5 +135,6 @@ export const getLyricInfo = async ({
       }
     }
   }
+  diagLog('URLCHAIN', 'getLyricInfo done', route, (lyricInfo.lyric ?? '').length, (lyricInfo.lxlyric ?? '').length)
   return lyricInfo
 }

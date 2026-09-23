@@ -61,6 +61,36 @@ export const initLogFilter = async () => {
   }
 }
 
+/**
+ * 歌单排序取证：把列表**前 10 首**打成一行（格式 `序号.歌名-歌手@id`）。
+ *
+ * 为什么要打这个：同一张在线歌单在四条路径上的顺序**必须完全一致** ——
+ *   ① 上游接口返回的顺序（core/songlist.getListDetailLimit）
+ *   ② store 分页合并后的顺序（core/songlist.setListDetail）
+ *   ③ 写进「我的列表」本地副本的顺序（core/syncSourceList）
+ *   ④ 页面真正展示的顺序（SonglistDetail/MusicList）
+ * 顺序一旦变了，前 10 首必然先不同，所以只打头部就够定位。
+ *
+ * 日志 tag 固定为 `[歌单加载]`，对应本文件 `TAG_PATTERNS.playlist_load`，
+ * 可在调试面板「控制台日志开关」里单独开关。
+ * ⚠️ 歌名/歌手/id 一律完整打印，不做截断。
+ */
+export const logListHead = (
+  label: string,
+  list: readonly { id?: string; name?: string; singer?: string }[] | null | undefined,
+  extra = ''
+) => {
+  const items = list ?? []
+  const head = items
+    .slice(0, 10)
+    .map(
+      (item, index) => `${index + 1}.${item?.name ?? ''}-${item?.singer ?? ''}@${item?.id ?? ''}`
+    )
+  console.log(
+    `[歌单加载] ${label} 数量=${items.length}${extra ? ' ' + extra : ''} 前10=${head.join(' | ')}`
+  )
+}
+
 export const setLogFilter = async (category: string, enabled: boolean) => {
   logFilters[category] = enabled
   try {

@@ -19,6 +19,7 @@ import { state as userApiState } from '@/store/userApi'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi, waitUserApiSourceReady } from '@/core/userApi'
+import { diagLog } from '@/utils/jankMonitor'
 
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
@@ -800,6 +801,7 @@ export const handleGetOnlineMusicUrl = async ({
   if (!(await waitUserApiSourceReady(musicInfo.source))) {
     throw new Error('user api source not ready')
   }
+  diagLog('URLCHAIN', 'plugin gates passed', musicInfo.source)
 
   if (!musicInfo.meta) {
     musicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
@@ -882,6 +884,7 @@ export const handleGetOnlineMusicUrl = async ({
 
     let reqPromise
     try {
+      diagLog('URLCHAIN', 'sdk getMusicUrl start', musicInfo.source, currentQuality)
       reqPromise = musicSdk[musicInfo.source].getMusicUrl(oldMusicInfo, currentQuality).promise
     } catch (err: any) {
       reqPromise = Promise.reject(err)
@@ -894,6 +897,7 @@ export const handleGetOnlineMusicUrl = async ({
       reqPromise,
       getMainProcessTimeoutMs()
     ).then((result) => {
+      diagLog('URLCHAIN', 'sdk getMusicUrl resolved', musicInfo.source, result.type)
       if (!result.url || result.url.length < 10) {
       }
       return result
@@ -1024,6 +1028,60 @@ export const handleGetOnlinePicUrl = async ({
         throw err
       })
     })
+}
+
+/**
+ * 按歌名/歌手/专辑/时长在线匹配封面 URL（静默，不弹任何 toast）
+ *
+ * findMusic 按匹配度返回各平台的最优候选（每平台至多一条，最多 4 条，已按平台优先级排序）。
+ * 依次尝试每个候选：优先用搜索结果里自带的 img，否则走该平台 getPic；
+ * 某条候选拿不到封面（如该平台该歌确实没有封面图）就换下一条，全部失败返回 null。
+ *
+ * WebDAV「在线封面」与本地音乐「扫描封面」共用此函数，避免两处逻辑各写一份而漂移。
+ */
+export const findOnlineCoverUrl = async (info: {
+  name: string
+  singer: string
+  albumName: string
+  interval: string
+}): Promise<string | null> => {
+  try {
+    const searchResult = await findMusic({
+      name: info.name || '',
+      singer: info.singer || '',
+      albumName: info.albumName || '',
+      interval: info.interval || '',
+      source: 'mg',
+    })
+
+    for (const rawMatched of searchResult) {
+      // 优先使用搜索结果中已有的 img 字段（各平台搜索时已返回封面 URL）
+      const directImg = (rawMatched as any).img || (rawMatched as any).meta?.picUrl
+      if (typeof directImg === 'string' && directImg.startsWith('http')) return directImg
+
+      // 搜索结果可能是旧格式（songmid 在顶层、无 meta），先转成标准新格式
+      const converted = toNewMusicInfo(rawMatched)
+      const matched = (converted || rawMatched) as LX.Music.MusicInfoOnline
+      if (!musicSdk[matched.source]?.getPic) continue
+
+      try {
+        const result = await handleGetOnlinePicUrl({
+          musicInfo: matched,
+          isRefresh: true,
+          onToggleSource: () => {},
+          allowToggleSource: false,
+        })
+        if (result.url) return result.url
+      } catch {
+        // 该候选取不到封面，换下一个平台的候选继续试
+      }
+    }
+  } catch (error: any) {
+    log.error(
+      `ONLINE_COVER find_failed reason=${error instanceof Error ? error.message : String(error)}`
+    )
+  }
+  return null
 }
 
 export const getOnlineOtherSourceLyricInfo = async ({

@@ -131,7 +131,9 @@ export default async () => {
   await initPlayer(setting)
   bootLog('Player inited.')
   // 列表数据在 initPlayer 中通过 getListMusics 加载，此时调用 fixCorruptedSourceFields
+  bootLog('Fix corrupted source fields start.')
   await fixCorruptedSourceFields()
+  bootLog('Fix corrupted source fields done.')
   await dataInit(setting)
   bootLog('Data inited.')
   await initCommonState(setting)

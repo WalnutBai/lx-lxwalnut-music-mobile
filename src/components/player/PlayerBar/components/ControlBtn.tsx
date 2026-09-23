@@ -5,13 +5,20 @@ import { useTheme } from '@/store/theme/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { createStyle } from '@/utils/tools'
 import { useHorizontalMode } from '@/utils/hooks'
+import { diagLog } from '@/utils/jankMonitor'
 
 const BTN_SIZE = 24
 const handlePlayPrev = () => {
+  diagLog('TOUCH', 'prev pressed')
   void playPrev()
 }
 const handlePlayNext = () => {
+  diagLog('TOUCH', 'next pressed')
   void playNext()
+}
+const handleTogglePlay = () => {
+  diagLog('TOUCH', 'toggle pressed')
+  togglePlay()
 }
 
 const PlayPrevBtn = () => {
@@ -39,7 +46,7 @@ const TogglePlayBtn = () => {
   const theme = useTheme()
 
   return (
-    <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={togglePlay}>
+    <TouchableOpacity style={styles.cotrolBtn} activeOpacity={0.5} onPress={handleTogglePlay}>
       <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-button-font']} size={BTN_SIZE} />
     </TouchableOpacity>
   )

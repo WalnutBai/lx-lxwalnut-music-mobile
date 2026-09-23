@@ -201,10 +201,17 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
           },
           animations: {
+            /*
+              waitForRender：等新页面首帧真正渲染完成后再入栈/开始转场。
+              启动自动打开播放详情页时，新页面的 JS root 渲染排在启动初始化任务之后；
+              不等首帧的话，原生会先把页面底色亮出来（用户看到一段白屏），
+              JS 渲染出来后白屏才结束。等待期间保持上一个页面可见。
+            */
             push: skipAnimation
-              ? {}
+              ? { waitForRender: true }
               : hasPic
                 ? {
+                    waitForRender: true,
                     sharedElementTransitions: [
                       {
                         fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
@@ -238,6 +245,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
                     ],
                   }
                 : {
+                    waitForRender: true,
                     content: {
                       translationX: {
                         from: windowSizeTools.getSize().width,

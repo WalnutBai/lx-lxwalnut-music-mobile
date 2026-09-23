@@ -1,7 +1,6 @@
 import musicSdk from '@/utils/musicSdk'
 import { getMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
 import { getMusicUrl } from '@/core/music/online'
-import { clearMusicUrl, storageDataPrefix } from '@/utils/data'
 import type { SourceId } from './constants'
 
 export const SEARCH_TIMEOUT_ERROR = '__SEARCH_TIMEOUT__'
@@ -130,17 +129,3 @@ export const getMusicUrlWithTimeout = async (musicInfoForApi: any, quality: stri
   ])
 }
 
-/**
- * 清缓存后重新获取播放链接（用于 URL 过期场景重试）
- */
-export const clearUrlCacheAndRetry = async (musicInfoForApi: any, quality: string): Promise<string> => {
-  await clearMusicUrl([`${storageDataPrefix.musicUrl}${musicInfoForApi.id}_${quality}`])
-  const newUrl = await getMusicUrl({
-    musicInfo: musicInfoForApi,
-    quality,
-    isRefresh: true,
-    allowToggleSource: false,
-    silent: true,
-  })
-  return newUrl
-}

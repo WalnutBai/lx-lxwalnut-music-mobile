@@ -34,6 +34,7 @@ import { getRandom } from '@/utils/common'
 import { filterList } from './utils'
 import { startPreload } from './preload'
 import { preloadLog } from '@/utils/preloadLog'
+import { diagTs } from '@/utils/jankMonitor'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import BackgroundTimer from 'react-native-background-timer'
 import {
@@ -103,7 +104,7 @@ const resolveRelayMusic = async (
       ? configuredTarget
       : 'tx'
     : configuredTarget
-  const relayLog = (...messages: unknown[]) => console.log('[转播诊断]', ...messages)
+  const relayLog = (...messages: unknown[]) => console.log('[转播诊断]', timePrefix(), ...messages)
 
   const relayDecision = {
     enabled: settingState.setting['player.relayEnabled'],
@@ -615,7 +616,9 @@ const getMusicPlayUrl = async (
     qualityConfidence,
   } as MusicPlayUrlResult
 }
-const playLog = (...messages: unknown[]) => console.log('[播放诊断]', ...messages)
+// 播放诊断时间戳：使用全局 diagTs（与应用启动同轴），与 JANK/BOOT/URLCHAIN 打点直接对照
+const timePrefix = () => diagTs()
+const playLog = (...messages: unknown[]) => console.log('[播放诊断]', timePrefix(), ...messages)
 
 export const setMusicUrl = (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,

@@ -3,6 +3,7 @@ import { setShouldUseDarkColors, applyTheme } from '@/core/theme'
 import { getTheme } from '@/theme/themes/index'
 import settingState from '@/store/setting/state'
 import StatusBar from '@/components/common/StatusBar'
+import { bootLog } from '@/utils/bootLog'
 // import { Dimensions, PixelRatio } from 'react-native'
 
 export default async (setting: LX.AppSetting) => {
@@ -15,7 +16,11 @@ export default async (setting: LX.AppSetting) => {
     })
   }
 
-  applyTheme(await getTheme())
+  bootLog('Theme restore start.')
+  const theme = await getTheme()
+  bootLog('Theme data loaded.')
+  applyTheme(theme)
+  bootLog('Theme applied.')
 
   global.state_event.on('themeUpdated', (theme) => {
     StatusBar.setBarStyle(theme.isDark ? 'light-content' : 'dark-content')

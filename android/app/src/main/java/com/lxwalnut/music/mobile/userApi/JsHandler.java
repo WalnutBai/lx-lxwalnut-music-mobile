@@ -33,10 +33,10 @@ public class JsHandler extends Handler {
   }
 
   private void sendLogEvent(Object[] data) {
-    WritableMap params = createParams("log");
-    params.putString("type", (String) data[0]);
-    params.putString("log", (String) data[1]);
-    utilsEvent.sendEvent(utilsEvent.API_ACTION, params);
+    // Plugin logs are discarded by the JS side (case "log": break) and have no consumer.
+    // Delivering every line wakes the JS thread and JSON.parses the payload there;
+    // heavy plugin logging during startup froze the JS thread for seconds.
+    // Plugin logs remain visible in logcat via Console.java.
   }
 
   private void sendActionEvent(String action, String data) {

@@ -17,6 +17,7 @@ import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { log } from '@/utils/log'
+import { logListHead } from '@/utils/debugLog'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { toast } from '@/utils/tools'
 import { filterOnlineList } from '@/utils/listSearch'
@@ -33,6 +34,8 @@ export interface MusicListProps {
   hideMultipleModeBar?: boolean
   /** 歌单详情头部（一体滚动）：作为列表的第一项，随列表一起滚走 */
   ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
+  /** 从列表点进详情时，列表项本身已成功加载的封面；详情接口抓不到封面时用它兜底（酷狗详情接口走 HTML 正则抓 pic 已失效） */
+  listItemImg?: string
 }
 
 export interface MusicListType {
@@ -50,7 +53,7 @@ export interface MusicListType {
 }
 
 export default forwardRef<MusicListType, MusicListProps>(
-  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent }, ref) => {
+  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent, listItemImg }, ref) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const info = useListInfo()
@@ -147,21 +150,31 @@ export default forwardRef<MusicListType, MusicListProps>(
       () => ({
         async loadList(source, id, isRefresh = false) {
           const listDetailInfo = songlistState.listDetailInfo
-          const createDetailInfo = (detail: typeof listDetailInfo.info): DetailInfo => ({
-            name: (info.name || detail.name) ?? '',
-            desc: detail.desc || info.desc || '',
-            playCount: info.play_count ?? detail.play_count ?? '',
+          const createDetailInfo = (detail: typeof listDetailInfo.info): DetailInfo => {
             // ⚠️ 必须用 || 而不是 ??：列表项的 img 常常是空串（不是 undefined/null），
             // `'' ?? detail.img` 会原样返回空串 → 详情接口拿到了封面也显示不出来。
             // 汽水（qs）歌单的封面就是被这里吞掉的。2026-09-17 定位。
-            imgUrl: info.img || detail.img || '',
-            userId: info.userId || detail.userId,
-            total: listDetailInfo.total,
+            // ⚠️ 第三兜底 `listItemImg`：从列表点进详情时列表项本身已成功加载的封面
+            // （列表 JSON 接口 item.imgurl，可靠）；酷狗详情接口走 HTML 正则抓 pic 已失效、
+            // 拿不到封面时，用它保证封面不丢。2026-09-24 修复。
+            // 优先级：本详情页 store 的 info.img → 详情接口 detail.img → 列表项封面 → 空。
+            const imgUrl = info.img || detail.img || listItemImg || ''
+            console.log(
+              `[封面诊断] createDetailInfo source=${info.source} storeInfoImg=${info.img} detailImg=${detail?.img} listItemImg=${listItemImg} finalImgUrl=${imgUrl}`
+            )
+            return {
+              name: (info.name || detail.name) ?? '',
+              desc: detail.desc || info.desc || '',
+              playCount: info.play_count ?? detail.play_count ?? '',
+              imgUrl,
+              userId: info.userId || detail.userId,
+              total: listDetailInfo.total,
             // 发布者：五平台歌单详情接口都已在 info.author 返回，这里只是把它透传给头部
             author: detail.author || '',
             // 发布者头像：可能为空串（该平台/该接口没有头像字段），头部据此决定是否渲染头像
             authorAvatar: detail.authorAvatar || '',
-          })
+            }
+          }
 
           // ⚠️ 缓存命中判断必须在 clearListDetail() 之前。
           // clearListDetail() 会把 listDetailInfo.id 清成 ''，放在判断之前会让
@@ -173,6 +186,13 @@ export default forwardRef<MusicListType, MusicListProps>(
             listDetailInfo.source === source &&
             listDetailInfo.list.length
           ) {
+            // 排序取证：打开歌单时**没发 HTTP**，直接复用 store 里那份列表 ——
+            // 若「重启前/重启后」顺序不同，就是这一分支拿到了旧顺序（与上游返回对照）。
+            logListHead(
+              'loadList 命中store缓存(展示顺序)',
+              listDetailInfo.list,
+              `source=${source} id=${id} isRefresh=${isRefresh}`
+            )
             requestAnimationFrame(() => {
               fullListRef.current = listDetailInfo.list
               listRef.current?.setList(listDetailInfo.list)
@@ -318,6 +338,12 @@ export default forwardRef<MusicListType, MusicListProps>(
         .then((listDetail) => {
           const result = setListDetail(listDetail, id, page)
           if (isUnmountedRef.current) return
+          // 排序取证：下拉刷新（isRefresh=true，绕过所有缓存重拉上游）后的展示顺序
+          logListHead(
+            '下拉刷新完成(展示顺序)',
+            result.list,
+            `source=${source} id=${id} page=${page} maxPage=${result.maxPage}`
+          )
           fullListRef.current = result.list
           const filtered = filterList(result.list, searchText)
           listRef.current?.setList(filtered)
@@ -366,6 +392,12 @@ export default forwardRef<MusicListType, MusicListProps>(
           const filtered = searchText.trim()
             ? filterList(fullListRef.current, searchText)
             : fullListRef.current
+          // 排序取证：加载更多（翻页追加 + 按 id 去重）之后的展示顺序
+          logListHead(
+            '加载更多完成(展示顺序)',
+            fullListRef.current,
+            `source=${source} id=${id} page=${page} maxPage=${result.maxPage}`
+          )
           listRef.current?.setList(filtered)
           listRef.current?.setStatus(result.maxPage <= page ? 'end' : 'idle')
         })

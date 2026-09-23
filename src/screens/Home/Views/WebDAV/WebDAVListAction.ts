@@ -1,4 +1,3 @@
-import { findMusic } from '@/utils/musicSdk'
 import {
   getWebDAVConfig,
   updateWebDAVMusicMeta,
@@ -14,10 +13,8 @@ import { btoa } from 'react-native-quick-base64'
 import { updateListMusics, addListMusics } from '@/core/list'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import { readPic, readMetadata } from '@/utils/localMediaMetadata'
-import { getPicPath, handleGetOnlinePicUrl } from '@/core/music'
+import { findOnlineCoverUrl } from '@/core/music'
 import { LIST_IDS } from '@/config/constant'
-import { toOldMusicInfo, toNewMusicInfo } from '@/utils'
-import musicSdk from '@/utils/musicSdk'
 
 const getAuthHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = {
@@ -367,57 +364,24 @@ export const handleWebDAVDownload = async (
 }
 
 /**
- * 从在线音乐源获取封面
+ * 从在线音乐源获取封面（静默：不弹任何 toast）
+ *
+ * 匹配逻辑复用 core/music 的 findOnlineCoverUrl（与本地音乐「扫描封面」同一实现，
+ * 内部会依次尝试各平台候选），这里只负责把拿到的封面写回 WebDAV 元数据。
  */
 export const handleFetchWebDAVPicFromOnline = async (
   musicInfo: LX.WebDAV.MusicInfo
 ): Promise<string | undefined> => {
-  try {
-    const searchResult = await findMusic({
-      name: musicInfo.name || '',
-      singer: musicInfo.singer || '',
-      albumName: musicInfo.meta.albumName || '',
-      interval: musicInfo.interval || '',
-      source: 'mg',
-    })
+  const coverUrl = await findOnlineCoverUrl({
+    name: musicInfo.name || '',
+    singer: musicInfo.singer || '',
+    albumName: musicInfo.meta.albumName || '',
+    interval: musicInfo.interval || '',
+  })
+  if (!coverUrl) return undefined
 
-    if (searchResult.length === 0) {
-      toast('未找到匹配的在线歌曲')
-      return undefined
-    }
-
-    const rawMatched = searchResult[0]
-
-    // 优先使用搜索结果中已有的 img 字段（各平台搜索时已返回封面 URL）
-    const directImg = (rawMatched as any).img || (rawMatched as any).meta?.picUrl
-    if (directImg && directImg.startsWith('http')) {
-      await updateWebDAVMusicMeta(musicInfo.id, { picUrl: directImg })
-      return directImg
-    }
-
-    // 搜索结果可能是旧格式（songmid 在顶层、无 meta），先转成标准新格式
-    const converted = toNewMusicInfo(rawMatched)
-    const matched = (converted || rawMatched) as LX.Music.MusicInfoOnline
-    if (!musicSdk[matched.source]?.getPic) {
-      return undefined
-    }
-    const result = await handleGetOnlinePicUrl({
-      musicInfo: matched,
-      isRefresh: true,
-      onToggleSource: () => {},
-      allowToggleSource: false,
-    })
-
-    if (result.url) {
-      await updateWebDAVMusicMeta(musicInfo.id, { picUrl: result.url })
-      return result.url
-    }
-  } catch (error: any) {
-    webDAVLog.error('handleFetchWebDAVPicFromOnline: failed', { error: error.message })
-    toast(`获取封面失败：${error.message}`, 'long')
-  }
-
-  return undefined
+  await updateWebDAVMusicMeta(musicInfo.id, { picUrl: coverUrl })
+  return coverUrl
 }
 
 /**

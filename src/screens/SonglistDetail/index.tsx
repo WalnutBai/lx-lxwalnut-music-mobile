@@ -8,7 +8,7 @@ import {
   TextInput as RNTextInput,
 } from 'react-native'
 import MusicList, { type MusicListType } from './MusicList'
-import { type ListInfoItem } from '@/store/songlist/state'
+import songlistState, { type ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
@@ -43,6 +43,7 @@ import { LIST_IDS, SOURCE_BRAND_COLORS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import FloatingMultiSelectBar from '@/components/FloatingMultiSelectBar'
+import { logListHead } from '@/utils/debugLog'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 /*
@@ -417,11 +418,26 @@ export default ({
 
   const refreshList = useCallback(
     (isRefresh = false) => {
-      if (global.lx.isEnableLog)
-        console.log(`[SonglistDetail] refreshList`, { source: info.source, id: info.id, isRefresh })
+      // 排序取证：详情页刷新的**唯一入口**（打开歌单 / 列表更新事件都会走这里）。
+      // 触发方（isRefresh=false 打开 / true 强制重拉）与目标歌单必须一起打出来。
+      console.log(
+        `[歌单加载] 详情页刷新触发 source=${info.source} id=${info.id} isRefresh=${isRefresh}`
+      )
       musicListRef.current
         ?.loadList(info.source, info.id, isRefresh)
-        .then(setDetailInfo)
+        .then((detail) => {
+          // 排序取证：刷完之后页面将要展示的那份列表（store 里那份）的头 10 首
+          logListHead(
+            '详情页刷新完成(展示顺序)',
+            songlistState.listDetailInfo.list,
+            `source=${info.source} id=${info.id} isRefresh=${isRefresh}`
+          )
+          // ⚠️ 封面竞态修复（2026-09-24）：歌单歌曲拉完写回时，若本次 loadList 算出的
+          // imgUrl 为空（异步封面入口如「我的列表」收藏歌单，info.img 到位晚于本 Promise 结算），
+          // 不得用空值覆盖已经存在的真实封面（由下方同步 effect 从 prop info.img 实时补入，
+          // 或挂载时 info.img 已就绪）。否则表现就是「打开→加载完→封面没了」，再进一次才有。
+          setDetailInfo((prev) => ({ ...detail, imgUrl: detail.imgUrl || prev.imgUrl }))
+        })
         // ⚠️ 必须接住：`MusicList.loadList` 的 catch 会 `throw err` 继续往上抛，
         //    而这里原先没有 `.catch` ⇒ 变成 unhandled rejection，被 RN 的全局异常处理
         //    记成一条「Non-fatal JS exception」，真实错误反而看不出来。2026-09-19 定位。
@@ -459,8 +475,22 @@ export default ({
     // 并不减少拉取量，而 getListDetailAll 是「按 30 首一页逐页串行」拉完整张表 ——
     // 4639 首 = 155 页 = 155 次连续 HTTP 往返 ≈ 15~45 秒。
     // 表现就是「进歌单详情页 / 点收藏，一直在加载、永不结束」。2026-09-15 定位。
+    console.log(
+      `[封面诊断] 详情页挂载 source=${info.source} id=${info.id} name=${info.name} infoImg=${info.img}`
+    )
     refreshList(false)
   }, [refreshList])
+
+  // ⚠️ 封面兜底同步（针对「我的列表」收藏歌单等异步取封面的入口）：
+  // 这类入口的 info.img 在挂载时是 undefined，等异步 getListDetail 拿到真实封面后才变。
+  // 但 refreshList 只在挂载时跑一次（依赖 source/id，封面到达不触发重跑），
+  // 所以 loadList 在 info.img=undefined 时就算完、finalImgUrl='' 后不再更新。
+  // 这里监听 info.img，一旦入口把真实封面带过来（非空）就实时补进 detailInfo.imgUrl，
+  // 不重拉列表；已有真实封面时不覆盖。2026-09-24 修复。
+  useEffect(() => {
+    if (!info.img) return
+    setDetailInfo((prev) => (prev.imgUrl ? prev : { ...prev, imgUrl: info.img as string }))
+  }, [info.img])
 
   useEffect(() => {
     // Normalize ID for event matching: strip all known prefixes so different ID formats match
@@ -655,6 +685,7 @@ export default ({
           onSelectAllChange={handleSelectAllStateChange}
           hideMultipleModeBar={true}
           ListHeaderComponent={ListHeaderComponent}
+          listItemImg={info.img}
         />
       </ListInfoContext.Provider>
       {/*

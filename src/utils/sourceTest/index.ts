@@ -6,7 +6,6 @@ import type { QualityResult, SingleSourceTestResult, TestMode } from './types'
 import {
   buildMusicInfo,
   buildOldMusicInfo,
-  clearUrlCacheAndRetry,
   enrichWyQuality,
   getMusicUrlWithTimeout,
   searchSongWithTimeout,
@@ -226,26 +225,18 @@ export const testSource = async ({
               if (probeResponse.status === 403) {
                 permissionWarnings.push(`${getQualityLabel(quality)} --> 403`)
                 sourceTestLog.event(`[${source.name}]   [WARN] ${quality}: 403 Forbidden - 无访问权限`, `[${sourceTag}] 获取 URL 失败`)
-              } else {
-                sourceTestLog.event(`[${source.name}]   [INFO] 可能URL过期，清除缓存重试...`, `[${sourceTag}] 首次获取 URL 失败`)
               }
 
-              try {
-                const newUrl = await clearUrlCacheAndRetry(musicInfoForApi, quality)
-                result = { url: newUrl, type: quality }
-                sourceTestLog.event(`[${source.name}]   [INFO] ${quality}: 重新获取URL成功`, `[${sourceTag}] 重试获取 URL 成功`)
-                sourceTestLog.event(`[${source.name}]   [URL] ${newUrl}`, `[${sourceTag}] 重试获取 URL 成功`)
-                const { contentLength: newContentLength } = await probeAudioUrl(newUrl, sourceTag)
-                if (newContentLength && newContentLength !== '0') {
-                  actualSizeMB = parseInt(newContentLength) / (1024 * 1024)
-                  actualSizeRounded = Math.round(actualSizeMB * 100) / 100
-                  sourceTestLog.event(`[${source.name}]   [INFO] ${quality}: 重新获取文件大小成功: ${actualSizeRounded.toFixed(2)}MB`, `[${sourceTag}] 获取 URL 成功`)
-                }
-              } catch (retryError) {
-                sourceTestLog.event(`[${source.name}]   [INFO] ${quality}: 重新获取URL失败，跳过大小验证`, `[${sourceTag}] 重试获取 URL 失败`)
-                sourceTestLog.event(`[${source.name}]   [URL] ${url}`, `[${sourceTag}] 重试获取 URL 失败`)
-                actualQualityFromUrl = quality
+              // 无法获取文件大小，无法验证实际音质，直接标记失败并跳过（不重新获取）
+              qualityResults[quality] = {
+                success: false,
+                error: '无法获取文件大小，验证跳过',
+                time: qualityTime,
+                url,
               }
+              sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: 无法获取文件大小，验证跳过`, `[${sourceTag}]   [FAIL] ${quality}: 无法获取文件大小`)
+              sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${contentTypeExt || 'unknown'} | 大小: 未知MB | 预期: ${qualitySizes[quality] || '未知'}`)
+              continue
             } else {
               actualSizeMB = parseInt(contentLength) / (1024 * 1024)
               actualSizeRounded = Math.round(actualSizeMB * 100) / 100
@@ -318,7 +309,16 @@ export const testSource = async ({
 
         sourceTestLog.info(`[${source.name}]   URL: ${url}`)
         if (Object.keys(qualitySizesNum).length === 0) {
-          sourceTestLog.compact(`[${sourceTag}] 获取 URL 成功`)
+          // 无元数据则无法用文件大小验证实际音质，直接标记失败（删除「无元数据直判成功」假阳性）
+          sourceTestLog.event(
+            `[${source.name}]   [FAIL] ${quality}: 无元数据，无法验证实际音质`,
+            `[${sourceTag}]   [FAIL] ${quality}: 无元数据`
+          )
+          const noMetaUrlExt = resolveUrlExt(realFileName, url, contentTypeExt)
+          const noMetaExpected = qualitySizes[quality] || '未知'
+          sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${noMetaUrlExt} | 大小: ${actualSizeRounded?.toFixed(2) || '未知'}MB | 预期: ${noMetaExpected}`)
+          qualityResults[quality] = { success: false, error: '无元数据，无法验证实际音质', time: qualityTime, url }
+          continue
         }
 
         const expectedSize = qualitySizes[quality] || '未知'

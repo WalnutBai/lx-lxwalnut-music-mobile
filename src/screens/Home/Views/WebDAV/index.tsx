@@ -310,42 +310,50 @@ export default memo(() => {
   }, [songs])
 
   const syncSongsCover = useCallback(async (songList: LX.WebDAV.MusicInfo[]) => {
-    const updatedSongs = await Promise.all(
-      songList.map(async (song) => {
-        try {
-          const picUrl = await getPicPath({
-            musicInfo: song,
-            isRefresh: false,
-          })
-          if (picUrl && picUrl !== song.meta.picUrl) {
-            return {
-              ...song,
-              meta: {
-                ...song.meta,
-                picUrl,
-              },
-            }
-          }
-          if (!song.meta.picUrl) {
-            const newPicUrl = await handleFetchWebDAVPicFromOnline(song)
-            if (newPicUrl) {
-              await updateWebDAVMusicMeta(song.id, { picUrl: newPicUrl })
+    // 自动补封面是后台行为：全程静默（该函数不弹 toast），
+    // 并仿照本地音乐扫描封面按每批 5 首限流，避免一次性发起大量跨平台搜索/取图触发风控。
+    const BATCH_SIZE = 5
+    const results: LX.WebDAV.MusicInfo[] = []
+    for (let i = 0; i < songList.length; i += BATCH_SIZE) {
+      const batch = songList.slice(i, i + BATCH_SIZE)
+      const batchResults = await Promise.all(
+        batch.map(async (song) => {
+          try {
+            const picUrl = await getPicPath({
+              musicInfo: song,
+              isRefresh: false,
+            })
+            if (picUrl && picUrl !== song.meta.picUrl) {
               return {
                 ...song,
                 meta: {
                   ...song.meta,
-                  picUrl: newPicUrl,
+                  picUrl,
                 },
               }
             }
+            if (!song.meta.picUrl) {
+              const newPicUrl = await handleFetchWebDAVPicFromOnline(song)
+              if (newPicUrl) {
+                await updateWebDAVMusicMeta(song.id, { picUrl: newPicUrl })
+                return {
+                  ...song,
+                  meta: {
+                    ...song.meta,
+                    picUrl: newPicUrl,
+                  },
+                }
+              }
+            }
+          } catch (err) {
+            // ignore
           }
-        } catch (err) {
-          // ignore
-        }
-        return song
-      })
-    )
-    setSongs(updatedSongs)
+          return song
+        })
+      )
+      results.push(...batchResults)
+    }
+    setSongs(results)
   }, [])
 
   const loadConfig = useCallback(() => {

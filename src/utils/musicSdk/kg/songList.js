@@ -321,6 +321,14 @@ export default {
       })
     }
     let list = await this.getMusicInfos(songList || songInfo.list)
+    console.log(
+      `[封面诊断] kg.getUserListDetailByCode 原始封面字段 img_size=${info.img_size} img=${info.img} imgurl=${info.imgurl} -> 最终img=${(
+        (info.img_size && info.img_size.replace('{size}', 240)) ||
+        info.img ||
+        (info.imgurl && info.imgurl.replace('{size}', 240)) ||
+        ''
+      )}`
+    )
     return {
       list,
       page: 1,
@@ -329,7 +337,15 @@ export default {
       source: 'kg',
       info: {
         name: info.name,
-        img: (info.img_size && info.img_size.replace('{size}', 240)) || info.img,
+        // 酷狗用户歌单：t.kugou.com/command 的 info 常常不回 img（或只回 img_size 模板），
+        // 详情页因此拿不到封面。这里在 img_size / img 之后再加一层 imgurl 兜底，
+        // 尽量让详情接口自身取到真实封面（与 getUserListDetail2 走 info_v2 取 imgurl 一致）。
+        // 列表项已验证可用的封面仍由 SonglistDetail 的 listItemImg 兜底（双保险）。
+        img:
+          (info.img_size && info.img_size.replace('{size}', 240)) ||
+          info.img ||
+          (info.imgurl && info.imgurl.replace('{size}', 240)) ||
+          '',
         // desc: body.result.info.list_desc,
         author: info.username,
         // play_count: formatPlayCount(info.count),

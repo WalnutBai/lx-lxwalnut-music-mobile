@@ -92,6 +92,9 @@ export type ActionsEvent = {
 export const onScriptAction = (handler: (event: ActionsEvent) => void): (() => void) => {
   const eventEmitter = new NativeEventEmitter(UserApiModule)
   const eventListener = eventEmitter.addListener('api-action', (event) => {
+    // Plugin log events have no consumer (discarded in the handler); skip the
+    // JSON.parse below so a chatty plugin cannot saturate the JS thread.
+    if (event.action === 'log') return
     const apiId = String(event.apiId || latestLoadScriptId)
     if (event.data) event.data = JSON.parse(event.data as string)
     const loadInfo = loadScriptInfos.get(apiId)

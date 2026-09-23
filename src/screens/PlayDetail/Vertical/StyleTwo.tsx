@@ -418,6 +418,11 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     isScrollingRef.current = scrolling
     if (scrolling) return
     setLyricMaskFadeProgress(pageIndexRef.current === lyricPageIndex ? 1 : 0)
+    // 悬浮迷你歌词的停稳兜底：onPageSelected 在 settle 起步就派发，pageIndex effect 会被
+    // isScrollingRef 闸挡掉；settle 期间 onPageScroll 的最后一帧若带残差（或个别帧丢失），
+    // 浮层就会卡在半透明甚至不透明状态（表现为「滑到歌词页迷你歌词仍在」）。停稳时按
+    // 当前页精确写终点值，与蒙版进度同一时机、同一口径。
+    updateOverlayOpacity(pageIndexRef.current === playerPageIndex ? 1 : 0)
   }
   // 页码 = lyricPageIndex 时是歌词页（信息页有无会让它变成 1 或 2，所以要进依赖）。
   // 只处理**非滑动状态**下的页码变化（首帧、程序化跳页、PagerView 重建）；滑动过程中的

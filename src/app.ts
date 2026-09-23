@@ -1,6 +1,7 @@
 import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
 import { bootLog, getBootLog } from '@/utils/bootLog'
+import { startJankMonitor } from '@/utils/jankMonitor'
 import '@/config/globalData'
 import { getFontSize } from '@/utils/data'
 import { exitApp } from './utils/nativeModules/utils'
@@ -49,6 +50,7 @@ if (__DEV__) {
 
 console.log('starting app...')
 listenLaunchEvent()
+startJankMonitor()
 
 void Promise.all([getFontSize(), windowSizeTools.init()])
   .then(async ([fontSize]) => {
@@ -91,9 +93,11 @@ void Promise.all([getFontSize(), windowSizeTools.init()])
       await handleInit()
       if (!isInited) return
 
+      bootLog('Push home screen start.')
       await navigations
         .pushHomeScreen()
         .then(() => {
+          bootLog('Home screen pushed.')
           void handlePushedHomeScreen()
         })
         .catch((err: any) => {

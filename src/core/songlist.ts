@@ -7,6 +7,7 @@ import songlistActions from '@/store/songlist/action'
 import { deduplicationList, toNewMusicInfo } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
 import { assertQishuiEnabled } from '@/core/qishui'
+import { logListHead } from '@/utils/debugLog'
 
 interface DetailPageCache {
   data: ListDetailInfo
@@ -173,7 +174,17 @@ const getListDetailLimit = async (
         console.log(
           `[歌单详情] 上游返回 source=${source} id=${id} 上游页=${sourcePage + 1} 本批=${result.list.length} total=${result.total} limit=${result.limit}`
         )
+        // 排序取证①：上游接口给回来的顺序（本批 = 加入去重后的完整一批，尚未被页面切分）
+        logListHead(
+          '上游返回',
+          result.list,
+          `source=${source} id=${id} 上游页=${sourcePage + 1} 本批=${result.list.length} total=${result.total}`
+        )
         let p = page
+        // ⚠️ 本批上游实际返回的总条数，必须在进循环前记录：循环里 result.list 会被
+        //    splice 逐个消费掉，循环中再读它只会读到「剩余未切分」的数量。
+        //    下面续拉判据要用它判断「本批取完是否已到 total 边界」。
+        const batchSize = result.list.length
         const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
         if (tempList) {
           listCache.delete(tempListKey)
@@ -197,9 +208,21 @@ const getListDetailLimit = async (
           // 就会提前 break，把歌单尾部的歌整段丢掉。
           // 这里改用「本批起点 + 一页是否仍在 total 之内」判断，total 是服务端给的总量，
           // limit 只用于定位本批起点，不再参与批数推算。
+          //
+          // ⚠️ 2026-09-24 修正：光有上面那条还不够，必须同时确认「本批取完仍未到 total 边界」。
+          //    各源返回的 result.limit 语义并不统一：wy/mg 是稳定的单批容量，而 tx 是
+          //    「songs.length + 1」的伪造值且一次返回整个歌单（实测歌单 799262435：
+          //    total=1235、limit=1236、本批 1235 首）。此时 `(1-1)*1236 + 30 = 30 <= 1235`
+          //    成立，于是最后剩下的 5 首被误判成「不足一页、等下一批来拼」park 进 temp。
+          //    而上游其实已经给完，temp 永远不会被「下一批」消费 —— 它只会被下一次
+          //    *任意页* 的请求（temp key 不带页码）拼到最前面，造成整张列表错位，
+          //    症状就是「打开正常 → 更新歌单后乱了 → 重启 App 又变回来」。
+          //    改用「起点 + 本批实际条数 < total」来判定「后面确实还有数据」：
+          //    tx 场景 `0 + 1235 < 1235` 为假 ⇒ 这 5 首作为真正的尾页正常落库，不再 park；
+          //    wy 那种「单批给不满、后面还有批」的场景 `0 + 1000 < 1550` 为真 ⇒ temp 机制照旧生效。
           if (
             result.list.length < LIST_LOAD_LIMIT &&
-            (sourcePage - 1) * result.limit + LIST_LOAD_LIMIT <= result.total
+            (sourcePage - 1) * result.limit + batchSize < result.total
           ) {
             // 余下的不足一页，存进 temp，等下一页请求时拼到前面
             listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
@@ -245,7 +268,15 @@ export const setListDetailInfo: typeof songlistActions.setListDetailInfo = (sour
   songlistActions.setListDetailInfo(source, id)
 }
 export const setListDetail: typeof songlistActions.setListDetail = (result, id, page) => {
-  return songlistActions.setListDetail(result, id, page)
+  const merged = songlistActions.setListDetail(result, id, page)
+  // 排序取证②：store 合并（page=1 替换 / 翻页追加 + 按 id 去重）之后的顺序，
+  // 就是「详情页接下来要展示的顺序」。与上面的「上游返回」对照即可判断合并有没有动顺序。
+  logListHead(
+    'store合并',
+    merged.list,
+    `source=${merged.source} id=${id} page=${page} 本页=${result.list.length} store共=${merged.list.length} total=${merged.total}`
+  )
+  return merged
 }
 
 export const clearListDetail = () => {
@@ -283,6 +314,12 @@ export const getListDetail = async (
     // 「打开歌单后压根没请求」和「请求了但失败」——两者现象都是列表不动/报错，但原因完全不同。
     console.log(
       `[歌单详情] 命中本地缓存 source=${source} id=${id} page=${page} 条数=${pageCache.data.list.length}`
+    )
+    // 排序取证：没发 HTTP，直接吐分页缓存 —— 这一步的内容就是页面上将要显示的那一批
+    logListHead(
+      '本地分页缓存命中',
+      pageCache.data.list,
+      `source=${source} id=${id} page=${page}`
     )
     return pageCache.data
   }
@@ -391,18 +428,27 @@ export const forEachListDetailPage = async (
   let page = 1
   let maxPage = 1
   let total = 0
+  // 排序取证：第一页就是整张表（以及写进本地列表的那份副本）的头 10 首
+  let head: LX.Music.MusicInfoOnline[] = []
   // eslint-disable-next-line no-constant-condition
   while (true) {
     const result = await loadData(page)
     const list = (result.list ?? []) as LX.Music.MusicInfoOnline[]
     maxPage = Math.ceil(result.total / result.limit)
     total = result.total
+    if (!head.length) head = list
     // ⚠️ 必须 await：让调用方把这一页写进列表之后再拉下一页，避免并发写互相覆盖
     if (list.length && (await onPage(list, page, result.total)) === false) break
     if (!list.length || list.length < result.limit || page >= maxPage) break
     page++
   }
   const stat = { pages: page, total, costMs: Date.now() - startedAt }
+  // 排序取证③：逐页拉取（收藏 / 更新歌单的写入来源）走完，打印头 10 首 + 页数/耗时
+  logListHead(
+    '逐页拉取完成',
+    head,
+    `source=${source} id=${id} pages=${stat.pages} total=${stat.total} costMs=${stat.costMs} isRefresh=${isRefresh}`
+  )
   return stat
 }
 

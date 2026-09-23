@@ -4,10 +4,7 @@ import Event from '@/event/Event'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import { unlink, stat } from '@/utils/fs'
-import { findMusic } from '@/utils/musicSdk'
-import { handleGetOnlinePicUrl } from '@/core/music'
-import { toNewMusicInfo } from '@/utils'
-import musicSdk from '@/utils/musicSdk'
+import { findOnlineCoverUrl } from '@/core/music'
 import { LOCAL_LIBRARY_VERSION, LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from './config'
 import type { LocalLibrary, LocalSong, ScanProgress, ScanResult } from './types'
 import { getLibrary, saveLibrary, clearLibrary as clearPersistence } from './persistence'
@@ -565,35 +562,16 @@ const preprocessSongInfo = (song: LocalSong) => {
   return { name, singer, interval }
 }
 
-/** 单首歌在线匹配封面（复用 WebDAV 逻辑） */
+/** 单首歌在线匹配封面（复用 core/music 的共享实现，依次尝试各平台候选） */
 const fetchCoverForSong = async (song: LocalSong): Promise<string | null> => {
   try {
     const { name, singer, interval } = preprocessSongInfo(song)
-    const searchResult = await findMusic({
+    return await findOnlineCoverUrl({
       name,
       singer,
       albumName: song.album || '',
       interval,
-      source: 'mg',
     })
-    if (searchResult.length === 0) return null
-    const rawMatched = searchResult[0]
-    // 优先使用搜索结果中已有的 img 字段
-    const directImg = (rawMatched as any).img || (rawMatched as any).meta?.picUrl
-    if (directImg && typeof directImg === 'string' && directImg.startsWith('http')) {
-      return directImg
-    }
-    // 否则通过 getPic 获取
-    const converted = toNewMusicInfo(rawMatched)
-    const matched = (converted || rawMatched) as LX.Music.MusicInfoOnline
-    if (!musicSdk[matched.source]?.getPic) return null
-    const result = await handleGetOnlinePicUrl({
-      musicInfo: matched,
-      isRefresh: true,
-      onToggleSource: () => {},
-      allowToggleSource: false,
-    })
-    return result.url || null
   } catch {
     return null
   }
