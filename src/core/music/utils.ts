@@ -20,6 +20,7 @@ import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi, waitUserApiSourceReady } from '@/core/userApi'
 import { diagLog } from '@/utils/jankMonitor'
+import { armJankProfiler, settleJankProfiler } from '@/utils/jankProfiler'
 
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
@@ -769,8 +770,22 @@ const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
 
 /**
  * Get online music URL
+ *
+ * 外层包裹 JANK 取证窗口：窗口覆盖整个取链 await 链，若 JS 线程在窗口内
+ * 被同步任务阻塞，settle 时自动输出热点函数与原始 profile（见 jankProfiler）。
  */
-export const handleGetOnlineMusicUrl = async ({
+export const handleGetOnlineMusicUrl = async (
+  ...args: Parameters<typeof handleGetOnlineMusicUrlInner>
+): ReturnType<typeof handleGetOnlineMusicUrlInner> => {
+  const profilerToken = armJankProfiler('urlchain')
+  try {
+    return await handleGetOnlineMusicUrlInner(...args)
+  } finally {
+    void settleJankProfiler('urlchain', profilerToken)
+  }
+}
+
+const handleGetOnlineMusicUrlInner = async ({
   musicInfo,
   quality,
   onToggleSource,
