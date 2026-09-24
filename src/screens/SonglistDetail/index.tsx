@@ -74,6 +74,7 @@ const ListHeader = ({
   onSearchTextChanged,
   onToggleSearchMode,
   onBatchOperate,
+  useLocalData,
 }: {
   detailInfo: DetailInfo
   info: ListInfoItem
@@ -86,6 +87,8 @@ const ListHeader = ({
   onToggleSearchMode: () => void
   /** 进入多选模式（卡片控制容器的「批量操作」按钮） */
   onBatchOperate: () => void
+  /** 本地数据模式（我的列表-链接导入歌单）：控制卡「播放全部」按本地列表 id 播放 */
+  useLocalData: boolean
 }) => {
   const theme = useTheme()
   const t = useI18n()
@@ -318,6 +321,7 @@ const ListHeader = ({
               songCount={Number(detailInfo.total) || 0}
               onBatchOperate={onBatchOperate}
               onSearchPress={onToggleSearch}
+              useLocalData={useLocalData}
               // 收藏到在线平台（网易云账号收藏歌单）：不支持在线收藏的平台不传，控制卡里就不出现这个按钮
               onSubscribePress={showSubscribeButton ? toggleSubscribe : undefined}
               isSubscribed={isSubscribed}
@@ -335,12 +339,18 @@ export default ({
   initialScrollToInfo,
   showPlaylistTitle = false,
   playlistTitleFallback = null,
+  useLocalData = false,
+  localMusics,
 }: {
   info: ListInfoItem
   onBack?: () => void
   initialScrollToInfo: MusicInfoOnline | null
   showPlaylistTitle?: boolean
   playlistTitleFallback?: string | null
+  /** 本地数据模式（我的列表-收藏歌单）：列表数据来自入口预置的本地副本，挂载与在线变更事件都不发在线请求 */
+  useLocalData?: boolean
+  /** 本地数据模式：入口提供的本地副本歌曲（本地库变更时由入口实时更新） */
+  localMusics?: MusicInfoOnline[]
 }) => {
   const musicListRef = useRef<MusicListType>(null)
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({
@@ -464,13 +474,44 @@ export default ({
   }, [info.id, info.source])
 
   useEffect(() => {
+    // 本地数据模式（我的列表-收藏歌单）：列表数据由下方 effect 从入口传入的本地副本喂入，
+    // 这里绝不能发在线请求 —— loadList 会用在线数据覆写 store 里的本地副本，
+    // 用户手动加入歌单的歌就会「消失」。2026-09-24 修复。
+    if (useLocalData) {
+      // 诊断：此行出现 = 修复代码已生效且页面走了本地数据模式；不出现 = 构建里没有本次修复
+      console.log(
+        `[歌单加载] local mode active, skip online fetch source=${info.source} id=${info.id}`
+      )
+      return
+    }
     // ⚠️ 这里必须是 false，不能是 true。
     // refreshList(true) 会强制整表重拉：`getListDetail` 的 isRefresh 只清缓存、
     // 并不减少拉取量，而 getListDetailAll 是「按 30 首一页逐页串行」拉完整张表 ——
     // 4639 首 = 155 页 = 155 次连续 HTTP 往返 ≈ 15~45 秒。
     // 表现就是「进歌单详情页 / 点收藏，一直在加载、永不结束」。2026-09-15 定位。
     refreshList(false)
-  }, [refreshList])
+  }, [refreshList, useLocalData])
+
+  // 本地数据模式：把入口传入的本地副本（含用户手动添加的歌）直接喂给列表，不发任何在线请求。
+  // 入口在本地库读取完成 / 本地列表变更（加歌、删歌）时更新 localMusics，这里随之刷新。
+  useEffect(() => {
+    if (!useLocalData) return
+    // 诊断：喂数 effect 触发记录（挂载时空数组一次，本地库读完后带数据再一次）
+    console.log(`[歌单加载] local mode feed count=${localMusics?.length ?? 0}`)
+    const detail = musicListRef.current?.loadLocalList(localMusics ?? [])
+    if (detail) setDetailInfo((prev) => ({ ...detail, imgUrl: detail.imgUrl || prev.imgUrl }))
+  }, [useLocalData, localMusics])
+
+  // 本地数据模式：入口异步取回的封面 / 简介晚于列表喂数，实时补进头部（不重拉列表）。
+  useEffect(() => {
+    if (!useLocalData) return
+    setDetailInfo((prev) => ({
+      ...prev,
+      name: info.name || prev.name,
+      desc: info.desc || prev.desc,
+      imgUrl: info.img || prev.imgUrl,
+    }))
+  }, [useLocalData, info])
 
   // ⚠️ 封面兜底同步（针对「我的列表」收藏歌单等异步取封面的入口）：
   // 这类入口的 info.img 在挂载时是 undefined，等异步 getListDetail 拿到真实封面后才变。
@@ -484,6 +525,9 @@ export default ({
   }, [info.img])
 
   useEffect(() => {
+    // 本地数据模式：收藏歌单的同步走「我的列表」的更新入口（先拉取成功才覆写本地副本），
+    // 在线平台的歌单变更事件不适用于本地副本视图。
+    if (useLocalData) return
     // Normalize ID for event matching: strip all known prefixes so different ID formats match
     const normalizeId = (id: string) =>
       id.toString().replace('kg__', '').replace('collection_', '').replace('id_', '')
@@ -511,7 +555,7 @@ export default ({
     return () => {
       global.app_event.off('playlist_updated', handlePlaylistUpdate)
     }
-  }, [info.id, info.source, refreshList])
+  }, [info.id, info.source, refreshList, useLocalData])
 
 
   useEffect(() => {
@@ -635,6 +679,7 @@ export default ({
         onSearchTextChanged={handleSearchTextChanged}
         onToggleSearchMode={handleToggleSearchMode}
         onBatchOperate={handleBatchOperate}
+        useLocalData={useLocalData}
       />
     ),
     [
@@ -648,6 +693,7 @@ export default ({
       handleSearchTextChanged,
       handleToggleSearchMode,
       handleBatchOperate,
+      useLocalData,
     ]
   )
 
@@ -671,6 +717,7 @@ export default ({
           isCreator={true}
           searchText={searchText}
           isFuzzySearch={isFuzzySearch}
+          useLocalData={useLocalData}
           onListUpdate={handleListUpdate}
           onMultiSelectModeChange={handleMultiSelectModeChange}
           onSelectAllChange={handleSelectAllStateChange}

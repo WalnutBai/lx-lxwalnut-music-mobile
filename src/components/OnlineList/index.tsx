@@ -39,6 +39,7 @@ import {useI18n} from "@/lang"
 import {removeWyLikedSong, updateWySubscribedPlaylistTrackCount} from "@/store/user/action.ts"
 import {clearListDetailCache} from "@/core/songlist.ts"
 import commonState from '@/store/common/state'
+import songlistState from '@/store/songlist/state'
 import {useWySubscribedPlaylists} from "@/store/user/hook.ts";
 import {useSettingValue} from "@/store/setting/hook.ts";
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
@@ -65,6 +66,8 @@ export interface OnlineListProps {
   hideMultipleModeBar?: boolean
   /** 当全选状态因用户手动勾选而变化时回调（hideMultipleModeBar=true 时用于同步外部浮动栏） */
   onSelectAllChange?: (isAll: boolean) => void
+  /** 本地数据模式（我的列表-链接导入歌单）：移除操作直接删本地副本，不走在线接口（不需要CK） */
+  useLocalData?: boolean
 }
 
 export interface OnlineListType {
@@ -104,6 +107,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       onMultiSelectModeChange,
       hideMultipleModeBar = false,
       onSelectAllChange,
+      useLocalData = false,
     },
     ref,
   ) => {
@@ -277,9 +281,27 @@ export default forwardRef<OnlineListType, OnlineListProps>(
     }, [])
     const handleRemoveMusic = useCallback((info: SelectInfo) => {
       if (!listId) return
-      
+
       const musicInfos = info.selectedList.length ? info.selectedList : [info.musicInfo]
-      
+
+      // 本地数据模式（我的列表-链接导入歌单）：与本地列表一致，直接删本地副本，不走在线接口（无需CK）。
+      // 视图更新链路：list_music_remove → myListMusicUpdate → Mylist 订阅 → 本地喂数 effect 重刷列表。
+      if (useLocalData) {
+        const localListId = songlistState.listDetailInfo.id
+        if (!localListId) {
+          toast('不支持的操作')
+          return
+        }
+        const ids = musicInfos.map(m => m.id)
+        removeListMusics(localListId, ids).then(() => {
+          toast(t('list_edit_action_tip_remove_success'))
+          hancelExitSelect()
+        }).catch(err => {
+          toast('移除失败: ' + err.message)
+        })
+        return
+      }
+
       if (listId.startsWith('wy__')) {
         const playlistId = listId.replace('wy__', '')
         const sourcePlaylist = subscribedPlaylists.find(p => String(p.id) === playlistId)
@@ -366,7 +388,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       } else {
         toast('不支持的操作')
       }
-    }, [listId, hancelExitSelect, t, subscribedPlaylists, kgCookie])
+    }, [listId, hancelExitSelect, t, subscribedPlaylists, kgCookie, useLocalData])
 
     return (
       <View style={styles.container}>

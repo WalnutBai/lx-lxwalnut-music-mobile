@@ -7,6 +7,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { findCollectedList, handleCollect, handlePlay } from './listAction'
+import { playList } from '@/core/player/player'
 import songlistState from '@/store/songlist/state'
 import { useI18n } from '@/lang'
 import { useListInfo } from './state'
@@ -53,6 +54,8 @@ export interface ActionBarProps {
   onSubscribePress?: () => void
   /** `panel` 形态下是否已收藏到在线平台（决定爱心实心 / 空心） */
   isSubscribed?: boolean
+  /** 本地数据模式（我的列表-链接导入歌单）：播放全部直接按本地列表 id 播放，不走在线完整歌单拉取 */
+  useLocalData?: boolean
 }
 
 export default memo(({
@@ -61,6 +64,7 @@ export default memo(({
   variant = 'bar',
   songCount = 0,
   onBatchOperate,
+  useLocalData = false,
   ...overrides
 }: ActionBarProps) => {
   const theme = useTheme()
@@ -77,6 +81,13 @@ export default memo(({
   const handlePlayAll = () => {
     if (!songlistState.listDetailInfo.list.length) {
       toast('歌单加载失败，请返回重试')
+      return
+    }
+    // 本地数据模式（链接导入歌单）：与本地列表一致，直接按本地列表 id 播放。
+    // 不能走 handlePlay —— 它会把本地列表 id 当在线 pid 去 getListDetailAll 拉「完整歌单」，
+    // 成功时还会把播放队列替换成在线表，与界面上的本地副本错位（点击 A 歌播出 B 歌）。2026-09-24 修复。
+    if (useLocalData) {
+      void playList(songlistState.listDetailInfo.id, 0)
       return
     }
     void handlePlay(info.id, info.source, songlistState.listDetailInfo.list)

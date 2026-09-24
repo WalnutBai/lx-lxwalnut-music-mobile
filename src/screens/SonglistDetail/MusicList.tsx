@@ -15,6 +15,7 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
+import { playList } from '@/core/player/player'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
@@ -34,10 +35,14 @@ export interface MusicListProps {
   hideMultipleModeBar?: boolean
   /** 歌单详情头部（一体滚动）：作为列表的第一项，随列表一起滚走 */
   ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
+  /** 本地数据模式（我的列表-收藏歌单）：数据由入口预置的本地副本提供，禁止任何在线拉取覆写 */
+  useLocalData?: boolean
 }
 
 export interface MusicListType {
   loadList: (source: LX.OnlineSource, listId: string, isRefresh?: boolean) => Promise<DetailInfo>
+  /** 本地数据模式：直接展示传入的本地副本（不发起任何在线请求），并置 end 阻止在线分页 */
+  loadLocalList: (musics: LX.Music.MusicInfoOnline[]) => DetailInfo
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
   /** 回到列表顶部（头部内的搜索栏展开时需要） */
   scrollToTop: (animated?: boolean) => void
@@ -51,7 +56,7 @@ export interface MusicListType {
 }
 
 export default forwardRef<MusicListType, MusicListProps>(
-  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent }, ref) => {
+  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent, useLocalData }, ref) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const info = useListInfo()
@@ -143,29 +148,35 @@ export default forwardRef<MusicListType, MusicListProps>(
       }
     }, [info.id, info.source])
 
+    // 从 loadList 闭包提升到组件级：loadList 与 loadLocalList（本地数据模式）共用。
+    // total 在调用时从 store 读取（store 对象引用稳定，字段由入口预置 / 拉取结果覆写）。
+    const createDetailInfo = useCallback(
+      (detail: typeof songlistState.listDetailInfo.info): DetailInfo => {
+        // 封面唯一真相 = 本页 store 的 info.img（列表项 / 收藏入口，可能晚到）
+        // 与详情接口 detail.img 取「首真值优先、空不覆盖」。列表项兜底由页面级
+        // 异步 effect（info.img 到达时补入）负责，不再单独传 listItemImg。
+        const imgUrl = info.img || detail.img || ''
+        return {
+          name: (info.name || detail.name) ?? '',
+          desc: detail.desc || info.desc || '',
+          playCount: info.play_count ?? detail.play_count ?? '',
+          imgUrl,
+          userId: info.userId || detail.userId,
+          total: songlistState.listDetailInfo.total,
+        // 发布者：五平台歌单详情接口都已在 info.author 返回，这里只是把它透传给头部
+        author: detail.author || '',
+        // 发布者头像：可能为空串（该平台/该接口没有头像字段），头部据此决定是否渲染头像
+        authorAvatar: detail.authorAvatar || '',
+        }
+      },
+      [info]
+    )
+
     useImperativeHandle(
       ref,
       () => ({
         async loadList(source, id, isRefresh = false) {
           const listDetailInfo = songlistState.listDetailInfo
-          const createDetailInfo = (detail: typeof listDetailInfo.info): DetailInfo => {
-            // 封面唯一真相 = 本页 store 的 info.img（列表项 / 收藏入口，可能晚到）
-            // 与详情接口 detail.img 取「首真值优先、空不覆盖」。列表项兜底由页面级
-            // 异步 effect（info.img 到达时补入）负责，不再单独传 listItemImg。
-            const imgUrl = info.img || detail.img || ''
-            return {
-              name: (info.name || detail.name) ?? '',
-              desc: detail.desc || info.desc || '',
-              playCount: info.play_count ?? detail.play_count ?? '',
-              imgUrl,
-              userId: info.userId || detail.userId,
-              total: listDetailInfo.total,
-            // 发布者：五平台歌单详情接口都已在 info.author 返回，这里只是把它透传给头部
-            author: detail.author || '',
-            // 发布者头像：可能为空串（该平台/该接口没有头像字段），头部据此决定是否渲染头像
-            authorAvatar: detail.authorAvatar || '',
-            }
-          }
 
           // ⚠️ 缓存命中判断必须在 clearListDetail() 之前。
           // clearListDetail() 会把 listDetailInfo.id 清成 ''，放在判断之前会让
@@ -225,6 +236,22 @@ export default forwardRef<MusicListType, MusicListProps>(
               listRef.current?.setStatus('error')
               throw err
             })
+        },
+        loadLocalList(musics) {
+          const listDetailInfo = songlistState.listDetailInfo
+          // 诊断：真正喂给列表组件的数据内容与 store 槽位状态
+          logListHead(
+            'loadLocalList feed',
+            musics,
+            `store.id=${listDetailInfo.id} store.total=${listDetailInfo.total}`
+          )
+          fullListRef.current = musics
+          const filtered = searchText.trim() ? filterList(musics, searchText, isFuzzySearch) : musics
+          listRef.current?.setList(filtered)
+          // 本地副本是整表：置 end 阻止加载更多 / 页脚重试触发在线分页
+          // （List.tsx 仅在 idle 态才会触发 onLoadMore）；下拉刷新由 handleRefresh 的 useLocalData 门控拦截。
+          listRef.current?.setStatus('end')
+          return createDetailInfo(listDetailInfo.info)
         },
         scrollToInfo(targetInfo) {
           const currentList = songlistState.listDetailInfo.list
@@ -299,7 +326,7 @@ export default forwardRef<MusicListType, MusicListProps>(
           listRef.current?.batchDownload()
         },
       }),
-      [info.source, info.id]
+      [info.source, info.id, searchText, isFuzzySearch]
     )
 
     useEffect(() => {
@@ -311,10 +338,21 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
       const listDetailInfo = songlistState.listDetailInfo
+      // 本地数据模式（链接导入歌单）：与本地列表一致，直接按本地列表 id 播放（含手动添加的歌）。
+      // 绝不能走 handlePlay —— 它会把本地列表 id 当在线 pid 去 getListDetailAll 拉「完整歌单」
+      //（必然失败，日志表现为 reqCode=10004），成功时还会把播放队列整个替换成在线表，
+      // 与界面上的本地副本错位（点击 A 歌播出 B 歌）。2026-09-24 修复。
+      if (useLocalData) {
+        void playList(listDetailInfo.id, index)
+        return
+      }
       void handlePlay(listDetailInfo.id, listDetailInfo.source, listDetailInfo.list, index)
     }
 
     const handleRefresh: OnlineListProps['onRefresh'] = () => {
+      // 本地数据模式（收藏歌单）：下拉刷新不发在线请求 —— 在线重拉会覆写本地副本，
+      // 把用户手动加入的歌冲掉。更新歌单走「我的列表」的更新入口（先拉取成功才覆写）。
+      if (useLocalData) return
       const page = 1
       listRef.current?.setStatus('refreshing')
       // ⚠️ 拉取用的 source/id 只能取本页自己的 `info`，**绝不能读 `songlistState.listDetailInfo`**。
@@ -351,6 +389,8 @@ export default forwardRef<MusicListType, MusicListProps>(
     }
 
     const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
+      // 本地数据模式：本地副本是整表没有更多页（loadLocalList 已置 end），再拦一道防在线分页覆写本地数据。
+      if (useLocalData) return
       listRef.current?.setStatus('loading')
       // ⚠️ 同一个坑的第二处（也是真机日志里真正被打中的那一处）：
       //    错误态页脚「加载失败😥，点击尝试重新加载」的 onPress 直接调的就是这个
@@ -443,6 +483,7 @@ export default forwardRef<MusicListType, MusicListProps>(
         isCreator={finalIsCreator}
         playingId={playingId}
         onPushToXiaomi={handlePushToXiaomi}
+        useLocalData={useLocalData}
         onMultiSelectModeChange={onMultiSelectModeChange}
         onSelectAllChange={onSelectAllChange}
         hideMultipleModeBar={hideMultipleModeBar}

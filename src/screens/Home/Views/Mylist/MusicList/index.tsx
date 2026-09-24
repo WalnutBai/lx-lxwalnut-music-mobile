@@ -24,6 +24,7 @@ import ListMusicMultiAdd, {
   type MusicMultiAddModalType as ListAddMultiType,
 } from '@/components/MusicMultiAddModal'
 import { createStyle, toast } from '@/utils/tools'
+import { logListHead } from '@/utils/debugLog'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
 import { getListDetail } from '@/core/songlist'
 import { getSourceListIdentity } from '@/core/syncSourceList'
@@ -352,6 +353,8 @@ export default ({ onBack }: MusicListProps) => {
 
   const [collectedCover, setCollectedCover] = useState('')
   const [collectedDesc, setCollectedDesc] = useState('')
+  /** 收藏歌单的本地副本（详情页本地数据模式的数据源），本地库变更时由订阅实时刷新 */
+  const [collectedMusics, setCollectedMusics] = useState<LX.Music.MusicInfoOnline[]>([])
 
   useEffect(() => {
     if (!isCollected || !currentList) return
@@ -369,6 +372,7 @@ export default ({ onBack }: MusicListProps) => {
     const applyMusics = (musics: LX.Music.MusicInfo[]) => {
       const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
       setCollectedCover(cover)
+      setCollectedMusics(musics as LX.Music.MusicInfoOnline[])
       songlistState.listDetailInfo.list = musics as LX.Music.MusicInfoOnline[]
       songlistState.listDetailInfo.id = currentList.id
       songlistState.listDetailInfo.source = currentList.source ?? 'kw'
@@ -380,6 +384,8 @@ export default ({ onBack }: MusicListProps) => {
       let musics = await getListMusics(currentList.id)
       if (cancelled) return
       applyMusics(musics)
+      // 诊断：本地副本实际内容（含用户手动添加的歌）。若这里数量不含新加的歌，说明加歌没写进本地库
+      logListHead('local copy loaded', musics, `listId=${currentList.id}`)
 
       const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
       let apiDesc = ''
@@ -413,6 +419,38 @@ export default ({ onBack }: MusicListProps) => {
       songlistState.listDetailInfo.id = ''
       songlistState.listDetailInfo.total = 0
       songlistState.listDetailInfo.info = {}
+      setCollectedMusics([])
+    }
+  }, [isCollected, currentList])
+
+  // 收藏歌单本地副本变更（手动加歌 / 删除等）→ 实时刷新本地副本，与上游「本地标签加歌立刻可见」机制一致。
+  // 详情槽位（songlistState.listDetailInfo）只在本歌单视图打开中才同步，避免污染其他页面正在使用的共享槽位。
+  useEffect(() => {
+    if (!isCollected || !currentList) return
+    let cancelled = false
+    const handleChange = (ids: string[]) => {
+      if (!ids.includes(currentList.id)) return
+      void getListMusics(currentList.id).then((list) => {
+        // 防止快速切换歌单时，过期回调把旧歌单的数据写进新歌单的视图
+        if (cancelled) return
+        const castedList = list as LX.Music.MusicInfoOnline[]
+        // 诊断：本地库变更事件到达（手动加歌/删除后必触发）。若此行不出现，加歌没有走本地写入
+        logListHead(
+          'local copy event updated',
+          castedList,
+          `listId=${currentList.id} detailSlot=${songlistState.listDetailInfo.id}`
+        )
+        setCollectedMusics(castedList)
+        if (songlistState.listDetailInfo.id === currentList.id) {
+          songlistState.listDetailInfo.list = castedList
+          songlistState.listDetailInfo.total = castedList.length
+        }
+      })
+    }
+    global.app_event.on('myListMusicUpdate', handleChange)
+    return () => {
+      cancelled = true
+      global.app_event.off('myListMusicUpdate', handleChange)
     }
   }, [isCollected, currentList])
 
@@ -439,6 +477,8 @@ export default ({ onBack }: MusicListProps) => {
           info={songlistDetailInfo}
           onBack={onBack}
           initialScrollToInfo={null}
+          useLocalData
+          localMusics={collectedMusics}
         />
       ) : (<>
           <View style={{ zIndex: 2 }}>
