@@ -19,6 +19,7 @@ import commonState from '@/store/common/state'
 import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
+import { diagLog } from '@/utils/jankMonitor'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -109,9 +110,14 @@ export default memo(
     const handleNavigate = useCallback(() => {
       if (longPressedRef.current) {
         longPressedRef.current = false
+        diagLog('DETAIL_NAV', 'tap ignored', 'reason=long-press-suppress')
         return
       }
-      if (!musicInfo.id) return
+      if (!musicInfo.id) {
+        diagLog('DETAIL_NAV', 'tap ignored', 'reason=no-song-loaded')
+        return
+      }
+      diagLog('DETAIL_NAV', 'tap accepted', 'pushing play detail')
       navigations.pushPlayDetailScreen(componentId)
     }, [componentId, musicInfo.id])
 

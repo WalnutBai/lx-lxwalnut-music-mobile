@@ -23,6 +23,7 @@ import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
 import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
+import { diagLog } from '@/utils/jankMonitor'
 
 // const store = getStore()
 // const getTheme = () => getter('common', 'theme')(store.getState())
@@ -151,9 +152,15 @@ const watchPlayDetailPushLock = () => {
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
   watchPlayDetailPushLock()
   // 栈里已经有播放详情页：无论是连点还是从播放详情页内再次触发，都不再压新页
-  if (commonState.componentIds.some((c) => c.name === COMPONENT_IDS.playDetail)) return
+  if (commonState.componentIds.some((c) => c.name === COMPONENT_IDS.playDetail)) {
+    diagLog('DETAIL_NAV', 'push blocked', 'reason=play-detail-already-open')
+    return
+  }
   // 上一次打开还在路上（原生页面尚未挂载），丢弃这次重复点击
-  if (playDetailPushLocked) return
+  if (playDetailPushLocked) {
+    diagLog('DETAIL_NAV', 'push blocked', 'reason=push-lock-pending')
+    return
+  }
 
   playDetailPushLocked = true
   if (playDetailPushLockTimer) clearTimeout(playDetailPushLockTimer)
@@ -175,6 +182,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   requestAnimationFrame(() => {
     const theme = themeState.theme
     const hasPic = !!playerState.musicInfo.pic
+    diagLog('DETAIL_NAV', 'push dispatched', `hasPic=${hasPic}`, `skipAnimation=${skipAnimation}`)
 
     void Navigation.push(componentId, {
       component: {
@@ -266,6 +274,8 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
         },
       },
+    }).then(() => {
+      diagLog('DETAIL_NAV', 'push resolved', 'play detail screen mounted')
     })
   })
 }
