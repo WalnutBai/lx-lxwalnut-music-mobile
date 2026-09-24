@@ -58,8 +58,9 @@ const readLiveOffset = (value?: { __getValue?: () => number }) => {
   }
 }
 
-const OPEN_DURATION = 220
-const CLOSE_DURATION = 180
+// 从容的减速观感（旧版原生抽屉 Scroller 约 250ms Decelerate；略拉长更优雅）
+const OPEN_DURATION = 300
+const CLOSE_DURATION = 260
 const SWIPE_THRESHOLD = 0.35
 const EDGE_WIDTH = 16
 const EDGE_TRIGGER_DISTANCE = 12
@@ -94,8 +95,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const drawerWidth = Math.max(1, Math.min(Math.floor(screenWidth * percentage), maxWidth))
     const hiddenOffset = drawerPosition === 'left' ? -drawerWidth : drawerWidth
 
-    const [mounted, setMounted] = useState(false)
-    const mountedRef = useRef(false)
     const openRef = useRef(false)
     const transitionRef = useRef(0)
     const gestureStartRef = useRef(hiddenOffset)
@@ -123,9 +122,26 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       }
     }
 
-    const setMountedState = useCallback((value: boolean) => {
-      mountedRef.current = value
-      setMounted(value)
+    // ── 动画期 GPU 纹理缓存（hardware layer）──
+    // 抽屉每帧平移时，若走普通路径，整棵 DrawerNav 子树的绘制指令每帧都要往帧缓冲重放一遍，
+    // RenderThread 成本随内容树大小线性涨 —— 这就是展开掉帧的来源（elevation 归零后仍卡）。
+    // 挂上 hardware layer 后，RenderThread 只在开头光栅化一次抽屉成 GPU 纹理，
+    // 之后每帧动画仅做纹理搬运（blit），UI/Render 线程成本近似归零。
+    // ⚠️ 动画/拖拽一结束必须摘掉：layer 常驻会让抽屉内 ScrollView 滚动的每一帧都重建纹理，反而更卡。
+    const [layered, setLayered] = useState(false)
+    const beginLayer = useCallback(() => setLayered(true), [])
+    const endLayer = useCallback(() => setLayered(false), [])
+
+    // ── 触摸层直控（原生属性，不经 React 状态）──
+    // 触摸层必须与「抽屉完全打开/完全闭合」同步：完全打开后 backdrop/抽屉收触摸，闭合后不挡下层。
+    // ❌ 不能走 React state：置位挂在动画完成回调上，动画一旦被打断（finished=false）回调不执行，
+    //    触摸层就永远停在 none —— 表现为抽屉开着但整层穿透（点击落到下层还能交互）。
+    // ✅ setNativeProps 直接改原生属性，同一 JS tick 生效，无 commit 竞态；JSX 里固定 'none'
+    //    常量使 React 永不覆写该属性，原生值由这里独占。
+    const overlayRef = useRef<View>(null)
+    const setOverlayTouch = useCallback((touchable: boolean) => {
+      drawerLog('触摸', `overlay -> ${touchable ? 'auto' : 'none'}`)
+      overlayRef.current?.setNativeProps({ pointerEvents: touchable ? 'auto' : 'none' })
     }, [])
 
     // ── 打开/关闭过渡的性能采样（取证侧边栏掉帧）──
@@ -184,59 +200,86 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start(({ finished }) => {
-          if (finished && transitionRef.current === token) onFinished?.()
+          if (finished && transitionRef.current === token) {
+            onFinished?.()
+          } else if (!finished) {
+            // 打断 = 完成回调不会执行 —— 触摸层/硬件层的收尾全部依赖完成回调，必须留痕
+            drawerLog('动画', '过渡被打断 finished=false', { toValue, token })
+          }
         })
       },
       [offset]
     )
 
     const closeDrawer = useCallback(() => {
-      if (drawerLockMode === 'locked-open' || !mountedRef.current || !openRef.current) return
+      if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
       const token = ++transitionRef.current
       offset.stopAnimation()
       drawerLog('关闭', '执行关闭过渡', { drawerWidth, duration: CLOSE_DURATION })
+      beginLayer()
       startFrameSampling()
-      animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
-        if (transitionRef.current !== token || openRef.current) return
-        offset.setValue(hiddenOffset)
-        setMountedState(false)
-        onDrawerClose?.()
-        stopFrameSampling('关闭', CLOSE_DURATION)
-      })
-    }, [animateTo, drawerLockMode, hiddenOffset, offset, onDrawerClose, setMountedState])
+      // 同打开：纹理构建放进静止帧，不与动画首帧叠加
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (transitionRef.current !== token || openRef.current) return
+          animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
+            if (transitionRef.current !== token || openRef.current) return
+            offset.setValue(hiddenOffset)
+            onDrawerClose?.()
+            stopFrameSampling('关闭', CLOSE_DURATION)
+            endLayer()
+            setOverlayTouch(false)
+          })
+        })
+      )
+    }, [
+      animateTo,
+      beginLayer,
+      drawerLockMode,
+      endLayer,
+      hiddenOffset,
+      offset,
+      onDrawerClose,
+      setOverlayTouch,
+    ])
 
     const openDrawer = useCallback(() => {
       if (drawerLockMode === 'locked-closed' || openRef.current) return
       openRef.current = true
       const token = ++transitionRef.current
       offset.stopAnimation()
-      const needMount = !mountedRef.current
-      let mountCost = 0
-      if (needMount) {
-        offset.setValue(hiddenOffset)
-        // setMounted 会同步触发抽屉子树 reconcile/commit —— 首次打开时这段耗时直接吃掉动画第一帧
-        const t0 = Date.now()
-        setMountedState(true)
-        mountCost = Date.now() - t0
-      }
+      offset.setValue(hiddenOffset)
       drawerLog('打开', '执行打开过渡', {
-        needMount,
-        挂载耗时: mountCost,
         drawerWidth,
         duration: OPEN_DURATION,
         // 抽屉平移期间，底下每存在一层真高斯模糊，就要多付一遍「全区域重新模糊」的成本。
         // 这里把当前还活着的模糊层列出来 —— 用来确认设置开关是否真的把那一层关掉了。
         活跃真高斯层: getActiveGaussianLayers(),
       })
+      beginLayer()
       startFrameSampling()
-      animateTo(0, OPEN_DURATION, token, () => stopFrameSampling('打开', OPEN_DURATION))
+      // 挂 layer 后延迟两帧再启动动画：让 content 纹理在静止帧构建完成，
+      // 避免纹理构建与动画首帧叠加成一帧大间隔（实测日志中的 25~29ms 即此）
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (transitionRef.current !== token || !openRef.current) return
+          animateTo(0, OPEN_DURATION, token, () => {
+            if (transitionRef.current !== token || !openRef.current) return
+            stopFrameSampling('打开', OPEN_DURATION)
+            endLayer()
+            setOverlayTouch(true)
+          })
+        })
+      )
     }, [
       animateTo,
+      beginLayer,
       drawerLockMode,
+      endLayer,
       hiddenOffset,
       offset,
-      setMountedState,
+      setOverlayTouch,
       startFrameSampling,
       stopFrameSampling,
       drawerWidth,
@@ -267,16 +310,14 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     // useLayoutEffect 在 commit 之后、绘制之前同步执行，可以彻底消掉这一帧。
     useLayoutEffect(() => {
       const liveOffset = readLiveOffset(offset as unknown as { __getValue?: () => number })
-      if (typeof liveOffset === 'number' && liveOffset !== hiddenOffset) {
+      if (typeof liveOffset === 'number' && liveOffset !== hiddenOffset && !openRef.current) {
         drawerLog('几何', `几何变化后重同步偏移 ${liveOffset} => ${hiddenOffset}（绘制前，不应被肉眼看到）`, {
           drawerWidth,
           direction: drawerPosition,
-          mounted: mountedRef.current,
-          open: openRef.current,
         })
       }
       offset.stopAnimation()
-      if (!mountedRef.current) offset.setValue(hiddenOffset)
+      if (!openRef.current) offset.setValue(hiddenOffset)
     }, [drawerPosition, drawerWidth, hiddenOffset, offset])
 
     const settleAfterGesture = useCallback(
@@ -287,9 +328,14 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         }
         const token = ++transitionRef.current
         offset.stopAnimation()
-        animateTo(0, OPEN_DURATION, token)
+        beginLayer()
+        animateTo(0, OPEN_DURATION, token, () => {
+          if (transitionRef.current !== token) return
+          endLayer()
+          setOverlayTouch(true)
+        })
       },
-      [animateTo, closeDrawer, offset]
+      [animateTo, beginLayer, closeDrawer, endLayer, offset, setOverlayTouch]
     )
 
     const updateDraggedOffset = useCallback(
@@ -304,22 +350,21 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     )
 
     const beginEdgeGesture = useCallback(() => {
-      if (drawerLockMode === 'locked-closed' || mountedRef.current) return
+      if (drawerLockMode === 'locked-closed' || openRef.current) return
       transitionRef.current++
       openRef.current = true
-      mountedRef.current = true
       gestureStartRef.current = hiddenOffset
       offset.stopAnimation()
       offset.setValue(hiddenOffset)
-      setMounted(true)
-    }, [drawerLockMode, hiddenOffset, offset])
+      beginLayer()
+    }, [beginLayer, drawerLockMode, hiddenOffset, offset])
 
     const edgePanResponder = useMemo(
       () =>
         PanResponder.create({
           onStartShouldSetPanResponder: () => false,
           onMoveShouldSetPanResponder: (_, gesture) => {
-            if (!swipeEnabled || drawerLockMode === 'locked-closed' || mountedRef.current) return false
+            if (!swipeEnabled || drawerLockMode === 'locked-closed' || openRef.current) return false
             const startedAtEdge =
               drawerPosition === 'left'
                 ? gesture.x0 <= EDGE_WIDTH
@@ -364,6 +409,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
             offset.stopAnimation((value) => {
               gestureStartRef.current = value
             })
+            beginLayer()
           },
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),
           onPanResponderRelease: (_, gesture) => {
@@ -375,7 +421,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           },
           onPanResponderTerminate: () => settleAfterGesture(false),
         }),
-      [drawerPosition, drawerWidth, offset, settleAfterGesture, updateDraggedOffset]
+      [beginLayer, drawerPosition, drawerWidth, offset, settleAfterGesture, updateDraggedOffset]
     )
 
     const backdropOpacity = offset.interpolate({
@@ -386,6 +432,13 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
     return (
       <View style={styles.host}>
+        {/*
+          ⚠️ 故意不给 children 挂 hardware layer：
+          全屏纹理要在动画启动帧构建（~25ms），与 300ms 减速曲线最快段叠加 = 「顿一下再猛弹」；
+          且 backdrop alpha 每帧变化会让这层纹理的收益缩水。Home 内容的重放交给 GPU 直接扛，
+          只保留抽屉纹理（见 layered）——它的构建面积只有抽屉条大小，首帧几乎无感。
+          若低端机上出现整程均匀掉帧，再考虑恢复 content 纹理并推迟三帧启动。
+        */}
         {children}
         {swipeEnabled ? (
           <View
@@ -397,7 +450,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
             ]}
           />
         ) : null}
-        <View pointerEvents={mounted ? 'auto' : 'none'} style={styles.overlay}>
+        {/* 触摸层由 setNativeProps 直控（见 setOverlayTouch 注释），JSX 固定 'none' 仅作初始值 */}
+        <View ref={overlayRef} pointerEvents="none" style={styles.overlay}>
           <TouchableWithoutFeedback onPress={closeDrawer}>
             <Animated.View
               style={[StyleSheet.absoluteFillObject, styles.backdrop, { opacity: backdropOpacity }]}
@@ -405,6 +459,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           </TouchableWithoutFeedback>
           <Animated.View
             {...drawerPanResponder.panHandlers}
+            renderToHardwareTextureAndroid={layered}
             style={[
               styles.drawer,
               style,
@@ -456,6 +511,17 @@ const styles = StyleSheet.create({
   */
   backdrop: { backgroundColor: '#000' },
   /*
+    ⚠️ elevation 只能是 0（2026-09-24 定位「展开必掉帧」的最终根因，与背景渲染无关）：
+    RN 的 ReactViewGroup.drawChild 对 elevation > 0 的子节点会用 canvas.enableZ 包住整棵
+    子树绘制（HWUI reorder barrier，模板缓冲 Z 排序，见 ReactViewGroup.java:860）。抽屉
+    动画每帧平移，整个 DrawerNav 子树每帧都画在模板屏障里，RenderThread 批处理被打断；
+    同时边界每帧变化导致阴影投影每帧重算。典型症状：JS 帧采样满帧、白主题无背景也卡、
+    与内容无关 —— 正是层参数成本。旧版 DrawerLayoutAndroid 的父容器是原生 DrawerLayout
+    （非 ReactViewGroup），阴影走 RenderNode 属性路径，没有这道屏障，所以从不卡。
+    层序由同父容器绘制顺序保证：drawer 是 backdrop 的后一个兄弟，天然在上。留 8dp 也不行
+    （barrier 只看 >0），要视觉分隔就在 drawer 内部放静态渐变条，别用 elevation。
+  */
+  /*
     ⚠️ overflow 必须显式为 hidden：RN 的 Android View **默认不裁剪子元素**
     （ReactViewGroup.java 的 mOverflow 默认为 null，只有显式 hidden/scroll 才走裁剪）。
     抽屉关闭时整体 translateX(-drawerWidth) 移出屏幕，只要内容画得比抽屉宽就会溢出到屏幕上：
@@ -464,9 +530,7 @@ const styles = StyleSheet.create({
     「侧边栏打开了一半」，等容器测出真实宽度后又缩回去，即「突然收回」。
     显式裁剪后，任何子元素都不可能画到抽屉外面，这条不变量由抽屉自己保证。
   */
-  // 只保留 8dp 的轻微投影观感（阴影面积随 elevation 线性变贵，不要再往上加）。
-  // 它在 overlay 内部、是 backdrop 的后一个兄弟，层序天然正确，无需靠 elevation 抬高。
-  drawer: { position: 'absolute', top: 0, bottom: 0, elevation: 8, overflow: 'hidden' },
+  drawer: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
   // 16dp 宽 × 全屏高，elevation 999 的阴影区同样是全屏级 —— 必须去掉，只留 zIndex。
   edgeHandle: { position: 'absolute', bottom: 0, width: EDGE_WIDTH, zIndex: 999 },
   edgeHandleLeft: { left: 0 },

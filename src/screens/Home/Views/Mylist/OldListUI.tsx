@@ -47,7 +47,6 @@ export default () => {
       widthPercentageMax={MAX_WIDTH}
       renderNavigationView={navigationView}
       drawerBackgroundColor={theme['c-content-background']}
-      style={{ elevation: 1 }}
     >
       <MusicList />
     </DrawerLayoutFixed>
