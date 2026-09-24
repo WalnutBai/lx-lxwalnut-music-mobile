@@ -82,6 +82,9 @@ public class MainApplication extends NavigationApplication {
   public void onCreate() {
     super.onCreate();
     android.util.Log.i("LX_LIFECYCLE", "MainApplication onCreate pid=" + android.os.Process.myPid());
+    // Main-thread stall watchdog: dumps the main thread stack to logcat when it stalls >2s.
+    // Diagnoses the 8-10s freezes reported during URL fetching (song link getting text shown).
+    MainThreadWatchdog.start();
     Thread.UncaughtExceptionHandler systemHandler = Thread.getDefaultUncaughtExceptionHandler();
     Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
       android.util.Log.e("LX_CRASH", "Uncaught exception thread=" + thread.getName(), error);
