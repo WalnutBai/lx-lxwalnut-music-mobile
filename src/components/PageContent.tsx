@@ -229,10 +229,13 @@ export default ({
             instanceId="play-detail-main"
             pic={pic}
             blur={GRADIENT_BLUR_RADIUS}
-            /* 原生真高斯层每次 dispatchDraw 都重算（见 BlurBackdropViewManager），
-               且切歌换封面会整层下线重建；blur=0 时它没有任何视觉差异，纯烧主线程。
-               模糊半径为 0 时强制回落非真高斯链路。 */
-            trueGaussian={trueGaussianGradientEnabled && GRADIENT_BLUR_RADIUS > 0}
+            /*
+               ⚠️ 不能按 GRADIENT_BLUR_RADIUS > 0 门控（9734a18 踩过）：
+               真高斯链的模糊量不来自 theme.blur —— 参数调试档（默认开启）用自己的 tune.blur，
+               非 tune 路径也有 GAUSSIAN_MIN_BLUR=16 的设计下限（该档位本身就是「真高斯模糊」模式，
+               不做成不模糊）。门控会在 theme.blur=0 时把整条链打回 ImageBackground(blurRadius=0)，
+               参数调试同时失效，模糊彻底丢失。 */
+            trueGaussian={trueGaussianGradientEnabled}
             maskStyle={maskStyle}
             maskStyleFadeProgress={maskStyleFade}
             tune={bgTune}
@@ -250,7 +253,8 @@ export default ({
             */
             palettePic={typeof pic === 'string' ? pic : undefined}
             blur={GRADIENT_BLUR_RADIUS}
-            trueGaussian={GRADIENT_BLUR_RADIUS > 0}
+            // 同上：不能用 theme.blur 门控真高斯链（会连带关掉参数调试与 MIN_BLUR 下限）
+            trueGaussian
             maskStyle={maskStyle}
             maskStyleFadeProgress={maskStyleFade}
             tune={bgTune}
