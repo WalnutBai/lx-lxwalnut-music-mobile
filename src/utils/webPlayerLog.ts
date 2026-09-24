@@ -1,19 +1,7 @@
-// 轻量双端日志通道：console.log —— 手机 logcat 与电脑 Chrome DevTools（远程调试）均可见
-//   通道一：Web 播放器（额外提供内存缓冲 + 订阅，供调试面板「Web播放器日志」选项展示）
-//   通道二：侧边栏抽屉（打开/关闭性能取证，仅输出到 logcat / DevTools）
-import Clipboard from '@react-native-clipboard/clipboard'
-
-export interface WebPlayerLogEntry {
-  t: number
-  tag: string
-  msg: string
-  data?: unknown
-}
-
-const MAX_ENTRIES = 1000
-const logs: WebPlayerLogEntry[] = []
-const listeners = new Set<() => void>()
-
+// 轻量日志通道：console.log 直出，手机 logcat 与电脑 Chrome DevTools 远程调试均可见
+//   [Web播放器] Web 播放器交互、播放状态与渲染状态
+//   [侧边栏] 侧边栏抽屉打开/关闭性能取证，仅输出日志，不打印堆栈与大对象
+//   [模糊层] 真高斯模糊层登记与日志
 function safeStringify(v: unknown): string {
   if (v === undefined) return ''
   if (typeof v === 'string') return v
@@ -29,22 +17,12 @@ function safeStringify(v: unknown): string {
 }
 
 export function webPlayerLog(tag: string, msg: string, data?: unknown): void {
-  const entry: WebPlayerLogEntry = { t: Date.now(), tag, msg }
-  if (data !== undefined) entry.data = data
-  logs.push(entry)
-  if (logs.length > MAX_ENTRIES) logs.splice(0, logs.length - MAX_ENTRIES)
   const prefix = `[Web播放器][${tag}]`
   if (data !== undefined) console.log(prefix, msg, safeStringify(data))
   else console.log(prefix, msg)
-  listeners.forEach((l) => {
-    try {
-      l()
-    } catch {}
-  })
 }
 
-// ── 侧边栏抽屉日志通道（与 Web 播放器互相独立，仅输出日志，不入缓冲区）──
-// 用途：取证「打开/关闭侧边栏掉帧」。不打印堆栈、不整份 JSON，避免日志自身拖慢打开过程。
+// ── 侧边栏抽屉日志通道（与 Web 播放器互相独立）──
 export function drawerLog(tag: string, msg: string, data?: unknown): void {
   const prefix = `[侧边栏][${tag}]`
   if (data !== undefined) console.log(prefix, msg, safeStringify(data))
@@ -74,56 +52,4 @@ export function blurLog(tag: string, msg: string, data?: unknown): void {
   const prefix = `[模糊层][${tag}]`
   if (data !== undefined) console.log(prefix, msg, safeStringify(data))
   else console.log(prefix, msg)
-}
-
-export function getWebPlayerLogs(): WebPlayerLogEntry[] {
-  return logs.slice()
-}
-
-export function clearWebPlayerLogs(): void {
-  logs.length = 0
-  listeners.forEach((l) => {
-    try {
-      l()
-    } catch {}
-  })
-}
-
-export function subscribeWebPlayerLogs(cb: () => void): () => void {
-  listeners.add(cb)
-  return () => {
-    listeners.delete(cb)
-  }
-}
-
-export async function copyWebPlayerLogs(): Promise<boolean> {
-  const lines = logs.map((e) => {
-    const d = new Date(e.t)
-    const time =
-      d.toLocaleTimeString('zh-CN', { hour12: false }) +
-      '.' +
-      String(e.t % 1000).padStart(3, '0')
-    const extra = e.data !== undefined ? ' ' + safeStringify(e.data) : ''
-    return `${time} [${e.tag}] ${e.msg}${extra}`
-  })
-  try {
-    await Clipboard.setString(lines.join('\n'))
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function formatWebPlayerLogs(): string {
-  return getWebPlayerLogs()
-    .map((e) => {
-      const d = new Date(e.t)
-      const time =
-        d.toLocaleTimeString('zh-CN', { hour12: false }) +
-        '.' +
-        String(e.t % 1000).padStart(3, '0')
-      const extra = e.data !== undefined ? ' ' + safeStringify(e.data) : ''
-      return `${time} [${e.tag}] ${e.msg}${extra}`
-    })
-    .join('\n')
 }

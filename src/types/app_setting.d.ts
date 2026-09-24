@@ -504,7 +504,7 @@ declare global {
       'debug.showRelaySetting': boolean
       /** [调试/实验] 是否在歌曲「更多」菜单显示「播放标识」入口（复制各平台歌曲原生 ID）。 */
       'debug.showPlaybackIdentity': boolean
-      /** [调试/实验] 实验模式开关：开启后调试面板实验功能区显示 CK 续杯手动触发按钮。 */
+      /** [调试] 凭证续期调试：开启后调试面板实验功能区显示登录凭证手动续期操作。 */
       'debug.showCkRefresh': boolean
 
       /**

@@ -78,8 +78,8 @@ const defaultSetting: LX.AppSetting = {
   'debug.enableQishui': false,
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
-  // 「实验模式」：开启后调试面板「实验功能」区才显示 CK 续杯手动触发按钮。
-  // 自动续杯在启动时静默进行，此按钮仅供调试。
+  // 「凭证续期调试」：开启后调试面板「实验功能」区显示登录凭证手动续期操作。
+  // 登录凭证在应用启动时自动续期，此项仅供调试使用。
   'debug.showCkRefresh': false,
   // 「实验功能」：是否在播放详情页设置弹窗的「背景风格」分组里，展开那块「高级设置」。
   // 它同时控制两块内容 ——「背景蒙版」（封面主色 / 参考蒙版 / 加强模糊）与「参数调试」面板；

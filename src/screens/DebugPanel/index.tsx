@@ -34,7 +34,6 @@ import { useVersionInfo } from '@/store/version/hook'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { Icon } from '@/components/common/Icon'
-import { getWebPlayerLogs, clearWebPlayerLogs, subscribeWebPlayerLogs, copyWebPlayerLogs, formatWebPlayerLogs } from '@/utils/webPlayerLog'
 
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
@@ -230,29 +229,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const isLandscape = width > height
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     runtime: true,
-    webplayer: false,
   })
   const toggleSection = useCallback((id: string) => {
     setExpandedSections((current) => ({ ...current, [id]: !current[id] }))
-  }, [])
-
-  const [webLogs, setWebLogs] = useState('')
-  const [webLogsDirty, setWebLogsDirty] = useState(false)
-  useEffect(() => {
-    const refresh = () => setWebLogs(formatWebPlayerLogs())
-    refresh()
-    const unsub = subscribeWebPlayerLogs(() => setWebLogsDirty(true))
-    const timer = setInterval(() => {
-      setWebLogsDirty((d) => {
-        if (d) { refresh(); return false }
-        return d
-      })
-    }, 500)
-    return () => { unsub(); clearInterval(timer) }
-  }, [])
-  const handleCopyWebLogs = useCallback(async () => {
-    const ok = await copyWebPlayerLogs()
-    Alert.alert(ok ? '已复制' : '复制失败', ok ? 'Web 播放器日志已复制到剪贴板' : '剪贴板不可用')
   }, [])
 
   useEffect(() => {
@@ -356,24 +335,26 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       const messages: string[] = []
       if (wyCookie) {
         const result = await wyApi.refreshLoginToken(wyCookie, true)
-        messages.push(result.skipped ? '网易:跳过' : result.success ? '网易:成功' : '网易:失败')
+        messages.push(
+          result.skipped ? '网易:已跳过' : result.success ? '网易:续期成功' : '网易:续期失败'
+        )
       }
       if (txCookie) {
         const result = await refreshQQCredential(txCookie, true)
-        let txMsg = 'QQ:失败'
+        let txMsg = 'QQ:续期失败'
         if (result.skipped) {
           txMsg =
             result.reason === 'not musickey credential'
-              ? 'QQ:网页CK无续杯通道'
+              ? 'QQ:该凭证类型不支持续期'
               : result.reason?.startsWith('no refresh_key')
-                ? 'QQ:缺refresh_key需重新登录'
-                : 'QQ:跳过'
+                ? 'QQ:缺少续期密钥，需重新登录'
+                : 'QQ:已跳过'
         } else if (result.success) {
-          txMsg = result.rotated ? 'QQ:成功(票据已更新)' : 'QQ:成功'
+          txMsg = result.rotated ? 'QQ:续期成功，凭证已更新' : 'QQ:续期成功'
         }
         messages.push(txMsg)
       }
-      setCkRefreshMsg(messages.length ? messages.join('  ') : '未登录任何平台')
+      setCkRefreshMsg(messages.length ? messages.join('  ') : '未登录任何平台账号')
     } catch (error) {
       setCkRefreshMsg(`异常：${error instanceof Error ? error.message : String(error)}`)
     } finally {
@@ -573,7 +554,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
 
           <DebugSection
             title="实验功能"
-            description="歌词可视化、音频设置与手势实验项"
+            description="渲染调试与高级功能配置项"
             expanded={!!expandedSections.experimental}
             onToggle={() => toggleSection('experimental')}
             theme={theme}
@@ -583,7 +564,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               <View style={styles.toggleInfo}>
                 <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>逐字歌词调试</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  显示文字宽度与已播遮罩调试色块
+                  叠加显示字符测量框与已播进度遮罩，用于校验逐字歌词的渲染对齐
                 </Text>
               </View>
               <Switch
@@ -595,9 +576,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>汽水平台</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>汽水音乐源</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  关闭后隐藏并阻断汽水搜索、歌单导入、转播、播放与歌词
+                  停用汽水音乐内容源，其搜索、歌单导入、转播、播放与歌词功能一并关闭
                 </Text>
               </View>
               <Switch
@@ -609,9 +590,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>显示转播设置</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>转播设置</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  控制转播设置区域的显示
+                  在播放设置中显示转播配置项
                 </Text>
               </View>
               <Switch
@@ -623,9 +604,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>播放标识</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>歌曲标识</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  在歌曲「更多」菜单显示「播放标识」入口，点击展示并复制各平台原生歌曲 ID
+                  在歌曲更多菜单中提供各平台原生歌曲 ID 的查看与复制入口
                 </Text>
               </View>
               <Switch
@@ -637,9 +618,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>打开均衡器</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>均衡器</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  控制均衡器与音效入口的显示
+                  在播放设置中显示均衡器与音效配置入口
                 </Text>
               </View>
               <Switch
@@ -651,9 +632,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>背景高级设置</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>背景高级配置</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  在播放详情页「设置 → 背景风格」里展开「背景蒙版」与「参数调试」。默认关闭
+                  在播放详情页背景风格设置中展开蒙版与参数调试配置，默认关闭
                 </Text>
               </View>
               <Switch
@@ -665,9 +646,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             </View>
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
-                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>实验模式</Text>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>凭证续期调试</Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  开启后显示 CK 续杯手动触发按钮。自动续杯在启动时静默进行，无需手动操作
+                  启用后显示登录凭证手动续期操作。凭证在应用启动时自动续期，此项仅供调试
                 </Text>
               </View>
               <Switch
@@ -685,7 +666,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   disabled={ckRefreshState === 'running'}
                 >
                   <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
-                    {ckRefreshState === 'running' ? '续杯中…' : '手动 CK 续杯（网易+QQ）'}
+                    {ckRefreshState === 'running' ? '续期中…' : '手动续期登录凭证'}
                   </Text>
                 </TouchableOpacity>
                 {ckRefreshMsg ? (
@@ -782,38 +763,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               </View>
             ))}
           </DebugSection>
-
-          <DebugSection
-            title="Web播放器日志"
-            description="Web播放器交互 / 播放状态 / 渲染状态（控制台 [Web播放器] 同步可见）"
-            expanded={!!expandedSections.webplayer}
-            onToggle={() => toggleSection('webplayer')}
-            theme={theme}
-            landscape={isLandscape}
-          >
-            <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-              实时记录 Web 播放器与软件的交互内容、播放状态（是否出声）与渲染状态（canvas/WebGL 是否可用）。日志同时输出到控制台（手机 logcat 与电脑 Chrome DevTools 均可见）。
-            </Text>
-            <View style={styles.webLogBtnRow}>
-              <TouchableOpacity
-                style={[styles.recheckBtn, styles.webLogBtn, { backgroundColor: theme['c-button-background'] }]}
-                onPress={handleCopyWebLogs}
-              >
-                <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>复制全部</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.recheckBtn, styles.webLogBtn, { backgroundColor: theme['c-button-background'] }]}
-                onPress={() => { clearWebPlayerLogs(); setWebLogs('') }}
-              >
-                <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>清空</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={[styles.webLogBox, { backgroundColor: theme['c-content-background'], borderColor: theme['c-font'] }]} nestedScrollEnabled>
-              <Text selectable style={[styles.webLogText, { color: theme['c-font'] }]}>
-                {webLogs || '（暂无日志，进入 Web 播放器后此处会实时刷新）'}
-              </Text>
-            </ScrollView>
-          </DebugSection>
         </View>
       </ScrollView>
     </View>
@@ -897,8 +846,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   recheckBtnText: { fontSize: scaleSizeW(14), fontWeight: '500' },
-  webLogBtnRow: { flexDirection: 'row', justifyContent: 'flex-start', marginBottom: scaleSizeH(8) },
-  webLogBtn: { minWidth: scaleSizeW(96), marginRight: scaleSizeW(8), paddingHorizontal: scaleSizeW(12) },
-  webLogBox: { maxHeight: scaleSizeH(320), borderRadius: 8, padding: scaleSizeW(8), borderWidth: StyleSheet.hairlineWidth },
-  webLogText: { fontSize: scaleSizeW(10), lineHeight: scaleSizeH(14) },
 })
