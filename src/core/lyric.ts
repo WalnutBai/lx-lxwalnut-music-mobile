@@ -104,6 +104,17 @@ export const toggleRoma = async (isShowLyricRoma: boolean) => {
 export const play = () => {
   void getPosition().then((position) => {
     handlePlay(position * 1000)
+    // ⚠️ 启动恢复链路中 Playing 事件 / seek 到恢复进度 / 歌词加载三者时序不保证：
+    // 首次同步可能拿到偏移位置（甚至被原生空行守卫丢弃），而整首歌期间状态一直是
+    // Playing，不会再有 play 事件纠正 —— 表现为迷你歌词/桌面歌词从启动起就显示错位
+    // 的行，直到下一次播放才恢复。这里延迟复核一次实际播放位置，偏移即被纠正
+    // （幂等重新校准，正常情况落在同一行，无感知）。
+    setTimeout(() => {
+      if (!playerState.isPlay) return
+      void getPosition().then((pos) => {
+        handlePlay(pos * 1000)
+      })
+    }, 500)
   })
 }
 

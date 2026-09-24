@@ -171,15 +171,7 @@ const getListDetailLimit = async (
         result.list = deduplicationList(
           result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
         )
-        console.log(
-          `[歌单详情] 上游返回 source=${source} id=${id} 上游页=${sourcePage + 1} 本批=${result.list.length} total=${result.total} limit=${result.limit}`
-        )
         // 排序取证①：上游接口给回来的顺序（本批 = 加入去重后的完整一批，尚未被页面切分）
-        logListHead(
-          '上游返回',
-          result.list,
-          `source=${source} id=${id} 上游页=${sourcePage + 1} 本批=${result.list.length} total=${result.total}`
-        )
         let p = page
         // ⚠️ 本批上游实际返回的总条数，必须在进循环前记录：循环里 result.list 会被
         //    splice 逐个消费掉，循环中再读它只会读到「剩余未切分」的数量。
@@ -269,14 +261,9 @@ export const setListDetailInfo: typeof songlistActions.setListDetailInfo = (sour
 }
 export const setListDetail: typeof songlistActions.setListDetail = (result, id, page) => {
   const merged = songlistActions.setListDetail(result, id, page)
-  // 排序取证②：store 合并（page=1 替换 / 翻页追加 + 按 id 去重）之后的顺序，
-  // 就是「详情页接下来要展示的顺序」。与上面的「上游返回」对照即可判断合并有没有动顺序。
-  logListHead(
-    'store合并',
-    merged.list,
-    `source=${merged.source} id=${id} page=${page} 本页=${result.list.length} store共=${merged.list.length} total=${merged.total}`
-  )
-  return merged
+      // 排序取证②：store 合并（page=1 替换 / 翻页追加 + 按 id 去重）之后的顺序，
+      // 就是「详情页接下来要展示的顺序」。与上面的「上游返回」对照即可判断合并有没有动顺序。
+      return merged
 }
 
 export const clearListDetail = () => {

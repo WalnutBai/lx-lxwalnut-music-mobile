@@ -49,9 +49,7 @@ const collectAvatarLikeKeys = (obj, prefix = '', depth = 0, out = []) => {
  * 取歌单发布者头像地址。
  *
  * ⚠️ 各平台字段名不统一，同一平台换接口版本也会变，所以按候选路径逐个尝试，
- * 取到第一个非空字符串就用；全部落空时打一条 `console.log`（Metro 终端可见，
- * 不走软件内日志系统、不受日志开关门控），列出该响应里「疑似头像」的键路径，
- * 便于按实测结果补候选。日志不截断。
+ * 取到第一个非空字符串就用；全部落空时返回空串，由调用方决定是否回退默认头像。
  */
 export const pickAuthorAvatar = (source, obj, candidates = []) => {
   for (const path of candidates) {
@@ -59,11 +57,6 @@ export const pickAuthorAvatar = (source, obj, candidates = []) => {
     if (typeof val === 'string' && val) return val
   }
   const likeKeys = collectAvatarLikeKeys(obj)
-  console.log(
-    `[歌单发布者头像] ${source} 未取到 | 候选=${candidates.join(' / ')} | 响应中疑似头像的键=${
-      likeKeys.length ? likeKeys.join(' / ') : '(无)'
-    }`
-  )
   return ''
 }
 

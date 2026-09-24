@@ -79,9 +79,8 @@ export const getMusicUrl = async ({
   let currentMusicInfo = musicInfo
   const preferredQuality = quality ?? getPreferredQuality(currentMusicInfo.source)
 
-  if (!silent) {
-    console.log(`[歌曲原数据] ${JSON.stringify(currentMusicInfo)}`)
-  }
+  // 已移除每次切歌都 stringify 整条歌曲元数据的大 JSON 日志：数 KB 的字符串拼接
+  // 在快速连切时会叠加占用 JS 线程，且违反日志规范（正常情况不显示）。
 
   // 兼容旧格式（flat types/_types 挂根级而非 meta 下，如 getListDetail 返回的数据）
   if (!currentMusicInfo.meta) {

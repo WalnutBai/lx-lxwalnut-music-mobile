@@ -34,8 +34,6 @@ export interface MusicListProps {
   hideMultipleModeBar?: boolean
   /** 歌单详情头部（一体滚动）：作为列表的第一项，随列表一起滚走 */
   ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
-  /** 从列表点进详情时，列表项本身已成功加载的封面；详情接口抓不到封面时用它兜底（酷狗详情接口走 HTML 正则抓 pic 已失效） */
-  listItemImg?: string
 }
 
 export interface MusicListType {
@@ -53,7 +51,7 @@ export interface MusicListType {
 }
 
 export default forwardRef<MusicListType, MusicListProps>(
-  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent, listItemImg }, ref) => {
+  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent }, ref) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const info = useListInfo()
@@ -151,17 +149,10 @@ export default forwardRef<MusicListType, MusicListProps>(
         async loadList(source, id, isRefresh = false) {
           const listDetailInfo = songlistState.listDetailInfo
           const createDetailInfo = (detail: typeof listDetailInfo.info): DetailInfo => {
-            // ⚠️ 必须用 || 而不是 ??：列表项的 img 常常是空串（不是 undefined/null），
-            // `'' ?? detail.img` 会原样返回空串 → 详情接口拿到了封面也显示不出来。
-            // 汽水（qs）歌单的封面就是被这里吞掉的。2026-09-17 定位。
-            // ⚠️ 第三兜底 `listItemImg`：从列表点进详情时列表项本身已成功加载的封面
-            // （列表 JSON 接口 item.imgurl，可靠）；酷狗详情接口走 HTML 正则抓 pic 已失效、
-            // 拿不到封面时，用它保证封面不丢。2026-09-24 修复。
-            // 优先级：本详情页 store 的 info.img → 详情接口 detail.img → 列表项封面 → 空。
-            const imgUrl = info.img || detail.img || listItemImg || ''
-            console.log(
-              `[封面诊断] createDetailInfo source=${info.source} storeInfoImg=${info.img} detailImg=${detail?.img} listItemImg=${listItemImg} finalImgUrl=${imgUrl}`
-            )
+            // 封面唯一真相 = 本页 store 的 info.img（列表项 / 收藏入口，可能晚到）
+            // 与详情接口 detail.img 取「首真值优先、空不覆盖」。列表项兜底由页面级
+            // 异步 effect（info.img 到达时补入）负责，不再单独传 listItemImg。
+            const imgUrl = info.img || detail.img || ''
             return {
               name: (info.name || detail.name) ?? '',
               desc: detail.desc || info.desc || '',

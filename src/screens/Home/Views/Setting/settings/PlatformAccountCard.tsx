@@ -5,7 +5,6 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import { toast } from '@/utils/tools'
 import { type PlatformAccountId, usePlatformAccount } from '@/core/platformAccount'
 import { SectionCard } from '../components/Section'
 
@@ -25,29 +24,15 @@ interface Props {
   onLogin: () => void
   onLogout: () => void
   cookieInput: ReactNode
-  onRefresh?: () => Promise<string | void>
 }
 
-export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInput, onRefresh }: Props) => {
+export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInput }: Props) => {
   const theme = useTheme()
   const { profile, status } = usePlatformAccount(accountId, cookie)
   const confirmRef = useRef<ConfirmAlertType>(null)
   const [cookieExpanded, setCookieExpanded] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
   const loggedIn = Boolean(cookie)
 
-  const handleRefresh = async () => {
-    if (!onRefresh || refreshing) return
-    setRefreshing(true)
-    try {
-      const message = await onRefresh()
-      if (message) toast(message, 'long')
-    } catch (error) {
-      toast(error instanceof Error ? error.message : '续杯失败，请稍后重试', 'long')
-    } finally {
-      setRefreshing(false)
-    }
-  }
   return (
     <>
       <SectionCard contentStyle={styles.card}>
@@ -67,27 +52,6 @@ export default memo(({ accountId, platform, cookie, onLogin, onLogout, cookieInp
               {STATUS_TEXT[status]}
             </Text>
           </View>
-          {loggedIn && onRefresh ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`手动续杯${platform}CK`}
-              hitSlop={8}
-              disabled={refreshing}
-              onPress={(event) => {
-                event.stopPropagation()
-                void handleRefresh()
-              }}
-              style={[styles.ckButton, { borderColor: theme['c-border-background'] }]}
-            >
-              {refreshing ? (
-                <ActivityIndicator size="small" color={theme['c-primary']} />
-              ) : (
-                <Text size={12} weight="600" color={theme['c-font-label']}>
-                  续杯
-                </Text>
-              )}
-            </TouchableOpacity>
-          ) : null}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={`${cookieExpanded ? '收起' : '展开'}${platform} CK`}

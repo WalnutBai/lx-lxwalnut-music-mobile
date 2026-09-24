@@ -271,34 +271,58 @@ export const initTrackInfo = async (musicInfo: LX.Player.PlayMusic, mInfo: LX.Pl
 
 
 const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+  // Bridge step timings: each TrackPlayer call is a native round trip; a slow step
+  // widens the window where user input queues up behind the toggle chain.
+  const queueLogT0 = Date.now()
+  const queueLogLast = { t: queueLogT0 }
+  const queueMark = (step: string) => {
+    const now = Date.now()
+    console.log('[PLAYER_QUEUE]', musicInfo.id, step, `+${now - queueLogLast.t}ms`, `total ${now - queueLogT0}ms`)
+    queueLogLast.t = now
+  }
   const tracks = buildTracks(musicInfo, url)
   const track = tracks[0]
+  queueMark('buildTracks')
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
+  queueMark('getCurrentTrack')
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
+  queueMark('add')
   const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
+  queueMark('getQueue')
   await TrackPlayer.skip(queue.findIndex(t => t.id == track.id))
+  queueMark('skip')
 
   if (currentTrackIndex == null) {
     if (!isTempTrack(track.id as string)) {
       if (time) await TrackPlayer.seekTo(time)
+      queueMark('seekTo')
       if (global.lx.restorePlayInfo) {
         await TrackPlayer.pause()
+        queueMark('pause')
         global.lx.restorePlayInfo = null
       } else {
         await TrackPlayer.play()
+        queueMark('play')
       }
     }
   } else {
     await TrackPlayer.pause()
+    queueMark('pause')
     if (!isTempTrack(track.id as string)) {
       await TrackPlayer.seekTo(time)
+      queueMark('seekTo')
       await TrackPlayer.play()
+      queueMark('play')
     }
   }
 
   if (queue.length > 2) {
-    void TrackPlayer.remove(Array(queue.length - 2).fill(null).map((_, i) => i)).then(() => list.splice(0, list.length - 2))
+    void TrackPlayer.remove(Array(queue.length - 2).fill(null).map((_, i) => i)).then(() => {
+      list.splice(0, list.length - 2)
+      queueMark('remove')
+    })
   }
+  queueMark('done')
 }
 let playPromise = Promise.resolve()
 let actionId = Math.random()

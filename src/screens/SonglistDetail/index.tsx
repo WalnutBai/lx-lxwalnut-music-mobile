@@ -43,7 +43,6 @@ import { LIST_IDS, SOURCE_BRAND_COLORS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import FloatingMultiSelectBar from '@/components/FloatingMultiSelectBar'
-import { logListHead } from '@/utils/debugLog'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 /*
@@ -427,11 +426,6 @@ export default ({
         ?.loadList(info.source, info.id, isRefresh)
         .then((detail) => {
           // 排序取证：刷完之后页面将要展示的那份列表（store 里那份）的头 10 首
-          logListHead(
-            '详情页刷新完成(展示顺序)',
-            songlistState.listDetailInfo.list,
-            `source=${info.source} id=${info.id} isRefresh=${isRefresh}`
-          )
           // ⚠️ 封面竞态修复（2026-09-24）：歌单歌曲拉完写回时，若本次 loadList 算出的
           // imgUrl 为空（异步封面入口如「我的列表」收藏歌单，info.img 到位晚于本 Promise 结算），
           // 不得用空值覆盖已经存在的真实封面（由下方同步 effect 从 prop info.img 实时补入，
@@ -475,9 +469,6 @@ export default ({
     // 并不减少拉取量，而 getListDetailAll 是「按 30 首一页逐页串行」拉完整张表 ——
     // 4639 首 = 155 页 = 155 次连续 HTTP 往返 ≈ 15~45 秒。
     // 表现就是「进歌单详情页 / 点收藏，一直在加载、永不结束」。2026-09-15 定位。
-    console.log(
-      `[封面诊断] 详情页挂载 source=${info.source} id=${info.id} name=${info.name} infoImg=${info.img}`
-    )
     refreshList(false)
   }, [refreshList])
 
@@ -685,7 +676,6 @@ export default ({
           onSelectAllChange={handleSelectAllStateChange}
           hideMultipleModeBar={true}
           ListHeaderComponent={ListHeaderComponent}
-          listItemImg={info.img}
         />
       </ListInfoContext.Provider>
       {/*

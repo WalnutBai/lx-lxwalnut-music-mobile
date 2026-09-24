@@ -16,7 +16,8 @@ const defaultHeaders = {
 /**
  * 业务成功码白名单。
  * 各平台把「成功」写在自己的响应体 `code` 里：网易云 200、QQ 0、酷狗 1、咪咕 0、B 站 0。
- * 不在这个集合里的 code 一律当成「业务失败」，会把整份响应体打到控制台。
+ * 不在这个集合里的 code 一律当成「业务失败」，打一条紧凑的失败日志（只含 code + 语义标签，
+ * 不再 dump 整份响应体）。
  */
 const SUCCESS_CODES = [0, 1, 200]
 
@@ -67,6 +68,34 @@ const bodyForLog = (body) => {
 }
 
 /**
+ * 业务失败日志的紧凑版：只抽诊断必需字段，丢掉 677 字符的风控令牌噪声。
+ * 原实现 `完整响应=${bodyForLog(resp.body)}` 会把 verifyUrl/verifyToken/sign/params
+ * 全打出来，每条几百字符、撞风控时成段刷屏。
+ * 这里改为：code + 已知码的语义标签 +（有的话）verifyType/blockText，主动省略巨型 url/token。
+ */
+const BUSINESS_FAIL_LABELS = {
+  [-462]: '网易云 IP 风控/人机验证（需换网络或登录验证）',
+}
+const formatBusinessFail = (body) => {
+  if (body == null || typeof body !== 'object' || Array.isArray(body)) {
+    return bodyForLog(body)
+  }
+  const code = body.code
+  const label = code != null && BUSINESS_FAIL_LABELS[Number(code)]
+    ? ` ${BUSINESS_FAIL_LABELS[Number(code)]}`
+    : ''
+  const parts = [`code=${code}${label}`]
+  const data = body.data && typeof body.data === 'object' ? body.data : null
+  if (data) {
+    if (data.verifyType != null) parts.push(`verifyType=${data.verifyType}`)
+    if (data.blockText != null) parts.push(`blockText=${data.blockText}`)
+  } else if (body.message != null) {
+    parts.push(`message=${body.message}`)
+  }
+  return parts.join(' ')
+}
+
+/**
  * Automatic retry on request timeout
  * @param {*} url
  * @param {*} options
@@ -88,7 +117,7 @@ export const httpFetch = (url, options = { method: 'get' }) => {
           )
         } else if (!options.binary && !options.skipBusinessCheck && isFailedBody(resp.body)) {
           console.error(
-            `${prefix} ✗ 业务失败（HTTP 200 但 code 不在成功集合）：完整响应=${bodyForLog(
+            `${prefix} ✗ 业务失败（HTTP 200 但 code 不在成功集合）：${formatBusinessFail(
               resp.body
             )}`
           )

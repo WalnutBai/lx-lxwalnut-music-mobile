@@ -23,6 +23,8 @@ import { saveLocalAnnouncementId, getLocalAnnouncementId } from '@/utils/data'
 import { updateSetting, setComponentId, removeComponentId } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
 import { recheckAllQualities } from '@/screens/Home/Views/LocalMusic/store'
+import wyApi from '@/utils/musicSdk/wy/user'
+import { refreshQQCredential } from '@/utils/musicSdk/tx/login'
 import { getPlayStatsList, flushPlayStats } from '@/core/player/playStatsStore'
 import { COMPONENT_IDS } from '@/config/constant'
 import announcementActions from '@/store/announcement/action'
@@ -212,12 +214,17 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     'idle'
   )
   const [qualityRecheckMsg, setQualityRecheckMsg] = useState('')
+  const [ckRefreshState, setCkRefreshState] = useState<'idle' | 'running'>('idle')
+  const [ckRefreshMsg, setCkRefreshMsg] = useState('')
   const debugLyricOverlay = useSettingValue('player.debugLyricOverlay') as boolean
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
   const isQishuiEnabled = useSettingValue('debug.enableQishui') as boolean
   const showRelaySetting = useSettingValue('debug.showRelaySetting') as boolean
   const showPlaybackIdentity = useSettingValue('debug.showPlaybackIdentity') as boolean
   const showBgAdvanced = useSettingValue('debug.showBgAdvanced') as boolean
+  const showCkRefresh = useSettingValue('debug.showCkRefresh') as boolean
+  const wyCookie = useSettingValue('common.wy_cookie')
+  const txCookie = useSettingValue('common.tx_cookie')
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
   const { width, height } = useWindowSize()
   const isLandscape = width > height
@@ -340,6 +347,39 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     await setFakeAndroidApi(n)
     Alert.alert('已保存', `伪装 Android API level: ${n}\n重启 App 后生效`)
   }, [fakeApi])
+
+  const handleCkRefresh = useCallback(async () => {
+    if (ckRefreshState === 'running') return
+    setCkRefreshState('running')
+    setCkRefreshMsg('')
+    try {
+      const messages: string[] = []
+      if (wyCookie) {
+        const result = await wyApi.refreshLoginToken(wyCookie, true)
+        messages.push(result.skipped ? '网易:跳过' : result.success ? '网易:成功' : '网易:失败')
+      }
+      if (txCookie) {
+        const result = await refreshQQCredential(txCookie, true)
+        let txMsg = 'QQ:失败'
+        if (result.skipped) {
+          txMsg =
+            result.reason === 'not musickey credential'
+              ? 'QQ:网页CK无续杯通道'
+              : result.reason?.startsWith('no refresh_key')
+                ? 'QQ:缺refresh_key需重新登录'
+                : 'QQ:跳过'
+        } else if (result.success) {
+          txMsg = result.rotated ? 'QQ:成功(票据已更新)' : 'QQ:成功'
+        }
+        messages.push(txMsg)
+      }
+      setCkRefreshMsg(messages.length ? messages.join('  ') : '未登录任何平台')
+    } catch (error) {
+      setCkRefreshMsg(`异常：${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setCkRefreshState('idle')
+    }
+  }, [ckRefreshState, wyCookie, txCookie])
 
   const handleRecheckAllQualities = useCallback(async () => {
     if (qualityRecheckState === 'running') return
@@ -623,6 +663,43 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 thumbColor={showBgAdvanced ? '#fff' : '#f4f3f4'}
               />
             </View>
+            <View style={styles.toggleItem}>
+              <View style={styles.toggleInfo}>
+                <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>实验模式</Text>
+                <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
+                  开启后显示 CK 续杯手动触发按钮。自动续杯在启动时静默进行，无需手动操作
+                </Text>
+              </View>
+              <Switch
+                value={!!showCkRefresh}
+                onValueChange={(value) => updateSetting({ 'debug.showCkRefresh': value })}
+                trackColor={{ false: '#767577', true: theme['c-primary'] }}
+                thumbColor={showCkRefresh ? '#fff' : '#f4f3f4'}
+              />
+            </View>
+            {showCkRefresh ? (
+              <>
+                <TouchableOpacity
+                  style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
+                  onPress={handleCkRefresh}
+                  disabled={ckRefreshState === 'running'}
+                >
+                  <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
+                    {ckRefreshState === 'running' ? '续杯中…' : '手动 CK 续杯（网易+QQ）'}
+                  </Text>
+                </TouchableOpacity>
+                {ckRefreshMsg ? (
+                  <Text
+                    style={[
+                      styles.inputLabel,
+                      { color: theme['c-font-label'], marginTop: scaleSizeH(8) },
+                    ]}
+                  >
+                    {ckRefreshMsg}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
           </DebugSection>
 
           <DebugSection

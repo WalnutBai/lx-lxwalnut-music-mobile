@@ -438,7 +438,9 @@ public class LyricView extends Activity implements View.OnTouchListener {
   }
 
   public void setLyric(String text, ArrayList<String> extendedLyrics) {
-    if (text.equals("") && text.equals(currentLyric) && extendedLyrics.size() == 0) return;
+    // 内容完全一致时跳过（旧守卫只挡「空→空」）：JS 侧的位置复核校准会用相同文本
+    // 重放 setLyric，不挡的话每次校准都会重设 setText，重播切行动画造成闪烁。
+    if (text.equals(currentLyric) && extendedLyrics.equals(currentExtendedLyrics)) return;
     currentLyric = text;
     currentExtendedLyrics = extendedLyrics;
     if (textView == null) return;

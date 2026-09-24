@@ -791,9 +791,13 @@ export const handleGetOnlineMusicUrl = async ({
   qualityDeclared: boolean
   isFromCache: boolean
 }> => {
+  // 分段计时：相邻两条 URLCHAIN 日志的时间差即该段耗时。
+  // JS 线程被长任务占死时，阻塞结束后才打出的下一条日志会暴露巨大差值。
+  diagLog('URLCHAIN', 'gates enter', musicInfo.source)
   if (!(await global.lx.apiInitPromise[0])) {
     throw new Error('source init failed')
   }
+  diagLog('URLCHAIN', 'apiInit passed', musicInfo.source)
 
   // 冷启动就绪门控：用户插件适配器（global.lx.apis[source]）在插件 init 事件后才注册。
   // 1d5b327 起 setApiSource 改为发起即返回（waitReady=false），首播若早于 init 就会拿到未就绪的链路而失败、
@@ -838,6 +842,7 @@ export const handleGetOnlineMusicUrl = async ({
   if (!musicInfo.meta.albumName && oldMeta.albumName) {
     musicInfo.meta.albumName = oldMeta.albumName
   }
+  diagLog('URLCHAIN', 'meta prepared', musicInfo.source)
   if (musicInfo.source === 'wy' && musicInfo.meta.isCloudMusic) {
     const result = await musicSdk.wy.getMusicUrl(toOldMusicInfo(musicInfo), quality ?? '128k')
       .promise
@@ -860,6 +865,7 @@ export const handleGetOnlineMusicUrl = async ({
   const debugCacheMode = settingState.setting['player.debugCacheMode']
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
+  diagLog('URLCHAIN', 'cache checked', musicInfo.source, targetQuality)
   // 调试模式 force-expire：强制跳过缓存，模拟 URL 过期
   if (cachedUrl && !isRefresh && enableCacheValidation && debugCacheMode !== 'force-expire') {
     return {
@@ -1179,21 +1185,10 @@ export const handleGetOnlineLyricInfo = async ({
     })
     .catch(async (err: any) => {
       console.log(err)
-      if (!allowToggleSource) throw err
-
-      onToggleSource()
-
-      return getOtherSource(musicInfo).then((otherSource) => {
-        // console.log('find otherSource', otherSource.length)
-        if (otherSource.length) {
-          return getOnlineOtherSourceLyricInfo({
-            musicInfos: [...otherSource],
-            onToggleSource,
-            isRefresh,
-            retryedSource: [musicInfo.source],
-          })
-        }
-        throw err
-      })
+      // 歌词获取失败不再做跨平台换源：换源会触发 getOtherSource 搜索 + 逐平台重试，
+      // 每步伴随 onToggleSource（歌曲信息 UI 全树重渲染）。在线快速切歌时若歌词被
+      // 风控（-462）会形成连环请求风暴，把切歌窗口拖到秒级。歌词缺失只影响显示，
+      // 交给上层 catch 走"歌词加载失败"提示即可；URL 的换源链保留（播放必需）。
+      throw err
     })
 }

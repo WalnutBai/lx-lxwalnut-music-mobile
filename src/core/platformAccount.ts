@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
 import settingState from '@/store/setting/state'
 import wyUser from '@/utils/musicSdk/wy/user'
+import { refreshQQCredential } from '@/utils/musicSdk/tx/login'
 import txUser from '@/utils/musicSdk/tx/user'
 import kgUser from '@/utils/musicSdk/kg/user'
 import { toMD5 } from '@/utils/tools'
@@ -148,10 +149,21 @@ export const refreshPlatformAccounts = async () => {
   ])
 }
 
+// 启动静默双续杯：每次启动对已登录的网易/QQ 平台各强制续期一次
+// （force=true 绕过网易 1h / QQ 24h 节流，满足"每次启动自动续杯"）。
+// fire-and-forget 且完全静默 —— SDK 层失败只写 log.error，绝不 toast，不影响用户正常使用。
+const silentStartupRefresh = () => {
+  const wyCookie = getCookie('wy')
+  if (wyCookie) void wyUser.refreshLoginToken(wyCookie, true)
+  const txCookie = getCookie('tx')
+  if (txCookie) void refreshQQCredential(txCookie, true)
+}
+
 export const initPlatformAccounts = async () => {
   if (startupCheckStarted) return
   startupCheckStarted = true
   await loadRecords()
+  silentStartupRefresh()
   await refreshPlatformAccounts()
 }
 

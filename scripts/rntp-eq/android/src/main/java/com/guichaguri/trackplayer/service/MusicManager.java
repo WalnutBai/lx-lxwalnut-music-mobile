@@ -22,12 +22,23 @@ import android.os.PowerManager.WakeLock;
 import android.util.Log;
 
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.LoadControl;
+import androidx.media3.exoplayer.Renderer;
+import androidx.media3.exoplayer.audio.AudioRendererEventListener;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer;
+
+import java.util.ArrayList;
 
 import com.guichaguri.trackplayer.module.MusicEvents;
 import com.guichaguri.trackplayer.service.metadata.MetadataManager;
@@ -138,7 +149,77 @@ public class MusicManager {
                 .setBackBuffer(backBuffer, false)
                 .build();
 
-        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(service);
+        // ⚠️ 修复「已拿到播放链接、却没有声音、进度条恒为 0」（网易云「母带」等 192kHz FLAC）：
+        //
+        // 192kHz 高采样率 FLAC 的单个音频帧可达 60KB+，而 c2.android.flac.decoder 的
+        // max-input-size 只有 32KB（组件推荐值；media3 本身只请求 16KB）。media3 的
+        // SampleDataQueue 按该上限分配 DecoderInputBuffer，于是每喂一帧就抛
+        //   DecoderInputBuffer$InsufficientCapacityException: Buffer too small (32768 < 64310)
+        // （实测同一首歌连抛 840 次、每 ~10ms 一次）。media3 对 InsufficientCapacityException
+        // 的处理只是 onCodecError 记一条 "Audio codec error" 后重试，**不会扩容**，
+        // 所以解码器永远拿不到数据 → AudioSink starvation（只有静音在写）→ renderer 一直
+        // 停在 STATE_BUFFERING → 原生 position 恒为 0，而 Loader 会一路缓冲到 maxBuffer。
+        // 表现就是：日志显示 URL 已拿到、bufferedPosition 在涨，但不出声、进度卡 0。
+        //
+        // 解法：把 FLAC 的 codecMaxInputSize 抬到 64KB。它会写进 MediaFormat 的
+        // KEY_MAX_INPUT_SIZE，而 CCodec 取 max(客户端请求, 组件推荐 32KB)，因此能真正放大
+        // 解码器的输入缓冲区。只对 audio/flac 生效，其它格式行为完全不变。
+        //
+        // ⚠️ 为什么必须是 64KB(65536) 而不是更大（2026-09-24 真机复测教训）：
+        // 这台 HyperOS 设备的 /system/lib64/libstagefright.so（高通定制 MediaCodec.cpp，
+        // 日志串 "memoryDecrease set audio max input size to %d"）在 configure 时会做钳制：
+        //   - 普通应用的音频解码器，客户端 max-input-size > 0x10000(65536) 时强制改写为 16384
+        //     （反汇编 MediaCodec::configure @0x1e2328：findInt32("max-input-size") 后
+        //      `cmp w8, #0x10, lsl #12` + `b.le` 跳过 ⇒ ≤65536 原样放行，>65536 才钳到 16384；
+        //      仅进程名为 *.cts 四个 CTS 测试进程豁免）；
+        //   - 之后 CCodec 再取 max(16384, 组件推荐 32768) = 32768，缓冲没变大，照样每帧抛
+        //     InsufficientCapacityException（复测实例：请求 524288 → 被钳 → 仍 32768 < 45631）。
+        // 故取 65536：不被钳的最大值。但 2026-09-24 复测发现真母带 FLAC 单帧可超 64KB
+        // （岁末码头声明 77516、蚍蜉实际帧 70811），MediaCodec 路线在本 ROM 上对真母带无解。
+        //
+        // 最终解法（2026-09-24）：引入 FFmpeg 软解渲染器（FfmpegAudioRenderer，来自
+        // org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1，media3 1.8.0 对齐版）。
+        // 它走纯软件解码 + AudioSink 直写，完全绕开 MediaCodec 的输入缓冲钳制，
+        // 192kHz 母带 FLAC 直接可播。必须插在 out 列表最前：MediaCodecAudioRenderer
+        // 对超限 FLAC 是「死循环不报错」，永远轮不到 fallback，所以 ffmpeg 必须优先。
+        // ffmpeg 不支持的格式其 supportsFormatInternal 返回 false，自动落到下面的
+        // MediaCodecAudioRenderer，其它格式行为不变。
+        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(service) {
+            @Override
+            protected void buildAudioRenderers(
+                    Context context,
+                    int extensionRendererMode,
+                    MediaCodecSelector mediaCodecSelector,
+                    boolean enableDecoderFallback,
+                    AudioSink audioSink,
+                    Handler eventHandler,
+                    AudioRendererEventListener eventListener,
+                    ArrayList<Renderer> out) {
+                // FFmpeg 软解放最前（含 FLAC/母带优先走它）；libffmpegJNI.so 缺失时
+                // supportsFormatInternal 恒 false，等价于自动禁用，不抛异常。
+                out.add(0, new FfmpegAudioRenderer(eventHandler, eventListener, audioSink));
+                out.add(new MediaCodecAudioRenderer(context, mediaCodecSelector, enableDecoderFallback,
+                        eventHandler, eventListener, audioSink) {
+                    @Override
+                    protected int getCodecMaxInputSize(MediaCodecInfo codecInfo, Format format, Format[] streamFormats) {
+                        int size = super.getCodecMaxInputSize(codecInfo, format, streamFormats);
+                        if (format != null && MimeTypes.AUDIO_FLAC.equals(format.sampleMimeType)) {
+                            return Math.max(size, 64 * 1024);
+                        }
+                        return size;
+                    }
+                });
+                // 运行时确认：打印音频渲染器最终顺序（logcat 过滤 MusicManager 可见）。
+                // 预期输出 "audio renderer order: FfmpegAudioRenderer,MediaCodecAudioRenderer,"
+                // —— 若看到该顺序且播放 flac 时无 c2.android.flac.decoder 的 configure
+                // 日志，即证明软解链路已生效。
+                StringBuilder rendererOrder = new StringBuilder();
+                for (Renderer r : out) {
+                    rendererOrder.append(r.getName()).append(',');
+                }
+                Log.i("MusicManager", "audio renderer order: " + rendererOrder);
+            }
+        };
 
         ExoPlayer player = new ExoPlayer.Builder(service, renderersFactory)
                 .setLoadControl(control)

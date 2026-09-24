@@ -229,7 +229,10 @@ export default ({
             instanceId="play-detail-main"
             pic={pic}
             blur={GRADIENT_BLUR_RADIUS}
-            trueGaussian={trueGaussianGradientEnabled}
+            /* 原生真高斯层每次 dispatchDraw 都重算（见 BlurBackdropViewManager），
+               且切歌换封面会整层下线重建；blur=0 时它没有任何视觉差异，纯烧主线程。
+               模糊半径为 0 时强制回落非真高斯链路。 */
+            trueGaussian={trueGaussianGradientEnabled && GRADIENT_BLUR_RADIUS > 0}
             maskStyle={maskStyle}
             maskStyleFadeProgress={maskStyleFade}
             tune={bgTune}
@@ -247,7 +250,7 @@ export default ({
             */
             palettePic={typeof pic === 'string' ? pic : undefined}
             blur={GRADIENT_BLUR_RADIUS}
-            trueGaussian
+            trueGaussian={GRADIENT_BLUR_RADIUS > 0}
             maskStyle={maskStyle}
             maskStyleFadeProgress={maskStyleFade}
             tune={bgTune}

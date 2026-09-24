@@ -34,13 +34,12 @@ import { getRandom } from '@/utils/common'
 import { filterList } from './utils'
 import { startPreload } from './preload'
 import { preloadLog } from '@/utils/preloadLog'
-import { diagTs } from '@/utils/jankMonitor'
+import { diagTs, diagLog } from '@/utils/jankMonitor'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import BackgroundTimer from 'react-native-background-timer'
 import {
   checkIgnoringBatteryOptimization,
   checkNotificationPermission,
-  debounceBackgroundTimer,
 } from '@/utils/tools'
 import { isQishuiEnabled } from '@/core/qishui'
 import { getQsAudioDuration } from '@/utils/musicSdk/qs'
@@ -846,7 +845,10 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
     addPlayedList(playMusicInfo as LX.Player.PlayMusicInfo)
 }
 
-const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) => {
+// 连点时每击必须立即开始取链：防抖会把快速连点的取链推迟到「最后一击 + 窗口期」，
+// 表现为点了没反应、隔一秒才加载（原项目即无防抖、每击并发）。
+// 并发安全由 gettingUrlId 过期标记保证：新击更新标记，旧取链的响应回来时自动丢弃。
+const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
   setMusicUrl(musicInfo)
 
   void getPicPath({ musicInfo, listId: playerState.playMusicInfo.listId }).then((url: string) => {
@@ -877,7 +879,7 @@ const debouncePlay = debounceBackgroundTimer((musicInfo: LX.Player.PlayMusic) =>
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))
     })
-}, 200)
+}
 
 export const handlePlay = async () => {
   if (!isInitialized()) {
@@ -1058,6 +1060,9 @@ const handlePlayNext = async (playMusicInfo: LX.Player.PlayMusicInfo) => {
  * @returns
  */
 export const playNext = async (isAutoToggle = false): Promise<void> => {
+  // Entry probe: the gap between this log and the following steps reveals where
+  // a tap (or its queued siblings) actually starts being processed.
+  if (!isAutoToggle) diagLog('PLAYER_CHAIN', 'playNext enter', 'manual')
   if (playerState.tempPlayList.length) {
     const playMusicInfo = playerState.tempPlayList[0]
     removeTempPlayList(0)

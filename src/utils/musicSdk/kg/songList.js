@@ -321,14 +321,6 @@ export default {
       })
     }
     let list = await this.getMusicInfos(songList || songInfo.list)
-    console.log(
-      `[封面诊断] kg.getUserListDetailByCode 原始封面字段 img_size=${info.img_size} img=${info.img} imgurl=${info.imgurl} -> 最终img=${(
-        (info.img_size && info.img_size.replace('{size}', 240)) ||
-        info.img ||
-        (info.imgurl && info.imgurl.replace('{size}', 240)) ||
-        ''
-      )}`
-    )
     return {
       list,
       page: 1,

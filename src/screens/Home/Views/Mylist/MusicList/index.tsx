@@ -406,17 +406,6 @@ export default ({ onBack }: MusicListProps) => {
         img: apiCover,
         desc: apiDesc,
       }
-
-      console.log(
-        `[歌单加载] MusicList collected playlist loaded`,
-        JSON.stringify({
-          id: currentList.id,
-          name: currentList.name,
-          musicCount: musics.length,
-          coverUrl: apiCover,
-          desc: apiDesc,
-        })
-      )
     })()
     return () => {
       cancelled = true
