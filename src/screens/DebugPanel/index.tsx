@@ -42,8 +42,16 @@ const STORAGE_KEY_PLAYER_DEBUG = 'debug_player_mode'
 
 type DebugCacheMode = 'none' | 'force-expire' | 'force-valid'
 const CACHE_MODES: { key: DebugCacheMode; label: string; desc: string }[] = [
-  { key: 'force-expire', label: '强制过期', desc: '验证修复：探活判失效→清缓存→同源重取' },
-  { key: 'force-valid', label: '模拟假200', desc: '复现bug：探活判有效→过期URL进播放→可能切平台' },
+  {
+    key: 'force-expire',
+    label: '强制过期',
+    desc: '验证修复路径：探活判定失效后清除缓存，并从同一音源重新获取',
+  },
+  {
+    key: 'force-valid',
+    label: '模拟失效响应',
+    desc: '复现缺陷路径：探活判定有效，过期地址进入播放链路，触发跨平台切换',
+  },
 ]
 
 type DebugSectionProps = {
@@ -122,12 +130,14 @@ const DebugCacheModeSection = memo(({ theme }: { theme: LX.ActiveTheme }) => {
 
   return (
     <View style={styles.subSection}>
-      <Text style={[styles.subSectionTitle, { color: theme['c-font-label'] }]}>缓存探活策略</Text>
+      <Text style={[styles.subSectionTitle, { color: theme['c-font-label'] }]}>
+        音源缓存探活策略
+      </Text>
       <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-        当前:{' '}
+        当前策略：{' '}
         {debugCacheMode === 'none'
-          ? '正常'
-          : (CACHE_MODES.find((m) => m.key === debugCacheMode)?.label ?? '正常')}
+          ? '标准'
+          : (CACHE_MODES.find((m) => m.key === debugCacheMode)?.label ?? '标准')}
       </Text>
       {CACHE_MODES.map((m) => (
         <View key={m.key} style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
@@ -147,9 +157,9 @@ const DebugCacheModeSection = memo(({ theme }: { theme: LX.ActiveTheme }) => {
       ))}
       <View style={[styles.toggleItem, { borderBottomColor: theme['c-divider'] }]}>
         <View style={styles.toggleInfo}>
-          <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>注入假URL</Text>
+          <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>注入失效地址</Text>
           <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-            将缓存URL替换为假地址，模拟过期。配合"模拟假200"可完整复现bug
+            将缓存中的音源地址替换为无效地址以模拟过期，与上一策略配合可完整复现缺陷链路
           </Text>
         </View>
         <Switch
@@ -169,21 +179,21 @@ interface LogToggle {
 }
 
 const LOG_TOGGLES: LogToggle[] = [
-  { key: 'announcement', label: '公告日志', description: '控制控制台中 [Announcement] 日志输出' },
-  { key: 'source_test', label: '源测试日志', description: '控制 [源测试] 日志总开关' },
+  { key: 'announcement', label: '公告日志', description: '控制公告模块日志输出' },
+  { key: 'source_test', label: '音源测试日志', description: '控制音源测试模块日志输出' },
   {
     key: 'source_test_detail',
-    label: '音源日志详情',
-    description: '开启后输出详细日志；关闭时隐藏 URL，仅保留关键结果',
+    label: '音源测试详情',
+    description: '输出详细测试数据；关闭时隐藏音源地址，仅保留结果摘要',
   },
   {
     key: 'player_quality',
-    label: '播放器实际音质展示日志',
-    description: '控制 [播放策略][音质验证] 等日志输出',
+    label: '播放器音质策略日志',
+    description: '控制播放策略与音质验证日志输出',
   },
-  { key: 'local_quality', label: '本地音质识别日志', description: '控制 [本地音质] 日志输出' },
-  { key: 'play_stats', label: '听歌统计日志', description: '控制 [听歌统计] 日志输出' },
-  { key: 'playlist_load', label: '歌单加载日志', description: '控制 [歌单加载] 日志输出' },
+  { key: 'local_quality', label: '本地音质识别日志', description: '控制本地音质识别模块日志输出' },
+  { key: 'play_stats', label: '听歌统计日志', description: '控制听歌统计模块日志输出' },
+  { key: 'playlist_load', label: '歌单加载日志', description: '控制歌单加载模块日志输出' },
 ]
 
 const loadToggles = async (): Promise<Record<string, boolean>> => {
@@ -268,10 +278,10 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const handleSaveVersion = useCallback(async () => {
     if (customVersion.trim()) {
       await AsyncStorage.setItem(STORAGE_KEY_VERSION, customVersion.trim())
-      Alert.alert('已保存', `自定义版本号: ${customVersion.trim()}\n重启 App 后生效`)
+      Alert.alert('已保存', `自定义版本号：${customVersion.trim()}\n重启应用后生效`)
     } else {
       await AsyncStorage.removeItem(STORAGE_KEY_VERSION)
-      Alert.alert('已清除', '自定义版本号已清除，重启 App 后恢复默认')
+      Alert.alert('已清除', '自定义版本号已清除，重启应用后恢复默认值')
     }
   }, [customVersion])
 
@@ -286,7 +296,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       saveLocalAnnouncementId(id)
       announcementActions.setLocalAnnouncementId(id)
       setCurrentLocalId(id)
-      Alert.alert('已保存', `本地公告 ID: ${id}\n现在可以重新检查公告`)
+      Alert.alert('已保存', `本地公告 ID：${id}\n可重新执行公告检查进行验证`)
     } else {
       await AsyncStorage.removeItem(STORAGE_KEY_ANNOUNCEMENT_ID)
       saveLocalAnnouncementId(null)
@@ -315,16 +325,16 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
     const trimmed = fakeApi.trim()
     if (trimmed === '') {
       await setFakeAndroidApi(null)
-      Alert.alert('已清除', '安卓版本伪装已清除，重启后恢复真实版本')
+      Alert.alert('已清除', 'API Level 模拟已清除，重启应用后恢复系统真实值')
       return
     }
     const n = Number(trimmed)
     if (!Number.isFinite(n) || n < 1) {
-      Alert.alert('输入无效', '请输入正整数 API level，例如 28 = Android 9')
+      Alert.alert('输入无效', '请输入有效的正整数 API Level，例如 28')
       return
     }
     await setFakeAndroidApi(n)
-    Alert.alert('已保存', `伪装 Android API level: ${n}\n重启 App 后生效`)
+    Alert.alert('已保存', `API Level 模拟：${n}\n重启应用后生效`)
   }, [fakeApi])
 
   const handleCkRefresh = useCallback(async () => {
@@ -365,12 +375,12 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const handleRecheckAllQualities = useCallback(async () => {
     if (qualityRecheckState === 'running') return
     setQualityRecheckState('running')
-    setQualityRecheckMsg('正在重检…（详细日志见控制台 [本地音质]）')
+    setQualityRecheckMsg('重检进行中，详细日志见控制台')
     try {
       const updated = await recheckAllQualities()
-      setQualityRecheckMsg(`重检完成：${updated} 首有变化（结果已持久化）`)
+      setQualityRecheckMsg(`重检完成：${updated} 首发生变化，结果已持久化`)
     } catch (e: any) {
-      setQualityRecheckMsg(`重检异常：${e?.message ?? e}`)
+      setQualityRecheckMsg(`重检失败：${e?.message ?? e}`)
     } finally {
       setQualityRecheckState('idle')
     }
@@ -412,14 +422,14 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         <View style={isLandscape ? styles.grid : undefined}>
           <DebugSection
             title="运行环境"
-            description="版本、公告与 Android 兼容性验证"
+            description="版本信息、公告配置与 Android 系统兼容性模拟"
             expanded={!!expandedSections.runtime}
             onToggle={() => toggleSection('runtime')}
             theme={theme}
             landscape={isLandscape}
           >
             <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-              自定义版本号（重启后生效）
+              版本号覆盖（重启应用后生效）
             </Text>
             <View style={styles.inputRow}>
               <TextInput
@@ -433,7 +443,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 ]}
                 value={customVersion}
                 onChangeText={setCustomVersion}
-                placeholder="例如: 25.01.01"
+                placeholder="26.07.11"
                 placeholderTextColor={theme['c-font-label']}
               />
               <TouchableOpacity
@@ -448,17 +458,17 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               onPress={handleRecheckVersion}
             >
               <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
-                重新检测版本
+                重新执行版本检测
               </Text>
             </TouchableOpacity>
 
             <Text
               style={[styles.inputLabel, styles.fieldSpacing, { color: theme['c-font-label'] }]}
             >
-              当前本地公告 ID：{currentLocalId || '无'}
+              当前本地公告 ID：{currentLocalId || '未设置'}
             </Text>
             <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-              自定义本地公告 ID（用于触发公告弹窗）
+              公告 ID 覆盖（用于公告推送的定向测试）
             </Text>
             <View style={styles.inputRow}>
               <TextInput
@@ -472,7 +482,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 ]}
                 value={customAnnouncementId}
                 onChangeText={setCustomAnnouncementId}
-                placeholder="输入 ID 后点保存"
+                placeholder="输入公告 ID"
                 placeholderTextColor={theme['c-font-label']}
               />
               <TouchableOpacity
@@ -487,18 +497,18 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               onPress={handleRecheckAnnouncement}
             >
               <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
-                重新检查公告
+                重新执行公告检查
               </Text>
             </TouchableOpacity>
 
             <Text
               style={[styles.inputLabel, styles.fieldSpacing, { color: theme['c-font-label'] }]}
             >
-              真实 API level：{realApi}（
+              系统 API Level：{realApi}（
               {realApi >= 29 ? `Android ${realApi - 19}` : 'Android < 10'}）
             </Text>
             <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-              伪装 API level（留空清除，重启后生效）。29=Android 10，28=Android 9
+              API Level 模拟（留空恢复系统真实值，重启应用后生效）。示例：29 对应 Android 10
             </Text>
             <View style={styles.inputRow}>
               <TextInput
@@ -512,7 +522,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                 ]}
                 value={fakeApi}
                 onChangeText={setFakeApi}
-                placeholder="例如: 28"
+                placeholder="28"
                 placeholderTextColor={theme['c-font-label']}
                 keyboardType="numeric"
               />
@@ -527,7 +537,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
 
           <DebugSection
             title="播放器与缓存"
-            description="播放器入口、缓存探活与故障复现"
+            description="播放器调试入口与音源缓存策略控制"
             expanded={!!expandedSections.player}
             onToggle={() => toggleSection('player')}
             theme={theme}
@@ -536,10 +546,10 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
             <View style={styles.toggleItem}>
               <View style={styles.toggleInfo}>
                 <Text style={[styles.toggleLabel, { color: theme['c-font'] }]}>
-                  播放器 Debug 模式
+                  播放器调试模式
                 </Text>
                 <Text style={[styles.toggleDescription, { color: theme['c-font-label'] }]}>
-                  在播放器三点菜单中显示 Debug 模式按钮，可直接输入 URL 播放
+                  在播放器更多菜单中显示调试入口，支持指定 URL 直接播放
                 </Text>
               </View>
               <Switch
@@ -685,14 +695,14 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
 
           <DebugSection
             title="媒体诊断"
-            description="本地音质识别与重检结果"
+            description="本地音质识别结果与强制重检"
             expanded={!!expandedSections.media}
             onToggle={() => toggleSection('media')}
             theme={theme}
             landscape={isLandscape}
           >
             <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-              逐首强制重读本地歌曲音质并记录日志，结果会持久化。
+              逐首重新读取本地歌曲的音质标记，结果持久化保存，详细日志输出至控制台。
             </Text>
             <TouchableOpacity
               style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
@@ -700,7 +710,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               disabled={qualityRecheckState === 'running'}
             >
               <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
-                {qualityRecheckState === 'running' ? '重检中…' : '手动重检本地音质'}
+                {qualityRecheckState === 'running' ? '重检进行中…' : '执行本地音质重检'}
               </Text>
             </TouchableOpacity>
             {qualityRecheckMsg ? (
@@ -717,27 +727,27 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
 
           <DebugSection
             title="统计诊断"
-            description="查看听歌统计分组并强制落盘"
+            description="听歌统计数据校验与强制落盘"
             expanded={!!expandedSections.stats}
             onToggle={() => toggleSection('stats')}
             theme={theme}
             landscape={isLandscape}
           >
             <Text style={[styles.inputLabel, { color: theme['c-font-label'] }]}>
-              打印播放条数、播放模式和音源分组，确认在线/本地/Web/小爱是否正确计入。
+              输出播放条数、播放模式与音源分组摘要，用于校验在线、本地、Web 与小爱来源的统计计入情况。
             </Text>
             <TouchableOpacity
               style={[styles.recheckBtn, { backgroundColor: theme['c-button-background'] }]}
               onPress={handleDumpStats}
             >
               <Text style={[styles.recheckBtnText, { color: theme['c-primary'] }]}>
-                打印听歌统计摘要
+                输出听歌统计摘要
               </Text>
             </TouchableOpacity>
           </DebugSection>
           <DebugSection
             title="控制台日志开关"
-            description="公告、音源测试、音质、统计与歌单加载日志"
+            description="控制各业务模块的日志输出范围"
             expanded={!!expandedSections.logs}
             onToggle={() => toggleSection('logs')}
             theme={theme}
