@@ -8,12 +8,17 @@
 // 缓存只存**派生结果**（两个短字符串），绝不存解码后的 RGBA —— 一张 1000×1000 的封面解码后
 // 是 4MB，按 URL 缓存会直接把内存吃满。解码只发生在 in-flight 的 promise 内部，结束后即可回收。
 //
-// 解码：JPEG 走 jpeg-js（纯 JS），PNG 走 upng-js（纯 JS，无 Node `stream` 依赖），
-// 二者都可直接在 RN/Metro 打包，规避 pngjs 需要 Node `stream` 模块而无法打包的问题。
+// 解码主路径：Skia（原生 libjpeg/libpng）解码 + 缩放到 128²，JS 线程只接收 64KB
+// 像素，不阻塞。此前 jpeg-js 在 JS 线程全图解码大封面曾造成 2s+ 同步卡死
+// （剖析证据：quantizeAndInverse / decodeHuffman 热点）。
+// 回退路径：Skia 失败（下载/解码/读像素）时才走旧的整图下载 + JS 解码，
+// 多花时间但保证功能可用。
+// 取色仍走 @vibrant/quantizer-mmcq + 原 APK 同口径评分，结果不变。
 import './polyfillBuffer'
 import { decode as decodeJpeg } from 'jpeg-js'
 import { decode as decodePng, toRGBA8 } from 'upng-js'
 import { MMCQ } from '@vibrant/quantizer-mmcq'
+import { AlphaType, ColorType, Skia } from '@shopify/react-native-skia'
 import { defaultHeaders } from '@/components/common/Image'
 
 export type DecodedImage = { data: Uint8Array; width: number; height: number }
@@ -23,10 +28,10 @@ export interface CoverAnalysisDiagnostics {
   requestedUrl: string
   /** fetch 最终跟随重定向后的 URL；RN 未提供时与 requestedUrl 相同 */
   resolvedUrl: string
-  /** 响应体字节数，用于识别同 URL 返回内容是否发生变化 */
-  byteLength: number
-  /** 响应体的轻量 hash，不保存图片内容 */
-  contentHash: string
+  /** 响应体字节数；仅 JS 回退路径可统计 */
+  byteLength?: number
+  /** 响应体的轻量 hash；仅 JS 回退路径可统计 */
+  contentHash?: string
   /** 被评分选中的 MMCQ 色块信息 */
   dominantRgb?: readonly [number, number, number]
   dominantPopulation?: number
@@ -70,6 +75,42 @@ export function decodeImage(bytes: Uint8Array): DecodedImage {
   // 默认按 JPEG 解码（含 FF D8 FF 以及其它无法识别的兜底）。
   const out = decodeJpeg(bytes, { useTArray: true, formatAsRGBA: true })
   return { data: out.data as Uint8Array, width: out.width, height: out.height }
+}
+
+// 取色只需要 ~128px 样本；解码与缩放都在原生侧完成，JS 只拿结果像素。
+const ANALYSIS_SAMPLE_PX = 128
+
+/**
+ * Skia 原生解码封面并缩放到 ANALYSIS_SAMPLE_PX²，输出 Unpremul RGBA。
+ * jpeg-js 全图解码是 JS 线程卡死的真凶，此函数是主路径，失败返回 null
+ * 由调用方回落到 JS 全图解码（多花时间，不丢功能）。
+ */
+async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | null> {
+  try {
+    const data = await Skia.Data.fromURI(picUrl)
+    const image = Skia.Image.MakeImageFromEncoded(data)
+    if (!image) return null
+    const size = ANALYSIS_SAMPLE_PX
+    const surface = Skia.Surface.MakeOffscreen(size, size)
+    if (!surface) return null
+    surface.getCanvas().drawImageRect(
+      image,
+      Skia.XYWHRect(0, 0, image.width(), image.height()),
+      Skia.XYWHRect(0, 0, size, size),
+      Skia.Paint()
+    )
+    const snapshot = surface.makeImageSnapshot()
+    const pixels = snapshot.readPixels(0, 0, {
+      width: size,
+      height: size,
+      colorType: ColorType.RGBA_8888,
+      alphaType: AlphaType.Unpremul,
+    })
+    if (!pixels || pixels instanceof Float32Array) return null
+    return { data: new Uint8Array(pixels), width: size, height: size }
+  } catch {
+    return null
+  }
 }
 
 // 平均 YIQ 兜底：整图偏暗 -> 白字，偏亮 -> 黑字。
@@ -207,17 +248,13 @@ function hashBytes(bytes: Uint8Array): string {
  * 保持顶部控件反色的原有行为。二者不共用「被选中的色块」，只是共用一次量化结果。
  */
 function analyzeBytes(
-  bytes: Uint8Array,
-  diagnosticsBase: Pick<CoverAnalysisDiagnostics, 'requestedUrl' | 'resolvedUrl'>
+  image: DecodedImage,
+  diagnosticsBase: Pick<CoverAnalysisDiagnostics, 'requestedUrl' | 'resolvedUrl'> &
+    Pick<CoverAnalysisDiagnostics, 'byteLength' | 'contentHash'>
 ): CoverAnalysis {
-  const image = decodeImage(bytes)
   const { data, width, height } = image
   const fallbackIcon = averageYiq(data) < 150 ? '#fff' : '#000'
-  const diagnostics = {
-    ...diagnosticsBase,
-    byteLength: bytes.byteLength,
-    contentHash: hashBytes(bytes),
-  }
+  const diagnostics = { ...diagnosticsBase }
   try {
     // 下采样到最长边 ~120px，兼顾速度与稳定。
     const step = Math.max(1, Math.floor(Math.max(width, height) / 120))
@@ -347,14 +384,27 @@ export function analyzeCover(picUrl: string): Promise<CoverAnalysis | undefined>
   if (running) return running
   const task = (async () => {
     try {
+      // 主路径：Skia 原生解码 + 缩放，JS 线程只收 128² RGBA，不阻塞交互。
+      const image = await decodeCoverDownscaled(picUrl)
+      if (image) {
+        const result = analyzeBytes(image, {
+          requestedUrl: picUrl,
+          resolvedUrl: picUrl,
+        })
+        cache.set(picUrl, result)
+        return result
+      }
+      // 回退：Skia 不可用/失败时沿用整图下载 + JS 解码，慢但不丢功能。
       const res = await fetch(picUrl, { headers: defaultHeaders })
       if (!res.ok) {
         return undefined
       }
       const bytes = new Uint8Array(await res.arrayBuffer())
-      const result = analyzeBytes(bytes, {
+      const result = analyzeBytes(decodeImage(bytes), {
         requestedUrl: picUrl,
         resolvedUrl: typeof res.url === 'string' && res.url ? res.url : picUrl,
+        byteLength: bytes.byteLength,
+        contentHash: hashBytes(bytes),
       })
       cache.set(picUrl, result)
       return result

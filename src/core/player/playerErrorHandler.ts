@@ -467,6 +467,13 @@ export const executeFailureStrategy = async (
   const strategies = (settingState.setting['player.failureStrategy'] ?? []) as FailureStrategy[]
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
 
+  // 过期链防护：快速连点下一首会堆起多条取链，旧链的超时/失败不得触发策略，
+  // 否则「播放下一首/切换平台」会把用户刚切上的新歌顶掉。
+  if (!isRefresh && currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id) {
+    console.log('[播放策略] 歌曲已切换，丢弃过期失败策略')
+    return null
+  }
+
   // Bilibili 源：播放失败直接播放下一首
   if (currentMusicInfo?.source === 'bilibili') {
     console.log('[播放策略] Bilibili 源，直接播放下一首')
