@@ -1,4 +1,5 @@
 import { NativeEventEmitter, NativeModules } from 'react-native'
+import { pluginLog } from '@/utils/log'
 
 const { UserApiModule } = NativeModules
 
@@ -92,10 +93,20 @@ export type ActionsEvent = {
 export const onScriptAction = (handler: (event: ActionsEvent) => void): (() => void) => {
   const eventEmitter = new NativeEventEmitter(UserApiModule)
   const eventListener = eventEmitter.addListener('api-action', (event) => {
-    // Plugin log events have no consumer (discarded in the handler); skip the
-    // JSON.parse below so a chatty plugin cannot saturate the JS thread.
-    if (event.action === 'log') return
     const apiId = String(event.apiId || latestLoadScriptId)
+    // 插件日志：原生已限流（每秒 20 条）。data 是明文（非 JSON），不需要 parse；
+    // 一律走 console.log（禁 console.error：react-native-exception-handler 会把
+    // console.error 首参当异常回灌成假崩溃）。
+    if (event.action === 'log') {
+      const name = loadScriptInfos.get(apiId)?.name || apiId
+      const logType = (event as { type?: string }).type
+      const prefix = `[插件日志][${name}]${logType && logType !== 'log' ? `[${logType}]` : ''}`
+      // 双通道：console 给 logcat/Metro 实时看；pluginLog 落盘进 App「查看日志」
+      //（受设置里的总日志开关控制，密钥自动脱敏）。
+      console.log(prefix, event.data)
+      pluginLog(prefix, event.data)
+      return
+    }
     if (event.data) event.data = JSON.parse(event.data as string)
     const loadInfo = loadScriptInfos.get(apiId)
     if (event.action === 'init') {

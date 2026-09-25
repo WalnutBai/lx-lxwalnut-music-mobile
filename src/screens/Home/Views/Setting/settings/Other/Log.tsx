@@ -31,6 +31,7 @@ export default memo(() => {
   const isEnableSearchLog = useSettingValue('common.isEnableSearchLog')
   const isEnableSyncLog = useSettingValue('common.isEnableSyncLog')
   const isEnableXiaoaiLog = useSettingValue('common.isEnableXiaoaiLog')
+  const isEnablePluginLog = useSettingValue('common.isEnablePluginLog')
   const isEnableAudioFxLog = useSettingValue('player.isEnableAudioFxLog')
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting')
   const [maxLogLines, setMaxLogLines] = useState(DEFAULT_MAX_LOG_LINES)
@@ -116,6 +117,7 @@ export default memo(() => {
     updateSetting({ 'common.isEnableSyncLog': enable })
   }
   const handleSetEnableXiaoaiLog = (enable: boolean) => updateSetting({ 'common.isEnableXiaoaiLog': enable })
+  const handleSetEnablePluginLog = (enable: boolean) => updateSetting({ 'common.isEnablePluginLog': enable })
   const handleSetEnableAudioFxLog = (enable: boolean) => updateSetting({ 'player.isEnableAudioFxLog': enable })
 
   useEffect(() => {
@@ -139,6 +141,7 @@ export default memo(() => {
           <CheckBoxItem check={isEnableSearchLog} label={t('setting_other_log_search_log')} onChange={handleSetEnableSearchLog} disabled={!isEnableLog} />
           <CheckBoxItem check={isEnableSyncLog} label={t('setting_other_log_sync_log')} onChange={handleSetEnableSyncLog} disabled={!isEnableLog} />
           <CheckBoxItem check={isEnableXiaoaiLog} label={t('setting_other_log_xiaoai_log')} onChange={handleSetEnableXiaoaiLog} disabled={!isEnableLog} />
+          <CheckBoxItem check={isEnablePluginLog} label={t('setting_other_log_plugin_log')} onChange={handleSetEnablePluginLog} disabled={!isEnableLog} />
           {isEnableSoundSetting ? (
             <CheckBoxItem
               check={isEnableAudioFxLog}

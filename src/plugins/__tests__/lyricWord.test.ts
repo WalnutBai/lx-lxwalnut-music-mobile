@@ -35,11 +35,12 @@ assert(
 const wordLines = converted ? parseWordLyric(converted.lxlyric) : []
 assert(wordLines.length === 2, '应生成两行逐字时间数据')
 assert(
-  wordLines[0]?.map((word) => word.text).join('') ===
+  wordLines[0]?.words.map((word) => word.text).join('') ===
     "Ain't gonna follow these footsteps I'm making my own",
   '逐字数据不应包含尖括号时间标签'
 )
-assert(wordLines[0]?.at(-1)?.time === 868, '行末绝对时间标签应作为末字结束时间')
+assert(wordLines[0]?.words.at(-1)?.time === 868, '行末绝对时间标签应作为末字结束时间')
+assert(wordLines[0]?.time === 183324, '逐字行应携带行首时间（供按时间与主歌词配对）')
 
 assert(
   convertAbsoluteWordLyric('[03:03.324]普通逐行歌词\n[03:05.988]下一行') == null,

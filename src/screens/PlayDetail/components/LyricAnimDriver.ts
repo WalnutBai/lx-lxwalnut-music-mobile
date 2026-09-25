@@ -27,6 +27,9 @@ interface AnimEntry {
   lastWidth: number
 }
 
+// （Skia 真逐字行已改为 UI 线程直读 lyricClock 时钟，不再经本驱动器；
+//  本驱动器只服务旧 LineWord 假扫兜底路径。见 SkiaWordLine.tsx 顶部注释。）
+
 class LyricAnimDriverImpl {
   private entries = new Map<string, AnimEntry>()
   private rafId = 0

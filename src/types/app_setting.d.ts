@@ -219,6 +219,8 @@ declare global {
       'common.isEnableSearchLog': boolean
       'common.isEnableSyncLog': boolean
       'common.isEnableXiaoaiLog': boolean
+      /** 用户自定义插件（音源脚本）console.log 是否写入日志文件 */
+      'common.isEnablePluginLog': boolean
       /** 是否记录原生均衡器与音效日志 */
       'player.isEnableAudioFxLog': boolean
 

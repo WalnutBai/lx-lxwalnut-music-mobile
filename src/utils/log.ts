@@ -124,6 +124,8 @@ const isSearchMessage = (msg: string): boolean => /^SEARCH\b/.test(msg)
 
 const isSyncMessage = (msg: string): boolean => /^SYNC\b/.test(msg)
 
+const isPluginMessage = (msg: string): boolean => /^\[插件日志\]/.test(msg)
+
 // INFO 级仅记录诊断证据（回退、降级、风控、状态迁移），成功类日志一律静默。
 // 英文词表与规范 reason 枚举对应；保留中文词兜底，命中即说明存在漏改的旧埋点。
 const isEvidenceInfo = (msg: string): boolean =>
@@ -139,6 +141,7 @@ const isOptionalLogEnabled = (msg: string): boolean => {
   if (isPlayerMessage(msg)) return settingState.setting['common.isEnablePlayerLog'] === true
   if (isSearchMessage(msg)) return settingState.setting['common.isEnableSearchLog'] === true
   if (isSyncMessage(msg)) return settingState.setting['common.isEnableSyncLog'] === true
+  if (isPluginMessage(msg)) return settingState.setting['common.isEnablePluginLog'] === true
   return true
 }
 
@@ -186,6 +189,17 @@ export const log = {
 }
 
 export const getSourceTestLogs = async () => readFile(sourceTestLogPath)
+
+// 插件日志（用户自定义音源脚本的 console.log）：原生侧已限流（每秒 20 条）。
+// 受「总日志开关 common.isEnableLog」+「插件日志 common.isEnablePluginLog」双开关控制
+//（分类判定在 isOptionalLogEnabled 的 isPluginMessage 分支），不做证据级过滤——
+// 插件脚本是第三方写的，无法遵守内部 `MODULE event` 日志规范。
+// 密钥脱敏由 formatLogMessage -> redactString 统一处理。
+export const pluginLog = (...msgs: unknown[]) => {
+  const message = formatLogMessage(msgs)
+  if (!message || !isOptionalLogEnabled(message)) return
+  append('INFO', [message])
+}
 export const clearSourceTestLogs = async () =>
   unlink(sourceTestLogPath).then(async () => writeFile(sourceTestLogPath, ''))
 

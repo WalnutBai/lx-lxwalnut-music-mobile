@@ -166,9 +166,13 @@ export const httpGet = (url, options, callback) => {
       callback(null, resp, resp.body)
     })
     .catch((err) => {
-      console.error(
-        `[HTTP GET ${url}] ✗ 请求异常（回调式）：name=${err?.name} message=${err?.message} stack=${err?.stack}`
-      )
+      // 回调式请求的错误已通过 callback 交给调用方处理；AbortError（超时/主动中止）
+      // 属预期行为（如启动时的代理探测），不上报 crash report。
+      if (err?.name !== 'AbortError') {
+        console.error(
+          `[HTTP GET ${url}] ✗ 请求异常（回调式）：name=${err?.name} message=${err?.message} stack=${err?.stack}`
+        )
+      }
       callback(err, null, null)
     })
 

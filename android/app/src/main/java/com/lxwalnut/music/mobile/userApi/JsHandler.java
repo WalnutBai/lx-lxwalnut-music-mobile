@@ -32,11 +32,29 @@ public class JsHandler extends Handler {
     sendLogEvent(new Object[]{"error", errorMessage});
   }
 
+  // 每秒最多转发 20 条到 JS；超出的只留在 logcat（Console.java 已全量写入），
+  // 防止刷屏型插件在启动期冻结 JS 线程（历史事故：无节流转发导致 JS 线程卡死数秒）。
+  private int logForwardCount = 0;
+  private long logForwardWindowStart = 0L;
+  private static final int MAX_LOG_FORWARD_PER_SECOND = 20;
+
   private void sendLogEvent(Object[] data) {
-    // Plugin logs are discarded by the JS side (case "log": break) and have no consumer.
-    // Delivering every line wakes the JS thread and JSON.parses the payload there;
-    // heavy plugin logging during startup froze the JS thread for seconds.
-    // Plugin logs remain visible in logcat via Console.java.
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (now - logForwardWindowStart >= 1000L) {
+      logForwardWindowStart = now;
+      logForwardCount = 0;
+    }
+    logForwardCount++;
+    if (logForwardCount > MAX_LOG_FORWARD_PER_SECOND) {
+      if (logForwardCount == MAX_LOG_FORWARD_PER_SECOND + 1) {
+        Log.w("UserApi Log", "log rate limit exceeded, dropping to JS (logcat still full)");
+      }
+      return;
+    }
+    WritableMap params = createParams("log");
+    params.putString("type", (String) data[0]);
+    params.putString("data", (String) data[1]);
+    utilsEvent.sendEvent(utilsEvent.API_ACTION, params);
   }
 
   private void sendActionEvent(String action, String data) {

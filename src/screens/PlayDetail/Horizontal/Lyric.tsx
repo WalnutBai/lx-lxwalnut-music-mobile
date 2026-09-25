@@ -176,6 +176,21 @@ const LrcLine = memo(
     )
   }
 )
+// 歌词行高预估：首屏 / 未测量行的经验高度，仅用于「跳转到当前播放行」的初次定位。
+// 真实行高在每行 onLayout 后被写回 lineHeights，getItemLayout 据此重算前缀偏移，
+// 滚动落点会逐步收敛到精确值。提供 getItemLayout 后，FlatList 能直接跳到任意行，
+// 不再需要「首帧同步挂载 0~当前行 所有行」（即旧 initialNumToRender={line+10} 的性能坑）。
+const EST_LINE_HEIGHT = 80
+const recomputeLyricPrefix = (infos: { spaceHeight: number; lineHeights: number[]; prefixOffsets: number[] }) => {
+  const prefix = new Array(infos.lineHeights.length)
+  let off = infos.spaceHeight
+  for (let i = 0; i < infos.lineHeights.length; i++) {
+    prefix[i] = off
+    off += infos.lineHeights[i] ?? EST_LINE_HEIGHT
+  }
+  infos.prefixOffsets = prefix
+}
+
 const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
 export default () => {
@@ -191,9 +206,10 @@ export default () => {
   const lineRef = useRef({ line: 0, prevLine: 0 })
   const isFirstSetLrc = useRef(true)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
-  const listLayoutInfoRef = useRef<{ spaceHeight: number; lineHeights: number[] }>({
+  const listLayoutInfoRef = useRef<{ spaceHeight: number; lineHeights: number[]; prefixOffsets: number[] }>({
     spaceHeight: 0,
     lineHeights: [],
+    prefixOffsets: [],
   })
   const scrollCancelRef = useRef<(() => void) | null>(null)
   const isShowLyricProgressSetting = usePlayDetailProfileValue('playDetail.isShowLyricProgressSetting')
@@ -271,32 +287,12 @@ export default () => {
   // const imgWidth = useMemo(() => layout.width * 0.75, [layout.width])
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
-    if (flatListRef.current) {
-      if (scrollInfoRef.current && lineRef.current.line - lineRef.current.prevLine == 1) {
-        let offset = listLayoutInfoRef.current.spaceHeight
-        for (let line = 0; line < index; line++) {
-          offset += listLayoutInfoRef.current.lineHeights[line]
-        }
-        offset += (listLayoutInfoRef.current.lineHeights[line] ?? 0) / 2
-        const targetOffset = offset - scrollInfoRef.current.layoutMeasurement.height * 0.42
-        // 用原生动画滚动替代 setTimeout 轮询，减少 JS 线程开销
-        try {
-          flatListRef.current.scrollToOffset({ offset: targetOffset, animated: true })
-        } catch {}
-      } else {
-        if (scrollCancelRef.current) {
-          scrollCancelRef.current()
-          scrollCancelRef.current = null
-        }
-        try {
-          flatListRef.current.scrollToIndex({
-            index,
-            animated: true,
-            viewPosition: 0.42,
-          })
-        } catch {}
-      }
-    }
+    if (!flatListRef.current) return
+    // getItemLayout 已提供任意行的精确偏移（已测量行用真实高度、未测量行用预估高度），
+    // FlatList 可直接跳转到目标行，无需预先挂载 0~当前行所有行。
+    try {
+      flatListRef.current.scrollToIndex({ index, animated: true, viewPosition: 0.42 })
+    } catch {}
   }
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -403,13 +399,17 @@ export default () => {
   }
 
   const handleLineLayout = useCallback<LineProps['onLayout']>((lineNum, height) => {
-    listLayoutInfoRef.current.lineHeights[lineNum] = height
-    playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
+    const infos = listLayoutInfoRef.current
+    infos.lineHeights[lineNum] = height
+    recomputeLyricPrefix(infos)
+    playLineRef.current?.updateLayoutInfo(infos)
   }, [])
 
   const handleSpaceLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
-    listLayoutInfoRef.current.spaceHeight = nativeEvent.layout.height
-    playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
+    const infos = listLayoutInfoRef.current
+    infos.spaceHeight = nativeEvent.layout.height
+    recomputeLyricPrefix(infos)
+    playLineRef.current?.updateLayoutInfo(infos)
   }, [])
 
   const handlePlayLine = useCallback((time: number) => {
@@ -474,7 +474,14 @@ export default () => {
         onScrollBeginDrag={handleScrollBeginDrag}
         onScrollEndDrag={onScrollEndDrag}
         fadingEdgeLength={100}
-        initialNumToRender={Math.max(line + 10, 10)}
+        initialNumToRender={12}
+        windowSize={8}
+        getItemLayout={(_, index) => {
+          const infos = listLayoutInfoRef.current
+          const offset = infos.prefixOffsets[index] ?? infos.spaceHeight + index * EST_LINE_HEIGHT
+          const length = infos.lineHeights[index] ?? EST_LINE_HEIGHT
+          return { length, offset, index }
+        }}
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />

@@ -5,8 +5,12 @@ export type ParsedWord = { text: string; startTime: number; time: number }
 const absoluteTimeTag = /<(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?>/g
 const lineTimeTag = /^\[(\d+):(\d+)(?:\.(\d+))?\]/
 
+// ⚠️ 毫秒小数位必须与 lrc-file-parser 的主歌词行解析完全同口径：
+// 它对 [mm:ss.xxx] 的小数部分直接 parseInt、不补零（[00:53.62] → 62ms，
+// 见 lrc-file-parser.esm.js:213 `parseInt(timeArr[3] || '0')`）。
+// 这里曾用 padEnd(3,'0') 补齐（62 → 620ms），一旦按行时间配对逐字数据就会错位。
 const parseTime = (minutes: string, seconds: string, fraction = '') =>
-  (Number(minutes) * 60 + Number(seconds)) * 1000 + Number(fraction.padEnd(3, '0').slice(0, 3) || 0)
+  (Number(minutes) * 60 + Number(seconds)) * 1000 + Number(fraction || '0')
 
 const formatTime = (time: number) => {
   const minutes = Math.floor(time / 60_000)
@@ -21,7 +25,13 @@ const formatTime = (time: number) => {
   return `${minutes}:${seconds}.${milliseconds}`
 }
 
-export const parseWordLyric = (text: string): ParsedWord[][] => {
+export interface ParsedWordLine {
+  /** 该逐字行的行首时间（ms），与主歌词 lines[].time 同口径，供按时间配对用 */
+  time: number
+  words: ParsedWord[]
+}
+
+export const parseWordLyric = (text: string): ParsedWordLine[] => {
   const lineMap = new Map<number, ParsedWord[]>()
   for (const raw of text.split(/\r\n|\n/)) {
     const match = raw.match(lineTimeTag)
@@ -41,7 +51,10 @@ export const parseWordLyric = (text: string): ParsedWord[][] => {
     }
     if (words.length) lineMap.set(lineTime, words)
   }
-  return [...lineMap.entries()].sort((a, b) => a[0] - b[0]).map(([, words]) => words)
+  // ⚠️ 必须把行时间一并返回：wy 的 yrc 解析会把头部元数据行（作词/作曲）拼进主歌词、
+  // 但逐字文件没有这些行，主歌词与逐字文件的行数不同，按下标配对必然整体错位
+  // （2026-09-25 实锤：wy 歌曲每行 totalCharCount 与 text.length 全部对不上）。
+  return [...lineMap.entries()].sort((a, b) => a[0] - b[0]).map(([time, words]) => ({ time, words }))
 }
 
 interface AbsoluteToken {

@@ -1,5 +1,6 @@
 import { memo, useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { View, AppState, Animated, TouchableOpacity, ScrollView } from 'react-native'
+import { Navigation } from 'react-native-navigation'
 
 import Header, { HEADER_HEIGHT } from './components/Header'
 import Player from './Player'
@@ -278,17 +279,25 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
 
 const LyricPage = ({ activeIndex, lyricPageIndex }: { activeIndex: number; lyricPageIndex: number }) => {
   const initedRef = useRef(false)
-  const lyric = useMemo(() => <Lyric />, [])
+  // ⚠️ 不能再用 useMemo(() => <Lyric/>, []) 缓存元素：歌词页常驻挂载后 Lyric 需要
+  //    感知「页面是否可见」（active）来做滑入定位。元素身份不影响 React 复用实例
+  //    （同类型同位置即更新不重挂），这里按渲染直接传 prop 即可。
   switch (activeIndex) {
     case lyricPageIndex:
-      if (!initedRef.current) initedRef.current = true
-      return lyric
+      if (!initedRef.current) {
+        initedRef.current = true
+        // [歌词页] Pager 内首次真正挂载 Lyric（此前该页一直渲染 null）
+        console.log('[歌词页] Pager 内首次挂载', JSON.stringify({ lyricPageIndex }))
+      }
+      return <Lyric active={true} />
     default:
-      return initedRef.current ? lyric : null
+      return initedRef.current ? <Lyric active={false} /> : null
   }
 }
 
 const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
+  // 转场时间线基准：componentDidAppear / 翻页 / 列表挂载等事件都以它对齐耗时
+  const mountTimeRef = useRef(Date.now())
   const playMusicInfo = usePlayMusicInfo()
   const rawMusicInfo = playMusicInfo.musicInfo
   const musicInfo =
@@ -344,6 +353,17 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   // 浮层歌词自然高度 → 回填给页面内占位，保证封面/歌名布局与原来完全一致（防跳动）
   const [placeholderHeight, setPlaceholderHeight] = useState(0)
 
+  // 浮层尺寸诊断：overlayLayout = { top, left, width }（无 height，高度由内容撑开）。
+  // 若 width=0 / top=0 且未触发 componentDidAppear 重测 → MiniLyric 在绝对定位父容器里被解析成 0 宽
+  // → 当前行/翻译行整条被 overflow:hidden 裁没（翻译行「不渲染」的高频根因）。
+  useEffect(() => {
+    console.log('[浮层] overlayLayout', JSON.stringify({
+      overlay: overlayLayout,
+      placeholderHeight,
+      measured: overlayMeasuredRef.current,
+    }))
+  }, [overlayLayout, placeholderHeight])
+
   const updateOverlayOpacity = useCallback((value: number) => {
     if (!overlayMeasuredRef.current) return
     overlayOpacity.setValue(Math.min(1, Math.max(0, value)))
@@ -373,19 +393,40 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   // （原先这里无条件 setPage(playerPageIndex) 并把 showLyricRef 清掉，导致换歌必回主界面。）
   // 跨平台换歌时「有没有信息页」会变、PagerView 因 key 变化重建，所以 initialPage 也要
   // 跟着走，见下面的 restorePage。
+  //
+  // ⚠️ 布局页数变化时页码不能按数值 clamp：三页布局（wy/tx/kg）页码 = [信息0, 播放1, 歌词2]，
+  // 两页布局（kw 等）= [播放0, 歌词1]。在三页布局停在播放页(1)，切到两页布局后 1 变成歌词页，
+  // Math.min(1, 1)=1 会把用户从播放详情页甩进歌词页（2026-09-25 实测 bug）。
+  // 因此布局变化时按语义重映射：非歌词页一律落回新布局的播放页。
+  // prevHadInfoRef 记录上一次「有没有信息页」：渲染期（restorePage 计算时）持有旧值
+  // （effect 在渲染后才更新），正好就是 PagerView 重建前的布局状态。
+  const prevHadInfoRef = useRef(showInfoPage)
+
   useEffect(() => {
-    const maxPage = showInfoPage ? 2 : 1
-    const target = showLyricRef.current ? lyricPageIndex : Math.min(pageIndexRef.current, maxPage)
+    let target: number
+    if (showLyricRef.current) {
+      target = lyricPageIndex
+    } else if (prevHadInfoRef.current !== showInfoPage) {
+      // 布局变了（信息页消失/出现）：info 页随旧布局一起消失，其余非歌词页都落回播放页
+      target = playerPageIndex
+    } else {
+      target = Math.min(pageIndexRef.current, showInfoPage ? 2 : 1)
+    }
+    prevHadInfoRef.current = showInfoPage
     pageIndexRef.current = target
     setPageIndex(target)
     requestAnimationFrame(() => pagerViewRef.current?.setPage(target))
-  }, [musicInfo?.id, lyricPageIndex, showInfoPage])
+  }, [musicInfo?.id, lyricPageIndex, playerPageIndex, showInfoPage])
   const maxCoverHeight = useMemo(() => {
     const availableHeight = winHeight - HEADER_HEIGHT
     return Math.round(availableHeight * 0.38)
   }, [winHeight])
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
+    console.log('[PagerView] onPageSelected', JSON.stringify({
+      position: nativeEvent.position,
+      msSinceMount: Date.now() - mountTimeRef.current,
+    }))
     pageIndexRef.current = nativeEvent.position
     setPageIndex(nativeEvent.position)
     showLyricRef.current = nativeEvent.position === lyricPageIndex
@@ -401,9 +442,13 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     setLyricMaskFadeProgress(
       lyricMaskProgressFromScroll(nativeEvent.position, nativeEvent.offset, lyricPageIndex)
     )
-    // 悬浮歌词跟手淡出：离播放页越远越透明（与背景蒙版同一套 position+offset 口径）
+    // 悬浮歌词跟手淡出（与背景蒙版同一套 position+offset 口径）。
+    // ⚠️ 不能用线性 1-距离：那会让淡出横跨整段滑动，页面都切完了迷你歌词还剩大半透明度，
+    // 配合视觉暂留表现为「切过去了还没隐藏」、与瞬间消失的底部控制条割裂（用户反馈）。
+    // 这里把曲线加速 2.5 倍：滑动距离走到 40% 浮层就完全隐藏（滑回来也是 40% 就出现，
+    // 手感对称），绝大多数行程里它都是干净的没了，而不是「还在慢慢变淡」。
     const progress = nativeEvent.position + nativeEvent.offset
-    updateOverlayOpacity(1 - Math.abs(progress - playerPageIndex))
+    updateOverlayOpacity(1 - Math.min(1, Math.abs(progress - playerPageIndex) * 2.5))
   }
   /*
     滑动状态（idle / dragging / settling）。这里干两件事：
@@ -414,6 +459,10 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
        0 / 1（松手那一帧的 offset 常有零点几的残差），不校正就会停在半路上。
   */
   const onPageScrollStateChanged = ({ nativeEvent }: PageScrollStateChangedNativeEvent) => {
+    console.log('[PagerView] 滚动状态', JSON.stringify({
+      state: nativeEvent.pageScrollState,
+      msSinceMount: Date.now() - mountTimeRef.current,
+    }))
     const scrolling = nativeEvent.pageScrollState !== 'idle'
     isScrollingRef.current = scrolling
     if (scrolling) return
@@ -428,6 +477,16 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   // 只处理**非滑动状态**下的页码变化（首帧、程序化跳页、PagerView 重建）；滑动过程中的
   // 变化一律跳过，交给 onPageScroll 的连续值 —— 否则向后翻会被提前写成终点。
   useEffect(() => {
+    // [播放页] 页码/Player 可见性变化：进歌词页时 Player 卸载（未开 isShowPlayerOnLyric）
+    // 是一次原生层卸载，与翻页动画叠加是「卡顿+分层」的头号嫌疑，打点对齐时刻
+    console.log('[播放页] pageIndex', JSON.stringify({
+      pageIndex,
+      playerPageIndex,
+      lyricPageIndex,
+      playerVisible: pageIndex === playerPageIndex || (pageIndex === lyricPageIndex && isShowPlayerOnLyric),
+      isShowPlayerOnLyric,
+      msSinceMount: Date.now() - mountTimeRef.current,
+    }))
     if (isScrollingRef.current) return
     setLyricMaskFadeProgress(pageIndex === lyricPageIndex ? 1 : 0)
     // 非滑动状态下的页码变化（首帧、程序化跳页、PagerView 重建）→ 浮层直接走终点值
@@ -483,15 +542,38 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
       screenUnkeepAwake()
     }
   }, [isKeepAwake, handleSwitchToLyricPage, handleShowPlaylist])
+  // 自动启动播放详情页（waitForRender）时，本页首帧在隐藏态渲染，measureInWindow 拿到错误
+  // 坐标（甚至 0），导致悬浮迷你歌词浮层 overlayLayout 错乱 → 浮层宽≈0 → MiniLyric 整条
+  // boxWidth≈0 → 歌词被 overflow:hidden 裁没、翻译行不可见、跑马灯也无可视区可动。
+  // 页面真正 appear 后再测一次，把浮层锚定回正确位置（measureLyricOverlay 仅更新坐标，
+  // overlayMeasuredRef 已为 true，不会重复改 opacity）。
+  useEffect(() => {
+    const sub = Navigation.events().registerComponentDidAppearListener(
+      ({ componentId: appearedId }) => {
+        if (appearedId !== componentId) return
+        // [播放页] RNN 转场完成时刻：与 mountTime 差值 = 详情页从开始渲染到真正可见的耗时；
+        // 若与 [PagerView]/[歌词页] 事件挤在同一时刻，说明转场期间 JS 线程被压住（卡顿实锤）
+        console.log('[播放页] componentDidAppear', JSON.stringify({
+          msSinceMount: Date.now() - mountTimeRef.current,
+        }))
+        requestAnimationFrame(() => measureLyricOverlay())
+      },
+    )
+    return () => sub.remove()
+  }, [componentId, measureLyricOverlay])
   const containerPaddingH = useMemo(() => scaleSizeW(10), [])
   // 对齐样式只算一次（两处复用：页面内占位 + 悬浮浮层），也避免重复的 TS7053 索引报错翻倍
   const miniLyricAlignStyle =
     styles[`miniLyricAlign${miniLyricAlign.charAt(0).toUpperCase() + miniLyricAlign.slice(1)}`]
   // PagerView 的 key 会随「是否有信息页」变化而重建，而 initialPage 只在挂载那一刻生效：
   // 用当前停留位置（而不是恒定的 playerPageIndex），跨平台换歌才不会被重建打回主界面。
+  // ⚠️ 与上面换歌 effect 同一个坑：布局页数变化时不能按数值 clamp（三页的播放页=1，
+  // 两页布局的 1=歌词页），要按语义重映射；prevHadInfoRef 此刻仍持有旧布局状态。
   const restorePage = showLyricRef.current
     ? lyricPageIndex
-    : Math.min(pageIndexRef.current, showInfoPage ? 2 : 1)
+    : prevHadInfoRef.current !== showInfoPage
+      ? playerPageIndex
+      : Math.min(pageIndexRef.current, showInfoPage ? 2 : 1)
 
   return (
     <>

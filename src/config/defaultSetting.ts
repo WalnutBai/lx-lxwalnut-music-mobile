@@ -75,6 +75,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isEnableSearchLog': false,
   'common.isEnableSyncLog': false,
   'common.isEnableXiaoaiLog': false,
+  'common.isEnablePluginLog': false,
   'debug.enableQishui': false,
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,

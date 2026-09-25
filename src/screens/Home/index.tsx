@@ -46,6 +46,10 @@ export default ({ componentId }: Props) => {
   const lastBackPressed = useRef(0)
   const previousHorizontalModeRef = useRef(isHorizontalMode)
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  // 固定样式 + 横屏时，播放器由 Horizontal 渲染在侧栏右侧的内容列内（恢复 8-17 旧版挂载点），
+  // 这里必须跳过，否则根部会再挂一份、侧栏被固定高度侵占压矮
+  const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
+  const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   /*
@@ -148,8 +152,9 @@ export default ({ componentId }: Props) => {
             <Vertical componentId={componentId} />
           )}
           {/* ⚠️ 不再传 landscapeSidebarHidden：横屏侧栏恒常驻（歌单详情打开时也只让开顶栏），
-              播放栏必须一直为侧栏留白，否则详情打开时播放栏会滑到侧栏上方盖住它。 */}
-          <PlayerBar componentId={componentId} isHome />
+              播放栏必须一直为侧栏留白，否则详情打开时播放栏会滑到侧栏上方盖住它。
+              固定样式 + 横屏时播放器改由 Horizontal 在内容列内渲染（见 playerBarInContentColumn）。 */}
+          {!playerBarInContentColumn && <PlayerBar componentId={componentId} isHome />}
         </View>
       </PageContent>
       <ArtistSelectorManager />

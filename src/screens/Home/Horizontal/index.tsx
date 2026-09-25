@@ -4,6 +4,8 @@ import Aside from './Aside'
 import StatusBar from '@/components/common/StatusBar'
 import Header from './Header'
 import Main from './Main'
+import PlayerBar from '@/components/player/PlayerBar'
+import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
 
 const styles = createStyle({
@@ -24,6 +26,9 @@ export default ({ componentId }: { componentId: string }) => {
   useEffect(() => {
     return () => {}
   }, [])
+  // 固定样式恢复旧版（8-17）挂载点：播放器在侧栏右侧的内容列底部，
+  // 侧栏通到最底不被播放器高度侵占（悬浮样式仍由 Home 根部绝对定位渲染）。
+  const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
 
   return (
     <>
@@ -33,6 +38,7 @@ export default ({ componentId }: { componentId: string }) => {
         <View style={styles.content}>
           <Header />
           <Main />
+          {isFixedBottomPlayer ? <PlayerBar componentId={componentId} isHome insideContentColumn /> : null}
         </View>
       </View>
     </>

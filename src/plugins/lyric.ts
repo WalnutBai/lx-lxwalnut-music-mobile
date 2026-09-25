@@ -46,8 +46,17 @@ const lrcTools = {
     this.currentLines = lines
     this.currentLineData.line = 0
     this.currentLineData.text = ''
+    // ⚠️ 逐字行必须按「行时间」与主歌词配对，绝不能按数组下标（2026-09-25 实锤的 wy 逐字全错位 bug）：
+    // wy 的 yrc 解析（utils/musicSdk/wy/lyric.js parse）把 yrc 头部元数据行（作词/作曲等）
+    // 拼进了主歌词 info.lyric，但 info.lxlyric 不含这些行 → 主歌词行数 > 逐字行数，
+    // 旧的下标配对从第一行起整体错位：每行拿到的是别的行的词，
+    // LyricWord 的 totalCharCount === text.length 恒 false → 全部降级：
+    // 歌词页走 LineWord 线性扫（看着像逐字）、迷你条走静态不扫，两个界面表现不一致。
+    // 行时间两边同源（wy 解析里 lrc 行与 lx 行用同一 startMsTime 生成；parseWordLyric 的
+    // parseTime 也已对齐 lrc-file-parser 的小数位口径），按时间配对恒准。
     const parsedWordLines = this.wordText ? parseWordLyric(this.wordText) : []
-    this.wordLines = parsedWordLines.map((words, i) => (lines[i] ? words : null))
+    const wordsByTime = new Map(parsedWordLines.map((entry) => [entry.time, entry.words]))
+    this.wordLines = lines.map((line) => wordsByTime.get(line.time) ?? null)
     for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)
     for (const hook of this.wordSetHooks) hook(this.wordLines)

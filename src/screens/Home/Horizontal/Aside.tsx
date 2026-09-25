@@ -310,7 +310,8 @@ export default memo(({ onNavigate }: { onNavigate?: () => void }) => {
             <MenuItem key={menu.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
           ))}
           <View style={styles.divider} />
-          {showExitBtn ? (
+          {/* 车机模式底部已有独立的退出按钮（nav_exit），默认退出按钮必须隐藏，否则出现两个 */}
+          {showExitBtn && !isCarMode ? (
             <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
               <View style={styles.iconContent}>
                 <Icon name="exit2" size={22} color={fontColor} />

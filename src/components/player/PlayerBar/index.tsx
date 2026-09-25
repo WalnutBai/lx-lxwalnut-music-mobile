@@ -55,11 +55,17 @@ export default memo(
     componentId,
     isHome = false,
     landscapeSidebarHidden = false,
+    insideContentColumn = false,
   }: {
     componentId: string
     isHome?: boolean
     /** 横屏侧栏是否已经让开（首页的整屏覆盖子页面，如歌单详情）。为真时播放器不再为侧栏留位。 */
     landscapeSidebarHidden?: boolean
+    /**
+     * 固定样式 + 横屏时，播放器渲染在横屏布局「侧栏右侧的内容列」内（恢复 8-17 旧版挂载点）。
+     * 此时侧栏在播放器左侧独立占满全高，播放器不需要再做任何侧栏留白。
+     */
+    insideContentColumn?: boolean
   }) => {
     const { keyboardShown } = useKeyboard()
     const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -214,8 +220,9 @@ export default memo(
             isFixedBottomPlayer ? styles.fixedPlayerWrapper : styles.floatingPlayerHost,
             isFixedBottomPlayer
               ? {
-                  // 横屏下为左侧栏让位（竖屏为 0），等效旧版在侧栏右侧的布局
-                  marginLeft: landscapeSidebarInset,
+                  // 在内容列内（横屏固定样式恢复旧版挂载点）时，侧栏自己占满全高，
+                  // 播放器不需要为它让位；只有仍在根部横跨全宽时才需要 inset。
+                  marginLeft: insideContentColumn ? 0 : landscapeSidebarInset,
                   paddingBottom: FIXED_PLAYER_BOTTOM_GAP,
                 }
               : {
@@ -260,6 +267,7 @@ export default memo(
       isOldPlayerStyle,
       isCoverCircular,
       isFixedBottomPlayer,
+      insideContentColumn,
       landscapeSidebarInset,
       bottomInset,
       floatingPlayerLeftMargin,
