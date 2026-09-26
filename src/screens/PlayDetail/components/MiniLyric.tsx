@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect } from 'react'
+import { memo, useMemo } from 'react'
 import { TouchableOpacity } from 'react-native'
 import { isCurrentWordLyricForced, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
@@ -8,7 +8,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
 
-const MiniLyric = ({ onPress, style }: { onPress?: () => void; style?: any }) => {
+const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void; style?: any; labelPrefix?: string }) => {
   const theme = useTheme()
   const { line: activeLine } = useLrcPlay()
   const lyricLines = useLrcSet()
@@ -48,22 +48,6 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void; style?: any }) =>
 
   const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary']
 
-  // 输入诊断：确认 MiniLyric 收到的「当前行 / 翻译行」是否都有值、走哪条分支。
-  // 若 [mini] 翻译=空 出现，说明 line.extendedLyrics[0] 为空 → 翻译数据缺失（非渲染 bug）。
-  // 注意：isWordLine 表示「本行有逐字数据且开关开」，直接驱动当前行是否传 words（Skia 逐字）。
-  useEffect(() => {
-    if (activeLine < 0) return
-    console.log('[mini] 输入', JSON.stringify({
-      activeLine,
-      currentLine: (currentLine ?? '').slice(0, 20),
-      translationLine: (translationLine ?? '').slice(0, 20),
-      hasTranslation: !!translationLine,
-      isWordLine,
-      lineTime,
-      lineTotal,
-    }))
-  }, [activeLine, currentLine, translationLine, isWordLine, lineTime, lineTotal])
-
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={[styles.container, style]}>
       {currentLine ? (
@@ -85,7 +69,7 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void; style?: any }) =>
             size={miniLyricFontSize / 10}
             textAlign={textAlign}
             scrollWhenOverflow={true}
-            rowLabel="当前行"
+            rowLabel={`${labelPrefix}当前行`}
           />
           {translationLine && (
             <LyricWord
@@ -101,7 +85,7 @@ const MiniLyric = ({ onPress, style }: { onPress?: () => void; style?: any }) =>
               size={miniLyricFontSize / 10}
               textAlign={textAlign}
               scrollWhenOverflow={true}
-              rowLabel="翻译行"
+              rowLabel={`${labelPrefix}翻译行`}
             />
           )}
         </>

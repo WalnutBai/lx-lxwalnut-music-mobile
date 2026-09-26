@@ -1,5 +1,4 @@
 import { playNext, retrySameSourceUrl, getPlayIntent } from '@/core/player/player'
-import { diagLog } from '@/utils/jankMonitor'
 import { executeFailureStrategy } from '@/core/player/playerErrorHandler'
 import { setStatusText } from '@/core/player/playStatus'
 import { getPosition, isEmpty, setStop, setResource } from '@/plugins/player'
@@ -157,7 +156,6 @@ export default () => {
   }
 
   const handleSetPlayInfo = () => {
-    diagLog('PLAYER_CHAIN', 'musicToggled handler enter')
     retryNum = 0
     strategyRetryCount = 0
     strategyStartIndex = 0

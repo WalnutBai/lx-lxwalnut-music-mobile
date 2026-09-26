@@ -317,12 +317,16 @@ export default memo(() => {
   const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
 
-  const rootLayoutRef = useRef('')
+  // 容器尺寸变化（底栏播放器出现/消失、横竖屏切换）必须强制 FlatList 重挂载：
+  // VirtualizedList 挂载后父容器高度再变化时，visibleLength 不会随之更新，
+  // 虚拟化窗口冻结在 initialNumToRender（RN 默认 10）——表现为只渲染前 10 张歌单卡片，
+  // 其余保持 getItemLayout 占位高度但内容空白，必须手动拖动触发 onScroll 才恢复（少数设备复现）。
+  // 这里把容器尺寸并入 FlatList 的 key，尺寸一变即重挂载，虚拟化窗口重新计算。
+  const [rootLayoutKey, setRootLayoutKey] = useState('')
   const handleRootLayout = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     const { width, height } = e.nativeEvent.layout
     const key = `${Math.round(width)}x${Math.round(height)}`
-    if (rootLayoutRef.current === key) return
-    rootLayoutRef.current = key
+    setRootLayoutKey((prev) => (prev === key ? prev : key))
   }
   // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
   // 若保存会覆盖已记忆位置，导致永远回到顶部
@@ -796,11 +800,15 @@ export default memo(() => {
       ) : (
         <>
           <FlatList
-            key={`mylist_grid_${columnCount}`}
+            key={`mylist_grid_${columnCount}_${rootLayoutKey}`}
             ref={flatListRef}
             data={listItems}
             renderItem={renderItem}
             numColumns={columnCount}
+            // 兜底：极少数设备上播放后再进列表，虚拟化窗口不随滚动扩展（只渲染默认 10 项）。
+            // 初始渲染量给到超过单屏容量（CARD_HEIGHT 固定，竖屏 1 列约 6~7 张、横屏 2 列约 10 张），
+            // 即使窗口扩展失效首屏也是完整的。
+            initialNumToRender={20}
             columnWrapperStyle={columnCount > 1 ? styles.columnWrapper : undefined}
             keyExtractor={(item) => item.id}
             onScroll={handleScroll}

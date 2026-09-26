@@ -177,9 +177,7 @@ export const showSyncModeModal = () => {
 // }
 
 export const showAnnouncementModal = (): Promise<boolean> => {
-  console.log('[Announcement] showAnnouncementModal called')
   const theme = themeState.theme
-  console.log('[Announcement] Theme loaded:', !!theme)
 
   return Navigation.showOverlay({
     component: {
@@ -204,7 +202,6 @@ export const showAnnouncementModal = (): Promise<boolean> => {
     },
   })
     .then(() => {
-      console.log('[Announcement] Overlay shown successfully')
       return true
     })
     .catch((err) => {

@@ -197,21 +197,20 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
         {artistPic ? <Image url={artistPic} style={styles.infoAvatar} /> : null}
         <Text style={styles.infoLabel}>歌手：</Text>
         <View style={styles.infoInline}>
-          {artists.map((artist, index) => (
-            <TouchableOpacity
-              key={String(artist.id) + index}
-              // 与主页面 Header 的歌手点击保持一致：传整首 online、**不传指定歌手** ——
-              // handleShowArtistDetail 解析出多位歌手时会从底部弹出艺人选择窗（单歌手直接跳）。
-              // ⚠️ 别改成传第三参 preferArtist 直跳被点的这位：那是另一个交互口径（2026-09-19 用户定稿弹窗）。
-              onPress={() => void handleShowArtistDetail(componentId, online)}
-              activeOpacity={0.6}
-            >
-              <Text style={styles.infoValue}>
-                {artist.name}
-                {index < artists.length - 1 ? ' / ' : ''}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {/* 2026-09-26 用户定稿：歌手区是一个整体点击区 —— 一块区域一个点击事件，
+              区域内显示当前歌曲的全部歌手，点一下弹艺人选择窗（含单歌手，不再直跳）。 */}
+          <TouchableOpacity
+            onPress={() =>
+              void handleShowArtistDetail(componentId, online, undefined, {
+                forceSelector: true,
+              })
+            }
+            activeOpacity={0.6}
+          >
+            <Text style={styles.infoValue}>
+              {artists.map((artist) => artist.name).join(' / ')}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
       {isShowAlbumName && albumName ? (
@@ -284,11 +283,7 @@ const LyricPage = ({ activeIndex, lyricPageIndex }: { activeIndex: number; lyric
   //    （同类型同位置即更新不重挂），这里按渲染直接传 prop 即可。
   switch (activeIndex) {
     case lyricPageIndex:
-      if (!initedRef.current) {
-        initedRef.current = true
-        // [歌词页] Pager 内首次真正挂载 Lyric（此前该页一直渲染 null）
-        console.log('[歌词页] Pager 内首次挂载', JSON.stringify({ lyricPageIndex }))
-      }
+      if (!initedRef.current) initedRef.current = true
       return <Lyric active={true} />
     default:
       return initedRef.current ? <Lyric active={false} /> : null
@@ -296,8 +291,6 @@ const LyricPage = ({ activeIndex, lyricPageIndex }: { activeIndex: number; lyric
 }
 
 const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
-  // 转场时间线基准：componentDidAppear / 翻页 / 列表挂载等事件都以它对齐耗时
-  const mountTimeRef = useRef(Date.now())
   const playMusicInfo = usePlayMusicInfo()
   const rawMusicInfo = playMusicInfo.musicInfo
   const musicInfo =
@@ -353,17 +346,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   // 浮层歌词自然高度 → 回填给页面内占位，保证封面/歌名布局与原来完全一致（防跳动）
   const [placeholderHeight, setPlaceholderHeight] = useState(0)
 
-  // 浮层尺寸诊断：overlayLayout = { top, left, width }（无 height，高度由内容撑开）。
-  // 若 width=0 / top=0 且未触发 componentDidAppear 重测 → MiniLyric 在绝对定位父容器里被解析成 0 宽
-  // → 当前行/翻译行整条被 overflow:hidden 裁没（翻译行「不渲染」的高频根因）。
-  useEffect(() => {
-    console.log('[浮层] overlayLayout', JSON.stringify({
-      overlay: overlayLayout,
-      placeholderHeight,
-      measured: overlayMeasuredRef.current,
-    }))
-  }, [overlayLayout, placeholderHeight])
-
   const updateOverlayOpacity = useCallback((value: number) => {
     if (!overlayMeasuredRef.current) return
     overlayOpacity.setValue(Math.min(1, Math.max(0, value)))
@@ -372,9 +354,14 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   // 只更新样式值（top/left/width），绝不挂载/卸载 —— 见上方崩溃红线
   const measureLyricOverlay = useCallback(() => {
     containerRef.current?.measureInWindow((cx, cy, cw) => {
-      if (cw === 0) return
+      // 容器窗口 y=0 = 视图隐藏态/脱离窗口（容器永在 Header 之下，正常布局 cy 必 >0），
+      // 此时 measureInWindow 返回的位置是假的（09-24 waitForRender 隐藏首帧同类病），
+      // 宽>0 也照写会把浮层钉到 top≈0（后台返回+歌词页滑回播放页顶到屏幕最上方 bug）。
+      if (cw === 0 || cy === 0) return
       lyricAnchorRef.current?.measureInWindow((ax, ay, aw) => {
-        if (aw === 0) return
+        // 锚点在容器内部，正常布局 ay ≥ cy；ay < cy = 锚点假位置（离屏页被重新布局
+        // 时 measureInWindow 的脏值），直接丢弃本次测量、保留上一次的好坐标。
+        if (aw === 0 || ay < cy) return
         setOverlayLayout({ top: ay - cy, left: ax - cx, width: aw })
         if (!overlayMeasuredRef.current) {
           overlayMeasuredRef.current = true
@@ -423,10 +410,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   }, [winHeight])
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
-    console.log('[PagerView] onPageSelected', JSON.stringify({
-      position: nativeEvent.position,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     pageIndexRef.current = nativeEvent.position
     setPageIndex(nativeEvent.position)
     showLyricRef.current = nativeEvent.position === lyricPageIndex
@@ -459,10 +442,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
        0 / 1（松手那一帧的 offset 常有零点几的残差），不校正就会停在半路上。
   */
   const onPageScrollStateChanged = ({ nativeEvent }: PageScrollStateChangedNativeEvent) => {
-    console.log('[PagerView] 滚动状态', JSON.stringify({
-      state: nativeEvent.pageScrollState,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     const scrolling = nativeEvent.pageScrollState !== 'idle'
     isScrollingRef.current = scrolling
     if (scrolling) return
@@ -472,21 +451,17 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     // 浮层就会卡在半透明甚至不透明状态（表现为「滑到歌词页迷你歌词仍在」）。停稳时按
     // 当前页精确写终点值，与蒙版进度同一时机、同一口径。
     updateOverlayOpacity(pageIndexRef.current === playerPageIndex ? 1 : 0)
+    // 落回播放页停稳后再重测一次浮层坐标（自愈）：离屏页在后台返回/起滑时可能被重新
+    // 布局，锚点 onLayout 触发的重测可能拿到脏坐标；此刻页面已可见且布局停稳，
+    // 测量值必真，可覆盖任何来源的垃圾 top/left。仅更新坐标，不动 opacity（见其注释）。
+    if (pageIndexRef.current === playerPageIndex) {
+      requestAnimationFrame(() => measureLyricOverlay())
+    }
   }
   // 页码 = lyricPageIndex 时是歌词页（信息页有无会让它变成 1 或 2，所以要进依赖）。
   // 只处理**非滑动状态**下的页码变化（首帧、程序化跳页、PagerView 重建）；滑动过程中的
   // 变化一律跳过，交给 onPageScroll 的连续值 —— 否则向后翻会被提前写成终点。
   useEffect(() => {
-    // [播放页] 页码/Player 可见性变化：进歌词页时 Player 卸载（未开 isShowPlayerOnLyric）
-    // 是一次原生层卸载，与翻页动画叠加是「卡顿+分层」的头号嫌疑，打点对齐时刻
-    console.log('[播放页] pageIndex', JSON.stringify({
-      pageIndex,
-      playerPageIndex,
-      lyricPageIndex,
-      playerVisible: pageIndex === playerPageIndex || (pageIndex === lyricPageIndex && isShowPlayerOnLyric),
-      isShowPlayerOnLyric,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     if (isScrollingRef.current) return
     setLyricMaskFadeProgress(pageIndex === lyricPageIndex ? 1 : 0)
     // 非滑动状态下的页码变化（首帧、程序化跳页、PagerView 重建）→ 浮层直接走终点值
@@ -551,11 +526,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     const sub = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
         if (appearedId !== componentId) return
-        // [播放页] RNN 转场完成时刻：与 mountTime 差值 = 详情页从开始渲染到真正可见的耗时；
-        // 若与 [PagerView]/[歌词页] 事件挤在同一时刻，说明转场期间 JS 线程被压住（卡顿实锤）
-        console.log('[播放页] componentDidAppear', JSON.stringify({
-          msSinceMount: Date.now() - mountTimeRef.current,
-        }))
         requestAnimationFrame(() => measureLyricOverlay())
       },
     )
@@ -656,6 +626,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
             <MiniLyric
               onPress={handleSwitchToLyricPage}
               style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
+              labelPrefix="浮层"
             />
           </View>
         </Animated.View>

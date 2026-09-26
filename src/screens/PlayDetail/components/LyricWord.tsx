@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { View, Animated, type LayoutChangeEvent, type TextLayoutEvent, type TextStyle } from 'react-native'
+import { View, Animated, type LayoutChangeEvent, type NativeSyntheticEvent, type TextLayoutEventData, type TextStyle } from 'react-native'
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import SkiaWordLine from './SkiaWordLine'
@@ -46,6 +46,7 @@ const LineWord = memo(({
   lineHeight,
   isActive = false,
   clipMode = false,
+  rowLabel = '',
 }: LineWordProps) => {
   const topRef = useRef<View>(null)
   const entryIdRef = useRef(`${lineTime}-${Math.random().toString(36).slice(2, 8)}`)
@@ -62,6 +63,15 @@ const LineWord = memo(({
     lyricAnimDriver.updateLayout(entryIdRef.current, w, 0)
     setTextWidth((prev) => (Math.abs(prev - w) > 0.5 ? w : prev))
   }, [])
+
+  // 换句/字重切换必须作废旧 textWidth：下方 0.5px 防抖会吞掉「同文本不同字重」的真实宽度变化。
+  // 实证（2026-09-26 [遮罩] 日志抓现行）：重复句歌词 + FlatList 回收复用同一实例时，
+  // 先渲染 400 字重版（自然宽 258.0）→ 复用渲染 900 字重版（258.3），|0.3|<0.5 被防抖丢弃
+  // → 遮罩仍按 258.0 定宽，把 900 字重文本压折行（「死」掉到第二行）→ 底层 1 行 / 遮罩 2 行双层错位。
+  // 置 0 后遮罩走 99999 单行占位（不折行），底层 onLayout 回填真实宽度。
+  useEffect(() => {
+    setTextWidth(0)
+  }, [text, fontWeight])
 
   // 注册/注销到全局 driver
   useEffect(() => {
@@ -110,11 +120,14 @@ const LineWord = memo(({
         style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden', backgroundColor: debugOverlay ? 'rgba(0,255,0,0.30)' : undefined }}
       >
         {/* 遮罩层用 width 固定文字布局宽度（外层容器宽度=动画裁剪宽度，不固定会被压成 0）。
-            同样不限制行数：万一该行放不下，两层一起折行，与普通歌词表现一致。 */}
+            同样不限制行数：万一该行放不下，两层一起折行，与普通歌词表现一致。
+            ⚠️ textWidth 未回填时必须给 99999 占位：否则 Text 被 width:0 的遮罩容器压成 0 宽，
+            逐字折行（[遮罩] 日志实证 13 行）；非激活态被 width:0 裁剪看不见，激活行动画
+            窗口内却会短暂可见（字符竖排）。99999 单行 + 容器裁剪 = 任意时刻形态正确。 */}
         <Text
           size={size}
           color={playedColor}
-          style={[sharedStyle, textWidth ? { width: textWidth } : null]}
+          style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
           textBreakStrategy="simple"
         >{text}</Text>
       </View>
@@ -126,6 +139,8 @@ interface TextLine {
   text: string
   start: number
   end: number
+  /** 隐藏测量 Text 报告的本行排版宽（含行尾空白宽度），供逐字行锚定渲染宽 */
+  width?: number
 }
 
 interface LineRange {
@@ -142,7 +157,6 @@ interface LineRange {
 const measurementCache = new Map<string, TextLine[]>()
 
 const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, textAlign, fontWeight = '400', lineHeight, numberOfLines, isActive = false, total, scrollWhenOverflow = false, rowLabel = '' }: LyricWordProps) => {
-  const tag = rowLabel ? `[${rowLabel}] ` : ''
   // 测量容器的可用宽度（从父级撑满/内容宽来，只能靠 onLayout 拿）
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
@@ -191,7 +205,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     setTextLines([]); setMeasured(false); measureTextRef.current = ''
   }, [text, size, fontWeight, boxWidth, numberOfLines])
 
-  const handleTextLayout = (e: TextLayoutEvent) => {
+  const handleTextLayout = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
     // 已为本 text 测过则跳过（含缓存命中）；stale/新 text 时 measureTextRef 已被
     // useLayoutEffect 清空为 ''，这里会继续测量，不会卡在旧 measured 上。
     if (measureTextRef.current === text) return
@@ -279,94 +293,6 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     })
   }, [textLines, wordRanges, charStartMs, lineTime])
 
-  // [逐字渲染] 行决策诊断：打印每行走 Skia 还是 LineWord 以及判定依据
-  useEffect(() => {
-    if (!measured) return
-    if (measureTextRef.current !== text) return
-    // 跳过「text 已变、textLines 仍是旧词」的过渡帧（VirtualizedList 回收复用 / 首帧）。
-    // 这类帧下 lines 里是上一句的词，打印出来会与 text 错配、误导排查；实际渲染已由
-    // useLayoutEffect 在 paint 前修正，这里只记录「渲染用的 textLines 与 text 一致」的帧。
-    const renderedText = scrollWhenOverflow
-      ? (textLines[0]?.text ?? '')
-      : textLines.map((l) => l.text).join('')
-    if (renderedText !== text) return
-    const lines = textLines.map((line, i) => {
-      const skia = skiaLines?.[i]
-      return {
-        i,
-        text: line.text,
-        start: line.start,
-        charsLen: skia ? skia.chars.length : -1,
-        textLen: line.text.length,
-        lineEnd: skia ? skia.lineEnd : -1,
-        mode: skia && skia.chars.length === line.text.length && skia.lineEnd > 0 ? 'skia' : 'line',
-      }
-    })
-    console.log(`${tag}[逐字渲染] 行决策`, JSON.stringify({
-      row: rowLabel,
-      text,
-      textLen: text.length,
-      wordsLen: words?.length ?? 0,
-      totalCharCount,
-      isWordsForThisText,
-      // 逐字词元原文：排查「有逐字数据却被判不可用」——看词元文本与行文本差在哪
-      // （下标错位配到别的行 / 括号和声 / 空格全半角差异），字元总数必须与行文本等长才可用。
-      wordTexts: words?.map((w) => w.text) ?? [],
-      boxWidth,
-      charStartMsLen: charStartMs?.length ?? 0,
-      lines,
-    }))
-  }, [text, textLines, skiaLines, measured, boxWidth, charStartMs, isWordsForThisText, words, totalCharCount])
-
-  // 宽度诊断：boxWidth / textWidth 任一项变化时打印（带 rowLabel），一眼看出某条线是不是被量成 0。
-  // 翻译行「不渲染」的常见根因就是它的 boxWidth 在浮层里被量成 0（overlayLayout 未定位 →
-  // 绝对定位父容器无宽度 → width:'100%' 解析为 0 → 整段被 overflow:hidden 裁没）。
-  useEffect(() => {
-    if (!rowLabel) return
-    console.log(`${tag}[宽度诊断]`, JSON.stringify({
-      boxWidth,
-      textWidth,
-      textLen: text.length,
-      overflow: boxWidth > 0 && textWidth > boxWidth,
-      distance: boxWidth > 0 ? textWidth - boxWidth : 0,
-    }))
-  }, [rowLabel, boxWidth, textWidth, text.length])
-
-  // [歌词行] 激活快照：主歌词区某行成为当前行的瞬间打状态（测量态/断行数/有无逐字）。
-  // 「普通歌词突然不渲染」时对照：该行若长期停在 measured=false / textLines=[] 就是本组件嫌疑。
-  useEffect(() => {
-    if (!isActive) return
-    console.log(`${tag}[歌词行] 激活`, JSON.stringify({
-      text: text.slice(0, 30),
-      measured,
-      boxWidth,
-      linesCount: textLines.length,
-      hasWords: !!words?.length,
-      isWordsForThisText,
-      scrollWhenOverflow,
-    }))
-    // measured/boxWidth/textLines 在激活瞬间往往还是过渡值，测量完成后补一帧
-  }, [isActive, measured, boxWidth, textLines.length])
-
-  // [歌词行][异常] 测量卡死看门狗：boxWidth 已知却 2s 内测不完（onTextLayout 不触发 /
-  // cursor 恒不等于 text.length）→ 该行一直停留在普通形态；若连普通形态的 Text 也没了，
-  // 问题在父层（列表/布局），这条日志能把两层嫌疑切开。
-  useEffect(() => {
-    if (measured || boxWidth <= 0 || !text) return
-    const timer = setTimeout(() => {
-      if (!measured && measureTextRef.current !== text) {
-        console.log('[歌词行][异常] 测量未完成', JSON.stringify({
-          text: text.slice(0, 30),
-          textLen: text.length,
-          boxWidth,
-          size,
-          fontWeight,
-        }))
-      }
-    }, 2000)
-    return () => clearTimeout(timer)
-  }, [measured, boxWidth, text, size, fontWeight])
-
   // 单行滚动：跟随「当前播放进度」横向位移，而非独立 loop 自启动。
   // 满足三条：① 仅超出容器宽(distance=textWidth-boxWidth)才滚，位移量即超出距离；
   //          ② 仅 overflow 且当前行(isActive)才开，放得下 / 非当前行不滚；
@@ -389,37 +315,15 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     const distance = textWidth - boxWidth
     const fitFrac = Math.min(0.98, boxWidth / textWidth) // 容器能放下的文本比例 → 该比例内的进度不滚
     const lineTotal = total ?? wholeTotal ?? 4000
-    // 截断比例：整行里「非截断(屏幕内可见)」占比 = fitFrac；「截断(必须滚动才露出)」占比 = 1 - fitFrac
-    const nonTruncFrac = boxWidth > 0 && textWidth > 0 ? Math.min(1, boxWidth / textWidth) : 1
-    const truncFrac = 1 - nonTruncFrac
-    const truncChars = Math.round(text.length * truncFrac)
-    const nonTruncChars = text.length - truncChars
-    console.log(`${tag}[滚动] 启动`, JSON.stringify({
-      row: rowLabel,
-      text,
-      boxWidth,
-      textWidth,
-      distance,
-      fitFrac: +fitFrac.toFixed(3),
-      nonTruncFrac: +nonTruncFrac.toFixed(3),
-      truncFrac: +truncFrac.toFixed(3),
-      nonTruncChars,
-      truncChars,
-      lineTime,
-      lineTotal,
-      nowPlayTime: +playerState.progress.nowPlayTime.toFixed(3),
-    }))
     let raf = 0
     let syncStoreMs = -1
     let syncClockAt = 0
-    let lastLog = 0
     const tick = () => {
       const storeMs = playerState.progress.nowPlayTime * 1000
-      const isPlay = playerState.isPlay
+      const playing = playerState.isPlay
       const rate = settingState.setting['player.playbackRate'] || 1
-      if (syncStoreMs !== storeMs || !isPlay) { syncStoreMs = storeMs; syncClockAt = clock() }
-      const currentMs = isPlay ? storeMs + (clock() - syncClockAt) * rate : storeMs
-      const p = lineTotal > 0 ? Math.max(0, Math.min(1, (currentMs - lineTime) / lineTotal)) : 1
+      if (syncStoreMs !== storeMs || !playing) { syncStoreMs = storeMs; syncClockAt = clock() }
+      const currentMs = playing ? storeMs + (clock() - syncClockAt) * rate : storeMs
       // 行首 fitFrac 比例内静止；超过后随进度把被裁尾部平移出来（sp:0→1）。
       // ⚠️ 滚动段整体调快 200ms（用户要求）：静止期起点不变（仍到 fitFrac 进度才开始滚），
       //    滚动终点从「行末」提前到「行末前 200ms」——不再压着换句才滚到头。
@@ -431,29 +335,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
       const sp = fitFrac >= 1
         ? 0
         : Math.max(0, Math.min(1, (relMs - scrollStartMs) / Math.max(1, scrollEndMs - scrollStartMs)))
-      const newScrollX = -distance * sp
-      scrollX.setValue(newScrollX)
-      const now = clock()
-      if (now - lastLog > 100) {
-        lastLog = now
-        // 可视窗口在「原文内容坐标」上的起止（px）：[-scrollX, -scrollX + boxWidth]
-        const winStart = -newScrollX
-        const winEnd = -newScrollX + (boxWidth > 0 ? boxWidth : 0)
-        const ciStart = textWidth > 0 ? Math.round((winStart / textWidth) * text.length) : 0
-        const ciEnd = textWidth > 0 ? Math.round((winEnd / textWidth) * text.length) : text.length
-        console.log(`${tag}[滚动] 帧`, JSON.stringify({
-          row: rowLabel,
-          relMs: Math.round(currentMs - lineTime),
-          p: +p.toFixed(3),
-          sp: +sp.toFixed(3),
-          scrollX: Math.round(newScrollX),
-          distance,
-          windowPx: `[${Math.round(winStart)}~${Math.round(winEnd)}]/${textWidth}`,
-          visibleChars: `${Math.max(0, ciStart)}~${Math.min(text.length, ciEnd)}/${text.length}`,
-          isTruncating: sp > 0,
-          isPlay,
-        }))
-      }
+      scrollX.setValue(-distance * sp)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -461,7 +343,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
     //    若这里 setValue(0) 暂停瞬间画面会跳回行首。归零由「textWidth<=boxWidth」分支承担
     //    （换句时 useLayoutEffect 先把 textWidth 置 0 → effect 重跑 → scrollX 归零），
     //    恢复播放后首帧也会按当前进度重算，无需在此兜底。
-    return () => { cancelAnimationFrame(raf); console.log(`${tag}[滚动] 停止`, JSON.stringify({ row: rowLabel, text })) }
+    return () => { cancelAnimationFrame(raf) }
   }, [scrollWhenOverflow, isActive, textWidth, boxWidth, lineTime, total, isPlay])
 
   const lineRanges = useMemo<LineRange[]>(() => {
@@ -517,6 +399,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           lineHeight={lineHeight}
           clipMode={true}
           isActive={isActive}
+          rowLabel={rowLabel}
         />
       </View>
     )
@@ -525,16 +408,6 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
   // 跨文本判定：textLines 不属于当前 text（实例被 VirtualizedList 回收复用、text 已变）
   // → 当作未测量，按普通歌词渲染 + 后台重测，绝不画一帧别人的词。
   const isStale = measured && measureTextRef.current !== text
-
-  // [歌词行][异常] 跨文本回收：实例被复用到新文本上时打点。若「突然不渲染」发生时
-  // 恰好出现这条且之后没有恢复日志，说明回收后重测流程卡住了。
-  useEffect(() => {
-    if (!isStale) return
-    console.log(`${tag}[歌词行][异常] 跨文本回收复用`, JSON.stringify({
-      newText: text.slice(0, 30),
-      staleText: measureTextRef.current.slice(0, 30),
-    }))
-  }, [isStale, text])
 
   // 滚动模式专用单行渲染：整段固定为自然宽（textWidth），绝不在可视区内折行。
   // ⚠️ 一律用当前 `text` prop 渲染，绝不碰 textLines[i].text —— 滚动模式 textLines 由
@@ -556,6 +429,8 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           isActive={isActive}
+          rnWidth={textWidth > 0 ? textWidth : undefined}
+          fallbackWidth={99999}
         />
       )
     }
@@ -580,6 +455,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           lineHeight={lineHeight}
           clipMode={true}
           isActive={isActive}
+          rowLabel={rowLabel}
         />
       )
     }
@@ -610,6 +486,8 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           fontWeight={fontWeight}
           lineHeight={lineHeight}
           isActive={isActive}
+          // 锚定宽 = 隐藏 TextView 测量的本行排版宽（与渲染层同引擎，折行基准一致）
+          rnWidth={line.width}
         />
       )
     }
@@ -628,6 +506,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
         lineHeight={lineHeight}
         clipMode={true}
         isActive={isActive}
+        rowLabel={rowLabel}
       />
     )
   }
@@ -649,7 +528,10 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
               选中「自动启动播放详情页」时浮层首帧在隐藏态渲染，onTextLayout 更不可靠，
               故这里用 onLayout；textWidth 一旦 > boxWidth，跑马灯动画即启动。 */}
           <View style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: 9999, alignItems: 'flex-start' }} pointerEvents="none">
+            {/* key=text：换句强制重挂载，杜绝旧文本的 onLayout 宽度事件串进新句
+                （日志实证：死ぬの… 行拿到上一句 あんた… 的 208 自然宽，跑马灯距离错一帧） */}
             <Text
+              key={text}
               size={size}
               style={sharedStyle}
               textBreakStrategy="simple"
@@ -662,10 +544,10 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
           <View style={{ overflow: 'hidden', width: boxWidth > 0 ? boxWidth : '100%' }}>
             <Animated.View style={{ flexDirection: 'row', transform: [{ translateX: scrollX }] }}>
               {textLines.length > 0 ? (
-                // ⚠️ 必须给内层定宽：row 容器会以「至多可视宽」约束子元素测量，LineWord 内的
-                // Text 拿到该约束就会按可视宽折行（症状：翻译行被折成两行、却还带着滚动效果）。
+                // ⚠️ 必须给内层定宽：row 容器会以「至多可视宽」约束子元素测量，行内 Text 拿到该约束
+                // 就会按可视宽折行（症状：翻译行被折成两行、却还带着滚动效果）。
                 // 显式 width 后 Yoga 按定值测量，Text 永远单行；未测出自然宽时用 99999 超宽占位。
-                // （Skia 逐字行自带画布宽不受影响，翻译/无词行走 LineWord 全靠这层兜底。）
+                // （Skia 逐字行同样靠这层定宽 + 自身 rnWidth/fallbackWidth 锚定单行。）
                 <View style={{ width: textWidth > 0 ? textWidth : 99999 }}>
                   {renderScrollLine()}
                 </View>
@@ -723,6 +605,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
                   fontWeight={fontWeight}
                   lineHeight={lineHeight}
                   isActive={isActive}
+                  rowLabel={rowLabel}
                 />
               )}
           </View>

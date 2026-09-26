@@ -54,7 +54,6 @@ public class MainApplication extends NavigationApplication {
           packages.add(new FontPackage());
           packages.add(new BlurBackdropPackage());
           packages.add(new SodaDecryptPackage());
-          packages.add(new com.lxwalnut.music.mobile.jankprofiler.JankProfilerPackage());
           return packages;
         }
 

@@ -31,6 +31,17 @@ const getArtistImage = (artist: Artist) =>
   artist.singerPic ||
   (artist.id ? `https://music.163.com/api/img/blur/cover/${artist.id}` : '')
 
+/** 头像 URL 走的是兜底链哪一级（调试日志用） */
+const getArtistImageSource = (artist: Artist): string => {
+  if (artist.avatar) return 'avatar'
+  if (artist.picUrl) return 'picUrl'
+  if (artist.img1v1Url) return 'img1v1Url'
+  if (artist.cover) return 'cover'
+  if (artist.singerPic) return 'singerPic'
+  if (artist.id) return '163blur兜底(https://music.163.com/api/img/blur/cover/{id}，非 wy id 大概率 404)'
+  return '无任何图源→占位图标'
+}
+
 export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
   const [artists, setArtists] = useState<Artist[]>([])
@@ -40,6 +51,17 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
 
   useImperativeHandle(ref, () => ({
     show(nextArtists, onSelect) {
+      console.log(
+        `[歌手弹窗][弹窗] 收到展示请求：歌手数=${nextArtists.length} 明细=${JSON.stringify(
+          nextArtists.map((a) => ({ id: a.id, name: a.name }))
+        )}`
+      )
+      for (const a of nextArtists) {
+        const url = getArtistImage(a)
+        console.log(
+          `[歌手弹窗][头像] 弹窗取图 name="${a.name}" id=${a.id} 最终URL=${url || '(空→占位图标)'} 来源=${getArtistImageSource(a)}`
+        )
+      }
       setArtists(nextArtists)
       onSelectRef.current = onSelect
       panelRef.current?.setVisible(true)
@@ -47,6 +69,7 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
   }))
 
   const handleSelect = (artist: Artist) => {
+    console.log(`[歌手弹窗][弹窗] 用户选定歌手 name="${artist.name}" id=${artist.id}`)
     panelRef.current?.setVisible(false)
     onSelectRef.current(artist)
   }
@@ -84,7 +107,15 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
                 style={[styles.item, { borderBottomColor: theme['c-border-background'] }]}
               >
                 {imageUrl ? (
-                  <Image url={imageUrl} style={styles.avatar} />
+                  <Image
+                    url={imageUrl}
+                    style={styles.avatar}
+                    onError={(failedUrl) => {
+                      console.log(
+                        `[歌手弹窗][头像] 加载失败（弹窗内显示占位图标） name="${artist.name}" id=${artist.id} url=${failedUrl} 来源=${getArtistImageSource(artist)}`
+                      )
+                    }}
+                  />
                 ) : (
                   <View style={[styles.avatar, styles.avatarPlaceholder]}>
                     <Icon name="artist" size={24} color={theme['c-font-label']} />

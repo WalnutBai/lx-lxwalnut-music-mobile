@@ -6,6 +6,7 @@ import {
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
+  type TextLayoutEventData,
   TouchableOpacity,
   PanResponder,
 } from 'react-native'
@@ -55,12 +56,15 @@ const LrcLine = memo(
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
     const wordLines = useLrcWordSet()
     const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
-    // 当前播放行：字号 +1 并加粗（2026-09-20 由 +2 下调一号）。
-    // ⚠️ 逐字歌词模式下**同样生效** —— 旧实现用 `!hasWordData` 把逐字模式排除在外，
-    //    结果开了「逐字歌词」后当前行既不放大也不加粗，这个强调等于完全失效。
-    //    放大/加粗带来的重新测量由 LyricWord 的 measurementCache 按 `text:size:fontWeight`
-    //    缓存吸收（缓存未命中时也先渲染旧断行再后台重测），不会每帧重排。
-    const displaySize = isActive ? size + 1 : size
+    // 当前播放行：仅加粗（'900'），**不再 +1 字号**（2026-09-26 移除）。
+    // ⚠️ 之前当前行字号 +1（25.6→26.6），断行对比日志实证：同一句词在 box=360 下
+    //    非当前行(25.6/400)断在 `…がいい|わ`、当前行(26.6/900)断在 `…がい|いわ`，
+    //    断点差一个字 —— 行激活/失活瞬间按新字号重新断行，全部行位置跟着重排，
+    //    表现为「逐字行与普通行断行对不上、歌词页跳脱分离」。
+    //    且 28.69/27.6 = 1.0394 恰等于字号比，宽度差几乎 100% 来自 +1（TextView 900→
+    //    MiSans 630 的字重宽度影响 ≈0），去掉 +1 后激活态与非激活态断行一致，只加粗。
+    //    （历史上当前行是 +2，2026-09-20 下调为 +1。）
+    const displaySize = size
     const lineHeight = setSpText(displaySize) * 1.3
     // 歌词加粗（player.isLyricBold）：开启后所有行（含翻译行）统一加粗，
     // 不再区分是否当前行 —— 层次仍由字号与配色维持。
@@ -108,25 +112,6 @@ const LrcLine = memo(
       onPress(lineNum)
     }, [onPress, lineNum])
 
-    // [歌词行] 激活诊断：某行成为当前行的瞬间（以及它激活期间配色变化时）打快照。
-    // 「主歌词突然不渲染、只剩翻译行」重点看 colorMain 是否异常：
-    // 主行用 colors[0]、翻译行用 colors[1]，若背景反色（lyricColors）把主行算成
-    // 近透明/与背景同色，就会精确表现为「主行看不见、翻译行还在」。
-    useEffect(() => {
-      if (!isActive) return
-      console.log('[歌词行] 激活', JSON.stringify({
-        lineNum,
-        text: line.text.slice(0, 30),
-        branch: shouldShowWordLyric && wordLines[lineNum]?.length ? 'word' : 'normal',
-        colorMain: colors[0],
-        colorTranslation: colors[1],
-        opacity: colors[2],
-        hasBgPicColors: !!lyricColors,
-        size: displaySize,
-        fontWeight: lineFontWeight,
-      }))
-    }, [isActive, colors])
-
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
         <View
@@ -146,6 +131,7 @@ const LrcLine = memo(
               textAlign={textAlign}
               fontWeight={lineFontWeight}
               lineHeight={lineHeight}
+              rowLabel={`歌词页主行${lineNum}`}
             />
           ) : (
             // 无逐字数据 / 逐字开关关：普通静态歌词（换行瞬间一次性变色），绝不做推进式扫色 ——
@@ -181,6 +167,7 @@ const LrcLine = memo(
                 textAlign={textAlign}
                 fontWeight={lineFontWeight}
                 lineHeight={lineHeight * 0.8}
+                rowLabel={`歌词页翻译${lineNum}`}
               />
             ) : (
               // 翻译行没有逐字时间轴：普通静态歌词，同上不做推进式扫色（假渲染已否决）
@@ -267,13 +254,6 @@ export default ({ active = true }: { active?: boolean }) => {
     avgHeight: EST_LINE_HEIGHT,
   })
   const scrollCancelRef = useRef<(() => void) | null>(null)
-  // 时间线基准：进歌词页的卡顿/跳脱要和 PagerView / RNN 转场的事件对齐时刻
-  const mountTimeRef = useRef(Date.now())
-  // [歌词页] 挂载/卸载：确认「滑入歌词页」时列表是不是全新挂载（全新挂载=首屏测量+定位跳变全部发生一遍）
-  useEffect(() => {
-    console.log('[歌词页] 组件挂载', JSON.stringify({ msSinceMount: 0 }))
-    return () => console.log('[歌词页] 组件卸载')
-  }, [])
   const isShowLyricProgressSetting = settingState.setting['playDetail.isShowLyricProgressSetting']
 
   const initialDistanceRef = useRef(0)
@@ -338,12 +318,6 @@ export default ({ active = true }: { active?: boolean }) => {
   const handleScrollToActive = (index = lineRef.current.line, animated: boolean = true) => {
     if (index < 0) return
     if (!flatListRef.current) return
-    // [歌词页] 每次定位跳转都打点：animated:false 的连续跳变就是肉眼可见的「跳脱」
-    console.log('[歌词页] scrollToIndex', JSON.stringify({
-      index,
-      animated,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     // getItemLayout 已提供任意行的精确偏移（已测量行用真实高度、未测量行用预估高度），
     // FlatList 可直接跳转到目标行，无需预先挂载 0~当前行所有行。
     try {
@@ -395,11 +369,6 @@ export default ({ active = true }: { active?: boolean }) => {
   }, [])
 
   useEffect(() => {
-    console.log('[歌词页] 歌词数据更新', JSON.stringify({
-      lines: lyricLines.length,
-      firstSet: isFirstSetLrc.current,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     listLayoutInfoRef.current.lineHeights = []
     // prefixOffsets 必须随 lineHeights 一并重算：getItemLayout 优先取 prefixOffsets[index]，
     // 只清 lineHeights 的话上一首歌的旧偏移会继续被用（旧歌行高普遍不同）→ 进入定位滚过头。
@@ -430,11 +399,6 @@ export default ({ active = true }: { active?: boolean }) => {
 
   useEffect(() => {
     if (line < 0) return
-    console.log('[歌词页] 切行', JSON.stringify({
-      from: lineRef.current.line,
-      to: line,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     lineRef.current.prevLine = lineRef.current.line
     lineRef.current.line = line
     if (!flatListRef.current || isPauseScrollRef.current) return
@@ -458,11 +422,6 @@ export default ({ active = true }: { active?: boolean }) => {
   //    已开始手动滚动（isPauseScrollRef 变 true）则提前停。进入定位用 animated:false
   //    瞬时到位，避免从列表顶部一路飞过去。
   useEffect(() => {
-    console.log('[歌词页] active', JSON.stringify({
-      active,
-      line: lineRef.current.line,
-      msSinceMount: Date.now() - mountTimeRef.current,
-    }))
     if (!active) return
     let cancelled = false
     let lastOffset = -1
@@ -473,16 +432,6 @@ export default ({ active = true }: { active?: boolean }) => {
       const off = infos.prefixOffsets[idx] ?? infos.spaceHeight + idx * infos.avgHeight
       if (off === lastOffset) return
       lastOffset = off
-      // [歌词页] 每次实际发生的定位校正都打点：进页后 0~1.6s 内的一串 animated:false
-      // 跳变（offset 来回变）就是「进歌词页跳一下/内容上下窜」的直接证据
-      console.log('[歌词页] 定位校正', JSON.stringify({
-        idx,
-        offset: Math.round(off),
-        avgHeight: Math.round(infos.avgHeight),
-        measuredLines: infos.lineHeights.filter((h) => h > 0).length,
-        totalLines: infos.lineHeights.length,
-        msSinceMount: Date.now() - mountTimeRef.current,
-      }))
       handleScrollToActive(idx, false)
     }
     const timers = [100, 350, 700, 1100, 1600].map((d, i) =>
@@ -500,10 +449,6 @@ export default ({ active = true }: { active?: boolean }) => {
   }, [active])
 
   const handleScrollToIndexFailed: FlatListType['onScrollToIndexFailed'] = (info) => {
-    console.log('[歌词页][异常] scrollToIndexFailed', JSON.stringify({
-      index: info.index,
-      highestMeasuredFrameIndex: info.highestMeasuredFrameIndex,
-    }))
     void wait().then(() => {
       handleScrollToActive(info.index)
     })

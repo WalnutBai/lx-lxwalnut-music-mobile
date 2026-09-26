@@ -1,14 +1,11 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { View, type LayoutChangeEvent, type TextStyle } from 'react-native'
 import {
-  Canvas,
-  Group,
-  Paragraph as SkiaParagraph,
   Skia,
-  rect,
   type FontWeight,
   type SkTypefaceFontProvider,
 } from '@shopify/react-native-skia'
-import { useDerivedValue } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { resolveLocalFontPath } from '@/core/theme/font'
@@ -16,17 +13,21 @@ import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 
 /**
- * Skia 真逐字歌词行（路线 B）。
+ * 真逐字歌词行（TextView 画字 + Skia 量尺 混合架构 v2）。
  *
- * 与旧的 LineWord（RN Text 双层 + 宽度裁剪 + 常数线性扫描）不同：
- * - 用 Skia Paragraph 布局出每个字符的精确字形 X 坐标（getRectsForRange）；
- * - 高亮 X 在 UI 线程 worklet 里按真实逐字时间轴（charStartMs）二分定位 + 线性插值，
- *   时间源 = lyricClock 的 UI 线程时钟（playProgress 每 200ms 同步 + 线性外推），
- *   严格跟着唱的字走，且 JS 线程停顿不再造成高亮冻结（不再走 JS RAF 驱动）。
+ * 历史：v1（LineWord）= TextView 双层 + 常数线性扫（假渲染）；v2（Canvas 路线 B）= Skia
+ * 画字 —— 断行位置来自隐藏 TextView 测量，但字形由 Skia 绘制，两引擎字体解析不同
+ * （CJK 回退/字重映射/默认字体），导致逐字行与普通行断行观感永远对不上（"翻一行多一个字"）；
+ * v3（TextView 画字 v1）= 渲染回归 TextView 但用外部 rnWidth 定宽 + bottom:0 裁剪 ——
+ * 渲染容器比测量宽窄一丝时 TextView 流式重排会重新折行，行尾字坠到下一行（"普通行少一堆"）。
  *
- * 布局策略：layout(4096) 强制单行左对齐（视觉行由 LyricWord 的断行测量保证放得下），
- * 画布宽 = 最后一个非空白字形的右边界（避免行尾空白把居中行整体拉偏），
- * 容器对齐（左/中/右）沿用外层 RN View 的 alignSelf，与旧行为一致。
+ * 本版（v4）结构性堵死两类失效：
+ * 1. 渲染层 100% 回归 RN Text（与普通歌词/LineWord 同引擎同字体同断行同行高），
+ *    且每个视觉行 Text 显式锚定 width = ceil(测量行宽)+1 并 numberOfLines={1}
+ *    —— 宽度 ≥ 自然宽，折行与省略号从构造上都不可能发生；
+ * 2. Skia 只做后台量尺：Paragraph layout(4096) 取每字符 X（不渲染任何画布），
+ *    按「TextView 自然宽 / Skia 墨迹宽」线性映射到 TextView 坐标系；遮罩宽由
+ *    UI 线程 worklet 直读歌词时钟二分+插值驱动（JS 线程停顿不冻结高亮）。
  */
 
 interface SkiaWordLineProps {
@@ -42,6 +43,11 @@ interface SkiaWordLineProps {
   fontWeight?: string
   lineHeight?: number
   isActive?: boolean
+  /** TextView 口径的本行自然宽（LyricWord 断行测量的 line.width / 滚动模式的整段自然宽）。
+   *  未提供时先按自然排版渲染，测量回填后再切锚定形态。 */
+  rnWidth?: number
+  /** rnWidth 未知时的占位宽（滚动模式传 99999 超宽占位，保证单行不折）。 */
+  fallbackWidth?: number
 }
 
 // 主题自定义字体 provider 的模块级缓存（同一时刻只有一个主题字体生效，单槽够用）
@@ -61,7 +67,6 @@ const loadCustomFontProvider = (path: string): Promise<SkTypefaceFontProvider | 
       const provider = Skia.TypefaceFontProvider.Make()
       provider.registerFont(tf, 'lx_custom_font')
       cachedProvider = provider
-      console.log('[逐字渲染] 自定义字体已加载', path)
       return provider
     } catch (err: unknown) {
       console.log('[SkiaWordLine] 自定义字体加载失败，回退系统字体:', err)
@@ -88,11 +93,12 @@ const SkiaWordLine = memo(({
   fontWeight = '400',
   lineHeight,
   isActive = false,
+  rnWidth,
+  fallbackWidth,
 }: SkiaWordLineProps) => {
   const theme = useTheme()
 
   // 主题自定义字体：与全局 Text 组件一致，读活动主题顶层的 'font-family'
-  // （ActiveTheme 把 extInfo 摊平到顶层，值为 file:// URI）
   const customFontPath = useMemo(
     () => (theme['font-family'] ? resolveLocalFontPath(theme['font-family']) : ''),
     [theme],
@@ -112,32 +118,50 @@ const SkiaWordLine = memo(({
     return () => { live = false }
   }, [customFontPath])
 
-  // 几何与两份段落：测量实例只用于取逐字 X，绘制用独立实例（避免复用已 layout 的段落）
+  // 自测宽兜底（LineWord 验证过的模式）：onLayout 拿渲染 Text 的实际自然宽
+  const [selfWidth, setSelfWidth] = useState(0)
+  // ⚠️ 换文本/换字重立刻作废旧 selfWidth：实例被复用时 text 已变、selfWidth 还是上一句的宽，
+  // 会拿旧宽当锚定渲染一帧（日志实证：死ぬの… 行拿到上一句 あんた… 的 209/210）。
+  // fontWeight 同理：同文本 400→900 的亚像素宽度变化会被下方 0.5px 防抖吞掉
+  // （与 LineWord 遮罩掉字同型，09-26 排查补齐）。
+  useLayoutEffect(() => { setSelfWidth(0) }, [text, fontWeight])
+  const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width
+    if (w <= 0) return
+    setSelfWidth((prev) => {
+      // ⚠️ 回读守卫（09-26）：rnWidth 缺失时锚定宽 = ceil(prev)+1 会被写进 style width，
+      // onLayout 回读到的就是这个自设宽（回读值恰 = 旧值+1，精确穿透下方 0.5px 防抖）
+      // → 写回 → anchor 再 +1 → 再回读……正反馈死循环，实测 anchor 每帧 +1
+      //（1696→1766+ 无限膨胀、[断行对比][逐字] 日志无限刷屏）。
+      // 自锚定态（prev 已作为锚定在用）下的回读一律视为回声，只认非自锚定期的测量。
+      if (prev > 0 && prev < 9000 && Math.abs(w - (Math.ceil(prev) + 1)) < 1.5) return prev
+      return Math.abs(prev - w) > 0.5 ? w : prev
+    })
+  }, [])
+
+  // Skia 量尺：只测每字符 X 与墨迹宽，不渲染。字体形态尽量贴近 TextView
+  // （自定义主题字体 = 同一份 TTF 文件；系统字体两侧回退策略有差，靠宽度比映射抹平）。
   const geom = useMemo(() => {
     const fontSize = setSpText(size)
     const weight = parseWeight(fontWeight)
-    const build = (color: string) => {
-      // 原生 Make 按「参数个数」取值：传 (style, undefined) 会在 fromValue 处
-      // 抛 "Value is undefined, expected an Object"，必须按有无 provider 分别调用
-      const builder = provider
-        ? Skia.ParagraphBuilder.Make({}, provider)
-        : Skia.ParagraphBuilder.Make({})
-      builder.pushStyle({
-        color: Skia.Color(color),
-        fontSize,
-        ...(provider ? { fontFamilies: ['lx_custom_font'] } : null),
-        ...(weight ? { fontStyle: { weight: weight as FontWeight } } : null),
-        // ⚠️ TS 类型声明 halfLeading?: boolean，但 native 转换器（JsiSkTextStyle.h）
-        // 用 asNumber() 读它，传 true 会抛 "Value is true, expected a number"；
-        // Skia 层 setHalfLeading(bool)，非零数等价 true。类型断言是为绕过上游类型 bug。
-        ...(lineHeight
-          ? { heightMultiplier: lineHeight / fontSize, halfLeading: 1 as unknown as boolean }
-          : null),
-      })
-      builder.addText(text)
-      return builder.build()
-    }
-    const measurer = build('#000000')
+    // 原生 Make 按「参数个数」取值：传 (style, undefined) 会抛
+    // "Value is undefined, expected an Object"，必须按有无 provider 分别调用
+    const builder = provider
+      ? Skia.ParagraphBuilder.Make({}, provider)
+      : Skia.ParagraphBuilder.Make({})
+    builder.pushStyle({
+      color: Skia.Color('#000000'),
+      fontSize,
+      ...(provider ? { fontFamilies: ['lx_custom_font'] } : null),
+      ...(weight ? { fontStyle: { weight: weight as FontWeight } } : null),
+      // ⚠️ TS 类型声明 halfLeading?: boolean，但 native 转换器（JsiSkTextStyle.h）
+      // 用 asNumber() 读它，传 true 会抛 "Value is true, expected a number"。
+      ...(lineHeight
+        ? { heightMultiplier: lineHeight / fontSize, halfLeading: 1 as unknown as boolean }
+        : null),
+    })
+    builder.addText(text)
+    const measurer = builder.build()
     measurer.layout(4096)
     // 逐字 X：单字符区间的字形包围盒左边界；空格等无字形时沿用前一个值
     const charX: number[] = []
@@ -148,45 +172,42 @@ const SkiaWordLine = memo(({
       charX.push(x)
       prev = x
     }
-    // 画布宽取最后一个非空白字形的右边界（行尾空白会把居中行整体拉偏）
-    let width = 0
+    // 墨迹宽取最后一个非空白字形的右边界
+    let inkWidth = 0
     for (let i = text.length - 1; i >= 0; i--) {
       if (/^\s$/.test(text[i])) continue
       const r = measurer.getRectsForRange(i, i + 1)[0]
-      if (r) { width = r.x + r.width; break }
+      if (r) { inkWidth = r.x + r.width; break }
     }
-    if (width <= 0) width = measurer.getLongestLine()
-    console.log('[逐字渲染] 几何', JSON.stringify({
-      text,
-      size,
-      fontSize,
-      provider: provider ? 'custom' : 'system',
-      width: Math.ceil(width) + 1,
-      height: lineHeight ?? measurer.getHeight(),
-      charX,
-      charStartMs,
-    }))
-    return {
-      charX,
-      width: Math.ceil(width) + 1,
-      height: lineHeight ?? measurer.getHeight(),
-      base: build(unplayedColor),
-      played: build(playedColor),
-    }
-  }, [text, size, fontWeight, lineHeight, unplayedColor, playedColor, provider])
+    if (inkWidth <= 0) inkWidth = measurer.getLongestLine()
+    return { charX, inkWidth }
+  }, [text, size, fontWeight, lineHeight, provider])
 
-  // 高亮裁剪右边界：UI 线程 worklet 直接读歌词时钟做二分 + 插值，
-  // 不再注册到 JS RAF 驱动器（JS 线程停顿 2~4 帧时高亮曾随之冻结）
+  // 渲染锚定宽：优先外部测量（测量层与渲染层同引擎，来值即用），onLayout 自测兜底。
+  // ceil+1 保证 ≥ 自然宽：Text 既不会重新折行也不会省略号（v3 失败根因的结构性封堵）。
+  // ⚠️ selfWidth 可能是滚动模式的 99999 占位宽（fallbackWidth 撑出来的 onLayout 值），
+  // 绝不能当锚定用 —— 实测日志 anchor=100000 / ratio=538.3，高亮坐标系整个爆炸。占位宽一律视为未测量。
+  const anchorWidth = rnWidth && rnWidth > 0 ? Math.ceil(rnWidth) + 1 : selfWidth > 0 && selfWidth < 9000 ? Math.ceil(selfWidth) + 1 : 0
+
+  // Skia 墨迹坐标 → TextView 坐标系的线性映射比例
+  const fullW = anchorWidth
+  const ratio = fullW > 0 && geom.inkWidth > 0 ? fullW / geom.inkWidth : 1
+  const scaledXs = useMemo(
+    () => geom.charX.map((x) => x * ratio),
+    [geom, ratio],
+  )
+
+  // 高亮裁剪宽：UI 线程 worklet 直读歌词时钟做二分 + 插值（时间源与 Canvas 版一致）
   const positionMs = getCurrentPositionMsShared()
   const clip = useDerivedValue(() => {
     const t = positionMs.value
     const times = charStartMs
-    const xs = geom.charX
+    const xs = scaledXs
     const n = times.length
     let x = 0
-    if (n > 0 && t > times[0]) {
+    if (n > 0 && fullW > 0 && t > times[0]) {
       if (t >= lineEndTime) {
-        x = geom.width
+        x = fullW
       } else {
         // 二分找最后一个 times[i] <= t
         let lo = 0
@@ -200,45 +221,70 @@ const SkiaWordLine = memo(({
         const isLast = i === n - 1
         const t1 = isLast ? lineEndTime : times[i + 1]
         const x0 = xs[i] ?? 0
-        const x1 = isLast ? geom.width : (xs[i + 1] ?? geom.width)
+        const x1 = isLast ? fullW : (xs[i + 1] ?? fullW)
         if (t1 <= t0) {
           x = x1
         } else {
           const f = (t - t0) / (t1 - t0)
           x = x0 + f * (x1 - x0)
           if (x < 0) x = 0
-          else if (x > geom.width) x = geom.width
+          else if (x > fullW) x = fullW
         }
       }
     }
-    return rect(0, 0, x, geom.height)
+    return x
   })
 
-  // 主题自定义字体尚在异步加载：先按普通歌词形态渲染（与 LyricWord 未测量态同策略）
-  if (customFontPath && !provider) {
+  const maskStyle = useAnimatedStyle(() => ({ width: clip.value }))
+
+  const textStyle: TextStyle = {
+    textAlign,
+    fontWeight: fontWeight as TextStyle['fontWeight'],
+    lineHeight,
+  }
+
+  // 行盒对齐沿用 LineWord 的做法：外层对齐由 LyricWord 的 alignSelf 容器处理
+  const containerAlign = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
+
+  const baseText = (
+    <Text
+      size={size}
+      color={unplayedColor}
+      style={[textStyle, fullW > 0 ? { width: fullW } : (fallbackWidth ? { width: fallbackWidth } : null)]}
+      textBreakStrategy="simple"
+      numberOfLines={1}
+      onLayout={handleTextLayout}
+    >{text}</Text>
+  )
+
+  // 锚定宽未知且无占位宽：先按自然排版渲染（测量回填下一帧切锚定形态）
+  if (fullW <= 0 && !fallbackWidth) {
     return (
-      <Text
-        size={size}
-        color={unplayedColor}
-        style={{ fontWeight: fontWeight as '400', lineHeight }}
-        textBreakStrategy="simple"
-      >{text}</Text>
+      <View style={{ alignSelf: containerAlign }}>
+        {baseText}
+      </View>
     )
   }
 
-  // 行盒对齐沿用 LineWord 的做法：外层对齐由 LyricWord 的 alignSelf 容器处理不了
-  // Canvas 自身尺寸 → 直接在 Canvas 上做 alignSelf
-  const containerAlign = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
-
   return (
-    <Canvas style={{ width: geom.width, height: geom.height, alignSelf: containerAlign }}>
-      <SkiaParagraph paragraph={geom.base} x={0} y={0} width={geom.width + 4} />
-      {isActive && (
-        <Group clip={clip}>
-          <SkiaParagraph paragraph={geom.played} x={0} y={0} width={geom.width + 4} />
-        </Group>
+    <View style={{ position: 'relative', alignSelf: containerAlign }}>
+      {baseText}
+      {isActive && fullW > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: 'absolute', left: 0, top: 0, overflow: 'hidden' }, maskStyle]}
+        >
+          {/* 遮罩层 Text 与底层同 props 同锚定宽：布局完全一致，仅由外层动画宽裁剪 */}
+          <Text
+            size={size}
+            color={playedColor}
+            style={[textStyle, { width: fullW }]}
+            textBreakStrategy="simple"
+            numberOfLines={1}
+          >{text}</Text>
+        </Animated.View>
       )}
-    </Canvas>
+    </View>
   )
 })
 

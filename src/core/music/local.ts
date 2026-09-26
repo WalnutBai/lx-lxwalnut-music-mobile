@@ -392,9 +392,162 @@ export const getPicUrl = async ({
   })
 }
 
-const getMusicFileLyric = async (filePath: string) => {
-  const lyric = await readLyric(filePath).catch(() => null)
-  return lyric ? { lyric } : null
+// 「词后置时间标签」格式转换：啦[00:04.502]啦[00:04.691]... → lx 逐字格式 + 标准 lrc。
+// 来源标签按标准 lrc 口径解析（1~2 位小数按十分/百分位补齐），输出统一 3 位毫秒 ——
+// 3 位小数下 lyricWord.ts 与 lrc-file-parser 的 parseInt 直读都是正确毫秒，两端解析一致。
+const parseInlineTagTime = (minutes: string, seconds: string, fraction = ''): number => {
+  const ms = fraction ? Number(fraction.padEnd(3, '0')) : 0
+  return Number(minutes) * 60000 + Number(seconds) * 1000 + ms
+}
+
+const formatLxTime = (time: number): string => {
+  const minutes = Math.floor(time / 60000).toString().padStart(2, '0')
+  const seconds = Math.floor((time % 60000) / 1000).toString().padStart(2, '0')
+  return `${minutes}:${seconds}.${Math.floor(time % 1000).toString().padStart(3, '0')}`
+}
+
+const INLINE_TAG_LINE = /^(.+?)\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/
+
+interface InlineTagWord {
+  text: string
+  start: number
+  end: number
+}
+
+interface ParsedInlineTagLine {
+  lineTime: number
+  words: InlineTagWord[]
+}
+
+// 解析一行「词后置时间标签」歌词。实测两种形态：
+// ① 带行首标签（踏浪.lrc）：[行时间]词1[词1止]词2[词2止]... —— 每个词的标签 = 该词结束时刻，
+//    行首标签 = 首词起点，行尾词的标签恒等于下一行的行首标签（逐行验证吻合）。
+// ② 无行首标签：词1[词1起]词2[词2起]... —— 标签 = 词的起始时刻，末词时长兜底 500ms。
+// ⚠️ 行首标签必须剥离，否则会粘进首词文本，转换后每行变成双时间标签，
+// lrc-file-parser 对多时间标签行按每个时间各注册一次 → 每行显示两次（相邻重复行）。
+const parseInlineTagLine = (line: string): ParsedInlineTagLine | null => {
+  let rest = line
+  let lineTime: number | null = null
+  const leadMatch = rest.match(/^\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/)
+  if (leadMatch) {
+    lineTime = parseInlineTagTime(leadMatch[1], leadMatch[2], leadMatch[3])
+    rest = rest.slice(leadMatch[0].length)
+  }
+  const rawWords: { text: string, time: number }[] = []
+  while (rest.length) {
+    const match = rest.match(INLINE_TAG_LINE)
+    if (!match) return null
+    rawWords.push({ text: match[1], time: parseInlineTagTime(match[2], match[3], match[4]) })
+    rest = rest.slice(match[0].length)
+  }
+  if (!rawWords.length) return null
+  const words: InlineTagWord[] = rawWords.map((word, idx) => {
+    if (lineTime != null) {
+      const start = idx === 0 ? lineTime : rawWords[idx - 1].time
+      return { text: word.text, start, end: Math.max(word.time, start + 30) }
+    }
+    const start = word.time
+    const end = idx + 1 < rawWords.length ? rawWords[idx + 1].time : word.time + 500
+    return { text: word.text, start, end: Math.max(end, start + 30) }
+  })
+  return { lineTime: lineTime ?? rawWords[0].time, words }
+}
+
+const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string } | null => {
+  const rawLines = lyric.split(/\r\n|\n|\r/)
+  const parsed = rawLines.map((line) => (line.trim() ? parseInlineTagLine(line) : null))
+  if (!parsed.some(Boolean)) return null
+
+  interface LyricEntry {
+    isConverted: boolean
+    time: number | null
+    text: string
+    lrc: string
+    lx: string | null
+  }
+  const entries: LyricEntry[] = []
+  rawLines.forEach((line, i) => {
+    const parsedLine = parsed[i]
+    if (!parsedLine) {
+      if (!line.trim()) return
+      // 未命中格式的行原样保留；提取行首时间标签与文本用于查重
+      const trimmed = line.trim()
+      const tagMatch = trimmed.match(/^\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/)
+      entries.push({
+        isConverted: false,
+        time: tagMatch ? parseInlineTagTime(tagMatch[1], tagMatch[2], tagMatch[3]) : null,
+        text: trimmed.replace(/^\[[^\]]*\]/, '').trim(),
+        lrc: line,
+        lx: null,
+      })
+      return
+    }
+    const { lineTime, words } = parsedLine
+    const lineTag = `[${formatLxTime(lineTime)}]`
+    const text = words.map((word) => word.text).join('')
+    // ⚠️ lx 逐字格式的词时刻是「行内相对时刻」（行首=0，见 wy/lyric.js:103 的
+    // `parseInt(result[1]) - startMsTime` 与 LyricWord.tsx 渲染层 `+ lineTime` 换算），
+    // 必须用词绝对时刻 - 行时间，否则渲染层再加一次行时间会把词时间轴整体翻倍。
+    const wordSeg = words
+      .map(
+        (word) =>
+          `<${Math.max(word.start - lineTime, 0)},${Math.max(30, word.end - word.start)}>${word.text}`
+      )
+      .join('')
+    entries.push({ isConverted: true, time: lineTime, text, lrc: `${lineTag}${text}`, lx: `${lineTag}${wordSeg}` })
+  })
+
+  // 查重：双格式歌词文件（同一行内容既有普通 lrc 行、又有词后置标签行）转换后会出现相邻重复行。
+  // 策略：文本相同（去空白比对）且时间接近（≤2000ms）时，保留转换行、丢弃原始行——
+  // 转换行与逐字行时间严格一致，保留它逐字配对才能生效。
+  const norm = (text: string) => text.replace(/\s+/g, '')
+  const convertedEntries = entries.filter((entry) => entry.isConverted)
+  const lrcLines: string[] = []
+  const lxLines: string[] = []
+  const keptConverted: { time: number, text: string }[] = []
+  for (const entry of entries) {
+    if (entry.isConverted) {
+      // 转换行彼此重复时保留首条
+      const duplicated = keptConverted.some(
+        (kept) => Math.abs(kept.time - (entry.time ?? 0)) <= 2000 && norm(kept.text) === norm(entry.text)
+      )
+      if (duplicated) continue
+      keptConverted.push({ time: entry.time ?? 0, text: entry.text })
+      lrcLines.push(entry.lrc)
+      lxLines.push(entry.lx ?? '')
+    } else {
+      const rawTime = entry.time
+      const duplicated =
+        rawTime != null &&
+        convertedEntries.some(
+          (converted) =>
+            converted.time != null &&
+            Math.abs(converted.time - rawTime) <= 2000 &&
+            norm(converted.text) === norm(entry.text)
+        )
+      if (duplicated) continue
+      lrcLines.push(entry.lrc)
+    }
+  }
+  return { lyric: lrcLines.join('\n'), lxlyric: lxLines.join('\n') }
+}
+
+const getMusicFileLyric = async (filePath: string): Promise<{ lyric: string, lxlyric?: string } | null> => {
+  const lyric = await readLyric(filePath).catch((err) => {
+    console.log('[本地歌词] 读取失败:', filePath, err instanceof Error ? err.message : err)
+    return null
+  })
+  if (!lyric) {
+    return null
+  }
+
+  // 加强：识别「词后置时间标签」格式（词[00:04.502]词[00:04.691]...），
+  // 转换为 lx 逐字格式喂给逐字渲染，同时产出标准 lrc 供普通渲染（方括号不再原样显示）
+  const converted = convertInlineTagLyric(lyric)
+  if (converted) {
+    return converted
+  }
+  return { lyric }
 }
 export const getLyricInfo = async ({
   musicInfo,
@@ -454,10 +607,16 @@ export const getLyricInfo = async ({
     }
 
     const rawlrcInfo = await getMusicFileLyric(musicInfo.meta.filePath)
-    if (rawlrcInfo) return buildLyricInfo(rawlrcInfo)
+    if (rawlrcInfo) {
+      // 「词后置时间标签」格式已在 getMusicFileLyric 内转换为 lx 逐字格式；
+      // 其它普通 lrc / 内嵌文本仍只有一个纯文本字段，不带 lxlyric。
+      return buildLyricInfo(rawlrcInfo)
+    }
 
     const lyricInfo = await getCachedLyricInfo(musicInfo)
-    if (lyricInfo?.lyric) return buildLyricInfo(lyricInfo)
+    if (lyricInfo?.lyric) {
+      return buildLyricInfo(lyricInfo)
+    }
   }
 
   try {

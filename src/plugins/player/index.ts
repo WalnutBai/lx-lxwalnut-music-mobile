@@ -30,6 +30,9 @@ const initial = async ({
   })
   global.lx.playerStatus.isInitialized = true
   global.lx.playerStatus.isIniting = false
+  // [缓存追踪#1] 缓存功能总开关状态：maxCacheSize>0 即开启 SimpleCache（filesDir/TrackPlayer/），
+  // 对所有在线 HTTP 直链边播边缓存；为 0 则完全不缓存
+  console.log(`[缓存追踪#1] 播放器缓存配置: cacheSize=${cacheSize}MB(${cacheSize > 0 ? '缓存开启' : '缓存关闭'}) maxBuffer=60s`)
   await updateOptions()
   await setVolume(volume)
   await setPlaybackRate(playRate)

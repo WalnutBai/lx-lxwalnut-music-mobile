@@ -33,8 +33,9 @@ import { requestMsg } from '@/utils/message'
 import { getRandom } from '@/utils/common'
 import { filterList } from './utils'
 import { startPreload } from './preload'
+import { getOfflineCachedUrl, recordOfflineUrl } from './offlineUrlMap'
+import { isCached } from '@/plugins/player/utils'
 import { preloadLog } from '@/utils/preloadLog'
-import { diagTs, diagLog } from '@/utils/jankMonitor'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import BackgroundTimer from 'react-native-background-timer'
 import {
@@ -501,6 +502,29 @@ const getMusicPlayUrl = async (
   }
 
   if (!url) {
+    // 断网兜底：取 URL 全链路失败（多为离线）时，查「歌曲 → 上次实际播放的 URL」映射，
+    // 且该 URL 的音频确实在 ExoPlayer 缓存里（isCached 读原生索引，不发网络请求）→
+    // 直接把旧 URL 喂给播放器。离线时 CacheDataSource 命中缓存不请求上游，
+    // URL 里的签名过期不影响命中，已缓存过的歌即可离线续播。
+    const offlineCached = await getOfflineCachedUrl(musicInfo)
+    if (offlineCached) {
+      const offlineMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+      console.log('[缓存追踪#4][离线缓存] 命中，使用已缓存音频播放', {
+        songId: offlineMusicInfo.id,
+        source: offlineMusicInfo.source,
+        quality: offlineCached.quality,
+      })
+      setStatusText('离线播放（已缓存音频）')
+      return {
+        url: offlineCached.url,
+        index: -1,
+        musicInfo,
+        actualSource: null,
+        requestedQuality: selectedQuality,
+        actualQuality: offlineCached.quality,
+        qualityConfidence: offlineCached.quality ? 'confirmed' : undefined,
+      } as MusicPlayUrlResult
+    }
     console.log(`[getMusicPlayUrl] ❌ URL 为空，执行失败策略`)
     return executeFailureStrategy(
       musicInfo,
@@ -544,27 +568,11 @@ const getMusicPlayUrl = async (
     { source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source }
   )
   const { valid: isValid, actualQuality, qualityConfidence } = validation
-  let qualityConfirmed = false
-  let qualityLabel = ''
   if (isValid && actualQuality && QUALITY_RANK.includes(actualQuality as LX.Quality)) {
     if (playerState.playQuality !== actualQuality) {
-      qualityLabel =
-        qualityConfidence === 'suspected' ? `${actualQuality}(疑似)` : actualQuality
       playerAction.setPlayQuality(actualQuality as LX.Quality)
-      qualityConfirmed = true
     }
   }
-  const qualityLabelForLog = actualQuality
-    ? `${actualQuality}${qualityConfidence === 'suspected' ? '(疑似)' : ''}`
-    : '未识别'
-  console.log('[播放诊断] 音质解析', {
-    source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source,
-    requestedQuality,
-    actualQuality: qualityLabelForLog,
-    availableQualities: Object.keys(qualitySizes),
-    validationPassed: isValid,
-    qualityApplied: qualityConfirmed ? `${playerState.playQuality} -> ${qualityLabel}` : 'unchanged',
-  })
 
   if (!isValid) {
     /*
@@ -615,9 +623,9 @@ const getMusicPlayUrl = async (
     qualityConfidence,
   } as MusicPlayUrlResult
 }
-// 播放诊断时间戳：使用全局 diagTs（与应用启动同轴），与 JANK/BOOT/URLCHAIN 打点直接对照
-const timePrefix = () => diagTs()
-const playLog = (...messages: unknown[]) => console.log('[播放诊断]', timePrefix(), ...messages)
+// 转播诊断时间戳：与应用启动近似同轴，跨条日志可直接对照时序
+const bootT0 = Date.now()
+const timePrefix = () => `[+${Date.now() - bootT0}ms]`
 
 export const setMusicUrl = (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
@@ -628,17 +636,7 @@ export const setMusicUrl = (
   // 切歌 / 点播放时重取 / 换音质重取）。详见文件顶部的 playIntent 说明。
   setPlayIntent(true)
   const originalMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-  playLog('开始获取播放资源', {
-    songId: musicInfo.id,
-    songName: originalMusicInfo.name,
-    source: originalMusicInfo.source,
-    isRefresh: !!isRefresh,
-    relayEnabled: settingState.setting['player.relayEnabled'],
-    relayMapping: settingState.setting['player.relayBySource'][originalMusicInfo.source],
-    playerQuality: playerState.playQuality,
-  })
   if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
-    playLog('取消获取：当前歌曲状态已变化', { songId: musicInfo.id })
     return
   }
 
@@ -658,59 +656,28 @@ export const setMusicUrl = (
       const shouldRelay =
         (actualDuration >= 27 && actualDuration <= 33) ||
         (actualDuration >= 57 && actualDuration <= 63)
-      playLog('汽水实际资源判定', {
-        songId: musicInfo.id,
-        songName: originalMusicInfo.name,
-        metadataInterval: originalMusicInfo.interval,
-        actualDuration,
-        shouldRelay,
-      })
       if (!shouldRelay) {
-        playLog('汽水直接播放（实际时长不在转播区间）', {
-          songId: musicInfo.id,
-          actualDuration,
-        })
         return originalResult
       }
 
       const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh, true, actualDuration)
       if (relayResult) {
-        playLog('汽水转播成功', {
-          source: relayResult.musicInfo.source,
-          target: relayResult.actualSource,
-          requestedQuality: relayResult.requestedQuality,
-          actualQuality: relayResult.actualQuality,
-          urlScheme: relayResult.url.split(':', 1)[0],
-        })
         return {
           ...relayResult,
           actualSource: relayResult.musicInfo.source,
         }
       }
-      playLog('汽水转播失败，使用原资源', {
-        songId: musicInfo.id,
-        songName: originalMusicInfo.name,
-        actualDuration,
-      })
       return originalResult
     }
 
     const relayResult = await resolveRelayMusic(musicInfo, !!isRefresh)
     if (relayResult) {
-      playLog('转播成功，使用跨平台资源', {
-        source: relayResult.musicInfo.source,
-        resultSource: relayResult.actualSource,
-      })
       return {
         ...relayResult,
         actualSource: relayResult.musicInfo.source,
       }
     }
 
-    playLog('转播未返回结果，进入原始播放流程', {
-      source: originalMusicInfo.source,
-      playerQuality: playerState.playQuality,
-    })
     const playResult = await getMusicPlayUrl(musicInfo, isRefresh, false, allowToggleSource)
     return playResult
       ? {
@@ -725,15 +692,10 @@ export const setMusicUrl = (
   void getResolvedUrl()
     .then((result) => {
       if (!result) {
-        playLog('播放资源解析无结果', { songId: musicInfo.id })
         return
       }
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (musicInfo.id !== currentMusicInfo?.id) {
-        playLog('丢弃过期播放结果', {
-          requestedSongId: musicInfo.id,
-          currentSongId: currentMusicInfo?.id,
-        })
         setStatusText('')
         return
       }
@@ -750,34 +712,29 @@ export const setMusicUrl = (
       // 供续播 play() 精确比对：平台切换后轨道前缀与原始歌曲裸 id 不一致，
       // 不能用 startsWith(originalId) 判定，否则会被误判 mismatch 而重跑失败策略。
       global.lx.playerResolvedMusicId = result.musicInfo.id
-      playLog('最终提交TrackPlayer', {
-        originalSongId: musicInfo.id,
-        trackSongId: result.musicInfo.id,
-        originalSource: originalMusicInfo.source,
-        actualSource: result.actualSource,
-        resultSource:
-          'progress' in result.musicInfo
-            ? result.musicInfo.metadata.musicInfo.source
-            : result.musicInfo.source,
-        requestedQuality: result.requestedQuality,
-        actualQuality: result.actualQuality,
-        effectiveQuality,
-        qualityConfidence: result.qualityConfidence,
-        urlScheme: result.url.split(':', 1)[0],
-        urlLength: result.url.length,
-      })
 
       global.lx.gettingUrlId = ''
       clearLoadTimeout()
       setStatusText('')
       setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
+      // 记录「歌曲 → 本次实际播放 URL」映射，供断网时走离线缓存兜底（offlineUrlMap.ts）
+      recordOfflineUrl(musicInfo, result.url, effectiveQuality)
+      // [缓存追踪#2] 本次提交的 URL 即 ExoPlayer SimpleCache 的缓存 key（完整 URL 字符串），
+      // 播放器将对它边播边缓存（仅在线 HTTP 直链；本地文件不走缓存）
+      console.log(`[缓存追踪#2] 提交播放URL(=缓存key): songId=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`)
+      // [缓存追踪#3] 15 秒后回查该 URL 是否已在缓存索引里：false→true 即证明「边播边写缓存」，
+      // 只查原生索引不发网络请求
+      setTimeout(() => {
+        void isCached(result.url).then((ok: boolean) => {
+          console.log(`[缓存追踪#3] 播放15秒后缓存回查: songId=${musicInfo.id} isCached=${ok}`)
+        })
+      }, 15_000)
 
       preloadLog.info(`Current song URL ready, triggering preload`)
       startPreload()
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
-      playLog('播放资源解析异常', { songId: musicInfo.id, error: message })
       setStatusText(message)
       global.app_event.error()
     })
@@ -1060,9 +1017,6 @@ const handlePlayNext = async (playMusicInfo: LX.Player.PlayMusicInfo) => {
  * @returns
  */
 export const playNext = async (isAutoToggle = false): Promise<void> => {
-  // Entry probe: the gap between this log and the following steps reveals where
-  // a tap (or its queued siblings) actually starts being processed.
-  if (!isAutoToggle) diagLog('PLAYER_CHAIN', 'playNext enter', 'manual')
   if (playerState.tempPlayList.length) {
     const playMusicInfo = playerState.tempPlayList[0]
     removeTempPlayList(0)

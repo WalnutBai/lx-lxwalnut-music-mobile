@@ -5,19 +5,15 @@ import { useTheme } from '@/store/theme/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { createStyle } from '@/utils/tools'
 import { useHorizontalMode } from '@/utils/hooks'
-import { diagLog } from '@/utils/jankMonitor'
 
 const BTN_SIZE = 24
 const handlePlayPrev = () => {
-  diagLog('TOUCH', 'prev pressed')
   void playPrev()
 }
 const handlePlayNext = () => {
-  diagLog('TOUCH', 'next pressed')
   void playNext()
 }
 const handleTogglePlay = () => {
-  diagLog('TOUCH', 'toggle pressed')
   togglePlay()
 }
 

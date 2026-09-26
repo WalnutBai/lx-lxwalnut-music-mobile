@@ -35,28 +35,20 @@ const Title = () => {
       : playMusicInfo.musicInfo
     : null
 
-  const handleArtistPress = useCallback(
-    (artist: { id: string | number; mid?: string; name: string }) => {
-      if (
-        !musicInfo ||
-        (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
-      )
-        return
-      if (!artist.id || artist.id === 0) {
-        handleShowArtistDetail(
-          commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-          musicInfo,
-          artist
-        )
-        return
-      }
-      navigations.pushArtistDetailScreen(
-        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-        { id: String(artist.id), mid: artist.mid, name: artist.name, source: musicInfo.source }
-      )
-    },
-    [musicInfo]
-  )
+  const handleArtistPress = useCallback(() => {
+    if (
+      !musicInfo ||
+      (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
+    )
+      return
+    // 2026-09-26 用户定稿：歌手区整体一个点击事件，点一下弹艺人选择窗（含全部歌手）。
+    void handleShowArtistDetail(
+      commonState.componentIds[commonState.componentIds.length - 1]?.id!,
+      musicInfo,
+      undefined,
+      { forceSelector: true }
+    )
+  }, [musicInfo])
 
   const handleAlbumPress = useCallback(() => {
     if (!musicInfo) return
@@ -89,9 +81,11 @@ const Title = () => {
         <View style={styles.singerContainer}>
           <TouchableOpacity
             onPress={() =>
-              handleShowArtistDetail(
+              void handleShowArtistDetail(
                 commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-                musicInfo
+                musicInfo,
+                undefined,
+                { forceSelector: true }
               )
             }
           >
@@ -121,16 +115,13 @@ const Title = () => {
 
     return (
       <View style={styles.singerContainer}>
-        {musicInfo.artists.map((artist, index) => (
-          <TouchableOpacity key={artist.id || index} onPress={() => handleArtistPress(artist)}>
-            <Text style={styles.singerText} size={12} color={theme['c-font-label']}>
-              {artist.name}
-              {(musicInfo.artists?.length ?? 0) > 0 && index < (musicInfo.artists?.length ?? 0) - 1
-                ? ' / '
-                : ''}
-            </Text>
-          </TouchableOpacity>
-        ))}
+        {/* 2026-09-26 用户定稿：歌手区是一个整体点击区 —— 一块区域一个点击事件，
+            区域内显示当前歌曲的全部歌手，点一下弹艺人选择窗（不再逐个歌手独立响应）。 */}
+        <TouchableOpacity onPress={() => handleArtistPress()}>
+          <Text style={styles.singerText} size={12} color={theme['c-font-label']}>
+            {musicInfo.artists.map((artist) => artist.name).join(' / ')}
+          </Text>
+        </TouchableOpacity>
         {albumName ? (
           <TouchableOpacity
             style={{ flexShrink: 1 }}

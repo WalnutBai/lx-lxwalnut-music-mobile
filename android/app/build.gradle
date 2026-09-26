@@ -115,11 +115,6 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode verCode
         versionName verName
-        externalNativeBuild {
-            cmake {
-                arguments "-DNODE_MODULES_DIR=${projectDir}/../../node_modules", "-DANDROID_STL=c++_shared"
-            }
-        }
     }
 
     splits {
@@ -171,17 +166,6 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
 
             signingConfig signingConfigs.release
-        }
-    }
-
-    buildFeatures {
-        prefab true
-    }
-
-    externalNativeBuild {
-        cmake {
-            path "src/main/jni/CMakeLists.txt"
-            version "3.22.1"
         }
     }
 

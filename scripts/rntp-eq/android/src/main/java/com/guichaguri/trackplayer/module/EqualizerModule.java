@@ -61,6 +61,16 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
     private Equalizer equalizer;
     private boolean enabled = false;
 
+    // ===== 曲线记忆：实例重挂后自动重放（对齐 AudioFxModule 的 applyAllStates 模式）=====
+    // 根因：播放开始的 Playing/Paused 瞬间音频尚未真正出声，new Equalizer(播放器会话)
+    // 抛 Error:-3 → 回退保活轨道，JS 下发的曲线全部落在保活实例上（对音乐无效）；
+    // scheduleRetry 稍后把 EQ 重挂回播放器会话时，新实例只恢复了 enabled、曲线是平直的
+    // ——表现为「启动后均衡器开着却无效果，打开设置页重新下发曲线时才突然生效并爆响」。
+    // 这里记住最近一次下发的频段曲线，getOrCreate 每次新建实例后原样重放。
+    private int[] lastBandLevels = null;
+    /** 曲线数组中尚未记录过的频段填充值（0 是合法增益，不能用 0 占位） */
+    private static final int BAND_LEVEL_UNSET = Integer.MIN_VALUE;
+
     // ===== 播放器会话挂接自动重试（音频未激活时回退保活，激活后自动迁移回去）=====
     // 解决「打包后均衡器失效」根因之一：播放开始瞬间 JS 调用 setSessionId(播放器会话)
     // 时，media3 后台可能尚未给 ExoPlayer 生成非零 audio session，getOrCreate 在
@@ -124,6 +134,13 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
     @ReactMethod
     public void setSessionId(int sid) {
         Log.d(TAG, "setSessionId: " + sessionId + " -> " + sid);
+        // 已绑定同一播放器会话且实例在位：直接跳过释放重建。
+        // 原实现无条件 release——设置页每次挂载都会把正在生效的 EQ 释放再重建，
+        // 曲线瞬时跳变即「打开播放设置瞬间爆响又恢复」；重挂还会丢曲线（见 lastBandLevels）。
+        if (sid == sessionId && sid > 0 && equalizer != null && boundSession == sid) {
+            Log.d(TAG, "setSessionId: already bound to " + sid + ", skip rebind");
+            return;
+        }
         sessionId = sid;
         // 会话变更后允许重新尝试挂接播放器会话（清除"暂不可用"标记）
         playerSessionUnavailable = false;
@@ -166,6 +183,8 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
                 equalizer = new Equalizer(0, targetSession);
                 Log.d(TAG, "getOrCreate: 创建成功. numberOfBands=" + equalizer.getNumberOfBands() + " enabled=" + enabled);
                 equalizer.setEnabled(enabled);
+                // 新实例曲线是平直的：重放最近一次下发的曲线（重挂后不丢音效，见 lastBandLevels 注释）
+                replayBandLevels(equalizer);
                 short[] range = equalizer.getBandLevelRange();
                 Log.d(TAG, "getOrCreate: bandLevelRange=[" + range[0] + "," + range[1] + "]");
                 boundSession = targetSession;

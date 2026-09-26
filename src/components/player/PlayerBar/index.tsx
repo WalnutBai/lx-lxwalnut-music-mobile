@@ -19,7 +19,6 @@ import commonState from '@/store/common/state'
 import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
-import { diagLog } from '@/utils/jankMonitor'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -116,19 +115,19 @@ export default memo(
     const handleNavigate = useCallback(() => {
       if (longPressedRef.current) {
         longPressedRef.current = false
-        diagLog('DETAIL_NAV', 'tap ignored', 'reason=long-press-suppress')
         return
       }
       if (!musicInfo.id) {
-        diagLog('DETAIL_NAV', 'tap ignored', 'reason=no-song-loaded')
         return
       }
-      diagLog('DETAIL_NAV', 'tap accepted', 'pushing play detail')
       navigations.pushPlayDetailScreen(componentId)
     }, [componentId, musicInfo.id])
 
     const handleShowPlaylist = () => {
-      if (commonState.componentIds.some((item) => item.name === COMPONENT_IDS.playDetail)) return
+      // 播放详情页是栈顶时不弹播放列表（避免与详情页内的列表入口重复）；
+      // 若它只是被专辑/歌手等页面盖住，则正常弹出
+      const ids = commonState.componentIds
+      if (ids[ids.length - 1]?.name === COMPONENT_IDS.playDetail) return
       playlistRef.current?.show()
     }
 

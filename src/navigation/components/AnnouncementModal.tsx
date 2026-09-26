@@ -243,18 +243,8 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
   const [isVisible, setIsVisible] = useState(true)
   const [currentPage, setCurrentPage] = useState(0)
 
-  console.log('[AnnouncementModal] 组件挂载/渲染', {
-    componentId,
-    hasAnnouncementInfo: !!announcementInfo,
-    announcementId: announcementInfo?.announcementId,
-    title: announcementInfo?.title,
-    isVisible,
-  })
-
   useEffect(() => {
-    console.log('[AnnouncementModal] useEffect 挂载')
     return () => {
-      console.log('[AnnouncementModal] useEffect 卸载')
       dismissAnnouncement()
       announcementActions.setShowModal(false)
     }

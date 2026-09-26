@@ -11,6 +11,7 @@ import musicSdk from '@/utils/musicSdk'
 import { toOldMusicInfo } from '@/utils'
 import { httpFetch } from '@/utils/request'
 import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
+import wyArtist from '@/utils/musicSdk/wy/artist'
 import userState from '@/store/user/state'
 import { weapi } from '@/utils/musicSdk/wy/utils/crypto.js'
 import {
@@ -74,11 +75,21 @@ const resolveArtistByName = async (
     1,
     source === 'kg' ? 8 : 3
   )
-  if (!searchResult?.list?.length) return null
+  if (!searchResult?.list?.length) {
+    console.log(`[歌手弹窗][按名搜索] source=${source} 关键词="${singerName}" 未命中：搜索结果为空`)
+    return null
+  }
+  console.log(
+    `[歌手弹窗][按名搜索] source=${source} 关键词="${singerName}" 候选数=${searchResult.list.length} 候选=${JSON.stringify(
+      searchResult.list.map((s: any) => ({ id: s.id, mid: s.mid, name: s.name, picUrl: s.picUrl ?? '' }))
+    )}`
+  )
   const hit = searchResult.list.find((s: any) => sameArtistName(s.name, singerName))
   if (hit) {
+    console.log(`[歌手弹窗][按名搜索] 命中="${hit.name}" id=${hit.id} picUrl=${hit.picUrl ?? '(无)'}`)
     return { id: hit.id, mid: hit.mid, name: hit.name, picUrl: hit.picUrl }
   }
+  console.log(`[歌手弹窗][按名搜索] 未命中：候选里没有与「${singerName}」名字宽松匹配（全等/互相包含）的`)
   return null
 }
 
@@ -91,16 +102,73 @@ export const handleShowArtistDetail = async (
    * 传入后优先跳这位 —— 否则会落回「整首歌解析 → 永远命中第一位」的链路，
    * 这是「多歌手点谁都跳第一位」bug 的根源（kg 无 artists 只能按名搜，第二位常匹配失败）。
    */
-  preferArtist?: { id?: string | number; mid?: string; name: string }
+  preferArtist?: { id?: string | number; mid?: string; name: string },
+  /**
+   * forceSelector（2026-09-26 用户定稿）：播放详情页点歌手无论几位都弹艺人选择窗，
+   * 不再「单人直跳」。其余入口（列表页等）不传保持旧语义。
+   */
+  opts?: { forceSelector?: boolean }
 ) => {
   if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') {
     toast('暂不支持该音源查看歌手详情')
     return
   }
 
-  let artists = musicInfo.artists?.filter((a) => a.id && a.id !== 0)
+  // ===== 调试日志（09-26）：①当前歌曲有哪些歌手 ②弹窗展示谁、为什么 ③头像链路 =====
+  console.log(
+    `[歌手弹窗] 用户点击歌手区 source=${musicInfo.source} 歌曲="${musicInfo.name}" singer="${musicInfo.singer ?? ''}" 原生artists=${JSON.stringify(
+      musicInfo.artists ?? null
+    )} forceSelector=${!!opts?.forceSelector} preferArtist=${preferArtist ? JSON.stringify(preferArtist) : '-'}`
+  )
+
+  let artists: Array<{ id: string | number; mid?: string; name: string; picUrl?: string }> = (
+    musicInfo.artists ?? []
+  ).filter((a) => a.id && a.id !== 0)
+  console.log(
+    `[歌手弹窗] 原生 artists 过滤假 id 后可用=${artists.length} 明细=${JSON.stringify(
+      artists.map((a) => ({ id: a.id, mid: a.mid, name: a.name }))
+    )}`
+  )
+  // 弹窗歌手的来源判定（原生数据 or 搜索补全 or 兜底）
+  let artistsFrom = '原生artists'
+
+  // 09-26 bug 修复：wy 合唱曲的嘉宾歌手原生接口常返回 id=0（如「nein、sana」里 sana id=0），
+  // 直接按假 id 过滤会让弹窗少歌手（实测两位只显示一位）。
+  // 处理：被过滤的歌手按名搜索补全真 id+头像；补不到的保留「名字占位」进弹窗，
+  // 选中时提示无法打开（见 onSelect 守卫），绝不再静默丢人。
+  const droppedArtists = (musicInfo.artists ?? []).filter((a) => !a.id || a.id === 0)
+  if (droppedArtists.length) {
+    console.log(
+      `[歌手弹窗] 原生 artists 中有 ${droppedArtists.length} 位 id 无效被过滤=${JSON.stringify(
+        droppedArtists.map((a) => ({ id: a.id, name: a.name }))
+      )}，按名搜索补全`
+    )
+    for (const dropped of droppedArtists) {
+      const resolved = await resolveArtistByName(musicInfo.source, dropped.name).catch(() => null)
+      if (resolved) {
+        if (artists.some((a) => sameArtistName(a.name, resolved.name))) {
+          console.log(
+            `[歌手弹窗] 假 id 补全命中「${resolved.name}」但与已有歌手重复，跳过（不重复展示）`
+          )
+          continue
+        }
+        artists.push(resolved)
+        artistsFrom = '假id按名补全'
+        console.log(
+          `[歌手弹窗] 假 id 补全成功 name="${dropped.name}" → 真实歌手=${JSON.stringify({ id: resolved.id, mid: resolved.mid, name: resolved.name })}`
+        )
+      } else {
+        artists.push({ id: 0, name: dropped.name })
+        console.log(
+          `[歌手弹窗] 假 id 补全失败 name="${dropped.name}"：搜索无命中，保留名字占位进弹窗（选中时提示）`
+        )
+      }
+    }
+  }
 
   if (!artists?.length && musicInfo.singer) {
+    console.log(`[歌手弹窗] 原生 artists 不可用，按 singer 拆名搜索补全（singer="${musicInfo.singer}"）`)
+    artistsFrom = 'singer拆名搜索'
     try {
       const singerNames = musicInfo.singer
         .split(/[、,，&/]/)
@@ -155,7 +223,13 @@ export const handleShowArtistDetail = async (
       }
 
       if (foundArtists.length > 0) {
+        console.log(
+          `[歌手弹窗] 歌曲搜索兜底提取歌手=${JSON.stringify(foundArtists)}（来源=${musicInfo.name} 的搜索结果 SongName/Singers 匹配）`
+        )
+        artistsFrom = 'kg歌曲搜索兜底'
         artists = foundArtists
+      } else {
+        console.log(`[歌手弹窗] 歌曲搜索兜底未提取到任何歌手（搜索「${musicInfo.name}」结果里没有歌手名与 singer 拆名匹配的）`)
       }
     } catch (error: any) {
       log.error(`SEARCH artist_resolve_failed stage=artist_search reason=${error?.message ?? 'unknown'}`)
@@ -163,6 +237,7 @@ export const handleShowArtistDetail = async (
   }
 
   if (!artists?.length) {
+    console.log(`[歌手弹窗] 中止：解析不到任何可用歌手（原生 artists 与搜索补全都失败）`)
     toast('未找到该歌曲的歌手信息')
     return
   }
@@ -173,6 +248,9 @@ export const handleShowArtistDetail = async (
     for (const a of artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>) {
       if (!a.picUrl && a.mid) {
         a.picUrl = `https://y.gtimg.cn/music/photo_new/T001R500x500M000${a.mid}.jpg`
+        console.log(`[歌手弹窗][头像] tx 按 mid 拼直链 name="${a.name}" url=${a.picUrl}`)
+      } else if (!a.picUrl && !a.mid) {
+        console.log(`[歌手弹窗][头像] tx 失败 name="${a.name}"：无 picUrl 且无 mid，拼不了直链`)
       }
     }
   } else if (musicInfo.source === 'wy') {
@@ -182,6 +260,7 @@ export const handleShowArtistDetail = async (
       (a) => !a.picUrl && a.id && a.id !== 0
     )
     if (missing.length) {
+      console.log(`[歌手弹窗][头像] wy 待回填头像的歌手=${JSON.stringify(missing.map((a) => a.name))}`)
       await Promise.all(
         missing.map(async (a) => {
           try {
@@ -190,8 +269,42 @@ export const handleShowArtistDetail = async (
               (s: any) => String(s?.id) === String(a.id)
             )
             const picUrl: string = found?.picUrl || ''
-            if (picUrl) a.picUrl = picUrl
+            if (picUrl) {
+              a.picUrl = picUrl
+              console.log(`[歌手弹窗][头像] wy 回填成功(搜索) name="${a.name}" id=${a.id} url=${picUrl}`)
+              return
+            }
+            console.log(
+              `[歌手弹窗][头像] wy 搜索回填未拿到图 name="${a.name}" id=${a.id}：${
+                res?.list?.length
+                  ? `结果 ${res.list.length} 条${found ? '，同 id 命中但无 picUrl' : '，无同 id 歌手'}`
+                  : '搜索结果为空'
+              }，走二级兜底：歌手详情接口`
+            )
+            // 二级兜底（09-26 bug 修复）：搜索接口的 picUrl 经常缺失（实测日志：
+            // 搜索有结果但无同 id 图），但歌手详情接口能稳定拿到 img1v1Url ——
+            // StyleTwo 信息页取头像用的就是它，实测有效。
+            const detail = await wyArtist.getDetail(String(a.id))
+            const artist = (detail as any)?.artist || detail
+            const pic =
+              artist?.img1v1Url || artist?.picUrl || artist?.avatar || artist?.cover || ''
+            if (pic) {
+              a.picUrl = pic
+              console.log(`[歌手弹窗][头像] wy 回填成功(详情接口) name="${a.name}" id=${a.id} url=${pic}`)
+            } else {
+              console.log(
+                `[歌手弹窗][头像] wy 回填失败 name="${a.name}" id=${a.id}：详情接口返回但无任何图字段=${JSON.stringify({
+                  img1v1Url: artist?.img1v1Url ?? null,
+                  picUrl: artist?.picUrl ?? null,
+                  avatar: artist?.avatar ?? null,
+                  cover: artist?.cover ?? null,
+                })}`
+              )
+            }
           } catch (error) {
+            console.log(
+              `[歌手弹窗][头像] wy 回填失败 name="${a.name}" id=${a.id}：请求异常 ${(error as any)?.message ?? 'unknown'}`
+            )
             log.warn(
               `SEARCH artist_pic_backfill_failed name="${a.name}" reason=${(error as any)?.message ?? 'unknown'} action=skip`
             )
@@ -202,6 +315,14 @@ export const handleShowArtistDetail = async (
   }
 
   const onSelect = (artist: { id: string | number; mid?: string; name: string; picUrl?: string }) => {
+    // 占位项（搜索补全失败的 id=0 歌手）：没有可跳转的 id，提示而非打开必挂的详情页
+    if (!hasValidArtistId(musicInfo.source, artist.id)) {
+      console.log(
+        `[歌手弹窗] 用户选中的歌手无有效 id（占位项）name="${artist.name}" id=${artist.id}，提示后不跳转`
+      )
+      toast(`未找到歌手「${artist.name}」的详情`)
+      return
+    }
     try {
       navigations.pushArtistDetailScreen(componentId, {
         id: String(artist.id),
@@ -236,7 +357,21 @@ export const handleShowArtistDetail = async (
     return
   }
 
-  if (artists.length > 1) {
+  // forceSelector：哪怕只有一位也弹选择窗（播放详情页统一交互，用户点一下确认再进详情）
+  console.log(
+    `[歌手弹窗] 弹窗展示歌手数=${artists.length} 歌手来源=${artistsFrom} 弹窗判定=${
+      opts?.forceSelector
+        ? '详情页统一弹窗(forceSelector)'
+        : artists.length > 1
+          ? '多位歌手'
+          : '单歌手直跳'
+    } 头像情况=${JSON.stringify(
+      (artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>).map(
+        (a) => ({ id: a.id, mid: a.mid, name: a.name, picUrl: a.picUrl ?? '(无→弹窗走兜底/占位)' })
+      )
+    )}`
+  )
+  if (artists.length > 1 || opts?.forceSelector) {
     global.app_event.showArtistSelector(artists, onSelect)
   } else if (artists.length === 1) {
     onSelect(artists[0])

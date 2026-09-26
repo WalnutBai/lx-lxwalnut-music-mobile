@@ -20,7 +20,6 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { type COMPONENT_IDS, HEADER_HEIGHT } from '@/config/constant'
-import { drawerLog, getActiveGaussianLayers } from '@/utils/webPlayerLog'
 import { usePageVisible, useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -42,20 +41,6 @@ interface Props {
 export interface DrawerLayoutFixedType {
   openDrawer: () => void
   closeDrawer: () => void
-}
-
-/**
- * 安全读取动画值当前值（仅供取证日志使用）。
- * ⚠️ 必须双重防御：部分 Hermes 构建里 const 的 TDZ 未严格生效，声明前读取会得到 undefined
- * （此时直接 `.__getValue()` 会抛「Cannot read property '__getValue' of undefined」并整树崩溃）。
- * 取证代码绝不能反过来把 App 搞崩，所以这里可选链 + try/catch 全兜住，读不到就返回 undefined。
- */
-const readLiveOffset = (value?: { __getValue?: () => number }) => {
-  try {
-    return value?.__getValue?.()
-  } catch {
-    return undefined
-  }
 }
 
 // 从容的减速观感（旧版原生抽屉 Scroller 约 250ms Decelerate；略拉长更优雅）
@@ -100,28 +85,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const gestureStartRef = useRef(hiddenOffset)
     const offset = useRef(new Animated.Value(hiddenOffset)).current
 
-    // ── 抽屉几何变化（定位冷启动「先展开一半再收回」；仅在数值真的变化时记一行）──
-    // 抽屉可见宽度 = 自身宽度 drawerWidth + 当前偏移 offset（闭合时应为 -drawerWidth）。
-    // 只要宽度变大而偏移还是旧值，就会露出「新宽 - 旧宽」，随后被纠回 —— 正是肉眼看到的“先展开再收回”。
-    // ⚠️ 必须放在 offset 声明之后，否则取 offset 会命中 TDZ 直接崩。
-    const drawerDebugPrevRef = useRef<string>('')
-    {
-      const currentOffset = readLiveOffset(offset as unknown as { __getValue?: () => number })
-      const key = [
-        `direction=${drawerPosition}`,
-        `screenWidth=${screenWidth}`,
-        `percentage=${percentage}`,
-        `maxWidth=${maxWidth}`,
-        `drawerWidth=${drawerWidth}`,
-        `hiddenOffset=${hiddenOffset}`,
-        `liveOffset=${String(currentOffset)}`,
-      ].join(' ')
-      if (drawerDebugPrevRef.current !== key) {
-        drawerLog('几何', `${drawerDebugPrevRef.current || '(首次)'} => ${key}`)
-        drawerDebugPrevRef.current = key
-      }
-    }
-
     // ── 动画期 GPU 纹理缓存（hardware layer）──
     // 抽屉每帧平移时，若走普通路径，整棵 DrawerNav 子树的绘制指令每帧都要往帧缓冲重放一遍，
     // RenderThread 成本随内容树大小线性涨 —— 这就是展开掉帧的来源（elevation 归零后仍卡）。
@@ -140,56 +103,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     //    常量使 React 永不覆写该属性，原生值由这里独占。
     const overlayRef = useRef<View>(null)
     const setOverlayTouch = useCallback((touchable: boolean) => {
-      drawerLog('触摸', `overlay -> ${touchable ? 'auto' : 'none'}`)
       overlayRef.current?.setNativeProps({ pointerEvents: touchable ? 'auto' : 'none' })
-    }, [])
-
-    // ── 打开/关闭过渡的性能采样（取证侧边栏掉帧）──
-    // 采样的是 JS 线程每帧间隔，配合「设定时长 vs 实际耗时」判定卡顿落点：
-    //   ① JS 帧间隔正常，但抽屉肉眼掉帧且实际耗时 >> 设定时长 → 卡在原生渲染/合成
-    //      （图层、elevation + overflow 裁剪、背后内容着色器每帧重绘等）
-    //   ② JS 帧间隔本身就大 → 卡在 JS 侧（挂载子树、图片解码、过渡期大量重渲染）
-    const perfRef = useRef<{ id: number | null; times: number[] }>({ id: null, times: [] })
-
-    const startFrameSampling = useCallback(() => {
-      const st = perfRef.current
-      st.times = []
-      const tick = () => {
-        st.times.push(Date.now())
-        st.id = requestAnimationFrame(tick)
-      }
-      st.id = requestAnimationFrame(tick)
-    }, [])
-
-    const stopFrameSampling = useCallback((label: string, settingDuration: number) => {
-      const st = perfRef.current
-      if (st.id !== null) {
-        cancelAnimationFrame(st.id)
-        st.id = null
-      }
-      const times = st.times
-      const count = times.length
-      if (count < 2) {
-        drawerLog('性能', `${label}：可采样帧数不足`, { 帧数: count })
-        return
-      }
-      let maxGap = 0
-      let sumGap = 0
-      let jankFrames = 0
-      for (let i = 1; i < count; i++) {
-        const gap = times[i] - times[i - 1]
-        sumGap += gap
-        if (gap > maxGap) maxGap = gap
-        if (gap > 32) jankFrames++
-      }
-      drawerLog('性能', `${label}完成`, {
-        设定时长: settingDuration,
-        实际耗时: times[count - 1] - times[0],
-        帧数: count,
-        平均帧间隔: Math.round(sumGap / (count - 1)),
-        最长帧间隔: maxGap,
-        掉帧数: jankFrames,
-      })
     }, [])
 
     const animateTo = useCallback(
@@ -202,9 +116,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         }).start(({ finished }) => {
           if (finished && transitionRef.current === token) {
             onFinished?.()
-          } else if (!finished) {
-            // 打断 = 完成回调不会执行 —— 触摸层/硬件层的收尾全部依赖完成回调，必须留痕
-            drawerLog('动画', '过渡被打断 finished=false', { toValue, token })
           }
         })
       },
@@ -216,9 +127,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       openRef.current = false
       const token = ++transitionRef.current
       offset.stopAnimation()
-      drawerLog('关闭', '执行关闭过渡', { drawerWidth, duration: CLOSE_DURATION })
       beginLayer()
-      startFrameSampling()
       // 同打开：纹理构建放进静止帧，不与动画首帧叠加
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -227,7 +136,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
             if (transitionRef.current !== token || openRef.current) return
             offset.setValue(hiddenOffset)
             onDrawerClose?.()
-            stopFrameSampling('关闭', CLOSE_DURATION)
             endLayer()
             setOverlayTouch(false)
           })
@@ -250,15 +158,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       const token = ++transitionRef.current
       offset.stopAnimation()
       offset.setValue(hiddenOffset)
-      drawerLog('打开', '执行打开过渡', {
-        drawerWidth,
-        duration: OPEN_DURATION,
-        // 抽屉平移期间，底下每存在一层真高斯模糊，就要多付一遍「全区域重新模糊」的成本。
-        // 这里把当前还活着的模糊层列出来 —— 用来确认设置开关是否真的把那一层关掉了。
-        活跃真高斯层: getActiveGaussianLayers(),
-      })
       beginLayer()
-      startFrameSampling()
       // 挂 layer 后延迟两帧再启动动画：让 content 纹理在静止帧构建完成，
       // 避免纹理构建与动画首帧叠加成一帧大间隔（实测日志中的 25~29ms 即此）
       requestAnimationFrame(() =>
@@ -266,7 +166,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           if (transitionRef.current !== token || !openRef.current) return
           animateTo(0, OPEN_DURATION, token, () => {
             if (transitionRef.current !== token || !openRef.current) return
-            stopFrameSampling('打开', OPEN_DURATION)
             endLayer()
             setOverlayTouch(true)
           })
@@ -280,9 +179,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       hiddenOffset,
       offset,
       setOverlayTouch,
-      startFrameSampling,
-      stopFrameSampling,
-      drawerWidth,
       OPEN_DURATION,
     ])
 
@@ -309,13 +205,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     // 下一帧才被拉回去 —— 表现为冷启动时侧边栏先展开一段、随后又自动收回。
     // useLayoutEffect 在 commit 之后、绘制之前同步执行，可以彻底消掉这一帧。
     useLayoutEffect(() => {
-      const liveOffset = readLiveOffset(offset as unknown as { __getValue?: () => number })
-      if (typeof liveOffset === 'number' && liveOffset !== hiddenOffset && !openRef.current) {
-        drawerLog('几何', `几何变化后重同步偏移 ${liveOffset} => ${hiddenOffset}（绘制前，不应被肉眼看到）`, {
-          drawerWidth,
-          direction: drawerPosition,
-        })
-      }
       offset.stopAnimation()
       if (!openRef.current) offset.setValue(hiddenOffset)
     }, [drawerPosition, drawerWidth, hiddenOffset, offset])

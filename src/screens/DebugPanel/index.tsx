@@ -179,7 +179,6 @@ interface LogToggle {
 }
 
 const LOG_TOGGLES: LogToggle[] = [
-  { key: 'announcement', label: '公告日志', description: '控制公告模块日志输出' },
   { key: 'source_test', label: '音源测试日志', description: '控制音源测试模块日志输出' },
   {
     key: 'source_test_detail',

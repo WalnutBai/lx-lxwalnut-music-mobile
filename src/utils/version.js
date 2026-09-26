@@ -147,8 +147,6 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
     let downloadedBytes = 0
     let httpStatus = null
 
-    console.log('[Update] 尝试下载节点:', i + 1, url)
-
     try {
       const result = await new Promise((resolve, reject) => {
         const { jobId, promise } = downloadFile(url, savePath, {

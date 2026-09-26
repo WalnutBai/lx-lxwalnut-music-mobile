@@ -1,7 +1,7 @@
 import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
 import { bootLog, getBootLog } from '@/utils/bootLog'
-import { startJankMonitor } from '@/utils/jankMonitor'
+import { warmupSkia } from '@/utils/skiaWarmup'
 import '@/config/globalData'
 import { getFontSize } from '@/utils/data'
 import { exitApp } from './utils/nativeModules/utils'
@@ -50,7 +50,8 @@ if (__DEV__) {
 
 console.log('starting app...')
 listenLaunchEvent()
-startJankMonitor()
+// 启动 2 秒后闲时预热 Skia 原生管线，把首次进详情页的原生侧掉帧提前消化
+setTimeout(() => warmupSkia(), 2000)
 
 void Promise.all([getFontSize(), windowSizeTools.init()])
   .then(async ([fontSize]) => {

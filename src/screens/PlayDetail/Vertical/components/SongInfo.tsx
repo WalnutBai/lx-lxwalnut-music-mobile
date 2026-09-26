@@ -31,23 +31,18 @@ export default memo(() => {
       : playMusicInfo.musicInfo
     : null
 
-  const handleArtistPress = (artist: { id: string | number; mid?: string; name: string }) => {
+  const handleArtistPress = () => {
     if (
       !musicInfo ||
       (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
     )
       return
-    if (!artist.id || artist.id === 0) {
-      handleShowArtistDetail(
-        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-        musicInfo,
-        artist
-      )
-      return
-    }
-    navigations.pushArtistDetailScreen(
+    // 2026-09-26 用户定稿：歌手区整体一个点击事件，点一下弹艺人选择窗（含全部歌手）。
+    void handleShowArtistDetail(
       commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-      { id: String(artist.id), mid: artist.mid, name: artist.name, source: musicInfo.source }
+      musicInfo,
+      undefined,
+      { forceSelector: true }
     )
   }
 
@@ -155,25 +150,22 @@ export default memo(() => {
 
       <View style={styles.artistAlbumRow}>
         {artists.length > 0 ? (
-          artists.map((artist, index) => (
-            <TouchableOpacity
-              key={artist.id || index}
-              style={styles.artistButton}
-              onPress={() => handleArtistPress(artist)}
-            >
-              <Text style={styles.artistText} size={16} color={secondaryColor}>
-                {artist.name}
-                {index < artists.length - 1 ? '、' : ''}
-              </Text>
-            </TouchableOpacity>
-          ))
+          // 2026-09-26 用户定稿：歌手区是一个整体点击区 —— 一块区域一个点击事件，
+          // 区域内显示当前歌曲的全部歌手，点一下弹艺人选择窗（不再逐个歌手独立响应）。
+          <TouchableOpacity style={styles.artistButton} onPress={handleArtistPress}>
+            <Text style={styles.artistText} size={16} color={secondaryColor}>
+              {artists.map((artist) => artist.name).join('、')}
+            </Text>
+          </TouchableOpacity>
         ) : (
           <TouchableOpacity
             style={styles.artistButton}
             onPress={() =>
-              handleShowArtistDetail(
+              void handleShowArtistDetail(
                 commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-                musicInfo
+                musicInfo!,
+                undefined,
+                { forceSelector: true }
               )
             }
           >

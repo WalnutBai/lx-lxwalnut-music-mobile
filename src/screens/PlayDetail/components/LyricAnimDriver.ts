@@ -27,6 +27,11 @@ interface AnimEntry {
   lastWidth: number
 }
 
+// 逐字高亮全局提前量：300ms（200→400→250→300，按用户试听反馈最终定 300，2026-09-25）。
+// 所有逐字渲染路径（LineWord 遮罩扫 + Skia worklet）统一比实际播放进度提前，
+// 两条路径必须用同一常量保持同步。滚动平移另有独立的 SCROLL_AHEAD_MS=200，互不相干。
+export const LYRIC_WORD_AHEAD_MS = 300
+
 // （Skia 真逐字行已改为 UI 线程直读 lyricClock 时钟，不再经本驱动器；
 //  本驱动器只服务旧 LineWord 假扫兜底路径。见 SkiaWordLine.tsx 顶部注释。）
 
@@ -89,7 +94,8 @@ class LyricAnimDriverImpl {
       if (lineTime < 0 || textWidth <= 0 || !ref.current) return
 
       const speedFactor = 0.82  // < 1.0 = 动画提前完成，> 1.0 = 动画滞后完成
-      let p = total > 0 ? (currentMs - lineTime) / (total * speedFactor) : 1
+      // 全局提前 200ms：时间轴整体左移（与 Skia 路径的 LYRIC_WORD_AHEAD_MS 保持一致）
+      let p = total > 0 ? (currentMs - LYRIC_WORD_AHEAD_MS - lineTime) / (total * speedFactor) : 1
       p = Math.max(0, Math.min(1, p))
 
       const w = p * textWidth

@@ -19,8 +19,6 @@ import { state as userApiState } from '@/store/userApi'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi, waitUserApiSourceReady } from '@/core/userApi'
-import { diagLog } from '@/utils/jankMonitor'
-import { armJankProfiler, settleJankProfiler } from '@/utils/jankProfiler'
 
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
@@ -770,20 +768,9 @@ const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
 
 /**
  * Get online music URL
- *
- * 外层包裹 JANK 取证窗口：窗口覆盖整个取链 await 链，若 JS 线程在窗口内
- * 被同步任务阻塞，settle 时自动输出热点函数与原始 profile（见 jankProfiler）。
  */
-export const handleGetOnlineMusicUrl = async (
-  ...args: Parameters<typeof handleGetOnlineMusicUrlInner>
-): ReturnType<typeof handleGetOnlineMusicUrlInner> => {
-  const profilerToken = armJankProfiler('urlchain')
-  try {
-    return await handleGetOnlineMusicUrlInner(...args)
-  } finally {
-    void settleJankProfiler('urlchain', profilerToken)
-  }
-}
+export const handleGetOnlineMusicUrl = (...args: Parameters<typeof handleGetOnlineMusicUrlInner>) =>
+  handleGetOnlineMusicUrlInner(...args)
 
 const handleGetOnlineMusicUrlInner = async ({
   musicInfo,
@@ -806,13 +793,9 @@ const handleGetOnlineMusicUrlInner = async ({
   qualityDeclared: boolean
   isFromCache: boolean
 }> => {
-  // 分段计时：相邻两条 URLCHAIN 日志的时间差即该段耗时。
-  // JS 线程被长任务占死时，阻塞结束后才打出的下一条日志会暴露巨大差值。
-  diagLog('URLCHAIN', 'gates enter', musicInfo.source)
   if (!(await global.lx.apiInitPromise[0])) {
     throw new Error('source init failed')
   }
-  diagLog('URLCHAIN', 'apiInit passed', musicInfo.source)
 
   // 冷启动就绪门控：用户插件适配器（global.lx.apis[source]）在插件 init 事件后才注册。
   // 1d5b327 起 setApiSource 改为发起即返回（waitReady=false），首播若早于 init 就会拿到未就绪的链路而失败、
@@ -820,7 +803,6 @@ const handleGetOnlineMusicUrlInner = async ({
   if (!(await waitUserApiSourceReady(musicInfo.source))) {
     throw new Error('user api source not ready')
   }
-  diagLog('URLCHAIN', 'plugin gates passed', musicInfo.source)
 
   if (!musicInfo.meta) {
     musicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
@@ -857,7 +839,6 @@ const handleGetOnlineMusicUrlInner = async ({
   if (!musicInfo.meta.albumName && oldMeta.albumName) {
     musicInfo.meta.albumName = oldMeta.albumName
   }
-  diagLog('URLCHAIN', 'meta prepared', musicInfo.source)
   if (musicInfo.source === 'wy' && musicInfo.meta.isCloudMusic) {
     const result = await musicSdk.wy.getMusicUrl(toOldMusicInfo(musicInfo), quality ?? '128k')
       .promise
@@ -880,7 +861,6 @@ const handleGetOnlineMusicUrlInner = async ({
   const debugCacheMode = settingState.setting['player.debugCacheMode']
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
-  diagLog('URLCHAIN', 'cache checked', musicInfo.source, targetQuality)
   // 调试模式 force-expire：强制跳过缓存，模拟 URL 过期
   if (cachedUrl && !isRefresh && enableCacheValidation && debugCacheMode !== 'force-expire') {
     return {
@@ -905,7 +885,6 @@ const handleGetOnlineMusicUrlInner = async ({
 
     let reqPromise
     try {
-      diagLog('URLCHAIN', 'sdk getMusicUrl start', musicInfo.source, currentQuality)
       reqPromise = musicSdk[musicInfo.source].getMusicUrl(oldMusicInfo, currentQuality).promise
     } catch (err: any) {
       reqPromise = Promise.reject(err)
@@ -918,7 +897,6 @@ const handleGetOnlineMusicUrlInner = async ({
       reqPromise,
       getMainProcessTimeoutMs()
     ).then((result) => {
-      diagLog('URLCHAIN', 'sdk getMusicUrl resolved', musicInfo.source, result.type)
       if (!result.url || result.url.length < 10) {
       }
       return result

@@ -50,7 +50,6 @@ const handlePushedHomeScreen = async () => {
   }
   // 延迟检查公告，确保导航已就绪
   setTimeout(() => {
-    console.log('[Announcement] Timer fired, calling checkAnnouncement')
     try {
       void checkAnnouncement(false)
     } catch (err) {

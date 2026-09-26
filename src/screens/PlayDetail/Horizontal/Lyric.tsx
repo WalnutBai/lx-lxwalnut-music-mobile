@@ -109,6 +109,7 @@ const LrcLine = memo(
               textAlign={textAlign}
               fontWeight={activeOnlyWeight}
               lineHeight={lineHeight}
+              rowLabel={`横屏主行${lineNum}`}
             />
           ) : (
             <AnimatedColorText
@@ -142,6 +143,7 @@ const LrcLine = memo(
                 textAlign={textAlign}
                 fontWeight={activeOnlyWeight}
                 lineHeight={lineHeight * 0.8}
+                rowLabel={`横屏翻译${lineNum}`}
               />
             ) : (
               <AnimatedColorText

@@ -118,23 +118,16 @@ const getDirectInfo = async (url) => {
 export const getAnnouncementInfo = async (index = 0) => {
   // 内测版模式：直接返回硬编码的内测公告
   if (BETA_MODE) {
-    console.log('[Announcement] Running in BETA MODE (内测版公告)')
-    console.log('[Announcement] BETA_FORCE_SHOW:', BETA_FORCE_SHOW)
     return { ...betaAnnouncement }
   }
 
   // 本地测试模式：直接读取本地 publish/announcement.json（不联网）
   // 每次调用都返回新对象，确保 ID 变化能被检测到
   if (TEST_MODE) {
-    console.log(
-      '[Announcement] Running in TEST MODE (本地 json), ID:',
-      announcementData.announcementId
-    )
     return { ...announcementData }
   }
 
   const [url, source] = address[index]
-  console.log('[Announcement] 尝试节点:', index + 1, url)
   let promise
 
   switch (source) {
@@ -147,12 +140,9 @@ export const getAnnouncementInfo = async (index = 0) => {
 
   return promise
     .then((info) => {
-      console.log('[Announcement] 成功节点:', index + 1, url)
       return info
     })
     .catch(async (err) => {
-      console.log('[Announcement] 节点失败:', index + 1, '| 原因:', err.message || err)
-      console.log('[Announcement] 完整错误:', JSON.stringify(err, null, 2))
       index++
       if (index >= address.length) throw err
       return getAnnouncementInfo(index)

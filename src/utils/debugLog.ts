@@ -3,7 +3,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 const STORAGE_KEY = 'debug_panel_log_filters'
 
 const logFilters: Record<string, boolean> = {
-  announcement: true,
   source_test: true,
   source_test_detail: false,
   player_quality: true,
@@ -14,7 +13,6 @@ const logFilters: Record<string, boolean> = {
 }
 
 const TAG_PATTERNS: Record<string, string[]> = {
-  announcement: ['[Announcement]'],
   source_test: ['[源测试]', '[LX Music SDK]'],
   player_quality: ['[播放策略]', '[音质验证]', '[音质选择]', '[用户选择音质]'],
   local_quality: ['[本地音质]'],

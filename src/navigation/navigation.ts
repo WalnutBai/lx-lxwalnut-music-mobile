@@ -23,7 +23,6 @@ import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
 import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
-import { diagLog } from '@/utils/jankMonitor'
 
 // const store = getStore()
 // const getTheme = () => getter('common', 'theme')(store.getState())
@@ -151,14 +150,21 @@ const watchPlayDetailPushLock = () => {
 
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
   watchPlayDetailPushLock()
-  // 栈里已经有播放详情页：无论是连点还是从播放详情页内再次触发，都不再压新页
-  if (commonState.componentIds.some((c) => c.name === COMPONENT_IDS.playDetail)) {
-    diagLog('DETAIL_NAV', 'push blocked', 'reason=play-detail-already-open')
+  // 栈里已有播放详情页时分两种情况：
+  // - 它就是栈顶：连点、或从播放详情页内再次触发，不重复压页
+  // - 它被专辑/歌手/相似歌曲等页面盖住（从播放详情页内点进去的场景）：
+  //   直接 popTo 跳回播放详情页，而不是吞掉这次点击
+  const existingPlayDetail = commonState.componentIds.find(
+    (c) => c.name === COMPONENT_IDS.playDetail
+  )
+  if (existingPlayDetail) {
+    const topId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+    if (topId === existingPlayDetail.id) return
+    void Navigation.popTo(existingPlayDetail.id)
     return
   }
   // 上一次打开还在路上（原生页面尚未挂载），丢弃这次重复点击
   if (playDetailPushLocked) {
-    diagLog('DETAIL_NAV', 'push blocked', 'reason=push-lock-pending')
     return
   }
 
@@ -182,7 +188,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   requestAnimationFrame(() => {
     const theme = themeState.theme
     const hasPic = !!playerState.musicInfo.pic
-    diagLog('DETAIL_NAV', 'push dispatched', `hasPic=${hasPic}`, `skipAnimation=${skipAnimation}`)
 
     void Navigation.push(componentId, {
       component: {
@@ -274,8 +279,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
         },
       },
-    }).then(() => {
-      diagLog('DETAIL_NAV', 'push resolved', 'play detail screen mounted')
     })
   })
 }

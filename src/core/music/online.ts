@@ -24,7 +24,6 @@ import {
   QUALITY_RANK,
 } from './utils'
 import { toast } from '@/utils/tools.ts'
-import { diagLog } from '@/utils/jankMonitor'
 import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/wy/musicDetail.js'
 import { fetchAndApplyTxDetailedQuality } from '@/utils/musicSdk/tx/musicDetail.js'
 import { fetchAndApplyKgDetailedQuality } from '@/utils/musicSdk/kg/musicDetail.js'
@@ -69,7 +68,6 @@ export const getMusicUrl = async ({
   silent?: boolean
   isPreload?: boolean
 }): Promise<string> => {
-  diagLog('URLCHAIN', 'getMusicUrl enter', musicInfo.id, quality)
   // if (!musicInfo._types[type]) {
   //   if (!(musicInfo.source == 'kw' && type == '128k')) throw new Error('该歌曲没有可播放的音频')
 
@@ -255,7 +253,6 @@ export const getMusicUrl = async ({
   }
 
   // 永远优先走自定义源（与 QQ/酷狗一致）。CK 直连兜底已整体禁用，自定义源失败即抛错。
-  diagLog('URLCHAIN', 'before plugin fetch', currentMusicInfo.source, targetQuality)
   try {
     const result = await handleGetOnlineMusicUrl({
       musicInfo: currentMusicInfo,
@@ -265,7 +262,6 @@ export const getMusicUrl = async ({
       allowToggleSource,
       silent,
     })
-    diagLog('URLCHAIN', 'plugin fetch done', result.musicInfo?.source ?? currentMusicInfo.source)
     const resultMusicInfo = result.musicInfo ?? currentMusicInfo
     const identityError = getMusicUrlIdentityError(
       resultMusicInfo.source,

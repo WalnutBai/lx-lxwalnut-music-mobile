@@ -5,8 +5,6 @@ import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import BlurBackdropView from '@/components/BlurBackdropView'
 import {
-  blurLog,
-  getActiveGaussianLayers,
   registerGaussianLayer,
   unregisterGaussianLayer,
 } from '@/utils/webPlayerLog'
@@ -906,10 +904,8 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   useEffect(() => {
     if (!trueGaussian || opaque) return
     registerGaussianLayer(instanceId, blur)
-    blurLog('上线', `真高斯层上线 ${instanceId}`, { blur, 当前活跃: getActiveGaussianLayers() })
     return () => {
       unregisterGaussianLayer(instanceId)
-      blurLog('下线', `真高斯层下线 ${instanceId}`, { 剩余活跃: getActiveGaussianLayers() })
     }
   }, [instanceId, trueGaussian, blur, opaque])
   /*

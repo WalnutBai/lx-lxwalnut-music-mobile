@@ -181,6 +181,7 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
               <Pic componentId={componentId} />
               <MiniLyric
                 onPress={handleSwitchToLyricPage}
+                labelPrefix="页内"
                 style={[
                   styles.miniLyricContainer,
                   styles[
