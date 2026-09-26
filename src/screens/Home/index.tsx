@@ -118,7 +118,12 @@ export default ({ componentId }: Props) => {
       }
       const mylistBack = getMylistBackHandler()
 
-      if (mylistBack) {
+      // ⚠️ 页内返回桥必须只在「我的列表页是当前页」时消费：桥是全局单例，用户
+      // 从我的列表进入页内详情（自建歌单/分类/歌单页等）后再切到其他 nav 页
+      //（设置/本地音乐/播放历史等），handler 仍挂着 —— 不加页面判定的话，系统
+      // 返回手势（边缘侧滑/返回键）会在别的页面上错误地把我的列表的页内详情关掉
+      //（2026-09-26 用户实测：设置页侧滑一瞬间关掉自建歌单）。
+      if (mylistBack && commonState.navActiveId === 'nav_love') {
         mylistBack()
         return true
       }

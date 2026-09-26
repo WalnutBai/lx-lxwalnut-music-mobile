@@ -416,9 +416,30 @@ export const validateAudioUrl = async (
     }
 
     const cl = resp.headers.get('content-length')
-    const contentLength = cl ? parseInt(cl) : 0
-    const actualSizeMB = contentLength > 0 ? contentLength / (1024 * 1024) : 0
     logger(`HEAD: status=${resp.status} ct=${resp.headers.get('content-type')} cl=${cl || 0}`)
+
+    // HEAD 200 但无 Content-Length（流式代理，如 mflac 解密中转）：URL 本身可播，
+    // 仅为质量识别补一次 GET Range 探测拿真实大小；探测失败不判无效（保持既有可播语义）。
+    // ⚠️ 只信响应头（Content-Range 总量 / Content-Length），不用落盘 stat——Range 被忽略时 stat 是部分大小。
+    let effectiveCl = cl
+    if (!cl) {
+      try {
+        const streamResp = await probeGetRangeToFile(url, {}, timeout)
+        if (streamResp && (streamResp.status === 200 || streamResp.status === 206)) {
+          const cr = streamResp.headers.get('content-range')
+          const rangeTotal = cr?.match(/\/(\d+)\s*$/)?.[1] ?? streamResp.headers.get('content-length')
+          if (rangeTotal) {
+            effectiveCl = rangeTotal
+            logger(`HEAD无Content-Length(流式)，GET Range探测: status=${streamResp.status} cr=${cr || '无'} -> 大小=${rangeTotal}`)
+          }
+        }
+      } catch {
+        /* 探测失败不影响可播判定 */
+      }
+    }
+
+    const contentLength = effectiveCl ? parseInt(effectiveCl) : 0
+    const actualSizeMB = contentLength > 0 ? contentLength / (1024 * 1024) : 0
 
     // content-length 为 0 时，尝试 GET 请求验证
     if (cl && contentLength === 0) {
