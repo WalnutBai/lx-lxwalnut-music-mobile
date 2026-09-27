@@ -23,10 +23,23 @@ export const BETA_MODE = true
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
-  announcementId: 'beta_260925_1',
-  title: '9.25 Beta 测试版',
+  announcementId: 'beta_260927_1',
+  title: '9.27 Beta 测试版',
   content: [
-    `## 9.25 Beta
+    `## 9.27 Beta
+
+### 优化
+
+- 优化部分界面卡片的左右横向滚动体验
+- 优化逐字歌词渲染时的换行表现
+
+### 修复
+
+- 修复断网时无法读取本地缓存进行播放的问题 (本版本生效,之前所有的缓存自行清除)
+- 修复部分音源无法完成音质测试的问题`,
+    `## 历史日志
+
+## 9.25 Beta
 
 ### 新增
 

@@ -382,6 +382,14 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
 
   const sharedStyle: TextStyle = { textAlign, fontWeight: fontWeight as TextStyle['fontWeight'], lineHeight }
 
+  // 迷你歌词对齐：跑马灯（scrollWhenOverflow）模式下文本以「自然宽」渲染、左锚定，
+  // 仅靠 textAlign 对填满自身宽度的 Text 无视觉作用；须按对齐方式把整条内容横向定位。
+  // 仅在文本未超出容器（不触发滚动）时生效；溢出时交给跑马灯（左锚定平移），对齐无意义。
+  const scrollJustify: 'flex-start' | 'center' | 'flex-end' =
+    textWidth > 0 && !(boxWidth > 0 && textWidth > boxWidth)
+      ? (textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start')
+      : 'flex-start'
+
   // 单行快速通道（外部显式要求单行时跳过测量）
   if (numberOfLines === 1) {
     return (
@@ -542,7 +550,7 @@ const LyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, te
               外层 overflow:hidden 裁切可视区；内层整段固定为自然宽（textWidth）或超宽占位(99999)，
               保证任意时刻都单行、绝不折行/省略号；超宽时 Animated.View 整体向左循环平移。 */}
           <View style={{ overflow: 'hidden', width: boxWidth > 0 ? boxWidth : '100%' }}>
-            <Animated.View style={{ flexDirection: 'row', transform: [{ translateX: scrollX }] }}>
+            <Animated.View style={{ flexDirection: 'row', justifyContent: scrollJustify, transform: [{ translateX: scrollX }] }}>
               {textLines.length > 0 ? (
                 // ⚠️ 必须给内层定宽：row 容器会以「至多可视宽」约束子元素测量，行内 Text 拿到该约束
                 // 就会按可视宽折行（症状：翻译行被折成两行、却还带着滚动效果）。

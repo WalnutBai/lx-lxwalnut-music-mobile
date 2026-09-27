@@ -138,24 +138,24 @@ export default memo(() => {
 
   const loadingText = t('setting_other_cache_getting')
   return (
-    <SubTitle title="缓存管理">
+    <SubTitle title={t('setting__other_cache_manage')}>
       <View style={styles.container}>
         <CacheRow
-          label="资源缓存"
+          label={t('setting__other_resource_cache_clear')}
           value={cacheInfo?.resourceSize ?? loadingText}
           cleaning={resourceCleaning}
           disabled={!cacheInfo}
           onClear={clearResources}
         />
         <CacheRow
-          label="换源缓存"
+          label={t('setting__other_other_source_cache_clear')}
           value={cacheInfo ? `${cacheInfo.otherSourceKeys.length} 项` : loadingText}
           cleaning={otherSourceCleaning}
           disabled={!cacheInfo?.otherSourceKeys.length}
           onClear={clearOtherSourceCache}
         />
         <CacheRow
-          label="歌词缓存"
+          label={t('setting__other_lyric_cache_clear')}
           value={cacheInfo ? `${cacheInfo.lyricKeys.length} 项` : loadingText}
           cleaning={lyricCleaning}
           disabled={!cacheInfo?.lyricKeys.length}

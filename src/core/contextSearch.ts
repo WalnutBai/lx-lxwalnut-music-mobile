@@ -5,8 +5,12 @@ import { getOneDriveConfig } from '@/core/oneDrive/drive'
 import { loadLibraryFromCache } from '@/screens/Home/Views/LocalMusic/store'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 import zhCN from '@/lang/zh-cn.json'
+import { SETTING_SEARCH_MAP } from './settingSearchIndex'
 
 export type ContextSearchScope = 'online' | 'mylist' | 'local' | 'webdav' | 'onedrive' | 'setting'
+
+/** 设置所属分组的标识（与 Vertical/Main.tsx 的 GROUPS 一一对应） */
+export type GroupId = 'play' | 'platform' | 'basic' | 'content' | 'theme' | 'download' | 'data' | 'about'
 
 export type ContextSearchResult =
   | {
@@ -119,75 +123,22 @@ const SETTING_GROUPS = [
 ] as const
 
 /**
- * 根据 i18n key 的 section 前缀判定它实际渲染在哪个组。
- * 核心原则：取 key 中 `setting_` 后第一个功能段作为 section，
- * 再按 section→组 的确定性映射定位。避免子串误匹配
- * （如 `startup_push_play_detail_screen` 含 "play" 不代表属于播放组）。
+ * 设置搜索索引（SETTING_INDEX）直接来自 `settingSearchIndex.ts` 的权威映射：
+ * 该映射由脚本扫描「真实渲染的设置组件树」生成，每个键都对应一个实际可打开的设置项，
+ * 并精确归属到它所在的设置分组（与 Vertical/Main.tsx 的 GROUPS 一致）。
+ *
+ * 这样做彻底取代了原先「按 i18n key 前缀猜分组 + 一堆特例覆盖」的脆弱逻辑：
+ * 之前大量键（状态文案、已移除的死键、被错误移动的键）会被搜到，且分组常猜错。
+ * 现在只有真正存在的设置能被搜到，且「位于X组」与点击跳转的 groupId 完全一致。
+ *
+ * 注意：新增/改名/移动设置后，需重跑 `.tmp/gen-setting-v3.js` 重新生成 `settingSearchIndex.ts`。
  */
-const getSettingGroupId = (key: string): string => {
-  // 播放详情页布局设置（PlayerLayoutSettings）的 i18n 前缀不同，直接归播放组
-  if (key.startsWith('play_detail_setting_')) return 'play'
-
-  // 取 setting_ 之后第一个功能段（纯字母，不含下划线），据此确定性定位组。
-  // 绝不用 key.includes('play') 这类全串子串匹配——
-  // 例如 setting_basic_startup_push_play_detail_screen 含 "play" 却属于"基础设置"。
-  const sectionMatch = key.match(/^setting_(?:_+)?([a-z]+)/)
-  if (!sectionMatch) return 'basic'
-  const section = sectionMatch[1]
-
-  switch (section) {
-    case 'play':
-    case 'player':
-    case 'sound':
-    case 'equalizer':
-    case 'audiofx':
-    case 'source':
-      return 'play'
-    case 'theme':
-    case 'lyric':
-      return 'theme'
-    case 'search':
-    case 'list':
-      return 'content'
-    case 'download':
-      return 'download'
-    case 'sync':
-    case 'backup':
-    case 'other':
-      return 'data'
-    case 'version':
-    case 'about':
-      return 'about'
-    case 'basic':
-      // basic 段下这些历史 key 前缀未随组件迁移而改，实际渲染在别的组，需精确覆盖
-      if (
-        key.includes('_wy_cookie') ||
-        key.includes('_tx_cookie') ||
-        key.includes('_kg_cookie') ||
-        key.includes('_xiaomi_cookie') ||
-        key.includes('_serpapi_key')
-      )
-        return 'platform'
-      if (
-        key.includes('_word_by_word_lyric') ||
-        key.includes('_restore_old_player_style') ||
-        key.includes('_play_detail_keep_awake')
-      )
-        return 'play'
-      if (key.includes('_show_my_list_sub_menu')) return 'content'
-      if (key.includes('_theme')) return 'theme'
-      if (key.includes('_source')) return 'play'
-      return 'basic'
-    default:
-      return 'basic'
-  }
-}
-
-const SETTING_INDEX = Object.entries(zhCN)
-  .filter(
-    ([key, label]) => key.startsWith('setting_') && typeof label === 'string' && label.length < 80
-  )
-  .map(([key, label]) => ({ key, label, groupId: getSettingGroupId(key) }))
+const SETTING_INDEX = Object.entries(SETTING_SEARCH_MAP)
+  .map(([key, groupId]) => {
+    const label = (zhCN as Record<string, unknown>)[key]
+    return typeof label === 'string' && label.length < 80 ? { key, label, groupId } : null
+  })
+  .filter((item): item is { key: string; label: string; groupId: GroupId } => item !== null)
 
 export const getSearchScope = (navId: string): ContextSearchScope => {
   if (navId === 'nav_love') return 'mylist'
