@@ -79,7 +79,6 @@ export default memo(
     onLongPress,
     selectedList,
     rowInfo,
-    isShowAlbumName,
     showCover,
   }: {
     item: LX.Music.MusicInfo
@@ -94,7 +93,6 @@ export default memo(
     ) => void
     selectedList: LX.Music.MusicInfo[]
     rowInfo: RowInfo
-    isShowAlbumName: boolean
     showCover: boolean
   }) => {
     const theme = useTheme()
@@ -151,7 +149,7 @@ export default memo(
     }
 
     const active = activeIndex == index
-    const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? `·${item.meta.albumName}` : ''}`
+    const singer = item.singer
 
     return (
       <View
@@ -231,7 +229,6 @@ export default memo(
     return !!(
       prevProps.item === nextProps.item &&
       prevProps.index === nextProps.index &&
-      prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
       prevProps.activeIndex != nextProps.index &&
       nextProps.activeIndex != nextProps.index &&
       nextProps.selectedList.includes(nextProps.item) ==

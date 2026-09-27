@@ -101,7 +101,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const listMenuRef = useRef<ListMenuType>(null)
   const musicAddModalRef = useRef<MusicAddModalType>(null)
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
-  const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const showCover = useSettingValue('list.isShowCover')
   const isLandscape = windowWidth > windowHeight
   const columnCount = isLandscape ? 2 : 1
@@ -318,7 +317,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         selectedList={[]}
         playingId={playerMusicInfo.id}
         rowInfo={rowInfo}
-        isShowAlbumName={isShowAlbumName}
         listId={listIdForIcon ?? undefined}
         showCover={showCover}
         hideMenu={isOneDrive}

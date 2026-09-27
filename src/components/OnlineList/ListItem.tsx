@@ -52,7 +52,6 @@ export default memo(
     onShowMenu,
     selectedList,
     rowInfo,
-    isShowAlbumName,
     playingId,
     listId,
     showCover = true,
@@ -71,7 +70,6 @@ export default memo(
     ) => void
     selectedList: LX.Music.MusicInfoOnline[]
     rowInfo: RowInfo
-    isShowAlbumName: boolean
     playingId?: string | null
     listId?: string
     showCover?: boolean
@@ -132,7 +130,7 @@ export default memo(
     const historySource = (
       item as LX.Music.MusicInfoOnline & { playHistorySource?: LX.Player.PlayHistorySource }
     ).playHistorySource
-    const singer = `${item.singer}${isShowAlbumName && meta.albumName ? `·${meta.albumName}` : ''}`
+    const singer = item.singer
 
     return (
       <View
@@ -216,7 +214,6 @@ export default memo(
       prevProps.item === nextProps.item &&
       prevProps.index === nextProps.index &&
       prevProps.showSource === nextProps.showSource &&
-      prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
       prevProps.listId === nextProps.listId &&
       prevProps.playingId === nextProps.playingId &&
       prevProps.hideMenu === nextProps.hideMenu &&

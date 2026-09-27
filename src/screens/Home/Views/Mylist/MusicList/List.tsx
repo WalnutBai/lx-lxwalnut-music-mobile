@@ -68,7 +68,6 @@ const List = forwardRef<ListType, ListProps>(
     const currentListIdRef = useRef('')
     const waitJumpListPositionRef = useRef(false)
     const rowInfo = useRef(getRowInfo())
-    const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const isShowSource = useSettingValue('list.isShowSource')
 
     useImperativeHandle(ref, () => ({
@@ -297,7 +296,6 @@ const List = forwardRef<ListType, ListProps>(
             selectedList={selectedList as LX.Music.MusicInfoOnline[]}
             playingId={playerState.playMusicInfo.musicInfo?.id ?? ''}
             rowInfo={rowInfo.current}
-            isShowAlbumName={isShowAlbumName}
             listId="dailyrec_wy"
             showSource={isShowSource}
             showCover={showCover}
@@ -315,7 +313,6 @@ const List = forwardRef<ListType, ListProps>(
             onShowMenu={onShowMenu}
             selectedList={selectedList}
             rowInfo={rowInfo.current}
-            isShowAlbumName={isShowAlbumName}
             showCover={showCover}
           />
         )

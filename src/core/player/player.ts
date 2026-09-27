@@ -506,13 +506,21 @@ const getMusicPlayUrl = async (
     // 且该 URL 的音频确实在 ExoPlayer 缓存里（isCached 读原生索引，不发网络请求）→
     // 直接把旧 URL 喂给播放器。离线时 CacheDataSource 命中缓存不请求上游，
     // URL 里的签名过期不影响命中，已缓存过的歌即可离线续播。
-    const offlineCached = await getOfflineCachedUrl(musicInfo)
+    // 注意：传入 getPlayQuality 算出的真实意图音质（离线也能从歌曲本地音质表得出），
+    // 而非用户偏好 selectedQuality——偏好可能是 master，但歌曲无该档会降级为 flac，
+    // 用偏好去查会命中历史脏记录（把 flac 错标成 master）。
+    const offlineReqQuality =
+      !isLocalMusic && !('progress' in currentMusicInfo)
+        ? getPlayQuality(selectedQuality, currentMusicInfo as LX.Music.MusicInfoOnline)
+        : selectedQuality
+    const offlineCached = await getOfflineCachedUrl(musicInfo, offlineReqQuality)
     if (offlineCached) {
       const offlineMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-      console.log('[缓存追踪#4][离线缓存] 命中，使用已缓存音频播放', {
+      console.log('[缓存追踪#4][离线缓存] 命中，使用已缓存音频播放(走本地SimpleCache)', {
         songId: offlineMusicInfo.id,
         source: offlineMusicInfo.source,
         quality: offlineCached.quality,
+        url: offlineCached.url,
       })
       setStatusText('离线播放（已缓存音频）')
       return {
@@ -595,6 +603,57 @@ const getMusicPlayUrl = async (
       （加密格式黑名单、非音频 Content-Type、大小对不上），重取同一个源没有意义，
       照旧直接交给失败策略。
     */
+    // 离线/网络不通：validateAudioUrl 在 fetch 抛错时只回 error、无 httpStatus（见 urlValidator.ts:535），
+    // 并非服务器明确 4xx 死链。此时递归重取必再失败、且会死循环刷屏；应直接尝试本地缓存。
+    const isNetworkError = !!validation.error && validation.httpStatus == null
+    if (isNetworkError) {
+      console.log(`[音质验证] ⚠️ 网络异常导致验证失败(疑似离线)，跳过在线重取，尝试本地缓存: ${validation.error}`)
+      // 优先：离线映射（按 源||id||音质 记录的、上次实际播放的 URL，且原生缓存确认有数据）。
+      // 音质以 getPlayQuality 算出的真实意图音质为准（离线也能从歌曲本地音质表得出），
+      // 避免用偏好去查命中历史脏记录（flac 错标 master）。
+      const offlineCached = await getOfflineCachedUrl(musicInfo, requestedQuality)
+      if (offlineCached) {
+        console.log('[缓存追踪#4][离线缓存] 命中，使用已缓存音频播放(走本地SimpleCache)', {
+          songId: currentMusicInfo.id,
+          source: currentMusicInfo.source,
+          quality: offlineCached.quality,
+          url: offlineCached.url,
+        })
+        setStatusText('离线播放（已缓存音频）')
+        return {
+          url: offlineCached.url,
+          index: -1,
+          musicInfo,
+          actualSource: null,
+          requestedQuality: selectedQuality,
+          actualQuality: offlineCached.quality,
+          qualityConfidence: offlineCached.quality ? 'confirmed' : undefined,
+        } as MusicPlayUrlResult
+      }
+      // 次选：插件可能已回缓存 URL（映射里没这首歌时），若原生缓存确认有数据，直接用。
+      // 此时无更准来源，音质以用户请求音质兜底（质量保证与请求一致，仅缺实测确认）。
+      const localCached = await isCached(url).catch(() => false)
+      if (localCached) {
+        console.log(`[音质验证] ✅ 当前URL本地缓存存在，离线交付播放器(音质取请求音质兜底): ${url}`)
+        return {
+          ...result,
+          requestedQuality,
+          actualQuality: selectedQuality,
+          qualityConfidence: 'guessed',
+        } as MusicPlayUrlResult
+      }
+      // 本地无任何缓存：不再递归重取（离线重取必失败），直接降级，避免循环刷屏
+      console.log(`[音质验证] ❌ URL验证失败且本地无缓存，触发降级策略`)
+      setStatusText('URL验证失败，尝试降级...')
+      return executeFailureStrategy(
+        musicInfo,
+        isRefresh,
+        new Error('URL验证失败且本地无缓存'),
+        undefined,
+        0,
+        allowToggleSource
+      )
+    }
     const isDeadUrl = (validation.httpStatus ?? 0) >= 400 || !!validation.error
     if (allowDeadUrlRetry && isDeadUrl) {
       console.log(
@@ -679,14 +738,23 @@ export const setMusicUrl = (
     }
 
     const playResult = await getMusicPlayUrl(musicInfo, isRefresh, false, allowToggleSource)
-    return playResult
-      ? {
-          ...playResult,
-          requestedQuality: playerState.playQuality,
-          actualQuality: playerState.playQuality,
-          qualityConfidence: undefined,
-        }
-      : null
+    // 保留 getMusicPlayUrl 返回的真实实际音质(actualQuality)，切勿用用户偏好 playQuality 覆盖 ——
+    // 否则会出现「实际播 SQ、界面显示母带」的音质张冠李戴。仅在真实音质缺失/无效时回退偏好。
+    const resolved = playResult as MusicPlayUrlResult | null
+    if (!resolved) return null
+    const finalActualQuality =
+      resolved.actualQuality && QUALITY_RANK.includes(resolved.actualQuality as LX.Quality)
+        ? resolved.actualQuality
+        : (playerState.playQuality as LX.Quality)
+    // [音质诊断#A] getResolvedUrl 是唯一把音质交给 UI 的出口（在线/离线都过这里）。
+    // 若 UI 显示与真实不符，看这里：actualQuality=UI最终显示；原始真实=来源层给的真实音质；
+    // 请求=本次请求音质；用户偏好=设置里的 playQuality。
+    console.log(`[音质诊断#A] 最终返回→UI音质: actualQuality=${finalActualQuality} | 原始真实=${resolved.actualQuality} | 请求=${resolved.requestedQuality} | 偏好=${playerState.playQuality}`)
+    return {
+      ...resolved,
+      actualQuality: finalActualQuality,
+      qualityConfidence: resolved.qualityConfidence,
+    }
   }
 
   void getResolvedUrl()
@@ -700,10 +768,13 @@ export const setMusicUrl = (
         return
       }
 
-      const effectiveQuality =
+      const effectiveQuality: LX.Quality =
         result.actualQuality && QUALITY_RANK.includes(result.actualQuality as LX.Quality)
           ? (result.actualQuality as LX.Quality)
-          : result.requestedQuality
+          : (result.requestedQuality ?? (playerState.playQuality as LX.Quality))
+      // [音质诊断#B] 离线映射记录用的 effectiveQuality 来源拆解：
+      // 原始真实=来源层真实音质；请求=本次请求音质；偏好=设置 playQuality。
+      console.log(`[音质诊断#B] 记录用 effectiveQuality=${effectiveQuality} | 原始真实=${result.actualQuality} | 请求=${result.requestedQuality} | 偏好=${playerState.playQuality}`)
       if (playerState.playQuality !== effectiveQuality) {
         playerAction.setPlayQuality(effectiveQuality)
       }

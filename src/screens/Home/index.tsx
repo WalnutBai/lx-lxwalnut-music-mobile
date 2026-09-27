@@ -13,7 +13,7 @@ import settingState from '@/store/setting/state'
 import { useI18n } from '@/lang'
 import { BackHandler } from 'react-native'
 import { toast } from '@/utils/tools'
-import commonState from '@/store/common/state'
+import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
 import { useSettingValue } from '@/store/setting/hook'
 import { useHideHomeHeader } from '@/store/common/hook'
@@ -36,6 +36,14 @@ import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
 interface Props {
   componentId: string
 }
+
+// 在线列表组 nav id：wy/tx/kg 歌单页共用 OnlinePlaylist 一块渲染区，其页内返回桥
+// （wy-playlist-page / kg-playlist-page / daily-rec 等）按组归属消费（见下方返回处理）。
+const ONLINE_PLAYLIST_GROUP: ReadonlyArray<CommonState['navActiveId']> = [
+  'nav_my_playlist',
+  'nav_tx_playlist',
+  'nav_kg_playlist',
+]
 
 export default ({ componentId }: Props) => {
   const isHorizontalMode = useHorizontalMode()
@@ -108,7 +116,16 @@ export default ({ componentId }: Props) => {
   useBackHandler(
     useCallback(() => {
       if (commonState.componentIds.length > 1) return false
-      if (consumeOnlinePlaylistBack()) return true
+      // ⚠️ 页面归属判定（2026-09-27）：在线列表组的页内返回桥是全局注册表，而主页各
+      // nav 页是 PagerView 常驻、不卸载的 —— 用户在在线列表打开子页后横滑到别的页，这些
+      // handler 仍注册着；不加归属判定的话，任何页面按返回都会先被在线列表抢走（与
+      // 「我的列表」的跨页返回串扰同款问题）。只有可见页属于在线列表组才交给它处理。
+      if (
+        ONLINE_PLAYLIST_GROUP.includes(commonState.navActiveId) &&
+        consumeOnlinePlaylistBack()
+      ) {
+        return true
+      }
       if (
         commonState.navActiveId === 'nav_setting' &&
         (commonState.settingDetailTitle || global.lx.settingDetailActive)

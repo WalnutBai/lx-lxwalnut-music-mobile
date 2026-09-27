@@ -281,6 +281,15 @@ export default memo(() => {
   // 抽屉容器是 top:0/bottom:0 全屏高，底部工具栏会直接贴到屏幕物理底边，
   // 三键导航时被系统导航栏压住导致按钮点不到，这里让出系统栏高度（手势导航/三键导航自适应，不写死数值）
   const bottomInset = useBottomInset()
+  /*
+    ⚠️ 底部安全间距只在「悬浮播放器」模式下才需要（2026-09-27）：
+    - 悬浮模式：播放器是 absolute 悬浮层，会盖在抽屉之上，底部 5 个按钮必须让出系统栏高度
+      （bottomInset 由原生兜底，三键导航隐藏时也不归零，所以金刚键不会压住悬浮播放器与按钮）。
+    - 固定模式：播放器是流式元素、在布局里占位，抽屉高度已经不含播放器，按钮下方就是抽屉自己的底边，
+      再让出 bottomInset 就会多出一截空白、按钮贴不到底，界面看着割裂 —— 此时间距归零。
+  */
+  const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
+  const footerPaddingBottom = isFixedBottomPlayer ? 0 : bottomInset + 5
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const navStatus = useSettingValue('common.navStatus')
   const navOrder = useSettingValue('common.navOrder')
@@ -442,7 +451,12 @@ export default memo(() => {
         </View>
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: bottomInset + 5 }]}>
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: footerPaddingBottom, marginBottom: isFixedBottomPlayer ? 0 : 4 },
+        ]}
+      >
         {showExitBtn ? (
           <>
             <TouchableOpacity style={styles.footerBtn} onPress={() => handlePress('nav_exit')}>

@@ -21,7 +21,6 @@ import { isCached } from '@/plugins/player/utils'
 
 const MAP_PATH = privateStorageDirectoryPath + '/offline_url_map.json'
 const MAX_ENTRIES = 300
-const SAVE_DELAY_MS = 3_000
 
 interface OfflineUrlEntry {
   url: string
@@ -32,9 +31,11 @@ interface OfflineUrlEntry {
 const urlMap = new Map<string, OfflineUrlEntry>()
 let isLoaded = false
 let loadPromise: Promise<void> | null = null
-let saveTimer: ReturnType<typeof setTimeout> | null = null
 
-const entryKey = (source: string, id: string) => `${source}||${id}`
+// 离线映射以「源||歌曲id||音质」为键：同一首歌的多个音质各自独立记录与缓存，
+// 互不覆盖（SimpleCache 本身也按不同 URL 分别缓存）。升级前旧格式「源||id」不含音质，
+// 在 getOfflineCachedUrl 中做兼容兜底。
+const entryKey = (source: string, id: string, quality: string) => `${source}||${id}||${quality}`
 
 const load = async () => {
   if (isLoaded) return
@@ -57,16 +58,16 @@ const load = async () => {
   return loadPromise
 }
 
-const scheduleSave = () => {
-  if (saveTimer) return
-  saveTimer = setTimeout(() => {
-    saveTimer = null
-    const obj: Record<string, OfflineUrlEntry> = {}
-    for (const [key, entry] of urlMap) obj[key] = entry
-    writeFile(MAP_PATH, JSON.stringify(obj)).catch((err: unknown) => {
+// 立即落盘：映射文件仅 300 条以内、体积极小，每次记录直接写，消除 3s 防抖丢失窗口
+// （半截断网/杀进程/开发热重载导致映射未落盘 → 离线查不到 → 表现成「有缓存却播不了」）。
+const saveNow = () => {
+  const obj: Record<string, OfflineUrlEntry> = {}
+  for (const [key, entry] of urlMap) obj[key] = entry
+  writeFile(MAP_PATH, JSON.stringify(obj))
+    .then(() => { console.log(`[缓存追踪#0] 离线映射已落盘, 共 ${Object.keys(obj).length} 条`) })
+    .catch((err: unknown) => {
       console.log('[离线缓存] 映射文件写入失败:', err instanceof Error ? err.message : err)
     })
-  }, SAVE_DELAY_MS)
 }
 
 const evictOldest = () => {
@@ -94,9 +95,19 @@ export const recordOfflineUrl = (
   const source = musicInfo.source
   const id = musicInfo.id
   if (!source || !id) return
+  const q = quality ?? ''
+  const newKey = entryKey(source, id, q)
   while (urlMap.size >= MAX_ENTRIES) evictOldest()
-  urlMap.set(entryKey(source, id), { url, quality: quality ?? '', ts: Date.now() })
-  scheduleSave()
+  // 自修复：同一首歌、同一个 URL，但音质标注不同的旧记录（历史脏数据，常见是把 flac 误标成 master）
+  // 直接覆盖删除，避免离线回退时命中错误音质导致「显示母带、实为 SQ/flac」。
+  for (const [k, e] of urlMap) {
+    if (k !== newKey && k.startsWith(`${source}||${id}||`) && e.url === url && e.quality !== q) {
+      urlMap.delete(k)
+    }
+  }
+  urlMap.set(newKey, { url, quality: q, ts: Date.now() })
+  console.log(`[缓存追踪#1] 记录离线映射: songId=${id} source=${source} quality=${q || '(未指定)'} url=${url}`)
+  saveNow()
 }
 
 /**
@@ -104,28 +115,66 @@ export const recordOfflineUrl = (
  * isCached 走原生缓存索引，不发任何网络请求。命中后由调用方直接把该 URL 喂给播放器。
  */
 export const getOfflineCachedUrl = async (
-  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
+  musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
+  quality?: string
 ): Promise<{ url: string, quality: string } | null> => {
   if ('progress' in musicInfo) return null
   const source = musicInfo.source
   const id = musicInfo.id
   if (!source || !id) return null
+  // 权威音质：调用方应传入 getPlayQuality 算出的真实意图音质（离线也能从歌曲本地音质表得出）。
+  // 以它作为离线回退的显示音质，避免信任可能脏掉的记录值（早期版本把 flac 误记成 master）。
+  // 仅在无权威音质时回退到记录值。
+  const requestedQuality = quality ?? ''
   await load()
-  const key = entryKey(source, id)
-  const entry = urlMap.get(key)
+  // 优先精确匹配「源||id||音质」；未命中时兼容升级前旧格式「源||id」。
+  // 升级前已缓存的歌仍能离线续播，重播在线后会写入新格式 key 覆盖。
+  let key = entryKey(source, id, requestedQuality)
+  let entry = requestedQuality ? urlMap.get(key) : undefined
   if (!entry) {
-    // [缓存追踪#5] 该歌从没成功提交过播放 URL（或映射被 LRU 清掉），离线兜底无从下手
-    console.log(`[缓存追踪#5] 离线兜底: 映射未命中 songId=${id} source=${source}`)
+    const legacy = urlMap.get(`${source}||${id}`)
+    if (legacy && legacy.url) {
+      entry = legacy
+      key = `${source}||${id}`
+    }
+  }
+  if (!entry) {
+    // 精确匹配/旧格式均未命中：扫描该歌所有已记录音质，挑任一仍驻留原生缓存的续播，
+    // 贴合「有缓存就能播」的离线需求（在线听过某音质、离线切到另一音质时也能借已缓存音质续播）。
+    // 优先挑「音质==权威意图音质」的条目，避免借到错标音质的历史脏记录。
+    let found: { key: string, entry: OfflineUrlEntry } | null = null
+    const stale: string[] = []
+    for (const [k, e] of urlMap) {
+      if (!k.startsWith(`${source}||${id}||`)) continue
+      const ok = await isCached(e.url).catch(() => false)
+      if (ok) {
+        if (e.quality === requestedQuality) { found = { key: k, entry: e }; break }
+        if (!found) found = { key: k, entry: e }
+      } else stale.push(k)
+    }
+    for (const k of stale) urlMap.delete(k)
+    if (stale.length) saveNow()
+    if (found) {
+      const finalQuality = requestedQuality || found.entry.quality
+      console.log(`[缓存追踪#7][离线缓存] 命中(本地缓存存在, 回退音质): songId=${id} source=${source} quality=${finalQuality} url=${found.entry.url}`)
+      return { url: found.entry.url, quality: finalQuality }
+    }
+    // [缓存追踪#5] 该歌从没成功提交过播放 URL（或映射被 LRU 清掉/全部已淘汰），离线兜底无从下手
+    console.log(`[缓存追踪#5] 离线兜底: 映射未命中(或无残留缓存) songId=${id} source=${source} quality=${requestedQuality || '(未指定)'}`)
     return null
   }
   const cached = await isCached(entry.url).catch(() => false)
   if (!cached) {
     // 缓存已被 LRU 淘汰/清空：删掉失效映射，避免下次空查
     // [缓存追踪#6] 映射还在，但原生缓存里已没有该 URL 的数据（LRU 淘汰/清缓存/当时没缓存全）
-    console.log(`[缓存追踪#6] 离线兜底: 映射存在但缓存已失效(淘汰/未缓存全) songId=${id} source=${source}`)
+    console.log(`[缓存追踪#6] 离线兜底: 映射存在但缓存已失效(淘汰/未缓存全) songId=${id} source=${source} quality=${entry.quality}`)
     urlMap.delete(key)
-    scheduleSave()
+    saveNow()
     return null
   }
-  return { url: entry.url, quality: entry.quality }
+  // [缓存追踪#7] 离线命中且原生缓存索引确认该 URL 有数据（isCached=true），
+  // 即「音频字节确实躺在本地 SimpleCache」，离线把该 URL 喂给播放器即走本地，不请求网络
+  const finalQuality = requestedQuality || entry.quality
+  console.log(`[缓存追踪#7][离线缓存] 命中(本地缓存存在): songId=${id} source=${source} quality=${finalQuality} url=${entry.url}`)
+  return { url: entry.url, quality: finalQuality }
 }

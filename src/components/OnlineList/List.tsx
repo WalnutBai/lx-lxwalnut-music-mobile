@@ -102,7 +102,6 @@ const List = forwardRef<ListType, ListProps>(
     */
     const { width: winWidth, height: winHeight } = useWindowSize()
     const rowInfo = useMemo(() => getRowInfo(rowType), [rowType, winWidth, winHeight])
-    const isShowAlbumName = useSettingValue('list.isShowAlbumName')
     const instanceIdRef = useRef(++onlineListInstanceCounter)
 
     useImperativeHandle(ref, () => ({
@@ -258,7 +257,6 @@ const List = forwardRef<ListType, ListProps>(
           selectedList={selectedList}
           playingId={playingId}
           rowInfo={rowInfo}
-          isShowAlbumName={isShowAlbumName}
         />
       )
     }

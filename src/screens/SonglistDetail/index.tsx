@@ -386,6 +386,9 @@ export default ({
   // ⚠️ 竖屏也不跟着让开（抽屉锁 / PagerView 禁滑 / 竖屏顶栏隐藏全都不要）：竖屏行为保持不变。
   const isDetailOverlay = Boolean(onBack)
 
+  // 宿主页 id：覆盖层打开时所属的导航页。除顶栏让开外，还供返回处理判定「本组件
+  // 当前是否可见」（见下方 onBackPress 的宿主页判定，2026-09-27 跨页返回串扰修复）。
+  const overlayNavIdRef = useRef<string | null>(null)
   useLayoutEffect(() => {
     // ⚠️ 必须是 useLayoutEffect（不是 useEffect）：要在覆盖层首帧绘制之前就把首页顶栏隐藏掉。
     // useEffect 跑在首帧之后，会先出现一帧「详情页已经铺开、顶栏还在」并伴随一次整体上移的跳动。
@@ -393,9 +396,11 @@ export default ({
     // key 用打开时的导航页 id：首页各页常驻（PagerView 不回收），
     // 若用全局布尔，某个页里的详情层在切页后仍挂载，会把别的页顶栏也隐藏掉。
     const navId = commonState.navActiveId
+    overlayNavIdRef.current = navId
     requestFullscreenDetail(navId)
     return () => {
       releaseFullscreenDetail(navId)
+      overlayNavIdRef.current = null
     }
   }, [isDetailOverlay])
   useEffect(() => {
@@ -560,6 +565,15 @@ export default ({
 
   useEffect(() => {
     const onBackPress = () => {
+      // ⚠️ 宿主页判定（2026-09-27）：本组件被搜索页/歌单广场/我的列表/在线列表组等多个
+      // 主页 nav 页以覆盖层方式挂载，而主页各 nav 页是 PagerView 常驻、不卸载的 —— 用户
+      // 在 A 页打开歌单详情后横滑到 B 页，本 handler 仍注册着且注册时间晚于多数兜底
+      // handler（LIFO 先执行），会把 B 页的返回事件抢走（表现为返回操作作用到了另一个
+      // 界面的详情上）。打开时已把宿主页 id 记进 overlayNavIdRef（与顶栏让开同一来源），
+      // 宿主页不是当前可见页就一律不消费。
+      if (overlayNavIdRef.current && commonState.navActiveId !== overlayNavIdRef.current) {
+        return false
+      }
       const lastScreen = commonState.componentIds[commonState.componentIds.length - 1]
 
       if (lastScreen && lastScreen.name !== COMPONENT_IDS.home) {

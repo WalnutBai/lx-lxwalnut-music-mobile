@@ -24,7 +24,7 @@ import playerState from '@/store/player/state'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import Text from '@/components/common/Text'
-import { setMylistBackHandler } from '@/utils/mylistBackState'
+import { isMylistPageActive, setMylistBackHandler } from '@/utils/mylistBackState'
 import { getUserListOrigin, type MyListCategory } from './listCategory'
 
 type ViewMode = 'home' | 'music' | MyListCategory
@@ -50,7 +50,19 @@ export default memo(() => {
   const viewRef = useRef<ViewMode>('home')
   const [navTarget, setNavTarget] = useState<NavTarget | null>(null)
 
+  // 页内视图（卡片）打开/关闭记录（2026-09-27 用户要求：卡片何时被打开、何时被关闭都要有日志）
+  const prevViewStateRef = useRef<{ view: ViewMode; navTarget: NavTarget | null }>({
+    view: 'home',
+    navTarget: null,
+  })
   useEffect(() => {
+    const prev = prevViewStateRef.current
+    if (prev.view !== view || prev.navTarget !== navTarget) {
+      console.log(
+        `[我的列表] 页内视图变化 | 视图 ${prev.view}→${view} 跳转页 ${prev.navTarget ?? '-'}→${navTarget ?? '-'} navActiveId=${commonState.navActiveId}`
+      )
+      prevViewStateRef.current = { view, navTarget }
+    }
     viewRef.current = view
     if (navTarget) {
       setMylistBackHandler(() => {
@@ -85,6 +97,15 @@ export default memo(() => {
 
   useEffect(() => {
     const handleBackPress = () => {
+      // ⚠️ 页面判定（2026-09-27）：本组件挂在「我的列表」这一页，而主页各 nav 页是
+      // PagerView 常驻、不卸载的。用户在我的列表打开卡片后横向滑到「在线列表」，本
+      // handler 仍挂着且注册时间晚于 Home 的兜底 handler（LIFO 后注册先执行），会把
+      // 在线列表的返回事件抢走，变成「人在在线列表，返回却关掉我的列表的卡片」。
+      const pageActive = isMylistPageActive()
+      console.log(
+        `[我的列表] 返回事件 | navActiveId=${commonState.navActiveId} 我的列表页可见=${pageActive} 当前视图=${viewRef.current}`
+      )
+      if (!pageActive) return false
       if (commonState.componentIds.length > 1 || viewRef.current === 'home') return false
       setView('home')
       return true
@@ -200,6 +221,10 @@ export default memo(() => {
   )
 
   const openCard = useCallback((card: CardInfo) => {
+    // 卡片打开记录（2026-09-27 用户要求：卡片何时被打开、何时被关闭都要有日志）
+    console.log(
+      `[我的列表] 打开卡片 | key=${card.key} 标题=${card.title} listId=${card.listId ?? '-'} 分类=${card.category ?? '-'} 跳转页=${card.navId ?? '-'}`
+    )
     if (card.listId) {
       setActiveList(card.listId)
       setView('music')

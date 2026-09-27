@@ -449,11 +449,58 @@ export const initSetting = async () => {
     'trueGaussianGradient'（白名单成员），归一化不会再改写它，历史值也不会漏网。
   */
   if (setting && compareVer((setting.version as string) ?? '', '2.6') < 0) {
-    if (setting['theme.dynamicBg'] === false) setting['theme.dynamicBg'] = true
-    if (setting['theme.dynamicBgGlobal'] === false) setting['theme.dynamicBgGlobal'] = true
-    if (setting['playDetail.bgStyle'] !== 'trueGaussianGradient') {
-      setting['playDetail.bgStyle'] = 'trueGaussianGradient'
-    }
+    // 这三个键默认就是启用态，迁移里不再对 false/true 做判定 —— 直接落位目标值：
+    // 默认启用的值写 `=== false` 守卫没有意义（该改的设备一个都漏不掉，不该改的
+    // 一个也躲不开），只会把「旧默认落盘」和「用户手动关过」绕成两套分支。
+    setting['theme.dynamicBg'] = true
+    setting['theme.dynamicBgGlobal'] = true
+    setting['playDetail.bgStyle'] = 'trueGaussianGradient'
+  }
+
+  /*
+    「点击歌曲自动切换播放列表」默认值翻转的补迁移（2026-09-27，version < '2.7'）：
+    存量设备上落盘的 `'list.isClickPlayList': false` → true。
+
+    背景：该键 2026-09-08（148067c）引入时默认 **false**，且同一提交把搜索结果 /
+    歌单详情页原本写死的「强制走 onPlayList」拆掉了 —— 从此 bilibili 多P
+    「点击进分P歌单」这条链路（OnlineList List.tsx handlePress → onPlayList →
+    搜索页/歌单详情的 bilibili 分支）也被这个开关闸住。2026-09-19（9751a04）把默认
+    改成 true，但没加迁移 —— `mergeSetting` 对已存在的键只保留存储值（processKey 的
+    skip 判定），而 09-08 之后启动过的设备都已把 false 落盘。
+    表现就是「多P 改成默认开启了，但更新后的用户点多P视频还是直接播放、不进分P歌单」。
+
+    ⚠️ 判定只看 `compareVer(setting.version, '2.7') < 0`（还没跑过本次启动）——
+    不对 false/true 做判定：该键默认就是启用态，直接落位目标值即可
+    （默认启用的值不写 false/true 判断，判定只会让「用户手动关过」和「旧默认落盘」
+    两种情况被同一套分支绕晕，结果却完全一样）。
+    存量里的 false 无论是旧默认落盘还是用户手动关的，本次一律拉到 true（与 '2.6'
+    动态背景三连开同一口径：本次意图就是「存量设备统一拿到新默认」）；
+    跑过一次后 version 落成 '2.7'，之后用户手动关掉不会再被覆写 —— 幂等。
+    新装设备（setting 为 null）走全默认值 true，根本不进这一段。
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.7') < 0) {
+    setting['list.isClickPlayList'] = true
+  }
+
+  /*
+    列表「歌手名·专辑名」后缀功能移除（2026-09-27，version < '2.8'）：
+    存量设备上落盘的 `'list.isShowAlbumName': true` → false。
+
+    背景：该键原本管的是歌曲列表里「歌手名·专辑名」那段后缀（在线列表
+    ListItem / 我的列表 ListItem / 播放列表三处消费）。它的设置项组件在
+    2026-09-17（32d9330）被删除（那次把播放详情页改用四套档案字段
+    `playDetail.isShowAlbumName`，列表这几处没跟着改造），于是键还在被读、
+    开关却没了 —— 老用户此前关过就永远开不回来。既然功能整体移除，
+    三处渲染代码已删，这里把存量值统一落位 false，避免同步 / 备份恢复
+    又把 true 写回来（`syncHelpers.ts` 的 `updateSetting(settings)` 是整体写回）。
+
+    ⚠️ 判定只看 `compareVer(setting.version, '2.8') < 0`（还没跑过本次启动）——
+    不对 false/true 做判定，直接落位目标值 false。
+    该键已无界面入口，用户改不了，拉回 false 不会覆盖任何用户意愿；
+    跑过一次后 version 落成 '2.8'，幂等。
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.8') < 0) {
+    setting['list.isShowAlbumName'] = false
   }
 
   const updatedSetting = updateSetting(setting, true)

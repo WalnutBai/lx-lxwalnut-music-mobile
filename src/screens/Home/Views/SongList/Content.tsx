@@ -48,6 +48,14 @@ export default () => {
 
   useEffect(() => {
     const onBackPress = () => {
+      // ⚠️ 页面判定（2026-09-27）：歌单广场有两个挂载点 —— 主页 nav_songlist 页，以及
+      // 新版「我的列表」里打开的「歌单」卡片（nav_love 页内，navTarget）。两个宿主页都
+      // 是 PagerView 常驻、不卸载的，用户打开过内嵌歌单详情（selectedList）后横滑到别的
+      // 页，本 handler 仍注册着且注册时间晚（LIFO 先执行），会抢走别的页的返回事件。
+      // 可见页不是这两个宿主页之一就一律不消费。
+      const pageVisible =
+        commonState.navActiveId === 'nav_songlist' || commonState.navActiveId === 'nav_love'
+      if (!pageVisible) return false
       if (selectedListRef.current) {
         if (commonState.componentIds.length > 1) {
           return false

@@ -86,6 +86,10 @@ export default () => {
 
   useEffect(() => {
     const onBackPress = () => {
+      // ⚠️ 页面判定（2026-09-27）：搜索页常驻不卸载，用户在这里打开过内嵌详情
+      // （selectedList）后横滑到别的页，本 handler 仍注册着且注册时间晚（LIFO 先执行），
+      // 会把别的页的返回事件抢走。可见页不是搜索页就一律不消费。
+      if (commonState.navActiveId !== 'nav_search') return false
       if (selectedListRef.current) {
         const lastScreen = commonState.componentIds[commonState.componentIds.length - 1]
 

@@ -4,7 +4,24 @@ import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
   /*
-    ⚠️ 2026-09-20 再 +1 到 '2.5'：把「软件默认主题」由「月里嫦娥」(`mid_autumn`) 改为
+    ⚠️ 2026-09-27 再 +1 到 '2.8'：列表里的「歌手名·专辑名」后缀功能已整体移除
+    （在线列表 / 我的列表 / 播放列表三处消费点全部删除），`list.isShowAlbumName`
+    默认值同步改为 false，并让存量设备跟上（`config/setting.ts` 的 `initSetting`
+    里 `compareVer(version,'2.8') < 0` 直接落位 false —— 该键已无界面开关，
+    用户改不了，拉回 false 不会覆盖任何用户意愿）。
+    注意与 `playDetail.isShowAlbumName`（播放详情页歌名下方的专辑名，四套档案、
+    播放详情设置弹窗里可开关）是两个不同的键，后者不受影响。
+
+    ⚠️ 2026-09-27 再 +1 到 '2.7'：把存量设备上残留的 `'list.isClickPlayList': false`
+    统一拉到 true。该键 2026-09-08（148067c）引入时默认 **false**，2026-09-19（9751a04）
+    把默认改成 **true**（「点击歌曲自动切换播放列表」，bilibili 多P集成为歌单的点击
+    入口也走它），但当时**没加迁移** —— `mergeSetting` 对已存在的键只保留存储值，
+    凡在 09-08 之后启动过的设备都已把 false 落盘，默认值翻转对它们完全无效，
+    表现为「点了 bilibili 多P视频不进分P歌单、直接播放了」。
+    迁移见 `config/setting.ts` 的 `initSetting`（`compareVer(version,'2.7') < 0` 且
+    存储值为 false 才改写；用户在 2.7 之后手动关掉的不再被覆写 —— 幂等）。
+
+    ⚠️ 2026-09-20 +1 到 '2.5'：把「软件默认主题」由「月里嫦娥」(`mid_autumn`) 改为
     「乌漆嘛黑」(`ming`，原名「青出于黑」)，并让存量设备跟上（`config/setting.ts` 的
     `initSetting` 里 `compareVer(version,'2.5') < 0` **且** `theme.id` 仍等于旧默认
     `'mid_autumn'` 才改写 —— 用户自己选过的任何主题一律不动，只跟随「从未改过主题」的设备）。
@@ -26,7 +43,7 @@ const defaultSetting: LX.AppSetting = {
     所以 `config/setting.ts` 的 `initSetting` 用 `version === '2.1'` 精准挑出这批设备
     并 ×5 还原（语义等价：12/20 = 60/100）。新装设备与从未跑过 2.1 的设备都不会命中。
   */
-  version: '2.6',
+  version: '2.8',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -281,7 +298,7 @@ const defaultSetting: LX.AppSetting = {
   'list.uiLayout': 'v1',
   'list.isClickPlayList': true,
   'list.isShowSource': true,
-  'list.isShowAlbumName': true,
+  'list.isShowAlbumName': false,
   'list.isSaveScrollLocation': true,
   'list.addMusicLocationType': 'top',
   'list.isShowMyListSubMenu': false,

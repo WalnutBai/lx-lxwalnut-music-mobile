@@ -14,6 +14,7 @@ import MetadataEditModal, {
 } from '@/components/MetadataEditModal'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
+import commonState from '@/store/common/state'
 import { useI18n } from '@/lang'
 import { confirmDialog, toast } from '@/utils/tools'
 import LocalSongRow, { ITEM_HEIGHT } from '../components/LocalSongRow'
@@ -45,6 +46,15 @@ export default ({
   onBackRef.current = onBack
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // ⚠️ 页面判定（2026-09-27）：本详情页有两个宿主 —— 主页 nav_local_music 页，以及
+      // 新版「我的列表」里打开的「本地音乐」卡片（nav_love 页内）。宿主页是 PagerView
+      // 常驻、不卸载的，用户打开本页后横滑到别的页，handler 仍注册着且注册时间晚（LIFO
+      // 先执行），会抢走别的页的返回事件。可见页不是宿主页之一就一律不消费。
+      const pageVisible =
+        commonState.navActiveId === 'nav_local_music' || commonState.navActiveId === 'nav_love'
+      if (!pageVisible) return false
+      // 若有其他屏幕在栈顶（如 PlayDetail），交给 RNN 默认 pop，不抢第一次返回
+      if (commonState.componentIds.length > 1) return false
       if (onBackRef.current) {
         onBackRef.current()
         return true

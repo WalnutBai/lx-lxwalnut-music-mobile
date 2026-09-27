@@ -25,6 +25,11 @@ export type FailureStrategyResult = {
   index: number
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   actualSource: string | null
+  // 真实/请求音质与置信度：getMusicPlayUrl 实际返回对象携带这些字段（取链成功/离线缓存命中时），
+  // 但基础类型原本缺失，导致消费点（getResolvedUrl 等）访问时报 TS2339。补为 optional 以对齐运行时事实，向后兼容。
+  requestedQuality?: LX.Quality
+  actualQuality?: LX.Quality
+  qualityConfidence?: 'confirmed' | 'suspected'
 }
 
 // 记录已尝试过本地文件播放的歌曲ID，防止因文件损坏导致死循环

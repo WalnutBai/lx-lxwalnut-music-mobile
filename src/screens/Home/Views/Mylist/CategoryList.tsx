@@ -22,7 +22,7 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
-import { setMylistBackHandler } from '@/utils/mylistBackState'
+import { isMylistPageActive, setMylistBackHandler } from '@/utils/mylistBackState'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
 import MusicList from './MusicList'
@@ -374,6 +374,13 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
     return () => setMylistBackHandler(null)
   }, [handleBackToList, onBack, showMusicList])
 
+  // 打开/关闭歌单详情的记录（2026-09-27 用户要求：卡片何时打开、何时关闭都要有日志）
+  useEffect(() => {
+    console.log(
+      `[我的列表-分类] 歌单详情${showMusicList ? '已打开' : '已关闭'} | navActiveId=${commonState.navActiveId}`
+    )
+  }, [showMusicList])
+
   // 从歌单详情返回列表视图（showMusicList 变 false）时重置恢复标记，
   // 让 FlatList 重新挂载后再次恢复上次位置
   useEffect(() => {
@@ -403,6 +410,16 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
 
   useEffect(() => {
     const onBackPress = () => {
+      // ⚠️ 页面判定（2026-09-27）：本组件属于「我的列表」页的页内详情，而主页各 nav 页
+      // 是 PagerView 常驻、不卸载的。用户在我的列表打开分类/歌单后横向滑到「在线列表」，
+      // 本 handler 仍然挂着，且注册时间晚于 Home 的兜底 handler（LIFO 后注册先执行），
+      // 会把在线列表的返回事件抢走，表现为「人在在线列表，返回却关掉了我的列表的卡片」。
+      // 只要当前可见页不是我的列表，就一律不消费，交回给真正可见的那一页处理。
+      const pageActive = isMylistPageActive()
+      console.log(
+        `[我的列表-分类] 返回事件 | navActiveId=${commonState.navActiveId} 我的列表页可见=${pageActive} 歌曲详情已开=${showMusicListRef.current}`
+      )
+      if (!pageActive) return false
       // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
       // 否则当 NewListUI 列表详情打开时进入 PlayDetail，第一次返回会被这里拦截
       // （关闭被盖住的列表详情），导致用户需要按两次返回才能退出 PlayDetail
@@ -410,9 +427,11 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
         return false
       }
       if (showMusicListRef.current) {
+        console.log(`[我的列表-分类] 返回 → 关闭歌曲详情，回到分类列表`)
         handleBackToList()
         return true
       }
+      console.log(`[我的列表-分类] 返回 → 关闭分类卡片，回到我的列表首页`)
       onBack()
       return true
     }

@@ -22,7 +22,7 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
-import { setMylistBackHandler } from '@/utils/mylistBackState'
+import { isMylistPageActive, setMylistBackHandler } from '@/utils/mylistBackState'
 import { useHorizontalMode } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
@@ -431,6 +431,11 @@ export default memo(() => {
 
   useEffect(() => {
     const onBackPress = () => {
+      // ⚠️ 页面判定（2026-09-27）：与 NewListUI/CategoryList 同因 —— 主页各 nav 页是
+      // PagerView 常驻、不卸载的，用户在我的列表打开详情后横向滑到别的页，本 handler
+      // 仍挂着且注册时间晚于 Home 的兜底 handler（LIFO 后注册先执行），会抢走别的页的
+      // 返回事件。可见页不是我的列表就一律不消费。
+      if (!isMylistPageActive()) return false
       // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
       // 否则当 NewListUI 列表详情打开时进入 PlayDetail，第一次返回会被这里拦截
       // （关闭被盖住的列表详情），导致用户需要按两次返回才能退出 PlayDetail

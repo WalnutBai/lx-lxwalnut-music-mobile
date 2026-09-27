@@ -462,7 +462,6 @@ const CloudPage = memo(
               onShowMenu={showMenu}
               selectedList={EMPTY_CLOUD_SELECTION}
               rowInfo={CLOUD_ROW_INFO}
-              isShowAlbumName={true}
               playingId={playMusicInfo.musicInfo?.id}
               listId={CLOUD_LIST_ID}
               hideLike={true}
