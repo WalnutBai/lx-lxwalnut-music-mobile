@@ -198,7 +198,7 @@ export const getQsPlayInfo = async (trackId, type) => {
   const backupUrl = entry.BackupPlayUrl || ''
   const url = mainUrl || backupUrl
   if (!url) throw new Error('qs: 未找到音频链接')
-  console.log('[QS 原始播放URL]', {
+  console.log('QS_RAW_PLAY_URL', {
     trackId: String(trackId),
     requestedQuality: type || '',
     actualQuality: entry.Quality || '',
@@ -227,7 +227,7 @@ export const downloadAndDecrypt = async (url, playAuth, trackId) => {
   // 命中解密缓存：同一首歌已解密过，直接返回，避免重复下载+解密
   const cached = await RNFetchBlob.fs.exists(decPath).catch(() => false)
   if (cached) {
-    console.log('[qs/util] ✅ 命中缓存（秒开）', trackId)
+    console.log('QS_UTIL event=cache_hit', trackId)
     return `file://${decPath}`
   }
 
@@ -239,11 +239,11 @@ export const downloadAndDecrypt = async (url, playAuth, trackId) => {
 
   // 当前接口返回普通 MP4 时不提供 PlayAuth；此时文件可直接交给播放器。
   if (!playAuth) {
-    console.log('[qs/util] ✅ 明文音频，跳过解密', trackId)
+    console.log('QS_UTIL event=plain_audio action=skip_decrypt', trackId)
     return `file://${encPath}`
   }
 
-  console.log('[qs/util] ⬇️ 加密音频，下载 + 原生解密', trackId)
+  console.log('QS_UTIL event=encrypted_audio action=download_and_native_decrypt', trackId)
   const outPath = await NativeModules.SodaDecrypt.decryptSodaAudio(
     String(encPath),
     String(playAuth),

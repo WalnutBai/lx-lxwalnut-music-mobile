@@ -61,7 +61,7 @@ export default async (setting: LX.AppSetting) => {
     if (!keys.includes('common.wy_cookie')) return
     const cookie = setting['common.wy_cookie']
     if (cookie) {
-      console.log('正在刷新网易云数据...')
+      console.log('REFRESH_PLATFORM_DATA platform=wy event=start')
       wyUserApi
         .getUid(cookie)
         .then((uid) =>
@@ -94,7 +94,7 @@ export default async (setting: LX.AppSetting) => {
     if (!keys.includes('common.tx_cookie')) return
     const cookie = setting['common.tx_cookie']
     if (cookie) {
-      console.log('正在刷新QQ音乐数据...')
+      console.log('REFRESH_PLATFORM_DATA platform=tx event=start')
       try {
         const allLikedMids: string[] = []
         let page = 1
@@ -111,7 +111,7 @@ export default async (setting: LX.AppSetting) => {
         }
 
         setTxLikedSongs(allLikedMids)
-        console.log(`QQ音乐喜欢歌曲加载成功，共 ${allLikedMids.length} 首`)
+        console.log(`REFRESH_PLATFORM_DATA platform=tx event=liked_songs_loaded count=${allLikedMids.length}`)
       } catch (err: any) {
         toast(`QQ音乐数据获取失败: ${err.message}`)
       }
@@ -120,9 +120,9 @@ export default async (setting: LX.AppSetting) => {
       try {
         const albums = await txUserApi.getAllFavAlbums()
         setTxSubscribedAlbums(albums)
-        console.log(`QQ音乐收藏专辑加载成功，共 ${albums.length} 张`)
+        console.log(`REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_loaded count=${albums.length}`)
       } catch (err: any) {
-        console.log(`QQ音乐收藏专辑获取失败: ${err.message}`)
+        console.log(`REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_failed error=${err.message}`)
       }
     } else {
       setTxLikedSongs([])
@@ -137,11 +137,11 @@ export default async (setting: LX.AppSetting) => {
     if (!keys.includes('common.kg_cookie')) return
     const cookie = setting['common.kg_cookie']
     if (cookie) {
-      console.log('正在刷新酷狗音乐数据...')
+      console.log('REFRESH_PLATFORM_DATA platform=kg event=start')
       try {
         const playlistsResult = await getUserPlaylists(cookie)
         if (!playlistsResult.success || !playlistsResult.data) {
-          console.log('酷狗歌单获取失败')
+          console.log('REFRESH_PLATFORM_DATA platform=kg event=playlist_failed')
           return
         }
         const allPlaylists = [
@@ -164,7 +164,7 @@ export default async (setting: LX.AppSetting) => {
           Boolean(playlist.isFavorites)
         )
         if (!favoritesPlaylist) {
-          console.log('未找到酷狗"我喜欢"歌单')
+          console.log('REFRESH_PLATFORM_DATA platform=kg event=favorite_playlist_missing')
           setKgLikedSongs([])
           return
         }
@@ -191,7 +191,7 @@ export default async (setting: LX.AppSetting) => {
         }
 
         setKgLikedSongs(allLikedIds)
-        console.log(`酷狗喜欢歌曲加载成功，共 ${allLikedIds.length} 首`)
+        console.log(`REFRESH_PLATFORM_DATA platform=kg event=liked_songs_loaded count=${allLikedIds.length}`)
       } catch (err: any) {
         toast(`酷狗数据获取失败: ${err.message}`)
       }

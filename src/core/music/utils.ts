@@ -401,7 +401,7 @@ export const getPlayQuality = (
         const msg = `偏好: ${preferredQuality} -> 实际: ${quality}`
         if (msg !== lastLoggedQualitySelection) {
           lastLoggedQualitySelection = msg
-          console.log(`[音质选择] ${msg}`)
+          console.log(`QUALITY_SELECT ${msg}`)
         }
       }
       return quality
@@ -412,7 +412,7 @@ export const getPlayQuality = (
     const msg = `偏好: ${preferredQuality} -> 兜底: 128k`
     if (msg !== lastLoggedQualitySelection) {
       lastLoggedQualitySelection = msg
-      console.log(`[音质选择] ${msg}`)
+      console.log(`QUALITY_SELECT ${msg}`)
     }
   }
   return '128k'
@@ -626,7 +626,7 @@ export const tryUserDefinedSourceToggle = async ({
   const preferredQuality = getPreferredQuality(musicInfo.source)
   const sourceList = getUserDefinedSourceList(undefined, musicInfo.source)
 
-  console.log('[播放策略] [切换音源] ========== 开始切换插件 ==========')
+  console.log('PLAY_STRATEGY SWITCH_SOURCE event=start action=switch_plugin')
   console.log(
     '[播放策略] [切换音源] 当前平台:',
     musicInfo.source,
@@ -637,7 +637,7 @@ export const tryUserDefinedSourceToggle = async ({
     '[播放策略] [切换音源] 可用插件列表:',
     sourceList.map((source) => `${source.name}(${source.id})`).join(', ') || '无'
   )
-  console.log('[播放策略] [切换音源] 最大尝试次数:', maxRetry)
+  console.log('PLAY_STRATEGY SWITCH_SOURCE event=start max_attempts=', maxRetry)
 
   let triedCount = 0
   const PLUGIN_TIMEOUT_MS = 8000
@@ -688,16 +688,16 @@ export const tryUserDefinedSourceToggle = async ({
       const result = await tryWithApiSourceWithTimeout(source.id)
 
       if (result?.url) {
-        console.log(`[播放策略] [切换音源]   插件 "${source.name}" 返回URL，开始验证...`)
+        console.log(`PLAY_STRATEGY SWITCH_SOURCE event=url_returned source=${source.name} action=validate`)
         const { valid, actualQuality, qualityConfidence } = await validateAudioUrl(
           result.url,
           preferredQuality,
           musicInfo.meta._qualitys,
-          (msg) => console.log(`[URL验证] ${msg}`),
+          (msg) => console.log(`URL_VALIDATE ${msg}`),
           { source: musicInfo.source }
         )
         if (!valid) {
-          console.log(`[播放策略] [切换音源]   插件 "${source.name}" URL不可播放，尝试下一个插件`)
+          console.log(`PLAY_STRATEGY SWITCH_SOURCE event=url_unplayable source=${source.name} action=next`)
           continue
         }
         const confirmedQuality =
@@ -710,8 +710,8 @@ export const tryUserDefinedSourceToggle = async ({
           result.isQualityFallback !== true && QUALITY_RANK.includes(result.type)
             ? result.type
             : null
-        console.log(`[播放策略] [切换音源] ========== 切换插件成功! ==========`)
-        console.log(`[播放策略] [切换音源] 成功插件: "${source.name}" (${source.id})`)
+        console.log(`PLAY_STRATEGY SWITCH_SOURCE event=succeeded`)
+        console.log(`PLAY_STRATEGY SWITCH_SOURCE event=selected source=${source.name} source_id=${source.id}`)
         onToggleSource(musicInfo)
         return {
           url: result.url,
@@ -721,7 +721,7 @@ export const tryUserDefinedSourceToggle = async ({
           isFromCache: false,
         }
       }
-      console.log(`[播放策略] [切换音源]   插件 "${source.name}" 超时或未返回播放地址`)
+      console.log(`PLAY_STRATEGY SWITCH_SOURCE event=timeout_or_empty source=${source.name} action=next`)
     } catch (err: unknown) {
       console.log(
         `[播放策略] [切换音源]   插件 "${source.name}" 请求失败: ${err instanceof Error ? err.message : String(err)}`
@@ -729,7 +729,7 @@ export const tryUserDefinedSourceToggle = async ({
     }
   }
 
-  console.log('[播放策略] [切换音源] ========== 所有插件均尝试失败 ==========')
+  console.log('PLAY_STRATEGY SWITCH_SOURCE event=all_sources_failed')
   throw new Error(global.i18n.t('toggle_source_failed'))
 }
 

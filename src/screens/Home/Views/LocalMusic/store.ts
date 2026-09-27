@@ -169,7 +169,7 @@ let qualityFillStarted = false
 const readQualityWithLog = async (s: LocalSong, reason: string): Promise<boolean> => {
   const raw = await readAudioQuality(s.path)
   if (!raw) {
-    console.log(`[本地音质] ${reason} ｜ 读取失败/无有效音频轨 ｜ ${s.name} ｜ ${s.path}`)
+    console.log(`LOCAL_QUALITY event=probe_failed reason=${reason} song=${s.name} path=${s.path}`)
     return false
   }
   const quality = classifyLocalQuality({
@@ -200,10 +200,10 @@ export const fillMissingQualities = async (): Promise<void> => {
   if (qualityFillStarted || !state.library) return
   const missing = state.library.songs.filter((s) => !s.quality && s.path)
   if (!missing.length) {
-    console.log(`[本地音质] 回填跳过：全部歌曲已有音质（${state.library.songs.length} 首）`)
+    console.log(`LOCAL_QUALITY event=backfill_skipped reason=all_tagged total=${state.library.songs.length}`)
     return
   }
-  console.log(`[本地音质] 回填开始：缺音质 ${missing.length} 首（共 ${state.library.songs.length} 首）`)
+  console.log(`LOCAL_QUALITY event=backfill_started missing=${missing.length} total=${state.library.songs.length}`)
   qualityFillStarted = true
   try {
     const byId = new Map(state.library.songs.map((s) => [s.id, s]))
@@ -216,11 +216,11 @@ export const fillMissingQualities = async (): Promise<void> => {
         if (changed) touched.add(s.id)
       } catch {
         // 文件不存在/无权限：跳过，下次进入仍会尝试
-        console.log(`[本地音质] 回填异常 ｜ ${target.name} ｜ ${target.path}`)
+        console.log(`LOCAL_QUALITY event=backfill_error song=${target.name} path=${target.path}`)
       }
     }
     if (!touched.size) {
-      console.log('[本地音质] 回填结束：0 首有变化')
+      console.log('LOCAL_QUALITY event=backfill_finished changed=0')
       return
     }
     const songs = [...byId.values()]
@@ -236,7 +236,7 @@ export const fillMissingQualities = async (): Promise<void> => {
     state.library = library
     await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
     localMusicEvent.emit('libraryUpdated', library)
-    console.log(`[本地音质] 回填结束：更新 ${touched.size} 首`)
+    console.log(`LOCAL_QUALITY event=backfill_finished changed=${touched.size}`)
   } finally {
     qualityFillStarted = false
   }
@@ -249,7 +249,7 @@ export const fillMissingQualities = async (): Promise<void> => {
  */
 export const recheckAllQualities = async (): Promise<number> => {
   if (qualityFillStarted || !state.library) return 0
-  console.log(`[本地音质] 手动重检开始：共 ${state.library.songs.length} 首`)
+  console.log(`LOCAL_QUALITY event=manual_rescan_started total=${state.library.songs.length}`)
   qualityFillStarted = true
   try {
     const byId = new Map(state.library.songs.map((s) => [s.id, s]))
@@ -261,11 +261,11 @@ export const recheckAllQualities = async (): Promise<number> => {
         const changed = await readQualityWithLog(target, '手动重检')
         if (changed) touched.add(s.id)
       } catch {
-        console.log(`[本地音质] 手动重检异常 ｜ ${target.name} ｜ ${target.path}`)
+        console.log(`LOCAL_QUALITY event=manual_rescan_error song=${target.name} path=${target.path}`)
       }
     }
     if (!touched.size) {
-      console.log('[本地音质] 手动重检结束：0 首有变化')
+      console.log('LOCAL_QUALITY event=manual_rescan_finished changed=0')
       return 0
     }
     const songs = [...byId.values()]
@@ -281,7 +281,7 @@ export const recheckAllQualities = async (): Promise<number> => {
     state.library = library
     await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
     localMusicEvent.emit('libraryUpdated', library)
-    console.log(`[本地音质] 手动重检结束：更新 ${touched.size} 首`)
+    console.log(`LOCAL_QUALITY event=manual_rescan_finished changed=${touched.size}`)
     return touched.size
   } finally {
     qualityFillStarted = false
@@ -305,7 +305,7 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
   if (folderScanning) {
     // 正在扫描中：不静默跳过，记录待扫描路径，当前扫描结束后自动补执行
     //（否则下载完成触发的扫描会被点击下载触发的扫描误杀，新歌永远进不来）
-    console.log('[本地音乐热更新] scanFolder 正在扫描中，记录 pending 待扫描路径=', folderPath)
+    console.log('LOCAL_SCAN event=scan_in_progress action=record_pending path=', folderPath)
     pendingFolderPath = folderPath
     return 0
   }
@@ -314,12 +314,12 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     const setting = settingState.setting
     const enableDurationFilter = setting[LM_SETTING_KEYS.enableDurationFilter] ?? true
     const minDuration = setting[LM_SETTING_KEYS.minDuration] || LOCAL_MUSIC_DEFAULT_MIN_DURATION
-    console.log('[本地音乐热更新] scanFolder 开始扫描，folderPath=', folderPath, 'enableDurationFilter=', enableDurationFilter, 'minDuration=', minDuration)
+    console.log('LOCAL_SCAN event=scan_started path=', folderPath, 'enable_duration_filter=', enableDurationFilter, 'min_duration=', minDuration)
     const newSongs = await scanFolderTree(folderPath, { enableDurationFilter, minDuration })
-    console.log('[本地音乐热更新] scanFolder 扫描到歌曲数=', newSongs.length)
+    console.log('LOCAL_SCAN event=scan_finished found=', newSongs.length)
     // 曲库尚未加载：直接以扫描结果建库
     if (!state.library) {
-      console.log('[本地音乐热更新] 曲库未加载，直接以扫描结果建库')
+      console.log('LOCAL_SCAN event=library_uninitialized action=build_from_scan')
       const grouped = groupSongs(newSongs)
       const library: LocalLibrary = {
         version: LOCAL_LIBRARY_VERSION,
@@ -331,13 +331,13 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       }
       state.library = library
       // ⚠️ 先广播（UI 立即刷新），再持久化（失败静默，不影响内存态）
-      console.log('[本地音乐热更新] 广播 libraryUpdated（建库），songs=', newSongs.length)
+      console.log('LOCAL_SCAN event=library_updated reason=built songs=', newSongs.length)
       localMusicEvent.emit('libraryUpdated', library)
       await saveLibrary({ songs: newSongs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists }).catch(() => {})
       return newSongs.length
     }
     // 合并：按路径更新已有条目（新歌追加）
-    console.log('[本地音乐热更新] scanFolder 合并，当前曲库 songs=', state.library.songs.length, '本次扫描到=', newSongs.length)
+    console.log('LOCAL_SCAN event=merge_started current=', state.library.songs.length, '| incoming=', newSongs.length)
     const byPath = new Map(state.library.songs.map((s) => [s.path, s]))
     let added = 0
     for (const s of newSongs) {
@@ -358,7 +358,7 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       }
     }
     if (!added) {
-      console.log('[本地音乐热更新] 无新增歌曲（新歌数=', newSongs.length, '全部已存在或为空）')
+      console.log('LOCAL_SCAN event=no_new_songs incoming=', newSongs.length)
       return 0
     }
     const songs = [...byPath.values()]
@@ -373,7 +373,7 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     }
     state.library = library
     // ⚠️ 先广播（UI 立即刷新），再持久化（失败静默，不影响内存态）
-    console.log('[本地音乐热更新] 合并完成，新增=', added, '广播 libraryUpdated，总 songs=', songs.length)
+    console.log('LOCAL_SCAN event=merge_finished added=', added, '| total=', songs.length)
     localMusicEvent.emit('libraryUpdated', library)
     await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists }).catch(() => {})
     return added
@@ -383,7 +383,7 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     if (pendingFolderPath) {
       const p = pendingFolderPath
       pendingFolderPath = null
-      console.log('[本地音乐热更新] 补执行 pending 扫描，folderPath=', p)
+      console.log('LOCAL_SCAN event=pending_scan_executed path=', p)
       void scanFolder(p).catch(() => {})
     }
   }
@@ -438,7 +438,7 @@ export const deleteLocalSongs = async (ids: string[]): Promise<number> => {
  */
 export const removeDuplicateSongs = async (): Promise<number> => {
   if (!state.library) return 0
-  console.log('[本地音乐去重] 开始，去重前 songs=', state.library.songs.length, '（判定口径：文件后缀+歌名+大小 完全一致）')
+  console.log('LOCAL_DEDUPE event=started before=', state.library.songs.length)
   const seen = new Set<string>()
   const keep: LocalSong[] = []
   let removedCount = 0
@@ -447,14 +447,14 @@ export const removeDuplicateSongs = async (): Promise<number> => {
     const key = [ext, s.name, s.size].join('\u0001')
     if (seen.has(key)) {
       removedCount++
-      console.log(`[本地音乐去重] 移除（第 ${removedCount} 条）：${s.name} ｜ ${s.path}`)
+      console.log(`LOCAL_DEDUPE event=removed index=${removedCount} song=${s.name} path=${s.path}`)
       continue
     }
     seen.add(key)
     keep.push(s)
   }
   if (!removedCount) {
-    console.log('[本地音乐去重] 无重复，移除 0 条')
+    console.log('LOCAL_DEDUPE event=finished removed=0')
     return 0
   }
   const grouped = groupSongs(keep)
@@ -468,7 +468,7 @@ export const removeDuplicateSongs = async (): Promise<number> => {
   }
   state.library = library
   await saveLibrary({ songs: keep, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
-  console.log(`[本地音乐去重] 完成：${state.library.songs.length + removedCount} → ${keep.length}，移除 ${removedCount} 条`)
+  console.log(`LOCAL_DEDUPE event=finished before=${state.library.songs.length + removedCount} after=${keep.length} removed=${removedCount}`)
   localMusicEvent.emit('libraryUpdated', library)
   return removedCount
 }
@@ -648,7 +648,7 @@ export const useLocalLibrary = (): LocalLibrary | null => {
   const [library, setLibrary] = useState<LocalLibrary | null>(state.library)
   useEffect(() => {
     const handleUpdate = () => {
-      console.log('[本地音乐热更新] useLocalLibrary 收到 libraryUpdated，songs=', state.library?.songs.length)
+      console.log('LOCAL_SCAN event=library_updated_received songs=', state.library?.songs.length)
       setLibrary(state.library)
     }
     localMusicEvent.on('libraryUpdated', handleUpdate)
@@ -692,7 +692,7 @@ const registerDownloadAutoUpdate = () => {
   if (autoUpdateRegistered) return
   autoUpdateRegistered = true
   let lastAt = 0
-  const log = (...args: any[]) => console.log('[本地音乐热更新]', ...args)
+  const log = (...args: any[]) => console.log('LOCAL_SCAN', ...args)
 
   const tryTrigger = (trigger: string, force = false) => {
     const now = Date.now()

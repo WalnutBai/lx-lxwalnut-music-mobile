@@ -177,7 +177,7 @@ const createLocalMusicInfos = async (
           const picPath = await readPic(path).catch(() => null)
           return { path, info, picPath, error: null }
         } catch (err) {
-          console.error(`[本地导入] 读取元数据失败: ${path}`, err instanceof Error ? err.message : err)
+          console.error(`LOCAL_IMPORT event=read_metadata_failed path=${path} error=`, err instanceof Error ? err.message : err)
           return { path, info: null, picPath: null, error: err.message || '未知错误' }
         }
       })
@@ -229,10 +229,10 @@ const handleUpdateMusics = async (
   total: number = 0,
   errorPath: string[] = []
 ) => {
-  console.log(`[本地导入] 开始读取元数据，共 ${filePaths.length} 个文件`)
+  console.log(`LOCAL_IMPORT event=read_metadata_started files=${filePaths.length}`)
   if (!total) total = filePaths.length
   const paths = filePaths.slice(index + 1, index + 11)
-  console.log(`[本地导入] 当前批次: ${paths.length} 个文件`)
+  console.log(`LOCAL_IMPORT event=batch_started files=${paths.length}`)
 
   const musicInfos = await createLocalMusicInfos(paths, errorPath)
   console.log(
@@ -245,10 +245,10 @@ const handleUpdateMusics = async (
     await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
   else {
     if (errorPath.length) {
-      console.log(`[本地导入] 有 ${errorPath.length} 个文件读取元数据失败`)
-      console.log(`[本地导入] 失败的文件:`)
+      console.log(`LOCAL_IMPORT event=read_metadata_failed_count count=${errorPath.length}`)
+      console.log(`LOCAL_IMPORT event=failed_files`)
       errorPath.forEach((p, i) => {
-        console.log(`[本地导入]   ${i + 1}. ${p.split('/').at(-1)}`)
+        console.log(`LOCAL_IMPORT event=failed_file index=${i + 1} name=${p.split('/').at(-1)}`)
       })
       log.warn(`LIBRARY metadata_parse_failed count=${errorPath.length} reason=parse_failed action=skip`)
       toast(
@@ -266,9 +266,9 @@ const handleUpdateMusics = async (
   }
 }
 export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: string) => {
-  console.log(`[本地导入] ========== 开始导入 ==========`)
-  console.log(`[本地导入] 歌单: ${listInfo.name}`)
-  console.log(`[本地导入] 路径: ${path}`)
+  console.log(`LOCAL_IMPORT event=start`)
+  console.log(`LOCAL_IMPORT event=context list=${listInfo.name}`)
+  console.log(`LOCAL_IMPORT event=context path=${path}`)
 
   setFetchingListStatus(listInfo.id, true)
   let importSuccess = false
@@ -276,14 +276,14 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
   let importedCount = 0
 
   try {
-    console.log(`[本地导入] 扫描音频文件...`)
+    console.log(`LOCAL_IMPORT event=scanning_audio_files`)
     const files = await scanAudioFiles(path)
-    console.log(`[本地导入] 找到 ${files.length} 个音频文件`)
+    console.log(`LOCAL_IMPORT event=audio_files_found count=${files.length}`)
 
     if (files.length) {
-      console.log(`[本地导入] 音频文件列表:`)
+      console.log(`LOCAL_IMPORT event=audio_file_list`)
       files.forEach((f, i) => {
-        console.log(`[本地导入]   ${i + 1}. ${f.name} (${f.mimeType || '未知类型'})`)
+        console.log(`LOCAL_IMPORT event=audio_file index=${i + 1} name=${f.name} mime=${f.mimeType || 'unknown'}`)
       })
 
       const throttleUpdateMusics = createThrottleAddMusics(
@@ -301,7 +301,7 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
         settingState.setting['list.addMusicLocationType']
       )
       importedCount = files.length
-      console.log(`[本地导入] 成功添加 ${files.length} 首歌曲到歌单`)
+      console.log(`LOCAL_IMPORT event=added_to_list count=${files.length}`)
       toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: files.length }), 'long')
       await handleUpdateMusics(
         files.map((f) => f.path),
@@ -309,22 +309,22 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
       )
       importSuccess = true
     } else {
-      console.log(`[本地导入] 未找到音频文件`)
+      console.log(`LOCAL_IMPORT event=no_audio_files`)
       toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
       importError = '未找到音频文件'
     }
   } catch (error) {
-    console.error(`[本地导入] 导入失败:`, error instanceof Error ? error.message : error)
+    console.error(`LOCAL_IMPORT event=import_failed error=`, error instanceof Error ? error.message : error)
     importError = error.message || '未知错误'
     toast(`导入失败: ${error.message}`, 'long')
   } finally {
     setFetchingListStatus(listInfo.id, false)
-    console.log(`[本地导入] ========== 导入完成 ==========`)
+    console.log(`LOCAL_IMPORT event=finished`)
     if (importSuccess) {
-      console.log(`[本地导入] 最终结果: 成功导入 ${importedCount} 首歌曲`)
+      console.log(`LOCAL_IMPORT event=result imported=${importedCount}`)
     } else {
-      console.log(`[本地导入] 最终结果: 失败`)
-      console.log(`[本地导入] 失败原因: ${importError}`)
+      console.log(`LOCAL_IMPORT event=result status=failed`)
+      console.log(`LOCAL_IMPORT event=result reason=${importError}`)
     }
   }
 }

@@ -98,10 +98,10 @@ const runDownloadTask = async (task: DownloadTask) => {
   try {
     await startDownload(task)
   } catch (error: any) {
-    console.error(`[DownQueue] 下载抛异常 | id=${task.id} | 错误=${error?.message || error}`)
+    console.error(`DOWN_QUEUE event=download_exception task_id=${task.id} error=${error?.message || error}`)
     const currentTask = downloadState.tasks.find((t) => t.id === task.id)
     if (currentTask && currentTask.status === 'paused') {
-      console.log(`[DownQueue] 任务已被暂停，忽略下载错误 | id=${task.id}`)
+      console.log(`DOWN_QUEUE event=download_error_ignored reason=task_paused task_id=${task.id}`)
     } else {
       downloadActions.updateTask(task.id, { status: 'error', errorMsg: error.message })
     }
@@ -128,7 +128,7 @@ const processQueue = () => {
     void runDownloadTask(task)
   }
   if (activeDownloadCount >= max && taskQueue.length > 0) {
-    console.log(`[DownQueue] 已达最大并发(${max})，剩余 ${taskQueue.length} 个任务排队中`)
+    console.log(`DOWN_QUEUE event=max_concurrency_reached max=${max} queued=${taskQueue.length}`)
   }
 }
 
@@ -140,7 +140,7 @@ const startDownload = async (task: DownloadTask) => {
   // 如果用户已经暂停了该任务（例如在等待队列中刚被取出、或 reupload 任务被暂停），直接退出
   const initialTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!initialTask || initialTask.status === 'paused') {
-    console.log(`[DownQueue] 任务已被暂停，跳过 startDownload | id=${task.id}`)
+    console.log(`DOWN_QUEUE event=start_skipped reason=task_paused task_id=${task.id}`)
     return
   }
 
@@ -190,13 +190,13 @@ const startDownload = async (task: DownloadTask) => {
     //   }
     // } else {
     if (task.musicInfo.source === 'bilibili') {
-      console.log(`[Download] 处理 bilibili 源`)
+      console.log(`DOWNLOAD event=source_handling source=bilibili`)
       try {
         const result = await bilibiliSdk.getMusicUrl(task.musicInfo, task.quality).promise
         url = result.url
         if (result.headers) {
           headers = result.headers
-          console.log(`[Download] 使用 bilibili 自定义 headers`)
+          console.log(`DOWNLOAD event=use_custom_headers source=bilibili`)
         }
       } catch (error: any) {
         toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short')
@@ -219,7 +219,7 @@ const startDownload = async (task: DownloadTask) => {
   // 获取 URL 阶段可能被用户暂停；如果状态已变，则不再继续下载
   const currentTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!currentTask || currentTask.status === 'paused') {
-    console.log(`[DownQueue] 任务在获取 URL 阶段被暂停，终止下载 | id=${task.id}`)
+    console.log(`DOWN_QUEUE event=aborted stage=fetch_url reason=task_paused task_id=${task.id}`)
     return
   }
 
@@ -229,7 +229,7 @@ const startDownload = async (task: DownloadTask) => {
   let downloadFilePath = task.filePath
   if (isBilibiliSource && urlExtension) {
     downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
-    console.log(`[Download] Bilibili 源使用临时路径下载: ${downloadFilePath}`)
+    console.log(`DOWNLOAD event=temp_path_download source=bilibili path=${downloadFilePath}`)
   } else if (urlExtension && urlExtension !== taskExt) {
     downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
     finalFilePath = `${downloadDir}/${task.fileName}.${urlExtension}`
@@ -253,14 +253,14 @@ const startDownload = async (task: DownloadTask) => {
       downloadedFilePath = reuploadPaths.get(task.id)!
       reuploadPaths.delete(task.id)
       finalFilePath = downloadedFilePath // 避免后续重命名把缓存文件移走
-      console.log('[Reupload] 复用已下载文件，跳过下载:', downloadedFilePath)
+      console.log('REUPLOAD event=reuse_local_file action=skip_download path=', downloadedFilePath)
     } else if (url.startsWith('file://') || url.startsWith('/')) {
       // 汽水 SDK 已完成下载/解密，返回的是本地文件 URI，不能再交给 RNFetchBlob 发起 HTTP 请求。
       downloadedFilePath = url.startsWith('file://') ? url.slice('file://'.length) : url
       if (!(await RNFetchBlob.fs.exists(downloadedFilePath))) {
         throw new Error(`本地音频文件不存在: ${downloadedFilePath}`)
       }
-      console.log('[Download] 使用音源已准备好的本地文件:', downloadedFilePath)
+      console.log('DOWNLOAD event=use_source_prepared_file path=', downloadedFilePath)
     } else {
       const downloadTask = RNFetchBlob.config({
         path: downloadFilePath,
@@ -273,7 +273,7 @@ const startDownload = async (task: DownloadTask) => {
         // 用户暂停后，忽略仍可能残留的进度回调，避免进度条在暂停后还继续跑
         const currentProgressTask = downloadState.tasks.find((t) => t.id === task.id)
         if (!currentProgressTask || currentProgressTask.status !== 'downloading') {
-          console.log(`[DownQueue] 任务已暂停/不存在，忽略进度回调 | id=${task.id}`)
+          console.log(`DOWN_QUEUE event=progress_ignored reason=task_paused_or_missing task_id=${task.id}`)
           return
         }
 
@@ -301,16 +301,16 @@ const startDownload = async (task: DownloadTask) => {
 
       const res = await downloadTask
       downloadedFilePath = res.path()
-      console.log('下载完成:', downloadedFilePath)
+      console.log('DOWNLOAD event=finished path=', downloadedFilePath)
     }
 
     if (finalFilePath !== downloadedFilePath) {
       try {
         await RNFetchBlob.fs.mv(downloadedFilePath, finalFilePath)
         downloadedFilePath = finalFilePath
-        console.log(`[Download] 重命名为最终路径: ${downloadedFilePath}`)
+        console.log(`DOWNLOAD event=rename_to_final path=${downloadedFilePath}`)
       } catch (renameError) {
-        console.warn('[Download] 重命名失败:', renameError)
+        console.warn('DOWNLOAD event=rename_failed error=', renameError)
       }
     }
     downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath })
@@ -325,14 +325,14 @@ const startDownload = async (task: DownloadTask) => {
         confirmQualityBySize(
           actualSizeMB,
           qualitySizes as Record<string, { size: string | null }>,
-          (message) => console.log(`[下载音质验证] ${message}`)
+          (message) => console.log(`DOWNLOAD_QUALITY_VALIDATE ${message}`)
         ) ??
         findSuspectedQualityBySize(
           actualSizeMB,
           qualitySizes as Record<string, { size: string | null }>
         )
       if (matched && matched !== task.quality) {
-        console.log(`[下载音质验证] 请求 ${task.quality} 实际 ${matched}，更新任务音质标注`)
+        console.log(`DOWNLOAD_QUALITY_VALIDATE event=quality_matched requested=${task.quality} actual=${matched} action=update_task`)
         downloadActions.updateTask(task.id, { quality: matched as LX.Quality })
       }
     }
@@ -341,12 +341,12 @@ const startDownload = async (task: DownloadTask) => {
     if (!isBilibiliSource && target !== 'wycloud') {
       await handleMetadata(task, downloadedFilePath)
     } else if (isBilibiliSource) {
-      console.log('[Download] Bilibili 源跳过元数据处理')
+      console.log('DOWNLOAD event=metadata_skipped source=bilibili')
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
       })
     } else {
-      console.log('[Download] 网易云盘目标保留原始音频，跳过本地元数据改写')
+      console.log('DOWNLOAD event=metadata_skipped reason=wy_cloud_keep_original')
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
       })
@@ -404,7 +404,7 @@ const startDownload = async (task: DownloadTask) => {
         toast(`${uploadFileName} 已上传到 OneDrive!`, 'short')
         return
       } catch (uploadError: any) {
-        console.error('[Download] OneDrive 上传失败:', uploadError)
+        console.error('DOWNLOAD event=upload_failed target=onedrive error=', uploadError)
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
@@ -469,7 +469,7 @@ const startDownload = async (task: DownloadTask) => {
         toast(`${uploadFileName} 已上传到 WebDAV!`, 'short')
         return
       } catch (uploadError: any) {
-        console.error('[Download] WebDAV 上传失败:', uploadError)
+        console.error('DOWNLOAD event=upload_failed target=webdav error=', uploadError)
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
@@ -532,7 +532,7 @@ const startDownload = async (task: DownloadTask) => {
         return
       } catch (uploadError: unknown) {
         const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
-        console.error('[Download] 网易云盘上传失败:', uploadError)
+        console.error('DOWNLOAD event=upload_failed target=wy_cloud error=', uploadError)
         downloadActions.updateTask(task.id, { status: 'error', errorMsg: message })
         toast(`网易云盘上传失败: ${message}`, 'long')
         return
@@ -564,10 +564,10 @@ const startDownload = async (task: DownloadTask) => {
 }
 
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
-  console.log('开始处理元数据:', filePath)
+  console.log('METADATA event=processing_started path=', filePath)
 
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
-  console.log(`[Metadata] 文件格式: ${fileExt}`)
+  console.log(`METADATA event=file_format ext=${fileExt}`)
 
   if (settingState.setting['download.writeMetadata']) {
     try {
@@ -589,7 +589,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, tags: 'success' },
       })
     } catch (e: any) {
-      console.error('[Metadata] 标签信息写入失败:', e?.message || e)
+      console.error('METADATA event=tag_write_failed error=', e?.message || e)
       toast('标签信息写入失败', 'short')
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, tags: 'fail' },
@@ -605,17 +605,17 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       const picUrl = await getPicUrl({ musicInfo: task.musicInfo })
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
       coverTempPath = `${downloadDir}/temp.${extension}`
-      console.log(`[Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`)
+      console.log(`METADATA event=cover_download url=${picUrl} temp_path=${coverTempPath}`)
       await downloadCoverToFile(picUrl, coverTempPath)
-      console.log(`[Metadata] 封面下载完成，开始写入到音频文件`)
+      console.log(`METADATA event=cover_downloaded action=write_to_audio`)
       await writePic(filePath, coverTempPath)
       await unlink(coverTempPath)
-      console.log(`[Metadata] 封面写入完成`)
+      console.log(`METADATA event=cover_written`)
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, cover: 'success' },
       })
     } catch (e: any) {
-      console.error('[Metadata] 封面写入失败:', e?.message || e)
+      console.error('METADATA event=cover_write_failed error=', e?.message || e)
       toast('封面写入失败', 'short')
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, cover: 'fail' },
@@ -643,7 +643,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       if (settingState.setting['download.writeEmbedLyric']) {
         const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (embedLyricContent) {
-          console.log(`[Metadata] 写入嵌入歌词`)
+          console.log(`METADATA event=embedded_lyric_write`)
           await writeLyric(filePath, embedLyricContent)
         }
       }
@@ -651,7 +651,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (finalLyricContent) {
           const lrcPath = `${baseFilePath}.lrc`
-          console.log(`[Metadata] 写入歌词文件: ${lrcPath}`)
+          console.log(`METADATA event=lyric_file_write path=${lrcPath}`)
           await writeFile(lrcPath, finalLyricContent)
         }
       }
@@ -659,7 +659,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, lyric: 'success' },
       })
     } catch (e: any) {
-      console.error('[Metadata] 歌词写入失败:', e?.message || e)
+      console.error('METADATA event=lyric_write_failed error=', e?.message || e)
       toast('歌词写入失败', 'short')
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, lyric: 'fail' },
@@ -675,13 +675,13 @@ export const retryMetadata = async (taskId: string) => {
     return
   }
 
-  console.log(`[Retry Metadata] 开始重试元数据写入，文件: ${task.filePath}`)
+  console.log(`RETRY_METADATA event=retry_started path=${task.filePath}`)
   toast('正在尝试重新获取元信息...')
   const filePath = task.filePath
   const metadataStatus = { ...task.metadataStatus }
 
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
-  console.log(`[Retry Metadata] 文件格式: ${fileExt}`)
+  console.log(`RETRY_METADATA event=file_format ext=${fileExt}`)
 
   if (metadataStatus.tags === 'fail' && settingState.setting['download.writeMetadata']) {
     try {
@@ -690,7 +690,7 @@ export const retryMetadata = async (taskId: string) => {
           ? `${task.musicInfo.name} (${task.musicInfo.alias})`
           : task.musicInfo.name
 
-      console.log(`[Retry Metadata] 写入标签: title=${title}, singer=${task.musicInfo.singer}`)
+      console.log(`RETRY_METADATA event=tag_write title=${title} singer=${task.musicInfo.singer}`)
       await writeMetadata(
         filePath,
         {
@@ -701,7 +701,7 @@ export const retryMetadata = async (taskId: string) => {
         true
       )
       metadataStatus.tags = 'success'
-      console.log(`[Retry Metadata] 标签写入成功`)
+      console.log(`RETRY_METADATA event=tag_write_succeeded`)
     } catch (e: any) {
       console.error(
         `[Retry Metadata] Write Tags Error for ${task.musicInfo.name}:`,
@@ -718,13 +718,13 @@ export const retryMetadata = async (taskId: string) => {
       const extension = getFileExtensionFromUrl(picUrl) || 'jpg'
       coverTempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_temp_pic_${task.id}.${extension}`
 
-      console.log(`[Retry Metadata] 下载封面: ${picUrl} -> ${coverTempPath}`)
+      console.log(`RETRY_METADATA event=cover_download url=${picUrl} temp_path=${coverTempPath}`)
       await downloadCoverToFile(picUrl, coverTempPath)
-      console.log(`[Retry Metadata] 封面下载完成，开始写入`)
+      console.log(`RETRY_METADATA event=cover_downloaded action=write`)
       await writePic(filePath, coverTempPath)
       await unlink(coverTempPath)
       metadataStatus.cover = 'success'
-      console.log(`[Retry Metadata] 封面写入成功`)
+      console.log(`RETRY_METADATA event=cover_write_succeeded`)
     } catch (e: any) {
       console.error(
         `[Retry Metadata] Write Cover Error for ${task.musicInfo.name}:`,
@@ -754,7 +754,7 @@ export const retryMetadata = async (taskId: string) => {
       if (settingState.setting['download.writeEmbedLyric']) {
         const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (embedLyricContent) {
-          console.log(`[Retry Metadata] 写入嵌入歌词`)
+          console.log(`RETRY_METADATA event=embedded_lyric_write`)
           await writeLyric(filePath, embedLyricContent)
         }
       }
@@ -762,12 +762,12 @@ export const retryMetadata = async (taskId: string) => {
         const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (finalLyricContent) {
           const lrcPath = `${baseFilePath}.lrc`
-          console.log(`[Retry Metadata] 写入歌词文件: ${lrcPath}`)
+          console.log(`RETRY_METADATA event=lyric_file_write path=${lrcPath}`)
           await writeFile(lrcPath, finalLyricContent)
         }
       }
       metadataStatus.lyric = 'success'
-      console.log(`[Retry Metadata] 歌词写入成功`)
+      console.log(`RETRY_METADATA event=lyric_write_succeeded`)
     } catch (e: any) {
       console.error(
         `[Retry Metadata] Write Lyric Error for ${task.musicInfo.name}:`,
@@ -805,7 +805,7 @@ export const retryUploadTask = (taskId: string) => {
   const task = downloadState.tasks.find((item) => item.id === taskId)
   if (!task) return
   if (task.target === 'wycloud') {
-    console.log('[Reupload] 网易云盘任务重新下载原始音频，避免重用旧版已改写缓存')
+    console.log('REUPLOAD event=redownload_original reason=avoid_stale_rewritten_cache')
     retryTask(taskId)
     return
   }
@@ -819,16 +819,16 @@ export const retryUploadTask = (taskId: string) => {
     .exists(localPath)
     .then((exists) => {
       if (!exists) {
-        console.warn(`[Reupload] 本地文件不存在，退回重新下载: ${localPath}`)
+        console.warn(`REUPLOAD event=local_file_missing action=redownload path=${localPath}`)
         retryTask(t.id)
         return
       }
-      console.log(`[Reupload] 开始重新上传已有文件: ${localPath}`)
+      console.log(`REUPLOAD event=reupload_started path=${localPath}`)
       toast('正在重新上传已下载的文件...')
       downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined })
       reuploadPaths.set(t.id, localPath)
       void startDownload(t).catch((err) => {
-        console.error('[Reupload] 重新上传失败:', err instanceof Error ? err.message : err)
+        console.error('REUPLOAD event=reupload_failed error=', err instanceof Error ? err.message : err)
         downloadActions.updateTask(t.id, { status: 'error', errorMsg: err?.message || String(err) })
       })
     })
@@ -845,7 +845,7 @@ export const pauseTask = (taskId: string) => {
     const activeTask = activeDownloadTasks.get(taskId)
     if (activeTask) {
       activeTask.cancel((err: any) => {
-        console.log(`[DownQueue] 手动暂停取消下载 | id=${taskId} | err=${err?.message || err}`)
+        console.log(`DOWN_QUEUE event=manual_pause_cancel task_id=${taskId} error=${err?.message || err}`)
       })
     }
     downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' })
@@ -870,7 +870,7 @@ export const pauseAllTasks = () => {
       const activeTask = activeDownloadTasks.get(task.id)
       if (activeTask) {
         activeTask.cancel((err: any) => {
-          console.log(`[DownQueue] 全部暂停取消下载 | id=${task.id} | err=${err?.message || err}`)
+          console.log(`DOWN_QUEUE event=pause_all_cancel task_id=${task.id} error=${err?.message || err}`)
         })
       }
     } else if (task.status === 'waiting') {
@@ -1028,12 +1028,12 @@ export const addTask = async (
 
   downloadActions.addTask(task)
   taskQueue.push(task)
-  console.log(`[DownQueue] addTask 已入队 | 当前队列长度=${taskQueue.length}`)
+  console.log(`DOWN_QUEUE event=task_enqueued queue_size=${taskQueue.length}`)
   processQueue()
 }
 
 const removeTaskInternal = async (id: string) => {
-  console.log(`[DownQueue] removeTask 调用 | id=${id}`)
+  console.log(`DOWN_QUEUE event=task_removed task_id=${id}`)
   const taskToRemove = downloadState.tasks.find((t) => t.id === id)
   const activeTask = activeDownloadTasks.get(id)
   if (activeTask && taskToRemove && taskToRemove.status === 'downloading') {

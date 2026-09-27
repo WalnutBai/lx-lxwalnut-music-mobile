@@ -82,13 +82,13 @@ const collectThemeImageUris = (theme: LX.Theme): string[] => {
 export const removeTheme = async (id: string) => {
   const index = userThemes.findIndex((t) => t.id === id)
   if (index < 0) {
-    console.log('[Theme Remove] 未找到主题，跳过:', id)
+    console.log('THEME_REMOVE event=skipped reason=theme_not_found id=', id)
     return
   }
   const [removed] = userThemes.splice(index, 1)
-  console.log('[Theme Remove] === 开始删除主题 ===')
-  console.log('[Theme Remove] 主题 id:', id, '| 名称:', removed?.name)
-  console.log('[Theme Remove] 被删主题引用的图片 uris:', collectThemeImageUris(removed))
+  console.log('THEME_REMOVE event=start')
+  console.log('THEME_REMOVE event=target id=', id, '| name=', removed?.name)
+  console.log('THEME_REMOVE event=referenced_images uris=', collectThemeImageUris(removed))
   await saveUserTheme(userThemes)
   global.app_event.webdavSyncChanged('themes')
   // 清理被删主题引用的图片文件，防止孤儿文件长期占用存储空间。
@@ -100,24 +100,24 @@ export const removeTheme = async (id: string) => {
       if (p) stillUsed.add(p)
     }
   }
-  console.log('[Theme Remove] 剩余主题仍引用的图片路径(stillUsed):', [...stillUsed])
+  console.log('THEME_REMOVE event=still_used_images paths=', [...stillUsed])
   const uris = collectThemeImageUris(removed)
-  console.log('[Theme Remove] 待清理图片数量:', uris.length)
+  console.log('THEME_REMOVE event=pending_cleanup_images count=', uris.length)
   for (const uri of uris) {
     const path = resolveLocalImgPath(uri).replace(/^file:\/\//, '')
     if (!path) {
-      console.log('[Theme Remove] 跳过（无法解析路径）:', uri)
+      console.log('THEME_REMOVE event=image_cleanup_skipped reason=path_unresolved uri=', uri)
       continue
     }
     if (stillUsed.has(path)) {
-      console.log('[Theme Remove] 跳过（仍被其他主题引用，防误删）:', path)
+      console.log('THEME_REMOVE event=image_cleanup_skipped reason=still_referenced path=', path)
       continue
     }
     try {
       await unlink(path)
-      console.log('[Theme Remove] 已删除图片:', path)
+      console.log('THEME_REMOVE event=image_deleted path=', path)
     } catch (err) {
-      console.error('[Theme Remove] 删除图片失败:', path, err instanceof Error ? err.message : err)
+      console.error('THEME_REMOVE event=image_delete_failed path=', path, '| error=', err instanceof Error ? err.message : err)
     }
   }
   // 清理被删主题的专属字体文件（字体按主题 id 命名，每个主题独占，直接删）
@@ -128,12 +128,12 @@ export const removeTheme = async (id: string) => {
   if (removedFontPath) {
     try {
       await unlink(removedFontPath)
-      console.log('[Theme Remove] 已删除字体:', removedFontPath)
+      console.log('THEME_REMOVE event=font_deleted path=', removedFontPath)
     } catch (err) {
-      console.error('[Theme Remove] 删除字体失败:', removedFontPath, err instanceof Error ? err.message : err)
+      console.error('THEME_REMOVE event=font_delete_failed path=', removedFontPath, '| error=', err instanceof Error ? err.message : err)
     }
   }
-  console.log('[Theme Remove] 清理完成')
+  console.log('THEME_REMOVE event=finished')
 }
 
 // 验证主题对象结构
@@ -282,7 +282,7 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
             await writeFile(fontPath, fontBase64, 'base64')
             themeData.config.extInfo['font-family'] = `file://${fontPath}`
           } catch (err) {
-            console.error('[Theme Import] 字体解包失败，清空引用:', err instanceof Error ? err.message : err)
+            console.error('THEME_IMPORT event=font_unpack_failed action=clear_reference error=', err instanceof Error ? err.message : err)
             delete themeData.config.extInfo['font-family']
             delete themeData.config.extInfo['font-name']
           }
@@ -372,8 +372,8 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
   }
 
   // ===== 详细导出日志 =====
-  console.log('[Theme Export] === 开始导出主题 ===')
-  console.log('[Theme Export] themeId:', themeId, '| 找到主题:', !!theme, '| 主题名:', theme?.name)
+  console.log('THEME_EXPORT event=start')
+  console.log('THEME_EXPORT event=target theme_id=', themeId, '| found=', !!theme, '| name=', theme?.name)
   console.log(
     '[Theme Export] 原始背景图引用:',
     JSON.stringify({
@@ -399,24 +399,24 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     targetExtInfo: any
   ): Promise<void> => {
     if (!uri || isUrl(uri)) {
-      console.log(`[Theme Export] ${label} | 跳过：uri 为空或为网络地址 ->`, uri)
+      console.log(`THEME_EXPORT event=asset_skipped label=${label} reason=empty_or_remote uri=`, uri)
       targetExtInfo[field] = ''
       return
     }
     const imgPath = resolveLocalImgPath(uri)
-    console.log(`[Theme Export] ${label} | 原始 uri:`, uri, '| resolveLocalImgPath:', imgPath)
+    console.log(`THEME_EXPORT event=asset_resolved label=${label} uri=`, uri, '| local_path=', imgPath)
     if (!imgPath) {
-      console.log(`[Theme Export] ${label} | resolveLocalImgPath 返回空，清空该字段`)
+      console.log(`THEME_EXPORT event=asset_cleared label=${label} reason=resolve_empty`)
       targetExtInfo[field] = ''
       return
     }
     // RNFS.readFile 在 Android 上对 file:// 前缀兼容性差，去掉前缀用纯路径读取更稳
     const readPath = imgPath.startsWith('file://') ? imgPath.slice(7) : imgPath
-    console.log(`[Theme Export] ${label} | 读取路径(readPath):`, readPath)
+    console.log(`THEME_EXPORT event=asset_read_path label=${label} path=`, readPath)
     try {
       const imgBase64 = await readFileAsBase64(readPath)
       const len = typeof imgBase64 === 'string' ? imgBase64.length : (imgBase64 as any)?.length
-      console.log(`[Theme Export] ${label} | readFileAsBase64 成功 | base64 长度:`, len)
+      console.log(`THEME_EXPORT event=asset_read_succeeded label=${label} base64_length=`, len)
       const ext = getImageExt(uri)
       const zipName = `${zipNameBase}.${ext}`
       zipFiles.push({ name: zipName, data: base64ToUint8(imgBase64 as string) })
@@ -426,7 +426,7 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
         zipFiles.length
       )
     } catch (err) {
-      console.error(`[Theme Export] ${label} | readFileAsBase64 失败（路径: ${readPath}）:`, err instanceof Error ? err.message : err)
+      console.error(`THEME_EXPORT event=asset_read_failed label=${label} path=${readPath} error=`, err instanceof Error ? err.message : err)
       targetExtInfo[field] = ''
     }
   }
@@ -474,7 +474,7 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
   const fontRef = exportData.config.extInfo['font-family']
   if (fontRef) {
     const fontPath = resolveLocalFontPath(fontRef)
-    console.log('[Theme Export] 字体引用:', fontRef, '| 解析路径:', fontPath)
+    console.log('THEME_EXPORT event=font_reference ref=', fontRef, '| path=', fontPath)
     if (fontPath) {
       try {
         const fontBase64 = await readFileAsBase64(fontPath)
@@ -488,12 +488,12 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
           (fontBase64 as string).length
         )
       } catch (err) {
-        console.error('[Theme Export] 字体读取失败，清空引用:', err instanceof Error ? err.message : err)
+        console.error('THEME_EXPORT event=font_read_failed action=clear_reference error=', err instanceof Error ? err.message : err)
         delete exportData.config.extInfo['font-family']
         delete exportData.config.extInfo['font-name']
       }
     } else {
-      console.log('[Theme Export] 字体引用无法解析，清空引用')
+      console.log('THEME_EXPORT event=font_clear reason=path_unresolved')
       delete exportData.config.extInfo['font-family']
       delete exportData.config.extInfo['font-name']
     }

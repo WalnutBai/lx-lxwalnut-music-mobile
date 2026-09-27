@@ -149,7 +149,7 @@ const registerPlaybackService = async () => {
           if (stateOscillation.count === 1) {
             stateOscillation.firstOscillationPos = pos
           }
-          console.log(`[Player] ⚠️ 震荡: #${stateOscillation.count} @${pos.toFixed(1)}s buf:${buffered.toFixed(1)}s`)
+          console.log(`PLAYER event=state_oscillation count=${stateOscillation.count} position=${pos.toFixed(1)}s buffered=${buffered.toFixed(1)}s`)
 
           // 连续震荡超过 3 次 → 自动恢复（分阶段）
           if (stateOscillation.count >= 3) {
@@ -157,24 +157,24 @@ const registerPlaybackService = async () => {
 
             if (stateOscillation.recoveryAttempt === 1) {
               // 第一次恢复：pause→play 重置解码器
-              console.log(`[Player] 🔧 恢复#1: pause→play 重置解码器`)
+              console.log(`PLAYER event=recover step=1 action=pause_then_play_decoder_reset`)
               await TrackPlayer.pause().catch(() => {})
               await new Promise(r => setTimeout(r, 200))
               await TrackPlayer.play().catch(() => {})
-              console.log('[Player] 🔧 恢复#1 完成，观察结果')
+              console.log('PLAYER event=recover step=1 result=done action=observe')
             } else if (stateOscillation.recoveryAttempt === 2) {
               // 第二次恢复：seek 跳过 0.1 秒
               const seekTarget = Math.min(pos + 0.1, dur)
-              console.log(`[Player] 🔧 恢复#2: seek→${seekTarget.toFixed(1)}s`)
+              console.log(`PLAYER event=recover step=2 action=seek target=${seekTarget.toFixed(1)}s`)
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else if (stateOscillation.recoveryAttempt === 3) {
               // 第三次恢复：seek 跳过 1 秒
               const seekTarget = Math.min(pos + 1, dur)
-              console.log(`[Player] 🔧 恢复#3: seek→${seekTarget.toFixed(1)}s`)
+              console.log(`PLAYER event=recover step=3 action=seek target=${seekTarget.toFixed(1)}s`)
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else {
               // 第四次恢复：重新加载轨道
-              console.log('[Player] 🔧 恢复#4: 重新加载轨道')
+              console.log('PLAYER event=recover step=4 action=reload_track')
               const { getCurrentTrack } = await import('./playList')
               const track = await getCurrentTrack().catch(() => null)
               if (track?.url) {
@@ -185,9 +185,9 @@ const registerPlaybackService = async () => {
                 if (musicInfo) {
                   resource(musicInfo, track.url, pos)
                 }
-                console.log('[Player] 🔧 恢复#4 完成')
+                console.log('PLAYER event=recover step=4 result=done')
               } else {
-                console.log('[Player] 🔧 恢复#4 失败: 无法获取当前轨道信息')
+                console.log('PLAYER event=recover step=4 result=failed reason=track_info_unavailable')
               }
               stateOscillation.recoveryAttempt = 0
             }

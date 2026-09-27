@@ -50,7 +50,7 @@ const load = async () => {
           }
         }
       } catch (err: unknown) {
-        console.log('[离线缓存] 映射文件读取失败(将重建):', err instanceof Error ? err.message : err)
+        console.log('OFFLINE_CACHE event=map_read_failed action=rebuild error=', err instanceof Error ? err.message : err)
       }
       isLoaded = true
     })()
@@ -64,9 +64,9 @@ const saveNow = () => {
   const obj: Record<string, OfflineUrlEntry> = {}
   for (const [key, entry] of urlMap) obj[key] = entry
   writeFile(MAP_PATH, JSON.stringify(obj))
-    .then(() => { console.log(`[缓存追踪#0] 离线映射已落盘, 共 ${Object.keys(obj).length} 条`) })
+    .then(() => { console.log(`CACHE_TRACE#0 OFFLINE_CACHE event=map_persisted entries=${Object.keys(obj).length}`) })
     .catch((err: unknown) => {
-      console.log('[离线缓存] 映射文件写入失败:', err instanceof Error ? err.message : err)
+      console.log('OFFLINE_CACHE event=map_write_failed error=', err instanceof Error ? err.message : err)
     })
 }
 
@@ -106,7 +106,7 @@ export const recordOfflineUrl = (
     }
   }
   urlMap.set(newKey, { url, quality: q, ts: Date.now() })
-  console.log(`[缓存追踪#1] 记录离线映射: songId=${id} source=${source} quality=${q || '(未指定)'} url=${url}`)
+  console.log(`CACHE_TRACE#1 OFFLINE_CACHE event=map_recorded song_id=${id} source=${source} quality=${q || 'unspecified'} url=${url}`)
   saveNow()
 }
 
@@ -156,18 +156,18 @@ export const getOfflineCachedUrl = async (
     if (stale.length) saveNow()
     if (found) {
       const finalQuality = requestedQuality || found.entry.quality
-      console.log(`[缓存追踪#7][离线缓存] 命中(本地缓存存在, 回退音质): songId=${id} source=${source} quality=${finalQuality} url=${found.entry.url}`)
+      console.log(`CACHE_TRACE#7 OFFLINE_CACHE event=hit_with_quality_fallback song_id=${id} source=${source} quality=${finalQuality} url=${found.entry.url}`)
       return { url: found.entry.url, quality: finalQuality }
     }
     // [缓存追踪#5] 该歌从没成功提交过播放 URL（或映射被 LRU 清掉/全部已淘汰），离线兜底无从下手
-    console.log(`[缓存追踪#5] 离线兜底: 映射未命中(或无残留缓存) songId=${id} source=${source} quality=${requestedQuality || '(未指定)'}`)
+    console.log(`CACHE_TRACE#5 OFFLINE_CACHE event=fallback_map_miss song_id=${id} source=${source} quality=${requestedQuality || 'unspecified'}`)
     return null
   }
   const cached = await isCached(entry.url).catch(() => false)
   if (!cached) {
     // 缓存已被 LRU 淘汰/清空：删掉失效映射，避免下次空查
     // [缓存追踪#6] 映射还在，但原生缓存里已没有该 URL 的数据（LRU 淘汰/清缓存/当时没缓存全）
-    console.log(`[缓存追踪#6] 离线兜底: 映射存在但缓存已失效(淘汰/未缓存全) songId=${id} source=${source} quality=${entry.quality}`)
+    console.log(`CACHE_TRACE#6 OFFLINE_CACHE event=fallback_cache_invalid song_id=${id} source=${source} quality=${entry.quality}`)
     urlMap.delete(key)
     saveNow()
     return null
@@ -175,6 +175,6 @@ export const getOfflineCachedUrl = async (
   // [缓存追踪#7] 离线命中且原生缓存索引确认该 URL 有数据（isCached=true），
   // 即「音频字节确实躺在本地 SimpleCache」，离线把该 URL 喂给播放器即走本地，不请求网络
   const finalQuality = requestedQuality || entry.quality
-  console.log(`[缓存追踪#7][离线缓存] 命中(本地缓存存在): songId=${id} source=${source} quality=${finalQuality} url=${entry.url}`)
+  console.log(`CACHE_TRACE#7 OFFLINE_CACHE event=hit song_id=${id} source=${source} quality=${finalQuality} url=${entry.url}`)
   return { url: entry.url, quality: finalQuality }
 }

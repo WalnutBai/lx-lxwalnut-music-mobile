@@ -83,7 +83,7 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   try {
     const payload = { type: crashType, ...detail }
     log.error(`CRASH crash_report handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`, detail.stack)
-    console.log('[CrashReport] JS异常', payload)
+    console.log('CRASH_REPORT event=js_exception', payload)
 
     const excludedErrors = ["Failed to construct 'Response'"]
     if (isFatal) {
@@ -123,5 +123,5 @@ setJSExceptionHandler(errorHandler)
 
 setNativeExceptionHandler((errorString) => {
   log.error('CRASH crash_report handler=native_exception', errorString)
-  console.log('[CrashReport] Native异常', errorString)
+  console.log('CRASH_REPORT event=native_exception', errorString)
 }, false)

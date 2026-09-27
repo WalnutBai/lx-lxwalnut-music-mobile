@@ -104,7 +104,7 @@ const resolveRelayMusic = async (
       ? configuredTarget
       : 'tx'
     : configuredTarget
-  const relayLog = (...messages: unknown[]) => console.log('[转播诊断]', timePrefix(), ...messages)
+  const relayLog = (...messages: unknown[]) => console.log('RELAY_DIAG', timePrefix(), ...messages)
 
   const relayDecision = {
     enabled: settingState.setting['player.relayEnabled'],
@@ -398,12 +398,12 @@ export const retrySameSourceUrl = async (
       timeoutMs
     )
     if (url) {
-      console.log(`[同源重取] ✅ 第 ${i + 1} 次成功`)
+      console.log(`SAME_SOURCE_RETRY event=retry_succeeded attempt=${i + 1}`)
       return url
     }
-    console.log(`[同源重取] ❌ 第 ${i + 1} 次未取到 URL`)
+    console.log(`SAME_SOURCE_RETRY event=retry_failed attempt=${i + 1} reason=empty_url`)
   }
-  console.log('[同源重取] 两次均未取到 URL，交给失败策略')
+  console.log('SAME_SOURCE_RETRY event=all_retry_failed action=failure_strategy')
   return null
 }
 
@@ -516,7 +516,7 @@ const getMusicPlayUrl = async (
     const offlineCached = await getOfflineCachedUrl(musicInfo, offlineReqQuality)
     if (offlineCached) {
       const offlineMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-      console.log('[缓存追踪#4][离线缓存] 命中，使用已缓存音频播放(走本地SimpleCache)', {
+      console.log('CACHE_TRACE#4 OFFLINE_CACHE event=hit action=play_local_simple_cache', {
         songId: offlineMusicInfo.id,
         source: offlineMusicInfo.source,
         quality: offlineCached.quality,
@@ -533,7 +533,7 @@ const getMusicPlayUrl = async (
         qualityConfidence: offlineCached.quality ? 'confirmed' : undefined,
       } as MusicPlayUrlResult
     }
-    console.log(`[getMusicPlayUrl] ❌ URL 为空，执行失败策略`)
+    console.log(`GET_MUSIC_PLAY_URL event=url_empty action=failure_strategy`)
     return executeFailureStrategy(
       musicInfo,
       isRefresh,
@@ -553,10 +553,10 @@ const getMusicPlayUrl = async (
 
   if (isWebDAVMusic || !/^https?:\/\//i.test(url) || resolvedMusicInfo.source === 'qs') {
     if (!isWebDAVMusic && resolvedMusicInfo.source !== 'qs') {
-      console.log(`[本地] 本地文件直链播放，跳过URL验证`)
+      console.log(`LOCAL_PLAYBACK event=direct_local_file action=skip_url_validation`)
     }
     if (resolvedMusicInfo.source === 'qs' && /^https?:\/\//i.test(url)) {
-      console.log('[汽水播放] HTTP直链跳过通用URL验证，交给播放器', { urlScheme: 'https' })
+      console.log('QS_PLAYBACK event=http_direct_link action=skip_url_validation', { urlScheme: 'https' })
     }
     return resolvedMusicInfo.source === 'qs'
       ? { ...result, requestedQuality: selectedQuality, actualQuality: playerState.playQuality }
@@ -572,7 +572,7 @@ const getMusicPlayUrl = async (
     url,
     requestedQuality,
     qualitySizes,
-    (msg) => console.log(`[URL验证] ${msg}`),
+    (msg) => console.log(`URL_VALIDATE ${msg}`),
     { source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source }
   )
   const { valid: isValid, actualQuality, qualityConfidence } = validation
@@ -607,13 +607,13 @@ const getMusicPlayUrl = async (
     // 并非服务器明确 4xx 死链。此时递归重取必再失败、且会死循环刷屏；应直接尝试本地缓存。
     const isNetworkError = !!validation.error && validation.httpStatus == null
     if (isNetworkError) {
-      console.log(`[音质验证] ⚠️ 网络异常导致验证失败(疑似离线)，跳过在线重取，尝试本地缓存: ${validation.error}`)
+      console.log(`QUALITY_VALIDATE event=validation_error reason=offline_suspected action=fallback_local_cache error=${validation.error}`)
       // 优先：离线映射（按 源||id||音质 记录的、上次实际播放的 URL，且原生缓存确认有数据）。
       // 音质以 getPlayQuality 算出的真实意图音质为准（离线也能从歌曲本地音质表得出），
       // 避免用偏好去查命中历史脏记录（flac 错标 master）。
       const offlineCached = await getOfflineCachedUrl(musicInfo, requestedQuality)
       if (offlineCached) {
-        console.log('[缓存追踪#4][离线缓存] 命中，使用已缓存音频播放(走本地SimpleCache)', {
+        console.log('CACHE_TRACE#4 OFFLINE_CACHE event=hit action=play_local_simple_cache', {
           songId: currentMusicInfo.id,
           source: currentMusicInfo.source,
           quality: offlineCached.quality,
@@ -634,7 +634,7 @@ const getMusicPlayUrl = async (
       // 此时无更准来源，音质以用户请求音质兜底（质量保证与请求一致，仅缺实测确认）。
       const localCached = await isCached(url).catch(() => false)
       if (localCached) {
-        console.log(`[音质验证] ✅ 当前URL本地缓存存在，离线交付播放器(音质取请求音质兜底): ${url}`)
+        console.log(`QUALITY_VALIDATE event=local_cache_hit action=offline_delivery quality_fallback=requested url=${url}`)
         return {
           ...result,
           requestedQuality,
@@ -643,7 +643,7 @@ const getMusicPlayUrl = async (
         } as MusicPlayUrlResult
       }
       // 本地无任何缓存：不再递归重取（离线重取必失败），直接降级，避免循环刷屏
-      console.log(`[音质验证] ❌ URL验证失败且本地无缓存，触发降级策略`)
+      console.log(`QUALITY_VALIDATE event=url_invalid local_cache=miss action=quality_degrade`)
       setStatusText('URL验证失败，尝试降级...')
       return executeFailureStrategy(
         musicInfo,
@@ -664,7 +664,7 @@ const getMusicPlayUrl = async (
       setStatusText('链接已失效，重新获取')
       return await getMusicPlayUrl(musicInfo, true, isRetryed, allowToggleSource, false)
     }
-    console.log(`[音质验证] ❌ URL验证失败，触发降级策略`)
+    console.log(`QUALITY_VALIDATE event=url_invalid action=quality_degrade`)
     setStatusText('URL验证失败，尝试降级...')
     return executeFailureStrategy(
       musicInfo,
@@ -749,7 +749,7 @@ export const setMusicUrl = (
     // [音质诊断#A] getResolvedUrl 是唯一把音质交给 UI 的出口（在线/离线都过这里）。
     // 若 UI 显示与真实不符，看这里：actualQuality=UI最终显示；原始真实=来源层给的真实音质；
     // 请求=本次请求音质；用户偏好=设置里的 playQuality。
-    console.log(`[音质诊断#A] 最终返回→UI音质: actualQuality=${finalActualQuality} | 原始真实=${resolved.actualQuality} | 请求=${resolved.requestedQuality} | 偏好=${playerState.playQuality}`)
+    console.log(`QUALITY_DIAG#A event=final_ui_quality actual=${finalActualQuality} raw=${resolved.actualQuality} requested=${resolved.requestedQuality} preferred=${playerState.playQuality}`)
     return {
       ...resolved,
       actualQuality: finalActualQuality,
@@ -774,7 +774,7 @@ export const setMusicUrl = (
           : (result.requestedQuality ?? (playerState.playQuality as LX.Quality))
       // [音质诊断#B] 离线映射记录用的 effectiveQuality 来源拆解：
       // 原始真实=来源层真实音质；请求=本次请求音质；偏好=设置 playQuality。
-      console.log(`[音质诊断#B] 记录用 effectiveQuality=${effectiveQuality} | 原始真实=${result.actualQuality} | 请求=${result.requestedQuality} | 偏好=${playerState.playQuality}`)
+      console.log(`QUALITY_DIAG#B event=record_quality effective=${effectiveQuality} raw=${result.actualQuality} requested=${result.requestedQuality} preferred=${playerState.playQuality}`)
       if (playerState.playQuality !== effectiveQuality) {
         playerAction.setPlayQuality(effectiveQuality)
       }
@@ -792,12 +792,12 @@ export const setMusicUrl = (
       recordOfflineUrl(musicInfo, result.url, effectiveQuality)
       // [缓存追踪#2] 本次提交的 URL 即 ExoPlayer SimpleCache 的缓存 key（完整 URL 字符串），
       // 播放器将对它边播边缓存（仅在线 HTTP 直链；本地文件不走缓存）
-      console.log(`[缓存追踪#2] 提交播放URL(=缓存key): songId=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`)
+      console.log(`CACHE_TRACE#2 event=submit_play_url song_id=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`)
       // [缓存追踪#3] 15 秒后回查该 URL 是否已在缓存索引里：false→true 即证明「边播边写缓存」，
       // 只查原生索引不发网络请求
       setTimeout(() => {
         void isCached(result.url).then((ok: boolean) => {
-          console.log(`[缓存追踪#3] 播放15秒后缓存回查: songId=${musicInfo.id} isCached=${ok}`)
+          console.log(`CACHE_TRACE#3 event=cache_lookup_after_playback song_id=${musicInfo.id} is_cached=${ok}`)
         })
       }, 15_000)
 
@@ -828,7 +828,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   const preferredQuality = getPreferredQuality(currentMusicInfo.source as LX.OnlineSource)
   if (playerState.playQuality !== preferredQuality) {
-    console.log(`[启动恢复] 初始化音质: ${playerState.playQuality} -> ${preferredQuality}`)
+    console.log(`STARTUP_RESTORE event=init_quality from=${playerState.playQuality} to=${preferredQuality}`)
     playerAction.setPlayQuality(preferredQuality)
   }
 
@@ -940,7 +940,7 @@ export const handlePlay = async () => {
   // 按当前平台的播放音质设置初始化下一首
   const globalDefaultQuality = getPreferredQuality(musicInfo.source)
   if (playerState.playQuality !== globalDefaultQuality) {
-    console.log(`[切歌] 重置音质: ${playerState.playQuality} -> ${globalDefaultQuality}`)
+    console.log(`TRACK_CHANGE event=reset_quality from=${playerState.playQuality} to=${globalDefaultQuality}`)
     resetQualitySelectionDedup()
     playerAction.setPlayQuality(globalDefaultQuality)
   }

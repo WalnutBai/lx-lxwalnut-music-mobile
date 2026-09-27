@@ -198,9 +198,9 @@ export const getMusicUrl = async ({
       // [调试] 注入假URL：将缓存URL替换为必定失效的假地址，模拟过期
       if (settingState.setting['player.debugInjectFakeUrl']) {
         cachedUrl = 'http://127.0.0.1:1/expired_url_simulated'
-        if (!silent) console.log(`[URL缓存] 🔧 调试：已注入假URL，模拟过期`)
+        if (!silent) console.log(`URL_CACHE event=debug_fake_url_injected purpose=simulate_expired`)
       }
-      if (!silent) console.log(`[URL缓存] 缓存命中, 探活验证中 (音质: ${targetQuality}) URL: ${cachedUrl}`)
+      if (!silent) console.log(`URL_CACHE event=cache_hit action=probing quality=${targetQuality} url=${cachedUrl}`)
       // 轻量探活：验证缓存 URL 是否仍然有效
       // 网络异常时保守保留缓存（catch → return cachedUrl），仅"明确失效"才清缓存当 miss
       try {
@@ -223,12 +223,12 @@ export const getMusicUrl = async ({
         }
         if (isValid) {
           if (!silent)
-            console.log(`[URL缓存] ✅ 探活通过${debugTag}，使用缓存 (音质: ${targetQuality}) URL: ${cachedUrl}`)
+            console.log(`URL_CACHE event=probe_valid action=use_cache debug_tag=${debugTag} quality=${targetQuality} url=${cachedUrl}`)
           return cachedUrl
         }
         if (!silent)
           console.log(
-            `[URL缓存] ❌ 探活失败 (httpStatus: ${probeResult.httpStatus}${debugTag})，清除过期缓存，重新请求`
+            `URL_CACHE event=probe_invalid action=invalidate_and_refetch http_status=${probeResult.httpStatus} debug_tag=${debugTag}`
           )
         // ⚠️ 清缓存必须单独兜异常：外层那个 catch 是给「探活请求本身出错」兜底的，
         // 它会把异常保守解释成「网络不通」并 `return cachedUrl`。若把写盘失败也丢进去，
@@ -236,20 +236,20 @@ export const getMusicUrl = async ({
         try {
           await invalidateMusicUrl(currentMusicInfo, targetQuality)
         } catch (e) {
-          if (!silent) console.log(`[URL缓存] ⚠️ 清除过期缓存失败: ${(e as any)?.message || e}`)
+          if (!silent) console.log(`URL_CACHE event=invalidate_failed error=${(e as any)?.message || e}`)
         }
         // 不 return，落空继续向下走正常请求逻辑 → 同 targetQuality / 同平台重新请求
       } catch (e) {
         // 探活本身网络出错（如断网），保守保留缓存，避免断网时丢掉可用缓存
         if (!silent)
-          console.log(`[URL缓存] ⚠️ 探活异常，保守保留缓存: ${(e as any)?.message || e} URL: ${cachedUrl}`)
+          console.log(`URL_CACHE event=probe_error action=keep_cache error=${(e as any)?.message || e} url=${cachedUrl}`)
         return cachedUrl
       }
     } else {
-      if (!silent) console.log(`[URL缓存] 无缓存 (音质: ${targetQuality})，继续请求API`)
+      if (!silent) console.log(`URL_CACHE event=cache_miss action=request_api quality=${targetQuality}`)
     }
   } else if (!isRefresh && !enableCacheValidation) {
-    if (!silent) console.log(`[URL缓存] 缓存已关闭，直接请求API (音质: ${targetQuality})`)
+    if (!silent) console.log(`URL_CACHE event=cache_disabled action=request_api quality=${targetQuality}`)
   }
 
   // 永远优先走自定义源（与 QQ/酷狗一致）。CK 直连兜底已整体禁用，自定义源失败即抛错。
@@ -277,9 +277,9 @@ export const getMusicUrl = async ({
           : targetQuality
       if (playerState.playQuality !== effectiveQuality) {
         if (result.qualityDeclared) {
-          console.log(`[汽水音质确认] ${playerState.playQuality} -> ${effectiveQuality}`)
+          console.log(`QS_QUALITY_CONFIRM from=${playerState.playQuality} to=${effectiveQuality}`)
         } else {
-          console.log(`[汽水音质回退] 未声明实际音质，按请求档位使用 ${effectiveQuality}`)
+          console.log(`QS_QUALITY_FALLBACK reason=quality_not_declared use=${effectiveQuality}`)
         }
         playerAction.setPlayQuality(effectiveQuality)
       }
@@ -296,14 +296,14 @@ export const getMusicUrl = async ({
     } else {
       if (result.qualityDeclared) {
         if (!silent)
-          console.log(`[URL缓存] 保存 (qualityDeclared, quality: ${result.quality}) URL: ${result.url}`)
+          console.log(`URL_CACHE event=save declared=true quality=${result.quality} url=${result.url}`)
         saveUrl(currentMusicInfo, result.quality, result.url)
       } else if (shouldSaveCache) {
         if (!silent)
-          console.log(`[URL缓存] 保存 (qualityUndeclared, fallback quality: ${targetQuality}) URL: ${result.url}`)
+          console.log(`URL_CACHE event=save declared=false fallback_quality=${targetQuality} url=${result.url}`)
         saveUrl(currentMusicInfo, targetQuality, result.url)
       } else {
-        if (!silent) console.log(`[URL缓存] 跳过保存 (缓存未开启) URL: ${result.url}`)
+        if (!silent) console.log(`URL_CACHE event=save_skipped reason=cache_disabled url=${result.url}`)
       }
     }
     if (!silent)
@@ -312,7 +312,7 @@ export const getMusicUrl = async ({
       )
     return result.url
   } catch (apiError) {
-    if (!silent) console.log(`[online.ts] 插件失败: ${(apiError as any)?.message || apiError}`)
+    if (!silent) console.log(`ONLINE_URL event=plugin_failed error=${(apiError as any)?.message || apiError}`)
     if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 

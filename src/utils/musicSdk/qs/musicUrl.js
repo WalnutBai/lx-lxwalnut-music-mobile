@@ -20,7 +20,7 @@ const getMusicUrl = (songInfo, type) => {
     const { url, playAuth, quality, duration } = await getQsPlayInfo(songInfo.songmid, type)
     const actualQuality = QUALITY_MAP[String(quality).toLowerCase()]
     if (!playAuth) {
-      console.log('[qs/musicUrl] ✅ 明文资源，保持HTTP直链播放', url)
+      console.log('QS_MUSIC_URL event=plain_resource action=http_direct_play', url)
       return {
         type: actualQuality || type || '320k',
         url,

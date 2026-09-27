@@ -75,7 +75,7 @@ const tryLowerQuality = async (
   index: number
 ): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
-    console.log('[播放策略] [降低音质] 非在线歌曲，跳过')
+    console.log('PLAY_STRATEGY LOWER_QUALITY event=skipped reason=not_online_track')
     return null
   }
 
@@ -91,11 +91,11 @@ const tryLowerQuality = async (
       return preferredIndex >= 0 ? idx > preferredIndex : true
     })
 
-    console.log('[播放策略] [降低音质] 当前音质:', preferredQuality, '| 可降级:', lowerQualities)
+    console.log('PLAY_STRATEGY LOWER_QUALITY event=start current=', preferredQuality, '| downgradable=', lowerQualities)
 
     for (const quality of lowerQualities) {
       if (isShouldStop(currentMusicInfo)) {
-        console.log('[播放策略] [降低音质] 播放已停止，终止')
+        console.log('PLAY_STRATEGY LOWER_QUALITY event=aborted reason=playback_stopped')
         return null
       }
       try {
@@ -116,37 +116,37 @@ const tryLowerQuality = async (
             url,
             quality,
             qualitySizes,
-            (msg) => console.log(`[URL验证] ${msg}`),
+            (msg) => console.log(`URL_VALIDATE ${msg}`),
             { source: currentMusicInfo.source }
           )
           if (!isValid) {
-            console.log(`[播放策略] [降低音质] ${quality} URL不可播放，跳过`)
+            console.log(`PLAY_STRATEGY LOWER_QUALITY event=url_unplayable quality=${quality} action=skip`)
             triedUrls.add(url)
             continue
           }
           triedUrls.add(url)
           const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
-          console.log(`[播放策略] [降低音质] 成功! 实际音质: ${effectiveQuality}`)
+          console.log(`PLAY_STRATEGY LOWER_QUALITY event=succeeded effective_quality=${effectiveQuality}`)
           setStatusText(`降级到 ${effectiveQuality} 成功`)
           return { url, index, musicInfo, actualSource: null }
         }
         if (url) {
-          console.log(`[播放策略] [降低音质] ${quality} 返回已尝试URL，跳过`)
+          console.log(`PLAY_STRATEGY LOWER_QUALITY event=duplicate_url quality=${quality} action=skip`)
         }
       } catch (e: any) {
         if (e.message === requestMsg.tooManyRequests) {
-          console.log(`[播放策略] [降低音质] ${quality} 被限流，等待 3 秒后尝试下一个`)
+          console.log(`PLAY_STRATEGY LOWER_QUALITY event=rate_limited quality=${quality} action=wait_3s_next`)
           setStatusText(`请求频率超限，等待重试...`)
           await new Promise((r) => setTimeout(r, 3000))
         } else {
-          console.log(`[播放策略] [降低音质] ${quality} 失败，尝试下一个`)
+          console.log(`PLAY_STRATEGY LOWER_QUALITY event=failed quality=${quality} action=next`)
         }
         continue
       }
     }
-    console.log('[播放策略] [降低音质] 所有可降级音质均失败')
+    console.log('PLAY_STRATEGY LOWER_QUALITY event=all_candidates_failed')
   } catch (e: any) {
-    console.log('[播放策略] [降低音质] 异常:', e?.message)
+    console.log('PLAY_STRATEGY LOWER_QUALITY event=exception error=', e?.message)
   }
   return null
 }
@@ -163,7 +163,7 @@ const tryTogglePlatform = async (
   index: number
 ): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
-    console.log('[播放策略] [切换平台] 非在线歌曲，跳过')
+    console.log('PLAY_STRATEGY SWITCH_PLATFORM event=skipped reason=not_online_track')
     return null
   }
 
@@ -187,7 +187,7 @@ const tryTogglePlatform = async (
         continue
       }
       if (isShouldStop(currentMusicInfo)) {
-        console.log('[播放策略] [切换平台] 播放已停止或歌曲已切换，终止')
+        console.log('PLAY_STRATEGY SWITCH_PLATFORM event=aborted reason=playback_stopped_or_track_changed')
         return null
       }
       try {
@@ -217,11 +217,11 @@ const tryTogglePlatform = async (
             url,
             requestedQuality,
             qualitySizes,
-            (msg) => console.log(`[URL验证] ${msg}`),
+            (msg) => console.log(`URL_VALIDATE ${msg}`),
             { source: source.source }
           )
           if (!isValid) {
-            console.log('[播放策略] [切换平台]', source.source, 'URL不可播放，跳过')
+            console.log('PLAY_STRATEGY SWITCH_PLATFORM event=url_unplayable platform=', source.source, 'action=skip')
             triedUrls.add(url)
             continue
           }
@@ -239,21 +239,21 @@ const tryTogglePlatform = async (
           )
           setStatusText(`切换到 ${source.source} 成功`)
           playerAction.setActualSource(source.source)
-          console.log(`[播放策略] 设置 actualSource: ${source.source}`)
+          console.log(`PLAY_STRATEGY event=set_actual_source platform=${source.source}`)
           // 播放器随后仍可能报告 PlaybackError；保留当前策略入口，
           // 下一轮由 actualSource 跳过当前候选并继续尝试后续平台。
           return { url, index: index - 1, musicInfo: source, actualSource: source.source }
         }
         if (url) {
-          console.log('[播放策略] [切换平台]', source.source, '返回已尝试URL，跳过')
+          console.log('PLAY_STRATEGY SWITCH_PLATFORM event=duplicate_url platform=', source.source, 'action=skip')
         }
       } catch (e: any) {
-        console.log('[播放策略] [切换平台]', source.source, '失败:', e?.message)
+        console.log('PLAY_STRATEGY SWITCH_PLATFORM event=failed platform=', source.source, 'error=', e?.message)
       }
     }
-    console.log('[播放策略] [切换平台] 所有平台均失败，继续下一个策略')
+    console.log('PLAY_STRATEGY SWITCH_PLATFORM event=all_platforms_failed action=next_strategy')
   } catch (e: any) {
-    console.log('[播放策略] [切换平台] 失败:', e?.message)
+    console.log('PLAY_STRATEGY SWITCH_PLATFORM event=exception error=', e?.message)
   }
   return null
 }
@@ -269,18 +269,18 @@ const tryToggleSource = async (
   index: number
 ): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
-    console.log('[播放策略] [切换音源] 非在线歌曲，跳过')
+    console.log('PLAY_STRATEGY SWITCH_SOURCE event=skipped reason=not_online_track')
     return null
   }
   if (!settingState.setting['player.enableAutoToggleSource']) {
-    console.log('[播放策略] [切换音源] 自动换音源已关闭，跳过')
+    console.log('PLAY_STRATEGY SWITCH_SOURCE event=skipped reason=auto_switch_source_disabled')
     return null
   }
 
   try {
     setStatusText('尝试切换音源...')
     const maxRetry = settingState.setting['player.toggleSourceMaxRetry'] ?? 5
-    console.log('[播放策略] [切换音源] 最大尝试次数:', maxRetry)
+    console.log('PLAY_STRATEGY SWITCH_SOURCE event=start max_attempts=', maxRetry)
     const result = await tryUserDefinedSourceToggle({
       musicInfo: currentMusicInfo as LX.Music.MusicInfoOnline,
       isRefresh,
@@ -297,11 +297,11 @@ const tryToggleSource = async (
       },
     })
     if (!result.url) {
-      console.log('[播放策略] [切换音源] 所有插件均失败，继续下一个策略')
+      console.log('PLAY_STRATEGY SWITCH_SOURCE event=all_sources_failed action=next_strategy')
       return null
     }
     if (triedUrls.has(result.url)) {
-      console.log('[播放策略] [切换音源] 插件返回的URL已尝试过，跳过')
+      console.log('PLAY_STRATEGY SWITCH_SOURCE event=duplicate_url action=skip')
       return null
     }
 
@@ -317,7 +317,7 @@ const tryToggleSource = async (
     )
     setStatusText('切换音源成功')
     playerAction.setActualSource(result.musicInfo.source)
-    console.log(`[播放策略] 设置 actualSource: ${result.musicInfo.source}`)
+    console.log(`PLAY_STRATEGY event=set_actual_source source=${result.musicInfo.source}`)
     return {
       url: result.url,
       index,
@@ -325,7 +325,7 @@ const tryToggleSource = async (
       actualSource: result.musicInfo.source,
     }
   } catch (e: any) {
-    console.log('[播放策略] [切换音源] 失败:', e?.message)
+    console.log('PLAY_STRATEGY SWITCH_SOURCE event=exception error=', e?.message)
   }
   return null
 }
@@ -392,7 +392,7 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
       if (task.status === 'completed' && task.musicInfo.id === songId) {
         try {
           if (await existsFile(task.filePath).catch(() => false)) {
-            console.log('[本地文件] 通过下载任务匹配到本地文件:', task.filePath)
+            console.log('LOCAL_FILE event=matched_by_download_task path=', task.filePath)
             return task.filePath
           }
         } catch {}
@@ -418,7 +418,7 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
     const filePath = `${downloadDir}/${expectedName}.${ext}`
     try {
       if (await existsFile(filePath)) {
-        console.log('[本地文件] 通过命名模板匹配到本地文件:', filePath)
+        console.log('LOCAL_FILE event=matched_by_name_template path=', filePath)
         return filePath
       }
     } catch {}
@@ -440,7 +440,7 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
         try {
           const st = await stat(fullPath)
           if (st.isFile) {
-            console.log('[本地文件] 通过目录模糊匹配到本地文件:', fullPath)
+            console.log('LOCAL_FILE event=matched_by_directory path=', fullPath)
             return fullPath
           }
         } catch {}
@@ -475,13 +475,13 @@ export const executeFailureStrategy = async (
   // 过期链防护：快速连点下一首会堆起多条取链，旧链的超时/失败不得触发策略，
   // 否则「播放下一首/切换平台」会把用户刚切上的新歌顶掉。
   if (!isRefresh && currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id) {
-    console.log('[播放策略] 歌曲已切换，丢弃过期失败策略')
+    console.log('PLAY_STRATEGY event=aborted reason=track_changed_strategy_stale')
     return null
   }
 
   // Bilibili 源：播放失败直接播放下一首
   if (currentMusicInfo?.source === 'bilibili') {
-    console.log('[播放策略] Bilibili 源，直接播放下一首')
+    console.log('PLAY_STRATEGY event=skip_strategy source=bilibili action=play_next')
     setStatusText('播放下一首...')
     void (await import('./player')).playNext(true)
     return null
@@ -495,18 +495,18 @@ export const executeFailureStrategy = async (
     const songId = 'progress' in musicInfo ? musicInfo.metadata?.musicInfo?.id : musicInfo.id
     // 已尝试过本地文件播放（文件损坏/格式异常），直接播下一首
     if (songId && locallyRetriedSongs.has(songId)) {
-      console.log('[播放策略] 已尝试过本地文件播放（可能已损坏），播下一首')
+      console.log('PLAY_STRATEGY event=local_file_already_tried action=play_next')
       locallyRetriedSongs.delete(songId)
       setStatusText('本地文件播放失败')
       void (await import('./player')).playNext(true)
       return null
     }
-    console.log('[播放策略] ====== 完全断网，进入本地优先分支 ======')
+    console.log('PLAY_STRATEGY event=branch_entered branch=offline_local_first')
     // 提前设好状态，缩小 UI 音质徽标闪烁窗口
     setStatusText('正在播放本地文件')
     const localFile = await findLocalDownloadedFile(currentMusicInfo)
     if (localFile) {
-      console.log('[播放策略] ✅ 找到本地文件，直接播放:', localFile)
+      console.log('PLAY_STRATEGY event=local_file_found action=play_direct path=', localFile)
       if (songId) locallyRetriedSongs.add(songId)
       // 离线本地播放不展示旧音质，清除 playQuality 使徽标退化为占位符 "Ciallo"
       ;(playerState as any).playQuality = ''
@@ -524,28 +524,28 @@ export const executeFailureStrategy = async (
             rawlrc: lyricInfo.rawlrcInfo.lyric,
           })
           global.app_event.lyricUpdated()
-          console.log('[本地文件] ✅ 已读取嵌入歌词')
+          console.log('LOCAL_FILE event=embedded_lyric_loaded')
         } else {
-          console.log('[本地文件] 本地文件无嵌入歌词')
+          console.log('LOCAL_FILE event=embedded_lyric_missing')
         }
       } catch (e) {
-        console.log('[本地文件] 读取嵌入歌词失败:', (e as any)?.message || e)
+        console.log('LOCAL_FILE event=embedded_lyric_read_failed error=', (e as any)?.message || e)
       }
       try {
         const pic = await readPic(localFile)
         if (pic) {
           setMusicInfo({ pic })
           global.app_event.picUpdated()
-          console.log('[本地文件] ✅ 已读取嵌入封面:', pic.substring(0, 80))
+          console.log('LOCAL_FILE event=embedded_cover_loaded data=', pic.substring(0, 80))
         }
       } catch (e) {
-        console.log('[本地文件] 读取嵌入封面失败:', (e as any)?.message || e)
+        console.log('LOCAL_FILE event=embedded_cover_read_failed error=', (e as any)?.message || e)
       }
       // 直接返回本地文件路径，外层 getMusicPlayUrl → setMusicUrl 会通过
       // setResource 正常播放本地文件，沿用现有播放器内核
       return { url: localFile, index: -1, musicInfo, actualSource: null }
     }
-    console.log('[播放策略] ❌ 未找到本地文件，执行兜底播放下一首')
+    console.log('PLAY_STRATEGY event=local_file_not_found action=play_next')
     setStatusText('未找到本地缓存文件')
     void (await import('./player')).playNext(true)
     return null
@@ -558,7 +558,7 @@ export const executeFailureStrategy = async (
     playNext: '播放下一首',
   }
 
-  console.log('[播放策略] ====== 播放失败，开始执行失败策略 ======')
+  console.log('PLAY_STRATEGY event=branch_entered branch=failure_strategy')
   console.log(
     '[播放策略] 原始设置值:',
     JSON.stringify(settingState.setting['player.failureStrategy'])
@@ -585,12 +585,12 @@ export const executeFailureStrategy = async (
     '| 是否在线:',
     isOnline ? '是' : '否'
   )
-  console.log('[播放策略] 错误信息:', error?.message ?? error)
+  console.log('PLAY_STRATEGY event=failure_detail error=', error?.message ?? error)
 
   for (let i = startIndex; i < strategies.length; i++) {
     const strategy = strategies[i]
     if (isShouldStop(currentMusicInfo)) {
-      console.log('[播放策略] 播放已停止或歌曲已切换，终止策略执行')
+      console.log('PLAY_STRATEGY event=aborted reason=playback_stopped_or_track_changed')
       return null
     }
 
@@ -606,24 +606,24 @@ export const executeFailureStrategy = async (
         break
       case 'togglePlatform':
         if (allowToggleSource === false) {
-          console.log('[播放策略] 切换平台被禁止（切音质模式），跳过')
+          console.log('PLAY_STRATEGY event=blocked strategy=switch_platform reason=quality_switch_mode')
           continue
         }
         result = await tryTogglePlatform(musicInfo, currentMusicInfo, isRefresh, triedUrls, i)
         break
       case 'toggleSource':
         if (allowToggleSource === false) {
-          console.log('[播放策略] 切换音源被禁止（切音质模式），跳过')
+          console.log('PLAY_STRATEGY event=blocked strategy=switch_source reason=quality_switch_mode')
           continue
         }
         result = await tryToggleSource(currentMusicInfo, isRefresh, triedUrls, i)
         break
       case 'playNext':
         if (allowToggleSource === false) {
-          console.log('[播放策略] 播放下一首被禁止（切音质模式），跳过')
+          console.log('PLAY_STRATEGY event=blocked strategy=play_next reason=quality_switch_mode')
           continue
         }
-        console.log('[播放策略] [播放下一首] 执行播放下一首')
+        console.log('PLAY_STRATEGY PLAY_NEXT event=execute')
         setStatusText('播放下一首...')
         void (await import('./player')).playNext(true)
         return null
@@ -632,7 +632,7 @@ export const executeFailureStrategy = async (
     if (result) return result
   }
 
-  console.log('[播放策略] ====== 所有策略执行完毕，均未成功，返回 null ======')
+  console.log('PLAY_STRATEGY event=branch_finished result=all_failed return=null')
   // 不再 throw：策略链本身已按配置穷尽（默认含「播放下一首」兜底，正常情况下走不到这里）。
   // 返回 null 让外层 .then 正常 resolve，避免 throw 冒泡进 .catch 导致整个策略链被重复执行一遍。
   return null

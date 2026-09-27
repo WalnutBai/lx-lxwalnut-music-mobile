@@ -8,7 +8,7 @@ const assert = (condition: boolean, message: string) => {
     passed++
   } else {
     failed++
-    console.error(`  ✗ ${message}`)
+    console.error(`FAILED ${message}`)
   }
 }
 

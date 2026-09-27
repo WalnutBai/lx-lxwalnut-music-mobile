@@ -40,15 +40,15 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   const handleShow = (filePath: string, musicInfo?: LX.Music.MusicInfo) => {
     musicInfoRef.current = musicInfo || null
     alertRef.current?.setVisible(true)
-    console.log(`[编辑标签] 开始读取元数据: ${filePath}`)
+    console.log(`METADATA_EDIT event=read_started path=${filePath}`)
     void Promise.all([
       readMetadata(filePath),
       readPic(filePath).catch(() => ''),
       readLyric(filePath, false).catch(() => ''),
     ]).then(async ([_metadata, pic, lyric]) => {
-      console.log(`[编辑标签] 读取结果: metadata=${JSON.stringify(_metadata)}, pic=${pic ? '有' : '无'}, lyric=${lyric ? '有' : '无'}`)
+      console.log(`METADATA_EDIT event=read_finished metadata=${JSON.stringify(_metadata)} has_cover=${pic ? 'yes' : 'no'} has_lyric=${lyric ? 'yes' : 'no'}`)
       if (!_metadata) {
-        console.log(`[编辑标签] 警告: 未能读取到元数据，使用文件名作为歌名`)
+        console.log(`METADATA_EDIT event=read_empty action=use_filename_as_title`)
         // 尝试从文件名提取歌名
         const fileName = filePath.split('/').pop() || ''
         const nameWithoutExt = fileName.replace(/\.[^.]+$/, '')
@@ -107,36 +107,36 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       toast(global.i18n.t('metadata_edit_modal_tip'), 'long')
       return
     }
-    console.log(`[编辑标签] ========== 开始保存 ==========`)
-    console.log(`[编辑标签] 文件路径: ${filePath.current}`)
-    console.log(`[编辑标签] 歌名: ${_metadata.name}`)
-    console.log(`[编辑标签] 歌手: ${_metadata.singer || '空'}`)
-    console.log(`[编辑标签] 专辑: ${_metadata.albumName || '空'}`)
-    console.log(`[编辑标签] 原始歌名: ${metadata.current.name || '空'}`)
-    console.log(`[编辑标签] fileName: ${_metadata.fileName || '空'}`)
-    console.log(`[编辑标签] originalFileName: ${_metadata.originalFileName || '空'}`)
+    console.log(`METADATA_EDIT event=save_started`)
+    console.log(`METADATA_EDIT event=save_context path=${filePath.current}`)
+    console.log(`METADATA_EDIT event=save_context title=${_metadata.name}`)
+    console.log(`METADATA_EDIT event=save_context singer=${_metadata.singer || 'empty'}`)
+    console.log(`METADATA_EDIT event=save_context album=${_metadata.albumName || 'empty'}`)
+    console.log(`METADATA_EDIT event=save_context original_title=${metadata.current.name || 'empty'}`)
+    console.log(`METADATA_EDIT event=save_context file_name=${_metadata.fileName || 'empty'}`)
+    console.log(`METADATA_EDIT event=save_context original_file_name=${_metadata.originalFileName || 'empty'}`)
     
     // 检查文件是否存在
     const fileExists = await existsFile(filePath.current)
-    console.log(`[编辑标签] 文件是否存在: ${fileExists}`)
+    console.log(`METADATA_EDIT event=save_context file_exists=${fileExists}`)
     
     // 读取目录内容，检查实际文件名
     const dirPath = filePath.current.substring(0, filePath.current.lastIndexOf('/'))
     const dirFiles = await readDir(dirPath).catch(() => [])
     const matchingFiles = dirFiles.filter(f => f.name.includes('向远端') || f.name.includes('5caa25ca'))
-    console.log(`[编辑标签] 目录中的匹配文件: ${JSON.stringify(matchingFiles.map(f => f.name))}`)
+    console.log(`METADATA_EDIT event=matched_files files=${JSON.stringify(matchingFiles.map(f => f.name))}`)
     
     setProcessing(true)
     let isUpdated = false
     try {
       // 重命名文件
       if (_metadata.fileName && _metadata.originalFileName && _metadata.fileName !== _metadata.originalFileName) {
-        console.log(`[编辑标签] 重命名文件: ${_metadata.originalFileName} -> ${_metadata.fileName}`)
+        console.log(`METADATA_EDIT event=rename from=${_metadata.originalFileName} to=${_metadata.fileName}`)
         const lastSlashIndex = filePath.current.lastIndexOf('/')
         const newFilePath = filePath.current.substring(0, lastSlashIndex + 1) + _metadata.fileName
         await rename(filePath.current, newFilePath)
         filePath.current = newFilePath
-        console.log(`[编辑标签] 新文件路径: ${filePath.current}`)
+        console.log(`METADATA_EDIT event=rename_result path=${filePath.current}`)
         isUpdated ||= true
       }
 
@@ -146,16 +146,16 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         _metadata.singer != metadata.current.singer ||
         _metadata.albumName != metadata.current.albumName
       ) {
-        console.log(`[编辑标签] 写入元数据: name=${_metadata.name}, singer=${_metadata.singer}, album=${_metadata.albumName}`)
-        console.log(`[编辑标签] 使用的文件路径: ${filePath.current}`)
+        console.log(`METADATA_EDIT event=tag_write title=${_metadata.name} singer=${_metadata.singer} album=${_metadata.albumName}`)
+        console.log(`METADATA_EDIT event=tag_write_path path=${filePath.current}`)
         isUpdated ||= true
         
         // 检查文件状态
         try {
           const fileStat = await stat(filePath.current)
-          console.log(`[编辑标签] 文件状态: ${JSON.stringify(fileStat)}`)
+          console.log(`METADATA_EDIT event=file_stat stat=${JSON.stringify(fileStat)}`)
         } catch (err) {
-          console.log(`[编辑标签] 无法获取文件状态: ${err}`)
+          console.log(`METADATA_EDIT event=file_stat_failed error=${err}`)
         }
         
         await writeMetadata(filePath.current, {
@@ -163,21 +163,21 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
           singer: _metadata.singer,
           albumName: _metadata.albumName,
         })
-        console.log(`[编辑标签] 元数据写入成功`)
+        console.log(`METADATA_EDIT event=tag_write_succeeded`)
       }
       
       // 写入封面
       if (_metadata.pic != metadata.current.pic) {
-        console.log(`[编辑标签] 写入封面`)
+        console.log(`METADATA_EDIT event=cover_write`)
         isUpdated ||= true
         await writePic(filePath.current, _metadata.pic)
         if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
-        console.log(`[编辑标签] 封面写入成功`)
+        console.log(`METADATA_EDIT event=cover_write_succeeded`)
       }
       
       // 写入歌词（含逐字歌词 lxlyric：歌词文本或逐字任一变化都需重写）
       if (_metadata.lyric != metadata.current.lyric || _metadata.lxlyric != metadata.current.lxlyric) {
-        console.log(`[编辑标签] 写入歌词`)
+        console.log(`METADATA_EDIT event=lyric_write`)
         isUpdated ||= true
         await writeLyric(filePath.current, _metadata.lyric)
         const lyricMusicInfo: any = musicInfoRef.current || {
@@ -192,15 +192,15 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
           rlyric: '',
           lxlyric: _metadata.lxlyric,
         })
-        console.log(`[编辑标签] 歌词写入成功（lxlyric 长度: ${(_metadata.lxlyric || '').length}）`)
+        console.log(`METADATA_EDIT event=lyric_write_succeeded length=${(_metadata.lxlyric || '').length}`)
       }
       
-      console.log(`[编辑标签] ========== 保存完成 ==========`)
+      console.log(`METADATA_EDIT event=save_finished`)
     } catch (err: any) {
-      console.error(`[编辑标签] ========== 保存失败 ==========`)
-      console.error(`[编辑标签] 错误信息: ${err.message}`)
-      console.error(`[编辑标签] 错误堆栈: ${err.stack || '无'}`)
-      console.error(`[编辑标签] 文件路径: ${filePath.current}`)
+      console.error(`METADATA_EDIT event=save_failed`)
+      console.error(`METADATA_EDIT event=save_error error=${err.message}`)
+      console.error(`METADATA_EDIT event=save_error stack=${err.stack || 'none'}`)
+      console.error(`METADATA_EDIT event=save_context path=${filePath.current}`)
       log.error(`LIBRARY metadata_save_failed path=${filePath.current} reason=${err?.message ?? 'unknown'}`)
       toast(global.i18n.t('metadata_edit_modal_failed'), 'long')
       return

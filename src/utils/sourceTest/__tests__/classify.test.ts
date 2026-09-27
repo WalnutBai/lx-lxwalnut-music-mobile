@@ -19,7 +19,7 @@ function assert(cond: boolean, msg: string) {
     passed++
   } else {
     failed++
-    console.error(`  ✗ ${msg}`)
+    console.error(`FAILED ${msg}`)
   }
 }
 
@@ -30,7 +30,7 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
     passed++
   } else {
     failed++
-    console.error(`  ✗ ${msg}：期望 ${e}，实际 ${a}`)
+    console.error(`FAILED ${msg} expected=${e} actual=${a}`)
   }
 }
 

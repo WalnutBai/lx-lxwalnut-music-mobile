@@ -72,30 +72,30 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
       const musicInfo = playerState.playMusicInfo.musicInfo
       if (!musicInfo) return
 
-      console.log(`[用户选择音质] ========== 用户操作 ==========`)
-      console.log(`[用户选择音质] 用户点击了: ${quality.toUpperCase()}`)
-      console.log(`[用户选择音质] 当前歌曲: ${musicInfo.name} - ${musicInfo.singer}`)
-      console.log(`[用户选择音质] 当前音源: ${musicInfo.source}`)
-      console.log(`[用户选择音质] 当前播放音质: ${playerState.playQuality}`)
+      console.log(`USER_SELECT_QUALITY event=begin`)
+      console.log(`USER_SELECT_QUALITY event=clicked quality=${quality.toUpperCase()}`)
+      console.log(`USER_SELECT_QUALITY event=context song=${musicInfo.name} singer=${musicInfo.singer}`)
+      console.log(`USER_SELECT_QUALITY event=context source=${musicInfo.source}`)
+      console.log(`USER_SELECT_QUALITY event=context current_quality=${playerState.playQuality}`)
       console.log(
         `[用户选择音质] 可用音质: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`
       )
-      console.log(`[用户选择音质] ====================================`)
+      console.log(`USER_SELECT_QUALITY event=context_end`)
 
       modalRef.current?.setVisible(false)
       setSelectedQuality(quality)
       playerAction.setPlayQuality(quality)
 
-      console.log(`[用户选择音质] ✅ 已更新 playQuality 为: ${quality.toUpperCase()}`)
+      console.log(`USER_SELECT_QUALITY event=updated play_quality=${quality.toUpperCase()}`)
 
       setStatusText(`尝试切换 ${quality.toUpperCase()}`)
 
-      console.log(`[用户选择音质] 调用 setMusicUrl 强制重新获取 URL...`)
+      console.log(`USER_SELECT_QUALITY event=force_refresh action=set_music_url`)
 
       const { setMusicUrl } = await import('@/core/player/player')
       setMusicUrl(musicInfo, true)
 
-      console.log(`[用户选择音质] ========== 用户操作结束 ==========`)
+      console.log(`USER_SELECT_QUALITY event=end`)
     }, [])
 
     const musicInfo = playerState.playMusicInfo.musicInfo
