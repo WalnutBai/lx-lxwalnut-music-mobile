@@ -207,6 +207,7 @@ const loadToggles = async (): Promise<Record<string, boolean>> => {
   return defaults
 }
 
+
 const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
@@ -772,6 +773,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
               </View>
             ))}
           </DebugSection>
+
         </View>
       </ScrollView>
     </View>

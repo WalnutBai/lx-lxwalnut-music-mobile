@@ -5,6 +5,18 @@ import { requestMsg } from './message'
 import { bHh } from './musicSdk/options'
 import { deflateRaw } from 'pako'
 import settingState from '@/store/setting/state'
+import { log } from '@/utils/log'
+
+// Report HTTP failures without console.error.
+// react-native-exception-handler wraps console.error and feeds the first argument back into the
+// global JS exception handler, which produces bogus crash records such as
+// {"type":"Non-fatal JS exception","name":"(string 被抛出)"} with no stack. See errorHandle.ts.
+// Persistence goes through log.error (error.log, exportable by the user);
+// dev builds additionally mirror the message to console.log (no crash reporting triggered).
+const reportHttpError = (message) => {
+  log.error(message)
+  if (__DEV__) console.log(message)
+}
 
 const defaultHeaders = {
   'User-Agent':
@@ -103,21 +115,20 @@ const formatBusinessFail = (body) => {
 export const httpFetch = (url, options = { method: 'get' }) => {
   const method = String(options.method || 'get').toUpperCase()
   const startedAt = Date.now()
-  const prefix = `[HTTP ${method} ${url}]`
   const requestObj = fetchData(url, options)
   return {
     promise: requestObj.request.then(
       (resp) => {
         const costMs = Date.now() - startedAt
         if (resp.statusCode !== 200) {
-          console.error(
-            `${prefix} ✗ HTTP 状态码非 200：status=${resp.statusCode} statusText=${
+          reportHttpError(
+            `[HTTP ${method} ${url}] failed event=http_status_invalid status=${resp.statusCode} status_text=${
               resp.statusMessage
-            } 耗时=${costMs}ms 完整响应=${options.binary ? '[binary]' : bodyForLog(resp.body)}`
+            } cost_ms=${costMs} response=${options.binary ? '[binary]' : bodyForLog(resp.body)}`
           )
         } else if (!options.binary && !options.skipBusinessCheck && isFailedBody(resp.body)) {
-          console.error(
-            `${prefix} ✗ 业务失败（HTTP 200 但 code 不在成功集合）：${formatBusinessFail(
+          reportHttpError(
+            `[HTTP ${method} ${url}] failed event=business_code_invalid detail=${formatBusinessFail(
               resp.body
             )}`
           )
@@ -125,10 +136,10 @@ export const httpFetch = (url, options = { method: 'get' }) => {
         return resp
       },
       (err) => {
-        console.error(
-          `${prefix} ✗ 请求异常：耗时=${Date.now() - startedAt}ms name=${err?.name} message=${
-            err?.message
-          } stack=${err?.stack}`
+        reportHttpError(
+          `[HTTP ${method} ${url}] failed event=request_error cost_ms=${
+            Date.now() - startedAt
+          }ms name=${err?.name} message=${err?.message} stack=${err?.stack}`
         )
         switch (err.message) {
           case 'socket hang up':
@@ -169,8 +180,8 @@ export const httpGet = (url, options, callback) => {
       // 回调式请求的错误已通过 callback 交给调用方处理；AbortError（超时/主动中止）
       // 属预期行为（如启动时的代理探测），不上报 crash report。
       if (err?.name !== 'AbortError') {
-        console.error(
-          `[HTTP GET ${url}] ✗ 请求异常（回调式）：name=${err?.name} message=${err?.message} stack=${err?.stack}`
+        reportHttpError(
+          `[HTTP GET ${url}] failed event=request_error_callback name=${err?.name} message=${err?.message} stack=${err?.stack}`
         )
       }
       callback(err, null, null)
@@ -384,10 +395,10 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
             // ⚠️ skipBusinessCheck（加密接口）跳过：响应是密文，parse 失败是预期路径，
             // SDK 层会自行解密；且必须用 bodyForLog 截断，否则密文/风控页满屏刷日志。
             if (!options.skipBusinessCheck) {
-              console.error(
-                `[HTTP ${url}] ✗ 响应不是合法 JSON（已保持原始字符串交给下游）：解析错误=${
+              reportHttpError(
+                `[HTTP ${url}] failed event=response_not_json parse_error=${
                   error?.message
-                } 原始响应=${bodyForLog(resp.body)}`
+                } response=${bodyForLog(resp.body)}`
               )
             }
           }

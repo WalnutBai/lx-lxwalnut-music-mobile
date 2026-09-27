@@ -1,7 +1,7 @@
 import forge from 'node-forge'
-import { log } from '@/utils/log'
 import { zzcSign } from './utils/crypto'
 import { httpFetch } from '@/utils/request'
+import { log, devLog } from '@/utils/log'
 
 const QIMEI_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDEIxgwoutfwoJxcGQeedgP7FG9qaIuS0qzfR8gWkrkTZKM2iWHn2ajQpBRZjMSoSf6+KJGvar2ORhBfpDXyVtZCKpqLQ+FLkpncClKVIrBwv6PHyUvuCb0rIarmgDnzkfQAqVufEtR64iazGDKatvJ9y6B9NMbHddGSAUmRTCrHQIDAQAB\n-----END PUBLIC KEY-----`
 const QIMEI_APP_KEY = '0AND0HD6FE4HY80F'
@@ -137,7 +137,7 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
     log.error(`ACCOUNT qimei_fetch_failed platform=tx stage=parse reason=empty_result code=${body?.code ?? 'unknown'}`)
     throw new Error('QIMEI 返回字段不完整')
   }
-  if (!qimeiData?.q36) log.warn('ACCOUNT qimei_fallback platform=tx reason=empty_result fallback=use_default_q36')
+  if (!qimeiData?.q36) devLog('ACCOUNT qimei_fallback platform=tx reason=empty_result fallback=use_default_q36')
   return { q16, q36 }
 }
 
@@ -361,10 +361,17 @@ export const refreshQQCredential = async (
   cookie: string,
   force = false
 ): Promise<QQRefreshResult> => {
-  if (!cookie) return { success: false, reason: 'no cookie' }
+  if (!cookie) {
+    devLog('ACCOUNT cookie_refresh_skipped platform=tx reason=no_cookie')
+    return { success: false, reason: 'no cookie' }
+  }
   const credential = parseQQCookieCredential(cookie)
-  if (!credential) return { success: false, skipped: true, reason: 'not musickey credential' }
+  if (!credential) {
+    devLog('ACCOUNT cookie_refresh_skipped platform=tx reason=not_musickey_credential')
+    return { success: false, skipped: true, reason: 'not musickey credential' }
+  }
   if (!credential.refreshKey) {
+    devLog('ACCOUNT cookie_refresh_skipped platform=tx reason=no_refresh_key (need phone login to gain renewal ability)')
     return {
       success: false,
       skipped: true,

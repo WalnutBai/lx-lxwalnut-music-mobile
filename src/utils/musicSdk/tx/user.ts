@@ -598,6 +598,14 @@ export default {
         message: '添加成功',
       }
     } catch (error: any) {
+      // Cookie 失效类错误由 sendSignedRequest 统一标记并抛出，无需重试（重试必然继续失败），
+      // 直接透传清晰错误，避免误导性的 api_request / retry_exhausted 日志刷屏。
+      const isCookieExpired = /Cookie已过期|登录已过期|登录态失效/.test(error?.message || '')
+      if (isCookieExpired) {
+        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=cookie_expired reason=cookie_expired listId=${listId}`)
+        throw error
+      }
+
       txLog.error(
         `playlist_add_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
       )
@@ -723,7 +731,12 @@ export default {
       throw new Error(`HTTP请求失败，状态码: ${statusCode}`)
     }
 
-    if (body.code === 1000) {
+    // ⚠️ 登录态失效判定必须同时覆盖「外层 code」与「req_0.code」两层：
+    // - skey 体系在登录失效时外层 body.code 直接回 1000；
+    // - musickey 体系的写接口（如 AddSonglist）登录失效时外层 code=0、失效码藏在 req_0.code=1000，
+    //   之前只判外层导致「设置显示有效、写操作却 1000 失败」的矛盾。
+    // 在此统一标记失效并抛清晰错误，所有经 sendSignedRequest 的读/写接口不再漏判。
+    if (body.code === 1000 || (body as any)?.req_0?.code === 1000) {
       if (cookie)
         markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
       throw new Error('QQ音乐Cookie已过期，请重新获取')

@@ -19,6 +19,14 @@ const READ_LIMIT = 1 * 1024 * 1024
 type LogType = 'INFO' | 'WARN' | 'ERROR'
 type LogEntry = { time: string; type: LogType; text: string }
 
+// 开发者诊断日志：仅 DEV 输出，用户侧（release 包）完全不可见。
+// 注意：babel.config.js 的 transform-remove-console 在 production 下 `exclude: ['error', 'warn']`，
+// 即 console.warn/error 不会被剥离、仍会落 logcat，所以不能依赖它，必须显式用 __DEV__ 门控
+// （release 时 __DEV__ 为 false，babel 会连同调用整段消除）。
+export const devLog = (...args: unknown[]) => {
+  if (__DEV__) console.warn(...args)
+}
+
 const trimLogFile = async () => {
   try {
     const info = await stat(logPath)
