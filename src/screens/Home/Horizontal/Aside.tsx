@@ -17,12 +17,24 @@ import {
 import { BorderWidths } from '@/theme'
 import { useSettingValue } from '@/store/setting/hook'
 import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
+import { getIconSize, getPageScale } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { useSidebarFontColor } from '@/store/theme/hook'
 
 const NAV_WIDTH = 68
+
+// 侧边栏独立缩放：宽度/图标与主页各页面同档（getPageScale，车机 ≈1.9），
+// 消除「宽度与图标被 1.3 封顶曲线压小、页面主体却在全量档」的失衡。
+// 手机（≤869dp）k=1：宽度保持 createStyle 既有值、图标走既有 getIconSize 值，逐像素不变。
+const useAsideScale = () => {
+  const { width } = useWindowSize()
+  const k = getPageScale(width)
+  const iconSize = (v: number) => (k > 1 ? Math.round(v * k) : getIconSize(v))
+  return { k, iconSize }
+}
 
 const useCutoutLeft = () => {
   const [cutoutLeftDp, setCutoutLeftDp] = useState(() => {
@@ -105,6 +117,7 @@ const styles = createStyle({
 const Header = ({ onNavigate }: { onNavigate?: () => void }) => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
+  const { iconSize } = useAsideScale()
 
   const handleLogoPress = () => {
     setNavActiveId('nav_love')
@@ -116,20 +129,22 @@ const Header = ({ onNavigate }: { onNavigate?: () => void }) => {
   return (
     <View style={{ paddingTop: statusBarHeight }}>
       <TouchableOpacity style={styles.header} onPress={handleLogoPress}>
-        <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} size={22} />
+        <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} rawSize={iconSize(22)} />
       </TouchableOpacity>
     </View>
   )
 }
 
-type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
-
 const renderIcon = (icon: string, size: number, color: string) => {
+  // size 已由调用方按侧栏系数算好（useAsideScale.iconSize），这里直接作 rawSize 使用，
+  // 跳过 Icon 内部 3.1 大曲线
   if (icon.startsWith('svg:')) {
-    return <SvgIcon name={icon.slice(4)} size={size} color={color} />
+    return <SvgIcon name={icon.slice(4)} rawSize={size} color={color} />
   }
-  return <Icon name={icon} size={size} color={color} />
+  return <Icon name={icon} rawSize={size} color={color} />
 }
+
+type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
 
 const MenuItem = ({
   id,
@@ -144,6 +159,7 @@ const MenuItem = ({
   const activeId = useNavActiveId()
   const theme = useTheme()
   const fontColor = useSidebarFontColor()
+  const { iconSize } = useAsideScale()
 
   // Platform brand colors (only applied in landscape mode)
   const getBrandColor = () => {
@@ -173,7 +189,7 @@ const MenuItem = ({
 
   return isActive ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
-      <View style={styles.iconContent}>{renderIcon(icon, 20, iconColor)}</View>
+      <View style={styles.iconContent}>{renderIcon(icon, iconSize(20), iconColor)}</View>
       {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
     </View>
   ) : (
@@ -183,7 +199,7 @@ const MenuItem = ({
         onPress(id)
       }}
     >
-      <View style={styles.iconContent}>{renderIcon(icon, 20, iconColor)}</View>
+      <View style={styles.iconContent}>{renderIcon(icon, iconSize(20), iconColor)}</View>
       {/* <Text style={styles.text} size={14}>{t(id)}</Text> */}
     </TouchableOpacity>
   )
@@ -291,11 +307,14 @@ export default memo(({ onNavigate }: { onNavigate?: () => void }) => {
   const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
+  const { k, iconSize } = useAsideScale()
 
   return (
     <View
       style={{
         ...styles.container,
+        // 大屏宽度 = 设计宽 × 页系数（与主页各页面同档）；手机 k=1 保持 createStyle 值不变
+        ...(k > 1 ? { width: Math.round(NAV_WIDTH * k) } : null),
         marginLeft: cutoutLeft,
         borderRightColor: theme['c-border-background'],
         // 侧栏不再自绘背景：由最外层 Home 的整屏 PageContent 背景直接透出，
@@ -314,28 +333,28 @@ export default memo(({ onNavigate }: { onNavigate?: () => void }) => {
           {showExitBtn && !isCarMode ? (
             <TouchableOpacity style={styles.menuItem} onPress={handleExitPress}>
               <View style={styles.iconContent}>
-                <Icon name="exit2" size={22} color={fontColor} />
+                <Icon name="exit2" rawSize={iconSize(22)} color={fontColor} />
               </View>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity style={styles.menuItem} onPress={handleMusicRecognitionPress}>
             <View style={styles.iconContent}>
-              <SvgIcon name="music-recognition" size={22} color={fontColor} />
+              <SvgIcon name="music-recognition" rawSize={iconSize(22)} color={fontColor} />
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={handleWebVisualizerPress}>
             <View style={styles.iconContent}>
-              <SvgIcon name="web-visualizer" size={22} color={fontColor} />
+              <SvgIcon name="web-visualizer" rawSize={iconSize(22)} color={fontColor} />
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={handleHistoryPress}>
             <View style={styles.iconContent}>
-              <Icon name="music_time" size={22} color={fontColor} />
+              <Icon name="music_time" rawSize={iconSize(22)} color={fontColor} />
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={handleDownloadPress}>
             <View style={styles.iconContent}>
-              <Icon name="download-2" size={22} color={fontColor} />
+              <Icon name="download-2" rawSize={iconSize(22)} color={fontColor} />
             </View>
           </TouchableOpacity>
         </View>

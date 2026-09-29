@@ -27,7 +27,10 @@ import type { LocalSong } from '../types'
 import playerState from '@/store/player/state'
 import type { MutableRefObject } from 'react'
 import { addTempPlayList } from '@/core/player/tempPlayList'
-import { useHorizontalMode } from '@/utils/hooks'
+import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import { getPageScale } from '@/utils/pixelRatio'
+import { useFontSize } from '@/store/common/hook'
+import { LIST_ITEM_HEIGHT } from '@/config/constant'
 
 export default ({
   songs,
@@ -63,6 +66,14 @@ export default ({
   const playMusicInfo = usePlayMusicInfo()
   const isHorizontalMode = useHorizontalMode()
   const columnCount = isHorizontalMode ? 2 : 1
+  // 整页等比（基准 = 用户手机横屏实测 869dp，见 getPageScale）：
+  // 手机（≤869dp）k=1 行高/行内尺寸与原版逐像素一致；车机/投屏整页同乘 k
+  const { width: windowW } = useWindowSize()
+  const pageScale = getPageScale(windowW)
+  const appFontSize = useFontSize()
+  // k>1 时行高 = 设计高 × k × 应用字体倍率（与 FlatListUI 同一口径）；k=1 用原版 ITEM_HEIGHT
+  const rowHeight =
+    pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
   const [manage, setManage] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   // 单曲更多菜单
@@ -234,8 +245,8 @@ export default ({
   )
 
   const getItemLayout = useCallback(
-    (_, index: number) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }),
-    []
+    (_, index: number) => ({ length: rowHeight, offset: rowHeight * index, index }),
+    [rowHeight]
   )
 
   // 滚动到正在播放的歌曲
@@ -287,6 +298,8 @@ export default ({
         showIndex={showIndex}
         index={index}
         width={isHorizontalMode ? '50%' : '100%'}
+        pageScale={pageScale}
+        rowHeight={pageScale > 1 ? rowHeight : undefined}
         onPress={() => {
           if (manage) toggleSelect(item.id)
           else handlePlay(index)
@@ -306,6 +319,8 @@ export default ({
       showIndex,
       handleShowMenu,
       isHorizontalMode,
+      pageScale,
+      rowHeight,
     ]
   )
 
@@ -379,8 +394,8 @@ export default ({
         removeClippedSubviews={true}
         initialNumToRender={12}
         getItemLayout={(_, index) => ({
-          length: ITEM_HEIGHT,
-          offset: ITEM_HEIGHT * Math.floor(index / columnCount),
+          length: rowHeight,
+          offset: rowHeight * Math.floor(index / columnCount),
           index,
         })}
         style={{ flex: 1 }}

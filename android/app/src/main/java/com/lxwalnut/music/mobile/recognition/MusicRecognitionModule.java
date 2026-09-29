@@ -1041,7 +1041,20 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         isRecording = true;
         setStatus("请授权捕获系统内声音");
         updateStartBtn("等待系统授权...", true);
-        activity.startActivityForResult(manager.createScreenCaptureIntent(), MEDIA_PROJECTION_REQUEST_CODE);
+        // Android 14+ 必须显式指定 MediaProjectionConfig.createConfigForDefaultDisplay()：
+        // 无参重载会让系统授权对话框出现「共享单个应用」选项，用户选择后系统侧会把目标
+        // 应用的已存在实例重新 start，singleTask 处于非 stopped 状态时 ActivityThread
+        // 直接抛 IllegalStateException: Can't start activity that is not stopped（闪退，
+        // 异常在系统回发事务中抛出，应用无法捕获）。限制为整屏共享即可满足识曲所需的
+        // 系统音频捕获（AudioPlaybackCapture），单应用共享对本功能无任何收益。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            activity.startActivityForResult(
+                    manager.createScreenCaptureIntent(
+                            android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()),
+                    MEDIA_PROJECTION_REQUEST_CODE);
+        } else {
+            activity.startActivityForResult(manager.createScreenCaptureIntent(), MEDIA_PROJECTION_REQUEST_CODE);
+        }
     }
 
     private void startSystemRecording(int resultCode, Intent resultData) {

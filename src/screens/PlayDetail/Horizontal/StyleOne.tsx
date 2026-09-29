@@ -13,6 +13,7 @@ import Lyric from './Lyric'
 import Player from './Player'
 import { createStyle } from '@/utils/tools'
 import { marginLeftRaw } from './constant'
+import usePageScale from './usePageScale'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist'
@@ -45,6 +46,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   const isKeepAwake = useSettingValue('playDetail.isKeepAwake')
   const rawCutoutLeft = useCutoutLeft()
   const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
+  const { s } = usePageScale()
   const playlistRef = useRef<PlayerPlaylistType>(null)
   const handleShowPlaylist = useCallback(() => playlistRef.current?.show(), [])
   useEffect(() => {
@@ -80,9 +82,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   return (
     <>
       <View style={{ ...styles.container, paddingTop: statusBarHeight }}>
-        <View style={{ ...styles.left, marginLeft: cutoutLeft }}>
+        <View style={{ ...styles.left, marginLeft: cutoutLeft, paddingBottom: s(10) }}>
           <Header />
-          <View style={styles.leftContent}>
+          <View style={{ ...styles.leftContent, marginLeft: s(marginLeftRaw) }}>
             <MoreBtn />
             <Pic componentId={componentId} />
           </View>
@@ -114,7 +116,7 @@ const styles = createStyle({
   },
   leftContent: {
     flex: 1,
-    marginLeft: marginLeftRaw,
+    // marginLeft 改由组件按页面等比系数注入
     justifyContent: 'center',
     position: 'relative',
   },

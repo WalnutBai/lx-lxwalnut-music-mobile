@@ -3,10 +3,12 @@ import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-import { scaleSizeW } from '@/utils/pixelRatio'
 
-export const BTN_WIDTH = scaleSizeW(32)
-export const BTN_ICON_SIZE = 22
+import usePageScale from '../usePageScale'
+
+// 设计值：热区 32 / 图标 22，渲染尺寸由 usePageScale 等比计算
+export const BTN_WIDTH_RAW = 32
+export const BTN_ICON_SIZE_RAW = 22
 
 export default ({
   icon,
@@ -18,15 +20,17 @@ export default ({
   onPress: () => void
 }) => {
   const theme = useTheme()
+  const { s } = usePageScale()
+  const btnWidth = s(BTN_WIDTH_RAW)
   return (
     <TouchableOpacity
-      style={{ ...styles.cotrolBtn, width: BTN_WIDTH, height: BTN_WIDTH }}
+      style={{ ...styles.cotrolBtn, width: btnWidth, height: btnWidth }}
       activeOpacity={0.5}
       onPress={onPress}
     >
-      {icon.startsWith('svg:') 
-        ? <SvgIcon name={icon.replace('svg:', '')} color={color ?? theme['c-font-label']} size={BTN_ICON_SIZE} /> 
-        : <Icon name={icon} color={color ?? theme['c-font-label']} size={BTN_ICON_SIZE} />
+      {icon.startsWith('svg:')
+        ? <SvgIcon name={icon.replace('svg:', '')} color={color ?? theme['c-font-label']} rawSize={s(BTN_ICON_SIZE_RAW)} />
+        : <Icon name={icon} color={color ?? theme['c-font-label']} rawSize={s(BTN_ICON_SIZE_RAW)} />
       }
     </TouchableOpacity>
   )

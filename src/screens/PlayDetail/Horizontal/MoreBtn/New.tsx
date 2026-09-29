@@ -10,14 +10,16 @@ import CommentBtn from '../components/CommentBtn'
 import HeaderBtn from '../components/Btn'
 import TimeoutExitBtn from './TimeoutExitBtn'
 import MusicAddBtn from './MusicAddBtn'
+import usePageScale from '../usePageScale'
 
 export default () => {
   const popupRef = useRef<SettingPopupType>(null)
   const playMusicInfo = usePlayMusicInfo()
   const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
+  const { s } = usePageScale()
 
   return (
-    <View style={styles.container}>
+    <View style={{ ...styles.container, gap: s(4) }}>
       <DesktopLyricBtn />
       {isOneDrive ? null : <CommentBtn />}
       <TimeoutExitBtn />
@@ -38,7 +40,6 @@ const styles = createStyle({
     position: 'absolute',
     height: '100%',
     left: 0,
-    gap: 4,
     zIndex: 1,
   },
 })

@@ -8,7 +8,8 @@ import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import Text from '@/components/common/Text'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { getIconSize, getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import { SvgIcon } from '@/components/common/SvgIcon'
 
 interface Props {
@@ -81,6 +82,13 @@ export const SectionCard = ({ children, contentStyle }: SectionCardProps) => {
 export default ({ title, children, sectionId, showTitle = true }: Props) => {
   const theme = useTheme()
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
+  // 阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变，大屏 ≈1.45。
+  // 标题字体 setSpText×k 突破 1.3 封顶、间距 ×k、折叠图标 getIconSize×k
+  // （rawSize 跳过内部 scaleSizeW），修正大屏「标题小、留处大」的失衡
+  const { width } = useWindowSize()
+  const k = getPageScaleSoft(width)
+  const s = (v: number) => Math.round(v * k)
+  const st = (v: number) => Math.round(setSpText(v) * k)
 
   const initialExpanded = expandedStatus[sectionId] ?? true
 
@@ -125,13 +133,30 @@ export default ({ title, children, sectionId, showTitle = true }: Props) => {
 
   return (
     <SectionCard>
-      <TouchableOpacity style={styles.titleContainer} onPress={toggleExpanded} activeOpacity={0.7}>
-        <Text style={{ ...styles.title, borderLeftColor: theme['c-primary'] }} size={16}>
+      <TouchableOpacity
+        style={[styles.titleContainer, { marginBottom: s(14) }]}
+        onPress={toggleExpanded}
+        activeOpacity={0.7}
+      >
+        <Text
+          style={{
+            ...styles.title,
+            borderLeftColor: theme['c-primary'],
+            borderLeftWidth: s(5),
+            paddingLeft: s(12),
+            fontSize: st(16),
+          }}
+          size={16}
+        >
           {title}
         </Text>
         <View style={styles.iconContainer}>
           <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-            <SvgIcon name="collapse" size={18} color={theme['c-font-label']} />
+            <SvgIcon
+              name="collapse"
+              rawSize={Math.round(getIconSize(18) * k)}
+              color={theme['c-font-label']}
+            />
           </Animated.View>
         </View>
       </TouchableOpacity>
@@ -141,13 +166,18 @@ export default ({ title, children, sectionId, showTitle = true }: Props) => {
 }
 
 const styles = createStyle({
+  // 分区间隙走与文字同档的 1.3 封顶缩放（getIconSize）：scaleSizeH 上限 3.1
+  // 且再乘应用内字体倍率，大 dp 宽设备上分区间隙会被放到远超内容增速的
+  // 空旷程度，观感与手机版割裂
   container: {
-    marginBottom: scaleSizeH(12),
+    marginBottom: getIconSize(12),
   },
   contentContainer: {
-    borderRadius: scaleSizeH(16),
-    paddingHorizontal: scaleSizeH(12),
-    paddingVertical: scaleSizeH(14),
+    borderRadius: getIconSize(16),
+    // 水平内边距走与文字同档的 1.3 封顶缩放：原来误用 scaleSizeH（高度比例
+    // 且上限 3.1），大 dp 宽设备上会把卡片内部宽度挤占导致文字截断
+    paddingHorizontal: getIconSize(12),
+    paddingVertical: getIconSize(14),
     shadowColor: 'rgba(0, 0, 0, 0.15)',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,

@@ -20,8 +20,9 @@ import { getListMusicSync } from '@/utils/listManage'
 import { usePlayInfo, usePlayerMusicInfo } from '@/store/player/hook'
 import { playList } from '@/core/player/player'
 import { createStyle, toast, type RowInfo } from '@/utils/tools'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { getPageScale, scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT, LIST_IDS } from '@/config/constant'
+import { useFontSize } from '@/store/common/hook'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import MusicDownloadModal, {
   type MusicDownloadModalType,
@@ -75,6 +76,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const panelHeight = Math.floor((windowHeight || Dimensions.get('window').height) * 0.72)
+  // 行高与 OnlineList/ListItem 内部高度同公式（设计高×k×应用字体倍率），
+  // 保证 getItemLayout / 滚动定位与实际渲染一致。手机（≤869dp）k=1 用原曲线值。
+  const appFontSize = useFontSize()
+  const pageScale = getPageScale(windowWidth)
+  const rowHeight =
+    pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : scaleSizeH(LIST_ITEM_HEIGHT)
 
   const playerInfo = usePlayInfo()
   const playerMusicInfo = usePlayerMusicInfo()
@@ -193,7 +200,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
       clearScrollRetries()
       return
     }
-    const rowH = scaleSizeH(LIST_ITEM_HEIGHT)
+    const rowH = rowHeight
     const attempt = () => {
       // 用户已手动拖动过列表，不再自动定位
       if (userScrolledRef.current) return
@@ -234,7 +241,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
       setTimeout(attempt, delay)
     )
     return clearScrollRetries
-  }, [isVisible, panelHeight, playlist, playerMusicInfo.id, columnCount])
+  }, [isVisible, panelHeight, playlist, playerMusicInfo.id, columnCount, rowHeight])
 
   // 切歌后恢复自动定位资格（用户上一次的拖动不应阻止跟随新歌）
   useEffect(() => {
@@ -328,12 +335,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     (_data: ArrayLike<LX.Player.PlayMusic> | null | undefined, index: number) => {
       const rowIndex = Math.floor(index / columnCount)
       return {
-        length: scaleSizeH(LIST_ITEM_HEIGHT),
-        offset: scaleSizeH(LIST_ITEM_HEIGHT) * rowIndex,
+        length: rowHeight,
+        offset: rowHeight * rowIndex,
         index,
       }
     },
-    [columnCount]
+    [columnCount, rowHeight]
   )
 
   const onAdd = (info: SelectInfo) => {

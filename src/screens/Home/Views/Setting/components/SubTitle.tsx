@@ -7,6 +7,8 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
+import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 
 interface Props {
   title: string
@@ -19,7 +21,11 @@ export default memo(
   ({ title, children, collapsible = false, sectionId }: Props) => {
     const theme = useTheme()
     const expandedStatus = useSettingValue('common.sectionExpandedStatus')
-    
+    // 阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变，大屏 ≈1.45
+    const { width } = useWindowSize()
+    const k = getPageScaleSoft(width)
+    const s = (v: number) => Math.round(v * k)
+
     const initialExpanded = sectionId ? (expandedStatus[sectionId] ?? true) : true
     
     const rotateAnimRef = useRef(new Animated.Value(initialExpanded ? 0 : 1))
@@ -73,15 +79,15 @@ export default memo(
     }
 
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingLeft: s(25), marginBottom: s(18) }]}>
         <TouchableOpacity style={styles.titleRow} onPress={toggleExpanded} activeOpacity={0.7}>
           <Text style={styles.title}>{title}</Text>
           <View style={styles.iconContainer}>
             <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-              <SvgIcon 
-                name="collapse" 
-                size={16} 
-                color={theme['c-font-label']} 
+              <SvgIcon
+                name="collapse"
+                rawSize={Math.round(getIconSize(16) * k)}
+                color={theme['c-font-label']}
               />
             </Animated.View>
           </View>

@@ -33,6 +33,7 @@ import LyricWord from '../components/LyricWord'
 import { useBgPic } from '@/store/common/hook'
 // 歌词配色跟随背景图明暗反色（取不到图时回落主题色，见 hook 内注释）
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
+import usePageScale from './usePageScale'
 
 type FlatListType = FlatListProps<Line>
 
@@ -49,6 +50,7 @@ const LrcLine = memo(
     const theme = useTheme()
     const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
     const textAlign = usePlayDetailProfileValue('playDetail.style.align')
+    const { s } = usePageScale()
     const isActive = activeLine == lineNum
     const isPlayed = lineNum < activeLine
     const size = lrcFontSize / 10
@@ -95,7 +97,16 @@ const LrcLine = memo(
     }, [onPress, lineNum])
     return (
       <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
-        <View style={styles.line} onLayout={handleLayout}>
+        <View
+          style={{
+            ...styles.line,
+            paddingTop: s(10),
+            paddingBottom: s(10),
+            paddingLeft: s(20),
+            paddingRight: s(20),
+          }}
+          onLayout={handleLayout}
+        >
           {shouldShowWordLyric && wordLines[lineNum]?.length ? (
             <LyricWord
               text={line.text}
@@ -151,6 +162,7 @@ const LrcLine = memo(
                 style={{
                   ...styles.lineTranslationText,
                   textAlign,
+                  paddingTop: s(5),
                   lineHeight: lineHeight * 0.8,
                   fontWeight: activeOnlyWeight,
                 }}

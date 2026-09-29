@@ -8,6 +8,9 @@ import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
 import { useSettingValue } from '@/store/setting/hook'
 import { useWindowSize } from '@/utils/hooks'
+import { getPageScale } from '@/utils/pixelRatio'
+import { useFontSize } from '@/store/common/hook'
+import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
@@ -83,6 +86,12 @@ const List = forwardRef<ListType, ListProps>(
   ) => {
     const theme = useTheme()
     const bottomSafePadding = useBottomPlayerSafePadding()
+    // 行高与 ListItem 内部高度同公式（设计高×k×应用字体倍率），保证 getItemLayout 与实际渲染一致
+    const { width: windowW } = useWindowSize()
+    const appFontSize = useFontSize()
+    const pageScale = getPageScale(windowW)
+    const rowHeight =
+      pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setCurrentList] = useState<LX.Music.MusicInfoOnline[]>([])
     const [showSource, setShowSource] = useState(false)
@@ -276,7 +285,7 @@ const List = forwardRef<ListType, ListProps>(
       return (keyCounts.get(base) ?? 0) > 1 ? `${base}_${index}` : base
     }
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-      return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
+      return { length: rowHeight, offset: rowHeight * index, index }
     }
 
     const refreshControl = useMemo(

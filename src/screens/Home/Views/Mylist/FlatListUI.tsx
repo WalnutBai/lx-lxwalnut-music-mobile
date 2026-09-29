@@ -36,7 +36,9 @@ import { handleRemove, handleSync } from './MyList/listAction'
 import { LIST_IDS, LIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListPosition, saveListPosition } from '@/utils/data'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { scaleSizeH, getPageScale, getIconSize, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
+import { useFontSize } from '@/store/common/hook'
 import Loading from '@/components/common/Loading'
 import { Navigation } from 'react-native-navigation'
 
@@ -69,16 +71,26 @@ type MenuPosition = { x: number; y: number; w: number; h: number }
 const FixedPlaylistCard = memo(
   ({
     item,
+    rowHeight,
+    pageScale,
     onPress,
     onShowMenu,
   }: {
     item: ListItemInfo
+    rowHeight: number
+    pageScale: number
     onPress: () => void
     onShowMenu: (item: ListItemInfo, position: MenuPosition) => void
   }) => {
     const theme = useTheme()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
+    // 整页等比缩放（基准 = 用户手机横屏 869dp，见 getPageScale）：
+    // 手机（≤869）k=1，所有数值与原状逐像素一致；大屏整页同乘一个系数
+    const k = pageScale
+    const s = (v: number) => Math.round(v * k)
+    const si = (v: number) => Math.round(getIconSize(v) * k)
+    const st = (v: number) => Math.round(setSpText(v) * k)
 
     const handleShowMenu = () => {
       if (moreButtonRef.current?.measure) {
@@ -94,23 +106,35 @@ const FixedPlaylistCard = memo(
     }
 
     return (
-      <Animated.View style={[styles.cardContainer, { height: CARD_HEIGHT }]}>
+      <Animated.View style={[styles.cardContainer, { height: rowHeight, paddingHorizontal: s(15) }]}>
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
-          <Image url={item.cover} style={styles.artwork} />
-          <View style={styles.info}>
-            <Text size={16} numberOfLines={2} color={theme['c-font']}>
+          <Image
+            url={item.cover}
+            style={[styles.artwork, k > 1 && { width: s(70), height: s(70), borderRadius: s(8) }]}
+          />
+          <View style={[styles.info, k > 1 && { marginLeft: s(15) }]}>
+            <Text numberOfLines={2} color={theme['c-font']} style={k > 1 ? { fontSize: st(16) } : undefined}>
               {item.name}
             </Text>
             {item.total > 0 ? (
-              <Text size={12} color={theme['c-font-label']}>
+              <Text size={12} color={theme['c-font-label']} style={k > 1 ? { fontSize: st(12) } : undefined}>
                 {item.total} 首
               </Text>
             ) : null}
           </View>
           {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
         </TouchableOpacity>
-        <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
-          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+        <TouchableOpacity
+          onPress={handleShowMenu}
+          ref={moreButtonRef}
+          style={[styles.moreBtn, k > 1 && { width: s(36) }]}
+        >
+          <Icon
+            name="dots-vertical"
+            color={theme['c-350']}
+            size={12}
+            rawSize={k > 1 ? si(12) : undefined}
+          />
         </TouchableOpacity>
       </Animated.View>
     )
@@ -121,6 +145,8 @@ const PlaylistCard = memo(
   ({
     item,
     userListIndex,
+    rowHeight,
+    pageScale,
     onPress,
     onShowMenu,
     isDragging,
@@ -139,6 +165,8 @@ const PlaylistCard = memo(
   }: {
     item: ListItemInfo
     userListIndex: number
+    rowHeight: number
+    pageScale: number
     onPress: () => void
     onShowMenu: (item: ListItemInfo, index: number, position: MenuPosition) => void
     isDragging: boolean
@@ -160,6 +188,12 @@ const PlaylistCard = memo(
     const moreButtonRef = useRef<TouchableOpacity>(null)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const isActivatedRef = useRef(false)
+    // 整页等比缩放（基准 = 用户手机横屏 869dp，见 getPageScale）：
+    // 手机（≤869）k=1，所有数值与原状逐像素一致；大屏整页同乘一个系数
+    const k = pageScale
+    const s = (v: number) => Math.round(v * k)
+    const si = (v: number) => Math.round(getIconSize(v) * k)
+    const st = (v: number) => Math.round(setSpText(v) * k)
 
     const clearLongPressTimer = () => {
       if (longPressTimer.current != null) {
@@ -268,7 +302,8 @@ const PlaylistCard = memo(
         style={[
           styles.cardContainer,
           {
-            height: CARD_HEIGHT,
+            height: rowHeight,
+            paddingHorizontal: s(15),
             backgroundColor,
             opacity,
             transform,
@@ -282,13 +317,16 @@ const PlaylistCard = memo(
         ]}
       >
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
-          <Image url={item.cover} style={styles.artwork} />
-          <View style={styles.info}>
-            <Text size={16} numberOfLines={2} color={theme['c-font']}>
+          <Image
+            url={item.cover}
+            style={[styles.artwork, k > 1 && { width: s(70), height: s(70), borderRadius: s(8) }]}
+          />
+          <View style={[styles.info, k > 1 && { marginLeft: s(15) }]}>
+            <Text numberOfLines={2} color={theme['c-font']} style={k > 1 ? { fontSize: st(16) } : undefined}>
               {item.name}
             </Text>
             {item.total > 0 ? (
-              <Text size={12} color={theme['c-font-label']}>
+              <Text size={12} color={theme['c-font-label']} style={k > 1 ? { fontSize: st(12) } : undefined}>
                 {item.total} 首
               </Text>
             ) : null}
@@ -296,12 +334,29 @@ const PlaylistCard = memo(
           {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
         </TouchableOpacity>
         {!item.isFixed && (
-          <View style={styles.dragHandle} {...panResponder.panHandlers}>
-            <SvgIcon name="drag-handle" color={theme['c-font-label']} size={21} />
+          <View
+            style={[styles.dragHandle, k > 1 && { paddingHorizontal: s(6), paddingVertical: s(6) }]}
+            {...panResponder.panHandlers}
+          >
+            <SvgIcon
+              name="drag-handle"
+              color={theme['c-font-label']}
+              size={21}
+              rawSize={k > 1 ? si(21) : undefined}
+            />
           </View>
         )}
-        <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
-          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+        <TouchableOpacity
+          onPress={handleShowMenu}
+          ref={moreButtonRef}
+          style={[styles.moreBtn, k > 1 && { width: s(36) }]}
+        >
+          <Icon
+            name="dots-vertical"
+            color={theme['c-350']}
+            size={12}
+            rawSize={k > 1 ? si(12) : undefined}
+          />
         </TouchableOpacity>
       </Animated.View>
     )
@@ -316,6 +371,15 @@ export default memo(() => {
   const isHorizontalMode = useHorizontalMode()
   const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
+
+  // 整页等比缩放（基准 = 用户手机横屏实测宽 869dp，见 getPageScale）：
+  // 手机（≤869dp 任何状态）k 恒为 1，行高保持原 scaleSizeH 曲线逐像素不变；
+  // 大屏（车机/投屏）k = W/869，行高、封面、文字、图标、间距全部同乘，
+  // 整页比例与手机完全一致。任意 dp 宽度都有唯一确定的 k，连续适配无断档。
+  const { width } = useWindowSize()
+  const fontSize = useFontSize()
+  const pageScale = useMemo(() => getPageScale(width), [width])
+  const rowHeight = pageScale === 1 ? CARD_HEIGHT : Math.round(90 * pageScale * fontSize)
 
   // 容器尺寸变化（底栏播放器出现/消失、横竖屏切换）必须强制 FlatList 重挂载：
   // VirtualizedList 挂载后父容器高度再变化时，visibleLength 不会随之更新，
@@ -762,6 +826,8 @@ export default memo(() => {
         <View style={isHorizontalMode ? styles.columnItem : undefined}>
           <FixedPlaylistCard
             item={item}
+            rowHeight={rowHeight}
+            pageScale={pageScale}
             onPress={() => handleItemPress(item)}
             onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
           />
@@ -776,6 +842,8 @@ export default memo(() => {
         <PlaylistCard
           item={item}
           userListIndex={userListIndex}
+          rowHeight={rowHeight}
+          pageScale={pageScale}
           onPress={() => handleItemPress(item)}
           onShowMenu={showMenu}
           isDragging={draggingIndex != null}
@@ -821,8 +889,8 @@ export default memo(() => {
             contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
             scrollEnabled={draggingIndex == null}
             getItemLayout={(_, index) => ({
-              length: CARD_HEIGHT,
-              offset: CARD_HEIGHT * Math.floor(index / columnCount),
+              length: rowHeight,
+              offset: rowHeight * Math.floor(index / columnCount),
               index,
             })}
             refreshControl={

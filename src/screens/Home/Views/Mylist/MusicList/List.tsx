@@ -17,6 +17,10 @@ import { getListPosition, getListPrevSelectId, saveListPosition } from '@/utils/
 import { getListMusics, setActiveList } from '@/core/list'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
 import { createStyle, getRowInfo } from '@/utils/tools'
+import { getPageScale } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
+import { useFontSize } from '@/store/common/hook'
+import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { usePlayInfo, usePlayMusicInfo } from '@/store/player/hook'
 import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
@@ -56,6 +60,12 @@ const usePlayIndex = () => {
 const List = forwardRef<ListType, ListProps>(
   ({ onShowMenu, onMuiltSelectMode, onSelectAll, showCover }, ref) => {
     const bottomSafePadding = useBottomPlayerSafePadding()
+    // 行高与 ListItem 内部高度同公式（设计高×k×应用字体倍率），保证 getItemLayout 与实际渲染一致
+    const { width: windowW } = useWindowSize()
+    const appFontSize = useFontSize()
+    const pageScale = getPageScale(windowW)
+    const rowHeight =
+      pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
     // const t = useI18n()
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setList] = useState<LX.List.ListMusics>([])
@@ -325,8 +335,8 @@ const List = forwardRef<ListType, ListProps>(
       return dupCount > 1 ? `${item.id}_${index}` : item.id
     }
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-      const len = ITEM_HEIGHT
-      const off = ITEM_HEIGHT * index
+      const len = rowHeight
+      const off = rowHeight * index
       return { length: len, offset: off, index }
     }
 

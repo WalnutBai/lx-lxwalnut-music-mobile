@@ -34,7 +34,7 @@ import {
 import musicSdk from '@/utils/musicSdk'
 import { getData, removeData, saveData } from '@/plugins/storage'
 import BackgroundTimer from 'react-native-background-timer'
-import { scaleSizeH, scaleSizeW, setSpText } from './pixelRatio'
+import { setSpText, getLayoutScale } from './pixelRatio'
 import { toOldMusicInfo } from './index'
 import { stringMd5 } from 'react-native-quick-md5'
 import { windowSizeTools } from '@/utils/windowSizeTools'
@@ -568,7 +568,8 @@ export const trasformeStyle = <T extends Style>(styles: T): T => {
       case 'paddingTop':
       case 'paddingBottom':
       case 'paddingVertical':
-        newStyle[p] = scaleSizeH(v)
+        // 间距统一走与文字同倍的曲线（旧 scaleSizeH 在低密度大屏上膨胀 ~2.5 倍，见 getLayoutScale 注释）
+        newStyle[p] = getLayoutScale(v)
         break
       case 'width':
       case 'minWidth':
@@ -578,15 +579,15 @@ export const trasformeStyle = <T extends Style>(styles: T): T => {
       case 'paddingRight':
       case 'paddingHorizontal':
       case 'gap':
-        newStyle[p] = scaleSizeW(v)
+        newStyle[p] = getLayoutScale(v)
         break
       case 'padding':
-        newStyle.paddingRight = newStyle.paddingLeft = scaleSizeW(v)
-        newStyle.paddingBottom = newStyle.paddingTop = scaleSizeH(v)
+        newStyle.paddingRight = newStyle.paddingLeft = getLayoutScale(v)
+        newStyle.paddingBottom = newStyle.paddingTop = getLayoutScale(v)
         break
       case 'margin':
-        newStyle.marginRight = newStyle.marginLeft = scaleSizeW(v)
-        newStyle.marginBottom = newStyle.marginTop = scaleSizeH(v)
+        newStyle.marginRight = newStyle.marginLeft = getLayoutScale(v)
+        newStyle.marginBottom = newStyle.marginTop = getLayoutScale(v)
         break
       default:
         // @ts-expect-error

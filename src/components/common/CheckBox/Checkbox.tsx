@@ -3,7 +3,8 @@ import { Animated, type GestureResponderEvent, StyleSheet, View, Pressable } fro
 
 import { Icon } from '../Icon'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeW } from '@/utils/pixelRatio'
+import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 
 export interface Props {
   /**
@@ -31,7 +32,6 @@ export interface Props {
 }
 
 const ANIMATION_DURATION = 200
-const PADDING = scaleSizeW(4)
 
 /**
  * Checkboxes allow the selection of multiple options from a set.
@@ -41,6 +41,14 @@ const PADDING = scaleSizeW(4)
 const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: Props) => {
   const checked = status === 'checked'
   const indeterminate = status === 'indeterminate'
+
+  // 勾选框尺寸接入阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变；
+  // 大屏上原 Icon 内部 scaleSizeW（3.1 封顶）会把勾选框放到远超文字的比例，
+  // 改走 getIconSize（1.3 封顶，与文字同档）× k，rawSize 跳过内部缩放
+  const { width } = useWindowSize()
+  const k = getPageScaleSoft(width)
+  const padding = Math.round(4 * k)
+  const boxSize = Math.round(getIconSize(24 * size) * k)
 
   const icon = indeterminate ? 'minus-box' : 'checkbox-marked'
 
@@ -70,17 +78,17 @@ const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: 
       accessibilityRole="checkbox"
       accessibilityState={{ disabled, checked }}
       accessibilityLiveRegion="polite"
-      style={{ ...styles.container, padding: PADDING, marginLeft: -PADDING }}
+      style={{ ...styles.container, padding, marginLeft: -padding }}
     >
       <Icon
         allowFontScaling={false}
         name="checkbox-blank-outline"
-        size={24 * size}
+        rawSize={boxSize}
         color={tintColors.false}
       />
       <View style={[StyleSheet.absoluteFill, styles.fillContainer]}>
         <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-          <Icon allowFontScaling={false} name={icon} size={24 * size} color={tintColors.true} />
+          <Icon allowFontScaling={false} name={icon} rawSize={boxSize} color={tintColors.true} />
         </Animated.View>
       </View>
     </Pressable>

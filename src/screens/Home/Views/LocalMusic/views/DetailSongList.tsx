@@ -23,6 +23,10 @@ import { deleteLocalSongs, updateSongsMeta } from '../store'
 import { playSongs, toMusicInfo } from '../utils'
 import type { LocalSong } from '../types'
 import { addTempPlayList } from '@/core/player/tempPlayList'
+import { useWindowSize } from '@/utils/hooks'
+import { getPageScale } from '@/utils/pixelRatio'
+import { useFontSize } from '@/store/common/hook'
+import { LIST_ITEM_HEIGHT } from '@/config/constant'
 
 export default ({
   title,
@@ -37,6 +41,13 @@ export default ({
   const bottomSafePadding = useBottomPlayerSafePadding()
   const t = useI18n()
   const playMusicInfo = usePlayMusicInfo()
+  // 整页等比（基准 = 用户手机横屏实测 869dp，见 getPageScale）：
+  // 手机（≤869dp）k=1 行高/行内尺寸与原版逐像素一致；车机/投屏整页同乘 k
+  const { width: windowW } = useWindowSize()
+  const pageScale = getPageScale(windowW)
+  const appFontSize = useFontSize()
+  const rowHeight =
+    pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
   // 单曲更多菜单
   const menuRef = useRef<MenuType>(null)
   const [menuSong, setMenuSong] = useState<LocalSong | null>(null)
@@ -124,8 +135,8 @@ export default ({
   )
 
   const getItemLayout = useCallback(
-    (_, index: number) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }),
-    []
+    (_, index: number) => ({ length: rowHeight, offset: rowHeight * index, index }),
+    [rowHeight]
   )
 
   const renderItem = useCallback(
@@ -134,11 +145,13 @@ export default ({
         song={item}
         active={playMusicInfo?.id === item.id}
         showAlbum
+        pageScale={pageScale}
+        rowHeight={pageScale > 1 ? rowHeight : undefined}
         onPress={() => handlePlay(index)}
         onShowMenu={(position) => handleShowMenu(item, position)}
       />
     ),
-    [handlePlay, playMusicInfo, handleShowMenu]
+    [handlePlay, playMusicInfo, handleShowMenu, pageScale, rowHeight]
   )
 
   const emptyComponent = useMemo(

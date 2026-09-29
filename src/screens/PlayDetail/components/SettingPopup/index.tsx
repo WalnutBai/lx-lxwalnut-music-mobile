@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Animated, Dimensions, ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import type { ReactNode } from 'react'
 import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel'
@@ -10,7 +10,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import { useBgPic } from '@/store/common/hook'
 import { defaultHeaders } from '@/components/common/Image'
-import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
+import { getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 
 import SettingLyricProgress from './settings/SettingLyricProgress'
@@ -96,6 +96,9 @@ const SettingGroup = ({
 }) => {
   const theme = useTheme()
   const sectionOpacity = useSettingValue('theme.sectionOpacity')
+  const { width: windowWidth } = useWindowSize()
+  // 卡片骨架与主组件同一系数（阻尼页缩放），手机 k=1 逐像素不变
+  const styles = useMemo(() => createStyles(getPageScaleSoft(windowWidth)), [windowWidth])
   const rotate = useRef(new Animated.Value(expanded ? 0 : 1)).current
 
   useEffect(() => {
@@ -126,7 +129,7 @@ const SettingGroup = ({
             <Text style={[styles.groupTitle, { color: theme['c-font'] }]}>{title}</Text>
           </View>
           <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-            <SvgIcon name="collapse" size={18} color={theme['c-font-label']} />
+            <SvgIcon name="collapse" rawSize={Math.round(18 * getPageScaleSoft(windowWidth))} color={theme['c-font-label']} />
           </Animated.View>
         </TouchableOpacity>
         {expanded ? <View style={styles.groupContent}>{children}</View> : null}
@@ -149,6 +152,11 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const theme = useTheme()
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
+  // 弹窗骨架（卡片/标题/间距/图标）统一走阻尼页缩放（见 getPageScaleSoft）：
+  // 手机（≤869dp 宽）k=1 逐像素不变；大屏整窗同乘一个系数，比例与手机一致，
+  // 消除「卡片走无封顶大曲线、文字走 1.3 封顶」的比例失衡。
+  const popupScale = getPageScaleSoft(windowWidth)
+  const styles = useMemo(() => createStyles(popupScale), [popupScale])
   const panelHeight = Math.floor((windowHeight || Dimensions.get('window').height) * 0.72)
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -299,7 +307,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
               onPress={() => panelRef.current?.setVisible(false)}
               style={styles.closeButton}
             >
-              <Icon name="close" size={14} color={theme['c-font-label']} />
+              <Icon name="close" rawSize={Math.round(14 * popupScale)} color={theme['c-font-label']} />
             </TouchableOpacity>
           </View>
           <ScrollView contentContainerStyle={styles.contentContainer}>
@@ -387,66 +395,72 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   )
 })
 
-const styles = StyleSheet.create({
-  panelContent: {
-    flex: 1,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    overflow: 'hidden',
-  },
-  backgroundLayer: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    right: 0,
-  },
-  popupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  popupTitle: {
-    paddingLeft: 15,
-    paddingVertical: 15,
-    fontSize: 14,
-  },
-  closeButton: {
-    padding: 15,
-  },
-  group: {
-    marginHorizontal: scaleSizeW(12),
-    marginBottom: scaleSizeH(12),
-  },
-  card: {
-    borderRadius: scaleSizeH(12),
-    overflow: 'hidden',
-  },
-  groupHeader: {
-    minHeight: scaleSizeH(64),
-    paddingHorizontal: scaleSizeW(16),
-    paddingVertical: scaleSizeH(12),
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerText: {
-    flex: 1,
-    paddingRight: scaleSizeW(10),
-  },
-  groupTitle: {
-    fontSize: scaleSizeW(15),
-    fontWeight: '600',
-  },
-  groupContent: {
-    paddingHorizontal: scaleSizeW(16),
-    paddingBottom: scaleSizeH(14),
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  contentContainer: {
-    paddingTop: scaleSizeH(8),
-    paddingBottom: scaleSizeH(12),
-  },
-})
+// 弹窗骨架样式工厂：所有尺寸 = 设计值 × k（阻尼页缩放）。
+// 字号用 setSpText(v)×k 与弹窗内文字组件（PopupText）同曲线，比例与手机一致。
+const createStyles = (k: number) => {
+  const s = (v: number) => Math.round(v * k)
+  const st = (v: number) => Math.round(setSpText(v) * k)
+  return StyleSheet.create({
+    panelContent: {
+      flex: 1,
+      borderTopLeftRadius: s(8),
+      borderTopRightRadius: s(8),
+      overflow: 'hidden',
+    },
+    backgroundLayer: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      right: 0,
+    },
+    popupHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    popupTitle: {
+      paddingLeft: s(15),
+      paddingVertical: s(15),
+      fontSize: st(14),
+    },
+    closeButton: {
+      padding: s(15),
+    },
+    group: {
+      marginHorizontal: s(12),
+      marginBottom: s(12),
+    },
+    card: {
+      borderRadius: s(12),
+      overflow: 'hidden',
+    },
+    groupHeader: {
+      minHeight: s(64),
+      paddingHorizontal: s(16),
+      paddingVertical: s(12),
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    headerText: {
+      flex: 1,
+      paddingRight: s(10),
+    },
+    groupTitle: {
+      fontSize: st(15),
+      fontWeight: '600',
+    },
+    groupContent: {
+      paddingHorizontal: s(16),
+      paddingBottom: s(14),
+    },
+    infoRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    contentContainer: {
+      paddingTop: s(8),
+      paddingBottom: s(12),
+    },
+  })
+}

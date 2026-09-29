@@ -5,27 +5,28 @@ import { pop, navigations } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import Text from '@/components/common/Text'
-import { scaleSizeH } from '@/utils/pixelRatio'
-import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import CommentBtn from './CommentBtn'
 import Btn from './Btn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import DesktopLyricBtn from './DesktopLyricBtn'
-import { BTN_WIDTH } from './Btn'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
+import usePageScale from '../usePageScale'
 // 转场元素容器：RNN 会把带这个 nativeID 的 view 摘到窗口级 overlay 做入场动画，
 // 期间按下其内部按钮会让 RN 测量到「不在任何 ReactRootView 内」的视图而崩进程。
 import TransitionGuardView from '../../components/TransitionGuardView'
 
-export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
+// 页头高度设计值 42（渲染 = 设计值 × 页面等比系数，见 usePageScale）
+export const HEADER_HEIGHT_RAW = 42
 
 const Title = () => {
   const theme = useTheme()
+  const { s } = usePageScale()
   // 「显示专辑」是四套独立配置字段，按当前方向档案读（详见 usePlayDetailProfileValue）
   const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const playMusicInfo = usePlayMusicInfo()
@@ -89,7 +90,7 @@ const Title = () => {
               )
             }
           >
-            <Text numberOfLines={1} size={12} color={theme['c-font-label']}>
+            <Text numberOfLines={1} style={{ fontSize: s(12) }} size={12} color={theme['c-font-label']}>
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
@@ -104,7 +105,7 @@ const Title = () => {
                 !albumId
               }
             >
-              <Text numberOfLines={1} size={12} color={theme['c-font-label']}>
+              <Text numberOfLines={1} style={{ fontSize: s(12) }} size={12} color={theme['c-font-label']}>
                 {` · ${albumName}`}
               </Text>
             </TouchableOpacity>
@@ -118,7 +119,7 @@ const Title = () => {
         {/* 2026-09-26 用户定稿：歌手区是一个整体点击区 —— 一块区域一个点击事件，
             区域内显示当前歌曲的全部歌手，点一下弹艺人选择窗（不再逐个歌手独立响应）。 */}
         <TouchableOpacity onPress={() => handleArtistPress()}>
-          <Text style={styles.singerText} size={12} color={theme['c-font-label']}>
+          <Text style={[styles.singerText, { fontSize: s(12) }]} size={12} color={theme['c-font-label']}>
             {musicInfo.artists.map((artist) => artist.name).join(' / ')}
           </Text>
         </TouchableOpacity>
@@ -133,7 +134,7 @@ const Title = () => {
               !albumId
             }
           >
-            <Text numberOfLines={1} size={12} color={theme['c-font-label']}>
+            <Text numberOfLines={1} style={{ fontSize: s(12) }} size={12} color={theme['c-font-label']}>
               {` · ${albumName}`}
             </Text>
           </TouchableOpacity>
@@ -146,7 +147,7 @@ const Title = () => {
     <View style={styles.titleContent}>
       {musicInfo ? (
         <>
-          <Text numberOfLines={1} style={styles.title} size={14}>
+          <Text numberOfLines={1} style={[styles.title, { fontSize: s(14) }]} size={14}>
             {musicInfo.name}
           </Text>
           {singerRender}
@@ -163,6 +164,9 @@ export default memo(() => {
   const style = useSettingValue('playDetail.style.newUI')
   const isNewUI = style !== 'v1' && style !== false
   const theme = useTheme()
+  const { s } = usePageScale()
+  const headerHeight = s(HEADER_HEIGHT_RAW)
+  const btnWidth = s(42)
   const back = () => {
     const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id
     if (compId) void pop(compId)
@@ -172,16 +176,16 @@ export default memo(() => {
   }
   return (
     <TransitionGuardView
-      style={{ height: HEADER_HEIGHT }}
+      style={{ height: headerHeight }}
       nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}
     >
       <View style={styles.container}>
-        <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
-          <Icon name="chevron-left" size={18} />
+        <TouchableOpacity onPress={back} style={{ ...styles.button, width: headerHeight }}>
+          <Icon name="chevron-left" rawSize={s(18)} />
         </TouchableOpacity>
         <Title />
         {isNewUI ? (
-          <View style={[styles.playbackInfo, { width: BTN_WIDTH * 3 }]}>
+          <View style={[styles.playbackInfo, { width: btnWidth * 3, gap: s(8) }]}>
             <PlaybackSourceQuality compact />
           </View>
         ) : (

@@ -1,32 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Animated, Easing, StyleSheet, View } from 'react-native'
 import { useIsPlay, usePlayerMusicInfo } from '@/store/player/hook'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { getIconSize, getPlayerBarScale } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import Image from '@/components/common/Image'
 import CircularProgress from './CircularProgress'
 import { useSettingValue } from '@/store/setting/hook'
 import { setLoadErrorPicUrl, setMusicInfo } from '@/core/player/playInfo'
 
-const PIC_HEIGHT = scaleSizeH(46)
 const PROGRESS_STROKE = 2
 const PROGRESS_GAP = 1
-const CIRCULAR_PIC = PIC_HEIGHT - (PROGRESS_STROKE + PROGRESS_GAP) * 2
 
 const styles = StyleSheet.create({
   image: {
-    width: PIC_HEIGHT,
-    height: PIC_HEIGHT,
     borderRadius: 2,
   },
-  imageCircular: {
-    width: CIRCULAR_PIC,
-    height: CIRCULAR_PIC,
-    borderRadius: CIRCULAR_PIC / 2,
-  },
   circularWrapper: {
-    width: PIC_HEIGHT,
-    height: PIC_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -38,6 +28,12 @@ export default () => {
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
   const isCoverCircular = useSettingValue('player.isCoverCircular')
+  // 封面尺寸动态化：getIconSize（1.3 封顶，与文字同档）× 底栏二次阻尼系数。
+  // 手机（≤869dp）系数=1，与原 scaleSizeH(46) 结果一致（同曲线同取整）；
+  // 大屏上原 scaleSizeH 走 3.1 曲线导致封面巨大、比例失衡，改此曲线收敛。
+  const { width } = useWindowSize()
+  const picHeight = Math.round(getIconSize(46) * getPlayerBarScale(width))
+  const circularPic = picHeight - (PROGRESS_STROKE + PROGRESS_GAP) * 2
 
   // 旋转动画
   const spinValue = useRef(new Animated.Value(0)).current
@@ -116,22 +112,22 @@ export default () => {
     })
   }, [])
 
-  const imageStyle = isCoverCircular ? styles.imageCircular : styles.image
+  const imageStyle = isCoverCircular
+    ? [styles.image, { width: circularPic, height: circularPic, borderRadius: circularPic / 2 }]
+    : [styles.image, { width: picHeight, height: picHeight }]
 
   const animatedStyle = useMemo(
     () => ({
       transform: [{ rotate: spin }],
-      borderRadius: CIRCULAR_PIC / 2,
-      width: CIRCULAR_PIC,
-      height: CIRCULAR_PIC,
+      borderRadius: circularPic / 2,
+      width: circularPic,
+      height: circularPic,
     }),
-    [spin]
+    [spin, circularPic]
   )
 
-  const picSize = PIC_HEIGHT
-
   return isCoverCircular ? (
-    <View style={styles.circularWrapper}>
+    <View style={[styles.circularWrapper, { width: picHeight, height: picHeight }]}>
       <Animated.View style={animatedStyle}>
         <Image
           url={musicInfo.pic}
@@ -140,7 +136,7 @@ export default () => {
           onError={handleError}
         />
       </Animated.View>
-      <CircularProgress size={picSize} strokeWidth={PROGRESS_STROKE} />
+      <CircularProgress size={picHeight} strokeWidth={PROGRESS_STROKE} />
     </View>
   ) : (
     <Image

@@ -1,11 +1,13 @@
 import { memo, useRef } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
 import Text from '@/components/common/Text'
 import Badge, { type BadgeType } from '@/components/common/Badge'
 import { Icon } from '@/components/common/Icon'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { useFontSize } from '@/store/common/hook'
+import { getPageScale, scaleSizeH, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { createStyle, type RowInfo } from '@/utils/tools'
 import Image from '@/components/common/Image'
@@ -14,6 +16,72 @@ import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
 import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic } from './listAction'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+
+// 大屏（k>1）整行等比：所有写死尺寸 = 设计值 × k（与 LocalSongRow 同一套公式），
+// 行高由本组件按 设计高×k×应用字体倍率 计算。k=1（手机）走原 styles，逐像素不变。
+const createScaledStyles = (k: number) =>
+  StyleSheet.create({
+    listItem: {
+      flexDirection: 'row',
+      flexWrap: 'nowrap',
+      paddingRight: Math.round(2 * k),
+      alignItems: 'center',
+    },
+    listItemLeft: {
+      flex: 1,
+      flexGrow: 1,
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    sn: {
+      width: Math.round(70 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingLeft: Math.round(5 * k),
+      paddingRight: Math.round(5 * k),
+    },
+    snIndex: {
+      width: Math.round(40 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingLeft: Math.round(5 * k),
+      paddingRight: Math.round(5 * k),
+    },
+    albumArt: {
+      width: Math.round(52 * k),
+      height: Math.round(52 * k),
+      borderRadius: Math.round(4 * k),
+    },
+    itemInfo: {
+      flexGrow: 1,
+      flexShrink: 1,
+      paddingLeft: Math.round(2 * k),
+      paddingRight: Math.round(2 * k),
+    },
+    listItemSingle: {
+      paddingTop: Math.round(2 * k),
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    listItemSingleText: {
+      flexGrow: 0,
+      flexShrink: 1,
+      fontWeight: '300',
+    },
+    likeButton: {
+      height: '80%',
+      paddingHorizontal: Math.round(8 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    moreButton: {
+      height: '80%',
+      paddingLeft: Math.round(10 * k),
+      paddingRight: Math.round(16 * k),
+      justifyContent: 'center',
+    },
+  })
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
@@ -77,6 +145,13 @@ export default memo(
     hideLike?: boolean
   }) => {
     const theme = useTheme()
+    const { width: windowW } = useWindowSize()
+    const appFontSize = useFontSize()
+    const k = getPageScale(windowW)
+    // 字号：setSpText 同源曲线 × k（手机 k=1 保持原值）；尺寸：设计值 × k（与 LocalSongRow 同一套公式）
+    const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
+    const rowStyles = k > 1 ? createScaledStyles(k) : styles
+    const rowHeight = k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
     const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
     const isPlaying = playingId === item.id
@@ -135,34 +210,42 @@ export default memo(
     return (
       <View
         style={{
-          ...styles.listItem,
+          ...rowStyles.listItem,
           width: rowInfo.rowWidth,
-          height: ITEM_HEIGHT,
+          height: rowHeight,
           backgroundColor:
             isPlaying || isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)',
         }}
       >
         <TouchableOpacity
-          style={styles.listItemLeft}
+          style={rowStyles.listItemLeft}
           onPress={() => onPress(item, index)}
           onLongPress={() => onLongPress(item, index)}
         >
-          <View style={showCover ? styles.sn : styles.snIndex}>
+          <View style={showCover ? rowStyles.sn : rowStyles.snIndex}>
             {showCover ? (
-              <Image url={meta.picUrl} style={styles.albumArt} />
+              <Image url={meta.picUrl} style={rowStyles.albumArt} />
             ) : isPlaying ? (
               <PlayingIcon />
             ) : (
-              <Text color={theme['c-font']} size={12}>
+              <Text
+                color={theme['c-font']}
+                size={12}
+                style={ft(12) ? { fontSize: ft(12) } : undefined}
+              >
                 {index + 1}
               </Text>
             )}
           </View>
-          <View style={styles.itemInfo}>
-            <Text numberOfLines={1} color={isPlaying ? theme['c-primary-font'] : theme['c-font']}>
+          <View style={rowStyles.itemInfo}>
+            <Text
+              numberOfLines={1}
+              color={isPlaying ? theme['c-primary-font'] : theme['c-font']}
+              style={ft(15) ? { fontSize: ft(15) } : undefined}
+            >
               {item.name}
             </Text>
-            <View style={styles.listItemSingle}>
+            <View style={rowStyles.listItemSingle}>
               {showSource ? <Badge type="tertiary">{item.source.toUpperCase()}</Badge> : null}
               {tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null}
               {item.source === 'wy' && meta.originCoverType === 2 ? (
@@ -173,7 +256,7 @@ export default memo(
               ) : null}
               {historySource ? <Badge type="normal">{historySource}</Badge> : null}
               <Text
-                style={styles.listItemSingleText}
+                style={[rowStyles.listItemSingleText, ft(11) ? { fontSize: ft(11) } : undefined]}
                 size={11}
                 color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
                 numberOfLines={1}
@@ -186,24 +269,35 @@ export default memo(
             size={11}
             color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
             numberOfLines={1}
+            style={ft(11) ? { fontSize: ft(11) } : undefined}
           >
             {item.interval}
           </Text>
         </TouchableOpacity>
 
         {showLikeButton && !hideLike ? (
-          <TouchableOpacity onPress={handleLike} style={styles.likeButton}>
+          <TouchableOpacity onPress={handleLike} style={rowStyles.likeButton}>
             <Icon
               name={isLiked ? 'love-filled' : 'love'}
               size={16}
+              rawSize={k > 1 ? Math.round(16 * k) : undefined}
               color={isLiked ? theme['c-liked'] : theme['c-350']}
             />
           </TouchableOpacity>
         ) : null}
 
         {hideMenu ? null : (
-          <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-            <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+          <TouchableOpacity
+            onPress={handleShowMenu}
+            ref={moreButtonRef}
+            style={rowStyles.moreButton}
+          >
+            <Icon
+              name="dots-vertical"
+              style={{ color: theme['c-350'] }}
+              size={12}
+              rawSize={k > 1 ? Math.round(12 * k) : undefined}
+            />
           </TouchableOpacity>
         )}
       </View>

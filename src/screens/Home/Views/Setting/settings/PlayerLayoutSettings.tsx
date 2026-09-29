@@ -6,6 +6,8 @@ import type { Message } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
+import { getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import Section from '@/screens/Home/Views/Setting/components/Section'
 import SubTitle from '@/screens/Home/Views/Setting/components/SubTitle'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
@@ -43,6 +45,11 @@ export default memo(() => {
   const isCoverCircular = useSettingValue('player.isCoverCircular')
   // 固定布局下悬浮位置调节没有意义，隐藏
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
+  // 自定义 children 的字体接入阻尼页缩放（见 getPageScaleSoft）：
+  // 手机 k=1 与原全局 Text 同值，大屏突破 1.3 封顶与 label 一致
+  const { width } = useWindowSize()
+  const k = getPageScaleSoft(width)
+  const st = (v: number) => Math.round(setSpText(v) * k)
   const currentStyle: PlayDetailStyle =
     style === true || style === 'v3' ? 'v2' : style === false ? 'v1' : style === 'v1' ? 'v1' : 'v2'
 
@@ -58,8 +65,8 @@ export default memo(() => {
                 onChange={() => updateSetting({ 'playDetail.style.newUI': option.value })}
               >
                 <View style={styles.optionText}>
-                  <Text>{t(option.labelKey)}</Text>
-                  <Text size={12} color={theme['c-font-label']}>
+                  <Text style={{ fontSize: st(15) }}>{t(option.labelKey)}</Text>
+                  <Text size={12} color={theme['c-font-label']} style={{ fontSize: st(12) }}>
                     {t(option.descKey)}
                   </Text>
                 </View>

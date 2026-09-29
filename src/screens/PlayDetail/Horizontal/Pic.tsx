@@ -4,17 +4,19 @@ import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle } from '@/utils/tools'
-import { HEADER_HEIGHT } from './components/Header'
-import { BTN_WIDTH } from './MoreBtn/Btn'
-import { marginLeft } from './constant'
+import { HEADER_HEIGHT_RAW } from './components/Header'
+import { BTN_WIDTH_RAW } from './MoreBtn/Btn'
+import { marginLeftRaw } from './constant'
 import Image from '@/components/common/Image'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
+import usePageScale from './usePageScale'
 
 export default memo(({ componentId }: { componentId: string }) => {
   const musicInfo = usePlayerMusicInfo()
   const { width: winWidth, height: winHeight } = useWindowSize()
+  const { s } = usePageScale()
   const statusBarHeight = useStatusbarHeight()
   const isPlay = useIsPlay()
   // ⚠️ 共享元素转场（navigation.ts:154-161）需要目标侧封面在转场开始时是「空封面」，
@@ -106,9 +108,14 @@ export default memo(({ componentId }: { componentId: string }) => {
   })
 
   const imageContainerStyle = useMemo(() => {
+    // 页面等比系数：三个固定输入（左距/按钮位/页头高）与窗口同曲线缩放，
+    // 使封面在任何分辨率下都与整页比例一致（见 usePageScale）
+    const marginLeft = s(marginLeftRaw)
+    const btnWidth = s(BTN_WIDTH_RAW)
+    const headerHeight = s(HEADER_HEIGHT_RAW)
     let baseWidth = Math.min(
-      (winWidth * 0.45 - marginLeft - BTN_WIDTH) * 0.76,
-      (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.62
+      (winWidth * 0.45 - marginLeft - btnWidth) * 0.76,
+      (winHeight - statusBarHeight - headerHeight) * 0.62
     )
     baseWidth -= baseWidth * (global.lx.fontSize - 1) * 0.3
     const imgWidth = baseWidth * (coverSize / 100)
@@ -122,7 +129,7 @@ export default memo(({ componentId }: { componentId: string }) => {
       backgroundColor: 'transparent',
       overflow: 'hidden',
     }
-  }, [winWidth, winHeight, statusBarHeight, isCoverSpin, coverSize, coverRadius])
+  }, [winWidth, winHeight, statusBarHeight, isCoverSpin, coverSize, coverRadius, s])
 
   const imageStyle = useMemo(
     () =>
@@ -134,7 +141,7 @@ export default memo(({ componentId }: { componentId: string }) => {
     [imageContainerStyle.borderRadius]
   )
 
-  let contentHeight = (winHeight - statusBarHeight - HEADER_HEIGHT) * 0.66
+  let contentHeight = (winHeight - statusBarHeight - s(HEADER_HEIGHT_RAW)) * 0.66
   contentHeight -= contentHeight * (global.lx.fontSize - 1) * 0.2
 
   return (

@@ -3,10 +3,12 @@ import { View } from 'react-native'
 import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
 import TimeoutExitBtn from './TimeoutExitBtn'
+import usePageScale from '../usePageScale'
 
 export default () => {
+  const { s } = usePageScale()
   return (
-    <View style={styles.container}>
+    <View style={{ ...styles.container, gap: s(16) }}>
       <TimeoutExitBtn />
       <MusicAddBtn />
       <PlayModeBtn />
@@ -25,7 +27,6 @@ const styles = createStyle({
     position: 'absolute',
     height: '100%',
     left: 0,
-    gap: 16,
     zIndex: 1,
   },
 })

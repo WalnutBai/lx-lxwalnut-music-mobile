@@ -27,10 +27,10 @@ import {
 
 import ListItem from './ListItem'
 import { type ListInfoItem } from '@/store/songlist/state'
-import { useLayout } from '@/utils/hooks'
+import { useLayout, useWindowSize } from '@/utils/hooks'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
-import { scaleSizeW } from '@/utils/pixelRatio'
+import { scaleSizeW, getPageScale } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { SONG_LIST_SCROLL_POSITION_KEY } from '@/config/constant'
@@ -95,6 +95,11 @@ export default forwardRef<ListType, ListProps>(
     const [showSource, setShowSource] = useState(false)
     const [status, setStatus] = useState<Status>('idle')
     const { onLayout, width } = useLayout()
+    const { width: windowW } = useWindowSize()
+    // 整页等比系数（基准 = 用户手机横屏实测 869dp，见 getPageScale）：
+    // 手机（≤869dp）k=1 逐像素不变；车机/投屏整页同乘 k，比例与手机一致。
+    // 卡片封面宽随容器宽自适应本就 ≈k 倍，这里只需把卡片内部的写死字号/边距/圆角拉齐到 k。
+    const pageScale = getPageScale(windowW)
     const rowInfo = useMemo(() => {
       // 极端字体（如 2.0 倍）+ 极窄容器（分屏 / 横屏小窗）下 width-GAP 可能 ≤ 0，
       // 不夹紧会算出 0 或负数列宽 → 卡片直接不可见。统一夹到 ≥ 1。
@@ -386,6 +391,7 @@ export default forwardRef<ListType, ListProps>(
           item={item}
           index={index}
           width={rowInfo.width}
+          pageScale={pageScale}
           showSource={showSource}
           onPress={onOpenDetail}
         />

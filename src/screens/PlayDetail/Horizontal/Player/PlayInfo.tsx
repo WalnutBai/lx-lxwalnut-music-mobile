@@ -9,6 +9,7 @@ import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useBufferProgress } from '@/plugins/player'
 import { formatPlayTime2 } from '@/utils/common'
+import usePageScale from '../usePageScale'
 
 // const FONT_SIZE = 13
 
@@ -28,6 +29,8 @@ export default () => {
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
   const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({ isDraging: false, dragProgress: 0 })
+  // 尺寸随页面等比系数（原 createStyle 数值被 1.3 封顶曲线压制，与整页脱节）
+  const { s } = usePageScale()
 
   const displayTimeStr = useMemo(() => {
     if (dragState.isDraging) {
@@ -38,8 +41,8 @@ export default () => {
   // console.log('render playInfo')
 
   return (
-    <View style={styles.container}>
-      <View style={styles.status}>
+    <View style={{ ...styles.container, height: s(26), marginVertical: s(5), paddingVertical: s(2), paddingHorizontal: s(5) }}>
+      <View style={{ ...styles.status, paddingRight: s(5) }}>
         <Status />
       </View>
       <View style={{ flexGrow: 0, flexShrink: 0, flexDirection: 'row' }}>

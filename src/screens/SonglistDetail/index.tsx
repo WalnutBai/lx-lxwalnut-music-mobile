@@ -16,6 +16,7 @@ import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
+import { getIconSize } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
@@ -750,7 +751,7 @@ export default ({
         >
           <TouchableOpacity activeOpacity={0.8} onPress={onBack} style={styles.backBtn}>
             {/* 只保留箭头本体（原先外面套了个半透明圆底，按需求去掉圆圈） */}
-            <Icon name="chevron-left" color={theme['c-font']} size={26} />
+            <Icon name="chevron-left" color={theme['c-font']} rawSize={getIconSize(26)} />
           </TouchableOpacity>
         </View>
       ) : null}

@@ -8,6 +8,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { Icon } from '@/components/common/Icon'
+import { getIconSize } from '@/utils/pixelRatio'
 
 interface ListProps {
   onSearch: (keyword: string) => void
@@ -90,7 +91,7 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
           {loading ? (
             <ActivityIndicator size="small" color={theme['c-font-label']} />
           ) : (
-            <Icon name="list-loop" size={15} color={theme['c-font-label']} />
+            <Icon name="list-loop" rawSize={getIconSize(15)} color={theme['c-font-label']} />
           )}
           <Text size={12} color={theme['c-font-label']}>
             {t('search_hot_search_refresh')}

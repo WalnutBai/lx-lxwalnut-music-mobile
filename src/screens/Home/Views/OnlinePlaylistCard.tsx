@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import type { GestureResponderEvent } from 'react-native'
 import { Icon } from '@/components/common/Icon'
@@ -7,6 +7,8 @@ import Text from '@/components/common/Text'
 import ThemedCard from '@/components/common/ThemedCard'
 import { useTheme } from '@/store/theme/hook'
 import useHorizontalMode from '@/utils/hooks/useHorizontalMode'
+import { useWindowSize } from '@/utils/hooks'
+import { getIconSize, getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
 
 interface Props {
   icon: string
@@ -34,17 +36,28 @@ export default memo(
   }: Props) => {
     const theme = useTheme()
     const isHorizontal = useHorizontalMode()
+    const { width } = useWindowSize()
+
+    // 整页等比缩放（阻尼版，基准 = 用户手机横屏实测宽 869dp，见 getPageScaleSoft）。
+    // 手机（≤869dp）系数恒为 1，所有数值与原状逐像素一致；
+    // 车机/投屏（>869dp）只取超出部分的一半（全量放大被反馈卡片过大）：
+    // 车机 1646dp → 约 1.45。
+    const pageScale = useMemo(() => getPageScaleSoft(width), [width])
+    const s = (size: number) => Math.round(size * pageScale)
+    // 图标：与文字同档（getIconSize）再乘页缩放，rawSize 跳过组件内部 scaleSizeW
+    const si = (size: number) => Math.round(getIconSize(size) * pageScale)
+    // 文字：沿用全局 Text 的字体曲线（setSpText 含应用字体设置）再乘页缩放
+    const st = (size: number) => Math.round(setSpText(size) * pageScale)
+
+    const is3Col = columns === 3 || (columns == null && isHorizontal)
 
     return (
       <ThemedCard
-        style={[
-          styles.card,
-          columns === 3 || (columns == null && isHorizontal) ? styles.horizontalCard : null,
-        ]}
-        contentStyle={styles.cardSurface}
+        style={[styles.card, is3Col ? styles.horizontalCard : null, { marginBottom: s(10) }]}
+        contentStyle={[styles.cardSurface, { minHeight: s(112) }]}
       >
         <TouchableOpacity
-          style={styles.button}
+          style={[styles.button, { minHeight: s(112), padding: s(14) }]}
           onPress={onPress}
           onLongPress={onLongPress}
           delayLongPress={350}
@@ -52,10 +65,10 @@ export default memo(
           accessibilityRole="button"
           accessibilityLabel={title}
         >
-          <View style={styles.cardTop}>
+          <View style={[styles.cardTop, { marginBottom: s(12) }]}>
             <SvgIcon
               name={icon === 'cloud' ? 'onedrive' : icon}
-              size={24}
+              rawSize={si(24)}
               color={theme['c-primary']}
             />
             {onMenuPress ? (
@@ -66,27 +79,27 @@ export default memo(
                 onPress={onMenuPress}
                 style={styles.menuButton}
               >
-                <Icon name="dots-vertical" size={17} color={theme['c-font-label']} />
+                <Icon name="dots-vertical" rawSize={si(17)} color={theme['c-font-label']} />
               </TouchableOpacity>
             ) : showChevron ? (
-              <Icon name="chevron-right" size={17} color={theme['c-font-label']} />
+              <Icon name="chevron-right" rawSize={si(17)} color={theme['c-font-label']} />
             ) : null}
           </View>
-          <Text size={16} weight="600" numberOfLines={1}>
+          <Text size={16} weight="600" numberOfLines={1} style={{ fontSize: st(16) }}>
             {title}
           </Text>
           {count ? (
             <Text
               size={13}
               color={theme['c-font-label']}
-              style={styles.cardMeta}
+              style={[styles.cardMeta, { marginTop: s(5), fontSize: st(13) }]}
               numberOfLines={1}
             >
               {count}
             </Text>
           ) : null}
           {subtitle ? (
-            <Text size={13} color={theme['c-font-label']} numberOfLines={1}>
+            <Text size={13} color={theme['c-font-label']} numberOfLines={1} style={{ fontSize: st(13) }}>
               {subtitle}
             </Text>
           ) : null}
@@ -97,15 +110,14 @@ export default memo(
 )
 
 const styles = StyleSheet.create({
-  card: { width: '48%', marginBottom: 10 },
+  card: { width: '48%' },
   horizontalCard: { width: '31.5%' },
-  cardSurface: { minHeight: 112, paddingHorizontal: 0, paddingVertical: 0 },
-  button: { minHeight: 112, padding: 14 },
+  cardSurface: { paddingHorizontal: 0, paddingVertical: 0 },
+  button: {},
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
   },
   menuButton: {
     width: 44,
@@ -115,5 +127,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardMeta: { marginTop: 5 },
+  cardMeta: {},
 })

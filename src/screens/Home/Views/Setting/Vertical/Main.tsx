@@ -12,10 +12,12 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { useFontSize } from '@/store/common/hook'
 import { setSettingDetailTitle } from '@/core/common'
 import { refreshPlatformAccounts } from '@/core/platformAccount'
-import { useHorizontalMode } from '@/utils/hooks'
+import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+import { scaleSizeW, scaleSizeH, getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
 import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
 import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
@@ -122,37 +124,43 @@ const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
   theme: true,
 }
 
-const GroupRow = memo(({ group, onPress }: { group: SettingGroup; onPress: () => void }) => {
+const GroupRow = memo(({ group, scale, onPress }: { group: SettingGroup; scale: number; onPress: () => void }) => {
   const theme = useTheme()
+  const fontSizeMultiplier = useFontSize()
+  // 等比缩放：文字、图标、间距共用同一系数（scale = 卡片实际宽 / 设计宽 375），
+  // 卡片内部比例与设计稿（375dp 基准）完全一致，任何设备观感统一
+  const s = (size: number) => Math.round(size * scale)
+  // 文字额外乘应用内字体大小设置，与全局 Text 行为保持一致
+  const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
   return (
     <SectionCard contentStyle={styles.groupCard}>
       <TouchableOpacity
-        style={styles.groupRow}
+        style={[styles.groupRow, { minHeight: s(72), paddingHorizontal: s(20), paddingVertical: s(10) }]}
         onPress={onPress}
         activeOpacity={0.65}
         accessibilityRole="button"
         accessibilityLabel={group.title}
       >
-        <View style={styles.groupIcon}>
+        <View style={[styles.groupIcon, { width: s(28.6) }]}>
           {SVG_ICONS[group.id] ? (
             <SvgIcon
               name={SVG_ICONS[group.id]!}
-              size={LARGE_SVG_ICONS[group.id] ? 28.6 : 22}
+              rawSize={LARGE_SVG_ICONS[group.id] ? s(28.6) : s(22)}
               color={theme['c-font']}
             />
           ) : (
-            <Icon name={group.icon} size={22} color={theme['c-font']} />
+            <Icon name={group.icon} rawSize={s(22)} color={theme['c-font']} />
           )}
         </View>
-        <View style={styles.groupInfo}>
-          <Text size={16} weight="600">
+        <View style={[styles.groupInfo, { gap: s(4), marginLeft: s(14), marginRight: s(10) }]}>
+          <Text size={16} weight="600" style={{ fontSize: st(16) }}>
             {group.title}
           </Text>
-          <Text size={13} color={theme['c-font-label']} numberOfLines={1}>
+          <Text size={13} color={theme['c-font-label']} numberOfLines={1} style={{ fontSize: st(13) }}>
             {group.description}
           </Text>
         </View>
-        <Icon name="chevron-right" size={17} color={theme['c-font-label']} />
+        <Icon name="chevron-right" rawSize={s(17)} color={theme['c-font-label']} />
       </TouchableOpacity>
     </SectionCard>
   )
@@ -162,6 +170,20 @@ export default memo(() => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const isHorizontalMode = useHorizontalMode()
+  const { width } = useWindowSize()
+  // 等比缩放锚点 = 卡片实际宽度 ÷ 设计宽 375（由布局开销反推，精确解）：
+  // 竖屏单列：卡片宽 = W - 2×15(页面边距)           → scale = W / (375 + 30)
+  // 横屏双列：卡片宽 = (W - 2×15 - 2×5) / 2         → scale = W / (2×375 + 2×15 + 2×5)
+  // 文字/图标/间距全部同乘该系数，卡片比例与 375dp 设计稿完全一致
+  const cardScale = useMemo(() => {
+    if (!width) return 1
+    return isHorizontalMode ? width / 790 : width / 405
+  }, [isHorizontalMode, width])
+  // 详情页容器内边距用阻尼页缩放（见 getPageScaleSoft）：手机 k=1 与原
+  // getIconSize(15) 同值；大屏 ≈1.45，与详情内容（Section/CheckBox 等
+  // 同款阻尼系数）保持一致
+  const detailK = getPageScaleSoft(width)
+  const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
   const [groupId, setGroupId] = useState<GroupId | null>(null)
   const groups = useMemo(
@@ -222,11 +244,19 @@ export default memo(() => {
         style={[group ? styles.hiddenPage : styles.visiblePage, { backgroundColor: 'transparent' }]}
         pointerEvents={group ? 'none' : 'auto'}
         keyboardShouldPersistTaps="always"
-        contentContainerStyle={[styles.content, isHorizontalMode && styles.contentHorizontal, { paddingBottom: bottomSafePadding }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: s(15) },
+          isHorizontalMode && styles.contentHorizontal,
+          { paddingBottom: bottomSafePadding },
+        ]}
       >
         {groups.map((item) => (
-          <View key={item.id} style={isHorizontalMode ? styles.groupHalf : styles.groupFull}>
-            <GroupRow group={item} onPress={() => openGroup(item.id)} />
+          <View
+            key={item.id}
+            style={isHorizontalMode ? [styles.groupHalf, { paddingHorizontal: s(5) }] : styles.groupFull}
+          >
+            <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
           </View>
         ))}
       </ScrollView>
@@ -234,7 +264,14 @@ export default memo(() => {
         <View style={StyleSheet.absoluteFill}>
           <ScrollView
             keyboardShouldPersistTaps="always"
-            contentContainerStyle={[styles.detailContent, { paddingBottom: bottomSafePadding }]}
+            contentContainerStyle={[
+              styles.detailContent,
+              {
+                paddingBottom: bottomSafePadding,
+                paddingHorizontal: Math.round(15 * detailK),
+                paddingVertical: Math.round(15 * detailK),
+              },
+            ]}
             style={{ backgroundColor: 'transparent' }}
             refreshControl={
               group.id === 'platform' ? (
@@ -257,30 +294,28 @@ const styles = StyleSheet.create({
   visiblePage: { flex: 1 },
   hiddenPage: { flex: 1, opacity: 0 },
   // paddingBottom 统一留出悬浮迷你播放器的高度，避免最后一项被胶囊盖住点不到
-  content: { paddingHorizontal: 15, paddingVertical: 8 },
+  // 水平尺寸随卡片等比缩放（见 cardScale），静态表只保留不随缩放的属性
+  content: { paddingVertical: scaleSizeH(8) },
   contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
-  groupHalf: { width: '50%', paddingHorizontal: 5 },
+  groupHalf: { width: '50%' },
   groupFull: { width: '100%' },
+  // 详情页内边距走与文字同档的 1.3 封顶缩放：详情页内容（文字/控件）
+  // 都封顶 1.3 倍，边距若走 scaleSizeH（3.1 封顶 × 字体倍率）会在大屏
+  // 设备上被放到远超内容的空旷程度
   detailContent: {
-    paddingHorizontal: 15,
-    paddingVertical: 15,
+    paddingHorizontal: getIconSize(15),
+    paddingVertical: getIconSize(15),
   },
   groupCard: { paddingHorizontal: 0, paddingVertical: 0 },
-  groupRow: {
-    minHeight: 72,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  groupIcon: { width: 28.6, alignItems: 'center', justifyContent: 'center' },
-  groupInfo: { flex: 1, gap: 4, marginLeft: 14, marginRight: 10 },
+  groupRow: { flexDirection: 'row', alignItems: 'center' },
+  groupIcon: { alignItems: 'center', justifyContent: 'center' },
+  groupInfo: { flex: 1 },
   backRow: {
-    height: 52,
+    height: scaleSizeH(52),
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 15,
-    gap: 8,
+    paddingHorizontal: scaleSizeW(15),
+    gap: scaleSizeW(8),
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
 })

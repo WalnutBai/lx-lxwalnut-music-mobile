@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import Text from '@/components/common/Text'
+import Text from '../PopupText'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'

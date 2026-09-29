@@ -11,7 +11,8 @@ import CheckBoxItem from '../Setting/components/CheckBoxItem'
 import { SectionCard } from '../Setting/components/Section'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { scaleSizeH, getPageScaleSoft } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import { Icon } from '@/components/common/Icon'
 import Clipboard from '@react-native-clipboard/clipboard'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -96,6 +97,18 @@ const XiaoaiSpeakerView = memo(() => {
   const cardBgOpacity = useSettingValue('common.xiaomusic_card_bg_opacity') as number
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('list')
+  const { width: windowW } = useWindowSize()
+  // 整页等比缩放（阻尼版，基准 = 用户手机横屏实测宽 869dp，见 getPageScaleSoft）：
+  // 手机（≤869dp）k=1，全部数值与原状逐像素一致；车机/投屏（>869dp）
+  // 整页（播放卡片/歌曲列表/间距/字号）同乘一个系数，只取超出部分的一半
+  // （全量放大被反馈过大）：车机 1646dp → k≈1.45
+  const k = getPageScaleSoft(windowW)
+  const s = (v: number) => Math.round(v * k)
+  // 播放器卡片单独再降一档（用户反馈卡片仍过大）：在页面 k 基础上
+  // 对超出 1 的部分再取一半，车机 1646dp：页面 1.45 → 卡片 ≈1.22
+  const playerK = 1 + (k - 1) / 2
+  // k>1 时使用与手机布局成比例的整页样式（createScaledStyles 见文件底部）
+  const styles = useMemo(() => createScaledStyles(k, playerK), [k, playerK])
   const [statusText, setStatusText] = useState('')
   const [busy, setBusy] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -108,7 +121,7 @@ const XiaoaiSpeakerView = memo(() => {
   const [updateTick, setUpdateTick] = useState(0)
   const flatListRef = useRef<FlatList>(null)
   const musicAddModalRef = useRef<MusicAddModalType>(null)
-  const SONG_ITEM_HEIGHT = 56
+  const SONG_ITEM_HEIGHT = k > 1 ? Math.round(56 * k) : 56
   const [detailLogs, setDetailLogs] = useState<ServiceLogEntry[]>([])
 
   const advanceBufferSetting = useSettingValue('common.xiaomi_advance_buffer') as number
@@ -697,7 +710,7 @@ const XiaoaiSpeakerView = memo(() => {
 
       {statusText ? <Text style={styles.status}>{statusText}</Text> : null}
 
-      <View style={{ height: 40 }} />
+      <View style={{ height: s(40) }} />
     </ScrollView>
   )
 
@@ -915,7 +928,7 @@ const XiaoaiSpeakerView = memo(() => {
         </View>
       </View>
 
-      <View style={{ height: 40 }} />
+      <View style={{ height: s(40) }} />
       <MusicAddModal ref={musicAddModalRef} />
     </View>
   )
@@ -958,6 +971,64 @@ const XiaoaiSpeakerView = memo(() => {
 })
 
 export default XiaoaiSpeakerView
+
+// 大屏（k>1）整页等比：样式表中所有静态 dp 值（尺寸/间距/字号/圆角）同乘 k，
+// 使页面与手机布局逐像素成比例。排除项：
+// - playerCover 的宽高走 scaleSizeH 曲线（已随设备自适应），再乘 k 会二次放大；
+// - ≤1.5 的数值（发丝线、0.5 边框、1px 微调）不缩，避免归零。
+// k=1（手机）原样返回，逐像素不变。
+// playerK：播放器卡片样式组的独立系数（比 k 更小的二次阻尼），
+// 适用于 PLAYER_CARD_KEYS 列出的样式键，用户反馈卡片单独过大。
+const SCALE_EXCLUDE_PROPS: Record<string, string[]> = {
+  playerCover: ['width', 'height'],
+}
+const PLAYER_CARD_KEYS = new Set([
+  'progressRow',
+  'progressTime',
+  'playerCard',
+  'playerCardRow',
+  'playerCoverEmpty',
+  'playerInfo',
+  'playerTitleRow',
+  'playerTitle',
+  'playerSinger',
+  'playerMetaRow',
+  'playerSourceBadge',
+  'playerSourceText',
+  'playerListName',
+  'playerTrackNum',
+  'playerDirectBadge',
+  'playerControlRow',
+  'playerCtrlBtn',
+  'volumeRow',
+  'volBtn',
+  'volBtnText',
+  'volStatus',
+])
+function createScaledStyles(k: number, playerK: number): typeof styles {
+  if (k <= 1) return styles
+  const source = styles as unknown as Record<string, Record<string, unknown>>
+  const out: Record<string, Record<string, unknown>> = {}
+  for (const key of Object.keys(source)) {
+    const exclude = SCALE_EXCLUDE_PROPS[key]
+    const scale = PLAYER_CARD_KEYS.has(key) ? playerK : k
+    const dst: Record<string, unknown> = {}
+    for (const [prop, value] of Object.entries(source[key])) {
+      if (
+        (exclude && exclude.includes(prop)) ||
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value <= 1.5
+      ) {
+        dst[prop] = value
+        continue
+      }
+      dst[prop] = Math.round(value * scale)
+    }
+    out[key] = dst
+  }
+  return out as unknown as typeof styles
+}
 
 const styles = createStyle({
   container: { flex: 1 },

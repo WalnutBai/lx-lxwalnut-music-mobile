@@ -13,7 +13,7 @@ import PlayingIcon from '@/components/common/PlayingIcon'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { scaleSizeH, setSpText } from '@/utils/pixelRatio'
 import { formatDuration } from '../utils'
 import { useLocalCover } from './useLocalCover'
 import type { LocalSong } from '../types'
@@ -49,6 +49,8 @@ export default memo(
     onToggleSelect,
     onShowMenu,
     width = '100%',
+    pageScale = 1,
+    rowHeight,
   }: {
     song: LocalSong
     /** 当前播放中（高亮） */
@@ -68,10 +70,20 @@ export default memo(
     /** 更多按钮点击（传入按钮锚定坐标用于弹出菜单） */
     onShowMenu?: (position: { x: number; y: number; w: number; h: number }) => void
     width?: '50%' | '100%'
+    /** 整页等比系数（getPageScale 结果）。k=1（手机）时全部数值与原版一致 */
+    pageScale?: number
+    /** 行高（k>1 时由父组件按 设计高×k×应用字体倍率 算好传入；缺省用原版 ITEM_HEIGHT） */
+    rowHeight?: number
   }) => {
     const theme = useTheme()
     const t = useI18n()
     const moreButtonRef = useRef<TouchableOpacity>(null)
+    // 整页等比：k>1（车机/投屏）时内部写死尺寸（封面/序号列/字号）同乘 k，
+    // 与行高、卡片其余部分保持手机版比例；k=1 时 dim/ft 均保持原值
+    const k = pageScale
+    const dim = (v: number) => (k > 1 ? Math.round(v * k) : v)
+    // 字号走 setSpText 同源曲线再乘 k，保留应用内字体设置行为
+    const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
     // 封面读取策略与播放器一致：优先存储 picUrl，为空或加载失败实时 readPic 抽取
     const { pic: coverUri, refresh: refreshCover } = useLocalCover(song.path, song.picUrl)
     // 音频格式：从文件路径提取扩展名（wav → WAV），无扩展名返回空串不显示标签
@@ -104,6 +116,7 @@ export default memo(
         style={{
           ...styles.row,
           width,
+          height: rowHeight ?? ITEM_HEIGHT,
           backgroundColor:
             active || checked ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)',
           borderLeftWidth: checked ? 3 : 0,
@@ -116,30 +129,47 @@ export default memo(
           onLongPress={onLongPress}
           delayLongPress={350}
         >
-          <View style={showIndex ? styles.snIndex : styles.sn}>
+          <View style={showIndex ? { ...styles.snIndex, width: dim(40) } : { ...styles.sn, width: dim(70) }}>
             {showIndex ? (
               active ? (
                 <PlayingIcon />
               ) : (
-                <Text color={theme['c-font']} size={12}>
+                <Text
+                  color={theme['c-font']}
+                  size={k > 1 ? undefined : 12}
+                  style={ft(12) ? { fontSize: ft(12) } : undefined}
+                >
                   {index + 1}
                 </Text>
               )
             ) : (
               // 封面模式：无封面时 Image 组件内置「无封面」默认占位图标
-              <Image url={coverUri} style={styles.cover} cache={false} onError={refreshCover} />
+              <Image
+                url={coverUri}
+                style={{ ...styles.cover, width: dim(52), height: dim(52), borderRadius: dim(4) }}
+                cache={false}
+                onError={refreshCover}
+              />
             )}
           </View>
           <View style={styles.info}>
-            <Text color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>
+            <Text
+              color={active ? theme['c-primary-font'] : theme['c-font']}
+              numberOfLines={1}
+              style={ft(15) ? { fontSize: ft(15) } : undefined}
+            >
               {song.name || t('local_music_unknown_album')}
             </Text>
             <View style={styles.subWrap}>
               {/* 音频格式标签（如 WAV/FLAC），显示在歌手名前面；实底色块 + 白字 */}
               {audioFormat ? (
                 <Text
-                  style={[styles.formatTag, { backgroundColor: formatColor }]}
-                  size={9}
+                  style={[
+                    styles.formatTag,
+                    { backgroundColor: formatColor },
+                    ft(9) ? { fontSize: ft(9), lineHeight: Math.round(11 * k) } : undefined,
+                  ]}
+                  size={k > 1 ? undefined : 9}
                   color="#ffffff"
                   numberOfLines={1}
                 >
@@ -151,8 +181,8 @@ export default memo(
                 <Badge type={qualityBadgeType}>{getQualityBadgeText(song.quality, t)}</Badge>
               ) : null}
               <Text
-                style={styles.subText}
-                size={11}
+                style={[styles.subText, ft(11) ? { fontSize: ft(11) } : undefined]}
+                size={k > 1 ? undefined : 11}
                 color={active ? theme['c-primary-alpha-200'] : theme['c-500']}
                 numberOfLines={1}
               >
@@ -161,7 +191,11 @@ export default memo(
             </View>
           </View>
         </TouchableOpacity>
-        <Text size={11} color={theme['c-font-label']} style={styles.duration}>
+        <Text
+          size={k > 1 ? undefined : 11}
+          color={theme['c-font-label']}
+          style={[styles.duration, ft(11) ? { fontSize: ft(11) } : undefined]}
+        >
           {formatDuration(song.duration)}
         </Text>
         {manage ? (

@@ -12,12 +12,12 @@ import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useLayout } from '@/utils/hooks'
-import { scaleSizeW } from '@/utils/pixelRatio'
+import { scaleSizeW, getPageScale } from '@/utils/pixelRatio'
 import LocalGridCard from '../components/LocalGridCard'
 import LocalCover from '../components/LocalCover'
 import DetailSongList from './DetailSongList'
 import type { LocalArtist, LocalSong } from '../types'
-import { useHorizontalMode } from '@/utils/hooks'
+import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
 
 // 网格自适应参数（照搬歌单页面 Songlist/List）
 const MIN_WIDTH = scaleSizeW(110)
@@ -51,6 +51,9 @@ export default ({
   const { onLayout, width } = useLayout()
   const isHorizontalMode = useHorizontalMode()
   const listColumnCount = isHorizontalMode ? 2 : 1
+  // 整页等比（基准 = 用户手机横屏实测 869dp，见 getPageScale）：手机 k=1 逐像素不变
+  const { width: windowW } = useWindowSize()
+  const pageScale = getPageScale(windowW)
   const bottomSafePadding = useBottomPlayerSafePadding()
   // 详情视图：点歌手切到该歌手歌曲列表（同屏条件渲染，与 NewListUI→MusicList 一致）
   const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
@@ -124,13 +127,18 @@ export default ({
         style={{
           ...styles.row,
           width: isHorizontalMode ? '50%' : '100%',
+          paddingVertical: pageScale > 1 ? Math.round(9 * pageScale) : styles.row.paddingVertical,
           borderBottomColor: theme['c-border-background'],
         }}
         onPress={() => handleOpen(item)}
       >
-        <View style={styles.coverWrap}>
+        <View style={{ ...styles.coverWrap, marginRight: 10 * pageScale }}>
           {/* 无封面时 Image 组件内置「无封面」默认占位图标 */}
-          <LocalCover uri={item.picUrl} path={item.path} size={52} />
+          <LocalCover
+            uri={item.picUrl}
+            path={item.path}
+            size={pageScale > 1 ? Math.round(52 * pageScale) : 52}
+          />
         </View>
         <View style={styles.info}>
           <Text numberOfLines={1}>{item.name || t('local_music_unknown_artist')}</Text>
@@ -142,7 +150,7 @@ export default ({
         <Icon name="chevron-right" style={{ color: theme['c-350'] }} size={18} />
       </TouchableOpacity>
     ),
-    [theme, t, handleOpen, isHorizontalMode]
+    [theme, t, handleOpen, isHorizontalMode, pageScale]
   )
 
   const renderGridItem = useCallback(
@@ -157,11 +165,12 @@ export default ({
           name={item.name || t('local_music_unknown_artist')}
           subText={`${t('local_music_artist_albums', { count: item.albumCount })} · ${t('local_music_artist_songs', { count: item.songCount })}`}
           width={rowInfo.width}
+          pageScale={pageScale}
           onPress={() => handleOpen(item)}
         />
       )
     },
-    [rowInfo, t, handleOpen]
+    [rowInfo, t, handleOpen, pageScale]
   )
 
   const emptyComponent = useMemo(

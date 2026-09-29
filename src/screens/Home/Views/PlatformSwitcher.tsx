@@ -5,6 +5,8 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import ThemedCard from '@/components/common/ThemedCard'
 import { setNavActiveId } from '@/core/common'
+import { getIconSize, getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
+import { useWindowSize } from '@/utils/hooks'
 import {
   type PlatformAccountId,
   type PlatformCookieStatus,
@@ -66,33 +68,42 @@ const PlatformCard = memo(
     selected,
     onSelect,
     cardWidth,
+    pageScale,
   }: {
     item: SwitcherItem
     selected: boolean
     onSelect: (item: SwitcherItem) => void
     cardWidth: string
+    pageScale: number
   }) => {
     const theme = useTheme()
+    const s = (size: number) => Math.round(size * pageScale)
+    const si = (size: number) => Math.round(getIconSize(size) * pageScale)
+    const st = (size: number) => Math.round(setSpText(size) * pageScale)
 
     return (
       <ThemedCard
-        style={[styles.platformCard, { width: cardWidth }]}
-        contentStyle={[styles.platformCardSurface, { borderColor: theme['c-border-background'] }]}
+        style={[styles.platformCard, { width: cardWidth, marginBottom: s(8) }]}
+        contentStyle={[
+          styles.platformCardSurface,
+          { height: s(72), borderRadius: s(12), borderColor: theme['c-border-background'] },
+        ]}
       >
         <TouchableOpacity
-          style={styles.platformButton}
+          style={[styles.platformButton, { height: s(72), gap: s(7) }]}
           onPress={() => onSelect(item)}
           activeOpacity={0.72}
           accessibilityRole="button"
           accessibilityLabel={`切换到${item.title}`}
           accessibilityState={{ selected }}
         >
-          <SvgIcon name={item.icon} size={22} />
+          <SvgIcon name={item.icon} rawSize={si(22)} />
           <Text
             size={14}
             weight={selected ? '600' : undefined}
             color={selected ? theme['c-primary'] : theme['c-font']}
             numberOfLines={1}
+            style={{ fontSize: st(14) }}
           >
             {item.title}
           </Text>
@@ -107,6 +118,14 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
   const [expanded, setExpanded] = useState(false)
   const animation = useRef(new Animated.Value(0)).current
   const uiLayout = useSettingValue('list.uiLayout')
+  const { width } = useWindowSize()
+
+  // 与 OnlinePlaylistCard 同一页缩放（阻尼版 getPageScaleSoft，基准 869dp），
+  // 手机恒为 1；全量放大被反馈过大，只取超出部分的一半
+  const pageScale = getPageScaleSoft(width)
+  const s = (size: number) => Math.round(size * pageScale)
+  const si = (size: number) => Math.round(getIconSize(size) * pageScale)
+  const st = (size: number) => Math.round(setSpText(size) * pageScale)
 
   const allItems = useMemo(() => {
     if (uiLayout === 'v3') return [mylistItem, ...platformItems]
@@ -148,7 +167,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
 
   return (
     <View>
-      <View style={styles.titleBar}>
+      <View style={[styles.titleBar, { minHeight: s(72) }]}>
         <TouchableOpacity
           style={styles.titleBlock}
           onPress={toggle}
@@ -157,22 +176,30 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
           accessibilityLabel={`切换音乐平台，当前${activeItem.title}`}
           accessibilityState={{ expanded }}
         >
-          <View style={styles.titleLine}>
-            <Text size={20} weight="600">
+          <View style={[styles.titleLine, { gap: s(8) }]}>
+            <Text size={20} weight="600" style={{ fontSize: st(20) }}>
               {activeItem.title}
             </Text>
-            <SvgIcon name="platform-switch" size={20} color={theme['c-primary']} />
+            <SvgIcon name="platform-switch" rawSize={si(20)} color={theme['c-primary']} />
           </View>
-          <Text size={13} color={theme['c-font-label']} style={styles.titleMeta} numberOfLines={1}>
+          <Text
+            size={13}
+            color={theme['c-font-label']}
+            style={[styles.titleMeta, { marginTop: s(3), fontSize: st(13) }]}
+            numberOfLines={1}
+          >
             {accountSubtitle}
           </Text>
         </TouchableOpacity>
         {isMylist ? (
-          <SvgIcon name="music-list" size={28} color={theme['c-primary']} />
+          <SvgIcon name="music-list" rawSize={si(28)} color={theme['c-primary']} />
         ) : profile?.avatar ? (
-          <Image url={profile.avatar} style={styles.avatar} />
+          <Image
+            url={profile.avatar}
+            style={[styles.avatar, { width: s(40), height: s(40), borderRadius: s(20) }]}
+          />
         ) : (
-          <SvgIcon name={activeItem.icon} size={28} color={theme['c-primary']} />
+          <SvgIcon name={activeItem.icon} rawSize={si(28)} color={theme['c-primary']} />
         )}
       </View>
 
@@ -181,13 +208,13 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
         style={{
           height: animation.interpolate({
             inputRange: [0, 1],
-            outputRange: [0, uiLayout === 'v3' ? 160 : 80],
+            outputRange: [0, (uiLayout === 'v3' ? 160 : 80) * pageScale],
           }),
           opacity: animation,
           overflow: 'hidden',
         }}
       >
-        <View style={styles.platformList}>
+        <View style={[styles.platformList, { paddingBottom: s(12) }]}>
           {allItems.map((item) => {
             const selected = item.id === active
             return (
@@ -197,6 +224,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
                 selected={selected}
                 onSelect={select}
                 cardWidth={uiLayout === 'v3' ? '48%' : '31.5%'}
+                pageScale={pageScale}
               />
             )
           })}

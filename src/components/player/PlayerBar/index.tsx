@@ -10,6 +10,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { Icon } from '@/components/common/Icon'
 import { navigations } from '@/navigation'
+import { getIconSize, getPlayerBarScale, getPageScaleSoft, getPageScale } from '@/utils/pixelRatio'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import PlayerPlaylist, { PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgressBar.tsx'
@@ -26,7 +27,11 @@ const PLAYER_BOTTOM_GAP = 1
 // 旧版固定布局的底部间隙（9/15 悬浮化重构前的原值）
 const FIXED_PLAYER_BOTTOM_GAP = 12
 
-const useLandscapeSidebarInset = (enabled: boolean, isLandscapeStretch: boolean) => {
+const useLandscapeSidebarInset = (
+  enabled: boolean,
+  isLandscapeStretch: boolean,
+  navWidth: number
+) => {
   const [cutoutLeft, setCutoutLeft] = useState(() => {
     const screen = Dimensions.get('screen')
     const window = Dimensions.get('window')
@@ -46,7 +51,7 @@ const useLandscapeSidebarInset = (enabled: boolean, isLandscapeStretch: boolean)
     return () => subscription.remove()
   }, [enabled, isLandscapeStretch])
 
-  return enabled ? NAV_WIDTH + (isLandscapeStretch ? 0 : cutoutLeft) : 0
+  return enabled ? navWidth + (isLandscapeStretch ? 0 : cutoutLeft) : 0
 }
 
 export default memo(
@@ -68,14 +73,28 @@ export default memo(
   }) => {
     const { keyboardShown } = useKeyboard()
     const { width: windowWidth, height: windowHeight } = useWindowSize()
+    // 底栏二次阻尼缩放（见 getPlayerBarScale）：车机 ≈1.22，手机恒为 1 逐像素不变。
+    // rb=固定 dp 值；ri=图标（getIconSize 1.3 封顶 × 系数，rawSize 跳过内部 scaleSizeW）
+    const barScale = getPlayerBarScale(windowWidth)
+    const rb = (v: number) => Math.round(v * barScale)
+    const ri = (v: number) => Math.round(getIconSize(v) * barScale)
     const isLandscapeHome = isHome && windowWidth > windowHeight
     const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
-    const rawLandscapeSidebarInset = useLandscapeSidebarInset(isLandscapeHome, isLandscapeStretch)
-    // 侧栏让开时把侧栏宽度从留白里扣掉，否则播放器会整块右移 68dp、左边空出一条
+    // 侧栏让位宽度必须与 Aside 的实际渲染宽度同曲线：Aside 大屏下 width = 68×页系数
+    // （见 Aside 的 useAsideScale），本组件若用别的曲线，悬浮播放器会横向压到侧栏上
+    // （09-29 截图冲突）。仅大屏（页系数>1）启用缩放值，手机保持裸 68 逐像素不变。
+    const scaledNavWidth =
+      getPageScale(windowWidth) > 1 ? Math.round(NAV_WIDTH * getPageScale(windowWidth)) : NAV_WIDTH
+    const rawLandscapeSidebarInset = useLandscapeSidebarInset(
+      isLandscapeHome,
+      isLandscapeStretch,
+      scaledNavWidth
+    )
+    // 侧栏让开时把侧栏宽度从留白里扣掉，否则播放器会整块右移、左边空出一条
     // 给一个已经不存在的侧栏。挖孔避让（cutoutLeft）保留，所以用 Math.max 兜住不减成负数。
     const landscapeSidebarInset =
       isLandscapeHome && landscapeSidebarHidden
-        ? Math.max(0, rawLandscapeSidebarInset - NAV_WIDTH)
+        ? Math.max(0, rawLandscapeSidebarInset - scaledNavWidth)
         : rawLandscapeSidebarInset
     const bottomInset = useBottomInset()
     const theme = useTheme()
@@ -201,8 +220,11 @@ export default memo(
           <View style={styles.right}>
             <ControlBtn />
             {isOldPlayerStyle ? null : (
-              <TouchableOpacity style={styles.menuBtn} onPress={handleShowPlaylist}>
-                <Icon name="menu" color={theme['c-button-font']} size={22} />
+              <TouchableOpacity
+                style={[styles.menuBtn, { width: rb(46), height: rb(46) }]}
+                onPress={handleShowPlaylist}
+              >
+                <Icon name="menu" color={theme['c-button-font']} rawSize={ri(22)} />
               </TouchableOpacity>
             )}
           </View>
@@ -223,11 +245,15 @@ export default memo(
                   // 播放器不需要为它让位；只有仍在根部横跨全宽时才需要 inset。
                   marginLeft: insideContentColumn ? 0 : landscapeSidebarInset,
                   paddingBottom: FIXED_PLAYER_BOTTOM_GAP,
+                  paddingHorizontal: rb(10),
+                  paddingTop: rb(4),
                 }
               : {
                   left: landscapeSidebarInset + floatingPlayerLeftMargin,
                   bottom: floatingPlayerBottomMargin,
                   paddingBottom: PLAYER_BOTTOM_GAP + bottomInset,
+                  paddingHorizontal: rb(10),
+                  paddingTop: rb(4),
                 },
           ]}
         >
@@ -237,6 +263,9 @@ export default memo(
               {
                 backgroundColor: `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
                 borderRadius: bottomPlayerBgRadius ?? 16,
+                paddingVertical: rb(10),
+                paddingLeft: rb(12),
+                paddingRight: rb(12),
               },
             ]}
             {...panResponder.panHandlers}
@@ -271,6 +300,7 @@ export default memo(
       bottomInset,
       floatingPlayerLeftMargin,
       floatingPlayerBottomMargin,
+      barScale,
     ])
 
     const handlePlayerBarLayout = useCallback((e: LayoutChangeEvent) => {
