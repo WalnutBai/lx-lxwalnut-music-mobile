@@ -523,8 +523,30 @@ export const buildDayDetail = (list: StatsItem[], dayStartTs: number): DayDetail
 
 // ────────────────────────────── 最近播放 ──────────────────────────────
 
-export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] =>
-  [...list].sort((a, b) => b.playedAt - a.playedAt).slice(0, limit)
+/**
+ * 最近播放：按 playedAt 降序，且把「连续重播的同一首歌」合并为一条、累计收听时长。
+ * 采集器每播满一次阈值就新建一条记录（playStats.ts），同一首歌连续重播会拆成多批；
+ * 展示层在此合并相邻条目：合并键 = 平台+歌曲ID（source+musicId），同平台同曲才累计时长，
+ * 不同平台播放的相同歌曲各算各的。playTime 累加、playedAt 取最新、maxTime 取最大。
+ * 只影响本视图，日历/排行仍按原始逐次记录统计。
+ */
+export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] => {
+  const sorted = [...list].sort((a, b) => b.playedAt - a.playedAt)
+  const merged: StatsItem[] = []
+  for (const raw of sorted) {
+    const key = `${raw.source}_${raw.musicId}`
+    const prev = merged[merged.length - 1]
+    const prevKey = prev ? `${prev.source}_${prev.musicId}` : ''
+    if (prev && key && prevKey === key) {
+      prev.playTime += raw.playTime || 0
+      prev.maxTime = Math.max(prev.maxTime || 0, raw.maxTime || 0)
+      prev.playedAt = Math.max(prev.playedAt, raw.playedAt)
+      continue
+    }
+    merged.push({ ...raw })
+  }
+  return merged.slice(0, limit)
+}
 
 // ────────────────────────────── 曲库分析 ──────────────────────────────
 

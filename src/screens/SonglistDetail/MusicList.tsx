@@ -338,15 +338,35 @@ export default forwardRef<MusicListType, MusicListProps>(
 
     const handlePlayList: OnlineListProps['onPlayList'] = (index) => {
       const listDetailInfo = songlistState.listDetailInfo
+      // ⚠️ 搜索过滤后：当前显示列表（listDetailInfo.list）是被 filterOnlineList 过滤出的子集，
+      // 而 onPlayList 的 index 是这个「过滤子集」里的位置。若直接拿该 index 去索引全量列表，
+      // 会播到全量列表同位置的另一首（点 A 播 B）：
+      //   - 本地模式 playList(localId, index) 走存储全量列表；
+      //   - 在线模式 handlePlay 内部 getListDetailAll 会用完整歌单覆盖临时歌单、播放索引不变。
+      // 按点击歌曲 id 反查其在全量列表（fullListRef）中的真实位置，使「立即播放」与
+      // 「后续完整歌单覆盖」都指向同一首。2026-09-29 修复。
+      const clicked = listDetailInfo.list[index]
+      const fullList = fullListRef.current
+      const fullIndex = clicked ? fullList.findIndex((m) => m.id === clicked.id) : -1
+      const playIndex = fullIndex > -1 ? fullIndex : index
+      console.log(
+        `[歌单详情页][播放映射] search=${searchText.trim() ? 'Y' : 'N'} clickedIndex=${index} clicked="${clicked?.name}" fullIndex=${fullIndex} playIndex=${playIndex}`,
+      )
+
       // 本地数据模式（链接导入歌单）：与本地列表一致，直接按本地列表 id 播放（含手动添加的歌）。
       // 绝不能走 handlePlay —— 它会把本地列表 id 当在线 pid 去 getListDetailAll 拉「完整歌单」
       //（必然失败，日志表现为 reqCode=10004），成功时还会把播放队列整个替换成在线表，
       // 与界面上的本地副本错位（点击 A 歌播出 B 歌）。2026-09-24 修复。
       if (useLocalData) {
-        void playList(listDetailInfo.id, index)
+        void playList(listDetailInfo.id, playIndex)
         return
       }
-      void handlePlay(listDetailInfo.id, listDetailInfo.source, listDetailInfo.list, index)
+      void handlePlay(
+        listDetailInfo.id,
+        listDetailInfo.source,
+        fullList.length ? fullList : listDetailInfo.list,
+        playIndex,
+      )
     }
 
     const handleRefresh: OnlineListProps['onRefresh'] = () => {

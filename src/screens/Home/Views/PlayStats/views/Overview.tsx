@@ -235,6 +235,12 @@ export default memo(({ list, now }: Props) => {
     () => getRecentPlays(list, showAllRecent ? 100 : 20),
     [list, showAllRecent]
   )
+  // eslint-disable-next-line no-console
+  console.log(
+    '[PlayStats][recent]',
+    'showAllRecent=', showAllRecent,
+    'order=', JSON.stringify(recent.map((i, idx) => `${idx + 1}.${i.name}`)),
+  )
   const rankByTime = useMemo(() => buildTopSongs(list, 'time', 10), [list])
   const rankByCount = useMemo(() => buildTopSongs(list, 'count', 10), [list])
 
@@ -248,14 +254,43 @@ export default memo(({ list, now }: Props) => {
         toast(t('play_stats_calendar_unplayable'))
         return
       }
+      // ⚠️ 必须先按 musicInfo.id 去重再交给播放器：listMusicOverwrite（listManage.ts:224）
+      // 写入 TEMP 列表时会按 musicInfo.id 去重，而最近播放里同一首歌有多条统计记录
+      //（musicInfo 相同、统计记录 id 不同）。若不去重，playList 用的下标是含重复的
+      // 原始下标，索引到去重后的列表就错位/越界 —— 点 A 播 B、下标越界时点了没反应。
+      const seen = new Set<string>()
+      const deduped: StatsItem[] = []
+      for (const item of playable) {
+        const mid = (item.musicInfo as LX.Music.MusicInfo | null)?.id
+        if (!mid || seen.has(mid)) continue
+        seen.add(mid)
+        deduped.push(item)
+      }
       const target = items[index]
+      // ⚠️ 必须按 musicInfo.id 定位：去重保留的是每首歌第一条记录，点击的行可能是
+      // 同一首歌的后继重复记录（记录 id 不同、musicInfo 相同），按记录 id 找会 miss
+      // 而回退到 0（永远播去重后第一条）。
+      const targetMid = (target?.musicInfo as LX.Music.MusicInfo | null)?.id
       const targetIndex = Math.max(
-        playable.findIndex((i) => i.id === target?.id),
+        deduped.findIndex((i) => (i.musicInfo as LX.Music.MusicInfo | null)?.id === targetMid),
         0
+      )
+      // eslint-disable-next-line no-console
+      console.log(
+        '[PlayStats][handlePlay]',
+        'clickedIndex=', index,
+        'clicked=', JSON.stringify({ id: target?.id, name: target?.name, singer: target?.singer }),
+        'playableIndex=', targetIndex,
+        'playing=', JSON.stringify({
+          id: deduped[targetIndex]?.id,
+          name: deduped[targetIndex]?.name,
+          singer: deduped[targetIndex]?.singer,
+        }),
+        'order=', JSON.stringify(deduped.map((i, idx) => `${idx + 1}.${i.name}`)),
       )
       void playOnlineList(
         'play_stats',
-        playable.map((i) => i.musicInfo) as LX.Music.MusicInfoOnline[],
+        deduped.map((i) => i.musicInfo) as LX.Music.MusicInfoOnline[],
         targetIndex
       )
     },

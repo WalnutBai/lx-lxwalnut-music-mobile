@@ -66,6 +66,9 @@ export const addPlayStatsItem = (item: LX.Player.PlayStatsItem): LX.Player.PlayS
   list.unshift(item)
   if (list.length > MAX_STATS_SIZE) list.length = MAX_STATS_SIZE
   scheduleSave()
+  // 内存数组已变更（最近播放按 playedAt 重排的依据），立即通知 UI 刷新，不等 5s 防抖落盘，
+  // 避免数据已重排而界面仍显示旧顺序、点击时列表内容与数据错位
+  global.app_event.playStatsUpdated()
   return item
 }
 

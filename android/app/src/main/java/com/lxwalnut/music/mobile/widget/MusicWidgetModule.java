@@ -66,6 +66,7 @@ public class MusicWidgetModule extends ReactContextBaseJavaModule {
                 }
 
                 if (event != null) {
+                    Log.i(TAG, "WidgetModule event=button_click_forwarded action=" + action + " event=" + event);
                     try {
                         reactContext
                             .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)

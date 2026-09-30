@@ -115,6 +115,11 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
                 editor.putLong(KEY_DURATION, (long) duration);
                 editor.apply();
 
+                Log.i(TAG, "Widget4x2 event=update_receive title=" + title
+                        + " artworkUrl=" + artworkUrl
+                        + " isPlaying=" + isPlaying
+                        + " metaChanged=" + metaChanged);
+
                 // Update all widget instances
                 AppWidgetManager manager = AppWidgetManager.getInstance(context);
                 ComponentName widget = new ComponentName(context, MusicWidgetProvider4x2.class);
@@ -175,6 +180,10 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
 
         // Update immediately with text first
         appWidgetManager.updateAppWidget(appWidgetId, views);
+        Log.i(TAG, "Widget4x2 event=full_refresh widgetId=" + appWidgetId
+                + " title=" + title
+                + " artworkUrl=" + artworkUrl
+                + " willLoadArtwork=" + (artworkUrl != null && !artworkUrl.isEmpty()));
 
         // Load artwork asynchronously
         if (artworkUrl != null && !artworkUrl.isEmpty()) {
@@ -248,45 +257,68 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
     }
 
     private void loadArtworkAsync(Context context, AppWidgetManager appWidgetManager, int appWidgetId, String artworkUrl) {
+        Log.i(TAG, "Widget4x2 event=artwork_load_start widgetId=" + appWidgetId + " url=" + artworkUrl);
         executor.execute(() -> {
             try {
-                Bitmap bitmap;
+                Bitmap bitmap = null;
                 if (artworkUrl.startsWith("http://") || artworkUrl.startsWith("https://")) {
                     URL url = new URL(artworkUrl);
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                    conn.setDoInput(true);
                     conn.setConnectTimeout(5000);
                     conn.setReadTimeout(5000);
-                    conn.connect();
-                    InputStream input = conn.getInputStream();
-                    bitmap = BitmapFactory.decodeStream(input);
-                    input.close();
+                    int code = conn.getResponseCode();
+                    Log.i(TAG, "Widget4x2 event=artwork_http_response code=" + code
+                            + " contentType=" + conn.getContentType()
+                            + " length=" + conn.getContentLength()
+                            + " url=" + artworkUrl);
+                    if (code >= 200 && code < 300) {
+                        InputStream input = conn.getInputStream();
+                        bitmap = BitmapFactory.decodeStream(input);
+                        input.close();
+                    } else {
+                        InputStream err = conn.getErrorStream();
+                        if (err != null) err.close();
+                    }
                     conn.disconnect();
                 } else if (artworkUrl.startsWith("file://")) {
                     String path = artworkUrl.replace("file://", "");
+                    java.io.File f = new java.io.File(path);
+                    Log.i(TAG, "Widget4x2 event=artwork_file_check path=" + path
+                            + " exists=" + f.exists() + " canRead=" + f.canRead()
+                            + " length=" + (f.exists() ? f.length() : -1));
                     bitmap = BitmapFactory.decodeFile(path);
                 } else {
+                    java.io.File f = new java.io.File(artworkUrl);
+                    Log.i(TAG, "Widget4x2 event=artwork_file_check path=" + artworkUrl
+                            + " exists=" + f.exists() + " canRead=" + f.canRead()
+                            + " length=" + (f.exists() ? f.length() : -1));
                     bitmap = BitmapFactory.decodeFile(artworkUrl);
                 }
 
-                if (bitmap != null) {
-                    // Scale down to save memory
-                    int size = 128;
-                    Bitmap scaled = Bitmap.createScaledBitmap(bitmap, size, size, true);
-                    if (scaled != bitmap) bitmap.recycle();
-                    // 裁成圆角，与界面圆角风格一致（直角位图会盖住 background 的圆角）
-                    Bitmap rounded = getRoundedBitmap(scaled, size * 0.20f);
-                    if (rounded != scaled) scaled.recycle();
-
-                    final Bitmap finalBitmap = rounded;
-                    mainHandler.post(() -> {
-                        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_music_4x2);
-                        views.setImageViewBitmap(R.id.widget_album_art, finalBitmap);
-                        appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views);
-                    });
+                if (bitmap == null) {
+                    Log.w(TAG, "Widget4x2 event=artwork_decode_null url=" + artworkUrl);
+                    return;
                 }
+                Log.i(TAG, "Widget4x2 event=artwork_decoded width=" + bitmap.getWidth()
+                        + " height=" + bitmap.getHeight());
+
+                // Scale down to save memory
+                int size = 128;
+                Bitmap scaled = Bitmap.createScaledBitmap(bitmap, size, size, true);
+                if (scaled != bitmap) bitmap.recycle();
+                // 裁成圆角，与界面圆角风格一致（直角位图会盖住 background 的圆角）
+                Bitmap rounded = getRoundedBitmap(scaled, size * 0.20f);
+                if (rounded != scaled) scaled.recycle();
+
+                final Bitmap finalBitmap = rounded;
+                mainHandler.post(() -> {
+                    RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_music_4x2);
+                    views.setImageViewBitmap(R.id.widget_album_art, finalBitmap);
+                    appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views);
+                    Log.i(TAG, "Widget4x2 event=artwork_partial_applied widgetId=" + appWidgetId);
+                });
             } catch (Exception e) {
-                Log.e(TAG, "Failed to load artwork: " + e.getMessage());
+                Log.e(TAG, "Widget4x2 event=artwork_load_failed url=" + artworkUrl, e);
             }
         });
     }

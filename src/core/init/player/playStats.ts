@@ -73,6 +73,19 @@ const handleMusicToggled = () => {
   const musicInfoRaw = playerState.playMusicInfo.musicInfo
   if (!musicInfoRaw) return
   const musicInfo = 'progress' in musicInfoRaw ? musicInfoRaw.metadata.musicInfo : musicInfoRaw
+  // 真值日志：播放器真正切歌的瞬间打印实际起播的歌曲与当前播放模式，
+  // 用于对账「统计页点击的歌」vs「实际播放的歌」（失败策略跳歌/随机模式都会在这里显形）
+  console.log(
+    '[PlayStats][actualStart]',
+    JSON.stringify({
+      name: musicInfo?.name,
+      singer: musicInfo?.singer,
+      source: musicInfo?.source,
+      id: musicInfo?.id,
+      playMode: settingState.setting['player.togglePlayMethod'],
+      listId: playerState.playInfo.playerListId,
+    })
+  )
   if (isOneDriveMusicInfo(musicInfo)) return
   currentMusicInfo = musicInfo
   currentMode = resolveMode(musicInfo)

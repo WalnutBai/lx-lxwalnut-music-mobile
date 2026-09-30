@@ -509,11 +509,18 @@ const getMusicPlayUrl = async (
     // 注意：传入 getPlayQuality 算出的真实意图音质（离线也能从歌曲本地音质表得出），
     // 而非用户偏好 selectedQuality——偏好可能是 master，但歌曲无该档会降级为 flac，
     // 用偏好去查会命中历史脏记录（把 flac 错标成 master）。
+    // 开关联动：「启用URL缓存」关闭时跳过离线兜底，直接走失败策略（一个开关管两层缓存）
+    const enableCacheValidation = settingState.setting['player.enableCacheValidation']
+    if (!enableCacheValidation) {
+      console.log('OFFLINE_CACHE event=skipped reason=cache_disabled action=failure_strategy')
+    }
     const offlineReqQuality =
       !isLocalMusic && !('progress' in currentMusicInfo)
         ? getPlayQuality(selectedQuality, currentMusicInfo as LX.Music.MusicInfoOnline)
         : selectedQuality
-    const offlineCached = await getOfflineCachedUrl(musicInfo, offlineReqQuality)
+    const offlineCached = enableCacheValidation
+      ? await getOfflineCachedUrl(musicInfo, offlineReqQuality)
+      : null
     if (offlineCached) {
       const offlineMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
       console.log('CACHE_TRACE#4 OFFLINE_CACHE event=hit action=play_local_simple_cache', {
@@ -611,7 +618,14 @@ const getMusicPlayUrl = async (
       // 优先：离线映射（按 源||id||音质 记录的、上次实际播放的 URL，且原生缓存确认有数据）。
       // 音质以 getPlayQuality 算出的真实意图音质为准（离线也能从歌曲本地音质表得出），
       // 避免用偏好去查命中历史脏记录（flac 错标 master）。
-      const offlineCached = await getOfflineCachedUrl(musicInfo, requestedQuality)
+      // 开关联动：「启用URL缓存」关闭时跳过离线映射查找（一个开关管两层缓存）
+      const enableCacheValidation = settingState.setting['player.enableCacheValidation']
+      if (!enableCacheValidation) {
+        console.log('OFFLINE_CACHE event=skipped reason=cache_disabled action=proceed_local_check')
+      }
+      const offlineCached = enableCacheValidation
+        ? await getOfflineCachedUrl(musicInfo, requestedQuality)
+        : null
       if (offlineCached) {
         console.log('CACHE_TRACE#4 OFFLINE_CACHE event=hit action=play_local_simple_cache', {
           songId: currentMusicInfo.id,
@@ -788,8 +802,13 @@ export const setMusicUrl = (
       clearLoadTimeout()
       setStatusText('')
       setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
-      // 记录「歌曲 → 本次实际播放 URL」映射，供断网时走离线缓存兜底（offlineUrlMap.ts）
-      recordOfflineUrl(musicInfo, result.url, effectiveQuality)
+      // 记录「歌曲 → 本次实际播放 URL」映射，供断网时走离线缓存兜底（offlineUrlMap.ts）。
+      // 开关联动：「启用URL缓存」关闭时不记录——一个开关管住离线兜底功能的读写两侧
+      if (settingState.setting['player.enableCacheValidation']) {
+        recordOfflineUrl(musicInfo, result.url, effectiveQuality)
+      } else {
+        console.log(`OFFLINE_CACHE event=record_skipped reason=cache_disabled song_id=${musicInfo.id} source=${originalMusicInfo.source}`)
+      }
       // [缓存追踪#2] 本次提交的 URL 即 ExoPlayer SimpleCache 的缓存 key（完整 URL 字符串），
       // 播放器将对它边播边缓存（仅在线 HTTP 直链；本地文件不走缓存）
       console.log(`CACHE_TRACE#2 event=submit_play_url song_id=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`)

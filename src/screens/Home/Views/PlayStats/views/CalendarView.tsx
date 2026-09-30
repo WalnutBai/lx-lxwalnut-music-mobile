@@ -87,15 +87,28 @@ export default memo(({ list, now }: Props) => {
         toast(t('play_stats_calendar_unplayable'))
         return
       }
-      let queue = playable
+      // ⚠️ 与 Overview.handlePlay 相同：必须先按 musicInfo.id 去重（listMusicOverwrite
+      // 写入 TEMP 时会去重），否则下标与实际列表错位 —— 点 A 播 B / 越界无反应。
+      const seen = new Set<string>()
+      const deduped: typeof playable = []
+      for (const item of playable) {
+        const mid = (item.musicInfo as LX.Music.MusicInfo | null)?.id
+        if (!mid || seen.has(mid)) continue
+        seen.add(mid)
+        deduped.push(item)
+      }
+      let queue = deduped
       let targetIndex = index
       if (random) {
-        queue = playable.slice().sort(() => Math.random() - 0.5)
+        queue = deduped.slice().sort(() => Math.random() - 0.5)
         targetIndex = 0
       } else {
         const target = items[index]
+        // ⚠️ 与 Overview 相同：按 musicInfo.id 定位（去重保留首条记录，点击行可能是
+        // 同歌的后继重复记录，按记录 id 找会 miss 回退 0）。
+        const targetMid = (target?.musicInfo as LX.Music.MusicInfo | null)?.id
         targetIndex = Math.max(
-          playable.findIndex((i) => i.id === target?.id),
+          deduped.findIndex((i) => (i.musicInfo as LX.Music.MusicInfo | null)?.id === targetMid),
           0
         )
       }

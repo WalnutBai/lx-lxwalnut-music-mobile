@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
@@ -9,7 +9,11 @@ import { useI18n } from '@/lang'
 import type { Message } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { toast } from '@/utils/tools'
+import { getData, saveData } from '@/plugins/storage'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
+
+// 「数据备份」勾选状态持久化：以前只存在组件内存里，改完重启就回到默认 7 项（Cookie 被取消勾选）。
+const SELECTION_STORAGE_KEY = 'backup_part_selection'
 
 const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
   lists: true,
@@ -41,6 +45,30 @@ export default memo(() => {
   const theme = useTheme()
   const listImportExportRef = useRef<ListImportExportType>(null)
   const [selection, setSelection] = useState(INITIAL_SELECTION)
+  // 读取完成前不要把初始值回写，否则会覆盖掉磁盘上的用户选择
+  const loadedRef = useRef(false)
+
+  useEffect(() => {
+    let canceled = false
+    void getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
+      .then((saved) => {
+        if (canceled) return
+        // 与默认值取并集：以后新增备份项时，旧存档不会缺字段
+        setSelection({ ...INITIAL_SELECTION, ...(saved ?? {}) })
+        loadedRef.current = true
+      })
+      .catch(() => {
+        if (!canceled) loadedRef.current = true
+      })
+    return () => {
+      canceled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!loadedRef.current) return
+    void saveData(SELECTION_STORAGE_KEY, selection)
+  }, [selection])
 
   const toggle = (key: keyof LX.ConfigFile.BackupSelection, check: boolean) => {
     setSelection((current) => ({ ...current, [key]: check }))
