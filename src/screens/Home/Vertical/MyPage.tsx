@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Animated, Easing, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
@@ -14,7 +14,6 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import StatusBar from '@/components/common/StatusBar'
-import { usePlayStats } from '@/screens/Home/Views/PlayStats/hooks'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
 import SonglistDetail from '@/screens/SonglistDetail'
@@ -37,6 +36,9 @@ const LOCAL_SUBTITLE = 'Ciallo'
 /** 会话级缓存：收藏歌曲数跨挂载保留，重复进入「我的」页数据未变则零更新（固定缓存模式） */
 let loveCountCache: number | null = null
 
+/** 会话级缓存：试听列表歌曲数（同上） */
+let auditionCountCache: number | null = null
+
 /** 会话级缓存：当前选中的用户来源跨挂载保留。
  * 「我的」页随底部 Tab 切换会卸载重挂，source 存局部 state 会重置回本地用户（用户切了平台却被重置的根因） */
 let sourceCache: MyPageSource = 'local'
@@ -51,8 +53,9 @@ const SWITCHER_HEIGHT = 17 + 4 * 44
  * 仅在样式四底栏的「我的」入口进入（见 Content.tsx v4 分支的 tab 切换），其它样式不受影响。
  * 结构（按用户 2026-10-03 定义）：
  * 1. 顶部本地用户卡片：不显示登录状态，只显示收藏歌曲数 + 本地歌单数（不含收藏/试听两个内置列表）
- * 2. 「我的音乐」区块：左「我的收藏」卡片，右「最近播放」卡片
- *    最近播放直接复用侧边栏「听歌统计」的数据与入口（usePlayStats + pushPlayStatsScreen）
+ * 2. 「我的音乐」区块：左「我的收藏」卡片，右「试听列表」卡片（打开本地试听列表）
+ *    顶部标题栏图标组（2026-10-04）：最近播放 → 下载 → 设置，「最近播放」进听歌统计
+ *    （图标沿用侧边栏底部同一枚 music_time）
  */
 export default memo(
   ({
@@ -70,6 +73,8 @@ export default memo(
   const playlistCount = Math.max(allLists.length - 2, 0)
   // 收藏歌曲数（love 列表歌曲总数），随收藏变动刷新；挂载即从缓存取值，首帧就有数
   const [loveCount, setLoveCount] = useState(() => loveCountCache ?? 0)
+  // 试听列表歌曲数（「我的音乐」第二张卡 = 试听列表入口），挂载即从缓存取值
+  const [auditionCount, setAuditionCount] = useState(() => auditionCountCache ?? 0)
 
   // 当前用户来源：本地 或 已登录的平台用户（点击用户卡片展开平台切换面板，2026-10-03）
   // 初始值取会话级缓存：切 Tab 回来保持上次选中的平台用户，不重置回本地
@@ -140,6 +145,14 @@ export default memo(
           setLoveCount(count)
         }
       })
+      void getListMusics(LIST_IDS.DEFAULT).then((musics) => {
+        if (!mounted) return
+        const count = musics.length
+        if (auditionCountCache !== count) {
+          auditionCountCache = count
+          setAuditionCount(count)
+        }
+      })
     }
     refresh()
     global.app_event.on('myListMusicUpdate', refresh)
@@ -161,12 +174,10 @@ export default memo(
     else if (favRow) openOnlinePlaylist(favRow.info)
   }
 
-  // 最近播放：复用侧边栏「听歌统计」同一份数据源，显示去重后的歌曲数
-  const { list: statsList } = usePlayStats()
-  const recentCount = useMemo(
-    () => new Set(statsList.map((item) => item.musicId)).size,
-    [statsList]
-  )
+  // 试听列表卡片入口：直接打开本地试听列表（内置列表，与平台用户无关）
+  const openAuditionList = () => {
+    onOpenPlaylist(LIST_IDS.DEFAULT)
+  }
 
   const openPlayStats = () => {
     const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
@@ -214,6 +225,10 @@ export default memo(
           {t('bottom_nav_mine')}
         </Text>
         <View style={styles.topBar}>
+          {/* 最近播放入口（图标沿用侧边栏底部同一枚 music_time，点击进听歌统计），位于下载左侧 */}
+          <TouchableOpacity style={styles.gearBtn} activeOpacity={0.7} onPress={openPlayStats}>
+            <Icon name="music_time" size={22} color={theme['c-font']} />
+          </TouchableOpacity>
           {/* 下载管理入口（复用侧边栏底部的下载界面），位于设置左侧 */}
           <TouchableOpacity
             style={styles.gearBtn}
@@ -346,7 +361,7 @@ export default memo(
           </View>
         </TouchableOpacity>
 
-        {/* 最近播放卡片：直接引用侧边栏的听歌统计 */}
+        {/* 试听列表卡片：打开本地试听列表（「最近播放」已移到顶部标题栏图标入口） */}
         <TouchableOpacity
           style={[
             styles.musicCard,
@@ -356,13 +371,13 @@ export default memo(
             },
           ]}
           activeOpacity={0.7}
-          onPress={openPlayStats}
+          onPress={openAuditionList}
         >
           <Text size={15} color={theme['c-font']}>
-            {t('play_stats_recent_title')}
+            {t('list_name_default')}
           </Text>
           <Text size={12} color={theme['c-font-label']} style={styles.cardSub}>
-            {t('my_page_count_songs', { num: recentCount })}
+            {t('my_page_count_songs', { num: auditionCount })}
           </Text>
           <View style={[styles.cardFooter, { borderColor: theme['c-font-label'] }]}>
             <Icon name="chevron-right" size={12} color={theme['c-font']} />

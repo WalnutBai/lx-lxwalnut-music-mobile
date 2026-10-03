@@ -9,8 +9,9 @@ import MyPage from './MyPage'
 import LeaderboardPage from './LeaderboardPage'
 import SearchPage from './SearchPage'
 import LibraryPage from './LibraryPage'
+import HomePage from './HomePage'
 import { useSettingValue } from '@/store/setting/hook'
-import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
+import { useSettingDetailTitle, useHideHomeHeader, useNavActiveId } from '@/store/common/hook'
 import { COMPONENT_IDS } from '@/config/constant'
 import DrawerLayoutFixed, {
   type DrawerLayoutFixedType,
@@ -48,6 +49,9 @@ const Content = ({
   const [bottomNavHeight, setBottomNavHeight] = useState(0)
   // 样式四底栏 tab（home/search/top/library/mine），受控于本组件以便切换页面
   const [v4Tab, setV4Tab] = useState('home')
+  // 首页 tab 的双形态：默认 nav_love 显示样式四专属新首页；进入设置等 nav 页时回退旧 Header+Main
+  const navActiveId = useNavActiveId()
+  const showV4HomePage = v4Tab === 'home' && navActiveId === 'nav_love'
 
   useEffect(() => {
     // 「我的 → 插件管理」跳进设置容器（单节独占详情）后的返回：
@@ -122,10 +126,19 @@ const Content = ({
           ) : v4Tab === 'library' ? (
             /* 样式四专属乐库页（2026-10-03）：5 张功能卡片（本地音乐/WebDAV/OneDrive/小爱协同/Web播放器） */
             <LibraryPage />
+          ) : showV4HomePage ? (
+            /* 样式四专属首页（2026-10-03 雏形）：每日推荐卡 + 推荐歌单/随机歌单占位 + 平台歌单（免 CK） */
+            <HomePage />
           ) : (
             <Header />
           )}
-          {v4Tab === 'mine' || v4Tab === 'top' || v4Tab === 'search' || v4Tab === 'library' ? null : <Main />}
+          {v4Tab === 'mine' ||
+          v4Tab === 'top' ||
+          v4Tab === 'search' ||
+          v4Tab === 'library' ||
+          showV4HomePage ? null : (
+            <Main />
+          )}
           {isFixedBottomPlayer ? <PlayerBar componentId={componentId} isHome /> : null}
           {isFullscreenDetail ? null : (
             <BottomNav

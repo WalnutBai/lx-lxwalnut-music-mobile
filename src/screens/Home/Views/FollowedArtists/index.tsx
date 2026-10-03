@@ -10,7 +10,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useHorizontalMode } from '@/utils/hooks'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
-export default memo(() => {
+export default memo(({ embedded = false }: { embedded?: boolean }) => {
   const followedArtists = useWyFollowedArtists()
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
@@ -68,8 +68,10 @@ export default memo(() => {
   }, [followedArtists])
 
   return (
-    <View style={{ flex: 1 }}>
+    // embedded（内嵌进「我的」页歌单管理区）：外层是页面级 ScrollView，自身不滚动、高度随内容撑开
+    <View style={embedded ? undefined : { flex: 1 }}>
       <FlatList
+        scrollEnabled={!embedded}
         onScrollBeginDrag={Keyboard.dismiss}
         data={followedArtists}
         key={isHorizontal ? 'horizontal' : 'vertical'}
@@ -83,11 +85,13 @@ export default memo(() => {
         columnWrapperStyle={isHorizontal ? styles.columnWrapper : undefined}
         contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
-          <RefreshControl
-            colors={[theme['c-primary']]}
-            refreshing={loading}
-            onRefresh={onRefresh}
-          />
+          embedded ? undefined : (
+            <RefreshControl
+              colors={[theme['c-primary']]}
+              refreshing={loading}
+              onRefresh={onRefresh}
+            />
+          )
         }
       />
     </View>

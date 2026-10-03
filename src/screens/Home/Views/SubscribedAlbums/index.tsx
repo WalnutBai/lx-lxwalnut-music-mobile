@@ -10,7 +10,7 @@ import ListItem from './ListItem'
 import { useSettingValue } from '@/store/setting/hook'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
-export default memo(() => {
+export default memo(({ embedded = false }: { embedded?: boolean }) => {
   const subscribedAlbums = useWySubscribedAlbums()
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
@@ -46,8 +46,10 @@ export default memo(() => {
   if (!cookie) return null
 
   return (
-    <View style={{ flex: 1 }}>
+    // embedded（内嵌进「我的」页歌单管理区）：外层是页面级 ScrollView，自身不滚动、高度随内容撑开
+    <View style={embedded ? undefined : { flex: 1 }}>
       <FlatList
+        scrollEnabled={!embedded}
         onScrollBeginDrag={Keyboard.dismiss}
         data={subscribedAlbums}
         key="album-list"
@@ -55,11 +57,13 @@ export default memo(() => {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
-          <RefreshControl
-            colors={[theme['c-primary']]}
-            refreshing={loading}
-            onRefresh={onRefresh}
-          />
+          embedded ? undefined : (
+            <RefreshControl
+              colors={[theme['c-primary']]}
+              refreshing={loading}
+              onRefresh={onRefresh}
+            />
+          )
         }
       />
     </View>

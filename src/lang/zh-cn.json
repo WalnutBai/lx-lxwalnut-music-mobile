@@ -16,6 +16,7 @@
   "collect": "收藏",
   "collect_songlist": "收藏歌单",
   "collect_album": "收藏专辑",
+  "collect_artist": "收藏歌手",
   "collect_success": "收藏成功",
   "collect_failed": "收藏失败，请检查音源后重试",
   "update_songlist": "更新歌单",

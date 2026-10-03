@@ -15,7 +15,7 @@ import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
  * 列表项复用 SubscribedAlbums/ListItem（它本身是通用的，搜索结果页也在用），
  * 这里传 showSubscribeButton={true}：每行右侧一颗爱心，点击直接取消收藏（与网易收藏专辑页一致）。
  */
-export default memo(() => {
+export default memo(({ embedded = false }: { embedded?: boolean }) => {
   const subscribedAlbums = useTxSubscribedAlbums()
   const [loading, setLoading] = useState(false)
   const theme = useTheme()
@@ -51,19 +51,23 @@ export default memo(() => {
   if (!cookie) return null
 
   return (
-    <View style={{ flex: 1 }}>
+    // embedded（内嵌进「我的」页歌单管理区）：外层是页面级 ScrollView，自身不滚动、高度随内容撑开
+    <View style={embedded ? undefined : { flex: 1 }}>
       <FlatList
+        scrollEnabled={!embedded}
         data={subscribedAlbums}
         key="tx-album-list"
         renderItem={({ item }) => <ListItem item={item} showSubscribeButton={true} />}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={
-          <RefreshControl
-            colors={[theme['c-primary']]}
-            refreshing={loading}
-            onRefresh={onRefresh}
-          />
+          embedded ? undefined : (
+            <RefreshControl
+              colors={[theme['c-primary']]}
+              refreshing={loading}
+              onRefresh={onRefresh}
+            />
+          )
         }
       />
     </View>
