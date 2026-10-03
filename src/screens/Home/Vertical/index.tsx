@@ -13,5 +13,5 @@ export default ({
     return () => {}
   }, [])
 
-  return <Content floatingPlayerSlot={floatingPlayerSlot} />
+  return <Content componentId={componentId} floatingPlayerSlot={floatingPlayerSlot} />
 }

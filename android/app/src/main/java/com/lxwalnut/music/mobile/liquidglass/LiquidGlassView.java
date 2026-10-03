@@ -87,6 +87,19 @@ public class LiquidGlassView extends ReactViewGroup {
   private boolean effectsDirty = false;
 
   /*
+    模糊半径口径（2026-10-03 逆向 LE Music 1.3.9 后对齐）。
+
+    LE 原版（E1/c.setBlurRadius）：钳制在 [0.01, 50]，raw px 直传 createBlurEffect，
+    其 JS 只传 8*effect（≈8px）。实测半径超过约 25px 后模糊不再增强
+    （请求 104px 时观感≈没模糊）——大半径不是正确方向，LE 的「看不清」
+    主要靠 tint 白雾（0.46/0.58）+ 大位移折射（52dp）+ 色散（0.28），见 JS 预设。
+    录制管线保持与 LE 一致：源视图 1:1 全量录进源尺寸节点，无降采样
+    （降采样两版均翻车：坐标/画布稍有不对就整块透明或错位）。
+  */
+  private static final float MAX_BLUR_RADIUS = 50f;
+  private static final float MIN_BLUR_RADIUS = 0.01f;
+
+  /*
     重绘驱动（LE 原版在「源视图 preDraw」里录制，本实现等价地用它驱动自身重绘）。
 
     为什么必须有：Android 只在视图 invalidate 后才重画它。玻璃首帧绘制时源内容往往还没
@@ -170,9 +183,9 @@ public class LiquidGlassView extends ReactViewGroup {
     requestRedraw();
   }
 
-  /** LE 原版此参数不做 dp 换算，保持一致 */
+  /** LE 原版同款：raw px，钳制 [0.01, 50]（见 MAX_BLUR_RADIUS 注释） */
   public void setBlurRadius(float radius) {
-    blurRadius = radius;
+    blurRadius = Math.max(MIN_BLUR_RADIUS, Math.min(MAX_BLUR_RADIUS, radius));
     effectsDirty = true;
     requestRedraw();
   }
@@ -242,10 +255,7 @@ public class LiquidGlassView extends ReactViewGroup {
   @Override
   protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
     super.onSizeChanged(width, height, oldWidth, oldHeight);
-    if (contentNode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      // 节点边界 = 玻璃自身尺寸；录制的源内容（源坐标系）会被裁剪到该区域
-      contentNode.setPosition(0, 0, width, height);
-    }
+    // 节点尺寸由 recordSource 每帧设置（源视图尺寸），这里无需处理
   }
 
   @Override
@@ -346,23 +356,17 @@ public class LiquidGlassView extends ReactViewGroup {
   }
 
   /**
-   * 每帧把源视图绘制进 RenderNode：玻璃区域的源内容对齐到录制原点。
-   *
-   * ⚠️ 录制画布尺寸必须是玻璃视图自身尺寸（与 onSizeChanged 里 setPosition 的矩形一致）：
-   * 之前传的是源尺寸（全屏），两者不等时 RenderNode 会把整块录制内容压进节点矩形，
-   * 玻璃里显示的就成了「整屏缩到胶囊大小」的错版内容。
-   *
-   * ⚠️ 不要做「缩小录制再放大」的降采样：单节点方案里缩略内容铺不满 w×h 画布，
-   * 玻璃大部分区域采样到透明像素，肉眼看就是一块透明白板（2026-10-03 踩坑已回滚）。
-   * Halcyon（Compose）就是大半径直接传 createBlurEffect，同一平台能力，直接照做。
+   * 每帧把源视图绘制进 RenderNode（LE 同款管线，逆向自 LE Music 1.3.9 的 C1/o.g）：
+   * 节点尺寸 = 源视图尺寸，1:1 全量录制，玻璃区域平移到录制原点；
+   * 玻璃矩形外的内容由玻璃视图的画布边界自然裁掉。
+   * ⚠️ 不做任何降采样/缩放绘制（两版实验均翻车：内容铺不满或着色器坐标系错位）。
    */
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private void recordSource(@NonNull View source) {
     RenderNode node = contentNode;
     if (node == null) return;
-    // 节点矩形必须与录制画布严格一致（尺寸变化由 onSizeChanged 兜底，这里再对齐一次）
-    node.setPosition(0, 0, getWidth(), getHeight());
-    Canvas recordingCanvas = node.beginRecording(getWidth(), getHeight());
+    node.setPosition(0, 0, source.getWidth(), source.getHeight());
+    Canvas recordingCanvas = node.beginRecording(source.getWidth(), source.getHeight());
     try {
       source.getLocationInWindow(sourceLocation);
       getLocationInWindow(glassLocation);

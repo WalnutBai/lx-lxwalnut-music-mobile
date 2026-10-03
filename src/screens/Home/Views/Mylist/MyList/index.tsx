@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import ListMenu, { type ListMenuType } from './ListMenu'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import ListMenu, { type ListMenuType, type Position } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
 import List from './List'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
@@ -7,13 +7,37 @@ import { handleRemove, handleSync } from './listAction'
 import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
 
-export default () => {
-  const [visible, setVisible] = useState(false)
+export interface MyListToolsType {
+  /** 在指定屏幕位置弹出歌单操作菜单（新建/重命名/排序/去重/导入导出/同步/删除） */
+  showMenu: (info: { listInfo: LX.List.MyListInfo; index: number }, position: Position) => void
+  /** 弹出新建歌单弹窗（position 为插入位置） */
+  showCreate: (position: number) => void
+}
+
+interface MyListProps {
+  /**
+   * 只挂载菜单/编辑弹层栈、不渲染歌单列表（样式四歌单管理三点菜单复用，2026-10-03）。
+   * 默认 true 保持原行为：列表 + changeLoveListVisible 事件懒挂载。
+   */
+  showList?: boolean
+}
+
+const MyList = forwardRef<MyListToolsType, MyListProps>(({ showList = true }, ref) => {
+  const [visible, setVisible] = useState(!showList)
   const listMenuRef = useRef<ListMenuType>(null)
   const listNameEditRef = useRef<ListNameEditType>(null)
   const listMusicSortRef = useRef<ListMusicSortType>(null)
   const duplicateMusicRef = useRef<DuplicateMusicType>(null)
   const listImportExportRef = useRef<ListImportExportType>(null)
+
+  useImperativeHandle(ref, () => ({
+    showMenu: (info, position) => {
+      listMenuRef.current?.show(info, position)
+    },
+    showCreate: (position) => {
+      listNameEditRef.current?.showCreate(position)
+    },
+  }))
 
   useEffect(() => {
     let isInited = false
@@ -33,7 +57,9 @@ export default () => {
 
   return visible ? (
     <>
-      <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
+      {showList ? (
+        <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
+      ) : null}
       <ListNameEdit ref={listNameEditRef} />
       <ListMusicSort ref={listMusicSortRef} />
       <DuplicateMusic ref={duplicateMusicRef} />
@@ -59,4 +85,8 @@ export default () => {
       {/* <ImportExport actionType={actionType} visible={isShowChoosePath} hide={() => setShowChoosePath(false)} selectedListRef={selectedListRef} /> */}
     </>
   ) : null
-}
+})
+
+MyList.displayName = 'MyList'
+
+export default MyList

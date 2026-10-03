@@ -23,10 +23,12 @@ export const usePlayStats = () => {
       setList(getPlayStatsList().slice())
     }
 
+    // 挂载时数据已就绪：初始 state 即最新，不再强制刷新（数据未变零更新，固定缓存模式）
+    const wasLoaded = isPlayStatsLoaded()
     void loadPlayStats().then(() => {
       if (!mountedRef.current) return
       setLoading(false)
-      refresh()
+      if (!wasLoaded) refresh()
     })
 
     global.app_event.on('playStatsUpdated', refresh)

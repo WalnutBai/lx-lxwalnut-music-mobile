@@ -212,6 +212,7 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   'setting_list_ui_layout_v1': 'content',
   'setting_list_ui_layout_v2': 'content',
   'setting_list_ui_layout_v3': 'content',
+  'setting_list_ui_layout_v4': 'content',
   'setting_lyric_desktop': 'theme',
   'setting_lyric_desktop_enable': 'theme',
   'setting_lyric_desktop_lock': 'theme',

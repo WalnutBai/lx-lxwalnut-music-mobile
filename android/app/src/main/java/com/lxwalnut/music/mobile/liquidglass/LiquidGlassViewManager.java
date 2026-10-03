@@ -12,11 +12,11 @@ import com.facebook.react.uimanager.annotations.ReactProp;
 /**
  * 液态玻璃视图管理器（RN paper 旧架构，与 LE Music 的 LiquidGlassViewManager 同构）。
  *
- * 单位约定（与 LE 原版的差异见 blurRadius/highlightWidth）：
+ * 单位约定（2026-10-03 逆向 LE Music 1.3.9 后与其完全对齐）：
  * - cornerRadius / refractionHeight / refractionOffset / highlightWidth /
  *   shadowBlur / shadowOffsetY / edgeMargin：JS 传 dp，此处换算为 px
- * - blurRadius：JS 传 dp，此处换算为 px（09-30 修复：原样照搬 LE「不换算」
- *   导致高密度屏上模糊只有 3.7dp，Halcyon 的 6dp 意图完全丢失）
+ * - blurRadius：JS 传 raw px，不换算（LE 同款：其 JS 传 8*effect、原生不换算并钳制 ≤50；
+ *   半径超过约 25px 后 createBlurEffect 实际不再增强，dp 换算出的大值必然失效）
  * - dispersion / tintAlpha / glassAlpha / highlightAlpha / shadowAlpha：JS 传什么用什么，不做换算
  * - tintColor：RN 自动把 '#ffffff' 等颜色串转换为 int（ColorPropConverter），缺省白色
  */
@@ -58,8 +58,8 @@ public class LiquidGlassViewManager extends SimpleViewManager<LiquidGlassView> {
 
   @ReactProp(name = "blurRadius", defaultFloat = 0f)
   public void setBlurRadius(@NonNull LiquidGlassView view, float value) {
-    // JS 传 dp，换算 px（RenderEffect.createBlurEffect 接收 px）
-    view.setBlurRadius(PixelUtil.toPixelFromDIP(value));
+    // LE 同款：raw 值直传，不 dp 换算（原生侧再做 ≤50 钳制）
+    view.setBlurRadius(value);
   }
 
   @ReactProp(name = "dispersion", defaultFloat = 0f)

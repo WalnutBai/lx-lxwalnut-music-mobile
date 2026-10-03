@@ -220,7 +220,7 @@ half4 main(float2 coord) {
             result.rgb += half3(rimIntensity);
         }
     }
-    // 边缘 1px 抗锯齿（原先由 outline 裁剪承担，现视图不裁剪、由着色器自收边），
+    // 边缘 1px 抗锯齿（视图不裁剪、由着色器自收边），
     // 再整体乘玻璃本体透明度（rgb 与 a 同乘，premultiplied 语义下安全）
     result *= clamp(-sd, 0.0, 1.0) * glassAlpha;
     return result;

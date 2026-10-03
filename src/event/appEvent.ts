@@ -492,6 +492,14 @@ export class AppEvent extends Event {
     this.emit('openSettingGroup', groupId)
   }
 
+  /**
+   * 设置「单节独占」详情关闭（样式四「我的 → 插件管理」跳进来的那个只含一个
+   * Section 的详情层）。内容层据此切回「我的」tab 并还原 nav 页，而不是停在设置分组列表。
+   */
+  settingSoloBack() {
+    this.emit('settingSoloBack')
+  }
+
   download_list_changed() {
     this.emit('download_list_changed')
   }

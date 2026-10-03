@@ -581,6 +581,9 @@ export default ({
         return false
       }
 
+      // onBack 缺省（如被当作独立屏 push 且未传 onBack）时不消费，交给其它兜底处理，
+      // 否则 handleBack is not a function 崩溃（2026-10-03 样式四「我的」页踩中）
+      if (!handleBack) return false
       handleBack()
       return true
     }

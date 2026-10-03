@@ -10,11 +10,13 @@ import {
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
+import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useFontSize } from '@/store/common/hook'
 import { setSettingDetailTitle } from '@/core/common'
 import { refreshPlatformAccounts } from '@/core/platformAccount'
+import { consumeSettingSolo } from '@/core/settingSoloRequest'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeW, scaleSizeH, getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
@@ -124,6 +126,15 @@ const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
   theme: true,
 }
 
+// 「单节独占」跳转（2026-10-03，样式四「我的 → 插件管理」入口）：
+// 两个入口不进独立屏，而是直接跳进设置容器，详情层只挂对应的一个 Section。
+// Section 组件本体（settings/SourceManage / settings/SourceTest）零改动。
+const SOLO_SECTIONS = {
+  sourceManage: { component: SourceManage, titleKey: 'setting_source_manage' },
+  sourceTest: { component: SourceTest, titleKey: 'setting_basic_source_test_title' },
+} as const
+type SoloSectionKey = keyof typeof SOLO_SECTIONS
+
 const GroupRow = memo(({ group, scale, onPress }: { group: SettingGroup; scale: number; onPress: () => void }) => {
   const theme = useTheme()
   const fontSizeMultiplier = useFontSize()
@@ -168,6 +179,7 @@ const GroupRow = memo(({ group, scale, onPress }: { group: SettingGroup; scale: 
 
 export default memo(() => {
   const theme = useTheme()
+  const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const isHorizontalMode = useHorizontalMode()
   const { width } = useWindowSize()
@@ -185,19 +197,51 @@ export default memo(() => {
   const detailK = getPageScaleSoft(width)
   const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
+  // 样式四下音源管理/音源测试已独立到「我的 → 插件管理」，设置里不再出现（功能本体零改动）
+  const uiLayout = useSettingValue('list.uiLayout')
   const [groupId, setGroupId] = useState<GroupId | null>(null)
-  const groups = useMemo(
-    () =>
-      soundEnabled
-        ? GROUPS
-        : GROUPS.map((item) =>
-            item.id === 'play'
-              ? { ...item, components: item.components.filter((component) => component !== Sound) }
-              : item
-          ),
-    [soundEnabled]
-  )
+  const groups = useMemo(() => {
+    let list = soundEnabled
+      ? GROUPS
+      : GROUPS.map((item) =>
+          item.id === 'play'
+            ? { ...item, components: item.components.filter((component) => component !== Sound) }
+            : item
+        )
+    if (uiLayout === 'v4') {
+      list = list.map((item) =>
+        item.id === 'play'
+          ? {
+              ...item,
+              components: item.components.filter(
+                (component) => component !== SourceManage && component !== SourceTest
+              ),
+            }
+          : item
+      )
+    }
+    return list
+  }, [soundEnabled, uiLayout])
   const group = useMemo(() => groups.find((item) => item.id === groupId) ?? null, [groupId, groups])
+  // 「单节独占」详情：由「我的 → 插件管理」入口发起，详情层只挂一个 Section（见 SOLO_SECTIONS）
+  const [soloGroup, setSoloGroup] = useState<SettingGroup | null>(null)
+  // 跳转发起时设置页可能尚未挂载，请求经 settingSoloRequest 模块传递、挂载时消费
+  useEffect(() => {
+    const key = consumeSettingSolo()
+    if (!key) return
+    const title = t(SOLO_SECTIONS[key].titleKey)
+    setSoloGroup({
+      id: 'play',
+      title,
+      description: '',
+      icon: '',
+      components: [SOLO_SECTIONS[key].component],
+    })
+    setSettingDetailTitle(title)
+    // 顶栏返回箭头与硬件返回都优先看 settingDetailTitle（见 Header / Setting/index），
+    // 无需再置 global.lx.settingDetailActive
+  }, [t])
+  const activeGroup = group ?? soloGroup
   const [refreshingAccounts, setRefreshingAccounts] = useState(false)
 
   const refreshAccounts = useCallback(() => {
@@ -207,12 +251,16 @@ export default memo(() => {
   }, [refreshingAccounts])
 
   const goBack = useCallback(() => {
-    if (!groupId) return false
+    if (!groupId && !soloGroup) return false
     global.lx.settingDetailActive = false
     setSettingDetailTitle(null)
     setGroupId(null)
+    const wasSolo = soloGroup != null
+    setSoloGroup(null)
+    // 独占详情的返回不回分组列表：通知内容层切回「我的」tab 并还原 nav 页
+    if (wasSolo) global.app_event.settingSoloBack()
     return true
-  }, [groupId])
+  }, [groupId, soloGroup])
 
   const openGroup = useCallback((nextGroupId: GroupId) => {
     const nextGroup = GROUPS.find((item) => item.id === nextGroupId)
@@ -241,8 +289,8 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <ScrollView
-        style={[group ? styles.hiddenPage : styles.visiblePage, { backgroundColor: 'transparent' }]}
-        pointerEvents={group ? 'none' : 'auto'}
+        style={[activeGroup ? styles.hiddenPage : styles.visiblePage, { backgroundColor: 'transparent' }]}
+        pointerEvents={activeGroup ? 'none' : 'auto'}
         keyboardShouldPersistTaps="always"
         contentContainerStyle={[
           styles.content,
@@ -260,7 +308,7 @@ export default memo(() => {
           </View>
         ))}
       </ScrollView>
-      {group ? (
+      {activeGroup ? (
         <View style={StyleSheet.absoluteFill}>
           <ScrollView
             keyboardShouldPersistTaps="always"
@@ -274,13 +322,13 @@ export default memo(() => {
             ]}
             style={{ backgroundColor: 'transparent' }}
             refreshControl={
-              group.id === 'platform' ? (
+              activeGroup.id === 'platform' ? (
                 <RefreshControl refreshing={refreshingAccounts} onRefresh={refreshAccounts} />
               ) : undefined
             }
           >
-            {group.components.map((Component, index) => (
-              <Component key={`${group.id}_${index}`} />
+            {activeGroup.components.map((Component, index) => (
+              <Component key={`${activeGroup.id}_${index}`} />
             ))}
           </ScrollView>
         </View>

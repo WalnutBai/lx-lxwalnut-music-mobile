@@ -12,6 +12,12 @@ import { getIconSize } from '@/utils/pixelRatio'
 
 export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
 
+/** 会话级缓存：搜索页反复进入/卸载重挂时不丢数据，数据未变则零更新（榜单封面固定缓存同款思路） */
+let historyCache: List | null = null
+
+const isSameList = (a: List, b: List) =>
+  a.length === b.length && a.every((word, index) => word === b[index])
+
 const ListItem = ({
   keyword,
   onSearch,
@@ -32,7 +38,7 @@ const ListItem = ({
         onRemove(keyword)
       }}
     >
-      <Text color={theme['c-button-font']} size={13}>
+      <Text color={theme['c-button-font']} size={12}>
         {keyword}
       </Text>
     </Button>
@@ -47,7 +53,8 @@ export interface HistorySearchType {
 }
 
 export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) => {
-  const [list, setList] = useState<List>([])
+  // 挂载即从缓存同步取值：首帧就有数据，不再「先空后蹦」
+  const [list, setList] = useState<List>(() => historyCache ?? [])
   const isUnmountedRef = useRef(false)
   const t = useI18n()
   const theme = useTheme()
@@ -59,13 +66,19 @@ export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) =>
     }
   }, [])
 
+  // 列表任何变化（载入/清除/长按删除）都同步回会话级缓存
+  useEffect(() => {
+    historyCache = list
+  }, [list])
+
   useImperativeHandle(
     ref,
     () => ({
       show() {
-        void getSearchHistory().then((list) => {
+        void getSearchHistory().then((next) => {
           if (isUnmountedRef.current) return
-          setList(list)
+          // 数据与当前一致：不触发任何更新
+          setList((prev) => (isSameList(prev, next) ? prev : next))
         })
       },
     }),
@@ -90,7 +103,7 @@ export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) =>
   return list.length ? (
     <View>
       <View style={styles.titleContent}>
-        <Text size={16}>{t('search_history_search')}</Text>
+        <Text size={14}>{t('search_history_search')}</Text>
         <TouchableOpacity onPress={handleClear} style={styles.titleBtn}>
           <Icon name="eraser" color={theme['c-300']} rawSize={getIconSize(14)} />
         </TouchableOpacity>

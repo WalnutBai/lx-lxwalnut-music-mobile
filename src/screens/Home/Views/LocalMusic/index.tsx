@@ -38,7 +38,10 @@ type ViewMode = 'grid' | 'list'
 type SortOrder = 'asc' | 'desc'
 
 // 固定排序：全部歌曲 → 文件夹 → 专辑 → 歌手 → 配置
-const TABS: { id: ActiveTab; key: string }[] = [
+const TABS: {
+  id: ActiveTab
+  key: 'local_music_tab_all' | 'local_music_tab_folders' | 'local_music_tab_albums' | 'local_music_tab_artists' | 'local_music_tab_config'
+}[] = [
   { id: 'all', key: 'local_music_tab_all' },
   { id: 'folders', key: 'local_music_tab_folders' },
   { id: 'albums', key: 'local_music_tab_albums' },
@@ -53,12 +56,35 @@ const TabButton = ({
   label,
   active,
   onPress,
+  pill,
 }: {
   label: string
   active: boolean
   onPress: () => void
+  /** 搜索页同款胶囊模式：大胶囊容器内小胶囊高亮选中项（仅样式四乐库传入） */
+  pill?: boolean
 }) => {
   const theme = useTheme()
+  if (pill) {
+    return (
+      <TouchableOpacity style={styles.tabPillBtn} activeOpacity={0.75} onPress={onPress}>
+        <View
+          style={[
+            styles.tabPillItem,
+            {
+              // ⚠️ 未选中也必须显式 transparent：RN Android 动态首设背景会重建
+              // 无圆角的 drawable，导致选中胶囊变方形（同 SearchPage 胶囊）
+              backgroundColor: active ? theme['c-content-background'] : 'transparent',
+            },
+          ]}
+        >
+          <Text size={13} numberOfLines={1} color={active ? theme['c-font'] : theme['c-font-label']}>
+            {label}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    )
+  }
   return (
     <TouchableOpacity style={styles.tab} onPress={onPress}>
       <Text
@@ -99,7 +125,7 @@ const PanelItem = ({
   )
 }
 
-export default memo(() => {
+export default memo(({ pillTabs = false }: { pillTabs?: boolean }) => {
   const t = useI18n()
   const theme = useTheme()
   const library = useLocalLibrary()
@@ -317,16 +343,31 @@ export default memo(() => {
 
   return (
     <View style={{ flex: 1 }}>
-      {/* 横向顶部标签栏（右侧设置图标；搜索入口在设置面板内） */}
-      <View style={styles.tabs}>
-        {TABS.map((tab) => (
-          <TabButton
-            key={tab.id}
-            label={t(tab.key)}
-            active={activeTab === tab.id}
-            onPress={() => setActiveTab(tab.id)}
-          />
-        ))}
+      {/* 横向顶部标签栏（右侧设置图标；搜索入口在设置面板内）
+          pillTabs = 搜索页同款「大胶囊包小胶囊」Tab（仅样式四乐库传入），默认保持下划线样式 */}
+      <View style={pillTabs ? styles.tabsPillRow : styles.tabs}>
+        {pillTabs ? (
+          <View style={[styles.tabsPill, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}>
+            {TABS.map((tab) => (
+              <TabButton
+                key={tab.id}
+                pill
+                label={t(tab.key)}
+                active={activeTab === tab.id}
+                onPress={() => setActiveTab(tab.id)}
+              />
+            ))}
+          </View>
+        ) : (
+          TABS.map((tab) => (
+            <TabButton
+              key={tab.id}
+              label={t(tab.key)}
+              active={activeTab === tab.id}
+              onPress={() => setActiveTab(tab.id)}
+            />
+          ))
+        )}
         {/* 设置图标：打开/关闭工具下拉面板 */}
         <TouchableOpacity
           style={styles.settingBtn}
@@ -436,6 +477,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderBottomWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
+  },
+  // 胶囊模式行：行高 40 与搜索浮层（absolute top:0 height:40）对齐，保证被完整覆盖
+  tabsPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  // 搜索页同款大胶囊容器：显式高度 38（3+32+3），杜绝 Yoga 自动高度下嵌套 flex 塌陷
+  tabsPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 38,
+    borderRadius: 20,
+    padding: 3,
+  },
+  // 小胶囊按钮：显式高度 32（不再用 minHeight + flex 组合，那会在自动高度父容器里塌成 0）
+  tabPillBtn: {
+    flex: 1,
+    height: 32,
+  },
+  tabPillItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
+    paddingHorizontal: 4,
   },
   tab: {
     flex: 1,

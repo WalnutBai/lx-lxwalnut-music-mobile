@@ -29,21 +29,20 @@ export const LIQUID_GLASS_SOURCE_ID = 'lx-liquid-glass-home-source'
 const SHADOW_MARGIN_DP = 28
 
 /*
-  折射预设（效果强度固定 1；refH=折射带高、refA=折射位移、blur=模糊半径，单位 dp）。
+  折射预设（2026-10-03 逆向 LE Music 1.3.9 的 LiquidGlassView JS 组件后按其实测配方对齐；
+  refH=折射带高 dp、refA=折射位移 dp、blur=模糊半径 raw px（原生不换算、钳制 ≤50）、
+  disp=色散强度纯数值）。
 
-  模糊取值依据 Halcyon 源码（2026-10-03 核对）：
-    ui/components/GlassEffect.kt:23-31 —— 分两档：纯模糊档 blur(blurRadius.dp)，
-      液态档只给 blur(6f.dp) 配 lens(24.dp)
-    ui/components/GlassPill.kt:24-25 —— 默认值 blurRadius 34dp、liquidBlurRadius 12dp
-    ui/components/MiniPlayer.kt:143-144 —— 底栏实际传 blurRadius = 42dp
-
-  白边根因：边缘折射带把播放栏两侧的浅色背景内容拉近玻璃内，refA（位移量）越大白边越宽。
-  flat 的 refH=0 时着色器内部区域全部走直接采样分支（无折射），只有模糊生效
+  LE 底栏真实传参（Hermes 字节码函数 #14078 逐条还原）：
+    cornerRadius 40dp / refractionHeight 16*effect dp / refractionOffset 52*effect dp /
+    blurRadius 8*effect px / dispersion 0.28*effect / tintAlpha 0.46(亮) 0.58(暗)
+  即 LE 的「看不清」主要不是模糊（仅 8px），而是白雾 tint + 52dp 大位移折射 + 色散。
+  effect 由其设置页 liquidGlassEffect 控制（钳制 0.25 起）；本表取 effect=1 档位值。
 */
 const GLASS_STYLE_PRESETS = {
-  halcyon: { refH: 24, refA: 24, blur: 6 }, // 标准折射（Halcyon 原配方，白边最明显）
-  soft: { refH: 14, refA: 6, blur: 10 }, // 柔和折射（窄带小位移，白边极窄）
-  flat: { refH: 0, refA: 0, blur: 12 }, // 纯净模糊（无折射纯毛玻璃，无白边）
+  halcyon: { refH: 16, refA: 52, blur: 8, disp: 0.28 }, // LE 原配方（大位移折射 + 色散 + 轻模糊）
+  soft: { refH: 12, refA: 24, blur: 6, disp: 0.12 }, // 柔和折射（窄带小位移、弱色散）
+  flat: { refH: 0, refA: 0, blur: 24, disp: 0 }, // 纯净模糊（无折射无色散，模糊压在 25px 可靠线内）
 } as const
 export type GlassStyle = keyof typeof GLASS_STYLE_PRESETS
 // 设置页的预设展示顺序
@@ -103,8 +102,8 @@ export default memo(({ enabled, radius }: Props) => {
   if (!enabled || LiquidGlassNative == null || !isLiquidGlassSupported()) return null
 
   const isDark = theme.isDark
-  // Halcyon bottomBarGlassContainerColor：亮 white@0.34 / 暗 #111114@0.38（固定，不可调）
-  const tintAlpha = isDark ? 0.38 : 0.34
+  // LE 实测 tintAlpha：亮 0.46 / 暗 0.58（tint 色 亮白/暗黑，「看不清」主要靠这层白雾/黑雾）
+  const tintAlpha = isDark ? 0.58 : 0.46
   // Highlight.Default 边缘光（Halcyon bottomBarGlassHighlightAlpha：亮 0.18 / 暗 0.10），
   // 描边带宽 0.5dp（Kyant Highlight 默认 width），实际发光在着色器内按边缘法线 × 45° 光向计算
   const highlightAlpha = isDark ? 0.1 : 0.18
@@ -133,11 +132,11 @@ export default memo(({ enabled, radius }: Props) => {
         ]}
         sourceNativeId={LIQUID_GLASS_SOURCE_ID}
         cornerRadius={radius}
-        // 折射预设参数（refractionHeight/offset/blur 为 dp，dispersion 为纯数值）
+        // 折射预设参数（refractionHeight/offset 为 dp，blurRadius 为 raw px，dispersion 为纯数值）
         refractionHeight={preset.refH}
         refractionOffset={preset.refA}
         blurRadius={preset.blur}
-        dispersion={0}
+        dispersion={preset.disp}
         tintColor={isDark ? '#111114' : '#ffffff'}
         tintAlpha={tintAlpha}
         glassAlpha={glassOpacity}

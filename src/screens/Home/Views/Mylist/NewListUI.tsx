@@ -18,6 +18,7 @@ import LocalMusic from '../LocalMusic'
 import { LIST_IDS } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { getListMusics, setActiveList } from '@/core/list'
+import { consumeOpenMyListRequest } from '@/core/openMyListRequest'
 import { useMyList } from '@/store/list/hook'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
@@ -94,6 +95,26 @@ export default memo(() => {
     global.app_event.on('openMylistNavTarget', handleNavTarget)
     return () => global.app_event.off('openMylistNavTarget', handleNavTarget)
   }, [])
+
+  // 「显式打开某歌单详情」入口（样式四「我的」页点「我的收藏」等）：
+  // 行为对齐 FlatListUI 的 openListExplicitly（openMyList 事件），但不清理
+  // global.lx.jumpMyListPosition 标记——与本组件 openCard 路径一致，避免新增 global.lx 写入。
+  // 事件 + 挂载消费双通道收敛到 openMyListRequest 的同一变量（幂等）：
+  // 已挂载时事件立即生效；未挂载时（nav_love 页 rAF 后才 visible）挂载后消费。
+  const tryConsumePendingOpen = useCallback(() => {
+    const pending = consumeOpenMyListRequest()
+    if (!pending) return
+    setActiveList(pending)
+    setView('music')
+  }, [])
+  useEffect(() => {
+    tryConsumePendingOpen()
+  }, [tryConsumePendingOpen])
+  useEffect(() => {
+    const handleOpenMyList = () => tryConsumePendingOpen()
+    global.app_event.on('openMyList', handleOpenMyList)
+    return () => global.app_event.off('openMyList', handleOpenMyList)
+  }, [tryConsumePendingOpen])
 
   useEffect(() => {
     const handleBackPress = () => {

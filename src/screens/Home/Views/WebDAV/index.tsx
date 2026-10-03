@@ -65,13 +65,39 @@ const TabButton = ({
   tab,
   activeTab,
   onPress,
+  pill,
 }: {
   label: string
   tab: ActiveTab
   activeTab: ActiveTab
   onPress: () => void
+  /** 搜索页同款嵌套胶囊模式（仅样式四乐库传入） */
+  pill?: boolean
 }) => {
   const theme = useTheme()
+  if (pill) {
+    return (
+      <TouchableOpacity style={pillStyles.item} activeOpacity={0.75} onPress={onPress}>
+        <View
+          style={[
+            pillStyles.itemPill,
+            {
+              // ⚠️ 未选中必须显式 transparent：RN Android 动态首设背景会重建无圆角 drawable
+              backgroundColor: activeTab === tab ? theme['c-content-background'] : 'transparent',
+            },
+          ]}
+        >
+          <Text
+            size={13}
+            numberOfLines={1}
+            color={activeTab === tab ? theme['c-font'] : theme['c-font-label']}
+          >
+            {label}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    )
+  }
   return (
     <TouchableOpacity style={styles.tab} onPress={onPress}>
       <Text
@@ -86,6 +112,35 @@ const TabButton = ({
     </TouchableOpacity>
   )
 }
+
+// 嵌套胶囊 Tab 样式（仅 pillTabs 模式使用）：与榜单平台胶囊同规格，显式高度防 Yoga 塌陷；
+// 独立 StyleSheet（不走 createStyle，避免数值被布局缩放）。
+// 胶囊内容自适应宽度、整行居中（Tab 少时不拉伸满宽）
+const pillStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 38,
+    borderRadius: 20,
+    padding: 3,
+  },
+  item: {
+    height: 32,
+  },
+  // 左右内边距必须在高亮层内部：高亮层宽=文字+左右 padding，才是两端半圆的胶囊；
+  // 若 padding 在外层，高亮层宽只剩文字宽（约等于高度），17 圆角会渲染成圆球
+  itemPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
+    paddingHorizontal: 18,
+  },
+})
 
 const formatTime = (time?: number) => {
   if (!time) return ''
@@ -234,7 +289,7 @@ const SongItem = memo(
   }
 )
 
-export default memo(() => {
+export default memo(({ pillTabs = false }: { pillTabs?: boolean }) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
@@ -1114,27 +1169,57 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <View style={{ ...styles.tabs, borderBottomColor: theme['c-border-background'] }}>
-        <TabButton
-          label="列表"
-          tab="list"
-          activeTab={activeTab}
-          onPress={() => setActiveTab('list')}
-        />
-        <TabButton
-          label="文件列表"
-          tab="folders"
-          activeTab={activeTab}
-          onPress={() => setActiveTab('folders')}
-        />
-        <TabButton
-          label="配置"
-          tab="config"
-          activeTab={activeTab}
-          onPress={() => setActiveTab('config')}
-        />
-        <DriveSwitcher active="webdav" />
-      </View>
+      {pillTabs ? (
+        <View style={pillStyles.row}>
+          <View
+            style={[pillStyles.pill, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}
+          >
+            <TabButton
+              pill
+              label="列表"
+              tab="list"
+              activeTab={activeTab}
+              onPress={() => setActiveTab('list')}
+            />
+            <TabButton
+              pill
+              label="文件列表"
+              tab="folders"
+              activeTab={activeTab}
+              onPress={() => setActiveTab('folders')}
+            />
+            <TabButton
+              pill
+              label="配置"
+              tab="config"
+              activeTab={activeTab}
+              onPress={() => setActiveTab('config')}
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={{ ...styles.tabs, borderBottomColor: theme['c-border-background'] }}>
+          <TabButton
+            label="列表"
+            tab="list"
+            activeTab={activeTab}
+            onPress={() => setActiveTab('list')}
+          />
+          <TabButton
+            label="文件列表"
+            tab="folders"
+            activeTab={activeTab}
+            onPress={() => setActiveTab('folders')}
+          />
+          <TabButton
+            label="配置"
+            tab="config"
+            activeTab={activeTab}
+            onPress={() => setActiveTab('config')}
+          />
+          <DriveSwitcher active="webdav" />
+        </View>
+      )}
       {activeTab === 'config'
         ? renderConfig()
         : activeTab === 'folders'

@@ -798,9 +798,9 @@ declare global {
       'search.enabledSources': Record<string, boolean>
 
       /**
-       * 我的列表 UI 样式：v1=平铺列表, v2=新样式卡片, v3=小爱面板
+       * 我的列表 UI 样式：v1=平铺列表, v2=新样式卡片, v3=小爱面板, v4=预留样式
        */
-      'list.uiLayout': 'v1' | 'v2' | 'v3'
+      'list.uiLayout': 'v1' | 'v2' | 'v3' | 'v4'
       /**
        * 点击歌单、排行榜或搜索结果中的歌曲时，是否将当前结果切换为播放列表
        */

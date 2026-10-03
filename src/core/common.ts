@@ -8,8 +8,9 @@ import { setLanguage as applyLanguage } from '@/lang/i18n'
 
 import settingActions from '@/store/setting/action'
 import commonActions from '@/store/common/action'
-import commonState, { type InitState as CommonStateType } from '@/store/common/state'
+import commonState from '@/store/common/state'
 import settingState from '@/store/setting/state'
+import { COMPONENT_IDS } from '@/config/constant'
 
 import { saveFontSize, saveViewPrevState } from '@/utils/data'
 import { showPactModal as handleShowPactModal } from '@/navigation'
@@ -111,7 +112,7 @@ export const setStatusbarHeight = (size: number) => {
   commonActions.setStatusbarHeight(size)
 }
 
-export const setComponentId = (name: keyof CommonStateType['componentIds'], id: string) => {
+export const setComponentId = (name: COMPONENT_IDS, id: string) => {
   commonActions.setComponentId(name as any, id)
 }
 export const removeComponentId = (id: string) => {

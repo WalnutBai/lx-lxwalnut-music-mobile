@@ -120,7 +120,7 @@ const SongItem = memo(
   }
 )
 
-export default memo(() => {
+export default memo(({ pillTabs = false }: { pillTabs?: boolean }) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
@@ -642,36 +642,106 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <View style={{ ...styles.tabs, borderBottomColor: theme['c-border-background'] }}>
-        <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('config')}>
-          <Text
-            style={{
-              ...styles.tabText,
-              borderBottomColor:
-                activeTab === 'config' ? theme['c-primary-font-active'] : 'transparent',
-            }}
-            color={activeTab === 'config' ? theme['c-primary-font'] : theme['c-font']}
+      {pillTabs ? (
+        <View style={pillStyles.row}>
+          <View
+            style={[pillStyles.pill, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}
           >
-            配置
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('list')}>
-          <Text
-            style={{
-              ...styles.tabText,
-              borderBottomColor:
-                activeTab === 'list' ? theme['c-primary-font-active'] : 'transparent',
-            }}
-            color={activeTab === 'list' ? theme['c-primary-font'] : theme['c-font']}
-          >
-            列表
-          </Text>
-        </TouchableOpacity>
-        <DriveSwitcher active="onedrive" />
-      </View>
+            {(
+              [
+                { key: 'config', label: '配置' },
+                { key: 'list', label: '列表' },
+              ] as const
+            ).map((item) => (
+              <TouchableOpacity
+                key={item.key}
+                style={pillStyles.item}
+                activeOpacity={0.75}
+                onPress={() => setActiveTab(item.key)}
+              >
+                <View
+                  style={[
+                    pillStyles.itemPill,
+                    {
+                      // ⚠️ 未选中必须显式 transparent：RN Android 动态首设背景会重建无圆角 drawable
+                      backgroundColor:
+                        activeTab === item.key ? theme['c-content-background'] : 'transparent',
+                    },
+                  ]}
+                >
+                  <Text
+                    size={13}
+                    numberOfLines={1}
+                    color={activeTab === item.key ? theme['c-font'] : theme['c-font-label']}
+                  >
+                    {item.label}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      ) : (
+        <View style={{ ...styles.tabs, borderBottomColor: theme['c-border-background'] }}>
+          <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('config')}>
+            <Text
+              style={{
+                ...styles.tabText,
+                borderBottomColor:
+                  activeTab === 'config' ? theme['c-primary-font-active'] : 'transparent',
+              }}
+              color={activeTab === 'config' ? theme['c-primary-font'] : theme['c-font']}
+            >
+              配置
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tab} onPress={() => setActiveTab('list')}>
+            <Text
+              style={{
+                ...styles.tabText,
+                borderBottomColor:
+                  activeTab === 'list' ? theme['c-primary-font-active'] : 'transparent',
+              }}
+              color={activeTab === 'list' ? theme['c-primary-font'] : theme['c-font']}
+            >
+              列表
+            </Text>
+          </TouchableOpacity>
+          <DriveSwitcher active="onedrive" />
+        </View>
+      )}
       {activeTab === 'config' ? renderConfig() : renderList()}
     </View>
   )
+})
+
+// 嵌套胶囊 Tab 样式（仅 pillTabs 模式使用）：与榜单平台胶囊同规格，显式高度防 Yoga 塌陷；
+// 独立 StyleSheet（不走 createStyle，避免数值被布局缩放）。
+// 胶囊内容自适应宽度、整行居中（Tab 少时不拉伸满宽）
+const pillStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 38,
+    borderRadius: 20,
+    padding: 3,
+  },
+  item: {
+    height: 32,
+  },
+  // 左右内边距必须在高亮层内部：高亮层宽=文字+左右 padding，才是两端半圆的胶囊；
+  // 若 padding 在外层，高亮层宽只剩文字宽（约等于高度），17 圆角会渲染成圆球
+  itemPill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
+    paddingHorizontal: 18,
+  },
 })
 
 const styles = createStyle({

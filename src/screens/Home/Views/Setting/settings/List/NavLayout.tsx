@@ -10,7 +10,7 @@ import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 
-type UILayout = 'v1' | 'v2' | 'v3'
+type UILayout = 'v1' | 'v2' | 'v3' | 'v4'
 
 const LAYOUT_OPTIONS = [
   {
@@ -27,6 +27,11 @@ const LAYOUT_OPTIONS = [
     value: 'v3',
     labelKey: 'setting_list_ui_layout_v3',
     descKey: 'setting_list_ui_layout_v3_desc',
+  },
+  {
+    value: 'v4',
+    labelKey: 'setting_list_ui_layout_v4',
+    descKey: 'setting_list_ui_layout_v4_desc',
   },
 ] satisfies ReadonlyArray<{
   value: UILayout

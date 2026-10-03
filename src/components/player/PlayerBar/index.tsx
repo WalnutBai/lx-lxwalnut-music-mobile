@@ -19,6 +19,7 @@ import { COMPONENT_IDS, LIST_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
+import { useBottomNavHeight } from '@/context/BottomNavHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
 import LiquidGlass, { isLiquidGlassSupported } from './LiquidGlass'
 const NAV_WIDTH = 68
@@ -98,6 +99,9 @@ export default memo(
         ? Math.max(0, rawLandscapeSidebarInset - scaledNavWidth)
         : rawLandscapeSidebarInset
     const bottomInset = useBottomInset()
+    // 样式四底栏高度（非样式四布局恒为 0）：悬浮播放栏的 bottom 需要抬高底栏高度，
+    // 否则会盖在底栏上（2026-10-03）
+    const bottomNavInset = useBottomNavHeight()
     const theme = useTheme()
     const musicInfo = usePlayerMusicInfo()
     const longPressedRef = useRef(false)
@@ -258,7 +262,7 @@ export default memo(
                 }
               : {
                   left: landscapeSidebarInset + floatingPlayerLeftMargin,
-                  bottom: floatingPlayerBottomMargin,
+                  bottom: floatingPlayerBottomMargin + bottomNavInset,
                   paddingBottom: PLAYER_BOTTOM_GAP + bottomInset,
                   paddingHorizontal: rb(10),
                   paddingTop: rb(4),
@@ -314,6 +318,7 @@ export default memo(
       insideContentColumn,
       landscapeSidebarInset,
       bottomInset,
+      bottomNavInset,
       floatingPlayerLeftMargin,
       floatingPlayerBottomMargin,
       barScale,

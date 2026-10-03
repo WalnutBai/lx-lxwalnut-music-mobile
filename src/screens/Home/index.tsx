@@ -57,6 +57,8 @@ export default ({ componentId }: Props) => {
   // 固定样式 + 横屏时，播放器由 Horizontal 渲染在侧栏右侧的内容列内（恢复 8-17 旧版挂载点），
   // 这里必须跳过，否则根部会再挂一份、侧栏被固定高度侵占压矮
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
+  // 样式四：固定样式播放栏由 Vertical/Content 挂到底栏之前的流内位置，根部这份跳过
+  const isV4Layout = useSettingValue('list.uiLayout') === 'v4'
   const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
   // 悬浮播放栏实例：只有「悬浮样式」才需要；横屏固定布局由 Horizontal 在内容列内渲染，
   // 固定布局由下方流式挂载点渲染（两者都在这之后）
@@ -190,7 +192,7 @@ export default ({ componentId }: Props) => {
               播放栏必须一直为侧栏留白，否则详情打开时播放栏会滑到侧栏上方盖住它。
               固定样式 + 横屏时播放器改由 Horizontal 在内容列内渲染（见 playerBarInContentColumn）。
               固定样式播放栏在流内占位，必须在内容之后渲染以保持布局位置 */}
-          {!playerBarInContentColumn && isFixedBottomPlayer && (
+          {!playerBarInContentColumn && isFixedBottomPlayer && !isV4Layout && (
             <PlayerBar componentId={componentId} isHome />
           )}
         </View>

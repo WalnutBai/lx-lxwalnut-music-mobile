@@ -19,6 +19,12 @@ export interface HotSearchType {
 
 export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
 
+/** 会话级缓存：搜索页反复进入/卸载重挂时不丢数据，数据未变则零更新（榜单封面固定缓存同款思路） */
+const listCache = new Map<Source, List>()
+
+const isSameList = (a: List, b: List) =>
+  a.length === b.length && a.every((word, index) => word === b[index])
+
 const ListItem = ({
   keyword,
   onSearch,
@@ -34,7 +40,7 @@ const ListItem = ({
         onSearch(keyword)
       }}
     >
-      <Text color={theme['c-button-font']} size={13}>
+      <Text color={theme['c-button-font']} size={12}>
         {keyword}
       </Text>
     </Button>
@@ -42,9 +48,11 @@ const ListItem = ({
 }
 
 export default forwardRef<HotSearchType, ListProps>((props, ref) => {
-  const [list, setList] = useState<List>([])
-  const [loading, setLoading] = useState(false)
   const sourceRef = useRef<Source>('all')
+  // 挂载即从缓存同步取值：首帧就有数据，不再「先空后蹦」
+  const [list, setList] = useState<List>(() => listCache.get(sourceRef.current) ?? [])
+  const listRef = useRef<List>(list)
+  const [loading, setLoading] = useState(false)
   const t = useI18n()
   const theme = useTheme()
   const isUnmountedRef = useRef(false)
@@ -56,21 +64,35 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
     }
   }, [])
 
+  const applyList = (words: List) => {
+    // 数据与当前一致：不触发任何更新
+    if (isSameList(listRef.current, words)) return
+    listRef.current = words
+    setList(words)
+  }
+
   const load = (source: Source, refresh = false) => {
-    if (sourceRef.current !== source) setList([])
+    const cached = listCache.get(source)
+    // 缓存命中且非手动刷新：直接展示缓存，不转 loading、不发请求、数据不变零更新
+    if (!refresh && cached) {
+      sourceRef.current = source
+      applyList(cached)
+      return
+    }
+    if (sourceRef.current !== source) {
+      listRef.current = cached ?? []
+      setList(listRef.current)
+    }
     sourceRef.current = source
     setLoading(true)
     void getList(source, refresh)
       .then((words) => {
         if (isUnmountedRef.current) return
-        if (
-          refresh &&
-          words.length === list.length &&
-          words.every((word, index) => word === list[index])
-        ) {
+        if (words.length) listCache.set(source, words)
+        if (refresh && words.length && isSameList(listRef.current, words)) {
           toast('今日暂无更多热门搜索')
         }
-        setList(words)
+        applyList(words)
       })
       .finally(() => {
         if (!isUnmountedRef.current) setLoading(false)
@@ -82,7 +104,7 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
   return list.length || loading ? (
     <ScrollView>
       <View style={styles.titleRow}>
-        <Text size={16}>{t('search_hot_search')}</Text>
+        <Text size={14}>{t('search_hot_search')}</Text>
         <Button
           style={styles.refreshButton}
           disabled={loading}
@@ -93,7 +115,7 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
           ) : (
             <Icon name="list-loop" rawSize={getIconSize(15)} color={theme['c-font-label']} />
           )}
-          <Text size={12} color={theme['c-font-label']}>
+          <Text size={11} color={theme['c-font-label']}>
             {t('search_hot_search_refresh')}
           </Text>
         </Button>
