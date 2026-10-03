@@ -58,6 +58,12 @@ export default ({ componentId }: Props) => {
   // 这里必须跳过，否则根部会再挂一份、侧栏被固定高度侵占压矮
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
   const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
+  // 悬浮播放栏实例：只有「悬浮样式」才需要；横屏固定布局由 Horizontal 在内容列内渲染，
+  // 固定布局由下方流式挂载点渲染（两者都在这之后）
+  const floatingPlayerBar =
+    playerBarInContentColumn || isFixedBottomPlayer ? null : (
+      <PlayerBar componentId={componentId} isHome />
+    )
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   /*
@@ -168,15 +174,25 @@ export default ({ componentId }: Props) => {
     <>
       <PageContent allowDynamicBackground={dynamicBgApplied} enableGradientBg={enableHomeGradient}>
         <View style={styles.root}>
+          {/* ⚠️ 悬浮播放栏的挂载点（2026-10-03）：竖屏下必须挂进 DrawerLayoutFixed 的悬浮插槽，
+              不能留在 Home 根部 —— 根部与抽屉不同父，播放栏的 elevation 会在 GPU 合成阶段
+              把自己抬到整棵内容树（含侧边栏抽屉）之上，JSX 渲染顺序改不动它。
+              放进抽屉容器后三者同父：内容 → 播放栏(zIndex 50) → 抽屉遮罩(zIndex 1000)，
+              即「悬浮于内容之上、压在侧边栏之下」，回到 9-28 的层序。 */}
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />
           ) : (
-            <Vertical componentId={componentId} />
+            <Vertical componentId={componentId} floatingPlayerSlot={floatingPlayerBar} />
           )}
+          {/* 横屏没有抽屉式侧边栏（侧栏常驻在 Horizontal 内），悬浮播放栏继续挂根部 */}
+          {isHorizontalMode ? floatingPlayerBar : null}
           {/* ⚠️ 不再传 landscapeSidebarHidden：横屏侧栏恒常驻（歌单详情打开时也只让开顶栏），
               播放栏必须一直为侧栏留白，否则详情打开时播放栏会滑到侧栏上方盖住它。
-              固定样式 + 横屏时播放器改由 Horizontal 在内容列内渲染（见 playerBarInContentColumn）。 */}
-          {!playerBarInContentColumn && <PlayerBar componentId={componentId} isHome />}
+              固定样式 + 横屏时播放器改由 Horizontal 在内容列内渲染（见 playerBarInContentColumn）。
+              固定样式播放栏在流内占位，必须在内容之后渲染以保持布局位置 */}
+          {!playerBarInContentColumn && isFixedBottomPlayer && (
+            <PlayerBar componentId={componentId} isHome />
+          )}
         </View>
       </PageContent>
       <ArtistSelectorManager />

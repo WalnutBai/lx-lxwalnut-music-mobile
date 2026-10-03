@@ -208,11 +208,26 @@ export const handleReadFile = async <T = unknown>(path: string): Promise<T> => {
     data = await readFile(path)
   } else {
     const tempFilePath = `${temporaryDirectoryPath}/tempFile.json`
-    await unGzipFile(path, tempFilePath)
-    data = await readFile(tempFilePath)
+    try {
+      await unGzipFile(path, tempFilePath)
+    } catch (error: any) {
+      console.error(`[LIST_IMPORT] stage=ungzip_failed path=${path}`, error?.stack ?? error)
+      throw error
+    }
+    try {
+      data = await readFile(tempFilePath)
+    } catch (error: any) {
+      console.error(`[LIST_IMPORT] stage=read_temp_failed temp=${tempFilePath}`, error?.stack ?? error)
+      throw error
+    }
     await unlink(tempFilePath)
   }
-  data = JSON.parse(data)
+  try {
+    data = JSON.parse(data)
+  } catch (error: any) {
+    console.error(`[LIST_IMPORT] stage=json_parse_failed path=${path} dataPreview=${String(data).slice(0, 200)}`, error?.stack ?? error)
+    throw error
+  }
 
   if (typeof data != 'object') {
     try {

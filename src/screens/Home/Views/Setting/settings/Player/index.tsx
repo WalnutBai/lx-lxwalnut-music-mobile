@@ -14,6 +14,7 @@ import IsShowLyricTranslation from './IsShowLyricTranslation'
 import IsShowLyricRoma from './IsShowLyricRoma'
 import IsLyricBold from './IsLyricBold'
 import PlayHighQuality from './PlayHighQuality'
+import LiquidGlassSettings from './LiquidGlassSettings'
 import IsS2T from './IsS2T'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
 import ToggleSourceMaxRetry from './ToggleSourceMaxRetry'
@@ -39,6 +40,7 @@ export const PlayerStyleSettings = () => {
       <IsLyricBold />
       <IsS2T />
       <PlayHighQuality />
+      <LiquidGlassSettings />
     </Section>
   )
 }

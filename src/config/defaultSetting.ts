@@ -210,6 +210,13 @@ const defaultSetting: LX.AppSetting = {
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
   'player.isEnableAudioFxLog': false,
+  // 液态玻璃（真折射，Android 13+；LE Music 同款效果）。默认关闭，用户在播放设置里自行开启。
+  // opacity=玻璃本体不透明度（0~100），shadow=阴影强度（0~200，缩放投影浓度/大小/下移），
+  // style=折射预设（halcyon 标准折射 / soft 柔和折射 / flat 纯净模糊）
+  'player.liquidGlassEnabled': false,
+  'player.liquidGlassOpacity': 100,
+  'player.liquidGlassShadow': 100,
+  'player.liquidGlassStyle': 'halcyon',
   'playDetail.isKeepAwake': false,
   'playDetail.forceRenderScript': false,
 

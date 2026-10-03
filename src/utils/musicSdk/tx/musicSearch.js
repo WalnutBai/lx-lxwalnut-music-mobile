@@ -3,6 +3,7 @@ import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
 import { txLog } from '@/utils/txLog'
 import { getComm } from './utils/common'
+import { httpFetch } from '../../request'
 
 const stripHtml = (str) => (str || '').replace(/<\/?em>/g, '')
 
@@ -199,9 +200,64 @@ export default {
     })
     return list
   },
+  // 按歌曲 mid 精确查详情（pf_song_detail_svr），track_info 喂给 handleResult 转成搜索结果格式。
+  // mid 无效（下架/废弃旧 ID）时 track_info 为全空壳，handleResult 会因无 file.media_mid 过滤为空数组。
+  searchByMid(mid) {
+    const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+      method: 'post',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)',
+      },
+      body: {
+        comm: {
+          ct: '19',
+          cv: '1859',
+          uin: '0',
+        },
+        req: {
+          module: 'music.pf_song_detail_svr',
+          method: 'get_song_detail_yqq',
+          param: {
+            song_type: 0,
+            song_mid: mid,
+          },
+        },
+      },
+    })
+    return requestObj.promise.then(({ body }) => {
+      const reqCode = body?.req?.code
+      const trackInfo = body?.req?.data?.track_info
+      console.log(
+        `[MID_SEARCH] event=request_done mid=${mid} bodyCode=${body?.code} reqCode=${reqCode} trackId=${trackInfo?.id} trackMid=${trackInfo?.mid ?? 'undefined'} trackName=${trackInfo?.name ?? 'undefined'}`
+      )
+      if (!body || body.code != 0 || reqCode != 0) return []
+      if (!trackInfo) return []
+      const list = this.handleResult([trackInfo])
+      console.log(`[MID_SEARCH] event=handle_result mid=${mid} listLen=${list.length}`)
+      return list
+    })
+  },
   search(str, page = 1, limit) {
     if (limit == null) limit = this.limit
 
+    const keyword = str.trim()
+    // mid 直查：输入形如 QQ 歌曲 mid（00 开头 14 位字母数字，非纯数字）时先按 mid 精确查详情，
+    // 命中返回单曲结果；未命中（mid 无效）回退普通关键词搜索。
+    if (page === 1 && /^00(?!\d{12}$)[0-9A-Za-z]{12}$/.test(keyword)) {
+      return this.searchByMid(keyword).then((list) => {
+        if (list.length) {
+          this.total = 1
+          this.page = 1
+          this.allPage = 1
+          return { list, allPage: 1, limit, total: 1, source: 'tx' }
+        }
+        return this.doSearch(str, page, limit)
+      })
+    }
+
+    return this.doSearch(str, page, limit)
+  },
+  doSearch(str, page = 1, limit) {
     return this.musicSearch(str, page, limit).then(({ body, meta }) => {
       const rawList = body?.song?.list ?? body?.item_song ?? []
       const list = this.handleResult(rawList)

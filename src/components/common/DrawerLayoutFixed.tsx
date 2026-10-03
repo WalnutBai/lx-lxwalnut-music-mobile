@@ -36,6 +36,22 @@ interface Props {
   style?: StyleProp<ViewStyle>
   visibleNavNames?: COMPONENT_IDS[]
   swipeEnabled?: boolean
+  /**
+   * 悬浮层插槽：渲染在 children（内容）之后、抽屉 overlay 之前。
+   *
+   * ⚠️ 层序依赖（2026-10-03 修复「悬浮播放栏盖住侧边栏底部 5 个控件」）：
+   * 同父容器的绘制顺序决定上下关系，而**跨层级无效** —— 悬浮播放栏若挂在 Home 根部，
+   * 与抽屉不在同一个父容器里，它的 elevation 会在 GPU 合成阶段把自己抬到整棵内容树
+   *（含抽屉）之上，无论 JSX 渲染顺序怎么写。把它放进这里，三者成为同父兄弟：
+   * 内容 → 悬浮插槽（zIndex 50）→ overlay（zIndex 1000），层序由三者共同保证。
+   */
+  overlayContent?: React.ReactNode
+  /**
+   * 内容容器的 nativeID：折射源类效果（如液态玻璃）按 nativeID 全树查找并逐帧采样。
+   * 挂在这里而不是 DrawerLayoutFixed 外层，是为了让「抽屉」与「悬浮插槽」都落在源之外
+   * ——源一旦包含效果视图自身，录制会自反馈。
+   */
+  sourceNativeId?: string
 }
 
 export interface DrawerLayoutFixedType {
@@ -64,6 +80,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       style,
       visibleNavNames = [],
       swipeEnabled = true,
+      overlayContent,
+      sourceNativeId,
     },
     ref
   ) => {
@@ -328,7 +346,13 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           只保留抽屉纹理（见 layered）——它的构建面积只有抽屉条大小，首帧几乎无感。
           若低端机上出现整程均匀掉帧，再考虑恢复 content 纹理并推迟三帧启动。
         */}
-        {children}
+        {/* 内容容器 = 折射源（nativeID 直传 JS string，无运行时开销；collapsable 必须关掉，
+            否则 RN 会把这层「只有一个子节点」的 View 折叠掉、nativeID 随之丢失） */}
+        <View style={styles.source} nativeID={sourceNativeId} collapsable={false}>
+          {children}
+        </View>
+        {/* 悬浮层（底部播放栏等）：在内容之上、抽屉之下（层序说明见 overlayContent 注释） */}
+        {overlayContent}
         {swipeEnabled ? (
           <View
             {...edgePanResponder.panHandlers}
@@ -370,6 +394,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
 
 const styles = StyleSheet.create({
   host: { flex: 1 },
+  // 折射源：撑满 host，抽屉/悬浮层都不在它内部
+  source: { flex: 1 },
   /*
     ⚠️ 这里绝对不能把 elevation 当 z-index 用（原来的 1000/1001/999 就是这个问题）。
     Android 的 elevation 是「抬高并投影」而非层序：值多大，RenderThread 就要在视图外侧

@@ -18,6 +18,7 @@ import { clearListDetailCache } from '@/core/songlist'
 import {Text, View} from "react-native";
 import {useWySubscribedPlaylists, useKgSubscribedPlaylists, useWyUid} from "@/store/user/hook.ts";
 import { log } from '@/utils/log'
+import { applyTxSongMetaFix } from '@/utils/txSongMetaFix'
 
 export interface SelectInfo {
   selectedList: LX.Music.MusicInfo[]
@@ -155,15 +156,22 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       // 优先用数字 songId（meta.songId / meta.id）直接加歌单；
       // 仅在无数字 id 时退回 meta.mid / songmid / strMediaMid 走反查兜底。
       // 旧逻辑优先取 meta.mid（字符串 mid），专辑歌曲会因此误报“没有有效的歌曲可以添加”。
+      // songMeta：mid → 歌名/歌手 映射，供 mid 反查失败时走搜索兜底（无效 mid 依然能加）。
+      const songMeta: Record<string, { name: string; singer: string }> = {}
       const songMids = selectedList
         .map((m) => {
           const numericId = (m.meta as any).songId ?? (m.meta as any).id
-          if (numericId != null && /^\d+$/.test(String(numericId))) return String(numericId)
-          return String((m.meta as any).mid || (m.meta as any).songmid || (m.meta as any).strMediaMid || m.meta.songId)
+          const key =
+            numericId != null && /^\d+$/.test(String(numericId))
+              ? String(numericId)
+              : String((m.meta as any).mid || (m.meta as any).songmid || (m.meta as any).strMediaMid || m.meta.songId)
+          songMeta[key] = { name: m.name, singer: m.singer }
+          return key
         })
         .reverse()
-      
-      txApi.addSongToPlaylist(toListId, songMids).then(() => {
+
+      txApi.addSongToPlaylist(toListId, songMids, 0, songMeta).then((res: any) => {
+        console.log(`[TX_BATCH_ADD] event=api_resolved | submitted=${res?.resolvedCount ?? '?'} failed=${res?.failedCount ?? '?'} fixed=${res?.fixedSongs?.length ?? 0}`)
         if (listInfo.dirid === 201) {
           for (const music of selectedList) {
             const txSongId = (music.meta as any).id
@@ -174,10 +182,31 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         }
         clearListDetailCache('tx', toListId)
         global.app_event.playlist_updated({ source: 'tx', listId: toListId })
+        // 部分歌曲反查 songId 失败会被服务端跳过，如实汇报数量，不假装全部成功
+        const failedCount = Number(res?.failedCount ?? 0)
+        const resolvedCount = Number(res?.resolvedCount ?? songMids.length)
+        // 方案一按需自愈：搜索兜底命中的歌拿的是曲库现行身份（旧 mid 已废弃），回写本地歌单
+        let fixedCount = 0
+        const fixedSongs = res?.fixedSongs ?? []
+        if (fixedSongs.length > 0) {
+          try {
+            fixedCount = applyTxSongMetaFix(fixedSongs, selectedList)
+          } catch (fixErr: any) {
+            log.error(`LIBRARY song_meta_fix_failed platform=tx count=${fixedSongs.length} reason=${fixErr?.message ?? 'unknown'}`)
+          }
+        }
+        console.log(`[TX_BATCH_ADD] event=ui_done | write_ok toastResolved=${resolvedCount} toastFailed=${failedCount} toastFixed=${fixedCount}`)
+        toast(
+          failedCount > 0
+            ? `已添加 ${resolvedCount} 首，${failedCount} 首未能获取歌曲ID被跳过（可重试导入）${fixedCount > 0 ? `，已自动修复 ${fixedCount} 首过期歌曲ID` : ''}`
+            : fixedCount > 0
+              ? `${t('list_edit_action_tip_add_success')}，已自动修复 ${fixedCount} 首过期歌曲ID`
+              : t('list_edit_action_tip_add_success')
+        )
       }).then(() => {
         onAdded?.()
-        toast(t('list_edit_action_tip_add_success'))
       }).catch((err) => {
+        console.error(`[TX_BATCH_ADD] event=ui_failed | reason=${err?.message ?? 'unknown'}`)
         log.error(
           `LIBRARY song_add_failed platform=tx listId=${toListId} count=${songMids.length} reason=${err?.message ?? 'unknown'}`
         )

@@ -495,7 +495,12 @@ declare namespace LX {
     addSongToPlaylist?(
       ...args:
         | [pid: string | number, tracks: any[], retryNum?: number]
-        | [listId: string | number, songMids: string[], retryNum?: number]
+        | [
+            listId: string | number,
+            songMids: string[],
+            retryNum?: number,
+            songMeta?: Record<string, { name: string; singer: string }>
+          ]
         | [cookie: string, listId: string | number, songInfo: any]
     ): Promise<any>
 

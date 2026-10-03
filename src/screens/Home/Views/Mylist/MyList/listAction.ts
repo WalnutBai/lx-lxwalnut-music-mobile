@@ -33,9 +33,12 @@ export const handleRemove = (listInfo: LX.List.UserListInfo) => {
 
 const readListData = async (path: string) => {
   let configData: any
+  console.log(`[LIST_IMPORT] stage=entry path=${path}`)
   try {
     configData = await handleReadFile(path)
+    console.log(`[LIST_IMPORT] stage=read_done type=${configData?.type}`)
   } catch (error: any) {
+    console.error(`[LIST_IMPORT] stage=read_failed path=${path}`, error?.stack ?? error)
     log.error(`LIBRARY list_import_read_failed path=${path} stage=read_file reason=${error?.message ?? 'unknown'}`)
     throw error
   }
@@ -43,26 +46,34 @@ const readListData = async (path: string) => {
   switch (configData.type) {
     case 'playListPart':
       listData = configData.data
+      console.log(`[LIST_IMPORT] stage=convert_v1 rawCount=${listData.list?.length}`)
       listData.list = filterMusicList(listData.list.map((m) => toNewMusicInfo(m)))
+      console.log(`[LIST_IMPORT] stage=convert_v1_done count=${listData.list.length}`)
       break
     case 'playListPart_v2':
       listData = configData.data
+      console.log(`[LIST_IMPORT] stage=convert_v2 count=${listData.list?.length} id=${listData.id} name=${listData.name}`)
       break
     default:
+      console.warn(`[LIST_IMPORT] stage=unsupported_type type=${configData?.type as string}`)
       showImportTip(configData.type as string)
       return null
   }
+  console.log(`[LIST_IMPORT] stage=list_ready id=${listData.id} name=${listData.name} count=${listData.list.length}`)
   return listData
 }
 
 export const handleImport = (path: string, position: number) => {
+  console.log(`[LIST_IMPORT] event=import_start position=${position}`)
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
   void readListData(path)
     .then(async (listData) => {
       if (listData == null) return
+      console.log(`[LIST_IMPORT] event=dispatch_import listId=${listData.id} position=${position}`)
       void handleImportListPart(listData, position)
     })
     .catch((err) => {
+      console.error(`[LIST_IMPORT] event=import_failed path=${path}`, err?.stack ?? err)
       log.error(`LIBRARY list_import_failed path=${path} stage=import reason=${err?.message ?? 'unknown'}`)
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })

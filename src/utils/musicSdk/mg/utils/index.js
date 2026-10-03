@@ -12,18 +12,18 @@ export const createHttpFetch = async (url, options, retryNum = 0) => {
   try {
     result = await httpFetch(url, options).promise
   } catch (err) {
-    console.log(err instanceof Error ? err.message : err)
+    console.error(`[MIGU] event=http_request_error url=${url} retryNum=${retryNum}`, err?.stack ?? (err instanceof Error ? err.message : err))
     return createHttpFetch(url, options, ++retryNum)
   }
-  if (
-    result.statusCode !== 200 ||
-    (result.body.code !== undefined
-      ? result.body.code
-      : result.body.returnCode !== undefined
-        ? result.body.returnCode
-        : result.body.code) !== '000000'
-  )
+  const returnCode = result.body.code !== undefined
+    ? result.body.code
+    : result.body.returnCode !== undefined
+      ? result.body.returnCode
+      : result.body.code
+  if (result.statusCode !== 200 || returnCode !== '000000') {
+    console.log(`[MIGU] event=http_retry url=${url} statusCode=${result.statusCode} returnCode=${returnCode ?? 'undefined'} retryNum=${retryNum} body=${JSON.stringify(result.body)}`)
     return createHttpFetch(url, options, ++retryNum)
+  }
   if (result.body.data) return result.body.data
   return result.body
 }

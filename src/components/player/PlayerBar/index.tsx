@@ -20,6 +20,7 @@ import commonState from '@/store/common/state'
 import { getCutoutLeftPx } from '@/utils/nativeModules/utils'
 import { PlayerBarHeightProvider } from '@/context/PlayerBarHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
+import LiquidGlass, { isLiquidGlassSupported } from './LiquidGlass'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -115,6 +116,13 @@ export default memo(
     // 下边距把整个悬浮窗从底部抬高
     const floatingPlayerLeftMargin = useSettingValue('player.floatingPlayerLeftMargin') ?? 0
     const floatingPlayerBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
+    // 液态玻璃：仅悬浮样式（isHome 且非横屏固定布局内容列挂载）可开。
+    // 横屏固定布局的播放栏在内容列「内部」，而折射源是包住内容列的容器，挂玻璃会录制到自身（递归），
+    // 所以内容列挂载点一律回退普通半透明底。
+    const liquidGlassEnabled = useSettingValue('player.liquidGlassEnabled')
+    // 设备不支持（Android 13 以下 / iOS）时一律 false：否则底色被改成透明、玻璃又不画，背景会凭空消失
+    const glassActive =
+      liquidGlassEnabled === true && isLiquidGlassSupported() && isHome && !insideContentColumn
     // 圆角开大后，封面/文字会贴近圆弧，超过阈值就让左侧内容与进度条向内让出一点空间
     // 三个控制按钮（上一首/播放暂停/下一首、列表按钮）保持原位不动
     const contentInset = useMemo(() => {
@@ -261,7 +269,13 @@ export default memo(
             style={[
               isOldPlayerStyle ? styles.oldCapsule : styles.capsule,
               {
-                backgroundColor: `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
+                // 玻璃开启时底色让位给折射层（阴影保留），关闭时保持原半透明底；
+                // 同时放开裁剪：玻璃层的投影留白要画出胶囊边界之外
+                overflow: glassActive ? 'visible' : 'hidden',
+                backgroundColor:
+                  glassActive
+                    ? 'transparent'
+                    : `rgba(${bgRgb}, ${bottomPlayerBgOpacity / 100})`,
                 borderRadius: bottomPlayerBgRadius ?? 16,
                 paddingVertical: rb(10),
                 paddingLeft: rb(12),
@@ -270,6 +284,8 @@ export default memo(
             ]}
             {...panResponder.panHandlers}
           >
+            {/* 液态玻璃折射层：垫在内容之下（首个子节点 = 最底层） */}
+            {glassActive ? <LiquidGlass enabled radius={bottomPlayerBgRadius ?? 16} /> : null}
             {isOldPlayerStyle ? (
               <View style={styles.oldTopRow}>{content}</View>
             ) : (
@@ -301,6 +317,7 @@ export default memo(
       floatingPlayerLeftMargin,
       floatingPlayerBottomMargin,
       barScale,
+      glassActive,
     ])
 
     const handlePlayerBarLayout = useCallback((e: LayoutChangeEvent) => {
@@ -327,8 +344,12 @@ const styles = createStyle({
     paddingHorizontal: 10,
     // paddingBottom 由运行时计算（见 PLAYER_BOTTOM_GAP + useBottomInset），此处不再写死
     paddingTop: 4,
+    // ⚠️ 层序只留 zIndex，不能有 elevation（2026-10-03 修「悬浮播放栏盖住侧边栏底部控件」）：
+    // Android 的 elevation 是 RenderNode 的 Z 值，会在最终合成阶段把这个 View 抬到
+    // 同一父容器（DrawerLayoutFixed 的 host）里所有兄弟之上 —— 抽屉遮罩的 zIndex 1000
+    // 属于 RN 的绘制顺序机制，压不住 Z。层序需求「内容 < 播放栏 < 侧边栏」只能靠 zIndex：
+    // 内容无 z / 播放栏 50 / 抽屉遮罩 1000，三者同父时由 RN 排序保证。
     zIndex: 50,
-    elevation: 50,
   },
   // 旧版固定布局：普通流式元素，占位在页面底部，内容区自动收缩不被遮挡
   fixedPlayerWrapper: {

@@ -531,6 +531,26 @@ declare global {
       'player.isEnableSoundSetting': boolean
 
       /**
+       * 液态玻璃总开关（真折射效果，仅 Android 13+ 生效，悬浮播放栏）。默认关闭
+       */
+      'player.liquidGlassEnabled': boolean
+
+      /**
+       * 液态玻璃整体不透明度，值域 0~100（/100 换算），默认 100
+       */
+      'player.liquidGlassOpacity': number
+
+      /**
+       * 液态玻璃阴影强度，值域 0~200（/100 缩放投影浓度/大小/下移），默认 100
+       */
+      'player.liquidGlassShadow': number
+
+      /**
+       * 液态玻璃折射预设：halcyon（标准折射）/ soft（柔和折射）/ flat（纯净模糊）
+       */
+      'player.liquidGlassStyle': 'halcyon' | 'soft' | 'flat'
+
+      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'

@@ -13,6 +13,8 @@ import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import { extractAccountInfo } from '@/utils/accountInfo'
 import { buildQQComm, createQQDevice, getQQQimei, parseQQCookieCredential, refreshQQCredential } from './login'
+import musicSearch from './musicSearch'
+import type { TxSearchFixInfo } from '@/utils/txSongMetaFix'
 
 const TX_API_HOST = 'c.y.qq.com'
 const getCookieValue = (cookie: string, name: string) =>
@@ -421,7 +423,12 @@ export default {
    * Add songs to playlist
    * Using new zzc signed API
    */
-  async addSongToPlaylist(listId: string, songMids: string[], retryNum = 0): Promise<any> {
+  async addSongToPlaylist(
+    listId: string,
+    songMids: string[],
+    retryNum = 0,
+    songMeta?: Record<string, { name: string; singer: string }>
+  ): Promise<any> {
     const maxRetries = 3
     const retryDelay = 200
     const cookie = settingState.setting['common.tx_cookie']
@@ -465,47 +472,77 @@ export default {
       const songInfo: { songId: number; songType: number }[] = []
       const failedMids: string[] = []
       const failedReasons: Record<string, string> = {}
+      // 搜索兜底命中时收集的新身份（旧 mid → 曲库现行 songId/mid），供 UI 层回写本地歌单
+      const fixedSongs: Array<{ oldMid: string; fix: TxSearchFixInfo }> = []
+      // 2026-10-03 用户拍板：解析阶段全并发——全部 mid 一次性同时发出，不再逐首串行 + 150ms 节流。
+      // 依据：2026-10-02/03 实测失败全部为死 mid（成败与 mid 死活强相关、与请求频率无关），无限流约束。
+      // 仅保留死 mid 重试前的 600ms 间隔（排除突发降级）。
+      const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+      let dumpBudget = 3
 
       // 诊断日志（console 直出，电脑端 Metro 终端可见，不依赖软件内日志开关）
       console.log(
-        `[QQ歌单添加诊断] 开始 | listId=${listId} 共 ${songMids.length} 首` +
+        `[TX_BATCH_ADD] 开始 | listId=${listId} 共 ${songMids.length} 首` +
           ` | mids=${JSON.stringify(songMids.slice(0, 20))}` +
           ` | ck=${cookie ? '有' : '无'} | dirid=${dirid} tid=${tid}`
       )
 
-      for (const mid of songMids) {
+      const resolveOne = async (
+        mid: string
+      ): Promise<{ mid: string; ok: boolean; songId?: number; fix?: TxSearchFixInfo; reason?: string }> => {
         try {
           if (/^\d+$/.test(mid.trim())) {
-            const parsedId = parseInt(mid)
-            songInfo.push({ songId: parsedId, songType: 13 })
-          } else {
-            // 非数字 mid（QQ 歌曲 mid，如 002SYy9J47BRU2）：直接取数字 songId 加到歌单。
-            // 根因：旧逻辑先用 getMusicInfo（musicInfo.js:38 在无 file.media_mid 时直接 return null），
-            // 再走 searchSong 兜底；而 searchSong 用签名 comm（ct:24/cv:1800）对同一 mid 取不到 track_info，
-            // 导致这类“详情存在但无 media_mid”的歌曲一律误报“没有有效的歌曲可以添加”。
-            // 加歌单只需要 track_info.id（数字 songId），不需要 file.media_mid（仅播放取链需要），
-            // 故这里改用 getSongIdByMid，只抽 id，不再依赖 media_mid，也不走失败的 searchSong。
-            const songId = await this.getSongIdByMid(mid)
-            if (songId) {
-              songInfo.push({ songId, songType: 13 })
-              console.log(`[QQ歌单添加诊断] mid=${mid} 取 songId 成功 | songId=${songId}`)
-            } else {
-              failedMids.push(mid)
-              failedReasons[mid] = 'getSongIdByMid返回空(详情无track_info或songId无效)'
-              console.log(`[QQ歌单添加诊断] mid=${mid} getSongIdByMid返回空 | 无法解析songId`)
-            }
+            return { mid, ok: true, songId: parseInt(mid) }
           }
+          // 非数字 mid（QQ 歌曲 mid，如 002SYy9J47BRU2）：直接反查数字 songId 加到歌单。
+          // 历史根因：旧逻辑 getMusicInfo 无 media_mid 返回 null 后走必失败的 searchSong，
+          // 导致"详情存在但无 media_mid"的歌一律误报；加歌单只需要 track_info.id（数字 songId）。
+          let songId = await this.getSongIdByMid(mid, dumpBudget > 0)
+          if (!songId) {
+            if (dumpBudget > 0) dumpBudget--
+            // id=0/空：延迟后重试一次，排除突发限流降级
+            await sleep(600)
+            songId = await this.getSongIdByMid(mid, dumpBudget > 0)
+          }
+          if (songId) {
+            console.log(`[TX_BATCH_ADD] mid=${mid} 取 songId 成功 | songId=${songId}`)
+            return { mid, ok: true, songId }
+          }
+          // mid 反查失败：死 mid（QQ 下架重上架换 ID 型）。用本地歌单现成的歌名+歌手搜索兜底。
+          const meta = songMeta?.[mid]
+          let fix: TxSearchFixInfo | null = null
+          if (meta?.name) {
+            fix = await this.searchSongIdByName(meta.name, meta.singer)
+          }
+          if (fix) {
+            console.log(`[TX_BATCH_ADD] mid=${mid} 搜索兜底成功 | songId=${fix.songId} name=${meta?.name}`)
+            return { mid, ok: true, songId: fix.songId, fix }
+          }
+          const reason = meta?.name ? 'mid无效且搜索兜底无精确匹配' : 'getSongIdByMid返回空(重试后仍无效)'
+          console.log(`[TX_BATCH_ADD] mid=${mid} 最终失败 | reason=${reason} name=${meta?.name ?? '无meta'}`)
+          return { mid, ok: false, reason }
         } catch (err: any) {
-          failedMids.push(mid)
-          failedReasons[mid] = `异常: ${err.message}`
-          console.log(`[QQ歌单添加诊断] mid=${mid} 获取歌曲详情异常: ${err.message}`)
+          console.log(`[TX_BATCH_ADD] mid=${mid} 获取歌曲详情异常: ${err.message}`)
+          return { mid, ok: false, reason: `异常: ${err.message}` }
+        }
+      }
+
+      // 全并发：所有 mid 一次性同时发出（500 首 = 500 条请求同时起飞），Promise.all 等全部返回
+      const results = await Promise.all(songMids.map((mid) => resolveOne(mid)))
+      for (const r of results) {
+        if (r.ok && r.songId) {
+          songInfo.push({ songId: r.songId, songType: 13 })
+          if (r.fix) fixedSongs.push({ oldMid: r.mid, fix: r.fix })
+        } else {
+          failedMids.push(r.mid)
+          failedReasons[r.mid] = r.reason ?? 'unknown'
         }
       }
 
       if (songInfo.length === 0) {
         // 触发条件：所有 mid 都没能解析出 songId（songInfo 为空）才弹“没有有效的歌曲可以添加”
         console.error(
-          `[QQ歌单添加诊断] 触发"没有有效的歌曲可以添加" | 入参 ${songMids.length} 首` +
+          `[TX_BATCH_ADD] 触发"没有有效的歌曲可以添加" | 入参 ${songMids.length} 首` +
             ` | 成功解析 ${songInfo.length} 首 | 失败 ${failedMids.length} 首` +
             ` | failedMids=${JSON.stringify(failedMids)}` +
             ` | 失败原因=${JSON.stringify(failedReasons)}` +
@@ -519,6 +556,11 @@ export default {
           `song_id_resolve_failed reason=empty_result failedCount=${failedMids.length} successCount=${songInfo.length} action=skip`
         )
       }
+
+      console.log(
+        `[TX_BATCH_ADD] event=resolve_done | total=${songMids.length} resolved=${songInfo.length} failed=${failedMids.length}` +
+          ` | failedMids=${JSON.stringify(failedMids)}`
+      )
 
       // ⚠️ 写接口 comm 要求与读接口不同（2026-09-11 实测，songlist AddSonglist 为探针）：
       // - 必须 ct=11 / cv=14090008（ct24/cv1800 一律 code 80105 静默拒绝）
@@ -547,12 +589,17 @@ export default {
         },
       }
 
+      console.log(`[TX_BATCH_ADD] event=write_request | dirid=${dirid} tid=${tid} songs=${songInfo.length} attempt=${retryNum + 1}`)
       const body = await this.sendSignedRequest(payload)
 
       const outerCode = body?.code
       const retCode = body?.req_0?.data?.retCode
       const resultDirId = body?.req_0?.data?.result?.dirId
+      console.log(
+        `[TX_BATCH_ADD] event=write_response | outerCode=${outerCode} retCode=${retCode} resultDirId=${resultDirId} submitted=${songInfo.length} | response=${JSON.stringify(body) ?? 'none'}`
+      )
       if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
+        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=cookie_expired outerCode=${outerCode} retCode=${retCode}`)
         txLog.error(
           `playlist_add_failed stage=api_response reason=cookie_expired outerCode=${outerCode} retCode=${retCode} listId=${listId}`
         )
@@ -562,6 +609,7 @@ export default {
 
       if (outerCode !== 0 && outerCode !== undefined) {
         const errorMsg = `添加歌曲失败，服务端拒绝(外层code=${outerCode})`
+        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=outer_code outerCode=${outerCode} retCode=${retCode}`)
         txLog.error(
           `playlist_add_failed stage=api_response reason=unknown code=${outerCode} retCode=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
         )
@@ -571,6 +619,7 @@ export default {
 
       if (retCode !== 0 && retCode !== undefined) {
         const errorMsg = body?.req_0?.data?.retMsg || `添加歌曲失败，错误码: ${retCode}`
+        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=ret_code retCode=${retCode} retMsg=${body?.req_0?.data?.retMsg ?? 'none'}`)
         txLog.error(
           `playlist_add_failed stage=api_response reason=unknown code=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)}`
         )
@@ -586,6 +635,7 @@ export default {
       // ⚠️ retCode=0 不代表写成功：静默拒绝形态是 code=80105 + retCode=0 + dirId=0。
       // 必须确认服务端回传了真实 dirId 才算成功，否则 UI 会「提示成功但歌没进列表」。
       if (!resultDirId) {
+        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=silent_reject_dirId_missing outerCode=${outerCode} retCode=${retCode}`)
         txLog.error(
           `playlist_add_failed stage=verify reason=unknown outerCode=${outerCode} retCode=${retCode} dirId=${resultDirId} listId=${listId} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
         )
@@ -593,11 +643,19 @@ export default {
         throw new Error('添加歌曲失败：服务器未确认写入，请稍后重试或重新登录')
       }
 
+      console.log(
+        `[TX_BATCH_ADD] event=write_ok | dirid=${resultDirId} submitted=${songInfo.length} failed=${failedMids.length}`
+      )
+
       return {
         success: true,
         message: '添加成功',
+        resolvedCount: songInfo.length,
+        failedCount: failedMids.length,
+        fixedSongs,
       }
     } catch (error: any) {
+      console.error(`[TX_BATCH_ADD] event=batch_error | attempt=${retryNum + 1} err=${error?.message ?? 'unknown'}`)
       // Cookie 失效类错误由 sendSignedRequest 统一标记并抛出，无需重试（重试必然继续失败），
       // 直接透传清晰错误，避免误导性的 api_request / retry_exhausted 日志刷屏。
       const isCookieExpired = /Cookie已过期|登录已过期|登录态失效/.test(error?.message || '')
@@ -614,7 +672,7 @@ export default {
       if (retryNum < maxRetries) {
         txLog.warn(`playlist_add_retry attempt=${retryNum + 1} maxAttempts=3 reason=unknown`)
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
-        return this.addSongToPlaylist(listId, songMids, retryNum + 1)
+        return this.addSongToPlaylist(listId, songMids, retryNum + 1, songMeta)
       } else {
         txLog.error(
           `playlist_add_failed attempt=${retryNum + 1} maxAttempts=3 stage=retry_exhausted reason=unknown`
@@ -1221,7 +1279,49 @@ export default {
    * 只抽 track_info.id，不依赖 file.media_mid —— 部分歌曲 track_info 存在但 media_mid 为空，
    * 旧逻辑 getMusicInfo 会因此返回 null 并走失败的 searchSong 兜底，导致误报“没有有效的歌曲可以添加/删除”。
    */
-  async getSongIdByMid(songmid: string): Promise<number | null> {
+  /**
+   * 按歌名+歌手搜索 QQ 曲库，返回歌名精确匹配歌曲的完整信息（含现行 songId/mid）。
+   * 用于批量加歌单时 mid 反查失败（无效旧 mid / 下架歌）的兜底。
+   * 匹配校验：歌名 normalize 精确相等 + 歌手有交集（本地 singer 为空则跳过歌手校验）。
+   */
+  async searchSongIdByName(
+    name: string,
+    singer: string
+  ): Promise<TxSearchFixInfo | null> {
+    try {
+      const keyword = singer ? `${name} ${singer}` : name
+      const result = await musicSearch.search(keyword, 1, 5)
+      // normalize：去空白+小写+剥掉括号注释（本地歌名常带中文翻译/版本注释，如
+      // 「世界ノ全部ガ敵ダトシテモ (就算全世界与我为敌)」，不剥会与曲库「世界ノ全部ガ敵ダトシテモ」匹配失败）。
+      // 两边对称剥除；歌名剥完为空则放弃匹配该名（交由歌手兜底判断会误配，直接不命中）。
+      const normalize = (s: string) =>
+        String(s).replace(/\s+/g, '').toLowerCase().replace(/[（(][^（）()]*[）)]/g, '')
+      const targetName = normalize(name)
+      const localSinger = normalize(singer)
+      const hit = (result?.list ?? []).find((item: any) => {
+        if (!item.songId || !targetName) return false
+        const resultName = normalize(item.name)
+        if (!resultName || resultName !== targetName) return false
+        // 歌手交集：搜索结果的任一歌手名出现在本地歌手串中（本地 singer 为空则跳过）
+        if (!localSinger) return true
+        const resultSingers = String(item.singer ?? '')
+          .split('、')
+          .map((s: string) => normalize(s))
+        return resultSingers.some((s: string) => s && localSinger.includes(s))
+      })
+      if (hit) return hit
+      const candidates = (result?.list ?? [])
+        .slice(0, 3)
+        .map((s: any) => `${s.name}-${s.singer}-${s.songId}`)
+      console.log(`[TX_BATCH_ADD] 搜索兜底无精确匹配 | keyword=${keyword} candidates=${JSON.stringify(candidates)}`)
+      return null
+    } catch (err: any) {
+      console.log(`[TX_BATCH_ADD] 搜索兜底异常 | name=${name} err=${err?.message}`)
+      return null
+    }
+  },
+
+  async getSongIdByMid(songmid: string, dumpDetail = false): Promise<number | null> {
     try {
       const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
         method: 'post',
@@ -1240,23 +1340,29 @@ export default {
       const { body } = await requestObj.promise
       if (!body || body.code !== 0 || body.req?.code !== 0) {
         console.log(
-          `[QQ歌单添加诊断] getSongIdByMid 接口异常 | mid=${songmid} | code=${body?.code} reqCode=${body?.req?.code}`
+          `[TX_BATCH_ADD] getSongIdByMid 接口异常 | mid=${songmid} | code=${body?.code} reqCode=${body?.req?.code}`
         )
         return null
       }
       const trackInfo = body.req?.data?.track_info
       if (!trackInfo) {
-        console.log(`[QQ歌单添加诊断] getSongIdByMid 无 track_info | mid=${songmid}`)
+        console.log(`[TX_BATCH_ADD] getSongIdByMid 无 track_info | mid=${songmid}`)
         return null
       }
       const songId = trackInfo.id
       if (!songId || songId === 0) {
-        console.log(`[QQ歌单添加诊断] getSongIdByMid songId 无效 | mid=${songmid} | songId=${songId}`)
+        // 前 3 个失败样本 dump 完整 track_info，用于定性 id=0 的真因（限流降级 vs 无版权/下架 vs mid 无效）
+        if (dumpDetail) {
+          console.log(
+            `[TX_BATCH_ADD] id=0 详情快照 | mid=${songmid} | trackInfo=${JSON.stringify(trackInfo)}`
+          )
+        }
+        console.log(`[TX_BATCH_ADD] getSongIdByMid songId 无效 | mid=${songmid} | songId=${songId}`)
         return null
       }
       return songId
     } catch (error: any) {
-      console.log(`[QQ歌单添加诊断] getSongIdByMid 异常 | mid=${songmid} | ${error.message}`)
+      console.log(`[TX_BATCH_ADD] getSongIdByMid 异常 | mid=${songmid} | ${error.message}`)
       return null
     }
   },
