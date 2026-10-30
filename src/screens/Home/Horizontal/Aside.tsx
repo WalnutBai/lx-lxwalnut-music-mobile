@@ -284,14 +284,18 @@ export default memo(({ onNavigate }: { onNavigate?: () => void }) => {
 
   const filteredNavMenus = useMemo(() => {
     const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
+    // v3 的两个新入口（2026-10-30 用户要求，与竖屏抽屉 `Vertical/DrawerNav.tsx` 同口径）：
+    // 首页（nav_love → 样式四 HomePage）与 榜单（nav_top → 样式四 LeaderboardPage）。
+    // 横屏侧栏只显示图标、不显示文字，所以这里不涉及改名。
     const allowedIds: Partial<Record<InitState['navActiveId'], true>> = {
       nav_search: true,
-      nav_love: uiLayout !== 'v3',
+      nav_love: true,
       nav_my_playlist: true,
       nav_xiaoai: true,
-      nav_local_music: !isV2OrV3,
+      // 2026-10-31：v3 也放「本地音乐」入口（与竖屏抽屉 `Vertical/DrawerNav.tsx` 同口径）
+      nav_local_music: uiLayout !== 'v2',
       nav_songlist: !isV2OrV3,
-      nav_top: !isV2OrV3,
+      nav_top: uiLayout !== 'v2',
       nav_onedrive: true,
       nav_setting: true,
     }

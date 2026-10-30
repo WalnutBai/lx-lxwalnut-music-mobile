@@ -45,11 +45,24 @@ const Header = () => {
   const isSearchPage = id === 'nav_search'
   // 有整屏覆盖的子页面（歌单详情等）打开时隐藏顶栏，让覆盖层完全独立
   const hideForFullscreenDetail = useHideHomeHeader()
+  // 样式三里「整页换成样式四页面」的两页（音乐库 → MyPage、搜索 → SearchPage）都自带标题行，
+  // 横屏这条顶栏若还在就是双标题 + 双图标（理由同 `Vertical/Header.tsx`）。
+  // 横屏没有抽屉（常驻 Aside），所以那边不需要补汉堡。
+  const uiLayout = useSettingValue('list.uiLayout')
+  const isV3OwnHeaderPage =
+    uiLayout === 'v3' &&
+    (id === 'nav_my_playlist' ||
+      id === 'nav_tx_playlist' ||
+      id === 'nav_kg_playlist' ||
+      id === 'nav_search' ||
+      // 首页（HomePage）与榜单（LeaderboardPage）也自带标题栏
+      id === 'nav_love' ||
+      id === 'nav_top')
   const handleTitlePress = () => {
     if (isSettingDetail) requestSettingDetailBack()
   }
 
-  if (hideForFullscreenDetail) return null
+  if (hideForFullscreenDetail || isV3OwnHeaderPage) return null
 
   return (
     <View

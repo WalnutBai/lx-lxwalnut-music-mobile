@@ -257,7 +257,12 @@ const MenuItem = memo(({
     (id === 'nav_onedrive' && activeId === 'nav_webdav')
 
   const getMenuLabel = () => {
-    if (id === 'nav_my_playlist') return uiLayout === 'v3' ? '音乐库' : '在线歌单'
+    // v3 的「音乐库」整页已是样式四的「我的」页（`Vertical/MyPage.tsx`）。
+    // 入口名要跟着改，否则抽屉写「音乐库」而页面标题写「我的」。
+    if (id === 'nav_my_playlist') return uiLayout === 'v3' ? '我的' : '在线歌单'
+    // v3 的两个入口按用户口径命名：nav_love = 首页（样式四 HomePage）、nav_top = 榜单（样式四 LeaderboardPage）
+    if (id === 'nav_love' && uiLayout === 'v3') return '首页'
+    if (id === 'nav_top' && uiLayout === 'v3') return '榜单'
     if (id === 'nav_onedrive') return '云盘'
     return t(id)
   }
@@ -461,24 +466,42 @@ export default memo(() => {
     // 值域写 boolean 而不是字面量 true：下面有几项是「按布局档位算出来的条件」（`uiLayout !== 'v3'`），
     // 用 `Partial<Record<..., true>>` 会让这四项直接 TS2322（boolean 不能赋给 true）。
     // 消费处 `.filter((id) => allowedIds[id])` 语义不变。
+    /*
+      2026-10-30 用户要求：样式三侧边栏补两个入口 ——「首页」与「榜单」，
+      两者都要打开**样式四**的页面（不是样式三原来的页面，也不是歌单页）：
+      - `nav_love` → 样式四 `HomePage`（`Vertical/Main.tsx` 的 pages 表），入口名显示「首页」；
+      - `nav_top`  → 样式四 `LeaderboardPage`，入口名显示「榜单」。
+    */
     const allowedIds: Partial<Record<InitState['navActiveId'], boolean>> = {
       nav_search: true,
-      nav_love: uiLayout !== 'v3',
+      nav_love: true,
       nav_my_playlist: true,
       nav_xiaoai: true,
-      nav_local_music: !isV2OrV3,
+      // 2026-10-31：v3 也放「本地音乐」入口（`nav_local_music` → `Views/LocalMusic`）；
+      // v2 仍把它收在音乐库里，不单独出入口
+      nav_local_music: uiLayout !== 'v2',
       nav_songlist: !isV2OrV3,
-      nav_top: !isV2OrV3,
+      nav_top: uiLayout !== 'v2',
       nav_onedrive: true,
       nav_setting: true,
     }
-    return (navOrder || [])
+    const menus = (navOrder || [])
       .filter((id) => allowedIds[id])
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
       .filter(
         (menu): menu is (typeof NAV_MENUS)[number] =>
           menu !== undefined && (menu.id === 'nav_setting' || (navStatus[menu.id] ?? true))
       )
+    /*
+      v3：用户要求「首页」排在「搜索」上面。顺序来自用户可排序的 `common.navOrder`
+      （默认表里 `nav_search` 在第一、`nav_love` 在其后），所以这里对 v3 把 nav_love
+      提到最前 —— 只改抽屉里的显示顺序，不动用户持久化的 navOrder。
+    */
+    if (uiLayout === 'v3') {
+      const loveIndex = menus.findIndex((menu) => menu.id === 'nav_love')
+      if (loveIndex > 0) menus.unshift(menus.splice(loveIndex, 1)[0])
+    }
+    return menus
   }, [navStatus, navOrder, uiLayout])
 
   return (

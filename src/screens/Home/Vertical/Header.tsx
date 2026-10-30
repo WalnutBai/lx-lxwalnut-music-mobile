@@ -46,15 +46,30 @@ const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
   'nav_kg_playlist',
 ]
 
+/**
+ * 顶栏标题取 i18n，唯一例外：v3 的 `nav_love` 是默认主页面，
+ * 抽屉入口叫「首页」（用户 2026-10-30 要求），标题跟着一致，否则入口写「首页」、页面顶栏写「我的列表」。
+ */
+const useNavTitle = (id: CommonState['navActiveId']) => {
+  const t = useI18n()
+  const uiLayout = useSettingValue('list.uiLayout')
+  if (uiLayout === 'v3') {
+    // 与抽屉入口同名：首页（样式四 HomePage）/ 榜单（样式四 LeaderboardPage）
+    if (id === 'nav_love') return '首页'
+    if (id === 'nav_top') return '榜单'
+  }
+  return t(id)
+}
+
 const LeftHeader = () => {
   const theme = useTheme()
   const id = useNavActiveId()
   const titleOverride = useSettingDetailTitle()
   const playlistTitle = usePlaylistTitle()
-  const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
+  const navTitle = useNavTitle(id)
   const title =
-    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || t(id)
+    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
@@ -102,10 +117,10 @@ const RightHeader = () => {
   const id = useNavActiveId()
   const titleOverride = useSettingDetailTitle()
   const playlistTitle = usePlaylistTitle()
-  const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
+  const navTitle = useNavTitle(id)
   const title =
-    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || t(id)
+    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
@@ -150,11 +165,33 @@ const RightHeader = () => {
   )
 }
 
+/**
+ * 样式三里「整页换成样式四页面」的两个 nav 页：音乐库 → `MyPage`、搜索 → `SearchPage`
+ * （见 `Views/OnlinePlaylist/index.tsx` 与 `Vertical/Main.tsx` 的 pages 表）。
+ *
+ * 这两页都自带状态栏留白 + 大字标题行，共用顶栏必须整条让位：否则会出现
+ * 双标题、两组右上角图标，顶部还多出一整条标题栏高度。
+ * `<StatusBar />` 是命令式的 RN StatusBar（不占布局），页面那边自己也会设一次，重复无害。
+ * 抽屉入口由页面标题行左侧的 `DrawerMenuButton` 承担（`Vertical/DrawerMenuButton.tsx`）。
+ */
+const isV3OwnHeaderPage = (uiLayout: string, navActiveId: string) =>
+  uiLayout === 'v3' &&
+  (navActiveId === 'nav_my_playlist' ||
+    navActiveId === 'nav_tx_playlist' ||
+    navActiveId === 'nav_kg_playlist' ||
+    navActiveId === 'nav_search' ||
+    // 首页（样式四 HomePage）与榜单（样式四 LeaderboardPage）也自带标题栏
+    navActiveId === 'nav_love' ||
+    navActiveId === 'nav_top')
+
 export default () => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   // 有整屏覆盖的子页面（歌单详情等）打开时隐藏顶栏：竖屏下详情页是铺满全屏的（不只是横屏收顶栏），
   // 覆盖层只铺满导航页区域，顶栏留在上面会让页面显得不独立。
   const hideForFullscreenDetail = useHideHomeHeader()
+  const uiLayout = useSettingValue('list.uiLayout')
+  const navActiveId = useNavActiveId()
+  if (isV3OwnHeaderPage(uiLayout, navActiveId)) return null
   return (
     <>
       <StatusBar />

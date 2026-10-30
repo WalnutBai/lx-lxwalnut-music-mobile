@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import Search from '../Views/Search'
+import V4SearchPage from '../Vertical/SearchPage'
+import V4HomePage from '../Vertical/HomePage'
+import V4LeaderboardPage from '../Vertical/LeaderboardPage'
+import { useSettingValue } from '@/store/setting/hook'
 import SongList from '../Views/SongList'
 import Mylist from '../Views/Mylist'
 import Leaderboard from '../Views/Leaderboard'
@@ -29,6 +33,9 @@ const Main = () => {
     }
   }, [])
 
+  // 样式三的搜索页 = 样式四的搜索页（2026-10-30 用户要求，同竖屏 `Vertical/Main.tsx`）
+  const uiLayout = useSettingValue('list.uiLayout')
+
   const component = useMemo(() => {
     switch (id) {
       case 'nav_my_playlist':
@@ -38,12 +45,14 @@ const Main = () => {
       case 'nav_songlist':
         return <SongList />
       case 'nav_top':
-        return <Leaderboard />
+        // v3 的「榜单」入口打开样式四的榜单页（2026-10-30 用户要求）
+        return uiLayout === 'v3' ? <V4LeaderboardPage /> : <Leaderboard />
       case 'nav_onedrive':
       case 'nav_webdav':
         return <OnlineDrive />
       case 'nav_love':
-        return <Mylist />
+        // v3 的「首页」入口打开样式四的首页（2026-10-30 用户要求）
+        return uiLayout === 'v3' ? <V4HomePage /> : <Mylist />
       case 'nav_xiaoai':
         return <XiaoaiSpeaker />
       case 'nav_local_music':
@@ -51,10 +60,11 @@ const Main = () => {
       case 'nav_setting':
         return <Setting />
       case 'nav_search':
+        return uiLayout === 'v3' ? <V4SearchPage /> : <Search />
       default:
         return <Search />
     }
-  }, [id])
+  }, [id, uiLayout])
 
   return component
 }

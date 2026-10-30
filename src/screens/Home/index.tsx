@@ -8,7 +8,6 @@ import { COMPONENT_IDS } from '@/config/constant'
 import Horizontal from './Horizontal'
 import Vertical from './Vertical'
 import { isDockLayout } from './Vertical/uiLayout'
-import { HOME_BG_GLASS_SOURCE_ID } from './Vertical/Content'
 import { navigations } from '@/navigation'
 import ArtistSelectorManager from '@/components/ArtistSelectorManager'
 import settingState from '@/store/setting/state'
@@ -177,9 +176,6 @@ export default ({ componentId }: Props) => {
       <PageContent
         allowDynamicBackground={dynamicBgApplied}
         enableGradientBg={enableHomeGradient}
-        // 整页背景玻璃的折射源（液态玻璃）：只在样式四 Dock 外壳下挂，
-        // 其他档位的背景层渲染与改动前完全一致（`PageContent` 里是条件包一层）
-        glassSourceNativeId={isDockShell ? HOME_BG_GLASS_SOURCE_ID : undefined}
       >
         <View style={styles.root}>
           {/* ⚠️ 悬浮播放栏的挂载点（2026-10-03）：竖屏下必须挂进 DrawerLayoutFixed 的悬浮插槽，

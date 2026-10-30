@@ -52,6 +52,7 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import StatusBar from '@/components/common/StatusBar'
 import SectionHeader from '@/components/section/SectionHeader'
+import DrawerMenuButton from './DrawerMenuButton'
 import { FONT, PAGE } from '@/theme/sectionMetrics'
 import MusicList, { type MusicListType } from '@/screens/Home/Views/Leaderboard/MusicList'
 import SonglistDetail from '@/screens/SonglistDetail'
@@ -1184,6 +1185,8 @@ export default memo(({ requestedTab, onRequestedTabHandled }: LeaderboardPagePro
       <View style={styles.container}>
         {/* 固定顶栏（不随列表滚动）：大标题 24 + 副题 13，下游 `:1552-1585` */}
         <View style={[styles.titleRow, { paddingTop: statusBarHeight + 10 }]}>
+          {/* 侧边栏入口：只在有抽屉的壳（样式三）里出现 */}
+          <DrawerMenuButton />
           <View style={styles.titleGroup}>
             <Text size={24} color={theme['c-font']}>
               {t('bottom_nav_top')}

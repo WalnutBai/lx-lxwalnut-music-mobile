@@ -36,6 +36,7 @@ import { useHomeTopBarActions, useSetting, type HomeTopBarActionId } from '@/sto
 import StatusBar from '@/components/common/StatusBar'
 import HorizontalRow from '@/components/section/HorizontalRow'
 import SectionHeader from '@/components/section/SectionHeader'
+import DrawerMenuButton from './DrawerMenuButton'
 import { CARD, FONT, PAGE, RADIUS, WALLPAPER } from '@/theme/sectionMetrics'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useStatusbarHeight } from '@/store/common/hook'
@@ -1077,6 +1078,8 @@ const HomePage = ({
         */}
         {onOpenAnalytics || onOpenDownloads || onOpenSettings ? (
           <View style={S.topBar}>
+            {/* 侧边栏入口：只在有抽屉的壳（样式三）里出现，样式四双 Dock 壳/横屏它自己返回 null */}
+            <DrawerMenuButton />
             <Text style={S.topBarTitle} size={20} color={theme['c-primary-font']} numberOfLines={1}>
               {t('bottom_nav_home')}
             </Text>

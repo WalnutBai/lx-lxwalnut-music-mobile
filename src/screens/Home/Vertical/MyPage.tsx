@@ -52,6 +52,7 @@ import {
   type OnlinePlaylistInfo,
 } from './platformUserData'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
+import DrawerMenuButton from './DrawerMenuButton'
 import { MINE } from '@/theme/sectionMetrics'
 
 /** 各平台 CK 状态文案（与在线列表切换卡片同一套措辞） */
@@ -571,9 +572,14 @@ export default memo(
               {/* 大标题「我的」+ 右侧下载/设置按钮：与搜索/榜单页同一规格（状态栏下 10 起标题），
           三页 Tab 大标题在同一高度（2026-10-03 统一） */}
               <View style={styles.titleRow}>
-                <Text size={22} color={theme['c-font']} style={styles.pageTitle}>
-                  {t('bottom_nav_mine')}
-                </Text>
+                {/* 汉堡只在有抽屉的壳里出现（见上方 showDrawerBtn 注释）；
+                    负 marginLeft 抵消按钮的 padding，标题视觉位置与原来逐像素一致 */}
+                <View style={styles.titleLeft}>
+                  <DrawerMenuButton />
+                  <Text size={22} color={theme['c-font']} style={styles.pageTitle}>
+                    {t('bottom_nav_mine')}
+                  </Text>
+                </View>
                 <View style={styles.topBar}>
                   {/*
             顶栏动作：顺序与显隐由设置「显示与排序」决定（下游 `OnlineMineScreen.kt:1880-1888`
@@ -859,6 +865,12 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 10,
+  },
+  // 左侧「汉堡 + 标题」：汉堡是 `DrawerMenuButton`（v3 有抽屉时才画），
+  // 不进 topBar 那套由设置驱动的图标组
+  titleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   // 下游小顶栏标题字重 Medium（`components/WalnutTopAppBar.kt:256` FontWeight.Medium），
   // 字号沿用三页统一的 22（= Miuix title3），只改字重

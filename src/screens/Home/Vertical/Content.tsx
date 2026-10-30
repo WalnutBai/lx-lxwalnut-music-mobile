@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { InteractionManager, StyleSheet, Dimensions, View } from 'react-native'
+import { InteractionManager, Dimensions, View } from 'react-native'
 // import { getWindowSise, onDimensionChange } from '@/utils/tools'
 import DrawerNav from './DrawerNav'
 import Header from './Header'
@@ -29,26 +29,21 @@ import { requestOpenMyList } from '@/core/openMyListRequest'
 import commonState from '@/store/common/state'
 
 const MAX_WIDTH = scaleSizeW(300)
-/**
- * 首页**整页背景玻璃**的折射源标记（液态玻璃，2026-10-30 队长派单）。
- *
- * 对位下游 LE 的「一层无 children 的整页玻璃压在内容之下」（`call-sites.md:106/123`，
- * LE `:393199-393221`，`homeBackground = {borderRadius:28}`）。
- *
- * 结构约束（两条都必须成立，否则原生静默不画）：
- * 1. 玻璃（本文件 `styles.homeGlass` 那一层）**不能进折射源子树**（`LiquidGlassView.java:334-335`
- *    的 `isAncestorOfSelf` 会直接 return）。所以源标在 `PageContent` 的背景层上
- *    （`components/PageContent.tsx` 的 `glassSourceNativeId`），它是 `children` 的**兄弟分支**；
- * 2. 全树同名 nativeID 只能有一个（`ReactFindViewUtil.findView` 取第一个），
- *    所以 id 由首页显式传入，其他页面不传、也不会出现这层包装（`PageContent` 里是条件渲染）。
- *
- * ⚠️ 与 Dock 胶囊用的 `LIQUID_GLASS_SOURCE_ID`（页面内容）**是两个源**，别合并：
- * 胶囊折射的是身后的内容，整页玻璃折射的是背景图/渐变，混用会录到彼此。
- */
-export const HOME_BG_GLASS_SOURCE_ID = 'lx-liquid-glass-home-bg-source'
-/** LE `homeBackground.borderRadius = 28`；顶部圆角 10 来自同一处的 `background` 样式 */
-const HOME_BG_GLASS_RADIUS = 28
-const HOME_BG_GLASS_TOP_RADIUS = 10
+/*
+  「整页背景玻璃」这一层已于 2026-10-30 删除（用户：删除）。
+
+  删除原因：它复用了 `LiquidGlass` 的胶囊口径 tint（`LiquidGlass.tsx` 里写死
+  暗色 `#111114@0.58` / 亮色 `#ffffff@0.46`，且没有任何 prop 能关掉），
+  拿这份参数去画一整屏装饰层，结果就是整页被一层近黑/白雾盖住，
+  表现为用户截图里那块「蒙版层大黑方框」（radius 28、四角露出真背景）。
+  另外原生兜底 `LiquidGlassView.drawTintFallback` 在采样失败时同样会铺这层黑，
+  且 200ms 无限重试 —— 对「纯装饰、不承担底色」的层是纯负担。
+
+  要恢复：把本文件的 `HOME_BG_GLASS_SOURCE_ID` / `homeGlassActive` /
+  `<LiquidGlass …/>` 渲染块 / `styles.homeGlass` 按 git 历史取回，
+  并给 `LiquidGlass` 补一个能关 tint + 关兜底底色的 `decorative` 通道。
+  Dock 胶囊那两枚玻璃不受影响，仍在（折射源 `LIQUID_GLASS_SOURCE_ID` 即下方的 `v4Source`）。
+*/
 // ⚠️ 模块加载即求值：此时 pixelRatio 的 scale 依赖的窗口尺寸可能还没就绪，
 // 若为 0/NaN 则抽屉「最大宽度」限制实际会被绕过（回退到屏幕宽）。改这里务必先确认窗口尺寸已就绪。
 
@@ -138,10 +133,7 @@ const Content = ({
       : `rgba(${playerBgRgb}, ${dockBgOpacity / 100})`,
     borderRadius: dockRadius,
   }
-  // 整页背景玻璃：与 Dock 胶囊共用同一个开关（`player.liquidGlassEnabled`）。
-  // 设备不支持（API 33 以下 / iOS）时整层不渲染——背景仍由 `PageContent` 照常画，不会露空白。
-  const homeGlassActive =
-    useSettingValue('player.liquidGlassEnabled') === true && isLiquidGlassSupported()
+  // 整页背景玻璃已删除（见文件顶部注释），这里只剩 Dock 胶囊那两枚。
   // 固定样式播放栏开关只服务非 v4 布局（v4 的双 Dock 由 DockMiniPlayer 渲染），此处不再读取。
   const [bottomNavHeight, setBottomNavHeight] = useState(0)
   navInsetRef.current = bottomNavHeight
@@ -238,18 +230,6 @@ const Content = ({
         {/* 2026-10-30 重写：`dockVariant` 的档位 context 已随文件一起删除——
             底栏档位现在完全由设置 `player.isFixedBottomPlayer` 决定，没有第二处判断。 */}
         <View style={styles.v4Container}>
-          {/* 整页背景玻璃（无 children 的纯装饰层）：垫在**页面内容之下**，
-                    内容不透明处看不见它，只在内容留白 / 滚动区域透出来——这正是 LE 的层序
-                    （玻璃在内容之下，`call-sites.md:106`）。
-                    它必须与 `v4Source` 互为兄弟：一旦进了源子树，原生 `isAncestorOfSelf` 会直接不画。 */}
-          {homeGlassActive ? (
-            <LiquidGlass
-              enabled
-              radius={HOME_BG_GLASS_RADIUS}
-              sourceNativeId={HOME_BG_GLASS_SOURCE_ID}
-              style={styles.homeGlass}
-            />
-          ) : null}
           {/* 折射源（液态玻璃）：只包**页面内容**。
                     native 侧按 nativeID 全树查找，把源整棵子树录进 RenderNode 逐帧采样
                     （`android/.../liquidglass/LiquidGlassView.java:335-352`）；玻璃层若处在这棵子树里
@@ -480,20 +460,6 @@ const styles = {
    */
   v4Source: {
     flex: 1,
-  },
-  /**
-   * 整页背景玻璃的形状：LE `background = absoluteFillObject + {bottom:0, 顶部圆角 10}`
-   * ＋ `homeBackground = {borderRadius:28}`（call-sites：`:393333-393341`）。
-   * **不带 children**，尺寸只由 absoluteFill 决定；`overflow: visible` 让原生那圈 28dp 外投影
-   * 画得出边界（与 Dock 胶囊的 `pillWrap` 同一个理由）。
-   */
-  homeGlass: {
-    ...StyleSheet.absoluteFillObject,
-    bottom: 0,
-    borderTopLeftRadius: HOME_BG_GLASS_TOP_RADIUS,
-    borderTopRightRadius: HOME_BG_GLASS_TOP_RADIUS,
-    borderRadius: HOME_BG_GLASS_RADIUS,
-    overflow: 'visible' as const,
   },
 }
 

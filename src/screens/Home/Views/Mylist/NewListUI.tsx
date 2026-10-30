@@ -42,7 +42,13 @@ type CardInfo = {
 }
 type NavTarget = NonNullable<CardInfo['navId']>
 
-export default memo(() => {
+/**
+ * @param onExit 可选退出回调：在「卡片总览」这一层再按返回时触发。
+ * 只给样式三的「我的」页内嵌用法传（`Views/OnlinePlaylist/index.tsx` 的 V3MinePage）——
+ * 那里本组件是页内二级视图，返回必须能回到「我的」页，否则用户会卡在一个没有入口的孤岛。
+ * 不传时行为与改动前完全一致（返回交给全局）。
+ */
+export default memo(({ onExit }: { onExit?: () => void }) => {
   const theme = useTheme()
   const allList = useMyList()
   const bottomSafePadding = useBottomPlayerSafePadding()
@@ -70,10 +76,11 @@ export default memo(() => {
         setNavTarget(null)
       })
     } else {
-      setMylistBackHandler(view === 'home' ? null : () => setView('home'))
+      // view 非 home：先退回卡片总览；已在卡片总览：有 onExit 就交给它（页内二级视图场景）
+      setMylistBackHandler(view === 'home' ? (onExit ?? null) : () => setView('home'))
     }
     return () => setMylistBackHandler(null)
-  }, [view, navTarget])
+  }, [view, navTarget, onExit])
 
   useEffect(() => {
     const handleJumpPosition = () => {

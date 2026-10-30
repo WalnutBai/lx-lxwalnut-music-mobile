@@ -366,12 +366,14 @@ export default memo(() => {
     const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
     const allowedIds: Partial<Record<NAV_ID_Type, boolean>> = {
       nav_search: true,
-      nav_love: uiLayout !== 'v3',
+      // v3 的两个入口（2026-10-30 用户要求）：首页（nav_love → 样式四 HomePage）、
+      // 榜单（nav_top → 样式四 LeaderboardPage）
+      nav_love: true,
       nav_my_playlist: true,
       nav_xiaoai: true,
-      nav_local_music: !isV2OrV3,
+      nav_local_music: uiLayout !== 'v2',
       nav_songlist: !isV2OrV3,
-      nav_top: !isV2OrV3,
+      nav_top: uiLayout !== 'v2',
       nav_onedrive: true,
       nav_setting: true,
     }
@@ -382,11 +384,19 @@ export default memo(() => {
         name:
           id === 'nav_my_playlist'
             ? uiLayout === 'v3'
-              ? t('nav_music_library')
+              ? // 2026-10-30：v3 这一项已整页换成样式四的「我的」页，名字跟着改，
+                // 否则设置里还叫「音乐库」而页面上写「我的」
+                t('bottom_nav_mine')
               : t('nav_online_playlist')
-            : id === 'nav_onedrive'
-              ? t('nav_drive')
-              : t(id as any),
+            : id === 'nav_love' && uiLayout === 'v3'
+              ? // v3 的 nav_love 打开样式四首页，抽屉/顶栏/设置三处都叫「首页」
+                '首页'
+              : id === 'nav_top' && uiLayout === 'v3'
+                ? // v3 的 nav_top 打开样式四榜单页；t('nav_top') 是「排行榜」，与底栏「榜单」对齐
+                  '榜单'
+                : id === 'nav_onedrive'
+                  ? t('nav_drive')
+                  : t(id as any),
       }))
   }, [navOrder, t, uiLayout])
 

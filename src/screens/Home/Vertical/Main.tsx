@@ -10,6 +10,9 @@ import {
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
 import { Keyboard, View } from 'react-native'
 import Search from '../Views/Search'
+import V4SearchPage from './SearchPage'
+import V4HomePage from './HomePage'
+import V4LeaderboardPage from './LeaderboardPage'
 import SongList from '../Views/SongList'
 import Mylist from '../Views/Mylist'
 import Leaderboard from '../Views/Leaderboard'
@@ -21,6 +24,7 @@ import PagerView, {
   type PagerViewOnPageSelectedEvent,
 } from 'react-native-pager-view'
 import { getLastDriveNavId, getLastOnlinePlaylistNavId, setNavActiveId } from '@/core/common'
+import { navigations } from '@/navigation'
 import settingState from '@/store/setting/state'
 import OnlinePlaylist from '../Views/OnlinePlaylist'
 import { NAV_MENUS, type NAV_ID_Type } from '@/config/constant.ts'
@@ -332,6 +336,30 @@ const SettingPage = () => {
   }, [])
   return visible ? component : null
 }
+
+/**
+ * 样式三「首页」入口 = 样式四 `HomePage`（2026-10-30 用户要求）。
+ *
+ * 必须接线顶栏动作：`HomePage` 的顶栏是 `onOpenAnalytics || onOpenDownloads || onOpenSettings`
+ * 才渲染的，而侧边栏汉堡按钮就长在那条顶栏里（`DrawerMenuButton`）—— 不接线的话页面连标题都不出，
+ * 用户也没有抽屉入口。
+ * 下钻（专辑 / 歌手 / MV）与「更多榜单」暂不接：`HomePage` 对未接线的回调是「不响应」，不会崩。
+ */
+const V3HomePage = () => {
+  const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+  return (
+    <V4HomePage
+      onOpenAnalytics={() => {
+        if (componentId) navigations.pushPlayStatsScreen(componentId)
+      }}
+      onOpenDownloads={() => {
+        if (componentId) navigations.pushDownloadManagerScreen(componentId)
+      }}
+      onOpenSettings={() => setNavActiveId('nav_setting')}
+    />
+  )
+}
+
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
   // 整屏覆盖的子页面（歌单详情等）打开时，横向翻页也必须禁用（竖屏详情页是铺满全屏的）：
@@ -353,9 +381,11 @@ const Main = () => {
       .filter((id) => {
         if (id === 'nav_tx_playlist' || id === 'nav_kg_playlist' || id === 'nav_webdav')
           return false
-        if (isV2OrV3 && (id === 'nav_top' || id === 'nav_local_music' || id === 'nav_songlist'))
-          return false
-        if (uiLayout === 'v3' && id === 'nav_love') return false
+        // v2 把「本地音乐」收进音乐库；v3 从 2026-10-31 起把它放成独立入口（`nav_local_music`）
+        if (uiLayout === 'v2' && id === 'nav_local_music') return false
+        // v2 的排行榜也收在别处；v3 的榜单走 `nav_top`，渲染的是样式四榜单页（见下方 pages 表）
+        if (uiLayout === 'v2' && id === 'nav_top') return false
+        if (isV2OrV3 && id === 'nav_songlist') return false
         return true
       })
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
@@ -374,7 +404,8 @@ const Main = () => {
     if (onlineIndex != null) {
       viewMap.nav_tx_playlist = onlineIndex
       viewMap.nav_kg_playlist = onlineIndex
-      if (uiLayout === 'v3') viewMap.nav_love = onlineIndex
+      // ⚠️ v3 不再把 nav_love 重定向到音乐库页：它现在是「首页」入口，渲染样式四 `HomePage`，
+      // 有自己的 pager 页。歌单详情改用 `OnlinePlaylist` 内部的局部状态（不再借 nav_love 当标记）。
     }
     const driveIndex = viewMap.nav_onedrive
     if (driveIndex != null) viewMap.nav_webdav = driveIndex
@@ -510,10 +541,14 @@ const Main = () => {
 
   const pages = useMemo(() => {
     const pageComponents: Partial<Record<NAV_ID_Type, ReactNode>> = {
-      nav_search: <SearchPage />,
+      // 样式三的搜索页 = 样式四的搜索页（2026-10-30 用户要求，旧的 `Views/Search` 不再进 v3）。
+      // 那页自带状态栏留白 + 「搜索」标题行，共用顶栏会让位（`Vertical/Header.tsx`）。
+      nav_search: uiLayout === 'v3' ? <V4SearchPage /> : <SearchPage />,
       nav_songlist: <SongListPage />,
-      nav_top: <Leaderboard />,
-      nav_love: <Mylist />,
+      // 样式三的两个入口（2026-10-30 用户要求）：首页 = 样式四 `HomePage`、榜单 = 样式四 `LeaderboardPage`。
+      // 不是样式三原来那张「我的列表卡片页」，也不是在线歌单页 —— 那两页在 v3 已经不用了。
+      nav_top: uiLayout === 'v3' ? <V4LeaderboardPage /> : <Leaderboard />,
+      nav_love: uiLayout === 'v3' ? <V3HomePage /> : <Mylist />,
       nav_my_playlist: <OnlinePlaylist />,
       nav_onedrive: <OnlineDrive />,
       nav_xiaoai: <XiaoaiSpeakerPage />,
@@ -526,7 +561,8 @@ const Main = () => {
         {pageComponents[nav.id] ?? null}
       </View>
     ))
-  }, [visibleNavs])
+    // uiLayout 参与 nav_search 用哪套页面（v3 → 样式四搜索页），必须进依赖
+  }, [visibleNavs, uiLayout])
 
   return (
     <View style={styles.container}>

@@ -51,6 +51,7 @@ import StatusBar from '@/components/common/StatusBar'
 import SonglistDetail from '@/screens/SonglistDetail'
 import type { ListInfoItem } from '@/store/search/songlist/state'
 import SearchList, { type ListType } from '@/screens/Home/Views/Search/List'
+import DrawerMenuButton from './DrawerMenuButton'
 import HorizontalRow from '@/components/section/HorizontalRow'
 import { SEARCH } from '@/theme/sectionMetrics'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
@@ -480,9 +481,14 @@ const SearchPage = memo(() => {
         <View style={[styles.header, { paddingTop: statusBarHeight }]}>
           {/* 标题行：只有标题 + 麦克风（下游没有副题、没有返回键 `:1486-1503`） */}
           <View style={styles.titleRow}>
-            <Text size={22} color={theme['c-font']}>
-              {t('bottom_nav_search')}
-            </Text>
+            {/* 左「汉堡 + 标题」：汉堡是 `DrawerMenuButton`，只在有抽屉的壳（样式三）里出现，
+                样式四双 Dock 壳与横屏它自己返回 null，本行排版不变 */}
+            <View style={styles.titleLeft}>
+              <DrawerMenuButton />
+              <Text size={22} color={theme['c-font']}>
+                {t('bottom_nav_search')}
+              </Text>
+            </View>
             <TouchableOpacity
               style={styles.recognitionBtn}
               activeOpacity={0.7}
@@ -705,6 +711,11 @@ const styles = createStyle({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 10,
+  },
+  // 左「汉堡 + 标题」：汉堡在样式四/横屏不渲染，此时本行与改动前逐像素一致
+  titleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   recognitionBtn: {
     padding: 6,
