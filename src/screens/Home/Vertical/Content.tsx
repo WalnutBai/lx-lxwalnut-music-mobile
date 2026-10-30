@@ -89,7 +89,11 @@ const Content = ({
       measureDockRow(Math.round(e.nativeEvent.layout.height)),
     [measureDockRow]
   )
-  const dockRowStyle = dockRowHeight > 0 ? { minHeight: dockRowHeight } : null
+  // 两排等高只在**固定档**成立：固定档两排都在流内，取实测较大值当共同 minHeight。
+  // 悬浮档顶排是 `position: absolute`（`PlayerBar:344-345`），不占流内高度，
+  // 若还给它 minHeight 就是「凭空顶掉一块」——页面比例异常那条 bug 的根因。
+  const dockRowStyle =
+    isFixedBottomPlayer && dockRowHeight > 0 ? { minHeight: dockRowHeight } : null
   /**
    * 底排胶囊的**三个值全部与 `PlayerBar` 同源**（只读它的取法，不改 `PlayerBar` 一个字符）：
    * - 底色：`theme['c-content-background']` 解析出 RGB 三元组 → 与 `PlayerBar/index.tsx:213-217` 同一取法；
@@ -343,16 +347,25 @@ const Content = ({
                       不传 `sourceNativeId` ⇒ 用默认那枚 `LIQUID_GLASS_SOURCE_ID`，与 `PlayerBar` 同一个源，
                       不新造第二个 id（新造会触发「同屏多份同 id」）。 */}
                   {dockGlassActive ? <LiquidGlass enabled radius={dockRadius} /> : null}
-                  <BottomNav
-                    activeKey={v4Tab}
-                    onSelect={(key) => {
-                      setV4Tab(key)
-                      // 各 tab 对应的页面切换：
-                      // - 首页 → nav_love（nav 体系没有「首页」id，主页默认页 = nav_love，与 common/state 初始值一致）
-                      // - 搜索/榜单 → 样式四专属新页（不切 nav，见 v4Tab === 'search' / 'top' 分支）
-                      if (key === 'home') setNavActiveId('nav_love')
-                    }}
-                  />
+                  {/* 内层裁切容器：外层胶囊在玻璃开启时 `overflow: visible`（给 28dp 投影留白），
+                      导航行是满铺内容，放开裁切就会露出直角矩形（用户截图「不是圆的，是截断的」）。
+                      两层各管一件事：外层放投影、内层管圆角与裁切，圆角与胶囊同值。 */}
+                  <View style={[styles.dockCapsuleClip, { borderRadius: dockRadius }]}>
+                    <BottomNav
+                      activeKey={v4Tab}
+                      onSelect={(key) => {
+                        setV4Tab(key)
+                        // 各 tab 对应的页面切换：
+                        // - 首页 → nav_love（nav 体系没有「首页」id，主页默认页 = nav_love，与 common/state 初始值一致）
+                        // - 搜索/榜单 → 样式四专属新页（不切 nav，见 v4Tab === 'search' / 'top' 分支）
+                        if (key === 'home') setNavActiveId('nav_love')
+                      }}
+                      /* ⚠️ 必须传：`navInset = bottomNavHeight`（`:212`）→ `BottomNavHeightProvider`（`:214`）
+                         → `PlayerBar:104` 的 `useBottomNavHeight()` → `PlayerBar:265` `bottom: … + bottomNavInset`。
+                         不传则值为 0，悬浮播放器就压在导航胶囊上。 */
+                      onHeightChange={setBottomNavHeight}
+                    />
+                  </View>
                 </View>
               </View>
             </>
@@ -415,6 +428,14 @@ const styles = {
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 6,
+  },
+  /**
+   * 底排胶囊的**内层裁切容器**：外层在玻璃开启时必须 `overflow: visible`（放投影），
+   * 而导航行是满铺内容 ⇒ 由这一层用 `overflow: hidden` + 同一圆角把直角裁掉。
+   * 「截断」那个 bug 的根因就是这里缺了一层（外层放投影 ≠ 外层不裁内容）。
+   */
+  dockCapsuleClip: {
+    overflow: 'hidden' as const,
   },
   // 样式四容器：relative 让悬浮播放栏的 absolute bottom:0 以本容器为定位基准
   v4Container: {
