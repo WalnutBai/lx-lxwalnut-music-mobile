@@ -325,11 +325,11 @@ const Content = ({
             )}
           </View>
           {isFullscreenDetail ? null : (
-            /* 双 Dock 容器（Dock 域，2026-10-30）：迷你播放器行 + 导航行成一组。
-               `variant` 取自唯一来源 `DOCK_VARIANT`（`normal` = 流内占位），切浮层时改那一处即可；
-               页面侧的让位由 `useBottomDockSafePadding()` 按同一个档位自动算，页面不感知。
-               ⚠️ 高度由本容器统一上报（含迷你行），`BottomNav` 的 onHeightChange 不再传入，
-               避免出现两个高度来源导致悬浮物抬升不足。 */
+            /* 双排底栏（Dock 域，2026-10-30 重写后）：顶排 = 真 `PlayerBar`（固定档）或悬浮槽（悬浮档，absolute）；
+               底排 = `BottomNav`，外面套玻璃胶囊 + 内层裁切容器（`dockCapsuleClip`，`:392-397`）。
+               **高度链路（真实，别再删）**：`BottomNav.onHeightChange`（`:366`）→ `setBottomNavHeight` → `navInset`（`:216`）
+               → `BottomNavHeightProvider`（`:218`）→ `PlayerBar:104` 取值 → `PlayerBar:265` `bottom: … + bottomNavInset`。
+               删掉这个上报，悬浮播放器就压在导航胶囊上；两排等高只在固定档成立（`dockRowStyle`，`:95-96`）。 */
             <>
               <View style={[styles.dockRow, dockRowStyle]} onLayout={handlePlayerRowLayout}>
                 {isFixedBottomPlayer ? (
