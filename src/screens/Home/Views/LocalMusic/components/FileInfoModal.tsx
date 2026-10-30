@@ -82,7 +82,10 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
   const rows: Array<{ label: string; value: string }> = song
     ? [
         { label: t('local_music_file_name'), value: song.name || t('local_music_unknown_album') },
-        { label: t('local_music_file_singer'), value: song.singer || t('local_music_unknown_artist') },
+        {
+          label: t('local_music_file_singer'),
+          value: song.singer || t('local_music_unknown_artist'),
+        },
         { label: t('local_music_file_album'), value: song.album || t('local_music_unknown_album') },
         // 真实音质：检测到（有 quality）才显示音质行与音频参数行
         ...(song.quality
@@ -93,9 +96,14 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
               } as const,
               {
                 label: t('local_music_file_audio_detail'),
-                value: [formatSampleRate(song.sampleRate ?? 0), formatBitDepth(song.bitDepth ?? 0), formatChannels(song.channels ?? 0)]
-                  .filter(Boolean)
-                  .join(' / ') || t('local_music_quality_unknown'),
+                value:
+                  [
+                    formatSampleRate(song.sampleRate ?? 0),
+                    formatBitDepth(song.bitDepth ?? 0),
+                    formatChannels(song.channels ?? 0),
+                  ]
+                    .filter(Boolean)
+                    .join(' / ') || t('local_music_quality_unknown'),
               } as const,
             ]
           : []),
@@ -120,7 +128,11 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
               </Text>
               {/* 文件位置行：点击复制 */}
               {index === rows.length - 1 ? (
-                <TouchableOpacity style={styles.rowValue} onPress={handleCopyPath} activeOpacity={0.5}>
+                <TouchableOpacity
+                  style={styles.rowValue}
+                  onPress={handleCopyPath}
+                  activeOpacity={0.5}
+                >
                   <Text size={13} color={theme['c-primary']} numberOfLines={2}>
                     {row.value}
                   </Text>

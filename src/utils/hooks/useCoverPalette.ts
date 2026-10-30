@@ -1,7 +1,11 @@
 // 封面主色派生 —— 给播放详情背景的「蒙版层」提供着色基准。
 //
-// 消费方：`screens/PlayDetail/components/GradientBackground.tsx` 的「封面主色」蒙版预设
-// （设置项 `playDetail.bgMaskStyle`，见 SettingPopup/settings/SettingBgMaskStyle.tsx）。
+// 消费方：`screens/PlayDetail/components/GradientBackground.tsx` 的「封面主色」蒙版预设。
+// 真值是布尔键 `playDetail.bgTint`（默认 true，见 config/defaultSetting.ts）：
+// 播放页由 `screens/PlayDetail/index.tsx` 按它传 `maskStyleOverride` / `maskStyleFadeProgress`，
+// `components/PageContent.tsx` 再合成 effective maskStyle；设置入口两处
+// （SettingPopup/settings/SettingBgMaskStyle.tsx 与 Home 的 Theme/PlayDetailBgStyle.tsx）。
+// ⚠️ 别再照 `playDetail.bgMaskStyle` 追这条链路：override 会把播放页的值整体挡回去，它只决定其余页面。
 // 它**只**用这个色相/饱和度去给原始五档色板重新着色，不改任何不透明度或位置 ——
 // 2026-09-18 那次「连同 7 层结构一起搬」的改法因无法归因而被整体回退，见
 // doc/播放详情偏亮根因_参考渐变蒙版逆向.md 的「第十四轮更正」。

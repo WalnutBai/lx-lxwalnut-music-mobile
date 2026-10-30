@@ -78,7 +78,28 @@ export const storageDataPrefix = {
   leaderboardSetting: '@leaderboard_setting',
   songListSetting: '@songist_setting',
   searchSetting: '@search_setting',
+  /**
+   * ⚠️ 遗留键，**已无任何读取方**（2026-10-30 搜索域把按日轮转整条链路删掉、改成 400 池 → 随机 18，
+   * 见 `core/hotSearch.ts` 的 `loadPool` / `shufflePick`）。旧数据由 `config/setting.ts` 的
+   * `initSetting` 末尾一次性清除，避免死数据长期滞留在老设备的 AsyncStorage 里。
+   * （更正一句容易想错的话：它**不会**跟着备份上传——`getAllDataForSync` 早已不收集存储快照。）
+   * **不要复用它**，新的池快照键是下面的 `hotSearchPool`。
+   */
   hotSearchRotation: '@hot_search_rotation',
+  /*
+    下游 UI 同步（2026-10-30）新增的快照键。全部按「首帧先读盘、再联网刷新」用，
+    与下游 `OnlineSearchSnapshotStore.kt` / `OnlineBoardsSnapshotStore.kt` 同思路。
+
+    ⚠️ 后缀约定：按平台分片的键用 `__` 结尾再接 source（参照 `list: '@list__'`、`lyric: '@lyric__'`），
+    拼接后例如 `@boards_covers__wy`。不要写成 `@boards_covers_<source>` 这类混合分隔符。
+    ⚠️ 这些都还没被读写过（第二段才会接），加在这里是先把**键空间**定死，免得各域自己发明字符串。
+  */
+  /** 热搜池快照（≤400 词，见 `core/hotSearch.ts` 的 `ALL_POOL_LIMIT`）；`@hot_search_rotation` 待退役 */
+  hotSearchPool: '@hot_search_pool',
+  /** 榜单封面缓存，按平台分片 */
+  boardCovers: '@boards_covers__',
+  /** 歌单广场状态（分类/排序/分页），按平台分片 */
+  plazaState: '@plaza_state__',
 
   lastSelectQuality: '@last_select_quality',
 

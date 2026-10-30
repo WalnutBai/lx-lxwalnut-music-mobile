@@ -29,6 +29,10 @@ import {
   type BgTuneParams,
 } from '@/core/bgTune'
 import { NOISE_TEXTURE_URI } from '@/utils/noiseTexture'
+// 原生模糊状态（topBlurStateChange）的唯一 JS 消费端。此前这里是空函数，等于原生每帧广播、JS 全丢
+// —— M3（freezeBlur 是否真在复用帧）/ M7（关闭态切歌是否重算）唯一的判读通道就断在这一行。
+// 探针内部自己判 `__DEV__`，生产构建传 undefined 不给原生挂监听。
+import { blurStateProbe } from '@/utils/drawerPerfProbe'
 import { useBgTunePreview } from '@/core/bgTuneDebug'
 
 interface LayerItem {
@@ -466,7 +470,7 @@ const useStopsCrossfade = (stops: readonly (readonly [string, number])[] | null 
 }
 
 const Layer = memo(
-  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, forceRenderScript, gaussianStops, gaussianOffsets, fadeStops, fadeProgress, rectWidth, rectHeight, onShown, onFailed }: {
+  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, forceRenderScript, freezeBlur, gaussianStops, gaussianOffsets, fadeStops, fadeProgress, rectWidth, rectHeight, onShown, onFailed }: {
     /** 背景实例标识，避免播放详情与弹窗共用 SVG 渐变 ID */
     instanceId: string
     item: LayerItem
@@ -504,6 +508,12 @@ const Layer = memo(
     downsampleFactor: number
     /** 强制使用 RenderScript 路径（软件降级） */
     forceRenderScript: boolean
+    /**
+     * 冻结模糊重算（透传给原生 `BlurBackdropView.freezeBlur`）。
+     * 只在「本层尺寸/半径不变、只是上层在平移」时开：那段时间原生复用上一帧已糊好的结果，
+     * 不重录子树、不重跑高斯。开关时机由拥有动画的那一方决定（抽屉开合 → DrawerNav）。
+     */
+    freezeBlur: boolean
     /** 真高斯档位的垂直蒙版（来自 GAUSSIAN_STOPS_* 模块级常量，引用稳定，不会击穿 memo） */
     gaussianStops: readonly (readonly [string, number])[]
     /** 与 gaussianStops 对应的偏移数组 */
@@ -668,6 +678,7 @@ const Layer = memo(
           trueGaussian={trueGaussian}
           downsampleFactor={trueGaussian ? downsampleFactor : 1}
           forceRenderScript={forceRenderScript}
+          freezeBlur={freezeBlur}
           collapsable={false}
           /*
             ② 模糊封面组的整体不透明度 —— 对应参考的 `textureOpacity`。
@@ -677,7 +688,7 @@ const Layer = memo(
             值越小，底下的 ① 底色越透出来、模糊封面越退成一层纹理。
           */
           style={textureAlpha >= 1 ? styles.absolute : [styles.absolute, { opacity: textureAlpha }]}
-          onBlurStateChange={() => {}}
+          onBlurStateChange={__DEV__ ? blurStateProbe : undefined}
         >
           <ImageBackground
             source={{ uri: item.pic, headers: defaultHeaders }}
@@ -818,7 +829,7 @@ const Layer = memo(
   }
 )
 
-const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', maskStyleFadeProgress, palettePic, tune, forceRenderScript = false }: {
+const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', maskStyleFadeProgress, palettePic, tune, forceRenderScript = false, freezeBlur = false, downsampleFactor }: {
   /** 每个可见背景层的稳定标识，供 SVG 渐变缓存隔离和日志定位使用 */
   instanceId?: string
   pic: string
@@ -881,6 +892,21 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   tune?: BgTuneParams
   /** 强制使用 RenderScript 路径（软件降级） */
   forceRenderScript?: boolean
+  /**
+   * 冻结模糊重算（原生 `freezeBlur`）。true 期间只要本层尺寸/半径不变，原生复用上一帧
+   * 已糊好的结果，不再重录子树、不再跑高斯；置回 false 会自动作废缓存并重画一帧。
+   *
+   * 用法：拥有平移动画的一侧（如抽屉开合）在动画开始置 true、结束置 false。
+   * 默认 false = 行为与改造前完全一致。开关必须稳定在动画区间内，别逐帧翻转。
+   */
+  freezeBlur?: boolean
+  /**
+   * 覆盖原生降采样系数 N（缺省用模块常量 `GAUSSIAN_DOWNSAMPLE_FACTOR`）。
+   *
+   * 只在真高斯档生效，且**不参与** `tune` 接管（`tune.enabled` 时一律用 `tune.downsample`）。
+   * 存在的意义：让窄条实例（抽屉侧栏）单独用更省的 N，而不去改播放详情页等宽幅实例的观感。
+   */
+  downsampleFactor?: number
 }) => {
   const theme = useTheme()
   const { width: winWidth, height: winHeight } = useWindowSize()
@@ -1230,7 +1256,9 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
           strongBlurEnabled ? GAUSSIAN_MIN_BLUR_STRONG : GAUSSIAN_MIN_BLUR
         )
       : Math.max(blur, 0)
-  const effectiveDownsample = tuneEnabled && tune ? tune.downsample : GAUSSIAN_DOWNSAMPLE_FACTOR
+  const effectiveDownsample = tuneEnabled && tune
+    ? tune.downsample
+    : (downsampleFactor ?? GAUSSIAN_DOWNSAMPLE_FACTOR)
   const effectiveImageScale = tuneEnabled && tune ? tune.imageScale : DEFAULT_IMAGE_SCALE
   const effectiveImageOffsetY = tuneEnabled && tune ? tune.imageOffsetY : DEFAULT_IMAGE_OFFSET_Y
   // ① 底色：参数调试档由参数给（含 alpha），否则沿用原来的不透明占位色。
@@ -1316,6 +1344,7 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
           imageOffsetY={effectiveImageOffsetY}
           downsampleFactor={effectiveDownsample}
           forceRenderScript={forceRenderScript}
+          freezeBlur={freezeBlur}
           gaussianStops={gaussianStops}
           gaussianOffsets={gaussianOffsets}
           fadeStops={lyricFadeStops}

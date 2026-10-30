@@ -9,9 +9,7 @@ import {
   useState,
 } from 'react'
 import {
-  Animated,
   Dimensions,
-  Easing,
   PanResponder,
   StyleSheet,
   TouchableWithoutFeedback,
@@ -19,7 +17,23 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
+// 开合动画走 reanimated 的 UI 线程通道（3.15.5，包里已在跑：core/player/lyricClock.ts:1、
+// PlayDetail/components/SkiaWordLine.tsx:8）。平移值从此不经 JS 线程，无 Animated.timing
+// 的 useNativeDriver 桥接往返。
+import Animated, {
+  Easing as RNEasing,
+  Extrapolation,
+  ReduceMotion,
+  cancelAnimation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { type COMPONENT_IDS, HEADER_HEIGHT } from '@/config/constant'
+import { setDrawerTransitioning } from './drawerTransition'
+import { drawerProbeTransition } from '@/utils/drawerPerfProbe' // 测量域埋点：__DEV__ 外为 no-op
 import { usePageVisible, useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -66,6 +80,24 @@ const SWIPE_THRESHOLD = 0.35
 const EDGE_WIDTH = 16
 const EDGE_TRIGGER_DISTANCE = 12
 
+/**
+ * 开合动画期间是否给抽屉挂 hardware layer（renderToHardwareTextureAndroid）并为此付「两帧预热」。
+ *
+ * 现在**默认关闭**，理由：
+ * 1. 平移值已迁到 reanimated UI 线程（useSharedValue + withTiming），抽屉只改 transform，
+ *    HWUI 的 RenderNode 只被标脏自身，子节点的 display list 不会再录一遍 —— 原来「整棵
+ *    DrawerNav 每帧重放绘制指令」这条前提在 native driver 时代就没被单独证过（当时实测到的
+ *    真凶是 overlay/drawer 上的 elevation 屏障，已在 styles.overlay 注释里定案）。
+ * 2. 挂 layer 的代价是明确的：纹理构建落在动画启动帧（原注释实测 25~29ms），因此必须插两帧
+ *    预热，而这两帧是纯延迟 —— 用户按下到抽屉开始动的间隔 +2 帧（~33ms）。
+ *
+ * 这与「变快了」无关，是结构性取舍；帧率 A/B 由测帧出数。若真机上出现「整程均匀掉帧」，
+ * 把这个常量置 true 即可原样恢复旧路径（layer + 两帧预热），两条分支都保留可回切。
+ */
+const DRAWER_HW_LAYER = false
+/** 挂 layer 时纹理构建必须落在静止帧，否则与动画首帧叠成一帧大间隔（见上） */
+const PREHEAT_FRAMES = DRAWER_HW_LAYER ? 2 : 0
+
 const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
   (
     {
@@ -101,7 +133,35 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const openRef = useRef(false)
     const transitionRef = useRef(0)
     const gestureStartRef = useRef(hiddenOffset)
-    const offset = useRef(new Animated.Value(hiddenOffset)).current
+    // 平移量的唯一来源：手势读写、动画起止、背景透明度插值全部只认这一个 shared value。
+    // 旧版是「Animated.Value + gestureStartRef」两套坐标，拖拽起点在 grant 时单独再读一次，
+    // 打断动画时就出现两个起点。现在 start 也从 offset.value 取（见 onPanResponderGrant），
+    // 同一套坐标，手势与动画可任意互相打断。
+    const offset = useSharedValue(hiddenOffset)
+
+    // ── 开合状态出口（边沿通知，已去重）──
+    // 只有 true/false 两个边沿，不逐帧；消费方（背景高斯层）据此在开合期间降级。
+    // ⚠️ 单一通道：只走 `./drawerTransition` 的外部 store，**不开 props 回调**。
+    //    上一版曾并行留过 onTransitionChange prop，全仓零消费点；两套并存会让「谁在推这条事实」
+    //    说不清，也迟早出现某条路径忘记同步。要订阅就在消费点用 useDrawerTransitioning()。
+    const transitionActiveRef = useRef(false)
+    const reportTransition = useCallback((active: boolean) => {
+      if (transitionActiveRef.current === active) return
+      transitionActiveRef.current = active
+      drawerProbeTransition(active) // 测量域：开/关/拖拽/回弹唯一收口，__DEV__ 外 no-op
+      setDrawerTransitioning(active)
+    }, [])
+    // 卸载时归零：否则消费方停在「开合中」，冻结帧常驻会让换歌背景不刷新
+    useEffect(
+      () => () => {
+        if (transitionActiveRef.current) {
+          transitionActiveRef.current = false
+          drawerProbeTransition(false) // 测量域：卸载也是一次过渡收尾，不然探针只能等超时
+          setDrawerTransitioning(false)
+        }
+      },
+      []
+    )
 
     // ── 动画期 GPU 纹理缓存（hardware layer）──
     // 抽屉每帧平移时，若走普通路径，整棵 DrawerNav 子树的绘制指令每帧都要往帧缓冲重放一遍，
@@ -109,9 +169,16 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     // 挂上 hardware layer 后，RenderThread 只在开头光栅化一次抽屉成 GPU 纹理，
     // 之后每帧动画仅做纹理搬运（blit），UI/Render 线程成本近似归零。
     // ⚠️ 动画/拖拽一结束必须摘掉：layer 常驻会让抽屉内 ScrollView 滚动的每一帧都重建纹理，反而更卡。
+    // ⚠️ 2026-10-30：本路径改为由 DRAWER_HW_LAYER 把关，默认关闭（理由见该常量注释）。
+    //    关闭时 begin/endLayer 是空操作 —— 连 setState 都不发，避免为一次无效果的层开关
+    //    让抽屉整棵树重渲染（这会与动画首帧抢帧）。
     const [layered, setLayered] = useState(false)
-    const beginLayer = useCallback(() => setLayered(true), [])
-    const endLayer = useCallback(() => setLayered(false), [])
+    const beginLayer = useCallback(() => {
+      if (DRAWER_HW_LAYER) setLayered(true)
+    }, [])
+    const endLayer = useCallback(() => {
+      if (DRAWER_HW_LAYER) setLayered(false)
+    }, [])
 
     // ── 触摸层直控（原生属性，不经 React 状态）──
     // 触摸层必须与「抽屉完全打开/完全闭合」同步：完全打开后 backdrop/抽屉收触摸，闭合后不挡下层。
@@ -124,18 +191,37 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       overlayRef.current?.setNativeProps({ pointerEvents: touchable ? 'auto' : 'none' })
     }, [])
 
+    /** 预热帧：只有挂 hardware layer 时才需要（见 DRAWER_HW_LAYER 注释） */
+    const afterPreheat = useCallback((run: () => void) => {
+      if (PREHEAT_FRAMES === 0) {
+        run()
+        return
+      }
+      requestAnimationFrame(() => requestAnimationFrame(run))
+    }, [])
+
     const animateTo = useCallback(
       (toValue: number, duration: number, token: number, onFinished?: () => void) => {
-        Animated.timing(offset, {
-          toValue,
-          duration,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(({ finished }) => {
+        // 完成回调跑在 UI 线程，碰 transitionRef / React 状态前必须 runOnJS 回 JS 线程
+        const finishOnJS = (finished: boolean) => {
           if (finished && transitionRef.current === token) {
             onFinished?.()
           }
-        })
+        }
+        offset.value = withTiming(
+          toValue,
+          {
+            duration,
+            easing: RNEasing.out(RNEasing.cubic),
+            // reanimated 默认服从系统「减弱动态效果」，会退化成瞬跳（Animated.timing 没有这行为）；
+            // 显式 Never 保持开合观感与迁移前一致
+            reduceMotion: ReduceMotion.Never,
+          },
+          (finished) => {
+            'worklet'
+            runOnJS(finishOnJS)(finished === true)
+          }
+        )
       },
       [offset]
     )
@@ -144,29 +230,31 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
       const token = ++transitionRef.current
-      offset.stopAnimation()
+      cancelAnimation(offset)
+      reportTransition(true)
       beginLayer()
-      // 同打开：纹理构建放进静止帧，不与动画首帧叠加
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
+      // 同打开：纹理构建放进静止帧，不与动画首帧叠加（只有挂 layer 时才有这一帧）
+      afterPreheat(() => {
+        if (transitionRef.current !== token || openRef.current) return
+        animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
           if (transitionRef.current !== token || openRef.current) return
-          animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
-            if (transitionRef.current !== token || openRef.current) return
-            offset.setValue(hiddenOffset)
-            onDrawerClose?.()
-            endLayer()
-            setOverlayTouch(false)
-          })
+          offset.value = hiddenOffset
+          onDrawerClose?.()
+          endLayer()
+          setOverlayTouch(false)
+          reportTransition(false)
         })
-      )
+      })
     }, [
       animateTo,
+      afterPreheat,
       beginLayer,
       drawerLockMode,
       endLayer,
       hiddenOffset,
       offset,
       onDrawerClose,
+      reportTransition,
       setOverlayTouch,
     ])
 
@@ -174,28 +262,32 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       if (drawerLockMode === 'locked-closed' || openRef.current) return
       openRef.current = true
       const token = ++transitionRef.current
-      offset.stopAnimation()
-      offset.setValue(hiddenOffset)
+      cancelAnimation(offset)
+      offset.value = hiddenOffset
+      reportTransition(true)
       beginLayer()
-      // 挂 layer 后延迟两帧再启动动画：让 content 纹理在静止帧构建完成，
-      // 避免纹理构建与动画首帧叠加成一帧大间隔（实测日志中的 25~29ms 即此）
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
+      // 挂 layer 时延迟两帧再启动动画：让 content 纹理在静止帧构建完成，
+      // 避免纹理构建与动画首帧叠加成一帧大间隔（实测日志中的 25~29ms 即此）。
+      // ⚠️ 本路径默认关闭（DRAWER_HW_LAYER=false），此时这里不再有额外延迟：
+      //    「按下 → 抽屉开始动」的 2 帧延后随之消失。
+      afterPreheat(() => {
+        if (transitionRef.current !== token || !openRef.current) return
+        animateTo(0, OPEN_DURATION, token, () => {
           if (transitionRef.current !== token || !openRef.current) return
-          animateTo(0, OPEN_DURATION, token, () => {
-            if (transitionRef.current !== token || !openRef.current) return
-            endLayer()
-            setOverlayTouch(true)
-          })
+          endLayer()
+          setOverlayTouch(true)
+          reportTransition(false)
         })
-      )
+      })
     }, [
       animateTo,
+      afterPreheat,
       beginLayer,
       drawerLockMode,
       endLayer,
       hiddenOffset,
       offset,
+      reportTransition,
       setOverlayTouch,
       OPEN_DURATION,
     ])
@@ -218,14 +310,18 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     }, [closeDrawer, drawerLockMode, openDrawer])
 
     // ⚠️ 必须是 useLayoutEffect（在绘制前同步），不能用 useEffect（绘制后才执行）：
-    // 抽屉宽度随窗口尺寸变化而每次渲染重算，但 offset 这个 Animated 值只在首次渲染创建一次。
+    // 抽屉宽度随窗口尺寸变化而每次渲染重算，但 offset 这个平移值只在首次渲染创建一次。
     // 若把纠正放在 useEffect，宽度变大的那一次会先按旧偏移画出一帧（露出「新宽-旧宽」），
     // 下一帧才被拉回去 —— 表现为冷启动时侧边栏先展开一段、随后又自动收回。
     // useLayoutEffect 在 commit 之后、绘制之前同步执行，可以彻底消掉这一帧。
+    // （迁到 shared value 后语义不变：JS 侧写入与本次 commit 的 props 同批下发。）
     useLayoutEffect(() => {
-      offset.stopAnimation()
-      if (!openRef.current) offset.setValue(hiddenOffset)
-    }, [drawerPosition, drawerWidth, hiddenOffset, offset])
+      cancelAnimation(offset)
+      if (!openRef.current) offset.value = hiddenOffset
+      // 上面这一 cancel 会掐掉进行中的过渡且不再走完成回调，开合标记必须在这里收尾，
+      // 否则消费方会永久停在「开合中」（冻结帧常驻）。
+      reportTransition(false)
+    }, [drawerPosition, drawerWidth, hiddenOffset, offset, reportTransition])
 
     const settleAfterGesture = useCallback(
       (shouldClose: boolean) => {
@@ -234,15 +330,17 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           return
         }
         const token = ++transitionRef.current
-        offset.stopAnimation()
+        cancelAnimation(offset)
+        reportTransition(true)
         beginLayer()
         animateTo(0, OPEN_DURATION, token, () => {
           if (transitionRef.current !== token) return
           endLayer()
           setOverlayTouch(true)
+          reportTransition(false)
         })
       },
-      [animateTo, beginLayer, closeDrawer, endLayer, offset, setOverlayTouch]
+      [animateTo, beginLayer, closeDrawer, endLayer, offset, reportTransition, setOverlayTouch]
     )
 
     const updateDraggedOffset = useCallback(
@@ -251,7 +349,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           drawerPosition === 'left'
             ? Math.min(0, Math.max(hiddenOffset, gestureStartRef.current + gestureDx))
             : Math.max(0, Math.min(hiddenOffset, gestureStartRef.current + gestureDx))
-        offset.setValue(nextOffset)
+        offset.value = nextOffset
       },
       [drawerPosition, hiddenOffset, offset]
     )
@@ -261,10 +359,11 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       transitionRef.current++
       openRef.current = true
       gestureStartRef.current = hiddenOffset
-      offset.stopAnimation()
-      offset.setValue(hiddenOffset)
+      cancelAnimation(offset)
+      offset.value = hiddenOffset
+      reportTransition(true)
       beginLayer()
-    }, [beginLayer, drawerLockMode, hiddenOffset, offset])
+    }, [beginLayer, drawerLockMode, hiddenOffset, offset, reportTransition])
 
     const edgePanResponder = useMemo(
       () =>
@@ -313,9 +412,12 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           onMoveShouldSetPanResponder: (_, gesture) =>
             Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.15 && Math.abs(gesture.dx) > 4,
           onPanResponderGrant: () => {
-            offset.stopAnimation((value) => {
-              gestureStartRef.current = value
-            })
+            // 读共享值做起点 —— 与 updateDraggedOffset 的 delta 增量算法是同一套坐标。
+            // reanimated 3 在 JS 线程读 .value 不阻塞，最坏晚一帧（≈1/60 行程）；
+            // 拖拽本身按 dx 增量走，这个起点只定基准，不会累积漂移。
+            cancelAnimation(offset)
+            gestureStartRef.current = offset.value
+            reportTransition(true)
             beginLayer()
           },
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),
@@ -328,14 +430,35 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           },
           onPanResponderTerminate: () => settleAfterGesture(false),
         }),
-      [beginLayer, drawerPosition, drawerWidth, offset, settleAfterGesture, updateDraggedOffset]
+      [
+        beginLayer,
+        drawerPosition,
+        drawerWidth,
+        offset,
+        reportTransition,
+        settleAfterGesture,
+        updateDraggedOffset,
+      ]
     )
 
-    const backdropOpacity = offset.interpolate({
-      inputRange: drawerPosition === 'left' ? [hiddenOffset, 0] : [0, hiddenOffset],
-      outputRange: drawerPosition === 'left' ? [0, 0.45] : [0.45, 0],
-      extrapolate: 'clamp',
-    })
+    // ── 动画样式：全部在 UI 线程算，不经 JS 线程重渲染 ──
+    const drawerAnimatedStyle = useAnimatedStyle(
+      () => ({ transform: [{ translateX: offset.value }] }),
+      []
+    )
+
+    // 背景遮罩不透明度由同一个平移值插值，与抽屉位置严格同帧（旧版是两个独立的 Animated 节点，
+    // 现在共用一条 shared value，插值在当前帧的 worklet 内一次算完）。
+    const backdropAnimatedStyle = useAnimatedStyle(() => {
+      return {
+        opacity: interpolate(
+          offset.value,
+          drawerPosition === 'left' ? [hiddenOffset, 0] : [0, hiddenOffset],
+          drawerPosition === 'left' ? [0, 0.45] : [0.45, 0],
+          Extrapolation.CLAMP
+        ),
+      }
+    }, [drawerPosition, hiddenOffset])
 
     return (
       <View style={styles.host}>
@@ -367,12 +490,12 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         <View ref={overlayRef} pointerEvents="none" style={styles.overlay}>
           <TouchableWithoutFeedback onPress={closeDrawer}>
             <Animated.View
-              style={[StyleSheet.absoluteFillObject, styles.backdrop, { opacity: backdropOpacity }]}
+              style={[StyleSheet.absoluteFillObject, styles.backdrop, backdropAnimatedStyle]}
             />
           </TouchableWithoutFeedback>
           <Animated.View
             {...drawerPanResponder.panHandlers}
-            renderToHardwareTextureAndroid={layered}
+            renderToHardwareTextureAndroid={DRAWER_HW_LAYER && layered}
             style={[
               styles.drawer,
               style,
@@ -380,8 +503,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
                 width: drawerWidth,
                 backgroundColor: drawerBackgroundColor,
                 [drawerPosition]: 0,
-                transform: [{ translateX: offset }],
               },
+              drawerAnimatedStyle,
             ]}
           >
             {renderNavigationView()}

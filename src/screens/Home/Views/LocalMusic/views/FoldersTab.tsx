@@ -27,6 +27,8 @@ export default ({
 }) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
+  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
+  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
   const t = useI18n()
   // 三点菜单
   const menuRef = useRef<MenuType>(null)
@@ -126,6 +128,7 @@ export default ({
           详情以绝对覆盖层替换显示，透明背景继承 PageContent，无视图叠加透底 */}
       <View style={{ flex: 1, opacity: detail ? 0 : 1 }} pointerEvents={detail ? 'none' : 'auto'}>
         <FlatList
+          scrollEventThrottle={16}
           data={folders}
           keyExtractor={(folder) => folder.path}
           renderItem={renderItem}
@@ -138,7 +141,11 @@ export default ({
       <Menu ref={menuRef} menus={menus} onPress={handleMenuPress} />
       {detail ? (
         <View style={StyleSheet.absoluteFill}>
-          <DetailSongList title={detail.title} songs={detail.songs} onBack={() => setDetail(null)} />
+          <DetailSongList
+            title={detail.title}
+            songs={detail.songs}
+            onBack={() => setDetail(null)}
+          />
         </View>
       ) : null}
     </View>

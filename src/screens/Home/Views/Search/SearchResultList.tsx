@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState, useCallback, useEffect } from 'react'
-import { FlatList, RefreshControl, View } from 'react-native'
+import { FlatList, RefreshControl, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import wyMusicSearch from '@/utils/musicSdk/wy/musicSearch'
 import txMusicSearch from '@/utils/musicSdk/tx/musicSearch'
 import kgMusicSearch from '@/utils/musicSdk/kg/musicSearch'
@@ -15,6 +15,8 @@ import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 interface SearchResultListProps {
   searchType: 'singer' | 'album' | 'mv'
   source: string
+  /** 双 Dock 折叠用（2026-10-30）：由 `Search/List.tsx` 透传，本组件没有自己的 onScroll */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
 }
 
 interface SearchResultListHandle {
@@ -29,7 +31,7 @@ type SearchItem =
 type SearchResult = LX.SingerSearchResult | LX.AlbumSearchResult | LX.MvSearchResult
 
 export default forwardRef<SearchResultListHandle, SearchResultListProps>(
-  ({ searchType, source }, ref) => {
+  ({ searchType, source, onScroll }, ref) => {
     const flatListRef = useRef<FlatList<SearchItem>>(null)
     const [list, setList] = useState<SearchItem[]>([])
     const [loading, setLoading] = useState(false)
@@ -150,6 +152,8 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
         contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         onEndReached={() => handleLoad(searchInfoRef.current.text, searchInfoRef.current.page)}
         onEndReachedThreshold={0.5}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             colors={[theme['c-primary']]}

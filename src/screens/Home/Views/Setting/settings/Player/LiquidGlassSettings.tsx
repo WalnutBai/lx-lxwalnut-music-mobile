@@ -11,9 +11,20 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { GLASS_STYLE_ORDER, type GlassStyle } from '@/components/player/PlayerBar/LiquidGlass'
+import defaultSetting from '@/config/defaultSetting'
 
-const DEFAULT_OPACITY = 100
-const DEFAULT_SHADOW = 100
+/*
+  「恢复默认参数」用的目标值**直接取自 `config/defaultSetting.ts`**，不在这里再抄一份数字。
+
+  理由：这五项的出厂值就是 `defaultSetting` 里那五行，抄一份等于同一个事实两个来源 ——
+  以后谁把出厂值从 100 改成 80，这个按钮会把用户重置回**旧的** 100，而且不会有任何报错，
+  只有对比设置页初始值才发现。这类"看起来对、其实是旧值"的错误，本轮已经清过好几处。
+*/
+const DEFAULT_OPACITY = defaultSetting['player.liquidGlassOpacity']
+const DEFAULT_SHADOW = defaultSetting['player.liquidGlassShadow']
+const DEFAULT_EFFECT = defaultSetting['player.liquidGlassEffect']
+const DEFAULT_TINT_OPACITY = defaultSetting['player.liquidGlassTintOpacity']
+const DEFAULT_STYLE = defaultSetting['player.liquidGlassStyle']
 
 // 液态玻璃依赖 AGSL RuntimeShader，仅 Android 13（API 33）及以上可用
 const isLiquidGlassSupported = () => Platform.OS === 'android' && Number(Platform.Version) >= 33
@@ -76,7 +87,9 @@ export default memo(() => {
   const enabled = useSettingValue('player.liquidGlassEnabled') === true
   const opacity = useSettingValue('player.liquidGlassOpacity') ?? DEFAULT_OPACITY
   const shadow = useSettingValue('player.liquidGlassShadow') ?? DEFAULT_SHADOW
-  const glassStyle = useSettingValue('player.liquidGlassStyle') ?? 'halcyon'
+  const glassStyle = useSettingValue('player.liquidGlassStyle') ?? DEFAULT_STYLE
+  const effect = useSettingValue('player.liquidGlassEffect') ?? DEFAULT_EFFECT
+  const tintOpacity = useSettingValue('player.liquidGlassTintOpacity') ?? DEFAULT_TINT_OPACITY
 
   const setEnabled = useCallback((val: boolean) => {
     updateSetting({ 'player.liquidGlassEnabled': val })
@@ -92,17 +105,31 @@ export default memo(() => {
     updateSetting({ 'player.liquidGlassShadow': value })
   }, [shadow])
 
+  const handleEffectComplete = useCallback((value: number) => {
+    if (effect === value) return
+    updateSetting({ 'player.liquidGlassEffect': value })
+  }, [effect])
+
+  const handleTintOpacityComplete = useCallback((value: number) => {
+    if (tintOpacity === value) return
+    updateSetting({ 'player.liquidGlassTintOpacity': value })
+  }, [tintOpacity])
+
   const setGlassStyle = useCallback((style: GlassStyle) => {
     updateSetting({ 'player.liquidGlassStyle': style })
   }, [])
 
-  // 恢复默认参数：重置可调项，并顺带把已下线的效果强度/底色加强度残留值清回默认
-  //（已下线的两键 effect/tintStrength 不再写回，任其在存储里自然淘汰，避免再次引入无用键）
+  // 恢复默认参数：把五项可调键一次性写回默认。
+  // 注：effect / tintOpacity 曾在旧版下线过，2026-10-30 按上游 LE 的设置语义重新接回
+  // （`common.liquidGlassEffect` / `common.liquidGlassTintOpacity`），因此这里必须一并重置，
+  // 否则用户点了「恢复默认参数」后折射强度/底色浓度仍停在旧值。
   const handleReset = useCallback(() => {
     updateSetting({
       'player.liquidGlassOpacity': DEFAULT_OPACITY,
       'player.liquidGlassShadow': DEFAULT_SHADOW,
-      'player.liquidGlassStyle': 'halcyon',
+      'player.liquidGlassStyle': DEFAULT_STYLE,
+      'player.liquidGlassEffect': DEFAULT_EFFECT,
+      'player.liquidGlassTintOpacity': DEFAULT_TINT_OPACITY,
     })
   }, [])
 
@@ -128,6 +155,29 @@ export default memo(() => {
             step={5}
             format={formatInt}
             onSlidingComplete={handleShadowComplete}
+          />
+          {/*
+            折射强度走 LE 的连续缩放（0.25~2 → 存 25~200），不是只切三档预设：
+            四项参数（折射带高/位移/模糊/色散）同乘，默认 100 = 预设原值
+          */}
+          <SliderRow
+            label={t('setting_play_liquid_glass_effect')}
+            value={effect}
+            minimumValue={25}
+            maximumValue={200}
+            step={5}
+            format={formatInt}
+            onSlidingComplete={handleEffectComplete}
+          />
+          {/* 底色浓度：0~150 ⇒ 0~1.5，乘在 0.46/0.58 基线上（LE liquidGlassTintOpacity 同义） */}
+          <SliderRow
+            label={t('setting_play_liquid_glass_tint_opacity')}
+            value={tintOpacity}
+            minimumValue={0}
+            maximumValue={150}
+            step={5}
+            format={formatInt}
+            onSlidingComplete={handleTintOpacityComplete}
           />
           {GLASS_STYLE_ORDER.map((style) => (
             <CheckBoxItem

@@ -15,7 +15,7 @@ import {
   setNavActiveId,
 } from '@/core/common'
 import Text from '@/components/common/Text'
-import { useSettingValue } from '@/store/setting/hook'
+import { useSettingValue, useSidebarPerf } from '@/store/setting/hook'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { useMyList } from '@/store/list/hook'
 import { Navigation } from 'react-native-navigation'
@@ -28,6 +28,8 @@ import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
 import { useSidebarFollowCustomTheme, useSidebarFontColor } from '@/store/theme/hook'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import { useDrawerTransitioning } from '@/components/common/drawerTransition'
+import { renderProbe } from '@/utils/drawerPerfProbe'
 import useBottomInset from '@/hooks/useBottomInset'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
@@ -160,7 +162,7 @@ const styles = createStyle({
   },
 })
 
-const Header = () => {
+const Header = memo(() => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
   const clickCount = useRef(0)
@@ -222,11 +224,18 @@ const Header = () => {
       </TouchableOpacity>
     </View>
   )
-}
+})
 
 type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
 
-const MenuItem = ({
+/*
+  ⚠️ 这里的 memo 不是顺手加的（声核 2026-10-30 的跨域审计）：`DrawerNav` 根上经 `useBgPic`
+  订阅了切歌广播，而菜单项只关心「当前激活页 / 主题 / 字色 / 布局档」，与播放态毫无关系。
+  不 memo 的话每切一首歌，9 个菜单项 × 4 个 hook 全部跟着重渲染一遍 —— 抽屉关闭态也照付
+  （HWUI 只剔除绘制，不剔除 JS 重渲染）。
+  前提是 `onPress` 引用稳定：所以根组件里的 `handlePress` 必须 `useCallback`，否则 memo 形同虚设。
+*/
+const MenuItem = memo(({
   id,
   icon,
   onPress,
@@ -273,9 +282,46 @@ const MenuItem = ({
       </Text>
     </TouchableOpacity>
   )
-}
+})
+
+/**
+ * 抽屉里的真高斯背景层 —— 抽成独立组件的唯一理由是**把开合订阅关在这一层里面**。
+ *
+ * `DrawerNav` 是 `memo` 无 props 导出，若把 `useDrawerTransitioning()` 写进它的主体，
+ * 每次开合都会让整棵菜单树重渲染两遍（开始一次、结束一次）—— 而那正是动画最不该做的事。
+ * 订阅落在这里，开合时只有「一层背景」重渲染，菜单树一动不动，memo 也不被破坏。
+ *
+ * `freezeBlur` 的语义（原生侧 `BlurBackdropViewManager.java:569` 声明 / `:198` 实现，
+ * 复用分支 `:276-297`）：尺寸与半径都没变时，`dispatchDraw` 直接复用上一帧已经糊好的结果，
+ * 不重录子树、不重跑高斯。抽屉平移时背景图源一帧都不变，所以开合期间冻结是**观感零变化**的。
+ *
+ * ⚠️ 必须「开合置 true / 结束置 false」，不能常驻冻结：冻结判据只看尺寸与半径、不看内容，
+ * 常开会让换歌后的封面不更新。
+ */
+const DrawerGaussianBg = memo(
+  ({ pic, blur, forceRenderScript }: { pic: string; blur: number; forceRenderScript: boolean }) => {
+    const transitioning = useDrawerTransitioning()
+    return (
+      <GradientBackground
+        instanceId="drawer-nav"
+        pic={pic}
+        blur={blur}
+        trueGaussian
+        freezeBlur={transitioning}
+        forceRenderScript={forceRenderScript}
+      />
+    )
+  }
+)
 
 export default memo(() => {
+  /*
+    渲染计数探针（测帧的 `renderProbe`，`__DEV__` 外 no-op）：切歌前后读本组件的**渲染次数**增量。
+    判读口径由测帧定：增量 1 = memo 守住了，>1 = 被击穿。
+    ⚠️ 别拿 JS 帧直方图判这件事 —— 一次远小于一帧预算的重渲染在 rAF 间隔里根本不出现，
+    会显示成「零帧异常」，被读成「没打醒抽屉」，正好是反结论（测帧 2026-10-30 的更正）。
+  */
+  renderProbe('drawer-root')
   const theme = useTheme()
   const windowSize = useWindowSize()
   // 抽屉容器是 top:0/bottom:0 全屏高，底部工具栏会直接贴到屏幕物理底边，
@@ -330,10 +376,40 @@ export default memo(() => {
   */
   const themeGradientPic = useThemeGradientBg()
   const themeGradientEnabled = applyGlobalBackground && !!themeGradientPic
-  const showSidebarBg = Boolean(sidebarBgSource) || useGradient || themeGradientEnabled
+  /*
+    真高斯链的图源：动态封面 / 主题背景图，二选一（两档开关互斥，见设置项）。
+    `null` = 这条链本来就不该出现，一个元素都不渲染。
+  */
+  const gaussianPic =
+    useGradient && typeof dynamicPic === 'string'
+      ? dynamicPic
+      : themeGradientEnabled && themeGradientPic
+        ? themeGradientPic
+        : null
+  const perf = useSidebarPerf()
+  /*
+    低档（`common.sidebarPerf === 'low'`）不是「把背景层砍掉」，而是把**模糊算法换成一劳永逸的那种**：
+
+    - 标准档：真高斯链（`GradientBackground trueGaussian`）。原生按 `dispatchDraw` 逐帧重算，
+      抽屉平移时每帧都在搬一张实时高斯 —— 开合期间用 `freezeBlur` 冻结掉（见 `DrawerGaussianBg`）。
+    - 低档：`ImageBackground` 的 `blurRadius`，Fresco 解码期一次性后处理并缓存，之后就是位图。
+      图源与标准档**同源**，所以静止时照样有模糊，只是质感差一档。
+
+    ⚠️ 不要改成 low 直接 `null` 掉背景：那样抽屉背后会露出纯色 `theme['c-content-background']`，
+    静止时也没有模糊，视觉落差比掉帧更扎眼（底座判断，已采纳）。
+  */
+  const staticBgSource =
+    perf === 'low' && gaussianPic
+      ? { uri: gaussianPic, headers: defaultHeaders }
+      : sidebarBgSource
+  const showSidebarBg = Boolean(gaussianPic) || Boolean(staticBgSource)
   const fontColor = useSidebarFontColor()
 
-  const handlePress = (id: IdType) => {
+  /*
+    必须 useCallback：这个函数是 `MenuItem`（已 memo）的 `onPress`，引用一变 memo 就全废。
+    依赖为空是成立的 —— 函数体内只用了模块级导入与 `global`，不读任何组件状态。
+  */
+  const handlePress = useCallback((id: IdType) => {
     switch (id) {
       case 'nav_exit':
         void confirmDialog({
@@ -356,7 +432,7 @@ export default memo(() => {
           ? getLastDriveNavId()
           : id
     setNavActiveId(targetId as InitState['navActiveId'])
-  }
+  }, [])
 
   const handleDownloadPress = () => {
     global.app_event.changeMenuVisible(false)
@@ -382,7 +458,10 @@ export default memo(() => {
   }
   const filteredNavMenus = useMemo(() => {
     const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
-    const allowedIds: Partial<Record<InitState['navActiveId'], true>> = {
+    // 值域写 boolean 而不是字面量 true：下面有几项是「按布局档位算出来的条件」（`uiLayout !== 'v3'`），
+    // 用 `Partial<Record<..., true>>` 会让这四项直接 TS2322（boolean 不能赋给 true）。
+    // 消费处 `.filter((id) => allowedIds[id])` 语义不变。
+    const allowedIds: Partial<Record<InitState['navActiveId'], boolean>> = {
       nav_search: true,
       nav_love: uiLayout !== 'v3',
       nav_my_playlist: true,
@@ -409,11 +488,13 @@ export default memo(() => {
         backgroundColor: showSidebarBg ? 'transparent' : theme['c-content-background'],
       }}
     >
-      {useGradient && typeof dynamicPic === 'string' ? (
-        <GradientBackground instanceId="drawer-nav" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
-      ) : themeGradientEnabled && themeGradientPic ? (
-        <GradientBackground instanceId="drawer-nav" pic={themeGradientPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
-      ) : showSidebarBg && sidebarBgSource ? (
+      {gaussianPic && perf === 'standard' ? (
+        <DrawerGaussianBg
+          pic={gaussianPic}
+          blur={blur}
+          forceRenderScript={forceRenderScript}
+        />
+      ) : staticBgSource ? (
         <ImageBackground
           style={{
             position: 'absolute',
@@ -422,7 +503,7 @@ export default memo(() => {
             bottom: 0,
             right: 0,
           }}
-          source={sidebarBgSource}
+          source={staticBgSource}
           resizeMode="cover"
           blurRadius={blur}
         >

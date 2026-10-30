@@ -61,6 +61,12 @@ interface Props {
    * 卸载重建，中间至少一帧没有蒙版（就是切歌词页时那个「闪」）。见 `lyricMaskFade.ts`。
    */
   maskStyleFadeProgress?: Animated.Value
+  /**
+   * 折射源标记（液态玻璃用）：传入后，背景层会被多包一层 `nativeID` 视图，
+   * 供 `LiquidGlass` 的 `sourceNativeId` 采样。**不传时渲染树与改动前完全相同。**
+   * 目前只有首页（样式四）传：整页背景玻璃要折射的就是这层背景图 / 渐变。
+   */
+  glassSourceNativeId?: string
 }
 
 // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
@@ -74,6 +80,7 @@ export default ({
   contentBackgroundColor,
   maskStyleOverride,
   maskStyleFadeProgress,
+  glassSourceNativeId,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
@@ -90,10 +97,28 @@ export default ({
   // 渐变分支被消费；其它页面用 ImageBackground，不受影响。
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
   /*
+    「取色」总闸（`playDetail.bgTint`）。**只作前置门**，不引入第二条渲染链。
+
+    为什么不写进 `bgMaskStyle`：播放页恒传 `maskStyleOverride="tint"`（`screens/PlayDetail/index.tsx:101`），
+    下面的判定会把 `bgMaskStyle` 整体挡回去，于是它在播放页没有可观测效果（详见
+    `types/app_setting.d.ts` 该键的注释）。
+
+    为什么这个前置是必需的（关不彻底）：`bgTint === false` 时若还按 `bgMaskStyle` 判，
+    历史上在弹窗里选过「封面主色」的人（存储值 `'tint'`）会命中下面这条，`maskStyleOverrideApplies`
+    变 false ⇒ 播放页传下来的 `'original'` 被丢弃、仍按 `'tint'` 渲染 ⇒ 关了开关还在取色。
+    加上前置后：关 = 覆盖无条件生效（`'original'`），开 = 与今天逐帧一致（覆盖成 `'tint'` + 淡入进度）。
+
+    ⚠️ 本文件被首页 / 歌单 / 专辑 / 歌手 / 播放列表 / 动作面板 / 抽屉复用，但 `maskStyleOverride`
+    **只有播放详情页传**（全仓仅 `PlayDetail/index.tsx:101` 一处），所以这条前置的变化面
+    仅限播放页，其余页面读到的 `maskStyleIsTintPreset` 仍由 `bgMaskStyle` 决定、行为不变。
+  */
+  const bgTint = useSettingValue('playDetail.bgTint')
+  /*
     歌词页的运行时覆盖（封面主色）。两种档位本身就以封面主色为底（`tint` / `tintBlur`），
     覆盖等于没覆盖 —— 此时整条覆盖与过渡都失效，避免把主页也换成原始色板。
+    取色总闸关掉时（`bgTint === false`）整条压制失效，覆盖必须无条件生效，见上。
   */
-  const maskStyleIsTintPreset = bgMaskStyle === 'tint' || bgMaskStyle === 'tintBlur'
+  const maskStyleIsTintPreset = bgTint && (bgMaskStyle === 'tint' || bgMaskStyle === 'tintBlur')
   const maskStyleOverrideApplies = maskStyleOverride != null && !maskStyleIsTintPreset
   const maskStyle = maskStyleOverrideApplies ? maskStyleOverride : bgMaskStyle
   /*
@@ -147,9 +172,7 @@ export default ({
   */
   const pageHasBgStyleSetting = usePlayDetailBgValues
   const gradientEnabled =
-    enableGradientBg &&
-    typeof pic === 'string' &&
-    (!pageHasBgStyleSetting || isTrueGaussianStyle)
+    enableGradientBg && typeof pic === 'string' && (!pageHasBgStyleSetting || isTrueGaussianStyle)
   const trueGaussianGradientEnabled = gradientEnabled
   /*
     「主题模糊渐变」（`theme.gradientBg`）—— 与上一条是**同一个渲染链、不同图源**：
@@ -191,79 +214,118 @@ export default ({
     const themeBgSource = isUserBg ? { uri: themeBg as string, headers: defaultHeaders } : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
 
-    return (
-      <View style={{ flex: 1, overflow: 'hidden' }}>
-        {gradientEnabled && pic ? (
-          <GradientBackground
-            instanceId="play-detail-main"
-            pic={pic}
-            blur={GRADIENT_BLUR_RADIUS}
-            /*
+    // 背景层抽成变量：只有 `glassSourceNativeId` 传入时才多包一层折射源，其他页面渲染树零变化
+    const bgLayer =
+      gradientEnabled && pic ? (
+        <GradientBackground
+          instanceId="play-detail-main"
+          pic={pic}
+          blur={GRADIENT_BLUR_RADIUS}
+          /*
                ⚠️ 不能按 GRADIENT_BLUR_RADIUS > 0 门控（9734a18 踩过）：
                真高斯链的模糊量不来自 theme.blur —— 参数调试档（默认开启）用自己的 tune.blur，
                非 tune 路径也有 GAUSSIAN_MIN_BLUR=16 的设计下限（该档位本身就是「真高斯模糊」模式，
                不做成不模糊）。门控会在 theme.blur=0 时把整条链打回 ImageBackground(blurRadius=0)，
                参数调试同时失效，模糊彻底丢失。 */
-            trueGaussian={trueGaussianGradientEnabled}
-            maskStyle={maskStyle}
-            maskStyleFadeProgress={maskStyleFade}
-            tune={bgTune}
-            forceRenderScript={forceRenderScript}
-          />
-        ) : themeGradientEnabled && themeGradientPic ? (
-          <GradientBackground
-            instanceId="theme-gradient-main"
-            pic={themeGradientPic}
-            /*
+          trueGaussian={trueGaussianGradientEnabled}
+          maskStyle={maskStyle}
+          maskStyleFadeProgress={maskStyleFade}
+          tune={bgTune}
+          forceRenderScript={forceRenderScript}
+        />
+      ) : themeGradientEnabled && themeGradientPic ? (
+        <GradientBackground
+          instanceId="theme-gradient-main"
+          pic={themeGradientPic}
+          /*
               歌词页「封面主色」：这一层铺的是主题背景图，但蒙版要染的是**当前歌曲封面**的主色
               —— 底图换了、取色源不能跟着换，否则染出来的是主题图自己的颜色，
               与播放详情页那套「随歌变色」对不上（见 GradientBackground 的 `palettePic`）。
               没有封面时（主页 / 未播放）不传，回落成按主题背景图自己取色。
             */
-            palettePic={typeof pic === 'string' ? pic : undefined}
-            blur={GRADIENT_BLUR_RADIUS}
-            // 同上：不能用 theme.blur 门控真高斯链（会连带关掉参数调试与 MIN_BLUR 下限）
-            trueGaussian
-            maskStyle={maskStyle}
-            maskStyleFadeProgress={maskStyleFade}
-            tune={bgTune}
-            forceRenderScript={forceRenderScript}
-          />
-        ) : disableBackground ? null : (
-          <ImageBackground
-            style={{
-              ...StyleSheet.absoluteFillObject,
-              backgroundColor: theme['c-content-background'],
-            }}
-            source={bgSource}
-            resizeMode="cover"
-            blurRadius={bgSource ? BLUR_RADIUS : undefined}
+          palettePic={typeof pic === 'string' ? pic : undefined}
+          blur={GRADIENT_BLUR_RADIUS}
+          // 同上：不能用 theme.blur 门控真高斯链（会连带关掉参数调试与 MIN_BLUR 下限）
+          trueGaussian
+          maskStyle={maskStyle}
+          maskStyleFadeProgress={maskStyleFade}
+          tune={bgTune}
+          forceRenderScript={forceRenderScript}
+        />
+      ) : disableBackground ? null : (
+        <ImageBackground
+          style={{
+            ...StyleSheet.absoluteFillObject,
+            backgroundColor: theme['c-content-background'],
+          }}
+          source={bgSource}
+          resizeMode="cover"
+          blurRadius={bgSource ? BLUR_RADIUS : undefined}
+        >
+          {hasBg ? (
+            <View
+              style={{
+                flex: 1,
+                flexDirection: 'column',
+                backgroundColor: theme['c-content-background'],
+                // 不透明度值域 0–100（每档 1 = 1%）：全局值与播放详情页独立值同域。
+                opacity: picOpacity / 100,
+              }}
+            ></View>
+          ) : null}
+        </ImageBackground>
+      )
+
+    return (
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        {glassSourceNativeId == null || bgLayer == null ? (
+          bgLayer
+        ) : (
+          <View
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            nativeID={glassSourceNativeId}
+            collapsable={false}
           >
-            {hasBg ? (
-              <View
-                style={{
-                  flex: 1,
-                  flexDirection: 'column',
-                  backgroundColor: theme['c-content-background'],
-                  // 不透明度值域 0–100（每档 1 = 1%）：全局值与播放详情页独立值同域。
-                  opacity: picOpacity / 100,
-                }}
-              ></View>
-            ) : null}
-          </ImageBackground>
+            {bgLayer}
+          </View>
         )}
         <View
           style={{
             flex: 1,
             flexDirection: 'column',
-            backgroundColor: hasBg ? undefined : (contentBackgroundColor ?? theme['c-main-background']),
+            backgroundColor: hasBg
+              ? undefined
+              : (contentBackgroundColor ?? theme['c-main-background']),
           }}
         >
           {children}
         </View>
       </View>
     )
-  }, [children, pic, theme, bgStyle, maskStyle, maskStyleFade, bgTune, trueGaussianGradientEnabled, windowSize.height, windowSize.width, BLUR_RADIUS, GRADIENT_BLUR_RADIUS, picOpacity, gradientEnabled, themeGradientPic, themeGradientEnabled, disableBackground, contentBackgroundColor])
+  }, [
+    children,
+    pic,
+    theme,
+    bgStyle,
+    maskStyle,
+    maskStyleFade,
+    bgTune,
+    trueGaussianGradientEnabled,
+    windowSize.height,
+    windowSize.width,
+    BLUR_RADIUS,
+    GRADIENT_BLUR_RADIUS,
+    picOpacity,
+    gradientEnabled,
+    themeGradientPic,
+    themeGradientEnabled,
+    disableBackground,
+    contentBackgroundColor,
+    // 折射源 id 参与渲染结构（决定要不要多包那层 nativeID 视图），必须在依赖里：
+    // 漏了它只会停在首帧取值——播放详情页传的是常量所以看不出问题，但别人一旦改成运行期可变就会静默不更新。
+    glassSourceNativeId,
+  ])
 
   return (
     <>

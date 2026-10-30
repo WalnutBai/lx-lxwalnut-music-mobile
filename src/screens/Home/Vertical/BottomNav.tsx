@@ -42,6 +42,7 @@ const renderIcon = (name: string, color: string) => {
 export default memo(({ activeKey, onSelect, onHeightChange }: BottomNavProps) => {
   const theme = useTheme()
   const t = useI18n()
+  // 底部安全区自己算（HEAD 语义：6 + inset），不再依赖任何外壳组件
   const bottomInset = useBottomInset()
 
   const handleLayout = useCallback(
@@ -55,9 +56,13 @@ export default memo(({ activeKey, onSelect, onHeightChange }: BottomNavProps) =>
     <View
       style={[
         styles.container,
-        { backgroundColor: theme['c-content-background'] },
-        // 底部安全区（手势条/三键导航）叠加在基础内边距上，整个高度都会计入 onLayout 上报值
-        { paddingBottom: 6 + bottomInset },
+        // 2026-10-30：`DockHost` 已删除，底色与底部安全区**回到本组件自己**（HEAD 原样）：
+        // 底色 `c-content-background`、`paddingBottom: 6 + 系统导航栏 inset`。
+        {
+          backgroundColor: theme['c-content-background'],
+          paddingTop: 6,
+          paddingBottom: 6 + bottomInset,
+        },
       ]}
       onLayout={handleLayout}
     >
@@ -79,10 +84,7 @@ export default memo(({ activeKey, onSelect, onHeightChange }: BottomNavProps) =>
             >
               {renderIcon(item.icon, iconColor)}
             </View>
-            <Text
-              size={10}
-              style={{ color: isActive ? theme['c-font'] : theme['c-font-label'] }}
-            >
+            <Text size={10} style={{ color: isActive ? theme['c-font'] : theme['c-font-label'] }}>
               {t(item.labelKey)}
             </Text>
           </TouchableOpacity>
@@ -97,8 +99,7 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingTop: 6,
-    // paddingBottom 由运行时计算（基础 6 + 底部安全区 inset），见渲染处
+    // paddingTop / paddingBottom 由渲染处给（HEAD 级 6 / 6）
   },
   item: {
     alignItems: 'center',

@@ -27,6 +27,8 @@ export default () => {
   const theme = useTheme()
   const { isScanning, scanProgress } = useLocalScanState()
   const bottomSafePadding = useBottomPlayerSafePadding()
+  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
+  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
 
   const onlyScanFolders = useSettingValue(LM_SETTING_KEYS.onlyScanFolders)
   const scanFolders = useSettingValue(LM_SETTING_KEYS.scanFolders)
@@ -131,6 +133,7 @@ export default () => {
   return (
     <>
       <ScrollView
+        scrollEventThrottle={16}
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: 12,

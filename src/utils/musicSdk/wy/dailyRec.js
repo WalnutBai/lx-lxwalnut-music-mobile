@@ -217,7 +217,14 @@ export default {
       if (statusCode !== 200 || body.code !== 200) {
         throw new Error((body && body.message) || '获取相似歌曲失败')
       }
-      return body.songs
+      // 必须在 SDK 层映射成标准 MusicInfoOnline：原先 `return body.songs` 返回的是 weapi 原始对象，
+      // 没有 id 前缀 / singer / meta，界面层只能自己猜字段——首页扫 `meta.picUrl` 恒空（相似歌曲卡无封面），
+      // `playSongs` 也拿不到 `meta.songId`。字段形状不许漏到界面层。
+      return await musicDetailApi.filterList({
+        songs: body.songs ?? [],
+        privileges: [],
+        forceQualityDetail: true,
+      })
     } catch (error) {
       console.error(`获取相似歌曲失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error instanceof Error ? error.message : error)
       if (retryNum < maxRetries - 1) {

@@ -9,6 +9,7 @@ import hotSearch from './hotSearch'
 import comment from './comment'
 import user from './user'
 import dailyRec from './dailyRec'
+import homeFeed from './homeFeed'
 import {resolveQualityAlias} from "@/utils/musicSdk/utils";
 // import tipSearch from './tipSearch'
 
@@ -23,6 +24,7 @@ const tx = {
   comment,
   user,
   dailyRec,
+  homeFeed,
 
   getMusicUrl(songInfo, type) {
     const qualityToRequest = resolveQualityAlias('tx', type);

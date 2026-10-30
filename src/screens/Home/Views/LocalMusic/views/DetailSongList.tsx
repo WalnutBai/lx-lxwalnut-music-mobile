@@ -39,6 +39,8 @@ export default ({
 }) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
+  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
+  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
   const t = useI18n()
   const playMusicInfo = usePlayMusicInfo()
   // 整页等比（基准 = 用户手机横屏实测 869dp，见 getPageScale）：
@@ -176,10 +178,7 @@ export default ({
         }}
       >
         {onBack ? (
-          <TouchableOpacity
-            style={{ paddingHorizontal: 8, paddingVertical: 6 }}
-            onPress={onBack}
-          >
+          <TouchableOpacity style={{ paddingHorizontal: 8, paddingVertical: 6 }} onPress={onBack}>
             <Icon name="chevron-left" color={theme['c-font']} size={20} />
           </TouchableOpacity>
         ) : null}
@@ -191,6 +190,7 @@ export default ({
         </Text>
       </View>
       <FlatList
+        scrollEventThrottle={16}
         data={songs}
         keyExtractor={(song) => song.id}
         renderItem={renderItem}

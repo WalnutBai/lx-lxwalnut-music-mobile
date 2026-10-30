@@ -1,5 +1,5 @@
 import { memo, useCallback } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity, type GestureResponderEvent } from 'react-native'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
@@ -42,7 +42,7 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
   const txAlbumId = getTxAlbumNumericId(item)
   // hooks 不能条件调用，两个都调，最后按音源取用
   const isWySubscribed = useIsWyAlbumSubscribed(isTx ? undefined : item.id)
-  const isTxSubscribed = useIsTxAlbumSubscribed(txAlbumId)
+  const isTxSubscribed = useIsTxAlbumSubscribed(txAlbumId ?? undefined)
   const isSubscribed = isTx ? isTxSubscribed : isWySubscribed
 
   const extractMidFromPicUrl = (picUrl: string) => {
@@ -69,7 +69,7 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
     navigations.pushAlbumDetailScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!, albumInfo)
   }
 
-  const toggleSubscribe = useCallback((event) => {
+  const toggleSubscribe = useCallback((event: GestureResponderEvent) => {
     event.stopPropagation()
     const newSubState = !isSubscribed
 
@@ -114,7 +114,7 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
       } else {
         removeWySubscribedAlbum(item.id)
       }
-    }).catch(err => {
+    }).catch((err: any) => {
       toast(`操作失败: ${err.message}`)
     })
   }, [isSubscribed, isTxSubscribed, isTx, txAlbumId, item])

@@ -184,7 +184,16 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const themeGradientPic = useThemeGradientBg()
   const hasBg = Boolean(bgSource) || !!themeGradientPic
   const bgStyle = useSettingValue('playDetail.bgStyle')
-  const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
+  /*
+    弹窗背景必须与**播放详情页**逐参一致（2026-10-30）：取色真值是布尔 `playDetail.bgTint`，
+    页面侧的 effective maskStyle 由 `screens/PlayDetail/index.tsx` 的 `maskStyleOverride` 决定 ——
+    读 `playDetail.bgMaskStyle` 会得出第三个值（播放页上它没有可观测效果，见
+    `components/PageContent.tsx` 的 maskStyleIsTintPreset）。
+    ⚠️ **不再传 `maskStyleFadeProgress`**：页面侧已删掉该 prop，取色开 = 整页常驻封面主色板
+    （`lyricMaskFadeEnabled` 为 false ⇒ `main = tuneTintStops`）。弹窗若还传 fade，会变成
+    「页面有色、弹窗灰」的新不一致 —— 两个入口同参，一行都不能单独加回去。
+  */
+  const bgTint = useSettingValue('playDetail.bgTint')
   const bgTune = useBgTune()
   const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
   // 「高级设置」的显隐。这块开关**不在本弹窗里** —— 它是调试面板「实验功能」里的
@@ -264,7 +273,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                 pic={gradientPic}
                 blur={blur}
                 trueGaussian
-                maskStyle={bgMaskStyle}
+                maskStyle={bgTint ? 'tint' : 'original'}
                 tune={bgTune}
                 forceRenderScript={forceRenderScript}
               />
@@ -278,7 +287,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                 palettePic={gradientPic}
                 blur={blur}
                 trueGaussian
-                maskStyle={bgMaskStyle}
+                maskStyle={bgTint ? 'tint' : 'original'}
                 tune={bgTune}
                 forceRenderScript={forceRenderScript}
               />

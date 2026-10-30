@@ -20,9 +20,25 @@ import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import GlobalSearch from '@/components/GlobalSearch'
 import React from 'react'
 import { requestSettingDetailBack } from '@/core/common'
+import { isDockLayout } from './uiLayout'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
+}
+
+/**
+ * 「顶栏上的菜单/返回按钮现在按下去有用吗」。
+ *
+ * 样式四的双 Dock 外壳不挂抽屉（`Vertical/Content.tsx:133` 明写本分支侧边栏完全不存在、
+ * `DrawerLayoutFixed` 只在非 Dock 分支渲染），所以 `changeMenuVisible` 事件在那里**没有接收者**，
+ * `drawer.current?.openDrawer()` 在 ref 为空时静默不动作 —— 留着按钮就是「点了没反应」。
+ *
+ * 但设置详情的「返回」走 `requestSettingDetailBack()`，与抽屉无关，必须一直可用。
+ * 所以判据是「有抽屉 或 是设置详情」，不是单纯看档位。
+ */
+const useMenuActionable = (isSettingDetail: boolean) => {
+  const hasDrawer = !isDockLayout(useSettingValue('list.uiLayout'))
+  return isSettingDetail || hasDrawer
 }
 const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
   'nav_my_playlist',
@@ -42,6 +58,7 @@ const LeftHeader = () => {
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
+  const canOpenMenu = useMenuActionable(isSettingDetail)
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
     else global.app_event.changeMenuVisible(true)
@@ -55,19 +72,21 @@ const LeftHeader = () => {
       }}
     >
       <View style={styles.left}>
-        <TouchableOpacity
-          style={styles.btn}
-          onPress={openMenu}
-          accessibilityRole="button"
-          accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
-        >
-          <Icon
-            color={theme['c-font']}
-            name={isSettingDetail ? 'chevron-left' : 'menu'}
-            size={18}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
+        {canOpenMenu ? (
+          <TouchableOpacity
+            style={styles.btn}
+            onPress={openMenu}
+            accessibilityRole="button"
+            accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
+          >
+            <Icon
+              color={theme['c-font']}
+              name={isSettingDetail ? 'chevron-left' : 'menu'}
+              size={18}
+            />
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity style={styles.titleBtn} onPress={canOpenMenu ? openMenu : undefined}>
           <Text style={styles.leftTitle} size={18}>
             {title}
           </Text>
@@ -90,6 +109,7 @@ const RightHeader = () => {
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
   const isSearchPage = id === 'nav_search'
+  const canOpenMenu = useMenuActionable(isSettingDetail)
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
     else global.app_event.changeMenuVisible(true)
@@ -105,7 +125,7 @@ const RightHeader = () => {
       <View style={styles.left}>
         <TouchableOpacity
           style={styles.titleBtn}
-          onPress={openMenu}
+          onPress={canOpenMenu ? openMenu : undefined}
           accessibilityRole="button"
           accessibilityLabel={isSettingDetail ? '返回' : title}
         >
@@ -116,14 +136,16 @@ const RightHeader = () => {
         </TouchableOpacity>
       </View>
       {isSearchPage ? headerComponents[id] : <GlobalSearch />}
-      <TouchableOpacity
-        style={styles.btn}
-        onPress={openMenu}
-        accessibilityRole="button"
-        accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
-      >
-        <Icon color={theme['c-font']} name={isSettingDetail ? 'chevron-left' : 'menu'} size={18} />
-      </TouchableOpacity>
+      {canOpenMenu ? (
+        <TouchableOpacity
+          style={styles.btn}
+          onPress={openMenu}
+          accessibilityRole="button"
+          accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
+        >
+          <Icon color={theme['c-font']} name={isSettingDetail ? 'chevron-left' : 'menu'} size={18} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   )
 }

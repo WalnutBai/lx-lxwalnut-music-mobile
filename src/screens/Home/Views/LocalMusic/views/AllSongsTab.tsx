@@ -62,6 +62,8 @@ export default ({
 }) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
+  // Dock 滚动折叠（X3）：只转发纵向滚动，折叠状态由 Dock 一侧持有；无 Provider（push 屏/旧布局）时原样返回 undefined，零开销
+  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
   const t = useI18n()
   const playMusicInfo = usePlayMusicInfo()
   const isHorizontalMode = useHorizontalMode()
@@ -385,6 +387,8 @@ export default ({
       <FlatList
         key={`local_songs_${columnCount}`}
         ref={flatListRef}
+
+        scrollEventThrottle={16}
         data={filteredSongs}
         keyExtractor={(song) => song.id}
         renderItem={renderItem}

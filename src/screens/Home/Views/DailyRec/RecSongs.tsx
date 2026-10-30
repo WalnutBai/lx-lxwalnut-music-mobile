@@ -3,7 +3,6 @@ import { TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import wyApi from '@/utils/musicSdk/wy'
-import musicDetailApi from '@/utils/musicSdk/wy/musicDetail'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { autoSaveDailyPlaylist, handlePlay } from './listAction'
@@ -205,16 +204,15 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
               if (!cacheItem) continue
 
               if (similarSongsRaw.length > 0) {
+                // SDK 层已返回标准 MusicInfoOnline（wy/dailyRec.js getSimilarSongs 内做 filterList），
+                // 这里只做去重与追加，不再 map 一次。`s.id` 是 `wy_<songId>`，与日推列表同前缀，可直接比。
                 const uniqueSimilarSongs = similarSongsRaw.filter((s) => !allDailySongIds.has(s.id))
                 uniqueSimilarSongs.forEach((ns) => allDailySongIds.add(ns.id))
                 if (uniqueSimilarSongs.length > 0) {
-                  const detailedSongs = await musicDetailApi.filterList({
-                    songs: uniqueSimilarSongs,
-                    privileges: [],
-                    forceQualityDetail: true,
-                  })
                   const existingSimilarIds = new Set(cacheItem.similarSongs.map((s) => s.id))
-                  const songsToAppend = detailedSongs.filter((s) => !existingSimilarIds.has(s.id))
+                  const songsToAppend = uniqueSimilarSongs.filter(
+                    (s: LX.Music.MusicInfoOnline) => !existingSimilarIds.has(s.id)
+                  )
                   if (songsToAppend.length > 0) {
                     cacheItem.similarSongs.push(...songsToAppend)
                   }

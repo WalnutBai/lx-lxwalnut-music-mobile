@@ -15,6 +15,7 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   'play_detail_setting_bg_pic_opacity': 'play',
   'play_detail_setting_bg_style_global': 'play',
   'play_detail_setting_bg_style_trueGaussianGradient': 'play',
+  'play_detail_setting_bg_tint': 'play',
   'play_detail_setting_bg_tune': 'play',
   'play_detail_setting_bg_tune_alpha': 'play',
   'play_detail_setting_bg_tune_blur_radius': 'play',

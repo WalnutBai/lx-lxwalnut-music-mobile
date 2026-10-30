@@ -98,7 +98,7 @@ const transformSong = (item, index) => {
   }
 }
 
-const transformSongList = async (rawList) => {
+export const transformSongList = async (rawList) => {
   if (!rawList || !Array.isArray(rawList)) return []
   const songList = rawList.map((item, i) => transformSong(item, i)).filter(Boolean)
   const hashList = songList.map((s) => s.hash).filter(Boolean)

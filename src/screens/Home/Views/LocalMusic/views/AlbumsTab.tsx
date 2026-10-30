@@ -55,6 +55,8 @@ export default ({
   const { width: windowW } = useWindowSize()
   const pageScale = getPageScale(windowW)
   const bottomSafePadding = useBottomPlayerSafePadding()
+  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
+  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
   // 详情视图：点专辑切到该专辑歌曲列表（同屏条件渲染，与 NewListUI→MusicList 一致）
   const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
 
@@ -198,6 +200,8 @@ export default ({
         {viewMode === 'grid' && width > 0 ? (
           <FlatList
             key={`grid_${rowInfo.num}`}
+
+            scrollEventThrottle={16}
             data={gridList}
             keyExtractor={(item) => item.key}
             renderItem={renderGridItem}
@@ -218,6 +222,8 @@ export default ({
         ) : viewMode === 'list' ? (
           <FlatList
             key={`album_list_${listColumnCount}`}
+
+            scrollEventThrottle={16}
             data={filteredAlbums}
             keyExtractor={(album) => album.key}
             renderItem={renderListItem}

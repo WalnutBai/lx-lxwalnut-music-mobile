@@ -11,6 +11,10 @@ import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsHomePageScroll from './IsHomePageScroll'
 import LandscapeMode from './LandscapeMode'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
+import SidebarPerf from './SidebarPerf'
+import HomeTopActions from './HomeTopActions'
+import HomeWallpaper from './HomeWallpaper'
+import HomeHiddenPlatforms from './HomeHiddenPlatforms'
 import { useI18n } from '@/lang/i18n'
 import NavMenu from '@/screens/Home/Views/Setting/settings/Basic/NavMenu.tsx'
 
@@ -29,6 +33,10 @@ export default memo(() => {
         <ShareType />
         <LandscapeMode />
         <DrawerLayoutPosition />
+        <SidebarPerf />
+        <HomeTopActions />
+        <HomeWallpaper />
+        <HomeHiddenPlatforms />
         <FontSize />
       </Section>
       <Section title={t('setting_basic_nav_menu')} sectionId="setting_basic_nav_menu">

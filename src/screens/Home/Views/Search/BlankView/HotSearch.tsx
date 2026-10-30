@@ -4,7 +4,7 @@ import { type Source, type InitState } from '@/store/hotSearch/state'
 import Button from '@/components/common/Button'
 import { getList } from '@/core/hotSearch'
 import Text from '@/components/common/Text'
-import { createStyle, toast } from '@/utils/tools'
+import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { Icon } from '@/components/common/Icon'
@@ -89,9 +89,6 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
       .then((words) => {
         if (isUnmountedRef.current) return
         if (words.length) listCache.set(source, words)
-        if (refresh && words.length && isSameList(listRef.current, words)) {
-          toast('今日暂无更多热门搜索')
-        }
         applyList(words)
       })
       .finally(() => {

@@ -60,7 +60,10 @@ export default memo(
               />
             )}
           </View>
-          <Text style={[styles.title, k > 1 && { fontSize: 12 * k, marginBottom: 5 * k }]} numberOfLines={2}>
+          <Text
+            style={[styles.title, k > 1 && { fontSize: 12 * k, marginBottom: 5 * k }]}
+            numberOfLines={2}
+          >
             {name}
           </Text>
           {subText ? (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import state, { type InitState } from './state'
 import { getListMusics } from '@/core/list'
+import { LIST_IDS } from '@/config/constant'
 
 export const useMyList = () => {
   const [lists, setList] = useState(state.allList)
@@ -38,6 +39,46 @@ export const useActiveListId = () => {
   }, [])
 
   return id
+}
+
+/**
+ * 「我的收藏」（`LIST_IDS.LOVE`）里所有歌曲 id 的集合 —— 给本地域做「红心筛选」用。
+ *
+ * 为什么不是现成的：`store/list/state.ts` 只存列表**元数据**（id/name），歌曲内容在
+ * `utils/listManage.ts` 的 `allMusicList` 内存缓存里，落盘键是 `@list__<id>`。
+ * 所以「某歌是否已收藏」在当前代码里只能 `await getListMusics(LIST_IDS.LOVE)` 后自己建集合。
+ *
+ * 用法边界（写给消费方）：
+ * - 这是一次性装载 + `mylistUpdated` 时重算，**不是逐首响应式**；筛选是用户点一下时算一次，够用。
+ * - 本地曲目的 id 就是文件路径（`screens/Home/Views/LocalMusic/scan.ts:111-125` 的 `id: path`），
+ *   所以直接 `keys.has(localSong.id)` 即可。
+ * - ⚠️ `mylistUpdated` 是列表**元数据**变更事件；若将来发现「加歌后集合不刷新」，
+ *   说明要在 `utils/listManage.ts` 的增删路径上补一次事件，**别在用户界面里轮询**。
+ */
+export const useLoveListKeys = (): Set<string> => {
+  const [keys, setKeys] = useState<Set<string>>(() => new Set())
+
+  useEffect(() => {
+    let alive = true
+    const reload = () => {
+      void getListMusics(LIST_IDS.LOVE)
+        .then((list) => {
+          if (!alive) return
+          setKeys(new Set(list.map((item) => item.id)))
+        })
+        .catch(() => {
+          /* 读取失败保持上一次的集合，不清空 —— 清空会让筛选结果瞬间变空 */
+        })
+    }
+    reload()
+    global.state_event.on('mylistUpdated', reload)
+    return () => {
+      alive = false
+      global.state_event.off('mylistUpdated', reload)
+    }
+  }, [])
+
+  return keys
 }
 
 export const useMusicList = () => {

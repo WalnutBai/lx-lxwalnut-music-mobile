@@ -129,7 +129,11 @@ export default memo(
           onLongPress={onLongPress}
           delayLongPress={350}
         >
-          <View style={showIndex ? { ...styles.snIndex, width: dim(40) } : { ...styles.sn, width: dim(70) }}>
+          <View
+            style={
+              showIndex ? { ...styles.snIndex, width: dim(40) } : { ...styles.sn, width: dim(70) }
+            }
+          >
             {showIndex ? (
               active ? (
                 <PlayingIcon />

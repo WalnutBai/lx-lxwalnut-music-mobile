@@ -13,8 +13,8 @@ export interface MusicListType {
   loadList: (text: string, source: Source) => void
 }
 
-export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
-  ({ onOpenDetail }, ref) => {
+export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; onScroll?: OnlineListProps['onScroll'] }>(
+  ({ onOpenDetail, onScroll }, ref) => {
     const listRef = useRef<OnlineListType>(null)
     const searchInfoRef = useRef<{ text: string; source: Source }>({ text: '', source: 'kw' })
     const isUnmountedRef = useRef(false)
@@ -240,6 +240,8 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void }>(
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onPlayList={handlePlayList}
+        // 双 Dock 折叠（2026-10-30）：`OnlineList` 已透传 onScroll（index.tsx:55/97/411），这里只转一手
+        onScroll={onScroll}
         forcePlayList
         checkHomePagerIdle
       />

@@ -4,11 +4,13 @@ import { useHorizontalMode } from '@/utils/hooks'
 
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
-// 歌词页「封面主色」蒙版的过渡进度（运行时，不落盘）—— 滑动过程中 0→1 跟随手指，
-// 背景层据此把原色板与封面色板交叉淡入，而不是等翻页停稳后硬切（见该模块顶部注释）
-import { lyricMaskFadeProgress } from './lyricMaskFade'
 import BgTuneDebugOverlay from './components/BgTuneDebugOverlay'
 import PageContent from '@/components/PageContent'
+// 液态玻璃的折射源 id：本屏背景层挂这个 nativeID，歌词页那枚浮动播放按钮（`Lyric.tsx`）按它采样。
+// ⚠️ 不能复用首页的 `LIQUID_GLASS_SOURCE_ID`：`lookupSource()` 会越过 ReactRootView 爬到 Activity
+// 的 DecorView 去找，复用的结果是「找到了首页那份背景、折射出隔壁屏的内容」——看起来有效果，实际是错的
+// （见 `LiquidGlassView.java` 的 root 比对与 cross-screen 上报）。
+import { PLAY_DETAIL_GLASS_SOURCE_ID } from '@/components/player/PlayerBar/LiquidGlass'
 import StatusBar from '@/components/common/StatusBar'
 import { useSettingValue } from '@/store/setting/hook'
 import settingActions from '@/store/setting/action'
@@ -28,6 +30,17 @@ export default ({ componentId }: { componentId: string }) => {
   // 界面调试（可视化拖拽编辑器）开关。放在这里而不是 PageContent：
   // PageContent 是通用背景容器（首页 / 歌手页都在用），调试界面只属于播放详情页。
   const bgTuneDebug = useSettingValue('playDetail.bgTuneDebug')
+  /*
+    「取色」总闸（`playDetail.bgTint`，默认 true）。
+
+    本页是它**唯一**的消费点：这里决定往 `PageContent` 传什么蒙版覆盖，
+    判定侧的前置在 `components/PageContent.tsx:121`（`maskStyleIsTintPreset` 与上 `bgTint`）。
+    两处必须成对，缺一处就会出现「关了还在取色」或「开了没取色」。
+
+    为什么开关落在这一层而不是 `bgMaskStyle`：本页无条件传 `maskStyleOverride`，
+    `bgMaskStyle` 的值在这里会被整体顶掉、不可观测（`PageContent.tsx:102-104`）。
+  */
+  const bgTint = useSettingValue('playDetail.bgTint')
 
   /** 退出调试界面：只关掉这个开关，已调好的参数（`playDetail.bgTune`）原样保留 */
   const closeBgTuneDebug = useCallback(() => {
@@ -87,14 +100,39 @@ export default ({ componentId }: { componentId: string }) => {
       enableGradientBg
       usePlayDetailBgValues
       /*
-        蒙版固定用「封面主色」档，由 `maskStyleFadeProgress` 决定显示多少：
-        播放主页 0（用户原色板）、歌词页 1、翻页过程中是中间值。
-        以前这里是 `isLyricPage ? 'tint' : undefined` —— 布尔只能在翻页停稳后翻转，
-        于是蒙版在那一刻硬切（还伴随整棵渐变 SVG 重建）⇒ 切歌词页「一闪一闪」。
-        竖屏分页写进度、横屏不分页（卸载时归零），见 `lyricMaskFade.ts`。
+        蒙版覆盖：开「取色」→ **整页常驻封面色板**；关 → 原始灰紫色板。
+
+        ⚠️ 2026-10-30 起不再传 `maskStyleFadeProgress`（原先是主页 0 → 歌词页 1 的跟手淡入）。
+        原因：不传 fade 时 `lyricMaskFadeEnabled = maskStyleFadeProgress != null && tintMaskEnabled`
+        为 false（`components/PlayDetail/components/GradientBackground.tsx:1013`），主渐变取
+        `main = tuneTintStops`（`:1106`）—— **播放主页本身就是封面色板，一进页面就看得见**。
+        传了 fade 则主渐变恒为未重染的 `tuneMainBase`（灰紫），封面色只出现在歌词页那一层
+        （`:1150-1154`，不透明度 = 翻页进度 `:574-585`）⇒ 主页上开关开与不开像素级相同，
+        等于没有开关（用户 2026-10-30 反馈「开了没有任何效果」正是这条）。
+
+        代价写清：**主页与歌词页现在同色，翻页不再有变色过渡**（同色无可过渡）。
+        换歌时的色板交叉淡出仍在：`baseCrossfade` 走 `gaussianStops`（`:566`、`STOPS_CROSSFADE_MS`
+        360ms 见 `:396`），旧色板压在新色板之上淡出。
+
+        关「取色」（`bgTint === false`）传 `'original'` ⇒ `tintMaskEnabled` 为 false
+        （`GradientBackground.tsx:998-999`）、`tuneTintStops` 为 null ⇒ 主渐变回落
+        `ORIGINAL_TUNE` 灰紫字面色板（`core/bgTune.ts:280-283`），取色整条不消费。
+
+        ⚠️ `Vertical/StyleOne.tsx:95/109/115/120` 仍在写 `lyricMaskFadeProgress`，但本文件
+        已不再消费它（横屏更是从不写、恒 0）。留着是为将来恢复「主页→歌词页变色」时不必重建
+        那条跟手链路；写的是模块级 `Animated.Value`，不触发 React 重渲染，无帧成本。
+        ⚠️ 顺带效果：横屏没有分页 ⇒ 旧写法下 `lyricMaskFadeEnabled` 恒真、主渐变恒为灰紫，
+        横屏其实一直看不到取色；去掉 fade 后横屏也走 `tuneTintStops`，横竖屏一致。
       */
-      maskStyleOverride="tint"
-      maskStyleFadeProgress={lyricMaskFadeProgress}
+      maskStyleOverride={bgTint ? 'tint' : 'original'}
+      /*
+        液态玻璃折射源：`PageContent` 会**只把背景层**（不是整页）多包一层带 nativeID 的
+        `collapsable={false}` 视图，页面内容与玻璃按钮是它的兄弟节点 —— 这正满足原生的三条硬要求：
+        ① 源不能是玻璃的祖先（否则 `isAncestorOfSelf` 直接不画）；② 源矩形要覆盖玻璃所在区域
+        （背景层是 `absoluteFill`）；③ 源里不能含玻璃自身。
+        不挂这一层，歌词页那枚按钮会走原生兜底「只铺 tint 不采样」，看起来是一块纯色玻璃。
+      */
+      glassSourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
     >
       <StatusBar />
       {isHorizontalMode ? (

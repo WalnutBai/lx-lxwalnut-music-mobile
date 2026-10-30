@@ -12,6 +12,7 @@ import * as apiCookie from './api-cookie'
 import artist from './artist'
 import album from './album'
 import extended from './extended'
+import homeFeed from './homeFeed'
 import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 import { getLogFilter } from '@/utils/debugLog'
 
@@ -26,6 +27,7 @@ const wy = {
   album,
   dailyRec,
   extended,
+  homeFeed,
   cookie: apiCookie,
   getMusicUrl(songInfo, type) {
     const cloudSongId = songInfo?._cloudSongId || songInfo?.meta?.cloudSongId

@@ -516,6 +516,23 @@ const ActionPathIcon = ({ name, size, color }: { name: string; size: number; col
     </Svg>
   )
 }
+/**
+ * 「听歌统计」图标 —— 直接移植下游矢量图 `ic_analytics_trend.xml`
+ * （`app/src/main/res/drawable/ic_analytics_trend.xml`：24dp / viewport 960×960 / 单条 path）。
+ *
+ * 为什么走 `react-native-svg` 而不是加进 iconfont：字体图标要重建 ttf + `selection.json`，
+ * 那是构建产物、属工程域；而 `react-native-svg` 是现成依赖，加一条 path 零成本、零构建。
+ * **以后遇到「上游缺某个下游图标」，优先照这个方式移植，不要去拿语义相近的图标顶替。**
+ */
+const AnalyticsTrendIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 960 960" fill="none">
+    <Path
+      d="M140,740l-60,-60 300,-300 160,160 284,-320 56,56 -340,384 -160,-160 -240,240Z"
+      fill={color}
+    />
+  </Svg>
+)
+
 export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }: SvgIconProps) => {
   const finalSize = rawSize ?? scaleSizeW(size)
 
@@ -575,6 +592,8 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <DragHandleIcon size={finalSize} color={color} />
       case 'leaderboard':
         return <LeaderboardIcon size={finalSize} color={color} />
+      case 'analytics-trend':
+        return <AnalyticsTrendIcon size={finalSize} color={color} />
       default:
         return <ActionPathIcon name={name} size={finalSize} color={color} />
     }

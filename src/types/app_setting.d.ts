@@ -5,6 +5,14 @@ declare global {
   namespace LX {
     type AddMusicLocationType = 'top' | 'bottom'
     type DownloadFileNameFormat = '歌名 - 歌手' | '歌手 - 歌名' | '歌名'
+    /**
+     * 侧边栏（抽屉）背景渲染档位：
+     * - `standard`：静止时抽屉内保留实时高斯；开合动画期间离开实时光路（原生 `freezeBlur` 帧复用）
+     * - `low`：抽屉内永不出现实时高斯（静止也不出现），走一次性静态预模糊位图 / 纯色底
+     * ⚠️ `low` 不等于「把背景层整层砍掉」：背景图仍可保留，扣的是每帧重算的高斯。
+     * 只影响「抽屉这一层怎么画」，不改写 `theme.blur` / `playDetail.bgStyle` 等既有配置。
+     */
+    type SidebarPerf = 'standard' | 'low'
     interface PlayDetailProfile {
       playbackRate: number
       lyricProgressEnabled: boolean
@@ -76,6 +84,13 @@ declare global {
        * 抽屉组件弹出方向
        */
       'common.drawerLayoutPosition': 'left' | 'right'
+
+      /**
+       * 侧边栏背景渲染档位（低配机开合卡顿时可降到 low）。
+       * 与 drawerLayoutPosition / theme.blur / playDetail.bgStyle 正交：
+       * 只决定抽屉内背景层「画不画模糊/渐变」，不改写它们的值。
+       */
+      'common.sidebarPerf': SidebarPerf
 
       /**
        * 车机模式
@@ -212,6 +227,12 @@ declare global {
        * 听歌统计：是否统计 Web 播放
        */
       'playStats.enableWeb': boolean
+      /**
+       * 听歌统计：是否统计小爱音箱推送的播放（`core/init/player/playStats.ts:29` 的 mode→key 表、
+       * `PlayStats/views/ConfigView.tsx:19` 的开关都在用它）。默认值一直存在但类型此前漏声明 ——
+       * 2026-10-30 补齐（`tsc --noEmit` 的那条 `defaultSetting.ts` TS2353 即由此而来）。
+       */
+      'playStats.enableXiaoai': boolean
       /** 日志总开关；错误日志与音源测试日志始终保留。 */
       'common.isEnableLog': boolean
       'common.isEnableAccountLog': boolean
@@ -292,6 +313,12 @@ declare global {
       'theme.customBgPicPath': string
 
       'theme.sectionOpacity': number
+
+      /**
+       * 子容器（卡片内嵌层）背景不透明度，值域 0–100（每档 1 = 1%），消费按 `值 / 100` 换算。
+       * 默认值一直在 `config/defaultSetting.ts` 里，类型此前漏声明 —— 2026-10-30 补齐。
+       */
+      'theme.subContainerOpacity': number
 
       /**
        * 底层播放器（迷你播放条）背景不透明度。
@@ -551,6 +578,18 @@ declare global {
       'player.liquidGlassStyle': 'halcyon' | 'soft' | 'flat'
 
       /**
+       * 液态玻璃折射强度，值域 25~200（/100 换算 ⇒ 0.25~2），默认 100。
+       * 与 LE Music 的 `common.liquidGlassEffect` 同义：连续缩放折射带高/位移/模糊/色散四个参数
+       */
+      'player.liquidGlassEffect': number
+
+      /**
+       * 液态玻璃底色浓度，值域 0~150（/100 换算 ⇒ 0~1.5），默认 100。
+       * 与 LE Music 的 `common.liquidGlassTintOpacity` 同义：乘在 0.46(亮)/0.58(暗) 基线上
+       */
+      'player.liquidGlassTintOpacity': number
+
+      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'
@@ -640,6 +679,25 @@ declare global {
        * - `referenceBlur` 参考蒙版 + 加强模糊
        */
       'playDetail.bgMaskStyle': 'original' | 'tint' | 'blur' | 'tintBlur' | 'reference' | 'referenceBlur'
+
+      /**
+       * 播放页「模糊渐变」档的**取色**开关（是否按当前封面主色重染 ⑤ 主渐变）。
+       *
+       * 为什么必须是独立布尔、不能塞进 `playDetail.bgMaskStyle`：
+       * - 播放页的 effective `maskStyle` 被 `screens/PlayDetail/index.tsx` 的
+       *   `maskStyleOverride` 无条件改写成 `'tint'`（`components/PageContent.tsx` 的
+       *   `maskStyleIsTintPreset` 判定），`bgMaskStyle` 在播放页**没有可观测效果**，
+       *   绑上去会得到一个「按了没反应」的开关；
+       * - `bgMaskStyle` 已被归一化白名单收窄成 `original`/`tint` 二值（`config/setting.ts`
+       *   的 mergeSetting 段），加第三个枚举值会被当场抹回 `original`。
+       *
+       * 默认 `true` = 改造前的行为（播放页取色 + 歌词页色板交叉淡入）。
+       * 关闭时播放页回落 `core/bgTune.ts` 的 `ORIGINAL_TUNE` 灰紫字面色板。
+       *
+       * ⚠️ 只在「模糊渐变」档（`playDetail.bgStyle === 'trueGaussianGradient'`）下有意义，
+       * 「全局模糊」档不进 `GradientBackground`，界面上该项置灰。
+       */
+      'playDetail.bgTint': boolean
 
       /**
        * 播放页「真高斯模糊渐变」档的**参数调试**（动态模板）。
@@ -798,9 +856,38 @@ declare global {
       'search.enabledSources': Record<string, boolean>
 
       /**
-       * 我的列表 UI 样式：v1=平铺列表, v2=新样式卡片, v3=小爱面板, v4=预留样式
+       * 我的列表 UI 样式：v1=平铺列表, v2=新样式卡片, v3=小爱面板, v4=双 Dock + 五张新页面 + 本地音乐推挤抽屉
        */
       'list.uiLayout': 'v1' | 'v2' | 'v3' | 'v4'
+      /*
+        首页 / 我的页共用的「顶栏动作」配置（下游 `homeTopBarActionOrder` + `homeHiddenTopBarActions`，
+        `DashboardHomeScreen.kt:72-75` 与 `OnlineMineScreen.kt:630-633` 读的是同一套）。
+
+        ⚠️ 存 `string[]` 而不是下游的 CSV 字符串：RN 侧不需要自己解析分隔符（下游要接受 `, ， ; ；` 四种
+          并逐项 trim + 小写，那是 DataStore 只能存字符串逼出来的），数组存进来天然没有这类脏值。
+        ⚠️ **归一化在读取侧做**（`store/setting/hook.ts` 的 `useHomeTopBarActions`），照下游
+          `csvIds(default) = (存储ids + 默认ids).distinct()`：存过的顺序优先，缺的一律追加到末尾。
+          不要把归一化结果写回存储 —— 那样用户永远无法"恢复默认顺序"。
+        ⚠️ 6 个 id 里上游只有 `analytics` / `download` / `settings` 三个真有对应页面；
+          `random` / `ai` / `source` 上游无实现（`navigation.ts` 无对应 push*，首页无"换一批"，全仓无音源切换弹层）。
+          渲染方**不许**拿别的图标顶上，这三个要按「未实现」进差异说明。
+      */
+      'home.topBarActionOrder': string[]
+      /** 被隐藏的顶栏动作 id（顺序无关；未知 id 读取时丢弃） */
+      'home.hiddenTopBarActions': string[]
+      /*
+        首页「展示图片」（壁纸卡）的图片 URI（下游 `SettingsManager.KEY_HOME_FEATURE_WALLPAPER_URI`）。
+        空串 = 不渲染壁纸卡（下游同语义）；渲染方是 `screens/Home/Vertical/HomePage.tsx` 的 `WallpaperCard`
+        （`HomeFeedContent.kt:616-625`，卡在列表里、随内容滚走，不固定占首屏）。
+        ⚠️ 本键只是**数据**：写入口（设置页选图）未接之前它恒为空串、壁纸卡不出现，属预期。
+      */
+      'home.featureWallpaperUri': string
+      /**
+       * 首页平台胶囊里要隐藏的平台 id（下游 `unifiedSearchHiddenPlatforms`，`HomeFeedContent.kt:144-149`：
+       * 过滤后自动切到第一个可见平台）。空数组 = 全部显示。
+       * ⚠️ 数组必须进 `config/setting.ts` 的 `DEEP_KEYS`，否则 `mergeSetting` 会跳过它、设置项改了不生效。
+       */
+      'home.hiddenOnlinePlatforms': OnlineSource[]
       /**
        * 点击歌单、排行榜或搜索结果中的歌曲时，是否将当前结果切换为播放列表
        */

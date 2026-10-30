@@ -23,7 +23,21 @@ import { useTheme } from '@/store/theme/hook'
  */
 
 // 折射源挂载点：Home 根内容容器（src/screens/Home/index.tsx）
+// ⚠️ 这个字符串是**运行时契约**：所有折射源视图的 nativeID 都靠它匹配，改名 = 全部折射失效。
 export const LIQUID_GLASS_SOURCE_ID = 'lx-liquid-glass-home-source'
+
+/**
+ * 播放详情（`PlayDetail`，RNN push 出来的独立 screen）的折射源挂载点。
+ *
+ * 为什么必须单独一个：`lookupSource()`（`LiquidGlassView.java:425-437`）是从**玻璃自己的
+ * `getRootView()`** 往下找 nativeID。push 出来的 screen 若各自有独立 root，首页那枚常量在它的
+ * 根树里根本不存在 ⇒ 玻璃静默掉进「只铺底色不采样」的兜底（`:342-355`），表现为「玻璃还在，
+ * 但什么都不折射」。所以每个 push screen 的折射源要用自己的 id，由该 screen 的容器挂上。
+ *
+ * 用法：`<LiquidGlass enabled sourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID} … />`
+ * ＋ 同一 screen 的内容容器加 `nativeID={PLAY_DETAIL_GLASS_SOURCE_ID}`（两者必须同根树）。
+ */
+export const PLAY_DETAIL_GLASS_SOURCE_ID = 'lx-liquid-glass-playdetail-source'
 
 // 玻璃矩形四周的投影留白（dp）：须 ≥ shadowBlur(24) + shadowOffsetY(4)
 const SHADOW_MARGIN_DP = 28
@@ -87,9 +101,37 @@ interface Props {
   enabled: boolean
   /** 玻璃圆角（dp），与宿主胶囊圆角保持一致 */
   radius: number
+  /**
+   * 是否画外投影。默认 true（单枚时的形态）。
+   *
+   * 两枚胶囊上下叠放（Dock 的迷你胶囊在上、导航胶囊在下）时，只保留**上**面那枚的投影，
+   * 下面那枚传 false —— 判定依据在调用处写死（`DockHost.tsx` 导航胶囊那段注释），这里只记结论：
+   * 每枚视图四边各外扩 `SHADOW_MARGIN_DP`(28dp)，而两枚只隔 `DOCK.rowGap`(4dp)；
+   * 后画的**下**胶囊向上渗出 24dp 会直接压在上胶囊底边上（缝里发灰、边缘被抹脏），
+   * 而上胶囊的渗出去向是向下、正好被下胶囊的玻璃层盖住。两个都留 = 缝里双层投影，
+   * 两个都关 = Dock 失去接地阴影、浮不起来。
+   * 换布局（三枚以上 / 只留一枚）时要重新判，别照抄这里的取舍。
+   */
+  shadowEnabled?: boolean
+  /**
+   * 折射源 nativeID。缺省用首页根内容容器 `LIQUID_GLASS_SOURCE_ID`。
+   *
+   * 别的挂载点（push 出来的 screen，如播放详情）必须传自己那枚常量 —— 原生是从
+   * **玻璃自己的 root** 往下找的，跨 root 找不到就会静默退化成「只铺底色不采样」。
+   */
+  sourceNativeId?: string
+  /**
+   * 包装层样式透传（对齐 LE 的 `A14`：它的玻璃组件允许调用方传 style）。
+   *
+   * 只影响**包装层**（默认 `absoluteFill`）：传 `borderRadius` 等只改变裁形，
+   * 玻璃矩形本身仍由 `edgeMargin` 在着色器内还原，不受这里影响。
+   * ⚠️ 别在 style 里写 `opacity`：整层 opacity 会把投影一起淡化，
+   * 玻璃本体的不透明度要走 `player.liquidGlassOpacity`（进着色器的 `glassAlpha`）。
+   */
+  style?: StyleProp<ViewStyle>
 }
 
-export default memo(({ enabled, radius }: Props) => {
+export default memo(({ enabled, radius, shadowEnabled = true, sourceNativeId = LIQUID_GLASS_SOURCE_ID, style }: Props) => {
   const theme = useTheme()
   // 存储值 0~100，消费时 /100（与 theme.picOpacity 等键同域）；只作用于玻璃本体（glassAlpha），
   // 与外投影完全解耦（投影深浅由阴影强度滑条独立控制）
@@ -98,12 +140,18 @@ export default memo(({ enabled, radius }: Props) => {
   const glassStyle = useSettingValue('player.liquidGlassStyle') ?? 'halcyon'
   // 阴影强度 0~200，/100 后同时缩放投影浓度/大小/下移（100 = Halcyon Shadow.Default 原值）
   const shadowStrength = clamp((useSettingValue('player.liquidGlassShadow') ?? 100) / 100, 0, 2)
+  // LE `common.liquidGlassEffect` 同义（le_decomp.js:479417-479424，钳 0.25~2）：
+  // 连续缩放预设的 折射带高 / 位移 / 模糊 / 色散 四项，而不是只切换三档预设
+  const glassEffect = clamp((useSettingValue('player.liquidGlassEffect') ?? 100) / 100, 0.25, 2)
+  // LE `common.liquidGlassTintOpacity` 同义（le_decomp.js:479454，钳 0~1.5）：
+  // 乘在 0.46(亮)/0.58(暗) 的底色基线上
+  const tintOpacity = clamp((useSettingValue('player.liquidGlassTintOpacity') ?? 100) / 100, 0, 1.5)
 
   if (!enabled || LiquidGlassNative == null || !isLiquidGlassSupported()) return null
 
   const isDark = theme.isDark
   // LE 实测 tintAlpha：亮 0.46 / 暗 0.58（tint 色 亮白/暗黑，「看不清」主要靠这层白雾/黑雾）
-  const tintAlpha = isDark ? 0.58 : 0.46
+  const tintAlpha = (isDark ? 0.58 : 0.46) * tintOpacity
   // Highlight.Default 边缘光（Halcyon bottomBarGlassHighlightAlpha：亮 0.18 / 暗 0.10），
   // 描边带宽 0.5dp（Kyant Highlight 默认 width），实际发光在着色器内按边缘法线 × 45° 光向计算
   const highlightAlpha = isDark ? 0.1 : 0.18
@@ -116,8 +164,9 @@ export default memo(({ enabled, radius }: Props) => {
       // pointerEvents none：玻璃层不拦截播放栏的拖动/点击手势
       pointerEvents="none"
       // 不裁剪：原生气泡视图带投影留白溢出胶囊边界，胶囊侧需同时放开 overflow（见 index.tsx）。
-      // 整体 opacity 不设在 View 上——那会把投影一起淡化，玻璃本体的不透明度走 glassAlpha 进着色器
-      style={[StyleSheet.absoluteFill, styles.surface]}
+      // 整体 opacity 不设在 View 上——那会把投影一起淡化，玻璃本体的不透明度走 glassAlpha 进着色器。
+      // 调用方 `style` 并到最后：只影响包装层裁形，不改变玻璃矩形的几何。
+      style={[StyleSheet.absoluteFill, styles.surface, style]}
     >
       <LiquidGlassNative
         // 视图四边向外扩留白，玻璃矩形由 edgeMargin 在着色器内还原
@@ -130,21 +179,21 @@ export default memo(({ enabled, radius }: Props) => {
             bottom: -SHADOW_MARGIN_DP,
           },
         ]}
-        sourceNativeId={LIQUID_GLASS_SOURCE_ID}
+        sourceNativeId={sourceNativeId}
         cornerRadius={radius}
         // 折射预设参数（refractionHeight/offset 为 dp，blurRadius 为 raw px，dispersion 为纯数值）
-        refractionHeight={preset.refH}
-        refractionOffset={preset.refA}
-        blurRadius={preset.blur}
-        dispersion={preset.disp}
+        refractionHeight={preset.refH * glassEffect}
+        refractionOffset={preset.refA * glassEffect}
+        blurRadius={preset.blur * glassEffect}
+        dispersion={preset.disp * glassEffect}
         tintColor={isDark ? '#111114' : '#ffffff'}
         tintAlpha={tintAlpha}
         glassAlpha={glassOpacity}
         highlightAlpha={highlightAlpha}
         highlightWidth={0.5}
-        shadowAlpha={(isDark ? 0.26 : 0.12) * shadowStrength}
-        shadowBlur={24 * shadowStrength}
-        shadowOffsetY={4 * shadowStrength}
+        shadowAlpha={shadowEnabled ? (isDark ? 0.26 : 0.12) * shadowStrength : 0}
+        shadowBlur={shadowEnabled ? 24 * shadowStrength : 0}
+        shadowOffsetY={shadowEnabled ? 4 * shadowStrength : 0}
         edgeMargin={SHADOW_MARGIN_DP}
       />
     </View>

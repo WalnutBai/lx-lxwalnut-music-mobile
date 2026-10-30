@@ -40,6 +40,11 @@ const DEEP_KEYS = [
   // 参数调试是个对象（7 层参数 + 两层渐变的档位数组）。不在这个白名单里的话，
   // mergeSetting 会把非原始类型的值直接跳过 —— 表现为「面板里改了没反应」。
   'playDetail.bgTune',
+  // 顶栏动作配置是数组（顺序 / 隐藏集合），同理必须进白名单，否则设置项改了不生效。
+  'home.topBarActionOrder',
+  'home.hiddenTopBarActions',
+  // 首页平台胶囊的隐藏集合同上：数组不进白名单会被跳过，表现为「设置改了没反应」。
+  'home.hiddenOnlinePlatforms',
 ]
 
 const mergeSetting = (
@@ -163,6 +168,26 @@ const mergeSetting = (
     originSettingCopy['playDetail.bgStyle'] = 'global'
     updatedSettingKeys.push('playDetail.bgStyle')
     updatedSetting['playDetail.bgStyle'] = 'global'
+  }
+
+  /*
+    已废弃布局档 `'list.uiLayout': 'v5'` 的归一化（2026-10-30）。
+
+    样式五整体撤除：`types/app_setting.d.ts` 的联合类型回到 'v1'–'v4'、`isDockLayout` 只认 'v4'。
+    但今天早些时候默认档曾短暂落成 'v5' 并发过一版，这类设备盘上就留着这个死值；
+    `compareVer(version,'2.9') < 0` 对它们恒假（version 已是 '2.9'），版本段救不回来。
+    后果：`isDockLayout('v5')` 为假 ⇒ 掉回旧 `Vertical/Main.tsx` 外壳、设置里又找不到对应档位，
+    用户看到的是「界面莫名变回旧样」。
+
+    ⚠️ 只归一 `'v5'` 这一个已废弃值，**不碰用户手选的 v1/v2/v3**。
+    ⚠️ 放在 mergeSetting 而不是版本段：备份导入 / 云同步走 `updateSetting(...)` 整体写回，
+    不经过 `initSetting` 的 version 段；放这里才能「写完立刻是合法值」，不必等下一次启动。
+    这也是本条唯一的判定点 —— 版本段不再重复判它。
+  */
+  if ((originSettingCopy['list.uiLayout'] as string | undefined) === 'v5') {
+    originSettingCopy['list.uiLayout'] = 'v4'
+    updatedSettingKeys.push('list.uiLayout')
+    updatedSetting['list.uiLayout'] = 'v4'
   }
 
   /*
@@ -503,8 +528,74 @@ export const initSetting = async () => {
     setting['list.isShowAlbumName'] = false
   }
 
+  /*
+    默认布局切到「样式四」（2026-10-30，version < '2.9'）：存量设备上落盘的 `'list.uiLayout'` → 'v4'。
+
+    背景：本轮把下游（Kotlin/Compose）的五个界面 + 双 Dock 全部同步到上游，而那些新页面只挂在
+    `isDockLayout(uiLayout)` 为真的分支里（`screens/Home/Vertical/Content.tsx` 的样式四分支）。
+    默认值若仍停在 'v1'，**默认安装的用户看到的还是旧界面**——这一轮的交付在用户面前等于不存在。
+
+    ⚠️ 判定只看 `compareVer(version, '2.9') < 0`（还没跑过本次启动），**不做「值等于旧默认才改」的守卫**。
+    理由与 '2.6'（动态背景三连开）同口径：本次意图就是「存量设备统一切到新默认」，用户此前无论停在
+    v1 还是自己挑过 v2/v3/v4，一律落位 'v4'；跑过一次后 version 落成 '2.9'，之后用户手动切回任何一档
+    都不会再被覆写 —— 幂等。
+    ⚠️ v1–v4 的实现全部保留（`Vertical/Main.tsx` 旧导航 + `Content.tsx` 的新分支并存），用户随时能在
+    「列表 UI 样式」里切回去，这不是删功能、只是换默认。
+    ⚠️ 与默认值同步：`config/defaultSetting.ts` 的 `'list.uiLayout'` 也已是 'v4'，新装设备走全默认、不进这一段。
+
+    ⚠️ 已废弃值 `'v5'` **不在本节处理**：那是一类「枚举脏值」，判定点收在 `mergeSetting` 的归一化里
+    （本次 `updateSetting(setting, true)` 就会跑到）。版本段只回答「还没跑过本次启动」，不重复判值。
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.9') < 0) {
+    setting['list.uiLayout'] = 'v4'
+  }
+
+  /*
+    液态玻璃默认打开（2026-10-30，version < '2.10'）：把存量设备的
+    `player.liquidGlassEnabled` 落成 true。
+
+    背景：`defaultSetting.ts` 的默认值已由 false 改为 true（`config/defaultSetting.ts` 那段），
+    但**改默认值救不了存量盘** —— 设备上早就存了 `false`，`mergeSetting` 以存储值为准，
+    新默认值只在「盘上没有这个键」时才生效。而这次 Dock 双胶囊的液态玻璃正是要给存量用户看的，
+    不迁移就等于只有新装用户能看到。
+
+    ⚠️ 判定只看 `compareVer(version, '2.10') < 0`（还没跑过本次启动），**不做「值仍等于旧默认才改」的守卫**。
+    理由与 '2.6'（动态背景三连开）、'2.9'（默认样式四）同口径：本轮意图就是「统一打开」。
+    代价写清楚：**此前手动关掉过它的用户也会被打开一次**；跑过一次后 version 落成 '2.10'，
+    之后用户在「设置 → 播放 → 液态玻璃」里关掉，不会被再覆写 —— 幂等。
+
+    ⚠️ 不改其余参数（`liquidGlassOpacity` / `liquidGlassShadow` / `liquidGlassStyle` /
+    `liquidGlassEffect` / `liquidGlassTintOpacity`）：它们没有「默认值翻转」，只是配套参数，
+    用户调过的值必须保留。
+
+    ⚠️ 开关打开 ≠ 一定看得到玻璃：还需要 API 33+（`isLiquidGlassSupported()`）与 Dock 布局（样式四）。
+    低版本 Android 上这个开关是开的、但不渲染，这是预期，不是故障。
+  */
+  if (setting && compareVer((setting.version as string) ?? '', '2.10') < 0) {
+    setting['player.liquidGlassEnabled'] = true
+  }
+
   const updatedSetting = updateSetting(setting, true)
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
+
+  /*
+    遗留键清理（2026-10-30）：`@hot_search_rotation` 已无任何读取方。
+
+    背景：热搜改成下游语义「400 池 → 界面随机 18」（`core/hotSearch.ts`），按日轮转那条链
+    （`BATCH_SIZE` / `RotationPage` / `loadRotation` / `rotationQueue`）整段删掉了，池子改存
+    `@hot_search_pool`。老设备上残留的旋转游标没有价值，清一次即可。
+
+    ⚠️ 理由更正（2026-10-30 自查）：**不是**为了体积或备份——`getAllDataForSync` 早已不收集
+    存储快照（`core/sync/syncHelpers.ts` 里 `data.appStorage` 那段被删了），导出路径根本不会带上它。
+    这条清理的唯一理由是「死键 + 死数据不留着」，别把它写成「否则会进备份」。
+
+    影响面（按群规第 5 条先说明）：只删 AsyncStorage 里一个键，内容是旧轮转游标
+    （`{ date, pages: { <source>: { current: string[], seen: string[] } } }`），不含任何用户数据。
+    每次启动都调一次：键不存在时 `removeData` 内部只做一次 `getItem` 就返回，成本可忽略；
+    不做「清理成功就记个标记」的二次状态，因为那要多一个键、复杂度不值。
+    幂等：重复调用无副作用。
+  */
+  void removeData(storageDataPrefix.hotSearchRotation)
 
   return updatedSetting
 }

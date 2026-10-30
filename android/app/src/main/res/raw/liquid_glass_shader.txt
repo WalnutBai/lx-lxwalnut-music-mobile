@@ -209,19 +209,28 @@ half4 main(float2 coord) {
     result = half4(mix(color.rgb, tintColor, tintAlpha), color.a);
     }
 
-    // Highlight.Default 尾声：只在边缘 highlightWidth 带内叠加（Plus 混合 ≈ 直接相加）
+    // 边缘 1px 抗锯齿（视图不裁剪、由着色器自收边），
+    // 再整体乘玻璃本体透明度（rgb 与 a 同乘，premultiplied 语义下安全）
+    result *= clamp(-sd, 0.0, 1.0) * glassAlpha;
+
+    // Highlight.Default 尾声：边缘高光必须放在「收边 × glassAlpha」之后叠加。
+    //
+    // 修正的缺陷（2026-10-30）：原实现把高光加在 result 上、随后整体乘 clamp(-sd,0,1)，
+    // 而 highlightWidth = 0.5dp ≈ 1.4px 正好整条落在 1px 收边带内 ——
+    // 边缘处掩码趋 0、带内侧也只有 ~0.43，0.18（亮）/0.10（暗）的高光实际只剩 ~0.08 灰阶、
+    // 1.5 物理像素宽，肉眼等于没有「钻石边」。移到收边之后，高光只受自身 rimMask 衰减，
+    // 并按 glassAlpha 一起淡出（玻璃全透明时高光也不该留）。
     if (highlightAlpha > 0.0 && highlightWidth > 0.0) {
         float edgeDepth = -sd;
         float rimMask = 1.0 - smoothstep(0.0, highlightWidth, edgeDepth);
         if (rimMask > 0.001) {
             float gradRadiusH = min(radius * 1.5, min(halfSize.x, halfSize.y));
             float2 rimGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadiusH);
-            float rimIntensity = abs(dot(rimGrad, float2(0.70710678, 0.70710678))) * rimMask * highlightAlpha;
+            float rimIntensity = abs(dot(rimGrad, float2(0.70710678, 0.70710678))) * rimMask * highlightAlpha * glassAlpha;
+            // premultiplied 下 rgb 与 a 同步加，等于在玻璃表面「加光」，不引入遮挡
             result.rgb += half3(rimIntensity);
+            result.a = min(1.0, result.a + rimIntensity);
         }
     }
-    // 边缘 1px 抗锯齿（视图不裁剪、由着色器自收边），
-    // 再整体乘玻璃本体透明度（rgb 与 a 同乘，premultiplied 语义下安全）
-    result *= clamp(-sd, 0.0, 1.0) * glassAlpha;
     return result;
 }

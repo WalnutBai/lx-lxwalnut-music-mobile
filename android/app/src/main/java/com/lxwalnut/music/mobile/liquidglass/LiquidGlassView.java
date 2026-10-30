@@ -17,6 +17,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
+import com.facebook.react.ReactRootView;
 import com.facebook.react.views.view.ReactViewGroup;
 // R 生成在应用命名空间包下，子包内使用必须显式导入
 import com.lxwalnut.music.mobile.R;
@@ -62,6 +63,8 @@ public class LiquidGlassView extends ReactViewGroup {
   // LE 库的默认值：depthEffect=0.3（向心梯度权重），其余后处理参数保持中性（不改观感）
   private static final float DEFAULT_DEPTH_EFFECT = 0.3f;
   private static final String TAG = "LiquidGlassView";
+  /** 取源失败日志的限流窗口：兜底路径每 200ms 重试，不限流会刷屏。 */
+  private static final long LOOKUP_LOG_INTERVAL_MS = 1000L;
 
   private final int[] sourceLocation = new int[2];
   private final int[] glassLocation = new int[2];
@@ -70,6 +73,8 @@ public class LiquidGlassView extends ReactViewGroup {
   private String sourceNativeId;
   @Nullable
   private View sourceView;
+  /** 取源失败日志的限流时刻（`SystemClock.elapsedRealtime`，单调，不受系统改时间影响）。 */
+  private long lastLookupLogMs;
 
   // 以下渲染资产仅 API 33+ 创建
   @Nullable
@@ -81,10 +86,23 @@ public class LiquidGlassView extends ReactViewGroup {
   @Nullable
   private RenderEffect chainEffect;
   private float lastBlurRadius = Float.NaN;
-  // 参数脏标记：任何着色器参数变化后置位，下一帧强制重建 RenderEffect 链。
-  // 实测仅更新 uniform（链对象不变）时 GPU 侧不应用新值（调滑条无反应，
-  // 需换预设触发 blur 重建才生效），故参数变化一律重建链
-  private boolean effectsDirty = false;
+  private long lastBlurAt;
+
+  /*
+    效果链重建策略（2026-10-30 按上游对齐后改写）。
+
+    上一版：只改 uniform、复用同一个 RenderEffect 链对象，用 effectsDirty 脏标记
+    控制「参数变了才重建」。当时的现象是调滑条无反应、要换预设（触发 blur 重建）才生效，
+    归因写成「仅更新 uniform 时 GPU 侧不应用新值」——该归因未上机验证，不成立为结论。
+
+    上游根本不这么做：LE 的 C1/o.d（classes2_dump.txt:32627-32681）每次装配都
+    重新 createRuntimeShaderEffect("content")、需要时 createChainEffect，最后无条件
+    setRenderEffect；只有 blur effect 带缓存（|Δblur| ≤ 0.3 且间隔 ≤ 120ms 才复用，
+    见 classes2_dump.txt:32598「#float 0.3」、:32605「#int 120」）。
+
+    现在照上游做：shader effect 每帧新建。这样「改了参数看不出来」只剩「值/单位不对」
+    或「根本没进 GPU」两种解释，不再有三态归因。effectsDirty 脏标记随之删除。
+  */
 
   /*
     模糊半径口径（2026-10-03 逆向 LE Music 1.3.9 后对齐）。
@@ -166,45 +184,69 @@ public class LiquidGlassView extends ReactViewGroup {
     invalidate();
   }
 
+  /*
+    三条钳制（2026-10-30 按上游 E1/c 的 setter 补，此前我们一条都没有）。
+
+    上游值链路已核实：RN ViewManager 先用 PixelUtil（混淆名 x.d，定义见
+    classes2_dump.txt:383949-383955 = TypedValue.applyDimension(DIP,…)）把 prop 换成 px，
+    再由 E1/c 的 setter 用 dpToPx 常量当上下界钳制 —— 入参只换算一次，没有二次折算：
+
+    - E1/c.setCornerRadius（classes2_dump.txt:48201-48224）：
+      max(0, min(入参, 视高>0 ? 视高/2 : dpToPx(99)))
+    - E1/c.setRefractionHeight（:48387-48404）：入参钳到 [dpToPx(12), dpToPx(50)]
+      （常量 #4140=12.0 见 :48390、#4248=50.0 见 :48395）
+    - E1/c.setRefractionOffset（:48454-48472）：入参钳到 [dpToPx(20), dpToPx(120)]
+      （常量 #41a0=20.0 见 :48457、#42f0=120.0 见 :48462）
+
+    默认档（16dp / 52dp / 曲率 ≤ 视高/2）落在区间内，补上不改变任何像素；
+    只有接上 effect 连续缩放（0.25~2）后才生效——那时 offset 的下限就是 20dp 而不是 13dp。
+  */
+  private static final float REFRACTION_HEIGHT_MIN_DP = 12f;
+  private static final float REFRACTION_HEIGHT_MAX_DP = 50f;
+  private static final float REFRACTION_OFFSET_MIN_DP = 20f;
+  private static final float REFRACTION_OFFSET_MAX_DP = 120f;
+  private static final float CORNER_RADIUS_FALLBACK_CAP_DP = 99f;
+
+  private static float dpToPx(float dp) {
+    return com.facebook.react.uimanager.PixelUtil.toPixelFromDIP(dp);
+  }
+
   public void setCornerRadius(float radiusPx) {
-    cornerRadiusPx = radiusPx;
+    float cap = getHeight() > 0 ? getHeight() / 2f : dpToPx(CORNER_RADIUS_FALLBACK_CAP_DP);
+    cornerRadiusPx = Math.max(0f, Math.min(radiusPx, cap));
     applyOutline();
   }
 
   public void setRefractionHeight(float heightPx) {
-    refractionHeightPx = heightPx;
-    effectsDirty = true;
+    refractionHeightPx = Math.max(dpToPx(REFRACTION_HEIGHT_MIN_DP),
+        Math.min(dpToPx(REFRACTION_HEIGHT_MAX_DP), heightPx));
     requestRedraw();
   }
 
   public void setRefractionOffset(float offsetPx) {
-    refractionAmountPx = offsetPx;
-    effectsDirty = true;
+    refractionAmountPx = Math.max(dpToPx(REFRACTION_OFFSET_MIN_DP),
+        Math.min(dpToPx(REFRACTION_OFFSET_MAX_DP), offsetPx));
     requestRedraw();
   }
 
   /** LE 原版同款：raw px，钳制 [0.01, 50]（见 MAX_BLUR_RADIUS 注释） */
   public void setBlurRadius(float radius) {
     blurRadius = Math.max(MIN_BLUR_RADIUS, Math.min(MAX_BLUR_RADIUS, radius));
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setDispersion(float value) {
     dispersion = value;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setTintAlpha(float value) {
     tintAlpha = value;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setGlassAlpha(float value) {
     glassAlpha = value;
-    effectsDirty = true;
     requestRedraw();
   }
 
@@ -212,43 +254,36 @@ public class LiquidGlassView extends ReactViewGroup {
     tintR = android.graphics.Color.red(color) / 255f;
     tintG = android.graphics.Color.green(color) / 255f;
     tintB = android.graphics.Color.blue(color) / 255f;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setHighlightAlpha(float value) {
     highlightAlpha = value;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setHighlightWidth(float widthPx) {
     highlightWidthPx = widthPx;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setShadowAlpha(float value) {
     shadowAlpha = value;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setShadowBlur(float radiusPx) {
     shadowBlurPx = radiusPx;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setShadowOffsetY(float offsetPx) {
     shadowOffsetYPx = offsetPx;
-    effectsDirty = true;
     requestRedraw();
   }
 
   public void setEdgeMargin(float marginPx) {
     edgeMarginPx = marginPx;
-    effectsDirty = true;
     requestRedraw();
   }
 
@@ -414,41 +449,42 @@ public class LiquidGlassView extends ReactViewGroup {
     activeShader.setFloatUniform("edgeMargin", edgeMarginPx);
 
     // 效果链：content → 模糊（内层，先作用）→ 折射着色器（外层，后作用）。
-    // 参数变化（effectsDirty）或模糊结构变化时强制重建链——仅改 uniform 而链对象不变时，
-    // GPU 侧不会应用新 uniform（实测调滑条无反应，重建链后才生效）
+    // 与上游同频：blur 带缓存（|Δ| ≤ 0.3 且间隔 ≤ 120ms 才复用），shader effect 每次新建，
+    // setRenderEffect 每帧无条件调用（对照 classes2_dump.txt:32598-32681）。
+    // 旧注释称「仅改 uniform 时 GPU 不应用新值」——该归因未上机验证，已按上游做法绕开
     boolean wantBlur = blurRadius > 0.01f;
-    if (effectsDirty) {
-      chainEffect = null;
-      effectsDirty = false;
-    }
-    if (wantBlur && (blurEffect == null || Math.abs(blurRadius - lastBlurRadius) > 0.3f)) {
+    /*
+      模糊缓存窗口用**单调时钟**。原来这里是 System.currentTimeMillis()：算间隔却用墙钟，
+      用户改系统时间 / NTP 校时 / 跨时区跳变时这个 120ms 窗口会失真（可能长时间不重建 → 半径改了不生效，
+      也可能每帧重建）。本文件其它计时与本轮原生侧一律用 elapsedRealtime。
+    */
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (wantBlur && (blurEffect == null
+        || Math.abs(blurRadius - lastBlurRadius) > 0.3f
+        || now - lastBlurAt > 120L)) {
       try {
         blurEffect = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP);
         lastBlurRadius = blurRadius;
-        chainEffect = null; // 结构变化，触发重建
+        lastBlurAt = now;
       } catch (Exception error) {
         android.util.Log.w(TAG, "create blur effect failed: " + error);
         blurEffect = null;
       }
     } else if (!wantBlur && blurEffect != null) {
       blurEffect = null;
-      chainEffect = null;
     }
 
-    if (chainEffect == null) {
-      try {
-        RenderEffect shaderEffect =
-            RenderEffect.createRuntimeShaderEffect(activeShader, "content");
-        chainEffect = (wantBlur && blurEffect != null)
-            ? RenderEffect.createChainEffect(shaderEffect, blurEffect)
-            : shaderEffect;
-      } catch (Exception error) {
-        android.util.Log.w(TAG, "create effect chain failed: " + error);
-        chainEffect = null;
-        return;
-      }
+    try {
+      RenderEffect shaderEffect =
+          RenderEffect.createRuntimeShaderEffect(activeShader, "content");
+      chainEffect = (wantBlur && blurEffect != null)
+          ? RenderEffect.createChainEffect(shaderEffect, blurEffect)
+          : shaderEffect;
+      node.setRenderEffect(chainEffect);
+    } catch (Exception error) {
+      android.util.Log.w(TAG, "create effect chain failed: " + error);
+      chainEffect = null;
     }
-    node.setRenderEffect(chainEffect);
   }
 
   /**
@@ -467,11 +503,106 @@ public class LiquidGlassView extends ReactViewGroup {
     try {
       View root = getRootView();
       if (root == null) return null;
-      return com.facebook.react.uimanager.util.ReactFindViewUtil.findView(root, nativeId);
+      View found = com.facebook.react.uimanager.util.ReactFindViewUtil.findView(root, nativeId);
+      if (found == null) {
+        logLookupMiss("not-found");
+        return null;
+      }
+      /*
+        跨 screen 护栏。
+
+        RNN 每个 component 一个独立 ReactRootView（ReactView extends ReactRootView），但
+        getRootView() 会一路爬到 Activity 的 DecorView —— 也就是说 findView 能**穿过**
+        ReactRootView 边界，找到别的 screen 里的同 id 视图（典型：push 上去的播放详情，
+        去找首页那份源）。那不是「找不到」，是「找到了错的东西」：画面会静默地折射隔壁
+        页面的背景，比回落底色更难排查。
+
+        所以只接受与本视图同属一个 ReactRootView 的源。两侧都能判定（均非 null）且不一致
+        时按未找到处理 → 走底色兜底 + 200ms 重试（onDraw:357-362 既有行为）。任一侧判定
+        不出来时保持原行为，不额外收紧。
+      */
+      View selfRoot = reactRootOf(this);
+      View sourceRoot = reactRootOf(found);
+      if (selfRoot != null && sourceRoot != null && selfRoot != sourceRoot) {
+        logLookupMiss("cross-screen");
+        return null;
+      }
+      /*
+        同一屏内重名检查（debug 专用）。
+
+        cross-screen 护栏只管「隔壁屏」，管不了「同屏多份」：findView 是深度优先、命中即返回
+        （RN ReactFindViewUtil.java:54-71），所以同一个 nativeID 若在**同一棵** root 里出现多次
+        （典型：把一个源 id 写死在会被多实例渲染的组件内部），它只会静默返回第一个 —— 采到哪个
+        完全取决于子节点顺序，画面「有效果但折射的是别的东西」。
+
+        这里只在 debug 下多走一次树（命中 2 个即停），把这种情况喊出来。
+      */
+      if (com.lxwalnut.music.mobile.BuildConfig.DEBUG && hasDuplicateNativeId(root, nativeId)) {
+        logDuplicateNativeId();
+      }
+      return found;
     } catch (Exception error) {
       android.util.Log.w(TAG, "lookup source failed: " + error);
       return null;
     }
+  }
+
+  /** 向上找最近的 ReactRootView（RNN 每个 component 一个，用来判定「是不是同一屏」） */
+  @Nullable
+  private static View reactRootOf(@Nullable View view) {
+    View current = view;
+    while (current != null) {
+      if (current instanceof ReactRootView) return current;
+      Object parent = current.getParent();
+      current = parent instanceof View ? (View) parent : null;
+    }
+    return null;
+  }
+
+  /**
+   * 取源失败的诊断日志：只在 debug 包输出，限流 1s/条。
+   *
+   * 为什么要留痕：原来这条路是**完全静默**的 —— 源没找到就只有一块底色，日志里什么都没有，
+   * 于是「折射没生效」和「源压根没挂」在设备上不可区分（和本轮别处反复踩的假阴性同源）。
+   * 现在 `not-found`（树里没有这个 id）与 `cross-screen`（找到了但属于别的屏）分开报。
+   */
+  private void logLookupMiss(@NonNull String reason) {
+    if (!com.lxwalnut.music.mobile.BuildConfig.DEBUG) return;
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (now - lastLookupLogMs < LOOKUP_LOG_INTERVAL_MS) return;
+    lastLookupLogMs = now;
+    android.util.Log.d(TAG, "lookupSource(" + sourceNativeId + ") -> " + reason
+        + "，回落底色，200ms 后重试");
+  }
+
+  /** 同一 nativeID 在同一棵树里是否出现多次（debug 专用，数到 2 个即停，不用走完整棵树） */
+  private static boolean hasDuplicateNativeId(@NonNull View root, @NonNull String nativeId) {
+    int[] found = new int[]{0};
+    countNativeId(root, nativeId, found);
+    return found[0] > 1;
+  }
+
+  private static void countNativeId(@NonNull View view, @NonNull String nativeId, @NonNull int[] found) {
+    if (found[0] > 1) return;
+    Object tag = view.getTag(com.facebook.react.R.id.view_tag_native_id);
+    if (tag instanceof String && nativeId.equals(tag)) found[0]++;
+    if (found[0] > 1 || !(view instanceof android.view.ViewGroup)) return;
+    android.view.ViewGroup group = (android.view.ViewGroup) view;
+    for (int i = 0; i < group.getChildCount(); i++) {
+      countNativeId(group.getChildAt(i), nativeId, found);
+      if (found[0] > 1) return;
+    }
+  }
+
+  /** 同屏重名告警（debug 专用）。注意这条**不回落**，只是告警 —— 措辞与 logLookupMiss 刻意区分 */
+  private void logDuplicateNativeId() {
+    if (!com.lxwalnut.music.mobile.BuildConfig.DEBUG) return;
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (now - lastLookupLogMs < LOOKUP_LOG_INTERVAL_MS) return;
+    lastLookupLogMs = now;
+    android.util.Log.w(TAG, "lookupSource(" + sourceNativeId
+        + ") -> dup-nativeid：同一棵树里有多个视图共用这个 nativeID，findView 只取第一个"
+        + "（深度优先、命中即返回）。折射可能采到了别的那份，请把 id 收敛到唯一实例。");
   }
 
   /** 判断 candidate 是否是本视图的祖先（含自身） */

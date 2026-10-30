@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import {View, TouchableOpacity, Animated} from 'react-native'
+import {View, TouchableOpacity, Animated, type GestureResponderEvent} from 'react-native'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import Button from '@/components/common/Button'
@@ -18,7 +18,7 @@ export default memo(({ artist, showFollowButton = false }: { artist: any, showFo
   const theme = useTheme()
   const isFollowed = useIsWyArtistFollowed(artist.id)
 
-  const handleFollow = (event) => {
+  const handleFollow = (event: GestureResponderEvent) => {
     event.stopPropagation()
     const newFollowState = !isFollowed
     wyApi.followSinger(String(artist.id), newFollowState).then(() => {
@@ -36,7 +36,7 @@ export default memo(({ artist, showFollowButton = false }: { artist: any, showFo
       } else {
         removeWyFollowedArtist(artist.id)
       }
-    }).catch(err => {
+    }).catch((err: any) => {
       toast(`操作失败: ${err.message}`)
     })
   }

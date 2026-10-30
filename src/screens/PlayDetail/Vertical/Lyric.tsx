@@ -34,6 +34,13 @@ import { useWindowSize } from '@/utils/hooks'
 import { useBgPic } from '@/store/common/hook'
 // 歌词配色跟随背景图明暗反色（取不到图时回落主题色，见 hook 内注释）
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
+import { togglePlay } from '@/core/player/player'
+import { useIsPlay } from '@/store/player/hook'
+import { Icon } from '@/components/common/Icon'
+import LiquidGlass, {
+  PLAY_DETAIL_GLASS_SOURCE_ID,
+  isLiquidGlassSupported,
+} from '@/components/player/PlayerBar/LiquidGlass'
 
 type FlatListType = FlatListProps<Line>
 
@@ -240,6 +247,14 @@ export default ({ active = true }: { active?: boolean }) => {
   const lyricColors = useLyricColors(useBgPic())
   const { height: winHeight } = useWindowSize()
   const isSmallWindow = winHeight < 700
+  const theme = useTheme()
+  // 歌词页浮动播放按钮（下游 LE 1.3.9 的第三个玻璃渲染面，le_decomp.js:609230-610774）。
+  // 门有两个：设置开关 `player.liquidGlassEnabled` + 系统 API 33（AGSL 着色器）。
+  // ⚠️ 任一不满足必须把底色画回来（`c-content-background`，LE 那边叫 floatingButtonBg），
+  // 否则按钮会变成「透明但能点」的空洞——这类按钮用户只会认为坏了。
+  const liquidGlassOn =
+    useSettingValue('player.liquidGlassEnabled') === true && isLiquidGlassSupported()
+  const isPlay = useIsPlay()
   const flatListRef = useRef<FlatList>(null)
   const isPauseScrollRef = useRef(true)
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -541,6 +556,33 @@ export default ({ active = true }: { active?: boolean }) => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
+      {/* 浮动播放按钮：绝对定位浮层，不占流内位置、不在滚动列表里（LE `:610771` 同款几何：
+          64×64 / right 28 / bottom 52 / radius 32）。
+          `shadowEnabled={false}` 是必须的：我们玻璃层四边外扩 28dp 画投影，64 的按钮会变成
+          120×120 盖住歌词区；投影归零后外扩区不画任何东西，几何仍是 64。
+          ⚠️ 这枚按钮能被点到，依赖外层 `panResponder` **只在双指时**接管
+          （`onStartShouldSetPanResponder: touches.length === 2`）。将来若给歌词加单指拖动手势，
+          必须在那个判据里排除本按钮区域，否则按钮会静默变成「点不动」——不报错、不崩。 */}
+      <TouchableOpacity
+        style={[
+          styles.floatPlayBtn,
+          { backgroundColor: liquidGlassOn ? 'transparent' : theme['c-content-background'] },
+        ]}
+        activeOpacity={0.85}
+        onPress={togglePlay}
+        accessibilityRole="button"
+        accessibilityLabel={isPlay ? '暂停' : '播放'}
+      >
+        {liquidGlassOn ? (
+          <LiquidGlass
+            enabled
+            radius={32}
+            shadowEnabled={false}
+            sourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
+          />
+        ) : null}
+        <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-font']} rawSize={26} />
+      </TouchableOpacity>
     </View>
   )
 }
@@ -548,6 +590,16 @@ export default ({ active = true }: { active?: boolean }) => {
 const styles = createStyle({
   container: {
     flex: 1,
+  },
+  floatPlayBtn: {
+    position: 'absolute',
+    right: 28,
+    bottom: 52,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   space: {
     paddingTop: '100%',

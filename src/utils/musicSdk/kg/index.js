@@ -10,6 +10,7 @@ import artist from './artist'
 import album from './album'
 import dailyRec from './dailyRec'
 import topCard from './topCard'
+import homeFeed from './homeFeed'
 import user from './user'
 import {resolveQualityAlias} from "@/utils/musicSdk/utils";
 // import tipSearch from './tipSearch'
@@ -25,6 +26,7 @@ const kg = {
   album,
   dailyRec,
   topCard,
+  homeFeed,
   user,
   getMusicUrl(songInfo, type) {
     const qualityToRequest = resolveQualityAlias('kg', type);

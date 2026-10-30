@@ -320,6 +320,8 @@ export default ({ pic }: { pic?: string | null }) => {
   const tune = useBgTune()
   const tuneDebug = useSettingValue('playDetail.bgTuneDebug')
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
+  const bgTint = useSettingValue('playDetail.bgTint')
+  const bgStyle = useSettingValue('playDetail.bgStyle')
   const playMusicInfo = usePlayMusicInfo()
   /*
     `playMusicInfo.musicInfo` 的静态类型是 `LX.Music.MusicInfo | ListItem`，含**本地文件**那一支，
@@ -335,15 +337,21 @@ export default ({ pic }: { pic?: string | null }) => {
    * （来龙去脉见文件头；这里只负责把事实打出来，不做任何写回）
    * ======================================================================== */
   /*
-    请求条件与 `GradientBackground` 对齐：只有「参数调试」或「封面主色 / 参考蒙版」这两类
-    才会用到封面主色。其余情况传 undefined —— 取色 hook 内部直接返回 undefined，
-    不发起下载 / 解码（同一张图两次分析之间是共享的，不会因此多下一次）。
+    取色门必须与渲染侧**同一口径**（2026-10-30）：真值是布尔 `playDetail.bgTint`，不是
+    `bgMaskStyle` —— 播放页的 effective maskStyle 被 `screens/PlayDetail/index.tsx` 的
+    `maskStyleOverride` 改写成 tint，`bgMaskStyle` 在播放页没有可观测效果，照它判会两个方向都报反。
+
+    三个轴一个都不能少：
+    - `bgTint`    用户开关（`PageContent.tsx:121` 同样用它做前置）；
+    - `bgStyle`   必须是「模糊渐变」档 —— 渲染侧的 `tintMaskEnabled` 还要求 `trueGaussian`
+                  （`GradientBackground.tsx:998-999`），「全局模糊」档根本不进渐变链。
+    - （`!endColor` 那一条本面板用不到：播放详情页实例不传 `endColor`。）
+
+    ⚠️ 这一项**不影响下载/解码次数**：门 `tune.enabled || tintMaskEnabled`（`:347`）里
+    `tune.enabled` 默认就是 true（`core/bgTune.ts` 的 `ORIGINAL_TUNE.enabled`），而渲染侧
+    `tuneEnabled` 只看「有没有传 tune」不看 `enabled`，所以本开关怎么拨都不会新增一次取色。
   */
-  const tintMaskEnabled =
-    bgMaskStyle === 'tint' ||
-    bgMaskStyle === 'tintBlur' ||
-    bgMaskStyle === 'reference' ||
-    bgMaskStyle === 'referenceBlur'
+  const tintMaskEnabled = bgTint && bgStyle === 'trueGaussianGradient'
   const coverColor = useCoverPalette(tune.enabled || tintMaskEnabled ? pic : undefined)
   /*
     ⚠️ 浅色主题判定必须与 `GradientBackground` 同一口径（内容底色亮度 > 0.55）：
@@ -422,7 +430,7 @@ export default ({ pic }: { pic?: string | null }) => {
     if (editingColorFields > 0) reasons.push(`当前有 ${editingColorFields} 个颜色框正在输入 → ColorField 的编辑守卫会拒绝外部值同步，框里是你正在敲的内容`)
 
     console.log([
-      `[TUNE-PANEL-SYNC] song=${songName} singer=${singerName} tune=${tune.enabled ? 'on' : 'off'} maskStyle=${bgMaskStyle} theme=${isLightTheme ? 'light' : 'dark'}`,
+      `[TUNE-PANEL-SYNC] song=${songName} singer=${singerName} tune=${tune.enabled ? 'on' : 'off'} bgTint=${bgTint} bgStyle=${bgStyle} bgMaskStyle=${bgMaskStyle} tintMaskEnabled=${tintMaskEnabled} theme=${isLightTheme ? 'light' : 'dark'}`,
       `  coverColor（这首歌的封面主色）=${coverText ?? 'null（未取到）'}`,
       `  coverPalette（由封面主色派生）raw=${palette.raw ? toCssRgb(palette.raw) : 'null'} canvas(auto)=${palette.canvas ? toCssRgb(palette.canvas) : 'null'} shield=${palette.shield ? toCssRgb(palette.shield) : 'null'}`,
       `  pic（面板与弹窗同源）=${pic ?? '(无)'}`,
@@ -432,7 +440,7 @@ export default ({ pic }: { pic?: string | null }) => {
       `  panelChanged（与上一次上报相比）=gradient:${prev == null ? 'no-baseline' : gradientChanged ? 'changed' : 'unchanged'} coverColor:${prev == null ? 'no-baseline' : coverChanged ? 'changed' : 'unchanged'}`,
       `  reason=${reasons.join('；')}`,
     ].join('\n'))
-  }, [bgMaskStyle, coverColor, isLightTheme, palette, pic, renderMain, singerName, songName, tintMaskEnabled, tune.enabled, tune.gradient])
+  }, [bgMaskStyle, bgStyle, bgTint, coverColor, isLightTheme, palette, pic, renderMain, singerName, songName, tintMaskEnabled, tune.enabled, tune.gradient])
 
   /** 改一个顶层字段 */
   const patch = useCallback(

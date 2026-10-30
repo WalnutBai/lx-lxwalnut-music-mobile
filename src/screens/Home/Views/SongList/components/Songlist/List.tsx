@@ -75,6 +75,12 @@ export interface ListProps {
   onOpenDetail: (item: ListInfoItem, index: number) => void
   /** 滚动位置记忆的存储 key；缺省用歌单界面的公共 key（其它使用方必须传独立 key） */
   scrollPositionKey?: string
+  /**
+   * 可选透传的滚动回调（双 Dock 折叠用，2026-10-30）。
+   * ⚠️ 本组件**自己**已经有一个 `onScroll`（触底几何判据，不能丢），所以这里是**组合**：
+   * 先跑内部 `handleScroll`，再调这个。覆盖会让「滑到底不自动续页」变成功能回退。
+   */
+  onScroll?: FlatListType['onScroll']
 }
 export type Status = 'loading' | 'refreshing' | 'end' | 'error' | 'idle'
 
@@ -86,7 +92,7 @@ export interface ListType {
 
 export default forwardRef<ListType, ListProps>(
   (
-    { onRefresh, onLoadMore, onOpenDetail, scrollPositionKey = SONG_LIST_SCROLL_POSITION_KEY },
+    { onRefresh, onLoadMore, onOpenDetail, scrollPositionKey = SONG_LIST_SCROLL_POSITION_KEY, onScroll },
     ref
   ) => {
     const bottomSafePadding = useBottomPlayerSafePadding()
@@ -450,7 +456,14 @@ export default forwardRef<ListType, ListProps>(
             maxToRenderPerBatch={14}
             // 批处理间隔从默认 50ms 收到 30ms：窗口跟随滚动更紧，减少「滑到还没渲染的区域就白屏」
             updateCellsBatchingPeriod={30}
-            onScroll={handleScroll}
+            onScroll={
+              onScroll
+                ? (e) => {
+                    handleScroll(e)
+                    onScroll(e)
+                  }
+                : handleScroll
+            }
             scrollEventThrottle={100}
             onScrollBeginDrag={handleScrollBeginDrag}
             onScrollEndDrag={handleScrollSettled}

@@ -93,7 +93,11 @@ def reactNativeArchitectures() {
 
 // Get version number
 def getNpmPackageJson() {
-    def inputFile = new File("../package.json")
+    // Resolve relative to the root project (android/) so the path is independent
+    // of the Gradle working directory. Using new File("../package.json") broke
+    // Android Studio's Gradle sync, which runs with a different CWD and failed
+    // with: NoSuchFileException: ..\package.json
+    def inputFile = rootProject.file("../package.json")
     def packageJson = new JsonSlurper().parseText(inputFile.text)
     return packageJson
 }

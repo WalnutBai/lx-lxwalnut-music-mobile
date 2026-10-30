@@ -37,7 +37,6 @@ import wyMusicSearch from '@/utils/musicSdk/wy/musicSearch'
 import txArtist from '@/utils/musicSdk/tx/artist'
 import txMusicSearch from '@/utils/musicSdk/tx/musicSearch'
 import wyDailyRec from '@/utils/musicSdk/wy/dailyRec'
-import wyMusicDetail from '@/utils/musicSdk/wy/musicDetail'
 import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
 import { playOnlineList } from '@/core/list'
 import kgMusicSearch from '@/utils/musicSdk/kg/musicSearch'
@@ -145,12 +144,8 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
       try {
         let songs: LX.Music.MusicInfoOnline[] = []
         if (online.source === 'wy') {
-          const rawSongs = await wyDailyRec.getSimilarSongs(online.meta.songId, 15)
-          songs = await wyMusicDetail.filterList({
-            songs: rawSongs ?? [],
-            privileges: [],
-            forceQualityDetail: true,
-          })
+          // SDK 层已返回标准 MusicInfoOnline（wy/dailyRec.js getSimilarSongs 内做 filterList），别再 map 一次
+          songs = await wyDailyRec.getSimilarSongs(online.meta.songId, 15)
         } else {
           const songId = online.meta.id ?? online.meta.songmid ?? online.meta.songId
           songs = songId == null ? [] : await txDailyRec.getSimilarSongs(songId, 15)

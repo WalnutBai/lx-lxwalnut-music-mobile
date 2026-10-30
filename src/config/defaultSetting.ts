@@ -4,6 +4,25 @@ import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
   /*
+    ⚠️ 2026-10-30 再 +1 到 '2.10'：`player.liquidGlassEnabled` 默认改为 **true**。
+    本轮 Dock 双胶囊接上了液态玻璃（`DockHost.tsx` 两枚胶囊各垫一层 `LiquidGlass`，
+    折射源由 `Content.tsx` 的 Dock 分支容器提供），这项从「只服务非 v4 布局的 PlayerBar」
+    变成了默认界面的观感组成部分，所以默认值跟着打开。
+    ⚠️ 改默认值**救不了存量盘**（设备上已存 `false`），因此配套迁移在 `config/setting.ts` 的
+    `initSetting`：`compareVer(version,'2.10') < 0` 无条件落位 true，一次性、幂等；
+    用户之后在「设置 → 播放 → 液态玻璃」关掉不会被覆写。
+    ⚠️ 配套参数 `liquidGlassOpacity` / `liquidGlassShadow` / `liquidGlassStyle` /
+    `liquidGlassEffect` / `liquidGlassTintOpacity` **不动**，用户调过的值必须保留。
+    （effect / tintOpacity 于 2026-10-30 按上游 LE 设置语义接回，默认 100 = 不改变原值）
+    ⚠️ 打开 ≠ 一定可见：需 Android API 33+（`isLiquidGlassSupported()`）且处于样式四 Dock 外壳。
+  */
+  /*
+    ⚠️ 2026-10-30 再 +1 到 '2.9'：默认布局切到「样式四」(`'list.uiLayout': 'v4'`)。
+    本轮把下游五个界面 + 双 Dock 同步进上游，而新页面只挂在 `isDockLayout(uiLayout)` 为真的分支里；
+    默认停在旧界面等于这一轮没交付给用户。迁移见 `config/setting.ts` 的 `initSetting`
+    （`compareVer(version,'2.9') < 0` 无条件落位 v4，一次性、幂等；v1–v3 实现全部保留，用户可切回）。
+  */
+  /*
     ⚠️ 2026-09-27 再 +1 到 '2.8'：列表里的「歌手名·专辑名」后缀功能已整体移除
     （在线列表 / 我的列表 / 播放列表三处消费点全部删除），`list.isShowAlbumName`
     默认值同步改为 false，并让存量设备跟上（`config/setting.ts` 的 `initSetting`
@@ -43,7 +62,7 @@ const defaultSetting: LX.AppSetting = {
     所以 `config/setting.ts` 的 `initSetting` 用 `version === '2.1'` 精准挑出这批设备
     并 ×5 还原（语义等价：12/20 = 60/100）。新装设备与从未跑过 2.1 的设备都不会命中。
   */
-  version: '2.8',
+  version: '2.10',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -55,6 +74,46 @@ const defaultSetting: LX.AppSetting = {
   'common.isAgreePact': true,
   'common.autoHidePlayBar': true,
   'common.drawerLayoutPosition': 'left',
+  /*
+    侧边栏（抽屉）背景渲染档位，2026-10-30 引入（抽屉展开卡顿的兜底开关）。
+
+    档位只决定**「实时高斯能不能出现在抽屉里」**，不决定「有没有背景图」：
+    - 'standard'（默认）：静止时抽屉内保留现状的实时高斯；**开合动画期间**必须离开实时光路
+      （静态预模糊位图 / 原生 `freezeBlur` 帧复用，见 `memory/域-工程.md`）。
+    - 'low'：抽屉内**永不出现实时高斯**（静止时也不出现），走一次性静态预模糊位图；
+      图源还没生成的瞬间回落到 `DrawerNav.tsx:409` 已有的 `theme['c-content-background']` 纯色底。
+
+    ⚠️ 'low' **不等于「把背景层整层砍掉」**（2026-10-30 按工程侧实测结论修正）：
+    抽屉背后直接变成纯色，静止时也没有模糊，视觉落差比「卡」更扎眼。扣的是每帧重算的高斯，
+    不是观感本身 —— 背景图仍可保留（位图模糊是一次性成本，不进每帧）。
+
+    ⚠️ 这是**渲染降级**，不是配置改写：档位为 'low' 时**不许**动 `theme.blur` /
+    `playDetail.bgStyle` / `theme.dynamicBg*` / `theme.gradientBg` 任何一个的值。
+    理由：用户把档位切回 'standard' 时，原先那套观感必须原样回来；一旦把档位实现成
+    「顺手把 theme.blur 写成 0」，就等于替用户改了全局背景模糊，切回来也回不去了。
+
+    ⚠️ 与既有键的互斥关系（都不参与）：
+      - `theme.blur`（0–20，直接作 blurRadius）：低配时只是**不消费**，值保留；
+      - `theme.picOpacity`（0–100，`/100` 消费）：同上，遮罩不透明度与档位无关；
+      - `common.drawerLayoutPosition`（left/right）：只管方向，与档位正交；
+      - `theme.gradientBg` ↔ `theme.dynamicBgGlobal` 的互斥（见下面 theme 段注释）
+        仍由设置项自己保证，档位不进这套互斥 —— 档位只决定抽屉这一层用哪条光路。
+
+    ⚠️ 刻意**不**写进 `config/migrateSetting.ts`、也不加 version 迁移：
+    这是**新增键**，`initSetting` 里 `mergeSetting` 以 `{ ...defaultSetting }` 为底
+    （`config/setting.ts` 的 `updateSetting(setting, isInit=true)` 分支），存储里没有这个键的设备
+    会自动拿到默认值 'standard' 并落盘；只有「旧默认值变化 / 默认值翻转」才需要 version 迁移
+    （见 `config/setting.ts` 的 `initSetting` 里那些 `compareVer(version, '2.x') < 0` 段）。
+
+    ⚠️ **只在「有侧边栏的档位」里有效**（2026-10-30 补记，按 v4 成为默认档后复核）：
+    样式四（`list.uiLayout === 'v4'`，现为默认档）**不挂载抽屉** —— `screens/Home/Vertical/Content.tsx`
+    的 Dock 分支里没有 `DrawerLayoutFixed` / `DrawerNav` / 边缘手势。本键唯一的活消费点是
+    `DrawerNav.tsx` 里的 `useSidebarPerf()`，因此 **v4 下这个值读得到、但没有任何效果**；
+    设置页那一项对默认用户是空操作。只有 v1/v2/v3（用户显式选择）才走得到。
+    交付/验收时不许把本键说成「侧边栏卡顿已优化」——对默认用户而言，侧边栏已经不存在。
+    若将来在 v4 里把侧边栏入口给回来，本键自动恢复生效，无需改键或迁移。
+  */
+  'common.sidebarPerf': 'standard',
   'common.isCarMode': false,
   'common.homePageScroll': true,
   'common.showBackBtn': false,
@@ -213,10 +272,15 @@ const defaultSetting: LX.AppSetting = {
   // 液态玻璃（真折射，Android 13+；LE Music 同款效果）。默认关闭，用户在播放设置里自行开启。
   // opacity=玻璃本体不透明度（0~100），shadow=阴影强度（0~200，缩放投影浓度/大小/下移），
   // style=折射预设（halcyon 标准折射 / soft 柔和折射 / flat 纯净模糊）
-  'player.liquidGlassEnabled': false,
+  // effect=折射强度（25~200 ⇒ 0.25~2，与 LE `common.liquidGlassEffect` 同义，
+  // 连续缩放预设的 折射带高/位移/模糊/色散）；tintOpacity=底色浓度（0~150 ⇒ 0~1.5，
+  // 与 LE `common.liquidGlassTintOpacity` 同义）。默认 100/100 = 不动原值。
+  'player.liquidGlassEnabled': true,
   'player.liquidGlassOpacity': 100,
   'player.liquidGlassShadow': 100,
   'player.liquidGlassStyle': 'halcyon',
+  'player.liquidGlassEffect': 100,
+  'player.liquidGlassTintOpacity': 100,
   'playDetail.isKeepAwake': false,
   'playDetail.forceRenderScript': false,
 
@@ -244,6 +308,14 @@ const defaultSetting: LX.AppSetting = {
   // 蒙版预设：'original'（原始观感）/ 'tint'（封面主色着色 + 压暗）/ 'blur'（加强模糊）/
   // 'tintBlur'（两者同时）。默认 original，保证升级后观感零变化。
   'playDetail.bgMaskStyle': 'original',
+  // 「取色」：播放详情页「模糊渐变」档是否按当前封面主色重染 ⑤ 主渐变的四档颜色。
+  // 默认 true = 与改造前完全一致（`PlayDetail/index.tsx` 一直无条件传 `maskStyleOverride="tint"`）。
+  // ⚠️ 与 `playDetail.bgMaskStyle` 是**两个不同维度**，不要合并：
+  //    bgMaskStyle 回答「蒙版长什么样」（归一化白名单只放行 original/tint，见 config/setting.ts），
+  //    bgTint 回答「播放页这档到底取不取色」—— 播放页的 maskStyle 被 override 改写成 tint，
+  //    bgMaskStyle 在播放页没有可观测效果，所以取色开关不能绑在它身上。
+  // ⚠️ 新键由 mergeSetting 自动补默认值，存量设备下次启动即拿到 true，**不需要迁移段**。
+  'playDetail.bgTint': true,
   // 参数调试（动态模板）：默认**开启**，预置值 = 软件默认模糊界面参数
   // （见 core/bgTune.ts 的 ORIGINAL_TUNE / cloneOriginalTune，2026-09-19 用户在设备上调定）。
   // 这一份同时是「重置」「填入默认模糊预设」的目标和缺字段兜底，
@@ -302,7 +374,26 @@ const defaultSetting: LX.AppSetting = {
     all: true,
   },
 
-  'list.uiLayout': 'v1',
+  /*
+    列表 UI 布局档位。默认 'v4'（2026-10-30 由 'v1' 改来）：v4 = 双 Dock + 五张新页面 + 本地音乐推挤抽屉，
+    是本轮同步下游后的完整形态。v1–v4 实现全部保留，用户随时可在「列表 UI 样式」里切回。
+    ⚠️ **只有 v4 挂双 Dock**（v1–v3 仍是旧底栏 + 旧页面，`Vertical/Main.tsx` 那套原封不动）。
+    这个判断只有一处来源：`screens/Home/Vertical/dockVariant.ts` 的 `isDockLayout()`，
+    三个调用点分别是 `Vertical/Content.tsx`（挂不挂 DockHost）、`hooks/useBottomPlayerSafePadding.ts`
+    （六个本地列表的底部让位）、`Home/index.tsx`（根部要不要再挂一份旧 PlayerBar）。
+    **不要在别处再写 `uiLayout === 'v4'`** —— 判断统一走 `Vertical/dockVariant.ts` 的 `isDockLayout()`；
+    写散了就会出现 Dock 组和旧 PlayerBar 两套播放面。
+  */
+  'list.uiLayout': 'v4',
+  /*
+    首页 / 我的页共用顶栏动作（下游 `SettingsManager.kt:1995` 的默认顺序）。
+    `random` / `ai` / `source` 三个 id 上游**无实现**，保留在默认值里是为了「排序/隐藏」的设置项能完整显示配置，
+    渲染方见到这三个 id 必须跳过并按差异说明记「未实现」——不许拿别的功能顶上。
+  */
+  'home.topBarActionOrder': ['random', 'analytics', 'ai', 'download', 'settings', 'source'],
+  'home.hiddenTopBarActions': [],
+  'home.featureWallpaperUri': '',
+  'home.hiddenOnlinePlatforms': [],
   'list.isClickPlayList': true,
   'list.isShowSource': true,
   'list.isShowAlbumName': false,

@@ -65,6 +65,11 @@ buck-out/
 /index.android.bundle
 /res/
 
+# Android assets 目录里的 JS bundle —— `npm run bundle-android` 会把 dev bundle 直接写进
+# android/app/src/main/assets/，那是打包读取的目录，产物不该进仓库。
+# 只匹配 assets 根下一层的 *.bundle（不含 music-recognition/afp.bundle.js 这类源文件）。
+android/app/src/main/assets/*.bundle
+
 # Ruby / CocoaPods
 /ios/Pods/
 /vendor/bundle/

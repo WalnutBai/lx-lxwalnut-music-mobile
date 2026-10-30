@@ -18,6 +18,7 @@ import { setSettingDetailTitle } from '@/core/common'
 import { refreshPlatformAccounts } from '@/core/platformAccount'
 import { consumeSettingSolo } from '@/core/settingSoloRequest'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import { isDockLayout } from '@/screens/Home/Vertical/uiLayout'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeW, scaleSizeH, getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
@@ -197,8 +198,12 @@ export default memo(() => {
   const detailK = getPageScaleSoft(width)
   const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
-  // 样式四下音源管理/音源测试已独立到「我的 → 插件管理」，设置里不再出现（功能本体零改动）
+  // 双 Dock 布局（样式四）下：音源管理/音源测试已独立到「我的 → 插件管理」，设置里不再出现（功能本体零改动）
+  // ⚠️ 判断必须走 `isDockLayout`，**不许写 `=== 'v4'`**：`MyPage` 也由同一处条件渲染，
+  //    （`Vertical/Content.tsx:127` 的 `useDockShell` 分支里 `:139` 渲染 `MyPage`，插件卡在 `MyPage.tsx:538-570`），
+  //    写死 'v4' 会让同一功能出现两个入口（设置里一份 + 我的页插件卡一份）。
   const uiLayout = useSettingValue('list.uiLayout')
+  const useDockShell = isDockLayout(uiLayout)
   const [groupId, setGroupId] = useState<GroupId | null>(null)
   const groups = useMemo(() => {
     let list = soundEnabled
@@ -208,7 +213,7 @@ export default memo(() => {
             ? { ...item, components: item.components.filter((component) => component !== Sound) }
             : item
         )
-    if (uiLayout === 'v4') {
+    if (useDockShell) {
       list = list.map((item) =>
         item.id === 'play'
           ? {
