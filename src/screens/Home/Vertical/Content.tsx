@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { InteractionManager, StyleSheet, View } from 'react-native'
+import { InteractionManager, StyleSheet, Dimensions, View } from 'react-native'
 // import { getWindowSise, onDimensionChange } from '@/utils/tools'
 import DrawerNav from './DrawerNav'
 import Header from './Header'
@@ -79,10 +79,28 @@ const Content = ({
   const measureDockRow = useCallback((h: number) => {
     setDockRowHeight((prev) => (h > prev ? h : prev))
   }, [])
+  const playerRowRef = useRef<View>(null)
+  // `bottomNavHeight` 在下方才声明，这里用 ref 转一手，避免在 useCallback 依赖里提前引用（TDZ）
+  const navInsetRef = useRef(0)
   const handlePlayerRowLayout = useCallback(
-    (e: { nativeEvent: { layout: { height: number } } }) =>
-      measureDockRow(Math.round(e.nativeEvent.layout.height)),
-    [measureDockRow]
+    (e: { nativeEvent: { layout: { height: number; y: number } } }) => {
+      const h = Math.round(e.nativeEvent.layout.height)
+      const y = Math.round(e.nativeEvent.layout.y)
+      measureDockRow(h)
+      // debug 实测（只在 __DEV__）：reload 后这一条就能判「定位坐标算错」还是「被别的层压住」，
+      // 不用再互相猜。`playerY` 是播放器行的**窗口坐标**，`dockBottom` 应 ≈ 屏高 − navInset。
+      if (__DEV__) {
+        playerRowRef.current?.measureInWindow((_x, winY, _w, winH) => {
+          const screenH = Math.round(Dimensions.get('window').height)
+          console.log(
+            `[dock] playerY=${Math.round(winY)} playerRowH=${Math.round(winH)} layoutY=${y}` +
+              ` rowMinH=${dockRowHeight} dockBottom=${Math.round(winY + winH)}` +
+              ` navInset=${navInsetRef.current} screenH=${screenH} fixed=${isFixedBottomPlayer}`
+          )
+        })
+      }
+    },
+    [measureDockRow, dockRowHeight, isFixedBottomPlayer]
   )
   const handleNavRowLayout = useCallback(
     (e: { nativeEvent: { layout: { height: number } } }) =>
@@ -126,6 +144,7 @@ const Content = ({
     useSettingValue('player.liquidGlassEnabled') === true && isLiquidGlassSupported()
   // 固定样式播放栏开关只服务非 v4 布局（v4 的双 Dock 由 DockMiniPlayer 渲染），此处不再读取。
   const [bottomNavHeight, setBottomNavHeight] = useState(0)
+  navInsetRef.current = bottomNavHeight
   // 样式四底栏 tab（home/search/top/library/mine），受控于本组件以便切换页面
   const [v4Tab, setV4Tab] = useState('home')
   /**
@@ -331,7 +350,11 @@ const Content = ({
                → `BottomNavHeightProvider`（`:218`）→ `PlayerBar:104` 取值 → `PlayerBar:265` `bottom: … + bottomNavInset`。
                删掉这个上报，悬浮播放器就压在导航胶囊上；两排等高只在固定档成立（`dockRowStyle`，`:95-96`）。 */
             <>
-              <View style={[styles.dockRow, dockRowStyle]} onLayout={handlePlayerRowLayout}>
+              <View
+                ref={playerRowRef}
+                style={[styles.dockRow, dockRowStyle]}
+                onLayout={handlePlayerRowLayout}
+              >
                 {isFixedBottomPlayer ? (
                   <PlayerBar componentId={componentId} isHome />
                 ) : (
@@ -408,11 +431,18 @@ const styles = {
   dockRow: {
     width: '100%' as const,
     justifyContent: 'center' as const,
+    // ⚠️ 层序只能用 `zIndex`，**绝不加 elevation**（`PlayerBar/index.tsx:352-357` 记过这个坑：
+    // Android 的 elevation 是 RenderNode 的 Z 值，会在合成阶段抬到所有兄弟之上，zIndex 压不住）。
+    // 底栏被挪进 `v4Container > dockRow` 两层后祖先都没有 zIndex，就退回了默认绘制顺序，
+    // 半透明的设置卡片会把播放器行「透」出来（用户截图：两行字叠在一起）。
+    zIndex: 50,
   },
   /** 底排宿主：左右留白照抄 `PlayerBar` 的 `paddingHorizontal: 10` / `paddingTop: 4`（`:349` / `:351`） */
   dockBarHost: {
     paddingHorizontal: 10,
     paddingTop: 4,
+    // 同 `dockRow`：只给 zIndex，不给 elevation
+    zIndex: 50,
   },
   /**
    * 底排胶囊：内距与阴影**逐值照抄** `PlayerBar/index.tsx:366-375` 的 `styles.capsule`
