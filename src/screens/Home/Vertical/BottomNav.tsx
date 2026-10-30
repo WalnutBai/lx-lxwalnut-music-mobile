@@ -56,13 +56,8 @@ export default memo(({ activeKey, onSelect, onHeightChange }: BottomNavProps) =>
     <View
       style={[
         styles.container,
-        // 2026-10-30：`DockHost` 已删除，底色与底部安全区**回到本组件自己**（HEAD 原样）：
-        // 底色 `c-content-background`、`paddingBottom: 6 + 系统导航栏 inset`。
-        {
-          backgroundColor: theme['c-content-background'],
-          paddingTop: 6,
-          paddingBottom: 6 + bottomInset,
-        },
+        // 2026-10-30：底色交给外层胶囊（与迷你播放器同一层样式）；本组件只留安全区与内距
+        { paddingTop: 6, paddingBottom: 6 + bottomInset },
       ]}
       onLayout={handleLayout}
     >

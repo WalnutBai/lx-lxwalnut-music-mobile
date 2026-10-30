@@ -14,6 +14,7 @@ import LibraryPage from './LibraryPage'
 import HomePage from './HomePage'
 import { navigations } from '@/navigation'
 import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
 import { useSettingDetailTitle, useHideHomeHeader, useNavActiveId } from '@/store/common/hook'
 import { COMPONENT_IDS } from '@/config/constant'
 import DrawerLayoutFixed, {
@@ -89,6 +90,24 @@ const Content = ({
     [measureDockRow]
   )
   const dockRowStyle = dockRowHeight > 0 ? { minHeight: dockRowHeight } : null
+  /**
+   * 底排胶囊的**三个值全部与 `PlayerBar` 同源**（只读它的取法，不改 `PlayerBar` 一个字符）：
+   * - 底色：`theme['c-content-background']` 解析出 RGB 三元组 → 与 `PlayerBar/index.tsx:213-217` 同一取法；
+   * - 不透明度：`theme.bottomPlayerBgOpacity`（`PlayerBar:112`，默认 95）；
+   * - 圆角：`theme.bottomPlayerBgRadius`（`PlayerBar:113`，默认 32）。
+   */
+  const theme = useTheme()
+  const playerContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
+  const playerBgMatch = playerContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  const playerBgRgb = playerBgMatch
+    ? `${playerBgMatch[1]}, ${playerBgMatch[2]}, ${playerBgMatch[3]}`
+    : '255, 255, 255'
+  const dockBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
+  const dockRadius = useSettingValue('theme.bottomPlayerBgRadius') ?? 16
+  const dockCapsuleColor = {
+    backgroundColor: `rgba(${playerBgRgb}, ${dockBgOpacity / 100})`,
+    borderRadius: dockRadius,
+  }
   // 整页背景玻璃：与 Dock 胶囊共用同一个开关（`player.liquidGlassEnabled`）。
   // 设备不支持（API 33 以下 / iOS）时整层不渲染——背景仍由 `PageContent` 照常画，不会露空白。
   const homeGlassActive =
@@ -307,17 +326,22 @@ const Content = ({
                   floatingPlayerSlot
                 )}
               </View>
-              <View style={[styles.dockRow, dockRowStyle]} onLayout={handleNavRowLayout}>
-                <BottomNav
-                  activeKey={v4Tab}
-                  onSelect={(key) => {
-                    setV4Tab(key)
-                    // 各 tab 对应的页面切换：
-                    // - 首页 → nav_love（nav 体系没有「首页」id，主页默认页 = nav_love，与 common/state 初始值一致）
-                    // - 搜索/榜单 → 样式四专属新页（不切 nav，见 v4Tab === 'search' / 'top' 分支）
-                    if (key === 'home') setNavActiveId('nav_love')
-                  }}
-                />
+              <View style={styles.dockBarHost}>
+                <View
+                  style={[styles.dockCapsule, dockRowStyle, dockCapsuleColor]}
+                  onLayout={handleNavRowLayout}
+                >
+                  <BottomNav
+                    activeKey={v4Tab}
+                    onSelect={(key) => {
+                      setV4Tab(key)
+                      // 各 tab 对应的页面切换：
+                      // - 首页 → nav_love（nav 体系没有「首页」id，主页默认页 = nav_love，与 common/state 初始值一致）
+                      // - 搜索/榜单 → 样式四专属新页（不切 nav，见 v4Tab === 'search' / 'top' 分支）
+                      if (key === 'home') setNavActiveId('nav_love')
+                    }}
+                  />
+                </View>
               </View>
             </>
           )}
@@ -359,6 +383,26 @@ const styles = {
   dockRow: {
     width: '100%' as const,
     justifyContent: 'center' as const,
+  },
+  /** 底排宿主：左右留白照抄 `PlayerBar` 的 `paddingHorizontal: 10` / `paddingTop: 4`（`:349` / `:351`） */
+  dockBarHost: {
+    paddingHorizontal: 10,
+    paddingTop: 4,
+  },
+  /**
+   * 底排胶囊：内距与阴影**逐值照抄** `PlayerBar/index.tsx:366-375` 的 `styles.capsule`
+   * （`paddingVertical 10` / `paddingLeft 12` / `paddingRight 12` / 阴影 0,2,0.25,6）。
+   * 底色与圆角不写在这里，由 `dockCapsuleColor` 运行时给（与设置同源）。
+   */
+  dockCapsule: {
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 12,
+    overflow: 'hidden' as const,
+    shadowColor: 'rgba(0, 0, 0, 0.15)',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
   },
   // 样式四容器：relative 让悬浮播放栏的 absolute bottom:0 以本容器为定位基准
   v4Container: {
