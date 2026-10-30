@@ -254,8 +254,15 @@ export const applyCoverToStops = (
  * - ⑤ 主渐变 5 档 → 4 档，位置是拖出来的 `0 / 0.5 / 0.75 / 1`，首档 alpha 压到 0.01
  *   （顶部近乎留白，把渐变重心整体下移）；
  * - 封面 Y 位移 `-24` → `10`（封面向下挪，避开顶部区域）；
- * - 模糊 / 降采样 / 缩放保持默认界面的 `20 / 6 / 1.35`；③ 染色 ④ 环境色 ⑦ 噪点仍为 0；
- *   柔化叠加层仍为 `bg @ 0.16`。
+ * - 模糊 / 降采样 / 缩放保持默认界面的 `20 / 6 / 1.35`；④ 环境色 ⑦ 噪点仍为 0；
+ *   柔化叠加层仍为 `bg @ 0.16`；
+ * - **③ 染色 `auto @ 0.12`（2026-10-30 打开）** —— 原先 ③ 为 0 时，"取色"只能经 ⑤ 那四档
+ *   生效，而 ⑤ 的明度被字面色钉死（`TINT_LIGHTNESS_FACTOR = 0.82`），纯色/暗色封面的歌
+ *   几乎读不出变化 ⇒ 整屏可感知的那一层只能由 ③ 提供。
+ *   取 `auto` 而不是 `raw`：`raw` 是封面主色原值，深色封面以 0.12 压满全屏会把整页压暗，
+ *   浅色主题的深色正文读不出来（这正是 {@link deriveTunePalette} 明度护栏要防的组合）；
+ *   `auto` = 带护栏的 canvas 色，只带色相/饱和度、明度恒在安全区。
+ *   取不到主色时 `resolveTuneColor` 回落 `fallbackCss`（传 `transparent`）⇒ 不会凭空染一层白。
  *
  * ⚠️ 只在浅色主题下调过：⑤ 的 4 档全是字面色（不是 `raw` / `auto` 派生 token），深色主题下
  * 既不随封面变化、也不随主题翻转，属已知取舍（上一版预设同样只覆盖浅色）。
@@ -272,8 +279,8 @@ export const ORIGINAL_TUNE: BgTuneParams = {
   baseColor: '#FFFFFF',
   baseAlpha: 1,
   textureAlpha: 1,
-  tintColor: '#FFFFFF',
-  tintAlpha: 0,
+  tintColor: 'auto',
+  tintAlpha: 0.12,
   ambientColor: '#FFFFFF',
   ambientAlpha: 0,
   gradient: [
@@ -319,7 +326,7 @@ export const cloneOriginalTune = (): BgTuneParams => ({
  *
  * 改 {@link ORIGINAL_TUNE} 时 +1 本常量即可（键不参与渲染，只是「这是哪一版」的标记）。
  */
-export const BG_TUNE_REV = 2
+export const BG_TUNE_REV = 3
 
 /**
  * 读「参数调试」参数时的统一解析口径 —— 保证**任何入口拿到的都是当前代码版本的

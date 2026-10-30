@@ -81,13 +81,44 @@ export function decodeImage(bytes: Uint8Array): DecodedImage {
 const ANALYSIS_SAMPLE_PX = 128
 
 /**
- * Skia 原生解码封面并缩放到 ANALYSIS_SAMPLE_PX²，输出 Unpremul RGBA。
+ * 拉字节 + Skia 原生解码，缩放到 ANALYSIS_SAMPLE_PX²，输出 Unpremul RGBA。
  * jpeg-js 全图解码是 JS 线程卡死的真凶，此函数是主路径，失败返回 null
  * 由调用方回落到 JS 全图解码（多花时间，不丢功能）。
+ *
+ * ⚠️ 为什么不是一句 `Skia.Data.fromURI`：那个 API 只收 uri、**不收请求头**
+ * （`@shopify/react-native-skia` 的 `DataFactory.fromURI(uri: string): Promise<SkData>`），
+ * 而网易云 / QQ 等封面 CDN 普遍要 Referer / UA 才给图 —— 无头请求会拿到 403 或空数据，
+ * 取色于是**静默失败**：`buildTintStops` 收到 undefined 直接返回 null，主渐变回落字面色板，
+ * 画面与「取色关闭」逐像素相同（用户的观感就是「开了跟没开一样」）。
+ * 所以口径改成「先带头拉字节，再交 Skia 解码」：
+ *   ① http(s)：`fetch` 带 `defaultHeaders` 拉字节 → `Skia.Data.fromBytes` —— 保住原生解码
+ *      （jpeg-js 全图解码是 JS 线程卡死的真凶），又能带上请求头；
+ *   ② `file://` / `content://`：本地图没有请求头问题，直连 `fromURI`；
+ *   ③ ① 没拿到数据再试一次 `fromURI`，仍失败才 return null，交给外层整图下载 + JS 解码兜底。
  */
 async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | null> {
   try {
-    const data = await Skia.Data.fromURI(picUrl)
+    const isRemote = picUrl.startsWith('http://') || picUrl.startsWith('https://')
+    let data: Awaited<ReturnType<typeof Skia.Data.fromURI>> | null = null
+    if (isRemote) {
+      try {
+        const res = await fetch(picUrl, { headers: defaultHeaders })
+        if (res.ok) {
+          const bytes = new Uint8Array(await res.arrayBuffer())
+          if (bytes.length > 0) data = Skia.Data.fromBytes(bytes)
+        }
+      } catch {
+        // 网络异常：落到下面的 fromURI 再试一次
+      }
+    }
+    if (!data) {
+      try {
+        data = await Skia.Data.fromURI(picUrl)
+      } catch {
+        return null
+      }
+    }
+    if (!data) return null
     const image = Skia.Image.MakeImageFromEncoded(data)
     if (!image) return null
     const size = ANALYSIS_SAMPLE_PX

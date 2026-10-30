@@ -1107,6 +1107,48 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
       mainOffsets: tune.gradient.map((stop) => stop.pos),
     }
   }, [tuneEnabled, tune, tunePalette, tuneMainBase, tuneTintStops, lyricMaskFadeEnabled, base])
+  /*
+    [BG-TINT] 取色链**唯一**诊断出口（debug-only）。
+
+    放在 `tuneResolved` 之后而不是 `tintMaskEnabled` 之后：本文件 :1195 附近记过 TDZ 坑，
+    `tuneResolved` 是 const，提前读会在 Hermes 下报「未初始化常量」。
+
+    打这一行的目的就一个 —— 让「开关拨了没反应」不用再靠推导，看四个字段即可归因：
+    - `tintMaskEnabled=false` ⇒ 没进取色档（override / 档位 / endColor 之一没到位）
+    - 整行日志**根本不出现** ⇒ 组件没挂载：`PageContent` 的 `gradientEnabled` 为假
+      （`pic` 不是字符串，比如 `theme.dynamicBg` 关且无自定义背景图，`core/init/common.ts:54`）
+      或档位根本不是「模糊渐变」。这一格不需要 `hasPic` 字段判，日志为空的本身就是证据。
+    - `tintMaskEnabled=true` 且 `coverColor=null` ⇒ 进了链但取色没回来
+      （在途 / `Skia.Data.fromURI` 无请求头被拒后退回 `fetch` 失败 / 封面主色是纯白被
+      `deriveTunePalette` 判成空板，见 `core/bgTune.ts:159`）
+    - 三者都正常但画面没变 ⇒ 只看 `tintAlpha` 与 `tint`：`tint='transparent'` 或 alpha=0 就是没生效
+
+    ⚠️ release 包里这行会被 `transform-remove-console` 剥掉（只留 error/warn），不担心噪音；
+    只打 URL 的 scheme 不打全串，避免把封面地址里的签名参数带进日志。
+  */
+  useEffect(() => {
+    if (!tintMaskEnabled && !tuneEnabled) return
+    console.log('[BG-TINT]', {
+      instanceId,
+      maskStyle,
+      tintMaskEnabled,
+      tuneEnabled,
+      hasPic: !!pic,
+      picScheme: pic ? `${pic.slice(0, pic.indexOf(':') + 1)}` : null,
+      // 只打 host：去掉 scheme、路径、查询串，以及 URL 里的 userinfo（`user:pass@`）
+      // —— 够判「是哪家 CDN 不给图」，又不把封面地址里的签名参数带进日志
+      picHost: pic
+        ? pic
+            .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+            .split('/')[0]
+            .replace(/^.*@/, '')
+            .split('?')[0]
+        : null,
+      tintAlpha: tune?.tintAlpha,
+      coverColor: coverColor ?? null,
+      tint: tuneResolved?.tint ?? null,
+    })
+  }, [instanceId, maskStyle, tintMaskEnabled, tuneEnabled, pic, tune, coverColor, tuneResolved])
   // 半屏（endColor）在接管场景下的末端收敛：保留参数前 N-1 档、末档换成页面底色，
   // 实现见 `core/bgTune.ts` 的 `collapseTuneIntoEndColor`（纯函数，可单独验证）。
   const tuneEndCollapse = useMemo(
@@ -1238,7 +1280,21 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
   const overlays = useMemo<readonly OverlayLayer[]>(() => {
     if (tuneEnabled && tune && tuneResolved) {
       const arr: OverlayLayer[] = []
-      if (tune.tintAlpha > 0) arr.push({ key: 'tint', color: tuneResolved.tint, alpha: tune.tintAlpha })
+      /*
+        ③ 染色层必须**同时**受 `tintMaskEnabled` 约束，不能只看 alpha。
+
+        为什么：`ORIGINAL_TUNE.tintAlpha` 现在是 0.12（取色靠这一层才看得见），而
+        `tuneEnabled` 与「取不取色」无关（只判 `!!tune && trueGaussian && !opaque`）。
+        若这里只判 `tintAlpha > 0`，则「模糊渐变」档（`maskStyle='original'` ⇒ `tintMaskEnabled=false`）
+        也会被压上一层封面主色 —— 那正是这个开关要区分的那两档，一染就区分不出来了。
+
+        加门之后的行为：取色档 = 灰紫蒙版 + 封面色 ③；模糊渐变档 = 纯灰紫（与改造前逐像素一致）；
+        没传 `tune` 的实例（抽屉 / 播放列表 / 动作面板）以及首页等 `maskStyle='original'` 的面
+        一律 `tintMaskEnabled=false` ⇒ 它们完全不受本层影响。
+      */
+      if (tune.tintAlpha > 0 && tintMaskEnabled) {
+        arr.push({ key: 'tint', color: tuneResolved.tint, alpha: tune.tintAlpha })
+      }
       if (tune.ambientAlpha > 0) arr.push({ key: 'ambient', color: tuneResolved.ambient, alpha: tune.ambientAlpha })
       if (softOverlayColorTune) arr.push({ key: 'soft', color: softOverlayColorTune, alpha: tune.softOverlayAlpha })
       return arr
@@ -1246,7 +1302,7 @@ const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic,
     return softOverlayColor == null
       ? EMPTY_OVERLAYS
       : [{ key: 'soft', color: softOverlayColor, alpha: GAUSSIAN_SOFT_OVERLAY_ALPHA }]
-  }, [tuneEnabled, tune, tuneResolved, softOverlayColor])
+  }, [tuneEnabled, tune, tuneResolved, softOverlayColor, tintMaskEnabled])
   // 模糊与几何：参数调试档全权接管；否则沿用原来的固定值
   const effectiveBlur = tuneEnabled && tune
     ? tune.blur

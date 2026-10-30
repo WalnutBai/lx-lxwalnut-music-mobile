@@ -104,8 +104,16 @@ const Content = ({
     : '255, 255, 255'
   const dockBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
   const dockRadius = useSettingValue('theme.bottomPlayerBgRadius') ?? 16
+  // 底排玻璃的开关条件与 `PlayerBar` 的 `glassActive` 同源（`PlayerBar/index.tsx:126-129`），
+  // 本屏就是首页、`isHome` 恒真，所以只需要「开关 + 系统支持」两项。
+  const dockGlassActive =
+    useSettingValue('player.liquidGlassEnabled') === true && isLiquidGlassSupported()
   const dockCapsuleColor = {
-    backgroundColor: `rgba(${playerBgRgb}, ${dockBgOpacity / 100})`,
+    // 玻璃开启时底色让位给折射层（与 `PlayerBar:278-282` 同一处理），关闭/不支持时退回 rgba 半透明底
+    overflow: dockGlassActive ? ('visible' as const) : ('hidden' as const),
+    backgroundColor: dockGlassActive
+      ? 'transparent'
+      : `rgba(${playerBgRgb}, ${dockBgOpacity / 100})`,
     borderRadius: dockRadius,
   }
   // 整页背景玻璃：与 Dock 胶囊共用同一个开关（`player.liquidGlassEnabled`）。
@@ -331,6 +339,10 @@ const Content = ({
                   style={[styles.dockCapsule, dockRowStyle, dockCapsuleColor]}
                   onLayout={handleNavRowLayout}
                 >
+                  {/* 玻璃层必须是胶囊的**首个子节点**（垫在最底层），照 `PlayerBar/index.tsx:291-292`；
+                      不传 `sourceNativeId` ⇒ 用默认那枚 `LIQUID_GLASS_SOURCE_ID`，与 `PlayerBar` 同一个源，
+                      不新造第二个 id（新造会触发「同屏多份同 id」）。 */}
+                  {dockGlassActive ? <LiquidGlass enabled radius={dockRadius} /> : null}
                   <BottomNav
                     activeKey={v4Tab}
                     onSelect={(key) => {
