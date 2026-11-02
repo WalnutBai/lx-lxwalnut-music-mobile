@@ -43,7 +43,9 @@ const to = `        window?.let {
             val inset = WindowInsetsControllerCompat(it, it.decorView)`
 
 if (!source.includes(from)) {
-  console.warn('[rnv-fullscreen-cutout-patch] 未找到预期片段，跳过（react-native-video 版本可能变了）。')
+  console.warn(
+    '[rnv-fullscreen-cutout-patch] 未找到预期片段，跳过（react-native-video 版本可能变了）。'
+  )
   process.exit(0)
 }
 

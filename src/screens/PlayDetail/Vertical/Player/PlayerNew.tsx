@@ -1,5 +1,4 @@
 import { memo, useMemo } from 'react'
-import { View } from 'react-native'
 
 import PlayInfo from './components/PlayInfo'
 import ControlBtn from './components/ControlBtn'
@@ -12,11 +11,14 @@ import { scaleSizeW } from '@/utils/pixelRatio'
 
 const PlayerNew = memo(({ componentId }: { componentId: string }) => {
   const { height: winHeight } = useWindowDimensions()
-  const containerStyle = useMemo(() => ({
-    paddingHorizontal: scaleSizeW(15),
-    paddingBottom: Math.max(Math.round(winHeight * 0.018), 10),
-    paddingTop: Math.max(Math.round(winHeight * 0.006), 4),
-  }), [winHeight])
+  const containerStyle = useMemo(
+    () => ({
+      paddingHorizontal: scaleSizeW(15),
+      paddingBottom: Math.max(Math.round(winHeight * 0.018), 10),
+      paddingTop: Math.max(Math.round(winHeight * 0.006), 4),
+    }),
+    [winHeight]
+  )
 
   return (
     <TransitionGuardView

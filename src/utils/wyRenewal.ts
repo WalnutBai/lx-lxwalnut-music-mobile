@@ -1,11 +1,10 @@
-
 export interface WyRenewalRequest {
   id: number
   cookie: string
   body: string
 }
 
-export interface WyRenewalResult {
+interface WyRenewalResult {
   code: number
   musicU: string
   csrf: string

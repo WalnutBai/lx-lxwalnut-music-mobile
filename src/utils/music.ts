@@ -7,7 +7,6 @@ export const getLocalFilePath = async (musicInfo: LX.Music.MusicInfoLocal): Prom
   return /\/\d+$/.test(musicInfo.meta.filePath) ? musicInfo.meta.filePath : ''
 }
 
-
 const SOURCE_LABELS: Record<string, string> = {
   wy: '网易云音乐',
   tx: 'QQ音乐',
@@ -71,11 +70,9 @@ const getIdentityMessage = (musicInfo: LX.Music.MusicInfo): string => {
   const srcLabel = SOURCE_LABELS[src] || src
   const idLabel = getUniqueIdLabel(src)
   const idValue = getUniqueIdValue(musicInfo)
-  return [
-    `来源: ${srcLabel}`,
-    `歌曲: ${m.name || ''}`,
-    `${idLabel}: ${idValue || '(无)'}`,
-  ].join('\n')
+  return [`来源: ${srcLabel}`, `歌曲: ${m.name || ''}`, `${idLabel}: ${idValue || '(无)'}`].join(
+    '\n'
+  )
 }
 
 export const showPlaybackIdentity = (musicInfo: LX.Music.MusicInfo) => {

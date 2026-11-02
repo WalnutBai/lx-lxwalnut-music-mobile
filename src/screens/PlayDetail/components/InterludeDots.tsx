@@ -4,7 +4,6 @@ import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanim
 import { setSpText } from '@/utils/pixelRatio'
 import { getCurrentPositionMsShared } from '@/core/player/lyricClock'
 
-
 type LyricAlign = 'left' | 'center' | 'right'
 
 const getFlexAlign = (align?: LyricAlign): 'flex-start' | 'center' | 'flex-end' => {
@@ -41,7 +40,11 @@ function easeOutExpo(x: number) {
 function getDotOpacity(elapsed: number, duration: number, delay: number, globalOpacity: number) {
   'worklet'
   const dotsDuration = Math.max(1, duration - 750)
-  return clamp(0, globalOpacity * clamp(0.25, (((elapsed - delay) * 3) / dotsDuration) * 0.75, 1), 1)
+  return clamp(
+    0,
+    globalOpacity * clamp(0.25, (((elapsed - delay) * 3) / dotsDuration) * 0.75, 1),
+    1
+  )
 }
 
 export default memo(function InterludeDots({

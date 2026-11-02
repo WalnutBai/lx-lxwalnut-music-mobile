@@ -106,7 +106,7 @@ const PLAYABLE_EXTENSIONS = new Set([
   'wma',
 ])
 
-export interface ValidateResult {
+interface ValidateResult {
   valid: boolean
   actualQuality?: string
   /** Whether actualQuality is confirmed by an exact size match or only a fallback estimate. */
@@ -117,16 +117,13 @@ export interface ValidateResult {
   error?: string
 }
 
-export interface ValidateOptions {
+interface ValidateOptions {
   skipFormatCheck?: boolean
   timeout?: number
   source?: string
 }
 
-export const extractFileExtension = (
-  headers: Headers,
-  url: string
-): { ext: string; source: string } => {
+const extractFileExtension = (headers: Headers, url: string): { ext: string; source: string } => {
   const contentDisposition = headers.get('content-disposition')
   if (contentDisposition) {
     const filenameMatch = contentDisposition.match(/filename[*]?=(?:UTF-8''|")?([^";\s]+)/i)
@@ -161,7 +158,7 @@ export const isEncryptedFormat = (ext: string): boolean => {
   return ENCRYPTED_EXTENSIONS.has(ext.toLowerCase())
 }
 
-export const isPlayableFormat = (ext: string): boolean => {
+const isPlayableFormat = (ext: string): boolean => {
   return PLAYABLE_EXTENSIONS.has(ext.toLowerCase())
 }
 
@@ -369,14 +366,16 @@ export const validateAudioUrl = async (
         const streamResp = await probeGetRangeToFile(url, {}, timeout)
         if (streamResp && (streamResp.status === 200 || streamResp.status === 206)) {
           const cr = streamResp.headers.get('content-range')
-          const rangeTotal = cr?.match(/\/(\d+)\s*$/)?.[1] ?? streamResp.headers.get('content-length')
+          const rangeTotal =
+            cr?.match(/\/(\d+)\s*$/)?.[1] ?? streamResp.headers.get('content-length')
           if (rangeTotal) {
             effectiveCl = rangeTotal
-            logger(`HEAD无Content-Length(流式)，GET Range探测: status=${streamResp.status} cr=${cr || '无'} -> 大小=${rangeTotal}`)
+            logger(
+              `HEAD无Content-Length(流式)，GET Range探测: status=${streamResp.status} cr=${cr || '无'} -> 大小=${rangeTotal}`
+            )
           }
         }
-      } catch {
-      }
+      } catch {}
     }
 
     const contentLength = effectiveCl ? parseInt(effectiveCl) : 0
@@ -448,10 +447,7 @@ export const validateAudioUrl = async (
       }
     }
 
-    const { actualQuality, qualityConfidence } = detectQualityBySize(
-      actualSizeMB,
-      qualitySizes
-    )
+    const { actualQuality, qualityConfidence } = detectQualityBySize(actualSizeMB, qualitySizes)
     const qualityLabel = actualQuality
       ? `${actualQuality}${qualityConfidence === 'suspected' ? '(疑似)' : ''}`
       : '未识别'

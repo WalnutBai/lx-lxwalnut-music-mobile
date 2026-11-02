@@ -132,7 +132,9 @@ export const waitUserApiSourceReady = async (
   if (resolved.adapter) return true
   if (!state.list.some((api) => api.id === resolved.id)) return true
   try {
-    console.log(`[播放门控] ${source} 用户插件尚未就绪，开始等待（上限 ${timeoutMs}ms，插件: ${resolved.id}）`)
+    console.log(
+      `[播放门控] ${source} 用户插件尚未就绪，开始等待（上限 ${timeoutMs}ms，插件: ${resolved.id}）`
+    )
     const waitStartAt = Date.now()
     await waitUntilReady(resolved.id, timeoutMs)
     console.log(`[播放门控] ${source} 插件已就绪，实际等待 ${Date.now() - waitStartAt}ms 后继续`)

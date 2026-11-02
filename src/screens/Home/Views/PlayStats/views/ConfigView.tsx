@@ -11,31 +11,34 @@ import { createStyle, toast } from '@/utils/tools'
 import { clearPlayStats } from '@/core/player/playStatsStore'
 import Card from '../components/Card'
 
-const MODE_ITEMS: { key: keyof LX.AppSetting; labelKey: string }[] = [
-  { key: 'playStats.enableOnline', labelKey: 'play_stats_config_mode_online' },
-  { key: 'playStats.enableLocal', labelKey: 'play_stats_config_mode_local' },
-  { key: 'playStats.enableWeb', labelKey: 'play_stats_config_mode_web' },
-  { key: 'playStats.enableXiaoai', labelKey: 'play_stats_config_mode_xiaoai' },
-]
-
-const ModeRow = memo(({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => {
-  const theme = useTheme()
-  return (
-    <View style={styles.modeRow}>
-      <Text size={14} style={styles.modeLabel}>
-        {label}
-      </Text>
-      <Text size={12} color={theme['c-primary-font']}>
-        {checked ? 'ON' : 'OFF'}
-      </Text>
-      <Switch
-        value={checked}
-        onValueChange={onChange}
-        trackColor={{ true: theme['c-primary'], false: theme['c-600'] }}
-      />
-    </View>
-  )
-})
+const ModeRow = memo(
+  ({
+    label,
+    checked,
+    onChange,
+  }: {
+    label: string
+    checked: boolean
+    onChange: (v: boolean) => void
+  }) => {
+    const theme = useTheme()
+    return (
+      <View style={styles.modeRow}>
+        <Text size={14} style={styles.modeLabel}>
+          {label}
+        </Text>
+        <Text size={12} color={theme['c-primary-font']}>
+          {checked ? 'ON' : 'OFF'}
+        </Text>
+        <Switch
+          value={checked}
+          onValueChange={onChange}
+          trackColor={{ true: theme['c-primary'], false: theme['c-600'] }}
+        />
+      </View>
+    )
+  }
+)
 
 export default memo(() => {
   const theme = useTheme()
@@ -61,9 +64,12 @@ export default memo(() => {
     updateSetting({ 'playStats.minListenSeconds': n })
   }, [])
 
-  const handleToggle = useCallback((key: keyof LX.AppSetting) => (value: boolean) => {
-    updateSetting({ [key]: value } as Partial<LX.AppSetting>)
-  }, [])
+  const handleToggle = useCallback(
+    (key: keyof LX.AppSetting) => (value: boolean) => {
+      updateSetting({ [key]: value } as Partial<LX.AppSetting>)
+    },
+    []
+  )
 
   const handleClear = useCallback(() => {
     clearPlayStats()
@@ -71,7 +77,10 @@ export default memo(() => {
   }, [t])
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+    >
       <Card title={t('play_stats_config_title')}>
         <View style={styles.threshold}>
           <View style={styles.thresholdLabel}>
@@ -85,7 +94,11 @@ export default memo(() => {
               value={thresholdText}
               onChangeText={handleThreshold}
               keyboardType="number-pad"
-              style={{ ...styles.thresholdInput, color: theme['c-primary-font'], borderColor: theme['c-600'] }}
+              style={{
+                ...styles.thresholdInput,
+                color: theme['c-primary-font'],
+                borderColor: theme['c-600'],
+              }}
             />
             <Text size={12} color={theme['c-font-label']}>
               s
@@ -95,14 +108,33 @@ export default memo(() => {
       </Card>
 
       <Card title={t('play_stats_config_mode_title')} desc={t('play_stats_config_mode_note')}>
-        <ModeRow label={t('play_stats_config_mode_online')} checked={enableOnline} onChange={handleToggle('playStats.enableOnline')} />
-        <ModeRow label={t('play_stats_config_mode_local')} checked={enableLocal} onChange={handleToggle('playStats.enableLocal')} />
-        <ModeRow label={t('play_stats_config_mode_web')} checked={enableWeb} onChange={handleToggle('playStats.enableWeb')} />
-        <ModeRow label={t('play_stats_config_mode_xiaoai')} checked={enableXiaoai} onChange={handleToggle('playStats.enableXiaoai')} />
+        <ModeRow
+          label={t('play_stats_config_mode_online')}
+          checked={enableOnline}
+          onChange={handleToggle('playStats.enableOnline')}
+        />
+        <ModeRow
+          label={t('play_stats_config_mode_local')}
+          checked={enableLocal}
+          onChange={handleToggle('playStats.enableLocal')}
+        />
+        <ModeRow
+          label={t('play_stats_config_mode_web')}
+          checked={enableWeb}
+          onChange={handleToggle('playStats.enableWeb')}
+        />
+        <ModeRow
+          label={t('play_stats_config_mode_xiaoai')}
+          checked={enableXiaoai}
+          onChange={handleToggle('playStats.enableXiaoai')}
+        />
       </Card>
 
       <Card title={t('play_stats_clear')}>
-        <TouchableOpacity style={styles.clearBtn} onPress={() => confirmRef.current?.setVisible(true)}>
+        <TouchableOpacity
+          style={styles.clearBtn}
+          onPress={() => confirmRef.current?.setVisible(true)}
+        >
           <Text size={13} color={theme['c-primary-font']}>
             {t('play_stats_clear')}
           </Text>

@@ -1,6 +1,10 @@
 import { Alert } from 'react-native'
 import { Navigation } from 'react-native-navigation'
-import musicRecognition, { startRecognitionListener, stopRecognitionListener, type RecognitionResult } from '@/utils/nativeModules/musicRecognition'
+import musicRecognition, {
+  startRecognitionListener,
+  stopRecognitionListener,
+  type RecognitionResult,
+} from '@/utils/nativeModules/musicRecognition'
 import { confirmDialog, toast } from '@/utils/tools'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
@@ -124,13 +128,18 @@ const addRecognizedSong = async (musicInfo: LX.Music.MusicInfo) => {
   if (index < 0) throw new Error('添加播放列表失败')
 
   await playList(LIST_IDS.DEFAULT, index)
-  const existingPlayDetail = commonState.componentIds.find(c => c.name === COMPONENT_IDS.playDetail)
+  const existingPlayDetail = commonState.componentIds.find(
+    (c) => c.name === COMPONENT_IDS.playDetail
+  )
   if (existingPlayDetail) {
     try {
       await Navigation.pop(existingPlayDetail.id)
       commonAction.removeComponentId(existingPlayDetail.id)
     } catch (error) {
-      console.log('[MusicRecognition] pop previous PlayDetail failed:', error instanceof Error ? error.message : error)
+      console.log(
+        '[MusicRecognition] pop previous PlayDetail failed:',
+        error instanceof Error ? error.message : error
+      )
     }
   }
 
@@ -144,4 +153,3 @@ const formatDuration = (ms: number): string => {
   const seconds = totalSeconds % 60
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
-

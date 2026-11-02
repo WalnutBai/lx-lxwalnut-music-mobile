@@ -7,7 +7,7 @@ import { handleSearchAction } from './searchAction'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { setNavActiveId } from '@/core/common'
 import { setPendingAction } from '@/core/pendingAction'
-import settingState from '@/store/setting/state'
+
 import { extname, stat } from '@/utils/fs'
 import { handleFileMusicAction, handleFileJSAction, handleFileLXMCAction } from './fileAction'
 
@@ -27,7 +27,7 @@ const handleLinkAction = async (link: string) => {
     if (kwIdx !== -1) {
       const kwEnd = hash.indexOf('&platform=', kwIdx)
       const kwEnd2 = hash.indexOf('&type=', kwIdx)
-      const kwEnds = [kwEnd, kwEnd2].filter(e => e !== -1).sort((a, b) => a - b)
+      const kwEnds = [kwEnd, kwEnd2].filter((e) => e !== -1).sort((a, b) => a - b)
       if (kwEnds.length > 0) {
         params.keyword = decodeURIComponent(hash.substring(kwIdx + 8, kwEnds[0]))
       } else {
@@ -68,7 +68,10 @@ const handleLinkAction = async (link: string) => {
       if (action === 'search' || params.target === 'search') {
         setPendingAction({ type: 'searchFocus' })
         setNavActiveId('nav_search')
-        setTimeout(() => global.app_event.searchDeepLink(params.keyword || '', '', params.type || ''), 100)
+        setTimeout(
+          () => global.app_event.searchDeepLink(params.keyword || '', '', params.type || ''),
+          100
+        )
       } else if (action === 'songlist' || params.target === 'songlist') {
         setPendingAction({ type: 'songlistImport' })
         setNavActiveId('nav_love')
@@ -106,9 +109,6 @@ const handleFileAction = async (link: string) => {
   }
 }
 
-// const handleHttpAction = async(link: string) => {
-// }
-
 const runLinkAction = async (link: string) => {
   if (link.startsWith('lxmusic://')) {
     try {
@@ -127,8 +127,6 @@ const runLinkAction = async (link: string) => {
   }
   //  else if (/^https?:\/\//.test(link)) {
   //   try {
-  //     await handleHttpAction(link)
-  //   } catch (err: any) {
   //     errorDialog(err.message)
   //     // focusWindow()
   //   }

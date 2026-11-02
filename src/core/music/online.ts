@@ -2,15 +2,13 @@ import {
   saveLyric,
   saveMusicUrl,
   invalidateMusicUrl,
-  clearMusicUrl,
   getMusicUrl as getStoreMusicUrl,
-  storageDataPrefix,
 } from '@/utils/data'
 import { validateAudioUrl } from './urlValidator'
 import { getMusicUrlIdentityError } from './urlIdentity'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
-import playerState from '@/store/player/state'
+
 import playerAction from '@/store/player/action'
 import {
   buildLyricInfo,
@@ -22,7 +20,7 @@ import {
   getCachedLyricInfo,
   QUALITY_RANK,
 } from './utils'
-import { toast } from '@/utils/tools.ts'
+
 import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/wy/musicDetail.js'
 import { fetchAndApplyTxDetailedQuality } from '@/utils/musicSdk/tx/musicDetail.js'
 import { fetchAndApplyKgDetailedQuality } from '@/utils/musicSdk/kg/musicDetail.js'
@@ -67,13 +65,10 @@ export const getMusicUrl = async ({
   silent?: boolean
   isPreload?: boolean
 }): Promise<string> => {
-  // if (!musicInfo._types[type]) {
-
   // }
 
   let currentMusicInfo = musicInfo
   const preferredQuality = quality ?? getPreferredQuality(currentMusicInfo.source)
-
 
   if (!currentMusicInfo.meta) {
     currentMusicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
@@ -191,7 +186,10 @@ export const getMusicUrl = async ({
         cachedUrl = 'http://127.0.0.1:1/expired_url_simulated'
         if (!silent) console.log(`URL_CACHE event=debug_fake_url_injected purpose=simulate_expired`)
       }
-      if (!silent) console.log(`URL_CACHE event=cache_hit action=probing quality=${targetQuality} url=${cachedUrl}`)
+      if (!silent)
+        console.log(
+          `URL_CACHE event=cache_hit action=probing quality=${targetQuality} url=${cachedUrl}`
+        )
       try {
         const probeResult = await validateAudioUrl(cachedUrl, targetQuality, undefined, undefined, {
           timeout: 3000,
@@ -211,7 +209,9 @@ export const getMusicUrl = async ({
         }
         if (isValid) {
           if (!silent)
-            console.log(`URL_CACHE event=probe_valid action=use_cache debug_tag=${debugTag} quality=${targetQuality} url=${cachedUrl}`)
+            console.log(
+              `URL_CACHE event=probe_valid action=use_cache debug_tag=${debugTag} quality=${targetQuality} url=${cachedUrl}`
+            )
           return cachedUrl
         }
         if (!silent)
@@ -221,18 +221,23 @@ export const getMusicUrl = async ({
         try {
           await invalidateMusicUrl(currentMusicInfo, targetQuality)
         } catch (e) {
-          if (!silent) console.log(`URL_CACHE event=invalidate_failed error=${(e as any)?.message || e}`)
+          if (!silent)
+            console.log(`URL_CACHE event=invalidate_failed error=${(e as any)?.message || e}`)
         }
       } catch (e) {
         if (!silent)
-          console.log(`URL_CACHE event=probe_error action=keep_cache error=${(e as any)?.message || e} url=${cachedUrl}`)
+          console.log(
+            `URL_CACHE event=probe_error action=keep_cache error=${(e as any)?.message || e} url=${cachedUrl}`
+          )
         return cachedUrl
       }
     } else {
-      if (!silent) console.log(`URL_CACHE event=cache_miss action=request_api quality=${targetQuality}`)
+      if (!silent)
+        console.log(`URL_CACHE event=cache_miss action=request_api quality=${targetQuality}`)
     }
   } else if (!isRefresh && !enableCacheValidation) {
-    if (!silent) console.log(`URL_CACHE event=cache_disabled action=request_api quality=${targetQuality}`)
+    if (!silent)
+      console.log(`URL_CACHE event=cache_disabled action=request_api quality=${targetQuality}`)
   }
 
   try {
@@ -264,14 +269,19 @@ export const getMusicUrl = async ({
     } else {
       if (result.qualityDeclared) {
         if (!silent)
-          console.log(`URL_CACHE event=save declared=true quality=${result.quality} url=${result.url}`)
+          console.log(
+            `URL_CACHE event=save declared=true quality=${result.quality} url=${result.url}`
+          )
         saveUrl(currentMusicInfo, result.quality, result.url)
       } else if (shouldSaveCache) {
         if (!silent)
-          console.log(`URL_CACHE event=save declared=false fallback_quality=${targetQuality} url=${result.url}`)
+          console.log(
+            `URL_CACHE event=save declared=false fallback_quality=${targetQuality} url=${result.url}`
+          )
         saveUrl(currentMusicInfo, targetQuality, result.url)
       } else {
-        if (!silent) console.log(`URL_CACHE event=save_skipped reason=cache_disabled url=${result.url}`)
+        if (!silent)
+          console.log(`URL_CACHE event=save_skipped reason=cache_disabled url=${result.url}`)
       }
     }
     if (!silent)
@@ -280,25 +290,14 @@ export const getMusicUrl = async ({
       )
     return result.url
   } catch (apiError) {
-    if (!silent) console.log(`ONLINE_URL event=plugin_failed error=${(apiError as any)?.message || apiError}`)
+    if (!silent)
+      console.log(`ONLINE_URL event=plugin_failed error=${(apiError as any)?.message || apiError}`)
     if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  // if (musicInfo.source == 'wy' && settingState.setting['common.wy_cookie']) {
-  //   try {
-  //     const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
-  //     if (url) {
-  //       if (!isPreload) {
-  //         const { default: playerAction } = await import('@/store/player/action')
   //         playerAction.setPlayQuality(targetQuality)
   //       }
   //       saveUrl(currentMusicInfo, targetQuality, url);
-  //       if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, targetQuality, url);
-  //       return url;
-  //     }
-  //   } catch (error) {
-  //   }
-  // }
 
   throw new Error('所有获取播放链接的方式均失败')
 }

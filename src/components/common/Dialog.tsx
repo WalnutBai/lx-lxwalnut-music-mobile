@@ -9,8 +9,7 @@ import { getPageScaleSoft } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from './Text'
 
-
-export interface DialogProps {
+interface DialogProps {
   onHide?: () => void
   keyHide?: boolean
   bgHide?: boolean

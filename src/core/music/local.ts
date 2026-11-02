@@ -1,5 +1,5 @@
 import { saveLyric, saveMusicUrl, getPlayerLyric } from '@/utils/data'
-import { updateListMusics } from '@/core/list'
+
 import {
   buildLyricInfo,
   getCachedLyricInfo,
@@ -13,14 +13,10 @@ import {
 } from './utils'
 import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
-import { stat, existsFile, mkdir, writeFile } from '@/utils/fs'
-import { requestStoragePermission } from '@/utils/tools'
+import { stat } from '@/utils/fs'
+
 import { searchMusic } from '@/utils/musicSdk'
 import { toNewMusicInfo } from '@/utils'
-import settingState from '@/store/setting/state'
-import RNFetchBlob from 'rn-fetch-blob'
-import { btoa } from 'react-native-quick-base64'
-import playerState from '@/store/player/state'
 
 let webDAVModule: typeof import('@/core/webdavMusic/drive') | null = null
 let webDAVLog: {
@@ -156,125 +152,6 @@ const getOtherSourceByLocal = async <T>(
   throw new Error('source not found')
 }
 
-const downloadWebDAVMusic = async (musicInfo: LX.WebDAV.MusicInfo): Promise<string> => {
-  const module = await loadWebDAVModule()
-  const { getWebDAVDownloadUrl, updateWebDAVMusicMeta } = module
-  const { downloadFile } = await import('@/utils/fs')
-  const { readMetadata } = await import('@/utils/localMediaMetadata')
-
-  const hasPermission = await requestStoragePermission()
-  if (!hasPermission) {
-    throw new Error('没有存储权限，无法下载音乐')
-  }
-
-  const downloadUrl = await getWebDAVDownloadUrl(musicInfo)
-
-  const downloadDir =
-    settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
-
-  const fileName = musicInfo.meta.fileName
-
-  let filePath = `${downloadDir}/${fileName}`
-
-  if (downloadPromises.has(filePath)) {
-    return downloadPromises.get(filePath)!
-  }
-
-  if (await existsFile(filePath)) {
-    return filePath
-  }
-
-  const downloadPromise = (async () => {
-    try {
-      await mkdir(downloadDir)
-
-      const username = settingState.setting['sync.webdav.username']
-      const password = settingState.setting['sync.webdav.password']
-      const headers: Record<string, string> = {
-        'User-Agent':
-          'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
-      }
-      if (username && password) {
-        headers['Authorization'] = 'Basic ' + btoa(`${username}:${password}`)
-      }
-
-      await downloadFile(downloadUrl, filePath, { headers }).promise
-
-      const fileMetadata = await readMetadata(filePath).catch(() => null)
-
-      const updates: Record<string, any> = { filePath }
-
-      if (fileMetadata) {
-        if (fileMetadata.albumName) {
-          updates.albumName = fileMetadata.albumName
-        }
-        if (fileMetadata.name && !musicInfo.name) {
-          updates.name = fileMetadata.name
-        }
-        if (fileMetadata.singer && !musicInfo.singer) {
-          updates.singer = fileMetadata.singer
-        }
-      }
-
-      await updateWebDAVMusicMeta(musicInfo.id, updates)
-
-      await readEmbeddedCoverAndSave(musicInfo, filePath, updateWebDAVMusicMeta)
-
-      if (playerState.playMusicInfo.musicInfo?.id === musicInfo.id) {
-        const playerAction = await import('@/store/player/action')
-        const updatedMusicInfo = { ...playerState.playMusicInfo.musicInfo }
-        if (updatedMusicInfo && updatedMusicInfo.meta) {
-          updatedMusicInfo.meta.filePath = filePath
-        }
-        playerAction.default.setPlayMusicInfo(
-          playerState.playMusicInfo.listId,
-          updatedMusicInfo,
-          playerState.playMusicInfo.isTempPlay
-        )
-      }
-
-      return filePath
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      const errorStack = error instanceof Error ? error.stack : ''
-      webDAVLog?.error('downloadWebDAVMusic: error occurred', {
-        message: errorMessage,
-        stack: errorStack,
-        errorType: error?.constructor?.name,
-        errorString: String(error),
-      })
-      throw error
-    } finally {
-      downloadPromises.delete(filePath)
-    }
-  })()
-
-  downloadPromises.set(filePath, downloadPromise)
-  return downloadPromise
-}
-
-const downloadPromises = new Map<string, Promise<string>>()
-
-const readEmbeddedCoverAndSave = async (
-  musicInfo: LX.WebDAV.MusicInfo,
-  filePath: string,
-  updateWebDAVMetaFn: typeof import('@/core/webdavMusic/drive').updateWebDAVMusicMeta
-) => {
-  try {
-    const picPath = await readPic(filePath)
-    if (picPath) {
-      const updatedPicUrl = picPath.startsWith('/') ? `file://${picPath}` : picPath
-      await updateWebDAVMetaFn(musicInfo.id, { picUrl: updatedPicUrl })
-
-      if (playerState.playMusicInfo.musicInfo?.id === musicInfo.id) {
-        global.app_event.picUpdated()
-      }
-    }
-  } catch (error) {
-    webDAVLog?.warn('readEmbeddedCoverAndSave: failed to read embedded cover', { error })
-  }
-}
-
 export const getMusicUrl = async ({
   musicInfo,
   isRefresh,
@@ -394,9 +271,15 @@ const parseInlineTagTime = (minutes: string, seconds: string, fraction = ''): nu
 }
 
 const formatLxTime = (time: number): string => {
-  const minutes = Math.floor(time / 60000).toString().padStart(2, '0')
-  const seconds = Math.floor((time % 60000) / 1000).toString().padStart(2, '0')
-  return `${minutes}:${seconds}.${Math.floor(time % 1000).toString().padStart(3, '0')}`
+  const minutes = Math.floor(time / 60000)
+    .toString()
+    .padStart(2, '0')
+  const seconds = Math.floor((time % 60000) / 1000)
+    .toString()
+    .padStart(2, '0')
+  return `${minutes}:${seconds}.${Math.floor(time % 1000)
+    .toString()
+    .padStart(3, '0')}`
 }
 
 const INLINE_TAG_LINE = /^(.+?)\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/
@@ -420,7 +303,7 @@ const parseInlineTagLine = (line: string): ParsedInlineTagLine | null => {
     lineTime = parseInlineTagTime(leadMatch[1], leadMatch[2], leadMatch[3])
     rest = rest.slice(leadMatch[0].length)
   }
-  const rawWords: { text: string, time: number }[] = []
+  const rawWords: { text: string; time: number }[] = []
   while (rest.length) {
     const match = rest.match(INLINE_TAG_LINE)
     if (!match) return null
@@ -440,7 +323,7 @@ const parseInlineTagLine = (line: string): ParsedInlineTagLine | null => {
   return { lineTime: lineTime ?? rawWords[0].time, words }
 }
 
-const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string } | null => {
+const convertInlineTagLyric = (lyric: string): { lyric: string; lxlyric: string } | null => {
   const rawLines = lyric.split(/\r\n|\n|\r/)
   const parsed = rawLines.map((line) => (line.trim() ? parseInlineTagLine(line) : null))
   if (!parsed.some(Boolean)) return null
@@ -477,18 +360,25 @@ const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string 
           `<${Math.max(word.start - lineTime, 0)},${Math.max(30, word.end - word.start)}>${word.text}`
       )
       .join('')
-    entries.push({ isConverted: true, time: lineTime, text, lrc: `${lineTag}${text}`, lx: `${lineTag}${wordSeg}` })
+    entries.push({
+      isConverted: true,
+      time: lineTime,
+      text,
+      lrc: `${lineTag}${text}`,
+      lx: `${lineTag}${wordSeg}`,
+    })
   })
 
   const norm = (text: string) => text.replace(/\s+/g, '')
   const convertedEntries = entries.filter((entry) => entry.isConverted)
   const lrcLines: string[] = []
   const lxLines: string[] = []
-  const keptConverted: { time: number, text: string }[] = []
+  const keptConverted: { time: number; text: string }[] = []
   for (const entry of entries) {
     if (entry.isConverted) {
       const duplicated = keptConverted.some(
-        (kept) => Math.abs(kept.time - (entry.time ?? 0)) <= 2000 && norm(kept.text) === norm(entry.text)
+        (kept) =>
+          Math.abs(kept.time - (entry.time ?? 0)) <= 2000 && norm(kept.text) === norm(entry.text)
       )
       if (duplicated) continue
       keptConverted.push({ time: entry.time ?? 0, text: entry.text })
@@ -511,7 +401,9 @@ const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string 
   return { lyric: lrcLines.join('\n'), lxlyric: lxLines.join('\n') }
 }
 
-const getMusicFileLyric = async (filePath: string): Promise<{ lyric: string, lxlyric?: string } | null> => {
+const getMusicFileLyric = async (
+  filePath: string
+): Promise<{ lyric: string; lxlyric?: string } | null> => {
   const lyric = await readLyric(filePath).catch((err) => {
     console.log('[本地歌词] 读取失败:', filePath, err instanceof Error ? err.message : err)
     return null

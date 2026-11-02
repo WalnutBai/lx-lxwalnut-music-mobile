@@ -3,7 +3,7 @@
 //
 import { drawerLog, getActiveGaussianLayers } from '@/utils/webPlayerLog'
 
-export type DrawerProbePhase =
+type DrawerProbePhase =
   | 'open'
   | 'close'
   | 'settleOpen'
@@ -97,10 +97,7 @@ const tick = (w: ProbeWindow): void => {
   })
 }
 
-export const drawerProbeBegin = (
-  phase: DrawerProbePhase,
-  detail?: Record<string, unknown>
-): void => {
+const drawerProbeBegin = (phase: DrawerProbePhase, detail?: Record<string, unknown>): void => {
   if (!__DEV__) return
   if (current) closeWindow(current, 'superseded', { supersededBy: phase })
   const ts = now()
@@ -127,10 +124,7 @@ export const drawerProbeBegin = (
   })
 }
 
-export const drawerProbeEnd = (
-  phase: DrawerProbePhase,
-  detail?: Record<string, unknown>
-): void => {
+const drawerProbeEnd = (phase: DrawerProbePhase, detail?: Record<string, unknown>): void => {
   if (!__DEV__) return
   const w = current
   if (!w) {
@@ -145,10 +139,7 @@ export const drawerProbeMark = (msg: string, data?: Record<string, unknown>): vo
   drawerLog('打点', msg, { layers: getActiveGaussianLayers(), ...data })
 }
 
-export const drawerProbeTransition = (
-  active: boolean,
-  detail?: Record<string, unknown>
-): void => {
+export const drawerProbeTransition = (active: boolean, detail?: Record<string, unknown>): void => {
   if (!__DEV__) return
   if (active) drawerProbeBegin('transition', detail)
   else drawerProbeEnd('transition', detail)

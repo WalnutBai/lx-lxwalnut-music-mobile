@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
-import { BackHandler, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
@@ -100,44 +100,54 @@ const SOLO_SECTIONS = {
   sourceTest: { components: [SourceTest], titleKey: 'setting_basic_source_test_title' },
 } as const
 
-const GroupRow = memo(({ group, scale, onPress }: { group: SettingGroup; scale: number; onPress: () => void }) => {
-  const theme = useTheme()
-  const fontSizeMultiplier = useFontSize()
-  const s = (size: number) => Math.round(size * scale)
-  const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
-  return (
-    <SectionCard contentStyle={styles.groupCard}>
-      <TouchableOpacity
-        style={[styles.groupRow, { minHeight: s(72), paddingHorizontal: s(20), paddingVertical: s(10) }]}
-        onPress={onPress}
-        activeOpacity={0.65}
-        accessibilityRole="button"
-        accessibilityLabel={group.title}
-      >
-        <View style={[styles.groupIcon, { width: s(28.6) }]}>
-          {SVG_ICONS[group.id] ? (
-            <SvgIcon
-              name={SVG_ICONS[group.id]!}
-              rawSize={LARGE_SVG_ICONS[group.id] ? s(28.6) : s(22)}
-              color={theme['c-font']}
-            />
-          ) : (
-            <Icon name={group.icon} rawSize={s(22)} color={theme['c-font']} />
-          )}
-        </View>
-        <View style={[styles.groupInfo, { gap: s(4), marginLeft: s(14), marginRight: s(10) }]}>
-          <Text size={16} weight="600" style={{ fontSize: st(16) }}>
-            {group.title}
-          </Text>
-          <Text size={13} color={theme['c-font-label']} numberOfLines={1} style={{ fontSize: st(13) }}>
-            {group.description}
-          </Text>
-        </View>
-        <Icon name="chevron-right" rawSize={s(17)} color={theme['c-font-label']} />
-      </TouchableOpacity>
-    </SectionCard>
-  )
-})
+const GroupRow = memo(
+  ({ group, scale, onPress }: { group: SettingGroup; scale: number; onPress: () => void }) => {
+    const theme = useTheme()
+    const fontSizeMultiplier = useFontSize()
+    const s = (size: number) => Math.round(size * scale)
+    const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
+    return (
+      <SectionCard contentStyle={styles.groupCard}>
+        <TouchableOpacity
+          style={[
+            styles.groupRow,
+            { minHeight: s(72), paddingHorizontal: s(20), paddingVertical: s(10) },
+          ]}
+          onPress={onPress}
+          activeOpacity={0.65}
+          accessibilityRole="button"
+          accessibilityLabel={group.title}
+        >
+          <View style={[styles.groupIcon, { width: s(28.6) }]}>
+            {SVG_ICONS[group.id] ? (
+              <SvgIcon
+                name={SVG_ICONS[group.id]!}
+                rawSize={LARGE_SVG_ICONS[group.id] ? s(28.6) : s(22)}
+                color={theme['c-font']}
+              />
+            ) : (
+              <Icon name={group.icon} rawSize={s(22)} color={theme['c-font']} />
+            )}
+          </View>
+          <View style={[styles.groupInfo, { gap: s(4), marginLeft: s(14), marginRight: s(10) }]}>
+            <Text size={16} weight="600" style={{ fontSize: st(16) }}>
+              {group.title}
+            </Text>
+            <Text
+              size={13}
+              color={theme['c-font-label']}
+              numberOfLines={1}
+              style={{ fontSize: st(13) }}
+            >
+              {group.description}
+            </Text>
+          </View>
+          <Icon name="chevron-right" rawSize={s(17)} color={theme['c-font-label']} />
+        </TouchableOpacity>
+      </SectionCard>
+    )
+  }
+)
 
 export default memo(() => {
   const theme = useTheme()
@@ -233,7 +243,10 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <ScrollView
-        style={[activeGroup ? styles.hiddenPage : styles.visiblePage, { backgroundColor: 'transparent' }]}
+        style={[
+          activeGroup ? styles.hiddenPage : styles.visiblePage,
+          { backgroundColor: 'transparent' },
+        ]}
         pointerEvents={activeGroup ? 'none' : 'auto'}
         keyboardShouldPersistTaps="always"
         contentContainerStyle={[
@@ -246,7 +259,9 @@ export default memo(() => {
         {groups.map((item) => (
           <View
             key={item.id}
-            style={isHorizontalMode ? [styles.groupHalf, { paddingHorizontal: s(5) }] : styles.groupFull}
+            style={
+              isHorizontalMode ? [styles.groupHalf, { paddingHorizontal: s(5) }] : styles.groupFull
+            }
           >
             <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
           </View>

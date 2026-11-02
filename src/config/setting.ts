@@ -141,8 +141,7 @@ const mergeSetting = (
       const key = String(id)
       visibility[key] = { ...(visibility[key] ?? {}), home: false }
     }
-    originSettingCopy['online.platformVisibility'] =
-      visibility as LX.OnlinePlatformVisibility
+    originSettingCopy['online.platformVisibility'] = visibility as LX.OnlinePlatformVisibility
     updatedSettingKeys.push('online.platformVisibility')
     updatedSetting['online.platformVisibility'] = originSettingCopy['online.platformVisibility']
   }
@@ -172,15 +171,11 @@ const mergeSetting = (
   }
 
   const bgStyle = originSettingCopy['playDetail.bgStyle']
-  if (
-    bgStyle !== 'global' &&
-    bgStyle !== 'trueGaussianGradient'
-  ) {
+  if (bgStyle !== 'global' && bgStyle !== 'trueGaussianGradient') {
     originSettingCopy['playDetail.bgStyle'] = 'global'
     updatedSettingKeys.push('playDetail.bgStyle')
     updatedSetting['playDetail.bgStyle'] = 'global'
   }
-
 
   const bgMaskStyle = originSettingCopy['playDetail.bgMaskStyle']
   if (bgMaskStyle !== undefined && bgMaskStyle !== 'original' && bgMaskStyle !== 'tint') {
@@ -333,8 +328,11 @@ export const initSetting = async () => {
     setting['list.isShowAlbumName'] = false
   }
 
-
-  if (setting && typeof setting['theme.picOpacity'] === 'number' && setting['theme.picOpacity'] < 30) {
+  if (
+    setting &&
+    typeof setting['theme.picOpacity'] === 'number' &&
+    setting['theme.picOpacity'] < 30
+  ) {
     setting['theme.picOpacity'] = 30
   }
 

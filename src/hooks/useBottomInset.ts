@@ -19,8 +19,7 @@ const useBottomInset = () => {
           if (!alive || current !== token) return
           setBottomInset(toDp(px))
         })
-        .catch(() => {
-        })
+        .catch(() => {})
     }
     update()
 

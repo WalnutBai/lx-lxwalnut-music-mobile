@@ -127,7 +127,9 @@ export const handleImportListPart = async (
   position: number = listState.userList.length
 ) => {
   const targetList = listState.allList.find((l) => l.id === listData.id)
-  console.log(`[LIST_IMPORT] event=apply_start listId=${listData.id} name=${listData.name} count=${listData.list.length} position=${position} targetExists=${!!targetList}`)
+  console.log(
+    `[LIST_IMPORT] event=apply_start listId=${listData.id} name=${listData.name} count=${listData.list.length} position=${position} targetExists=${!!targetList}`
+  )
   if (targetList) {
     const confirm = await confirmDialog({
       message: global.i18n.t('list_import_part_confirm', {
@@ -147,7 +149,10 @@ export const handleImportListPart = async (
           toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
         })
         .catch((err) => {
-          console.error(`[LIST_IMPORT] event=overwrite_failed listId=${listData.id}`, err?.stack ?? err)
+          console.error(
+            `[LIST_IMPORT] event=overwrite_failed listId=${listData.id}`,
+            err?.stack ?? err
+          )
           log.error(`SYNC import_list_failed stage=overwrite_list reason=${err?.message}`)
           toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
         })
@@ -345,7 +350,10 @@ export const handleImportList = (
       toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
     })
     .catch((error: unknown) => {
-      console.error('[LIST_IMPORT] event=open_with_import_failed', error instanceof Error ? error.stack : error)
+      console.error(
+        '[LIST_IMPORT] event=open_with_import_failed',
+        error instanceof Error ? error.stack : error
+      )
       log.error(
         `SYNC import_list_failed reason=${error instanceof Error ? error.message : String(error)}`
       )

@@ -53,239 +53,316 @@ interface Props {
   onToggleSearchMode: () => void
 }
 
-export default memo(({
-  artist,
-  componentId,
-  activeTab,
-  source,
-  songs,
-  albumViewMode,
-  onTabChange,
-  onSortChange,
-  onAlbumViewModeChange,
-  onPlayAll,
-  onBatchOperate,
-  onToggleSearch,
-  showSearchBar,
-  searchText,
-  onSearchTextChanged,
-  isFuzzySearch,
-  onToggleSearchMode,
-}: Props) => {
-  const theme = useTheme()
-  const { width: winWidth, height: winHeight } = useWindowSize()
-  const statusBarHeight = useStatusbarHeight()
+export default memo(
+  ({
+    artist,
+    componentId,
+    activeTab,
+    source,
+    songs,
+    albumViewMode,
+    onTabChange,
+    onSortChange,
+    onAlbumViewModeChange,
+    onPlayAll,
+    onBatchOperate,
+    onToggleSearch,
+    showSearchBar,
+    searchText,
+    onSearchTextChanged,
+    isFuzzySearch,
+    onToggleSearchMode,
+  }: Props) => {
+    const theme = useTheme()
+    const { width: winWidth, height: winHeight } = useWindowSize()
+    const statusBarHeight = useStatusbarHeight()
 
-  const similarArtistsModalRef = useRef<SimilarArtistsModalType>(null)
-  const [isDescExpanded, setDescExpanded] = useState(false)
-  const isFollowed = useIsWyArtistFollowed(artist?.id)
-  const isLandscape = winWidth > winHeight
-  const panelArea =
-    (isLandscape ? PANEL_AREA_LANDSCAPE : PANEL_AREA_PORTRAIT) +
-    (showSearchBar ? SEARCH_BAR_EXTRA : 0)
-  const headerHeight = Math.max(
-    Math.round(winHeight * HEADER_RATIO),
-    (isLandscape ? LANDSCAPE_MIN_HEADER_HEIGHT : PORTRAIT_MIN_HEADER_HEIGHT) + panelArea
-  )
+    const similarArtistsModalRef = useRef<SimilarArtistsModalType>(null)
+    const [isDescExpanded, setDescExpanded] = useState(false)
+    const isFollowed = useIsWyArtistFollowed(artist?.id)
+    const isLandscape = winWidth > winHeight
+    const panelArea =
+      (isLandscape ? PANEL_AREA_LANDSCAPE : PANEL_AREA_PORTRAIT) +
+      (showSearchBar ? SEARCH_BAR_EXTRA : 0)
+    const headerHeight = Math.max(
+      Math.round(winHeight * HEADER_RATIO),
+      (isLandscape ? LANDSCAPE_MIN_HEADER_HEIGHT : PORTRAIT_MIN_HEADER_HEIGHT) + panelArea
+    )
 
-  const artistName = artist?.name || ''
-  const artistAlias = artist?.alias?.length ? artist.alias[0] : ''
-  const description = artist?.briefDesc || ''
-  const songCount = artist?.songNum ?? artist?.musicSize ?? 0
-  const albumCount = artist?.albumSize ?? 0
-  const artistPic = getArtistPic(artist)
-  const toggleFollow = () => {
-    if (!artist?.name) {
-      toast('正在加载歌手信息，请稍后...')
-      return
-    }
-    const newFollowState = !isFollowed
-    wyApi.followSinger(String(artist?.id), newFollowState).then(() => {
-      toast(newFollowState ? '关注成功' : '取消关注成功')
-      if (newFollowState) {
-        const artistInfoForStore: FollowedArtistInfo = {
-          id: artist?.id,
-          name: artist?.name,
-          alias: artist?.alias || null,
-          albumSize: artist?.albumSize,
-          picUrl: artist?.avatar,
-          img1v1Url: artist?.avatar,
-        }
-        addWyFollowedArtist(artistInfoForStore)
-      } else {
-        removeWyFollowedArtist(artist?.id)
+    const artistName = artist?.name || ''
+    const artistAlias = artist?.alias?.length ? artist.alias[0] : ''
+    const description = artist?.briefDesc || ''
+    const songCount = artist?.songNum ?? artist?.musicSize ?? 0
+    const albumCount = artist?.albumSize ?? 0
+    const artistPic = getArtistPic(artist)
+    const toggleFollow = () => {
+      if (!artist?.name) {
+        toast('正在加载歌手信息，请稍后...')
+        return
       }
-    }).catch((err: any) => {
-      toast(`操作失败: ${err.message}`)
-    })
-  }
-
-  const truncatedDesc = useMemo(() => {
-    if (!isDescExpanded && description.length > 75) {
-      return description.substring(0, 75) + '...'
+      const newFollowState = !isFollowed
+      wyApi
+        .followSinger(String(artist?.id), newFollowState)
+        .then(() => {
+          toast(newFollowState ? '关注成功' : '取消关注成功')
+          if (newFollowState) {
+            const artistInfoForStore: FollowedArtistInfo = {
+              id: artist?.id,
+              name: artist?.name,
+              alias: artist?.alias || null,
+              albumSize: artist?.albumSize,
+              picUrl: artist?.avatar,
+              img1v1Url: artist?.avatar,
+            }
+            addWyFollowedArtist(artistInfoForStore)
+          } else {
+            removeWyFollowedArtist(artist?.id)
+          }
+        })
+        .catch((err: any) => {
+          toast(`操作失败: ${err.message}`)
+        })
     }
-    return description
-  }, [description, isDescExpanded])
 
-  return (
-    <View style={styles.container}>
-      <View
-        style={[styles.content, {
-          paddingTop: statusBarHeight + (isLandscape ? 8 : 16),
-          height: headerHeight,
-        }]}
-        pointerEvents="box-none"
-      >
+    const truncatedDesc = useMemo(() => {
+      if (!isDescExpanded && description.length > 75) {
+        return description.substring(0, 75) + '...'
+      }
+      return description
+    }, [description, isDescExpanded])
+
+    return (
+      <View style={styles.container}>
         <View
           style={[
-            styles.mainRow,
-            styles.infoCard,
-            { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+            styles.content,
+            {
+              paddingTop: statusBarHeight + (isLandscape ? 8 : 16),
+              height: headerHeight,
+            },
           ]}
+          pointerEvents="box-none"
         >
-          {artistPic ? (
-            <View style={styles.avatarBox}>
-              <Image source={{ uri: artistPic }} resizeMode="cover" style={styles.avatarImage} />
-            </View>
-          ) : null}
+          <View
+            style={[
+              styles.mainRow,
+              styles.infoCard,
+              { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+            ]}
+          >
+            {artistPic ? (
+              <View style={styles.avatarBox}>
+                <Image source={{ uri: artistPic }} resizeMode="cover" style={styles.avatarImage} />
+              </View>
+            ) : null}
 
-          <View style={styles.infoBox}>
-            <View style={styles.nameRow}>
-              <Text style={styles.name} size={24} color={theme['c-font-label']} numberOfLines={2}>
-                {artistName}
-              </Text>
-              {artist?.source !== 'tx' && artist?.source !== 'kg' && (
-                <TouchableOpacity style={styles.followButton} onPress={toggleFollow}>
-                  <Icon name={isFollowed ? 'love-filled' : 'love'} color={isFollowed ? theme['c-liked'] : theme['c-font']} size={16} />
-                  <Text size={12} color={theme['c-font']} style={{ marginLeft: 4 }}>
-                    {isFollowed ? '已关注' : '关注'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            {!!artistAlias && (
-              <Text style={styles.alias} size={13} color={theme['c-font-label']} numberOfLines={1}>
-                {artistAlias}
-              </Text>
-            )}
-
-            <View style={styles.statsRow}>
-              {songCount > 0 && (
-                <Text size={12} color={theme['c-font-label']}>歌曲 {songCount}</Text>
-              )}
-              {albumCount > 0 && (
-                <Text size={12} color={theme['c-font-label']} style={{ marginLeft: 10 }}>专辑 {albumCount}</Text>
-              )}
-              {artist?.source !== 'kg' && (
-                <TouchableOpacity
-                  activeOpacity={0.82}
-                  style={styles.similarInline}
-                  onPress={() => similarArtistsModalRef.current?.show({ id: artist?.mid || artist?.id, name: artistName, source: artist?.source })}
-                >
-                  <Text size={12} color={theme['c-font']} numberOfLines={1}>相似歌手</Text>
-                  <Icon name="chevron-right" color={theme['c-font-label']} size={12} />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {!!description && (
-              <View style={[styles.descWrapper, isLandscape && styles.descWrapperLandscape]}>
-                <ScrollView nestedScrollEnabled={true}>
-                  <TouchableOpacity activeOpacity={0.8} onPress={() => setDescExpanded(!isDescExpanded)}>
-                    <Text size={12} color={theme['c-font-label']}>
-                      {truncatedDesc}
+            <View style={styles.infoBox}>
+              <View style={styles.nameRow}>
+                <Text style={styles.name} size={24} color={theme['c-font-label']} numberOfLines={2}>
+                  {artistName}
+                </Text>
+                {artist?.source !== 'tx' && artist?.source !== 'kg' && (
+                  <TouchableOpacity style={styles.followButton} onPress={toggleFollow}>
+                    <Icon
+                      name={isFollowed ? 'love-filled' : 'love'}
+                      color={isFollowed ? theme['c-liked'] : theme['c-font']}
+                      size={16}
+                    />
+                    <Text size={12} color={theme['c-font']} style={{ marginLeft: 4 }}>
+                      {isFollowed ? '已关注' : '关注'}
                     </Text>
                   </TouchableOpacity>
-                </ScrollView>
+                )}
               </View>
-            )}
-          </View>
-        </View>
-
-        <ListHeaderBottomArea
-          isLandscape={isLandscape}
-          searchPlaceholder={activeTab === 'albums' ? '搜索专辑名称...' : undefined}
-          showSearchBar={showSearchBar}
-          searchText={searchText}
-          onSearchTextChanged={onSearchTextChanged}
-          isFuzzySearch={isFuzzySearch}
-          onToggleSearchMode={onToggleSearchMode}
-          panel={
-            activeTab === 'songs' ? (
-              <ListControlPanel
-                songCount={songCount > 0 ? songCount : (songs.list?.length ?? 0)}
-                onPlayAll={onPlayAll}
-                onBatchOperate={onBatchOperate}
-                onSearchPress={onToggleSearch}
-              />
-            ) : (
-              <ListControlPanel
-                countText={albumCount > 0 ? `${albumCount} 张专辑` : undefined}
-                onPlayAll={onPlayAll}
-                onSearchPress={onToggleSearch}
-              />
-            )
-          }
-        />
-
-        <View style={[styles.tabsArea, isLandscape && styles.tabsAreaLandscape]} pointerEvents="auto">
-          <View style={styles.tabsRow}>
-            <View style={styles.tabs}>
-              <TouchableOpacity style={styles.tab} onPress={() => onTabChange('songs')}>
+              {!!artistAlias && (
                 <Text
-                  style={[styles.tabText, { borderBottomColor: activeTab === 'songs' ? theme['c-primary-font-active'] : 'transparent' }]}
-                  color={activeTab === 'songs' ? theme['c-primary-font'] : theme['c-font']}
+                  style={styles.alias}
+                  size={13}
+                  color={theme['c-font-label']}
+                  numberOfLines={1}
                 >
-                  所有歌曲
+                  {artistAlias}
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.tab} onPress={() => onTabChange('albums')}>
-                <Text
-                  style={[styles.tabText, { borderBottomColor: activeTab === 'albums' ? theme['c-primary-font-active'] : 'transparent' }]}
-                  color={activeTab === 'albums' ? theme['c-primary-font'] : theme['c-font']}
-                >
-                  所有专辑
-                </Text>
-              </TouchableOpacity>
+              )}
+
+              <View style={styles.statsRow}>
+                {songCount > 0 && (
+                  <Text size={12} color={theme['c-font-label']}>
+                    歌曲 {songCount}
+                  </Text>
+                )}
+                {albumCount > 0 && (
+                  <Text size={12} color={theme['c-font-label']} style={{ marginLeft: 10 }}>
+                    专辑 {albumCount}
+                  </Text>
+                )}
+                {artist?.source !== 'kg' && (
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    style={styles.similarInline}
+                    onPress={() =>
+                      similarArtistsModalRef.current?.show({
+                        id: artist?.mid || artist?.id,
+                        name: artistName,
+                        source: artist?.source,
+                      })
+                    }
+                  >
+                    <Text size={12} color={theme['c-font']} numberOfLines={1}>
+                      相似歌手
+                    </Text>
+                    <Icon name="chevron-right" color={theme['c-font-label']} size={12} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {!!description && (
+                <View style={[styles.descWrapper, isLandscape && styles.descWrapperLandscape]}>
+                  <ScrollView nestedScrollEnabled={true}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setDescExpanded(!isDescExpanded)}
+                    >
+                      <Text size={12} color={theme['c-font-label']}>
+                        {truncatedDesc}
+                      </Text>
+                    </TouchableOpacity>
+                  </ScrollView>
+                </View>
+              )}
             </View>
-            {activeTab === 'songs' && source !== 'tx' && source !== 'kg' && (
-              <View style={styles.sorts}>
-                <TouchableOpacity onPress={() => onSortChange('hot')} style={styles.sortBtn}>
+          </View>
+
+          <ListHeaderBottomArea
+            isLandscape={isLandscape}
+            searchPlaceholder={activeTab === 'albums' ? '搜索专辑名称...' : undefined}
+            showSearchBar={showSearchBar}
+            searchText={searchText}
+            onSearchTextChanged={onSearchTextChanged}
+            isFuzzySearch={isFuzzySearch}
+            onToggleSearchMode={onToggleSearchMode}
+            panel={
+              activeTab === 'songs' ? (
+                <ListControlPanel
+                  songCount={songCount > 0 ? songCount : (songs.list?.length ?? 0)}
+                  onPlayAll={onPlayAll}
+                  onBatchOperate={onBatchOperate}
+                  onSearchPress={onToggleSearch}
+                />
+              ) : (
+                <ListControlPanel
+                  countText={albumCount > 0 ? `${albumCount} 张专辑` : undefined}
+                  onPlayAll={onPlayAll}
+                  onSearchPress={onToggleSearch}
+                />
+              )
+            }
+          />
+
+          <View
+            style={[styles.tabsArea, isLandscape && styles.tabsAreaLandscape]}
+            pointerEvents="auto"
+          >
+            <View style={styles.tabsRow}>
+              <View style={styles.tabs}>
+                <TouchableOpacity style={styles.tab} onPress={() => onTabChange('songs')}>
                   <Text
-                    style={[styles.tabText, { borderBottomColor: songs.sort === 'hot' ? theme['c-primary-font-active'] : 'transparent' }]}
-                    color={songs.sort === 'hot' ? theme['c-primary-font'] : theme['c-font']}
+                    style={[
+                      styles.tabText,
+                      {
+                        borderBottomColor:
+                          activeTab === 'songs' ? theme['c-primary-font-active'] : 'transparent',
+                      },
+                    ]}
+                    color={activeTab === 'songs' ? theme['c-primary-font'] : theme['c-font']}
                   >
-                    热门
+                    所有歌曲
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => onSortChange('time')} style={styles.sortBtn}>
+                <TouchableOpacity style={styles.tab} onPress={() => onTabChange('albums')}>
                   <Text
-                    style={[styles.tabText, { borderBottomColor: songs.sort === 'time' ? theme['c-primary-font-active'] : 'transparent' }]}
-                    color={songs.sort === 'time' ? theme['c-primary-font'] : theme['c-font']}
+                    style={[
+                      styles.tabText,
+                      {
+                        borderBottomColor:
+                          activeTab === 'albums' ? theme['c-primary-font-active'] : 'transparent',
+                      },
+                    ]}
+                    color={activeTab === 'albums' ? theme['c-primary-font'] : theme['c-font']}
                   >
-                    时间
+                    所有专辑
                   </Text>
                 </TouchableOpacity>
               </View>
-            )}
-            {activeTab === 'albums' && (
-              <View style={styles.viewModeContainer}>
-                <TouchableOpacity style={styles.viewModeBtn} onPress={() => onAlbumViewModeChange('grid')}>
-                  <Icon name="album" color={albumViewMode === 'grid' ? theme['c-primary-font-active'] : theme['c-font']} size={18} />
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.viewModeBtn} onPress={() => onAlbumViewModeChange('list')}>
-                  <Icon name="menu" color={albumViewMode === 'list' ? theme['c-primary-font-active'] : theme['c-font']} size={18} />
-                </TouchableOpacity>
-              </View>
-            )}
+              {activeTab === 'songs' && source !== 'tx' && source !== 'kg' && (
+                <View style={styles.sorts}>
+                  <TouchableOpacity onPress={() => onSortChange('hot')} style={styles.sortBtn}>
+                    <Text
+                      style={[
+                        styles.tabText,
+                        {
+                          borderBottomColor:
+                            songs.sort === 'hot' ? theme['c-primary-font-active'] : 'transparent',
+                        },
+                      ]}
+                      color={songs.sort === 'hot' ? theme['c-primary-font'] : theme['c-font']}
+                    >
+                      热门
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => onSortChange('time')} style={styles.sortBtn}>
+                    <Text
+                      style={[
+                        styles.tabText,
+                        {
+                          borderBottomColor:
+                            songs.sort === 'time' ? theme['c-primary-font-active'] : 'transparent',
+                        },
+                      ]}
+                      color={songs.sort === 'time' ? theme['c-primary-font'] : theme['c-font']}
+                    >
+                      时间
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {activeTab === 'albums' && (
+                <View style={styles.viewModeContainer}>
+                  <TouchableOpacity
+                    style={styles.viewModeBtn}
+                    onPress={() => onAlbumViewModeChange('grid')}
+                  >
+                    <Icon
+                      name="album"
+                      color={
+                        albumViewMode === 'grid' ? theme['c-primary-font-active'] : theme['c-font']
+                      }
+                      size={18}
+                    />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.viewModeBtn}
+                    onPress={() => onAlbumViewModeChange('list')}
+                  >
+                    <Icon
+                      name="menu"
+                      color={
+                        albumViewMode === 'list' ? theme['c-primary-font-active'] : theme['c-font']
+                      }
+                      size={18}
+                    />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
           </View>
         </View>
-      </View>
 
-      <SimilarArtistsModal ref={similarArtistsModalRef} componentId={componentId} />
-    </View>
-  )
-})
+        <SimilarArtistsModal ref={similarArtistsModalRef} componentId={componentId} />
+      </View>
+    )
+  }
+)
 
 const styles = createStyle({
   container: {

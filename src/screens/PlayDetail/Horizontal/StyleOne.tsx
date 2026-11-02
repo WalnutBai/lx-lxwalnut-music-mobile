@@ -8,7 +8,6 @@ import { COMPONENT_IDS } from '@/config/constant'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 
 import Pic from './Pic'
-// import ControlBtn from './ControlBtn'
 import Lyric from './Lyric'
 import Player from './Player'
 import { createStyle } from '@/utils/tools'

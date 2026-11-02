@@ -16,6 +16,5 @@ export const warmupSkia = () => {
     canvas.drawRRect(Skia.RRectXY(Skia.XYWHRect(1, 1, 6, 6), 2, 2), paint)
     surface.flush()
     surface.dispose()
-  } catch {
-  }
+  } catch {}
 }

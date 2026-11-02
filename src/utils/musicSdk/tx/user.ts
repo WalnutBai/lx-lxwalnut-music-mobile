@@ -12,7 +12,13 @@ import { txLog } from '@/utils/txLog'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import { extractAccountInfo } from '@/utils/accountInfo'
-import { buildQQComm, createQQDevice, getQQQimei, parseQQCookieCredential, refreshQQCredential } from './login'
+import {
+  buildQQComm,
+  createQQDevice,
+  getQQQimei,
+  parseQQCookieCredential,
+  refreshQQCredential,
+} from './login'
 import musicSearch from './musicSearch'
 import type { TxSearchFixInfo } from '@/utils/txSongMetaFix'
 
@@ -30,8 +36,6 @@ const buildAuthComm = (cookie: string, base: Record<string, unknown> = {}) => {
   }
   return comm
 }
-
-
 
 const hash33 = (value: string) => {
   let hash = 5381
@@ -88,21 +92,20 @@ export default {
     }
 
     try {
-    const uin = this.extractUin(cookie)
-    if (!uin) {
-      throw new Error('Cookie中未找到uin')
-    }
-    const musickey =
-      getCookieValue(cookie, 'qqmusic_key') || getCookieValue(cookie, 'qm_keyst')
-    const hasSkey = Boolean(getCookieValue(cookie, 'p_skey') || getCookieValue(cookie, 'skey'))
-    if (musickey && !hasSkey) {
-      void refreshQQCredential(cookie)
-      return this.getUserInfoByMusickey(cookie, uin, musickey)
-    }
-    const skey =
-      getCookieValue(cookie, 'p_skey') ||
-      getCookieValue(cookie, 'skey') ||
-      getCookieValue(cookie, 'qqmusic_key')
+      const uin = this.extractUin(cookie)
+      if (!uin) {
+        throw new Error('Cookie中未找到uin')
+      }
+      const musickey = getCookieValue(cookie, 'qqmusic_key') || getCookieValue(cookie, 'qm_keyst')
+      const hasSkey = Boolean(getCookieValue(cookie, 'p_skey') || getCookieValue(cookie, 'skey'))
+      if (musickey && !hasSkey) {
+        void refreshQQCredential(cookie)
+        return this.getUserInfoByMusickey(cookie, uin, musickey)
+      }
+      const skey =
+        getCookieValue(cookie, 'p_skey') ||
+        getCookieValue(cookie, 'skey') ||
+        getCookieValue(cookie, 'qqmusic_key')
       const requestObj = httpFetch(
         `https://${TX_API_HOST}/rsc/fcgi-bin/fcg_get_profile_homepage.fcg`,
         {
@@ -407,7 +410,9 @@ export default {
 
     const invalidMids = songMids.filter((mid) => !mid)
     if (invalidMids.length > 0) {
-      txLog.error(`playlist_add_failed stage=validate reason=invalid_param invalidCount=${invalidMids.length}`)
+      txLog.error(
+        `playlist_add_failed stage=validate reason=invalid_param invalidCount=${invalidMids.length}`
+      )
       throw new Error('部分歌曲 mid 为空')
     }
 
@@ -430,7 +435,9 @@ export default {
           dirid = targetPlaylist.dirid || 0
           tid = targetPlaylist.tid || parseInt(listId) || 0
         } else {
-          txLog.warn(`playlist_resolve_failed listId=${listId} reason=not_found action=use_default_dirid`)
+          txLog.warn(
+            `playlist_resolve_failed listId=${listId} reason=not_found action=use_default_dirid`
+          )
         }
       } catch (err) {
         txLog.warn(`user_playlists_request_failed reason=unknown action=use_default_dirid`)
@@ -451,7 +458,13 @@ export default {
 
       const resolveOne = async (
         mid: string
-      ): Promise<{ mid: string; ok: boolean; songId?: number; fix?: TxSearchFixInfo; reason?: string }> => {
+      ): Promise<{
+        mid: string
+        ok: boolean
+        songId?: number
+        fix?: TxSearchFixInfo
+        reason?: string
+      }> => {
         try {
           if (/^\d+$/.test(mid.trim())) {
             return { mid, ok: true, songId: parseInt(mid) }
@@ -472,11 +485,17 @@ export default {
             fix = await this.searchSongIdByName(meta.name, meta.singer)
           }
           if (fix) {
-            console.log(`[TX_BATCH_ADD] mid=${mid} 搜索兜底成功 | songId=${fix.songId} name=${meta?.name}`)
+            console.log(
+              `[TX_BATCH_ADD] mid=${mid} 搜索兜底成功 | songId=${fix.songId} name=${meta?.name}`
+            )
             return { mid, ok: true, songId: fix.songId, fix }
           }
-          const reason = meta?.name ? 'mid无效且搜索兜底无精确匹配' : 'getSongIdByMid返回空(重试后仍无效)'
-          console.log(`[TX_BATCH_ADD] mid=${mid} 最终失败 | reason=${reason} name=${meta?.name ?? '无meta'}`)
+          const reason = meta?.name
+            ? 'mid无效且搜索兜底无精确匹配'
+            : 'getSongIdByMid返回空(重试后仍无效)'
+          console.log(
+            `[TX_BATCH_ADD] mid=${mid} 最终失败 | reason=${reason} name=${meta?.name ?? '无meta'}`
+          )
           return { mid, ok: false, reason }
         } catch (err: any) {
           console.log(`[TX_BATCH_ADD] mid=${mid} 获取歌曲详情异常: ${err.message}`)
@@ -537,7 +556,9 @@ export default {
         },
       }
 
-      console.log(`[TX_BATCH_ADD] event=write_request | dirid=${dirid} tid=${tid} songs=${songInfo.length} attempt=${retryNum + 1}`)
+      console.log(
+        `[TX_BATCH_ADD] event=write_request | dirid=${dirid} tid=${tid} songs=${songInfo.length} attempt=${retryNum + 1}`
+      )
       const body = await this.sendSignedRequest(payload)
 
       const outerCode = body?.code
@@ -547,17 +568,23 @@ export default {
         `[TX_BATCH_ADD] event=write_response | outerCode=${outerCode} retCode=${retCode} resultDirId=${resultDirId} submitted=${songInfo.length} | response=${JSON.stringify(body) ?? 'none'}`
       )
       if (outerCode === 1000 || retCode === 1000 || retCode === 1001) {
-        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=cookie_expired outerCode=${outerCode} retCode=${retCode}`)
+        console.error(
+          `[TX_BATCH_ADD] event=write_rejected | reason=cookie_expired outerCode=${outerCode} retCode=${retCode}`
+        )
         txLog.error(
           `playlist_add_failed stage=api_response reason=cookie_expired outerCode=${outerCode} retCode=${retCode} listId=${listId}`
         )
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx reason=cookie_expired listId=${listId}`)
+        errorLog.error(
+          `ACCOUNT playlist_add_failed platform=tx reason=cookie_expired listId=${listId}`
+        )
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
       }
 
       if (outerCode !== 0 && outerCode !== undefined) {
         const errorMsg = `添加歌曲失败，服务端拒绝(外层code=${outerCode})`
-        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=outer_code outerCode=${outerCode} retCode=${retCode}`)
+        console.error(
+          `[TX_BATCH_ADD] event=write_rejected | reason=outer_code outerCode=${outerCode} retCode=${retCode}`
+        )
         txLog.error(
           `playlist_add_failed stage=api_response reason=unknown code=${outerCode} retCode=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
         )
@@ -567,7 +594,9 @@ export default {
 
       if (retCode !== 0 && retCode !== undefined) {
         const errorMsg = body?.req_0?.data?.retMsg || `添加歌曲失败，错误码: ${retCode}`
-        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=ret_code retCode=${retCode} retMsg=${body?.req_0?.data?.retMsg ?? 'none'}`)
+        console.error(
+          `[TX_BATCH_ADD] event=write_rejected | reason=ret_code retCode=${retCode} retMsg=${body?.req_0?.data?.retMsg ?? 'none'}`
+        )
         txLog.error(
           `playlist_add_failed stage=api_response reason=unknown code=${retCode} dirid=${dirid} listId=${listId} songMids=${JSON.stringify(songMids)}`
         )
@@ -576,16 +605,22 @@ export default {
       }
 
       if (retCode === undefined) {
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=parse reason=parse_failed listId=${listId}`)
+        errorLog.error(
+          `ACCOUNT playlist_add_failed platform=tx stage=parse reason=parse_failed listId=${listId}`
+        )
         throw new Error('添加歌曲失败，可能是Cookie已失效，请重新登录QQ音乐')
       }
 
       if (!resultDirId) {
-        console.error(`[TX_BATCH_ADD] event=write_rejected | reason=silent_reject_dirId_missing outerCode=${outerCode} retCode=${retCode}`)
+        console.error(
+          `[TX_BATCH_ADD] event=write_rejected | reason=silent_reject_dirId_missing outerCode=${outerCode} retCode=${retCode}`
+        )
         txLog.error(
           `playlist_add_failed stage=verify reason=unknown outerCode=${outerCode} retCode=${retCode} dirId=${resultDirId} listId=${listId} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
         )
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=verify reason=unknown listId=${listId}`)
+        errorLog.error(
+          `ACCOUNT playlist_add_failed platform=tx stage=verify reason=unknown listId=${listId}`
+        )
         throw new Error('添加歌曲失败：服务器未确认写入，请稍后重试或重新登录')
       }
 
@@ -601,17 +636,23 @@ export default {
         fixedSongs,
       }
     } catch (error: any) {
-      console.error(`[TX_BATCH_ADD] event=batch_error | attempt=${retryNum + 1} err=${error?.message ?? 'unknown'}`)
+      console.error(
+        `[TX_BATCH_ADD] event=batch_error | attempt=${retryNum + 1} err=${error?.message ?? 'unknown'}`
+      )
       const isCookieExpired = /Cookie已过期|登录已过期|登录态失效/.test(error?.message || '')
       if (isCookieExpired) {
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=cookie_expired reason=cookie_expired listId=${listId}`)
+        errorLog.error(
+          `ACCOUNT playlist_add_failed platform=tx stage=cookie_expired reason=cookie_expired listId=${listId}`
+        )
         throw error
       }
 
       txLog.error(
         `playlist_add_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
       )
-      errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=api_request reason=unknown listId=${listId}`)
+      errorLog.error(
+        `ACCOUNT playlist_add_failed platform=tx stage=api_request reason=unknown listId=${listId}`
+      )
 
       if (retryNum < maxRetries) {
         txLog.warn(`playlist_add_retry attempt=${retryNum + 1} maxAttempts=3 reason=unknown`)
@@ -621,7 +662,9 @@ export default {
         txLog.error(
           `playlist_add_failed attempt=${retryNum + 1} maxAttempts=3 stage=retry_exhausted reason=unknown`
         )
-        errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=retry_exhausted reason=unknown listId=${listId}`)
+        errorLog.error(
+          `ACCOUNT playlist_add_failed platform=tx stage=retry_exhausted reason=unknown listId=${listId}`
+        )
         throw error
       }
     }
@@ -716,9 +759,7 @@ export default {
     const outerCode = body?.code
     const innerCode = body?.req_0?.code
     const failed =
-      statusCode !== 200 ||
-      (outerCode !== undefined && outerCode !== 0) ||
-      Boolean(innerCode)
+      statusCode !== 200 || (outerCode !== undefined && outerCode !== 0) || Boolean(innerCode)
     if (failed) {
       txLog.error(
         `request_failed module=${module} method=${method} stage=api_response statusCode=${statusCode} outerCode=${outerCode ?? 'none'} innerCode=${innerCode ?? 'none'} param=${JSON.stringify(param).slice(0, 500)} hasMusickey=${Boolean(parseQQCookieCredential(cookie)?.musickey)} reason=${statusCode !== 200 ? (statusCode >= 500 ? 'http_status_5xx' : 'http_status_4xx') : 'unknown'} response=${JSON.stringify(body)?.slice(0, 500) ?? 'none'}`
@@ -1059,7 +1100,9 @@ export default {
       txLog.error(
         `playlist_remove_failed stage=api_request reason=unknown listId=${listId} attempt=${retryNum + 1} maxAttempts=3`
       )
-      errorLog.error(`ACCOUNT playlist_remove_failed platform=tx stage=api_request reason=unknown listId=${listId}`)
+      errorLog.error(
+        `ACCOUNT playlist_remove_failed platform=tx stage=api_request reason=unknown listId=${listId}`
+      )
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1120,7 +1163,9 @@ export default {
       txLog.error(
         `playlist_delete_failed stage=api_request reason=unknown dirid=${dirid} attempt=${retryNum + 1} maxAttempts=3`
       )
-      errorLog.error(`ACCOUNT playlist_delete_failed platform=tx stage=api_request reason=unknown dirid=${dirid}`)
+      errorLog.error(
+        `ACCOUNT playlist_delete_failed platform=tx stage=api_request reason=unknown dirid=${dirid}`
+      )
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1201,15 +1246,15 @@ export default {
     }
   },
 
-  async searchSongIdByName(
-    name: string,
-    singer: string
-  ): Promise<TxSearchFixInfo | null> {
+  async searchSongIdByName(name: string, singer: string): Promise<TxSearchFixInfo | null> {
     try {
       const keyword = singer ? `${name} ${singer}` : name
       const result = await musicSearch.search(keyword, 1, 5)
       const normalize = (s: string) =>
-        String(s).replace(/\s+/g, '').toLowerCase().replace(/[（(][^（）()]*[）)]/g, '')
+        String(s)
+          .replace(/\s+/g, '')
+          .toLowerCase()
+          .replace(/[（(][^（）()]*[）)]/g, '')
       const targetName = normalize(name)
       const localSinger = normalize(singer)
       const hit = (result?.list ?? []).find((item: any) => {
@@ -1226,7 +1271,9 @@ export default {
       const candidates = (result?.list ?? [])
         .slice(0, 3)
         .map((s: any) => `${s.name}-${s.singer}-${s.songId}`)
-      console.log(`[TX_BATCH_ADD] 搜索兜底无精确匹配 | keyword=${keyword} candidates=${JSON.stringify(candidates)}`)
+      console.log(
+        `[TX_BATCH_ADD] 搜索兜底无精确匹配 | keyword=${keyword} candidates=${JSON.stringify(candidates)}`
+      )
       return null
     } catch (err: any) {
       console.log(`[TX_BATCH_ADD] 搜索兜底异常 | name=${name} err=${err?.message}`)
@@ -1352,7 +1399,9 @@ export default {
       txLog.error(
         `album_fav_failed stage=api_request reason=unknown albumId=${numericId} isFav=${isFav} attempt=${retryNum + 1} maxAttempts=3`
       )
-      errorLog.error(`ACCOUNT album_fav_failed platform=tx stage=api_request reason=unknown albumId=${numericId}`)
+      errorLog.error(
+        `ACCOUNT album_fav_failed platform=tx stage=api_request reason=unknown albumId=${numericId}`
+      )
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
@@ -1496,7 +1545,9 @@ export default {
       txLog.error(
         `playlist_fav_failed stage=api_request reason=unknown playlistId=${numericId} isFav=${isFav} attempt=${retryNum + 1} maxAttempts=3`
       )
-      errorLog.error(`ACCOUNT playlist_fav_failed platform=tx stage=api_request reason=unknown playlistId=${numericId}`)
+      errorLog.error(
+        `ACCOUNT playlist_fav_failed platform=tx stage=api_request reason=unknown playlistId=${numericId}`
+      )
 
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))

@@ -2,7 +2,6 @@ import { httpFetch } from '../../request'
 import { decodeName } from '../../index'
 import { formatSinger, objStr2JSON } from './util'
 
-// let requestObj_list
 export default {
   limit_list: 36,
   limit_song: 1000,
@@ -19,7 +18,6 @@ export default {
           size: null,
         }
       }
-      // if (formats.includes('MP3192')) {
       //   types.push({ type: '192k', size: null })
       //   _types['192k'] = {
       //     size: null,
@@ -31,7 +29,6 @@ export default {
           size: null,
         }
       }
-      // if (formats.includes('AL')) {
       //   types.push({ type: 'ape', size: null })
       //   _types.ape = {
       //     size: null,
@@ -118,11 +115,7 @@ export default {
     })
   },
   // getAlbumListDetail(id, page, retryNum = 0) {
-  //   if (retryNum > 2) return Promise.reject(new Error('try max num'))
-  //   return tokenRequest(`http://www.kuwo.cn/api/www/album/albumInfo?albumId=${id}&pn=${page}&rn=${this.limit_song}&httpsStatus=1`).then((resp) => {
-  //     return resp.promise.then(({ statusCode, body }) => {
   //       console.log(body)
-  //       return Promise.reject(new Error('failed'))
   //       // if (statusCode !== 200) return this.getAlbumListDetail(id, page, ++retryNum)
   //       // const data = body.data
   //       // console.log(data)

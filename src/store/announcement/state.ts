@@ -1,11 +1,11 @@
-export interface AnnouncementButton {
+interface AnnouncementButton {
   text: string
   enabled: boolean
   url: string
   action?: 'nextPage' | 'prevPage' | 'close'
 }
 
-export interface AnnouncementInfo {
+interface AnnouncementInfo {
   announcementId: string
   title: string
   content: string | string[]

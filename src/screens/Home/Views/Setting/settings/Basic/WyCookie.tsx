@@ -43,8 +43,9 @@ export default memo(() => {
 
   const setCookie = (val: string) => {
     updateSetting({ 'common.wy_cookie': val })
-    void syncCookieToNative(val)
-      .catch((error) => log.error('ACCOUNT cookie_sync_failed platform=wy stage=sync_native reason=unknown', error))
+    void syncCookieToNative(val).catch((error) =>
+      log.error('ACCOUNT cookie_sync_failed platform=wy stage=sync_native reason=unknown', error)
+    )
   }
 
   const handleChanged: InputItemProps['onChanged'] = (text, callback) => {

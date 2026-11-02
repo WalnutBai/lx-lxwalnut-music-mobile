@@ -8,13 +8,12 @@ import { downloadFile, existsFile, mkdir } from '@/utils/fs'
 import RNFetchBlob from 'rn-fetch-blob'
 import { toast, clipboardWriteText, requestStoragePermission } from '@/utils/tools'
 import settingState from '@/store/setting/state'
-import playerState from '@/store/player/state'
+
 import { btoa } from 'react-native-quick-base64'
-import { updateListMusics, addListMusics } from '@/core/list'
+
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import { readPic, readMetadata } from '@/utils/localMediaMetadata'
 import { findOnlineCoverUrl } from '@/core/music'
-import { LIST_IDS } from '@/config/constant'
 
 const getAuthHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = {
@@ -120,149 +119,6 @@ export const handleWebDAVBatchDownload = async (
   } catch (error: any) {
     webDAVLog.error('handleWebDAVBatchDownload: batch download failed', { error: error.message })
     throw error
-  }
-}
-
-export const handleWebDAVDownloadAndImport = async (
-  songs: LX.WebDAV.MusicInfo[],
-  setLoadingText: (text: string) => void
-): Promise<void> => {
-  if (songs.length === 0) {
-    toast(global.i18n.t('no_songs_to_download'))
-    return
-  }
-
-  setLoadingText(global.i18n.t('downloading_progress', { current: 0, total: songs.length }))
-
-  try {
-    const downloadedPaths = await handleWebDAVBatchDownload(songs, (current, total, fileName) => {
-      setLoadingText(global.i18n.t('downloading_progress_detail', { current, total, name: fileName }))
-    })
-
-    if (downloadedPaths.length === 0) {
-      toast(global.i18n.t('no_song_downloaded'))
-      return
-    }
-
-    const files = downloadedPaths.map((path) => {
-      const name = path.split('/').pop() || ''
-      return { path, name } as any
-    })
-
-    setLoadingText(global.i18n.t('adding_to_list'))
-    await addListMusics(
-      LIST_IDS.DOWNLOAD,
-      files.map(buildLocalMusicInfoByFilePath),
-      settingState.setting['list.addMusicLocationType']
-    )
-
-    toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: files.length }), 'long')
-
-    setLoadingText(global.i18n.t('reading_music_tags'))
-
-    const createLocalMusicInfos = async (
-      filePaths: string[],
-      errorPath: string[]
-    ): Promise<LX.Music.MusicInfoLocal[]> => {
-      const list: LX.Music.MusicInfoLocal[] = []
-      for (const batch of chunk(filePaths, 5)) {
-        const results = await Promise.all(
-          batch.map(async (path) => {
-            const info = await readMetadata(path)
-            const picPath = await readPic(path).catch(() => null)
-            return { path, info, picPath }
-          })
-        )
-        for (const { path, info, picPath } of results) {
-          if (!info) {
-            errorPath.push(path)
-            continue
-          }
-          list.push(buildLocalMusicInfo(path, info, picPath))
-        }
-      }
-      return list
-    }
-
-    const createThrottleAddMusics = (
-      add: (listId: string, musicInfos: LX.Music.MusicInfoLocal[]) => Promise<void>,
-      remove: (listId: string, errorPath: string[]) => Promise<void>,
-      listId: string
-    ) => {
-      let timer: ReturnType<typeof setTimeout> | null = null
-      let _musicInfos: LX.Music.MusicInfoLocal[] = []
-      let _errorPath: string[] = []
-      return (musicInfos: LX.Music.MusicInfoLocal[], errorPath?: string[]) => {
-        if (musicInfos.length) _musicInfos.push(...musicInfos)
-        if (errorPath) _errorPath.push(...errorPath)
-        if (timer) return
-        timer = setTimeout(async () => {
-          timer = null
-          const musicInfos = _musicInfos
-          const errorPath = _errorPath
-          _musicInfos = []
-          _errorPath = []
-          if (musicInfos.length) await add(listId, musicInfos)
-          if (errorPath.length) await remove(listId, errorPath)
-        }, 100)
-      }
-    }
-
-    const handleUpdateMusics = async (
-      filePaths: string[],
-      throttleUpdateMusics: (musicInfos: LX.Music.MusicInfoLocal[], errorPath?: string[]) => void,
-      index: number = -1,
-      total: number = 0,
-      errorPath: string[] = []
-    ) => {
-      if (!total) total = filePaths.length
-      const paths = filePaths.slice(index + 1, index + 11)
-      const musicInfos = await createLocalMusicInfos(paths, errorPath)
-      if (musicInfos.length) {
-        throttleUpdateMusics(musicInfos)
-        await updateListMusics(
-          musicInfos.map((info) => ({ id: LIST_IDS.DOWNLOAD, musicInfo: info }))
-        )
-      }
-      setLoadingText(
-        global.i18n.t('reading_tags_progress', { current: Math.min(index + 11, total), total })
-      )
-      index += 10
-      if (filePaths.length - 1 > index)
-        await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
-      else {
-        if (errorPath.length) {
-          toast(
-            global.i18n.t('list_select_local_file_result_failed_tip', {
-              total,
-              success: total - errorPath.length,
-              failed: errorPath.length,
-            }),
-            'long'
-          )
-        } else {
-          toast(global.i18n.t('list_select_local_file_result_tip', { total }), 'long')
-        }
-        throttleUpdateMusics([], errorPath)
-        setLoadingText('')
-      }
-    }
-
-    const throttleUpdateMusics = createThrottleAddMusics(
-      async (listId, musicInfos) => {
-        return updateListMusics(musicInfos.map((info) => ({ id: listId, musicInfo: info })))
-      },
-      async (listId, errorPath) => {
-        return Promise.resolve()
-      },
-      LIST_IDS.DOWNLOAD
-    )
-
-    await handleUpdateMusics(downloadedPaths, throttleUpdateMusics)
-  } catch (error: any) {
-    webDAVLog.error('handleWebDAVDownloadAndImport: process failed', { error: error.message })
-    toast(global.i18n.t('import_failed_colon', { message: error.message }), 'long')
-    setLoadingText('')
   }
 }
 

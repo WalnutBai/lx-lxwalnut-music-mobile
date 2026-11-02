@@ -35,7 +35,6 @@ export const useSettingValue = <T extends keyof LX.AppSetting>(key: T): LX.AppSe
   return value
 }
 
-
 export const useBgTune = (): BgTuneParams => {
   const stored = useSettingValue('playDetail.bgTune')
   const rev = useSettingValue('playDetail.bgTuneRev')

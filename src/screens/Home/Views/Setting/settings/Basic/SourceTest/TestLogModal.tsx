@@ -19,10 +19,12 @@ const TestLogModal = forwardRef<TestLogModalHandle>((_props, ref) => {
   const getSourceTestLog = async () => {
     try {
       const log = await getSourceTestLogs()
-      const logArr = log.split(/^----lx source test log----\n|\n----lx source test log----\n|\n----lx source test log----$/)
+      const logArr = log.split(
+        /^----lx source test log----\n|\n----lx source test log----\n|\n----lx source test log----$/
+      )
       logArr.reverse()
       const formattedLog = logArr
-        .filter(line => line.trim())
+        .filter((line) => line.trim())
         .join('\n\n')
         .replace(/^\n+|\n+$/, '')
       setLogText(formattedLog)

@@ -36,7 +36,6 @@ let currentPlayMode: PlayMode = 'listLoop'
 let lastDirectSong: SongItem | null = null
 
 let advanceTimer: any = null
-let advanceTimerTarget: number | null = null
 const PUSH_FAIL_GAP_SEC = 1
 const MAX_AUTO_ADVANCE_RETRIES = 3
 let autoAdvanceRetryCount = 0
@@ -261,7 +260,9 @@ function ensureRandomOrder() {
 async function pushSong(index: number) {
   lastDirectSong = null
   if (index < 0 || index >= playlist.length) {
-    log.warn(`XIAOAI play_index_out_of_range index=${index} total=${playlist.length} reason=invalid_param action=try_next`)
+    log.warn(
+      `XIAOAI play_index_out_of_range index=${index} total=${playlist.length} reason=invalid_param action=try_next`
+    )
     throw new Error('索引越界')
   }
   currentIndex = index
@@ -296,7 +297,8 @@ export async function pushPlaylist(
   startIndex = 0
 ): Promise<string> {
   if (appDelegated) {
-    const xiaoaiCast = require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
+    const xiaoaiCast =
+      require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
     if (await xiaoaiCast.playSongsViaAppPlayer(list, name, startIndex)) {
       return decodeHtmlEntities(name)
     }
@@ -407,7 +409,6 @@ export async function playPrev() {
   lastDirectSong = null
   if (!playlist.length) throw new Error('没有活跃歌单')
 
-
   let prevIndex: number
   if (currentPlayMode === 'random') {
     if (randomOrder.length <= 1) {
@@ -442,8 +443,7 @@ function clearAdvanceTimer() {
   advanceTimerTarget = null
   try {
     releaseXiaoaiWakelock()
-  } catch {
-  }
+  } catch {}
 }
 
 function scheduleNextAfter(sec: number) {
@@ -452,8 +452,7 @@ function scheduleNextAfter(sec: number) {
   clearAdvanceTimer()
   try {
     acquireXiaoaiWakelock()
-  } catch {
-  }
+  } catch {}
   const buffer = getAdvanceBufferSec()
   const delayMs = Math.max(0.5, sec + buffer) * 1000
   advanceTimerTarget = Date.now() + delayMs

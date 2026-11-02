@@ -11,7 +11,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { Icon } from '@/components/common/Icon'
 import { navigations } from '@/navigation'
-import { getIconSize, getPlayerBarScale, getPageScaleSoft, getPageScale } from '@/utils/pixelRatio'
+import { getIconSize, getPlayerBarScale, getPageScale } from '@/utils/pixelRatio'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import PlayerPlaylist, { PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import MiniProgressBar from '@/components/player/PlayerBar/components/MiniProgressBar.tsx'
@@ -224,12 +224,10 @@ export default memo(
       const sideGap = rb(10)
       const leftGap = isFixedBottomPlayer
         ? (insideContentColumn ? 0 : landscapeSidebarInset) + sideGap
-        :
-          landscapeSidebarInset + floatingPlayerLeftMargin + sideGap
+        : landscapeSidebarInset + floatingPlayerLeftMargin + sideGap
       const bottomGap = isFixedBottomPlayer
         ? FIXED_PLAYER_BOTTOM_GAP
-        :
-          floatingPlayerBottomMargin + bottomNavInset + PLAYER_BOTTOM_GAP + bottomInset
+        : floatingPlayerBottomMargin + bottomNavInset + PLAYER_BOTTOM_GAP + bottomInset
       const glassMargin = Math.min(leftGap, sideGap, bottomGap)
 
       return (

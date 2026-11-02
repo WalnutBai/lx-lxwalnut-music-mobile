@@ -9,7 +9,6 @@ import {
   markPlayStatsDirty,
 } from '@/core/player/playStatsStore'
 
-
 const MAX_FRAME_DELTA_MS = 5000
 
 const MODE_ENABLE_KEY: Record<LX.Player.PlayMode, keyof LX.AppSetting> = {
@@ -59,7 +58,8 @@ const finalizeSession = () => {
 
 const handleMusicToggled = () => {
   finalizeSession()
-  const { isCastActive } = require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
+  const { isCastActive } =
+    require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
   if (isCastActive()) return
   const musicInfoRaw = playerState.playMusicInfo.musicInfo
   if (!musicInfoRaw) return
@@ -116,7 +116,10 @@ const handlePlayProgressChanged = () => {
       quality: playerState.playQuality ?? null,
       name: currentMusicInfo.name,
       singer: currentMusicInfo.singer,
-      album: 'meta' in currentMusicInfo && currentMusicInfo.meta ? (currentMusicInfo.meta.albumName ?? '') : '',
+      album:
+        'meta' in currentMusicInfo && currentMusicInfo.meta
+          ? (currentMusicInfo.meta.albumName ?? '')
+          : '',
       fingerprint: statsFingerprint(currentMusicInfo),
       musicInfo: currentMusicInfo,
     }

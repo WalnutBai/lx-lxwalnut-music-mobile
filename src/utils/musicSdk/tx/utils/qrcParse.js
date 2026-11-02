@@ -1,4 +1,3 @@
-
 const lineTimeRe = /^\[(\d+),\d+\]/
 const lineTime2Re = /^\[([\d:.]+)\]/
 const wordTimeRe = /\(\d+,\d+\)/g
@@ -57,7 +56,7 @@ export const parseLyric = (lrc) => {
   return { lyric: lrcLines.join('\n'), lxlyric: lxlrcLines.join('\n') }
 }
 
-export const parseRlyric = (lrc) => {
+const parseRlyric = (lrc) => {
   lrc = lrc.replace(/\r/g, '').trim()
   if (!lrc) return ''
   const lines = lrc.split('\n')
@@ -84,7 +83,7 @@ const getIntv = (interval) => {
   return parseInt(m, 10) * 3600000 + parseInt(s, 10) * 1000 + parseInt(ms, 10)
 }
 
-export const fixRlrcTimeTag = (rlrc, lrc) => {
+const fixRlrcTimeTag = (rlrc, lrc) => {
   const rlrcLines = rlrc.split('\n')
   const lrcLines = lrc.split('\n')
   const newLrc = []
@@ -108,7 +107,7 @@ export const fixRlrcTimeTag = (rlrc, lrc) => {
   return newLrc.join('\n')
 }
 
-export const fixTlrcTimeTag = (tlrc, lrc) => {
+const fixTlrcTimeTag = (tlrc, lrc) => {
   const tlrcLines = tlrc.split('\n')
   const lrcLines = lrc.split('\n')
   const newLrc = []

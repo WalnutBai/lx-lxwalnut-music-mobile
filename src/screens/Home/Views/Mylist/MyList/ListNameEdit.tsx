@@ -49,7 +49,7 @@ export interface ListNameEditType {
 }
 const initSelectInfo = {}
 
-export interface ListNameEditProps {
+interface ListNameEditProps {
   onJumpToList?: () => void
 }
 

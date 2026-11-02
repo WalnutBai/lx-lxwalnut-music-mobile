@@ -1,25 +1,38 @@
-import {createStyle} from '@/utils/tools'
+import { createStyle } from '@/utils/tools'
 import { View, TouchableOpacity } from 'react-native'
 import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
 import DesktopLyricBtn from './DesktopLyricBtn'
 import CommentBtn from './CommentBtn'
-import {memo, useRef, useCallback} from 'react'
+import { memo, useRef, useCallback } from 'react'
 import Btn from './Btn'
 import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
-import PlayDetailMenu, { type PlayDetailMenuType, type SelectInfo } from '@/screens/PlayDetail/components/PlayDetailMenu'
+import PlayDetailMenu, {
+  type PlayDetailMenuType,
+  type SelectInfo,
+} from '@/screens/PlayDetail/components/PlayDetailMenu'
 import playerState from '@/store/player/state'
-import { handleDislikeMusic, handleShare, handleShowMusicSourceDetail, handleClearMusicCache } from '@/screens/Home/Views/Mylist/MusicList/listAction'
+import {
+  handleShare,
+  handleShowMusicSourceDetail,
+  handleClearMusicCache,
+} from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
-import MusicDownloadModal, { type MusicDownloadModalType } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
+import MusicDownloadModal, {
+  type MusicDownloadModalType,
+} from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
 import settingState from '@/store/setting/state'
-import {openMvFromMusicInfo} from "@/core/mv";
+import { openMvFromMusicInfo } from '@/core/mv'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
-import DebugPlayModal, { type DebugPlayModalType } from '@/screens/PlayDetail/components/DebugPlayModal'
+import DebugPlayModal, {
+  type DebugPlayModalType,
+} from '@/screens/PlayDetail/components/DebugPlayModal'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import MetadataEditModal, { type MetadataEditType } from '@/components/MetadataEditModal'
-import FileInfoModal, { type FileInfoModalType } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
+import FileInfoModal, {
+  type FileInfoModalType,
+} from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 
 const parseInterval = (interval: string | number | null | undefined): number => {
@@ -32,22 +45,21 @@ const parseInterval = (interval: string | number | null | undefined): number => 
   return 0
 }
 
-
 export default memo(({ componentId }: { componentId: string }) => {
-  const menuRef = useRef<PlayDetailMenuType>(null);
-  const moreBtnRef = useRef<TouchableOpacity>(null);
-  const musicAddModalRef = useRef<MusicAddModalType>(null);
-  const musicDownloadModalRef = useRef<MusicDownloadModalType>(null);
-  const similarSongsModalRef = useRef<SimilarSongsModalType>(null);
-  const debugPlayModalRef = useRef<DebugPlayModalType>(null);
-  const metadataEditRef = useRef<MetadataEditType>(null);
-  const fileInfoModalRef = useRef<FileInfoModalType>(null);
-  const playMusicInfo = usePlayMusicInfo();
-  const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo);
+  const menuRef = useRef<PlayDetailMenuType>(null)
+  const moreBtnRef = useRef<TouchableOpacity>(null)
+  const musicAddModalRef = useRef<MusicAddModalType>(null)
+  const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
+  const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
+  const debugPlayModalRef = useRef<DebugPlayModalType>(null)
+  const metadataEditRef = useRef<MetadataEditType>(null)
+  const fileInfoModalRef = useRef<FileInfoModalType>(null)
+  const playMusicInfo = usePlayMusicInfo()
+  const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
 
   const handleShowMenu = useCallback(() => {
-    const musicInfo = playerState.playMusicInfo.musicInfo;
-    if (!musicInfo) return;
+    const musicInfo = playerState.playMusicInfo.musicInfo
+    if (!musicInfo) return
 
     moreBtnRef.current?.measure((fx, fy, width, height, px, py) => {
       const position: Position = {
@@ -55,50 +67,49 @@ export default memo(({ componentId }: { componentId: string }) => {
         y: Math.ceil(py),
         w: Math.ceil(width),
         h: Math.ceil(height),
-      };
-      menuRef.current?.show({ musicInfo: 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo }, position);
-    });
-  }, []);
-
+      }
+      menuRef.current?.show(
+        { musicInfo: 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo },
+        position
+      )
+    })
+  }, [])
 
   const onCopyName = (info: SelectInfo) => {
-    handleShare(info.musicInfo);
-  };
-
+    handleShare(info.musicInfo)
+  }
 
   const onSimilarSongs = (info: SelectInfo) => {
-    similarSongsModalRef.current?.show(info.musicInfo);
-  };
+    similarSongsModalRef.current?.show(info.musicInfo)
+  }
 
   const onMusicSourceDetail = (info: SelectInfo) => {
-    void handleShowMusicSourceDetail(info.musicInfo);
-  };
-
+    void handleShowMusicSourceDetail(info.musicInfo)
+  }
 
   const onPlayMv = useCallback((info: SelectInfo) => {
-    void openMvFromMusicInfo(info.musicInfo);
-  }, []);
-
+    void openMvFromMusicInfo(info.musicInfo)
+  }, [])
 
   const onClearCache = (info: SelectInfo) => {
-    void handleClearMusicCache(info.musicInfo);
-  };
+    void handleClearMusicCache(info.musicInfo)
+  }
 
   const onDebugPlay = (info: SelectInfo) => {
-    debugPlayModalRef.current?.show();
-  };
+    debugPlayModalRef.current?.show()
+  }
 
   const onEditTag = (info: SelectInfo) => {
-    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local;
-    const filePath = meta.filePath;
-    if (!filePath) return;
-    metadataEditRef.current?.show(filePath, info.musicInfo);
-  };
+    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local
+    const filePath = meta.filePath
+    if (!filePath) return
+    metadataEditRef.current?.show(filePath, info.musicInfo)
+  }
 
   const onFileInfo = (info: SelectInfo) => {
-    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local;
-    const filePath = meta.filePath;
-    if (!filePath) return;
+    const meta = info.musicInfo.meta as LX.Music.MusicInfoMeta_local
+    const filePath = meta.filePath
+    if (!filePath) return
     const song: LocalSong = {
       id: info.musicInfo.id,
       name: info.musicInfo.name,
@@ -113,9 +124,9 @@ export default memo(({ componentId }: { componentId: string }) => {
       picUrl: meta.picUrl ?? '',
       source: 'scan',
       quality: meta.quality,
-    };
-    fileInfoModalRef.current?.show(song);
-  };
+    }
+    fileInfoModalRef.current?.show(song)
+  }
 
   return (
     <>
@@ -139,7 +150,9 @@ export default memo(({ componentId }: { componentId: string }) => {
         onFileInfo={onFileInfo}
       />
       <MusicAddModal ref={musicAddModalRef} />
-      {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}
+      {settingState.setting['download.enable'] && (
+        <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />
+      )}
       <SimilarSongsModal ref={similarSongsModalRef} />
       <DebugPlayModal ref={debugPlayModalRef} />
       <MetadataEditModal ref={metadataEditRef} onUpdate={() => {}} />

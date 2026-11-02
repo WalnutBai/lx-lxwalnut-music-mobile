@@ -1,24 +1,18 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { View } from 'react-native'
 
-// import { useGetter, useDispatch } from '@/store'
 import SortTab, { type SortTabProps, type SortTabType } from './SortTab'
-// import Tag from './Tag'
-// import OpenList from './OpenList'
 import { createStyle } from '@/utils/tools'
-// import { BorderWidths } from '@/theme'
 import SourceSelector, { type SourceSelectorType, type SourceSelectorProps } from './SourceSelector'
-import {ListInfoItem, type Source} from '@/store/songlist/state'
-// import { useTheme } from '@/store/theme/hook'
+import { ListInfoItem, type Source } from '@/store/songlist/state'
 import Tag, { type TagType, type TagProps } from './Tag'
 import OpenList, { type OpenListType } from './OpenList'
-// import { BorderWidths } from '@/theme'
 
 export interface HeaderBarProps {
   onSortChange: SortTabProps['onSortChange']
   onTagChange: TagProps['onTagChange']
   onSourceChange: SourceSelectorProps['onSourceChange']
-  onOpenDetail: (item: ListInfoItem) => void;
+  onOpenDetail: (item: ListInfoItem) => void
 }
 
 export interface HeaderBarType {
@@ -31,7 +25,6 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(
     const tagRef = useRef<TagType>(null)
     const openListRef = useRef<OpenListType>(null)
     const sourceSelectorRef = useRef<SourceSelectorType>(null)
-    // const theme = useTheme()
 
     useImperativeHandle(
       ref,

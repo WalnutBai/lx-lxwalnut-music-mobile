@@ -1,4 +1,3 @@
-
 export interface Rgb {
   r: number
   g: number
@@ -12,7 +11,11 @@ export const parseColor = (color: string): Rgb => {
   const trimmed = color.trim()
   if (trimmed.startsWith('#')) {
     let hex = trimmed.slice(1)
-    if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('')
+    if (hex.length === 3)
+      hex = hex
+        .split('')
+        .map((c) => c + c)
+        .join('')
     if (hex.length >= 6) {
       const r = parseInt(hex.slice(0, 2), 16)
       const g = parseInt(hex.slice(2, 4), 16)
@@ -38,12 +41,16 @@ export const toCssRgba = ({ r, g, b }: Rgb, alpha: number) =>
 
 export const toHex = ({ r, g, b }: Rgb) =>
   `#${[r, g, b]
-    .map((channel) => Math.round(clamp(channel, 0, 255)).toString(16).padStart(2, '0'))
+    .map((channel) =>
+      Math.round(clamp(channel, 0, 255))
+        .toString(16)
+        .padStart(2, '0')
+    )
     .join('')}`
 
 export const luminance = ({ r, g, b }: Rgb) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
 
-export const rgbToHsl = ({ r, g, b }: Rgb): { h: number, s: number, l: number } => {
+export const rgbToHsl = ({ r, g, b }: Rgb): { h: number; s: number; l: number } => {
   const rn = r / 255
   const gn = g / 255
   const bn = b / 255
@@ -86,7 +93,7 @@ export const mixRgb = (from: Rgb, to: Rgb, factor: number): Rgb => {
   }
 }
 
-export const toNumber = (value: unknown, fallback: number): number => {
+const toNumber = (value: unknown, fallback: number): number => {
   const n = typeof value === 'number' ? value : parseFloat(String(value))
   return Number.isFinite(n) ? n : fallback
 }

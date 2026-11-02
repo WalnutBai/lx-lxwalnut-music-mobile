@@ -24,16 +24,15 @@ import { getData, saveData } from '@/plugins/storage'
 import { createStyle } from '@/utils/tools'
 import { getLayoutScale, scaleSizeW } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
-import Image, { defaultHeaders } from '@/components/common/Image'
-import ImageBackground from '@/components/common/ImageBackground'
-import PanelBlurBackground from '@/components/common/PanelBlurBackground'
+import Image from '@/components/common/Image'
+
 import { useBgPic } from '@/store/common/hook'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import { Icon } from '@/components/common/Icon'
 import StatusBar from '@/components/common/StatusBar'
 import SectionHeader from '@/components/section/SectionHeader'
 import PageTopBar from './PageTopBar'
-import { pageTopBarHeight } from './topBar'
+
 import { CARD, FONT, PAGE } from '@/theme/sectionMetrics'
 import BoardDetail from '@/screens/Home/Views/Leaderboard/BoardDetail'
 import SonglistDetail from '@/screens/SonglistDetail'
@@ -44,7 +43,6 @@ import { storageDataPrefix } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { fetchBoardCovers } from './boardCovers'
 import { buildBoardGroups } from './leaderboardGroups'
-
 
 const TABS = [
   { id: 'boards', name: '榜单' },
@@ -92,7 +90,6 @@ const sortsOf = (source: SourceId): Array<{ id: string; name: string }> => {
   return list.map((item: any) => ({ id: String(item.id), name: String(item.name) }))
 }
 
-
 interface PlazaCache {
   sortId: string
   tagId: string | null
@@ -118,8 +115,7 @@ const readCovers = async (source: string): Promise<Record<string, string> | null
 const writeCovers = async (source: string, covers: Record<string, string>) => {
   try {
     await saveData(BOARD_COVERS_KEY + source, Object.entries(covers))
-  } catch {
-  }
+  } catch {}
 }
 
 const readPlaza = async (source: string): Promise<PlazaCache | null> => {
@@ -143,10 +139,8 @@ const readPlaza = async (source: string): Promise<PlazaCache | null> => {
 const writePlaza = async (source: string, cache: PlazaCache) => {
   try {
     await saveData(PLAZA_STATE_KEY + source, cache)
-  } catch {
-  }
+  } catch {}
 }
-
 
 type Row =
   | { key: string; type: 'section'; title: string; trailing: string }
@@ -156,7 +150,6 @@ type Row =
   | { key: string; type: 'loading' }
   | { key: string; type: 'more'; busy: boolean }
 
-
 const Pill = memo(
   ({ name, selected, onPress }: { name: string; selected: boolean; onPress: () => void }) => {
     const theme = useTheme()
@@ -165,10 +158,7 @@ const Pill = memo(
       <TouchableOpacity
         activeOpacity={0.75}
         onPress={onPress}
-        style={[
-          styles.pill,
-          { backgroundColor: selected ? surface.elevated : 'transparent' },
-        ]}
+        style={[styles.pill, { backgroundColor: selected ? surface.elevated : 'transparent' }]}
       >
         <Text
           size={13}
@@ -274,14 +264,7 @@ const TagDialog = memo(
     const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
     const dynamicPic = useBgPic()
     const bgStyle = useSettingValue('playDetail.bgStyle')
-    const useGradient =
-      bgStyle === 'trueGaussianGradient' &&
-      isDynamicBg &&
-      dynamicBgGlobal &&
-      typeof dynamicPic === 'string'
     const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-    const picOpacity = theme['bg-opacity']
-    const blur = theme['bg-blur']
     const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
     const windowWidth = Dimensions.get('window').width
     const windowHeight = Dimensions.get('window').height
@@ -291,14 +274,7 @@ const TagDialog = memo(
       windowWidth > windowHeight
         ? themeLandscapeBg || themePortraitBg
         : themePortraitBg || themeLandscapeBg
-    const isUserBackground = Boolean(pic) || theme.isCustom
-    const bgSource = pic
-      ? { uri: pic, headers: defaultHeaders }
-      : typeof themeBg === 'string' && themeBg
-        ? { uri: themeBg, headers: defaultHeaders }
-        : themeBg
     const themeGradientPic = useThemeGradientBg()
-    const hasBg = Boolean(bgSource) || useGradient || Boolean(themeGradientPic)
     const body = (
       <>
         <Text size={16} color={theme['c-font']}>
@@ -362,280 +338,230 @@ const TagDialog = memo(
   }
 )
 
-
 interface LeaderboardPageProps {
   requestedTab?: TabId
   onRequestedTabHandled?: () => void
   fixedTab?: TabId
 }
 
-export default memo(({ requestedTab, onRequestedTabHandled, fixedTab }: LeaderboardPageProps = {}) => {
-  const theme = useTheme()
-  const surface = useSurface()
-  const t = useI18n()
-  const statusBarHeight = useStatusbarHeight()
-  const dockSafeBottom = useBottomPlayerSafePadding()
+export default memo(
+  ({ requestedTab, onRequestedTabHandled, fixedTab }: LeaderboardPageProps = {}) => {
+    const theme = useTheme()
+    const surface = useSurface()
+    const t = useI18n()
+    const statusBarHeight = useStatusbarHeight()
+    const dockSafeBottom = useBottomPlayerSafePadding()
 
-  const onlineVisibility = useSettingValue('online.platformVisibility')
-  const { boardSources, plazaSources } = useMemo(
-    () => resolveBoardSources(),
-    [onlineVisibility]
-  )
+    const onlineVisibility = useSettingValue('online.platformVisibility')
+    const { boardSources, plazaSources } = useMemo(() => resolveBoardSources(), [onlineVisibility])
 
-  const [topTab, setTopTab] = useState<TabId>(fixedTab ?? 'boards')
-  const [source, setSource] = useState<SourceId>(() => boardSources[0].id)
-  const [reloadTick, setReloadTick] = useState(0)
+    const [topTab, setTopTab] = useState<TabId>(fixedTab ?? 'boards')
+    const [source, setSource] = useState<SourceId>(() => boardSources[0].id)
+    const [reloadTick, setReloadTick] = useState(0)
 
-  const [boards, setBoards] = useState<BoardItem[]>([])
-  const [covers, setCovers] = useState<Record<string, string>>({})
-  const [boardsFailed, setBoardsFailed] = useState(false)
-  const [boardsLoading, setBoardsLoading] = useState(true)
+    const [boards, setBoards] = useState<BoardItem[]>([])
+    const [covers, setCovers] = useState<Record<string, string>>({})
+    const [boardsFailed, setBoardsFailed] = useState(false)
+    const [boardsLoading, setBoardsLoading] = useState(true)
 
-  const [sorts, setSorts] = useState<Array<{ id: string; name: string }>>([])
-  const [plazaSortId, setPlazaSortId] = useState('')
-  const [tagSet, setTagSet] = useState<TagInfo | null>(null)
-  const [tagId, setTagId] = useState<string | null>(null)
-  const [tagName, setTagName] = useState('')
-  const [plazaItems, setPlazaItems] = useState<ListInfoItem[]>([])
-  const [plazaPage, setPlazaPage] = useState(1)
-  const [plazaHasMore, setPlazaHasMore] = useState(false)
-  const [plazaFailed, setPlazaFailed] = useState(false)
-  const [plazaLoading, setPlazaLoading] = useState(false)
-  const [tagDialogVisible, setTagDialogVisible] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
+    const [sorts, setSorts] = useState<Array<{ id: string; name: string }>>([])
+    const [plazaSortId, setPlazaSortId] = useState('')
+    const [tagSet, setTagSet] = useState<TagInfo | null>(null)
+    const [tagId, setTagId] = useState<string | null>(null)
+    const [tagName, setTagName] = useState('')
+    const [plazaItems, setPlazaItems] = useState<ListInfoItem[]>([])
+    const [plazaPage, setPlazaPage] = useState(1)
+    const [plazaHasMore, setPlazaHasMore] = useState(false)
+    const [plazaFailed, setPlazaFailed] = useState(false)
+    const [plazaLoading, setPlazaLoading] = useState(false)
+    const [tagDialogVisible, setTagDialogVisible] = useState(false)
+    const [refreshing, setRefreshing] = useState(false)
 
-  const [boardDetail, setBoardDetail] = useState<{
-    source: SourceId
-    id: string
-    name: string
-  } | null>(null)
-  const [playlistDetail, setPlaylistDetail] = useState<ListInfoItem | null>(null)
-  const openListModalRef = useRef<OpenListModalType>(null)
-
-  const [containerWidth, setContainerWidth] = useState(0)
-  const availableWidth = useMemo(() => {
-    const width = containerWidth || Dimensions.get('window').width
-    return Math.max(0, width - getLayoutScale(PAGE.paddingH) * 2)
-  }, [containerWidth])
-  const columns = useMemo(() => {
-    const gap = getLayoutScale(PAGE.rowGap)
-    const target = getLayoutScale(CARD.square)
-    if (availableWidth <= 0 || target <= 0) return MIN_COLUMNS
-    return Math.max(MIN_COLUMNS, Math.floor((availableWidth + gap) / (target + gap)))
-  }, [availableWidth])
-
-  useEffect(() => {
-    if (!requestedTab) return
-    if (fixedTab) return
-    setBoardDetail(null)
-    setPlaylistDetail(null)
-    setTopTab(requestedTab)
-    onRequestedTabHandled?.()
-  }, [requestedTab, onRequestedTabHandled])
-
-  const sourceRef = useRef(source)
-  useEffect(() => {
-    sourceRef.current = source
-  }, [source])
-
-  const platformName = useMemo(
-    () => boardSources.find((item) => item.id === source)?.name ?? '',
-    [source]
-  )
-
-  const forceBoardsReload = useRef(false)
-  const forcePlazaReload = useRef(false)
-
-  useEffect(() => {
-    let stale = false
-    setBoardsLoading(true)
-    setBoardsFailed(false)
-
-    const memoryCovers = coversMemory.get(source)
-    if (memoryCovers) setCovers(memoryCovers)
-
-    void (async () => {
-      const skipSnapshot = forceBoardsReload.current
-      forceBoardsReload.current = false
-      try {
-        let list: BoardItem[]
-        if (skipSnapshot) {
-          const board = await ((musicSdk as any)[source]?.leaderboard?.getBoards() as Promise<{
-            list: BoardItem[]
-          }>)
-          if (!board?.list?.length) throw new Error('boards empty')
-          list = board.list
-        } else {
-          list = await getBoardsList(source as LX.OnlineSource)
-        }
-        if (stale) return
-        setBoards(list)
-      } catch {
-        if (!stale) {
-          setBoardsFailed(true)
-          setBoardsLoading(false)
-        }
-        return
-      }
-      if (stale) return
-      setBoardsLoading(false)
-
-      if (!skipSnapshot) {
-        const cachedMemory = coversMemory.get(source)
-        if (cachedMemory) {
-          setCovers(cachedMemory)
-          return
-        }
-        const diskCovers = await readCovers(source)
-        if (stale) return
-        if (diskCovers) {
-          coversMemory.set(source, diskCovers)
-          setCovers(diskCovers)
-          return
-        }
-        if (coverRefreshAttempted.has(source)) return
-      }
-      const fetched = await fetchBoardCovers(source)
-      if (stale) return
-      if (!fetched.size) return
-      coverRefreshAttempted.add(source)
-      const record: Record<string, string> = {}
-      fetched.forEach((url, id) => {
-        record[id] = url
-      })
-      coversMemory.set(source, record)
-      setCovers(record)
-      void writeCovers(source, record)
-    })()
-
-    return () => {
-      stale = true
-    }
-  }, [source, reloadTick])
-
-  const fetchPlazaPage = useCallback(
-    async (opts: {
+    const [boardDetail, setBoardDetail] = useState<{
       source: SourceId
-      sortId: string
-      tagId: string | null
-      page: number
-      force?: boolean
-    }): Promise<ListInfo | null> => {
-      try {
-        const result = await getSonglistPage(
-          opts.source as LX.OnlineSource,
-          opts.tagId ?? '',
-          opts.sortId,
-          opts.page,
-          opts.force
-        )
-        if (sourceRef.current !== opts.source) return null
-        return result
-      } catch (err: any) {
-        if (sourceRef.current === opts.source) {
-          console.log(
-            `[歌单广场 ✗] 平台=${opts.source} 排序=${opts.sortId} 分类=${opts.tagId ?? ''} 页=${opts.page}：${err?.message}`
-          )
+      id: string
+      name: string
+    } | null>(null)
+    const [playlistDetail, setPlaylistDetail] = useState<ListInfoItem | null>(null)
+    const openListModalRef = useRef<OpenListModalType>(null)
+
+    const [containerWidth, setContainerWidth] = useState(0)
+    const availableWidth = useMemo(() => {
+      const width = containerWidth || Dimensions.get('window').width
+      return Math.max(0, width - getLayoutScale(PAGE.paddingH) * 2)
+    }, [containerWidth])
+    const columns = useMemo(() => {
+      const gap = getLayoutScale(PAGE.rowGap)
+      const target = getLayoutScale(CARD.square)
+      if (availableWidth <= 0 || target <= 0) return MIN_COLUMNS
+      return Math.max(MIN_COLUMNS, Math.floor((availableWidth + gap) / (target + gap)))
+    }, [availableWidth])
+
+    useEffect(() => {
+      if (!requestedTab) return
+      if (fixedTab) return
+      setBoardDetail(null)
+      setPlaylistDetail(null)
+      setTopTab(requestedTab)
+      onRequestedTabHandled?.()
+    }, [requestedTab, onRequestedTabHandled])
+
+    const sourceRef = useRef(source)
+    useEffect(() => {
+      sourceRef.current = source
+    }, [source])
+
+    const platformName = useMemo(
+      () => boardSources.find((item) => item.id === source)?.name ?? '',
+      [source]
+    )
+
+    const forceBoardsReload = useRef(false)
+    const forcePlazaReload = useRef(false)
+
+    useEffect(() => {
+      let stale = false
+      setBoardsLoading(true)
+      setBoardsFailed(false)
+
+      const memoryCovers = coversMemory.get(source)
+      if (memoryCovers) setCovers(memoryCovers)
+
+      void (async () => {
+        const skipSnapshot = forceBoardsReload.current
+        forceBoardsReload.current = false
+        try {
+          let list: BoardItem[]
+          if (skipSnapshot) {
+            const board = await ((musicSdk as any)[source]?.leaderboard?.getBoards() as Promise<{
+              list: BoardItem[]
+            }>)
+            if (!board?.list?.length) throw new Error('boards empty')
+            list = board.list
+          } else {
+            list = await getBoardsList(source as LX.OnlineSource)
+          }
+          if (stale) return
+          setBoards(list)
+        } catch {
+          if (!stale) {
+            setBoardsFailed(true)
+            setBoardsLoading(false)
+          }
+          return
         }
-        return null
+        if (stale) return
+        setBoardsLoading(false)
+
+        if (!skipSnapshot) {
+          const cachedMemory = coversMemory.get(source)
+          if (cachedMemory) {
+            setCovers(cachedMemory)
+            return
+          }
+          const diskCovers = await readCovers(source)
+          if (stale) return
+          if (diskCovers) {
+            coversMemory.set(source, diskCovers)
+            setCovers(diskCovers)
+            return
+          }
+          if (coverRefreshAttempted.has(source)) return
+        }
+        const fetched = await fetchBoardCovers(source)
+        if (stale) return
+        if (!fetched.size) return
+        coverRefreshAttempted.add(source)
+        const record: Record<string, string> = {}
+        fetched.forEach((url, id) => {
+          record[id] = url
+        })
+        coversMemory.set(source, record)
+        setCovers(record)
+        void writeCovers(source, record)
+      })()
+
+      return () => {
+        stale = true
       }
-    },
-    []
-  )
+    }, [source, reloadTick])
 
-  useEffect(() => {
-    if (topTab !== 'playlists') return
-    let stale = false
-    setPlazaLoading(true)
-    setPlazaFailed(false)
+    const fetchPlazaPage = useCallback(
+      async (opts: {
+        source: SourceId
+        sortId: string
+        tagId: string | null
+        page: number
+        force?: boolean
+      }): Promise<ListInfo | null> => {
+        try {
+          const result = await getSonglistPage(
+            opts.source as LX.OnlineSource,
+            opts.tagId ?? '',
+            opts.sortId,
+            opts.page,
+            opts.force
+          )
+          if (sourceRef.current !== opts.source) return null
+          return result
+        } catch (err: any) {
+          if (sourceRef.current === opts.source) {
+            console.log(
+              `[歌单广场 ✗] 平台=${opts.source} 排序=${opts.sortId} 分类=${opts.tagId ?? ''} 页=${opts.page}：${err?.message}`
+            )
+          }
+          return null
+        }
+      },
+      []
+    )
 
-    void (async () => {
-      const sortList = sortsOf(source)
-      if (stale) return
-      setSorts(sortList)
-
-      const skipSnapshot = forcePlazaReload.current
-      forcePlazaReload.current = false
-      const cache = skipSnapshot ? null : (plazaMemory.get(source) ?? (await readPlaza(source)))
-      if (stale) return
-      if (cache) {
-        plazaMemory.set(source, cache)
-        setTagSet(cache.tagSet)
-        setPlazaSortId(cache.sortId || sortList[0]?.id || '')
-        setTagId(cache.tagId)
-        setTagName(cache.tagName)
-        setPlazaItems(cache.items)
-        setPlazaPage(cache.page)
-        setPlazaHasMore(cache.hasMore)
-        setPlazaLoading(false)
-        return
-      }
-
-      const sortId = sortList[0]?.id ?? ''
-      setPlazaSortId(sortId)
-
-      let nextTagSet: TagInfo | null = null
-      try {
-        nextTagSet = await getSonglistTags(source as LX.OnlineSource)
-        if (!stale) setTagSet(nextTagSet)
-      } catch {
-      }
-      if (stale) return
-
-      const first = await fetchPlazaPage({
-        source,
-        sortId,
-        tagId: null,
-        page: 1,
-        force: skipSnapshot,
-      })
-      if (stale) return
-      if (!first) {
-        setPlazaFailed(true)
-        setPlazaLoading(false)
-        return
-      }
-      setPlazaItems(first.list)
-      setPlazaPage(1)
-      setPlazaHasMore(first.maxPage > 1)
-      setPlazaLoading(false)
-      setTagId(null)
-      setTagName('')
-      const nextCache: PlazaCache = {
-        sortId,
-        tagId: null,
-        tagName: '',
-        tagSet: nextTagSet,
-        items: first.list,
-        page: 1,
-        hasMore: first.maxPage > 1,
-      }
-      plazaMemory.set(source, nextCache)
-      void writePlaza(source, nextCache)
-    })()
-
-    return () => {
-      stale = true
-    }
-  }, [topTab, source, reloadTick, fetchPlazaPage])
-
-  const reloadPlazaWith = useCallback(
-    (nextSortId: string, nextTagId: string | null, nextTagName: string) => {
-      const targetSource = source
-      setPlazaSortId(nextSortId)
-      setTagId(nextTagId)
-      setTagName(nextTagName)
+    useEffect(() => {
+      if (topTab !== 'playlists') return
+      let stale = false
       setPlazaLoading(true)
       setPlazaFailed(false)
+
       void (async () => {
+        const sortList = sortsOf(source)
+        if (stale) return
+        setSorts(sortList)
+
+        const skipSnapshot = forcePlazaReload.current
+        forcePlazaReload.current = false
+        const cache = skipSnapshot ? null : (plazaMemory.get(source) ?? (await readPlaza(source)))
+        if (stale) return
+        if (cache) {
+          plazaMemory.set(source, cache)
+          setTagSet(cache.tagSet)
+          setPlazaSortId(cache.sortId || sortList[0]?.id || '')
+          setTagId(cache.tagId)
+          setTagName(cache.tagName)
+          setPlazaItems(cache.items)
+          setPlazaPage(cache.page)
+          setPlazaHasMore(cache.hasMore)
+          setPlazaLoading(false)
+          return
+        }
+
+        const sortId = sortList[0]?.id ?? ''
+        setPlazaSortId(sortId)
+
+        let nextTagSet: TagInfo | null = null
+        try {
+          nextTagSet = await getSonglistTags(source as LX.OnlineSource)
+          if (!stale) setTagSet(nextTagSet)
+        } catch {}
+        if (stale) return
+
         const first = await fetchPlazaPage({
-          source: targetSource,
-          sortId: nextSortId,
-          tagId: nextTagId,
+          source,
+          sortId,
+          tagId: null,
           page: 1,
-          force: true,
+          force: skipSnapshot,
         })
-        if (sourceRef.current !== targetSource) return
+        if (stale) return
         if (!first) {
           setPlazaFailed(true)
           setPlazaLoading(false)
@@ -645,520 +571,567 @@ export default memo(({ requestedTab, onRequestedTabHandled, fixedTab }: Leaderbo
         setPlazaPage(1)
         setPlazaHasMore(first.maxPage > 1)
         setPlazaLoading(false)
+        setTagId(null)
+        setTagName('')
         const nextCache: PlazaCache = {
-          sortId: nextSortId,
-          tagId: nextTagId,
-          tagName: nextTagName,
-          tagSet,
+          sortId,
+          tagId: null,
+          tagName: '',
+          tagSet: nextTagSet,
           items: first.list,
           page: 1,
           hasMore: first.maxPage > 1,
         }
-        plazaMemory.set(targetSource, nextCache)
-        void writePlaza(targetSource, nextCache)
+        plazaMemory.set(source, nextCache)
+        void writePlaza(source, nextCache)
       })()
-    },
-    [fetchPlazaPage, source, tagSet]
-  )
 
-  const plazaMoreBusy = useRef(false)
-  const loadMorePlaza = useCallback(() => {
-    if (plazaMoreBusy.current || !plazaHasMore || topTab !== 'playlists') return
-    plazaMoreBusy.current = true
-    const targetSource = source
-    const nextPage = plazaPage + 1
-    void (async () => {
-      const result = await fetchPlazaPage({
-        source: targetSource,
-        sortId: plazaSortId,
-        tagId,
-        page: nextPage,
-      })
-      plazaMoreBusy.current = false
-      if (sourceRef.current !== targetSource) return
-      if (!result) return
-      const seen = new Set(plazaItems.map((item) => `${item.source}${item.id}`))
-      const added = result.list.filter((item) => !seen.has(`${item.source}${item.id}`))
-      const next = added.length ? [...plazaItems, ...added] : plazaItems
-      const hasMore = added.length > 0 && result.maxPage > nextPage
-      setPlazaItems(next)
-      setPlazaPage(nextPage)
-      setPlazaHasMore(hasMore)
-      const cache = plazaMemory.get(targetSource)
-      if (cache) {
-        const nextCache: PlazaCache = { ...cache, items: next, page: nextPage, hasMore }
-        plazaMemory.set(targetSource, nextCache)
-        void writePlaza(targetSource, nextCache)
+      return () => {
+        stale = true
       }
-    })()
-  }, [fetchPlazaPage, plazaHasMore, plazaItems, plazaPage, plazaSortId, source, tagId, topTab])
+    }, [topTab, source, reloadTick, fetchPlazaPage])
 
-  const refreshStartAt = useRef(0)
-  const handleRefresh = useCallback(() => {
-    refreshStartAt.current = Date.now()
-    setRefreshing(true)
-    coverRefreshAttempted.delete(source)
-    coversMemory.delete(source)
-    plazaMemory.delete(source)
-    forceBoardsReload.current = true
-    forcePlazaReload.current = true
-    setReloadTick((tick) => tick + 1)
-  }, [source])
-
-  useEffect(() => {
-    if (!refreshing) return
-    const timer = setTimeout(() => setRefreshing(false), 8_000)
-    return () => clearTimeout(timer)
-  }, [refreshing])
-  useEffect(() => {
-    if (!refreshing) return
-    if (boardsLoading || plazaLoading) return
-    const wait = Math.max(0, 400 - (Date.now() - refreshStartAt.current))
-    const timer = setTimeout(() => setRefreshing(false), wait)
-    return () => clearTimeout(timer)
-  }, [refreshing, boardsLoading, plazaLoading])
-
-  const handleFirstSongCover = useCallback(
-    (detailSource: SourceId, bangid: string, pic: string) => {
-      const existing = coversMemory.get(detailSource) ?? {}
-      if (existing[bangid]) return
-      const next = { ...existing, [bangid]: pic }
-      coversMemory.set(detailSource, next)
-      void writeCovers(detailSource, next)
-      if (sourceRef.current === detailSource) setCovers(next)
-    },
-    []
-  )
-
-  const rows = useMemo<Row[]>(() => {
-    if (topTab === 'boards') {
-      if (boardsLoading && !boards.length) return [{ key: 'loading', type: 'loading' }]
-      if (boardsFailed && !boards.length) {
-        return [{ key: 'empty', type: 'empty', text: '榜单加载失败' }]
-      }
-      const groups = buildBoardGroups(source, boards)
-      const result: Row[] = []
-      groups.forEach((group, groupIndex) => {
-        result.push({
-          key: `section_${groupIndex}_${group.title}`,
-          type: 'section',
-          title: group.title,
-          trailing: `${group.list.length} 个榜单`,
-        })
-        for (let i = 0; i < group.list.length; i += columns) {
-          result.push({
-            key: `boards_${groupIndex}_${i}`,
-            type: 'boards',
-            cards: group.list.slice(i, i + columns),
+    const reloadPlazaWith = useCallback(
+      (nextSortId: string, nextTagId: string | null, nextTagName: string) => {
+        const targetSource = source
+        setPlazaSortId(nextSortId)
+        setTagId(nextTagId)
+        setTagName(nextTagName)
+        setPlazaLoading(true)
+        setPlazaFailed(false)
+        void (async () => {
+          const first = await fetchPlazaPage({
+            source: targetSource,
+            sortId: nextSortId,
+            tagId: nextTagId,
+            page: 1,
+            force: true,
           })
+          if (sourceRef.current !== targetSource) return
+          if (!first) {
+            setPlazaFailed(true)
+            setPlazaLoading(false)
+            return
+          }
+          setPlazaItems(first.list)
+          setPlazaPage(1)
+          setPlazaHasMore(first.maxPage > 1)
+          setPlazaLoading(false)
+          const nextCache: PlazaCache = {
+            sortId: nextSortId,
+            tagId: nextTagId,
+            tagName: nextTagName,
+            tagSet,
+            items: first.list,
+            page: 1,
+            hasMore: first.maxPage > 1,
+          }
+          plazaMemory.set(targetSource, nextCache)
+          void writePlaza(targetSource, nextCache)
+        })()
+      },
+      [fetchPlazaPage, source, tagSet]
+    )
+
+    const plazaMoreBusy = useRef(false)
+    const loadMorePlaza = useCallback(() => {
+      if (plazaMoreBusy.current || !plazaHasMore || topTab !== 'playlists') return
+      plazaMoreBusy.current = true
+      const targetSource = source
+      const nextPage = plazaPage + 1
+      void (async () => {
+        const result = await fetchPlazaPage({
+          source: targetSource,
+          sortId: plazaSortId,
+          tagId,
+          page: nextPage,
+        })
+        plazaMoreBusy.current = false
+        if (sourceRef.current !== targetSource) return
+        if (!result) return
+        const seen = new Set(plazaItems.map((item) => `${item.source}${item.id}`))
+        const added = result.list.filter((item) => !seen.has(`${item.source}${item.id}`))
+        const next = added.length ? [...plazaItems, ...added] : plazaItems
+        const hasMore = added.length > 0 && result.maxPage > nextPage
+        setPlazaItems(next)
+        setPlazaPage(nextPage)
+        setPlazaHasMore(hasMore)
+        const cache = plazaMemory.get(targetSource)
+        if (cache) {
+          const nextCache: PlazaCache = { ...cache, items: next, page: nextPage, hasMore }
+          plazaMemory.set(targetSource, nextCache)
+          void writePlaza(targetSource, nextCache)
         }
-      })
-      if (!result.length) return [{ key: 'empty', type: 'empty', text: '暂无榜单' }]
-      return result
-    }
+      })()
+    }, [fetchPlazaPage, plazaHasMore, plazaItems, plazaPage, plazaSortId, source, tagId, topTab])
 
-    if (plazaLoading && !plazaItems.length) return [{ key: 'loading', type: 'loading' }]
-    if (plazaFailed && !plazaItems.length) {
-      return [{ key: 'empty', type: 'empty', text: '歌单加载失败' }]
-    }
-    if (!plazaItems.length) return [{ key: 'empty', type: 'empty', text: '暂无歌单' }]
-    const result: Row[] = []
-    for (let i = 0; i < plazaItems.length; i += columns) {
-      result.push({
-        key: `plaza_${i}`,
-        type: 'playlists',
-        cards: plazaItems.slice(i, i + columns),
-      })
-    }
-    if (plazaLoading || plazaHasMore) {
-      result.push({ key: 'more', type: 'more', busy: plazaLoading })
-    }
-    return result
-  }, [
-    boards,
-    boardsFailed,
-    boardsLoading,
-    columns,
-    plazaFailed,
-    plazaHasMore,
-    plazaItems,
-    plazaLoading,
-    source,
-    topTab,
-  ])
+    const refreshStartAt = useRef(0)
+    const handleRefresh = useCallback(() => {
+      refreshStartAt.current = Date.now()
+      setRefreshing(true)
+      coverRefreshAttempted.delete(source)
+      coversMemory.delete(source)
+      plazaMemory.delete(source)
+      forceBoardsReload.current = true
+      forcePlazaReload.current = true
+      setReloadTick((tick) => tick + 1)
+    }, [source])
 
-  const gridCardWidth = useMemo(() => {
-    const gap = getLayoutScale(PAGE.rowGap)
-    const width = (availableWidth - gap * (columns - 1)) / columns
-    return width > 0 ? width : getLayoutScale(CARD.square)
-  }, [availableWidth, columns])
+    useEffect(() => {
+      if (!refreshing) return
+      const timer = setTimeout(() => setRefreshing(false), 8_000)
+      return () => clearTimeout(timer)
+    }, [refreshing])
+    useEffect(() => {
+      if (!refreshing) return
+      if (boardsLoading || plazaLoading) return
+      const wait = Math.max(0, 400 - (Date.now() - refreshStartAt.current))
+      const timer = setTimeout(() => setRefreshing(false), wait)
+      return () => clearTimeout(timer)
+    }, [refreshing, boardsLoading, plazaLoading])
 
-  const handleOpenBoard = useCallback(
-    (board: BoardItem) => {
-      setBoardDetail({ source, id: `${source}__${board.bangid}`, name: board.name })
-    },
-    [source]
-  )
+    const handleFirstSongCover = useCallback(
+      (detailSource: SourceId, bangid: string, pic: string) => {
+        const existing = coversMemory.get(detailSource) ?? {}
+        if (existing[bangid]) return
+        const next = { ...existing, [bangid]: pic }
+        coversMemory.set(detailSource, next)
+        void writeCovers(detailSource, next)
+        if (sourceRef.current === detailSource) setCovers(next)
+      },
+      []
+    )
 
-  const handleOpenPlaylist = useCallback((item: ListInfoItem) => {
-    setPlaylistDetail(item)
-  }, [])
-
-  const renderBoardCard = useCallback(
-    (board: BoardItem) => (
-      <GridCard
-        key={board.bangid}
-        name={board.name}
-        cover={covers[board.bangid] ?? firstSongCoverCache.get(`${source}__${board.bangid}`)}
-        width={gridCardWidth}
-        onPress={() => handleOpenBoard(board)}
-      />
-    ),
-    [covers, gridCardWidth, handleOpenBoard, source]
-  )
-
-  const renderPlaylistCard = useCallback(
-    (item: ListInfoItem) => (
-      <GridCard
-        key={`${item.source}_${item.id}`}
-        name={item.name}
-        cover={item.img}
-        playCount={item.play_count}
-        width={gridCardWidth}
-        onPress={() => handleOpenPlaylist(item)}
-      />
-    ),
-    [gridCardWidth, handleOpenPlaylist]
-  )
-
-  const renderRow: ListRenderItem<Row> = useCallback(
-    ({ item }) => {
-      switch (item.type) {
-        case 'section':
-          return (
-            <SectionHeader title={item.title} trailing={item.trailing} style={styles.section} />
-          )
-        case 'boards':
-          return (
-            <View style={styles.gridRow}>
-              {item.cards.map(renderBoardCard)}
-              {Array.from({ length: columns - item.cards.length }).map((_, index) => (
-                <View key={`gap_${index}`} style={{ width: gridCardWidth }} />
-              ))}
-            </View>
-          )
-        case 'playlists':
-          return (
-            <View style={styles.gridRow}>
-              {item.cards.map(renderPlaylistCard)}
-              {Array.from({ length: columns - item.cards.length }).map((_, index) => (
-                <View key={`gap_${index}`} style={{ width: gridCardWidth }} />
-              ))}
-            </View>
-          )
-        case 'loading':
-          return (
-            <View style={styles.emptyBox}>
-              <Text size={14} color={theme['c-font-label']}>
-                {t('loading')}
-              </Text>
-            </View>
-          )
-        case 'empty':
-          return <EmptyState text={item.text} onRetry={() => setReloadTick((tick) => tick + 1)} />
-        case 'more':
-          return (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              disabled={item.busy}
-              onPress={loadMorePlaza}
-              style={styles.moreRow}
-            >
-              <Text size={13} color={theme['c-primary-font-active']}>
-                加载更多
-              </Text>
-            </TouchableOpacity>
-          )
+    const rows = useMemo<Row[]>(() => {
+      if (topTab === 'boards') {
+        if (boardsLoading && !boards.length) return [{ key: 'loading', type: 'loading' }]
+        if (boardsFailed && !boards.length) {
+          return [{ key: 'empty', type: 'empty', text: '榜单加载失败' }]
+        }
+        const groups = buildBoardGroups(source, boards)
+        const result: Row[] = []
+        groups.forEach((group, groupIndex) => {
+          result.push({
+            key: `section_${groupIndex}_${group.title}`,
+            type: 'section',
+            title: group.title,
+            trailing: `${group.list.length} 个榜单`,
+          })
+          for (let i = 0; i < group.list.length; i += columns) {
+            result.push({
+              key: `boards_${groupIndex}_${i}`,
+              type: 'boards',
+              cards: group.list.slice(i, i + columns),
+            })
+          }
+        })
+        if (!result.length) return [{ key: 'empty', type: 'empty', text: '暂无榜单' }]
+        return result
       }
-    },
-    [columns, gridCardWidth, loadMorePlaza, renderBoardCard, renderPlaylistCard, t, theme]
-  )
 
-  const dialogGroups: Array<{ label: string; tags: DialogTag[] }> = useMemo(() => {
-    if (!tagSet) return []
-    return [
-      { label: '全部', tags: [{ id: '', name: '全部' }] },
-      ...(tagSet.hotTag?.length
-        ? [{ label: '热门标签', tags: tagSet.hotTag as unknown as DialogTag[] }]
-        : []),
-      ...(tagSet.tags ?? []).map((group) => ({
-        label: group.name,
-        tags: group.list as unknown as DialogTag[],
-      })),
-    ]
-  }, [tagSet])
+      if (plazaLoading && !plazaItems.length) return [{ key: 'loading', type: 'loading' }]
+      if (plazaFailed && !plazaItems.length) {
+        return [{ key: 'empty', type: 'empty', text: '歌单加载失败' }]
+      }
+      if (!plazaItems.length) return [{ key: 'empty', type: 'empty', text: '暂无歌单' }]
+      const result: Row[] = []
+      for (let i = 0; i < plazaItems.length; i += columns) {
+        result.push({
+          key: `plaza_${i}`,
+          type: 'playlists',
+          cards: plazaItems.slice(i, i + columns),
+        })
+      }
+      if (plazaLoading || plazaHasMore) {
+        result.push({ key: 'more', type: 'more', busy: plazaLoading })
+      }
+      return result
+    }, [
+      boards,
+      boardsFailed,
+      boardsLoading,
+      columns,
+      plazaFailed,
+      plazaHasMore,
+      plazaItems,
+      plazaLoading,
+      source,
+      topTab,
+    ])
 
-  const handlePickTag = useCallback(
-    (tag: { id: string; name: string } | null) => {
-      setTagDialogVisible(false)
-      if (!tag) reloadPlazaWith(plazaSortId, null, '')
-      else reloadPlazaWith(plazaSortId, tag.id, tag.name)
-    },
-    [plazaSortId, reloadPlazaWith]
-  )
+    const gridCardWidth = useMemo(() => {
+      const gap = getLayoutScale(PAGE.rowGap)
+      const width = (availableWidth - gap * (columns - 1)) / columns
+      return width > 0 ? width : getLayoutScale(CARD.square)
+    }, [availableWidth, columns])
 
-  useEffect(() => {
-    if (topTab !== 'playlists') return
-    if (plazaSources.some((item) => item.id === source)) return
-    const fallback = plazaSources[0]
-    if (fallback) setSource(fallback.id)
-  }, [source, topTab])
+    const handleOpenBoard = useCallback(
+      (board: BoardItem) => {
+        setBoardDetail({ source, id: `${source}__${board.bangid}`, name: board.name })
+      },
+      [source]
+    )
 
-  const platformItems = topTab === 'playlists' ? plazaSources : boardSources
+    const handleOpenPlaylist = useCallback((item: ListInfoItem) => {
+      setPlaylistDetail(item)
+    }, [])
 
-  const listHeader = useMemo(
-    () => (
-      <View style={styles.headerControls}>
-        <View style={[styles.topRow, fixedTab ? styles.topRowCentered : null]}>
-          {fixedTab ? null : (
-            <View
-              style={[
-                styles.pillBar,
-                {
-                  backgroundColor: surface.surface,
-                  borderColor: surface.border,
-                  borderWidth: StyleSheet.hairlineWidth,
-                },
-              ]}
-            >
-              {TABS.map((tab) => {
-                const selected = tab.id === topTab
-                return (
-                  <TouchableOpacity
-                    key={tab.id}
-                    activeOpacity={0.75}
-                    onPress={() => setTopTab(tab.id)}
-                    style={[
-                      styles.tabItem,
-                      { backgroundColor: selected ? surface.elevated : 'transparent' },
-                    ]}
-                  >
-                    <Text size={13} color={selected ? theme['c-font'] : theme['c-font-label']}>
-                      {tab.name}
-                    </Text>
-                  </TouchableOpacity>
-                )
-              })}
-            </View>
-          )}
+    const renderBoardCard = useCallback(
+      (board: BoardItem) => (
+        <GridCard
+          key={board.bangid}
+          name={board.name}
+          cover={covers[board.bangid] ?? firstSongCoverCache.get(`${source}__${board.bangid}`)}
+          width={gridCardWidth}
+          onPress={() => handleOpenBoard(board)}
+        />
+      ),
+      [covers, gridCardWidth, handleOpenBoard, source]
+    )
 
-          <View
-            style={[
-              styles.platformShell,
-              {
-                backgroundColor: surface.surface,
-                borderColor: surface.border,
-                borderWidth: StyleSheet.hairlineWidth,
-              },
-            ]}
-          >
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.pillScroll}
-              contentContainerStyle={styles.pillRow}
-            >
-              {platformItems.map((item) => (
-                <Pill
-                  key={item.id}
-                  name={item.name}
-                  selected={item.id === source}
-                  onPress={() => setSource(item.id as SourceId)}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        </View>
+    const renderPlaylistCard = useCallback(
+      (item: ListInfoItem) => (
+        <GridCard
+          key={`${item.source}_${item.id}`}
+          name={item.name}
+          cover={item.img}
+          playCount={item.play_count}
+          width={gridCardWidth}
+          onPress={() => handleOpenPlaylist(item)}
+        />
+      ),
+      [gridCardWidth, handleOpenPlaylist]
+    )
 
-        {topTab === 'playlists' ? (
-          <View style={styles.sortRow}>
-            <View
-              style={[
-                styles.sortShell,
-                {
-                  backgroundColor: surface.surface,
-                  borderColor: surface.border,
-                  borderWidth: StyleSheet.hairlineWidth,
-                },
-              ]}
-            >
-              {sorts.length ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.pillScroll}
-                  contentContainerStyle={styles.pillRow}
-                >
-                  {sorts.map((item) => (
-                    <Pill
-                      key={item.id}
-                      name={item.name}
-                      selected={item.id === plazaSortId}
-                      onPress={() => reloadPlazaWith(item.id, tagId, tagName)}
-                    />
-                  ))}
-                </ScrollView>
-              ) : null}
-              {sorts.length ? <View style={styles.sortDivider} /> : null}
+    const renderRow: ListRenderItem<Row> = useCallback(
+      ({ item }) => {
+        switch (item.type) {
+          case 'section':
+            return (
+              <SectionHeader title={item.title} trailing={item.trailing} style={styles.section} />
+            )
+          case 'boards':
+            return (
+              <View style={styles.gridRow}>
+                {item.cards.map(renderBoardCard)}
+                {Array.from({ length: columns - item.cards.length }).map((_, index) => (
+                  <View key={`gap_${index}`} style={{ width: gridCardWidth }} />
+                ))}
+              </View>
+            )
+          case 'playlists':
+            return (
+              <View style={styles.gridRow}>
+                {item.cards.map(renderPlaylistCard)}
+                {Array.from({ length: columns - item.cards.length }).map((_, index) => (
+                  <View key={`gap_${index}`} style={{ width: gridCardWidth }} />
+                ))}
+              </View>
+            )
+          case 'loading':
+            return (
+              <View style={styles.emptyBox}>
+                <Text size={14} color={theme['c-font-label']}>
+                  {t('loading')}
+                </Text>
+              </View>
+            )
+          case 'empty':
+            return <EmptyState text={item.text} onRetry={() => setReloadTick((tick) => tick + 1)} />
+          case 'more':
+            return (
               <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => setTagDialogVisible(true)}
-                style={[
-                  styles.tagChip,
-                  { backgroundColor: tagId ? surface.elevated : 'transparent' },
-                ]}
+                activeOpacity={0.7}
+                disabled={item.busy}
+                onPress={loadMorePlaza}
+                style={styles.moreRow}
               >
-                <Text
-                  size={13}
-                  numberOfLines={1}
-                  color={tagId ? theme['c-font'] : theme['c-font-label']}
-                >
-                  {tagName || '分类'}
+                <Text size={13} color={theme['c-primary-font-active']}>
+                  加载更多
                 </Text>
               </TouchableOpacity>
-            </View>
-          </View>
-        ) : null}
-      </View>
-    ),
-    [
-      plazaSortId,
-      platformItems,
-      reloadPlazaWith,
-      sorts,
-      source,
-      tagId,
-      tagName,
-      surface,
-      theme,
-      topTab,
-      fixedTab,
-    ]
-  )
+            )
+        }
+      },
+      [columns, gridCardWidth, loadMorePlaza, renderBoardCard, renderPlaylistCard, t, theme]
+    )
 
-  return (
-    <>
-      <StatusBar />
-      <View
-        style={styles.container}
-        onLayout={(event) => setContainerWidth(event.nativeEvent.layout.width)}
-      >
-        <PageTopBar
-          title={
-            fixedTab === 'playlists'
-              ? t('nav_plaza_songlist')
-              : fixedTab === 'boards'
-                ? t('nav_top')
-                : t('bottom_nav_top')
-          }
-          subtitle={
-            topTab === 'playlists'
-              ? `${platformName} · 歌单`
-              : `${platformName} · ${t('leaderboard_page_board_count', { num: boards.length })}`
-          }
-          right={
-            topTab === 'playlists' ? (
-              <TouchableOpacity
-                activeOpacity={0.6}
-                onPress={() => openListModalRef.current?.show(source)}
-                accessibilityRole="button"
-                accessibilityLabel={t('songlist_open')}
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 999,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginLeft: 8,
+    const dialogGroups: Array<{ label: string; tags: DialogTag[] }> = useMemo(() => {
+      if (!tagSet) return []
+      return [
+        { label: '全部', tags: [{ id: '', name: '全部' }] },
+        ...(tagSet.hotTag?.length
+          ? [{ label: '热门标签', tags: tagSet.hotTag as unknown as DialogTag[] }]
+          : []),
+        ...(tagSet.tags ?? []).map((group) => ({
+          label: group.name,
+          tags: group.list as unknown as DialogTag[],
+        })),
+      ]
+    }, [tagSet])
+
+    const handlePickTag = useCallback(
+      (tag: { id: string; name: string } | null) => {
+        setTagDialogVisible(false)
+        if (!tag) reloadPlazaWith(plazaSortId, null, '')
+        else reloadPlazaWith(plazaSortId, tag.id, tag.name)
+      },
+      [plazaSortId, reloadPlazaWith]
+    )
+
+    useEffect(() => {
+      if (topTab !== 'playlists') return
+      if (plazaSources.some((item) => item.id === source)) return
+      const fallback = plazaSources[0]
+      if (fallback) setSource(fallback.id)
+    }, [source, topTab])
+
+    const platformItems = topTab === 'playlists' ? plazaSources : boardSources
+
+    const listHeader = useMemo(
+      () => (
+        <View style={styles.headerControls}>
+          <View style={[styles.topRow, fixedTab ? styles.topRowCentered : null]}>
+            {fixedTab ? null : (
+              <View
+                style={[
+                  styles.pillBar,
+                  {
+                    backgroundColor: surface.surface,
+                    borderColor: surface.border,
+                    borderWidth: StyleSheet.hairlineWidth,
+                  },
+                ]}
+              >
+                {TABS.map((tab) => {
+                  const selected = tab.id === topTab
+                  return (
+                    <TouchableOpacity
+                      key={tab.id}
+                      activeOpacity={0.75}
+                      onPress={() => setTopTab(tab.id)}
+                      style={[
+                        styles.tabItem,
+                        { backgroundColor: selected ? surface.elevated : 'transparent' },
+                      ]}
+                    >
+                      <Text size={13} color={selected ? theme['c-font'] : theme['c-font-label']}>
+                        {tab.name}
+                      </Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            )}
+
+            <View
+              style={[
+                styles.platformShell,
+                {
                   backgroundColor: surface.surface,
                   borderColor: surface.border,
-                }}
+                  borderWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
+            >
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.pillScroll}
+                contentContainerStyle={styles.pillRow}
               >
-                <Icon name="add_folder" size={17} color={theme['c-font']} />
-              </TouchableOpacity>
-            ) : undefined
-          }
-        />
+                {platformItems.map((item) => (
+                  <Pill
+                    key={item.id}
+                    name={item.name}
+                    selected={item.id === source}
+                    onPress={() => setSource(item.id as SourceId)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          </View>
 
-        <FlatList
-          data={rows}
-          renderItem={renderRow}
-          keyExtractor={(item) => item.key}
-          ListHeaderComponent={listHeader}
-          contentContainerStyle={[styles.listContent, { paddingBottom: dockSafeBottom }]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={[theme['c-primary-font-active']]}
-            />
-          }
-          onEndReached={topTab === 'playlists' ? loadMorePlaza : undefined}
-          onEndReachedThreshold={0.4}
-          scrollEventThrottle={16}
-          initialNumToRender={6}
-          windowSize={5}
-          maxToRenderPerBatch={6}
-        />
-      </View>
+          {topTab === 'playlists' ? (
+            <View style={styles.sortRow}>
+              <View
+                style={[
+                  styles.sortShell,
+                  {
+                    backgroundColor: surface.surface,
+                    borderColor: surface.border,
+                    borderWidth: StyleSheet.hairlineWidth,
+                  },
+                ]}
+              >
+                {sorts.length ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.pillScroll}
+                    contentContainerStyle={styles.pillRow}
+                  >
+                    {sorts.map((item) => (
+                      <Pill
+                        key={item.id}
+                        name={item.name}
+                        selected={item.id === plazaSortId}
+                        onPress={() => reloadPlazaWith(item.id, tagId, tagName)}
+                      />
+                    ))}
+                  </ScrollView>
+                ) : null}
+                {sorts.length ? <View style={styles.sortDivider} /> : null}
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setTagDialogVisible(true)}
+                  style={[
+                    styles.tagChip,
+                    { backgroundColor: tagId ? surface.elevated : 'transparent' },
+                  ]}
+                >
+                  <Text
+                    size={13}
+                    numberOfLines={1}
+                    color={tagId ? theme['c-font'] : theme['c-font-label']}
+                  >
+                    {tagName || '分类'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ),
+      [
+        plazaSortId,
+        platformItems,
+        reloadPlazaWith,
+        sorts,
+        source,
+        tagId,
+        tagName,
+        surface,
+        theme,
+        topTab,
+        fixedTab,
+      ]
+    )
 
-      {tagDialogVisible && dialogGroups.length ? (
-        <TagDialog
-          groups={dialogGroups}
-          tagId={tagId}
-          onDismiss={() => setTagDialogVisible(false)}
-          onPick={handlePickTag}
-        />
-      ) : null}
+    return (
+      <>
+        <StatusBar />
+        <View
+          style={styles.container}
+          onLayout={(event) => setContainerWidth(event.nativeEvent.layout.width)}
+        >
+          <PageTopBar
+            title={
+              fixedTab === 'playlists'
+                ? t('nav_plaza_songlist')
+                : fixedTab === 'boards'
+                  ? t('nav_top')
+                  : t('bottom_nav_top')
+            }
+            subtitle={
+              topTab === 'playlists'
+                ? `${platformName} · 歌单`
+                : `${platformName} · ${t('leaderboard_page_board_count', { num: boards.length })}`
+            }
+            right={
+              topTab === 'playlists' ? (
+                <TouchableOpacity
+                  activeOpacity={0.6}
+                  onPress={() => openListModalRef.current?.show(source)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('songlist_open')}
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 999,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginLeft: 8,
+                    backgroundColor: surface.surface,
+                    borderColor: surface.border,
+                  }}
+                >
+                  <Icon name="add_folder" size={17} color={theme['c-font']} />
+                </TouchableOpacity>
+              ) : undefined
+            }
+          />
 
-      {boardDetail ? (
-        <BoardDetail
-          source={boardDetail.source}
-          id={boardDetail.id}
-          name={boardDetail.name}
-          cover={covers[boardDetail.id.split('__')[1]] ?? firstSongCoverCache.get(boardDetail.id)}
-          onBack={() => setBoardDetail(null)}
-          onFirstSongCover={handleFirstSongCover}
-        />
-      ) : null}
-      {playlistDetail ? (
-        <View style={[StyleSheet.absoluteFill, styles.detailOverlay]}>
-          <SonglistDetail
-            info={playlistDetail}
-            onBack={() => setPlaylistDetail(null)}
-            initialScrollToInfo={null}
+          <FlatList
+            data={rows}
+            renderItem={renderRow}
+            keyExtractor={(item) => item.key}
+            ListHeaderComponent={listHeader}
+            contentContainerStyle={[styles.listContent, { paddingBottom: dockSafeBottom }]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                colors={[theme['c-primary-font-active']]}
+              />
+            }
+            onEndReached={topTab === 'playlists' ? loadMorePlaza : undefined}
+            onEndReachedThreshold={0.4}
+            scrollEventThrottle={16}
+            initialNumToRender={6}
+            windowSize={5}
+            maxToRenderPerBatch={6}
           />
         </View>
-      ) : null}
-      <OpenListModal
-        ref={openListModalRef}
-        onOpenId={(id) => {
-          setPlaylistDetail({
-            id,
-            source,
-            name: '',
-            author: '',
-            play_count: undefined,
-            img: undefined,
-            desc: undefined,
-          })
-        }}
-      />
-    </>
-  )
-})
+
+        {tagDialogVisible && dialogGroups.length ? (
+          <TagDialog
+            groups={dialogGroups}
+            tagId={tagId}
+            onDismiss={() => setTagDialogVisible(false)}
+            onPick={handlePickTag}
+          />
+        ) : null}
+
+        {boardDetail ? (
+          <BoardDetail
+            source={boardDetail.source}
+            id={boardDetail.id}
+            name={boardDetail.name}
+            cover={covers[boardDetail.id.split('__')[1]] ?? firstSongCoverCache.get(boardDetail.id)}
+            onBack={() => setBoardDetail(null)}
+            onFirstSongCover={handleFirstSongCover}
+          />
+        ) : null}
+        {playlistDetail ? (
+          <View style={[StyleSheet.absoluteFill, styles.detailOverlay]}>
+            <SonglistDetail
+              info={playlistDetail}
+              onBack={() => setPlaylistDetail(null)}
+              initialScrollToInfo={null}
+            />
+          </View>
+        ) : null}
+        <OpenListModal
+          ref={openListModalRef}
+          onOpenId={(id) => {
+            setPlaylistDetail({
+              id,
+              source,
+              name: '',
+              author: '',
+              play_count: undefined,
+              img: undefined,
+              desc: undefined,
+            })
+          }}
+        />
+      </>
+    )
+  }
+)
 
 const styles = createStyle({
   container: {
@@ -1188,8 +1161,7 @@ const styles = createStyle({
     paddingHorizontal: PAGE.paddingH,
     paddingBottom: 20,
   },
-  headerControls: {
-  },
+  headerControls: {},
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',

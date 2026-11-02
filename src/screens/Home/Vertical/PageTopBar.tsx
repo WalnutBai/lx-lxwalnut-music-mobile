@@ -8,8 +8,8 @@ import { createStyle } from '@/utils/tools'
 import DrawerMenuButton from './DrawerMenuButton'
 import { pageTopBarHeight } from './topBar'
 
-export const BAR_PADDING_LEFT = 12
-export const TITLE_GAP = 7
+const BAR_PADDING_LEFT = 12
+const TITLE_GAP = 7
 
 interface Props {
   title: string
@@ -35,7 +35,10 @@ export default memo(({ title, subtitle, right, onBack }: Props) => {
     >
       {onBack ? (
         <TouchableOpacity
-          style={[styles.backBtn, { backgroundColor: surface.surface, borderColor: surface.border }]}
+          style={[
+            styles.backBtn,
+            { backgroundColor: surface.surface, borderColor: surface.border },
+          ]}
           activeOpacity={0.6}
           onPress={onBack}
           accessibilityRole="button"
@@ -51,12 +54,7 @@ export default memo(({ title, subtitle, right, onBack }: Props) => {
           {title}
         </Text>
         {subtitle ? (
-          <Text
-            size={13}
-            color={theme['c-font-label']}
-            numberOfLines={1}
-            style={styles.subtitle}
-          >
+          <Text size={13} color={theme['c-font-label']} numberOfLines={1} style={styles.subtitle}>
             {subtitle}
           </Text>
         ) : null}

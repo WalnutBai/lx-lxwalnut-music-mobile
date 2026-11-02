@@ -154,8 +154,6 @@ export default memo(({ host, setHost }: { host: string; setHost: (host: string) 
     confirmAlertRef.current?.setVisible(false)
   }, [])
   const handleSetCode = useCallback(() => {
-    // const code = authCode.trim()
-    // if (code.length != 6) return
     void connectServer(host, authCode)
     setAuthCode('')
     confirmAlertRef.current?.setVisible(false)

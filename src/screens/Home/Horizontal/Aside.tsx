@@ -6,7 +6,6 @@ import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle, exitApp as backHome, toast, confirmDialog } from '@/utils/tools'
 import type { InitState } from '@/store/common/state'
-// import commonState from '@/store/common/state'
 import {
   exitApp,
   getLastDriveNavId,
@@ -163,7 +162,6 @@ const MenuItem = ({
   icon: string
   onPress: (id: IdType) => void
 }) => {
-  // const t = useI18n()
   const activeId = useNavActiveId()
   const theme = useTheme()
   const fontColor = useSidebarFontColor()
@@ -215,130 +213,130 @@ const MenuItem = ({
 
 export default memo(
   ({ onNavigate, onLogoPress }: { onNavigate?: () => void; onLogoPress?: () => void }) => {
-  const theme = useTheme()
-  const lastExitPressed = useRef(0)
-  useEffect(() => {
-    return () => {}
-  }, [])
-  // console.log('render drawer nav')
-  const isCarMode = useSettingValue('common.isCarMode')
-  const showExitBtn = useSettingValue('common.showExitBtn')
+    const theme = useTheme()
+    const lastExitPressed = useRef(0)
+    useEffect(() => {
+      return () => {}
+    }, [])
+    // console.log('render drawer nav')
+    const isCarMode = useSettingValue('common.isCarMode')
+    const showExitBtn = useSettingValue('common.showExitBtn')
 
-  const handlePress = (id: IdType) => {
-    switch (id) {
-      case 'nav_exit': {
-        const now = Date.now()
-        if (lastExitPressed.current && now - lastExitPressed.current < 2000) {
-          exitApp('Exit Btn')
-        } else {
-          lastExitPressed.current = now
-          toast(global.i18n.t('exit_app_tip_double_press'))
+    const handlePress = (id: IdType) => {
+      switch (id) {
+        case 'nav_exit': {
+          const now = Date.now()
+          if (lastExitPressed.current && now - lastExitPressed.current < 2000) {
+            exitApp('Exit Btn')
+          } else {
+            lastExitPressed.current = now
+            toast(global.i18n.t('exit_app_tip_double_press'))
+          }
+          return
         }
-        return
+        case 'back_home':
+          backHome()
+          return
       }
-      case 'back_home':
-        backHome()
-        return
+
+      global.app_event.changeMenuVisible(false)
+      const targetId =
+        id === 'nav_my_playlist'
+          ? getLastOnlinePlaylistNavId()
+          : id === 'nav_onedrive'
+            ? getLastDriveNavId()
+            : id
+      setNavActiveId(targetId as InitState['navActiveId'])
+      onNavigate?.()
     }
 
-    global.app_event.changeMenuVisible(false)
-    const targetId =
-      id === 'nav_my_playlist'
-        ? getLastOnlinePlaylistNavId()
-        : id === 'nav_onedrive'
-          ? getLastDriveNavId()
-          : id
-    setNavActiveId(targetId as InitState['navActiveId'])
-    onNavigate?.()
-  }
+    const handleExitPress = () => {
+      void confirmDialog({
+        message: global.i18n.t('exit_app_tip'),
+        confirmButtonText: global.i18n.t('list_remove_tip_button'),
+      }).then((isExit) => {
+        if (!isExit) return
+        exitApp('Exit Btn')
+      })
+    }
+    const handleWebVisualizerPress = () => {
+      global.app_event.changeMenuVisible(false)
+      navigations.pushVisualizerScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!
+      )
+    }
+    const handleDownloadPress = () => {
+      global.app_event.changeMenuVisible(false)
+      navigations.pushDownloadManagerScreen(
+        commonState.componentIds[commonState.componentIds.length - 1]?.id!
+      )
+    }
+    const { ordered: orderedMenus, menuMap } = useSidebarNav()
 
-  const handleExitPress = () => {
-    void confirmDialog({
-      message: global.i18n.t('exit_app_tip'),
-      confirmButtonText: global.i18n.t('list_remove_tip_button'),
-    }).then((isExit) => {
-      if (!isExit) return
-      exitApp('Exit Btn')
-    })
-  }
-  const handleWebVisualizerPress = () => {
-    global.app_event.changeMenuVisible(false)
-    navigations.pushVisualizerScreen(
-      commonState.componentIds[commonState.componentIds.length - 1]?.id!
-    )
-  }
-  const handleDownloadPress = () => {
-    global.app_event.changeMenuVisible(false)
-    navigations.pushDownloadManagerScreen(
-      commonState.componentIds[commonState.componentIds.length - 1]?.id!
-    )
-  }
-  const { ordered: orderedMenus, menuMap } = useSidebarNav()
+    const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
+    const rawCutoutLeft = useCutoutLeft()
+    const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
+    const { k } = useAsideScale()
 
-  const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
-  const rawCutoutLeft = useCutoutLeft()
-  const cutoutLeft = isLandscapeStretch ? 0 : rawCutoutLeft
-  const { k } = useAsideScale()
-
-  return (
-    <View
-      style={{
-        ...styles.container,
-        ...(k > 1 ? { width: Math.round(NAV_WIDTH * k) } : null),
-        marginLeft: cutoutLeft,
-        borderRightColor: theme['c-border-background'],
-        backgroundColor: 'transparent',
-      }}
-    >
-      <Header onLogoPress={onLogoPress} />
-      <ScrollView style={styles.menus}>
-        <View style={styles.list}>
-          {orderedMenus.map((menu, index) => {
-            const group = NAV_GROUP_OF[menu.id] ?? 'tools'
-            if (group === 'tools') return null
-            const prevGroup =
-              index > 0 ? (NAV_GROUP_OF[orderedMenus[index - 1].id] ?? 'tools') : group
-            return (
-              <Fragment key={menu.id}>
-                {prevGroup !== group ? <View style={styles.divider} /> : null}
-                <MenuItem id={menu.id} icon={menu.icon} onPress={handlePress} />
-              </Fragment>
-            )
-          })}
-          <View style={styles.divider} />
-          {SIDEBAR_TOOL_ROWS.map((row) => {
-            switch (row.id) {
-              case 'visualizer':
-                return (
-                  <ToolBtn key={row.id} icon={row.icon!} onPress={handleWebVisualizerPress} />
-                )
-              case 'download':
-                return <ToolBtn key={row.id} icon={row.icon!} onPress={handleDownloadPress} />
-              default: {
-                const menu = menuMap.get(row.id)
-                return menu ? (
-                  <MenuItem key={row.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
-                ) : null
-              }
-            }
-          })}
-          {!isCarMode ? <View style={styles.divider} /> : null}
-          {!isCarMode
-            ? SIDEBAR_FOOTER_SEQUENCE.map((row) =>
-                row.id === 'nav_exit' ? (
-                  showExitBtn ? (
-                    <ToolBtn key={row.id} icon={row.icon} onPress={handleExitPress} />
-                  ) : null
-                ) : (
-                  <MenuItem key={row.id} id={row.id} icon={row.icon} onPress={handlePress} />
-                )
+    return (
+      <View
+        style={{
+          ...styles.container,
+          ...(k > 1 ? { width: Math.round(NAV_WIDTH * k) } : null),
+          marginLeft: cutoutLeft,
+          borderRightColor: theme['c-border-background'],
+          backgroundColor: 'transparent',
+        }}
+      >
+        <Header onLogoPress={onLogoPress} />
+        <ScrollView style={styles.menus}>
+          <View style={styles.list}>
+            {orderedMenus.map((menu, index) => {
+              const group = NAV_GROUP_OF[menu.id] ?? 'tools'
+              if (group === 'tools') return null
+              const prevGroup =
+                index > 0 ? (NAV_GROUP_OF[orderedMenus[index - 1].id] ?? 'tools') : group
+              return (
+                <Fragment key={menu.id}>
+                  {prevGroup !== group ? <View style={styles.divider} /> : null}
+                  <MenuItem id={menu.id} icon={menu.icon} onPress={handlePress} />
+                </Fragment>
               )
-            : null}
-        </View>
-      </ScrollView>
-      {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
-      {isCarMode ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
-    </View>
-  )
+            })}
+            <View style={styles.divider} />
+            {SIDEBAR_TOOL_ROWS.map((row) => {
+              switch (row.id) {
+                case 'visualizer':
+                  return (
+                    <ToolBtn key={row.id} icon={row.icon!} onPress={handleWebVisualizerPress} />
+                  )
+                case 'download':
+                  return <ToolBtn key={row.id} icon={row.icon!} onPress={handleDownloadPress} />
+                default: {
+                  const menu = menuMap.get(row.id)
+                  return menu ? (
+                    <MenuItem key={row.id} id={menu.id} icon={menu.icon} onPress={handlePress} />
+                  ) : null
+                }
+              }
+            })}
+            {!isCarMode ? <View style={styles.divider} /> : null}
+            {!isCarMode
+              ? SIDEBAR_FOOTER_SEQUENCE.map((row) =>
+                  row.id === 'nav_exit' ? (
+                    showExitBtn ? (
+                      <ToolBtn key={row.id} icon={row.icon} onPress={handleExitPress} />
+                    ) : null
+                  ) : (
+                    <MenuItem key={row.id} id={row.id} icon={row.icon} onPress={handlePress} />
+                  )
+                )
+              : null}
+          </View>
+        </ScrollView>
+        {isCarMode ? <MenuItem id="back_home" icon="home" onPress={handlePress} /> : null}
+        {isCarMode ? <MenuItem id="nav_exit" icon="exit2" onPress={handlePress} /> : null}
+      </View>
+    )
   }
 )

@@ -34,7 +34,15 @@ interface SliderRowProps {
   onSlidingComplete: (value: number) => void
 }
 
-const SliderRow = ({ label, value, minimumValue, maximumValue, step, format, onSlidingComplete }: SliderRowProps) => {
+const SliderRow = ({
+  label,
+  value,
+  minimumValue,
+  maximumValue,
+  step,
+  format,
+  onSlidingComplete,
+}: SliderRowProps) => {
   const theme = useTheme()
   const [sliderValue, setSliderValue] = useState(value)
   const [isSliding, setSliding] = useState(false)
@@ -92,25 +100,37 @@ export default memo(({ bare = false }: Props) => {
     updateSetting({ 'player.liquidGlassEnabled': val })
   }, [])
 
-  const handleOpacityComplete = useCallback((value: number) => {
-    if (opacity === value) return
-    updateSetting({ 'player.liquidGlassOpacity': value })
-  }, [opacity])
+  const handleOpacityComplete = useCallback(
+    (value: number) => {
+      if (opacity === value) return
+      updateSetting({ 'player.liquidGlassOpacity': value })
+    },
+    [opacity]
+  )
 
-  const handleShadowComplete = useCallback((value: number) => {
-    if (shadow === value) return
-    updateSetting({ 'player.liquidGlassShadow': value })
-  }, [shadow])
+  const handleShadowComplete = useCallback(
+    (value: number) => {
+      if (shadow === value) return
+      updateSetting({ 'player.liquidGlassShadow': value })
+    },
+    [shadow]
+  )
 
-  const handleEffectComplete = useCallback((value: number) => {
-    if (effect === value) return
-    updateSetting({ 'player.liquidGlassEffect': value })
-  }, [effect])
+  const handleEffectComplete = useCallback(
+    (value: number) => {
+      if (effect === value) return
+      updateSetting({ 'player.liquidGlassEffect': value })
+    },
+    [effect]
+  )
 
-  const handleTintOpacityComplete = useCallback((value: number) => {
-    if (tintOpacity === value) return
-    updateSetting({ 'player.liquidGlassTintOpacity': value })
-  }, [tintOpacity])
+  const handleTintOpacityComplete = useCallback(
+    (value: number) => {
+      if (tintOpacity === value) return
+      updateSetting({ 'player.liquidGlassTintOpacity': value })
+    },
+    [tintOpacity]
+  )
 
   const setGlassStyle = useCallback((style: GlassStyle) => {
     updateSetting({ 'player.liquidGlassStyle': style })
@@ -137,7 +157,11 @@ export default memo(({ bare = false }: Props) => {
 
   const body = supported ? (
     <>
-      <CheckBoxItem check={enabled} label={t('setting_play_liquid_glass_enable')} onChange={setEnabled} />
+      <CheckBoxItem
+        check={enabled}
+        label={t('setting_play_liquid_glass_enable')}
+        onChange={setEnabled}
+      />
       <SliderRow
         label={t('setting_play_liquid_glass_opacity')}
         value={opacity}

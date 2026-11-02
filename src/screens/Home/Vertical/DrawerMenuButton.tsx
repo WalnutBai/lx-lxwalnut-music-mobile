@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { StyleSheet, TouchableOpacity } from 'react-native'
 import { useSurface, useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
+
 import { useHorizontalMode } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { Icon } from '@/components/common/Icon'

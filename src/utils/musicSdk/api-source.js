@@ -1,5 +1,4 @@
 import apiSourceInfo from './api-source-info'
-// import api_mobi_kw from './kw/api-mobi'
 import settingState from '@/store/setting/state'
 import bilibili from './bilibili'
 import { getConfiguredUserApiId, resolveUserApiAdapter } from '@/core/userApi'

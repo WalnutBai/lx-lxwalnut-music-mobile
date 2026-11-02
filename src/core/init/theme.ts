@@ -4,7 +4,6 @@ import { getTheme } from '@/theme/themes/index'
 import settingState from '@/store/setting/state'
 import StatusBar from '@/components/common/StatusBar'
 import { bootLog } from '@/utils/bootLog'
-// import { Dimensions, PixelRatio } from 'react-native'
 
 export default async (setting: LX.AppSetting) => {
   if (getIsSupportedAutoTheme()) {
@@ -26,10 +25,6 @@ export default async (setting: LX.AppSetting) => {
     StatusBar.setBarStyle(theme.isDark ? 'light-content' : 'dark-content')
   })
   // onDimensionChange(({ window }) => {
-  //   let screenW = window.width
-  //   let screenH = window.height
-  //   if (screenW > screenH) {
-  //     const temp = screenW
   //     screenW = screenH
   //     screenH = temp
   //   }

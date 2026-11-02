@@ -5,7 +5,12 @@ import playerActions from '@/store/player/action'
 import settingState from '@/store/setting/state'
 import { setMusicUrl, stop } from '@/core/player/player'
 
-import { addListMusics, removeListMusics, updateListMusicPosition, updateListMusics } from '@/core/list'
+import {
+  addListMusics,
+  removeListMusics,
+  updateListMusicPosition,
+  updateListMusics,
+} from '@/core/list'
 import { playList, playListById, playNext } from '@/core/player/player'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 
@@ -24,10 +29,10 @@ import { requestStoragePermission } from '@/utils/tools'
 import { getMusicUrl, getLyricInfo, getPicUrl } from '@/core/music/online'
 import { writeMetadata, writePic, writeLyric } from '@/utils/localMediaMetadata'
 import { downloadFile, writeFile } from '@/utils/fs'
-import { clearMusicUrl } from '@/utils/data'
+
 import { getAllKeys, removeDataMultiple } from '@/plugins/storage'
 import { storageDataPrefix } from '@/config/constant'
-import {MusicMetadata} from "react-native-local-media-metadata";
+import { MusicMetadata } from 'react-native-local-media-metadata'
 export const handlePlay = (listId: SelectInfo['listId'], index: SelectInfo['index']) => {
   void playList(listId, index)
 }
@@ -139,7 +144,12 @@ export const searchListMusic = (list: LX.Music.MusicInfo[], text: string) => {
     'i'
   )
   for (const mInfo of list) {
-    if (fullMathNameResults.has(mInfo) || fullMathSingerResults.has(mInfo) || fullMathAlbumResults.has(mInfo)) continue
+    if (
+      fullMathNameResults.has(mInfo) ||
+      fullMathSingerResults.has(mInfo) ||
+      fullMathAlbumResults.has(mInfo)
+    )
+      continue
 
     const str = `${mInfo.name}${mInfo.singer}${mInfo.meta.albumName ? mInfo.meta.albumName : ''}`
     if (rxp.test(str)) result.push(mInfo)
@@ -192,30 +202,40 @@ export const handleDislikeMusic = async (musicInfo: SelectInfo['musicInfo']) => 
   }
 }
 
-export const handleToggleSource = async(listId: string, musicInfo: LX.Music.MusicInfo, toggleMusicInfo: LX.Music.MusicInfoOnline) => {
+export const handleToggleSource = async (
+  listId: string,
+  musicInfo: LX.Music.MusicInfo,
+  toggleMusicInfo: LX.Music.MusicInfoOnline
+) => {
   const list = getListMusicSync(listId)
   const oldId = musicInfo.id
-  let oldIdx = list.findIndex(m => m.id == oldId)
+  let oldIdx = list.findIndex((m) => m.id == oldId)
   if (oldIdx < 0) {
     void addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
     return true
   }
   const id = toggleMusicInfo.id
-  const index = list.findIndex(m => m.id == id)
+  const index = list.findIndex((m) => m.id == id)
   const removeIds = [oldId]
   if (index > -1) {
-    if (!await confirmDialog({
-      message: global.i18n.t('music_toggle__duplicate_tip'),
-      cancelButtonText: global.i18n.t('dialog_cancel'),
-      confirmButtonText: global.i18n.t('dialog_confirm'),
-    })) return false
+    if (
+      !(await confirmDialog({
+        message: global.i18n.t('music_toggle__duplicate_tip'),
+        cancelButtonText: global.i18n.t('dialog_cancel'),
+        confirmButtonText: global.i18n.t('dialog_confirm'),
+      }))
+    )
+      return false
     removeIds.push(id)
   }
-  void removeListMusics(listId, removeIds).then(async() => {
+  void removeListMusics(listId, removeIds).then(async () => {
     await addListMusics(listId, [toggleMusicInfo], 'bottom')
     if (index != -1 && index < oldIdx) oldIdx--
     await updateListMusicPosition(listId, oldIdx, [id])
-    if (playerState.playMusicInfo.listId == listId && playerState.playMusicInfo.musicInfo?.id == oldId) {
+    if (
+      playerState.playMusicInfo.listId == listId &&
+      playerState.playMusicInfo.musicInfo?.id == oldId
+    ) {
       void playListById(listId, toggleMusicInfo.id)
     }
   })
@@ -239,7 +259,8 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
 
       fileName = filterFileName(fileName)
 
-      const downloadDir = settingState.setting['download.path'] || (RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music')
+      const downloadDir =
+        settingState.setting['download.path'] || RNFetchBlob.fs.dirs.MusicDir + '/LX-X Music'
       const path = `${downloadDir}/${fileName}.${extension}`
 
       const downloader = RNFetchBlob.config({
@@ -252,11 +273,13 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
         //   title: `${musicInfo.name} - ${musicInfo.singer}`,
         // },
       })
-      const headers = musicInfo.source === 'wy'
-        ? { 'User-Agent': '' }
-        : {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-          }
+      const headers =
+        musicInfo.source === 'wy'
+          ? { 'User-Agent': '' }
+          : {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
+            }
       const data = await downloader.fetch('GET', url, headers)
       const filePath = data.path()
 
@@ -291,7 +314,10 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
             await RNFetchBlob.fs.scanFile([{ path: filePath }])
             console.log('Media store updated successfully.')
           } catch (err) {
-            console.error('Failed to force update media store:', err instanceof Error ? err.message : err)
+            console.error(
+              'Failed to force update media store:',
+              err instanceof Error ? err.message : err
+            )
             await RNFetchBlob.fs.scanFile([{ path: filePath }])
           }
           toast(global.i18n.t('write_tag_success'), 'short')
@@ -301,7 +327,11 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
         }
       }
 
-      if (settingState.setting['download.writeLyric'] || settingState.setting['download.writeRomaLyric'] || settingState.setting['download.writeEmbedLyric']) {
+      if (
+        settingState.setting['download.writeLyric'] ||
+        settingState.setting['download.writeRomaLyric'] ||
+        settingState.setting['download.writeEmbedLyric']
+      ) {
         try {
           const lyrics = await getLyricInfo({
             musicInfo: musicInfo as LX.Music.MusicInfoOnline,
@@ -314,7 +344,10 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
             if (embedLyricContent) {
               tasks.push(writeLyric(filePath, embedLyricContent))
             }
-          } else if (settingState.setting['download.writeLyric'] || settingState.setting['download.writeRomaLyric']) {
+          } else if (
+            settingState.setting['download.writeLyric'] ||
+            settingState.setting['download.writeRomaLyric']
+          ) {
             const romaLyric = settingState.setting['download.writeRomaLyric'] ? lyrics.rlyric : null
             const finalLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
 
@@ -322,7 +355,6 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
               tasks.push(writeFile(`${baseFilePath}.lrc`, finalLyricContent))
             }
           }
-
 
           if (tasks.length) {
             await Promise.all(tasks)
@@ -364,13 +396,12 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
 }
 
 export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
-  const musicName = musicInfo.name
   const musicId = musicInfo.id
 
   try {
     const prefix = storageDataPrefix.musicUrl
     const allKeys = await getAllKeys()
-    const cacheKeys = allKeys.filter(key => key.startsWith(`${prefix}${musicId}_`))
+    const cacheKeys = allKeys.filter((key) => key.startsWith(`${prefix}${musicId}_`))
 
     if (cacheKeys.length > 0) {
       await removeDataMultiple(cacheKeys)
@@ -382,7 +413,7 @@ export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
       toast(global.i18n.t('cache_cleared_reloading'))
 
       const lyricPrefix = storageDataPrefix.lyric
-      const lyricKeys = allKeys.filter(key => key.startsWith(`${lyricPrefix}${musicId}`))
+      const lyricKeys = allKeys.filter((key) => key.startsWith(`${lyricPrefix}${musicId}`))
       if (lyricKeys.length > 0) {
         await removeDataMultiple(lyricKeys)
       }
@@ -393,28 +424,29 @@ export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
 
         try {
           await stop()
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
 
-        void getLyricInfo({ musicInfo: musicInfo as any, isRefresh: true }).then((lyricInfo) => {
-          if (playerState.playMusicInfo.musicInfo?.id !== musicId) return
-          playerActions.setMusicInfo({
-            lrc: lyricInfo.lyric,
-            tlrc: lyricInfo.tlyric,
-            lxlrc: lyricInfo.lxlyric,
-            rlrc: lyricInfo.rlyric,
-            rawlrc: lyricInfo.rawlrcInfo.lyric,
+        void getLyricInfo({ musicInfo: musicInfo as any, isRefresh: true })
+          .then((lyricInfo) => {
+            if (playerState.playMusicInfo.musicInfo?.id !== musicId) return
+            playerActions.setMusicInfo({
+              lrc: lyricInfo.lyric,
+              tlrc: lyricInfo.tlyric,
+              lxlrc: lyricInfo.lxlyric,
+              rlrc: lyricInfo.rlyric,
+              rawlrc: lyricInfo.rawlrcInfo.lyric,
+            })
+            global.app_event.lyricUpdated()
           })
-          global.app_event.lyricUpdated()
-        }).catch(() => {})
-
+          .catch(() => {})
       } catch {
         toast(global.i18n.t('cache_cleared_reload_failed'))
       }
-
     } else {
       toast(global.i18n.t('setting_other_cache_clear_success_tip'))
     }
-
   } catch {
     toast(global.i18n.t('cache_clear_failed'))
   }

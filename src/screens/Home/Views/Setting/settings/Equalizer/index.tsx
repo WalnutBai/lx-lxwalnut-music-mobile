@@ -234,7 +234,9 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         for (let i = 0; i < n; i++) setBandLevel(i, saved.levels[i])
       }
     } catch (e: any) {
-      logError(`eq_init_failed stage=config_load code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`)
+      logError(
+        `eq_init_failed stage=config_load code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`
+      )
       setStatus('error')
     }
   }, [])
@@ -293,10 +295,14 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         if (res.applied && res.levels.length === bands) {
           for (let i = 0; i < bands; i++) next[i] = res.levels[i]
         } else {
-          logError(`eq_apply_skipped stage=use_preset preset=${index} reason=unsupported action=use_builtin_curve`)
+          logError(
+            `eq_apply_skipped stage=use_preset preset=${index} reason=unsupported action=use_builtin_curve`
+          )
         }
       } catch (e: any) {
-        logError(`eq_preset_levels_failed stage=get_preset_levels code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`)
+        logError(
+          `eq_preset_levels_failed stage=get_preset_levels code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`
+        )
       }
       try {
         for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)

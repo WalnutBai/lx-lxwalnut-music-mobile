@@ -9,7 +9,7 @@ import { apis } from '../api-source'
 import songList from './songList'
 import hotSearch from './hotSearch'
 import comment from './comment'
-import {resolveQualityAlias} from "@/utils/musicSdk/utils";
+import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 
 const kw = {
   _musicInfoRequestObj: null,
@@ -37,8 +37,8 @@ const kw = {
   },
 
   getMusicUrl(songInfo, type) {
-    const qualityToRequest = resolveQualityAlias('kw', type);
-    return apis('kw').getMusicUrl(songInfo, qualityToRequest);
+    const qualityToRequest = resolveQualityAlias('kw', type)
+    return apis('kw').getMusicUrl(songInfo, qualityToRequest)
   },
 
   getMusicInfo(songInfo) {

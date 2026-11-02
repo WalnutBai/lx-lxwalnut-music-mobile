@@ -29,7 +29,10 @@ export const clearCookiesByDomain = async (url: string): Promise<number> => {
           )
           cleared += 1
         } catch (error) {
-          log.warn(`ACCOUNT cookie_clear_item_failed url=${url} name=${cookie.name} reason=unknown action=continue`, error)
+          log.warn(
+            `ACCOUNT cookie_clear_item_failed url=${url} name=${cookie.name} reason=unknown action=continue`,
+            error
+          )
         }
       })
     )

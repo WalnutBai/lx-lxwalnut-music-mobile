@@ -1,5 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { View, Animated, type LayoutChangeEvent, type NativeSyntheticEvent, type TextLayoutEventData, type TextStyle } from 'react-native'
+import {
+  View,
+  Animated,
+  type LayoutChangeEvent,
+  type NativeSyntheticEvent,
+  type TextLayoutEventData,
+  type TextStyle,
+} from 'react-native'
 import Text from '@/components/common/Text'
 import { lyricAnimDriver } from './LyricAnimDriver'
 import SkiaWordLine from './SkiaWordLine'
@@ -30,86 +37,113 @@ interface LineWordProps extends LyricWordProps {
   total: number
   clipMode?: boolean
 }
-const LineWord = memo(({
-  text,
-  lineTime,
-  total,
-  unplayedColor,
-  playedColor,
-  size,
-  textAlign,
-  fontWeight = '400',
-  lineHeight,
-  isActive = false,
-  clipMode = false,
-  rowLabel = '',
-}: LineWordProps) => {
-  const topRef = useRef<View>(null)
-  const entryIdRef = useRef(`${lineTime}-${Math.random().toString(36).slice(2, 8)}`)
-  const [textWidth, setTextWidth] = useState(0)
-  const debugOverlay = !!useSettingValue('player.debugLyricOverlay')
+const LineWord = memo(
+  ({
+    text,
+    lineTime,
+    total,
+    unplayedColor,
+    playedColor,
+    size,
+    textAlign,
+    fontWeight = '400',
+    lineHeight,
+    isActive = false,
+    clipMode = false,
+    rowLabel = '',
+  }: LineWordProps) => {
+    const topRef = useRef<View>(null)
+    const entryIdRef = useRef(`${lineTime}-${Math.random().toString(36).slice(2, 8)}`)
+    const [textWidth, setTextWidth] = useState(0)
+    const debugOverlay = !!useSettingValue('player.debugLyricOverlay')
 
-  const containerAlign = textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
+    const containerAlign =
+      textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start'
 
-  const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width
-    if (w <= 0) return
-    lyricAnimDriver.updateLayout(entryIdRef.current, w, 0)
-    setTextWidth((prev) => (Math.abs(prev - w) > 0.5 ? w : prev))
-  }, [])
+    const handleTextLayout = useCallback((e: LayoutChangeEvent) => {
+      const w = e.nativeEvent.layout.width
+      if (w <= 0) return
+      lyricAnimDriver.updateLayout(entryIdRef.current, w, 0)
+      setTextWidth((prev) => (Math.abs(prev - w) > 0.5 ? w : prev))
+    }, [])
 
-  useEffect(() => {
-    setTextWidth(0)
-  }, [text, fontWeight])
+    useEffect(() => {
+      setTextWidth(0)
+    }, [text, fontWeight])
 
-  useEffect(() => {
-    if (!isActive) {
-      topRef.current?.setNativeProps({ style: { width: 0, left: 0 } })
-      return
+    useEffect(() => {
+      if (!isActive) {
+        topRef.current?.setNativeProps({ style: { width: 0, left: 0 } })
+        return
+      }
+      lyricAnimDriver.register(entryIdRef.current, topRef, lineTime, total)
+      if (textWidth > 0) {
+        lyricAnimDriver.updateLayout(entryIdRef.current, textWidth, 0)
+      }
+      return () => {
+        lyricAnimDriver.unregister(entryIdRef.current)
+      }
+    }, [isActive, lineTime, total])
+
+    useEffect(() => {
+      lyricAnimDriver.updateParams(entryIdRef.current, lineTime, total)
+    }, [lineTime, total])
+
+    const sharedStyle: TextStyle = {
+      textAlign,
+      fontWeight: fontWeight as TextStyle['fontWeight'],
+      lineHeight,
     }
-    lyricAnimDriver.register(entryIdRef.current, topRef, lineTime, total)
-    if (textWidth > 0) {
-      lyricAnimDriver.updateLayout(entryIdRef.current, textWidth, 0)
-    }
-    return () => { lyricAnimDriver.unregister(entryIdRef.current) }
-  }, [isActive, lineTime, total])
 
-  useEffect(() => {
-    lyricAnimDriver.updateParams(entryIdRef.current, lineTime, total)
-  }, [lineTime, total])
-
-  const sharedStyle: TextStyle = { textAlign, fontWeight: fontWeight as TextStyle['fontWeight'], lineHeight }
-
-  return (
-    <View style={{ position: 'relative', alignSelf: containerAlign }}>
-      {debugOverlay && textWidth > 0 && (
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: textWidth, backgroundColor: 'rgba(255,0,0,0.30)' }}
-        />
-      )}
-      <Text
-        size={size}
-        color={unplayedColor}
-        style={sharedStyle}
-        textBreakStrategy="simple"
-        onLayout={handleTextLayout}
-      >{text}</Text>
-      <View
-        ref={topRef}
-        pointerEvents="none"
-        style={{ position: 'absolute', left: 0, top: 0, width: 0, overflow: 'hidden', backgroundColor: debugOverlay ? 'rgba(0,255,0,0.30)' : undefined }}
-      >
+    return (
+      <View style={{ position: 'relative', alignSelf: containerAlign }}>
+        {debugOverlay && textWidth > 0 && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: textWidth,
+              backgroundColor: 'rgba(255,0,0,0.30)',
+            }}
+          />
+        )}
         <Text
           size={size}
-          color={playedColor}
-          style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
+          color={unplayedColor}
+          style={sharedStyle}
           textBreakStrategy="simple"
-        >{text}</Text>
+          onLayout={handleTextLayout}
+        >
+          {text}
+        </Text>
+        <View
+          ref={topRef}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: 0,
+            overflow: 'hidden',
+            backgroundColor: debugOverlay ? 'rgba(0,255,0,0.30)' : undefined,
+          }}
+        >
+          <Text
+            size={size}
+            color={playedColor}
+            style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
+            textBreakStrategy="simple"
+          >
+            {text}
+          </Text>
+        </View>
       </View>
-    </View>
-  )
-})
+    )
+  }
+)
 
 interface TextLine {
   text: string
@@ -152,7 +186,22 @@ const StaticLyricWord = memo(function StaticLyricWord({
   )
 })
 
-const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, size, textAlign, fontWeight = '400', lineHeight, numberOfLines, isActive = false, total, scrollWhenOverflow = false, rowLabel = '' }: LyricWordProps) => {
+const MeasuredLyricWord = ({
+  text,
+  words,
+  lineTime,
+  unplayedColor,
+  playedColor,
+  size,
+  textAlign,
+  fontWeight = '400',
+  lineHeight,
+  numberOfLines,
+  isActive = false,
+  total,
+  scrollWhenOverflow = false,
+  rowLabel = '',
+}: LyricWordProps) => {
   const [boxWidth, setBoxWidth] = useState(0)
   const [textLines, setTextLines] = useState<TextLine[]>([])
   const [measured, setMeasured] = useState(false)
@@ -179,10 +228,15 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
     if (boxWidth > 0) {
       const cached = measurementCache.get(`${text}:${size}:${fontWeight}:${boxWidth}`)
       if (cached) {
-        setTextLines(cached); setMeasured(true); measureTextRef.current = text; return
+        setTextLines(cached)
+        setMeasured(true)
+        measureTextRef.current = text
+        return
       }
     }
-    setTextLines([]); setMeasured(false); measureTextRef.current = ''
+    setTextLines([])
+    setMeasured(false)
+    measureTextRef.current = ''
   }, [text, size, fontWeight, boxWidth, numberOfLines])
 
   const handleTextLayout = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
@@ -256,7 +310,10 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
       scrollX.setValue(0)
       return
     }
-    const clock = () => (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now()
+    const clock = () =>
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now()
     const distance = textWidth - boxWidth
     const fitFrac = Math.min(0.98, boxWidth / textWidth)
     const lineTotal = total ?? wholeTotal ?? 4000
@@ -267,20 +324,29 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
       const storeMs = playerState.progress.nowPlayTime * 1000
       const playing = playerState.isPlay
       const rate = settingState.setting['player.playbackRate'] || 1
-      if (syncStoreMs !== storeMs || !playing) { syncStoreMs = storeMs; syncClockAt = clock() }
+      if (syncStoreMs !== storeMs || !playing) {
+        syncStoreMs = storeMs
+        syncClockAt = clock()
+      }
       const currentMs = playing ? storeMs + (clock() - syncClockAt) * rate : storeMs
       const relMs = currentMs - lineTime
       const SCROLL_AHEAD_MS = 200
       const scrollStartMs = fitFrac * lineTotal
       const scrollEndMs = lineTotal - SCROLL_AHEAD_MS
-      const sp = fitFrac >= 1
-        ? 0
-        : Math.max(0, Math.min(1, (relMs - scrollStartMs) / Math.max(1, scrollEndMs - scrollStartMs)))
+      const sp =
+        fitFrac >= 1
+          ? 0
+          : Math.max(
+              0,
+              Math.min(1, (relMs - scrollStartMs) / Math.max(1, scrollEndMs - scrollStartMs))
+            )
       scrollX.setValue(-distance * sp)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(raf) }
+    return () => {
+      cancelAnimationFrame(raf)
+    }
   }, [scrollWhenOverflow, isActive, textWidth, boxWidth, lineTime, total, isPlay])
 
   const lineRanges = useMemo<LineRange[]>(() => {
@@ -292,7 +358,9 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
           .map((r) => r.word)
         const startTime = lineWords[0]?.startTime ?? 0
         const total = lineWords.length
-          ? lineWords[lineWords.length - 1].startTime + lineWords[lineWords.length - 1].time - startTime
+          ? lineWords[lineWords.length - 1].startTime +
+            lineWords[lineWords.length - 1].time -
+            startTime
           : 0
         return { lineStartTime: startTime, total: total > 0 ? total : 4000 }
       })
@@ -317,11 +385,19 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
     }))
   }, [textLines, wordRanges, isWordsForThisText, total, wholeTotal, words])
 
-  const sharedStyle: TextStyle = { textAlign, fontWeight: fontWeight as TextStyle['fontWeight'], lineHeight }
+  const sharedStyle: TextStyle = {
+    textAlign,
+    fontWeight: fontWeight as TextStyle['fontWeight'],
+    lineHeight,
+  }
 
   const scrollJustify: 'flex-start' | 'center' | 'flex-end' =
     textWidth > 0 && !(boxWidth > 0 && textWidth > boxWidth)
-      ? (textAlign === 'center' ? 'center' : textAlign === 'right' ? 'flex-end' : 'flex-start')
+      ? textAlign === 'center'
+        ? 'center'
+        : textAlign === 'right'
+          ? 'flex-end'
+          : 'flex-start'
       : 'flex-start'
 
   if (numberOfLines === 1) {
@@ -393,7 +469,9 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
         color={usedPlayedColor}
         style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
         textBreakStrategy="simple"
-      >{text}</Text>
+      >
+        {text}
+      </Text>
     )
   }
 
@@ -441,17 +519,35 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
     <View onLayout={handleWrapLayout} style={scrollWhenOverflow ? { width: '100%' } : undefined}>
       {scrollWhenOverflow ? (
         <>
-          <View style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: 9999, alignItems: 'flex-start' }} pointerEvents="none">
+          <View
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              opacity: 0,
+              width: 9999,
+              alignItems: 'flex-start',
+            }}
+            pointerEvents="none"
+          >
             <Text
               key={text}
               size={size}
               style={sharedStyle}
               textBreakStrategy="simple"
               onLayout={handleScrollWidthLayout}
-            >{text}</Text>
+            >
+              {text}
+            </Text>
           </View>
           <View style={{ overflow: 'hidden', width: boxWidth > 0 ? boxWidth : '100%' }}>
-            <Animated.View style={{ flexDirection: 'row', justifyContent: scrollJustify, transform: [{ translateX: scrollX }] }}>
+            <Animated.View
+              style={{
+                flexDirection: 'row',
+                justifyContent: scrollJustify,
+                transform: [{ translateX: scrollX }],
+              }}
+            >
               {textLines.length > 0 ? (
                 <View style={{ width: textWidth > 0 ? textWidth : 99999 }}>
                   {renderScrollLine()}
@@ -462,51 +558,54 @@ const MeasuredLyricWord = ({ text, words, lineTime, unplayedColor, playedColor, 
                   color={usedPlayedColor}
                   style={[sharedStyle, { width: textWidth > 0 ? textWidth : 99999 }]}
                   textBreakStrategy="simple"
-                >{text}</Text>
+                >
+                  {text}
+                </Text>
               )}
             </Animated.View>
           </View>
         </>
-      ) : (
-        !measured || isStale ? (
-          <>
+      ) : !measured || isStale ? (
+        <>
+          <Text size={size} color={unplayedColor} style={sharedStyle} textBreakStrategy="simple">
+            {text}
+          </Text>
+          <View
+            key={`m-${boxWidth}`}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
+            pointerEvents="none"
+          >
             <Text
               size={size}
-              color={unplayedColor}
               style={sharedStyle}
               textBreakStrategy="simple"
-            >{text}</Text>
-            <View key={`m-${boxWidth}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }} pointerEvents="none">
-              <Text
-                size={size}
-                style={sharedStyle}
-                textBreakStrategy="simple"
-                onTextLayout={handleTextLayout}
-              >{text}</Text>
-            </View>
-          </>
-        ) : (
-          <View style={boxWidth > 0 ? { width: boxWidth } : undefined}>
-            {textLines.length > 0
-              ? textLines.map((line, i) => renderLine(line, i))
-              : (
-                <LineWord
-                  text={text}
-                  words={null}
-                  lineTime={lineTime}
-                  total={total ?? wholeTotal}
-                  unplayedColor={unplayedColor}
-                  playedColor={usedPlayedColor}
-                  size={size}
-                  textAlign={textAlign}
-                  fontWeight={fontWeight}
-                  lineHeight={lineHeight}
-                  isActive={isActive}
-                  rowLabel={rowLabel}
-                />
-              )}
+              onTextLayout={handleTextLayout}
+            >
+              {text}
+            </Text>
           </View>
-        )
+        </>
+      ) : (
+        <View style={boxWidth > 0 ? { width: boxWidth } : undefined}>
+          {textLines.length > 0 ? (
+            textLines.map((line, i) => renderLine(line, i))
+          ) : (
+            <LineWord
+              text={text}
+              words={null}
+              lineTime={lineTime}
+              total={total ?? wholeTotal}
+              unplayedColor={unplayedColor}
+              playedColor={usedPlayedColor}
+              size={size}
+              textAlign={textAlign}
+              fontWeight={fontWeight}
+              lineHeight={lineHeight}
+              isActive={isActive}
+              rowLabel={rowLabel}
+            />
+          )}
+        </View>
       )}
     </View>
   )

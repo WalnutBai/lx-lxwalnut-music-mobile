@@ -94,7 +94,9 @@ export const cancelScan = () => {
   if (!state.isScanning) return
   scanCanceled = true
   state.isScanning = false
-  localMusicEvent.emit('scanUpdated', { ...(state.scanProgress ?? { phase: 'done', count: 0, currentPath: '' }) })
+  localMusicEvent.emit('scanUpdated', {
+    ...(state.scanProgress ?? { phase: 'done', count: 0, currentPath: '' }),
+  })
 }
 
 export const clearLibraryData = async () => {
@@ -122,8 +124,7 @@ export const fillMissingCtimes = async (): Promise<void> => {
           const target = byId.get(s.id)
           if (target) target.ctime = st.lastModified
         }
-      } catch {
-      }
+      } catch {}
     }
     const songs = [...byId.values()]
     const grouped = groupSongs(songs)
@@ -136,7 +137,12 @@ export const fillMissingCtimes = async (): Promise<void> => {
       updatedAt: Date.now(),
     }
     state.library = library
-    await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+    await saveLibrary({
+      songs,
+      folders: grouped.folders,
+      albums: grouped.albums,
+      artists: grouped.artists,
+    })
     localMusicEvent.emit('libraryUpdated', library)
   } finally {
     ctimeFillStarted = false
@@ -175,10 +181,14 @@ export const fillMissingQualities = async (): Promise<void> => {
   if (qualityFillStarted || !state.library) return
   const missing = state.library.songs.filter((s) => !s.quality && s.path)
   if (!missing.length) {
-    console.log(`LOCAL_QUALITY event=backfill_skipped reason=all_tagged total=${state.library.songs.length}`)
+    console.log(
+      `LOCAL_QUALITY event=backfill_skipped reason=all_tagged total=${state.library.songs.length}`
+    )
     return
   }
-  console.log(`LOCAL_QUALITY event=backfill_started missing=${missing.length} total=${state.library.songs.length}`)
+  console.log(
+    `LOCAL_QUALITY event=backfill_started missing=${missing.length} total=${state.library.songs.length}`
+  )
   qualityFillStarted = true
   try {
     const byId = new Map(state.library.songs.map((s) => [s.id, s]))
@@ -208,7 +218,12 @@ export const fillMissingQualities = async (): Promise<void> => {
       updatedAt: Date.now(),
     }
     state.library = library
-    await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+    await saveLibrary({
+      songs,
+      folders: grouped.folders,
+      albums: grouped.albums,
+      artists: grouped.artists,
+    })
     localMusicEvent.emit('libraryUpdated', library)
     console.log(`LOCAL_QUALITY event=backfill_finished changed=${touched.size}`)
   } finally {
@@ -230,7 +245,9 @@ export const recheckAllQualities = async (): Promise<number> => {
         const changed = await readQualityWithLog(target, '手动重检')
         if (changed) touched.add(s.id)
       } catch {
-        console.log(`LOCAL_QUALITY event=manual_rescan_error song=${target.name} path=${target.path}`)
+        console.log(
+          `LOCAL_QUALITY event=manual_rescan_error song=${target.name} path=${target.path}`
+        )
       }
     }
     if (!touched.size) {
@@ -248,7 +265,12 @@ export const recheckAllQualities = async (): Promise<number> => {
       updatedAt: Date.now(),
     }
     state.library = library
-    await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+    await saveLibrary({
+      songs,
+      folders: grouped.folders,
+      albums: grouped.albums,
+      artists: grouped.artists,
+    })
     localMusicEvent.emit('libraryUpdated', library)
     console.log(`LOCAL_QUALITY event=manual_rescan_finished changed=${touched.size}`)
     return touched.size
@@ -272,7 +294,14 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     const setting = settingState.setting
     const enableDurationFilter = setting[LM_SETTING_KEYS.enableDurationFilter] ?? true
     const minDuration = setting[LM_SETTING_KEYS.minDuration] || LOCAL_MUSIC_DEFAULT_MIN_DURATION
-    console.log('LOCAL_SCAN event=scan_started path=', folderPath, 'enable_duration_filter=', enableDurationFilter, 'min_duration=', minDuration)
+    console.log(
+      'LOCAL_SCAN event=scan_started path=',
+      folderPath,
+      'enable_duration_filter=',
+      enableDurationFilter,
+      'min_duration=',
+      minDuration
+    )
     const newSongs = await scanFolderTree(folderPath, { enableDurationFilter, minDuration })
     console.log('LOCAL_SCAN event=scan_finished found=', newSongs.length)
     if (!state.library) {
@@ -289,10 +318,20 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       state.library = library
       console.log('LOCAL_SCAN event=library_updated reason=built songs=', newSongs.length)
       localMusicEvent.emit('libraryUpdated', library)
-      await saveLibrary({ songs: newSongs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists }).catch(() => {})
+      await saveLibrary({
+        songs: newSongs,
+        folders: grouped.folders,
+        albums: grouped.albums,
+        artists: grouped.artists,
+      }).catch(() => {})
       return newSongs.length
     }
-    console.log('LOCAL_SCAN event=merge_started current=', state.library.songs.length, '| incoming=', newSongs.length)
+    console.log(
+      'LOCAL_SCAN event=merge_started current=',
+      state.library.songs.length,
+      '| incoming=',
+      newSongs.length
+    )
     const byPath = new Map(state.library.songs.map((s) => [s.path, s]))
     let added = 0
     for (const s of newSongs) {
@@ -328,7 +367,12 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     state.library = library
     console.log('LOCAL_SCAN event=merge_finished added=', added, '| total=', songs.length)
     localMusicEvent.emit('libraryUpdated', library)
-    await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists }).catch(() => {})
+    await saveLibrary({
+      songs,
+      folders: grouped.folders,
+      albums: grouped.albums,
+      artists: grouped.artists,
+    }).catch(() => {})
     return added
   } finally {
     folderScanning = false
@@ -355,7 +399,12 @@ export const removeSongs = async (ids: string[]) => {
     updatedAt: Date.now(),
   }
   state.library = library
-  await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+  await saveLibrary({
+    songs,
+    folders: grouped.folders,
+    albums: grouped.albums,
+    artists: grouped.artists,
+  })
   localMusicEvent.emit('libraryUpdated', library)
 }
 
@@ -368,8 +417,7 @@ export const deleteLocalSongs = async (ids: string[]): Promise<number> => {
     try {
       await unlink(song.path)
       removedIds.push(id)
-    } catch {
-    }
+    } catch {}
   }
   if (removedIds.length) await removeSongs(removedIds)
   return removedIds.length
@@ -406,8 +454,15 @@ export const removeDuplicateSongs = async (): Promise<number> => {
     updatedAt: Date.now(),
   }
   state.library = library
-  await saveLibrary({ songs: keep, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
-  console.log(`LOCAL_DEDUPE event=finished before=${state.library.songs.length + removedCount} after=${keep.length} removed=${removedCount}`)
+  await saveLibrary({
+    songs: keep,
+    folders: grouped.folders,
+    albums: grouped.albums,
+    artists: grouped.artists,
+  })
+  console.log(
+    `LOCAL_DEDUPE event=finished before=${state.library.songs.length + removedCount} after=${keep.length} removed=${removedCount}`
+  )
   localMusicEvent.emit('libraryUpdated', library)
   return removedCount
 }
@@ -437,7 +492,12 @@ export const updateSongsMeta = async (
     updatedAt: Date.now(),
   }
   state.library = library
-  await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+  await saveLibrary({
+    songs,
+    folders: grouped.folders,
+    albums: grouped.albums,
+    artists: grouped.artists,
+  })
   localMusicEvent.emit('libraryUpdated', library)
 }
 
@@ -451,7 +511,9 @@ export const blockFolder = async (folderPath: string): Promise<number> => {
   if (!state.library) return 0
   const base = folderPath.endsWith('/') ? folderPath : folderPath + '/'
   const before = state.library.songs.length
-  const songs = state.library.songs.filter((s) => s.folder !== folderPath && !s.folder.startsWith(base))
+  const songs = state.library.songs.filter(
+    (s) => s.folder !== folderPath && !s.folder.startsWith(base)
+  )
   if (songs.length === before) return 0
   const grouped = groupSongs(songs)
   const library: LocalLibrary = {
@@ -463,7 +525,12 @@ export const blockFolder = async (folderPath: string): Promise<number> => {
     updatedAt: Date.now(),
   }
   state.library = library
-  await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+  await saveLibrary({
+    songs,
+    folders: grouped.folders,
+    albums: grouped.albums,
+    artists: grouped.artists,
+  })
   localMusicEvent.emit('libraryUpdated', library)
   return before - songs.length
 }
@@ -518,9 +585,7 @@ export const scanCovers = async (
     const BATCH_SIZE = 5
     for (let i = 0; i < noCoverSongs.length; i += BATCH_SIZE) {
       const batch = noCoverSongs.slice(i, i + BATCH_SIZE)
-      const results = await Promise.allSettled(
-        batch.map((song) => fetchCoverForSong(song))
-      )
+      const results = await Promise.allSettled(batch.map((song) => fetchCoverForSong(song)))
       for (let j = 0; j < batch.length; j++) {
         current++
         const song = batch[j]
@@ -546,7 +611,12 @@ export const scanCovers = async (
         updatedAt: Date.now(),
       }
       state.library = library
-      await saveLibrary({ songs, folders: grouped.folders, albums: grouped.albums, artists: grouped.artists })
+      await saveLibrary({
+        songs,
+        folders: grouped.folders,
+        albums: grouped.albums,
+        artists: grouped.artists,
+      })
       localMusicEvent.emit('libraryUpdated', library)
     }
     state.scanProgress = { phase: 'done', count: updated, currentPath: '' }
@@ -589,7 +659,11 @@ export const useLocalScanState = (): {
   })
   useEffect(() => {
     const handleScan = () =>
-      setScanState({ isScanning: state.isScanning, scanProgress: state.scanProgress, lastScanAt: state.lastScanAt })
+      setScanState({
+        isScanning: state.isScanning,
+        scanProgress: state.scanProgress,
+        lastScanAt: state.lastScanAt,
+      })
     localMusicEvent.on('scanUpdated', handleScan)
     localMusicEvent.on('libraryUpdated', handleScan)
     return () => {
@@ -633,14 +707,20 @@ const registerDownloadAutoUpdate = () => {
     void run().catch((e) => log('扫描异常:', e))
   }
 
-  global.app_event.on('download_task_add', (task: { id?: string; filePath?: string; musicInfo?: { name?: string } }) => {
-    log('收到 download_task_add（点击下载）task=', JSON.stringify(task).slice(0, 300))
-    tryTrigger('download_task_add')
-  })
+  global.app_event.on(
+    'download_task_add',
+    (task: { id?: string; filePath?: string; musicInfo?: { name?: string } }) => {
+      log('收到 download_task_add（点击下载）task=', JSON.stringify(task).slice(0, 300))
+      tryTrigger('download_task_add')
+    }
+  )
 
-  global.app_event.on('download_status_update', (payload: { id: string; status: string; errorMsg?: string }) => {
-    log('收到 download_status_update payload=', JSON.stringify(payload))
-    if (payload.status === 'completed') tryTrigger('download_status_update(completed)', true)
-  })
+  global.app_event.on(
+    'download_status_update',
+    (payload: { id: string; status: string; errorMsg?: string }) => {
+      log('收到 download_status_update payload=', JSON.stringify(payload))
+      if (payload.status === 'completed') tryTrigger('download_status_update(completed)', true)
+    }
+  )
 }
 registerDownloadAutoUpdate()

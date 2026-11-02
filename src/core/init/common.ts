@@ -91,7 +91,9 @@ export default async (setting: LX.AppSetting) => {
           setWySubscribedPlaylists(subscribedPlaylists)
         })
         .catch((err: any) => {
-          log.error(`APP user_data_init_failed platform=wy stage=fetch reason=${err?.message ?? 'unknown'}`)
+          log.error(
+            `APP user_data_init_failed platform=wy stage=fetch reason=${err?.message ?? 'unknown'}`
+          )
         })
     } else {
     }
@@ -121,7 +123,9 @@ export default async (setting: LX.AppSetting) => {
         }
 
         setTxLikedSongs(allLikedMids)
-        console.log(`REFRESH_PLATFORM_DATA platform=tx event=liked_songs_loaded count=${allLikedMids.length}`)
+        console.log(
+          `REFRESH_PLATFORM_DATA platform=tx event=liked_songs_loaded count=${allLikedMids.length}`
+        )
       } catch (err: any) {
         toast(`QQ音乐数据获取失败: ${err.message}`)
       }
@@ -129,9 +133,13 @@ export default async (setting: LX.AppSetting) => {
       try {
         const albums = await txUserApi.getAllFavAlbums()
         setTxSubscribedAlbums(albums)
-        console.log(`REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_loaded count=${albums.length}`)
+        console.log(
+          `REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_loaded count=${albums.length}`
+        )
       } catch (err: any) {
-        console.log(`REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_failed error=${err.message}`)
+        console.log(
+          `REFRESH_PLATFORM_DATA platform=tx event=favorite_albums_failed error=${err.message}`
+        )
       }
     } else {
       setTxLikedSongs([])
@@ -200,25 +208,15 @@ export default async (setting: LX.AppSetting) => {
         }
 
         setKgLikedSongs(allLikedIds)
-        console.log(`REFRESH_PLATFORM_DATA platform=kg event=liked_songs_loaded count=${allLikedIds.length}`)
+        console.log(
+          `REFRESH_PLATFORM_DATA platform=kg event=liked_songs_loaded count=${allLikedIds.length}`
+        )
       } catch (err: any) {
         toast(`酷狗数据获取失败: ${err.message}`)
       }
     } else {
       setKgLikedSongs([])
     }
-  }
-
-  const handleLogSettingUpdate = (
-    keys: Array<keyof LX.AppSetting>,
-    setting: Partial<LX.AppSetting>
-  ) => {
-    if (keys.includes('common.isEnableLog')) global.lx.isEnableLog = setting['common.isEnableLog']!
-    if (keys.includes('common.isEnableAccountLog')) global.lx.isEnableAccountLog = setting['common.isEnableAccountLog']!
-    if (keys.includes('common.isEnablePlayerLog')) global.lx.isEnablePlayerLog = setting['common.isEnablePlayerLog']!
-    if (keys.includes('common.isEnableSearchLog')) global.lx.isEnableSearchLog = setting['common.isEnableSearchLog']!
-    if (keys.includes('common.isEnableSyncLog')) global.lx.isEnableSyncLog = setting['common.isEnableSyncLog']!
-    if (keys.includes('common.isEnableXiaoaiLog')) global.lx.isEnableXiaoaiLog = setting['common.isEnableXiaoaiLog']!
   }
 
   let hideNavigationBar = setting['common.hideNavigationBar'] === true

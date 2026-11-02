@@ -56,7 +56,7 @@ interface OldUserListInfo {
   }
 }
  */
-export const getAllListData = async (): Promise<{
+const getAllListData = async (): Promise<{
   defaultList?: { list: any[] }
   loveList?: { list: any[] }
   tempList?: { list: any[] }

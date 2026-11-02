@@ -21,7 +21,8 @@ const Volume = () => {
   const castEnabled = useSettingValue('common.xiaoai_cast')
   const playerVolume = Math.trunc(useSettingValue('player.volume') * 100)
   const speakerVolume = Math.trunc(Number(useSettingValue('common.xiaomi_volume')))
-  const volume = castEnabled && speakerVolume >= 0 ? speakerVolume : castEnabled ? 100 : playerVolume
+  const volume =
+    castEnabled && speakerVolume >= 0 ? speakerVolume : castEnabled ? 100 : playerVolume
   const [sliderSize, setSliderSize] = useState(volume)
   const [isSliding, setSliding] = useState(false)
 

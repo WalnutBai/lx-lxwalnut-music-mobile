@@ -31,9 +31,7 @@ const AndroidVersionWarningModal = memo(({ componentId }: { componentId: string 
   return (
     <ModalContent>
       <View style={styles.main}>
-        <Text style={[styles.title, { color: theme['c-font'] }]}>
-          兼容性提示
-        </Text>
+        <Text style={[styles.title, { color: theme['c-font'] }]}>兼容性提示</Text>
         <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
           <Text style={[styles.paragraph, { color: theme['c-font'] }]}>
             你的设备安卓版本过低，下载功能可能会导致频繁闪退崩溃，建议不要使用相关功能。

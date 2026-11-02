@@ -1,7 +1,5 @@
 import { useState, useRef, forwardRef, useImperativeHandle } from 'react'
-// import { StyleSheet, View, Text, StatusBar, ScrollView } from 'react-native'
 
-// import { useGetter, useDispatch } from '@/store'
 import List, { type ListType } from './List'
 
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
@@ -66,11 +64,9 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
     useImperativeHandle(ref, () => ({
       show(options) {
         if (!settingState.setting['common.useSystemFileSelector'] || options.dirOnly) {
-          // if (options.isPersist) {
           void handleOpenExternalStorage(options)
           // } else {
           //   void selectManagedFolder().then((dir) => {
-          //     if (!dir || isUnmounted.current) return
           //     listRef.current?.show(options.title, dir.path, options.dirOnly, options.filter)
           //   })
           // }
@@ -84,7 +80,10 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
               if (!result || isUnmounted.current) return
               const files = Array.isArray(result) ? result : [result]
               const paths = files.flatMap((file) => {
-                if (options.filter && !options.filter.some(ext => file.data.toLowerCase().endsWith('.' + ext))) {
+                if (
+                  options.filter &&
+                  !options.filter.some((ext) => file.data.toLowerCase().endsWith('.' + ext))
+                ) {
                   toast(t('storage_file_no_match'), 'long')
                   void unlink(file.data)
                   return []
@@ -98,7 +97,9 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
             })
             .catch((err) => {
               if (isUnmounted.current) return
-              log.warn(`LIBRARY file_select_failed stage=system_selector reason=${err?.message ?? 'unknown'} fallback=internal_selector`)
+              log.warn(
+                `LIBRARY file_select_failed stage=system_selector reason=${err?.message ?? 'unknown'} fallback=internal_selector`
+              )
               void confirmDialog({
                 message: t('storage_file_no_select_file_failed_tip'),
                 bgClose: false,

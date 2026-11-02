@@ -1,18 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react'
-import {
-  View,
-  BackHandler,
-  PanResponder,
-  TouchableOpacity,
-  StyleSheet,
-  TextInput as RNTextInput,
-} from 'react-native'
+import { View, BackHandler, PanResponder, TouchableOpacity, StyleSheet } from 'react-native'
 import MusicList, { type MusicListType, type PlaylistLoader } from './MusicList'
-import songlistState, { type ListInfoItem } from '@/store/songlist/state'
+import type { ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
-import Text from '@/components/common/Text'
+
 import PlaylistInfoCard from '@/components/PlaylistInfoCard'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
@@ -38,9 +31,7 @@ import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import FloatingMultiSelectBar from '@/components/FloatingMultiSelectBar'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
-
 const SOURCE_TAG_SOURCES: string[] = Object.keys(SOURCE_BRAND_COLORS)
-
 
 const ListHeader = ({
   detailInfo,
@@ -364,7 +355,6 @@ export default ({
     }
   }, [info.id, info.source, refreshList, useLocalData])
 
-
   useEffect(() => {
     const onBackPress = () => {
       if (overlayNavIdRef.current && commonState.navActiveId !== overlayNavIdRef.current) {
@@ -519,7 +509,10 @@ export default ({
   }, [])
 
   return (
-    <View style={[styles.root, { backgroundColor: pageBaseColor }]} {...edgeSwipeResponder.panHandlers}>
+    <View
+      style={[styles.root, { backgroundColor: pageBaseColor }]}
+      {...edgeSwipeResponder.panHandlers}
+    >
       <HeroWashBackground pic={detailInfo.imgUrl} />
       <ListInfoContext.Provider value={info}>
         <MusicList

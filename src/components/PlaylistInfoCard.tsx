@@ -5,7 +5,11 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
-import { COVER_RADIUS, COVER_SIZE, LANDSCAPE_DESC_MAX_HEIGHT } from '@/components/listDetailHeaderLayout'
+import {
+  COVER_RADIUS,
+  COVER_SIZE,
+  LANDSCAPE_DESC_MAX_HEIGHT,
+} from '@/components/listDetailHeaderLayout'
 
 export interface PlaylistInfoCardProps {
   name: string
@@ -71,13 +75,23 @@ export default memo(
             {author ? (
               <View style={styles.authorRow}>
                 {authorAvatar ? <Image url={authorAvatar} style={styles.authorAvatar} /> : null}
-                <Text style={styles.author} size={14} color={theme['c-font-label']} numberOfLines={1}>
+                <Text
+                  style={styles.author}
+                  size={14}
+                  color={theme['c-font-label']}
+                  numberOfLines={1}
+                >
                   {author}
                 </Text>
               </View>
             ) : null}
             {playCount ? (
-              <Text style={styles.playCount} size={12} color={theme['c-font-label']} numberOfLines={1}>
+              <Text
+                style={styles.playCount}
+                size={12}
+                color={theme['c-font-label']}
+                numberOfLines={1}
+              >
                 播放 {playCount}
               </Text>
             ) : null}

@@ -19,10 +19,7 @@ import { createStyle } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
-import {
-  immersiveCoverFadeFromScroll,
-  setImmersiveCoverFadeProgress,
-} from '../immersiveCoverFade'
+import { immersiveCoverFadeFromScroll, setImmersiveCoverFadeProgress } from '../immersiveCoverFade'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 
 const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
@@ -62,7 +59,9 @@ const VerticalStyleOne = memo(({ componentId }: { componentId: string }) => {
     }
   }
   const onPageScroll = ({ nativeEvent }: PagerViewOnPageScrollEvent) => {
-    setLyricMaskFadeProgress(lyricMaskProgressFromScroll(nativeEvent.position, nativeEvent.offset, 1))
+    setLyricMaskFadeProgress(
+      lyricMaskProgressFromScroll(nativeEvent.position, nativeEvent.offset, 1)
+    )
     setImmersiveCoverFadeProgress(
       immersiveCoverFadeFromScroll(nativeEvent.position, nativeEvent.offset, 0)
     )

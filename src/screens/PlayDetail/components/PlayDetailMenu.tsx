@@ -40,24 +40,28 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
   const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
   useEffect(() => {
-    void AsyncStorage.getItem('debug_player_mode').then(value => {
+    void AsyncStorage.getItem('debug_player_mode').then((value) => {
       setPlayerDebugEnabled(value === 'true')
     })
   }, [visible])
 
-  useImperativeHandle(ref, () => ({
-    show(selectInfo, position) {
-      selectInfoRef.current = selectInfo
-      if (visible) {
-        menuRef.current?.show(position)
-      } else {
-        setVisible(true)
-        requestAnimationFrame(() => {
+  useImperativeHandle(
+    ref,
+    () => ({
+      show(selectInfo, position) {
+        selectInfoRef.current = selectInfo
+        if (visible) {
           menuRef.current?.show(position)
-        })
-      }
-    },
-  }), [visible])
+        } else {
+          setVisible(true)
+          requestAnimationFrame(() => {
+            menuRef.current?.show(position)
+          })
+        }
+      },
+    }),
+    [visible]
+  )
 
   const menus = useMemo((): Menus => {
     const musicInfo = selectInfoRef.current.musicInfo
@@ -66,7 +70,8 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     if (musicInfo?.source === 'local') {
       menuItems.push({ action: 'editTag', label: t('edit_metadata') })
       menuItems.push({ action: 'fileInfo', label: t('local_music_view_file_info') })
-      if (showPlaybackIdentitySetting) menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
+      if (showPlaybackIdentitySetting)
+        menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
       if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
       return menuItems
     }
@@ -88,7 +93,8 @@ export default forwardRef<PlayDetailMenuType, PlayDetailMenuProps>((props, ref) 
     }
     menuItems.push({ action: 'similarSongs', label: '相似歌曲' })
     menuItems.push({ action: 'clearCache', label: t('clear_music_cache') })
-    if (showPlaybackIdentitySetting) menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
+    if (showPlaybackIdentitySetting)
+      menuItems.push({ action: 'playbackIdentity', label: '播放标识' })
     if (playerDebugEnabled) menuItems.push({ action: 'debugPlay', label: 'Debug 模式' })
 
     return menuItems

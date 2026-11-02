@@ -1,10 +1,9 @@
-
-export interface BoardGroupSpec {
+interface BoardGroupSpec {
   title: string
   boardIds: string[]
 }
 
-export const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
+const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
   tx: [
     { title: '巅峰榜', boardIds: ['62', '26', '27', '4', '67'] },
     { title: '地区榜', boardIds: ['5', '59', '61', '3', '16', '17'] },
@@ -18,15 +17,29 @@ export const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
     {
       title: '曲风榜',
       boardIds: [
-        '991319590', '71384707', '1978921795', '71385702', '10520166',
-        '3001835560', '3001795926', '3001890046', '5059633707', '5059642708', '5059661515',
+        '991319590',
+        '71384707',
+        '1978921795',
+        '71385702',
+        '10520166',
+        '3001835560',
+        '3001795926',
+        '3001890046',
+        '5059633707',
+        '5059642708',
+        '5059661515',
       ],
     },
     {
       title: '语种榜',
       boardIds: [
-        '745956260', '2809513713', '2809577409', '5059644681',
-        '6732051320', '6732014811', '7095271308',
+        '745956260',
+        '2809513713',
+        '2809577409',
+        '5059644681',
+        '6732051320',
+        '6732014811',
+        '7095271308',
       ],
     },
     {
@@ -36,9 +49,20 @@ export const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
     {
       title: '特色榜',
       boardIds: [
-        '5453912201', '21845217', '3112516681', '5338990334', '6688069460',
-        '6723173524', '6886768100', '7356827205', '7325478166', '7603212484',
-        '7775163417', '7785123708', '7785066739', '7785091694',
+        '5453912201',
+        '21845217',
+        '3112516681',
+        '5338990334',
+        '6688069460',
+        '6723173524',
+        '6886768100',
+        '7356827205',
+        '7325478166',
+        '7603212484',
+        '7775163417',
+        '7785123708',
+        '7785066739',
+        '7785091694',
       ],
     },
   ],
@@ -64,8 +88,21 @@ export const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
     {
       title: '特色榜',
       boardIds: [
-        '158', '292', '284', '290', '186', '278', '242', '204',
-        '185', '26', '153', '64', '176', '106', '145',
+        '158',
+        '292',
+        '284',
+        '290',
+        '186',
+        '278',
+        '242',
+        '204',
+        '185',
+        '26',
+        '153',
+        '64',
+        '176',
+        '106',
+        '145',
       ],
     },
   ],
@@ -76,11 +113,11 @@ export const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
   ],
 }
 
-export interface BoardLike {
+interface BoardLike {
   bangid: string
 }
 
-export interface BoardGroup<T extends BoardLike> {
+interface BoardGroup<T extends BoardLike> {
   title: string
   list: T[]
 }

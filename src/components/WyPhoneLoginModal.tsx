@@ -136,8 +136,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         if (action === 'captcha') sendCaptchaRef.current()
         else loginRef.current()
       }
-    } catch {
-    }
+    } catch {}
   }, [])
 
   const handleVerifyCancel = useCallback(() => {
@@ -148,7 +147,9 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
 
   const sendCaptcha = useCallback(async () => {
     if (!/^\d{5,20}$/.test(phone)) {
-      log.warn('ACCOUNT send_captcha_skipped platform=wy stage=validate reason=invalid_param action=input_required')
+      log.warn(
+        'ACCOUNT send_captcha_skipped platform=wy stage=validate reason=invalid_param action=input_required'
+      )
       return toast('请输入正确手机号')
     }
     if (cooldown > 0) return
@@ -193,11 +194,15 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
 
   const login = useCallback(async () => {
     if (!/^\d{5,20}$/.test(phone)) {
-      log.warn('ACCOUNT login_skipped platform=wy stage=validate reason=invalid_param action=input_required')
+      log.warn(
+        'ACCOUNT login_skipped platform=wy stage=validate reason=invalid_param action=input_required'
+      )
       return toast('请输入正确手机号')
     }
     if (!captcha) {
-      log.warn('ACCOUNT login_skipped platform=wy stage=validate reason=invalid_param action=input_required')
+      log.warn(
+        'ACCOUNT login_skipped platform=wy stage=validate reason=invalid_param action=input_required'
+      )
       return toast('请输入验证码')
     }
     setLogging(true)
@@ -220,8 +225,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
       let body: Record<string, unknown> = {}
       try {
         body = JSON.parse(text)
-      } catch {
-      }
+      } catch {}
       const cookie = extractLoginCookie(body, setCookie)
       const riskUrl = isWyRiskVerifyRequired(body)
       if (riskUrl) {
@@ -229,17 +233,21 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         setVerifyUrl(riskUrl)
         return
       }
-      const loginBlockText = (body as { data?: { blockText?: string } } | undefined)?.data?.blockText
+      const loginBlockText = (body as { data?: { blockText?: string } } | undefined)?.data
+        ?.blockText
       if (typeof loginBlockText === 'string' && loginBlockText) throw new Error(loginBlockText)
       if (body?.code !== 200 || !cookie) {
-        throw new Error((body?.msg as string) || (body?.message as string) || '登录失败，未获取到 Cookie')
+        throw new Error(
+          (body?.msg as string) || (body?.message as string) || '登录失败，未获取到 Cookie'
+        )
       }
-      let uid: unknown
       try {
         uid = await wyApi.getUid(cookie)
       } catch (error) {
         log.error('ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown', error)
-        throw new Error(`登录凭证校验失败：${error instanceof Error ? error.message : String(error)}`)
+        throw new Error(
+          `登录凭证校验失败：${error instanceof Error ? error.message : String(error)}`
+        )
       }
       global.app_event.emit('wy-cookie-set', cookie)
       toast('网易云登录成功')
@@ -261,13 +269,19 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         <View
           style={[
             styles.header,
-            { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
+            {
+              height: 56 + statusBarHeight,
+              paddingTop: statusBarHeight,
+              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+            },
           ]}
         >
           <TouchableOpacity onPress={handleClose} style={styles.backBtn} activeOpacity={0.7}>
             <Icon name="chevron-left" size={26} color={theme['c-font']} />
           </TouchableOpacity>
-          <Text size={18} weight="600">网易云登录</Text>
+          <Text size={18} weight="600">
+            网易云登录
+          </Text>
           <View style={{ width: 44 }} />
         </View>
         <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
@@ -275,7 +289,9 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
             使用手机短信验证码登录
           </Text>
           <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <Text size={15} color={theme['c-font']}>+86  |  </Text>
+            <Text size={15} color={theme['c-font']}>
+              +86 |{' '}
+            </Text>
             <TextInput
               style={[styles.input, { color: theme['c-font'] }]}
               placeholder="手机号"
@@ -314,7 +330,9 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
             onPress={login}
             disabled={logging}
           >
-            <Text size={16} color="#fff" weight="600">{logging ? '登录中...' : '登录'}</Text>
+            <Text size={16} color="#fff" weight="600">
+              {logging ? '登录中...' : '登录'}
+            </Text>
           </TouchableOpacity>
           <Text size={12} color={theme['c-font-label']} style={styles.smsTip}>
             手机号仅用于网易云音乐官方发送验证码与登录接口，不予保存；{'\n'}本地仅存储登录凭证。
@@ -326,13 +344,23 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
             <View
               style={[
                 styles.verifyHeader,
-                { height: 48 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
+                {
+                  height: 48 + statusBarHeight,
+                  paddingTop: statusBarHeight,
+                  backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+                },
               ]}
             >
-              <TouchableOpacity onPress={handleVerifyCancel} style={styles.backBtn} activeOpacity={0.7}>
+              <TouchableOpacity
+                onPress={handleVerifyCancel}
+                style={styles.backBtn}
+                activeOpacity={0.7}
+              >
                 <Icon name="chevron-left" size={26} color={theme['c-font']} />
               </TouchableOpacity>
-              <Text size={17} color={theme['c-font']}>安全验证</Text>
+              <Text size={17} color={theme['c-font']}>
+                安全验证
+              </Text>
               <View style={{ width: 44 }} />
             </View>
             <WebView
@@ -409,5 +437,10 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f0f0f0',
   },
   verifyWebView: { flex: 1 },
-  verifyTip: { textAlign: 'center', paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#f0f0f0' },
+  verifyTip: {
+    textAlign: 'center',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
 })

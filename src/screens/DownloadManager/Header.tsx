@@ -51,7 +51,7 @@ export const HeaderActions = ({
   const menuRef = useRef<MenuType>(null)
 
   const handleSortPress = useCallback(
-    (menu: { action: SortMode, label: string }) => {
+    (menu: { action: SortMode; label: string }) => {
       onSortChange(menu.action)
     },
     [onSortChange]

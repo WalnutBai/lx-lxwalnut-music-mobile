@@ -36,10 +36,7 @@ export const useNavigationComponentDidAppear = (componentId: string, callback = 
   }, [callback, componentId])
 }
 
-export const onNavigationComponentDidDisappearEvent = (
-  componentId: string,
-  callback = () => {}
-) => {
+const onNavigationComponentDidDisappearEvent = (componentId: string, callback = () => {}) => {
   const listener = {
     componentDidDisappear: () => {
       callback()

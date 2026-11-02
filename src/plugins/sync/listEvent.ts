@@ -2,7 +2,7 @@ import { LIST_IDS } from '@/config/constant'
 import { getListMusics } from '@/core/list'
 import { userLists } from '@/utils/listManage'
 
-export const buildUserListInfoFull = ({
+const buildUserListInfoFull = ({
   id,
   name,
   source,

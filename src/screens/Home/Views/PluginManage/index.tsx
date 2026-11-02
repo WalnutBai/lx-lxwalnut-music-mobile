@@ -5,9 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import StatusBar from '@/components/common/StatusBar'
 import PluginManageHeaderActions from '@/components/PluginManageHeaderActions'
 import PluginImportFab from '@/components/PluginImportFab'
-import PluginInstallSheet, {
-  type PluginInstallSheetType,
-} from '@/components/PluginInstallSheet'
+import PluginInstallSheet, { type PluginInstallSheetType } from '@/components/PluginInstallSheet'
 import SourceManage from '../Setting/settings/SourceManage'
 import PageTopBar from '@/screens/Home/Vertical/PageTopBar'
 import { useI18n } from '@/lang'
@@ -33,10 +31,7 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <StatusBar />
-      <PageTopBar
-        title={t('my_page_section_plugin')}
-        right={<PluginManageHeaderActions />}
-      />
+      <PageTopBar title={t('my_page_section_plugin')} right={<PluginManageHeaderActions />} />
       <ScrollView
         keyboardShouldPersistTaps="always"
         contentContainerStyle={{

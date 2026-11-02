@@ -1,6 +1,6 @@
 import type { Message } from '@/lang'
 
-export const LOCAL_MUSIC_AUDIO_EXTS = [
+const LOCAL_MUSIC_AUDIO_EXTS = [
   'mp3',
   'flac',
   'wav',
@@ -35,7 +35,13 @@ export const LOCAL_MUSIC_LIST_ID = 'local_music'
 
 export type LocalMusicSortType = 'name' | 'artist' | 'album' | 'duration' | 'time'
 
-export const LOCAL_MUSIC_SORT_ORDER: LocalMusicSortType[] = ['time', 'name', 'artist', 'album', 'duration']
+export const LOCAL_MUSIC_SORT_ORDER: LocalMusicSortType[] = [
+  'time',
+  'name',
+  'artist',
+  'album',
+  'duration',
+]
 
 export const LOCAL_MUSIC_SORT_KEY_TEXT: Record<LocalMusicSortType, keyof Message> = {
   name: 'local_music_sort_name',

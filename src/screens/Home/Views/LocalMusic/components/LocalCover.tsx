@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import Image from '@/components/common/Image'
 import { useLocalCover } from './useLocalCover'
 

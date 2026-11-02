@@ -18,6 +18,5 @@ export default memo((props: CheckBoxProps) => {
 })
 
 const styles = createStyle({
-  container: {
-  },
+  container: {},
 })

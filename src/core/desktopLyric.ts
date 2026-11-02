@@ -27,7 +27,7 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import { tranditionalize } from '@/utils/simplify-chinese-main'
 import { getPosition } from '@/plugins/player'
-import { updateSetting } from "@/core/common.ts";
+import { updateSetting } from '@/core/common.ts'
 export { onLyricLinePlay } from '@/utils/nativeModules/lyricDesktop'
 
 const isPositionPercent = (value: unknown): value is number =>
@@ -38,11 +38,11 @@ const DEFAULT_POSITION_Y = 15
 export const showDesktopLyric = async () => {
   const setting = settingState.setting
 
-  let positionX = setting['desktopLyric.position.x'];
-  let positionY = setting['desktopLyric.position.y'];
+  let positionX = setting['desktopLyric.position.x']
+  let positionY = setting['desktopLyric.position.y']
 
-  if (!isPositionPercent(positionX)) positionX = (100 - setting['desktopLyric.width']) / 2;
-  if (!isPositionPercent(positionY)) positionY = DEFAULT_POSITION_Y;
+  if (!isPositionPercent(positionX)) positionX = (100 - setting['desktopLyric.width']) / 2
+  if (!isPositionPercent(positionY)) positionY = DEFAULT_POSITION_Y
 
   if (
     positionX !== setting['desktopLyric.position.x'] ||
@@ -51,7 +51,7 @@ export const showDesktopLyric = async () => {
     updateSetting({
       'desktopLyric.position.x': positionX,
       'desktopLyric.position.y': positionY,
-    });
+    })
   }
 
   await showDesktopLyricView({

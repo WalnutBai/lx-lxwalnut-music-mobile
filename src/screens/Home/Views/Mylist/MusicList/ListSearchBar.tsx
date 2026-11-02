@@ -35,7 +35,7 @@ const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch },
   )
 })
 
-export interface ListSearchBarProps {
+interface ListSearchBarProps {
   onSearch: (keywork: string) => void
   onExitSearch: () => void
 }
@@ -47,7 +47,6 @@ export interface ListSearchBarType {
 export default forwardRef<ListSearchBarType, ListSearchBarProps>(
   ({ onSearch, onExitSearch }, ref) => {
     const t = useI18n()
-    // const isGetDetailFailedRef = useRef(false)
     const [visible, setVisible] = useState(false)
     const [animatePlayed, setAnimatPlayed] = useState(true)
     const animFade = useRef(new Animated.Value(0)).current

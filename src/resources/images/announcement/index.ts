@@ -1,4 +1,3 @@
-
 const announcementImages: Record<string, ReturnType<typeof require>> = {
   'page1.png': require('../../../../publish/images/page1.png'),
   'page2.png': require('../../../../publish/images/page2.png'),

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native'
 import type { StyleProp, ViewStyle } from 'react-native'
 
@@ -10,6 +18,22 @@ import Text from '@/components/common/Text'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
+
+/**
+ * 「平铺模式」：为 true 时 `Section` / `SectionCard` 不画卡片面（无底色、无描边、无圆角、无内距），
+ * 内容直接铺在页面背景上 —— 上游「插件设置」那种版式。
+ *
+ * 用途：`Views/Theme/index.tsx`（主题管理独立页）2026-11-03 用户要求
+ * 「把背景容器彻底删除，内容平铺在整个界面里」。设置页（仍要卡片）不受影响，
+ * 因为它没有提供这个 Provider（默认 false）。
+ */
+export const SectionFlatContext = createContext(false)
+
+/**
+ * 「进场默认展开」：为 true 时分组**忽略上次保存的折叠状态**，每次进场都是展开的。
+ * 用途同 `SectionFlatContext`（主题管理独立页）。
+ */
+export const SectionDefaultExpandedContext = createContext(false)
 
 interface Props {
   title: string
@@ -31,6 +55,16 @@ export const SectionCard = ({ children, contentStyle, containerStyle }: SectionC
     玻璃纱差一档，整页看起来比侧栏暗（2026-11-03 用户对比截图）。
   */
   const surface = useSurface()
+  // 平铺模式：不画卡片面（见 `SectionFlatContext` 的注释）
+  const flat = useContext(SectionFlatContext)
+
+  if (flat) {
+    return (
+      <View style={[styles.container, containerStyle, styles.contentFlat, contentStyle]}>
+        {children}
+      </View>
+    )
+  }
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -58,8 +92,10 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
 
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
   const collapsible = sectionId != null
+  // 主题管理页要求「默认展开」：忽略上次保存的折叠状态
+  const forceExpanded = useContext(SectionDefaultExpandedContext)
   const [expanded, setExpanded] = useState(() =>
-    sectionId ? (expandedStatus[sectionId] ?? true) : true
+    forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? true) : true
   )
   const rotate = useRef(new Animated.Value(expanded ? 0 : 1)).current
   const rotateInterpolate = useMemo(
@@ -120,11 +156,7 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
         </Text>
         {collapsible ? (
           <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-            <SvgIcon
-              name="collapse"
-              rawSize={s(16)}
-              color={theme['c-font-label']}
-            />
+            <SvgIcon name="collapse" rawSize={s(16)} color={theme['c-font-label']} />
           </Animated.View>
         ) : null}
       </TouchableOpacity>
@@ -143,6 +175,14 @@ const styles = createStyle({
     paddingHorizontal: getIconSize(12),
     paddingVertical: getIconSize(14),
     overflow: 'hidden',
+  },
+  /** 平铺模式：无底、无描边、无圆角，只有上下间距 */
+  contentFlat: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
   },
   titleContainer: {
     flexDirection: 'row',

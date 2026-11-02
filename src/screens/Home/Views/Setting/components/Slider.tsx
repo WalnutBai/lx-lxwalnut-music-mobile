@@ -4,35 +4,33 @@ import { createStyle } from '@/utils/tools'
 
 export type { SliderProps }
 
-export default (
-  ({
-    value,
-    minimumValue,
-    maximumValue,
-    onSlidingStart,
-    onSlidingComplete,
-    onValueChange,
-    step,
-  }: SliderProps) => {
-    const theme = useTheme()
+export default ({
+  value,
+  minimumValue,
+  maximumValue,
+  onSlidingStart,
+  onSlidingComplete,
+  onValueChange,
+  step,
+}: SliderProps) => {
+  const theme = useTheme()
 
-    return (
-      <Slider
-        value={value}
-        style={styles.slider}
-        minimumValue={minimumValue}
-        maximumValue={maximumValue}
-        minimumTrackTintColor={theme['c-button-background-active']}
-        maximumTrackTintColor={theme['c-button-background']}
-        thumbTintColor={theme['c-primary-light-100']}
-        onSlidingStart={onSlidingStart}
-        onSlidingComplete={onSlidingComplete}
-        onValueChange={onValueChange}
-        step={step}
-      />
-    )
-  }
-)
+  return (
+    <Slider
+      value={value}
+      style={styles.slider}
+      minimumValue={minimumValue}
+      maximumValue={maximumValue}
+      minimumTrackTintColor={theme['c-button-background-active']}
+      maximumTrackTintColor={theme['c-button-background']}
+      thumbTintColor={theme['c-primary-light-100']}
+      onSlidingStart={onSlidingStart}
+      onSlidingComplete={onSlidingComplete}
+      onValueChange={onValueChange}
+      step={step}
+    />
+  )
+}
 
 const styles = createStyle({
   slider: {

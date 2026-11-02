@@ -6,7 +6,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 
-export interface SwitchProps {
+interface SwitchProps {
   value: boolean
   onChange: (value: boolean) => void
   disabled?: boolean

@@ -52,7 +52,10 @@ const handlePushedHomeScreen = async () => {
     try {
       void checkAnnouncement(false)
     } catch (err) {
-      console.error('[Announcement] Error calling checkAnnouncement:', err instanceof Error ? err.message : err)
+      console.error(
+        '[Announcement] Error calling checkAnnouncement:',
+        err instanceof Error ? err.message : err
+      )
     }
   }, 2000)
   setTimeout(() => {

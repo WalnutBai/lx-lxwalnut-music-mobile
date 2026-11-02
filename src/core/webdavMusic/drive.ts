@@ -121,7 +121,7 @@ const toMusicInfo = (item: FileStat, path: string): LX.WebDAV.MusicInfo => {
   }
 }
 
-export const normalizeWebDAVMusicInfo = (musicInfo: LX.WebDAV.MusicInfo) => {
+const normalizeWebDAVMusicInfo = (musicInfo: LX.WebDAV.MusicInfo) => {
   const title = parseFileName(musicInfo.meta.fileName || musicInfo.name)
   musicInfo.name = title.name
   musicInfo.singer = title.singer
@@ -240,7 +240,7 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
     : rawUrl
 }
 
-export interface WebDAVMusicMetaUpdate {
+interface WebDAVMusicMetaUpdate {
   picUrl?: string
   filePath?: string
   interval?: string | null

@@ -1,6 +1,5 @@
 import { useLrcPlay } from '@/plugins/lyric'
 import { useIsPlay, useStatusText } from '@/store/player/hook'
-// import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 
@@ -24,8 +23,6 @@ export default ({ autoUpdate }: { autoUpdate: boolean }) => {
   )
 }
 
-// const styles = createStyle({
-//   text: {
 //     // fontSize: 10,
 //     // lineHeight: 18,
 //     // height: 18,

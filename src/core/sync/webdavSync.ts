@@ -7,7 +7,7 @@ import settingState from '@/store/setting/state'
 import defaultSetting from '@/config/defaultSetting'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import { debounce } from '@/utils/common'
-import { getOperationQueue, clearOperationQueue, loadOperationQueue } from './opQueue'
+import { getOperationQueue, clearOperationQueue } from './opQueue'
 import { applyListOperation } from '@/utils/listManage'
 import { overwriteUserApis } from '@/core/userApi'
 import { getPlayStatsList, loadPlayStats, replacePlayStats } from '@/core/player/playStatsStore'
@@ -18,7 +18,6 @@ import {
 } from '@/utils/data/download'
 import downloadState from '@/store/download/state'
 import {
-  WEBDAV_BACKUP_FILES,
   WEBDAV_BACKUP_FILE_ALIASES,
   createWebDAVBackupFiles,
   getSelectedWebDAVBackupFileNames,
@@ -90,7 +89,7 @@ const debouncedSync = debounce(() => {
   })
 }, 3000)
 
-export const markWebDAVSyncChanged = (domain: WebDAVSyncDomain) => {
+const markWebDAVSyncChanged = (domain: WebDAVSyncDomain) => {
   if (suppressAutoSync || !isAutomaticSyncEnabled()) return
   if (!getWebDAVSelection()[domain]) return
   if (domain === 'lists') listsChanged = true
@@ -283,11 +282,6 @@ async function uploadUserApis(path: string): Promise<number> {
     JSON.stringify({ version: '2', lastModified: timestamp, data: userApis })
   )
   return timestamp
-}
-
-const legacyPlayHistoryToStats = (history: unknown): LX.Player.PlayStatsItem[] | undefined => {
-  const stats = restoreCompatiblePlayStats(undefined, history)
-  return stats.length ? stats : undefined
 }
 
 const normalizeRemoteListsData = (value: unknown): ListsSyncFile => {

@@ -11,7 +11,7 @@ export const QUALITY_BADGE_TYPE: Record<string, BadgeType> = {
   '128k': 'hq',
 }
 
-export const QUALITY_BADGE_TEXT_KEY: Record<string, string> = {
+const QUALITY_BADGE_TEXT_KEY: Record<string, string> = {
   master: 'quality_lossless_master',
   atmos_plus: 'quality_lossless_atmos_plus',
   atmos: 'quality_lossless_atmos',
@@ -20,7 +20,7 @@ export const QUALITY_BADGE_TEXT_KEY: Record<string, string> = {
   '320k': 'quality_high_quality',
 }
 
-export const QUALITY_BADGE_RATE_TEXT: Record<string, string> = {
+const QUALITY_BADGE_RATE_TEXT: Record<string, string> = {
   '192k': '192k',
   '128k': '128k',
 }

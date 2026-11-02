@@ -71,8 +71,6 @@ export default ({
     [list, onSetPath, selected]
   )
 
-  // const dirList = useMemo(() => [parentDir, ...list], [list, parentDir])
-
   return (
     <View style={styles.main}>
       {ParentItemComponent}

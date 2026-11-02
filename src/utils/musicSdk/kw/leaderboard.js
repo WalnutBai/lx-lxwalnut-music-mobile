@@ -229,20 +229,12 @@ export default {
     return list
   },
   async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
     //   response = await this.getBoardsData()
     // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
     // console.log(response.body)
-    // if (response.statusCode !== 200 || !response.body.child) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.child)
     // // console.log(list)
     // console.log(JSON.stringify(list))
     // this.list = list
-    // return {
     //   list,
     //   source: 'kw',
     // }
@@ -290,6 +282,4 @@ export default {
   },
 
   // getDetailPageUrl(id) {
-  //   return `http://www.kuwo.cn/rankList/${id}`
-  // },
 }

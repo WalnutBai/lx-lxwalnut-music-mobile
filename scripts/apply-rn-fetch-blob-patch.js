@@ -1,7 +1,13 @@
 const fs = require('fs')
 const path = require('path')
 
-const target = path.resolve(__dirname, '..', 'node_modules', 'rn-fetch-blob', 'react-native.config.js')
+const target = path.resolve(
+  __dirname,
+  '..',
+  'node_modules',
+  'rn-fetch-blob',
+  'react-native.config.js'
+)
 const invalidConfig = `module.exports = {
   dependency: {
     hooks: {

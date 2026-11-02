@@ -28,7 +28,6 @@ const isMusickeyOnly = (cookie) => {
   return !hasSkey
 }
 
-
 const DAILY_PLAYLIST_TITLE_RE = /每日\s*30\s*首/
 
 const dailyCache = { date: '', list: [] }
@@ -394,11 +393,7 @@ export default {
 
       let body
       if (isMusickeyOnly(cookie)) {
-        ;({ body } = await signedCgi(
-          'music.recommend.RecommendFeed',
-          'get_recommend_feed',
-          param
-        ))
+        ;({ body } = await signedCgi('music.recommend.RecommendFeed', 'get_recommend_feed', param))
       } else {
         const payload = {
           comm: buildComm(),

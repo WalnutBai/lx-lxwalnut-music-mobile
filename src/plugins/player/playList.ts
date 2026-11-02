@@ -8,10 +8,10 @@ import settingState from '@/store/setting/state'
 import { webDAVLog } from '@/core/webdavMusic/logger'
 import { getPosition, getDuration } from './utils'
 
-
 const list: LX.Player.Track[] = []
 
-const defaultUserAgent = 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36'
+const defaultUserAgent =
+  'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36'
 const wyStreamHeaders = {
   Referer: 'https://music.163.com/',
   Origin: 'https://music.163.com',
@@ -22,7 +22,10 @@ const wyMediaUrlRxp = /^https?:\/\/(?:[^/]+\.)?music\.126\.net\//
 const toLocalFileUri = (path: string): string => {
   if (/^https?:\/\//.test(path)) return path
   const raw = path.startsWith('file://') ? path.slice('file://'.length) : path
-  const encoded = raw.split('/').map((segment) => encodeURIComponent(segment)).join('/')
+  const encoded = raw
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
   return `file://${encoded}`
 }
 
@@ -58,24 +61,26 @@ const syncWidgetNow = async () => {
     widgetSyncInfo.isPlaying,
     widgetSyncInfo.artwork,
     position,
-    duration,
-  ).catch(() => { })
+    duration
+  ).catch(() => {})
 }
 
 const formatMusicInfo = (musicInfo: LX.Player.PlayMusic) => {
-  return 'progress' in musicInfo ? {
-    id: musicInfo.id,
-    pic: musicInfo.metadata.musicInfo.meta.picUrl,
-    name: musicInfo.metadata.musicInfo.name,
-    singer: musicInfo.metadata.musicInfo.singer,
-    album: musicInfo.metadata.musicInfo.meta.albumName,
-  } : {
-    id: musicInfo.id,
-    pic: musicInfo.meta.picUrl,
-    name: musicInfo.name,
-    singer: musicInfo.singer,
-    album: musicInfo.meta.albumName,
-  }
+  return 'progress' in musicInfo
+    ? {
+        id: musicInfo.id,
+        pic: musicInfo.metadata.musicInfo.meta.picUrl,
+        name: musicInfo.metadata.musicInfo.name,
+        singer: musicInfo.metadata.musicInfo.singer,
+        album: musicInfo.metadata.musicInfo.meta.albumName,
+      }
+    : {
+        id: musicInfo.id,
+        pic: musicInfo.meta.picUrl,
+        name: musicInfo.name,
+        singer: musicInfo.singer,
+        album: musicInfo.meta.albumName,
+      }
 }
 
 const getTrackSource = (musicInfo: LX.Player.PlayMusic) => {
@@ -112,7 +117,8 @@ const getTrackHeaders = (musicInfo: LX.Player.PlayMusic, url?: string) => {
     const bvid = bvidMatch ? bvidMatch[0] : ''
     const headers = {
       Referer: `https://www.bilibili.com/video/${bvid}`,
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36 Edg/89.0.774.63',
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36 Edg/89.0.774.63',
     }
     return headers
   }
@@ -129,12 +135,13 @@ const buildTrackExtra = (musicInfo: LX.Player.PlayMusic, url?: string) => {
   const headers = getTrackHeaders(musicInfo, url)
   const source = getTrackSource(musicInfo)
   const result: any = {}
-  
+
   if (source === 'bilibili') {
     if (headers) {
       result.headers = headers
     }
-    result.userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36 Edg/89.0.774.63'
+    result.userAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36 Edg/89.0.774.63'
   } else {
     if (headers) {
       result.headers = headers
@@ -145,13 +152,22 @@ const buildTrackExtra = (musicInfo: LX.Player.PlayMusic, url?: string) => {
       }
     }
   }
-  
-  webDAVLog?.info('buildTrackExtra', { source, urlPrefix: url?.substring(0, 80), hasHeaders: !!result.headers, hasUserAgent: !!result.userAgent })
-  
+
+  webDAVLog?.info('buildTrackExtra', {
+    source,
+    urlPrefix: url?.substring(0, 80),
+    hasHeaders: !!result.headers,
+    hasUserAgent: !!result.userAgent,
+  })
+
   return result
 }
 
-const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'], duration?: LX.Player.Track['duration']): LX.Player.Track[] => {
+const buildTracks = (
+  musicInfo: LX.Player.PlayMusic,
+  url?: LX.Player.Track['url'],
+  duration?: LX.Player.Track['duration']
+): LX.Player.Track[] => {
   const mInfo = formatMusicInfo(musicInfo)
   const track = [] as LX.Player.Track[]
   const album = mInfo.album || undefined
@@ -221,7 +237,6 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
 
 export const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
 
-
 export const getCurrentTrackId = async () => {
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
   return list[currentTrackIndex]?.id
@@ -231,7 +246,12 @@ export const getCurrentTrack = async () => {
   return list[currentTrackIndex]
 }
 
-export const updateMetaData = async (musicInfo: LX.Player.MusicInfo, isPlay: boolean, lyric?: string, force = false) => {
+export const updateMetaData = async (
+  musicInfo: LX.Player.MusicInfo,
+  isPlay: boolean,
+  lyric?: string,
+  force = false
+) => {
   if (!force && isPlay == state.isPlaying) {
     const duration = await TrackPlayer.getDuration()
     if (state.prevDuration != duration) {
@@ -253,19 +273,18 @@ export const updateMetaData = async (musicInfo: LX.Player.MusicInfo, isPlay: boo
 export const initTrackInfo = async (musicInfo: LX.Player.PlayMusic, mInfo: LX.Player.MusicInfo) => {
   const tracks = buildTracks(musicInfo)
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
-  const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  await TrackPlayer.skip(queue.findIndex(t => t.id == tracks[0].id))
+  const queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
+  await TrackPlayer.skip(queue.findIndex((t) => t.id == tracks[0].id))
   delayUpdateMusicInfo(mInfo)
 }
-
 
 const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
   const tracks = buildTracks(musicInfo, url)
   const track = tracks[0]
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
-  const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  await TrackPlayer.skip(queue.findIndex(t => t.id == track.id))
+  const queue = (await TrackPlayer.getQueue()) as LX.Player.Track[]
+  await TrackPlayer.skip(queue.findIndex((t) => t.id == track.id))
 
   if (currentTrackIndex == null) {
     if (!isTempTrack(track.id as string)) {
@@ -286,7 +305,11 @@ const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time
   }
 
   if (queue.length > 2) {
-    void TrackPlayer.remove(Array(queue.length - 2).fill(null).map((_, i) => i)).then(() => {
+    void TrackPlayer.remove(
+      Array(queue.length - 2)
+        .fill(null)
+        .map((_, i) => i)
+    ).then(() => {
       list.splice(0, list.length - 2)
     })
   }
@@ -294,7 +317,7 @@ const handlePlayMusic = async (musicInfo: LX.Player.PlayMusic, url: string, time
 let playPromise = Promise.resolve()
 let actionId = Math.random()
 export const playMusic = (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
-  const id = actionId = Math.random()
+  const id = (actionId = Math.random())
   void playPromise.finally(() => {
     if (id != actionId) return
     playPromise = handlePlayMusic(musicInfo, url, time)
@@ -305,7 +328,7 @@ export const playMusic = (musicInfo: LX.Player.PlayMusic, url: string, time: num
 // let duration = 0
 let prevArtwork: string | undefined
 const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
-  state.isPlaying = await TrackPlayer.getState() == State.Playing
+  state.isPlaying = (await TrackPlayer.getState()) == State.Playing
   let artwork = mInfo.pic ?? prevArtwork
   if (mInfo.pic) prevArtwork = mInfo.pic
   let mainTitle: string
@@ -317,13 +340,16 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
     mainTitle = lyric
     artistText = `${mInfo.name}${mInfo.singer ? ` - ${mInfo.singer}` : ''}`
   }
-  await TrackPlayer.updateNowPlayingMetadata({
-    title: mainTitle,
-    artist: artistText,
-    album: undefined, // Do not set subText to avoid duplicate song name in status bar
-    artwork,
-    duration: state.prevDuration || 0,
-  }, state.isPlaying)
+  await TrackPlayer.updateNowPlayingMetadata(
+    {
+      title: mainTitle,
+      artist: artistText,
+      album: undefined, // Do not set subText to avoid duplicate song name in status bar
+      artwork,
+      duration: state.prevDuration || 0,
+    },
+    state.isPlaying
+  )
 
   const realSongName = mInfo.name ?? 'Unknow'
   const realSinger = mInfo.singer ?? ''
@@ -332,7 +358,7 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
     (state.prevDuration || 0) * 1000,
     realSongName,
     realSinger,
-    realAlbum,
+    realAlbum
   )
 
   // Update home screen widgets (4x1 & 4x2)
@@ -351,10 +377,11 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
   }
   void syncWidgetNow()
   if (state.isPlaying) {
-    widgetSyncTimer = BackgroundTimer.setInterval(() => { void syncWidgetNow() }, 1000)
+    widgetSyncTimer = BackgroundTimer.setInterval(() => {
+      void syncWidgetNow()
+    }, 1000)
   }
 }
-
 
 const debounceUpdateMetaInfoTools = {
   updateMetaPromise: Promise.resolve(),

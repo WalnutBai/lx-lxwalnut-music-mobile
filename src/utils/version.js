@@ -1,5 +1,12 @@
 import { httpGet } from '@/utils/request'
-import { downloadFile, stopDownload, privateStorageDirectoryPath, existsFile, stat, unlink } from '@/utils/fs'
+import {
+  downloadFile,
+  stopDownload,
+  privateStorageDirectoryPath,
+  existsFile,
+  stat,
+  unlink,
+} from '@/utils/fs'
 import { getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
 import { APP_PROVIDER_NAME, RELEASE_REPO } from '@/config/constant'
 import { getAccelOrder, rawFileUrl, releaseAssetUrl } from '@/utils/githubAccel'
@@ -114,45 +121,55 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
         })
         downloadJobId = jobId
 
-        promise.then(async (result) => {
-          if (downloadError) {
-            reject(downloadError)
-            return
-          }
+        promise
+          .then(async (result) => {
+            if (downloadError) {
+              reject(downloadError)
+              return
+            }
 
-          const fileExists = await existsFile(savePath)
+            const fileExists = await existsFile(savePath)
 
-          if (!fileExists) {
-            reject(new Error(`Download completed but file not found at ${savePath}`))
-            return
-          }
+            if (!fileExists) {
+              reject(new Error(`Download completed but file not found at ${savePath}`))
+              return
+            }
 
-          const statInfo = await stat(savePath)
+            const statInfo = await stat(savePath)
 
-          if (statInfo.size < MIN_APK_SIZE) {
-            log.error(`APP download_invalid_file url=${url} size=${statInfo.size} reason=too_small action=next_url`)
-            reject(new Error(`Downloaded file is not a valid apk: ${statInfo.size} bytes`))
-            return
-          }
+            if (statInfo.size < MIN_APK_SIZE) {
+              log.error(
+                `APP download_invalid_file url=${url} size=${statInfo.size} reason=too_small action=next_url`
+              )
+              reject(new Error(`Downloaded file is not a valid apk: ${statInfo.size} bytes`))
+              return
+            }
 
-          if (statInfo.size !== contentLength && contentLength > 0) {
-            log.warn(`APP download_size_mismatch id=${version} expected=${contentLength} actual=${statInfo.size} reason=conflict action=continue`)
-          }
+            if (statInfo.size !== contentLength && contentLength > 0) {
+              log.warn(
+                `APP download_size_mismatch id=${version} expected=${contentLength} actual=${statInfo.size} reason=conflict action=continue`
+              )
+            }
 
-          apkSavePath = savePath
-          resolve(updateApp())
-        }).catch(reject)
+            apkSavePath = savePath
+            resolve(updateApp())
+          })
+          .catch(reject)
       })
 
       return result
     } catch (err) {
-      log.error(`APP download_update_failed url=${url} attempt=${i + 1} reason=${err?.message || err || 'unknown'}`)
+      log.error(
+        `APP download_update_failed url=${url} attempt=${i + 1} reason=${err?.message || err || 'unknown'}`
+      )
       lastError = err
       continue
     }
   }
 
-  log.error(`APP download_update_failed stage=all_urls_exhausted maxAttempts=${urls.length} reason=unknown`)
+  log.error(
+    `APP download_update_failed stage=all_urls_exhausted maxAttempts=${urls.length} reason=unknown`
+  )
   throw lastError
 }
 

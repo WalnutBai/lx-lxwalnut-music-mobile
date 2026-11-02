@@ -12,8 +12,7 @@ import dailyRec from './dailyRec'
 import topCard from './topCard'
 import homeFeed from './homeFeed'
 import user from './user'
-import {resolveQualityAlias} from "@/utils/musicSdk/utils";
-// import tipSearch from './tipSearch'
+import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 
 const kg = {
   // tipSearch,
@@ -29,15 +28,13 @@ const kg = {
   homeFeed,
   user,
   getMusicUrl(songInfo, type) {
-    const qualityToRequest = resolveQualityAlias('kg', type);
-    return apis('kg').getMusicUrl(songInfo, qualityToRequest);
+    const qualityToRequest = resolveQualityAlias('kg', type)
+    return apis('kg').getMusicUrl(songInfo, qualityToRequest)
   },
   getLyric(songInfo) {
     return lyric.getLyric(songInfo)
   },
   // getLyric(songInfo) {
-  //   return apis('kg').getLyric(songInfo);
-  // },
   getPic(songInfo) {
     return pic.getPic(songInfo)
   },
@@ -45,8 +42,6 @@ const kg = {
     return `https://www.kugou.com/song/#hash=${songInfo.hash}&album_id=${songInfo.albumId}`
   },
   // getPic(songInfo) {
-  //   return apis('kg').getPic(songInfo);
-  // },
 }
 
 export default kg

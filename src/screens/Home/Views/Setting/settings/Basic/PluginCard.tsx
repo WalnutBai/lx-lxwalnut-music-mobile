@@ -34,7 +34,7 @@ const ActionBtn = ({ icon, label, onPress }: ActionProps) => {
   )
 }
 
-export interface PluginCardProps {
+interface PluginCardProps {
   name: string
   version: string
   author: string
@@ -109,12 +109,7 @@ export default memo(
             </Text>
           ) : null}
           {author ? (
-            <Text
-              size={12}
-              color={theme['c-font-label']}
-              numberOfLines={1}
-              style={styles.author}
-            >
+            <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.author}>
               {t('plugin_card_author', { author })}
             </Text>
           ) : null}
@@ -133,12 +128,12 @@ export default memo(
           />
         </View>
         <View style={styles.actions}>
-          <ActionBtn icon="trash-outline" label={t('plugin_card_uninstall')} onPress={onUninstall} />
           <ActionBtn
-            icon="arrow-down-tray"
-            label={t('plugin_card_export')}
-            onPress={onExport}
+            icon="trash-outline"
+            label={t('plugin_card_uninstall')}
+            onPress={onUninstall}
           />
+          <ActionBtn icon="arrow-down-tray" label={t('plugin_card_export')} onPress={onExport} />
           {homepage ? (
             <ActionBtn icon="share" label={t('plugin_card_share')} onPress={onShare} />
           ) : null}

@@ -3,12 +3,8 @@ import { View, PanResponder } from 'react-native'
 import { useDrag } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-// import { scaleSizeW } from '@/utils/pixelRatio'
-// import { AppColors } from '@/theme'
 
 const DefaultBar = memo(() => {
-  // const theme = useTheme()
-
   return (
     <View
       style={{
@@ -55,7 +51,6 @@ const PreassBar = memo(
       onDragState,
       setDragProgress
     )
-    // const handlePress = useCallback((event: GestureResponderEvent) => {
     //   onPress(event.nativeEvent.locationX)
     // }, [onPress])
 
@@ -100,7 +95,6 @@ const Progress = ({
   onDragChange?: (dragState: { isDraging: boolean; dragProgress: number }) => void
   activeColorOverride?: string
 }) => {
-  // const { progress } = usePlayTimeBuffer()
   const theme = useTheme()
   const [draging, setDraging] = useState(false)
   const [dragProgress, setDragProgress] = useState(0)
@@ -172,8 +166,6 @@ const Progress = ({
   )
 }
 
-// const progressContentPadding = 9
-// const progressHeight = 3
 const styles = createStyle({
   progress: {
     flex: 1,

@@ -17,7 +17,7 @@ import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
 import { useSettingValue } from '@/store/setting/hook'
 
-export interface ActiveListProps {
+interface ActiveListProps {
   onShowSearchBar: () => void
   onScrollToTop: () => void
   showCover: boolean
@@ -94,7 +94,11 @@ export default forwardRef<ActiveListType, ActiveListProps>(
         }}
       >
         <Icon
-          style={k > 1 ? { ...styles.currentListIcon, paddingLeft: s(15), paddingRight: s(10) } : styles.currentListIcon}
+          style={
+            k > 1
+              ? { ...styles.currentListIcon, paddingLeft: s(15), paddingRight: s(10) }
+              : styles.currentListIcon
+          }
           color={theme['c-button-font']}
           name={onBack ? 'chevron-left' : 'chevron-right'}
           size={onBack ? 18 : 12}
@@ -123,7 +127,9 @@ export default forwardRef<ActiveListType, ActiveListProps>(
           </>
         ) : (
           <Text
-            style={ft(15) ? { ...styles.currentListText, fontSize: ft(15) } : styles.currentListText}
+            style={
+              ft(15) ? { ...styles.currentListText, fontSize: ft(15) } : styles.currentListText
+            }
             numberOfLines={1}
             color={theme['c-button-font']}
           >

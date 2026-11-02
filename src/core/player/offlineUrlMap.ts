@@ -29,7 +29,10 @@ const load = async () => {
           }
         }
       } catch (err: unknown) {
-        console.log('OFFLINE_CACHE event=map_read_failed action=rebuild error=', err instanceof Error ? err.message : err)
+        console.log(
+          'OFFLINE_CACHE event=map_read_failed action=rebuild error=',
+          err instanceof Error ? err.message : err
+        )
       }
       isLoaded = true
     })()
@@ -41,9 +44,16 @@ const saveNow = () => {
   const obj: Record<string, OfflineUrlEntry> = {}
   for (const [key, entry] of urlMap) obj[key] = entry
   writeFile(MAP_PATH, JSON.stringify(obj))
-    .then(() => { console.log(`CACHE_TRACE#0 OFFLINE_CACHE event=map_persisted entries=${Object.keys(obj).length}`) })
+    .then(() => {
+      console.log(
+        `CACHE_TRACE#0 OFFLINE_CACHE event=map_persisted entries=${Object.keys(obj).length}`
+      )
+    })
     .catch((err: unknown) => {
-      console.log('OFFLINE_CACHE event=map_write_failed error=', err instanceof Error ? err.message : err)
+      console.log(
+        'OFFLINE_CACHE event=map_write_failed error=',
+        err instanceof Error ? err.message : err
+      )
     })
 }
 
@@ -78,14 +88,16 @@ export const recordOfflineUrl = (
     }
   }
   urlMap.set(newKey, { url, quality: q, ts: Date.now() })
-  console.log(`CACHE_TRACE#1 OFFLINE_CACHE event=map_recorded song_id=${id} source=${source} quality=${q || 'unspecified'} url=${url}`)
+  console.log(
+    `CACHE_TRACE#1 OFFLINE_CACHE event=map_recorded song_id=${id} source=${source} quality=${q || 'unspecified'} url=${url}`
+  )
   saveNow()
 }
 
 export const getOfflineCachedUrl = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   quality?: string
-): Promise<{ url: string, quality: string } | null> => {
+): Promise<{ url: string; quality: string } | null> => {
   if ('progress' in musicInfo) return null
   const source = musicInfo.source
   const id = musicInfo.id
@@ -102,13 +114,16 @@ export const getOfflineCachedUrl = async (
     }
   }
   if (!entry) {
-    let found: { key: string, entry: OfflineUrlEntry } | null = null
+    let found: { key: string; entry: OfflineUrlEntry } | null = null
     const stale: string[] = []
     for (const [k, e] of urlMap) {
       if (!k.startsWith(`${source}||${id}||`)) continue
       const ok = await isCached(e.url).catch(() => false)
       if (ok) {
-        if (e.quality === requestedQuality) { found = { key: k, entry: e }; break }
+        if (e.quality === requestedQuality) {
+          found = { key: k, entry: e }
+          break
+        }
         if (!found) found = { key: k, entry: e }
       } else stale.push(k)
     }
@@ -116,20 +131,28 @@ export const getOfflineCachedUrl = async (
     if (stale.length) saveNow()
     if (found) {
       const finalQuality = requestedQuality || found.entry.quality
-      console.log(`CACHE_TRACE#7 OFFLINE_CACHE event=hit_with_quality_fallback song_id=${id} source=${source} quality=${finalQuality} url=${found.entry.url}`)
+      console.log(
+        `CACHE_TRACE#7 OFFLINE_CACHE event=hit_with_quality_fallback song_id=${id} source=${source} quality=${finalQuality} url=${found.entry.url}`
+      )
       return { url: found.entry.url, quality: finalQuality }
     }
-    console.log(`CACHE_TRACE#5 OFFLINE_CACHE event=fallback_map_miss song_id=${id} source=${source} quality=${requestedQuality || 'unspecified'}`)
+    console.log(
+      `CACHE_TRACE#5 OFFLINE_CACHE event=fallback_map_miss song_id=${id} source=${source} quality=${requestedQuality || 'unspecified'}`
+    )
     return null
   }
   const cached = await isCached(entry.url).catch(() => false)
   if (!cached) {
-    console.log(`CACHE_TRACE#6 OFFLINE_CACHE event=fallback_cache_invalid song_id=${id} source=${source} quality=${entry.quality}`)
+    console.log(
+      `CACHE_TRACE#6 OFFLINE_CACHE event=fallback_cache_invalid song_id=${id} source=${source} quality=${entry.quality}`
+    )
     urlMap.delete(key)
     saveNow()
     return null
   }
   const finalQuality = requestedQuality || entry.quality
-  console.log(`CACHE_TRACE#7 OFFLINE_CACHE event=hit song_id=${id} source=${source} quality=${finalQuality} url=${entry.url}`)
+  console.log(
+    `CACHE_TRACE#7 OFFLINE_CACHE event=hit song_id=${id} source=${source} quality=${finalQuality} url=${entry.url}`
+  )
   return { url: entry.url, quality: finalQuality }
 }

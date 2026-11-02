@@ -29,7 +29,7 @@ const timeExp = /^\[([\d:.]*)\]{1}/g
 const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
 const lyricxTag = /^<-?\d+,-?\d+>/
 export default {
-    sortLrcArr(arr) {
+  sortLrcArr(arr) {
     const lrcSet = new Set()
     let lrc = []
     let lrcT = []

@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readPic } from '@/utils/localMediaMetadata'
 
-export const useLocalCover = (
-  path: string | undefined,
-  storedPicUrl: string | undefined
-) => {
+export const useLocalCover = (path: string | undefined, storedPicUrl: string | undefined) => {
   const [pic, setPic] = useState(storedPicUrl ?? '')
   const triedFresh = useRef(false)
 

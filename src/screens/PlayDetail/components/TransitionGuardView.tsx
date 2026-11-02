@@ -1,7 +1,6 @@
 import { memo, useEffect, useState } from 'react'
 import { View, type ViewProps } from 'react-native'
 
-
 const GUARD_MS = 500
 
 export default memo((props: ViewProps) => {

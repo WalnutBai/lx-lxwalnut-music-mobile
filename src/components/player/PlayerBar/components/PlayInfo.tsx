@@ -21,12 +21,20 @@ const PADDING_TOP_PROGRESS = PADDING_TOP + MARGIN_TOP
 
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
-  return <Text size={FONT_SIZE} color={theme['c-500']}>{timeStr}</Text>
+  return (
+    <Text size={FONT_SIZE} color={theme['c-500']}>
+      {timeStr}
+    </Text>
+  )
 }
 
 const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
-  return <Text size={FONT_SIZE} color={theme['c-500']}>{timeStr}</Text>
+  return (
+    <Text size={FONT_SIZE} color={theme['c-500']}>
+      {timeStr}
+    </Text>
+  )
 })
 
 export default ({ isHome }: { isHome: boolean }) => {
@@ -36,9 +44,15 @@ export default ({ isHome }: { isHome: boolean }) => {
   const buffered = useBufferProgress()
   const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
 
-  usePageVisible([COMPONENT_IDS.home], useCallback((visible) => {
-    if (isHome) setAutoUpdate(visible)
-  }, [isHome]))
+  usePageVisible(
+    [COMPONENT_IDS.home],
+    useCallback(
+      (visible) => {
+        if (isHome) setAutoUpdate(visible)
+      },
+      [isHome]
+    )
+  )
 
   if (isOldPlayerStyle) {
     return (
@@ -46,13 +60,24 @@ export default ({ isHome }: { isHome: boolean }) => {
         <View style={styles.status}>
           <Status autoUpdate={autoUpdate} />
         </View>
-        <View style={{ flexGrow: 0, flexShrink: 0, flexDirection: 'row', alignItems: 'flex-start' }} >
+        <View
+          style={{ flexGrow: 0, flexShrink: 0, flexDirection: 'row', alignItems: 'flex-start' }}
+        >
           <PlayTimeCurrent timeStr={nowPlayTimeStr} />
-          <Text size={FONT_SIZE} color={theme['c-500']}> / </Text>
+          <Text size={FONT_SIZE} color={theme['c-500']}>
+            {' '}
+            /{' '}
+          </Text>
           <PlayTimeMax timeStr={maxPlayTimeStr} />
         </View>
         <View style={[StyleSheet.absoluteFill, stylesRaw.progress]}>
-          <Progress progress={progress} duration={maxPlayTime} buffered={buffered} paddingTop={PADDING_TOP_PROGRESS} variant="old" />
+          <Progress
+            progress={progress}
+            duration={maxPlayTime}
+            buffered={buffered}
+            paddingTop={PADDING_TOP_PROGRESS}
+            variant="old"
+          />
         </View>
       </View>
     )
@@ -64,7 +89,6 @@ export default ({ isHome }: { isHome: boolean }) => {
     </View>
   )
 }
-
 
 const styles = createStyle({
   container: {

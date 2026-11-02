@@ -8,14 +8,13 @@ import {
   readFile,
   writeFile,
   mkdir,
-  copyFile,
   unlink,
   readFileAsBase64,
 } from '@/utils/fs'
 import { type ImageSourcePropType } from 'react-native'
 import { createThemeColors } from './utils'
 import { createZip, parseZip, uint8ToBase64, base64ToUint8 } from './zipUtils'
-import { resolveLocalFontPath, THEME_FONT_DIR } from '@/core/theme/font'
+import { resolveLocalFontPath } from '@/core/theme/font'
 
 const fixThemeColorFormat = (theme: LX.Theme): LX.Theme => {
   try {
@@ -112,7 +111,12 @@ export const removeTheme = async (id: string) => {
       await unlink(path)
       console.log('THEME_REMOVE event=image_deleted path=', path)
     } catch (err) {
-      console.error('THEME_REMOVE event=image_delete_failed path=', path, '| error=', err instanceof Error ? err.message : err)
+      console.error(
+        'THEME_REMOVE event=image_delete_failed path=',
+        path,
+        '| error=',
+        err instanceof Error ? err.message : err
+      )
     }
   }
   const removedFontRef = removed?.config?.extInfo?.['font-family']
@@ -122,7 +126,12 @@ export const removeTheme = async (id: string) => {
       await unlink(removedFontPath)
       console.log('THEME_REMOVE event=font_deleted path=', removedFontPath)
     } catch (err) {
-      console.error('THEME_REMOVE event=font_delete_failed path=', removedFontPath, '| error=', err instanceof Error ? err.message : err)
+      console.error(
+        'THEME_REMOVE event=font_delete_failed path=',
+        removedFontPath,
+        '| error=',
+        err instanceof Error ? err.message : err
+      )
     }
   }
   console.log('THEME_REMOVE event=finished')
@@ -258,7 +267,10 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
             await writeFile(fontPath, fontBase64, 'base64')
             themeData.config.extInfo['font-family'] = `file://${fontPath}`
           } catch (err) {
-            console.error('THEME_IMPORT event=font_unpack_failed action=clear_reference error=', err instanceof Error ? err.message : err)
+            console.error(
+              'THEME_IMPORT event=font_unpack_failed action=clear_reference error=',
+              err instanceof Error ? err.message : err
+            )
             delete themeData.config.extInfo['font-family']
             delete themeData.config.extInfo['font-name']
           }
@@ -342,7 +354,14 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
   }
 
   console.log('THEME_EXPORT event=start')
-  console.log('THEME_EXPORT event=target theme_id=', themeId, '| found=', !!theme, '| name=', theme?.name)
+  console.log(
+    'THEME_EXPORT event=target theme_id=',
+    themeId,
+    '| found=',
+    !!theme,
+    '| name=',
+    theme?.name
+  )
   console.log(
     '[Theme Export] 原始背景图引用:',
     JSON.stringify({
@@ -367,12 +386,20 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     targetExtInfo: any
   ): Promise<void> => {
     if (!uri || isUrl(uri)) {
-      console.log(`THEME_EXPORT event=asset_skipped label=${label} reason=empty_or_remote uri=`, uri)
+      console.log(
+        `THEME_EXPORT event=asset_skipped label=${label} reason=empty_or_remote uri=`,
+        uri
+      )
       targetExtInfo[field] = ''
       return
     }
     const imgPath = resolveLocalImgPath(uri)
-    console.log(`THEME_EXPORT event=asset_resolved label=${label} uri=`, uri, '| local_path=', imgPath)
+    console.log(
+      `THEME_EXPORT event=asset_resolved label=${label} uri=`,
+      uri,
+      '| local_path=',
+      imgPath
+    )
     if (!imgPath) {
       console.log(`THEME_EXPORT event=asset_cleared label=${label} reason=resolve_empty`)
       targetExtInfo[field] = ''
@@ -393,7 +420,10 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
         zipFiles.length
       )
     } catch (err) {
-      console.error(`THEME_EXPORT event=asset_read_failed label=${label} path=${readPath} error=`, err instanceof Error ? err.message : err)
+      console.error(
+        `THEME_EXPORT event=asset_read_failed label=${label} path=${readPath} error=`,
+        err instanceof Error ? err.message : err
+      )
       targetExtInfo[field] = ''
     }
   }
@@ -451,7 +481,10 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
           (fontBase64 as string).length
         )
       } catch (err) {
-        console.error('THEME_EXPORT event=font_read_failed action=clear_reference error=', err instanceof Error ? err.message : err)
+        console.error(
+          'THEME_EXPORT event=font_read_failed action=clear_reference error=',
+          err instanceof Error ? err.message : err
+        )
         delete exportData.config.extInfo['font-family']
         delete exportData.config.extInfo['font-name']
       }
@@ -524,11 +557,7 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
     if (hex) {
       const h = hex[1].length === 3 ? hex[1].replace(/./g, (c) => c + c) : hex[1]
-      return [
-        parseInt(h.slice(0, 2), 16),
-        parseInt(h.slice(2, 4), 16),
-        parseInt(h.slice(4, 6), 16),
-      ]
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
     }
     const rgb = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(color)
     if (rgb) return [Math.round(+rgb[1]), Math.round(+rgb[2]), Math.round(+rgb[3])]
@@ -555,12 +584,22 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     m = /^#([0-9a-f]{6})$/i.exec(c)
     if (m) {
       const h = m[1]
-      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1]
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16),
+        1,
+      ]
     }
     m = /^#([0-9a-f]{3})$/i.exec(c)
     if (m) {
       const h = m[1].replace(/./g, (x) => x + x)
-      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1]
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16),
+        1,
+      ]
     }
     m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/i.exec(c)
     if (m) {
@@ -590,6 +629,25 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     const n = Number(raw)
     return Number.isFinite(n) ? n : fallback
   }
+  /**
+   * 读「模糊度 / 透明度」：**当前配置 → 另一份配置 → 默认值**。
+   *
+   * ⚠️ 2026-11-03 用户：「编辑主题里拖完滑杆，返回后没效果」。
+   * 主题有亮/暗两份配置，而这两个值不分亮暗。编辑器默认写「亮色」，
+   * 而 App 当时跑在「暗色」——只读当前那份就等于没设。这里两份都认。
+   */
+  const readBgNum = (key: 'bg-blur' | 'bg-opacity', fallback: number): number => {
+    const pick = (raw: string | undefined): number | null => {
+      if (raw == null || raw === '') return null
+      const n = Number(raw)
+      return Number.isFinite(n) ? n : null
+    }
+    const current = pick(theme.config.extInfo[key])
+    if (current != null) return current
+    const other = pick(theme.darkConfig?.extInfo?.[key])
+    if (other != null) return other
+    return fallback
+  }
   const surfaceBase = surfaceColor('c-surface', theme.isDark ? 0.06 : 0.04)
   const surfaceElevated = surfaceColor('c-surface-elevated', theme.isDark ? 0.1 : 0.07)
   const flattenBaseOf = (color: string): string => {
@@ -618,7 +676,8 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
       · alpha >= 0.5 → 用主题自己的值；
       · alpha < 0.5  → 同色相加 alpha 到 **0.62**（= 上游 `customBackgroundSurfaceColors.backdrop`）。
   */
-  const rawBackdrop = (theme.config.extInfo['c-backdrop'] as string | undefined) || contentBackground
+  const rawBackdrop =
+    (theme.config.extInfo['c-backdrop'] as string | undefined) || contentBackground
   const backdropColor = (() => {
     const c = parseRgba(rawBackdrop)
     if (!c) return rawBackdrop
@@ -687,8 +746,18 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-backdrop': backdropColor,
     'c-root-background': rootBackground,
     'c-input-background': inputBackground,
-    'bg-blur': toNum(theme.config.extInfo['bg-blur'], 20),
-    'bg-opacity': toNum(theme.config.extInfo['bg-opacity'], 60),
+    /*
+      ⚠️ 2026-11-03 用户：「预设主题的壁纸糊成一坨」，对照上游是**清晰的**。
+      根因：这两个值原来有全局默认（模糊 20 / 透明度 60），而预设主题的 extInfo 里
+      根本没有这两项 —— 于是**每个内置主题都被强行套上 20 的模糊**，糊成一片。
+      上游的预设主题是「图直接铺、不模糊」。
+
+      现在：**没声明就按"不模糊、不透明"**（0 / 100）。只有主题自己设置过
+      （新建主题的种子会写 20 / 60，用户拖过滑杆也会写）才生效 ——
+      也就不会再出现"改一个主题、别的主题跟着变糊"。
+    */
+    'bg-blur': readBgNum('bg-blur', 0),
+    'bg-opacity': readBgNum('bg-opacity', 100),
     'c-liked': theme.config.extInfo['c-liked']!,
     'bg-image': bgImg,
     'bg-image-landscape': bgImgLandscape,
@@ -701,8 +770,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
   return activeTheme as const
 }
 
-// const copyTheme = (theme: LX.Theme): LX.Theme => {
-//   return {
 //     ...theme,
 //     config: {
 //       ...theme.config,

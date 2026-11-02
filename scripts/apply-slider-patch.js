@@ -8,12 +8,19 @@ const fs = require('fs')
 const path = require('path')
 
 const ROOT = path.resolve(__dirname, '..')
-const TARGET = path.join(ROOT, 'node_modules', '@react-native-community', 'slider', 'dist', 'Slider.js')
+const TARGET = path.join(
+  ROOT,
+  'node_modules',
+  '@react-native-community',
+  'slider',
+  'dist',
+  'Slider.js'
+)
 
 const REPLACEMENTS = [
   {
     from: 'var _useState=(0,_react.useState)(props.value||props.minimumValue||_constants.constants.SLIDER_DEFAULT_INITIAL_VALUE)',
-    to: 'var _useState=(0,_react.useState)(typeof props.value===\'number\'?props.value:props.minimumValue||_constants.constants.SLIDER_DEFAULT_INITIAL_VALUE)',
+    to: "var _useState=(0,_react.useState)(typeof props.value==='number'?props.value:props.minimumValue||_constants.constants.SLIDER_DEFAULT_INITIAL_VALUE)",
   },
   {
     from: 'var value=Number.isNaN(props.value)||!props.value?undefined:props.value;',

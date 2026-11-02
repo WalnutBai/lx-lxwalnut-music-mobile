@@ -1,13 +1,11 @@
 import { View } from 'react-native'
 import { usePlayerMusicInfo } from '@/store/player/hook'
-// import { toast } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { createStyle, formatMusicName } from '@/utils/tools'
 
 export default () => {
-  // const { t } = useTranslation()
   const musicInfo = usePlayerMusicInfo()
   const downloadFileName = useSettingValue('download.fileName')
   const castEnabled = useSettingValue('common.xiaoai_cast')
@@ -31,7 +29,9 @@ export default () => {
       ) : null}
       <Text
         style={styles.title}
-        color={theme['c-music-bar-font'] || (theme.isDark ? theme['c-font'] : theme['c-font-label'])}
+        color={
+          theme['c-music-bar-font'] || (theme.isDark ? theme['c-font'] : theme['c-font-label'])
+        }
         numberOfLines={1}
       >
         {title}

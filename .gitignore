@@ -1,126 +1,181 @@
-# OSX
+# ------------------------------------------------------------------
+# OS / editor noise
+# ------------------------------------------------------------------
 .DS_Store
-
-
-# Xcode
-#
-build/
-*.pbxuser
-!default.pbxuser
-*.mode1v3
-!default.mode1v3
-*.mode2v3
-!default.mode2v3
-*.perspectivev3
-!default.perspectivev3
-xcuserdata
-*.xccheckout
-*.moved-aside
-DerivedData
-*.hmap
-*.ipa
-*.xcuserstate
-ios/.xcode.env.local
-
-# Android/IntelliJ
-#
-build/
-.idea
-.trae
-.gradle
-local.properties
-keystore.properties
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
 *.iml
-*.hprof
-.cxx/
 
-# node.js
-#
+# ------------------------------------------------------------------
+# Node / JS toolchain
+# ------------------------------------------------------------------
 node_modules/
-npm-debug.log
-yarn-error.log
+.npm/
+.yarn/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+yarn-debug.log*
 
-# BUCK
+# ------------------------------------------------------------------
+# Native build output
+# ------------------------------------------------------------------
+build/
+.gradle/
+.cxx/
 buck-out/
-\.buckd/
-*.keystore
-!debug.keystore
+.buckd/
+*.hprof
 
-# fastlane
-#
-# It is recommended to not store the screenshots in the git repo. Instead, use fastlane to re-generate the
-# screenshots whenever they are needed.
-# For more information about the recommended setup visit:
-# https://docs.fastlane.tools/best-practices/source-control/
-
-**/fastlane/report.xml
-**/fastlane/Preview.html
-**/fastlane/screenshots
-**/fastlane/test_output
-
-# Bundle artifact
+# ------------------------------------------------------------------
+# React Native bundle artifacts
+# ------------------------------------------------------------------
 *.jsbundle
-
-# Debug bundle artifacts (from `npm run build-test`)
 /index.android.bundle
 /res/
-
-# Android assets 目录里的 JS bundle —— `npm run bundle-android` 会把 dev bundle 直接写进
-# android/app/src/main/assets/，那是打包读取的目录，产物不该进仓库。
-# 只匹配 assets 根下一层的 *.bundle（不含 music-recognition/afp.bundle.js 这类源文件）。
+# `npm run bundle-android` writes into android assets; never commit that output.
 android/app/src/main/assets/*.bundle
+android/app/src/main/assets/index.android.*
 
-# Ruby / CocoaPods
-/ios/Pods/
-/vendor/bundle/
-
-# testing
-/coverage
-
-# User specified
-Walnut.jks
-android/app/Walnut.jks
-lx-lxwalnut-music-mobile.zip
-publish/*
-!publish/announcement.json
-!publish/images/
-!publish/images/**
-
-# Local development configuration (should not be committed)
-android/gradle-local.properties
-
-# Generated RN bundle assets (react-native bundle dumps images into drawable-*)
+# Images dumped into drawable-* by `react-native bundle --assets-dest`
 android/app/src/main/res/drawable-*/node_modules_*
 android/app/src/main/res/drawable-*/src_*
 android/app/src/main/res/drawable-*/publish_*
 
-# graphify knowledge graph output (local only, rebuild with `graphify update .`)
-graphify-out/
-lx-x.zip
+# ------------------------------------------------------------------
+# Local config, signing keys, secrets
+# ------------------------------------------------------------------
+local.properties
+keystore.properties
+gradle-local.properties
+android/gradle-local.properties
+*.jks
+*.keystore
+!debug.keystore
+!android/app/debug.keystore
+*.env
+.env*
+!.env.example
+*.p12
+*.pem
 
-# Local diagnostic artifacts
+# ------------------------------------------------------------------
+# Packaging output
+# ------------------------------------------------------------------
+*.zip
+*.apk
+*.aab
+*.ipa
+*.exe
+
+# ------------------------------------------------------------------
+# Logs, crash dumps, adb / reverse-engineering dumps
+# ------------------------------------------------------------------
+*.log
+hs_err_pid*.log
+replay_pid*.log
+tsc_out.txt
 /regression-check.js
+/regression-check-assets/
 /current*.xml
+/window.xml
 /detail-result.xml
 /home-after-back.xml
 /play-detail*.xml
-/window.xml
-/hs_err_pid*.log
-/android/build_debug*.log
-/android/hs_err_pid*.log
-/android/replay_pid*.log
+/le-*.json
+/mcp-tools.json
+/NUL
 
-
-# Local generated bundles, test assets, and agent recovery files
+# ------------------------------------------------------------------
+# Local backups, scratch dirs, tmp files
+# ------------------------------------------------------------------
+*.bak
+*.orig
+*.rej
 /.tmp*/
 /.tmp*.bundle
-/regression-check-assets/
+/.*backup*/
+/backup-*/
+/.dock-backup*/
 /.omp-backups/
 /.omp-metro-index.bundle
 /.omp-verify-workers/
-/NUL
-
-# MCP / APK reverse-engineering tool dumps and local test media
-/le-*.json
-/mcp-tools.json
 /.agnes/
+/.mimocode/
+/.codegraph/
+/.claude/
+/.cursor/
+/.codebuddy/
+
+# ------------------------------------------------------------------
+# AI agent scratch / memory / handoff artifacts
+# ------------------------------------------------------------------
+.workbuddy/
+.workbuddy-ai/
+.trae/
+.agents/
+
+# ------------------------------------------------------------------
+# Local-only analysis & handoff notes (kept on disk, not published)
+# ------------------------------------------------------------------
+/doc/
+/docs/WY-source-switch-bug-analysis.md
+/docs/WY-source-switch-review-summary.md
+/docs/bug-report-source-mutation.md
+/docs/clip-animation-pitfalls.md
+/docs/handoff-force-double-refresh.md
+/docs/lyric-optimization-pitfalls.md
+/docs/mock-dynamic-bg.html
+/docs/mock-songlist-bg.html
+/docs/vl-bug-analysis.md
+
+# ------------------------------------------------------------------
+# Third-party music source plugins (never redistribute)
+# ------------------------------------------------------------------
+/lx-yuningxi-pro*.js
+
+# ------------------------------------------------------------------
+# Nested reference repos cloned inside this repo
+# ------------------------------------------------------------------
+/bili-music/
+
+# ------------------------------------------------------------------
+# Ruby / CocoaPods
+# ------------------------------------------------------------------
+/ios/Pods/
+/vendor/bundle/
+.bundle/
+
+# ------------------------------------------------------------------
+# Coverage
+# ------------------------------------------------------------------
+/coverage
+
+# ------------------------------------------------------------------
+# Publish assets: whitelist only what the app / release flow needs
+# ------------------------------------------------------------------
+publish/*
+!publish/announcement.json
+!publish/version.json
+!publish/changeLog.md
+!publish/index.js
+!publish/utils/
+!publish/utils/**
+!publish/images/
+!publish/images/**
+
+# ------------------------------------------------------------------
+# Local knowledge-graph output (rebuild with `graphify update .`)
+# ------------------------------------------------------------------
+graphify-out/
+
+# ------------------------------------------------------------------
+# Temporary working copies
+# ------------------------------------------------------------------
+/lx-x.zip
+/lx-lxwalnut-music-mobile.zip
+Walnut.jks
+android/app/Walnut.jks

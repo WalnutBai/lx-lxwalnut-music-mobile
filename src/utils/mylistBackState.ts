@@ -1,5 +1,4 @@
 import commonState from '@/store/common/state'
-import settingState from '@/store/setting/state'
 
 let handler: (() => void) | null = null
 const listeners = new Set<(active: boolean) => void>()

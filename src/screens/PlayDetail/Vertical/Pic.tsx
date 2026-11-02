@@ -14,7 +14,7 @@ import { addTask } from '@/core/download'
 import RNFetchBlob from 'rn-fetch-blob'
 import { getPicUrl } from '@/core/music/online'
 import { getFileExtensionFromUrl } from '@/screens/Home/Views/Mylist/MusicList/download/utils'
-import settingState from '@/store/setting/state'
+
 import { getPreferredQuality } from '@/core/music/utils'
 
 const COVER_SIZE_CALIBRATION = 0.78

@@ -155,7 +155,6 @@ declare global {
 
       'theme.customBgPicPath': string
 
-
       'theme.bottomPlayerBgOpacity': number
 
       'theme.bottomPlayerBgRadius': number
@@ -169,7 +168,12 @@ declare global {
       'player.startupPushPlayDetailScreen': boolean
 
       'player.togglePlayMethod':
-        'listLoop' | 'random' | 'list' | 'singleLoop' | 'heartbeat' | 'none'
+        | 'listLoop'
+        | 'random'
+        | 'list'
+        | 'singleLoop'
+        | 'heartbeat'
+        | 'none'
 
       'player.playQuality': LX.Quality
       'player.playQualityMode': 'global' | 'platform'
@@ -289,7 +293,13 @@ declare global {
 
       'playDetail.bgDynamic': boolean
 
-      'playDetail.bgMaskStyle': 'original' | 'tint' | 'blur' | 'tintBlur' | 'reference' | 'referenceBlur'
+      'playDetail.bgMaskStyle':
+        | 'original'
+        | 'tint'
+        | 'blur'
+        | 'tintBlur'
+        | 'reference'
+        | 'referenceBlur'
 
       'playDetail.bgTune': import('@/core/bgTune').BgTuneParams
 

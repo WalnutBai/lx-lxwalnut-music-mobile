@@ -2,7 +2,6 @@ import { arrShuffle } from '@/utils'
 
 const getIntv = (musicInfo: LX.Music.MusicInfo) => {
   if (!musicInfo.interval) return 0
-  // if (musicInfo._interval) return musicInfo._interval
   let intvArr = musicInfo.interval.split(':')
   let intv = 0
   let unit = 1

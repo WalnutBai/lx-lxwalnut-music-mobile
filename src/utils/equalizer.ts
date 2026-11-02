@@ -5,7 +5,7 @@ import { logError } from '@/utils/audioFxLog'
 const EqualizerModule = (NativeModules as any).EqualizerModule
 const TrackPlayerModule = (NativeModules as any).TrackPlayerModule
 
-export interface EqConfig {
+interface EqConfig {
   enabled: boolean
   preset: number
   levels: number[]
@@ -116,7 +116,7 @@ export function usePreset(preset: number): void {
   EqualizerModule?.usePreset(preset)
 }
 
-export interface PresetLevelsResult {
+interface PresetLevelsResult {
   applied: boolean
   levels: number[]
 }
@@ -160,7 +160,9 @@ export async function applySavedEq(): Promise<void> {
       try {
         EqualizerModule.usePreset(cfg.preset)
       } catch (e) {
-        logError(`eq_apply_failed stage=use_preset preset=${cfg.preset} reason=${e instanceof Error ? e.message : String(e ?? 'unknown')} action=use_saved_levels`)
+        logError(
+          `eq_apply_failed stage=use_preset preset=${cfg.preset} reason=${e instanceof Error ? e.message : String(e ?? 'unknown')} action=use_saved_levels`
+        )
       }
     }
     const levels = cfg.levels ?? []
@@ -169,10 +171,14 @@ export async function applySavedEq(): Promise<void> {
       try {
         EqualizerModule.setBandLevel(i, levels[i])
       } catch (e) {
-        logError(`eq_apply_failed stage=set_band_level id=${i} reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
+        logError(
+          `eq_apply_failed stage=set_band_level id=${i} reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`
+        )
       }
     }
   } catch (e) {
-    logError(`eq_apply_failed stage=instance_init reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
+    logError(
+      `eq_apply_failed stage=instance_init reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`
+    )
   }
 }

@@ -17,7 +17,4 @@ export const eapiRequest = (url, data) => {
   //   console.log(body)
   //   // console.log(eapiDecrypt(raw))
   //   // return eapiDecrypt(raw)
-  //   return body
-  // })
-  // return requestObj
 }

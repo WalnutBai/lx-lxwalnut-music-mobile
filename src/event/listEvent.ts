@@ -33,7 +33,7 @@ const checkListExist = (changedIds: string[]) => {
   setActiveList(LIST_IDS.DEFAULT)
 }
 
-export const checkUpdateList = async (changedIds: string[]) => {
+const checkUpdateList = async (changedIds: string[]) => {
   if (!changedIds.length) return
   await saveListMusics(
     changedIds.map((id) => ({ id, musics: allMusicList.get(id) as LX.List.ListMusics }))
@@ -52,7 +52,7 @@ const fixListIdType = (lists: LX.List.UserListInfo[] | LX.List.UserListInfoFull[
   }
 }
 
-export class ListEvent extends Event {
+class ListEvent extends Event {
   // list_music_changed(ids: string[]) {
   //   this.emit('list_music_changed', ids)
   // }
@@ -228,7 +228,7 @@ declare class EventType extends ListEvent {
   off<K extends keyof EventMethods>(event: K, listener: EventMethods[K]): any
 }
 
-export type ListEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
+type ListEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
 
 export const createListEventHub = (): ListEventTypes => {
   return new ListEvent()

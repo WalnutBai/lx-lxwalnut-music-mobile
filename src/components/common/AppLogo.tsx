@@ -21,15 +21,19 @@ const AppLogo = memo(({ size = 28 }: AppLogoProps) => {
     }
     if (customTransform) {
       try {
-        const rect = JSON.parse(customTransform) as { cx: number; cy: number; cw: number; ch: number }
+        const rect = JSON.parse(customTransform) as {
+          cx: number
+          cy: number
+          cw: number
+          ch: number
+        }
         const scale = size / Math.max(rect.cw, rect.ch)
         style.transform = [
           { translateX: -(rect.cx - rect.cw / 2) * scale },
           { translateY: -(rect.cy - rect.ch / 2) * scale },
           { scale },
         ]
-      } catch {
-      }
+      } catch {}
     }
     return (
       <View style={{ width: size, height: size, overflow: 'hidden', borderRadius: size * 0.2 }}>
@@ -38,7 +42,9 @@ const AppLogo = memo(({ size = 28 }: AppLogoProps) => {
           style={{
             width: size,
             height: size,
-            ...(customTransform ? { position: 'absolute', left: 0, top: 0, width: size * 2, height: size * 2 } : {}),
+            ...(customTransform
+              ? { position: 'absolute', left: 0, top: 0, width: size * 2, height: size * 2 }
+              : {}),
             ...(customTransform ? {} : { resizeMode: 'contain' }),
           }}
         />

@@ -12,7 +12,7 @@ export interface FileProbeResult {
 export const probeGetRangeToFile = async (
   url: string,
   extraHeaders: Record<string, string> = {},
-  timeout = 10000,
+  timeout = 10000
 ): Promise<FileProbeResult | null> => {
   const tempPath = `${RNFetchBlob.fs.dirs.CacheDir}/lx_url_probe_${Date.now()}_${Math.random()
     .toString(36)

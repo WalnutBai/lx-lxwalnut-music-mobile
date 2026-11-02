@@ -328,8 +328,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
             name: a?.name || '',
             picUrl: a?.picUrl,
           }))
-        :
-          raw.author
+        : raw.author
           ? [{ name: String(raw.author) }]
           : []
     return {
@@ -342,7 +341,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       source: String(raw.source || ''),
     }
   }, [displayAlbumInfo, albumDetail.list])
-
 
   const ListHeaderComponent = useMemo(
     () => (

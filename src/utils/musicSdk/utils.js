@@ -1,6 +1,6 @@
 import { stringMd5 } from 'react-native-quick-md5'
 import { decodeName } from '../index'
-import settingState from '@/store/setting/state'
+
 import { getLogFilter } from '@/utils/debugLog'
 import { getConfiguredUserApiId } from '@/core/userApi'
 
@@ -29,7 +29,11 @@ const collectAvatarLikeKeys = (obj, prefix = '', depth = 0, out = []) => {
   Object.keys(obj).forEach((key) => {
     const val = obj[key]
     const path = prefix ? `${prefix}.${key}` : key
-    if (typeof val === 'string' && /^https?:/.test(val) && /(pic|avatar|head|icon|img)/i.test(key)) {
+    if (
+      typeof val === 'string' &&
+      /^https?:/.test(val) &&
+      /(pic|avatar|head|icon|img)/i.test(key)
+    ) {
       out.push(path)
     } else if (val && typeof val === 'object' && !Array.isArray(val)) {
       collectAvatarLikeKeys(val, path, depth + 1, out)

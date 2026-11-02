@@ -296,7 +296,7 @@ declare global {
         'bg-blur': number
         'bg-opacity': number
         'c-input-background': string
-        'c-liked': string;
+        'c-liked': string
         'bg-image'?: ImageSourcePropType
         'bg-image-landscape'?: ImageSourcePropType
       }

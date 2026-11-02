@@ -3,8 +3,10 @@ import { getMusicUrl } from '@/core/music/online'
 import type { SourceId } from './constants'
 
 export const buildMusicInfo = (songInfo: any, sourceId: SourceId): any => {
-  const songName = songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
-  const songSinger = songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
+  const songName =
+    songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
+  const songSinger =
+    songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
   const songId = songInfo.songmid || songInfo.id || songInfo.songId || songInfo.musicId || ''
 
   return {
@@ -48,8 +50,10 @@ export const buildMusicInfo = (songInfo: any, sourceId: SourceId): any => {
 }
 
 export const buildOldMusicInfo = (songInfo: any, sourceId: SourceId, musicInfoForApi: any): any => {
-  const songName = songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
-  const songSinger = songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
+  const songName =
+    songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
+  const songSinger =
+    songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
   const songId = songInfo.songmid || songInfo.id || songInfo.songId || songInfo.musicId || ''
 
   return {
@@ -85,7 +89,11 @@ export const enrichWyQuality = async (oldMusicInfo: any, songId: string) => {
   } catch {}
 }
 
-export const getMusicUrlWithTimeout = async (musicInfoForApi: any, quality: string, timeoutMs: number): Promise<string> => {
+export const getMusicUrlWithTimeout = async (
+  musicInfoForApi: any,
+  quality: string,
+  timeoutMs: number
+): Promise<string> => {
   const timeoutPromise = new Promise<never>((_, reject) => {
     setTimeout(() => reject(new Error(`音质请求超时(${timeoutMs / 1000}秒)`)), timeoutMs)
   })
@@ -100,4 +108,3 @@ export const getMusicUrlWithTimeout = async (musicInfoForApi: any, quality: stri
     timeoutPromise,
   ])
 }
-

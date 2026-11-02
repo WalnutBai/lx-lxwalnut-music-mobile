@@ -1,31 +1,43 @@
-import { memo, useRef, useCallback, useState, useEffect } from 'react'
-import { View, TouchableOpacity, Alert } from 'react-native'
+import { memo, useRef, useCallback } from 'react'
+import { View, TouchableOpacity } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle, toast } from '@/utils/tools'
 import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { navigations } from '@/navigation'
-import commonState from '@/store/common/state'
+
 import playerState from '@/store/player/state'
 import { useSettingValue } from '@/store/setting/hook'
-import PlayDetailMenu, { type PlayDetailMenuType, type SelectInfo } from '@/screens/PlayDetail/components/PlayDetailMenu'
+import PlayDetailMenu, {
+  type PlayDetailMenuType,
+  type SelectInfo,
+} from '@/screens/PlayDetail/components/PlayDetailMenu'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
-import MusicDownloadModal, { type MusicDownloadModalType } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
+import MusicDownloadModal, {
+  type MusicDownloadModalType,
+} from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
 import DesktopLyricEnable, { type DesktopLyricEnableType } from '@/components/DesktopLyricEnable'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
-import DebugPlayModal, { type DebugPlayModalType } from '@/screens/PlayDetail/components/DebugPlayModal'
-import { toggleDesktopLyricLock } from '@/core/desktopLyric'
-import { updateSetting } from '@/core/common'
+import DebugPlayModal, {
+  type DebugPlayModalType,
+} from '@/screens/PlayDetail/components/DebugPlayModal'
+
 import settingState from '@/store/setting/state'
-import { handleDislikeMusic, handleShare, handleShowMusicSourceDetail, handleClearMusicCache } from '@/screens/Home/Views/Mylist/MusicList/listAction'
-import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import {
+  handleShare,
+  handleShowMusicSourceDetail,
+  handleClearMusicCache,
+} from '@/screens/Home/Views/Mylist/MusicList/listAction'
+
 import { isWebDAVMusicInfo } from '@/utils/webdav'
 import { handleWebDAVDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
 import MetadataEditModal, { type MetadataEditType } from '@/components/MetadataEditModal'
-import FileInfoModal, { type FileInfoModalType } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
+import FileInfoModal, {
+  type FileInfoModalType,
+} from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
 import { openMvFromMusicInfo } from '@/core/mv'
 import { useWindowDimensions } from 'react-native'
@@ -58,7 +70,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const moreBtnRef = useRef<TouchableOpacity>(null)
   const playMusicInfo = usePlayMusicInfo()
-  const isOneDrive = isOneDriveMusicInfo(playMusicInfo.musicInfo)
   const enabledLyric = useSettingValue('desktopLyric.enable')
 
   const handleLyricPress = useCallback(() => {
@@ -71,11 +82,13 @@ export default memo(({ componentId }: { componentId: string }) => {
     const musicInfo = 'progress' in info ? info.metadata.musicInfo : info
     if (isWebDAVMusicInfo(musicInfo)) {
       toast('正在下载...', 'short')
-      void handleWebDAVDownload(musicInfo as unknown as LX.WebDAV.MusicInfo).then((newPicUrl) => {
-        if (newPicUrl) toast('下载完成', 'short')
-      }).catch(() => {
-        toast('下载失败', 'short')
-      })
+      void handleWebDAVDownload(musicInfo as unknown as LX.WebDAV.MusicInfo)
+        .then((newPicUrl) => {
+          if (newPicUrl) toast('下载完成', 'short')
+        })
+        .catch(() => {
+          toast('下载失败', 'short')
+        })
       return
     }
     if (settingState.setting['download.enable']) {
@@ -97,7 +110,10 @@ export default memo(({ componentId }: { componentId: string }) => {
         w: Math.ceil(width),
         h: Math.ceil(height),
       }
-      menuRef.current?.show({ musicInfo: 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo }, position)
+      menuRef.current?.show(
+        { musicInfo: 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo },
+        position
+      )
     })
   }, [])
 
@@ -111,13 +127,9 @@ export default memo(({ componentId }: { componentId: string }) => {
     })
   }, [])
 
-
-
-
   const onCopyName = useCallback((info: SelectInfo) => {
     handleShare(info.musicInfo)
   }, [])
-
 
   const onSimilarSongs = useCallback((info: SelectInfo) => {
     similarSongsModalRef.current?.show(info.musicInfo)
@@ -126,7 +138,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   const onMusicSourceDetail = useCallback((info: SelectInfo) => {
     void handleShowMusicSourceDetail(info.musicInfo)
   }, [])
-
 
   const onPlayMv = useCallback((info: SelectInfo) => {
     void openMvFromMusicInfo(info.musicInfo)
@@ -171,7 +182,12 @@ export default memo(({ componentId }: { componentId: string }) => {
   return (
     <View style={[styles.container, isSmallWindow && { paddingVertical: 6 }]}>
       <TouchableOpacity style={styles.btnItem} onPress={handleLyricPress} activeOpacity={0.6}>
-        <SvgIcon name="lyric" color={foreground} style={{ opacity: enabledLyric ? 1 : OFF_OPACITY }} rawSize={BTN_SIZE * 0.55} />
+        <SvgIcon
+          name="lyric"
+          color={foreground}
+          style={{ opacity: enabledLyric ? 1 : OFF_OPACITY }}
+          rawSize={BTN_SIZE * 0.55}
+        />
       </TouchableOpacity>
       <TouchableOpacity style={styles.btnItem} onPress={handleAddPress} activeOpacity={0.6}>
         <Icon name="add-music" color={foreground} rawSize={BTN_SIZE * 0.6} />
@@ -182,7 +198,12 @@ export default memo(({ componentId }: { componentId: string }) => {
       <TouchableOpacity style={styles.btnItem} onPress={handleCommentPress} activeOpacity={0.6}>
         <Icon name="comment" color={foreground} rawSize={BTN_SIZE * 0.6} />
       </TouchableOpacity>
-      <TouchableOpacity ref={moreBtnRef} style={styles.btnItem} onPress={handleShowMenu} activeOpacity={0.6}>
+      <TouchableOpacity
+        ref={moreBtnRef}
+        style={styles.btnItem}
+        onPress={handleShowMenu}
+        activeOpacity={0.6}
+      >
         <Icon name="dots-vertical" color={foreground} rawSize={BTN_SIZE * 0.6} />
       </TouchableOpacity>
       <PlayDetailMenu
@@ -197,7 +218,9 @@ export default memo(({ componentId }: { componentId: string }) => {
         onFileInfo={onFileInfo}
       />
       <MusicAddModal ref={musicAddModalRef} />
-      {settingState.setting['download.enable'] && <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />}
+      {settingState.setting['download.enable'] && (
+        <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={() => {}} />
+      )}
       <DesktopLyricEnable ref={desktopLyricEnableRef} />
       <SimilarSongsModal ref={similarSongsModalRef} />
       <DebugPlayModal ref={debugPlayModalRef} />

@@ -8,7 +8,7 @@ const fetchingDetails = new Set()
 export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, silent = false) => {
   let latestMusicInfo = null
   for (const list of allMusicList.values()) {
-    const found = list.find(item => item.id === musicInfo.id)
+    const found = list.find((item) => item.id === musicInfo.id)
     if (found) {
       latestMusicInfo = found
       break
@@ -33,7 +33,7 @@ export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, si
     }
 
     const oldMeta = currentMusicInfo.meta || {}
-    const newTypes = Object.keys(detail._types).map(type => ({
+    const newTypes = Object.keys(detail._types).map((type) => ({
       type,
       size: detail._types[type].size,
       hash: detail._types[type].hash,
@@ -53,10 +53,10 @@ export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, si
 
     const listIdsToUpdate = []
     for (const [listId, list] of allMusicList.entries()) {
-      if (list.some(item => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
+      if (list.some((item) => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
     }
     if (listIdsToUpdate.length) {
-      void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })))
+      void updateListMusics(listIdsToUpdate.map((id) => ({ id, musicInfo: updatedMusicInfo })))
     }
 
     if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
@@ -67,13 +67,16 @@ export const fetchAndApplyKgDetailedQuality = async (musicInfo, retryNum = 0, si
     return updatedMusicInfo
   } catch (error) {
     if (++retryNum > 2) {
-      console.error(`[KG详情] 获取 ${currentMusicInfo.name} 音质详情失败:`, error instanceof Error ? error.message : error)
+      console.error(
+        `[KG详情] 获取 ${currentMusicInfo.name} 音质详情失败:`,
+        error instanceof Error ? error.message : error
+      )
       fetchingDetails.delete(fetchKey)
       return { ...currentMusicInfo, meta: { ...currentMusicInfo.meta, _full: false } }
     }
 
     const delay = 200
-    await new Promise(resolve => setTimeout(resolve, delay))
+    await new Promise((resolve) => setTimeout(resolve, delay))
 
     return fetchAndApplyKgDetailedQuality(currentMusicInfo, retryNum, silent)
   }

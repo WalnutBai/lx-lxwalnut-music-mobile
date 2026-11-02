@@ -5,7 +5,7 @@ const STORAGE_KEY = 'debug_fake_android_api'
 
 const WARNING_SHOWN_KEY = 'android_version_warning_shown'
 
-export const ANDROID_10_API = 29
+const ANDROID_10_API = 29
 
 export const getRealAndroidApi = (): number => {
   return Number(Platform.Version) || 0
@@ -30,7 +30,7 @@ export const setFakeAndroidApi = async (api: number | null): Promise<void> => {
   }
 }
 
-export const getAndroidApi = async (): Promise<number> => {
+const getAndroidApi = async (): Promise<number> => {
   const fake = await getFakeAndroidApi()
   return fake ?? getRealAndroidApi()
 }

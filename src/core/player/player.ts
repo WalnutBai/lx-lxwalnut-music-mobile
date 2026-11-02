@@ -25,7 +25,6 @@ import {
   getPlayQuality,
   getPreferredQuality,
   QUALITY_RANK,
-  tryUserDefinedSourceToggle,
   resetQualitySelectionDedup,
   hasVisibleTimedLyric,
   normalizeLyricText,
@@ -34,19 +33,16 @@ import {
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import { executeFailureStrategy, type FailureStrategyResult } from './playerErrorHandler'
-import { requestMsg } from '@/utils/message'
+
 import { getRandom } from '@/utils/common'
 import { filterList } from './utils'
 import { startPreload } from './preload'
 import { getOfflineCachedUrl, recordOfflineUrl } from './offlineUrlMap'
 import { isCached } from '@/plugins/player/utils'
 import { preloadLog } from '@/utils/preloadLog'
-import { webDAVLog } from '@/core/webdavMusic/logger'
+
 import BackgroundTimer from 'react-native-background-timer'
-import {
-  checkIgnoringBatteryOptimization,
-  checkNotificationPermission,
-} from '@/utils/tools'
+import { checkIgnoringBatteryOptimization, checkNotificationPermission } from '@/utils/tools'
 type RelayTarget = LX.OnlineSource | 'none'
 
 let playIntent = false
@@ -79,7 +75,8 @@ const resolveRelayMusic = async (
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   const source = currentMusicInfo.source
   const configuredTarget = settingState.setting['player.relayBySource'][source] as
-    RelayTarget | undefined
+    | RelayTarget
+    | undefined
   const preferredTarget = configuredTarget
   const relayLog = (...messages: unknown[]) => console.log('RELAY_DIAG', timePrefix(), ...messages)
 
@@ -509,7 +506,9 @@ const getMusicPlayUrl = async (
   if (!isValid) {
     const isNetworkError = !!validation.error && validation.httpStatus == null
     if (isNetworkError) {
-      console.log(`QUALITY_VALIDATE event=validation_error reason=offline_suspected action=fallback_local_cache error=${validation.error}`)
+      console.log(
+        `QUALITY_VALIDATE event=validation_error reason=offline_suspected action=fallback_local_cache error=${validation.error}`
+      )
       const enableCacheValidation = settingState.setting['player.enableCacheValidation']
       if (!enableCacheValidation) {
         console.log('OFFLINE_CACHE event=skipped reason=cache_disabled action=proceed_local_check')
@@ -537,7 +536,9 @@ const getMusicPlayUrl = async (
       }
       const localCached = await isCached(url).catch(() => false)
       if (localCached) {
-        console.log(`QUALITY_VALIDATE event=local_cache_hit action=offline_delivery quality_fallback=requested url=${url}`)
+        console.log(
+          `QUALITY_VALIDATE event=local_cache_hit action=offline_delivery quality_fallback=requested url=${url}`
+        )
         return {
           ...result,
           requestedQuality,
@@ -619,7 +620,9 @@ export const setMusicUrl = (
       resolved.actualQuality && QUALITY_RANK.includes(resolved.actualQuality as LX.Quality)
         ? resolved.actualQuality
         : (playerState.playQuality as LX.Quality)
-    console.log(`QUALITY_DIAG#A event=final_ui_quality actual=${finalActualQuality} raw=${resolved.actualQuality} requested=${resolved.requestedQuality} preferred=${playerState.playQuality}`)
+    console.log(
+      `QUALITY_DIAG#A event=final_ui_quality actual=${finalActualQuality} raw=${resolved.actualQuality} requested=${resolved.requestedQuality} preferred=${playerState.playQuality}`
+    )
     return {
       ...resolved,
       actualQuality: finalActualQuality,
@@ -642,7 +645,9 @@ export const setMusicUrl = (
         result.actualQuality && QUALITY_RANK.includes(result.actualQuality as LX.Quality)
           ? (result.actualQuality as LX.Quality)
           : (result.requestedQuality ?? (playerState.playQuality as LX.Quality))
-      console.log(`QUALITY_DIAG#B event=record_quality effective=${effectiveQuality} raw=${result.actualQuality} requested=${result.requestedQuality} preferred=${playerState.playQuality}`)
+      console.log(
+        `QUALITY_DIAG#B event=record_quality effective=${effectiveQuality} raw=${result.actualQuality} requested=${result.requestedQuality} preferred=${playerState.playQuality}`
+      )
       if (playerState.playQuality !== effectiveQuality) {
         playerAction.setPlayQuality(effectiveQuality)
       }
@@ -656,12 +661,18 @@ export const setMusicUrl = (
       if (settingState.setting['player.enableCacheValidation']) {
         recordOfflineUrl(musicInfo, result.url, effectiveQuality)
       } else {
-        console.log(`OFFLINE_CACHE event=record_skipped reason=cache_disabled song_id=${musicInfo.id} source=${originalMusicInfo.source}`)
+        console.log(
+          `OFFLINE_CACHE event=record_skipped reason=cache_disabled song_id=${musicInfo.id} source=${originalMusicInfo.source}`
+        )
       }
-      console.log(`CACHE_TRACE#2 event=submit_play_url song_id=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`)
+      console.log(
+        `CACHE_TRACE#2 event=submit_play_url song_id=${musicInfo.id} source=${originalMusicInfo.source} quality=${effectiveQuality} url=${result.url}`
+      )
       setTimeout(() => {
         void isCached(result.url).then((ok: boolean) => {
-          console.log(`CACHE_TRACE#3 event=cache_lookup_after_playback song_id=${musicInfo.id} is_cached=${ok}`)
+          console.log(
+            `CACHE_TRACE#3 event=cache_lookup_after_playback song_id=${musicInfo.id} is_cached=${ok}`
+          )
         })
       }, 15_000)
 
@@ -709,7 +720,9 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
   const preferredQuality = getPreferredQuality(currentMusicInfo.source as LX.OnlineSource)
   if (playerState.playQuality !== preferredQuality) {
-    console.log(`STARTUP_RESTORE event=init_quality from=${playerState.playQuality} to=${preferredQuality}`)
+    console.log(
+      `STARTUP_RESTORE event=init_quality from=${playerState.playQuality} to=${preferredQuality}`
+    )
     playerAction.setPlayQuality(preferredQuality)
   }
 
@@ -739,7 +752,8 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
       global.app_event.lyricUpdated()
     })
     .catch((err) => {
-      if (getLogFilter('lyric')) console.log('[歌词] 获取失败', err instanceof Error ? err.message : err)
+      if (getLogFilter('lyric'))
+        console.log('[歌词] 获取失败', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))
@@ -770,7 +784,8 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
       global.app_event.lyricUpdated()
     })
     .catch((err) => {
-      if (getLogFilter('lyric')) console.log('[歌词] 获取失败', err instanceof Error ? err.message : err)
+      if (getLogFilter('lyric'))
+        console.log('[歌词] 获取失败', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))
@@ -810,7 +825,9 @@ export const handlePlay = async () => {
   if (!musicInfo) return
   const globalDefaultQuality = getPreferredQuality(musicInfo.source)
   if (playerState.playQuality !== globalDefaultQuality) {
-    console.log(`TRACK_CHANGE event=reset_quality from=${playerState.playQuality} to=${globalDefaultQuality}`)
+    console.log(
+      `TRACK_CHANGE event=reset_quality from=${playerState.playQuality} to=${globalDefaultQuality}`
+    )
     resetQualitySelectionDedup()
     playerAction.setPlayQuality(globalDefaultQuality)
   }

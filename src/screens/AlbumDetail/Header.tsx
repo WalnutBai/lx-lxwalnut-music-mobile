@@ -147,10 +147,8 @@ export default memo(
       return dateFormat(raw, 'Y.M.D') || String(raw)
     }, [detailInfo.publishTime])
 
-
     return (
       <View style={styles.container}>
-
         <View
           style={[styles.content, { paddingTop: statusBarHeight + 40 }]}
           pointerEvents="box-none"

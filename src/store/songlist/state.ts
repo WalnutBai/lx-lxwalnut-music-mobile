@@ -13,7 +13,7 @@ export declare interface TagInfoItem<T extends LX.OnlineSource = LX.OnlineSource
   name: string
   source: T
 }
-export declare interface TagInfoTypeItem<T extends LX.OnlineSource = LX.OnlineSource> {
+declare interface TagInfoTypeItem<T extends LX.OnlineSource = LX.OnlineSource> {
   name: string
   list: Array<TagInfoItem<T>>
 }
@@ -73,7 +73,6 @@ export declare interface ListDetailInfo {
   }
 }
 
-// export const openSongListInputInfo = markRaw({
 //   text: '',
 //   source: '',
 // })

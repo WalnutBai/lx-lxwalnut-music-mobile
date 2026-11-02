@@ -10,8 +10,7 @@ import comment from './comment'
 import user from './user'
 import dailyRec from './dailyRec'
 import homeFeed from './homeFeed'
-import {resolveQualityAlias} from "@/utils/musicSdk/utils";
-// import tipSearch from './tipSearch'
+import { resolveQualityAlias } from '@/utils/musicSdk/utils'
 
 const tx = {
   // tipSearch,
@@ -27,8 +26,8 @@ const tx = {
   homeFeed,
 
   getMusicUrl(songInfo, type) {
-    const qualityToRequest = resolveQualityAlias('tx', type);
-    return apis('tx').getMusicUrl(songInfo, qualityToRequest);
+    const qualityToRequest = resolveQualityAlias('tx', type)
+    return apis('tx').getMusicUrl(songInfo, qualityToRequest)
   },
   getLyric(songInfo) {
     return lyric.getLyric(songInfo.songId)

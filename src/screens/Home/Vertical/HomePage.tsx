@@ -23,7 +23,7 @@ import { setTempList, setActiveList } from '@/core/list'
 import { clearPlayedList } from '@/core/player/playedList'
 import { playList } from '@/core/player/player'
 import { LIST_IDS } from '@/config/constant'
-import { pageTopBarHeight } from './topBar'
+
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import songlistState, { type ListInfoItem } from '@/store/songlist/state'
@@ -351,9 +351,12 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     }
   }, [])
 
-  const openBoard = useCallback((b: BoardCard) => {
-    setBoardDetail({ id: `${feed.source}__${b.bangid}`, name: b.name, cover: b.cover })
-  }, [feed.source])
+  const openBoard = useCallback(
+    (b: BoardCard) => {
+      setBoardDetail({ id: `${feed.source}__${b.bangid}`, name: b.name, cover: b.cover })
+    },
+    [feed.source]
+  )
 
   const sections = useMemo<Section[]>(() => {
     const list: Section[] = []
@@ -913,10 +916,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
                   onPress={() => setSource(id)}
                   onLongPress={() => handleLongPressChip(id, label)}
                   delayLongPress={400}
-                  style={[
-                    S.chip,
-                    { backgroundColor: selected ? surface.elevated : 'transparent' },
-                  ]}
+                  style={[S.chip, { backgroundColor: selected ? surface.elevated : 'transparent' }]}
                 >
                   <Text
                     size={FONT.cardTitle + 1}

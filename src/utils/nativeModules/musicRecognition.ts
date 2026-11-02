@@ -2,7 +2,7 @@ import { NativeModules, Platform, DeviceEventEmitter } from 'react-native'
 
 const { MusicRecognitionModule } = NativeModules
 
-export interface MusicRecognitionInterface {
+interface MusicRecognitionInterface {
   checkOverlayPermission(): Promise<boolean>
   openOverlayPermissionActivity(): Promise<boolean>
   checkMicrophonePermission(): Promise<boolean>

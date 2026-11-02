@@ -1,5 +1,3 @@
-// import { decodeName } from '../../index'
-// import { tokenRequest } from './util'
 import { httpFetch } from '../../request'
 
 export default {

@@ -1,11 +1,11 @@
 import { existsFile, mkdir, privateStorageDirectoryPath, unlink, copyFile } from '@/utils/fs'
-import { registerFont, unregisterFont, CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
+import { registerFont, CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 
 export const THEME_FONT_DIR = `${privateStorageDirectoryPath}/fonts`
 
 const FONT_EXTENSIONS = ['ttf', 'otf']
 
-export const isSupportedFontFile = (filePath: string): boolean => {
+const isSupportedFontFile = (filePath: string): boolean => {
   const ext = filePath.toLowerCase().split('.').pop() || ''
   return FONT_EXTENSIONS.includes(ext)
 }
@@ -30,7 +30,7 @@ export const applyThemeFont = async (theme?: LX.Theme | null): Promise<void> => 
 
 export const copyFontToTheme = async (
   themeId: string,
-  srcPath: string,
+  srcPath: string
 ): Promise<{ 'font-family': string; 'font-name': string }> => {
   if (!isSupportedFontFile(srcPath)) {
     throw new Error('仅支持 ttf / otf 字体文件')
@@ -52,7 +52,7 @@ export const copyFontToTheme = async (
 }
 
 export const removeThemeFont = async (
-  themeId: string,
+  themeId: string
 ): Promise<{ 'font-family': string; 'font-name': string }> => {
   const fileName = `${themeId}_font`
   for (const ext of FONT_EXTENSIONS) {

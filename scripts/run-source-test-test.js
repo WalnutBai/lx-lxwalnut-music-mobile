@@ -9,10 +9,15 @@ const transformTs = (src, filename) => {
   return babel.transformSync(src, {
     filename,
     presets: [['@react-native/babel-preset', {}]],
-    plugins: [[require.resolve('babel-plugin-module-resolver'), {
-      alias: { '@': path.join(projectRoot, 'src') },
-      extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'],
-    }]],
+    plugins: [
+      [
+        require.resolve('babel-plugin-module-resolver'),
+        {
+          alias: { '@': path.join(projectRoot, 'src') },
+          extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'],
+        },
+      ],
+    ],
     babelrc: false,
     configFile: false,
   }).code

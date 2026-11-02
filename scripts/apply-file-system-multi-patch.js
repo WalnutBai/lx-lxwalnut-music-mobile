@@ -127,7 +127,10 @@ if (!code.includes(original)) {
   process.exit(1)
 }
 
-code = code.replace('import android.app.Activity;\n', 'import android.app.Activity;\nimport android.content.ClipData;\n')
+code = code.replace(
+  'import android.app.Activity;\n',
+  'import android.app.Activity;\nimport android.content.ClipData;\n'
+)
 code = code.replace(original, patched)
 fs.writeFileSync(target, code, 'utf8')
 console.log('[file-system-multi-patch] 已添加 Android 系统文件选择器多选回传。')

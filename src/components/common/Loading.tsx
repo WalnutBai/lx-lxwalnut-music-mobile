@@ -6,7 +6,7 @@ import { ActivityIndicator, StyleSheet, type ActivityIndicatorProps } from 'reac
 import { setSpText } from '@/utils/pixelRatio'
 import Text from './Text'
 
-export interface LoadingProps extends Omit<ActivityIndicatorProps, 'size'> {
+interface LoadingProps extends Omit<ActivityIndicatorProps, 'size'> {
   size?: number
   label?: string
 }

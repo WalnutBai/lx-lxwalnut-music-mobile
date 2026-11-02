@@ -1,25 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native'
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { useTheme } from '@/store/theme/hook'
 import ImageBackground from '@/components/common/ImageBackground'
 import BlurBackdropView from '@/components/BlurBackdropView'
-import {
-  registerGaussianLayer,
-  unregisterGaussianLayer,
-} from '@/utils/webPlayerLog'
+import { registerGaussianLayer, unregisterGaussianLayer } from '@/utils/webPlayerLog'
 import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
 import useCoverPalette from '@/utils/hooks/useCoverPalette'
-import {
-  clamp,
-  hslToRgb,
-  luminance,
-  parseColor,
-  rgbToHsl,
-  toCssRgb,
-  toHex,
-} from '@/utils/color'
+import { clamp, hslToRgb, luminance, parseColor, rgbToHsl, toCssRgb, toHex } from '@/utils/color'
 import {
   collapseTuneIntoEndColor,
   deriveTunePalette,
@@ -69,7 +58,10 @@ export const formatGradientStops = (stops: readonly GradientCheckStop[]): string
     .map((stop, index) => {
       const from = stop.pos
       const to = index + 1 < stops.length ? stops[index + 1].pos : 1
-      const color = stop.resolved && stop.resolved !== stop.color ? `${stop.color}→${stop.resolved}` : stop.color
+      const color =
+        stop.resolved && stop.resolved !== stop.color
+          ? `${stop.color}→${stop.resolved}`
+          : stop.color
       return `${index + 1}档(${from}~${to}) ${color}@${stop.alpha}`
     })
     .join(' | ')
@@ -97,7 +89,7 @@ const GAUSSIAN_SOFT_OVERLAY_ALPHA = 0.16
 
 const GAUSSIAN_STOPS_LIGHT: readonly (readonly [string, number])[] = [
   ['#B7B0C1', 0.32],
-  ['#C9C2D1', 0.50],
+  ['#C9C2D1', 0.5],
   ['#E1DDE6', 0.92],
   ['#F1EFF3', 0.97],
   ['#FAF9FB', 0.99],
@@ -105,7 +97,7 @@ const GAUSSIAN_STOPS_LIGHT: readonly (readonly [string, number])[] = [
 
 const GAUSSIAN_STOPS_DARK: readonly (readonly [string, number])[] = [
   ['#45414D', 0.32],
-  ['#615A68', 0.50],
+  ['#615A68', 0.5],
   ['#88818E', 0.92],
   ['#B4AEB8', 0.97],
   ['#D5D1D8', 0.99],
@@ -114,7 +106,6 @@ const GAUSSIAN_STOPS_DARK: readonly (readonly [string, number])[] = [
 const GAUSSIAN_STOP_OFFSETS = [0, 0.22, 0.45, 0.7, 1] as const
 
 const GAUSSIAN_STOP_OFFSETS_WITH_END = [0, 0.14, 0.3, 0.5, 0.66, 1] as const
-
 
 const TINT_LIGHTNESS_FACTOR = 0.82
 const TINT_SATURATION_MAX = 0.3
@@ -151,8 +142,6 @@ export const buildTintStops = (
   })
 }
 
-
-
 const REF_MAIN_BASE_LIGHT = 0.34
 const REF_MAIN_BASE_DARK = 0.24
 
@@ -186,7 +175,6 @@ const buildReferenceMask = (
     ] as const,
   }
 }
-
 
 const STOPS_CROSSFADE_MS = 360
 
@@ -239,7 +227,30 @@ const useStopsCrossfade = (stops: readonly (readonly [string, number])[] | null 
 }
 
 const Layer = memo(
-  ({ instanceId, item, blur, washColor, washStops, trueGaussian, instant, overlays, textureAlpha, imageScale, imageOffsetY, downsampleFactor, forceRenderScript, freezeBlur, gaussianStops, gaussianOffsets, fadeStops, fadeProgress, rectWidth, rectHeight, onShown, onFailed }: {
+  ({
+    instanceId,
+    item,
+    blur,
+    washColor,
+    washStops,
+    trueGaussian,
+    instant,
+    overlays,
+    textureAlpha,
+    imageScale,
+    imageOffsetY,
+    downsampleFactor,
+    forceRenderScript,
+    freezeBlur,
+    gaussianStops,
+    gaussianOffsets,
+    fadeStops,
+    fadeProgress,
+    rectWidth,
+    rectHeight,
+    onShown,
+    onFailed,
+  }: {
     instanceId: string
     item: LayerItem
     blur: number
@@ -267,8 +278,10 @@ const Layer = memo(
     const gradientId = useMemo(() => {
       const source = trueGaussian
         ? gaussianStops
-          .map(([color, stopOpacity], index) => `${color}|${stopOpacity}|${gaussianOffsets[index]}`)
-          .join(';')
+            .map(
+              ([color, stopOpacity], index) => `${color}|${stopOpacity}|${gaussianOffsets[index]}`
+            )
+            .join(';')
         : `${washColor}|${washStops.join('|')}`
       return makeGradientId(`${instanceId}-${item.id}`, source)
     }, [gaussianOffsets, gaussianStops, instanceId, item.id, trueGaussian, washColor, washStops])
@@ -303,11 +316,23 @@ const Layer = memo(
     ) => {
       const id = makeGradientId(
         `${instanceId}-${item.id}-${suffix}`,
-        stops.map(([color, stopOpacity], index) => `${color}|${stopOpacity}|${gaussianOffsets[index]}`).join(';')
+        stops
+          .map(([color, stopOpacity], index) => `${color}|${stopOpacity}|${gaussianOffsets[index]}`)
+          .join(';')
       )
       return (
-        <Animated.View key={id} style={[styles.absolute, { opacity: layerOpacity }]} pointerEvents="none">
-          <Svg key={id} width={rectWidth} height={rectHeight} preserveAspectRatio="none" style={styles.absolute}>
+        <Animated.View
+          key={id}
+          style={[styles.absolute, { opacity: layerOpacity }]}
+          pointerEvents="none"
+        >
+          <Svg
+            key={id}
+            width={rectWidth}
+            height={rectHeight}
+            preserveAspectRatio="none"
+            style={styles.absolute}
+          >
             <Defs>
               <LinearGradient key={id} id={id} x1="0" y1="0" x2="0" y2="1">
                 {stops.map(([color, stopOpacity], index) => (
@@ -384,10 +409,7 @@ const Layer = memo(
           <View
             key={overlay.key}
             pointerEvents="none"
-            style={[
-              styles.absolute,
-              { backgroundColor: overlay.color, opacity: overlay.alpha },
-            ]}
+            style={[styles.absolute, { backgroundColor: overlay.color, opacity: overlay.alpha }]}
           />
         ))}
         {trueGaussian ? (
@@ -399,7 +421,11 @@ const Layer = memo(
               >
                 {renderStopsLayer('mask-tint-next', fadeStops, 1)}
                 {tintCrossfade.previous
-                  ? renderStopsLayer('mask-tint-prev', tintCrossfade.previous, tintCrossfade.reverse)
+                  ? renderStopsLayer(
+                      'mask-tint-prev',
+                      tintCrossfade.previous,
+                      tintCrossfade.reverse
+                    )
                   : null}
               </Animated.View>
             ) : null}
@@ -426,13 +452,26 @@ const Layer = memo(
               style={styles.absolute}
             >
               <Defs>
-                <RadialGradient key={gradientId} id={gradientId} cx="50%" cy="38%" r="82%" fx="50%" fy="38%">
+                <RadialGradient
+                  key={gradientId}
+                  id={gradientId}
+                  cx="50%"
+                  cy="38%"
+                  r="82%"
+                  fx="50%"
+                  fy="38%"
+                >
                   <Stop offset="0" stopColor={washColor} stopOpacity={washStops[0]} />
                   <Stop offset="0.58" stopColor={washColor} stopOpacity={washStops[1]} />
                   <Stop offset="1" stopColor={washColor} stopOpacity={washStops[2]} />
                 </RadialGradient>
               </Defs>
-              <Rect key={gradientId} width={rectWidth} height={rectHeight} fill={`url(#${gradientId})`} />
+              <Rect
+                key={gradientId}
+                width={rectWidth}
+                height={rectHeight}
+                fill={`url(#${gradientId})`}
+              />
             </Svg>
           </Animated.View>
         )}
@@ -441,323 +480,370 @@ const Layer = memo(
   }
 )
 
-const GradientBackgroundInner = memo(({ instanceId = 'gradient-background', pic, blur, trueGaussian = false, height, endColor, opaque = false, maskStyle = 'original', maskStyleFadeProgress, palettePic, tune, forceRenderScript = false, freezeBlur = false, downsampleFactor }: {
-  instanceId?: string
-  pic: string
-  blur: number
-  trueGaussian?: boolean
-  opaque?: boolean
-  height?: number
-  endColor?: string
-  maskStyle?: LX.AppSetting['playDetail.bgMaskStyle']
-  palettePic?: string
-  maskStyleFadeProgress?: Animated.Value
-  tune?: BgTuneParams
-  forceRenderScript?: boolean
-  freezeBlur?: boolean
-  downsampleFactor?: number
-}) => {
-  const theme = useTheme()
-  const { width: winWidth, height: winHeight } = useWindowSize()
-  const [layers, setLayers] = useState<LayerItem[]>(() => [{ id: 0, pic }])
-  const idRef = useRef(0)
-  const [currentPic, setCurrentPic] = useState(pic)
-  useEffect(() => {
-    setCurrentPic((previous) => (previous === pic ? previous : pic))
-  }, [pic])
-  useEffect(() => {
-    if (!trueGaussian || opaque) return
-    registerGaussianLayer(instanceId, blur)
-    return () => {
-      unregisterGaussianLayer(instanceId)
-    }
-  }, [instanceId, trueGaussian, blur, opaque])
-  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 })
-  const handleContainerLayout = useCallback(
-    (event: { nativeEvent: { layout: { width: number, height: number } } }) => {
-      const { width, height: layoutHeight } = event.nativeEvent.layout
-      setContainerSize((prev) =>
-        prev.width === width && prev.height === layoutHeight ? prev : { width, height: layoutHeight }
-      )
-    },
-    []
-  )
-
-  const handlePicChange = useCallback((next: string) => {
-    setLayers((previous) => {
-      if (previous.length && previous[previous.length - 1].pic === next) return previous
-      const nextLayers = [...previous, { id: ++idRef.current, pic: next }]
-      const retainedLayers = nextLayers.length <= MAX_BACKGROUND_LAYERS
-        ? nextLayers
-        : [nextLayers[0], ...nextLayers.slice(-(MAX_BACKGROUND_LAYERS - 1))]
-      return retainedLayers
-    })
-  }, [])
-
-  useEffect(() => {
-    if (trueGaussian) return
-    handlePicChange(pic)
-  }, [handlePicChange, pic, trueGaussian])
-
-  const handleShown = useCallback((id: number) => {
-    setLayers((previous) => previous.filter((layer) => layer.id === id || layer.id > id))
-  }, [])
-
-  const handleFailed = useCallback((id: number) => {
-    setLayers((previous) => previous.filter((layer) => layer.id !== id))
-  }, [])
-
-  const renderedLayers = useMemo<LayerItem[]>(
-    () => (trueGaussian ? [{ id: 0, pic: currentPic }] : layers),
-    [trueGaussian, currentPic, layers]
-  )
-
-  const tintMaskEnabled =
-    (maskStyle === 'tint' || maskStyle === 'tintBlur') && trueGaussian && !endColor
-  const referenceMaskEnabled =
-    (maskStyle === 'reference' || maskStyle === 'referenceBlur') && trueGaussian && !endColor
-  const strongBlurEnabled =
-    maskStyle === 'blur' || maskStyle === 'tintBlur' || maskStyle === 'referenceBlur'
-  const lyricMaskFadeEnabled = maskStyleFadeProgress != null && tintMaskEnabled
-  const tuneEnabled = !!tune && trueGaussian && !opaque
-  const coverColor = useCoverPalette(
-    tintMaskEnabled || referenceMaskEnabled || tuneEnabled ? (palettePic || pic) : undefined
-  )
-
-  const base = parseColor(theme['c-content-background'])
-  const isLightTheme = luminance(base) > 0.55
-
-  const tunePalette = useMemo(
-    () => (tuneEnabled ? deriveTunePalette(coverColor, isLightTheme) : EMPTY_PALETTE),
-    [tuneEnabled, coverColor, isLightTheme]
-  )
-  const tuneTintStops = useMemo(() => {
-    if (!tuneEnabled || !tintMaskEnabled || !tune) return null
-    return buildTintStops(
-      coverColor,
-      isLightTheme,
-      tune.gradient.map((stop) => [stopBaseColor(stop), stop.alpha] as const)
-    )
-  }, [tuneEnabled, tintMaskEnabled, tune, coverColor, isLightTheme])
-  const tuneMainBase = useMemo(
-    () =>
-      tuneEnabled && tune
-        ? tune.gradient.map((stop) =>
-            [resolveTuneColor(stopBaseColor(stop), tunePalette, 'transparent'), stop.alpha] as const
-          )
-        : null,
-    [tuneEnabled, tune, tunePalette]
-  )
-  const tuneResolved = useMemo(() => {
-    if (!tuneEnabled || !tune || !tuneMainBase) return null
-    return {
-      base: resolveTuneColor(tune.baseColor, tunePalette, toCssRgb(base)),
-      tint: resolveTuneColor(tune.tintColor, tunePalette, 'transparent'),
-      ambient: resolveTuneColor(tune.ambientColor, tunePalette, 'transparent'),
-      main: lyricMaskFadeEnabled ? tuneMainBase : (tuneTintStops ?? tuneMainBase),
-      mainOffsets: tune.gradient.map((stop) => stop.pos),
-    }
-  }, [tuneEnabled, tune, tunePalette, tuneMainBase, tuneTintStops, lyricMaskFadeEnabled, base])
-  useEffect(() => {
-    if (!tintMaskEnabled && !tuneEnabled) return
-    console.log('[BG-TINT]', {
-      instanceId,
-      maskStyle,
-      tintMaskEnabled,
-      tuneEnabled,
-      hasPic: !!pic,
-      picScheme: pic ? `${pic.slice(0, pic.indexOf(':') + 1)}` : null,
-      picHost: pic
-        ? pic
-            .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
-            .split('/')[0]
-            .replace(/^.*@/, '')
-            .split('?')[0]
-        : null,
-      tintAlpha: tune?.tintAlpha,
-      coverColor: coverColor ?? null,
-      tint: tuneResolved?.tint ?? null,
-    })
-  }, [instanceId, maskStyle, tintMaskEnabled, tuneEnabled, pic, tune, coverColor, tuneResolved])
-  const tuneEndCollapse = useMemo(
-    () =>
-      tuneResolved
-        ? collapseTuneIntoEndColor(tuneResolved.main, tuneResolved.mainOffsets, endColor)
-        : null,
-    [tuneResolved, endColor]
-  )
-  const washColor = endColor ? endColor : (isLightTheme ? '#FFFFFF' : toCssRgb(base))
-  const washStops: [number, number, number] = isLightTheme
-    ? [0.38, 0.16, 0.02]
-    : [0.24, 0.1, 0.02]
-  const tintStops = useMemo(
-    () =>
-      tintMaskEnabled
-        ? buildTintStops(coverColor, isLightTheme, isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK)
-        : null,
-    [tintMaskEnabled, coverColor, isLightTheme]
-  )
-  const referenceMask = useMemo(
-    () => (referenceMaskEnabled ? buildReferenceMask(coverColor, isLightTheme) : null),
-    [referenceMaskEnabled, coverColor, isLightTheme]
-  )
-  const lyricFadeStops = useMemo(() => {
-    if (!lyricMaskFadeEnabled) return null
-    if (tuneEnabled && tune) return tuneTintStops
-    return buildTintStops(coverColor, isLightTheme, isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK)
-  }, [lyricMaskFadeEnabled, tuneEnabled, tune, tuneTintStops, coverColor, isLightTheme])
-  const gaussianStops: readonly (readonly [string, number])[] = useMemo(() => {
-    if (tuneEndCollapse) return tuneEndCollapse.stops
-    if (tuneResolved) return tuneResolved.main
-    if (referenceMask) return referenceMask.main
-    const themeStops = (tintStops && !lyricMaskFadeEnabled)
-      ? tintStops
-      : (isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK)
-    if (!endColor) return themeStops
-    return [
-      themeStops[0],
-      themeStops[1],
-      [themeStops[2][0], 0.9],
-      [endColor, 0.96],
-      [endColor, 1.0],
-      [endColor, 1.0],
-    ] as const
-  }, [isLightTheme, endColor, tintStops, referenceMask, tuneResolved, tuneEndCollapse, lyricMaskFadeEnabled])
-  const gaussianOffsets = useMemo(() => {
-    if (tuneEndCollapse) return tuneEndCollapse.offsets
-    if (tuneResolved) return tuneResolved.mainOffsets
-    if (referenceMask) return REF_MAIN_OFFSETS
-    return endColor ? GAUSSIAN_STOP_OFFSETS_WITH_END : GAUSSIAN_STOP_OFFSETS
-  }, [endColor, referenceMask, tuneResolved, tuneEndCollapse])
-
-  const rectWidth: number | string = containerSize.width > 0
-    ? containerSize.width
-    : winWidth > 0
-      ? winWidth
-      : '100%'
-  const rectHeight: number | string = height && height > 0
-    ? height
-    : containerSize.height > 0
-      ? containerSize.height
-      : winHeight > 0
-        ? winHeight
-        : '100%'
-
-  const tuneMainHasDynamicToken = !!tune?.gradient?.some((stop) => {
-    const key = stopBaseColor(stop).trim().toLowerCase()
-    return key === 'raw' || key === 'auto' || key === 'shield'
-  })
-  const softOverlayColorTune =
-    tuneEnabled && tune && tune.softOverlayAlpha > 0
-      ? resolveTuneColor(tune.softOverlayColor, tunePalette, toCssRgb(base))
-      : null
-  const softOverlayColor = !tuneEnabled && trueGaussian ? toCssRgb(base) : softOverlayColorTune
-  const overlays = useMemo<readonly OverlayLayer[]>(() => {
-    if (tuneEnabled && tune && tuneResolved) {
-      const arr: OverlayLayer[] = []
-      if (tune.tintAlpha > 0 && tintMaskEnabled) {
-        arr.push({ key: 'tint', color: tuneResolved.tint, alpha: tune.tintAlpha })
+const GradientBackgroundInner = memo(
+  ({
+    instanceId = 'gradient-background',
+    pic,
+    blur,
+    trueGaussian = false,
+    height,
+    endColor,
+    opaque = false,
+    maskStyle = 'original',
+    maskStyleFadeProgress,
+    palettePic,
+    tune,
+    forceRenderScript = false,
+    freezeBlur = false,
+    downsampleFactor,
+  }: {
+    instanceId?: string
+    pic: string
+    blur: number
+    trueGaussian?: boolean
+    opaque?: boolean
+    height?: number
+    endColor?: string
+    maskStyle?: LX.AppSetting['playDetail.bgMaskStyle']
+    palettePic?: string
+    maskStyleFadeProgress?: Animated.Value
+    tune?: BgTuneParams
+    forceRenderScript?: boolean
+    freezeBlur?: boolean
+    downsampleFactor?: number
+  }) => {
+    const theme = useTheme()
+    const { width: winWidth, height: winHeight } = useWindowSize()
+    const [layers, setLayers] = useState<LayerItem[]>(() => [{ id: 0, pic }])
+    const idRef = useRef(0)
+    const [currentPic, setCurrentPic] = useState(pic)
+    useEffect(() => {
+      setCurrentPic((previous) => (previous === pic ? previous : pic))
+    }, [pic])
+    useEffect(() => {
+      if (!trueGaussian || opaque) return
+      registerGaussianLayer(instanceId, blur)
+      return () => {
+        unregisterGaussianLayer(instanceId)
       }
-      if (tune.ambientAlpha > 0) arr.push({ key: 'ambient', color: tuneResolved.ambient, alpha: tune.ambientAlpha })
-      if (softOverlayColorTune) arr.push({ key: 'soft', color: softOverlayColorTune, alpha: tune.softOverlayAlpha })
-      return arr
-    }
-    return softOverlayColor == null
-      ? EMPTY_OVERLAYS
-      : [{ key: 'soft', color: softOverlayColor, alpha: GAUSSIAN_SOFT_OVERLAY_ALPHA }]
-  }, [tuneEnabled, tune, tuneResolved, softOverlayColor, tintMaskEnabled])
-  const effectiveBlur = tuneEnabled && tune
-    ? tune.blur
-    : trueGaussian
-      ? Math.max(
-          blur * (strongBlurEnabled ? GAUSSIAN_BLUR_GAIN_STRONG : GAUSSIAN_BLUR_GAIN),
-          strongBlurEnabled ? GAUSSIAN_MIN_BLUR_STRONG : GAUSSIAN_MIN_BLUR
+    }, [instanceId, trueGaussian, blur, opaque])
+    const [containerSize, setContainerSize] = useState({ width: 0, height: 0 })
+    const handleContainerLayout = useCallback(
+      (event: { nativeEvent: { layout: { width: number; height: number } } }) => {
+        const { width, height: layoutHeight } = event.nativeEvent.layout
+        setContainerSize((prev) =>
+          prev.width === width && prev.height === layoutHeight
+            ? prev
+            : { width, height: layoutHeight }
         )
-      : Math.max(blur, 0)
-  const effectiveDownsample = tuneEnabled && tune
-    ? tune.downsample
-    : (downsampleFactor ?? GAUSSIAN_DOWNSAMPLE_FACTOR)
-  const effectiveImageScale = tuneEnabled && tune ? tune.imageScale : DEFAULT_IMAGE_SCALE
-  const effectiveImageOffsetY = tuneEnabled && tune ? tune.imageOffsetY : DEFAULT_IMAGE_OFFSET_Y
-  const baseLayerColor = tuneEnabled && tune && tuneResolved
-    ? (endColor ? endColor : tuneResolved.base)
-    : washColor
-  const baseLayerAlpha = tuneEnabled && tune ? tune.baseAlpha : 1
-  const noiseAlpha = tuneEnabled && tune ? tune.noiseAlpha : 0
+      },
+      []
+    )
 
-  if (opaque) {
-    const opaqueEnd = toCssRgb(parseColor(endColor || theme['c-main-background']))
-    const baseStops = isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK
-    const opaqueStops: string[] = [...baseStops.map(([color]) => color), opaqueEnd]
-    const opaqueOffsets = [0, 0.18, 0.38, 0.58, 0.78, 1]
+    const handlePicChange = useCallback((next: string) => {
+      setLayers((previous) => {
+        if (previous.length && previous[previous.length - 1].pic === next) return previous
+        const nextLayers = [...previous, { id: ++idRef.current, pic: next }]
+        const retainedLayers =
+          nextLayers.length <= MAX_BACKGROUND_LAYERS
+            ? nextLayers
+            : [nextLayers[0], ...nextLayers.slice(-(MAX_BACKGROUND_LAYERS - 1))]
+        return retainedLayers
+      })
+    }, [])
+
+    useEffect(() => {
+      if (trueGaussian) return
+      handlePicChange(pic)
+    }, [handlePicChange, pic, trueGaussian])
+
+    const handleShown = useCallback((id: number) => {
+      setLayers((previous) => previous.filter((layer) => layer.id === id || layer.id > id))
+    }, [])
+
+    const handleFailed = useCallback((id: number) => {
+      setLayers((previous) => previous.filter((layer) => layer.id !== id))
+    }, [])
+
+    const renderedLayers = useMemo<LayerItem[]>(
+      () => (trueGaussian ? [{ id: 0, pic: currentPic }] : layers),
+      [trueGaussian, currentPic, layers]
+    )
+
+    const tintMaskEnabled =
+      (maskStyle === 'tint' || maskStyle === 'tintBlur') && trueGaussian && !endColor
+    const referenceMaskEnabled =
+      (maskStyle === 'reference' || maskStyle === 'referenceBlur') && trueGaussian && !endColor
+    const strongBlurEnabled =
+      maskStyle === 'blur' || maskStyle === 'tintBlur' || maskStyle === 'referenceBlur'
+    const lyricMaskFadeEnabled = maskStyleFadeProgress != null && tintMaskEnabled
+    const tuneEnabled = !!tune && trueGaussian && !opaque
+    const coverColor = useCoverPalette(
+      tintMaskEnabled || referenceMaskEnabled || tuneEnabled ? palettePic || pic : undefined
+    )
+
+    const base = parseColor(theme['c-content-background'])
+    const isLightTheme = luminance(base) > 0.55
+
+    const tunePalette = useMemo(
+      () => (tuneEnabled ? deriveTunePalette(coverColor, isLightTheme) : EMPTY_PALETTE),
+      [tuneEnabled, coverColor, isLightTheme]
+    )
+    const tuneTintStops = useMemo(() => {
+      if (!tuneEnabled || !tintMaskEnabled || !tune) return null
+      return buildTintStops(
+        coverColor,
+        isLightTheme,
+        tune.gradient.map((stop) => [stopBaseColor(stop), stop.alpha] as const)
+      )
+    }, [tuneEnabled, tintMaskEnabled, tune, coverColor, isLightTheme])
+    const tuneMainBase = useMemo(
+      () =>
+        tuneEnabled && tune
+          ? tune.gradient.map(
+              (stop) =>
+                [
+                  resolveTuneColor(stopBaseColor(stop), tunePalette, 'transparent'),
+                  stop.alpha,
+                ] as const
+            )
+          : null,
+      [tuneEnabled, tune, tunePalette]
+    )
+    const tuneResolved = useMemo(() => {
+      if (!tuneEnabled || !tune || !tuneMainBase) return null
+      return {
+        base: resolveTuneColor(tune.baseColor, tunePalette, toCssRgb(base)),
+        tint: resolveTuneColor(tune.tintColor, tunePalette, 'transparent'),
+        ambient: resolveTuneColor(tune.ambientColor, tunePalette, 'transparent'),
+        main: lyricMaskFadeEnabled ? tuneMainBase : (tuneTintStops ?? tuneMainBase),
+        mainOffsets: tune.gradient.map((stop) => stop.pos),
+      }
+    }, [tuneEnabled, tune, tunePalette, tuneMainBase, tuneTintStops, lyricMaskFadeEnabled, base])
+    useEffect(() => {
+      if (!tintMaskEnabled && !tuneEnabled) return
+      console.log('[BG-TINT]', {
+        instanceId,
+        maskStyle,
+        tintMaskEnabled,
+        tuneEnabled,
+        hasPic: !!pic,
+        picScheme: pic ? `${pic.slice(0, pic.indexOf(':') + 1)}` : null,
+        picHost: pic
+          ? pic
+              .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+              .split('/')[0]
+              .replace(/^.*@/, '')
+              .split('?')[0]
+          : null,
+        tintAlpha: tune?.tintAlpha,
+        coverColor: coverColor ?? null,
+        tint: tuneResolved?.tint ?? null,
+      })
+    }, [instanceId, maskStyle, tintMaskEnabled, tuneEnabled, pic, tune, coverColor, tuneResolved])
+    const tuneEndCollapse = useMemo(
+      () =>
+        tuneResolved
+          ? collapseTuneIntoEndColor(tuneResolved.main, tuneResolved.mainOffsets, endColor)
+          : null,
+      [tuneResolved, endColor]
+    )
+    const washColor = endColor ? endColor : isLightTheme ? '#FFFFFF' : toCssRgb(base)
+    const washStops: [number, number, number] = isLightTheme
+      ? [0.38, 0.16, 0.02]
+      : [0.24, 0.1, 0.02]
+    const tintStops = useMemo(
+      () =>
+        tintMaskEnabled
+          ? buildTintStops(
+              coverColor,
+              isLightTheme,
+              isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK
+            )
+          : null,
+      [tintMaskEnabled, coverColor, isLightTheme]
+    )
+    const referenceMask = useMemo(
+      () => (referenceMaskEnabled ? buildReferenceMask(coverColor, isLightTheme) : null),
+      [referenceMaskEnabled, coverColor, isLightTheme]
+    )
+    const lyricFadeStops = useMemo(() => {
+      if (!lyricMaskFadeEnabled) return null
+      if (tuneEnabled && tune) return tuneTintStops
+      return buildTintStops(
+        coverColor,
+        isLightTheme,
+        isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK
+      )
+    }, [lyricMaskFadeEnabled, tuneEnabled, tune, tuneTintStops, coverColor, isLightTheme])
+    const gaussianStops: readonly (readonly [string, number])[] = useMemo(() => {
+      if (tuneEndCollapse) return tuneEndCollapse.stops
+      if (tuneResolved) return tuneResolved.main
+      if (referenceMask) return referenceMask.main
+      const themeStops =
+        tintStops && !lyricMaskFadeEnabled
+          ? tintStops
+          : isLightTheme
+            ? GAUSSIAN_STOPS_LIGHT
+            : GAUSSIAN_STOPS_DARK
+      if (!endColor) return themeStops
+      return [
+        themeStops[0],
+        themeStops[1],
+        [themeStops[2][0], 0.9],
+        [endColor, 0.96],
+        [endColor, 1.0],
+        [endColor, 1.0],
+      ] as const
+    }, [
+      isLightTheme,
+      endColor,
+      tintStops,
+      referenceMask,
+      tuneResolved,
+      tuneEndCollapse,
+      lyricMaskFadeEnabled,
+    ])
+    const gaussianOffsets = useMemo(() => {
+      if (tuneEndCollapse) return tuneEndCollapse.offsets
+      if (tuneResolved) return tuneResolved.mainOffsets
+      if (referenceMask) return REF_MAIN_OFFSETS
+      return endColor ? GAUSSIAN_STOP_OFFSETS_WITH_END : GAUSSIAN_STOP_OFFSETS
+    }, [endColor, referenceMask, tuneResolved, tuneEndCollapse])
+
+    const rectWidth: number | string =
+      containerSize.width > 0 ? containerSize.width : winWidth > 0 ? winWidth : '100%'
+    const rectHeight: number | string =
+      height && height > 0
+        ? height
+        : containerSize.height > 0
+          ? containerSize.height
+          : winHeight > 0
+            ? winHeight
+            : '100%'
+
+    const tuneMainHasDynamicToken = !!tune?.gradient?.some((stop) => {
+      const key = stopBaseColor(stop).trim().toLowerCase()
+      return key === 'raw' || key === 'auto' || key === 'shield'
+    })
+    const softOverlayColorTune =
+      tuneEnabled && tune && tune.softOverlayAlpha > 0
+        ? resolveTuneColor(tune.softOverlayColor, tunePalette, toCssRgb(base))
+        : null
+    const softOverlayColor = !tuneEnabled && trueGaussian ? toCssRgb(base) : softOverlayColorTune
+    const overlays = useMemo<readonly OverlayLayer[]>(() => {
+      if (tuneEnabled && tune && tuneResolved) {
+        const arr: OverlayLayer[] = []
+        if (tune.tintAlpha > 0 && tintMaskEnabled) {
+          arr.push({ key: 'tint', color: tuneResolved.tint, alpha: tune.tintAlpha })
+        }
+        if (tune.ambientAlpha > 0)
+          arr.push({ key: 'ambient', color: tuneResolved.ambient, alpha: tune.ambientAlpha })
+        if (softOverlayColorTune)
+          arr.push({ key: 'soft', color: softOverlayColorTune, alpha: tune.softOverlayAlpha })
+        return arr
+      }
+      return softOverlayColor == null
+        ? EMPTY_OVERLAYS
+        : [{ key: 'soft', color: softOverlayColor, alpha: GAUSSIAN_SOFT_OVERLAY_ALPHA }]
+    }, [tuneEnabled, tune, tuneResolved, softOverlayColor, tintMaskEnabled])
+    const effectiveBlur =
+      tuneEnabled && tune
+        ? tune.blur
+        : trueGaussian
+          ? Math.max(
+              blur * (strongBlurEnabled ? GAUSSIAN_BLUR_GAIN_STRONG : GAUSSIAN_BLUR_GAIN),
+              strongBlurEnabled ? GAUSSIAN_MIN_BLUR_STRONG : GAUSSIAN_MIN_BLUR
+            )
+          : Math.max(blur, 0)
+    const effectiveDownsample =
+      tuneEnabled && tune ? tune.downsample : (downsampleFactor ?? GAUSSIAN_DOWNSAMPLE_FACTOR)
+    const effectiveImageScale = tuneEnabled && tune ? tune.imageScale : DEFAULT_IMAGE_SCALE
+    const effectiveImageOffsetY = tuneEnabled && tune ? tune.imageOffsetY : DEFAULT_IMAGE_OFFSET_Y
+    const baseLayerColor =
+      tuneEnabled && tune && tuneResolved ? (endColor ? endColor : tuneResolved.base) : washColor
+    const baseLayerAlpha = tuneEnabled && tune ? tune.baseAlpha : 1
+    const noiseAlpha = tuneEnabled && tune ? tune.noiseAlpha : 0
+
+    if (opaque) {
+      const opaqueEnd = toCssRgb(parseColor(endColor || theme['c-main-background']))
+      const baseStops = isLightTheme ? GAUSSIAN_STOPS_LIGHT : GAUSSIAN_STOPS_DARK
+      const opaqueStops: string[] = [...baseStops.map(([color]) => color), opaqueEnd]
+      const opaqueOffsets = [0, 0.18, 0.38, 0.58, 0.78, 1]
+      return (
+        <View style={styles.absolute} pointerEvents="none" onLayout={handleContainerLayout}>
+          <Svg
+            width={rectWidth}
+            height={rectHeight}
+            preserveAspectRatio="none"
+            style={styles.absolute}
+          >
+            <Defs>
+              <LinearGradient id="pd-opaque-gradient" x1="0" y1="0" x2="0" y2="1">
+                {opaqueStops.map((color, index) => (
+                  <Stop
+                    key={opaqueOffsets[index]}
+                    offset={opaqueOffsets[index]}
+                    stopColor={color}
+                    stopOpacity={1}
+                  />
+                ))}
+              </LinearGradient>
+            </Defs>
+            <Rect width={rectWidth} height={rectHeight} fill="url(#pd-opaque-gradient)" />
+          </Svg>
+        </View>
+      )
+    }
+
     return (
       <View style={styles.absolute} pointerEvents="none" onLayout={handleContainerLayout}>
-        <Svg width={rectWidth} height={rectHeight} preserveAspectRatio="none" style={styles.absolute}>
-          <Defs>
-            <LinearGradient id="pd-opaque-gradient" x1="0" y1="0" x2="0" y2="1">
-              {opaqueStops.map((color, index) => (
-                <Stop
-                  key={opaqueOffsets[index]}
-                  offset={opaqueOffsets[index]}
-                  stopColor={color}
-                  stopOpacity={1}
-                />
-              ))}
-            </LinearGradient>
-          </Defs>
-          <Rect width={rectWidth} height={rectHeight} fill="url(#pd-opaque-gradient)" />
-        </Svg>
+        <View
+          style={[
+            styles.absolute,
+            baseLayerAlpha >= 1
+              ? { backgroundColor: baseLayerColor }
+              : { backgroundColor: baseLayerColor, opacity: baseLayerAlpha },
+          ]}
+        />
+        {renderedLayers.map((item) => (
+          <Layer
+            key={`${instanceId}-${item.id}`}
+            instanceId={instanceId}
+            item={item}
+            blur={effectiveBlur}
+            washColor={washColor}
+            washStops={washStops}
+            trueGaussian={trueGaussian}
+            instant={trueGaussian || !!endColor}
+            overlays={overlays}
+            textureAlpha={tuneEnabled && tune ? tune.textureAlpha : 1}
+            imageScale={effectiveImageScale}
+            imageOffsetY={effectiveImageOffsetY}
+            downsampleFactor={effectiveDownsample}
+            forceRenderScript={forceRenderScript}
+            freezeBlur={freezeBlur}
+            gaussianStops={gaussianStops}
+            gaussianOffsets={gaussianOffsets}
+            fadeStops={lyricFadeStops}
+            fadeProgress={lyricMaskFadeEnabled ? maskStyleFadeProgress : undefined}
+            rectWidth={rectWidth}
+            rectHeight={rectHeight}
+            onShown={handleShown}
+            onFailed={handleFailed}
+          />
+        ))}
+        {noiseAlpha > 0 ? (
+          <Image
+            source={{ uri: NOISE_TEXTURE_URI }}
+            resizeMode="repeat"
+            style={[styles.absolute, { opacity: noiseAlpha }]}
+          />
+        ) : null}
       </View>
     )
   }
-
-  return (
-    <View style={styles.absolute} pointerEvents="none" onLayout={handleContainerLayout}>
-      <View
-        style={[
-          styles.absolute,
-          baseLayerAlpha >= 1
-            ? { backgroundColor: baseLayerColor }
-            : { backgroundColor: baseLayerColor, opacity: baseLayerAlpha },
-        ]}
-      />
-      {renderedLayers.map((item) => (
-        <Layer
-          key={`${instanceId}-${item.id}`}
-          instanceId={instanceId}
-          item={item}
-          blur={effectiveBlur}
-          washColor={washColor}
-          washStops={washStops}
-          trueGaussian={trueGaussian}
-          instant={trueGaussian || !!endColor}
-          overlays={overlays}
-          textureAlpha={tuneEnabled && tune ? tune.textureAlpha : 1}
-          imageScale={effectiveImageScale}
-          imageOffsetY={effectiveImageOffsetY}
-          downsampleFactor={effectiveDownsample}
-          forceRenderScript={forceRenderScript}
-          freezeBlur={freezeBlur}
-          gaussianStops={gaussianStops}
-          gaussianOffsets={gaussianOffsets}
-          fadeStops={lyricFadeStops}
-          fadeProgress={lyricMaskFadeEnabled ? maskStyleFadeProgress : undefined}
-          rectWidth={rectWidth}
-          rectHeight={rectHeight}
-          onShown={handleShown}
-          onFailed={handleFailed}
-        />
-      ))}
-      {noiseAlpha > 0 ? (
-        <Image
-          source={{ uri: NOISE_TEXTURE_URI }}
-          resizeMode="repeat"
-          style={[styles.absolute, { opacity: noiseAlpha }]}
-        />
-      ) : null}
-    </View>
-  )
-})
+)
 
 export default memo((props: ComponentProps<typeof GradientBackgroundInner>) => {
   const preview = useBgTunePreview()

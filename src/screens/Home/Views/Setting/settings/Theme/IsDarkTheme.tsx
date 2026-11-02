@@ -15,9 +15,11 @@ export default memo(() => {
   const isDarkTheme = useSettingValue('common.isDarkTheme')
 
   const setIsDarkTheme = (value: boolean) => {
-    updateSetting(value
-      ? { 'common.isDarkTheme': true, 'common.isAutoTheme': false }
-      : { 'common.isDarkTheme': false })
+    updateSetting(
+      value
+        ? { 'common.isDarkTheme': true, 'common.isAutoTheme': false }
+        : { 'common.isDarkTheme': false }
+    )
     void getTheme().then((theme) => {
       if (theme.id === themeState.theme.id && theme.isDark === themeState.theme.isDark) return
       void applyTheme(theme)

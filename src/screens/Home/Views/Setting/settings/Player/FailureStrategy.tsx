@@ -10,12 +10,7 @@ import Text from '@/components/common/Text'
 import SubTitle from '../../components/SubTitle'
 import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 
-const DEFAULT_STRATEGY = [
-  'lowerQuality',
-  'togglePlatform',
-  'playNext',
-  'toggleSource',
-]
+const DEFAULT_STRATEGY = ['lowerQuality', 'togglePlatform', 'playNext', 'toggleSource']
 
 const LONG_PRESS_MS = 350
 const DRAG_CANCEL_THRESHOLD = 6
@@ -32,158 +27,158 @@ const createAnim = (): DragAnim => ({
   opacity: new Animated.Value(1),
 })
 
-const StrategyItem = memo(({
-  item,
-  index,
-  isDragging,
-  isDragSource,
-  translateY,
-  scale,
-  opacity,
-  zIndex,
-  isDisabled,
-  onLayoutHeight,
-  onLongPressStart,
-  onDragMove,
-  onDragRelease,
-  onDragCancel,
-}: {
-  item: { key: string; label: string }
-  index: number
-  isDragging: boolean
-  isDragSource: boolean
-  translateY: Animated.Value
-  scale: Animated.Value
-  opacity: Animated.Value
-  zIndex: number
-  isDisabled: boolean
-  onLayoutHeight: (index: number, height: number) => void
-  onLongPressStart: (index: number) => void
-  onDragMove: (dy: number) => void
-  onDragRelease: () => void
-  onDragCancel: () => void
-}) => {
-  const theme = useTheme()
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isActivatedRef = useRef(false)
+const StrategyItem = memo(
+  ({
+    item,
+    index,
+    isDragging,
+    isDragSource,
+    translateY,
+    scale,
+    opacity,
+    zIndex,
+    isDisabled,
+    onLayoutHeight,
+    onLongPressStart,
+    onDragMove,
+    onDragRelease,
+    onDragCancel,
+  }: {
+    item: { key: string; label: string }
+    index: number
+    isDragging: boolean
+    isDragSource: boolean
+    translateY: Animated.Value
+    scale: Animated.Value
+    opacity: Animated.Value
+    zIndex: number
+    isDisabled: boolean
+    onLayoutHeight: (index: number, height: number) => void
+    onLongPressStart: (index: number) => void
+    onDragMove: (dy: number) => void
+    onDragRelease: () => void
+    onDragCancel: () => void
+  }) => {
+    const theme = useTheme()
+    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const isActivatedRef = useRef(false)
 
-  const onLongPressStartRef = useRef(onLongPressStart)
-  const onDragMoveRef = useRef(onDragMove)
-  const onDragReleaseRef = useRef(onDragRelease)
-  const onDragCancelRef = useRef(onDragCancel)
-  onLongPressStartRef.current = onLongPressStart
-  onDragMoveRef.current = onDragMove
-  onDragReleaseRef.current = onDragRelease
-  onDragCancelRef.current = onDragCancel
+    const onLongPressStartRef = useRef(onLongPressStart)
+    const onDragMoveRef = useRef(onDragMove)
+    const onDragReleaseRef = useRef(onDragRelease)
+    const onDragCancelRef = useRef(onDragCancel)
+    onLongPressStartRef.current = onLongPressStart
+    onDragMoveRef.current = onDragMove
+    onDragReleaseRef.current = onDragRelease
+    onDragCancelRef.current = onDragCancel
 
-  const clearLongPressTimer = () => {
-    if (longPressTimer.current != null) {
-      clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
+    const clearLongPressTimer = () => {
+      if (longPressTimer.current != null) {
+        clearTimeout(longPressTimer.current)
+        longPressTimer.current = null
+      }
     }
-  }
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onStartShouldSetPanResponderCapture: () => true,
-        onMoveShouldSetPanResponder: (_e, gs) => {
-          if (!isActivatedRef.current) return false
-          return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
-        },
-        onMoveShouldSetPanResponderCapture: (_e, gs) => {
-          if (!isActivatedRef.current) return false
-          return Math.abs(gs.dy) > 2
-        },
-        onPanResponderGrant: () => {
-          clearLongPressTimer()
-          isActivatedRef.current = false
-          longPressTimer.current = setTimeout(() => {
-            longPressTimer.current = null
-            isActivatedRef.current = true
-            onLongPressStartRef.current(index)
-          }, LONG_PRESS_MS)
-        },
-        onPanResponderMove: (_e, gs) => {
-          if (!isActivatedRef.current) {
-            if (
-              Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
-              Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
-            ) {
-              clearLongPressTimer()
+    const panResponder = useMemo(
+      () =>
+        PanResponder.create({
+          onStartShouldSetPanResponder: () => true,
+          onStartShouldSetPanResponderCapture: () => true,
+          onMoveShouldSetPanResponder: (_e, gs) => {
+            if (!isActivatedRef.current) return false
+            return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
+          },
+          onMoveShouldSetPanResponderCapture: (_e, gs) => {
+            if (!isActivatedRef.current) return false
+            return Math.abs(gs.dy) > 2
+          },
+          onPanResponderGrant: () => {
+            clearLongPressTimer()
+            isActivatedRef.current = false
+            longPressTimer.current = setTimeout(() => {
+              longPressTimer.current = null
+              isActivatedRef.current = true
+              onLongPressStartRef.current(index)
+            }, LONG_PRESS_MS)
+          },
+          onPanResponderMove: (_e, gs) => {
+            if (!isActivatedRef.current) {
+              if (
+                Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
+                Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
+              ) {
+                clearLongPressTimer()
+              }
+              return
             }
-            return
-          }
-          onDragMoveRef.current(gs.dy)
-        },
-        onPanResponderRelease: () => {
-          clearLongPressTimer()
-          if (isActivatedRef.current) {
-            isActivatedRef.current = false
-            onDragReleaseRef.current()
-          }
-        },
-        onPanResponderTerminate: () => {
-          clearLongPressTimer()
-          if (isActivatedRef.current) {
-            isActivatedRef.current = false
-            onDragCancelRef.current()
-          }
-        },
-        onPanResponderTerminationRequest: () => !isActivatedRef.current,
-      }),
-    [index]
-  )
+            onDragMoveRef.current(gs.dy)
+          },
+          onPanResponderRelease: () => {
+            clearLongPressTimer()
+            if (isActivatedRef.current) {
+              isActivatedRef.current = false
+              onDragReleaseRef.current()
+            }
+          },
+          onPanResponderTerminate: () => {
+            clearLongPressTimer()
+            if (isActivatedRef.current) {
+              isActivatedRef.current = false
+              onDragCancelRef.current()
+            }
+          },
+          onPanResponderTerminationRequest: () => !isActivatedRef.current,
+        }),
+      [index]
+    )
 
-  const transform = isDragSource
-    ? [{ translateY }, { scale }]
-    : [{ translateY }]
-  const elevation = isDragSource ? 8 : 0
-  const shadowOpacity = isDragSource ? 0.25 : 0
+    const transform = isDragSource ? [{ translateY }, { scale }] : [{ translateY }]
+    const elevation = isDragSource ? 8 : 0
+    const shadowOpacity = isDragSource ? 0.25 : 0
 
-  return (
-    <Animated.View
-      onLayout={(e) => onLayoutHeight(index, e.nativeEvent.layout.height)}
-      style={[
-        styles.item,
-        {
-          backgroundColor: isDragSource ? theme['c-primary-background-active'] : 'transparent',
-          opacity,
-          transform,
-          zIndex,
-          elevation,
-          shadowOpacity,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowRadius: 4,
-        },
-      ]}
-    >
-      <View style={styles.itemInfo}>
-        <View style={styles.dragHandle} {...panResponder.panHandlers}>
-          <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
+    return (
+      <Animated.View
+        onLayout={(e) => onLayoutHeight(index, e.nativeEvent.layout.height)}
+        style={[
+          styles.item,
+          {
+            backgroundColor: isDragSource ? theme['c-primary-background-active'] : 'transparent',
+            opacity,
+            transform,
+            zIndex,
+            elevation,
+            shadowOpacity,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowRadius: 4,
+          },
+        ]}
+      >
+        <View style={styles.itemInfo}>
+          <View style={styles.dragHandle} {...panResponder.panHandlers}>
+            <SvgIcon name="drag-handle" color={theme['c-font-label']} size={24} />
+          </View>
+          <Text
+            style={[
+              styles.itemIndex,
+              { color: isDisabled ? theme['c-font-label'] : theme['c-font'] },
+            ]}
+          >
+            {`${index + 1}.`}
+          </Text>
+          <Text
+            style={[
+              styles.itemLabel,
+              { color: isDisabled ? theme['c-font-label'] : theme['c-font'] },
+            ]}
+          >
+            {item.label}
+          </Text>
         </View>
-        <Text
-          style={[
-            styles.itemIndex,
-            { color: isDisabled ? theme['c-font-label'] : theme['c-font'] },
-          ]}
-        >
-          {`${index + 1}.`}
-        </Text>
-        <Text
-          style={[
-            styles.itemLabel,
-            { color: isDisabled ? theme['c-font-label'] : theme['c-font'] },
-          ]}
-        >
-          {item.label}
-        </Text>
-      </View>
-    </Animated.View>
-  )
-})
+      </Animated.View>
+    )
+  }
+)
 
 export default memo(() => {
   const t = useI18n()
@@ -351,8 +346,21 @@ export default memo(() => {
   }, [resetAllAnims])
 
   return (
-    <SubTitle title={t('setting_play_failure_strategy')} collapsible sectionId="setting_play_failure_strategy">
-      <View style={[styles.list, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`, padding: 8, borderRadius: 8 }]}>
+    <SubTitle
+      title={t('setting_play_failure_strategy')}
+      collapsible
+      sectionId="setting_play_failure_strategy"
+    >
+      <View
+        style={[
+          styles.list,
+          {
+            backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`,
+            padding: 8,
+            borderRadius: 8,
+          },
+        ]}
+      >
         <IsEnableFailureStrategy />
         {strategyList.map((item, idx) => {
           const anim = animsRef.current[idx] ?? createAnim()

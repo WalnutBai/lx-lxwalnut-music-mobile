@@ -50,7 +50,6 @@ const TABS: {
   { id: 'config', key: 'local_music_tab_config' },
 ]
 
-
 const TabButton = ({
   label,
   active,

@@ -10,7 +10,9 @@ const rgbToHex = (color) => {
   const b = parseInt(match[3]).toString(16).padStart(2, '0')
   const aMatch = color.match(/rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/)
   if (aMatch) {
-    const a = Math.round(parseFloat(aMatch[1]) * 255).toString(16).padStart(2, '0')
+    const a = Math.round(parseFloat(aMatch[1]) * 255)
+      .toString(16)
+      .padStart(2, '0')
     return `#${r}${g}${b}${a}`
   }
   return `#${r}${g}${b}`
@@ -20,7 +22,11 @@ const hexToRgb = (hex) => {
   if (!hex) return 'rgb(0, 0, 0)'
   if (hex.startsWith('rgb')) return hex
   let h = hex.replace('#', '').trim()
-  if (h.length === 3) h = h.split('').map(c => c + c).join('')
+  if (h.length === 3)
+    h = h
+      .split('')
+      .map((c) => c + c)
+      .join('')
   if (h.length < 6) return 'rgb(0, 0, 0)'
   const r = parseInt(h.substring(0, 2), 16)
   const g = parseInt(h.substring(2, 4), 16)
@@ -82,7 +88,6 @@ exports.createThemeColors = (rgbaColor, fontRgbaColor, isDark) => {
 
 const createFontColors = (rgbaColor, isDark) => {
   // rgb(238, 238, 238)
-  // let prec = 'rgb(255, 255, 255)'
   if (rgbaColor == null) rgbaColor = isDark ? 'rgb(229, 229, 229)' : 'rgb(33, 33, 33)'
   if (isDark) return createFontDarkColors(rgbaColor)
 
@@ -99,7 +104,6 @@ const createFontColors = (rgbaColor, isDark) => {
 
 const createFontDarkColors = (rgbaColor) => {
   // rgb(238, 238, 238)
-  // let prec = 'rgb(255, 255, 255)'
 
   let colors = {
     'c-1000': rgbaColor,

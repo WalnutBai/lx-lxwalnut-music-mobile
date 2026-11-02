@@ -1,16 +1,16 @@
-import { View } from 'react-native';
-import { useSettingValue } from '@/store/setting/hook';
-import { updateSetting } from '@/core/common';
-import { useI18n } from '@/lang';
-import CheckBox from '@/components/common/CheckBox';
-import styles from './style';
+import { View } from 'react-native'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+import { useI18n } from '@/lang'
+import CheckBox from '@/components/common/CheckBox'
+import styles from './style'
 
 export default () => {
-  const t = useI18n();
-  const isShowPlayer = useSettingValue('playDetail.isShowPlayerOnLyric');
+  const t = useI18n()
+  const isShowPlayer = useSettingValue('playDetail.isShowPlayerOnLyric')
   const setShowPlayer = (show: boolean) => {
-    updateSetting({ 'playDetail.isShowPlayerOnLyric': show });
-  };
+    updateSetting({ 'playDetail.isShowPlayerOnLyric': show })
+  }
 
   return (
     <View style={styles.container}>
@@ -22,5 +22,5 @@ export default () => {
         />
       </View>
     </View>
-  );
-};
+  )
+}

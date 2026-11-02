@@ -15,7 +15,7 @@ import { type I18n } from '@/lang'
 //   // },
 // }
 
-export class StateEvent extends Event {
+class StateEvent extends Event {
   configUpdated(keys: Array<keyof LX.AppSetting>, setting: Partial<LX.AppSetting>) {
     this.emit('configUpdated', keys, setting)
   }
@@ -174,7 +174,7 @@ declare class EventType extends StateEvent {
   off<K extends keyof EventMethods>(event: K, listener: EventMethods[K]): any
 }
 
-export type StateEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
+type StateEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
 export const createStateEventHub = (): StateEventTypes => {
   return new StateEvent()
 }

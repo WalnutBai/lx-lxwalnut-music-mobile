@@ -1,8 +1,7 @@
 import { Dimensions, StatusBar } from 'react-native'
 import { getWindowSize as getWindowSizeRaw } from './nativeModules/utils'
-import commonState from '@/store/common/state'
+
 import commonAction from '@/store/common/action'
-// import { log } from './log'
 
 export const HORIZONTAL_RATIO = 1.2
 

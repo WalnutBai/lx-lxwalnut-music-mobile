@@ -143,7 +143,9 @@ async function getBilibiliMusicUrl(musicInfo, type) {
           musicInfo.interval = currentPage.duration
         }
       } else {
-        log.warn(`page_match_failed source=bilibili stage=duration_fix reason=not_found action=skip`)
+        log.warn(
+          `page_match_failed source=bilibili stage=duration_fix reason=not_found action=skip`
+        )
       }
     }
   }
@@ -271,7 +273,9 @@ async function getBilibiliMusicUrl(musicInfo, type) {
             }
           }
         } catch {
-          log.warn(`mcdn_retry_failed source=bilibili attempt=${retry + 1} reason=network action=use_first_url`)
+          log.warn(
+            `mcdn_retry_failed source=bilibili attempt=${retry + 1} reason=network action=use_first_url`
+          )
         }
       }
     }
@@ -298,7 +302,9 @@ async function getBilibiliMusicUrl(musicInfo, type) {
       }
     }
   } catch {
-    log.warn(`host_parse_failed source=bilibili stage=parse_host reason=parse_failed fallback=default_host`)
+    log.warn(
+      `host_parse_failed source=bilibili stage=parse_host reason=parse_failed fallback=default_host`
+    )
   }
 
   const _headers = {

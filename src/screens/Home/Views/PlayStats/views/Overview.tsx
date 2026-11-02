@@ -234,8 +234,10 @@ export default memo(({ list, now }: Props) => {
   // eslint-disable-next-line no-console
   console.log(
     '[PlayStats][recent]',
-    'showAllRecent=', showAllRecent,
-    'order=', JSON.stringify(recent.map((i, idx) => `${idx + 1}.${i.name}`)),
+    'showAllRecent=',
+    showAllRecent,
+    'order=',
+    JSON.stringify(recent.map((i, idx) => `${idx + 1}.${i.name}`))
   )
   const rankByTime = useMemo(() => buildTopSongs(list, 'time', 10), [list])
   const rankByCount = useMemo(() => buildTopSongs(list, 'count', 10), [list])
@@ -267,15 +269,20 @@ export default memo(({ list, now }: Props) => {
       // eslint-disable-next-line no-console
       console.log(
         '[PlayStats][handlePlay]',
-        'clickedIndex=', index,
-        'clicked=', JSON.stringify({ id: target?.id, name: target?.name, singer: target?.singer }),
-        'playableIndex=', targetIndex,
-        'playing=', JSON.stringify({
+        'clickedIndex=',
+        index,
+        'clicked=',
+        JSON.stringify({ id: target?.id, name: target?.name, singer: target?.singer }),
+        'playableIndex=',
+        targetIndex,
+        'playing=',
+        JSON.stringify({
           id: deduped[targetIndex]?.id,
           name: deduped[targetIndex]?.name,
           singer: deduped[targetIndex]?.singer,
         }),
-        'order=', JSON.stringify(deduped.map((i, idx) => `${idx + 1}.${i.name}`)),
+        'order=',
+        JSON.stringify(deduped.map((i, idx) => `${idx + 1}.${i.name}`))
       )
       void playOnlineList(
         'play_stats',
@@ -289,7 +296,10 @@ export default memo(({ list, now }: Props) => {
   const maxBucket = Math.max(...habits.bucketSecs, 1)
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+    >
       <View style={isLandscape ? styles.grid : undefined}>
         <Card
           style={isLandscape ? styles.gridCard : undefined}

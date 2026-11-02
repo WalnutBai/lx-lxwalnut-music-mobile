@@ -110,7 +110,6 @@ export const search = async (
   page: number,
   sourceId: Source
 ): Promise<LX.Music.MusicInfoOnline[]> => {
-
   const listInfo = searchMusicState.listInfos[sourceId]!
   if (!text) {
     return []

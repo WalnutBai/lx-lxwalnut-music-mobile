@@ -52,7 +52,9 @@ export const mergeLyrics = (
 
   const resultLines: string[] = []
 
-  const metadataLines = lrc.split(/\r\n|\n|\r/).filter(line => !line.match(timeTagRegex) && line.startsWith('['))
+  const metadataLines = lrc
+    .split(/\r\n|\n|\r/)
+    .filter((line) => !line.match(timeTagRegex) && line.startsWith('['))
   if (metadataLines.length) {
     resultLines.push(...metadataLines, '')
   }

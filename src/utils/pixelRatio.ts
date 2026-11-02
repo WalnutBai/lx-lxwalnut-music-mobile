@@ -89,7 +89,6 @@ export function getLandscapePageScale(width: number, height: number) {
 
 export function scaleSizeH(size: number) {
   // console.log(screenPxH / designHeight)
-  // let scaleHeight = size * Math.min(screenPxH / designHeight, 3.1)
   let scaleHeight = size * scale
   size = Math.floor(scaleHeight / pixelRatio)
   return size * global.lx.fontSize
@@ -97,7 +96,6 @@ export function scaleSizeH(size: number) {
 
 export function scaleSizeW(size: number) {
   // console.log(screenPxW / designWidth)
-  // let scaleWidth = size * Math.min(screenPxW / designWidth, 3.1)
   let scaleWidth = size * scale
   size = Math.floor(scaleWidth / pixelRatio)
   return size * global.lx.fontSize

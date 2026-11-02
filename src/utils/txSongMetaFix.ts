@@ -17,7 +17,7 @@ export interface TxSearchFixInfo {
   _types: Record<string, { size: string }>
 }
 
-export interface TxFixedSong {
+interface TxFixedSong {
   oldMid: string
   fix: TxSearchFixInfo
 }
@@ -32,19 +32,23 @@ export const applyTxSongMetaFix = (
     const mid = meta?.mid ?? meta?.songmid ?? meta?.strMediaMid
     if (mid) idByMid.set(String(mid), m.id)
   }
-  console.log(`[TX_BATCH_ADD][FIX] event=start fixedCount=${fixedSongs.length} selectedCount=${selectedList.length} mappedCount=${idByMid.size}`)
+  console.log(
+    `[TX_BATCH_ADD][FIX] event=start fixedCount=${fixedSongs.length} selectedCount=${selectedList.length} mappedCount=${idByMid.size}`
+  )
 
   let fixedCount = 0
   for (const { oldMid, fix } of fixedSongs) {
     const musicId = idByMid.get(String(oldMid))
     if (!musicId) {
-      console.log(`[TX_BATCH_ADD][FIX] event=locate_miss oldMid=${oldMid} reason=no_matching_local_entry`)
+      console.log(
+        `[TX_BATCH_ADD][FIX] event=locate_miss oldMid=${oldMid} reason=no_matching_local_entry`
+      )
       continue
     }
 
     let latestMusicInfo: LX.Music.MusicInfo | null = null
     for (const list of allMusicList.values()) {
-      const found = list.find(item => item.id === musicId)
+      const found = list.find((item) => item.id === musicId)
       if (found) {
         latestMusicInfo = found
         break
@@ -54,7 +58,7 @@ export const applyTxSongMetaFix = (
 
     const oldMeta = (latestMusicInfo.meta || {}) as any
     const newTypes = fix.types?.length
-      ? fix.types.map(type => ({ type: type.type, size: type.size }))
+      ? fix.types.map((type) => ({ type: type.type, size: type.size }))
       : oldMeta.qualitys
     const newMeta = {
       ...oldMeta,
@@ -75,15 +79,17 @@ export const applyTxSongMetaFix = (
 
     const listIdsToUpdate: string[] = []
     for (const [listId, list] of allMusicList.entries()) {
-      if (list.some(item => item.id === musicId)) listIdsToUpdate.push(listId)
+      if (list.some((item) => item.id === musicId)) listIdsToUpdate.push(listId)
     }
     if (listIdsToUpdate.length) {
-      void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })))
+      void updateListMusics(listIdsToUpdate.map((id) => ({ id, musicInfo: updatedMusicInfo })))
       console.log(
         `[TX_BATCH_ADD][FIX] event=write oldMid=${oldMid} musicId=${musicId} newMid=${fix.songmid} newSongId=${fix.songId} lists=${listIdsToUpdate.length}`
       )
     } else {
-      console.log(`[TX_BATCH_ADD][FIX] event=write_skip oldMid=${oldMid} musicId=${musicId} reason=no_list_contains_song`)
+      console.log(
+        `[TX_BATCH_ADD][FIX] event=write_skip oldMid=${oldMid} musicId=${musicId} reason=no_list_contains_song`
+      )
     }
 
     if (playerState.playMusicInfo.musicInfo?.id === musicId) {

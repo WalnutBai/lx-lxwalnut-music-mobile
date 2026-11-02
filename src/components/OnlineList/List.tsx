@@ -15,7 +15,7 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
 import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
-import { useSettingValue } from '@/store/setting/hook'
+
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScale } from '@/utils/pixelRatio'
 import { useFontSize } from '@/store/common/hook'
@@ -119,8 +119,6 @@ const List = forwardRef<ListType, ListProps>(
 
     useImperativeHandle(ref, () => ({
       setList(list, isAppend, showSource) {
-        const tid = `online_${instanceIdRef.current}`
-
         setCurrentList(list)
         onListUpdate?.(list)
         setShowSource(showSource)
@@ -385,7 +383,10 @@ const List = forwardRef<ListType, ListProps>(
           onEndReached={handleLoadMore}
           progressViewOffset={progressViewOffset}
           ListHeaderComponent={ListHeaderComponent}
-          contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
+          contentContainerStyle={[
+            styles.listContentContainer,
+            { paddingBottom: bottomSafePadding },
+          ]}
           refreshControl={refreshControl}
           ListFooterComponent={footerComponent}
         />

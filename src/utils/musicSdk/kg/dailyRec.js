@@ -19,11 +19,23 @@ const transformSong = (item, index) => {
     const singername = item.author_name || item.singername || item.audio_info?.singername || ''
     const albumName = item.album_name || item.audio_info?.album_name || ''
     const albumId = item.album_id || item.audio_info?.album_id || ''
-    const rawDuration = item.time_length || item.timelength || item.timelen || item.duration || item.audio_info?.timelength || item.audio_info?.duration || 0
+    const rawDuration =
+      item.time_length ||
+      item.timelength ||
+      item.timelen ||
+      item.duration ||
+      item.audio_info?.timelength ||
+      item.audio_info?.duration ||
+      0
     const duration = rawDuration > 10000 ? Math.floor(rawDuration / 1000) : rawDuration
-    let img = item.sizable_cover || item.image || item.audio_info?.image || 
-              item.album_sizable_cover || item.album_info?.sizable_cover ||
-              item.trans_param?.union_cover || ''
+    let img =
+      item.sizable_cover ||
+      item.image ||
+      item.audio_info?.image ||
+      item.album_sizable_cover ||
+      item.album_info?.sizable_cover ||
+      item.trans_param?.union_cover ||
+      ''
     if (!img && hash) {
       img = `https://imge.kugou.com/stdmusic/{size}/${hash.substring(0, 8)}.jpg`
     }
@@ -66,7 +78,7 @@ const transformSongList = async (rawList) => {
 
   const songList = rawList.map((item, i) => transformSong(item, i)).filter(Boolean)
 
-  const hashList = songList.map(song => song.hash).filter(Boolean)
+  const hashList = songList.map((song) => song.hash).filter(Boolean)
   let qualityInfoMap = {}
   try {
     qualityInfoMap = await getBatchMusicQualityInfo(hashList).promise
@@ -74,7 +86,7 @@ const transformSongList = async (rawList) => {
     console.error(`[KG DailyRec] getBatchMusicQualityInfo failed:`, error.message)
   }
 
-  return songList.map(song => {
+  return songList.map((song) => {
     const qualityInfo = qualityInfoMap[song.hash]
     if (!qualityInfo) return song
 
@@ -100,7 +112,6 @@ export default {
 
     try {
       const device = getDeviceInfo()
-      
 
       const clienttime = Math.floor(Date.now() / 1000)
       const paramsMap = {
@@ -116,7 +127,6 @@ export default {
       const sig = signAndroidParams(paramsMap, '')
 
       const url = `https://gateway.kugou.com/everyday_song_recommend`
-      
 
       const { body, statusCode } = await httpFetch(url, {
         method: 'POST',
@@ -131,19 +141,17 @@ export default {
         params: { ...paramsMap, signature: sig },
       }).promise
 
-      
-
       if (body?.status !== 1 && body?.error_code !== 0) {
         const cookie = settingState.setting['common.kg_cookie']
-        if (cookie) markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
         throw new Error(`API错误: ${body?.error_code} ${body?.error || ''}`)
       }
 
       const songs = body?.data?.song_list || body?.data?.songs || body?.data?.list || []
-      
+
       return transformSongList(songs)
     } catch (e) {
-      
       if (retryNum < 2) return this.getRecommendSongs(retryNum + 1)
       throw e
     }
@@ -157,7 +165,6 @@ export default {
 
     try {
       const device = getDeviceInfo()
-      
 
       const clienttime = Math.floor(Date.now() / 1000)
       const defaultParams = {
@@ -172,7 +179,6 @@ export default {
       const sig = signAndroidParams(paramsMap, '')
 
       const url = `https://gateway.kugou.com/everyday_song_recommend`
-      
 
       const { body, statusCode } = await httpFetch(url, {
         method: 'POST',
@@ -188,19 +194,17 @@ export default {
         params: { ...paramsMap, signature: sig },
       }).promise
 
-      
-
       if (body?.status !== 1 && body?.error_code !== 0) {
         const cookie = settingState.setting['common.kg_cookie']
-        if (cookie) markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
         throw new Error(`API错误: ${body?.error_code} ${body?.error || ''}`)
       }
 
       const songs = body?.data?.song_list || body?.data?.songs || body?.data?.list || []
-      
+
       return transformSongList(songs)
     } catch (e) {
-      
       if (retryNum < 2) return this.getEverydayRecommend(retryNum + 1)
       throw e
     }
@@ -214,7 +218,6 @@ export default {
 
     try {
       const device = getDeviceInfo()
-      
 
       const clienttime = Math.floor(Date.now() / 1000)
       const paramsMap = {
@@ -227,12 +230,17 @@ export default {
         token: device.token,
         userid: Number(device.userid) || 0,
       }
-      const dataMap = { rank_id: 21608, userid: Number(device.userid) || 0, page: 1, pagesize: 30, tags: [] }
+      const dataMap = {
+        rank_id: 21608,
+        userid: Number(device.userid) || 0,
+        page: 1,
+        pagesize: 30,
+        tags: [],
+      }
       const dataStr = JSON.stringify(dataMap)
       const sig = signAndroidParams(paramsMap, dataStr)
 
       const url = `https://gateway.kugou.com/musicadservice/container/v1/newsong_publish`
-      
 
       const { body, statusCode } = await httpFetch(url, {
         method: 'POST',
@@ -248,19 +256,19 @@ export default {
         body: dataMap,
       }).promise
 
-      
-
       if (body?.status !== 1 && body?.error_code !== 0) {
         const cookie = settingState.setting['common.kg_cookie']
-        if (cookie) markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
+        if (cookie)
+          markCookieExpired('kg', stringMd5(cookie), '酷狗 Cookie 已过期或未设置，请前往设置更新')
         throw new Error(`API错误: ${body?.error_code} ${body?.error || ''}`)
       }
 
-      const songs = Array.isArray(body?.data) ? body.data : (body?.data?.songs || body?.data?.song_list || [])
-      
+      const songs = Array.isArray(body?.data)
+        ? body.data
+        : body?.data?.songs || body?.data?.song_list || []
+
       return transformSongList(songs)
     } catch (e) {
-      
       if (retryNum < 2) return this.getNewSongs(retryNum + 1)
       throw e
     }

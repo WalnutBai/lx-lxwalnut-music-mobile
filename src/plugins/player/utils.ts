@@ -9,7 +9,6 @@ import {
 } from '@/utils/fs'
 import { toast } from '@/utils/tools'
 import settingState from '@/store/setting/state'
-// import { PlayerMusicInfo } from '@/store/modules/player/playInfo'
 
 export { useBufferProgress } from './hook'
 
@@ -21,25 +20,13 @@ export const isEmpty = (trackId = global.lx.playerTrackId) => {
 }
 export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempIdRxp.test(trackId)
 
-// export const replacePlayTrack = async(newTrack, oldTrack) => {
 //   console.log('replaceTrack')
-//   await TrackPlayer.add(newTrack)
-//   await TrackPlayer.skip(newTrack.id)
-//   await TrackPlayer.remove(oldTrack.id)
-// }
 
-// let timeout
-// let isFirstPlay = true
-// const updateInfo = async track => {
-//   if (isFirstPlay) {
-//     // timeout = setTimeout(() => {
-//     await delayUpdateMusicInfo(track)
 //     isFirstPlay = false
 //     // }, 500)
 //   }
 // }
 
-// const debouncePlayMusicTools = {
 //   prevPlayMusicPromise: Promise.resolve(),
 //   trackInfo: {},
 //   isDelayUpdate: false,
@@ -47,26 +34,16 @@ export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempI
 //   delay: 1000,
 //   delayTimer: null,
 //   debounce(fn, delay = 100) {
-//     let timer = null
-//     let _tracks = null
-//     let _time = null
-//     return (tracks, time) => {
-//       if (!this.isDebounced && _tracks != null) this.isDebounced = true
 //       _tracks = tracks
 //       _time = time
-//       if (timer) {
 //         BackgroundTimer.clearTimeout(timer)
 //         timer = null
 //       }
-//       if (this.isDelayUpdate) {
-//         if (this.updateDelayTimer) {
 //           BackgroundTimer.clearTimeout(this.updateDelayTimer)
 //           this.updateDelayTimer = null
 //         }
 //         timer = BackgroundTimer.setTimeout(() => {
 //           timer = null
-//           let tracks = _tracks
-//           let time = _time
 //           _tracks = null
 //           _time = null
 //           this.isDelayUpdate = false
@@ -83,22 +60,11 @@ export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempI
 //     }
 //   },
 //   delayUpdateMusicInfo() {
-//     if (this.delayTimer) BackgroundTimer.clearTimeout(this.delayTimer)
-//     this.delayTimer = BackgroundTimer.setTimeout(() => {
 //       this.delayTimer = null
-//       if (this.trackInfo.tracks && this.trackInfo.tracks.length) delayUpdateMusicInfo(this.trackInfo.tracks[0])
-//     }, this.delay)
-//   },
-//   init() {
-//     return this.debounce((tracks, time) => {
 //       tracks = [...tracks]
 //       this.trackInfo.tracks = tracks
 //       this.trackInfo.time = time
-//       return this.prevPlayMusicPromise.then(() => {
 //         // console.log('run')
-//         if (this.trackInfo.tracks === tracks) {
-//           this.prevPlayMusicPromise = handlePlayMusic(tracks, time).then(() => {
-//             if (this.isDebounced) {
 //               this.delayUpdateMusicInfo()
 //               this.isDebounced = false
 //             }
@@ -165,17 +131,16 @@ export const getPosition = async () => TrackPlayer.getPosition()
 export const getDuration = async () => TrackPlayer.getDuration()
 export const setStop = async () => {
   await TrackPlayer.stop()
-  // if (!isEmpty()) await TrackPlayer.skipToNext()
 }
 export const setLoop = async (loop: boolean) =>
   TrackPlayer.setRepeatMode(loop ? RepeatMode.Off : RepeatMode.Track)
 
 export const setPause = async () => TrackPlayer.pause()
-// export const skipToNext = () => TrackPlayer.skipToNext()
 export const setCurrentTime = async (time: number) => TrackPlayer.seekTo(time)
 export const setVolume = async (num: number) => {
   if (num > 0) {
-    const { isCastActive } = require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
+    const { isCastActive } =
+      require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
     if (isCastActive()) {
       await TrackPlayer.setVolume(0)
       console.log(`XIAOAI_PLAYER_VOLUME_GUARD requested=${num} action=keep_muted`)
@@ -263,10 +228,9 @@ export const onStateChange = (listener: (state: PlayStatus) => void) => {
  * @param options state change event
  * @returns remove event function
  */
-// export const playState = callback => TrackPlayer.addEventListener('playback-state', callback)
 
 export const updateOptions = async (
-  isLyricEnabled = settingState.setting['desktopLyric.enable'],
+  isLyricEnabled = settingState.setting['desktopLyric.enable']
 ) => {
   // console.log('updateOptions lyric:', isLyricEnabled)
   // Button slot mapping:
@@ -309,7 +273,6 @@ export const updateOptions = async (
   })
 }
 
-// export const setMaxCache = async size => {
 //   // const currentTrack = await TrackPlayer.getCurrentTrack()
 //   // if (!currentTrack) return
 //   // console.log(currentTrack)
@@ -330,7 +293,6 @@ export const updateOptions = async (
 //   // }
 // }
 
-// export {
 //   useProgress,
 // }
 

@@ -30,7 +30,12 @@ const BgBlur = ({ inline = false }: { inline?: boolean } = {}) => {
   }
 
   return (
-    <View style={[inline ? [styles.container, styles.containerInline] : styles.container, isFollowGlobal ? styles.inactive : null]}>
+    <View
+      style={[
+        inline ? [styles.container, styles.containerInline] : styles.container,
+        isFollowGlobal ? styles.inactive : null,
+      ]}
+    >
       <Text>{t('play_detail_setting_bg_blur')}</Text>
       <View style={styles.content}>
         <Text style={styles.label} color={theme['c-font-label']}>

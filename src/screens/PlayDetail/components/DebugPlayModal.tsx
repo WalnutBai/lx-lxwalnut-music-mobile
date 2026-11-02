@@ -46,20 +46,29 @@ export default forwardRef<DebugPlayModalType>((_, ref) => {
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => setVisible(false)}>
-      <TouchableOpacity
-        style={styles.overlay}
-        activeOpacity={1}
-        onPress={() => setVisible(false)}
-      >
-        <View style={[styles.dialog, { backgroundColor: theme['c-primary-background'] }]} onStartShouldSetResponder={() => true}>
-          <Text size={16} bold>Debug 模式 - 直接播放 URL</Text>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setVisible(false)}
+    >
+      <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={() => setVisible(false)}>
+        <View
+          style={[styles.dialog, { backgroundColor: theme['c-primary-background'] }]}
+          onStartShouldSetResponder={() => true}
+        >
+          <Text size={16} bold>
+            Debug 模式 - 直接播放 URL
+          </Text>
           <TextInput
-            style={[styles.input, {
-              borderColor: theme['c-border'],
-              color: theme['c-font'],
-              backgroundColor: theme['c-primary-background-active'],
-            }]}
+            style={[
+              styles.input,
+              {
+                borderColor: theme['c-border'],
+                color: theme['c-font'],
+                backgroundColor: theme['c-primary-background-active'],
+              },
+            ]}
             placeholder="输入音频 URL..."
             placeholderTextColor={theme['c-font-label']}
             value={url}
@@ -70,10 +79,16 @@ export default forwardRef<DebugPlayModalType>((_, ref) => {
             autoFocus
           />
           <View style={styles.btnRow}>
-            <TouchableOpacity style={[styles.btn, { backgroundColor: theme['c-button-background'] }]} onPress={() => setVisible(false)}>
+            <TouchableOpacity
+              style={[styles.btn, { backgroundColor: theme['c-button-background'] }]}
+              onPress={() => setVisible(false)}
+            >
               <Text color={theme['c-button-font']}>取消</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.btn, { backgroundColor: theme['c-primary'] }]} onPress={handlePlay}>
+            <TouchableOpacity
+              style={[styles.btn, { backgroundColor: theme['c-primary'] }]}
+              onPress={handlePlay}
+            >
               <Text color={theme['c-button-font']}>播放</Text>
             </TouchableOpacity>
           </View>

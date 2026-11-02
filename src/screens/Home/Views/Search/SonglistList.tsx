@@ -5,11 +5,10 @@ import Songlist, {
   type SonglistProps,
   type SonglistType,
 } from '@/screens/Home/Views/SongList/components/Songlist'
-import searchSonglistState, {ListInfoItem, type Source} from '@/store/search/songlist/state'
+import searchSonglistState, { ListInfoItem, type Source } from '@/store/search/songlist/state'
 import { SEARCH_SONGLIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { saveListPosition } from '@/utils/data'
 
-// export type MusicListProps = Pick<OnlineListProps,
 // 'onLoadMore'
 // | 'onPlayList'
 // | 'onRefresh'
@@ -32,7 +31,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
     () => ({
       async loadList(text, source) {
         const requestId = ++requestIdRef.current
-        // const listDetailInfo = searchSonglistState.listDetailInfo
         if (
           searchSonglistState.searchText == text &&
           searchSonglistState.source == source &&
@@ -55,7 +53,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
         searchInfoRef.current.source = source
         return search(text, page, source)
           .then((list) => {
-            // const result = setListInfo(listDetail, id, page)
             if (isUnmountedRef.current || requestId !== requestIdRef.current) return
             requestAnimationFrame(() => {
               if (isUnmountedRef.current || requestId !== requestIdRef.current) return
@@ -93,7 +90,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
     listRef.current?.setStatus('refreshing')
     search(searchInfoRef.current.text, page, searchInfoRef.current.source)
       .then((list) => {
-        // const result = setListInfo(listDetail, searchSonglistState.listDetailInfo.id, page)
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         listRef.current?.setList(list, searchInfoRef.current.source == 'all')
         listRef.current?.setStatus(
@@ -118,7 +114,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
     const page = info.list.length ? info.page + 1 : 1
     search(searchInfoRef.current.text, page, searchInfoRef.current.source)
       .then((list) => {
-        // const result = setListInfo(listDetail, searchSonglistState.listDetailInfo.id, page)
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         listRef.current?.setList(list, searchInfoRef.current.source == 'all')
         listRef.current?.setStatus(

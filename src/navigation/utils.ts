@@ -19,20 +19,17 @@ export const dismissOverlay = async (compId: string) => Navigation.dismissOverla
 export const pop = async (compId: string) => {
   try {
     await Navigation.pop(compId)
-  } catch {
-  }
+  } catch {}
 }
 export const popToRoot = async (compId: string) => {
   try {
     await Navigation.popToRoot(compId)
-  } catch {
-  }
+  } catch {}
 }
 export const popTo = async (compId: string) => {
   try {
     await Navigation.popTo(compId)
-  } catch {
-  }
+  } catch {}
 }
 
 export const showPactModal = () => {
@@ -202,7 +199,10 @@ export const showAnnouncementModal = (): Promise<boolean> => {
       return true
     })
     .catch((err) => {
-      console.error('[Announcement] Failed to show overlay:', err instanceof Error ? err.message : err)
+      console.error(
+        '[Announcement] Failed to show overlay:',
+        err instanceof Error ? err.message : err
+      )
       return false
     })
 }
@@ -237,7 +237,10 @@ export const showXiaoaiDeviceModal = (
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[XiaoaiDevice] Failed to show overlay:', err instanceof Error ? err.message : err)
+      console.error(
+        '[XiaoaiDevice] Failed to show overlay:',
+        err instanceof Error ? err.message : err
+      )
       return false
     })
 }
@@ -269,7 +272,10 @@ export const showXiaoaiHelpModal = (): Promise<boolean> => {
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[XiaoaiHelp] Failed to show overlay:', err instanceof Error ? err.message : err)
+      console.error(
+        '[XiaoaiHelp] Failed to show overlay:',
+        err instanceof Error ? err.message : err
+      )
       return false
     })
 }
@@ -301,7 +307,10 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
   })
     .then(() => true)
     .catch((err) => {
-      console.error('[AndroidVersionWarning] Failed to show overlay:', err instanceof Error ? err.message : err)
+      console.error(
+        '[AndroidVersionWarning] Failed to show overlay:',
+        err instanceof Error ? err.message : err
+      )
       return false
     })
 }
@@ -348,7 +357,10 @@ export const showColorPickerModal = (
         },
       },
     }).catch((err) => {
-      console.error('[ColorPicker] Failed to show overlay:', err instanceof Error ? err.message : err)
+      console.error(
+        '[ColorPicker] Failed to show overlay:',
+        err instanceof Error ? err.message : err
+      )
       handleResult(null)
     })
   })

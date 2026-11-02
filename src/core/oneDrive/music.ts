@@ -47,12 +47,15 @@ export const getLyricInfo = async ({
 
   const otherSource = await getOtherSource(musicInfo, isRefresh)
   if (otherSource.length) {
-    const { lyricInfo, musicInfo: targetMusicInfo, isFromCache } =
-      await getOnlineOtherSourceLyricInfo({
-        musicInfos: [...otherSource],
-        onToggleSource() {},
-        isRefresh,
-      })
+    const {
+      lyricInfo,
+      musicInfo: targetMusicInfo,
+      isFromCache,
+    } = await getOnlineOtherSourceLyricInfo({
+      musicInfos: [...otherSource],
+      onToggleSource() {},
+      isRefresh,
+    })
     void saveLyric(musicInfo, lyricInfo)
     if (!isFromCache) void saveLyric(targetMusicInfo, lyricInfo)
     return buildLyricInfo(lyricInfo)

@@ -43,18 +43,15 @@ export const getMvUrl = async (vid, resolution = 1080, retryNum = 0) => {
 
     const sign = await zzcSign(JSON.stringify(payload))
 
-    const requestObj = httpFetch(
-      `${TX_MUSIC_U_FCG}?sign=${sign}`,
-      {
-        method: 'POST',
-        headers: {
-          'User-Agent': 'QQMusic 14090508(android 12)',
-          Referer: 'https://y.qq.com/',
-          Cookie: cookie,
-        },
-        body: payload,
+    const requestObj = httpFetch(`${TX_MUSIC_U_FCG}?sign=${sign}`, {
+      method: 'POST',
+      headers: {
+        'User-Agent': 'QQMusic 14090508(android 12)',
+        Referer: 'https://y.qq.com/',
+        Cookie: cookie,
       },
-    )
+      body: payload,
+    })
 
     const { body, statusCode } = await requestObj.promise
     if (statusCode !== 200 || body.code !== 0 || body.req_0?.code !== 0) {
@@ -65,7 +62,7 @@ export const getMvUrl = async (vid, resolution = 1080, retryNum = 0) => {
     if (!mvData) return getMvUrl(vid, resolution, retryNum + 1)
 
     const available = (mvData.mp4 || []).filter(
-      (item) => item.code === 0 && item.freeflow_url && item.freeflow_url.length > 0,
+      (item) => item.code === 0 && item.freeflow_url && item.freeflow_url.length > 0
     )
     if (!available.length) {
       throw new Error('该MV暂无可用链接')

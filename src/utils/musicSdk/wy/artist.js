@@ -17,7 +17,9 @@ const artistApi = {
       if (body.code === -462) {
         if (!artistApi.riskControlWarned) {
           artistApi.riskControlWarned = true
-          console.warn('[WY_ARTIST] head info blocked by risk control code=-462, degrade without retry')
+          console.warn(
+            '[WY_ARTIST] head info blocked by risk control code=-462, degrade without retry'
+          )
         }
         return Promise.reject(new Error('artist detail blocked by risk control'))
       }

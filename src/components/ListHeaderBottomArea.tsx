@@ -95,7 +95,9 @@ export default memo(
                     selectMode === 'single' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
                 }}
               >
-                <Text size={13} color={theme['c-button-font']}>{t('list_select_single')}</Text>
+                <Text size={13} color={theme['c-button-font']}>
+                  {t('list_select_single')}
+                </Text>
               </Button>
               <Button
                 onPress={() => onSwitchSelectMode?.('range')}
@@ -105,19 +107,28 @@ export default memo(
                     selectMode === 'range' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
                 }}
               >
-                <Text size={13} color={theme['c-button-font']}>{t('list_select_range')}</Text>
+                <Text size={13} color={theme['c-button-font']}>
+                  {t('list_select_range')}
+                </Text>
               </Button>
             </View>
             <TouchableOpacity onPress={onBatchDownload} style={styles.multiSelectBtn}>
-              <Text size={13} color={theme['c-button-font']}>{t('download')}</Text>
+              <Text size={13} color={theme['c-button-font']}>
+                {t('download')}
+              </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => onSelectAll?.(!isSelectAll)} style={styles.multiSelectBtn}>
+            <TouchableOpacity
+              onPress={() => onSelectAll?.(!isSelectAll)}
+              style={styles.multiSelectBtn}
+            >
               <Text size={13} color={theme['c-button-font']}>
                 {t(isSelectAll ? 'list_select_unall' : 'list_select_all')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={onExitSelectMode} style={styles.multiSelectBtn}>
-              <Text size={13} color={theme['c-button-font']}>{t('list_select_cancel')}</Text>
+              <Text size={13} color={theme['c-button-font']}>
+                {t('list_select_cancel')}
+              </Text>
             </TouchableOpacity>
           </Animated.View>
         ) : (

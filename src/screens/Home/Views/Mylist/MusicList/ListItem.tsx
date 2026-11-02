@@ -298,11 +298,7 @@ export default memo(
             />
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity
-          onPress={handleShowMenu}
-          ref={moreButtonRef}
-          style={rowStyles.moreButton}
-        >
+        <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={rowStyles.moreButton}>
           <Icon
             name="dots-vertical"
             style={{ color: theme['c-font-label'] }}

@@ -22,7 +22,7 @@ const getHistoryDay = (time: number) => {
   return `${y}-${m}-${d}`
 }
 
-export const resolvePlayHistorySource = (listId: string | null): LX.Player.PlayHistorySource => {
+const resolvePlayHistorySource = (listId: string | null): LX.Player.PlayHistorySource => {
   if (!listId) return 'List'
 
   const sourceListId = listId

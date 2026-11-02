@@ -13,10 +13,13 @@ import settingState from '@/store/setting/state'
 import { COMPONENT_IDS } from '@/config/constant'
 
 import { saveFontSize, saveViewPrevState } from '@/utils/data'
-import { showPactModal as handleShowPactModal } from '@/navigation'
+
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 import { log } from '@/utils/log'
-import { withActivePlayDetailProfileUpdate, withGlobalPlayDetailProfileUpdate } from '@/core/playDetailProfile'
+import {
+  withActivePlayDetailProfileUpdate,
+  withGlobalPlayDetailProfileUpdate,
+} from '@/core/playDetailProfile'
 export const initSetting = async () => {
   const setting = (await initAppSetting()).setting
   settingActions.updateSetting(setting)

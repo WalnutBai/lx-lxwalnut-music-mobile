@@ -10,12 +10,8 @@ const buf_key = Buffer.from('yeelion')
 const buf_key_len = buf_key.length
 
 const decodeLyric = async (buf, isGetLyricx) => {
-  // const info = buf.slice(0, index).toString()
-  // if (!info.startsWith('tp=content')) return null
-  // const isLyric = info.includes('\r\nlrcx=0\r\n')
   if (buf.toString('utf8', 0, 10) != 'tp=content') return ''
   // console.log(buf)
-  // const index = buf.indexOf('\r\n\r\n') + 4
   const lrcData = await handleInflate(buf.slice(buf.indexOf('\r\n\r\n') + 4))
 
   if (!isGetLyricx) return iconv.decode(lrcData, 'gb18030')

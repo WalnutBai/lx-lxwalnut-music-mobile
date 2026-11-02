@@ -47,7 +47,6 @@ export const filterMusicList = ({
 
   let isDislike = false
   const filteredList: Array<LX.Music.MusicInfo | LX.Download.ListItem> = list.filter((s) => {
-    // if (!assertApiSupport(s.source)) return false
     if ('progress' in s) {
       if (!s.isComplate) return false
     } else if (hasDislike(s)) {
@@ -120,7 +119,6 @@ export const filterList = async ({
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
   isNext: boolean
 }) => {
-  // if (this.list.listName === null) return
   // console.log(isCheckFile)
   let { filteredList, canPlayList, playerIndex } = filterMusicList({
     listId,

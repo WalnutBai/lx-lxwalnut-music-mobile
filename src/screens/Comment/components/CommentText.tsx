@@ -6,7 +6,6 @@ import { useTheme } from '@/store/theme/hook'
 
 const TEXT_LIMIT = 160
 const SUB_TEXT_LIMIT = TEXT_LIMIT * 1.2
-// const CHAR_RXP = /\n/g
 
 export default memo(({ text }: { text: string }) => {
   const [show, setShow] = useState(false)

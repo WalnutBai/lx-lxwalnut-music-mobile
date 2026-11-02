@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Animated,
   FlatList,
@@ -31,7 +31,7 @@ import txApi from '@/utils/musicSdk/tx'
 import kgApi from '@/utils/musicSdk/kg'
 import { saveSongsAsPlaylist } from '@/core/recPlaylist'
 import { useLikedCount, useWyUid } from '@/store/user/hook'
-import { setJumpIntent, type JumpIntent } from '@/core/jumpIntent'
+
 import { startWyHeartbeat } from '@/screens/Home/Views/MyPlaylist/heartbeat'
 import WyCookie from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
 import TxCookie from '@/screens/Home/Views/Setting/settings/Basic/TxCookie'
@@ -62,7 +62,7 @@ import {
 } from './platformUserData'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import PageTopBar from './PageTopBar'
-import { pageTopBarHeight } from './topBar'
+
 import { MINE } from '@/theme/sectionMetrics'
 import { useHorizontalMode } from '@/utils/hooks'
 import { navigations } from '@/navigation'
@@ -147,7 +147,9 @@ export default memo(
         ? playlistCount
         : platformData.created.length + platformData.collected.length
     const cardTitle =
-      source === 'local' ? t('my_page_user_name') : activeAccount?.profile?.name || t('not_logged_in')
+      source === 'local'
+        ? t('my_page_user_name')
+        : activeAccount?.profile?.name || t('not_logged_in')
     const cardSubtitle =
       source === 'local' ? LOCAL_SUBTITLE : getStatusText(accountMap[source].status)
     const platformIcon = MY_PAGE_SOURCES.find((item) => item.id === source)?.icon ?? 'artist'
@@ -172,7 +174,11 @@ export default memo(
           <View
             style={[
               styles.sheetAvatar,
-              { width: size, height: size, backgroundColor: theme['c-primary-light-700-alpha-500'] },
+              {
+                width: size,
+                height: size,
+                backgroundColor: theme['c-primary-light-700-alpha-500'],
+              },
             ]}
           >
             <AppLogo size={Math.round(size * 0.62)} />
@@ -204,8 +210,6 @@ export default memo(
         ;(global.app_event as any).emit(event)
       }, 120)
     }
-
-
 
     useEffect(() => {
       let mounted = true
@@ -342,18 +346,15 @@ export default memo(
       })
     }, [])
 
-    const handleDragStart = useCallback(
-      (index: number) => {
-        const row = listDataRef.current[index]
-        if (!row) return
-        dragFromRef.current = index
-        dragToRef.current = index
-        dragIndexRef.current = index
-        setDragKey(row.key)
-        dragAnimsRef.current.get(row.key)?.stopAnimation()
-      },
-      []
-    )
+    const handleDragStart = useCallback((index: number) => {
+      const row = listDataRef.current[index]
+      if (!row) return
+      dragFromRef.current = index
+      dragToRef.current = index
+      dragIndexRef.current = index
+      setDragKey(row.key)
+      dragAnimsRef.current.get(row.key)?.stopAnimation()
+    }, [])
 
     const handleDragMove = useCallback((dy: number) => {
       const from = dragFromRef.current
@@ -452,9 +453,7 @@ export default memo(
       ]
     )
 
-    const listFooter = (
-      <PlaylistTools toolsRef={manage.toolsRef} onJumpToList={onOpenMylist} />
-    )
+    const listFooter = <PlaylistTools toolsRef={manage.toolsRef} onJumpToList={onOpenMylist} />
 
     const openOnlineRec = useCallback(
       async (kind: 'daily' | 'cloud' | 'guess') => {
@@ -614,7 +613,6 @@ export default memo(
           }
           ListHeaderComponent={
             <>
-
               <View
                 style={[
                   styles.userCard,
@@ -745,7 +743,6 @@ export default memo(
                 </ScrollView>
               )}
 
-
               <PlaylistTabs state={manage} onOpenMylist={onOpenMylist} />
             </>
           }
@@ -787,151 +784,158 @@ export default memo(
                 style={{ maxHeight: Math.round(windowHeight * 0.72) }}
                 keyboardShouldPersistTaps="handled"
               >
-              {MY_PAGE_SOURCES.map((item) => {
-                const selected = item.id === source
-                const isLocal = item.id === 'local'
-                const account = isLocal
-                  ? null
-                  : accountMap[item.id as Exclude<MyPageSource, 'local'>]
-                const loggedIn =
-                  account?.status === 'valid' ||
-                  account?.status === 'unchecked' ||
-                  account?.status === 'checking'
-                return (
-                  <View key={item.id}>
-                  <View style={styles.switchOption}>
-                    <TouchableOpacity
-                      style={styles.switchAvatarBtn}
-                      activeOpacity={0.7}
-                      onPress={() => handleAvatarLogin(item.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-              isLocal ? t('my_page_user_name') : t('platform_login_a11y', { name: item.title })
-            }
-                    >
-                      {renderSourceAvatar(item.id)}
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.switchOptionMeta}
-                      activeOpacity={0.72}
-                      onPress={() => selectSource(item.id)}
-                      accessibilityRole="button"
-                    >
-                      <Text
-                        size={14}
-                        style={selected ? styles.switchOptionBold : null}
-                        color={selected ? theme['c-primary'] : theme['c-font']}
-                        numberOfLines={1}
-                      >
-                        {isLocal ? t('my_page_user_name') : item.title}
-                      </Text>
-                      <Text size={12} color={theme['c-font-label']} numberOfLines={1}>
-                        {isLocal ? LOCAL_SUBTITLE : getStatusText(account!.status)}
-                      </Text>
-                    </TouchableOpacity>
-                    {isLocal ? null : (
-                      <TouchableOpacity
-                        style={[
-                          styles.loginBtn,
-                          {
-                            backgroundColor: surface.surface,
-                            borderColor: surface.border,
-                            borderWidth: StyleSheet.hairlineWidth,
-                          },
-                        ]}
-                        activeOpacity={0.7}
-                        onPress={() => handleAvatarLogin(item.id)}
-                        accessibilityRole="button"
-                      >
-                        <Text size={13} color={theme['c-primary']}>
-                          {loggedIn ? t('logged_in') : t('login')}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                    {isLocal ? null : (
-                      <TouchableOpacity
-                        style={[
-                          styles.configToggle,
-                          {
-                            borderColor: surface.border,
-                            backgroundColor:
-                              configSource === item.id ? theme['c-primary'] : 'transparent',
-                          },
-                        ]}
-                        activeOpacity={0.7}
-                        onPress={() =>
-                          setConfigSource(configSource === item.id ? null : item.id)
-                        }
-                        accessibilityRole="button"
-                        accessibilityLabel={t('platform_account_config', { name: item.title })}
-                      >
-                        <Text
-                          size={12}
-                          color={
-                            configSource === item.id ? theme['c-on-primary'] : theme['c-font-label']
+                {MY_PAGE_SOURCES.map((item) => {
+                  const selected = item.id === source
+                  const isLocal = item.id === 'local'
+                  const account = isLocal
+                    ? null
+                    : accountMap[item.id as Exclude<MyPageSource, 'local'>]
+                  const loggedIn =
+                    account?.status === 'valid' ||
+                    account?.status === 'unchecked' ||
+                    account?.status === 'checking'
+                  return (
+                    <View key={item.id}>
+                      <View style={styles.switchOption}>
+                        <TouchableOpacity
+                          style={styles.switchAvatarBtn}
+                          activeOpacity={0.7}
+                          onPress={() => handleAvatarLogin(item.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isLocal
+                              ? t('my_page_user_name')
+                              : t('platform_login_a11y', { name: item.title })
                           }
                         >
-                          CK
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                  {configSource === item.id ? (
-                    <View
-                      style={[styles.sheetConfig, { borderTopColor: theme['c-border-background'] }]}
-                    >
-                      {item.id === 'wy' ? <WyCookie /> : null}
-                      {item.id === 'tx' ? <TxCookie /> : null}
-                      {item.id === 'kg' ? <KgCookie /> : null}
-                      {item.id === 'wy' ? <SerpApiKey /> : null}
-                      <View style={styles.sheetConfigActions}>
-                        <TouchableOpacity
-                          style={[
-                            styles.configBtn,
-                            {
-                              backgroundColor: theme['c-primary'],
-                              borderColor: theme['c-primary'],
-                            },
-                          ]}
-                          activeOpacity={0.7}
-                          onPress={() => {
-                            handleAvatarLogin(item.id)
-                          }}
-                        >
-                          <Text size={13} color={theme['c-on-primary']}>
-                            {t('go_login')}
-                          </Text>
+                          {renderSourceAvatar(item.id)}
                         </TouchableOpacity>
                         <TouchableOpacity
-                          style={[
-                            styles.configBtn,
-                            {
-                              backgroundColor: 'transparent',
-                              borderColor: theme['c-border-background'],
-                            },
-                          ]}
-                          activeOpacity={0.7}
-                          onPress={() => {
-                            const cookieKey =
-                              item.id === 'wy'
-                                ? 'common.wy_cookie'
-                                : item.id === 'tx'
-                                  ? 'common.tx_cookie'
-                                  : 'common.kg_cookie'
-                            updateSetting({ [cookieKey]: '' } as any)
-                            toast(t('logout_success'))
-                          }}
+                          style={styles.switchOptionMeta}
+                          activeOpacity={0.72}
+                          onPress={() => selectSource(item.id)}
+                          accessibilityRole="button"
                         >
-                          <Text size={13} color={theme['c-font']}>
-                            {t('logout')}
+                          <Text
+                            size={14}
+                            style={selected ? styles.switchOptionBold : null}
+                            color={selected ? theme['c-primary'] : theme['c-font']}
+                            numberOfLines={1}
+                          >
+                            {isLocal ? t('my_page_user_name') : item.title}
+                          </Text>
+                          <Text size={12} color={theme['c-font-label']} numberOfLines={1}>
+                            {isLocal ? LOCAL_SUBTITLE : getStatusText(account!.status)}
                           </Text>
                         </TouchableOpacity>
+                        {isLocal ? null : (
+                          <TouchableOpacity
+                            style={[
+                              styles.loginBtn,
+                              {
+                                backgroundColor: surface.surface,
+                                borderColor: surface.border,
+                                borderWidth: StyleSheet.hairlineWidth,
+                              },
+                            ]}
+                            activeOpacity={0.7}
+                            onPress={() => handleAvatarLogin(item.id)}
+                            accessibilityRole="button"
+                          >
+                            <Text size={13} color={theme['c-primary']}>
+                              {loggedIn ? t('logged_in') : t('login')}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        {isLocal ? null : (
+                          <TouchableOpacity
+                            style={[
+                              styles.configToggle,
+                              {
+                                borderColor: surface.border,
+                                backgroundColor:
+                                  configSource === item.id ? theme['c-primary'] : 'transparent',
+                              },
+                            ]}
+                            activeOpacity={0.7}
+                            onPress={() =>
+                              setConfigSource(configSource === item.id ? null : item.id)
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={t('platform_account_config', { name: item.title })}
+                          >
+                            <Text
+                              size={12}
+                              color={
+                                configSource === item.id
+                                  ? theme['c-on-primary']
+                                  : theme['c-font-label']
+                              }
+                            >
+                              CK
+                            </Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
+                      {configSource === item.id ? (
+                        <View
+                          style={[
+                            styles.sheetConfig,
+                            { borderTopColor: theme['c-border-background'] },
+                          ]}
+                        >
+                          {item.id === 'wy' ? <WyCookie /> : null}
+                          {item.id === 'tx' ? <TxCookie /> : null}
+                          {item.id === 'kg' ? <KgCookie /> : null}
+                          {item.id === 'wy' ? <SerpApiKey /> : null}
+                          <View style={styles.sheetConfigActions}>
+                            <TouchableOpacity
+                              style={[
+                                styles.configBtn,
+                                {
+                                  backgroundColor: theme['c-primary'],
+                                  borderColor: theme['c-primary'],
+                                },
+                              ]}
+                              activeOpacity={0.7}
+                              onPress={() => {
+                                handleAvatarLogin(item.id)
+                              }}
+                            >
+                              <Text size={13} color={theme['c-on-primary']}>
+                                {t('go_login')}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.configBtn,
+                                {
+                                  backgroundColor: 'transparent',
+                                  borderColor: theme['c-border-background'],
+                                },
+                              ]}
+                              activeOpacity={0.7}
+                              onPress={() => {
+                                const cookieKey =
+                                  item.id === 'wy'
+                                    ? 'common.wy_cookie'
+                                    : item.id === 'tx'
+                                      ? 'common.tx_cookie'
+                                      : 'common.kg_cookie'
+                                updateSetting({ [cookieKey]: '' } as any)
+                                toast(t('logout_success'))
+                              }}
+                            >
+                              <Text size={13} color={theme['c-font']}>
+                                {t('logout')}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : null}
                     </View>
-                  ) : null}
-                  </View>
-                )
-              })}
+                  )
+                })}
               </ScrollView>
             </TouchableOpacity>
           </TouchableOpacity>
@@ -947,8 +951,6 @@ export default memo(
             />
           </View>
         )}
-
-
       </>
     )
   }
@@ -959,8 +961,7 @@ const styles = createStyle({
     flex: 1,
     paddingHorizontal: MINE.pagePaddingH,
   },
-  content: {
-  },
+  content: {},
   listCell: {
     width: '49%',
   },

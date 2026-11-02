@@ -15,7 +15,8 @@ import {
   PACT_MODAL,
   ARTIST_DETAIL_SCREEN,
   SYNC_MODE_MODAL,
-  ALBUM_DETAIL_SCREEN, DOWNLOAD_MANAGER_SCREEN,
+  ALBUM_DETAIL_SCREEN,
+  DOWNLOAD_MANAGER_SCREEN,
   SIMILAR_SONGS_SCREEN,
   ANNOUNCEMENT_MODAL,
   XIAOAI_HELP_MODAL,
@@ -33,8 +34,8 @@ import SyncModeModal from './components/SyncModeModal'
 import AnnouncementModal from './components/AnnouncementModal'
 import XiaoaiHelpModal from './components/XiaoaiHelpModal'
 import XiaoaiDeviceModal from './components/XiaoaiDeviceModal'
-import DownloadManager from "@/screens/DownloadManager";
-import DebugPanel from "@/screens/DebugPanel";
+import DownloadManager from '@/screens/DownloadManager'
+import DebugPanel from '@/screens/DebugPanel'
 import AndroidVersionWarningModal from './components/AndroidVersionWarningModal'
 import ThemeEditor from '@/screens/ThemeEditor'
 import ColorPickerModal from './components/ColorPickerModal'
@@ -77,11 +78,12 @@ export default () => {
   Navigation.registerComponent(XIAOAI_HELP_MODAL, () => WrappedComponent(XiaoaiHelpModal))
   Navigation.registerComponent(XIAOAI_DEVICE_MODAL, () => WrappedComponent(XiaoaiDeviceModal))
   Navigation.registerComponent(DEBUG_PANEL_SCREEN, () => WrappedComponent(DebugPanel))
-  Navigation.registerComponent(ANDROID_VERSION_WARNING_MODAL, () => WrappedComponent(AndroidVersionWarningModal))
-Navigation.registerComponent(THEME_EDITOR_SCREEN, () => WrappedComponent(ThemeEditor))
+  Navigation.registerComponent(ANDROID_VERSION_WARNING_MODAL, () =>
+    WrappedComponent(AndroidVersionWarningModal)
+  )
+  Navigation.registerComponent(THEME_EDITOR_SCREEN, () => WrappedComponent(ThemeEditor))
   Navigation.registerComponent(COLOR_PICKER_MODAL, () => WrappedComponent(ColorPickerModal))
   Navigation.registerComponent(PLAY_STATS_SCREEN, () => WrappedComponent(PlayStatsScreen))
-  // Navigation.registerComponent(SETTING_SCREEN, () => WrappedComponent(Setting))
 
   console.info('All screens have been registered...')
 }

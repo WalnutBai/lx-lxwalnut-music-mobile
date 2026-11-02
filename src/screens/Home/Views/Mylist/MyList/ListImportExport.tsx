@@ -13,7 +13,6 @@ export interface SelectInfo {
 }
 const initSelectInfo = {}
 
-// export interface ListImportExportProps {
 //   // onRename: (listInfo: LX.List.UserListInfo) => void
 //   // onImport: (index: number) => void
 //   // onExport: (listInfo: LX.List.MyListInfo) => void

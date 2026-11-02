@@ -38,11 +38,17 @@ npm run publish <version>      # Update changelog version (publish/index.js)
 
 ## Style Conventions
 
-- **Prettier**: single quotes, no semicolons, trailing comma es5, printWidth 100
+- **Prettier**: single quotes, no semicolons, trailing comma es5, printWidth 100. Prettier is **not** a dependency — run it via `npx --yes prettier@3.3.3 --write "src/**/*.{ts,tsx,js}"`. `.prettierignore` excludes generated files (`src/theme/themes/themes.ts`), build output and temp artifacts. The whole `src/` tree was formatted on 2026-11-03; keep it that way before committing.
 - **Editorconfig**: 2-space indent, LF, UTF-8, trim trailing whitespace, final newline
 - **Path alias**: `@/` maps to `src/` (Babel + tsconfig)
 - **Platform files**: `.android.ts` / `.ios.ts` / `.android.tsx` / `.ios.tsx` extensions resolved by babel-plugin-module-resolver
 - **Comments**: do not add comments by default — make the code self-explanatory. If a comment is genuinely necessary it **must be written in English**; **Chinese comments are forbidden** (all ~7.8k Chinese comments were stripped from `src/`, `scripts/`, `android/`, `publish/` on 2026-11-02). Directive-only comments (`eslint-disable`, `@ts-*`, `@license`) may stay even if they carry a Chinese reason.
+
+## Dead Code
+
+- 2026-11-03 sweep: deleted ~90 unreferenced files (legacy `Home/Views` pages superseded by `Vertical/` V4 pages, orphaned settings widgets, unused SDK modules), removed unused imports/exports/local declarations, deleted commented-out code, and ran Prettier over `src/`, `scripts/`, `publish/`. Verified with `tsc --noEmit` (error count did not increase) and `react-native bundle --dev`.
+- `src/core/player/playHistory.ts` has no caller (`addPlayHistory` is never invoked) — kept on purpose pending a decision on whether to restore play-history recording.
+- Before deleting anything again: grep for the path/identifier first, since there is no dynamic `require()` in `src/` (verified) but `.d.ts` files are ambient and must not be treated as orphans.
 
 ## Build / CI Gotchas
 

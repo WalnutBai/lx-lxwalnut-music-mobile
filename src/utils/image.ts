@@ -26,9 +26,7 @@ export const saveImageToPictures = async (url: string, name: string = 'image') =
     }
   }
 
-  const targetPath = (await RNFetchBlob.fs.exists(saveDir))
-    ? filePath
-    : `${picBaseDir}/${fileName}`
+  const targetPath = (await RNFetchBlob.fs.exists(saveDir)) ? filePath : `${picBaseDir}/${fileName}`
 
   await RNFetchBlob.config({ path: targetPath }).fetch('GET', url)
   await RNFetchBlob.fs.scanFile([{ path: targetPath }])

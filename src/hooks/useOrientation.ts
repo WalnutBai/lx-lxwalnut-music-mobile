@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Dimensions } from 'react-native'
 
-
-export type Orientation = 'vertical' | 'horizontal'
+type Orientation = 'vertical' | 'horizontal'
 
 const readOrientation = (): Orientation => {
   const { width, height } = Dimensions.get('window')

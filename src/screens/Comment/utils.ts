@@ -14,7 +14,7 @@ export interface Comment {
   replyNum?: number
   reply: Comment[]
 }
-export interface CommentInfo {
+interface CommentInfo {
   source: LX.OnlineSource
   comments: Comment[]
   total: number
@@ -75,10 +75,7 @@ export const filterList = (list: Comment[]) => {
   })
 }
 
-export const sendComment = async (
-  songmid: string,
-  content: string
-): Promise<any> => {
+export const sendComment = async (songmid: string, content: string): Promise<any> => {
   return (music as any).wy.comment.sendComment(songmid, content)
 }
 
@@ -90,9 +87,6 @@ export const replyComment = async (
   return (music as any).wy.comment.replyComment(songmid, content, commentId)
 }
 
-export const deleteComment = async (
-  songmid: string,
-  commentId: string
-): Promise<any> => {
+export const deleteComment = async (songmid: string, commentId: string): Promise<any> => {
   return (music as any).wy.comment.deleteComment(songmid, commentId)
 }

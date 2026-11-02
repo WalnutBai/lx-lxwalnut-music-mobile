@@ -100,7 +100,7 @@ export const clearOneDriveAuth = async () => {
   global.app_event.webdavSyncChanged('webAccounts')
 }
 
-export const getPendingOneDriveAuth = async () => getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)
+const getPendingOneDriveAuth = async () => getData<LX.OneDrive.PendingAuth>(PENDING_AUTH_KEY)
 
 export const createOneDriveDeviceCode = async (clientId: string) => {
   const cleanClientId = clientId.trim()
@@ -219,7 +219,7 @@ export const exchangeOneDriveCode = async (rawCode: string) => {
   return authInfo
 }
 
-export const refreshOneDriveAuth = async () => {
+const refreshOneDriveAuth = async () => {
   const auth = await getOneDriveAuth()
   if (!auth?.refreshToken) throw new Error('OneDrive 未登录')
 

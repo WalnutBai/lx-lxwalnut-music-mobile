@@ -44,7 +44,16 @@ interface LineProps {
   lyricColors?: LyricColors | null
 }
 const LrcLine = memo(
-  ({ line, lineNum, activeLine, wordLines, nextLineTime, onLayout, onPress, lyricColors }: LineProps) => {
+  ({
+    line,
+    lineNum,
+    activeLine,
+    wordLines,
+    nextLineTime,
+    onLayout,
+    onPress,
+    lyricColors,
+  }: LineProps) => {
     const theme = useTheme()
     const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
     const textAlign = usePlayDetailProfileValue('playDetail.style.align')
@@ -183,7 +192,11 @@ const LrcLine = memo(
   }
 )
 const EST_LINE_HEIGHT = 80
-const recomputeLyricPrefix = (infos: { spaceHeight: number; lineHeights: number[]; prefixOffsets: number[] }) => {
+const recomputeLyricPrefix = (infos: {
+  spaceHeight: number
+  lineHeights: number[]
+  prefixOffsets: number[]
+}) => {
   const prefix = new Array(infos.lineHeights.length)
   let off = infos.spaceHeight
   for (let i = 0; i < infos.lineHeights.length; i++) {
@@ -208,13 +221,19 @@ export default () => {
   const lineRef = useRef({ line: 0, prevLine: 0 })
   const isFirstSetLrc = useRef(true)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
-  const listLayoutInfoRef = useRef<{ spaceHeight: number; lineHeights: number[]; prefixOffsets: number[] }>({
+  const listLayoutInfoRef = useRef<{
+    spaceHeight: number
+    lineHeights: number[]
+    prefixOffsets: number[]
+  }>({
     spaceHeight: 0,
     lineHeights: [],
     prefixOffsets: [],
   })
   const scrollCancelRef = useRef<(() => void) | null>(null)
-  const isShowLyricProgressSetting = usePlayDetailProfileValue('playDetail.isShowLyricProgressSetting')
+  const isShowLyricProgressSetting = usePlayDetailProfileValue(
+    'playDetail.isShowLyricProgressSetting'
+  )
 
   const initialDistanceRef = useRef(0)
   const lastDistanceRef = useRef(0)
@@ -246,7 +265,6 @@ export default () => {
             const scale = distance / initialDistanceRef.current
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300))
-
           }
         },
         onPanResponderRelease: () => {
@@ -274,18 +292,12 @@ export default () => {
   )
 
   // useLock()
-  // const [imgUrl, setImgUrl] = useState(null)
-  // const theme = useGetter('common', 'theme')
-  // const { onLayout, ...layout } = useLayout()
 
   // useEffect(() => {
-  //   const url = playMusicInfo ? playMusicInfo.musicInfo.img : null
-  //   if (imgUrl == url) return
   //   setImgUrl(url)
   //
   // }, [playMusicInfo])
 
-  // const imgWidth = useMemo(() => layout.width * 0.75, [layout.width])
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
     if (!flatListRef.current) return

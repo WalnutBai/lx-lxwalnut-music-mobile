@@ -14,7 +14,6 @@ export interface SelectInfo {
   listId: string
   single: boolean
 }
-const initSelectInfo = {}
 
 export interface ListMenuProps {
   // onPlay: (selectInfo: SelectInfo) => void
@@ -144,7 +143,8 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       if (menuSetting.dislike)
         menu.push({ action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') })
       menu.push({ action: 'clearCache', label: t('clear_music_cache') })
-      if (showPlaybackIdentitySetting) menu.push({ action: 'playbackIdentity', label: global.i18n.t('playback_identity') })
+      if (showPlaybackIdentitySetting)
+        menu.push({ action: 'playbackIdentity', label: global.i18n.t('playback_identity') })
       menu.push({ action: 'remove', label: t('delete') })
 
       if (musicInfo.source == 'local') {
@@ -173,8 +173,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         break
       case 'add':
         props.onAdd(info)
-        break
-      case 'pushToXiaomi':
         break
       case 'move':
         props.onMove(info)

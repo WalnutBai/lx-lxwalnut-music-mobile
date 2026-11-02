@@ -8,24 +8,12 @@ import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import { toast } from '@/utils/tools'
 import { log } from '@/utils/log'
-import wyApi from '@/utils/musicSdk/wy/user'
+
 import CookieManager from '@react-native-cookies/cookies'
 import { getCookieField } from '@/utils/cookies'
 import settingState from '@/store/setting/state'
 
 const LOGIN_URL = 'https://music.163.com/m/login'
-const SUCCESS_URL_FLAG = 'music.163.com'
-
-const describeCookie = (cookie: unknown) => {
-  if (typeof cookie !== 'string') return { length: 0, names: [] }
-  return {
-    length: cookie.length,
-    names: cookie
-      .split(';')
-      .map((part) => part.trim().split('=')[0])
-      .filter(Boolean),
-  }
-}
 
 const hasSessionCookie = (cookie: unknown): cookie is string =>
   typeof cookie === 'string' &&
@@ -86,7 +74,9 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         return
       }
       if (!hasSessionCookie(cookie)) {
-        log.warn(`ACCOUNT cookie_rejected platform=wy stage=validate reason=invalid_param action=keep_old_cookie cookieSource=${source}`)
+        log.warn(
+          `ACCOUNT cookie_rejected platform=wy stage=validate reason=invalid_param action=keep_old_cookie cookieSource=${source}`
+        )
         return
       }
       const candidate = String(cookie)
@@ -98,13 +88,15 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
       }
       isCheckingRef.current = true
       try {
-        const uid = await wyApi.getUid(cookie)
         loggedInRef.current = true
         global.app_event.emit('wy-cookie-set', candidate)
         toast('登录成功，已自动获取Cookie！')
         handleClose()
       } catch (error) {
-        log.error(`ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown cookieSource=${source}`, error)
+        log.error(
+          `ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown cookieSource=${source}`,
+          error
+        )
         toast(`网易登录验证失败：${error instanceof Error ? error.message : String(error)}`, 'long')
       } finally {
         isCheckingRef.current = false
@@ -133,7 +125,10 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
           .join('; ')
         await validateCookie(cookieString, source)
       } catch (error) {
-        log.error(`ACCOUNT cookie_read_failed platform=wy stage=extract reason=unknown cookieSource=${source} url=${url}`, error)
+        log.error(
+          `ACCOUNT cookie_read_failed platform=wy stage=extract reason=unknown cookieSource=${source} url=${url}`,
+          error
+        )
       } finally {
         isExtractingRef.current = false
       }
@@ -217,7 +212,10 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
       {/* 登录页底：与底栏同款暗色（原来吃页面底 12% 黑） */}
       <View
-        style={[styles.container, { backgroundColor: theme['c-music-bar'] || theme['c-page-base'] }]}
+        style={[
+          styles.container,
+          { backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
+        ]}
       >
         <Header onClose={handleClose} />
         <WebView

@@ -1,5 +1,3 @@
-// import needle from 'needle'
-// import progress from 'request-progress'
 import BackgroundTimer from 'react-native-background-timer'
 import { requestMsg } from './message'
 import { bHh } from './musicSdk/options'
@@ -21,8 +19,6 @@ const defaultHeaders = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
-// var proxyUrl = "http://" + user + ":" + password + "@" + host + ":" + port;
-// var proxiedRequest = request.defaults({'proxy': proxyUrl});
 
 const SUCCESS_CODES = [0, 1, 200]
 
@@ -40,13 +36,16 @@ const isFailedBody = (body) => {
 
 const LOG_BODY_MAX = 500
 const bodyForLog = (body) => {
-  const str = typeof body === 'string' ? body : (() => {
-    try {
-      return JSON.stringify(body)
-    } catch (err) {
-      return String(body)
-    }
-  })()
+  const str =
+    typeof body === 'string'
+      ? body
+      : (() => {
+          try {
+            return JSON.stringify(body)
+          } catch (err) {
+            return String(body)
+          }
+        })()
   return str.length > LOG_BODY_MAX
     ? `${str.slice(0, LOG_BODY_MAX)}…(截断，共 ${str.length} 字符)`
     : str
@@ -60,9 +59,10 @@ const formatBusinessFail = (body) => {
     return bodyForLog(body)
   }
   const code = body.code
-  const label = code != null && BUSINESS_FAIL_LABELS[Number(code)]
-    ? ` ${BUSINESS_FAIL_LABELS[Number(code)]}`
-    : ''
+  const label =
+    code != null && BUSINESS_FAIL_LABELS[Number(code)]
+      ? ` ${BUSINESS_FAIL_LABELS[Number(code)]}`
+      : ''
   const parts = [`code=${code}${label}`]
   const data = body.data && typeof body.data === 'object' ? body.data : null
   if (data) {
@@ -183,7 +183,6 @@ const handleDeflateRaw = (data) =>
   new Promise((resolve, reject) => {
     resolve(Buffer.from(deflateRaw(data)))
     // deflateRaw(data, (err, buf) => {
-    //   if (err) return reject(err)
     //   resolve(buf)
     // })
   })

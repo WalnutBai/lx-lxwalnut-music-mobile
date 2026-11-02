@@ -55,7 +55,9 @@ export default memo(({ componentId }: { componentId: string }) => {
   useEffect(() => {
     webPlayerLog('页面', 'Web播放器页面打开', { componentId })
     setComponentId(COMPONENT_IDS.visualizer, componentId)
-    return () => { removeComponentId(componentId) }
+    return () => {
+      removeComponentId(componentId)
+    }
   }, [componentId])
 
   useEffect(() => {
@@ -104,7 +106,9 @@ export default memo(({ componentId }: { componentId: string }) => {
     if (!ready || !jsReady) return
     syncRef.current?.setReady(true)
     const t1 = setTimeout(() => syncRef.current?.onTrackChanged(), 500)
-    return () => { clearTimeout(t1) }
+    return () => {
+      clearTimeout(t1)
+    }
   }, [ready, jsReady])
 
   useEffect(() => {
@@ -116,11 +120,19 @@ export default memo(({ componentId }: { componentId: string }) => {
     }
   }, [playMusicInfo, ready, jsReady])
 
-  const onMsg = useCallback((e: WebViewMessageEvent) => { syncRef.current?.handleWebViewMessage(e) }, [])
-  const onLoadEnd = useCallback(() => { setReady(true) }, [])
+  const onMsg = useCallback((e: WebViewMessageEvent) => {
+    syncRef.current?.handleWebViewMessage(e)
+  }, [])
+  const onLoadEnd = useCallback(() => {
+    setReady(true)
+  }, [])
   const onReady = useCallback(() => setJsReady(true), [])
 
-  useEffect(() => { syncRef.current?.addSyncCallback((t) => { if (t === 'ready') onReady() }) }, [onReady])
+  useEffect(() => {
+    syncRef.current?.addSyncCallback((t) => {
+      if (t === 'ready') onReady()
+    })
+  }, [onReady])
 
   return (
     <View style={s.root}>

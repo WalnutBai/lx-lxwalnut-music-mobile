@@ -9,13 +9,12 @@ import { SEARCH } from '@/theme/sectionMetrics'
 
 export type DriveId = 'webdav' | 'onedrive'
 
-export interface DriveTabItem {
+interface DriveTabItem {
   key: string
   label: string
 }
 
 const DRIVE_IDS: DriveId[] = ['webdav', 'onedrive']
-
 
 const S = {
   chipRadiusFull: SEARCH.chip.radius,
@@ -41,7 +40,6 @@ const estimateTextWidth = (text = '', fontSize: number): number => {
   return width
 }
 
-
 interface ChipProps {
   label: string
   selected: boolean
@@ -53,10 +51,7 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
   const surface = useSurface()
   return (
     <View
-      style={[
-        styles.chipClip,
-        { backgroundColor: selected ? surface.elevated : 'transparent' },
-      ]}
+      style={[styles.chipClip, { backgroundColor: selected ? surface.elevated : 'transparent' }]}
     >
       <Pressable
         android_ripple={{ color: theme['c-primary-light-200-alpha-700'], borderless: false }}
@@ -77,7 +72,6 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
     </View>
   )
 })
-
 
 interface DriveTabBarProps {
   drive?: DriveId
@@ -150,7 +144,9 @@ const DriveTabBar = memo(
           ))}
         </View>
 
-        <View style={[styles.row, inline ? styles.rowInline : null, drive ? null : styles.rowCentered]}>
+        <View
+          style={[styles.row, inline ? styles.rowInline : null, drive ? null : styles.rowCentered]}
+        >
           {drive ? (
             <View>
               <View

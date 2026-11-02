@@ -1,6 +1,6 @@
 import { base64ToUint8, createZipBytes, parseZip, uint8ToBase64 } from '@/theme/themes/zipUtils'
 
-export const WEBDAV_BACKUP_FILES = {
+const WEBDAV_BACKUP_FILES = {
   playlists: 'playlists.json',
   settings: 'settings.json',
   userApis: 'user_apis.json',
@@ -17,11 +17,11 @@ export const WEBDAV_BACKUP_FILE_ALIASES: Partial<Record<string, string>> = {
 }
 
 type BackupData = LX.ConfigFile.AllDataV3['data']
-export type BackupPart = {
+type BackupPart = {
   lastModified: number
   data: BackupData
 }
-export interface BackupFile {
+interface BackupFile {
   name: string
   content: string | Uint8Array
   binary: boolean

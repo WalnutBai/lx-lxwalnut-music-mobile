@@ -47,7 +47,9 @@ export async function loadAudioFxConfig(): Promise<AudioFxConfig> {
     const cfg = await getData<AudioFxConfig>(KEY)
     cache = cfg && typeof cfg === 'object' ? normalizeConfig(cfg) : { ...DEFAULT_CONFIG }
   } catch (e: any) {
-    logError(`fx_config_load_failed stage=config_load reason=${e?.message ?? 'unknown'} action=use_default`)
+    logError(
+      `fx_config_load_failed stage=config_load reason=${e?.message ?? 'unknown'} action=use_default`
+    )
     cache = { ...DEFAULT_CONFIG }
   }
   return cache
@@ -117,7 +119,9 @@ export async function applySavedAudioFx(): Promise<void> {
     try {
       fn()
     } catch (e: unknown) {
-      logError(`fx_apply_failed stage=apply reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
+      logError(
+        `fx_apply_failed stage=apply reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`
+      )
     }
   }
   if (cfg.bass.enabled)

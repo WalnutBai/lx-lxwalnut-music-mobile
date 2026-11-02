@@ -50,7 +50,9 @@ export const checkUpdate = async (silent = false) => {
       history,
     }
   } catch (err) {
-    log.error(`APP version_check_failed stage=fetch_version_info reason=${(err as any)?.message ?? 'unknown'}`)
+    log.error(
+      `APP version_check_failed stage=fetch_version_info reason=${(err as any)?.message ?? 'unknown'}`
+    )
     versionInfo.newVersion = {
       version: '0.0.0',
       desc: '',

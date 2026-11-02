@@ -64,10 +64,7 @@ export default memo(
           </TouchableOpacity>
         </View>
         <TouchableOpacity activeOpacity={0.5} onPress={handlePress}>
-          <Text
-            style={[styles.listItemTitle, { fontSize: 12 * pageScale }]}
-            numberOfLines={2}
-          >
+          <Text style={[styles.listItemTitle, { fontSize: 12 * pageScale }]} numberOfLines={2}>
             {item.name}
           </Text>
         </TouchableOpacity>

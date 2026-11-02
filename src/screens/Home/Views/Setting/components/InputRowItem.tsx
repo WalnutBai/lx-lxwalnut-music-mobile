@@ -5,7 +5,7 @@ import InputItem, { type InputItemProps } from './InputItem'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 
-export interface InputRowItemProps extends Omit<InputItemProps, 'label' | 'compact'> {
+interface InputRowItemProps extends Omit<InputItemProps, 'label' | 'compact'> {
   label: string
 }
 

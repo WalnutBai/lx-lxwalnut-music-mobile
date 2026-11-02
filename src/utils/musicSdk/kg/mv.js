@@ -9,7 +9,13 @@ const DETAIL_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 const isMvHash = (id) => /^[0-9a-fA-F]{32}$/.test(String(id))
 
 const hashKeyOfResolution = (resolution) =>
-  resolution >= 1080 ? 'fhd_hash' : resolution >= 720 ? 'hd_hash' : resolution >= 480 ? 'sd_hash' : 'ld_hash'
+  resolution >= 1080
+    ? 'fhd_hash'
+    : resolution >= 720
+      ? 'hd_hash'
+      : resolution >= 480
+        ? 'sd_hash'
+        : 'ld_hash'
 
 /**
  * Get MV info by song hash
@@ -53,21 +59,21 @@ const getMvInfo = async (hash) => {
       params: { ...paramsMap, signature: sig },
       body: dataMap,
     }).promise
-    
+
     if (!body || body.error_code !== 0 || !body.data) {
       return Promise.reject(new Error(body?.message || '获取MV信息失败'))
     }
-    
+
     const mvData = body.data[0]
-    
+
     if (Array.isArray(mvData) && mvData.length > 0) {
       return mvData
     }
-    
+
     if (mvData && mvData.video_info) {
       return mvData
     }
-    
+
     return Promise.reject(new Error('该歌曲暂无MV'))
   } catch (err) {
     throw err
@@ -84,7 +90,7 @@ const searchMv = async (songName, singerName) => {
   const device = getDeviceInfo()
   const clienttime = Math.floor(Date.now() / 1000)
   const keyword = `${singerName} ${songName}`
-  
+
   const paramsMap = {
     dfid: device.dfid,
     mid: device.mid,
@@ -97,9 +103,9 @@ const searchMv = async (songName, singerName) => {
     pagesize: 5,
     platform: 'AndroidFilter',
   }
-  
+
   const sig = signAndroidParams(paramsMap)
-  
+
   try {
     const { body } = await httpFetch('https://complexsearch.kugou.com/v1/search/mv', {
       method: 'GET',
@@ -113,11 +119,17 @@ const searchMv = async (songName, singerName) => {
       },
       params: { ...paramsMap, signature: sig },
     }).promise
-    
-    if (body && body.error_code === 0 && body.data && body.data.lists && body.data.lists.length > 0) {
+
+    if (
+      body &&
+      body.error_code === 0 &&
+      body.data &&
+      body.data.lists &&
+      body.data.lists.length > 0
+    ) {
       return body.data.lists[0]
     }
-    
+
     return null
   } catch (err) {
     return null
@@ -189,40 +201,39 @@ export const getMvUrl = async (songId, songName, singerName, resolution = 1080) 
     try {
       mvInfo = await getMvInfo(songId)
     } catch (e) {}
-    
+
     let videoId = null
-    
+
     if (Array.isArray(mvInfo) && mvInfo.length > 0) {
-      const officialMv = mvInfo.find(mv => mv.is_ugc === 0 && mv.is_other === 0) || mvInfo[0]
+      const officialMv = mvInfo.find((mv) => mv.is_ugc === 0 && mv.is_other === 0) || mvInfo[0]
       videoId = officialMv.video_id
-    }
-    else if (mvInfo && mvInfo.video_info && mvInfo.video_info.length > 0) {
+    } else if (mvInfo && mvInfo.video_info && mvInfo.video_info.length > 0) {
       const videoInfo = mvInfo.video_info[mvInfo.video_info.length - 1]
       if (videoInfo && videoInfo.hash) {
         videoId = videoInfo.hash
       }
     }
-    
+
     if (!videoId && songName && singerName) {
       const searchResult = await searchMv(songName, singerName)
-      
+
       if (searchResult && searchResult.videoid) {
         videoId = searchResult.videoid
       }
     }
-    
+
     if (!videoId) {
       return Promise.reject(new Error('该歌曲暂无MV'))
     }
-    
+
     const device = getDeviceInfo()
     const clienttime = Math.floor(Date.now() / 1000)
     const dfid = device.dfid || '-'
     const mid = device.mid || '-'
     const uuid = stringMd5(`${dfid}${mid}`)
-    
+
     const detailKey = stringMd5(`1005${DETAIL_SIGN_SALT}20489${clienttime}`)
-    
+
     const detailDataMap = {
       appid: 1005,
       clientver: 20489,
@@ -235,10 +246,10 @@ export const getMvUrl = async (songId, songName, singerName, resolution = 1080) 
       show_resolution: 1,
       data: [{ video_id: videoId }],
     }
-    
+
     const detailDataStr = JSON.stringify(detailDataMap)
     const detailSig = signAndroidParams({}, detailDataStr)
-    
+
     const { body: detailBody } = await httpFetch('https://gateway.kugou.com/v1/video', {
       method: 'POST',
       headers: {
@@ -253,7 +264,7 @@ export const getMvUrl = async (songId, songName, singerName, resolution = 1080) 
       params: { signature: detailSig },
       body: detailDataMap,
     }).promise
-    
+
     let videoHash = null
     if (detailBody?.data?.[0]) {
       const detail = detailBody.data[0]
@@ -273,11 +284,11 @@ export const getMvUrl = async (songId, songName, singerName, resolution = 1080) 
         }
       }
     }
-    
+
     if (!videoHash) {
       return Promise.reject(new Error('获取MV播放链接失败'))
     }
-    
+
     return await getMvUrlByHash(videoHash)
   } catch (err) {
     return Promise.reject(err)

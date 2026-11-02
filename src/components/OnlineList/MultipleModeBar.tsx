@@ -100,7 +100,8 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
       })
     }, [animFade, animTranslateY])
 
-    const effectivePlayerBarHeight = playerBarHeight > 0 ? playerBarHeight : FALLBACK_PLAYER_BAR_HEIGHT
+    const effectivePlayerBarHeight =
+      playerBarHeight > 0 ? playerBarHeight : FALLBACK_PLAYER_BAR_HEIGHT
     const bottomPos = bottomInset + effectivePlayerBarHeight + 16
 
     const cardBg = useMemo(() => {
@@ -155,7 +156,9 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
                   selectMode == 'single' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
               }}
             >
-              <Text size={13} color={theme['c-button-font']}>{global.i18n.t('list_select_single')}</Text>
+              <Text size={13} color={theme['c-button-font']}>
+                {global.i18n.t('list_select_single')}
+              </Text>
             </Button>
             <Button
               onPress={() => {
@@ -167,12 +170,16 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
                   selectMode == 'range' ? theme['c-button-background'] : 'rgba(0,0,0,0)',
               }}
             >
-              <Text size={13} color={theme['c-button-font']}>{global.i18n.t('list_select_range')}</Text>
+              <Text size={13} color={theme['c-button-font']}>
+                {global.i18n.t('list_select_range')}
+              </Text>
             </Button>
           </View>
 
           <TouchableOpacity onPress={onDownload} style={styles.btn}>
-            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('download')}</Text>
+            <Text size={13} color={theme['c-button-font']}>
+              {global.i18n.t('download')}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity onPress={handleSelectAll} style={styles.btn}>
@@ -181,7 +188,9 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={onExitSelectMode} style={styles.btn}>
-            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('list_select_cancel')}</Text>
+            <Text size={13} color={theme['c-button-font']}>
+              {global.i18n.t('list_select_cancel')}
+            </Text>
           </TouchableOpacity>
         </Animated.View>
       )

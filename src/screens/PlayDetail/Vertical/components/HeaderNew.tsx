@@ -1,23 +1,20 @@
-import { memo, useRef, useCallback, useMemo, useEffect } from 'react'
-import { View, StyleSheet, TouchableOpacity, ScrollView, Animated } from 'react-native'
+import { memo, useRef, useEffect } from 'react'
+import { View, StyleSheet, Animated } from 'react-native'
 import { Icon } from '@/components/common/Icon'
-import { pop, navigations } from '@/navigation'
+import { pop } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
-import playerState from '@/store/player/state'
-import settingState from '@/store/setting/state'
+
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
-import Text from '@/components/common/Text'
+
 import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
 import { useWindowDimensions } from 'react-native'
-import Btn from './Btn'
-import Marquee from './Marquee'
+
 import StatusBar from '@/components/common/StatusBar'
-import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
-import { useSettingValue } from '@/store/setting/hook'
+
 import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import TransitionGuardView from '../../components/TransitionGuardView'
@@ -71,7 +68,6 @@ const HeaderNew = memo(
     const theme = useTheme()
     const { width: winWidth } = useWindowDimensions()
     const playMusicInfo = usePlayMusicInfo()
-    const musicInfo = playMusicInfo.musicInfo
     const back = () => {
       const compId = commonState.componentIds[commonState.componentIds.length - 1]?.id
       if (compId) void pop(compId)

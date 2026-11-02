@@ -22,7 +22,9 @@ const signingQuery = (clienttime, extraParams) => {
     clienttime: String(clienttime),
     ...extraParams,
   }
-  const pairs = Object.keys(params).sort().map((key) => [key, params[key]])
+  const pairs = Object.keys(params)
+    .sort()
+    .map((key) => [key, params[key]])
   return {
     params,
     signature: signatureParams(pairs.map(([key, value]) => `${key}=${value}`).join('&')),
@@ -177,9 +179,7 @@ export default {
     }
 
     if (!cards.length) {
-      log.error(
-        `SEARCH home_kg_cards_all_failed source=kg elapsed=${Date.now() - startedAt}ms`
-      )
+      log.error(`SEARCH home_kg_cards_all_failed source=kg elapsed=${Date.now() - startedAt}ms`)
     }
     return cards
   },

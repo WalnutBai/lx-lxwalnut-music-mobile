@@ -3,11 +3,7 @@ import { readDir, getExternalStoragePaths } from '@/utils/fs'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
 import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 import settingState from '@/store/setting/state'
-import {
-  LOCAL_MUSIC_AUDIO_RXP,
-  LM_SETTING_KEYS,
-  LOCAL_MUSIC_DEFAULT_MIN_DURATION,
-} from './config'
+import { LOCAL_MUSIC_AUDIO_RXP, LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from './config'
 import { getLocalDownloadDir } from './utils'
 import type {
   LocalSong,
@@ -136,7 +132,14 @@ export const groupSongs = (
     folder.songCount++
     let album = albumMap.get(s.albumKey)
     if (!album) {
-      album = { key: s.albumKey, name: s.album, artist: s.singer, songCount: 0, picUrl: s.picUrl, path: s.path }
+      album = {
+        key: s.albumKey,
+        name: s.album,
+        artist: s.singer,
+        songCount: 0,
+        picUrl: s.picUrl,
+        path: s.path,
+      }
       albumMap.set(s.albumKey, album)
     }
     album.songCount++
@@ -169,7 +172,12 @@ const SCAN_CONCURRENCY = 8
 
 const scanTree = async (
   root: string,
-  opts: { blockFolders: string[]; skipBlocked: boolean; enableDurationFilter: boolean; minDuration: number },
+  opts: {
+    blockFolders: string[]
+    skipBlocked: boolean
+    enableDurationFilter: boolean
+    minDuration: number
+  },
   progress?: (p: ScanProgress) => void,
   countRef?: { count: number }
 ): Promise<LocalSong[]> => {
@@ -207,7 +215,13 @@ const scanTree = async (
           progress?.({ phase: 'scanning', count: countRef?.count ?? 0, currentPath: dir })
           for (const f of audioFiles) {
             progress?.({ phase: 'scanning', count: countRef?.count ?? 0, currentPath: f.path })
-            const song = await parseAudioFile(f.path, f.size, f.lastModified, opts.enableDurationFilter, opts.minDuration)
+            const song = await parseAudioFile(
+              f.path,
+              f.size,
+              f.lastModified,
+              opts.enableDurationFilter,
+              opts.minDuration
+            )
             if (song) {
               songs.push(song)
               if (countRef) countRef.count++
@@ -247,8 +261,7 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
   const blockFolders = setting[LM_SETTING_KEYS.blockFolders] || []
   const blockEnabled = setting[LM_SETTING_KEYS.blockEnabled]
   const enableDurationFilter = setting[LM_SETTING_KEYS.enableDurationFilter]
-  const minDuration =
-    setting[LM_SETTING_KEYS.minDuration] || LOCAL_MUSIC_DEFAULT_MIN_DURATION
+  const minDuration = setting[LM_SETTING_KEYS.minDuration] || LOCAL_MUSIC_DEFAULT_MIN_DURATION
   const useMediaStore = setting[LM_SETTING_KEYS.useMediaStore]
   const ownDownloadDir = getLocalDownloadDir()
 
@@ -263,15 +276,30 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
   const baseRoots = dedupRoots(baseRaw)
 
   const ownCoveredByBase = baseRoots.some((r) => isAncestorOrSelf(r, ownDownloadDir))
-  const ownNeedForced = !ownCoveredByBase || (skipBlocked && isBlocked(ownDownloadDir, blockFolders))
+  const ownNeedForced =
+    !ownCoveredByBase || (skipBlocked && isBlocked(ownDownloadDir, blockFolders))
 
   for (const root of baseRoots) {
     const rootSkip = onlyScanFolders ? false : skipBlocked
-    songs.push(...await scanTree(root, { blockFolders, skipBlocked: rootSkip, enableDurationFilter, minDuration }, progress, countRef))
+    songs.push(
+      ...(await scanTree(
+        root,
+        { blockFolders, skipBlocked: rootSkip, enableDurationFilter, minDuration },
+        progress,
+        countRef
+      ))
+    )
     console.log(`[本地音乐扫描] 目录：${root} ｜ 已扫描 ${countRef.count} 首`)
   }
   if (ownNeedForced) {
-    songs.push(...await scanTree(ownDownloadDir, { blockFolders, skipBlocked: false, enableDurationFilter, minDuration }, progress, countRef))
+    songs.push(
+      ...(await scanTree(
+        ownDownloadDir,
+        { blockFolders, skipBlocked: false, enableDurationFilter, minDuration },
+        progress,
+        countRef
+      ))
+    )
     console.log(`[本地音乐扫描] 目录：${ownDownloadDir}（特权）｜ 已扫描 ${countRef.count} 首`)
   }
   console.log(`[本地音乐扫描] 自主扫描完成：共 ${songs.length} 首`)
@@ -295,9 +323,10 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         const duration = item.duration ?? 0
         if (enableDurationFilter && duration > 0 && duration < minDuration) continue
         const albumId = item.albumId || ''
-        const picUrl = albumId && MediaStoreModule.getAlbumArt
-          ? await MediaStoreModule.getAlbumArt(albumId).catch(() => null)
-          : null
+        const picUrl =
+          albumId && MediaStoreModule.getAlbumArt
+            ? await MediaStoreModule.getAlbumArt(albumId).catch(() => null)
+            : null
         const folder = item.path.includes('/')
           ? item.path.substring(0, item.path.lastIndexOf('/'))
           : item.path
@@ -317,10 +346,8 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         })
         countRef.count++
       }
-    } catch {
-    }
+    } catch {}
   }
-
 
   const grouped = groupSongs(songs)
 

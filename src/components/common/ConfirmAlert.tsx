@@ -9,8 +9,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 import Text from './Text'
 
-
-export interface ConfirmAlertProps {
+interface ConfirmAlertProps {
   onCancel?: () => void
   onHide?: () => void
   onConfirm?: () => void
@@ -109,11 +108,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
         <View
           style={{
             ...styles.btns,
-            flexDirection: verticalButtons
-              ? 'column'
-              : reverseBtn
-                ? 'row-reverse'
-                : 'row',
+            flexDirection: verticalButtons ? 'column' : reverseBtn ? 'row-reverse' : 'row',
             gap: s(10),
             paddingHorizontal: s(16),
             paddingBottom: s(16),

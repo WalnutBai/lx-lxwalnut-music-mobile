@@ -25,7 +25,11 @@ export default ({ onShowPlaylist }: { onShowPlaylist: () => void }) => {
 
   return (
     <View style={{ ...styles.container, height: MAIN_SIZE + s(4) }}>
-      <TouchableOpacity style={{ ...styles.sideButton, width: SIDE_SIZE, height: SIDE_SIZE }} activeOpacity={0.5} onPress={toggleNextPlayMode}>
+      <TouchableOpacity
+        style={{ ...styles.sideButton, width: SIDE_SIZE, height: SIDE_SIZE }}
+        activeOpacity={0.5}
+        onPress={toggleNextPlayMode}
+      >
         {playModeIcon?.startsWith('svg:') ? (
           <SvgIcon name={playModeIcon.slice(4)} rawSize={sideIconSize} color={color} />
         ) : (
@@ -53,7 +57,11 @@ export default ({ onShowPlaylist }: { onShowPlaylist: () => void }) => {
       >
         <Icon name="nextMusic" rawSize={mainIconSize} color={color} />
       </TouchableOpacity>
-      <TouchableOpacity style={{ ...styles.sideButton, width: SIDE_SIZE, height: SIDE_SIZE }} activeOpacity={0.5} onPress={onShowPlaylist}>
+      <TouchableOpacity
+        style={{ ...styles.sideButton, width: SIDE_SIZE, height: SIDE_SIZE }}
+        activeOpacity={0.5}
+        onPress={onShowPlaylist}
+      >
         <Icon name="menu" rawSize={sideIconSize} color={color} />
       </TouchableOpacity>
     </View>

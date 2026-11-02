@@ -1,5 +1,3 @@
-import { LIST_IDS } from '@/config/constant'
-
 let pendingListId: string | null = null
 
 export const requestOpenMyList = (listId: string) => {

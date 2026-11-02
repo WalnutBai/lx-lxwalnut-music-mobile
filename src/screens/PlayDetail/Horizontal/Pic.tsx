@@ -8,7 +8,7 @@ import { BTN_WIDTH_RAW } from './MoreBtn/Btn'
 import { marginLeftRaw } from './constant'
 import Image from '@/components/common/Image'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useSettingValue } from '@/store/setting/hook'
+
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import usePageScale from './usePageScale'
 

@@ -10,8 +10,6 @@ import { useBufferProgress } from '@/plugins/player'
 import { formatPlayTime2 } from '@/utils/common'
 import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 
-// const FONT_SIZE = 13
-
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   // console.log(timeStr)
   return <Text color={usePlayerForeground()}>{timeStr}</Text>
@@ -25,7 +23,10 @@ export default () => {
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
   const foreground = usePlayerForeground()
-  const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({ isDraging: false, dragProgress: 0 })
+  const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({
+    isDraging: false,
+    dragProgress: 0,
+  })
 
   const displayTimeStr = useMemo(() => {
     if (dragState.isDraging) {

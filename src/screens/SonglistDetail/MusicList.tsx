@@ -1,4 +1,4 @@
-  import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import {
   clearListDetail,
@@ -58,7 +58,22 @@ export interface MusicListType {
 }
 
 export default forwardRef<MusicListType, MusicListProps>(
-  ({ componentId, isCreator, playingId, searchText, isFuzzySearch, onMultiSelectModeChange, onSelectAllChange, hideMultipleModeBar, ListHeaderComponent, useLocalData, loader }, ref) => {
+  (
+    {
+      componentId,
+      isCreator,
+      playingId,
+      searchText,
+      isFuzzySearch,
+      onMultiSelectModeChange,
+      onSelectAllChange,
+      hideMultipleModeBar,
+      ListHeaderComponent,
+      useLocalData,
+      loader,
+    },
+    ref
+  ) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const theme = useTheme()
@@ -172,8 +187,8 @@ export default forwardRef<MusicListType, MusicListProps>(
           imgUrl,
           userId: info.userId || detail.userId,
           total: songlistState.listDetailInfo.total,
-        author: detail.author || '',
-        authorAvatar: detail.authorAvatar || '',
+          author: detail.author || '',
+          authorAvatar: detail.authorAvatar || '',
         }
       },
       [info]
@@ -245,7 +260,9 @@ export default forwardRef<MusicListType, MusicListProps>(
             `store.id=${listDetailInfo.id} store.total=${listDetailInfo.total}`
           )
           fullListRef.current = musics
-          const filtered = searchText.trim() ? filterList(musics, searchText, isFuzzySearch) : musics
+          const filtered = searchText.trim()
+            ? filterList(musics, searchText, isFuzzySearch)
+            : musics
           listRef.current?.setList(filtered)
           listRef.current?.setStatus('end')
           return createDetailInfo(listDetailInfo.info)
@@ -357,7 +374,7 @@ export default forwardRef<MusicListType, MusicListProps>(
       const fullIndex = clicked ? fullList.findIndex((m) => m.id === clicked.id) : -1
       const playIndex = fullIndex > -1 ? fullIndex : index
       console.log(
-        `[歌单详情页][播放映射] search=${searchText.trim() ? 'Y' : 'N'} clickedIndex=${index} clicked="${clicked?.name}" fullIndex=${fullIndex} playIndex=${playIndex}`,
+        `[歌单详情页][播放映射] search=${searchText.trim() ? 'Y' : 'N'} clickedIndex=${index} clicked="${clicked?.name}" fullIndex=${fullIndex} playIndex=${playIndex}`
       )
 
       if (useLocalData) {
@@ -368,7 +385,7 @@ export default forwardRef<MusicListType, MusicListProps>(
         listDetailInfo.id,
         listDetailInfo.source,
         fullList.length ? fullList : listDetailInfo.list,
-        playIndex,
+        playIndex
       )
     }
 

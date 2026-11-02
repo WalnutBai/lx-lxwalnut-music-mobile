@@ -16,9 +16,11 @@ export default memo(() => {
   const t = useI18n()
   const isAutoTheme = useSettingValue('common.isAutoTheme')
   const setIsAutoTheme = (isAutoTheme: boolean) => {
-    updateSetting(isAutoTheme
-      ? { 'common.isAutoTheme': true, 'common.isDarkTheme': false }
-      : { 'common.isAutoTheme': false })
+    updateSetting(
+      isAutoTheme
+        ? { 'common.isAutoTheme': true, 'common.isDarkTheme': false }
+        : { 'common.isAutoTheme': false }
+    )
     void getTheme().then((theme) => {
       if (theme.id == themeState.theme.id && theme.isDark == themeState.theme.isDark) return
       applyTheme(theme)

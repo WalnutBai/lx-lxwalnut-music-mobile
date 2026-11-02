@@ -19,13 +19,16 @@ export const usePlayModeToggle = () => {
 
     const playMusicInfo = playerState.playMusicInfo.musicInfo
     const musicInfo = playMusicInfo
-      ? ('progress' in playMusicInfo ? playMusicInfo.metadata.musicInfo : playMusicInfo)
+      ? 'progress' in playMusicInfo
+        ? playMusicInfo.metadata.musicInfo
+        : playMusicInfo
       : null
     const isWy = musicInfo?.source === 'wy'
     const songId = (musicInfo as any)?.meta?.songId || (musicInfo as any)?.songmid || musicInfo?.id
     const isLiked = userState.wy_liked_song_ids.has(String(songId))
-    const wyUid = userState.wy_uid
-    const likedPlaylist = userState.wy_subscribed_playlists.find(p => p.name.endsWith('喜欢的音乐'))
+    const likedPlaylist = userState.wy_subscribed_playlists.find((p) =>
+      p.name.endsWith('喜欢的音乐')
+    )
     const playlistId = likedPlaylist?.id
 
     if (isWy && isLiked && playlistId) {
@@ -44,7 +47,9 @@ export const usePlayModeToggle = () => {
         const res = await wyApi.dailyRec.getHeartbeatModeList(cookie, playlistId, songId)
         if (res?.list?.length) {
           const mInfo = playMusicInfo
-            ? ('progress' in playMusicInfo ? playMusicInfo.metadata.musicInfo : playMusicInfo)
+            ? 'progress' in playMusicInfo
+              ? playMusicInfo.metadata.musicInfo
+              : playMusicInfo
             : musicInfo
           const heartbeatList = [mInfo, ...res.list].filter(Boolean) as any[]
           const isCurrent = mInfo?.id === musicInfo?.id
@@ -65,7 +70,7 @@ export const usePlayModeToggle = () => {
       [MUSIC_TOGGLE_MODE.singleLoop]: 'play_single_loop',
       [MUSIC_TOGGLE_MODE.heartbeat]: 'play_heartbeat',
     }
-    toast(t(modeNameMap[mode] as any ?? 'play_single'))
+    toast(t((modeNameMap[mode] as any) ?? 'play_single'))
   }, [togglePlayMethod, t])
 
   const playModeIcon = useMemo(() => {

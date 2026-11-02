@@ -50,7 +50,7 @@ export const convertLegacyPlayHistory = (history: unknown): LX.Player.PlayStatsI
   })
 }
 
-export const sanitizePlayStats = (stats: unknown): LX.Player.PlayStatsItem[] => {
+const sanitizePlayStats = (stats: unknown): LX.Player.PlayStatsItem[] => {
   if (!Array.isArray(stats)) return []
   return stats.filter((value): value is LX.Player.PlayStatsItem => {
     if (!value || typeof value !== 'object') return false

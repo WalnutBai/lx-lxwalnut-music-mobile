@@ -13,7 +13,6 @@ import OnlineListItem from '@/components/OnlineList/ListItem'
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
 import { getListPosition, getListPrevSelectId, saveListPosition } from '@/utils/data'
-// import { useMusicList } from '@/store/list/hook'
 import { getListMusics, setActiveList } from '@/core/list'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
 import { createStyle, getRowInfo } from '@/utils/tools'
@@ -65,7 +64,6 @@ const List = forwardRef<ListType, ListProps>(
     const pageScale = getPageScale(windowW)
     const rowHeight =
       pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
-    // const t = useI18n()
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setList] = useState<LX.List.ListMusics>([])
     const listFirstScrollRef = useRef(false)
@@ -355,7 +353,10 @@ const List = forwardRef<ListType, ListProps>(
           keyExtractor={getkey}
           extraData={activeIndex}
           getItemLayout={getItemLayout}
-          contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
+          contentContainerStyle={[
+            styles.listContentContainer,
+            { paddingBottom: bottomSafePadding },
+          ]}
         />
       </View>
     )

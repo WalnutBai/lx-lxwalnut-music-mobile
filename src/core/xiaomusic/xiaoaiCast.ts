@@ -198,7 +198,9 @@ export const playSingleViaAppPlayer = async (musicInfo: LX.Music.MusicInfo): Pro
     if (hasCurrent) await appPlayer().playNext()
     return true
   } catch (error: unknown) {
-    log.warn(`XIAOAI cast_play_single_failed music="${musicInfo.name}" reason=${errorMessage(error)}`)
+    log.warn(
+      `XIAOAI cast_play_single_failed music="${musicInfo.name}" reason=${errorMessage(error)}`
+    )
     return false
   }
 }

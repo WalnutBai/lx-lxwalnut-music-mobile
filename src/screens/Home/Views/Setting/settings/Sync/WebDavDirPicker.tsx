@@ -62,7 +62,9 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
     hidingRef.current = true
     setVisible(false)
     alertRef.current?.setVisible(false)
-    Promise.resolve().then(() => { hidingRef.current = false })
+    Promise.resolve().then(() => {
+      hidingRef.current = false
+    })
   }
 
   const navigate = (name: string) => {
@@ -82,7 +84,7 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
     void loadDirs(p)
   }
 
-  const handleCreate = async() => {
+  const handleCreate = async () => {
     const name = newName.trim()
     if (!name) {
       toast('请输入文件夹名称', 'short')
@@ -105,7 +107,7 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
     handleHide()
   }
 
-  const handleDelete = async() => {
+  const handleDelete = async () => {
     if (currentPath === '/' || currentPath === '') return
     const ok = await confirmDialog({
       title: '删除文件夹',
@@ -148,7 +150,7 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
           </Button>
           <Button
             style={[styles.actionBtn, { backgroundColor: theme['c-button-background'] }]}
-            onPress={() => setCreating(v => !v)}
+            onPress={() => setCreating((v) => !v)}
           >
             <Text color={theme['c-button-font']}>新建文件夹</Text>
           </Button>
@@ -163,12 +165,21 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
         {creating ? (
           <View style={styles.row}>
             <TextInput
-              style={[styles.input, { color: theme['c-font'], borderColor: theme['c-border-background'], fontFamily: theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined }]}
+              style={[
+                styles.input,
+                {
+                  color: theme['c-font'],
+                  borderColor: theme['c-border-background'],
+                  fontFamily: theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined,
+                },
+              ]}
               value={newName}
               onChangeText={setNewName}
               placeholder="文件夹名称"
               placeholderTextColor={theme['c-font-label']}
-              placeholderTextStyle={theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined}
+              placeholderTextStyle={
+                theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined
+              }
               autoFocus
             />
             <Button
@@ -181,18 +192,23 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
         ) : null}
         <ScrollView style={styles.list}>
           {loading ? (
-            <Text style={styles.item} color={theme['c-font-label']}>加载中...</Text>
+            <Text style={styles.item} color={theme['c-font-label']}>
+              加载中...
+            </Text>
           ) : dirNames.length === 0 ? (
-            <Text style={styles.item} color={theme['c-font-label']}>（无子目录，可直接选择此目录）</Text>
+            <Text style={styles.item} color={theme['c-font-label']}>
+              （无子目录，可直接选择此目录）
+            </Text>
           ) : (
-            dirNames.map(name => (
-              <Button
-                key={name}
-                style={styles.dirBtn}
-                onPress={() => navigate(name)}
-              >
+            dirNames.map((name) => (
+              <Button key={name} style={styles.dirBtn} onPress={() => navigate(name)}>
                 <View style={styles.dirRow}>
-                  <SvgIcon name="folder" size={18} color={theme['c-button-font']} style={styles.dirIcon} />
+                  <SvgIcon
+                    name="folder"
+                    size={18}
+                    color={theme['c-button-font']}
+                    style={styles.dirIcon}
+                  />
                   <Text color={theme['c-button-font']}>{name}</Text>
                 </View>
               </Button>

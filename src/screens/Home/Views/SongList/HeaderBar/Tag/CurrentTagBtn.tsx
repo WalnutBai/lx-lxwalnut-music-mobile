@@ -4,7 +4,7 @@ import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { forwardRef, useImperativeHandle, useState } from 'react'
 
-export interface CurrentTagBtnProps {
+interface CurrentTagBtnProps {
   onShowList: () => void
 }
 

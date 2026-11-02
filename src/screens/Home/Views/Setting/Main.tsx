@@ -13,7 +13,7 @@ import About from './settings/About'
 import SourceManage from './settings/SourceManage'
 import Sound from './settings/Sound'
 
-export const SETTING_SCREENS = [
+const SETTING_SCREENS = [
   'basic',
   'source_manage',
   'sound',
@@ -29,7 +29,7 @@ export const SETTING_SCREENS = [
 
 export type SettingScreenIds = (typeof SETTING_SCREENS)[number]
 
-export interface MainType {
+interface MainType {
   setActiveId: (id: SettingScreenIds) => void
 }
 

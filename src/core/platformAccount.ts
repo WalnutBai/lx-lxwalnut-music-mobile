@@ -9,9 +9,14 @@ import { toMD5 } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { log, devLog } from '@/utils/log'
 
-export type PlatformAccountId = 'wy' | 'tx' | 'kg'
+type PlatformAccountId = 'wy' | 'tx' | 'kg'
 export type PlatformCookieStatus =
-  'loggedOut' | 'unchecked' | 'checking' | 'valid' | 'expired' | 'error'
+  | 'loggedOut'
+  | 'unchecked'
+  | 'checking'
+  | 'valid'
+  | 'expired'
+  | 'error'
 
 interface PlatformAccountProfile {
   name: string
@@ -87,7 +92,7 @@ const fetchAccount = async (platform: PlatformAccountId, cookie: string) => {
   }
 }
 
-export const getPlatformAccountView = (
+const getPlatformAccountView = (
   platform: PlatformAccountId,
   cookie = getCookie(platform)
 ): PlatformAccountView => {
@@ -143,7 +148,7 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
   emitUpdate()
 }
 
-export const refreshPlatformAccounts = async () => {
+const refreshPlatformAccounts = async () => {
   await Promise.all([
     checkPlatformAccount('wy'),
     checkPlatformAccount('tx'),
@@ -164,15 +169,29 @@ const silentStartupRefresh = () => {
   const txCookie = getCookie('tx')
   if (txCookie) {
     const hasRefreshKey = Boolean(parseQQCookieCredential(txCookie)?.refreshKey)
-    devLog(`ACCOUNT startup_refresh platform=tx cookie_present=true refresh_key=${hasRefreshKey ? 'yes' : 'no'} ck_before=${ckTail(txCookie)}`)
+    devLog(
+      `ACCOUNT startup_refresh platform=tx cookie_present=true refresh_key=${hasRefreshKey ? 'yes' : 'no'} ck_before=${ckTail(txCookie)}`
+    )
     void refreshQQCredential(txCookie, true)
       .then((r) => {
-        if (r.skipped) devLog(`ACCOUNT startup_refresh platform=tx result=skipped reason=${r.reason ?? 'unknown'}`)
-        else if (r.success) devLog(`ACCOUNT startup_refresh platform=tx result=${r.rotated ? 'rotated' : 'refreshed_unchanged'}`)
-        else log.warn(`ACCOUNT startup_refresh platform=tx result=failed reason=${r.reason ?? 'unknown'}`)
+        if (r.skipped)
+          devLog(
+            `ACCOUNT startup_refresh platform=tx result=skipped reason=${r.reason ?? 'unknown'}`
+          )
+        else if (r.success)
+          devLog(
+            `ACCOUNT startup_refresh platform=tx result=${r.rotated ? 'rotated' : 'refreshed_unchanged'}`
+          )
+        else
+          log.warn(
+            `ACCOUNT startup_refresh platform=tx result=failed reason=${r.reason ?? 'unknown'}`
+          )
       })
       .catch((e: unknown) =>
-        log.error(`ACCOUNT startup_refresh platform=tx result=exception`, e instanceof Error ? e.message : String(e))
+        log.error(
+          `ACCOUNT startup_refresh platform=tx result=exception`,
+          e instanceof Error ? e.message : String(e)
+        )
       )
   } else {
     devLog('ACCOUNT startup_refresh platform=tx cookie_present=false reason=no_cookie')

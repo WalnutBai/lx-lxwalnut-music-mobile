@@ -52,7 +52,7 @@ const RuleInput = forwardRef<RuleInputType, {}>((props, ref) => {
   )
 })
 
-export interface DislikeEditModalProps {
+interface DislikeEditModalProps {
   onSave: (rules: string) => void
   // onSourceChange: SourceSelectorProps['onSourceChange']
 }
@@ -62,7 +62,6 @@ export interface DislikeEditModalType {
 
 export default forwardRef<DislikeEditModalType, DislikeEditModalProps>(({ onSave }, ref) => {
   const dialogRef = useRef<DialogType>(null)
-  // const sourceSelectorRef = useRef<SourceSelectorType>(null)
   const inputRef = useRef<RuleInputType>(null)
   const [visible, setVisible] = useState(false)
   const theme = useTheme()

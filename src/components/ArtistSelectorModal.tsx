@@ -37,7 +37,8 @@ const getArtistImageSource = (artist: Artist): string => {
   if (artist.img1v1Url) return 'img1v1Url'
   if (artist.cover) return 'cover'
   if (artist.singerPic) return 'singerPic'
-  if (artist.id) return '163blur兜底(https://music.163.com/api/img/blur/cover/{id}，非 wy id 大概率 404)'
+  if (artist.id)
+    return '163blur兜底(https://music.163.com/api/img/blur/cover/{id}，非 wy id 大概率 404)'
   return '无任何图源→占位图标'
 }
 

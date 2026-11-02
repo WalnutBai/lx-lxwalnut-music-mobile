@@ -27,7 +27,7 @@ export default memo(() => {
         if (!path) return
         updateSetting({ 'download.path': path })
         toast(t('setting_download_path_set_success'))
-      },
+      }
     )
   }
 

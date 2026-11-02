@@ -38,7 +38,11 @@ const PlayPrevBtn = () => {
       activeOpacity={0.5}
       onPress={handlePlayPrev}
     >
-      <Icon name="prevMusic" color={theme['c-music-bar-font'] || theme['c-button-font']} rawSize={btnSize} />
+      <Icon
+        name="prevMusic"
+        color={theme['c-music-bar-font'] || theme['c-button-font']}
+        rawSize={btnSize}
+      />
     </TouchableOpacity>
   )
 }
@@ -53,7 +57,11 @@ const PlayNextBtn = () => {
       activeOpacity={0.5}
       onPress={handlePlayNext}
     >
-      <Icon name="nextMusic" color={theme['c-music-bar-font'] || theme['c-button-font']} rawSize={btnSize} />
+      <Icon
+        name="nextMusic"
+        color={theme['c-music-bar-font'] || theme['c-button-font']}
+        rawSize={btnSize}
+      />
     </TouchableOpacity>
   )
 }
@@ -69,7 +77,11 @@ const TogglePlayBtn = () => {
       activeOpacity={0.5}
       onPress={handleTogglePlay}
     >
-      <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-music-bar-font'] || theme['c-button-font']} rawSize={btnSize} />
+      <Icon
+        name={isPlay ? 'pause' : 'play'}
+        color={theme['c-music-bar-font'] || theme['c-button-font']}
+        rawSize={btnSize}
+      />
     </TouchableOpacity>
   )
 }

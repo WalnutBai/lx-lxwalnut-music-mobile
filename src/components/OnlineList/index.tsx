@@ -1,4 +1,4 @@
-import {useRef, useState, forwardRef, useImperativeHandle, useCallback} from 'react'
+import { useRef, useState, forwardRef, useImperativeHandle, useCallback } from 'react'
 import { View } from 'react-native'
 import List, { type ListProps, type ListType, type Status, type RowInfoType } from './List'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
@@ -28,18 +28,21 @@ import { LIST_IDS } from '@/config/constant'
 import MusicDownloadModal, {
   type MusicDownloadModalType,
 } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
-import {createStyle, toast} from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
-import { removeSongsFromPlaylist as removeKgSongsFromPlaylist, getPlaylistSongs as getKgPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
-import {openMvFromMusicInfo} from "@/core/mv"
-import {useI18n} from "@/lang"
-import {removeWyLikedSong, updateWySubscribedPlaylistTrackCount} from "@/store/user/action.ts"
-import {clearListDetailCache} from "@/core/songlist.ts"
+import {
+  removeSongsFromPlaylist as removeKgSongsFromPlaylist,
+  getPlaylistSongs as getKgPlaylistSongs,
+} from '@/utils/musicSdk/kg/utils/api'
+import { openMvFromMusicInfo } from '@/core/mv'
+import { useI18n } from '@/lang'
+import { removeWyLikedSong, updateWySubscribedPlaylistTrackCount } from '@/store/user/action.ts'
+import { clearListDetailCache } from '@/core/songlist.ts'
 import commonState from '@/store/common/state'
 import songlistState from '@/store/songlist/state'
-import {useWySubscribedPlaylists} from "@/store/user/hook.ts";
-import {useSettingValue} from "@/store/setting/hook.ts";
+import { useWySubscribedPlaylists } from '@/store/user/hook.ts'
+import { useSettingValue } from '@/store/setting/hook.ts'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 
 export interface OnlineListProps {
@@ -107,7 +110,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       showIndex,
       cardStyle,
     },
-    ref,
+    ref
   ) => {
     const listRef = useRef<ListType>(null)
     const multipleModeBarRef = useRef<MultipleModeBarType>(null)
@@ -194,7 +197,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       batchDownloadModalRef.current?.show(selectedList)
     }, [])
 
-
     const showMenu = (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => {
       listMenuRef.current?.show(
         {
@@ -203,7 +205,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
           single: false,
           selectedList: listRef.current!.getSelectedList(),
         },
-        position,
+        position
       )
     }
 
@@ -219,125 +221,148 @@ export default forwardRef<OnlineListType, OnlineListProps>(
     }
 
     const handleShowArtist = (info: SelectInfo) => {
-      const componentId = componentId_raw ?? commonState.componentIds[commonState.componentIds.length - 1]?.id!
+      const componentId =
+        componentId_raw ?? commonState.componentIds[commonState.componentIds.length - 1]?.id!
       void handleShowArtistDetail(componentId, info.musicInfo)
     }
 
     const handleShowAlbum = (info: SelectInfo) => {
-      const componentId = componentId_raw ?? commonState.componentIds[commonState.componentIds.length - 1]?.id!
+      const componentId =
+        componentId_raw ?? commonState.componentIds[commonState.componentIds.length - 1]?.id!
       handleShowAlbumDetail(componentId, info.musicInfo)
     }
     const handlePlayMv = useCallback((info: SelectInfo) => {
       void openMvFromMusicInfo(info.musicInfo)
     }, [])
-    const handleRemoveMusic = useCallback((info: SelectInfo) => {
-      if (!listId) return
+    const handleRemoveMusic = useCallback(
+      (info: SelectInfo) => {
+        if (!listId) return
 
-      const musicInfos = info.selectedList.length ? info.selectedList : [info.musicInfo]
+        const musicInfos = info.selectedList.length ? info.selectedList : [info.musicInfo]
 
-      if (useLocalData) {
-        const localListId = songlistState.listDetailInfo.id
-        if (!localListId) {
+        if (useLocalData) {
+          const localListId = songlistState.listDetailInfo.id
+          if (!localListId) {
+            toast('不支持的操作')
+            return
+          }
+          const ids = musicInfos.map((m) => m.id)
+          removeListMusics(localListId, ids)
+            .then(() => {
+              toast(t('list_edit_action_tip_remove_success'))
+              hancelExitSelect()
+            })
+            .catch((err) => {
+              toast('移除失败: ' + err.message)
+            })
+          return
+        }
+
+        if (listId.startsWith('wy__')) {
+          const playlistId = listId.replace('wy__', '')
+          const sourcePlaylist = subscribedPlaylists.find((p) => String(p.id) === playlistId)
+          const songIds = musicInfos.map((m) => m.meta.songId)
+          wyApi
+            .manipulatePlaylistTracks('del', playlistId, songIds)
+            .then(() => {
+              if (sourcePlaylist?.name === sourcePlaylist?.creator?.nickname + '喜欢的音乐') {
+                songIds.forEach(removeWyLikedSong)
+              }
+              toast(t('list_edit_action_tip_remove_success'))
+              updateWySubscribedPlaylistTrackCount(playlistId, -songIds.length)
+              clearListDetailCache('wy', playlistId)
+              global.app_event.playlist_updated({ source: 'wy', listId: playlistId })
+              hancelExitSelect()
+            })
+            .catch((err) => {
+              toast('移除失败: ' + err.message)
+            })
+        } else if (listId.startsWith('tx__')) {
+          const playlistId = listId.replace('tx__', '')
+          const songMids = musicInfos.map((m) => m.meta.songId || m.id)
+          txUserApi
+            .removeSongFromPlaylist(playlistId, songMids)
+            .then(() => {
+              toast(t('list_edit_action_tip_remove_success'))
+              clearListDetailCache('tx', playlistId)
+              global.app_event.playlist_updated({ source: 'tx', listId: playlistId })
+              hancelExitSelect()
+            })
+            .catch((err) => {
+              toast('移除失败: ' + err.message)
+            })
+        } else if (listId.startsWith('kg__')) {
+          if (!kgCookie) {
+            toast('请先登录酷狗音乐')
+            return
+          }
+          const playlistId = listId.replace('kg__', '')
+          const numericListId = (() => {
+            const parts = playlistId.split('_')
+            return parts.length >= 4 ? Number(parts[3]) : Number(playlistId)
+          })()
+          if (!numericListId || isNaN(numericListId)) {
+            toast('无法获取歌单ID')
+            return
+          }
+          getKgPlaylistSongs(kgCookie, playlistId, 1, 500)
+            .then((songsResult) => {
+              if (!songsResult.success || !songsResult.data?.list) {
+                toast('获取歌单歌曲失败')
+                return
+              }
+              const hashToFileId = new Map<string, number>()
+              for (const song of songsResult.data.list) {
+                if (song.songmid && song.fileId)
+                  hashToFileId.set(song.songmid.toLowerCase(), song.fileId)
+              }
+              const selectedHashes = musicInfos
+                .map((m) => {
+                  const meta = m.meta as any
+                  return (meta?.songmid || meta?.songId || m.id || '').toString().toLowerCase()
+                })
+                .filter((h) => h)
+              console.log('[KuGou] 歌单歌曲 hash 列表:', [...hashToFileId.keys()].slice(0, 5))
+              console.log('[KuGou] 选中歌曲 hash:', selectedHashes.slice(0, 5))
+              const fileids = selectedHashes
+                .map((h) => hashToFileId.get(h) || 0)
+                .filter((id) => id > 0)
+              if (fileids.length === 0) {
+                toast('找不到对应的歌曲')
+                return
+              }
+              return removeKgSongsFromPlaylist(kgCookie, numericListId, fileids)
+            })
+            .then((result) => {
+              if (!result) return
+              if (result.success) {
+                toast(t('list_edit_action_tip_remove_success'))
+                clearListDetailCache('kg', playlistId)
+                global.app_event.playlist_updated({ source: 'kg', listId: playlistId })
+                hancelExitSelect()
+              } else {
+                toast('移除失败: ' + result.message)
+              }
+            })
+            .catch((err) => {
+              toast('移除失败: ' + err.message)
+            })
+        } else if (listId === LIST_IDS.TEMP) {
+          const ids = musicInfos.map((m) => m.id)
+          removeListMusics(LIST_IDS.TEMP, ids)
+            .then(() => {
+              toast(t('list_edit_action_tip_remove_success'))
+              hancelExitSelect()
+            })
+            .catch((err) => {
+              toast('移除失败: ' + err.message)
+            })
+        } else {
           toast('不支持的操作')
-          return
         }
-        const ids = musicInfos.map(m => m.id)
-        removeListMusics(localListId, ids).then(() => {
-          toast(t('list_edit_action_tip_remove_success'))
-          hancelExitSelect()
-        }).catch(err => {
-          toast('移除失败: ' + err.message)
-        })
-        return
-      }
-
-      if (listId.startsWith('wy__')) {
-        const playlistId = listId.replace('wy__', '')
-        const sourcePlaylist = subscribedPlaylists.find(p => String(p.id) === playlistId)
-        const songIds = musicInfos.map(m => m.meta.songId)
-        wyApi.manipulatePlaylistTracks('del', playlistId, songIds).then(() => {
-          if (sourcePlaylist?.name === sourcePlaylist?.creator?.nickname + '喜欢的音乐') {
-            songIds.forEach(removeWyLikedSong)
-          }
-          toast(t('list_edit_action_tip_remove_success'))
-          updateWySubscribedPlaylistTrackCount(playlistId, -songIds.length)
-          clearListDetailCache('wy', playlistId)
-          global.app_event.playlist_updated({ source: 'wy', listId: playlistId })
-          hancelExitSelect()
-        }).catch(err => {
-          toast('移除失败: ' + err.message)
-        })
-      } else if (listId.startsWith('tx__')) {
-        const playlistId = listId.replace('tx__', '')
-        const songMids = musicInfos.map(m => m.meta.songId || m.id)
-        txUserApi.removeSongFromPlaylist(playlistId, songMids).then(() => {
-          toast(t('list_edit_action_tip_remove_success'))
-          clearListDetailCache('tx', playlistId)
-          global.app_event.playlist_updated({ source: 'tx', listId: playlistId })
-          hancelExitSelect()
-        }).catch(err => {
-          toast('移除失败: ' + err.message)
-        })
-      } else if (listId.startsWith('kg__')) {
-        if (!kgCookie) {
-          toast('请先登录酷狗音乐')
-          return
-        }
-        const playlistId = listId.replace('kg__', '')
-        const numericListId = (() => {
-          const parts = playlistId.split('_')
-          return parts.length >= 4 ? Number(parts[3]) : Number(playlistId)
-        })()
-        if (!numericListId || isNaN(numericListId)) {
-          toast('无法获取歌单ID')
-          return
-        }
-        getKgPlaylistSongs(kgCookie, playlistId, 1, 500).then(songsResult => {
-          if (!songsResult.success || !songsResult.data?.list) {
-            toast('获取歌单歌曲失败')
-            return
-          }
-          const hashToFileId = new Map<string, number>()
-          for (const song of songsResult.data.list) {
-            if (song.songmid && song.fileId) hashToFileId.set(song.songmid.toLowerCase(), song.fileId)
-          }
-          const selectedHashes = musicInfos.map(m => {
-            const meta = m.meta as any
-            return (meta?.songmid || meta?.songId || m.id || '').toString().toLowerCase()
-          }).filter(h => h)
-          console.log('[KuGou] 歌单歌曲 hash 列表:', [...hashToFileId.keys()].slice(0, 5))
-          console.log('[KuGou] 选中歌曲 hash:', selectedHashes.slice(0, 5))
-          const fileids = selectedHashes.map(h => hashToFileId.get(h) || 0).filter(id => id > 0)
-          if (fileids.length === 0) {
-            toast('找不到对应的歌曲')
-            return
-          }
-          return removeKgSongsFromPlaylist(kgCookie, numericListId, fileids)
-        }).then(result => {
-          if (!result) return
-          if (result.success) {
-            toast(t('list_edit_action_tip_remove_success'))
-            clearListDetailCache('kg', playlistId)
-            global.app_event.playlist_updated({ source: 'kg', listId: playlistId })
-            hancelExitSelect()
-          } else {
-            toast('移除失败: ' + result.message)
-          }
-        }).catch(err => {
-          toast('移除失败: ' + err.message)
-        })
-      } else if (listId === LIST_IDS.TEMP) {
-        const ids = musicInfos.map(m => m.id)
-        removeListMusics(LIST_IDS.TEMP, ids).then(() => {
-          toast(t('list_edit_action_tip_remove_success'))
-          hancelExitSelect()
-        }).catch(err => {
-          toast('移除失败: ' + err.message)
-        })
-      } else {
-        toast('不支持的操作')
-      }
-    }, [listId, hancelExitSelect, t, subscribedPlaylists, kgCookie, useLocalData])
+      },
+      [listId, hancelExitSelect, t, subscribedPlaylists, kgCookie, useLocalData]
+    )
 
     return (
       <View style={styles.container}>
@@ -379,14 +404,8 @@ export default forwardRef<OnlineListType, OnlineListProps>(
           <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
           <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
         </View>
-        <ListMusicAdd
-          ref={listMusicAddRef}
-          onAdded={hancelExitSelect}
-        />
-        <ListMusicMultiAdd
-          ref={listMusicMultiAddRef}
-          onAdded={hancelExitSelect}
-        />
+        <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
+        <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={hancelExitSelect} />
         <ListMenu
           ref={listMenuRef}
           listId={listId}
@@ -433,7 +452,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         {}
       </View>
     )
-  },
+  }
 )
 
 const styles = createStyle({

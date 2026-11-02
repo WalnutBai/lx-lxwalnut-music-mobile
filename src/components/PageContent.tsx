@@ -1,10 +1,9 @@
-// import { useEffect, useState } from 'react'
-import { View, StyleSheet, Animated } from 'react-native'
+import { Dimensions, View, StyleSheet, Animated } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import PageBackground from '@/components/common/PageBackground'
 import { useWindowSize } from '@/utils/hooks'
 import { useMemo } from 'react'
-import { scaleSizeAbsHR } from '@/utils/pixelRatio'
+
 import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
@@ -29,8 +28,6 @@ interface Props {
   plainBlurBackground?: boolean
 }
 
-// const BLUR_RADIUS = Math.max(scaleSizeAbsHR(18), 10)
-
 export default ({
   children,
   allowDynamicBackground = false,
@@ -52,8 +49,7 @@ export default ({
   const pic = disableBackground
     ? null
     : plainBlurBackground
-      ?
-        (dynamicBgGlobal ? dynamicPic : null) || customBgPicPath || null
+      ? (dynamicBgGlobal ? dynamicPic : null) || customBgPicPath || null
       : (allowDynamicBackground && forceDynamicBg ? dynamicPic : null) ||
         (dynamicBgGlobal ? dynamicPic : null) ||
         customBgPicPath ||
@@ -70,10 +66,23 @@ export default ({
 
     现在：app 设置优先，主题 extInfo 只做兜底。
   */
-  const settingPicOpacity = useSettingValue('theme.picOpacity')
-  const settingBlur = useSettingValue('theme.blur')
-  const themePicOpacity = typeof settingPicOpacity === 'number' ? settingPicOpacity : theme['bg-opacity']
-  const themeBlur = typeof settingBlur === 'number' ? settingBlur : theme['bg-blur']
+  /*
+    ⚠️ 2026-11-03 真凶找到了：这里还在读**两个 app 设置**做优先值：
+
+      const settingPicOpacity = useSettingValue('theme.picOpacity')
+      const settingBlur = useSettingValue('theme.blur')
+      const themePicOpacity = typeof settingPicOpacity === 'number'
+        ? settingPicOpacity            // ← 几乎永远是 true（设置里有默认值 60 / 20）
+        : theme['bg-opacity']
+
+    而「全局背景不透明度 / 全局背景模糊」这两根滑杆**早就从设置页删掉了**，
+    设备上留着的是它们当年最后存下的值（你这台是 0 模糊 / 100 透明）。
+    于是主题里拖到 26 / 83 永远读不到 —— 难怪"改完完全没效果"。
+
+    现在：**只用主题里的值**（`bg-blur` / `bg-opacity`），与侧栏 / 播放列表 / 详情页统一。
+  */
+  const themePicOpacity = theme['bg-opacity']
+  const themeBlur = theme['bg-blur']
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
   const maskStyleIsTintPreset = bgMaskStyle === 'tint' || bgMaskStyle === 'tintBlur'
@@ -90,7 +99,6 @@ export default ({
   const picOpacity = useIndependentBg ? pdBgPicOpacity : themePicOpacity
   const blur = useIndependentBg ? pdBgBlur : themeBlur
 
-  // const BLUR_RADIUS = Math.max(scaleSizeAbsHR(blur), 10)
   const BLUR_RADIUS = blur
   const GRADIENT_BLUR_RADIUS = themeBlur
   const isTrueGaussianStyle = bgStyle === 'trueGaussianGradient'
@@ -118,13 +126,21 @@ export default ({
         ? landscapeBg || portraitBg
         : portraitBg || landscapeBg
     const isUserBg = !disableBackground && typeof themeBg === 'string'
+    /*
+      ⚠️ 2026-11-03 修「预设主题的壁纸异常 / 像坏了」：
+      `isUserBg` 只认**字符串**（用户导入的图）。预设主题走 `BG_IMAGES` 解析成
+      `require()` 资源，类型是 **number** → 这里被当成"没有壁纸" ⇒ `hasBg = false`
+      ⇒ 图片被按 **opacity 1** 满血铺（主题里的透明度完全失效），
+      再叠上主题模糊，画面就糊成一片、看着像坏掉。
+      判据改成「有没有壁纸」而不是「壁纸是不是字符串」。
+    */
+    const hasThemeBg = !disableBackground && themeBg != null
     const darkMaskEnabled = theme['enable-dark-mask'] === 'true'
     const hasBg = disableBackground
       ? false
-      :
-        plainBlurBackground
+      : plainBlurBackground
         ? true
-        : !!pic || (isUserBg && !darkMaskEnabled) || themeGradientEnabled
+        : !!pic || (hasThemeBg && !darkMaskEnabled) || themeGradientEnabled
     const themeBgSource = isUserBg ? { uri: themeBg as string, headers: defaultHeaders } : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
 
@@ -169,15 +185,45 @@ export default ({
           forceRenderScript={forceRenderScript}
         />
       ) : disableBackground ? null : (
-        <>
-          <PageBackground
-          source={bgSource}
-          blur={bgSource ? BLUR_RADIUS : 0}
-          opacity={hasBg ? picOpacity / 100 : 1}
-          backgroundColor={theme['c-content-background']}
+        /*
+          ⚠️ 2026-11-03 对齐上游/旧实现的**两条铁律**（用户连报「预设主题显示不完整 / 糊」）：
+
+          1. **尺寸必须钉死成窗口大小**（`width/height = windowSize`），不能用
+             `StyleSheet.absoluteFill` —— 后者依赖父容器的确定高度，页面一被键盘、
+             底部安全区或弹层挤压，背景就只画一部分，屏幕下半截露出窗口底色
+             （用户截图里那块白色断层）。
+          2. **预设主题（`theme['bg-image']`）不模糊、不透明度调暗**：
+             上游是 `blurRadius={pic ? BLUR_RADIUS : undefined}`，
+             只有「自定义背景图 / 动态封面」才吃模糊与透明度。
+             我们之前给所有图源都套了主题模糊 → 自带壁纸的主题糊成一坨。
+        */
+        <View
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            /*
+              高度取「窗口」与「屏幕」的较大值：`window` 不含系统导航条 / 手势条，
+              而我们是 edge-to-edge 绘制 —— 只用 window 会在最下面留一条露出窗口底色
+              （用户反复报的那条白色断层）。
+            */
+            width: Math.max(windowSize.width, Dimensions.get('screen').width),
+            height: Math.max(windowSize.height, Dimensions.get('screen').height),
+          }}
         >
-          </PageBackground>
-        </>
+          <PageBackground
+            source={bgSource}
+            /*
+              ⚠️ 只有**预设主题内置图**（`require()` → number）才是"原样铺"；
+              其它图源（设置里的自定义背景、用户主题自己的壁纸、动态封面）都要吃
+              主题的模糊度 / 透明度 —— 之前用 `typeof pic === 'string'` 判断，
+              把"用户主题存在 bg-image 里的壁纸"漏掉了，于是那张图永远最亮最清晰。
+            */
+            blur={typeof bgSource === 'number' ? 0 : BLUR_RADIUS}
+            opacity={typeof bgSource === 'number' ? 1 : picOpacity / 100}
+            backgroundColor={theme['c-content-background']}
+          ></PageBackground>
+        </View>
       )
 
     return (

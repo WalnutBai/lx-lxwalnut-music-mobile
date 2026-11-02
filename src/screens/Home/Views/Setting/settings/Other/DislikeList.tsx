@@ -1,8 +1,6 @@
 import { memo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-// import { gzip, ungzip } from 'pako'
-
 import SubTitle from '../../components/SubTitle'
 import Button from '../../components/Button'
 import { toast } from '@/utils/tools'

@@ -146,7 +146,11 @@ class LxmHeadlessServer {
     const quality = getPlayQuality(preferredQuality, pMusicInfo, true)
     try {
       setStatusText('Web播放器: 获取URL...')
-      webPlayerLog('取URL', '开始获取在线播放地址', { name: pMusicInfo.name, source: pMusicInfo.source, quality })
+      webPlayerLog('取URL', '开始获取在线播放地址', {
+        name: pMusicInfo.name,
+        source: pMusicInfo.source,
+        quality,
+      })
 
       const url = await getMusicUrl({
         musicInfo: pMusicInfo,

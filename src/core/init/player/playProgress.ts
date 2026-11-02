@@ -31,8 +31,6 @@ const delaySavePlayInfo = throttleBackgroundTimer(() => {
 }, 2000)
 
 export default () => {
-  // const updateMusicInfo = useCommit('list', 'updateMusicInfo')
-
   let updateTimeout: number | null = null
   let isScreenOn = true
 

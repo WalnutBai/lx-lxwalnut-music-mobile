@@ -1,8 +1,4 @@
-export type PlayDetailProfileKey =
-  | 'v1_portrait'
-  | 'v1_landscape'
-  | 'v2_portrait'
-  | 'v2_landscape'
+export type PlayDetailProfileKey = 'v1_portrait' | 'v1_landscape' | 'v2_portrait' | 'v2_landscape'
 
 const DEFAULT_BG_PIC_OPACITY = 60
 const DEFAULT_BG_BLUR = 20
@@ -52,7 +48,7 @@ export const getPlayDetailProfileKey = (
   return `${version}_${landscape ? 'landscape' : 'portrait'}`
 }
 
-export const getPlayDetailProfiles = (
+const getPlayDetailProfiles = (
   profiles?: Partial<LX.PlayDetailProfiles>
 ): LX.PlayDetailProfiles => {
   const defaults = createDefaultPlayDetailProfiles()

@@ -50,7 +50,11 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
     '320k': { size: '512KB' },
     '128k': { size: 'garbage' },
   })
-  assertEq(qualitySizes, { flac: '10.5MB', '320k': '512KB', '128k': 'garbage' }, '大小字符串提取（仅按 size 存在）')
+  assertEq(
+    qualitySizes,
+    { flac: '10.5MB', '320k': '512KB', '128k': 'garbage' },
+    '大小字符串提取（仅按 size 存在）'
+  )
   assertEq(qualitySizesNum, { flac: 10.5, '320k': 0.5, '128k': 0 }, '大小数值转换（无法解析为 0）')
   assertEq(extractQualitySizes({}).qualitySizes, {}, '空元数据返回空对象')
 }
@@ -82,7 +86,11 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
 }
 
 {
-  assertEq(resolveUrlExt('song.flac', 'http://x/a.mp3', ''), 'flac', 'Content-Disposition 文件名优先')
+  assertEq(
+    resolveUrlExt('song.flac', 'http://x/a.mp3', ''),
+    'flac',
+    'Content-Disposition 文件名优先'
+  )
   assertEq(resolveUrlExt('', 'http://x/a.m4a?k=1', ''), 'm4a', 'URL 扩展名兜底')
   assertEq(resolveUrlExt('', 'http://x/a', 'ogg'), 'ogg', 'Content-Type 兜底')
   assertEq(resolveUrlExt('', 'http://x/a', ''), '未知', '全部缺失返回未知')
@@ -101,12 +109,36 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
 }
 
 {
-  assertEq(inferReason({ success: false, time: 1, reason: 'anti-theft', error: '任意文案' }), 'anti-theft', '结构化 reason 优先')
-  assertEq(inferReason({ success: false, time: 1, error: '请求频率超限，请稍后重试' }), 'rate-limit', '限流兜底')
-  assertEq(inferReason({ success: false, time: 1, error: '加密格式(mflac)，该文件无法播放' }), 'unplayable', '加密兜底')
-  assertEq(inferReason({ success: false, time: 1, error: '无法获取文件大小，验证跳过' }), 'no-size', '无法验证兜底')
-  assertEq(inferReason({ success: false, time: 1, error: '403 Forbidden' }), 'permission', '权限兜底')
-  assertEq(inferReason({ success: false, time: 1, error: 'URL无效' }), 'url-invalid', 'URL 无效兜底')
+  assertEq(
+    inferReason({ success: false, time: 1, reason: 'anti-theft', error: '任意文案' }),
+    'anti-theft',
+    '结构化 reason 优先'
+  )
+  assertEq(
+    inferReason({ success: false, time: 1, error: '请求频率超限，请稍后重试' }),
+    'rate-limit',
+    '限流兜底'
+  )
+  assertEq(
+    inferReason({ success: false, time: 1, error: '加密格式(mflac)，该文件无法播放' }),
+    'unplayable',
+    '加密兜底'
+  )
+  assertEq(
+    inferReason({ success: false, time: 1, error: '无法获取文件大小，验证跳过' }),
+    'no-size',
+    '无法验证兜底'
+  )
+  assertEq(
+    inferReason({ success: false, time: 1, error: '403 Forbidden' }),
+    'permission',
+    '权限兜底'
+  )
+  assertEq(
+    inferReason({ success: false, time: 1, error: 'URL无效' }),
+    'url-invalid',
+    'URL 无效兜底'
+  )
 }
 
 {
@@ -128,15 +160,28 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
   })
   assert(bug.pluginBugIssues.length === 1, '插件档位错配 Bug 检测')
   const bugText = bug.pluginBugIssues[0].toLowerCase()
-  assert(bugText.includes('master') && bugText.includes('atmos') && bugText.includes('flac'), '插件 Bug 文案含三段档位')
+  assert(
+    bugText.includes('master') && bugText.includes('atmos') && bugText.includes('flac'),
+    '插件 Bug 文案含三段档位'
+  )
 
   const typeDowngrade = buildDetectionResults({
     flac: { success: false, time: 1, actualQuality: '320k', actualFormat: 'aac' },
   })
-  assertEq(typeDowngrade.typeDowngradeWarnings, ['FLAC --> aac'], '类型降级检测（无损档位下发 aac）')
+  assertEq(
+    typeDowngrade.typeDowngradeWarnings,
+    ['FLAC --> aac'],
+    '类型降级检测（无损档位下发 aac）'
+  )
 
   const clean = buildDetectionResults({ flac: { success: true, time: 1 } })
-  assertEq(clean.downgradeIssues.length + clean.pluginBugIssues.length + clean.typeDowngradeWarnings.length, 0, '全通过无告警')
+  assertEq(
+    clean.downgradeIssues.length +
+      clean.pluginBugIssues.length +
+      clean.typeDowngradeWarnings.length,
+    0,
+    '全通过无告警'
+  )
 }
 
 {
@@ -144,9 +189,31 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
   for (const q of ['master', 'atmos_plus', 'atmos', '320k']) {
     qr[q] = { success: true, time: 1, actualFormat: 'flac' }
   }
-  qr['flac'] = { success: false, time: 1, reason: 'unplayable', error: '加密格式(mflac)，该文件无法播放', encrypted: true, encryptedExt: 'mflac', actualFormat: 'mflac' }
-  qr['hires'] = { success: false, time: 1, reason: 'mismatch', error: '不匹配，实际=flac', actualQuality: 'flac', matchedQuality: 'flac', actualFormat: 'flac' }
-  qr['128k'] = { success: false, time: 1, reason: 'no-match', error: '无法匹配任何档位', suspected: 'flac' }
+  qr['flac'] = {
+    success: false,
+    time: 1,
+    reason: 'unplayable',
+    error: '加密格式(mflac)，该文件无法播放',
+    encrypted: true,
+    encryptedExt: 'mflac',
+    actualFormat: 'mflac',
+  }
+  qr['hires'] = {
+    success: false,
+    time: 1,
+    reason: 'mismatch',
+    error: '不匹配，实际=flac',
+    actualQuality: 'flac',
+    matchedQuality: 'flac',
+    actualFormat: 'flac',
+  }
+  qr['128k'] = {
+    success: false,
+    time: 1,
+    reason: 'no-match',
+    error: '无法匹配任何档位',
+    suspected: 'flac',
+  }
 
   const { fullResults, fullStats } = buildFullResults(qr)
   assertEq(fullStats.pass, 4, '通过 4 档')
@@ -163,7 +230,13 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
 
 {
   const qr: any = {
-    '128k': { success: false, time: 1, reason: 'mismatch', actualQuality: '320k', matchedQuality: '320k' },
+    '128k': {
+      success: false,
+      time: 1,
+      reason: 'mismatch',
+      actualQuality: '320k',
+      matchedQuality: '320k',
+    },
   }
   const { fullResults, fullStats } = buildFullResults(qr)
   assertEq(fullResults['128k'].bucket, 'warn', '请求 128K 拿到 320K → 警告而非降级')
@@ -173,13 +246,25 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
 
 {
   const qr: any = {
-    master: { success: false, time: 1, reason: 'unplayable', encrypted: true, encryptedExt: 'mgg', actualFormat: 'mgg', actualQuality: '320k', matchedQuality: '320k' },
+    master: {
+      success: false,
+      time: 1,
+      reason: 'unplayable',
+      encrypted: true,
+      encryptedExt: 'mgg',
+      actualFormat: 'mgg',
+      actualQuality: '320k',
+      matchedQuality: '320k',
+    },
   }
   const { fullResults } = buildFullResults(qr)
   const entry = fullResults['master']
   assert(entry.buckets.includes('warn'), '加密档进警告桶')
   assert(entry.buckets.includes('downgrade'), '同时命中更低档 → 同时进降级桶')
-  assert(entry.actual.includes('格式加密 mgg') && entry.actual.includes('降级 320K'), '两桶文案都保留')
+  assert(
+    entry.actual.includes('格式加密 mgg') && entry.actual.includes('降级 320K'),
+    '两桶文案都保留'
+  )
 }
 
 {
@@ -227,14 +312,26 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
   })
   assertEq(mixed, { quality: 'hires', isSuspected: true }, '疑似高优先级覆盖确认低档')
 
-  assertEq(pickHighestDetectedQuality({}), { quality: null, isSuspected: false }, '空检测结果返回 null')
+  assertEq(
+    pickHighestDetectedQuality({}),
+    { quality: null, isSuspected: false },
+    '空检测结果返回 null'
+  )
 }
 
 {
   assertEq(summarizeFailure(['请求失败', 'Error'], []), '接口挂了', '接口失败汇总')
   assertEq(summarizeFailure(['403 Forbidden'], []), '接口返回全部数据不可用(403)', '403 汇总')
-  assertEq(summarizeFailure(['不匹配，实际=flac 大小: 0.00MB', '不匹配 大小: 0.00MB'], []), '接口返回全部数据不可用', '全 0 大小汇总')
-  assertEq(summarizeFailure(['Cannot read property x of undefined'], []), '不支持该平台', '插件异常汇总')
+  assertEq(
+    summarizeFailure(['不匹配，实际=flac 大小: 0.00MB', '不匹配 大小: 0.00MB'], []),
+    '接口返回全部数据不可用',
+    '全 0 大小汇总'
+  )
+  assertEq(
+    summarizeFailure(['Cannot read property x of undefined'], []),
+    '不支持该平台',
+    '插件异常汇总'
+  )
   assertEq(summarizeFailure(['too many requests'], []), '请求被高频拦截了', '限流汇总')
   assertEq(summarizeFailure(['err'], ['FLAC --> 404']), '接口返回全部数据不可用(404)', '404 汇总')
 }
@@ -247,13 +344,37 @@ function assertEq(actual: unknown, expected: unknown, msg: string) {
   assertEq(normalizeText(' 晴天 (Live)！'), '晴天live', '归一化去标点/空格/大小写')
 
   const parsed = { name: '晴天', singer: '周杰伦' }
-  assertEq(scoreSong({ name: '晴天', singer: '周杰伦' }, parsed), { score: 100, label: '歌名+歌手' }, '歌名歌名全中 100 分')
-  assertEq(scoreSong({ name: '晴天', singer: '周杰伦、杨瑞代' }, parsed).label, '歌名+歌手', '多歌手里有一位对上即算全中')
+  assertEq(
+    scoreSong({ name: '晴天', singer: '周杰伦' }, parsed),
+    { score: 100, label: '歌名+歌手' },
+    '歌名歌名全中 100 分'
+  )
+  assertEq(
+    scoreSong({ name: '晴天', singer: '周杰伦、杨瑞代' }, parsed).label,
+    '歌名+歌手',
+    '多歌手里有一位对上即算全中'
+  )
   assertEq(scoreSong({ name: '晴天', singer: '其他歌手' }, parsed).score, 0, '歌手不符直接弃用')
-  assertEq(scoreSong({ name: '少女A', singer: '周杰伦' }, parsed).score, 0, '歌名不符直接弃用（即使歌手对）')
-  assertEq(scoreSong({ name: '晴天 (Live)', singer: '周杰伦' }, parsed), { score: 80, label: '歌名+歌手' }, '括号/版本差异按"包含"记 80 分，仍超过阈值')
-  assertEq(scoreSong({ songName: '晴天', artist: '周杰伦' }, { name: '晴天', singer: '' }), { score: 60, label: '歌名' }, '只给歌名时 60 分')
-  assertEq(scoreSong({ name: '晴天', artists: [{ name: '周杰伦' }] }, parsed).label, '歌名+歌手', 'artists 数组同样能取到歌手')
+  assertEq(
+    scoreSong({ name: '少女A', singer: '周杰伦' }, parsed).score,
+    0,
+    '歌名不符直接弃用（即使歌手对）'
+  )
+  assertEq(
+    scoreSong({ name: '晴天 (Live)', singer: '周杰伦' }, parsed),
+    { score: 80, label: '歌名+歌手' },
+    '括号/版本差异按"包含"记 80 分，仍超过阈值'
+  )
+  assertEq(
+    scoreSong({ songName: '晴天', artist: '周杰伦' }, { name: '晴天', singer: '' }),
+    { score: 60, label: '歌名' },
+    '只给歌名时 60 分'
+  )
+  assertEq(
+    scoreSong({ name: '晴天', artists: [{ name: '周杰伦' }] }, parsed).label,
+    '歌名+歌手',
+    'artists 数组同样能取到歌手'
+  )
 
   assertEq(minScoreFor({ name: 'a', singer: '' }), MIN_SCORE_NAME_ONLY, '只歌名阈值')
   assertEq(minScoreFor({ name: 'a', singer: 'b' }), MIN_SCORE_WITH_SINGER, '有歌手阈值')

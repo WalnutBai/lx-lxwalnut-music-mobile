@@ -81,10 +81,7 @@ const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
       <View style={[styles.left, pageCenter ? styles.leftHug : null]}>
         {canOpenMenu ? (
           <TouchableOpacity
-            style={[
-              styles.btn,
-              { backgroundColor: surface.surface, borderColor: surface.border },
-            ]}
+            style={[styles.btn, { backgroundColor: surface.surface, borderColor: surface.border }]}
             onPress={openMenu}
             accessibilityRole="button"
             accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
@@ -170,10 +167,7 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
       {pageActions ? <View style={styles.actions}>{pageActions}</View> : null}
       {canOpenMenu ? (
         <TouchableOpacity
-          style={[
-            styles.btn,
-            { backgroundColor: surface.surface, borderColor: surface.border },
-          ]}
+          style={[styles.btn, { backgroundColor: surface.surface, borderColor: surface.border }]}
           onPress={openMenu}
           accessibilityRole="button"
           accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}

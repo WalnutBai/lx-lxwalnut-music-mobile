@@ -187,7 +187,7 @@ export default {
       return {
         id: String(item.id),
         singer: formatSingerName(item.singer, 'name'),
-        artists: item.singer?.map(s => ({ id: s.id || s.mid, mid: s.mid, name: s.name })) || [],
+        artists: item.singer?.map((s) => ({ id: s.id || s.mid, mid: s.mid, name: s.name })) || [],
         name: item.title,
         albumName: item.album.name,
         albumId: item.album.mid,
@@ -248,20 +248,12 @@ export default {
     return list
   },
   async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
     //   response = await this.getBoardsData()
     // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
     // // console.log(response.body)
-    // if (response.statusCode !== 200 || response.body.code !== 0) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.data.topList)
     // console.log(list)
     // console.log(JSON.stringify(list))
     // this.list = list
-    // return {
     //   list,
     //   source: 'tx',
     // }

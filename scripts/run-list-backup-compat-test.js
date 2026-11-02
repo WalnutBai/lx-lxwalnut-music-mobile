@@ -25,7 +25,6 @@ Module._extensions['.ts'] = (module, filename) => {
   }).code
   module._compile(code, filename)
 }
-
 ;(async () => {
   const { validateListBackup, restoreListBackupSafely } = require(
     path.join(projectRoot, 'src/core/sync/listBackupCompat.ts')

@@ -1,17 +1,10 @@
 import { memo, useCallback, useMemo } from 'react'
-import {
-  FlatList,
-  View,
-  type ListRenderItem,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native'
+import { FlatList, View, type ListRenderItem, type StyleProp, type ViewStyle } from 'react-native'
 
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { PAGE } from '@/theme/sectionMetrics'
 
-
-export interface HorizontalRowProps<T> {
+interface HorizontalRowProps<T> {
   data: readonly T[]
   renderItem: ListRenderItem<T>
   itemWidth: number
@@ -58,10 +51,7 @@ function HorizontalRowInner<T>({
 
   const renderSeparator = useCallback(() => <Separator width={gapPx} />, [gapPx])
 
-  const contentContainerStyle = useMemo(
-    () => ({ paddingHorizontal: paddingPx }),
-    [paddingPx]
-  )
+  const contentContainerStyle = useMemo(() => ({ paddingHorizontal: paddingPx }), [paddingPx])
 
   const useFixedLayout = data.length > SHORT_ROW_MAX
 

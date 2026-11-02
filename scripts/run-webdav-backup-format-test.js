@@ -28,7 +28,6 @@ const transform = (source, filename) =>
 Module._extensions['.ts'] = (module, filename) => {
   module._compile(transform(fs.readFileSync(filename, 'utf8'), filename), filename)
 }
-
 ;(async () => {
   const { createWebDAVBackupFiles, parseWebDAVJsonFile, parseWebDAVZipFile } = require(
     path.join(projectRoot, 'src/core/sync/webdavBackupFormat.ts')

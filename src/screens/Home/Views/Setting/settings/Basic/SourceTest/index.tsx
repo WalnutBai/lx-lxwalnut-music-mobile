@@ -19,7 +19,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import { useStatus } from '@/store/userApi'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
-import { DEFAULT_KEYWORDS, DEFAULT_SETTINGS, sources } from '@/utils/sourceTest/constants'
+import { DEFAULT_KEYWORDS, sources } from '@/utils/sourceTest/constants'
 import {
   loadSavedIds,
   loadSavedKeywords,
@@ -158,13 +158,16 @@ export default memo(({ standalone = false }: Props) => {
     [searchMode, ids, keywords]
   )
 
-  const handleKeywordChange = useCallback((sourceId: string, value: string) => {
-    if (searchMode === 'id') {
-      setIds((prev) => ({ ...prev, [sourceId]: value }))
-      return
-    }
-    setKeywords((prev) => ({ ...prev, [sourceId]: value }))
-  }, [searchMode])
+  const handleKeywordChange = useCallback(
+    (sourceId: string, value: string) => {
+      if (searchMode === 'id') {
+        setIds((prev) => ({ ...prev, [sourceId]: value }))
+        return
+      }
+      setKeywords((prev) => ({ ...prev, [sourceId]: value }))
+    },
+    [searchMode]
+  )
 
   const handleNumericChange = useCallback(
     (setter: Dispatch<SetStateAction<string>>) => (value: string) => {
@@ -247,7 +250,9 @@ export default memo(({ standalone = false }: Props) => {
               const idUnsupported = searchMode === 'id' && !supportsIdMode(source.id)
               return (
                 <View key={source.id} style={styles.keywordRow}>
-                  <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>{source.name}</Text>
+                  <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>
+                    {source.name}
+                  </Text>
                   <View style={styles.keywordContainer}>
                     <TextInput
                       style={[
@@ -259,13 +264,15 @@ export default memo(({ standalone = false }: Props) => {
                         },
                         customFontFamily ? { fontFamily: customFontFamily } : null,
                       ]}
-                      placeholder={searchMode === 'id'
-                        ? t('setting_basic_source_test_id_placeholder', {
-                          name: source.name,
-                        })
-                        : t('setting_basic_source_test_keyword_placeholder', {
-                          name: source.name,
-                        })}
+                      placeholder={
+                        searchMode === 'id'
+                          ? t('setting_basic_source_test_id_placeholder', {
+                              name: source.name,
+                            })
+                          : t('setting_basic_source_test_keyword_placeholder', {
+                              name: source.name,
+                            })
+                      }
                       placeholderTextColor={theme['c-font-label']}
                       placeholderTextStyle={
                         customFontFamily ? { fontFamily: customFontFamily } : undefined
@@ -287,7 +294,8 @@ export default memo(({ standalone = false }: Props) => {
                       ripple={{ borderless: true, radius: 20 }}
                       style={[
                         styles.singleTestBtn,
-                        (testingSourceId === source.id || idUnsupported) && styles.singleTestBtnDisabled,
+                        (testingSourceId === source.id || idUnsupported) &&
+                          styles.singleTestBtnDisabled,
                       ]}
                     >
                       {t('setting_basic_source_test_single_btn')}
@@ -297,7 +305,9 @@ export default memo(({ standalone = false }: Props) => {
               )
             })}
             {searchMode === 'id' && (
-              <Text style={[styles.desc, { color: theme['c-font'], fontSize: 12, marginBottom: 0 }]}>
+              <Text
+                style={[styles.desc, { color: theme['c-font'], fontSize: 12, marginBottom: 0 }]}
+              >
                 {t('setting_basic_source_test_id_hint', {
                   tx: ID_MODE_HINTS.tx,
                   wy: ID_MODE_HINTS.wy,
@@ -335,7 +345,9 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={styles.checkboxRow}>
-            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_search_group')}</Text>
+            <Text style={styles.optionGroupLabel}>
+              {t('setting_basic_source_test_search_group')}
+            </Text>
             <CheckBox
               check={searchMode === 'name'}
               onChange={(check) => {

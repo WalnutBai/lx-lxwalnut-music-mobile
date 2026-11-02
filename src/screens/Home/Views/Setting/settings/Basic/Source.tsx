@@ -52,8 +52,7 @@ const BuiltInItem = ({
   )
 }
 
-const getFallbackSourceId = () =>
-  apiSourceInfo.find((api) => !api.disabled)?.id ?? ''
+const getFallbackSourceId = () => apiSourceInfo.find((api) => !api.disabled)?.id ?? ''
 
 export default memo(() => {
   const t = useI18n()
@@ -93,32 +92,38 @@ export default memo(() => {
     void setUserApiAllowShowUpdateAlert(id, enabled)
   }, [])
 
-  const handleShare = useCallback((homepage: string) => {
-    if (!homepage) {
-      toast(t('plugin_card_no_homepage'))
-      return
-    }
-    clipboardWriteText(homepage)
-    toast(t('plugin_card_share_copied'))
-  }, [t])
+  const handleShare = useCallback(
+    (homepage: string) => {
+      if (!homepage) {
+        toast(t('plugin_card_no_homepage'))
+        return
+      }
+      clipboardWriteText(homepage)
+      toast(t('plugin_card_share_copied'))
+    },
+    [t]
+  )
 
-  const handleUninstall = useCallback((id: string, name: string) => {
-    void confirmDialog({
-      message: t('user_api_remove_tip', { name }),
-      cancelButtonText: t('cancel_button_text_2'),
-      confirmButtonText: t('confirm_button_text'),
-      bgClose: false,
-    }).then((confirm) => {
-      if (!confirm) return
-      void removeUserApi([id]).finally(() => {
-        if (settingState.setting['common.apiSource'] == id) {
-          let backApiId = getFallbackSourceId()
-          if (!backApiId) backApiId = userApiState.list[0]?.id
-          setApiSource(backApiId ?? '')
-        }
+  const handleUninstall = useCallback(
+    (id: string, name: string) => {
+      void confirmDialog({
+        message: t('user_api_remove_tip', { name }),
+        cancelButtonText: t('cancel_button_text_2'),
+        confirmButtonText: t('confirm_button_text'),
+        bgClose: false,
+      }).then((confirm) => {
+        if (!confirm) return
+        void removeUserApi([id]).finally(() => {
+          if (settingState.setting['common.apiSource'] == id) {
+            let backApiId = getFallbackSourceId()
+            if (!backApiId) backApiId = userApiState.list[0]?.id
+            setApiSource(backApiId ?? '')
+          }
+        })
       })
-    })
-  }, [t])
+    },
+    [t]
+  )
 
   return (
     <View>

@@ -10,8 +10,17 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
-import {useWySubscribedPlaylists, useWyUid, useTxSubscribedPlaylists, useKgSubscribedPlaylists} from "@/store/user/hook.ts"
-import { setTxSubscribedPlaylists, setKgSubscribedPlaylists, setWySubscribedPlaylists } from '@/store/user/action'
+import {
+  useWySubscribedPlaylists,
+  useWyUid,
+  useTxSubscribedPlaylists,
+  useKgSubscribedPlaylists,
+} from '@/store/user/hook.ts'
+import {
+  setTxSubscribedPlaylists,
+  setKgSubscribedPlaylists,
+  setWySubscribedPlaylists,
+} from '@/store/user/action'
 import wyUserApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { getUserPlaylists as getKgUserPlaylists } from '@/utils/musicSdk/kg/utils/api'
@@ -32,7 +41,13 @@ const styles = createStyle({
 const MIN_WIDTH = scaleSizeW(150)
 const PADDING = styles.list.paddingLeft + styles.list.paddingRight
 
-const EditListItem = ({ itemWidth, playlistType }: { itemWidth: number, playlistType: 'local' | 'online' }) => {
+const EditListItem = ({
+  itemWidth,
+  playlistType,
+}: {
+  itemWidth: number
+  playlistType: 'local' | 'online'
+}) => {
   const [isEdit, setEdit] = useState(false)
   const theme = useTheme()
   const t = useI18n()
@@ -89,67 +104,75 @@ export default ({
   const uid = useWyUid()
   const [isRefreshing, setIsRefreshing] = useState(false)
 
-  const refreshOnlinePlaylists = useCallback(async (type: 'wy' | 'tx' | 'kg') => {
-    if (isRefreshing) return
-    setIsRefreshing(true)
-    try {
-      if (type === 'wy') {
-        const cookie = settingState.setting['common.wy_cookie']
-        if (!cookie) return
-        const wyUid = await wyUserApi.getUid(cookie)
-        if (!wyUid) return
-        const playlists = await wyUserApi.getUserPlaylists(wyUid, cookie)
-        const formatted = playlists.map((p: any) => ({
-          id: p.id,
-          userId: p.userId || p.creator?.userId,
-          name: p.name,
-          coverImgUrl: p.coverImgUrl || p.picUrl || '',
-          trackCount: p.trackCount || 0,
-          description: p.description || '',
-          creator: p.creator,
-        }))
-        setWySubscribedPlaylists(formatted)
-      } else if (type === 'tx') {
-        const cookie = settingState.setting['common.tx_cookie']
-        if (!cookie) return
-        const playlists = await txUserApi.getUserPlaylists()
-        const formatted = playlists.map((p: any) => ({
-          id: `tx__${p.id}`,
-          name: p.name,
-          cover: p.cover,
-          songCount: p.songCount,
-          creator: { nickname: 'QQ音乐' },
-          dirid: p.dirid,
-          tid: p.tid,
-          desc: p.desc,
-          isFavorites: p.isFavorites,
-          isCollected: p.isCollected,
-        }))
-        setTxSubscribedPlaylists(formatted)
-      } else if (type === 'kg') {
-        const cookie = settingState.setting['common.kg_cookie']
-        if (!cookie) return
-        const result = await getKgUserPlaylists(cookie)
-        if (result.success && result.data) {
-          const allPlaylists = [...(result.data.createdList || []), ...(result.data.collectedList || [])]
-          const formatted = allPlaylists.map((p: any) => ({
-            id: p.id || `kg_${p.listid}`,
-            listid: p.listid,
+  const refreshOnlinePlaylists = useCallback(
+    async (type: 'wy' | 'tx' | 'kg') => {
+      if (isRefreshing) return
+      setIsRefreshing(true)
+      try {
+        if (type === 'wy') {
+          const cookie = settingState.setting['common.wy_cookie']
+          if (!cookie) return
+          const wyUid = await wyUserApi.getUid(cookie)
+          if (!wyUid) return
+          const playlists = await wyUserApi.getUserPlaylists(wyUid, cookie)
+          const formatted = playlists.map((p: any) => ({
+            id: p.id,
+            userId: p.userId || p.creator?.userId,
+            name: p.name,
+            coverImgUrl: p.coverImgUrl || p.picUrl || '',
+            trackCount: p.trackCount || 0,
+            description: p.description || '',
+            creator: p.creator,
+          }))
+          setWySubscribedPlaylists(formatted)
+        } else if (type === 'tx') {
+          const cookie = settingState.setting['common.tx_cookie']
+          if (!cookie) return
+          const playlists = await txUserApi.getUserPlaylists()
+          const formatted = playlists.map((p: any) => ({
+            id: `tx__${p.id}`,
             name: p.name,
             cover: p.cover,
             songCount: p.songCount,
+            creator: { nickname: 'QQ音乐' },
+            dirid: p.dirid,
+            tid: p.tid,
             desc: p.desc,
-            isCollected: p.isCollected || false,
+            isFavorites: p.isFavorites,
+            isCollected: p.isCollected,
           }))
-          setKgSubscribedPlaylists(formatted)
+          setTxSubscribedPlaylists(formatted)
+        } else if (type === 'kg') {
+          const cookie = settingState.setting['common.kg_cookie']
+          if (!cookie) return
+          const result = await getKgUserPlaylists(cookie)
+          if (result.success && result.data) {
+            const allPlaylists = [
+              ...(result.data.createdList || []),
+              ...(result.data.collectedList || []),
+            ]
+            const formatted = allPlaylists.map((p: any) => ({
+              id: p.id || `kg_${p.listid}`,
+              listid: p.listid,
+              name: p.name,
+              cover: p.cover,
+              songCount: p.songCount,
+              desc: p.desc,
+              isCollected: p.isCollected || false,
+            }))
+            setKgSubscribedPlaylists(formatted)
+          }
         }
+      } catch (err: any) {
+        log.warn(
+          `LIBRARY playlist_refresh_failed platform=${type} reason=${err?.message ?? 'unknown'} action=keep_old`
+        )
+      } finally {
+        setIsRefreshing(false)
       }
-    } catch (err: any) {
-      log.warn(`LIBRARY playlist_refresh_failed platform=${type} reason=${err?.message ?? 'unknown'} action=keep_old`)
-    } finally {
-      setIsRefreshing(false)
-    }
-  }, [isRefreshing])
+    },
+    [isRefreshing]
+  )
 
   useEffect(() => {
     if (playlistType !== 'local') {
@@ -159,15 +182,15 @@ export default ({
 
   const allList = useMemo(() => {
     if (playlistType === 'wy') {
-      return onlinePlaylists.filter(p => String(p.userId) === String(uid))
+      return onlinePlaylists.filter((p) => String(p.userId) === String(uid))
     }
     if (playlistType === 'tx') {
       return txPlaylists
     }
     if (playlistType === 'kg') {
       return kgPlaylists
-        .filter(p => !p.isCollected)
-        .map(p => ({
+        .filter((p) => !p.isCollected)
+        .map((p) => ({
           id: `kg__${p.listid}`,
           listid: p.listid,
           name: p.name,

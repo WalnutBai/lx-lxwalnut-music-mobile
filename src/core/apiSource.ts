@@ -1,6 +1,4 @@
-// import { setUserApi as setUserApiAction } from '@renderer/utils/ipc'
 import musicSdk from '@/utils/musicSdk'
-// import apiSourceInfo from '@renderer/utils/musicSdk/api-source-info'
 import { updateSetting } from './common'
 import settingState from '@/store/setting/state'
 import { refreshUserApiRoutes, setUserApi, destroyUserApi } from './userApi'

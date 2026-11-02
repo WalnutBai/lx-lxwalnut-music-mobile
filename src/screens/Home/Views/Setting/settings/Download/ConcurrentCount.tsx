@@ -32,12 +32,24 @@ export default memo(() => {
         <Text size={13} style={styles.label}>
           {t('setting_download_concurrent_count_label')}
         </Text>
-        <Pressable style={styles.btn} disabled={concurrentCount <= MIN_COUNT} onPress={handleDecrement}>
-          <Text size={20} style={concurrentCount <= MIN_COUNT && styles.btnDisabled}>-</Text>
+        <Pressable
+          style={styles.btn}
+          disabled={concurrentCount <= MIN_COUNT}
+          onPress={handleDecrement}
+        >
+          <Text size={20} style={concurrentCount <= MIN_COUNT && styles.btnDisabled}>
+            -
+          </Text>
         </Pressable>
         <Text style={styles.value}>{concurrentCount}</Text>
-        <Pressable style={styles.btn} disabled={concurrentCount >= MAX_COUNT} onPress={handleIncrement}>
-          <Text size={20} style={concurrentCount >= MAX_COUNT && styles.btnDisabled}>+</Text>
+        <Pressable
+          style={styles.btn}
+          disabled={concurrentCount >= MAX_COUNT}
+          onPress={handleIncrement}
+        >
+          <Text size={20} style={concurrentCount >= MAX_COUNT && styles.btnDisabled}>
+            +
+          </Text>
         </Pressable>
       </View>
     </SubTitle>

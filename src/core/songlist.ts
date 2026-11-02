@@ -136,61 +136,57 @@ const getListDetailLimit = async (
     if (prevPageData) sourcePage = prevPageData.sourcePage
   }
 
-  console.log(
-    `[歌单详情] 发起拉取 source=${source} id=${id} page=${page} 上游页=${sourcePage + 1}`
-  )
+  console.log(`[歌单详情] 发起拉取 source=${source} id=${id} page=${page} 上游页=${sourcePage + 1}`)
 
   return (
-    musicSdk[source]?.songList
-      .getListDetail(id, sourcePage + 1)
-      .then((result: ListDetailInfo) => {
-        if (listCache !== cache.get(listKey)) {
-          cache.set(listKey, (listCache = new Map()))
+    musicSdk[source]?.songList.getListDetail(id, sourcePage + 1).then((result: ListDetailInfo) => {
+      if (listCache !== cache.get(listKey)) {
+        cache.set(listKey, (listCache = new Map()))
+      }
+      result.list = deduplicationList(
+        result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
+      )
+      let p = page
+      const batchSize = result.list.length
+      const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
+      if (tempList) {
+        listCache.delete(tempListKey)
+        listCache.set(`sdetail__${source}__${id}__${p}`, {
+          data: {
+            ...result,
+            list: [...tempList, ...result.list.splice(0, LIST_LOAD_LIMIT - tempList.length)],
+            page: p,
+            limit: LIST_LOAD_LIMIT,
+          },
+          sourcePage,
+        })
+        p++
+      }
+      sourcePage++
+      do {
+        //
+        if (
+          result.list.length < LIST_LOAD_LIMIT &&
+          (sourcePage - 1) * result.limit + batchSize < result.total
+        ) {
+          listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
+          break
         }
-        result.list = deduplicationList(
-          result.list.map((m) => toNewMusicInfo(m)).filter(Boolean) as LX.Music.MusicInfoOnline[]
-        )
-        let p = page
-        const batchSize = result.list.length
-        const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
-        if (tempList) {
-          listCache.delete(tempListKey)
-          listCache.set(`sdetail__${source}__${id}__${p}`, {
-            data: {
-              ...result,
-              list: [...tempList, ...result.list.splice(0, LIST_LOAD_LIMIT - tempList.length)],
-              page: p,
-              limit: LIST_LOAD_LIMIT,
-            },
-            sourcePage,
-          })
-          p++
-        }
-        sourcePage++
-        do {
-          //
-          if (
-            result.list.length < LIST_LOAD_LIMIT &&
-            (sourcePage - 1) * result.limit + batchSize < result.total
-          ) {
-            listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
-            break
-          }
-          listCache.set(`sdetail__${source}__${id}__${p}`, {
-            data: {
-              ...result,
-              list: result.list.splice(0, LIST_LOAD_LIMIT),
-              page: p,
-              limit: LIST_LOAD_LIMIT,
-            },
-            sourcePage,
-          })
-          p++
-        } while (result.list.length > 0)
-        const pageData = listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache
-        if (!pageData) throw new Error(`歌单分页数据为空: ${source}/${id}/page=${page}`)
-        return pageData.data
-      }) ?? Promise.reject(new Error(`歌单详情 SDK 不存在：source=${source}`))
+        listCache.set(`sdetail__${source}__${id}__${p}`, {
+          data: {
+            ...result,
+            list: result.list.splice(0, LIST_LOAD_LIMIT),
+            page: p,
+            limit: LIST_LOAD_LIMIT,
+          },
+          sourcePage,
+        })
+        p++
+      } while (result.list.length > 0)
+      const pageData = listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache
+      if (!pageData) throw new Error(`歌单分页数据为空: ${source}/${id}/page=${page}`)
+      return pageData.data
+    }) ?? Promise.reject(new Error(`歌单详情 SDK 不存在：source=${source}`))
   ).catch((err: any) => {
     console.error(
       `[歌单详情 ✗] 拉取失败 source=${source} id=${id} page=${page} 上游页=${
@@ -213,7 +209,7 @@ export const setListDetailInfo: typeof songlistActions.setListDetailInfo = (sour
 }
 export const setListDetail: typeof songlistActions.setListDetail = (result, id, page) => {
   const merged = songlistActions.setListDetail(result, id, page)
-      return merged
+  return merged
 }
 
 export const clearListDetail = () => {
@@ -247,11 +243,7 @@ export const getListDetail = async (
     console.log(
       `[歌单详情] 命中本地缓存 source=${source} id=${id} page=${page} 条数=${pageCache.data.list.length}`
     )
-    logListHead(
-      '本地分页缓存命中',
-      pageCache.data.list,
-      `source=${source} id=${id} page=${page}`
-    )
+    logListHead('本地分页缓存命中', pageCache.data.list, `source=${source} id=${id} page=${page}`)
     return pageCache.data
   }
 

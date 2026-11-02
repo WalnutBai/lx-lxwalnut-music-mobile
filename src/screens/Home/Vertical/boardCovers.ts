@@ -60,9 +60,12 @@ const fetchKg = async (): Promise<CoverMap> => {
 }
 
 const fetchMg = async (): Promise<CoverMap> => {
-  const { body }: { body: any } = await httpFetch('https://app.c.nf.migu.cn/pc/bmw/rank/rank-index/v1.0', {
-    headers: { Referer: 'https://app.c.nf.migu.cn/' },
-  }).promise
+  const { body }: { body: any } = await httpFetch(
+    'https://app.c.nf.migu.cn/pc/bmw/rank/rank-index/v1.0',
+    {
+      headers: { Referer: 'https://app.c.nf.migu.cn/' },
+    }
+  ).promise
   const map: CoverMap = new Map()
   const walk = (node: any, depth = 0) => {
     if (!node || typeof node !== 'object' || depth > 6) return

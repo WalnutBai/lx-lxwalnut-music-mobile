@@ -20,7 +20,7 @@ import searchState, { type SearchType } from '@/store/search/state'
 import { addHistoryWord, clearHistoryList, getSearchHistory } from '@/core/search/search'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { getList as getHotSearchList } from '@/core/hotSearch'
-import hotSearchState from '@/store/hotSearch/state'
+
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -31,9 +31,8 @@ import type { ListInfoItem } from '@/store/search/songlist/state'
 import SearchList, { type ListType } from '@/screens/Home/Views/Search/List'
 import PageTopBar from './PageTopBar'
 import { SEARCH } from '@/theme/sectionMetrics'
-import { pageTopBarHeight } from './topBar'
-import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
+import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
 const S = {
   pagePaddingH: 12,
@@ -71,7 +70,6 @@ const S = {
 
 const RANK_COLOR = SEARCH.board.rankColor
 
-
 const SEARCH_TYPES: SearchType[] = ['music', 'singer', 'songlist', 'album', 'mv']
 
 type PlatformId = LX.OnlineSource | 'bilibili'
@@ -104,7 +102,6 @@ const typesForPlatform = (platform: PlatformId): SearchType[] =>
 const runtimeSources = (): PlatformId[] =>
   searchMusicState.sources.filter((item) => item !== 'all') as PlatformId[]
 
-
 const estimateTextWidth = (text = '', fontSize: number): number => {
   let width = 0
   for (const char of text) {
@@ -113,7 +110,6 @@ const estimateTextWidth = (text = '', fontSize: number): number => {
   }
   return width
 }
-
 
 interface WordColumnBoardProps {
   words: string[]
@@ -186,7 +182,6 @@ const WordColumnBoard = memo(
   }
 )
 
-
 interface ChipProps {
   label: string
   selected: boolean
@@ -198,10 +193,7 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
   const surface = useSurface()
   return (
     <View
-      style={[
-        styles.chipClip,
-        { backgroundColor: selected ? surface.elevated : 'transparent' },
-      ]}
+      style={[styles.chipClip, { backgroundColor: selected ? surface.elevated : 'transparent' }]}
     >
       <Pressable
         android_ripple={{ color: theme['c-primary-light-200-alpha-700'], borderless: false }}
@@ -222,7 +214,6 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
     </View>
   )
 })
-
 
 let hotCache: string[] = []
 
@@ -273,7 +264,9 @@ const SearchPage = memo(() => {
     const estimate = Math.max(
       ...SEARCH_TYPES.map((item) => estimateTextWidth(t(`search_type_${item}`), S.chipFont))
     )
-    return Math.ceil(typeLabelW > 0 ? typeLabelW : estimate) + S.chipPaddingH * 2 + S.pillShellPad * 2
+    return (
+      Math.ceil(typeLabelW > 0 ? typeLabelW : estimate) + S.chipPaddingH * 2 + S.pillShellPad * 2
+    )
   }, [typeLabelW, t])
 
   useEffect(() => {
@@ -289,8 +282,7 @@ const SearchPage = memo(() => {
         hotCache = words
         setHotWords(words)
       })
-      .catch(() => {
-      })
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -360,7 +352,6 @@ const SearchPage = memo(() => {
     S.boardBoxInset * 2 -
     S.boardBoxPadding * 2
 
-
   return (
     <>
       <StatusBar />
@@ -403,8 +394,6 @@ const SearchPage = memo(() => {
               </Text>
             ))}
           </View>
-
-
 
           <View
             style={[

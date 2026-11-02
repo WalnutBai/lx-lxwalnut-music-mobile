@@ -83,7 +83,9 @@ export default {
       ])
       if (result.code !== 200) {
         const reason = result.rawBody || `接口返回 code=${result.code ?? 'unknown'}`
-        log.error(`ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown code=${result.code ?? 'unknown'}`)
+        log.error(
+          `ACCOUNT cookie_refresh_failed platform=wy stage=refresh reason=unknown code=${result.code ?? 'unknown'}`
+        )
         return { success: false, reason }
       }
 
@@ -157,7 +159,10 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getUid(cookie, retryNum + 1)
       } else {
-        console.error('WY_USER event=get_uid_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=get_uid_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -269,7 +274,10 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getUserPlaylists(uid, cookie, retryNum + 1)
       } else {
-        console.error('WY_USER event=get_playlist_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=get_playlist_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -304,7 +312,10 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.createPlaylist(name, privacy, retryNum + 1)
       } else {
-        console.error('WY_USER event=create_playlist_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=create_playlist_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -337,7 +348,10 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.deletePlaylist(id, retryNum + 1)
       } else {
-        console.error('WY_USER event=delete_playlist_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=delete_playlist_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -371,7 +385,10 @@ export default {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.updatePlaylist(id, name, desc, retryNum + 1)
       } else {
-        console.error('WY_USER event=update_playlist_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=update_playlist_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -419,12 +436,18 @@ export default {
       if (body.code !== 200 && body.code !== 201) throw new Error(body.message || '操作失败')
       return body
     } catch (error) {
-      console.error(`WY_USER event=song_action_failed attempt=${retryNum + 1} max=${maxRetries} error=`, error instanceof Error ? error.message : error)
+      console.error(
+        `WY_USER event=song_action_failed attempt=${retryNum + 1} max=${maxRetries} error=`,
+        error instanceof Error ? error.message : error
+      )
       if (retryNum < maxRetries - 1) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.manipulatePlaylistTracks(op, pid, tracks, retryNum + 1)
       } else {
-        console.error('WY_USER event=song_action_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=song_action_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }
@@ -683,12 +706,18 @@ export default {
       console.log('WY_USER event=scrobble_succeeded song_id=', songId)
       return body
     } catch (error) {
-      console.error(`WY_USER event=scrobble_failed attempt=${retryNum + 1} max=${maxRetries} error=`, error instanceof Error ? error.message : error)
+      console.error(
+        `WY_USER event=scrobble_failed attempt=${retryNum + 1} max=${maxRetries} error=`,
+        error instanceof Error ? error.message : error
+      )
       if (retryNum < maxRetries - 1) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.scrobble(songId, sourceId, duration, retryNum + 1)
       } else {
-        console.error('WY_USER event=scrobble_failed reason=retry_exhausted error=', error instanceof Error ? error.message : error)
+        console.error(
+          'WY_USER event=scrobble_failed reason=retry_exhausted error=',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }

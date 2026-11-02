@@ -1,12 +1,12 @@
-import { memo, useRef, useCallback, useMemo, useEffect } from 'react'
-import { View, StyleSheet, TouchableOpacity, ScrollView, Animated } from 'react-native'
-import { Icon } from '@/components/common/Icon'
+import { memo, useRef, useCallback, useMemo } from 'react'
+import { View, StyleSheet, TouchableOpacity } from 'react-native'
+
 import { pop, navigations } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
-import playerState from '@/store/player/state'
+
 import Text from '@/components/common/Text'
-import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
+import { scaleSizeH } from '@/utils/pixelRatio'
 import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
@@ -160,7 +160,6 @@ const HeaderOld = memo(({ pageIndex }: { pageIndex?: number }) => {
   const showSetting = () => {
     popupRef.current?.show()
   }
-  const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
 
   return (
     <TransitionGuardView

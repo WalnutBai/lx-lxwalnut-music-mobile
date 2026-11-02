@@ -1,13 +1,9 @@
-// import needle from 'needle'
-// import progress from 'request-progress'
 import BackgroundTimer from 'react-native-background-timer'
 
 const defaultHeaders = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
-// var proxyUrl = "http://" + user + ":" + password + "@" + host + ":" + port;
-// var proxiedRequest = request.defaults({'proxy': proxyUrl});
 
 const handleRequestData = async ({
   method = 'get',

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BackHandler, FlatList, Keyboard, RefreshControl, StyleSheet, View } from 'react-native'
+import { FlatList, Keyboard, RefreshControl, View } from 'react-native'
 import ListItem from './ListItem'
 import PlaylistEditModal, { type PlaylistEditModalType } from './PlaylistEditModal'
 import wyApi from '@/utils/musicSdk/wy/user'
@@ -54,9 +54,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
         ? playlists.filter((playlist) => isCollectedWyPlaylist(playlist, uid))
         : playlists.filter((playlist) => !isCollectedWyPlaylist(playlist, uid))
     if (mode === 'collected' || hiddenPlaylistId == null) return scoped
-    return scoped.filter(
-      (playlist) => String(playlist.id) !== String(hiddenPlaylistId)
-    )
+    return scoped.filter((playlist) => String(playlist.id) !== String(hiddenPlaylistId))
   }, [mode, uid, hiddenPlaylistId, playlists])
 
   const refreshPlaylists = useCallback(() => {
@@ -118,49 +116,52 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     requestAnimationFrame(() => menuRef.current?.show(position))
   }, [])
 
-  const handleMenuAction = useCallback(({ action }: { action: string }) => {
-    setMenuVisible(false)
-    const item = selectedItemRef.current
-    if (!item) return
-    if (action === 'unsub') {
+  const handleMenuAction = useCallback(
+    ({ action }: { action: string }) => {
+      setMenuVisible(false)
+      const item = selectedItemRef.current
+      if (!item) return
+      if (action === 'unsub') {
+        confirmDialog({
+          message: `确定要取消收藏歌单"${item.name}"吗？`,
+          confirmButtonText: '取消收藏',
+        }).then(async (confirmed) => {
+          if (!confirmed) return
+          try {
+            await wyApi.subPlaylist(item.id, false)
+            toast('已取消收藏')
+            refreshPlaylists()
+          } catch (err: unknown) {
+            toast(`取消收藏失败: ${err instanceof Error ? err.message : String(err)}`)
+          }
+        })
+        return
+      }
+      if (action === 'edit') {
+        playlistEditModalRef.current?.show({
+          id: String(item.id),
+          name: item.name,
+          desc: item.description || '',
+        })
+        return
+      }
+      if (action !== 'delete') return
       confirmDialog({
-        message: `确定要取消收藏歌单"${item.name}"吗？`,
-        confirmButtonText: '取消收藏',
+        message: `确定要删除歌单"${item.name}"吗？`,
+        confirmButtonText: '删除',
       }).then(async (confirmed) => {
         if (!confirmed) return
         try {
-          await wyApi.subPlaylist(item.id, false)
-          toast('已取消收藏')
-          refreshPlaylists()
+          await wyApi.deletePlaylist(item.id)
+          removeWySubscribedPlaylist(item.id)
+          toast('删除成功')
         } catch (err: unknown) {
-          toast(`取消收藏失败: ${err instanceof Error ? err.message : String(err)}`)
+          toast(`删除失败: ${err instanceof Error ? err.message : String(err)}`)
         }
       })
-      return
-    }
-    if (action === 'edit') {
-      playlistEditModalRef.current?.show({
-        id: String(item.id),
-        name: item.name,
-        desc: item.description || '',
-      })
-      return
-    }
-    if (action !== 'delete') return
-    confirmDialog({
-      message: `确定要删除歌单"${item.name}"吗？`,
-      confirmButtonText: '删除',
-    }).then(async (confirmed) => {
-      if (!confirmed) return
-      try {
-        await wyApi.deletePlaylist(item.id)
-        removeWySubscribedPlaylist(item.id)
-        toast('删除成功')
-      } catch (err: unknown) {
-        toast(`删除失败: ${err instanceof Error ? err.message : String(err)}`)
-      }
-    })
-  }, [refreshPlaylists])
+    },
+    [refreshPlaylists]
+  )
 
   const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 
@@ -273,5 +274,3 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     </View>
   )
 })
-
-const styles = StyleSheet.create({})

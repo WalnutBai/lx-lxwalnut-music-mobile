@@ -15,8 +15,7 @@ export interface HistoryModalHandle {
   setVisible: (visible: boolean) => void
 }
 
-const sourceName = (id: string): string =>
-  sources.find(source => source.id === id)?.name ?? id
+const sourceName = (id: string): string => sources.find((source) => source.id === id)?.name ?? id
 
 const formatTime = (time: number): string => new Date(time).toLocaleString()
 
@@ -36,13 +35,19 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
     const lines: string[] = [
       `${selected.title}  ${formatTime(selected.time)}`,
       selected.results
-        .map(result => [
-          `${result.name}: ${result.status === 'success' ? '[OK]' : '[FAIL]'} ${result.message}`,
-          result.searchedSong ? `  找到: ${result.searchedSong}` : '',
-          ...(result.fullResults
-            ? Object.entries(result.fullResults).map(([quality, entry]) => `  ${quality} --> ${entry.actual}`)
-            : []),
-        ].filter(Boolean).join('\n'))
+        .map((result) =>
+          [
+            `${result.name}: ${result.status === 'success' ? '[OK]' : '[FAIL]'} ${result.message}`,
+            result.searchedSong ? `  找到: ${result.searchedSong}` : '',
+            ...(result.fullResults
+              ? Object.entries(result.fullResults).map(
+                  ([quality, entry]) => `  ${quality} --> ${entry.actual}`
+                )
+              : []),
+          ]
+            .filter(Boolean)
+            .join('\n')
+        )
         .join('\n'),
       selected.log ? `\n【${t('setting_basic_source_test_history_log')}】\n${selected.log}` : '',
     ]
@@ -74,9 +79,10 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
 
   const renderList = () => (
     <View style={styles.logContent} onStartShouldSetResponder={() => true}>
-      {records.length === 0
-        ? <Text size={13}>{t('setting_basic_source_test_history_empty')}</Text>
-        : records.map(record => (
+      {records.length === 0 ? (
+        <Text size={13}>{t('setting_basic_source_test_history_empty')}</Text>
+      ) : (
+        records.map((record) => (
           <TouchableOpacity
             key={record.id}
             style={[styles.historyItem, { borderBottomColor: theme['c-border-background'] }]}
@@ -101,7 +107,8 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
               })}
             </Text>
           </TouchableOpacity>
-        ))}
+        ))
+      )}
     </View>
   )
 
@@ -119,20 +126,18 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
           </Text>
         </TouchableOpacity>
         <ResultView results={selected.results} />
-        {selected.log
-          ? (
-            <View style={styles.historyLogBlock}>
-              <Text style={[styles.historyMeta, { color: theme['c-font-label'] }]}>
-                {t('setting_basic_source_test_history_log')}
+        {selected.log ? (
+          <View style={styles.historyLogBlock}>
+            <Text style={[styles.historyMeta, { color: theme['c-font-label'] }]}>
+              {t('setting_basic_source_test_history_log')}
+            </Text>
+            <ScrollView style={styles.historyLogScroll}>
+              <Text selectable={true} size={12}>
+                {selected.log}
               </Text>
-              <ScrollView style={styles.historyLogScroll}>
-                <Text selectable={true} size={12}>
-                  {selected.log}
-                </Text>
-              </ScrollView>
-            </View>
-          )
-          : null}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
     )
   }

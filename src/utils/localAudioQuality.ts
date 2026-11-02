@@ -1,6 +1,6 @@
 import { NativeModules } from 'react-native'
 
-export interface LocalAudioQualityInfo {
+interface LocalAudioQualityInfo {
   mime: string
   bitRate: number
   sampleRate: number
@@ -29,7 +29,7 @@ export const readAudioQuality = async (filePath: string): Promise<LocalAudioQual
   }
 }
 
-export const normalizeAudioFormat = (raw: string): string => {
+const normalizeAudioFormat = (raw: string): string => {
   const value = (raw || '').toUpperCase()
   const is = (...subs: string[]) => subs.some((s) => value.includes(s))
   if (is('EAC3', 'E-AC-3', 'EC-3', 'AUDIO/EAC3')) return 'EC3'
@@ -49,7 +49,7 @@ export const normalizeAudioFormat = (raw: string): string => {
   return value || 'AUDIO'
 }
 
-export const normalizedBitDepth = (input: {
+const normalizedBitDepth = (input: {
   mime: string
   bitRate: number
   sampleRate: number
@@ -68,7 +68,7 @@ const LOSSLESS_FMTS = new Set(['FLAC', 'WAV', 'APE', 'ALAC'])
 const DOLBY_FMTS = new Set(['AC3', 'EC3', 'AC4'])
 const LOSSY_FMTS = new Set(['MP3', 'AAC', 'M4A', 'OGG', 'OPUS'])
 
-export interface ClassifyInput {
+interface ClassifyInput {
   mime: string
   bitRate: number
   sampleRate: number
@@ -105,7 +105,9 @@ export const formatOf = (input: { mime: string }): string => {
 
 export const formatSampleRate = (sampleRate: number): string => {
   if (sampleRate <= 0) return ''
-  return sampleRate % 1000 === 0 ? `${sampleRate / 1000}kHz` : `${(sampleRate / 1000).toFixed(1)}kHz`
+  return sampleRate % 1000 === 0
+    ? `${sampleRate / 1000}kHz`
+    : `${(sampleRate / 1000).toFixed(1)}kHz`
 }
 
 export const formatBitDepth = (bitDepth: number): string => (bitDepth > 0 ? `${bitDepth}bit` : '')
@@ -117,5 +119,7 @@ export const formatChannels = (channels: number): string => {
 
 export const formatBitRate = (bitRate: number): string => {
   if (bitRate <= 0) return ''
-  return bitRate >= 1_000_000 ? `${(bitRate / 1_000_000).toFixed(1)} Mbps` : `${Math.round(bitRate / 1000)}kbps`
+  return bitRate >= 1_000_000
+    ? `${(bitRate / 1_000_000).toFixed(1)} Mbps`
+    : `${Math.round(bitRate / 1000)}kbps`
 }

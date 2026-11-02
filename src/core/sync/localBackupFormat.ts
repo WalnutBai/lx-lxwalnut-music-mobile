@@ -91,7 +91,7 @@ const parsePart = (value: unknown, part: LocalBackupPart['part']): LocalBackupPa
   return value as LocalBackupPart
 }
 
-export const parseThemesBackup = (contentBase64: string): LocalBackupPart => {
+const parseThemesBackup = (contentBase64: string): LocalBackupPart => {
   const files = parseZip(contentBase64)
   const metadata = files.find((file) => file.name === 'themes.json')
   if (!metadata) throw new Error('themes.zip 缺少 themes.json')
@@ -102,7 +102,7 @@ export const parseThemesBackup = (contentBase64: string): LocalBackupPart => {
   return part
 }
 
-export const parseImagesBackup = (contentBase64: string): LocalBackupPart => {
+const parseImagesBackup = (contentBase64: string): LocalBackupPart => {
   const files = parseZip(contentBase64)
   const metadata = files.find((file) => file.name === 'manifest.json')
   if (!metadata) throw new Error('images.zip 缺少 manifest.json')

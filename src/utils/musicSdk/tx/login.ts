@@ -10,7 +10,7 @@ const QIMEI_PACKAGE = 'com.tencent.qqmusic'
 const QIMEI_CHANNEL = '10003505'
 const QQ_LOGIN_URL = 'https://u.y.qq.com/cgi-bin/musicu.fcg'
 
-export interface QQCredential {
+interface QQCredential {
   musicid: number
   musickey: string
   loginType?: number
@@ -133,10 +133,13 @@ export const getQQQimei = async (device: QQDevice): Promise<QQQimei> => {
   const q16 = qimeiData?.q16 || ''
   const q36 = qimeiData?.q36 || '6c9d3cd110abca9b16311cee10001e717614'
   if (!q16) {
-    log.error(`ACCOUNT qimei_fetch_failed platform=tx stage=parse reason=empty_result code=${body?.code ?? 'unknown'}`)
+    log.error(
+      `ACCOUNT qimei_fetch_failed platform=tx stage=parse reason=empty_result code=${body?.code ?? 'unknown'}`
+    )
     throw new Error('QIMEI 返回字段不完整')
   }
-  if (!qimeiData?.q36) devLog('ACCOUNT qimei_fallback platform=tx reason=empty_result fallback=use_default_q36')
+  if (!qimeiData?.q36)
+    devLog('ACCOUNT qimei_fallback platform=tx reason=empty_result fallback=use_default_q36')
   return { q16, q36 }
 }
 
@@ -212,14 +215,17 @@ const qqCgi = async (
       (result?.msg as string) ||
       (result?.message as string) ||
       `QQ ${method} 失败(code=${code})`
-    log.error(`ACCOUNT cgi_request_failed platform=tx code=${code ?? 'unknown'} reason=unknown`, message)
+    log.error(
+      `ACCOUNT cgi_request_failed platform=tx code=${code ?? 'unknown'} reason=unknown`,
+      message
+    )
     throw new Error(message)
   }
   return result
 }
 
-export type QQPhoneCodeEvent = 'send' | 'captcha' | 'frequency'
-export interface QQPhoneCodeResult {
+type QQPhoneCodeEvent = 'send' | 'captcha' | 'frequency'
+interface QQPhoneCodeResult {
   event: QQPhoneCodeEvent
   securityUrl: string
 }
@@ -246,11 +252,15 @@ export const sendQQPhoneCode = async (
     message?: string
   }
   if (code === 20276 || Boolean(data.securityURL)) {
-    log.warn(`ACCOUNT send_captcha_blocked platform=tx code=${code ?? 'unknown'} reason=risk_control action=captcha_verify_required`)
+    log.warn(
+      `ACCOUNT send_captcha_blocked platform=tx code=${code ?? 'unknown'} reason=risk_control action=captcha_verify_required`
+    )
     return { event: 'captcha', securityUrl: data.securityURL || '' }
   }
   if (code === 100001) {
-    log.warn(`ACCOUNT send_captcha_rate_limited platform=tx code=${code} reason=rate_limited action=retry_later`)
+    log.warn(
+      `ACCOUNT send_captcha_rate_limited platform=tx code=${code} reason=rate_limited action=retry_later`
+    )
     return { event: 'frequency', securityUrl: '' }
   }
   if (code == null || code === 0) return { event: 'send', securityUrl: '' }
@@ -261,7 +271,10 @@ export const sendQQPhoneCode = async (
     (result?.msg as string) ||
     (result?.message as string) ||
     'QQ验证码发送失败'
-  log.error(`ACCOUNT send_captcha_failed platform=tx code=${code ?? 'unknown'} reason=unknown`, message)
+  log.error(
+    `ACCOUNT send_captcha_failed platform=tx code=${code ?? 'unknown'} reason=unknown`,
+    message
+  )
   throw new Error(message)
 }
 export const loginQQPhone = async (
@@ -306,8 +319,7 @@ export const qqCredentialToCookie = (credential: QQCredential) => {
 
 export const parseQQCookieCredential = (cookie: string): QQCredential | null => {
   if (!cookie) return null
-  const getVal = (name: string) =>
-    cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
+  const getVal = (name: string) => cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
   const musickey = getVal('qqmusic_key') || getVal('qm_keyst')
   const musicid = getVal('qqmusic_uin') || getVal('uin')
   if (!musickey || !musicid) return null
@@ -320,7 +332,6 @@ export const parseQQCookieCredential = (cookie: string): QQCredential | null => 
   }
 }
 
-
 const QQ_REFRESH_INTERVAL = 24 * 60 * 60 * 1000
 const QQ_RETRY_BACKOFF = 10 * 60 * 1000
 let lastQQRefreshAt = 0
@@ -328,7 +339,7 @@ let qqLastAttemptAt = 0
 let qqRefreshTimer: ReturnType<typeof setInterval> | null = null
 let lastQQRefreshCookie = ''
 
-export interface QQRefreshResult {
+interface QQRefreshResult {
   success: boolean
   rotated?: boolean
   skipped?: boolean
@@ -349,7 +360,9 @@ export const refreshQQCredential = async (
     return { success: false, skipped: true, reason: 'not musickey credential' }
   }
   if (!credential.refreshKey) {
-    devLog('ACCOUNT cookie_refresh_skipped platform=tx reason=no_refresh_key (need phone login to gain renewal ability)')
+    devLog(
+      'ACCOUNT cookie_refresh_skipped platform=tx reason=no_refresh_key (need phone login to gain renewal ability)'
+    )
     return {
       success: false,
       skipped: true,
@@ -392,7 +405,10 @@ export const refreshQQCredential = async (
     const data = (result?.data || {}) as Record<string, unknown>
     if (code !== 0 || !data.musickey) {
       const reason = String(data.message || result?.message || `接口返回 code=${code ?? 'unknown'}`)
-      log.error(`ACCOUNT cookie_refresh_failed platform=tx stage=refresh reason=unknown code=${code ?? 'unknown'}`, reason)
+      log.error(
+        `ACCOUNT cookie_refresh_failed platform=tx stage=refresh reason=unknown code=${code ?? 'unknown'}`,
+        reason
+      )
       return { success: false, reason }
     }
 

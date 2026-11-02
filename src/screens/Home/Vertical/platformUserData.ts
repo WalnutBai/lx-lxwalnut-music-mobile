@@ -5,11 +5,7 @@ import {
   useWySubscribedPlaylists,
   useWyUid,
 } from '@/store/user/hook'
-import type {
-  KgPlaylistInfo,
-  SubscribedPlaylistInfo,
-  TxPlaylistInfo,
-} from '@/store/user/state'
+import type { KgPlaylistInfo, SubscribedPlaylistInfo, TxPlaylistInfo } from '@/store/user/state'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { isCollectedWyPlaylist } from '@/screens/Home/Views/MyPlaylist/PlaylistList'
 
@@ -28,7 +24,7 @@ export const MY_PAGE_SOURCES: ReadonlyArray<{
 
 export type OnlinePlaylistInfo = ListInfoItem & { listid?: number; dirid?: number }
 
-export interface PlatformPlaylistRow {
+interface PlatformPlaylistRow {
   id: string
   name: string
   cover: string
@@ -36,7 +32,7 @@ export interface PlatformPlaylistRow {
   info: OnlinePlaylistInfo
 }
 
-export interface PlatformUserData {
+interface PlatformUserData {
   favCount: number
   favorites: PlatformPlaylistRow | null
   created: PlatformPlaylistRow[]
@@ -111,13 +107,10 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
       const liked = wyPlaylists.find((p) => p.name.endsWith('喜欢的音乐'))
       const created = wyPlaylists
         .filter(
-          (p) =>
-            !isCollectedWyPlaylist(p, wyUid) && (!liked || String(p.id) !== String(liked.id))
+          (p) => !isCollectedWyPlaylist(p, wyUid) && (!liked || String(p.id) !== String(liked.id))
         )
         .map(buildWyRow)
-      const collected = wyPlaylists
-        .filter((p) => isCollectedWyPlaylist(p, wyUid))
-        .map(buildWyRow)
+      const collected = wyPlaylists.filter((p) => isCollectedWyPlaylist(p, wyUid)).map(buildWyRow)
       return {
         favCount: liked?.trackCount ?? 0,
         favorites: liked ? buildWyRow(liked) : null,

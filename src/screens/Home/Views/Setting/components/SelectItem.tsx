@@ -3,7 +3,7 @@ import { memo, useRef } from 'react'
 import SettingRow from './SettingRow'
 import Select, { type SelectOption, type SelectType } from './Select'
 
-export interface SelectItemProps {
+interface SelectItemProps {
   label: string
   desc?: string
   options: readonly SelectOption[]

@@ -1,7 +1,6 @@
 import BackgroundTimer from 'react-native-background-timer'
 import { getPlayStats, savePlayStats } from '@/utils/data'
 
-
 const MAX_STATS_SIZE = 30000
 const KEEP_MUSIC_INFO_SIZE = 1500
 const SAVE_DEBOUNCE_MS = 5000
@@ -94,7 +93,9 @@ export const flushPlayStats = async () => {
   }
   if (!dirty) return
   if (readCorrupted) {
-    console.log('[听歌统计] 读取曾失败，本次跳过落盘以保留磁盘数据（重启 App 后若读取成功将恢复正常）')
+    console.log(
+      '[听歌统计] 读取曾失败，本次跳过落盘以保留磁盘数据（重启 App 后若读取成功将恢复正常）'
+    )
     dirty = false
     return
   }

@@ -91,7 +91,9 @@ export const filterMusicInfoList = (rawList) => {
       songId: item.audio_info.audio_id,
       source: 'kg',
       interval: formatPlayTime(parseInt(item.audio_info.timelength) / 1000),
-      img: item.album_info.sizable_cover ? item.album_info.sizable_cover.replace('{size}', '400') : null,
+      img: item.album_info.sizable_cover
+        ? item.album_info.sizable_cover.replace('{size}', '400')
+        : null,
       lrc: null,
       hash: item.audio_info.hash,
       otherSource: null,
@@ -103,11 +105,14 @@ export const filterMusicInfoList = (rawList) => {
         songId: item.audio_info.audio_id,
         albumName: decodeName(item.album_info.album_name),
         albumId: item.album_info.album_id,
-        picUrl: item.album_info.sizable_cover ? item.album_info.sizable_cover.replace('{size}', '400') : null,
+        picUrl: item.album_info.sizable_cover
+          ? item.album_info.sizable_cover.replace('{size}', '400')
+          : null,
         qualitys: types,
         _qualitys: _types,
         hash: item.audio_info.hash,
-        mixSongId: item.audio_info.audio_group_id || item.audio_info.mixsongid || item.mixsongid || 0,
+        mixSongId:
+          item.audio_info.audio_group_id || item.audio_info.mixsongid || item.mixsongid || 0,
       },
     })
   })
@@ -116,7 +121,7 @@ export const filterMusicInfoList = (rawList) => {
 
 export const getMusicInfos = async (hashs) => {
   const rawData = await Promise.all(createGetMusicInfosTask(hashs)).then((data) => data.flat())
-  const validData = rawData.filter(item => item && item.audio_info && item.audio_info.audio_id)
+  const validData = rawData.filter((item) => item && item.audio_info && item.audio_info.audio_id)
   return filterMusicInfoList(validData)
 }
 

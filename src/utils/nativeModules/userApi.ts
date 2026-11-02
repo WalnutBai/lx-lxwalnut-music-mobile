@@ -25,7 +25,7 @@ export const updateScriptInfo = (id: string, patch: Partial<LX.UserApi.UserApiIn
   if (info) Object.assign(info, patch)
 }
 
-export interface SendResponseParams {
+interface SendResponseParams {
   requestKey: string
   error: string | null
   response: {
@@ -36,7 +36,7 @@ export interface SendResponseParams {
   } | null
 }
 
-export interface SendActions {
+interface SendActions {
   request: LX.UserApi.UserApiRequestParams
   response: SendResponseParams
 }
@@ -76,9 +76,9 @@ export interface RequestParams {
     binary: boolean
   }
 }
-export type CancelRequestParams = string
+type CancelRequestParams = string
 
-export interface Actions {
+interface Actions {
   init: InitParams
   request: RequestParams
   cancelRequest: CancelRequestParams
@@ -86,7 +86,7 @@ export interface Actions {
   showUpdateAlert: UpdateInfoParams
   log: string
 }
-export type ActionsEvent = {
+type ActionsEvent = {
   [K in keyof Actions]: { action: K; apiId: string; data: Actions[K] }
 }[keyof Actions]
 

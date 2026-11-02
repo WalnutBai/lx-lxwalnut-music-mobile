@@ -1,4 +1,3 @@
-
 export const HEADER_RATIO = 0.48
 
 export const LANDSCAPE_MIN_HEADER_HEIGHT = 280

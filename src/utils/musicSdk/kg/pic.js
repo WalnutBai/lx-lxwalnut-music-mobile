@@ -19,9 +19,7 @@ export default {
         resource: [
           {
             album_audio_id:
-              songInfo.songmid.length == 32
-                ? songInfo.audioId.split('_')[0]
-                : songInfo.songmid,
+              songInfo.songmid.length == 32 ? songInfo.audioId.split('_')[0] : songInfo.songmid,
             album_id: songInfo.albumId,
             hash: songInfo.hash,
             id: 0,

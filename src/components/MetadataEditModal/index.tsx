@@ -46,7 +46,9 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       readPic(filePath).catch(() => ''),
       readLyric(filePath, false).catch(() => ''),
     ]).then(async ([_metadata, pic, lyric]) => {
-      console.log(`METADATA_EDIT event=read_finished metadata=${JSON.stringify(_metadata)} has_cover=${pic ? 'yes' : 'no'} has_lyric=${lyric ? 'yes' : 'no'}`)
+      console.log(
+        `METADATA_EDIT event=read_finished metadata=${JSON.stringify(_metadata)} has_cover=${pic ? 'yes' : 'no'} has_lyric=${lyric ? 'yes' : 'no'}`
+      )
       if (!_metadata) {
         console.log(`METADATA_EDIT event=read_empty action=use_filename_as_title`)
         const fileName = filePath.split('/').pop() || ''
@@ -100,7 +102,10 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
 
   const handleUpdate = async () => {
     if (!metadataFormRef.current) return
-    let _metadata = metadataFormRef.current.getForm() as Metadata & { fileName?: string; originalFileName?: string }
+    let _metadata = metadataFormRef.current.getForm() as Metadata & {
+      fileName?: string
+      originalFileName?: string
+    }
     if (!_metadata.name) {
       toast(global.i18n.t('metadata_edit_modal_tip'), 'long')
       return
@@ -110,23 +115,37 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     console.log(`METADATA_EDIT event=save_context title=${_metadata.name}`)
     console.log(`METADATA_EDIT event=save_context singer=${_metadata.singer || 'empty'}`)
     console.log(`METADATA_EDIT event=save_context album=${_metadata.albumName || 'empty'}`)
-    console.log(`METADATA_EDIT event=save_context original_title=${metadata.current.name || 'empty'}`)
+    console.log(
+      `METADATA_EDIT event=save_context original_title=${metadata.current.name || 'empty'}`
+    )
     console.log(`METADATA_EDIT event=save_context file_name=${_metadata.fileName || 'empty'}`)
-    console.log(`METADATA_EDIT event=save_context original_file_name=${_metadata.originalFileName || 'empty'}`)
-    
+    console.log(
+      `METADATA_EDIT event=save_context original_file_name=${_metadata.originalFileName || 'empty'}`
+    )
+
     const fileExists = await existsFile(filePath.current)
     console.log(`METADATA_EDIT event=save_context file_exists=${fileExists}`)
-    
+
     const dirPath = filePath.current.substring(0, filePath.current.lastIndexOf('/'))
     const dirFiles = await readDir(dirPath).catch(() => [])
-    const matchingFiles = dirFiles.filter(f => f.name.includes('向远端') || f.name.includes('5caa25ca'))
-    console.log(`METADATA_EDIT event=matched_files files=${JSON.stringify(matchingFiles.map(f => f.name))}`)
-    
+    const matchingFiles = dirFiles.filter(
+      (f) => f.name.includes('向远端') || f.name.includes('5caa25ca')
+    )
+    console.log(
+      `METADATA_EDIT event=matched_files files=${JSON.stringify(matchingFiles.map((f) => f.name))}`
+    )
+
     setProcessing(true)
     let isUpdated = false
     try {
-      if (_metadata.fileName && _metadata.originalFileName && _metadata.fileName !== _metadata.originalFileName) {
-        console.log(`METADATA_EDIT event=rename from=${_metadata.originalFileName} to=${_metadata.fileName}`)
+      if (
+        _metadata.fileName &&
+        _metadata.originalFileName &&
+        _metadata.fileName !== _metadata.originalFileName
+      ) {
+        console.log(
+          `METADATA_EDIT event=rename from=${_metadata.originalFileName} to=${_metadata.fileName}`
+        )
         const lastSlashIndex = filePath.current.lastIndexOf('/')
         const newFilePath = filePath.current.substring(0, lastSlashIndex + 1) + _metadata.fileName
         await rename(filePath.current, newFilePath)
@@ -140,17 +159,19 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         _metadata.singer != metadata.current.singer ||
         _metadata.albumName != metadata.current.albumName
       ) {
-        console.log(`METADATA_EDIT event=tag_write title=${_metadata.name} singer=${_metadata.singer} album=${_metadata.albumName}`)
+        console.log(
+          `METADATA_EDIT event=tag_write title=${_metadata.name} singer=${_metadata.singer} album=${_metadata.albumName}`
+        )
         console.log(`METADATA_EDIT event=tag_write_path path=${filePath.current}`)
         isUpdated ||= true
-        
+
         try {
           const fileStat = await stat(filePath.current)
           console.log(`METADATA_EDIT event=file_stat stat=${JSON.stringify(fileStat)}`)
         } catch (err) {
           console.log(`METADATA_EDIT event=file_stat_failed error=${err}`)
         }
-        
+
         await writeMetadata(filePath.current, {
           name: _metadata.name,
           singer: _metadata.singer,
@@ -158,7 +179,7 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         })
         console.log(`METADATA_EDIT event=tag_write_succeeded`)
       }
-      
+
       if (_metadata.pic != metadata.current.pic) {
         console.log(`METADATA_EDIT event=cover_write`)
         isUpdated ||= true
@@ -166,8 +187,11 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
         console.log(`METADATA_EDIT event=cover_write_succeeded`)
       }
-      
-      if (_metadata.lyric != metadata.current.lyric || _metadata.lxlyric != metadata.current.lxlyric) {
+
+      if (
+        _metadata.lyric != metadata.current.lyric ||
+        _metadata.lxlyric != metadata.current.lxlyric
+      ) {
         console.log(`METADATA_EDIT event=lyric_write`)
         isUpdated ||= true
         await writeLyric(filePath.current, _metadata.lyric)
@@ -183,16 +207,20 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
           rlyric: '',
           lxlyric: _metadata.lxlyric,
         })
-        console.log(`METADATA_EDIT event=lyric_write_succeeded length=${(_metadata.lxlyric || '').length}`)
+        console.log(
+          `METADATA_EDIT event=lyric_write_succeeded length=${(_metadata.lxlyric || '').length}`
+        )
       }
-      
+
       console.log(`METADATA_EDIT event=save_finished`)
     } catch (err: any) {
       console.error(`METADATA_EDIT event=save_failed`)
       console.error(`METADATA_EDIT event=save_error error=${err.message}`)
       console.error(`METADATA_EDIT event=save_error stack=${err.stack || 'none'}`)
       console.error(`METADATA_EDIT event=save_context path=${filePath.current}`)
-      log.error(`LIBRARY metadata_save_failed path=${filePath.current} reason=${err?.message ?? 'unknown'}`)
+      log.error(
+        `LIBRARY metadata_save_failed path=${filePath.current} reason=${err?.message ?? 'unknown'}`
+      )
       toast(global.i18n.t('metadata_edit_modal_failed'), 'long')
       return
     } finally {

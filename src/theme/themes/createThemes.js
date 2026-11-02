@@ -348,24 +348,26 @@ const defaultThemes = [
   },
 ]
 
-const themes = defaultThemes.map(({ config: { primary, font, ...extInfo }, dark, ...themeInfo }) => {
-  const theme = {
-    ...themeInfo,
-    isCustom: false,
-    config: {
-      themeColors: createThemeColors(primary, font, themeInfo.isDark),
-      extInfo,
-    },
-  }
-  if (dark) {
-    const { primary: darkPrimary, font: darkFont, ...darkExtInfo } = dark
-    theme.darkConfig = {
-      themeColors: createThemeColors(darkPrimary, darkFont, true),
-      extInfo: darkExtInfo,
+const themes = defaultThemes.map(
+  ({ config: { primary, font, ...extInfo }, dark, ...themeInfo }) => {
+    const theme = {
+      ...themeInfo,
+      isCustom: false,
+      config: {
+        themeColors: createThemeColors(primary, font, themeInfo.isDark),
+        extInfo,
+      },
     }
+    if (dark) {
+      const { primary: darkPrimary, font: darkFont, ...darkExtInfo } = dark
+      theme.darkConfig = {
+        themeColors: createThemeColors(darkPrimary, darkFont, true),
+        extInfo: darkExtInfo,
+      }
+    }
+    return theme
   }
-  return theme
-})
+)
 
 fs.writeFileSync(
   path.join(__dirname, 'themes.ts'),

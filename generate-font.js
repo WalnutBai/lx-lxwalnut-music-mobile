@@ -1,7 +1,6 @@
 const fs = require('fs')
 const path = require('path')
 
-
 const selectionJsonPath = path.join(__dirname, 'src', 'resources', 'fonts', 'selection.json')
 const outputTtfPath = path.join(__dirname, 'src', 'resources', 'fonts', 'icomoon.ttf')
 

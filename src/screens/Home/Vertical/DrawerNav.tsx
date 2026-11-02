@@ -37,8 +37,6 @@ import {
   useSidebarNav,
 } from '../sidebarNav'
 
-
-
 const FONT_GLYPH_ICON_SCALE = 1
 
 const renderIcon = (icon: string, size: number, color: string) => {
@@ -141,47 +139,44 @@ const ActionRow = ({
 
 const handleWebVisualizerPress = () => {
   global.app_event.changeMenuVisible(false)
-  navigations.pushVisualizerScreen(commonState.componentIds[commonState.componentIds.length - 1]?.id!)
+  navigations.pushVisualizerScreen(
+    commonState.componentIds[commonState.componentIds.length - 1]?.id!
+  )
 }
 
+const ToolsRows = memo(
+  ({ items, onPress }: { items: (typeof NAV_MENUS)[number][]; onPress: (id: IdType) => void }) => {
+    const t = useI18n()
 
-const ToolsRows = memo(({
-  items,
-  onPress,
-}: {
-  items: (typeof NAV_MENUS)[number][]
-  onPress: (id: IdType) => void
-}) => {
-  const t = useI18n()
-
-  return (
-    <>
-      {SIDEBAR_TOOL_ROWS.map((row) => {
-        switch (row.id) {
-          case 'visualizer':
-            return (
-              <ActionRow
-                key={row.id}
-                icon={row.icon!}
-                label={t('nav_web_visualizer')}
-                onPress={handleWebVisualizerPress}
-              />
-            )
-          /*
+    return (
+      <>
+        {SIDEBAR_TOOL_ROWS.map((row) => {
+          switch (row.id) {
+            case 'visualizer':
+              return (
+                <ActionRow
+                  key={row.id}
+                  icon={row.icon!}
+                  label={t('nav_web_visualizer')}
+                  onPress={handleWebVisualizerPress}
+                />
+              )
+            /*
             下载管理：2026-11-03 起是**导航页**（`nav_download`），走下面的 default 分支渲染成普通菜单行，
             不再用 ActionRow push 那个蒙版屏 —— 用户要求「和插件管理同样的独立页面」。
           */
-          default: {
-            const menu = items.find((item) => item.id === row.id)
-            return menu ? (
-              <MenuItem key={row.id} id={menu.id} icon={menu.icon} onPress={onPress} />
-            ) : null
+            default: {
+              const menu = items.find((item) => item.id === row.id)
+              return menu ? (
+                <MenuItem key={row.id} id={menu.id} icon={menu.icon} onPress={onPress} />
+              ) : null
+            }
           }
-        }
-      })}
-    </>
-  )
-})
+        })}
+      </>
+    )
+  }
+)
 
 const Header = memo(() => {
   const theme = useTheme()
@@ -247,41 +242,35 @@ const Header = memo(() => {
 
 type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
 
-const MenuItem = memo(({
-  id,
-  icon,
-  onPress,
-}: {
-  id: IdType
-  icon: string
-  onPress: (id: IdType) => void
-}) => {
-  const t = useI18n()
-  const fontColor = useDrawerRowColor()
+const MenuItem = memo(
+  ({ id, icon, onPress }: { id: IdType; icon: string; onPress: (id: IdType) => void }) => {
+    const t = useI18n()
+    const fontColor = useDrawerRowColor()
 
-  const getMenuLabel = () => {
-    if (id === 'nav_my_playlist') return '我的'
-    if (id === 'nav_love') return '首页'
-    if (id === 'nav_top') return '榜单'
-    if (id === 'nav_onedrive') return '云盘'
-    return t(id)
+    const getMenuLabel = () => {
+      if (id === 'nav_my_playlist') return '我的'
+      if (id === 'nav_love') return '首页'
+      if (id === 'nav_top') return '榜单'
+      if (id === 'nav_onedrive') return '云盘'
+      return t(id)
+    }
+
+    return (
+      <TouchableOpacity
+        style={styles.menuItem}
+        activeOpacity={1}
+        onPress={() => {
+          onPress(id)
+        }}
+      >
+        <View style={styles.iconContent}>{renderIcon(icon, 18, fontColor)}</View>
+        <Text style={styles.text} size={14} color={fontColor}>
+          {getMenuLabel()}
+        </Text>
+      </TouchableOpacity>
+    )
   }
-
-  return (
-    <TouchableOpacity
-      style={styles.menuItem}
-      activeOpacity={1}
-      onPress={() => {
-        onPress(id)
-      }}
-    >
-      <View style={styles.iconContent}>{renderIcon(icon, 18, fontColor)}</View>
-      <Text style={styles.text} size={14} color={fontColor}>
-        {getMenuLabel()}
-      </Text>
-    </TouchableOpacity>
-  )
-})
+)
 
 const DrawerGaussianBg = memo(
   ({ pic, blur, forceRenderScript }: { pic: string; blur: number; forceRenderScript: boolean }) => {
@@ -320,7 +309,10 @@ export default memo(() => {
   const dynamicPic = useBgPic()
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const useGradient =
-    bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
+    bgStyle === 'trueGaussianGradient' &&
+    isDynamicBg &&
+    dynamicBgGlobal &&
+    typeof dynamicPic === 'string'
   const isLandscape = windowSize.width > windowSize.height
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
@@ -329,13 +321,18 @@ export default memo(() => {
     : themePortraitBg || themeLandscapeBg
   const globalBg =
     customBgPicPath || (isDynamicBg && dynamicBgGlobal ? dynamicPic : null) || themeBg
-  const sidebarBgSource = !applyGlobalBackground
-    ? undefined
-    : typeof globalBg === 'string'
-      ? { uri: globalBg, headers: defaultHeaders }
-      : globalBg
+  // 不再受 `applyGlobalBackground`（自定义主题才显示壁纸）限制：页面有什么图，侧栏就用什么图
+  const sidebarBgSource =
+    typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
   const themeGradientPic = useThemeGradientBg()
-  const themeGradientEnabled = applyGlobalBackground && !!themeGradientPic
+  /*
+    ⚠️ 2026-11-03 用户：「侧栏和页面还是不一样」。
+    原来这里有一道 `applyGlobalBackground`（"只有自定义主题才在侧栏显示壁纸"）的闸门：
+    预设主题（月里嫦娥 / 木叶之村…）在页面里是有壁纸的，但侧栏被判成"净纸面"，
+    于是侧栏是一块纯色、页面是壁纸 —— 两者当然对不上。
+    现在取消这道闸门：**页面有壁纸，侧栏就有壁纸**，用同一份图、同一个透明度与模糊。
+  */
+  const themeGradientEnabled = !!themeGradientPic
   const gaussianPic =
     useGradient && typeof dynamicPic === 'string'
       ? dynamicPic
@@ -343,7 +340,20 @@ export default memo(() => {
         ? themeGradientPic
         : null
   const staticBgSource = sidebarBgSource
-  const showSidebarBg = applyGlobalBackground && (Boolean(gaussianPic) || Boolean(staticBgSource))
+  const showSidebarBg = Boolean(gaussianPic) || Boolean(staticBgSource)
+  /*
+    用户 2026-11-03 要求：展开侧栏时把**实际生效的参数**打出来，便于核对"模糊/透明度到底读到了什么"。
+    看 logcat/GUI 控制台过滤 `[侧栏背景]` 即可。
+  */
+  console.log('[侧栏背景]', {
+    图源类型: typeof globalBg === 'number' ? '预设主题内置图(require)' : typeof globalBg === 'string' ? '用户图/主题图(uri)' : '无',
+    透明度: picOpacity,
+    模糊: blur,
+    高斯分支: gaussianPic ? '有(主题模糊渐变)' : '无',
+    页面底: theme['c-content-background'],
+    窗口底: theme['c-root-background'],
+    显示背景: showSidebarBg,
+  })
 
   const handlePress = useCallback((id: IdType) => {
     switch (id) {
@@ -381,21 +391,32 @@ export default memo(() => {
     <View
       style={{
         ...styles.container,
-        backgroundColor: theme['c-page-base'],
+        /*
+          ⚠️ 2026-11-03 用户：「侧边栏和编辑主题的预览完全不同步」。
+          原来这里用 `c-page-base`（根底 + 内容底**压实**后的实色，本例 = 接近纯黑），
+          而正常页面是「窗口底 `c-root-background` → 页面底 `c-content-background`（半透明）
+          → 背景图」。同一个 30% 的图，压在纯黑上几乎看不见，压在页面底上就正常 ——
+          所以侧栏永远比页面暗一大截。
+          这里改成**和页面逐层同源**：根底 → 页面底 → 图 × 透明度。
+        */
+        backgroundColor: theme['c-root-background'],
       }}
     >
+      {/* 页面底那层（半透明，和 `PageContent` 的第二层同色同序） */}
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
+      />
       {showSidebarBg ? (
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
-        >
-          {gaussianPic ? (
-            <DrawerGaussianBg
-              pic={gaussianPic}
-              blur={blur}
-              forceRenderScript={forceRenderScript}
-            />
-          ) : staticBgSource ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}>
+          {/*
+            ⚠️ 2026-11-03 用户：「侧边栏这模糊是哪来的？」——
+            是 `DrawerGaussianBg`（真高斯，内部固定 28dp 半径）这一支。
+            它只在 `theme.gradientBg`（主题模糊渐变）开着时启用，而且**不吃主题的模糊度**，
+            所以侧栏永远是一坨重糊，而页面（走 `PageBackground` + `blurRadius`) 是 7。
+            现在侧栏和页面用**同一条链**：一张图 + `blurRadius = 主题模糊度`。
+          */}
+          {staticBgSource ? (
             <ImageBackground
               style={StyleSheet.absoluteFill}
               source={staticBgSource}

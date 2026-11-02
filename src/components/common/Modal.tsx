@@ -1,13 +1,9 @@
-// import { createStyle } from '@/utils/tools'
 import { useImperativeHandle, forwardRef, useState, useMemo, useEffect } from 'react'
 import { Modal, TouchableWithoutFeedback, View, type ModalProps as _ModalProps } from 'react-native'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
-// import { useWindowSize } from '@/utils/hooks'
 
-// const styles = createStyle({
-//   container: {
 //     flex: 1,
 //   },
 //   // mask: {
@@ -47,7 +43,6 @@ export default forwardRef<ModalType, ModalProps>(
     ref
   ) => {
     const [visible, setVisible] = useState(false)
-    // const { window: windowSize } = useWindowSize()
     const statusBarHeight = useStatusbarHeight()
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const hideStatusBar = useSettingValue('common.hideStatusBar')
@@ -99,13 +94,19 @@ export default forwardRef<ModalType, ModalProps>(
         onRequestClose={handleRequestClose}
         {...props}
       >
-        <View style={{ flex: 1, paddingTop: statusBarPadding ? statusBarHeight : 0, backgroundColor: bgColor }}>
+        <View
+          style={{
+            flex: 1,
+            paddingTop: statusBarPadding ? statusBarHeight : 0,
+            backgroundColor: bgColor,
+          }}
+        >
           <TouchableWithoutFeedback onPress={handleBgClose} style={{ flex: 1 }}>
             <View style={{ flex: 1 }} />
           </TouchableWithoutFeedback>
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-             {memoChildren}
-           </View>
+            {memoChildren}
+          </View>
         </View>
       </Modal>
     )

@@ -1,5 +1,12 @@
 import TrackPlayer from 'react-native-track-player'
-import { updateOptions, setVolume, setVolumeRaw, setPlaybackRate, migratePlayerCache, onStateChange } from './utils'
+import {
+  updateOptions,
+  setVolume,
+  setVolumeRaw,
+  setPlaybackRate,
+  migratePlayerCache,
+  onStateChange,
+} from './utils'
 import { applySavedEq } from '@/utils/equalizer'
 import { applySavedAudioFx } from '@/utils/audioFx'
 
@@ -27,7 +34,9 @@ const initial = async ({
   })
   global.lx.playerStatus.isInitialized = true
   global.lx.playerStatus.isIniting = false
-  console.log(`[缓存追踪#1] 播放器缓存配置: cacheSize=${cacheSize}MB(${cacheSize > 0 ? '缓存开启' : '缓存关闭'}) maxBuffer=60s`)
+  console.log(
+    `[缓存追踪#1] 播放器缓存配置: cacheSize=${cacheSize}MB(${cacheSize > 0 ? '缓存开启' : '缓存关闭'}) maxBuffer=60s`
+  )
   await updateOptions()
   await setVolume(volume)
   await setPlaybackRate(playRate)
@@ -47,7 +56,10 @@ const safeApply = (fn: (() => void) | undefined) => {
   try {
     void fn()
   } catch (e) {
-    console.error('[Player] 套用音频效果失败（已忽略，不影响播放器初始化）:', e instanceof Error ? e.message : e)
+    console.error(
+      '[Player] 套用音频效果失败（已忽略，不影响播放器初始化）:',
+      e instanceof Error ? e.message : e
+    )
   }
 }
 

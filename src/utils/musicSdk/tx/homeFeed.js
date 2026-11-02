@@ -42,12 +42,17 @@ export default {
   async getTopArtists(limit = 24) {
     const startedAt = Date.now()
     try {
-      const data = await anonymousCgi('singer', 'music.musichallSinger.SingerList', 'GetSingerList', {
-        hastag: 0,
-        area: -100,
-        sex: -100,
-        genre: -100,
-      })
+      const data = await anonymousCgi(
+        'singer',
+        'music.musichallSinger.SingerList',
+        'GetSingerList',
+        {
+          hastag: 0,
+          area: -100,
+          sex: -100,
+          genre: -100,
+        }
+      )
       const hotlist = Array.isArray(data?.hotlist) ? data.hotlist : []
       const list = hotlist
         .map((item) => {
@@ -77,12 +82,17 @@ export default {
   async getRecommendPlaylists(limit = 6) {
     const startedAt = Date.now()
     try {
-      const data = await anonymousCgi('req_0', 'music.recommend.RecommendFeed', 'get_recommend_feed', {
-        direction: 0,
-        page: 1,
-        s_num: 0,
-        v_cache: [],
-      })
+      const data = await anonymousCgi(
+        'req_0',
+        'music.recommend.RecommendFeed',
+        'get_recommend_feed',
+        {
+          direction: 0,
+          page: 1,
+          s_num: 0,
+          v_cache: [],
+        }
+      )
       const shelves = Array.isArray(data?.v_shelf) ? data.v_shelf : []
       const seen = new Set()
       const list = []

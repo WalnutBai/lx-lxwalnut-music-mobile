@@ -19,7 +19,6 @@ export interface BlankViewType {
 }
 
 export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => {
-  // const [listType, setListType] = useState<SearchState['searchType']>('music')
   const [visible, setVisible] = useState(false)
   const hotSearchRef = useRef<HotSearchType>(null)
   const historySearchRef = useRef<HistorySearchType>(null)

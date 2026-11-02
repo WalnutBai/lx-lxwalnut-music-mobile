@@ -26,9 +26,7 @@ const XiaoaiHelpModal = ({ componentId }: { componentId: string }) => {
   return (
     <ModalContent>
       <View style={styles.main}>
-        <Text style={[styles.title, { color: theme['c-font'] }]}>
-          {t('xiaomusic_help_title')}
-        </Text>
+        <Text style={[styles.title, { color: theme['c-font'] }]}>{t('xiaomusic_help_title')}</Text>
         <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
           <MarkdownText content={t('xiaomusic_help_md')} />
         </ScrollView>

@@ -13,7 +13,7 @@ import V4SearchPage from './SearchPage'
 import V4HomePage from './HomePage'
 import V4LeaderboardPage from './LeaderboardPage'
 import SongList from '../Views/SongList'
-import Mylist from '../Views/Mylist'
+
 import Setting from '../Views/Setting'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
@@ -28,7 +28,7 @@ import settingState from '@/store/setting/state'
 import OnlinePlaylist from '../Views/OnlinePlaylist'
 import { NAV_MENUS, SIDEBAR_NAV_IDS, type NAV_ID_Type } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook.ts'
-import { useTheme } from '@/store/theme/hook'
+
 import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
@@ -39,13 +39,6 @@ import Header, { isOwnHeaderPage } from './Header'
 import { orderNavMenus } from '../sidebarNav'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
-
-const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
-  'nav_my_playlist',
-  'nav_tx_playlist',
-  'nav_kg_playlist',
-]
-const DRIVE_NAV_IDS: CommonState['navActiveId'][] = ['nav_onedrive', 'nav_webdav']
 
 const SongListPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_songlist')
@@ -81,147 +74,9 @@ const SongListPage = () => {
   }, [])
 
   return visible ? component : null
-  // return activeId == 1 || activeId == 0  ? SongList : null
 }
 const isMenuVisible = (id: NAV_ID_Type, navStatus: Partial<Record<NAV_ID_Type, boolean>>) =>
   id !== 'nav_play_history' && (id === 'nav_setting' || (navStatus[id] ?? true))
-const LeaderboardPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_top')
-  const component = useMemo(() => <V4LeaderboardPage />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_top') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const MylistPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_love')
-  const component = useMemo(() => <Mylist />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_love') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const MyPlaylistPage = () => {
-  const [visible, setVisible] = useState(ONLINE_PLAYLIST_NAV_IDS.includes(commonState.navActiveId))
-  const component = useMemo(() => <OnlinePlaylist />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (ONLINE_PLAYLIST_NAV_IDS.includes(id)) {
-        requestAnimationFrame(() => setVisible(true))
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((key) => hideKeys.includes(key))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
-
-const OnlineDrivePage = () => {
-  const [visible, setVisible] = useState(DRIVE_NAV_IDS.includes(commonState.navActiveId))
-  const component = useMemo(() => <OnlineDrive />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (DRIVE_NAV_IDS.includes(id)) requestAnimationFrame(() => setVisible(true))
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((key) => hideKeys.includes(key))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
 
 const XiaoaiSpeakerPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_xiaoai')
@@ -305,7 +160,6 @@ const SettingPage = () => {
   }, [])
   return visible ? component : null
 }
-
 
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
@@ -515,47 +369,43 @@ const Main = () => {
       nav_theme: <ThemePage />,
       // 下载管理：侧栏独立 pager 页（2026-11-03，原本是 push 出来的蒙版窗口）
       nav_download: <DownloadPage />,
-      nav_top: splitLeaderboard ? (
-        <V4LeaderboardPage fixedTab="boards" />
-      ) : (
-        <V4LeaderboardPage />
-      ),
+      nav_top: splitLeaderboard ? <V4LeaderboardPage fixedTab="boards" /> : <V4LeaderboardPage />,
       nav_plaza_songlist: <V4LeaderboardPage fixedTab="playlists" />,
       nav_love: (
         <V4HomePage
-            onOpenArtist={(artist) => {
-              const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
-              if (!componentId) return
-              navigations.pushArtistDetailScreen(componentId, {
-                id: artist.id,
-                mid: artist.mid,
-                name: artist.name,
-                picUrl: artist.cover,
-                source: artist.source,
-              })
-            }}
-            onOpenAlbum={(album) => {
-              const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
-              if (!componentId) return
-              navigations.pushAlbumDetailScreen(componentId, {
-                id: album.id,
-                name: album.name,
-                author: album.artist,
-                source: album.source,
-              })
-            }}
-            onOpenMv={(mv) => {
-              void openMv(
-                {
-                  platform: mv.source === 'tx' ? 'tx' : mv.source === 'kg' ? 'kg' : 'wy',
-                  id: String(mv.id),
-                  songName: mv.name,
-                  singerName: mv.artist,
-                },
-                { title: mv.name, artist: mv.artist }
-              )
-            }}
-          />
+          onOpenArtist={(artist) => {
+            const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+            if (!componentId) return
+            navigations.pushArtistDetailScreen(componentId, {
+              id: artist.id,
+              mid: artist.mid,
+              name: artist.name,
+              picUrl: artist.cover,
+              source: artist.source,
+            })
+          }}
+          onOpenAlbum={(album) => {
+            const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+            if (!componentId) return
+            navigations.pushAlbumDetailScreen(componentId, {
+              id: album.id,
+              name: album.name,
+              author: album.artist,
+              source: album.source,
+            })
+          }}
+          onOpenMv={(mv) => {
+            void openMv(
+              {
+                platform: mv.source === 'tx' ? 'tx' : mv.source === 'kg' ? 'kg' : 'wy',
+                id: String(mv.id),
+                songName: mv.name,
+                singerName: mv.artist,
+              },
+              { title: mv.name, artist: mv.artist }
+            )
+          }}
+        />
       ),
       nav_my_playlist: <OnlinePlaylist />,
       nav_onedrive: <OnlineDrive />,

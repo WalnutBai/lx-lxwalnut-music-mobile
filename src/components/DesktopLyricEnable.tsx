@@ -20,7 +20,6 @@ export interface DesktopLyricEnableType {
 export default forwardRef<DesktopLyricEnableType, {}>((props, ref) => {
   const t = useI18n()
   const [visible, setVisible] = useState(false)
-  // const setIsShowDesktopLyric = useDispatch('common', 'setIsShowDesktopLyric')
   const confirmAlertRef = useRef<ConfirmAlertType>(null)
 
   useImperativeHandle(ref, () => ({
@@ -46,10 +45,8 @@ export default forwardRef<DesktopLyricEnableType, {}>((props, ref) => {
       } catch (err) {
         console.log(err instanceof Error ? err.message : err)
         handleShowModal()
-        // return false
       }
     } else await hideDesktopLyric()
-    // return true
     updateSetting({ 'desktopLyric.enable': isEnable })
   }
 

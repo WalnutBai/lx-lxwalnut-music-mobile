@@ -151,12 +151,10 @@ const Content = () => {
 const Footer = ({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const isAgreePact = useSettingValue('common.isAgreePact')
-  // const checkUpdate = useDispatch('common', 'checkUpdate')
   const [time, setTime] = useState(5)
 
   const handleRejct = () => {
     exitApp()
-    // Navigation.dismissOverlay(componentId)
   }
 
   const handleConfirm = () => {

@@ -10,10 +10,7 @@ import TransitionGuardView from '../../components/TransitionGuardView'
 
 const PlayerOld = memo(({ componentId }: { componentId: string }) => {
   return (
-    <TransitionGuardView
-      style={styles.container}
-      nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}
-    >
+    <TransitionGuardView style={styles.container} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
       <PlayInfo />
       <ControlBtn isNewUI={false} />
       <MoreBtn componentId={componentId} />

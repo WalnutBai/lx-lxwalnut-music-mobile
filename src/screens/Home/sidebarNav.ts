@@ -5,7 +5,6 @@ import { useSettingValue } from '@/store/setting/hook'
 import type { Message } from '@/lang'
 import type { InitState } from '@/store/common/state'
 
-
 export type NavGroupKey = 'discover' | 'library' | 'tools'
 
 export const NAV_GROUP_ORDER: NavGroupKey[] = ['discover', 'library', 'tools']
@@ -105,7 +104,8 @@ export const orderNavMenus = (menus: (typeof NAV_MENUS)[number][]) => {
     buckets.get(key)!.push(menu)
   }
   for (const key of NAV_GROUP_ORDER) {
-    const seq: ReadonlyArray<string> = key === 'tools' ? TOOLS_SEQUENCE_IDS : NAV_GROUP_SEQUENCE[key]
+    const seq: ReadonlyArray<string> =
+      key === 'tools' ? TOOLS_SEQUENCE_IDS : NAV_GROUP_SEQUENCE[key]
     const rank = (id: string) => {
       const i = seq.indexOf(id)
       return i === -1 ? seq.length : i

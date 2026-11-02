@@ -6,7 +6,6 @@ import Input, { type InputType } from '@/components/common/Input'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
-// import SourceSelector, { type SourceSelectorProps, type SourceSelectorType } from '../SourceSelector'
 import { type Source } from '@/store/songlist/state'
 
 interface IdInputType {
@@ -60,7 +59,7 @@ export default forwardRef<ModalType, ModalProps>(({ onOpenId }, ref) => {
   const t = useI18n()
 
   const handleShow = (source: Source) => {
-    setAlertKey(k => k + 1)
+    setAlertKey((k) => k + 1)
     requestAnimationFrame(() => {
       alertRef.current?.setVisible(true)
       setTimeout(() => {

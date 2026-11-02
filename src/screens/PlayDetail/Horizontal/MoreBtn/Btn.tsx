@@ -27,10 +27,15 @@ export default ({
       activeOpacity={0.5}
       onPress={onPress}
     >
-      {icon.startsWith('svg:')
-        ? <SvgIcon name={icon.replace('svg:', '')} color={color ?? theme['c-font-label']} rawSize={s(BTN_ICON_SIZE_RAW)} />
-        : <Icon name={icon} color={color ?? theme['c-font-label']} rawSize={s(BTN_ICON_SIZE_RAW)} />
-      }
+      {icon.startsWith('svg:') ? (
+        <SvgIcon
+          name={icon.replace('svg:', '')}
+          color={color ?? theme['c-font-label']}
+          rawSize={s(BTN_ICON_SIZE_RAW)}
+        />
+      ) : (
+        <Icon name={icon} color={color ?? theme['c-font-label']} rawSize={s(BTN_ICON_SIZE_RAW)} />
+      )}
     </TouchableOpacity>
   )
 }

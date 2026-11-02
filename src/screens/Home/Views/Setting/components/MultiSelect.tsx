@@ -19,7 +19,7 @@ export interface MultiSelectOption {
   checked: boolean
 }
 
-export interface MultiSelectProps {
+interface MultiSelectProps {
   options: readonly MultiSelectOption[]
   onToggle: (id: string) => void
   summary: string
@@ -27,7 +27,7 @@ export interface MultiSelectProps {
   minWidth?: number
 }
 
-export interface MultiSelectType {
+interface MultiSelectType {
   show: () => void
 }
 
@@ -70,9 +70,7 @@ const MultiSelect = forwardRef<MultiSelectType, MultiSelectProps>((props, ref) =
   const showBelow = spaceBelow >= cardHeight + s(8)
   const maxLeft = Math.max(windowSize.width - cardWidth - s(8), s(8))
   const cardLeft = Math.min(Math.max(frame.x + frame.w - cardWidth, s(8)), maxLeft)
-  const cardTop = showBelow
-    ? frame.y + frame.h + s(4)
-    : Math.max(frame.y - cardHeight - s(4), s(8))
+  const cardTop = showBelow ? frame.y + frame.h + s(4) : Math.max(frame.y - cardHeight - s(4), s(8))
 
   const tintColors = { true: theme['c-primary'], false: theme['c-600'] }
 

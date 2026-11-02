@@ -1,8 +1,5 @@
 import { encryptMsg, decryptMsg } from './utils'
 import { callObj } from './sync'
-// import { action as commonAction } from '@/store/modules/common'
-// import { getStore } from '@/store'
-// import registerSyncListHandler from './syncList'
 import log from '../log'
 import { aesEncrypt } from '../utils'
 import { setSyncStatus } from '@/core/sync'
@@ -145,7 +142,6 @@ const heartbeatTools = {
 }
 
 let client: LX.Sync.Socket | null
-// let listSyncPromise: Promise<void>
 export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
   client = new WebSocket(
     `${urlInfo.wsProtocol}//${urlInfo.hostPath}/socket?i=${encodeURIComponent(keyInfo.clientId)}&t=${encodeURIComponent(aesEncrypt(SYNC_CODE.msgConnect, keyInfo.key))}`
@@ -192,7 +188,6 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
       log.r_error(
         `sync_call_failed name=${name} path=${path.join('.')} reason=${error instanceof Error ? error.message : String(error)}`
       )
-      // if (groupName == null) return
       // client?.close(SYNC_CLOSE_CODE.failed)
       // sendSyncStatus({
       //   status: false,
@@ -237,7 +232,6 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
 
   const initMessage = 'Wait syncing...'
   client.addEventListener('open', () => {
-    // const store = getStore()
     // global.lx.syncKeyInfo = keyInfo
     client!.isReady = false
     client!.moduleReadys = {

@@ -54,8 +54,7 @@ export const saveData = async (key: string, value: any) => {
     if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
       oldPartKeys = parseMeta(old)
     }
-  } catch {
-  }
+  } catch {}
 
   try {
     await AsyncStorage.multiSet(datas)

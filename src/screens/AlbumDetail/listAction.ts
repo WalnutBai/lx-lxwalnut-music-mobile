@@ -9,8 +9,7 @@ const getAlbumSourceListId = (albumId: string | number) => `album_${albumId}`
 export const findCollectedAlbum = (albumId: string | number, source: LX.OnlineSource) => {
   const identity = getSourceListIdentity(source, getAlbumSourceListId(albumId))
   return listState.userList.find(
-    (l) =>
-      l.source === source && getSourceListIdentity(source, l.sourceListId || '') === identity
+    (l) => l.source === source && getSourceListIdentity(source, l.sourceListId || '') === identity
   )
 }
 

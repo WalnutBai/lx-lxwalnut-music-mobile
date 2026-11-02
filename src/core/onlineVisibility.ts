@@ -1,6 +1,6 @@
 import settingState from '@/store/setting/state'
 
-export const ONLINE_MODULES: LX.OnlineModuleKey[] = ['home', 'songlist', 'leaderboard', 'search']
+const ONLINE_MODULES: LX.OnlineModuleKey[] = ['home', 'songlist', 'leaderboard', 'search']
 
 export const ONLINE_PLATFORMS: LX.OnlinePlatformId[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'bilibili']
 
@@ -13,10 +13,7 @@ export const PLATFORM_MODULES: Record<LX.OnlinePlatformId, LX.OnlineModuleKey[]>
   bilibili: ['search'],
 }
 
-export const isOnlinePlatformVisible = (
-  source: string,
-  module: LX.OnlineModuleKey
-): boolean => {
+export const isOnlinePlatformVisible = (source: string, module: LX.OnlineModuleKey): boolean => {
   const map = (settingState.setting as any)?.['online.platformVisibility'] as
     | LX.OnlinePlatformVisibility
     | undefined
@@ -27,7 +24,7 @@ export const isSearchPlatformEnabled = (source: string): boolean => {
   return isOnlinePlatformVisible(source, 'search')
 }
 
-export const filterVisibleSources = <T extends string>(
+const filterVisibleSources = <T extends string>(
   list: readonly T[],
   module: LX.OnlineModuleKey
 ): T[] => list.filter((item) => item === 'all' || isOnlinePlatformVisible(item, module))

@@ -1,9 +1,7 @@
 import { useRef } from 'react'
-// import { View } from 'react-native'
 
 import Menu, { type MenuType, type MenuProps, type Menus } from './Menu'
 import Button, { type BtnType, type BtnProps } from './Button'
-// import { useLayout } from '@/utils/hooks'
 
 export interface DorpDownMenuProps<T extends Menus> extends Omit<MenuProps<T>, 'width'> {
   children: React.ReactNode

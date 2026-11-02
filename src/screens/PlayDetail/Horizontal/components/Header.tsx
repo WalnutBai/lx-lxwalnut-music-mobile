@@ -1,5 +1,5 @@
 import { memo, useRef, useMemo, useCallback } from 'react'
-import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native'
+import { View, StyleSheet, TouchableOpacity } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { pop, navigations } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
@@ -85,7 +85,12 @@ const Title = () => {
               )
             }
           >
-            <Text numberOfLines={1} style={{ fontSize: s(12) }} size={12} color={theme['c-font-label']}>
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: s(12) }}
+              size={12}
+              color={theme['c-font-label']}
+            >
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
@@ -100,7 +105,12 @@ const Title = () => {
                 !albumId
               }
             >
-              <Text numberOfLines={1} style={{ fontSize: s(12) }} size={12} color={theme['c-font-label']}>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: s(12) }}
+                size={12}
+                color={theme['c-font-label']}
+              >
                 {` · ${albumName}`}
               </Text>
             </TouchableOpacity>
@@ -112,7 +122,11 @@ const Title = () => {
     return (
       <View style={styles.singerContainer}>
         <TouchableOpacity onPress={() => handleArtistPress()}>
-          <Text style={[styles.singerText, { fontSize: s(12) }]} size={12} color={theme['c-font-label']}>
+          <Text
+            style={[styles.singerText, { fontSize: s(12) }]}
+            size={12}
+            color={theme['c-font-label']}
+          >
             {musicInfo.artists.map((artist) => artist.name).join(' / ')}
           </Text>
         </TouchableOpacity>
@@ -127,7 +141,12 @@ const Title = () => {
               !albumId
             }
           >
-            <Text numberOfLines={1} style={{ fontSize: s(12) }} size={12} color={theme['c-font-label']}>
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: s(12) }}
+              size={12}
+              color={theme['c-font-label']}
+            >
               {` · ${albumName}`}
             </Text>
           </TouchableOpacity>

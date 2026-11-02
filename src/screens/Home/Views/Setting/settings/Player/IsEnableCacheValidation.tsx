@@ -10,12 +10,15 @@ export default memo(() => {
   const isEnableCacheValidation = useSettingValue('player.enableCacheValidation')
   const isEnableAudioPreload = useSettingValue('player.isEnableAudioPreload')
 
-  const setEnableCacheValidation = useCallback((val: boolean) => {
-    updateSetting({ 'player.enableCacheValidation': val })
-    if (val && isEnableAudioPreload) {
-      toast(t('setting_play_cache_validation_warning'))
-    }
-  }, [isEnableAudioPreload, t])
+  const setEnableCacheValidation = useCallback(
+    (val: boolean) => {
+      updateSetting({ 'player.enableCacheValidation': val })
+      if (val && isEnableAudioPreload) {
+        toast(t('setting_play_cache_validation_warning'))
+      }
+    },
+    [isEnableAudioPreload, t]
+  )
 
   return (
     <CheckBoxItem

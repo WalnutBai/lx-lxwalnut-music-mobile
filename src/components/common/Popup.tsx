@@ -47,7 +47,7 @@ const styles = createStyle({
   },
 })
 
-export interface PopupProps {
+interface PopupProps {
   onHide?: () => void
   keyHide?: boolean
   bgHide?: boolean

@@ -11,7 +11,7 @@ export interface SubscribedAlbumInfo {
   id: string | number
   name: string
   picUrl: string
-  artists: Array<{ id: string | number, name: string }>
+  artists: Array<{ id: string | number; name: string }>
   publishTime: number
   size: number
 }

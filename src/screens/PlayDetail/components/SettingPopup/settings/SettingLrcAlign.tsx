@@ -28,7 +28,6 @@ const Item = ({
   change: (id: Align_Type) => void
 }) => {
   const isActive = useActive(id)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return (
     <CheckBox
       marginBottom={3}

@@ -66,56 +66,58 @@ interface HeatmapProps {
   onPressDay?: (day: HeatmapDay) => void
 }
 
-export default memo(({ weeks, cellSize = 16, lessText, moreText, weekLabels, onPressDay }: HeatmapProps) => {
-  const theme = useTheme()
-  return (
-    <View style={styles.container}>
-      <View style={styles.gridRow}>
-        <View style={styles.weekLabelCol}>
-          {weekLabels.map((label, index) => (
-            <View key={index} style={{ height: cellSize + 4, justifyContent: 'center' }}>
-              {index % 2 === 0 ? (
-                <Text size={10} color={theme['c-font-label']}>
-                  {label}
-                </Text>
-              ) : null}
-            </View>
-          ))}
+export default memo(
+  ({ weeks, cellSize = 16, lessText, moreText, weekLabels, onPressDay }: HeatmapProps) => {
+    const theme = useTheme()
+    return (
+      <View style={styles.container}>
+        <View style={styles.gridRow}>
+          <View style={styles.weekLabelCol}>
+            {weekLabels.map((label, index) => (
+              <View key={index} style={{ height: cellSize + 4, justifyContent: 'center' }}>
+                {index % 2 === 0 ? (
+                  <Text size={10} color={theme['c-font-label']}>
+                    {label}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+          <View style={styles.weeksRow}>
+            {weeks.map((week, wi) => (
+              <View key={wi}>
+                {week.map((day) => (
+                  <HeatCell key={day.ts} day={day} size={cellSize} onPress={onPressDay} />
+                ))}
+              </View>
+            ))}
+          </View>
         </View>
-        <View style={styles.weeksRow}>
-          {weeks.map((week, wi) => (
-            <View key={wi}>
-              {week.map((day) => (
-                <HeatCell key={day.ts} day={day} size={cellSize} onPress={onPressDay} />
-              ))}
-            </View>
+        <View style={styles.legend}>
+          <Text size={11} color={theme['c-font-label']}>
+            {lessText}
+          </Text>
+          {[0, 1, 2, 3, 4].map((level) => (
+            <View
+              key={level}
+              style={{
+                width: 11,
+                height: 11,
+                marginHorizontal: 2,
+                borderRadius: 3,
+                backgroundColor: level > 0 ? theme['c-primary'] : theme['c-border-background'],
+                opacity: level > 0 ? LEVEL_OPACITY[level] : 1,
+              }}
+            />
           ))}
+          <Text size={11} color={theme['c-font-label']}>
+            {moreText}
+          </Text>
         </View>
       </View>
-      <View style={styles.legend}>
-        <Text size={11} color={theme['c-font-label']}>
-          {lessText}
-        </Text>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <View
-            key={level}
-            style={{
-              width: 11,
-              height: 11,
-              marginHorizontal: 2,
-              borderRadius: 3,
-              backgroundColor: level > 0 ? theme['c-primary'] : theme['c-border-background'],
-              opacity: level > 0 ? LEVEL_OPACITY[level] : 1,
-            }}
-          />
-        ))}
-        <Text size={11} color={theme['c-font-label']}>
-          {moreText}
-        </Text>
-      </View>
-    </View>
-  )
-})
+    )
+  }
+)
 
 const styles = createStyle({
   container: {

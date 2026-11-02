@@ -1,16 +1,16 @@
-import { View } from 'react-native';
-import { useSettingValue } from '@/store/setting/hook';
-import { updateSetting } from '@/core/common';
-import { useI18n } from '@/lang';
-import CheckBox from '@/components/common/CheckBox';
-import styles from './style';
+import { View } from 'react-native'
+import { useSettingValue } from '@/store/setting/hook'
+import { updateSetting } from '@/core/common'
+import { useI18n } from '@/lang'
+import CheckBox from '@/components/common/CheckBox'
+import styles from './style'
 
 export default ({ inline = false }: { inline?: boolean } = {}) => {
-  const t = useI18n();
-  const isShowQuality = useSettingValue('playDetail.isShowQuality');
+  const t = useI18n()
+  const isShowQuality = useSettingValue('playDetail.isShowQuality')
   const setShowQuality = (show: boolean) => {
-    updateSetting({ 'playDetail.isShowQuality': show });
-  };
+    updateSetting({ 'playDetail.isShowQuality': show })
+  }
 
   return (
     <View style={inline ? [styles.container, styles.containerInline] : styles.container}>
@@ -22,5 +22,5 @@ export default ({ inline = false }: { inline?: boolean } = {}) => {
         />
       </View>
     </View>
-  );
-};
+  )
+}

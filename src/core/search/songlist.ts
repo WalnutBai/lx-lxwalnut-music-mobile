@@ -29,18 +29,13 @@ export const search = async (
   }
 
   const listInfo = searchSonglistState.listInfos[sourceId]!
-  // if (!text) return []
   const key = `${page}__${sourceId}__${text}`
   if (listInfo.key == key && listInfo.list.length) return listInfo.list
   if (sourceId == 'all') {
     listInfo.key = key
     let task = []
     for (const source of searchSonglistState.sources) {
-      if (
-        source == 'all' ||
-        (page > 1 && page > searchSonglistState.maxPages[source]!)
-      )
-        continue
+      if (source == 'all' || (page > 1 && page > searchSonglistState.maxPages[source]!)) continue
       if (!isSearchPlatformEnabled(source)) continue
       task.push(
         (

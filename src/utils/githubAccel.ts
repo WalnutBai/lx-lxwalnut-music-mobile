@@ -1,10 +1,5 @@
 import { getData, saveData } from '@/plugins/storage'
-import {
-  RELEASE_OWNER,
-  RELEASE_REPO,
-  RELEASE_BRANCH,
-  storageDataPrefix,
-} from '@/config/constant'
+import { RELEASE_OWNER, RELEASE_REPO, RELEASE_BRANCH, storageDataPrefix } from '@/config/constant'
 import { httpGet } from '@/utils/request'
 import { log } from '@/utils/log'
 
@@ -13,20 +8,20 @@ const PROBE_PATH = 'publish/announcement.json'
 const PROBE_TIMEOUT = 4000
 const CACHE_MAX_AGE = 30 * 60 * 1000
 
-export type AccelKind = 'direct' | 'proxy' | 'jsdelivr'
+type AccelKind = 'direct' | 'proxy' | 'jsdelivr'
 
-export type AccelSource = {
+type AccelSource = {
   id: string
   label: string
   kind: AccelKind
   base: string
 }
 
-export type AccelCandidate = AccelSource & {
+type AccelCandidate = AccelSource & {
   url: string
 }
 
-export type AccelProbeResult = {
+type AccelProbeResult = {
   id: string
   label: string
   latency: number
@@ -66,7 +61,7 @@ const JSDELIVR_HOSTS = [
 
 const RAW_ONLY_HOSTS = new Set(['gh.con.sh', 'ghproxy.link', 'ghps.cc', 'ghproxy.cfd'])
 
-export const ACCEL_SOURCES: AccelSource[] = [
+const ACCEL_SOURCES: AccelSource[] = [
   { id: 'direct', label: 'direct', kind: 'direct', base: '' },
   ...PROXY_HOSTS.map<AccelSource>((host) => ({
     id: host,
@@ -108,7 +103,7 @@ const toAccelUrl = (source: AccelSource, githubUrl: string) => {
   }
 }
 
-export const buildCandidates = (githubUrl: string): AccelCandidate[] => {
+const buildCandidates = (githubUrl: string): AccelCandidate[] => {
   const isReleaseAsset = githubUrl.includes('/releases/download/')
   const candidates: AccelCandidate[] = []
   for (const source of ACCEL_SOURCES) {

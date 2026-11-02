@@ -9,7 +9,7 @@ const fetchingDetails = new Set()
 export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, silent = false) => {
   let latestMusicInfo = null
   for (const list of allMusicList.values()) {
-    const found = list.find(item => item.id === musicInfo.id)
+    const found = list.find((item) => item.id === musicInfo.id)
     if (found) {
       latestMusicInfo = found
       break
@@ -18,11 +18,12 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
   const currentMusicInfo = latestMusicInfo || musicInfo
   if (currentMusicInfo.meta?._full) return currentMusicInfo
 
-  const songmid = currentMusicInfo.meta?.songmid
-    || currentMusicInfo.songmid
-    || currentMusicInfo.meta?.songId
-    || currentMusicInfo.meta?.id
-    || currentMusicInfo.id
+  const songmid =
+    currentMusicInfo.meta?.songmid ||
+    currentMusicInfo.songmid ||
+    currentMusicInfo.meta?.songId ||
+    currentMusicInfo.meta?.id ||
+    currentMusicInfo.id
   if (!songmid) return currentMusicInfo
 
   const fetchKey = String(songmid)
@@ -36,7 +37,7 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
     }
 
     const oldMeta = currentMusicInfo.meta || {}
-    const newTypes = Object.keys(detail._types).map(type => ({
+    const newTypes = Object.keys(detail._types).map((type) => ({
       type,
       size: detail._types[type].size,
     }))
@@ -62,10 +63,10 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
 
     const listIdsToUpdate = []
     for (const [listId, list] of allMusicList.entries()) {
-      if (list.some(item => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
+      if (list.some((item) => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
     }
     if (listIdsToUpdate.length) {
-      void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })))
+      void updateListMusics(listIdsToUpdate.map((id) => ({ id, musicInfo: updatedMusicInfo })))
     }
 
     if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
@@ -76,13 +77,15 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
     return updatedMusicInfo
   } catch (error) {
     if (++retryNum > 2) {
-      log.error(`SEARCH quality_detail_failed musicId=${songmid} reason=${error?.message ?? 'unknown'}`)
+      log.error(
+        `SEARCH quality_detail_failed musicId=${songmid} reason=${error?.message ?? 'unknown'}`
+      )
       fetchingDetails.delete(fetchKey)
       return { ...currentMusicInfo, meta: { ...currentMusicInfo.meta, _full: false } }
     }
 
     const delay = 200
-    await new Promise(resolve => setTimeout(resolve, delay))
+    await new Promise((resolve) => setTimeout(resolve, delay))
 
     return fetchAndApplyTxDetailedQuality(currentMusicInfo, retryNum, silent)
   }

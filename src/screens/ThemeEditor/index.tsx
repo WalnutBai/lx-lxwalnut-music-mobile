@@ -3,7 +3,7 @@ import { View, ScrollView, StyleSheet, TouchableOpacity, TextInput, Image } from
 
 import { useI18n } from '@/lang'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { setComponentId, updateSetting } from '@/core/common'
+import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
@@ -22,7 +22,6 @@ import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import { copyFontToTheme, removeThemeFont, THEME_FONT_DIR } from '@/core/theme/font'
 import Slider from '@/components/common/Slider'
-import { useSettingValue } from '@/store/setting/hook'
 
 const THEME_BG_DIR = privateStorageDirectoryPath + '/theme_images'
 
@@ -98,15 +97,14 @@ const mixSolid = (base: string, ratio: number, isDark: boolean): string => {
     b = parseInt(hex[1].slice(4, 6), 16)
   }
   const t = isDark ? 255 : 0
-  const mix = (c: number) => Math.round(c * (1 - ratio) + t * ratio).toString(16).padStart(2, '0')
+  const mix = (c: number) =>
+    Math.round(c * (1 - ratio) + t * ratio)
+      .toString(16)
+      .padStart(2, '0')
   return `#${mix(r)}${mix(g)}${mix(b)}`
 }
 
-const fallbackColorOf = (
-  itemKey: string,
-  config: LX.Theme['config'],
-  theme: LX.Theme
-): string => {
+const fallbackColorOf = (itemKey: string, config: LX.Theme['config'], theme: LX.Theme): string => {
   const colors = config.themeColors
   const contentBg = colors['c-primary-light-1000']
   switch (itemKey) {
@@ -189,7 +187,6 @@ const toRgba = (color: string, alpha: number): string => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-
 type ThemeSeed = { primary: string; font: string; extInfo: LX.Theme['config']['extInfo'] }
 
 const UPSTREAM_CUSTOM_THEME: ThemeSeed = {
@@ -228,7 +225,11 @@ const createNewTheme = (): LX.Theme => ({
   isDark: false,
   isCustom: true,
   config: {
-    themeColors: createThemeColors(UPSTREAM_CUSTOM_THEME.primary, UPSTREAM_CUSTOM_THEME.font, false),
+    themeColors: createThemeColors(
+      UPSTREAM_CUSTOM_THEME.primary,
+      UPSTREAM_CUSTOM_THEME.font,
+      false
+    ),
     extInfo: { ...UPSTREAM_CUSTOM_THEME.extInfo },
   },
   darkConfig: {
@@ -270,18 +271,25 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     themeState.theme.isDark ? 'dark' : 'light'
   )
   const [orient, setOrient] = useState<BgOrient>('portrait')
-  const themeBlurOf = (cfg: LX.Theme['config']) => {
-    const n = Number(cfg.extInfo['bg-blur'])
-    return Number.isFinite(n) ? n : 20
+  /*
+    ⚠️ 2026-11-03 用户：「参数表里不一」——编辑器显示 7/30，实际却是 26/83。
+    原因是编辑器只读**当前编辑方向**那一份，而 App 构建主题时是
+    「当前配置 → 另一份配置 → 默认值」三段查找。两边规则不同 → 显示与应用对不上。
+    这里改成同一条规则（先当前、再另一份），显示值 = 实际生效值。
+  */
+  const pickBgNum = (key: 'bg-blur' | 'bg-opacity', fallback: number) => {
+    const pick = (raw: string | undefined): number | null => {
+      if (raw == null || raw === '') return null
+      const n = Number(raw)
+      return Number.isFinite(n) ? n : null
+    }
+    const cur = editMode === 'dark' ? editingTheme?.darkConfig : editingTheme?.config
+    const other = editMode === 'dark' ? editingTheme?.config : editingTheme?.darkConfig
+    return pick(cur?.extInfo?.[key]) ?? pick(other?.extInfo?.[key]) ?? fallback
   }
-  const themeOpacityOf = (cfg: LX.Theme['config']) => {
-    const n = Number(cfg.extInfo['bg-opacity'])
-    return Number.isFinite(n) ? n : 60
-  }
-  const editingConfig =
-    editMode === 'dark' ? editingTheme?.darkConfig || editingTheme?.config : editingTheme?.config
-  const themeBlur = editingConfig ? themeBlurOf(editingConfig) : 20
-  const themeOpacity = editingConfig ? themeOpacityOf(editingConfig) : 60
+  // 没设置过 = 不模糊 / 不透明（与主题层 `readBgNum` 的默认值一致）
+  const themeBlur = pickBgNum('bg-blur', 0)
+  const themeOpacity = pickBgNum('bg-opacity', 100)
   const [blurDraft, setBlurDraft] = useState<number | null>(null)
   const [opacityDraft, setOpacityDraft] = useState<number | null>(null)
   const blurShown = blurDraft ?? themeBlur
@@ -482,9 +490,17 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        const target =
-          editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
-        target.extInfo['bg-blur'] = String(Math.round(value))
+        /*
+          ⚠️ 2026-11-03 修「设置完参数返回之后就没效果」：
+          模糊度 / 透明度**不是颜色**，不该跟着「亮色 / 暗色」分家。
+          原来只写当前编辑方向那一份（默认亮色），而 App 跑在**暗色**时读的是
+          `darkConfig` —— 于是拖完滑杆、返回，看到的还是暗色那份的旧值（0 效果）。
+          现在两份一起写。
+        */
+        newTheme.config.extInfo['bg-blur'] = String(Math.round(value))
+        if (newTheme.darkConfig) {
+          newTheme.darkConfig.extInfo['bg-blur'] = String(Math.round(value))
+        }
         return newTheme
       })
     },
@@ -499,9 +515,11 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        const target =
-          editMode === 'light' ? newTheme.config : newTheme.darkConfig || newTheme.config
-        target.extInfo['bg-opacity'] = String(Math.round(value))
+        // 同上：亮/暗两份都写，避免「编辑亮色、显示暗色 → 没效果」
+        newTheme.config.extInfo['bg-opacity'] = String(Math.round(value))
+        if (newTheme.darkConfig) {
+          newTheme.darkConfig.extInfo['bg-opacity'] = String(Math.round(value))
+        }
         return newTheme
       })
     },
@@ -612,7 +630,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     [editMode]
   )
 
-
   const handleSelectFont = useCallback(() => {
     const currentTheme = editingThemeRef.current
     if (!currentTheme) return
@@ -646,8 +663,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     if (!currentTheme) return
     try {
       await removeThemeFont(currentTheme.id)
-    } catch {
-    }
+    } catch {}
     setEditingTheme((prev) => {
       if (!prev) return prev
       const newTheme = copyTheme(prev)
@@ -680,9 +696,14 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       })
     })
     toast(t('theme_edit_modal__save_success'))
-    if (themeId && themeId === themeState.theme.id) {
-      void getTheme().then(applyTheme)
-    }
+    /*
+      ⚠️ 2026-11-03：原来只有 `themeId === themeState.theme.id` 才重新应用主题，
+      某些入口（主题管理里「编辑主题」）传进来的 `themeId` 与当前 id 对不上时，
+      保存后**界面不刷新**，用户看到的就是"改完没效果"。
+      保存后无条件重算一次主题：多算一次的代价可以忽略，但能保证所见即所得。
+    */
+    void themeId
+    void getTheme().then(applyTheme)
     void pop(componentId)
   }, [editingTheme, themeName, originBgs, t, componentId, themeId])
 
@@ -873,9 +894,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                   setOrient(slotOrient)
                 }}
               >
-                <View
-                  style={[styles.slotBox, { borderColor: active ? primary : toRgba(fg, 0.2) }]}
-                >
+                <View style={[styles.slotBox, { borderColor: active ? primary : toRgba(fg, 0.2) }]}>
                   {uri ? (
                     <Image source={{ uri }} style={styles.slotImage} resizeMode="cover" />
                   ) : (
@@ -1151,7 +1170,6 @@ const TemplatePicker = memo(
   ({ themes, onSelect, onClose, currentThemeId }: TemplatePickerProps) => {
     const theme = useTheme()
     const [selectedId, setSelectedId] = useState<string | null>(null)
-    const selectedTheme = themes.find((t) => t.id === selectedId) || null
 
     return (
       <View style={templateStyles.overlay}>

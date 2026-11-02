@@ -1,8 +1,5 @@
-// import '../../polyfill/array.find'
-
 import { httpFetch } from '../../request'
 import { formatPlayTime, decodeName } from '../../index'
-// import { debug } from '../../utils/env'
 import { formatSinger } from './util'
 
 export default {
@@ -26,7 +23,6 @@ export default {
     for (let i = 0; i < rawData.length; i++) {
       const info = rawData[i]
       let songId = info.MUSICRID.replace('MUSIC_', '')
-      // const format = (info.FORMATS || info.formats).split('|')
 
       if (!info.N_MINFO) {
         console.log('N_MINFO is undefined')
@@ -86,7 +82,10 @@ export default {
         interval: Number.isNaN(interval) ? 0 : formatPlayTime(interval),
         albumName: info.ALBUM ? decodeName(info.ALBUM) : '',
         lrc: null,
-        img: info.web_albumpic_short ? 'https://img1.kuwo.cn/star/albumcover/' + info.web_albumpic_short.replace('120/', '500/') : null,
+        img: info.web_albumpic_short
+          ? 'https://img1.kuwo.cn/star/albumcover/' +
+            info.web_albumpic_short.replace('120/', '500/')
+          : null,
         otherSource: null,
         types,
         _types,

@@ -2,7 +2,11 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { parseVoiceCommand, type VoiceCommand } from '@/utils/voiceCommandHandler'
 import { toNewMusicInfo } from '@/utils'
-import { fetchConversation, loginWithCookie, getHardwareByDid, XiaomiNotLoggedInError } from '@/core/xiaomusic/xiaomiCloud'
+import {
+  fetchConversation,
+  getHardwareByDid,
+  XiaomiNotLoggedInError,
+} from '@/core/xiaomusic/xiaomiCloud'
 import {
   markXiaomiExternalInterruption,
   pushMusicToXiaomiSpeaker,
@@ -138,7 +142,9 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
     const item = list[i]
     const musicInfo = toNewMusicInfo(item) as LX.Music.MusicInfoOnline
     if (!musicInfo) {
-      log.warn(`XIAOAI song_convert_failed index=${i + 1} name="${item.name}" reason=parse_failed action=skip`)
+      log.warn(
+        `XIAOAI song_convert_failed index=${i + 1} name="${item.name}" reason=parse_failed action=skip`
+      )
       continue
     }
     try {
@@ -214,7 +220,9 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
       toast(`正在播放: ${cur.song.name}`)
     }
   } catch (err: any) {
-    log.warn(`XIAOAI push_failed keyword="${query}" source=${source} reason=${err?.message} action=queue_ready`)
+    log.warn(
+      `XIAOAI push_failed keyword="${query}" source=${source} reason=${err?.message} action=queue_ready`
+    )
   }
 
   const songLines = songs
@@ -231,7 +239,9 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
 async function handlePlaylistSearch(query: string, platform?: string): Promise<void> {
   const source = platform || defaultSource()
   if (!musicSdk[source]) {
-    log.error(`XIAOAI playlist_search_failed source=${source} stage=source_check reason=unsupported`)
+    log.error(
+      `XIAOAI playlist_search_failed source=${source} stage=source_check reason=unsupported`
+    )
     return
   }
 
@@ -247,7 +257,9 @@ async function handlePlaylistSearch(query: string, platform?: string): Promise<v
   const detail = await musicSdk[source].songList.getListDetail(target.id, 1)
   const songs: LX.Music.MusicInfoOnline[] = detail?.list ?? []
   if (!songs.length) {
-    log.error(`XIAOAI playlist_play_failed stage=detail listId=${target.id} name="${target.name}" reason=empty_result`)
+    log.error(
+      `XIAOAI playlist_play_failed stage=detail listId=${target.id} name="${target.name}" reason=empty_result`
+    )
     return
   }
   if (xiaoaiCast.isCastActive()) {
@@ -263,7 +275,9 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
 
   if (!musicSdk[source] || !musicSdk[source].user) {
     emitLog('error', `${sourceName} 用户歌单功能不可用或未登录`)
-    log.error(`XIAOAI playlist_search_failed source=${source} stage=user_playlists reason=unsupported`)
+    log.error(
+      `XIAOAI playlist_search_failed source=${source} stage=user_playlists reason=unsupported`
+    )
     return
   }
 
@@ -290,7 +304,9 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
     }
   } catch (err: any) {
     emitLog('error', `获取${sourceName}歌单失败: ${err?.message}`)
-    log.error(`XIAOAI playlist_fetch_failed source=${source} stage=user_playlists reason=${err?.message}`)
+    log.error(
+      `XIAOAI playlist_fetch_failed source=${source} stage=user_playlists reason=${err?.message}`
+    )
     return
   }
 
@@ -315,7 +331,9 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
   const songs: LX.Music.MusicInfoOnline[] = detail?.list ?? []
   if (!songs.length) {
     emitLog('error', `歌单"${match.name}"为空`)
-    log.error(`XIAOAI playlist_play_failed stage=detail listId=${detailId} name="${match.name}" reason=empty_result`)
+    log.error(
+      `XIAOAI playlist_play_failed stage=detail listId=${detailId} name="${match.name}" reason=empty_result`
+    )
     return
   }
   if (xiaoaiCast.isCastActive()) {
@@ -419,12 +437,16 @@ async function handleLocalListPlay(listName: string): Promise<void> {
 
   const songs = await getListMusics(match.id)
   if (!songs.length) {
-    log.error(`XIAOAI local_list_play_failed listId=${match.id} name="${match.name}" stage=load reason=empty_result`)
+    log.error(
+      `XIAOAI local_list_play_failed listId=${match.id} name="${match.name}" stage=load reason=empty_result`
+    )
     toast(`列表 "${match.name}" 为空`)
     return
   }
   if (xiaoaiCast.isCastActive()) {
-    if (await xiaoaiCast.playSongsViaAppPlayer(songs as LX.Music.MusicInfo[], match.name, 0, match.id)) {
+    if (
+      await xiaoaiCast.playSongsViaAppPlayer(songs as LX.Music.MusicInfo[], match.name, 0, match.id)
+    ) {
       return
     }
   }
@@ -671,8 +693,7 @@ export function startPolling(): void {
 
   try {
     acquireXiaoaiWakelock()
-  } catch {
-  }
+  } catch {}
 
   authFailureNotified = false
   emitLog('info', '轮询启动中...')
@@ -727,8 +748,7 @@ export function stopPolling(): void {
   if (wasRunning) {
     try {
       releaseXiaoaiWakelock()
-    } catch {
-    }
+    } catch {}
   }
 }
 
@@ -738,7 +758,7 @@ export function isServiceRunning(): boolean {
 
 type VoiceCommandType = keyof typeof TYPE_LABELS
 
-export interface TextCommandResult {
+interface TextCommandResult {
   command: string
   type: VoiceCommandType
   typeLabel: string

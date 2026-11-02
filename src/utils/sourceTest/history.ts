@@ -4,13 +4,13 @@ import type { SearchMode, TestMode, TestResult } from './types'
 
 const HISTORY_STORAGE_KEY = 'lx_music_source_test_history'
 
-export const HISTORY_LIMIT = 50
+const HISTORY_LIMIT = 50
 
 const HISTORY_LOG_LIMIT = 20_000
 
 export type HistoryKind = 'full' | 'single'
 
-export interface HistoryStats {
+interface HistoryStats {
   sources: number
   success: number
   failed: number
@@ -56,7 +56,7 @@ const summarize = (results: TestResult[]): HistoryStats => {
 }
 
 const sanitizeResults = (results: TestResult[]): TestResult[] =>
-  results.map(result => ({
+  results.map((result) => ({
     ...result,
     status: result.status === 'testing' || result.status === 'pending' ? 'failed' : result.status,
     progress: undefined,
@@ -101,7 +101,9 @@ export const appendSourceTestHistory = async (record: {
     await AsyncStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next))
     return next
   } catch (error) {
-    log.error(`APP source_test_history_save_failed stage=storage reason=${error instanceof Error ? error.message : String(error)}`)
+    log.error(
+      `APP source_test_history_save_failed stage=storage reason=${error instanceof Error ? error.message : String(error)}`
+    )
     return []
   }
 }
@@ -110,6 +112,8 @@ export const clearSourceTestHistory = async () => {
   try {
     await AsyncStorage.removeItem(HISTORY_STORAGE_KEY)
   } catch (error) {
-    log.error(`APP source_test_history_clear_failed stage=storage reason=${error instanceof Error ? error.message : String(error)}`)
+    log.error(
+      `APP source_test_history_clear_failed stage=storage reason=${error instanceof Error ? error.message : String(error)}`
+    )
   }
 }

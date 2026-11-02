@@ -1,6 +1,5 @@
 import { memo, useRef, useState, useCallback, useImperativeHandle, forwardRef } from 'react'
 import { View, TouchableOpacity, ScrollView } from 'react-native'
-// import { gzip, ungzip } from 'pako'
 import { Icon } from '@/components/common/Icon'
 
 import Button from '../../components/Button'
@@ -64,7 +63,6 @@ const HistoryList = forwardRef<HistoryListType, HistoryListProps>(({ onSelect },
   const popupRef = useRef<PopupType>(null)
   const [visible, setVisible] = useState(false)
   const [list, setList] = useState<SyncHistoryItem[]>([])
-  // const isUnmountedRef = useRef(true)
   const theme = useTheme()
   const t = useI18n()
 

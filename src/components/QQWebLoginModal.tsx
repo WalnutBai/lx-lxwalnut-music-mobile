@@ -20,9 +20,7 @@ const QQ_SESSION_FIELDS = ['qqmusic_key', 'qm_keyst', 'p_skey', 'skey']
 const hasQQSession = (cookie: string) => {
   if (!cookie) return false
   const hasUin = /(?:^|;\s*)(?:uin|qqmusic_uin|wxuin)=/.test(cookie)
-  const hasKey = QQ_SESSION_FIELDS.some((field) =>
-    new RegExp(`(?:^|;\\s*)${field}=`).test(cookie)
-  )
+  const hasKey = QQ_SESSION_FIELDS.some((field) => new RegExp(`(?:^|;\\s*)${field}=`).test(cookie))
   return hasUin && hasKey
 }
 
@@ -109,7 +107,9 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
 
   const handleGetCookie = async () => {
     if (!webViewRef.current) {
-      log.warn('ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown action=manual_retry_required')
+      log.warn(
+        'ACCOUNT cookie_read_failed platform=tx stage=extract reason=unknown action=manual_retry_required'
+      )
       return
     }
     try {
@@ -118,12 +118,16 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         .map((c) => `${c.name}=${c.value}`)
         .join('; ')
       if (!cookieString || cookieString.length < 10) {
-        log.warn('ACCOUNT cookie_empty_detected platform=tx stage=extract reason=empty_result action=manual_retry_required')
+        log.warn(
+          'ACCOUNT cookie_empty_detected platform=tx stage=extract reason=empty_result action=manual_retry_required'
+        )
         toast('未获取到Cookie，请确认QQ登录已完成后重试')
         return
       }
       if (!hasQQSession(cookieString)) {
-        log.warn('ACCOUNT cookie_rejected platform=tx stage=validate reason=invalid_param action=keep_old_cookie')
+        log.warn(
+          'ACCOUNT cookie_rejected platform=tx stage=validate reason=invalid_param action=keep_old_cookie'
+        )
         toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
         return
       }
@@ -173,7 +177,10 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         <View
           style={[
             styles.footer,
-            { backgroundColor: theme['c-music-bar'] || theme['c-page-base'], borderTopColor: theme['c-border'] },
+            {
+              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+              borderTopColor: theme['c-border'],
+            },
           ]}
         >
           <View style={[styles.footerCard, { backgroundColor: '#fff5f5', borderColor: '#ffd6d6' }]}>

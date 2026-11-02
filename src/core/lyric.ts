@@ -17,7 +17,6 @@ import {
 } from '@/core/desktopLyric'
 import { getPosition } from '@/plugins/player'
 import playerState from '@/store/player/state'
-// import settingState from '@/store/setting/state'
 
 /**
  * init lyric

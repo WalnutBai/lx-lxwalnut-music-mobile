@@ -39,7 +39,9 @@ const readListData = async (path: string) => {
     console.log(`[LIST_IMPORT] stage=read_done type=${configData?.type}`)
   } catch (error: any) {
     console.error(`[LIST_IMPORT] stage=read_failed path=${path}`, error?.stack ?? error)
-    log.error(`LIBRARY list_import_read_failed path=${path} stage=read_file reason=${error?.message ?? 'unknown'}`)
+    log.error(
+      `LIBRARY list_import_read_failed path=${path} stage=read_file reason=${error?.message ?? 'unknown'}`
+    )
     throw error
   }
   let listData: LX.ConfigFile.MyListInfoPart['data']
@@ -52,14 +54,18 @@ const readListData = async (path: string) => {
       break
     case 'playListPart_v2':
       listData = configData.data
-      console.log(`[LIST_IMPORT] stage=convert_v2 count=${listData.list?.length} id=${listData.id} name=${listData.name}`)
+      console.log(
+        `[LIST_IMPORT] stage=convert_v2 count=${listData.list?.length} id=${listData.id} name=${listData.name}`
+      )
       break
     default:
       console.warn(`[LIST_IMPORT] stage=unsupported_type type=${configData?.type as string}`)
       showImportTip(configData.type as string)
       return null
   }
-  console.log(`[LIST_IMPORT] stage=list_ready id=${listData.id} name=${listData.name} count=${listData.list.length}`)
+  console.log(
+    `[LIST_IMPORT] stage=list_ready id=${listData.id} name=${listData.name} count=${listData.list.length}`
+  )
   return listData
 }
 
@@ -74,7 +80,9 @@ export const handleImport = (path: string, position: number) => {
     })
     .catch((err) => {
       console.error(`[LIST_IMPORT] event=import_failed path=${path}`, err?.stack ?? err)
-      log.error(`LIBRARY list_import_failed path=${path} stage=import reason=${err?.message ?? 'unknown'}`)
+      log.error(
+        `LIBRARY list_import_failed path=${path} stage=import reason=${err?.message ?? 'unknown'}`
+      )
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })
 }
@@ -92,7 +100,9 @@ const exportList = async (listInfo: LX.List.MyListInfo, path: string) => {
   try {
     await handleSaveFile(`${path}/lx_list_part_${filterFileName(listInfo.name)}.lxmc`, data)
   } catch (error: any) {
-    log.error(`LIBRARY list_export_failed name="${listInfo.name}" path=${path} stage=save_file reason=${error?.message ?? 'unknown'}`)
+    log.error(
+      `LIBRARY list_export_failed name="${listInfo.name}" path=${path} stage=save_file reason=${error?.message ?? 'unknown'}`
+    )
   }
 }
 export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
@@ -102,7 +112,9 @@ export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
       toast(global.i18n.t('setting_backup_part_export_list_tip_success'))
     })
     .catch((err: any) => {
-      log.error(`LIBRARY list_export_failed name="${listInfo.name}" stage=export reason=${err?.message ?? 'unknown'}`)
+      log.error(
+        `LIBRARY list_export_failed name="${listInfo.name}" stage=export reason=${err?.message ?? 'unknown'}`
+      )
       toast(
         global.i18n.t('setting_backup_part_export_list_tip_failed') + ': ' + (err.message as string)
       )
@@ -188,8 +200,16 @@ const createLocalMusicInfos = async (
           const picPath = await readPic(path).catch(() => null)
           return { path, info, picPath, error: null }
         } catch (err) {
-          console.error(`LOCAL_IMPORT event=read_metadata_failed path=${path} error=`, err instanceof Error ? err.message : err)
-          return { path, info: null, picPath: null, error: err.message || global.i18n.t('unknown_error') }
+          console.error(
+            `LOCAL_IMPORT event=read_metadata_failed path=${path} error=`,
+            err instanceof Error ? err.message : err
+          )
+          return {
+            path,
+            info: null,
+            picPath: null,
+            error: err.message || global.i18n.t('unknown_error'),
+          }
         }
       })
     ).then((res) => {
@@ -261,7 +281,9 @@ const handleUpdateMusics = async (
       errorPath.forEach((p, i) => {
         console.log(`LOCAL_IMPORT event=failed_file index=${i + 1} name=${p.split('/').at(-1)}`)
       })
-      log.warn(`LIBRARY metadata_parse_failed count=${errorPath.length} reason=parse_failed action=skip`)
+      log.warn(
+        `LIBRARY metadata_parse_failed count=${errorPath.length} reason=parse_failed action=skip`
+      )
       toast(
         global.i18n.t('list_select_local_file_result_failed_tip', {
           total,
@@ -294,7 +316,9 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
     if (files.length) {
       console.log(`LOCAL_IMPORT event=audio_file_list`)
       files.forEach((f, i) => {
-        console.log(`LOCAL_IMPORT event=audio_file index=${i + 1} name=${f.name} mime=${f.mimeType || 'unknown'}`)
+        console.log(
+          `LOCAL_IMPORT event=audio_file index=${i + 1} name=${f.name} mime=${f.mimeType || 'unknown'}`
+        )
       })
 
       const throttleUpdateMusics = createThrottleAddMusics(
@@ -325,7 +349,10 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
       importError = global.i18n.t('audio_file_not_found')
     }
   } catch (error) {
-    console.error(`LOCAL_IMPORT event=import_failed error=`, error instanceof Error ? error.message : error)
+    console.error(
+      `LOCAL_IMPORT event=import_failed error=`,
+      error instanceof Error ? error.message : error
+    )
     importError = error.message || global.i18n.t('unknown_error')
     toast(global.i18n.t('import_failed_detail', { message: error.message }), 'long')
   } finally {

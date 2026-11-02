@@ -78,14 +78,14 @@ const Pic = ({
   )
 }
 
-export interface HeaderProps {
+interface HeaderProps {
   componentId: string
   detailInfo?: DetailInfo
   actionBarProps?: Partial<ActionBarProps>
   skipStatusBarPadding?: boolean
 }
 
-export interface HeaderType {
+interface HeaderType {
   setInfo: (info: DetailInfo) => void
 }
 export interface DetailInfo {
@@ -117,13 +117,16 @@ export default forwardRef<HeaderType, HeaderProps>(
       ref,
       () => ({
         setInfo(info) {
-          console.log('[歌单加载] Header setInfo', JSON.stringify({
-            name: info.name,
-            desc: info.desc,
-            imgUrl: info.imgUrl,
-            playCount: info.playCount,
-            total: info.total,
-          }))
+          console.log(
+            '[歌单加载] Header setInfo',
+            JSON.stringify({
+              name: info.name,
+              desc: info.desc,
+              imgUrl: info.imgUrl,
+              playCount: info.playCount,
+              total: info.total,
+            })
+          )
           setDetailInfo(info)
         },
       }),

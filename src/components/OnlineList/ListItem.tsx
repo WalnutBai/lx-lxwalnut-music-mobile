@@ -157,7 +157,8 @@ export default memo(
     const k = getPageScale(windowW)
     const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
     const rowStyles = k > 1 ? createScaledStyles(k) : styles
-    const rowHeight = height ?? (k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT)
+    const rowHeight =
+      height ?? (k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT)
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
     const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
     const isPlaying = playingId === item.id

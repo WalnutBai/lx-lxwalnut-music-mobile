@@ -1,9 +1,7 @@
 import zh_cn from './zh-cn.json'
 import zh_tw from './zh-tw.json'
 
-type Message =
-  | Record<keyof typeof zh_cn, string>
-  | Record<keyof typeof zh_tw, string>
+type Message = Record<keyof typeof zh_cn, string> | Record<keyof typeof zh_tw, string>
 
 const langs = [
   {

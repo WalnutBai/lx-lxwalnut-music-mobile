@@ -32,7 +32,6 @@ import { recheckAnnouncement } from '@/core/announcement'
 import { checkUpdate } from '@/core/version'
 import { getRealAndroidApi, getFakeAndroidApi, setFakeAndroidApi } from '@/utils/androidVersion'
 
-
 const STORAGE_KEY = 'debug_panel_log_filters'
 const STORAGE_KEY_VERSION = 'debug_custom_version'
 const STORAGE_KEY_ANNOUNCEMENT_ID = 'debug_custom_announcement_id'
@@ -383,7 +382,9 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   desc={cacheModeDesc}
                   options={CACHE_MODE_OPTIONS}
                   activeId={debugCacheMode}
-                  onSelect={(id) => updateSetting({ 'player.debugCacheMode': id as DebugCacheMode })}
+                  onSelect={(id) =>
+                    updateSetting({ 'player.debugCacheMode': id as DebugCacheMode })
+                  }
                 />
                 <SwitchItem
                   label="注入失效地址"
@@ -443,7 +444,11 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                         {ckRefreshState === 'running' ? '续期中…' : '手动续期登录凭证'}
                       </Button>
                     </View>
-                    {ckRefreshMsg ? <Text size={13} style={resultStyle}>{ckRefreshMsg}</Text> : null}
+                    {ckRefreshMsg ? (
+                      <Text size={13} style={resultStyle}>
+                        {ckRefreshMsg}
+                      </Text>
+                    ) : null}
                   </>
                 ) : null}
               </Section>
@@ -462,12 +467,17 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   desc="逐首重新读取本地歌曲的音质标记，结果持久化保存，详细日志输出至控制台"
                 />
                 <View style={btnRowStyle}>
-                  <Button onPress={handleRecheckAllQualities} disabled={qualityRecheckState === 'running'}>
+                  <Button
+                    onPress={handleRecheckAllQualities}
+                    disabled={qualityRecheckState === 'running'}
+                  >
                     {qualityRecheckState === 'running' ? '重检进行中…' : '执行本地音质重检'}
                   </Button>
                 </View>
                 {qualityRecheckMsg ? (
-                  <Text size={13} style={resultStyle}>{qualityRecheckMsg}</Text>
+                  <Text size={13} style={resultStyle}>
+                    {qualityRecheckMsg}
+                  </Text>
                 ) : null}
               </Section>
 

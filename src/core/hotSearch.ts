@@ -92,7 +92,7 @@ export const getList = (source: Source, refresh = false): Promise<string[]> => {
       const words = await fetchSource(source)
       return words.length
         ? hotSearchActions.setList(source, shuffleTake(words))
-        : hotSearchState.sourceList[source] ?? []
+        : (hotSearchState.sourceList[source] ?? [])
     }
 
     let pool = await loadPool()

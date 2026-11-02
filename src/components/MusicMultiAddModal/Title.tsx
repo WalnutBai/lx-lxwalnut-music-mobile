@@ -3,11 +3,7 @@ import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 
-export default ({
-  selectedList,
-}: {
-  selectedList: LX.Music.MusicInfo[]
-}) => {
+export default ({ selectedList }: { selectedList: LX.Music.MusicInfo[] }) => {
   const theme = useTheme()
   const t = useI18n()
   return (

@@ -6,7 +6,7 @@ import { useI18n } from '@/lang'
 import TextAreaItem from './TextAreaItem'
 import PicItem from './PicItem'
 import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+
 import ParseName from './ParseName'
 import { downloadFile, mkdir, stat } from '@/utils/fs'
 import { useUnmounted } from '@/utils/hooks'

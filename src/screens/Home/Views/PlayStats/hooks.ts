@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  getPlayStatsList,
-  isPlayStatsLoaded,
-  loadPlayStats,
-} from '@/core/player/playStatsStore'
+import { getPlayStatsList, isPlayStatsLoaded, loadPlayStats } from '@/core/player/playStatsStore'
 
 export const usePlayStats = () => {
   const [list, setList] = useState<LX.Player.PlayStatsItem[]>(() =>

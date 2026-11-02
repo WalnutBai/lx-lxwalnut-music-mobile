@@ -60,6 +60,7 @@ interface Props {
    * 否则页内 zIndex 压不住那些层，还是得走 Modal。
    */
   inline?: boolean
+  showBackdrop?: boolean
 }
 
 export const SLIDE_UP_OPEN_DURATION = 240
@@ -69,7 +70,7 @@ const PREHEAT_FRAMES = 2
 const PREHEAT_FALLBACK_MS = 350
 
 const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
-  ({ children, onHide, onHeightChange, height, inline = false }, ref) => {
+  ({ children, onHide, onHeightChange, height, inline = false, showBackdrop = true }, ref) => {
     const { height: windowHeight } = useWindowSize()
     // 系统导航条高度（原生量）：面板要延伸进这块区域，否则底边会停在它上面
     const bottomInset = useBottomInset()
@@ -145,14 +146,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         if (!pendingOpenRef.current || !openedRef.current) return
         startOpenAnimation()
       }, PREHEAT_FALLBACK_MS)
-    }, [
-      clearFallback,
-      hiddenOffset,
-      hideNavigationBar,
-      hideStatusBar,
-      offset,
-      startOpenAnimation,
-    ])
+    }, [clearFallback, hiddenOffset, hideNavigationBar, hideStatusBar, offset, startOpenAnimation])
 
     const hide = useCallback(() => {
       if (!openedRef.current) return
@@ -253,10 +247,14 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     if (!isVisible) return null
 
     const content = (
-      <View style={StyleSheet.absoluteFill}>
+      <View style={[StyleSheet.absoluteFill, inline && styles.inlineOverlay]}>
         <TouchableWithoutFeedback onPress={hide}>
           <Animated.View
-            style={[StyleSheet.absoluteFill, styles.backdrop, backdropAnimatedStyle]}
+            style={[
+              StyleSheet.absoluteFill,
+              showBackdrop && styles.backdrop,
+              showBackdrop && backdropAnimatedStyle,
+            ]}
           />
         </TouchableWithoutFeedback>
         <Animated.View
@@ -322,6 +320,7 @@ const styles = StyleSheet.create({
   /** 自适应高度：只给上限，实际高度由内容决定 */
   panelAuto: { maxHeight: '90%' },
   backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  inlineOverlay: { zIndex: 60 },
 })
 
 export default AnimatedSlideUpPanel

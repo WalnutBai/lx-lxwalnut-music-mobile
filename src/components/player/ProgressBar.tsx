@@ -1,11 +1,9 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
+
 import { useDrag } from '@/utils/hooks'
-import { Icon } from '@/components/common/Icon'
-// import { AppColors } from '@/theme'
 
 const DefaultBar = memo(() => {
   const theme = useTheme()
@@ -56,7 +54,6 @@ const PreassBar = memo(
       onDragState,
       setDragProgress
     )
-    // const handlePress = useCallback((event: GestureResponderEvent) => {
     //   onPress(event.nativeEvent.locationX)
     // }, [onPress])
 
@@ -87,7 +84,11 @@ const PreassBar = memo(
 )
 
 const OldDefaultBar = memo(() => {
-  return <View style={{ ...oldStyles.progressBar, position: 'absolute', width: '100%', left: 0, top: 0 }} />
+  return (
+    <View
+      style={{ ...oldStyles.progressBar, position: 'absolute', width: '100%', left: 0, top: 0 }}
+    />
+  )
 })
 
 const OldBufferedBar = memo(({ progress }: { progress: number }) => {
@@ -106,39 +107,41 @@ const OldBufferedBar = memo(({ progress }: { progress: number }) => {
   )
 })
 
-const OldPressBar = memo(({
-  onDragState,
-  setDragProgress,
-  onSetProgress,
-}: {
-  onDragState: (drag: boolean) => void
-  setDragProgress: (progress: number) => void
-  onSetProgress: (progress: number) => void
-}) => {
-  const { onLayout, onDragStart, onDragEnd, onDrag } = useDrag(
-    onSetProgress,
+const OldPressBar = memo(
+  ({
     onDragState,
-    setDragProgress
-  )
+    setDragProgress,
+    onSetProgress,
+  }: {
+    onDragState: (drag: boolean) => void
+    setDragProgress: (progress: number) => void
+    onSetProgress: (progress: number) => void
+  }) => {
+    const { onLayout, onDragStart, onDragEnd, onDrag } = useDrag(
+      onSetProgress,
+      onDragState,
+      setDragProgress
+    )
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponderCapture: () => true,
-      onMoveShouldSetPanResponderCapture: () => true,
-      onPanResponderMove: (evt, gestureState) => {
-        onDrag(gestureState.dx)
-      },
-      onPanResponderGrant: (evt, gestureState) => {
-        onDragStart(gestureState.dx, evt.nativeEvent.locationX)
-      },
-      onPanResponderRelease: () => {
-        onDragEnd()
-      },
-    })
-  ).current
+    const panResponder = useRef(
+      PanResponder.create({
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
+        onPanResponderMove: (evt, gestureState) => {
+          onDrag(gestureState.dx)
+        },
+        onPanResponderGrant: (evt, gestureState) => {
+          onDragStart(gestureState.dx, evt.nativeEvent.locationX)
+        },
+        onPanResponderRelease: () => {
+          onDragEnd()
+        },
+      })
+    ).current
 
-  return <View onLayout={onLayout} style={oldStyles.pressBar} {...panResponder.panHandlers} />
-})
+    return <View onLayout={onLayout} style={oldStyles.pressBar} {...panResponder.panHandlers} />
+  }
+)
 
 const OldProgress = ({
   progress,
@@ -237,7 +240,6 @@ const Progress = ({
   variant?: 'default' | 'old'
   activeColorOverride?: string
 }) => {
-  // const { progress: bufferProgress } = usePlayTimeBuffer()
   const theme = useTheme()
   const [draging, setDraging] = useState(false)
   const [dragProgress, setDragProgress] = useState(0)
@@ -258,10 +260,17 @@ const Progress = ({
     global.app_event.setProgress(progress * durationRef.current)
   }, [])
   if (variant === 'old') {
-    return <OldProgress progress={progress} duration={duration} buffered={buffered} onDragChange={onDragChange} />
+    return (
+      <OldProgress
+        progress={progress}
+        duration={duration}
+        buffered={buffered}
+        onDragChange={onDragChange}
+      />
+    )
   }
 
-  const activeColor = activeColorOverride ?? (theme.isDark ? theme['c-font'] : theme['c-primary']);
+  const activeColor = activeColorOverride ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
   return (
     <View style={[styles.progress, paddingTop != null ? { paddingTop } : null]}>
       <View style={styles.progressInner}>
@@ -315,8 +324,6 @@ const Progress = ({
 const progressContentPadding = 6
 const progressHeight = 7
 const progressContentHeight = progressContentPadding * 2 + progressHeight
-const progressHeightSize = scaleSizeH(progressHeight)
-let progressDotSize = scaleSizeW(progressContentHeight * 0.8)
 const styles = createStyle({
   progress: {
     width: '100%',

@@ -164,7 +164,9 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
 
   const sendCode = useCallback(async () => {
     if (!/^\d{5,20}$/.test(phone)) {
-      log.warn('ACCOUNT send_captcha_skipped platform=tx stage=validate reason=invalid_param action=input_required')
+      log.warn(
+        'ACCOUNT send_captcha_skipped platform=tx stage=validate reason=invalid_param action=input_required'
+      )
       return toast('请输入正确手机号')
     }
     if (cooldown > 0) return
@@ -176,13 +178,17 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         if (captchaRetryRef.current < 2) {
           captchaRetryRef.current += 1
           const delay = 1500 * captchaRetryRef.current
-          log.warn(`ACCOUNT send_captcha_retry platform=tx attempt=${captchaRetryRef.current} reason=risk_control`)
+          log.warn(
+            `ACCOUNT send_captcha_retry platform=tx attempt=${captchaRetryRef.current} reason=risk_control`
+          )
           setTimeout(() => sendRef.current?.(), delay)
           return
         }
         captchaRetryRef.current = 0
         if (result.securityUrl) {
-          log.warn('ACCOUNT captcha_page_shown platform=tx reason=risk_control action=captcha_verify_required')
+          log.warn(
+            'ACCOUNT captcha_page_shown platform=tx reason=risk_control action=captcha_verify_required'
+          )
           setVerifyUrl(result.securityUrl)
         } else {
           toast('需要安全验证，但未返回验证页地址', 'long')
@@ -222,19 +228,18 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
     setTimeout(() => sendRef.current?.(), 500)
   }, [])
 
-  const handleWebViewMessage = useCallback(
-    (event: { nativeEvent: { data: string } }) => {
-      if (event.nativeEvent.data === 'captchaDone') {
-        setVerifyUrl('')
-        setTimeout(() => sendRef.current?.(), 500)
-      }
-    },
-    []
-  )
+  const handleWebViewMessage = useCallback((event: { nativeEvent: { data: string } }) => {
+    if (event.nativeEvent.data === 'captchaDone') {
+      setVerifyUrl('')
+      setTimeout(() => sendRef.current?.(), 500)
+    }
+  }, [])
 
   const login = useCallback(async () => {
     if (!phone || !code) {
-      log.warn('ACCOUNT login_skipped platform=tx stage=validate reason=invalid_param action=input_required')
+      log.warn(
+        'ACCOUNT login_skipped platform=tx stage=validate reason=invalid_param action=input_required'
+      )
       return toast('请输入手机号和验证码')
     }
     setLogging(true)
@@ -259,13 +264,19 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         <View
           style={[
             styles.header,
-            { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
+            {
+              height: 56 + statusBarHeight,
+              paddingTop: statusBarHeight,
+              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+            },
           ]}
         >
           <TouchableOpacity onPress={handleClose} style={styles.backBtn} activeOpacity={0.7}>
             <Icon name="chevron-left" size={26} color={theme['c-font']} />
           </TouchableOpacity>
-          <Text size={18} weight="600">QQ音乐登录</Text>
+          <Text size={18} weight="600">
+            QQ音乐登录
+          </Text>
           <View style={{ width: 44 }} />
         </View>
         <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
@@ -273,7 +284,9 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
             使用手机短信验证码登录
           </Text>
           <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <Text size={15} color={theme['c-font']}>+86  |  </Text>
+            <Text size={15} color={theme['c-font']}>
+              +86 |{' '}
+            </Text>
             <TextInput
               style={[styles.input, { color: theme['c-font'] }]}
               placeholder="手机号"
@@ -312,7 +325,9 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
             onPress={login}
             disabled={logging}
           >
-            <Text size={16} color="#333" weight="600">{logging ? '登录中...' : '登录'}</Text>
+            <Text size={16} color="#333" weight="600">
+              {logging ? '登录中...' : '登录'}
+            </Text>
           </TouchableOpacity>
           <Text size={12} color={theme['c-font-label']} style={styles.smsTip}>
             手机号仅用于QQ音乐官方发送验证码与登录接口，不予保存；{'\n'}本地仅存储登录凭证。
@@ -323,7 +338,9 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
           <View style={styles.verifyOverlay}>
             <View style={styles.verifyBox}>
               <View style={styles.verifyHeader}>
-                <Text size={16} weight="600">安全验证</Text>
+                <Text size={16} weight="600">
+                  安全验证
+                </Text>
                 <TouchableOpacity onPress={() => setVerifyUrl('')} activeOpacity={0.7}>
                   <Icon name="close" size={20} color="#333" />
                 </TouchableOpacity>
@@ -345,11 +362,19 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
                 onMessage={handleWebViewMessage}
                 onShouldStartLoadWithRequest={(request) => {
                   const url = request.url || ''
-                  return url.startsWith('http://') || url.startsWith('https://') || url === 'about:blank'
+                  return (
+                    url.startsWith('http://') || url.startsWith('https://') || url === 'about:blank'
+                  )
                 }}
               />
-              <TouchableOpacity style={styles.verifyDoneBtn} onPress={handleVerifyDone} activeOpacity={0.8}>
-                <Text size={15} color="#333" weight="600">完成验证</Text>
+              <TouchableOpacity
+                style={styles.verifyDoneBtn}
+                onPress={handleVerifyDone}
+                activeOpacity={0.8}
+              >
+                <Text size={15} color="#333" weight="600">
+                  完成验证
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

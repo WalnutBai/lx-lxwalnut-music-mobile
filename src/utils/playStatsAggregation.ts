@@ -1,6 +1,4 @@
-
 type StatsItem = LX.Player.PlayStatsItem
-
 
 export interface StatsSummary {
   totalSec: number
@@ -76,7 +74,6 @@ export interface LibraryAnalysis {
   formats: LibraryFormatStat[]
   qualities: LibraryFormatStat[]
 }
-
 
 const DAY_MS = 86400000
 
@@ -157,7 +154,6 @@ const songKey = (i: StatsItem): string => i.fingerprint || `${i.source}_${i.musi
 
 const normalizeName = (s: string): string => s.trim().replace(/\s+/g, ' ')
 
-
 export const buildSummary = (items: StatsItem[]): StatsSummary => {
   let totalSec = 0
   const days = new Set<string>()
@@ -174,7 +170,6 @@ export const buildSummary = (items: StatsItem[]): StatsSummary => {
     distinctSongs: songs.size,
   }
 }
-
 
 interface Bucket {
   key: string
@@ -198,7 +193,15 @@ const groupBy = (
     if (!k) continue
     let b = map.get(k)
     if (!b) {
-      b = { key: k, name: nameFn(i), extra: extraFn(i), count: 0, totalSec: 0, sample: i, lastAt: 0 }
+      b = {
+        key: k,
+        name: nameFn(i),
+        extra: extraFn(i),
+        count: 0,
+        totalSec: 0,
+        sample: i,
+        lastAt: 0,
+      }
       map.set(k, b)
     }
     b.count++
@@ -235,7 +238,11 @@ const splitSingers = (singer: string): string[] => {
     .filter(Boolean)
 }
 
-export const buildTopSongs = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] =>
+export const buildTopSongs = (
+  items: StatsItem[],
+  by: 'count' | 'time' = 'count',
+  limit = 10
+): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -247,7 +254,11 @@ export const buildTopSongs = (items: StatsItem[], by: 'count' | 'time' = 'count'
     limit
   )
 
-export const buildTopArtists = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] => {
+export const buildTopArtists = (
+  items: StatsItem[],
+  by: 'count' | 'time' = 'count',
+  limit = 10
+): TopItem[] => {
   const map = new Map<string, Bucket>()
   for (const i of items) {
     const names = splitSingers(i.singer)
@@ -270,7 +281,11 @@ export const buildTopArtists = (items: StatsItem[], by: 'count' | 'time' = 'coun
   return toTopItems([...map.values()], by, limit)
 }
 
-export const buildTopAlbums = (items: StatsItem[], by: 'count' | 'time' = 'count', limit = 10): TopItem[] =>
+export const buildTopAlbums = (
+  items: StatsItem[],
+  by: 'count' | 'time' = 'count',
+  limit = 10
+): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -282,7 +297,11 @@ export const buildTopAlbums = (items: StatsItem[], by: 'count' | 'time' = 'count
     limit
   )
 
-export const buildTopSources = (items: StatsItem[], by: 'count' | 'time' = 'time', limit = 10): TopItem[] =>
+export const buildTopSources = (
+  items: StatsItem[],
+  by: 'count' | 'time' = 'time',
+  limit = 10
+): TopItem[] =>
   toTopItems(
     groupBy(
       items,
@@ -294,7 +313,6 @@ export const buildTopSources = (items: StatsItem[], by: 'count' | 'time' = 'time
     limit
   )
 
-
 const bucketOfHour = (h: number): number => {
   if (h < 6) return 0
   if (h < 12) return 1
@@ -302,7 +320,12 @@ const bucketOfHour = (h: number): number => {
   return 3
 }
 
-export const buildHabits = (monthItems: StatsItem[], year: number, month: number, now = Date.now()): HabitStats => {
+export const buildHabits = (
+  monthItems: StatsItem[],
+  year: number,
+  month: number,
+  now = Date.now()
+): HabitStats => {
   const bucketSecs = [0, 0, 0, 0]
   const bucketCounts = [0, 0, 0, 0]
   const dayMap = new Map<number, number>()
@@ -355,7 +378,6 @@ export const buildHabits = (monthItems: StatsItem[], year: number, month: number
     activeRatio: daysElapsed ? activeDays / Math.max(daysElapsed, 1) : 0,
   }
 }
-
 
 const levelOf = (sec: number, max: number): number => {
   if (sec <= 0) return 0
@@ -416,8 +438,11 @@ export const buildHeatmap = (list: StatsItem[], weekCount = 8, now = Date.now())
   return { weeks, maxSec, totalSec }
 }
 
-
-export const buildCalendarMonth = (list: StatsItem[], year: number, month: number): CalendarMonth => {
+export const buildCalendarMonth = (
+  list: StatsItem[],
+  year: number,
+  month: number
+): CalendarMonth => {
   const [start, end] = getMonthRange(year, month)
   const dayMap = buildDayMap(filterByRange(list, start, end))
 
@@ -474,7 +499,6 @@ export const buildDayDetail = (list: StatsItem[], dayStartTs: number): DayDetail
   return { dateKey: getDateKey(dayStartTs), totalSec, count: items.length, items }
 }
 
-
 export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] => {
   const sorted = [...list].sort((a, b) => b.playedAt - a.playedAt)
   const merged: StatsItem[] = []
@@ -493,7 +517,6 @@ export const getRecentPlays = (list: StatsItem[], limit = 20): StatsItem[] => {
   return merged.slice(0, limit)
 }
 
-
 interface LibrarySongLike {
   path: string
   size: number
@@ -506,7 +529,18 @@ const extOf = (path: string): string => {
   return path.slice(idx + 1).toLowerCase()
 }
 
-const LOSSLESS_EXTS = new Set(['flac', 'ape', 'wav', 'alac', 'aiff', 'aif', 'dsf', 'dff', 'wv', 'tta'])
+const LOSSLESS_EXTS = new Set([
+  'flac',
+  'ape',
+  'wav',
+  'alac',
+  'aiff',
+  'aif',
+  'dsf',
+  'dff',
+  'wv',
+  'tta',
+])
 
 const qualityBucket = (song: LibrarySongLike): string => {
   const ext = extOf(song.path)
@@ -556,7 +590,13 @@ export const buildLibraryAnalysis = (songs: LibrarySongLike[]): LibraryAnalysis 
 
   const total = songs.length || 1
   const formats: LibraryFormatStat[] = [...fmtMap.entries()]
-    .map(([key, v]) => ({ key, label: key.toUpperCase(), count: v.count, size: v.size, ratio: v.count / total }))
+    .map(([key, v]) => ({
+      key,
+      label: key.toUpperCase(),
+      count: v.count,
+      size: v.size,
+      ratio: v.count / total,
+    }))
     .sort((a, b) => b.count - a.count)
 
   const qualities: LibraryFormatStat[] = [...qMap.entries()]

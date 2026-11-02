@@ -63,7 +63,6 @@ export default forwardRef<InputType, InputProps>(
     const inputRef = useRef<TextInput>(null)
     const theme = useTheme()
     const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
-    // const scaleClearBtn = useRef(new Animated.Value(0)).current
 
     useImperativeHandle(ref, () => ({
       blur() {
@@ -80,15 +79,11 @@ export default forwardRef<InputType, InputProps>(
       },
     }))
 
-    // const showClearBtn = useCallback(() => {
-    //   Animated.timing(scaleClearBtn, {
     //     toValue: 1,
     //     duration: 200,
     //     useNativeDriver: true,
     //   }).start()
     // }, [scaleClearBtn])
-    // const hideClearBtn = useCallback(() => {
-    //   Animated.timing(scaleClearBtn, {
     //     toValue: 0,
     //     duration: 200,
     //     useNativeDriver: true,
@@ -104,7 +99,6 @@ export default forwardRef<InputType, InputProps>(
 
     const changeText = useCallback(
       (text: string) => {
-        // if (text.length) {
         //   showClearBtn()
         // } else {
         //   hideClearBtn()

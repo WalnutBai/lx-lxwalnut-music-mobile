@@ -58,22 +58,19 @@ const SourceResultCard = ({ result }: CardProps) => {
   const stats = result.fullStats
   const entries = fullResults
     ? qualityLevels
-      .map(quality => ({ quality, entry: fullResults[quality] }))
-      .filter(({ entry }) => !!entry)
+        .map((quality) => ({ quality, entry: fullResults[quality] }))
+        .filter(({ entry }) => !!entry)
     : []
   const visibleEntries = bucket
     ? entries.filter(({ entry }) => entry.buckets.includes(bucket))
     : entries
-
 
   const activeColor = bucket ? BUCKET_COLORS[bucket] : null
 
   return (
     <View style={styles.resultItem}>
       <View style={styles.resultHeader}>
-        <Text style={[styles.resultName, { color: theme['c-font'] }]}>
-          {result.name}
-        </Text>
+        <Text style={[styles.resultName, { color: theme['c-font'] }]}>{result.name}</Text>
         <Text style={[styles.resultStatus, { color: statusColorMap[result.status] }]}>
           {statusTextMap[result.status]}
         </Text>
@@ -89,7 +86,9 @@ const SourceResultCard = ({ result }: CardProps) => {
         <Text style={[styles.resultSong, { color: theme['c-font-label'] }]}>
           {t('setting_basic_source_test_found_song', { song: result.searchedSong })}
           {result.searchNote ? `（${result.searchNote}）` : ''}
-          {result.delay != null ? `  ${t('setting_basic_source_test_delay', { seconds: (result.delay / 1000).toFixed(1) })}` : ''}
+          {result.delay != null
+            ? `  ${t('setting_basic_source_test_delay', { seconds: (result.delay / 1000).toFixed(1) })}`
+            : ''}
         </Text>
       )}
       {result.status === 'failed' && !result.maxQuality && (
@@ -104,25 +103,31 @@ const SourceResultCard = ({ result }: CardProps) => {
           {result.message}
         </Text>
       )}
-      {result.maxQuality && (() => {
-        const displayQuality = result.maxQuality.startsWith('suspected_')
-          ? result.maxQuality.replace('suspected_', '')
-          : result.maxQuality
-        const isSuspected = result.maxQuality.startsWith('suspected_')
-        const qualityLabel = isSuspected
-          ? t('setting_basic_source_test_suspected', { quality: getQualityLabel(displayQuality) })
-          : getQualityLabel(displayQuality)
-        return (
-          <>
-            <Text style={[styles.resultMessage, { color: theme['c-font'] }]}>
-              {t('setting_basic_source_test_max_quality', { quality: qualityLabel })}
-            </Text>
-            <View style={[styles.qualityBadge, { backgroundColor: QUALITY_COLORS[displayQuality] || '#ccc' }]}>
-              <Text style={styles.qualityBadgeText}>{qualityLabel}</Text>
-            </View>
-          </>
-        )
-      })()}
+      {result.maxQuality &&
+        (() => {
+          const displayQuality = result.maxQuality.startsWith('suspected_')
+            ? result.maxQuality.replace('suspected_', '')
+            : result.maxQuality
+          const isSuspected = result.maxQuality.startsWith('suspected_')
+          const qualityLabel = isSuspected
+            ? t('setting_basic_source_test_suspected', { quality: getQualityLabel(displayQuality) })
+            : getQualityLabel(displayQuality)
+          return (
+            <>
+              <Text style={[styles.resultMessage, { color: theme['c-font'] }]}>
+                {t('setting_basic_source_test_max_quality', { quality: qualityLabel })}
+              </Text>
+              <View
+                style={[
+                  styles.qualityBadge,
+                  { backgroundColor: QUALITY_COLORS[displayQuality] || '#ccc' },
+                ]}
+              >
+                <Text style={styles.qualityBadgeText}>{qualityLabel}</Text>
+              </View>
+            </>
+          )
+        })()}
 
       {stats && entries.length > 0 && (
         <View
@@ -134,7 +139,7 @@ const SourceResultCard = ({ result }: CardProps) => {
           ]}
         >
           <View style={styles.bucketRow}>
-            {BUCKETS.map(item => {
+            {BUCKETS.map((item) => {
               const count = stats[item] ?? 0
               const active = bucket === item
               const color = BUCKET_COLORS[item]
@@ -150,10 +155,20 @@ const SourceResultCard = ({ result }: CardProps) => {
                     count === 0 ? styles.bucketCellEmpty : null,
                   ]}
                 >
-                  <Text style={[styles.bucketLabel, { color: count > 0 ? color : theme['c-font-label'] }]}>
+                  <Text
+                    style={[
+                      styles.bucketLabel,
+                      { color: count > 0 ? color : theme['c-font-label'] },
+                    ]}
+                  >
                     {t(BUCKET_LABEL_KEY[item])}
                   </Text>
-                  <Text style={[styles.bucketCount, { color: count > 0 ? color : theme['c-font-label'] }]}>
+                  <Text
+                    style={[
+                      styles.bucketCount,
+                      { color: count > 0 ? color : theme['c-font-label'] },
+                    ]}
+                  >
                     {count}
                   </Text>
                 </TouchableOpacity>
@@ -163,9 +178,9 @@ const SourceResultCard = ({ result }: CardProps) => {
           <Text style={[styles.tiersSummary, { color: theme['c-font-label'] }]}>
             {bucket
               ? t('setting_basic_source_test_tiers_filtered', {
-                bucket: t(BUCKET_LABEL_KEY[bucket]),
-                count: visibleEntries.length,
-              })
+                  bucket: t(BUCKET_LABEL_KEY[bucket]),
+                  count: visibleEntries.length,
+                })
               : t('setting_basic_source_test_tiers_all', { count: entries.length })}
           </Text>
 
@@ -174,11 +189,15 @@ const SourceResultCard = ({ result }: CardProps) => {
             const text = bucket ? (entry.bucketTexts?.[bucket] ?? entry.actual) : entry.actual
             return (
               <View key={quality} style={styles.fullResultRow}>
-                <Text style={[styles.fullResultQuality, { color: QUALITY_COLORS[quality] || '#888' }]}>
+                <Text
+                  style={[styles.fullResultQuality, { color: QUALITY_COLORS[quality] || '#888' }]}
+                >
                   {getQualityLabel(quality)}
                 </Text>
                 <Text style={styles.fullResultArrow}>--&gt;</Text>
-                <View style={[styles.tierBadge, { borderColor: color, backgroundColor: `${color}14` }]}>
+                <View
+                  style={[styles.tierBadge, { borderColor: color, backgroundColor: `${color}14` }]}
+                >
                   <Text style={[styles.tierBadgeText, { color }]}>{text}</Text>
                 </View>
               </View>
@@ -190,12 +209,7 @@ const SourceResultCard = ({ result }: CardProps) => {
   )
 }
 
-const ResultView = ({
-  results,
-  isTesting = false,
-  elapsedTime = 0,
-  onClear,
-}: ResultViewProps) => {
+const ResultView = ({ results, isTesting = false, elapsedTime = 0, onClear }: ResultViewProps) => {
   const t = useI18n()
   const theme = useTheme()
 
@@ -205,16 +219,11 @@ const ResultView = ({
         <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
           {t('setting_basic_source_test_result_title')}
         </Text>
-        {onClear
-          ? (
-            <Button
-              onPress={onClear}
-              style={styles.clearResultBtn}
-            >
-              {t('setting_basic_source_test_clear')}
-            </Button>
-          )
-          : null}
+        {onClear ? (
+          <Button onPress={onClear} style={styles.clearResultBtn}>
+            {t('setting_basic_source_test_clear')}
+          </Button>
+        ) : null}
       </View>
       {isTesting && (
         <Text style={[styles.elapsedTimeText, { color: theme['c-font-label'] }]}>
@@ -222,7 +231,9 @@ const ResultView = ({
         </Text>
       )}
       <View style={styles.resultList}>
-        {results.map(result => <SourceResultCard key={result.source} result={result} />)}
+        {results.map((result) => (
+          <SourceResultCard key={result.source} result={result} />
+        ))}
       </View>
     </View>
   )

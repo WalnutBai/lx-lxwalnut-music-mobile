@@ -1,10 +1,7 @@
 import { AppState } from 'react-native'
 import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-track-player'
 import playerState from '@/store/player/state'
-// import { store } from '@/store'
-// import { action as playerAction, STATUS } from '@/store/modules/player'
 import { isTempId, isEmpty } from './utils'
-// import { play as lrcPlay, pause as lrcPause } from '@/core/lyric'
 import { exitApp } from '@/core/common'
 import { getCurrentTrackId } from './playList'
 import { pause, play, playNext, playPrev } from '@/core/player/player'
@@ -28,7 +25,13 @@ const registerPlaybackService = async () => {
 
   if (global.lx.isEnableLog) console.log('reg services...')
 
-  let stateOscillation: { lastState: number; count: number; firstOscillationPos: number; lastCheckTime: number; recoveryAttempt: number } | null = null
+  let stateOscillation: {
+    lastState: number
+    count: number
+    firstOscillationPos: number
+    lastCheckTime: number
+    recoveryAttempt: number
+  } | null = null
   TrackPlayer.addEventListener(TPEvent.RemotePlay, () => {
     // console.log('remote-play')
     play()
@@ -55,9 +58,11 @@ const registerPlaybackService = async () => {
     // console.log('remote-jump-backward -> toggle lyric')
     const isEnable = !settingState.setting['desktopLyric.enable']
     if (isEnable) {
-      void showDesktopLyric().then(() => {
-        updateSetting({ 'desktopLyric.enable': true })
-      }).catch(() => { })
+      void showDesktopLyric()
+        .then(() => {
+          updateSetting({ 'desktopLyric.enable': true })
+        })
+        .catch(() => {})
     } else {
       void hideDesktopLyric().then(() => {
         updateSetting({ 'desktopLyric.enable': false })
@@ -70,7 +75,7 @@ const registerPlaybackService = async () => {
       const position = await TrackPlayer.getPosition().catch(() => -1)
       const playState = await TrackPlayer.getState().catch(() => -1)
       console.log(
-        `[RemoteStop] 通知被清除（用户划掉或系统清理）→ 仅暂停播放，不退出应用 | appState=${AppState.currentState} playState=${playState} pos=${position}`,
+        `[RemoteStop] 通知被清除（用户划掉或系统清理）→ 仅暂停播放，不退出应用 | appState=${AppState.currentState} playState=${playState} pos=${position}`
       )
       log.warn(
         `PLAYER remote_stop_ignored reason=cancelled action=pause_only appState=${AppState.currentState} playState=${playState} position=${position}`
@@ -81,7 +86,7 @@ const registerPlaybackService = async () => {
 
   // Widget button handlers
   onWidgetPlayPause(() => {
-    void TrackPlayer.getState().then(state => {
+    void TrackPlayer.getState().then((state) => {
       if (state === TPState.Playing) {
         void pause()
       } else {
@@ -98,7 +103,9 @@ const registerPlaybackService = async () => {
 
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async (err: any) => {
     console.log(`[PlaybackError] msg=${err?.message} code=${err?.code}`)
-    playerLog.error(`playback_failed musicId=${playerState.playMusicInfo.musicInfo?.id ?? 'unknown'} stage=playback reason=${err?.message || err?.code || 'unknown'}`)
+    playerLog.error(
+      `playback_failed musicId=${playerState.playMusicInfo.musicInfo?.id ?? 'unknown'} stage=playback reason=${err?.message || err?.code || 'unknown'}`
+    )
 
     try {
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
@@ -106,12 +113,14 @@ const registerPlaybackService = async () => {
 
       const allKeys = await getAllKeys()
       const prefix = '@music_url__'
-      const cacheKeys = allKeys.filter(key => key.startsWith(prefix + currentMusicInfo.id))
+      const cacheKeys = allKeys.filter((key) => key.startsWith(prefix + currentMusicInfo.id))
       if (cacheKeys.length > 0) {
         await removeDataMultiple(cacheKeys)
       }
     } catch (e) {
-      playerLog.warn(`cache_clear_failed stage=playback_error_cleanup reason=${e instanceof Error ? e.message : String(e ?? 'unknown')} action=skip`)
+      playerLog.warn(
+        `cache_clear_failed stage=playback_error_cleanup reason=${e instanceof Error ? e.message : String(e ?? 'unknown')} action=skip`
+      )
     }
 
     global.app_event.error()
@@ -126,12 +135,29 @@ const registerPlaybackService = async () => {
     const pos = await TrackPlayer.getPosition().catch(() => -1)
     const dur = await TrackPlayer.getDuration().catch(() => -1)
     const buffered = await TrackPlayer.getBufferedPosition().catch(() => -1)
-    const stateNames: Record<number, string> = { 0: 'None', 1: 'Ready', 2: 'Paused', 3: 'Playing', 4: 'Stopped', 5: 'Connecting', 6: 'Buffering' }
+    const stateNames: Record<number, string> = {
+      0: 'None',
+      1: 'Ready',
+      2: 'Paused',
+      3: 'Playing',
+      4: 'Stopped',
+      5: 'Connecting',
+      6: 'Buffering',
+    }
     const stateName = stateNames[info.state] || String(info.state)
 
-    console.log(`[Player] ${stateName} | pos:${pos.toFixed(1)}s/${dur.toFixed(1)}s | buf:${buffered.toFixed(1)}s | gettingUrlId:${!!global.lx.gettingUrlId} | tempId:${isTempId()}`)
+    console.log(
+      `[Player] ${stateName} | pos:${pos.toFixed(1)}s/${dur.toFixed(1)}s | buf:${buffered.toFixed(1)}s | gettingUrlId:${!!global.lx.gettingUrlId} | tempId:${isTempId()}`
+    )
 
-    if (!stateOscillation) stateOscillation = { lastState: -1, count: 0, firstOscillationPos: 0, lastCheckTime: 0, recoveryAttempt: 0 }
+    if (!stateOscillation)
+      stateOscillation = {
+        lastState: -1,
+        count: 0,
+        firstOscillationPos: 0,
+        lastCheckTime: 0,
+        recoveryAttempt: 0,
+      }
     const now = Date.now()
 
     if (info.state === TPState.Buffering || info.state === TPState.Playing) {
@@ -141,7 +167,9 @@ const registerPlaybackService = async () => {
           if (stateOscillation.count === 1) {
             stateOscillation.firstOscillationPos = pos
           }
-          console.log(`PLAYER event=state_oscillation count=${stateOscillation.count} position=${pos.toFixed(1)}s buffered=${buffered.toFixed(1)}s`)
+          console.log(
+            `PLAYER event=state_oscillation count=${stateOscillation.count} position=${pos.toFixed(1)}s buffered=${buffered.toFixed(1)}s`
+          )
 
           if (stateOscillation.count >= 3) {
             stateOscillation.recoveryAttempt++
@@ -149,16 +177,20 @@ const registerPlaybackService = async () => {
             if (stateOscillation.recoveryAttempt === 1) {
               console.log(`PLAYER event=recover step=1 action=pause_then_play_decoder_reset`)
               await TrackPlayer.pause().catch(() => {})
-              await new Promise(r => setTimeout(r, 200))
+              await new Promise((r) => setTimeout(r, 200))
               await TrackPlayer.play().catch(() => {})
               console.log('PLAYER event=recover step=1 result=done action=observe')
             } else if (stateOscillation.recoveryAttempt === 2) {
               const seekTarget = Math.min(pos + 0.1, dur)
-              console.log(`PLAYER event=recover step=2 action=seek target=${seekTarget.toFixed(1)}s`)
+              console.log(
+                `PLAYER event=recover step=2 action=seek target=${seekTarget.toFixed(1)}s`
+              )
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else if (stateOscillation.recoveryAttempt === 3) {
               const seekTarget = Math.min(pos + 1, dur)
-              console.log(`PLAYER event=recover step=3 action=seek target=${seekTarget.toFixed(1)}s`)
+              console.log(
+                `PLAYER event=recover step=3 action=seek target=${seekTarget.toFixed(1)}s`
+              )
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else {
               console.log('PLAYER event=recover step=4 action=reload_track')
@@ -167,14 +199,16 @@ const registerPlaybackService = async () => {
               if (track?.url) {
                 const { setStop: stop, setResource: resource } = await import('./utils')
                 await stop().catch(() => {})
-                await new Promise(r => setTimeout(r, 300))
+                await new Promise((r) => setTimeout(r, 300))
                 const musicInfo = playerState.playMusicInfo.musicInfo
                 if (musicInfo) {
                   resource(musicInfo, track.url, pos)
                 }
                 console.log('PLAYER event=recover step=4 result=done')
               } else {
-                console.log('PLAYER event=recover step=4 result=failed reason=track_info_unavailable')
+                console.log(
+                  'PLAYER event=recover step=4 result=failed reason=track_info_unavailable'
+                )
               }
               stateOscillation.recoveryAttempt = 0
             }

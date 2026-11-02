@@ -7,9 +7,16 @@ import { createUserList } from '@/core/list'
 import listState from '@/store/list/state'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
-import { addWySubscribedPlaylist, setTxSubscribedPlaylists, setKgSubscribedPlaylists } from '@/store/user/action'
+import {
+  addWySubscribedPlaylist,
+  setTxSubscribedPlaylists,
+  setKgSubscribedPlaylists,
+} from '@/store/user/action'
 import { useWyUid } from '@/store/user/hook'
-import { subscribePlaylist as kgCreatePlaylist, getUserPlaylists as getKgUserPlaylists } from '@/utils/musicSdk/kg/utils/api'
+import {
+  subscribePlaylist as kgCreatePlaylist,
+  getUserPlaylists as getKgUserPlaylists,
+} from '@/utils/musicSdk/kg/utils/api'
 import settingState from '@/store/setting/state'
 
 const cookieToJson = (cookie: string) => {
@@ -120,7 +127,10 @@ export default ({
           toast('创建成功')
           const kgResult = await getKgUserPlaylists(cookie)
           if (kgResult.success && kgResult.data) {
-            const allPlaylists = [...(kgResult.data.createdList || []), ...(kgResult.data.collectedList || [])]
+            const allPlaylists = [
+              ...(kgResult.data.createdList || []),
+              ...(kgResult.data.collectedList || []),
+            ]
             const formatted = allPlaylists.map((p: any) => ({
               id: p.id || `kg_${p.listid}`,
               listid: p.listid,

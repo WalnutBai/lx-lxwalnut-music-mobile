@@ -3,7 +3,7 @@ import type { LocalMusicSortType } from './config'
 
 const UI_PREFS_KEY = 'local_music_ui_prefs'
 
-export interface LocalMusicUIPrefs {
+interface LocalMusicUIPrefs {
   allShowIndex: boolean
   albumsViewMode: 'grid' | 'list'
   artistsViewMode: 'grid' | 'list'
@@ -33,7 +33,8 @@ export const loadUIPrefs = async (): Promise<LocalMusicUIPrefs> => {
   const saved = await getData<Partial<LocalMusicUIPrefs>>(UI_PREFS_KEY).catch(() => null)
   if (saved && typeof saved === 'object') {
     prefs = {
-      allShowIndex: typeof saved.allShowIndex === 'boolean' ? saved.allShowIndex : defaultPrefs.allShowIndex,
+      allShowIndex:
+        typeof saved.allShowIndex === 'boolean' ? saved.allShowIndex : defaultPrefs.allShowIndex,
       albumsViewMode: saved.albumsViewMode === 'grid' ? 'grid' : 'list',
       artistsViewMode: saved.artistsViewMode === 'grid' ? 'grid' : 'list',
       sortType: SORT_TYPES.includes(saved.sortType as LocalMusicSortType)

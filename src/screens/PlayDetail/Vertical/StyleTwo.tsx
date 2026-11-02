@@ -23,10 +23,7 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { lyricMaskProgressFromScroll, setLyricMaskFadeProgress } from '../lyricMaskFade'
-import {
-  immersiveCoverFadeFromScroll,
-  setImmersiveCoverFadeProgress,
-} from '../immersiveCoverFade'
+import { immersiveCoverFadeFromScroll, setImmersiveCoverFadeProgress } from '../immersiveCoverFade'
 import PlayerPlaylist, { type PlayerPlaylistType } from '@/components/player/PlayerPlaylist.tsx'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import Image from '@/components/common/Image'
@@ -199,9 +196,7 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
             }
             activeOpacity={0.6}
           >
-            <Text style={styles.infoValue}>
-              {artists.map((artist) => artist.name).join(' / ')}
-            </Text>
+            <Text style={styles.infoValue}>{artists.map((artist) => artist.name).join(' / ')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -268,7 +263,13 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
   )
 }
 
-const LyricPage = ({ activeIndex, lyricPageIndex }: { activeIndex: number; lyricPageIndex: number }) => {
+const LyricPage = ({
+  activeIndex,
+  lyricPageIndex,
+}: {
+  activeIndex: number
+  lyricPageIndex: number
+}) => {
   const initedRef = useRef(false)
   switch (activeIndex) {
     case lyricPageIndex:
@@ -466,7 +467,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
       ({ componentId: appearedId }) => {
         if (appearedId !== componentId) return
         requestAnimationFrame(() => measureLyricOverlay())
-      },
+      }
     )
     return () => sub.remove()
   }, [componentId, measureLyricOverlay])
@@ -482,11 +483,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   return (
     <>
       <Header isNewUI={true} pageIndex={pageIndex} pageCount={showInfoPage ? 3 : 2} />
-      <View
-        ref={containerRef}
-        style={styles.container}
-        onLayout={measureLyricOverlay}
-      >
+      <View ref={containerRef} style={styles.container} onLayout={measureLyricOverlay}>
         <PagerView
           key={showInfoPage ? 'three-page' : 'two-page'}
           initialPage={restorePage}
@@ -496,54 +493,57 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
           style={styles.pagerView}
           ref={pagerViewRef}
         >
-          {
-            [
-              ...(showInfoPage
-                ? [<StyleTwoInfoPage key="info-page" componentId={componentId} />]
-                : []),
-              <View key="player-page" collapsable={false} style={styles.pageContainer}>
-                <Animated.View
-                  collapsable={false}
-                  style={[styles.picPageContainerNew, { paddingTop: containerPaddingH }]}
-                >
-                  {isStyleThree ? (
-                    <View style={[styles.coverSlotSpacer, { height: coverSlotHeight }]} />
-                  ) : (
-                    <View style={styles.picContainer}>
-                      <Pic componentId={componentId} maxCoverHeight={maxCoverHeight} />
-                    </View>
-                  )}
-                  <View
-                    style={[
-                      styles.infoContainer,
-                      {
-                        paddingHorizontal: containerPaddingH,
-                        marginTop: isStyleThree ? 0 : containerPaddingH,
-                      },
-                    ]}
-                  >
-                    <SongInfo />
-                    <View
-                      ref={lyricAnchorRef}
-                      collapsable={false}
-                      onLayout={measureLyricOverlay}
-                      style={styles.lyricAnchor}
-                    />
-                    <TouchableOpacity
-                      activeOpacity={0.6}
-                      onPress={handleSwitchToLyricPage}
-                      style={[styles.miniLyricContainerNew, miniLyricAlignStyle, { height: placeholderHeight }]}
-                    />
+          {[
+            ...(showInfoPage
+              ? [<StyleTwoInfoPage key="info-page" componentId={componentId} />]
+              : []),
+            <View key="player-page" collapsable={false} style={styles.pageContainer}>
+              <Animated.View
+                collapsable={false}
+                style={[styles.picPageContainerNew, { paddingTop: containerPaddingH }]}
+              >
+                {isStyleThree ? (
+                  <View style={[styles.coverSlotSpacer, { height: coverSlotHeight }]} />
+                ) : (
+                  <View style={styles.picContainer}>
+                    <Pic componentId={componentId} maxCoverHeight={maxCoverHeight} />
                   </View>
-                </Animated.View>
-              </View>,
-              <View key="lyric-page" collapsable={false}>
-                <LyricPage activeIndex={pageIndex} lyricPageIndex={lyricPageIndex} />
-              </View>,
-            ]
-          }
+                )}
+                <View
+                  style={[
+                    styles.infoContainer,
+                    {
+                      paddingHorizontal: containerPaddingH,
+                      marginTop: isStyleThree ? 0 : containerPaddingH,
+                    },
+                  ]}
+                >
+                  <SongInfo />
+                  <View
+                    ref={lyricAnchorRef}
+                    collapsable={false}
+                    onLayout={measureLyricOverlay}
+                    style={styles.lyricAnchor}
+                  />
+                  <TouchableOpacity
+                    activeOpacity={0.6}
+                    onPress={handleSwitchToLyricPage}
+                    style={[
+                      styles.miniLyricContainerNew,
+                      miniLyricAlignStyle,
+                      { height: placeholderHeight },
+                    ]}
+                  />
+                </View>
+              </Animated.View>
+            </View>,
+            <View key="lyric-page" collapsable={false}>
+              <LyricPage activeIndex={pageIndex} lyricPageIndex={lyricPageIndex} />
+            </View>,
+          ]}
         </PagerView>
-        {(pageIndex === playerPageIndex || (pageIndex === lyricPageIndex && isShowPlayerOnLyric)) && (
+        {(pageIndex === playerPageIndex ||
+          (pageIndex === lyricPageIndex && isShowPlayerOnLyric)) && (
           <Player componentId={componentId} isNewUI={true} />
         )}
         <Animated.View

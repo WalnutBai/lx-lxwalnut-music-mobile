@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { Image, StyleSheet, View } from 'react-native'
 import type { ImageSourcePropType } from 'react-native'
 
-
 interface Props {
   source?: ImageSourcePropType | null
   blur?: number

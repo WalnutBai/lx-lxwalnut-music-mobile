@@ -1,15 +1,13 @@
-import { useRef, useImperativeHandle, forwardRef, useState, useEffect, useMemo } from 'react'
+import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
 import { useI18n } from '@/lang'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
-import { toast } from '@/utils/tools'
 
 export interface SelectInfo {
   musicInfo: LX.WebDAV.MusicInfo
   index: number
 }
-const initSelectInfo = {}
 
-export interface WebDAVListMenuProps {
+interface WebDAVListMenuProps {
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
   onDownload: (selectInfo: SelectInfo) => void
@@ -47,9 +45,7 @@ export default forwardRef<WebDAVListMenuType, WebDAVListMenuProps>((props, ref) 
   useEffect(() => {
     if (!selectInfo) return
 
-    const buildMenu = async() => {
-      const musicInfo = selectInfo.musicInfo
-
+    const buildMenu = async () => {
       const menu: Menus[number][] = []
 
       menu.push({ action: 'playLater', label: t('play_later') })
@@ -68,11 +64,21 @@ export default forwardRef<WebDAVListMenuType, WebDAVListMenuProps>((props, ref) 
     const info = selectInfo
     if (!info) return
     switch (action) {
-      case 'play': props.onPlay(info); break
-      case 'playLater': props.onPlayLater(info); break
-      case 'download': props.onDownload(info); break
-      case 'fetchPicFromOnline': props.onFetchPicFromOnline(info); break
-      case 'remove': props.onRemove(info); break
+      case 'play':
+        props.onPlay(info)
+        break
+      case 'playLater':
+        props.onPlayLater(info)
+        break
+      case 'download':
+        props.onDownload(info)
+        break
+      case 'fetchPicFromOnline':
+        props.onFetchPicFromOnline(info)
+        break
+      case 'remove':
+        props.onRemove(info)
+        break
       default:
         break
     }

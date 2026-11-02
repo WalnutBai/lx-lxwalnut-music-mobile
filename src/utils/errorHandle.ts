@@ -1,5 +1,4 @@
 import { Alert } from 'react-native'
-// import { exitApp } from '@/utils/common'
 import { setJSExceptionHandler, setNativeExceptionHandler } from 'react-native-exception-handler'
 import { log } from '@/utils/log'
 import { toast } from './tools'
@@ -49,13 +48,19 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   const crashType = isFatal ? 'Fatal JS exception' : 'Non-fatal JS exception'
 
   if (isReporting) {
-    log.error(`CRASH crash_report_ignored handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`, detail.stack)
+    log.error(
+      `CRASH crash_report_ignored handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`,
+      detail.stack
+    )
     return
   }
   isReporting = true
   try {
     const payload = { type: crashType, ...detail }
-    log.error(`CRASH crash_report handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`, detail.stack)
+    log.error(
+      `CRASH crash_report handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`,
+      detail.stack
+    )
     console.log('CRASH_REPORT event=js_exception', payload)
 
     const excludedErrors = ["Failed to construct 'Response'"]

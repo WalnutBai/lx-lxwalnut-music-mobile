@@ -9,7 +9,15 @@ import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
 import useLyricColors from '@/utils/hooks/useLyricColors'
 
-const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void; style?: any; labelPrefix?: string }) => {
+const MiniLyric = ({
+  onPress,
+  style,
+  labelPrefix = '',
+}: {
+  onPress?: () => void
+  style?: any
+  labelPrefix?: string
+}) => {
   const theme = useTheme()
   const { line: activeLine } = useLrcPlay()
   const lyricLines = useLrcSet()

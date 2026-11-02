@@ -46,7 +46,9 @@ const retryLocked = async <T>(operation: () => Promise<T>, path: string): Promis
         error && typeof error === 'object' && 'status' in error ? error.status : undefined
       if (status !== 423 || attempt >= 5) throw error
       const delay = 1500 * (attempt + 1)
-      webDAVLog.warn(`request_locked url=${path} attempt=${attempt + 1} maxAttempts=5 delay=${delay} reason=conflict action=retry_after`)
+      webDAVLog.warn(
+        `request_locked url=${path} attempt=${attempt + 1} maxAttempts=5 delay=${delay} reason=conflict action=retry_after`
+      )
       await new Promise<void>((resolve) => setTimeout(resolve, delay))
     }
   }
@@ -209,12 +211,6 @@ export async function uploadWebDavFile({
   onProgress?.(total, total)
 
   return { remotePath }
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`
-  return `${(bytes / 1048576).toFixed(1)}MB`
 }
 
 export async function listDirectories(path: string): Promise<string[]> {

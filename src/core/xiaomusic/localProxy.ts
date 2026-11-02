@@ -18,7 +18,7 @@ let localIp = ''
 let localPort = 0
 let startPromise: Promise<boolean> | null = null
 
-export const isProxyNeeded = (url: string): boolean => {
+const isProxyNeeded = (url: string): boolean => {
   if (!url) return false
   if (PROXY_DOMAINS.some((d) => url.includes(d))) return true
   if (SPEAKER_CDN_DOMAINS.some((d) => url.includes(d))) return false
@@ -43,7 +43,9 @@ const doStart = async (): Promise<boolean> => {
       return false
     }
     if (/^(10\.0\.2\.|127\.)/.test(ip)) {
-      log.warn(`XIAOAI proxy_unreachable ip=${ip} reason=emulator_or_loopback action=keep_but_speaker_cannot_reach`)
+      log.warn(
+        `XIAOAI proxy_unreachable ip=${ip} reason=emulator_or_loopback action=keep_but_speaker_cannot_reach`
+      )
     }
     try {
       const port = await startProxyServer(PROXY_PORT)
@@ -65,7 +67,9 @@ const doStart = async (): Promise<boolean> => {
         log.error(`XIAOAI proxy_start_failed port=${PROXY_PORT} stage=bind reason=conflict`)
         return false
       }
-      log.error(`XIAOAI proxy_start_failed port=${PROXY_PORT} stage=bind reason=${msg || 'unknown'}`)
+      log.error(
+        `XIAOAI proxy_start_failed port=${PROXY_PORT} stage=bind reason=${msg || 'unknown'}`
+      )
       return false
     }
   } catch {
@@ -73,7 +77,7 @@ const doStart = async (): Promise<boolean> => {
   }
 }
 
-export const ensureProxyStarted = async (): Promise<boolean> => {
+const ensureProxyStarted = async (): Promise<boolean> => {
   if (started && localPort > 0) return true
   if (startPromise) return startPromise
   startPromise = doStart()
@@ -94,7 +98,7 @@ const makeRelayToken = (): string => {
   return token
 }
 
-export const buildProxyUrl = async (
+const buildProxyUrl = async (
   realUrl: string,
   offsetSeconds = 0,
   durationSeconds = 0,
@@ -222,7 +226,6 @@ export const rewriteForSpeaker = async (
     log.warn(`XIAOAI proxy_fallback reason=unavailable action=use_direct_url`)
     return target
   }
-  const closedStreams = await activateProxySession('')
   return buildProxyUrl(target)
 }
 

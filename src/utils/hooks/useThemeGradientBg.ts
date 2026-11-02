@@ -4,7 +4,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useSidebarFollowCustomTheme, useTheme } from '@/store/theme/hook'
 import useWindowSize from './useWindowSize'
 
-export const resolveThemeBgUri = (bg?: ImageSourcePropType | null): string | null => {
+const resolveThemeBgUri = (bg?: ImageSourcePropType | null): string | null => {
   if (!bg) return null
   if (typeof bg === 'number') return Image.resolveAssetSource(bg)?.uri ?? null
   if (typeof bg === 'string') return bg || null

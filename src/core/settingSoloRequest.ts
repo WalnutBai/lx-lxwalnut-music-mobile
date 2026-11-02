@@ -1,4 +1,4 @@
-export type SettingSoloKey = 'sourceTest'
+type SettingSoloKey = 'sourceTest'
 
 let pending: SettingSoloKey | null = null
 const listeners = new Set<() => void>()

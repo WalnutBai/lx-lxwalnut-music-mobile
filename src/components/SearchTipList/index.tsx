@@ -8,11 +8,8 @@ import {
   type Ref,
 } from 'react'
 import { StyleSheet, View, Animated } from 'react-native'
-// import PropTypes from 'prop-types'
-// import { AppColors } from '@/theme'
 import { useTheme } from '@/store/theme/hook'
 import List, { type ItemT, type ListProps, type ListType } from './List'
-// import InsetShadow from 'react-native-inset-shadow'
 
 export interface SearchTipListProps<T> extends ListProps<T> {
   onPressBg?: () => void

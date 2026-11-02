@@ -87,7 +87,9 @@ const runDownloadTask = async (task: DownloadTask) => {
   try {
     await startDownload(task)
   } catch (error: any) {
-    console.error(`DOWN_QUEUE event=download_exception task_id=${task.id} error=${error?.message || error}`)
+    console.error(
+      `DOWN_QUEUE event=download_exception task_id=${task.id} error=${error?.message || error}`
+    )
     const currentTask = downloadState.tasks.find((t) => t.id === task.id)
     if (currentTask && currentTask.status === 'paused') {
       console.log(`DOWN_QUEUE event=download_error_ignored reason=task_paused task_id=${task.id}`)
@@ -155,19 +157,6 @@ const startDownload = async (task: DownloadTask) => {
   let url: string = ''
   let headers: any = getDownloadHeaders(task)
   if (!reuploadPaths.has(task.id)) {
-    // if (task.isForceCookie && task.musicInfo.source === 'wy') {
-    //   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
-    //   console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
-    //   try {
-    //     const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
-    //     if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
-    //     }
-    //     url = result.url;
-    //   } catch (error: any) {
-    //     removeTask(task.id);
-    //     return;
-    //   }
-    // } else {
     if (task.musicInfo.source === 'bilibili') {
       console.log(`DOWNLOAD event=source_handling source=bilibili`)
       try {
@@ -248,7 +237,9 @@ const startDownload = async (task: DownloadTask) => {
       downloadTask.progress({ interval: 500 }, (written, total) => {
         const currentProgressTask = downloadState.tasks.find((t) => t.id === task.id)
         if (!currentProgressTask || currentProgressTask.status !== 'downloading') {
-          console.log(`DOWN_QUEUE event=progress_ignored reason=task_paused_or_missing task_id=${task.id}`)
+          console.log(
+            `DOWN_QUEUE event=progress_ignored reason=task_paused_or_missing task_id=${task.id}`
+          )
           return
         }
 
@@ -304,7 +295,9 @@ const startDownload = async (task: DownloadTask) => {
           qualitySizes as Record<string, { size: string | null }>
         )
       if (matched && matched !== task.quality) {
-        console.log(`DOWNLOAD_QUALITY_VALIDATE event=quality_matched requested=${task.quality} actual=${matched} action=update_task`)
+        console.log(
+          `DOWNLOAD_QUALITY_VALIDATE event=quality_matched requested=${task.quality} actual=${matched} action=update_task`
+        )
         downloadActions.updateTask(task.id, { quality: matched as LX.Quality })
       }
     }
@@ -636,7 +629,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
   }
 }
 
-export const retryMetadata = async (taskId: string) => {
+const retryMetadata = async (taskId: string) => {
   const task = downloadState.tasks.find((t) => t.id === taskId)
   if (!task || !task.filePath) {
     toast('任务或文件不存在，无法重试')
@@ -795,7 +788,10 @@ export const retryUploadTask = (taskId: string) => {
       downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined })
       reuploadPaths.set(t.id, localPath)
       void startDownload(t).catch((err) => {
-        console.error('REUPLOAD event=reupload_failed error=', err instanceof Error ? err.message : err)
+        console.error(
+          'REUPLOAD event=reupload_failed error=',
+          err instanceof Error ? err.message : err
+        )
         downloadActions.updateTask(t.id, { status: 'error', errorMsg: err?.message || String(err) })
       })
     })
@@ -812,7 +808,9 @@ export const pauseTask = (taskId: string) => {
     const activeTask = activeDownloadTasks.get(taskId)
     if (activeTask) {
       activeTask.cancel((err: any) => {
-        console.log(`DOWN_QUEUE event=manual_pause_cancel task_id=${taskId} error=${err?.message || err}`)
+        console.log(
+          `DOWN_QUEUE event=manual_pause_cancel task_id=${taskId} error=${err?.message || err}`
+        )
       })
     }
     downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' })
@@ -836,7 +834,9 @@ export const pauseAllTasks = () => {
       const activeTask = activeDownloadTasks.get(task.id)
       if (activeTask) {
         activeTask.cancel((err: any) => {
-          console.log(`DOWN_QUEUE event=pause_all_cancel task_id=${task.id} error=${err?.message || err}`)
+          console.log(
+            `DOWN_QUEUE event=pause_all_cancel task_id=${task.id} error=${err?.message || err}`
+          )
         })
       }
     } else if (task.status === 'waiting') {
@@ -1000,7 +1000,10 @@ const removeTaskInternal = async (id: string) => {
         try {
           if (taskToRemove.filePath) await unlink(taskToRemove.filePath)
         } catch (error) {
-          console.error(`[Download Manager] Failed to delete partial file on remove:`, error instanceof Error ? error.message : error)
+          console.error(
+            `[Download Manager] Failed to delete partial file on remove:`,
+            error instanceof Error ? error.message : error
+          )
         } finally {
           if (activeDownloadTasks.get(id) === activeTask) activeDownloadTasks.delete(id)
           if (currentDownloadTask === activeTask) currentDownloadTask = null

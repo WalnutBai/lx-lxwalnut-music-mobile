@@ -26,7 +26,10 @@ export default memo(
 
     return (
       <View style={{ ...styles.footer, backgroundColor: theme['c-content-background'] }}>
-        <Button style={{ ...styles.footerBtn, width: showConfirm ? '50%' : '100%' }} onPress={onHide}>
+        <Button
+          style={{ ...styles.footerBtn, width: showConfirm ? '50%' : '100%' }}
+          onPress={onHide}
+        >
           <Text color={theme['c-button-font']}>{t('cancel')}</Text>
         </Button>
         {showConfirm ? (

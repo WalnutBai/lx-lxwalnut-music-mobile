@@ -1,16 +1,8 @@
 import { memo, useCallback, useState } from 'react'
 import { setNavActiveId } from '@/core/common'
-import { requestOpenMyList } from '@/core/openMyListRequest'
-import type { NAV_ID_Type } from '@/config/constant'
+
 import Mylist from '../Mylist'
 import MyPage from '../../Vertical/MyPage'
-
-const V3_NAV_IDS: NAV_ID_Type[] = [
-  'nav_love',
-  'nav_my_playlist',
-  'nav_tx_playlist',
-  'nav_kg_playlist',
-]
 
 const V3MinePage = memo(() => {
   const [mylistOpen, setMylistOpen] = useState(false)
@@ -38,11 +30,7 @@ const V3MinePage = memo(() => {
   if (mylistOpen) return <Mylist onExit={closeMylist} initialListId={pendingListId} />
 
   return (
-    <MyPage
-      onOpenPlaylist={openPlaylist}
-      onOpenMylist={openMylistLanding}
-      onOpenNav={openNav}
-    />
+    <MyPage onOpenPlaylist={openPlaylist} onOpenMylist={openMylistLanding} onOpenNav={openNav} />
   )
 })
 

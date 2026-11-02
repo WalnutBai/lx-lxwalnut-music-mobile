@@ -53,13 +53,13 @@ export const filterSensitiveSettingsForSync = (settings: Partial<LX.AppSetting>)
   return nextSettings
 }
 
-export const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
+const filterBackupSettings = (settings: Partial<LX.AppSetting>) => {
   const nextSettings = { ...settings }
   for (const key of [...BACKUP_COOKIE_KEYS, ...BACKUP_WEBDAV_KEYS]) delete nextSettings[key]
   return nextSettings
 }
 
-export const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
+const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.AppSetting> => {
   const cookies: Partial<LX.AppSetting> = {}
   for (const key of BACKUP_COOKIE_KEYS) {
     if (Object.prototype.hasOwnProperty.call(settings, key)) {
@@ -69,7 +69,7 @@ export const getBackupCookies = (settings: Partial<LX.AppSetting>): Partial<LX.A
   return cookies
 }
 
-export const getBackupWebdav = (
+const getBackupWebdav = (
   settings: Partial<LX.AppSetting>
 ): NonNullable<LX.ConfigFile.BackupWebAccounts['webdav']> => {
   const webdav: NonNullable<LX.ConfigFile.BackupWebAccounts['webdav']> = {}

@@ -1,4 +1,3 @@
-
 import {
   clamp,
   clampNumber,
@@ -39,19 +38,34 @@ export interface BgTuneParams {
   softOverlayAlpha: number
 }
 
-
 const CANVAS_NEUTRAL_LIGHT = '#cadbd6'
 const CANVAS_NEUTRAL_DARK = '#0c1116'
 const SHIELD_DARK = '#05080c'
 const SHIELD_WHITE_MIX = 0.22
 
-const MIX_LIGHT = { base: 0.08, bGain: 0.22, bRef: 0.42, sGain: 0.16, sRef: 0.18, min: 0.06, max: 0.34 }
-const MIX_DARK = { base: 0.22, bGain: 0.58, bRef: 0.34, sGain: 0.22, sRef: 0.20, min: 0.22, max: 0.62 }
+const MIX_LIGHT = {
+  base: 0.08,
+  bGain: 0.22,
+  bRef: 0.42,
+  sGain: 0.16,
+  sRef: 0.18,
+  min: 0.06,
+  max: 0.34,
+}
+const MIX_DARK = {
+  base: 0.22,
+  bGain: 0.58,
+  bRef: 0.34,
+  sGain: 0.22,
+  sRef: 0.2,
+  min: 0.22,
+  max: 0.62,
+}
 
 const CANVAS_LIGHTNESS_LIGHT = { min: 0.58, max: 0.94 }
 const CANVAS_LIGHTNESS_DARK = { min: 0.06, max: 0.55 }
 
-export interface BgTunePalette {
+interface BgTunePalette {
   raw: Rgb | null
   canvas: Rgb | null
   shield: Rgb | null
@@ -115,8 +129,7 @@ export const applyCoverToStops = (
   return changed ? next : stops
 }
 
-
-export const ORIGINAL_TUNE: BgTuneParams = {
+const ORIGINAL_TUNE: BgTuneParams = {
   enabled: true,
   blur: 20,
   downsample: 6,
@@ -152,7 +165,7 @@ export const resolveBgTune = (
   rev: unknown
 ): BgTuneParams => (stored && rev === BG_TUNE_REV ? stored : cloneOriginalTune())
 
-export const REFERENCE_TUNE: BgTuneParams = {
+const REFERENCE_TUNE: BgTuneParams = {
   enabled: false,
   blur: 16,
   downsample: 6,
@@ -180,7 +193,6 @@ export const cloneReferenceTune = (): BgTuneParams => ({
   ...REFERENCE_TUNE,
   gradient: REFERENCE_TUNE.gradient.map((s) => ({ ...s })),
 })
-
 
 const normalizeStop = (raw: unknown, fallback: BgTuneStop): BgTuneStop => {
   if (raw == null || typeof raw !== 'object') return { ...fallback }
@@ -277,7 +289,8 @@ export const parseBgTune = (text: string): BgTuneParams => {
 
   const object = parsed as Record<string, unknown>
   const candidate = object['playDetail.bgTune']
-  const raw = candidate && typeof candidate === 'object' && !Array.isArray(candidate) ? candidate : object
+  const raw =
+    candidate && typeof candidate === 'object' && !Array.isArray(candidate) ? candidate : object
   const knownKeys = [
     'enabled',
     'blur',
@@ -301,10 +314,9 @@ export const parseBgTune = (text: string): BgTuneParams => {
   return normalizeBgTune(raw)
 }
 
-
 export type BgTuneGradientKey = 'gradient'
 
-export const getStopBounds = (stops: BgTuneStop[], index: number): { min: number, max: number } => {
+const getStopBounds = (stops: BgTuneStop[], index: number): { min: number; max: number } => {
   const min = index === 0 ? 0 : stops[index - 1].pos
   const max = index === stops.length - 1 ? 1 : stops[index + 1].pos
   return { min, max }
@@ -316,11 +328,7 @@ export const moveStop = (stops: BgTuneStop[], index: number, nextPos: number): B
   return stops.map((s, i) => (i === index ? { ...s, pos } : s))
 }
 
-export const moveInterval = (
-  stops: BgTuneStop[],
-  index: number,
-  delta: number
-): BgTuneStop[] => {
+export const moveInterval = (stops: BgTuneStop[], index: number, delta: number): BgTuneStop[] => {
   if (index < 0 || index + 1 >= stops.length) return stops
   const leftBound = index === 0 ? 0 : stops[index - 1].pos
   const rightBound = index + 2 >= stops.length ? 1 : stops[index + 2].pos
@@ -332,8 +340,7 @@ export const moveInterval = (
   )
 }
 
-
-export const largestGapIndex = (stops: BgTuneStop[]): number => {
+const largestGapIndex = (stops: BgTuneStop[]): number => {
   let best = 0
   let bestGap = -1
   for (let i = 0; i + 1 < stops.length; i++) {
@@ -350,9 +357,7 @@ export const addStop = (stops: BgTuneStop[], interval?: number): BgTuneStop[] =>
   if (stops.length >= MAX_STOPS) return stops
   if (stops.length < MIN_STOPS) return stops
   const index =
-    interval == null
-      ? largestGapIndex(stops)
-      : clamp(Math.round(interval), 0, stops.length - 2)
+    interval == null ? largestGapIndex(stops) : clamp(Math.round(interval), 0, stops.length - 2)
   const left = stops[index]
   const right = stops[index + 1]
   const next = stops.slice()
@@ -370,8 +375,7 @@ export const removeStop = (stops: BgTuneStop[], index: number): BgTuneStop[] => 
   return stops.filter((_s, i) => i !== index)
 }
 
-
-export const PAGE_BASE_TINT_RATIO = 0.08
+const PAGE_BASE_TINT_RATIO = 0.08
 
 export const tintPageBase = (
   baseColor: string,
@@ -386,7 +390,7 @@ export const collapseTuneIntoEndColor = (
   main: readonly (readonly [string, number])[],
   offsets: readonly number[],
   endColor: string | undefined
-): { stops: readonly (readonly [string, number])[], offsets: readonly number[] } | null => {
+): { stops: readonly (readonly [string, number])[]; offsets: readonly number[] } | null => {
   if (!endColor) return null
   const total = Math.min(main.length, offsets.length)
   if (total < MIN_STOPS) return null

@@ -135,7 +135,9 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       setReverbEnabled(cfg.reverb.enabled)
       if (cfg.reverb.enabled) setReverbPreset(cfg.reverb.preset)
     } catch (e) {
-      logError(`fx_apply_failed stage=native_push reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`)
+      logError(
+        `fx_apply_failed stage=native_push reason=${e instanceof Error ? e.message : String(e ?? 'unknown')}`
+      )
     }
   }, [])
 
@@ -148,8 +150,7 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       setCfg({ ...cfgRef.current, [key]: { ...cfgRef.current[key], ...value } })
       try {
         native?.()
-      } catch {
-      }
+      } catch {}
     },
     [setCfg]
   )

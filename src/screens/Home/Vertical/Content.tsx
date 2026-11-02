@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { InteractionManager, View } from 'react-native'
-// import { getWindowSise, onDimensionChange } from '@/utils/tools'
 import DrawerNav from './DrawerNav'
 import Main from './Main'
 import PlayerBar from '@/components/player/PlayerBar'
@@ -93,66 +92,66 @@ const Content = ({
   if (useDockShell) {
     return (
       <View style={styles.v4Container}>
-          <View style={styles.v4Source} nativeID={LIQUID_GLASS_SOURCE_ID} collapsable={false}>
-            {v4Tab === 'mine' ? (
-              <MyPage
-                onOpenPlaylist={(listId) => {
-                  requestOpenMyList(listId)
-                  setNavActiveId('nav_love')
-                  global.app_event.openMyList(listId)
-                }}
-                onOpenNav={(navId) => {
-                  setNavActiveId(navId as never)
-                }}
-              />
-            ) : v4Tab === 'top' ? (
-              <LeaderboardPage
-                requestedTab={boardsRequestedTab ?? undefined}
-                onRequestedTabHandled={handleBoardsTabHandled}
-              />
-            ) : v4Tab === 'search' ? (
-              <SearchPage />
-            ) : v4Tab === 'library' ? (
-              <LibraryPage />
-            ) : showV4HomePage ? (
-              <HomePage
-                onOpenArtist={(artist) =>
-                  navigations.pushArtistDetailScreen(componentId, {
-                    id: artist.id,
-                    mid: artist.mid,
-                    name: artist.name,
-                    picUrl: artist.cover,
-                    source: artist.source,
-                  })
-                }
-                onOpenAlbum={(album) =>
-                  navigations.pushAlbumDetailScreen(componentId, {
-                    id: album.id,
-                    name: album.name,
-                    author: album.artist,
-                    source: album.source,
-                  })
-                }
-              />
-            ) : null }
-            {v4Tab === 'mine' ||
-            v4Tab === 'top' ||
-            v4Tab === 'search' ||
-            v4Tab === 'library' ||
-            showV4HomePage ? null : (
-              <Main />
-            )}
-          </View>
-          {isFullscreenDetail || hideBottomPlayer ? null : (
-            <View style={styles.dockRow}>
-              {isFixedBottomPlayer ? (
-                <PlayerBar componentId={componentId} isHome />
-              ) : (
-                floatingPlayerSlot
-              )}
-            </View>
+        <View style={styles.v4Source} nativeID={LIQUID_GLASS_SOURCE_ID} collapsable={false}>
+          {v4Tab === 'mine' ? (
+            <MyPage
+              onOpenPlaylist={(listId) => {
+                requestOpenMyList(listId)
+                setNavActiveId('nav_love')
+                global.app_event.openMyList(listId)
+              }}
+              onOpenNav={(navId) => {
+                setNavActiveId(navId as never)
+              }}
+            />
+          ) : v4Tab === 'top' ? (
+            <LeaderboardPage
+              requestedTab={boardsRequestedTab ?? undefined}
+              onRequestedTabHandled={handleBoardsTabHandled}
+            />
+          ) : v4Tab === 'search' ? (
+            <SearchPage />
+          ) : v4Tab === 'library' ? (
+            <LibraryPage />
+          ) : showV4HomePage ? (
+            <HomePage
+              onOpenArtist={(artist) =>
+                navigations.pushArtistDetailScreen(componentId, {
+                  id: artist.id,
+                  mid: artist.mid,
+                  name: artist.name,
+                  picUrl: artist.cover,
+                  source: artist.source,
+                })
+              }
+              onOpenAlbum={(album) =>
+                navigations.pushAlbumDetailScreen(componentId, {
+                  id: album.id,
+                  name: album.name,
+                  author: album.artist,
+                  source: album.source,
+                })
+              }
+            />
+          ) : null}
+          {v4Tab === 'mine' ||
+          v4Tab === 'top' ||
+          v4Tab === 'search' ||
+          v4Tab === 'library' ||
+          showV4HomePage ? null : (
+            <Main />
           )}
         </View>
+        {isFullscreenDetail || hideBottomPlayer ? null : (
+          <View style={styles.dockRow}>
+            {isFixedBottomPlayer ? (
+              <PlayerBar componentId={componentId} isHome />
+            ) : (
+              floatingPlayerSlot
+            )}
+          </View>
+        )}
+      </View>
     )
   }
 
@@ -176,8 +175,6 @@ const Content = ({
   )
 }
 
-// const styles = createStyle({
-//   container: {
 //     flex: 1,
 //   },
 // })

@@ -1,4 +1,3 @@
-import { httpFetch } from '../../request'
 import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
@@ -53,7 +52,9 @@ const artistApi = {
 
   async getDetail(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error(`artist_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
+      txLog.error(
+        `artist_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`
+      )
       return Promise.reject(new Error('歌手ID为空'))
     }
 
@@ -153,7 +154,9 @@ const artistApi = {
 
   async getSongs(artistMid, order = 'hot', limit = 100, offset = 0, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error(`artist_songs_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
+      txLog.error(
+        `artist_songs_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`
+      )
       return Promise.reject(new Error('歌手ID为空'))
     }
 
@@ -216,7 +219,9 @@ const artistApi = {
 
   async getAlbums(artistMid, limit = 100, offset = 0, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error(`artist_albums_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
+      txLog.error(
+        `artist_albums_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`
+      )
       return Promise.reject(new Error('歌手ID为空'))
     }
 
@@ -291,7 +296,9 @@ const artistApi = {
 
   async getSimilar(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.error(`artist_similar_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`)
+      txLog.error(
+        `artist_similar_request_failed artistMid=${artistMid} stage=validate reason=invalid_param`
+      )
       return Promise.reject(new Error('歌手ID为空'))
     }
 
@@ -598,7 +605,9 @@ const artistApi = {
 
   getSongCount(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.warn(`artist_song_count_request_failed artistMid=${artistMid} stage=validate reason=invalid_param action=skip`)
+      txLog.warn(
+        `artist_song_count_request_failed artistMid=${artistMid} stage=validate reason=invalid_param action=skip`
+      )
       return Promise.resolve(0)
     }
 
@@ -646,7 +655,9 @@ const artistApi = {
 
   getAlbumCount(artistMid, retryNum = 0) {
     if (!artistMid || artistMid === 'undefined' || artistMid === '') {
-      txLog.warn(`artist_album_count_request_failed artistMid=${artistMid} stage=validate reason=invalid_param action=skip`)
+      txLog.warn(
+        `artist_album_count_request_failed artistMid=${artistMid} stage=validate reason=invalid_param action=skip`
+      )
       return Promise.resolve(0)
     }
 

@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard, View } from 'react-native'
 import Text from '@/components/common/Text'
@@ -31,7 +30,10 @@ import {
   type BgTuneParams,
   type BgTuneStop,
 } from '@/core/bgTune'
-import { buildTintStops, formatGradientStops } from '@/screens/PlayDetail/components/GradientBackground'
+import {
+  buildTintStops,
+  formatGradientStops,
+} from '@/screens/PlayDetail/components/GradientBackground'
 import styles from './style'
 
 const RANGE = {
@@ -43,7 +45,6 @@ const RANGE = {
   pos: [0, 1],
 } as const
 
-
 let editingColorFields = 0
 
 let lastPanelSnapshot: {
@@ -52,14 +53,15 @@ let lastPanelSnapshot: {
   gradient: string
 } | null = null
 
-
 const draftFlushers = new Set<() => void>()
 
 const useFlushRegister = (commit: () => void) => {
   const commitRef = useRef(commit)
   commitRef.current = commit
   useEffect(() => {
-    const flush = () => { commitRef.current() }
+    const flush = () => {
+      commitRef.current()
+    }
     draftFlushers.add(flush)
     return () => {
       draftFlushers.delete(flush)
@@ -113,7 +115,10 @@ const NumField = ({
         value={text}
         size={12}
         keyboardType="numeric"
-        style={[styles.fieldInput, { borderColor: theme['c-border-background'], color: theme['c-font'] }]}
+        style={[
+          styles.fieldInput,
+          { borderColor: theme['c-border-background'], color: theme['c-font'] },
+        ]}
         onFocus={() => {
           editingRef.current = true
         }}
@@ -172,7 +177,11 @@ const ColorField = ({
           value={text}
           size={12}
           autoCapitalize="none"
-          style={[styles.fieldInput, styles.colorInput, { borderColor: theme['c-border-background'], color: theme['c-font'] }]}
+          style={[
+            styles.fieldInput,
+            styles.colorInput,
+            { borderColor: theme['c-border-background'], color: theme['c-font'] },
+          ]}
           onFocus={() => {
             if (!editingRef.current) {
               editingRef.current = true
@@ -204,11 +213,19 @@ export default ({ pic }: { pic?: string | null }) => {
   const coverColor = useCoverPalette(tune.enabled || tintMaskEnabled ? pic : undefined)
   const isLightTheme = luminance(parseColor(theme['c-content-background'])) > 0.55
 
-  const palette = useMemo(() => deriveTunePalette(coverColor, isLightTheme), [coverColor, isLightTheme])
+  const palette = useMemo(
+    () => deriveTunePalette(coverColor, isLightTheme),
+    [coverColor, isLightTheme]
+  )
   const renderMain = useMemo(() => {
-    const tinted = tune.enabled && tintMaskEnabled
-      ? buildTintStops(coverColor, isLightTheme, tune.gradient.map((stop) => [stopBaseColor(stop), stop.alpha] as const))
-      : null
+    const tinted =
+      tune.enabled && tintMaskEnabled
+        ? buildTintStops(
+            coverColor,
+            isLightTheme,
+            tune.gradient.map((stop) => [stopBaseColor(stop), stop.alpha] as const)
+          )
+        : null
     return tinted
       ? tinted.map(([color]) => color)
       : tune.gradient.map((stop) => resolveTuneColor(stopBaseColor(stop), palette, 'transparent'))
@@ -242,10 +259,14 @@ export default ({ pic }: { pic?: string | null }) => {
 
     const reasons: string[] = []
     if (tokenStops.length) {
-      reasons.push(`⑤ 主渐变 ${tokenStops.join('、')} 填的是 token，输入框里显示的就是这几个字母本身；封面主色怎么变，这个字符串都不会变`)
+      reasons.push(
+        `⑤ 主渐变 ${tokenStops.join('、')} 填的是 token，输入框里显示的就是这几个字母本身；封面主色怎么变，这个字符串都不会变`
+      )
     }
     if (literalStops.length) {
-      reasons.push(`⑤ 主渐变 ${literalStops.join('、')} 填的是写死的字面色，只有用户手改才会变，封面主色不会改写它`)
+      reasons.push(
+        `⑤ 主渐变 ${literalStops.join('、')} 填的是写死的字面色，只有用户手改才会变，封面主色不会改写它`
+      )
     }
     if (tokenStops.length || literalStops.length) {
       reasons.push(
@@ -257,28 +278,58 @@ export default ({ pic }: { pic?: string | null }) => {
     if (prev == null) {
       reasons.push('这是本次挂载后的第一条上报（面板刚打开），没有上一次快照可比')
     } else if (gradientChanged) {
-      reasons.push(`面板数据确实变了：${prev.gradient} → ${gradientText}；这一次输入框会跟着更新，说明同步链路本身是通的`)
+      reasons.push(
+        `面板数据确实变了：${prev.gradient} → ${gradientText}；这一次输入框会跟着更新，说明同步链路本身是通的`
+      )
     } else if (coverChanged) {
-      reasons.push(`封面主色 ${prev.coverColor ?? 'none'} → ${coverText ?? 'none'} 变了，而面板数据（playDetail.bgTune.gradient）逐档完全没变 → 要么回写还没轮到（本轮渲染末尾才会写），要么这一档本来就不跟随封面（字面色只有在「封面主色 / 参考蒙版」模式下才会被重染）`)
+      reasons.push(
+        `封面主色 ${prev.coverColor ?? 'none'} → ${coverText ?? 'none'} 变了，而面板数据（playDetail.bgTune.gradient）逐档完全没变 → 要么回写还没轮到（本轮渲染末尾才会写），要么这一档本来就不跟随封面（字面色只有在「封面主色 / 参考蒙版」模式下才会被重染）`
+      )
     } else {
-      reasons.push(`封面主色与面板数据都没变（封面主色仍是 ${coverText ?? 'none'}）→ 输入框不动是正确行为`)
+      reasons.push(
+        `封面主色与面板数据都没变（封面主色仍是 ${coverText ?? 'none'}）→ 输入框不动是正确行为`
+      )
     }
-    if (!tune.enabled) reasons.push('「开启参数调试」开关是关的 —— 它现在只是面板上的开关，不再切换渲染链：播放详情页一律用 playDetail.bgTune（见 GradientBackground 的 tuneEnabled）')
-    if (!coverColor) reasons.push('封面主色没取到（null）→ 派生色回落 fallback（透明）；这不是「输入框不更新」，是取色没回来，看 [COVER-ANALYSIS]')
-    if (editingColorFields > 0) reasons.push(`当前有 ${editingColorFields} 个颜色框正在输入 → ColorField 的编辑守卫会拒绝外部值同步，框里是你正在敲的内容`)
+    if (!tune.enabled)
+      reasons.push(
+        '「开启参数调试」开关是关的 —— 它现在只是面板上的开关，不再切换渲染链：播放详情页一律用 playDetail.bgTune（见 GradientBackground 的 tuneEnabled）'
+      )
+    if (!coverColor)
+      reasons.push(
+        '封面主色没取到（null）→ 派生色回落 fallback（透明）；这不是「输入框不更新」，是取色没回来，看 [COVER-ANALYSIS]'
+      )
+    if (editingColorFields > 0)
+      reasons.push(
+        `当前有 ${editingColorFields} 个颜色框正在输入 → ColorField 的编辑守卫会拒绝外部值同步，框里是你正在敲的内容`
+      )
 
-    console.log([
-      `[TUNE-PANEL-SYNC] song=${songName} singer=${singerName} tune=${tune.enabled ? 'on' : 'off'} bgStyle=${bgStyle} bgMaskStyle=${bgMaskStyle} tintMaskEnabled=${tintMaskEnabled} theme=${isLightTheme ? 'light' : 'dark'}`,
-      `  coverColor（这首歌的封面主色）=${coverText ?? 'null（未取到）'}`,
-      `  coverPalette（由封面主色派生）raw=${palette.raw ? toCssRgb(palette.raw) : 'null'} canvas(auto)=${palette.canvas ? toCssRgb(palette.canvas) : 'null'} shield=${palette.shield ? toCssRgb(palette.shield) : 'null'}`,
-      `  pic（面板与弹窗同源）=${pic ?? '(无)'}`,
-      `  panelData（面板拿到的数据·⑤主渐变）=${gradientText}`,
-      `  panelInputs（这几档颜色框此刻显示的值）=${tune.gradient.map((stop, index) => `#${index + 1} ${stop.color}`).join(' | ')}`,
-      `  coverDerived（封面主色算出来应该是的色·⑤）=${derivedText(tune.gradient, renderMain)}`,
-      `  panelChanged（与上一次上报相比）=gradient:${prev == null ? 'no-baseline' : gradientChanged ? 'changed' : 'unchanged'} coverColor:${prev == null ? 'no-baseline' : coverChanged ? 'changed' : 'unchanged'}`,
-      `  reason=${reasons.join('；')}`,
-    ].join('\n'))
-  }, [bgMaskStyle, bgStyle, coverColor, isLightTheme, palette, pic, renderMain, singerName, songName, tintMaskEnabled, tune.enabled, tune.gradient])
+    console.log(
+      [
+        `[TUNE-PANEL-SYNC] song=${songName} singer=${singerName} tune=${tune.enabled ? 'on' : 'off'} bgStyle=${bgStyle} bgMaskStyle=${bgMaskStyle} tintMaskEnabled=${tintMaskEnabled} theme=${isLightTheme ? 'light' : 'dark'}`,
+        `  coverColor（这首歌的封面主色）=${coverText ?? 'null（未取到）'}`,
+        `  coverPalette（由封面主色派生）raw=${palette.raw ? toCssRgb(palette.raw) : 'null'} canvas(auto)=${palette.canvas ? toCssRgb(palette.canvas) : 'null'} shield=${palette.shield ? toCssRgb(palette.shield) : 'null'}`,
+        `  pic（面板与弹窗同源）=${pic ?? '(无)'}`,
+        `  panelData（面板拿到的数据·⑤主渐变）=${gradientText}`,
+        `  panelInputs（这几档颜色框此刻显示的值）=${tune.gradient.map((stop, index) => `#${index + 1} ${stop.color}`).join(' | ')}`,
+        `  coverDerived（封面主色算出来应该是的色·⑤）=${derivedText(tune.gradient, renderMain)}`,
+        `  panelChanged（与上一次上报相比）=gradient:${prev == null ? 'no-baseline' : gradientChanged ? 'changed' : 'unchanged'} coverColor:${prev == null ? 'no-baseline' : coverChanged ? 'changed' : 'unchanged'}`,
+        `  reason=${reasons.join('；')}`,
+      ].join('\n')
+    )
+  }, [
+    bgMaskStyle,
+    bgStyle,
+    coverColor,
+    isLightTheme,
+    palette,
+    pic,
+    renderMain,
+    singerName,
+    songName,
+    tintMaskEnabled,
+    tune.enabled,
+    tune.gradient,
+  ])
 
   const patch = useCallback(
     (changes: Partial<BgTuneParams>) => {
@@ -299,7 +350,9 @@ export default ({ pic }: { pic?: string | null }) => {
   const patchStopColor = useCallback(
     (key: BgTuneGradientKey, index: number, color: string) => {
       patch({
-        [key]: tune[key].map((stop, i) => (i === index ? { ...stop, color, src: undefined } : stop)),
+        [key]: tune[key].map((stop, i) =>
+          i === index ? { ...stop, color, src: undefined } : stop
+        ),
       } as Partial<BgTuneParams>)
     },
     [patch, tune]
@@ -342,7 +395,9 @@ export default ({ pic }: { pic?: string | null }) => {
 
   const copyTune = useCallback(() => {
     Keyboard.dismiss()
-    draftFlushers.forEach((flush) => { flush() })
+    draftFlushers.forEach((flush) => {
+      flush()
+    })
     try {
       Clipboard.setString(formatBgTune(settingState.setting['playDetail.bgTune']))
       toast(t('play_detail_bg_tune_copy_success'))
@@ -353,7 +408,9 @@ export default ({ pic }: { pic?: string | null }) => {
 
   const pasteTune = useCallback(async () => {
     Keyboard.dismiss()
-    draftFlushers.forEach((flush) => { flush() })
+    draftFlushers.forEach((flush) => {
+      flush()
+    })
     try {
       const imported = parseBgTune(await Clipboard.getString())
       const current = settingState.setting['playDetail.bgTune']

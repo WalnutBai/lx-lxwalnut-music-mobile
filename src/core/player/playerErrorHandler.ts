@@ -83,7 +83,12 @@ const tryLowerQuality = async (
       return preferredIndex >= 0 ? idx > preferredIndex : true
     })
 
-    console.log('PLAY_STRATEGY LOWER_QUALITY event=start current=', preferredQuality, '| downgradable=', lowerQualities)
+    console.log(
+      'PLAY_STRATEGY LOWER_QUALITY event=start current=',
+      preferredQuality,
+      '| downgradable=',
+      lowerQualities
+    )
 
     for (const quality of lowerQualities) {
       if (isShouldStop(currentMusicInfo)) {
@@ -112,22 +117,30 @@ const tryLowerQuality = async (
             { source: currentMusicInfo.source }
           )
           if (!isValid) {
-            console.log(`PLAY_STRATEGY LOWER_QUALITY event=url_unplayable quality=${quality} action=skip`)
+            console.log(
+              `PLAY_STRATEGY LOWER_QUALITY event=url_unplayable quality=${quality} action=skip`
+            )
             triedUrls.add(url)
             continue
           }
           triedUrls.add(url)
           const effectiveQuality = syncConfirmedQuality(quality, actualQuality, qualityConfidence)
-          console.log(`PLAY_STRATEGY LOWER_QUALITY event=succeeded effective_quality=${effectiveQuality}`)
+          console.log(
+            `PLAY_STRATEGY LOWER_QUALITY event=succeeded effective_quality=${effectiveQuality}`
+          )
           setStatusText(`降级到 ${effectiveQuality} 成功`)
           return { url, index, musicInfo, actualSource: null }
         }
         if (url) {
-          console.log(`PLAY_STRATEGY LOWER_QUALITY event=duplicate_url quality=${quality} action=skip`)
+          console.log(
+            `PLAY_STRATEGY LOWER_QUALITY event=duplicate_url quality=${quality} action=skip`
+          )
         }
       } catch (e: any) {
         if (e.message === requestMsg.tooManyRequests) {
-          console.log(`PLAY_STRATEGY LOWER_QUALITY event=rate_limited quality=${quality} action=wait_3s_next`)
+          console.log(
+            `PLAY_STRATEGY LOWER_QUALITY event=rate_limited quality=${quality} action=wait_3s_next`
+          )
           setStatusText(`请求频率超限，等待重试...`)
           await new Promise((r) => setTimeout(r, 3000))
         } else {
@@ -173,7 +186,9 @@ const tryTogglePlatform = async (
         continue
       }
       if (isShouldStop(currentMusicInfo)) {
-        console.log('PLAY_STRATEGY SWITCH_PLATFORM event=aborted reason=playback_stopped_or_track_changed')
+        console.log(
+          'PLAY_STRATEGY SWITCH_PLATFORM event=aborted reason=playback_stopped_or_track_changed'
+        )
         return null
       }
       try {
@@ -207,7 +222,11 @@ const tryTogglePlatform = async (
             { source: source.source }
           )
           if (!isValid) {
-            console.log('PLAY_STRATEGY SWITCH_PLATFORM event=url_unplayable platform=', source.source, 'action=skip')
+            console.log(
+              'PLAY_STRATEGY SWITCH_PLATFORM event=url_unplayable platform=',
+              source.source,
+              'action=skip'
+            )
             triedUrls.add(url)
             continue
           }
@@ -229,10 +248,19 @@ const tryTogglePlatform = async (
           return { url, index: index - 1, musicInfo: source, actualSource: source.source }
         }
         if (url) {
-          console.log('PLAY_STRATEGY SWITCH_PLATFORM event=duplicate_url platform=', source.source, 'action=skip')
+          console.log(
+            'PLAY_STRATEGY SWITCH_PLATFORM event=duplicate_url platform=',
+            source.source,
+            'action=skip'
+          )
         }
       } catch (e: any) {
-        console.log('PLAY_STRATEGY SWITCH_PLATFORM event=failed platform=', source.source, 'error=', e?.message)
+        console.log(
+          'PLAY_STRATEGY SWITCH_PLATFORM event=failed platform=',
+          source.source,
+          'error=',
+          e?.message
+        )
       }
     }
     console.log('PLAY_STRATEGY SWITCH_PLATFORM event=all_platforms_failed action=next_strategy')
@@ -549,14 +577,18 @@ export const executeFailureStrategy = async (
         break
       case 'togglePlatform':
         if (allowToggleSource === false) {
-          console.log('PLAY_STRATEGY event=blocked strategy=switch_platform reason=quality_switch_mode')
+          console.log(
+            'PLAY_STRATEGY event=blocked strategy=switch_platform reason=quality_switch_mode'
+          )
           continue
         }
         result = await tryTogglePlatform(musicInfo, currentMusicInfo, isRefresh, triedUrls, i)
         break
       case 'toggleSource':
         if (allowToggleSource === false) {
-          console.log('PLAY_STRATEGY event=blocked strategy=switch_source reason=quality_switch_mode')
+          console.log(
+            'PLAY_STRATEGY event=blocked strategy=switch_source reason=quality_switch_mode'
+          )
           continue
         }
         result = await tryToggleSource(currentMusicInfo, isRefresh, triedUrls, i)

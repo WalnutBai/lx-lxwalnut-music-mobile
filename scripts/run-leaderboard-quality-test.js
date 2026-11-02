@@ -66,7 +66,6 @@ Module._extensions['.js'] = (module, filename) => {
   }).code
   module._compile(code, filename)
 }
-
 ;(async () => {
   const leaderboard = require(target).default
   const result = await leaderboard.getList('board', 1)

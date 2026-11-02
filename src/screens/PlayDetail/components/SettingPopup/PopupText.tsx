@@ -10,10 +10,12 @@ export default ({ style, size = 15, ...rest }: TextProps) => {
     <Text
       {...rest}
       size={size}
-      style={StyleSheet.compose(
-        { fontSize: Math.round(setSpText(size) * k) },
-        style
-      ) as StyleProp<TextStyle>}
+      style={
+        StyleSheet.compose(
+          { fontSize: Math.round(setSpText(size) * k) },
+          style
+        ) as StyleProp<TextStyle>
+      }
     />
   )
 }

@@ -41,7 +41,11 @@ const displayOf = (id: string, name?: string, singer?: string): string => {
   return artist ? `${title} - ${artist}` : title
 }
 
-export const songByIdForTest = async (sourceId: SourceId, rawId: string, sourceTag: string): Promise<IdSong> => {
+export const songByIdForTest = async (
+  sourceId: SourceId,
+  rawId: string,
+  sourceTag: string
+): Promise<IdSong> => {
   const id = (rawId || '').trim()
   if (!id) throw new Error('歌曲 ID 不能为空')
   if (!supportsIdMode(sourceId)) {
@@ -53,14 +57,19 @@ export const songByIdForTest = async (sourceId: SourceId, rawId: string, sourceT
   switch (sourceId) {
     case 'wy': {
       const info = await withTimeout(
-        getWyQuality(id).requestObj.promise as unknown as Promise<{ types: any[]; _types: Record<string, any> }>,
+        getWyQuality(id).requestObj.promise as unknown as Promise<{
+          types: any[]
+          _types: Record<string, any>
+        }>,
         ID_LOOKUP_TIMEOUT_MS,
-        `${sourceName} 按 id 取音质表`,
+        `${sourceName} 按 id 取音质表`
       )
       if (!info || !Object.keys(info._types || {}).length) {
         throw new Error(`未查到 id=${id} 的音质信息（检查 ID 是否正确）`)
       }
-      sourceTestLog.info(`[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(info._types).join('/')}`)
+      sourceTestLog.info(
+        `[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(info._types).join('/')}`
+      )
       return {
         item: { songmid: id, id, name: '', singer: '', types: info.types, _types: info._types },
         display: displayOf(id),
@@ -70,13 +79,15 @@ export const songByIdForTest = async (sourceId: SourceId, rawId: string, sourceT
       const map = await withTimeout(
         getTxQuality([{ id }]).promise as unknown as Promise<Record<string, any>>,
         ID_LOOKUP_TIMEOUT_MS,
-        `${sourceName} 按 id 取音质表`,
+        `${sourceName} 按 id 取音质表`
       )
       const found = map?.[id]
       if (!found || !Object.keys(found._types || {}).length) {
         throw new Error(`未查到 id=${id} 的音质信息（QQ 的 id 是 songmid，检查是否填错）`)
       }
-      sourceTestLog.info(`[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(found._types).join('/')}`)
+      sourceTestLog.info(
+        `[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(found._types).join('/')}`
+      )
       return {
         item: { songmid: id, id, name: '', singer: '', types: found.types, _types: found._types },
         display: displayOf(id),
@@ -86,15 +97,25 @@ export const songByIdForTest = async (sourceId: SourceId, rawId: string, sourceT
       const map = await withTimeout(
         getKgQuality([id]).promise as unknown as Promise<Record<string, any>>,
         ID_LOOKUP_TIMEOUT_MS,
-        `${sourceName} 按 id 取音质表`,
+        `${sourceName} 按 id 取音质表`
       )
       const found = map?.[id]
       if (!found || !Object.keys(found._types || {}).length) {
         throw new Error(`未查到 hash=${id} 的音质信息（酷狗的 id 是文件 hash）`)
       }
-      sourceTestLog.info(`[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(found._types).join('/')}`)
+      sourceTestLog.info(
+        `[${sourceTag}] 按 id 取歌: ${id} 档位=${Object.keys(found._types).join('/')}`
+      )
       return {
-        item: { songmid: id, hash: id, id, name: '', singer: '', types: found.types, _types: found._types },
+        item: {
+          songmid: id,
+          hash: id,
+          id,
+          name: '',
+          singer: '',
+          types: found.types,
+          _types: found._types,
+        },
         display: displayOf(id),
       }
     }
@@ -102,7 +123,7 @@ export const songByIdForTest = async (sourceId: SourceId, rawId: string, sourceT
       const info = await withTimeout(
         getMgMusicInfo(id) as Promise<any>,
         ID_LOOKUP_TIMEOUT_MS,
-        `${sourceName} 按 id 取歌`,
+        `${sourceName} 按 id 取歌`
       )
       if (!info) throw new Error(`未查到 copyrightId=${id} 对应的歌曲`)
       const _types = info._types || {}

@@ -1,5 +1,4 @@
-
-export interface ParsedKeyword {
+interface ParsedKeyword {
   name: string
   singer: string
 }
@@ -26,18 +25,25 @@ export const normalizeText = (text: unknown): string => {
 const SINGER_SEPARATOR = /[、&;；/|,，]/
 
 const splitSingers = (singer: string): string[] =>
-  singer.split(SINGER_SEPARATOR).map(item => normalizeText(item)).filter(Boolean)
+  singer
+    .split(SINGER_SEPARATOR)
+    .map((item) => normalizeText(item))
+    .filter(Boolean)
 
 export const pickTitle = (item: any): string =>
   item?.name || item?.songName || item?.title || item?.filename || ''
 
 export const pickSinger = (item: any): string => {
   const singer = item?.singer ?? item?.artist ?? item?.artistName ?? item?.artists
-  if (Array.isArray(singer)) return singer.map((one: any) => one?.name ?? one).filter(Boolean).join('、')
+  if (Array.isArray(singer))
+    return singer
+      .map((one: any) => one?.name ?? one)
+      .filter(Boolean)
+      .join('、')
   return typeof singer === 'string' ? singer : ''
 }
 
-export interface SongScore {
+interface SongScore {
   score: number
   label: string
 }
@@ -57,8 +63,12 @@ export const scoreSong = (item: any, parsed: ParsedKeyword): SongScore => {
   if (parsed.singer) {
     const wanted = splitSingers(parsed.singer)
     const got = splitSingers(pickSinger(item))
-    const fullHit = wanted.length > 0 && wanted.every(one => got.some(other => other.includes(one) || one.includes(other)))
-    const anyHit = wanted.some(one => got.some(other => other.includes(one) || one.includes(other)))
+    const fullHit =
+      wanted.length > 0 &&
+      wanted.every((one) => got.some((other) => other.includes(one) || one.includes(other)))
+    const anyHit = wanted.some((one) =>
+      got.some((other) => other.includes(one) || one.includes(other))
+    )
     if (fullHit) {
       score += 40
       label = '歌名+歌手'

@@ -1,4 +1,3 @@
-
 export const PAGE = {
   paddingH: 12,
   sectionGapV: 18,
@@ -17,7 +16,6 @@ export const CARD = {
   artistUnit: 52,
   artistAvatar: 44,
 } as const
-
 
 export const RADIUS = {
   playlistCard: 10,
@@ -170,4 +168,3 @@ export const SEARCH = {
   chip: { radius: 999, paddingH: 14, paddingV: 8, font: 13 },
   historyHeader: { titleFont: 13, clearFont: 12 },
 } as const
-

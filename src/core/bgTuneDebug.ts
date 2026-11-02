@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import type { BgTuneParams } from './bgTune'
 

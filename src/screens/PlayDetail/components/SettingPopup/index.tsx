@@ -1,7 +1,17 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { Animated, Dimensions, ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { Animated, Dimensions, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import type { ReactNode } from 'react'
-import AnimatedSlideUpPanel, { type AnimatedSlideUpPanelType } from '@/components/common/AnimatedSlideUpPanel'
+import AnimatedSlideUpPanel, {
+  type AnimatedSlideUpPanelType,
+} from '@/components/common/AnimatedSlideUpPanel'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
@@ -31,14 +41,14 @@ import SettingBgFollowGlobal from './settings/SettingBgFollowGlobal'
 import SettingBgPicOpacity from './settings/SettingBgPicOpacity'
 import SettingBgBlur from './settings/SettingBgBlur'
 import SettingForceRenderScript from './settings/SettingForceRenderScript'
-import PanelBlurBackground from '@/components/common/PanelBlurBackground'
+
 import { adjustColorOpacity } from './cardColor'
 import SongInfoCard from './components/SongInfoCard'
 import QuickActions from './components/QuickActions'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
 
-export interface SettingPopupProps {
+interface SettingPopupProps {
   direction: 'vertical' | 'horizontal'
 }
 
@@ -81,7 +91,12 @@ const SettingGroup = ({
 
   return (
     <View style={styles.group}>
-      <View style={[styles.card, { backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity) }]}>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity) },
+        ]}
+      >
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityState={{ expanded }}
@@ -93,7 +108,11 @@ const SettingGroup = ({
             <Text style={[styles.groupTitle, { color: theme['c-font'] }]}>{title}</Text>
           </View>
           <Animated.View style={{ transform: [{ rotate: rotateInterpolate }] }}>
-            <SvgIcon name="collapse" rawSize={Math.round(18 * getPageScaleSoft(windowWidth))} color={theme['c-font-label']} />
+            <SvgIcon
+              name="collapse"
+              rawSize={Math.round(18 * getPageScaleSoft(windowWidth))}
+              color={theme['c-font-label']}
+            />
           </Animated.View>
         </TouchableOpacity>
         {expanded ? <View style={styles.groupContent}>{children}</View> : null}
@@ -124,13 +143,10 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const pic = customBgPicPath || dynamicPic
-  const picOpacity = theme['bg-opacity']
-  const blur = theme['bg-blur']
   const isLandscape = direction === 'horizontal'
   const themeBg = isLandscape
     ? theme['bg-image-landscape'] || theme['bg-image']
     : theme['bg-image'] || theme['bg-image-landscape']
-  const isUserBackground = applyGlobalBackground && (Boolean(pic) || theme.isCustom)
   const bgSource = !applyGlobalBackground
     ? undefined
     : pic
@@ -139,17 +155,10 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         ? { uri: themeBg, headers: defaultHeaders }
         : themeBg
   const themeGradientPic = useThemeGradientBg()
-  const hasBg = Boolean(bgSource) || !!themeGradientPic
   const bgStyle = useSettingValue('playDetail.bgStyle')
   const bgTune = useBgTune()
   const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
   const showBgAdvanced = useSettingValue('debug.showBgAdvanced') as boolean
-  const gradientPic = typeof pic === 'string' ? pic : undefined
-  const useGradient = bgStyle === 'trueGaussianGradient' && !!gradientPic
-  const useThemeGradient =
-    (bgStyle !== 'trueGaussianGradient' || !gradientPic) && !!themeGradientPic
-  const gradientEnabled =
-    bgStyle === 'gradient' && hasBg && bgSource != null && typeof bgSource === 'object'
 
   const toggleGroup = useCallback((group: SettingGroupId) => {
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))

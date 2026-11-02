@@ -10,10 +10,19 @@ export const sources = [
 
 export type SourceId = (typeof sources)[number]['id']
 
-export const qualityLevels = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '128k'] as const
+export const qualityLevels = [
+  'master',
+  'atmos_plus',
+  'atmos',
+  'hires',
+  'flac',
+  '320k',
+  '128k',
+] as const
 
 export type QualityLevel = (typeof qualityLevels)[number]
-export const getSourceLogTag = (sourceId: SourceId): string => sourceId === 'tx' ? 'QQ' : sourceId.toUpperCase()
+export const getSourceLogTag = (sourceId: SourceId): string =>
+  sourceId === 'tx' ? 'QQ' : sourceId.toUpperCase()
 
 export const qualityPriority: Record<string, number> = {
   master: 7,
@@ -26,7 +35,7 @@ export const qualityPriority: Record<string, number> = {
   unknown: 0,
 }
 
-export const RESULT_BUCKETS: readonly ResultBucket[] = ['pass', 'downgrade', 'warn', 'error'] as const
+const RESULT_BUCKETS: readonly ResultBucket[] = ['pass', 'downgrade', 'warn', 'error'] as const
 
 export const BUCKET_PRIORITY: readonly ResultBucket[] = RESULT_BUCKETS
 
@@ -35,13 +44,29 @@ export const LOSSLESS_TIERS = new Set(['master', 'atmos_plus', 'atmos', 'hires',
 export const LOSSY_FORMATS = new Set(['mp3', 'aac', 'm4a', 'ogg', 'wma', 'opus'])
 
 export const NON_AUDIO_FORMATS = new Set([
-  'html', 'htm', 'json', 'xml', 'txt', 'js', 'css', 'php', 'asp', 'aspx', 'jsp',
+  'html',
+  'htm',
+  'json',
+  'xml',
+  'txt',
+  'js',
+  'css',
+  'php',
+  'asp',
+  'aspx',
+  'jsp',
 ])
 
 export const STORAGE_KEY = 'lx_music_source_test_keywords'
 export const SETTINGS_STORAGE_KEY = 'lx_music_source_test_settings'
 export const ID_STORAGE_KEY = 'lx_music_source_test_ids'
-export const RATE_LIMIT_ERROR_KEYWORDS = ['请求频率超限', '频率超限', 'too many requests', 'rate limit', '请求过于频繁']
+export const RATE_LIMIT_ERROR_KEYWORDS = [
+  '请求频率超限',
+  '频率超限',
+  'too many requests',
+  'rate limit',
+  '请求过于频繁',
+]
 
 export const SIZE_ERROR_MB = 0
 

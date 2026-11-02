@@ -13,7 +13,12 @@ import { resumeTask, retryTask, retryUploadTask } from '@/core/download'
 const qualityBadgeLabel = (quality?: string): string => {
   if (!quality) return ''
   const value = quality.toLowerCase()
-  if (value.includes('flac24') || value.includes('hires') || value.includes('atmos') || value.includes('master')) {
+  if (
+    value.includes('flac24') ||
+    value.includes('hires') ||
+    value.includes('atmos') ||
+    value.includes('master')
+  ) {
     return 'HR'
   }
   if (value.includes('flac')) return 'SQ'
@@ -123,10 +128,11 @@ export default memo(
     const interval = task.musicInfo.interval
 
     const moreMenus = useMemo(
-      () => [
-        { action: 'retry', label: '重新下载' },
-        { action: 'remove', label: '删除记录' },
-      ] as const,
+      () =>
+        [
+          { action: 'retry', label: '重新下载' },
+          { action: 'remove', label: '删除记录' },
+        ] as const,
       []
     )
 
@@ -152,7 +158,10 @@ export default memo(
           return (
             <View>
               <View
-                style={[styles.progressTrack, { backgroundColor: theme['c-primary-background-hover'] }]}
+                style={[
+                  styles.progressTrack,
+                  { backgroundColor: theme['c-primary-background-hover'] },
+                ]}
               >
                 <View
                   style={[
@@ -220,91 +229,70 @@ export default memo(
               {task.musicInfo.name || task.fileName?.replace(/\.[^.]+$/, '') || ''}
             </Text>
             <View style={styles.subRow}>
-              {qualityLabel
-                ? (
-                    <View
-                      style={[
-                        styles.qualityBadge,
-                        { backgroundColor: theme['c-primary-background-hover'] },
-                      ]}
-                    >
-                      <Text size={10} color={theme['c-primary']} numberOfLines={1}>
-                        {qualityLabel}
-                      </Text>
-                    </View>
-                  )
-                : null}
-              <Text
-                size={12}
-                color={theme['c-font-label']}
-                numberOfLines={1}
-                style={styles.singer}
-              >
+              {qualityLabel ? (
+                <View
+                  style={[
+                    styles.qualityBadge,
+                    { backgroundColor: theme['c-primary-background-hover'] },
+                  ]}
+                >
+                  <Text size={10} color={theme['c-primary']} numberOfLines={1}>
+                    {qualityLabel}
+                  </Text>
+                </View>
+              ) : null}
+              <Text size={12} color={theme['c-font-label']} numberOfLines={1} style={styles.singer}>
                 {task.musicInfo.singer}
               </Text>
             </View>
             {renderProgress()}
-            {hasMetaError && task.status === 'completed'
-              ? (
-                  <TouchableOpacity onPress={handleRetry} activeOpacity={0.7} hitSlop={6}>
-                    <Text size={11} color={theme['c-primary']}>
-                      标签/封面/歌词写入失败，点此重试
-                    </Text>
-                  </TouchableOpacity>
-                )
-              : null}
+            {hasMetaError && task.status === 'completed' ? (
+              <TouchableOpacity onPress={handleRetry} activeOpacity={0.7} hitSlop={6}>
+                <Text size={11} color={theme['c-primary']}>
+                  标签/封面/歌词写入失败，点此重试
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <View style={styles.right}>
-            {interval
-              ? (
-                  <Text size={12} color={theme['c-font-label']}>
-                    {interval}
-                  </Text>
-                )
-              : null}
-            {task.status === 'completed' && formatLabel
-              ? (
-                  <View
-                    style={[
-                      styles.formatBadge,
-                      { backgroundColor: theme['c-primary-background-hover'] },
-                    ]}
-                  >
-                    <Text size={10} color={theme['c-font']}>
-                      {formatLabel}
-                    </Text>
-                  </View>
-                )
-              : null}
-            {task.status === 'completed' && task.progress.total > 0
-              ? (
-                  <Text size={12} color={theme['c-font-label']}>
-                    {sizeFormate(task.progress.total)}
-                  </Text>
-                )
-              : null}
-            {task.status === 'downloading'
-              ? (
-                  <Text size={12} color={theme['c-primary']}>
-                    {Math.round(task.progress.percent * 100)}%
-                  </Text>
-                )
-              : null}
-            {!task.isRemoteSynced && task.status === 'paused'
-              ? (
-                  <TouchableOpacity onPress={handleResume} style={styles.iconBtn} activeOpacity={0.7}>
-                    <Icon name="play-outline" size={18} color={theme['c-primary']} />
-                  </TouchableOpacity>
-                )
-              : null}
-            {!task.isRemoteSynced && task.status === 'error'
-              ? (
-                  <TouchableOpacity onPress={handleRetry} style={styles.iconBtn} activeOpacity={0.7}>
-                    <Icon name="available_updates" size={18} color={theme['c-primary']} />
-                  </TouchableOpacity>
-                )
-              : null}
+            {interval ? (
+              <Text size={12} color={theme['c-font-label']}>
+                {interval}
+              </Text>
+            ) : null}
+            {task.status === 'completed' && formatLabel ? (
+              <View
+                style={[
+                  styles.formatBadge,
+                  { backgroundColor: theme['c-primary-background-hover'] },
+                ]}
+              >
+                <Text size={10} color={theme['c-font']}>
+                  {formatLabel}
+                </Text>
+              </View>
+            ) : null}
+            {task.status === 'completed' && task.progress.total > 0 ? (
+              <Text size={12} color={theme['c-font-label']}>
+                {sizeFormate(task.progress.total)}
+              </Text>
+            ) : null}
+            {task.status === 'downloading' ? (
+              <Text size={12} color={theme['c-primary']}>
+                {Math.round(task.progress.percent * 100)}%
+              </Text>
+            ) : null}
+            {!task.isRemoteSynced && task.status === 'paused' ? (
+              <TouchableOpacity onPress={handleResume} style={styles.iconBtn} activeOpacity={0.7}>
+                <Icon name="play-outline" size={18} color={theme['c-primary']} />
+              </TouchableOpacity>
+            ) : null}
+            {!task.isRemoteSynced && task.status === 'error' ? (
+              <TouchableOpacity onPress={handleRetry} style={styles.iconBtn} activeOpacity={0.7}>
+                <Icon name="available_updates" size={18} color={theme['c-primary']} />
+              </TouchableOpacity>
+            ) : null}
             <Button ref={moreBtnRef} style={styles.iconBtn} onPress={showMore}>
               <Icon name="dots-vertical" size={16} color={theme['c-font-label']} />
             </Button>

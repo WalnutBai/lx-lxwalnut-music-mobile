@@ -32,7 +32,9 @@ async function getCookie() {
       const { body } = await requestObj.promise
       cookie = body?.data
     } catch {
-      log.warn(`cookie_fetch_failed source=bilibili stage=get_cookie reason=network fallback=empty_cookie`)
+      log.warn(
+        `cookie_fetch_failed source=bilibili stage=get_cookie reason=network fallback=empty_cookie`
+      )
       cookie = { b_3: '', b_4: '' }
     }
   }
@@ -184,7 +186,9 @@ const musicSearchModule = {
 
   async search(keyword, page = 1, limit, retryNum = 0) {
     if (retryNum > 2) {
-      log.error(`request_failed source=bilibili keyword="${keyword}" page=${page} stage=retry_exhausted reason=network`)
+      log.error(
+        `request_failed source=bilibili keyword="${keyword}" page=${page} stage=retry_exhausted reason=network`
+      )
       return Promise.reject(new Error('搜索失败，请稍后重试'))
     }
 
@@ -232,7 +236,9 @@ const musicSearchModule = {
       }
 
       if (data.code !== 0 && data.code !== undefined) {
-        log.error(`request_failed source=bilibili stage=api_response code=${data.code} reason=unknown`)
+        log.error(
+          `request_failed source=bilibili stage=api_response code=${data.code} reason=unknown`
+        )
         return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })
       }
 
@@ -277,7 +283,9 @@ const musicSearchModule = {
         error.message?.includes('ETIMEDOUT') ||
         error.message?.includes('Network')
       ) {
-        log.warn(`request_retry source=bilibili keyword="${keyword}" page=${page} attempt=${retryNum + 1} reason=network`)
+        log.warn(
+          `request_retry source=bilibili keyword="${keyword}" page=${page} attempt=${retryNum + 1} reason=network`
+        )
         return this.search(keyword, page, limit, retryNum + 1)
       }
       return Promise.resolve({ list: [], allPage: 0, total: 0, limit, source: 'bilibili' })

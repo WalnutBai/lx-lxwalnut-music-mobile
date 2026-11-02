@@ -24,7 +24,6 @@ export default {
     }
   },
   setNavActiveId(id: InitState['navActiveId']) {
-    const previousId = state.navActiveId
     state.navActiveId = id
     if (id != 'nav_setting' && id != 'nav_play_history') state.lastNavActiveId = id
     global.state_event.navActiveIdUpdated(id)

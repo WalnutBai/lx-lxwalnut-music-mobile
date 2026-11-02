@@ -14,11 +14,7 @@ import {
   setVolumeCloud,
   type CloudDevice,
 } from '@/core/xiaomusic/xiaomiCloud'
-import {
-  probeRelayUrl,
-  rewriteForSpeaker,
-  rewriteForSpeakerAt,
-} from '@/core/xiaomusic/localProxy'
+import { probeRelayUrl, rewriteForSpeaker, rewriteForSpeakerAt } from '@/core/xiaomusic/localProxy'
 import { existsFile } from '@/utils/fs'
 import { recordExternalPlay } from '@/core/init/player/playStats'
 import { resolveUserApiAdapter } from '@/core/userApi'
@@ -35,7 +31,7 @@ function parseInterval(v: unknown): number {
   const n = Number(v)
   return isNaN(n) ? 0 : n
 }
-export interface XiaomiPlaybackProgress {
+interface XiaomiPlaybackProgress {
   position: number
   duration: number
   isPlaying: boolean
@@ -117,7 +113,7 @@ function ensureConfig(): { did: string } | null {
   return { did }
 }
 
-export interface XiaomiDevice {
+interface XiaomiDevice {
   did: string
   name: string
 }
@@ -133,8 +129,9 @@ export const pushMusicToXiaomiSpeaker = async (
   const cfg = ensureConfig()
   if (!cfg) return
   const source = musicInfo.source || '?'
-  const rawQualitySizes = (musicInfo.meta as { _qualitys?: Record<string, { size: string | null }> })
-    ._qualitys
+  const rawQualitySizes = (
+    musicInfo.meta as { _qualitys?: Record<string, { size: string | null }> }
+  )._qualitys
   const qualitySizes = (rawQualitySizes ?? {}) as Record<string, { size: string | null }>
   const availableQualities = Object.keys(qualitySizes) as LX.Quality[]
   const mp3Qualities: LX.Quality[] = ['320k', '128k']
@@ -160,21 +157,15 @@ export const pushMusicToXiaomiSpeaker = async (
             allowToggleSource: false,
           })
           if (!url) continue
-          const validation = await validateAudioUrl(
-            url,
-            quality,
-            qualitySizes,
-            () => {},
-            { source }
-          )
+          const validation = await validateAudioUrl(url, quality, qualitySizes, () => {}, {
+            source,
+          })
           if (!validation.valid) continue
           return {
             url,
-            quality: (
-              validation.actualQuality && validation.actualQuality !== quality
-                ? validation.actualQuality
-                : quality
-            ) as LX.Quality,
+            quality: (validation.actualQuality && validation.actualQuality !== quality
+              ? validation.actualQuality
+              : quality) as LX.Quality,
           }
         } catch (error: unknown) {
           log.warn(
@@ -197,7 +188,8 @@ export const pushMusicToXiaomiSpeaker = async (
       if (localPath && !/^https?:\/\//i.test(localPath)) {
         if (await existsFile(localPath).catch(() => false)) {
           audioUrl = localPath
-          usedQuality = ((musicInfo.meta as { quality?: LX.Quality }).quality ?? '320k') as LX.Quality
+          usedQuality = ((musicInfo.meta as { quality?: LX.Quality }).quality ??
+            '320k') as LX.Quality
           localFile = true
           log.info(`XIAOAI push_local_file path=${localPath}`)
         }
@@ -212,7 +204,8 @@ export const pushMusicToXiaomiSpeaker = async (
     }
     if (!audioUrl || !usedQuality) throw new Error(global.i18n.t('xiaomusic_no_quality'))
     const forceProxy = isPluginSourced(source) || localFile
-    if (forceProxy) log.info(`XIAOAI push_proxy_source source=${source} local=${localFile} action=force_proxy`)
+    if (forceProxy)
+      log.info(`XIAOAI push_proxy_source source=${source} local=${localFile} action=force_proxy`)
     let finalUrl = await rewriteForSpeaker(audioUrl, { forceProxy })
     log.info(
       `XIAOAI push_url source=${source} quality=${usedQuality} forceProxy=${forceProxy} direct=${audioUrl} url=${finalUrl}`
@@ -251,7 +244,9 @@ export const pushMusicToXiaomiSpeaker = async (
         localFile = false
         finalUrl = await rewriteForSpeaker(audioUrl, { forceProxy: isPluginSourced(source) })
         log.info(`XIAOAI push_local_fallback quality=${usedQuality} url=${finalUrl}`)
-        console.log(`XIAOAI_PUSH_FALLBACK quality=${usedQuality} direct=${audioUrl} relay=${finalUrl}`)
+        console.log(
+          `XIAOAI_PUSH_FALLBACK quality=${usedQuality} direct=${audioUrl} relay=${finalUrl}`
+        )
       }
     }
     await playUrlOnCloud(cfg.did, finalUrl, { skipRewrite: true })
@@ -302,7 +297,8 @@ export const stopXiaomiSpeaker = async (silent = false): Promise<void> => {
     )
     if (!silent) {
       toast(
-        global.i18n.t('xiaomusic_op_fail') + (error instanceof Error ? error.message : String(error))
+        global.i18n.t('xiaomusic_op_fail') +
+          (error instanceof Error ? error.message : String(error))
       )
     }
   }
@@ -410,7 +406,7 @@ export const seekXiaomiSpeaker = async (
   }
 }
 
-export interface XiaomiPlayerStatus {
+interface XiaomiPlayerStatus {
   status: number
   volume: number
   position?: number
@@ -462,7 +458,9 @@ export const setXiaomiVolume = async (volume: number, silent = false): Promise<v
   try {
     await setVolumeCloud(cfg.did, v)
   } catch (err: any) {
-    log.error(`XIAOAI volume_set_failed device=${cfg.did} stage=cloud_command reason=${err?.message}`)
+    log.error(
+      `XIAOAI volume_set_failed device=${cfg.did} stage=cloud_command reason=${err?.message}`
+    )
     if (!silent) {
       toast(global.i18n.t('xiaomusic_volume_fail') + (err?.message || String(err)))
     }
@@ -484,4 +482,3 @@ export const cancelXiaomiVolumeThrottle = (): void => {
   clearTimeout(volumeThrottleTimer)
   volumeThrottleTimer = null
 }
-

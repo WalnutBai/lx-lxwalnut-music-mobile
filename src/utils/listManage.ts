@@ -26,7 +26,7 @@ export const setMusicList = (
   return musicList
 }
 
-export const removeMusicList = (id: string) => {
+const removeMusicList = (id: string) => {
   allMusicList.delete(id)
 }
 
@@ -381,7 +381,6 @@ export async function applyListOperation(
     }
 
     case 'list_update_position': {
-      const allUserLists = Array.from(userListMap.values())
       const listsToMove: LX.List.UserListInfoFull[] = []
       const remainingMap = new Map(userListMap)
       const idsToMove = new Set(operation.data.ids)

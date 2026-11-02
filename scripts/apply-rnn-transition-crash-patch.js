@@ -39,7 +39,9 @@ function patchFile(relPath, replacements) {
   let out = source
   for (const { from, to } of replacements) {
     if (!out.includes(from)) {
-      console.warn(`[rnn-transition-crash-patch] ${relPath} 未找到预期片段，跳过该片段（RNN 版本可能已变更）：`)
+      console.warn(
+        `[rnn-transition-crash-patch] ${relPath} 未找到预期片段，跳过该片段（RNN 版本可能已变更）：`
+      )
       console.warn(`  ${from.split('\n')[0].trim()}`)
       continue
     }
@@ -51,13 +53,11 @@ function patchFile(relPath, replacements) {
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-patchFile(
-  path.join('views', 'element', 'finder', 'ExistingViewFinder.kt'),
-  [
-    {
-      from: `    override suspend fun find(root: ViewController<*>, nativeId: String) = suspendCoroutine<View?> { cont ->
+patchFile(path.join('views', 'element', 'finder', 'ExistingViewFinder.kt'), [
+  {
+    from: `    override suspend fun find(root: ViewController<*>, nativeId: String) = suspendCoroutine<View?> { cont ->
         when (val view = ReactFindViewUtil.findView(root.view, nativeId)) {`,
-      to: `    override suspend fun find(root: ViewController<*>, nativeId: String) = suspendCoroutine<View?> { cont ->
+    to: `    override suspend fun find(root: ViewController<*>, nativeId: String) = suspendCoroutine<View?> { cont ->
         // ${MARKER}
         // 控制器在「等待渲染」期间可能已被销毁，此时 root.view 会抛
         // RuntimeException("Tried to create view after it has already been destroyed")。
@@ -72,19 +72,16 @@ patchFile(
             return@suspendCoroutine
         }
         when (val view = ReactFindViewUtil.findView(rootView, nativeId)) {`,
-    },
-  ]
-)
+  },
+])
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-patchFile(
-  path.join('viewcontrollers', 'stack', 'StackAnimator.kt'),
-  [
-    {
-      from: `        GlobalScope.launch(Dispatchers.Main.immediate) {
+patchFile(path.join('viewcontrollers', 'stack', 'StackAnimator.kt'), [
+  {
+    from: `        GlobalScope.launch(Dispatchers.Main.immediate) {
             val set = createPopAnimator(disappearing, onAnimationEnd)`,
-      to: `        GlobalScope.launch(Dispatchers.Main.immediate) {
+    to: `        GlobalScope.launch(Dispatchers.Main.immediate) {
             // ${MARKER}
             // 协程恢复时控制器可能已被销毁（快速连续返回等），此时 getView() 会抛
             // RuntimeException("Tried to create view after it has already been destroyed")。
@@ -94,14 +91,14 @@ patchFile(
                 return@launch
             }
             val set = createPopAnimator(disappearing, onAnimationEnd)`,
-    },
-    {
-      from: `    private suspend fun popWithElementTransitions(appearing: ViewController<*>, disappearing: ViewController<*>, resolvedOptions: Options, set: AnimatorSet) {
+  },
+  {
+    from: `    private suspend fun popWithElementTransitions(appearing: ViewController<*>, disappearing: ViewController<*>, resolvedOptions: Options, set: AnimatorSet) {
         val pop = resolvedOptions.animations.pop
         val fade = if (pop.content.exit.isFadeAnimation()) pop else FadeAnimation
         val transitionAnimators = transitionAnimatorCreator.create(pop, fade.content.exit, disappearing, appearing)
         set.playTogether(fade.content.exit.getAnimation(disappearing.view), transitionAnimators)`,
-      to: `    private suspend fun popWithElementTransitions(appearing: ViewController<*>, disappearing: ViewController<*>, resolvedOptions: Options, set: AnimatorSet, onAnimationEnd: Runnable) {
+    to: `    private suspend fun popWithElementTransitions(appearing: ViewController<*>, disappearing: ViewController<*>, resolvedOptions: Options, set: AnimatorSet, onAnimationEnd: Runnable) {
         val pop = resolvedOptions.animations.pop
         val fade = if (pop.content.exit.isFadeAnimation()) pop else FadeAnimation
         val transitionAnimators = transitionAnimatorCreator.create(pop, fade.content.exit, disappearing, appearing)
@@ -113,22 +110,22 @@ patchFile(
             return
         }
         set.playTogether(fade.content.exit.getAnimation(disappearing.view), transitionAnimators)`,
-    },
-    {
-      from: `            if (disappearingOptions.animations.pop.sharedElements.hasValue()) {
+  },
+  {
+    from: `            if (disappearingOptions.animations.pop.sharedElements.hasValue()) {
                 popWithElementTransitions(appearing, disappearing, disappearingOptions, set)`,
-      to: `            if (disappearingOptions.animations.pop.sharedElements.hasValue()) {
+    to: `            if (disappearingOptions.animations.pop.sharedElements.hasValue()) {
                 popWithElementTransitions(appearing, disappearing, disappearingOptions, set, onAnimationEnd)`,
-    },
-    {
-      from: `    ) = GlobalScope.launch(Dispatchers.Main.immediate) {
+  },
+  {
+    from: `    ) = GlobalScope.launch(Dispatchers.Main.immediate) {
         appearing.setWaitForRender(Bool(true))
         appearing.view.alpha = 0f
         appearing.awaitRender()
         val fade = if (options.animations.push.content.enter.isFadeAnimation()) options.animations.push.content.enter else FadeAnimation.content.enter
         val transitionAnimators = transitionAnimatorCreator.create(options.animations.push, fade, disappearing, appearing)
         set.playTogether(fade.getAnimation(appearing.view), transitionAnimators)`,
-      to: `    ) = GlobalScope.launch(Dispatchers.Main.immediate) {
+    to: `    ) = GlobalScope.launch(Dispatchers.Main.immediate) {
         // ${MARKER}
         // awaitRender / create 挂起期间控制器可能已被销毁，恢复后取 view 会抛；入口与恢复点都检查。
         if (appearing.isDestroyed || disappearing.isDestroyed) {
@@ -152,44 +149,41 @@ patchFile(
             return@launch
         }
         set.playTogether(fade.getAnimation(appearing.view), transitionAnimators)`,
-    },
-    {
-      from: `        if (resolvedOptions.animations.push.sharedElements.hasValue()) {
+  },
+  {
+    from: `        if (resolvedOptions.animations.push.sharedElements.hasValue()) {
             pushWithElementTransition(appearing, disappearing, resolvedOptions, set)`,
-      to: `        if (resolvedOptions.animations.push.sharedElements.hasValue()) {
+    to: `        if (resolvedOptions.animations.push.sharedElements.hasValue()) {
             pushWithElementTransition(appearing, disappearing, resolvedOptions, set, onAnimationEnd)`,
-    },
-    {
-      from: `    private fun pushWithElementTransition(
+  },
+  {
+    from: `    private fun pushWithElementTransition(
             appearing: ViewController<*>,
             disappearing: ViewController<*>,
             options: Options,
             set: AnimatorSet
     ) = GlobalScope.launch(Dispatchers.Main.immediate) {`,
-      to: `    private fun pushWithElementTransition(
+    to: `    private fun pushWithElementTransition(
             appearing: ViewController<*>,
             disappearing: ViewController<*>,
             options: Options,
             set: AnimatorSet,
             onAnimationEnd: Runnable
     ) = GlobalScope.launch(Dispatchers.Main.immediate) {`,
-    },
-  ]
-)
+  },
+])
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-patchFile(
-  path.join('viewcontrollers', 'modal', 'ModalAnimator.kt'),
-  [
-    {
-      from: `        if (animationOptions.hasElementTransitions() && disappearing != null) {
+patchFile(path.join('viewcontrollers', 'modal', 'ModalAnimator.kt'), [
+  {
+    from: `        if (animationOptions.hasElementTransitions() && disappearing != null) {
             showModalWithElementTransition(appearing, disappearing, animationOptions, set)`,
-      to: `        if (animationOptions.hasElementTransitions() && disappearing != null) {
+    to: `        if (animationOptions.hasElementTransitions() && disappearing != null) {
             showModalWithElementTransition(appearing, disappearing, animationOptions, set, listener)`,
-    },
-    {
-      from: `    private fun showModalWithElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>, animationOptions: TransitionAnimationOptions, set: AnimatorSet) {
+  },
+  {
+    from: `    private fun showModalWithElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>, animationOptions: TransitionAnimationOptions, set: AnimatorSet) {
         GlobalScope.launch(Dispatchers.Main.immediate) {
             appearing.setWaitForRender(Bool(true))
             appearing.view.alpha = 0f
@@ -197,7 +191,7 @@ patchFile(
             val appearingFade = if (animationOptions.enter.isFadeAnimation()) animationOptions.enter else defaultAnimation.content.enter
             val transitionAnimators = transitionAnimatorCreator.create(animationOptions, appearingFade, disappearing, appearing)
             set.playTogether(appearingFade.getAnimation(appearing.view), transitionAnimators)`,
-      to: `    private fun showModalWithElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>, animationOptions: TransitionAnimationOptions, set: AnimatorSet, listener: ScreenAnimationListener) {
+    to: `    private fun showModalWithElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>, animationOptions: TransitionAnimationOptions, set: AnimatorSet, listener: ScreenAnimationListener) {
         GlobalScope.launch(Dispatchers.Main.immediate) {
             // ${MARKER}
             // awaitRender / create 挂起期间控制器可能已被销毁，恢复后取 view 会抛；入口与恢复点都检查。
@@ -222,12 +216,12 @@ patchFile(
                 return@launch
             }
             set.playTogether(appearingFade.getAnimation(appearing.view), transitionAnimators)`,
-    },
-    {
-      from: `    private fun showModalWithoutElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>?, animationOptions: TransitionAnimationOptions, set: AnimatorSet) {
+  },
+  {
+    from: `    private fun showModalWithoutElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>?, animationOptions: TransitionAnimationOptions, set: AnimatorSet) {
         GlobalScope.launch(Dispatchers.Main.immediate) {
             val appearingAnimation = if (animationOptions.enter.hasValue()) {`,
-      to: `    private fun showModalWithoutElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>?, animationOptions: TransitionAnimationOptions, set: AnimatorSet, listener: ScreenAnimationListener) {
+    to: `    private fun showModalWithoutElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>?, animationOptions: TransitionAnimationOptions, set: AnimatorSet, listener: ScreenAnimationListener) {
         GlobalScope.launch(Dispatchers.Main.immediate) {
             // ${MARKER}
             // 协程真正执行前控制器可能已被销毁，取 view 会抛，直接按「动画立即结束」收尾。
@@ -237,22 +231,22 @@ patchFile(
                 return@launch
             }
             val appearingAnimation = if (animationOptions.enter.hasValue()) {`,
-    },
-    {
-      from: `            showModalWithElementTransition(appearing, disappearing, animationOptions, set, listener)
+  },
+  {
+    from: `            showModalWithElementTransition(appearing, disappearing, animationOptions, set, listener)
         } else {
             showModalWithoutElementTransition(appearing, disappearing, animationOptions, set)`,
-      to: `            showModalWithElementTransition(appearing, disappearing, animationOptions, set, listener)
+    to: `            showModalWithElementTransition(appearing, disappearing, animationOptions, set, listener)
         } else {
             showModalWithoutElementTransition(appearing, disappearing, animationOptions, set, listener)`,
-    },
-    {
-      from: `        GlobalScope.launch(Dispatchers.Main.immediate) {
+  },
+  {
+    from: `        GlobalScope.launch(Dispatchers.Main.immediate) {
             if (runningAnimators.containsKey(disappearing)) {
                 runningAnimators[disappearing]?.cancel()
                 listener.onEnd()
             } else {`,
-      to: `        GlobalScope.launch(Dispatchers.Main.immediate) {
+    to: `        GlobalScope.launch(Dispatchers.Main.immediate) {
             // ${MARKER}
             // 协程真正执行前控制器可能已被销毁，取 view 会抛，直接按「动画立即结束」收尾。
             if (disappearing.isDestroyed || appearing?.isDestroyed == true) {
@@ -263,15 +257,15 @@ patchFile(
                 runningAnimators[disappearing]?.cancel()
                 listener.onEnd()
             } else {`,
-    },
-    {
-      from: `                if (animationOptions.hasElementTransitions() && appearing != null) {
+  },
+  {
+    from: `                if (animationOptions.hasElementTransitions() && appearing != null) {
                     setupDismissAnimationWithSharedElementTransition(disappearing, appearing, animationOptions, set)`,
-      to: `                if (animationOptions.hasElementTransitions() && appearing != null) {
+    to: `                if (animationOptions.hasElementTransitions() && appearing != null) {
                     setupDismissAnimationWithSharedElementTransition(disappearing, appearing, animationOptions, set, listener)`,
-    },
-    {
-      from: `    private suspend fun setupDismissAnimationWithSharedElementTransition(
+  },
+  {
+    from: `    private suspend fun setupDismissAnimationWithSharedElementTransition(
             disappearing: ViewController<*>,
             appearing: ViewController<*>,
             animationOptions: TransitionAnimationOptions,
@@ -280,7 +274,7 @@ patchFile(
         val disappearFade = if (animationOptions.exit.isFadeAnimation()) animationOptions.exit else defaultAnimation.content.exit
         val transitionAnimators = transitionAnimatorCreator.create(animationOptions, disappearFade, disappearing, appearing)
         set.playTogether(disappearFade.getAnimation(disappearing.view), transitionAnimators)`,
-      to: `    private suspend fun setupDismissAnimationWithSharedElementTransition(
+    to: `    private suspend fun setupDismissAnimationWithSharedElementTransition(
             disappearing: ViewController<*>,
             appearing: ViewController<*>,
             animationOptions: TransitionAnimationOptions,
@@ -297,8 +291,7 @@ patchFile(
             return
         }
         set.playTogether(disappearFade.getAnimation(disappearing.view), transitionAnimators)`,
-    },
-  ]
-)
+  },
+])
 
 console.log('[rnn-transition-crash-patch] 全部补丁处理完毕。')

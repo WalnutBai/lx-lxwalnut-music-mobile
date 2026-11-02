@@ -1,6 +1,6 @@
-export const FORCE_WORD_LYRIC_TAG = '[lx:force-word]'
+const FORCE_WORD_LYRIC_TAG = '[lx:force-word]'
 
-export type ParsedWord = { text: string; startTime: number; time: number }
+type ParsedWord = { text: string; startTime: number; time: number }
 
 const absoluteTimeTag = /<(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?>/g
 const lineTimeTag = /^\[(\d+):(\d+)(?:\.(\d+))?\]/
@@ -21,11 +21,10 @@ const formatTime = (time: number) => {
   return `${minutes}:${seconds}.${milliseconds}`
 }
 
-export interface ParsedWordLine {
+interface ParsedWordLine {
   time: number
   words: ParsedWord[]
 }
-
 
 const QRC_LINE = /^\[(\d+),(\d+)\](.*)$/
 const A2_LINE = /^\[([\d:.]+)\]\s*<[\d:.]+>/
@@ -56,7 +55,9 @@ const parsePostfixTokens = (body: string): RawWordToken[] => {
 const toCanonicalLine = (lineStart: number, tokens: RawWordToken[]): string => {
   const isAbsolute = lineStart > 0 && tokens[0].start >= lineStart
   return `[${formatTime(lineStart)}]${tokens
-    .map((t) => `<${isAbsolute ? Math.max(0, t.start - lineStart) : t.start},${t.duration}>${t.text}`)
+    .map(
+      (t) => `<${isAbsolute ? Math.max(0, t.start - lineStart) : t.start},${t.duration}>${t.text}`
+    )
     .join('')}`
 }
 
@@ -130,7 +131,14 @@ const normalizeInlineWordLine = (line: string): string | null => {
   const tokens = parsePostfixTokens(body)
   if (tokens.length < 2) return null
   const stripped = body.replace(/\(\d+,\d+(?:,\d+)?\)/g, '').trim()
-  if (stripped !== tokens.map((t) => t.text).join('').trim()) return null
+  if (
+    stripped !==
+    tokens
+      .map((t) => t.text)
+      .join('')
+      .trim()
+  )
+    return null
 
   return toCanonicalLine(lineStart, tokens)
 }
@@ -159,7 +167,9 @@ export const parseWordLyric = (text: string): ParsedWordLine[] => {
     }
     if (words.length) lineMap.set(lineTime, words)
   }
-  return [...lineMap.entries()].sort((a, b) => a[0] - b[0]).map(([time, words]) => ({ time, words }))
+  return [...lineMap.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([time, words]) => ({ time, words }))
 }
 
 interface AbsoluteToken {
@@ -169,7 +179,7 @@ interface AbsoluteToken {
   duration?: number
 }
 
-export interface ConvertedAbsoluteWordLyric {
+interface ConvertedAbsoluteWordLyric {
   lyric: string
   tlyric?: string
   lxlyric: string

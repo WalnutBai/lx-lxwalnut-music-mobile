@@ -16,7 +16,6 @@ export default ({
   actions?: CommentFloorActions
   refreshKey?: number
 }) => {
-  // const [isLoading, setIsLoading] = useState(false)
   const listRef = useRef<ListType>(null)
   const listInfo = useRef({
     page: 1,
@@ -124,5 +123,12 @@ export default ({
     handleListRefresh()
   }, [refreshKey])
 
-  return <List ref={listRef} onLoadMore={handleListLoadMore} onRefresh={handleListRefresh} actions={actions} />
+  return (
+    <List
+      ref={listRef}
+      onLoadMore={handleListLoadMore}
+      onRefresh={handleListRefresh}
+      actions={actions}
+    />
+  )
 }

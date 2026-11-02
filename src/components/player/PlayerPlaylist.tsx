@@ -5,7 +5,6 @@ import {
   useState,
   useEffect,
   useCallback,
-  memo,
   useMemo,
 } from 'react'
 import AnimatedSlideUpPanel, {
@@ -13,14 +12,7 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
-import {
-  Dimensions,
-  FlatList,
-  StyleSheet,
-  View,
-  TouchableOpacity,
-  ImageBackground,
-} from 'react-native'
+import { Dimensions, FlatList, View, TouchableOpacity } from 'react-native'
 import Text from '@/components/common/Text'
 import { useSidebarFollowCustomTheme, useSurface, useTheme } from '@/store/theme/hook'
 import playerState from '@/store/player/state'
@@ -40,7 +32,7 @@ import listState from '@/store/list/state'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
-import PanelBlurBackground from '@/components/common/PanelBlurBackground'
+
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 import OnlineListItem from '@/components/OnlineList/ListItem'
@@ -50,22 +42,13 @@ import ListMenu, {
   type SelectInfo,
 } from '@/components/OnlineList/ListMenu'
 import { removeListMusics } from '@/core/list'
-import {
-  handleDislikeMusic,
-  handleLikeMusic,
-  handleTxLikeMusic,
-  handleKgLikeMusic,
-  handleShowAlbumDetail,
-  handleShowArtistDetail,
-  handleShowMusicSourceDetail,
-} from '@/components/OnlineList/listAction'
+import { handleShowMusicSourceDetail } from '@/components/OnlineList/listAction'
 import { handleShare } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import settingState from '@/store/setting/state'
-import commonState from '@/store/common/state'
+
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import { openMvFromMusicInfo } from '@/core/mv'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
-import { defaultHeaders } from '../common/Image'
 
 export interface PlayerPlaylistType {
   show: () => void
@@ -86,7 +69,9 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const appFontSize = useFontSize()
   const pageScale = getPageScale(windowWidth)
   const rowHeight =
-    pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : scaleSizeH(LIST_ITEM_HEIGHT)
+    pageScale > 1
+      ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize)
+      : scaleSizeH(LIST_ITEM_HEIGHT)
 
   const playerInfo = usePlayInfo()
   const playerMusicInfo = usePlayerMusicInfo()
@@ -119,14 +104,8 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const bgStyle = useSettingValue('playDetail.bgStyle')
-  const useGradient =
-    bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  // 与 PageContent 同理：app 设置（theme.picOpacity / theme.blur）优先，主题 extInfo 兜底
-  const settingPicOpacity = useSettingValue('theme.picOpacity')
-  const settingBlur = useSettingValue('theme.blur')
-  const picOpacity = typeof settingPicOpacity === 'number' ? settingPicOpacity : theme['bg-opacity']
-  const blur = typeof settingBlur === 'number' ? settingBlur : theme['bg-blur']
+  // 模糊度 / 不透明度只认主题里的 `bg-blur` / `bg-opacity`（设置页那两根滑杆已删除）
   const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   const themePortraitBg = theme['bg-image']
@@ -134,16 +113,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const bgSource = !applyGlobalBackground
-    ? undefined
-    : (() => {
-        if (pic) return { uri: pic, headers: defaultHeaders }
-        if (typeof themeBg === 'string' && themeBg) return { uri: themeBg, headers: defaultHeaders }
-        return themeBg
-      })()
-  const isUserBackground = applyGlobalBackground && (Boolean(pic) || theme.isCustom)
   const themeGradientPic = useThemeGradientBg()
-  const hasBg = Boolean(bgSource) || useGradient || !!themeGradientPic
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -216,13 +186,15 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
           viewOffset: rowH / 2,
           animated: false,
         })
-      } catch {
-      }
+      } catch {}
     }
     clearScrollRetries()
-    scrollRetryTimersRef.current = [SLIDE_UP_SETTLE_MS, SLIDE_UP_SETTLE_MS + 180, SLIDE_UP_SETTLE_MS + 500, SLIDE_UP_SETTLE_MS + 1100].map(
-      (delay) => setTimeout(attempt, delay)
-    )
+    scrollRetryTimersRef.current = [
+      SLIDE_UP_SETTLE_MS,
+      SLIDE_UP_SETTLE_MS + 180,
+      SLIDE_UP_SETTLE_MS + 500,
+      SLIDE_UP_SETTLE_MS + 1100,
+    ].map((delay) => setTimeout(attempt, delay))
     return clearScrollRetries
   }, [isVisible, panelHeight, playlist, playerMusicInfo.id, columnCount, rowHeight])
 
@@ -361,41 +333,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
       })
   }
 
-  const onArtistDetail = (info: SelectInfo) => {
-    requestAnimationFrame(() => {
-      handleShowArtistDetail(
-        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-        info.musicInfo
-      )
-      panelRef.current?.setVisible(false)
-    })
-  }
-
-  const onAlbumDetail = (info: SelectInfo) => {
-    requestAnimationFrame(() => {
-      handleShowAlbumDetail(
-        commonState.componentIds[commonState.componentIds.length - 1]?.id!,
-        info.musicInfo
-      )
-      panelRef.current?.setVisible(false)
-    })
-  }
-
-  const onSimilarSongs = (info: SelectInfo) => {
-    panelRef.current?.setVisible(false)
-    similarSongsModalRef.current?.show(info.musicInfo)
-  }
-
-  const onLike = (info: SelectInfo) => {
-    if (info.musicInfo.source === 'wy') {
-      handleLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline)
-    } else if (info.musicInfo.source === 'tx') {
-      handleTxLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline)
-    } else if (info.musicInfo.source === 'kg') {
-      handleKgLikeMusic(info.musicInfo as LX.Music.MusicInfoOnline)
-    }
-  }
-
   const onMusicSourceDetail = (info: SelectInfo) => {
     panelRef.current?.setVisible(false)
     requestAnimationFrame(() => {
@@ -418,7 +355,13 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         `inline`：页内渲染。Activity 是 edge-to-edge（导航条透明），这样面板能一直盖到
         屏幕最底的小白条区域；走 Modal 的话面板底边会停在导航条上方（用户红框那条）。
       */}
-      <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide} height={panelHeight} inline>
+      <AnimatedSlideUpPanel
+        ref={panelRef}
+        onHide={handlePanelHide}
+        height={panelHeight}
+        inline
+        showBackdrop={false}
+      >
         <View
           style={{
             ...styles.panelContent,

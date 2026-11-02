@@ -18,7 +18,7 @@ import type {
 } from './types'
 
 export const isRateLimitError = (errorMessage: string): boolean => {
-  return RATE_LIMIT_ERROR_KEYWORDS.some(keyword => errorMessage.includes(keyword))
+  return RATE_LIMIT_ERROR_KEYWORDS.some((keyword) => errorMessage.includes(keyword))
 }
 
 export interface QualitySizes {
@@ -49,7 +49,11 @@ export interface SizeMatchResult {
   closestQuality: string | null
 }
 
-export const matchQualityBySize = (actualSizeRounded: number, qualitySizesNum: Record<string, number>, errorMB: number): SizeMatchResult => {
+export const matchQualityBySize = (
+  actualSizeRounded: number,
+  qualitySizesNum: Record<string, number>,
+  errorMB: number
+): SizeMatchResult => {
   const matchedQualities: string[] = []
   for (const [q, expectedSize] of Object.entries(qualitySizesNum)) {
     const expectedSizeRounded = Math.round(expectedSize * 100) / 100
@@ -82,9 +86,14 @@ export const matchQualityBySize = (actualSizeRounded: number, qualitySizesNum: R
 
 const knownAudioFormats = ['mp3', 'flac', 'aac', 'm4a', 'ogg', 'wav', 'opus', 'mflac', 'mgg']
 
-const isKnownFormat = (ext: string): boolean => knownAudioFormats.includes(ext) || isEncryptedFormat(ext)
+const isKnownFormat = (ext: string): boolean =>
+  knownAudioFormats.includes(ext) || isEncryptedFormat(ext)
 
-export const resolveUrlExt = (realFileName: string, url: string | undefined, contentTypeExt: string): string => {
+export const resolveUrlExt = (
+  realFileName: string,
+  url: string | undefined,
+  contentTypeExt: string
+): string => {
   let urlExt = ''
   if (realFileName) {
     const realFileExt = realFileName.split('.').pop()?.toLowerCase() || ''
@@ -142,7 +151,9 @@ export interface DetectionResults {
   typeDowngradeWarnings: string[]
 }
 
-export const buildDetectionResults = (qualityResults: Record<string, QualityResult>): DetectionResults => {
+export const buildDetectionResults = (
+  qualityResults: Record<string, QualityResult>
+): DetectionResults => {
   const results: DetectionResults = {
     downgradeIssues: [],
     pluginBugIssues: [],
@@ -154,14 +165,19 @@ export const buildDetectionResults = (qualityResults: Record<string, QualityResu
 
     const actualQuality = actualQualityOf(result)
     if (actualQuality && actualQuality !== requestedQuality) {
-      const label = result.suspected ? `疑似${getQualityLabel(actualQuality)}` : getQualityLabel(actualQuality)
+      const label = result.suspected
+        ? `疑似${getQualityLabel(actualQuality)}`
+        : getQualityLabel(actualQuality)
       results.downgradeIssues.push(`${getQualityLabel(requestedQuality)} --> ${label}`)
 
       const actualResult = qualityResults[actualQuality]
       if (actualResult && !actualResult.success) {
         const actualActualQuality = actualQualityOf(actualResult)
-        if (actualActualQuality && actualActualQuality !== actualQuality &&
-          (qualityPriority[actualActualQuality] || 0) < (qualityPriority[actualQuality] || 0)) {
+        if (
+          actualActualQuality &&
+          actualActualQuality !== actualQuality &&
+          (qualityPriority[actualActualQuality] || 0) < (qualityPriority[actualQuality] || 0)
+        ) {
           results.pluginBugIssues.push(
             `检测到请求${getQualityLabel(requestedQuality)}返回${getQualityLabel(actualQuality)}，但请求${getQualityLabel(actualQuality)}返回${getQualityLabel(actualActualQuality)}`
           )
@@ -172,7 +188,9 @@ export const buildDetectionResults = (qualityResults: Record<string, QualityResu
     if (result.actualFormat) {
       const expectedFormat = STANDARD_FORMATS[requestedQuality]
       if (expectedFormat && result.actualFormat.toLowerCase() !== expectedFormat) {
-        results.typeDowngradeWarnings.push(`${getQualityLabel(requestedQuality)} --> ${result.actualFormat.toLowerCase()}`)
+        results.typeDowngradeWarnings.push(
+          `${getQualityLabel(requestedQuality)} --> ${result.actualFormat.toLowerCase()}`
+        )
       }
     }
   }
@@ -202,8 +220,7 @@ const permissionText = (err: string): string => {
   return '无权限'
 }
 
-const compactError = (err: string): string =>
-  err.replace(/\s*\n+\s*/g, ' ').trim() || '未知错误'
+const compactError = (err: string): string => err.replace(/\s*\n+\s*/g, ' ').trim() || '未知错误'
 
 const joinBucketTexts = (texts: Partial<Record<ResultBucket, string>>): string => {
   const seen: string[] = []
@@ -217,18 +234,18 @@ const joinBucketTexts = (texts: Partial<Record<ResultBucket, string>>): string =
 const makeEntry = (
   buckets: ResultBucket[],
   bucketTexts: Partial<Record<ResultBucket, string>>,
-  extra: Partial<FullResultEntry> = {},
+  extra: Partial<FullResultEntry> = {}
 ): FullResultEntry => ({
   passed: buckets.length === 1 && buckets[0] === 'pass',
   actual: joinBucketTexts(bucketTexts) || '未知',
   bucketTexts,
-  bucket: BUCKET_PRIORITY.find(bucket => buckets.includes(bucket)) || 'error',
+  bucket: BUCKET_PRIORITY.find((bucket) => buckets.includes(bucket)) || 'error',
   buckets,
   ...extra,
 })
 
 export const buildFullResults = (
-  qualityResults: Record<string, QualityResult>,
+  qualityResults: Record<string, QualityResult>
 ): { fullResults: Record<string, FullResultEntry>; fullStats: FullStats } => {
   const fullResults: Record<string, FullResultEntry> = {}
   const fullStats: FullStats = { pass: 0, downgrade: 0, warn: 0, error: 0, unavailable: 0 }
@@ -241,12 +258,18 @@ export const buildFullResults = (
     if (!result) {
       entry = makeEntry(['error'], { error: '未测试' }, { unavailable: true })
     } else if (result.success) {
-      entry = makeEntry(['pass'], { pass: getQualityLabel(quality) }, { format: result.actualFormat || '' })
+      entry = makeEntry(
+        ['pass'],
+        { pass: getQualityLabel(quality) },
+        { format: result.actualFormat || '' }
+      )
     } else {
       const reason = inferReason(result)
       const err = result.error || '未知错误'
       const actualQuality = actualQualityOf(result)
-      const downgraded = !!actualQuality && actualQuality !== quality &&
+      const downgraded =
+        !!actualQuality &&
+        actualQuality !== quality &&
         (qualityPriority[actualQuality] || 0) < (qualityPriority[quality] || 0)
       const formatDowngrade = isFormatDowngrade(quality, result.actualFormat)
 
@@ -278,7 +301,11 @@ export const buildFullResults = (
           entry = makeEntry(['warn'], { warn: '无元数据，无法验证实际音质' }, { unavailable: true })
           break
         case 'not-audio':
-          entry = makeEntry(['error'], { error: '接口返回的不是音频（无有效直链）' }, { unavailable: true })
+          entry = makeEntry(
+            ['error'],
+            { error: '接口返回的不是音频（无有效直链）' },
+            { unavailable: true }
+          )
           break
         case 'no-match':
           entry = result.suspected
@@ -287,19 +314,31 @@ export const buildFullResults = (
           break
         case 'mismatch': {
           if (!actualQuality) {
-            entry = makeEntry(['downgrade'], { downgrade: compactError(err) }, { format: result.actualFormat || '' })
+            entry = makeEntry(
+              ['downgrade'],
+              { downgrade: compactError(err) },
+              { format: result.actualFormat || '' }
+            )
             break
           }
           const actualLabel = getQualityLabel(actualQuality)
           if (!downgraded) {
-            entry = makeEntry(['warn'], { warn: `实际 ${actualLabel}` }, { format: result.actualFormat || '' })
+            entry = makeEntry(
+              ['warn'],
+              { warn: `实际 ${actualLabel}` },
+              { format: result.actualFormat || '' }
+            )
             break
           }
           let downgradeText = `降级 ${actualLabel}`
           if (formatDowngrade && result.actualFormat) {
             downgradeText = `${downgradeText} ｜ 格式降级 ${result.actualFormat.toLowerCase()}`
           }
-          entry = makeEntry(['downgrade'], { downgrade: downgradeText }, { format: result.actualFormat || '' })
+          entry = makeEntry(
+            ['downgrade'],
+            { downgrade: downgradeText },
+            { format: result.actualFormat || '' }
+          )
           break
         }
         case 'permission':
@@ -331,7 +370,7 @@ export interface DetectedQualityInfo {
 }
 
 export const pickHighestDetectedQuality = (
-  detectedQualities: Record<string, DetectedQualityInfo>,
+  detectedQualities: Record<string, DetectedQualityInfo>
 ): { quality: string | null; isSuspected: boolean } => {
   let highestDetectedQuality: string | null = null
   let highestDetectedPriority = -1
@@ -351,28 +390,30 @@ export const pickHighestDetectedQuality = (
 }
 
 export const summarizeFailure = (allErrors: string[], permissionWarnings: string[]): string => {
-  const hasAntiTheftChain = allErrors.some(e => e === '防盗打击链')
-  const hasApiDown = allErrors.some(e =>
-    e.includes('请求失败') ||
-    e === 'Error' ||
-    e === '未知错误'
+  const hasAntiTheftChain = allErrors.some((e) => e === '防盗打击链')
+  const hasApiDown = allErrors.some(
+    (e) => e.includes('请求失败') || e === 'Error' || e === '未知错误'
   )
-  const hasNotSupported = allErrors.some(e =>
-    e.includes('不支持音质') ||
-    e.includes('Cannot read property') ||
-    e.includes('of undefined') ||
-    e === 'source init failed'
+  const hasNotSupported = allErrors.some(
+    (e) =>
+      e.includes('不支持音质') ||
+      e.includes('Cannot read property') ||
+      e.includes('of undefined') ||
+      e === 'source init failed'
   )
-  const hasAllForbidden = allErrors.some(e =>
-    e.includes('401') ||
-    e.includes('403') ||
-    e.includes('Forbidden') ||
-    e.includes('权限') ||
-    e.includes('获取文件信息失败')
+  const hasAllForbidden = allErrors.some(
+    (e) =>
+      e.includes('401') ||
+      e.includes('403') ||
+      e.includes('Forbidden') ||
+      e.includes('权限') ||
+      e.includes('获取文件信息失败')
   )
-  const hasAllNotFound = permissionWarnings.some(w => w.includes('404'))
-  const hasAllUrlInvalid = allErrors.every(e => e.includes('不匹配') && e.includes('大小: 0.00MB'))
-  const hasRateLimit = allErrors.some(e => e.toLowerCase().includes('too many'))
+  const hasAllNotFound = permissionWarnings.some((w) => w.includes('404'))
+  const hasAllUrlInvalid = allErrors.every(
+    (e) => e.includes('不匹配') && e.includes('大小: 0.00MB')
+  )
+  const hasRateLimit = allErrors.some((e) => e.toLowerCase().includes('too many'))
 
   let errorMessage = '接口挂了'
   if (hasAntiTheftChain) errorMessage = '防盗打击链'

@@ -6,7 +6,7 @@
 //
 import { Animated } from 'react-native'
 
-export const immersiveCoverFadeProgress = new Animated.Value(0)
+const immersiveCoverFadeProgress = new Animated.Value(0)
 
 export const immersiveLayerOpacity = immersiveCoverFadeProgress.interpolate({
   inputRange: [0, 1],

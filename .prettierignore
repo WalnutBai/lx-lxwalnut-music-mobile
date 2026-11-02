@@ -1,0 +1,13 @@
+node_modules
+android/app/build
+android/build
+android/.gradle
+bili-music
+.tmp
+graphify-out
+.metro-cache
+.omp-metro-index.bundle
+tsc_out.txt
+*.bundle
+*.min.js
+src/theme/themes/themes.ts

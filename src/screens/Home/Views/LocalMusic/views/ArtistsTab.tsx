@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import Text from '@/components/common/Text'
@@ -173,7 +173,6 @@ export default ({
         {viewMode === 'grid' && width > 0 ? (
           <FlatList
             key={`grid_${rowInfo.num}`}
-
             scrollEventThrottle={16}
             data={gridList}
             keyExtractor={(item) => item.name}
@@ -191,7 +190,6 @@ export default ({
         ) : viewMode === 'list' ? (
           <FlatList
             key={`artist_list_${listColumnCount}`}
-
             scrollEventThrottle={16}
             data={filteredArtists}
             keyExtractor={(artist) => artist.name}

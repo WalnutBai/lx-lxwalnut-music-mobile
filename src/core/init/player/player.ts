@@ -1,11 +1,9 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
 import { pause, playNext } from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
-// import { resetPlayerMusicInfo } from '@/core/player/playInfo'
 import { setStop, updateOptions } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
 import playerState from '@/store/player/state'
-import settingState from '@/store/setting/state'
 
 export default async (setting: LX.AppSetting) => {
   const setPlayStatus = () => {

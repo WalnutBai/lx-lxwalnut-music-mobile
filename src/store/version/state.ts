@@ -1,6 +1,6 @@
 import { version } from '../../../package.json'
 
-export interface ProgressInfo {
+interface ProgressInfo {
   total: number
   current: number
 }

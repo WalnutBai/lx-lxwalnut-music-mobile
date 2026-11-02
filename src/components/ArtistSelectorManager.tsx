@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
-import ArtistSelectorModal, { type ArtistSelectorModalType, type Artist } from './ArtistSelectorModal'
+import ArtistSelectorModal, {
+  type ArtistSelectorModalType,
+  type Artist,
+} from './ArtistSelectorModal'
 
 export default () => {
   const modalRef = useRef<ArtistSelectorModalType>(null)

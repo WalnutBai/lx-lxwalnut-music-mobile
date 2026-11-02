@@ -1,7 +1,5 @@
-// const key = 'karakal@123Qcomyidongtiantianhaoting'
 const DELTA = 2654435769n
 const MIN_LENGTH = 32
-// const SPECIAL_CHAR = '0'
 const keyArr = [
   27303562373562475n,
   18014862372307051n,
@@ -18,7 +16,6 @@ const teaDecrypt = (data, key) => {
   const length = data.length
   const lengthBitint = BigInt(length)
   if (length >= 1) {
-    // let j = data[data.length - 1];
     let j2 = data[0]
     let j3 = toLong((6n + 52n / lengthBitint) * DELTA)
     while (true) {

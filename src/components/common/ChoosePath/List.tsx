@@ -2,7 +2,6 @@ import { useEffect, useState, useRef, forwardRef, useImperativeHandle } from 're
 import { View } from 'react-native'
 import { externalStorageDirectoryPath, readDir } from '@/utils/fs'
 import { createStyle, toast } from '@/utils/tools'
-// import { useTranslation } from '@/plugins/i18n'
 import Modal, { type ModalType } from '@/components/common/Modal'
 
 import Header from './components/Header'
@@ -11,8 +10,6 @@ import Footer from './components/Footer'
 import { sizeFormate } from '@/utils'
 import { useTheme } from '@/store/theme/hook'
 import { type PathItem } from './components/ListItem'
-// import { getSelectedManagedFolder } from '@/utils/data'
-// let prevPath = externalStorageDirectoryPath
 
 const parentDirInfo = new Map<string, string>()
 const caches = new Map<string, PathItem[]>()
@@ -120,7 +117,6 @@ export default forwardRef<ListType, ListProps>(
         setSelected([])
         modalRef.current?.setVisible(true)
         // void getSelectedManagedFolder().then(uri => {
-        //   if (!uri) return
         //   void readDir(uri, dirOnly, filter)
         // })
         if (dir) void readDir(dir, dirOnly, filter)
@@ -160,7 +156,6 @@ export default forwardRef<ListType, ListProps>(
         .catch((err: any) => {
           toast(`Read dir error: ${err.message as string}`, 'long')
           // console.log('prevPath', prevPath)
-          // if (isReadingDir.current) return
           // setPath(prevPath)
           return []
         })
@@ -208,8 +203,6 @@ export default forwardRef<ListType, ListProps>(
       setSelected([])
       onHide()
     }
-
-    // const dirList = useMemo(() => [parentDir, ...list], [list, parentDir])
 
     return (
       <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>

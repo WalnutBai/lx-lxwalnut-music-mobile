@@ -38,7 +38,10 @@ export default memo(({ list, now }: Props) => {
   const pendingDeleteRef = useRef<string | null>(null)
 
   const nowDate = useMemo(() => new Date(now), [now])
-  const [cursor, setCursor] = useState(() => ({ year: nowDate.getFullYear(), month: nowDate.getMonth() }))
+  const [cursor, setCursor] = useState(() => ({
+    year: nowDate.getFullYear(),
+    month: nowDate.getMonth(),
+  }))
   const [selectedDayTs, setSelectedDayTs] = useState<number | null>(null)
   const [deleteVersion, setDeleteVersion] = useState(0)
 
@@ -57,7 +60,8 @@ export default memo(({ list, now }: Props) => {
   )
 
   const selectedDay = useMemo(() => {
-    if (selectedDayTs != null && calendar.cells.some((c) => c && c.ts === selectedDayTs)) return selectedDayTs
+    if (selectedDayTs != null && calendar.cells.some((c) => c && c.ts === selectedDayTs))
+      return selectedDayTs
     const activeCells = calendar.cells.filter((c): c is HeatmapDay => !!c && c.count > 0)
     if (activeCells.length) return activeCells[activeCells.length - 1].ts
     return null
@@ -131,16 +135,20 @@ export default memo(({ list, now }: Props) => {
 
   const monthTitle = t('play_stats_calendar_month', { year: cursor.year, month: cursor.month + 1 })
 
-  const dayTitle = selectedDay != null
-    ? t('play_stats_calendar_day_title', {
-        month: new Date(selectedDay).getMonth() + 1,
-        day: new Date(selectedDay).getDate(),
-      })
-    : ''
+  const dayTitle =
+    selectedDay != null
+      ? t('play_stats_calendar_day_title', {
+          month: new Date(selectedDay).getMonth() + 1,
+          day: new Date(selectedDay).getDate(),
+        })
+      : ''
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+      >
         <Card
           title={t('play_stats_calendar_title')}
           right={
@@ -251,7 +259,9 @@ export default memo(({ list, now }: Props) => {
                     style={{
                       ...styles.tlLine,
                       backgroundColor:
-                        index === dayDetail.items.length - 1 ? 'transparent' : theme['c-border-background'],
+                        index === dayDetail.items.length - 1
+                          ? 'transparent'
+                          : theme['c-border-background'],
                     }}
                   />
                 </View>
@@ -266,7 +276,12 @@ export default memo(({ list, now }: Props) => {
                     {item.name || t('play_stats_unknown_song')}
                   </Text>
                   <View style={styles.tlMeta}>
-                    <Text size={11} color={theme['c-font-label']} numberOfLines={1} style={styles.tlSinger}>
+                    <Text
+                      size={11}
+                      color={theme['c-font-label']}
+                      numberOfLines={1}
+                      style={styles.tlSinger}
+                    >
                       {item.singer || t('play_stats_unknown_artist')}
                     </Text>
                     {item.quality ? (

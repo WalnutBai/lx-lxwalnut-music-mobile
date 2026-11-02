@@ -1,5 +1,4 @@
 import { Navigation } from 'react-native-navigation'
-// import { InteractionManager } from 'react-native'
 
 import {
   HOME_SCREEN,
@@ -23,9 +22,6 @@ import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
 import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
-
-// const store = getStore()
-// const getTheme = () => getter('common', 'theme')(store.getState())
 
 export async function pushHomeScreen() {
   /*
@@ -168,8 +164,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   requestAnimationFrame(() => {
     const theme = themeState.theme
     const hasPic =
-      !!playerState.musicInfo.pic &&
-      settingState.setting['playDetail.style.newUI'] !== 'v3'
+      !!playerState.musicInfo.pic && settingState.setting['playDetail.style.newUI'] !== 'v3'
 
     void Navigation.push(componentId, {
       component: {
@@ -260,8 +255,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 }
 
 export function pushVisualizerScreen(componentId: string) {
-  const theme = themeState.theme
-
   requestAnimationFrame(() => {
     void Navigation.push(componentId, {
       component: {
@@ -482,11 +475,7 @@ export function pushCommentScreen(componentId: string) {
   })
 }
 
-// export function pushSettingScreen(componentId: string) {
 //   /*
-//     Navigation.setDefaultOptions({
-//       topBar: {
-//         background: {
 //           color: '#039893',
 //         },
 //         title: {
@@ -515,7 +504,6 @@ export function pushCommentScreen(componentId: string) {
 //       },
 //     })
 //   */
-//     const theme = themeState.theme
 
 //     void Navigation.push(componentId, {
 //       component: {

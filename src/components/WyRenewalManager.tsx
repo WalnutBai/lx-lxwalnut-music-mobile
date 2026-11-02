@@ -53,7 +53,10 @@ export default () => {
     }
     setReadyToPost(false)
     const fields = [
-      ...request.cookie.split(';').map((s) => s.trim()).filter(Boolean),
+      ...request.cookie
+        .split(';')
+        .map((s) => s.trim())
+        .filter(Boolean),
       ...ENV_COOKIE_FIELDS.map(([n, v]) => `${n}=${v}`),
     ]
     let cancelled = false

@@ -26,6 +26,5 @@ export const setDrawerTransitioning = (next: boolean): void => {
   emit()
 }
 
-
 export const useDrawerTransitioning = (): boolean =>
   useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)

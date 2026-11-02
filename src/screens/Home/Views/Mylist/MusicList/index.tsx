@@ -32,9 +32,9 @@ import {
   handleWebDAVDownload,
   handleWebDAVBatchDownload,
 } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
-import { type LayoutChangeEvent, PanResponder, TouchableOpacity, View } from 'react-native'
+import { LayoutChangeEvent, PanResponder, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
-import Header from '@/screens/SonglistDetail/Header'
+
 import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
 import ListSearchBar, { type ListSearchBarType } from './ListSearchBar'
 import ListMusicSearch, { type ListMusicSearchType } from './ListMusicSearch'
@@ -58,7 +58,7 @@ import { openMvFromMusicInfo } from '@/core/mv'
 import commonState from '@/store/common/state'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import syncSourceList from '@/core/syncSourceList'
-import { playList } from '@/core/player/player'
+
 import { getListMusics } from '@/core/list'
 import { useI18n } from '@/lang'
 import SonglistDetail from '@/screens/SonglistDetail'
@@ -340,7 +340,10 @@ export default ({ onBack }: MusicListProps) => {
             apiCover = detail.info?.img || cover
           }
         } catch (e) {
-          console.log('[歌单加载] getListDetail failed, using fallback', e instanceof Error ? e.message : e)
+          console.log(
+            '[歌单加载] getListDetail failed, using fallback',
+            e instanceof Error ? e.message : e
+          )
         }
       }
 
@@ -432,7 +435,8 @@ export default ({ onBack }: MusicListProps) => {
           */
           fullscreen={false}
         />
-      ) : (<>
+      ) : (
+        <>
           <View style={{ zIndex: 2 }}>
             <ActiveList
               ref={activeListRef}
@@ -539,7 +543,8 @@ export default ({ onBack }: MusicListProps) => {
           <MetadataEditModal ref={metadataEditTypeRef} onUpdate={handleUpdateMetadata} />
           <MusicToggleModal ref={musicToggleModalRef} />
           <SimilarSongsModal ref={similarSongsModalRef} />
-        </>)}
+        </>
+      )}
     </View>
   )
 }

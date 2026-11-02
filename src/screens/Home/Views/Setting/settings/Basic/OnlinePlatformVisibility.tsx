@@ -13,7 +13,6 @@ import { useWindowSize } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 
-
 const PLATFORM_LABEL: Record<LX.OnlinePlatformId, keyof Message> = {
   kw: 'source_kw',
   kg: 'source_kg',
@@ -52,11 +51,13 @@ export default memo(() => {
   const rows = useMemo(
     () =>
       ONLINE_PLATFORMS.map((source) => {
-        const options = PLATFORM_MODULES[source].map((module): MultiSelectOption => ({
-          id: module,
-          label: t(MODULE_LABEL[module]),
-          checked: visibility?.[source]?.[module] !== false,
-        }))
+        const options = PLATFORM_MODULES[source].map(
+          (module): MultiSelectOption => ({
+            id: module,
+            label: t(MODULE_LABEL[module]),
+            checked: visibility?.[source]?.[module] !== false,
+          })
+        )
         const checked = options.filter((option) => option.checked)
         const summary =
           checked.length === 0

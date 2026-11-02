@@ -8,9 +8,9 @@ import { MMCQ } from '@vibrant/quantizer-mmcq'
 import { AlphaType, ColorType, Skia } from '@shopify/react-native-skia'
 import { defaultHeaders } from '@/components/common/Image'
 
-export type DecodedImage = { data: Uint8Array; width: number; height: number }
+type DecodedImage = { data: Uint8Array; width: number; height: number }
 
-export interface CoverAnalysisDiagnostics {
+interface CoverAnalysisDiagnostics {
   requestedUrl: string
   resolvedUrl: string
   byteLength?: number
@@ -21,13 +21,12 @@ export interface CoverAnalysisDiagnostics {
   source: 'mmcq' | 'fallback'
 }
 
-export interface CoverAnalysis {
+interface CoverAnalysis {
   dominantColor?: string
   iconColor: string
   diagnostics: CoverAnalysisDiagnostics
 }
 
-const JPEG_MAGIC = [0xff, 0xd8, 0xff]
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47]
 
 function isMagic(bytes: Uint8Array, magic: number[]): boolean {
@@ -38,7 +37,7 @@ function isMagic(bytes: Uint8Array, magic: number[]): boolean {
   return true
 }
 
-export function decodeImage(bytes: Uint8Array): DecodedImage {
+function decodeImage(bytes: Uint8Array): DecodedImage {
   if (isMagic(bytes, PNG_MAGIC)) {
     const png = decodePng(bytes)
     const frames = toRGBA8(png)
@@ -61,8 +60,7 @@ async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | nul
           const bytes = new Uint8Array(await res.arrayBuffer())
           if (bytes.length > 0) data = Skia.Data.fromBytes(bytes)
         }
-      } catch {
-      }
+      } catch {}
     }
     if (!data) {
       try {
@@ -77,12 +75,14 @@ async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | nul
     const size = ANALYSIS_SAMPLE_PX
     const surface = Skia.Surface.MakeOffscreen(size, size)
     if (!surface) return null
-    surface.getCanvas().drawImageRect(
-      image,
-      Skia.XYWHRect(0, 0, image.width(), image.height()),
-      Skia.XYWHRect(0, 0, size, size),
-      Skia.Paint()
-    )
+    surface
+      .getCanvas()
+      .drawImageRect(
+        image,
+        Skia.XYWHRect(0, 0, image.width(), image.height()),
+        Skia.XYWHRect(0, 0, size, size),
+        Skia.Paint()
+      )
     const snapshot = surface.makeImageSnapshot()
     const pixels = snapshot.readPixels(0, 0, {
       width: size,
@@ -143,9 +143,7 @@ function getSwatchRgb(swatch: Swatch): [number, number, number] | undefined {
 function getRelativeLuminance(rgb: [number, number, number]): number {
   const normalize = (value: number): number => {
     const channel = Math.max(0, Math.min(255, value)) / 255
-    return channel <= 0.03928
-      ? channel / 12.92
-      : Math.pow((channel + 0.055) / 1.055, 2.4)
+    return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
   }
   return normalize(rgb[0]) * 0.2126 + normalize(rgb[1]) * 0.7152 + normalize(rgb[2]) * 0.0722
 }
@@ -185,8 +183,7 @@ function scoreSwatch(swatch: Swatch, populationOverride?: number): number {
 
   const luminance = getRelativeLuminance(rgb)
   const saturation = getHslSaturation(rgb)
-  const isExtremeNeutral =
-    saturation < 0.12 && (luminance > 0.82 || luminance < 0.045)
+  const isExtremeNeutral = saturation < 0.12 && (luminance > 0.82 || luminance < 0.045)
 
   const populationWeight = Math.log10(population + 10)
   const saturationWeight = Math.max(0.18, Math.min(1, saturation * 1.35))
@@ -215,9 +212,7 @@ function analyzeBytes(
   const diagnostics = { ...diagnosticsBase }
   try {
     const step = Math.max(1, Math.floor(Math.max(width, height) / 120))
-    const sampled = new Uint8ClampedArray(
-      Math.ceil(width / step) * Math.ceil(height / step) * 4
-    )
+    const sampled = new Uint8ClampedArray(Math.ceil(width / step) * Math.ceil(height / step) * 4)
     let o = 0
     for (let y = 0; y < height; y += step) {
       for (let x = 0; x < width; x += step) {

@@ -30,8 +30,7 @@ const trimLogFile = async () => {
       await unlink(logPath)
       await writeFile(logPath, '')
     }
-  } catch {
-  }
+  } catch {}
 }
 
 const logTools = {
@@ -52,8 +51,7 @@ const logTools = {
         )
       }
       this.tempLog = null
-    } catch {
-    }
+    } catch {}
   },
 }
 
@@ -97,7 +95,7 @@ const sanitizeValue = (value: unknown, seen = new WeakSet<object>()): unknown =>
   return result
 }
 
-export const formatLogMessage = (msgs: unknown[]): string =>
+const formatLogMessage = (msgs: unknown[]): string =>
   msgs
     .map((msg) => {
       const value = sanitizeValue(msg)
@@ -159,8 +157,7 @@ export const getLogs = async () => {
       const position = Math.max(0, info.size - READ_LIMIT)
       return await RNFS.read(logPath, READ_LIMIT, position, 'utf8')
     }
-  } catch {
-  }
+  } catch {}
   return readFile(logPath)
 }
 
@@ -181,7 +178,7 @@ export const log = {
     const message = formatLogMessage(msgs)
     if (!isOptionalLogEnabled(message)) return
     append('ERROR', [message])
-  }
+  },
 }
 
 export const getSourceTestLogs = async () => readFile(sourceTestLogPath)

@@ -51,7 +51,7 @@ const styles = createStyle({
   },
 })
 
-export interface LogConfirmAlertProps {
+interface LogConfirmAlertProps {
   onCancel?: () => void
   onHide?: () => void
   onConfirm?: () => void
@@ -124,10 +124,7 @@ export default forwardRef<LogConfirmAlertType, LogConfirmAlertProps>(
         ref={dialogRef}
       >
         <View style={styles.main}>
-          <ScrollView 
-            style={styles.content}
-            keyboardShouldPersistTaps={'always'}
-          >
+          <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
             {children ?? <Text>{text}</Text>}
           </ScrollView>
         </View>

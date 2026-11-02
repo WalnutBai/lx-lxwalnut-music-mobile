@@ -229,8 +229,7 @@ export default ({
       if (index < 0) return
       try {
         flatListRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 })
-      } catch {
-      }
+      } catch {}
     },
     [filteredSongs]
   )
@@ -352,7 +351,6 @@ export default ({
       <FlatList
         key={`local_songs_${columnCount}`}
         ref={flatListRef}
-
         scrollEventThrottle={16}
         data={filteredSongs}
         keyExtractor={(song) => song.id}

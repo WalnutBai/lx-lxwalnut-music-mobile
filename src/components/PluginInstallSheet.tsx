@@ -8,7 +8,7 @@ import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
-import { getLayoutScale } from '@/utils/pixelRatio'
+
 import { httpFetch } from '@/utils/request'
 import useBottomInset from '@/hooks/useBottomInset'
 import ScriptImportExport, {
@@ -80,8 +80,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       }
     }, [])
 
-    const effectiveBottomInset = keyboardVisible ? 0 : bottomInset
-
     /*
       每种模式**只占自己需要的高度**（用户报「打开悬浮窗直接把列表盖死了」）。
       数值必须与 `createStyle` 里那些 height 走同一条缩放曲线（`getLayoutScale`），
@@ -95,14 +93,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       面板底又是半透明 backdrop，底下插件卡透上来 —— 看起来就像"内容被切掉了"。
       这里把 `bottomInset` 从高度里去掉，面板高度 == 内容高度。
     */
-    const selectHeight =
-      getLayoutScale(HEADER_HEIGHT) + getLayoutScale(ROW_HEIGHT) * 2 + 8
-    const urlHeight =
-      getLayoutScale(HEADER_HEIGHT) +
-      getLayoutScale(INPUT_BOX_MARGIN_TOP) +
-      getLayoutScale(INPUT_BOX_HEIGHT) +
-      8
-    const sheetHeight = mode === 'select' ? selectHeight : urlHeight
 
     useImperativeHandle(
       ref,
@@ -246,7 +236,10 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
                   </TouchableOpacity>
                 </View>
                 <View
-                  style={[styles.inputBox, { backgroundColor: theme['c-primary-input-background'] }]}
+                  style={[
+                    styles.inputBox,
+                    { backgroundColor: theme['c-primary-input-background'] },
+                  ]}
                 >
                   <Input
                     ref={urlInputRef}

@@ -304,7 +304,9 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
               drawerPosition === 'left'
                 ? gesture.dx > EDGE_TRIGGER_DISTANCE
                 : gesture.dx < -EDGE_TRIGGER_DISTANCE
-            return startedAtEdge && movingInward && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5
+            return (
+              startedAtEdge && movingInward && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5
+            )
           },
           onPanResponderGrant: beginEdgeGesture,
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),

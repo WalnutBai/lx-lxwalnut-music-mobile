@@ -1,6 +1,6 @@
 import { getMusicUrl } from '@/core/music'
 import { getNextPlayMusicInfo } from '@/core/player/player'
-import { getList } from '@/core/player/playInfo'
+
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import { preloadLog } from '@/utils/preloadLog'
@@ -86,7 +86,9 @@ const preloadNextMusic = async () => {
     }
 
     if (!success) {
-      preloadLog.warn(`preload_failed stage=attempts_exhausted attempt=${tryCount} maxAttempts=${maxTries} reason=unknown`)
+      preloadLog.warn(
+        `preload_failed stage=attempts_exhausted attempt=${tryCount} maxAttempts=${maxTries} reason=unknown`
+      )
     }
   } catch (err: any) {
     preloadLog.error(`preload_failed stage=preload reason=${err?.message || 'unknown'}`)

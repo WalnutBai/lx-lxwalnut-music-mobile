@@ -3,7 +3,7 @@ import { useI18n } from '@/lang'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import { LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
-import { scaleSizeW } from '@/utils/pixelRatio'
+
 import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
 import { getPicPath } from '@/core/music'
@@ -13,8 +13,6 @@ export interface SelectInfo {
   cover?: string
 }
 const initSelectInfo = {}
-
-const menuItemWidth = scaleSizeW(110)
 
 export interface ListMenuProps {
   onNew: (position: number) => void
@@ -35,16 +33,7 @@ export type { Position }
 
 export default forwardRef<ListMenuType, ListMenuProps>(
   (
-    {
-      onNew,
-      onRename,
-      onSort,
-      onDuplicateMusic,
-      onExport,
-      onSync,
-      onSelectLocalFile,
-      onRemove,
-    },
+    { onNew, onRename, onSort, onDuplicateMusic, onExport, onSync, onSelectLocalFile, onRemove },
     ref
   ) => {
     const t = useI18n()

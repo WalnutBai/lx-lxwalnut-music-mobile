@@ -23,14 +23,13 @@ const KG_CONFIG = {
 
 const KG_API_BASE = 'https://gateway.kugou.com'
 const KG_LOGIN_BASE = 'http://login.user.kugou.com'
-const KUGOU_API_SERVER = 'http://10.0.2.2:3000'
 
 let cachedDevice: { headers: Record<string, string>; defaultParams: Record<string, any> } | null =
   null
 
 const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
-export type LogCallback = (message: string) => void
+type LogCallback = (message: string) => void
 const emitErrorLog = (msg: string, onLog?: LogCallback) => {
   if (!/(失败|异常|错误|过期|无效|无法|缺少|未登录|未设置|未找到|不支持)/.test(msg)) return
   if (global.lx.isEnableLog) console.error(`[KuGou] ${msg}`)
@@ -79,7 +78,7 @@ export function signAndroidParams(
   return signature
 }
 
-export function generateHeadersAndParams(): {
+function generateHeadersAndParams(): {
   headers: Record<string, string>
   defaultParams: Record<string, any>
 } {
@@ -1200,7 +1199,11 @@ export async function addSongsToPlaylist(
       log(
         `批量添加失败: error_code=${result.error_code}, msg=${result.msg}, data=${JSON.stringify(result.data)}`
       )
-      return { success: false, message: result.msg || `添加失败(${result.error_code})`, addedCount: 0 }
+      return {
+        success: false,
+        message: result.msg || `添加失败(${result.error_code})`,
+        addedCount: 0,
+      }
     }
   } catch (error: any) {
     const errorMsg = error.response?.data
@@ -1221,8 +1224,6 @@ export async function getPlaylistSongs(
   const log = (msg: string) => emitErrorLog(msg, onLog)
 
   const cookieObj = cookieToJson(cookie)
-  const userid = cookieObj.userid || cookieObj.KugooID || ''
-  const token = cookieObj.token || cookieObj.t || ''
 
   try {
     const { headers, defaultParams } = generateHeadersAndParams()

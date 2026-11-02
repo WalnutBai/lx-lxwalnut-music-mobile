@@ -3,7 +3,7 @@ import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
 import wyApi from '@/utils/musicSdk/wy/user'
 
-export let scrobbleInfo: {
+let scrobbleInfo: {
   songId: string | number
   sourceId: string
   totalTime: number
@@ -11,8 +11,6 @@ export let scrobbleInfo: {
   lastReportedTime: number
   isScrobbled?: boolean
 } | null = null
-
-
 
 export const updateScrobbleInfo = () => {
   const musicInfo = playerState.playMusicInfo.musicInfo
@@ -30,7 +28,7 @@ export const updateScrobbleInfo = () => {
     } else if (sourceListId.startsWith('wy__')) {
       sourceId = sourceListId.replace('wy__', '')
     } else if (sourceListId.startsWith('userlist_')) {
-      const userListInfo = listState.userList.find(l => l.id === sourceListId)
+      const userListInfo = listState.userList.find((l) => l.id === sourceListId)
       if (userListInfo?.source === 'wy' && userListInfo.sourceListId) {
         sourceId = userListInfo.sourceListId
       }
@@ -38,7 +36,7 @@ export const updateScrobbleInfo = () => {
   }
 
   scrobbleInfo = {
-    songId: ('meta' in musicInfo) ? musicInfo.meta.songId : '',
+    songId: 'meta' in musicInfo ? musicInfo.meta.songId : '',
     sourceId: sourceId,
     totalTime: 0,
     accumulatedPlayedTime: 0,
@@ -58,14 +56,16 @@ export const updateScrobblePlayTime = (currentTime: number) => {
   }
 
   scrobbleInfo.lastReportedTime = currentTime
-  
+
   if (!scrobbleInfo.isScrobbled) {
     const playedTime = Math.floor(scrobbleInfo.accumulatedPlayedTime)
     const { totalTime } = scrobbleInfo
     if (playedTime >= 120 || (totalTime > 0 && playedTime >= totalTime * 0.5)) {
-        scrobbleInfo.isScrobbled = true
-        console.log(`Scrobbling song realtime: ${scrobbleInfo.songId}, Source ID: '${scrobbleInfo.sourceId}', Time: ${playedTime}s`)
-        void wyApi.scrobble(scrobbleInfo.songId, scrobbleInfo.sourceId, playedTime)
+      scrobbleInfo.isScrobbled = true
+      console.log(
+        `Scrobbling song realtime: ${scrobbleInfo.songId}, Source ID: '${scrobbleInfo.sourceId}', Time: ${playedTime}s`
+      )
+      void wyApi.scrobble(scrobbleInfo.songId, scrobbleInfo.sourceId, playedTime)
     }
   }
 }

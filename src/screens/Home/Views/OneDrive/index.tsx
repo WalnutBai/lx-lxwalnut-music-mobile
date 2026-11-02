@@ -342,8 +342,7 @@ export default memo(
                   viewPosition: 0.3,
                   animated: true,
                 })
-              } catch {
-              }
+              } catch {}
             },
             searchText ? 160 : 80
           )

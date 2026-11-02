@@ -3,9 +3,9 @@ import { type View } from 'react-native'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 
-
 const clock = () => {
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') return performance.now()
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    return performance.now()
   return Date.now()
 }
 
@@ -19,7 +19,6 @@ interface AnimEntry {
 }
 
 export const LYRIC_WORD_AHEAD_MS = 300
-
 
 class LyricAnimDriverImpl {
   private entries = new Map<string, AnimEntry>()
@@ -40,12 +39,18 @@ class LyricAnimDriverImpl {
 
   updateParams(id: string, lineTime: number, total: number) {
     const e = this.entries.get(id)
-    if (e) { e.lineTime = lineTime; e.total = total }
+    if (e) {
+      e.lineTime = lineTime
+      e.total = total
+    }
   }
 
   updateLayout(id: string, textWidth: number, textLeft: number) {
     const e = this.entries.get(id)
-    if (e) { e.textWidth = textWidth; e.textLeft = textLeft }
+    if (e) {
+      e.textWidth = textWidth
+      e.textLeft = textLeft
+    }
   }
 
   private ensureRunning() {
@@ -60,7 +65,10 @@ class LyricAnimDriverImpl {
   }
 
   private tick = () => {
-    if (this.entries.size === 0) { this.running = false; return }
+    if (this.entries.size === 0) {
+      this.running = false
+      return
+    }
 
     const storeMs = playerState.progress.nowPlayTime * 1000
     const isPlay = playerState.isPlay
@@ -71,9 +79,7 @@ class LyricAnimDriverImpl {
       this.syncClockAt = clock()
     }
 
-    const currentMs = isPlay
-      ? storeMs + (clock() - this.syncClockAt) * rate
-      : storeMs
+    const currentMs = isPlay ? storeMs + (clock() - this.syncClockAt) * rate : storeMs
 
     this.entries.forEach((e) => {
       const { ref, lineTime, total, textWidth, textLeft } = e

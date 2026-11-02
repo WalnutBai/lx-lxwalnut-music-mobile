@@ -2,11 +2,10 @@ import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import {
   View,
   FlatList,
-  type FlatListProps,
-  type LayoutChangeEvent,
-  type NativeSyntheticEvent,
-  type NativeScrollEvent,
-  type TextLayoutEventData,
+  FlatListProps,
+  LayoutChangeEvent,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
   TouchableOpacity,
   PanResponder,
 } from 'react-native'
@@ -102,10 +101,10 @@ const LrcLine = memo(
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
     const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
-    const isBlankLine =
-      line.text.trim() === '' && line.extendedLyrics.every((lrc) => !lrc.trim())
+    const isBlankLine = line.text.trim() === '' && line.extendedLyrics.every((lrc) => !lrc.trim())
     const interludeEnd = Number.isFinite(nextLineTime) ? nextLineTime : 0
-    const showInterludeDots = isActive && isBlankLine && isBreathingInterlude(line.time, interludeEnd)
+    const showInterludeDots =
+      isActive && isBlankLine && isBreathingInterlude(line.time, interludeEnd)
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -120,87 +119,87 @@ const LrcLine = memo(
         style={[styles.line, isSmallWindow && { paddingTop: 6, paddingBottom: 6 }]}
         onLayout={handleLayout}
       >
-          {isBlankLine ? (
-            showInterludeDots ? (
-              <InterludeDots
-                startTimeMs={line.time}
-                endTimeMs={interludeEnd}
-                color={wordPlayedColor}
-                fontSize={displaySize}
-                lineHeight={lineHeight}
-                align={textAlign}
-              />
-            ) : (
-              <View style={{ height: lineHeight }} />
-            )
-          ) : shouldShowWordLyric && wordLines[lineNum]?.length ? (
+        {isBlankLine ? (
+          showInterludeDots ? (
+            <InterludeDots
+              startTimeMs={line.time}
+              endTimeMs={interludeEnd}
+              color={wordPlayedColor}
+              fontSize={displaySize}
+              lineHeight={lineHeight}
+              align={textAlign}
+            />
+          ) : (
+            <View style={{ height: lineHeight }} />
+          )
+        ) : shouldShowWordLyric && wordLines[lineNum]?.length ? (
+          <LyricWord
+            text={line.text}
+            words={wordLines[lineNum]}
+            lineTime={line.time}
+            total={lineTotal > 0 ? lineTotal : 4000}
+            unplayedColor={wordUnplayedColor}
+            playedColor={wordPlayedColor}
+            isActive={isActive}
+            size={displaySize}
+            textAlign={textAlign}
+            fontWeight={lineFontWeight}
+            lineHeight={lineHeight}
+            rowLabel={`歌词页主行${lineNum}`}
+          />
+        ) : (
+          <AnimatedColorText
+            style={{
+              ...styles.lineText,
+              textAlign,
+              lineHeight,
+              fontWeight: lineFontWeight,
+            }}
+            textBreakStrategy="simple"
+            color={colors[0]}
+            opacity={colors[2]}
+            size={displaySize}
+            animate={isActive}
+          >
+            {line.text}
+          </AnimatedColorText>
+        )}
+        {line.extendedLyrics.map((lrc, index) =>
+          shouldShowWordLyric && wordLines[lineNum]?.length ? (
             <LyricWord
-              text={line.text}
+              key={index}
+              text={lrc}
               words={wordLines[lineNum]}
               lineTime={line.time}
               total={lineTotal > 0 ? lineTotal : 4000}
               unplayedColor={wordUnplayedColor}
-              playedColor={wordPlayedColor}
+              playedColor={colors[1]}
               isActive={isActive}
-              size={displaySize}
+              size={displaySize * 0.8}
               textAlign={textAlign}
               fontWeight={lineFontWeight}
-              lineHeight={lineHeight}
-              rowLabel={`歌词页主行${lineNum}`}
+              lineHeight={lineHeight * 0.8}
+              rowLabel={`歌词页翻译${lineNum}`}
             />
           ) : (
             <AnimatedColorText
+              key={index}
               style={{
-                ...styles.lineText,
+                ...styles.lineTranslationText,
                 textAlign,
-                lineHeight,
+                lineHeight: lineHeight * 0.8,
                 fontWeight: lineFontWeight,
               }}
               textBreakStrategy="simple"
-              color={colors[0]}
+              color={colors[1]}
               opacity={colors[2]}
-              size={displaySize}
+              size={displaySize * 0.8}
               animate={isActive}
             >
-              {line.text}
+              {lrc}
             </AnimatedColorText>
-          )}
-          {line.extendedLyrics.map((lrc, index) =>
-            shouldShowWordLyric && wordLines[lineNum]?.length ? (
-              <LyricWord
-                key={index}
-                text={lrc}
-                words={wordLines[lineNum]}
-                lineTime={line.time}
-                total={lineTotal > 0 ? lineTotal : 4000}
-                unplayedColor={wordUnplayedColor}
-                playedColor={colors[1]}
-                isActive={isActive}
-                size={displaySize * 0.8}
-                textAlign={textAlign}
-                fontWeight={lineFontWeight}
-                lineHeight={lineHeight * 0.8}
-                rowLabel={`歌词页翻译${lineNum}`}
-              />
-            ) : (
-              <AnimatedColorText
-                key={index}
-                style={{
-                  ...styles.lineTranslationText,
-                  textAlign,
-                  lineHeight: lineHeight * 0.8,
-                  fontWeight: lineFontWeight,
-                }}
-                textBreakStrategy="simple"
-                color={colors[1]}
-                opacity={colors[2]}
-                size={displaySize * 0.8}
-                animate={isActive}
-              >
-                {lrc}
-              </AnimatedColorText>
-            )
-          )}
+          )
+        )}
       </View>
     )
     return enablePress ? (
@@ -230,7 +229,6 @@ const LrcLine = memo(
     return prevProps.activeLine != nextProps.lineNum && nextProps.activeLine != nextProps.lineNum
   }
 )
-const EST_LINE_HEIGHT = 80
 
 interface ListLayoutInfo {
   spaceHeight: number
@@ -245,7 +243,10 @@ const recomputeLyricPrefix = (infos: ListLayoutInfo) => {
   let cnt = 0
   for (let i = 0; i < infos.lineHeights.length; i++) {
     const h = infos.lineHeights[i]
-    if (h > 0) { sum += h; cnt++ }
+    if (h > 0) {
+      sum += h
+      cnt++
+    }
   }
   const avg = cnt > 0 ? sum / cnt : infos.fallbackHeight
   const prefix = new Array(infos.lineHeights.length)
@@ -339,7 +340,6 @@ export default ({ active = true }: { active?: boolean }) => {
             const scale = distance / initialDistanceRef.current
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300)) // ensure within bounds
-
           }
         },
         onPanResponderRelease: () => {

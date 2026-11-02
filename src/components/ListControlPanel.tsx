@@ -8,7 +8,7 @@ import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useWindowSize } from '@/utils/hooks'
 
-export interface ListControlPanelProps {
+interface ListControlPanelProps {
   songCount?: number
   countText?: string
   onPlayAll: () => void
@@ -133,10 +133,7 @@ export default memo(
 
     return (
       <View
-        style={[
-          styles.panel,
-          { backgroundColor: surface.surface, borderColor: surface.border },
-        ]}
+        style={[styles.panel, { backgroundColor: surface.surface, borderColor: surface.border }]}
       >
         {isLandscape ? (
           <View style={styles.mainRow}>

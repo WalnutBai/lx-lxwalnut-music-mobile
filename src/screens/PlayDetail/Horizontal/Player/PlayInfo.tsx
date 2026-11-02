@@ -12,8 +12,6 @@ import { formatPlayTime2 } from '@/utils/common'
 import usePageScale from '../usePageScale'
 import useDynamicBgInk from '../../useDynamicBgInk'
 
-// const FONT_SIZE = 13
-
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
   // console.log(timeStr)
@@ -32,7 +30,10 @@ export default () => {
   const dynamicInk = useDynamicBgInk()
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
-  const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({ isDraging: false, dragProgress: 0 })
+  const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({
+    isDraging: false,
+    dragProgress: 0,
+  })
   const { s } = usePageScale()
 
   const displayTimeStr = useMemo(() => {
@@ -44,7 +45,15 @@ export default () => {
   // console.log('render playInfo')
 
   return (
-    <View style={{ ...styles.container, height: s(26), marginVertical: s(5), paddingVertical: s(2), paddingHorizontal: s(5) }}>
+    <View
+      style={{
+        ...styles.container,
+        height: s(26),
+        marginVertical: s(5),
+        paddingVertical: s(2),
+        paddingHorizontal: s(5),
+      }}
+    >
       <View style={{ ...styles.status, paddingRight: s(5) }}>
         <Status />
       </View>
@@ -96,8 +105,6 @@ const styles = createStyle({
     paddingRight: 5,
   },
 })
-// const styles = createStyle({
-//   container: {
 //     flex: 1,
 //     // height: 16,
 //     // flexGrow: 0,

@@ -18,26 +18,16 @@ import type { MvPlaybackRequest } from '@/core/mv'
 
 const TX_REC_SECTIONS: string[] = ['daily', 'guess', 'home', 'radar', 'songlist', 'newsong']
 
-const USER_LIST_IDS: string[] = [
-  LIST_IDS.DEFAULT,
-  LIST_IDS.LOVE,
-  LIST_IDS.TEMP,
-  LIST_IDS.DOWNLOAD,
-]
+const USER_LIST_IDS: string[] = [LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.TEMP, LIST_IDS.DOWNLOAD]
 
-const resolveJumpTarget = (
-  listId: string
-): { intent: JumpIntent; navId: NAV_ID_Type } | null => {
+const resolveJumpTarget = (listId: string): { intent: JumpIntent; navId: NAV_ID_Type } | null => {
   if (listId === 'search' || listId.startsWith('search__')) {
     return { intent: { source: '', kind: 'search' }, navId: 'nav_search' }
   }
   if (listId === 'play_history') {
     return { intent: { source: '', kind: 'playHistory' }, navId: 'nav_play_history' }
   }
-  if (
-    USER_LIST_IDS.includes(listId) ||
-    listState.allList.some((item) => item.id === listId)
-  ) {
+  if (USER_LIST_IDS.includes(listId) || listState.allList.some((item) => item.id === listId)) {
     return { intent: { source: '', kind: 'userList' }, navId: 'nav_love' }
   }
   if (listId === 'dailyrec_wy') {
@@ -83,9 +73,7 @@ const resolveJumpTarget = (
       return { intent: { source: 'kg', kind: 'songlist', id: sourceId }, navId: 'nav_kg_playlist' }
     }
     if (source === 'wy') {
-      const isSubscribed = userState.wy_subscribed_playlists.some(
-        (p) => String(p.id) === sourceId
-      )
+      const isSubscribed = userState.wy_subscribed_playlists.some((p) => String(p.id) === sourceId)
       return {
         intent: { source: 'wy', kind: 'songlist', id: sourceId },
         navId: isSubscribed ? 'nav_my_playlist' : 'nav_songlist',
@@ -105,7 +93,7 @@ const resolveJumpTarget = (
 //   // },
 // }
 
-export class AppEvent extends Event {
+class AppEvent extends Event {
   // configUpdate() {
   //   this.emit('configUpdate')
   // }
@@ -513,7 +501,7 @@ declare class EventType extends AppEvent {
   off<K extends keyof EventMethods>(event: K, listener: EventMethods[K]): any
 }
 
-export type AppEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
+type AppEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
 export const createAppEventHub = (): AppEventTypes => {
   return new AppEvent()
 }

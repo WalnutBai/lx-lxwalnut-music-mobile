@@ -12,7 +12,7 @@ import { navigations } from '@/navigation'
 import ArtistSelectorManager from '@/components/ArtistSelectorManager'
 import settingState from '@/store/setting/state'
 import { useI18n } from '@/lang'
-import { BackHandler } from 'react-native'
+
 import { toast } from '@/utils/tools'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
@@ -226,10 +226,7 @@ export default ({ componentId }: Props) => {
 
   return (
     <>
-      <PageContent
-        allowDynamicBackground={dynamicBgApplied}
-        enableGradientBg={enableHomeGradient}
-      >
+      <PageContent allowDynamicBackground={dynamicBgApplied} enableGradientBg={enableHomeGradient}>
         <View style={styles.root}>
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />
@@ -237,9 +234,10 @@ export default ({ componentId }: Props) => {
             <Vertical componentId={componentId} floatingPlayerSlot={floatingPlayerBar} />
           )}
           {isHorizontalMode ? floatingPlayerBar : null}
-          {!hideBottomPlayer && !playerBarInContentColumn && isFixedBottomPlayer && !isDockShell && (
-            <PlayerBar componentId={componentId} isHome />
-          )}
+          {!hideBottomPlayer &&
+            !playerBarInContentColumn &&
+            isFixedBottomPlayer &&
+            !isDockShell && <PlayerBar componentId={componentId} isHome />}
         </View>
       </PageContent>
       <ArtistSelectorManager />

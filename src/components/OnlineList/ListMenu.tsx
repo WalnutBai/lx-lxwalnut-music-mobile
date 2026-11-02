@@ -3,9 +3,7 @@ import { useI18n } from '@/lang'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
 import { useSettingValue } from '@/store/setting/hook.ts'
-import { toast } from '@/utils/tools'
 import { showPlaybackIdentity } from '@/utils/music'
-
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoOnline
@@ -76,7 +74,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
 
     if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
     menu.push({ action: 'download', label: t('download') })
-    // if (menuSetting.addTo) menu.push({ action: 'add', label: t('add_to') });
     menu.push({ action: 'add', label: t('add_to') })
     if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
 
@@ -128,8 +125,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     return [...menu, ...wyMenuItems, ...remainingMenu]
   }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator, showPlaybackIdentitySetting])
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
-
-
     switch (action) {
       case 'play':
         props.onPlay(selectInfo)
@@ -145,8 +140,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'add':
         props.onAdd(selectInfo)
-        break
-      case 'pushToXiaomi':
         break
       case 'copyName':
         props.onCopyName(selectInfo)

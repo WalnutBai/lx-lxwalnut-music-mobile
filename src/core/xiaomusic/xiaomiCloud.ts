@@ -51,7 +51,7 @@ function cookieString(cookies: Record<string, string>): string {
     .join('; ')
 }
 
-export interface XiaomiToken {
+interface XiaomiToken {
   userId: string
   serviceToken: string
   deviceId?: string
@@ -94,7 +94,9 @@ const readServiceTokenFromStore = async (): Promise<string> => {
         if (!fallback) fallback = st
       }
     } catch (e) {
-      log.warn(`XIAOAI cookie_read_failed url=${url} reason=${e instanceof Error ? e.message : String(e)} action=try_next`)
+      log.warn(
+        `XIAOAI cookie_read_failed url=${url} reason=${e instanceof Error ? e.message : String(e)} action=try_next`
+      )
     }
   }
   if (fallback) {
@@ -110,7 +112,7 @@ function genDeviceId(): string {
   return s
 }
 
-export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
+const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
   const cookies = parseCookie(cookie)
   const userId = cookies['userId'] || ''
   const settingToken = (settingState.setting['common.xiaomi_service_token'] || '').trim()
@@ -131,7 +133,9 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
   if (!serviceToken) {
     if (lastMissingServiceTokenCookie !== cookie) {
       lastMissingServiceTokenCookie = cookie
-      log.error(`XIAOAI login_aborted stage=read_service_token reason=not_found action=relogin_required`)
+      log.error(
+        `XIAOAI login_aborted stage=read_service_token reason=not_found action=relogin_required`
+      )
     }
     throw new XiaomiNotLoggedInError(
       '尚未获取 serviceToken，请重新登录小米账号（登录成功后会自动获取）'
@@ -301,8 +305,7 @@ export const playUrlOnCloud = async (
   opts?: { skipRewrite?: boolean; forceNewSession?: boolean; traceId?: string }
 ): Promise<void> => {
   const alreadyRelayed = url.includes('/proxy?url=') || /\/s\/[0-9a-f]{16,}/.test(url)
-  const finalUrl =
-    !opts?.skipRewrite && !alreadyRelayed ? await rewriteForSpeaker(url) : url
+  const finalUrl = !opts?.skipRewrite && !alreadyRelayed ? await rewriteForSpeaker(url) : url
   if (!hardwareCache[deviceId]) {
     const devs = await fetchCloudDevices()
     devs.forEach((d) => {
@@ -348,7 +351,7 @@ export const pauseCloud = (deviceId: string) => {
     media: 'app_ios',
   })
 }
-export const stopCloud = (deviceId: string) => {
+const stopCloud = (deviceId: string) => {
   return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
     action: 'stop',
     media: 'app_ios',
@@ -364,7 +367,7 @@ export const setVolumeCloud = (deviceId: string, volume: number) => {
   return ubus(deviceId, 'player_set_volume', 'mediaplayer', { volume, media: 'app_ios' })
 }
 
-export interface CloudPlayerStatus {
+interface CloudPlayerStatus {
   status: number
   volume: number
   position?: number
@@ -373,7 +376,7 @@ export interface CloudPlayerStatus {
 
 const USERPROFILE_BASE = 'https://userprofile.mina.mi.com'
 
-export interface ConversationRecord {
+interface ConversationRecord {
   time: number
   query: string
   answer?: string

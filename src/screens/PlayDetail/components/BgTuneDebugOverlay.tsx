@@ -1,4 +1,3 @@
-
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PanResponder, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
@@ -62,7 +61,12 @@ export default ({ onClose }: Props) => {
   const dragStartRef = useRef<BgTuneStop[]>([])
   const latestRef = useRef<BgTuneParams | null>(null)
 
-  useEffect(() => () => { setBgTunePreview(null) }, [])
+  useEffect(
+    () => () => {
+      setBgTunePreview(null)
+    },
+    []
+  )
 
   const preview = useCallback((next: BgTuneParams) => {
     latestRef.current = next
@@ -188,22 +192,15 @@ export default ({ onClose }: Props) => {
   const canAddStop = stops.length < MAX_STOPS
   const canRemoveStop = stops.length > MIN_STOPS
 
-  const handleLayout = useCallback(
-    (event: { nativeEvent: { layout: { height: number } } }) => {
-      const h = Math.round(event.nativeEvent.layout.height)
-      setTrackH((prev) => (prev === h ? prev : h))
-    },
-    []
-  )
+  const handleLayout = useCallback((event: { nativeEvent: { layout: { height: number } } }) => {
+    const h = Math.round(event.nativeEvent.layout.height)
+    setTrackH((prev) => (prev === h ? prev : h))
+  }, [])
 
   const ticks = useMemo(() => [0, 0.25, 0.5, 0.75, 1], [])
 
   return (
-    <View
-      style={styles.root}
-      onLayout={handleLayout}
-      onStartShouldSetResponder={() => true}
-    >
+    <View style={styles.root} onLayout={handleLayout} onStartShouldSetResponder={() => true}>
       {previewing ? (
         <View style={styles.previewBtn}>
           <Button onPress={() => setPreviewing(false)}>
@@ -221,7 +218,10 @@ export default ({ onClose }: Props) => {
         </View>
       ) : (
         <View style={[styles.bar, styles.barTop]}>
-          <View style={[styles.barBg, { backgroundColor: theme['c-main-background'] }]} pointerEvents="none" />
+          <View
+            style={[styles.barBg, { backgroundColor: theme['c-main-background'] }]}
+            pointerEvents="none"
+          />
           <LayerChip
             label={t('play_detail_bg_tune_debug_layer_gradient')}
             active={layer === 'gradient'}
@@ -229,7 +229,9 @@ export default ({ onClose }: Props) => {
           />
           <View style={styles.barSpacer} />
           <Button onPress={() => setPreviewing(true)}>
-            <View style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}>
+            <View
+              style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}
+            >
               <Text style={[styles.smallBtnText, { color: theme['c-primary'] }]}>
                 {t('play_detail_bg_tune_debug_preview')}
               </Text>
@@ -247,7 +249,9 @@ export default ({ onClose }: Props) => {
 
       {!previewing && !tune.enabled ? (
         <View style={styles.warnRow}>
-          <Text style={[styles.warnText, { color: theme['c-font'] }]}>{t('play_detail_bg_tune_debug_disabled')}</Text>
+          <Text style={[styles.warnText, { color: theme['c-font'] }]}>
+            {t('play_detail_bg_tune_debug_disabled')}
+          </Text>
           <Button onPress={enableTune}>
             <View style={[styles.smallBtn, { borderColor: theme['c-primary'] }]}>
               <Text style={[styles.smallBtnText, { color: theme['c-primary'] }]}>
@@ -263,7 +267,10 @@ export default ({ onClose }: Props) => {
           {ticks.map((p) => (
             <Fragment key={`tick-${p}`}>
               <View style={[styles.tick, { top: BAR_H + p * trackUsableH }]} pointerEvents="none" />
-              <View style={[styles.tickLabel, { top: BAR_H + p * trackUsableH - 13 }]} pointerEvents="none">
+              <View
+                style={[styles.tickLabel, { top: BAR_H + p * trackUsableH - 13 }]}
+                pointerEvents="none"
+              >
                 <Text style={[styles.tickText, { color: theme['c-font'] }]}>
                   {`${Math.round(p * 100)}%`}
                 </Text>
@@ -279,10 +286,7 @@ export default ({ onClose }: Props) => {
               <View
                 key={`band-${layer}-${i}`}
                 {...bandPans[i]?.panHandlers}
-                style={[
-                  styles.band,
-                  { top, height: h, borderColor: theme['c-primary'] },
-                ]}
+                style={[styles.band, { top, height: h, borderColor: theme['c-primary'] }]}
               >
                 <View pointerEvents="none">
                   <Text style={[styles.bandText, { color: theme['c-primary'] }]}>
@@ -338,7 +342,10 @@ export default ({ onClose }: Props) => {
 
       {!previewing ? (
         <View style={[styles.bar, styles.barBottom, styles.barColumn]}>
-          <View style={[styles.barBg, { backgroundColor: theme['c-main-background'] }]} pointerEvents="none" />
+          <View
+            style={[styles.barBg, { backgroundColor: theme['c-main-background'] }]}
+            pointerEvents="none"
+          />
           <View style={styles.barRow}>
             <Text style={[styles.barCount, { color: theme['c-font'] }]}>
               {t('play_detail_bg_tune_count', { num: stops.length, zone: stops.length - 1 })}
@@ -346,7 +353,9 @@ export default ({ onClose }: Props) => {
             <View style={styles.barSpacer} />
             {canAddStop ? (
               <Button onPress={appendStop}>
-                <View style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}>
+                <View
+                  style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}
+                >
                   <Text style={[styles.smallBtnText, { color: theme['c-primary'] }]}>
                     {t('play_detail_bg_tune_debug_add_stop')}
                   </Text>
@@ -354,15 +363,19 @@ export default ({ onClose }: Props) => {
               </Button>
             ) : null}
             <Button onPress={copyTune}>
-              <View style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}>
+              <View
+                style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}
+              >
                 <Text style={[styles.smallBtnText, { color: theme['c-primary'] }]}>
                   {t('play_detail_bg_tune_debug_copy')}
                 </Text>
               </View>
             </Button>
             <Button onPress={pasteTune}>
-              <View style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}> 
-                <Text style={[styles.smallBtnText, { color: theme['c-primary'] }]}> 
+              <View
+                style={[styles.smallBtn, styles.smallBtnGap, { borderColor: theme['c-primary'] }]}
+              >
+                <Text style={[styles.smallBtnText, { color: theme['c-primary'] }]}>
                   {t('play_detail_bg_tune_paste')}
                 </Text>
               </View>
@@ -384,7 +397,15 @@ export default ({ onClose }: Props) => {
   )
 }
 
-const LayerChip = ({ label, active, onPress }: { label: string, active: boolean, onPress: () => void }) => {
+const LayerChip = ({
+  label,
+  active,
+  onPress,
+}: {
+  label: string
+  active: boolean
+  onPress: () => void
+}) => {
   const theme = useTheme()
   return (
     <Button onPress={onPress}>

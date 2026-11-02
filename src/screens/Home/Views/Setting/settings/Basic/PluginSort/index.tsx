@@ -1,11 +1,4 @@
-import {
-  forwardRef,
-  useCallback,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Animated, PanResponder, ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Modal, { type ModalType } from '@/components/common/Modal'
@@ -79,9 +72,7 @@ const SortRow = ({
       style={[
         styles.row,
         {
-          backgroundColor: isDragSource
-            ? theme['c-primary-background-active']
-            : theme['c-surface'],
+          backgroundColor: isDragSource ? theme['c-primary-background-active'] : theme['c-surface'],
           opacity: anim.opacity,
           zIndex,
           elevation: isDragSource ? 4 : 0,

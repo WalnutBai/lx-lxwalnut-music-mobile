@@ -5,7 +5,11 @@ import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
-import { loadLibraryFromCache, useLocalLibrary, fillMissingQualities } from '@/screens/Home/Views/LocalMusic/store'
+import {
+  loadLibraryFromCache,
+  useLocalLibrary,
+  fillMissingQualities,
+} from '@/screens/Home/Views/LocalMusic/store'
 import {
   buildLibraryAnalysis,
   formatDuration,
@@ -56,11 +60,17 @@ export default memo(() => {
 
   const analysis = useMemo<Analysis | null>(() => {
     if (!library?.songs?.length) return null
-    return buildLibraryAnalysis(library.songs.map((s) => ({ path: s.path, size: s.size, duration: s.duration })))
+    return buildLibraryAnalysis(
+      library.songs.map((s) => ({ path: s.path, size: s.size, duration: s.duration }))
+    )
   }, [library])
 
   const units = useMemo(
-    () => ({ h: t('play_stats_unit_hour'), m: t('play_stats_unit_minute'), s: t('play_stats_unit_second') }),
+    () => ({
+      h: t('play_stats_unit_hour'),
+      m: t('play_stats_unit_minute'),
+      s: t('play_stats_unit_second'),
+    }),
     [t]
   )
 
@@ -74,7 +84,10 @@ export default memo(() => {
 
   if (!analysis) {
     return (
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+      >
         <Card title={t('play_stats_library_title')}>
           <EmptyTip text={t('play_stats_library_empty')} />
         </Card>
@@ -111,12 +124,21 @@ export default memo(() => {
   const formatCount = (seg: DonutSegment) => t('play_stats_songs', { count: seg.value })
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}
+    >
       <Card title={t('play_stats_library_title')}>
         <View style={styles.statRow}>
           <StatCell value={String(analysis.songCount)} label={t('play_stats_library_song_count')} />
-          <StatCell value={formatSize(analysis.totalSize)} label={t('play_stats_library_total_size')} />
-          <StatCell value={formatDuration(analysis.totalDuration, units)} label={t('play_stats_library_total_duration')} />
+          <StatCell
+            value={formatSize(analysis.totalSize)}
+            label={t('play_stats_library_total_size')}
+          />
+          <StatCell
+            value={formatDuration(analysis.totalDuration, units)}
+            label={t('play_stats_library_total_duration')}
+          />
         </View>
       </Card>
 

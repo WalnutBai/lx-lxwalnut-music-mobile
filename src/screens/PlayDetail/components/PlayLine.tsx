@@ -25,7 +25,7 @@ export interface PlayLineType {
   setVisible: (visible: boolean) => void
 }
 
-export interface PlayLineProps {
+interface PlayLineProps {
   onPlayLine: (time: number) => void
 }
 
@@ -95,11 +95,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const timeLabel = formatPlayTime2(time / 1000)
   return (
     <Animated.View style={{ ...styles.playLine, opacity: opsAnim }}>
-      <Text
-        style={styles.label}
-        color={dynamicInk ?? theme['c-primary-font']}
-        size={13}
-      >
+      <Text style={styles.label} color={dynamicInk ?? theme['c-primary-font']} size={13}>
         {timeLabel}
       </Text>
       <View style={styles.lineContent}>
@@ -108,8 +104,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
             ...styles.line,
             borderBottomColor:
               dynamicInk != null
-                ?
-                  toCssRgba(parseColor(dynamicInk), 0.65)
+                ? toCssRgba(parseColor(dynamicInk), 0.65)
                 : theme['c-primary-alpha-700'],
           }}
         />

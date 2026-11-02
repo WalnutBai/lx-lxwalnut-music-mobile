@@ -1,4 +1,3 @@
-
 export const ENCRYPTED_EXTENSIONS = new Set([
   'mflac',
   'mflac0',

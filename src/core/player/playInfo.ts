@@ -91,10 +91,11 @@ export const resetPlayerMusicInfo = () => {
 
 const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem | null) => {
   if (musicInfo) {
-    const onlineMusicInfo = 'progress' in musicInfo 
-      ? musicInfo.metadata.musicInfo 
-      : (musicInfo as LX.Music.MusicInfoOnline)
-    
+    const onlineMusicInfo =
+      'progress' in musicInfo
+        ? musicInfo.metadata.musicInfo
+        : (musicInfo as LX.Music.MusicInfoOnline)
+
     setMusicInfo(
       'progress' in musicInfo
         ? {

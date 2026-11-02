@@ -41,7 +41,7 @@ global.lx = {
 
   qualityList: {},
   apis: {},
-  apiInitPromise: [Promise.resolve(false), true, () => { }],
+  apiInitPromise: [Promise.resolve(false), true, () => {}],
 
   jumpMyListPosition: false,
   jumpIntent: null,

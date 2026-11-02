@@ -1,6 +1,6 @@
 import playerState from '@/store/player/state'
 
-export type JumpIntentKind =
+type JumpIntentKind =
   | 'userList'
   | 'songlist'
   | 'dailyRec'

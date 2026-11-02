@@ -67,9 +67,7 @@ export const usePageVisible = (
 
 export const useAssertApiSupport = (source: LX.Source) => {
   const getSupported = () =>
-    global.lx.qualityList[source] != null ||
-    source == 'local' ||
-    source == 'bilibili'
+    global.lx.qualityList[source] != null || source == 'local' || source == 'bilibili'
   const [value, update] = useState(getSupported)
 
   useEffect(() => {

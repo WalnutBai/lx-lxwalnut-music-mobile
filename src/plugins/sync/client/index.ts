@@ -5,7 +5,6 @@ import {
   sendSyncStatus,
   sendSyncMessage,
 } from './client'
-// import { getSyncHost } from '@/utils/data'
 import log from '../log'
 import { parseUrl } from './utils'
 import { SYNC_CODE } from '../constants'
@@ -13,9 +12,7 @@ import { SYNC_CODE } from '../constants'
 let connectId = 0
 
 const handleConnect = async (host: string, authCode?: string) => {
-  // const hostInfo = await getSyncHost()
   // console.log(hostInfo)
-  // if (!hostInfo || !hostInfo.host || !hostInfo.port) throw new Error(SYNC_CODE.unknownServiceAddress)
   const id = connectId
   const urlInfo = parseUrl(host)
   await disconnectServer(false)
@@ -48,7 +45,6 @@ const connectServer = async (host: string, authCode?: string) => {
         log.r_warn(`connect_failed reason=${err.message} action=retry_required`)
         break
     }
-
   })
 }
 

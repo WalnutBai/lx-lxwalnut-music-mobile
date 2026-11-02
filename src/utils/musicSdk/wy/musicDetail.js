@@ -103,7 +103,10 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
     return updatedMusicInfo
   } catch (error) {
     if (++retryNum > 2) {
-      console.error(`Failed to fetch details for ${musicInfo.name} after max retries:`, error instanceof Error ? error.message : error)
+      console.error(
+        `Failed to fetch details for ${musicInfo.name} after max retries:`,
+        error instanceof Error ? error.message : error
+      )
       fetchingDetails.delete(songId)
       return { ...musicInfo, meta: { ...musicInfo.meta, _full: false } }
     }

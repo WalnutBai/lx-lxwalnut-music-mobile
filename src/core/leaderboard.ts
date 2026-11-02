@@ -34,7 +34,6 @@ const cache = new Map<string, CacheValue>()
 const LIST_LOAD_LIMIT = 30
 
 export const getBoardsList = async (source: LX.OnlineSource) => {
-  // const source = (await getLeaderboardSetting()).source as LX.OnlineSource
   if (leaderboardState.boards[source]) return leaderboardState.boards[source]!.list
   const board = await (musicSdk[source]?.leaderboard.getBoards() as Promise<Board>)
   setBoard(board, source)
@@ -186,17 +185,11 @@ export const getListDetailAll = async (
  * @param isRefresh Whether to skip cache
  * @returns
  */
-// export const getAndSetListDetail = async(id: string, page: number, isRefresh = false) => {
 //   // let [source, bangId] = tabId.split('__')
 //   // if (!bangId) return
-//   let key = `${id}__${page}`
-
-//   if (!isRefresh && leaderboardState.listDetailInfo.key == key && leaderboardState.listDetailInfo.list.length) return
 
 //   leaderboardState.listDetailInfo.key = key
 
-//   return getListDetail(id, page, isRefresh).then((result: ListDetailInfo) => {
-//     if (key != leaderboardState.listDetailInfo.key) return
 //     setListDetail(result, id, page)
 //   }).catch((error: any) => {
 //     clearListDetail()

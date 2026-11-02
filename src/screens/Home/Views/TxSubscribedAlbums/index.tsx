@@ -9,7 +9,6 @@ import ListItem from '../SubscribedAlbums/ListItem'
 import { useSettingValue } from '@/store/setting/hook'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
-
 export const useTxSubscribedAlbumRows = () => {
   const albums = useTxSubscribedAlbums()
   const [loading, setLoading] = useState(false)

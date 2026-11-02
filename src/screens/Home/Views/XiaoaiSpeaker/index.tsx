@@ -78,7 +78,10 @@ const PlatformPills = memo(
               onPress={() => onChange(item.id)}
               style={[localStyles.pill, selected ? { backgroundColor: surface.elevated } : null]}
             >
-              <Text size={SEARCH.chip.font} color={selected ? theme['c-font'] : theme['c-font-label']}>
+              <Text
+                size={SEARCH.chip.font}
+                color={selected ? theme['c-font'] : theme['c-font-label']}
+              >
                 {item.label}
               </Text>
             </TouchableOpacity>
@@ -457,7 +460,10 @@ const XiaoaiSpeakerView = memo(() => {
                           key={i}
                           selectable
                           color={theme['c-font-label']}
-                          style={[styles.logEntryMsg, line.startsWith('URL:') && styles.logEntryUrl]}
+                          style={[
+                            styles.logEntryMsg,
+                            line.startsWith('URL:') && styles.logEntryUrl,
+                          ]}
                         >
                           {line}
                         </Text>

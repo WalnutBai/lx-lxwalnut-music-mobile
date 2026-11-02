@@ -498,7 +498,7 @@ declare namespace LX {
             listId: string | number,
             songMids: string[],
             retryNum?: number,
-            songMeta?: Record<string, { name: string; singer: string }>
+            songMeta?: Record<string, { name: string; singer: string }>,
           ]
         | [cookie: string, listId: string | number, songInfo: any]
     ): Promise<any>
@@ -744,11 +744,17 @@ declare namespace LX {
   interface HomeFeedModule {
     getNewSongs?(limit?: number): Promise<{ source: string; list: AnyMusicInfo[] }>
 
-    getTopArtists?(limit?: number, offset?: number): Promise<{ source: string; list: HomeFeedArtistItem[] }>
+    getTopArtists?(
+      limit?: number,
+      offset?: number
+    ): Promise<{ source: string; list: HomeFeedArtistItem[] }>
 
     getMvFirst?(limit?: number): Promise<{ source: string; list: HomeFeedMvItem[] }>
 
-    getNewAlbums?(limit?: number, offset?: number): Promise<{ source: string; list: HomeFeedAlbumItem[] }>
+    getNewAlbums?(
+      limit?: number,
+      offset?: number
+    ): Promise<{ source: string; list: HomeFeedAlbumItem[] }>
   }
 
   /**

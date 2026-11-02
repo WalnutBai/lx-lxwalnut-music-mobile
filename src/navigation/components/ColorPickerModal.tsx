@@ -38,7 +38,6 @@ interface ColorPickerModalProps {
   onCancel?: () => void
 }
 
-
 interface Hsl {
   /** 0–360 */
   h: number
@@ -57,7 +56,7 @@ const hslToRgb = (h: number, s: number, l: number): [number, number, number] => 
   const sat = s / 100
   const lig = l / 100
   const c = (1 - Math.abs(2 * lig - 1)) * sat
-  const hp = ((((h % 360) + 360) % 360) / 60)
+  const hp = (((h % 360) + 360) % 360) / 60
   const x = c * (1 - Math.abs((hp % 2) - 1))
   let r = 0
   let g = 0
@@ -135,9 +134,8 @@ const parseColor = (input: string): Hsl | null => {
     const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1
     return rgbToHsl(r, g, b, a)
   }
-  const rgbMatch = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(
-    text
-  )
+  const rgbMatch =
+    /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(text)
   if (rgbMatch) {
     return rgbToHsl(
       +rgbMatch[1],
@@ -148,7 +146,6 @@ const parseColor = (input: string): Hsl | null => {
   }
   return null
 }
-
 
 const Checkerboard = memo(
   ({ width, height, cell = 5 }: { width: number; height: number; cell?: number }) => {
@@ -169,11 +166,7 @@ const Checkerboard = memo(
   }
 )
 
-const useDragHandlers = (
-  width: number,
-  height: number,
-  onMove: (x: number, y: number) => void
-) => {
+const useDragHandlers = (width: number, height: number, onMove: (x: number, y: number) => void) => {
   const startRef = useRef({ x: 0, y: 0, pageX: 0, pageY: 0, active: false })
   const moveRef = useRef(onMove)
   moveRef.current = onMove
@@ -195,7 +188,10 @@ const useDragHandlers = (
       onPanResponderMove: (_evt, gestureState) => {
         const start = startRef.current
         if (!start.active) return
-        clampTo(start.x + (gestureState.moveX - start.pageX), start.y + (gestureState.moveY - start.pageY))
+        clampTo(
+          start.x + (gestureState.moveX - start.pageX),
+          start.y + (gestureState.moveY - start.pageY)
+        )
       },
       onPanResponderRelease: () => {
         startRef.current.active = false
@@ -235,8 +231,12 @@ const ColorPickerModal = memo(
   ({ componentId, initialColor, title, onConfirm, onCancel }: ColorPickerModalProps) => {
     const t = useI18n()
     const theme = useTheme()
-    const [hsl, setHsl] = useState<Hsl>(() => parseColor(initialColor) ?? { h: 0, s: 0, l: 100, a: 1 })
-    const [hexText, setHexText] = useState(() => hslToHexa(parseColor(initialColor) ?? { h: 0, s: 0, l: 100, a: 1 }))
+    const [hsl, setHsl] = useState<Hsl>(
+      () => parseColor(initialColor) ?? { h: 0, s: 0, l: 100, a: 1 }
+    )
+    const [hexText, setHexText] = useState(() =>
+      hslToHexa(parseColor(initialColor) ?? { h: 0, s: 0, l: 100, a: 1 })
+    )
     const [bodyWidth, setBodyWidth] = useState(0)
 
     const snap = useSharedValue(0)
@@ -323,26 +323,32 @@ const ColorPickerModal = memo(
     const GAP_HUE = scaleSizeW(45)
     const GAP_ALPHA = scaleSizeW(24)
     const PAD = scaleSizeW(24)
-    const squareSize = Math.max(
-      120,
-      bodyWidth - PAD * 2 - BAR - GAP_HUE - BAR - GAP_ALPHA
+    const squareSize = Math.max(120, bodyWidth - PAD * 2 - BAR - GAP_HUE - BAR - GAP_ALPHA)
+
+    const handleSquareMove = useCallback(
+      (x: number, y: number) => {
+        setHsl((prev) => ({
+          ...prev,
+          s: (x / Math.max(1, squareSize)) * 100,
+          l: (1 - y / Math.max(1, squareSize)) * 100,
+        }))
+      },
+      [squareSize]
     )
 
-    const handleSquareMove = useCallback((x: number, y: number) => {
-      setHsl((prev) => ({
-        ...prev,
-        s: (x / Math.max(1, squareSize)) * 100,
-        l: (1 - y / Math.max(1, squareSize)) * 100,
-      }))
-    }, [squareSize])
+    const handleHueMove = useCallback(
+      (_x: number, y: number) => {
+        setHsl((prev) => ({ ...prev, h: (y / Math.max(1, squareSize)) * 360 }))
+      },
+      [squareSize]
+    )
 
-    const handleHueMove = useCallback((_x: number, y: number) => {
-      setHsl((prev) => ({ ...prev, h: (y / Math.max(1, squareSize)) * 360 }))
-    }, [squareSize])
-
-    const handleAlphaMove = useCallback((_x: number, y: number) => {
-      setHsl((prev) => ({ ...prev, a: 1 - y / Math.max(1, squareSize) }))
-    }, [squareSize])
+    const handleAlphaMove = useCallback(
+      (_x: number, y: number) => {
+        setHsl((prev) => ({ ...prev, a: 1 - y / Math.max(1, squareSize) }))
+      },
+      [squareSize]
+    )
 
     const thumbSize = scaleSizeW(12)
     const barThumbHeight = scaleSizeW(4)
@@ -437,7 +443,15 @@ const ColorPickerModal = memo(
                     pointerEvents="none"
                     start={{ x: 0, y: 0 }}
                     end={{ x: 0, y: 1 }}
-                    colors={['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000']}
+                    colors={[
+                      '#ff0000',
+                      '#ffff00',
+                      '#00ff00',
+                      '#00ffff',
+                      '#0000ff',
+                      '#ff00ff',
+                      '#ff0000',
+                    ]}
                     style={StyleSheet.absoluteFill}
                   />
                 </View>
@@ -485,7 +499,9 @@ const ColorPickerModal = memo(
             <View style={styles.showRow}>
               <View style={[styles.showBar, { width: scaleSizeW(38), height: scaleSizeW(25) }]}>
                 <Checkerboard width={scaleSizeW(38)} height={scaleSizeW(25)} cell={5} />
-                <View style={[StyleSheet.absoluteFill, { backgroundColor: currentColorWithAlpha }]} />
+                <View
+                  style={[StyleSheet.absoluteFill, { backgroundColor: currentColorWithAlpha }]}
+                />
               </View>
               <TextInput
                 style={[

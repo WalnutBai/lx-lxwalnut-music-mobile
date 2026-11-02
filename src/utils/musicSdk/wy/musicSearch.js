@@ -175,7 +175,10 @@ export default {
             )
             list = detail.list
           } catch (err) {
-            console.log('song detail supplement failed, fallback to raw search result:', err.message)
+            console.log(
+              'song detail supplement failed, fallback to raw search result:',
+              err.message
+            )
           }
         }
         if (!list) return this.search(str, page, limit, retryNum, options)

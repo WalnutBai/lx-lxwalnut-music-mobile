@@ -27,7 +27,7 @@ import { useSettingValue } from '@/store/setting/hook.ts'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
-import { type OnlineListType } from '@/components/OnlineList'
+
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import { log } from '@/utils/log'
 import FloatingMultiSelectBar from '@/components/FloatingMultiSelectBar'
@@ -355,12 +355,19 @@ export default memo(
 
     return (
       <View style={[styles.page, { backgroundColor: theme['c-main-background'] }]}>
-      <HeroWashBackground pic={artistPic} />
-      <View style={styles.container}>
+        <HeroWashBackground pic={artistPic} />
+        <View style={styles.container}>
           {isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
           <View style={styles.contentCol}>
-            <View style={[styles.backButtonWrap, { paddingTop: statusBarHeight }]} pointerEvents="box-none">
-              <TouchableOpacity activeOpacity={0.8} onPress={() => void pop(componentId)} style={styles.backBtn}>
+            <View
+              style={[styles.backButtonWrap, { paddingTop: statusBarHeight }]}
+              pointerEvents="box-none"
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => void pop(componentId)}
+                style={styles.backBtn}
+              >
                 <View style={styles.backIconBg}>
                   <Icon name="chevron-left" color="#fff" size={22} />
                 </View>
@@ -404,11 +411,11 @@ export default memo(
             onSelectAll={handleSelectAll}
             onExitSelectMode={handleExitSelectMode}
             onDownload={() => songListRef.current?.batchDownload()}
-        />
+          />
+        </View>
       </View>
-    </View>
-  )
-}
+    )
+  }
 )
 
 const styles = createStyle({

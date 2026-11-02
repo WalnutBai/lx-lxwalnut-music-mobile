@@ -22,7 +22,6 @@ import settingState from '@/store/setting/state'
 const MAX_MIN = 1440
 const rxp = /([1-9]\d*)/
 const formatTime = (time: number) => {
-  // let d = parseInt(time / 86400)
   // d = d ? d.toString() + ':' : ''
   // time = time % 86400
   let h = Math.trunc(time / 3600)
@@ -199,7 +198,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
     const handleConfirm = () => {
       let timeStr = timeInputRef.current?.getText() ?? ''
       if (rxp.test(timeStr)) {
-        // if (timeStr != RegExp.$1) toast(t('input_error'))
         timeStr = RegExp.$1
         if (parseInt(timeStr) > MAX_MIN) {
           toast(t('timeout_exit_tip_max', { num: MAX_MIN }))

@@ -13,7 +13,9 @@ import {
 } from '@/screens/Home/Views/Mylist/MyList/listAction'
 
 export const handleFileLXMCAction = async (file: FileType) => {
-  console.log(`[LIST_IMPORT] event=deeplink_lxmc name=${file.name} path=${file.path} uri=${(file as any).uri ?? 'none'}`)
+  console.log(
+    `[LIST_IMPORT] event=deeplink_lxmc name=${file.name} path=${file.path} uri=${(file as any).uri ?? 'none'}`
+  )
   if (
     !(await confirmDialog({
       message: global.i18n.t('deep_link_file_lxmc_confirm_tip', { name: file.name }),

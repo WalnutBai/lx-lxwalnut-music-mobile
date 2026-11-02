@@ -17,7 +17,7 @@ import {
 } from 'react-native'
 import { useMyList, useActiveListId, useListFetching } from '@/store/list/hook'
 import { setActiveList, updateUserListPosition } from '@/core/list'
-import { getListMusics, getListPrevSelectId } from '@/utils/data'
+import { getListMusics } from '@/utils/data'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
@@ -146,11 +146,19 @@ const FixedPlaylistCard = memo(
             style={[styles.artwork, k > 1 && { width: s(70), height: s(70), borderRadius: s(8) }]}
           />
           <View style={[styles.info, k > 1 && { marginLeft: s(15) }]}>
-            <Text numberOfLines={2} color={theme['c-font']} style={k > 1 ? { fontSize: st(16) } : undefined}>
+            <Text
+              numberOfLines={2}
+              color={theme['c-font']}
+              style={k > 1 ? { fontSize: st(16) } : undefined}
+            >
               {item.name}
             </Text>
             {item.total > 0 ? (
-              <Text size={12} color={theme['c-font-label']} style={k > 1 ? { fontSize: st(12) } : undefined}>
+              <Text
+                size={12}
+                color={theme['c-font-label']}
+                style={k > 1 ? { fontSize: st(12) } : undefined}
+              >
                 {inset
                   ? `${item.total} 首歌曲${item.duration ? ` · ${formatTotalDuration(item.duration)}` : ''}`
                   : `${item.total} 首`}
@@ -365,11 +373,19 @@ const PlaylistCard = memo(
             style={[styles.artwork, k > 1 && { width: s(70), height: s(70), borderRadius: s(8) }]}
           />
           <View style={[styles.info, k > 1 && { marginLeft: s(15) }]}>
-            <Text numberOfLines={2} color={theme['c-font']} style={k > 1 ? { fontSize: st(16) } : undefined}>
+            <Text
+              numberOfLines={2}
+              color={theme['c-font']}
+              style={k > 1 ? { fontSize: st(16) } : undefined}
+            >
               {item.name}
             </Text>
             {item.total > 0 ? (
-              <Text size={12} color={theme['c-font-label']} style={k > 1 ? { fontSize: st(12) } : undefined}>
+              <Text
+                size={12}
+                color={theme['c-font-label']}
+                style={k > 1 ? { fontSize: st(12) } : undefined}
+              >
                 {inset
                   ? `${item.total} 首歌曲${item.duration ? ` · ${formatTotalDuration(item.duration)}` : ''}`
                   : `${item.total} 首`}
@@ -409,589 +425,571 @@ const PlaylistCard = memo(
 )
 
 export default memo(
-  ({
-    onExit,
-    initialListId,
-  }: {
-    onExit?: () => void
-    initialListId?: string | null
-  }) => {
-  const theme = useTheme()
-  const surface = useSurface()
-  const bottomSafePadding = useBottomPlayerSafePadding()
-  const statusBarHeight = useStatusbarHeight()
-  const showOwnHeader = Boolean(onExit)
-  const useCardRows = true
-  const allList = useMyList()
-  const activeListId = useActiveListId()
-  const isHorizontalMode = useHorizontalMode()
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [keyword, setKeyword] = useState('')
-  const [sortMode, setSortMode] = useState<'default' | 'name' | 'count'>('default')
-  const sortBtnRef = useRef<TouchableOpacity>(null)
-  const [sortMenuPos, setSortMenuPos] = useState<{ x: number; y: number; w: number } | null>(null)
-  const columnCount = isHorizontalMode ? 2 : 1
-  const flatListRef = useRef<FlatList>(null)
+  ({ onExit, initialListId }: { onExit?: () => void; initialListId?: string | null }) => {
+    const theme = useTheme()
+    const surface = useSurface()
+    const bottomSafePadding = useBottomPlayerSafePadding()
+    const statusBarHeight = useStatusbarHeight()
+    const showOwnHeader = Boolean(onExit)
+    const useCardRows = true
+    const allList = useMyList()
+    const activeListId = useActiveListId()
+    const isHorizontalMode = useHorizontalMode()
+    const [searchOpen, setSearchOpen] = useState(false)
+    const [keyword, setKeyword] = useState('')
+    const [sortMode, setSortMode] = useState<'default' | 'name' | 'count'>('default')
+    const sortBtnRef = useRef<TouchableOpacity>(null)
+    const [sortMenuPos, setSortMenuPos] = useState<{ x: number; y: number; w: number } | null>(null)
+    const columnCount = isHorizontalMode ? 2 : 1
+    const flatListRef = useRef<FlatList>(null)
 
-  const { width } = useWindowSize()
-  const fontSize = useFontSize()
-  const pageScale = useMemo(() => getPageScale(width), [width])
-  const rowHeight = pageScale === 1 ? CARD_HEIGHT : Math.round(90 * pageScale * fontSize)
+    const { width } = useWindowSize()
+    const fontSize = useFontSize()
+    const pageScale = useMemo(() => getPageScale(width), [width])
+    const rowHeight = pageScale === 1 ? CARD_HEIGHT : Math.round(90 * pageScale * fontSize)
 
-  const [rootLayoutKey, setRootLayoutKey] = useState('')
-  const handleRootLayout = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
-    const { width, height } = e.nativeEvent.layout
-    const key = `${Math.round(width)}x${Math.round(height)}`
-    setRootLayoutKey((prev) => (prev === key ? prev : key))
-  }
-  const restoredRef = useRef(false)
-
-  const [listInfoMap, setListInfoMap] = useState<
-    Map<string, { cover: string; total: number; duration: number }>
-  >(
-    new Map()
-  )
-  const [isLoading, setIsLoading] = useState(true)
-  const [hasError, setHasError] = useState(false)
-  const [showMusicList, setShowMusicList] = useState(Boolean(initialListId))
-  const [isTouchingDragHandle, setIsTouchingDragHandle] = useState(false)
-  const isFirstLoadRef = useRef(true)
-
-  const handleBackToList = useCallback(() => {
-    setShowMusicList(false)
-    setActiveList(LIST_IDS.DEFAULT)
-  }, [])
-
-  const handleBackFromDetail = useCallback(() => {
-    if (initialListId && onExit) {
-      onExit()
-      return
+    const [rootLayoutKey, setRootLayoutKey] = useState('')
+    const handleRootLayout = (e: {
+      nativeEvent: { layout: { width: number; height: number } }
+    }) => {
+      const { width, height } = e.nativeEvent.layout
+      const key = `${Math.round(width)}x${Math.round(height)}`
+      setRootLayoutKey((prev) => (prev === key ? prev : key))
     }
-    handleBackToList()
-  }, [initialListId, onExit, handleBackToList])
+    const restoredRef = useRef(false)
 
-  const showMusicListRef = useRef(false)
-  useEffect(() => {
-    showMusicListRef.current = showMusicList
-    setMylistBackHandler(showMusicList ? handleBackFromDetail : null)
-  }, [showMusicList, handleBackFromDetail])
+    const [listInfoMap, setListInfoMap] = useState<
+      Map<string, { cover: string; total: number; duration: number }>
+    >(new Map())
+    const [isLoading, setIsLoading] = useState(true)
+    const [hasError, setHasError] = useState(false)
+    const [showMusicList, setShowMusicList] = useState(Boolean(initialListId))
+    const [isTouchingDragHandle, setIsTouchingDragHandle] = useState(false)
+    const isFirstLoadRef = useRef(true)
 
-  useEffect(() => {
-    const handleJumpPosition = () => {
-      if (showMusicListRef.current) return
-      global.lx.jumpMyListPosition = true
-      const listId = playerState.playMusicInfo.listId
-      if (listId && listId !== LIST_IDS.TEMP) {
-        setActiveList(listId)
+    const handleBackToList = useCallback(() => {
+      setShowMusicList(false)
+      setActiveList(LIST_IDS.DEFAULT)
+    }, [])
+
+    const handleBackFromDetail = useCallback(() => {
+      if (initialListId && onExit) {
+        onExit()
+        return
       }
+      handleBackToList()
+    }, [initialListId, onExit, handleBackToList])
+
+    const showMusicListRef = useRef(false)
+    useEffect(() => {
+      showMusicListRef.current = showMusicList
+      setMylistBackHandler(showMusicList ? handleBackFromDetail : null)
+    }, [showMusicList, handleBackFromDetail])
+
+    useEffect(() => {
+      const handleJumpPosition = () => {
+        if (showMusicListRef.current) return
+        global.lx.jumpMyListPosition = true
+        const listId = playerState.playMusicInfo.listId
+        if (listId && listId !== LIST_IDS.TEMP) {
+          setActiveList(listId)
+        }
+        setShowMusicList(true)
+      }
+      global.app_event.on('jumpListPosition', handleJumpPosition)
+      return () => {
+        global.app_event.off('jumpListPosition', handleJumpPosition)
+      }
+    }, [])
+
+    const openListExplicitly = useCallback((listId: string) => {
+      global.lx.jumpMyListPosition = false
+      setActiveList(listId)
       setShowMusicList(true)
+    }, [])
+
+    useEffect(() => {
+      const handleOpenMyList = (listId: string) => {
+        if (!listId || listId === LIST_IDS.TEMP) return
+        openListExplicitly(listId)
+      }
+      global.app_event.on('openMyList', handleOpenMyList)
+      return () => {
+        global.app_event.off('openMyList', handleOpenMyList)
+      }
+    }, [openListExplicitly])
+
+    useEffect(() => {
+      const pending = initialListId ?? consumeOpenMyListRequest()
+      if (pending) openListExplicitly(pending)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [openListExplicitly])
+
+    useEffect(() => {
+      if (showMusicList) return
+      restoredRef.current = false
+    }, [showMusicList])
+
+    useEffect(() => {
+      if (showMusicList || isLoading || restoredRef.current) return
+      let cancelled = false
+      void getListPosition(LIST_SCROLL_POSITION_KEY).then((offset) => {
+        if (cancelled) return
+        flatListRef.current?.scrollToOffset({ offset, animated: false })
+        restoredRef.current = true
+      })
+      return () => {
+        cancelled = true
+      }
+    }, [showMusicList, isLoading])
+
+    const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!restoredRef.current) return
+      void saveListPosition(LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
     }
-    global.app_event.on('jumpListPosition', handleJumpPosition)
-    return () => {
-      global.app_event.off('jumpListPosition', handleJumpPosition)
-    }
-  }, [])
 
-  const openListExplicitly = useCallback((listId: string) => {
-    global.lx.jumpMyListPosition = false
-    setActiveList(listId)
-    setShowMusicList(true)
-  }, [])
-
-  useEffect(() => {
-    const handleOpenMyList = (listId: string) => {
-      if (!listId || listId === LIST_IDS.TEMP) return
-      openListExplicitly(listId)
-    }
-    global.app_event.on('openMyList', handleOpenMyList)
-    return () => {
-      global.app_event.off('openMyList', handleOpenMyList)
-    }
-  }, [openListExplicitly])
-
-  useEffect(() => {
-    const pending = initialListId ?? consumeOpenMyListRequest()
-    if (pending) openListExplicitly(pending)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openListExplicitly])
-
-  useEffect(() => {
-    if (showMusicList) return
-    restoredRef.current = false
-  }, [showMusicList])
-
-  useEffect(() => {
-    if (showMusicList || isLoading || restoredRef.current) return
-    let cancelled = false
-    void getListPosition(LIST_SCROLL_POSITION_KEY).then((offset) => {
-      if (cancelled) return
-      flatListRef.current?.scrollToOffset({ offset, animated: false })
-      restoredRef.current = true
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [showMusicList, isLoading])
-
-  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!restoredRef.current) return
-    void saveListPosition(LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
-  }
-
-  useEffect(() => {
-    const onBackPress = () => {
-      if (!isMylistPageActive()) return false
-      if (commonState.componentIds.length > 1) {
+    useEffect(() => {
+      const onBackPress = () => {
+        if (!isMylistPageActive()) return false
+        if (commonState.componentIds.length > 1) {
+          return false
+        }
+        if (showMusicListRef.current) {
+          handleBackFromDetail()
+          return true
+        }
+        if (onExit) {
+          onExit()
+          return true
+        }
         return false
       }
-      if (showMusicListRef.current) {
-        handleBackFromDetail()
-        return true
+
+      const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
+      return () => {
+        subscription.remove()
       }
-      if (onExit) {
-        onExit()
-        return true
+    }, [handleBackFromDetail, onExit])
+
+    const heightsRef = useRef<number[]>([])
+    const animsRef = useRef<DragAnim[]>([])
+    const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
+    const draggingIndexRef = useRef<number | null>(null)
+    const targetIndexRef = useRef<number | null>(null)
+    const lastTargetRef = useRef<number | null>(null)
+
+    const listMenuRef = useRef<ListMenuType>(null)
+    const listNameEditRef = useRef<ListNameEditType>(null)
+    const listMusicSortRef = useRef<ListMusicSortType>(null)
+    const duplicateMusicRef = useRef<DuplicateMusicType>(null)
+    const listImportExportRef = useRef<ListImportExportType>(null)
+
+    const userLists = useMemo(
+      () => allList.filter((l) => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE),
+      [allList]
+    )
+
+    if (animsRef.current.length !== userLists.length) {
+      if (animsRef.current.length < userLists.length) {
+        for (let i = animsRef.current.length; i < userLists.length; i++) {
+          animsRef.current.push(createAnim())
+        }
+      } else {
+        animsRef.current.length = userLists.length
       }
-      return false
+      heightsRef.current.length = userLists.length
     }
 
-    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress)
-    return () => {
-      subscription.remove()
-    }
-  }, [handleBackFromDetail, onExit])
+    const fetchListInfo = useCallback(async (listId: string) => {
+      try {
+        const musics = await getListMusics(listId)
+        const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
+        const duration = musics.reduce(
+          (acc, m) => acc + parseInterval((m.meta as any)?.interval),
+          0
+        )
+        return { cover, total: musics.length, duration }
+      } catch {
+        return { cover: '', total: 0, duration: 0 }
+      }
+    }, [])
 
-  const heightsRef = useRef<number[]>([])
-  const animsRef = useRef<DragAnim[]>([])
-  const [draggingIndex, setDraggingIndex] = useState<number | null>(null)
-  const draggingIndexRef = useRef<number | null>(null)
-  const targetIndexRef = useRef<number | null>(null)
-  const lastTargetRef = useRef<number | null>(null)
+    const refreshListInfo = useCallback(
+      async (isBackgroundRefresh = false) => {
+        if (!isBackgroundRefresh) {
+          setIsLoading(true)
+        }
+        setHasError(false)
+        try {
+          const newMap = new Map<string, { cover: string; total: number; duration: number }>()
+          for (const list of allList) {
+            const info = await fetchListInfo(list.id)
+            newMap.set(list.id, info)
+          }
+          setListInfoMap(newMap)
+        } catch {
+          setHasError(true)
+        } finally {
+          setIsLoading(false)
+          isFirstLoadRef.current = false
+        }
+      },
+      [allList, fetchListInfo]
+    )
 
-  const listMenuRef = useRef<ListMenuType>(null)
-  const listNameEditRef = useRef<ListNameEditType>(null)
-  const listMusicSortRef = useRef<ListMusicSortType>(null)
-  const duplicateMusicRef = useRef<DuplicateMusicType>(null)
-  const listImportExportRef = useRef<ListImportExportType>(null)
+    useEffect(() => {
+      void refreshListInfo()
+    }, [refreshListInfo])
 
-  const userLists = useMemo(
-    () => allList.filter((l) => l.id !== LIST_IDS.DEFAULT && l.id !== LIST_IDS.LOVE),
-    [allList]
-  )
+    useEffect(() => {
+      const subscription = Navigation.events().registerComponentDidAppearListener(
+        ({ componentId: appearedId }) => {
+          const homeId = commonState.componentIds.find((c) => c.name === 'home')?.id
+          if (appearedId === homeId && !isFirstLoadRef.current) {
+            void refreshListInfo(true)
+          }
+        }
+      )
+      return () => subscription.remove()
+    }, [refreshListInfo])
+    useEffect(() => {
+      const handleListMusicUpdate = (ids: string[]) => {
+        if (!ids.some((id) => allList.some((list) => list.id === id))) return
+        void refreshListInfo(true)
+      }
+      global.app_event.on('myListMusicUpdate', handleListMusicUpdate)
+      return () => global.app_event.off('myListMusicUpdate', handleListMusicUpdate)
+    }, [allList, refreshListInfo])
 
-  if (animsRef.current.length !== userLists.length) {
-    if (animsRef.current.length < userLists.length) {
-      for (let i = animsRef.current.length; i < userLists.length; i++) {
+    useEffect(() => {
+      resetAllAnims()
+    }, [resetAllAnims])
+
+    useEffect(() => {
+      const userListCount = userLists.length
+      while (animsRef.current.length < userListCount) {
         animsRef.current.push(createAnim())
       }
-    } else {
-      animsRef.current.length = userLists.length
-    }
-    heightsRef.current.length = userLists.length
-  }
+      while (animsRef.current.length > userListCount) {
+        animsRef.current.pop()
+      }
+      resetAllAnims()
+    }, [allList, userLists, resetAllAnims])
 
-  const fetchListInfo = useCallback(async (listId: string) => {
-    try {
-      const musics = await getListMusics(listId)
-      const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
-      const duration = musics.reduce(
-        (acc, m) => acc + parseInterval((m.meta as any)?.interval),
-        0
+    const prevActiveListIdRef = useRef(activeListId)
+    useEffect(() => {
+      const changed = prevActiveListIdRef.current !== activeListId
+      prevActiveListIdRef.current = activeListId
+      if (!changed) return
+      if (activeListId && activeListId !== LIST_IDS.DEFAULT) {
+        setShowMusicList(true)
+      }
+    }, [activeListId])
+
+    const handleItemPress = useCallback(
+      (item: ListItemInfo) => {
+        openListExplicitly(item.id)
+      },
+      [openListExplicitly]
+    )
+
+    const listItems = useMemo(() => {
+      const items = allList.map((list) => {
+        const info = listInfoMap.get(list.id)
+        return {
+          id: list.id,
+          name: list.name,
+          cover: info?.cover || '',
+          total: info?.total || 0,
+          duration: info?.duration || 0,
+          isFixed: list.id === LIST_IDS.DEFAULT || list.id === LIST_IDS.LOVE,
+        }
+      })
+      const kw = keyword.trim().toLowerCase()
+      const filtered = kw ? items.filter((item) => item.name.toLowerCase().includes(kw)) : items
+      if (sortMode === 'default') return filtered
+      const head = filtered.filter((item) => item.isFixed)
+      const tail = filtered.filter((item) => !item.isFixed)
+      tail.sort((a, b) =>
+        sortMode === 'name' ? a.name.localeCompare(b.name, 'zh-Hans-CN') : b.total - a.total
       )
-      return { cover, total: musics.length, duration }
-    } catch {
-      return { cover: '', total: 0, duration: 0 }
-    }
-  }, [])
+      return [...head, ...tail]
+    }, [allList, listInfoMap, keyword, sortMode])
 
-  const refreshListInfo = useCallback(
-    async (isBackgroundRefresh = false) => {
-      if (!isBackgroundRefresh) {
-        setIsLoading(true)
+    const handleLayoutHeight = useCallback((index: number, height: number) => {
+      heightsRef.current[index] = height
+    }, [])
+
+    const resetAllAnims = useCallback(() => {
+      for (const anim of animsRef.current) {
+        anim.translateY.stopAnimation()
+        anim.scale.stopAnimation()
+        anim.opacity.stopAnimation()
+        anim.translateY.setValue(0)
+        anim.scale.setValue(1)
+        anim.opacity.setValue(1)
       }
-      setHasError(false)
-      try {
-        const newMap = new Map<string, { cover: string; total: number; duration: number }>()
-        for (const list of allList) {
-          const info = await fetchListInfo(list.id)
-          newMap.set(list.id, info)
+    }, [])
+
+    const handleLongPressStart = useCallback((index: number) => {
+      draggingIndexRef.current = index
+      targetIndexRef.current = index
+      lastTargetRef.current = index
+      setDraggingIndex(index)
+      setIsTouchingDragHandle(true)
+      const anim = animsRef.current[index]
+      if (!anim) return
+      Animated.parallel([
+        Animated.spring(anim.scale, { toValue: 1.03, useNativeDriver: true, friction: 7 }),
+        Animated.timing(anim.opacity, { toValue: 0.92, duration: 120, useNativeDriver: true }),
+      ]).start()
+    }, [])
+
+    const computeTargetIndex = useCallback((from: number, dy: number) => {
+      const heights = heightsRef.current
+      const n = heights.length
+      if (n === 0) return from
+
+      const cumulative: number[] = []
+      let acc = 0
+      for (let i = 0; i < n; i++) {
+        cumulative.push(acc)
+        acc += heights[i] ?? 0
+      }
+      const draggedHeight = heights[from] ?? 0
+      const originalTop = cumulative[from] ?? 0
+      const newCenter = originalTop + dy + draggedHeight / 2
+
+      let target = from
+      let minDist = Infinity
+      for (let i = 0; i < n; i++) {
+        const itemCenter = (cumulative[i] ?? 0) + (heights[i] ?? 0) / 2
+        const dist = Math.abs(itemCenter - newCenter)
+        if (dist < minDist) {
+          minDist = dist
+          target = i
         }
-        setListInfoMap(newMap)
-      } catch {
-        setHasError(true)
-      } finally {
-        setIsLoading(false)
-        isFirstLoadRef.current = false
       }
-    },
-    [allList, fetchListInfo]
-  )
+      return target
+    }, [])
 
-  useEffect(() => {
-    void refreshListInfo()
-  }, [refreshListInfo])
-
-  useEffect(() => {
-    const subscription = Navigation.events().registerComponentDidAppearListener(
-      ({ componentId: appearedId }) => {
-        const homeId = commonState.componentIds.find((c) => c.name === 'home')?.id
-        if (appearedId === homeId && !isFirstLoadRef.current) {
-          void refreshListInfo(true)
+    const animateLayout = useCallback((from: number, to: number) => {
+      const heights = heightsRef.current
+      const draggedHeight = heights[from] ?? 0
+      if (draggedHeight <= 0) return
+      for (let i = 0; i < animsRef.current.length; i++) {
+        if (i === from) continue
+        const anim = animsRef.current[i]
+        let target = 0
+        if (from < to) {
+          if (i > from && i <= to) target = -draggedHeight
+        } else if (from > to) {
+          if (i >= to && i < from) target = draggedHeight
         }
+        Animated.spring(anim.translateY, {
+          toValue: target,
+          useNativeDriver: true,
+          friction: 9,
+          tension: 70,
+        }).start()
       }
+    }, [])
+
+    const handleDragMove = useCallback(
+      (dy: number) => {
+        const from = draggingIndexRef.current
+        if (from == null) return
+        const anim = animsRef.current[from]
+        if (anim) anim.translateY.setValue(dy)
+        const target = computeTargetIndex(from, dy)
+        targetIndexRef.current = target
+        if (target !== lastTargetRef.current) {
+          lastTargetRef.current = target
+          animateLayout(from, target)
+        }
+      },
+      [computeTargetIndex, animateLayout]
     )
-    return () => subscription.remove()
-  }, [refreshListInfo])
-  useEffect(() => {
-    const handleListMusicUpdate = (ids: string[]) => {
-      if (!ids.some((id) => allList.some((list) => list.id === id))) return
-      void refreshListInfo(true)
-    }
-    global.app_event.on('myListMusicUpdate', handleListMusicUpdate)
-    return () => global.app_event.off('myListMusicUpdate', handleListMusicUpdate)
-  }, [allList, refreshListInfo])
 
-  useEffect(() => {
-    resetAllAnims()
-  }, [resetAllAnims])
-
-  useEffect(() => {
-    const userListCount = userLists.length
-    while (animsRef.current.length < userListCount) {
-      animsRef.current.push(createAnim())
-    }
-    while (animsRef.current.length > userListCount) {
-      animsRef.current.pop()
-    }
-    resetAllAnims()
-  }, [allList, userLists, resetAllAnims])
-
-  const prevActiveListIdRef = useRef(activeListId)
-  useEffect(() => {
-    const changed = prevActiveListIdRef.current !== activeListId
-    prevActiveListIdRef.current = activeListId
-    if (!changed) return
-    if (activeListId && activeListId !== LIST_IDS.DEFAULT) {
-      setShowMusicList(true)
-    }
-  }, [activeListId])
-
-  const handleItemPress = useCallback(
-    (item: ListItemInfo) => {
-      openListExplicitly(item.id)
-    },
-    [openListExplicitly]
-  )
-
-  const listItems = useMemo(() => {
-    const items = allList.map((list) => {
-      const info = listInfoMap.get(list.id)
-      return {
-        id: list.id,
-        name: list.name,
-        cover: info?.cover || '',
-        total: info?.total || 0,
-        duration: info?.duration || 0,
-        isFixed: list.id === LIST_IDS.DEFAULT || list.id === LIST_IDS.LOVE,
-      }
-    })
-    const kw = keyword.trim().toLowerCase()
-    const filtered = kw ? items.filter((item) => item.name.toLowerCase().includes(kw)) : items
-    if (sortMode === 'default') return filtered
-    const head = filtered.filter((item) => item.isFixed)
-    const tail = filtered.filter((item) => !item.isFixed)
-    tail.sort((a, b) =>
-      sortMode === 'name'
-        ? a.name.localeCompare(b.name, 'zh-Hans-CN')
-        : b.total - a.total
+    const persistReorder = useCallback(
+      (from: number, to: number) => {
+        if (from === to) return
+        const next = [...userLists]
+        const [moved] = next.splice(from, 1)
+        if (!moved) return
+        next.splice(to, 0, moved)
+        updateUserListPosition(to, [moved.id])
+      },
+      [userLists]
     )
-    return [...head, ...tail]
-  }, [allList, listInfoMap, keyword, sortMode])
 
-  const handleLayoutHeight = useCallback((index: number, height: number) => {
-    heightsRef.current[index] = height
-  }, [])
-
-  const resetAllAnims = useCallback(() => {
-    for (const anim of animsRef.current) {
-      anim.translateY.stopAnimation()
-      anim.scale.stopAnimation()
-      anim.opacity.stopAnimation()
-      anim.translateY.setValue(0)
-      anim.scale.setValue(1)
-      anim.opacity.setValue(1)
-    }
-  }, [])
-
-  const handleLongPressStart = useCallback((index: number) => {
-    draggingIndexRef.current = index
-    targetIndexRef.current = index
-    lastTargetRef.current = index
-    setDraggingIndex(index)
-    setIsTouchingDragHandle(true)
-    const anim = animsRef.current[index]
-    if (!anim) return
-    Animated.parallel([
-      Animated.spring(anim.scale, { toValue: 1.03, useNativeDriver: true, friction: 7 }),
-      Animated.timing(anim.opacity, { toValue: 0.92, duration: 120, useNativeDriver: true }),
-    ]).start()
-  }, [])
-
-  const computeTargetIndex = useCallback((from: number, dy: number) => {
-    const heights = heightsRef.current
-    const n = heights.length
-    if (n === 0) return from
-
-    const cumulative: number[] = []
-    let acc = 0
-    for (let i = 0; i < n; i++) {
-      cumulative.push(acc)
-      acc += heights[i] ?? 0
-    }
-    const draggedHeight = heights[from] ?? 0
-    const originalTop = cumulative[from] ?? 0
-    const newCenter = originalTop + dy + draggedHeight / 2
-
-    let target = from
-    let minDist = Infinity
-    for (let i = 0; i < n; i++) {
-      const itemCenter = (cumulative[i] ?? 0) + (heights[i] ?? 0) / 2
-      const dist = Math.abs(itemCenter - newCenter)
-      if (dist < minDist) {
-        minDist = dist
-        target = i
-      }
-    }
-    return target
-  }, [])
-
-  const animateLayout = useCallback((from: number, to: number) => {
-    const heights = heightsRef.current
-    const draggedHeight = heights[from] ?? 0
-    if (draggedHeight <= 0) return
-    for (let i = 0; i < animsRef.current.length; i++) {
-      if (i === from) continue
-      const anim = animsRef.current[i]
-      let target = 0
-      if (from < to) {
-        if (i > from && i <= to) target = -draggedHeight
-      } else if (from > to) {
-        if (i >= to && i < from) target = draggedHeight
-      }
-      Animated.spring(anim.translateY, {
-        toValue: target,
-        useNativeDriver: true,
-        friction: 9,
-        tension: 70,
-      }).start()
-    }
-  }, [])
-
-  const handleDragMove = useCallback(
-    (dy: number) => {
+    const handleDragRelease = useCallback(() => {
       const from = draggingIndexRef.current
+      const to = targetIndexRef.current ?? from
+      draggingIndexRef.current = null
+      targetIndexRef.current = null
+      lastTargetRef.current = null
+      setDraggingIndex(null)
+      setIsTouchingDragHandle(false)
       if (from == null) return
-      const anim = animsRef.current[from]
-      if (anim) anim.translateY.setValue(dy)
-      const target = computeTargetIndex(from, dy)
-      targetIndexRef.current = target
-      if (target !== lastTargetRef.current) {
-        lastTargetRef.current = target
-        animateLayout(from, target)
+      resetAllAnims()
+      if (to != null && to !== from) {
+        persistReorder(from, to)
       }
-    },
-    [computeTargetIndex, animateLayout]
-  )
+    }, [persistReorder, resetAllAnims])
 
-  const persistReorder = useCallback(
-    (from: number, to: number) => {
-      if (from === to) return
-      const next = [...userLists]
-      const [moved] = next.splice(from, 1)
-      if (!moved) return
-      next.splice(to, 0, moved)
-      updateUserListPosition(to, [moved.id])
-    },
-    [userLists]
-  )
+    const handleDragCancel = useCallback(() => {
+      draggingIndexRef.current = null
+      targetIndexRef.current = null
+      lastTargetRef.current = null
+      setDraggingIndex(null)
+      setIsTouchingDragHandle(false)
+      resetAllAnims()
+    }, [resetAllAnims])
 
-  const handleDragRelease = useCallback(() => {
-    const from = draggingIndexRef.current
-    const to = targetIndexRef.current ?? from
-    draggingIndexRef.current = null
-    targetIndexRef.current = null
-    lastTargetRef.current = null
-    setDraggingIndex(null)
-    setIsTouchingDragHandle(false)
-    if (from == null) return
-    resetAllAnims()
-    if (to != null && to !== from) {
-      persistReorder(from, to)
-    }
-  }, [persistReorder, resetAllAnims])
+    const handleTouchStart = useCallback(() => {
+      setIsTouchingDragHandle(true)
+    }, [])
 
-  const handleDragCancel = useCallback(() => {
-    draggingIndexRef.current = null
-    targetIndexRef.current = null
-    lastTargetRef.current = null
-    setDraggingIndex(null)
-    setIsTouchingDragHandle(false)
-    resetAllAnims()
-  }, [resetAllAnims])
+    const handleTouchEnd = useCallback(() => {
+      setIsTouchingDragHandle(false)
+    }, [])
 
-  const handleTouchStart = useCallback(() => {
-    setIsTouchingDragHandle(true)
-  }, [])
-
-  const handleTouchEnd = useCallback(() => {
-    setIsTouchingDragHandle(false)
-  }, [])
-
-  const showMenu = useCallback(
-    (item: ListItemInfo, index: number, position: Position) => {
-      const listInfo = allList.find((l) => l.id === item.id)
-      if (listInfo) {
-        listMenuRef.current?.show({ listInfo, index }, position)
-      }
-    },
-    [allList]
-  )
-
-  if (__DEV__) {
-    console.log(
-      `[FlatListUI] overview=${!showMusicList} initialListId=${initialListId ?? 'null'} activeListId=${activeListId}`
+    const showMenu = useCallback(
+      (item: ListItemInfo, index: number, position: Position) => {
+        const listInfo = allList.find((l) => l.id === item.id)
+        if (listInfo) {
+          listMenuRef.current?.show({ listInfo, index }, position)
+        }
+      },
+      [allList]
     )
-  }
 
-  if (showMusicList) {
-    return <MusicList onBack={handleBackFromDetail} />
-  }
+    if (__DEV__) {
+      console.log(
+        `[FlatListUI] overview=${!showMusicList} initialListId=${initialListId ?? 'null'} activeListId=${activeListId}`
+      )
+    }
 
-  const ownHeaderEl = showOwnHeader ? (
-    <View style={[styles.ownHeader, { paddingTop: statusBarHeight }]}>
-      <TouchableOpacity
-        style={[
-          styles.backBtn,
-          { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
-        ]}
-        activeOpacity={0.6}
-        onPress={onExit ?? (() => global.app_event.changeMenuVisible(true))}
-        accessibilityRole="button"
-        accessibilityLabel="返回"
-      >
-        <Icon name="chevron-left" size={18} color={theme['c-font']} />
-      </TouchableOpacity>
-      <Text
-        size={22}
-        color={theme['c-font']}
-        numberOfLines={1}
-        style={styles.ownHeaderTitle}
-      >
-        全部歌单
-      </Text>
-      <View style={styles.headerActions}>
-        <TouchableOpacity
-          style={styles.headerIconBtn}
-          activeOpacity={0.6}
-          onPress={() => toast('批量下载：待接入')}
-          accessibilityRole="button"
-          accessibilityLabel="下载"
-        >
-          <Icon name="download-2" size={20} color={theme['c-font-label']} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.headerIconBtn}
-          activeOpacity={0.6}
-          onPress={() => {
-            setSearchOpen((v) => !v)
-            if (searchOpen) setKeyword('')
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="搜索歌单"
-        >
-          <Icon
-            name="search-2"
-            size={20}
-            color={searchOpen ? theme['c-primary'] : theme['c-font']}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          ref={sortBtnRef}
-          style={styles.headerIconBtn}
-          activeOpacity={0.6}
-          onPress={() => {
-            sortBtnRef.current?.measureInWindow((x, y, w, h) => {
-              setSortMenuPos({ x, y: y + h + 4, w })
-            })
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="排序"
-        >
-          <Icon
-            name="slider"
-            size={20}
-            color={sortMode === 'default' ? theme['c-font'] : theme['c-primary']}
-          />
-        </TouchableOpacity>
-      </View>
-    </View>
-  ) : null
+    if (showMusicList) {
+      return <MusicList onBack={handleBackFromDetail} />
+    }
 
-  const ownActionRowEl = showOwnHeader ? (
-    <View style={styles.statRow}>
-      <View style={styles.statLeft}>
-        <Text size={13} color={theme['c-primary-font']} style={styles.statText}>
-          {`${listItems.length} 个歌单`}
-          {sortMode === 'name' ? ' · 按名称' : sortMode === 'count' ? ' · 按歌曲数' : ''}
-          {keyword.trim() ? ` · 搜索“${keyword.trim()}”` : ''}
-        </Text>
-      </View>
-      <TouchableOpacity
-        style={[
-          styles.chip,
-          {
-            backgroundColor: surface.surface,
-            borderColor: surface.border,
-            borderWidth: StyleSheet.hairlineWidth,
-          },
-        ]}
-        activeOpacity={0.7}
-        onPress={() => listNameEditRef.current?.showCreate(userLists.length)}
-        accessibilityRole="button"
-      >
-        <Icon name="add_folder" size={15} color={theme['c-primary']} />
-        <Text size={12} color={theme['c-primary']} style={styles.chipText}>
-          新建歌单
-        </Text>
-      </TouchableOpacity>
-    </View>
-  ) : null
-
-  const sortMenuEl =
-    showOwnHeader && sortMenuPos ? (
-      <Modal
-        transparent
-        visible
-        animationType="fade"
-        onRequestClose={() => setSortMenuPos(null)}
-      >
+    const ownHeaderEl = showOwnHeader ? (
+      <View style={[styles.ownHeader, { paddingTop: statusBarHeight }]}>
         <TouchableOpacity
-          style={StyleSheet.absoluteFill}
-          activeOpacity={1}
-          onPress={() => setSortMenuPos(null)}
-        />
-        <View
           style={[
-            styles.sortMenu,
+            styles.backBtn,
+            { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+          ]}
+          activeOpacity={0.6}
+          onPress={onExit ?? (() => global.app_event.changeMenuVisible(true))}
+          accessibilityRole="button"
+          accessibilityLabel="返回"
+        >
+          <Icon name="chevron-left" size={18} color={theme['c-font']} />
+        </TouchableOpacity>
+        <Text size={22} color={theme['c-font']} numberOfLines={1} style={styles.ownHeaderTitle}>
+          全部歌单
+        </Text>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.headerIconBtn}
+            activeOpacity={0.6}
+            onPress={() => toast('批量下载：待接入')}
+            accessibilityRole="button"
+            accessibilityLabel="下载"
+          >
+            <Icon name="download-2" size={20} color={theme['c-font-label']} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerIconBtn}
+            activeOpacity={0.6}
+            onPress={() => {
+              setSearchOpen((v) => !v)
+              if (searchOpen) setKeyword('')
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="搜索歌单"
+          >
+            <Icon
+              name="search-2"
+              size={20}
+              color={searchOpen ? theme['c-primary'] : theme['c-font']}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            ref={sortBtnRef}
+            style={styles.headerIconBtn}
+            activeOpacity={0.6}
+            onPress={() => {
+              sortBtnRef.current?.measureInWindow((x, y, w, h) => {
+                setSortMenuPos({ x, y: y + h + 4, w })
+              })
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="排序"
+          >
+            <Icon
+              name="slider"
+              size={20}
+              color={sortMode === 'default' ? theme['c-font'] : theme['c-primary']}
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+    ) : null
+
+    const ownActionRowEl = showOwnHeader ? (
+      <View style={styles.statRow}>
+        <View style={styles.statLeft}>
+          <Text size={13} color={theme['c-primary-font']} style={styles.statText}>
+            {`${listItems.length} 个歌单`}
+            {sortMode === 'name' ? ' · 按名称' : sortMode === 'count' ? ' · 按歌曲数' : ''}
+            {keyword.trim() ? ` · 搜索“${keyword.trim()}”` : ''}
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={[
+            styles.chip,
             {
-              top: sortMenuPos.y,
-              right: Math.max(12, width - (sortMenuPos.x + sortMenuPos.w)),
-              // 排序菜单：与底栏同款暗色卡
-              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-              borderColor: theme['c-surface-border'],
+              backgroundColor: surface.surface,
+              borderColor: surface.border,
+              borderWidth: StyleSheet.hairlineWidth,
             },
           ]}
+          activeOpacity={0.7}
+          onPress={() => listNameEditRef.current?.showCreate(userLists.length)}
+          accessibilityRole="button"
         >
+          <Icon name="add_folder" size={15} color={theme['c-primary']} />
+          <Text size={12} color={theme['c-primary']} style={styles.chipText}>
+            新建歌单
+          </Text>
+        </TouchableOpacity>
+      </View>
+    ) : null
+
+    const sortMenuEl =
+      showOwnHeader && sortMenuPos ? (
+        <Modal transparent visible animationType="fade" onRequestClose={() => setSortMenuPos(null)}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setSortMenuPos(null)}
+          />
+          <View
+            style={[
+              styles.sortMenu,
+              {
+                top: sortMenuPos.y,
+                right: Math.max(12, width - (sortMenuPos.x + sortMenuPos.w)),
+                // 排序菜单：与底栏同款暗色卡
+                backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+                borderColor: theme['c-surface-border'],
+              },
+            ]}
+          >
             {(
               [
                 ['default', '默认顺序（拖动排序的结果）'],
@@ -1020,154 +1018,154 @@ export default memo(
                 ) : null}
               </TouchableOpacity>
             ))}
+          </View>
+        </Modal>
+      ) : null
+
+    const ownSearchEl =
+      showOwnHeader && searchOpen ? (
+        <View style={styles.searchRow}>
+          <Input
+            value={keyword}
+            onChangeText={setKeyword}
+            placeholder="搜索歌单名"
+            autoFocus
+            style={[styles.searchInput, { backgroundColor: theme['c-primary-input-background'] }]}
+          />
         </View>
-      </Modal>
-    ) : null
+      ) : null
 
-  const ownSearchEl =
-    showOwnHeader && searchOpen ? (
-      <View style={styles.searchRow}>
-        <Input
-          value={keyword}
-          onChangeText={setKeyword}
-          placeholder="搜索歌单名"
-          autoFocus
-          style={[styles.searchInput, { backgroundColor: theme['c-primary-input-background'] }]}
-        />
-      </View>
-    ) : null
-
-  if (hasError) {
-    return (
-      <View style={styles.content}>
-        {ownHeaderEl}
-        <View style={styles.errorContainer}>
-          <Text size={16} color={theme['c-font']} style={styles.errorText}>
-            加载失败
-          </Text>
-          <TouchableOpacity onPress={() => void refreshListInfo()} style={styles.retryButton}>
-            <Text size={14} color={theme['c-primary-font']}>
-              点击尝试重新加载
+    if (hasError) {
+      return (
+        <View style={styles.content}>
+          {ownHeaderEl}
+          <View style={styles.errorContainer}>
+            <Text size={16} color={theme['c-font']} style={styles.errorText}>
+              加载失败
             </Text>
-          </TouchableOpacity>
+            <TouchableOpacity onPress={() => void refreshListInfo()} style={styles.retryButton}>
+              <Text size={14} color={theme['c-primary-font']}>
+                点击尝试重新加载
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
-    )
-  }
+      )
+    }
 
-  const renderItem = ({ item }: { item: ListItemInfo }) => {
-    const userListIndex = userLists.findIndex((l) => l.id === item.id)
+    const renderItem = ({ item }: { item: ListItemInfo }) => {
+      const userListIndex = userLists.findIndex((l) => l.id === item.id)
 
-    if (item.isFixed) {
+      if (item.isFixed) {
+        return (
+          <View style={columnCount > 1 ? styles.columnItem : undefined}>
+            <FixedPlaylistCard
+              item={item}
+              rowHeight={rowHeight}
+              pageScale={pageScale}
+              onPress={() => handleItemPress(item)}
+              onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
+              inset={useCardRows}
+            />
+          </View>
+        )
+      }
+      const anim = animsRef.current[userListIndex] ?? createAnim()
+      const isDragSource = draggingIndex === userListIndex
+
       return (
         <View style={columnCount > 1 ? styles.columnItem : undefined}>
-          <FixedPlaylistCard
+          <PlaylistCard
             item={item}
+            userListIndex={userListIndex}
             rowHeight={rowHeight}
             pageScale={pageScale}
             onPress={() => handleItemPress(item)}
-            onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
+            onShowMenu={showMenu}
+            isDragging={draggingIndex != null}
+            isDragSource={isDragSource}
             inset={useCardRows}
+            translateY={anim.translateY}
+            scale={anim.scale}
+            opacity={anim.opacity}
+            zIndex={isDragSource ? 10 : 1}
+            onLayoutHeight={handleLayoutHeight}
+            onLongPressStart={handleLongPressStart}
+            onDragMove={handleDragMove}
+            onDragRelease={handleDragRelease}
+            onDragCancel={handleDragCancel}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
           />
         </View>
       )
     }
-    const anim = animsRef.current[userListIndex] ?? createAnim()
-    const isDragSource = draggingIndex === userListIndex
 
     return (
-      <View style={columnCount > 1 ? styles.columnItem : undefined}>
-        <PlaylistCard
-          item={item}
-          userListIndex={userListIndex}
-          rowHeight={rowHeight}
-          pageScale={pageScale}
-          onPress={() => handleItemPress(item)}
-          onShowMenu={showMenu}
-          isDragging={draggingIndex != null}
-          isDragSource={isDragSource}
-          inset={useCardRows}
-          translateY={anim.translateY}
-          scale={anim.scale}
-          opacity={anim.opacity}
-          zIndex={isDragSource ? 10 : 1}
-          onLayoutHeight={handleLayoutHeight}
-          onLongPressStart={handleLongPressStart}
-          onDragMove={handleDragMove}
-          onDragRelease={handleDragRelease}
-          onDragCancel={handleDragCancel}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-        />
+      <View style={styles.content} onLayout={handleRootLayout}>
+        {ownHeaderEl}
+        {ownActionRowEl}
+        {ownSearchEl}
+        {sortMenuEl}
+        {isLoading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator color={theme['c-primary-font']} size="large" />
+          </View>
+        ) : (
+          <>
+            <FlatList
+              key={`mylist_grid_${columnCount}_${rootLayoutKey}`}
+              ref={flatListRef}
+              data={listItems}
+              renderItem={renderItem}
+              numColumns={columnCount}
+              initialNumToRender={20}
+              columnWrapperStyle={columnCount > 1 ? styles.columnWrapper : undefined}
+              keyExtractor={(item) => item.id}
+              onScroll={handleScroll}
+              style={styles.listContainer}
+              contentContainerStyle={[
+                styles.listContentContainer,
+                { paddingBottom: bottomSafePadding },
+                useCardRows && styles.insetListContent,
+              ]}
+              scrollEnabled={draggingIndex == null}
+              getItemLayout={(_, index) => ({
+                length: rowHeight,
+                offset: rowHeight * Math.floor(index / columnCount),
+                index,
+              })}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isLoading}
+                  onRefresh={() => refreshListInfo(false)}
+                  colors={[theme['c-primary-font']]}
+                  enabled={!isTouchingDragHandle}
+                />
+              }
+            />
+            <ListNameEdit ref={listNameEditRef} />
+            <ListMusicSort ref={listMusicSortRef} />
+            <DuplicateMusic ref={duplicateMusicRef} />
+            <ListImportExport ref={listImportExportRef} />
+            <ListMenu
+              ref={listMenuRef}
+              onNew={(index) => listNameEditRef.current?.showCreate(index)}
+              onRename={(info) => listNameEditRef.current?.show(info)}
+              onSort={(info) => listMusicSortRef.current?.show(info)}
+              onDuplicateMusic={(info) => duplicateMusicRef.current?.show(info)}
+              onImport={(info, position) => listImportExportRef.current?.import(info, position)}
+              onExport={(info, position) => listImportExportRef.current?.export(info, position)}
+              onRemove={(info) => handleRemove(info)}
+              onSync={(info) => handleSync(info)}
+              onSelectLocalFile={(info, position) =>
+                listImportExportRef.current?.selectFile(info, position)
+              }
+            />
+          </>
+        )}
       </View>
     )
-  }
-
-  return (
-    <View style={styles.content} onLayout={handleRootLayout}>
-      {ownHeaderEl}
-      {ownActionRowEl}
-      {ownSearchEl}
-      {sortMenuEl}
-      {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator color={theme['c-primary-font']} size="large" />
-        </View>
-      ) : (
-        <>
-          <FlatList
-            key={`mylist_grid_${columnCount}_${rootLayoutKey}`}
-            ref={flatListRef}
-            data={listItems}
-            renderItem={renderItem}
-            numColumns={columnCount}
-            initialNumToRender={20}
-            columnWrapperStyle={columnCount > 1 ? styles.columnWrapper : undefined}
-            keyExtractor={(item) => item.id}
-            onScroll={handleScroll}
-            style={styles.listContainer}
-            contentContainerStyle={[
-              styles.listContentContainer,
-              { paddingBottom: bottomSafePadding },
-              useCardRows && styles.insetListContent,
-            ]}
-            scrollEnabled={draggingIndex == null}
-            getItemLayout={(_, index) => ({
-              length: rowHeight,
-              offset: rowHeight * Math.floor(index / columnCount),
-              index,
-            })}
-            refreshControl={
-              <RefreshControl
-                refreshing={isLoading}
-                onRefresh={() => refreshListInfo(false)}
-                colors={[theme['c-primary-font']]}
-                enabled={!isTouchingDragHandle}
-              />
-            }
-          />
-          <ListNameEdit ref={listNameEditRef} />
-          <ListMusicSort ref={listMusicSortRef} />
-          <DuplicateMusic ref={duplicateMusicRef} />
-          <ListImportExport ref={listImportExportRef} />
-          <ListMenu
-            ref={listMenuRef}
-            onNew={(index) => listNameEditRef.current?.showCreate(index)}
-            onRename={(info) => listNameEditRef.current?.show(info)}
-            onSort={(info) => listMusicSortRef.current?.show(info)}
-            onDuplicateMusic={(info) => duplicateMusicRef.current?.show(info)}
-            onImport={(info, position) => listImportExportRef.current?.import(info, position)}
-            onExport={(info, position) => listImportExportRef.current?.export(info, position)}
-            onRemove={(info) => handleRemove(info)}
-            onSync={(info) => handleSync(info)}
-            onSelectLocalFile={(info, position) =>
-              listImportExportRef.current?.selectFile(info, position)
-            }
-          />
-        </>
-      )}
-    </View>
-  )
   }
 )
 

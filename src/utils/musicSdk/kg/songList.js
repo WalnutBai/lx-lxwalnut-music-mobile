@@ -476,22 +476,25 @@ export default {
         page +
         '&pagesize=' +
         limit +
-        '&srcappid=2919&clientver=20000&clienttime=' + now + '&mid=' + now + '&uuid=' + now + '&dfid=-'
+        '&srcappid=2919&clientver=20000&clienttime=' +
+        now +
+        '&mid=' +
+        now +
+        '&uuid=' +
+        now +
+        '&dfid=-'
       const songUrl = `https://mobiles.kugou.com/api/v5/special/song_v2?${params}&signature=${signatureParams(params, 'web')}`
       tasks.push(
-        this.createHttp(
-          songUrl,
-          {
-            headers: {
-              mid: now,
-              Referer: 'https://m3ws.kugou.com/share/index.php',
-              'User-Agent':
-                'Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15A372 Safari/604.1',
-              dfid: '-',
-              clienttime: now,
-            },
-          }
-        ).then((data) => data.info)
+        this.createHttp(songUrl, {
+          headers: {
+            mid: now,
+            Referer: 'https://m3ws.kugou.com/share/index.php',
+            'User-Agent':
+              'Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15A372 Safari/604.1',
+            dfid: '-',
+            clienttime: now,
+          },
+        }).then((data) => data.info)
       )
     }
     return Promise.all(tasks).then(([...datas]) => datas.flat())
@@ -503,21 +506,24 @@ export default {
     const params =
       'appid=1058&specialid=0&global_specialid=' +
       id +
-      '&format=jsonp&srcappid=2919&clientver=20000&clienttime=' + now + '&mid=' + now + '&uuid=' + now + '&dfid=-'
+      '&format=jsonp&srcappid=2919&clientver=20000&clienttime=' +
+      now +
+      '&mid=' +
+      now +
+      '&uuid=' +
+      now +
+      '&dfid=-'
     const infoUrl = `https://mobiles.kugou.com/api/v5/special/info_v2?${params}&signature=${signatureParams(params, 'web')}`
-    let info = await this.createHttp(
-      infoUrl,
-      {
-        headers: {
-          mid: now,
-          Referer: 'https://m3ws.kugou.com/share/index.php',
-          'User-Agent':
-            'Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15A372 Safari/604.1',
-          dfid: '-',
-          clienttime: now,
-        },
-      }
-    )
+    let info = await this.createHttp(infoUrl, {
+      headers: {
+        mid: now,
+        Referer: 'https://m3ws.kugou.com/share/index.php',
+        'User-Agent':
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15A372 Safari/604.1',
+        dfid: '-',
+        clienttime: now,
+      },
+    })
     let songInfo
     const totalSongs = info.songcount || 0
     try {
@@ -532,7 +538,9 @@ export default {
         const gwResult = await this.createHttp(gwUrl, {
           headers: {
             'User-Agent': 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi',
-            'kg-rc': '1', 'kg-thash': '5d816a0', 'kg-rec': '1',
+            'kg-rc': '1',
+            'kg-thash': '5d816a0',
+            'kg-rec': '1',
             'kg-rf': 'B9EDA08A64250DEFFBCADDEE00F8F25F',
           },
         })
@@ -559,7 +567,12 @@ export default {
         img: info.imgurl && info.imgurl.replace('{size}', 240),
         desc: info.intro,
         author: info.nickname,
-        authorAvatar: pickAuthorAvatar('kg', info, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
+        authorAvatar: pickAuthorAvatar('kg', info, [
+          'user_pic',
+          'create_user_pic',
+          'userpic',
+          'avatar',
+        ]),
         play_count: formatPlayCount(info.playcount),
       },
     }
@@ -611,7 +624,12 @@ export default {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
         author: listInfo.nickname,
-        authorAvatar: pickAuthorAvatar('kg', listInfo, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
+        authorAvatar: pickAuthorAvatar('kg', listInfo, [
+          'user_pic',
+          'create_user_pic',
+          'userpic',
+          'avatar',
+        ]),
       },
     }
   },
@@ -631,7 +649,12 @@ export default {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
         author: listInfo.nickname,
-        authorAvatar: pickAuthorAvatar('kg', listInfo, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
+        authorAvatar: pickAuthorAvatar('kg', listInfo, [
+          'user_pic',
+          'create_user_pic',
+          'userpic',
+          'avatar',
+        ]),
       },
     }
   },
@@ -760,7 +783,6 @@ export default {
     } else if (id.startsWith('collection_')) {
       return this.getUserListDetail2(id)
     }
-    // if ((/[?&:/]/.test(id))) id = id.replace(this.regExps.listDetailLink, '$1')
 
     return this.getListDetailBySpecialId(id, page)
   },

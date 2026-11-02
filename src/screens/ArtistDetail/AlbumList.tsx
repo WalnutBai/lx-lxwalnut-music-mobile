@@ -115,7 +115,10 @@ export default memo(
             onEndReached={onLoadMore}
             onEndReachedThreshold={0.5}
             ListHeaderComponent={ListHeaderComponent}
-            contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
+            contentContainerStyle={[
+              styles.listContentContainer,
+              { paddingBottom: bottomSafePadding },
+            ]}
             onScroll={onScroll}
             scrollEventThrottle={16}
             ListFooterComponent={ListFooterComponent}

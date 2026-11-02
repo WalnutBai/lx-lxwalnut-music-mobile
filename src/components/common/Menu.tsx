@@ -22,7 +22,7 @@ export interface Position {
   menuWidth?: number
   menuHeight?: number
 }
-export interface MenuSize {
+interface MenuSize {
   width?: number
   height?: number
 }
@@ -94,7 +94,6 @@ const Menu = ({
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
-  // const fadeAnim = useRef(new Animated.Value(0)).current
   // console.log(buttonPosition)
 
   const menuItemStyle = useMemo(() => {
@@ -139,7 +138,10 @@ const Menu = ({
     } = {
       height: menuHeight,
       top: Math.min(
-        Math.max(showInBottom ? buttonPosition.y + buttonPosition.h : buttonPosition.y - menuHeight, 8),
+        Math.max(
+          showInBottom ? buttonPosition.y + buttonPosition.h : buttonPosition.y - menuHeight,
+          8
+        ),
         maxTop
       ),
       width: menuWidth,
@@ -153,7 +155,6 @@ const Menu = ({
   }, [menus.length, menuItemStyle, buttonPosition, windowSize])
 
   const menuPress = (menu: Menus[number]) => {
-    // if (menu.disabled) return
     onPress(menu)
     onHide()
   }
@@ -343,6 +344,7 @@ const Component = <M extends Menus>(
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
         // 页内渲染：才能盖到屏幕最底的小白条区域（Modal 窗口不含导航条）
         inline
+        showBackdrop={false}
       >
         <MusicActionSheet
           menus={menus}
@@ -374,7 +376,6 @@ const Component = <M extends Menus>(
   )
 }
 
-// export default forwardRef(Component) as ForwardRefFn<MenuType>
 export default forwardRef(Component) as <M extends Menus>(
   p: MenuProps<M> & { ref?: Ref<MenuType> }
 ) => JSX.Element | null

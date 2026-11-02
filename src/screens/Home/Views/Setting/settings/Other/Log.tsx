@@ -1,5 +1,5 @@
 import { memo, useRef, useState, useEffect } from 'react'
-import { View, Clipboard, Text as RNText, ScrollView, Dimensions } from 'react-native'
+import { View, Clipboard, Text as RNText } from 'react-native'
 import { getLogs, clearLogs } from '@/utils/log'
 
 import SubTitle from '../../components/SubTitle'
@@ -14,7 +14,6 @@ import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 
 const DEFAULT_MAX_LOG_LINES = 200
-const LIST_MAX_HEIGHT = Dimensions.get('window').height * 0.5
 
 export default memo(() => {
   const t = useI18n()
@@ -107,16 +106,22 @@ export default memo(() => {
     updateSetting({ 'common.isEnableLog': enable })
   }
 
-  const handleSetEnableAccountLog = (enable: boolean) => updateSetting({ 'common.isEnableAccountLog': enable })
-  const handleSetEnablePlayerLog = (enable: boolean) => updateSetting({ 'common.isEnablePlayerLog': enable })
-  const handleSetEnableSearchLog = (enable: boolean) => updateSetting({ 'common.isEnableSearchLog': enable })
+  const handleSetEnableAccountLog = (enable: boolean) =>
+    updateSetting({ 'common.isEnableAccountLog': enable })
+  const handleSetEnablePlayerLog = (enable: boolean) =>
+    updateSetting({ 'common.isEnablePlayerLog': enable })
+  const handleSetEnableSearchLog = (enable: boolean) =>
+    updateSetting({ 'common.isEnableSearchLog': enable })
   const handleSetEnableSyncLog = (enable: boolean) => {
     global.lx.isEnableSyncLog = enable
     updateSetting({ 'common.isEnableSyncLog': enable })
   }
-  const handleSetEnableXiaoaiLog = (enable: boolean) => updateSetting({ 'common.isEnableXiaoaiLog': enable })
-  const handleSetEnablePluginLog = (enable: boolean) => updateSetting({ 'common.isEnablePluginLog': enable })
-  const handleSetEnableAudioFxLog = (enable: boolean) => updateSetting({ 'player.isEnableAudioFxLog': enable })
+  const handleSetEnableXiaoaiLog = (enable: boolean) =>
+    updateSetting({ 'common.isEnableXiaoaiLog': enable })
+  const handleSetEnablePluginLog = (enable: boolean) =>
+    updateSetting({ 'common.isEnablePluginLog': enable })
+  const handleSetEnableAudioFxLog = (enable: boolean) =>
+    updateSetting({ 'player.isEnableAudioFxLog': enable })
 
   useEffect(() => {
     isUnmountedRef.current = false
@@ -134,12 +139,42 @@ export default memo(() => {
             label={t('setting_other_log_enable_all')}
             onChange={handleSetEnableLog}
           />
-          <CheckBoxItem check={isEnableAccountLog} label={t('setting_other_log_account_log')} onChange={handleSetEnableAccountLog} disabled={!isEnableLog} />
-          <CheckBoxItem check={isEnablePlayerLog} label={t('setting_other_log_player_log')} onChange={handleSetEnablePlayerLog} disabled={!isEnableLog} />
-          <CheckBoxItem check={isEnableSearchLog} label={t('setting_other_log_search_log')} onChange={handleSetEnableSearchLog} disabled={!isEnableLog} />
-          <CheckBoxItem check={isEnableSyncLog} label={t('setting_other_log_sync_log')} onChange={handleSetEnableSyncLog} disabled={!isEnableLog} />
-          <CheckBoxItem check={isEnableXiaoaiLog} label={t('setting_other_log_xiaoai_log')} onChange={handleSetEnableXiaoaiLog} disabled={!isEnableLog} />
-          <CheckBoxItem check={isEnablePluginLog} label={t('setting_other_log_plugin_log')} onChange={handleSetEnablePluginLog} disabled={!isEnableLog} />
+          <CheckBoxItem
+            check={isEnableAccountLog}
+            label={t('setting_other_log_account_log')}
+            onChange={handleSetEnableAccountLog}
+            disabled={!isEnableLog}
+          />
+          <CheckBoxItem
+            check={isEnablePlayerLog}
+            label={t('setting_other_log_player_log')}
+            onChange={handleSetEnablePlayerLog}
+            disabled={!isEnableLog}
+          />
+          <CheckBoxItem
+            check={isEnableSearchLog}
+            label={t('setting_other_log_search_log')}
+            onChange={handleSetEnableSearchLog}
+            disabled={!isEnableLog}
+          />
+          <CheckBoxItem
+            check={isEnableSyncLog}
+            label={t('setting_other_log_sync_log')}
+            onChange={handleSetEnableSyncLog}
+            disabled={!isEnableLog}
+          />
+          <CheckBoxItem
+            check={isEnableXiaoaiLog}
+            label={t('setting_other_log_xiaoai_log')}
+            onChange={handleSetEnableXiaoaiLog}
+            disabled={!isEnableLog}
+          />
+          <CheckBoxItem
+            check={isEnablePluginLog}
+            label={t('setting_other_log_plugin_log')}
+            onChange={handleSetEnablePluginLog}
+            disabled={!isEnableLog}
+          />
           {isEnableSoundSetting ? (
             <CheckBoxItem
               check={isEnableAudioFxLog}

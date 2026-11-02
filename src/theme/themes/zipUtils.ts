@@ -1,10 +1,9 @@
-
 const CRC_TABLE: Uint32Array = (() => {
   const table = new Uint32Array(256)
   for (let i = 0; i < 256; i++) {
     let c = i
     for (let j = 0; j < 8; j++) {
-      c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
     }
     table[i] = c
   }
@@ -12,11 +11,11 @@ const CRC_TABLE: Uint32Array = (() => {
 })()
 
 const crc32 = (data: Uint8Array): number => {
-  let crc = 0xFFFFFFFF
+  let crc = 0xffffffff
   for (let i = 0; i < data.length; i++) {
-    crc = CRC_TABLE[(crc ^ data[i]) & 0xFF] ^ (crc >>> 8)
+    crc = CRC_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8)
   }
-  return (crc ^ 0xFFFFFFFF) >>> 0
+  return (crc ^ 0xffffffff) >>> 0
 }
 
 const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -58,7 +57,10 @@ export const uint8ToBase64 = (bytes: Uint8Array): string => {
   const chunks: string[] = []
   for (let i = 0; i < outLen; i += FROM_CHAR_CODE_CHUNK) {
     chunks.push(
-      String.fromCharCode.apply(null, out.subarray(i, Math.min(i + FROM_CHAR_CODE_CHUNK, outLen)) as unknown as number[])
+      String.fromCharCode.apply(
+        null,
+        out.subarray(i, Math.min(i + FROM_CHAR_CODE_CHUNK, outLen)) as unknown as number[]
+      )
     )
   }
   return chunks.join('')
@@ -71,7 +73,7 @@ export const base64ToUint8 = (b64: string): Uint8Array => {
     if (code === 61) break // '='
     if (code < 128 && B64_LOOKUP[code] >= 0) outLen++
   }
-  outLen = Math.floor(outLen * 3 / 4)
+  outLen = Math.floor((outLen * 3) / 4)
 
   const result = new Uint8Array(outLen)
   let pos = 0
@@ -87,7 +89,7 @@ export const base64ToUint8 = (b64: string): Uint8Array => {
     bits += 6
     if (bits >= 8) {
       bits -= 8
-      result[pos++] = (accum >>> bits) & 0xFF
+      result[pos++] = (accum >>> bits) & 0xff
     }
   }
   return result
@@ -100,21 +102,21 @@ const strToUint8 = (str: string): Uint8Array => {
     if (c < 0x80) {
       bytes.push(c)
     } else if (c < 0x800) {
-      bytes.push(0xC0 | (c >> 6))
-      bytes.push(0x80 | (c & 0x3F))
-    } else if (c < 0xD800 || c >= 0xE000) {
-      bytes.push(0xE0 | (c >> 12))
-      bytes.push(0x80 | ((c >> 6) & 0x3F))
-      bytes.push(0x80 | (c & 0x3F))
+      bytes.push(0xc0 | (c >> 6))
+      bytes.push(0x80 | (c & 0x3f))
+    } else if (c < 0xd800 || c >= 0xe000) {
+      bytes.push(0xe0 | (c >> 12))
+      bytes.push(0x80 | ((c >> 6) & 0x3f))
+      bytes.push(0x80 | (c & 0x3f))
     } else {
       // surrogate pair
       i++
       const c2 = str.charCodeAt(i)
-      const cp = 0x10000 + (((c & 0x3FF) << 10) | (c2 & 0x3FF))
-      bytes.push(0xF0 | (cp >> 18))
-      bytes.push(0x80 | ((cp >> 12) & 0x3F))
-      bytes.push(0x80 | ((cp >> 6) & 0x3F))
-      bytes.push(0x80 | (cp & 0x3F))
+      const cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff))
+      bytes.push(0xf0 | (cp >> 18))
+      bytes.push(0x80 | ((cp >> 12) & 0x3f))
+      bytes.push(0x80 | ((cp >> 6) & 0x3f))
+      bytes.push(0x80 | (cp & 0x3f))
     }
   }
   return new Uint8Array(bytes)
@@ -128,20 +130,24 @@ const uint8ToStr = (bytes: Uint8Array): string => {
     if (b < 0x80) {
       result += String.fromCharCode(b)
       i++
-    } else if (b < 0xC0) {
+    } else if (b < 0xc0) {
       i++
-    } else if (b < 0xE0) {
-      const c = ((b & 0x1F) << 6) | (bytes[i + 1] & 0x3F)
+    } else if (b < 0xe0) {
+      const c = ((b & 0x1f) << 6) | (bytes[i + 1] & 0x3f)
       result += String.fromCharCode(c)
       i += 2
-    } else if (b < 0xF0) {
-      const c = ((b & 0x0F) << 12) | ((bytes[i + 1] & 0x3F) << 6) | (bytes[i + 2] & 0x3F)
+    } else if (b < 0xf0) {
+      const c = ((b & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f)
       result += String.fromCharCode(c)
       i += 3
     } else {
-      const cp = ((b & 0x07) << 18) | ((bytes[i + 1] & 0x3F) << 12) | ((bytes[i + 2] & 0x3F) << 6) | (bytes[i + 3] & 0x3F)
+      const cp =
+        ((b & 0x07) << 18) |
+        ((bytes[i + 1] & 0x3f) << 12) |
+        ((bytes[i + 2] & 0x3f) << 6) |
+        (bytes[i + 3] & 0x3f)
       const adj = cp - 0x10000
-      result += String.fromCharCode(0xD800 | (adj >> 10), 0xDC00 | (adj & 0x3FF))
+      result += String.fromCharCode(0xd800 | (adj >> 10), 0xdc00 | (adj & 0x3ff))
       i += 4
     }
   }
@@ -149,15 +155,15 @@ const uint8ToStr = (bytes: Uint8Array): string => {
 }
 
 const writeU16 = (arr: Uint8Array, offset: number, val: number) => {
-  arr[offset] = val & 0xFF
-  arr[offset + 1] = (val >>> 8) & 0xFF
+  arr[offset] = val & 0xff
+  arr[offset + 1] = (val >>> 8) & 0xff
 }
 
 const writeU32 = (arr: Uint8Array, offset: number, val: number) => {
-  arr[offset] = val & 0xFF
-  arr[offset + 1] = (val >>> 8) & 0xFF
-  arr[offset + 2] = (val >>> 16) & 0xFF
-  arr[offset + 3] = (val >>> 24) & 0xFF
+  arr[offset] = val & 0xff
+  arr[offset + 1] = (val >>> 8) & 0xff
+  arr[offset + 2] = (val >>> 16) & 0xff
+  arr[offset + 3] = (val >>> 24) & 0xff
 }
 
 interface ZipFileData {
@@ -165,14 +171,22 @@ interface ZipFileData {
   data: Uint8Array
 }
 
-export const createZipBytes = (files: { name: string; data: string | Uint8Array }[]): Uint8Array => {
+export const createZipBytes = (
+  files: { name: string; data: string | Uint8Array }[]
+): Uint8Array => {
   const zipFiles: ZipFileData[] = files.map((f) => ({
     name: f.name,
     data: f.data instanceof Uint8Array ? f.data : strToUint8(f.data),
   }))
 
   let totalSize = 0
-  const entries: { nameBytes: Uint8Array; data: Uint8Array; offset: number; crc: number; size: number }[] = []
+  const entries: {
+    nameBytes: Uint8Array
+    data: Uint8Array
+    offset: number
+    crc: number
+    size: number
+  }[] = []
 
   for (const file of zipFiles) {
     const nameBytes = strToUint8(file.name)
@@ -257,14 +271,20 @@ export const createZip = (files: { name: string; data: string | Uint8Array }[]):
   return uint8ToBase64(createZipBytes(files))
 }
 
-export const parseZip = (zipBase64: string): { name: string; data: Uint8Array; dataStr: string }[] => {
+export const parseZip = (
+  zipBase64: string
+): { name: string; data: Uint8Array; dataStr: string }[] => {
   const bytes = base64ToUint8(zipBase64)
   const files: { name: string; data: Uint8Array; dataStr: string }[] = []
   let pos = 0
 
   const readU16 = (offset: number): number => bytes[offset] | (bytes[offset + 1] << 8)
   const readU32 = (offset: number): number =>
-    (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
+    0
 
   while (pos < bytes.length - 4) {
     const sig = readU32(pos)

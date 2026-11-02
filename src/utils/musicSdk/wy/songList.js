@@ -93,9 +93,13 @@ export default {
       } else if (r.body?.code === 401) {
         terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
       } else if (r.body?.code === -462) {
-        terminalError = new Error('网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试')
+        terminalError = new Error(
+          '网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试'
+        )
       } else {
-        console.log(`[wy 歌单详情] weapi 主端点失败（code=${r.body?.code} status=${r.statusCode}），改走 linux/forward 兜底`)
+        console.log(
+          `[wy 歌单详情] weapi 主端点失败（code=${r.body?.code} status=${r.statusCode}），改走 linux/forward 兜底`
+        )
       }
     } catch (err) {
       console.log('[wy 歌单详情] weapi 主端点异常：', err.message)
@@ -130,9 +134,13 @@ export default {
         } else if (r.body?.code === 401) {
           terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
         } else if (r.body?.code === -462) {
-          terminalError = new Error('网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试')
+          terminalError = new Error(
+            '网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试'
+          )
         } else {
-          console.log(`[wy 歌单详情] linux/forward 兜底也失败（code=${r.body?.code} status=${r.statusCode}）`)
+          console.log(
+            `[wy 歌单详情] linux/forward 兜底也失败（code=${r.body?.code} status=${r.statusCode}）`
+          )
         }
       } catch (err) {
         console.log('[wy 歌单详情] linux/forward 兜底异常：', err.message)
@@ -167,7 +175,11 @@ export default {
     const rangeStart = (page - 1) * limit
     let list
     try {
-      list = (await musicDetailApi.getList(body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id))).list
+      list = (
+        await musicDetailApi.getList(
+          body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id)
+        )
+      ).list
     } catch (err) {
       console.log(err instanceof Error ? err.message : err)
       if (err.message == 'try max num') throw err

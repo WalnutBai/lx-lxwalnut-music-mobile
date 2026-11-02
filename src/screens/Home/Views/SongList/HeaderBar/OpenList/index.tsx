@@ -1,16 +1,11 @@
 import { useRef, forwardRef, useImperativeHandle, useEffect } from 'react'
-// import { Icon } from '@/components/common/Icon'
 import Button from '@/components/common/Button'
-// import { navigations } from '@/navigation'
 import Modal, { type ModalType } from './Modal'
 import { ListInfoItem, type Source } from '@/store/songlist/state'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
-import { navigations } from '@/navigation'
-import commonState from '@/store/common/state'
 
-// export interface OpenListProps {
 //   onTagChange: (name: string, id: string) => void
 // }
 
@@ -65,7 +60,6 @@ export default forwardRef<OpenListType, OpenListProps>(({ onOpenDetail }, ref) =
     })
   }
 
-  // const handleSourceChange: ModalProps['onSourceChange'] = (source) => {
   //   songlistInfoRef.current.source = source
   // }
 

@@ -1,8 +1,7 @@
-import { httpFetch } from '../../request'
 import { formatPlayTime, sizeFormate } from '../../index'
 import { formatSingerName } from '../utils'
 import { signRequest } from './utils'
-import { getComm, parseTxQualityTypes } from './utils/common'
+import { getComm } from './utils/common'
 import { txLog } from '@/utils/txLog'
 
 export default {
@@ -188,7 +187,9 @@ export default {
       try {
         detailInfo = await this.getAlbumDetail(albumMid)
       } catch (e) {
-        txLog.warn(`album_detail_fallback albumMid=${albumMid} reason=unknown action=use_default_info`)
+        txLog.warn(
+          `album_detail_fallback albumMid=${albumMid} reason=unknown action=use_default_info`
+        )
       }
 
       const data = {

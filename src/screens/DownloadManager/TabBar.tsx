@@ -6,7 +6,7 @@ import { createStyle } from '@/utils/tools'
 
 export type ManageTab = 'download' | 'upload' | 'failed' | 'done'
 
-export const TAB_OPTIONS: Array<{ id: ManageTab, label: string }> = [
+const TAB_OPTIONS: Array<{ id: ManageTab; label: string }> = [
   { id: 'download', label: '下载' },
   { id: 'upload', label: '上传' },
   { id: 'failed', label: '异常' },
@@ -14,7 +14,7 @@ export const TAB_OPTIONS: Array<{ id: ManageTab, label: string }> = [
 ]
 
 export default memo(
-  ({ tab, onTabChange }: { tab: ManageTab, onTabChange: (tab: ManageTab) => void }) => {
+  ({ tab, onTabChange }: { tab: ManageTab; onTabChange: (tab: ManageTab) => void }) => {
     const theme = useTheme()
     const surface = useSurface()
     return (
@@ -35,7 +35,7 @@ export default memo(
             style={styles.pillScroll}
             contentContainerStyle={styles.pillRow}
           >
-            {TAB_OPTIONS.map(option => {
+            {TAB_OPTIONS.map((option) => {
               const selected = option.id === tab
               return (
                 <TouchableOpacity
@@ -49,7 +49,11 @@ export default memo(
                     { backgroundColor: selected ? surface.elevated : 'transparent' },
                   ]}
                 >
-                  <Text size={13} numberOfLines={1} color={selected ? theme['c-font'] : theme['c-font-label']}>
+                  <Text
+                    size={13}
+                    numberOfLines={1}
+                    color={selected ? theme['c-font'] : theme['c-font-label']}
+                  >
                     {option.label}
                   </Text>
                 </TouchableOpacity>

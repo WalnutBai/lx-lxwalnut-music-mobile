@@ -54,7 +54,6 @@ export default memo(
       []
     )
     useEffect(() => {
-      // let timeout: NodeJS.Timeout | null = null
       const subscription = Dimensions.addEventListener('change', () => {
         dimensionsChangedRef.current = true
         const screen = Dimensions.get('screen')
@@ -64,8 +63,6 @@ export default memo(
         const nowHorizontal = screen.width / screen.height > HORIZONTAL_RATIO
         if (wasHorizontal === nowHorizontal) return
         windowSizeTools.setWindowSize(screen.width, screen.height)
-        // if (timeout) clearTimeout(timeout)
-        // timeout = setTimeout(() => {
         //   timeout = null
         //   viewRef.current?.measureInWindow((x, y, width, height) => {
         //     handleLayout({ nativeEvent: { layout: { width, height } } })
@@ -75,8 +72,7 @@ export default memo(
 
       const handleSettingUpdate = (keys: Array<keyof LX.AppSetting>) => {
         const affectsStatusbarHeight =
-          keys.includes('common.alwaysKeepStatusbarHeight') ||
-          keys.includes('common.hideStatusBar')
+          keys.includes('common.alwaysKeepStatusbarHeight') || keys.includes('common.hideStatusBar')
         if (!affectsStatusbarHeight || !sizeRef.current[1]) return
         const height = getStatusbarHeight(sizeRef.current[0], sizeRef.current[1])
 

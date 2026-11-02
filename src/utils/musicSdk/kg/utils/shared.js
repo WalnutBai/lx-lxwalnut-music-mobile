@@ -5,10 +5,12 @@ export const SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
 export function signAndroidParams(params, data = '') {
   const sortedKeys = Object.keys(params).sort()
-  const paramsString = sortedKeys.map(key => {
-    const value = typeof params[key] === 'object' ? JSON.stringify(params[key]) : params[key]
-    return `${key}=${value}`
-  }).join('')
+  const paramsString = sortedKeys
+    .map((key) => {
+      const value = typeof params[key] === 'object' ? JSON.stringify(params[key]) : params[key]
+      return `${key}=${value}`
+    })
+    .join('')
   const signStr = `${SIGN_SALT}${paramsString}${data}${SIGN_SALT}`
   return stringMd5(signStr)
 }
@@ -16,7 +18,7 @@ export function signAndroidParams(params, data = '') {
 export function getDeviceInfo() {
   const cookie = settingState.setting['common.kg_cookie'] || ''
   const cookieObj = {}
-  cookie.split(';').forEach(pair => {
+  cookie.split(';').forEach((pair) => {
     const [k, ...v] = pair.trim().split('=')
     if (k) cookieObj[k.trim()] = v.join('=').trim()
   })

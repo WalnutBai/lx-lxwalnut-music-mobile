@@ -12,8 +12,6 @@ import {
 
 export type { FileType } from 'react-native-file-system'
 
-// export const externalDirectoryPath = RNFS.ExternalDirectoryPath
-
 export const extname = (name: string) =>
   name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1) : ''
 
@@ -58,8 +56,6 @@ export const readFile = async (path: string, encoding?: Encoding) =>
 export const readFileAsBase64 = async (path: string): Promise<string> => {
   return RNFS.readFile(path, 'base64')
 }
-
-// export const copyFile = async(fromPath: string, toPath: string) => FileSystem.cp(fromPath, toPath)
 
 export const moveFile = async (fromPath: string, toPath: string) => FileSystem.mv(fromPath, toPath)
 export const gzipFile = async (fromPath: string, toPath: string) =>
@@ -116,4 +112,4 @@ export const downloadFile = (
 export const stopDownload = (jobId: number) => {
   RNFS.stopDownload(jobId)
 }
-export const copyFile = async (fromPath: string, toPath: string) => RNFS.copyFile(fromPath, toPath);
+export const copyFile = async (fromPath: string, toPath: string) => RNFS.copyFile(fromPath, toPath)

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import TrackPlayer, { State, Event } from 'react-native-track-player'
 
 /** Get current playback state and subsequent updatates  */
-export const usePlaybackState = () => {
+const usePlaybackState = () => {
   const [state, setState] = useState(State.None)
 
   useEffect(() => {
@@ -30,19 +30,12 @@ export const usePlaybackState = () => {
  * @param events - TrackPlayer events to subscribe to
  * @param handler - callback invoked when the event fires
  */
-// export const useTrackPlayerEvents = (events, handler) => {
-//   const savedHandler = useRef()
 
 //   useEffect(() => {
 //     savedHandler.current = handler
 //   }, [handler])
 
 //   useEffect(() => {
-//     if (__DEV__) {
-//       const allowedTypes = Object.values(Event)
-//       const invalidTypes = events.filter(type => !allowedTypes.includes(type))
-//       if (invalidTypes.length) {
-//         console.warn(
 //           'One or more of the events provided to useTrackPlayerEvents is ' +
 //             `not a valid TrackPlayer event: ${invalidTypes.join("', '")}. ` +
 //             'A list of available events can be found at ' +
@@ -51,13 +44,8 @@ export const usePlaybackState = () => {
 //       }
 //     }
 
-//     const subs = events.map(event =>
 //       TrackPlayer.addEventListener(event, payload => savedHandler.current({ ...payload, type: event })),
 //     )
-
-//     return () => subs.forEach(sub => sub.remove())
-//   }, [events])
-// }
 
 const pollTrackPlayerStates = [State.Playing, State.Buffering] as const
 /**

@@ -9,11 +9,6 @@ import {
 } from '@/plugins/storage'
 import { DEFAULT_SETTING, LIST_IDS, storageDataPrefix, type NAV_ID_Type } from '@/config/constant'
 import { throttle } from './common'
-// import { gzip, ungzip } from '@/utils/nativeModules/gzip'
-// import { readFile, writeFile, temporaryDirectoryPath, unlink } from '@/utils/fs'
-// import { isNotificationsEnabled, openNotificationPermissionActivity, shareText } from '@/utils/nativeModules/utils'
-// import { i18n } from '@/plugins/i18n'
-// import musicSdk from '@/utils/musicSdk'
 
 const fontSizeKey = storageDataPrefix.fontSize
 const themeKey = storageDataPrefix.theme
@@ -42,9 +37,6 @@ const selectedManagedFolderPrefix = storageDataPrefix.selectedManagedFolder
 const lastSelectQualityKey = storageDataPrefix.lastSelectQuality
 const wyUidCachePrefix = storageDataPrefix.wyUidCache
 const localAnnouncementIdKey = storageDataPrefix.localAnnouncementId
-
-// const defaultListKey = listPrefix + 'default'
-// const loveListKey = listPrefix + 'love'
 
 let listPosition: LX.List.ListPositionInfo
 let listPrevSelectId: string
@@ -147,7 +139,6 @@ export const setListAutoUpdate = async (id: string, enable: boolean) => {
   listUpdateInfo[id] = targetInfo
   saveListUpdateInfoThrottle()
 }
-// export const setListUpdateInfo = (id, { updateTime, isAutoUpdate }) => {
 //   listUpdateInfo[id] = { updateTime, isAutoUpdate }
 //   saveListUpdateInfo()
 // }
@@ -251,7 +242,6 @@ export const getSearchHistory = async () => {
   return [...searchHistoryList]
 }
 export const saveSearchHistory = async (historyList: typeof searchHistoryList) => {
-  // if (!searchHistoryList) await getSearchHistory()
   searchHistoryList = historyList
   saveSearchHistoryThrottle()
 }
@@ -358,7 +348,6 @@ export const removeListMusics = async (ids: string[]): Promise<void> => {
   } else {
     await removeData(listPrefix + ids[0])
   }
-  // await saveData(listSortPrefix, global.lx.listSort)
   // delaySaveListScrollPosition(global.lx.listScrollPosition)
 }
 
@@ -477,11 +466,6 @@ export const saveDislikeListRules = async (rules: string) => {
   await saveData(dislikeListPrefix, rules)
 }
 
-// export const clearMusicUrlAndLyric = async() => {
-//   let keys = (await getAllKeys()).filter(key => key.startsWith(storageDataPrefix.musicUrl) || key.startsWith(storageDataPrefix.lyric))
-//   await removeDataMultiple(keys)
-// }
-
 export const getMetaCache = async () => {
   const keys = await getAllKeys()
   const info = {
@@ -556,7 +540,6 @@ export const getSyncHost = async () => {
   return syncHostInfo
 }
 export const setSyncHost = async (host: string) => {
-  // let hostInfo = await getData(syncHostPrefix) || {}
   // hostInfo.host = host
   // hostInfo.port = port
   syncHostInfo = host
@@ -705,12 +688,12 @@ export const saveWyUidCache = async (hashedCookie: string, uid: string, vipType:
 }
 
 const similarSongsCacheKey = storageDataPrefix.similarSongsCache
-export interface DailyRecCacheItem {
+interface DailyRecCacheItem {
   dailySong: LX.Music.MusicInfoOnline
   similarSongs: LX.Music.MusicInfoOnline[]
   fetchStatus: 'pending' | 'fetched' | 'failed'
 }
-export interface DailyRecCache {
+interface DailyRecCache {
   dailyRecId: string
   items: DailyRecCacheItem[]
 }

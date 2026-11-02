@@ -15,9 +15,7 @@ import { getListMusics } from '@/core/list'
 import listState from '@/store/list/state'
 import { LIST_IDS } from '@/config/constant'
 import { getUserListOrigin, type MyListCategory } from '@/screens/Home/Views/Mylist/listCategory'
-import MyListTools, {
-  type MyListToolsType,
-} from '@/screens/Home/Views/Mylist/MyList'
+import MyListTools, { type MyListToolsType } from '@/screens/Home/Views/Mylist/MyList'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import { createStyle, toast } from '@/utils/tools'
 import Input from '@/components/common/Input'
@@ -39,10 +37,22 @@ import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import { usePlatformUserData, MY_PAGE_SOURCES, type MyPageSource, type OnlinePlaylistInfo } from './platformUserData'
-import { useWySubscribedAlbums, useTxSubscribedAlbums, useWyFollowedArtists } from '@/store/user/hook'
+import {
+  usePlatformUserData,
+  MY_PAGE_SOURCES,
+  type MyPageSource,
+  type OnlinePlaylistInfo,
+} from './platformUserData'
+import {
+  useWySubscribedAlbums,
+  useTxSubscribedAlbums,
+  useWyFollowedArtists,
+} from '@/store/user/hook'
 import { useSubscribedAlbumRows, SubscribedAlbumRow } from '@/screens/Home/Views/SubscribedAlbums'
-import { useTxSubscribedAlbumRows, TxSubscribedAlbumRow } from '@/screens/Home/Views/TxSubscribedAlbums'
+import {
+  useTxSubscribedAlbumRows,
+  TxSubscribedAlbumRow,
+} from '@/screens/Home/Views/TxSubscribedAlbums'
 import { useFollowedArtistRows, FollowedArtistRow } from '@/screens/Home/Views/FollowedArtists'
 
 export type ListRow = {
@@ -68,41 +78,46 @@ const infoCache = new Map<string, { covers: string[]; total: number }>()
 
 const isSameInfo = (
   a: { covers: string[]; total: number },
-  b: { covers: string[]; total: number },
+  b: { covers: string[]; total: number }
 ) =>
   a.total === b.total &&
   a.covers.length === b.covers.length &&
   a.covers.every((url, index) => url === b.covers[index])
 
-const PlaylistRowMoreBtn = memo(({ item, onShowMenu }: {
-  item: ListRow
-  onShowMenu: (item: ListRow, position: Position) => void
-}) => {
-  const theme = useTheme()
-  const btnRef = useRef<TouchableOpacity>(null)
+const PlaylistRowMoreBtn = memo(
+  ({
+    item,
+    onShowMenu,
+  }: {
+    item: ListRow
+    onShowMenu: (item: ListRow, position: Position) => void
+  }) => {
+    const theme = useTheme()
+    const btnRef = useRef<TouchableOpacity>(null)
 
-  const handleShow = () => {
-    btnRef.current?.measure?.((fx, fy, width, height, px, py) => {
-      onShowMenu(item, {
-        x: Math.ceil(px),
-        y: Math.ceil(py),
-        w: Math.ceil(width),
-        h: Math.ceil(height),
+    const handleShow = () => {
+      btnRef.current?.measure?.((fx, fy, width, height, px, py) => {
+        onShowMenu(item, {
+          x: Math.ceil(px),
+          y: Math.ceil(py),
+          w: Math.ceil(width),
+          h: Math.ceil(height),
+        })
       })
-    })
-  }
+    }
 
-  return (
-    <TouchableOpacity
-      ref={btnRef}
-      style={styles.playlistMenuBtn}
-      activeOpacity={0.72}
-      onPress={handleShow}
-    >
-      <Icon name="dots-vertical" size={12} color={theme['c-font-label']} />
-    </TouchableOpacity>
-  )
-})
+    return (
+      <TouchableOpacity
+        ref={btnRef}
+        style={styles.playlistMenuBtn}
+        activeOpacity={0.72}
+        onPress={handleShow}
+      >
+        <Icon name="dots-vertical" size={12} color={theme['c-font-label']} />
+      </TouchableOpacity>
+    )
+  }
+)
 
 export interface PlaylistManageArgs {
   source: MyPageSource
@@ -228,29 +243,36 @@ export const usePlaylistManage = ({
   const albumsCount = source === 'wy' ? wyAlbums.length : source === 'tx' ? txAlbums.length : 0
   const artistsCount = source === 'wy' ? wyArtists.length : 0
 
-  const tabCount = useCallback((key: ManageTab) =>
-    key === 'created'
-      ? createdCount
-      : key === 'collected'
-        ? collectedCount
-        : key === 'albums'
-          ? albumsCount
-          : artistsCount, [createdCount, collectedCount, albumsCount, artistsCount])
+  const tabCount = useCallback(
+    (key: ManageTab) =>
+      key === 'created'
+        ? createdCount
+        : key === 'collected'
+          ? collectedCount
+          : key === 'albums'
+            ? albumsCount
+            : artistsCount,
+    [createdCount, collectedCount, albumsCount, artistsCount]
+  )
 
   const t = useI18n()
-  const tabLabel = useCallback((key: ManageTab) =>
-    key === 'created'
-      ? t('my_page_tab_created')
-      : key === 'collected'
-        ? t('my_page_tab_collected')
-        : key === 'albums'
-          ? t('collect_album')
-          : t('collect_artist'), [t])
+  const tabLabel = useCallback(
+    (key: ManageTab) =>
+      key === 'created'
+        ? t('my_page_tab_created')
+        : key === 'collected'
+          ? t('my_page_tab_collected')
+          : key === 'albums'
+            ? t('collect_album')
+            : t('collect_artist'),
+    [t]
+  )
 
   const [onlineMenu, setOnlineMenu] = useState<{ item: ListRow; pos: Position } | null>(null)
-  const [nameDialog, setNameDialog] = useState<{ mode: 'create' | 'rename'; item?: ListRow } | null>(
-    null
-  )
+  const [nameDialog, setNameDialog] = useState<{
+    mode: 'create' | 'rename'
+    item?: ListRow
+  } | null>(null)
   const [nameText, setNameText] = useState('')
 
   const getCookie = useCallback(() => {
@@ -303,9 +325,7 @@ export const usePlaylistManage = ({
               }))
             )
           } else {
-            const userid = Number(
-              /(?:^|;\s*)(?:userid|KugooID)=([^;]+)/.exec(cookie)?.[1] ?? 0
-            )
+            const userid = Number(/(?:^|;\s*)(?:userid|KugooID)=([^;]+)/.exec(cookie)?.[1] ?? 0)
             if (!userid) throw new Error(t('kg_cookie_missing_userid'))
             const result = await kgCreatePlaylist(cookie, {
               name,
@@ -423,188 +443,235 @@ export const usePlaylistManage = ({
 export type PlaylistManageState = ReturnType<typeof usePlaylistManage>
 
 export const PlaylistTabs = memo(
-  ({
-    state,
-    onOpenMylist,
-  }: {
-    state: PlaylistManageState
-    onOpenMylist?: () => void
-  }) => {
-  const theme = useTheme()
-  const surface = useSurface()
-  const t = useI18n()
-  const { tabs, tab, setTab, tabCount, tabLabel, canCreate, handleCreate } = state
+  ({ state, onOpenMylist }: { state: PlaylistManageState; onOpenMylist?: () => void }) => {
+    const theme = useTheme()
+    const surface = useSurface()
+    const t = useI18n()
+    const { tabs, tab, setTab, tabCount, tabLabel, canCreate, handleCreate } = state
 
-  return (
-    <View style={styles.playlistTabs}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.playlistTabText}
-        contentContainerStyle={styles.playlistTabContent}
-      >
-        {tabs.map((key, index) => {
-          const selected = tab === key
-          return (
-          <TouchableOpacity
-            key={key}
-            style={[
-              styles.playlistTabBtn,
-              index > 0 && styles.tabGap,
-              { backgroundColor: selected ? surface.elevated : 'transparent' },
-            ]}
-            activeOpacity={0.72}
-            onPress={() => setTab(key)}
-            accessibilityState={{ selected }}
-          >
-            <Text
-              size={12}
-              style={selected ? styles.playlistTabLabelSelected : null}
-              color={selected ? theme['c-primary'] : theme['c-font-label']}
+    return (
+      <View style={styles.playlistTabs}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.playlistTabText}
+          contentContainerStyle={styles.playlistTabContent}
+        >
+          {tabs.map((key, index) => {
+            const selected = tab === key
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[
+                  styles.playlistTabBtn,
+                  index > 0 && styles.tabGap,
+                  { backgroundColor: selected ? surface.elevated : 'transparent' },
+                ]}
+                activeOpacity={0.72}
+                onPress={() => setTab(key)}
+                accessibilityState={{ selected }}
+              >
+                <Text
+                  size={12}
+                  style={selected ? styles.playlistTabLabelSelected : null}
+                  color={selected ? theme['c-primary'] : theme['c-font-label']}
+                >
+                  {`${tabLabel(key)} ${tabCount(key)}`}
+                </Text>
+              </TouchableOpacity>
+            )
+          })}
+        </ScrollView>
+        <View style={styles.playlistActions}>
+          {canCreate ? (
+            <TouchableOpacity
+              style={[
+                styles.createChip,
+                {
+                  backgroundColor: surface.surface,
+                  borderColor: surface.border,
+                  borderWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
+              activeOpacity={0.7}
+              onPress={handleCreate}
+              accessibilityRole="button"
             >
-              {`${tabLabel(key)} ${tabCount(key)}`}
-            </Text>
-          </TouchableOpacity>
-          )
-        })}
-      </ScrollView>
-      <View style={styles.playlistActions}>
-        {canCreate ? (
-          <TouchableOpacity
-            style={[
-              styles.createChip,
-              {
-                backgroundColor: surface.surface,
-                borderColor: surface.border,
-                borderWidth: StyleSheet.hairlineWidth,
-              },
-            ]}
-            activeOpacity={0.7}
-            onPress={handleCreate}
-            accessibilityRole="button"
-          >
-            <Icon name="add_folder" size={15} color={theme['c-primary']} />
-            <Text size={12} color={theme['c-primary']} style={styles.createChipText}>
-              {t('playlist_create_action')}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        {state.source === 'local' && onOpenMylist ? (
-          <TouchableOpacity
-            style={[
-              styles.openMylistBtn,
-              {
-                backgroundColor: surface.surface,
-                borderColor: surface.border,
-                borderWidth: StyleSheet.hairlineWidth,
-              },
-            ]}
-            activeOpacity={0.7}
-            onPress={onOpenMylist}
-            accessibilityRole="button"
-            accessibilityLabel={t('a11y_open_all_playlists')}
-          >
-            <SvgIcon name="music-list" size={15} color={theme['c-primary']} />
-          </TouchableOpacity>
-        ) : null}
+              <Icon name="add_folder" size={15} color={theme['c-primary']} />
+              <Text size={12} color={theme['c-primary']} style={styles.createChipText}>
+                {t('playlist_create_action')}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          {state.source === 'local' && onOpenMylist ? (
+            <TouchableOpacity
+              style={[
+                styles.openMylistBtn,
+                {
+                  backgroundColor: surface.surface,
+                  borderColor: surface.border,
+                  borderWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
+              activeOpacity={0.7}
+              onPress={onOpenMylist}
+              accessibilityRole="button"
+              accessibilityLabel={t('a11y_open_all_playlists')}
+            >
+              <SvgIcon name="music-list" size={15} color={theme['c-primary']} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
-    </View>
-  )
+    )
   }
 )
 
-export const PlaylistRowItem = memo(({
-  item,
-  onOpenPlaylist,
-  onOpenOnlinePlaylist,
-  platformTitle,
-  onShowMenu,
-  rowIndex = -1,
-  dragSource = false,
-  translateY,
-  onDragStart,
-  onDragMove,
-  onDragEnd,
-  onDragCancel,
-}: {
-  item: ListRow
-  onOpenPlaylist: (listId: string) => void
-  onOpenOnlinePlaylist: (info: OnlinePlaylistInfo) => void
-  platformTitle: string
-  onShowMenu: (item: ListRow, position: Position) => void
-  rowIndex?: number
-  dragSource?: boolean
-  translateY?: Animated.Value
-  onDragStart?: (index: number) => void
-  onDragMove?: (dy: number) => void
-  onDragEnd?: () => void
-  onDragCancel?: () => void
-}) => {
-  const theme = useTheme()
-  const t = useI18n()
+export const PlaylistRowItem = memo(
+  ({
+    item,
+    onOpenPlaylist,
+    onOpenOnlinePlaylist,
+    platformTitle,
+    onShowMenu,
+    rowIndex = -1,
+    dragSource = false,
+    translateY,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    onDragCancel,
+  }: {
+    item: ListRow
+    onOpenPlaylist: (listId: string) => void
+    onOpenOnlinePlaylist: (info: OnlinePlaylistInfo) => void
+    platformTitle: string
+    onShowMenu: (item: ListRow, position: Position) => void
+    rowIndex?: number
+    dragSource?: boolean
+    translateY?: Animated.Value
+    onDragStart?: (index: number) => void
+    onDragMove?: (dy: number) => void
+    onDragEnd?: () => void
+    onDragCancel?: () => void
+  }) => {
+    const theme = useTheme()
+    const t = useI18n()
 
-  const draggable = rowIndex >= 0 && Boolean(onDragStart)
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const activatedRef = useRef(false)
-  const clearLongPressTimer = () => {
-    if (longPressTimer.current != null) {
-      clearTimeout(longPressTimer.current)
-      longPressTimer.current = null
+    const draggable = rowIndex >= 0 && Boolean(onDragStart)
+    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const activatedRef = useRef(false)
+    const clearLongPressTimer = () => {
+      if (longPressTimer.current != null) {
+        clearTimeout(longPressTimer.current)
+        longPressTimer.current = null
+      }
     }
-  }
-  useEffect(() => clearLongPressTimer, [])
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => draggable,
-        onStartShouldSetPanResponderCapture: () => draggable,
-        onPanResponderTerminationRequest: () => !activatedRef.current,
-        onPanResponderGrant: () => {
-          activatedRef.current = false
-          clearLongPressTimer()
-          longPressTimer.current = setTimeout(() => {
-            longPressTimer.current = null
-            activatedRef.current = true
-            onDragStart?.(rowIndex)
-          }, LONG_PRESS_MS)
-        },
-        onPanResponderMove: (_e, gs) => {
-          if (!activatedRef.current) {
-            if (Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD || Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD) {
-              clearLongPressTimer()
+    useEffect(() => clearLongPressTimer, [])
+    const panResponder = useMemo(
+      () =>
+        PanResponder.create({
+          onStartShouldSetPanResponder: () => draggable,
+          onStartShouldSetPanResponderCapture: () => draggable,
+          onPanResponderTerminationRequest: () => !activatedRef.current,
+          onPanResponderGrant: () => {
+            activatedRef.current = false
+            clearLongPressTimer()
+            longPressTimer.current = setTimeout(() => {
+              longPressTimer.current = null
+              activatedRef.current = true
+              onDragStart?.(rowIndex)
+            }, LONG_PRESS_MS)
+          },
+          onPanResponderMove: (_e, gs) => {
+            if (!activatedRef.current) {
+              if (
+                Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
+                Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
+              ) {
+                clearLongPressTimer()
+              }
+              return
             }
-            return
-          }
-          onDragMove?.(gs.dy)
-        },
-        onPanResponderRelease: () => {
-          clearLongPressTimer()
-          if (!activatedRef.current) return
-          activatedRef.current = false
-          onDragEnd?.()
-        },
-        onPanResponderTerminate: () => {
-          clearLongPressTimer()
-          if (!activatedRef.current) return
-          activatedRef.current = false
-          onDragCancel?.()
-        },
-      }),
-    [draggable, rowIndex, onDragStart, onDragMove, onDragEnd, onDragCancel]
-  )
-
-  const renderCover = (covers: string[]) => {
-    if (covers.length > 0) return <Image url={covers[0]} style={styles.playlistCover} />
-    return (
-      <View
-        style={[styles.playlistCover, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}
-      />
+            onDragMove?.(gs.dy)
+          },
+          onPanResponderRelease: () => {
+            clearLongPressTimer()
+            if (!activatedRef.current) return
+            activatedRef.current = false
+            onDragEnd?.()
+          },
+          onPanResponderTerminate: () => {
+            clearLongPressTimer()
+            if (!activatedRef.current) return
+            activatedRef.current = false
+            onDragCancel?.()
+          },
+        }),
+      [draggable, rowIndex, onDragStart, onDragMove, onDragEnd, onDragCancel]
     )
-  }
 
-  if (item.onlineInfo) {
+    const renderCover = (covers: string[]) => {
+      if (covers.length > 0) return <Image url={covers[0]} style={styles.playlistCover} />
+      return (
+        <View
+          style={[
+            styles.playlistCover,
+            { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+          ]}
+        />
+      )
+    }
+
+    if (item.onlineInfo) {
+      return (
+        <View
+          style={[
+            styles.playlistCard,
+            {
+              height: ROW_CARD_HEIGHT,
+              backgroundColor: theme['c-surface'],
+              borderColor: theme['c-surface-border'],
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.playlistMainButton}
+            activeOpacity={0.78}
+            onPress={() => onOpenOnlinePlaylist(item.onlineInfo as OnlinePlaylistInfo)}
+          >
+            {item.cover ? (
+              <Image url={item.cover} style={styles.playlistCover} />
+            ) : (
+              <View
+                style={[
+                  styles.playlistCover,
+                  { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                ]}
+              />
+            )}
+            <View style={styles.playlistInfo}>
+              <Text
+                size={15}
+                numberOfLines={1}
+                style={styles.playlistTitle}
+                color={theme['c-font']}
+              >
+                {item.name}
+              </Text>
+              <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
+                {t('my_page_count_songs', { num: item.total })} · {platformTitle}
+              </Text>
+            </View>
+          </TouchableOpacity>
+          <PlaylistRowMoreBtn item={item} onShowMenu={onShowMenu} />
+        </View>
+      )
+    }
+
+    const isFixedList = item.id === LIST_IDS.DEFAULT || item.id === LIST_IDS.LOVE
     return (
-      <View
+      <Animated.View
         style={[
           styles.playlistCard,
           {
@@ -612,86 +679,46 @@ export const PlaylistRowItem = memo(({
             backgroundColor: theme['c-surface'],
             borderColor: theme['c-surface-border'],
           },
+          translateY ? { transform: [{ translateY }] } : null,
+          dragSource
+            ? {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowRadius: 4,
+                shadowOpacity: 0.25,
+                elevation: 8,
+              }
+            : null,
         ]}
       >
         <TouchableOpacity
           style={styles.playlistMainButton}
           activeOpacity={0.78}
-          onPress={() => onOpenOnlinePlaylist(item.onlineInfo as OnlinePlaylistInfo)}
+          onPress={() => onOpenPlaylist(item.id)}
         >
-          {item.cover ? (
-            <Image url={item.cover} style={styles.playlistCover} />
-          ) : (
-            <View
-              style={[
-                styles.playlistCover,
-                { backgroundColor: theme['c-primary-light-700-alpha-500'] },
-              ]}
-            />
-          )}
+          {renderCover(item.covers)}
           <View style={styles.playlistInfo}>
             <Text size={15} numberOfLines={1} style={styles.playlistTitle} color={theme['c-font']}>
               {item.name}
             </Text>
             <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
-              {t('my_page_count_songs', { num: item.total })} · {platformTitle}
+              {t('my_page_count_songs', { num: item.total })}
             </Text>
           </View>
         </TouchableOpacity>
+        {!isFixedList ? (
+          <View
+            style={styles.playlistDragHandle}
+            {...(draggable ? panResponder.panHandlers : { pointerEvents: 'none' })}
+          >
+            <SvgIcon name="drag-handle" size={21} color={theme['c-font-label']} />
+          </View>
+        ) : null}
         <PlaylistRowMoreBtn item={item} onShowMenu={onShowMenu} />
-      </View>
+      </Animated.View>
     )
   }
-
-  const isFixedList = item.id === LIST_IDS.DEFAULT || item.id === LIST_IDS.LOVE
-  return (
-    <Animated.View
-      style={[
-        styles.playlistCard,
-        {
-          height: ROW_CARD_HEIGHT,
-          backgroundColor: theme['c-surface'],
-          borderColor: theme['c-surface-border'],
-        },
-        translateY ? { transform: [{ translateY }] } : null,
-        dragSource
-          ? {
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 2 },
-              shadowRadius: 4,
-              shadowOpacity: 0.25,
-              elevation: 8,
-            }
-          : null,
-      ]}
-    >
-      <TouchableOpacity
-        style={styles.playlistMainButton}
-        activeOpacity={0.78}
-        onPress={() => onOpenPlaylist(item.id)}
-      >
-        {renderCover(item.covers)}
-        <View style={styles.playlistInfo}>
-          <Text size={15} numberOfLines={1} style={styles.playlistTitle} color={theme['c-font']}>
-            {item.name}
-          </Text>
-          <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
-            {t('my_page_count_songs', { num: item.total })}
-          </Text>
-        </View>
-      </TouchableOpacity>
-      {!isFixedList ? (
-        <View
-          style={styles.playlistDragHandle}
-          {...(draggable ? panResponder.panHandlers : { pointerEvents: 'none' })}
-        >
-          <SvgIcon name="drag-handle" size={21} color={theme['c-font-label']} />
-        </View>
-      ) : null}
-      <PlaylistRowMoreBtn item={item} onShowMenu={onShowMenu} />
-    </Animated.View>
-  )
-})
+)
 
 export const PlaylistTools = memo(
   ({
@@ -784,56 +811,60 @@ export const useMineListRows = (
   return { rows, refresh }
 }
 
-export const MineListRowItem = memo(({
-  row,
-  onOpenPlaylist,
-  onOpenOnlinePlaylist,
-  platformTitle,
-  onShowMenu,
-  rowIndex,
-  dragSource,
-  translateY,
-  onDragStart,
-  onDragMove,
-  onDragEnd,
-  onDragCancel,
-}: {
-  row: MineListRow
-  onOpenPlaylist: (listId: string) => void
-  onOpenOnlinePlaylist: (info: OnlinePlaylistInfo) => void
-  platformTitle: string
-  onShowMenu: (item: ListRow, position: Position) => void
-  rowIndex?: number
-  dragSource?: boolean
-  translateY?: Animated.Value
-  onDragStart?: (index: number) => void
-  onDragMove?: (dy: number) => void
-  onDragEnd?: () => void
-  onDragCancel?: () => void
-}) => {
-  if (row.kind === 'album') {
-    return row.source === 'wy'
-      ? <SubscribedAlbumRow item={row.item} />
-      : <TxSubscribedAlbumRow item={row.item} />
+export const MineListRowItem = memo(
+  ({
+    row,
+    onOpenPlaylist,
+    onOpenOnlinePlaylist,
+    platformTitle,
+    onShowMenu,
+    rowIndex,
+    dragSource,
+    translateY,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    onDragCancel,
+  }: {
+    row: MineListRow
+    onOpenPlaylist: (listId: string) => void
+    onOpenOnlinePlaylist: (info: OnlinePlaylistInfo) => void
+    platformTitle: string
+    onShowMenu: (item: ListRow, position: Position) => void
+    rowIndex?: number
+    dragSource?: boolean
+    translateY?: Animated.Value
+    onDragStart?: (index: number) => void
+    onDragMove?: (dy: number) => void
+    onDragEnd?: () => void
+    onDragCancel?: () => void
+  }) => {
+    if (row.kind === 'album') {
+      return row.source === 'wy' ? (
+        <SubscribedAlbumRow item={row.item} />
+      ) : (
+        <TxSubscribedAlbumRow item={row.item} />
+      )
+    }
+    if (row.kind === 'artist') return <FollowedArtistRow artist={row.artist} />
+    return (
+      <PlaylistRowItem
+        item={row.row}
+        onOpenPlaylist={onOpenPlaylist}
+        onOpenOnlinePlaylist={onOpenOnlinePlaylist}
+        platformTitle={platformTitle}
+        onShowMenu={onShowMenu}
+        rowIndex={rowIndex}
+        dragSource={dragSource}
+        translateY={translateY}
+        onDragStart={onDragStart}
+        onDragMove={onDragMove}
+        onDragEnd={onDragEnd}
+        onDragCancel={onDragCancel}
+      />
+    )
   }
-  if (row.kind === 'artist') return <FollowedArtistRow artist={row.artist} />
-  return (
-    <PlaylistRowItem
-      item={row.row}
-      onOpenPlaylist={onOpenPlaylist}
-      onOpenOnlinePlaylist={onOpenOnlinePlaylist}
-      platformTitle={platformTitle}
-      onShowMenu={onShowMenu}
-      rowIndex={rowIndex}
-      dragSource={dragSource}
-      translateY={translateY}
-      onDragStart={onDragStart}
-      onDragMove={onDragMove}
-      onDragEnd={onDragEnd}
-      onDragCancel={onDragCancel}
-    />
-  )
-})
+)
 
 const styles = createStyle({
   playlistTabs: {
@@ -1037,7 +1068,9 @@ export const PlatformPlaylistDialogs = memo(({ state }: { state: PlaylistManageS
               ]}
             >
               <Text size={16} color={theme['c-font']} style={styles.dialogTitle}>
-                {nameDialog.mode === 'create' ? t('playlist_create_action') : t('playlist_rename_action')}
+                {nameDialog.mode === 'create'
+                  ? t('playlist_create_action')
+                  : t('playlist_rename_action')}
               </Text>
               <Input
                 value={nameText}

@@ -333,7 +333,9 @@ export default {
 
   getAlbumSongCount(albumMid, retryNum = 0) {
     if (retryNum > 2) {
-      txLog.warn(`album_song_count_failed id=${albumMid} attempt=${retryNum} reason=unknown action=skip`)
+      txLog.warn(
+        `album_song_count_failed id=${albumMid} attempt=${retryNum} reason=unknown action=skip`
+      )
       return Promise.resolve(0)
     }
 
@@ -360,7 +362,9 @@ export default {
           )
 
           if (reqCode === 104400 || reqCode === 500003) {
-            txLog.warn(`album_song_count_failed id=${albumMid} code=${reqCode} reason=unknown action=skip`)
+            txLog.warn(
+              `album_song_count_failed id=${albumMid} code=${reqCode} reason=unknown action=skip`
+            )
             return 0
           }
 
@@ -371,9 +375,7 @@ export default {
         return totalNum
       })
       .catch(() => {
-        txLog.error(
-          `album_song_count_failed id=${albumMid} attempt=${retryNum + 1} reason=network`
-        )
+        txLog.error(`album_song_count_failed id=${albumMid} attempt=${retryNum + 1} reason=network`)
         return this.getAlbumSongCount(albumMid, ++retryNum)
       })
   },

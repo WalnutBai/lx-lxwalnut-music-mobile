@@ -4,8 +4,7 @@ import { httpFetch } from '../../request'
 import { decodeName, formatPlayTime, dateFormat, formatPlayCount } from '../../index'
 import { formatSingerName, pickAuthorAvatar } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
-import { zzcSign } from './utils/crypto'
-import dailyRec from './dailyRec'
+
 import settingState from '@/store/setting/state'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
@@ -452,7 +451,9 @@ export default {
     try {
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      log.warn(`SEARCH quality_info_failed total=${rawList.length} reason=${error?.message ?? 'unknown'} action=skip_quality_fields`)
+      log.warn(
+        `SEARCH quality_info_failed total=${rawList.length} reason=${error?.message ?? 'unknown'} action=skip_quality_fields`
+      )
     }
 
     const result = rawList
@@ -583,7 +584,9 @@ export default {
     try {
       qualityInfoMap = await qualityInfoRequest.promise
     } catch (error) {
-      log.warn(`SEARCH quality_info_failed total=${rawList.length} reason=${error?.message ?? 'unknown'} action=skip_quality_fields`)
+      log.warn(
+        `SEARCH quality_info_failed total=${rawList.length} reason=${error?.message ?? 'unknown'} action=skip_quality_fields`
+      )
     }
 
     const result = rawList

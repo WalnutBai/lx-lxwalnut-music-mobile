@@ -170,11 +170,7 @@ export const openUrl = async (url: string): Promise<void> =>
   Linking.canOpenURL(url).then(async () => Linking.openURL(url))
 
 export const assertApiSupport = (source: LX.Source): boolean => {
-  return (
-    source == 'local' ||
-    source == 'bilibili' ||
-    global.lx.qualityList[source] != null
-  )
+  return source == 'local' || source == 'bilibili' || global.lx.qualityList[source] != null
 }
 
 // const handleRemoveDataMultiple = async keys => {
@@ -210,7 +206,10 @@ export const handleReadFile = async <T = unknown>(path: string): Promise<T> => {
     try {
       data = await readFile(tempFilePath)
     } catch (error: any) {
-      console.error(`[LIST_IMPORT] stage=read_temp_failed temp=${tempFilePath}`, error?.stack ?? error)
+      console.error(
+        `[LIST_IMPORT] stage=read_temp_failed temp=${tempFilePath}`,
+        error?.stack ?? error
+      )
       throw error
     }
     await unlink(tempFilePath)
@@ -218,7 +217,10 @@ export const handleReadFile = async <T = unknown>(path: string): Promise<T> => {
   try {
     data = JSON.parse(data)
   } catch (error: any) {
-    console.error(`[LIST_IMPORT] stage=json_parse_failed path=${path} dataPreview=${String(data).slice(0, 200)}`, error?.stack ?? error)
+    console.error(
+      `[LIST_IMPORT] stage=json_parse_failed path=${path} dataPreview=${String(data).slice(0, 200)}`,
+      error?.stack ?? error
+    )
     throw error
   }
 

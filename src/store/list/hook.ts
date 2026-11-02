@@ -52,8 +52,7 @@ export const useLoveListKeys = (): Set<string> => {
           if (!alive) return
           setKeys(new Set(list.map((item) => item.id)))
         })
-        .catch(() => {
-        })
+        .catch(() => {})
     }
     reload()
     global.state_event.on('mylistUpdated', reload)

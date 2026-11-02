@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
 import { useBgPic } from '@/store/common/hook'
@@ -7,10 +7,10 @@ import { useSurface, useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { Icon } from './Icon'
 import { SvgIcon } from './SvgIcon'
-import { defaultHeaders } from './Image'
+
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
-import PanelBlurBackground from './PanelBlurBackground'
+
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import type { Menus } from './Menu'
 
@@ -27,7 +27,6 @@ const ACTION_ICONS: Record<string, string> = {
   playLater: 'nextMusic',
   download: 'download-2',
   add: 'add-music',
-  pushToXiaomi: 'play-outline',
   move: 'add_folder',
   editMetadata: 'edit',
   changePosition: 'list-order',
@@ -57,7 +56,6 @@ const ACTION_ICONS: Record<string, string> = {
   playbackIdentity: 'music_time',
 }
 const ACTION_SVG_ICONS: Record<string, string> = {
-  pushToXiaomi: 'speaker',
   playLater: 'action-play-later',
   toggleSource: 'platform-switch',
   editMetadata: 'action-edit-metadata',
@@ -93,14 +91,8 @@ const MusicActionSheet = <M extends Menus>({
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const bgStyle = useSettingValue('playDetail.bgStyle')
-  const useGradient =
-    bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  // 与 PageContent 同理：app 设置（theme.picOpacity / theme.blur）优先，主题 extInfo 兜底
-  const settingPicOpacity = useSettingValue('theme.picOpacity')
-  const settingBlur = useSettingValue('theme.blur')
-  const picOpacity = typeof settingPicOpacity === 'number' ? settingPicOpacity : theme['bg-opacity']
-  const blur = typeof settingBlur === 'number' ? settingBlur : theme['bg-blur']
+  // 模糊度 / 不透明度只认主题里的 `bg-blur` / `bg-opacity`（设置页那两根滑杆已删除）
   const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   const themePortraitBg = theme['bg-image']
@@ -108,14 +100,7 @@ const MusicActionSheet = <M extends Menus>({
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const isUserBackground = Boolean(pic) || theme.isCustom
-  const bgSource = pic
-    ? { uri: pic, headers: defaultHeaders }
-    : typeof themeBg === 'string' && themeBg
-      ? { uri: themeBg, headers: defaultHeaders }
-      : themeBg
   const themeGradientPic = useThemeGradientBg()
-  const hasBg = Boolean(bgSource) || useGradient || !!themeGradientPic
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
   const menuRows = Math.ceil(menus.length / (isLandscape ? 2 : 1))
   const contentHeight = 36 + menuRows * 52

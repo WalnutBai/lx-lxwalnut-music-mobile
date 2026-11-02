@@ -3,7 +3,6 @@ import Vertical from './Vertical'
 import Horizontal from './Horizontal'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import { useCallback } from 'react'
-// import { AppColors } from '@/theme'
 import commonState from '@/store/common/state'
 import { requestSettingDetailBack, setNavActiveId } from '@/core/common'
 

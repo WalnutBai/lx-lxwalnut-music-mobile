@@ -61,7 +61,13 @@ export interface ListType {
 
 export default forwardRef<ListType, ListProps>(
   (
-    { onRefresh, onLoadMore, onOpenDetail, scrollPositionKey = SONG_LIST_SCROLL_POSITION_KEY, onScroll },
+    {
+      onRefresh,
+      onLoadMore,
+      onOpenDetail,
+      scrollPositionKey = SONG_LIST_SCROLL_POSITION_KEY,
+      onScroll,
+    },
     ref
   ) => {
     const bottomSafePadding = useBottomPlayerSafePadding()
@@ -282,7 +288,8 @@ export default forwardRef<ListType, ListProps>(
       if (currentList.length === 0) return
       const m = metricsRef.current
       if (m.viewportH === 0 || m.contentH === 0) return
-      const stillInZone = m.contentH - m.offset - m.viewportH <= m.viewportH * END_SCROLL_TRIGGER_RATIO
+      const stillInZone =
+        m.contentH - m.offset - m.viewportH <= m.viewportH * END_SCROLL_TRIGGER_RATIO
       if (!stillInZone) return
       if (autoRefireCountRef.current >= AUTO_REFIRE_MAX) return
       autoRefireCountRef.current += 1
@@ -389,7 +396,10 @@ export default forwardRef<ListType, ListProps>(
             onEndReachedThreshold={END_REACHED_RATIO}
             refreshControl={refreshControl}
             ListFooterComponent={footerComponent}
-            contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
+            contentContainerStyle={[
+              styles.listContentContainer,
+              { paddingBottom: bottomSafePadding },
+            ]}
           />
         )}
       </View>

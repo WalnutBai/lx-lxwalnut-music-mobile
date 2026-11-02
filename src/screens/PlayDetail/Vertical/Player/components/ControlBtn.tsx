@@ -4,10 +4,10 @@ import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
 import { createStyle } from '@/utils/tools'
 import { useWindowDimensions } from 'react-native'
-import { scaleSizeW } from '@/utils/pixelRatio'
+
 import { BTN_WIDTH } from './MoreBtn/Btn'
 import { useMemo } from 'react'
-import { useSettingValue } from '@/store/setting/hook'
+
 import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 import ControlBtnNew from './ControlBtnNew'
 
@@ -55,10 +55,13 @@ const TogglePlayBtn = ({ size }: { size: number }) => {
 const ControlBtnOld = () => {
   const winSize = useWindowDimensions()
   const maxHeight = Math.max(winSize.height * 0.11, MIN_SIZE)
-  const containerStyle = useMemo(() => ({
-    ...styles.oldContainer,
-    maxHeight,
-  }), [maxHeight])
+  const containerStyle = useMemo(
+    () => ({
+      ...styles.oldContainer,
+      maxHeight,
+    }),
+    [maxHeight]
+  )
   const size = Math.min(
     Math.max(winSize.width * 0.33 * global.lx.fontSize * 0.4, MIN_SIZE),
     MAX_SIZE,

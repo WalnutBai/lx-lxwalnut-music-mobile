@@ -26,7 +26,7 @@ const FLAT_KEY_TO_PROFILE_FIELD = {
   'playDetail.bgBlur': 'bgBlur',
 } as const satisfies Partial<Record<keyof LX.AppSetting, keyof LX.PlayDetailProfile>>
 
-export type PlayDetailProfileFlatKey = keyof typeof FLAT_KEY_TO_PROFILE_FIELD
+type PlayDetailProfileFlatKey = keyof typeof FLAT_KEY_TO_PROFILE_FIELD
 
 const defaultProfiles = createDefaultPlayDetailProfiles()
 

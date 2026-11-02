@@ -5,7 +5,6 @@ import { getData, saveData } from '@/plugins/storage'
 import { toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 
-
 export type MvPlatform = 'wy' | 'tx' | 'kg'
 
 export interface MvQuality {
@@ -13,7 +12,7 @@ export interface MvQuality {
   label: string
 }
 
-export interface MvTarget {
+interface MvTarget {
   platform: MvPlatform
   id: string
   songName?: string
@@ -32,9 +31,9 @@ export const MV_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5]
 
 export const MV_HOLD_SPEEDS = [1.5, 2, 2.5, 3]
 
-export const isKgMvHash = (id: string): boolean => /^[0-9a-fA-F]{32}$/.test(String(id))
+const isKgMvHash = (id: string): boolean => /^[0-9a-fA-F]{32}$/.test(String(id))
 
-export const getMvQualityLabel = (platform: MvPlatform, resolution: number): string =>
+const getMvQualityLabel = (platform: MvPlatform, resolution: number): string =>
   platform === 'tx'
     ? resolution >= 1080
       ? '超清'
@@ -53,7 +52,7 @@ export const getMvQualities = (platform: MvPlatform, id: string): MvQuality[] =>
   return list.map((resolution) => ({ resolution, label: getMvQualityLabel(platform, resolution) }))
 }
 
-export const pickMvQuality = (qualities: MvQuality[], preferred: number): number =>
+const pickMvQuality = (qualities: MvQuality[], preferred: number): number =>
   qualities.find((item) => item.resolution === preferred)?.resolution ??
   qualities.find((item) => item.resolution <= preferred)?.resolution ??
   qualities[0]?.resolution ??
@@ -88,7 +87,7 @@ export const resolveMvUrl = async (target: MvTarget, resolution: number): Promis
   }
 }
 
-export interface MvPlayerPrefs {
+interface MvPlayerPrefs {
   resolution: number
   holdSpeed: number
 }
@@ -124,7 +123,7 @@ export const saveMvPlayerPrefs = (patch: Partial<MvPlayerPrefs>) => {
 const normalizePlatform = (source: string): MvPlatform | null =>
   source === 'wy' || source === 'tx' || source === 'kg' ? source : null
 
-export const getMvTargetFromMusicInfo = (musicInfo: LX.Music.MusicInfo): MvTarget | null => {
+const getMvTargetFromMusicInfo = (musicInfo: LX.Music.MusicInfo): MvTarget | null => {
   const platform = normalizePlatform(musicInfo.source)
   if (!platform) return null
 
@@ -146,7 +145,7 @@ export const getMvTargetFromMusicInfo = (musicInfo: LX.Music.MusicInfo): MvTarge
   }
 }
 
-export interface MvPlayMeta {
+interface MvPlayMeta {
   title?: string
   artist?: string
 }

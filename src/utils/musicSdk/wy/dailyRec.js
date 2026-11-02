@@ -220,12 +220,18 @@ export default {
         forceQualityDetail: true,
       })
     } catch (error) {
-      console.error(`获取相似歌曲失败 (尝试 ${retryNum + 1}/${maxRetries}):`, error instanceof Error ? error.message : error)
+      console.error(
+        `获取相似歌曲失败 (尝试 ${retryNum + 1}/${maxRetries}):`,
+        error instanceof Error ? error.message : error
+      )
       if (retryNum < maxRetries - 1) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))
         return this.getSimilarSongs(songId, limit, offset, retryNum + 1)
       } else {
-        console.error('获取相似歌曲失败 (已达最大重试次数)', error instanceof Error ? error.message : error)
+        console.error(
+          '获取相似歌曲失败 (已达最大重试次数)',
+          error instanceof Error ? error.message : error
+        )
         throw error
       }
     }

@@ -9,16 +9,21 @@ import {
 import { langS2T, toNewMusicInfo, toOldMusicInfo } from '@/utils'
 import { assertApiSupport } from '@/utils/tools'
 import settingState from '@/store/setting/state'
-import playerState from '@/store/player/state'
+
 import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
-import wySdk from '@/utils/musicSdk/wy'
+
 import { log } from '@/utils/log'
 import { state as userApiState } from '@/store/userApi'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
-import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi, waitUserApiSourceReady } from '@/core/userApi'
+import {
+  getConfiguredUserApiId,
+  getUserApiAdapterById,
+  setUserApi,
+  waitUserApiSourceReady,
+} from '@/core/userApi'
 
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
@@ -31,8 +36,8 @@ const PURE_MUSIC_HINT_RE =
   /纯音乐|純音樂|请欣赏|請欣賞|请您欣赏|請您欣賞|没有填词|沒有填詞|instrumental/i
 const PLACEHOLDER_LYRIC_TIME = '[00:00.000]'
 
-export const PURE_MUSIC_LYRIC_TEXT = '纯音乐，请欣赏'
-export const PURE_MUSIC_LYRIC = `${PLACEHOLDER_LYRIC_TIME}${PURE_MUSIC_LYRIC_TEXT}`
+const PURE_MUSIC_LYRIC_TEXT = '纯音乐，请欣赏'
+const PURE_MUSIC_LYRIC = `${PLACEHOLDER_LYRIC_TIME}${PURE_MUSIC_LYRIC_TEXT}`
 
 export const normalizeLyricTimeTags = (lyric?: string | null): string => {
   const text = lyric ?? ''
@@ -50,7 +55,7 @@ export const normalizeLyricTimeTags = (lyric?: string | null): string => {
   })
 }
 
-export const getVisibleTimedLineTexts = (lyric?: string | null): string[] => {
+const getVisibleTimedLineTexts = (lyric?: string | null): string[] => {
   if (!lyric) return []
   return lyric
     .split(LYRIC_LINE_SPLIT_RE)
@@ -64,7 +69,7 @@ export const getVisibleTimedLineTexts = (lyric?: string | null): string[] => {
 export const hasVisibleTimedLyric = (lyric?: string | null): boolean =>
   getVisibleTimedLineTexts(lyric).length > 0
 
-export const isPureMusicOnlyLyric = (lyric?: string | null): boolean => {
+const isPureMusicOnlyLyric = (lyric?: string | null): boolean => {
   const texts = getVisibleTimedLineTexts(lyric)
   return texts.length === 1 && PURE_MUSIC_HINT_RE.test(texts[0])
 }
@@ -86,11 +91,12 @@ export const normalizeLyricText = (lyric?: string | null, tlyric?: string | null
   return fixedLyric
 }
 
-export const isPureMusicLyricText = (lyric?: string | null): boolean =>
+const isPureMusicLyricText = (lyric?: string | null): boolean =>
   !!lyric && PURE_MUSIC_HINT_RE.test(lyric)
 
-export const withPureMusicTimedFallback = <T extends { lyric?: string | null }>(lyricInfo: T): T => {
-  if (existTimeExp.test(lyricInfo.lyric ?? '') || !isPureMusicLyricText(lyricInfo.lyric)) return lyricInfo
+const withPureMusicTimedFallback = <T extends { lyric?: string | null }>(lyricInfo: T): T => {
+  if (existTimeExp.test(lyricInfo.lyric ?? '') || !isPureMusicLyricText(lyricInfo.lyric))
+    return lyricInfo
   return { ...lyricInfo, lyric: normalizeLyricText(lyricInfo.lyric) }
 }
 
@@ -160,10 +166,6 @@ export const getOtherSource = async (
   const cleanedName = cleanFileName(originalName)
   const cleanedSinger = cleanFileName(originalSinger)
 
-  // if (!isRefresh) {
-  //   const cachedInfo = await getOtherSourceFromStore(musicInfo.id)
-  //   if (cachedInfo.length) return cachedInfo
-  // }
   if (otherSourceCache.has(musicInfo)) {
     const cachedResult = otherSourceCache.get(musicInfo)!
     return cachedResult
@@ -230,7 +232,6 @@ export const getOtherSource = async (
       })
   })
     .then((otherSource) => {
-      // if (otherSource.length) void saveOtherSourceFromStore(musicInfo.id, otherSource)
       return otherSource
     })
     .finally(() => {
@@ -305,24 +306,16 @@ export const getCachedLyricInfo = async (
   let lrcInfo = await getStoreLyric(musicInfo)
   // lrcInfo = {}
   if (existTimeExp.test(lrcInfo.lyric) && lrcInfo.tlyric != null) {
-    // if (musicInfo.lrc.startsWith('\ufeff[id:$00000000]')) {
-    //   let str = musicInfo.lrc.replace('\ufeff[id:$00000000]\n', '')
     //   commit('setLrc', { musicInfo, lyric: str, tlyric: musicInfo.tlrc, lxlyric: musicInfo.tlrc })
     // } else if (musicInfo.lrc.startsWith('[id:$00000000]')) {
-    //   let str = musicInfo.lrc.replace('[id:$00000000]\n', '')
     //   commit('setLrc', { musicInfo, lyric: str, tlyric: musicInfo.tlrc, lxlyric: musicInfo.tlrc })
     // }
 
-    // if (lrcInfo.lxlyric == null) {
-    //   switch (musicInfo.source) {
     //     case 'kg':
     //     case 'kw':
     //     case 'mg':
     //       break
     //     default:
-    //       return lrcInfo
-    //   }
-    // } else
     if (lrcInfo.rlyric == null) {
       if (!['wy', 'kg'].includes(musicInfo.source)) return lrcInfo
     } else return lrcInfo
@@ -391,7 +384,6 @@ export const getOnlineOtherSourceLyricByLocal = async (
 
   return reqPromise
     .then((lyricInfo: LX.Music.LyricInfo) => {
-      const hasLyric = lyricInfo?.lyric?.length > 0
       return { lyricInfo, isFromCache: false }
     })
     .catch((err) => {
@@ -426,7 +418,6 @@ export const getOnlineOtherSourcePicByLocal = async (
 
   return reqPromise
     .then((url: string) => {
-      const hasUrl = !!url && url.length > 0
       return { url }
     })
     .catch((err) => {
@@ -445,7 +436,7 @@ export const QUALITY_RANK: readonly LX.Quality[] = [
   '192k',
   '128k',
 ]
-export type QualitySettingKind = 'play' | 'download'
+type QualitySettingKind = 'play' | 'download'
 
 export const getPreferredQuality = (
   source: LX.OnlineSource,
@@ -682,7 +673,7 @@ export const getOnlineOtherSourceMusicUrl = async ({
     })
 }
 
-export const getUserDefinedSourceList = (
+const getUserDefinedSourceList = (
   excludeSourceId?: string,
   platform?: LX.OnlineSource
 ): Array<{ id: string; name: string }> => {
@@ -781,7 +772,9 @@ export const tryUserDefinedSourceToggle = async ({
       const result = await tryWithApiSourceWithTimeout(source.id)
 
       if (result?.url) {
-        console.log(`PLAY_STRATEGY SWITCH_SOURCE event=url_returned source=${source.name} action=validate`)
+        console.log(
+          `PLAY_STRATEGY SWITCH_SOURCE event=url_returned source=${source.name} action=validate`
+        )
         const { valid, actualQuality, qualityConfidence } = await validateAudioUrl(
           result.url,
           preferredQuality,
@@ -790,7 +783,9 @@ export const tryUserDefinedSourceToggle = async ({
           { source: musicInfo.source }
         )
         if (!valid) {
-          console.log(`PLAY_STRATEGY SWITCH_SOURCE event=url_unplayable source=${source.name} action=next`)
+          console.log(
+            `PLAY_STRATEGY SWITCH_SOURCE event=url_unplayable source=${source.name} action=next`
+          )
           continue
         }
         const confirmedQuality =
@@ -804,7 +799,9 @@ export const tryUserDefinedSourceToggle = async ({
             ? result.type
             : null
         console.log(`PLAY_STRATEGY SWITCH_SOURCE event=succeeded`)
-        console.log(`PLAY_STRATEGY SWITCH_SOURCE event=selected source=${source.name} source_id=${source.id}`)
+        console.log(
+          `PLAY_STRATEGY SWITCH_SOURCE event=selected source=${source.name} source_id=${source.id}`
+        )
         onToggleSource(musicInfo)
         return {
           url: result.url,
@@ -814,7 +811,9 @@ export const tryUserDefinedSourceToggle = async ({
           isFromCache: false,
         }
       }
-      console.log(`PLAY_STRATEGY SWITCH_SOURCE event=timeout_or_empty source=${source.name} action=next`)
+      console.log(
+        `PLAY_STRATEGY SWITCH_SOURCE event=timeout_or_empty source=${source.name} action=next`
+      )
     } catch (err: unknown) {
       console.log(
         `[播放策略] [切换音源]   插件 "${source.name}" 请求失败: ${err instanceof Error ? err.message : String(err)}`
@@ -1139,8 +1138,7 @@ export const findOnlineCoverUrl = async (info: {
           allowToggleSource: false,
         })
         if (result.url) return result.url
-      } catch {
-      }
+      } catch {}
     }
   } catch (error: any) {
     log.error(

@@ -53,8 +53,12 @@ export const getBatchMusicQualityInfo = (hashList) => {
       if (!songData || !songData.relate_goods) return
 
       const QUALITY_MAP = {
-        '128': '128k', '320': '320k', 'flac': 'flac',
-        'high': 'hires', 'viper_clear': 'master', 'viper_atmos': 'atmos',
+        128: '128k',
+        320: '320k',
+        flac: 'flac',
+        high: 'hires',
+        viper_clear: 'master',
+        viper_atmos: 'atmos',
       }
       for (const quality_data of songData.relate_goods) {
         const label = QUALITY_MAP[quality_data.quality]
@@ -127,7 +131,8 @@ export const filterData = async (rawList, options = {}) => {
         lrc: null,
         hash: item.audio_info.hash,
         otherSource: null,
-        mixSongId: item.audio_info.audio_group_id || item.audio_info.mixsongid || item.mixsongid || 0,
+        mixSongId:
+          item.audio_info.audio_group_id || item.audio_info.mixsongid || item.mixsongid || 0,
         types,
         _types,
         typeUrl: {},
@@ -139,7 +144,8 @@ export const filterData = async (rawList, options = {}) => {
           qualitys: types,
           _qualitys: _types,
           hash: item.audio_info.hash,
-          mixSongId: item.audio_info.audio_group_id || item.audio_info.mixsongid || item.mixsongid || 0,
+          mixSongId:
+            item.audio_info.audio_group_id || item.audio_info.mixsongid || item.mixsongid || 0,
         },
       }
     }
@@ -154,7 +160,11 @@ export const filterData = async (rawList, options = {}) => {
       songId: item.audio_id,
       source: 'kg',
       interval: options.fix ? formatPlayTime(item.duration / 1000) : formatPlayTime(item.duration),
-      img: (item.album_sizable_cover || item.album_info?.sizable_cover || item.imgurl)?.replace('{size}', '480') ?? null,
+      img:
+        (item.album_sizable_cover || item.album_info?.sizable_cover || item.imgurl)?.replace(
+          '{size}',
+          '480'
+        ) ?? null,
       lrc: null,
       hash: item.hash,
       mixSongId: item.audio_group_id || item.mixsongid || item.MixSongID || 0,
@@ -165,7 +175,11 @@ export const filterData = async (rawList, options = {}) => {
         songId: item.audio_id,
         albumName: decodeName(item.album_name || item.remark),
         albumId: item.album_id,
-        picUrl: (item.album_sizable_cover || item.album_info?.sizable_cover || item.imgurl)?.replace('{size}', '480') ?? null,
+        picUrl:
+          (item.album_sizable_cover || item.album_info?.sizable_cover || item.imgurl)?.replace(
+            '{size}',
+            '480'
+          ) ?? null,
         qualitys: types,
         _qualitys: _types,
         hash: item.hash,

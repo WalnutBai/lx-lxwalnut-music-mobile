@@ -42,7 +42,6 @@ const getServerId = async (urlInfo: LX.Sync.UrlInfo) =>
 
 const codeAuth = async (urlInfo: LX.Sync.UrlInfo, serverId: string, authCode: string) => {
   let key = toMD5(authCode).substring(0, 16)
-  // const iv = Buffer.from(key.split('').reverse().join('')).toString('base64')
   key = Buffer.from(key).toString('base64')
   let { publicKey, privateKey } = await generateRsaKey()
   publicKey = publicKey

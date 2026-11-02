@@ -53,6 +53,5 @@ const styles = createStyle({
     // paddingRight: 15,
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
-  containerNew: {
-  },
+  containerNew: {},
 })

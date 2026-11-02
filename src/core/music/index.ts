@@ -40,7 +40,6 @@ export const getMusicUrl = async ({
   isPreload?: boolean
   silent?: boolean
 }): Promise<string> => {
-  const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
   if ('progress' in musicInfo) {
     return getDownloadMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'local') {
@@ -74,7 +73,6 @@ export const getPicPath = async ({
   isRefresh?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
-  const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
   if ('progress' in musicInfo) {
     return getDownloadPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
   } else if (musicInfo.source == 'local') {
@@ -96,7 +94,6 @@ export const getLyricInfo = async ({
   isRefresh?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
-  const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
   let lyricInfo: LX.Player.LyricInfo
   let route: 'download' | 'local' | 'onedrive' | 'online'
   if ('progress' in musicInfo) {
@@ -130,6 +127,10 @@ export const getLyricInfo = async ({
       }
     }
   }
-  logLyricInfo(`获取完成(${route})`, 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo, result)
+  logLyricInfo(
+    `获取完成(${route})`,
+    'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo,
+    result
+  )
   return result
 }

@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState, useCallback } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native'
+import { Text, TouchableOpacity, StyleSheet } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
 import { scaleSizeW, scaleSizeH } from '@/utils/pixelRatio'
 import { QUALITY_RANK } from '@/core/music/utils'
@@ -74,7 +74,9 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
 
       console.log(`USER_SELECT_QUALITY event=begin`)
       console.log(`USER_SELECT_QUALITY event=clicked quality=${quality.toUpperCase()}`)
-      console.log(`USER_SELECT_QUALITY event=context song=${musicInfo.name} singer=${musicInfo.singer}`)
+      console.log(
+        `USER_SELECT_QUALITY event=context song=${musicInfo.name} singer=${musicInfo.singer}`
+      )
       console.log(`USER_SELECT_QUALITY event=context source=${musicInfo.source}`)
       console.log(`USER_SELECT_QUALITY event=context current_quality=${playerState.playQuality}`)
       console.log(

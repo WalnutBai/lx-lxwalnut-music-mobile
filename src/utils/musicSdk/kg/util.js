@@ -18,7 +18,6 @@ export const decodeLyric = (str) =>
     const result = pako.inflate(buf_str, { to: 'string' })
     resolve(result)
     // (err, result) => {
-    //   if (err) return reject(err)
     //   resolve(result.toString())
     // }
   })

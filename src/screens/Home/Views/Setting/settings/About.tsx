@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { Animated, Easing, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 
 import AppLogo from '@/components/common/AppLogo'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
@@ -22,6 +22,7 @@ import { setHeaderActions } from '@/screens/Home/Vertical/headerActions'
 import { buildInfo } from '@/config/buildInfo'
 
 const HEADER_ACTIONS_NAV_ID = 'nav_setting'
+const CARD_ANIM_COUNT = 8
 
 const APP_NAME = 'LX-X Music'
 const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
@@ -35,14 +36,32 @@ const useScale = () => {
   return useCallback((size: number) => Math.round(size * k), [k])
 }
 
+const bounceScale = (scale: Animated.Value) => {
+  Animated.sequence([
+    Animated.spring(scale, { toValue: 0.96, friction: 3, tension: 100, useNativeDriver: true }),
+    Animated.spring(scale, { toValue: 1, friction: 3, tension: 100, useNativeDriver: true }),
+  ]).start()
+}
+
 interface CardProps {
   title?: string
   plain?: boolean
+  height: number
+  opacity: Animated.Value
+  scale: Animated.Value
   onPress?: () => void
   children: ReactNode
 }
 
-const Card = ({ title, plain = false, onPress, children }: CardProps) => {
+const Card = ({
+  title,
+  plain = false,
+  height,
+  opacity,
+  scale,
+  onPress,
+  children,
+}: CardProps) => {
   const theme = useTheme()
   const surface = useSurface()
   const s = useScale()
@@ -50,7 +69,7 @@ const Card = ({ title, plain = false, onPress, children }: CardProps) => {
   const content = plain ? (
     children
   ) : (
-    <View style={{ paddingHorizontal: s(14), paddingVertical: s(12) }}>
+    <View style={{ paddingHorizontal: s(14) }}>
       {title ? (
         <Text size={13} color={theme['c-font-label']} style={{ marginBottom: s(6) }}>
           {title}
@@ -61,24 +80,35 @@ const Card = ({ title, plain = false, onPress, children }: CardProps) => {
   )
 
   return (
-    <View
+    <Animated.View
       style={{
+        height,
+        justifyContent: 'center',
         marginBottom: s(10),
         borderRadius: s(12),
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: surface.border,
         backgroundColor: surface.surface,
         overflow: 'hidden',
+        opacity,
+        transform: [{ scale }],
       }}
     >
       {onPress ? (
-        <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
+        <TouchableOpacity
+          style={{ height: '100%', justifyContent: 'center' }}
+          activeOpacity={1}
+          onPress={() => {
+            bounceScale(scale)
+            onPress()
+          }}
+        >
           {content}
         </TouchableOpacity>
       ) : (
         content
       )}
-    </View>
+    </Animated.View>
   )
 }
 
@@ -86,18 +116,9 @@ const LinkValue = ({ url }: { url: string }) => {
   const theme = useTheme()
 
   return (
-    <TouchableOpacity
-      onPress={() => {
-        void openUrl(url)
-      }}
-      activeOpacity={0.6}
-      accessibilityRole="link"
-      accessibilityLabel={url}
-    >
-      <Text size={14} color={theme['c-primary-font']} style={styles.link}>
-        {url}
-      </Text>
-    </TouchableOpacity>
+    <Text size={14} color={theme['c-primary-font']} style={styles.link} numberOfLines={2}>
+      {url}
+    </Text>
   )
 }
 
@@ -110,7 +131,14 @@ interface ActionRowProps {
   right?: ReactNode
 }
 
-const ActionRow = ({ label, desc, first = false, disabled = false, onPress, right }: ActionRowProps) => {
+const ActionRow = ({
+  label,
+  desc,
+  first = false,
+  disabled = false,
+  onPress,
+  right,
+}: ActionRowProps) => {
   const theme = useTheme()
   const surface = useSurface()
   const s = useScale()
@@ -163,6 +191,38 @@ export default memo(() => {
   const sponsorRef = useRef<ModalType>(null)
   const disclaimerRef = useRef<DialogType>(null)
   const updateRef = useRef<DialogType>(null)
+
+  const cardHeight = s(78)
+  const cardAnims = useRef(
+    Array.from({ length: CARD_ANIM_COUNT }, () => ({
+      opacity: new Animated.Value(0),
+      scale: new Animated.Value(0.9),
+    }))
+  ).current
+
+  useEffect(() => {
+    const animation = Animated.stagger(
+      70,
+      cardAnims.map((item) =>
+        Animated.parallel([
+          Animated.timing(item.opacity, {
+            toValue: 1,
+            duration: 420,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(item.scale, {
+            toValue: 1,
+            friction: 6,
+            tension: 70,
+            useNativeDriver: true,
+          }),
+        ])
+      )
+    )
+    animation.start()
+    return () => animation.stop()
+  }, [cardAnims])
 
   const handleOpenPact = () => {
     showPactModal()
@@ -279,7 +339,14 @@ export default memo(() => {
 
   return (
     <>
-      <View style={{ paddingTop: s(4), paddingBottom: s(16) }}>
+      <Animated.View
+        style={{
+          paddingTop: s(4),
+          paddingBottom: s(16),
+          opacity: cardAnims[0].opacity,
+          transform: [{ scale: cardAnims[0].scale }],
+        }}
+      >
         <View style={styles.hero}>
           <View
             style={[
@@ -305,40 +372,90 @@ export default memo(() => {
             构建时间: {buildInfo.buildTime}
           </Text>
         </View>
-      </View>
+      </Animated.View>
 
-      <Card title="许可协议" onPress={handleOpenPact}>
+      <Card
+        title="许可协议"
+        height={cardHeight}
+        opacity={cardAnims[1].opacity}
+        scale={cardAnims[1].scale}
+        onPress={handleOpenPact}
+      >
         <Text size={14}>点击查看许可协议</Text>
       </Card>
 
-      <Card title="免责声明" onPress={handleOpenDisclaimer}>
+      <Card
+        title="免责声明"
+        height={cardHeight}
+        opacity={cardAnims[2].opacity}
+        scale={cardAnims[2].scale}
+        onPress={handleOpenDisclaimer}
+      >
         <Text size={14}>点击查看免责声明</Text>
       </Card>
 
-      <Card plain>
+      <Card
+        plain
+        height={cardHeight}
+        opacity={cardAnims[3].opacity}
+        scale={cardAnims[3].scale}
+      >
         <ActionRow
           first
           label={t('setting_version_auto_check_update')}
           onPress={() => {
+            bounceScale(cardAnims[3].scale)
             handleAutoCheckUpdateChange(!autoCheckUpdate)
           }}
           right={<Switch value={autoCheckUpdate} onChange={handleAutoCheckUpdateChange} />}
         />
       </Card>
 
-      <Card title="本仓库">
+      <Card
+        title="本仓库"
+        height={cardHeight}
+        opacity={cardAnims[4].opacity}
+        scale={cardAnims[4].scale}
+        onPress={() => {
+          void openUrl(REPO)
+        }}
+      >
         <LinkValue url={REPO} />
       </Card>
 
-      <Card title="原项目">
+      <Card
+        title="原项目"
+        height={cardHeight}
+        opacity={cardAnims[5].opacity}
+        scale={cardAnims[5].scale}
+        onPress={() => {
+          void openUrl(ORIGINAL_REPO)
+        }}
+      >
         <LinkValue url={ORIGINAL_REPO} />
       </Card>
 
-      <Card title="上游仓库">
+      <Card
+        title="上游仓库"
+        height={cardHeight}
+        opacity={cardAnims[6].opacity}
+        scale={cardAnims[6].scale}
+        onPress={() => {
+          void openUrl(UPSTREAM_REPO)
+        }}
+      >
         <LinkValue url={UPSTREAM_REPO} />
       </Card>
 
-      <Card title="参考仓库">
+      <Card
+        title="参考仓库"
+        height={cardHeight}
+        opacity={cardAnims[7].opacity}
+        scale={cardAnims[7].scale}
+        onPress={() => {
+          void openUrl(REFERENCE_REPO)
+        }}
+      >
         <LinkValue url={REFERENCE_REPO} />
       </Card>
 
@@ -361,7 +478,8 @@ export default memo(() => {
             {'\n\n'}
             5.
             本软件完全免费，不存在任何付费功能，也不会通过付费、充值、会员等方式限制软件功能；本项目仅在
-            GitHub 以及内部测试群聊进行开发、测试与信息交流，未在其他任何频道、群组、公众号、网站或平台进行官方推广、宣传或发布。
+            GitHub
+            以及内部测试群聊进行开发、测试与信息交流，未在其他任何频道、群组、公众号、网站或平台进行官方推广、宣传或发布。
           </Text>
         </ScrollView>
       </Dialog>
