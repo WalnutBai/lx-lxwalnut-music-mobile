@@ -21,15 +21,19 @@ import { useStatus } from '@/store/userApi'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { DEFAULT_KEYWORDS, DEFAULT_SETTINGS, sources } from '@/utils/sourceTest/constants'
 import {
+  loadSavedIds,
   loadSavedKeywords,
   loadSavedSettings,
+  saveIds,
   saveKeywords,
   saveSettings,
 } from '@/utils/sourceTest/storage'
-import type { SourceKeywords, TestSpeed } from '@/utils/sourceTest/types'
+import { ID_MODE_HINTS, supportsIdMode } from '@/utils/sourceTest/songById'
+import type { SearchMode, SourceKeywords, TestSpeed } from '@/utils/sourceTest/types'
 import { useTestRunner } from './useTestRunner'
 import ResultView from './ResultView'
 import TestLogModal, { type TestLogModalHandle } from './TestLogModal'
+import HistoryModal, { type HistoryModalHandle } from './HistoryModal'
 import FaqModal, { type FaqModalHandle } from './FaqModal'
 import { styles } from './styles'
 interface Props {
@@ -40,14 +44,13 @@ export default memo(({ standalone = false }: Props) => {
   const t = useI18n()
   const theme = useTheme()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
-  const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
-  const apiStatus = useStatus() // 监听API状态变化，触发重新渲染
+  const subContainerOpacity = 30
+  const apiStatus = useStatus()
 
   const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
   const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
   const subRgb = subMatch ? `${subMatch[1]}, ${subMatch[2]}, ${subMatch[3]}` : '255, 255, 255'
 
-  // 当API状态变化时，重新计算支持的平台
   const supportedSourcesText = useMemo(() => {
     return (
       sources
@@ -58,20 +61,20 @@ export default memo(({ standalone = false }: Props) => {
   }, [apiStatus, t])
 
   const [keywords, setKeywords] = useState<SourceKeywords>({ ...DEFAULT_KEYWORDS })
+  const [ids, setIds] = useState<SourceKeywords>({ kw: '', kg: '', tx: '', wy: '', mg: '' })
   const [isLoaded, setIsLoaded] = useState(false)
   const [intervalSeconds, setIntervalSeconds] = useState('0')
   const [qualityIntervalSeconds, setQualityIntervalSeconds] = useState('0')
   const [testTimeoutSeconds, setTestTimeoutSeconds] = useState('20')
   const [qualityTimeoutSeconds, setQualityTimeoutSeconds] = useState('5')
-  const [showErrors, setShowErrors] = useState(true)
-  const [showDowngrades, setShowDowngrades] = useState(true)
   const [testMode, setTestMode] = useState<'single' | 'full'>('single')
   const [testSpeed, setTestSpeed] = useState<TestSpeed>('parallel')
+  const [searchMode, setSearchMode] = useState<SearchMode>('name')
 
   const logModalRef = useRef<TestLogModalHandle>(null)
+  const historyModalRef = useRef<HistoryModalHandle>(null)
   const faqModalRef = useRef<FaqModalHandle>(null)
 
-  // 折叠展开状态
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
   const initialExpanded = expandedStatus['setting_source_test'] ?? true
   const [expanded, setExpanded] = useState(initialExpanded)
@@ -96,19 +99,20 @@ export default memo(({ standalone = false }: Props) => {
 
   useEffect(() => {
     const load = async () => {
-      const [savedKeywords, savedSettings] = await Promise.all([
+      const [savedKeywords, savedIds, savedSettings] = await Promise.all([
         loadSavedKeywords(),
+        loadSavedIds(),
         loadSavedSettings(),
       ])
       setKeywords(savedKeywords)
+      setIds(savedIds)
       setIntervalSeconds(savedSettings.intervalSeconds)
       setQualityIntervalSeconds(savedSettings.qualityIntervalSeconds)
       setTestTimeoutSeconds(savedSettings.testTimeoutSeconds)
       setQualityTimeoutSeconds(savedSettings.qualityTimeoutSeconds)
-      setShowErrors(savedSettings.showErrors)
-      setShowDowngrades(savedSettings.showDowngrades)
       setTestMode(savedSettings.testMode || 'single')
       setTestSpeed(savedSettings.testSpeed || 'parallel')
+      setSearchMode(savedSettings.searchMode || 'name')
       setIsLoaded(true)
     }
     load()
@@ -122,15 +126,20 @@ export default memo(({ standalone = false }: Props) => {
 
   useEffect(() => {
     if (isLoaded) {
+      saveIds(ids)
+    }
+  }, [ids, isLoaded])
+
+  useEffect(() => {
+    if (isLoaded) {
       saveSettings({
         intervalSeconds,
         qualityIntervalSeconds,
         testTimeoutSeconds,
         qualityTimeoutSeconds,
-        showErrors,
-        showDowngrades,
         testMode,
         testSpeed,
+        searchMode,
       })
     }
   }, [
@@ -138,16 +147,24 @@ export default memo(({ standalone = false }: Props) => {
     qualityIntervalSeconds,
     testTimeoutSeconds,
     qualityTimeoutSeconds,
-    showErrors,
-    showDowngrades,
     testMode,
     testSpeed,
+    searchMode,
     isLoaded,
   ])
 
+  const activeKeywords = useMemo(
+    () => (searchMode === 'id' ? ids : keywords),
+    [searchMode, ids, keywords]
+  )
+
   const handleKeywordChange = useCallback((sourceId: string, value: string) => {
+    if (searchMode === 'id') {
+      setIds((prev) => ({ ...prev, [sourceId]: value }))
+      return
+    }
     setKeywords((prev) => ({ ...prev, [sourceId]: value }))
-  }, [])
+  }, [searchMode])
 
   const handleNumericChange = useCallback(
     (setter: Dispatch<SetStateAction<string>>) => (value: string) => {
@@ -170,13 +187,14 @@ export default memo(({ standalone = false }: Props) => {
     handleTestSingleSource,
     handleStop,
   } = useTestRunner({
-    keywords,
+    keywords: activeKeywords,
     intervalSeconds,
     qualityIntervalSeconds,
     testTimeoutSeconds,
     qualityTimeoutSeconds,
     testMode,
     testSpeed,
+    searchMode,
   })
 
   const openLogModal = () => {
@@ -221,59 +239,79 @@ export default memo(({ standalone = false }: Props) => {
         <>
           <View style={styles.keywordsSection}>
             <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
-              {t('setting_basic_source_test_keywords_title')}
+              {searchMode === 'id'
+                ? t('setting_basic_source_test_ids_title')
+                : t('setting_basic_source_test_keywords_title')}
             </Text>
-            {sources.map((source) => (
-              <View key={source.id} style={styles.keywordRow}>
-                <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>{source.name}</Text>
-                <View style={styles.keywordContainer}>
-                  <TextInput
-                    style={[
-                      styles.keywordInput,
-                      {
-                        color: theme['c-font'],
-                        backgroundColor: theme['c-background'],
-                        textAlign: 'center',
-                      },
-                      customFontFamily ? { fontFamily: customFontFamily } : null,
-                    ]}
-                    placeholder={t('setting_basic_source_test_keyword_placeholder', {
-                      name: source.name,
-                    })}
-                    placeholderTextColor={theme['c-font-label']}
-                    placeholderTextStyle={
-                      customFontFamily ? { fontFamily: customFontFamily } : undefined
-                    }
-                    value={keywords[source.id as keyof SourceKeywords]}
-                    onChangeText={(value) => handleKeywordChange(source.id, value)}
-                    editable={!isTesting}
-                    clearButtonMode="while-editing"
-                  />
+            {sources.map((source) => {
+              const idUnsupported = searchMode === 'id' && !supportsIdMode(source.id)
+              return (
+                <View key={source.id} style={styles.keywordRow}>
+                  <Text style={[styles.sourceLabel, { color: theme['c-font'] }]}>{source.name}</Text>
+                  <View style={styles.keywordContainer}>
+                    <TextInput
+                      style={[
+                        styles.keywordInput,
+                        {
+                          color: theme['c-font'],
+                          backgroundColor: theme['c-background'],
+                          textAlign: 'center',
+                        },
+                        customFontFamily ? { fontFamily: customFontFamily } : null,
+                      ]}
+                      placeholder={searchMode === 'id'
+                        ? t('setting_basic_source_test_id_placeholder', {
+                          name: source.name,
+                        })
+                        : t('setting_basic_source_test_keyword_placeholder', {
+                          name: source.name,
+                        })}
+                      placeholderTextColor={theme['c-font-label']}
+                      placeholderTextStyle={
+                        customFontFamily ? { fontFamily: customFontFamily } : undefined
+                      }
+                      value={activeKeywords[source.id as keyof SourceKeywords]}
+                      onChangeText={(value) => handleKeywordChange(source.id, value)}
+                      editable={!isTesting && !idUnsupported}
+                      clearButtonMode="while-editing"
+                    />
+                  </View>
+                  <View style={styles.singleTestBtnContainer}>
+                    <Button
+                      onPress={() => handleTestSingleSource(source)}
+                      disabled={
+                        testingSourceId === source.id ||
+                        idUnsupported ||
+                        !activeKeywords[source.id as keyof SourceKeywords].trim()
+                      }
+                      ripple={{ borderless: true, radius: 20 }}
+                      style={[
+                        styles.singleTestBtn,
+                        (testingSourceId === source.id || idUnsupported) && styles.singleTestBtnDisabled,
+                      ]}
+                    >
+                      {t('setting_basic_source_test_single_btn')}
+                    </Button>
+                  </View>
                 </View>
-                <View style={styles.singleTestBtnContainer}>
-                  <Button
-                    onPress={() => handleTestSingleSource(source)}
-                    disabled={
-                      testingSourceId === source.id ||
-                      !keywords[source.id as keyof SourceKeywords].trim()
-                    }
-                    ripple={{ borderless: true, radius: 20 }}
-                    style={[
-                      styles.singleTestBtn,
-                      testingSourceId === source.id && styles.singleTestBtnDisabled,
-                    ]}
-                  >
-                    {t('setting_basic_source_test_single_btn')}
-                  </Button>
-                </View>
-              </View>
-            ))}
+              )
+            })}
+            {searchMode === 'id' && (
+              <Text style={[styles.desc, { color: theme['c-font'], fontSize: 12, marginBottom: 0 }]}>
+                {t('setting_basic_source_test_id_hint', {
+                  tx: ID_MODE_HINTS.tx,
+                  wy: ID_MODE_HINTS.wy,
+                  kg: ID_MODE_HINTS.kg,
+                  mg: ID_MODE_HINTS.mg,
+                })}
+              </Text>
+            )}
           </View>
 
           <View style={styles.buttonRow}>
             <Button
               onPress={handleTest}
-              disabled={isTesting || !Object.values(keywords).some((k) => k.trim())}
+              disabled={isTesting || !Object.values(activeKeywords).some((k) => k.trim())}
               ripple={{ borderless: true, radius: 22 }}
               style={[styles.startTestBtn, isTesting && styles.disabledBtn]}
             >
@@ -297,6 +335,28 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={styles.checkboxRow}>
+            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_search_group')}</Text>
+            <CheckBox
+              check={searchMode === 'name'}
+              onChange={(check) => {
+                if (check) setSearchMode('name')
+              }}
+              label={t('setting_basic_source_test_search_by_name')}
+              disabled={isTesting}
+              size={0.8}
+            />
+            <CheckBox
+              check={searchMode === 'id'}
+              onChange={(check) => {
+                if (check) setSearchMode('id')
+              }}
+              label={t('setting_basic_source_test_search_by_id')}
+              disabled={isTesting}
+              size={0.8}
+            />
+          </View>
+
+          <View style={[styles.checkboxRow, styles.checkboxRowTight]}>
             <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
             <CheckBox
               check={testMode === 'single'}
@@ -449,20 +509,6 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={styles.checkboxRow}>
-            <CheckBox
-              check={showErrors}
-              onChange={setShowErrors}
-              label={t('setting_basic_source_test_show_warnings')}
-              disabled={isTesting}
-              size={0.8}
-            />
-            <CheckBox
-              check={showDowngrades}
-              onChange={setShowDowngrades}
-              label={t('setting_basic_source_test_show_downgrades')}
-              disabled={isTesting}
-              size={0.8}
-            />
             <Button
               onPress={openLogModal}
               ripple={{ borderless: true, radius: 18 }}
@@ -470,14 +516,18 @@ export default memo(({ standalone = false }: Props) => {
             >
               {t('setting_basic_source_test_log_btn')}
             </Button>
+            <Button
+              onPress={() => historyModalRef.current?.setVisible(true)}
+              ripple={{ borderless: true, radius: 18 }}
+              style={styles.logBtn}
+            >
+              {t('setting_basic_source_test_history_btn')}
+            </Button>
           </View>
 
           {results.length > 0 && (
             <ResultView
               results={results}
-              testMode={testMode}
-              showErrors={showErrors}
-              showDowngrades={showDowngrades}
               isTesting={isTesting}
               elapsedTime={elapsedTime}
               onClear={() => setResults([])}
@@ -485,6 +535,7 @@ export default memo(({ standalone = false }: Props) => {
           )}
 
           <TestLogModal ref={logModalRef} />
+          <HistoryModal ref={historyModalRef} />
           <FaqModal ref={faqModalRef} />
         </>
       )}

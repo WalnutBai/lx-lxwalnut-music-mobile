@@ -9,7 +9,6 @@ import { createStyle } from '@/utils/tools'
 import { usePlayModeToggle } from '@/screens/PlayDetail/components/usePlayModeToggle'
 import usePageScale from '../usePageScale'
 
-// 控制按钮设计值（渲染尺寸 = 设计值 × 页面等比系数，见 usePageScale）
 const MAIN_SIZE_RAW = 42
 const SIDE_SIZE_RAW = 36
 

@@ -9,16 +9,6 @@ import {
   markPlayStatsDirty,
 } from '@/core/player/playStatsStore'
 
-/**
- * 听歌统计采集器
- * 挂接在播放进度循环上（复用 playProgress 的 200ms tick），不另起定时器。
- * 核心规则：
- * - 阈值秒数（默认 5s，可在「统计-配置」中自定义）以上才算一次有效播放
- * - 单帧增量钳位 0~5000ms，防休眠/卡顿一次性灌入巨量时长
- * - 计次后原地累加 playTime，5s 防抖落盘（由 store 负责）
- * 播放模式：source === 'local' → local，否则 online（两者都走播放器进度循环，可精确计时）。
- * Web / 小爱协同仅传 URL，无法精确计时，由 recordExternalPlay 在播放启动时按歌曲时长估算计入。
- */
 
 const MAX_FRAME_DELTA_MS = 5000
 
@@ -37,7 +27,6 @@ const modeEnabled = (mode: LX.Player.PlayMode): boolean => {
   return !!settingState.setting[MODE_ENABLE_KEY[mode]]
 }
 
-/** 当前阈值秒数 → 毫秒；每次开始播放读取一次，保证配置热更新生效 */
 const getThresholdMs = (): number => {
   const sec = Number(settingState.setting['playStats.minListenSeconds'])
   return (isNaN(sec) ? 5 : Math.max(sec, 1)) * 1000
@@ -70,11 +59,11 @@ const finalizeSession = () => {
 
 const handleMusicToggled = () => {
   finalizeSession()
+  const { isCastActive } = require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
+  if (isCastActive()) return
   const musicInfoRaw = playerState.playMusicInfo.musicInfo
   if (!musicInfoRaw) return
   const musicInfo = 'progress' in musicInfoRaw ? musicInfoRaw.metadata.musicInfo : musicInfoRaw
-  // 真值日志：播放器真正切歌的瞬间打印实际起播的歌曲与当前播放模式，
-  // 用于对账「统计页点击的歌」vs「实际播放的歌」（失败策略跳歌/随机模式都会在这里显形）
   console.log(
     '[PlayStats][actualStart]',
     JSON.stringify({
@@ -153,11 +142,6 @@ export default async () => {
   })
 }
 
-/**
- * Web / 小爱协同播放启动时调用：启动即计 1 次，playTime 用歌曲时长估算。
- * 因为只传 URL 无法获知实际收听时长，这里按「播放已启动」记录次数并给一个估算时长。
- * 各模式是否统计由「统计-配置」中的开关控制。
- */
 export const recordExternalPlay = async (
   musicInfo: LX.Music.MusicInfo,
   mode: LX.Player.PlayMode,

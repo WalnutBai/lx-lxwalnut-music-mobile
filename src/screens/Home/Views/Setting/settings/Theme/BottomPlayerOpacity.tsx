@@ -9,9 +9,15 @@ import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { updateSetting } from '@/core/common'
 
+const OPACITY_MIN = 30
+const OPACITY_MAX = 100
+
 export default memo(() => {
   const t = useI18n()
-  const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity') ?? 35
+  const bottomPlayerBgOpacity = Math.min(
+    OPACITY_MAX,
+    Math.max(OPACITY_MIN, useSettingValue('theme.bottomPlayerBgOpacity') ?? OPACITY_MIN)
+  )
   const theme = useTheme()
 
   const [sliderValue, setSliderValue] = useState(bottomPlayerBgOpacity)
@@ -41,8 +47,8 @@ export default memo(() => {
           {isSliding ? sliderValue : bottomPlayerBgOpacity}
         </Text>
         <Slider
-          minimumValue={0}
-          maximumValue={100}
+          minimumValue={OPACITY_MIN}
+          maximumValue={OPACITY_MAX}
           onSlidingComplete={handleSlidingComplete}
           onValueChange={handleValueChange}
           onSlidingStart={handleSlidingStart}

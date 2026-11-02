@@ -42,9 +42,6 @@ const Checkbox = ({ status, disabled, size = 1, onPress, tintColors, ...rest }: 
   const checked = status === 'checked'
   const indeterminate = status === 'indeterminate'
 
-  // 勾选框尺寸接入阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变；
-  // 大屏上原 Icon 内部 scaleSizeW（3.1 封顶）会把勾选框放到远超文字的比例，
-  // 改走 getIconSize（1.3 封顶，与文字同档）× k，rawSize 跳过内部缩放
   const { width } = useWindowSize()
   const k = getPageScaleSoft(width)
   const padding = Math.round(4 * k)

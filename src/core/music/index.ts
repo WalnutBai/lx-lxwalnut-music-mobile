@@ -18,9 +18,8 @@ import {
   getPicUrl as getOneDrivePicUrl,
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
-import { handleGetOnlinePicUrl, findOnlineCoverUrl } from './utils'
+import { handleGetOnlinePicUrl, findOnlineCoverUrl, logLyricInfo } from './utils'
 import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
-import { assertQishuiEnabled } from '@/core/qishui'
 
 export { handleGetOnlinePicUrl, findOnlineCoverUrl }
 
@@ -42,7 +41,6 @@ export const getMusicUrl = async ({
   silent?: boolean
 }): Promise<string> => {
   const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
-  assertQishuiEnabled(source)
   if ('progress' in musicInfo) {
     return getDownloadMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'local') {
@@ -77,7 +75,6 @@ export const getPicPath = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
   const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
-  assertQishuiEnabled(source)
   if ('progress' in musicInfo) {
     return getDownloadPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
   } else if (musicInfo.source == 'local') {
@@ -100,7 +97,6 @@ export const getLyricInfo = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
   const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
-  assertQishuiEnabled(source)
   let lyricInfo: LX.Player.LyricInfo
   let route: 'download' | 'local' | 'onedrive' | 'online'
   if ('progress' in musicInfo) {
@@ -122,10 +118,11 @@ export const getLyricInfo = async ({
     lyricInfo = await getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
   }
 
+  let result = lyricInfo
   if (route === 'download' || route === 'local') {
     const converted = convertAbsoluteWordLyric(lyricInfo.lyric ?? '')
     if (converted) {
-      return {
+      result = {
         ...lyricInfo,
         lyric: converted.lyric,
         tlyric: lyricInfo.tlyric || converted.tlyric,
@@ -133,5 +130,6 @@ export const getLyricInfo = async ({
       }
     }
   }
-  return lyricInfo
+  logLyricInfo(`获取完成(${route})`, 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo, result)
+  return result
 }

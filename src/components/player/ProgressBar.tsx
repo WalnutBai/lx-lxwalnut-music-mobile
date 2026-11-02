@@ -227,6 +227,7 @@ const Progress = ({
   onDragChange,
   paddingTop,
   variant = 'default',
+  activeColorOverride,
 }: {
   progress: number
   duration: number
@@ -234,6 +235,7 @@ const Progress = ({
   onDragChange?: (dragState: { isDraging: boolean; dragProgress: number }) => void
   paddingTop?: number
   variant?: 'default' | 'old'
+  activeColorOverride?: string
 }) => {
   // const { progress: bufferProgress } = usePlayTimeBuffer()
   const theme = useTheme()
@@ -242,7 +244,6 @@ const Progress = ({
   // console.log(progress)
   const progressStr: `${number}%` = `${progress * 100}%`
 
-  // 只在 Progress 组件层面通知父组件拖拽状态，不干预内部拖拽逻辑
   const onDragChangeRef = useRef(onDragChange)
   onDragChangeRef.current = onDragChange
   useEffect(() => {
@@ -260,7 +261,7 @@ const Progress = ({
     return <OldProgress progress={progress} duration={duration} buffered={buffered} onDragChange={onDragChange} />
   }
 
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary'];
+  const activeColor = activeColorOverride ?? (theme.isDark ? theme['c-font'] : theme['c-primary']);
   return (
     <View style={[styles.progress, paddingTop != null ? { paddingTop } : null]}>
       <View style={styles.progressInner}>

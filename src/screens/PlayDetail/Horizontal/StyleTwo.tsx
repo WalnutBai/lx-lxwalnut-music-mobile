@@ -77,8 +77,6 @@ export default memo(({ componentId }: { componentId: string }) => {
     }
   }, [componentId, isKeepAwake])
 
-  // 背景（PageContent）与 StatusBar 由上层 PlayDetail/index.tsx 统一提供，
-  // 这里不再重复包一层，否则横屏会渲染两遍背景（两次图片解码 + 两次模糊）。
   return (
     <>
       <View style={{ ...styles.container, paddingTop: statusBarHeight }}>
@@ -116,7 +114,6 @@ const styles = createStyle({
   },
   leftContent: {
     flex: 1,
-    // marginLeft 改由组件按页面等比系数注入
     justifyContent: 'center',
     position: 'relative',
   },

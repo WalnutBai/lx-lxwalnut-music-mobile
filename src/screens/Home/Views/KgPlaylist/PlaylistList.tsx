@@ -73,19 +73,16 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
   const [newPlaylistName, setNewPlaylistName] = useState('')
 
   const flatListRef = useRef<FlatList>(null)
-  // 恢复完成前禁止保存：列表重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
   const restoredRef = useRef(false)
 
   const playlists =
     mode === 'created' ? createdPlaylists.filter((item) => !item.isFavorites) : collectedPlaylists
 
-  // 从歌单详情返回（selectedPlaylist 变 null）时重置恢复标记，重新恢复上次位置
   useEffect(() => {
     if (selectedPlaylist) return
     restoredRef.current = false
   }, [selectedPlaylist])
 
-  // 列表展示（未打开详情）且数据就绪时恢复上次滚动位置；恢复完成前 onScroll 不保存
   useEffect(() => {
     if (selectedPlaylist || restoredRef.current || playlists.length === 0) return
     let cancelled = false
@@ -156,7 +153,6 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
     []
   )
 
-  // 长按定位打开的歌单详情需要滚到正在播放的歌；手动点开时为 null
   const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 
   const openPlaylist = useCallback(
@@ -194,7 +190,6 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
 
     const kgPlaylistId = listId.replace('kg__', '')
     const allPlaylists = [...createdPlaylists, ...collectedPlaylists]
-    // 酷狗的 id 有两种形态（`id` 与 `listid`），两个都比一遍
     const targetPlaylist = allPlaylists.find(
       (p) => String(p.id) === kgPlaylistId || String(p.listid) === kgPlaylistId
     )
@@ -206,8 +201,6 @@ export default memo(({ mode = 'created' }: { mode?: TabType }) => {
     return true
   }, [createdPlaylists, collectedPlaylists, openPlaylist])
 
-  // 长按定位：本页是被「跳转意图」带进来的，但歌单数据是异步拉的，
-  // 挂载那一刻可能还没有数据，所以数据到达后要补一次。
   const jumpPendingRef = useRef(false)
 
   useEffect(() => {

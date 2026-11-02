@@ -27,7 +27,6 @@ type Page =
   | 'newsong'
   | 'guess'
 
-/** 跳转意图里的 `section`（= listId 后缀）→ 本页的 Page */
 const REC_SECTION_TO_PAGE: Partial<Record<string, Page>> = {
   daily: 'daily',
   guess: 'guess',
@@ -46,7 +45,6 @@ export default memo(() => {
   const [collectedCount, setCollectedCount] = useState(0)
   const [albumCount, setAlbumCount] = useState(0)
   const [page, setPage] = useState<Page>('home')
-  // 长按播放器定位：需要滚到目标歌曲时把歌曲信息交给子列表
   const [jumpScrollInfo, setJumpScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 
   const pageRef = useRef<Page>(page)
@@ -55,16 +53,16 @@ export default memo(() => {
 
   useEffect(() => {
     const titles: Partial<Record<Page, string>> = {
-      liked: '我喜欢',
-      playlists: '我的歌单',
-      collected: '收藏歌单',
-      albums: '收藏专辑',
-      daily: '每日推荐',
-      recommendHome: '主页推荐',
-      radar: '雷达推荐',
-      songlist: '推荐歌单',
-      newsong: '推荐新歌',
-      guess: '猜你喜欢',
+      liked: global.i18n.t('my_page_tab_liked'),
+      playlists: global.i18n.t('my_page_card_playlists'),
+      collected: global.i18n.t('collect_songlist'),
+      albums: global.i18n.t('collect_album'),
+      daily: global.i18n.t('my_page_card_daily'),
+      recommendHome: global.i18n.t('tx_card_recommend_home'),
+      radar: global.i18n.t('tx_card_radar'),
+      songlist: global.i18n.t('tx_card_songlist'),
+      newsong: global.i18n.t('tx_card_newsong'),
+      guess: global.i18n.t('my_page_card_guess'),
     }
     setPlaylistTitle(titles[page] ?? null)
     return () => setPlaylistTitle(null)
@@ -96,8 +94,6 @@ export default memo(() => {
     }
   }, [cookie])
 
-  // 「收藏专辑」卡片只显示总数，单独取一页（size=1）拿 total 即可；
-  // 与上面歌单的拉取分开，避免它失败时把其它卡片的数据一起清空。
   useEffect(() => {
     if (!cookie) {
       setAlbumCount(0)
@@ -120,7 +116,6 @@ export default memo(() => {
   }, [cookie])
 
   const goHome = useCallback(() => {
-    // 返回卡片墙时无条件清掉跳转意图与定位信息，避免残留污染下一次跳转
     clearJumpIntent()
     setJumpScrollInfo(null)
     setPage('home')
@@ -130,15 +125,8 @@ export default memo(() => {
     const intent = peekJumpIntent()
     if (!intent || intent.source !== 'tx') return
 
-    /**
-     * @param keepIntent 目标子页是否会自己消费意图。
-     *   只有 `PlaylistList` 会（它挂载时 peek 一次、数据到了再补跳）；
-     *   其余子页都是靠 `initialScrollToInfo` 这个 prop 拿信息，所以必须在这里清掉意图，
-     *   否则它会残留下来，等用户下次手动进入本页时被误当成一次新的跳转。
-     */
     const go = (nextPage: Page, scrollInfo: LX.Music.MusicInfoOnline | null, keepIntent = false) => {
       if (pageRef.current === nextPage) {
-        // 已经停在目标子页：子列表会靠 jumpListPosition 事件自己滚过去
         clearJumpIntent()
         return
       }
@@ -165,18 +153,14 @@ export default memo(() => {
         go('liked', playingMusicInfo)
         return
       }
-      // 我的歌单 / 收藏歌单 里的卡片：PlaylistList 会同时查两个列表并打开命中的那张
       go('playlists', null, true)
       return
     }
 
-    // 其余 kind（topCard / personalFm / cloud / userList / search / playHistory）不属于本页
     clearJumpIntent()
   }, [])
 
   useEffect(() => {
-    // 挂载时先消费一次：OnlinePlaylist 在 nav 切换时会卸载重挂本组件，
-    // 这正是「切到 QQ 平台页」的时机。
     handleJumpPosition()
     global.app_event.on('jumpListPosition', handleJumpPosition)
     return () => {
@@ -220,7 +204,6 @@ export default memo(() => {
     }
   }, [firstPlaylist])
 
-  // 手动点卡片进入子页：清掉跳转上下文，避免被上一次的定位信息干扰
   const goPage = useCallback((next: Page) => {
     clearJumpIntent()
     setJumpScrollInfo(null)
@@ -248,66 +231,66 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <PlatformSwitcher active="tx" subtitle="QQ音乐空间" />
+      <PlatformSwitcher active="tx" subtitle={global.i18n.t('tx_music_space')} />
       <ScrollView contentContainerStyle={[styles.grid, { paddingBottom: bottomSafePadding }]} showsVerticalScrollIndicator={false}>
         <OnlinePlaylistCard
           icon="calendar"
-          title="每日推荐"
-          count="每日更新"
+          title={global.i18n.t('my_page_card_daily')}
+          count={global.i18n.t('my_page_card_daily_update')}
           onPress={() => goPage('daily')}
         />
         <OnlinePlaylistCard
           icon="heartbeat"
-          title="我喜欢"
-          count={`${firstPlaylist?.songCount ?? 0} 首`}
+          title={global.i18n.t('my_page_tab_liked')}
+          count={global.i18n.t('my_page_count_tracks', { num: firstPlaylist?.songCount ?? 0 })}
           onPress={() => goPage('liked')}
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="我的歌单"
-          count={`${visiblePlaylists.length} 个`}
+          title={global.i18n.t('my_page_card_playlists')}
+          count={global.i18n.t('my_page_count_lists', { num: visiblePlaylists.length })}
           onPress={() => goPage('playlists')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
-          title="收藏歌单"
-          count={`${collectedCount} 个`}
+          title={global.i18n.t('collect_songlist')}
+          count={global.i18n.t('my_page_count_lists', { num: collectedCount })}
           onPress={() => goPage('collected')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
-          title="收藏专辑"
-          count={`${albumCount} 张`}
+          title={global.i18n.t('collect_album')}
+          count={global.i18n.t('my_page_count_albums', { num: albumCount })}
           onPress={() => goPage('albums')}
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="主页推荐"
-          subtitle="精选推荐内容"
+          title={global.i18n.t('tx_card_recommend_home')}
+          subtitle={global.i18n.t('tx_card_recommend_home_sub')}
           onPress={() => goPage('recommendHome')}
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="雷达推荐"
-          subtitle="根据口味推荐"
+          title={global.i18n.t('tx_card_radar')}
+          subtitle={global.i18n.t('tx_card_radar_sub')}
           onPress={() => goPage('radar')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
-          title="推荐歌单"
-          subtitle="精选歌单内容"
+          title={global.i18n.t('tx_card_songlist')}
+          subtitle={global.i18n.t('tx_card_songlist_sub')}
           onPress={() => goPage('songlist')}
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="推荐新歌"
-          subtitle="发现最新音乐"
+          title={global.i18n.t('tx_card_newsong')}
+          subtitle={global.i18n.t('tx_card_newsong_sub')}
           onPress={() => goPage('newsong')}
         />
         <OnlinePlaylistCard
           icon="heartbeat"
-          title="猜你喜欢"
-          subtitle="根据你的口味推荐"
+          title={global.i18n.t('my_page_card_guess')}
+          subtitle={global.i18n.t('tx_card_guess_sub')}
           onPress={() => goPage('guess')}
         />
       </ScrollView>

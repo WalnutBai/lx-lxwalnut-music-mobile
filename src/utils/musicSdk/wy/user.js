@@ -8,12 +8,10 @@ import settingState from '@/store/setting/state'
 import { setWyVipType } from '@/store/user/action'
 import { extractAccountInfo } from '@/utils/accountInfo'
 
-// 网易登录票据续期节流：距上次续期不足 1 小时则跳过（票据半天就失效，续得勤一点才稳）
 let lastTokenRefreshAt = 0
 let wyLastAttemptAt = 0
 let refreshTimer = null
 let lastRefreshCookie = ''
-// CK 过期自动续杯防抖：检测到凭证失效触发强制续杯后，10 分钟内不重复触发
 let lastExpiryAutoRenewAt = 0
 
 const randHex = (len) =>
@@ -36,17 +34,10 @@ export default {
       },
       form: weapi({ csrf_token: csrfToken || '' }),
     }).promise
-    // 区分「凭证真的失效」与「网络/服务异常」。
-    // 原来只要 statusCode/code 非 200 或没有 account 就一律抛「登录已过期或Cookie无效」，
-    // 而 core/platformAccount.ts 的 isExpiredError 会按「过期/无效」字样判定状态，
-    // 于是限流、风控、服务端抖动都会被账号卡显示成「已过期」，让人误以为 CK 坏了。
     if (statusCode !== 200) {
       throw new Error(`网易账号接口请求失败（HTTP ${statusCode}），请稍后重试`)
     }
-    // 网易的约定：未登录或凭证失效时返回 code 200 但没有 account。
     if (!body?.account) {
-      // ⚠️ CK 过期自动续杯：检测到凭证失效立即强制触发续杯（不等 1 小时节流）。
-      // 独立 10 分钟防抖：若 CK 已彻底失效（续杯救不回），避免每次校验都重试造成骚扰。
       const now = Date.now()
       if (now - lastExpiryAutoRenewAt > 10 * 60 * 1000) {
         lastExpiryAutoRenewAt = now
@@ -58,9 +49,6 @@ export default {
       throw new Error(`网易账号接口返回异常（code=${body?.code}），请稍后重试`)
     }
     const info = extractAccountInfo(body)
-    // 票据续期：网易的登录票据（含 remember=true 的短信登录）是短期设计，必须定期调用官方
-    // 续期接口 /api/login/token/refresh 续命，否则约半天就失效（「网易手机登录半天就过期」的根因）。
-    // 账号校验成功后顺带续期（启动时 checkPlatformAccount 会走到这里），节流由 refreshLoginToken 内部处理。
     void this.refreshLoginToken(cookie)
     return {
       name: info.name || '网易云音乐用户',
@@ -69,17 +57,6 @@ export default {
     }
   },
 
-  /**
-   * 续期网易登录票据（官方接口 /weapi/login/token/refresh，与 API/api-enhanced login_refresh 同构）。
-   *
-   * ⚠️ 实测要点（2026-09-11，真实 CK）：
-   * 1. 必须用 weapi 加密 + Cookie 里带 os/appver/osver/channel/__remember_me 等环境字段
-   *    （明文 /api/ 形式一律 code 400）；这些字段对齐 api-enhanced processCookieObject 的 pc profile。
-   * 2. **续期会轮换 MUSIC_U**（并下发新 __csrf / MUSIC_R_T / MUSIC_A_T / MUSIC_R_U），
-   *    必须用 RNFetchBlob 读 Set-Cookie 并把新票据写回存储，否则续完反而变无效 CK。
-   * 3. 轮换后的新 CK 通过 wy-cookie-set 事件走统一持久化链路（与登录流程一致）。
-   * 1 小时节流 + App 存活期间常驻定时器；失败仅记日志不影响调用方。
-   */
   async refreshLoginToken(cookie, force = false) {
     if (!cookie) return { success: false, reason: 'no cookie' }
     const REFRESH_INTERVAL = 1 * 60 * 60 * 1000
@@ -136,7 +113,6 @@ export default {
     if (!cookie) throw new Error('Cookie is required to get UID')
     const maxRetries = 3
     const retryDelay = 200
-    // 凭证失效属于确定性失败：重试没有意义，且会连弹多次提示。用它跳出重试。
     let authFailed = false
 
     try {
@@ -163,7 +139,6 @@ export default {
       })
       const { body, statusCode } = await request.promise
 
-      // 网易的约定：HTTP/code 都正常但没有 account，就是凭证失效（不再重试）。
       if (statusCode === 200 && body?.code === 200 && !body?.account) {
         authFailed = true
         throw new Error('登录已过期或Cookie无效')

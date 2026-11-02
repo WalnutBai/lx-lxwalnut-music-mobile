@@ -15,7 +15,6 @@ type RecType = 'recommend' | 'everyday'
 
 interface Props {
   type: RecType
-  /** 长按播放器定位：列表加载完成后滚到这首歌 */
   initialScrollToInfo?: LX.Music.MusicInfoOnline | null
 }
 
@@ -30,7 +29,6 @@ export default memo(({ type, initialScrollToInfo }: Props) => {
   const listRef = useRef<OnlineListType>(null)
   const playerMusicInfo = usePlayerMusicInfo()
 
-  // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
   useEffect(() => {
     if (!initialScrollToInfo) return
     return scrollToPlayingWhenReady(
@@ -84,17 +82,6 @@ export default memo(({ type, initialScrollToInfo }: Props) => {
     handlePlay(list, listId, index)
   }, [type])
 
-  const handlePushToXiaomi = useCallback((selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
-    const list = listRef.current?.getList()
-    if (!list || !list.length) {
-      toast('歌单为空')
-      return
-    }
-    console.log(`[推送小爱] (酷狗每日推荐) 歌曲数: ${list.length}, 点击索引: ${selectInfo.index}`)
-    playlistService.pushPlaylist(list, '', selectInfo.index)
-    toast(`已推送每日推荐 ${list.length} 首到小爱音箱`)
-  }, [])
-
   return (
     <View style={{ flex: 1 }}>
       <OnlineList
@@ -106,7 +93,6 @@ export default memo(({ type, initialScrollToInfo }: Props) => {
         onRefresh={handleRefresh}
         onLoadMore={() => {}}
         checkHomePagerIdle
-        onPushToXiaomi={handlePushToXiaomi}
       />
     </View>
   )

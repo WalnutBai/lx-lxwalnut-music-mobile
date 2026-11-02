@@ -22,15 +22,6 @@ export interface QQPhoneLoginModalType {
   show: () => void
 }
 
-/**
- * 构建净化的验证页 HTML：
- * - 加载腾讯官方的 music SDK 与 SafetyCaptcha 组件（滑块验证能力保持原样）
- * - ⚠️ 把 Music.client.open 整个替换为空操作 —— 这是页面唯一的「拉起 QQ 音乐客户端 / 操作客户端」通道，
- *   断掉后无论组件内部怎么调，都不可能打开 QQ 音乐客户端
- * - 强制 browser.weixin = false，杜绝「请跳转到QQ音乐打开」分支
- * - 定时扫描并隐藏页面里「打开 QQ 音乐客户端」一类提示文字（不影响滑块 iframe）
- * - 验证完成后 postMessage 通知 RN 自动重发验证码
- */
 const buildCaptchaHtml = (captchaPageUrl: string) => {
   const urlJson = JSON.stringify(captchaPageUrl)
   return `<!DOCTYPE html><html><head>
@@ -95,7 +86,6 @@ const buildCaptchaHtml = (captchaPageUrl: string) => {
 </body></html>`
 }
 
-/** securityURL 短链 → 腾讯验证组件实际需要的最终页面 URL（与官方页跳转后的 location.href 一致） */
 const toCaptchaPageUrl = (securityUrl: string) => {
   const idx = securityUrl.indexOf('?')
   const query = idx >= 0 ? securityUrl.slice(idx) : ''
@@ -116,7 +106,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   const qimei = useRef<QQQimei | null>(null)
   const timer = useRef<NodeJS.Timeout | null>(null)
   const sendRef = useRef<() => void>(() => {})
-  // 风控自动重试计数：前几次被拦静默重发，仍被拦才展示净化版验证页
   const captchaRetryRef = useRef(0)
 
   useEffect(
@@ -130,8 +119,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
     ref,
     () => ({
       show: () => {
-        // 与酷狗登录弹窗一致：重新打开时把 UI 状态全部复位。
-        // 尤其是 cooldown —— 关闭弹窗只清了定时器，若不复位，「获取验证码」会永远停在倒计时不可点。
         if (timer.current) {
           clearInterval(timer.current)
           timer.current = null
@@ -186,9 +173,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
       const auth = await prepare()
       const result = await sendQQPhoneCode(auth.device, auth.qimei, phone)
       if (result.event === 'captcha') {
-        // 触发腾讯风控时先静默重试发码（多数场景直接通过，不必弹验证页）；
-        // 重试仍被拦才展示「净化版」验证页 —— 页面里的客户端拉起通道(JSB)已被禁用，
-        // 且「打开QQ音乐客户端」类提示文字会被自动隐藏，用户不会看到任何客户端相关内容。
         if (captchaRetryRef.current < 2) {
           captchaRetryRef.current += 1
           const delay = 1500 * captchaRetryRef.current
@@ -275,7 +259,7 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
         <View
           style={[
             styles.header,
-            { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-content-background'] },
+            { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
           ]}
         >
           <TouchableOpacity onPress={handleClose} style={styles.backBtn} activeOpacity={0.7}>
@@ -360,7 +344,6 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
                 setSupportMultipleWindows={false}
                 onMessage={handleWebViewMessage}
                 onShouldStartLoadWithRequest={(request) => {
-                  // 双保险：页面/组件若尝试任何 scheme 跳转（如 qqmusic://）一律拦截
                   const url = request.url || ''
                   return url.startsWith('http://') || url.startsWith('https://') || url === 'about:blank'
                 }}

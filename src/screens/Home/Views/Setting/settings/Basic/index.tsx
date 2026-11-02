@@ -1,6 +1,7 @@
 import { memo } from 'react'
 
 import Section from '../../components/Section'
+import SubSectionHeading from '../../components/SubSectionHeading'
 import Language from './Language'
 import FontSize from './FontSize'
 import ShareType from './ShareType'
@@ -11,19 +12,16 @@ import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsHomePageScroll from './IsHomePageScroll'
 import LandscapeMode from './LandscapeMode'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
-import SidebarPerf from './SidebarPerf'
-import HomeTopActions from './HomeTopActions'
-import HomeWallpaper from './HomeWallpaper'
-import HomeHiddenPlatforms from './HomeHiddenPlatforms'
+import OnlinePlatformVisibility from './OnlinePlatformVisibility'
 import { useI18n } from '@/lang/i18n'
-import NavMenu from '@/screens/Home/Views/Setting/settings/Basic/NavMenu.tsx'
 
 export default memo(() => {
   const t = useI18n()
 
+
   return (
     <>
-      <Section title={t('setting_basic')} sectionId="setting_basic">
+      <Section title={t('setting_basic')}>
         <IsAlwaysKeepStatusbarHeight />
         <IsUseSystemFileSelector />
         <IsStartupAutoPlay />
@@ -33,14 +31,10 @@ export default memo(() => {
         <ShareType />
         <LandscapeMode />
         <DrawerLayoutPosition />
-        <SidebarPerf />
-        <HomeTopActions />
-        <HomeWallpaper />
-        <HomeHiddenPlatforms />
+        {/* 「榜单分离」已移到「搜索与列表 → 列表布局管理」（2026-11-02 用户要求） */}
         <FontSize />
-      </Section>
-      <Section title={t('setting_basic_nav_menu')} sectionId="setting_basic_nav_menu">
-        <NavMenu />
+        <SubSectionHeading title={t('setting_online_platform_visibility')} />
+        <OnlinePlatformVisibility />
       </Section>
     </>
   )

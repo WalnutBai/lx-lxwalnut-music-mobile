@@ -122,9 +122,6 @@ export default {
         return { list: [] }
       }
 
-      // 记录 id → name。搜歌结果里的 Singers 是合唱全员（顺序取决于谁先出现在结果里），
-      // 必须把「名字与搜索词匹配」的歌手排到最前 —— 否则 limit=1 时取到的常是合唱的
-      // 另一位歌手（例：搜 HOYO-MiX 结果第一位是知更鸟），上层按名字校验就失败了。
       const singerMap = new Map()
       for (const song of body.data.lists) {
         if (song.Singers && song.Singers.length > 0) {

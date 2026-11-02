@@ -12,16 +12,16 @@ import { useWindowSize } from '@/utils/hooks'
 
 interface Props {
   title: string
-  children: React.ReactNode | React.ReactNode[]
+  children?: React.ReactNode | React.ReactNode[]
   collapsible?: boolean
   sectionId?: keyof LX.AppSetting['common.sectionExpandedStatus']
+  right?: React.ReactNode
 }
 
 export default memo(
-  ({ title, children, collapsible = false, sectionId }: Props) => {
+  ({ title, children, collapsible = false, sectionId, right }: Props) => {
     const theme = useTheme()
     const expandedStatus = useSettingValue('common.sectionExpandedStatus')
-    // 阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变，大屏 ≈1.45
     const { width } = useWindowSize()
     const k = getPageScaleSoft(width)
     const s = (v: number) => Math.round(v * k)
@@ -71,15 +71,22 @@ export default memo(
 
     if (!collapsible) {
       return (
-        <View style={styles.container}>
-          <Text style={styles.title}>{title}</Text>
+        <View style={[styles.container, { paddingLeft: s(16) }]}>
+          {right ? (
+            <View style={[styles.headerRow, { marginBottom: s(10) }]}>
+              <Text style={[styles.title, styles.headerTitle]}>{title}</Text>
+              {right}
+            </View>
+          ) : (
+            <Text style={styles.title}>{title}</Text>
+          )}
           {children}
         </View>
       )
     }
 
     return (
-      <View style={[styles.container, { paddingLeft: s(25), marginBottom: s(18) }]}>
+      <View style={[styles.container, { paddingLeft: s(16), marginBottom: s(18) }]}>
         <TouchableOpacity style={styles.titleRow} onPress={toggleExpanded} activeOpacity={0.7}>
           <Text style={styles.title}>{title}</Text>
           <View style={styles.iconContainer}>
@@ -100,7 +107,6 @@ export default memo(
 
 const styles = createStyle({
   container: {
-    paddingLeft: 25,
     marginBottom: 18,
   },
   titleRow: {
@@ -108,6 +114,14 @@ const styles = createStyle({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    marginBottom: 0,
   },
   title: {
     marginLeft: -10,

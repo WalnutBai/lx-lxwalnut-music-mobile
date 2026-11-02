@@ -12,7 +12,6 @@ import { toast } from '@/utils/tools'
 import { getData, saveData } from '@/plugins/storage'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
 
-// 「数据备份」勾选状态持久化：以前只存在组件内存里，改完重启就回到默认 7 项（Cookie 被取消勾选）。
 const SELECTION_STORAGE_KEY = 'backup_part_selection'
 
 const INITIAL_SELECTION: LX.ConfigFile.BackupSelection = {
@@ -40,38 +39,35 @@ const OPTIONS: Array<{
   { key: 'webAccounts', label: 'setting_backup_option_web_accounts' },
 ]
 
+let cachedSelection: LX.ConfigFile.BackupSelection | null = null
+const selectionReady = getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
+  .then((saved) => (cachedSelection = { ...INITIAL_SELECTION, ...(saved ?? {}) }))
+  .catch(() => (cachedSelection = { ...INITIAL_SELECTION }))
+
 export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
   const listImportExportRef = useRef<ListImportExportType>(null)
-  const [selection, setSelection] = useState(INITIAL_SELECTION)
-  // 读取完成前不要把初始值回写，否则会覆盖掉磁盘上的用户选择
-  const loadedRef = useRef(false)
+  const [selection, setSelection] = useState(cachedSelection)
 
   useEffect(() => {
+    if (selection) return
     let canceled = false
-    void getData<LX.ConfigFile.BackupSelection>(SELECTION_STORAGE_KEY)
-      .then((saved) => {
-        if (canceled) return
-        // 与默认值取并集：以后新增备份项时，旧存档不会缺字段
-        setSelection({ ...INITIAL_SELECTION, ...(saved ?? {}) })
-        loadedRef.current = true
-      })
-      .catch(() => {
-        if (!canceled) loadedRef.current = true
-      })
+    void selectionReady.then(() => {
+      if (!canceled) setSelection(cachedSelection)
+    })
     return () => {
       canceled = true
     }
-  }, [])
-
-  useEffect(() => {
-    if (!loadedRef.current) return
-    void saveData(SELECTION_STORAGE_KEY, selection)
   }, [selection])
 
+  if (!selection) return null
+
   const toggle = (key: keyof LX.ConfigFile.BackupSelection, check: boolean) => {
-    setSelection((current) => ({ ...current, [key]: check }))
+    const next = { ...selection, [key]: check }
+    cachedSelection = next
+    setSelection(next)
+    void saveData(SELECTION_STORAGE_KEY, next)
   }
   const run = (action: 'import' | 'export') => {
     if (!Object.values(selection).some(Boolean)) {

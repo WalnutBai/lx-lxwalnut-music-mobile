@@ -183,7 +183,6 @@ export default memo(() => {
   const exportThemeIdRef = useRef<string>('')
   const activeThemeId = useSettingValue('theme.id')
 
-  // 当前选中的自定义主题（编辑/导出/删除按钮操作对象）
   const activeUserTheme = useMemo(
     () => themeInfo.userThemes.find(t => t.id === activeThemeId),
     [themeInfo.userThemes, activeThemeId]
@@ -203,7 +202,6 @@ export default memo(() => {
     refreshThemes()
   }, [refreshThemes])
 
-  // 返回时刷新主题列表
   useEffect(() => {
     const subscription = Navigation.events().registerComponentDidAppearListener(({ componentId: appearedId }) => {
       const homeId = commonState.componentIds.find(c => c.name === 'home')?.id
@@ -214,7 +212,6 @@ export default memo(() => {
     return () => subscription.remove()
   }, [refreshThemes])
 
-  // 新建主题
   const handleAddTheme = useCallback(() => {
     if (themeInfo.userThemes.length >= 10) {
       void confirmDialog({
@@ -230,7 +227,6 @@ export default memo(() => {
     }
   }, [themeInfo.userThemes.length, t])
 
-  // 编辑主题 — 仅操作自定义主题
   const handleEditTheme = useCallback(() => {
     if (!activeUserTheme) {
       toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
@@ -242,7 +238,6 @@ export default memo(() => {
     }
   }, [activeUserTheme, t])
 
-  // 导出主题 — 操作当前选中的用户主题
   const handleExportTheme = useCallback(() => {
     if (!activeUserTheme) {
       toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
@@ -255,7 +250,6 @@ export default memo(() => {
     })
   }, [activeUserTheme, t])
 
-  // 导出确认 - 写入文件
   const handleExportConfirm = useCallback(async (dirPath: string) => {
     const themeId = exportThemeIdRef.current
     if (!themeId) return
@@ -271,7 +265,6 @@ export default memo(() => {
     }
   }, [themeInfo.userThemes, t])
 
-  // 删除主题 — 瞬间移除，切换到默认主题
   const handleDeleteTheme = useCallback(async () => {
     console.log('[Theme Remove] 删除按钮点击, activeUserTheme =', activeUserTheme?.id)
     if (!activeUserTheme) {
@@ -279,7 +272,6 @@ export default memo(() => {
       return
     }
     const themeId = activeUserTheme.id
-    // 如果当前正在使用该主题，切换回默认
     if (settingState.setting['theme.id'] === themeId) {
       setTheme('green')
     }
@@ -290,7 +282,6 @@ export default memo(() => {
     toast(t('theme_edit_modal__remove_success'))
   }, [activeUserTheme, t, refreshThemes])
 
-  // 导入主题
   const handleImportTheme = useCallback(() => {
     fileSelectRef.current?.show(
       {
@@ -314,7 +305,6 @@ export default memo(() => {
     <SubTitle title={t('setting_basic_theme')}>
       <View style={styles.list}>
         {themeInfo.themes.map(({ id, config, darkConfig }) => {
-          // 缩略图优先级：亮色竖屏 → 亮色横屏 → 暗色竖屏 → 暗色横屏
           const bgImageKey =
             config.extInfo['bg-image'] ||
             config.extInfo['bg-image-landscape'] ||
@@ -334,7 +324,6 @@ export default memo(() => {
           )
         })}
         {themeInfo.userThemes.map(({ id, name, config, darkConfig }) => {
-          // 缩略图优先级：亮色竖屏 → 亮色横屏 → 暗色竖屏 → 暗色横屏
           const bgImage =
             config.extInfo['bg-image'] ||
             config.extInfo['bg-image-landscape'] ||
@@ -342,7 +331,6 @@ export default memo(() => {
             (darkConfig?.extInfo['bg-image-landscape'] as string | undefined)
           let image: ImageSourcePropType | undefined
           if (bgImage && bgImage !== 'none') {
-            // bg-image 已是完整 URI（新格式）；兼容旧数据纯文件名
             let uri = bgImage
             if (!bgImage.startsWith('http') && !bgImage.startsWith('file://')) {
               uri = `file://${privateStorageDirectoryPath}/theme_images/${bgImage}`

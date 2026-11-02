@@ -1,10 +1,3 @@
-/**
- * 颜色原语 —— 从 `GradientBackground.tsx` 里抽出来的共享实现。
- *
- * 抽出来的原因：蒙版的「参考实现口径」和「参数调试面板」两边都要用同一套
- * `mix / hsl / 解析`，各写一份迟早会漂移（之前手抄公式已经踩过一次坑）。
- * 这里只做纯计算，不依赖任何 RN / 主题模块，方便单独跑脚本校验。
- */
 
 export interface Rgb {
   r: number
@@ -15,10 +8,6 @@ export interface Rgb {
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max)
 
-/**
- * 解析 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`。
- * ⚠️ 解析失败会兜底返回**纯白**（沿用原实现的行为，调用方靠「是不是纯白」判断取色失败）。
- */
 export const parseColor = (color: string): Rgb => {
   const trimmed = color.trim()
   if (trimmed.startsWith('#')) {
@@ -88,7 +77,6 @@ export const hslToRgb = (h: number, s: number, l: number): Rgb => {
   return { r: (rgb[0] + m) * 255, g: (rgb[1] + m) * 255, b: (rgb[2] + m) * 255 }
 }
 
-/** 线性混合：factor=0 取 from，factor=1 取 to（会自动夹到 0–1） */
 export const mixRgb = (from: Rgb, to: Rgb, factor: number): Rgb => {
   const f = clamp(factor, 0, 1)
   return {
@@ -98,13 +86,11 @@ export const mixRgb = (from: Rgb, to: Rgb, factor: number): Rgb => {
   }
 }
 
-/** 数值解析：非有限值返回 fallback（参数面板的手输值全靠它兜底） */
 export const toNumber = (value: unknown, fallback: number): number => {
   const n = typeof value === 'number' ? value : parseFloat(String(value))
   return Number.isFinite(n) ? n : fallback
 }
 
-/** 把数值夹到区间，输入非法时返回 fallback（参数面板用） */
 export const clampNumber = (value: unknown, min: number, max: number, fallback: number): number => {
   const n = toNumber(value, fallback)
   return clamp(n, min, max)

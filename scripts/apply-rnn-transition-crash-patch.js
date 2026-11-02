@@ -1,27 +1,10 @@
-// 修复 RNN 导航动画在「控制器已销毁」时的崩溃。
 //
-// 崩溃形态（用户实机，2026-09-26 二次复现）：
 //   java.lang.RuntimeException: Tried to create view after it has already been destroyed
 //     at ViewController.getView(ViewController.java:214)
 //     at ChildController.getView(ChildController.java:44)
-//     at <协程 invokeSuspend>
 //
-// 机制（读 RNN 7.39.x 源码逐行核对）：
-//   StackAnimator / ModalAnimator 的动画都跑在 GlobalScope.launch(Dispatchers.Main.immediate)
-//   协程里，且多处先 `awaitRender()` / `transitionAnimatorCreator.create(...)`（suspend）挂起等待，
-//   恢复后直接访问 `controller.view`。而 ViewController.getView() 在 `view == null && isDestroyed`
-//   时直接抛 RuntimeException——即等待期间该控制器被销毁（快速连续返回、setStackRoot、
-//   弹层秒开秒关等），协程恢复后照旧取视图 → 原生崩溃（JS 无法捕获）。
 //
-// 修法（两类）：
-//   1. ExistingViewFinder.find()：root.view 用 try/catch 包住，销毁视同「找不到该视图」
-//      返回 null（上层 .filter { it.isValid() } 本来就会跳过无效转场）。
-//   2. StackAnimator / ModalAnimator 的每个协程入口 + 每个挂起点恢复之后，检查
-//      isDestroyed：已销毁 = 动画无意义，直接走「动画立即结束」收尾（从 running 动画表
-//      移除并调用 onAnimationEnd/listener.onEnd，保证导航命令正常完结，不悬挂 promise）。
 //
-// ⚠️ 本补丁改的是 node_modules 里 RNN 的 Kotlin 源码（RNN 由源码参与编译），
-//    必须重新打包才在真机生效；由 package.json 的 postinstall 自动应用，重装依赖后不会丢。
 const fs = require('fs')
 const path = require('path')
 
@@ -67,7 +50,6 @@ function patchFile(relPath, replacements) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. ExistingViewFinder.kt —— 转场视图查找容忍「控制器已销毁」
 // ---------------------------------------------------------------------------
 patchFile(
   path.join('views', 'element', 'finder', 'ExistingViewFinder.kt'),
@@ -95,12 +77,10 @@ patchFile(
 )
 
 // ---------------------------------------------------------------------------
-// 2. StackAnimator.kt —— push/pop 协程的销毁守卫
 // ---------------------------------------------------------------------------
 patchFile(
   path.join('viewcontrollers', 'stack', 'StackAnimator.kt'),
   [
-    // 2a. animatePop 协程入口：from/to 任一已销毁 → 直接按「动画立即结束」收尾
     {
       from: `        GlobalScope.launch(Dispatchers.Main.immediate) {
             val set = createPopAnimator(disappearing, onAnimationEnd)`,
@@ -115,8 +95,6 @@ patchFile(
             }
             val set = createPopAnimator(disappearing, onAnimationEnd)`,
     },
-    // 2b. popWithElementTransitions：create() 是挂起点，恢复后补一次销毁检查。
-    //     需要把 onAnimationEnd 传进来才能正常收尾（签名与调用点一起补）。
     {
       from: `    private suspend fun popWithElementTransitions(appearing: ViewController<*>, disappearing: ViewController<*>, resolvedOptions: Options, set: AnimatorSet) {
         val pop = resolvedOptions.animations.pop
@@ -142,8 +120,6 @@ patchFile(
       to: `            if (disappearingOptions.animations.pop.sharedElements.hasValue()) {
                 popWithElementTransitions(appearing, disappearing, disappearingOptions, set, onAnimationEnd)`,
     },
-    // 2c. pushWithElementTransition：协程入口 + awaitRender 恢复后各补一次销毁检查。
-    //     同样把 onAnimationEnd 传进来（签名与调用点一起补）。
     {
       from: `    ) = GlobalScope.launch(Dispatchers.Main.immediate) {
         appearing.setWaitForRender(Bool(true))
@@ -202,13 +178,10 @@ patchFile(
 )
 
 // ---------------------------------------------------------------------------
-// 3. ModalAnimator.kt —— modal show/dismiss 协程的销毁守卫
 // ---------------------------------------------------------------------------
 patchFile(
   path.join('viewcontrollers', 'modal', 'ModalAnimator.kt'),
   [
-    // 3a. showModalWithElementTransition：入口 + awaitRender/create 恢复后守卫。
-    //     需要把 listener 传进来（签名与调用点一起补）。
     {
       from: `        if (animationOptions.hasElementTransitions() && disappearing != null) {
             showModalWithElementTransition(appearing, disappearing, animationOptions, set)`,
@@ -250,7 +223,6 @@ patchFile(
             }
             set.playTogether(appearingFade.getAnimation(appearing.view), transitionAnimators)`,
     },
-    // 3b. showModalWithoutElementTransition 协程入口守卫
     {
       from: `    private fun showModalWithoutElementTransition(appearing: ViewController<*>, disappearing: ViewController<*>?, animationOptions: TransitionAnimationOptions, set: AnimatorSet) {
         GlobalScope.launch(Dispatchers.Main.immediate) {
@@ -274,7 +246,6 @@ patchFile(
         } else {
             showModalWithoutElementTransition(appearing, disappearing, animationOptions, set, listener)`,
     },
-    // 3c. dismiss 协程入口守卫
     {
       from: `        GlobalScope.launch(Dispatchers.Main.immediate) {
             if (runningAnimators.containsKey(disappearing)) {
@@ -293,8 +264,6 @@ patchFile(
                 listener.onEnd()
             } else {`,
     },
-    // 3d. setupDismissAnimationWithSharedElementTransition：create() 恢复后补检查
-    //     （签名与调用点一起补 listener）
     {
       from: `                if (animationOptions.hasElementTransitions() && appearing != null) {
                     setupDismissAnimationWithSharedElementTransition(disappearing, appearing, animationOptions, set)`,

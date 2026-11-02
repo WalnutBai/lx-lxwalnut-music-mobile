@@ -8,21 +8,16 @@ import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
 
 export interface MyListToolsType {
-  /** 在指定屏幕位置弹出歌单操作菜单（新建/重命名/排序/去重/导入导出/同步/删除） */
   showMenu: (info: { listInfo: LX.List.MyListInfo; index: number }, position: Position) => void
-  /** 弹出新建歌单弹窗（position 为插入位置） */
   showCreate: (position: number) => void
 }
 
 interface MyListProps {
-  /**
-   * 只挂载菜单/编辑弹层栈、不渲染歌单列表（样式四歌单管理三点菜单复用，2026-10-03）。
-   * 默认 true 保持原行为：列表 + changeLoveListVisible 事件懒挂载。
-   */
   showList?: boolean
+  onJumpToList?: () => void
 }
 
-const MyList = forwardRef<MyListToolsType, MyListProps>(({ showList = true }, ref) => {
+const MyList = forwardRef<MyListToolsType, MyListProps>(({ showList = true, onJumpToList }, ref) => {
   const [visible, setVisible] = useState(!showList)
   const listMenuRef = useRef<ListMenuType>(null)
   const listNameEditRef = useRef<ListNameEditType>(null)
@@ -60,7 +55,7 @@ const MyList = forwardRef<MyListToolsType, MyListProps>(({ showList = true }, re
       {showList ? (
         <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
       ) : null}
-      <ListNameEdit ref={listNameEditRef} />
+      <ListNameEdit ref={listNameEditRef} onJumpToList={onJumpToList} />
       <ListMusicSort ref={listMusicSortRef} />
       <DuplicateMusic ref={duplicateMusicRef} />
       <ListImportExport ref={listImportExportRef} />

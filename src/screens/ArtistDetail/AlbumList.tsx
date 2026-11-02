@@ -26,9 +26,7 @@ interface AlbumListProps {
   hasMore: boolean
   onLoadMore: () => void
   onRefresh: () => void
-  /** 列表顶部占位（歌手详情页用来给可折叠头部留位置） */
   ListHeaderComponent?: FlatListProps<any>['ListHeaderComponent']
-  /** 列表滚动回调（歌手详情页用来驱动头部折叠） */
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   viewMode: 'grid' | 'list'
 }

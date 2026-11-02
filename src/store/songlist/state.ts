@@ -29,10 +29,6 @@ export declare interface ListInfoItem {
   play_count?: string
   id: string
   author: string
-  /**
-   * 歌单发布者头像地址。五平台详情接口不一定都有，取不到时为空串。
-   * 抽取实现见 `utils/musicSdk/utils.js` 的 `pickAuthorAvatar`。
-   */
   authorAvatar?: string
   name: string
   time?: string
@@ -71,7 +67,6 @@ export declare interface ListDetailInfo {
     img?: string
     desc?: string
     author?: string
-    /** 发布者头像地址，五平台详情接口不一定都有（见 utils/musicSdk/utils.js 的 pickAuthorAvatar） */
     authorAvatar?: string
     play_count?: string
     userId?: string | number

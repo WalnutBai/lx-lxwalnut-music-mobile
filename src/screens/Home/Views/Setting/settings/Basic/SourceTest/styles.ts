@@ -148,6 +148,10 @@ export const styles = StyleSheet.create({
     marginBottom: 12,
   },
 
+  checkboxRowTight: {
+    marginTop: 2,
+  },
+
   optionGroupLabel: {
     fontSize: 13,
     color: '#666666',
@@ -248,13 +252,16 @@ export const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
-  fullResultContainer: {
+  bucketContainer: {
     marginTop: 8,
-    padding: 10,
-    backgroundColor: 'rgba(255, 193, 7, 0.12)',
+    paddingTop: 4,
+    paddingBottom: 8,
+    paddingLeft: 10,
+    paddingRight: 10,
+    backgroundColor: 'rgba(128, 128, 128, 0.06)',
     borderRadius: 8,
     borderLeftWidth: 4,
-    borderLeftColor: '#F39C12',
+    borderLeftColor: 'transparent',
   },
   fullResultRow: {
     flexDirection: 'row',
@@ -271,28 +278,71 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     color: 'rgba(0, 0, 0, 0.3)',
   },
-  fullResultActual: {
+  tierBadge: {
+    flexShrink: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  tierBadgeText: {
     fontSize: 12,
     fontWeight: '600',
-    flexShrink: 0,
+    lineHeight: 17,
   },
-  fullStatsBarText: {
-    fontSize: 7,
-    fontWeight: '600',
+  bucketRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  bucketCell: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  bucketCellEmpty: {
+    opacity: 0.7,
+  },
+  bucketLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  bucketCount: {
+    fontSize: 15,
+    fontWeight: '700',
+    lineHeight: 19,
+  },
+  tiersSummary: {
+    fontSize: 11,
     marginBottom: 4,
   },
-  warningContainer: {
-    marginTop: 8,
-    padding: 10,
-    backgroundColor: 'rgba(255, 193, 7, 0.12)',
-    borderRadius: 8,
-    borderLeftWidth: 4,
-    borderLeftColor: '#F39C12',
+  historyItem: {
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  warningText: {
+  historyTime: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  historyMeta: {
     fontSize: 12,
-    lineHeight: 18,
-    color: '#D35400',
+    marginBottom: 2,
+  },
+  historyBackBtn: {
+    paddingVertical: 6,
+    marginBottom: 4,
+  },
+  historyLogBlock: {
+    marginTop: 12,
+  },
+  historyLogScroll: {
+    maxHeight: 220,
+    marginTop: 4,
   },
   errorContainer: {
     marginTop: 8,

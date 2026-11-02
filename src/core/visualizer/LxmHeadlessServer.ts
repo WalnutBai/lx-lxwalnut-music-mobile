@@ -84,13 +84,8 @@ class LxmHeadlessServer {
 
   send(type: string, data: Record<string, any> = {}) {
     if (type === 'loadAndPlay' && data.url) {
-      // 所有在线音频统一经本地代理转发：代理回 Access-Control-Allow-Origin: *，
-      // 解决「部分 WebView 因最终音频 CDN（如 kuwo）无 CORS 头，导致 <audio crossOrigin=anonymous>
-      // 请求失败、地形不出声/不播放」的问题。bilibili/WebDAV 原本就走代理，此处统一为全量。
-      // proxyUrl 在代理未就绪(proxyPort<=0)或URL非http时原样返回，等价于旧行为，不会更差。
       const isLocal = data.url.includes('127.0.0.1') || data.url.startsWith('file://')
       if (!isLocal) {
-        // WebDAV 直链：通过本地代理注入 Basic Auth 认证头
         const webdavUrl = settingState.setting['sync.webdav.url']
         let auth: string | undefined
         if (webdavUrl) {
@@ -105,13 +100,12 @@ class LxmHeadlessServer {
       }
     }
     const msg = JSON.stringify({ type, ...data })
-    // 脱敏 + 精简：避免敏感信息/超大载荷污染日志（发布版）
     const logData: Record<string, any> = { ...data }
     if (typeof logData.url === 'string' && logData.url.includes('auth=')) {
       logData.url = logData.url.replace(/auth=[^&]+/, 'auth=***')
     }
-    if (type === 'loadAndPlay') delete logData.lrc          // 歌词体量大，发布版不输出
-    if (type === 'loadPlaylist') logData.list = `[${logData.list?.length ?? 0} 首]` // 100 项列表只记数量
+    if (type === 'loadAndPlay') delete logData.lrc
+    if (type === 'loadPlaylist') logData.list = `[${logData.list?.length ?? 0} 首]`
     if (!this.isReady) {
       this.pendingMessages.push(msg)
       return
@@ -124,7 +118,6 @@ class LxmHeadlessServer {
     const pMusicInfo = (playerState.playMusicInfo as any)?.musicInfo
     if (!pMusicInfo) return ''
 
-    // WebDAV 歌曲：直接获取直链 URL，不依赖 _qualitys 和 online getMusicUrl
     const isWebDAVMusic = 'webdav' in pMusicInfo.meta && (pMusicInfo.meta as any).webdav === true
     if (isWebDAVMusic) {
       try {

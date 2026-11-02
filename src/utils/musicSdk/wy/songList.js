@@ -63,16 +63,6 @@ export default {
     const { id, cookie } = await this.getListId(rawId)
     if (cookie) this.cookie = cookie
 
-    // 双端点策略（2026-09-20 真机/沙箱实测修正旧结论）：
-    // - 匿名 weapi 与 linux/forward 的 trackIds 都是全量返回（4409 首歌单实测两端点均 4409 条），
-    //   旧注释「weapi 截断 2000 首只回 990」已证伪（提交 2869d29 引入的错误归因）。
-    // - 之前「不填 CK 就报错」的真相：linux/forward 是网易 Linux 客户端端点，部分网络 IP
-    //   （校园网/蜂窝 CGNAT 等共享出口）会触发 -462 人机验证 / 405 操作频繁；填 CK 只是
-    //   让登录态绕过 IP 风控。weapi（网页端点）在同网络下实测不触发。
-    // - 主用 weapi（对齐上游 lx-lxwalnut），失败回退 linux/forward，两全其美；
-    //   重试前退避 1s，避免无间隔连发加重 IP 频控。
-    // - Cookie 交给请求层统一注入（utils/request.js 对 music.163.com 注入 common.wy_cookie），
-    //   仅「id###token」私有歌单场景显式带 token，避免大小写两个 Cookie 头并存。
     const headersBase = {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
@@ -82,7 +72,6 @@ export default {
     if (cookie) headersBase.cookie = cookie
 
     let body = null
-    // 终态错误（401 隐私歌单 / -462 IP 风控人机验证）：重试无意义，直接抛给页面
     let terminalError = null
     try {
       const requestObj_listDetail = httpFetch('https://music.163.com/weapi/v3/playlist/detail', {
@@ -104,7 +93,6 @@ export default {
       } else if (r.body?.code === 401) {
         terminalError = new Error(r.body.message || '该歌单为隐私歌单或需要登录')
       } else if (r.body?.code === -462) {
-        // -462 verifyType 40：网易对该网络 IP 要求人机验证，换端点/重试都无效
         terminalError = new Error('网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试')
       } else {
         console.log(`[wy 歌单详情] weapi 主端点失败（code=${r.body?.code} status=${r.statusCode}），改走 linux/forward 兜底`)
@@ -115,7 +103,6 @@ export default {
     if (terminalError) throw terminalError
 
     if (!body) {
-      // 兜底：网易 Linux 客户端端点（对齐上游 lx-music-mobile 的传统实现）
       try {
         const requestObj_listDetailFallback = httpFetch('https://music.163.com/api/linux/forward', {
           method: 'post',
@@ -154,7 +141,6 @@ export default {
     if (terminalError) throw terminalError
 
     if (!body) {
-      // 退避后再重试：无间隔连发会加重网易 IP 频控（405 操作频繁）
       await new Promise((resolve) => setTimeout(resolve, 1000))
       return this.getListDetail(rawId, page, ++tryNum)
     }
@@ -171,30 +157,16 @@ export default {
           img: body.playlist.coverImgUrl,
           desc: body.playlist.description,
           author: body.playlist.creator.nickname,
-          // 发布者头像：网易云 creator 对象自带 avatarUrl（歌单详情页发布者行渲染用）
           authorAvatar: body.playlist.creator.avatarUrl || '',
           userId: body.playlist.userId,
         },
       }
     }
 
-    // ⚠️ 这里必须是 1000，与上游（lx-music-mobile）一致；且必须配合
-    // core/songlist.ts 的 getListDetailLimit 使用「上游 break 版」实现。
-    // 两者是配对的：SDK 一次拿 1000 首 → 内存切成 33 个 30 首的本地页槽。
-    // 4639 首的歌单只需 5 次 HTTP（上游实测），而不是 155 次。
-    // 若改成 30，则每页 1 次 HTTP = 155 次连续往返 ≈ 15~45 秒（这就是本仓「加载很久」的根因）。
-    // ⚠️ 不要只改这里：limit 与 getListDetailLimit 的切页实现必须同时是「上游版」，混用会丢歌。
     const limit = 1000
     const rangeStart = (page - 1) * limit
     let list
     try {
-      // ⚠️ 第三个参数 forceQualityDetail 必须是 false（= 不传），对齐上游。
-      // 传 true 会强制 musicDetail.filterList 走 else 分支 →
-      // getBatchMusicQualityInfo(idList) → 「每首歌一个 HTTP 请求」。
-      // 1000 首的歌单 = 1000 个并发请求，全部失败并刷屏
-      // 「获取歌曲 xxx 音质信息失败」——这就是「更新批量报错 + 时长巨长」的根因。
-      // 不传时走 if 分支：直接从接口返回的 songs[].hMusic/mMusic/lMusic/sqMusic/hrMusic
-      // 字段同步读音质，**零额外请求**。上游多年来一直是这么做的。
       list = (await musicDetailApi.getList(body.playlist.trackIds.slice(rangeStart, limit * page).map((trackId) => trackId.id))).list
     } catch (err) {
       console.log(err instanceof Error ? err.message : err)
@@ -214,7 +186,6 @@ export default {
         img: body.playlist.coverImgUrl,
         desc: body.playlist.description,
         author: body.playlist.creator.nickname,
-        // 发布者头像：网易云 creator 对象自带 avatarUrl（歌单详情页发布者行渲染用）
         authorAvatar: body.playlist.creator.avatarUrl || '',
         userId: body.playlist.userId,
       },

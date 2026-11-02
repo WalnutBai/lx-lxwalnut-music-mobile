@@ -1,11 +1,8 @@
-// 通用本地封面组件（列表行用）—— 与播放器一致的实时抽取兜底策略
-// 样式为「圆形光碟」：有封面时圆形裁切，无封面时绘制黑胶唱片（深色圆盘 + 唱片纹 + 中心孔）
 import { memo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Image from '@/components/common/Image'
 import { useLocalCover } from './useLocalCover'
 
-/** 黑胶唱片占位（无封面时显示）：深色圆盘 + 唱片纹同心圆 + 高光 + 中心标签孔 */
 export const VinylDisc = memo(({ size }: { size: number }) => (
   <View
     style={{
@@ -18,7 +15,6 @@ export const VinylDisc = memo(({ size }: { size: number }) => (
       overflow: 'hidden',
     }}
   >
-    {/* 唱片纹（同心圆） */}
     <View
       style={{
         position: 'absolute',
@@ -49,7 +45,6 @@ export const VinylDisc = memo(({ size }: { size: number }) => (
         borderColor: 'rgba(255,255,255,0.05)',
       }}
     />
-    {/* 斜向高光 */}
     <View
       style={{
         position: 'absolute',
@@ -62,7 +57,6 @@ export const VinylDisc = memo(({ size }: { size: number }) => (
         transform: [{ rotate: '-30deg' }],
       }}
     />
-    {/* 中心标签 + 孔 */}
     <View
       style={{
         width: size * 0.3,
@@ -88,7 +82,6 @@ export const VinylDisc = memo(({ size }: { size: number }) => (
 export default memo(
   ({ uri, path, size = 52 }: { uri?: string | null; path?: string; size?: number }) => {
     const { pic, refresh } = useLocalCover(path, uri || undefined)
-    // 无封面：显示黑胶唱片占位；有封面：圆形裁切
     if (!pic) return <VinylDisc size={size} />
     return (
       <Image

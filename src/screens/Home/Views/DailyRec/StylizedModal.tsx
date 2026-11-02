@@ -131,7 +131,17 @@ export default memo(({ visible, onClose, onConfirm }: StylizedModalProps) => {
       onRequestClose={onClose}
     >
       <TouchableOpacity activeOpacity={1} onPress={onClose} style={[styles.overlay, { backgroundColor: 'rgba(0,0,0,0.6)' }]}>
-        <TouchableOpacity activeOpacity={1} style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
+        {/* 与底栏同款暗色卡 */}
+        <TouchableOpacity
+          activeOpacity={1}
+          style={[
+            styles.container,
+            {
+              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+              borderColor: theme['c-surface-border'],
+            },
+          ]}
+        >
           <View style={[styles.header, { borderBottomColor: theme['c-border-background'] }]}>
             <Text size={18} style={{ fontWeight: 'bold', color: theme['c-font'] }}>选择风格标签</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -140,7 +150,6 @@ export default memo(({ visible, onClose, onConfirm }: StylizedModalProps) => {
           </View>
           
           <View style={styles.content}>
-            {/* 左侧分类 */}
             <View style={[styles.categoryList, { borderRightColor: theme['c-border-background'] }]}>
               <ScrollView
                 style={styles.categoryScroll}
@@ -172,7 +181,6 @@ export default memo(({ visible, onClose, onConfirm }: StylizedModalProps) => {
               </ScrollView>
             </View>
             
-            {/* 右侧标签 */}
             <ScrollView style={styles.tagList} contentContainerStyle={styles.tagListContent}>
               <Text size={12} color={theme['c-font-label']} style={{ marginBottom: 10 }}>
                 {selectedCategoryName === '情感' ? '最多可选择 1 个标签' : '最多可选择 5 个标签'}

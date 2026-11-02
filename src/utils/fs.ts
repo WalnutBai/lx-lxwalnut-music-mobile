@@ -55,7 +55,6 @@ export const hash = async (path: string, algorithm: HashAlgorithm) =>
 export const readFile = async (path: string, encoding?: Encoding) =>
   FileSystem.readFile(path, encoding)
 
-// 用 RNFS 读取文件为 base64（兼容普通路径和 file:// URI）
 export const readFileAsBase64 = async (path: string): Promise<string> => {
   return RNFS.readFile(path, 'base64')
 }

@@ -38,7 +38,6 @@ const CircularProgress = memo(({ size, strokeWidth = 3 }: Props) => {
   return (
     <View style={[styles.container, { width: size, height: size }]} pointerEvents="none">
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {/* 底层：完整一圈占位底环，始终完整显示 */}
         <Circle
           cx={size / 2}
           cy={size / 2}
@@ -48,7 +47,6 @@ const CircularProgress = memo(({ size, strokeWidth = 3 }: Props) => {
           fill="none"
           opacity={0.15}
         />
-        {/* 上层：动态进度条 */}
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}

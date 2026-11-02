@@ -6,7 +6,6 @@ import { useTheme } from '@/store/theme/hook'
 
 import usePageScale from '../usePageScale'
 
-// 设计值：热区 32 / 图标 22，渲染尺寸由 usePageScale 等比计算
 export const BTN_WIDTH_RAW = 32
 export const BTN_ICON_SIZE_RAW = 22
 

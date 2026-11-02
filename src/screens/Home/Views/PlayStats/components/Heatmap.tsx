@@ -12,7 +12,6 @@ interface CellProps {
   size: number
   onPress?: (day: HeatmapDay) => void
   selected?: boolean
-  /** 日历模式下显示日期数字 */
   showLabel?: boolean
 }
 
@@ -59,7 +58,6 @@ export const HeatCell = memo(({ day, size, onPress, selected, showLabel }: CellP
 })
 
 interface HeatmapProps {
-  /** 每列一周（周一 → 周日） */
   weeks: HeatmapDay[][]
   cellSize?: number
   lessText: string

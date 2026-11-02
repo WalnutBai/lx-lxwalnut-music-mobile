@@ -13,10 +13,8 @@ import { clearCookiesByDomains } from '@/utils/cookies'
 
 const LOGIN_URL = 'https://y.qq.com/n/ryqq/login'
 
-// 退出登录时只清这些域名，不再用会清空全部域名的 CookieManager.clearAll()。
 const QQ_COOKIE_DOMAINS = ['https://y.qq.com', 'https://ptlogin2.qq.com']
 
-// 网页登录成功后，y.qq.com 会写入的登录态字段。缺了这些说明登录还没完成。
 const QQ_SESSION_FIELDS = ['qqmusic_key', 'qm_keyst', 'p_skey', 'skey']
 
 const hasQQSession = (cookie: string) => {
@@ -43,7 +41,7 @@ const Header = ({ onClose, onLogout }: { onClose: () => void; onLogout: () => vo
         {
           height: 56 + statusBarHeight,
           paddingTop: statusBarHeight,
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
         },
       ]}
     >
@@ -124,8 +122,6 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         toast('未获取到Cookie，请确认QQ登录已完成后重试')
         return
       }
-      // 只判长度不够：没登录完就点「获取Cookie」，会把半成品 jar 存成正式 CK，
-      // 之后请求失败又显示「已过期」。这里要求必须含登录态字段。
       if (!hasQQSession(cookieString)) {
         log.warn('ACCOUNT cookie_rejected platform=tx stage=validate reason=invalid_param action=keep_old_cookie')
         toast('未检测到 QQ 登录态，请等登录完全完成（约 3 秒）后再点获取Cookie', 'long')
@@ -141,8 +137,6 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
   }
   const handleLogout = async () => {
     try {
-      // ⚠️ 原来是 CookieManager.clearAll()，在 Android 上会清空**所有域名**的 cookie，
-      // 把网易 / 小米 / 酷狗的会话一起干掉。这里只清 QQ 自己的域名。
       await clearCookiesByDomains(QQ_COOKIE_DOMAINS)
       global.app_event.emit('tx-cookie-set', '')
       toast('已退出登录')
@@ -179,7 +173,7 @@ const QQWebLoginModal = forwardRef<QQWebLoginModalType, object>((props, ref) => 
         <View
           style={[
             styles.footer,
-            { backgroundColor: theme['c-content-background'], borderTopColor: theme['c-border'] },
+            { backgroundColor: theme['c-music-bar'] || theme['c-page-base'], borderTopColor: theme['c-border'] },
           ]}
         >
           <View style={[styles.footerCard, { backgroundColor: '#fff5f5', borderColor: '#ffd6d6' }]}>

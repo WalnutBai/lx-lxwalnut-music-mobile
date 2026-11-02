@@ -42,6 +42,7 @@ npm run publish <version>      # Update changelog version (publish/index.js)
 - **Editorconfig**: 2-space indent, LF, UTF-8, trim trailing whitespace, final newline
 - **Path alias**: `@/` maps to `src/` (Babel + tsconfig)
 - **Platform files**: `.android.ts` / `.ios.ts` / `.android.tsx` / `.ios.tsx` extensions resolved by babel-plugin-module-resolver
+- **Comments**: do not add comments by default — make the code self-explanatory. If a comment is genuinely necessary it **must be written in English**; **Chinese comments are forbidden** (all ~7.8k Chinese comments were stripped from `src/`, `scripts/`, `android/`, `publish/` on 2026-11-02). Directive-only comments (`eslint-disable`, `@ts-*`, `@license`) may stay even if they carry a Chinese reason.
 
 ## Build / CI Gotchas
 

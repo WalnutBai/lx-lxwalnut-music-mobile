@@ -1,8 +1,36 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Animated, BackHandler, Easing, Modal, StyleSheet, TouchableWithoutFeedback, View } from 'react-native'
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react'
+import {
+  BackHandler,
+  Dimensions,
+  Modal,
+  StyleSheet,
+  TouchableWithoutFeedback,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native'
+import Animated, {
+  Easing as RNEasing,
+  Extrapolation,
+  ReduceMotion,
+  cancelAnimation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useWindowSize } from '@/utils/hooks'
+import useBottomInset from '@/hooks/useBottomInset'
 import { useSettingValue } from '@/store/setting/hook'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
+import { setSlideUpPanelTransitioning } from './slideUpPanelTransition'
 
 export interface AnimatedSlideUpPanelType {
   setVisible: (visible: boolean) => void
@@ -12,65 +40,252 @@ interface Props {
   children: React.ReactNode
   onHide?: () => void
   onHeightChange?: (height: number) => void
-  height: number
+  /**
+   * 面板高度。
+   * - 传数字 = 固定高度（内容超出会被裁，播放列表这种要塞满屏的用）；
+   * - **不传 = 高度随内容自适应**（`maxHeight` 90%），内容多高面板就多高 ——
+   *   凡是"手算高度"的地方都应该走这个，算错一点就是最后一行被裁
+   *   （2026-11-02 插件安装面板连报三次"底部截断"就是算错 53dp 造成的）。
+   */
+  height?: number
+  /**
+   * 不用 RN `Modal`，直接在当前页面里铺一层 `absoluteFill` 覆盖层（2026-11-02）。
+   *
+   * 为什么需要：Modal 在 Android 上是独立 Dialog，键盘弹出时**不一定跟着 resize**，
+   * 面板会停在原来的位置被输入法整个盖住 —— 插件安装面板的 URL 输入就撞上了这个问题
+   * （用户：「我在输入时完全是盲输」）。页内覆盖层没有这个毛病：Activity 的
+   * `adjustResize` 会把页面高度压小，`bottom: 0` 的面板自然就顶到键盘上方。
+   *
+   * ⚠️ 只在「覆盖层所在页面本身没有更高层结构（抽屉/Dock）」时用 inline；
+   * 否则页内 zIndex 压不住那些层，还是得走 Modal。
+   */
+  inline?: boolean
 }
 
+export const SLIDE_UP_OPEN_DURATION = 240
+const CLOSE_DURATION = 180
+
+const PREHEAT_FRAMES = 2
+const PREHEAT_FALLBACK_MS = 350
+
 const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
-  ({ children, onHide, onHeightChange, height }, ref) => {
+  ({ children, onHide, onHeightChange, height, inline = false }, ref) => {
     const { height: windowHeight } = useWindowSize()
+    // 系统导航条高度（原生量）：面板要延伸进这块区域，否则底边会停在它上面
+    const bottomInset = useBottomInset()
     const [isVisible, setIsVisible] = useState(false)
-    const animatedValue = useRef(new Animated.Value(windowHeight)).current
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const hideStatusBar = useSettingValue('common.hideStatusBar')
 
+    const hiddenOffset = Math.max(
+      1,
+      Number.isFinite(windowHeight) && windowHeight > 0
+        ? windowHeight
+        : Dimensions.get('window').height
+    )
+
+    const offset = useSharedValue(hiddenOffset)
+    const openedRef = useRef(false)
+    const tokenRef = useRef(0)
+    const pendingOpenRef = useRef(false)
+    const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    const clearFallback = useCallback(() => {
+      if (fallbackTimerRef.current) {
+        clearTimeout(fallbackTimerRef.current)
+        fallbackTimerRef.current = null
+      }
+    }, [])
+
+    const finishOpen = useCallback(() => {
+      setSlideUpPanelTransitioning(false)
+    }, [])
+
+    const finishHide = useCallback(() => {
+      setSlideUpPanelTransitioning(false)
+      setIsVisible(false)
+      onHide?.()
+    }, [onHide])
+
+    const startOpenAnimation = useCallback(() => {
+      pendingOpenRef.current = false
+      clearFallback()
+      const token = tokenRef.current
+      const handleFinished = (finished: boolean) => {
+        if (!finished || !openedRef.current || tokenRef.current !== token) return
+        finishOpen()
+      }
+      offset.value = withTiming(
+        0,
+        {
+          duration: SLIDE_UP_OPEN_DURATION,
+          easing: RNEasing.out(RNEasing.cubic),
+          reduceMotion: ReduceMotion.Never,
+        },
+        (finished) => {
+          'worklet'
+          runOnJS(handleFinished)(finished === true)
+        }
+      )
+    }, [clearFallback, finishOpen, offset])
+
     const show = useCallback(() => {
+      if (openedRef.current) return
+      openedRef.current = true
+      tokenRef.current += 1
+      cancelAnimation(offset)
+      setSlideUpPanelTransitioning(true)
+      setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
+      offset.value = hiddenOffset
+      pendingOpenRef.current = true
       setIsVisible(true)
-      animatedValue.setValue(windowHeight)
-      Animated.timing(animatedValue, {
-        toValue: 0,
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start()
-    }, [animatedValue, windowHeight])
+      clearFallback()
+      fallbackTimerRef.current = setTimeout(() => {
+        fallbackTimerRef.current = null
+        if (!pendingOpenRef.current || !openedRef.current) return
+        startOpenAnimation()
+      }, PREHEAT_FALLBACK_MS)
+    }, [
+      clearFallback,
+      hiddenOffset,
+      hideNavigationBar,
+      hideStatusBar,
+      offset,
+      startOpenAnimation,
+    ])
 
     const hide = useCallback(() => {
-      Animated.timing(animatedValue, {
-        toValue: windowHeight,
-        duration: 180,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => {
+      if (!openedRef.current) return
+      openedRef.current = false
+      const token = ++tokenRef.current
+      cancelAnimation(offset)
+      if (pendingOpenRef.current) {
+        pendingOpenRef.current = false
+        clearFallback()
+        setSlideUpPanelTransitioning(false)
         setIsVisible(false)
         onHide?.()
-      })
-    }, [animatedValue, onHide, windowHeight])
+        return
+      }
+      setSlideUpPanelTransitioning(true)
+      const handleFinished = (finished: boolean) => {
+        if (!finished || tokenRef.current !== token) return
+        finishHide()
+      }
+      offset.value = withTiming(
+        hiddenOffset,
+        {
+          duration: CLOSE_DURATION,
+          easing: RNEasing.in(RNEasing.cubic),
+          reduceMotion: ReduceMotion.Never,
+        },
+        (finished) => {
+          'worklet'
+          runOnJS(handleFinished)(finished === true)
+        }
+      )
+    }, [clearFallback, finishHide, hiddenOffset, offset, onHide])
 
-    useImperativeHandle(ref, () => ({
-      setVisible(visible) {
-        if (visible) show()
-        else if (isVisible) hide()
-      },
-    }), [hide, isVisible, show])
+    useImperativeHandle(
+      ref,
+      () => ({
+        setVisible(visible) {
+          if (visible) show()
+          else hide()
+        },
+      }),
+      [hide, show]
+    )
 
     useEffect(() => {
+      if (!isVisible) return
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (!isVisible) return false
+        if (!openedRef.current) return false
         hide()
         return true
       })
       return () => subscription.remove()
     }, [hide, isVisible])
 
-    useEffect(() => {
-      if (isVisible) {
-        requestAnimationFrame(() => {
-          setSystemBarsVisibility(hideNavigationBar, hideStatusBar)
-        })
-      }
-    }, [isVisible, hideNavigationBar, hideStatusBar])
+    useEffect(
+      () => () => {
+        clearFallback()
+        cancelAnimation(offset)
+        if (openedRef.current || pendingOpenRef.current) {
+          openedRef.current = false
+          pendingOpenRef.current = false
+          setSlideUpPanelTransitioning(false)
+        }
+      },
+      [clearFallback, offset]
+    )
+
+    const handlePanelLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        onHeightChange?.(event.nativeEvent.layout.height)
+        if (!pendingOpenRef.current) return
+        let frames = PREHEAT_FRAMES
+        const step = () => {
+          frames -= 1
+          if (frames > 0) {
+            requestAnimationFrame(step)
+            return
+          }
+          if (!pendingOpenRef.current || !openedRef.current) return
+          startOpenAnimation()
+        }
+        requestAnimationFrame(step)
+      },
+      [onHeightChange, startOpenAnimation]
+    )
+
+    const panelAnimatedStyle = useAnimatedStyle(
+      () => ({ transform: [{ translateY: offset.value }] }),
+      []
+    )
+    const backdropAnimatedStyle = useAnimatedStyle(
+      () => ({
+        opacity: interpolate(offset.value, [0, hiddenOffset], [1, 0], Extrapolation.CLAMP),
+      }),
+      [hiddenOffset]
+    )
 
     if (!isVisible) return null
+
+    const content = (
+      <View style={StyleSheet.absoluteFill}>
+        <TouchableWithoutFeedback onPress={hide}>
+          <Animated.View
+            style={[StyleSheet.absoluteFill, styles.backdrop, backdropAnimatedStyle]}
+          />
+        </TouchableWithoutFeedback>
+        <Animated.View
+          onLayout={handlePanelLayout}
+          style={[
+            styles.panel,
+            /*
+              ⚠️ 2026-11-02 用户：「这个 bug 就是小白条区域不被显示」。
+              两条路，取决于渲染在哪个窗口：
+                · inline（页内）：宿主 Activity 已经是 edge-to-edge
+                  （`MainActivity` 有 `setDecorFitsSystemWindows(false)` + 导航条透明），
+                  所以 `bottom: 0` 就是**屏幕最底（含小白条区域）**，不需要任何偏移。
+                · Modal（独立 Dialog 窗口）：它不吃 Activity 的 edge-to-edge，
+                  底边停在导航条上方 —— 用原生量出来的 `bottomInset` 把面板往下探一截，
+                  同时给内容补同样的 padding，保证内容不被手势条压住。
+            */
+            inline ? null : { bottom: -bottomInset, paddingBottom: bottomInset },
+            // 不传 height = 随内容自适应（上限 90% 屏高），任何设备/缩放下都不会裁掉最后一行
+            height == null ? styles.panelAuto : { height },
+            panelAnimatedStyle,
+          ]}
+        >
+          {children}
+        </Animated.View>
+      </View>
+    )
+
+    // inline：页内覆盖层，让 Activity 的 adjustResize 把面板一起顶到键盘上方（见 Props.inline）
+    if (inline) return content
 
     return (
       <Modal
@@ -78,35 +293,23 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         hardwareAccelerated
         onRequestClose={hide}
         statusBarTranslucent
+        /*
+          ⚠️ 2026-11-02 用户：「播放列表只有一小部分在下面、被强制截断，最底下能看到穿透的文案」。
+          根因：Modal 默认**不覆盖系统导航条区域**，面板 `bottom: 0` 只是贴在"Modal 的底"，
+          而 Modal 的底在导航条上方 —— 于是屏幕最下面留了一条，露出底下的页面。
+          加上 `navigationBarTranslucent` 让 Modal 铺满到屏幕最底。
+        */
+        navigationBarTranslucent
         transparent
         visible
       >
-        <View style={StyleSheet.absoluteFill}>
-          <TouchableWithoutFeedback onPress={hide}>
-            <Animated.View
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: 'rgba(0, 0, 0, 0.45)',
-                  opacity: animatedValue.interpolate({
-                    inputRange: [0, windowHeight],
-                    outputRange: [1, 0],
-                  }),
-                },
-              ]}
-            />
-          </TouchableWithoutFeedback>
-          <Animated.View
-            onLayout={(event) => onHeightChange?.(event.nativeEvent.layout.height)}
-            style={[styles.panel, { height, transform: [{ translateY: animatedValue }] }]}
-          >
-            {children}
-          </Animated.View>
-        </View>
+        {content}
       </Modal>
     )
   }
 )
+
+AnimatedSlideUpPanel.displayName = 'AnimatedSlideUpPanel'
 
 const styles = StyleSheet.create({
   panel: {
@@ -114,7 +317,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    zIndex: 1,
   },
+  /** 自适应高度：只给上限，实际高度由内容决定 */
+  panelAuto: { maxHeight: '90%' },
+  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
 })
 
 export default AnimatedSlideUpPanel

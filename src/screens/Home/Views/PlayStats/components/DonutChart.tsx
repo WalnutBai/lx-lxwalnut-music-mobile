@@ -16,15 +16,11 @@ interface Props {
   segments: DonutSegment[]
   size?: number
   strokeWidth?: number
-  /** 圆环中心主文案 */
   centerTitle: string
-  /** 圆环中心副文案 */
   centerSubtitle?: string
-  /** 右侧图例的数值格式化 */
   formatValue?: (seg: DonutSegment) => string
 }
 
-/** 甜甜圈图：SVG 圆环 + strokeDasharray 分段 */
 export default memo(
   ({ segments, size = 132, strokeWidth = 20, centerTitle, centerSubtitle, formatValue }: Props) => {
     const theme = useTheme()
@@ -37,7 +33,6 @@ export default memo(
       .filter((s) => s.value > 0)
       .map((seg) => {
         const ratio = total > 0 ? seg.value / total : 0
-        // 留 1px 间隙，视觉上分段更清楚
         const length = Math.max(circumference * ratio - 1.5, 0)
         const arc = {
           key: seg.key,
@@ -107,7 +102,6 @@ export default memo(
   }
 )
 
-/** 图表配色（与主题色系无关的固定调色板，保证分段可区分） */
 export const CHART_COLORS = [
   '#4C8DFF',
   '#43C6AC',

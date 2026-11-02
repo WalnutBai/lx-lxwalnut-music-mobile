@@ -17,11 +17,6 @@ exports.copyFile = (source, target) =>
     rd.pipe(wr)
   })
 
-/**
- * 时间格式化
- * @param {Date} d 格式化的时间
- * @param {boolean} b 是否精确到秒
- */
 exports.formatTime = (d, b) => {
   const _date = d == null ? new Date() : typeof d == 'string' ? new Date(d) : d
   const year = _date.getFullYear()

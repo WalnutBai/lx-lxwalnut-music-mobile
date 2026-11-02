@@ -56,7 +56,6 @@ export default memo(({ list, now }: Props) => {
     [list, cursor.year, cursor.month]
   )
 
-  // 当月有效选中天：优先保留当月选中日，否则选中当月最后一个有记录的天
   const selectedDay = useMemo(() => {
     if (selectedDayTs != null && calendar.cells.some((c) => c && c.ts === selectedDayTs)) return selectedDayTs
     const activeCells = calendar.cells.filter((c): c is HeatmapDay => !!c && c.count > 0)
@@ -87,8 +86,6 @@ export default memo(({ list, now }: Props) => {
         toast(t('play_stats_calendar_unplayable'))
         return
       }
-      // ⚠️ 与 Overview.handlePlay 相同：必须先按 musicInfo.id 去重（listMusicOverwrite
-      // 写入 TEMP 时会去重），否则下标与实际列表错位 —— 点 A 播 B / 越界无反应。
       const seen = new Set<string>()
       const deduped: typeof playable = []
       for (const item of playable) {
@@ -104,8 +101,6 @@ export default memo(({ list, now }: Props) => {
         targetIndex = 0
       } else {
         const target = items[index]
-        // ⚠️ 与 Overview 相同：按 musicInfo.id 定位（去重保留首条记录，点击行可能是
-        // 同歌的后继重复记录，按记录 id 找会 miss 回退 0）。
         const targetMid = (target?.musicInfo as LX.Music.MusicInfo | null)?.id
         targetIndex = Math.max(
           deduped.findIndex((i) => (i.musicInfo as LX.Music.MusicInfo | null)?.id === targetMid),
@@ -201,7 +196,6 @@ export default memo(({ list, now }: Props) => {
           </Text>
         </Card>
 
-        {/* 联动面板：跟随日历所选日期展示当天所有歌曲 */}
         <Card
           title={dayTitle || t('play_stats_calendar_day_empty')}
           right={

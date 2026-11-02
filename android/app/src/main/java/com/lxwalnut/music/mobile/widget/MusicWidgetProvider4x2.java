@@ -29,11 +29,6 @@ import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * 4x2 桌面小部件：封面(圆角) + 歌名/歌手/专辑 + 进度条 + 上一首/播放暂停/下一首。
- * 与 4x1 (MusicWidgetProvider) 共享同一份 SharedPreferences("MusicWidgetPrefs")，
- * 播放信息由 JS 通过 MusicWidgetModule.updateWidget 推送。
- */
 public class MusicWidgetProvider4x2 extends AppWidgetProvider {
 
     private static final String TAG = "MusicWidget4x2";
@@ -47,9 +42,6 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
     public static final String INTERNAL_ACTION_PREV = "com.lxwalnut.music.mobile.widget.INTERNAL_PREV";
     public static final String INTERNAL_ACTION_NEXT = "com.lxwalnut.music.mobile.widget.INTERNAL_NEXT";
 
-    // 注意：必须使用独立的 prefs 文件，不能与 4x1 (MusicWidgetProvider) 共用！
-    // 因为 updateAllWidgets 同时广播给两个 Provider，若共用 prefs，
-    // 4x1 先写入后 4x2 读到的已是新值 → metaChanged 永远为 false → 文字/封面永不更新。
     private static final String PREFS_NAME = "MusicWidget4x2Prefs";
     private static final String KEY_TITLE = "widget_title";
     private static final String KEY_ARTIST = "widget_artist";
@@ -97,7 +89,6 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
                 // Save to prefs for when widget is recreated
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
-                // 始终检测元数据是否实际变化，以便正确判断是否需要完整刷新
                 String oldTitle = prefs.getString(KEY_TITLE, null);
                 String oldArtist = prefs.getString(KEY_ARTIST, null);
                 String oldArtwork = prefs.getString(KEY_ARTWORK_URL, null);
@@ -213,10 +204,6 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
         views.setProgressBar(R.id.widget_progress, max, progress, false);
     }
 
-    /**
-     * 加载默认 App 图标并裁剪成圆角矩形，作为未播放时的占位封面。
-     * 直接使用 XML 里的 @mipmap/ic_launcher 会显示为直角，必须在这里裁剪。
-     */
     private static Bitmap getDefaultRoundedArtwork(Context context, int sizePx, float radiusPx) {
         try {
             Drawable drawable = context.getDrawable(R.mipmap.ic_launcher);
@@ -239,10 +226,6 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
         }
     }
 
-    /**
-     * 将位图裁剪成圆角矩形。AppWidget 中 ImageView 的圆角只能通过裁剪位图本身实现，
-     * 因为 src 位图会盖住 background 的圆角 shape，导致显示为直角。
-     */
     private static Bitmap getRoundedBitmap(Bitmap bitmap, float radiusPx) {
         Bitmap output = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(output);
@@ -306,7 +289,6 @@ public class MusicWidgetProvider4x2 extends AppWidgetProvider {
                 int size = 128;
                 Bitmap scaled = Bitmap.createScaledBitmap(bitmap, size, size, true);
                 if (scaled != bitmap) bitmap.recycle();
-                // 裁成圆角，与界面圆角风格一致（直角位图会盖住 background 的圆角）
                 Bitmap rounded = getRoundedBitmap(scaled, size * 0.20f);
                 if (rounded != scaled) scaled.recycle();
 

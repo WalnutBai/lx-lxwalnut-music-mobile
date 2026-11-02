@@ -17,13 +17,11 @@ import { createThemeColors } from './utils'
 import { createZip, parseZip, uint8ToBase64, base64ToUint8 } from './zipUtils'
 import { resolveLocalFontPath, THEME_FONT_DIR } from '@/core/theme/font'
 
-// 修复主题颜色格式：将 themeColors 重新生成为 hex 格式
 const fixThemeColorFormat = (theme: LX.Theme): LX.Theme => {
   try {
     const primary = theme.config?.themeColors?.['c-primary']
     const fontColor = theme.config?.themeColors?.['c-1000']
     if (!primary || !fontColor) return theme
-    // 检查是否为 hex 格式（以 # 开头），如果不是则重新生成
     if (!primary.startsWith('#')) {
       theme.config.themeColors = createThemeColors(primary, fontColor, theme.isDark)
       console.log('[Theme] Fixed theme color format for', theme.id)
@@ -61,7 +59,6 @@ export const saveTheme = async (theme: LX.Theme) => {
   global.app_event.webdavSyncChanged('themes')
 }
 
-// 收集一个主题引用的所有本地背景图 URI（亮色+暗色，跳过网络地址）
 const collectThemeImageUris = (theme: LX.Theme): string[] => {
   const uris: string[] = []
   const pushIfLocal = (val: unknown) => {
@@ -91,8 +88,6 @@ export const removeTheme = async (id: string) => {
   console.log('THEME_REMOVE event=referenced_images uris=', collectThemeImageUris(removed))
   await saveUserTheme(userThemes)
   global.app_event.webdavSyncChanged('themes')
-  // 清理被删主题引用的图片文件，防止孤儿文件长期占用存储空间。
-  // 先汇总剩余主题仍引用的图片绝对路径，避免误删被其他主题借用的图片。
   const stillUsed = new Set<string>()
   for (const t of userThemes) {
     for (const uri of collectThemeImageUris(t)) {
@@ -120,9 +115,6 @@ export const removeTheme = async (id: string) => {
       console.error('THEME_REMOVE event=image_delete_failed path=', path, '| error=', err instanceof Error ? err.message : err)
     }
   }
-  // 清理被删主题的专属字体文件（字体按主题 id 命名，每个主题独占，直接删）
-  // 若被删主题正是当前激活主题，Theme.tsx 删除前已先 setTheme('green') 切走，
-  // 主题切换会经 applyThemeFont 恢复默认字体，无需在此处理
   const removedFontRef = removed?.config?.extInfo?.['font-family']
   const removedFontPath = resolveLocalFontPath(removedFontRef)
   if (removedFontPath) {
@@ -136,7 +128,6 @@ export const removeTheme = async (id: string) => {
   console.log('THEME_REMOVE event=finished')
 }
 
-// 验证主题对象结构
 const validateTheme = (data: any): data is LX.Theme => {
   if (!data || typeof data !== 'object') return false
   if (typeof data.id !== 'string' || typeof data.name !== 'string') return false
@@ -150,7 +141,6 @@ const validateTheme = (data: any): data is LX.Theme => {
   return true
 }
 
-// 从 URI 提取图片扩展名（默认 jpg）
 const getImageExt = (uri: string): string => {
   const clean = uri.replace(/^file:\/\//, '').split('?')[0]
   const ext = clean.split('.').pop()?.toLowerCase()
@@ -158,16 +148,12 @@ const getImageExt = (uri: string): string => {
   return 'jpg'
 }
 
-// 将主题中存储的背景图引用解析为本地文件路径（用于读取文件）
-// 返回完整 file:// URI，RNFS.readFile 兼容此格式
 const resolveLocalImgPath = (val: string): string => {
   if (!val || isUrl(val)) return ''
   if (val.startsWith('file://')) return val
-  // 兼容旧数据：纯文件名
   return `file://${privateStorageDirectoryPath}/theme_images/${val}`
 }
 
-// 从 zip 文件列表中提取图片到 theme_images 目录，返回完整 file:// URI
 const extractZipImage = async (
   zipFiles: { name: string; data: Uint8Array; dataStr: string }[],
   zipName: string,
@@ -184,13 +170,11 @@ const extractZipImage = async (
   return `file://${imgPath}`
 }
 
-// 导入主题（支持 zip 压缩包和旧版 json 格式）
 export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | null> => {
   try {
     const isZip = filePath.toLowerCase().endsWith('.zip')
 
     if (isZip) {
-      // zip 格式：解压并提取图片
       const base64Data = await readFile(filePath, 'base64')
       const zipFiles = parseZip(base64Data)
 
@@ -203,7 +187,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
 
       themeData.isCustom = true
 
-      // 生成新ID避免冲突
       if (
         userThemes.some((t) => t.id === themeData.id) ||
         themes.some((t) => t.id === themeData.id)
@@ -211,14 +194,11 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
         themeData.id = 'user_theme_' + Date.now()
       }
 
-      // 确保目录存在
       await mkdir(`${privateStorageDirectoryPath}/theme_images`)
 
-      // 提取竖屏图片
       const portraitName = themeData.config.extInfo['bg-image']
       if (portraitName && !isUrl(portraitName)) {
         if (!portraitName.startsWith('file://')) {
-          // 内嵌于压缩包，解包落盘
           themeData.config.extInfo['bg-image'] = await extractZipImage(
             zipFiles,
             portraitName,
@@ -226,10 +206,8 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
             'portrait'
           )
         }
-        // 已是本机 file:// 路径则保留（兼容旧版 / 同设备再导入），不置空
       }
 
-      // 提取横屏图片
       const landscapeName = themeData.config.extInfo['bg-image-landscape']
       if (landscapeName && !isUrl(landscapeName)) {
         if (!landscapeName.startsWith('file://')) {
@@ -242,7 +220,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
         }
       }
 
-      // 提取暗色主题图片
       if (themeData.darkConfig) {
         const dPortrait = themeData.darkConfig.extInfo['bg-image']
         if (dPortrait && !isUrl(dPortrait)) {
@@ -268,7 +245,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
         }
       }
 
-      // 提取主题字体（zip 内嵌字体文件，随主题一起恢复）
       const fontName = themeData.config.extInfo['font-family']
       if (fontName && !fontName.startsWith('file://')) {
         const fontEntry = zipFiles.find((f) => f.name === fontName)
@@ -287,7 +263,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
             delete themeData.config.extInfo['font-name']
           }
         } else {
-          // zip 内无字体文件：清空引用，避免死链
           delete themeData.config.extInfo['font-family']
           delete themeData.config.extInfo['font-name']
         }
@@ -297,7 +272,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
       return themeData
     }
 
-    // 旧版 json 格式（兼容）
     const content = await readFile(filePath)
     const data = JSON.parse(content)
     const themeData: LX.Theme = Array.isArray(data) ? data[0] : data
@@ -312,7 +286,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
     ) {
       themeData.config.extInfo['bg-image-landscape'] = ''
     }
-    // 旧版 json 无内嵌字体资源，清除非 URL 的失效路径（file:// 本机路径保留，兼容同设备再导入）
     if (
       themeData.config.extInfo['font-family'] &&
       !themeData.config.extInfo['font-family'].startsWith('file://')
@@ -320,7 +293,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
       delete themeData.config.extInfo['font-family']
       delete themeData.config.extInfo['font-name']
     }
-    // 暗色主题（旧版 json 格式无内嵌图片资源，仅清理非 URL 的失效路径）
     if (themeData.darkConfig) {
       if (
         themeData.darkConfig.extInfo['bg-image'] &&
@@ -349,7 +321,6 @@ export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | 
   }
 }
 
-// 导出主题（到 zip 压缩包，包含 theme.json + 竖屏图 + 横屏图）
 export const exportThemeToFile = async (themeId: string, filePath: string): Promise<void> => {
   const theme = userThemes.find((t) => t.id === themeId)
   if (!theme) throw new Error('Theme not found')
@@ -362,7 +333,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
       themeColors: { ...theme.config.themeColors },
     },
   }
-  // 深拷贝暗色配置，确保导出文件包含暗色主题及其背景图
   if (theme.darkConfig) {
     exportData.darkConfig = {
       ...theme.darkConfig,
@@ -371,7 +341,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     }
   }
 
-  // ===== 详细导出日志 =====
   console.log('THEME_EXPORT event=start')
   console.log('THEME_EXPORT event=target theme_id=', themeId, '| found=', !!theme, '| name=', theme?.name)
   console.log(
@@ -390,7 +359,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
 
   const zipFiles: { name: string; data: string | Uint8Array }[] = []
 
-  // 将一张背景图读入 zip，带完整日志。field 为目标 extInfo 字段名，zipNameBase 为 zip 内文件名前缀
   const addImageToZip = async (
     label: string,
     uri: string | undefined,
@@ -410,7 +378,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
       targetExtInfo[field] = ''
       return
     }
-    // RNFS.readFile 在 Android 上对 file:// 前缀兼容性差，去掉前缀用纯路径读取更稳
     const readPath = imgPath.startsWith('file://') ? imgPath.slice(7) : imgPath
     console.log(`THEME_EXPORT event=asset_read_path label=${label} path=`, readPath)
     try {
@@ -431,7 +398,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     }
   }
 
-  // 亮色主题（竖屏 + 横屏）
   await addImageToZip(
     '亮色竖屏',
     exportData.config.extInfo['bg-image'],
@@ -447,7 +413,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     exportData.config.extInfo
   )
 
-  // 暗色主题（竖屏 + 横屏），与亮色对称
   if (exportData.darkConfig) {
     await addImageToZip(
       '暗色竖屏',
@@ -470,7 +435,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     zipFiles.map((f) => ({ name: f.name, bytes: (f.data as Uint8Array).length }))
   )
 
-  // ===== 导出主题字体（随主题备份） =====
   const fontRef = exportData.config.extInfo['font-family']
   if (fontRef) {
     const fontPath = resolveLocalFontPath(fontRef)
@@ -481,7 +445,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
         const fontExt = (fontRef.split('.').pop() || 'ttf').toLowerCase()
         const zipFontName = `font.${fontExt}`
         zipFiles.push({ name: zipFontName, data: base64ToUint8(fontBase64 as string) })
-        // theme.json 内改为 zip 内文件名，导入端据此解包
         exportData.config.extInfo['font-family'] = zipFontName
         console.log(
           `[Theme Export] 字体已加入 zip -> ${zipFontName} | base64 len:`,
@@ -499,10 +462,8 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     }
   }
 
-  // 添加 theme.json
   zipFiles.push({ name: 'theme.json', data: JSON.stringify(exportData, null, 2) })
 
-  // 生成 zip（createZip 接受 string 或 Uint8Array，返回 base64 字符串）
   const zipBase64 = createZip(zipFiles)
   await writeFile(filePath, zipBase64, 'base64')
   console.log('[Theme Export] Done | filePath:', filePath, '| zip base64 len:', zipBase64.length)
@@ -512,8 +473,6 @@ export type LocalTheme = (typeof themes)[number]
 type ColorsKey = keyof LX.Theme['config']['themeColors']
 type ExtInfoKey = keyof LX.Theme['config']['extInfo']
 const varColorRxp = /^var\((.+)\)$/
-// 解析单个背景图字段为 ImageSourcePropType
-// 自定义主题：返回完整 URI 字符串（与 CustomBg 一致）；内置主题：返回 require 资源
 const resolveBgImage = (
   val: string | undefined,
   isCustom: boolean
@@ -521,7 +480,6 @@ const resolveBgImage = (
   if (!val) return undefined
   if (isCustom) {
     if (isUrl(val) || val.startsWith('file://')) return val as any
-    // 兼容旧数据：纯文件名，拼接完整路径
     const fullPath = `${privateStorageDirectoryPath}/theme_images/${val}`
     return (fullPath.startsWith('file://') ? fullPath : `file://${fullPath}`) as any
   }
@@ -529,7 +487,6 @@ const resolveBgImage = (
 }
 
 export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
-  // 安全访问 extInfo，防止数据损坏导致崩溃
   const rawExtInfo = (theme.config?.extInfo || {}) as LX.Theme['config']['extInfo']
   const bgImg = resolveBgImage(rawExtInfo['bg-image'], theme.isCustom)
   const bgImgLandscape = resolveBgImage(rawExtInfo['bg-image-landscape'], theme.isCustom)
@@ -543,6 +500,146 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     theme.config.extInfo[k] = theme.config.themeColors[v.replace(varColorRxp, '$1') as ColorsKey]
   }
 
+  const contentBackground =
+    (theme.config.extInfo['c-content-background'] as string | undefined) ||
+    theme.config.themeColors['c-primary-light-1000']
+  const isOpaqueColor = (color: string): boolean => {
+    const c = (color || '').trim()
+    if (!c) return false
+    if (c.startsWith('rgba')) {
+      const m = /,\s*([\d.]+)\s*\)$/.exec(c)
+      return m ? parseFloat(m[1]) >= 1 : false
+    }
+    if (c.startsWith('#')) return c.length === 7
+    return true
+  }
+  const appBackground =
+    (theme.config.extInfo['c-app-background'] as string | undefined) ||
+    theme.config.themeColors['c-primary-light-1000']
+  const inputBackground =
+    (theme.config.extInfo['c-input-background'] as string | undefined) ||
+    theme.config.themeColors['c-primary-light-400-alpha-700']
+
+  const toRgb = (color: string): [number, number, number] => {
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
+    if (hex) {
+      const h = hex[1].length === 3 ? hex[1].replace(/./g, (c) => c + c) : hex[1]
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16),
+      ]
+    }
+    const rgb = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(color)
+    if (rgb) return [Math.round(+rgb[1]), Math.round(+rgb[2]), Math.round(+rgb[3])]
+    return theme.isDark ? [0, 0, 0] : [255, 255, 255]
+  }
+  const mixToSolid = (base: string, p: number) => {
+    const [r, g, b] = toRgb(base)
+    const t = theme.isDark ? 255 : 0
+    const mix = (c: number) => Math.round(c * (1 - p) + t * p)
+    return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`
+  }
+  const parseRgba = (color: string): [number, number, number, number] | null => {
+    const c = (color || '').trim()
+    let m = /^#([0-9a-f]{8})$/i.exec(c)
+    if (m) {
+      const h = m[1]
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16),
+        parseInt(h.slice(6, 8), 16) / 255,
+      ]
+    }
+    m = /^#([0-9a-f]{6})$/i.exec(c)
+    if (m) {
+      const h = m[1]
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1]
+    }
+    m = /^#([0-9a-f]{3})$/i.exec(c)
+    if (m) {
+      const h = m[1].replace(/./g, (x) => x + x)
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1]
+    }
+    m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/i.exec(c)
+    if (m) {
+      return [
+        Math.round(+m[1]),
+        Math.round(+m[2]),
+        Math.round(+m[3]),
+        m[4] === undefined ? 1 : Math.min(1, +m[4]),
+      ]
+    }
+    return null
+  }
+  const flattenToOpaque = (color: string, base = '#000000'): string => {
+    const top = parseRgba(color)
+    if (!top) return base
+    if (top[3] >= 1) return `rgb(${top[0]}, ${top[1]}, ${top[2]})`
+    const under = parseRgba(base) ?? [0, 0, 0, 1]
+    const mix = (i: 0 | 1 | 2) => Math.round(top[i] * top[3] + under[i] * (1 - top[3]))
+    return `rgb(${mix(0)}, ${mix(1)}, ${mix(2)})`
+  }
+  const surfaceColor = (extKey: ExtInfoKey, mixRatio: number) => {
+    const custom = theme.config.extInfo[extKey] as string | undefined
+    if (typeof custom === 'string' && custom) return custom
+    return mixToSolid(contentBackground, mixRatio)
+  }
+  const toNum = (raw: string | undefined, fallback: number): number => {
+    const n = Number(raw)
+    return Number.isFinite(n) ? n : fallback
+  }
+  const surfaceBase = surfaceColor('c-surface', theme.isDark ? 0.06 : 0.04)
+  const surfaceElevated = surfaceColor('c-surface-elevated', theme.isDark ? 0.1 : 0.07)
+  const flattenBaseOf = (color: string): string => {
+    const c = parseRgba(color)
+    if (!c) return theme.isDark ? '#000000' : '#ffffff'
+    const luma = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+    return luma < 128 ? '#000000' : '#ffffff'
+  }
+  /*
+    ⚠️ 2026-11-02 回滚（用户：「你把我的整个背景变成全黑了，立刻恢复」）。
+    这里一度改成「压实成不透明色」——而自定义背景主题的页面底是 `#0000001F`，
+    压到黑上就是**纯黑**：整个页面栈（12% 黑）叠在纯黑上，壁纸也被压掉，全局发黑。
+    恢复原口径：应用底不透明才用它，否则沿用内容底色（半透明，让下层的窗口/图参与合成）。
+  */
+  const rootBackground = isOpaqueColor(appBackground) ? appBackground : contentBackground
+  /*
+    ⚠️ 2026-11-02 最终修正：`c-backdrop` 太透时**抬到不透明度下限**。
+
+    老主题（在「弹窗浮层背景色」这一格出现之前创建的）没有这个键，于是落到
+    `contentBackground` —— 壁纸主题下那是 `#0000001F`（**12% 黑**）。
+    把 12% 黑铺在播放列表 / 更多菜单 / 所有弹层上，等于**完全透明**：
+    底下的页面整块透上来（用户截图：设置页的「小爱协同播放」「自动换歌速度」全在播放列表里）；
+    而他之前看到的「纯黑」是另一版（压实过），两个极端都是错的。
+
+    规则：
+      · alpha >= 0.5 → 用主题自己的值；
+      · alpha < 0.5  → 同色相加 alpha 到 **0.62**（= 上游 `customBackgroundSurfaceColors.backdrop`）。
+  */
+  const rawBackdrop = (theme.config.extInfo['c-backdrop'] as string | undefined) || contentBackground
+  const backdropColor = (() => {
+    const c = parseRgba(rawBackdrop)
+    if (!c) return rawBackdrop
+    if (c[3] >= 0.5) return rawBackdrop
+    return `rgba(${c[0]}, ${c[1]}, ${c[2]}, 0.62)`
+  })()
+  const popupBackground = backdropColor
+  const pageBase = flattenToOpaque(
+    contentBackground,
+    flattenToOpaque(rootBackground, flattenBaseOf(rootBackground))
+  )
+
+  const srgbToLinear = (c: number) => {
+    const v = c / 255
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+  }
+  const relativeLuminance = ([r, g, b]: [number, number, number]) =>
+    0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+  const onPrimary =
+    relativeLuminance(toRgb(theme.config.themeColors['c-primary'])) > 0.3 ? '#1b1a18' : '#ffffff'
+
   const activeTheme: LX.ActiveTheme = {
     id: theme.id,
     name: theme.name,
@@ -550,14 +647,15 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     ...theme.config.themeColors,
     ...theme.config.extInfo,
     'c-font': theme.config.themeColors['c-850'],
-    'c-font-label': theme.config.themeColors['c-450'],
+    'c-font-label': theme.config.themeColors[theme.isDark ? 'c-450' : 'c-650'],
+    'c-on-primary': onPrimary,
     'c-primary-font': theme.config.themeColors['c-primary'],
     'c-primary-font-hover': theme.config.themeColors['c-primary-alpha-300'],
     'c-primary-font-active': theme.config.themeColors['c-primary-dark-100-alpha-200'],
     'c-primary-background': theme.config.themeColors['c-primary-light-400-alpha-700'],
     'c-primary-background-hover': theme.config.themeColors['c-primary-light-300-alpha-800'],
     'c-primary-background-active': theme.config.themeColors['c-primary-light-100-alpha-800'],
-    'c-primary-input-background': theme.config.themeColors['c-primary-light-400-alpha-700'],
+    'c-primary-input-background': inputBackground,
     'c-button-font': theme.config.themeColors['c-primary-alpha-100'],
     'c-button-font-selected': theme.config.themeColors['c-primary-dark-100-alpha-100'],
     'c-button-background': theme.config.themeColors['c-primary-light-400-alpha-700'],
@@ -565,8 +663,32 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-button-background-hover': theme.config.themeColors['c-primary-light-300-alpha-600'],
     'c-button-background-active': theme.config.themeColors['c-primary-light-100-alpha-600'],
     'c-list-header-border-bottom': theme.config.themeColors['c-primary-alpha-900'],
-    'c-content-background': theme.config.themeColors['c-primary-light-1000'],
-    'c-border-background': theme.config.themeColors['c-primary-light-100-alpha-700'],
+    'c-content-background': contentBackground,
+    'c-border-background':
+      theme.config.extInfo['c-border-background'] ||
+      theme.config.themeColors['c-primary-light-100-alpha-700'],
+    'c-surface': surfaceBase,
+    'c-surface-explicit':
+      typeof theme.config.extInfo['c-surface'] === 'string' && theme.config.extInfo['c-surface']
+        ? '1'
+        : '',
+    'c-surface-elevated': surfaceElevated,
+    'c-popup-background': popupBackground,
+    'c-page-base': pageBase,
+    'c-surface-border':
+      (theme.config.extInfo['c-surface-border'] as string | undefined) ||
+      `rgba(${theme.isDark ? '255,255,255' : '25,24,21'},${theme.isDark ? 0.12 : 0.1})`,
+    'c-app-bar': (theme.config.extInfo['c-app-bar'] as string | undefined) || 'transparent',
+    'c-app-bar-font':
+      (theme.config.extInfo['c-app-bar-font'] as string | undefined) ||
+      theme.config.themeColors['c-850'],
+    'c-music-bar': (theme.config.extInfo['c-music-bar'] as string | undefined) || '',
+    'c-music-bar-font': (theme.config.extInfo['c-music-bar-font'] as string | undefined) || '',
+    'c-backdrop': backdropColor,
+    'c-root-background': rootBackground,
+    'c-input-background': inputBackground,
+    'bg-blur': toNum(theme.config.extInfo['bg-blur'], 20),
+    'bg-opacity': toNum(theme.config.extInfo['bg-opacity'], 60),
     'c-liked': theme.config.extInfo['c-liked']!,
     'bg-image': bgImg,
     'bg-image-landscape': bgImgLandscape,
@@ -597,7 +719,6 @@ export const getTheme = async () => {
     ? shouldUseDarkColors
     : settingState.setting['common.isDarkTheme']
 
-  // 系统暗色模式：优先使用用户当前主题（可能带 darkConfig），而非强制切到 black
   const userThemeId = settingState.setting['theme.id']
   let themeId = userThemeId
   let theme: LocalTheme | LX.Theme | undefined = themes.find((theme) => theme.id == themeId)
@@ -608,19 +729,14 @@ export const getTheme = async () => {
       fixThemeColorFormat(theme as LX.Theme)
     }
     if (!theme) {
-      // 找不到主题，回退到默认
       themeId = 'green'
       theme = themes.find((theme) => theme.id == themeId) as LX.Theme
     }
   }
 
-  // 自动或手动暗色模式激活
   if (isDarkTheme && theme) {
     const userTheme = theme as LX.Theme
-    // 优先使用当前主题的暗色变体
     if (userTheme.darkConfig) {
-      // ⚠️ 字体是主题级属性（只存于亮色 config.extInfo），暗色模式必须一并带上，
-      // 否则 applyThemeFont / Text 读到 (无) 导致字体不生效（亮色设备正常、暗色设备失效）。
       const lightExtInfo = userTheme.config?.extInfo || {}
       const fontFamily = lightExtInfo['font-family']
       const fontName = lightExtInfo['font-name']
@@ -637,12 +753,10 @@ export const getTheme = async () => {
         },
       } as LX.Theme
     }
-    // 没有 darkConfig 的预设主题：回退到 black
     if (!userTheme.isCustom) {
       const blackTheme = themes.find((t) => t.id == 'black')
       if (blackTheme) return blackTheme as LX.Theme
     }
-    // 自定义主题无 darkConfig：保持亮色不变
     return userTheme
   }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
 import { parseWordLyric } from './lyricWord'
+import { getLogFilter } from '@/utils/debugLog'
 
 export type Line = Lines[number]
 export type Word = { text: string; startTime: number; time: number }
@@ -32,8 +33,6 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      // 负值 = 延后切行。原 +100（提前）叠加音频输出延迟后实测歌词超前约 207ms，
-      // 用户复现实测 drift 恒定 207ms（LYRDIAG 日志），校准为 -100 对准演唱瞬间。
       offset: -100,
     })
   },
@@ -46,20 +45,23 @@ const lrcTools = {
     this.currentLines = lines
     this.currentLineData.line = 0
     this.currentLineData.text = ''
-    // ⚠️ 逐字行必须按「行时间」与主歌词配对，绝不能按数组下标（2026-09-25 实锤的 wy 逐字全错位 bug）：
-    // wy 的 yrc 解析（utils/musicSdk/wy/lyric.js parse）把 yrc 头部元数据行（作词/作曲等）
-    // 拼进了主歌词 info.lyric，但 info.lxlyric 不含这些行 → 主歌词行数 > 逐字行数，
-    // 旧的下标配对从第一行起整体错位：每行拿到的是别的行的词，
-    // LyricWord 的 totalCharCount === text.length 恒 false → 全部降级：
-    // 歌词页走 LineWord 线性扫（看着像逐字）、迷你条走静态不扫，两个界面表现不一致。
-    // 行时间两边同源（wy 解析里 lrc 行与 lx 行用同一 startMsTime 生成；parseWordLyric 的
-    // parseTime 也已对齐 lrc-file-parser 的小数位口径），按时间配对恒准。
     const parsedWordLines = this.wordText ? parseWordLyric(this.wordText) : []
     const wordsByTime = new Map(parsedWordLines.map((entry) => [entry.time, entry.words]))
     this.wordLines = lines.map((line) => wordsByTime.get(line.time) ?? null)
     for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)
     for (const hook of this.wordSetHooks) hook(this.wordLines)
+    if (getLogFilter('lyric')) {
+      const blankLines = lines.filter(
+        (line) => !line.text.trim() && line.extendedLyrics.every((lrc) => !lrc.trim())
+      ).length
+      console.log(
+        `[歌词] 解析 | 主行=${lines.length} 空白行=${blankLines} 逐字行=${this.wordLines.filter(Boolean).length}`
+      )
+      console.log(
+        `[歌词] 解析 前5行=${JSON.stringify(lines.slice(0, 5).map((line) => ({ time: line.time, text: line.text })))}`
+      )
+    }
   },
   addPlayHook(hook: PlayHook) {
     this.playHooks.push(hook)
@@ -123,6 +125,12 @@ export const setLyric = (
   lrcTools.translationText = translation
   lrcTools.romaText = romalrc
   lrcTools.setLyric(wordLyric)
+  if (getLogFilter('lyric')) {
+    console.log(
+      `[歌词] 设置 | 主歌词字符=${lyric.length} 翻译=${translation ? '有' : '无'} 罗马音=${romalrc ? '有' : '无'} 逐字=${wordLyric ? '有' : '无'}`
+    )
+    console.log(`[歌词] 设置 lyric:\n${lyric || '(空)'}`)
+  }
 }
 export const setPlaybackRate = (playbackRate: number) => {
   lrcTools.lrc?.setPlaybackRate(playbackRate)

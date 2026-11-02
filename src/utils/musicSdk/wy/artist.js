@@ -6,10 +6,6 @@ import musicDetailApi from './musicDetail'
 import settingState from '@/store/setting/state'
 
 const artistApi = {
-  /**
-   * 获取歌手详情
-   * @param {string} id 歌手ID
-   */
   async getDetail(id, retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('获取歌手详情失败'))
     const requestObj = httpFetch('https://music.163.com/weapi/artist/head/info/get', {
@@ -19,7 +15,6 @@ const artistApi = {
     try {
       const { body } = await requestObj.promise
       if (body.code === -462) {
-        // 风控验证页：重试只会加深风控，立即拒绝交给调用方降级（歌曲数缺失不影响页面打开）
         if (!artistApi.riskControlWarned) {
           artistApi.riskControlWarned = true
           console.warn('[WY_ARTIST] head info blocked by risk control code=-462, degrade without retry')

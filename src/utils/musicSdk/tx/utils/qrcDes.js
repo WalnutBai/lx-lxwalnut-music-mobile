@@ -1,6 +1,3 @@
-// QQ 音乐 QRC 歌词解密 —— 手写 TripleDES-ECB（无填充）移植
-// 来源：API/lx-music-api-server/utils/crypt/des.py（源自 C# QQMusicDecoder）
-// 注意：QQ 的 QRC 加密是非标准的 TripleDES，Node crypto / crypto-js 均无法解密，必须手算。
 import pako from 'pako'
 
 // prettier-ignore
@@ -33,7 +30,6 @@ function bitnum_intr(a, b, c) {
   return ((pyShiftRight(a, 31 - b) & 1) << c) >>> 0
 }
 
-// 与 bitnum_intr 不同：这里 a<<b 后只保留 bit31，再做逻辑右移（c 可为 0..31）
 function bitnum_intl(a, b, c) {
   return ((((a << b) & 0x80000000) >>> c) >>> 0)
 }
@@ -175,7 +171,6 @@ function tripledes_crypt(data, key) {
   return d
 }
 
-// QQ QRC 固定密钥
 const QQ_KEY = new Uint8Array([0x21,0x40,0x23,0x29,0x28,0x2a,0x24,0x25,0x31,0x32,0x33,0x5a,0x58,0x43,0x21,0x40,0x21,0x40,0x23,0x29,0x28,0x4e,0x48,0x4c])
 
 function hexToBytes(hex) {
@@ -184,11 +179,6 @@ function hexToBytes(hex) {
   return out
 }
 
-/**
- * 解密腾讯 QRC 歌词（hex 字符串）
- * @param {string} encryptedQrc hex 编码的密文
- * @returns {string} 解密后的原始 QRC 文本
- */
 export const qrcDecrypt = (encryptedQrc) => {
   if (!encryptedQrc) return ''
   const data = hexToBytes(encryptedQrc)
@@ -197,7 +187,6 @@ export const qrcDecrypt = (encryptedQrc) => {
   for (let i = 0; i < data.length; i += 8) {
     out.set(tripledes_crypt(data.slice(i, i + 8), schedule), i)
   }
-  // zlib 解压（Python zlib.decompress 自动识别 zlib/gzip/raw）
   let inflated
   try {
     inflated = pako.inflate(out)

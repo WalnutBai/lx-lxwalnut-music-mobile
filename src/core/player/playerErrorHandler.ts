@@ -25,14 +25,11 @@ export type FailureStrategyResult = {
   index: number
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   actualSource: string | null
-  // 真实/请求音质与置信度：getMusicPlayUrl 实际返回对象携带这些字段（取链成功/离线缓存命中时），
-  // 但基础类型原本缺失，导致消费点（getResolvedUrl 等）访问时报 TS2339。补为 optional 以对齐运行时事实，向后兼容。
   requestedQuality?: LX.Quality
   actualQuality?: LX.Quality
   qualityConfidence?: 'confirmed' | 'suspected'
 }
 
-// 记录已尝试过本地文件播放的歌曲ID，防止因文件损坏导致死循环
 const locallyRetriedSongs = new Set<string>()
 
 const isOnlineMusic = (musicInfo: any): boolean => {
@@ -47,7 +44,6 @@ const syncConfirmedQuality = (
   actualQuality?: string,
   qualityConfidence?: 'confirmed' | 'suspected'
 ) => {
-  // 仅 confirmed 才写回实际音质（策略链内部行为，保持原有设计不变）。
   if (
     qualityConfidence !== 'confirmed' ||
     !actualQuality ||
@@ -63,10 +59,6 @@ const syncConfirmedQuality = (
   return effectiveQuality
 }
 
-/**
- * 降低音质策略
- * 按 QUALITY_RANK 顺序从高到低尝试更低音质
- */
 const tryLowerQuality = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   currentMusicInfo: any,
@@ -151,10 +143,6 @@ const tryLowerQuality = async (
   return null
 }
 
-/**
- * 切换平台策略
- * 尝试从其他平台获取同一首歌的 URL
- */
 const tryTogglePlatform = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   currentMusicInfo: any,
@@ -169,8 +157,6 @@ const tryTogglePlatform = async (
 
   try {
     setStatusText('尝试切换平台...')
-    // ⚠️ 这一行是必需的：下面 215/219 行都在用 otherSources，
-    // 一旦缺失就是 ReferenceError（切换平台策略整体失效）。
     const otherSources = await getOtherSource(musicInfo)
     console.log(
       '[播放策略] [切换平台] 可用其他平台:',
@@ -240,8 +226,6 @@ const tryTogglePlatform = async (
           setStatusText(`切换到 ${source.source} 成功`)
           playerAction.setActualSource(source.source)
           console.log(`PLAY_STRATEGY event=set_actual_source platform=${source.source}`)
-          // 播放器随后仍可能报告 PlaybackError；保留当前策略入口，
-          // 下一轮由 actualSource 跳过当前候选并继续尝试后续平台。
           return { url, index: index - 1, musicInfo: source, actualSource: source.source }
         }
         if (url) {
@@ -258,10 +242,6 @@ const tryTogglePlatform = async (
   return null
 }
 
-/**
- * 切换音源策略
- * 尝试用户自定义的音源插件
- */
 const tryToggleSource = async (
   currentMusicInfo: any,
   isRefresh: boolean,
@@ -330,13 +310,6 @@ const tryToggleSource = async (
   return null
 }
 
-/**
- * 网络连通性检测
- * 通过向可靠端点发 HEAD 请求，判断设备是否为完全断网状态。
- * - 请求成功 → 有网络，返回 false
- * - 请求立即失败（TypeError）→ 完全断网，返回 true
- * - 请求超时（AbortError）→ 弱网/不确定，保守返回 false（不走本地优先）
- */
 const checkNetworkConnectivity = async (): Promise<boolean> => {
   try {
     const controller = new AbortController()
@@ -358,13 +331,6 @@ const checkNetworkConnectivity = async (): Promise<boolean> => {
   }
 }
 
-/**
- * 检索当前歌曲的本地下载文件
- * 策略：
- * 1. 优先匹配下载任务列表中已完成且 songId 匹配的任务
- * 2. 若未匹配到，根据下载文件命名模板生成预期文件名，在下载目录中查找
- * 3. 读取 download.path 配置，即时生效，不缓存
- */
 const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | null> => {
   const getSongId = (info: any): string | null => {
     if (!info) return null
@@ -386,7 +352,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
   const songName = getSongName(currentMusicInfo)
   const songSinger = getSongSinger(currentMusicInfo)
 
-  // Method 1: 遍历下载任务列表，按 songId 精确匹配
   if (songId) {
     for (const task of downloadState.tasks) {
       if (task.status === 'completed' && task.musicInfo.id === songId) {
@@ -400,7 +365,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
     }
   }
 
-  // Method 2: 按歌名+歌手在下载目录中查找
   if (!songName) return null
 
   const downloadDir =
@@ -424,7 +388,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
     } catch {}
   }
 
-  // Method 3: 遍历下载目录，模糊匹配文件名
   try {
     const entries = await readDir(downloadDir)
     const nameLower = songName.toLowerCase()
@@ -450,16 +413,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
   return null
 }
 
-/**
- * 执行播放失败策略
- *
- * @param musicInfo - 当前歌曲信息
- * @param isRefresh - 是否刷新
- * @param error - 错误信息
- * @param triedUrls - 已尝试过的 URL 集合
- * @param startIndex - 策略起始索引
- * @returns 成功返回 { url, index }，失败返回 null
- */
 export const executeFailureStrategy = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   isRefresh: boolean,
@@ -472,14 +425,11 @@ export const executeFailureStrategy = async (
   const strategies = (settingState.setting['player.failureStrategy'] ?? []) as FailureStrategy[]
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
 
-  // 过期链防护：快速连点下一首会堆起多条取链，旧链的超时/失败不得触发策略，
-  // 否则「播放下一首/切换平台」会把用户刚切上的新歌顶掉。
   if (!isRefresh && currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id) {
     console.log('PLAY_STRATEGY event=aborted reason=track_changed_strategy_stale')
     return null
   }
 
-  // Bilibili 源：播放失败直接播放下一首
   if (currentMusicInfo?.source === 'bilibili') {
     console.log('PLAY_STRATEGY event=skip_strategy source=bilibili action=play_next')
     setStatusText('播放下一首...')
@@ -489,11 +439,9 @@ export const executeFailureStrategy = async (
 
   const isOnline = isOnlineMusic(currentMusicInfo)
 
-  // 断网检测：完全断网时跳过所有在线恢复策略，优先播放本地文件
   const isOffline = await checkNetworkConnectivity()
   if (isOffline) {
     const songId = 'progress' in musicInfo ? musicInfo.metadata?.musicInfo?.id : musicInfo.id
-    // 已尝试过本地文件播放（文件损坏/格式异常），直接播下一首
     if (songId && locallyRetriedSongs.has(songId)) {
       console.log('PLAY_STRATEGY event=local_file_already_tried action=play_next')
       locallyRetriedSongs.delete(songId)
@@ -502,16 +450,13 @@ export const executeFailureStrategy = async (
       return null
     }
     console.log('PLAY_STRATEGY event=branch_entered branch=offline_local_first')
-    // 提前设好状态，缩小 UI 音质徽标闪烁窗口
     setStatusText('正在播放本地文件')
     const localFile = await findLocalDownloadedFile(currentMusicInfo)
     if (localFile) {
       console.log('PLAY_STRATEGY event=local_file_found action=play_direct path=', localFile)
       if (songId) locallyRetriedSongs.add(songId)
-      // 离线本地播放不展示旧音质，清除 playQuality 使徽标退化为占位符 "Ciallo"
       ;(playerState as any).playQuality = ''
       global.state_event.playQualityChanged('' as any)
-      // 从本地文件同步加载嵌入元数据（歌词 + 封面）
       try {
         const lyric = await readLyric(localFile)
         if (lyric) {
@@ -541,8 +486,6 @@ export const executeFailureStrategy = async (
       } catch (e) {
         console.log('LOCAL_FILE event=embedded_cover_read_failed error=', (e as any)?.message || e)
       }
-      // 直接返回本地文件路径，外层 getMusicPlayUrl → setMusicUrl 会通过
-      // setResource 正常播放本地文件，沿用现有播放器内核
       return { url: localFile, index: -1, musicInfo, actualSource: null }
     }
     console.log('PLAY_STRATEGY event=local_file_not_found action=play_next')
@@ -633,7 +576,5 @@ export const executeFailureStrategy = async (
   }
 
   console.log('PLAY_STRATEGY event=branch_finished result=all_failed return=null')
-  // 不再 throw：策略链本身已按配置穷尽（默认含「播放下一首」兜底，正常情况下走不到这里）。
-  // 返回 null 让外层 .then 正常 resolve，避免 throw 冒泡进 .catch 导致整个策略链被重复执行一遍。
   return null
 }

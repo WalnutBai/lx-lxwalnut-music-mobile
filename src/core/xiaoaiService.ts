@@ -10,6 +10,7 @@ import {
   resumeXiaomiSpeaker,
 } from '@/core/xiaomusic/push'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
+import * as xiaoaiCast from '@/core/xiaomusic/xiaoaiCast'
 import musicSdk from '@/utils/musicSdk'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
@@ -26,7 +27,6 @@ import {
   releaseXiaoaiWakelock,
 } from '@/utils/nativeModules/utils'
 
-/** 结构化日志条目，供 UI 显示详细的运行状态。 */
 export interface ServiceLogEntry {
   id: number
   time: string
@@ -121,6 +121,19 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
     query,
     resultCount: String(list.length),
   })
+  if (xiaoaiCast.isCastActive()) {
+    const songs = list
+      .map((item: any) => toNewMusicInfo(item))
+      .filter(Boolean) as LX.Music.MusicInfoOnline[]
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs, query, 0)) {
+      emitLog('push', `${sourceName} 已交给播放器协同播放: ${query}`, {
+        platform: source,
+        query,
+        resultCount: String(songs.length),
+      })
+      return
+    }
+  }
   for (let i = 0; i < Math.min(list.length, 3); i++) {
     const item = list[i]
     const musicInfo = toNewMusicInfo(item) as LX.Music.MusicInfoOnline
@@ -152,10 +165,6 @@ async function searchAndPush(query: string, platform?: string): Promise<void> {
   log.error(`XIAOAI push_failed keyword="${query}" source=${source} stage=push reason=empty_result`)
 }
 
-/**
- * 搜索歌曲XXX：与点歌相同的搜索，把全部搜索结果加入队列（替换原队列），
- * 并立即推送第一首播放；用户可说「第X首」切换队列中的其他曲目。
- */
 async function handleSearchSong(query: string, platform?: string): Promise<void> {
   if (!query) return
 
@@ -186,7 +195,17 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
     return
   }
 
-  // 全量加入队列（替换原队列），并立即推第一首播放
+  if (xiaoaiCast.isCastActive()) {
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs, `${query} (${sourceName}搜索结果)`, 0)) {
+      emitLog('push', `${sourceName} 搜索结果已交给播放器协同播放 (共${songs.length}条)`, {
+        platform: source,
+        query,
+        resultCount: String(songs.length),
+      })
+      return
+    }
+  }
+
   await playlistService.loadPlaylistSilent(songs, `${query} (${sourceName}搜索结果)`)
   try {
     await playlistService.playIndex(0)
@@ -231,13 +250,12 @@ async function handlePlaylistSearch(query: string, platform?: string): Promise<v
     log.error(`XIAOAI playlist_play_failed stage=detail listId=${target.id} name="${target.name}" reason=empty_result`)
     return
   }
+  if (xiaoaiCast.isCastActive()) {
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs, target.name, 0)) return
+  }
   await playlistService.pushPlaylist(songs, target.name)
 }
 
-/**
- * 平台定向歌单：QQ歌单/网易歌单/酷狗歌单 + 名称
- * 搜索用户在该平台账号内已导入的歌单，匹配名称后推送。
- */
 async function handleOnlinePlaylistPlay(query: string, platform?: string): Promise<void> {
   const source = platform || defaultSource()
   const sourceName = SOURCE_NAMES[source] || source
@@ -300,6 +318,12 @@ async function handleOnlinePlaylistPlay(query: string, platform?: string): Promi
     log.error(`XIAOAI playlist_play_failed stage=detail listId=${detailId} name="${match.name}" reason=empty_result`)
     return
   }
+  if (xiaoaiCast.isCastActive()) {
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs, match.name, 0)) {
+      emitLog('push', `推送歌单: ${match.name} (${songs.length} 首)`)
+      return
+    }
+  }
   await playlistService.pushPlaylist(songs, match.name)
   emitLog('push', `推送歌单: ${match.name} (${songs.length} 首)`)
 }
@@ -341,6 +365,9 @@ async function handleDailyRecommend(platform: string): Promise<void> {
     log.error(`XIAOAI daily_recommend_failed source=${source} reason=empty_result`)
     return
   }
+  if (xiaoaiCast.isCastActive()) {
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs, `${sourceName}每日推荐`, 0)) return
+  }
   await playlistService.pushPlaylist(songs, `${sourceName}每日推荐`)
 }
 
@@ -370,6 +397,9 @@ async function handleGuessRecommend(platform: string): Promise<void> {
     emitLog('error', `${sourceName}猜你喜欢为空`)
     return
   }
+  if (xiaoaiCast.isCastActive()) {
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs, `${sourceName}猜你喜欢`, 0)) return
+  }
   await playlistService.pushPlaylist(songs, `${sourceName}猜你喜欢`)
 }
 
@@ -392,6 +422,11 @@ async function handleLocalListPlay(listName: string): Promise<void> {
     log.error(`XIAOAI local_list_play_failed listId=${match.id} name="${match.name}" stage=load reason=empty_result`)
     toast(`列表 "${match.name}" 为空`)
     return
+  }
+  if (xiaoaiCast.isCastActive()) {
+    if (await xiaoaiCast.playSongsViaAppPlayer(songs as LX.Music.MusicInfo[], match.name, 0, match.id)) {
+      return
+    }
   }
   await playlistService.pushPlaylist(songs as LX.Music.MusicInfo[], match.name)
 }
@@ -461,8 +496,11 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       if (cmd.index != null) {
         try {
           await playlistService.playIndex(cmd.index)
-          const cur = playlistService.getCurrent()
-          if (cur) {
+          const castCur = xiaoaiCast.getAppPlayerNowPlaying()
+          const cur = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
+          if (castCur) {
+            toast(`正在播放第 ${castCur.index + 1}/${castCur.total} 首: ${castCur.name}`)
+          } else if (cur) {
             toast(`正在播放第 ${cur.index + 1}/${cur.total} 首: ${cur.song.name}`)
           }
         } catch (err: any) {
@@ -476,8 +514,10 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       emitLog('cmd', '下一首', details)
       try {
         await playlistService.playNext()
-        const cur = playlistService.getCurrent()
-        if (cur) toast(`下一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
+        const castCur = xiaoaiCast.getAppPlayerNowPlaying()
+        const cur = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
+        if (castCur) toast(`下一首: ${castCur.name} (${castCur.index + 1}/${castCur.total})`)
+        else if (cur) toast(`下一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
       } catch (err: any) {
         log.warn(`XIAOAI play_next_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是最后一首')
@@ -488,8 +528,10 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       emitLog('cmd', '上一首', details)
       try {
         await playlistService.playPrev()
-        const cur = playlistService.getCurrent()
-        if (cur) toast(`上一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
+        const castCur = xiaoaiCast.getAppPlayerNowPlaying()
+        const cur = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
+        if (castCur) toast(`上一首: ${castCur.name} (${castCur.index + 1}/${castCur.total})`)
+        else if (cur) toast(`上一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
       } catch (err: any) {
         log.warn(`XIAOAI play_prev_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是第一首')
@@ -498,12 +540,14 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
 
     case 'stop':
       emitLog('cmd', '暂停播放', details)
+      if (await xiaoaiCast.setAppPlayerPaused(true)) break
       await stopXiaomiSpeaker()
       playlistService.pauseAdvanceTimer()
       break
 
     case 'resume':
       emitLog('cmd', '继续播放', details)
+      if (await xiaoaiCast.setAppPlayerPaused(false)) break
       await resumeXiaomiSpeaker()
       playlistService.resumeAdvanceTimer()
       break
@@ -614,8 +658,6 @@ export function startPolling(): void {
 
   if (!cookie || !did) {
     emitLog('warn', 'Cookie或设备ID为空，无法启动轮询')
-    // 未配置时静默处理，不弹「请先配置小米 Cookie 和音箱设备 ID」提醒，
-    // 避免用户误开开关/未打算配置时被连续打扰
     return
   }
 
@@ -627,12 +669,9 @@ export function startPolling(): void {
   isPolling = true
   const POLL_INTERVAL = 3000
 
-  // 锁屏保活：持有 PARTIAL_WAKE_LOCK，让 CPU 在锁屏后保持唤醒，否则 BackgroundTimer
-  // 定时器与 fetch 在深度睡眠下被无限推迟（release 锁屏后不推送/延迟几分钟的根因）。
   try {
     acquireXiaoaiWakelock()
   } catch {
-    /* 原生未实现时忽略 */
   }
 
   authFailureNotified = false
@@ -645,9 +684,6 @@ export function startPolling(): void {
   emitLog('info', '[OK] 轮询已启动 (3秒间隔)')
 }
 
-// 手动控制前台保活（通知栏锁死）：默认关闭，用户开启才挂常驻通知，关闭则移除。
-// targetSdk<33 时通知权限系统自动授予；若高版本用户关闭了通知，则引导开启，
-// 仍未授权则降级为「无保活」运行（不影响核心轮询）。
 export async function setKeepAlive(enabled: boolean): Promise<void> {
   if (!enabled) {
     try {
@@ -692,7 +728,6 @@ export function stopPolling(): void {
     try {
       releaseXiaoaiWakelock()
     } catch {
-      /* 原生未实现时忽略 */
     }
   }
 }
@@ -701,7 +736,6 @@ export function isServiceRunning(): boolean {
   return isPolling
 }
 
-// 类型补全：原先 VoiceCommandType 未声明（仅类型位置、无运行时影响），取自 TYPE_LABELS 的 key
 type VoiceCommandType = keyof typeof TYPE_LABELS
 
 export interface TextCommandResult {

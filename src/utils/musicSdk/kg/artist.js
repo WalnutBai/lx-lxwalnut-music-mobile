@@ -2,11 +2,6 @@ import { httpFetch } from '../../request'
 import { getMusicInfosByList } from './musicInfo'
 import { getBatchMusicQualityInfo } from './quality_detail'
 const artistApi = {
-  /**
-   * 获取歌手详情
-   * @param {string} singerid - 歌手ID
-   * @returns {Object} 歌手详情信息
-   */
   async getDetail(singerid) {
     if (!singerid || singerid == 0) throw new Error('歌手不存在')
 
@@ -29,14 +24,6 @@ const artistApi = {
     }
   },
 
-  /**
-   * 获取歌手歌曲列表
-   * @param {string} singerid - 歌手ID
-   * @param {string} sort - 排序方式 ('hot' | 'time')
-   * @param {number} limit - 每页数量
-   * @param {number} offset - 偏移量
-   * @returns {Object} 歌曲列表
-   */
   async getSongs(singerid, sort = 'hot', limit = 30, offset = 0) {
     if (!singerid || singerid == 0) throw new Error('歌手不存在')
 
@@ -79,13 +66,6 @@ const artistApi = {
     }
   },
 
-  /**
-   * 获取歌手专辑列表
-   * @param {string} singerid - 歌手ID
-   * @param {number} limit - 每页数量
-   * @param {number} offset - 偏移量
-   * @returns {Object} 专辑列表
-   */
   async getAlbums(singerid, limit = 30, offset = 0) {
     if (!singerid || singerid == 0) throw new Error('歌手不存在')
 
@@ -116,10 +96,6 @@ const artistApi = {
     }
   },
 
-  /**
-   * 获取相似歌手（暂不支持）
-   * @returns {Object} 空的相似歌手列表
-   */
   async getSimilar() {
     return { artists: [] }
   },

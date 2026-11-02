@@ -30,27 +30,17 @@ import { getPosition } from '@/plugins/player'
 import { updateSetting } from "@/core/common.ts";
 export { onLyricLinePlay } from '@/utils/nativeModules/lyricDesktop'
 
-/**
- * 位置合法的判据：必须是 0-100 的百分比。
- * 原生 `set-position` 事件回传的就是百分比（LyricView.java: x / maxWidth * 100），
- * 显示时又按 `lyricViewX / 100` 还原，所以存储口径必须是百分比。
- */
 const isPositionPercent = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
 
-/** 位置非法（含旧版误写入的像素值）时的兜底：距屏幕顶部 15%。 */
 const DEFAULT_POSITION_Y = 15
 
 export const showDesktopLyric = async () => {
   const setting = settingState.setting
 
-  // ⚠️ 不能用 (0,0) 当「未初始化」的哨兵：满宽时 x 恒为 0、拖到最上方时 y 为 0，
-  // (0,0) 是合法位置。否则用户把歌词拖到屏幕最上方后，重启会被误判成没设过位置而重置。
   let positionX = setting['desktopLyric.position.x'];
   let positionY = setting['desktopLyric.position.y'];
 
-  // 存量脏数据修复：旧版本首启时把像素值（>100）写进了这两个字段，
-  // 导致重启后歌词被钳制到屏幕最下方。这里按百分比口径归一化一次并回写。
   if (!isPositionPercent(positionX)) positionX = (100 - setting['desktopLyric.width']) / 2;
   if (!isPositionPercent(positionY)) positionY = DEFAULT_POSITION_Y;
 

@@ -46,7 +46,7 @@ const Header = ({ onClose }: { onClose: () => void }) => {
         {
           height: 50 + statusBarHeight,
           paddingTop: statusBarHeight,
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
         },
       ]}
     >
@@ -89,10 +89,6 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
         log.warn(`ACCOUNT cookie_rejected platform=wy stage=validate reason=invalid_param action=keep_old_cookie cookieSource=${source}`)
         return
       }
-      // ⚠️ 防止「打开一次登录页就把已保存的好 CK 覆盖掉」。
-      // 本页面在 onLoadEnd / 每次导航都会读 jar 并校验，只要 jar 里有可用会话就会写回设置。
-      // 但 jar 里的串与原始 CK 不一定等价（字段可能更少），反复覆盖会让 CK 越写越差，
-      // 之后请求失败又被判成「已过期」。所以：会话与已保存的相同就什么都不做。
       const candidate = String(cookie)
       const savedCookie = settingState.setting['common.wy_cookie'] || ''
       const candidateMusicU = getCookieField(candidate, 'MUSIC_U')
@@ -219,7 +215,10 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
-      <View style={[styles.container, { backgroundColor: theme['c-content-background'] }]}>
+      {/* 登录页底：与底栏同款暗色（原来吃页面底 12% 黑） */}
+      <View
+        style={[styles.container, { backgroundColor: theme['c-music-bar'] || theme['c-page-base'] }]}
+      >
         <Header onClose={handleClose} />
         <WebView
           ref={webViewRef}

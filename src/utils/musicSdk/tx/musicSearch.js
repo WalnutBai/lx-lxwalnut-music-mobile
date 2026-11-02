@@ -200,8 +200,6 @@ export default {
     })
     return list
   },
-  // 按歌曲 mid 精确查详情（pf_song_detail_svr），track_info 喂给 handleResult 转成搜索结果格式。
-  // mid 无效（下架/废弃旧 ID）时 track_info 为全空壳，handleResult 会因无 file.media_mid 过滤为空数组。
   searchByMid(mid) {
     const requestObj = httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
       method: 'post',
@@ -241,8 +239,6 @@ export default {
     if (limit == null) limit = this.limit
 
     const keyword = str.trim()
-    // mid 直查：输入形如 QQ 歌曲 mid（00 开头 14 位字母数字，非纯数字）时先按 mid 精确查详情，
-    // 命中返回单曲结果；未命中（mid 无效）回退普通关键词搜索。
     if (page === 1 && /^00(?!\d{12}$)[0-9A-Za-z]{12}$/.test(keyword)) {
       return this.searchByMid(keyword).then((list) => {
         if (list.length) {

@@ -23,8 +23,6 @@ export const handleFileLXMCAction = async (file: FileType) => {
     return
   }
 
-  // deeplink 入口没有设置界面的勾选项，显式传入全量选择的 selection
-  //（此前漏传导致 importPlayList 里 selection.lists 直接 TypeError，打开方式导入必炸）
   handleImportList(file.path, {
     lists: true,
     playStats: true,

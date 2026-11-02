@@ -7,6 +7,8 @@ import { acquireXiaoaiWakelock, releaseXiaoaiWakelock } from '@/utils/nativeModu
 import { log } from '@/utils/log'
 import settingState from '@/store/setting/state'
 import settingActions from '@/store/setting/action'
+import playerState from '@/store/player/state'
+import { getListMusicSync } from '@/utils/listManage'
 import BackgroundTimer from 'react-native-background-timer'
 
 export type PlayMode = 'listLoop' | 'singleLoop' | 'random'
@@ -33,20 +35,12 @@ let currentPlayMode: PlayMode = 'listLoop'
 // For direct-push (non-playlist) tracking
 let lastDirectSong: SongItem | null = null
 
-// ── 自动连播：基于「歌曲时长」的定时器 ─────────────────────
-// 参考原项目 xiaomusic（device_player.py 的 set_next_music_timeout / _playmusic）：
-// 音箱是远程设备、没有「播放结束」回调，原项目做法是「推歌时已知每首歌时长 → 起一个
-// 时长定时器，到点就自动连播下一首」。它【完全不轮询音箱播放状态】，因此也不依赖
-// 音箱回传进度（OH2P 等机型回传不准也能稳稳切歌）。
-// 这里照搬该思路：pushSong 成功后用 musicInfo.interval 算出时长，起定时器到点播下一首。
 let advanceTimer: any = null
 let advanceTimerTarget: number | null = null
-const PUSH_FAIL_GAP_SEC = 1 // 推送失败后隔 1 秒再试下一首，避免死链卡死
+const PUSH_FAIL_GAP_SEC = 1
 const MAX_AUTO_ADVANCE_RETRIES = 3
 let autoAdvanceRetryCount = 0
 
-// 自动连播缓冲秒数：从设置读取（common.xiaomi_advance_buffer，默认 2 秒，用户可自定义）。
-// 当前曲时长结束后再额外等待缓冲秒数，吸收网络/解码延迟，避免切歌过早截断。
 function getAdvanceBufferSec(): number {
   const raw = settingState.setting['common.xiaomi_advance_buffer']
   const n = typeof raw === 'number' ? raw : Number(raw)
@@ -54,13 +48,33 @@ function getAdvanceBufferSec(): number {
   return Math.min(n, 60)
 }
 
-// ── 随机模式：状态保持洗牌（照搬原项目 update_playlist 的 Pin-to-Top 思路）──
-// 随机模式只洗一次牌、按顺序播，一轮播完再整列重洗并把当前曲钉到队首，
-// 避免反复洗牌导致歌曲重复/漏播，且上一首/下一首在洗牌序列里自然可回退。
-let randomOrder: number[] = [] // 洗牌后的 playlist 索引序列
-let randomPos = -1 // 当前曲在 randomOrder 中的位置
+let randomOrder: number[] = []
+let randomPos = -1
 
-/** 把音乐时长字段（"02:30" 或 "150" 或 150）解析为秒，无法解析返回 0。 */
+let appDelegated = false
+const appPlayer = () => require('@/core/player/player') as typeof import('@/core/player/player')
+
+export function setAppDelegated(value: boolean) {
+  appDelegated = value
+  if (value) {
+    clearAdvanceTimer()
+  } else {
+    autoAdvanceRetryCount = 0
+  }
+}
+
+export function isAppDelegated() {
+  return appDelegated
+}
+
+async function delegatePlayIndex(index: number) {
+  const listId = playerState.playInfo.playerListId
+  const songs = listId ? getListMusicSync(listId) : []
+  if (!songs.length) throw new Error('没有活跃歌单')
+  if (index < 0 || index >= songs.length) throw new Error('索引越界')
+  await appPlayer().playList(listId as string, index)
+}
+
 function parseInterval(v: unknown): number {
   if (typeof v === 'number' && v > 0) return v
   if (typeof v !== 'string' || !v) return 0
@@ -102,9 +116,6 @@ function toSongItem(music: LX.Music.MusicInfo): SongItem {
   }
 }
 
-/**
- * 解码 HTML 实体（如 `&#10047;`、`&amp;`），顺序：命名实体 → 数字实体 → 16 进制实体。
- */
 function decodeHtmlEntities(s: string): string {
   if (!s) return s
   const NAMED: Record<string, string> = {
@@ -133,7 +144,7 @@ export function cyclePlayMode(): PlayMode {
   const idx = (modes.indexOf(currentPlayMode) + 1) % modes.length
   currentPlayMode = modes[idx]
   settingActions.updateSetting({ 'common.xiaomi_play_mode': currentPlayMode })
-  ensureRandomOrder() // 切入随机时重建洗牌序列
+  ensureRandomOrder()
   notifyUpdate()
   return currentPlayMode
 }
@@ -145,9 +156,6 @@ export function setPlayMode(mode: PlayMode) {
   notifyUpdate()
 }
 
-/**
- * 从设置中恢复播放模式。应在 App 启动、设置加载完成后调用一次。
- */
 export function initPlayMode() {
   const saved = settingState.setting['common.xiaomi_play_mode']
   if (saved && ['listLoop', 'singleLoop', 'random'].includes(saved)) {
@@ -163,10 +171,6 @@ export function getCurrent(): CurrentInfo | null {
   return null
 }
 
-/**
- * 记录直接推送的歌曲（非歌单模式），供"正在播放"显示用。
- * 歌单保持不变，仅更新卡片显示。
- */
 export function setDirectSong(music: LX.Music.MusicInfo) {
   clearAdvanceTimer()
   lastDirectSong = toSongItem(music)
@@ -181,7 +185,6 @@ export function setDirectSong(music: LX.Music.MusicInfo) {
   notifyUpdate()
 }
 
-/** 获取当前显示用的歌曲信息（直接推送 → 歌单）。 */
 function durationText(interval: any): string {
   if (interval == null) return '--:--'
   const sec = typeof interval === 'number' ? interval : parseFloat(interval)
@@ -230,10 +233,6 @@ export function isDirectSongActive(): boolean {
   return lastDirectSong !== null
 }
 
-/**
- * 构建随机播放的洗牌序列：洗乱所有索引，若 pinIndex 合法则把当前曲钉到队首
- * （对应原项目 update_playlist 的 Pin-to-Top，使下一首判定稳定、不跳变）。
- */
 function buildRandomOrder(pinIndex: number): number[] {
   const n = playlist.length
   const idxs = Array.from({ length: n }, (_, i) => i)
@@ -253,9 +252,6 @@ function buildRandomOrder(pinIndex: number): number[] {
   return idxs
 }
 
-/**
- * 进入随机模式 / 歌单变动时（重新）生成洗牌序列。非随机模式直接跳过。
- */
 function ensureRandomOrder() {
   if (currentPlayMode !== 'random') return
   randomOrder = buildRandomOrder(currentIndex)
@@ -275,13 +271,11 @@ async function pushSong(index: number) {
   const sec = parseInterval(rawInterval)
   await pushMusicToXiaomiSpeaker(item.musicInfo)
 
-  // 自动连播：用已知歌曲时长起定时器（对齐原项目 set_next_music_timeout）
   if (settingState.setting['common.xiaomi_auto_advance'] !== false && sec > 0) {
     scheduleNextAfter(sec)
   } else {
     clearAdvanceTimer()
     if (settingState.setting['common.xiaomi_auto_advance'] === false) {
-      // 自动连播已关闭，正常路径，静默
     } else if (sec <= 0) {
       log.warn(`XIAOAI advance_timer_skipped reason=parse_failed action=manual_skip`)
     }
@@ -289,7 +283,6 @@ async function pushSong(index: number) {
   notifyUpdate()
 }
 
-/** 判断某首歌是否来自哔哩哔哩（音箱无法解码其 DASH .m4s 分片，推送必失败，需从队列剔除）。 */
 function isBilibili(music: LX.Music.MusicInfo): boolean {
   const src = (music as any).source
   if (src === 'bilibili') return true
@@ -302,12 +295,24 @@ export async function pushPlaylist(
   name = '',
   startIndex = 0
 ): Promise<string> {
+  if (appDelegated) {
+    const xiaoaiCast = require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
+    if (await xiaoaiCast.playSongsViaAppPlayer(list, name, startIndex)) {
+      return decodeHtmlEntities(name)
+    }
+  }
+  return pushPlaylistToSpeaker(list, name, startIndex)
+}
+
+export async function pushPlaylistToSpeaker(
+  list: LX.Music.MusicInfo[],
+  name = '',
+  startIndex = 0
+): Promise<string> {
   if (!list.length) throw new Error('歌单为空')
   const items = list.map(toSongItem)
-  // 过滤哔哩哔哩：音箱无法解码其 DASH .m4s 分片，推送必失败，直接从队列剔除。
-  // 同时记录原索引→过滤后索引的映射，用于重映射起始播放位置。
   const filtered: SongItem[] = []
-  const origToFiltered: number[] = [] // 长度 = 原列表，值为过滤后索引（被剔除则为 -1）
+  const origToFiltered: number[] = []
   items.forEach((item, i) => {
     if (isBilibili(item.musicInfo)) {
       origToFiltered[i] = -1
@@ -323,9 +328,8 @@ export async function pushPlaylist(
   const decodedName = decodeHtmlEntities(name)
   listName = decodedName
   currentIndex = -1
-  ensureRandomOrder() // 重建洗牌序列（当前位置=-1，从第一首开始）
+  ensureRandomOrder()
 
-  // 重映射起始索引：用户点的那首若是哔哩哔哩（已被过滤），顺移到其后第一首可播歌曲。
   let startFiltered = origToFiltered[startIndex] ?? -1
   if (startFiltered < 0) {
     const cand = origToFiltered.findIndex((v, i) => i >= startIndex && v >= 0)
@@ -354,18 +358,24 @@ export async function pushPlaylist(
 }
 
 export async function playIndex(index: number) {
+  if (appDelegated) {
+    await delegatePlayIndex(index)
+    return
+  }
   if (!playlist.length) throw new Error('没有活跃歌单')
   ensureRandomOrder()
   await pushSong(index)
 }
 
 export async function playNext(isAutoToggle = false) {
+  if (appDelegated) {
+    await appPlayer().playNext(isAutoToggle)
+    return
+  }
   lastDirectSong = null
   if (!playlist.length) throw new Error('没有活跃歌单')
 
   if (currentPlayMode === 'singleLoop' && isAutoToggle) {
-    // 单曲循环 + 自动连播：重播当前曲（定时器会在 pushSong 内重新排程）
-    // 用户手动说「下一首」（isAutoToggle=false）则照常切歌，避免被单曲循环锁死
     await pushSong(currentIndex >= 0 ? currentIndex : 0)
     return
   }
@@ -377,13 +387,11 @@ export async function playNext(isAutoToggle = false) {
     } else if (randomPos < randomOrder.length - 1) {
       nextIndex = randomOrder[randomPos + 1]
     } else {
-      // 一轮播完：整列重洗、当前曲钉到队首，下一首取索引 1（对齐原项目 get_music 的 force_reshuffle）
       randomOrder = buildRandomOrder(currentIndex)
       randomPos = 0
       nextIndex = randomOrder[1] ?? randomOrder[0]
     }
   } else {
-    // listLoop：顺序前进，到末尾回 0
     if (currentIndex < playlist.length - 1) nextIndex = currentIndex + 1
     else nextIndex = 0
   }
@@ -392,10 +400,13 @@ export async function playNext(isAutoToggle = false) {
 }
 
 export async function playPrev() {
+  if (appDelegated) {
+    await appPlayer().playPrev()
+    return
+  }
   lastDirectSong = null
   if (!playlist.length) throw new Error('没有活跃歌单')
 
-  // 上一首只有用户手动触发（无自动连播路径）：即使单曲循环也切到上一首，与主播放器行为一致
 
   let prevIndex: number
   if (currentPlayMode === 'random') {
@@ -404,10 +415,9 @@ export async function playPrev() {
     } else if (randomPos > 0) {
       prevIndex = randomOrder[randomPos - 1]
     } else {
-      prevIndex = randomOrder[randomOrder.length - 1] // 回到洗牌序列队尾
+      prevIndex = randomOrder[randomOrder.length - 1]
     }
   } else {
-    // listLoop：顺序后退，到开头回队尾
     if (currentIndex > 0) prevIndex = currentIndex - 1
     else prevIndex = playlist.length - 1
   }
@@ -424,30 +434,25 @@ export function clearPlaylist() {
   clearAdvanceTimer()
 }
 
-// ── 自动连播定时器（替代原轮询监控器，对齐原项目 xiaomusic）─────────────────
 function clearAdvanceTimer() {
   if (advanceTimer != null) {
     BackgroundTimer.clearTimeout(advanceTimer)
     advanceTimer = null
   }
   advanceTimerTarget = null
-  // 释放自动连播持有的 wakelock（与轮询各自持有一份，引用计数归零才真正释放）
   try {
     releaseXiaoaiWakelock()
   } catch {
-    /* 原生未实现时忽略 */
   }
 }
 
-/** 排程「曲目时长 + 缓冲」后自动连播下一首。 */
 function scheduleNextAfter(sec: number) {
+  if (appDelegated) return
   autoAdvanceRetryCount = 0
   clearAdvanceTimer()
-  // 锁屏保活：排程期间持有 wakelock，保证定时器到点能真正唤醒并完成推歌
   try {
     acquireXiaoaiWakelock()
   } catch {
-    /* 原生未实现时忽略 */
   }
   const buffer = getAdvanceBufferSec()
   const delayMs = Math.max(0.5, sec + buffer) * 1000
@@ -459,7 +464,6 @@ function scheduleNextAfter(sec: number) {
   }, delayMs)
 }
 
-/** 定时器到点：自动连播下一首；连续失败最多重试三次。 */
 async function autoAdvance() {
   if (!playlist.length || currentIndex < 0) return
   if (settingState.setting['common.xiaomi_auto_advance'] === false) {
@@ -488,18 +492,15 @@ async function autoAdvance() {
   }
 }
 
-/**
- * 暂停自动连播定时器：完全清除定时器，不做任何保存。
- */
 export function pauseAdvanceTimer(): void {
   clearAdvanceTimer()
   autoAdvanceRetryCount = 0
   log.info(`XIAOAI advance_timer_paused`)
 }
 
-/** 按当前真实进度恢复自动连播定时器。 */
 export function resumeAdvanceTimer() {
   if (
+    appDelegated ||
     settingState.setting['common.xiaomi_auto_advance'] === false ||
     !playlist.length ||
     currentIndex < 0
@@ -523,26 +524,19 @@ export async function seekCurrent(position: number): Promise<void> {
   notifyUpdate()
 }
 
-/** 获取当前活跃歌单的歌曲列表。 */
 export function getPlaylistSongs(): SongItem[] {
   return playlist
 }
 
-/** 获取当前活跃歌单名。 */
 export function getPlaylistName(): string {
   return listName
 }
 
-/** 获取当前歌单歌曲，从 currentIndex 开始轮转（当前歌排第一）。 */
 export function getSongsFromCurrent(): SongItem[] {
   if (!playlist.length || currentIndex < 0) return []
   return [...playlist.slice(currentIndex), ...playlist.slice(0, currentIndex)]
 }
 
-/**
- * 静默加载歌单（不推送第一首）并立即激活队列（currentIndex=0，UI 立即可见）。
- * 用户随后说「第X首」/「下一首」等，由 playIndex/playNext 等推送到音箱。
- */
 export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') {
   if (!list.length) throw new Error('歌单为空')
   const filtered = list.map(toSongItem).filter((item) => !isBilibili(item.musicInfo))

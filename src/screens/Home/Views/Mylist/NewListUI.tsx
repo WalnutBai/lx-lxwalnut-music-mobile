@@ -23,7 +23,6 @@ import { useMyList } from '@/store/list/hook'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
 import { useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
 import Text from '@/components/common/Text'
 import { isMylistPageActive, setMylistBackHandler } from '@/utils/mylistBackState'
 import { getUserListOrigin, type MyListCategory } from './listCategory'
@@ -42,22 +41,14 @@ type CardInfo = {
 }
 type NavTarget = NonNullable<CardInfo['navId']>
 
-/**
- * @param onExit 可选退出回调：在「卡片总览」这一层再按返回时触发。
- * 只给样式三的「我的」页内嵌用法传（`Views/OnlinePlaylist/index.tsx` 的 V3MinePage）——
- * 那里本组件是页内二级视图，返回必须能回到「我的」页，否则用户会卡在一个没有入口的孤岛。
- * 不传时行为与改动前完全一致（返回交给全局）。
- */
 export default memo(({ onExit }: { onExit?: () => void }) => {
   const theme = useTheme()
   const allList = useMyList()
   const bottomSafePadding = useBottomPlayerSafePadding()
-  const uiLayout = useSettingValue('list.uiLayout')
   const [view, setView] = useState<ViewMode>('home')
   const viewRef = useRef<ViewMode>('home')
   const [navTarget, setNavTarget] = useState<NavTarget | null>(null)
 
-  // 页内视图（卡片）打开/关闭记录（2026-09-27 用户要求：卡片何时被打开、何时被关闭都要有日志）
   const prevViewStateRef = useRef<{ view: ViewMode; navTarget: NavTarget | null }>({
     view: 'home',
     navTarget: null,
@@ -76,7 +67,6 @@ export default memo(({ onExit }: { onExit?: () => void }) => {
         setNavTarget(null)
       })
     } else {
-      // view 非 home：先退回卡片总览；已在卡片总览：有 onExit 就交给它（页内二级视图场景）
       setMylistBackHandler(view === 'home' ? (onExit ?? null) : () => setView('home'))
     }
     return () => setMylistBackHandler(null)
@@ -96,18 +86,12 @@ export default memo(({ onExit }: { onExit?: () => void }) => {
     return () => global.app_event.off('jumpListPosition', handleJumpPosition)
   }, [allList])
 
-  // 外部入口（深链「通过链接导入歌单」等）切换到子视图：新版布局下歌单/排行榜/本地音乐只在这里能打开
   useEffect(() => {
     const handleNavTarget = (navId: NavTarget) => setNavTarget(navId)
     global.app_event.on('openMylistNavTarget', handleNavTarget)
     return () => global.app_event.off('openMylistNavTarget', handleNavTarget)
   }, [])
 
-  // 「显式打开某歌单详情」入口（样式四「我的」页点「我的收藏」等）：
-  // 行为对齐 FlatListUI 的 openListExplicitly（openMyList 事件），但不清理
-  // global.lx.jumpMyListPosition 标记——与本组件 openCard 路径一致，避免新增 global.lx 写入。
-  // 事件 + 挂载消费双通道收敛到 openMyListRequest 的同一变量（幂等）：
-  // 已挂载时事件立即生效；未挂载时（nav_love 页 rAF 后才 visible）挂载后消费。
   const tryConsumePendingOpen = useCallback(() => {
     const pending = consumeOpenMyListRequest()
     if (!pending) return
@@ -125,10 +109,6 @@ export default memo(({ onExit }: { onExit?: () => void }) => {
 
   useEffect(() => {
     const handleBackPress = () => {
-      // ⚠️ 页面判定（2026-09-27）：本组件挂在「我的列表」这一页，而主页各 nav 页是
-      // PagerView 常驻、不卸载的。用户在我的列表打开卡片后横向滑到「在线列表」，本
-      // handler 仍挂着且注册时间晚于 Home 的兜底 handler（LIFO 后注册先执行），会把
-      // 在线列表的返回事件抢走，变成「人在在线列表，返回却关掉我的列表的卡片」。
       const pageActive = isMylistPageActive()
       console.log(
         `[我的列表] 返回事件 | navActiveId=${commonState.navActiveId} 我的列表页可见=${pageActive} 当前视图=${viewRef.current}`
@@ -249,7 +229,6 @@ export default memo(({ onExit }: { onExit?: () => void }) => {
   )
 
   const openCard = useCallback((card: CardInfo) => {
-    // 卡片打开记录（2026-09-27 用户要求：卡片何时被打开、何时被关闭都要有日志）
     console.log(
       `[我的列表] 打开卡片 | key=${card.key} 标题=${card.title} listId=${card.listId ?? '-'} 分类=${card.category ?? '-'} 跳转页=${card.navId ?? '-'}`
     )
@@ -283,11 +262,9 @@ export default memo(({ onExit }: { onExit?: () => void }) => {
 
   return (
     <View style={styles.container}>
-      {uiLayout === 'v3' && (
-        <View style={styles.switcherWrap}>
-          <PlatformSwitcher active="mylist" />
-        </View>
-      )}
+      <View style={styles.switcherWrap}>
+        <PlatformSwitcher active="mylist" />
+      </View>
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={theme['c-primary']} size="large" />
@@ -326,7 +303,6 @@ export default memo(({ onExit }: { onExit?: () => void }) => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   switcherWrap: { paddingHorizontal: 12 },
-  // paddingBottom 用悬浮播放器的安全高度（原来写死的 60 是按旧版固定播放器算的，偏小）
   content: { paddingHorizontal: 12, paddingTop: 12 },
   row: { justifyContent: 'space-between' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

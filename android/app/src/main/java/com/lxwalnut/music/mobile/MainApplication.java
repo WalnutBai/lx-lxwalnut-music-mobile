@@ -24,7 +24,6 @@ import com.lxwalnut.music.mobile.audioQuality.AudioQualityPackage;
 import com.lxwalnut.music.mobile.font.FontPackage;
 import com.lxwalnut.music.mobile.blur.BlurBackdropPackage;
 import com.lxwalnut.music.mobile.liquidglass.LiquidGlassPackage;
-import com.lxwalnut.music.mobile.soda.SodaDecryptPackage;
 
 public class MainApplication extends NavigationApplication {
 
@@ -55,7 +54,6 @@ public class MainApplication extends NavigationApplication {
           packages.add(new FontPackage());
           packages.add(new BlurBackdropPackage());
           packages.add(new LiquidGlassPackage());
-          packages.add(new SodaDecryptPackage());
           return packages;
         }
 

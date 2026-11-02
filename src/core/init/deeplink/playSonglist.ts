@@ -3,7 +3,6 @@ import { setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { getListDetail, getListDetailAll } from '@/core/songlist'
 import listState from '@/store/list/state'
-import { assertQishuiEnabled } from '@/core/qishui'
 
 const getListPlayIndex = (list: LX.Music.MusicInfoOnline[], index?: number) => {
   if (index == null) {
@@ -18,7 +17,6 @@ const getListPlayIndex = (list: LX.Music.MusicInfoOnline[], index?: number) => {
 const playSongListDetail = async (source: LX.OnlineSource, link: string, playIndex?: number) => {
   // console.log(source, link, playIndex)
   if (link == null) return
-  assertQishuiEnabled(source)
   let isPlayingList = false
   const id = decodeURIComponent(link)
   const playListId = `${source}__${decodeURIComponent(link)}`

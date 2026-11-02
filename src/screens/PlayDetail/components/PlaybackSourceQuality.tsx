@@ -44,7 +44,6 @@ export default memo(({ compact = false }: { compact?: boolean }) => {
   const playQuality = usePlayQuality()
   const playMusicInfo = usePlayMusicInfo()
   const statusText = useStatusText() ?? ''
-  // 显示来源 / 显示音质是「四套独立配置」字段，按当前方向档案读取（详见 usePlayDetailProfileValue）
   const isShowSource = usePlayDetailProfileValue('playDetail.isShowSource')
   const isShowQuality = usePlayDetailProfileValue('playDetail.isShowQuality')
   const musicInfo = playMusicInfo.musicInfo

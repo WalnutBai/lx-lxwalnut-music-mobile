@@ -20,17 +20,12 @@ export interface MusicListType {
 }
 interface SonglistListProps {
   onOpenDetail: (item: ListInfoItem, index: number) => void
-  /** 双 Dock 折叠用（2026-10-30）：透传给歌单列表，由它在自己的 onScroll 里**组合**，不替换 */
   onScroll?: SonglistProps['onScroll']
 }
 export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onScroll }, ref) => {
   const listRef = useRef<SonglistType>(null)
   const searchInfoRef = useRef<{ text: string; source: Source }>({ text: '', source: 'kw' })
   const isUnmountedRef = useRef(false)
-  // 取数令牌（2026-10-30，与 MusicList.tsx:21-22 同一套）：本文件此前只有卸载守卫，缺代次判定 —
-  // refresh 与 loadMore 并发时，慢的那条回来仍会 setList，把已换掉的那一页重新追加/覆盖上去
-  //（表现为「刷新后列表长度翻倍」或「旧页盖新页」）。任何一次新请求（含换词换源）都 +1，
-  // 作废所有在途请求的写回。
   const requestIdRef = useRef(0)
   useImperativeHandle(
     ref,
@@ -38,8 +33,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
       async loadList(text, source) {
         const requestId = ++requestIdRef.current
         // const listDetailInfo = searchSonglistState.listDetailInfo
-        // ⚠️ 缓存命中时不能先清空再回填：那会把保持挂载的列表内容瞬间清掉，
-        // 滚动位置随之归零（返回详情后位置丢失的元凶之一）。只在需要重新请求时才清空。
         if (
           searchSonglistState.searchText == text &&
           searchSonglistState.source == source &&
@@ -56,9 +49,6 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
         }
         listRef.current?.setList([], source == 'all')
         listRef.current?.setStatus('loading')
-        // ⚠️ 新搜索（新关键词/新音源）= 新结果：立即作废上一次的滚动位置记忆。
-        // 否则列表组件一旦重建，会把旧搜索保存的偏移「恢复」到新结果上——
-        // 表现为新歌单出现在上一次的滚动位置、且迭代恢复反复抽搐。
         void saveListPosition(SEARCH_SONGLIST_SCROLL_POSITION_KEY, 0)
         const page = 1
         searchInfoRef.current.text = text

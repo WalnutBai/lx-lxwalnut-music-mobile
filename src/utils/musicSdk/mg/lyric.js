@@ -107,15 +107,10 @@ const mrcTools = {
         console.error(`[MIGU_LRC] event=info_refetch_failed songmid=${songInfo.songmid} fallback=songInfo`, err?.stack ?? err)
       }
       if (info == null) {
-        // 反查返回空（如 resource=[]，接口对部分歌曲/网络环境查无结果）：
-        // 绝不能把 undefined 传给上层（会在 info.mrcUrl 处 TypeError），
-        // 回退原 songInfo——其自带的 lrcUrl 是有效歌词源
         console.log(`[MIGU_LRC] event=info_refetch_empty songmid=${songInfo.songmid} fallback=songInfo hasLrcUrl=${songInfo.lrcUrl != null}`)
         return songInfo
       }
       if (info.mrcUrl == null) {
-        // 反查也没拿到逐字歌词：回退原 songInfo（其 lrcUrl 仍可用）；
-        // 仅当原信息连 lrcUrl 都没有、而反查补到了 lrcUrl 时才采用反查结果
         if (songInfo.lrcUrl == null && info.lrcUrl != null) {
           console.log(`[MIGU_LRC] event=info_refetch_lrc_fallback songmid=${songInfo.songmid} refetchLrcUrl=${info.lrcUrl}`)
           return info
@@ -123,7 +118,6 @@ const mrcTools = {
         console.log(`[MIGU_LRC] event=info_refetch_no_mrc songmid=${songInfo.songmid} fallback=songInfo hasLrcUrl=${songInfo.lrcUrl != null}`)
         return songInfo
       }
-      // 反查补到了逐字歌词（mrcUrl），升级采用
       console.log(`[MIGU_LRC] event=info_refetch_upgraded songmid=${songInfo.songmid} infoMrcUrl=${info.mrcUrl} infoLrcUrl=${info.lrcUrl ?? 'null'}`)
       return info
     }

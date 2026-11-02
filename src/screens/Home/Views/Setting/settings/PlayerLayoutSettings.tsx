@@ -1,22 +1,21 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import type { Message } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
+import { getPageScaleSoft } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import Section from '@/screens/Home/Views/Setting/components/Section'
-import SubTitle from '@/screens/Home/Views/Setting/components/SubTitle'
+import Select from '@/screens/Home/Views/Setting/components/Select'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import Text from '@/components/common/Text'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
 import IsFixedBottomPlayer from './IsFixedBottomPlayer'
 import FloatingPlayerPosition from './FloatingPlayerPosition'
 
-type PlayDetailStyle = 'v1' | 'v2'
+type PlayDetailStyle = 'v1' | 'v2' | 'v3'
 
 const STYLE_OPTIONS = [
   {
@@ -29,6 +28,11 @@ const STYLE_OPTIONS = [
     labelKey: 'play_detail_setting_style_v2',
     descKey: 'play_detail_setting_style_v2_desc',
   },
+  {
+    value: 'v3',
+    labelKey: 'play_detail_setting_style_v3',
+    descKey: 'play_detail_setting_style_v3_desc',
+  },
 ] satisfies ReadonlyArray<{
   value: PlayDetailStyle
   labelKey: keyof Message
@@ -37,43 +41,37 @@ const STYLE_OPTIONS = [
 
 export default memo(() => {
   const t = useI18n()
-  const theme = useTheme()
   const style = useSettingValue('playDetail.style.newUI')
   const isShowQuality = useSettingValue('playDetail.isShowQuality')
   const isShowSource = useSettingValue('playDetail.isShowSource')
   const isCoverSpin = useSettingValue('playDetail.isCoverSpin')
   const isCoverCircular = useSettingValue('player.isCoverCircular')
-  // 固定布局下悬浮位置调节没有意义，隐藏
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
-  // 自定义 children 的字体接入阻尼页缩放（见 getPageScaleSoft）：
-  // 手机 k=1 与原全局 Text 同值，大屏突破 1.3 封顶与 label 一致
   const { width } = useWindowSize()
   const k = getPageScaleSoft(width)
-  const st = (v: number) => Math.round(setSpText(v) * k)
   const currentStyle: PlayDetailStyle =
-    style === true || style === 'v3' ? 'v2' : style === false ? 'v1' : style === 'v1' ? 'v1' : 'v2'
+    style === 'v1' || style === false ? 'v1' : style === 'v3' ? 'v3' : 'v2'
+  const selectStyle = (value: PlayDetailStyle) => {
+    updateSetting({ 'playDetail.style.newUI': value, 'playDetail.bgDynamic': value === 'v3' })
+  }
+
+  const styleOptions = useMemo(
+    () => STYLE_OPTIONS.map((option) => ({ id: option.value, label: t(option.labelKey) })),
+    [t]
+  )
 
   return (
     <Section title={t('setting_player_layout')} sectionId="setting_player_layout">
       <View style={styles.content}>
-        <SubTitle title={t('play_detail_setting_style')}>
-          <View style={styles.styleOptions}>
-            {STYLE_OPTIONS.map((option) => (
-              <CheckBoxItem
-                key={option.value}
-                check={currentStyle === option.value}
-                onChange={() => updateSetting({ 'playDetail.style.newUI': option.value })}
-              >
-                <View style={styles.optionText}>
-                  <Text style={{ fontSize: st(15) }}>{t(option.labelKey)}</Text>
-                  <Text size={12} color={theme['c-font-label']} style={{ fontSize: st(12) }}>
-                    {t(option.descKey)}
-                  </Text>
-                </View>
-              </CheckBoxItem>
-            ))}
-          </View>
-        </SubTitle>
+        <View style={[styles.row, { paddingLeft: Math.round(16 * k) }]}>
+          <Text style={styles.rowLabel}>{t('play_detail_setting_style')}</Text>
+          <Select
+            options={styleOptions}
+            activeId={currentStyle}
+            onSelect={(id) => selectStyle(id as PlayDetailStyle)}
+            minWidth={150}
+          />
+        </View>
         <CheckBoxItem
           check={isShowQuality}
           label={t('play_detail_setting_show_quality')}
@@ -104,6 +102,13 @@ export default memo(() => {
 
 const styles = createStyle({
   content: { gap: 5 },
-  styleOptions: { gap: 8 },
-  optionText: { flexShrink: 1, gap: 2 },
+  row: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  rowLabel: {
+    flexShrink: 1,
+  },
 })

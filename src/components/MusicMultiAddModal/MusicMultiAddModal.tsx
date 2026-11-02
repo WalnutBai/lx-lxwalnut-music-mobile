@@ -153,10 +153,6 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         return
       }
       
-      // 优先用数字 songId（meta.songId / meta.id）直接加歌单；
-      // 仅在无数字 id 时退回 meta.mid / songmid / strMediaMid 走反查兜底。
-      // 旧逻辑优先取 meta.mid（字符串 mid），专辑歌曲会因此误报“没有有效的歌曲可以添加”。
-      // songMeta：mid → 歌名/歌手 映射，供 mid 反查失败时走搜索兜底（无效 mid 依然能加）。
       const songMeta: Record<string, { name: string; singer: string }> = {}
       const songMids = selectedList
         .map((m) => {
@@ -182,10 +178,8 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
         }
         clearListDetailCache('tx', toListId)
         global.app_event.playlist_updated({ source: 'tx', listId: toListId })
-        // 部分歌曲反查 songId 失败会被服务端跳过，如实汇报数量，不假装全部成功
         const failedCount = Number(res?.failedCount ?? 0)
         const resolvedCount = Number(res?.resolvedCount ?? songMids.length)
-        // 方案一按需自愈：搜索兜底命中的歌拿的是曲库现行身份（旧 mid 已废弃），回写本地歌单
         let fixedCount = 0
         const fixedSongs = res?.fixedSongs ?? []
         if (fixedSongs.length > 0) {
@@ -271,9 +265,6 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
       })
       return
     }
-    // 多选「移动」= 先从源列表删除选中歌曲，再添加到目标列表；
-    // 多选「添加」= 仅添加到目标列表。两者共用底层 listMusicMove / listMusicAdd。
-    // 之前这里只有 addListMusics，isMove 分支被完全忽略，导致本地歌曲「移动」退化为「复制」（源列表不删除）。
     const toListId = listInfo.id
     const addMusicLocationType = settingState.setting['list.addMusicLocationType']
     const musics = [...selectInfo.selectedList]

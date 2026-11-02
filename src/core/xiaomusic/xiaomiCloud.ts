@@ -5,16 +5,12 @@ import CookieManager from '@react-native-cookies/cookies'
 import { rewriteForSpeaker } from './localProxy'
 import { refreshXiaomiCookie } from './xiaomiCookieRefresh'
 
-// 纯手机直连小米云，替代「电脑上跑 xiaomusic 服务器」的方案。
-// 对应 Python 包 miservice 的 MiAccount + MiNAService，
 import { emitXiaomiSeekTrace } from '@/core/xiaomusic/seekLog'
-// 接口契约已用真实账号 Cookie 在 PC 上逐一验证通过。
 
 const MINA_BASE = 'https://api2.mina.mi.com'
 const UA =
   'MiHome/6.0.103 (com.xiaomi.mihome; build:6.0.103.1; iOS 14.4.0) Alamofire/6.0.103 MICO/iOSApp/appStore/6.0.103'
 
-// 这些硬件走 player_play_music（带 audio_id 的播放方式）
 const PLAY_MUSIC_HW = [
   'LX04',
   'LX05',
@@ -61,11 +57,6 @@ export interface XiaomiToken {
   deviceId?: string
 }
 
-/**
- * 未登录/未配置小米账号类错误。
- * UI 层 catch 到该错误时静默处理（不弹「获取设备列表失败…」类提示），
- * 其余真实错误（网络/HTTP/服务端异常）照常展示。
- */
 export class XiaomiNotLoggedInError extends Error {
   constructor(message: string) {
     super(message)
@@ -76,14 +67,6 @@ export class XiaomiNotLoggedInError extends Error {
 let token: XiaomiToken | null = null
 let lastMissingServiceTokenCookie = ''
 
-/**
- * 从共享 cookie store 实时读取 serviceToken。
- * sts 由隐藏 WebView 加载并携带护照 Cookie 后，服务端回写 MiNA 的 serviceToken，
- * Set-Cookie 落在 `sts.api.io.mi.com` 域（也可能没有显式 Domain，需按 sts 域读取）；
- * 个别情况下会落到 `api2.mina.mi.com` / `mina.mi.com`。这三者命中的都是真正的 MiNA
- * token，优先采用。`account.xiaomi.com` 上同名的 serviceToken 是通行证(passport)
- * token，不能用于 MiNA，仅作最后兜底。
- */
 const SERVICE_TOKEN_CANDIDATES = [
   'https://api2.mina.mi.com/sts',
   'https://api2.mina.mi.com',
@@ -120,14 +103,6 @@ const readServiceTokenFromStore = async (): Promise<string> => {
   return fallback
 }
 
-/**
- * 组装小米云 token。
- * serviceToken 由登录流程（XiaomiWebLoginModal）通过 WebView 走 sts 换取后
- * 存入 setting 的 common.xiaomi_service_token；此处优先从 cookie store 实时读取，
- * 其次用 setting；不再用 fetch 换（RN 的 fetch 读不到 Set-Cookie，且 clientSign
- * 需对齐 Python 的 parse.quote）。
- */
-/** 生成随机 16 位 hex deviceId（小米云会话标识）。 */
 function genDeviceId(): string {
   const chars = '0123456789abcdef'
   let s = ''
@@ -140,11 +115,7 @@ export const loginWithCookie = async (cookie: string): Promise<XiaomiToken> => {
   const userId = cookies['userId'] || ''
   const settingToken = (settingState.setting['common.xiaomi_service_token'] || '').trim()
   const storeToken = await readServiceTokenFromStore()
-  // 优先用「登录流程已验证过」的 setting 值（handleGetCookie 仅在确认真拿到 MiNA
-  // token 时才写入）；否则回退到 cookie store 实时读取。
   let serviceToken = settingToken || storeToken
-  // 部分 cookie 实现读回时 serviceToken 可能带百分号编码（如 %26），
-  // 直接发出去小米云不认，会 401。若含 % 则解码一次（base64 本身不含 %）。
   if (serviceToken.includes('%')) {
     try {
       serviceToken = decodeURIComponent(serviceToken)
@@ -181,10 +152,6 @@ const ensureToken = async (): Promise<XiaomiToken> => {
   return loginWithCookie(cookie)
 }
 
-/**
- * 统一的小米云请求；data 存在则 POST(form)，否则 GET。
- * baseUrl 默认 MINA_BASE，可覆盖为 userprofile.mina.mi.com 等其他 Mi 域名。
- */
 const miRequestOnce = async (
   uri: string,
   data?: Record<string, string>,
@@ -266,18 +233,16 @@ const miRequest = async (
   }
 }
 
-// 保留旧名别名避免破坏已有导入
 const minaRequest = miRequest
 
 export interface CloudDevice {
-  did: string // 小米云的 deviceID（UUID）
+  did: string
   name: string
   hardware: string
 }
 
 const hardwareCache: Record<string, string> = {}
 
-/** 获取小爱音箱设备列表（来自小米云）。 */
 export const fetchCloudDevices = async (): Promise<CloudDevice[]> => {
   const r = await minaRequest('/admin/v2/device_list?master=0')
   const list = (r.data || []) as any[]
@@ -330,17 +295,14 @@ const playMusicOnCloud = async (
   })
 }
 
-/** 在指定音箱播放某个音频直链。 */
 export const playUrlOnCloud = async (
   deviceId: string,
   url: string,
   opts?: { skipRewrite?: boolean; forceNewSession?: boolean; traceId?: string }
 ): Promise<void> => {
-  // 直链改写统一在 push 层完成（手机本地代理，带验证格式判定）。
-  // 已是代理 URL（含 /proxy?url=）或调用方已定稿最终 URL（skipRewrite）时原样下发，
-  // 避免二次改写把已验证可播的直链重新误判成 API 网关而中转。
+  const alreadyRelayed = url.includes('/proxy?url=') || /\/s\/[0-9a-f]{16,}/.test(url)
   const finalUrl =
-    !opts?.skipRewrite && !url.includes('/proxy?url=') ? await rewriteForSpeaker(url) : url
+    !opts?.skipRewrite && !alreadyRelayed ? await rewriteForSpeaker(url) : url
   if (!hardwareCache[deviceId]) {
     const devs = await fetchCloudDevices()
     devs.forEach((d) => {
@@ -405,15 +367,12 @@ export const setVolumeCloud = (deviceId: string, volume: number) => {
 export interface CloudPlayerStatus {
   status: number
   volume: number
-  /** 当前播放进度（秒），部分机型可能缺失 */
   position?: number
-  /** 当前曲目总时长（秒），部分机型可能缺失 */
   duration?: number
 }
 
 const USERPROFILE_BASE = 'https://userprofile.mina.mi.com'
 
-/** 对话记录条目 */
 export interface ConversationRecord {
   time: number
   query: string
@@ -421,14 +380,10 @@ export interface ConversationRecord {
   requestId?: string
 }
 
-/**
- * 获取已配置的设备 UUID（device_list 返回的 deviceID）。
- */
 function getDeviceUuid(): string {
   return (settingState.setting['common.xiaomusic_did'] || '').trim()
 }
 
-/** 根据设备 DID 获取硬件型号，优先从缓存读取，无缓存则拉取设备列表。 */
 export const getHardwareByDid = async (did: string): Promise<string> => {
   if (hardwareCache[did]) return hardwareCache[did]
   const devices = await fetchCloudDevices()
@@ -436,11 +391,6 @@ export const getHardwareByDid = async (did: string): Promise<string> => {
   return dev?.hardware ?? ''
 }
 
-/**
- * 轮询小爱音箱的对话记录。
- * 始终传 Date.now() 获取最新记录，limit=2 取最近 2 条。
- * 调用方自己对 rec.time / requestId 去重。
- */
 export const fetchConversation = async (
   hardware: string,
   hasRetried = false

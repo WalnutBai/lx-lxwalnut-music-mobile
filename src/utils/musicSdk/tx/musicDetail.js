@@ -6,16 +6,6 @@ import { allMusicList } from '@/utils/listManage'
 
 const fetchingDetails = new Set()
 
-/**
- * 播放时按需拉取 QQ 单曲完整音质详情，并合并进已有信息
- * 解决历史本地列表歌曲音质元数据陈旧（仅 128k/320k/flac，缺少 master/atmos）的问题
- * 逻辑与 wy/musicDetail.js 的 fetchAndApplyDetailedQuality 对齐：
- *   1. 从内存列表中查找最新对象（避免覆盖其他流程已更新的数据）
- *   2. 调用 get_song_detail_yqq 接口获取完整音质档位
- *   3. 合并进 meta.qualitys / meta._qualitys 并打 _full 标记
- *   4. 通过 updateListMusics 回写所有包含该歌曲的本地列表
- *   5. 若正是当前播放歌曲，同步更新播放对象
- */
 export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, silent = false) => {
   let latestMusicInfo = null
   for (const list of allMusicList.values()) {
@@ -28,7 +18,6 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
   const currentMusicInfo = latestMusicInfo || musicInfo
   if (currentMusicInfo.meta?._full) return currentMusicInfo
 
-  // 与 core/music/utils.ts [TX songmid fallback] 使用同一解析链
   const songmid = currentMusicInfo.meta?.songmid
     || currentMusicInfo.songmid
     || currentMusicInfo.meta?.songId
@@ -71,7 +60,6 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
       _types: detail._types,
     }
 
-    // 回写所有包含该歌曲的本地列表
     const listIdsToUpdate = []
     for (const [listId, list] of allMusicList.entries()) {
       if (list.some(item => item.id === currentMusicInfo.id)) listIdsToUpdate.push(listId)
@@ -80,7 +68,6 @@ export const fetchAndApplyTxDetailedQuality = async (musicInfo, retryNum = 0, si
       void updateListMusics(listIdsToUpdate.map(id => ({ id, musicInfo: updatedMusicInfo })))
     }
 
-    // 同步当前播放对象
     if (playerState.playMusicInfo.musicInfo?.id === currentMusicInfo.id) {
       playerState.playMusicInfo.musicInfo.meta = updatedMusicInfo.meta
     }

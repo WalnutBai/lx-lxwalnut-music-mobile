@@ -127,14 +127,6 @@ const handleScrollY = (
 
   return clean
 }
-/**
- * 设置滚动条位置
- * @param element 要设置滚动的容器 dom
- * @param to 滚动的目标位置
- * @param duration 滚动完成时间 ms
- * @param fn 滚动完成后的回调
- * @param delay 延迟执行时间
- */
 export const scrollTo = (
   element: ScrollElement<FlatList<any>>,
   info: NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'],

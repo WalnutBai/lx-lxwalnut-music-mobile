@@ -9,16 +9,11 @@ import { markAndroidVersionWarningShown } from '@/utils/androidVersion'
 import Text from '@/components/common/Text'
 import ModalContent from './ModalContent'
 
-/**
- * 低安卓版本兼容性警告弹窗
- * 样式与公告弹窗 (AnnouncementModal) 保持一致
- */
 const AndroidVersionWarningModal = memo(({ componentId }: { componentId: string }) => {
   const theme = useTheme()
   const [isVisible, setIsVisible] = useState(true)
 
   const handleClose = () => {
-    // 用户已看到并关闭弹窗 → 标记已提醒，之后启动不再弹（只提醒一次）
     void markAndroidVersionWarningShown()
     setIsVisible(false)
     setTimeout(() => {

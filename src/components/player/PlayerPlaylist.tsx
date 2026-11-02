@@ -9,12 +9,20 @@ import {
   useMemo,
 } from 'react'
 import AnimatedSlideUpPanel, {
+  SLIDE_UP_OPEN_DURATION,
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
-import { Dimensions, FlatList, View, TouchableOpacity, ImageBackground } from 'react-native'
+import {
+  Dimensions,
+  FlatList,
+  StyleSheet,
+  View,
+  TouchableOpacity,
+  ImageBackground,
+} from 'react-native'
 import Text from '@/components/common/Text'
-import { useSidebarFollowCustomTheme, useTheme } from '@/store/theme/hook'
+import { useSidebarFollowCustomTheme, useSurface, useTheme } from '@/store/theme/hook'
 import playerState from '@/store/player/state'
 import { getListMusicSync } from '@/utils/listManage'
 import { usePlayInfo, usePlayerMusicInfo } from '@/store/player/hook'
@@ -22,7 +30,7 @@ import { playList } from '@/core/player/player'
 import { createStyle, toast, type RowInfo } from '@/utils/tools'
 import { getPageScale, scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT, LIST_IDS } from '@/config/constant'
-import { useFontSize } from '@/store/common/hook'
+import { useFontSize, useBgPic } from '@/store/common/hook'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import MusicDownloadModal, {
   type MusicDownloadModalType,
@@ -32,7 +40,7 @@ import listState from '@/store/list/state'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
-import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import PanelBlurBackground from '@/components/common/PanelBlurBackground'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 import OnlineListItem from '@/components/OnlineList/ListItem'
@@ -42,7 +50,6 @@ import ListMenu, {
   type SelectInfo,
 } from '@/components/OnlineList/ListMenu'
 import { removeListMusics } from '@/core/list'
-import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import {
   handleDislikeMusic,
   handleLikeMusic,
@@ -56,16 +63,15 @@ import { handleShare } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import settingState from '@/store/setting/state'
 import commonState from '@/store/common/state'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
-import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
-import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
-import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
+import { openMvFromMusicInfo } from '@/core/mv'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
-import { useBgPic } from '@/store/common/hook'
 import { defaultHeaders } from '../common/Image'
 
 export interface PlayerPlaylistType {
   show: () => void
 }
+
+const SLIDE_UP_SETTLE_MS = SLIDE_UP_OPEN_DURATION + 100
 
 export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, ref) => {
   const { customTitle } = props
@@ -73,11 +79,10 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const flatListRef = useRef<FlatList>(null)
   const t = useI18n()
   const theme = useTheme()
+  const surface = useSurface()
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const panelHeight = Math.floor((windowHeight || Dimensions.get('window').height) * 0.72)
-  // 行高与 OnlineList/ListItem 内部高度同公式（设计高×k×应用字体倍率），
-  // 保证 getItemLayout / 滚动定位与实际渲染一致。手机（≤869dp）k=1 用原曲线值。
   const appFontSize = useFontSize()
   const pageScale = getPageScale(windowWidth)
   const rowHeight =
@@ -87,17 +92,10 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const playerMusicInfo = usePlayerMusicInfo()
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([])
   const [isVisible, setIsVisible] = useState(false)
-  // 始终指向最新的 playlist，供延时 scrollToIndex 使用（避免闭包捕获旧列表长度）
   const playlistRef = useRef<LX.Player.PlayMusic[]>([])
   playlistRef.current = playlist
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
-  // 本次面板打开时要定位的歌曲索引（undefined = 不需要，如列表空/当前歌在顶部）。
-  // 只在 show() 时写入； FlatList 挂载消费一次，不随后续渲染变化（initialScrollIndex 仅挂载时生效）。
   const openIndexRef = useRef<number | undefined>(undefined)
-  // ⚠️ Modal 内 FlatList 的 initialScrollIndex / scrollToIndex 在 Android 上偶发被原生侧
-  // 静默丢弃（原生视图未就绪时滚动不落地，已知 Modal+Android 组合问题）⇒ 表现为「渲染窗口
-  // 在中部、视口却停在顶部」整屏空白，且随机交替（输赢取决于 Modal 首帧时序）。
-  // 对策：onScroll 持续记录真实 contentOffset，定位时「先校验、没到位就重试」，而不是单次盲滚。
   const lastScrollOffsetRef = useRef(0)
   const userScrolledRef = useRef(false)
   const scrollRetryTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
@@ -116,18 +114,20 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     [columnCount, isLandscape]
   )
 
-  // 背景图与导航栏使用同一开关：仅自定义主题且开关开启时显示。
-  const dynamicPic = useBgPic()
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  const picOpacity = useSettingValue('theme.picOpacity')
-  const blur = useSettingValue('theme.blur')
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const dynamicPic = useBgPic()
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  const useGradient =
+    bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
+  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
+  // 与 PageContent 同理：app 设置（theme.picOpacity / theme.blur）优先，主题 extInfo 兜底
+  const settingPicOpacity = useSettingValue('theme.picOpacity')
+  const settingBlur = useSettingValue('theme.blur')
+  const picOpacity = typeof settingPicOpacity === 'number' ? settingPicOpacity : theme['bg-opacity']
+  const blur = typeof settingBlur === 'number' ? settingBlur : theme['bg-blur']
   const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
-
-  // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
-  const useGradient = bgStyle === 'trueGaussianGradient' && dynamicBgGlobal && typeof dynamicPic === 'string'
 
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
@@ -142,23 +142,16 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         return themeBg
       })()
   const isUserBackground = applyGlobalBackground && (Boolean(pic) || theme.isCustom)
-  // 「主题模糊渐变」：同一条渐变链、图源换成当前主题背景图（与「动态背景应用到全局」互斥）
   const themeGradientPic = useThemeGradientBg()
   const hasBg = Boolean(bgSource) || useGradient || !!themeGradientPic
 
   useImperativeHandle(ref, () => ({
     show() {
-      // 打开瞬间锁定要定位的歌曲索引（playlistRef / playerMusicInfo 此时都是最新值），
-      // 供 FlatList 首次挂载的 initialScrollIndex 使用 —— 挂载即按该索引计算渲染窗口，
-      // 从根上避开「挂载后 100ms 盲滚 scrollToIndex」与 Modal 首帧布局的竞态。
-      // 竞态的偶发表征：头部计数正常、列表整屏空白且不再恢复（渲染窗口停在顶部，
-      // 视口却被滚到中部，中间没有任何已渲染单元格）。
       const current = playlistRef.current
       const idx = current.findIndex(
         (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
       )
       openIndexRef.current = idx > 0 ? idx : undefined
-      // 新一轮定位开始：清掉上一轮的重试定时器与状态
       clearScrollRetries()
       lastScrollOffsetRef.current = 0
       userScrolledRef.current = false
@@ -191,10 +184,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     global.app_event.on('myListMusicUpdate', handleListUpdate)
     return () => global.app_event.off('myListMusicUpdate', handleListUpdate)
   }, [isVisible, playerInfo.playerListId])
-  // 打开/切歌时把当前歌定位到视口中部。单次 scrollToIndex 在 Modal 内偶发不落地
-  // （见上方注释），所以采用「校验实际 offset + 分批重试」：每次尝试先对比 onScroll
-  // 上报的真实 contentOffset 与目标偏移，已到位就停止；未到位就再滚一次，直到到位
-  // 或重试用完。用户手动拖动后立即停手，不抢滚动位置。
   useEffect(() => {
     if (!isVisible || playlist.length === 0) {
       clearScrollRetries()
@@ -202,7 +191,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     }
     const rowH = rowHeight
     const attempt = () => {
-      // 用户已手动拖动过列表，不再自动定位
       if (userScrolledRef.current) return
       const current = playlistRef.current
       if (current.length === 0) return
@@ -210,16 +198,13 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
       )
       if (idx <= -1) return
-      // 当前歌曲已在首次渲染范围内时不要强制居中，否则会把列表第一行顶出弹窗
       const firstVisibleCount = Math.max(1, Math.floor(panelHeight / rowH) - 1)
       if (idx < firstVisibleCount) {
         clearScrollRetries()
         return
       }
       const safeIndex = Math.min(idx, current.length - 1)
-      // scrollToIndex(viewPosition:0.5 + viewOffset:行高一半) 的落点 = 行首偏移
       const expectedOffset = rowH * Math.floor(safeIndex / columnCount)
-      // 已到位（initialScrollIndex 生效 / 上次滚动已落地）——停止重试
       if (Math.abs(lastScrollOffsetRef.current - expectedOffset) < rowH) {
         clearScrollRetries()
         return
@@ -232,18 +217,15 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
           animated: false,
         })
       } catch {
-        // 极端情况下 getItemLayout 越界仍可能抛 Invariant，兜住不崩溃
       }
     }
     clearScrollRetries()
-    // 首次立即尝试（列表已布局时直接到位），后续拉开间隔兜底 Modal 首帧未就绪的丢滚动
-    scrollRetryTimersRef.current = [0, 180, 500, 1100].map((delay) =>
-      setTimeout(attempt, delay)
+    scrollRetryTimersRef.current = [SLIDE_UP_SETTLE_MS, SLIDE_UP_SETTLE_MS + 180, SLIDE_UP_SETTLE_MS + 500, SLIDE_UP_SETTLE_MS + 1100].map(
+      (delay) => setTimeout(attempt, delay)
     )
     return clearScrollRetries
   }, [isVisible, panelHeight, playlist, playerMusicInfo.id, columnCount, rowHeight])
 
-  // 切歌后恢复自动定位资格（用户上一次的拖动不应阻止跟随新歌）
   useEffect(() => {
     userScrolledRef.current = false
   }, [playerMusicInfo.id])
@@ -421,101 +403,9 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     })
   }
 
-  const onPushToXiaomi = useCallback(
-    (info: SelectInfo) => {
-      if (!playerInfo.playerListId) {
-        toast('无法获取歌单信息')
-        return
-      }
-      const songs = getListMusicSync(playerInfo.playerListId)
-      if (!songs || songs.length === 0) {
-        toast('歌单为空')
-        return
-      }
-      console.log(
-        `[推送小爱] 歌曲数: ${songs.length}, 点击索引: ${info.index}, 列表ID: ${playerInfo.playerListId}, 歌曲列表:`,
-        songs.map((s) => s.name)
-      )
-      playlistService.pushPlaylist(songs, '', info.index)
-      toast(global.i18n.t('xiaomusic_pushed_playlist', { n: songs.length }))
-    },
-    [playerInfo.playerListId]
-  )
-
   const onPlayMv = (info: SelectInfo) => {
-    const musicInfo = info.musicInfo as LX.Music.MusicInfoOnline
-    console.log('[MV] 点击播放MV, source:', musicInfo.source, 'musicInfo:', musicInfo)
-
-    if (musicInfo.source === 'wy') {
-      const mvId = musicInfo.meta.mv
-      if (!mvId) {
-        console.log('[MV] 网易云: 无MV ID')
-        return
-      }
-
-      console.log('[MV] 网易云: 获取MV URL, mvId:', mvId)
-      panelRef.current?.setVisible(false)
-      getWyMvUrl(mvId)
-        .then((data) => {
-          console.log('[MV] 网易云: 获取MV URL成功:', data)
-          global.app_event.showVideoPlayer(data.url)
-        })
-        .catch((err) => {
-          console.error('[MV] 网易云: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '获取MV失败')
-        })
-    } else if (musicInfo.source === 'tx') {
-      const vid = musicInfo.meta.vid
-      if (!vid) {
-        console.log('[MV] QQ: 无VID')
-        return
-      }
-
-      console.log('[MV] QQ: 获取MV URL, vid:', vid)
-      panelRef.current?.setVisible(false)
-      getTxMvUrl(vid)
-        .then((data) => {
-          console.log('[MV] QQ: 获取MV URL成功:', data)
-          global.app_event.showVideoPlayer(data.url)
-        })
-        .catch((err) => {
-          console.error('[MV] QQ: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '获取MV失败')
-        })
-    } else if (musicInfo.source === 'kg') {
-      const mixSongId = musicInfo.meta.mixSongId || musicInfo.mixSongId
-      const songName = musicInfo.name
-      const singerName = musicInfo.singer
-      if (!mixSongId) {
-        console.log('[MV] 酷狗: 无mixSongId')
-        toast('无法获取歌曲ID')
-        return
-      }
-
-      console.log(
-        '[MV] 酷狗: 开始获取MV, mixSongId:',
-        mixSongId,
-        'songName:',
-        songName,
-        'singerName:',
-        singerName
-      )
-      panelRef.current?.setVisible(false)
-      getKgMvUrl(String(mixSongId), songName, singerName)
-        .then((data) => {
-          console.log('[MV] 酷狗: 获取MV URL成功:', data)
-          if (data && data.url) {
-            global.app_event.showVideoPlayer(data.url)
-          } else {
-            console.log('[MV] 酷狗: 返回数据无URL:', data)
-            toast('获取MV链接失败')
-          }
-        })
-        .catch((err) => {
-          console.error('[MV] 酷狗: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '该歌曲暂无MV')
-        })
-    }
+    panelRef.current?.setVisible(false)
+    void openMvFromMusicInfo(info.musicInfo)
   }
 
   const handlePanelHide = () => {
@@ -524,39 +414,24 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 
   return (
     <>
-      <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide} height={panelHeight}>
+      {/*
+        `inline`：页内渲染。Activity 是 edge-to-edge（导航条透明），这样面板能一直盖到
+        屏幕最底的小白条区域；走 Modal 的话面板底边会停在导航条上方（用户红框那条）。
+      */}
+      <AnimatedSlideUpPanel ref={panelRef} onHide={handlePanelHide} height={panelHeight} inline>
         <View
           style={{
             ...styles.panelContent,
-            backgroundColor: hasBg ? 'transparent' : theme['c-content-background'],
+            /*
+              ✅ 2026-11-02 最终对齐上游 `panels/base/panelBase.tsx`：
+              面板底**只有一层** `colors.backdrop`（我们的 `c-backdrop`），
+              没有不透明垫底、没有背景图、没有渐变。
+              之前那层 `c-page-base` 在你主题里算出来是纯黑（页面底 #0000001F 压到底上），
+              所以整块面板变成"纯黑不透明" —— 那是我们自造的，上游没有这一层。
+            */
+            backgroundColor: theme['c-backdrop'],
           }}
         >
-          {hasBg && useGradient && typeof dynamicPic === 'string' ? (
-            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}>
-              <GradientBackground instanceId="player-playlist" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
-            </View>
-          ) : hasBg && themeGradientPic ? (
-            <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}>
-              <GradientBackground instanceId="player-playlist" pic={themeGradientPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
-            </View>
-          ) : hasBg && bgSource ? (
-            <ImageBackground
-              style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: 0 }}
-              source={bgSource}
-              resizeMode="cover"
-              blurRadius={blur}
-            >
-              <View
-                style={{
-                  flex: 1,
-                  backgroundColor: isUserBackground
-                    ? theme['c-content-background']
-                    : theme['c-main-background'],
-                  opacity: isUserBackground ? picOpacity / 100 : 1,
-                }}
-              />
-            </ImageBackground>
-          ) : null}
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
               <Text style={styles.panelTitle}>{customTitle || t('list_name_temp')}</Text>
@@ -590,7 +465,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
               lastScrollOffsetRef.current = e.nativeEvent.contentOffset.y
             }}
             onScrollBeginDrag={() => {
-              // 用户开始手动拖动：停止自动定位重试，不抢滚动位置
               userScrolledRef.current = true
               clearScrollRetries()
             }}
@@ -608,7 +482,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         onMusicSourceDetail={onMusicSourceDetail}
         onPlayMv={onPlayMv}
         onRemove={onRemove}
-        onPushToXiaomi={onPushToXiaomi}
         isTempList={playerInfo.playerListId === LIST_IDS.TEMP}
       />
       <MusicAddModal ref={musicAddModalRef} />
@@ -623,9 +496,13 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 const styles = createStyle({
   panelContent: {
     flex: 1,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
+    // 与上游 `panelBase` 的 `rpx(28)` 对齐（≈14dp）
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
     overflow: 'hidden',
+    // 面板现在铺到屏幕最底（Modal 开了 navigationBarTranslucent），
+    // 留一点底部内距，最后一行不会顶到系统导航条下面
+    paddingBottom: 16,
   },
   header: {
     flexDirection: 'row',

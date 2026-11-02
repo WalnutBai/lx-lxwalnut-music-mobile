@@ -250,7 +250,6 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
         //   notification: true,
         //   path: path,
         //   title: `${musicInfo.name} - ${musicInfo.singer}`,
-        //   description: '正在下载文件...',
         // },
       })
       const headers = musicInfo.source === 'wy'
@@ -261,7 +260,7 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
       const data = await downloader.fetch('GET', url, headers)
       const filePath = data.path()
 
-      toast(`${fileName} 下载成功! 正在写入元数据`, 'short')
+      toast(global.i18n.t('download_success_writing_metadata', { name: fileName }), 'short')
 
       if (settingState.setting['download.writeMetadata']) {
         try {
@@ -295,10 +294,10 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
             console.error('Failed to force update media store:', err instanceof Error ? err.message : err)
             await RNFetchBlob.fs.scanFile([{ path: filePath }])
           }
-          toast(`写入标签成功!`, 'short')
+          toast(global.i18n.t('write_tag_success'), 'short')
         } catch (err) {
           console.log(err instanceof Error ? err.message : err)
-          toast(`${fileName} 写入元数据失败!`, 'short')
+          toast(global.i18n.t('write_metadata_failed', { name: fileName }), 'short')
         }
       }
 
@@ -327,11 +326,11 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
 
           if (tasks.length) {
             await Promise.all(tasks)
-            toast('写入歌词成功!', 'short')
+            toast(global.i18n.t('write_lyric_success'), 'short')
           }
         } catch (err) {
           console.log(err instanceof Error ? err.message : err)
-          toast(`${fileName} 写入歌词失败!`, 'short')
+          toast(global.i18n.t('write_lyric_failed', { name: fileName }), 'short')
         }
       }
 
@@ -347,20 +346,20 @@ export const handleDownload = async (musicInfo: LX.Music.MusicInfo, quality: LX.
           downloadFile(picUrl, picPath)
           await writePic(filePath, picPath)
           await RNFetchBlob.fs.unlink(picPath)
-          toast(`写入封面成功!`, 'short')
+          toast(global.i18n.t('write_cover_success'), 'short')
         } catch (err) {
           console.log(err instanceof Error ? err.message : err)
-          toast(`${fileName} 写入封面失败!`, 'short')
+          toast(global.i18n.t('write_cover_failed', { name: fileName }), 'short')
         }
       }
-      toast(`路径: ${filePath}`, 'long')
+      toast(global.i18n.t('file_path_tip', { path: filePath }), 'long')
     } catch (e) {
       console.log(e instanceof Error ? e.message : e)
-      toast(`文件下载失败：${e}`)
+      toast(global.i18n.t('download_failed_colon', { message: String(e) }))
     }
   } catch (e) {
     console.log(e instanceof Error ? e.message : e)
-    return await Promise.reject(e ?? '权限获取失败')
+    return await Promise.reject(e ?? global.i18n.t('permission_required_fail'))
   }
 }
 
@@ -380,7 +379,7 @@ export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
     const isCurrentPlaying = playerState.playMusicInfo.musicInfo?.id === musicId
 
     if (isCurrentPlaying) {
-      toast('已清除缓存，正在重新加载...')
+      toast(global.i18n.t('cache_cleared_reloading'))
 
       const lyricPrefix = storageDataPrefix.lyric
       const lyricKeys = allKeys.filter(key => key.startsWith(`${lyricPrefix}${musicId}`))
@@ -409,7 +408,7 @@ export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
         }).catch(() => {})
 
       } catch {
-        toast('清除缓存成功，但重新加载失败')
+        toast(global.i18n.t('cache_cleared_reload_failed'))
       }
 
     } else {
@@ -417,6 +416,6 @@ export const handleClearMusicCache = async (musicInfo: LX.Music.MusicInfo) => {
     }
 
   } catch {
-    toast('清除缓存失败')
+    toast(global.i18n.t('cache_clear_failed'))
   }
 }

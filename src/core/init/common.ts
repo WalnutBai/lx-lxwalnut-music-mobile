@@ -27,7 +27,11 @@ const formatUri = <T extends string | null>(url: T) => {
 
 export default async (setting: LX.AppSetting) => {
   let pic = playerState.musicInfo.pic
-  let isDynamicBg = setting['theme.dynamicBg']
+  const readFlag = (s: Partial<LX.AppSetting>, key: string) =>
+    (s as unknown as Record<string, unknown>)[key] === true
+  let globalDynamicBg = readFlag(setting, 'theme.dynamicBg')
+  let pageDynamicBg = readFlag(setting, 'playDetail.bgDynamic')
+  let isDynamicBg = globalDynamicBg || pageDynamicBg
   const handleUpdatePic = (pic: string) => {
     if (!pic) return
     const picUrl = formatUri(pic)
@@ -47,8 +51,14 @@ export default async (setting: LX.AppSetting) => {
     keys: Array<keyof LX.AppSetting>,
     setting: Partial<LX.AppSetting>
   ) => {
-    if (!keys.includes('theme.dynamicBg')) return
-    isDynamicBg = setting['theme.dynamicBg']!
+    const touchedGlobal = keys.includes('theme.dynamicBg')
+    const touchedPage = keys.includes('playDetail.bgDynamic' as keyof LX.AppSetting)
+    if (!touchedGlobal && !touchedPage) return
+    if (touchedGlobal) globalDynamicBg = setting['theme.dynamicBg'] === true
+    if (touchedPage) pageDynamicBg = readFlag(setting, 'playDetail.bgDynamic')
+    const next = globalDynamicBg || pageDynamicBg
+    if (next === isDynamicBg) return
+    isDynamicBg = next
     if (isDynamicBg) {
       if (pic) handleUpdatePic(pic)
     } else setBgPic(null)
@@ -116,7 +126,6 @@ export default async (setting: LX.AppSetting) => {
         toast(`QQ音乐数据获取失败: ${err.message}`)
       }
 
-      // 收藏专辑：给列表项/详情页的爱心提供初始填充状态
       try {
         const albums = await txUserApi.getAllFavAlbums()
         setTxSubscribedAlbums(albums)

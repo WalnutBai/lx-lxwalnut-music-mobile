@@ -173,7 +173,18 @@ export const setLoop = async (loop: boolean) =>
 export const setPause = async () => TrackPlayer.pause()
 // export const skipToNext = () => TrackPlayer.skipToNext()
 export const setCurrentTime = async (time: number) => TrackPlayer.seekTo(time)
-export const setVolume = async (num: number) => TrackPlayer.setVolume(num)
+export const setVolume = async (num: number) => {
+  if (num > 0) {
+    const { isCastActive } = require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
+    if (isCastActive()) {
+      await TrackPlayer.setVolume(0)
+      console.log(`XIAOAI_PLAYER_VOLUME_GUARD requested=${num} action=keep_muted`)
+      return
+    }
+  }
+  await TrackPlayer.setVolume(num)
+}
+export const setVolumeRaw = async (num: number) => TrackPlayer.setVolume(num)
 export const setPlaybackRate = async (num: number) => TrackPlayer.setRate(num)
 export const updateNowPlayingTitles = async (
   duration: number,

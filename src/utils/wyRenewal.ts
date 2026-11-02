@@ -1,28 +1,14 @@
-/**
- * 网易票据续期的 WebView 桥接队列。
- *
- * 背景：/weapi/login/token/refresh（发新凭证的敏感接口）会按客户端传输指纹拦截请求——
- * App 网络层（okhttp）直发一律被拒（400/301），而浏览器环境放行（PC 实测：设备请求原样重放成功）。
- * 因此续期请求必须由隐藏 WebView 的浏览器栈发出，轮换后的新票据会写入 WebView 的 Cookie 存储，
- * 再用 CookieManager 读回并走 wy-cookie-set 持久化链路。
- */
 
 export interface WyRenewalRequest {
   id: number
-  /** 当前完整 CK（先写入 WebView Cookie 存储再发请求） */
   cookie: string
-  /** weapi 表单体（params/encSecKey 已 URL 编码），由 RN 侧计算 */
   body: string
 }
 
 export interface WyRenewalResult {
-  /** 响应 JSON 的 code（200 = 续期成功） */
   code: number
-  /** 轮换后的新 MUSIC_U（来自 WebView Cookie 存储） */
   musicU: string
-  /** 轮换后的新 __csrf */
   csrf: string
-  /** 原始响应体 */
   rawBody: string
 }
 

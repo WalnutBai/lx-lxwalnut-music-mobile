@@ -1,5 +1,14 @@
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle, useEffect } from 'react'
-import { FlatList, type FlatListProps, Keyboard, RefreshControl, View } from 'react-native'
+import {
+  FlatList,
+  type FlatListProps,
+  Keyboard,
+  RefreshControl,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import ListItem, { ITEM_HEIGHT } from './ListItem'
 import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
@@ -17,7 +26,6 @@ import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
-// 每个 OnlineList 实例分配稳定唯一 id，用于诊断追踪
 let onlineListInstanceCounter = 0
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
@@ -33,7 +41,6 @@ export interface ListProps {
   progressViewOffset?: number
   ListHeaderComponent?: FlatListType['ListEmptyComponent']
   ListFooterComponent?: FlatListType['ListFooterComponent']
-  /** 外部监听列表滚动 */
   onScroll?: FlatListType['onScroll']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
@@ -41,7 +48,12 @@ export interface ListProps {
   playingId?: string | null
   listId?: string
   onListUpdate?: (list: LX.Music.MusicInfoOnline[]) => void
+  variant?: 'default' | 'card'
+  showIndex?: boolean
+  cardStyle?: StyleProp<ViewStyle>
 }
+
+const CARD_ROW_GAP = 7
 
 export interface ListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend: boolean, showSource: boolean) => void
@@ -52,11 +64,6 @@ export interface ListType {
   getList: () => LX.Music.MusicInfoOnline[]
   setStatus: (val: Status) => void
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
-  /**
-   * 回到列表顶部。
-   * 头部作为 ListHeaderComponent 一体滚动后，头部内的输入框（如歌单页搜索栏）
-   * 展开时若列表已滚动，输入框会留在屏幕外，需要先回顶。
-   */
   scrollToTop: (animated?: boolean) => void
 }
 
@@ -81,17 +88,21 @@ const List = forwardRef<ListType, ListProps>(
       forcePlayList,
       playingId,
       onListUpdate,
+      variant = 'default',
+      showIndex,
+      cardStyle,
     },
     ref
   ) => {
     const theme = useTheme()
     const bottomSafePadding = useBottomPlayerSafePadding()
-    // 行高与 ListItem 内部高度同公式（设计高×k×应用字体倍率），保证 getItemLayout 与实际渲染一致
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
     const pageScale = getPageScale(windowW)
+    const isCard = variant === 'card'
     const rowHeight =
-      pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
+      (pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT) +
+      (isCard ? CARD_ROW_GAP : 0)
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setCurrentList] = useState<LX.Music.MusicInfoOnline[]>([])
     const [showSource, setShowSource] = useState(false)
@@ -102,13 +113,6 @@ const List = forwardRef<ListType, ListProps>(
     const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
     const [visibleMultiSelect, setVisibleMultiSelect] = useState(false)
     const [status, setStatus] = useState<Status>('idle')
-    /*
-      列数必须跟随当前窗口尺寸重算：横竖屏切换后屏宽/屏高互换，列表要从单列变双列（或反之）。
-      以前用 useRef 只在首次渲染算一次，旋转后列数不更新、FlatList 也不会按新布局重建，
-      表现就是旋转后列表仍是旧的列数、行高与容器不匹配。
-      改为随窗口尺寸重算，并让 FlatList 的 key 跟着 rowNum 变化（见下方 key）：
-      key 变化会重建 FlatList 按新列数排版，列表数据保存在 currentList 里，不会丢。
-    */
     const { width: winWidth, height: winHeight } = useWindowSize()
     const rowInfo = useMemo(() => getRowInfo(rowType), [rowType, winWidth, winHeight])
     const instanceIdRef = useRef(++onlineListInstanceCounter)
@@ -254,7 +258,7 @@ const List = forwardRef<ListType, ListProps>(
     }
 
     const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
-      return (
+      const row = (
         <ListItem
           item={item}
           index={index}
@@ -266,10 +270,36 @@ const List = forwardRef<ListType, ListProps>(
           selectedList={selectedList}
           playingId={playingId}
           rowInfo={rowInfo}
+          showIndex={showIndex}
+          height={isCard ? rowHeight - CARD_ROW_GAP : undefined}
         />
       )
+      if (!isCard) return row
+      return (
+        <View
+          style={{
+            height: rowHeight,
+            width: rowInfo.rowWidth,
+            paddingHorizontal: 6.6,
+            paddingVertical: CARD_ROW_GAP / 2,
+          }}
+        >
+          <View
+            style={[
+              styles.cardInner,
+              {
+                // 卡片面：与底栏同款暗色卡（原来吃页面底 12% 黑）
+                backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+                borderColor: theme['c-surface-border'],
+              },
+              cardStyle,
+            ]}
+          >
+            {row}
+          </View>
+        </View>
+      )
     }
-    // 列表里已出现的 key 计数（O(n) 预计算，避免 keyExtractor 每次 O(n) 扫描）
     const keyCounts = useMemo(() => {
       const counts = new Map<string, number>()
       for (const item of currentList) {
@@ -280,8 +310,6 @@ const List = forwardRef<ListType, ListProps>(
     }, [currentList])
     const getkey: FlatListType['keyExtractor'] = (item, index) => {
       const base = (item as any).playHistoryId ?? item.id
-      // 同一首歌在列表里存了两份（手动重复添加/同步导入）时 id 撞车，
-      // 用 index 兜底保证 key 唯一，避免 React "two children with the same key" 警告
       return (keyCounts.get(base) ?? 0) > 1 ? `${base}_${index}` : base
     }
     const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
@@ -394,6 +422,12 @@ const styles = createStyle({
     flexShrink: 1,
   },
   listContentContainer: {},
+  cardInner: {
+    flex: 1,
+    borderRadius: 7,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
   footer: {
     textAlign: 'center',
     padding: 10,

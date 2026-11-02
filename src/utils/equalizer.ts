@@ -7,20 +7,15 @@ const TrackPlayerModule = (NativeModules as any).TrackPlayerModule
 
 export interface EqConfig {
   enabled: boolean
-  /** 系统预设索引；-1 表示自定义（手动调过频段或选定了命名预设） */
   preset: number
-  /** 每个频段的增益，单位 millibel（与系统 Equalizer 一致） */
   levels: number[]
-  /** 当选择的是命名自定义预设时，记录其 id；否则为空 */
   customId?: string
 }
 
-/** 命名自定义预设 */
 export interface CustomPreset {
   id: string
   name: string
   levels: number[]
-  /** 保存时的设备频段数，应用到不同段数设备时做插值 */
   bands: number
 }
 
@@ -76,10 +71,6 @@ export async function deleteCustomPreset(id: string): Promise<void> {
   )
 }
 
-/**
- * 返回播放器当前使用的音频会话 id；未播放时为 0。
- * 均衡器只能绑定到 >0 的有效会话。
- */
 export async function getPlayerSessionId(): Promise<number> {
   try {
     return (await TrackPlayerModule.getAudioSessionId()) || 0
@@ -88,7 +79,6 @@ export async function getPlayerSessionId(): Promise<number> {
   }
 }
 
-/** 把均衡器绑定到指定音频会话 id（播放开始后调用） */
 export function setSessionId(id: number): void {
   EqualizerModule?.setSessionId(id)
 }
@@ -126,20 +116,11 @@ export function usePreset(preset: number): void {
   EqualizerModule?.usePreset(preset)
 }
 
-/**
- * 原子应用预设并读回所有频段增益（原生侧同步完成，避免中途实例被释放导致读回失败）。
- * 返回 millibel 数组，顺序与各频段一致。
- */
 export interface PresetLevelsResult {
   applied: boolean
   levels: number[]
 }
 
-/**
- * 原子应用预设并读回所有频段增益。
- * applied=true 表示原生 usePreset 真实生效（通常在播放器会话上）；
- * applied=false 表示设备/保活会话限制导致预设无法应用，JS 侧应回退到内置标准曲线。
- */
 export async function getPresetLevels(preset: number): Promise<PresetLevelsResult> {
   try {
     const res = await EqualizerModule.getPresetLevels(preset)
@@ -155,10 +136,6 @@ export function setEnabled(enabled: boolean): void {
   EqualizerModule?.setEnabled(enabled)
 }
 
-/**
- * 播放开始（或恢复）时调用：读取播放器当前有效会话并绑定均衡器，
- * 再下发已保存的均衡器配置。未播放（会话=0）时直接跳过，等待下次播放触发。
- */
 export async function applySavedEq(): Promise<void> {
   if (!EqualizerModule) {
     return

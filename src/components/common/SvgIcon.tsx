@@ -13,7 +13,6 @@ interface SvgIconProps {
 
 const CalendarIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {/* 日历主体 */}
     <Rect
       x="2"
       y="3"
@@ -25,13 +24,9 @@ const CalendarIcon = ({ size, color }: { size: number; color: string }) => (
       strokeWidth="1.6"
       fill="none"
     />
-    {/* 顶部横线（日历头部） */}
     <Line x1="2" y1="8" x2="22" y2="8" stroke={color} strokeWidth="1.6" />
-    {/* 左侧挂钩 */}
     <Line x1="7" y1="1" x2="7" y2="5" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
-    {/* 右侧挂钩 */}
     <Line x1="17" y1="1" x2="17" y2="5" stroke={color} strokeWidth="1.6" strokeLinecap="round" />
-    {/* 日期点 - 2x3 布局 */}
     <Circle cx="7" cy="12.5" r="1.2" fill={color} />
     <Circle cx="12" cy="12.5" r="1.2" fill={color} />
     <Circle cx="17" cy="12.5" r="1.2" fill={color} />
@@ -55,9 +50,7 @@ const ServerIcon = ({ size, color }: { size: number; color: string }) => (
 
 const ArtistIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {/* 头部 */}
     <Circle cx="12" cy="8.5" r="4.5" stroke={color} strokeWidth="1.6" fill="none" />
-    {/* 身体 */}
     <Path
       d="M3.5 22c0-4.694 3.806-8.5 8.5-8.5s8.5 3.806 8.5 8.5"
       stroke={color}
@@ -70,11 +63,8 @@ const ArtistIcon = ({ size, color }: { size: number; color: string }) => (
 
 const AlbumDiscIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {/* 外圈 */}
     <Circle cx="12" cy="12" r="11" stroke={color} strokeWidth="1.6" fill="none" />
-    {/* 内圈（唱片中心孔） */}
     <Circle cx="12" cy="12" r="3" stroke={color} strokeWidth="1.6" fill="none" />
-    {/* 中心点 */}
     <Circle cx="12" cy="12" r="1" fill={color} />
   </Svg>
 )
@@ -298,6 +288,18 @@ const CollapseIcon = ({ size, color }: { size: number; color: string }) => (
   </Svg>
 )
 
+const CheckIcon = ({ size, color }: { size: number; color: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M4.5 12.5 9.5 17.5 19.5 6.5"
+      stroke={color}
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+)
+
 const LyricIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 1024 1024" fill={color}>
     <Path d="M198.070857 73.142857l30.72 41.984a2919.862857 2919.862857 0 0 1 94.208 130.048l-90.112 62.464c-27.282286-42.349714-68.242286-99.693714-122.88-172.032L198.070857 73.142857z m174.08 41.984h569.344v754.688c0 34.157714-4.096 60.416-12.288 78.848a74.971429 74.971429 0 0 1-41.984 40.96c-19.748571 8.192-47.762286 12.288-83.968 12.288h-128l-21.504-99.328h111.616c19.090286 0 33.426286-2.048 43.008-6.144a30.573714 30.573714 0 0 0 18.432-19.456c3.437714-8.850286 5.12-22.162286 5.12-39.936V220.598857H372.150857V115.126857z m-23.552 299.008V313.782857h435.2v100.352h-435.2zM73.142857 391.606857h192.512v400.384l72.704-66.56 22.528 119.808-157.696 140.288-67.584-74.752c9.508571-11.629714 15.725714-23.552 18.432-35.84 3.437714-12.288 5.12-29.330286 5.12-51.2V502.198857H73.142857V391.606857z m312.32 453.632V503.222857h352.256v342.016H385.462857zM638.390857 600.502857H485.814857v148.48h152.576V600.502857z" />
@@ -452,17 +454,11 @@ const ActionPathIcons: Record<string, { viewBox: string; paths: string[] }> = {
   'setting-play': {
     viewBox: '0 0 1024 1024',
     paths: [
-      // 第一行轨道
       'M860 113 H164 A36 36 0 0 0 128 149 A36 36 0 0 0 164 185 H860 A36 36 0 0 0 896 149 A36 36 0 0 0 860 113 Z',
-      // 第一行圆钮
       'M298.6 59 a90 90 0 1 1 0 180 a90 90 0 1 1 0 -180',
-      // 第二行轨道
       'M860 433 H164 A36 36 0 0 0 128 469 A36 36 0 0 0 164 505 H860 A36 36 0 0 0 896 469 A36 36 0 0 0 860 433 Z',
-      // 第二行圆钮
       'M725.3 379 a90 90 0 1 1 0 180 a90 90 0 1 1 0 -180',
-      // 第三行轨道
       'M860 667 H164 A36 36 0 0 0 128 703 A36 36 0 0 0 164 739 H860 A36 36 0 0 0 896 703 A36 36 0 0 0 860 667 Z',
-      // 第三行圆钮
       'M298.6 613 a90 90 0 1 1 0 180 a90 90 0 1 1 0 -180',
     ],
   },
@@ -488,7 +484,6 @@ const ActionPathIcons: Record<string, { viewBox: string; paths: string[] }> = {
   },
 }
 
-// 设置主页卡片图标中需要放大占满图标框（视觉加壮）的图标
 const ENLARGED_SETTING_ICONS: Record<string, true> = {
   'account-permissions': true,
   'setting-theme': true,
@@ -498,8 +493,6 @@ const ActionPathIcon = ({ name, size, color }: { name: string; size: number; col
   const icon = ActionPathIcons[name]
   if (!icon) return null
   const enlarged = ENLARGED_SETTING_ICONS[name]
-  // 放大 1.1 倍并保持中心 (512,512) 在 viewBox 中心
-  // scale(k) translate(tx,ty) 后 path (x,y) → k*(x+tx)；要 k*(512+tx)=512 ⇒ tx=512/k-512
   const k = 1.1
   const tx = 512 / k - 512
   return (
@@ -516,14 +509,6 @@ const ActionPathIcon = ({ name, size, color }: { name: string; size: number; col
     </Svg>
   )
 }
-/**
- * 「听歌统计」图标 —— 直接移植下游矢量图 `ic_analytics_trend.xml`
- * （`app/src/main/res/drawable/ic_analytics_trend.xml`：24dp / viewport 960×960 / 单条 path）。
- *
- * 为什么走 `react-native-svg` 而不是加进 iconfont：字体图标要重建 ttf + `selection.json`，
- * 那是构建产物、属工程域；而 `react-native-svg` 是现成依赖，加一条 path 零成本、零构建。
- * **以后遇到「上游缺某个下游图标」，优先照这个方式移植，不要去拿语义相近的图标顶替。**
- */
 const AnalyticsTrendIcon = ({ size, color }: { size: number; color: string }) => (
   <Svg width={size} height={size} viewBox="0 0 960 960" fill="none">
     <Path
@@ -594,6 +579,8 @@ export const SvgIcon = memo(({ name, size = 15, rawSize, color = '#000', style }
         return <LeaderboardIcon size={finalSize} color={color} />
       case 'analytics-trend':
         return <AnalyticsTrendIcon size={finalSize} color={color} />
+      case 'check':
+        return <CheckIcon size={finalSize} color={color} />
       default:
         return <ActionPathIcon name={name} size={finalSize} color={color} />
     }

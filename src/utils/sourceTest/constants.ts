@@ -1,4 +1,4 @@
-import type { SourceKeywords, TestSettings } from './types'
+import type { ResultBucket, SourceKeywords, TestSettings } from './types'
 
 export const sources = [
   { id: 'kw', name: '酷我' },
@@ -26,11 +26,23 @@ export const qualityPriority: Record<string, number> = {
   unknown: 0,
 }
 
+export const RESULT_BUCKETS: readonly ResultBucket[] = ['pass', 'downgrade', 'warn', 'error'] as const
+
+export const BUCKET_PRIORITY: readonly ResultBucket[] = RESULT_BUCKETS
+
+export const LOSSLESS_TIERS = new Set(['master', 'atmos_plus', 'atmos', 'hires', 'flac'])
+
+export const LOSSY_FORMATS = new Set(['mp3', 'aac', 'm4a', 'ogg', 'wma', 'opus'])
+
+export const NON_AUDIO_FORMATS = new Set([
+  'html', 'htm', 'json', 'xml', 'txt', 'js', 'css', 'php', 'asp', 'aspx', 'jsp',
+])
+
 export const STORAGE_KEY = 'lx_music_source_test_keywords'
 export const SETTINGS_STORAGE_KEY = 'lx_music_source_test_settings'
+export const ID_STORAGE_KEY = 'lx_music_source_test_ids'
 export const RATE_LIMIT_ERROR_KEYWORDS = ['请求频率超限', '频率超限', 'too many requests', 'rate limit', '请求过于频繁']
 
-/** 文件大小匹配容差（MB），当前固定为 0：只有大小唯一精确命中元数据档位时才确认实际音质 */
 export const SIZE_ERROR_MB = 0
 
 export const QUALITY_LABELS: Record<string, string> = {
@@ -69,19 +81,16 @@ export const DEFAULT_SETTINGS: TestSettings = {
   qualityIntervalSeconds: '0',
   testTimeoutSeconds: '20',
   qualityTimeoutSeconds: '5',
-  showErrors: true,
-  showDowngrades: true,
   testMode: 'single',
   testSpeed: 'parallel',
+  searchMode: 'name',
 }
 
-/** 超时类设置：非数字或 <=0 时回退默认值（单位秒 → 毫秒） */
 export const parseTimeoutMs = (value: string, fallback: number): number => {
   const seconds = parseInt(value)
   return (isNaN(seconds) || seconds <= 0 ? fallback : seconds) * 1000
 }
 
-/** 间隔类设置：非数字按 0 处理（单位秒 → 毫秒） */
 export const parseIntervalMs = (value: string): number => {
   const seconds = parseInt(value)
   return (isNaN(seconds) ? 0 : seconds) * 1000

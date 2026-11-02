@@ -28,7 +28,6 @@ const registerPlaybackService = async () => {
 
   if (global.lx.isEnableLog) console.log('reg services...')
 
-  // 震荡检测状态
   let stateOscillation: { lastState: number; count: number; firstOscillationPos: number; lastCheckTime: number; recoveryAttempt: number } | null = null
   TrackPlayer.addEventListener(TPEvent.RemotePlay, () => {
     // console.log('remote-play')
@@ -66,10 +65,6 @@ const registerPlaybackService = async () => {
     }
   })
 
-  // RemoteStop 由「用户划掉通知」或「系统/ROM 清理媒体通知」触发，两者信号完全一致。
-  // ⚠️ 原生 deleteIntent 绑定的是 ACTION_STOP 媒体按键（MetadataManager.java），
-  // 无法区分来源；此前直接 exitApp 会在用户毫无操作时把整个应用关掉（表现为「闪退」）。
-  // 现改为：只暂停播放，应用保留在后台，绝不退出。
   TrackPlayer.addEventListener(TPEvent.RemoteStop, () => {
     void (async () => {
       const position = await TrackPlayer.getPosition().catch(() => -1)
@@ -136,44 +131,36 @@ const registerPlaybackService = async () => {
 
     console.log(`[Player] ${stateName} | pos:${pos.toFixed(1)}s/${dur.toFixed(1)}s | buf:${buffered.toFixed(1)}s | gettingUrlId:${!!global.lx.gettingUrlId} | tempId:${isTempId()}`)
 
-    // 震荡检测：记录最近的状态变化
     if (!stateOscillation) stateOscillation = { lastState: -1, count: 0, firstOscillationPos: 0, lastCheckTime: 0, recoveryAttempt: 0 }
     const now = Date.now()
 
     if (info.state === TPState.Buffering || info.state === TPState.Playing) {
       if (stateOscillation.lastState !== -1 && stateOscillation.lastState !== info.state) {
-        // 状态发生了切换（不是重复的同一状态）
         if (now - stateOscillation.lastCheckTime < 500) {
-          // 500ms 内又切换了 → 震荡！
           stateOscillation.count++
           if (stateOscillation.count === 1) {
             stateOscillation.firstOscillationPos = pos
           }
           console.log(`PLAYER event=state_oscillation count=${stateOscillation.count} position=${pos.toFixed(1)}s buffered=${buffered.toFixed(1)}s`)
 
-          // 连续震荡超过 3 次 → 自动恢复（分阶段）
           if (stateOscillation.count >= 3) {
             stateOscillation.recoveryAttempt++
 
             if (stateOscillation.recoveryAttempt === 1) {
-              // 第一次恢复：pause→play 重置解码器
               console.log(`PLAYER event=recover step=1 action=pause_then_play_decoder_reset`)
               await TrackPlayer.pause().catch(() => {})
               await new Promise(r => setTimeout(r, 200))
               await TrackPlayer.play().catch(() => {})
               console.log('PLAYER event=recover step=1 result=done action=observe')
             } else if (stateOscillation.recoveryAttempt === 2) {
-              // 第二次恢复：seek 跳过 0.1 秒
               const seekTarget = Math.min(pos + 0.1, dur)
               console.log(`PLAYER event=recover step=2 action=seek target=${seekTarget.toFixed(1)}s`)
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else if (stateOscillation.recoveryAttempt === 3) {
-              // 第三次恢复：seek 跳过 1 秒
               const seekTarget = Math.min(pos + 1, dur)
               console.log(`PLAYER event=recover step=3 action=seek target=${seekTarget.toFixed(1)}s`)
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else {
-              // 第四次恢复：重新加载轨道
               console.log('PLAYER event=recover step=4 action=reload_track')
               const { getCurrentTrack } = await import('./playList')
               const track = await getCurrentTrack().catch(() => null)
@@ -197,7 +184,6 @@ const registerPlaybackService = async () => {
             return
           }
         } else {
-          // 超过 500ms，重置计数
           stateOscillation.count = 0
           stateOscillation.firstOscillationPos = pos
           stateOscillation.recoveryAttempt = 0

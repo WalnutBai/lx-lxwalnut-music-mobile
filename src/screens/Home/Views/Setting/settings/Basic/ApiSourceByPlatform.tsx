@@ -8,7 +8,7 @@ import { updateSetting } from '@/core/common'
 import { refreshUserApiRoutes, setUserApi } from '@/core/userApi'
 import { useI18n } from '@/lang'
 
-const SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs']
+const SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg']
 
 export default memo(() => {
   const t = useI18n()
@@ -46,7 +46,6 @@ export default memo(() => {
     if (apiId) next[source] = apiId
     else delete next[source]
     updateSetting({ 'common.apiSourceBySource': next })
-    // 插件 init 失败或等待就绪超时都会 reject，必须兜底，否则产生未处理的 Promise 拒绝
     if (apiId)
       void setUserApi(apiId)
         .catch(() => {})

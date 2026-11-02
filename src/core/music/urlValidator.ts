@@ -4,14 +4,6 @@ type LogFn = (msg: string) => void
 
 const noopLog: LogFn = () => {}
 
-/**
- * 第三优先级探测：前两步（HEAD、无 UA 的 GET）都失败后，
- * 用带浏览器 UA 的 GET Range 再试一次。
- * 原因：部分代理/CDN（如 Meting API）对无 UA / 非浏览器 UA 的探测返回 418/403 风控拒绝，
- * 但正常播放（浏览器 UA）可用；而另一部分服务器对带 UA 的探测反而 403（如网易 d1），
- * 所以带 UA 只能作为最后兜底尝试，不能作为默认。
- * @returns 探测成功（status 200/206）返回结果；失败返回 null
- */
 const probeWithBrowserUA = async (
   url: string,
   timeout: number,
@@ -31,7 +23,6 @@ const probeWithBrowserUA = async (
   return null
 }
 
-/** 将一次成功的探测结果转为验证结果（大小 + 格式 + 音质确认） */
 const buildProbeSuccess = (
   getResp: FileProbeResult,
   url: string,
@@ -59,7 +50,6 @@ const buildProbeSuccess = (
   }
 }
 
-// Content-Type 到文件扩展名的映射
 const AUDIO_CONTENT_TYPES: Record<string, string> = {
   'audio/mpeg': 'mp3',
   'audio/mp3': 'mp3',
@@ -77,24 +67,13 @@ const AUDIO_CONTENT_TYPES: Record<string, string> = {
   'application/octet-stream': '',
 }
 
-// 汽水 CDN 可能把音频 MP4 错标为 video/mp4；只有 URL 明确声明 audio_mp4 时放行。
-const isQishuiAudioMp4Url = (url: string): boolean => {
-  try {
-    return new URL(url).searchParams.get('mime_type') === 'audio_mp4'
-  } catch {
-    return false
-  }
-}
-
 const isNonAudioContentType = (headers: Headers, url = ''): boolean => {
   const contentType = (headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
   if (!contentType) return false
   if (contentType.startsWith('audio/')) return false
   if (contentType === 'application/octet-stream') return false
-  if (contentType === 'video/mp4' && isQishuiAudioMp4Url(url)) return false
   return true
 }
-// 加密文件格式黑名单（播放器无法播放）
 const ENCRYPTED_EXTENSIONS = new Set([
   'mflac',
   'mflac0',
@@ -115,7 +94,6 @@ const ENCRYPTED_EXTENSIONS = new Set([
   'kwshort',
 ])
 
-// 可播放文件格式白名单
 const PLAYABLE_EXTENSIONS = new Set([
   'mp3',
   'flac',
@@ -145,15 +123,10 @@ export interface ValidateOptions {
   source?: string
 }
 
-/**
- * 从 HTTP 响应头和 URL 中提取文件扩展名
- * 优先级: Content-Disposition > URL路径 > Content-Type
- */
 export const extractFileExtension = (
   headers: Headers,
   url: string
 ): { ext: string; source: string } => {
-  // 1. Content-Disposition（最准确）
   const contentDisposition = headers.get('content-disposition')
   if (contentDisposition) {
     const filenameMatch = contentDisposition.match(/filename[*]?=(?:UTF-8''|")?([^";\s]+)/i)
@@ -164,12 +137,10 @@ export const extractFileExtension = (
     }
   }
 
-  // 2. URL 路径
   if (url) {
     const urlWithoutQuery = url.split('?')[0]
     const urlParts = urlWithoutQuery.split('.')
     const urlExtCandidate = urlParts.length > 1 ? urlParts[urlParts.length - 1].toLowerCase() : ''
-    // 只接受已知的音频扩展名，CDN 路径段不算
     if (
       urlExtCandidate &&
       (PLAYABLE_EXTENSIONS.has(urlExtCandidate) || ENCRYPTED_EXTENSIONS.has(urlExtCandidate))
@@ -186,24 +157,14 @@ export const extractFileExtension = (
   return { ext: '', source: '未知' }
 }
 
-/**
- * 检查文件格式是否为加密格式（黑名单）
- */
 export const isEncryptedFormat = (ext: string): boolean => {
   return ENCRYPTED_EXTENSIONS.has(ext.toLowerCase())
 }
 
-/**
- * 检查文件格式是否可播放（白名单）
- */
 export const isPlayableFormat = (ext: string): boolean => {
   return PLAYABLE_EXTENSIONS.has(ext.toLowerCase())
 }
 
-/**
- * 解析文件大小字符串为 MB 数值
- * 支持 "15.2MB"、"320KB" 等格式
- */
 export const parseSizeToMB = (sizeStr: string): number => {
   const match = sizeStr.match(/^([\d.]+)\s*(MB|KB|GB)$/i)
   if (!match) return 0
@@ -315,15 +276,6 @@ const getTheoreticalSizeMB = (
   return mb > 0 ? `${mb.toFixed(2)}MB` : '未知'
 }
 
-/**
- * 验证音频 URL 是否可播放
- *
- * @param url - 要验证的音频 URL
- * @param requestedQuality - 请求的音质（可选）
- * @param qualitySizes - 各音质的预期大小（可选，用于大小匹配）
- * @param logger - 日志函数（可选）
- * @param options - 配置选项
- */
 export const validateAudioUrl = async (
   url: string,
   requestedQuality?: string,
@@ -333,19 +285,16 @@ export const validateAudioUrl = async (
 ): Promise<ValidateResult> => {
   const { skipFormatCheck = false, timeout = 5000, source } = options
 
-  // 本地文件跳过验证
   if (url.startsWith('file://') || url.startsWith('/')) {
     logger('本地文件，跳过验证')
     return { valid: true, actualQuality: requestedQuality }
   }
 
-  // Bilibili 源跳过验证
   if (source === 'bilibili') {
     logger('Bilibili 源，跳过验证')
     return { valid: true, actualQuality: '192k' }
   }
 
-  // resp 提升到 try 外声明：catch 分支的日志要引用它（原先在 catch 里访问会 ReferenceError）
   let resp: Response | undefined
   try {
     const theoreticalSizeMB = getTheoreticalSizeMB(requestedQuality, qualitySizes)
@@ -354,15 +303,12 @@ export const validateAudioUrl = async (
       setTimeout(() => reject(new Error('HEAD请求超时')), timeout)
     })
 
-    // 探测请求不带 UA，与音源测试 probeAudioUrl 保持一致（统一以音质测试为主）。
-    // 实测网易 d1 CDN 对带 Mozilla/5.0 UA 的 HEAD/GET 返回 403，不带 UA（默认 okhttp）放行。
     const fetchPromise = fetch(url, {
       method: 'HEAD',
     })
 
     resp = await Promise.race([fetchPromise, timeoutPromise])
 
-    // HEAD 请求失败时，尝试 GET 请求验证
     if (!resp.ok) {
       logger(`HEAD请求失败: ${resp.status} ${resp.statusText}，尝试GET请求验证...`)
       logger(
@@ -401,7 +347,6 @@ export const validateAudioUrl = async (
             }
           }
         }
-        // 第三优先级：带浏览器 UA 再试（部分代理对无 UA 探测返回 418/403，但播放正常）
         const uaResult = await probeWithBrowserUA(url, timeout, logger)
         if (uaResult) {
           const success = buildProbeSuccess(uaResult, url, qualitySizes, logger)
@@ -418,9 +363,6 @@ export const validateAudioUrl = async (
     const cl = resp.headers.get('content-length')
     logger(`HEAD: status=${resp.status} ct=${resp.headers.get('content-type')} cl=${cl || 0}`)
 
-    // HEAD 200 但无 Content-Length（流式代理，如 mflac 解密中转）：URL 本身可播，
-    // 仅为质量识别补一次 GET Range 探测拿真实大小；探测失败不判无效（保持既有可播语义）。
-    // ⚠️ 只信响应头（Content-Range 总量 / Content-Length），不用落盘 stat——Range 被忽略时 stat 是部分大小。
     let effectiveCl = cl
     if (!cl) {
       try {
@@ -434,14 +376,12 @@ export const validateAudioUrl = async (
           }
         }
       } catch {
-        /* 探测失败不影响可播判定 */
       }
     }
 
     const contentLength = effectiveCl ? parseInt(effectiveCl) : 0
     const actualSizeMB = contentLength > 0 ? contentLength / (1024 * 1024) : 0
 
-    // content-length 为 0 时，尝试 GET 请求验证
     if (cl && contentLength === 0) {
       logger(`HEAD请求content-length为0，尝试GET请求验证...`)
       try {
@@ -471,7 +411,6 @@ export const validateAudioUrl = async (
             }
           }
         }
-        // 第三优先级：带浏览器 UA 再试（部分代理对无 UA 探测返回 418/403，但播放正常）
         const uaResult = await probeWithBrowserUA(url, timeout, logger)
         if (uaResult) {
           const success = buildProbeSuccess(uaResult, url, qualitySizes, logger)
@@ -485,10 +424,8 @@ export const validateAudioUrl = async (
       return { valid: false, httpStatus: resp.status }
     }
 
-    // 提取文件扩展名
     const { ext: urlExt, source: extSource } = extractFileExtension(resp.headers, url)
 
-    // 既无法从 URL 推断格式、Content-Type 又明确非音频（HTML/JSON 网关页）→ 判无效
     if (!urlExt && isNonAudioContentType(resp.headers, url)) {
       logger(
         `❌ 响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url})`
@@ -497,14 +434,12 @@ export const validateAudioUrl = async (
     }
 
     if (!skipFormatCheck) {
-      // 加密格式黑名单检测
       if (urlExt && isEncryptedFormat(urlExt)) {
         logger(`❌ 检测到加密格式: ${urlExt} (黑名单)，URL=${url}`)
         logger('========== 验证结束: 无法播放 ==========')
         return { valid: false, format: urlExt, httpStatus: resp.status }
       }
 
-      // 可播放格式白名单检测
       if (urlExt && !isPlayableFormat(urlExt)) {
         logger(`❌ 格式不在白名单: ${urlExt}，URL=${url}`)
         logger(`白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)

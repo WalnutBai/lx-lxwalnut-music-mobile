@@ -93,7 +93,7 @@ export async function pushHomeScreen() {
                 },
                 orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
                 layout: {
-                  componentBackgroundColor: theme['c-content-background'],
+                  componentBackgroundColor: theme['c-root-background'],
                   fitSystemWindows: false,
                 },
                 gestureEnabled: false,
@@ -105,20 +105,9 @@ export async function pushHomeScreen() {
     },
   })
 }
-/*
-  播放详情页 push 去重锁。
-
-  进播放详情页要先建原生页面再渲染，这段「点了没反应」的窗口里用户会反复点，
-  而 Navigation.push 本身不去重 —— 点三下就压进三个播放详情页，返回要退三次，
-  多份实例还会叠加（更多菜单、播放/歌词状态都被复制一份）。
-  这里在唯一的 push 出口加锁：锁住期间丢弃重复请求，等播放详情页真正挂载
-  （componentIds 里出现 playDetail）或它被 pop 掉（说明是下一次打开）时解锁，
-  另有超时兜底。锁只拦「同一次打开的并发点击」，不拦用户正常的下一次打开。
-*/
 const PLAY_DETAIL_PUSH_LOCK_TIMEOUT = 2000
 let playDetailPushLocked = false
 let playDetailPushLockTimer: ReturnType<typeof setTimeout> | null = null
-// 本次打开是否已经看到播放详情页进入导航栈，用于区分「还没打开」与「打开后又被关掉」
 let playDetailPushSeen = false
 
 const releasePlayDetailPushLock = () => {
@@ -137,11 +126,9 @@ const watchPlayDetailPushLock = () => {
   global.state_event.on('componentIdsUpdated', (ids) => {
     const hasPlayDetail = ids.some((c) => c.name === COMPONENT_IDS.playDetail)
     if (hasPlayDetail) {
-      // 播放详情页已挂载，这次打开完成
       playDetailPushSeen = true
       releasePlayDetailPushLock()
     } else if (playDetailPushSeen) {
-      // 播放详情页已被 pop 掉，放开锁以便下次打开
       playDetailPushSeen = false
       releasePlayDetailPushLock()
     }
@@ -150,10 +137,6 @@ const watchPlayDetailPushLock = () => {
 
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
   watchPlayDetailPushLock()
-  // 栈里已有播放详情页时分两种情况：
-  // - 它就是栈顶：连点、或从播放详情页内再次触发，不重复压页
-  // - 它被专辑/歌手/相似歌曲等页面盖住（从播放详情页内点进去的场景）：
-  //   直接 popTo 跳回播放详情页，而不是吞掉这次点击
   const existingPlayDetail = commonState.componentIds.find(
     (c) => c.name === COMPONENT_IDS.playDetail
   )
@@ -163,7 +146,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
     void Navigation.popTo(existingPlayDetail.id)
     return
   }
-  // 上一次打开还在路上（原生页面尚未挂载），丢弃这次重复点击
   if (playDetailPushLocked) {
     return
   }
@@ -174,8 +156,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 
   const lockLandscape = settingState.setting['common.lockLandscape']
 
-  // 进入播放器前，先把首页方向同步为当前策略：
-  // 这样从播放器 pop 回首页时，首页本身已是正确的方向，不会出现「先竖屏闪一下再被拉横屏」。
   const homeComponentId = commonState.componentIds.find((c) => c.name === COMPONENT_IDS.home)?.id
   if (homeComponentId) {
     Navigation.mergeOptions(homeComponentId, {
@@ -187,7 +167,9 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 
   requestAnimationFrame(() => {
     const theme = themeState.theme
-    const hasPic = !!playerState.musicInfo.pic
+    const hasPic =
+      !!playerState.musicInfo.pic &&
+      settingState.setting['playDetail.style.newUI'] !== 'v3'
 
     void Navigation.push(componentId, {
       component: {
@@ -214,12 +196,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
           },
           animations: {
-            /*
-              waitForRender：等新页面首帧真正渲染完成后再入栈/开始转场。
-              启动自动打开播放详情页时，新页面的 JS root 渲染排在启动初始化任务之后；
-              不等首帧的话，原生会先把页面底色亮出来（用户看到一段白屏），
-              JS 渲染出来后白屏才结束。等待期间保持上一个页面可见。
-            */
             push: skipAnimation
               ? { waitForRender: true }
               : hasPic
@@ -308,7 +284,6 @@ export function pushVisualizerScreen(componentId: string) {
           },
           layout: {
             componentBackgroundColor: '#000',
-            // 可视化（Web 播放）始终强制横屏，不随「强制横屏」开关与设备当前方向变化
             orientation: ['landscape'],
           },
         },
@@ -709,12 +684,6 @@ export function pushTabBasedApp() {
   })
 }
  */
-/*
-  同一歌手详情页的防重复时间窗（ms）。
-  Navigation.push 本身不去重，用户快速连点两下时两次调用都会落到原生导航，
-  同一个歌手就被压进两个详情页（返回要退两次）。这里在唯一的 push 出口记录
-  最近一次的目标与时刻，窗口内命中同一目标直接忽略。
-*/
 const ARTIST_PUSH_DEDUPE_WINDOW = 600
 let lastArtistPushKey = ''
 let lastArtistPushAt = 0
@@ -992,6 +961,7 @@ export function pushThemeEditorScreen(componentId: string, themeId?: string) {
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
+        popGesture: false,
         animations: {
           push: {
             content: {

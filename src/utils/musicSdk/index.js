@@ -1,4 +1,3 @@
-import qs from './qs'
 import kw from './kw'
 import kg from './kg'
 import tx from './tx'
@@ -33,10 +32,6 @@ const sources = {
       name: '哔哩哔哩',
       id: 'bilibili',
     },
-    {
-      name: '汽水音乐',
-      id: 'qs',
-    },
   ],
   kw,
   kg,
@@ -44,7 +39,6 @@ const sources = {
   wy,
   mg,
   bilibili,
-  qs,
 }
 
 const musicSdk = {
@@ -67,15 +61,7 @@ export const searchMusic = async ({ name, singer, source: s, limit = 25 }) => {
   const trimStr = (str) => (typeof str == 'string' ? str.trim() : str)
   const musicName = trimStr(name)
   const tasks = []
-  // 排除规则：
-  // - 'xm'（小爱）始终排除：其 musicSearch 不参与跨平台匹配。
-  // - 'bilibili' 始终排除：不能从其它平台自动切到 bilibili。
-  // - 'qs'（汽水）单向排除：**其它平台不允许自动切换到汽水**；
-  //   但汽水本身的歌允许切出去（因此当 s === 'qs' 时不排除，让它能搜到其它 5 个平台）。
-  //   2026-09-16 修：原先写成「未启用汽水才排除」，导致启用汽水后
-  //   其它平台会把它当候选目标自动切换过去。
   const excludeSource = ['xm', 'bilibili']
-  if (s !== 'qs') excludeSource.push('qs')
   for (const source of sources.sources) {
     if (!sources[source.id].musicSearch || source.id == s || excludeSource.includes(source.id))
       continue
@@ -139,7 +125,6 @@ export const findMusic = async (musicInfo) => {
   const fInterval = getIntv(interval)
 
   const isEqualsInterval = (intv) => {
-    // 如果本地时长为0（如WebDAV文件），跳过时长匹配
     if (!fInterval || !intv) return true
     return Math.abs(fInterval - intv) < 5
   }
@@ -150,7 +135,6 @@ export const findMusic = async (musicInfo) => {
 
   const result = lists
     .map((source) => {
-      // 优先级1：歌名完全相等 + 歌手包含
       for (const item of source.list) {
         item.name = trimStr(item.name)
         item.singer = trimStr(item.singer)
@@ -167,14 +151,12 @@ export const findMusic = async (musicInfo) => {
           return item
         }
       }
-      // 优先级2：歌手完全相等 + 歌名包含
       for (const item of source.list) {
         if (item.name == null) continue
         if (item.fSinger == fSinger && isIncludesName(item.fMusicName)) {
           return item
         }
       }
-      // 优先级3：专辑相等 + 歌手包含 + 歌名包含
       for (const item of source.list) {
         if (item.name == null) continue
         if (
@@ -185,14 +167,12 @@ export const findMusic = async (musicInfo) => {
           return item
         }
       }
-      // 优先级4：歌名完全相等（不考虑歌手专辑）
       for (const item of source.list) {
         if (item.name == null) continue
         if (item.fMusicName == fMusicName) {
           return item
         }
       }
-      // 优先级5：歌名包含（不考虑歌手专辑）
       for (const item of source.list) {
         if (item.name == null) continue
         if (isIncludesName(item.fMusicName)) {
@@ -203,7 +183,6 @@ export const findMusic = async (musicInfo) => {
     })
     .filter((s) => s)
 
-  // 换源平台优先级：同等匹配度下优先尝试 wy > tx > kg > kw > mg
   const PLATFORM_PRIORITY = { tx: 1, wy: 2, kg: 3, kw: 4 }
   const sortByPlatformPriority = (arr) =>
     arr.sort((a, b) => (PLATFORM_PRIORITY[a.source] ?? 99) - (PLATFORM_PRIORITY[b.source] ?? 99))

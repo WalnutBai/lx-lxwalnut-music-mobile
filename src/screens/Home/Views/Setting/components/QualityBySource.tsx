@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
-import DorpDownMenu from '@/components/common/DorpDownMenu'
+import Select from './Select'
 import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
@@ -25,14 +25,14 @@ export default memo(({ kind }: QualitySettingProps) => {
   const mode = kind === 'play' ? playMode : downloadMode
   const globalQuality = kind === 'play' ? playQuality : downloadQuality
   const qualityBySource = kind === 'play' ? playBySource : downloadBySource
-  const qualityMenus = useMemo(
-    () => QUALITYS.map((quality) => ({ action: quality, label: t(quality) })),
+  const qualityOptions = useMemo(
+    () => QUALITYS.map((quality) => ({ id: quality as string, label: t(quality) })),
     [t]
   )
-  const modeMenus = useMemo(
+  const modeOptions = useMemo(
     () => [
-      { action: 'global', label: '全局设置' },
-      { action: 'platform', label: '单个平台设置' },
+      { id: 'global', label: '全局设置' },
+      { id: 'platform', label: '单个平台设置' },
     ],
     []
   )
@@ -64,28 +64,26 @@ export default memo(({ kind }: QualitySettingProps) => {
     <View style={styles.container}>
       <View style={styles.row}>
         <Text>{kind === 'play' ? '音质模式' : '下载音质模式'}</Text>
-        <DorpDownMenu
-          menus={modeMenus}
+        <Select
+          options={modeOptions}
           activeId={mode}
-          onPress={({ action }) => updateMode(action as 'global' | 'platform')}
-        >
-          <View style={styles.picker}>
-            <Text numberOfLines={1}>{mode === 'global' ? '全局设置' : '单个平台设置'}</Text>
-          </View>
-        </DorpDownMenu>
+          onSelect={(id) => {
+            updateMode(id as 'global' | 'platform')
+          }}
+          minWidth={150}
+        />
       </View>
       {mode === 'global' ? (
         <View style={styles.row}>
           <Text>全局音质</Text>
-          <DorpDownMenu
-            menus={qualityMenus}
+          <Select
+            options={qualityOptions}
             activeId={globalQuality}
-            onPress={({ action }) => updateGlobalQuality(action as LX.Quality)}
-          >
-            <View style={styles.picker}>
-              <Text numberOfLines={1}>{t(globalQuality)}</Text>
-            </View>
-          </DorpDownMenu>
+            onSelect={(id) => {
+              updateGlobalQuality(id as LX.Quality)
+            }}
+            minWidth={150}
+          />
         </View>
       ) : (
         SOURCES.map((source) => {
@@ -93,15 +91,14 @@ export default memo(({ kind }: QualitySettingProps) => {
           return (
             <View style={styles.row} key={source}>
               <Text>{t(`source_real_${source}`)}</Text>
-              <DorpDownMenu
-                menus={qualityMenus}
+              <Select
+                options={qualityOptions}
                 activeId={quality}
-                onPress={({ action }) => updateSourceQuality(source, action as LX.Quality)}
-              >
-                <View style={styles.picker}>
-                  <Text numberOfLines={1}>{t(quality)}</Text>
-                </View>
-              </DorpDownMenu>
+                onSelect={(id) => {
+                  updateSourceQuality(source, id as LX.Quality)
+                }}
+                minWidth={150}
+              />
             </View>
           )
         })
@@ -118,5 +115,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  picker: { minWidth: 110, paddingHorizontal: 10, paddingVertical: 7, alignItems: 'center' },
 })

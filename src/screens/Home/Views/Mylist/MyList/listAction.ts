@@ -189,7 +189,7 @@ const createLocalMusicInfos = async (
           return { path, info, picPath, error: null }
         } catch (err) {
           console.error(`LOCAL_IMPORT event=read_metadata_failed path=${path} error=`, err instanceof Error ? err.message : err)
-          return { path, info: null, picPath: null, error: err.message || '未知错误' }
+          return { path, info: null, picPath: null, error: err.message || global.i18n.t('unknown_error') }
         }
       })
     ).then((res) => {
@@ -322,12 +322,12 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
     } else {
       console.log(`LOCAL_IMPORT event=no_audio_files`)
       toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
-      importError = '未找到音频文件'
+      importError = global.i18n.t('audio_file_not_found')
     }
   } catch (error) {
     console.error(`LOCAL_IMPORT event=import_failed error=`, error instanceof Error ? error.message : error)
-    importError = error.message || '未知错误'
-    toast(`导入失败: ${error.message}`, 'long')
+    importError = error.message || global.i18n.t('unknown_error')
+    toast(global.i18n.t('import_failed_detail', { message: error.message }), 'long')
   } finally {
     setFetchingListStatus(listInfo.id, false)
     console.log(`LOCAL_IMPORT event=finished`)

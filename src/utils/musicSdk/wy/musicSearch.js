@@ -91,7 +91,6 @@ export default {
     if (!rawList) return []
 
     return rawList.map((item) => {
-      // console.log('[网易云原始数据]', JSON.stringify(item, null, 2))
       item = item.baseInfo.simpleSongData
 
       const types = []
@@ -168,8 +167,6 @@ export default {
         }
         let list = this.handleResult(result.data.resources || [])
         if (list.length) {
-          // 补充逐曲音质信息走的是 weapi/v3/song/detail，该接口被网易风控(-462)拦截时
-          // 不能让整个搜索失败 —— 降级为直接使用 eapi 搜索返回的原始列表（仅缺音质标记）
           try {
             const detail = await musicDetailApi.getList(
               list.map((item) => item.songmid),
@@ -256,8 +253,6 @@ export default {
       picUrl: item.picUrl,
       alias: item.alias,
       albumSize: item.albumSize,
-      // 网易搜索接口返回的歌曲数是 musicSize（不是 songNum），这里映射成 songNum 统一字段，
-      // 让关注/搜索列表的歌手行能像 tx/kg 一样显示「歌曲: x  专辑: y」。
       songNum: item.musicSize,
       source: 'wy',
     }))

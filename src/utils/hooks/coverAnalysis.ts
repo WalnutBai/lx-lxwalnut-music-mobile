@@ -1,19 +1,6 @@
-// 封面分析：**一次**下载 + **一次**解码，同时产出「主色 hex」与「反色文字色」。
 //
-// 为什么合到一个模块：`useCoverLuminance`（播放详情顶部控件反色）与 `useCoverPalette`
-// （背景蒙版按封面色相着色）盯的是同一张封面，而两者共享同一次 MMCQ 量化结果。
-// 主色使用「人口 + 饱和度 + 感知亮度」评分，反色文字仍按人口最大的自然色块决定。
-// 各写一份的代价是封面被下载两遍、解码两遍，而 jpeg-js 是纯 JS 解码，正是这条链上最贵的一步。
 //
-// 缓存只存**派生结果**（两个短字符串），绝不存解码后的 RGBA —— 一张 1000×1000 的封面解码后
-// 是 4MB，按 URL 缓存会直接把内存吃满。解码只发生在 in-flight 的 promise 内部，结束后即可回收。
 //
-// 解码主路径：Skia（原生 libjpeg/libpng）解码 + 缩放到 128²，JS 线程只接收 64KB
-// 像素，不阻塞。此前 jpeg-js 在 JS 线程全图解码大封面曾造成 2s+ 同步卡死
-// （剖析证据：quantizeAndInverse / decodeHuffman 热点）。
-// 回退路径：Skia 失败（下载/解码/读像素）时才走旧的整图下载 + JS 解码，
-// 多花时间但保证功能可用。
-// 取色仍走 @vibrant/quantizer-mmcq + 原 APK 同口径评分，结果不变。
 import './polyfillBuffer'
 import { decode as decodeJpeg } from 'jpeg-js'
 import { decode as decodePng, toRGBA8 } from 'upng-js'
@@ -24,34 +11,19 @@ import { defaultHeaders } from '@/components/common/Image'
 export type DecodedImage = { data: Uint8Array; width: number; height: number }
 
 export interface CoverAnalysisDiagnostics {
-  /** 实际发起分析的 URL */
   requestedUrl: string
-  /** fetch 最终跟随重定向后的 URL；RN 未提供时与 requestedUrl 相同 */
   resolvedUrl: string
-  /** 响应体字节数；仅 JS 回退路径可统计 */
   byteLength?: number
-  /** 响应体的轻量 hash；仅 JS 回退路径可统计 */
   contentHash?: string
-  /** 被评分选中的 MMCQ 色块信息 */
   dominantRgb?: readonly [number, number, number]
   dominantPopulation?: number
   dominantScore?: number
-  /** mmcq = 正常量化；fallback = 量化异常/未选出色块 */
   source: 'mmcq' | 'fallback'
 }
 
 export interface CoverAnalysis {
-  /**
-   * 视觉主色的 hex；不是简单取 population 最大值。
-   * 量化失败 / 没有可评分色块时为 undefined，调用方再回落到内置色板。
-   */
   dominantColor?: string
-  /**
-   * 占比最大自然色块的 bodyTextColor（YIQ<150 → 白字）；量化失败时回落到整图平均亮度反色。
-   * 恒有值 —— 顶部控件反色必须拿到一个可读颜色。
-   */
   iconColor: string
-  /** 仅用于诊断日志，不参与渲染计算 */
   diagnostics: CoverAnalysisDiagnostics
 }
 
@@ -72,30 +44,12 @@ export function decodeImage(bytes: Uint8Array): DecodedImage {
     const frames = toRGBA8(png)
     return { data: new Uint8Array(frames[0]), width: png.width, height: png.height }
   }
-  // 默认按 JPEG 解码（含 FF D8 FF 以及其它无法识别的兜底）。
   const out = decodeJpeg(bytes, { useTArray: true, formatAsRGBA: true })
   return { data: out.data as Uint8Array, width: out.width, height: out.height }
 }
 
-// 取色只需要 ~128px 样本；解码与缩放都在原生侧完成，JS 只拿结果像素。
 const ANALYSIS_SAMPLE_PX = 128
 
-/**
- * 拉字节 + Skia 原生解码，缩放到 ANALYSIS_SAMPLE_PX²，输出 Unpremul RGBA。
- * jpeg-js 全图解码是 JS 线程卡死的真凶，此函数是主路径，失败返回 null
- * 由调用方回落到 JS 全图解码（多花时间，不丢功能）。
- *
- * ⚠️ 为什么不是一句 `Skia.Data.fromURI`：那个 API 只收 uri、**不收请求头**
- * （`@shopify/react-native-skia` 的 `DataFactory.fromURI(uri: string): Promise<SkData>`），
- * 而网易云 / QQ 等封面 CDN 普遍要 Referer / UA 才给图 —— 无头请求会拿到 403 或空数据，
- * 取色于是**静默失败**：`buildTintStops` 收到 undefined 直接返回 null，主渐变回落字面色板，
- * 画面与「取色关闭」逐像素相同（用户的观感就是「开了跟没开一样」）。
- * 所以口径改成「先带头拉字节，再交 Skia 解码」：
- *   ① http(s)：`fetch` 带 `defaultHeaders` 拉字节 → `Skia.Data.fromBytes` —— 保住原生解码
- *      （jpeg-js 全图解码是 JS 线程卡死的真凶），又能带上请求头；
- *   ② `file://` / `content://`：本地图没有请求头问题，直连 `fromURI`；
- *   ③ ① 没拿到数据再试一次 `fromURI`，仍失败才 return null，交给外层整图下载 + JS 解码兜底。
- */
 async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | null> {
   try {
     const isRemote = picUrl.startsWith('http://') || picUrl.startsWith('https://')
@@ -108,7 +62,6 @@ async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | nul
           if (bytes.length > 0) data = Skia.Data.fromBytes(bytes)
         }
       } catch {
-        // 网络异常：落到下面的 fromURI 再试一次
       }
     }
     if (!data) {
@@ -144,7 +97,6 @@ async function decodeCoverDownscaled(picUrl: string): Promise<DecodedImage | nul
   }
 }
 
-// 平均 YIQ 兜底：整图偏暗 -> 白字，偏亮 -> 黑字。
 function averageYiq(data: Uint8Array): number {
   let sum = 0
   let n = 0
@@ -188,10 +140,6 @@ function getSwatchRgb(swatch: Swatch): [number, number, number] | undefined {
   return parseHexRgb(swatch.hex)
 }
 
-/**
- * 与参考 APK 的 palette 评分保持同一口径：sRGB 线性化后的相对亮度。
- * 参考实现中的 `getLuminance` 最终调用了 `getRgbLuminance`。
- */
 function getRelativeLuminance(rgb: [number, number, number]): number {
   const normalize = (value: number): number => {
     const channel = Math.max(0, Math.min(255, value)) / 255
@@ -202,9 +150,6 @@ function getRelativeLuminance(rgb: [number, number, number]): number {
   return normalize(rgb[0]) * 0.2126 + normalize(rgb[1]) * 0.7152 + normalize(rgb[2]) * 0.0722
 }
 
-/**
- * HSL 饱和度，阈值和计算方式对应参考 APK 的 `getSaturation`。
- */
 function getHslSaturation(rgb: [number, number, number]): number {
   const r = Math.max(0, Math.min(255, rgb[0])) / 255
   const g = Math.max(0, Math.min(255, rgb[1])) / 255
@@ -217,10 +162,6 @@ function getHslSaturation(rgb: [number, number, number]): number {
   return lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min)
 }
 
-/**
- * HSL 色相（0–360）。与 `getHslSaturation` 同一套阈值口径；饱和度为 0 时返回 0
- * （调用方不应对无色相的色块做色相聚合）。
- */
 function getHslHue(rgb: [number, number, number]): number {
   const r = Math.max(0, Math.min(255, rgb[0])) / 255
   const g = Math.max(0, Math.min(255, rgb[1])) / 255
@@ -236,13 +177,6 @@ function getHslHue(rgb: [number, number, number]): number {
   return hue * 60
 }
 
-/**
- * 参考 APK 不让大面积的黑边、白底或灰色占位块仅凭人口夺走主色。
- * 这里保留同样的软惩罚（0.26），不硬编码排除中性色，以免纯黑/纯白专辑封面失去可用主色。
- *
- * `populationOverride`：色相聚合后以「家族总人口」参与人口权重（见 analyzeBytes），
- * 其余评分口径不变。
- */
 function scoreSwatch(swatch: Swatch, populationOverride?: number): number {
   const rawPopulation = populationOverride ?? swatch.population
   const population = Number.isFinite(rawPopulation) ? rawPopulation : 0
@@ -262,7 +196,6 @@ function scoreSwatch(swatch: Swatch, populationOverride?: number): number {
   return neutralWeight * populationWeight * saturationWeight * luminanceWeight
 }
 
-/** 用 FNV-1a 记录响应体指纹，诊断时能区分「同 URL 实际返回了不同图片」。 */
 function hashBytes(bytes: Uint8Array): string {
   let hash = 2166136261
   for (let index = 0; index < bytes.length; index++) {
@@ -272,12 +205,6 @@ function hashBytes(bytes: Uint8Array): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-/**
- * 从已解码的封面里同时取出两个派生值。
- *
- * 主色按参考 APK 的综合评分选择；iconColor 仍取人口最大的自然色块，
- * 保持顶部控件反色的原有行为。二者不共用「被选中的色块」，只是共用一次量化结果。
- */
 function analyzeBytes(
   image: DecodedImage,
   diagnosticsBase: Pick<CoverAnalysisDiagnostics, 'requestedUrl' | 'resolvedUrl'> &
@@ -287,7 +214,6 @@ function analyzeBytes(
   const fallbackIcon = averageYiq(data) < 150 ? '#fff' : '#000'
   const diagnostics = { ...diagnosticsBase }
   try {
-    // 下采样到最长边 ~120px，兼顾速度与稳定。
     const step = Math.max(1, Math.floor(Math.max(width, height) / 120))
     const sampled = new Uint8ClampedArray(
       Math.ceil(width / step) * Math.ceil(height / step) * 4
@@ -308,13 +234,6 @@ function analyzeBytes(
     let bestHexPopulation = 0
     let bestIcon: Swatch | null = null
 
-    // 主题色家族聚合 —— 2026-09-20 真机实测（《轻淅 La vaguelette》封面）发现：
-    // MMCQ 经常把同一主题色拆成多个小簇（蓝紫主题色被拆成 3-5 个簇，单簇人口被摊薄、
-    // 单簇评分压不过别人），而大面积底色/肤色往往整簇保留，仅凭 log10 人口权重抢走主色，
-    // 「封面主色」蒙版因此被染成与封面观感完全不符的灰调。
-    // 按「色相 ±15°」把色块聚合成家族、以家族总人口参与评分；家族代表色块取家族内
-    // 人口最大的单簇。评分公式（scoreSwatch）本身不动 —— 单变量约束不破。
-    // 低饱和（< 0.1）色块色相不稳定（灰底的「色相」是噪声），不参与聚合、各自成族。
     interface HueFamily {
       hue: number
       population: number
@@ -345,8 +264,6 @@ function analyzeBytes(
       families.push({ hue: -1, population: swatch.population, head: swatch })
     }
     for (const family of families) {
-      // 参考 APK 的 `pickPaletteColor` 对基础色块的 roleWeight 为 1，
-      // 再按 getSwatchScore 排序；这能避免黑色背景仅凭面积压过黄色主体。
       const score = scoreSwatch(family.head, family.population)
       if (
         score > bestHexScore ||
@@ -360,7 +277,6 @@ function analyzeBytes(
 
     for (const swatch of swatches) {
       if (!swatch) continue
-      // 顶部图标仍沿用原来的「最大自然色块」口径，避免把主色修正扩大到无关行为。
       if (swatch.bodyTextColor && (!bestIcon || swatch.population > bestIcon.population)) {
         bestIcon = swatch
       }
@@ -378,7 +294,6 @@ function analyzeBytes(
       },
     }
   } catch {
-    // 量化异常时只保证 iconColor 可用（平均亮度反色），主色留给调用方回落。
     return {
       iconColor: fallbackIcon,
       diagnostics: { ...diagnostics, source: 'fallback' },
@@ -389,25 +304,10 @@ function analyzeBytes(
 const cache = new Map<string, CoverAnalysis>()
 const inflight = new Map<string, Promise<CoverAnalysis | undefined>>()
 
-/**
- * 同步读取已缓存的分析结果（未命中返回 undefined）。
- *
- * 给 hook 的 `useState` 初始化用：命中缓存时首帧就拿到正确颜色，
- * 不会先渲染一帧兜底色再切过去（顶部控件反色会表现为「闪一下主题色」）。
- */
 export function getCachedCoverAnalysis(picUrl?: string | null): CoverAnalysis | undefined {
   return picUrl ? cache.get(picUrl) : undefined
 }
 
-/**
- * 分析封面，返回主色与反色文字色。
- *
- * 模块级缓存 + 在途去重：同一张封面被多个 hook 同时盯上时只会真正下载/解码一次。
- * 注意这里**不做 AbortController** —— 请求是多方共享的，任何一方卸载都不能掐掉它；
- * 请求完成后会落进 cache，用户切回上一首时反而直接命中。
- *
- * @returns 下载或解码失败时返回 undefined，两个调用方各自回落到自己的兜底值
- */
 export function analyzeCover(picUrl: string): Promise<CoverAnalysis | undefined> {
   const done = cache.get(picUrl)
   if (done) return Promise.resolve(done)
@@ -415,7 +315,6 @@ export function analyzeCover(picUrl: string): Promise<CoverAnalysis | undefined>
   if (running) return running
   const task = (async () => {
     try {
-      // 主路径：Skia 原生解码 + 缩放，JS 线程只收 128² RGBA，不阻塞交互。
       const image = await decodeCoverDownscaled(picUrl)
       if (image) {
         const result = analyzeBytes(image, {
@@ -425,7 +324,6 @@ export function analyzeCover(picUrl: string): Promise<CoverAnalysis | undefined>
         cache.set(picUrl, result)
         return result
       }
-      // 回退：Skia 不可用/失败时沿用整图下载 + JS 解码，慢但不丢功能。
       const res = await fetch(picUrl, { headers: defaultHeaders })
       if (!res.ok) {
         return undefined

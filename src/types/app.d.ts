@@ -6,6 +6,7 @@ import type { I18n } from '@/lang/i18n'
 import type { Buffer as _Buffer } from 'buffer'
 import type { SettingScreenIds } from '@/screens/Home/Views/Setting'
 import type { JumpIntent } from '@/core/jumpIntent'
+import type { MvPlaybackRequest } from '@/core/mv'
 
 // interface Process {
 //   env: {
@@ -40,7 +41,6 @@ interface GlobalData {
   isEnableXiaoaiLog: boolean
   playerTrackId: string
 
-  /** 上一次成功提交给播放器的解析后轨道 musicId（可能来自切换后的平台） */
   playerResolvedMusicId: string
 
   qualityList: LX.QualityList
@@ -49,11 +49,6 @@ interface GlobalData {
 
   jumpMyListPosition: boolean
 
-  /**
-   * 长按播放器定位当前歌曲所在列表的「跳转意图」。
-   * 取代原先的 jumpTxPlaylistPosition / jumpKgPlaylistPosition 布尔位
-   * （布尔位表达不了平台内的子列表）。详见 `@/core/jumpIntent`。
-   */
   jumpIntent: JumpIntent | null
 
   settingActiveId: SettingScreenIds
@@ -61,9 +56,6 @@ interface GlobalData {
   settingDetailBackHandler: (() => boolean) | null
   settingDetailActive: boolean
 
-  /**
-   * 首页是否正在滚动中，用于防止意外误触播放歌曲
-   */
   homePagerIdle: boolean
 
   // windowInfo: {
@@ -99,7 +91,7 @@ declare global {
     showTxWebLogin: () => void
     showKgWebLogin: () => void
     showXiaomiWebLogin: () => void
-    showVideoPlayer: (url: string) => void
+    showVideoPlayer: (request: string | MvPlaybackRequest) => void
   }
   var list_event: ListEventTypes
   var dislike_event: DislikeEventTypes

@@ -9,8 +9,6 @@ import { getIconSize, getPlayerBarScale } from '@/utils/pixelRatio'
 
 const BTN_SIZE = 24
 
-// 底栏二次阻尼缩放（见 getPlayerBarScale）：手机恒为 1（与原状逐像素一致），
-// 大屏上车机 ≈1.22；图标走 getIconSize（1.3 封顶）×系数，rawSize 跳过内部 scaleSizeW
 const useControlScale = () => {
   const { width } = useWindowSize()
   const barScale = getPlayerBarScale(width)
@@ -40,7 +38,7 @@ const PlayPrevBtn = () => {
       activeOpacity={0.5}
       onPress={handlePlayPrev}
     >
-      <Icon name="prevMusic" color={theme['c-button-font']} rawSize={btnSize} />
+      <Icon name="prevMusic" color={theme['c-music-bar-font'] || theme['c-button-font']} rawSize={btnSize} />
     </TouchableOpacity>
   )
 }
@@ -55,7 +53,7 @@ const PlayNextBtn = () => {
       activeOpacity={0.5}
       onPress={handlePlayNext}
     >
-      <Icon name="nextMusic" color={theme['c-button-font']} rawSize={btnSize} />
+      <Icon name="nextMusic" color={theme['c-music-bar-font'] || theme['c-button-font']} rawSize={btnSize} />
     </TouchableOpacity>
   )
 }
@@ -71,7 +69,7 @@ const TogglePlayBtn = () => {
       activeOpacity={0.5}
       onPress={handleTogglePlay}
     >
-      <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-button-font']} rawSize={btnSize} />
+      <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-music-bar-font'] || theme['c-button-font']} rawSize={btnSize} />
     </TouchableOpacity>
   )
 }

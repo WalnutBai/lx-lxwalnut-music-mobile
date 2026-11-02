@@ -1,7 +1,7 @@
 import { httpFetch } from '../../request';
 import { weapi } from './utils/crypto';
 
-export const getMvUrl = (mvId, retryNum = 0) => {
+export const getMvUrl = (mvId, resolution = 1080, retryNum = 0) => {
   if (retryNum > 2) return Promise.reject(new Error('try max num'));
 
   const requestObj = httpFetch('https://music.163.com/weapi/song/enhance/play/mv/url', {
@@ -13,7 +13,7 @@ export const getMvUrl = (mvId, retryNum = 0) => {
     },
     form: weapi({
       id: mvId,
-      r: 1080,
+      r: resolution,
     }),
   });
 

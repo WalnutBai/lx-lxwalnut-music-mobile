@@ -114,7 +114,6 @@ export default memo(() => {
     listRef.current?.setStatus('loading')
     void getPlayHistoryByRange(startTime, endTime)
       .then((history) => {
-        // 显式按 playedAt 降序：最新播放永远在最上层（兜底 array 存储顺序异常/旧版本数据）
         const nextList = history
           .slice()
           .sort((a, b) => b.playedAt - a.playedAt)
@@ -205,7 +204,6 @@ export default memo(() => {
     void playOnlineList('play_history', list, index)
   }, [list])
 
-  // 长按播放器定位：当前歌曲来自播放历史时，等它出现在当天列表里再滚过去
   const jumpScrollCleanupRef = useRef<(() => void) | null>(null)
   useEffect(() => {
     const handleJumpPosition = () => {

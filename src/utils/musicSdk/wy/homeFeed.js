@@ -1,17 +1,6 @@
 // src/utils/musicSdk/wy/homeFeed.js
-// 网易云首页推荐流的四个匿名取数封装。
-// 对齐下游 `xktmusic` 的 `data/online/HomeFeedService.kt`：
-//   - 新歌速递  HomeFeedService.kt:366-379  GET /api/personalized/newsong?limit=8
-//   - 热门歌手  HomeFeedService.kt:481-522  GET /api/artist/top?limit=24&offset=0&total=true&type=1
-//   - MV 精选   HomeFeedService.kt:722-748  GET /api/mv/first?limit=8
-//   - 新专辑    OnlineSearchService.kt:1557-1590 weapi /album/new（Cookie），此处另给匿名兜底
 //
-// 三条实测事实（2026-10-30 本机匿名直连，无 Cookie）：
-//   1) newsong / mv/first / discovery/newAlbum 三个 GET 均 200 有数据；
-//   2) artist/top 少了 `total=true&type=1` 会返回 {"code":400,"message":"参数错误"} —— 这两个参数不是可选装饰；
-//   3) 热门歌手的条目在 `artists` 字段，**不是** `list`（下游 HomeFeedService.kt:474 也专门记了这条坑）。
 //
-// 全部走 `api/` 明文 GET，不需要 weapi/eapi 加密、不需要登录 Cookie、不消耗账号风控额度。
 
 import { httpFetch } from '../../request'
 import { log } from '@/utils/log'
@@ -36,7 +25,6 @@ const anonymousGet = async (path, params = {}) => {
     },
   }).promise
   if (statusCode !== 200) throw new Error(`获取失败（HTTP ${statusCode}）`)
-  // 明文 api 接口的失败码是 400/301 之类，不是 200
   if (body?.code != null && body.code !== 200) {
     throw new Error(body?.message || `获取失败（code ${body.code}）`)
   }
@@ -46,12 +34,6 @@ const anonymousGet = async (path, params = {}) => {
 const toHttps = (url) => (typeof url === 'string' ? url.replace(/^http:\/\//, 'https://') : '')
 
 export default {
-  /**
-   * 新歌速递（匿名）。
-   * 下游：`HomeFeedService.kt:366-379`，解析 `result[].song`，song 是标准 track JSON。
-   * @param {number} limit 条数，下游固定 8
-   * @returns {Promise<{source: string, list: Array}>} list 为 lx-x 标准音乐对象（含 songmid/name/singer/meta/types 等）
-   */
   async getNewSongs(limit = 8) {
     const startedAt = Date.now()
     try {
@@ -74,13 +56,6 @@ export default {
     }
   },
 
-  /**
-   * 热门歌手（匿名）。
-   * 下游：`HomeFeedService.kt:481-522`，条目在 `body.artists`。
-   * @param {number} limit 条数，下游 `artistFetchLimit` = 24
-   * @param {number} offset 偏移
-   * @returns {Promise<{source: string, list: Array}>} list: { source, id, name, coverUrl }
-   */
   async getTopArtists(limit = 24, offset = 0) {
     const startedAt = Date.now()
     try {
@@ -113,12 +88,6 @@ export default {
     }
   },
 
-  /**
-   * MV 精选（匿名）。下游只有网易排这个区（`HomeFeedService.kt:23` 的注释：tx 新歌条目 mv 全空、kg MV 弱）。
-   * 下游：`HomeFeedService.kt:722-748`，条目在 `body.data`。
-   * @param {number} limit 条数，下游固定 8
-   * @returns {Promise<{source: string, list: Array}>} list: { source, id, name, artist, coverUrl, playCount, duration, webUrl }
-   */
   async getMvFirst(limit = 8) {
     const startedAt = Date.now()
     try {
@@ -150,15 +119,6 @@ export default {
     }
   },
 
-  /**
-   * 新专辑。
-   * 有 Cookie：走 `weapi/album/new`（`extended.js:154 getNewAlbums`，与下游 `OnlineSearchService.kt:1557`
-   * 同源同接口，下游注释自己写着「lx-x wy/extended getNewAlbums 同源」），返回 `albums[]`。
-   * 无 Cookie：走匿名 `api/discovery/newAlbum`（2026-10-30 实测 200 有数据），字段与 weapi 版同名。
-   * @param {number} limit 条数（下游 UI 显示 8 张）
-   * @param {number} offset 偏移
-   * @returns {Promise<{source: string, list: Array}>} list: { source, id, name, artist, coverUrl, publishTime }
-   */
   async getNewAlbums(limit = 8, offset = 0) {
     const startedAt = Date.now()
     const mapAlbums = (albums) =>
@@ -184,7 +144,6 @@ export default {
       if (list.length) return { source: 'wy', list }
       throw new Error('empty albums')
     } catch (error) {
-      // 未登录（extended.getNewAlbums 会直接抛「未设置网易云 Cookie」）或接口空结果：退回匿名接口
       try {
         const body = await anonymousGet('/api/discovery/newAlbum', { limit, offset })
         return { source: 'wy', list: mapAlbums(body?.albums) }

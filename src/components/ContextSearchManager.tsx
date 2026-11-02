@@ -61,6 +61,14 @@ export default memo(() => {
         )
         return
       case 'setting':
+        /*
+          2026-11-02：「主题与布局」已从设置页移出、变成侧栏独立页（`nav_theme`），
+          所以主题相关的搜索结果直接切到那一页；其余的仍进设置详情层。
+        */
+        if (item.groupId === 'theme') {
+          setNavActiveId('nav_theme')
+          return
+        }
         setNavActiveId('nav_setting')
         requestAnimationFrame(() => global.app_event.openSettingGroup(item.groupId))
     }
@@ -69,7 +77,7 @@ export default memo(() => {
   return (
     <Modal ref={modalRef} bgHide={true} bgColor="rgba(0,0,0,0.38)">
       <View style={styles.center}>
-        <View style={[styles.panel, { backgroundColor: theme['c-content-background'] }]}>
+        <View style={[styles.panel, { backgroundColor: theme['c-popup-background'] }]}>
           <View style={styles.header}>
             <Text size={17} weight="600" numberOfLines={1} style={styles.headerTitle}>
               {title}

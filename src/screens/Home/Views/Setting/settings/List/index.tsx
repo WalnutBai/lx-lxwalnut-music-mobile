@@ -3,26 +3,29 @@ import { memo } from 'react'
 import Section from '../../components/Section'
 import AddMusicLocationType from './AddMusicLocationType'
 import IsClickPlayList from './IsClickPlayList'
-import IsAutoSaveDailyRec from './IsAutoSaveDailyRec'
+import SplitLeaderboard from './SplitLeaderboard'
 
 import { useI18n } from '@/lang'
 import MenuSettings from '@/screens/Home/Views/Setting/settings/List/MenuSettings.tsx'
-import IsShowMyListSubMenu from '../Basic/IsShowMyListSubMenu'
-import NavLayout from './NavLayout'
 import IsOldMyListUI from './IsOldMyListUI'
+
+export const ListContent = memo(() => (
+  <>
+    <AddMusicLocationType />
+    {/* 「榜单分离」从基础设置挪来，放在「使用旧版我的列表抽屉样式」上侧（2026-11-02） */}
+    <SplitLeaderboard />
+    <IsOldMyListUI />
+    <IsClickPlayList />
+    <MenuSettings />
+  </>
+))
 
 export default memo(() => {
   const t = useI18n()
 
   return (
     <Section title={t('setting_list')} sectionId="setting_list">
-      <NavLayout />
-      <IsOldMyListUI />
-      <IsClickPlayList />
-      <IsShowMyListSubMenu />
-      <IsAutoSaveDailyRec />
-      <AddMusicLocationType />
-      <MenuSettings />
+      <ListContent />
     </Section>
   )
 })

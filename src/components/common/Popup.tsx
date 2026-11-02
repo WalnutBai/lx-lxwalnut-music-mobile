@@ -198,7 +198,7 @@ export default forwardRef<PopupType, PopupProps>(
             style={{
               ...styles.modalView,
               ...modalViewStyle,
-              backgroundColor: theme['c-content-background'],
+              backgroundColor: theme['c-popup-background'],
             }}
             onStartShouldSetResponder={() => true}
           >

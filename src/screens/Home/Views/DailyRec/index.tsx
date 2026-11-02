@@ -117,7 +117,6 @@ export default memo(
   ({
     initialScrollToInfo = null,
   }: {
-    /** 长按播放器定位：列表加载完成后滚到这首歌 */
     initialScrollToInfo?: LX.Music.MusicInfoOnline | null
   }) => {
   const [activeTab, setActiveTab] = useState<'songs' | 'playlists'>('songs')

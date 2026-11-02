@@ -21,7 +21,6 @@ type RecType = 'daily' | 'guess' | 'home' | 'radar' | 'newsong'
 interface Props {
   type: RecType
   onOpenDetail?: (playlistInfo: ListInfoItem) => void
-  /** 长按播放器定位：列表加载完成后滚到这首歌 */
   initialScrollToInfo?: LX.Music.MusicInfoOnline | null
 }
 
@@ -46,7 +45,6 @@ export default memo(({ type, onOpenDetail, initialScrollToInfo }: Props) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
 
-  // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
   useEffect(() => {
     if (!initialScrollToInfo) return
     return scrollToPlayingWhenReady(
@@ -143,19 +141,6 @@ export default memo(({ type, onOpenDetail, initialScrollToInfo }: Props) => {
       if (list) void handlePlay(list, `tx_daily_rec_${type}`, index)
     },
     [type]
-  )
-
-  const handlePushToXiaomi = useCallback(
-    (selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
-      const list = listRef.current?.getList()
-      if (!list?.length) {
-        toast('歌单为空')
-        return
-      }
-      playlistService.pushPlaylist(list, '', selectInfo.index)
-      toast(`已推送 ${list.length} 首到小爱音箱`)
-    },
-    []
   )
 
   const handlePlaylistPress = useCallback(

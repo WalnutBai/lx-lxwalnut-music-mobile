@@ -19,6 +19,7 @@ import { getBoardsList } from '@/core/leaderboard'
 import { COMPONENT_IDS } from '@/config/constant'
 import { handleCollect, handlePlay } from '../listAction'
 import boardState from '@/store/leaderboard/state'
+import { filterVisibleSourcesOrAll } from '@/core/onlineVisibility'
 
 const MAX_WIDTH = scaleSizeW(200)
 
@@ -93,6 +94,22 @@ export default () => {
   useEffect(() => {
     isUnmountedRef.current = false
     void getLeaderboardSetting().then(({ source, boardId }) => {
+      const available = filterVisibleSourcesOrAll(boardState.sources, 'leaderboard')
+      const nextSource = available.includes(source) ? source : available[0]
+      if (nextSource && nextSource !== source) {
+        void getBoardsList(nextSource).then((list) => {
+          const nextBoardId = list[0]?.id ?? ''
+          boundInfo.current.source = nextSource
+          boundInfo.current.id = nextBoardId
+          boardsListRef.current?.setList(list, nextBoardId)
+          headerBarRef.current?.setBound(nextSource, nextBoardId, list[0]?.name ?? 'Unknown')
+          if (nextBoardId) {
+            musicListRef.current?.loadList(nextSource, nextBoardId)
+            void saveLeaderboardSetting({ source: nextSource, boardId: nextBoardId })
+          }
+        })
+        return
+      }
       boundInfo.current.source = source
       boundInfo.current.id = boardId
       void getBoardsList(source).then((list) => {

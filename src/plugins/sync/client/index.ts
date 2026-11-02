@@ -49,7 +49,6 @@ const connectServer = async (host: string, authCode?: string) => {
         break
     }
 
-    // 错误已通过 sendSyncStatus 通知 UI，不再重新抛出，避免 unhandled rejection
   })
 }
 

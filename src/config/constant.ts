@@ -2,11 +2,9 @@ export const PLAYER_BAR_SAFE_HEIGHT = 96
 export const HEADER_HEIGHT = 42
 export const LIST_ITEM_HEIGHT = 70
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'
-// 各平台在线歌单列表的滚动位置 key（互不共享）
 export const SONG_LIST_SCROLL_POSITION_KEY = '__SONG_LIST_SCROLL_POSITION_KEY__'
 export const TX_PLAYLIST_SCROLL_POSITION_KEY = '__TX_PLAYLIST_SCROLL_POSITION_KEY__'
 export const KG_PLAYLIST_SCROLL_POSITION_KEY = '__KG_PLAYLIST_SCROLL_POSITION_KEY__'
-// 搜索界面（歌单搜索结果）的滚动位置 key：与歌单界面共用 Songlist 组件，必须独立记忆
 export const SEARCH_SONGLIST_SCROLL_POSITION_KEY = '__SEARCH_SONGLIST_SCROLL_POSITION_KEY__'
 
 export const SPLIT_CHAR = {
@@ -78,27 +76,9 @@ export const storageDataPrefix = {
   leaderboardSetting: '@leaderboard_setting',
   songListSetting: '@songist_setting',
   searchSetting: '@search_setting',
-  /**
-   * ⚠️ 遗留键，**已无任何读取方**（2026-10-30 搜索域把按日轮转整条链路删掉、改成 400 池 → 随机 18，
-   * 见 `core/hotSearch.ts` 的 `loadPool` / `shufflePick`）。旧数据由 `config/setting.ts` 的
-   * `initSetting` 末尾一次性清除，避免死数据长期滞留在老设备的 AsyncStorage 里。
-   * （更正一句容易想错的话：它**不会**跟着备份上传——`getAllDataForSync` 早已不收集存储快照。）
-   * **不要复用它**，新的池快照键是下面的 `hotSearchPool`。
-   */
   hotSearchRotation: '@hot_search_rotation',
-  /*
-    下游 UI 同步（2026-10-30）新增的快照键。全部按「首帧先读盘、再联网刷新」用，
-    与下游 `OnlineSearchSnapshotStore.kt` / `OnlineBoardsSnapshotStore.kt` 同思路。
-
-    ⚠️ 后缀约定：按平台分片的键用 `__` 结尾再接 source（参照 `list: '@list__'`、`lyric: '@lyric__'`），
-    拼接后例如 `@boards_covers__wy`。不要写成 `@boards_covers_<source>` 这类混合分隔符。
-    ⚠️ 这些都还没被读写过（第二段才会接），加在这里是先把**键空间**定死，免得各域自己发明字符串。
-  */
-  /** 热搜池快照（≤400 词，见 `core/hotSearch.ts` 的 `ALL_POOL_LIMIT`）；`@hot_search_rotation` 待退役 */
   hotSearchPool: '@hot_search_pool',
-  /** 榜单封面缓存，按平台分片 */
   boardCovers: '@boards_covers__',
-  /** 歌单广场状态（分类/排序/分页），按平台分片 */
   plazaState: '@plaza_state__',
 
   lastSelectQuality: '@last_select_quality',
@@ -118,6 +98,7 @@ export const storageDataPrefix = {
   wyUidCache: '@wy_uid_cache__',
   similarSongsCache: '@similar_songs_cache',
   localAnnouncementId: '@local_announcement_id',
+  githubAccel: '@github_accel',
 } as const
 
 export const storageDataPrefixOld = {
@@ -134,6 +115,10 @@ export const storageDataPrefixOld = {
 
 export const APP_PROVIDER_NAME = 'com.lxwalnut.music.mobile.provider'
 
+export const RELEASE_OWNER = 'WalnutBai'
+export const RELEASE_REPO = 'lx-lxwalnut-music-mobile'
+export const RELEASE_BRANCH = 'master'
+
 export const NAV_MENUS = [
   { id: 'nav_search', icon: 'search-2' },
   { id: 'nav_love', icon: 'love' },
@@ -142,6 +127,12 @@ export const NAV_MENUS = [
   { id: 'nav_tx_playlist', icon: 'album' },
   { id: 'nav_songlist', icon: 'album' },
   { id: 'nav_top', icon: 'leaderboard' },
+  { id: 'nav_plaza_songlist', icon: 'album' },
+  { id: 'nav_plugin_manage', icon: 'javascript' },
+  // 主题管理：从设置页「主题与布局」整组移出的独立页（2026-11-02），图标沿用设置页那张主题图标
+  { id: 'nav_theme', icon: 'svg:setting-theme' },
+  // 下载管理：从「push 出来的蒙版窗口」改成和插件管理一样的 pager 独立页（2026-11-03）
+  { id: 'nav_download', icon: 'download-2' },
   { id: 'nav_xiaoai', icon: 'svg:speaker' },
   { id: 'nav_local_music', icon: 'svg:local-music' },
   { id: 'nav_webdav', icon: 'svg:onedrive' },
@@ -159,6 +150,10 @@ export const SIDEBAR_NAV_IDS = [
   'nav_local_music',
   'nav_songlist',
   'nav_top',
+  'nav_plaza_songlist',
+  'nav_plugin_manage',
+  'nav_theme',
+  'nav_download',
   'nav_onedrive',
   'nav_setting',
 ] as const satisfies readonly NAV_ID_Type[]
@@ -183,22 +178,12 @@ export const MUSIC_TOGGLE_MODE_LIST = [
   MUSIC_TOGGLE_MODE.none,
 ] as const
 
-/**
- * 在线平台标签的品牌底色（歌单/专辑详情页头部左上角那个「来源平台」小按钮用，配白字）。
- *
- * ⚠️ 必须是**实色**：标签是按钮样式（实底 + 白字），白字落在浅色/半透明底上会糊成一团。
- * ⚠️ 覆盖全部 7 个在线平台，键与 `lang` 的 `source_real_*`、`ListInfoItem.source` 一致。
- * 网易（红）/ QQ（黄）/ 酷我（绿）/ 酷狗（蓝）/ 咪咕（粉）取各自品牌色；
- * 哔哩哔哩用它的标志粉，汽水音乐用带气泡感的青绿。
- * ⚠️ 这里只管观感，**不参与任何业务判断** —— 判断平台一律用 `source` 字段本身。
- */
 export const SOURCE_BRAND_COLORS: Record<string, string> = {
   kw: '#14B85C',
   kg: '#2E7BF6',
   tx: '#F0A800',
   wy: '#C20C0C',
   mg: '#FF4D8D',
-  qs: '#00C2B8',
   bilibili: '#FB7299',
 }
 

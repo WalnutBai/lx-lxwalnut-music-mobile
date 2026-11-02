@@ -6,10 +6,6 @@ import { parse } from './utils/qrcParse'
 
 const TX_MUSIC_U_FCG = 'https://u.y.qq.com/cgi-bin/musics.fcg'
 
-// 纯手机端获取腾讯逐字歌词（QRC）：
-// 1. 用伪造签名（zzcSign）请求官方 musics.fcg 接口（crypt:1 返回加密 QRC）
-// 2. 拿回的 data.lyric/trans/roma 是 hex 密文，用设备端手写的非标准 TripleDES 解密
-// 3. zlib 解压后用 ParseTools 解析成逐字歌词（lxlyric）
 const fetchLyric = (songId) => {
   const payload = {
     comm: getComm(),
@@ -61,16 +57,46 @@ const fetchLyric = (songId) => {
       }
 
       const l = data.lyric
-      // 纯音乐返回的未加密短歌词（以 zlib 头 789C 开头）不受支持
-      if (l.startsWith('789C') && l.length < 200) {
-        return Promise.reject(new Error('纯音乐短歌词不受支持'))
+      const isShortEncrypted = l.startsWith('789C') && l.length < 200
+
+      let dl = ''
+      let dt = ''
+      let dr = ''
+      try {
+        dl = qrcDecrypt(l)
+        dt = data.trans ? qrcDecrypt(data.trans) : ''
+        dr = data.roma ? qrcDecrypt(data.roma) : ''
+      } catch (err) {
+        if (!isShortEncrypted) throw err
+        console.log(`[歌词] QQ 短歌词解密失败，按纯音乐处理 msg=${err?.message ?? err}`)
       }
 
-      const dl = qrcDecrypt(l)
-      const dt = data.trans ? qrcDecrypt(data.trans) : ''
-      const dr = data.roma ? qrcDecrypt(data.roma) : ''
+      const pureMusicLyric = {
+        lyric: '[00:00.000]纯音乐，请欣赏',
+        tlyric: '',
+        rlyric: '',
+        lxlyric: '',
+      }
 
-      const parsed = parse(dl, dt, dr)
+      if (isShortEncrypted && !dl.trim()) {
+        console.log('[歌词] QQ 纯音乐短歌词，使用占位歌词')
+        return pureMusicLyric
+      }
+
+      let parsed
+      try {
+        parsed = parse(dl, dt, dr)
+      } catch (err) {
+        if (!isShortEncrypted) throw err
+        console.log(`[歌词] QQ 短歌词解析失败，按纯音乐处理 msg=${err?.message ?? err}`)
+        return pureMusicLyric
+      }
+
+      if (isShortEncrypted && !parsed.lyric) {
+        console.log('[歌词] QQ 纯音乐短歌词解析为空，使用占位歌词')
+        return pureMusicLyric
+      }
+
       return {
         lyric: parsed.lyric,
         tlyric: parsed.trans || '',

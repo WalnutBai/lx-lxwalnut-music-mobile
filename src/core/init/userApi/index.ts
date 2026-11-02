@@ -29,7 +29,6 @@ import settingState from '@/store/setting/state'
 const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
   `${apiId}\n${update.name || ''}\n${update.log || ''}\n${update.updateUrl || ''}`
 
-// 插件运行时请求的唯一 key 生成器（getMusicUrl/getLyric/getPic 适配器与请求映射表都靠它配对）
 const requestId = () => `request__${Math.random().toString().substring(2)}`
 
 const showUpdateAlert = (apiId: string, { name, log: updateLog, updateUrl }: UpdateInfoParams) => {
@@ -220,8 +219,6 @@ export default async (setting: LX.AppSetting) => {
         })
       }
       if (apiId !== settingState.setting['common.apiSource']) {
-        // 平台单独固定的插件：界面状态只反映默认插件，失败会被静默回退到默认插件（resolveUserApiAdapter），
-        // 这里补一条日志，便于排查「某平台为什么没用我固定的插件」。
         log.warn(
           `ACCOUNT user_api_init_failed name=${info?.name || apiId} reason=unknown action=fallback_to_default`,
           errorMessage
@@ -272,16 +269,9 @@ export default async (setting: LX.AppSetting) => {
         if (apiId) configuredApiIds.add(apiId)
       }
     } else {
-      // 多插件并存依赖原生支持多脚本（destroyScript）。老原生模块只有一个脚本槽位，
-      // 事件不带 apiId 时会按「最后加载的插件」归属 → 多插件必然串台（A 的请求算到 B 头上）。
-      // 此时降级为单插件模式：只加载默认插件；平台固定项由 resolveUserApiAdapter 自动回退到默认插件，
-      // 功能不受影响，只是「平台单独固定插件」这项能力被忽略。
       log.warn('ACCOUNT user_api_downgraded reason=unsupported fallback=single_plugin_mode')
     }
   }
   const pluginsToLoad = list.filter((api) => configuredApiIds.has(api.id))
-  // 只发起加载，不等待初始化（第二参 waitReady=false）：插件就绪由 init 事件驱动，
-  // registerUserApiRuntime -> refreshUserApiRoutes 自动生效。
-  // 此处一旦 await，插件不返回 init 事件就会永久挂起 init()，导致 pushHomeScreen 永不执行、界面白屏。
   void Promise.allSettled(pluginsToLoad.map((api) => setUserApi(api.id, false)))
 }

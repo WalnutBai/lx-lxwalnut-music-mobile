@@ -8,9 +8,7 @@ import { Icon } from '@/components/common/Icon'
 import { createStyle, toast } from '@/utils/tools'
 import { formatPlayTime } from '@/utils/common'
 import { useTheme } from '@/store/theme/hook'
-import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
-import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
-import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
+import { openMv, type MvPlatform } from '@/core/mv'
 
 type MvItem = LX.MvSearchResult['list'][number]
 
@@ -24,25 +22,27 @@ export default memo(({ item }: { item: MvItem }) => {
         ? item.duration
         : ''
 
-  const handlePress = async () => {
-    try {
-      const id = String(
-        item.source === 'kg'
-          ? item.mixSongId || item.songId || item.id
-          : item.vid || item.videoId || item.id
-      )
-      const data =
-        item.source === 'wy'
-          ? await getWyMvUrl(id)
-          : item.source === 'tx'
-            ? await getTxMvUrl(id)
-            : await getKgMvUrl(id, item.name, item.singer)
-      if (!data?.url) throw new Error('获取MV链接失败')
-      global.app_event.showVideoPlayer(data.url)
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : '获取MV链接失败'
-      toast(message)
+  const handlePress = () => {
+    const platform: MvPlatform | null =
+      item.source === 'wy' || item.source === 'tx' || item.source === 'kg' ? item.source : null
+    if (!platform) {
+      toast('该平台暂不支持 MV 播放')
+      return
     }
+    const id = String(
+      platform === 'kg'
+        ? item.mixSongId || item.songId || item.id
+        : item.vid || item.videoId || item.id
+    )
+    void openMv(
+      {
+        platform,
+        id,
+        songName: item.name,
+        singerName: item.singer,
+      },
+      { title: item.name, artist: item.singer }
+    )
   }
 
   return (
@@ -52,7 +52,7 @@ export default memo(({ item }: { item: MvItem }) => {
           <Image url={item.picUrl} style={styles.cover} />
         ) : (
           <View style={[styles.cover, styles.placeholder]}>
-            <Icon name="video" size={24} color={theme['c-font-label']} />
+            <Icon name="album" size={24} color={theme['c-font-label']} />
           </View>
         )}
       </View>

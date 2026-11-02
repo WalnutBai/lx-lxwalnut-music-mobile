@@ -20,13 +20,10 @@ import { type ListInfoItem } from '@/store/songlist/state'
 import { registerOnlinePlaylistBackHandler } from '@/utils/onlinePlaylistBackState'
 
 type PlaylistListProps = {
-  /** created = 自建歌单（我的歌单），collected = 收藏歌单。与 QQ / 酷狗的歌单分离保持一致 */
   mode?: 'created' | 'collected'
   hiddenPlaylistId?: string | number
 }
 
-/** 收藏歌单判定：网易 user/playlist 把自建与收藏混在一个列表里返回，
- *  收藏项的特征是 subscribed === true，或创建者不是当前账号（userId != 我的 uid）。 */
 export const isCollectedWyPlaylist = (
   item: SubscribedPlaylistInfo,
   uid: string | null
@@ -56,7 +53,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
       mode === 'collected'
         ? playlists.filter((playlist) => isCollectedWyPlaylist(playlist, uid))
         : playlists.filter((playlist) => !isCollectedWyPlaylist(playlist, uid))
-    // 「我喜欢」只在「我的歌单」里隐藏（首页有独立卡片）；收藏列表本来就不含它
     if (mode === 'collected' || hiddenPlaylistId == null) return scoped
     return scoped.filter(
       (playlist) => String(playlist.id) !== String(hiddenPlaylistId)
@@ -166,7 +162,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     })
   }, [refreshPlaylists])
 
-  // 长按定位打开的歌单详情需要滚到正在播放的歌；手动点开时为 null
   const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 
   const openPlaylist = useCallback(
@@ -201,8 +196,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     return true
   }, [playlists, openPlaylist])
 
-  // 长按定位：本页是被「跳转意图」带进来的，但歌单数据是异步拉的，
-  // 挂载那一刻可能还没有数据，所以数据到达后要补一次。
   const jumpPendingRef = useRef(false)
 
   useEffect(() => {

@@ -20,7 +20,6 @@ export class WebViewSyncManager {
   private currentIndex = -1
   private playMode: PlayMode = 'listLoop'
   private dispatchLock = false
-  // Web 播放接管期间，是否已经把原生播放器停下来（避免重复调用与退出时误恢复）
   private nativePausedByWeb = false
 
   private static SWITCH_DEBOUNCE_MS = 800
@@ -34,13 +33,6 @@ export class WebViewSyncManager {
 
   addSyncCallback(cb: SyncCallback) { this.syncCallbacks.push(cb) }
 
-  /**
-   * 交给 Web 播放：无条件终止原生播放器，只保留「当前曲目 / 列表」等状态。
-   * 由 index.tsx 在页面就绪时立即调用 —— 必须赶在取播放地址之前，
-   * 否则取地址那几秒里原生仍在出声（表现为「有效果但有延迟」）。
-   * 必须用 pause 而不是 stop —— stop 会让播放列表变成空（isEmpty），
-   * 而 headless 同步链路（取地址、取歌词、切曲）依赖这些状态。
-   */
   activate() {
     webPlayerLog('接管', 'Web播放器激活，准备接管原生播放')
     this.takeoverNativePlayback()
@@ -56,7 +48,6 @@ export class WebViewSyncManager {
   private releaseNativePlayback() {
     if (!this.nativePausedByWeb) return
     this.nativePausedByWeb = false
-    // 只是把控制权还给原生（保持暂停），不自动续播 —— 续播由用户按下播放键决定
     webPlayerLog('接管', '释放原生播放器接管（控制权交还原生，保持暂停）')
   }
 
@@ -132,8 +123,6 @@ export class WebViewSyncManager {
     if (direction === 'prev') return (this.currentIndex - 1 + this.playlist.length) % this.playlist.length
     switch (this.playMode) {
       case 'singleLoop':
-        // 单曲循环：仅「自动连播」（当前曲自然播完）时重播当前曲；
-        // 用户手动点「下一首」应切到下一首（listLoop 行为），否则永远无法跳出单曲循环
         if (isAutoToggle) return this.currentIndex
         return (this.currentIndex + 1) % this.playlist.length
       case 'random': {
@@ -151,7 +140,6 @@ export class WebViewSyncManager {
   handleWebViewMessage(event: any) {
     try {
       const data = JSON.parse(event.nativeEvent.data)
-      // Web 端 console.log 桥接消息（type==='log'）直接记内层 message，避免重复 + 不标「未知」
       webPlayerLog('Web→RN', data.type, data.type === 'log' ? (data.message ?? data) : data)
       switch (data.type) {
         case 'ready': this.setReady(true); break
@@ -191,7 +179,6 @@ export class WebViewSyncManager {
       const uiId = pMusicInfo.id || ''
       if (this.expectedSongId && uiId !== this.expectedSongId) { webPlayerLog('同步', '曲目ID不匹配，跳过', { expected: this.expectedSongId, actual: uiId }); return }
 
-      // 兜底：页面就绪时若 activate() 未被调用（异常路径），这里再补一次
       this.takeoverNativePlayback()
 
       webPlayerLog('同步', '开始获取播放地址与歌词', { id: uiId, name: pMusicInfo.name, source: pMusicInfo.source, singer: pMusicInfo.singer })
@@ -211,7 +198,6 @@ export class WebViewSyncManager {
       this.currentIndex = list.findIndex(i => i.title === (pMusicInfo.name || ''))
       if (this.currentIndex < 0) this.currentIndex = 0
 
-      // 听歌统计：Web 播放只传 URL，启动即计 1 次，playTime 用歌曲时长估算
       void recordExternalPlay(pMusicInfo as LX.Music.MusicInfo, 'web', this.parseInterval(pMusicInfo.interval))
 
       lxmHeadlessServer.send('loadAndPlay', {
@@ -220,8 +206,6 @@ export class WebViewSyncManager {
         duration: this.parseInterval(pMusicInfo.interval), album: pMusicInfo.meta?.albumName || '',
         lrc: lrc || '',
       })
-      // Web 端 loadAndPlay 在「目标 URL 与当前 src 相同」时会整段跳过播放（防重载），
-      // 表现为：原生已停、Web 却没出声。此时补一条 play 指令强制起播。
       lxmHeadlessServer.send('play', {})
       if (list.length > 0) {
         lxmHeadlessServer.send('loadPlaylist', { list, currentIndex: this.currentIndex })

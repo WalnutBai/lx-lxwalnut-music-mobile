@@ -329,10 +329,6 @@ export default {
       source: 'kg',
       info: {
         name: info.name,
-        // 酷狗用户歌单：t.kugou.com/command 的 info 常常不回 img（或只回 img_size 模板），
-        // 详情页因此拿不到封面。这里在 img_size / img 之后再加一层 imgurl 兜底，
-        // 尽量让详情接口自身取到真实封面（与 getUserListDetail2 走 info_v2 取 imgurl 一致）。
-        // 列表项已验证可用的封面仍由 SonglistDetail 的 listItemImg 兜底（双保险）。
         img:
           (info.img_size && info.img_size.replace('{size}', 240)) ||
           info.img ||
@@ -454,7 +450,6 @@ export default {
         img: listInfo.pic && listInfo.pic.replace('{size}', 240),
         // desc: body.result.info.list_desc,
         author: listInfo.list_create_username,
-        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
         authorAvatar: pickAuthorAvatar('kg', listInfo, [
           'list_create_userpic',
           'list_create_user_pic',
@@ -564,7 +559,6 @@ export default {
         img: info.imgurl && info.imgurl.replace('{size}', 240),
         desc: info.intro,
         author: info.nickname,
-        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
         authorAvatar: pickAuthorAvatar('kg', info, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
         play_count: formatPlayCount(info.playcount),
       },
@@ -617,7 +611,6 @@ export default {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
         author: listInfo.nickname,
-        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
         authorAvatar: pickAuthorAvatar('kg', listInfo, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
       },
     }
@@ -638,7 +631,6 @@ export default {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
         author: listInfo.nickname,
-        // 发布者头像：酷狗该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
         authorAvatar: pickAuthorAvatar('kg', listInfo, ['user_pic', 'create_user_pic', 'userpic', 'avatar']),
       },
     }
@@ -677,10 +669,6 @@ export default {
     }
     if (link.includes('chain='))
       return this.getUserListDetail3(link.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'), page)
-    // 酷狗概念版/活动分享落地页：t1.kugou.com 短链 302 到
-    // activity.kugou.com/share/...index.html?...global_specialid=collection_xxx（2026-09-20 curl 实测）。
-    // 该形态此前不被识别，会掉进下方 .html 分支把路径里的 'index' 误当歌单 id → try max num。
-    // global_specialid 的 collection_ 前缀值与 getUserListDetail2 的入参（global_collection_id）同构。
     if (link.includes('global_specialid='))
       return this.getUserListDetail2(
         link.replace(/^.*?global_specialid=(\w+)(?:&.*$|#.*$|$)/, '$1')

@@ -21,14 +21,10 @@ export default memo(
     index: number
     showSource: boolean
     width: number
-    /** 整页等比系数（getPageScale 结果）。k=1（手机）时全部数值与原版一致 */
     pageScale?: number
     onPress: (item: ListInfoItem, index: number) => void
   }) => {
     const theme = useTheme()
-    // 取整：gap 是随字体缩放的模块常量（可能是小数），不取整会让图片高度/行高变成小数，
-    // 内容总高在 ±1px 之间反复抖动，虚拟列表就会不停地重新测量与重排。
-    // k>1（车机/投屏）时 gap 改走整页系数，与卡片其余内部尺寸同比例
     const gap = pageScale > 1 ? Math.floor(15 * pageScale) : scaleSizeW(15)
     const itemWidth = Math.floor(width - gap)
     const handlePress = () => {

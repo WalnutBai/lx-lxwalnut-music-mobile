@@ -53,27 +53,13 @@ const fixListIdType = (lists: LX.List.UserListInfo[] | LX.List.UserListInfoFull[
 }
 
 export class ListEvent extends Event {
-  /**
-   * 现有歌曲列表更改时触发的事件
-   * @param ids
-   */
   // list_music_changed(ids: string[]) {
   //   this.emit('list_music_changed', ids)
   // }
 
-  /**
-   * 每日推荐歌曲替换
-   * @param oldMusicInfoId 要被替换掉的歌曲ID
-   * @param newMusicInfo 替换上的新歌曲信息
-   */
   daily_rec_music_replace(oldMusicInfoId: string, newMusicInfo: LX.Music.MusicInfoOnline | null) {
     this.emit('daily_rec_music_replace', oldMusicInfoId, newMusicInfo)
   }
-  /**
-   * 覆盖整个列表数据
-   * @param listData 列表数据
-   * @param isRemote 是否属于远程操作
-   */
   async list_data_overwrite(
     listData: MakeOptional<LX.List.ListDataFull, 'tempList'>,
     isRemote: boolean = false
@@ -98,12 +84,6 @@ export class ListEvent extends Event {
     }
   }
 
-  /**
-   * 批量创建列表
-   * @param position 列表位置
-   * @param lists 列表信息
-   * @param isRemote 是否属于远程操作
-   */
   async list_create(position: number, lists: LX.List.UserListInfo[], isRemote: boolean = false) {
     fixListIdType(lists)
     for (const list of lists) {
@@ -117,11 +97,6 @@ export class ListEvent extends Event {
     }
   }
 
-  /**
-   * 批量删除列表及列表内歌曲
-   * @param ids 列表ids
-   * @param isRemote 是否属于远程操作
-   */
   async list_remove(ids: string[], isRemote: boolean = false) {
     const changedIds = userListsRemove(ids)
     await updateUserList(userLists)
@@ -134,11 +109,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 批量更新列表信息
-   * @param lists 列表信息
-   * @param isRemote 是否属于远程操作
-   */
   async list_update(lists: LX.List.UserListInfo[], isRemote: boolean = false) {
     userListsUpdate(lists)
     await updateUserList(userLists)
@@ -148,12 +118,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 批量更新列表位置
-   * @param position 列表位置
-   * @param ids 列表ids
-   * @param isRemote 是否属于远程操作
-   */
   async list_update_position(position: number, ids: string[], isRemote: boolean = false) {
     userListsUpdatePosition(position, ids)
     await updateUserList(userLists)
@@ -163,12 +127,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 覆盖列表内歌曲
-   * @param listId 列表id
-   * @param musicInfos 音乐信息
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_overwrite(
     listId: string,
     musicInfos: LX.Music.MusicInfo[],
@@ -182,13 +140,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 批量添加歌曲到列表
-   * @param listId 列表id
-   * @param musicInfos 添加的歌曲信息
-   * @param addMusicLocationType 添加在到列表的位置
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_add(
     listId: string,
     musicInfos: LX.Music.MusicInfo[],
@@ -206,14 +157,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 批量移动歌曲
-   * @param fromId 源列表id
-   * @param toId 目标列表id
-   * @param musicInfos 移动的歌曲信息
-   * @param addMusicLocationType 添加在到列表的位置
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_move(
     fromId: string,
     toId: string,
@@ -232,13 +175,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 批量移除歌曲
-   * @param listId
-   * @param listId 列表Id
-   * @param ids 要删除歌曲的id
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_remove(listId: string, ids: string[], isRemote: boolean = false) {
     const changedIds = await listMusicRemove(listId, ids)
     await checkUpdateList(changedIds)
@@ -249,11 +185,6 @@ export class ListEvent extends Event {
     }
   }
 
-  /**
-   * 批量更新歌曲信息
-   * @param musicInfos 歌曲&列表信息
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_update(musicInfos: LX.List.ListActionMusicUpdate, isRemote: boolean = false) {
     if (!musicInfos.length) return
     const changedIds = await listMusicUpdateInfo(musicInfos)
@@ -266,11 +197,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 清空列表内的歌曲
-   * @param ids 列表Id
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_clear(ids: string[], isRemote: boolean = false) {
     const changedIds = await listMusicClear(ids)
     await checkUpdateList(changedIds)
@@ -280,13 +206,6 @@ export class ListEvent extends Event {
       markListsChanged()
     }
   }
-  /**
-   * 批量更新歌曲位置
-   * @param listId 列表ID
-   * @param position 新位置
-   * @param ids 歌曲id
-   * @param isRemote 是否属于远程操作
-   */
   async list_music_update_position(
     listId: string,
     position: number,

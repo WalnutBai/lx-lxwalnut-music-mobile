@@ -10,6 +10,7 @@ const logFilters: Record<string, boolean> = {
   play_stats: true,
   plugin_logs: false,
   playlist_load: true,
+  lyric: true,
 }
 
 const TAG_PATTERNS: Record<string, string[]> = {
@@ -19,6 +20,7 @@ const TAG_PATTERNS: Record<string, string[]> = {
   play_stats: ['[听歌统计]'],
   plugin_logs: ['[在线播放]', '[在线匹配源]'],
   playlist_load: ['[歌单加载]'],
+  lyric: ['[歌词]'],
 }
 
 let initialized = false
@@ -59,20 +61,6 @@ export const initLogFilter = async () => {
   }
 }
 
-/**
- * 歌单排序取证：把列表**前 10 首**打成一行（格式 `序号.歌名-歌手@id`）。
- *
- * 为什么要打这个：同一张在线歌单在四条路径上的顺序**必须完全一致** ——
- *   ① 上游接口返回的顺序（core/songlist.getListDetailLimit）
- *   ② store 分页合并后的顺序（core/songlist.setListDetail）
- *   ③ 写进「我的列表」本地副本的顺序（core/syncSourceList）
- *   ④ 页面真正展示的顺序（SonglistDetail/MusicList）
- * 顺序一旦变了，前 10 首必然先不同，所以只打头部就够定位。
- *
- * 日志 tag 固定为 `[歌单加载]`，对应本文件 `TAG_PATTERNS.playlist_load`，
- * 可在调试面板「控制台日志开关」里单独开关。
- * ⚠️ 歌名/歌手/id 一律完整打印，不做截断。
- */
 export const logListHead = (
   label: string,
   list: readonly { id?: string; name?: string; singer?: string }[] | null | undefined,

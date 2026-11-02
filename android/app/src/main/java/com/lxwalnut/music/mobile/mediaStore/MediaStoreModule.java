@@ -26,10 +26,6 @@ public class MediaStoreModule extends ReactContextBaseJavaModule {
     return "MediaStoreModule";
   }
 
-  /**
-   * 查询系统媒体库中的全部音频文件
-   * 返回数组，每项包含：id / path(绝对路径) / name / singer / album / albumId / duration(秒) / size
-   */
   @ReactMethod
   public void getAudioFiles(Promise promise) {
     try {
@@ -45,7 +41,6 @@ public class MediaStoreModule extends ReactContextBaseJavaModule {
           MediaStore.Audio.Media.DURATION,
           MediaStore.Audio.Media.SIZE
       };
-      // 只查标记为音乐的条目，避免铃声/通知音混入
       String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
       WritableArray result = Arguments.createArray();
       try (Cursor cursor = resolver.query(
@@ -71,9 +66,6 @@ public class MediaStoreModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /**
-   * 跳转系统应用详情设置页（用户可在此授权存储权限）
-   */
   @ReactMethod
   public void openAppSettings() {
     try {
@@ -86,9 +78,6 @@ public class MediaStoreModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /**
-   * 按专辑 ID 查询专辑封面（ALBUM_ART）路径，无封面返回 null
-   */
   @ReactMethod
   public void getAlbumArt(String albumId, Promise promise) {
     try {

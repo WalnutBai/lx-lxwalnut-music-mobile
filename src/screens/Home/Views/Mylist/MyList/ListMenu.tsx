@@ -21,7 +21,7 @@ export interface ListMenuProps {
   onRename: (listInfo: LX.List.UserListInfo) => void
   onSort: (listInfo: LX.List.MyListInfo) => void
   onDuplicateMusic: (listInfo: LX.List.MyListInfo) => void
-  onImport: (listInfo: LX.List.MyListInfo, index: number) => void
+  onImport?: (listInfo: LX.List.MyListInfo, index: number) => void
   onExport: (listInfo: LX.List.MyListInfo, index: number) => void
   onSync: (listInfo: LX.List.UserListInfo) => void
   onSelectLocalFile: (listInfo: LX.List.MyListInfo, index: number) => void
@@ -40,7 +40,6 @@ export default forwardRef<ListMenuType, ListMenuProps>(
       onRename,
       onSort,
       onDuplicateMusic,
-      onImport,
       onExport,
       onSync,
       onSelectLocalFile,
@@ -110,7 +109,6 @@ export default forwardRef<ListMenuType, ListMenuProps>(
         { action: 'duplicateMusic', label: t('lists__duplicate') },
         { action: 'local_file', disabled: !local_file, label: t('list_select_local_file') },
         { action: 'sync', disabled: !sync || !local_file, label: t('list_sync') },
-        { action: 'import', label: t('list_import') },
         { action: 'export', label: t('list_export') },
         { action: 'remove', disabled: !remove, label: t('list_remove') },
       ])
@@ -130,9 +128,6 @@ export default forwardRef<ListMenuType, ListMenuProps>(
           break
         case 'duplicateMusic':
           onDuplicateMusic(selectInfo.listInfo)
-          break
-        case 'import':
-          onImport(selectInfo.listInfo, selectInfo.index)
           break
         case 'export':
           onExport(selectInfo.listInfo, selectInfo.index)
@@ -159,7 +154,7 @@ export default forwardRef<ListMenuType, ListMenuProps>(
         presentation="sheet"
         actionSheetInfo={{
           title: selectInfoRef.current.listInfo.name,
-          subtitle: '我的列表',
+          subtitle: global.i18n.t('my_list_title'),
           image: listCover,
         }}
       />

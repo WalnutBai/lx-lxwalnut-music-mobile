@@ -1,6 +1,3 @@
-/**
- * QQ音乐歌单页面 - 显示用户自建歌单和收藏歌单
- */
 
 import { memo, useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import {
@@ -74,7 +71,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
   const [newPlaylistName, setNewPlaylistName] = useState('')
 
   const flatListRef = useRef<FlatList>(null)
-  // 恢复完成前禁止保存：列表重挂载/数据刷新时初始 onScroll(0) 会覆盖已记忆位置
   const restoredRef = useRef(false)
 
   const playlists = useMemo(() => {
@@ -86,13 +82,11 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     })
   }, [activeTab, collectedPlaylists, createdPlaylists, hiddenPlaylistId])
 
-  // 从歌单详情返回（selectedPlaylist 变 null）时重置恢复标记，重新恢复上次位置
   useEffect(() => {
     if (selectedPlaylist) return
     restoredRef.current = false
   }, [selectedPlaylist])
 
-  // 列表展示（未打开详情）且数据就绪时恢复上次滚动位置；恢复完成前 onScroll 不保存
   useEffect(() => {
     if (selectedPlaylist || restoredRef.current || playlists.length === 0) return
     let cancelled = false
@@ -122,7 +116,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
       )
       setCreatedPlaylists(visibleLists)
     } catch (err: any) {
-      if (!isRefresh) toast(`获取自建歌单失败: ${err.message}`)
+      if (!isRefresh) toast(t('tx_created_playlist_failed', { message: err.message }))
     }
   }, [])
 
@@ -132,7 +126,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
       setCollectedPlaylists(result.list || [])
     } catch (err: any) {
       if (!isRefresh) {
-        toast(`获取收藏歌单失败: ${err.message}`)
+        toast(t('tx_collected_playlist_failed', { message: err.message }))
       }
     }
   }, [])
@@ -159,7 +153,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     fetchPlaylists()
   }, [fetchPlaylists])
 
-  // 长按定位打开的歌单详情需要滚到正在播放的歌；手动点开时为 null
   const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 
   const openPlaylist = useCallback(
@@ -186,24 +179,21 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     [openPlaylist]
   )
 
-  // 收藏歌单的「取消收藏」：走 PlaylistFavWrite/CancelFavPlaylist，参数是歌单 tid（数字），
-  // 不能用 deletePlaylist(dirid) —— 那是删自己的自建歌单，别人的歌单没有 dirid。
   const handleToggleFav = useCallback(async (item: PlaylistInfo) => {
     const tid = item.tid ?? item.id
     try {
       await txUserApi.favPlaylist(tid, false)
-      toast('已取消收藏')
+      toast(t('music_uncollect_success'))
       setCollectedPlaylists((prev) =>
         prev.filter((p) => String(p.tid ?? p.id) !== String(tid))
       )
     } catch (err: any) {
-      toast(`取消收藏失败: ${err.message}`)
+      toast(t('music_uncollect_failed', { message: err.message }))
     }
   }, [])
 
   const handleJumpPosition = useCallback((): boolean => {
     let listId = playerState.playMusicInfo.listId
-    // 当 listId 为 temp 时，从临时列表元数据中获取真实 listId
     if (listId === LIST_IDS.TEMP) {
       listId = listState.tempListMeta.id
     }
@@ -211,7 +201,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
 
     const txPlaylistId = listId.replace('tx__', '')
     const allPlaylists = [...createdPlaylists, ...collectedPlaylists]
-    // 兼容两种 id 形态：有的接口给裸 id，有的给 `tx__<id>`
     const targetPlaylist = allPlaylists.find(
       (p) => String(p.id).replace(/^tx__/, '') === txPlaylistId
     )
@@ -223,8 +212,6 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     return true
   }, [createdPlaylists, collectedPlaylists, openPlaylist])
 
-  // 长按定位：本页是被「跳转意图」带进来的，但歌单数据是异步拉的，
-  // 挂载那一刻可能还没有数据，所以数据到达后要补一次。
   const jumpPendingRef = useRef(false)
 
   useEffect(() => {
@@ -244,7 +231,7 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     if (!jumpPendingRef.current) return
     if (createdPlaylists.length === 0 && collectedPlaylists.length === 0) return
     jumpPendingRef.current = false
-    if (!handleJumpPosition()) toast('该歌单不在你的歌单列表中')
+    if (!handleJumpPosition()) toast(t('tx_playlist_not_in_list'))
   }, [createdPlaylists, collectedPlaylists, handleJumpPosition])
 
   const onRefresh = useCallback(() => {
@@ -289,20 +276,20 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
           break
         case 'delete':
           confirmDialog({
-            message: `确定要删除歌单"${item.name}"吗？`,
-            confirmButtonText: '删除',
+            message: t('tx_delete_playlist_confirm', { name: item.name }),
+            confirmButtonText: t('common_delete'),
           }).then(async (confirmed) => {
             if (!confirmed) return
             if (!item.dirid) {
-              toast('无法获取歌单信息')
+              toast(t('playlist_info_unavailable'))
               return
             }
             try {
               await txUserApi.deletePlaylist(item.dirid)
-              toast('删除成功')
+              toast(t('delete_success'))
               await fetchPlaylists(true)
             } catch (err: any) {
-              toast(`删除失败: ${err.message}`)
+              toast(t('delete_failed_detail', { message: err.message }))
             }
           })
           break
@@ -314,18 +301,18 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
   const handleCreatePlaylist = useCallback(async () => {
     const name = newPlaylistName.trim()
     if (!name) {
-      toast('歌单名不能为空')
+      toast(t('playlist_name_required'))
       return
     }
 
     try {
       await txUserApi.createPlaylist(name)
-      toast('创建成功')
+      toast(t('playlist_create_success'))
       setNewPlaylistName('')
       createModalRef.current?.setVisible(false)
       await fetchPlaylists(true)
     } catch (err: any) {
-      toast(`创建失败: ${err.message}`)
+      toast(t('playlist_create_failed', { message: err.message }))
     }
   }, [newPlaylistName, fetchPlaylists])
 
@@ -359,9 +346,16 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
           <View style={[styles.tabBar, { borderBottomColor: theme['c-border-background'] }]}>
             {renderTab(
               'created',
-              `自建歌单 (${createdPlaylists.filter((item) => !hiddenPlaylistId || String(item.id).replace(/^tx__/, '') !== String(hiddenPlaylistId).replace(/^tx__/, '')).length})`
+              t('tx_created_playlists_tab', {
+                num: createdPlaylists.filter(
+                  (item) =>
+                    !hiddenPlaylistId ||
+                    String(item.id).replace(/^tx__/, '') !==
+                      String(hiddenPlaylistId).replace(/^tx__/, '')
+                ).length,
+              })
             )}
-            {renderTab('collected', `收藏歌单 (${collectedPlaylists.length})`)}
+            {renderTab('collected', t('tx_collected_playlists_tab', { num: collectedPlaylists.length }))}
           </View>
         )}
 
@@ -413,15 +407,15 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
         <Menu
           ref={menuRef}
           menus={[
-            { action: 'create', label: '新建歌单' },
-            { action: 'delete', label: '删除歌单' },
+            { action: 'create', label: t('playlist_create_action') },
+            { action: 'delete', label: t('playlist_delete_action') },
           ]}
           onPress={handleMenuAction}
           onHide={() => setMenuVisible(false)}
           presentation="sheet"
           actionSheetInfo={{
-            title: selectedItemRef.current?.name ?? '歌单',
-            subtitle: 'QQ 音乐歌单',
+            title: selectedItemRef.current?.name ?? t('playlist_default_name'),
+            subtitle: t('tx_playlist_subtitle'),
             image: selectedItemRef.current?.cover,
           }}
         />
@@ -431,12 +425,12 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
           ref={createModalRef}
           onConfirm={handleCreatePlaylist}
           onHide={() => setCreateModalVisible(false)}
-          title="新建歌单"
+          title={t('playlist_create_action')}
         >
           <Input
             value={newPlaylistName}
             onChangeText={setNewPlaylistName}
-            placeholder="请输入歌单名称"
+            placeholder={t('playlist_name_placeholder')}
             style={{ backgroundColor: theme['c-primary-input-background'] }}
           />
         </ConfirmAlert>

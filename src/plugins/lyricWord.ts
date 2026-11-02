@@ -5,10 +5,6 @@ export type ParsedWord = { text: string; startTime: number; time: number }
 const absoluteTimeTag = /<(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?>/g
 const lineTimeTag = /^\[(\d+):(\d+)(?:\.(\d+))?\]/
 
-// ⚠️ 毫秒小数位必须与 lrc-file-parser 的主歌词行解析完全同口径：
-// 它对 [mm:ss.xxx] 的小数部分直接 parseInt、不补零（[00:53.62] → 62ms，
-// 见 lrc-file-parser.esm.js:213 `parseInt(timeArr[3] || '0')`）。
-// 这里曾用 padEnd(3,'0') 补齐（62 → 620ms），一旦按行时间配对逐字数据就会错位。
 const parseTime = (minutes: string, seconds: string, fraction = '') =>
   (Number(minutes) * 60 + Number(seconds)) * 1000 + Number(fraction || '0')
 
@@ -26,14 +22,126 @@ const formatTime = (time: number) => {
 }
 
 export interface ParsedWordLine {
-  /** 该逐字行的行首时间（ms），与主歌词 lines[].time 同口径，供按时间配对用 */
   time: number
   words: ParsedWord[]
 }
 
+
+const QRC_LINE = /^\[(\d+),(\d+)\](.*)$/
+const A2_LINE = /^\[([\d:.]+)\]\s*<[\d:.]+>/
+const INLINE_LINE = /^\[([\d:.]+)\](.*)$/
+
+const parseTimestampMs = (raw: string): number => {
+  const [minutePart, secondPart = '0'] = raw.split(':')
+  const [second, fraction = '0'] = secondPart.split('.')
+  return parseTime(minutePart, second, fraction)
+}
+
+interface RawWordToken {
+  text: string
+  start: number
+  duration: number
+}
+
+const parsePostfixTokens = (body: string): RawWordToken[] => {
+  const tokens: RawWordToken[] = []
+  const re = /([^()]+?)\((\d+),(\d+)(?:,\d+)?\)/g
+  let matched: RegExpExecArray | null
+  while ((matched = re.exec(body)) !== null) {
+    tokens.push({ text: matched[1], start: Number(matched[2]), duration: Number(matched[3]) })
+  }
+  return tokens
+}
+
+const toCanonicalLine = (lineStart: number, tokens: RawWordToken[]): string => {
+  const isAbsolute = lineStart > 0 && tokens[0].start >= lineStart
+  return `[${formatTime(lineStart)}]${tokens
+    .map((t) => `<${isAbsolute ? Math.max(0, t.start - lineStart) : t.start},${t.duration}>${t.text}`)
+    .join('')}`
+}
+
+const normalizeQrcLine = (line: string): string | null => {
+  const matched = line.match(QRC_LINE)
+  if (!matched) return null
+
+  const lineStart = Number(matched[1])
+  const body = matched[3]
+  let tokens: RawWordToken[]
+
+  if (body.startsWith('(')) {
+    tokens = []
+    const re = /\((\d+),(\d+)(?:,\d+)?\)([^()]*)/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(body)) !== null) {
+      if (!m[3]) continue
+      tokens.push({ text: m[3], start: Number(m[1]), duration: Number(m[2]) })
+    }
+  } else {
+    tokens = parsePostfixTokens(body)
+  }
+
+  if (!tokens.length) return null
+  return toCanonicalLine(lineStart, tokens)
+}
+
+const normalizeA2Line = (line: string): string | null => {
+  if (!A2_LINE.test(line)) return null
+
+  const matched = line.match(/^\[([\d:.]+)\](.*)$/)
+  if (!matched) return null
+
+  const lineStart = parseTimestampMs(matched[1])
+  const body = matched[2]
+  const tags = [...body.matchAll(/<([\d:.]+)>/g)]
+  if (!tags.length) return null
+
+  const tokens: { text: string; start: number }[] = []
+  tags.forEach((tag, i) => {
+    const textStart = (tag.index ?? 0) + tag[0].length
+    const textEnd = tags[i + 1]?.index ?? body.length
+    const text = body.slice(textStart, textEnd)
+    if (!text) return
+    tokens.push({ text, start: parseTimestampMs(tag[1]) })
+  })
+  if (!tokens.length) return null
+
+  return `[${formatTime(lineStart)}]${tokens
+    .map((token, i) => {
+      const next = tokens[i + 1]
+      const prev = tokens[i - 1]
+      const duration = next
+        ? Math.max(1, next.start - token.start)
+        : prev
+          ? Math.max(1, token.start - prev.start)
+          : 500
+      return `<${Math.max(0, token.start - lineStart)},${duration}>${token.text}`
+    })
+    .join('')}`
+}
+
+const normalizeInlineWordLine = (line: string): string | null => {
+  if (line.includes('<')) return null
+  if (!INLINE_LINE.test(line)) return null
+  const matched = line.match(INLINE_LINE)
+  if (!matched) return null
+
+  const lineStart = parseTimestampMs(matched[1])
+  const body = matched[2]
+  const tokens = parsePostfixTokens(body)
+  if (tokens.length < 2) return null
+  const stripped = body.replace(/\(\d+,\d+(?:,\d+)?\)/g, '').trim()
+  if (stripped !== tokens.map((t) => t.text).join('').trim()) return null
+
+  return toCanonicalLine(lineStart, tokens)
+}
+
+const normalizeWordLyricLine = (line: string): string =>
+  normalizeQrcLine(line) ?? normalizeA2Line(line) ?? normalizeInlineWordLine(line) ?? line
+
 export const parseWordLyric = (text: string): ParsedWordLine[] => {
   const lineMap = new Map<number, ParsedWord[]>()
-  for (const raw of text.split(/\r\n|\n/)) {
+  for (const rawLine of text.split(/\r\n|\n/)) {
+    const raw = normalizeWordLyricLine(rawLine)
     const match = raw.match(lineTimeTag)
     if (!match) continue
     const lineTime = parseTime(match[1], match[2], match[3])
@@ -51,9 +159,6 @@ export const parseWordLyric = (text: string): ParsedWordLine[] => {
     }
     if (words.length) lineMap.set(lineTime, words)
   }
-  // ⚠️ 必须把行时间一并返回：wy 的 yrc 解析会把头部元数据行（作词/作曲）拼进主歌词、
-  // 但逐字文件没有这些行，主歌词与逐字文件的行数不同，按下标配对必然整体错位
-  // （2026-09-25 实锤：wy 歌曲每行 totalCharCount 与 text.length 全部对不上）。
   return [...lineMap.entries()].sort((a, b) => a[0] - b[0]).map(([time, words]) => ({ time, words }))
 }
 

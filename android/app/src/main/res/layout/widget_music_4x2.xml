@@ -1,11 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  4x2 桌面小部件 —— 最终优化版
-  三段式紧凑布局：
-    顶部：加大封面 + 歌曲信息(字号加大)
-    中部：实心进度条(紧贴按钮上方)
-    底部：控制按钮(无 ripple，纯图标)
--->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -15,7 +8,6 @@
     android:background="@drawable/widget_background"
     android:orientation="vertical">
 
-    <!-- 区块一：封面 + 歌曲信息 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -77,7 +69,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 区块二：进度条 -->
     <ProgressBar
         android:id="@+id/widget_progress"
         style="?android:attr/progressBarStyleHorizontal"
@@ -91,7 +82,6 @@
         android:max="1000"
         android:progress="0" />
 
-    <!-- 区块三：控制按钮（无 ripple 效果） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

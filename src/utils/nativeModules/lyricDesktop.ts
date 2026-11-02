@@ -32,11 +32,6 @@ const { LyricModule } = NativeModules
 const getAlpha = (num: number) => num / 100
 const getTextSize = (num: number) => num / 10
 
-/**
- * 发送歌词事件
- * @param isShow
- * @returns
- */
 export const setSendLyricTextEvent = async (isSend: boolean) => {
   return LyricModule.setSendLyricTextEvent(isSend)
 }

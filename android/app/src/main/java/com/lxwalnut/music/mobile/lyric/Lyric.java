@@ -18,11 +18,6 @@ import java.util.List;
 import java.util.Objects;
 
 public class Lyric extends LyricPlayer {
-  /**
-   * 桌面歌词窗口「当前行之外」最多预生成几行（当前行 + `MAX_DESKTOP_LINES` 已覆盖设置里
-   * `MaxLineNum.tsx` 的整个量程 1~8）。实际显示多少行仍由 `LyricView.maxLineNum` 截断，
-   * 这里只是别无限铺（一首歌几百行）。
-   */
   private static final int MAX_DESKTOP_LINES = 8;
 
   LyricView lyricView = null;
@@ -89,12 +84,9 @@ public class Lyric extends LyricPlayer {
   //         if (profile == BluetoothProfile.A2DP) {
   //           List<BluetoothDevice> connectedDevices = proxy.getConnectedDevices();
   //           if (!connectedDevices.isEmpty()) {
-  //             System.out.println("已连接的 A2DP 媒体设备：");
   //             for (BluetoothDevice device : connectedDevices) {
-  //               System.out.println("设备名称: " + "地址: " + device.getAddress());
   //             }
   //           } else {
-  //             System.out.println("没有连接的 A2DP 媒体设备");
   //           }
   //         }
   //         bluetoothAdapter.closeProfileProxy(profile, proxy);
@@ -102,12 +94,9 @@ public class Lyric extends LyricPlayer {
 
   //       @Override
   //       public void onServiceDisconnected(int profile) {
-  //         // 服务断开时的处理
-  //         System.out.println("蓝牙服务断开时的处理");
   //       }
   //     }, BluetoothProfile.A2DP);
   //   } else {
-  //     System.out.println("蓝牙未开启或设备不支持蓝牙");
   //   }
   // }
 
@@ -136,11 +125,6 @@ public class Lyric extends LyricPlayer {
     this.pause();
   }
 
-  /**
-   * @param extendedLyrics 该时间戳的「扩展歌词」（翻译 / 音译）—— **原样推给 JS**，
-   *   `LYRIC_Line_PLAY` 的订阅方（车载 / 状态栏歌词、networkLyric）依赖它，不要改这个语义；
-   * @param desktopLyrics  桌面歌词窗口显示的多行内容（原文 + 翻译），见 {@link #buildDesktopLyrics}。
-   */
   private void setCurrentLyric(String lyric, ArrayList<String> extendedLyrics, ArrayList<String> desktopLyrics) {
     if (isShowLyricView && !isScreenOff && lyricView != null) {
       lyricView.setLyric(lyric, desktopLyrics);
@@ -165,23 +149,6 @@ public class Lyric extends LyricPlayer {
     setCurrentLyric("", new ArrayList<>(0), new ArrayList<>(0));
   }
 
-  /**
-   * 组装桌面歌词窗口「当前行之后的显示行」。
-   *
-   * 桌面歌词的「最大行数」= 窗口里显示几行，内容**只含原文 + 翻译**（音译不参与），所以这里按
-   *   [本行翻译, 下一行原文, 下一行翻译, 下一行原文, ...]
-   * 的顺序平铺出来，交给 `LyricView.setLyric` 用 `\n` 拼成一整段。
-   *
-   * ⚠️ 这里**不判断 maxLineNum**，三个理由：
-   *   - 行数截断由 `LyricView.setLyric` 的 `maxLineNum - 1` 负责（本数组是「当前行之外的额外行」）；
-   *   - 「使用单行歌词」由 `LyricView.setLyric` 的 `!isSingleLine` 守卫吃掉 —— 单行模式用
-   *     `LyricTextView` 自绘单行，把含 `\n` 的文本传进去只会画成乱码；
-   *   - 但长度要**覆盖滑块的整个量程**（设置页 `MaxLineNum.tsx` 是 1~8 行）：太短的话用户把行数
-   *     调大后当前这句不会立刻多出行来，得等下一句 —— 看起来就像「没生效」。
-   *
-   * ⚠️ 翻译取的是 `line.get("translation")`（解析期按时间戳写进去的那一份），**不能取
-   * `extendedLyrics.get(0)`**：某一行没有翻译时那一位会被整段跳过，下标会整体错位（取到音译）。
-   */
   private ArrayList<String> buildDesktopLyrics(int lineNum) {
     ArrayList<String> result = new ArrayList<>(MAX_DESKTOP_LINES);
     HashMap line = (HashMap) lines.get(lineNum);
@@ -243,8 +210,6 @@ public class Lyric extends LyricPlayer {
   private void refreshLyric() {
     if (!isRunPlayer) return;
     ArrayList<String> extendedLyrics = new ArrayList<>(2);
-    // 顺序决定「哪一项是翻译」——桌面歌词多行要按行号取翻译（见 buildDesktopLyrics），
-    // 所以先翻译后音译；没有翻译时置 -1，免得把音译当成翻译。
     translationIndex = -1;
     if (isShowTranslation && !"".equals(translationText)) {
       translationIndex = extendedLyrics.size();

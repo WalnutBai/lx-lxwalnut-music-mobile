@@ -13,7 +13,8 @@ export default ({ children }: Props) => {
 
   return (
     <View style={{ ...styles.centeredView, backgroundColor: 'rgba(50,50,50,.3)' }}>
-      <View style={{ ...styles.modalView, backgroundColor: theme['c-content-background'] }}>
+      {/* 弹窗底：与全站弹层同一套（`c-popup-background` = 上游 backdrop） */}
+      <View style={{ ...styles.modalView, backgroundColor: theme['c-popup-background'] }}>
         <View
           style={{ ...styles.header, backgroundColor: theme['c-primary-light-100-alpha-100'] }}
         ></View>

@@ -8,7 +8,6 @@ import SettingPopup, { type SettingPopupType } from '../../components/SettingPop
 import DesktopLyricBtn from '../components/DesktopLyricBtn'
 import CommentBtn from '../components/CommentBtn'
 import HeaderBtn from '../components/Btn'
-import TimeoutExitBtn from './TimeoutExitBtn'
 import MusicAddBtn from './MusicAddBtn'
 import usePageScale from '../usePageScale'
 
@@ -22,7 +21,6 @@ export default () => {
     <View style={{ ...styles.container, gap: s(4) }}>
       <DesktopLyricBtn />
       {isOneDrive ? null : <CommentBtn />}
-      <TimeoutExitBtn />
       <MusicAddBtn />
       <HeaderBtn icon="slider" onPress={() => popupRef.current?.show()} />
       <SettingPopup ref={popupRef} direction="horizontal" />

@@ -14,9 +14,6 @@ const WY_DOMAIN = 'https://music.163.com'
 
 const syncCookieToNative = async (cookie: string) => {
   try {
-    // ⚠️ 只清 music.163.com 自己的 cookie。
-    // 这里原本用的是 CookieManager.clearAll()，在 Android 上会把**所有域名**的 cookie 一起清掉，
-    // 连带干掉 QQ / 小米 / 酷狗的登录会话（小米运行时靠 cookie jar 鉴权，会被直接弄坏）。
     await clearCookiesByDomain(WY_DOMAIN)
 
     if (cookie) {

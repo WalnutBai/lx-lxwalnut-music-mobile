@@ -286,7 +286,6 @@ export const getMusicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
 }): Promise<string> => {
-  // WebDAV 直链流式播放：始终返回 HTTP URL，不受 isRefresh 影响
   const isWebDAV = 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
   if (isWebDAV) {
     const module = await loadWebDAVModule()
@@ -350,7 +349,6 @@ export const getPicUrl = async ({
 
   if (!isRefresh && !skipFilePic) {
     if (isWebDAVMusic) {
-      // 流式播放模式：不读取本地文件，直接使用已缓存的 picUrl
       if (musicInfo.meta.picUrl) {
         return musicInfo.meta.picUrl
       }
@@ -363,8 +361,6 @@ export const getPicUrl = async ({
       return pic
     }
 
-    // meta.picUrl 若指向 local-media-covers 下的缓存文件，则也是 readPic 自动生成的临时缓存，
-    // 可能已经失效；不再回退到它，避免把失效缓存路径传给 Image 组件导致 ENOENT。
     if (musicInfo.meta.picUrl && !musicInfo.meta.picUrl.includes('local-media-covers'))
       return musicInfo.meta.picUrl
   }
@@ -392,9 +388,6 @@ export const getPicUrl = async ({
   })
 }
 
-// 「词后置时间标签」格式转换：啦[00:04.502]啦[00:04.691]... → lx 逐字格式 + 标准 lrc。
-// 来源标签按标准 lrc 口径解析（1~2 位小数按十分/百分位补齐），输出统一 3 位毫秒 ——
-// 3 位小数下 lyricWord.ts 与 lrc-file-parser 的 parseInt 直读都是正确毫秒，两端解析一致。
 const parseInlineTagTime = (minutes: string, seconds: string, fraction = ''): number => {
   const ms = fraction ? Number(fraction.padEnd(3, '0')) : 0
   return Number(minutes) * 60000 + Number(seconds) * 1000 + ms
@@ -419,12 +412,6 @@ interface ParsedInlineTagLine {
   words: InlineTagWord[]
 }
 
-// 解析一行「词后置时间标签」歌词。实测两种形态：
-// ① 带行首标签（踏浪.lrc）：[行时间]词1[词1止]词2[词2止]... —— 每个词的标签 = 该词结束时刻，
-//    行首标签 = 首词起点，行尾词的标签恒等于下一行的行首标签（逐行验证吻合）。
-// ② 无行首标签：词1[词1起]词2[词2起]... —— 标签 = 词的起始时刻，末词时长兜底 500ms。
-// ⚠️ 行首标签必须剥离，否则会粘进首词文本，转换后每行变成双时间标签，
-// lrc-file-parser 对多时间标签行按每个时间各注册一次 → 每行显示两次（相邻重复行）。
 const parseInlineTagLine = (line: string): ParsedInlineTagLine | null => {
   let rest = line
   let lineTime: number | null = null
@@ -470,7 +457,6 @@ const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string 
     const parsedLine = parsed[i]
     if (!parsedLine) {
       if (!line.trim()) return
-      // 未命中格式的行原样保留；提取行首时间标签与文本用于查重
       const trimmed = line.trim()
       const tagMatch = trimmed.match(/^\[(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?\]/)
       entries.push({
@@ -485,9 +471,6 @@ const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string 
     const { lineTime, words } = parsedLine
     const lineTag = `[${formatLxTime(lineTime)}]`
     const text = words.map((word) => word.text).join('')
-    // ⚠️ lx 逐字格式的词时刻是「行内相对时刻」（行首=0，见 wy/lyric.js:103 的
-    // `parseInt(result[1]) - startMsTime` 与 LyricWord.tsx 渲染层 `+ lineTime` 换算），
-    // 必须用词绝对时刻 - 行时间，否则渲染层再加一次行时间会把词时间轴整体翻倍。
     const wordSeg = words
       .map(
         (word) =>
@@ -497,9 +480,6 @@ const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string 
     entries.push({ isConverted: true, time: lineTime, text, lrc: `${lineTag}${text}`, lx: `${lineTag}${wordSeg}` })
   })
 
-  // 查重：双格式歌词文件（同一行内容既有普通 lrc 行、又有词后置标签行）转换后会出现相邻重复行。
-  // 策略：文本相同（去空白比对）且时间接近（≤2000ms）时，保留转换行、丢弃原始行——
-  // 转换行与逐字行时间严格一致，保留它逐字配对才能生效。
   const norm = (text: string) => text.replace(/\s+/g, '')
   const convertedEntries = entries.filter((entry) => entry.isConverted)
   const lrcLines: string[] = []
@@ -507,7 +487,6 @@ const convertInlineTagLyric = (lyric: string): { lyric: string, lxlyric: string 
   const keptConverted: { time: number, text: string }[] = []
   for (const entry of entries) {
     if (entry.isConverted) {
-      // 转换行彼此重复时保留首条
       const duplicated = keptConverted.some(
         (kept) => Math.abs(kept.time - (entry.time ?? 0)) <= 2000 && norm(kept.text) === norm(entry.text)
       )
@@ -541,8 +520,6 @@ const getMusicFileLyric = async (filePath: string): Promise<{ lyric: string, lxl
     return null
   }
 
-  // 加强：识别「词后置时间标签」格式（词[00:04.502]词[00:04.691]...），
-  // 转换为 lx 逐字格式喂给逐字渲染，同时产出标准 lrc 供普通渲染（方括号不再原样显示）
   const converted = convertInlineTagLyric(lyric)
   if (converted) {
     return converted
@@ -564,7 +541,6 @@ export const getLyricInfo = async ({
 
   if (!isRefresh && !skipFileLyric) {
     if (isWebDAVMusic) {
-      // 流式播放模式：不读取本地文件，使用编辑歌词或缓存歌词
       const playerLyricInfo = await getPlayerLyric(musicInfo)
       if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
         return buildLyricInfo(playerLyricInfo)
@@ -575,7 +551,6 @@ export const getLyricInfo = async ({
         return buildLyricInfo(lyricInfo)
       }
 
-      // 缓存也没有，在线获取
       try {
         return await getOnlineOtherSourceLyricByLocal(musicInfo, isRefresh).then(
           ({ lyricInfo, isFromCache }) => {
@@ -608,8 +583,6 @@ export const getLyricInfo = async ({
 
     const rawlrcInfo = await getMusicFileLyric(musicInfo.meta.filePath)
     if (rawlrcInfo) {
-      // 「词后置时间标签」格式已在 getMusicFileLyric 内转换为 lx 逐字格式；
-      // 其它普通 lrc / 内嵌文本仍只有一个纯文本字段，不带 lxlyric。
       return buildLyricInfo(rawlrcInfo)
     }
 

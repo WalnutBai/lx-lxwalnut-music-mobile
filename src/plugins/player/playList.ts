@@ -19,10 +19,6 @@ const wyStreamHeaders = {
 const httpRxp = /^(https?:\/\/.+|\/.+)/
 const wyMediaUrlRxp = /^https?:\/\/(?:[^/]+\.)?music\.126\.net\//
 
-// 将本地文件路径转成 Android 播放器可正确解析的 file:// URI。
-// 必须对每一路径段做 percent-encode：否则文件名里的 %、(、)、空格、非 ASCII 字符
-// 会被 Android 当作非法 URI（% 后必须跟两位十六进制）→ java.io.FileNotFoundException: Invalid file path。
-// 在线 http(s) URL 原样返回，不受影响。
 const toLocalFileUri = (path: string): string => {
   if (/^https?:\/\//.test(path)) return path
   const raw = path.startsWith('file://') ? path.slice('file://'.length) : path
@@ -35,7 +31,6 @@ export const state = {
   prevDuration: -1,
 }
 
-// ---- 桌面小部件（4x1 / 4x2）同步：切歌/状态变化时立即推送，播放中每 5 秒推一次进度 ----
 const widgetSyncInfo: {
   title: string
   artist: string
@@ -120,12 +115,6 @@ const getTrackHeaders = (musicInfo: LX.Player.PlayMusic, url?: string) => {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.90 Safari/537.36 Edg/89.0.774.63',
     }
     return headers
-  }
-  if (source === 'qs') {
-    return {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-      Referer: 'https://www.qishui.com/',
-    }
   }
   return undefined
 }
@@ -362,8 +351,6 @@ const updateMetaInfo = async (mInfo: LX.Player.MusicInfo, lyric?: string) => {
   }
   void syncWidgetNow()
   if (state.isPlaying) {
-    // 进度条没有独立时钟，全靠 JS 推送驱动：5s 一跳用户看到的是"一帧一帧闪到末尾"，
-    // 压到 1s 后 226dp 宽进度条每步只移 ~1.25dp（按 3 分钟歌），肉眼接近连续。
     widgetSyncTimer = BackgroundTimer.setInterval(() => { void syncWidgetNow() }, 1000)
   }
 }

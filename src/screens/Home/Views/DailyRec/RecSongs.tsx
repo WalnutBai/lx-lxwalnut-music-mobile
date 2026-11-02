@@ -5,7 +5,7 @@ import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import wyApi from '@/utils/musicSdk/wy'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
-import { autoSaveDailyPlaylist, handlePlay } from './listAction'
+import { handlePlay } from './listAction'
 import * as playlistService from '@/core/xiaomusic/xiaomiPlaylistService'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -31,7 +31,6 @@ const similarSongsFetcher = {
 interface RecSongsProps {
   isStylized?: boolean
   stylizedSelection?: StylizedSelection | null
-  /** 长按播放器定位：列表加载完成后滚到这首歌 */
   initialScrollToInfo?: LX.Music.MusicInfoOnline | null
 }
 
@@ -44,7 +43,6 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
   const theme = useTheme()
   const [isAllSimilarSongsFetched, setIsAllSimilarSongsFetched] = useState(false)
 
-  // 长按播放器定位：数据是异步拉的，等目标歌曲进列表后再滚过去
   useEffect(() => {
     if (!initialScrollToInfo) return
     return scrollToPlayingWhenReady(
@@ -128,8 +126,6 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
             return
           }
 
-          void autoSaveDailyPlaylist(result.list)
-
           const currentDailyRecId = result.list[0].id
 
           if (similarSongsFetcher.isFetching) {
@@ -204,8 +200,6 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
               if (!cacheItem) continue
 
               if (similarSongsRaw.length > 0) {
-                // SDK 层已返回标准 MusicInfoOnline（wy/dailyRec.js getSimilarSongs 内做 filterList），
-                // 这里只做去重与追加，不再 map 一次。`s.id` 是 `wy_<songId>`，与日推列表同前缀，可直接比。
                 const uniqueSimilarSongs = similarSongsRaw.filter((s) => !allDailySongIds.has(s.id))
                 uniqueSimilarSongs.forEach((ns) => allDailySongIds.add(ns.id))
                 if (uniqueSimilarSongs.length > 0) {
@@ -300,9 +294,6 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
       .then((result) => {
         listRef.current?.setList(result.list, false)
         setDailyRecSongsCache(result.list)
-        if (result.list && result.list.length > 0) {
-          void autoSaveDailyPlaylist(result.list)
-        }
       })
       .catch((err) => {
         console.error(err instanceof Error ? err.message : err)
@@ -344,20 +335,6 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
     )
   }
 
-  const handlePushToXiaomi = useCallback(
-    (selectInfo: { musicInfo: LX.Music.MusicInfoOnline; index: number }) => {
-      const list = listRef.current?.getList()
-      if (!list || !list.length) {
-        toast('歌单为空')
-        return
-      }
-      console.log(`[推送小爱] (网易每日推荐) 歌曲数: ${list.length}, 点击索引: ${selectInfo.index}`)
-      playlistService.pushPlaylist(list, '', selectInfo.index)
-      toast(`已推送每日推荐 ${list.length} 首到小爱音箱`)
-    },
-    []
-  )
-
   return (
     <View style={{ flex: 1 }}>
       <OnlineList
@@ -374,7 +351,6 @@ export default memo(({ isStylized, stylizedSelection, initialScrollToInfo = null
         onLoadMore={() => {}}
         checkHomePagerIdle
         ListFooterComponent={ListFooter}
-        onPushToXiaomi={handlePushToXiaomi}
       />
     </View>
   )

@@ -23,7 +23,6 @@ const handlePlay = async (list: LX.Music.MusicInfoOnline[], listId: string, inde
   void playList(LIST_IDS.TEMP, index)
 }
 
-/** 从跳转意图里解析「歌曲推荐」的目标卡片 id，解析不出来返回 null */
 const resolveIntentCardId = (): number | null => {
   const intent = peekJumpIntent()
   if (intent?.source !== 'kg' || intent.kind !== 'topCard' || !intent.id) return null
@@ -32,14 +31,8 @@ const resolveIntentCardId = (): number | null => {
 }
 
 export default memo(() => {
-  // 长按定位：列表加载完成后滚到目标歌曲。
-  // 必须声明在 useState 之前 —— 下面的惰性初始化会写这个 ref。
   const pendingScrollRef = useRef(false)
   const [cardId, setCardId] = useState<number>(() => {
-    // 挂载时若带着「歌曲推荐」跳转意图，直接以目标卡片为初始 tab。
-    // 不能「先按默认 tab 渲染、再在 effect 里 setCardId 切过去」：
-    // 那样会先发一次默认卡片的请求，而它返回时会消费掉 pendingScrollRef，
-    // 等目标卡片的请求回来时标记已被清掉，就再也不会滚到目标歌曲了。
     const targetId = resolveIntentCardId()
     if (targetId != null) {
       pendingScrollRef.current = true
@@ -68,10 +61,8 @@ export default memo(() => {
     const listId = playerState.playMusicInfo.listId
     if (!listId || !listId.startsWith('kg_topcard_')) return
     const targetCardId = Number(listId.replace('kg_topcard_', ''))
-    // 只认可展示的卡片，避免切到「未知卡片 5」这种没有 tab 的 id
     if (!Number.isFinite(targetCardId) || !CARD_IDS.includes(targetCardId)) return
     if (targetCardId !== cardIdRef.current) {
-      // 目标卡片不是当前这张：切过去，等数据到了再滚
       pendingScrollRef.current = true
       setCardId(targetCardId)
       return
@@ -80,8 +71,6 @@ export default memo(() => {
   }, [scrollToPlaying])
 
   useEffect(() => {
-    // 挂载时消费跳转意图：确认这次挂载是「长按定位」驱动的。
-    // cardId 已经在 useState 的惰性初始化里对齐过了，这里只负责把意图清掉 + 兜底。
     const intent = takeJumpIntent()
     if (intent?.source === 'kg' && intent.kind === 'topCard' && intent.id) {
       const targetId = Number(intent.id)

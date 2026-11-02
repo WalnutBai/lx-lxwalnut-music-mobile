@@ -12,7 +12,6 @@ import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import playerAction from '@/store/player/action'
-// import wySdk from '@/utils/musicSdk/wy'  // [已注释] 仅网易CK兜底逻辑使用，该逻辑已整体禁用
 import {
   buildLyricInfo,
   getPlayQuality,
@@ -69,18 +68,13 @@ export const getMusicUrl = async ({
   isPreload?: boolean
 }): Promise<string> => {
   // if (!musicInfo._types[type]) {
-  //   if (!(musicInfo.source == 'kw' && type == '128k')) throw new Error('该歌曲没有可播放的音频')
 
-  //   // return Promise.reject(new Error('该歌曲没有可播放的音频'))
   // }
 
   let currentMusicInfo = musicInfo
   const preferredQuality = quality ?? getPreferredQuality(currentMusicInfo.source)
 
-  // 已移除每次切歌都 stringify 整条歌曲元数据的大 JSON 日志：数 KB 的字符串拼接
-  // 在快速连切时会叠加占用 JS 线程，且违反日志规范（正常情况不显示）。
 
-  // 兼容旧格式（flat types/_types 挂根级而非 meta 下，如 getListDetail 返回的数据）
   if (!currentMusicInfo.meta) {
     currentMusicInfo.meta = {} as LX.Music.MusicInfoOnline['meta']
   }
@@ -186,29 +180,23 @@ export const getMusicUrl = async ({
     }
   }
 
-  // 如果是刷新请求且缓存开启，先清空上次失败的缓存
   if (isRefresh && enableCacheValidation) {
     await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  // 开启状态：如果本地已有可用的缓存，先探活再使用
   if (!isRefresh && enableCacheValidation) {
     let cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
     if (cachedUrl) {
-      // [调试] 注入假URL：将缓存URL替换为必定失效的假地址，模拟过期
       if (settingState.setting['player.debugInjectFakeUrl']) {
         cachedUrl = 'http://127.0.0.1:1/expired_url_simulated'
         if (!silent) console.log(`URL_CACHE event=debug_fake_url_injected purpose=simulate_expired`)
       }
       if (!silent) console.log(`URL_CACHE event=cache_hit action=probing quality=${targetQuality} url=${cachedUrl}`)
-      // 轻量探活：验证缓存 URL 是否仍然有效
-      // 网络异常时保守保留缓存（catch → return cachedUrl），仅"明确失效"才清缓存当 miss
       try {
         const probeResult = await validateAudioUrl(cachedUrl, targetQuality, undefined, undefined, {
           timeout: 3000,
           source: currentMusicInfo.source,
         })
-        // [调试] 三态覆盖：none=正常 / force-expire=强制失效 / force-valid=强制通过(模拟假200)
         const debugMode = settingState.setting['player.debugCacheMode']
         let isValid: boolean
         let debugTag = ''
@@ -230,17 +218,12 @@ export const getMusicUrl = async ({
           console.log(
             `URL_CACHE event=probe_invalid action=invalidate_and_refetch http_status=${probeResult.httpStatus} debug_tag=${debugTag}`
           )
-        // ⚠️ 清缓存必须单独兜异常：外层那个 catch 是给「探活请求本身出错」兜底的，
-        // 它会把异常保守解释成「网络不通」并 `return cachedUrl`。若把写盘失败也丢进去，
-        // 就会把这条已确认失效的 URL 当可用返回（且 `invalidateMusicUrl` 现已 await，真会抛）。
         try {
           await invalidateMusicUrl(currentMusicInfo, targetQuality)
         } catch (e) {
           if (!silent) console.log(`URL_CACHE event=invalidate_failed error=${(e as any)?.message || e}`)
         }
-        // 不 return，落空继续向下走正常请求逻辑 → 同 targetQuality / 同平台重新请求
       } catch (e) {
-        // 探活本身网络出错（如断网），保守保留缓存，避免断网时丢掉可用缓存
         if (!silent)
           console.log(`URL_CACHE event=probe_error action=keep_cache error=${(e as any)?.message || e} url=${cachedUrl}`)
         return cachedUrl
@@ -252,7 +235,6 @@ export const getMusicUrl = async ({
     if (!silent) console.log(`URL_CACHE event=cache_disabled action=request_api quality=${targetQuality}`)
   }
 
-  // 永远优先走自定义源（与 QQ/酷狗一致）。CK 直连兜底已整体禁用，自定义源失败即抛错。
   try {
     const result = await handleGetOnlineMusicUrl({
       musicInfo: currentMusicInfo,
@@ -270,20 +252,6 @@ export const getMusicUrl = async ({
     )
     if (identityError) throw new Error(identityError)
     const declaredQuality = result.qualityDeclared ? result.quality : undefined
-    if (!isPreload && resultMusicInfo.source === 'qs') {
-      const effectiveQuality =
-        result.qualityDeclared && QUALITY_RANK.includes(result.quality)
-          ? result.quality
-          : targetQuality
-      if (playerState.playQuality !== effectiveQuality) {
-        if (result.qualityDeclared) {
-          console.log(`QS_QUALITY_CONFIRM from=${playerState.playQuality} to=${effectiveQuality}`)
-        } else {
-          console.log(`QS_QUALITY_FALLBACK reason=quality_not_declared use=${effectiveQuality}`)
-        }
-        playerAction.setPlayQuality(effectiveQuality)
-      }
-    }
     if (result.musicInfo && result.musicInfo.source !== currentMusicInfo.source) {
       if (!isPreload) {
         playerAction.setActualSource(result.musicInfo.source)
@@ -316,12 +284,8 @@ export const getMusicUrl = async ({
     if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 
-  // [已注释] 网易 Cookie 直连兜底逻辑：CK 全部为 bug、完全不可用，整体禁用。
-  // 原逻辑：自定义API失败时，若配置了 common.wy_cookie，则走 wySdk.cookie.getMusicUrl 直连用户CK；
-  // 非会员 CK 在播放 VIP 歌曲时会被 api-cookie.js 拒绝而报错。现统一仅靠自定义API，失败即抛错。
   // if (musicInfo.source == 'wy' && settingState.setting['common.wy_cookie']) {
   //   try {
-  //     if (!silent) console.log('[online.ts] 插件失败，尝试 Cookie 直连');
   //     const { url } = await wySdk.cookie.getMusicUrl(currentMusicInfo, targetQuality).promise;
   //     if (url) {
   //       if (!isPreload) {
@@ -330,12 +294,9 @@ export const getMusicUrl = async ({
   //       }
   //       saveUrl(currentMusicInfo, targetQuality, url);
   //       if (currentMusicInfo.id !== musicInfo.id) saveUrl(musicInfo, targetQuality, url);
-  //       if (!silent) console.log(`[API获取] ✅ Cookie兜底成功 (音质: ${targetQuality})`)
-  //       if (!silent) console.log(`[API来源] URL: ${url}`)
   //       return url;
   //     }
   //   } catch (error) {
-  //     if (!silent) console.log('[online.ts] Cookie兜底也失败', error);
   //   }
   // }
 

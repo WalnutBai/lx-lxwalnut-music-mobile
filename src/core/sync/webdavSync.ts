@@ -34,7 +34,6 @@ interface ListsSyncFile {
   lastModified: number
   data: LX.List.ListDataFull
   playStats?: LX.Player.PlayStatsItem[]
-  /** 旧版本字段，仅保留读取兼容，不再写入。 */
   playHistory?: LX.Player.PlayHistoryItem[]
   downloadTasks?: LX.Download.DownloadTask[]
 }

@@ -38,15 +38,9 @@ export default memo(
     const isHorizontal = useHorizontalMode()
     const { width } = useWindowSize()
 
-    // 整页等比缩放（阻尼版，基准 = 用户手机横屏实测宽 869dp，见 getPageScaleSoft）。
-    // 手机（≤869dp）系数恒为 1，所有数值与原状逐像素一致；
-    // 车机/投屏（>869dp）只取超出部分的一半（全量放大被反馈卡片过大）：
-    // 车机 1646dp → 约 1.45。
     const pageScale = useMemo(() => getPageScaleSoft(width), [width])
     const s = (size: number) => Math.round(size * pageScale)
-    // 图标：与文字同档（getIconSize）再乘页缩放，rawSize 跳过组件内部 scaleSizeW
     const si = (size: number) => Math.round(getIconSize(size) * pageScale)
-    // 文字：沿用全局 Text 的字体曲线（setSpText 含应用字体设置）再乘页缩放
     const st = (size: number) => Math.round(setSpText(size) * pageScale)
 
     const is3Col = columns === 3 || (columns == null && isHorizontal)

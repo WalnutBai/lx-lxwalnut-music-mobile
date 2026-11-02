@@ -264,6 +264,7 @@ declare global {
       Pick<Theme, 'id' | 'name' | 'isDark'> & {
         'c-font': string
         'c-font-label': string
+        'c-on-primary': string
         'c-primary-font': string
         'c-primary-font-hover': string
         'c-primary-font-active': string
@@ -280,6 +281,21 @@ declare global {
         'c-list-header-border-bottom': string
         'c-content-background': string
         'c-border-background': string
+        'c-surface': string
+        'c-surface-elevated': string
+        'c-surface-border': string
+        'c-surface-explicit': string
+        'c-app-bar': string
+        'c-app-bar-font': string
+        'c-music-bar': string
+        'c-music-bar-font': string
+        'c-backdrop': string
+        'c-root-background': string
+        'c-popup-background': string
+        'c-page-base': string
+        'bg-blur': number
+        'bg-opacity': number
+        'c-input-background': string
         'c-liked': string;
         'bg-image'?: ImageSourcePropType
         'bg-image-landscape'?: ImageSourcePropType
@@ -305,13 +321,24 @@ declare global {
           'c-badge-secondary': string
           'enable-dark-mask'?: string
 
-          /** 自定义字体文件引用：完整 file:// URI（本地）或 zip 内文件名（导入前/导出后） */
+          'c-surface'?: string
+          'c-surface-elevated'?: string
+          'c-surface-border'?: string
+          'c-content-background'?: string
+          'c-border-background'?: string
+          'c-app-bar'?: string
+          'c-app-bar-font'?: string
+          'c-music-bar'?: string
+          'c-music-bar-font'?: string
+          'c-backdrop'?: string
+          'c-input-background'?: string
+          'bg-blur'?: string
+          'bg-opacity'?: string
+
           'font-family'?: string
-          /** 自定义字体展示名（原文件名去扩展名） */
           'font-name'?: string
         }
       }
-      // 暗色变体配置（可选）：当系统暗色模式激活时使用此配置
       darkConfig?: {
         themeColors: ThemeColors
         extInfo: {
@@ -326,6 +353,18 @@ declare global {
           'c-badge-primary': string
           'c-badge-secondary': string
           'enable-dark-mask'?: string
+
+          'c-surface'?: string
+          'c-surface-elevated'?: string
+          'c-surface-border'?: string
+          'c-content-background'?: string
+          'c-border-background'?: string
+          'c-app-bar'?: string
+          'c-app-bar-font'?: string
+          'c-music-bar'?: string
+          'c-music-bar-font'?: string
+          'c-backdrop'?: string
+          'c-input-background'?: string
         }
       }
     }

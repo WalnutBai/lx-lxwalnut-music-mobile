@@ -9,10 +9,6 @@ export interface InputRowItemProps extends Omit<InputItemProps, 'label' | 'compa
   label: string
 }
 
-/**
- * 左标签 + 右输入框。内部复用 InputItem 的 compact 模式，
- * 与设置页「最大缓存大小」等既有左右布局保持一致。
- */
 export default memo(({ label, ...props }: InputRowItemProps) => {
   return (
     <View style={styles.row}>
@@ -31,7 +27,7 @@ const styles = createStyle({
     minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 25,
+    paddingLeft: 16,
     marginBottom: 15,
   },
   label: {

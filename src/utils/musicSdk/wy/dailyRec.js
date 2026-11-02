@@ -5,9 +5,6 @@ import settingState from '@/store/setting/state'
 import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 
-// 网易云真正表示"需要登录 / Cookie 失效"的业务码。
-// 只有这些才应提示 Cookie 过期；其他（网络错误、限流、临时服务端错误、空 data）属于临时异常，应走重试而非误报。
-// 参考 artist.js:99 仅用 301 判定登录失效。
 function isWyLoginExpired(body) {
   if (!body || typeof body.code === 'undefined') return false
   return body.code === 301 || body.code === -462 || body.code === -480
@@ -217,9 +214,6 @@ export default {
       if (statusCode !== 200 || body.code !== 200) {
         throw new Error((body && body.message) || '获取相似歌曲失败')
       }
-      // 必须在 SDK 层映射成标准 MusicInfoOnline：原先 `return body.songs` 返回的是 weapi 原始对象，
-      // 没有 id 前缀 / singer / meta，界面层只能自己猜字段——首页扫 `meta.picUrl` 恒空（相似歌曲卡无封面），
-      // `playSongs` 也拿不到 `meta.songId`。字段形状不许漏到界面层。
       return await musicDetailApi.filterList({
         songs: body.songs ?? [],
         privileges: [],

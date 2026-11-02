@@ -16,8 +16,8 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { useWySubscribedPlaylists } from '@/store/user/hook'
-import { useSettingValue } from '@/store/setting/hook'
 import { takeJumpIntent } from '@/core/jumpIntent'
+import { filterVisibleSourcesOrAll } from '@/core/onlineVisibility'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 interface SonglistInfo {
@@ -35,7 +35,6 @@ export default () => {
   selectedListRef.current = selectedList
   const songlistInfo = useRef<SonglistInfo>({ source: 'kw', sortId: '5', tagId: '' })
   const [headerKey, setHeaderKey] = useState(Date.now())
-  const isQishuiEnabled = useSettingValue('debug.enableQishui')
   const subscribedPlaylists = useWySubscribedPlaylists()
 
   const loadList = useCallback(() => {
@@ -48,11 +47,6 @@ export default () => {
 
   useEffect(() => {
     const onBackPress = () => {
-      // ⚠️ 页面判定（2026-09-27）：歌单广场有两个挂载点 —— 主页 nav_songlist 页，以及
-      // 新版「我的列表」里打开的「歌单」卡片（nav_love 页内，navTarget）。两个宿主页都
-      // 是 PagerView 常驻、不卸载的，用户打开过内嵌歌单详情（selectedList）后横滑到别的
-      // 页，本 handler 仍注册着且注册时间晚（LIFO 先执行），会抢走别的页的返回事件。
-      // 可见页不是这两个宿主页之一就一律不消费。
       const pageVisible =
         commonState.navActiveId === 'nav_songlist' || commonState.navActiveId === 'nav_love'
       if (!pageVisible) return false
@@ -74,28 +68,20 @@ export default () => {
 
   useEffect(() => {
     void getSongListSetting().then((info) => {
-      songlistInfo.current.source = info.source
+      const available = filterVisibleSourcesOrAll(songlistState.sources, 'songlist')
+      const source = available.includes(info.source) ? info.source : available[0]
+      songlistInfo.current.source = source
       songlistInfo.current.sortId = info.sortId
       songlistInfo.current.tagId = info.tagId
-      headerBarRef.current?.setSource(info.source, info.sortId, info.tagName, info.tagId)
+      headerBarRef.current?.setSource(source, info.sortId, info.tagName, info.tagId)
+      if (source !== info.source) {
+        void saveSongListSetting({ source, sortId: info.sortId, tagId: info.tagId })
+      }
       loadList()
     })
   }, [loadList, headerKey])
   useEffect(() => {
-    if (isQishuiEnabled || songlistInfo.current.source !== 'qs') return
-    const nextSource = songlistState.sources.find((source) => source !== 'qs') ?? 'kw'
-    const nextSortId = songlistState.sortList[nextSource]?.[0]?.id ?? ''
-    songlistInfo.current.source = nextSource
-    songlistInfo.current.sortId = nextSortId
-    songlistInfo.current.tagId = ''
-    void saveSongListSetting({ source: nextSource, sortId: nextSortId, tagId: '', tagName: '' })
-    headerBarRef.current?.setSource(nextSource, nextSortId, '', '')
-    listRef.current?.loadList(nextSource, nextSortId, '', true)
-  }, [isQishuiEnabled, loadList])
-
-  useEffect(() => {
     const handleJumpPosition = () => {
-      // 只有真的在「歌单广场」页面上时才接管；否则会误抢其他平台页的跳转意图
       if (commonState.navActiveId !== 'nav_songlist') return
 
       let listId = playerState.playMusicInfo.listId
@@ -120,7 +106,6 @@ export default () => {
           : playerState.playMusicInfo.musicInfo
       if (musicInfo) setScrollToMusicInfo(musicInfo as MusicInfoOnline)
       setSelectedList(targetListInfo)
-      // 定位意图已被本页消费
       takeJumpIntent()
     }
     global.app_event.on('jumpListPosition', handleJumpPosition)

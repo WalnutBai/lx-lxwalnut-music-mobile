@@ -302,7 +302,7 @@ const styles = createStyle({
     marginBottom: 10,
   },
   lastSyncText: {
-    paddingLeft: 25,
+    paddingLeft: 16,
     marginTop: 5,
   },
 })

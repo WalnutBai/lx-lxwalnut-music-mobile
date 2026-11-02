@@ -1,28 +1,7 @@
-import musicSdk from '@/utils/musicSdk'
 import { getMusicQualityInfo } from '@/utils/musicSdk/wy/quality_detail'
 import { getMusicUrl } from '@/core/music/online'
 import type { SourceId } from './constants'
 
-export const SEARCH_TIMEOUT_ERROR = '__SEARCH_TIMEOUT__'
-
-/**
- * 搜索歌曲：10 秒超时保护，超时抛 SEARCH_TIMEOUT_ERROR
- */
-export const searchSongWithTimeout = async (sourceId: SourceId, keyword: string): Promise<any> => {
-  const sdk = musicSdk[sourceId]
-  const searchTimeoutMs = 10 * 1000
-  const searchTimeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new Error(SEARCH_TIMEOUT_ERROR)), searchTimeoutMs)
-  })
-  return Promise.race([
-    sdk.musicSearch.search(keyword, 1, 1),
-    searchTimeoutPromise,
-  ])
-}
-
-/**
- * 把搜索结果第一条组装成新版播放接口所需的 musicInfo
- */
 export const buildMusicInfo = (songInfo: any, sourceId: SourceId): any => {
   const songName = songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
   const songSinger = songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
@@ -33,6 +12,8 @@ export const buildMusicInfo = (songInfo: any, sourceId: SourceId): any => {
     name: songName,
     singer: songSinger,
     source: sourceId,
+    hash: songInfo.hash || '',
+    copyrightId: songInfo.copyrightId || '',
     interval: songInfo.interval || '',
     alias: songInfo.alias || '',
     albumName: songInfo.albumName || songInfo.album || '',
@@ -66,9 +47,6 @@ export const buildMusicInfo = (songInfo: any, sourceId: SourceId): any => {
   }
 }
 
-/**
- * 组装旧版播放接口所需的 musicInfo（带 types/_types 元数据）
- */
 export const buildOldMusicInfo = (songInfo: any, sourceId: SourceId, musicInfoForApi: any): any => {
   const songName = songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
   const songSinger = songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
@@ -90,9 +68,6 @@ export const buildOldMusicInfo = (songInfo: any, sourceId: SourceId, musicInfoFo
   }
 }
 
-/**
- * 网易云特殊处理：调用音质详情接口补全 _types/types 元数据
- */
 export const enrichWyQuality = async (oldMusicInfo: any, songId: string) => {
   try {
     const qualityInfo = getMusicQualityInfo(songId)
@@ -110,9 +85,6 @@ export const enrichWyQuality = async (oldMusicInfo: any, songId: string) => {
   } catch {}
 }
 
-/**
- * 获取指定音质播放链接，带超时保护（超时抛错，文案含秒数）
- */
 export const getMusicUrlWithTimeout = async (musicInfoForApi: any, quality: string, timeoutMs: number): Promise<string> => {
   const timeoutPromise = new Promise<never>((_, reject) => {
     setTimeout(() => reject(new Error(`音质请求超时(${timeoutMs / 1000}秒)`)), timeoutMs)

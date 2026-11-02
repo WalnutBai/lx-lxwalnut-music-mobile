@@ -12,8 +12,6 @@ export default memo(() => {
 
   const setEnableCacheValidation = useCallback((val: boolean) => {
     updateSetting({ 'player.enableCacheValidation': val })
-    // 仅在用户主动开启「启用URL缓存」且同时开启了音频预加载时给出建议，
-    // 避免组件因区块展开/折叠而 mount 时误触发 toast
     if (val && isEnableAudioPreload) {
       toast(t('setting_play_cache_validation_warning'))
     }

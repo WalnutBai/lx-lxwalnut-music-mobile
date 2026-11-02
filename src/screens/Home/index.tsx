@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { Dimensions, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native'
 import { useHorizontalMode } from '@/utils/hooks'
 import PageContent from '@/components/PageContent'
 import PlayerBar from '@/components/player/PlayerBar'
 import { setComponentId, setNavActiveId, exitApp, requestSettingDetailBack } from '@/core/common'
-import { COMPONENT_IDS } from '@/config/constant'
+import { COMPONENT_IDS, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Horizontal from './Horizontal'
 import Vertical from './Vertical'
 import { isDockLayout } from './Vertical/uiLayout'
@@ -18,6 +18,8 @@ import commonState, { type InitState as CommonState } from '@/store/common/state
 import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
 import { useSettingValue } from '@/store/setting/hook'
 import { useHideHomeHeader } from '@/store/common/hook'
+import { useHideBottomPlayer } from '@/hooks/useHideBottomPlayer'
+import { useMeasuredPlayerBarHeight } from '@/store/playerBarMetrics'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
 import { setSearchText as setSearchState } from '@/core/search/search'
@@ -38,8 +40,6 @@ interface Props {
   componentId: string
 }
 
-// 在线列表组 nav id：wy/tx/kg 歌单页共用 OnlinePlaylist 一块渲染区，其页内返回桥
-// （wy-playlist-page / kg-playlist-page / daily-rec 等）按组归属消费（见下方返回处理）。
 const ONLINE_PLAYLIST_GROUP: ReadonlyArray<CommonState['navActiveId']> = [
   'nav_my_playlist',
   'nav_tx_playlist',
@@ -48,41 +48,103 @@ const ONLINE_PLAYLIST_GROUP: ReadonlyArray<CommonState['navActiveId']> = [
 
 export default ({ componentId }: Props) => {
   const isHorizontalMode = useHorizontalMode()
-  // 整屏覆盖的子页面（歌单详情等）打开时，横屏侧栏会整条让开（见 Horizontal/index.tsx）。
-  // 播放器必须同步取消「侧栏留白」，否则会偏右 68dp、左边空出一条给不存在的侧栏。
   const isFullscreenDetail = useHideHomeHeader()
   const t = useI18n()
   const lastBackPressed = useRef(0)
   const previousHorizontalModeRef = useRef(isHorizontalMode)
-  const bgStyle = useSettingValue('playDetail.bgStyle')
-  // 固定样式 + 横屏时，播放器由 Horizontal 渲染在侧栏右侧的内容列内（恢复 8-17 旧版挂载点），
-  // 这里必须跳过，否则根部会再挂一份、侧栏被固定高度侵占压矮
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
-  // 样式四/五：固定样式播放栏由 Vertical/Content 的 Dock 组（迷你行 + 导航行）承担，根部这份必须跳过。
-  // ⚠️ 判断必须走 `dockVariant` 的 `isDockLayout`，**不许再写 `=== 'v4'`**：
-  //   同一件事在 `Vertical/Content.tsx` 与 `hooks/useBottomPlayerSafePadding.ts` 已收敛到那一个函数，
-  //   这里再写一份，就会出现「外壳挂了 Dock 组 + 根部又挂回旧 PlayerBar」——同一时刻两套播放面，
-  //   正是 Dock 自己立的「只允许一套出现」被破坏（触发条件：样式四 + 固定底栏 + 非横屏）。
-  const isDockShell = isDockLayout(useSettingValue('list.uiLayout'))
+  const isDockShell = isDockLayout()
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const bgStyle = useSettingValue('playDetail.bgStyle')
   const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
+  /*
+    设置 / 插件管理 / 下载管理不显示底部播放器（2026-11-02 用户要求）。
+    判定收敛在 `useHideBottomPlayer()`，三个挂载点 + 底部留白都消费它，不在这里另写 navId 比较。
+  */
+  const hideBottomPlayer = useHideBottomPlayer()
+  /*
+    显隐过渡（2026-11-02 用户要求）：「渐渐地缩回去，从上至下缩到屏幕外侧，然后再从下至上展开」。
+
+    隐藏时**不能直接卸载** PlayerBar（那样是瞬间消失），保持挂载、用 `translateY` 把整条推到
+    屏幕下方之外；恢复时再推回原位。位移量 = 播放栏实测高度（已含胶囊 + 上下内距 + 底部安全区）
+    + 用户设的悬浮下边距 + 余量；实测还没上报时退回 `PLAYER_BAR_SAFE_HEIGHT`。
+  */
+  const measuredPlayerHeight = useMeasuredPlayerBarHeight()
+  const floatingBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
+  const playerOutDistance =
+    Math.max(measuredPlayerHeight, PLAYER_BAR_SAFE_HEIGHT) + Math.max(floatingBottomMargin, 0) + 12
+  /** 0 = 在位、1 = 完全出屏 */
+  const playerHiddenAnim = useRef(new Animated.Value(hideBottomPlayer ? 1 : 0)).current
+  /*
+    动画进行中给这一层打 `renderToHardwareTextureAndroid`：把播放器子树先栅格化成一张纹理，
+    移动时只做合成、不重绘内部（胶囊阴影 / 液态玻璃 / 封面）—— 这是上一版「看着还掉帧」的直接解法：
+    一个全屏尺寸的图层每帧重画一次子树，在真机上就是一顿一顿的。
+    动画一结束立刻摘掉，否则玻璃会一直冻在旧纹理上。
+  */
+  const [playerAnimating, setPlayerAnimating] = useState(false)
+  useEffect(() => {
+    // 连续切换（点设置又马上返回）时先停掉上一段，否则两个动画抢同一个 Value，接缝处会顿一下
+    playerHiddenAnim.stopAnimation()
+    setPlayerAnimating(true)
+    const animation = hideBottomPlayer
+      ? Animated.timing(playerHiddenAnim, {
+          toValue: 1,
+          duration: 280,
+          // 加速离开：起步慢、越滑越快，像被底部吸出去。
+          // 原来那版是 inOut(cubic) + 定长，起步就全速、结尾又线性收住，观感就是「死板」。
+          easing: Easing.bezier(0.55, 0.06, 1, 0.55),
+          useNativeDriver: true,
+        })
+      : Animated.spring(playerHiddenAnim, {
+          toValue: 0,
+          // 进场用弹簧而不是定长曲线：减速收尾自带物理感，不会「啪」地钉在原位
+          damping: 17,
+          stiffness: 180,
+          mass: 0.85,
+          overshootClamping: true,
+          restDisplacementThreshold: 0.001,
+          restSpeedThreshold: 0.001,
+          useNativeDriver: true,
+        })
+    animation.start(({ finished }) => {
+      if (finished) setPlayerAnimating(false)
+    })
+    return () => {
+      animation.stop()
+    }
+  }, [hideBottomPlayer, playerHiddenAnim])
+  const playerTransform = [
+    {
+      translateY: playerHiddenAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, playerOutDistance],
+      }),
+    },
+    {
+      // 「缩」的那一下：边下滑边收拢一点，比纯平移更像被收起（纯位移是「滑走」，不是「缩回去」）
+      scale: playerHiddenAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }),
+    },
+  ]
   // 悬浮播放栏实例：只有「悬浮样式」才需要；横屏固定布局由 Horizontal 在内容列内渲染，
   // 固定布局由下方流式挂载点渲染（两者都在这之后）
   const floatingPlayerBar =
     playerBarInContentColumn || isFixedBottomPlayer ? null : (
-      <PlayerBar componentId={componentId} isHome />
+      /*
+        动画外壳必须铺满整个宿主（`styles.floatingPlayerSlot`）：
+        PlayerBar 内部是按 `position:absolute; bottom:0` 定位的，只有父级铺满它，
+        `translateY` 才是「整条往下移出屏幕」而不是在内容流里平移一块。
+        `pointerEvents="box-none"`：铺满的层自身不吃触摸，否则设置页整屏都点不动。
+      */
+      <Animated.View
+        pointerEvents="box-none"
+        renderToHardwareTextureAndroid={playerAnimating}
+        shouldRasterizeIOS={playerAnimating}
+        style={[styles.floatingPlayerSlot, { transform: playerTransform }]}
+      >
+        <PlayerBar componentId={componentId} isHome />
+      </Animated.View>
     )
-  const isDynamicBg = useSettingValue('theme.dynamicBg')
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  /*
-    「动态背景应用到全局」是否生效（只取决于这两个开关，与背景风格无关）。
-
-    ⚠️ 2026-09-19 恢复档位判定：`10908e9` 曾把 `bgStyle === 'trueGaussianGradient'`
-    从这里删掉，于是首页**永远**渲染封面渐变 —— 用户选「全局模糊」时，侧栏 / 播放列表 /
-    更多操作栏都已经是模糊界面，只有首页还是模糊渐变，两边对不上。
-    首页必须和那几个「全局背景面」用同一档判定：模糊渐变 → 渐变链；全局模糊 → ImageBackground。
-    `allowDynamicBackground` 仍只跟这两个开关走 —— 它管的是「用不用当前封面」，
-    不该被档位牵连。
-  */
   const dynamicBgApplied = isDynamicBg && dynamicBgGlobal
   const enableHomeGradient = dynamicBgApplied && bgStyle === 'trueGaussianGradient'
 
@@ -126,10 +188,6 @@ export default ({ componentId }: Props) => {
   useBackHandler(
     useCallback(() => {
       if (commonState.componentIds.length > 1) return false
-      // ⚠️ 页面归属判定（2026-09-27）：在线列表组的页内返回桥是全局注册表，而主页各
-      // nav 页是 PagerView 常驻、不卸载的 —— 用户在在线列表打开子页后横滑到别的页，这些
-      // handler 仍注册着；不加归属判定的话，任何页面按返回都会先被在线列表抢走（与
-      // 「我的列表」的跨页返回串扰同款问题）。只有可见页属于在线列表组才交给它处理。
       if (ONLINE_PLAYLIST_GROUP.includes(commonState.navActiveId) && consumeOnlinePlaylistBack()) {
         return true
       }
@@ -142,11 +200,6 @@ export default ({ componentId }: Props) => {
       }
       const mylistBack = getMylistBackHandler()
 
-      // ⚠️ 页内返回桥必须只在「我的列表页是当前页」时消费：桥是全局单例，用户
-      // 从我的列表进入页内详情（自建歌单/分类/歌单页等）后再切到其他 nav 页
-      //（设置/本地音乐/播放历史等），handler 仍挂着 —— 不加页面判定的话，系统
-      // 返回手势（边缘侧滑/返回键）会在别的页面上错误地把我的列表的页内详情关掉
-      //（2026-09-26 用户实测：设置页侧滑一瞬间关掉自建歌单）。
       if (mylistBack && commonState.navActiveId === 'nav_love') {
         mylistBack()
         return true
@@ -178,23 +231,13 @@ export default ({ componentId }: Props) => {
         enableGradientBg={enableHomeGradient}
       >
         <View style={styles.root}>
-          {/* ⚠️ 悬浮播放栏的挂载点（2026-10-03）：竖屏下必须挂进 DrawerLayoutFixed 的悬浮插槽，
-              不能留在 Home 根部 —— 根部与抽屉不同父，播放栏的 elevation 会在 GPU 合成阶段
-              把自己抬到整棵内容树（含侧边栏抽屉）之上，JSX 渲染顺序改不动它。
-              放进抽屉容器后三者同父：内容 → 播放栏(zIndex 50) → 抽屉遮罩(zIndex 1000)，
-              即「悬浮于内容之上、压在侧边栏之下」，回到 9-28 的层序。 */}
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />
           ) : (
             <Vertical componentId={componentId} floatingPlayerSlot={floatingPlayerBar} />
           )}
-          {/* 横屏没有抽屉式侧边栏（侧栏常驻在 Horizontal 内），悬浮播放栏继续挂根部 */}
           {isHorizontalMode ? floatingPlayerBar : null}
-          {/* ⚠️ 不再传 landscapeSidebarHidden：横屏侧栏恒常驻（歌单详情打开时也只让开顶栏），
-              播放栏必须一直为侧栏留白，否则详情打开时播放栏会滑到侧栏上方盖住它。
-              固定样式 + 横屏时播放器改由 Horizontal 在内容列内渲染（见 playerBarInContentColumn）。
-              固定样式播放栏在流内占位，必须在内容之后渲染以保持布局位置 */}
-          {!playerBarInContentColumn && isFixedBottomPlayer && !isDockShell && (
+          {!hideBottomPlayer && !playerBarInContentColumn && isFixedBottomPlayer && !isDockShell && (
             <PlayerBar componentId={componentId} isHome />
           )}
         </View>
@@ -220,5 +263,16 @@ const styles = {
   root: {
     flex: 1,
     position: 'relative' as const,
+  },
+  /**
+   * 悬浮播放器的**动画外壳**（显隐过渡用，见上方 `playerHiddenAnim`）。
+   *
+   * 必须铺满整个宿主：PlayerBar 自己是 `position:absolute; bottom:0`，
+   * 父级不铺满的话它会按内容流定位，`translateY` 出来的效果是「在流里平移一块」。
+   * `zIndex: 50` 与原来的 PlayerBar 同档（外壳接管了层级，内层那份不再单独对外生效）。
+   */
+  floatingPlayerSlot: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 50,
   },
 }

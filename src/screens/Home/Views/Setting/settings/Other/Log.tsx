@@ -23,8 +23,6 @@ export default memo(() => {
   const [isTruncated, setIsTruncated] = useState(false)
   const isUnmountedRef = useRef(true)
 
-  // 改用响应式读取，确保恢复/外部修改设置后界面能实时刷新
-  // （原 useState(settingState.setting[...]) 仅在挂载时快照一次，会导致显示值与实际值不一致）
   const isEnableLog = useSettingValue('common.isEnableLog')
   const isEnableAccountLog = useSettingValue('common.isEnableAccountLog')
   const isEnablePlayerLog = useSettingValue('common.isEnablePlayerLog')

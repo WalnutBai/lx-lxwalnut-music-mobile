@@ -1,21 +1,6 @@
 import { useEffect, useState } from 'react'
 import state from './state'
 
-/**
- * 在线收藏索引（**跨页共享**，2026-10-30 为「我的」域补的读取口）。
- *
- * 结论先说：**不需要新建 store**。三平台的「已收藏 songId 集合」早就存在，只是没有对外暴露集合读口：
- *   - 状态：`store/user/state.ts:57/62/65`（`wy_/tx_/kg_liked_song_ids: Set<string>`）
- *   - 增删：`store/user/action.ts:15-23`（wy）、`:123-130`（tx）、`:178-185`（kg），都带等值早退、
- *     并各自广播 `wyLikedListChanged` / `txLikedListChanged` / `kgLikedListChanged`（`:11/17/23` 一带）
- *   - 原有订阅口只有「按单曲 id」的 `useIsWyLiked` / `useIsTxLiked` / `useIsKgLiked`（`:8/27/233`）
- *
- * 缺的只是「按平台订阅整个集合 / 计数」——下游「取消收藏卡片数字当场减一」要的是这个。
- * 所以补下面两个 hook，**不新增任何 store、不落盘**（集合本来就是登录后从接口重建的）。
- *
- * ⚠️ 只有 wy / tx / kg 三家有这个集合；kw / mg 没有收藏云歌单的对应关系。
- * 卡片数字在 kw/mg 上必须隐藏或显示为「—」，别补一个假 0。
- */
 export type LikedPlatform = 'wy' | 'tx' | 'kg'
 
 const likedIdSetGetters: Record<LikedPlatform, () => Set<string>> = {
@@ -33,10 +18,6 @@ const likedListChangedEvents: Record<
   kg: 'kgLikedListChanged',
 }
 
-/**
- * 订阅某平台的「已收藏 songId 集合」。
- * 每次事件返回**新的 Set 实例**（原集合是原地 `add`/`delete` 的，不能直接拿去当依赖）。
- */
 export const useLikedSongIds = (platform: LikedPlatform): Set<string> => {
   const [ids, setIds] = useState(() => new Set(likedIdSetGetters[platform]()))
 
@@ -54,7 +35,6 @@ export const useLikedSongIds = (platform: LikedPlatform): Set<string> => {
   return ids
 }
 
-/** 订阅某平台已收藏总数（卡片上的数字直接用这个）。 */
 export const useLikedCount = (platform: LikedPlatform): number => {
   return useLikedSongIds(platform).size
 }

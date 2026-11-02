@@ -306,7 +306,6 @@ export default {
       img: infoData.data.pic,
       desc: infoData.data.description,
       author: infoData.data.creatorName,
-      // 发布者头像：酷我该接口的创建者头像字段名未实测，逐个兜底（取不到时打 console 诊断）
       authorAvatar: pickAuthorAvatar('kw', infoData.data, [
         'creatorHeadImg',
         'userInfo.headImg',
@@ -336,7 +335,6 @@ export default {
       img: infoData.data.userInfo.headImg,
       desc: '',
       author: infoData.data.userInfo.nickname,
-      // 「我喜欢的音乐」：头像就是该用户的 headImg（上面 img 用的也是它）
       authorAvatar: pickAuthorAvatar('kw', infoData.data.userInfo, ['headImg', 'headimg', 'pic']),
       play_count: '',
     }

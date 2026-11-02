@@ -60,7 +60,6 @@ const usePlayIndex = () => {
 const List = forwardRef<ListType, ListProps>(
   ({ onShowMenu, onMuiltSelectMode, onSelectAll, showCover }, ref) => {
     const bottomSafePadding = useBottomPlayerSafePadding()
-    // 行高与 ListItem 内部高度同公式（设计高×k×应用字体倍率），保证 getItemLayout 与实际渲染一致
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
     const pageScale = getPageScale(windowW)
@@ -134,7 +133,6 @@ const List = forwardRef<ListType, ListProps>(
             if (currentListIdRef.current != id) return
             selectedListRef.current = []
             setSelectedList([])
-            // 同一首歌可能被多次添加到本地列表（手动添加/同步导入），按 id 去重避免 FlatList key 冲突
             const seen = new Set<string>()
             const deduped = list.filter((item) => {
               if (seen.has(item.id)) return false
@@ -329,8 +327,6 @@ const List = forwardRef<ListType, ListProps>(
       }
     }
     const getkey: FlatListType['keyExtractor'] = (item, index) => {
-      // 同一首歌在列表里存了两份（手动重复添加/同步导入）时 id 撞车，
-      // 用 index 兜底保证 key 唯一，避免 React "two children with the same key" 警告
       const dupCount = currentList.filter((i) => i.id === item.id).length
       return dupCount > 1 ? `${item.id}_${index}` : item.id
     }
@@ -353,14 +349,6 @@ const List = forwardRef<ListType, ListProps>(
           horizontal={false}
           // updateCellsBatchingPeriod={80}
           windowSize={8}
-          // ⚠️ 关闭裁剪：Android 上 removeClippedSubviews 按「估算」的单元格位置裁原生视图。
-          // 本列表是多列 + 可变行高（标题 1~2 行），挂载时序异常时（如播放中从播放详情页返回）
-          // 会把仍在视口内的行整行 GONE 掉；全部 cell 被 GONE 后内容容器高度塌成 0，
-          // 原生 scroll 事件随之带上 contentSize.height=0，被 _onScroll 写回
-          // _scrollMetrics.contentLength → 命中 VirtualizedList 的 `contentLength <= 0` 短路保护
-          // （_adjustCellsAroundViewport 提前 return），渲染窗口永久卡在 initialNumToRender=12，
-          // 表现为「播放后打开歌单只渲染顶部 12 首、退出重进才恢复」。2026-09-15 定位。
-          // 与 4443585 关闭多列网格裁剪（歌单网格 / 本地专辑 / 本地歌手）的修复同源。
           removeClippedSubviews={false}
           initialNumToRender={12}
           renderItem={renderItem}
@@ -385,7 +373,6 @@ const styles = createStyle({
     flexGrow: 1,
     flexShrink: 1,
   },
-  // 底部留出悬浮迷你播放器的高度，避免最后一首歌被胶囊盖住点不到
   listContentContainer: {},
 })
 

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useCallback, useState } from 'react'
 import { View, Animated, Easing, TouchableWithoutFeedback, Platform } from 'react-native'
 import { useIsPlay, usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook'
-import { useWindowSize } from '@/utils/hooks'
+import { useWindowDimensions } from 'react-native'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { HEADER_HEIGHT } from './components/Header'
 import Image from '@/components/common/Image'
@@ -17,36 +17,45 @@ import { getFileExtensionFromUrl } from '@/screens/Home/Views/Mylist/MusicList/d
 import settingState from '@/store/setting/state'
 import { getPreferredQuality } from '@/core/music/utils'
 
-/**
- * 前景封面尺寸的整体校准系数（只作用于「样式二 / v2 / newUI」分支）。
- *
- * 2026-09-16：用户反馈圆形封面比目标图高约 1cm —— 在 ~250dp 的封面上约 20%，故整体收一档。
- * ⚠️ 这个数值是按用户口述幅度折算的，**未经实机校准**（无设备授权）。偏大 / 偏小只改这一个数：
- *   - `1`      = 完全恢复改动前的尺寸
- *   - `0.78`   = 比原来小 22%（当前值）
- * 改动时保持一个系数同时作用于宽、高上限，否则不同窗口尺寸下的观感会不一致。
- *
- * 只影响前景封面；**不要**顺手去动背景层的 transform（那是另一条链路）。
- */
 const COVER_SIZE_CALIBRATION = 0.78
+
+export const getCoverSideSize = ({
+  winWidth,
+  winHeight,
+  statusBarHeight,
+  coverSize,
+  isNewUI,
+  maxCoverHeight,
+}: {
+  winWidth: number
+  winHeight: number
+  statusBarHeight: number
+  coverSize: number
+  isNewUI: boolean
+  maxCoverHeight?: number
+}): number => {
+  const isSmallWindow = winHeight < 700
+  const availableHeight = winHeight - statusBarHeight - HEADER_HEIGHT
+  const heightLimit =
+    maxCoverHeight != null
+      ? maxCoverHeight
+      : isNewUI
+        ? availableHeight * (isSmallWindow ? 0.3 : 0.45) * COVER_SIZE_CALIBRATION
+        : availableHeight * 0.5
+  const widthLimit = isNewUI
+    ? winWidth * (isSmallWindow ? 0.55 : 0.65) * COVER_SIZE_CALIBRATION
+    : winWidth * 0.85
+  const side = Math.min(widthLimit, heightLimit) * (coverSize / 100)
+  return maxCoverHeight != null ? Math.min(side, maxCoverHeight) : side
+}
 
 export default memo(
   ({ componentId, maxCoverHeight }: { componentId: string; maxCoverHeight?: number }) => {
     const musicInfo = usePlayMusicInfo()
-    // 封面与底部播放器同数据源：state.musicInfo.pic 由 getPicPath 实时提取（本地歌曲走 readPic(filePath)），
-    // 对本地歌曲有效且无需依赖扫描时存的死 picUrl。注意 usePlayMusicInfo 返回的是 playMusicInfo，
-    // 本身没有 pic 字段，必须用 usePlayerMusicInfo（state.musicInfo）拿实时封面。
     const playerMusicInfo = usePlayerMusicInfo()
-    const { width: winWidth, height: winHeight } = useWindowSize()
+    const { width: winWidth, height: winHeight } = useWindowDimensions()
     const statusBarHeight = useStatusbarHeight()
     const isPlay = useIsPlay()
-    // ⚠️ 共享元素转场（navigation.ts:154-161）需要目标侧封面在转场开始时是「空封面」，
-    // 由转场把底部播放栏的缩略图补间过来；这里改为直接渲染真图，
-    // 转场会失去起点 → 打开动画实际不会播放。2026-09-16 按用户要求回退半成品动画，
-    // 详见 memory/2026-09-16.md。要恢复动画需连同 SonglistDetail 那半套一起重做。
-    // 封面旋转 / 尺寸 / 圆角都是「四套独立配置」字段，必须按当前方向档案读取。
-    // 若读扁平值，横屏→竖屏的首帧仍会拿到横屏的 coverSpin=true，
-    // 于是矩形封面先被当成圆形并启动自转（要等被动 effect 同步完才纠正）。
     const isCoverSpin = usePlayDetailProfileValue('playDetail.isCoverSpin')
     const coverSizeRaw = usePlayDetailProfileValue('playDetail.style.coverSize')
     const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
@@ -56,8 +65,6 @@ export default memo(
     const spinValue = useRef(new Animated.Value(0)).current
     const animationRef = useRef<Animated.CompositeAnimation | null>(null)
     const isAnimating = useRef(false)
-    // 原生驱动下 spinValue.stopAnimation(cb) 的回调是异步的（走 NativeAnimatedAPI.getValue），
-    // 可能在 stopAnimation() 之后才回来。每次启停都递增该令牌，作废尚未触发的旧回调。
     const animTokenRef = useRef(0)
     const menuRef = useRef<MenuType>(null)
     const coverRef = useRef<View>(null)
@@ -83,8 +90,6 @@ export default memo(
       isAnimating.current = true
       const token = ++animTokenRef.current
       spinValue.stopAnimation((value) => {
-        // 回调是异步的，可能在 stopAnimation() 之后才触发；此时必须丢弃，
-        // 否则会把已停止的旋转重新启动（横屏切回竖屏后矩形封面持续自转）。
         if (isUnmounted.current || token !== animTokenRef.current || !isAnimating.current) return
         animationRef.current = createAnimation(value)
         animationRef.current.start(({ finished }) => {
@@ -98,7 +103,6 @@ export default memo(
     }, [spinValue, createAnimation, isCoverSpin])
 
     const stopAnimation = useCallback(() => {
-      // 先作废挂起中的启动回调，再处理停止
       animTokenRef.current++
       if (!isAnimating.current) return
       isAnimating.current = false
@@ -139,23 +143,14 @@ export default memo(
     })
 
     const imageContainerStyle = useMemo(() => {
-      const isSmallWindow = winHeight < 700
-      const availableHeight = winHeight - statusBarHeight - HEADER_HEIGHT
-      let heightLimit: number
-      if (maxCoverHeight != null) {
-        heightLimit = maxCoverHeight
-      } else if (isNewUI) {
-        heightLimit = availableHeight * (isSmallWindow ? 0.3 : 0.45) * COVER_SIZE_CALIBRATION
-      } else {
-        heightLimit = availableHeight * 0.5
-      }
-      // 竖屏手机上实际生效的**永远是宽度上限**：winHeight ≥ 700 时 availableHeight * 0.45
-      // 恒大于 winWidth * 0.65（例：360×800 屏 → 322dp vs 234dp），所以调封面大小真正起作用的是这里。
-      const widthLimit = isNewUI
-        ? winWidth * (isSmallWindow ? 0.55 : 0.65) * COVER_SIZE_CALIBRATION
-        : winWidth * 0.85
-      const baseWidth = Math.min(widthLimit, heightLimit)
-      const imgWidth = baseWidth * (coverSize / 100)
+      const imgWidth = getCoverSideSize({
+        winWidth,
+        winHeight,
+        statusBarHeight,
+        coverSize,
+        isNewUI,
+        maxCoverHeight,
+      })
       const radius = isCoverSpin ? imgWidth / 2 : coverRadius
       return {
         width: imgWidth,
@@ -313,8 +308,6 @@ export default memo(
               needsOffscreenAlphaCompositing={shouldForceLayerComposition}
             >
               <Image
-                // 与底部播放器同数据源：state.musicInfo.pic 由 getPicPath 实时提取（本地歌曲走 readPic(filePath)），
-                // 不用扫描时存的 meta.picUrl（可能为空或指向已失效的 local-media-covers 缓存）。
                 url={playerMusicInfo.pic}
                 nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
                 style={imageStyle}

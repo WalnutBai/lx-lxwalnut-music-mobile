@@ -22,8 +22,6 @@ import {
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
-// 大屏（k>1）整行等比：所有写死尺寸 = 设计值 × k（与 LocalSongRow / OnlineList/ListItem 同一套公式），
-// 行高按 设计高×k×应用字体倍率 计算。k=1（手机）走原 styles，逐像素不变。
 const createScaledStyles = (k: number) =>
   StyleSheet.create({
     listItem: {
@@ -126,7 +124,6 @@ const LOCAL_QUALITY_BADGE: Partial<Record<LX.Quality, { type: BadgeType; text: s
   '128k': { type: 'hq', text: '128K' },
 }
 
-/** 本地歌曲音质徽章：优先用「本地音质检测」写入的 meta.quality（无检测则不显示） */
 const useLocalQualityTag = (musicInfo: LX.Music.MusicInfoLocal) => {
   const quality = musicInfo.meta?.quality
   if (!quality) return { type: null as BadgeType | null, text: '' }
@@ -165,7 +162,6 @@ export default memo(
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
     const k = getPageScale(windowW)
-    // 字号：setSpText 同源曲线 × k（手机 k=1 保持原值）；尺寸：设计值 × k
     const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
     const rowStyles = k > 1 ? createScaledStyles(k) : styles
     const rowHeight = k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT
@@ -276,7 +272,7 @@ export default memo(
               <Text
                 style={[rowStyles.listItemSingleText, ft(11) ? { fontSize: ft(11) } : undefined]}
                 size={11}
-                color={active ? theme['c-primary-alpha-200'] : theme['c-500']}
+                color={active ? theme['c-primary-alpha-200'] : theme['c-font-label']}
                 numberOfLines={1}
               >
                 {singer}
@@ -285,7 +281,7 @@ export default memo(
           </View>
           <Text
             size={11}
-            color={active ? theme['c-primary-alpha-400'] : theme['c-500']}
+            color={active ? theme['c-primary-alpha-400'] : theme['c-font-label']}
             numberOfLines={1}
             style={ft(11) ? { fontSize: ft(11) } : undefined}
           >
@@ -298,7 +294,7 @@ export default memo(
               name={isLiked ? 'love-filled' : 'love'}
               size={16}
               rawSize={k > 1 ? Math.round(16 * k) : undefined}
-              color={isLiked ? theme['c-liked'] : theme['c-350']}
+              color={isLiked ? theme['c-liked'] : theme['c-font-label']}
             />
           </TouchableOpacity>
         ) : null}
@@ -309,7 +305,7 @@ export default memo(
         >
           <Icon
             name="dots-vertical"
-            style={{ color: theme['c-350'] }}
+            style={{ color: theme['c-font-label'] }}
             size={12}
             rawSize={k > 1 ? Math.round(12 * k) : undefined}
           />

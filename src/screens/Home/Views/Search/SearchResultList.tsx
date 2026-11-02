@@ -15,7 +15,6 @@ import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 interface SearchResultListProps {
   searchType: 'singer' | 'album' | 'mv'
   source: string
-  /** 双 Dock 折叠用（2026-10-30）：由 `Search/List.tsx` 透传，本组件没有自己的 onScroll */
   onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
 }
 
@@ -103,7 +102,6 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
             log.error(
               `SEARCH request_failed keyword="${text}" source=${source} page=${page} type=${searchType} reason=${error instanceof Error ? error.message : 'unknown'}`
             )
-            // 不受日志开关门控（log.error 默认被 common.isEnableLog 挡掉），完整打错误 + 堆栈
             console.error(
               `[搜索结果聚合 ✗] 失败 类型=${searchType} 源=${source} 关键词="${text}" page=${page}：name=${
                 (error as any)?.name

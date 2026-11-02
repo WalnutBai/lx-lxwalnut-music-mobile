@@ -1,6 +1,3 @@
-// QQ 音乐 QRC -> LX 歌词格式解析（移植自 API/lx-music-api-server/modules/lyric/tx.py ParseTools）
-// QRC 原始行示例：[12345,0]告(12345,368)白(12713,...)/(...)...
-// 转换为 LX 逐字格式：[00:12.345]<0,368>告<368,368>白...
 
 const lineTimeRe = /^\[(\d+),\d+\]/
 const lineTime2Re = /^\[([\d:.]+)\]/
@@ -18,7 +15,6 @@ const msFormat = (timeMs) => {
 
 const removeTag = (str) => str.replace(/^[\S\s]*?LyricContent="/, '').replace(/"\/>[\S\s]*?$/, '')
 
-// 把一行 QRC 解析为主歌词 + 逐字歌词（chase）
 export const parseLyric = (lrc) => {
   lrc = lrc.replace(/\r/g, '').trim()
   if (!lrc) return { lyric: '', lxlyric: '' }
@@ -51,7 +47,6 @@ export const parseLyric = (lrc) => {
       const m = time.match(timePairRe)
       return `<${Math.max(parseInt(m[1], 10) - startMsTime, 0)},${m[2]}>`
     })
-    // 注意：re.split 无捕获组时丢弃分隔符（JS 也用无组正则）
     const wordArr = words.split(/\(\d+,\d+\)/)
     let newWords = ''
     for (let index = 0; index < formatted.length; index++) {
@@ -62,7 +57,6 @@ export const parseLyric = (lrc) => {
   return { lyric: lrcLines.join('\n'), lxlyric: lxlrcLines.join('\n') }
 }
 
-// 罗马音（roma）行解析：只取时间标签 + 去时间对
 export const parseRlyric = (lrc) => {
   lrc = lrc.replace(/\r/g, '').trim()
   if (!lrc) return ''
@@ -90,7 +84,6 @@ const getIntv = (interval) => {
   return parseInt(m, 10) * 3600000 + parseInt(s, 10) * 1000 + parseInt(ms, 10)
 }
 
-// 把罗马音时间标签对齐到主歌词最近的时间点
 export const fixRlrcTimeTag = (rlrc, lrc) => {
   const rlrcLines = rlrc.split('\n')
   const lrcLines = lrc.split('\n')
@@ -115,7 +108,6 @@ export const fixRlrcTimeTag = (rlrc, lrc) => {
   return newLrc.join('\n')
 }
 
-// 把翻译时间标签对齐到主歌词最近的时间点
 export const fixTlrcTimeTag = (tlrc, lrc) => {
   const tlrcLines = tlrc.split('\n')
   const lrcLines = lrc.split('\n')
@@ -144,7 +136,6 @@ export const fixTlrcTimeTag = (tlrc, lrc) => {
   return newLrc.join('\n')
 }
 
-// 统一解析入口：主歌词(lrc) + 翻译(tlrc) + 罗马音(rlrc)
 export const parse = (lrc, tlrc = '', rlrc = '') => {
   const info = { lyric: '', trans: '', roma: '', chase: '' }
   if (lrc) {

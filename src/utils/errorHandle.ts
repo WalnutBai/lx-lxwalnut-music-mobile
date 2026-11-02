@@ -4,18 +4,6 @@ import { setJSExceptionHandler, setNativeExceptionHandler } from 'react-native-e
 import { log } from '@/utils/log'
 import { toast } from './tools'
 
-/**
- * 把任意被抛出的东西描述成 {name, message, stack}。
- *
- * ⚠️ 不能像以前那样只写 `e?.message || String(e)`：
- *   - 代码里 `throw 'some string'` 或 `Promise.reject('x')` 时 `e` 是**字符串**，
- *     `e.message`/`e.name`/`e.stack` 全是 undefined ⇒ 记录里只剩一行原文，
- *     连「不是 Error」这件事都看不出来；
- *   - 被桥接层塞进来的**普通对象**（只有 message、没有 name）也会丢掉自有键，
- *     事后完全无法判断它是什么。
- * 这里把自有键名一并带上，保证「看起来正常但毫无信息」的记录不再出现。
- * 2026-09-19 由一条 `[CrashReport] JS异常` 假记录（message/stack 都等于标签本身）定位。
- */
 const describeError = (e: unknown): { name: string; message: string; stack: string } => {
   if (e instanceof Error) {
     return { name: e.name, message: e.message, stack: e.stack || '(无 stack)' }
@@ -54,20 +42,6 @@ const describeError = (e: unknown): { name: string; message: string; stack: stri
   }
 }
 
-/**
- * ⚠️ **绝不能用 `console.error` 汇报崩溃。**
- *
- * `react-native-exception-handler` 装上 handler 之后会把 `console.error` 包一层：
- *   console.error = (...args) => { ErrorUtils.reportError(...args); 原 console.error(...args) }
- * 而 `ErrorUtils.reportError(x)` 会同步回调**全局 handler**（也就是下面这个 errorHandler），
- * 参数只取第一个实参。于是「用 console.error 汇报崩溃」会把标签字符串
- * `'[CrashReport] JS异常'` 再当成一次异常丢回来，自产一条
- *   {"type":"Non-fatal JS exception","message":"[CrashReport] JS异常","stack":"[CrashReport] JS异常"}
- * （没有 name、message 与 stack 都等于标签）的**假记录**，真错误反而被它盖住。
- * 另外 RN 自己的 ExceptionsManager 也会把每次 `console.error` 的实参拼成 SyntheticError 再上报一次。
- * ⇒ 诊断信息走 `console.log`（Metro / logcat 照样看得到，不触发任何上报），
- *   持久化仍走 `log.error`（只写 error.log 文件、不经过 console）。
- */
 let isReporting = false
 
 const errorHandler = (e: Error, isFatal: boolean) => {
@@ -75,7 +49,6 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   const crashType = isFatal ? 'Fatal JS exception' : 'Non-fatal JS exception'
 
   if (isReporting) {
-    // 重入 = 有人把我们的上报又当成新异常丢了回来。只留一行痕迹，绝不继续放大。
     log.error(`CRASH crash_report_ignored handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`, detail.stack)
     return
   }
@@ -114,11 +87,6 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   }
 }
 
-/*
-  ⚠️ 未传第二个参数（allowedInDevMode）⇒ 默认 false ⇒ **只在 release 包里安装**。
-  dev（Metro）下用的是 RN 自带的 handler（红屏 / LogBox），所以
-  「设置 → 错误日志」里出现 `[CrashReport]` 条目 = 那次运行是 release 包，别在 dev 会话里找它。
-*/
 setJSExceptionHandler(errorHandler)
 
 setNativeExceptionHandler((errorString) => {

@@ -1,6 +1,3 @@
-/**
- * 酷狗音乐歌单列表项 - 复刻QQ音乐歌单列表项
- */
 
 import { memo, useRef } from 'react'
 import { View, TouchableOpacity, StyleSheet } from 'react-native'

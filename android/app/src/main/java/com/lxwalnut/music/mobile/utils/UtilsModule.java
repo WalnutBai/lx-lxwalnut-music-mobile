@@ -71,24 +71,12 @@ import com.lxwalnut.music.mobile.XiaoAiForegroundService;
 public class UtilsModule extends ReactContextBaseJavaModule {
   private static volatile boolean navigationBarHidden = false;
   private static volatile boolean statusBarHidden = false;
-  /** 最近一次上报给 JS 的底部安全区域高度（px），用于去重 */
   private static volatile int lastReportedBottomInsetPx = -1;
-  /** 静态方法（applySystemBarsHidden）需要向 JS 发事件，保留一份实例引用 */
   private static volatile UtilsModule instance;
 
-  /**
-   * 「本机最后一次实测到的真实小白条占位高度」缓存（px），持久化到 SharedPreferences。
-   *
-   * ⚠️ 为什么需要它（2026-09-20）：
-   *   `getInsetsIgnoringVisibility` 只覆盖「小白条存在、但被沉浸式隐藏」——隐藏时它仍返回占位高度。
-   *   但当用户在**系统设置里关闭手势提示条**（MIUI/HyperOS「隐藏手势提示条」等）时，
-   *   系统认为导航栏根本不存在，insets 恒为 0 → 之前直接返回 0 → 底部播放条贴屏。
-   *   此时系统不再提供任何占位高度来源（资源 `navigation_bar_height` 是三键旧值，本机 153px ≠ 真实 52px，
-   *   绝不能用），只能用本机历史实测值兜底。
-   */
   private static final String INSET_PREF_NAME = "lx_bottom_inset_cache";
   private static final String INSET_PREF_KEY = "last_inset_px";
-  private static volatile int cachedBottomInsetPx = -1; // -1 = 尚未从磁盘读过
+  private static volatile int cachedBottomInsetPx = -1;
 
   private static int readCachedBottomInsetPx(Context context) {
     if (cachedBottomInsetPx >= 0) return cachedBottomInsetPx;
@@ -111,10 +99,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /**
-   * 从未观测到过小白条高度（全新安装 + 系统层已关闭小白条）时的最后兜底。
-   * 手势提示条在各机型上约 16dp（本机实测 52px @ density 3.25 = 16dp），按屏幕密度换算，不读资源。
-   */
   private static int getFallbackInsetPx(Activity activity) {
     try {
       return Math.round(android.util.TypedValue.applyDimension(
@@ -124,15 +108,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /**
-   * 旧系统（API < 30）专用的导航栏高度兜底：读系统资源 `navigation_bar_height`。
-   *
-   * ⚠️ 只在 API < 30 用，**绝不在 API ≥ 30 用**（2026-09-18 实测）：
-   *   本机 Android 16 手势导航下该资源 = 47.2dp = 153px，而真实小白条只有 52px —— 差 101px。
-   *   但 API < 30 的老设备绝大多数是**三键导航**，此时该资源值恰恰是准确的（153px 对三键机正是对的）。
-   *   并且 `WindowInsetsCompat.getInsetsIgnoringVisibility` 在 API ≤ 29 官方文档明说是
-   *   「approximation」（近似）—— 隐藏导航栏时不可靠，所以老系统才需要这层资源兜底。
-   */
   private static int getNavigationBarHeightFromResources(Activity activity) {
     try {
       android.content.res.Resources res = activity.getResources();
@@ -143,48 +118,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     return 0;
   }
 
-  /**
-   * 解析底部安全区域高度（px）。
-   *
-   * ✅ 方案（2026-09-18 真机探针实测后定稿，先后推翻三版写法）：
-   *   唯一正确来源 = **`getInsetsIgnoringVisibility(navigationBars | tappableElement).bottom`**。
-   *
-   * 实测数据（MIUI 手势导航，1220x2712 @520dpi，本机 `navigation_bar_height` 资源 = 153px 但
-   * 实际小白条仅 52px —— 所以**绝不能用资源兜底**，那会多留 101px 空白，比贴屏更糟）：
-   *   ┌─────────┬──────────────────────────┬────────────────────────────────────────┐
-   *   │ 状态    │ getInsets().bottom       │ getInsetsIgnoringVisibility().bottom   │
-   *   ├─────────┼──────────────────────────┼────────────────────────────────────────┤
-   *   │ 显示    │ 52                       │ 52                                     │
-   *   │ 隐藏    │ 0   ← 之前误信此值→贴屏   │ **52**  ← 正解，隐藏时仍给出真实占位    │
-   *   └─────────┴──────────────────────────┴────────────────────────────────────────┘
-   *   横屏（ROTATION_90 / 270）实测同样恒为 52，与竖屏一致 → 横竖屏统一口径，无需分方向处理。
-   *
-   * 跨系统/跨版本适配（重要，勿删）：
-   *   · **Android 11+（API ≥ 30，任意 OEM：AOSP/Pixel/MIUI/HyperOS/ColorOS/OneUI/EMUI…）**：
-   *     走平台 `WindowInsets.getInsetsIgnoringVisibility`。这是 AOSP 平台 API 契约
-   *     —— 官方明文「This value does not change based on the visibility state of those elements」，
-   *     即隐藏系统栏时仍返回其占位高度，**各 ROM 都保证该语义**，故跨系统成立。
-   *     ⚠️ 但它只覆盖「导航栏存在、被隐藏」；**系统设置里关闭手势提示条**（如 MIUI「隐藏手势提示条」）
-   *     时导航栏对系统已不存在，insets 恒为 0 → 此时依次用「本机历史实测值（SharedPreferences 持久化，
-   *     见 saveCachedBottomInsetPx）」「16dp 手势条约值」兜底，保证始终保留安全距离。
-   *   · **Android 10 及以下（API ≤ 29）**：平台无该 API，只能走 AndroidX 兼容实现；官方文档明说
-   *     API ≤ 29 的返回值是「approximation（近似）」，隐藏导航栏时不可靠 → **此分支额外与系统资源
-   *     `navigation_bar_height` 取较大者兜底**（老设备多为三键导航，该资源此时恰好准确）。
-   *
-   * 历史错误（勿重蹈）：
-   *   ① 用 `isNavigationBarVisible()⇒0`：ROM 隐藏小白条时仍把小白条画在屏上 → 贴屏。
-   *   ② 用 `max(getInsets, getInsetsIgnoringVisibility)`：看似保险，其实 `getInsets`=0 无害，
-   *      真正的坑是**下面第 ③ 条的资源兜底**把它一起放大。
-   *   ③ **在 API ≥ 30 用手势导航机型的资源兜底**：本机该资源 = 153px（三键时代旧值），
-   *      与实际 52px 严重不符 → 底部多留 ~101px 巨大空白。（资源兜底现已**限定 API ≤ 29**，见上。）
-   *   insets 对象完全拿不到（窗口未挂载等）时返回 0，交给 JS 侧重试自愈。
-   */
   private static int resolveBottomInsetPx(Activity activity) {
     Window window = activity.getWindow();
     View decorView = window.getDecorView();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      // 1) Android 11+：平台 WindowInsets「忽略可见性」值 —— 隐藏小白条时仍给出真实占位高度，
-      //    这是 AOSP 契约，各 OEM 一致；**此分支绝不用资源兜底**（手势导航资源值是三键旧值）。
       android.view.WindowInsets windowInsets = decorView.getRootWindowInsets();
       if (windowInsets != null) {
         int navTypes = android.view.WindowInsets.Type.navigationBars()
@@ -194,14 +131,11 @@ public class UtilsModule extends ReactContextBaseJavaModule {
           saveCachedBottomInsetPx(activity, inset);
           return inset;
         }
-        // 系统层关闭小白条（如 MIUI「隐藏手势提示条」）：导航栏对系统已不存在，insets 恒为 0。
-        // 需求仍是「始终保留小白条安全距离」→ 依次用本机历史实测值 / 16dp 手势条约值兜底。
         int cached = Math.max(readCachedBottomInsetPx(activity), 0);
         return cached > 0 ? cached : getFallbackInsetPx(activity);
       }
-      return 0; // 窗口未挂载完，交 JS 重试
+      return 0;
     }
-    // 2) Android 10 及以下：androidx 兼容实现（官方标注为近似）+ 系统资源兜底取较大者。
     int compatBottom = 0;
     WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decorView);
     if (compat != null) {
@@ -209,12 +143,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         | WindowInsetsCompat.Type.tappableElement();
       compatBottom = compat.getInsetsIgnoringVisibility(navTypes).bottom;
     }
-    // 老设备多为三键导航，navigation_bar_height 此时是准确的；与近似值取大者更稳。
     int resource = getNavigationBarHeightFromResources(activity);
     return Math.max(Math.max(compatBottom, 0), Math.max(resource, 0));
   }
 
-  /** 重新解析并上报底部安全区域（数值未变化时不重复上报） */
   private static void notifyBottomInsetChanged(Activity activity) {
     UtilsModule self = instance;
     if (self == null || activity == null) return;
@@ -229,15 +161,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   public static void applySystemBarsHidden(Activity activity) {
     activity.runOnUiThread(() -> {
-      // ── Activity 窗口 ──
       applyToWindow(activity.getWindow(), activity);
 
-      // ── 其他窗口（React Native Modal / Dialog 等独立窗口）──
-      // React Native 的 <Modal> 会创建独立的 Dialog 窗口，其 DecorView 不在 Activity 视图树内，
-      // 因此上面的 setSystemUiVisibility / WindowInsetsController 只作用于 Activity 窗口，
-      // Dialog 窗口仍使用默认的导航栏样式（白色背景 + 可见）。
-      // 通过 WindowManagerGlobal.mViews（所有已添加到 WindowManager 的 DecorView 列表），
-      // 找到非 Activity 的 DecorView 并同步应用相同的系统栏设置。
       try {
         java.lang.reflect.Field globalField =
             activity.getWindowManager().getClass().getDeclaredField("mGlobal");
@@ -251,7 +176,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
             (java.util.ArrayList<View>) viewsField.get(wmGlobal);
         for (View v : allViews) {
           if (v == null) continue;
-          // 跳过 Activity 自身的 DecorView（已处理）
           if (v == activity.getWindow().getDecorView()) continue;
           applyToDialogDecorView(v, activity);
         }
@@ -259,13 +183,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         Log.w("UtilsModule", "applySystemBarsHidden: failed to iterate windows", t);
       }
 
-      // 系统栏显隐会改变底部安全区域，稍等 insets 派发完成后主动上报给 JS，
-      // 否则播放条 / 浮动栏的底部留白要等到下次尺寸变化才更新。
       activity.getWindow().getDecorView().postDelayed(() -> notifyBottomInsetChanged(activity), 150);
     });
   }
 
-  /** 对单个窗口（Activity 窗口）应用系统栏设置 */
   private static void applyToWindow(Window window, Activity activity) {
     View decorView = window.getDecorView();
     WindowCompat.setDecorFitsSystemWindows(window, false);
@@ -299,10 +220,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     Log.i("UtilsModule", "applySystemBarsHidden navigation=" + navigationBarHidden + " status=" + statusBarHidden);
   }
 
-  /** 对 Dialog / Modal 的 DecorView 应用相同的系统栏设置 */
   private static void applyToDialogDecorView(View decorView, Activity activity) {
     try {
-      // systemUiVisibility 在所有 API 级别都有效，作为主路径 + 兜底
       int layoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
@@ -312,7 +231,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       if (navigationBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
       if (statusBarHidden) layoutFlags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
       decorView.setSystemUiVisibility(layoutFlags);
-      // API 30+ 同时用 WindowInsetsController 确保生效
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         if (decorView.getWindowInsetsController() != null) {
           if (navigationBarHidden) {
@@ -584,16 +502,52 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
-  // ===================== 本地音频代理（小爱音箱中转 QQ 等防盗链直链） =====================
-  // 音箱的 player_play_url 只能让音箱自己去拉 URL；QQ 音乐直链做了 vkey/IP 绑定，音箱拉不动。
-  // 手机起一个本地 HTTP server，收到音箱的 GET /proxy?url=<encoded> 后，用本机网络把真实直链
-  // 流式拉取并转发给音箱，绕过 QQ 的防盗链绑定。仅 Android 实现（iOS 端待补）。
   private static ServerSocket proxyServerSocket = null;
   private static volatile boolean proxyRunning = false;
   private static final Object proxyLock = new Object();
   private static volatile boolean proxyStarting = false;
   private static final Set<Socket> activeProxyClients = Collections.synchronizedSet(new HashSet<>());
   private static volatile String activeProxySessionId = "";
+
+  private static final java.util.Map<String, ProxyRelay> proxyRelays =
+      new java.util.concurrent.ConcurrentHashMap<>();
+  private static final long PROXY_RELAY_TTL_MS = 12 * 60 * 60 * 1000L;
+
+  private static final class ProxyRelay {
+    final String url;
+    final double offsetSeconds;
+    final double durationSeconds;
+    final long createdAt;
+
+    ProxyRelay(String url, double offsetSeconds, double durationSeconds, long createdAt) {
+      this.url = url;
+      this.offsetSeconds = offsetSeconds;
+      this.durationSeconds = durationSeconds;
+      this.createdAt = createdAt;
+    }
+  }
+
+  @ReactMethod
+  public void registerProxyToken(
+      String token, String url, double offsetSeconds, double durationSeconds, Promise promise) {
+    if (token == null || token.isEmpty() || url == null || url.isEmpty()) {
+      promise.reject("PROXY_TOKEN_INVALID", "token/url required");
+      return;
+    }
+    long now = System.currentTimeMillis();
+    for (java.util.Map.Entry<String, ProxyRelay> entry : proxyRelays.entrySet()) {
+      if (now - entry.getValue().createdAt > PROXY_RELAY_TTL_MS) proxyRelays.remove(entry.getKey());
+    }
+    proxyRelays.put(token, new ProxyRelay(url, offsetSeconds, durationSeconds, now));
+    Log.i("UtilsModule", "[XiaoAIProxy] relay_registered token=" + token + " offset=" + offsetSeconds
+        + " duration=" + durationSeconds + " total=" + proxyRelays.size());
+    promise.resolve(true);
+  }
+
+  private static String proxyRefererFor(String url) {
+    if (url == null) return null;
+    return (url.contains("qq.com") || url.contains("qqmusic")) ? "https://y.qq.com/" : null;
+  }
 
   @ReactMethod
   public void activateProxySession(String sessionId, Promise promise) {
@@ -616,16 +570,13 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void startProxyServer(final int port, final Promise promise) {
     synchronized (proxyLock) {
-      // 已运行 -> 直接返回端口（幂等）
       if (proxyRunning && proxyServerSocket != null && !proxyServerSocket.isClosed()) {
         promise.resolve(proxyServerSocket.getLocalPort());
         return;
       }
-      // 其他调用正在启动中 -> 等待其完成后再判活，避免并发重复 bind 导致 EADDRINUSE
       while (proxyStarting) {
         try { proxyLock.wait(); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
       }
-      // 等待结束后可能已被别的调用启动成功
       if (proxyRunning && proxyServerSocket != null && !proxyServerSocket.isClosed()) {
         promise.resolve(proxyServerSocket.getLocalPort());
         return;
@@ -635,9 +586,27 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     new Thread(new Runnable() {
       public void run() {
         try {
-          final ServerSocket ss = new ServerSocket();
-          ss.setReuseAddress(true);
-          ss.bind(new InetSocketAddress(port));
+          ServerSocket bindCandidate = null;
+          Exception bindError = null;
+          for (int candidate = port; candidate < port + 8; candidate++) {
+            try {
+              ServerSocket candidateSocket = new ServerSocket();
+              candidateSocket.setReuseAddress(true);
+              candidateSocket.bind(new InetSocketAddress(candidate));
+              bindCandidate = candidateSocket;
+              if (candidate != port) {
+                Log.w("UtilsModule", "proxy_port_shifted from=" + port + " to=" + candidate);
+              }
+              break;
+            } catch (Exception e) {
+              bindError = e;
+              Log.w("UtilsModule", "proxy_bind_failed port=" + candidate + " reason=" + e.getMessage());
+            }
+          }
+          if (bindCandidate == null) {
+            throw bindError != null ? bindError : new Exception("proxy bind failed");
+          }
+          final ServerSocket ss = bindCandidate;
           synchronized (proxyLock) {
             proxyServerSocket = ss;
             proxyRunning = true;
@@ -672,7 +641,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }).start();
   }
 
-  // QQ 常把 flac 标成 audio/x-ogg，音箱会拒绝；按真实扩展名还原正确的 Content-Type。
   private String fixContentType(String url, String upstream) {
     String path = url;
     int q = url.indexOf('?');
@@ -822,6 +790,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     HttpURLConnection probe = (HttpURLConnection) new URL(url).openConnection();
     probe.setInstanceFollowRedirects(true);
     probe.setRequestProperty("User-Agent", "Mozilla/5.0");
+    String probeReferer = proxyRefererFor(url);
+    if (probeReferer != null) probe.setRequestProperty("Referer", probeReferer);
     probe.setRequestProperty("Range", "bytes=0-262143");
     int code = probe.getResponseCode();
     Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] probe response code=" + code + " contentRange=" + probe.getHeaderField("Content-Range") + " contentType=" + probe.getContentType());
@@ -849,6 +819,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     HttpURLConnection frameConnection = (HttpURLConnection) new URL(url).openConnection();
     frameConnection.setInstanceFollowRedirects(true);
     frameConnection.setRequestProperty("User-Agent", "Mozilla/5.0");
+    if (probeReferer != null) frameConnection.setRequestProperty("Referer", probeReferer);
     frameConnection.setRequestProperty("Range", "bytes=" + windowStart + "-" + windowEnd);
     int frameCode = frameConnection.getResponseCode();
     Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] frame probe code=" + frameCode + " requested=" + windowStart + "-" + windowEnd + " contentRange=" + frameConnection.getHeaderField("Content-Range"));
@@ -870,6 +841,315 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     emitXiaoaiSeekLog(traceId, "native-frame-aligned", "actualStart=" + actualStart + " frame=" + frame + " sourceOffset=" + sourceOffset);
     return new ProxySeekInfo(sourceOffset, sourceSize);
   }
+  private static boolean isLocalFileTarget(String url) {
+    if (url == null || url.isEmpty()) return false;
+    String lower = url.toLowerCase(Locale.ROOT);
+    if (lower.startsWith("content://")) return true;
+    if (lower.startsWith("file://")) return true;
+    return url.charAt(0) == '/';
+  }
+
+  private static final class LocalSource implements java.io.Closeable {
+    final java.io.FileInputStream stream;
+    final java.nio.channels.FileChannel channel;
+    final long size;
+    final String pathHint;
+    final String mime;
+
+    LocalSource(java.io.FileInputStream stream, long size, String pathHint, String mime) {
+      this.stream = stream;
+      this.channel = stream.getChannel();
+      this.size = size;
+      this.pathHint = pathHint;
+      this.mime = mime;
+    }
+
+    @Override
+    public void close() {
+      try { channel.close(); } catch (Exception ignore) {}
+      try { stream.close(); } catch (Exception ignore) {}
+    }
+  }
+
+  private LocalSource openLocalSource(String url) throws Exception {
+    String lower = url.toLowerCase(Locale.ROOT);
+    if (lower.startsWith("content://")) {
+      android.net.Uri uri = android.net.Uri.parse(url);
+      android.content.ContentResolver resolver = getReactApplicationContext().getContentResolver();
+      android.content.res.AssetFileDescriptor afd = resolver.openAssetFileDescriptor(uri, "r");
+      if (afd == null) return null;
+      java.io.FileInputStream stream = afd.createInputStream();
+      if (stream == null) {
+        afd.close();
+        return null;
+      }
+      long size = afd.getLength();
+      if (size <= 0) size = stream.getChannel().size();
+      String mime = null;
+      try { mime = resolver.getType(uri); } catch (Exception ignore) {}
+      return new LocalSource(stream, size, url, mime);
+    }
+    String path = lower.startsWith("file://") ? url.substring(7) : url;
+    java.io.File file = new java.io.File(path);
+    if (!file.isFile() || file.length() <= 0) return null;
+    return new LocalSource(new java.io.FileInputStream(file), file.length(), path, null);
+  }
+
+  private byte[] readLocalRange(LocalSource source, long start, int length) throws Exception {
+    if (length <= 0 || start < 0 || start >= source.size) return new byte[0];
+    int capped = (int) Math.min((long) length, source.size - start);
+    byte[] buffer = new byte[capped];
+    source.channel.position(start);
+    int read = 0;
+    while (read < capped) {
+      int count = source.channel.read(java.nio.ByteBuffer.wrap(buffer, read, capped - read));
+      if (count <= 0) break;
+      read += count;
+    }
+    return read == capped ? buffer : java.util.Arrays.copyOf(buffer, read);
+  }
+
+  private ProxySeekInfo locateLocalMp3Offset(
+      LocalSource source, double offsetSeconds, double durationSeconds, String traceId) throws Exception {
+    long sourceSize = source.size;
+    if (sourceSize <= 0) throw new java.io.IOException("unknown source size");
+    String hint = source.pathHint.toLowerCase(Locale.ROOT);
+    int queryIndex = hint.indexOf('?');
+    if (queryIndex >= 0) hint = hint.substring(0, queryIndex);
+    if (!hint.endsWith(".mp3")) throw new java.io.IOException("seek only supports MP3");
+    byte[] head = readLocalRange(source, 0, (int) Math.min(262144L, sourceSize));
+    int firstFrame = findMp3Frame(head, 0);
+    if (firstFrame < 0) throw new java.io.IOException("MP3 frame not found");
+    double fraction = Math.max(0, Math.min(offsetSeconds, durationSeconds)) / durationSeconds;
+    long estimate = Math.max(firstFrame, Math.min(sourceSize - 1,
+        estimateMp3Offset(head, firstFrame, sourceSize, fraction)));
+    long windowStart = Math.max(0, estimate - 4096);
+    byte[] window = readLocalRange(source, windowStart, (int) Math.min(69632L, sourceSize - windowStart));
+    int targetStart = (int) Math.max(0, estimate - windowStart);
+    int frame = findMp3Frame(window, targetStart);
+    if (frame < 0) frame = findMp3Frame(window, Math.max(0, targetStart - 4096));
+    if (frame < 0) throw new java.io.IOException("target MP3 frame not found");
+    long sourceOffset = windowStart + frame;
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] local frame aligned window=" + windowStart
+        + " frame=" + frame + " sourceOffset=" + sourceOffset);
+    emitXiaoaiSeekLog(traceId, "native-frame-aligned",
+        "localWindow=" + windowStart + " frame=" + frame + " sourceOffset=" + sourceOffset);
+    return new ProxySeekInfo(sourceOffset, sourceSize);
+  }
+
+  private void serveLocalFile(
+      OutputStream out,
+      String url,
+      String range,
+      double offsetSeconds,
+      double durationSeconds,
+      String traceId) throws Exception {
+    LocalSource source = null;
+    try {
+      source = openLocalSource(url);
+      if (source == null) {
+        Log.w("UtilsModule", "[XiaoAIProxy][" + traceId + "] local open failed url=" + url);
+        emitXiaoaiSeekLog(traceId, "local-open-failed", url);
+        writeProxyResponseHead(out, 404, "text/plain", 9, null);
+        out.write("not found".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        return;
+      }
+      long sourceOffset = 0;
+      long prefixLength = 0;
+      if (offsetSeconds > 0 && durationSeconds > 0) {
+        String ext = localFileExtension(source.pathHint);
+        try {
+          if (ext.equals(".mp3")) {
+            sourceOffset = locateLocalMp3Offset(source, offsetSeconds, durationSeconds, traceId).offset;
+          } else if (ext.equals(".flac")) {
+            long[] flacSeek = locateLocalFlacOffset(source, offsetSeconds, durationSeconds, traceId);
+            sourceOffset = flacSeek[0];
+            prefixLength = flacSeek[1];
+          } else {
+            Log.w("UtilsModule", "[XiaoAISeek][" + traceId + "] local seek unsupported ext=" + ext);
+            emitXiaoaiSeekLog(traceId, "local-seek-unsupported", ext);
+          }
+        } catch (Exception seekError) {
+          Log.w("UtilsModule", "[XiaoAISeek][" + traceId + "] local seek ignored: " + seekError.getMessage());
+          emitXiaoaiSeekLog(traceId, "local-seek-ignored", String.valueOf(seekError.getMessage()));
+          sourceOffset = 0;
+          prefixLength = 0;
+        }
+      }
+      if (sourceOffset >= source.size) {
+        sourceOffset = 0;
+        prefixLength = 0;
+      }
+      long virtualSize = Math.max(0, prefixLength + (source.size - sourceOffset));
+      if (virtualSize <= 0) {
+        writeProxyResponseHead(out, 404, "text/plain", 9, null);
+        out.write("not found".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        return;
+      }
+      long[] requested = parseByteRange(range, virtualSize);
+      long start = requested == null ? 0 : requested[0];
+      long end = requested == null ? virtualSize - 1 : requested[1];
+      if (end < start) {
+        writeProxyResponseHead(out, 416, "text/plain", 0, null);
+        out.flush();
+        return;
+      }
+      long length = end - start + 1;
+      boolean partial = sourceOffset > 0 || prefixLength > 0 || requested != null;
+      String contentRange = partial ? "bytes " + start + "-" + end + "/" + virtualSize : null;
+      String contentType = source.mime != null && !source.mime.isEmpty()
+          ? source.mime
+          : fixContentType(url, null);
+      writeProxyResponseHead(out, partial ? 206 : 200, contentType, length, contentRange);
+      Log.i("UtilsModule", "[XiaoAIProxy][" + traceId + "] local serve size=" + source.size
+          + " offset=" + sourceOffset + " prefix=" + prefixLength
+          + " range=" + start + "-" + end + " partial=" + partial);
+      long cursor = start;
+      long written = 0;
+      if (prefixLength > 0 && cursor < prefixLength) {
+        long prefixEnd = Math.min(end, prefixLength - 1);
+        written += streamLocal(source, cursor, prefixEnd - cursor + 1, out);
+        cursor = prefixEnd + 1;
+      }
+      if (cursor <= end) {
+        long filePosition = sourceOffset + (cursor - prefixLength);
+        written += streamLocal(source, filePosition, end - cursor + 1, out);
+      }
+      out.flush();
+      emitXiaoaiSeekLog(traceId, "local-stream-complete", "bytes=" + written + "/" + length);
+    } finally {
+      if (source != null) source.close();
+    }
+  }
+
+  private long streamLocal(LocalSource source, long fileStart, long length, OutputStream out)
+      throws Exception {
+    if (length <= 0 || fileStart < 0 || fileStart >= source.size) return 0;
+    long capped = Math.min(length, source.size - fileStart);
+    source.channel.position(fileStart);
+    byte[] buffer = new byte[65536];
+    long written = 0;
+    while (written < capped) {
+      int want = (int) Math.min((long) buffer.length, capped - written);
+      int count = source.channel.read(java.nio.ByteBuffer.wrap(buffer, 0, want));
+      if (count <= 0) break;
+      out.write(buffer, 0, count);
+      written += count;
+    }
+    return written;
+  }
+
+  private static String localFileExtension(String pathHint) {
+    String hint = pathHint == null ? "" : pathHint.toLowerCase(Locale.ROOT);
+    int queryIndex = hint.indexOf('?');
+    if (queryIndex >= 0) hint = hint.substring(0, queryIndex);
+    int dot = hint.lastIndexOf('.');
+    int slash = hint.lastIndexOf('/');
+    return dot > slash ? hint.substring(dot) : "";
+  }
+
+  private long[] locateLocalFlacOffset(
+      LocalSource source, double offsetSeconds, double durationSeconds, String traceId)
+      throws Exception {
+    long sourceSize = source.size;
+    if (sourceSize <= 0) throw new java.io.IOException("unknown source size");
+    long audioStart = locateFlacAudioStart(source);
+    if (audioStart <= 0 || audioStart >= sourceSize) {
+      throw new java.io.IOException("FLAC audio start not found");
+    }
+    double fraction = Math.max(0, Math.min(offsetSeconds, durationSeconds)) / durationSeconds;
+    long estimate = audioStart + (long) ((sourceSize - audioStart) * fraction);
+    long windowStart = Math.max(audioStart, estimate - 8192);
+    int windowLength = (int) Math.min(131072L, sourceSize - windowStart);
+    byte[] window = readLocalRange(source, windowStart, windowLength);
+    int targetStart = (int) Math.max(0, estimate - windowStart);
+    int frame = findFlacFrame(window, targetStart);
+    if (frame < 0) frame = findFlacFrame(window, 0);
+    if (frame < 0) throw new java.io.IOException("target FLAC frame not found");
+    long sourceOffset = windowStart + frame;
+    Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] flac seek audioStart=" + audioStart
+        + " window=" + windowStart + " frame=" + frame + " sourceOffset=" + sourceOffset);
+    emitXiaoaiSeekLog(traceId, "native-frame-aligned",
+        "flac audioStart=" + audioStart + " window=" + windowStart + " frame=" + frame
+            + " sourceOffset=" + sourceOffset);
+    return new long[] { sourceOffset, audioStart };
+  }
+
+  private long locateFlacAudioStart(LocalSource source) throws Exception {
+    byte[] marker = readLocalRange(source, 0, 4);
+    if (marker.length < 4 || marker[0] != 'f' || marker[1] != 'L' || marker[2] != 'a'
+        || marker[3] != 'C') {
+      throw new java.io.IOException("not a FLAC stream");
+    }
+    long position = 4;
+    while (position + 4 <= source.size) {
+      byte[] header = readLocalRange(source, position, 4);
+      if (header.length < 4) break;
+      boolean last = (header[0] & 0x80) != 0;
+      long blockLength = ((long) (header[1] & 0xff) << 16)
+          | ((long) (header[2] & 0xff) << 8)
+          | (long) (header[3] & 0xff);
+      position += 4 + blockLength;
+      if (last) return position;
+    }
+    throw new java.io.IOException("FLAC metadata truncated");
+  }
+
+  private int findFlacFrame(byte[] data, int start) {
+    for (int index = Math.max(0, start); index + 8 < data.length; index++) {
+      if ((data[index] & 0xff) != 0xff) continue;
+      if ((data[index + 1] & 0xfc) != 0xf8) continue;
+      if (flacHeaderLength(data, index) > 0) return index;
+    }
+    return -1;
+  }
+
+  private int flacHeaderLength(byte[] data, int offset) {
+    if (offset + 8 >= data.length) return 0;
+    if ((data[offset] & 0xff) != 0xff || (data[offset + 1] & 0xfc) != 0xf8) return 0;
+    if ((data[offset + 3] & 0x01) != 0) return 0;
+    int blockSizeBits = (data[offset + 2] & 0xf0) >>> 4;
+    int sampleRateBits = data[offset + 2] & 0x0f;
+    int channelBits = (data[offset + 3] & 0xf0) >>> 4;
+    int sampleSizeBits = (data[offset + 3] & 0x0e) >>> 1;
+    if (blockSizeBits == 0 || sampleRateBits == 15 || sampleSizeBits == 3 || channelBits > 10) {
+      return 0;
+    }
+    int cursor = offset + 4;
+    int lead = data[cursor] & 0xff;
+    int extra;
+    if ((lead & 0x80) == 0) extra = 0;
+    else if ((lead & 0xe0) == 0xc0) extra = 1;
+    else if ((lead & 0xf0) == 0xe0) extra = 2;
+    else if ((lead & 0xf8) == 0xf0) extra = 3;
+    else if ((lead & 0xfc) == 0xf8) extra = 4;
+    else if ((lead & 0xfe) == 0xfc) extra = 5;
+    else if (lead == 0xfe) extra = 6;
+    else return 0;
+    cursor += 1 + extra;
+    if (blockSizeBits == 6) cursor += 1;
+    else if (blockSizeBits == 7) cursor += 2;
+    if (sampleRateBits == 12) cursor += 1;
+    else if (sampleRateBits == 13 || sampleRateBits == 14) cursor += 2;
+    if (cursor >= data.length) return 0;
+    int crc = flacCrc8(data, offset, cursor - offset);
+    if ((data[cursor] & 0xff) != crc) return 0;
+    return cursor - offset + 1;
+  }
+
+  private int flacCrc8(byte[] data, int offset, int length) {
+    int crc = 0;
+    for (int index = 0; index < length; index++) {
+      crc ^= data[offset + index] & 0xff;
+      for (int bit = 0; bit < 8; bit++) {
+        crc = (crc & 0x80) != 0 ? ((crc << 1) ^ 0x07) & 0xff : (crc << 1) & 0xff;
+      }
+    }
+    return crc;
+  }
+
   private long[] parseByteRange(String range, long virtualSize) {
     if (range == null || !range.startsWith("bytes=")) return null;
     String value = range.substring(6).split(",")[0].trim();
@@ -903,7 +1183,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       String[] parts = firstLine.split(" ");
       String path = parts.length > 1 ? parts[1] : "/";
       String range = null;
-      // 读取请求头，捕获音箱发来的 Range（流式/拖动进度）
       String headerLine;
       while ((headerLine = reader.readLine()) != null && !headerLine.isEmpty()) {
         int c = headerLine.indexOf(':');
@@ -915,6 +1194,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       double offsetSeconds = 0;
       double durationSeconds = 0;
       boolean seekSessionRequest = false;
+      boolean tokenRelayRequest = false;
+      boolean tokenRelayMissing = false;
       int q = path.indexOf('?');
       String requestPath = q >= 0 ? path.substring(0, q) : path;
       String[] pathSegments = requestPath.split("/");
@@ -924,6 +1205,23 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         if (pathSegments.length >= 5) {
           try { offsetSeconds = Double.parseDouble(URLDecoder.decode(pathSegments[3], "UTF-8")); } catch (NumberFormatException ignore) {}
           try { durationSeconds = Double.parseDouble(URLDecoder.decode(pathSegments[4], "UTF-8")); } catch (NumberFormatException ignore) {}
+        }
+      }
+      if (pathSegments.length >= 3 && pathSegments[1].equals("s")) {
+        String token = URLDecoder.decode(pathSegments[2], "UTF-8");
+        traceId = "relay-" + token.substring(0, Math.min(8, token.length()));
+        ProxyRelay relay = proxyRelays.get(token);
+        if (relay == null) {
+          tokenRelayMissing = true;
+          Log.w("UtilsModule", "[XiaoAIProxy][" + traceId + "] relay_miss（token 过期或未登记）");
+        } else {
+          tokenRelayRequest = true;
+          seekSessionRequest = false;
+          decodedUrl = relay.url;
+          offsetSeconds = relay.offsetSeconds;
+          durationSeconds = relay.durationSeconds;
+          Log.i("UtilsModule", "[XiaoAIProxy][" + traceId + "] relay_hit offset=" + offsetSeconds
+              + " duration=" + durationSeconds + " range=" + range);
         }
       }
       if (q >= 0) {
@@ -939,13 +1237,21 @@ public class UtilsModule extends ReactContextBaseJavaModule {
           else if (key.equals("durationSeconds") && durationSeconds == 0) try { durationSeconds = Double.parseDouble(value); } catch (NumberFormatException ignore) {}
         }
       }
-      seekSessionRequest = seekSessionRequest || (offsetSeconds > 0 && durationSeconds > 0 && !traceId.equals("no-trace"));
+      if (!tokenRelayRequest) {
+        seekSessionRequest = seekSessionRequest || (offsetSeconds > 0 && durationSeconds > 0 && !traceId.equals("no-trace"));
+      }
       Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] raw request path=" + requestPath + " target=" + offsetSeconds + " duration=" + durationSeconds);
       OutputStream out = client.getOutputStream();
-      // 健康检查端点：供 JS 侧探测代理是否存活（端口被占用时据此判断是否可复用）。
       if (path.equals("/__health")) {
         writeProxyResponseHead(out, 200, "text/plain", 2, null);
         out.write("ok".getBytes(StandardCharsets.UTF_8));
+        out.flush();
+        client.close();
+        return;
+      }
+      if (tokenRelayMissing) {
+        writeProxyResponseHead(out, 404, "text/plain", 9, null);
+        out.write("not found".getBytes(StandardCharsets.UTF_8));
         out.flush();
         client.close();
         return;
@@ -966,6 +1272,24 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         client.close();
         return;
       }
+      if (isLocalFileTarget(decodedUrl)) {
+        Log.i("UtilsModule", "[XiaoAIProxy][" + traceId + "] serve_local range=" + range
+            + " target=" + offsetSeconds + " duration=" + durationSeconds);
+        emitXiaoaiSeekLog(traceId, "serve-local", "offset=" + offsetSeconds + " range=" + range);
+        try {
+          serveLocalFile(out, decodedUrl, range, offsetSeconds, durationSeconds, traceId);
+        } catch (Exception localError) {
+          Log.e("UtilsModule", "[XiaoAIProxy][" + traceId + "] local serve failed: " + localError.getMessage());
+          emitXiaoaiSeekLog(traceId, "local-serve-failed", String.valueOf(localError.getMessage()));
+          try {
+            writeProxyResponseHead(out, 502, "text/plain", 12, null);
+            out.write("local failed".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+          } catch (Exception ignore) {}
+        }
+        client.close();
+        return;
+      }
       Log.i("UtilsModule", "[XiaoAISeek][" + traceId + "] speaker request received range=" + range + " target=" + offsetSeconds + " duration=" + durationSeconds);
       emitXiaoaiSeekLog(traceId, "speaker-request", "range=" + range + " target=" + offsetSeconds + " duration=" + durationSeconds);
       long sourceOffset = 0;
@@ -982,6 +1306,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       HttpURLConnection conn = (HttpURLConnection) new URL(decodedUrl).openConnection();
       conn.setInstanceFollowRedirects(true);
       conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+      String referer = proxyRefererFor(decodedUrl);
+      if (referer != null) conn.setRequestProperty("Referer", referer);
       if (sourceOffset > 0) {
         long virtualStart = requested == null ? 0 : requested[0];
         String upstreamEnd = requested == null ? "" : String.valueOf(sourceOffset + requested[1]);
@@ -1069,7 +1395,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     promise.resolve(null);
   }
 
-  // 小爱同步服务前台保活：启动一个常驻通知的前台服务，把 App 锁死在状态栏，避免被系统后台杀掉。
   @ReactMethod
   public void startXiaoAiService() {
     try {
@@ -1094,10 +1419,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
-  // 后台轮询/自动连播共用 PARTIAL_WAKE_LOCK：锁屏后保持 CPU 唤醒，保证 BackgroundTimer
-  // 定时器与 fetch 请求在后台照常执行（与前台保活服务的 wakelock 相互独立）。
-  // 采用引用计数（newWakeLock 默认 referenceCounted）：acquire +1 / release -1，
-  // 归零才真正释放，允许多个使用者（轮询 + 自动连播）各自持有一份而互不干扰。
   private static PowerManager.WakeLock backgroundWakeLock;
 
   private static void acquireBackgroundWakeLock(Context context) {
@@ -1162,7 +1483,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     Intent intent = new Intent();
     String packageName = reactContext.getApplicationContext().getPackageName();
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { // 8.0及以上
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       intent.setAction("android.settings.APP_NOTIFICATION_SETTINGS");
       intent.putExtra("android.provider.extra.APP_PACKAGE", packageName);
     } else { // android 5.0-7.0
@@ -1263,7 +1584,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       promise.resolve(params);
       return;
     }
-    // 获取当前应用可用区域大小
     Window window = currentActivity.getWindow();
     Rect rect = new Rect();
     window.getDecorView().getWindowVisibleDisplayFrame(rect);
@@ -1300,14 +1620,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }
   }
 
-  /**
-   * 获取底部系统栏（三键导航条 / 手势提示条）的高度（px）。
-   * 应用开启了 edge-to-edge（setDecorFitsSystemWindows(false)），窗口会铺到系统栏下方，
-   * 因此底部悬浮控件（如播放条）需要自行让出这段高度，否则会被三键导航遮挡。
-   *
-   * ⚠️ **即使系统栏被用户隐藏（沉浸式 / 「隐藏小白条」开关），也照常返回该机型导航栏的占位高度**
-   * （需求：始终保留小白条安全距离）。详见 `resolveBottomInsetPx` 的注释。
-   */
   @ReactMethod
   public void getBottomInsetPx(Promise promise) {
     try {
@@ -1317,8 +1629,6 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         return;
       }
       int bottom = resolveBottomInsetPx(currentActivity);
-      // 解析内部用 getInsetsIgnoringVisibility：隐藏小白条（沉浸式）时 getInsets 会变 0，
-      // 但 ignoringVisibility 仍给出该机型的真实占位高度（本机实测恒为 52px），故横竖屏一致。
       lastReportedBottomInsetPx = Math.max(bottom, 0);
       promise.resolve(lastReportedBottomInsetPx);
     } catch (Throwable e) {

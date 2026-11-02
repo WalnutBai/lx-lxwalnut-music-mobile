@@ -52,10 +52,6 @@ function WrappedComponent(Component: any) {
 }
 
 export default () => {
-  // 延迟获取屏幕组件：registerScreens() 仅在 app 启动 init() 时调用，
-  // 此时整张模块图已初始化完成。避免在模块加载期因
-  // Home → @/navigation → registerScreens → @/screens 的循环依赖
-  // 导致 require('@/screens') 解析为 undefined 而抛 "Cannot read property 'Home' of undefined"。
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const screens = require('@/screens')
   const Home = screens.Home

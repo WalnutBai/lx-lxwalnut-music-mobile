@@ -20,9 +20,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; on
     const isUnmountedRef = useRef(false)
     const requestIdRef = useRef(0)
     const loadingQueryKeyRef = useRef<string | null>(null)
-    // 补页循环的令牌：任何一次新的搜索 / 新的点击播放都会 +1，作废上一次的补页循环。
-    // ⚠️ 补页循环与搜索请求共用 searchMusicState.listInfos[源].key 作在途令牌，
-    //    两者并发时会把对方的 key 冲掉（对方拿到 []，界面表现为「搜索没结果」）。
     const prefetchTokenRef = useRef(0)
     useImperativeHandle(
       ref,
@@ -87,7 +84,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; on
       }
     }, [])
 
-    // 长按播放器定位：当前歌曲来自搜索结果时，等结果列表里出现这首歌再滚过去
     const jumpScrollCleanupRef = useRef<(() => void) | null>(null)
     useEffect(() => {
       const handleJumpPosition = () => {
@@ -184,9 +180,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; on
       }
       if (!musicInfo) return
 
-      // 点搜索歌曲：把这一首加入「试听列表」(DEFAULT) 留存，但不切换过去播放——
-      // 临时列表(TEMP)负责把整张搜索结果当临时歌单给用户连听，两者互不干扰。
-      // 刻意不调用 playList(DEFAULT)，否则会把当前播放切到试听列表、耽误临时列表的整列连听。
       void addListMusics(
         LIST_IDS.DEFAULT,
         [musicInfo],
@@ -201,9 +194,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; on
         const maxPrefetchPages = 50
         const prefetchEnd = Math.min(listInfo.maxPage, listInfo.page + maxPrefetchPages)
         for (let page = listInfo.page + 1; page <= prefetchEnd; page++) {
-          // ⚠️ 列表已卸载（用户清空关键词 / 换词 → 本组件被卸载）时必须停止补页。
-          //    否则在途请求会继续改写 searchMusicState.listInfos[源].key，
-          //    把用户新一次搜索写入的 key 冲掉 → 新搜索被判过期 → 返回 []（第二次搜索没结果）。
           if (
             isUnmountedRef.current ||
             prefetchTokenRef.current !== prefetchToken ||
@@ -214,10 +204,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; on
             return
           }
           const fullList = await search(text, page, source)
-          // ⚠️ 绝不能把空列表写进 TEMP：临时列表被写空后 watchList 会判定
-          //    「当前播放的歌已不在列表里」→ playNext → 列表为空 → handleToggleStop()
-          //    → setPlayMusicInfo(null, null) + setProgress(0,0)，播放器与进度被一起清掉。
-          //    返回空数组只有两种可能：查询已被新搜索改写（上面已拦），或确无更多数据。
           if (
             isUnmountedRef.current ||
             prefetchTokenRef.current !== prefetchToken ||
@@ -240,7 +226,6 @@ export default forwardRef<MusicListType, { onOpenDetail: (item: any) => void; on
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onPlayList={handlePlayList}
-        // 双 Dock 折叠（2026-10-30）：`OnlineList` 已透传 onScroll（index.tsx:55/97/411），这里只转一手
         onScroll={onScroll}
         forcePlayList
         checkHomePagerIdle

@@ -10,12 +10,6 @@ export interface SearchResult {
   source: LX.OnlineSource
 }
 
-/**
- * 按搜索关键词重新排序列表
- * @param list 歌曲列表
- * @param keyword 搜索关键词
- * @returns 排序后的列表
- */
 const handleSortList = (list: ListInfoItem[], keyword: string) => {
   let arr: any[] = []
   for (const item of list) {

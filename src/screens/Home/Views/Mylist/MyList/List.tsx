@@ -92,7 +92,7 @@ const FixedListItem = memo(
           </Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
-          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+          <Icon name="dots-vertical" color={theme['c-font-label']} size={12} />
         </TouchableOpacity>
       </View>
     )
@@ -301,7 +301,7 @@ const ListItem = memo(
           </View>
         )}
         <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
-          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+          <Icon name="dots-vertical" color={theme['c-font-label']} size={12} />
         </TouchableOpacity>
       </Animated.View>
     )
@@ -487,15 +487,12 @@ export default ({
     })
   }
 
-  // 恢复完成前禁止保存：FlatList 重挂载时会触发一次初始 onScroll(offset=0)，
-  // 若此时保存会覆盖已记忆的位置（返回首页时抽屉抖动重建视图 → FlatList 重挂载 → 记忆变 0）
   const restoredRef = useRef(false)
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!restoredRef.current) return
     void saveListPosition(LIST_SCROLL_POSITION_KEY, nativeEvent.contentOffset.y)
   }
 
-  // 数据就绪后恢复上次滚动位置；恢复成功前 onScroll 不保存（防覆盖）
   useEffect(() => {
     if (restoredRef.current || allList.length === 0) return
     let cancelled = false

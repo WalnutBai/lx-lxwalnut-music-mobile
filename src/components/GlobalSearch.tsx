@@ -1,23 +1,21 @@
 import { memo, useRef, useState } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { StyleSheet, View, TouchableOpacity } from 'react-native'
 import Input, { type InputType } from '@/components/common/Input'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { useNavActiveId } from '@/store/common/hook'
 import { getSearchPlaceholder, getSearchScope } from '@/core/contextSearch'
 
 const GlobalSearch = () => {
   const theme = useTheme()
+  const surface = useSurface()
   const navId = useNavActiveId()
   const scope = getSearchScope(navId)
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
-  // 阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变，大屏 ≈1.45。
-  // 搜索框原为静态尺寸（高 32 / 最大宽 220 / 字号 1.3 封顶），整页放大后
-  // 相对过小；宽高/字号/图标全部 ×k 与页面比例保持一致
   const { width } = useWindowSize()
   const k = getPageScaleSoft(width)
   const s = (v: number) => Math.round(v * k)
@@ -43,8 +41,11 @@ const GlobalSearch = () => {
         size={Math.round(14 * k)}
         style={{
           ...styles.input,
-          backgroundColor: theme['c-primary-input-background'],
+          backgroundColor: surface.surface,
+          borderColor: surface.border,
+          borderWidth: StyleSheet.hairlineWidth,
           height: s(32),
+          paddingLeft: s(12),
           paddingRight: s(30),
         }}
       />
@@ -73,6 +74,7 @@ const styles = createStyle({
   },
   input: {
     height: 32,
+    borderRadius: 999,
     paddingRight: 30,
   },
   searchBtn: {

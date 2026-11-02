@@ -2,7 +2,7 @@ import searchSonglistState, { type Source, type ListInfoItem } from '@/store/sea
 import searchSonglistActions, { type SearchResult } from '@/store/search/songlist/action'
 import musicSdk from '@/utils/musicSdk'
 import { toast } from '@/utils/tools'
-import { assertQishuiEnabled, isQishuiEnabled } from '@/core/qishui'
+import { isSearchPlatformEnabled } from '@/core/onlineVisibility'
 
 export const setSource: (typeof searchSonglistActions)['setSource'] = (source) => {
   searchSonglistActions.setSource(source)
@@ -23,7 +23,6 @@ export const search = async (
   page: number,
   sourceId: Source
 ): Promise<ListInfoItem[]> => {
-  assertQishuiEnabled(sourceId)
   if (sourceId === 'bilibili') {
     toast('哔哩哔哩音源暂不支持歌单搜索')
     return []
@@ -39,10 +38,10 @@ export const search = async (
     for (const source of searchSonglistState.sources) {
       if (
         source == 'all' ||
-        (source === 'qs' && !isQishuiEnabled()) ||
         (page > 1 && page > searchSonglistState.maxPages[source]!)
       )
         continue
+      if (!isSearchPlatformEnabled(source)) continue
       task.push(
         (
           (musicSdk[source]?.songList.search(

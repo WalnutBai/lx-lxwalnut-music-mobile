@@ -1,9 +1,3 @@
-// 专辑 Tab：按「专辑名+歌手」复合 key 分组
-// 布局双模式（由顶部设置面板控制）：网格（album 图标，3 列基准小屏 2 列）/ 列表（menu 图标）
-// 排序：按专辑名称（正序/倒序由设置面板控制）；搜索框常驻顶部 Tab 栏区域，本页按 searchKeyword 过滤
-// 无封面时显示黑胶光碟占位
-// 点击专辑 → 同屏切换详情（与 App 全局一致：视图切换而非 push 新屏幕）；列表常驻挂载，
-// 详情打开时仅隐藏（保留滚动位置，返回不重置），详情透明背景继承上一级 PageContent 不透底
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
@@ -19,7 +13,6 @@ import DetailSongList from './DetailSongList'
 import type { LocalAlbum, LocalSong } from '../types'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
 
-// 网格自适应参数（照搬歌单页面 Songlist/List）
 const MIN_WIDTH = scaleSizeW(110)
 const GAP = scaleSizeW(20)
 
@@ -35,13 +28,9 @@ export default ({
   onViewModeChange,
 }: {
   songs: LocalSong[]
-  /** 视图模式（由顶部设置面板控制） */
   viewMode: ViewMode
-  /** 正序/倒序（按专辑名称） */
   sortOrder: 'asc' | 'desc'
-  /** 顶部常驻搜索框关键词 */
   searchKeyword: string
-  /** 下拉刷新（更新软件自身下载目录） */
   refreshing: boolean
   onRefresh: () => void
   onViewModeChange: () => void
@@ -51,13 +40,9 @@ export default ({
   const { onLayout, width } = useLayout()
   const isHorizontalMode = useHorizontalMode()
   const listColumnCount = isHorizontalMode ? 2 : 1
-  // 整页等比（基准 = 用户手机横屏实测 869dp，见 getPageScale）：手机 k=1 逐像素不变
   const { width: windowW } = useWindowSize()
   const pageScale = getPageScale(windowW)
   const bottomSafePadding = useBottomPlayerSafePadding()
-  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
-  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
-  // 详情视图：点专辑切到该专辑歌曲列表（同屏条件渲染，与 NewListUI→MusicList 一致）
   const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
 
   const albums = useMemo(() => {
@@ -80,13 +65,11 @@ export default ({
       if (!album.path && s.path) album.path = s.path
     }
     const list = [...map.values()]
-    // 按专辑名称排序（正序/倒序）
     list.sort((a, b) => a.name.localeCompare(b.name))
     if (sortOrder === 'desc') list.reverse()
     return list
   }, [songs, sortOrder])
 
-  // 顶部搜索框过滤：仅匹配当前专辑列表的 专辑名/歌手
   const filteredAlbums = useMemo(() => {
     if (!searchKeyword) return albums
     const kw = searchKeyword.toLowerCase()
@@ -112,7 +95,6 @@ export default ({
     return { num, width: (width - GAP) / num }
   }, [isHorizontalMode, width])
 
-  // 网格补白项（对齐歌单页面：最后一行不足时补透明项）
   const gridList = useMemo(() => {
     if (width === 0) return filteredAlbums
     const list = [...filteredAlbums]
@@ -137,7 +119,6 @@ export default ({
         onPress={() => handleOpen(item)}
       >
         <View style={{ ...styles.coverWrap, marginRight: 10 * pageScale }}>
-          {/* 无封面时 Image 组件内置「无封面」默认占位图标 */}
           <LocalCover
             uri={item.picUrl}
             path={item.path}
@@ -191,12 +172,7 @@ export default ({
 
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
-      {/* 列表常驻挂载：详情打开时仅隐藏（透明度 + 禁用触摸），保留原生滚动位置（返回不重置到顶部）；
-          详情以绝对覆盖层替换显示，透明背景继承 PageContent，无视图叠加透底 */}
       <View style={{ flex: 1, opacity: detail ? 0 : 1 }} pointerEvents={detail ? 'none' : 'auto'}>
-        {/* 渲染分支：width===0（布局未测量）时不渲染任何列表内容——
-            否则网格记忆模式下会先以列表渲染一瞬再切网格（useLayout 初始 width=0）。
-            测量完成（onLayout）后直接以记忆的网格形态出现 */}
         {viewMode === 'grid' && width > 0 ? (
           <FlatList
             key={`grid_${rowInfo.num}`}
@@ -209,10 +185,6 @@ export default ({
             columnWrapperStyle={{ justifyContent: 'space-evenly' }}
             maxToRenderPerBatch={4}
             windowSize={8}
-            // ⚠️ 关闭裁剪：本网格是多列 + 可变行高（标题 1~2 行、副标题可有可无），
-            // 无法提供 getItemLayout，Android 上 removeClippedSubviews 会依据「估算」的
-            // 单元格位置裁剪原生视图，估算偏差时会把仍在视口内的卡片整张裁掉（滑动时消失、回滑才出现）。
-            // 渲染窗口已由 windowSize={8} 限住，关掉裁剪的内存代价很小。
             removeClippedSubviews={false}
             style={{ flex: 1 }}
             contentContainerStyle={{ paddingBottom: bottomSafePadding }}

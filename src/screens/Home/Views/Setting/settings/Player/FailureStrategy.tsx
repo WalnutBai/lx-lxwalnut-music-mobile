@@ -8,6 +8,7 @@ import { createStyle } from '@/utils/tools'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import SubTitle from '../../components/SubTitle'
+import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 
 const DEFAULT_STRATEGY = [
   'lowerQuality',
@@ -189,7 +190,7 @@ export default memo(() => {
   const theme = useTheme()
   const failureStrategy = useSettingValue('player.failureStrategy')
   const isEnableAutoToggleSource = useSettingValue('player.enableAutoToggleSource')
-  const subContainerOpacity = useSettingValue('theme.subContainerOpacity')
+  const subContainerOpacity = 30
 
   const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
   const subMatch = subContentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
@@ -352,6 +353,7 @@ export default memo(() => {
   return (
     <SubTitle title={t('setting_play_failure_strategy')} collapsible sectionId="setting_play_failure_strategy">
       <View style={[styles.list, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`, padding: 8, borderRadius: 8 }]}>
+        <IsEnableFailureStrategy />
         {strategyList.map((item, idx) => {
           const anim = animsRef.current[idx] ?? createAnim()
           const isDragSource = draggingIndex === idx

@@ -17,17 +17,13 @@ import { useSettingValue } from '@/store/setting/hook'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
 import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
 import usePageScale from '../usePageScale'
-// 转场元素容器：RNN 会把带这个 nativeID 的 view 摘到窗口级 overlay 做入场动画，
-// 期间按下其内部按钮会让 RN 测量到「不在任何 ReactRootView 内」的视图而崩进程。
 import TransitionGuardView from '../../components/TransitionGuardView'
 
-// 页头高度设计值 42（渲染 = 设计值 × 页面等比系数，见 usePageScale）
 export const HEADER_HEIGHT_RAW = 42
 
 const Title = () => {
   const theme = useTheme()
   const { s } = usePageScale()
-  // 「显示专辑」是四套独立配置字段，按当前方向档案读（详见 usePlayDetailProfileValue）
   const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const playMusicInfo = usePlayMusicInfo()
   const musicInfo = playMusicInfo.musicInfo
@@ -42,7 +38,6 @@ const Title = () => {
       (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
     )
       return
-    // 2026-09-26 用户定稿：歌手区整体一个点击事件，点一下弹艺人选择窗（含全部歌手）。
     void handleShowArtistDetail(
       commonState.componentIds[commonState.componentIds.length - 1]?.id!,
       musicInfo,
@@ -116,8 +111,6 @@ const Title = () => {
 
     return (
       <View style={styles.singerContainer}>
-        {/* 2026-09-26 用户定稿：歌手区是一个整体点击区 —— 一块区域一个点击事件，
-            区域内显示当前歌曲的全部歌手，点一下弹艺人选择窗（不再逐个歌手独立响应）。 */}
         <TouchableOpacity onPress={() => handleArtistPress()}>
           <Text style={[styles.singerText, { fontSize: s(12) }]} size={12} color={theme['c-font-label']}>
             {musicInfo.artists.map((artist) => artist.name).join(' / ')}

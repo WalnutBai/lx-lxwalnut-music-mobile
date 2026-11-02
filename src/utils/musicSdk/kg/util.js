@@ -27,11 +27,6 @@ export const decodeLyric = (str) =>
 //   console.log(str)
 // })
 
-/**
- * 签名
- * @param {*} params
- * @param {*} apiver
- */
 export const signatureParams = (params, platform = 'android', body = '') => {
   let keyparam = 'OIlwieks28dk2k092lksi2UIkp'
   if (platform === 'web') keyparam = 'NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt'
@@ -41,12 +36,6 @@ export const signatureParams = (params, platform = 'android', body = '') => {
   return toMD5(sign_params)
 }
 
-/**
- * 创建一个适用于KG的Http请求
- * @param {*} url
- * @param {*} options
- * @param {*} retryNum
- */
 export const createHttpFetch = async (url, options, retryNum = 0) => {
   if (retryNum > 2) throw new Error('try max num')
   let result

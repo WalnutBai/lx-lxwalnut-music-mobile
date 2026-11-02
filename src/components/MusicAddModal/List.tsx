@@ -89,7 +89,6 @@ export default ({
   const uid = useWyUid()
   const [isRefreshing, setIsRefreshing] = useState(false)
 
-  // Req3: 切换标签时实时刷新在线歌单
   const refreshOnlinePlaylists = useCallback(async (type: 'wy' | 'tx' | 'kg') => {
     if (isRefreshing) return
     setIsRefreshing(true)
@@ -166,7 +165,6 @@ export default ({
       return txPlaylists
     }
     if (playlistType === 'kg') {
-      // Req2: 过滤掉收藏的他人歌单，只保留用户自建歌单
       return kgPlaylists
         .filter(p => !p.isCollected)
         .map(p => ({

@@ -103,31 +103,11 @@ const DATA_SELECTION_KEYS = [
   '@webdav_music_config',
 ] as const
 
-/*
-  备份 / 云同步时按 key 排除 —— **导入侧（恢复）生效**。
-
-  先说准它今天到底管什么，别把推导当事实（2026-10-30 自查更正）：
-  - **导出侧已经不再收集存储快照**：`getAllDataForSync` 里 `data.appStorage` 那段被删掉了
-    （见下面 `:210-216` 的注释：几百次 bridge 往返、且从未写进任何上传文件）。
-    所以「缓存会跟着备份上传」这个说法**在当前代码下不成立**。
-  - 真正生效的地方是**恢复**：`restoreBackupData`（`:289`）用 `importDataSnapshot(snapshot, shouldExcludeStorageKey)`
-    过滤旧版 `backup.json` 里遗留的 `appStorage`。
-
-  那为什么还要加下面三项？**前瞻保险**，不是当下的流量问题：
-  2026-10-30 下游 UI 同步新增了「榜单封面表 / 歌单广场状态 / 热搜池」三个渲染缓存键。
-  它们都是设备本地缓存（下游对应实现也是 SharedPreferences 本地），一旦将来有人重新开启
-  「全量存储快照」收集或做整机搬迁，这三个键就会凭空跨端；恢复别人的缓存只会先显示陈旧封面，
-  没有任何收益。用 `storageDataPrefix` 常量而不是字面量，键前缀改了这里自动跟上。
-
-  ⚠️ **不要**把用户数据加进这个列表：`@search_history_list` / `@play_history` / `@play_stats` 这类
-  必须跨端（那是用户可见的东西，被排除掉等于丢数据）。
-*/
 const shouldExcludeStorageKey = (key: string) =>
   DATA_SELECTION_KEYS.includes(key as (typeof DATA_SELECTION_KEYS)[number]) ||
   key.startsWith('@list__') ||
   key.startsWith('@user_api__') ||
   key === '@theme' ||
-  // 渲染缓存（设备本地，不跨端）
   key.startsWith(storageDataPrefix.boardCovers) ||
   key.startsWith(storageDataPrefix.plazaState) ||
   key === storageDataPrefix.hotSearchPool
@@ -213,12 +193,6 @@ export const getAllDataForSync = async (selection?: LX.ConfigFile.BackupSelectio
     for (const api of userApiList) userApiScripts[api.id] = await getUserApiScript(api.id)
     data.userApis = { list: userApiList, scripts: userApiScripts }
     data.recognitionSource = await musicRecognition.getRecognitionSource()
-    /*
-      ⚠️ 不再收集 data.appStorage（全量存储快照）：以前这里会逐 key 读一遍 AsyncStorage
-      并 JSON.parse（用户有几百个 URL 缓存键时就是几百次 bridge 往返），但收集结果
-      从未写进任何上传文件（createWebDAVBackupFiles 不消费它）—— 纯属同步卡顿的死重。
-      恢复侧的 data.appStorage 消费保留，兼容旧版云端 legacy backup.json。
-    */
   }
   const privateDirs: string[] = []
   if (actualSelection.themes) privateDirs.push('fonts')

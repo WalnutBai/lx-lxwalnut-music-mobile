@@ -7,11 +7,23 @@ export interface ProbeResponse {
   contentLength: string | null
 }
 
-/** 探测音频文件：优先 HEAD，不支持时降级为 GET Range（落盘探测，避免整读大响应体 OOM）。 */
+const HEAD_TIMEOUT_MS = 10 * 1000
+
 export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<ProbeResponse> => {
   const detail = getLogFilter('source_test_detail')
   const tag = sourceTag ? `[${sourceTag}]` : '[源测试]'
-  const headResponse = await fetch(url, { method: 'HEAD' })
+  const headController = new AbortController()
+  const headTimer = setTimeout(() => headController.abort(), HEAD_TIMEOUT_MS)
+  let headResponse: Response
+  try {
+    headResponse = await fetch(url, { method: 'HEAD', signal: headController.signal })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    sourceTestLog.event(`${tag} 首次获取 URL 失败 (${message.includes('abort') ? '超时' : '网络错误'})`, `${tag} 首次获取 URL 失败`)
+    throw new Error(`音频探测失败: ${message}`)
+  } finally {
+    clearTimeout(headTimer)
+  }
 
   if (detail) {
     sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url}`)
@@ -37,8 +49,6 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
         ok: getResult.status >= 200 && getResult.status < 400,
         headers: getResult.headers as unknown as Headers,
       } as Response
-      // 优先用落盘探测解析出的完整大小（含文件 stat 兜底），
-      // 服务器忽略 Range 且无大小头时 headers 取不到，必须用 totalBytes
       if (getResult.totalBytes > 0) {
         contentLength = String(getResult.totalBytes)
       } else {
@@ -48,9 +58,6 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
       }
     }
 
-    // 第三优先级：无 UA 探测失败后，带浏览器 UA 再试一次。
-    // 部分代理/CDN（如 Meting API）对无 UA / 非浏览器 UA 的探测返回 418/403，
-    // 但正常播放可用；带 UA 只能兜底，不能作为默认（网易 d1 对 UA 探测反而 403）。
     if (!getResult || getResult.status >= 400) {
       if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] 无UA探测失败，带浏览器UA重试`)
       const uaResult = await probeGetRangeToFile(url, { 'User-Agent': BROWSER_USER_AGENT })
@@ -76,10 +83,6 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
     headResponse.status < 300 &&
     (!headCl || headCl === '0')
   ) {
-    // 流式响应（HEAD 200 但无 Content-Length，如 mflac 解密中转 decrypt.php）：
-    // HEAD 不回大小，但这类服务通常支持 Range（实测 decrypt.php：GET Range 0-0 → 206 + Content-Range 总量）。
-    // 用 bytes=0-0 GET 探测拿总量。⚠️ 只信响应头（Content-Range 总量 / Content-Length），
-    // 不用落盘 stat 兜底——若服务忽略 Range 全量回流，超时截断的 stat 是部分大小，会错误归类音质。
     if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] HEAD 200 无Content-Length(流式)，降级为GET Range探测`)
     const rangeProbe = async (extraHeaders: Record<string, string> = {}): Promise<string | null> => {
       const r = await probeGetRangeToFile(url, extraHeaders)
@@ -126,12 +129,10 @@ const CONTENT_TYPE_MAP: Record<string, string> = {
   'audio/x-ogg': 'ogg',
 }
 
-/** 从 Content-Type 头解析音频扩展名 */
 export const getContentTypeExt = (contentType: string | null): string => {
   return CONTENT_TYPE_MAP[contentType || ''] || ''
 }
 
-/** 从 Content-Disposition 头解析真实文件名（最准确） */
 export const getRealFileName = (contentDisposition: string | null): string => {
   if (!contentDisposition) return ''
   const filenameMatch = contentDisposition.match(/filename[*]?=(?:UTF-8''|")?([^";\s]+)/i)

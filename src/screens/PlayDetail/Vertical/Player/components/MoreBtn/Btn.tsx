@@ -2,8 +2,8 @@ import { TouchableOpacity } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
 import { scaleSizeW } from '@/utils/pixelRatio'
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 import React, { forwardRef } from 'react'
 
 export const BTN_WIDTH = scaleSizeW(36)
@@ -20,7 +20,7 @@ const Btn = forwardRef(({
   onPress: () => void
   onLongPress?: () => void
 }, ref: React.Ref<TouchableOpacity>) => {
-  const theme = useTheme()
+  const foreground = usePlayerForeground()
   return (
     <TouchableOpacity
       ref={ref}
@@ -30,8 +30,8 @@ const Btn = forwardRef(({
       onLongPress={onLongPress}
     >
       {icon.startsWith('svg:') 
-        ? <SvgIcon name={icon.replace('svg:', '')} color={color ?? theme['c-font-label']} size={BTN_ICON_SIZE} /> 
-        : <Icon name={icon} color={color ?? theme['c-font-label']} size={BTN_ICON_SIZE} />
+        ? <SvgIcon name={icon.replace('svg:', '')} color={color ?? foreground} size={BTN_ICON_SIZE} /> 
+        : <Icon name={icon} color={color ?? foreground} size={BTN_ICON_SIZE} />
       }
     </TouchableOpacity>
   )

@@ -1,20 +1,8 @@
 export interface InitState {
   playMusicInfo: {
-    /**
-     * 当前播放歌曲的列表 id
-     */
     musicInfo: LX.Player.PlayMusicInfo['musicInfo'] | null
-    /**
-     * 当前播放歌曲的列表 id
-     */
     listId: LX.Player.PlayMusicInfo['listId'] | null
-    /**
-     * 是否属于 "稍后播放"
-     */
     isTempPlay: boolean
-    /**
-     * 实际播放来源（换源后记录，不影响原始 musicInfo.source）
-     */
     actualSource: string | null
   }
   playInfo: LX.Player.PlayInfo

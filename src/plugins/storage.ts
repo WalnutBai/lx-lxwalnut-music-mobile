@@ -1,14 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { log } from '@/utils/log'
 
-/**
- * 分片存储说明
- * - 单条数据 <= limit(500000) 字符：直接以 key 存整段 JSON，读取天然原子。
- * - 超过 limit：拆成多片，主 key 的值写成 `PART_MARKER + JSON.stringify(分片key数组)`。
- * - PART_MARKER = '@___PART_A___'（新格式）；LEGACY_MARKER = '@___PART___'（旧格式，逗号分隔列表）。
- *   注意：PART_MARKER 也以 LEGACY_MARKER 开头，故所有「是否分片」判断必须先查 PART_MARKER，
- *   否则新格式会被误判为旧格式导致读取失败（历史曾因此丢数据）。
- */
 const PART_MARKER = '@___PART_A___'
 const LEGACY_MARKER = '@___PART___'
 const keySplit = ','
@@ -30,11 +22,6 @@ const buildData = (key: string, value: any, datas: Array<[string, string]>) => {
   datas.push([key, PART_MARKER + JSON.stringify(partKeys)])
 }
 
-/**
- * 安全 JSON 解析：损坏/旧版本不兼容数据解析失败时返回 null 而不是向上抛。
- * ⚠️ 铁律：storage 读取的解析失败绝不能中断上层初始化（曾导致部分用户 Init Failed），
- * 由调用方以「null → 默认值」回落。context 传 key 用于日志定位（不截断）。
- */
 const tryParse = <T>(raw: string, context?: string): T | null => {
   try {
     return JSON.parse(raw) as T
@@ -44,12 +31,10 @@ const tryParse = <T>(raw: string, context?: string): T | null => {
   }
 }
 
-/** 从主 key 的值解析出分片 key 数组（兼容新旧两种格式）；meta 损坏时按「无分片」处理 */
 const parseMeta = (meta: string): string[] => {
   if (meta.startsWith(PART_MARKER)) {
     return tryParse<string[]>(meta.slice(PART_MARKER.length), 'parseMeta') ?? []
   }
-  // 旧版：LEGACY_MARKER + "key0,key1,..."
   return meta.replace(LEGACY_MARKER, '').split(keySplit)
 }
 
@@ -63,7 +48,6 @@ export const saveData = async (key: string, value: any) => {
   const datas: Array<[string, string]> = []
   buildData(key, value, datas)
 
-  // 读取旧分片 key，仅用于写成功后清理，不影响本次写入安全性
   let oldPartKeys: string[] = []
   try {
     const old = await AsyncStorage.getItem(key)
@@ -71,14 +55,10 @@ export const saveData = async (key: string, value: any) => {
       oldPartKeys = parseMeta(old)
     }
   } catch {
-    /* 读旧指针失败不影响写入 */
   }
 
   try {
-    // 关键：分片与新主指针在同一次 multiSet 内写入，主 key 绝不会被先删除；
-    // 即使写入中途进程被杀（如重载），旧主指针 + 旧分片仍在，数据完整可读。
     await AsyncStorage.multiSet(datas)
-    // 写成功后再清理不再使用的旧分片（失败无妨，仅残留少量空间）
     const stale = oldPartKeys.filter((k) => !datas.some(([dk]) => dk === k))
     if (stale.length) {
       try {

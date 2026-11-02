@@ -29,7 +29,6 @@ const AppLogo = memo(({ size = 28 }: AppLogoProps) => {
           { scale },
         ]
       } catch {
-        // 无效的 transform 字符串，忽略
       }
     }
     return (

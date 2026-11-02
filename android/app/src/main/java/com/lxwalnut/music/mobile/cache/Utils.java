@@ -6,12 +6,6 @@ import java.io.File;
 
 // https://github.com/midas-gufei/react-native-clear-app-cache/tree/master/android/src/main/java/com/learnta/clear
 public class Utils {
-  /**
-   * 获取目录文件大小
-   *
-   * @param dir
-   * @return
-   */
   static public long getDirSize(File dir) {
     if (dir == null || !dir.isDirectory()) return 0;
     long dirSize = 0;
@@ -22,18 +16,12 @@ public class Utils {
         dirSize += file.length();
       } else if (file.isDirectory()) {
         dirSize += file.length();
-        dirSize += getDirSize(file); // 递归调用继续统计
+        dirSize += getDirSize(file);
       }
     }
     return dirSize;
   }
 
-  /**
-   * 判断当前版本是否兼容目标版本的方法
-   *
-   * @param VersionCode
-   * @return
-   */
   static public boolean isMethodsCompat(int VersionCode) {
     int currentVersion = android.os.Build.VERSION.SDK_INT;
     return currentVersion >= VersionCode;
@@ -48,11 +36,6 @@ public class Utils {
     return context.getExternalCacheDir();
   }
 
-  /**
-   * 清除缓存目录
-   * 目录
-   * 当前系统时间
-   */
   static public int clearCacheFolder(File dir, long curTime) {
     int deletedFiles = 0;
     if (dir == null || !dir.isDirectory()) return deletedFiles;

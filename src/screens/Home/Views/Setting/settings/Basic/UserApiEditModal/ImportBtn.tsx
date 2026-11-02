@@ -1,4 +1,8 @@
 import { useMemo, useRef } from 'react'
+import { StyleSheet, View } from 'react-native'
+
+const FAB_CROSS = 22
+const FAB_BAR = 2
 
 import DorpDownMenu, {
   type DorpDownMenuProps as _DorpDownMenuProps,
@@ -14,13 +18,17 @@ import { useTheme } from '@/store/theme/hook'
 
 interface BtnProps {
   btnStyle?: _DorpDownMenuProps<any[]>['btnStyle']
+  textColor?: string
+  textSize?: number
+  fab?: boolean
 }
 
-export default ({ btnStyle }: BtnProps) => {
+export default ({ btnStyle, textColor, textSize = 14, fab = false }: BtnProps) => {
   const t = useI18n()
   const theme = useTheme()
   const scriptImportExportRef = useRef<ScriptImportExportType>(null)
   const scriptImportOnlineRef = useRef<ScriptImportOnlineType>(null)
+  const plusColor = textColor ?? theme['c-button-font']
 
   const importTypes = useMemo(() => {
     return [
@@ -48,12 +56,61 @@ export default ({ btnStyle }: BtnProps) => {
   }
 
   return (
-    <DorpDownMenu btnStyle={btnStyle} menus={importTypes} center onPress={handleAction}>
-      <Text size={14} color={theme['c-button-font']}>
-        {t('user_api_btn_import')}
-      </Text>
+    <DorpDownMenu
+      btnStyle={btnStyle}
+      menus={importTypes}
+      center
+      ripple={fab ? { color: 'transparent' } : undefined}
+      menuWidth={fab ? 140 : undefined}
+      onPress={handleAction}
+    >
+      {fab ? (
+        <View style={styles.fabCross}>
+          <View
+            style={[
+              styles.fabBar,
+              {
+                left: 0,
+                top: (FAB_CROSS - FAB_BAR) / 2,
+                width: FAB_CROSS,
+                height: FAB_BAR,
+                backgroundColor: plusColor,
+              },
+            ]}
+          />
+          <View
+            style={[
+              styles.fabBar,
+              {
+                left: (FAB_CROSS - FAB_BAR) / 2,
+                top: 0,
+                width: FAB_BAR,
+                height: FAB_CROSS,
+                backgroundColor: plusColor,
+              },
+            ]}
+          />
+        </View>
+      ) : (
+        <Text size={textSize} color={textColor ?? theme['c-button-font']}>
+          {t('user_api_btn_import')}
+        </Text>
+      )}
       <ScriptImportExport ref={scriptImportExportRef} />
       <ScriptImportOnline ref={scriptImportOnlineRef} />
     </DorpDownMenu>
   )
 }
+
+const styles = StyleSheet.create({
+  fabCross: {
+    width: FAB_CROSS,
+    height: FAB_CROSS,
+    transform: [{ translateY: -2 }],
+  },
+  fabBar: {
+    position: 'absolute',
+    borderRadius: 1,
+  },
+})
+

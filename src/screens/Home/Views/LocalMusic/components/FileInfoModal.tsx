@@ -1,8 +1,3 @@
-// 文件信息弹窗（歌曲行「三点」菜单 → 文件信息）：
-// 展示 歌曲大小/时长/歌手/歌名/专辑/修改时间/文件位置，底部「加入排除列表」按钮
-// 修改时间：优先用扫描存储的 ctime；旧数据无 ctime 时打开弹窗实时 stat 补读文件修改时间
-// 文件位置行可点击复制（Clipboard）
-// 加入排除列表 = 把该歌曲所在文件夹写入排除列表(blockFolders)并热更新移除该文件夹全部歌曲
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { TouchableOpacity, View, StyleSheet } from 'react-native'
 import Text from '@/components/common/Text'
@@ -28,12 +23,10 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
   const t = useI18n()
   const modalRef = useRef<ModalType>(null)
   const [song, setSong] = useState<LocalSong | null>(null)
-  // 修改时间（毫秒）：旧缓存无 ctime 时实时读取文件系统
   const [mtime, setMtime] = useState(0)
 
   useImperativeHandle(ref, () => ({
     show(s: LocalSong) {
-      // 先弹出弹窗（不阻塞），size / 修改时间后台补读
       setSong(s)
       setMtime(s.ctime || 0)
       modalRef.current?.setVisible(true)
@@ -54,7 +47,6 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
     },
   }))
 
-  // 文件位置：点击复制到剪贴板
   const handleCopyPath = () => {
     if (!song) return
     void Clipboard.setString(song.path)
@@ -87,7 +79,6 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
           value: song.singer || t('local_music_unknown_artist'),
         },
         { label: t('local_music_file_album'), value: song.album || t('local_music_unknown_album') },
-        // 真实音质：检测到（有 quality）才显示音质行与音频参数行
         ...(song.quality
           ? [
               {
@@ -117,7 +108,14 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
   return (
     <Modal ref={modalRef} animationType="fade" transparent bgColor="rgba(0,0,0,0.5)">
       <View style={styles.wrap}>
-        <View style={{ ...styles.card, backgroundColor: theme['c-content-background'] }}>
+        {/* 与底栏同款暗色卡 */}
+        <View
+          style={{
+            ...styles.card,
+            backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+            borderColor: theme['c-surface-border'],
+          }}
+        >
           <Text size={15} color={theme['c-font']} style={styles.title}>
             {t('local_music_file_info_title')}
           </Text>
@@ -126,7 +124,6 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
               <Text size={13} color={theme['c-font-label']} style={styles.rowLabel}>
                 {row.label}
               </Text>
-              {/* 文件位置行：点击复制 */}
               {index === rows.length - 1 ? (
                 <TouchableOpacity
                   style={styles.rowValue}

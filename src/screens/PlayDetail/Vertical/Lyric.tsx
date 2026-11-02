@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
+import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import {
   View,
   FlatList,
@@ -12,6 +12,7 @@ import {
 } from 'react-native'
 import {
   type Line,
+  type WordLines,
   isCurrentWordLyricForced,
   useLrcPlay,
   useLrcSet,
@@ -21,18 +22,14 @@ import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
-// 歌词字号 / 对齐都是「四套独立配置」字段（按 样式×方向 分档）。
-// 必须用 usePlayDetailProfileValue：useSettingValue 把值缓存在 useState 里、要等延迟的
-// configUpdated 才刷新，旋转后新方向首帧会读到上一个方向的值并上屏。
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
 import LyricWord from '../components/LyricWord'
+import InterludeDots, { isBreathingInterlude } from '../components/InterludeDots'
 import { setSpText } from '@/utils/pixelRatio'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import { useWindowSize } from '@/utils/hooks'
-import { useBgPic } from '@/store/common/hook'
-// 歌词配色跟随背景图明暗反色（取不到图时回落主题色，见 hook 内注释）
+import { useWindowDimensions } from 'react-native'
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import { togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
@@ -48,44 +45,43 @@ interface LineProps {
   line: Line
   lineNum: number
   activeLine: number
+  wordLines: WordLines
+  nextLineTime: number
+  theme: ReturnType<typeof useTheme>
+  fontSize: number
+  lineHeight: number
+  textAlign: 'left' | 'center' | 'right'
+  fontWeight: '700' | '400'
+  shouldShowWordLyric: boolean
+  enablePress: boolean
   onLayout: (lineNum: number, height: number, width: number) => void
   onPress: (index: number) => void
   isSmallWindow?: boolean
   lyricColors?: LyricColors | null
 }
 const LrcLine = memo(
-  ({ line, lineNum, activeLine, onLayout, onPress, isSmallWindow, lyricColors }: LineProps) => {
-    const theme = useTheme()
-    const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
-    const textAlign = usePlayDetailProfileValue('playDetail.style.align')
+  ({
+    line,
+    lineNum,
+    activeLine,
+    wordLines,
+    nextLineTime,
+    theme,
+    fontSize,
+    lineHeight,
+    textAlign,
+    fontWeight: lineFontWeight,
+    shouldShowWordLyric,
+    enablePress,
+    onLayout,
+    onPress,
+    isSmallWindow,
+    lyricColors,
+  }: LineProps) => {
     const isActive = activeLine == lineNum
-    const size = lrcFontSize / 10
-    const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-    const wordLines = useLrcWordSet()
-    const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
-    // 当前播放行：仅加粗（'900'），**不再 +1 字号**（2026-09-26 移除）。
-    // ⚠️ 之前当前行字号 +1（25.6→26.6），断行对比日志实证：同一句词在 box=360 下
-    //    非当前行(25.6/400)断在 `…がいい|わ`、当前行(26.6/900)断在 `…がい|いわ`，
-    //    断点差一个字 —— 行激活/失活瞬间按新字号重新断行，全部行位置跟着重排，
-    //    表现为「逐字行与普通行断行对不上、歌词页跳脱分离」。
-    //    且 28.69/27.6 = 1.0394 恰等于字号比，宽度差几乎 100% 来自 +1（TextView 900→
-    //    MiSans 630 的字重宽度影响 ≈0），去掉 +1 后激活态与非激活态断行一致，只加粗。
-    //    （历史上当前行是 +2，2026-09-20 下调为 +1。）
-    const displaySize = size
-    const lineHeight = setSpText(displaySize) * 1.3
-    // 歌词加粗（player.isLyricBold）：开启后所有行（含翻译行）统一加粗，
-    // 不再区分是否当前行 —— 层次仍由字号与配色维持。
-    const isLyricBold = useSettingValue('player.isLyricBold')
-    // ⚠️ 当前行的字重必须写 '900'，**不能**写 '700' / 'bold'：
-    //    RN 0.73 在 Android 9+ 走 `Typeface.create(typeface, mWeight, mItalic)`，数值字重
-    //    是原样透传的（node_modules/react-native/.../ReactFontManager.java:217）；而小米
-    //    HyperOS 的 /system/etc/fonts.xml 把 MiSans 可变字体按字重映射成 wght 轴值 ——
-    //    400(普通)→330、700(bold)→**450**、900→**630**。所以 '700' 只比普通粗 120/1000，
-    //    肉眼几乎看不出（本机实测就是「看得到字号变大、看不到加粗」），'900' 才高出 300。
-    const lineFontWeight = isActive ? '900' : isLyricBold ? '700' : '400'
+    const displaySize = fontSize
 
     const colors = useMemo(() => {
-      // 跟随背景反色：颜色本身已带 alpha，不再叠 opacity
       if (lyricColors) {
         return isActive
           ? ([lyricColors.active, lyricColors.activeTranslation, 1] as const)
@@ -101,15 +97,15 @@ const LrcLine = memo(
     }, [isActive, theme, lyricColors])
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-450']
-    // 翻译行没有独立逐字时间戳（LX 格式仅主歌词有）。为保证翻译与原文逐字行严格同步，
-    // 显式计算"原文逐字行总时长"，让翻译随原文行同一时刻开始、同一时刻结束。
     const mainWords = wordLines[lineNum]
     const wordTotal = mainWords?.length
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
-    const lyricLines = useLrcSet()
-    const nextLineTime = lyricLines[lineNum + 1]?.time ?? Infinity
     const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
+    const isBlankLine =
+      line.text.trim() === '' && line.extendedLyrics.every((lrc) => !lrc.trim())
+    const interludeEnd = Number.isFinite(nextLineTime) ? nextLineTime : 0
+    const showInterludeDots = isActive && isBlankLine && isBreathingInterlude(line.time, interludeEnd)
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
       onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -119,13 +115,25 @@ const LrcLine = memo(
       onPress(lineNum)
     }, [onPress, lineNum])
 
-    return (
-      <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
-        <View
-          style={[styles.line, isSmallWindow && { paddingTop: 6, paddingBottom: 6 }]}
-          onLayout={handleLayout}
-        >
-          {shouldShowWordLyric && wordLines[lineNum]?.length ? (
+    const lineBody = (
+      <View
+        style={[styles.line, isSmallWindow && { paddingTop: 6, paddingBottom: 6 }]}
+        onLayout={handleLayout}
+      >
+          {isBlankLine ? (
+            showInterludeDots ? (
+              <InterludeDots
+                startTimeMs={line.time}
+                endTimeMs={interludeEnd}
+                color={wordPlayedColor}
+                fontSize={displaySize}
+                lineHeight={lineHeight}
+                align={textAlign}
+              />
+            ) : (
+              <View style={{ height: lineHeight }} />
+            )
+          ) : shouldShowWordLyric && wordLines[lineNum]?.length ? (
             <LyricWord
               text={line.text}
               words={wordLines[lineNum]}
@@ -141,8 +149,6 @@ const LrcLine = memo(
               rowLabel={`歌词页主行${lineNum}`}
             />
           ) : (
-            // 无逐字数据 / 逐字开关关：普通静态歌词（换行瞬间一次性变色），绝不做推进式扫色 ——
-            // 没有逐字时间轴却做"随播放推进的高亮"就是假渲染（用户明确否决），宁可不动画。
             <AnimatedColorText
               style={{
                 ...styles.lineText,
@@ -160,7 +166,7 @@ const LrcLine = memo(
             </AnimatedColorText>
           )}
           {line.extendedLyrics.map((lrc, index) =>
-            isWordLyricEnabled && wordLines[lineNum]?.length ? (
+            shouldShowWordLyric && wordLines[lineNum]?.length ? (
               <LyricWord
                 key={index}
                 text={lrc}
@@ -170,14 +176,13 @@ const LrcLine = memo(
                 unplayedColor={wordUnplayedColor}
                 playedColor={colors[1]}
                 isActive={isActive}
-                size={size * 0.8}
+                size={displaySize * 0.8}
                 textAlign={textAlign}
                 fontWeight={lineFontWeight}
                 lineHeight={lineHeight * 0.8}
                 rowLabel={`歌词页翻译${lineNum}`}
               />
             ) : (
-              // 翻译行没有逐字时间轴：普通静态歌词，同上不做推进式扫色（假渲染已否决）
               <AnimatedColorText
                 key={index}
                 style={{
@@ -189,45 +194,60 @@ const LrcLine = memo(
                 textBreakStrategy="simple"
                 color={colors[1]}
                 opacity={colors[2]}
-                size={size * 0.8}
+                size={displaySize * 0.8}
                 animate={isActive}
               >
                 {lrc}
               </AnimatedColorText>
             )
           )}
-        </View>
+      </View>
+    )
+    return enablePress ? (
+      <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
+        {lineBody}
       </TouchableOpacity>
+    ) : (
+      lineBody
     )
   },
   (prevProps, nextProps) => {
-    return (
+    const unchanged =
       prevProps.line === nextProps.line &&
-      prevProps.activeLine != nextProps.lineNum &&
-      nextProps.activeLine != nextProps.lineNum &&
-      prevProps.onPress === nextProps.onPress &&
-      prevProps.lyricColors === nextProps.lyricColors
-    )
+      prevProps.wordLines === nextProps.wordLines &&
+      prevProps.nextLineTime === nextProps.nextLineTime &&
+      prevProps.theme === nextProps.theme &&
+      prevProps.lyricColors === nextProps.lyricColors &&
+      prevProps.fontSize === nextProps.fontSize &&
+      prevProps.lineHeight === nextProps.lineHeight &&
+      prevProps.textAlign === nextProps.textAlign &&
+      prevProps.fontWeight === nextProps.fontWeight &&
+      prevProps.shouldShowWordLyric === nextProps.shouldShowWordLyric &&
+      prevProps.enablePress === nextProps.enablePress &&
+      prevProps.isSmallWindow === nextProps.isSmallWindow &&
+      prevProps.onPress === nextProps.onPress
+    if (!unchanged) return false
+    return prevProps.activeLine != nextProps.lineNum && nextProps.activeLine != nextProps.lineNum
   }
 )
-// 歌词行高预估：首屏 / 未测量行的经验高度，仅用于「跳转到当前播放行」的初次定位。
-// 真实行高在每行 onLayout 后被写回 lineHeights，getItemLayout 据此重算前缀偏移，
-// 滚动落点会逐步收敛到精确值。提供 getItemLayout 后，FlatList 能直接跳到任意行，
-// 不再需要「首帧同步挂载 0~当前行 所有行」（即旧 initialNumToRender={line+10} 的性能坑）。
 const EST_LINE_HEIGHT = 80
-const recomputeLyricPrefix = (infos: { spaceHeight: number; lineHeights: number[]; prefixOffsets: number[]; avgHeight: number }) => {
-  // ⚠️ 未测量行必须用「已测量行的平均高」估算，不能用固定 EST_LINE_HEIGHT：
-  // 固定 80 比真实行高（带翻译 ~65 / 无翻译 ~42）系统性偏大；而虚拟化窗口外的行永远不会
-  // 被渲染、永远拿不到真实高度，固定 80 的误差会在这些行上逐行累乘 → prefixOffsets 越深
-  // 偏差越大 → 进入定位 scrollToIndex 必然滚过头（当前行被顶出视口上方、露出下面几行）。
-  // 用已测量行的平均高后估算逼近真实分布，偏差趋近 0；一行都没量过时退回 EST_LINE_HEIGHT。
+
+interface ListLayoutInfo {
+  spaceHeight: number
+  lineHeights: number[]
+  prefixOffsets: number[]
+  avgHeight: number
+  fallbackHeight: number
+}
+
+const recomputeLyricPrefix = (infos: ListLayoutInfo) => {
   let sum = 0
   let cnt = 0
   for (let i = 0; i < infos.lineHeights.length; i++) {
     const h = infos.lineHeights[i]
     if (h > 0) { sum += h; cnt++ }
   }
-  const avg = cnt > 0 ? sum / cnt : EST_LINE_HEIGHT
+  const avg = cnt > 0 ? sum / cnt : infos.fallbackHeight
   const prefix = new Array(infos.lineHeights.length)
   let off = infos.spaceHeight
   for (let i = 0; i < infos.lineHeights.length; i++) {
@@ -242,18 +262,28 @@ const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
 export default ({ active = true }: { active?: boolean }) => {
   const lyricLines = useLrcSet()
+  const wordLines = useLrcWordSet()
   const { line } = useLrcPlay()
-  // 取一次、整列表共用：每行各调一次会挂 N 个订阅（换歌时 N 次 setState）
-  const lyricColors = useLyricColors(useBgPic())
-  const { height: winHeight } = useWindowSize()
+  const lyricColors = useLyricColors()
+  const { height: winHeight, width: winWidth } = useWindowDimensions()
   const isSmallWindow = winHeight < 700
   const theme = useTheme()
-  // 歌词页浮动播放按钮（下游 LE 1.3.9 的第三个玻璃渲染面，le_decomp.js:609230-610774）。
-  // 门有两个：设置开关 `player.liquidGlassEnabled` + 系统 API 33（AGSL 着色器）。
-  // ⚠️ 任一不满足必须把底色画回来（`c-content-background`，LE 那边叫 floatingButtonBg），
-  // 否则按钮会变成「透明但能点」的空洞——这类按钮用户只会认为坏了。
+
+  const lrcFontSize = usePlayDetailProfileValue('playDetail.vertical.style.lrcFontSize')
+  const lyricTextAlign = usePlayDetailProfileValue('playDetail.style.align')
+  const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
+  const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
+  const isLyricBold = useSettingValue('player.isLyricBold')
+  const lrcFontSizeValue = lrcFontSize / 10
+  const lrcLineHeight = setSpText(lrcFontSizeValue) * 1.3
+  const lrcFontWeight = isLyricBold ? ('700' as const) : ('400' as const)
+  const hasTranslationLine = !!lyricLines[0]?.extendedLyrics.length
+  const estimatedLineHeight =
+    lrcLineHeight + (isSmallWindow ? 12 : 20) + (hasTranslationLine ? lrcLineHeight * 0.8 + 5 : 0)
+  const estimatedSpaceHeight = (isSmallWindow ? 0.3 : 1) * winWidth
   const liquidGlassOn =
     useSettingValue('player.liquidGlassEnabled') === true && isLiquidGlassSupported()
+  const isShowPlayerOnLyric = usePlayDetailProfileValue('playDetail.isShowPlayerOnLyric')
   const isPlay = useIsPlay()
   const flatListRef = useRef<FlatList>(null)
   const isPauseScrollRef = useRef(true)
@@ -261,12 +291,20 @@ export default ({ active = true }: { active?: boolean }) => {
   const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
   const isFirstSetLrc = useRef(true)
+  const activeRef = useRef(active)
+  const lineValueRef = useRef(line)
+  lineValueRef.current = line
+  const [isListReady, setIsListReady] = useState(false)
+  const initialScrollIndex = useRef(
+    line >= 0 && line < lyricLines.length ? line : undefined
+  ).current
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
-  const listLayoutInfoRef = useRef<{ spaceHeight: number; lineHeights: number[]; prefixOffsets: number[]; avgHeight: number }>({
-    spaceHeight: 0,
+  const listLayoutInfoRef = useRef<ListLayoutInfo>({
+    spaceHeight: estimatedSpaceHeight,
     lineHeights: [],
     prefixOffsets: [],
-    avgHeight: EST_LINE_HEIGHT,
+    avgHeight: estimatedLineHeight,
+    fallbackHeight: estimatedLineHeight,
   })
   const scrollCancelRef = useRef<(() => void) | null>(null)
   const isShowLyricProgressSetting = settingState.setting['playDetail.isShowLyricProgressSetting']
@@ -302,8 +340,6 @@ export default ({ active = true }: { active?: boolean }) => {
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300)) // ensure within bounds
 
-            // 手势过程中不写 store，避免每帧触发全组件树重渲染
-            // 只在松手时一次性写入
           }
         },
         onPanResponderRelease: () => {
@@ -330,11 +366,9 @@ export default ({ active = true }: { active?: boolean }) => {
     []
   )
 
-  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = true) => {
+  const handleScrollToActive = (index = lineRef.current.line, animated: boolean = false) => {
     if (index < 0) return
     if (!flatListRef.current) return
-    // getItemLayout 已提供任意行的精确偏移（已测量行用真实高度、未测量行用预估高度），
-    // FlatList 可直接跳转到目标行，无需预先挂载 0~当前行所有行。
     try {
       flatListRef.current.scrollToIndex({ index, animated, viewPosition: 0.42 })
     } catch {}
@@ -384,60 +418,59 @@ export default ({ active = true }: { active?: boolean }) => {
   }, [])
 
   useEffect(() => {
+    const infos = listLayoutInfoRef.current
+    infos.fallbackHeight = estimatedLineHeight
+    recomputeLyricPrefix(infos)
+  }, [estimatedLineHeight])
+
+  useEffect(() => {
     listLayoutInfoRef.current.lineHeights = []
-    // prefixOffsets 必须随 lineHeights 一并重算：getItemLayout 优先取 prefixOffsets[index]，
-    // 只清 lineHeights 的话上一首歌的旧偏移会继续被用（旧歌行高普遍不同）→ 进入定位滚过头。
     recomputeLyricPrefix(listLayoutInfoRef.current)
+
+    if (isFirstSetLrc.current) {
+      isFirstSetLrc.current = false
+      lineRef.current.line = lineValueRef.current
+      lineRef.current.prevLine = lineRef.current.line
+      requestAnimationFrame(() => {
+        isPauseScrollRef.current = false
+        handleScrollToActive(lineValueRef.current, false)
+      })
+      return
+    }
+
     lineRef.current.prevLine = 0
     lineRef.current.line = 0
-    if (!flatListRef.current) return
-    flatListRef.current.scrollToOffset({
-      offset: 0,
-      animated: false,
-    })
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false })
     if (!lyricLines.length) return
     requestAnimationFrame(() => {
-      if (isFirstSetLrc.current) {
-        isFirstSetLrc.current = false
-        setTimeout(() => {
-          isPauseScrollRef.current = false
-          handleScrollToActive()
-        }, 100)
-      } else {
-        if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
-        delayScrollTimeout.current = setTimeout(() => {
-          handleScrollToActive(0)
-        }, 100)
-      }
+      if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
+      delayScrollTimeout.current = setTimeout(() => {
+        handleScrollToActive(0, false)
+      }, 100)
     })
   }, [lyricLines])
 
   useEffect(() => {
+    activeRef.current = active
+  }, [active])
+
+  useEffect(() => {
     if (line < 0) return
+    const isSequential = line - lineRef.current.line === 1
     lineRef.current.prevLine = lineRef.current.line
     lineRef.current.line = line
+    if (!activeRef.current) return
     if (!flatListRef.current || isPauseScrollRef.current) return
 
-    if (line - lineRef.current.prevLine != 1) {
-      handleScrollToActive()
-      return
-    }
-
-    handleScrollToActive()
+    handleScrollToActive(line, isSequential)
   }, [line])
 
-  // 进入歌词页（首次滑入挂载 / 常驻挂载后再次滑入切回）立即定位当前行并恢复自动跟随。
-  // ⚠️ 旧实现只有两个定位触发点：换歌词（isFirstSetLrc 整个生命周期只消费一次）和
-  //    行号变化（上方 [line] effect）。歌词页经 LyricPage 常驻挂载后再次滑入时，
-  //    行号没变 → 两个触发点都不动 → 停在旧位置，必须等下一行播放才跳过去（用户实测）。
-  // ⚠️ 定位落点偏深（当前行被顶出屏幕上方、露出下面几行）的根因：getItemLayout 对
-  //    未测量行按 EST_LINE_HEIGHT=80 估算，而单行实际 ~46-70，估算系统性偏大 → 首次
-  //    scrollToIndex 的前缀偏移比真实值大 → 滚过头。按 getItemLayout 注释的「逐步收敛」
-  //    设计，在测量回流后用更新过的前缀偏移再校正两次；偏移不再变化（已收敛）或用户
-  //    已开始手动滚动（isPauseScrollRef 变 true）则提前停。进入定位用 animated:false
-  //    瞬时到位，避免从列表顶部一路飞过去。
   useEffect(() => {
-    if (!active) return
+    if (!active) {
+      setIsListReady(false)
+      return
+    }
+    setIsListReady(false)
     let cancelled = false
     let lastOffset = -1
     const correct = () => {
@@ -449,16 +482,24 @@ export default ({ active = true }: { active?: boolean }) => {
       lastOffset = off
       handleScrollToActive(idx, false)
     }
+    let readyTimer: ReturnType<typeof setTimeout> | null = null
     const timers = [100, 350, 700, 1100, 1600].map((d, i) =>
       setTimeout(() => {
         if (cancelled) return
         if (i === 0) isPauseScrollRef.current = false
         correct()
+        if (i === 0) {
+          readyTimer = setTimeout(() => {
+            if (!cancelled) setIsListReady(true)
+          }, 120)
+        }
+        if (i === 4) setIsListReady(true)
       }, d)
     )
     return () => {
       cancelled = true
       timers.forEach(clearTimeout)
+      if (readyTimer) clearTimeout(readyTimer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
@@ -509,6 +550,15 @@ export default ({ active = true }: { active?: boolean }) => {
           line={item}
           lineNum={index}
           activeLine={line}
+          wordLines={wordLines}
+          nextLineTime={lyricLines[index + 1]?.time ?? Infinity}
+          theme={theme}
+          fontSize={lrcFontSizeValue}
+          lineHeight={lrcLineHeight}
+          textAlign={lyricTextAlign}
+          fontWeight={lrcFontWeight}
+          shouldShowWordLyric={shouldShowWordLyric}
+          enablePress={isShowLyricProgressSetting}
           onLayout={handleLineLayout}
           onPress={handleLinePress}
           isSmallWindow={isSmallWindow}
@@ -516,7 +566,22 @@ export default ({ active = true }: { active?: boolean }) => {
         />
       )
     },
-    [line, handleLineLayout, handleLinePress, isSmallWindow, lyricColors]
+    [
+      line,
+      wordLines,
+      lyricLines,
+      theme,
+      lrcFontSizeValue,
+      lrcLineHeight,
+      lyricTextAlign,
+      lrcFontWeight,
+      shouldShowWordLyric,
+      isShowLyricProgressSetting,
+      handleLineLayout,
+      handleLinePress,
+      isSmallWindow,
+      lyricColors,
+    ]
   )
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
@@ -536,7 +601,7 @@ export default ({ active = true }: { active?: boolean }) => {
         data={lyricLines}
         renderItem={renderItem}
         keyExtractor={getkey}
-        style={{ flex: 1 }}
+        style={{ flex: 1, opacity: isListReady ? 1 : 0 }}
         contentContainerStyle={isSmallWindow ? { paddingBottom: 160 } : undefined}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}
@@ -547,6 +612,7 @@ export default ({ active = true }: { active?: boolean }) => {
         fadingEdgeLength={100}
         initialNumToRender={12}
         windowSize={8}
+        initialScrollIndex={initialScrollIndex}
         getItemLayout={(_, index) => {
           const infos = listLayoutInfoRef.current
           const offset = infos.prefixOffsets[index] ?? infos.spaceHeight + index * infos.avgHeight
@@ -556,33 +622,28 @@ export default ({ active = true }: { active?: boolean }) => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
-      {/* 浮动播放按钮：绝对定位浮层，不占流内位置、不在滚动列表里（LE `:610771` 同款几何：
-          64×64 / right 28 / bottom 52 / radius 32）。
-          `shadowEnabled={false}` 是必须的：我们玻璃层四边外扩 28dp 画投影，64 的按钮会变成
-          120×120 盖住歌词区；投影归零后外扩区不画任何东西，几何仍是 64。
-          ⚠️ 这枚按钮能被点到，依赖外层 `panResponder` **只在双指时**接管
-          （`onStartShouldSetPanResponder: touches.length === 2`）。将来若给歌词加单指拖动手势，
-          必须在那个判据里排除本按钮区域，否则按钮会静默变成「点不动」——不报错、不崩。 */}
-      <TouchableOpacity
-        style={[
-          styles.floatPlayBtn,
-          { backgroundColor: liquidGlassOn ? 'transparent' : theme['c-content-background'] },
-        ]}
-        activeOpacity={0.85}
-        onPress={togglePlay}
-        accessibilityRole="button"
-        accessibilityLabel={isPlay ? '暂停' : '播放'}
-      >
-        {liquidGlassOn ? (
-          <LiquidGlass
-            enabled
-            radius={32}
-            shadowEnabled={false}
-            sourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
-          />
-        ) : null}
-        <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-font']} rawSize={26} />
-      </TouchableOpacity>
+      {isShowPlayerOnLyric ? null : (
+        <TouchableOpacity
+          style={[
+            styles.floatPlayBtn,
+            { backgroundColor: liquidGlassOn ? 'transparent' : theme['c-content-background'] },
+          ]}
+          activeOpacity={0.85}
+          onPress={togglePlay}
+          accessibilityRole="button"
+          accessibilityLabel={isPlay ? '暂停' : '播放'}
+        >
+          {liquidGlassOn ? (
+            <LiquidGlass
+              enabled
+              radius={32}
+              shadowEnabled={false}
+              sourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
+            />
+          ) : null}
+          <Icon name={isPlay ? 'pause' : 'play'} color={theme['c-font']} rawSize={26} />
+        </TouchableOpacity>
+      )}
     </View>
   )
 }

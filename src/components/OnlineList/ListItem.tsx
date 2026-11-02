@@ -17,8 +17,6 @@ import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic } from './listAct
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
-// 大屏（k>1）整行等比：所有写死尺寸 = 设计值 × k（与 LocalSongRow 同一套公式），
-// 行高由本组件按 设计高×k×应用字体倍率 计算。k=1（手机）走原 styles，逐像素不变。
 const createScaledStyles = (k: number) =>
   StyleSheet.create({
     listItem: {
@@ -47,6 +45,11 @@ const createScaledStyles = (k: number) =>
       alignItems: 'center',
       paddingLeft: Math.round(5 * k),
       paddingRight: Math.round(5 * k),
+    },
+    snNumber: {
+      width: Math.round(30 * k),
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     albumArt: {
       width: Math.round(52 * k),
@@ -125,6 +128,8 @@ export default memo(
     showCover = true,
     hideMenu = false,
     hideLike = false,
+    showIndex = false,
+    height,
   }: {
     item: LX.Music.MusicInfoOnline
     index: number
@@ -143,15 +148,16 @@ export default memo(
     showCover?: boolean
     hideMenu?: boolean
     hideLike?: boolean
+    showIndex?: boolean
+    height?: number
   }) => {
     const theme = useTheme()
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
     const k = getPageScale(windowW)
-    // 字号：setSpText 同源曲线 × k（手机 k=1 保持原值）；尺寸：设计值 × k（与 LocalSongRow 同一套公式）
     const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
     const rowStyles = k > 1 ? createScaledStyles(k) : styles
-    const rowHeight = k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT
+    const rowHeight = height ?? (k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT)
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
     const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
     const isPlaying = playingId === item.id
@@ -222,6 +228,13 @@ export default memo(
           onPress={() => onPress(item, index)}
           onLongPress={() => onLongPress(item, index)}
         >
+          {showCover && showIndex ? (
+            <View style={rowStyles.snNumber}>
+              <Text color={isPlaying ? theme['c-primary-font'] : theme['c-font-label']} size={12}>
+                {index + 1}
+              </Text>
+            </View>
+          ) : null}
           <View style={showCover ? rowStyles.sn : rowStyles.snIndex}>
             {showCover ? (
               <Image url={meta.picUrl} style={rowStyles.albumArt} />
@@ -258,7 +271,7 @@ export default memo(
               <Text
                 style={[rowStyles.listItemSingleText, ft(11) ? { fontSize: ft(11) } : undefined]}
                 size={11}
-                color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
+                color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-font-label']}
                 numberOfLines={1}
               >
                 {singer}
@@ -267,7 +280,7 @@ export default memo(
           </View>
           <Text
             size={11}
-            color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-500']}
+            color={isPlaying ? theme['c-primary-alpha-200'] : theme['c-font-label']}
             numberOfLines={1}
             style={ft(11) ? { fontSize: ft(11) } : undefined}
           >
@@ -281,7 +294,7 @@ export default memo(
               name={isLiked ? 'love-filled' : 'love'}
               size={16}
               rawSize={k > 1 ? Math.round(16 * k) : undefined}
-              color={isLiked ? theme['c-liked'] : theme['c-350']}
+              color={isLiked ? theme['c-liked'] : theme['c-font-label']}
             />
           </TouchableOpacity>
         ) : null}
@@ -294,7 +307,7 @@ export default memo(
           >
             <Icon
               name="dots-vertical"
-              style={{ color: theme['c-350'] }}
+              style={{ color: theme['c-font-label'] }}
               size={12}
               rawSize={k > 1 ? Math.round(12 * k) : undefined}
             />
@@ -315,7 +328,9 @@ export default memo(
       (prevProps.item as any).playHistorySource === (nextProps.item as any).playHistorySource &&
       nextProps.selectedList.includes(nextProps.item) ==
         prevProps.selectedList.includes(nextProps.item) &&
-      prevProps.showCover === nextProps.showCover
+      prevProps.showCover === nextProps.showCover &&
+      prevProps.showIndex === nextProps.showIndex &&
+      prevProps.height === nextProps.height
     )
   }
 )
@@ -348,6 +363,7 @@ const styles = createStyle({
     paddingLeft: 5,
     paddingRight: 5,
   },
+  snNumber: { width: 30, justifyContent: 'center', alignItems: 'center' },
   albumArt: {
     width: 52,
     height: 52,

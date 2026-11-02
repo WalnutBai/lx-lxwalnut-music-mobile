@@ -1,55 +1,14 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
-import { View, ScrollView } from 'react-native'
+import { StyleSheet, View, ScrollView } from 'react-native'
 import Dialog, { type DialogType } from './Dialog'
 import Button from './Button'
 import { createStyle } from '@/utils/tools'
 import { useI18n } from '@/lang/index'
 import { useTheme } from '@/store/theme/hook'
+import { useWindowSize } from '@/utils/hooks'
+import { getPageScaleSoft } from '@/utils/pixelRatio'
 import Text from './Text'
 
-const styles = createStyle({
-  main: {
-    // flexGrow: 0,
-    flexShrink: 1,
-    marginTop: 15,
-    marginLeft: 5,
-    marginRight: 5,
-    marginBottom: 25,
-  },
-  content: {
-    flexGrow: 0,
-    paddingLeft: 10,
-    paddingRight: 10,
-  },
-  btns: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    paddingBottom: 15,
-    // paddingRight: 15,
-  },
-  btnsDirection: {
-    paddingLeft: 15,
-  },
-  btnsReversedDirection: {
-    paddingLeft: 15,
-    flexDirection: 'row-reverse',
-  },
-  btn: {
-    flex: 1,
-    paddingTop: 9,
-    paddingBottom: 9,
-    paddingLeft: 10,
-    paddingRight: 10,
-    alignItems: 'center',
-    borderRadius: 4,
-  },
-  btnDirection: {
-    marginRight: 15,
-  },
-  btnReversedDirection: {
-    marginLeft: 15,
-  },
-})
 
 export interface ConfirmAlertProps {
   onCancel?: () => void
@@ -102,6 +61,9 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
   ) => {
     const theme = useTheme()
     const t = useI18n()
+    const { width: windowWidth } = useWindowSize()
+    const k = getPageScaleSoft(windowWidth)
+    const s = (v: number) => Math.round(v * k)
 
     const dialogRef = useRef<DialogType>(null)
 
@@ -116,6 +78,19 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
       dialogRef.current?.setVisible(false)
     }
 
+    const btnCount = 1 + (showMiddle ? 1 : 0) + (showConfirm ? 1 : 0)
+    const verticalButtons = btnCount >= 3
+    const btnLayout = verticalButtons ? { width: '100%' as const, flex: 0 } : { flex: 1 }
+
+    const secondaryBtnStyle = {
+      ...styles.btn,
+      ...btnLayout,
+      height: s(44),
+      borderRadius: s(22),
+      backgroundColor: theme['c-surface'],
+      borderColor: theme['c-surface-border'],
+    }
+
     return (
       <Dialog
         onHide={onHide}
@@ -126,7 +101,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
         width={width}
         ref={dialogRef}
       >
-        <View style={styles.main}>
+        <View style={{ ...styles.main, paddingHorizontal: s(16), paddingTop: s(4) }}>
           <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
             {children ?? <Text>{text}</Text>}
           </ScrollView>
@@ -134,42 +109,45 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
         <View
           style={{
             ...styles.btns,
-            ...(reverseBtn ? styles.btnsReversedDirection : styles.btnsDirection),
+            flexDirection: verticalButtons
+              ? 'column'
+              : reverseBtn
+                ? 'row-reverse'
+                : 'row',
+            gap: s(10),
+            paddingHorizontal: s(16),
+            paddingBottom: s(16),
+            paddingTop: s(4),
           }}
         >
-          <Button
-            style={{
-              ...styles.btn,
-              ...(reverseBtn ? styles.btnReversedDirection : styles.btnDirection),
-              backgroundColor: theme['c-button-background'],
-            }}
-            onPress={handleCancel}
-          >
-            <Text color={theme['c-button-font']}>{cancelText || t('cancel')}</Text>
+          <Button style={secondaryBtnStyle} onPress={handleCancel}>
+            <Text color={theme['c-font']} numberOfLines={1}>
+              {cancelText || t('cancel')}
+            </Text>
           </Button>
           {showMiddle ? (
-            <Button
-              style={{
-                ...styles.btn,
-                ...(reverseBtn ? styles.btnReversedDirection : styles.btnDirection),
-                backgroundColor: theme['c-button-background'],
-              }}
-              onPress={onMiddle}
-            >
-              <Text color={theme['c-button-font']}>{middleText}</Text>
+            <Button style={secondaryBtnStyle} onPress={onMiddle}>
+              <Text color={theme['c-font']} numberOfLines={1}>
+                {middleText}
+              </Text>
             </Button>
           ) : null}
           {showConfirm ? (
             <Button
               style={{
                 ...styles.btn,
-                ...(reverseBtn ? styles.btnReversedDirection : styles.btnDirection),
-                backgroundColor: theme['c-button-background'],
+                ...btnLayout,
+                height: s(44),
+                borderRadius: s(22),
+                backgroundColor: theme['c-primary'],
+                borderColor: theme['c-primary'],
               }}
               onPress={onConfirm}
               disabled={disabledConfirm}
             >
-              <Text color={theme['c-button-font']}>{confirmText || t('confirm')}</Text>
+              <Text color={theme['c-on-primary']} numberOfLines={1}>
+                {confirmText || t('confirm')}
+              </Text>
             </Button>
           ) : null}
         </View>
@@ -177,3 +155,21 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(
     )
   }
 )
+
+const styles = createStyle({
+  main: {
+    flexShrink: 1,
+  },
+  content: {
+    flexGrow: 0,
+  },
+  btns: {
+    alignItems: 'center',
+  },
+  btn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+})

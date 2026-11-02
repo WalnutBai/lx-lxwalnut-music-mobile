@@ -3,6 +3,14 @@ import axios from 'axios'
 import { stringMd5 } from 'react-native-quick-md5'
 import { signAndroidParams, getDeviceInfo, buildHeaders } from './utils/shared'
 
+const MV_HASH_SALT = '57ae12eb6890223e355ccfcb74edf70d'
+const DETAIL_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
+
+const isMvHash = (id) => /^[0-9a-fA-F]{32}$/.test(String(id))
+
+const hashKeyOfResolution = (resolution) =>
+  resolution >= 1080 ? 'fhd_hash' : resolution >= 720 ? 'hd_hash' : resolution >= 480 ? 'sd_hash' : 'ld_hash'
+
 /**
  * Get MV info by song hash
  * @param {string} hash - song hash
@@ -11,7 +19,7 @@ import { signAndroidParams, getDeviceInfo, buildHeaders } from './utils/shared'
 const getMvInfo = async (hash) => {
   const device = getDeviceInfo()
   const clienttime = Math.floor(Date.now() / 1000)
-  
+
   const paramsMap = {
     dfid: device.dfid,
     mid: device.mid,
@@ -20,15 +28,15 @@ const getMvInfo = async (hash) => {
     clientver: '20489',
     clienttime,
   }
-  
+
   const dataMap = {
     data: [{ album_audio_id: hash }],
     fields: '',
   }
-  
+
   const dataStr = JSON.stringify(dataMap)
   const sig = signAndroidParams(paramsMap, dataStr)
-  
+
   try {
     const { body, statusCode } = await httpFetch('https://openapi.kugou.com/kmr/v1/audio/mv', {
       method: 'POST',
@@ -116,15 +124,67 @@ const searchMv = async (songName, singerName) => {
   }
 }
 
-/**
- * Get MV playback link
- * @param {string} songId - song ID (album_audio_id)
- * @param {string} songName - song name (optional, for search)
- * @param {string} singerName - singer name (optional, for search)
- * @returns {Promise<Object>} object containing url
- */
-export const getMvUrl = async (songId, songName, singerName) => {
+const getMvUrlByHash = async (videoHash) => {
+  const device = getDeviceInfo()
+  const clienttime = Math.floor(Date.now() / 1000)
+  const dfid = device.dfid || '-'
+  const mid = device.mid || '-'
+
+  const key = stringMd5(`${videoHash}${MV_HASH_SALT}1005${mid}${device.userid || 0}`)
+
+  const urlParams = {
+    backupdomain: 1,
+    cmd: 123,
+    ext: 'mp4',
+    ismp3: 0,
+    hash: videoHash,
+    pid: 1,
+    type: 1,
+    dfid,
+    mid,
+    uuid: '-',
+    appid: 1005,
+    clientver: 20489,
+    clienttime,
+    key,
+  }
+  if (device.token) urlParams.token = device.token
+  if (device.userid && device.userid !== '0') urlParams.userid = Number(device.userid)
+
+  urlParams.signature = signAndroidParams(urlParams, '')
+
+  const sortedKeys = Object.keys(urlParams).sort()
+  const queryStr = sortedKeys
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(urlParams[k])}`)
+    .join('&')
+
+  const urlResponse = await axios({
+    url: `https://trackermv.kugou.com/v2/interface/index?${queryStr}`,
+    method: 'GET',
+    headers: {
+      'User-Agent': 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi',
+      'x-router': 'trackermv.kugou.com',
+      dfid,
+      mid,
+      clienttime: String(clienttime),
+      Cookie: `mid=${mid}`,
+    },
+  })
+
+  const urlBody = urlResponse.data
+  if (urlBody?.status === 1 && urlBody?.data) {
+    const videoData = urlBody.data[videoHash.toLowerCase()] || urlBody.data[videoHash]
+    if (videoData?.downurl) return { url: videoData.downurl }
+    if (videoData?.backupdownurl?.length) return { url: videoData.backupdownurl[0] }
+  }
+
+  return Promise.reject(new Error('获取MV播放链接失败'))
+}
+
+export const getMvUrl = async (songId, songName, singerName, resolution = 1080) => {
   try {
+    if (isMvHash(songId)) return await getMvUrlByHash(String(songId).toLowerCase())
+
     let mvInfo = null
     try {
       mvInfo = await getMvInfo(songId)
@@ -161,8 +221,7 @@ export const getMvUrl = async (songId, songName, singerName) => {
     const mid = device.mid || '-'
     const uuid = stringMd5(`${dfid}${mid}`)
     
-    const SIGN_PARAMS_KEY_SALT = 'OIlwieks28dk2k092lksi2UIkp'
-    const detailKey = stringMd5(`1005${SIGN_PARAMS_KEY_SALT}20489${clienttime}`)
+    const detailKey = stringMd5(`1005${DETAIL_SIGN_SALT}20489${clienttime}`)
     
     const detailDataMap = {
       appid: 1005,
@@ -198,70 +257,28 @@ export const getMvUrl = async (songId, songName, singerName) => {
     let videoHash = null
     if (detailBody?.data?.[0]) {
       const detail = detailBody.data[0]
-      videoHash = detail.hd_hash || detail.sd_hash || detail.ld_hash || null
+      const candidates = [
+        hashKeyOfResolution(resolution),
+        'fhd_hash',
+        'hd_hash',
+        'qhd_hash',
+        'sd_hash',
+        'ld_hash',
+        'hash',
+      ]
+      for (const key of candidates) {
+        if (detail[key]) {
+          videoHash = detail[key]
+          break
+        }
+      }
     }
     
     if (!videoHash) {
       return Promise.reject(new Error('获取MV播放链接失败'))
     }
     
-    const SIGN_KEY_SALT = '57ae12eb6890223e355ccfcb74edf70d'
-    const key = stringMd5(`${videoHash}${SIGN_KEY_SALT}1005${mid}${device.userid || 0}`)
-    
-    const urlParams = {
-      backupdomain: 1,
-      cmd: 123,
-      ext: 'mp4',
-      ismp3: 0,
-      hash: videoHash,
-      pid: 1,
-      type: 1,
-      dfid,
-      mid,
-      uuid: '-',
-      appid: 1005,
-      clientver: 20489,
-      clienttime,
-      key,
-    }
-    if (device.token) urlParams.token = device.token
-    if (device.userid && device.userid !== '0') urlParams.userid = Number(device.userid)
-    
-    const urlSig = signAndroidParams(urlParams, '')
-    urlParams.signature = urlSig
-    
-    const sortedKeys = Object.keys(urlParams).sort()
-    const queryParts = sortedKeys.map(k => `${encodeURIComponent(k)}=${encodeURIComponent(urlParams[k])}`)
-    const queryStr = queryParts.join('&')
-    
-    const trackermvUrl = `https://trackermv.kugou.com/v2/interface/index?${queryStr}`
-    
-    const urlResponse = await axios({
-      url: trackermvUrl,
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi',
-        'x-router': 'trackermv.kugou.com',
-        dfid,
-        mid,
-        clienttime: String(clienttime),
-        Cookie: `mid=${mid}`,
-      },
-    })
-    
-    const urlBody = urlResponse.data
-    
-    if (urlBody?.status === 1 && urlBody?.data) {
-      const videoData = urlBody.data[videoHash.toLowerCase()] || urlBody.data[videoHash]
-      if (videoData?.downurl) {
-        return { url: videoData.downurl }
-      }
-      if (videoData?.backupdownurl?.length) {
-        return { url: videoData.backupdownurl[0] }
-      }
-    }
-    
-    return Promise.reject(new Error('获取MV播放链接失败'))
+    return await getMvUrlByHash(videoHash)
   } catch (err) {
     return Promise.reject(err)
   }

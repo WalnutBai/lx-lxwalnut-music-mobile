@@ -373,7 +373,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         log("显示悬浮按钮...");
         mainHandler.post(() -> {
             try {
-                // 如果悬浮窗已存在，则关闭它（切换行为）
                 if (floatingContainer != null) {
                     log("悬浮按钮已存在，关闭它");
                     hideFloatingButtonInternal();
@@ -405,7 +404,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         PixelFormat.TRANSLUCENT
                 );
                 params.gravity = Gravity.LEFT | Gravity.CENTER_VERTICAL;
-                params.x = 0; // 按钮紧贴屏幕边缘
+                params.x = 0;
                 params.y = 0;
 
                 windowManager.addView(floatingContainer, params);
@@ -537,7 +536,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             Log.w(TAG, "Could not load launcher icon", e);
         }
 
-        // 整体放大：小巧圆形 logo
         FrameLayout.LayoutParams logoParams = new FrameLayout.LayoutParams(120, 120);
         logoButton.setLayoutParams(logoParams);
         logoButton.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -552,7 +550,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             });
         }
 
-        // logo 按钮触摸处理：拖拽移动 + 长按3秒关闭 + 短按切换面板
         logoButton.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY, lastX, lastY;
             private boolean isDragging = false;
@@ -618,11 +615,8 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         }
 
                         if (!longPressTriggered && isDragging) {
-                            // 拖拽松手：按钮停在用户扔到的绝对位置，不做任何吸附
-                            // 只重置 10 秒自动隐藏计时
                             resetAutoHideTimer();
                         } else if (!longPressTriggered && !isDragging) {
-                            // 点击：如果之前是隐藏状态，先恢复再展开；否则直接切换
                             if (logoWasHiddenAtTouchDown) {
                                 showLogoButton(() -> togglePanel());
                             } else {
@@ -648,18 +642,15 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
 
         container.addView(logoButton);
         logoButtonView = logoButton;
-        // 首次显示时启动自动隐藏计时器
         resetAutoHideTimer();
 
         expandedPanel = createExpandedPanel();
         expandedPanel.setVisibility(View.GONE);
-        // 35度相对斜角布局：让 logo 按钮明显错开，避免与面板重叠
-        // 水平偏移远大于垂直偏移 (向右偏移 120，向下偏移 80)
         FrameLayout.LayoutParams panelLayoutParams = new FrameLayout.LayoutParams(
                 760, FrameLayout.LayoutParams.WRAP_CONTENT
         );
-        panelLayoutParams.leftMargin = 120;  // 水平向右大幅偏移，让 logo 在面板左外侧
-        panelLayoutParams.topMargin = 80;    // 垂直向下偏移 (与水平偏移形成 35度斜角)
+        panelLayoutParams.leftMargin = 120;
+        panelLayoutParams.topMargin = 80;
         expandedPanel.setLayoutParams(panelLayoutParams);
         container.addView(expandedPanel);
 
@@ -669,15 +660,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
     private LinearLayout createExpandedPanel() {
         LinearLayout panel = new LinearLayout(reactContext);
         panel.setOrientation(LinearLayout.VERTICAL);
-        // 单层干净的白色背景 + 柔和圆角，避免多层 background 叠加产生黑色阴影
         android.graphics.drawable.GradientDrawable panelBg = new android.graphics.drawable.GradientDrawable();
         panelBg.setCornerRadius(24);
-        panelBg.setColor(0xE6FFFFFF); // 90%不透明白色
+        panelBg.setColor(0xE6FFFFFF);
         panel.setBackground(panelBg);
         panel.setPadding(28, 22, 28, 22);
-        // 不设置 elevation，避免 WindowManager 悬浮窗渲染异常产生黑色阴影
 
-        // 顶部栏：标题 + 关闭按钮
         LinearLayout topBar = new LinearLayout(reactContext);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -685,7 +673,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
         ));
-        // 顶部栏支持拖动悬浮窗
         topBar.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY, lastX, lastY;
             private boolean isDragging = false;
@@ -738,7 +725,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         topBar.addView(title);
 
-        // 关闭按钮 - 小清新
         TextView closeBtn = new TextView(reactContext);
         closeBtn.setText("✕");
         closeBtn.setTextSize(14);
@@ -796,7 +782,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         updateAudioInputOptions();
         panel.addView(inputRow);
 
-        // 开始识别按钮 - 小清新
         FrameLayout startBtnWrapper = new FrameLayout(reactContext);
         LinearLayout.LayoutParams btnWrapperParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -844,7 +829,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
 
         panel.addView(startBtnWrapper);
 
-        // 状态文字
         statusTextView = new TextView(reactContext);
         statusTextView.setText("结果:点击跳转，长按复制");
         statusTextView.setTextSize(12);
@@ -858,7 +842,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         statusTextView.setLayoutParams(statusParams);
         panel.addView(statusTextView);
 
-        // 识别结果
         resultsContainer = new LinearLayout(reactContext);
         resultsContainer.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams resultsParams = new LinearLayout.LayoutParams(
@@ -875,9 +858,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         return panel;
     }
 
-    /**
-     * 判断触摸点是否在 logo 按钮区域内
-     */
     private boolean isTouchOnLogo(float rawX, float rawY) {
         if (logoButtonView == null) return false;
         int[] loc = new int[2];
@@ -892,11 +872,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
      * If widget is on the right side of screen, shift the entire container
      * leftward by PANEL_WIDTH so the panel doesn't overflow the viewport.
      */
-    /**
-     * 切换展开面板。
-     * 原子级渲染法则：先计算最终坐标 → 同步 commit 容器位置 → 再淡入面板。
-     * 绝不让面板在坐标未就绪时暴露给用户。
-     */
     private void togglePanel() {
         if (expandedPanel == null) return;
         isExpanded = !isExpanded;
@@ -906,33 +881,24 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             int screenWidth = getScreenWidth();
             int widgetWidth = logoButtonView.getWidth();
 
-            // 固定 45° 偏移：按钮左上角，面板斜右下角
             FrameLayout.LayoutParams panelLayoutParams = (FrameLayout.LayoutParams) expandedPanel.getLayoutParams();
             panelLayoutParams.leftMargin = 120;
             panelLayoutParams.topMargin = 80;
             expandedPanel.setLayoutParams(panelLayoutParams);
 
-            // 判断按钮在屏幕哪半边
             int widgetRight = params.x + widgetWidth;
             boolean isOnRightSide = (widgetRight > screenWidth / 2);
 
-            // 第一步：直接计算最终安全坐标（不做动画，一步到位）
             int targetX;
             if (isOnRightSide) {
-                // 右侧：容器左移，确保面板不飞出屏幕
-                // 面板右边界 = container_x + 120 + 760 = container_x + 880
-                // 要求 container_x + 880 <= screenWidth → container_x <= screenWidth - 880
                 targetX = Math.max(0, screenWidth - 880);
             } else {
-                // 左侧：容器归零
                 targetX = 0;
             }
 
-            // 第二步：原子级同步——先 commit 坐标，面板此时还是 GONE
             params.x = targetX;
             windowManager.updateViewLayout(floatingContainer, params);
 
-            // 第三步：面板先设为 VISIBLE 但 alpha=0，然后淡入
             expandedPanel.setAlpha(0.0f);
             expandedPanel.setVisibility(View.VISIBLE);
             expandedPanel.animate()
@@ -1041,12 +1007,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         isRecording = true;
         setStatus("请授权捕获系统内声音");
         updateStartBtn("等待系统授权...", true);
-        // Android 14+ 必须显式指定 MediaProjectionConfig.createConfigForDefaultDisplay()：
-        // 无参重载会让系统授权对话框出现「共享单个应用」选项，用户选择后系统侧会把目标
-        // 应用的已存在实例重新 start，singleTask 处于非 stopped 状态时 ActivityThread
-        // 直接抛 IllegalStateException: Can't start activity that is not stopped（闪退，
-        // 异常在系统回发事务中抛出，应用无法捕获）。限制为整屏共享即可满足识曲所需的
-        // 系统音频捕获（AudioPlaybackCapture），单应用共享对本功能无任何收益。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             activity.startActivityForResult(
                     manager.createScreenCaptureIntent(
@@ -1195,7 +1155,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 String clientver = "20489";
                 String clienttime = String.valueOf(System.currentTimeMillis() / 1000);
 
-                // 构建参数（按key排序生成签名）
                 java.util.TreeMap<String, String> paramMap = new java.util.TreeMap<>();
                 paramMap.put("appid", appid);
                 paramMap.put("area_code", "1");
@@ -1208,15 +1167,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 paramMap.put("multi_result", "1");
                 paramMap.put("useid", "1898352613");
 
-                // 生成签名：MD5(salt + sorted_params_string + data + salt)
-                // 注意：对于二进制数据（PCM），签名需要包含数据本身
                 StringBuilder paramsString = new StringBuilder();
                 for (java.util.Map.Entry<String, String> entry : paramMap.entrySet()) {
                     paramsString.append(entry.getKey()).append("=").append(entry.getValue());
                 }
 
                 String salt = "OIlwieks28dk2k092lksi2UIkp";
-                // 用字节数组拼接签名：salt + paramsString + pcmData + salt
                 java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
                 md.update(salt.getBytes("UTF-8"));
                 md.update(paramsString.toString().getBytes("UTF-8"));
@@ -1229,7 +1185,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 }
                 String signature = sigBuilder.toString();
 
-                // 构建 URL
                 StringBuilder urlBuilder = new StringBuilder("https://gateway.kugou.com/fingerprint.service/v1/music_trackid_mulit?");
                 for (java.util.Map.Entry<String, String> entry : paramMap.entrySet()) {
                     urlBuilder.append(entry.getKey()).append("=").append(entry.getValue()).append("&");
@@ -1289,9 +1244,7 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
 
                 if (response != null && response.length() > 0) {
                     logToJS("响应长度: " + response.length() + " bytes");
-                    // 打印完整服务器响应包体
                     logToJS("=== 完整服务器响应 ===");
-                    // 分段打印，避免单条日志过长
                     int chunkSize = 2000;
                     for (int offset = 0; offset < response.length(); offset += chunkSize) {
                         String chunk = response.substring(offset, Math.min(offset + chunkSize, response.length()));
@@ -1505,14 +1458,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         }
     }
 
-    /**
-     * 唤起应用到前台
-     * 注意：应用已在前台时绝不能再 startActivity 自己 —— MainActivity 是 singleTask，
-     * Android 14+ 复用非 stopped 状态的已存在实例会抛
-     * IllegalStateException: Can't start activity that is not stopped（闪退）。
-     * 该异常在系统回发的 transaction 中抛出，调用处的 try/catch 接不住。
-     * 识别悬浮窗是 FLAG_NOT_FOCUSABLE，不会夺走 Activity 焦点，hasWindowFocus 判定可靠。
-     */
     private void bringAppToForeground() {
         try {
             Activity currentActivity = getCurrentActivity();
@@ -1520,7 +1465,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 log("应用已在前台，无需唤起");
                 return;
             }
-            // 应用在后台，通过包名启动
             String packageName = reactContext.getPackageName();
             Intent launchIntent = reactContext.getPackageManager().getLaunchIntentForPackage(packageName);
             if (launchIntent != null) {
@@ -1534,10 +1478,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         }
     }
 
-    /**
-     * 从 JSONObject 中按优先级依次尝试取字符串值，返回第一个非空的值
-     * 对应 EchoMusic mapper 中的 pickValue 逻辑
-     */
     private String pickString(JSONObject obj, String... keys) {
         for (String key : keys) {
             String val = obj.optString(key, "");
@@ -1546,17 +1486,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         return "";
     }
 
-    /**
-     * 打开酷狗音乐歌曲播放详情页
-     * 优先尝试酷狗App深度链接，若未安装则打开酷狗网页版
-     */
     private void openKugouSongPage(String hash, String albumId) {
         if (hash == null || hash.isEmpty()) {
             logToJS("hash 为空，无法跳转酷狗音乐");
             return;
         }
 
-        // 构建酷狗网页版歌曲详情URL
         StringBuilder webUrlBuilder = new StringBuilder("https://www.kugou.com/song/#hash=");
         webUrlBuilder.append(hash);
         if (albumId != null && !albumId.isEmpty()) {
@@ -1564,7 +1499,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         }
         final String webUrl = webUrlBuilder.toString();
 
-        // 优先尝试酷狗App深度链接
         String deepLink = "kugou://song/play?hash=" + hash;
         if (albumId != null && !albumId.isEmpty()) {
             deepLink += "&album_id=" + albumId;
@@ -1577,7 +1511,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 reactContext.startActivity(kugouIntent);
                 logToJS("已打开酷狗音乐App: " + deepLink);
             } else {
-                // 酷狗App未安装，回退到网页版
                 Intent webIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(webUrl));
                 webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 reactContext.startActivity(webIntent);
@@ -1586,7 +1519,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
         } catch (Exception e) {
             Log.e(TAG, "Open Kugou failed", e);
             logToJS("打开酷狗音乐失败: " + e.getMessage());
-            // 最终回退：尝试直接打开网页版
             try {
                 Intent webIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(webUrl));
                 webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1627,7 +1559,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
             }
 
             log("识别到 " + dataArray.length() + " 个结果");
-            // 打印每条结果的完整JSON用于调试
             for (int i = 0; i < dataArray.length(); i++) {
                 logToJS("原始结果[" + i + "]: " + dataArray.getJSONObject(i).toString());
             }
@@ -1639,15 +1570,12 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                 try {
                     JSONObject item = dataArray.getJSONObject(i);
 
-                    // 歌名：songname > filename > name
                     String songname = pickString(item, "songname", "filename", "name");
                     songs[i][0] = songname.isEmpty() ? "未知" : songname;
 
-                    // 歌手：singername > author_name > singer
                     String singername = pickString(item, "singername", "author_name", "singer");
                     songs[i][1] = singername.isEmpty() ? "未知歌手" : singername;
 
-                    // dist 匹配距离
                     String dist = "0";
                     try {
                         double distVal = item.optDouble("dist", -1);
@@ -1661,7 +1589,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                     }
                     songs[i][3] = dist;
 
-                    // hash：hash > hash_128 > FileHash > hash_320 > hash_flac（多字段兜底）
                     String hash = pickString(item, "hash", "hash_128", "FileHash", "hash_320", "hash_flac");
                     songs[i][4] = hash;
                     logToJS("结果[" + i + "] hash提取: hash=" + item.optString("hash", "")
@@ -1671,7 +1598,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                             + " | hash_flac=" + item.optString("hash_flac", "")
                             + " => 最终=" + hash);
 
-                    // 时长：timelength > timelength_128 > timelength_320 > duration
                     long timeLength = 0;
                     String tlField = pickString(item, "timelength", "timelength_128", "timelength_320", "duration");
                     if (!tlField.isEmpty()) {
@@ -1682,7 +1608,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                     }
                     songs[i][5] = String.valueOf(timeLength);
 
-                    // 专辑信息
                     String album = "";
                     String albumId = "";
                     JSONArray albumArr = item.optJSONArray("album");
@@ -1691,13 +1616,11 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         album = pickString(albumObj, "albumname", "album_name");
                         albumId = pickString(albumObj, "albumid", "album_id");
                     }
-                    // 顶层兜底
                     if (album.isEmpty()) album = pickString(item, "album_name", "albumname");
                     if (albumId.isEmpty()) albumId = pickString(item, "album_id", "albumid");
                     songs[i][2] = album;
                     songs[i][6] = albumId;
 
-                    // 网易使用 songid；酷狗兼容历史字段。
                     String songId = pickString(item, "songid", "songId", "song_id", "audio_id", "album_audio_id", "mixsongid");
                     songs[i][7] = songId;
 
@@ -1720,7 +1643,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                     if (resultsContainer == null) return;
                     resultsContainer.removeAllViews();
 
-                    // 更新按钮文字（结果数量已在状态文字展示，不重复显示）
                     if (finalCount > 0) {
                         setStatus("识别完成，找到 " + finalCount + " 首歌曲");
                         updateStartBtn("重新识别", false);
@@ -1732,17 +1654,15 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                     for (int i = 0; i < finalCount; i++) {
                         final int idx = i;
 
-                        // 横向布局：封面 + 文字信息
                         LinearLayout row = new LinearLayout(reactContext);
                         row.setOrientation(LinearLayout.HORIZONTAL);
                         row.setPadding(14, 12, 14, 12);
                         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                         row.setClickable(true);
                         row.setFocusable(true);
-                        // 小清新行背景：白色圆角卡片
                         android.graphics.drawable.GradientDrawable rowBg = new android.graphics.drawable.GradientDrawable();
                         rowBg.setCornerRadius(14);
-                        rowBg.setColor(0x18AAAAAA); // 极浅灰底
+                        rowBg.setColor(0x18AAAAAA);
                         row.setBackground(rowBg);
                         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1751,18 +1671,15 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         rowParams.topMargin = (i > 0) ? 8 : 0;
                         row.setLayoutParams(rowParams);
 
-                        // 封面图 - 小巧圆角
                         ImageView cover = new ImageView(reactContext);
                         LinearLayout.LayoutParams coverParams = new LinearLayout.LayoutParams(96, 96);
                         coverParams.setMarginEnd(14);
                         cover.setLayoutParams(coverParams);
                         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                        // 小清新封面占位
                         android.graphics.drawable.GradientDrawable coverBg = new android.graphics.drawable.GradientDrawable();
                         coverBg.setCornerRadius(10);
-                        coverBg.setColor(0xFFF0F0F0); // 浅灰占位
+                        coverBg.setColor(0xFFF0F0F0);
                         cover.setBackground(coverBg);
-                        // 加载封面：union_cover > album.sizable_cover > album_sizable_cover > cover
                         String coverUrlRaw = "";
                         try {
                             JSONObject item = dataArray.getJSONObject(i);
@@ -1796,7 +1713,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         }
                         row.addView(cover);
 
-                        // 封面点击事件：在软件内部播放歌曲（与文字区域点击行为一致）
                         cover.setClickable(true);
                         cover.setOnClickListener(v -> {
                             bringAppToForeground();
@@ -1829,7 +1745,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                             }
                         });
 
-                        // 文字区域
                         LinearLayout textArea = new LinearLayout(reactContext);
                         textArea.setOrientation(LinearLayout.VERTICAL);
                         textArea.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -1850,21 +1765,19 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                         artist.setMaxLines(1);
                         textArea.addView(artist);
 
-                        // 匹配度
                         try {
                             double distVal = Double.parseDouble(songs[i][3]);
                             if (distVal > 0) {
                                 TextView distView = new TextView(reactContext);
                                 distView.setText(String.format("%.0f%%", distVal * 100));
                                 distView.setTextSize(11);
-                                distView.setTextColor(0xFF7EB6FF); // 柔和蓝
+                                distView.setTextColor(0xFF7EB6FF);
                                 textArea.addView(distView);
                             }
                         } catch (NumberFormatException e) { /* ignore */ }
 
                         row.addView(textArea);
 
-                        // 长按复制歌曲名称和作者
                         row.setOnLongClickListener(v -> {
                             String copyText = songs[idx][0] + " - " + songs[idx][1];
                             android.content.ClipboardManager clipboard = (android.content.ClipboardManager) reactContext.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1874,7 +1787,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
                             return true;
                         });
 
-                        // 点击事件（文字区域）
                         row.setOnClickListener(v -> {
                             bringAppToForeground();
                             logToJS("=== 点击歌曲（文字区域）===");
@@ -1905,7 +1817,6 @@ public class MusicRecognitionModule extends ReactContextBaseJavaModule implement
 
                         resultsContainer.addView(row);
 
-                        // 不再需要分隔线，行间距由 rowParams.topMargin 控制
                     }
                     setStatus("识别完成，共 " + finalCount + " 个结果");
                 } catch (Exception e) {

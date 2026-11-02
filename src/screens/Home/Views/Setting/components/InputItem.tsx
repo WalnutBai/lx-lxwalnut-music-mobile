@@ -96,7 +96,7 @@ export default memo(
 
 const styles = StyleSheet.create({
   container: {
-    paddingLeft: 25,
+    paddingLeft: 16,
     marginBottom: 15,
   },
   compactContainer: {

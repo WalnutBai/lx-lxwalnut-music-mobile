@@ -111,7 +111,7 @@ const FixedPlaylistCard = memo(
           {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
         </TouchableOpacity>
         <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
-          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+          <Icon name="dots-vertical" color={theme['c-font-label']} size={12} />
         </TouchableOpacity>
       </Animated.View>
     )
@@ -302,7 +302,7 @@ const PlaylistCard = memo(
           </View>
         )}
         <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreBtn}>
-          <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+          <Icon name="dots-vertical" color={theme['c-font-label']} size={12} />
         </TouchableOpacity>
       </Animated.View>
     )
@@ -327,8 +327,6 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
   const isHorizontalMode = useHorizontalMode()
   const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
-  // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
-  // 若保存会覆盖已记忆位置，导致永远回到顶部
   const restoredRef = useRef(false)
 
   const [listInfoMap, setListInfoMap] = useState<Map<string, { cover: string; total: number }>>(
@@ -344,7 +342,6 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
   const showMusicListRef = useRef(false)
   const closingDetailRef = useRef(false)
 
-  // 长按播放器跳转：卡片视图时先打开音乐列表，List.tsx 挂载后自行跳转
   useEffect(() => {
     const handleJumpPosition = () => {
       if (showMusicListRef.current) return
@@ -374,22 +371,17 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
     return () => setMylistBackHandler(null)
   }, [handleBackToList, onBack, showMusicList])
 
-  // 打开/关闭歌单详情的记录（2026-09-27 用户要求：卡片何时打开、何时关闭都要有日志）
   useEffect(() => {
     console.log(
       `[我的列表-分类] 歌单详情${showMusicList ? '已打开' : '已关闭'} | navActiveId=${commonState.navActiveId}`
     )
   }, [showMusicList])
 
-  // 从歌单详情返回列表视图（showMusicList 变 false）时重置恢复标记，
-  // 让 FlatList 重新挂载后再次恢复上次位置
   useEffect(() => {
     if (showMusicList) return
     restoredRef.current = false
   }, [showMusicList])
 
-  // 列表视图展示且数据就绪时，恢复上次滚动位置；
-  // 恢复完成前 onScroll 不保存（防初始 offset=0 覆盖记忆）
   useEffect(() => {
     if (showMusicList || isLoading || restoredRef.current) return
     let cancelled = false
@@ -410,19 +402,11 @@ export default memo(({ category, onBack }: { category: MyListCategory; onBack: (
 
   useEffect(() => {
     const onBackPress = () => {
-      // ⚠️ 页面判定（2026-09-27）：本组件属于「我的列表」页的页内详情，而主页各 nav 页
-      // 是 PagerView 常驻、不卸载的。用户在我的列表打开分类/歌单后横向滑到「在线列表」，
-      // 本 handler 仍然挂着，且注册时间晚于 Home 的兜底 handler（LIFO 后注册先执行），
-      // 会把在线列表的返回事件抢走，表现为「人在在线列表，返回却关掉了我的列表的卡片」。
-      // 只要当前可见页不是我的列表，就一律不消费，交回给真正可见的那一页处理。
       const pageActive = isMylistPageActive()
       console.log(
         `[我的列表-分类] 返回事件 | navActiveId=${commonState.navActiveId} 我的列表页可见=${pageActive} 歌曲详情已开=${showMusicListRef.current}`
       )
       if (!pageActive) return false
-      // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
-      // 否则当 NewListUI 列表详情打开时进入 PlayDetail，第一次返回会被这里拦截
-      // （关闭被盖住的列表详情），导致用户需要按两次返回才能退出 PlayDetail
       if (commonState.componentIds.length > 1) {
         return false
       }
@@ -839,7 +823,6 @@ const styles = createStyle({
   listContainer: {
     flex: 1,
   },
-  // 底部留出悬浮迷你播放器的高度，避免最后一张歌单卡片被胶囊盖住点不到
   listContentContainer: {},
   columnItem: {
     width: '50%',

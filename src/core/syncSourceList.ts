@@ -60,8 +60,6 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
 
   try {
     const sourceListId = targetListInfo.sourceListId
-    // 排序取证：更新歌单 = 把整张源歌单重写进「我的列表」里的本地副本。
-    // 这条日志给出「谁被更新、源是谁、走哪条分支」，与下面的写入头 10 首配对看。
     console.log(
       `[歌单加载] 更新歌单开始 listId=${targetListInfo.id} name=${targetListInfo.name} source=${
         targetListInfo.source
@@ -70,16 +68,8 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
     if (!/^board__/.test(sourceListId)) {
       setFetchingListStatus(targetListInfo.id, true)
       try {
-        // ⚠️ 失败安全：先在内存里拉齐整张源歌单，全部成功后才一次性覆写本地副本。
         //
-        // 2026-09-24 修复回归：分批落库优化曾改成「先 overwriteListMusics(id, []) 清空、
-        // 再逐页 append」，本意是避免新旧歌混在一起。副作用是拉取一旦失败
-        // （网易风控 -462 / 断网 / Cookie 过期），本地副本已经被清成空列表 ——
-        // 用户之前加载成功的记录被销毁，表现为「没登录就再也打不开歌单」。
         //
-        // 旧版 lx-lxwalnut-music-mobile 的顺序是「先拉取、成功才覆写」，失败时
-        // 本地数据原样保留，打开仍是上一次加载的内容。现恢复该顺序，且整表
-        // 只做一次全量落库（相比逐页 67 次读-改-写反而更省）。
         const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
         await overwriteListMusics(targetListInfo.id, list)
         logListHead(

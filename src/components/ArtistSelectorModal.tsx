@@ -31,7 +31,6 @@ const getArtistImage = (artist: Artist) =>
   artist.singerPic ||
   (artist.id ? `https://music.163.com/api/img/blur/cover/${artist.id}` : '')
 
-/** 头像 URL 走的是兜底链哪一级（调试日志用） */
 const getArtistImageSource = (artist: Artist): string => {
   if (artist.avatar) return 'avatar'
   if (artist.picUrl) return 'picUrl'
@@ -79,7 +78,8 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
       ref={panelRef}
       height={Math.min(Math.max(220, height * 0.55), height * 0.8)}
     >
-      <View style={[styles.panel, { backgroundColor: theme['c-content-background'] }]}>
+      {/* 底部上滑面板：与设置页所有弹层同一套底（`c-popup-background` = 上游 backdrop） */}
+      <View style={[styles.panel, { backgroundColor: theme['c-popup-background'] }]}>
         <View style={[styles.header, { borderBottomColor: theme['c-border-background'] }]}>
           <Text size={20} color={theme['c-font']}>
             选择艺人

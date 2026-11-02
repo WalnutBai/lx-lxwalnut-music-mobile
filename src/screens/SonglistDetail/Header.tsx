@@ -95,9 +95,7 @@ export interface DetailInfo {
   imgUrl?: string
   userId?: string | number
   total?: number
-  /** 歌单发布者昵称（五平台详情接口都已在 info.author 返回，见 store/songlist/state.ts） */
   author?: string
-  /** 歌单发布者头像地址，取不到时为空（此时只渲染昵称，不占头像位） */
   authorAvatar?: string
 }
 

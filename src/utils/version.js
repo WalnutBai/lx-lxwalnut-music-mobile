@@ -1,64 +1,19 @@
 import { httpGet } from '@/utils/request'
-import { author, name } from '../../package.json'
-import { downloadFile, stopDownload, temporaryDirectoryPath, privateStorageDirectoryPath, existsFile, stat } from '@/utils/fs'
+import { downloadFile, stopDownload, privateStorageDirectoryPath, existsFile, stat, unlink } from '@/utils/fs'
 import { getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
-import { APP_PROVIDER_NAME } from '@/config/constant'
+import { APP_PROVIDER_NAME, RELEASE_REPO } from '@/config/constant'
+import { getAccelOrder, rawFileUrl, releaseAssetUrl } from '@/utils/githubAccel'
 import { log } from '@/utils/log'
 
 const abis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86', 'universal']
 
-// 检测是否开启代理/VPN：尝试访问 github.com，3秒内响应则认为开了代理
-const detectProxy = () => {
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      resolve(false)
-    }, 3000)
+const apkFileNamePrefix = RELEASE_REPO
 
-    httpGet(
-      'https://github.com/favicon.ico',
-      { timeout: 2500 },
-      (err, resp) => {
-        clearTimeout(timeout)
-        resolve(!err && resp.statusCode === 200)
-      }
-    )
-  })
-}
+const MAX_FETCH_ATTEMPTS = 8
+const MAX_DOWNLOAD_ATTEMPTS = 6
+const MIN_APK_SIZE = 5 * 1024 * 1024
 
-// 国内代理地址
-const domesticProxies = [
-  'github.dpik.top',
-  'github.tbap.top',
-  'gh-proxy.com',
-]
-
-const releaseRepo = 'lx-lxwalnut-music-mobile'
-const releaseOwner = 'WalnutBai'
-const apkFileNamePrefix = 'lx-lxwalnut-music-mobile'
-
-// 根据代理检测结果生成地址列表
-const getAddressList = async () => {
-  const hasProxy = await detectProxy()
-
-  const rawUrl = 'https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/version.json'
-
-  if (hasProxy) {
-    return [
-      rawUrl,
-      'https://cdn.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
-      'https://fastly.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
-      'https://gcore.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
-    ]
-  } else {
-    return [
-      ...domesticProxies.map(p => `https://${p}/${rawUrl}`),
-      rawUrl,
-      'https://cdn.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
-      'https://fastly.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
-      'https://gcore.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/version.json',
-    ]
-  }
-}
+const versionInfoUrl = rawFileUrl('publish/version.json')
 
 const request = async (url, retryNum = 0) => {
   return new Promise((resolve, reject) => {
@@ -69,7 +24,7 @@ const request = async (url, retryNum = 0) => {
       },
       (err, resp, body) => {
         if (err || resp.statusCode != 200) {
-          ++retryNum >= 3
+          ++retryNum >= 2
             ? reject(err || new Error(resp.statusMessage || resp.statusCode))
             : request(url, retryNum).then(resolve).catch(reject)
         } else resolve(body)
@@ -85,26 +40,25 @@ const getDirectInfo = async (url) => {
   })
 }
 
-const getNpmPkgInfo = async (url) => {
-  return request(url).then((json) => {
-    if (!json.versionInfo) throw new Error('failed')
-    const info = JSON.parse(json.versionInfo)
-    if (info.version == null) throw new Error('failed')
-    return info
-  })
-}
+export const getVersionInfo = async () => {
+  const candidates = await getAccelOrder(versionInfoUrl)
+  const attempts = Math.min(candidates.length, MAX_FETCH_ATTEMPTS)
 
-export const getVersionInfo = async (index = 0) => {
-  const address = await getAddressList()
-  const url = address[index]
+  let lastError = null
+  for (let i = 0; i < attempts; i++) {
+    const { id, url } = candidates[i]
+    try {
+      const info = await getDirectInfo(url)
+      if (i > 0) {
+        log.info(`APP version_info_source fallback=${id} attempts=${i + 1}`)
+      }
+      return info
+    } catch (err) {
+      lastError = err
+    }
+  }
 
-  return getDirectInfo(url).then((info) => {
-    return info
-  }).catch(async (err) => {
-    index++
-    if (index >= address.length) throw err
-    return getVersionInfo(index)
-  })
+  throw lastError
 }
 
 const getTargetAbi = async () => {
@@ -120,24 +74,18 @@ let apkSavePath
 
 export const downloadNewVersion = async (version, onDownload = noop) => {
   const abi = await getTargetAbi()
-  const githubUrl = `https://github.com/${releaseOwner}/${releaseRepo}/releases/download/v${version}/${apkFileNamePrefix}-v${version}-${abi}.apk`
-  const apkPath = `${releaseRepo}/releases/download/v${version}/${apkFileNamePrefix}-v${version}-${abi}.apk`
+  const apkFileName = `${apkFileNamePrefix}-v${version}-${abi}.apk`
+  const candidates = await getAccelOrder(releaseAssetUrl(version, apkFileName), { force: true })
+  const urls = candidates.slice(0, MAX_DOWNLOAD_ATTEMPTS).map((candidate) => candidate.url)
 
-  const hasProxy = await detectProxy()
-
-  let urls
-  if (hasProxy) {
-    urls = [githubUrl]
-  } else {
-    urls = [
-      ...domesticProxies.map(p => `https://${p}/https://github.com/${apkPath}`),
-      githubUrl,
-    ]
-  }
+  log.info(
+    `APP github_accel_download_source best=${candidates[0].id} candidates=${urls.length} version=${version}`
+  )
 
   let savePath = privateStorageDirectoryPath + '/lx-lxwalnut-music-mobile.apk'
 
   if (downloadJobId) stopDownload(downloadJobId)
+  if (await existsFile(savePath)) await unlink(savePath).catch(() => {})
 
   let lastError = null
   for (let i = 0; i < urls.length; i++) {
@@ -180,6 +128,12 @@ export const downloadNewVersion = async (version, onDownload = noop) => {
           }
 
           const statInfo = await stat(savePath)
+
+          if (statInfo.size < MIN_APK_SIZE) {
+            log.error(`APP download_invalid_file url=${url} size=${statInfo.size} reason=too_small action=next_url`)
+            reject(new Error(`Downloaded file is not a valid apk: ${statInfo.size} bytes`))
+            return
+          }
 
           if (statInfo.size !== contentLength && contentLength > 0) {
             log.warn(`APP download_size_mismatch id=${version} expected=${contentLength} actual=${statInfo.size} reason=conflict action=continue`)

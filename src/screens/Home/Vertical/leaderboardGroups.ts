@@ -1,29 +1,9 @@
-/**
- * 榜单页 · 平台分组表（下游 `OnlineBoardService.kt:214-266` 的移植）
- *
- * ## 为什么要有这个文件
- * 上游原来没有「分组」概念：所有榜单平铺，靠 `pickFeatured` 按名称凑前 3 个当「精选」
- * （旧 `LeaderboardPage.tsx:138-166`）。下游是按**平台官方分类**分组渲染
- * （QQ=Toplist GetAll / 酷我=bang/list / 咪咕=rank-index 的官方分类；网易按官方约定归类；
- * 酷狗官方无分类、下游自行设计），每组一个 `SectionHeader` + 3 列方格。
- *
- * 分组只影响**渲染**，不影响取歌：点开任意榜单仍然走 `core/leaderboard.getListDetail`。
- * 所以这份表即使某个 bangid 对不上，后果也只是那个榜落到末尾「更多榜单」，不会丢榜。
- *
- * ## 出处（全部逐条抄自下游，不自行发挥）
- * - 表体：`OnlineBoardService.kt:219-251`
- * - 兜底 1：平台没有分组表 → 全部归一组「热门榜单」（`:257`）
- * - 兜底 2：没被任何分组认领的榜 → 末尾追加「更多榜单」（`:259-265`）
- * - 打表原因注释：`:214-216`
- */
 
 export interface BoardGroupSpec {
   title: string
-  /** 平台榜单 id（等价于上游 `BoardItem.bangid`） */
   boardIds: string[]
 }
 
-/** 平台分组表（`OnlineBoardService.kt:219-251`，逐条同序） */
 export const BOARD_GROUP_SPECS: Partial<Record<string, BoardGroupSpec[]>> = {
   tx: [
     { title: '巅峰榜', boardIds: ['62', '26', '27', '4', '67'] },
@@ -105,12 +85,6 @@ export interface BoardGroup<T extends BoardLike> {
   list: T[]
 }
 
-/**
- * 把平台榜单列表按分组表切开（下游 `OnlineBoardService.kt:255-266` 同语义）：
- * 1. 无分组表 → 单组「热门榜单」；
- * 2. 分组内按表顺序取值，表里有、接口没返回的 id 自动跳过；
- * 3. 没被任何分组认领的榜 → 末尾「更多榜单」，保证一个不丢。
- */
 export const buildBoardGroups = <T extends BoardLike>(
   source: string,
   boards: T[]

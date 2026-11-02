@@ -3,10 +3,12 @@ import OnlineList, { type OnlineListType, type OnlineListProps } from '@/compone
 import {
   clearListDetail,
   getListDetail,
+  getListDetailAll,
   setListDetail,
   setListDetailInfo,
 } from '@/core/leaderboard'
 import boardState from '@/store/leaderboard/state'
+import { toast } from '@/utils/tools'
 import { handlePlay } from './listAction'
 
 // export type MusicListProps = Pick<OnlineListProps,
@@ -17,9 +19,16 @@ import { handlePlay } from './listAction'
 
 export interface MusicListType {
   loadList: (source: LX.OnlineSource, listId: string) => void
+  addAllToSheet: () => void
+  enterMultiSelectMode: () => void
 }
 
-export default forwardRef<MusicListType, {}>((props, ref) => {
+export interface MusicListProps {
+  ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
+  variant?: OnlineListProps['variant']
+}
+
+export default forwardRef<MusicListType, MusicListProps>(({ ListHeaderComponent, variant }, ref) => {
   const listRef = useRef<OnlineListType>(null)
   const isUnmountedRef = useRef(false)
   const handleListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
@@ -61,6 +70,23 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
               listRef.current?.setStatus('error')
             })
         }
+      },
+      async addAllToSheet() {
+        const id = boardState.listDetailInfo.id
+        if (!id) return
+        try {
+          const fullList = await getListDetailAll(id)
+          if (!fullList.length) {
+            toast('榜单为空')
+            return
+          }
+          listRef.current?.addAllToSheet(fullList)
+        } catch (err: any) {
+          toast(`获取完整榜单失败: ${err?.message ?? err}`)
+        }
+      },
+      enterMultiSelectMode() {
+        listRef.current?.enterMultiSelectMode()
       },
     }),
     []
@@ -118,6 +144,9 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       onListUpdate={handleListUpdate}
       checkHomePagerIdle
       rowType="medium"
+      ListHeaderComponent={ListHeaderComponent}
+      variant={variant}
+      showIndex={variant === 'card'}
     />
   )
 })

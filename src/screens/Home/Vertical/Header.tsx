@@ -1,5 +1,5 @@
-import { View, TouchableOpacity } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
+import { StyleSheet, View, TouchableOpacity } from 'react-native'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import {
   useNavActiveId,
   useStatusbarHeight,
@@ -21,23 +21,14 @@ import GlobalSearch from '@/components/GlobalSearch'
 import React from 'react'
 import { requestSettingDetailBack } from '@/core/common'
 import { isDockLayout } from './uiLayout'
+import { useHeaderActions, useHeaderCenter } from './headerActions'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
   nav_search: <SearchTypeSelector />,
 }
 
-/**
- * 「顶栏上的菜单/返回按钮现在按下去有用吗」。
- *
- * 样式四的双 Dock 外壳不挂抽屉（`Vertical/Content.tsx:133` 明写本分支侧边栏完全不存在、
- * `DrawerLayoutFixed` 只在非 Dock 分支渲染），所以 `changeMenuVisible` 事件在那里**没有接收者**，
- * `drawer.current?.openDrawer()` 在 ref 为空时静默不动作 —— 留着按钮就是「点了没反应」。
- *
- * 但设置详情的「返回」走 `requestSettingDetailBack()`，与抽屉无关，必须一直可用。
- * 所以判据是「有抽屉 或 是设置详情」，不是单纯看档位。
- */
 const useMenuActionable = (isSettingDetail: boolean) => {
-  const hasDrawer = !isDockLayout(useSettingValue('list.uiLayout'))
+  const hasDrawer = !isDockLayout()
   return isSettingDetail || hasDrawer
 }
 const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
@@ -46,24 +37,20 @@ const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
   'nav_kg_playlist',
 ]
 
-/**
- * 顶栏标题取 i18n，唯一例外：v3 的 `nav_love` 是默认主页面，
- * 抽屉入口叫「首页」（用户 2026-10-30 要求），标题跟着一致，否则入口写「首页」、页面顶栏写「我的列表」。
- */
 const useNavTitle = (id: CommonState['navActiveId']) => {
   const t = useI18n()
-  const uiLayout = useSettingValue('list.uiLayout')
-  if (uiLayout === 'v3') {
-    // 与抽屉入口同名：首页（样式四 HomePage）/ 榜单（样式四 LeaderboardPage）
-    if (id === 'nav_love') return '首页'
-    if (id === 'nav_top') return '榜单'
-  }
+  if (id === 'nav_webdav' || id === 'nav_onedrive') return t('nav_drive')
+  if (id === 'nav_love') return '首页'
+  if (id === 'nav_top') return '榜单'
+  if (id === 'nav_plaza_songlist') return '歌单'
   return t(id)
 }
 
-const LeftHeader = () => {
+const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const theme = useTheme()
-  const id = useNavActiveId()
+  const surface = useSurface()
+  const id = navId
+  const t = useI18n()
   const titleOverride = useSettingDetailTitle()
   const playlistTitle = usePlaylistTitle()
   const statusBarHeight = useStatusbarHeight()
@@ -72,12 +59,17 @@ const LeftHeader = () => {
     titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
+  const isSourceTestPage =
+    id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
+  const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = useMenuActionable(isSettingDetail)
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
     else global.app_event.changeMenuVisible(true)
   }
+  const pageActions = useHeaderActions(id)
+  const pageCenter = useHeaderCenter(id)
   return (
     <View
       style={{
@@ -86,35 +78,49 @@ const LeftHeader = () => {
         paddingTop: statusBarHeight,
       }}
     >
-      <View style={styles.left}>
+      <View style={[styles.left, pageCenter ? styles.leftHug : null]}>
         {canOpenMenu ? (
           <TouchableOpacity
-            style={styles.btn}
+            style={[
+              styles.btn,
+              { backgroundColor: surface.surface, borderColor: surface.border },
+            ]}
             onPress={openMenu}
             accessibilityRole="button"
             accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
           >
             <Icon
-              color={theme['c-font']}
+              color={theme['c-app-bar-font']}
               name={isSettingDetail ? 'chevron-left' : 'menu'}
               size={18}
             />
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={styles.titleBtn} onPress={canOpenMenu ? openMenu : undefined}>
-          <Text style={styles.leftTitle} size={18}>
+        <TouchableOpacity
+          style={[styles.titleBtn, pageCenter ? styles.titleBtnHug : null]}
+          onPress={canOpenMenu ? openMenu : undefined}
+        >
+          <Text style={styles.leftTitle} size={22} color={theme['c-app-bar-font']}>
             {title}
           </Text>
         </TouchableOpacity>
       </View>
-      {isSearchPage ? headerComponents[id] : <GlobalSearch />}
+      {pageCenter ? <View style={styles.centerSlot}>{pageCenter}</View> : null}
+      {isSearchPage ? (
+        headerComponents[id]
+      ) : !showSearchEntry || isSourceTestPage || pageActions ? null : (
+        <GlobalSearch />
+      )}
+      {pageActions ? <View style={styles.actions}>{pageActions}</View> : null}
     </View>
   )
 }
 
-const RightHeader = () => {
+const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const theme = useTheme()
-  const id = useNavActiveId()
+  const surface = useSurface()
+  const id = navId
+  const t = useI18n()
   const titleOverride = useSettingDetailTitle()
   const playlistTitle = usePlaylistTitle()
   const statusBarHeight = useStatusbarHeight()
@@ -123,12 +129,17 @@ const RightHeader = () => {
     titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
+  const isSourceTestPage =
+    id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
+  const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = useMenuActionable(isSettingDetail)
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
     else global.app_event.changeMenuVisible(true)
   }
+  const pageActions = useHeaderActions(id)
+  const pageCenter = useHeaderCenter(id)
   return (
     <View
       style={{
@@ -137,68 +148,75 @@ const RightHeader = () => {
         paddingTop: statusBarHeight,
       }}
     >
-      <View style={styles.left}>
+      <View style={[styles.left, pageCenter ? styles.leftHug : null]}>
         <TouchableOpacity
-          style={styles.titleBtn}
+          style={[styles.titleBtn, pageCenter ? styles.titleBtnHug : null]}
           onPress={canOpenMenu ? openMenu : undefined}
           accessibilityRole="button"
           accessibilityLabel={isSettingDetail ? '返回' : title}
         >
           {isSettingDetail ? <Icon color={theme['c-font']} name="chevron-left" size={18} /> : null}
-          <Text style={styles.rightTitle} size={18}>
+          <Text style={styles.rightTitle} size={22} color={theme['c-app-bar-font']}>
             {title}
           </Text>
         </TouchableOpacity>
       </View>
-      {isSearchPage ? headerComponents[id] : <GlobalSearch />}
+      {pageCenter ? <View style={styles.centerSlot}>{pageCenter}</View> : null}
+      {isSearchPage ? (
+        headerComponents[id]
+      ) : !showSearchEntry || isSourceTestPage || pageActions ? null : (
+        <GlobalSearch />
+      )}
+      {pageActions ? <View style={styles.actions}>{pageActions}</View> : null}
       {canOpenMenu ? (
         <TouchableOpacity
-          style={styles.btn}
+          style={[
+            styles.btn,
+            { backgroundColor: surface.surface, borderColor: surface.border },
+          ]}
           onPress={openMenu}
           accessibilityRole="button"
           accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
         >
-          <Icon color={theme['c-font']} name={isSettingDetail ? 'chevron-left' : 'menu'} size={18} />
+          <Icon
+            color={theme['c-app-bar-font']}
+            name={isSettingDetail ? 'chevron-left' : 'menu'}
+            size={18}
+          />
         </TouchableOpacity>
       ) : null}
     </View>
   )
 }
 
-/**
- * 样式三里「整页换成样式四页面」的两个 nav 页：音乐库 → `MyPage`、搜索 → `SearchPage`
- * （见 `Views/OnlinePlaylist/index.tsx` 与 `Vertical/Main.tsx` 的 pages 表）。
- *
- * 这两页都自带状态栏留白 + 大字标题行，共用顶栏必须整条让位：否则会出现
- * 双标题、两组右上角图标，顶部还多出一整条标题栏高度。
- * `<StatusBar />` 是命令式的 RN StatusBar（不占布局），页面那边自己也会设一次，重复无害。
- * 抽屉入口由页面标题行左侧的 `DrawerMenuButton` 承担（`Vertical/DrawerMenuButton.tsx`）。
- */
-const isV3OwnHeaderPage = (uiLayout: string, navActiveId: string) =>
-  uiLayout === 'v3' &&
-  (navActiveId === 'nav_my_playlist' ||
+export const isOwnHeaderPage = (navActiveId: string) => {
+  return (
+    navActiveId === 'nav_my_playlist' ||
     navActiveId === 'nav_tx_playlist' ||
     navActiveId === 'nav_kg_playlist' ||
     navActiveId === 'nav_search' ||
-    // 首页（样式四 HomePage）与榜单（样式四 LeaderboardPage）也自带标题栏
     navActiveId === 'nav_love' ||
-    navActiveId === 'nav_top')
-
-export default () => {
+    navActiveId === 'nav_top' ||
+    navActiveId === 'nav_plaza_songlist' ||
+    navActiveId === 'nav_plugin_manage' ||
+    navActiveId === 'nav_theme' ||
+    // 下载：独立 pager 页，页内自带「下载」标题栏（2026-11-03）
+    navActiveId === 'nav_download'
+  )
+}
+export default ({ navId: navIdProp }: { navId?: CommonState['navActiveId'] }) => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
-  // 有整屏覆盖的子页面（歌单详情等）打开时隐藏顶栏：竖屏下详情页是铺满全屏的（不只是横屏收顶栏），
-  // 覆盖层只铺满导航页区域，顶栏留在上面会让页面显得不独立。
   const hideForFullscreenDetail = useHideHomeHeader()
-  const uiLayout = useSettingValue('list.uiLayout')
-  const navActiveId = useNavActiveId()
-  if (isV3OwnHeaderPage(uiLayout, navActiveId)) return null
+  const activeNavId = useNavActiveId()
+  const navId = navIdProp ?? activeNavId
+  if (isOwnHeaderPage(navId)) return null
   return (
     <>
       <StatusBar />
       {hideForFullscreenDetail ? null : drawerLayoutPosition === 'left' ? (
-        <LeftHeader />
+        <LeftHeader navId={navId} />
       ) : (
-        <RightHeader />
+        <RightHeader navId={navId} />
       )}
     </>
   )
@@ -212,9 +230,28 @@ const styles = createStyle({
     alignItems: 'center',
     zIndex: 10,
   },
-  left: { flex: 1, flexDirection: 'row', paddingLeft: 5, alignItems: 'center', height: '100%' },
-  btn: { width: HEADER_HEIGHT, alignItems: 'center', justifyContent: 'center', height: '100%' },
+  left: { flex: 1, flexDirection: 'row', paddingLeft: 12, alignItems: 'center', height: '100%' },
+  btn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 2,
+  },
+  actions: { flexDirection: 'row', alignItems: 'center', marginLeft: 2 },
+  centerSlot: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  leftHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  titleBtnHug: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   titleBtn: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center' },
-  leftTitle: { paddingLeft: 14, paddingRight: 16 },
-  rightTitle: { paddingLeft: 16, paddingRight: 16 },
+  leftTitle: { paddingLeft: 7, paddingRight: 16, fontWeight: '500' },
+  rightTitle: { paddingLeft: 16, paddingRight: 16, fontWeight: '500' },
 })

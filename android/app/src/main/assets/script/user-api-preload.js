@@ -86,7 +86,6 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     tagret.callback(...tagret.params)
   }
 
-  // 将字节数组解码为字符串（UTF-8）
   function bytesToString(bytes) {
     let result = ''
     let i = 0
@@ -107,7 +106,6 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     }
     return result
   }
-  // 将字符串编码为字节数组（UTF-8）
   function stringToBytes(inputString) {
     const bytes = []
     for (let i = 0; i < inputString.length; i++) {
@@ -150,14 +148,13 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   const events = {
     request: null,
   }
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs', 'git', 'local']
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'git', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     kg: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     tx: ['128k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus', 'master'],
     wy: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'],
     mg: ['128k', '320k', 'flac', 'hires'],
-    qs: ['128k', '192k', '320k', 'flac', 'hires', 'atmos', 'atmos_plus'],
     git: ['128k', '320k', 'flac'],
     local: [],
   }
@@ -167,7 +164,6 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     tx: ['musicUrl'],
     wy: ['musicUrl'],
     mg: ['musicUrl'],
-    qs: ['musicUrl'],
     git: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
@@ -451,7 +447,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
       randomBytes(size) {
         const byteArray = new Uint8Array(size)
         for (let i = 0; i < size; i++) {
-          byteArray[i] = Math.floor(Math.random() * 256) // 随机生成一个字节的值（0-255）
+          byteArray[i] = Math.floor(Math.random() * 256)
         }
         return byteArray
       },

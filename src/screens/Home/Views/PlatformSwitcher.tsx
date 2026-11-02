@@ -117,20 +117,14 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
   const theme = useTheme()
   const [expanded, setExpanded] = useState(false)
   const animation = useRef(new Animated.Value(0)).current
-  const uiLayout = useSettingValue('list.uiLayout')
   const { width } = useWindowSize()
 
-  // 与 OnlinePlaylistCard 同一页缩放（阻尼版 getPageScaleSoft，基准 869dp），
-  // 手机恒为 1；全量放大被反馈过大，只取超出部分的一半
   const pageScale = getPageScaleSoft(width)
   const s = (size: number) => Math.round(size * pageScale)
   const si = (size: number) => Math.round(getIconSize(size) * pageScale)
   const st = (size: number) => Math.round(setSpText(size) * pageScale)
 
-  const allItems = useMemo(() => {
-    if (uiLayout === 'v3') return [mylistItem, ...platformItems]
-    return platformItems
-  }, [uiLayout])
+  const allItems = useMemo(() => [mylistItem, ...platformItems], [])
 
   const activeItem = allItems.find((item) => item.id === active) ?? allItems[0]
 
@@ -208,7 +202,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
         style={{
           height: animation.interpolate({
             inputRange: [0, 1],
-            outputRange: [0, (uiLayout === 'v3' ? 160 : 80) * pageScale],
+            outputRange: [0, 160 * pageScale],
           }),
           opacity: animation,
           overflow: 'hidden',
@@ -223,7 +217,7 @@ export default memo(({ active }: { active: Platform | 'mylist' }) => {
                 item={item}
                 selected={selected}
                 onSelect={select}
-                cardWidth={uiLayout === 'v3' ? '48%' : '31.5%'}
+                cardWidth="48%"
                 pageScale={pageScale}
               />
             )

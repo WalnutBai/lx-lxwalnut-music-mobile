@@ -20,10 +20,6 @@ const TX_API_HOST = 'c.y.qq.com'
 const getCookieValue = (cookie: string, name: string) =>
   cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
 
-/**
- * 构建 musicu.fcg 请求的 comm，自动附带 musickey 登录态（如果 Cookie 里有）。
- * skey 体系（网页登录）没有 qqmusic_key 时，保持原 comm 不变，走老接口逻辑。
- */
 const buildAuthComm = (cookie: string, base: Record<string, unknown> = {}) => {
   const credential = parseQQCookieCredential(cookie)
   const comm: Record<string, unknown> = { ct: 24, cv: 1800, ...base }
@@ -35,20 +31,7 @@ const buildAuthComm = (cookie: string, base: Record<string, unknown> = {}) => {
   return comm
 }
 
-// 手机号登录是否无 skey（musickey 体系）。
 
-/**
- * euin（加密 uin）取值注意 —— 改前必读的实测结论：
- *
- * - 手机号登录返回的 `encryptUin` 被服务端打码（形如 `owSloKCsow4zov**`），
- *   **但打码值本身就是可用值**，服务端认它，绝不能因为含 `*` 就丢弃。
- * - 收藏歌单 `CgiGetPlaylistFavInfo` 的 `uin`：传 euin 可以；传明文 musicid 或省略都返回 code 80050。
- * - 我喜欢 `CgiGetDiss(dirid=201)`：传不传 `enc_host_uin` 都可以（comm 里的 qq/authst 已能识别用户）。
- * - 主页 `GetHomepageHeader`：`uin` 传 euin 或明文 musicid 都可以，
- *   但 comm 的 `ct/cv` 必须是 App 平台版本号（11/14090008），用 24/1800 会 code 10000 且 Name 为空。
- *
- * 因此取值统一用 `this.extractEuin(cookie)` 后判非空即可，不要再加「含 * 即无效」之类的过滤。
- */
 
 const hash33 = (value: string) => {
   let hash = 5381
@@ -112,9 +95,7 @@ export default {
     const musickey =
       getCookieValue(cookie, 'qqmusic_key') || getCookieValue(cookie, 'qm_keyst')
     const hasSkey = Boolean(getCookieValue(cookie, 'p_skey') || getCookieValue(cookie, 'skey'))
-    // 手机号登录：凭证是 musickey（musicu.fcg 体系），没有 skey，走新接口校验
     if (musickey && !hasSkey) {
-      // 票据自动续期（24h 节流，内部处理跳过逻辑）：启动账号校验成功后顺带续期
       void refreshQQCredential(cookie)
       return this.getUserInfoByMusickey(cookie, uin, musickey)
     }
@@ -182,12 +163,6 @@ export default {
     }
   },
 
-  /**
-   * 手机号登录（musickey 凭证）的用户信息校验。
-   * 手机号登录走 musicu.fcg 体系（musicid/musickey），不能用 QQ 空间的 fcg_get_profile_homepage（skey 体系）校验。
-   * 这里用 musicu.fcg 的 VipLogin.VipLoginInter/vip_login_base 验证凭证有效性（code=0 即有效），
-   * 昵称/头像用 uin 生成默认值。
-   */
   async getUserInfoByMusickey(cookie: string, uin: string, musickey: string): Promise<any> {
     const numericUin = uin.replace(/^o/, '')
     const device = createQQDevice()
@@ -209,12 +184,6 @@ export default {
         result?.msg || result?.message || `凭证校验失败(code=${result?.code ?? body?.code})`
       )
     }
-    // 顺带取真实昵称/头像（GetHomepageHeader 返回 Info.BaseInfo.Name / Avatar）。
-    // ⚠️ 这个接口必须用 **App 平台版本号** comm（ct=11/cv=14090008，即 buildQQComm 的值）。
-    //    用 sendSignedRequest 的精简 comm（ct=24/cv=1800）会被服务端拒：code=10000 且 Name 为空字符串
-    //    （2026-09-11 实测：ct24/cv1800 → 10000；ct11/cv14090008 → 正常返回昵称）。
-    //    tmeLoginType 传 1/2/省略都行；推荐 feed 等接口不受影响，只有主页服务这么挑。
-    // 取不到不影响凭证校验，所以单独 try 包住。
     let name = `QQ音乐用户 ${numericUin}`
     let avatar = `https://q1.qlogo.cn/g?b=qq&nk=${numericUin}&s=640`
     try {
@@ -261,8 +230,6 @@ export default {
       throw new Error('未设置QQ音乐Cookie')
     }
 
-    // musickey 体系（手机号登录）没有 skey，走不了 fcg_user_created_diss 老接口，
-    // 直接转调走 musicu.fcg 的 getCreatedPlaylists（comm 注入 qq/authst/tmeLoginType）。
     const musickeyCred = parseQQCookieCredential(cookie)
     const hasSkey = Boolean(getCookieValue(cookie, 'skey') || getCookieValue(cookie, 'p_skey'))
     if (musickeyCred && !hasSkey) {
@@ -472,15 +439,10 @@ export default {
       const songInfo: { songId: number; songType: number }[] = []
       const failedMids: string[] = []
       const failedReasons: Record<string, string> = {}
-      // 搜索兜底命中时收集的新身份（旧 mid → 曲库现行 songId/mid），供 UI 层回写本地歌单
       const fixedSongs: Array<{ oldMid: string; fix: TxSearchFixInfo }> = []
-      // 2026-10-03 用户拍板：解析阶段全并发——全部 mid 一次性同时发出，不再逐首串行 + 150ms 节流。
-      // 依据：2026-10-02/03 实测失败全部为死 mid（成败与 mid 死活强相关、与请求频率无关），无限流约束。
-      // 仅保留死 mid 重试前的 600ms 间隔（排除突发降级）。
       const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
       let dumpBudget = 3
 
-      // 诊断日志（console 直出，电脑端 Metro 终端可见，不依赖软件内日志开关）
       console.log(
         `[TX_BATCH_ADD] 开始 | listId=${listId} 共 ${songMids.length} 首` +
           ` | mids=${JSON.stringify(songMids.slice(0, 20))}` +
@@ -494,13 +456,9 @@ export default {
           if (/^\d+$/.test(mid.trim())) {
             return { mid, ok: true, songId: parseInt(mid) }
           }
-          // 非数字 mid（QQ 歌曲 mid，如 002SYy9J47BRU2）：直接反查数字 songId 加到歌单。
-          // 历史根因：旧逻辑 getMusicInfo 无 media_mid 返回 null 后走必失败的 searchSong，
-          // 导致"详情存在但无 media_mid"的歌一律误报；加歌单只需要 track_info.id（数字 songId）。
           let songId = await this.getSongIdByMid(mid, dumpBudget > 0)
           if (!songId) {
             if (dumpBudget > 0) dumpBudget--
-            // id=0/空：延迟后重试一次，排除突发限流降级
             await sleep(600)
             songId = await this.getSongIdByMid(mid, dumpBudget > 0)
           }
@@ -508,7 +466,6 @@ export default {
             console.log(`[TX_BATCH_ADD] mid=${mid} 取 songId 成功 | songId=${songId}`)
             return { mid, ok: true, songId }
           }
-          // mid 反查失败：死 mid（QQ 下架重上架换 ID 型）。用本地歌单现成的歌名+歌手搜索兜底。
           const meta = songMeta?.[mid]
           let fix: TxSearchFixInfo | null = null
           if (meta?.name) {
@@ -527,7 +484,6 @@ export default {
         }
       }
 
-      // 全并发：所有 mid 一次性同时发出（500 首 = 500 条请求同时起飞），Promise.all 等全部返回
       const results = await Promise.all(songMids.map((mid) => resolveOne(mid)))
       for (const r of results) {
         if (r.ok && r.songId) {
@@ -540,7 +496,6 @@ export default {
       }
 
       if (songInfo.length === 0) {
-        // 触发条件：所有 mid 都没能解析出 songId（songInfo 为空）才弹“没有有效的歌曲可以添加”
         console.error(
           `[TX_BATCH_ADD] 触发"没有有效的歌曲可以添加" | 入参 ${songMids.length} 首` +
             ` | 成功解析 ${songInfo.length} 首 | 失败 ${failedMids.length} 首` +
@@ -562,13 +517,6 @@ export default {
           ` | failedMids=${JSON.stringify(failedMids)}`
       )
 
-      // ⚠️ 写接口 comm 要求与读接口不同（2026-09-11 实测，songlist AddSonglist 为探针）：
-      // - 必须 ct=11 / cv=14090008（ct24/cv1800 一律 code 80105 静默拒绝）
-      // - 必须 tmeAppID:'qqmusic'（缺失即 80105）
-      // - v/chid 可选；QIMEI/设备指纹等完全不需要
-      // - 认证三元组 qq/authst/tmeLoginType 由 sendSignedRequest 注入
-      // 失败形态有两种：裸 comm → {"code":1000}；精简 comm → {"code":80105, data.retCode:0, dirId:0}
-      // —— 后者 retCode=0 会伪装成成功，所以下方成功判定必须同时校验外层 code 与 dirId。
       const payload = {
         comm: {
           ct: 11,
@@ -632,8 +580,6 @@ export default {
         throw new Error('添加歌曲失败，可能是Cookie已失效，请重新登录QQ音乐')
       }
 
-      // ⚠️ retCode=0 不代表写成功：静默拒绝形态是 code=80105 + retCode=0 + dirId=0。
-      // 必须确认服务端回传了真实 dirId 才算成功，否则 UI 会「提示成功但歌没进列表」。
       if (!resultDirId) {
         console.error(`[TX_BATCH_ADD] event=write_rejected | reason=silent_reject_dirId_missing outerCode=${outerCode} retCode=${retCode}`)
         txLog.error(
@@ -656,8 +602,6 @@ export default {
       }
     } catch (error: any) {
       console.error(`[TX_BATCH_ADD] event=batch_error | attempt=${retryNum + 1} err=${error?.message ?? 'unknown'}`)
-      // Cookie 失效类错误由 sendSignedRequest 统一标记并抛出，无需重试（重试必然继续失败），
-      // 直接透传清晰错误，避免误导性的 api_request / retry_exhausted 日志刷屏。
       const isCookieExpired = /Cookie已过期|登录已过期|登录态失效/.test(error?.message || '')
       if (isCookieExpired) {
         errorLog.error(`ACCOUNT playlist_add_failed platform=tx stage=cookie_expired reason=cookie_expired listId=${listId}`)
@@ -751,9 +695,6 @@ export default {
    */
   async sendSignedRequest(payload: any): Promise<any> {
     const cookie = settingState.setting['common.tx_cookie']
-    // musickey 体系（手机号登录）：登录态由 comm 里的 qq/authst/tmeLoginType 承载。
-    // 之前 comm 只写 {ct, cv}，导致服务端识别不到登录态，收藏歌曲/收藏歌单/自建歌单全部拿不到。
-    // 用副本注入，避免污染调用方传入的 payload 对象。
     const signedPayload = { ...payload, comm: buildAuthComm(cookie, payload?.comm || {}) }
     const module = payload?.req_0?.module || ''
     const method = payload?.req_0?.method || ''
@@ -772,7 +713,6 @@ export default {
 
     const { body, statusCode } = await requestObj.promise
 
-    // 只在失败时输出，且把「请求 + 响应」一次打全 —— 用户可从软件内「日志」页直接复制这段反馈。
     const outerCode = body?.code
     const innerCode = body?.req_0?.code
     const failed =
@@ -789,11 +729,6 @@ export default {
       throw new Error(`HTTP请求失败，状态码: ${statusCode}`)
     }
 
-    // ⚠️ 登录态失效判定必须同时覆盖「外层 code」与「req_0.code」两层：
-    // - skey 体系在登录失效时外层 body.code 直接回 1000；
-    // - musickey 体系的写接口（如 AddSonglist）登录失效时外层 code=0、失效码藏在 req_0.code=1000，
-    //   之前只判外层导致「设置显示有效、写操作却 1000 失败」的矛盾。
-    // 在此统一标记失效并抛清晰错误，所有经 sendSignedRequest 的读/写接口不再漏判。
     if (body.code === 1000 || (body as any)?.req_0?.code === 1000) {
       if (cookie)
         markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
@@ -835,7 +770,6 @@ export default {
       const body = await this.sendSignedRequest(payload)
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
-        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn(
           `user_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
         )
@@ -882,7 +816,6 @@ export default {
     }
 
     try {
-      // 直接取 Cookie 里的 euin（打码值也可用，见文件顶部 euin 实测注释）。
       const euin = this.extractEuin(cookie)
 
       const param: Record<string, unknown> = {
@@ -908,7 +841,6 @@ export default {
       const body = await this.sendSignedRequest(payload)
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
-        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn(
           `user_fav_songs_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
         )
@@ -963,7 +895,6 @@ export default {
     }
 
     try {
-      // ⚠️ 收藏歌单**必须**传 euin：传明文 musicid 或省略都会 code 80050（2026-09-11 实测）。
       const euin = this.extractEuin(cookie)
 
       const param: Record<string, unknown> = {
@@ -984,7 +915,6 @@ export default {
       const body = await this.sendSignedRequest(payload)
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
-        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn(
           `user_fav_playlists_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
         )
@@ -1069,8 +999,6 @@ export default {
             const parsedId = parseInt(mid)
             songInfo.push({ songId: parsedId, songType: 13 })
           } else {
-            // 与 addSongToPlaylist 同源 bug：旧逻辑 getMusicInfo 无 media_mid 返回 null 后走失败的 searchSong。
-            // 改为直接取数字 songId（track_info.id），不依赖 file.media_mid。
             const songId = await this.getSongIdByMid(mid)
             if (songId) {
               songInfo.push({ songId, songType: 13 })
@@ -1273,17 +1201,6 @@ export default {
     }
   },
 
-  /**
-   * 仅取 QQ 歌曲的数字 songId（用于加/删歌单，不需要 file.media_mid）。
-   * 复用 musicInfo.js 那个已验证可用的公开详情接口（comm ct:19/cv:1859/uin:0，无需签名），
-   * 只抽 track_info.id，不依赖 file.media_mid —— 部分歌曲 track_info 存在但 media_mid 为空，
-   * 旧逻辑 getMusicInfo 会因此返回 null 并走失败的 searchSong 兜底，导致误报“没有有效的歌曲可以添加/删除”。
-   */
-  /**
-   * 按歌名+歌手搜索 QQ 曲库，返回歌名精确匹配歌曲的完整信息（含现行 songId/mid）。
-   * 用于批量加歌单时 mid 反查失败（无效旧 mid / 下架歌）的兜底。
-   * 匹配校验：歌名 normalize 精确相等 + 歌手有交集（本地 singer 为空则跳过歌手校验）。
-   */
   async searchSongIdByName(
     name: string,
     singer: string
@@ -1291,9 +1208,6 @@ export default {
     try {
       const keyword = singer ? `${name} ${singer}` : name
       const result = await musicSearch.search(keyword, 1, 5)
-      // normalize：去空白+小写+剥掉括号注释（本地歌名常带中文翻译/版本注释，如
-      // 「世界ノ全部ガ敵ダトシテモ (就算全世界与我为敌)」，不剥会与曲库「世界ノ全部ガ敵ダトシテモ」匹配失败）。
-      // 两边对称剥除；歌名剥完为空则放弃匹配该名（交由歌手兜底判断会误配，直接不命中）。
       const normalize = (s: string) =>
         String(s).replace(/\s+/g, '').toLowerCase().replace(/[（(][^（）()]*[）)]/g, '')
       const targetName = normalize(name)
@@ -1302,7 +1216,6 @@ export default {
         if (!item.songId || !targetName) return false
         const resultName = normalize(item.name)
         if (!resultName || resultName !== targetName) return false
-        // 歌手交集：搜索结果的任一歌手名出现在本地歌手串中（本地 singer 为空则跳过）
         if (!localSinger) return true
         const resultSingers = String(item.singer ?? '')
           .split('、')
@@ -1351,7 +1264,6 @@ export default {
       }
       const songId = trackInfo.id
       if (!songId || songId === 0) {
-        // 前 3 个失败样本 dump 完整 track_info，用于定性 id=0 的真因（限流降级 vs 无版权/下架 vs mid 无效）
         if (dumpDetail) {
           console.log(
             `[TX_BATCH_ADD] id=0 详情快照 | mid=${songmid} | trackInfo=${JSON.stringify(trackInfo)}`
@@ -1387,19 +1299,6 @@ export default {
     return true
   },
 
-  /**
-   * 收藏 / 取消收藏专辑（QQ 音乐）。
-   *
-   * 对应 music.musicasset.AlbumFavWrite 的 FavAlbum / CancelFavAlbum，
-   * 与 API/QQMusicApi-new 的 album.fav_album / del_fav_album 同构。
-   *
-   * ⚠️ v_albumId 必须是**数字专辑 ID**，不是 albumMid ——
-   * 本 SDK 里各处流转的 albumId 字段实际存的是 mid，调用前必须先取到数字 ID，
-   * 否则服务端会静默拒绝（与收藏歌单 v_playlistId 同为数字 id）。
-   *
-   * @param albumId 数字专辑 ID
-   * @param isFav true=收藏, false=取消收藏
-   */
   async favAlbum(albumId: number | string, isFav: boolean, retryNum = 0): Promise<any> {
     const maxRetries = 3
     const retryDelay = 200
@@ -1432,7 +1331,6 @@ export default {
       const result = data.result
       const failedIds: number[] = data.v_failedAlbumId || []
 
-      // 登录态失效：1000 / 1001
       if (outerCode === 1000 || innerCode === 1000 || result === 1000 || result === 1001) {
         throw new Error('QQ音乐登录已过期，请重新登录QQ音乐')
       }
@@ -1445,7 +1343,6 @@ export default {
       if (result !== undefined && result !== 0) {
         throw new Error(data.retMsg || `收藏专辑失败，错误码: ${result}`)
       }
-      // 与 addSongToPlaylist 同理：成功但无确认视为静默拒绝
       if (failedIds.length) {
         throw new Error('收藏专辑失败：服务器未确认写入')
       }
@@ -1465,18 +1362,6 @@ export default {
     }
   },
 
-  /**
-   * 获取用户收藏的专辑（QQ 音乐）。
-   *
-   * 对应 music.musicasset.AlbumFavRead / CgiGetAlbumFavInfo，
-   * 与 API/QQMusicApi-new 的 user.get_fav_album 同构。
-   *
-   * ⚠️ 和收藏歌单（getFavPlaylists）一样**必须传 euin**：
-   * 传明文 musicid 或省略都会报错（euink 打码值本身可用，见文件顶部 euin 实测注释）。
-   *
-   * @param page 页码，从 1 开始
-   * @param num 每页数量
-   */
   async getFavAlbums(page = 1, num = 30, retryNum = 0): Promise<any> {
     const maxRetries = 3
     const retryDelay = 200
@@ -1507,7 +1392,6 @@ export default {
       const body = await this.sendSignedRequest(payload)
 
       if (body.code !== 0 || body.req_0?.code !== 0) {
-        // 完整的请求与响应已由 sendSignedRequest 在失败时打出，这里只补一句语义说明。
         txLog.warn(
           `user_fav_albums_request_failed stage=api_response outerCode=${body.code ?? 'none'} innerCode=${body.req_0?.code ?? 'none'} hasEuin=${Boolean(euin)} reason=unknown attempt=${retryNum + 1} maxAttempts=3`
         )
@@ -1531,7 +1415,6 @@ export default {
             mid: s.mid ?? s.singerMid,
             name: s.name ?? s.singerName ?? '',
           })),
-          // pubtime 是秒级时间戳；没有时退回 time_public（形如 2023-01-01）
           publishTime: item.pubtime
             ? new Date(Number(item.pubtime) * 1000).toISOString().slice(0, 10)
             : item.time_public || '',
@@ -1552,24 +1435,6 @@ export default {
     }
   },
 
-  /**
-   * 收藏 / 取消收藏歌单（QQ 音乐）。
-   *
-   * 对应 music.musicasset.PlaylistFavWrite 的 FavPlaylist / CancelFavPlaylist，
-   * 与 API/QQMusicApi-new 的 user.fav_songlist / unfav_songlist 同构。
-   *
-   * ⚠️ 两个易错点（与 favAlbum 同源）：
-   * 1. `v_playlistId` 要的是歌单的 **tid / disstid（数字）**，**不是**自建歌单的 dirid
-   *    —— 收藏列表里别人的歌单没有 dirid，用 dirid 会打到错误的写接口上。
-   * 2. param 必须带 `uin`，且值是 **euin（加密 uin，打码值可用）**，
-   *    传明文 musicid 或省略都会失败（见文件顶部 euin 实测注释）。
-   *
-   * 成功判定与 favAlbum 一致：外层 code / 内层 code / data.result 都要看，
-   * 另外 v_failedPlaylistId 非空视为静默失败。
-   *
-   * @param playlistId 歌单 tid（数字）
-   * @param isFav true=收藏, false=取消收藏
-   */
   async favPlaylist(playlistId: number | string, isFav: boolean, retryNum = 0): Promise<any> {
     const maxRetries = 3
     const retryDelay = 200
@@ -1641,10 +1506,6 @@ export default {
     }
   },
 
-  /**
-   * 获取全部收藏专辑（自动翻页，与 wy 的 getAllSubAlbumList 对齐）。
-   * 带页数上限兜底，避免异常数据导致死循环。
-   */
   async getAllFavAlbums(): Promise<any[]> {
     const limit = 50
     const maxPages = 20

@@ -1,7 +1,8 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Platform, View } from 'react-native'
 import SubTitle from '../../components/SubTitle'
 import CheckBoxItem from '../../components/CheckBoxItem'
+import Select from '../../components/Select'
 import Slider, { type SliderProps } from '../../components/Slider'
 import Button from '../../components/Button'
 import Text from '@/components/common/Text'
@@ -13,20 +14,12 @@ import { updateSetting } from '@/core/common'
 import { GLASS_STYLE_ORDER, type GlassStyle } from '@/components/player/PlayerBar/LiquidGlass'
 import defaultSetting from '@/config/defaultSetting'
 
-/*
-  「恢复默认参数」用的目标值**直接取自 `config/defaultSetting.ts`**，不在这里再抄一份数字。
-
-  理由：这五项的出厂值就是 `defaultSetting` 里那五行，抄一份等于同一个事实两个来源 ——
-  以后谁把出厂值从 100 改成 80，这个按钮会把用户重置回**旧的** 100，而且不会有任何报错，
-  只有对比设置页初始值才发现。这类"看起来对、其实是旧值"的错误，本轮已经清过好几处。
-*/
 const DEFAULT_OPACITY = defaultSetting['player.liquidGlassOpacity']
 const DEFAULT_SHADOW = defaultSetting['player.liquidGlassShadow']
 const DEFAULT_EFFECT = defaultSetting['player.liquidGlassEffect']
 const DEFAULT_TINT_OPACITY = defaultSetting['player.liquidGlassTintOpacity']
 const DEFAULT_STYLE = defaultSetting['player.liquidGlassStyle']
 
-// 液态玻璃依赖 AGSL RuntimeShader，仅 Android 13（API 33）及以上可用
 const isLiquidGlassSupported = () => Platform.OS === 'android' && Number(Platform.Version) >= 33
 
 const formatInt = (value: number) => String(Math.round(value))
@@ -81,7 +74,11 @@ const SliderRow = ({ label, value, minimumValue, maximumValue, step, format, onS
   )
 }
 
-export default memo(() => {
+interface Props {
+  bare?: boolean
+}
+
+export default memo(({ bare = false }: Props) => {
   const t = useI18n()
   const supported = isLiquidGlassSupported()
   const enabled = useSettingValue('player.liquidGlassEnabled') === true
@@ -119,10 +116,15 @@ export default memo(() => {
     updateSetting({ 'player.liquidGlassStyle': style })
   }, [])
 
-  // 恢复默认参数：把五项可调键一次性写回默认。
-  // 注：effect / tintOpacity 曾在旧版下线过，2026-10-30 按上游 LE 的设置语义重新接回
-  // （`common.liquidGlassEffect` / `common.liquidGlassTintOpacity`），因此这里必须一并重置，
-  // 否则用户点了「恢复默认参数」后折射强度/底色浓度仍停在旧值。
+  const styleOptions = useMemo(
+    () =>
+      GLASS_STYLE_ORDER.map((style) => ({
+        id: style as string,
+        label: t(`setting_play_liquid_glass_style_${style}`),
+      })),
+    [t]
+  )
+
   const handleReset = useCallback(() => {
     updateSetting({
       'player.liquidGlassOpacity': DEFAULT_OPACITY,
@@ -133,75 +135,77 @@ export default memo(() => {
     })
   }, [])
 
-  return (
-    <SubTitle title={t('setting_play_liquid_glass')}>
-      {supported ? (
-        <>
-          <CheckBoxItem check={enabled} label={t('setting_play_liquid_glass_enable')} onChange={setEnabled} />
-          <SliderRow
-            label={t('setting_play_liquid_glass_opacity')}
-            value={opacity}
-            minimumValue={0}
-            maximumValue={100}
-            step={5}
-            format={formatInt}
-            onSlidingComplete={handleOpacityComplete}
-          />
-          <SliderRow
-            label={t('setting_play_liquid_glass_shadow')}
-            value={shadow}
-            minimumValue={0}
-            maximumValue={200}
-            step={5}
-            format={formatInt}
-            onSlidingComplete={handleShadowComplete}
-          />
-          {/*
-            折射强度走 LE 的连续缩放（0.25~2 → 存 25~200），不是只切三档预设：
-            四项参数（折射带高/位移/模糊/色散）同乘，默认 100 = 预设原值
-          */}
-          <SliderRow
-            label={t('setting_play_liquid_glass_effect')}
-            value={effect}
-            minimumValue={25}
-            maximumValue={200}
-            step={5}
-            format={formatInt}
-            onSlidingComplete={handleEffectComplete}
-          />
-          {/* 底色浓度：0~150 ⇒ 0~1.5，乘在 0.46/0.58 基线上（LE liquidGlassTintOpacity 同义） */}
-          <SliderRow
-            label={t('setting_play_liquid_glass_tint_opacity')}
-            value={tintOpacity}
-            minimumValue={0}
-            maximumValue={150}
-            step={5}
-            format={formatInt}
-            onSlidingComplete={handleTintOpacityComplete}
-          />
-          {GLASS_STYLE_ORDER.map((style) => (
-            <CheckBoxItem
-              key={style}
-              check={glassStyle === style}
-              label={t(`setting_play_liquid_glass_style_${style}`)}
-              onChange={() => setGlassStyle(style)}
-            />
-          ))}
-          <View style={styles.btnRow}>
-            <Button onPress={handleReset}>{t('setting_play_liquid_glass_reset')}</Button>
-          </View>
-        </>
-      ) : (
-        <Text style={styles.tip}>{t('setting_play_liquid_glass_tip_unsupported')}</Text>
-      )}
-    </SubTitle>
+  const body = supported ? (
+    <>
+      <CheckBoxItem check={enabled} label={t('setting_play_liquid_glass_enable')} onChange={setEnabled} />
+      <SliderRow
+        label={t('setting_play_liquid_glass_opacity')}
+        value={opacity}
+        minimumValue={0}
+        maximumValue={100}
+        step={5}
+        format={formatInt}
+        onSlidingComplete={handleOpacityComplete}
+      />
+      <SliderRow
+        label={t('setting_play_liquid_glass_shadow')}
+        value={shadow}
+        minimumValue={0}
+        maximumValue={200}
+        step={5}
+        format={formatInt}
+        onSlidingComplete={handleShadowComplete}
+      />
+      <SliderRow
+        label={t('setting_play_liquid_glass_effect')}
+        value={effect}
+        minimumValue={25}
+        maximumValue={200}
+        step={5}
+        format={formatInt}
+        onSlidingComplete={handleEffectComplete}
+      />
+      <SliderRow
+        label={t('setting_play_liquid_glass_tint_opacity')}
+        value={tintOpacity}
+        minimumValue={0}
+        maximumValue={150}
+        step={5}
+        format={formatInt}
+        onSlidingComplete={handleTintOpacityComplete}
+      />
+      <View style={styles.selectRow}>
+        <Text style={styles.label}>{t('setting_play_liquid_glass_style')}</Text>
+        <Select
+          options={styleOptions}
+          activeId={glassStyle}
+          onSelect={(id) => setGlassStyle(id as GlassStyle)}
+          minWidth={150}
+        />
+      </View>
+      <View style={styles.btnRow}>
+        <Button onPress={handleReset}>{t('setting_play_liquid_glass_reset')}</Button>
+      </View>
+    </>
+  ) : (
+    <Text style={styles.tip}>{t('setting_play_liquid_glass_tip_unsupported')}</Text>
   )
+
+  if (bare) return body
+  return <SubTitle title={t('setting_play_liquid_glass')}>{body}</SubTitle>
 })
 
 const styles = createStyle({
   sliderRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 5,
+  },
+  selectRow: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: 5,
   },
   label: {

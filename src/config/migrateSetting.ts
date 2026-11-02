@@ -49,10 +49,6 @@ export default (setting: any): Partial<LX.AppSetting> => {
   if (typeof setting['playDetail.style.newUI'] === 'boolean') {
     setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v2' : 'v1'
   }
-  if (setting['playDetail.style.newUI'] === 'v3') setting['playDetail.style.newUI'] = 'v2'
-  // 背景风格已收敛为三项（跟随全局 / 真高斯模糊加渐变·提亮 / ·压暗）：
-  // 旧值 palette（主色取色，已废弃）、gradient、blur 统一迁到 'global'。
-  // 这里是「正向匹配」白名单，新增的枚举值天然不受影响（但 config/setting.ts 里是反向白名单，那边必须同步）。
   if (
     setting['playDetail.bgStyle'] === 'palette' ||
     setting['playDetail.bgStyle'] === 'gradient' ||

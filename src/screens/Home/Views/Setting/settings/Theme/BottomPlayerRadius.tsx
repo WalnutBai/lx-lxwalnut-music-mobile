@@ -9,9 +9,15 @@ import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { updateSetting } from '@/core/common'
 
+const RADIUS_MIN = 16
+const RADIUS_MAX = 32
+
 export default memo(() => {
   const t = useI18n()
-  const bottomPlayerBgRadius = useSettingValue('theme.bottomPlayerBgRadius') ?? 16
+  const bottomPlayerBgRadius = Math.min(
+    RADIUS_MAX,
+    Math.max(RADIUS_MIN, useSettingValue('theme.bottomPlayerBgRadius') ?? RADIUS_MIN)
+  )
   const theme = useTheme()
 
   const [sliderValue, setSliderValue] = useState(bottomPlayerBgRadius)
@@ -41,8 +47,8 @@ export default memo(() => {
           {isSliding ? sliderValue : bottomPlayerBgRadius}
         </Text>
         <Slider
-          minimumValue={0}
-          maximumValue={32}
+          minimumValue={RADIUS_MIN}
+          maximumValue={RADIUS_MAX}
           onSlidingComplete={handleSlidingComplete}
           onValueChange={handleValueChange}
           onSlidingStart={handleSlidingStart}

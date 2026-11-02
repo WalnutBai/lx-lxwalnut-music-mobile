@@ -71,13 +71,7 @@ declare namespace LX {
     type ListActionRemove = string[]
     type ListActionUpdate = UserListInfo[]
     interface ListActionUpdatePosition {
-      /**
-       * 列表id
-       */
       ids: string[]
-      /**
-       * 位置
-       */
       position: number
     }
 

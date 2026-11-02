@@ -1,10 +1,6 @@
 import { memo, useRef, useCallback, useMemo, useEffect } from 'react'
 import { View, StyleSheet, TouchableOpacity, ScrollView, Animated } from 'react-native'
 import { Icon } from '@/components/common/Icon'
-import TimeoutExitEditModal, {
-  type TimeoutExitEditModalType,
-  useTimeInfo,
-} from '@/components/TimeoutExitEditModal'
 import { pop, navigations } from '@/navigation'
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
@@ -16,17 +12,14 @@ import commonState from '@/store/common/state'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import Text from '@/components/common/Text'
 import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
-import useWindowSize from '@/utils/hooks/useWindowSize'
+import { useWindowDimensions } from 'react-native'
 import Btn from './Btn'
-import TimeoutExitBtn from './TimeoutExitBtn'
 import Marquee from './Marquee'
 import StatusBar from '@/components/common/StatusBar'
 import { handleShowArtistDetail } from '@/components/OnlineList/listAction'
 import { useSettingValue } from '@/store/setting/hook'
 import useCoverLuminance from '@/utils/hooks/useCoverLuminance'
 import PlaybackSourceQuality from '../../components/PlaybackSourceQuality'
-// 转场元素容器：RNN 会把带这个 nativeID 的 view 摘到窗口级 overlay 做入场动画，
-// 期间按下其内部按钮会让 RN 测量到「不在任何 ReactRootView 内」的视图而崩进程。
 import TransitionGuardView from '../../components/TransitionGuardView'
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 const ICON_SIZE = 22
@@ -74,11 +67,9 @@ const AnimatedIndicatorDot = ({ isActive, color }: { isActive: boolean; color: s
 const HeaderNew = memo(
   ({ pageIndex, pageCount = 2 }: { pageIndex?: number; pageCount?: 2 | 3 }) => {
     const popupRef = useRef<SettingPopupType>(null)
-    const timerModalRef = useRef<TimeoutExitEditModalType>(null)
     const statusBarHeight = useStatusbarHeight()
     const theme = useTheme()
-    const timeInfo = useTimeInfo()
-    const { width: winWidth } = useWindowSize()
+    const { width: winWidth } = useWindowDimensions()
     const playMusicInfo = usePlayMusicInfo()
     const musicInfo = playMusicInfo.musicInfo
     const back = () => {
@@ -87,9 +78,6 @@ const HeaderNew = memo(
     }
     const showSetting = () => {
       popupRef.current?.show()
-    }
-    const showTimer = () => {
-      timerModalRef.current?.show()
     }
     const bgPic = useBgPic()
     const coverIconColor = useCoverLuminance(bgPic)
@@ -123,17 +111,10 @@ const HeaderNew = memo(
           </View>
           <View style={[styles.rightArea, { width: sideAreaWidth, gap: iconGap }]}>
             <PlaybackSourceQuality />
-            <Icon
-              name="music_time"
-              color={timeInfo.active ? theme['c-primary-font-active'] : iconColor}
-              size={ICON_SIZE}
-              onPress={showTimer}
-            />
             <Icon name="slider" color={iconColor} size={ICON_SIZE} onPress={showSetting} />
           </View>
         </View>
         <SettingPopup ref={popupRef} direction="vertical" />
-        <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
       </TransitionGuardView>
     )
   }

@@ -42,8 +42,6 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
       let detailList: LX.Music.MusicInfoOnline[] = []
 
       if (musicInfo.source === 'wy') {
-        // SDK 层已返回标准 MusicInfoOnline（wy/dailyRec.js getSimilarSongs 内做 filterList），
-        // 这里不要再 map 一次，否则会二次套滤镜、丢掉 singer 与 id 前缀。
         detailList = await wyApi.dailyRec.getSimilarSongs(
           musicInfo.meta.songId,
           PAGE_SIZE,

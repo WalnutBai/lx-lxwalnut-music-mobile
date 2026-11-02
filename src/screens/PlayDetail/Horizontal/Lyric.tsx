@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import {
   type Line,
+  type WordLines,
   isCurrentWordLyricForced,
   useLrcPlay,
   useLrcSet,
@@ -20,9 +21,6 @@ import { createStyle } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
-// 歌词字号 / 对齐 / 进度条开关都是「四套独立配置」字段（按 样式×方向 分档）。
-// 必须用 usePlayDetailProfileValue：useSettingValue 把值缓存在 useState 里、要等延迟的
-// configUpdated 才刷新，旋转后新方向首帧会读到上一个方向的值并上屏。
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
@@ -30,8 +28,6 @@ import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import LyricWord from '../components/LyricWord'
-import { useBgPic } from '@/store/common/hook'
-// 歌词配色跟随背景图明暗反色（取不到图时回落主题色，见 hook 内注释）
 import useLyricColors, { type LyricColors } from '@/utils/hooks/useLyricColors'
 import usePageScale from './usePageScale'
 
@@ -41,12 +37,14 @@ interface LineProps {
   line: Line
   lineNum: number
   activeLine: number
+  wordLines: WordLines
+  nextLineTime: number
   onLayout: (lineNum: number, height: number, width: number) => void
   onPress: (index: number) => void
   lyricColors?: LyricColors | null
 }
 const LrcLine = memo(
-  ({ line, lineNum, activeLine, onLayout, onPress, lyricColors }: LineProps) => {
+  ({ line, lineNum, activeLine, wordLines, nextLineTime, onLayout, onPress, lyricColors }: LineProps) => {
     const theme = useTheme()
     const lrcFontSize = usePlayDetailProfileValue('playDetail.horizontal.style.lrcFontSize')
     const textAlign = usePlayDetailProfileValue('playDetail.style.align')
@@ -57,7 +55,6 @@ const LrcLine = memo(
     const lineHeight = setSpText(size) * 1.3
 
     const colors = useMemo(() => {
-      // 跟随背景反色：颜色本身已带 alpha，不再叠 opacity
       if (lyricColors) {
         return isActive
           ? ([lyricColors.active, lyricColors.activeTranslation, 1] as const)
@@ -69,24 +66,17 @@ const LrcLine = memo(
     }, [isActive, theme, lyricColors])
 
     const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
-    const wordLines = useLrcWordSet()
     const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
     const hasWordData = shouldShowWordLyric && !!wordLines[lineNum]?.length
-    // 歌词加粗（player.isLyricBold）：开启后所有行（含翻译行）统一加粗
     const isLyricBold = useSettingValue('player.isLyricBold')
-    // 逐字模式下的行 + 翻译行：原本只有当前行加粗
     const activeOnlyWeight = isLyricBold || (isActive && !hasWordData) ? 'bold' : 'normal'
-    // 非逐字模式下的原文行：已播行原本也加粗
     const playedWeight = isLyricBold || ((isPlayed || isActive) && !hasWordData) ? 'bold' : 'normal'
     const wordPlayedColor = colors[0]
     const wordUnplayedColor = lyricColors?.wordUnplayed ?? theme['c-350']
-    // 翻译行无独立逐字时间戳，显式计算"原文逐字行总时长"，让翻译与原文逐字行同步开始/结束。
     const mainWords = wordLines[lineNum]
     const wordTotal = mainWords?.length
       ? mainWords[mainWords.length - 1].startTime + mainWords[mainWords.length - 1].time
       : 4000
-    const lyricLines = useLrcSet()
-    const nextLineTime = lyricLines[lineNum + 1]?.time ?? Infinity
     const lineTotal = Math.min(wordTotal, nextLineTime - line.time)
 
     const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
@@ -183,6 +173,8 @@ const LrcLine = memo(
   (prevProps, nextProps) => {
     return (
       prevProps.line === nextProps.line &&
+      prevProps.wordLines === nextProps.wordLines &&
+      prevProps.nextLineTime === nextProps.nextLineTime &&
       prevProps.activeLine != nextProps.lineNum &&
       nextProps.activeLine != nextProps.lineNum &&
       prevProps.onPress === nextProps.onPress &&
@@ -190,10 +182,6 @@ const LrcLine = memo(
     )
   }
 )
-// 歌词行高预估：首屏 / 未测量行的经验高度，仅用于「跳转到当前播放行」的初次定位。
-// 真实行高在每行 onLayout 后被写回 lineHeights，getItemLayout 据此重算前缀偏移，
-// 滚动落点会逐步收敛到精确值。提供 getItemLayout 后，FlatList 能直接跳到任意行，
-// 不再需要「首帧同步挂载 0~当前行 所有行」（即旧 initialNumToRender={line+10} 的性能坑）。
 const EST_LINE_HEIGHT = 80
 const recomputeLyricPrefix = (infos: { spaceHeight: number; lineHeights: number[]; prefixOffsets: number[] }) => {
   const prefix = new Array(infos.lineHeights.length)
@@ -209,9 +197,9 @@ const wait = async () => new Promise((resolve) => setTimeout(resolve, 100))
 
 export default () => {
   const lyricLines = useLrcSet()
+  const wordLines = useLrcWordSet()
   const { line } = useLrcPlay()
-  // 取一次、整列表共用：每行各调一次会挂 N 个订阅（换歌时 N 次 setState）
-  const lyricColors = useLyricColors(useBgPic())
+  const lyricColors = useLyricColors()
   const flatListRef = useRef<FlatList>(null)
   const playLineRef = useRef<PlayLineType>(null)
   const isPauseScrollRef = useRef(true)
@@ -259,7 +247,6 @@ export default () => {
             let newSize = Math.round((initialFontSizeRef.current * scale) / 2) * 2
             newSize = Math.max(100, Math.min(newSize, 300))
 
-            // 手势过程中不写 store，避免每帧触发全组件树重渲染
           }
         },
         onPanResponderRelease: () => {
@@ -302,8 +289,6 @@ export default () => {
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
     if (!flatListRef.current) return
-    // getItemLayout 已提供任意行的精确偏移（已测量行用真实高度、未测量行用预估高度），
-    // FlatList 可直接跳转到目标行，无需预先挂载 0~当前行所有行。
     try {
       flatListRef.current.scrollToIndex({ index, animated: true, viewPosition: 0.42 })
     } catch {}
@@ -459,13 +444,15 @@ export default () => {
           line={item}
           lineNum={index}
           activeLine={line}
+          wordLines={wordLines}
+          nextLineTime={lyricLines[index + 1]?.time ?? Infinity}
           onLayout={handleLineLayout}
           onPress={handleLinePress}
           lyricColors={lyricColors}
         />
       )
     },
-    [line, handleLineLayout, handleLinePress, lyricColors]
+    [line, wordLines, lyricLines, handleLineLayout, handleLinePress, lyricColors]
   )
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 

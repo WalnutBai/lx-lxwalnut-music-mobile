@@ -28,14 +28,10 @@ export default () => {
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
   const isCoverCircular = useSettingValue('player.isCoverCircular')
-  // 封面尺寸动态化：getIconSize（1.3 封顶，与文字同档）× 底栏二次阻尼系数。
-  // 手机（≤869dp）系数=1，与原 scaleSizeH(46) 结果一致（同曲线同取整）；
-  // 大屏上原 scaleSizeH 走 3.1 曲线导致封面巨大、比例失衡，改此曲线收敛。
   const { width } = useWindowSize()
   const picHeight = Math.round(getIconSize(46) * getPlayerBarScale(width))
   const circularPic = picHeight - (PROGRESS_STROKE + PROGRESS_GAP) * 2
 
-  // 旋转动画
   const spinValue = useRef(new Animated.Value(0)).current
   const animationRef = useRef<Animated.CompositeAnimation | null>(null)
   const isAnimating = useRef(false)

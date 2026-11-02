@@ -8,7 +8,6 @@ import { Navigation } from 'react-native-navigation'
 export const showModal = async () => {
   if (announcementState.showModal) return
 
-  // 弹窗展示时保存 ID（强制显示模式下不保存）
   if (announcementState.announcementInfo && !BETA_FORCE_SHOW) {
     const id = announcementState.announcementInfo.announcementId
     saveLocalAnnouncementId(id)
@@ -36,7 +35,6 @@ export const checkAnnouncement = async (silent = false) => {
   try {
     const announcementInfo = await getAnnouncementInfo()
 
-    // ID 为空、null、undefined、false 时，完全禁用公告，不做任何处理
     if (
       !announcementInfo ||
       !announcementInfo.announcementId ||
@@ -46,7 +44,6 @@ export const checkAnnouncement = async (silent = false) => {
       return
     }
 
-    // 调试模式：直接弹出，忽略ID检查
     if (DEBUG_MODE && !BETA_MODE) {
       announcementActions.setAnnouncementInfo({
         announcementInfo,
@@ -58,9 +55,7 @@ export const checkAnnouncement = async (silent = false) => {
       return
     }
 
-    // 内测版模式
     if (BETA_MODE) {
-      // 强制显示模式：每次启动都弹出，不保存ID
       if (BETA_FORCE_SHOW) {
         announcementActions.setAnnouncementInfo({
           announcementInfo,
@@ -72,7 +67,6 @@ export const checkAnnouncement = async (silent = false) => {
         return
       }
 
-      // 非强制显示：检查ID是否变化
       const localId = await getLocalAnnouncementId()
 
       if (localId !== announcementInfo.announcementId) {
@@ -89,7 +83,6 @@ export const checkAnnouncement = async (silent = false) => {
       return
     }
 
-    // 正常模式：检查ID是否变化
     const localId = await getLocalAnnouncementId()
 
     if (localId !== announcementInfo.announcementId) {
@@ -111,7 +104,6 @@ export const checkAnnouncement = async (silent = false) => {
 }
 
 export const dismissAnnouncement = async () => {
-  // 强制显示模式下不保存ID，下次启动仍会弹出
   if (BETA_FORCE_SHOW) return
 
   if (announcementState.announcementInfo) {
@@ -121,13 +113,11 @@ export const dismissAnnouncement = async () => {
   }
 }
 
-// 测试用：清除本地公告ID，下次启动会重新弹出
 export const resetAnnouncementForTest = () => {
   saveLocalAnnouncementId(null)
   announcementActions.setLocalAnnouncementId(null)
 }
 
-// 测试用：强制显示公告弹窗（不检查ID）
 export const forceShowAnnouncement = async () => {
   try {
     const announcementInfo = await getAnnouncementInfo()
@@ -136,7 +126,6 @@ export const forceShowAnnouncement = async () => {
         announcementInfo,
         status: 'idle',
       })
-      // 先重置状态，再显示
       announcementActions.setShowModal(false)
       showModal()
     }
@@ -145,19 +134,14 @@ export const forceShowAnnouncement = async () => {
   }
 }
 
-// 测试用：重新检查公告（可多次调用）
 export const recheckAnnouncement = async () => {
-  // 先重置 showModal 状态
   announcementActions.setShowModal(false)
   await checkAnnouncement(false)
 }
 
-// 用户手动点击公告按钮
 export const openAnnouncement = async () => {
-  // 先重置状态，确保可以重新打开
   announcementActions.setShowModal(false)
 
-  // 如果没有公告数据，先获取
   if (!announcementState.announcementInfo) {
     try {
       const info = await getAnnouncementInfo()

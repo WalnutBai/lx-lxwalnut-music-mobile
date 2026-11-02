@@ -12,7 +12,6 @@ import { getIconSize } from '@/utils/pixelRatio'
 
 export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
 
-/** 会话级缓存：搜索页反复进入/卸载重挂时不丢数据，数据未变则零更新（榜单封面固定缓存同款思路） */
 let historyCache: List | null = null
 
 const isSameList = (a: List, b: List) =>
@@ -53,7 +52,6 @@ export interface HistorySearchType {
 }
 
 export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) => {
-  // 挂载即从缓存同步取值：首帧就有数据，不再「先空后蹦」
   const [list, setList] = useState<List>(() => historyCache ?? [])
   const isUnmountedRef = useRef(false)
   const t = useI18n()
@@ -66,7 +64,6 @@ export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) =>
     }
   }, [])
 
-  // 列表任何变化（载入/清除/长按删除）都同步回会话级缓存
   useEffect(() => {
     historyCache = list
   }, [list])
@@ -77,7 +74,6 @@ export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) =>
       show() {
         void getSearchHistory().then((next) => {
           if (isUnmountedRef.current) return
-          // 数据与当前一致：不触发任何更新
           setList((prev) => (isSameList(prev, next) ? prev : next))
         })
       },

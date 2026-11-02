@@ -1,0 +1,59 @@
+import { memo } from 'react'
+import { Image, StyleSheet, View } from 'react-native'
+
+import { useSettingValue } from '@/store/setting/hook'
+import { useBgPic } from '@/store/common/hook'
+import { useTheme } from '@/store/theme/hook'
+import { useWindowSize } from '@/utils/hooks'
+import { defaultHeaders } from '@/components/common/Image'
+
+export default memo(({ pic }: { pic?: string }) => {
+  const theme = useTheme()
+  const { width, height } = useWindowSize()
+  const customBgPicPath = useSettingValue('theme.customBgPicPath')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const dynamicPic = useBgPic()
+  const picOpacity = theme['bg-opacity']
+  const blur = theme['bg-blur']
+
+  const isLandscape = width > height
+  const themePortraitBg = theme['bg-image']
+  const themeLandscapeBg = theme['bg-image-landscape']
+  const themeBg = isLandscape
+    ? themeLandscapeBg || themePortraitBg
+    : themePortraitBg || themeLandscapeBg
+
+  const globalCover = dynamicBgGlobal ? dynamicPic : null
+  const source =
+    globalCover ||
+    (typeof themeBg === 'string' && themeBg ? themeBg : null) ||
+    customBgPicPath ||
+    pic
+
+  return (
+    <View
+      style={[styles.root, { backgroundColor: theme['c-page-base'] }]}
+      pointerEvents="none"
+    >
+      {source ? (
+        <Image
+          source={typeof source === 'string' ? { uri: source, headers: defaultHeaders } : source}
+          style={[styles.fill, { opacity: picOpacity / 100 }]}
+          resizeMode="cover"
+          blurRadius={blur}
+          fadeDuration={0}
+        />
+      ) : null}
+    </View>
+  )
+})
+
+const styles = StyleSheet.create({
+  root: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
+  fill: {
+    ...StyleSheet.absoluteFillObject,
+  },
+})

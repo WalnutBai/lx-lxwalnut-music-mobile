@@ -32,9 +32,7 @@ import {createStyle, toast} from '@/utils/tools'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { removeSongsFromPlaylist as removeKgSongsFromPlaylist, getPlaylistSongs as getKgPlaylistSongs } from '@/utils/musicSdk/kg/utils/api'
-import {getMvUrl as getWyMvUrl} from "@/utils/musicSdk/wy/mv.js"
-import {getMvUrl as getTxMvUrl} from "@/utils/musicSdk/tx/mv.js"
-import {getMvUrl as getKgMvUrl} from "@/utils/musicSdk/kg/mv.js"
+import {openMvFromMusicInfo} from "@/core/mv"
 import {useI18n} from "@/lang"
 import {removeWyLikedSong, updateWySubscribedPlaylistTrackCount} from "@/store/user/action.ts"
 import {clearListDetailCache} from "@/core/songlist.ts"
@@ -51,7 +49,6 @@ export interface OnlineListProps {
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   ListFooterComponent?: ListProps['ListFooterComponent']
-  /** 外部监听列表滚动 */
   onScroll?: ListProps['onScroll']
   checkHomePagerIdle?: boolean
   rowType?: RowInfoType
@@ -61,13 +58,13 @@ export interface OnlineListProps {
   onListUpdate?: ListProps['onListUpdate']
   isCreator?: boolean
   componentId?: string
-  onPushToXiaomi?: (info: SelectInfo) => void
   onMultiSelectModeChange?: (isMultiSelect: boolean) => void
   hideMultipleModeBar?: boolean
-  /** 当全选状态因用户手动勾选而变化时回调（hideMultipleModeBar=true 时用于同步外部浮动栏） */
   onSelectAllChange?: (isAll: boolean) => void
-  /** 本地数据模式（我的列表-链接导入歌单）：移除操作直接删本地副本，不走在线接口（不需要CK） */
   useLocalData?: boolean
+  variant?: ListProps['variant']
+  showIndex?: boolean
+  cardStyle?: ListProps['cardStyle']
 }
 
 export interface OnlineListType {
@@ -75,14 +72,13 @@ export interface OnlineListType {
   setStatus: (val: Status) => void
   getList: () => LX.Music.MusicInfoOnline[]
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
-  /** 回到列表顶部（一体滚动时头部内的输入框展开需要） */
   scrollToTop: (animated?: boolean) => void
   exitMultiSelectMode: () => void
-  /** 进入多选模式（歌单详情页头部的「批量操作」按钮入口，等价于长按列表项） */
   enterMultiSelectMode: () => void
   switchSelectMode: (mode: SelectMode) => void
   selectAll: (isAll: boolean) => void
   batchDownload: () => void
+  addAllToSheet: (list?: LX.Music.MusicInfoOnline[]) => void
 }
 
 export default forwardRef<OnlineListType, OnlineListProps>(
@@ -103,11 +99,13 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       onListUpdate,
       isCreator = false,
       componentId: componentId_raw,
-      onPushToXiaomi,
       onMultiSelectModeChange,
       hideMultipleModeBar = false,
       onSelectAllChange,
       useLocalData = false,
+      variant,
+      showIndex,
+      cardStyle,
     },
     ref,
   ) => {
@@ -157,6 +155,11 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       },
       batchDownload() {
         handleBatchDownload()
+      },
+      addAllToSheet(target) {
+        const list = target?.length ? target : (listRef.current?.getList() ?? [])
+        if (!list.length) return
+        listMusicMultiAddRef.current?.show({ selectedList: list, listId: '', isMove: false })
       },
     }))
 
@@ -225,67 +228,13 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       handleShowAlbumDetail(componentId, info.musicInfo)
     }
     const handlePlayMv = useCallback((info: SelectInfo) => {
-      console.log('[MV] 点击播放MV, source:', info.musicInfo.source, 'musicInfo:', info.musicInfo)
-      
-      if (info.musicInfo.source === 'wy') {
-        const mvId = info.musicInfo.meta.mv
-        if (!mvId) {
-          console.log('[MV] 网易云: 无MV ID')
-          return
-        }
-        console.log('[MV] 网易云: 获取MV URL, mvId:', mvId)
-        getWyMvUrl(mvId).then(data => {
-          console.log('[MV] 网易云: 获取MV URL成功:', data)
-          global.app_event.showVideoPlayer(data.url)
-        }).catch(err => {
-          console.error('[MV] 网易云: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '获取MV失败')
-        })
-      } else if (info.musicInfo.source === 'tx') {
-        const vid = info.musicInfo.meta.vid
-        if (!vid) {
-          console.log('[MV] QQ: 无VID')
-          return
-        }
-        console.log('[MV] QQ: 获取MV URL, vid:', vid)
-        getTxMvUrl(vid).then(data => {
-          console.log('[MV] QQ: 获取MV URL成功:', data)
-          global.app_event.showVideoPlayer(data.url)
-        }).catch(err => {
-          console.error('[MV] QQ: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '获取MV失败')
-        })
-      } else if (info.musicInfo.source === 'kg') {
-        const mixSongId = info.musicInfo.meta.mixSongId || info.musicInfo.mixSongId || info.musicInfo.meta.songId
-        const songName = info.musicInfo.name
-        const singerName = info.musicInfo.singer
-        if (!mixSongId) {
-          console.log('[MV] 酷狗: 无mixSongId')
-          toast('无法获取歌曲ID')
-          return
-        }
-        console.log('[MV] 酷狗: 开始获取MV, mixSongId:', mixSongId, 'songName:', songName, 'singerName:', singerName)
-        getKgMvUrl(String(mixSongId), songName, singerName).then(data => {
-          console.log('[MV] 酷狗: 获取MV URL成功:', data)
-          if (data && data.url) {
-            global.app_event.showVideoPlayer(data.url)
-          } else {
-            console.log('[MV] 酷狗: 返回数据无URL:', data)
-            toast('获取MV链接失败')
-          }
-        }).catch(err => {
-          console.error('[MV] 酷狗: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '该歌曲暂无MV')
-        })
-      }
+      void openMvFromMusicInfo(info.musicInfo)
     }, [])
     const handleRemoveMusic = useCallback((info: SelectInfo) => {
       if (!listId) return
 
       const musicInfos = info.selectedList.length ? info.selectedList : [info.musicInfo]
 
-      // 本地数据模式（我的列表-链接导入歌单）：与本地列表一致，直接删本地副本，不走在线接口（无需CK）。
-      // 视图更新链路：list_music_remove → myListMusicUpdate → Mylist 订阅 → 本地喂数 effect 重刷列表。
       if (useLocalData) {
         const localListId = songlistState.listDetailInfo.id
         if (!localListId) {
@@ -414,6 +363,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             playingId={playingId}
             forcePlayList={forcePlayList}
             onListUpdate={onListUpdate}
+            variant={variant}
+            showIndex={showIndex}
+            cardStyle={cardStyle}
           />
           {!hideMultipleModeBar && (
             <MultipleModeBar
@@ -476,7 +428,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(
           onClearCache={(info) => {
             void handleClearMusicCache(info.musicInfo)
           }}
-          onPushToXiaomi={onPushToXiaomi}
         />
         <SimilarSongsModal ref={similarSongsModalRef} />
         {}

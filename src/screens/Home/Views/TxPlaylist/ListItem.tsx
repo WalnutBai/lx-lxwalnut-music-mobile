@@ -1,6 +1,3 @@
-/**
- * QQ音乐歌单列表项 - 复刻网易云"我的歌单"列表项
- */
 
 import { memo, useRef } from 'react'
 import { View, TouchableOpacity, StyleSheet } from 'react-native'
@@ -41,7 +38,6 @@ export default memo(({ item, onPress, onMenuPress, onToggleFav }: ListItemProps)
   }
 
   const showMenu = !(item.isFavorites || item.isCollected)
-  // 收藏歌单（别人的歌单）不能删，只能取消收藏 —— 这里给一颗实心爱心，点击即取消收藏
   const showFavButton = Boolean(item.isCollected && onToggleFav)
 
   return (

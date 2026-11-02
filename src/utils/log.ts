@@ -19,10 +19,6 @@ const READ_LIMIT = 1 * 1024 * 1024
 type LogType = 'INFO' | 'WARN' | 'ERROR'
 type LogEntry = { time: string; type: LogType; text: string }
 
-// 开发者诊断日志：仅 DEV 输出，用户侧（release 包）完全不可见。
-// 注意：babel.config.js 的 transform-remove-console 在 production 下 `exclude: ['error', 'warn']`，
-// 即 console.warn/error 不会被剥离、仍会落 logcat，所以不能依赖它，必须显式用 __DEV__ 门控
-// （release 时 __DEV__ 为 false，babel 会连同调用整段消除）。
 export const devLog = (...args: unknown[]) => {
   if (__DEV__) console.warn(...args)
 }
@@ -35,7 +31,6 @@ const trimLogFile = async () => {
       await writeFile(logPath, '')
     }
   } catch {
-    // 日志失败不能影响应用。
   }
 }
 
@@ -58,7 +53,6 @@ const logTools = {
       }
       this.tempLog = null
     } catch {
-      // 日志初始化失败不能覆盖应用本身的错误处理。
     }
   },
 }
@@ -117,9 +111,6 @@ export const formatLogMessage = (msgs: unknown[]): string =>
     .replace(/[ \t]{2,}/g, ' ')
     .trim()
 
-// 用户面板日志统一规范（docs/用户面板统一日志规范.md）：
-// 正文格式为 `MODULE event key=value ...`，模块名必须位于行首。
-// 分类匹配据此只认行首模块名，不再匹配中文前缀。
 const isXiaoaiMessage = (msg: string): boolean => /^XIAOAI\b/.test(msg)
 
 const isAccountMessage = (msg: string): boolean => /^ACCOUNT\b/.test(msg)
@@ -134,10 +125,8 @@ const isSyncMessage = (msg: string): boolean => /^SYNC\b/.test(msg)
 
 const isPluginMessage = (msg: string): boolean => /^\[插件日志\]/.test(msg)
 
-// INFO 级仅记录诊断证据（回退、降级、风控、状态迁移），成功类日志一律静默。
-// 英文词表与规范 reason 枚举对应；保留中文词兜底，命中即说明存在漏改的旧埋点。
 const isEvidenceInfo = (msg: string): boolean =>
-  /failed|failure|error|retry|retries|timeout|expired|fallback|fallback_to|skipped|skip|unreachable|invalid|unsupported|not_found|conflict|rate_limited|risk_control|refused|denied|missing|cancelled|decode_failed|parse_failed|empty_result|unknown|crash|exception|abort|exhausted|degraded|blocked|状态|耗时|风控|频率受限/i.test(
+  /failed|failure|error|retry|retries|timeout|expired|fallback|fallback_to|skipped|skip|unreachable|invalid|unsupported|not_found|conflict|rate_limited|risk_control|refused|denied|missing|cancelled|decode_failed|parse_failed|empty_result|unknown|crash|exception|abort|exhausted|degraded|blocked|github_accel|状态|耗时|风控|频率受限/i.test(
     msg
   )
 
@@ -171,7 +160,6 @@ export const getLogs = async () => {
       return await RNFS.read(logPath, READ_LIMIT, position, 'utf8')
     }
   } catch {
-    // 文件不存在时由 readFile 统一处理。
   }
   return readFile(logPath)
 }
@@ -198,11 +186,6 @@ export const log = {
 
 export const getSourceTestLogs = async () => readFile(sourceTestLogPath)
 
-// 插件日志（用户自定义音源脚本的 console.log）：原生侧已限流（每秒 20 条）。
-// 受「总日志开关 common.isEnableLog」+「插件日志 common.isEnablePluginLog」双开关控制
-//（分类判定在 isOptionalLogEnabled 的 isPluginMessage 分支），不做证据级过滤——
-// 插件脚本是第三方写的，无法遵守内部 `MODULE event` 日志规范。
-// 密钥脱敏由 formatLogMessage -> redactString 统一处理。
 export const pluginLog = (...msgs: unknown[]) => {
   const message = formatLogMessage(msgs)
   if (!message || !isOptionalLogEnabled(message)) return
@@ -210,6 +193,25 @@ export const pluginLog = (...msgs: unknown[]) => {
 }
 export const clearSourceTestLogs = async () =>
   unlink(sourceTestLogPath).then(async () => writeFile(sourceTestLogPath, ''))
+
+export const getSourceTestLogMark = async (): Promise<number> => {
+  try {
+    const text = await readFile(sourceTestLogPath)
+    return text.length
+  } catch {
+    return 0
+  }
+}
+
+export const readSourceTestLogSince = async (mark: number): Promise<string> => {
+  try {
+    const text = await readFile(sourceTestLogPath)
+    if (!mark || mark <= 0) return text
+    return text.length > mark ? text.slice(mark) : ''
+  } catch {
+    return ''
+  }
+}
 
 const writeSourceTestLog = (msg: string) => {
   const time = new Date().toLocaleString()

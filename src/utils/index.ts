@@ -198,10 +198,6 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
   return oInfo
 }
 
-/**
- * 修复2.0.0-dev.8之前以及LX Music Mod的新列表数据音质
- * @param musicInfo
- */
 export const fixNewMusicInfoQuality = (musicInfo: LX.Music.MusicInfo) => {
   if (musicInfo.source == 'local') return musicInfo
 
@@ -283,9 +279,6 @@ export const deduplicationList = <T extends LX.Music.MusicInfo>(list: T[]): T[] 
   })
 }
 
-/**
- * 时间格式化
- */
 export const dateFormat2 = (time: number): string => {
   let differ = Math.trunc((Date.now() - time) / 1000)
   if (differ < 60) {
@@ -299,10 +292,6 @@ export const dateFormat2 = (time: number): string => {
   }
 }
 
-/**
- * 格式化播放数量
- * @param {*} num 数字
- */
 export const formatPlayCount = (num: number): string => {
   if (num > 100000000) return `${Math.trunc(num / 10000000) / 10}亿`
   if (num > 10000) return `${Math.trunc(num / 1000) / 10}万`

@@ -2,21 +2,20 @@ import { TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { useWindowSize } from '@/utils/hooks'
+import { useWindowDimensions } from 'react-native'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { BTN_WIDTH } from './MoreBtn/Btn'
 import { useMemo } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 import ControlBtnNew from './ControlBtnNew'
 
 const MAX_SIZE = BTN_WIDTH * 1.6
 const MIN_SIZE = BTN_WIDTH * 1.2
 
 const PrevBtn = ({ size }: { size: number }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+  const activeColor = usePlayerForeground()
   return (
     <TouchableOpacity
       style={{ ...styles.controlBtn, width: size, height: size }}
@@ -28,8 +27,7 @@ const PrevBtn = ({ size }: { size: number }) => {
   )
 }
 const NextBtn = ({ size }: { size: number }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+  const activeColor = usePlayerForeground()
   return (
     <TouchableOpacity
       style={{ ...styles.controlBtn, width: size, height: size }}
@@ -41,8 +39,7 @@ const NextBtn = ({ size }: { size: number }) => {
   )
 }
 const TogglePlayBtn = ({ size }: { size: number }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+  const activeColor = usePlayerForeground()
   const isPlay = useIsPlay()
   return (
     <TouchableOpacity
@@ -56,7 +53,7 @@ const TogglePlayBtn = ({ size }: { size: number }) => {
 }
 
 const ControlBtnOld = () => {
-  const winSize = useWindowSize()
+  const winSize = useWindowDimensions()
   const maxHeight = Math.max(winSize.height * 0.11, MIN_SIZE)
   const containerStyle = useMemo(() => ({
     ...styles.oldContainer,

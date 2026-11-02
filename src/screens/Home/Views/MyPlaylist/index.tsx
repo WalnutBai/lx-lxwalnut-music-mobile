@@ -88,7 +88,6 @@ const PersonalFmPage = memo(
   ({
     initialScrollToInfo = null,
   }: {
-    /** 长按播放器定位：列表加载完成后滚到这首歌 */
     initialScrollToInfo?: LX.Music.MusicInfoOnline | null
   }) => {
   const listRef = useRef<OnlineListType>(null)
@@ -96,7 +95,6 @@ const PersonalFmPage = memo(
   const mountedRef = useRef(true)
   const loadSequenceRef = useRef(0)
 
-  // 长按播放器定位：FM 每次都是新拉的随机列表，等目标歌曲进列表后再滚过去
   useEffect(() => {
     if (!initialScrollToInfo) return
     return scrollToPlayingWhenReady(
@@ -130,7 +128,7 @@ const PersonalFmPage = memo(
         )
         if (mountedRef.current && !superseded) {
           listRef.current?.setStatus('error')
-          toast(`私人 FM 加载失败: ${error instanceof Error ? error.message : String(error)}`)
+          toast(global.i18n.t('fm_load_failed_detail', { message: error instanceof Error ? error.message : String(error) }))
         }
       })
   }, [])
@@ -183,7 +181,7 @@ const AlbumsPage = memo(() => {
             return {
               id: readString(item, 'id'),
               mid: readString(item, 'mid', 'albumMid'),
-              name: readString(item, 'name') || '未命名专辑',
+              name: readString(item, 'name') || global.i18n.t('unnamed_album'),
               picUrl: readString(item, 'picUrl', 'blurPicUrl'),
               artistName,
               artists: [{ name: artistName }],
@@ -207,7 +205,7 @@ const AlbumsPage = memo(() => {
           `SEARCH new_albums_load_failed requestId=${requestId} trigger=${trigger} elapsed=${Date.now() - startedAt}ms reason=${error instanceof Error ? error.message : String(error)}`
         )
         if (mountedRef.current && !superseded) {
-          toast(`最新专辑加载失败: ${error instanceof Error ? error.message : String(error)}`)
+          toast(global.i18n.t('new_albums_load_failed_detail', { message: error instanceof Error ? error.message : String(error) }))
         }
       })
       .finally(() => {
@@ -235,7 +233,7 @@ const AlbumsPage = memo(() => {
         ))}
         {!loading && !list.length ? (
           <Text style={styles.emptyText} color={theme['c-font-label']}>
-            暂无专辑
+            {global.i18n.t('local_music_empty_albums')}
           </Text>
         ) : null}
       </ScrollView>
@@ -251,7 +249,6 @@ const CloudPage = memo(
   ({
     initialScrollToInfo = null,
   }: {
-    /** 长按播放器定位：列表加载完成后滚到这首歌 */
     initialScrollToInfo?: LX.Music.MusicInfoOnline | null
   }) => {
   const theme = useTheme()
@@ -262,7 +259,6 @@ const CloudPage = memo(
   const [loading, setLoading] = useState(false)
   const mountedRef = useRef(true)
   const loadSequenceRef = useRef(0)
-  // 云盘是普通 ScrollView（非虚拟列表），滚动靠逐行 onLayout 量出来的偏移量
   const scrollViewRef = useRef<ScrollView>(null)
   const rowOffsetsRef = useRef<number[]>([])
   const pendingScrollIdRef = useRef<string | null>(initialScrollToInfo?.id ?? null)
@@ -271,7 +267,6 @@ const CloudPage = memo(
     index: number
   } | null>(null)
 
-  // 长按播放器定位：等数据到达、且目标行量出偏移量之后再滚
   useEffect(() => {
     const targetId = pendingScrollIdRef.current
     if (!targetId) return
@@ -287,10 +282,10 @@ const CloudPage = memo(
   }, [songs])
   const menus = useMemo(
     () => [
-      { action: 'playLater', label: '稍后播放' },
-      { action: 'add', label: '添加到歌单' },
-      { action: 'detail', label: '云盘详情' },
-      { action: 'remove', label: '删除' },
+      { action: 'playLater', label: global.i18n.t('play_later') },
+      { action: 'add', label: global.i18n.t('add_to_playlist') },
+      { action: 'detail', label: global.i18n.t('cloud_detail') },
+      { action: 'remove', label: global.i18n.t('common_delete') },
     ],
     []
   )
@@ -316,7 +311,7 @@ const CloudPage = memo(
           `SEARCH cloud_list_load_failed requestId=${requestId} trigger=${trigger} elapsed=${Date.now() - startedAt}ms reason=${error instanceof Error ? error.message : String(error)}`
         )
         if (mountedRef.current && !superseded) {
-          toast(`云盘加载失败: ${error instanceof Error ? error.message : String(error)}`)
+          toast(global.i18n.t('cloud_load_failed_detail', { message: error instanceof Error ? error.message : String(error) }))
         }
       })
       .finally(() => {
@@ -341,17 +336,17 @@ const CloudPage = memo(
       if (!selectedFile || Array.isArray(selectedFile)) return
       const file = selectedFile
       const metadata = await readMetadata(file.data).catch(() => null)
-      toast('正在处理到网易云盘...', 'long')
+      toast(global.i18n.t('cloud_transferring'), 'long')
       const result = await wy.extended.uploadCloudFile(file.data, file.name, { metadata })
       const successMessage = {
-        uploaded: '文件已上传到网易云盘',
-        imported: '文件已导入网易云盘',
+        uploaded: global.i18n.t('cloud_uploaded'),
+        imported: global.i18n.t('cloud_imported'),
       }[result.resultType]
       toast(successMessage)
       await unlink(file.data)
       load('mutation')
     } catch (error: unknown) {
-      toast(`云盘上传失败: ${error instanceof Error ? error.message : String(error)}`, 'long')
+      toast(global.i18n.t('cloud_upload_failed_detail', { message: error instanceof Error ? error.message : String(error) }), 'long')
     }
   }, [load])
   const getSongId = (item: unknown) => {
@@ -368,15 +363,18 @@ const CloudPage = memo(
     (item: LX.Music.MusicInfoOnline) => {
       const id = getSongId(item)
       if (!id) return
-      void confirmDialog({ message: '确定删除这条云盘数据吗？', confirmButtonText: '删除' }).then(
+      void confirmDialog({
+        message: global.i18n.t('cloud_delete_confirm'),
+        confirmButtonText: global.i18n.t('common_delete'),
+      }).then(
         async (confirmed) => {
           if (!confirmed) return
           try {
             await wy.extended.deleteCloudSong(id)
-            toast('删除成功')
+            toast(global.i18n.t('delete_success'))
             load('mutation')
           } catch (error: unknown) {
-            toast(`删除失败: ${error instanceof Error ? error.message : String(error)}`)
+            toast(global.i18n.t('delete_failed_detail', { message: error instanceof Error ? error.message : String(error) }))
           }
         }
       )
@@ -389,13 +387,13 @@ const CloudPage = memo(
     try {
       const result = await wy.extended.getCloudDetail([id])
       await confirmDialog({
-        title: '云盘详情',
+        title: global.i18n.t('cloud_detail'),
         message: JSON.stringify(result, null, 2),
-        confirmButtonText: '关闭',
-        cancelButtonText: '关闭',
+        confirmButtonText: global.i18n.t('close'),
+        cancelButtonText: global.i18n.t('close'),
       })
     } catch (error: unknown) {
-      toast(`详情加载失败: ${error instanceof Error ? error.message : String(error)}`)
+      toast(global.i18n.t('cloud_detail_load_failed_detail', { message: error instanceof Error ? error.message : String(error) }))
     }
   }, [])
   const showMenu = useCallback(
@@ -411,7 +409,7 @@ const CloudPage = memo(
       switch (action) {
         case 'playLater':
           addTempPlayList([{ listId: CLOUD_LIST_ID, musicInfo: selected.musicInfo }])
-          toast('已添加到稍后播放')
+          toast(global.i18n.t('added_to_play_later'))
           break
         case 'add':
           musicAddModalRef.current?.show({
@@ -434,11 +432,11 @@ const CloudPage = memo(
     <View style={styles.page}>
       <View style={styles.cloudToolbar}>
         <Text size={12} color={theme['c-font-label']}>
-          {songs.length} 首歌曲
+          {global.i18n.t('my_page_count_songs', { num: songs.length })}
         </Text>
         <TouchableOpacity style={styles.cloudUploadButton} onPress={() => void upload()}>
           <SvgIcon name="local-music" size={16} color={theme['c-primary']} />
-          <Text color={theme['c-primary']}>上传音乐</Text>
+          <Text color={theme['c-primary']}>{global.i18n.t('upload_music')}</Text>
         </TouchableOpacity>
       </View>
       <ScrollView
@@ -470,7 +468,7 @@ const CloudPage = memo(
         ))}
         {!loading && !songs.length ? (
           <Text style={styles.emptyText} color={theme['c-font-label']}>
-            暂无云盘歌曲
+            {global.i18n.t('cloud_empty_songs')}
           </Text>
         ) : null}
       </ScrollView>
@@ -495,7 +493,6 @@ export default memo(() => {
   const albums = useWySubscribedAlbums()
   const artists = useWyFollowedArtists()
   const [page, setPage] = useState<Page>('home')
-  // 长按播放器定位：需要滚到目标歌曲时把歌曲信息交给子列表
   const [jumpScrollInfo, setJumpScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
   const pageRef = useRef<Page>(page)
   pageRef.current = page
@@ -505,7 +502,6 @@ export default memo(() => {
   )
   const likedIdRef = useRef<string | null>(null)
   likedIdRef.current = likedPlaylist ? String(likedPlaylist.id) : null
-  // 与 QQ / 酷狗一致：歌单按来源分离 —— 自建（我的歌单）/ 收藏（收藏歌单）
   const createdPlaylists = useMemo(
     () => playlists.filter((item) => !isCollectedWyPlaylist(item, uid)),
     [playlists, uid]
@@ -519,7 +515,7 @@ export default memo(() => {
       likedPlaylist
         ? {
             id: String(likedPlaylist.id),
-            name: '我喜欢',
+            name: global.i18n.t('my_page_tab_liked'),
             author: '',
             img: likedPlaylist.coverImgUrl,
             play_count: '',
@@ -532,7 +528,6 @@ export default memo(() => {
     [likedPlaylist]
   )
   const goHome = useCallback(() => {
-    // 返回卡片墙时无条件清掉跳转意图与定位信息，避免残留污染下一次跳转
     clearJumpIntent()
     setJumpScrollInfo(null)
     setPage('home')
@@ -543,15 +538,8 @@ export default memo(() => {
     const intent = peekJumpIntent()
     if (!intent || intent.source !== 'wy') return
 
-    /**
-     * @param keepIntent 目标子页是否会自己消费意图。
-     *   只有 `PlaylistList`（我的歌单）会；其余子页都是靠 `initialScrollToInfo` 这个 prop
-     *   拿信息，所以必须在这里清掉意图，否则它会残留下来，
-     *   等用户下次手动进入本页时被误当成一次新的跳转。
-     */
     const go = (nextPage: Page, scrollInfo: LX.Music.MusicInfoOnline | null, keepIntent = false) => {
       if (pageRef.current === nextPage) {
-        // 已经停在目标子页：子列表会靠 jumpListPosition 事件自己滚过去
         clearJumpIntent()
         return
       }
@@ -580,18 +568,14 @@ export default memo(() => {
         go('liked', playingMusicInfo)
         return
       }
-      // 已订阅的网易歌单：交给 MyPlaylist/PlaylistList 打开对应卡片
       go('playlists', null, true)
       return
     }
 
-    // 其余 kind（topCard / userList / search / playHistory）不属于本页
     clearJumpIntent()
   }, [])
 
   useEffect(() => {
-    // 挂载时先消费一次：OnlinePlaylist 在 nav 切换时会卸载重挂本组件，
-    // 这正是「切到网易云空间」的时机。
     handleJumpPosition()
     global.app_event.on('jumpListPosition', handleJumpPosition)
     return () => {
@@ -599,7 +583,6 @@ export default memo(() => {
     }
   }, [handleJumpPosition])
 
-  // 手动点卡片进入子页：清掉跳转上下文，避免被上一次的定位信息干扰
   const goPage = useCallback((next: Page) => {
     clearJumpIntent()
     setJumpScrollInfo(null)
@@ -607,15 +590,15 @@ export default memo(() => {
   }, [])
   useEffect(() => {
     const titles: Partial<Record<Page, string>> = {
-      daily: '每日推荐',
-      liked: '我喜欢',
-      playlists: '我的歌单',
-      collected: '收藏歌单',
-      albums: '收藏专辑',
-      artists: '收藏歌手',
-      fm: '私人 FM',
-      newAlbums: '最新专辑',
-      cloud: '云盘',
+      daily: global.i18n.t('my_page_card_daily'),
+      liked: global.i18n.t('my_page_tab_liked'),
+      playlists: global.i18n.t('my_page_card_playlists'),
+      collected: global.i18n.t('collect_songlist'),
+      albums: global.i18n.t('collect_album'),
+      artists: global.i18n.t('collect_artist'),
+      fm: global.i18n.t('my_page_card_fm'),
+      newAlbums: global.i18n.t('my_page_card_new_albums'),
+      cloud: global.i18n.t('nav_drive'),
     }
     const title = titles[page]
     setPlaylistTitle(title ?? null)
@@ -637,7 +620,7 @@ export default memo(() => {
       <SonglistDetail info={likedListInfo} onBack={goHome} initialScrollToInfo={jumpScrollInfo} />
     ) : (
       <View style={styles.empty}>
-        <Text color={theme['c-font-label']}>暂无“我喜欢”歌单</Text>
+        <Text color={theme['c-font-label']}>{global.i18n.t('my_playlist_empty_liked')}</Text>
       </View>
     )
   if (page === 'playlists') return <PlaylistList mode="created" hiddenPlaylistId={likedPlaylist?.id} />
@@ -656,70 +639,73 @@ export default memo(() => {
   }
   return (
     <ScrollView style={styles.container} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
-      <PlatformSwitcher active="wy" subtitle={uid ? `账号 ${uid}` : '网易音乐空间'} />
+      <PlatformSwitcher
+        active="wy"
+        subtitle={uid ? global.i18n.t('my_page_username', { uid }) : global.i18n.t('wy_music_space')}
+      />
       <View style={styles.grid}>
         <OnlinePlaylistCard
           icon="calendar"
-          title="每日推荐"
-          count="每日更新"
+          title={global.i18n.t('my_page_card_daily')}
+          count={global.i18n.t('my_page_card_daily_update')}
           onPress={() => goPage('daily')}
         />
         <OnlinePlaylistCard
           icon="heartbeat"
-          title="我喜欢"
-          count={`${likedPlaylist?.trackCount ?? 0} 首`}
+          title={global.i18n.t('my_page_tab_liked')}
+          count={global.i18n.t('my_page_count_tracks', { num: likedPlaylist?.trackCount ?? 0 })}
           onPress={() => goPage('liked')}
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="我的歌单"
-          count={`${
-            createdPlaylists.filter(
+          title={global.i18n.t('my_page_card_playlists')}
+          count={global.i18n.t('my_page_count_lists', {
+            num: createdPlaylists.filter(
               (item) => !likedPlaylist || String(item.id) !== String(likedPlaylist.id)
-            ).length
-          } 个`}
+            ).length,
+          })}
           onPress={() => goPage('playlists')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
-          title="收藏歌单"
-          count={`${collectedPlaylists.length} 个`}
+          title={global.i18n.t('collect_songlist')}
+          count={global.i18n.t('my_page_count_lists', { num: collectedPlaylists.length })}
           onPress={() => goPage('collected')}
         />
         <OnlinePlaylistCard
           icon="heartbeat"
-          title="心动模式"
-          subtitle="智能推荐队列"
+          title={global.i18n.t('play_heartbeat')}
+          subtitle={global.i18n.t('my_page_card_heartbeat_sub')}
           onPress={openHeartbeat}
         />
         <OnlinePlaylistCard
           icon="album-disc"
-          title="收藏专辑"
-          count={`${albums.length} 张`}
+          title={global.i18n.t('collect_album')}
+          count={global.i18n.t('my_page_count_albums', { num: albums.length })}
           onPress={() => goPage('albums')}
         />
         <OnlinePlaylistCard
           icon="artist"
-          title="收藏歌手"
-          count={`${artists.length} 位`}
+          title={global.i18n.t('collect_artist')}
+          count={global.i18n.t('my_page_count_artists', { num: artists.length })}
           onPress={() => goPage('artists')}
         />
         <OnlinePlaylistCard
           icon="music-list"
-          title="私人 FM"
-          subtitle="个性化推荐"
+          title={global.i18n.t('my_page_card_fm')}
+          subtitle={global.i18n.t('my_page_card_fm_sub')}
           onPress={() => goPage('fm')}
         />
         <OnlinePlaylistCard
           icon="album-disc"
-          title="最新专辑"
-          subtitle="全部新碟"
+          title={global.i18n.t('my_page_card_new_albums')}
+          subtitle={global.i18n.t('my_page_card_new_albums_sub')}
           onPress={() => goPage('newAlbums')}
         />
         <OnlinePlaylistCard
           icon="cloud"
-          title="云盘"
-          subtitle="歌曲、详情、删除、上传"
+          title={global.i18n.t('nav_drive')}
+          subtitle={global.i18n.t('my_page_card_cloud_actions')}
           onPress={() => goPage('cloud')}
         />
       </View>

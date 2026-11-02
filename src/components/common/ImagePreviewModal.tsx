@@ -82,7 +82,7 @@ export default memo(({ visible, url, name = 'image', onClose }: Props) => {
           {isActionVisible
             ? (
                 <TouchableWithoutFeedback onPress={() => {}}>
-                  <View style={{ ...styles.actionPanel, backgroundColor: theme['c-content-background'] }}>
+                  <View style={{ ...styles.actionPanel, backgroundColor: theme['c-popup-background'] }}>
                     <TouchableOpacity style={styles.saveButton} activeOpacity={0.75} onPress={handleSave}>
                       <Text size={15}>保存图片</Text>
                     </TouchableOpacity>

@@ -15,15 +15,16 @@ import {
 } from '@/components/OnlineList/listAction'
 import playerState from '@/store/player/state'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
-import { useWindowSize } from '@/utils/hooks'
+import { useWindowDimensions } from 'react-native'
+import { parseColor, toCssRgba } from '@/utils/color'
 import { usePlayDetailProfileValue } from '../../usePlayDetailProfileValue'
+import usePlayerInk from '../../usePlayerInk'
 
 export default memo(() => {
   const playMusicInfo = usePlayMusicInfo()
   const theme = useTheme()
-  const { height: winHeight } = useWindowSize()
+  const { height: winHeight } = useWindowDimensions()
   const isSmallWindow = winHeight < 700
-  // 「显示专辑」是四套独立配置字段，按当前方向档案读（详见 usePlayDetailProfileValue）
   const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const musicInfo = playMusicInfo.musicInfo
     ? 'progress' in playMusicInfo.musicInfo
@@ -37,7 +38,6 @@ export default memo(() => {
       (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg')
     )
       return
-    // 2026-09-26 用户定稿：歌手区整体一个点击事件，点一下弹艺人选择窗（含全部歌手）。
     void handleShowArtistDetail(
       commonState.componentIds[commonState.componentIds.length - 1]?.id!,
       musicInfo,
@@ -116,8 +116,14 @@ export default memo(() => {
   const showLikeBtn =
     musicInfo?.source === 'wy' || musicInfo?.source === 'tx' || musicInfo?.source === 'kg'
 
-  const songNameColor = theme.isDark ? theme['c-font'] : theme['c-primary']
-  const secondaryColor = theme.isDark ? theme['c-font-label'] : theme['c-primary-alpha-200']
+  const dynamicInk = usePlayerInk()
+  const songNameColor = dynamicInk ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
+  const secondaryColor =
+    dynamicInk != null
+      ? toCssRgba(parseColor(dynamicInk), 0.78)
+      : theme.isDark
+        ? theme['c-font-label']
+        : theme['c-primary-alpha-200']
 
   const handleSongNamePress = useCallback(() => {
     const songInfo = `${songName} - ${artistText}`
@@ -150,8 +156,6 @@ export default memo(() => {
 
       <View style={styles.artistAlbumRow}>
         {artists.length > 0 ? (
-          // 2026-09-26 用户定稿：歌手区是一个整体点击区 —— 一块区域一个点击事件，
-          // 区域内显示当前歌曲的全部歌手，点一下弹艺人选择窗（不再逐个歌手独立响应）。
           <TouchableOpacity style={styles.artistButton} onPress={handleArtistPress}>
             <Text style={styles.artistText} size={16} color={secondaryColor}>
               {artists.map((artist) => artist.name).join('、')}

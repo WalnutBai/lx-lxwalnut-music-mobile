@@ -7,23 +7,6 @@ export const getLocalFilePath = async (musicInfo: LX.Music.MusicInfoLocal): Prom
   return /\/\d+$/.test(musicInfo.meta.filePath) ? musicInfo.meta.filePath : ''
 }
 
-/**
- * 各平台歌曲「播放标识」弹窗内容。
- *
- * 只显示三项：
- *   1. 来源平台
- *   2. 歌曲名称
- *   3. 该平台的唯一标识
- *
- * 唯一标识按平台区分：
- *   - tx (QQ音乐)    → mid
- *   - wy (网易云)    → 数字歌曲 id
- *   - kg (酷狗)      → Audoid_FileHash
- *   - kw (酷我)      → MUSICRID
- *   - mg (咪咕)      → copyrightId
- *   - bilibili       → bvid
- *   - qs (汽水)      → track id
- */
 
 const SOURCE_LABELS: Record<string, string> = {
   wy: '网易云音乐',
@@ -32,11 +15,9 @@ const SOURCE_LABELS: Record<string, string> = {
   kw: '酷我音乐',
   mg: '咪咕音乐',
   bilibili: '哔哩哔哩',
-  qs: '汽水音乐',
   local: '本地',
 }
 
-/** 获取各平台唯一标识的「字段名」 */
 const getUniqueIdLabel = (source: string): string => {
   switch (source) {
     case 'tx':
@@ -51,8 +32,6 @@ const getUniqueIdLabel = (source: string): string => {
       return 'copyrightId'
     case 'bilibili':
       return 'bvid'
-    case 'qs':
-      return 'id'
     case 'local':
       return 'filePath'
     default:
@@ -60,7 +39,6 @@ const getUniqueIdLabel = (source: string): string => {
   }
 }
 
-/** 获取各平台唯一标识的取值 */
 const getUniqueIdValue = (musicInfo: LX.Music.MusicInfo): string => {
   const m = musicInfo as any
   const src = String(m.source || 'local')
@@ -80,8 +58,6 @@ const getUniqueIdValue = (musicInfo: LX.Music.MusicInfo): string => {
       return String(m.copyrightId || m.songmid || '')
     case 'bilibili':
       return String(m._bilibiliData?.bvid || m._bilibiliData?.aid || m.songmid || '')
-    case 'qs':
-      return String(m.songmid || m.songId || m.id || '').replace(/^qs_/, '')
     case 'local':
       return String(m.meta?.filePath || m.id || '')
     default:
@@ -89,7 +65,6 @@ const getUniqueIdValue = (musicInfo: LX.Music.MusicInfo): string => {
   }
 }
 
-/** 生成弹窗中展示的 3 行信息文本 */
 const getIdentityMessage = (musicInfo: LX.Music.MusicInfo): string => {
   const m = musicInfo as any
   const src = String(m.source || 'local')
@@ -103,10 +78,6 @@ const getIdentityMessage = (musicInfo: LX.Music.MusicInfo): string => {
   ].join('\n')
 }
 
-/**
- * 展示歌曲播放标识弹窗。
- * 只展示 3 项：来源、歌曲名、唯一标识。
- */
 export const showPlaybackIdentity = (musicInfo: LX.Music.MusicInfo) => {
   if (!musicInfo) return
   const message = getIdentityMessage(musicInfo)

@@ -91,12 +91,14 @@ const Progress = ({
   buffered,
   paddingTop,
   onDragChange,
+  activeColorOverride,
 }: {
   progress: number
   duration: number
   buffered: number
   paddingTop?: number
   onDragChange?: (dragState: { isDraging: boolean; dragProgress: number }) => void
+  activeColorOverride?: string
 }) => {
   // const { progress } = usePlayTimeBuffer()
   const theme = useTheme()
@@ -129,7 +131,7 @@ const Progress = ({
             <View
               style={{
                 ...styles.progressBar,
-                backgroundColor: theme['c-primary-light-200-alpha-900'],
+                backgroundColor: activeColorOverride ?? theme['c-primary-light-200-alpha-900'],
                 width: progressStr,
                 position: 'absolute',
                 left: 0,
@@ -139,7 +141,7 @@ const Progress = ({
             <View
               style={{
                 ...styles.progressBar,
-                backgroundColor: theme['c-primary-light-100-alpha-800'],
+                backgroundColor: activeColorOverride ?? theme['c-primary-light-100-alpha-800'],
                 width: `${dragProgress * 100}%`,
                 position: 'absolute',
                 left: 0,
@@ -151,7 +153,7 @@ const Progress = ({
           <View
             style={{
               ...styles.progressBar,
-              backgroundColor: theme['c-primary-alpha-900'],
+              backgroundColor: activeColorOverride ?? theme['c-primary-alpha-900'],
               width: progressStr,
               position: 'absolute',
               left: 0,

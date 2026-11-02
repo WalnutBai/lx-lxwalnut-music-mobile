@@ -38,9 +38,6 @@ export default ({
   size = 1,
 }: CheckBoxProps) => {
   const theme = useTheme()
-  // 阻尼页缩放（见 getPageScaleSoft）：手机 k=1 逐像素不变，大屏 ≈1.45。
-  // 字体走 setSpText（含应用字体倍率）×k 突破 1.3 封顶、间距 ×k，
-  // 修正大屏上「勾选框/图标巨大、文字偏小」的比例失衡
   const { width } = useWindowSize()
   const k = getPageScaleSoft(width)
   const s = (v: number) => Math.round(v * k)

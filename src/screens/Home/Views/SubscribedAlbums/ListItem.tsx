@@ -21,12 +21,6 @@ import { formatSingerName } from '@/utils/musicSdk/utils'
 import { type SubscribedAlbumInfo } from '@/store/user/state'
 
 
-/**
- * QQ（企鹅）收藏专辑要的是**数字专辑 ID**，而列表项里的 id 在不同来源下可能是 mid：
- * - 收藏专辑页 / 搜索结果：id 是数字
- * - 专辑详情回传：id 是 albumMid
- * 所以统一按「优先 numericAlbumId → 再看 id 是不是数字」取，取不到就不显示爱心（避免点了必失败）。
- */
 const getTxAlbumNumericId = (item: any): number | null => {
   for (const value of [item?.numericAlbumId, item?.id]) {
     if (value === null || value === undefined || value === '') continue
@@ -40,7 +34,6 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
   const theme = useTheme()
   const isTx = item.source === 'tx'
   const txAlbumId = getTxAlbumNumericId(item)
-  // hooks 不能条件调用，两个都调，最后按音源取用
   const isWySubscribed = useIsWyAlbumSubscribed(isTx ? undefined : item.id)
   const isTxSubscribed = useIsTxAlbumSubscribed(txAlbumId ?? undefined)
   const isSubscribed = isTx ? isTxSubscribed : isWySubscribed
@@ -73,7 +66,6 @@ export default memo(({ item, showSubscribeButton = false }: { item: any, showSub
     event.stopPropagation()
     const newSubState = !isSubscribed
 
-    // QQ（企鹅）专辑：走 AlbumFavWrite / FavAlbum / CancelFavAlbum，入参是数字专辑 ID
     if (isTx) {
       if (!txAlbumId) {
         toast('无法获取该专辑的数字ID，暂不支持收藏')

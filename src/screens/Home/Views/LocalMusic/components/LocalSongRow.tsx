@@ -1,7 +1,3 @@
-// 单曲行 —— 完全复刻「我的列表」MusicList/ListItem：
-// 封面模式：左侧 sn(宽70) 渲染封面（无封面时 Image 组件内置「无封面」占位图标）
-// 序号模式：左侧 snIndex(宽40，远小于封面) 渲染数字序号（播放中行显示 PlayingIcon）
-// 中歌名+歌手副标题 / 右时长+三点更多
 import { memo, useRef } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
@@ -20,7 +16,6 @@ import type { LocalSong } from '../types'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
-/** 音频格式标签配色：FLAC 黄、MP3 蓝，其余按色系区分；未匹配格式用灰色 */
 const FORMAT_COLORS: Record<string, string> = {
   FLAC: '#E8B000',
   MP3: '#3B82F6',
@@ -53,46 +48,32 @@ export default memo(
     rowHeight,
   }: {
     song: LocalSong
-    /** 当前播放中（高亮） */
     active?: boolean
-    /** 副标题显示「歌手 - 专辑」（详情页用） */
     showAlbum?: boolean
-    /** 列表管理模式（勾选） */
     manage?: boolean
     checked?: boolean
-    /** 序号模式：左侧仅显示数字序号（区域远小于封面），播放中显示播放图标 */
     showIndex?: boolean
-    /** 序号（从 0 开始，显示为 index + 1） */
     index?: number
     onPress: () => void
     onLongPress?: () => void
     onToggleSelect?: () => void
-    /** 更多按钮点击（传入按钮锚定坐标用于弹出菜单） */
     onShowMenu?: (position: { x: number; y: number; w: number; h: number }) => void
     width?: '50%' | '100%'
-    /** 整页等比系数（getPageScale 结果）。k=1（手机）时全部数值与原版一致 */
     pageScale?: number
-    /** 行高（k>1 时由父组件按 设计高×k×应用字体倍率 算好传入；缺省用原版 ITEM_HEIGHT） */
     rowHeight?: number
   }) => {
     const theme = useTheme()
     const t = useI18n()
     const moreButtonRef = useRef<TouchableOpacity>(null)
-    // 整页等比：k>1（车机/投屏）时内部写死尺寸（封面/序号列/字号）同乘 k，
-    // 与行高、卡片其余部分保持手机版比例；k=1 时 dim/ft 均保持原值
     const k = pageScale
     const dim = (v: number) => (k > 1 ? Math.round(v * k) : v)
-    // 字号走 setSpText 同源曲线再乘 k，保留应用内字体设置行为
     const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
-    // 封面读取策略与播放器一致：优先存储 picUrl，为空或加载失败实时 readPic 抽取
     const { pic: coverUri, refresh: refreshCover } = useLocalCover(song.path, song.picUrl)
-    // 音频格式：从文件路径提取扩展名（wav → WAV），无扩展名返回空串不显示标签
     const audioFormat = (() => {
       const m = /\.([a-zA-Z0-9]+)$/.exec(song.path || '')
       return m ? m[1].toUpperCase() : ''
     })()
     const formatColor = FORMAT_COLORS[audioFormat] || FORMAT_COLOR_FALLBACK
-    // 音质标签：档位→Badge 类型来自共享映射（src/utils/qualityBadge），与在线音质标签同一套逻辑
     const qualityBadgeType = song.quality ? QUALITY_BADGE_TYPE[song.quality] : undefined
     const subText = showAlbum
       ? `${song.singer || t('local_music_unknown_artist')} - ${song.album || t('local_music_unknown_album')}`
@@ -147,7 +128,6 @@ export default memo(
                 </Text>
               )
             ) : (
-              // 封面模式：无封面时 Image 组件内置「无封面」默认占位图标
               <Image
                 url={coverUri}
                 style={{ ...styles.cover, width: dim(52), height: dim(52), borderRadius: dim(4) }}
@@ -165,7 +145,6 @@ export default memo(
               {song.name || t('local_music_unknown_album')}
             </Text>
             <View style={styles.subWrap}>
-              {/* 音频格式标签（如 WAV/FLAC），显示在歌手名前面；实底色块 + 白字 */}
               {audioFormat ? (
                 <Text
                   style={[
@@ -180,7 +159,6 @@ export default memo(
                   {audioFormat}
                 </Text>
               ) : null}
-              {/* 音质标签：与在线音质标签完全同源（共享档位→类型/文案映射 + Badge 纯文字上色，显示 SQ/HQ/Master…） */}
               {qualityBadgeType ? (
                 <Badge type={qualityBadgeType}>{getQualityBadgeText(song.quality, t)}</Badge>
               ) : null}
@@ -215,7 +193,7 @@ export default memo(
           </TouchableOpacity>
         ) : (
           <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-            <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+            <Icon name="dots-vertical" style={{ color: theme['c-font-label'] }} size={12} />
           </TouchableOpacity>
         )}
       </View>

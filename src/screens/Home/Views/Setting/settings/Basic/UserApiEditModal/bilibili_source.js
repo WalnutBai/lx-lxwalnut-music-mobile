@@ -1,10 +1,3 @@
-/**
- * @name 哔哩哔哩音乐
- * @description 从哔哩哔哩获取音乐资源
- * @version 1.0.0
- * @author 猫头猫
- * @homepage https://gitee.com/maotoumao/MusicFreePlugins
- */
 
 const { EVENT_NAMES, request, on, send } = globalThis.lx
 

@@ -5,14 +5,11 @@ import Basic from './settings/Basic'
 import Player from './settings/Player'
 import Search from './settings/Search'
 import List from './settings/List'
-import Download from './settings/Download'
 import Sync from './settings/Sync'
 import Backup from './settings/Backup'
 import Other from './settings/Other'
 import Version from './settings/Version'
 import About from './settings/About'
-import ThemeScreen from './settings/ThemeScreen'
-import PlatformScreen from './settings/PlatformScreen'
 import SourceManage from './settings/SourceManage'
 import Sound from './settings/Sound'
 
@@ -20,12 +17,9 @@ export const SETTING_SCREENS = [
   'basic',
   'source_manage',
   'sound',
-  'theme',
-  'platform',
   'player',
   'search',
   'list',
-  'download',
   'sync',
   'backup',
   'other',
@@ -62,18 +56,12 @@ const Main = forwardRef<MainType, {}>((props, ref) => {
 
   const component = useMemo(() => {
     switch (id) {
-      case 'theme':
-        return <ThemeScreen />
-      case 'platform':
-        return <PlatformScreen />
       case 'player':
         return <Player />
       case 'search':
         return <Search />
       case 'list':
         return <List />
-      case 'download':
-        return <Download />
       case 'sync':
         return <Sync />
       case 'backup':

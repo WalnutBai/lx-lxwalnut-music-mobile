@@ -4,30 +4,27 @@ import { View } from 'react-native'
 import Progress from '@/components/player/ProgressBar'
 import Status from './Status'
 import { useProgress } from '@/store/player/hook'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useBufferProgress } from '@/plugins/player'
 import { formatPlayTime2 } from '@/utils/common'
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 
 // const FONT_SIZE = 13
 
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
-  const theme = useTheme()
   // console.log(timeStr)
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary'];
-  return <Text color={activeColor}>{timeStr}</Text>
+  return <Text color={usePlayerForeground()}>{timeStr}</Text>
 }
 
 const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
-  const theme = useTheme()
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary'];
-  return <Text color={activeColor}>{timeStr}</Text>
+  return <Text color={usePlayerForeground()}>{timeStr}</Text>
 })
 
 export default () => {
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
+  const foreground = usePlayerForeground()
   const [dragState, setDragState] = useState<{ isDraging: boolean; dragProgress: number }>({ isDraging: false, dragProgress: 0 })
 
   const displayTimeStr = useMemo(() => {
@@ -42,7 +39,13 @@ export default () => {
   return (
     <>
       <View style={styles.progress}>
-        <Progress progress={progress} duration={maxPlayTime} buffered={buffered} onDragChange={setDragState} />
+        <Progress
+          progress={progress}
+          duration={maxPlayTime}
+          buffered={buffered}
+          onDragChange={setDragState}
+          activeColorOverride={foreground}
+        />
       </View>
       <View style={styles.info}>
         <PlayTimeCurrent timeStr={displayTimeStr} />

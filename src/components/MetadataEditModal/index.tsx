@@ -49,7 +49,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       console.log(`METADATA_EDIT event=read_finished metadata=${JSON.stringify(_metadata)} has_cover=${pic ? 'yes' : 'no'} has_lyric=${lyric ? 'yes' : 'no'}`)
       if (!_metadata) {
         console.log(`METADATA_EDIT event=read_empty action=use_filename_as_title`)
-        // 尝试从文件名提取歌名
         const fileName = filePath.split('/').pop() || ''
         const nameWithoutExt = fileName.replace(/\.[^.]+$/, '')
         metadata.current = {
@@ -75,7 +74,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       requestAnimationFrame(() => {
         metadataFormRef.current?.setForm(filePath, metadata.current)
       })
-      // 读取已保存的逐字歌词（_edited），供打轴编辑器预填
       if (musicInfoRef.current) {
         void getPlayerLyric(musicInfoRef.current)
           .then((info) => {
@@ -116,11 +114,9 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     console.log(`METADATA_EDIT event=save_context file_name=${_metadata.fileName || 'empty'}`)
     console.log(`METADATA_EDIT event=save_context original_file_name=${_metadata.originalFileName || 'empty'}`)
     
-    // 检查文件是否存在
     const fileExists = await existsFile(filePath.current)
     console.log(`METADATA_EDIT event=save_context file_exists=${fileExists}`)
     
-    // 读取目录内容，检查实际文件名
     const dirPath = filePath.current.substring(0, filePath.current.lastIndexOf('/'))
     const dirFiles = await readDir(dirPath).catch(() => [])
     const matchingFiles = dirFiles.filter(f => f.name.includes('向远端') || f.name.includes('5caa25ca'))
@@ -129,7 +125,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     setProcessing(true)
     let isUpdated = false
     try {
-      // 重命名文件
       if (_metadata.fileName && _metadata.originalFileName && _metadata.fileName !== _metadata.originalFileName) {
         console.log(`METADATA_EDIT event=rename from=${_metadata.originalFileName} to=${_metadata.fileName}`)
         const lastSlashIndex = filePath.current.lastIndexOf('/')
@@ -140,7 +135,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         isUpdated ||= true
       }
 
-      // 写入元数据
       if (
         _metadata.name != metadata.current.name ||
         _metadata.singer != metadata.current.singer ||
@@ -150,7 +144,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         console.log(`METADATA_EDIT event=tag_write_path path=${filePath.current}`)
         isUpdated ||= true
         
-        // 检查文件状态
         try {
           const fileStat = await stat(filePath.current)
           console.log(`METADATA_EDIT event=file_stat stat=${JSON.stringify(fileStat)}`)
@@ -166,7 +159,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         console.log(`METADATA_EDIT event=tag_write_succeeded`)
       }
       
-      // 写入封面
       if (_metadata.pic != metadata.current.pic) {
         console.log(`METADATA_EDIT event=cover_write`)
         isUpdated ||= true
@@ -175,7 +167,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         console.log(`METADATA_EDIT event=cover_write_succeeded`)
       }
       
-      // 写入歌词（含逐字歌词 lxlyric：歌词文本或逐字任一变化都需重写）
       if (_metadata.lyric != metadata.current.lyric || _metadata.lxlyric != metadata.current.lxlyric) {
         console.log(`METADATA_EDIT event=lyric_write`)
         isUpdated ||= true

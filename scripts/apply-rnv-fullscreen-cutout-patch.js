@@ -1,7 +1,3 @@
-// react-native-video 的"原生全屏播放器"是一个独立 Dialog（FullScreenPlayerView），
-// 它同样没有设置 windowLayoutInDisplayCutoutMode：默认值在横屏时会让窗口避开挖孔/刘海所在的边，
-// 于是全屏视频一侧会空出一条（与 RN 的 Modal 是同一类问题）。
-// 这里给它补上 shortEdges，与 App 主窗口（MainActivity 的 SHORT_EDGES）保持一致。
 const fs = require('fs')
 const path = require('path')
 

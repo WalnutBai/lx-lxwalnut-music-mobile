@@ -49,7 +49,7 @@ export const handleWebDAVBatchDownload = async (
 ): Promise<string[]> => {
   const hasPermission = await requestStoragePermission()
   if (!hasPermission) {
-    toast('请授予存储权限后重试', 'long')
+    toast(global.i18n.t('storage_permission_required'), 'long')
     return []
   }
 
@@ -128,19 +128,19 @@ export const handleWebDAVDownloadAndImport = async (
   setLoadingText: (text: string) => void
 ): Promise<void> => {
   if (songs.length === 0) {
-    toast('没有可下载的歌曲')
+    toast(global.i18n.t('no_songs_to_download'))
     return
   }
 
-  setLoadingText(`正在下载 0/${songs.length}...`)
+  setLoadingText(global.i18n.t('downloading_progress', { current: 0, total: songs.length }))
 
   try {
     const downloadedPaths = await handleWebDAVBatchDownload(songs, (current, total, fileName) => {
-      setLoadingText(`正在下载 ${current}/${total}...\n${fileName}`)
+      setLoadingText(global.i18n.t('downloading_progress_detail', { current, total, name: fileName }))
     })
 
     if (downloadedPaths.length === 0) {
-      toast('没有成功下载任何歌曲')
+      toast(global.i18n.t('no_song_downloaded'))
       return
     }
 
@@ -149,7 +149,7 @@ export const handleWebDAVDownloadAndImport = async (
       return { path, name } as any
     })
 
-    setLoadingText('正在添加到列表...')
+    setLoadingText(global.i18n.t('adding_to_list'))
     await addListMusics(
       LIST_IDS.DOWNLOAD,
       files.map(buildLocalMusicInfoByFilePath),
@@ -158,7 +158,7 @@ export const handleWebDAVDownloadAndImport = async (
 
     toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: files.length }), 'long')
 
-    setLoadingText('正在读取音乐标签...')
+    setLoadingText(global.i18n.t('reading_music_tags'))
 
     const createLocalMusicInfos = async (
       filePaths: string[],
@@ -224,7 +224,9 @@ export const handleWebDAVDownloadAndImport = async (
           musicInfos.map((info) => ({ id: LIST_IDS.DOWNLOAD, musicInfo: info }))
         )
       }
-      setLoadingText(`正在读取标签 ${Math.min(index + 11, total)}/${total}...`)
+      setLoadingText(
+        global.i18n.t('reading_tags_progress', { current: Math.min(index + 11, total), total })
+      )
       index += 10
       if (filePaths.length - 1 > index)
         await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
@@ -259,7 +261,7 @@ export const handleWebDAVDownloadAndImport = async (
     await handleUpdateMusics(downloadedPaths, throttleUpdateMusics)
   } catch (error: any) {
     webDAVLog.error('handleWebDAVDownloadAndImport: process failed', { error: error.message })
-    toast(`导入失败：${error.message}`, 'long')
+    toast(global.i18n.t('import_failed_colon', { message: error.message }), 'long')
     setLoadingText('')
   }
 }
@@ -309,9 +311,6 @@ const buildLocalMusicInfoByFilePath = (filePath: string): LX.Music.MusicInfoLoca
   } as LX.Music.MusicInfoLocal
 }
 
-/**
- * 下载单首 WebDAV 歌曲，返回封面 URL
- */
 export const handleWebDAVDownload = async (
   musicInfo: LX.WebDAV.MusicInfo
 ): Promise<string | undefined> => {
@@ -319,7 +318,7 @@ export const handleWebDAVDownload = async (
   const fileName = musicInfo.meta.fileName
 
   if (!fileName) {
-    toast('无法获取文件名')
+    toast(global.i18n.t('file_name_unavailable'))
     return undefined
   }
 
@@ -344,7 +343,7 @@ export const handleWebDAVDownload = async (
       await updateWebDAVMusicMeta(musicInfo.id, updates)
     } catch (error: any) {
       webDAVLog.error('handleWebDAVDownload: download failed', { fileName, error: error.message })
-      toast(`下载失败：${error.message}`, 'long')
+      toast(global.i18n.t('download_failed_colon', { message: error.message }), 'long')
       return undefined
     }
   }
@@ -363,12 +362,6 @@ export const handleWebDAVDownload = async (
   return undefined
 }
 
-/**
- * 从在线音乐源获取封面（静默：不弹任何 toast）
- *
- * 匹配逻辑复用 core/music 的 findOnlineCoverUrl（与本地音乐「扫描封面」同一实现，
- * 内部会依次尝试各平台候选），这里只负责把拿到的封面写回 WebDAV 元数据。
- */
 export const handleFetchWebDAVPicFromOnline = async (
   musicInfo: LX.WebDAV.MusicInfo
 ): Promise<string | undefined> => {
@@ -384,30 +377,24 @@ export const handleFetchWebDAVPicFromOnline = async (
   return coverUrl
 }
 
-/**
- * 从 WebDAV 列表中移除歌曲
- */
 export const handleWebDAVRemove = async (musicInfo: LX.WebDAV.MusicInfo): Promise<void> => {
   try {
     const config = await getWebDAVConfig()
     const songs = (config.songs || []).filter((s) => s.id !== musicInfo.id)
     await saveWebDAVConfig({ ...config, songs })
-    toast('已移除')
+    toast(global.i18n.t('removed'))
   } catch (error: any) {
     webDAVLog.error('handleWebDAVRemove: failed', { error: error.message })
-    toast(`移除失败：${error.message}`, 'long')
+    toast(global.i18n.t('remove_failed_colon', { message: error.message }), 'long')
   }
 }
 
-/**
- * 复制歌曲名称到剪贴板
- */
 export const handleWebDAVCopyName = (musicInfo: LX.WebDAV.MusicInfo): void => {
   const text = musicInfo.name || musicInfo.meta.fileName || ''
   if (!text) {
-    toast('没有可复制的内容')
+    toast(global.i18n.t('no_content_to_copy'))
     return
   }
   clipboardWriteText(text)
-  toast('已复制到剪贴板')
+  toast(global.i18n.t('copied_to_clipboard'))
 }

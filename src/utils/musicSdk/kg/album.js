@@ -2,10 +2,6 @@ import { getMusicInfosByList } from './musicInfo'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import { createHttpFetch } from './util'
 const albumApi = {
-  /**
-   * 通过AlbumId获取专辑信息
-   * @param {*} id
-   */
   async getAlbumInfo(id) {
     const albumInfoRequest = await createHttpFetch(
       'http://kmrserviceretry.kugou.com/container/v1/album?dfid=1tT5He3kxrNC4D29ad1MMb6F&mid=22945702112173152889429073101964063697&userid=0&appid=1005&clientver=11589',
@@ -36,11 +32,6 @@ const albumApi = {
       // play_count: this.formatPlayCount(info.count),
     }
   },
-  /**
-   * 通过AlbumId获取专辑
-   * @param {*} id
-   * @param {*} page
-   */
   async getAlbumDetail(id, page = 1, limit = 200) {
     const albumList = await createHttpFetch(
       `http://mobiles.kugou.com/api/v3/album/song?version=9108&albumid=${id}&plat=0&pagesize=${limit}&area_code=0&page=${page}&with_res_tag=0`,
@@ -87,11 +78,6 @@ const albumApi = {
       },
     }
   },
-  /**
-   * 获取专辑详情和歌曲列表（兼容接口）
-   * @param {string} id - 专辑ID
-   * @returns {Object} 专辑详情和歌曲列表
-   */
   async getAlbum(id) {
     const data = await this.getAlbumDetail(id, 1, 200)
     return {

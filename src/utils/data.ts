@@ -74,7 +74,7 @@ const saveViewPrevStateThrottle = throttle((state) => {
   void saveData(viewPrevStateKey, state)
 }, 1000)
 
-export const getFontSize = async () => (await getData<number>(fontSizeKey)) ?? 1
+export const getFontSize = async () => Math.min((await getData<number>(fontSizeKey)) ?? 1, 1.1)
 export const saveFontSize = async (size: number) => {
   await saveData(fontSizeKey, size)
 }
@@ -398,12 +398,6 @@ export const saveMusicUrl = async (
   saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, url)
 }
 export const invalidateMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) => {
-  // ⚠️ 这里必须 await —— 它与紧随其后的读取（`getStoreMusicUrl`）构成一对「写后读」。
-  // `saveData` 内部还有 `await AsyncStorage.getItem` + `multiSet`，不 await 就等于在写盘
-  // 完成前先返回，于是紧接着的读取会读回那条刚被宣告失效的旧 URL，
-  // 「探活失败 → 清除过期缓存 → 重新请求」这条自愈链从中间断开：
-  // 重新请求拿到的仍是同一条过期 URL（连签名秒级都相同），播放器验证 403，
-  // 最终被降质到下一档（表现为「重新申请却变成 SQ」）。
   await saveData(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`, '')
 }
 export const clearMusicUrl = async (keys?: string[]) => {

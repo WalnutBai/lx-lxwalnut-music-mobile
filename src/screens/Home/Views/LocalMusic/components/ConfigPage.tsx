@@ -1,5 +1,3 @@
-// 配置页（媒体来源设置）：固定层级
-// 开始扫描 → 仅扫描文件夹开关 → 自定义文件夹列表区 → 排除文件夹开关 + 屏蔽文件夹管理区 → 其余扫描参数设置项 → 规则说明
 import { useRef, useState } from 'react'
 import { View, ScrollView, TouchableOpacity } from 'react-native'
 import Text from '@/components/common/Text'
@@ -27,8 +25,6 @@ export default () => {
   const theme = useTheme()
   const { isScanning, scanProgress } = useLocalScanState()
   const bottomSafePadding = useBottomPlayerSafePadding()
-  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
-  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
 
   const onlyScanFolders = useSettingValue(LM_SETTING_KEYS.onlyScanFolders)
   const scanFolders = useSettingValue(LM_SETTING_KEYS.scanFolders)
@@ -58,7 +54,6 @@ export default () => {
     }
   }
 
-  // 添加目录后立即写入最新列表并刷新（实时读 settingState，避免闭包过期导致条目不展示/丢失）
   const onDirConfirm = (path: string) => {
     if (!path) return
     if (dirAction === 'scan') {
@@ -82,12 +77,9 @@ export default () => {
     void updateSetting({ [key]: current.filter((p) => p !== path) })
   }
 
-  // 点击「开始扫描」瞬间发起系统存储权限请求（首次使用直接弹系统授权框，而非只检查）
-  // requestStoragePermission 返回：true=已授权 / null=永不询问 / false=拒绝
   const handleStartScan = () => {
     void requestStoragePermission().then((granted) => {
       if (granted !== true) {
-        // 拒绝或永不询问：弹窗引导前往系统设置手动授权
         void confirmDialog({
           message: t('local_music_need_storage_permission'),
           confirmButtonText: t('local_music_goto_setting'),
@@ -143,7 +135,6 @@ export default () => {
         keyboardShouldPersistTaps="always"
       >
         <SectionCard contentStyle={styles.configCard}>
-          {/* 1. 顶部：开始扫描 + 实时进度 */}
           <Button style={styles.scanBtn} onPress={isScanning ? cancelScan : handleStartScan}>
             <View style={styles.scanBtnInner}>
               <Icon
@@ -185,7 +176,6 @@ export default () => {
         </SectionCard>
 
         <SectionCard contentStyle={styles.configCard}>
-          {/* 2. 仅扫描文件夹开关（优先级最高：勾选后自动关闭排除，保证扫描只走白名单） */}
           <View style={styles.checkRow}>
             <CheckBox
               check={onlyScanFolders}
@@ -218,7 +208,6 @@ export default () => {
         </SectionCard>
 
         <SectionCard contentStyle={styles.configCard}>
-          {/* 3. 排除文件夹开关 + 屏蔽文件夹管理区 */}
           <View style={styles.checkRow}>
             <CheckBox
               check={blockEnabled}
@@ -251,7 +240,6 @@ export default () => {
         </SectionCard>
 
         <SectionCard contentStyle={styles.configCard}>
-          {/* 4. 其余扫描参数设置项 */}
           <Text size={15} color={theme['c-font']} style={styles.sectionTitle}>
             {t('local_music_section_settings')}
           </Text>

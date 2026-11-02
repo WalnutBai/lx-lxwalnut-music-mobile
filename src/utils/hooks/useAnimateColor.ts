@@ -16,7 +16,6 @@ export const useAnimateColor = (color: string, enabled = true) => {
 
   useEffect(() => {
     if (!enabled) {
-      // 不启用动画时直接跳到目标值
       anim.setValue(1)
       currentColor.current = nextColor
       return

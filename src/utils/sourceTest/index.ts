@@ -2,19 +2,21 @@ import musicSdk from '@/utils/musicSdk'
 import { log, sourceTestLog } from '@/utils/log'
 import { getQualityLabel, getSourceLogTag, qualityLevels, qualityPriority, SIZE_ERROR_MB } from './constants'
 import type { SourceId } from './constants'
-import type { QualityResult, SingleSourceTestResult, TestMode } from './types'
+import type { QualityResult, SearchMode, SingleSourceTestResult, TestMode } from './types'
 import {
   buildMusicInfo,
   buildOldMusicInfo,
   enrichWyQuality,
   getMusicUrlWithTimeout,
-  searchSongWithTimeout,
-  SEARCH_TIMEOUT_ERROR,
 } from './request'
+import { SEARCH_TIMEOUT_ERROR, searchSongForTest } from './search'
+import type { MatchedSong } from './search'
+import { songByIdForTest } from './songById'
 import { getContentTypeExt, getRealFileName, probeAudioUrl } from './probe'
 import {
   buildDetectionResults,
   buildFullResults,
+  classifyPlayability,
   extractQualitySizes,
   isEncryptedFormat,
   isRateLimitError,
@@ -29,22 +31,19 @@ const sleep = (ms: number): Promise<void> => {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 const KW_ANTI_THEFT_MAX_SIZE_MB = 0.2
+const NON_AUDIO_MAX_SIZE_MB = 0.01
 
 export interface TestSourceParams {
   source: { id: SourceId; name: string }
   keyword: string
   qualityIntervalMs: number
-  /** 音质请求超时（毫秒），由调度层从最新设置计算后传入 */
   qualityTimeoutMs: number
   abortController?: AbortController
   onProgress?: (msg: string) => void
   testMode?: TestMode
+  searchMode?: SearchMode
 }
 
-/**
- * 单音源完整测试编排：
- * 搜索歌曲 → 组装播放信息 → 逐音质档位取链接 → 探测文件 → 大小/格式匹配判定 → 归类汇总
- */
 export const testSource = async ({
   source,
   keyword,
@@ -53,11 +52,16 @@ export const testSource = async ({
   abortController,
   onProgress,
   testMode,
+  searchMode = 'name',
 }: TestSourceParams): Promise<SingleSourceTestResult> => {
   const totalStartTime = Date.now()
   const sourceTag = getSourceLogTag(source.id)
+  const byId = searchMode === 'id'
   sourceTestLog.event(`========== [${source.name}] 开始测试 ==========`, `========== [${sourceTag}] 开始测试 ==========`)
-  sourceTestLog.event(`搜索关键词: "${keyword}"`, `搜索关键词: "${keyword}"`)
+  sourceTestLog.event(
+    byId ? `按歌曲 ID 测试: "${keyword}"` : `搜索关键词: "${keyword}"`,
+    byId ? `按 ID 测试: "${keyword}"` : `搜索关键词: "${keyword}"`,
+  )
 
   const sourceApis = global.lx.apis?.[source.id]
   const isSupported =
@@ -82,52 +86,60 @@ export const testSource = async ({
       throw new Error(`平台 ${source.name} SDK不存在`)
     }
 
-    if (!sdk.musicSearch) {
+    if (!byId && !sdk.musicSearch) {
       log.error(`APP search_api_unsupported platform=${source.id} stage=test_init reason=unsupported`)
       throw new Error(`${source.name} 不支持搜索接口`)
     }
-
-    let searchResult
-    try {
-      searchResult = await searchSongWithTimeout(source.id, keyword)
-    } catch (searchError: any) {
-      if (searchError.message === SEARCH_TIMEOUT_ERROR) {
-        return {
-          delay: Date.now() - totalStartTime,
-          maxQuality: null,
-          message: '调用搜索失败非音源问题',
-          success: false,
-          searchedSong: '',
-        }
-      }
-      throw new Error(`搜索接口调用失败: ${searchError.message}`)
-    }
-
-    if (!searchResult?.list?.length) {
-      throw new Error('搜索结果为空，该平台可能无此歌曲版权')
-    }
-
-    const songInfo = searchResult.list[0]
-
-    const songName = songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
-    const songSinger = songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
-    const songId = songInfo.songmid || songInfo.id || songInfo.songId || songInfo.musicId || ''
-
-    if (!songName) {
-      throw new Error('无法解析歌曲信息')
-    }
-
-    songDisplay = `${songName} - ${songSinger}`
-    sourceTestLog.event(`[${source.name}] 找到歌曲: ${songDisplay}`, `[${sourceTag}] 找到歌曲: ${songDisplay}`)
 
     if (!sdk.getMusicUrl) {
       throw new Error(`${source.name} 不支持播放接口`)
     }
 
+    let songInfo: any
+    let searchNote: string
+    if (byId) {
+      const byIdSong = await songByIdForTest(source.id, keyword, sourceTag)
+      songInfo = byIdSong.item
+      searchNote = 'ID 匹配'
+      songDisplay = byIdSong.display
+      sourceTestLog.event(`[${source.name}] 按 ID 取到歌曲: ${songDisplay}`, `[${sourceTag}] 按 ID 取歌: ${songDisplay}`)
+    } else {
+      let matched: MatchedSong
+      try {
+        matched = await searchSongForTest(source.id, keyword, sourceTag)
+      } catch (searchError: any) {
+        if (searchError.message === SEARCH_TIMEOUT_ERROR) {
+          return {
+            delay: Date.now() - totalStartTime,
+            maxQuality: null,
+            message: '调用搜索失败非音源问题',
+            success: false,
+            searchedSong: '',
+          }
+        }
+        throw new Error(`搜索接口调用失败: ${searchError.message}`)
+      }
+
+      songInfo = matched.item
+      const matchedName = songInfo.name || songInfo.songName || songInfo.title || songInfo.filename || '未知歌曲'
+      const matchedSinger = songInfo.singer || songInfo.artist || songInfo.artists || songInfo.artistName || '未知歌手'
+      if (!matchedName) {
+        throw new Error('无法解析歌曲信息')
+      }
+      const singerText = Array.isArray(matchedSinger)
+        ? matchedSinger.map((one: any) => one?.name ?? one).filter(Boolean).join('、')
+        : String(matchedSinger)
+      songDisplay = `${matchedName} - ${singerText}`
+      searchNote = `匹配度: ${matched.label}`
+      sourceTestLog.event(`[${source.name}] 找到歌曲: ${songDisplay}（${searchNote}）`, `[${sourceTag}] 找到歌曲: ${songDisplay}（${matched.label}）`)
+    }
+
+    const songId = songInfo.songmid || songInfo.id || songInfo.songId || songInfo.musicId || ''
+
     const musicInfoForApi = buildMusicInfo(songInfo, source.id)
     const oldMusicInfo = buildOldMusicInfo(songInfo, source.id, musicInfoForApi)
 
-    if (source.id === 'wy') {
+    if (source.id === 'wy' && !byId) {
       await enrichWyQuality(oldMusicInfo, songId)
     }
 
@@ -140,10 +152,12 @@ export const testSource = async ({
     const detectedQualities: Record<string, { url: string; time: number }> = {}
     const encryptedWarnings: string[] = []
     const permissionWarnings: string[] = []
+    let aborted = false
 
     for (let i = 0; i < qualityLevels.length; i++) {
       if (abortController?.signal.aborted) {
-        throw new Error('测试被终止')
+        aborted = true
+        break
       }
 
       const quality = qualityLevels[i]
@@ -154,265 +168,263 @@ export const testSource = async ({
       }
 
       if (abortController?.signal.aborted) {
-        throw new Error('测试被终止')
+        aborted = true
+        break
       }
 
       try {
         sourceTestLog.event(`[${source.name}] 尝试音质: ${quality}`, `[${sourceTag}] 尝试音质: ${quality}`)
         onProgress?.(`正在测试：${quality}`)
 
-        let result: { url: string } | null = null
+        let url = ''
         try {
-          const url = await getMusicUrlWithTimeout(musicInfoForApi, quality, qualityTimeoutMs)
-          result = { url, type: quality }
+          url = await getMusicUrlWithTimeout(musicInfoForApi, quality, qualityTimeoutMs)
         } catch (apiError: unknown) {
           const errorMsg = apiError instanceof Error ? apiError.message : String(apiError || '未知错误')
-          const compactError = errorMsg.includes('音质请求超时')
-            ? `[${sourceTag}]   [FAIL] ${quality}: ${errorMsg}`
-            : `[${sourceTag}] 获取 URL 失败`
           sourceTestLog.event(
             `[${source.name}]   [FAIL] ${quality}: API调用失败: ${errorMsg}`,
-            compactError
+            `[${sourceTag}]   [FAIL] ${quality}: ${errorMsg.includes('音质请求超时') ? errorMsg : '获取 URL 失败'}`
           )
-          qualityResults[quality] = { success: false, error: errorMsg, time: Date.now() - qualityStartTime }
+          qualityResults[quality] = { success: false, reason: 'api', error: errorMsg, time: Date.now() - qualityStartTime }
           continue
         }
 
         const qualityEndTime = Date.now()
         const qualityTime = qualityEndTime - qualityStartTime
 
-        if (!result) {
+        if (!url) {
           sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: 接口返回空结果 [耗时${qualityTime}ms]`, `[${sourceTag}] 获取 URL 失败`)
-          qualityResults[quality] = { success: false, error: '接口返回空结果', time: qualityTime }
+          qualityResults[quality] = { success: false, reason: 'url-invalid', error: '接口返回空结果', time: qualityTime }
           continue
         }
 
-        const url = result?.url
-
         if (!isValidMusicUrl(url)) {
-          qualityResults[quality] = { success: false, error: 'URL无效', time: qualityTime }
+          qualityResults[quality] = { success: false, reason: 'url-invalid', error: 'URL无效', time: qualityTime }
           sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: URL无效`, `[${sourceTag}] 获取 URL 失败`)
           continue
         }
 
-        let actualQualityFromUrl = quality
+        let actualQualityFromUrl: string = quality
         let actualSizeRounded: number | null = null
         let actualSizeMB: number | null = null
         let contentTypeExt = ''
         let realFileName = ''
+        let urlExt = ''
 
-        if (Object.keys(qualitySizesNum).length > 0) {
-          try {
-            const { response: probeResponse, contentLength } = await probeAudioUrl(url, sourceTag)
-            const contentType = probeResponse.headers.get('content-type')
-
-            const contentDisposition = probeResponse.headers.get('content-disposition')
-            realFileName = getRealFileName(contentDisposition)
-            contentTypeExt = getContentTypeExt(contentType)
-
-            if (probeResponse.status >= 400) {
-              const errorMsg = `${probeResponse.status} ${probeResponse.statusText || 'Error'}`
-              permissionWarnings.push(`${getQualityLabel(quality)} --> ${errorMsg}`)
-              sourceTestLog.event(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`, `[${sourceTag}] 获取 URL 失败`)
-              qualityResults[quality] = { success: false, error: errorMsg, time: qualityTime }
-              continue
-            }
-
-            if (!contentLength || contentLength === '0') {
-              sourceTestLog.event(`[${source.name}]   [INFO] ${quality}: 音频探测无法获取文件大小(status=${probeResponse.status})`, `[${sourceTag}] 获取 URL 失败`)
-              sourceTestLog.event(`[${source.name}]   [URL] ${url}`, `[${sourceTag}] 获取 URL 失败`)
-
-              if (probeResponse.status === 403) {
-                permissionWarnings.push(`${getQualityLabel(quality)} --> 403`)
-                sourceTestLog.event(`[${source.name}]   [WARN] ${quality}: 403 Forbidden - 无访问权限`, `[${sourceTag}] 获取 URL 失败`)
-              }
-
-              // 无法获取文件大小，无法验证实际音质，直接标记失败并跳过（不重新获取）
-              qualityResults[quality] = {
-                success: false,
-                error: '无法获取文件大小，验证跳过',
-                time: qualityTime,
-                url,
-              }
-              sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: 无法获取文件大小，验证跳过`, `[${sourceTag}]   [FAIL] ${quality}: 无法获取文件大小`)
-              sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${contentTypeExt || 'unknown'} | 大小: 未知MB | 预期: ${qualitySizes[quality] || '未知'}`)
-              continue
-            } else {
-              actualSizeMB = parseInt(contentLength) / (1024 * 1024)
-              actualSizeRounded = Math.round(actualSizeMB * 100) / 100
-            }
-
-            if (actualSizeRounded !== null) {
-              if (source.id === 'kw' && actualSizeMB !== null && actualSizeMB < KW_ANTI_THEFT_MAX_SIZE_MB) {
-                qualityResults[quality] = {
-                  success: false,
-                  error: '防盗打击链',
-                  time: qualityTime,
-                  url,
-                  actualSize: actualSizeRounded,
-                }
-                sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: 防盗打击链(大小: ${actualSizeRounded.toFixed(2)}MB)`, `[${sourceTag}]   [FAIL] ${quality}: 防盗打击链`)
-                sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${contentTypeExt || 'unknown'} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${qualitySizes[quality] || '未知'}`)
-                continue
-              }
-
-              const { matchedQualities, matchedQuality, closestQuality } = matchQualityBySize(actualSizeRounded, qualitySizesNum, SIZE_ERROR_MB)
-              if (matchedQuality) {
-                actualQualityFromUrl = matchedQuality
-              } else {
-                const urlExtTemp = contentTypeExt || (url ? url.split('?')[0].split('.').pop() : '未知')
-                if (closestQuality) {
-                  const expectedSizeMB = qualitySizesNum[closestQuality].toFixed(2)
-                  qualityResults[quality] = {
-                    success: false,
-                    error: `疑似${closestQuality}，实际=疑似${closestQuality}`,
-                    time: qualityTime,
-                    suspected: closestQuality,
-                    url,
-                    actualSize: actualSizeRounded,
-                    expectedSize: qualitySizesNum[closestQuality],
-                    actualFormat: urlExtTemp,
-                  }
-                  sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
-                  sourceTestLog.event(
-                    `[${source.name}]   [SUSPECT] ${quality}: 大小接近疑似${getQualityLabel(closestQuality)}，仅供兼容性诊断，不作真实音质确认`,
-                    `[${sourceTag}]   [FAIL] ${quality}: 疑似${getQualityLabel(closestQuality)}`
-                  )
-                  sourceTestLog.event(
-                    `[${source.name}]   长度: ${url?.length || 0} | 音质: 疑似${getQualityLabel(closestQuality)} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}`,
-                    `[${sourceTag}] 音质: 疑似${getQualityLabel(closestQuality)} | 类型: ${urlExtTemp} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${expectedSizeMB}`
-                  )
-                  if (!detectedQualities[`suspected_${closestQuality}`]) {
-                    detectedQualities[`suspected_${closestQuality}`] = { url, time: qualityTime }
-                  }
-                  continue
-                }
-                const unmatchedReason = matchedQualities.length > 1
-                  ? `大小同时匹配多个档位: ${matchedQualities.join(', ')}`
-                  : '无法匹配任何档位'
-                qualityResults[quality] = { success: false, error: unmatchedReason, time: qualityTime }
-                sourceTestLog.event(
-                  `[${source.name}]   [FAIL] ${quality}: ${unmatchedReason}(大小: ${actualSizeRounded.toFixed(2)}MB)`,
-                  `[${sourceTag}]   [FAIL] ${quality}: ${unmatchedReason}`
-                )
-                sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${urlExtTemp || 'unknown'} | 大小: ${actualSizeRounded.toFixed(2)}MB | 预期: ${qualitySizes[quality] || '未知'}`)
-                continue
-              }
-            }
-          } catch (err: unknown) {
-            const errorMessage = err instanceof Error ? err.message : String(err)
-            sourceTestLog.event(`[${source.name}]   [ERROR] ${quality}: ${errorMessage} | URL: ${url}`, `[${sourceTag}] 获取 URL 失败`)
-            qualityResults[quality] = { success: false, error: '获取文件信息失败', time: qualityTime }
-            continue
-          }
-        }
-
-        sourceTestLog.info(`[${source.name}]   URL: ${url}`)
         if (Object.keys(qualitySizesNum).length === 0) {
-          // 无元数据则无法用文件大小验证实际音质，直接标记失败（删除「无元数据直判成功」假阳性）
           sourceTestLog.event(
             `[${source.name}]   [FAIL] ${quality}: 无元数据，无法验证实际音质`,
             `[${sourceTag}]   [FAIL] ${quality}: 无元数据`
           )
-          const noMetaUrlExt = resolveUrlExt(realFileName, url, contentTypeExt)
-          const noMetaExpected = qualitySizes[quality] || '未知'
-          sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${noMetaUrlExt} | 大小: ${actualSizeRounded?.toFixed(2) || '未知'}MB | 预期: ${noMetaExpected}`)
-          qualityResults[quality] = { success: false, error: '无元数据，无法验证实际音质', time: qualityTime, url }
+          qualityResults[quality] = { success: false, reason: 'no-metadata', error: '无元数据，无法验证实际音质', time: qualityTime, url }
           continue
         }
 
-        const expectedSize = qualitySizes[quality] || '未知'
-        const urlExt = resolveUrlExt(realFileName, url, contentTypeExt)
-        const qualitySummaryDetail = `[${source.name}]   长度: ${url?.length || 0} | 音质: ${actualQualityFromUrl} | 类型: ${urlExt} (文件名: ${realFileName || '无'}, URL: ${url?.split('?')[0]?.split('.').pop() || '无'}, Content-Type: ${contentTypeExt || '未知'}) | 大小: ${actualSizeRounded?.toFixed(2) || '未知'}MB | 预期: ${expectedSize}`
-        const qualitySummaryCompact = `[${sourceTag}] 音质: ${actualQualityFromUrl} | 类型: ${urlExt} | 大小: ${actualSizeRounded?.toFixed(2) || '未知'}MB | 预期: ${expectedSize}`
-        sourceTestLog.info(qualitySummaryDetail)
+        try {
+          const { response: probeResponse, contentLength } = await probeAudioUrl(url, sourceTag)
+          const contentType = probeResponse.headers.get('content-type')
 
-        if (isEncryptedFormat(urlExt)) {
+          const contentDisposition = probeResponse.headers.get('content-disposition')
+          realFileName = getRealFileName(contentDisposition)
+          contentTypeExt = getContentTypeExt(contentType)
+          urlExt = resolveUrlExt(realFileName, url, contentTypeExt)
+
+          if (probeResponse.status >= 400) {
+            const errorMsg = `${probeResponse.status} ${probeResponse.statusText || 'Error'}`
+            const isPermission = probeResponse.status === 401 || probeResponse.status === 403
+            if (isPermission) permissionWarnings.push(`${getQualityLabel(quality)} --> ${errorMsg}`)
+            sourceTestLog.event(`[${source.name}]   [WARN] ${quality}: ${errorMsg}`, `[${sourceTag}] 获取 URL 失败`)
+            qualityResults[quality] = {
+              success: false,
+              reason: isPermission ? 'permission' : 'api',
+              error: errorMsg,
+              time: qualityTime,
+              url,
+            }
+            continue
+          }
+
+          if (!contentLength || contentLength === '0') {
+            sourceTestLog.event(`[${source.name}]   [INFO] ${quality}: 音频探测无法获取文件大小(status=${probeResponse.status})`, `[${sourceTag}] 获取 URL 失败`)
+            sourceTestLog.event(`[${source.name}]   [URL] ${url}`, `[${sourceTag}] 获取 URL 失败`)
+
+            if (probeResponse.status === 403) {
+              permissionWarnings.push(`${getQualityLabel(quality)} --> 403`)
+            }
+
+            const noSizeError = probeResponse.status === 403
+              ? '无权限（403），无法获取文件大小'
+              : '无法获取文件大小，验证跳过'
+            qualityResults[quality] = {
+              success: false,
+              reason: probeResponse.status === 403 ? 'permission' : 'no-size',
+              error: noSizeError,
+              time: qualityTime,
+              url,
+              actualFormat: urlExt,
+            }
+            sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: ${noSizeError}`, `[${sourceTag}]   [FAIL] ${quality}: ${noSizeError}`)
+            continue
+          }
+
+          actualSizeMB = parseInt(contentLength) / (1024 * 1024)
+          actualSizeRounded = Math.round(actualSizeMB * 100) / 100
+        } catch (err: unknown) {
+          const errorMessage = err instanceof Error ? err.message : String(err)
+          sourceTestLog.event(`[${source.name}]   [ERROR] ${quality}: ${errorMessage} | URL: ${url}`, `[${sourceTag}] 获取 URL 失败`)
+          qualityResults[quality] = { success: false, reason: 'api', error: '获取文件信息失败', time: qualityTime, url }
+          continue
+        }
+
+        if (actualSizeMB !== null && actualSizeMB <= NON_AUDIO_MAX_SIZE_MB) {
           sourceTestLog.event(
-            `[${source.name}]   [WARN] 检测到加密格式: ${urlExt}，该文件无法播放`,
-            `[${sourceTag}]   [FAIL] ${quality}: 加密格式`
+            `[${source.name}]   [FAIL] ${quality}: 接口返回的不是音频（实测 ${actualSizeRounded?.toFixed(2)}MB）`,
+            `[${sourceTag}]   [FAIL] ${quality}: 不是音频文件`
           )
-          sourceTestLog.compact(qualitySummaryCompact)
+          sourceTestLog.event(`[${source.name}]   [URL] ${url}`, `[${sourceTag}]   [FAIL] ${quality}: 不是音频文件`)
           qualityResults[quality] = {
             success: false,
-            error: `加密格式(${urlExt})，该文件无法播放`,
+            reason: 'not-audio',
+            error: '接口返回的不是音频（无有效直链）',
             time: qualityTime,
-            encrypted: true,
-            encryptedExt: urlExt,
-            actualQuality: actualQualityFromUrl,
+            url,
             actualFormat: urlExt,
           }
-          encryptedWarnings.push(`${getQualityLabel(quality)} --> ${urlExt}`)
           continue
         }
 
-        const isQualityMatch = actualQualityFromUrl === quality
-        if (isQualityMatch) {
-          qualityResults[quality] = { success: true, url, time: qualityTime, actualFormat: urlExt }
-          maxQuality = quality
-          sourceTestLog.event(
-            `[${source.name}]   [OK] ${quality}: 匹配`,
-            `[${sourceTag}]   [OK] ${quality}: 匹配`
-          )
-          sourceTestLog.compact(qualitySummaryCompact)
-          if (testMode !== 'full') break
-        } else {
+        if (source.id === 'kw' && actualSizeMB !== null && actualSizeMB < KW_ANTI_THEFT_MAX_SIZE_MB) {
           qualityResults[quality] = {
             success: false,
+            reason: 'anti-theft',
+            error: '防盗打击链',
+            time: qualityTime,
+            url,
+            actualSize: actualSizeRounded ?? undefined,
+          }
+          sourceTestLog.event(`[${source.name}]   [FAIL] ${quality}: 防盗打击链(大小: ${actualSizeRounded?.toFixed(2)}MB)`, `[${sourceTag}]   [FAIL] ${quality}: 防盗打击链`)
+          continue
+        }
+
+        const match = matchQualityBySize(actualSizeRounded ?? 0, qualitySizesNum, SIZE_ERROR_MB)
+        const unplayableReason = classifyPlayability(urlExt)
+        const tierLabel = match.matchedQuality
+          ? `确认 ${getQualityLabel(match.matchedQuality)}`
+          : match.closestQuality
+            ? `疑似 ${getQualityLabel(match.closestQuality)}`
+            : match.matchedQualities.length > 1
+              ? `多档同命中(${match.matchedQualities.join(',')})`
+              : '无法匹配任何档位'
+        const sizeDetail = `大小: ${actualSizeRounded?.toFixed(2) ?? '未知'}MB | 预期: ${qualitySizes[quality] || '未知'}`
+
+        if (unplayableReason) {
+          const encrypted = isEncryptedFormat(urlExt)
+          sourceTestLog.event(
+            `[${source.name}]   [FAIL] ${quality}: ${unplayableReason}｜档位=${tierLabel}`,
+            `[${sourceTag}]   [FAIL] ${quality}: ${encrypted ? '加密格式' : '不可播放'}`
+          )
+          sourceTestLog.event(`[${source.name}]   [URL] ${url}`, `[${sourceTag}]   ${quality}: ${unplayableReason}`)
+          sourceTestLog.compact(`[${sourceTag}] 音质: ${tierLabel} | 可播性: ${unplayableReason} | 类型: ${urlExt} | ${sizeDetail}`)
+          qualityResults[quality] = {
+            success: false,
+            reason: 'unplayable',
+            error: encrypted ? `加密格式(${urlExt})，该文件无法播放` : `不可播放(${unplayableReason})`,
+            time: qualityTime,
+            url,
+            actualFormat: urlExt,
+            encrypted,
+            encryptedExt: urlExt,
+            unplayableReason,
+            matchedQuality: match.matchedQuality,
+            suspected: match.closestQuality ?? undefined,
+            actualQuality: match.matchedQuality ?? match.closestQuality ?? undefined,
+            actualSize: actualSizeRounded ?? undefined,
+            expectedSize: qualitySizesNum[match.matchedQuality ?? match.closestQuality ?? quality],
+          }
+          encryptedWarnings.push(`${getQualityLabel(quality)} --> ${unplayableReason}（${tierLabel}）`)
+          continue
+        }
+
+        const urlExtFinal = urlExt
+        sourceTestLog.info(`[${source.name}]   [URL] ${url}`)
+
+        if (match.matchedQuality) {
+          const isQualityMatch = match.matchedQuality === quality
+          if (isQualityMatch) {
+            qualityResults[quality] = {
+              success: true,
+              url,
+              time: qualityTime,
+              actualFormat: urlExtFinal,
+              matchedQuality: quality,
+            }
+            maxQuality = quality
+            sourceTestLog.event(`[${source.name}]   [OK] ${quality}: 匹配`, `[${sourceTag}]   [OK] ${quality}: 匹配`)
+            sourceTestLog.compact(`[${sourceTag}] 音质: ${quality} | 类型: ${urlExtFinal} | ${sizeDetail}`)
+            if (testMode !== 'full') break
+            continue
+          }
+          actualQualityFromUrl = match.matchedQuality
+          qualityResults[quality] = {
+            success: false,
+            reason: 'mismatch',
             error: `不匹配，实际=${actualQualityFromUrl}`,
             time: qualityTime,
-            actualFormat: urlExt,
+            url,
+            actualFormat: urlExtFinal,
+            matchedQuality: match.matchedQuality,
+            actualQuality: actualQualityFromUrl,
+            actualSize: actualSizeRounded ?? undefined,
+            expectedSize: qualitySizesNum[actualQualityFromUrl],
           }
           sourceTestLog.event(
             `[${source.name}]   [FAIL] ${quality}: 不匹配(请求: ${quality}, 实际: ${actualQualityFromUrl})`,
-            `[${sourceTag}]   [FAIL] ${quality}: 不匹配(实际: ${actualQualityFromUrl})`
+            `[${sourceTag}]   [FAIL] ${quality}: 降级 ${getQualityLabel(actualQualityFromUrl)}`
           )
-          sourceTestLog.compact(qualitySummaryCompact)
+          sourceTestLog.compact(`[${sourceTag}] 音质: ${actualQualityFromUrl} | 类型: ${urlExtFinal} | ${sizeDetail}`)
           const actualPriority = qualityPriority[actualQualityFromUrl] || 0
           const requestedPriority = qualityPriority[quality] || 0
-          if (actualQualityFromUrl && actualPriority > requestedPriority && !detectedQualities[actualQualityFromUrl]) {
+          if (actualPriority > requestedPriority && !detectedQualities[actualQualityFromUrl]) {
             detectedQualities[actualQualityFromUrl] = { url, time: qualityTime }
           }
           continue
         }
+
+        const unmatchedReason = match.matchedQualities.length > 1
+          ? `大小同时匹配多个档位: ${match.matchedQualities.join(', ')}`
+          : '无法匹配任何档位'
+        qualityResults[quality] = {
+          success: false,
+          reason: 'no-match',
+          error: unmatchedReason,
+          time: qualityTime,
+          url,
+          actualFormat: urlExtFinal,
+          suspected: match.closestQuality ?? undefined,
+          actualSize: actualSizeRounded ?? undefined,
+        }
+        sourceTestLog.event(
+          `[${source.name}]   [FAIL] ${quality}: ${match.closestQuality ? `疑似${getQualityLabel(match.closestQuality)}` : unmatchedReason}(${sizeDetail})`,
+          `[${sourceTag}]   [FAIL] ${quality}: ${match.closestQuality ? `疑似${getQualityLabel(match.closestQuality)}` : unmatchedReason}`
+        )
+        sourceTestLog.compact(`[${sourceTag}] 音质: ${match.closestQuality ? `疑似${match.closestQuality}` : '无法匹配'} | 类型: ${urlExtFinal} | ${sizeDetail}`)
+        if (match.closestQuality && !detectedQualities[`suspected_${match.closestQuality}`]) {
+          detectedQualities[`suspected_${match.closestQuality}`] = { url, time: qualityTime }
+        }
+        continue
       } catch (qualityError: unknown) {
-        const errorMessage = qualityError instanceof Error ? qualityError.message : String(qualityError)
+        const errorMessage = qualityError instanceof Error ? qualityError.message : String(qualityError || '未知错误')
 
         if (isRateLimitError(errorMessage)) {
-          qualityResults[quality] = { success: false, error: errorMessage, time: Date.now() - qualityStartTime }
-          const totalDelay = Date.now() - totalStartTime
+          qualityResults[quality] = { success: false, reason: 'rate-limit', error: errorMessage, time: Date.now() - qualityStartTime }
           sourceTestLog.event(
             `[${source.name}]   [FAIL] ${quality}: 请求频率超限，测试终止`,
             `[${sourceTag}]   [FAIL] ${quality}: 请求频率超限`
           )
-          if (testMode === 'full') {
-            const partial = buildFullResults(qualityResults)
-            for (const q of qualityLevels) {
-              if (!partial.fullResults[q]) {
-                partial.fullResults[q] = { passed: false, actual: '未测试', category: 'error' }
-                partial.fullStats.error++
-              }
-            }
-            return {
-              delay: totalDelay,
-              maxQuality: null,
-              message: '请求频率超限，请稍后重试',
-              success: false,
-              searchedSong: songDisplay,
-              fullResults: partial.fullResults,
-              fullStats: partial.fullStats,
-            }
-          }
-          return {
-            delay: totalDelay,
-            maxQuality: null,
-            message: '请求频率超限，请稍后重试',
-            success: false,
-            searchedSong: songDisplay,
-          }
+          break
         }
 
-        qualityResults[quality] = { success: false, error: errorMessage, time: Date.now() - qualityStartTime }
+        qualityResults[quality] = { success: false, reason: 'unknown', error: errorMessage, time: Date.now() - qualityStartTime }
         sourceTestLog.event(
           `[${source.name}]   [FAIL] ${quality}: ${errorMessage}`,
           `[${sourceTag}]   [FAIL] ${quality}: ${errorMessage}`
@@ -420,6 +432,13 @@ export const testSource = async ({
         continue
       }
     }
+
+    const totalDelay = Date.now() - totalStartTime
+    const detectionResults = buildDetectionResults(qualityResults)
+    const downgradeIssues = detectionResults.downgradeIssues
+    const pluginBugIssues = detectionResults.pluginBugIssues
+    const typeDowngradeWarnings = detectionResults.typeDowngradeWarnings
+
     if (testMode === 'full') {
       for (const q of qualityLevels) {
         if (qualityResults[q]?.success) {
@@ -427,18 +446,7 @@ export const testSource = async ({
           break
         }
       }
-      sourceTestLog.event(
-        `[${source.name}] 全量模式maxQuality修正: ${maxQuality} (通过档位:${qualityLevels.filter(q => qualityResults[q]?.success).join(',')})`,
-        `[${sourceTag}] 测试完成 | 最高音质: ${maxQuality ? getQualityLabel(maxQuality) : '未知'}`
-      )
     }
-
-
-    const totalDelay = Date.now() - totalStartTime
-    const detectionResults = buildDetectionResults(qualityResults)
-    const downgradeIssues = detectionResults.downgradeIssues
-    const pluginBugIssues = detectionResults.pluginBugIssues
-    const typeDowngradeWarnings = detectionResults.typeDowngradeWarnings
 
     if (!maxQuality && Object.keys(detectedQualities).length > 0) {
       const { quality: highestDetectedQuality, isSuspected } = pickHighestDetectedQuality(detectedQualities)
@@ -452,24 +460,76 @@ export const testSource = async ({
       : maxQuality ? getQualityLabel(maxQuality) : '未知'
 
     sourceTestLog.info(`[${source.name}] ========== 最高音质匹配诊断 ==========`)
-    sourceTestLog.info(`[${source.name}] 各档位测试结果:`)
     for (const q of qualityLevels) {
       const result = qualityResults[q]
       if (!result) sourceTestLog.info(`[${source.name}]   ${q}: 未测试`)
       else if (result.success) sourceTestLog.info(`[${source.name}]   ${q}: ✓ 通过 (格式=${result.actualFormat || '未知'})`)
-      else sourceTestLog.info(`[${source.name}]   ${q}: ✗ ${result.error}`)
+      else sourceTestLog.info(`[${source.name}]   ${q}: ✗ ${result.reason || 'unknown'} ${result.error || ''}`)
     }
-    sourceTestLog.info(`[${source.name}] detectedQualities: ${JSON.stringify(detectedQualities)}`)
-    sourceTestLog.info(`[${source.name}] maxQuality原始值: ${maxQuality}`)
-    sourceTestLog.info(`[${source.name}] qualityLabel: ${qualityLabel}`)
+    sourceTestLog.info(`[${source.name}] maxQuality: ${maxQuality} / qualityLabel: ${qualityLabel}`)
     sourceTestLog.info(`[${source.name}] ==========================================`)
 
     downgradeIssues.forEach(issue => sourceTestLog.info(`[${source.name}] [WARN] ${issue}`))
     typeDowngradeWarnings.forEach(warning => sourceTestLog.info(`[${source.name}] [WARN] 类型降级: ${warning}`))
     encryptedWarnings.forEach(warning => sourceTestLog.info(`[${source.name}] [WARN] ${warning}`))
-    if (permissionWarnings.length > 0) {
-      sourceTestLog.info(`[${source.name}] [WARN] 权限警告`)
-      permissionWarnings.forEach(warning => sourceTestLog.info(`[${source.name}] [WARN] ${warning}`))
+    permissionWarnings.forEach(warning => sourceTestLog.info(`[${source.name}] [WARN] ${warning}`))
+
+    const warnings = downgradeIssues.length > 0 ? downgradeIssues : undefined
+    const encrypted = encryptedWarnings.length > 0 ? encryptedWarnings : undefined
+    const pluginBugs = pluginBugIssues.length > 0 ? pluginBugIssues : undefined
+    const typeDowngrades = typeDowngradeWarnings.length > 0 ? typeDowngradeWarnings : undefined
+    const permissions = permissionWarnings.length > 0 ? permissionWarnings : undefined
+
+    if (aborted) {
+      const { fullResults, fullStats } = buildFullResults(qualityResults)
+      sourceTestLog.event(
+        `[${source.name}] ========== 测试被终止（已测 ${qualityLevels.length - fullStats.unavailable} 档） ==========`,
+        `[${sourceTag}] 测试被终止`
+      )
+      return {
+        delay: totalDelay,
+        maxQuality,
+        message: '测试已终止',
+        success: false,
+        searchedSong: songDisplay,
+        searchNote,
+        fullResults,
+        fullStats,
+        warnings,
+        encryptedWarnings: encrypted,
+        pluginBugIssues: pluginBugs,
+        typeDowngradeWarnings: typeDowngrades,
+        permissionWarnings: permissions,
+      }
+    }
+
+    if (testMode === 'full') {
+      const { fullResults, fullStats } = buildFullResults(qualityResults)
+      const allErrors = qualityLevels
+        .map(q => qualityResults[q])
+        .filter(r => r && !r.success)
+        .map(r => r!.error || '')
+      const errorMessage = summarizeFailure(allErrors, permissionWarnings)
+      const isAllUnavailable = fullStats.unavailable > 0 && fullStats.unavailable === qualityLevels.length
+      sourceTestLog.event(
+        `[${source.name}] ========== 全量测试完成: 通过:${fullStats.pass} 降级:${fullStats.downgrade} 警告:${fullStats.warn} 错误:${fullStats.error} ==========`,
+        `[${sourceTag}] 测试完成 | ${isAllUnavailable ? errorMessage : `最高音质: ${qualityLabel}`}`
+      )
+      return {
+        delay: totalDelay,
+        maxQuality,
+        message: isAllUnavailable ? errorMessage : `实际最高音质: ${qualityLabel}`,
+        success: fullStats.unavailable === 0,
+        searchedSong: songDisplay,
+        searchNote,
+        fullResults,
+        fullStats,
+        warnings,
+        encryptedWarnings: encrypted,
+        pluginBugIssues: pluginBugs,
+        typeDowngradeWarnings: typeDowngrades,
+        permissionWarnings: permissions,
+      }
     }
 
     if (!maxQuality) {
@@ -479,32 +539,18 @@ export const testSource = async ({
         `[${source.name}] ========== 测试完成: ${errorMessage} ==========`,
         `[${sourceTag}] 测试完成 | ${errorMessage}`
       )
-
-      if (testMode === 'full') {
-        const { fullResults, fullStats } = buildFullResults(qualityResults)
-        sourceTestLog.info(`[${source.name}] ========== 全量测试完成: 通过:${fullStats.pass} 警告:${fullStats.warn} 错误:${fullStats.error} ==========`)
-        return {
-          delay: totalDelay,
-          maxQuality: null,
-          message: fullStats.error === qualityLevels.length ? errorMessage : `实际最高音质: ${qualityLabel}`,
-          success: fullStats.error === 0,
-          searchedSong: songDisplay,
-          fullResults,
-          fullStats,
-        }
-      }
-
       return {
         delay: totalDelay,
         maxQuality: null,
         message: errorMessage,
         success: false,
         searchedSong: songDisplay,
-        warnings: downgradeIssues.length > 0 ? downgradeIssues : undefined,
-        encryptedWarnings: encryptedWarnings.length > 0 ? encryptedWarnings : undefined,
-        pluginBugIssues: pluginBugIssues.length > 0 ? pluginBugIssues : undefined,
-        typeDowngradeWarnings: typeDowngradeWarnings.length > 0 ? typeDowngradeWarnings : undefined,
-        permissionWarnings: permissionWarnings.length > 0 ? permissionWarnings : undefined,
+        searchNote,
+        warnings,
+        encryptedWarnings: encrypted,
+        pluginBugIssues: pluginBugs,
+        typeDowngradeWarnings: typeDowngrades,
+        permissionWarnings: permissions,
       }
     }
 
@@ -512,31 +558,18 @@ export const testSource = async ({
       `[${source.name}] ========== 测试完成: 实际最高音质 ${qualityLabel} (${maxQuality}) ==========`,
       `[${sourceTag}] 测试完成 | 最高音质: ${qualityLabel}`
     )
-    if (testMode === 'full') {
-      const { fullResults, fullStats } = buildFullResults(qualityResults)
-      sourceTestLog.info(`[${source.name}] ========== 全量测试完成: 通过:${fullStats.pass} 警告:${fullStats.warn} 错误:${fullStats.error} ==========`)
-      return {
-        delay: totalDelay,
-        maxQuality,
-        message: `实际最高音质: ${qualityLabel}`,
-        success: fullStats.error === 0,
-        searchedSong: songDisplay,
-        fullResults,
-        fullStats,
-      }
-    }
-
     return {
       delay: totalDelay,
       maxQuality,
       message: `实际最高音质: ${qualityLabel}`,
-      success: true,
+      success: !maxQuality.startsWith('suspected_'),
       searchedSong: songDisplay,
-      warnings: downgradeIssues.length > 0 ? downgradeIssues : undefined,
-      encryptedWarnings: encryptedWarnings.length > 0 ? encryptedWarnings : undefined,
-      pluginBugIssues: pluginBugIssues.length > 0 ? pluginBugIssues : undefined,
-      typeDowngradeWarnings: typeDowngradeWarnings.length > 0 ? typeDowngradeWarnings : undefined,
-      permissionWarnings: permissionWarnings.length > 0 ? permissionWarnings : undefined,
+      searchNote,
+      warnings,
+      encryptedWarnings: encrypted,
+      pluginBugIssues: pluginBugs,
+      typeDowngradeWarnings: typeDowngrades,
+      permissionWarnings: permissions,
     }
   } catch (error: unknown) {
     const errorMessage = error instanceof Error ? error.message : String(error)

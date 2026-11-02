@@ -62,7 +62,6 @@ export default forwardRef<InputType, InputProps>(
   ({ onChangeText, onClearText, clearBtn, style, size = 14, ...props }, ref) => {
     const inputRef = useRef<TextInput>(null)
     const theme = useTheme()
-    // 主题自定义字体：输入文字与 placeholder 跟随主题字体（与 Text.tsx 保持一致）
     const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
     // const scaleClearBtn = useRef(new Animated.Value(0)).current
 

@@ -13,14 +13,6 @@ const getIntv = (musicInfo: LX.Music.MusicInfo) => {
   return intv
 }
 
-/**
- * 排序歌曲
- * @param list 歌曲列表
- * @param sortType 排序类型
- * @param fieldName 排序字段
- * @param localeId 排序语言
- * @returns
- */
 export const sortListMusicInfo = (
   list: LX.Music.MusicInfo[],
   sortType: 'up' | 'down' | 'random',
@@ -111,12 +103,6 @@ export interface DuplicateMusicItem {
   group: string
   musicInfo: LX.Music.MusicInfo
 }
-/**
- * 过滤列表内重复的歌曲
- * @param list 歌曲列表
- * @param isFilterVariant 是否过滤 Live Explicit 等歌曲名
- * @returns
- */
 export const filterDuplicateMusic = async (
   list: LX.Music.MusicInfo[],
   isFilterVariant: boolean = true

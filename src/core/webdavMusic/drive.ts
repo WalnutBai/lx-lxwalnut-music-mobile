@@ -101,8 +101,6 @@ const toMusicInfo = (item: FileStat, path: string): LX.WebDAV.MusicInfo => {
   const ext = getExt(item.basename)
   const title = parseFileName(item.basename)
   const modifiedTime = item.lastmod ? new Date(item.lastmod).getTime() : 0
-  // 使用 path（从 folder.path + basename 正确构造）而非 item.filename
-  // OpenList 等 WebDAV 服务器的 item.filename 可能不完整
   return {
     id: `webdav_${path}`,
     name: title.name,
@@ -213,7 +211,6 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
     remoteFilePath = '/' + remoteFilePath
   }
 
-  // 修正旧数据：OpenList 的 item.filename 可能缺少父目录前缀
   try {
     const config = await getWebDAVConfig()
     const selectedPath = config.selectedFolder?.path
@@ -233,8 +230,6 @@ export const getWebDAVDownloadUrl = async (musicInfo: LX.WebDAV.MusicInfo) => {
     )
   }
 
-  // webdav 库会把 Basic Auth 凭据嵌入 URL；TrackPlayer 不可靠支持 userinfo，
-  // 且该 URL 不能写入日志。播放鉴权统一由 Track headers 注入。
   const rawUrl = getClient().getFileDownloadLink(remoteFilePath)
   const authorityStart = rawUrl.indexOf('//') + 2
   const pathStart = rawUrl.indexOf('/', authorityStart)

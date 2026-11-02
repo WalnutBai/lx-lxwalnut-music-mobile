@@ -44,10 +44,12 @@ const styles = createStyle({
     position: 'absolute',
     // borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'lightgray',
-    // 圆角矩形（用户 2026-08-04 要求：全软件「更多/长按」菜单统一圆角）
     borderRadius: 10,
-    backgroundColor: 'white',
-    elevation: 3,
+    /*
+      ⚠️ 底色一律由调用处的 `c-popup-background` 给（这里曾写死 `'white'`）；
+      也不要 `elevation` —— 被 `overflow: hidden` 裁进圆角后会变成菜单内部一块矩形亮斑
+      （用户 2026-11-02：「每个展开框里都藏着一个更浅的正方形」）。
+    */
     overflow: 'hidden',
   },
   menuItem: {
@@ -111,13 +113,23 @@ const Menu = ({
     const topHeight = buttonPosition.y - 20
     const bottomHeight = windowSize.height - buttonPosition.y - buttonPosition.h - 20
     if (menuHeight > topHeight && menuHeight > bottomHeight)
-      menuHeight = Math.max(topHeight, bottomHeight)
+      menuHeight = Math.max(48, Math.max(topHeight, bottomHeight))
+    // 永远不超过屏幕可用高度（否则上下都放不下，只能被切）
+    menuHeight = Math.min(menuHeight, windowSize.height - 16)
 
     const menuWidth = menuItemStyle.width
     const bottomSpace = windowSize.height - buttonPosition.y - buttonPosition.h - 20
     const rightSpace = windowSize.width - buttonPosition.x - menuWidth
     const showInBottom = bottomSpace >= menuHeight
     const showInRight = rightSpace >= 0
+    /*
+      ⚠️ 2026-11-02 用户：「底部还是截断的」。
+      翻转判据只保证「往上弹」时不会超出屏幕顶部，**没保证不超出底部**：
+      按钮贴底（插件管理页那颗 FAB）时 `buttonPosition.y` 已经接近屏底，
+      `y - menuHeight` 算出来可能仍大于「屏高 - 菜单高」，菜单下半截就被切在屏幕外。
+      这里统一夹到 `[8, 屏高 - 菜单高 - 8]`，任何位置都完整可见。
+    */
+    const maxTop = Math.max(8, windowSize.height - menuHeight - 8)
     const frameStyle: {
       height: number
       width: number
@@ -126,7 +138,10 @@ const Menu = ({
       right?: number
     } = {
       height: menuHeight,
-      top: showInBottom ? buttonPosition.y + buttonPosition.h : buttonPosition.y - menuHeight,
+      top: Math.min(
+        Math.max(showInBottom ? buttonPosition.y + buttonPosition.h : buttonPosition.y - menuHeight, 8),
+        maxTop
+      ),
       width: menuWidth,
     }
     if (showInRight) {
@@ -149,7 +164,7 @@ const Menu = ({
   // console.log(menuItemStyle)
   return (
     <View
-      style={{ ...styles.menu, ...menuStyle, backgroundColor: theme['c-content-background'] }}
+      style={{ ...styles.menu, ...menuStyle, backgroundColor: theme['c-popup-background'] }}
       onStartShouldSetResponder={() => true}
     >
       <Animated.ScrollView keyboardShouldPersistTaps={'always'}>
@@ -326,6 +341,8 @@ const Component = <M extends Menus>(
         ref={sheetRef}
         onHide={onHide}
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
+        // 页内渲染：才能盖到屏幕最底的小白条区域（Modal 窗口不含导航条）
+        inline
       >
         <MusicActionSheet
           menus={menus}

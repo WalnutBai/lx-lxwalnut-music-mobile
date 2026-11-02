@@ -4,7 +4,6 @@ import { View } from 'react-native'
 import SourceSelector, {
   type SourceSelectorType as _SourceSelectorType,
   // type SourceSelectorProps as _SourceSelectorProps,
-  filterEnabledSources,
 } from '@/components/SourceSelector'
 import BoardsList, { type BoardsListType, type BoardsListProps } from '../BoardsList'
 import { BorderWidths } from '@/theme'
@@ -12,6 +11,7 @@ import { createStyle } from '@/utils/tools'
 import { handleCollect, handlePlay } from '../listAction'
 import boardState, { type InitState } from '@/store/leaderboard/state'
 import { useTheme } from '@/store/theme/hook'
+import { filterVisibleSourcesOrAll } from '@/core/onlineVisibility'
 import { useSettingValue } from '@/store/setting/hook'
 import { getBoardsList } from '@/core/leaderboard'
 
@@ -35,11 +35,10 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
     source: 'kw',
     id: null,
   })
-  const isQishuiEnabled = useSettingValue('debug.enableQishui')
-  // 调试面板关闭「汽水音乐」后，排行榜的平台列表也要一并隐藏（与搜索、歌单页保持一致）
+  const visibility = useSettingValue('online.platformVisibility')
   const sources = useMemo(
-    () => filterEnabledSources(boardState.sources, isQishuiEnabled),
-    [isQishuiEnabled]
+    () => filterVisibleSourcesOrAll(boardState.sources, 'leaderboard'),
+    [visibility]
   )
   useImperativeHandle(
     ref,

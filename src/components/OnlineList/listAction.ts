@@ -32,7 +32,7 @@ import { addSongToPlaylist, removeSongsFromPlaylist } from '@/utils/musicSdk/kg/
 export const handleShowAlbumDetail = (componentId: string, musicInfo: LX.Music.MusicInfoOnline) => {
   const albumId = musicInfo.meta.albumId
   if (!albumId) {
-    toast('专辑信息不存在')
+    toast(global.i18n.t('album_info_not_found'))
     return
   }
   const albumInfo = {
@@ -46,26 +46,18 @@ export const handleShowAlbumDetail = (componentId: string, musicInfo: LX.Music.M
   navigations.pushAlbumDetailScreen(componentId, albumInfo)
 }
 
-/** 名字宽松匹配（与搜索补全的校验一致）：全等或互相包含，忽略大小写。 */
 const sameArtistName = (a: string, b: string) => {
   const x = a.toLowerCase()
   const y = b.toLowerCase()
   return x === y || x.includes(y) || y.includes(x)
 }
 
-/** 歌手 id 是否可直接用于跳转。kg 的歌手 id 是纯数字 —— StyleTwo 兜底拆分会拿歌手名当 id（`{ id: name }`），这种假 id 必须拦下来走按名搜索。 */
 const hasValidArtistId = (source: string, id: string | number | undefined | null) => {
   if (id === undefined || id === null || id === '' || id === 0) return false
   if (source === 'kg') return /^\d+$/.test(String(id))
   return true
 }
 
-/**
- * 按歌手名搜索并做名字匹配校验，返回名字命中的那位（含 id/mid/name/picUrl），失败返回 null。
- * ⚠️ 不只看第一位：kg 的 searchSinger 是「用歌手名搜歌 → 从结果歌曲里提取歌手」的间接法，
- * 合唱曲会带回其他歌手；wy/tx 的歌手搜索也可能有同名前后缀。所以在返回列表里找名字匹配的。
- * kg 取 8 个（间接法命中面小）、其余取 3 个。
- */
 const resolveArtistByName = async (
   source: 'wy' | 'tx' | 'kg',
   singerName: string
@@ -96,25 +88,14 @@ const resolveArtistByName = async (
 export const handleShowArtistDetail = async (
   componentId: string,
   musicInfo: LX.Music.MusicInfoOnline,
-  /**
-   * 用户点名要看的歌手（播放详情页逐个歌手可点击的场景）。
-   * 不传 = 旧语义（整首歌解析，多人时弹选择器）。
-   * 传入后优先跳这位 —— 否则会落回「整首歌解析 → 永远命中第一位」的链路，
-   * 这是「多歌手点谁都跳第一位」bug 的根源（kg 无 artists 只能按名搜，第二位常匹配失败）。
-   */
   preferArtist?: { id?: string | number; mid?: string; name: string },
-  /**
-   * forceSelector（2026-09-26 用户定稿）：播放详情页点歌手无论几位都弹艺人选择窗，
-   * 不再「单人直跳」。其余入口（列表页等）不传保持旧语义。
-   */
   opts?: { forceSelector?: boolean }
 ) => {
   if (musicInfo.source !== 'wy' && musicInfo.source !== 'tx' && musicInfo.source !== 'kg') {
-    toast('暂不支持该音源查看歌手详情')
+    toast(global.i18n.t('artist_detail_unsupported_source'))
     return
   }
 
-  // ===== 调试日志（09-26）：①当前歌曲有哪些歌手 ②弹窗展示谁、为什么 ③头像链路 =====
   console.log(
     `[歌手弹窗] 用户点击歌手区 source=${musicInfo.source} 歌曲="${musicInfo.name}" singer="${musicInfo.singer ?? ''}" 原生artists=${JSON.stringify(
       musicInfo.artists ?? null
@@ -129,13 +110,8 @@ export const handleShowArtistDetail = async (
       artists.map((a) => ({ id: a.id, mid: a.mid, name: a.name }))
     )}`
   )
-  // 弹窗歌手的来源判定（原生数据 or 搜索补全 or 兜底）
   let artistsFrom = '原生artists'
 
-  // 09-26 bug 修复：wy 合唱曲的嘉宾歌手原生接口常返回 id=0（如「nein、sana」里 sana id=0），
-  // 直接按假 id 过滤会让弹窗少歌手（实测两位只显示一位）。
-  // 处理：被过滤的歌手按名搜索补全真 id+头像；补不到的保留「名字占位」进弹窗，
-  // 选中时提示无法打开（见 onSelect 守卫），绝不再静默丢人。
   const droppedArtists = (musicInfo.artists ?? []).filter((a) => !a.id || a.id === 0)
   if (droppedArtists.length) {
     console.log(
@@ -238,12 +214,10 @@ export const handleShowArtistDetail = async (
 
   if (!artists?.length) {
     console.log(`[歌手弹窗] 中止：解析不到任何可用歌手（原生 artists 与搜索补全都失败）`)
-    toast('未找到该歌曲的歌手信息')
+    toast(global.i18n.t('artist_info_not_found'))
     return
   }
 
-  // 补全歌手头像（ArtistSelectorModal.getArtistImage 读 picUrl）
-  // tx: musicInfo.artists 只有 id/mid/name，按 mid 拼 y.gtimg.cn 头像直链
   if (musicInfo.source === 'tx') {
     for (const a of artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>) {
       if (!a.picUrl && a.mid) {
@@ -254,8 +228,6 @@ export const handleShowArtistDetail = async (
       }
     }
   } else if (musicInfo.source === 'wy') {
-    // wy: musicInfo.artists (item.ar) 只有 {id,name}，无图片直链（网易云图片走 picId+CDN）。
-    // 用已有 searchSinger 的 picUrl（cloudsearch 透传的图片直链）按名字回填。
     const missing = (artists as Array<{ id: string | number; name: string; picUrl?: string }>).filter(
       (a) => !a.picUrl && a.id && a.id !== 0
     )
@@ -281,9 +253,6 @@ export const handleShowArtistDetail = async (
                   : '搜索结果为空'
               }，走二级兜底：歌手详情接口`
             )
-            // 二级兜底（09-26 bug 修复）：搜索接口的 picUrl 经常缺失（实测日志：
-            // 搜索有结果但无同 id 图），但歌手详情接口能稳定拿到 img1v1Url ——
-            // StyleTwo 信息页取头像用的就是它，实测有效。
             const detail = await wyArtist.getDetail(String(a.id))
             const artist = (detail as any)?.artist || detail
             const pic =
@@ -315,12 +284,11 @@ export const handleShowArtistDetail = async (
   }
 
   const onSelect = (artist: { id: string | number; mid?: string; name: string; picUrl?: string }) => {
-    // 占位项（搜索补全失败的 id=0 歌手）：没有可跳转的 id，提示而非打开必挂的详情页
     if (!hasValidArtistId(musicInfo.source, artist.id)) {
       console.log(
         `[歌手弹窗] 用户选中的歌手无有效 id（占位项）name="${artist.name}" id=${artist.id}，提示后不跳转`
       )
-      toast(`未找到歌手「${artist.name}」的详情`)
+      toast(global.i18n.t('artist_detail_not_found', { name: artist.name }))
       return
     }
     try {
@@ -338,8 +306,6 @@ export const handleShowArtistDetail = async (
     }
   }
 
-  // 用户点名了某位歌手：优先跳这位，不落回「整首歌解析」的旧链路。
-  // 解析结果里找不到（kg 兜底拆分的假 id / 搜索补全只命中了别人）→ 按名字单独搜。
   if (preferArtist) {
     const matched = (
       artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>
@@ -353,11 +319,10 @@ export const handleShowArtistDetail = async (
       onSelect(resolved)
       return
     }
-    toast(`未找到歌手「${preferArtist.name}」`)
+    toast(global.i18n.t('artist_not_found', { name: preferArtist.name }))
     return
   }
 
-  // forceSelector：哪怕只有一位也弹选择窗（播放详情页统一交互，用户点一下确认再进详情）
   console.log(
     `[歌手弹窗] 弹窗展示歌手数=${artists.length} 歌手来源=${artistsFrom} 弹窗判定=${
       opts?.forceSelector
@@ -381,11 +346,11 @@ export const handleShowArtistDetail = async (
 export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
   const cookie = settingState.setting['common.wy_cookie']
   if (!cookie) {
-    toast('请先设置网易云 Cookie')
+    toast(global.i18n.t('wy_cookie_required'))
     return
   }
   if (musicInfo.source !== 'wy') {
-    toast('非网易云音源无法执行此操作')
+    toast(global.i18n.t('wy_source_only'))
     return
   }
 
@@ -396,25 +361,25 @@ export const handleLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
   try {
     await wyApi.likeSong(songId, like)
     if (like) {
-      toast('喜欢成功')
+      toast(global.i18n.t('like_success'))
       addWyLikedSong(songId)
     } else {
-      toast('取消喜欢成功')
+      toast(global.i18n.t('unlike_success'))
       removeWyLikedSong(songId)
     }
   } catch (error: any) {
-    toast(`操作失败: ${error.message}`)
+    toast(global.i18n.t('op_failed_with_message', { message: error.message }))
   }
 }
 
 export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
   const cookie = settingState.setting['common.tx_cookie']
   if (!cookie) {
-    toast('请先设置QQ音乐 Cookie')
+    toast(global.i18n.t('tx_cookie_required'))
     return
   }
   if (musicInfo.source !== 'tx') {
-    toast('非QQ音源无法执行此操作')
+    toast(global.i18n.t('tx_source_only'))
     return
   }
 
@@ -438,25 +403,25 @@ export const handleTxLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
   try {
     await txApi.likeSong(songIdentifier, like)
     if (like) {
-      toast('喜欢成功')
+      toast(global.i18n.t('like_success'))
       addTxLikedSong(likeKey)
     } else {
-      toast('取消喜欢成功')
+      toast(global.i18n.t('unlike_success'))
       removeTxLikedSong(likeKey)
     }
   } catch (error: any) {
-    toast(`操作失败: ${error.message}`)
+    toast(global.i18n.t('op_failed_with_message', { message: error.message }))
   }
 }
 
 export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => {
   const cookie = settingState.setting['common.kg_cookie']
   if (!cookie) {
-    toast('请先设置酷狗音乐 Cookie')
+    toast(global.i18n.t('kg_cookie_required'))
     return
   }
   if (musicInfo.source !== 'kg') {
-    toast('非酷狗音源无法执行此操作')
+    toast(global.i18n.t('kg_source_only'))
     return
   }
 
@@ -472,13 +437,13 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
       const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
       const playlistsResult = await getUserPlaylists(cookie)
       if (!playlistsResult.success || !playlistsResult.data) {
-        toast('获取歌单列表失败')
+        toast(global.i18n.t('playlist_list_fetch_failed'))
         return
       }
 
       const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
       if (!favoritesPlaylist || !favoritesPlaylist.listid) {
-        toast('未找到“我喜欢”歌单')
+        toast(global.i18n.t('like_playlist_not_found'))
         return
       }
 
@@ -492,28 +457,28 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
 
       const result = await addSongToPlaylist(cookie, favoritesPlaylist.listid, songInfo)
       if (result.success) {
-        toast('喜欢成功')
+        toast(global.i18n.t('like_success'))
         addKgLikedSong(likeKey)
       } else {
-        toast(`操作失败: ${result.message}`)
+        toast(global.i18n.t('op_failed_with_message', { message: result.message }))
       }
     } else {
       const { getUserPlaylists, getPlaylistSongs } = await import('@/utils/musicSdk/kg/utils/api')
       const playlistsResult = await getUserPlaylists(cookie)
       if (!playlistsResult.success || !playlistsResult.data) {
-        toast('获取歌单列表失败')
+        toast(global.i18n.t('playlist_list_fetch_failed'))
         return
       }
 
       const favoritesPlaylist = playlistsResult.data.createdList.find((p: any) => p.isFavorites)
       if (!favoritesPlaylist || !favoritesPlaylist.listid) {
-        toast('未找到“我喜欢”歌单')
+        toast(global.i18n.t('like_playlist_not_found'))
         return
       }
 
       const songsResult = await getPlaylistSongs(cookie, favoritesPlaylist.id, 1, 500)
       if (!songsResult.success || !songsResult.data?.list) {
-        toast('获取歌单歌曲失败')
+        toast(global.i18n.t('playlist_songs_fetch_failed'))
         return
       }
 
@@ -539,17 +504,17 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
           Number(targetSong.fileId),
         ])
         if (removeResult.success) {
-          toast('取消喜欢成功')
+          toast(global.i18n.t('unlike_success'))
           removeKgLikedSong(likeKey)
         } else {
-          toast(`操作失败: ${removeResult.message}`)
+          toast(global.i18n.t('op_failed_with_message', { message: removeResult.message }))
         }
       } else {
-        toast('未找到歌曲信息')
+        toast(global.i18n.t('song_info_not_found'))
       }
     }
   } catch (error: any) {
-    toast(`操作失败: ${error.message}`)
+    toast(global.i18n.t('op_failed_with_message', { message: error.message }))
   }
 }
 
@@ -598,7 +563,7 @@ export const handleDislikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, li
   if (listId === 'dailyrec_wy') {
     const cookie = settingState.setting['common.wy_cookie']
     if (!cookie) {
-      toast('请先设置网-易-云 Cookie')
+      toast(global.i18n.t('wy_cookie_required'))
       return
     }
 
@@ -636,16 +601,16 @@ export const handleDislikeMusic = async (musicInfo: LX.Music.MusicInfoOnline, li
             musicInfo.id,
             newMusicInfo as LX.Music.MusicInfoOnline
           )
-          toast('操作成功！')
+          toast(global.i18n.t('op_success'))
         } else {
           global.list_event.daily_rec_music_replace(musicInfo.id, null)
-          toast('操作成功！')
+          toast(global.i18n.t('op_success'))
         }
       } else {
-        toast('操作失败')
+        toast(global.i18n.t('op_failed'))
       }
     } catch (error: any) {
-      toast(`操作失败: ${error.message}`)
+      toast(global.i18n.t('op_failed_with_message', { message: error.message }))
     }
     return
   }

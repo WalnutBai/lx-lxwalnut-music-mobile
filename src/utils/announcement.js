@@ -1,25 +1,13 @@
 import { httpGet } from '@/utils/request'
 import announcementData from '../../publish/announcement.json'
-import FailureStrategy from '@/screens/Home/Views/Setting/settings/Player/FailureStrategy'
+import { getAccelOrder, rawFileUrl } from '@/utils/githubAccel'
 
-// ===== 调试开关 =====
-// DEBUG_MODE = true: 调试模式，每次启动直接弹出公告（忽略ID检查）
-// DEBUG_MODE = false: 正常模式，只有ID变化时才弹出公告
 export const DEBUG_MODE = false
 
-// ===== 本地测试模式 =====
-// 将 TEST_MODE 设为 true：直接读取本地 publish/announcement.json（不联网，改 json 即可生效，无需改 JS）
-// 将 TEST_MODE 设为 false：走远程 GitHub 数据（address 列表）
 const TEST_MODE = false
 
-// ===== 内测版公告 =====
-// BETA_MODE = true: 显示内测版公告（硬编码内容，不联网）
-// BETA_MODE = false: 正常流程
 export const BETA_MODE = false
 
-// ===== 内测版强制显示控制 =====
-// BETA_FORCE_SHOW = true: 每次启动强制显示公告，用户可关闭但下次启动仍会弹出
-// BETA_FORCE_SHOW = false: 正常关闭逻辑，用户点击关闭后下次不再显示
 export const BETA_FORCE_SHOW = false
 
 const betaAnnouncement = {
@@ -78,30 +66,9 @@ const betaAnnouncement = {
   ],
 }
 
-// ===== 测试模式结束 =====
+const MAX_FETCH_ATTEMPTS = 8
 
-const address = [
-  [
-    'https://github.dpik.top/https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json',
-    'direct',
-  ],
-  [
-    'https://raw.githubusercontent.com/WalnutBai/lx-lxwalnut-music-mobile/master/publish/announcement.json',
-    'direct',
-  ],
-  [
-    'https://cdn.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json',
-    'direct',
-  ],
-  [
-    'https://fastly.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json',
-    'direct',
-  ],
-  [
-    'https://gcore.jsdelivr.net/gh/WalnutBai/lx-lxwalnut-music-mobile/publish/announcement.json',
-    'direct',
-  ],
-]
+const announcementUrl = rawFileUrl('publish/announcement.json')
 
 const request = async (url, retryNum = 0) => {
   return new Promise((resolve, reject) => {
@@ -112,7 +79,7 @@ const request = async (url, retryNum = 0) => {
       },
       (err, resp, body) => {
         if (err || resp.statusCode != 200) {
-          ++retryNum >= 3
+          ++retryNum >= 2
             ? reject(err || new Error(resp.statusMessage || resp.statusCode))
             : request(url, retryNum).then(resolve).catch(reject)
         } else resolve(body)
@@ -128,36 +95,27 @@ const getDirectInfo = async (url) => {
   })
 }
 
-export const getAnnouncementInfo = async (index = 0) => {
-  // 内测版模式：直接返回硬编码的内测公告
+export const getAnnouncementInfo = async () => {
   if (BETA_MODE) {
     return { ...betaAnnouncement }
   }
 
-  // 本地测试模式：直接读取本地 publish/announcement.json（不联网）
-  // 每次调用都返回新对象，确保 ID 变化能被检测到
   if (TEST_MODE) {
     return { ...announcementData }
   }
 
-  const [url, source] = address[index]
-  let promise
+  const candidates = await getAccelOrder(announcementUrl)
+  const attempts = Math.min(candidates.length, MAX_FETCH_ATTEMPTS)
 
-  switch (source) {
-    case 'direct':
-      promise = getDirectInfo(url)
-      break
-    default:
-      promise = getDirectInfo(url)
+  let lastError = null
+  for (let i = 0; i < attempts; i++) {
+    const candidate = candidates[i]
+    try {
+      return await getDirectInfo(candidate.url)
+    } catch (err) {
+      lastError = err
+    }
   }
 
-  return promise
-    .then((info) => {
-      return info
-    })
-    .catch(async (err) => {
-      index++
-      if (index >= address.length) throw err
-      return getAnnouncementInfo(index)
-    })
+  throw lastError
 }

@@ -21,9 +21,6 @@ export const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
 
-// 将本地 file:// 路径规范化为合法 URI：先安全解码（还原已转义部分），再逐段 encodeURIComponent。
-// 这样既能处理「已转义的 path」（幂等，不会重复编码），也能处理「未转义的 path」（原始特殊字符编码一次）。
-// 用于兜底已入库老歌（meta.picUrl 存的是未转义路径）与新增歌曲（readPic 已返回转义路径）两种情形。
 const normalizeFileUri = (uri: string): string => {
   if (!uri.startsWith('file://')) return uri
   const path = uri.slice('file://'.length)
@@ -66,7 +63,6 @@ const Image = memo(({ url, cache, resizeMode = FastImage.resizeMode.cover, style
     setError(false)
   }, [url])
 
-  // 当应用从后台返回前台时，重置错误状态以重试加载图片
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && isError) {
@@ -82,10 +78,6 @@ const Image = memo(({ url, cache, resizeMode = FastImage.resizeMode.cover, style
       ? 'file://' + url
       : url
 
-  // 本地 file:// 封面路径可能含未转义的特殊字符（%、空格、括号、中文等），
-  // 必须做百分号转义，否则 Fresco 会当成非法 URI 导致封面加载失败。
-  // 与播放器 playList.ts 的 toLocalFileUri / readPic 的 encodeFileUri 同一根因。
-  // 在线 http(s) URL 原样返回，不受影响。
   let uri: string | undefined
   if (rawUri && rawUri.startsWith('file://')) {
     uri = normalizeFileUri(rawUri)

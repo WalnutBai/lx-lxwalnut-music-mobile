@@ -149,41 +149,11 @@ public class MusicManager {
                 .setBackBuffer(backBuffer, false)
                 .build();
 
-        // ⚠️ 修复「已拿到播放链接、却没有声音、进度条恒为 0」（网易云「母带」等 192kHz FLAC）：
         //
-        // 192kHz 高采样率 FLAC 的单个音频帧可达 60KB+，而 c2.android.flac.decoder 的
-        // max-input-size 只有 32KB（组件推荐值；media3 本身只请求 16KB）。media3 的
-        // SampleDataQueue 按该上限分配 DecoderInputBuffer，于是每喂一帧就抛
         //   DecoderInputBuffer$InsufficientCapacityException: Buffer too small (32768 < 64310)
-        // （实测同一首歌连抛 840 次、每 ~10ms 一次）。media3 对 InsufficientCapacityException
-        // 的处理只是 onCodecError 记一条 "Audio codec error" 后重试，**不会扩容**，
-        // 所以解码器永远拿不到数据 → AudioSink starvation（只有静音在写）→ renderer 一直
-        // 停在 STATE_BUFFERING → 原生 position 恒为 0，而 Loader 会一路缓冲到 maxBuffer。
-        // 表现就是：日志显示 URL 已拿到、bufferedPosition 在涨，但不出声、进度卡 0。
         //
-        // 解法：把 FLAC 的 codecMaxInputSize 抬到 64KB。它会写进 MediaFormat 的
-        // KEY_MAX_INPUT_SIZE，而 CCodec 取 max(客户端请求, 组件推荐 32KB)，因此能真正放大
-        // 解码器的输入缓冲区。只对 audio/flac 生效，其它格式行为完全不变。
         //
-        // ⚠️ 为什么必须是 64KB(65536) 而不是更大（2026-09-24 真机复测教训）：
-        // 这台 HyperOS 设备的 /system/lib64/libstagefright.so（高通定制 MediaCodec.cpp，
-        // 日志串 "memoryDecrease set audio max input size to %d"）在 configure 时会做钳制：
-        //   - 普通应用的音频解码器，客户端 max-input-size > 0x10000(65536) 时强制改写为 16384
-        //     （反汇编 MediaCodec::configure @0x1e2328：findInt32("max-input-size") 后
-        //      `cmp w8, #0x10, lsl #12` + `b.le` 跳过 ⇒ ≤65536 原样放行，>65536 才钳到 16384；
-        //      仅进程名为 *.cts 四个 CTS 测试进程豁免）；
-        //   - 之后 CCodec 再取 max(16384, 组件推荐 32768) = 32768，缓冲没变大，照样每帧抛
-        //     InsufficientCapacityException（复测实例：请求 524288 → 被钳 → 仍 32768 < 45631）。
-        // 故取 65536：不被钳的最大值。但 2026-09-24 复测发现真母带 FLAC 单帧可超 64KB
-        // （岁末码头声明 77516、蚍蜉实际帧 70811），MediaCodec 路线在本 ROM 上对真母带无解。
         //
-        // 最终解法（2026-09-24）：引入 FFmpeg 软解渲染器（FfmpegAudioRenderer，来自
-        // org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1，media3 1.8.0 对齐版）。
-        // 它走纯软件解码 + AudioSink 直写，完全绕开 MediaCodec 的输入缓冲钳制，
-        // 192kHz 母带 FLAC 直接可播。必须插在 out 列表最前：MediaCodecAudioRenderer
-        // 对超限 FLAC 是「死循环不报错」，永远轮不到 fallback，所以 ffmpeg 必须优先。
-        // ffmpeg 不支持的格式其 supportsFormatInternal 返回 false，自动落到下面的
-        // MediaCodecAudioRenderer，其它格式行为不变。
         DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(service) {
             @Override
             protected void buildAudioRenderers(
@@ -195,8 +165,6 @@ public class MusicManager {
                     Handler eventHandler,
                     AudioRendererEventListener eventListener,
                     ArrayList<Renderer> out) {
-                // FFmpeg 软解放最前（含 FLAC/母带优先走它）；libffmpegJNI.so 缺失时
-                // supportsFormatInternal 恒 false，等价于自动禁用，不抛异常。
                 out.add(0, new FfmpegAudioRenderer(eventHandler, eventListener, audioSink));
                 out.add(new MediaCodecAudioRenderer(context, mediaCodecSelector, enableDecoderFallback,
                         eventHandler, eventListener, audioSink) {
@@ -209,10 +177,6 @@ public class MusicManager {
                         return size;
                     }
                 });
-                // 运行时确认：打印音频渲染器最终顺序（logcat 过滤 MusicManager 可见）。
-                // 预期输出 "audio renderer order: FfmpegAudioRenderer,MediaCodecAudioRenderer,"
-                // —— 若看到该顺序且播放 flac 时无 c2.android.flac.decoder 的 configure
-                // 日志，即证明软解链路已生效。
                 StringBuilder rendererOrder = new StringBuilder();
                 for (Renderer r : out) {
                     rendererOrder.append(r.getName()).append(',');
@@ -226,11 +190,6 @@ public class MusicManager {
                 .setWakeMode(WAKE_MODE_NONE)
                 .build();
 
-        // ⚠️ 显式固定音频会话 id（而非依赖 media3 后台异步预生成）：
-        // 这样 getAudioSessionId() 在 setSessionId 被调用时已经稳定非零，
-        // EQ / BassBoost / Virtualizer 等 AudioEffect 能立刻挂到播放器会话上，
-        // 避免「打包后音效失效」的首启 session 竞态（之前 media3 在后台才生成 session，
-        // release 版 JS 启动更快，常在 session==0 时就绑定而失败）。
         try {
             android.media.AudioManager am =
                 (android.media.AudioManager) service.getSystemService(Context.AUDIO_SERVICE);
@@ -238,7 +197,6 @@ public class MusicManager {
                 player.setAudioSessionId(am.generateAudioSessionId());
             }
         } catch (Throwable ignored) {
-            // 极少数 ROM 不允许显式设 session，沿用 media3 默认（自身仍会异步预生成）
         }
 
         TrackSelectionParameters trackSelectionParameters = player.getTrackSelectionParameters().buildUpon()
@@ -412,7 +370,6 @@ public class MusicManager {
         bundle.putBoolean("permanent", permanent);
         bundle.putBoolean("paused", paused);
         bundle.putBoolean("ducking", ducking);
-        // Log.e(Utils.LOG, "permanent： " + permanent + "  paused: " + paused + "  ducking: " + ducking);
         service.emit(MusicEvents.BUTTON_DUCK, bundle);
     }
 

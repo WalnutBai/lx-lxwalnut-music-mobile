@@ -2,8 +2,8 @@ import { memo, useRef, useCallback, useState, useEffect } from 'react'
 import { View, TouchableOpacity, Alert } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
@@ -27,15 +27,12 @@ import { type Position } from '@/screens/Home/Views/Mylist/MusicList/ListMenu'
 import MetadataEditModal, { type MetadataEditType } from '@/components/MetadataEditModal'
 import FileInfoModal, { type FileInfoModalType } from '@/screens/Home/Views/LocalMusic/components/FileInfoModal'
 import type { LocalSong } from '@/screens/Home/Views/LocalMusic/types'
-import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
-import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
-import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
-import { useWindowSize } from '@/utils/hooks'
+import { openMvFromMusicInfo } from '@/core/mv'
+import { useWindowDimensions } from 'react-native'
 
 const BTN_SIZE = scaleSizeW(42)
 
 const parseInterval = (interval: string | number | null | undefined): number => {
-  // 本地歌曲的 MusicInfo.interval 直接是秒数(number)；在线歌曲是 "mm:ss" 字符串
   if (typeof interval === 'number') return interval
   if (interval == null || typeof interval !== 'string') return 0
   const parts = interval.split(':').map(Number)
@@ -45,10 +42,11 @@ const parseInterval = (interval: string | number | null | undefined): number => 
   return 0
 }
 
+const OFF_OPACITY = 0.55
+
 export default memo(({ componentId }: { componentId: string }) => {
-  const theme = useTheme()
-  const iconOpacity = 0.7
-  const { height: winHeight } = useWindowSize()
+  const foreground = usePlayerForeground()
+  const { height: winHeight } = useWindowDimensions()
   const isSmallWindow = winHeight < 700
   const menuRef = useRef<PlayDetailMenuType>(null)
   const musicAddModalRef = useRef<MusicAddModalType>(null)
@@ -131,58 +129,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
 
   const onPlayMv = useCallback((info: SelectInfo) => {
-    if (global.lx.isEnableLog) console.log('[MV] 点击播放MV, source:', info.musicInfo.source, 'musicInfo:', info.musicInfo)
-    
-    if (info.musicInfo.source === 'wy') {
-      const mvId = info.musicInfo.meta.mv
-      if (!mvId) {
-        if (global.lx.isEnableLog) console.log('[MV] 网易云: 无MV ID')
-        return
-      }
-      getWyMvUrl(mvId).then(data => {
-        if (global.lx.isEnableLog) console.log('[MV] 网易云: 获取MV URL成功:', data)
-        global.app_event.showVideoPlayer(data.url)
-      }).catch(err => {
-        console.error('[MV] 网易云: 获取MV失败:', err instanceof Error ? err.message : err)
-        toast(err.message || '获取MV失败')
-      })
-    } else if (info.musicInfo.source === 'tx') {
-      const vid = info.musicInfo.meta.vid
-      if (!vid) {
-        if (global.lx.isEnableLog) console.log('[MV] QQ: 无VID')
-        return
-      }
-      if (global.lx.isEnableLog) console.log('[MV] QQ: 获取MV URL, vid:', vid)
-      getTxMvUrl(vid).then(data => {
-        if (global.lx.isEnableLog) console.log('[MV] QQ: 获取MV URL成功:', data)
-        global.app_event.showVideoPlayer(data.url)
-      }).catch(err => {
-        console.error('[MV] QQ: 获取MV失败:', err instanceof Error ? err.message : err)
-        toast(err.message || '获取MV失败')
-      })
-    } else if (info.musicInfo.source === 'kg') {
-      const mixSongId = info.musicInfo.meta.mixSongId || info.musicInfo.mixSongId || info.musicInfo.meta.songId
-      const songName = info.musicInfo.name
-      const singerName = info.musicInfo.singer
-      if (!mixSongId) {
-        if (global.lx.isEnableLog) console.log('[MV] 酷狗: 无mixSongId')
-        toast('无法获取歌曲ID')
-        return
-      }
-      if (global.lx.isEnableLog) console.log('[MV] 酷狗: 开始获取MV, mixSongId:', mixSongId, 'songName:', songName, 'singerName:', singerName)
-      getKgMvUrl(String(mixSongId), songName, singerName).then(data => {
-        if (global.lx.isEnableLog) console.log('[MV] 酷狗: 获取MV URL成功:', data)
-        if (data && data.url) {
-          global.app_event.showVideoPlayer(data.url)
-        } else {
-          if (global.lx.isEnableLog) console.log('[MV] 酷狗: 返回数据无URL:', data)
-          toast('获取MV链接失败')
-        }
-      }).catch(err => {
-        console.error('[MV] 酷狗: 获取MV失败:', err instanceof Error ? err.message : err)
-        toast(err.message || '该歌曲暂无MV')
-      })
-    }
+    void openMvFromMusicInfo(info.musicInfo)
   }, [])
   const onClearCache = useCallback((info: SelectInfo) => {
     void handleClearMusicCache(info.musicInfo)
@@ -218,26 +165,25 @@ export default memo(({ componentId }: { componentId: string }) => {
       source: 'scan',
       quality: meta.quality,
     }
-    // 先弹窗，size / 修改时间由 FileInfoModal 内部 stat 补全
     fileInfoModalRef.current?.show(song)
   }, [])
 
   return (
     <View style={[styles.container, isSmallWindow && { paddingVertical: 6 }]}>
       <TouchableOpacity style={styles.btnItem} onPress={handleLyricPress} activeOpacity={0.6}>
-        <SvgIcon name="lyric" color={enabledLyric ? theme['c-primary'] : theme['c-font']} style={{ opacity: enabledLyric ? 1 : iconOpacity }} rawSize={BTN_SIZE * 0.55} />
+        <SvgIcon name="lyric" color={foreground} style={{ opacity: enabledLyric ? 1 : OFF_OPACITY }} rawSize={BTN_SIZE * 0.55} />
       </TouchableOpacity>
       <TouchableOpacity style={styles.btnItem} onPress={handleAddPress} activeOpacity={0.6}>
-        <View style={{ opacity: iconOpacity }}><Icon name="add-music" color={theme['c-font']} rawSize={BTN_SIZE * 0.6} /></View>
+        <Icon name="add-music" color={foreground} rawSize={BTN_SIZE * 0.6} />
       </TouchableOpacity>
       <TouchableOpacity style={styles.btnItem} onPress={handleDownloadPress} activeOpacity={0.6}>
-        <View style={{ opacity: iconOpacity }}><Icon name="download-2" color={theme['c-font']} rawSize={BTN_SIZE * 0.55} /></View>
+        <Icon name="download-2" color={foreground} rawSize={BTN_SIZE * 0.55} />
       </TouchableOpacity>
       <TouchableOpacity style={styles.btnItem} onPress={handleCommentPress} activeOpacity={0.6}>
-        <View style={{ opacity: iconOpacity }}><Icon name="comment" color={theme['c-font']} rawSize={BTN_SIZE * 0.6} /></View>
+        <Icon name="comment" color={foreground} rawSize={BTN_SIZE * 0.6} />
       </TouchableOpacity>
       <TouchableOpacity ref={moreBtnRef} style={styles.btnItem} onPress={handleShowMenu} activeOpacity={0.6}>
-        <View style={{ opacity: iconOpacity }}><Icon name="dots-vertical" color={theme['c-font']} rawSize={BTN_SIZE * 0.6} /></View>
+        <Icon name="dots-vertical" color={foreground} rawSize={BTN_SIZE * 0.6} />
       </TouchableOpacity>
       <PlayDetailMenu
         ref={menuRef}

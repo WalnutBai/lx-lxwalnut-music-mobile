@@ -1,12 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
-import {
-  BackHandler,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-} from 'react-native'
+import { BackHandler, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
@@ -14,32 +7,32 @@ import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useFontSize } from '@/store/common/hook'
-import { setSettingDetailTitle } from '@/core/common'
-import { refreshPlatformAccounts } from '@/core/platformAccount'
-import { consumeSettingSolo } from '@/core/settingSoloRequest'
+import commonState from '@/store/common/state'
+import { setNavActiveId, setSettingDetailTitle } from '@/core/common'
+import { consumeSettingSolo, subscribeSettingSolo } from '@/core/settingSoloRequest'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
-import { isDockLayout } from '@/screens/Home/Vertical/uiLayout'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeW, scaleSizeH, getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
 import { PlayerStrategySettings, PlayerStyleSettings } from '../settings/Player'
 import PlayerLayoutSettings from '../settings/PlayerLayoutSettings'
-import Search from '../settings/Search'
-import List from '../settings/List'
+import Content from '../settings/Content'
 import Sync from '../settings/Sync'
-import Download from '../settings/Download'
 import Backup from '../settings/Backup'
 import Other from '../settings/Other'
-import Version from '../settings/Version'
 import About from '../settings/About'
-import ThemeScreen from '../settings/ThemeScreen'
-import PlatformScreen from '../settings/PlatformScreen'
-import SourceManage from '../settings/SourceManage'
+import LyricDesktopGroup from '../settings/LyricDesktop/Group'
+
 import SourceTest from '../settings/SourceTest'
 import Sound from '../settings/Sound'
 import { SectionCard } from '../components/Section'
 
-type GroupId = 'play' | 'platform' | 'basic' | 'content' | 'theme' | 'download' | 'data' | 'about'
+/*
+  2026-11-02：`theme`（主题与布局）整组移出 —— 变成侧栏「主题管理」独立页（`Home/Views/Theme`）。
+  ⚠️ 但**桌面歌词没有跟着走**：用户明确「我只是把主题设置单独拉出来，并不是说把歌词也带出来」，
+  所以它留在设置首页，用 `lyric` 这一组占住原来「主题与布局」的位置（content 之后、data 之前）。
+*/
+type GroupId = 'play' | 'basic' | 'content' | 'lyric' | 'data' | 'about'
 
 type SettingGroup = {
   id: GroupId
@@ -51,13 +44,6 @@ type SettingGroup = {
 
 const GROUPS: SettingGroup[] = [
   {
-    id: 'platform',
-    title: '平台设置',
-    description: '网易、QQ、酷狗账号与接口配置',
-    icon: 'music_time',
-    components: [PlatformScreen],
-  },
-  {
     id: 'basic',
     title: '基础设置',
     description: '应用启动、布局、语言与基础操作',
@@ -67,37 +53,23 @@ const GROUPS: SettingGroup[] = [
   {
     id: 'play',
     title: '播放设置',
-    description: '播放、播放器布局、音源与声音效果',
+    description: '播放、播放器布局与声音效果',
     icon: 'play',
-    components: [
-      PlayerStyleSettings,
-      PlayerLayoutSettings,
-      SourceManage,
-      SourceTest,
-      PlayerStrategySettings,
-      Sound,
-    ],
+    components: [PlayerStyleSettings, PlayerLayoutSettings, PlayerStrategySettings, Sound],
   },
   {
     id: 'content',
     title: '搜索与列表',
     description: '搜索内容与管理播放列表',
     icon: 'search-2',
-    components: [Search, List],
+    components: [Content],
   },
   {
-    id: 'theme',
-    title: '主题与布局',
-    description: '主题、背景、界面外观与桌面歌词',
-    icon: 'theme',
-    components: [ThemeScreen],
-  },
-  {
-    id: 'download',
-    title: '下载管理',
-    description: '下载任务、音质与文件处理',
-    icon: 'download-2',
-    components: [Download],
+    id: 'lyric',
+    title: '桌面歌词',
+    description: '桌面歌词的显示、样式与对齐',
+    icon: 'music_time',
+    components: [LyricDesktopGroup],
   },
   {
     id: 'data',
@@ -111,38 +83,27 @@ const GROUPS: SettingGroup[] = [
     title: '应用信息',
     description: '软件更新、版本与项目介绍',
     icon: 'available_updates',
-    components: [Version, About],
+    components: [About],
   },
 ]
 const SVG_ICONS: Partial<Record<GroupId, string>> = {
   play: 'setting-play',
-  platform: 'account-permissions',
   basic: 'setting-basic',
-  theme: 'setting-theme',
   data: 'setting-data',
   about: 'setting-other',
 }
 const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
   play: true,
-  theme: true,
 }
 
-// 「单节独占」跳转（2026-10-03，样式四「我的 → 插件管理」入口）：
-// 两个入口不进独立屏，而是直接跳进设置容器，详情层只挂对应的一个 Section。
-// Section 组件本体（settings/SourceManage / settings/SourceTest）零改动。
 const SOLO_SECTIONS = {
-  sourceManage: { component: SourceManage, titleKey: 'setting_source_manage' },
-  sourceTest: { component: SourceTest, titleKey: 'setting_basic_source_test_title' },
+  sourceTest: { components: [SourceTest], titleKey: 'setting_basic_source_test_title' },
 } as const
-type SoloSectionKey = keyof typeof SOLO_SECTIONS
 
 const GroupRow = memo(({ group, scale, onPress }: { group: SettingGroup; scale: number; onPress: () => void }) => {
   const theme = useTheme()
   const fontSizeMultiplier = useFontSize()
-  // 等比缩放：文字、图标、间距共用同一系数（scale = 卡片实际宽 / 设计宽 375），
-  // 卡片内部比例与设计稿（375dp 基准）完全一致，任何设备观感统一
   const s = (size: number) => Math.round(size * scale)
-  // 文字额外乘应用内字体大小设置，与全局 Text 行为保持一致
   const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
   return (
     <SectionCard contentStyle={styles.groupCard}>
@@ -184,76 +145,49 @@ export default memo(() => {
   const bottomSafePadding = useBottomPlayerSafePadding()
   const isHorizontalMode = useHorizontalMode()
   const { width } = useWindowSize()
-  // 等比缩放锚点 = 卡片实际宽度 ÷ 设计宽 375（由布局开销反推，精确解）：
-  // 竖屏单列：卡片宽 = W - 2×15(页面边距)           → scale = W / (375 + 30)
-  // 横屏双列：卡片宽 = (W - 2×15 - 2×5) / 2         → scale = W / (2×375 + 2×15 + 2×5)
-  // 文字/图标/间距全部同乘该系数，卡片比例与 375dp 设计稿完全一致
   const cardScale = useMemo(() => {
     if (!width) return 1
     return isHorizontalMode ? width / 790 : width / 405
   }, [isHorizontalMode, width])
-  // 详情页容器内边距用阻尼页缩放（见 getPageScaleSoft）：手机 k=1 与原
-  // getIconSize(15) 同值；大屏 ≈1.45，与详情内容（Section/CheckBox 等
-  // 同款阻尼系数）保持一致
   const detailK = getPageScaleSoft(width)
   const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
   const soundEnabled = useSettingValue('player.isEnableSoundSetting')
-  // 双 Dock 布局（样式四）下：音源管理/音源测试已独立到「我的 → 插件管理」，设置里不再出现（功能本体零改动）
-  // ⚠️ 判断必须走 `isDockLayout`，**不许写 `=== 'v4'`**：`MyPage` 也由同一处条件渲染，
-  //    （`Vertical/Content.tsx:127` 的 `useDockShell` 分支里 `:139` 渲染 `MyPage`，插件卡在 `MyPage.tsx:538-570`），
-  //    写死 'v4' 会让同一功能出现两个入口（设置里一份 + 我的页插件卡一份）。
-  const uiLayout = useSettingValue('list.uiLayout')
-  const useDockShell = isDockLayout(uiLayout)
   const [groupId, setGroupId] = useState<GroupId | null>(null)
-  const groups = useMemo(() => {
-    let list = soundEnabled
-      ? GROUPS
-      : GROUPS.map((item) =>
-          item.id === 'play'
-            ? { ...item, components: item.components.filter((component) => component !== Sound) }
-            : item
-        )
-    if (useDockShell) {
-      list = list.map((item) =>
-        item.id === 'play'
-          ? {
-              ...item,
-              components: item.components.filter(
-                (component) => component !== SourceManage && component !== SourceTest
-              ),
-            }
-          : item
-      )
-    }
-    return list
-  }, [soundEnabled, uiLayout])
+  const groups = useMemo(
+    () =>
+      soundEnabled
+        ? GROUPS
+        : GROUPS.map((item) =>
+            item.id === 'play'
+              ? {
+                  ...item,
+                  components: item.components.filter((component) => component !== Sound),
+                }
+              : item
+          ),
+    [soundEnabled]
+  )
   const group = useMemo(() => groups.find((item) => item.id === groupId) ?? null, [groupId, groups])
-  // 「单节独占」详情：由「我的 → 插件管理」入口发起，详情层只挂一个 Section（见 SOLO_SECTIONS）
   const [soloGroup, setSoloGroup] = useState<SettingGroup | null>(null)
-  // 跳转发起时设置页可能尚未挂载，请求经 settingSoloRequest 模块传递、挂载时消费
-  useEffect(() => {
+  const applySolo = useCallback(() => {
     const key = consumeSettingSolo()
     if (!key) return
     const title = t(SOLO_SECTIONS[key].titleKey)
+    setGroupId(null)
     setSoloGroup({
       id: 'play',
       title,
       description: '',
       icon: '',
-      components: [SOLO_SECTIONS[key].component],
+      components: [...SOLO_SECTIONS[key].components],
     })
     setSettingDetailTitle(title)
-    // 顶栏返回箭头与硬件返回都优先看 settingDetailTitle（见 Header / Setting/index），
-    // 无需再置 global.lx.settingDetailActive
   }, [t])
+  useEffect(() => {
+    applySolo()
+    return subscribeSettingSolo(applySolo)
+  }, [applySolo])
   const activeGroup = group ?? soloGroup
-  const [refreshingAccounts, setRefreshingAccounts] = useState(false)
-
-  const refreshAccounts = useCallback(() => {
-    if (refreshingAccounts) return
-    setRefreshingAccounts(true)
-    void refreshPlatformAccounts().finally(() => setRefreshingAccounts(false))
-  }, [refreshingAccounts])
 
   const goBack = useCallback(() => {
     if (!groupId && !soloGroup) return false
@@ -262,8 +196,13 @@ export default memo(() => {
     setGroupId(null)
     const wasSolo = soloGroup != null
     setSoloGroup(null)
-    // 独占详情的返回不回分组列表：通知内容层切回「我的」tab 并还原 nav 页
-    if (wasSolo) global.app_event.settingSoloBack()
+    // 独占详情（音源测试）的返回不回分组列表，而是还原进入前的 nav 页：插件管理 → 返回 = 回插件管理
+    if (wasSolo) {
+      global.app_event.settingSoloBack()
+      // 横屏外壳（`Horizontal/*`）不挂 `Vertical/Content`，没有 `settingSoloBack` 的监听者，
+      // 这里补一次还原；竖屏那边已经还原过，`setNavActiveId` 收到同 id 会直接 return。
+      setNavActiveId(commonState.lastNavActiveId)
+    }
     return true
   }, [groupId, soloGroup])
 
@@ -326,11 +265,6 @@ export default memo(() => {
               },
             ]}
             style={{ backgroundColor: 'transparent' }}
-            refreshControl={
-              activeGroup.id === 'platform' ? (
-                <RefreshControl refreshing={refreshingAccounts} onRefresh={refreshAccounts} />
-              ) : undefined
-            }
           >
             {activeGroup.components.map((Component, index) => (
               <Component key={`${activeGroup.id}_${index}`} />
@@ -346,15 +280,10 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   visiblePage: { flex: 1 },
   hiddenPage: { flex: 1, opacity: 0 },
-  // paddingBottom 统一留出悬浮迷你播放器的高度，避免最后一项被胶囊盖住点不到
-  // 水平尺寸随卡片等比缩放（见 cardScale），静态表只保留不随缩放的属性
   content: { paddingVertical: scaleSizeH(8) },
   contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   groupHalf: { width: '50%' },
   groupFull: { width: '100%' },
-  // 详情页内边距走与文字同档的 1.3 封顶缩放：详情页内容（文字/控件）
-  // 都封顶 1.3 倍，边距若走 scaleSizeH（3.1 封顶 × 字体倍率）会在大屏
-  // 设备上被放到远超内容的空旷程度
   detailContent: {
     paddingHorizontal: getIconSize(15),
     paddingVertical: getIconSize(15),

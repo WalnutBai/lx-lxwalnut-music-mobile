@@ -259,7 +259,6 @@ export default {
           img: dirInfo.picurl || dirInfo.logo || '',
           desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
           author: dirInfo.creator?.nick || dirInfo.host_nick || '',
-          // 发布者头像：QQ 的 creator 字段名随接口版本不同，逐个兜底
           authorAvatar: pickAuthorAvatar('tx', dirInfo, [
             'creator.headurl',
             'creator.head_pic',
@@ -354,7 +353,6 @@ export default {
         img: dirInfo.picurl || dirInfo.logo || '',
         desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
         author: dirInfo.creator?.nick || dirInfo.host_nick || '',
-        // 发布者头像：QQ 的 creator 字段名随接口版本不同，逐个兜底
         authorAvatar: pickAuthorAvatar('tx', dirInfo, [
           'creator.headurl',
           'creator.head_pic',
@@ -435,7 +433,6 @@ export default {
         img: dirInfo.picurl || dirInfo.logo || '',
         desc: decodeName(dirInfo.desc ?? '').replace(/<br>/g, '\n'),
         author: dirInfo.host_nick || dirInfo.creator?.nick || '',
-        // 发布者头像：QQ 的 creator 字段名随接口版本不同，逐个兜底
         authorAvatar: pickAuthorAvatar('tx', dirInfo, [
           'creator.headurl',
           'creator.head_pic',
@@ -506,7 +503,6 @@ export default {
           req_0: {
             module: 'music.radioProxy.MbTrackRadioSvr',
             method: 'get_radio_track',
-            // num 与 dailyRec.getGuessRecommend 保持一致：一次取满 30 首，不要只给 5 首
             param: { id: 99, num: 30, from: 0, scene: 0, song_ids: [] },
           },
         }

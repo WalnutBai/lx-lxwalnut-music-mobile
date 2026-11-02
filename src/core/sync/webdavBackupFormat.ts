@@ -41,7 +41,6 @@ const createThemesZip = (data: BackupData, lastModified: number): Uint8Array => 
     if (file.path.startsWith('fonts/'))
       files.push({ name: file.path, data: base64ToUint8(file.data) })
   }
-  // 直接产字节：以前 createZip 返回 base64 再 base64ToUint8 转回来，几 MB 数据白过两轮逐字节循环
   return createZipBytes(files)
 }
 
@@ -57,16 +56,8 @@ const createImagesZip = (data: BackupData, lastModified: number): Uint8Array => 
   return createZipBytes(files)
 }
 
-/** 让出 JS 线程一个宏任务：大文件（zip / 全量 JSON）逐个打包之间调用，避免连续重活把 UI 冻住到同步结束 */
 const yieldToUI = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-/**
- * 逐个产出备份文件（async generator）。
- *
- * ⚠️ 以前是一次性同步构建全部文件（含 themes.zip / images.zip 的纯 JS 打包）再循环上传 ——
- * 打包期间 JS 线程完全冻结，界面无法交互直到整个同步结束。现在改成逐文件产出，
- * 每个文件之间让出一帧，消费端还能穿插网络上传的天然空档。
- */
 export async function* createWebDAVBackupFiles(
   data: BackupData,
   selection: LX.ConfigFile.BackupSelection,

@@ -26,7 +26,6 @@ import {
 import { getValidOneDriveAuth } from '@/core/oneDrive/auth'
 import { isWebDavConfigured, uploadWebDavFile } from '@/utils/webdav'
 
-// 类型补全：原先裸用 DownloadTask（声明缺失，仅类型位置、无运行时影响）
 type DownloadTask = LX.Download.DownloadTask
 
 const taskQueue: DownloadTask[] = []
@@ -53,19 +52,9 @@ let currentDownloadTask: any | null = null
 type DownloadTarget = 'local' | 'onedrive' | 'webdav' | 'wycloud'
 type DuplicateDownloadMode = 'ask' | 'overwrite'
 
-// 封面图片大小上限（字节）：超过即视为异常，跳过封面写入，避免整读超大响应体 OOM
 const COVER_MAX_BYTES = 8 * 1024 * 1024
 
-// 用 RN 内置 fetch 下载封面到本地文件，避免使用 RNFetchBlob 的全局 OkHttp 连接池。
-// 原因：RNFetchBlob 在请求失败时底层 response 未关闭，会污染其全局单例连接池，
-// 导致之后任意一个 RNFetchBlob 请求复用脏连接时同步抛出
-// "previous response is still open" 原生异常——debug 包会因此崩溃，release 包静默吞掉。
-// RN 内置 fetch 走 ReactAndroid 独立的 OkHttpClient，response 管理正常，与 RNFetchBlob 池完全隔离。
-// ⚠️ OOM 防护：RN 内置 fetch 会把整个响应体一次性读入内存（NetworkingModule -> BlobModule），
-// 若音源返回的封面 URL 实际指向大文件（如音频），会直接 OutOfMemoryError 崩溃。
-// 因此先 HEAD 预检：Content-Type 必须是 image/* 且 Content-Length 在安全上限内，否则跳过封面。
 const downloadCoverToFile = async (picUrl: string, picPath: string): Promise<void> => {
-  // 预检：确认是图片且大小在安全范围内，避免 RN fetch 整读超大响应体导致 OOM
   const headResp = await fetch(picUrl, { method: 'HEAD' })
   const contentType = (headResp.headers.get('content-type') || '')
     .split(';')[0]
@@ -114,8 +103,6 @@ const runDownloadTask = async (task: DownloadTask) => {
   }
 }
 
-// 并发调度：在不超过最大并发数的前提下，尽可能从队列启动任务。
-// 单任务串行时代由 isProcessing 标志控制，现在改为活动任务计数池。
 const processQueue = () => {
   const max = getMaxConcurrentDownloads()
   console.log(
@@ -137,7 +124,6 @@ const startDownload = async (task: DownloadTask) => {
     `[DownQueue] startDownload 进入 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | isForceCookie=${task.isForceCookie}`
   )
 
-  // 如果用户已经暂停了该任务（例如在等待队列中刚被取出、或 reupload 任务被暂停），直接退出
   const initialTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!initialTask || initialTask.status === 'paused') {
     console.log(`DOWN_QUEUE event=start_skipped reason=task_paused task_id=${task.id}`)
@@ -169,22 +155,15 @@ const startDownload = async (task: DownloadTask) => {
   let url: string = ''
   let headers: any = getDownloadHeaders(task)
   if (!reuploadPaths.has(task.id)) {
-    // [已注释] 网易 Cookie 直连下载分支：CK 全部为 bug、完全不可用，整体禁用。
-    // 原逻辑：task.isForceCookie 时绕过自定义API、直接走 wySdk.cookie.getMusicUrl（用户填的网易 CK），
-    // 非会员 CK 在批量/单点下载 VIP 歌曲时会被 api-cookie.js 拒绝而报错。
-    // 现统一走下方「自定义API」逻辑（与播放一致，优先自定义API）。
     // if (task.isForceCookie && task.musicInfo.source === 'wy') {
     //   const highQualityLevels: LX.Quality[] = ['flac', 'hires', 'master', 'atmos', 'atmos_plus'];
     //   console.log(`[Batch Download] Forcing cookie for ${task.musicInfo.name}`);
     //   try {
     //     const result = await wySdk.cookie.getMusicUrl(task.musicInfo, task.quality).promise;
-    //     if (!result.url) throw new Error('Cookie 未能获取到URL');
     //     if (result.level === 'exhigh' && highQualityLevels.includes(task.quality)) {
-    //       throw new Error(`请求的音质 ${task.quality} 不可用`);
     //     }
     //     url = result.url;
     //   } catch (error: any) {
-    //     toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short');
     //     removeTask(task.id);
     //     return;
     //   }
@@ -216,7 +195,6 @@ const startDownload = async (task: DownloadTask) => {
     `[DownQueue] startDownload 取得URL | id=${task.id} | url是否有效=${!!url} | url=${url ? url : '(空)'}`
   )
 
-  // 获取 URL 阶段可能被用户暂停；如果状态已变，则不再继续下载
   const currentTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!currentTask || currentTask.status === 'paused') {
     console.log(`DOWN_QUEUE event=aborted stage=fetch_url reason=task_paused task_id=${task.id}`)
@@ -249,13 +227,11 @@ const startDownload = async (task: DownloadTask) => {
   let downloadedFilePath: string
   try {
     if (reuploadPaths.has(task.id)) {
-      // 重新上传：跳过下载，直接复用已下载好的本地文件
       downloadedFilePath = reuploadPaths.get(task.id)!
       reuploadPaths.delete(task.id)
-      finalFilePath = downloadedFilePath // 避免后续重命名把缓存文件移走
+      finalFilePath = downloadedFilePath
       console.log('REUPLOAD event=reuse_local_file action=skip_download path=', downloadedFilePath)
     } else if (url.startsWith('file://') || url.startsWith('/')) {
-      // 汽水 SDK 已完成下载/解密，返回的是本地文件 URI，不能再交给 RNFetchBlob 发起 HTTP 请求。
       downloadedFilePath = url.startsWith('file://') ? url.slice('file://'.length) : url
       if (!(await RNFetchBlob.fs.exists(downloadedFilePath))) {
         throw new Error(`本地音频文件不存在: ${downloadedFilePath}`)
@@ -270,7 +246,6 @@ const startDownload = async (task: DownloadTask) => {
       currentDownloadTask = downloadTask
       activeDownloadTasks.set(task.id, downloadTask)
       downloadTask.progress({ interval: 500 }, (written, total) => {
-        // 用户暂停后，忽略仍可能残留的进度回调，避免进度条在暂停后还继续跑
         const currentProgressTask = downloadState.tasks.find((t) => t.id === task.id)
         if (!currentProgressTask || currentProgressTask.status !== 'downloading') {
           console.log(`DOWN_QUEUE event=progress_ignored reason=task_paused_or_missing task_id=${task.id}`)
@@ -315,9 +290,6 @@ const startDownload = async (task: DownloadTask) => {
     }
     downloadActions.updateTask(task.id, { localFilePath: downloadedFilePath })
 
-    // 只在完整下载大小唯一命中元数据档位时，才确认真实音质。
-    // 精确匹配优先；无精确命中时用疑似兜底（0.5~2x 内最接近档位），
-    // 与播放/音源测试「疑似=等于」逻辑一致，避免下载低质文件却标注高音质。
     const qualitySizes = (task.musicInfo as any).meta?._qualitys
     if (qualitySizes && downloadTotal > 0) {
       const actualSizeMB = downloadTotal / (1024 * 1024)
@@ -410,7 +382,6 @@ const startDownload = async (task: DownloadTask) => {
           error: uploadError?.message ?? String(uploadError),
         })
         toast(`OneDrive 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
-        // 上传失败不删本地缓存，保留文件以便「重新上传」
         return
       }
     } else if (getTaskTarget(task) === 'webdav') {
@@ -446,7 +417,6 @@ const startDownload = async (task: DownloadTask) => {
               fileName: `${task.fileName}.lrc`,
             })
           } catch (lyricError: any) {
-            // 音频已上传成功，歌词失败不应回滚整个任务，否则会在服务器上留下孤儿音频
             toast(
               `歌词上传失败（音频已上传）: ${lyricError.message ?? String(lyricError)}`,
               'short'
@@ -475,7 +445,6 @@ const startDownload = async (task: DownloadTask) => {
           error: uploadError?.message ?? String(uploadError),
         })
         toast(`WebDAV 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
-        // 上传失败不删本地缓存，保留文件以便「重新上传」
         return
       }
     } else if (getTaskTarget(task) === 'wycloud') {
@@ -620,7 +589,6 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, cover: 'fail' },
       })
-      // 失败时清理可能残留的临时封面文件，避免污染下载目录
       if (coverTempPath) {
         try {
           await unlink(coverTempPath)
@@ -809,7 +777,6 @@ export const retryUploadTask = (taskId: string) => {
     retryTask(taskId)
     return
   }
-  // 仅对「远程目标 + 上传失败 + 本地已有下载文件」走重新上传；其余退回普通重新下载
   if (task.status !== 'error' || task.target === 'local' || !task.localFilePath) {
     return retryTask(taskId)
   }
@@ -864,7 +831,6 @@ export const pauseAllTasks = () => {
     toast('没有正在下载的任务')
     return
   }
-  // 先逐个取消正在进行的网络下载（异步 cancel，不影响下方状态批量更新）
   for (const task of pausableTasks) {
     if (task.status === 'downloading') {
       const activeTask = activeDownloadTasks.get(task.id)
@@ -878,7 +844,6 @@ export const pauseAllTasks = () => {
       if (idx > -1) taskQueue.splice(idx, 1)
     }
   }
-  // 一次性批量更新状态，仅触发 1 次列表刷新（避免逐个 updateTask 造成多次全量重渲染卡顿）
   downloadActions.updateTasksStatus(
     pausableTasks.map((t) => t.id),
     { status: 'paused', errorMsg: '' }
@@ -886,9 +851,6 @@ export const pauseAllTasks = () => {
   toast(`已暂停 ${pausableTasks.length} 个下载任务`)
 }
 
-// 一键清空所有「尚未下载完成」的任务：等待中(waiting) + 已中断/暂停(paused) + 可继续/失败(error)。
-// 把其中仍是 waiting 的项从等待队列 taskQueue 移除，并从任务列表批量删除；
-// 不影响正在下载(downloading)与已完成(completed)的任务。
 export const clearPendingTasks = () => {
   const pendingTasks = downloadState.tasks.filter(
     (t) => t.status === 'waiting' || t.status === 'paused' || t.status === 'error'
@@ -898,13 +860,11 @@ export const clearPendingTasks = () => {
     return
   }
   const pendingIds = pendingTasks.map((t) => t.id)
-  // 从等待队列中移除其中仍是 waiting 的任务
   for (let i = taskQueue.length - 1; i >= 0; i--) {
     if (pendingIds.includes(taskQueue[i].id)) {
       taskQueue.splice(i, 1)
     }
   }
-  // 从任务列表批量删除（单次刷新）
   downloadActions.removeTasks(pendingIds)
   toast(`已清空 ${pendingTasks.length} 个下载任务`)
 }
@@ -934,8 +894,6 @@ export const resumeTask = async (taskId: string) => {
   processQueue()
 }
 
-// 一键恢复所有「已中断(paused)」与「失败(error)」的下载任务。
-// paused 走 resumeTask 重新入队；error 走 retryTask 重新下载。
 export const resumeAllTasks = () => {
   const resumableTasks = downloadState.tasks.filter(
     (t) => t.status === 'paused' || t.status === 'error'
@@ -1081,7 +1039,6 @@ export const batchDownload = async (
   const hasWyMusic = musicInfos.some((m) => m.source === 'wy')
 
   if (hasWyMusic && !cookie) {
-    // 网易云歌曲在未登录时继续使用可用的非 Cookie 下载链路。
   }
 
   let otherCount = 0

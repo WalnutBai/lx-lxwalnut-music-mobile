@@ -35,7 +35,6 @@ export default memo(({ title, desc, right, children, style }: CardProps) => {
   )
 })
 
-/** 无数据占位 */
 export const EmptyTip = memo(({ text }: { text: string }) => {
   const theme = useTheme()
   return (

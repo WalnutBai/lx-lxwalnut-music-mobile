@@ -19,12 +19,6 @@ export interface WyPhoneLoginModalType {
 const SEND_CAPTCHA_URL = 'https://music.163.com/api/sms/captcha/sent'
 const LOGIN_URL = 'https://music.163.com/api/w/login/cellphone'
 
-// 网易风控（IP 级人机验证）判定：接口返回 code -462 且带 verifyType/url。
-// verifyType 40 = 人机验证（滑块等，走 st.music.163.com/encrypt-pages 页面）；
-// 其他 verifyType（如 20=绑定手机/短信验证）非滑块可解，按普通错误提示。
-// 验证机制：打开 data.url（网易官方验证页，内嵌易盾滑块）→ 用户完成 → 页面把
-// 滑块结果 POST 到 frontrisk/verify/check 绑定 verifyToken → 服务端标记通过 →
-// App 侧重试原请求即可。无需本地保存任何验证凭证。
 const isWyRiskVerifyRequired = (body: unknown): string | null => {
   if (!body || typeof body !== 'object') return null
   const b = body as Record<string, unknown>
@@ -34,9 +28,6 @@ const isWyRiskVerifyRequired = (body: unknown): string | null => {
   return String(data.url)
 }
 
-// 注入验证页：检测「验证通过」信号。
-// ① 拦截 XHR：验证提交接口 frontrisk/verify/check 响应含 code 200 即成功（主信号，
-//    页面用 axios/XHR 提交滑块结果）；② 兜底轮询页面文本「验证成功」。
 const VERIFY_DETECT_JS = `
 (function() {
   var sent = false
@@ -72,12 +63,6 @@ const VERIFY_DETECT_JS = `
 })()
 `
 
-// 网易手机号登录的凭证获取（对齐网易新登录接口 /api/w/login/cellphone）：
-// - 新接口不再通过 Set-Cookie 下发 MUSIC_U，而是在响应体的 `token` 字段返回（其值即 MUSIC_U，形如 00D55329...）。
-// - Set-Cookie 只下发 __csrf。
-// 因此 MUSIC_U 从响应体 token 取，__csrf 从 Set-Cookie 取，拼成 cookie 字符串。
-// 接口参数与加密方式对齐上游原生 App（Yuanma/music 的 NeteaseDirectInterceptor）：
-// 发码走 /api/sms/captcha/sent（明文 form + secrete），登录走 /api/w/login/cellphone（明文 form + type/https/captcha）。
 const extractLoginCookie = (body: Record<string, unknown>, setCookie: string): string => {
   const token = (body?.token as string) || ''
   const csrf = ((setCookie || '').match(/__csrf=([^;]+)/) || [])[1] || ''
@@ -104,8 +89,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     ref,
     () => ({
       show: () => {
-        // 与酷狗登录弹窗一致：重新打开时把 UI 状态全部复位。
-        // 尤其是 cooldown —— 关闭弹窗只清了定时器，若不复位，「获取验证码」会永远停在倒计时不可点。
         if (timer.current) {
           clearInterval(timer.current)
           timer.current = null
@@ -140,7 +123,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     modalRef.current?.setVisible(false)
   }, [])
 
-  // 验证页消息：滑块通过（check 接口 200 / 页面文本「验证成功」）→ 重试被风控拦下的原操作
   const handleVerifyMsg = useCallback((event: { nativeEvent: { data: string } }) => {
     try {
       const data = JSON.parse(event.nativeEvent.data)
@@ -155,7 +137,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         else loginRef.current()
       }
     } catch {
-      /* 非法消息忽略 */
     }
   }, [])
 
@@ -179,14 +160,12 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         headers: { Referer: 'https://music.163.com' },
         form: formData,
       }).promise
-      // IP 风控：需人机验证（滑块）→ 打开网易官方验证页，完成后自动重试
       const riskUrl = isWyRiskVerifyRequired(body)
       if (riskUrl) {
         pendingActionRef.current = 'captcha'
         setVerifyUrl(riskUrl)
         return
       }
-      // -462 但非滑块类验证（如需绑定手机，verifyType!=40）：弹页面也解决不了，提示官方文案
       const blockText = (body as { data?: { blockText?: string } } | undefined)?.data?.blockText
       if (typeof blockText === 'string' && blockText) throw new Error(blockText)
       if (body?.code !== 200) throw new Error(body?.msg || body?.message || '验证码发送失败')
@@ -242,10 +221,8 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
       try {
         body = JSON.parse(text)
       } catch {
-        /* 响应体非 JSON 时忽略，后续以 cookie 是否存在判断 */
       }
       const cookie = extractLoginCookie(body, setCookie)
-      // IP 风控：需人机验证（滑块）→ 打开网易官方验证页，完成后自动重试
       const riskUrl = isWyRiskVerifyRequired(body)
       if (riskUrl) {
         pendingActionRef.current = 'login'
@@ -257,7 +234,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
       if (body?.code !== 200 || !cookie) {
         throw new Error((body?.msg as string) || (body?.message as string) || '登录失败，未获取到 Cookie')
       }
-      // 校验 cookie 有效性（复用网页登录的 getUid 校验，防止拿到无效凭证）
       let uid: unknown
       try {
         uid = await wyApi.getUid(cookie)
@@ -276,7 +252,6 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
     }
   }, [captcha, phone, handleClose])
 
-  // 重试 refs：验证页回调触发时拿到两个操作的最新闭包
   sendCaptchaRef.current = sendCaptcha
   loginRef.current = login
 
@@ -286,7 +261,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         <View
           style={[
             styles.header,
-            { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-content-background'] },
+            { height: 56 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
           ]}
         >
           <TouchableOpacity onPress={handleClose} style={styles.backBtn} activeOpacity={0.7}>
@@ -351,7 +326,7 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
             <View
               style={[
                 styles.verifyHeader,
-                { height: 48 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-content-background'] },
+                { height: 48 + statusBarHeight, paddingTop: statusBarHeight, backgroundColor: theme['c-music-bar'] || theme['c-page-base'] },
               ]}
             >
               <TouchableOpacity onPress={handleVerifyCancel} style={styles.backBtn} activeOpacity={0.7}>

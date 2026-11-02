@@ -6,6 +6,41 @@ export interface SourceKeywords {
   mg: string
 }
 
+export type ResultBucket = 'pass' | 'downgrade' | 'warn' | 'error'
+
+export type QualityFailureReason =
+  | 'rate-limit'
+  | 'api'
+  | 'url-invalid'
+  | 'no-size'
+  | 'no-metadata'
+  | 'permission'
+  | 'anti-theft'
+  | 'not-audio'
+  | 'unplayable'
+  | 'no-match'
+  | 'mismatch'
+  | 'unknown'
+
+export interface FullResultEntry {
+  passed: boolean
+  actual: string
+  bucketTexts?: Partial<Record<ResultBucket, string>>
+  format?: string
+  encrypted?: boolean
+  bucket: ResultBucket
+  buckets: ResultBucket[]
+  unavailable?: boolean
+}
+
+export interface FullStats {
+  pass: number
+  downgrade: number
+  warn: number
+  error: number
+  unavailable: number
+}
+
 export interface TestResult {
   source: string
   name: string
@@ -14,14 +49,15 @@ export interface TestResult {
   status: 'pending' | 'testing' | 'success' | 'failed'
   message: string
   searchedSong: string
+  searchNote?: string
   warnings?: string[]
   encryptedWarnings?: string[]
   pluginBugIssues?: string[]
   typeDowngradeWarnings?: string[]
   permissionWarnings?: string[]
   progress?: string
-  fullResults?: Record<string, { passed: boolean; actual: string; encrypted?: boolean; format?: string; category?: 'error' | 'warn' }>
-  fullStats?: { pass: number; warn: number; error: number }
+  fullResults?: Record<string, FullResultEntry>
+  fullStats?: FullStats
 }
 
 export interface TestSettings {
@@ -29,14 +65,14 @@ export interface TestSettings {
   qualityIntervalSeconds: string
   testTimeoutSeconds: string
   qualityTimeoutSeconds: string
-  showErrors: boolean
-  showDowngrades: boolean
-  testMode: 'single' | 'full'
-  testSpeed: 'serial' | 'parallel'
+  testMode: TestMode
+  testSpeed: TestSpeed
+  searchMode: SearchMode
 }
 
 export type TestMode = 'single' | 'full'
 export type TestSpeed = 'serial' | 'parallel'
+export type SearchMode = 'name' | 'id'
 
 export interface QualityResult {
   success: boolean
@@ -44,10 +80,13 @@ export interface QualityResult {
   error?: string
   time: number
   actualFormat?: string
+  reason?: QualityFailureReason
   suspected?: string
   encrypted?: boolean
   encryptedExt?: string
   actualQuality?: string
+  matchedQuality?: string | null
+  unplayableReason?: string | null
   actualSize?: number
   expectedSize?: number
 }
@@ -58,6 +97,7 @@ export interface SingleSourceTestResult {
   message: string
   success: boolean
   searchedSong: string
+  searchNote?: string
   fullResults?: TestResult['fullResults']
   fullStats?: TestResult['fullStats']
   warnings?: string[]

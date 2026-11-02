@@ -2,19 +2,18 @@ import { TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useIsPlay } from '@/store/player/hook'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { useWindowSize } from '@/utils/hooks'
+import { useWindowDimensions } from 'react-native'
 import { useMemo } from 'react'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { usePlayModeToggle } from '@/screens/PlayDetail/components/usePlayModeToggle'
+import { usePlayerForeground } from '@/screens/PlayDetail/usePlayerInk'
 
 const ControlBtnNew = () => {
-  const theme = useTheme()
-  const winSize = useWindowSize()
+  const winSize = useWindowDimensions()
   const isPlay = useIsPlay()
-  const iconColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+  const iconColor = usePlayerForeground()
 
   const { toggleNextPlayMode, playModeIcon } = usePlayModeToggle()
 

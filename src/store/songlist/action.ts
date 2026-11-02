@@ -37,7 +37,6 @@ export default {
   setListDetail(result: ListDetailInfo, id: string, page: number) {
     const prev = state.listDetailInfo.list
     const appended = page == 1 ? [...result.list] : [...prev, ...result.list]
-    // 同一首歌可能跨页重复出现（分页接口边界重叠），按 id 去重避免 FlatList key 冲突
     const seen = new Set<string>()
     state.listDetailInfo.list = appended.filter((song) => {
       const key = (song as any).playHistoryId ?? song.id

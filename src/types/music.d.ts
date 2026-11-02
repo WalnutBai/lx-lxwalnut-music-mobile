@@ -57,7 +57,6 @@ declare namespace LX {
     interface MusicInfoMeta_local extends MusicInfoMetaBase {
       filePath: string
       ext: string
-      /** 本地歌曲真实音质档位（本地音质检测写入；undefined = 未检测） */
       quality?: LX.Quality
     }
 
@@ -77,7 +76,7 @@ declare namespace LX {
       meta: MusicInfoMeta_local
     }
 
-    interface MusicInfo_online_common extends MusicInfoBase<'kw' | 'wy' | 'qs'> {
+    interface MusicInfo_online_common extends MusicInfoBase<'kw' | 'wy'> {
       meta: MusicInfoMeta_online
     }
 

@@ -7,6 +7,7 @@ import Text from '@/components/common/Text'
 import { useSettingValue } from '@/store/setting/hook'
 import { usePlayDetailProfileValue } from '../usePlayDetailProfileValue'
 import LyricWord from './LyricWord'
+import useLyricColors from '@/utils/hooks/useLyricColors'
 
 const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void; style?: any; labelPrefix?: string }) => {
   const theme = useTheme()
@@ -15,8 +16,6 @@ const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void;
   const wordLines = useLrcWordSet()
   const isWordLyricEnabled = useSettingValue('player.isEnableWordByWordLyric')
   const shouldShowWordLyric = isWordLyricEnabled || isCurrentWordLyricForced()
-  // 这两项属于「四套独立配置」，必须走档案读取：扁平值是派生值，
-  // 旋转后要等被动 effect + 延迟的 configUpdated 才刷新，直接读会闪上一方向的值
   const textAlign = usePlayDetailProfileValue('playDetail.style.miniLyricAlign')
   const miniLyricFontSize = usePlayDetailProfileValue('playDetail.style.miniLyricFontSize')
 
@@ -46,24 +45,22 @@ const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void;
     }
   }, [activeLine, lyricLines, wordLines, shouldShowWordLyric])
 
-  const activeColor = theme.isDark ? theme['c-font'] : theme['c-primary']
+  const lyricColors = useLyricColors()
+  const activeColor = lyricColors?.active ?? (theme.isDark ? theme['c-font'] : theme['c-primary'])
+  const unplayedColor = lyricColors?.wordUnplayed ?? theme['c-300']
+  const translationColor = lyricColors?.activeTranslation ?? activeColor
+  const placeholderColor = lyricColors?.inactiveTranslation ?? theme['c-font-label']
 
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={[styles.container, style]}>
       {currentLine ? (
         <>
-          {/* 迷你歌词条逐字策略与主歌词页同源：本行有逐字数据且开关开 → 传真实 words
-              走 Skia 真逐字（腾讯等支持逐字的平台正常跳字）；没有逐字数据 → words=null
-              普通静态渲染，绝不做推进式扫色（无时间轴的推进=假渲染，用户已否决）。
-              ⚠️ 不能硬写 words=null：那会把支持逐字的平台也判成不支持（用户实测腾讯在
-              迷你条里不跳字、歌词页却正常）。逐字行同样享受跑马灯：超宽时整行随进度滚动，
-              逐字高亮在 Skia 画布内独立推进，两者互不干扰。 */}
           <LyricWord
             text={currentLine}
             words={isWordLine ? wordLines[activeLine] : null}
             lineTime={lineTime}
             total={lineTotal}
-            unplayedColor={theme['c-300']}
+            unplayedColor={unplayedColor}
             playedColor={activeColor}
             isActive={true}
             size={miniLyricFontSize / 10}
@@ -74,13 +71,11 @@ const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void;
           {translationLine && (
             <LyricWord
               text={translationLine}
-              // 翻译行与歌词页同源（Vertical/Lyric.tsx 也把主行 words 传给翻译行）：
-              // 字符对齐守卫不过 → 回退 LineWord 按行时长线性同步扫色，两界面动效一致。
               words={isWordLine ? wordLines[activeLine] : null}
               lineTime={lineTime}
               total={lineTotal}
-              unplayedColor={theme['c-300']}
-              playedColor={activeColor}
+              unplayedColor={unplayedColor}
+              playedColor={translationColor}
               isActive={true}
               size={miniLyricFontSize / 10}
               textAlign={textAlign}
@@ -90,7 +85,7 @@ const MiniLyric = ({ onPress, style, labelPrefix = '' }: { onPress?: () => void;
           )}
         </>
       ) : (
-        <Text size={miniLyricFontSize / 10} color={theme['c-font-label']} style={{ textAlign }}>
+        <Text size={miniLyricFontSize / 10} color={placeholderColor} style={{ textAlign }}>
           ...
         </Text>
       )}

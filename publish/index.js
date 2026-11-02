@@ -38,11 +38,8 @@ const run = async () => {
 
   // } catch (error) {
   //   console.log(error)
-  //   console.log(chalk.red('程序发布失败'))
-  //   console.log(chalk.blue('正在还原版本信息'))
   //   fs.writeFileSync(path.join(__dirname, './version.json'), bak.version_bak + '\n', 'utf-8')
   //   fs.writeFileSync(path.join(__dirname, '../package.json'), bak.pkg_bak + '\n', 'utf-8')
-  //   console.log(chalk.blue('版本信息还原完成'))
   // }
 }
 

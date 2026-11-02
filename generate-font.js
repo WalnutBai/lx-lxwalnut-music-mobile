@@ -1,15 +1,12 @@
 const fs = require('fs')
 const path = require('path')
 
-// 使用 fonteditor-core 包生成字体
-// 需要先安装: npm install fonteditor-core --save-dev
 
 const selectionJsonPath = path.join(__dirname, 'src', 'resources', 'fonts', 'selection.json')
 const outputTtfPath = path.join(__dirname, 'src', 'resources', 'fonts', 'icomoon.ttf')
 
 const selection = JSON.parse(fs.readFileSync(selectionJsonPath, 'utf8'))
 
-// 提取所有图标的 SVG 路径和码位
 const glyphs = []
 for (const icon of selection.icons) {
   const { name, code, paths } = icon.icon

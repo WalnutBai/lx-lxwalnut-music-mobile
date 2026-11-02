@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
 
 import Section from '../../components/Section'
 import IsEnableWordByWordLyric from '../Basic/IsEnableWordByWordLyric'
@@ -19,12 +20,12 @@ import IsS2T from './IsS2T'
 import IsEnableAutoToggleSource from './IsEnableAutoToggleSource'
 import ToggleSourceMaxRetry from './ToggleSourceMaxRetry'
 import RequestTimeout from './RequestTimeout'
-import IsEnableFailureStrategy from './IsEnableFailureStrategy'
 import FailureStrategy from './FailureStrategy'
 import PlayerLayoutSettings from '../PlayerLayoutSettings'
 
 export const PlayerStyleSettings = () => {
   const t = useI18n()
+  const showLiquidGlass = useSettingValue('debug.showLiquidGlass') === true
   return (
     <Section title={t('setting_player')} sectionId="setting_player">
       <IsEnableWordByWordLyric />
@@ -40,7 +41,7 @@ export const PlayerStyleSettings = () => {
       <IsLyricBold />
       <IsS2T />
       <PlayHighQuality />
-      <LiquidGlassSettings />
+      {showLiquidGlass ? <LiquidGlassSettings /> : null}
     </Section>
   )
 }
@@ -49,7 +50,6 @@ export const PlayerStrategySettings = () => {
   const t = useI18n()
   return (
     <Section title={t('setting_play_strategy')} sectionId="setting_play_strategy">
-      <IsEnableFailureStrategy />
       <RequestTimeout />
       <IsEnableAutoToggleSource />
       <ToggleSourceMaxRetry />

@@ -15,7 +15,6 @@ export interface QQCredential {
   musickey: string
   loginType?: number
   encryptUin?: string
-  // 票据续期用的刷新钥匙：手机号登录返回，必须持久化，否则 CK 过期/被轮换后无法自救
   refreshKey?: string
 }
 export interface QQDevice {
@@ -167,11 +166,6 @@ export const buildQQComm = (
   rom: device.fingerprint,
 })
 
-/**
- * 模块级 device/qimei 缓存。
- * App 版 musicu.fcg 请求的 comm 里必须带设备指纹与 QIMEI（只带 qq/authst 不够），
- * user.ts 与 dailyRec.js 共用这一份，避免各处重复造。
- */
 let _qqDevice: QQDevice | null = null
 let _qqQimeiPromise: Promise<QQQimei> | null = null
 
@@ -218,15 +212,12 @@ const qqCgi = async (
       (result?.msg as string) ||
       (result?.message as string) ||
       `QQ ${method} 失败(code=${code})`
-    // 失败时把「请求 + 响应」一次性打全，用户可直接从软件内「日志」页复制反馈
     log.error(`ACCOUNT cgi_request_failed platform=tx code=${code ?? 'unknown'} reason=unknown`, message)
     throw new Error(message)
   }
   return result
 }
 
-// SendPhoneAuthCode 返回码（与 QQMusicApi-new 的 PhoneLoginEvents 一致）
-// 0 = 发送成功；20276 = 需要安全验证（滑块，附 securityURL）；100001 = 操作过于频繁
 export type QQPhoneCodeEvent = 'send' | 'captcha' | 'frequency'
 export interface QQPhoneCodeResult {
   event: QQPhoneCodeEvent
@@ -254,7 +245,6 @@ export const sendQQPhoneCode = async (
     msg?: string
     message?: string
   }
-  // 需要安全验证（滑块）：code=20276，或响应体带 securityURL（robot defense 场景）
   if (code === 20276 || Boolean(data.securityURL)) {
     log.warn(`ACCOUNT send_captcha_blocked platform=tx code=${code ?? 'unknown'} reason=risk_control action=captcha_verify_required`)
     return { event: 'captcha', securityUrl: data.securityURL || '' }
@@ -297,10 +287,7 @@ export const loginQQPhone = async (
     musicid: Number(credential.musicid),
     musickey: credential.musickey,
     loginType: Number(credential.loginType || 0),
-    // encryptUin 是收藏歌曲/收藏歌单/主页等接口必需的加密 uin（musicu.fcg 体系的 enc_host_uin/uin 参数），
-    // 手机号登录的 Cookie 里没有 euin 字段，必须从这里单独提取并持久化。
     encryptUin: String(credential.encryptUin || ''),
-    // refresh_key 是票据续期（Login + loginMode=2）必需的刷新钥匙，不持久化就无法自救
     refreshKey: String(credential.refresh_key || ''),
   }
 }
@@ -317,11 +304,6 @@ export const qqCredentialToCookie = (credential: QQCredential) => {
   return parts.join('; ')
 }
 
-/**
- * 从 Cookie 字符串解析 musickey 体系凭证（手机号登录 / QQ音乐 web 登录）。
- * musickey 体系：登录态由 comm 里的 qq(musicid) + authst(musickey) + tmeLoginType 承载，
- * 而非 Cookie 里的 skey。返回 null 表示该 Cookie 不是 musickey 体系（网页/扫码登录的 skey 体系）。
- */
 export const parseQQCookieCredential = (cookie: string): QQCredential | null => {
   if (!cookie) return null
   const getVal = (name: string) =>
@@ -338,10 +320,6 @@ export const parseQQCookieCredential = (cookie: string): QQCredential | null => 
   }
 }
 
-// ================= 票据自动续期（参考 API/QQMusicApi-new login.refresh_credential） =================
-// musickey 体系（loginType=2）：Login 接口 + loginMode=2 + refresh_key → 服务端签发全新 musickey（轮换式）。
-// 频率保守取 24h：QQ musickey 本身长期有效，且 Login 是风控敏感接口，高频调用反而容易触发限制。
-// 仅 musickey 体系可续期（需要 refresh_key）；网页 skey 体系无续期通道，跳过。
 
 const QQ_REFRESH_INTERVAL = 24 * 60 * 60 * 1000
 const QQ_RETRY_BACKOFF = 10 * 60 * 1000

@@ -12,8 +12,6 @@ import { webPlayerLog } from '@/utils/webPlayerLog'
 
 const WEBVIEW_ASSETS = 'file:///android_asset/sonic-topography/index.html'
 
-// 注入 WebView 的渲染探测脚本：检测 <canvas> 与 WebGL 是否可用，
-// 用于上报 Web 播放器「渲染状态」（地形可视化依赖 WebGL，部分机型 WebGL 不可用即无法渲染）。
 const RENDER_DETECT_SCRIPT = `
 (function(){
   var done = false;
@@ -52,8 +50,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   const [jsReady, setJsReady] = useState(false)
   const playMusicInfo = usePlayMusicInfo()
   const lastTrackRef = useRef('')
-  // Web 播放器常驻常亮（类比视频播放），本屏独立持有，卸载时仅在「是自己点亮」才释放，
-  // 避免清掉 PlayDetail 通过 playDetail.isKeepAwake 已点亮的状态。
   const keptAwakeByThisRef = useRef(false)
 
   useEffect(() => {
@@ -62,7 +58,6 @@ export default memo(({ componentId }: { componentId: string }) => {
     return () => { removeComponentId(componentId) }
   }, [componentId])
 
-  // Web 播放器界面：进入即保持屏幕常亮，类比视频播放；退出时若由本屏点亮则释放。
   useEffect(() => {
     if (!(global as any).lx?.isScreenKeepAwake) {
       screenkeepAwake()
@@ -78,8 +73,6 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   useEffect(() => {
     syncRef.current = new WebViewSyncManager(webViewRef)
-    // 进入 Web 播放页立即终止主进程播放 —— 不能等 WebView 加载完（ready/jsReady
-    // 要等页面 onLoadEnd + bundle 执行，通常几百毫秒起），否则那段时间原生仍在出声。
     syncRef.current.activate()
     return () => {
       webPlayerLog('页面', '页面卸载，释放资源')

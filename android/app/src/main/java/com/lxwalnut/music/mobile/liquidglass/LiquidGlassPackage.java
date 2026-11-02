@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** 液态玻璃包注册器（写法与 BlurBackdropPackage 一致） */
 public class LiquidGlassPackage implements ReactPackage {
   @NonNull
   @Override

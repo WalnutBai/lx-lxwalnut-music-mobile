@@ -24,10 +24,6 @@ export const setPlayListId = (listId: string | null) => {
   playerActions.setPlayListId(listId)
 }
 
-/**
- * 更新播放位置
- * @returns 播放位置
- */
 export const updatePlayIndex = () => {
   const indexInfo = getPlayIndex(
     playerState.playMusicInfo.listId,
@@ -133,12 +129,6 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   } else resetPlayerMusicInfo()
 }
 
-/**
- * 设置当前播放歌曲的信息
- * @param listId 歌曲所属的列表id
- * @param musicInfo 歌曲信息
- * @param isTempPlay 是否临时播放
- */
 export const setPlayMusicInfo = (
   listId: string | null,
   musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null,

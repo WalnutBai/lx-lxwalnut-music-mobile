@@ -1,4 +1,3 @@
-import { isQishuiEnabled } from '@/core/qishui'
 import {
   Platform,
   ToastAndroid,
@@ -103,12 +102,7 @@ export const requestStoragePermission = async () => {
         PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
       ]
       // {
-      //   title: '存储读写权限申请',
       //   message:
-      //     '洛雪音乐助手需要使用存储读写权限才能下载歌曲.',
-      //   buttonNeutral: '一会再问我',
-      //   buttonNegative: '取消',
-      //   buttonPositive: '确定',
       // },
     )
     console.log(granted)
@@ -179,7 +173,6 @@ export const assertApiSupport = (source: LX.Source): boolean => {
   return (
     source == 'local' ||
     source == 'bilibili' ||
-    (source == 'qs' && isQishuiEnabled()) ||
     global.lx.qualityList[source] != null
   )
 }
@@ -404,7 +397,6 @@ export const shareMusic = (
   downloadFileName: LX.AppSetting['download.fileName'],
   musicInfo: LX.Music.MusicInfo
 ) => {
-  // 本地文件：优先用 name/singer，为空时从文件路径提取歌名
   let name = musicInfo.name || ''
   let singer = musicInfo.singer || ''
   if (musicInfo.source == 'local') {
@@ -414,7 +406,6 @@ export const shareMusic = (
       const dotIdx = fileName.lastIndexOf('.')
       name = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName
     }
-    // 本地文件可能名含 "歌名 - 歌手"，拆分一下
     if (!singer && name.includes(' - ')) {
       const parts = name.split(' - ')
       name = parts[0].trim()
@@ -583,7 +574,6 @@ export const trasformeStyle = <T extends Style>(styles: T): T => {
       case 'paddingTop':
       case 'paddingBottom':
       case 'paddingVertical':
-        // 间距统一走与文字同倍的曲线（旧 scaleSizeH 在低密度大屏上膨胀 ~2.5 倍，见 getLayoutScale 注释）
         newStyle[p] = getLayoutScale(v)
         break
       case 'width':

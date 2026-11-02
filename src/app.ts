@@ -50,7 +50,6 @@ if (__DEV__) {
 
 console.log('starting app...')
 listenLaunchEvent()
-// 启动 2 秒后闲时预热 Skia 原生管线，把首次进详情页的原生侧掉帧提前消化
 setTimeout(() => warmupSkia(), 2000)
 
 void Promise.all([getFontSize(), windowSizeTools.init()])

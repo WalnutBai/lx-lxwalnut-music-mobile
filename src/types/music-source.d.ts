@@ -354,13 +354,6 @@ declare namespace LX {
     getStylizedList?(cookie: string, retryNum?: number): Promise<any>
     /** Get recommended playlists (wy) */
     getRecPlaylists?(cookie: string, retryNum?: number): Promise<RecommendSonglistResult>
-    /**
-     * Get similar songs (wy)
-     *
-     * 返回**已标准化的歌曲数组**（`wy/dailyRec.js` 内走 `musicDetailApi.filterList`），
-     * 不是 `DailyRecResult`（那是 `{ list, source }` 的日推结果壳）。
-     * 这里原先把返回值写成 `DailyRecResult` 与实现不符，导致调用方只能靠 `as` 断言或隐式 any 过关。
-     */
     getSimilarSongs?(
       songId: string | number,
       limit?: number,
@@ -720,19 +713,11 @@ declare namespace LX {
     getList(retryNum?: number): Promise<HotSearchResult>
   }
 
-  /**
-   * 首页推荐流单元（下游 `OnlineArtistItem` / `OnlineMvItem` / `OnlineAlbumItem` 的同形结构）
-   *
-   * 字段不追求逐字节同下游，只保证「页面渲染所需的最小集 + source」——
-   * `source` 是必须的：`ArtistDetail/index.tsx:46-49` 按 source 分支取句柄，tx 用 `mid`，
-   * 缺省会落到 `id` 而跳到错误的人。
-   */
   interface HomeFeedArtistItem {
     source: string
     id: string
     name: string
     coverUrl: string
-    /** tx 专用：各接口的通用歌手句柄 */
     mid?: string
   }
 
@@ -743,7 +728,6 @@ declare namespace LX {
     artist: string
     coverUrl: string
     playCount: number
-    /** 毫秒 */
     duration: number
     webUrl: string
   }
@@ -754,33 +738,16 @@ declare namespace LX {
     name: string
     artist: string
     coverUrl: string
-    /** 毫秒时间戳，0 = 未知 */
     publishTime: number
   }
 
-  /**
-   * 首页推荐流取数模块（仅 wy / tx 挂载；kg / kw / mg 没有这些接口）
-   *
-   * 实现：`wy/homeFeed.js`（四个方法齐全）、`tx/homeFeed.js`（只有 getTopArtists）。
-   * **方法全部可选**，因为平台能力不同；调用方必须先判存在再调：
-   * `if (!mod?.getTopArtists) return []` —— 不存在 = 该平台没有这个分区，
-   * 按下游兜底隐藏它，**不要造替代数据**（下游对酷我/咪咕也是隐藏歌手区）。
-   *
-   * ⚠️ 这些接口在上游看是“匿名 GET”，但 `utils/request.js:238-241` 会给
-   * `music.163.com` / `y.qq.com` **无条件注入登录 Cookie**（真值判断，传空串也会被覆盖），
-   * 所以登录态下它们是账号归因流量，返回内容可能随账号变化。
-   */
   interface HomeFeedModule {
-    /** 网易推荐新歌（下游 `HomeFeedService.kt:366-379`，GET `/api/personalized/newsong`） */
     getNewSongs?(limit?: number): Promise<{ source: string; list: AnyMusicInfo[] }>
 
-    /** 热门歌手（下游 `HomeFeedService.kt:481-522`；wy GET `/api/artist/top`，tx `SingerList`） */
     getTopArtists?(limit?: number, offset?: number): Promise<{ source: string; list: HomeFeedArtistItem[] }>
 
-    /** 网易 MV 精选（下游 `HomeFeedService.kt:722-748`，GET `/api/mv/first`） */
     getMvFirst?(limit?: number): Promise<{ source: string; list: HomeFeedMvItem[] }>
 
-    /** 网易新专辑（`weapi/album/new`，无 Cookie 时退匿名 `/api/discovery/newAlbum`） */
     getNewAlbums?(limit?: number, offset?: number): Promise<{ source: string; list: HomeFeedAlbumItem[] }>
   }
 
@@ -848,7 +815,6 @@ declare namespace LX {
     /** User module (wy/kg not yet mounted, must be mounted after standardization) */
     user?: UserModule
 
-    /** 首页推荐流取数（仅 wy / tx，见 HomeFeedModule）；不存在 = 该平台没有这些分区 */
     homeFeed?: HomeFeedModule
 
     // --- Cookie module (wy specific) ---

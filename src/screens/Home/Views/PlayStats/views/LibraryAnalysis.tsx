@@ -1,5 +1,3 @@
-// 曲库分析：曲库数量/体积/总时长 + 音频格式分布 & 音质分布（甜甜圈图）
-// 数据源为本地音乐曲库（useLocalLibrary），聚合逻辑见 playStatsAggregation.buildLibraryAnalysis
 import { memo, useEffect, useMemo } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
@@ -18,7 +16,6 @@ import Card, { EmptyTip } from '../components/Card'
 import DonutChart, { CHART_COLORS, type DonutSegment } from '../components/DonutChart'
 import { QUALITY_COLORS } from '@/utils/qualityBadge'
 
-/** 真实音质档位标签（首字母大写英文；未检测写「未知」） */
 const QUALITY_LABEL: Record<string, string> = {
   master: 'Master',
   atmos_plus: 'Atmos+',
@@ -29,7 +26,6 @@ const QUALITY_LABEL: Record<string, string> = {
   '128k': '128K',
 }
 
-/** 音质档位从高到低的展示顺序（未知恒排最后） */
 const QUALITY_ORDER = ['master', 'atmos_plus', 'atmos', 'hires', 'flac', '320k', '128k']
 
 const StatCell = memo(({ value, label }: { value: string; label: string }) => {
@@ -92,8 +88,6 @@ export default memo(() => {
     value: f.count,
     color: CHART_COLORS[i % CHART_COLORS.length],
   }))
-  // 音质分布：按真实检测的档位（song.quality）聚合；未检测到的歌曲不计入任何档位（写 0），
-  // 并按 Master→…→128k→未知 从高到低排列。「未知」表示已检测但无法识别。
   const qualityMap = new Map<string, number>()
   for (const s of library?.songs ?? []) {
     const q = s.quality
@@ -111,7 +105,6 @@ export default memo(() => {
       key: q,
       label: QUALITY_LABEL[q] ?? (q === 'unknown' ? '未知' : q),
       value: count,
-      // 档位固定色：与在线音质标签同一套颜色逻辑（母带红/SQ黄/HQ蓝…），不再按顺序循环取色
       color: QUALITY_COLORS[q] ?? '#94A3B8',
     }))
 

@@ -32,8 +32,6 @@ public class JsHandler extends Handler {
     sendLogEvent(new Object[]{"error", errorMessage});
   }
 
-  // 每秒最多转发 20 条到 JS；超出的只留在 logcat（Console.java 已全量写入），
-  // 防止刷屏型插件在启动期冻结 JS 线程（历史事故：无节流转发导致 JS 线程卡死数秒）。
   private int logForwardCount = 0;
   private long logForwardWindowStart = 0L;
   private static final int MAX_LOG_FORWARD_PER_SECOND = 20;

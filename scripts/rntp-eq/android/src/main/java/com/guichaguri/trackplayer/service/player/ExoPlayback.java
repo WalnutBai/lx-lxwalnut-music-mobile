@@ -258,10 +258,6 @@ public abstract class ExoPlayback<T extends Player> implements Player.Listener, 
         return PlaybackStateCompat.STATE_NONE;
     }
 
-    /**
-     * 返回当前播放器使用的音频会话 id，供均衡器等音频效果绑定。
-     * 未播放时返回 C.AUDIO_SESSION_ID_UNSET（0）。
-     */
     public int getAudioSessionId() {
         if (player instanceof ExoPlayer) {
             return ((ExoPlayer) player).getAudioSessionId();

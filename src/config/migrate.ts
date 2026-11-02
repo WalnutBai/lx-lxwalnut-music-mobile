@@ -109,10 +109,6 @@ export const getAllListData = async (): Promise<{
   }
 }
 
-/**
- * 迁移 v1.0.0 之前的 list data
- * @returns
- */
 export const migrateListData = async () => {
   const playList = await getAllListData()
   let listDataAll: LX.List.ListDataFull = {
@@ -168,10 +164,6 @@ const migratePlayInfo = async () => {
   if (playInfo.maxTime) playInfo.maxTime = timeStr2Intv(playInfo.maxTime as string)
   await saveData(storageDataPrefix.playInfo, playInfo)
 }
-/**
- * 修复换源播放导致的source字段污染
- * 当歌曲id前缀与source不一致时，将source修正为id前缀对应的平台
- */
 export const fixCorruptedSourceFields = async () => {
   const MIGRATE_KEY = 'migrate_source_fix_v1'
   if (await getData(MIGRATE_KEY)) return
@@ -224,10 +216,6 @@ export const fixCorruptedSourceFields = async () => {
   await saveData(MIGRATE_KEY, 1)
 }
 
-/**
- * 迁移 v1.0.0 之前的 meta 数据
- * @returns
- */
 export const migrateMetaData = async () => {
   await migratePlayInfo()
   await fixCorruptedSourceFields()

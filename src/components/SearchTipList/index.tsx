@@ -117,7 +117,7 @@ const Component = <T extends ItemT<T>>(
           transform: [{ translateY }, { scaleY }],
         }}
       >
-        <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+        <View style={{ ...styles.container, backgroundColor: theme['c-popup-background'] }}>
           <List ref={listRef} {...props} />
         </View>
         <View style={styles.blank} onTouchStart={onPressBg}></View>

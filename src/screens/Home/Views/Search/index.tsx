@@ -15,6 +15,7 @@ import { addHistoryWord, setSearchText as setSearchState } from '@/core/search/s
 import SonglistDetail from '../../../SonglistDetail'
 import { COMPONENT_IDS, LIST_IDS } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook'
+import { filterVisibleSources } from '@/core/onlineVisibility'
 import playerState from '@/store/player/state'
 import listState from '@/store/list/state'
 
@@ -35,21 +36,14 @@ export default () => {
   const selectedListRef = useRef(selectedList)
   selectedListRef.current = selectedList
 
-  const enabledSources = useSettingValue('search.enabledSources')
-  const isQishuiEnabled = useSettingValue('debug.enableQishui')
+  const onlineVisibility = useSettingValue('online.platformVisibility')
   const filteredMusicSources = useMemo(
-    () =>
-      searchMusicState.sources.filter(
-        (source) => enabledSources[source] !== false && (source !== 'qs' || isQishuiEnabled)
-      ),
-    [enabledSources, isQishuiEnabled]
+    () => filterVisibleSources(searchMusicState.sources, 'search'),
+    [onlineVisibility]
   )
   const filteredSonglistSources = useMemo(
-    () =>
-      searchSonglistState.sources.filter(
-        (source) => enabledSources[source] !== false && (source !== 'qs' || isQishuiEnabled)
-      ),
-    [enabledSources, isQishuiEnabled]
+    () => filterVisibleSources(searchSonglistState.sources, 'search'),
+    [onlineVisibility]
   )
 
   const filteredMusicSourcesRef = useRef(filteredMusicSources)
@@ -61,34 +55,18 @@ export default () => {
     const sources =
       searchInfo.current.searchType === 'songlist' ? filteredSonglistSources : filteredMusicSources
     if (sources.length === 0) return
-    if (searchInfo.current.source === 'qs' && !isQishuiEnabled) {
-      searchMusicState.listInfos.qs!.list = []
-      searchMusicState.listInfos.qs!.page = 0
-      searchMusicState.listInfos.qs!.maxPage = 0
-      searchSonglistState.listInfos.qs!.list = []
-      searchSonglistState.listInfos.qs!.page = 0
-      searchSonglistState.listInfos.qs!.maxPage = 0
-      searchMusicState.listInfos.all.list = searchMusicState.listInfos.all.list.filter((item) => item.source !== 'qs')
-      searchSonglistState.listInfos.all.list = searchSonglistState.listInfos.all.list.filter((item) => item.source !== 'qs')
-      const nextSource = sources.find((source) => source !== 'all') ?? 'all'
-      searchInfo.current.source = nextSource
-      void saveSearchSetting({ source: nextSource })
-      headerBarRef.current?.setSourceList(sources, nextSource)
-      if (searchState.searchText) {
-        listRef.current?.loadList(searchState.searchText, nextSource, searchInfo.current.searchType)
-      }
-      return
-    }
-    if (searchInfo.current.source) headerBarRef.current?.setSourceList(sources, searchInfo.current.source)
-  }, [filteredMusicSources, filteredSonglistSources, isQishuiEnabled])
+    if (!searchInfo.current.source) return
+    const active = sources.includes(searchInfo.current.source)
+      ? searchInfo.current.source
+      : sources[0]
+    searchInfo.current.source = active
+    headerBarRef.current?.setSourceList(sources, active)
+  }, [filteredMusicSources, filteredSonglistSources])
 
   const [headerKey, setHeaderKey] = useState(Date.now())
 
   useEffect(() => {
     const onBackPress = () => {
-      // ⚠️ 页面判定（2026-09-27）：搜索页常驻不卸载，用户在这里打开过内嵌详情
-      // （selectedList）后横滑到别的页，本 handler 仍注册着且注册时间晚（LIFO 先执行），
-      // 会把别的页的返回事件抢走。可见页不是搜索页就一律不消费。
       if (commonState.navActiveId !== 'nav_search') return false
       if (selectedListRef.current) {
         const lastScreen = commonState.componentIds[commonState.componentIds.length - 1]
@@ -108,8 +86,6 @@ export default () => {
     return () => subscription.remove()
   }, [])
 
-  // ⚠️ 返回详情时不再重新加载：列表与头部全程保持挂载，数据/滚动位置原样保留
-  // （此前这里 setHeaderKey 重建头部 + loadList 重载数据，返回瞬间整页抽搐、位置错乱）
 
   const handleSearch: HeaderBarProps['onSearch'] = useCallback((text) => {
     handleHideTipList()
@@ -125,10 +101,7 @@ export default () => {
   useEffect(() => {
     void getSearchSetting().then((info) => {
       searchInfo.current.temp_source = info.temp_source
-      searchInfo.current.source =
-        !isQishuiEnabled && info.source === 'qs'
-          ? (filteredMusicSourcesRef.current.find((item) => item !== 'all') ?? 'all')
-          : info.source
+      searchInfo.current.source = info.source
       searchInfo.current.searchType = info.type
       switch (info.type) {
         case 'music':
@@ -162,10 +135,6 @@ export default () => {
     const handleSearchDeepLink = async (keyword: string, source: string, type: string) => {
       const info = await getSearchSetting()
       searchInfo.current.source = (source || info.source) as LX.OnlineSource
-      if (searchInfo.current.source === 'qs' && !isQishuiEnabled) {
-        searchInfo.current.source =
-          filteredMusicSourcesRef.current.find((item) => item !== 'all') ?? 'all'
-      }
       searchInfo.current.searchType = (type || info.type) as SearchType
       if (type) {
         global.app_event.searchTypeChanged(searchInfo.current.searchType)
@@ -194,11 +163,9 @@ export default () => {
       global.app_event.off('searchTypeChanged', handleTypeChange)
       global.app_event.off('searchDeepLink', handleSearchDeepLink)
     }
-  }, [headerKey, isQishuiEnabled, filteredMusicSources, filteredSonglistSources])
+  }, [headerKey, filteredMusicSources, filteredSonglistSources])
 
   useEffect(() => {
-    // 长按播放器定位：当前歌曲来自搜索结果时，确保搜索页停在「歌曲」类型，
-    // 具体的滚动由 MusicList 在列表数据到达后完成。
     const handleJumpPosition = () => {
       let listId = playerState.playMusicInfo.listId
       if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
@@ -252,7 +219,6 @@ export default () => {
     layoutHeightRef.current = e.nativeEvent.layout.height
   }
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
-    if (source === 'qs' && !isQishuiEnabled) return
     setSelectedList(null)
     searchInfo.current.source = source
     void saveSearchSetting({ source })
@@ -286,10 +252,6 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      {/* ⚠️ 头部与列表全程保持挂载：详情以全屏覆盖层盖在页面之上（absolute）。
-          打开详情时页面仅改透明度（opacity:0）——⚠️ 只用 opacity、绝不能切 position/布局，
-          布局零变化则 FlatList 不重建、滚动位置原生保留；
-          详情覆盖层保持透明底，透出全局背景图（详情页本就是透明底设计） */}
       <View
         pointerEvents={selectedList ? 'none' : 'auto'}
         style={selectedList ? styles.pageHidden : styles.pageContent}
@@ -332,8 +294,6 @@ const styles = createStyle({
   pageContent: {
     flex: 1,
   },
-  // 仅透明度变化：不触发任何布局重算（此前 absolute+opacity 的布局切换会导致
-  // FlatList 按列数重建、滚动归零——就是「整页抽搐」的来源）
   pageHidden: {
     flex: 1,
     opacity: 0,

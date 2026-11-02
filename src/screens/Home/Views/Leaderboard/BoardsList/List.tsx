@@ -75,6 +75,5 @@ const styles = createStyle({
   scrollView: {
     flexShrink: 1,
   },
-  // 底部留出悬浮迷你播放器的高度，避免最后一个榜单被胶囊盖住点不到
   scrollContent: {},
 })

@@ -179,10 +179,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views);
     }
 
-    /**
-     * 加载默认 App 图标并裁剪成圆角矩形，作为未播放时的占位封面。
-     * 直接使用 XML 里的 @mipmap/ic_launcher 会显示为直角，必须在这里裁剪。
-     */
     private static Bitmap getDefaultRoundedArtwork(Context context, int sizePx, float radiusPx) {
         try {
             Drawable drawable = context.getDrawable(R.mipmap.ic_launcher);
@@ -205,10 +201,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    /**
-     * 将位图裁剪成圆角矩形。AppWidget 中 ImageView 的圆角只能通过裁剪位图本身实现，
-     * 因为 src 位图会盖住 background 的圆角 shape，导致显示为直角。
-     */
     private static Bitmap getRoundedBitmap(Bitmap bitmap, float radiusPx) {
         Bitmap output = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(output);
@@ -249,7 +241,6 @@ public class MusicWidgetProvider extends AppWidgetProvider {
                     int size = 128;
                     Bitmap scaled = Bitmap.createScaledBitmap(bitmap, size, size, true);
                     if (scaled != bitmap) bitmap.recycle();
-                    // 裁成圆角，与界面圆角风格一致（直角位图会盖住 background 的圆角）
                     Bitmap rounded = getRoundedBitmap(scaled, size * 0.12f);
                     if (rounded != scaled) scaled.recycle();
 

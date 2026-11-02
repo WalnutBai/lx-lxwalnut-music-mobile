@@ -23,7 +23,6 @@ interface Props {
 }
 
 const BAR_HEIGHT = scaleSizeH(44)
-/** 播放栏未测量时的兜底高度（dp），测量完成后立即被真实值替换 */
 const FALLBACK_PLAYER_BAR_HEIGHT = 55
 
 export default memo(({
@@ -78,14 +77,6 @@ export default memo(({
     }
   }, [visible, animFade, animTranslateY])
 
-  /**
-   * 跟随底层播放器卡片的透明度和圆角。
-   * ⚠️ 必须放在下面「未可见时 return null」**之前**：hook 不能出现在提前 return 之后，
-   * 否则 visible 由 false 变 true 时本次渲染会多出一个 hook →
-   * `Rendered more hooks than during the previous render` 直接崩掉整页
-   * （表现：点控制卡「批量操作」/ 长按歌曲行进入多选时页面报错）。
-   * 2026-09-17 定位。
-   */
   const cardBg = useMemo(() => {
     const contentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'
     const m = contentBg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
@@ -95,7 +86,6 @@ export default memo(({
 
   if (!visible && !isVisibleRef.current) return null
 
-  // 动态计算 bottom：安全区 + 播放栏真实高度 + 间距
   const effectivePlayerBarHeight = playerBarHeight > 0 ? playerBarHeight : FALLBACK_PLAYER_BAR_HEIGHT
   const bottomPos = bottomInset + effectivePlayerBarHeight + 16
 

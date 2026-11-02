@@ -23,13 +23,10 @@ export default memo(() => {
         if (!isServiceRunning()) {
           startPolling()
         }
-        // 语音点歌依赖后台轮询，锁屏后进程被回收即完全失效，
-        // 故开启语音服务时若「通知栏保活」未开则一并开启（常驻状态栏），保证锁屏可用。
         if (!keepAlive) {
           updateSetting({ 'common.xiaomi_keep_alive': true })
           void setKeepAlive(true)
         }
-        // 请求忽略电池优化（Doze 白名单），避免锁屏静置后网络被系统挂起
         void ensureBatteryOptimizationExempt()
       } else {
         stopPolling()

@@ -22,6 +22,99 @@ import { getConfiguredUserApiId, getUserApiAdapterById, setUserApi, waitUserApiS
 
 const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
+
+const LYRIC_LINE_SPLIT_RE = /\r\n|\n|\r/
+const LYRIC_TIME_TAG_EXP = /\[\d{1,3}(?::\d{1,3}){0,2}(?:\.\d{1,4})?\]/
+const LYRIC_TIME_TAG_ALL_EXP = /\[\d{1,3}(?::\d{1,3}){0,2}(?:\.\d{1,4})?\]/g
+const LYRIC_TIME_TAG_PARTS_EXP = /^\[(\d{1,3})(?::(\d{1,3}))?(?::(\d{1,3}))?(?:\.(\d{1,4}))?\]$/
+const PURE_MUSIC_HINT_RE =
+  /纯音乐|純音樂|请欣赏|請欣賞|请您欣赏|請您欣賞|没有填词|沒有填詞|instrumental/i
+const PLACEHOLDER_LYRIC_TIME = '[00:00.000]'
+
+export const PURE_MUSIC_LYRIC_TEXT = '纯音乐，请欣赏'
+export const PURE_MUSIC_LYRIC = `${PLACEHOLDER_LYRIC_TIME}${PURE_MUSIC_LYRIC_TEXT}`
+
+export const normalizeLyricTimeTags = (lyric?: string | null): string => {
+  const text = lyric ?? ''
+  if (!text.includes('[')) return text
+  return text.replace(LYRIC_TIME_TAG_ALL_EXP, (tag) => {
+    const parts = LYRIC_TIME_TAG_PARTS_EXP.exec(tag)
+    if (!parts) return tag
+    const [, first, second, third, fraction] = parts
+    if (second == null) return tag
+    if (fraction != null) return tag
+    const minutes = first.padStart(2, '0')
+    const seconds = second.padStart(2, '0')
+    if (third != null) return `[${minutes}:${seconds}.${third}]`
+    return `[${minutes}:${seconds}.000]`
+  })
+}
+
+export const getVisibleTimedLineTexts = (lyric?: string | null): string[] => {
+  if (!lyric) return []
+  return lyric
+    .split(LYRIC_LINE_SPLIT_RE)
+    .map((line) => {
+      if (!LYRIC_TIME_TAG_EXP.test(line)) return ''
+      return line.replace(LYRIC_TIME_TAG_ALL_EXP, '').trim()
+    })
+    .filter(Boolean)
+}
+
+export const hasVisibleTimedLyric = (lyric?: string | null): boolean =>
+  getVisibleTimedLineTexts(lyric).length > 0
+
+export const isPureMusicOnlyLyric = (lyric?: string | null): boolean => {
+  const texts = getVisibleTimedLineTexts(lyric)
+  return texts.length === 1 && PURE_MUSIC_HINT_RE.test(texts[0])
+}
+
+export const normalizeLyricText = (lyric?: string | null, tlyric?: string | null): string => {
+  const fixedLyric = normalizeLyricTimeTags(lyric)
+  if (hasVisibleTimedLyric(normalizeLyricTimeTags(tlyric))) return fixedLyric
+  if (!fixedLyric.trim()) return PURE_MUSIC_LYRIC
+  if (hasVisibleTimedLyric(fixedLyric)) {
+    return isPureMusicOnlyLyric(fixedLyric) ? PURE_MUSIC_LYRIC : fixedLyric
+  }
+  const plainLines = fixedLyric
+    .split(LYRIC_LINE_SPLIT_RE)
+    .map((line) => line.replace(LYRIC_TIME_TAG_ALL_EXP, '').trim())
+    .filter(Boolean)
+  if (!plainLines.length) return PURE_MUSIC_LYRIC
+  const pureMusicLine = plainLines.find((line) => PURE_MUSIC_HINT_RE.test(line))
+  if (pureMusicLine) return `${PLACEHOLDER_LYRIC_TIME}${pureMusicLine}`
+  return fixedLyric
+}
+
+export const isPureMusicLyricText = (lyric?: string | null): boolean =>
+  !!lyric && PURE_MUSIC_HINT_RE.test(lyric)
+
+export const withPureMusicTimedFallback = <T extends { lyric?: string | null }>(lyricInfo: T): T => {
+  if (existTimeExp.test(lyricInfo.lyric ?? '') || !isPureMusicLyricText(lyricInfo.lyric)) return lyricInfo
+  return { ...lyricInfo, lyric: normalizeLyricText(lyricInfo.lyric) }
+}
+
+export const logLyricInfo = (
+  stage: string,
+  musicInfo: { name?: string | null; singer?: string | null; source?: string | null; id?: string },
+  lyricInfo: {
+    lyric?: string | null
+    tlyric?: string | null
+    rlyric?: string | null
+    lxlyric?: string | null
+  }
+) => {
+  if (!getLogFilter('lyric')) return
+  const lyric = lyricInfo.lyric ?? ''
+  const lineCount = lyric ? lyric.split(/\r\n|\n|\r/).length : 0
+  console.log(
+    `[歌词] ${stage} | source=${musicInfo.source ?? '-'} id=${musicInfo.id ?? '-'} | ${musicInfo.name ?? '-'} - ${musicInfo.singer ?? '-'} | 行数=${lineCount} 可见时间行=${hasVisibleTimedLyric(lyric)}`
+  )
+  console.log(`[歌词] ${stage} lyric:\n${lyric || '(空)'}`)
+  if (lyricInfo.tlyric) console.log(`[歌词] ${stage} tlyric:\n${lyricInfo.tlyric}`)
+  if (lyricInfo.rlyric) console.log(`[歌词] ${stage} rlyric:\n${lyricInfo.rlyric}`)
+  if (lyricInfo.lxlyric) console.log(`[歌词] ${stage} lxlyric:\n${lyricInfo.lxlyric}`)
+}
 const otherSourceCache = new Map<
   LX.Music.MusicInfo | LX.Download.ListItem,
   LX.Music.MusicInfoOnline[]
@@ -733,10 +826,6 @@ export const tryUserDefinedSourceToggle = async ({
   throw new Error(global.i18n.t('toggle_source_failed'))
 }
 
-// 主流程超时：宿主等待「插件返回播放链接」的上限（player.mainProcessTimeout，单位秒，默认 8s）。
-// 超时即抛错，交由上层「播放失败策略」处理。
-// ⚠️ 与 player.ts 的 withFallbackTimeout 语义不同：那个超时后 resolve(null) 表示「本次没取到，继续下一轮重试」，
-// 这里必须 reject，才能把「该平台取链接失败」这一结论向上传递，而不是被当成一次可重试的空结果。
 const MAIN_PROCESS_TIMEOUT_DEFAULT_SEC = 8
 const getMainProcessTimeoutMs = (): number => {
   const sec = parseInt(String(settingState.setting['player.mainProcessTimeout'] ?? ''), 10)
@@ -797,9 +886,6 @@ const handleGetOnlineMusicUrlInner = async ({
     throw new Error('source init failed')
   }
 
-  // 冷启动就绪门控：用户插件适配器（global.lx.apis[source]）在插件 init 事件后才注册。
-  // 1d5b327 起 setApiSource 改为发起即返回（waitReady=false），首播若早于 init 就会拿到未就绪的链路而失败、
-  // 进而被失败策略误切平台。此处等待适配器真正就绪（默认 8s 超时后交失败策略），还原 8/19 前的行为。
   if (!(await waitUserApiSourceReady(musicInfo.source))) {
     throw new Error('user api source not ready')
   }
@@ -861,7 +947,6 @@ const handleGetOnlineMusicUrlInner = async ({
   const debugCacheMode = settingState.setting['player.debugCacheMode']
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, targetQuality)
-  // 调试模式 force-expire：强制跳过缓存，模拟 URL 过期
   if (cachedUrl && !isRefresh && enableCacheValidation && debugCacheMode !== 'force-expire') {
     return {
       url: cachedUrl,
@@ -890,9 +975,6 @@ const handleGetOnlineMusicUrlInner = async ({
       reqPromise = Promise.reject(err)
     }
 
-    // 单次请求：只请求目标档位一次，失败直接抛出，不再自动降档轮询。
-    // 降档改由失败策略「降低音质」逐档驱动，每档一次。
-    // 外层套主流程超时：到点仍没拿到链接就抛错，直接交给播放失败策略。
     return withMainProcessTimeout<{ url: string; type: LX.Quality; isQualityFallback?: boolean }>(
       reqPromise,
       getMainProcessTimeoutMs()
@@ -922,9 +1004,6 @@ const handleGetOnlineMusicUrlInner = async ({
       }
     })
     .catch(async (err: any) => {
-      // 内建跨平台换源已删除（2026-09-16）：播放取 URL 失败一律抛出，
-      // 交由上层「播放失败策略」的「切换平台」统一处理，避免两套换源各行其是。
-      // 注意：allowToggleSource 仍用于 goToToggleSource 等上层判断，此处不再读取。
       throw err
     })
 }
@@ -1029,15 +1108,6 @@ export const handleGetOnlinePicUrl = async ({
     })
 }
 
-/**
- * 按歌名/歌手/专辑/时长在线匹配封面 URL（静默，不弹任何 toast）
- *
- * findMusic 按匹配度返回各平台的最优候选（每平台至多一条，最多 4 条，已按平台优先级排序）。
- * 依次尝试每个候选：优先用搜索结果里自带的 img，否则走该平台 getPic；
- * 某条候选拿不到封面（如该平台该歌确实没有封面图）就换下一条，全部失败返回 null。
- *
- * WebDAV「在线封面」与本地音乐「扫描封面」共用此函数，避免两处逻辑各写一份而漂移。
- */
 export const findOnlineCoverUrl = async (info: {
   name: string
   singer: string
@@ -1054,11 +1124,9 @@ export const findOnlineCoverUrl = async (info: {
     })
 
     for (const rawMatched of searchResult) {
-      // 优先使用搜索结果中已有的 img 字段（各平台搜索时已返回封面 URL）
       const directImg = (rawMatched as any).img || (rawMatched as any).meta?.picUrl
       if (typeof directImg === 'string' && directImg.startsWith('http')) return directImg
 
-      // 搜索结果可能是旧格式（songmid 在顶层、无 meta），先转成标准新格式
       const converted = toNewMusicInfo(rawMatched)
       const matched = (converted || rawMatched) as LX.Music.MusicInfoOnline
       if (!musicSdk[matched.source]?.getPic) continue
@@ -1072,7 +1140,6 @@ export const findOnlineCoverUrl = async (info: {
         })
         if (result.url) return result.url
       } catch {
-        // 该候选取不到封面，换下一个平台的候选继续试
       }
     }
   } catch (error: any) {
@@ -1126,6 +1193,8 @@ export const getOnlineOtherSourceLyricInfo = async ({
   // retryedSource.includes(musicInfo.source)
   return reqPromise
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
+      logLyricInfo('换源获取', musicInfo!, lyricInfo)
+      lyricInfo = withPureMusicTimedFallback(lyricInfo)
       return existTimeExp.test(lyricInfo.lyric)
         ? {
             lyricInfo,
@@ -1168,6 +1237,8 @@ export const handleGetOnlineLyricInfo = async ({
   }
   return reqPromise
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
+      logLyricInfo('在线获取', musicInfo, lyricInfo)
+      lyricInfo = withPureMusicTimedFallback(lyricInfo)
       return existTimeExp.test(lyricInfo.lyric)
         ? {
             musicInfo,
@@ -1177,11 +1248,12 @@ export const handleGetOnlineLyricInfo = async ({
         : Promise.reject(new Error('failed'))
     })
     .catch(async (err: any) => {
+      if (getLogFilter('lyric')) {
+        console.log(
+          `[歌词] 在线获取失败 | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message : String(err)}`
+        )
+      }
       console.log(err)
-      // 歌词获取失败不再做跨平台换源：换源会触发 getOtherSource 搜索 + 逐平台重试，
-      // 每步伴随 onToggleSource（歌曲信息 UI 全树重渲染）。在线快速切歌时若歌词被
-      // 风控（-462）会形成连环请求风暴，把切歌窗口拖到秒级。歌词缺失只影响显示，
-      // 交给上层 catch 走"歌词加载失败"提示即可；URL 的换源链保留（播放必需）。
       throw err
     })
 }

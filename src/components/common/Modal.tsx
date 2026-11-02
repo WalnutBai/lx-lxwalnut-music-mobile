@@ -23,21 +23,9 @@ import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 
 export interface ModalProps extends Omit<_ModalProps, 'visible'> {
   onHide?: () => void
-  /**
-   * 按返回键是否隐藏
-   */
   keyHide?: boolean
-  /**
-   * 点击背景是否隐藏
-   */
   bgHide?: boolean
-  /**
-   * 背景颜色
-   */
   bgColor?: string
-  /**
-   * 是否填充状态栏
-   */
   statusBarPadding?: boolean
 }
 
@@ -100,6 +88,13 @@ export default forwardRef<ModalType, ModalProps>(
         transparent={true}
         hardwareAccelerated={true}
         statusBarTranslucent={true}
+        /*
+          ⚠️ 2026-11-02 用户：「底部还是截断的」。
+          RN Modal 默认**不覆盖系统导航条区域**，于是"贴底"的元素（菜单、面板、FAB 弹层）
+          实际停在导航条上方，屏幕最下面留一条露出底下的页面；同时靠近底部的浮层会被切。
+          加上 `navigationBarTranslucent` 让 Modal 铺满到屏幕最底。
+        */
+        navigationBarTranslucent={true}
         visible={visible}
         onRequestClose={handleRequestClose}
         {...props}

@@ -2,6 +2,7 @@ import { getMusicUrl } from '@/core/music'
 import { QUALITY_RANK } from '@/core/music/utils'
 import { validateAudioUrl } from '@/core/music/urlValidator'
 import settingState from '@/store/setting/state'
+import playerState from '@/store/player/state'
 import { updateSetting } from '@/core/common'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
@@ -13,11 +14,16 @@ import {
   setVolumeCloud,
   type CloudDevice,
 } from '@/core/xiaomusic/xiaomiCloud'
-import { rewriteForSpeaker, rewriteForSpeakerAt } from '@/core/xiaomusic/localProxy'
+import {
+  probeRelayUrl,
+  rewriteForSpeaker,
+  rewriteForSpeakerAt,
+} from '@/core/xiaomusic/localProxy'
+import { existsFile } from '@/utils/fs'
 import { recordExternalPlay } from '@/core/init/player/playStats'
+import { resolveUserApiAdapter } from '@/core/userApi'
 import { emitXiaomiSeekTrace } from '@/core/xiaomusic/seekLog'
 
-/** 把音乐时长字段（"02:30" 或 "150" 或 150）解析为秒，无法解析返回 0。 */
 function parseInterval(v: unknown): number {
   if (typeof v === 'number' && v > 0) return v
   if (typeof v !== 'string' || !v) return 0
@@ -39,6 +45,7 @@ export interface XiaomiPlaybackProgress {
 interface XiaomiPlaybackSession extends XiaomiPlaybackProgress {
   musicInfo: LX.Music.MusicInfo | LX.Music.MusicInfoOnline
   sourceUrl: string
+  localFile: boolean
   streamOffset: number
   devicePosition: number
   startedAt: number
@@ -92,6 +99,12 @@ export const addXiaomiProgressListener = (listener: ProgressListener): (() => vo
   return () => progressListeners.delete(listener)
 }
 
+const isPluginSourced = (source?: string): boolean => {
+  if (!source) return false
+  const { adapter } = resolveUserApiAdapter(source as LX.OnlineSource)
+  return Boolean(adapter?.getMusicUrl)
+}
+
 function getDid(): string {
   return (settingState.setting['common.xiaomusic_did'] || '').trim()
 }
@@ -99,9 +112,6 @@ function getDid(): string {
 function ensureConfig(): { did: string } | null {
   const did = getDid()
   if (!did) {
-    // 未配置设备 ID：静默处理，不弹「未配置小爱协同设备 ID…」提醒。
-    // 该函数会被进入界面时的自动查询（fetchXiaomiPlayerStatus 等）多次调用，
-    // 未配置状态下弹 toast 会连续骚扰不想用此功能的用户。
     return null
   }
   return { did }
@@ -123,7 +133,8 @@ export const pushMusicToXiaomiSpeaker = async (
   const cfg = ensureConfig()
   if (!cfg) return
   const source = musicInfo.source || '?'
-  const rawQualitySizes = musicInfo.meta._qualitys
+  const rawQualitySizes = (musicInfo.meta as { _qualitys?: Record<string, { size: string | null }> })
+    ._qualitys
   const qualitySizes = (rawQualitySizes ?? {}) as Record<string, { size: string | null }>
   const availableQualities = Object.keys(qualitySizes) as LX.Quality[]
   const mp3Qualities: LX.Quality[] = ['320k', '128k']
@@ -139,53 +150,126 @@ export const pushMusicToXiaomiSpeaker = async (
   const originalCacheValidation = settingState.setting['player.enableCacheValidation']
   settingState.setting['player.enableCacheValidation'] = false
   try {
+    const resolveOnline = async (): Promise<{ url: string; quality: LX.Quality } | null> => {
+      for (const quality of qualitiesToTry) {
+        try {
+          const url = await getMusicUrl({
+            musicInfo,
+            quality,
+            isRefresh: true,
+            allowToggleSource: false,
+          })
+          if (!url) continue
+          const validation = await validateAudioUrl(
+            url,
+            quality,
+            qualitySizes,
+            () => {},
+            { source }
+          )
+          if (!validation.valid) continue
+          return {
+            url,
+            quality: (
+              validation.actualQuality && validation.actualQuality !== quality
+                ? validation.actualQuality
+                : quality
+            ) as LX.Quality,
+          }
+        } catch (error: unknown) {
+          log.warn(
+            `XIAOAI load_url_retry quality=${quality} reason=${error instanceof Error ? error.message : String(error)} action=try_next_quality`
+          )
+        }
+      }
+      return null
+    }
+
     let audioUrl = ''
     let usedQuality: LX.Quality | null = null
-    for (const quality of qualitiesToTry) {
-      try {
-        const url = await getMusicUrl({
-          musicInfo,
-          quality,
-          isRefresh: true,
-          allowToggleSource: false,
-        })
-        if (!url) continue
-        const validation = await validateAudioUrl(
-          url,
-          quality,
-          qualitySizes,
-          () => {},
-          { source }
-        )
-        if (!validation.valid) continue
-        audioUrl = url
-        usedQuality = (
-          validation.actualQuality && validation.actualQuality !== quality
-            ? validation.actualQuality
-            : quality
-        ) as LX.Quality
-        break
-      } catch (error: unknown) {
-        log.warn(
-          `XIAOAI load_url_retry quality=${quality} reason=${error instanceof Error ? error.message : String(error)} action=try_next_quality`
-        )
+    let localFile = false
+    if (source === 'local') {
+      const localPath = await getMusicUrl({
+        musicInfo,
+        isRefresh: false,
+        allowToggleSource: false,
+      }).catch(() => '')
+      if (localPath && !/^https?:\/\//i.test(localPath)) {
+        if (await existsFile(localPath).catch(() => false)) {
+          audioUrl = localPath
+          usedQuality = ((musicInfo.meta as { quality?: LX.Quality }).quality ?? '320k') as LX.Quality
+          localFile = true
+          log.info(`XIAOAI push_local_file path=${localPath}`)
+        }
+      }
+    }
+    if (!localFile) {
+      const online = await resolveOnline()
+      if (online) {
+        audioUrl = online.url
+        usedQuality = online.quality
       }
     }
     if (!audioUrl || !usedQuality) throw new Error(global.i18n.t('xiaomusic_no_quality'))
-    const finalUrl = await rewriteForSpeaker(audioUrl)
+    const forceProxy = isPluginSourced(source) || localFile
+    if (forceProxy) log.info(`XIAOAI push_proxy_source source=${source} local=${localFile} action=force_proxy`)
+    let finalUrl = await rewriteForSpeaker(audioUrl, { forceProxy })
+    log.info(
+      `XIAOAI push_url source=${source} quality=${usedQuality} forceProxy=${forceProxy} direct=${audioUrl} url=${finalUrl}`
+    )
+    console.log(
+      `XIAOAI_PUSH_URL source=${source} quality=${usedQuality} forceProxy=${forceProxy} local=${localFile} direct=${audioUrl} relay=${finalUrl}`
+    )
+    if (localFile) {
+      emitXiaomiSeekTrace('local-push', 'local-file', `path=${audioUrl}`)
+      let relayDetail = ''
+      let relayReady = /^https?:\/\//i.test(finalUrl)
+      if (relayReady) {
+        const probe = await probeRelayUrl(finalUrl)
+        relayReady = probe.ok
+        relayDetail = probe.detail
+        console.log(`XIAOAI_PUSH_PROBE ok=${probe.ok} ${probe.detail} relay=${finalUrl}`)
+        emitXiaomiSeekTrace(
+          'local-push',
+          'local-relay-probe',
+          `ok=${probe.ok} ${probe.detail} url=${finalUrl}`,
+          probe.ok ? 'info' : 'error'
+        )
+      } else {
+        relayDetail = 'relay-url-missing'
+        console.log(`XIAOAI_PUSH_PROBE ok=false relay-url-missing direct=${audioUrl}`)
+        emitXiaomiSeekTrace('local-push', 'local-relay-missing', `url=${finalUrl}`, 'error')
+      }
+      if (!relayReady) {
+        const online = await resolveOnline()
+        if (!online) {
+          throw new Error(`本地文件代理不可达（${relayDetail}），且未找到在线替代音源`)
+        }
+        emitXiaomiSeekTrace('local-push', 'local-relay-fallback', `use=${online.url}`, 'warn')
+        audioUrl = online.url
+        usedQuality = online.quality
+        localFile = false
+        finalUrl = await rewriteForSpeaker(audioUrl, { forceProxy: isPluginSourced(source) })
+        log.info(`XIAOAI push_local_fallback quality=${usedQuality} url=${finalUrl}`)
+        console.log(`XIAOAI_PUSH_FALLBACK quality=${usedQuality} direct=${audioUrl} relay=${finalUrl}`)
+      }
+    }
     await playUrlOnCloud(cfg.did, finalUrl, { skipRewrite: true })
     updateSetting({ 'common.xiaomusic_last_url': finalUrl })
     const duration = parseInterval(musicInfo.interval)
     playbackSession = {
       musicInfo,
       sourceUrl: audioUrl,
+      localFile,
       quality: usedQuality,
       streamOffset: 0,
       devicePosition: 0,
       position: 0,
       duration,
       isPlaying: true,
-      canSeek: duration > 0 && mp3Qualities.includes(usedQuality),
+      canSeek: localFile
+        ? /\.(mp3|flac)($|\?)/i.test(audioUrl)
+        : duration > 0 && mp3Qualities.includes(usedQuality),
       startedAt: Date.now(),
       ignoreStatusUntil: Date.now() + 5000,
       pausedByUser: false,
@@ -198,8 +282,9 @@ export const pushMusicToXiaomiSpeaker = async (
   }
 }
 
-/** 暂停当前小爱播放，并保存当前播放位置。 */
-export const stopXiaomiSpeaker = async (): Promise<void> => {
+export const isXiaomiSpeakerPaused = (): boolean => playbackSession?.pausedByUser ?? true
+
+export const stopXiaomiSpeaker = async (silent = false): Promise<void> => {
   const cfg = ensureConfig()
   if (!cfg) return
   try {
@@ -210,19 +295,20 @@ export const stopXiaomiSpeaker = async (): Promise<void> => {
       playbackSession.interruptedByExternal = false
     }
     setSessionPosition(position, false)
-    toast(global.i18n.t('xiaomusic_paused'))
+    if (!silent) toast(global.i18n.t('xiaomusic_paused'))
   } catch (error: unknown) {
     log.error(
       `XIAOAI pause_failed device=${cfg.did} stage=cloud_command reason=${error instanceof Error ? error.message : String(error)}`
     )
-    toast(
-      global.i18n.t('xiaomusic_op_fail') + (error instanceof Error ? error.message : String(error))
-    )
+    if (!silent) {
+      toast(
+        global.i18n.t('xiaomusic_op_fail') + (error instanceof Error ? error.message : String(error))
+      )
+    }
   }
 }
 
-/** 从暂停或外部打断位置恢复；没有播放会话时重推上一次 URL。 */
-export const resumeXiaomiSpeaker = async (): Promise<void> => {
+export const resumeXiaomiSpeaker = async (silent = false): Promise<void> => {
   if (playbackSession) {
     const position = currentSessionPosition()
     playbackSession.pausedByUser = false
@@ -231,7 +317,9 @@ export const resumeXiaomiSpeaker = async (): Promise<void> => {
     } else {
       const cfg = ensureConfig()
       if (!cfg) return
-      const finalUrl = await rewriteForSpeaker(playbackSession.sourceUrl)
+      const finalUrl = await rewriteForSpeaker(playbackSession.sourceUrl, {
+        forceProxy: playbackSession.localFile || isPluginSourced(playbackSession.musicInfo.source),
+      })
       await playUrlOnCloud(cfg.did, finalUrl, { skipRewrite: true })
       playbackSession.streamOffset = 0
       playbackSession.devicePosition = 0
@@ -239,7 +327,7 @@ export const resumeXiaomiSpeaker = async (): Promise<void> => {
       setSessionPosition(0, true)
     }
     playbackSession.interruptedByExternal = false
-    toast(global.i18n.t('xiaomusic_resumed'))
+    if (!silent) toast(global.i18n.t('xiaomusic_resumed'))
     return
   }
 
@@ -247,11 +335,11 @@ export const resumeXiaomiSpeaker = async (): Promise<void> => {
   if (!cfg) return
   const lastUrl = (settingState.setting['common.xiaomusic_last_url'] || '').trim()
   if (!lastUrl) {
-    toast(global.i18n.t('xiaomusic_no_resume'))
+    if (!silent) toast(global.i18n.t('xiaomusic_no_resume'))
     return
   }
   await playUrlOnCloud(cfg.did, lastUrl, { skipRewrite: true })
-  toast(global.i18n.t('xiaomusic_resumed'))
+  if (!silent) toast(global.i18n.t('xiaomusic_resumed'))
 }
 
 export const seekXiaomiSpeaker = async (
@@ -263,10 +351,22 @@ export const seekXiaomiSpeaker = async (
   try {
     const cfg = ensureConfig()
     if (!cfg || !playbackSession) throw new Error('当前没有可定位的小爱播放会话')
-    const duration = playbackSession.duration
+    let duration = playbackSession.duration
+    if (!(duration > 0) && playbackSession.localFile) {
+      const localDuration = Number(playerState.progress.maxPlayTime)
+      if (localDuration > 0) {
+        duration = localDuration
+        playbackSession.duration = localDuration
+      }
+    }
     if (!(duration > 0)) throw new Error('当前歌曲缺少时长，无法拖动播放')
-    if (!playbackSession.canSeek)
-      throw new Error('当前音频格式暂不支持拖动，请使用 320k 或 128k 音质')
+    if (!playbackSession.canSeek) {
+      throw new Error(
+        playbackSession.localFile
+          ? '本地文件只支持 mp3 / flac 拖动播放'
+          : '当前音频格式暂不支持拖动，请使用 320k 或 128k 音质'
+      )
+    }
     const target = Math.max(0, Math.min(duration, position))
     const shouldPlay = forcePlaying ?? !playbackSession.pausedByUser
     emitXiaomiSeekTrace(
@@ -275,16 +375,19 @@ export const seekXiaomiSpeaker = async (
       `target=${target.toFixed(2)}s duration=${duration.toFixed(2)}s shouldPlay=${shouldPlay} pausedByUser=${playbackSession.pausedByUser} interruptedByExternal=${playbackSession.interruptedByExternal}`
     )
     stage = 'refresh-source-url'
+    const localFile = playbackSession.localFile
     const freshUrl = await getMusicUrl({
       musicInfo: playbackSession.musicInfo,
       quality: playbackSession.quality,
-      isRefresh: true,
+      isRefresh: localFile ? false : true,
       allowToggleSource: false,
     })
-    if (!freshUrl) throw new Error('刷新在线音频地址失败')
+    if (!freshUrl) throw new Error(localFile ? '本地音频文件不可用' : '刷新在线音频地址失败')
     playbackSession.sourceUrl = freshUrl
     stage = 'prepare-relay'
-    const relayUrl = await rewriteForSpeakerAt(freshUrl, target, duration, traceId)
+    const relayUrl = await rewriteForSpeakerAt(freshUrl, target, duration, traceId, {
+      forceProxy: localFile || isPluginSourced(playbackSession.musicInfo.source),
+    })
     stage = 'replace-device-session'
     await playUrlOnCloud(cfg.did, relayUrl, { skipRewrite: true, forceNewSession: true, traceId })
     playbackSession.streamOffset = target
@@ -314,8 +417,6 @@ export interface XiaomiPlayerStatus {
   duration?: number
 }
 
-/** 获取播放状态并纠偏本地进度时钟。 */
-/** 获取设备位置用于校准；播放/暂停状态只由本地用户操作或外部打断决定。 */
 export const fetchXiaomiPlayerStatus = async (): Promise<XiaomiPlayerStatus | null> => {
   const cfg = ensureConfig()
   if (!cfg) return null
@@ -338,7 +439,6 @@ export const fetchXiaomiPlayerStatus = async (): Promise<XiaomiPlayerStatus | nu
   }
   return status
 }
-/** 记录非本应用控制命令造成的外部打断，并冻结当前播放断点。 */
 export const markXiaomiExternalInterruption = (): XiaomiPlaybackProgress | null => {
   if (!playbackSession || playbackSession.pausedByUser || !playbackSession.isPlaying) return null
   const progress = getXiaomiPlaybackProgress()
@@ -351,15 +451,37 @@ export const markXiaomiExternalInterruption = (): XiaomiPlaybackProgress | null 
   return progress
 }
 
-/** 设置小爱音箱音量（0-100）。 */
-export const setXiaomiVolume = async (volume: number): Promise<void> => {
+export const setXiaomiVolume = async (volume: number, silent = false): Promise<void> => {
   const cfg = ensureConfig()
-  if (!cfg) return
+  if (!cfg) {
+    if (!silent) toast(global.i18n.t('xiaomusic_no_did'))
+    return
+  }
   const v = Math.max(0, Math.min(100, Math.round(volume)))
+  console.log(`XIAOAI_VOLUME event=speaker_set volume=${v} device=${cfg.did} silent=${silent}`)
   try {
     await setVolumeCloud(cfg.did, v)
   } catch (err: any) {
     log.error(`XIAOAI volume_set_failed device=${cfg.did} stage=cloud_command reason=${err?.message}`)
-    toast(global.i18n.t('xiaomusic_volume_fail') + (err?.message || String(err)))
+    if (!silent) {
+      toast(global.i18n.t('xiaomusic_volume_fail') + (err?.message || String(err)))
+    }
   }
 }
+
+let volumeThrottleTimer: ReturnType<typeof setTimeout> | null = null
+
+export const setXiaomiVolumeThrottled = (volume: number, delay = 300): void => {
+  if (volumeThrottleTimer) clearTimeout(volumeThrottleTimer)
+  volumeThrottleTimer = setTimeout(() => {
+    volumeThrottleTimer = null
+    void setXiaomiVolume(volume, true)
+  }, delay)
+}
+
+export const cancelXiaomiVolumeThrottle = (): void => {
+  if (!volumeThrottleTimer) return
+  clearTimeout(volumeThrottleTimer)
+  volumeThrottleTimer = null
+}
+

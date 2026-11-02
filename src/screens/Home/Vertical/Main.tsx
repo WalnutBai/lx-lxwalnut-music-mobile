@@ -9,13 +9,11 @@ import {
 } from 'react'
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
 import { Keyboard, View } from 'react-native'
-import Search from '../Views/Search'
 import V4SearchPage from './SearchPage'
 import V4HomePage from './HomePage'
 import V4LeaderboardPage from './LeaderboardPage'
 import SongList from '../Views/SongList'
 import Mylist from '../Views/Mylist'
-import Leaderboard from '../Views/Leaderboard'
 import Setting from '../Views/Setting'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { createStyle } from '@/utils/tools'
@@ -25,14 +23,20 @@ import PagerView, {
 } from 'react-native-pager-view'
 import { getLastDriveNavId, getLastOnlinePlaylistNavId, setNavActiveId } from '@/core/common'
 import { navigations } from '@/navigation'
+import { openMv } from '@/core/mv'
 import settingState from '@/store/setting/state'
 import OnlinePlaylist from '../Views/OnlinePlaylist'
-import { NAV_MENUS, type NAV_ID_Type } from '@/config/constant.ts'
+import { NAV_MENUS, SIDEBAR_NAV_IDS, type NAV_ID_Type } from '@/config/constant.ts'
 import { useSettingValue } from '@/store/setting/hook.ts'
 import { useTheme } from '@/store/theme/hook'
 import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
+import PluginManagePage from '../Views/PluginManage'
+import ThemePage from '../Views/Theme'
+import DownloadPage from '../Views/Download'
+import Header, { isOwnHeaderPage } from './Header'
+import { orderNavMenus } from '../sidebarNav'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
@@ -43,41 +47,6 @@ const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
 ]
 const DRIVE_NAV_IDS: CommonState['navActiveId'][] = ['nav_onedrive', 'nav_webdav']
 
-const SearchPage = () => {
-  const [visible, setVisible] = useState(commonState.navActiveId == 'nav_search')
-  const component = useMemo(() => <Search />, [])
-  useEffect(() => {
-    let currentId: CommonState['navActiveId'] = commonState.navActiveId
-    const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      currentId = id
-      if (id == 'nav_search') {
-        requestAnimationFrame(() => {
-          setVisible(true)
-        })
-      }
-    }
-    const handleHide = () => {
-      if (currentId != 'nav_setting') return
-      setVisible(false)
-    }
-    const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
-      if (keys.some((k) => hideKeys.includes(k))) handleHide()
-    }
-    global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
-    global.state_event.on('themeUpdated', handleHide)
-    global.state_event.on('languageChanged', handleHide)
-    global.state_event.on('configUpdated', handleConfigUpdated)
-
-    return () => {
-      global.state_event.off('navActiveIdUpdated', handleNavIdUpdate)
-      global.state_event.off('themeUpdated', handleHide)
-      global.state_event.off('languageChanged', handleHide)
-      global.state_event.off('configUpdated', handleConfigUpdated)
-    }
-  }, [])
-
-  return visible ? component : null
-}
 const SongListPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_songlist')
   const component = useMemo(() => <SongList />, [])
@@ -118,7 +87,7 @@ const isMenuVisible = (id: NAV_ID_Type, navStatus: Partial<Record<NAV_ID_Type, b
   id !== 'nav_play_history' && (id === 'nav_setting' || (navStatus[id] ?? true))
 const LeaderboardPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_top')
-  const component = useMemo(() => <Leaderboard />, [])
+  const component = useMemo(() => <V4LeaderboardPage />, [])
   useEffect(() => {
     let currentId: CommonState['navActiveId'] = commonState.navActiveId
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
@@ -292,7 +261,7 @@ const XiaoaiSpeakerPage = () => {
 
 const LocalMusicPage = () => {
   const [visible, setVisible] = useState(commonState.navActiveId == 'nav_local_music')
-  const component = useMemo(() => <LocalMusic />, [])
+  const component = useMemo(() => <LocalMusic toolsTarget="header" />, [])
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       if (id == 'nav_local_music') {
@@ -337,33 +306,9 @@ const SettingPage = () => {
   return visible ? component : null
 }
 
-/**
- * 样式三「首页」入口 = 样式四 `HomePage`（2026-10-30 用户要求）。
- *
- * 必须接线顶栏动作：`HomePage` 的顶栏是 `onOpenAnalytics || onOpenDownloads || onOpenSettings`
- * 才渲染的，而侧边栏汉堡按钮就长在那条顶栏里（`DrawerMenuButton`）—— 不接线的话页面连标题都不出，
- * 用户也没有抽屉入口。
- * 下钻（专辑 / 歌手 / MV）与「更多榜单」暂不接：`HomePage` 对未接线的回调是「不响应」，不会崩。
- */
-const V3HomePage = () => {
-  const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
-  return (
-    <V4HomePage
-      onOpenAnalytics={() => {
-        if (componentId) navigations.pushPlayStatsScreen(componentId)
-      }}
-      onOpenDownloads={() => {
-        if (componentId) navigations.pushDownloadManagerScreen(componentId)
-      }}
-      onOpenSettings={() => setNavActiveId('nav_setting')}
-    />
-  )
-}
 
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
-  // 整屏覆盖的子页面（歌单详情等）打开时，横向翻页也必须禁用（竖屏详情页是铺满全屏的）：
-  // 否则在详情里左右滑就会切到别的导航页，详情层却还挂在原来那页上，页面完全不独立。
   const isFullscreenDetail = useHideHomeHeader()
   const pagerViewRef = useRef<ComponentRef<typeof PagerView>>(null)
   const [activeNavId, setActiveNavIdState] = useState(commonState.navActiveId)
@@ -372,26 +317,26 @@ const Main = () => {
     return () => {}
   }, [])
   const navStatus = useSettingValue('common.navStatus')
-  const navOrder = useSettingValue('common.navOrder')
-  const uiLayout = useSettingValue('list.uiLayout')
+  const splitLeaderboard = useSettingValue('common.splitLeaderboard')
 
   const visibleNavs = useMemo(() => {
-    const isV2OrV3 = uiLayout === 'v2' || uiLayout === 'v3'
-    return (navOrder || [])
-      .filter((id) => {
-        if (id === 'nav_tx_playlist' || id === 'nav_kg_playlist' || id === 'nav_webdav')
-          return false
-        // v2 把「本地音乐」收进音乐库；v3 从 2026-10-31 起把它放成独立入口（`nav_local_music`）
-        if (uiLayout === 'v2' && id === 'nav_local_music') return false
-        // v2 的排行榜也收在别处；v3 的榜单走 `nav_top`，渲染的是样式四榜单页（见下方 pages 表）
-        if (uiLayout === 'v2' && id === 'nav_top') return false
-        if (isV2OrV3 && id === 'nav_songlist') return false
-        return true
-      })
+    /*
+      ⚠️ id 来源 = **静态清单** `SIDEBAR_NAV_IDS`，不再读持久化的 `common.navOrder`。
+      `navOrder` 存在盘上、不会被新版本重写，所以"新加的页面"在老设备上永远不出现
+      （2026-11-02：`nav_download` 就是这么变成白屏的 —— 抽屉有行、pager 没页）。
+      页序仍由 `orderNavMenus` 的分组 + 固定序决定，`navStatus` 继续管显隐。
+    */
+    // `SIDEBAR_NAV_IDS` 里本来就没有 tx/kg/webdav 这些"同一页的别名"，无需再排
+    const menus = SIDEBAR_NAV_IDS.filter((id) => {
+      if (id === 'nav_songlist') return false
+      if (id === 'nav_plaza_songlist' && !splitLeaderboard) return false
+      return true
+    })
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
       .filter((menu): menu is (typeof NAV_MENUS)[number] => menu !== undefined)
       .filter((menu) => isMenuVisible(menu.id, navStatus))
-  }, [navStatus, navOrder, uiLayout])
+    return orderNavMenus(menus)
+  }, [navStatus, splitLeaderboard])
 
   const { viewMap, indexMap } = useMemo(() => {
     const viewMap: Partial<Record<NAV_ID_Type, number>> = {}
@@ -404,13 +349,11 @@ const Main = () => {
     if (onlineIndex != null) {
       viewMap.nav_tx_playlist = onlineIndex
       viewMap.nav_kg_playlist = onlineIndex
-      // ⚠️ v3 不再把 nav_love 重定向到音乐库页：它现在是「首页」入口，渲染样式四 `HomePage`，
-      // 有自己的 pager 页。歌单详情改用 `OnlinePlaylist` 内部的局部状态（不再借 nav_love 当标记）。
     }
     const driveIndex = viewMap.nav_onedrive
     if (driveIndex != null) viewMap.nav_webdav = driveIndex
     return { viewMap, indexMap }
-  }, [visibleNavs, uiLayout])
+  }, [visibleNavs])
 
   const getInitialIndex = () => {
     let idx = viewMap[commonState.navActiveId]
@@ -432,9 +375,6 @@ const Main = () => {
         'nav_kg_playlist',
       ]
       const driveNavIds: NAV_ID_Type[] = ['nav_onedrive', 'nav_webdav']
-      // sticky（保留组内当前 id）只适用于「抽屉重复点同组入口」——当前 id 与目标页是同一个 pager 页。
-      // 若当前 id 在另一页（如从「我的列表」滑到「在线歌单」页），这是真实翻页，必须落到 selectedId，
-      // 否则 store 的 navActiveId 不更新，顶栏标题会停留在来源页（2026-09-26 实测 bug）。
       const isSamePageAsSelected = viewMap[commonState.navActiveId] === viewMap[selectedId]
       const targetId =
         selectedId === 'nav_my_playlist'
@@ -461,15 +401,18 @@ const Main = () => {
     []
   )
 
-  // 整屏覆盖层开合时同步一次：关闭后要恢复用户设置的翻页能力。
+  const pagerSwipeEnabled = !!settingState.setting['common.homePageScroll']
   useEffect(() => {
-    pagerViewRef.current?.setScrollEnabled(
+    const enabled =
+      pagerSwipeEnabled &&
       !isFullscreenDetail &&
-        !settingDetailTitle &&
-        !!settingState.setting['common.homePageScroll'] &&
-        commonState.navActiveId !== 'nav_play_history'
-    )
-  }, [isFullscreenDetail, settingDetailTitle])
+      !settingDetailTitle &&
+      commonState.navActiveId !== 'nav_play_history'
+    pagerViewRef.current?.setScrollEnabled(enabled)
+    if (__DEV__) {
+      console.log(`[pager] scrollEnabled=${enabled} pagerSwipeEnabled=${pagerSwipeEnabled}`)
+    }
+  }, [isFullscreenDetail, settingDetailTitle, pagerSwipeEnabled])
 
   useEffect(() => {
     let index = viewMap[commonState.navActiveId]
@@ -514,8 +457,32 @@ const Main = () => {
         index = 0
       }
       if (index != null && activeIndexRef.current !== index) {
+        /*
+          切页动画（2026-11-02 用户："点侧栏的东西，整个屏幕应该直接向左侧平移，右边展开目标页"）。
+
+          上游 MusicFree 用 native-stack 的 `animation: 'slide_from_right'` + `animationDuration: 100`
+          （`参考项目/MusicFree/src/entry/index.tsx:94-100`）—— 关键是：
+          **它永远只滑一屏**（旧屏左移出去、新页从右推入），跟"目标页离得多远"无关，
+          绝不会把中间那些页面依次划过去。
+
+          所以这里不能直接 `setPage(目标)`：PagerView 的平滑滚动会**真的**滚过
+          起点到目标之间的每一页 —— 用户 2026-11-02 报的「怎么直接跳过下载那个界面」
+          就是这个：中间页被高速划过去了（≥2 屏时非常明显）。
+
+          做法：距离 > 1 屏时，先**无动画**挪到目标旁边一格，下一帧再滑最后这一格 ——
+          于是无论点哪个入口，看到的都只有「一屏的左移」，与上游同构。
+        */
+        const from = activeIndexRef.current
+        const pager = pagerViewRef.current
+        if (pager) {
+          if (Math.abs(index - from) > 1) {
+            pager.setPageWithoutAnimation(index > from ? index - 1 : index + 1)
+          }
+          requestAnimationFrame(() => {
+            pagerViewRef.current?.setPage(index)
+          })
+        }
         activeIndexRef.current = index
-        pagerViewRef.current?.setPageWithoutAnimation(index)
       }
     }
     const handleConfigUpdate = (
@@ -541,14 +508,55 @@ const Main = () => {
 
   const pages = useMemo(() => {
     const pageComponents: Partial<Record<NAV_ID_Type, ReactNode>> = {
-      // 样式三的搜索页 = 样式四的搜索页（2026-10-30 用户要求，旧的 `Views/Search` 不再进 v3）。
-      // 那页自带状态栏留白 + 「搜索」标题行，共用顶栏会让位（`Vertical/Header.tsx`）。
-      nav_search: uiLayout === 'v3' ? <V4SearchPage /> : <SearchPage />,
+      nav_search: <V4SearchPage />,
       nav_songlist: <SongListPage />,
-      // 样式三的两个入口（2026-10-30 用户要求）：首页 = 样式四 `HomePage`、榜单 = 样式四 `LeaderboardPage`。
-      // 不是样式三原来那张「我的列表卡片页」，也不是在线歌单页 —— 那两页在 v3 已经不用了。
-      nav_top: uiLayout === 'v3' ? <V4LeaderboardPage /> : <Leaderboard />,
-      nav_love: uiLayout === 'v3' ? <V3HomePage /> : <Mylist />,
+      nav_plugin_manage: <PluginManagePage />,
+      // 主题管理：从设置页整组移出的独立 pager 页（2026-11-02 用户要求，对齐插件管理）
+      nav_theme: <ThemePage />,
+      // 下载管理：侧栏独立 pager 页（2026-11-03，原本是 push 出来的蒙版窗口）
+      nav_download: <DownloadPage />,
+      nav_top: splitLeaderboard ? (
+        <V4LeaderboardPage fixedTab="boards" />
+      ) : (
+        <V4LeaderboardPage />
+      ),
+      nav_plaza_songlist: <V4LeaderboardPage fixedTab="playlists" />,
+      nav_love: (
+        <V4HomePage
+            onOpenArtist={(artist) => {
+              const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+              if (!componentId) return
+              navigations.pushArtistDetailScreen(componentId, {
+                id: artist.id,
+                mid: artist.mid,
+                name: artist.name,
+                picUrl: artist.cover,
+                source: artist.source,
+              })
+            }}
+            onOpenAlbum={(album) => {
+              const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
+              if (!componentId) return
+              navigations.pushAlbumDetailScreen(componentId, {
+                id: album.id,
+                name: album.name,
+                author: album.artist,
+                source: album.source,
+              })
+            }}
+            onOpenMv={(mv) => {
+              void openMv(
+                {
+                  platform: mv.source === 'tx' ? 'tx' : mv.source === 'kg' ? 'kg' : 'wy',
+                  id: String(mv.id),
+                  songName: mv.name,
+                  singerName: mv.artist,
+                },
+                { title: mv.name, artist: mv.artist }
+              )
+            }}
+          />
+      ),
       nav_my_playlist: <OnlinePlaylist />,
       nav_onedrive: <OnlineDrive />,
       nav_xiaoai: <XiaoaiSpeakerPage />,
@@ -558,27 +566,26 @@ const Main = () => {
 
     return visibleNavs.map((nav) => (
       <View collapsable={false} key={nav.id} style={styles.pageStyle}>
-        {pageComponents[nav.id] ?? null}
+        {isOwnHeaderPage(nav.id) ? null : <Header navId={nav.id} />}
+        <View collapsable={false} style={styles.pageBody}>
+          {pageComponents[nav.id] ?? null}
+        </View>
       </View>
     ))
-    // uiLayout 参与 nav_search 用哪套页面（v3 → 样式四搜索页），必须进依赖
-  }, [visibleNavs, uiLayout])
+  }, [visibleNavs, splitLeaderboard])
 
   return (
     <View style={styles.container}>
       <PagerView
         ref={pagerViewRef}
         initialPage={activeIndexRef.current}
-        // ⚠️ 保留全部页面：offscreenPageLimit=1 时，翻页超过 1 页距离（如 歌单→搜索→返回）
-        // 的页面会被原生层回收重建，FlatList 滚动位置随之丢失（表现为返回瞬间跳回顶部）。
-        // 各页 JS 侧本来就常驻内存，这里只是让原生视图也不回收，保证「歌单打开后的记忆」成立。
         offscreenPageLimit={Math.max(visibleNavs.length, 1)}
         onPageSelected={onPageSelected}
         onPageScrollStateChanged={onPageScrollStateChanged}
         scrollEnabled={
+          pagerSwipeEnabled &&
           !isFullscreenDetail &&
           !settingDetailTitle &&
-          settingState.setting['common.homePageScroll'] &&
           activeNavId !== 'nav_play_history'
         }
         style={styles.pagerView}
@@ -600,6 +607,9 @@ const styles = createStyle({
   pageStyle: {
     // alignItems: 'center',
     // padding: 20,
+  },
+  pageBody: {
+    flex: 1,
   },
 })
 

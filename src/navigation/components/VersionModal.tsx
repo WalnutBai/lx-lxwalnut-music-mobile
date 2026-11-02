@@ -39,7 +39,6 @@ const VideoPlayer = ({ url }: { url: string }) => {
 
   useEffect(() => {
     return () => {
-      // 组件卸载时暂停并重置视频
       pausedRef.current = true
       videoRef.current?.seek(0)
     }
@@ -61,7 +60,6 @@ const VideoPlayer = ({ url }: { url: string }) => {
 
 const parseInlineMarkdown = (text: string, theme: any): React.ReactNode[] => {
   const parts: React.ReactNode[] = []
-  // 支持: 链接、行内代码、粗体、斜体、彩色字体
   const regex =
     /\[([^\]]+)\]\(([^)]+)\)|`(.+?)`|\*\*(.+?)\*\*|\*(.+?)\*|<color=(.+?)>(.+?)<\/color>/g
   let lastIndex = 0
@@ -73,7 +71,6 @@ const parseInlineMarkdown = (text: string, theme: any): React.ReactNode[] => {
       if (beforeText) parts.push(beforeText)
     }
     if (match[1] && match[2]) {
-      // 链接: [text](url)
       const linkText = match[1]
       const linkUrl = match[2]
       parts.push(
@@ -86,28 +83,24 @@ const parseInlineMarkdown = (text: string, theme: any): React.ReactNode[] => {
         </Text>
       )
     } else if (match[3]) {
-      // 行内代码: `code`
       parts.push(
         <Text key={match.index} style={[styles.markdownInlineCode, { color: theme['c-primary'] }]}>
           {match[3]}
         </Text>
       )
     } else if (match[4]) {
-      // 粗体: **text**
       parts.push(
         <Text key={match.index} style={{ fontWeight: 'bold', color: theme['c-font'] }}>
           {match[4]}
         </Text>
       )
     } else if (match[5]) {
-      // 斜体: *text*
       parts.push(
         <Text key={match.index} style={{ fontStyle: 'italic', color: theme['c-font'] }}>
           {match[5]}
         </Text>
       )
     } else if (match[6] && match[7]) {
-      // 彩色字体: <color=#FF0000>text</color>
       parts.push(
         <Text key={match.index} style={{ color: match[6] }}>
           {match[7]}
@@ -164,7 +157,6 @@ const MarkdownText = ({ content }: { content: string }) => {
     while (i < lines.length) {
       const line = lines[i]
 
-      // 代码块: ```
       if (line.trim().startsWith('```')) {
         const codeLines: string[] = []
         i++
@@ -172,12 +164,11 @@ const MarkdownText = ({ content }: { content: string }) => {
           codeLines.push(lines[i])
           i++
         }
-        i++ // 跳过结束的 ```
+        i++
         result.push(<CodeBlock key={`code-${i}`} code={codeLines.join('\n')} theme={theme} />)
         continue
       }
 
-      // 视频: [video](url)
       const videoMatch = line.match(/^\[video\]\((.*?)\)$/)
       if (videoMatch) {
         const [, url] = videoMatch
@@ -188,7 +179,6 @@ const MarkdownText = ({ content }: { content: string }) => {
         continue
       }
 
-      // 图片: ![alt](url) 或 ![alt][size](url)
       const imageMatch = line.match(/^!\[(.*?)\](?:\[(\d+)\])?\((.*?)\)$/)
       if (imageMatch) {
         const [, alt, sizeStr, url] = imageMatch

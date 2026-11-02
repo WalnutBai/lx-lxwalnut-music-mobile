@@ -9,8 +9,7 @@ import { SETTING_SEARCH_MAP } from './settingSearchIndex'
 
 export type ContextSearchScope = 'online' | 'mylist' | 'local' | 'webdav' | 'onedrive' | 'setting'
 
-/** 设置所属分组的标识（与 Vertical/Main.tsx 的 GROUPS 一一对应） */
-export type GroupId = 'play' | 'platform' | 'basic' | 'content' | 'theme' | 'download' | 'data' | 'about'
+export type GroupId = 'play' | 'basic' | 'content' | 'lyric' | 'theme' | 'data' | 'about'
 
 export type ContextSearchResult =
   | {
@@ -69,15 +68,11 @@ const normalize = (value: string | null | undefined) => (value ?? '').trim().toL
 const matches = (query: string, values: Array<string | null | undefined>) =>
   values.some((value) => normalize(value).includes(query))
 
-// 组表必须与 Vertical/Main.tsx 的 GROUPS（openSettingGroup 校验用的真实 8 组）一一对应，
-// 否则搜索结果点击时 groupId 校验不过，设置页不会跳转。
+// ⚠️ 2026-11-02：`theme` 已从设置页整组移出、变成侧栏独立页（`nav_theme`）。
+// 这里保留该分组只是为了让主题相关设置项还能被搜到 —— `ContextSearchManager` 见到
+// `groupId === 'theme'` 会直接 `setNavActiveId('nav_theme')`，不走 `openSettingGroup`。
+// 桌面歌词**没有**跟着走：它是设置页里的 `lyric` 分组，照常走 `openSettingGroup`。
 const SETTING_GROUPS = [
-  {
-    groupId: 'platform',
-    title: '平台设置',
-    subtitle: '网易、QQ、酷狗账号与接口配置',
-    keywords: '平台 账号 登录 网易 QQ 酷狗 小米 Cookie 接口',
-  },
   {
     groupId: 'basic',
     title: '基础设置',
@@ -97,16 +92,16 @@ const SETTING_GROUPS = [
     keywords: '搜索 歌单 列表 收藏 标签 排序',
   },
   {
-    groupId: 'theme',
-    title: '主题与布局',
-    subtitle: '主题、背景、界面外观与桌面歌词',
-    keywords: '主题 背景 图片 透明度 颜色 字体 外观 桌面歌词',
+    groupId: 'lyric',
+    title: '桌面歌词',
+    subtitle: '桌面歌词的显示、样式与对齐',
+    keywords: '桌面歌词 歌词 字号 透明度 对齐 主题 行数 宽度',
   },
   {
-    groupId: 'download',
-    title: '下载管理',
-    subtitle: '下载任务、音质与文件处理',
-    keywords: '下载 路径 文件名 音质 并发',
+    groupId: 'theme',
+    title: '主题管理',
+    subtitle: '主题、背景与界面外观',
+    keywords: '主题 背景 图片 透明度 颜色 字体 外观 深色',
   },
   {
     groupId: 'data',
@@ -122,17 +117,6 @@ const SETTING_GROUPS = [
   },
 ] as const
 
-/**
- * 设置搜索索引（SETTING_INDEX）直接来自 `settingSearchIndex.ts` 的权威映射：
- * 该映射由脚本扫描「真实渲染的设置组件树」生成，每个键都对应一个实际可打开的设置项，
- * 并精确归属到它所在的设置分组（与 Vertical/Main.tsx 的 GROUPS 一致）。
- *
- * 这样做彻底取代了原先「按 i18n key 前缀猜分组 + 一堆特例覆盖」的脆弱逻辑：
- * 之前大量键（状态文案、已移除的死键、被错误移动的键）会被搜到，且分组常猜错。
- * 现在只有真正存在的设置能被搜到，且「位于X组」与点击跳转的 groupId 完全一致。
- *
- * 注意：新增/改名/移动设置后，需重跑 `.tmp/gen-setting-v3.js` 重新生成 `settingSearchIndex.ts`。
- */
 const SETTING_INDEX = Object.entries(SETTING_SEARCH_MAP)
   .map(([key, groupId]) => {
     const label = (zhCN as Record<string, unknown>)[key]

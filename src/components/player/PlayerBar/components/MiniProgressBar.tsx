@@ -4,7 +4,6 @@ import { useProgress } from '@/store/player/hook'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 
-// inset: 卡片圆角较大时，进度条两端向内收缩的像素值，避免端点被圆角裁切
 const MiniProgressBar = ({ inset = 0 }: { inset?: number }) => {
   const theme = useTheme()
   const { progress } = useProgress()

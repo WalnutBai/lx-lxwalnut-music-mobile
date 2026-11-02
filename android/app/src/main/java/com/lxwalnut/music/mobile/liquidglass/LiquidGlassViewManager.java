@@ -9,17 +9,6 @@ import com.facebook.react.uimanager.SimpleViewManager;
 import com.facebook.react.uimanager.ThemedReactContext;
 import com.facebook.react.uimanager.annotations.ReactProp;
 
-/**
- * 液态玻璃视图管理器（RN paper 旧架构，与 LE Music 的 LiquidGlassViewManager 同构）。
- *
- * 单位约定（2026-10-03 逆向 LE Music 1.3.9 后与其完全对齐）：
- * - cornerRadius / refractionHeight / refractionOffset / highlightWidth /
- *   shadowBlur / shadowOffsetY / edgeMargin：JS 传 dp，此处换算为 px
- * - blurRadius：JS 传 raw px，不换算（LE 同款：其 JS 传 8*effect、原生不换算并钳制 ≤50；
- *   半径超过约 25px 后 createBlurEffect 实际不再增强，dp 换算出的大值必然失效）
- * - dispersion / tintAlpha / glassAlpha / highlightAlpha / shadowAlpha：JS 传什么用什么，不做换算
- * - tintColor：RN 自动把 '#ffffff' 等颜色串转换为 int（ColorPropConverter），缺省白色
- */
 public class LiquidGlassViewManager extends SimpleViewManager<LiquidGlassView> {
 
   public static final String REACT_CLASS = "LiquidGlassView";
@@ -58,7 +47,6 @@ public class LiquidGlassViewManager extends SimpleViewManager<LiquidGlassView> {
 
   @ReactProp(name = "blurRadius", defaultFloat = 0f)
   public void setBlurRadius(@NonNull LiquidGlassView view, float value) {
-    // LE 同款：raw 值直传，不 dp 换算（原生侧再做 ≤50 钳制）
     view.setBlurRadius(value);
   }
 
@@ -89,7 +77,6 @@ public class LiquidGlassViewManager extends SimpleViewManager<LiquidGlassView> {
 
   @ReactProp(name = "highlightWidth", defaultFloat = 0f)
   public void setHighlightWidth(@NonNull LiquidGlassView view, float value) {
-    // JS 传 dp，换算 px（边缘描边带宽）
     view.setHighlightWidth(PixelUtil.toPixelFromDIP(value));
   }
 
@@ -100,26 +87,22 @@ public class LiquidGlassViewManager extends SimpleViewManager<LiquidGlassView> {
 
   @ReactProp(name = "shadowBlur", defaultFloat = 0f)
   public void setShadowBlur(@NonNull LiquidGlassView view, float value) {
-    // JS 传 dp，换算 px（投影衰减半径）
     view.setShadowBlur(PixelUtil.toPixelFromDIP(value));
   }
 
   @ReactProp(name = "shadowOffsetY", defaultFloat = 0f)
   public void setShadowOffsetY(@NonNull LiquidGlassView view, float value) {
-    // JS 传 dp，换算 px（投影下移量）
     view.setShadowOffsetY(PixelUtil.toPixelFromDIP(value));
   }
 
   @ReactProp(name = "edgeMargin", defaultFloat = 0f)
   public void setEdgeMargin(@NonNull LiquidGlassView view, float value) {
-    // JS 传 dp，换算 px（玻璃矩形四周的投影留白）
     view.setEdgeMargin(PixelUtil.toPixelFromDIP(value));
   }
 
   @Override
   public void onDropViewInstance(@NonNull LiquidGlassView view) {
     super.onDropViewInstance(view);
-    // 释放 RenderEffect/RenderNode 引用，避免泄漏
     view.release();
   }
 }

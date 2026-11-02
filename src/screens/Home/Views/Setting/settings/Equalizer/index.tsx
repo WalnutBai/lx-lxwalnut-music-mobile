@@ -32,9 +32,6 @@ import { logError } from '@/utils/audioFxLog'
 
 type Status = 'loading' | 'ready' | 'error' | 'unsupported'
 
-// 模块级「UI 快照」：均衡器只初始化一次，此后折叠/展开重挂载时直接用快照同步恢复
-// 全部界面状态，首帧即是 ready + 滑块停留在上次位置，绝不再闪「初始化中」、滑块从 0 跳起。
-// 快照在每次配置变化（开关/滑块/预设/自定义预设增删）时随 storage 一起更新。
 interface EqSnapshot {
   bands: number
   range: [number, number]
@@ -59,16 +56,10 @@ const formatFreq = (freq: number): string => {
 
 const formatDb = (mb: number): string => `${(mb / 100).toFixed(1)} dB`
 
-// 适配不同 ROM：getCenterFreq 有的返回 Hz，有的返回 mHz（Hz*1000）。
-// Android 标准返回 mHz（毫赫兹），真实 EQ 中心频率不会高于 20kHz（=20000Hz）。
-// 以 20000 为界：raw > 20000 视为 mHz 除以 1000（如 60000→60Hz、230000→230Hz），
-// raw <= 20000 视为已是 Hz（如 60、14000），避免把 60Hz 误判成 60kHz。
 const normalizeFreq = (raw: number): number => {
   return raw > 20000 ? raw / 1000 : raw
 }
 
-// 均衡器预设中文名：按 Android 标准 Equalizer 预设索引顺序映射，覆盖常见 10 种；
-// 超出范围的用「预设N」兜底，保证界面全中文、不依赖厂商返回的英文/本地化名。
 const PRESET_NAMES_CN = [
   '默认',
   '古典',
@@ -81,22 +72,18 @@ const PRESET_NAMES_CN = [
   '流行',
   '摇滚',
 ]
-// 内置标准预设曲线锚点（millibel，5 个语义频段位置：极低/低/中/高/极高，与 PRESET_NAMES_CN 一一对应）。
-// 仅作降级展示的「形状」；实际段数由设备 getNumberOfBands() 决定，点预设时按设备段数插值展开，
-// 保证 5 段/10 段设备全部滑块都能动。播放时若原生 applied=true 会用真实读回曲线覆盖。
 const PRESET_ANCHORS = [
-  [0, 0, 0, 0, 0], // 默认
-  [100, 100, 0, 100, 100], // 古典
-  [300, 0, -100, 0, 0], // 舞曲
-  [0, 0, 0, 0, 0], // 平直
-  [100, 0, 0, 0, 100], // 民谣
-  [200, 0, -100, 0, 200], // 重金属
-  [300, 100, 0, 0, 0], // 嘻哈
-  [200, 0, 0, 0, 200], // 爵士
-  [0, 100, 200, 100, 0], // 流行
-  [200, 0, -100, 0, 200], // 摇滚
+  [0, 0, 0, 0, 0],
+  [100, 100, 0, 100, 100],
+  [300, 0, -100, 0, 0],
+  [0, 0, 0, 0, 0],
+  [100, 0, 0, 0, 100],
+  [200, 0, -100, 0, 200],
+  [300, 100, 0, 0, 0],
+  [200, 0, 0, 0, 200],
+  [0, 100, 200, 100, 0],
+  [200, 0, -100, 0, 200],
 ]
-// 把 5 锚点按设备实际频段数 bands 线性插值展开，结果 snap 到 100 的整数倍（与滑块 step 一致）
 const resampleCurve = (anchor: number[], bands: number): number[] => {
   const out: number[] = []
   if (bands <= 0) return out
@@ -112,7 +99,6 @@ const resampleCurve = (anchor: number[], bands: number): number[] => {
   }
   return out
 }
-// 自定义预设在「保存设备段数」与「当前设备段数」不同时，按长度线性插值重采样
 const resampleTo = (levels: number[], toBands: number): number[] => {
   if (toBands <= 0) return []
   if (levels.length === toBands) return [...levels]
@@ -151,23 +137,16 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   const [showSaveInput, setShowSaveInput] = useState(false)
   const [newName, setNewName] = useState('')
 
-  // 同步刷新 UI 快照：每次配置/选择变化后调用，保证「折叠→展开」恢复到最新界面状态。
-  // 快照模块级持有，跨重挂载存活；值与本次渲染的最新 state 保持一致。
   const updateSnapshot = useCallback((patch: Partial<EqSnapshot>) => {
     if (!eqSnapshot) return
     eqSnapshot = { ...eqSnapshot, ...patch }
   }, [])
 
-  // 把界面初始化为「可调节」状态：有播放器会话则绑定播放器（EQ 作用于音乐），
-  // 否则原生自动用保活轨道（EQ 始终可创建，调音板永久显示可调）
   const init = useCallback(async () => {
     if (!isSupported()) {
       setStatus('unsupported')
       return
     }
-    // ⚠️ 关键：已有快照则不再初始化。折叠/展开导致的重挂载直接同步恢复 UI，
-    // 首帧即为 ready、滑块停在原位，不闪「初始化中」、不从 0 跳。
-    // 播放会话绑定仍由 useEffect 里的 onStateChange(Playing/Paused) → applySavedEq() 负责。
     if (eqSnapshot) {
       setBands(eqSnapshot.bands)
       setRange(eqSnapshot.range)
@@ -203,8 +182,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       const presetList: { label: string; nativeIndex: number }[] = []
       for (let i = 0; i < presetCount; i++) {
         const label = getPresetNameCn(i)
-        // 隐藏「平直」预设：仅界面不展示，保留原生索引对齐（不动 PRESET_NAMES_CN / PRESET_ANCHORS），
-        // 以免后面「民谣/重金属/嘻哈…」错映射到错误的系统预设
         if (label === '平直') continue
         presetList.push({ label, nativeIndex: i })
       }
@@ -235,7 +212,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       setSelectedPreset(initPreset)
       setSelectedCustomId(initCustomId)
       setStatus('ready')
-      // 首次初始化完成：写入快照，后续重挂载直接恢复，不再重复初始化
       eqSnapshot = {
         bands: bandCount,
         range: [min, max],
@@ -249,7 +225,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
         customPresets: cps,
       }
 
-      // 用本地 bandCount 直接下发，避免闭包中 bands 状态尚未更新
       if (saved) {
         setEnabled(saved.enabled)
         if (saved.preset >= 0) {
@@ -264,15 +239,10 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     }
   }, [])
 
-  // 进入界面即初始化（调音板永久显示）；监听播放状态：播放/恢复时把 EQ 挂到播放器会话。
-  // 注意：Stopped/None 时不再清零会话（setSessionId(0)）——否则会把 EQ 拽回保活占位轨道，
-  // 导致播放中均衡器完全失效（与 AudioFx 已修复的同类 bug 对齐；
-  // 播放器会话已在原生用 generateAudioSessionId() 固定，挂着的会话不会因暂停/停止失效）。
   useEffect(() => {
     void init()
     const unsub = onStateChange((state) => {
       if (state === 'Playing' || state === 'Paused') {
-        // 播放/恢复：把均衡器切到播放器会话并套用已保存配置
         void applySavedEq()
       }
     })
@@ -316,13 +286,11 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
 
   const handlePreset = useCallback(
     async (index: number) => {
-      // 先用内置标准曲线兜底（保活会话未播放时也能立刻切换可见），原生成功再覆盖
       const fallback = resampleCurve(PRESET_ANCHORS[index] ?? [], bands)
       const next: number[] = new Array(bands).fill(0).map((_, i) => fallback[i] ?? 0)
       try {
         const res = await getPresetLevels(index)
         if (res.applied && res.levels.length === bands) {
-          // 原生真实生效：用真实读回曲线
           for (let i = 0; i < bands; i++) next[i] = res.levels[i]
         } else {
           logError(`eq_apply_skipped stage=use_preset preset=${index} reason=unsupported action=use_builtin_curve`)
@@ -330,9 +298,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       } catch (e: any) {
         logError(`eq_preset_levels_failed stage=get_preset_levels code=${e?.code ?? 'unknown'} reason=${e?.message ?? 'unknown'}`)
       }
-      // 关键修复：无论原生 usePreset 是否成功，都把最终曲线下发到原生 Equalizer，
-      // 让点击预设即时生效（不必等下次播放/暂停触发 applySavedEq）。
-      // 仅在已绑定有效会话时有效；session=0（未播放且无保活会话）时原生会抛错，这里静默忽略。
       try {
         for (let i = 0; i < bands; i++) setBandLevel(i, next[i] ?? 0)
       } catch (e: any) {
@@ -347,7 +312,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     [enabled, levels, bands, updateSnapshot]
   )
 
-  // 应用命名自定义预设：用其保存的曲线（按当前设备段数重采样）下发，并标记选中
   const handleCustomPreset = useCallback(
     async (cp: CustomPreset) => {
       const next = resampleTo(cp.levels, bands)
@@ -361,7 +325,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     [bands, enabled, updateSnapshot]
   )
 
-  // 把当前滑块曲线保存为命名自定义预设
   const handleSaveCustom = useCallback(async () => {
     const name = newName.trim()
     if (!name) return

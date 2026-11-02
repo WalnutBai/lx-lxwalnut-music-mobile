@@ -4,10 +4,6 @@ import Menu, { type Menus, type MenuType, type Position } from '@/components/com
 import { hasDislike } from '@/core/dislikeList'
 import { existsFile } from '@/utils/fs'
 import { useSettingValue } from '@/store/setting/hook'
-import { pushPlaylist } from '@/core/xiaomusic/xiaomiPlaylistService'
-import { getListMusics } from '@/core/list'
-import listState from '@/store/list/state'
-import { toast } from '@/utils/tools'
 import { LIST_IDS } from '@/config/constant'
 import { showPlaybackIdentity } from '@/utils/music'
 
@@ -45,13 +41,6 @@ export interface ListMenuType {
 
 export type { Position }
 
-const getListName = (listId: string): string => {
-  if (listId === listState.defaultList.id) return listState.defaultList.name
-  if (listId === listState.loveList.id) return listState.loveList.name
-  const userList = listState.userList.find((l) => l.id === listId)
-  return userList?.name || ''
-}
-
 const hasEditMetadata = async (musicInfo: LX.Music.MusicInfo) => {
   if (musicInfo.source != 'local') return false
   return existsFile(musicInfo.meta.filePath)
@@ -69,7 +58,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const menuPlayMV = useSettingValue('menu.playMV')
   const menuSongDetail = useSettingValue('menu.songDetail')
   const menuDislike = useSettingValue('menu.dislike')
-  const xiaomiCookie = useSettingValue('common.xiaomi_cookie')
   const showPlaybackIdentitySetting = useSettingValue('debug.showPlaybackIdentity')
 
   const menuSetting = useMemo(
@@ -106,7 +94,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       const menu: Menus[number][] = []
 
       if (isTempList) {
-        // 播放列表：仅保留"稍后播放"、"分享歌曲"、"移除"
         if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
         if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
         menu.push({ action: 'remove', label: t('delete') })
@@ -117,7 +104,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
       if (musicInfo.source != 'local') menu.push({ action: 'download', label: t('download') })
       menu.push({ action: 'add', label: t('add_to') })
-      if (xiaomiCookie) menu.push({ action: 'pushToXiaomi', label: t('push_to_xiaomi_speaker') })
       menu.push({ action: 'move', label: t('move_to') })
       menu.push({ action: 'changePosition', label: t('change_position') })
       menu.push({ action: 'toggleSource', label: t('toggle_source') })
@@ -133,9 +119,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       if (musicInfo.source === 'wy') {
         menu.push({ action: 'artistDetail', label: t('artist_detail') })
         menu.push({ action: 'albumDetail', label: t('album_detail') })
-        menu.push({ action: 'similarSongs', label: '相似歌曲' })
+        menu.push({ action: 'similarSongs', label: global.i18n.t('similar_songs') })
         if (musicInfo.meta.mv && menuSetting.playMV) {
-          menu.push({ action: 'playMv', label: '播放MV' })
+          menu.push({ action: 'playMv', label: global.i18n.t('play_mv') })
         }
       }
 
@@ -143,7 +129,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         menu.push({ action: 'artistDetail', label: t('artist_detail') })
         menu.push({ action: 'albumDetail', label: t('album_detail') })
         if (musicInfo.meta.vid && menuSetting.playMV) {
-          menu.push({ action: 'playMv', label: '播放MV' })
+          menu.push({ action: 'playMv', label: global.i18n.t('play_mv') })
         }
       }
 
@@ -151,14 +137,14 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         menu.push({ action: 'artistDetail', label: t('artist_detail') })
         menu.push({ action: 'albumDetail', label: t('album_detail') })
         if (menuSetting.playMV) {
-          menu.push({ action: 'playMv', label: '播放MV' })
+          menu.push({ action: 'playMv', label: global.i18n.t('play_mv') })
         }
       }
 
       if (menuSetting.dislike)
         menu.push({ action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') })
       menu.push({ action: 'clearCache', label: t('clear_music_cache') })
-      if (showPlaybackIdentitySetting) menu.push({ action: 'playbackIdentity', label: '播放标识' })
+      if (showPlaybackIdentitySetting) menu.push({ action: 'playbackIdentity', label: global.i18n.t('playback_identity') })
       menu.push({ action: 'remove', label: t('delete') })
 
       if (musicInfo.source == 'local') {
@@ -189,11 +175,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         props.onAdd(info)
         break
       case 'pushToXiaomi':
-        getListMusics(info.listId).then((songs) => {
-          pushPlaylist(songs, getListName(info.listId), info.index).catch((err) => {
-            toast('推送失败: ' + (err?.message || String(err)))
-          })
-        })
         break
       case 'move':
         props.onMove(info)

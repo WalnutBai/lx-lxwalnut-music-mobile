@@ -1,10 +1,12 @@
 import { memo, useCallback, useMemo, useState, useEffect, useRef } from 'react'
 import {
+  StyleSheet,
   View,
   TouchableOpacity,
   FlatList,
   ActivityIndicator,
   RefreshControl,
+  Modal,
   Animated,
   PanResponder,
   BackHandler,
@@ -16,13 +18,16 @@ import {
 import { useMyList, useActiveListId, useListFetching } from '@/store/list/hook'
 import { setActiveList, updateUserListPosition } from '@/core/list'
 import { getListMusics, getListPrevSelectId } from '@/utils/data'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
-import { createStyle } from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
+import Input from '@/components/common/Input'
 import { isMylistPageActive, setMylistBackHandler } from '@/utils/mylistBackState'
+import { consumeOpenMyListRequest } from '@/core/openMyListRequest'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { useHorizontalMode } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
@@ -51,7 +56,26 @@ interface ListItemInfo {
   name: string
   cover: string
   total: number
+  duration?: number
   isFixed: boolean
+}
+
+const parseInterval = (value: unknown): number => {
+  if (typeof value === 'number') return value > 0 ? value : 0
+  if (typeof value !== 'string' || !value) return 0
+  const parts = value.split(':').map((n) => Number(n))
+  if (parts.some((n) => !Number.isFinite(n))) return 0
+  return parts.reduce((acc, n) => acc * 60 + n, 0)
+}
+
+const formatTotalDuration = (sec: number): string => {
+  if (!Number.isFinite(sec) || sec <= 0) return ''
+  const total = Math.round(sec)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad = (n: number) => (n < 10 ? `0${n}` : String(n))
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
 }
 
 interface DragAnim {
@@ -75,18 +99,18 @@ const FixedPlaylistCard = memo(
     pageScale,
     onPress,
     onShowMenu,
+    inset,
   }: {
     item: ListItemInfo
     rowHeight: number
     pageScale: number
     onPress: () => void
     onShowMenu: (item: ListItemInfo, position: MenuPosition) => void
+    inset?: boolean
   }) => {
     const theme = useTheme()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
-    // 整页等比缩放（基准 = 用户手机横屏 869dp，见 getPageScale）：
-    // 手机（≤869）k=1，所有数值与原状逐像素一致；大屏整页同乘一个系数
     const k = pageScale
     const s = (v: number) => Math.round(v * k)
     const si = (v: number) => Math.round(getIconSize(v) * k)
@@ -106,7 +130,16 @@ const FixedPlaylistCard = memo(
     }
 
     return (
-      <Animated.View style={[styles.cardContainer, { height: rowHeight, paddingHorizontal: s(15) }]}>
+      <Animated.View
+        style={[
+          styles.cardContainer,
+          { height: inset ? rowHeight - 8 : rowHeight, paddingHorizontal: s(15) },
+          inset && [
+            styles.insetCard,
+            { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+          ],
+        ]}
+      >
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
           <Image
             url={item.cover}
@@ -118,7 +151,9 @@ const FixedPlaylistCard = memo(
             </Text>
             {item.total > 0 ? (
               <Text size={12} color={theme['c-font-label']} style={k > 1 ? { fontSize: st(12) } : undefined}>
-                {item.total} 首
+                {inset
+                  ? `${item.total} 首歌曲${item.duration ? ` · ${formatTotalDuration(item.duration)}` : ''}`
+                  : `${item.total} 首`}
               </Text>
             ) : null}
           </View>
@@ -131,7 +166,7 @@ const FixedPlaylistCard = memo(
         >
           <Icon
             name="dots-vertical"
-            color={theme['c-350']}
+            color={theme['c-font-label']}
             size={12}
             rawSize={k > 1 ? si(12) : undefined}
           />
@@ -162,6 +197,7 @@ const PlaylistCard = memo(
     onDragCancel,
     onTouchStart,
     onTouchEnd,
+    inset,
   }: {
     item: ListItemInfo
     userListIndex: number
@@ -182,14 +218,13 @@ const PlaylistCard = memo(
     onDragCancel: () => void
     onTouchStart: () => void
     onTouchEnd: () => void
+    inset?: boolean
   }) => {
     const theme = useTheme()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const isActivatedRef = useRef(false)
-    // 整页等比缩放（基准 = 用户手机横屏 869dp，见 getPageScale）：
-    // 手机（≤869）k=1，所有数值与原状逐像素一致；大屏整页同乘一个系数
     const k = pageScale
     const s = (v: number) => Math.round(v * k)
     const si = (v: number) => Math.round(getIconSize(v) * k)
@@ -294,7 +329,11 @@ const PlaylistCard = memo(
     const transform = isDragSource ? [{ translateY }, { scale }] : [{ translateY }]
     const elevation = isDragSource ? 8 : 0
     const shadowOpacity = isDragSource ? 0.25 : 0
-    const backgroundColor = isDragSource ? theme['c-primary-background-active'] : 'transparent'
+    const backgroundColor = isDragSource
+      ? theme['c-primary-background-active']
+      : inset
+        ? theme['c-content-background']
+        : 'transparent'
 
     return (
       <Animated.View
@@ -302,7 +341,7 @@ const PlaylistCard = memo(
         style={[
           styles.cardContainer,
           {
-            height: rowHeight,
+            height: inset ? rowHeight - 8 : rowHeight,
             paddingHorizontal: s(15),
             backgroundColor,
             opacity,
@@ -314,6 +353,10 @@ const PlaylistCard = memo(
             shadowOffset: { width: 0, height: 2 },
             shadowRadius: 4,
           },
+          inset && [
+            styles.insetCard,
+            { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+          ],
         ]}
       >
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
@@ -327,7 +370,9 @@ const PlaylistCard = memo(
             </Text>
             {item.total > 0 ? (
               <Text size={12} color={theme['c-font-label']} style={k > 1 ? { fontSize: st(12) } : undefined}>
-                {item.total} 首
+                {inset
+                  ? `${item.total} 首歌曲${item.duration ? ` · ${formatTotalDuration(item.duration)}` : ''}`
+                  : `${item.total} 首`}
               </Text>
             ) : null}
           </View>
@@ -353,7 +398,7 @@ const PlaylistCard = memo(
         >
           <Icon
             name="dots-vertical"
-            color={theme['c-350']}
+            color={theme['c-font-label']}
             size={12}
             rawSize={k > 1 ? si(12) : undefined}
           />
@@ -363,62 +408,78 @@ const PlaylistCard = memo(
   }
 )
 
-export default memo(() => {
+export default memo(
+  ({
+    onExit,
+    initialListId,
+  }: {
+    onExit?: () => void
+    initialListId?: string | null
+  }) => {
   const theme = useTheme()
+  const surface = useSurface()
   const bottomSafePadding = useBottomPlayerSafePadding()
+  const statusBarHeight = useStatusbarHeight()
+  const showOwnHeader = Boolean(onExit)
+  const useCardRows = true
   const allList = useMyList()
   const activeListId = useActiveListId()
   const isHorizontalMode = useHorizontalMode()
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  const [sortMode, setSortMode] = useState<'default' | 'name' | 'count'>('default')
+  const sortBtnRef = useRef<TouchableOpacity>(null)
+  const [sortMenuPos, setSortMenuPos] = useState<{ x: number; y: number; w: number } | null>(null)
   const columnCount = isHorizontalMode ? 2 : 1
   const flatListRef = useRef<FlatList>(null)
 
-  // 整页等比缩放（基准 = 用户手机横屏实测宽 869dp，见 getPageScale）：
-  // 手机（≤869dp 任何状态）k 恒为 1，行高保持原 scaleSizeH 曲线逐像素不变；
-  // 大屏（车机/投屏）k = W/869，行高、封面、文字、图标、间距全部同乘，
-  // 整页比例与手机完全一致。任意 dp 宽度都有唯一确定的 k，连续适配无断档。
   const { width } = useWindowSize()
   const fontSize = useFontSize()
   const pageScale = useMemo(() => getPageScale(width), [width])
   const rowHeight = pageScale === 1 ? CARD_HEIGHT : Math.round(90 * pageScale * fontSize)
 
-  // 容器尺寸变化（底栏播放器出现/消失、横竖屏切换）必须强制 FlatList 重挂载：
-  // VirtualizedList 挂载后父容器高度再变化时，visibleLength 不会随之更新，
-  // 虚拟化窗口冻结在 initialNumToRender（RN 默认 10）——表现为只渲染前 10 张歌单卡片，
-  // 其余保持 getItemLayout 占位高度但内容空白，必须手动拖动触发 onScroll 才恢复（少数设备复现）。
-  // 这里把容器尺寸并入 FlatList 的 key，尺寸一变即重挂载，虚拟化窗口重新计算。
   const [rootLayoutKey, setRootLayoutKey] = useState('')
   const handleRootLayout = (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     const { width, height } = e.nativeEvent.layout
     const key = `${Math.round(width)}x${Math.round(height)}`
     setRootLayoutKey((prev) => (prev === key ? prev : key))
   }
-  // 恢复完成前禁止保存：FlatList 重挂载（从歌单详情返回）时初始 onScroll(offset=0)
-  // 若保存会覆盖已记忆位置，导致永远回到顶部
   const restoredRef = useRef(false)
 
-  const [listInfoMap, setListInfoMap] = useState<Map<string, { cover: string; total: number }>>(
+  const [listInfoMap, setListInfoMap] = useState<
+    Map<string, { cover: string; total: number; duration: number }>
+  >(
     new Map()
   )
   const [isLoading, setIsLoading] = useState(true)
   const [hasError, setHasError] = useState(false)
-  const [showMusicList, setShowMusicList] = useState(false)
+  const [showMusicList, setShowMusicList] = useState(Boolean(initialListId))
   const [isTouchingDragHandle, setIsTouchingDragHandle] = useState(false)
   const isFirstLoadRef = useRef(true)
+
+  const handleBackToList = useCallback(() => {
+    setShowMusicList(false)
+    setActiveList(LIST_IDS.DEFAULT)
+  }, [])
+
+  const handleBackFromDetail = useCallback(() => {
+    if (initialListId && onExit) {
+      onExit()
+      return
+    }
+    handleBackToList()
+  }, [initialListId, onExit, handleBackToList])
 
   const showMusicListRef = useRef(false)
   useEffect(() => {
     showMusicListRef.current = showMusicList
-    // 同步到全局，让 Home 的 BackHandler 能检查到
-    setMylistBackHandler(showMusicList ? handleBackToList : null)
-  }, [showMusicList, handleBackToList])
+    setMylistBackHandler(showMusicList ? handleBackFromDetail : null)
+  }, [showMusicList, handleBackFromDetail])
 
-  // 长按播放器跳转：卡片视图时先打开音乐列表，List.tsx 挂载后自行跳转
   useEffect(() => {
     const handleJumpPosition = () => {
       if (showMusicListRef.current) return
-      // 卡片视图 → 设置 jumpMyListPosition 标志，List.tsx 挂载时会读取并跳转
       global.lx.jumpMyListPosition = true
-      // 切换到正在播放的列表（如果有）
       const listId = playerState.playMusicInfo.listId
       if (listId && listId !== LIST_IDS.TEMP) {
         setActiveList(listId)
@@ -431,25 +492,12 @@ export default memo(() => {
     }
   }, [])
 
-  // 显式打开某个列表（卡片点击 / 侧边栏子菜单）：切到列表详情视图。
-  // 这里必须绕开下面那个监听 activeListId 的 effect，原因见该 effect 上方注释。
   const openListExplicitly = useCallback((listId: string) => {
-    // 显式选择优先：清掉可能残留的「跳到当前播放列表」标记。
-    // 该标记由 jumpListPosition 流程设置、由 MusicList/List 挂载时消费；
-    // 若 MusicList 已经打开时收到 jumpListPosition，标记不会被消费而残留下来，
-    // 之后 List 再挂载就会跳到播放中的列表，覆盖用户刚点的列表。
     global.lx.jumpMyListPosition = false
-    // setActiveList 内部会同步写 saveListPrevSelectId，
-    // 保证 MusicList/List 与 ActiveList 挂载时读到的都是本次选择的列表
     setActiveList(listId)
     setShowMusicList(true)
   }, [])
 
-  // 侧边栏「我的列表」子菜单的显式入口：无条件进入该列表的详情视图。
-  // 不能依赖下面那个监听 activeListId 的 effect ——
-  //   1) 用户点的列表恰好已经是 activeListId 时，setActiveList 会提前 return、不发事件，effect 不会执行；
-  //   2) 试听列表（LIST_IDS.DEFAULT）被那个 effect 的判断显式排除，永远进不去。
-  // 两种情况下用户都只会停在卡片总览，使子菜单失去意义。
   useEffect(() => {
     const handleOpenMyList = (listId: string) => {
       if (!listId || listId === LIST_IDS.TEMP) return
@@ -461,20 +509,17 @@ export default memo(() => {
     }
   }, [openListExplicitly])
 
-  const handleBackToList = useCallback(() => {
-    setShowMusicList(false)
-    setActiveList(LIST_IDS.DEFAULT)
-  }, [])
+  useEffect(() => {
+    const pending = initialListId ?? consumeOpenMyListRequest()
+    if (pending) openListExplicitly(pending)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openListExplicitly])
 
-  // 从歌单详情返回列表视图（showMusicList 变 false）时重置恢复标记，
-  // 让 FlatList 重新挂载后再次恢复上次位置
   useEffect(() => {
     if (showMusicList) return
     restoredRef.current = false
   }, [showMusicList])
 
-  // 列表视图展示且数据就绪时，恢复上次滚动位置；
-  // 恢复完成前 onScroll 不保存（防初始 offset=0 覆盖记忆）
   useEffect(() => {
     if (showMusicList || isLoading || restoredRef.current) return
     let cancelled = false
@@ -495,19 +540,16 @@ export default memo(() => {
 
   useEffect(() => {
     const onBackPress = () => {
-      // ⚠️ 页面判定（2026-09-27）：与 NewListUI/CategoryList 同因 —— 主页各 nav 页是
-      // PagerView 常驻、不卸载的，用户在我的列表打开详情后横向滑到别的页，本 handler
-      // 仍挂着且注册时间晚于 Home 的兜底 handler（LIFO 后注册先执行），会抢走别的页的
-      // 返回事件。可见页不是我的列表就一律不消费。
       if (!isMylistPageActive()) return false
-      // 若有其他屏幕在栈顶（如 PlayDetail），优先交给 RNN 默认 pop 行为
-      // 否则当 NewListUI 列表详情打开时进入 PlayDetail，第一次返回会被这里拦截
-      // （关闭被盖住的列表详情），导致用户需要按两次返回才能退出 PlayDetail
       if (commonState.componentIds.length > 1) {
         return false
       }
       if (showMusicListRef.current) {
-        handleBackToList()
+        handleBackFromDetail()
+        return true
+      }
+      if (onExit) {
+        onExit()
         return true
       }
       return false
@@ -517,7 +559,7 @@ export default memo(() => {
     return () => {
       subscription.remove()
     }
-  }, [handleBackToList])
+  }, [handleBackFromDetail, onExit])
 
   const heightsRef = useRef<number[]>([])
   const animsRef = useRef<DragAnim[]>([])
@@ -552,21 +594,24 @@ export default memo(() => {
     try {
       const musics = await getListMusics(listId)
       const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
-      return { cover, total: musics.length }
+      const duration = musics.reduce(
+        (acc, m) => acc + parseInterval((m.meta as any)?.interval),
+        0
+      )
+      return { cover, total: musics.length, duration }
     } catch {
-      return { cover: '', total: 0 }
+      return { cover: '', total: 0, duration: 0 }
     }
   }, [])
 
   const refreshListInfo = useCallback(
     async (isBackgroundRefresh = false) => {
-      // 首次加载显示 loading，后台刷新保留已有数据避免闪烁
       if (!isBackgroundRefresh) {
         setIsLoading(true)
       }
       setHasError(false)
       try {
-        const newMap = new Map<string, { cover: string; total: number }>()
+        const newMap = new Map<string, { cover: string; total: number; duration: number }>()
         for (const list of allList) {
           const info = await fetchListInfo(list.id)
           newMap.set(list.id, info)
@@ -621,10 +666,11 @@ export default memo(() => {
     resetAllAnims()
   }, [allList, userLists, resetAllAnims])
 
-  // 兜底入口：其它流程（长按播放器定位、播放临时列表等）只改了 activeListId，
-  // 这里跟随它的变化进入列表详情。注意试听列表（LIST_IDS.DEFAULT）被排除在外，
-  // 因为「返回卡片总览」也会把 activeListId 置为 DEFAULT，放行会导致返回后立刻又被弹回列表。
+  const prevActiveListIdRef = useRef(activeListId)
   useEffect(() => {
+    const changed = prevActiveListIdRef.current !== activeListId
+    prevActiveListIdRef.current = activeListId
+    if (!changed) return
     if (activeListId && activeListId !== LIST_IDS.DEFAULT) {
       setShowMusicList(true)
     }
@@ -638,17 +684,29 @@ export default memo(() => {
   )
 
   const listItems = useMemo(() => {
-    return allList.map((list) => {
+    const items = allList.map((list) => {
       const info = listInfoMap.get(list.id)
       return {
         id: list.id,
         name: list.name,
         cover: info?.cover || '',
         total: info?.total || 0,
+        duration: info?.duration || 0,
         isFixed: list.id === LIST_IDS.DEFAULT || list.id === LIST_IDS.LOVE,
       }
     })
-  }, [allList, listInfoMap])
+    const kw = keyword.trim().toLowerCase()
+    const filtered = kw ? items.filter((item) => item.name.toLowerCase().includes(kw)) : items
+    if (sortMode === 'default') return filtered
+    const head = filtered.filter((item) => item.isFixed)
+    const tail = filtered.filter((item) => !item.isFixed)
+    tail.sort((a, b) =>
+      sortMode === 'name'
+        ? a.name.localeCompare(b.name, 'zh-Hans-CN')
+        : b.total - a.total
+    )
+    return [...head, ...tail]
+  }, [allList, listInfoMap, keyword, sortMode])
 
   const handleLayoutHeight = useCallback((index: number, height: number) => {
     heightsRef.current[index] = height
@@ -799,21 +857,200 @@ export default memo(() => {
     [allList]
   )
 
-  if (showMusicList) {
-    return <MusicList onBack={handleBackToList} />
+  if (__DEV__) {
+    console.log(
+      `[FlatListUI] overview=${!showMusicList} initialListId=${initialListId ?? 'null'} activeListId=${activeListId}`
+    )
   }
+
+  if (showMusicList) {
+    return <MusicList onBack={handleBackFromDetail} />
+  }
+
+  const ownHeaderEl = showOwnHeader ? (
+    <View style={[styles.ownHeader, { paddingTop: statusBarHeight }]}>
+      <TouchableOpacity
+        style={[
+          styles.backBtn,
+          { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+        ]}
+        activeOpacity={0.6}
+        onPress={onExit ?? (() => global.app_event.changeMenuVisible(true))}
+        accessibilityRole="button"
+        accessibilityLabel="返回"
+      >
+        <Icon name="chevron-left" size={18} color={theme['c-font']} />
+      </TouchableOpacity>
+      <Text
+        size={22}
+        color={theme['c-font']}
+        numberOfLines={1}
+        style={styles.ownHeaderTitle}
+      >
+        全部歌单
+      </Text>
+      <View style={styles.headerActions}>
+        <TouchableOpacity
+          style={styles.headerIconBtn}
+          activeOpacity={0.6}
+          onPress={() => toast('批量下载：待接入')}
+          accessibilityRole="button"
+          accessibilityLabel="下载"
+        >
+          <Icon name="download-2" size={20} color={theme['c-font-label']} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.headerIconBtn}
+          activeOpacity={0.6}
+          onPress={() => {
+            setSearchOpen((v) => !v)
+            if (searchOpen) setKeyword('')
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="搜索歌单"
+        >
+          <Icon
+            name="search-2"
+            size={20}
+            color={searchOpen ? theme['c-primary'] : theme['c-font']}
+          />
+        </TouchableOpacity>
+        <TouchableOpacity
+          ref={sortBtnRef}
+          style={styles.headerIconBtn}
+          activeOpacity={0.6}
+          onPress={() => {
+            sortBtnRef.current?.measureInWindow((x, y, w, h) => {
+              setSortMenuPos({ x, y: y + h + 4, w })
+            })
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="排序"
+        >
+          <Icon
+            name="slider"
+            size={20}
+            color={sortMode === 'default' ? theme['c-font'] : theme['c-primary']}
+          />
+        </TouchableOpacity>
+      </View>
+    </View>
+  ) : null
+
+  const ownActionRowEl = showOwnHeader ? (
+    <View style={styles.statRow}>
+      <View style={styles.statLeft}>
+        <Text size={13} color={theme['c-primary-font']} style={styles.statText}>
+          {`${listItems.length} 个歌单`}
+          {sortMode === 'name' ? ' · 按名称' : sortMode === 'count' ? ' · 按歌曲数' : ''}
+          {keyword.trim() ? ` · 搜索“${keyword.trim()}”` : ''}
+        </Text>
+      </View>
+      <TouchableOpacity
+        style={[
+          styles.chip,
+          {
+            backgroundColor: surface.surface,
+            borderColor: surface.border,
+            borderWidth: StyleSheet.hairlineWidth,
+          },
+        ]}
+        activeOpacity={0.7}
+        onPress={() => listNameEditRef.current?.showCreate(userLists.length)}
+        accessibilityRole="button"
+      >
+        <Icon name="add_folder" size={15} color={theme['c-primary']} />
+        <Text size={12} color={theme['c-primary']} style={styles.chipText}>
+          新建歌单
+        </Text>
+      </TouchableOpacity>
+    </View>
+  ) : null
+
+  const sortMenuEl =
+    showOwnHeader && sortMenuPos ? (
+      <Modal
+        transparent
+        visible
+        animationType="fade"
+        onRequestClose={() => setSortMenuPos(null)}
+      >
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => setSortMenuPos(null)}
+        />
+        <View
+          style={[
+            styles.sortMenu,
+            {
+              top: sortMenuPos.y,
+              right: Math.max(12, width - (sortMenuPos.x + sortMenuPos.w)),
+              // 排序菜单：与底栏同款暗色卡
+              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
+              borderColor: theme['c-surface-border'],
+            },
+          ]}
+        >
+            {(
+              [
+                ['default', '默认顺序（拖动排序的结果）'],
+                ['name', '按歌单名称'],
+                ['count', '按歌曲数量'],
+              ] as const
+            ).map(([key, label]) => (
+              <TouchableOpacity
+                key={key}
+                style={styles.sortMenuItem}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setSortMode(key)
+                  setSortMenuPos(null)
+                }}
+              >
+                <Text
+                  size={14}
+                  color={sortMode === key ? theme['c-primary'] : theme['c-font']}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+                {sortMode === key ? (
+                  <Icon name="checkbox-marked" size={18} color={theme['c-primary']} />
+                ) : null}
+              </TouchableOpacity>
+            ))}
+        </View>
+      </Modal>
+    ) : null
+
+  const ownSearchEl =
+    showOwnHeader && searchOpen ? (
+      <View style={styles.searchRow}>
+        <Input
+          value={keyword}
+          onChangeText={setKeyword}
+          placeholder="搜索歌单名"
+          autoFocus
+          style={[styles.searchInput, { backgroundColor: theme['c-primary-input-background'] }]}
+        />
+      </View>
+    ) : null
 
   if (hasError) {
     return (
-      <View style={styles.errorContainer}>
-        <Text size={16} color={theme['c-font']} style={styles.errorText}>
-          加载失败
-        </Text>
-        <TouchableOpacity onPress={refreshListInfo} style={styles.retryButton}>
-          <Text size={14} color={theme['c-primary-font']}>
-            点击尝试重新加载
+      <View style={styles.content}>
+        {ownHeaderEl}
+        <View style={styles.errorContainer}>
+          <Text size={16} color={theme['c-font']} style={styles.errorText}>
+            加载失败
           </Text>
-        </TouchableOpacity>
+          <TouchableOpacity onPress={() => void refreshListInfo()} style={styles.retryButton}>
+            <Text size={14} color={theme['c-primary-font']}>
+              点击尝试重新加载
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     )
   }
@@ -823,13 +1060,14 @@ export default memo(() => {
 
     if (item.isFixed) {
       return (
-        <View style={isHorizontalMode ? styles.columnItem : undefined}>
+        <View style={columnCount > 1 ? styles.columnItem : undefined}>
           <FixedPlaylistCard
             item={item}
             rowHeight={rowHeight}
             pageScale={pageScale}
             onPress={() => handleItemPress(item)}
             onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
+            inset={useCardRows}
           />
         </View>
       )
@@ -838,7 +1076,7 @@ export default memo(() => {
     const isDragSource = draggingIndex === userListIndex
 
     return (
-      <View style={isHorizontalMode ? styles.columnItem : undefined}>
+      <View style={columnCount > 1 ? styles.columnItem : undefined}>
         <PlaylistCard
           item={item}
           userListIndex={userListIndex}
@@ -848,6 +1086,7 @@ export default memo(() => {
           onShowMenu={showMenu}
           isDragging={draggingIndex != null}
           isDragSource={isDragSource}
+          inset={useCardRows}
           translateY={anim.translateY}
           scale={anim.scale}
           opacity={anim.opacity}
@@ -866,6 +1105,10 @@ export default memo(() => {
 
   return (
     <View style={styles.content} onLayout={handleRootLayout}>
+      {ownHeaderEl}
+      {ownActionRowEl}
+      {ownSearchEl}
+      {sortMenuEl}
       {isLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator color={theme['c-primary-font']} size="large" />
@@ -878,15 +1121,16 @@ export default memo(() => {
             data={listItems}
             renderItem={renderItem}
             numColumns={columnCount}
-            // 兜底：极少数设备上播放后再进列表，虚拟化窗口不随滚动扩展（只渲染默认 10 项）。
-            // 初始渲染量给到超过单屏容量（CARD_HEIGHT 固定，竖屏 1 列约 6~7 张、横屏 2 列约 10 张），
-            // 即使窗口扩展失效首屏也是完整的。
             initialNumToRender={20}
             columnWrapperStyle={columnCount > 1 ? styles.columnWrapper : undefined}
             keyExtractor={(item) => item.id}
             onScroll={handleScroll}
             style={styles.listContainer}
-            contentContainerStyle={[styles.listContentContainer, { paddingBottom: bottomSafePadding }]}
+            contentContainerStyle={[
+              styles.listContentContainer,
+              { paddingBottom: bottomSafePadding },
+              useCardRows && styles.insetListContent,
+            ]}
             scrollEnabled={draggingIndex == null}
             getItemLayout={(_, index) => ({
               length: rowHeight,
@@ -924,17 +1168,78 @@ export default memo(() => {
       )}
     </View>
   )
-})
+  }
+)
 
 const styles = createStyle({
   content: {
     flex: 1,
   },
+  ownHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 12,
+    paddingRight: 12,
+    paddingBottom: 6,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 2,
+  },
+  ownHeaderTitle: { flex: 1, marginLeft: 7, fontWeight: '500' },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  headerIconBtn: { padding: 6, marginLeft: 10, alignItems: 'center', justifyContent: 'center' },
+  statRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  statLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  statText: { marginLeft: 0 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginLeft: 8,
+  },
+  chipText: { marginLeft: 4 },
+  searchRow: { paddingHorizontal: 12, paddingBottom: 8 },
+  searchInput: { borderRadius: 999, height: 36 },
+  insetCard: {
+    marginBottom: 8,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden' as const,
+  },
+  insetListContent: {
+    paddingHorizontal: 12,
+  },
+  sortMenu: {
+    position: 'absolute',
+    minWidth: 160,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 6,
+  },
+  sortMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 42,
+    paddingHorizontal: 14,
+  },
   listContainer: {
     flex: 1,
   },
-  // 悬浮迷你播放器不再占据布局高度，列表底部留出它的高度，
-  // 保证滑到底时最后一张歌单卡片仍可点到
   listContentContainer: {},
   columnWrapper: {
     justifyContent: 'flex-start',

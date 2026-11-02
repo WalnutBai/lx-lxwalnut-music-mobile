@@ -3,9 +3,6 @@ import { weapi } from './utils/crypto'
 import musicDetailApi from './musicDetail'
 
 export default {
-  /**
-   * 获取专辑详情和歌曲
-   */
   async getAlbum(albumId, retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('获取专辑详情失败'))
     const requestObj = httpFetch(`https://music.163.com/weapi/v1/album/${albumId}`, {

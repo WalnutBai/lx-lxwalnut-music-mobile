@@ -28,13 +28,11 @@ public class CacheModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void getAppCacheSize(Promise promise) {
-    // 计算缓存大小
     long fileSize = 0;
     // File filesDir = getReactApplicationContext().getFilesDir();// /data/data/package_name/files
     File cacheDir = getReactApplicationContext().getCacheDir();// /data/data/package_name/cache
     // fileSize += getDirSize(filesDir);
     fileSize += getDirSize(cacheDir);
-    // 2.2版本才有将应用缓存转移到sd卡的功能
     if (isMethodsCompat(android.os.Build.VERSION_CODES.FROYO)) {
       File externalCacheDir = Utils.getExternalCacheDir(getReactApplicationContext());//"<sdcard>/Android/data/<package_name>/cache/"
       fileSize += getDirSize(externalCacheDir);
@@ -43,16 +41,12 @@ public class CacheModule extends ReactContextBaseJavaModule {
     promise.resolve(String.valueOf(fileSize));
   }
 
-  //清除缓存
   @ReactMethod
   public void clearAppCache(Promise promise) {
     CacheClearAsyncTask asyncTask = new CacheClearAsyncTask(cacheModule, promise);
     asyncTask.execute(10);
   }
 
-  /**
-   * 清除app缓存
-   */
   public void clearCache() {
 
     getReactApplicationContext().deleteDatabase("webview.db");
@@ -61,10 +55,8 @@ public class CacheModule extends ReactContextBaseJavaModule {
     getReactApplicationContext().deleteDatabase("webviewCache.db");
     getReactApplicationContext().deleteDatabase("webviewCache.db-shm");
     getReactApplicationContext().deleteDatabase("webviewCache.db-wal");
-    //清除数据缓存
     // clearCacheFolder(getReactApplicationContext().getFilesDir(), System.currentTimeMillis());
     clearCacheFolder(getReactApplicationContext().getCacheDir(), System.currentTimeMillis());
-    //2.2版本才有将应用缓存转移到sd卡的功能
     if (isMethodsCompat(android.os.Build.VERSION_CODES.FROYO)) {
       clearCacheFolder(Utils.getExternalCacheDir(getReactApplicationContext()), System.currentTimeMillis());
     }

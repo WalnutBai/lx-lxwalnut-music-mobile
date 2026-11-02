@@ -19,7 +19,6 @@ export interface HotSearchType {
 
 export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
 
-/** 会话级缓存：搜索页反复进入/卸载重挂时不丢数据，数据未变则零更新（榜单封面固定缓存同款思路） */
 const listCache = new Map<Source, List>()
 
 const isSameList = (a: List, b: List) =>
@@ -49,7 +48,6 @@ const ListItem = ({
 
 export default forwardRef<HotSearchType, ListProps>((props, ref) => {
   const sourceRef = useRef<Source>('all')
-  // 挂载即从缓存同步取值：首帧就有数据，不再「先空后蹦」
   const [list, setList] = useState<List>(() => listCache.get(sourceRef.current) ?? [])
   const listRef = useRef<List>(list)
   const [loading, setLoading] = useState(false)
@@ -65,7 +63,6 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
   }, [])
 
   const applyList = (words: List) => {
-    // 数据与当前一致：不触发任何更新
     if (isSameList(listRef.current, words)) return
     listRef.current = words
     setList(words)
@@ -73,7 +70,6 @@ export default forwardRef<HotSearchType, ListProps>((props, ref) => {
 
   const load = (source: Source, refresh = false) => {
     const cached = listCache.get(source)
-    // 缓存命中且非手动刷新：直接展示缓存，不转 loading、不发请求、数据不变零更新
     if (!refresh && cached) {
       sourceRef.current = source
       applyList(cached)

@@ -1,7 +1,3 @@
-// 通用分类歌曲详情页（文件夹 / 专辑 / 歌手详情共用）
-// 点击任意单曲 → 自动把当前分类全部歌曲设为播放队列（无「全部播放」按钮，后台队列逻辑保留）
-// 单曲行更多菜单（复用 Menu 组件）含「文件信息 / 本地删除」
-// 系统侧滑/返回键 → 返回上一级列表（拦截并消费事件，避免触发 App 级「再按一次退出」）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler, FlatList, View, TouchableOpacity } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
@@ -39,34 +35,23 @@ export default ({
 }) => {
   const theme = useTheme()
   const bottomSafePadding = useBottomPlayerSafePadding()
-  // Dock 滚动折叠（X3）：只转发纵向滚动；无 Provider 时返回 undefined，零开销
-  // Dock 折叠已删除（2026-10-30），原先为折叠接的 onScroll 转发一并移除
   const t = useI18n()
   const playMusicInfo = usePlayMusicInfo()
-  // 整页等比（基准 = 用户手机横屏实测 869dp，见 getPageScale）：
-  // 手机（≤869dp）k=1 行高/行内尺寸与原版逐像素一致；车机/投屏整页同乘 k
   const { width: windowW } = useWindowSize()
   const pageScale = getPageScale(windowW)
   const appFontSize = useFontSize()
   const rowHeight =
     pageScale > 1 ? Math.round(LIST_ITEM_HEIGHT * pageScale * appFontSize) : ITEM_HEIGHT
-  // 单曲更多菜单
   const menuRef = useRef<MenuType>(null)
   const [menuSong, setMenuSong] = useState<LocalSong | null>(null)
 
-  // 系统侧滑/返回键 → 返回上一级列表（LocalMusic 不在导航栈，不拦截会触发 App 级退出确认）
   const onBackRef = useRef(onBack)
   onBackRef.current = onBack
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      // ⚠️ 页面判定（2026-09-27）：本详情页有两个宿主 —— 主页 nav_local_music 页，以及
-      // 新版「我的列表」里打开的「本地音乐」卡片（nav_love 页内）。宿主页是 PagerView
-      // 常驻、不卸载的，用户打开本页后横滑到别的页，handler 仍注册着且注册时间晚（LIFO
-      // 先执行），会抢走别的页的返回事件。可见页不是宿主页之一就一律不消费。
       const pageVisible =
         commonState.navActiveId === 'nav_local_music' || commonState.navActiveId === 'nav_love'
       if (!pageVisible) return false
-      // 若有其他屏幕在栈顶（如 PlayDetail），交给 RNN 默认 pop，不抢第一次返回
       if (commonState.componentIds.length > 1) return false
       if (onBackRef.current) {
         onBackRef.current()
@@ -79,13 +64,11 @@ export default ({
 
   const handlePlay = useCallback(
     (index: number) => {
-      // 点击单曲 → 自动把当前分类（本详情页）全部歌曲载入播放队列
       void playSongs(songs, index)
     },
     [songs]
   )
 
-  // 单曲更多菜单：编辑标签 / 文件信息 / 本地删除
   const fileInfoModalRef = useRef<FileInfoModalType>(null)
   const menus: Menus = useMemo(
     () => [
@@ -100,7 +83,6 @@ export default ({
     setMenuSong(song)
     menuRef.current?.show(position)
   }, [])
-  // 编辑标签
   const metadataEditRef = useRef<MetadataEditType>(null)
   const editTargetRef = useRef<LocalSong | null>(null)
   const handleUpdateMetadata = useCallback<MetadataEditProps['onUpdate']>((info) => {
@@ -120,7 +102,6 @@ export default ({
       } else if (menu.action === 'fileInfo' && menuSong) {
         fileInfoModalRef.current?.show(menuSong)
       } else if (menu.action === 'remove' && menuSong) {
-        // 本地删除：确认后真正删除本地文件，删除成功才从曲库移除
         void confirmDialog({
           message: t('local_music_delete_local_confirm', { name: menuSong.name }),
           confirmButtonText: t('local_music_delete_local_btn'),
@@ -203,7 +184,6 @@ export default ({
         ListEmptyComponent={emptyComponent}
         extraData={playMusicInfo?.id}
       />
-      {/* 单曲更多菜单 */}
       <Menu
         ref={menuRef}
         menus={menus}
@@ -211,9 +191,7 @@ export default ({
         presentation="sheet"
         musicInfo={menuSong ? toMusicInfo(menuSong) : null}
       />
-      {/* 编辑标签弹窗 */}
       <MetadataEditModal ref={metadataEditRef} onUpdate={handleUpdateMetadata} />
-      {/* 文件信息弹窗 */}
       <FileInfoModal ref={fileInfoModalRef} />
     </View>
   )

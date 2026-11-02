@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Animated, Easing, View } from 'react-native'
+import { Animated, Easing, View, useWindowDimensions } from 'react-native'
 import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook'
-import { useWindowSize } from '@/utils/hooks'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { createStyle } from '@/utils/tools'
 import { HEADER_HEIGHT_RAW } from './components/Header'
@@ -15,17 +14,10 @@ import usePageScale from './usePageScale'
 
 export default memo(({ componentId }: { componentId: string }) => {
   const musicInfo = usePlayerMusicInfo()
-  const { width: winWidth, height: winHeight } = useWindowSize()
+  const { width: winWidth, height: winHeight } = useWindowDimensions()
   const { s } = usePageScale()
   const statusBarHeight = useStatusbarHeight()
   const isPlay = useIsPlay()
-  // ⚠️ 共享元素转场（navigation.ts:154-161）需要目标侧封面在转场开始时是「空封面」，
-  // 由转场把底部播放栏的缩略图补间过来；这里改为直接渲染真图，
-  // 转场会失去起点 → 打开动画实际不会播放。2026-09-16 按用户要求回退半成品动画，
-  // 详见 memory/2026-09-16.md。要恢复动画需连同 SonglistDetail 那半套一起重做。
-  // 封面旋转 / 尺寸 / 圆角都是「四套独立配置」字段，必须按当前方向档案读取。
-  // 若读扁平值，竖屏→横屏的首帧仍会拿到竖屏的 coverSpin=false / coverRadius，
-  // 圆形封面会先被当成矩形、随后才切回圆形（要等被动 effect 同步完才纠正）。
   const isCoverSpin = usePlayDetailProfileValue('playDetail.isCoverSpin')
   const coverSizeRaw = usePlayDetailProfileValue('playDetail.style.coverSize')
   const coverSize = typeof coverSizeRaw === 'number' && !isNaN(coverSizeRaw) ? coverSizeRaw : 100
@@ -33,8 +25,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   const spinValue = useRef(new Animated.Value(0)).current
   const animationRef = useRef<Animated.CompositeAnimation | null>(null)
   const isAnimating = useRef(false)
-  // 原生驱动下 spinValue.stopAnimation(cb) 的回调是异步的（走 NativeAnimatedAPI.getValue），
-  // 可能在 stopAnimation() 之后才回来。每次启停都递增该令牌，作废尚未触发的旧回调。
   const animTokenRef = useRef(0)
   const isUnmounted = useRef(false)
 
@@ -55,8 +45,6 @@ export default memo(({ componentId }: { componentId: string }) => {
     isAnimating.current = true
     const token = ++animTokenRef.current
     spinValue.stopAnimation((value) => {
-      // 回调是异步的，可能在 stopAnimation() 之后才触发；此时必须丢弃，
-      // 否则会把已停止的旋转重新启动。
       if (isUnmounted.current || token !== animTokenRef.current || !isAnimating.current) return
       animationRef.current = createAnimation(value)
       animationRef.current.start(({ finished }) => {
@@ -70,7 +58,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [spinValue, createAnimation, isCoverSpin])
 
   const stopAnimation = useCallback(() => {
-    // 先作废挂起中的启动回调，再处理停止
     animTokenRef.current++
     if (!isAnimating.current) return
     isAnimating.current = false
@@ -108,8 +95,6 @@ export default memo(({ componentId }: { componentId: string }) => {
   })
 
   const imageContainerStyle = useMemo(() => {
-    // 页面等比系数：三个固定输入（左距/按钮位/页头高）与窗口同曲线缩放，
-    // 使封面在任何分辨率下都与整页比例一致（见 usePageScale）
     const marginLeft = s(marginLeftRaw)
     const btnWidth = s(BTN_WIDTH_RAW)
     const headerHeight = s(HEADER_HEIGHT_RAW)

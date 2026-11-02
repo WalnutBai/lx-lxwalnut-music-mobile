@@ -15,7 +15,6 @@ import { peekJumpIntent, clearJumpIntent, getPlayingMusicInfo } from '@/core/jum
 
 type Page = 'home' | 'playlists' | 'collected' | 'liked' | 'daily' | 'newSongs' | 'topCard'
 
-/** 跳转意图里的 `section`（= listId 后缀）→ 本页的 Page */
 const REC_SECTION_TO_PAGE: Partial<Record<string, Page>> = {
   recommend: 'daily',
   everyday: 'newSongs',
@@ -25,7 +24,6 @@ export default memo(() => {
   const playlists = useKgSubscribedPlaylists()
   const bottomSafePadding = useBottomPlayerSafePadding()
   const [page, setPage] = useState<Page>('home')
-  // 长按播放器定位：需要滚到目标歌曲时把歌曲信息交给子列表
   const [jumpScrollInfo, setJumpScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
 
   const pageRef = useRef<Page>(page)
@@ -71,7 +69,6 @@ export default memo(() => {
   }, [page])
 
   const goHome = useCallback(() => {
-    // 返回卡片墙时无条件清掉跳转意图与定位信息，避免残留污染下一次跳转
     clearJumpIntent()
     setJumpScrollInfo(null)
     setPage('home')
@@ -81,15 +78,8 @@ export default memo(() => {
     const intent = peekJumpIntent()
     if (!intent || intent.source !== 'kg') return
 
-    /**
-     * @param keepIntent 目标子页是否会自己消费意图。
-     *   只有 `PlaylistList`（我的歌单/收藏歌单）和 `KgTopCard`（歌曲推荐）会；
-     *   其余子页都是靠 `initialScrollToInfo` 这个 prop 拿信息，所以必须在这里清掉意图，
-     *   否则它会残留下来，等用户下次手动进入本页时被误当成一次新的跳转。
-     */
     const go = (nextPage: Page, scrollInfo: LX.Music.MusicInfoOnline | null, keepIntent = false) => {
       if (pageRef.current === nextPage) {
-        // 已经停在目标子页：子列表会靠 jumpListPosition 事件自己滚过去
         clearJumpIntent()
         return
       }
@@ -111,7 +101,6 @@ export default memo(() => {
     }
 
     if (intent.kind === 'topCard') {
-      // cardId 由 KgTopCard 自己从 playMusicInfo.listId 解析，它挂载时会 peek 一次意图
       go('topCard', null, true)
       return
     }
@@ -127,18 +116,14 @@ export default memo(() => {
         go('liked', playingMusicInfo)
         return
       }
-      // 我的歌单 / 收藏歌单 里的卡片：PlaylistList 会同时查两个列表并打开命中的那张
       go('playlists', null, true)
       return
     }
 
-    // 其余 kind（personalFm / cloud / userList / search / playHistory）不属于本页
     clearJumpIntent()
   }, [])
 
   useEffect(() => {
-    // 挂载时先消费一次：OnlinePlaylist 在 nav 切换时会卸载重挂本组件，
-    // 这正是「切到酷狗平台页」的时机。
     handleJumpPosition()
     global.app_event.on('jumpListPosition', handleJumpPosition)
     return () => {
@@ -156,7 +141,6 @@ export default memo(() => {
     [goHome, page]
   )
 
-  // 手动点卡片进入子页：清掉跳转上下文，避免被上一次的定位信息干扰
   const goPage = useCallback((next: Page) => {
     clearJumpIntent()
     setJumpScrollInfo(null)
@@ -186,7 +170,6 @@ export default memo(() => {
           count="每日更新"
           onPress={() => goPage('daily')}
         />
-        {/* 前四张卡片顺序（每日推荐/我喜欢/我的歌单/收藏歌单）为三平台统一规范，不要调整 */}
         <OnlinePlaylistCard
           icon="heartbeat"
           title="我喜欢"

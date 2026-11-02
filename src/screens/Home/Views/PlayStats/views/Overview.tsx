@@ -45,7 +45,6 @@ const SOURCE_KEY_MAP: Record<string, string> = {
   local: 'play_stats_source_local',
 }
 
-/** 数字 + 说明的格子 */
 const StatCell = memo(({ value, label }: { value: string; label: string }) => {
   const theme = useTheme()
   return (
@@ -60,7 +59,6 @@ const StatCell = memo(({ value, label }: { value: string; label: string }) => {
   )
 })
 
-/** 「最爱 xx」一行 */
 const FavoriteRow = memo(
   ({
     label,
@@ -99,7 +97,6 @@ const FavoriteRow = memo(
   }
 )
 
-/** 排行榜一行 */
 const RankRow = memo(
   ({
     index,
@@ -143,7 +140,6 @@ const RankRow = memo(
   }
 )
 
-/** 偏好画像里的一组横向标签 */
 const PreferenceGroup = memo(
   ({ label, items, emptyText }: { label: string; items: TopItem[]; emptyText: string }) => {
     const theme = useTheme()
@@ -254,10 +250,6 @@ export default memo(({ list, now }: Props) => {
         toast(t('play_stats_calendar_unplayable'))
         return
       }
-      // ⚠️ 必须先按 musicInfo.id 去重再交给播放器：listMusicOverwrite（listManage.ts:224）
-      // 写入 TEMP 列表时会按 musicInfo.id 去重，而最近播放里同一首歌有多条统计记录
-      //（musicInfo 相同、统计记录 id 不同）。若不去重，playList 用的下标是含重复的
-      // 原始下标，索引到去重后的列表就错位/越界 —— 点 A 播 B、下标越界时点了没反应。
       const seen = new Set<string>()
       const deduped: StatsItem[] = []
       for (const item of playable) {
@@ -267,9 +259,6 @@ export default memo(({ list, now }: Props) => {
         deduped.push(item)
       }
       const target = items[index]
-      // ⚠️ 必须按 musicInfo.id 定位：去重保留的是每首歌第一条记录，点击的行可能是
-      // 同一首歌的后继重复记录（记录 id 不同、musicInfo 相同），按记录 id 找会 miss
-      // 而回退到 0（永远播去重后第一条）。
       const targetMid = (target?.musicInfo as LX.Music.MusicInfo | null)?.id
       const targetIndex = Math.max(
         deduped.findIndex((i) => (i.musicInfo as LX.Music.MusicInfo | null)?.id === targetMid),
@@ -302,7 +291,6 @@ export default memo(({ list, now }: Props) => {
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSafePadding }]}>
       <View style={isLandscape ? styles.grid : undefined}>
-        {/* ① 本月听歌报告 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_monthly_title')}
@@ -329,7 +317,6 @@ export default memo(({ list, now }: Props) => {
           </View>
         </Card>
 
-        {/* ② 这个月最常听 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_favorite_title')}
@@ -354,7 +341,6 @@ export default memo(({ list, now }: Props) => {
           />
         </Card>
 
-        {/* ③ 听歌习惯 */}
         <Card style={isLandscape ? styles.gridCard : undefined} title={t('play_stats_habit_title')}>
           <View style={styles.cellRow}>
             <StatCell
@@ -399,7 +385,6 @@ export default memo(({ list, now }: Props) => {
           </View>
         </Card>
 
-        {/* ④ 长期偏好画像 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_preference_title')}
@@ -425,7 +410,6 @@ export default memo(({ list, now }: Props) => {
           />
         </Card>
 
-        {/* ⑤ 听歌热力图 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_heatmap_title')}
@@ -439,7 +423,6 @@ export default memo(({ list, now }: Props) => {
           />
         </Card>
 
-        {/* ⑥ 最近播放 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_recent_title')}
@@ -475,7 +458,6 @@ export default memo(({ list, now }: Props) => {
           )}
         </Card>
 
-        {/* ⑦ 听歌时长排行 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_rank_time_title')}
@@ -501,7 +483,6 @@ export default memo(({ list, now }: Props) => {
           )}
         </Card>
 
-        {/* ⑧ 播放次数排行 */}
         <Card
           style={isLandscape ? styles.gridCard : undefined}
           title={t('play_stats_rank_count_title')}

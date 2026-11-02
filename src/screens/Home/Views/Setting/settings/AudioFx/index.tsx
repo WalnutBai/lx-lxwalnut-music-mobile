@@ -37,9 +37,6 @@ const DEFAULT_CONFIG: AudioFxConfig = {
 
 type Status = 'loading' | 'ready' | 'error' | 'unsupported'
 
-// SliderRow / Module 必须定义在组件外（模块作用域）：若定义在组件函数体内，
-// 每次父组件重渲染都会生成新的组件类型，React 会把它判为"不同组件"而反复卸载/重建内部 Slider，
-// 拖动时原生滑块被频繁重建，导致滑块位置跳变、渲染错乱。提升到模块作用域后类型身份稳定，不再重建。
 type AudioFxStyles = Record<string, any>
 
 const SliderRow = memo(
@@ -60,7 +57,6 @@ const SliderRow = memo(
     step: number
     value: number
     onChange: (v: number) => void
-    /** 松手时才落盘（拖动过程中不写存储），与均衡器一致 */
     onComplete?: () => void
   }) => (
     <View style={styles.sliderRow}>
@@ -119,19 +115,15 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     values: [],
   })
 
-  // 拖动时要以「最新配置」为基准做增量修改，但 setState 是异步的，闭包里拿到的 config 会滞后一帧，
-  // 于是用 ref 镜像一份最新值。这与均衡器 handleBandChange 用函数式 setLevels(prev => ...) 取最新值同理。
   const cfgRef = useRef<AudioFxConfig>(config)
   const setCfg = useCallback((next: AudioFxConfig) => {
     cfgRef.current = next
     setConfig(next)
   }, [])
-  /** 落盘（仅在松手 / 切开关 / 选混响预设 / 恢复默认时调用，绝不在拖动过程中调用） */
   const persist = useCallback(() => {
     void saveAudioFxConfig(cfgRef.current)
   }, [])
 
-  // 把配置整体下发到原生（仅初始化与恢复默认时调用；拖动路径绝不走这里）
   const applyConfigToNative = useCallback((cfg: AudioFxConfig) => {
     try {
       setBassEnabled(cfg.bass.enabled)
@@ -147,17 +139,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     }
   }, [])
 
-  /**
-   * 滑块拖动中的轻量更新路径 —— 完全对齐均衡器 handleBandChange 的做法：
-   * 只做两件事「更新本地状态」+「一次目标原生调用」。
-   *
-   * ⚠️ 绝不能在这里写存储、打日志、或重新下发整份配置：
-   * 旧实现每个滑动帧都会执行「5 个 setXEnabled + 存储写盘 + 5 组 JSON.stringify 日志」，
-   * 而原生每个 setXEnabled 又会 ensureEffects() → applyAllStates() 重跑全部 5 个音效，
-   * 单帧放大成数十次跨桥调用与上百行 logcat，滑块渲染滞后 3~10 秒；
-   * 滞后期间原生滑块处于 isSliding 状态会忽略受控 value，松手后迟到的旧 value 才落下来，
-   * 于是滑块被拉回旧位置 —— 这正是「拉到最高会一帧一帧往上跳」「回不到初始位置」的原因。
-   */
   const patch = useCallback(
     <K extends keyof AudioFxConfig>(
       key: K,
@@ -168,13 +149,11 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       try {
         native?.()
       } catch {
-        // 原生模块缺失（未打包）时静默忽略，界面照常可调、配置照常保存
       }
     },
     [setCfg]
   )
 
-  /** 开关切换：只动这一个音效，不再连带重跑其余 4 个 */
   const toggle = useCallback(
     (key: keyof AudioFxConfig, enabled: boolean) => {
       patch(key, { enabled } as any, () => {
@@ -213,8 +192,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
       setCfg(cfg)
       setReverbPresets(presets)
       setStatus('ready')
-      // 原生音效模块已编译进安装包时，绑定当前会话并下发已保存配置（预览用）；
-      // 未打包（原生模块缺失）时跳过，但控件照常渲染，配置可保存，打包后自动生效
       if (isSupported()) {
         const sid = await getPlayerSessionId()
         if (sid > 0) setSessionId(sid)
@@ -226,9 +203,6 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
     }
   }, [applyConfigToNative, setCfg])
 
-  // 进入即绑定会话；播放/恢复时切到播放器会话并套用配置。
-  // 注意：非播放状态（Stopped/None）不再清零会话——否则会触发原生 releaseSessionEffects()
-  // 把正在生效的音效实例销毁，导致切歌/停止后音效消失。保留当前绑定会话即可（暂停后音频会话仍存在）。
   useEffect(() => {
     void init()
     const unsub = onStateChange((state) => {

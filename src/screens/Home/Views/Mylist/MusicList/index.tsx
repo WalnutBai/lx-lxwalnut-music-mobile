@@ -54,9 +54,7 @@ import {
 } from '@/components/OnlineList/listAction.ts'
 import { useSettingValue } from '@/store/setting/hook.ts'
 import { updateSetting } from '@/core/common.ts'
-import { getMvUrl as getWyMvUrl } from '@/utils/musicSdk/wy/mv.js'
-import { getMvUrl as getTxMvUrl } from '@/utils/musicSdk/tx/mv.js'
-import { getMvUrl as getKgMvUrl } from '@/utils/musicSdk/kg/mv.js'
+import { openMvFromMusicInfo } from '@/core/mv'
 import commonState from '@/store/common/state'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
 import syncSourceList from '@/core/syncSourceList'
@@ -92,8 +90,6 @@ export default ({ onBack }: MusicListProps) => {
   const isShowSearchBarModeBar = useRef(false)
   const selectedInfoRef = useRef<SelectInfo>()
 
-  // 左边缘右滑返回：左边缘起手时直接成为 responder（该区域无点击/滚动需求），
-  // 非左边缘的触摸/滚动完全不干扰（onStartShouldSetPanResponder 返回 false）
   const EDGE_SWIPE_WIDTH = 30
   const SWIPE_BACK_THRESHOLD = 50
   const panResponder = useRef(
@@ -179,73 +175,7 @@ export default ({ onBack }: MusicListProps) => {
   }, [])
 
   const handlePlayMv = useCallback((info: SelectInfo) => {
-    console.log('[MV] 点击播放MV, source:', info.musicInfo.source, 'musicInfo:', info.musicInfo)
-
-    if (info.musicInfo.source === 'wy') {
-      const mvId = info.musicInfo.meta.mv
-      if (!mvId) {
-        console.log('[MV] 网易云: 无MV ID')
-        return
-      }
-      console.log('[MV] 网易云: 获取MV URL, mvId:', mvId)
-      getWyMvUrl(mvId)
-        .then((data) => {
-          console.log('[MV] 网易云: 获取MV URL成功:', data)
-          global.app_event.showVideoPlayer(data.url)
-        })
-        .catch((err) => {
-          console.error('[MV] 网易云: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '获取MV失败')
-        })
-    } else if (info.musicInfo.source === 'tx') {
-      const vid = info.musicInfo.meta.vid
-      if (!vid) {
-        console.log('[MV] QQ: 无VID')
-        return
-      }
-      console.log('[MV] QQ: 获取MV URL, vid:', vid)
-      getTxMvUrl(vid)
-        .then((data) => {
-          console.log('[MV] QQ: 获取MV URL成功:', data)
-          global.app_event.showVideoPlayer(data.url)
-        })
-        .catch((err) => {
-          console.error('[MV] QQ: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '获取MV失败')
-        })
-    } else if (info.musicInfo.source === 'kg') {
-      const mixSongId =
-        info.musicInfo.meta.mixSongId || info.musicInfo.mixSongId || info.musicInfo.meta.songId
-      const songName = info.musicInfo.name
-      const singerName = info.musicInfo.singer
-      if (!mixSongId) {
-        console.log('[MV] 酷狗: 无mixSongId')
-        toast('无法获取歌曲ID')
-        return
-      }
-      console.log(
-        '[MV] 酷狗: 开始获取MV, mixSongId:',
-        mixSongId,
-        'songName:',
-        songName,
-        'singerName:',
-        singerName
-      )
-      getKgMvUrl(String(mixSongId), songName, singerName)
-        .then((data) => {
-          console.log('[MV] 酷狗: 获取MV URL成功:', data)
-          if (data && data.url) {
-            global.app_event.showVideoPlayer(data.url)
-          } else {
-            console.log('[MV] 酷狗: 返回数据无URL:', data)
-            toast('获取MV链接失败')
-          }
-        })
-        .catch((err) => {
-          console.error('[MV] 酷狗: 获取MV失败:', err instanceof Error ? err.message : err)
-          toast(err.message || '该歌曲暂无MV')
-        })
-    }
+    void openMvFromMusicInfo(info.musicInfo)
   }, [])
 
   const showMenu = useCallback(
@@ -348,16 +278,28 @@ export default ({ onBack }: MusicListProps) => {
   }, [currentListId, isCollected, syncing])
 
   const currentList = useMemo(() => {
-    return listState.allList.find((l) => l.id === currentListId)
-  }, [currentListId])
+    const found = listState.allList.find((l) => l.id === currentListId)
+    if (found) return found
+    /*
+      ⚠️ 2026-11-03 修「点本地歌单却显示旧界面『播放列表』」：
+      试听列表（`LIST_IDS.TEMP` / 动态 temp id）**不在 `allList` 里**，原来它因 `!currentList`
+      直接掉进「自绘顶栏 + 平铺行」的旧分支。这里补一条同形记录，让它与其它本地列表
+      一样走 `SonglistDetail`（新样式：圆返回键 / 信息卡 / 控制卡 / 卡片行）。
+    */
+    if (!currentListId) return undefined
+    return {
+      id: currentListId,
+      name: listState.tempList?.name || t('list_name_temp'),
+      origin: 'created',
+    } as unknown as (typeof listState.allList)[number]
+  }, [currentListId, t])
 
   const [collectedCover, setCollectedCover] = useState('')
   const [collectedDesc, setCollectedDesc] = useState('')
-  /** 收藏歌单的本地副本（详情页本地数据模式的数据源），本地库变更时由订阅实时刷新 */
   const [collectedMusics, setCollectedMusics] = useState<LX.Music.MusicInfoOnline[]>([])
 
   useEffect(() => {
-    if (!isCollected || !currentList) return
+    if (!currentList) return
     console.log(
       `[歌单加载] MusicList collected playlist start`,
       JSON.stringify({
@@ -384,7 +326,6 @@ export default ({ onBack }: MusicListProps) => {
       let musics = await getListMusics(currentList.id)
       if (cancelled) return
       applyMusics(musics)
-      // 诊断：本地副本实际内容（含用户手动添加的歌）。若这里数量不含新加的歌，说明加歌没写进本地库
       logListHead('local copy loaded', musics, `listId=${currentList.id}`)
 
       const cover = musics.length > 0 ? musics[0].meta?.picUrl || '' : ''
@@ -423,18 +364,14 @@ export default ({ onBack }: MusicListProps) => {
     }
   }, [isCollected, currentList])
 
-  // 收藏歌单本地副本变更（手动加歌 / 删除等）→ 实时刷新本地副本，与上游「本地标签加歌立刻可见」机制一致。
-  // 详情槽位（songlistState.listDetailInfo）只在本歌单视图打开中才同步，避免污染其他页面正在使用的共享槽位。
   useEffect(() => {
-    if (!isCollected || !currentList) return
+    if (!currentList) return
     let cancelled = false
     const handleChange = (ids: string[]) => {
       if (!ids.includes(currentList.id)) return
       void getListMusics(currentList.id).then((list) => {
-        // 防止快速切换歌单时，过期回调把旧歌单的数据写进新歌单的视图
         if (cancelled) return
         const castedList = list as LX.Music.MusicInfoOnline[]
-        // 诊断：本地库变更事件到达（手动加歌/删除后必触发）。若此行不出现，加歌没有走本地写入
         logListHead(
           'local copy event updated',
           castedList,
@@ -457,12 +394,22 @@ export default ({ onBack }: MusicListProps) => {
   const isOldMyListUI = useSettingValue('list.isOldMyListUI')
   const songlistDetailInfo = useMemo<ListInfoItem | null>(() => {
     if (isOldMyListUI) return null
-    if (!isCollected || !currentList || !currentList.source || !currentList.sourceListId) return null
-    const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
-    if (!detailId) return null
+    if (!currentList) return null
+    if (isCollected && currentList.source && currentList.sourceListId) {
+      const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
+      if (!detailId) return null
+      return {
+        id: detailId,
+        source: currentList.source,
+        name: currentList.name,
+        author: '',
+        img: collectedCover || undefined,
+        desc: collectedDesc || undefined,
+      }
+    }
     return {
-      id: detailId,
-      source: currentList.source,
+      id: currentList.id,
+      source: 'local' as LX.OnlineSource,
       name: currentList.name,
       author: '',
       img: collectedCover || undefined,
@@ -479,6 +426,11 @@ export default ({ onBack }: MusicListProps) => {
           initialScrollToInfo={null}
           useLocalData
           localMusics={collectedMusics}
+          /*
+            ⚠️ 这里是**页内整页**用法（不是覆盖层）：不能让宿主顶栏让开，
+            否则「我的列表」那条顶栏（含「搜索歌单内的歌曲」）会连同搜索一起消失。
+          */
+          fullscreen={false}
         />
       ) : (<>
           <View style={{ zIndex: 2 }}>

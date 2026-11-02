@@ -1,14 +1,14 @@
 import { memo, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import DorpDownMenu from '@/components/common/DorpDownMenu'
+import Select from './Select'
 import Text from '@/components/common/Text'
 import { updateSetting } from '@/core/common'
 import { useSettingValue } from '@/store/setting/hook'
 
 type RelayTarget = LX.OnlineSource | 'none'
 
-const SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs']
+const SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg']
 
 const SOURCE_LABELS: Record<RelayTarget, string> = {
   none: '关闭',
@@ -17,40 +17,32 @@ const SOURCE_LABELS: Record<RelayTarget, string> = {
   tx: 'QQ',
   wy: '网易',
   mg: '咪咕',
-  qs: '汽水',
 }
 
-const ENABLE_MENUS = [
-  { action: 'disabled', label: '关闭' },
-  { action: 'enabled', label: '开启' },
+const ENABLE_OPTIONS = [
+  { id: 'disabled', label: '关闭' },
+  { id: 'enabled', label: '开启' },
 ]
 
 export default memo(() => {
   const enabled = useSettingValue('player.relayEnabled')
   const relayBySource = useSettingValue('player.relayBySource')
-  const isQishuiEnabled = useSettingValue('debug.enableQishui')
-  const sources = useMemo(
-    () => SOURCES.filter((source) => source !== 'qs' || isQishuiEnabled),
-    [isQishuiEnabled]
-  )
+  const sources = SOURCES
 
-  const targetMenus = useMemo(
-    () => [
-      { action: 'none' as RelayTarget, label: '关闭' },
-      ...sources.map((source) => ({ action: source, label: SOURCE_LABELS[source] })),
-    ],
-    [sources]
-  )
-
-  const targetMenusBySource = useMemo(
+  const targetOptionsBySource = useMemo(
     () =>
       Object.fromEntries(
         sources.map((source) => [
           source,
-          targetMenus.filter((item) => source === 'qs' || item.action !== 'qs'),
+          [
+            { id: 'none' as RelayTarget, label: SOURCE_LABELS.none },
+            ...sources
+              .filter((item) => item !== source)
+              .map((item) => ({ id: item as RelayTarget, label: SOURCE_LABELS[item] })),
+          ],
         ])
-      ) as Record<LX.OnlineSource, Array<{ action: RelayTarget; label: string }>>,
-    [sources, targetMenus]
+      ) as Record<LX.OnlineSource, Array<{ id: RelayTarget; label: string }>>,
+    [sources]
   )
 
   const updateTarget = (source: LX.OnlineSource, target: RelayTarget) => {
@@ -66,34 +58,29 @@ export default memo(() => {
     <View style={styles.container}>
       <View style={styles.row}>
         <Text>转播设置</Text>
-        <DorpDownMenu
-          menus={ENABLE_MENUS}
+        <Select
+          options={ENABLE_OPTIONS}
           activeId={enabled ? 'enabled' : 'disabled'}
-          onPress={({ action }) => updateSetting({ 'player.relayEnabled': action === 'enabled' })}
-        >
-          <View style={styles.picker}>
-            <Text numberOfLines={1}>{enabled ? '开启' : '关闭'}</Text>
-          </View>
-        </DorpDownMenu>
+          onSelect={(id) => {
+            updateSetting({ 'player.relayEnabled': id === 'enabled' })
+          }}
+          minWidth={120}
+        />
       </View>
       {enabled
         ? sources.map((source) => {
-            const configuredTarget = (relayBySource[source] ?? 'none') as RelayTarget
-            const target = source !== 'qs' && configuredTarget === 'qs' ? 'none' : configuredTarget
+            const target = (relayBySource[source] ?? 'none') as RelayTarget
             return (
               <View style={styles.row} key={source}>
                 <Text>{SOURCE_LABELS[source]}</Text>
-                <DorpDownMenu
-                  menus={targetMenusBySource[source].filter(
-                    (item) => item.action === 'none' || item.action !== source
-                  )}
+                <Select
+                  options={targetOptionsBySource[source]}
                   activeId={target}
-                  onPress={({ action }) => updateTarget(source, action as RelayTarget)}
-                >
-                  <View style={styles.picker}>
-                    <Text numberOfLines={1}>{SOURCE_LABELS[target]}</Text>
-                  </View>
-                </DorpDownMenu>
+                  onSelect={(id) => {
+                    updateTarget(source, id as RelayTarget)
+                  }}
+                  minWidth={120}
+                />
               </View>
             )
           })
@@ -110,5 +97,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  picker: { minWidth: 110, paddingHorizontal: 10, paddingVertical: 7, alignItems: 'center' },
 })

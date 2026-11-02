@@ -1,5 +1,3 @@
-// 公告图片映射（本地开发用）
-// 图片存放在 publish/images/ 目录
 
 const announcementImages: Record<string, ReturnType<typeof require>> = {
   'page1.png': require('../../../../publish/images/page1.png'),

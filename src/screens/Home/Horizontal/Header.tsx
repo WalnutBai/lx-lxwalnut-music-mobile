@@ -31,6 +31,12 @@ const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
 
 const HEADER_HEIGHT = _HEADER_HEIGHT * 0.8
 
+const useNavTitle = (id: CommonState['navActiveId']) => {
+  const t = useI18n()
+  if (id === 'nav_webdav' || id === 'nav_onedrive') return t('nav_drive')
+  return t(id)
+}
+
 const Header = () => {
   const theme = useTheme()
   const id = useNavActiveId()
@@ -38,31 +44,31 @@ const Header = () => {
   const playlistTitle = usePlaylistTitle()
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
+  const navTitle = useNavTitle(id)
   const title =
-    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || t(id)
+    titleOverride || (ONLINE_PLAYLIST_NAV_IDS.includes(id) ? playlistTitle : null) || navTitle
   const isSettingDetail =
     id === 'nav_setting' && (Boolean(titleOverride) || global.lx.settingDetailActive)
+  const isSourceTestPage =
+    id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
-  // 有整屏覆盖的子页面（歌单详情等）打开时隐藏顶栏，让覆盖层完全独立
   const hideForFullscreenDetail = useHideHomeHeader()
-  // 样式三里「整页换成样式四页面」的两页（音乐库 → MyPage、搜索 → SearchPage）都自带标题行，
-  // 横屏这条顶栏若还在就是双标题 + 双图标（理由同 `Vertical/Header.tsx`）。
-  // 横屏没有抽屉（常驻 Aside），所以那边不需要补汉堡。
-  const uiLayout = useSettingValue('list.uiLayout')
-  const isV3OwnHeaderPage =
-    uiLayout === 'v3' &&
-    (id === 'nav_my_playlist' ||
-      id === 'nav_tx_playlist' ||
-      id === 'nav_kg_playlist' ||
-      id === 'nav_search' ||
-      // 首页（HomePage）与榜单（LeaderboardPage）也自带标题栏
-      id === 'nav_love' ||
-      id === 'nav_top')
+  const isOwnHeaderPage =
+    id === 'nav_my_playlist' ||
+    id === 'nav_tx_playlist' ||
+    id === 'nav_kg_playlist' ||
+    id === 'nav_search' ||
+    id === 'nav_love' ||
+    id === 'nav_top' ||
+    id === 'nav_plaza_songlist' ||
+    id === 'nav_plugin_manage' ||
+    id === 'nav_theme' ||
+    id === 'nav_download'
   const handleTitlePress = () => {
     if (isSettingDetail) requestSettingDetailBack()
   }
 
-  if (hideForFullscreenDetail || isV3OwnHeaderPage) return null
+  if (hideForFullscreenDetail || isOwnHeaderPage) return null
 
   return (
     <View
@@ -83,7 +89,11 @@ const Header = () => {
           {title}
         </Text>
       </TouchableOpacity>
-      {isSearchPage ? headerComponents[id] : <GlobalSearch />}
+      {isSearchPage ? (
+        headerComponents[id]
+      ) : id !== 'nav_setting' || isSourceTestPage ? null : (
+        <GlobalSearch />
+      )}
     </View>
   )
 }

@@ -66,10 +66,6 @@ dependencies {
     // ExoPlayer Core
     implementation "androidx.media3:media3-exoplayer:1.8.0"
 
-    // FFmpeg 软解渲染器（FfmpegAudioRenderer）：纯软件解码，绕开 HyperOS 对
-    // MediaCodec 音频输入缓冲的 memoryDecrease 钳制，使 192kHz 母带 FLAC 可播。
-    // Jellyfin 官方预编译、版本与 media3 1.8.0 对齐（MediaManager.buildAudioRenderers
-    // 把它插到音频渲染器列表最前）。⚠️ GPL v3：对外分发需注意许可。
     implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1'
 
     // ExoPlayer DASH

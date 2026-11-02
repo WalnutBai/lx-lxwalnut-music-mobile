@@ -20,7 +20,6 @@ export default memo(() => {
         check={isEnableWordByWordLyric}
         label={t('setting_basic_word_by_word_lyric')}
         onChange={setIsEnableWordByWordLyric}
-        helpDesc={t('setting_basic_word_by_word_lyric_tip')}
       />
     </View>
   )

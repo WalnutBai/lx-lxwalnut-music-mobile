@@ -85,13 +85,10 @@ export async function uploadFile(path: string, content: string): Promise<void> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
 
-  // 1. 提取目录路径
   const dirPath = path.substring(0, path.lastIndexOf('/'))
 
-  // 2. 确保目录存在
   await ensureDirectoryExists(cli, dirPath)
 
-  // 3. 上传文件
   await retryLocked(() => cli.putFileContents(path, content, { overwrite: true }), path)
 }
 
@@ -165,21 +162,11 @@ export async function getStat(path: string): Promise<FileStat | null> {
   }
 }
 
-/**
- * 判断 WebDAV 是否已配置（地址与用户名均非空）。
- */
 export function isWebDavConfigured(): boolean {
   const settings = settingState.setting
   return !!(settings['sync.webdav.url'] && settings['sync.webdav.username'])
 }
 
-/**
- * 将本地文件上传到 WebDAV 服务器，自动创建父目录。
- * 使用 RNFetchBlob 流式上传（磁盘→网络），避免 Base64 双拷贝导致大文件 OOM 崩溃。
- * @param localPath 本地临时文件路径
- * @param fileName 上传后的文件名（含扩展名）
- * @param onProgress 进度回调（RNFetchBlob 流式上传仅在完成时回调一次）
- */
 export async function uploadWebDavFile({
   localPath,
   fileName,
@@ -201,14 +188,11 @@ export async function uploadWebDavFile({
   const remotePath = `${basePath}/${fileName}`
   const dirPath = remotePath.substring(0, remotePath.lastIndexOf('/'))
 
-  // 1. 确保目录存在
   await ensureDirectoryExists(cli, dirPath)
 
-  // 2. 取文件大小（用于进度回调）
   const stat = await RNFetchBlob.fs.stat(localPath)
   const total = parseInt(stat.size, 10)
 
-  // 3. 流式上传（RNFetchBlob.wrap 直接从磁盘读→网络写，不经过 JS 内存）
   const fullUrl = `${baseUrl}${remotePath}`
   const auth = Buffer.from(`${username}:${password}`).toString('base64')
 
@@ -227,17 +211,12 @@ export async function uploadWebDavFile({
   return { remotePath }
 }
 
-/** 字节→人类可读 */
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`
   return `${(bytes / 1048576).toFixed(1)}MB`
 }
 
-/**
- * 列举指定目录下的子目录（仅目录，按名称排序）。
- * 兼容 webdav 库返回数组或 { data } 两种形态。
- */
 export async function listDirectories(path: string): Promise<string[]> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
@@ -249,21 +228,12 @@ export async function listDirectories(path: string): Promise<string[]> {
     .sort((a: string, b: string) => a.localeCompare(b))
 }
 
-/**
- * 在 WebDAV 服务器上创建单层目录（父目录需已存在）。
- */
 export async function createDirectory(path: string): Promise<void> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
   await cli.createDirectory(path)
 }
 
-/**
- * 删除 WebDAV 服务器上的目录（含其下所有内容）。
- * WebDAV 协议的 DELETE 方法对集合默认递归删除。
- * 根目录 "/" 不允许删除。
- * @param path 完整目录路径，如 /LX_Music/Old
- */
 export async function deleteDirectory(path: string): Promise<void> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')

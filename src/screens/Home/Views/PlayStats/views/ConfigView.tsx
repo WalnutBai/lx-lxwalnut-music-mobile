@@ -1,4 +1,3 @@
-// 统计配置 tab：自定义统计阈值、不统计的播放模式、清空统计、统计说明
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View, TextInput, Switch } from 'react-native'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'

@@ -1,5 +1,3 @@
-// 保持 react-native-navigation 页面切换时的 edge-to-edge 布局。
-// RNN 默认 showNavigationBar() 会重新设置 decorFitsSystemWindows(true)，导致底部出现整块系统安全区背景。
 const fs = require('fs')
 const path = require('path')
 

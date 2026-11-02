@@ -12,16 +12,6 @@ import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
 
-/**
- * 小爱同步服务前台保活。
- * 小爱语音点歌依赖后台轮询（JS 侧每 3s 拉一次对话记录），但后台轮询耗电，
- * 容易被系统（尤其小米 MIUI/HyperOS 的电池策略）杀掉。
- * 这里把服务以「前台服务」形式运行，并在状态栏挂一个常驻、不可滑动清除的通知，
- * 把 App 进程优先级抬高，最大限度避免被后台回收。
- * 同时持有 PARTIAL_WAKE_LOCK：锁屏后 CPU 仍保持唤醒，保证 BackgroundTimer
- * 的 JS 定时器和 fetch 请求在后台照常执行（否则锁屏即进入深度睡眠，轮询/推送
- * 延迟数分钟甚至完全不执行 —— 这是 release 锁屏后不推送的根因）。
- */
 public class XiaoAiForegroundService extends Service {
   private static final String CHANNEL_ID = "xiaoai_sync_channel";
   private static final int NOTIF_ID = 9012;
@@ -31,7 +21,6 @@ public class XiaoAiForegroundService extends Service {
   @Override
   public void onCreate() {
     super.onCreate();
-    // 必须在 startForegroundService 后 5s 内调用 startForeground，否则系统会崩溃。
     startForeground(NOTIF_ID, buildNotification());
     acquireWakeLock();
   }
@@ -75,7 +64,7 @@ public class XiaoAiForegroundService extends Service {
       .setContentTitle(ctx.getString(R.string.xiaoai_service_title))
       .setContentText(ctx.getString(R.string.xiaoai_service_text))
       .setSmallIcon(R.drawable.ic_xiaoai_notification)
-      .setOngoing(true)                    // 锁死：用户无法滑动清除
+      .setOngoing(true)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setShowWhen(false)
       .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -84,7 +73,6 @@ public class XiaoAiForegroundService extends Service {
 
   @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
-    // START_STICKY：服务被系统回收后尝试重启，配合常驻通知最大限度保活。
     return START_STICKY;
   }
 

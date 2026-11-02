@@ -13,7 +13,6 @@ import { useSettingValue } from '@/store/setting/hook'
 export type SelectMode = 'single' | 'range'
 
 export const MULTI_SELECT_BAR_HEIGHT = scaleSizeH(40)
-/** 播放栏未测量时的兜底高度（dp） */
 const FALLBACK_PLAYER_BAR_HEIGHT = 55
 
 export interface MultipleModeBarProps {

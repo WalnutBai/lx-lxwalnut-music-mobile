@@ -55,6 +55,65 @@ export default {
     }
   },
 
+  async getAlbumSongPage(albumMid, begin, num, retryNum = 0) {
+    if (retryNum > 2) {
+      txLog.error(
+        `album_page_request_failed albumMid=${albumMid} begin=${begin} attempt=${retryNum} maxAttempts=3 stage=retry_exhausted reason=unknown`
+      )
+      return Promise.reject(new Error('获取专辑歌曲失败'))
+    }
+
+    const request = signRequest({
+      comm: getComm(),
+      req: {
+        module: 'music.musichallAlbum.AlbumSongList',
+        method: 'GetAlbumSongList',
+        param: {
+          albumMid,
+          begin,
+          num,
+        },
+      },
+    })
+
+    let body
+    try {
+      ;({ body } = await request)
+    } catch (error) {
+      txLog.error(
+        `album_page_request_failed albumMid=${albumMid} begin=${begin} attempt=${retryNum + 1} maxAttempts=3 stage=api_request reason=unknown`
+      )
+      return this.getAlbumSongPage(albumMid, begin, num, retryNum + 1)
+    }
+
+    const bodyCode = body?.code
+    const reqCode = body?.req?.code
+
+    if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
+      txLog.warn(
+        `album_page_retry albumMid=${albumMid} begin=${begin} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
+      )
+
+      if (reqCode === 104400 || reqCode === 500003) {
+        txLog.warn(
+          `album_page_skipped albumMid=${albumMid} begin=${begin} code=${reqCode} reason=${reqCode === 104400 ? 'auth_failed' : 'invalid_param'} action=skip_retry`
+        )
+        const error = new Error(`获取专辑详情失败: 错误码${reqCode}`)
+        error.nonRetryable = true
+        return Promise.reject(error)
+      }
+
+      return this.getAlbumSongPage(albumMid, begin, num, retryNum + 1)
+    }
+
+    const data = body.req.data
+    return {
+      data,
+      songList: data.songList || data.list || [],
+      totalNum: data.totalNum || data.total_num || 0,
+    }
+  },
+
   async getAlbum(albumMid, retryNum = 0) {
     if (retryNum > 2) {
       txLog.error(
@@ -63,45 +122,53 @@ export default {
       return Promise.reject(new Error('获取专辑详情失败'))
     }
 
-    const requestData = {
-      comm: getComm(),
-      req: {
-        module: 'music.musichallAlbum.AlbumSongList',
-        method: 'GetAlbumSongList',
-        param: {
-          albumMid,
-          begin: 0,
-          num: 20,
-        },
-      },
-    }
-
-    const request = signRequest(requestData)
+    const PAGE_SIZE = 100
+    const MAX_PAGES = 30
 
     try {
-      const { body } = await request
+      const rawSongs = []
+      const seenKeys = new Set()
+      let firstData = null
+      let totalNum = 0
+      let begin = 0
 
-      const bodyCode = body?.code
-      const reqCode = body?.req?.code
-
-      if (!body || !body.req || bodyCode != this.successCode || reqCode != this.successCode) {
-        txLog.warn(
-          `album_request_retry albumMid=${albumMid} bodyCode=${bodyCode ?? 'none'} reqCode=${reqCode ?? 'none'} attempt=${retryNum + 1} maxAttempts=3 reason=unknown`
-        )
-
-        if (reqCode === 104400 || reqCode === 500003) {
+      for (let page = 0; page < MAX_PAGES; page++) {
+        let pageResult
+        try {
+          pageResult = await this.getAlbumSongPage(albumMid, begin, PAGE_SIZE)
+        } catch (error) {
+          if (error?.nonRetryable) return Promise.reject(error)
+          if (!rawSongs.length) throw error
           txLog.warn(
-            `album_request_skipped albumMid=${albumMid} code=${reqCode} reason=${reqCode === 104400 ? 'auth_failed' : 'invalid_param'} action=skip_retry`
+            `album_page_failed albumMid=${albumMid} begin=${begin} reason=unknown action=keep_partial`
           )
-          return Promise.reject(new Error(`获取专辑详情失败: 错误码${reqCode}`))
+          break
         }
 
-        return this.getAlbum(albumMid, ++retryNum)
+        if (!firstData) firstData = pageResult.data
+        if (pageResult.totalNum) totalNum = pageResult.totalNum
+
+        begin += pageResult.songList.length
+
+        let added = 0
+        pageResult.songList.forEach((item) => {
+          const songInfo = item.songInfo || item
+          const key = songInfo.mid ?? songInfo.id
+          if (key != null) {
+            if (seenKeys.has(key)) return
+            seenKeys.add(key)
+          }
+          rawSongs.push(item)
+          added++
+        })
+
+        if (!added) break
+        if (totalNum && rawSongs.length >= totalNum) break
       }
 
-      const data = body.req.data
-      const songList = data.songList || data.list || []
-      songList.sort((a, b) => {
+      if (!firstData) return Promise.reject(new Error('获取专辑详情失败'))
+
+      rawSongs.sort((a, b) => {
         const ai =
           (a.songInfo ?? a).index_album ??
           (a.songInfo ?? a).index_cd ??
@@ -115,7 +182,7 @@ export default {
         return ai - bi
       })
 
-      const list = this.handleResult(songList)
+      const list = this.handleResult(rawSongs)
 
       let detailInfo = null
       try {
@@ -124,6 +191,11 @@ export default {
         txLog.warn(`album_detail_fallback albumMid=${albumMid} reason=unknown action=use_default_info`)
       }
 
+      const data = {
+        ...firstData,
+        songList: rawSongs,
+        totalNum: totalNum || firstData.totalNum || firstData.total_num || rawSongs.length,
+      }
       const info = this.handleAlbumInfo(data, albumMid, detailInfo)
 
       return {
@@ -256,9 +328,6 @@ export default {
     const basicInfo = detailInfo?.basicInfo || detailInfo?.album || {}
     const singers = detailInfo?.singers || detailInfo?.singer?.singerList || []
 
-    // QQ 收藏专辑（FavAlbum）需要**数字专辑 ID**，而本文件里 id / mid / albumId 实际都存的是 albumMid，
-    // 所以这里额外把数字 ID 挖出来，供专辑详情页的收藏按钮使用。
-    // 候选来源按可靠度排序：接口顶层 albumId → 详情 basicInfo.albumId → 首曲 songInfo.album.id。
     const firstSongInfo = firstSong?.songInfo || firstSong
     const toNumericAlbumId = (...candidates) => {
       for (const value of candidates) {

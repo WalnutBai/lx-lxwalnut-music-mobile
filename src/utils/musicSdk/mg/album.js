@@ -3,11 +3,6 @@ import { filterMusicInfoList } from './musicInfo'
 import { formatPlayCount } from '../../index'
 
 export default {
-  /**
-   * 通过AlbumId获取专辑
-   * @param {*} id
-   * @param {*} page
-   */
   async getAlbumDetail(id, page = 1) {
     const list = await createHttpFetch(
       `http://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/queryAlbumSong?albumId=${id}&pageNo=${page}`
@@ -32,11 +27,6 @@ export default {
       },
     }
   },
-  /**
-   * 通过AlbumId获取专辑信息
-   * @param {*} id
-   * @param {*} page
-   */
   async getAlbumInfo(id) {
     const info = await createHttpFetch(
       `https://app.c.nf.migu.cn/MIGUM3.0/resource/album/v2.0?albumId=${id}`

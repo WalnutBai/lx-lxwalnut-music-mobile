@@ -31,9 +31,6 @@ export interface ActiveListType {
 export default forwardRef<ActiveListType, ActiveListProps>(
   ({ onShowSearchBar, onScrollToTop, showCover, onToggleView, onBack }, ref) => {
     const theme = useTheme()
-    // 顶栏整行等比（与列表行同一套公式）：箭头/图标原本走 Icon 内部 3.1 大曲线
-    // （车机 ≈52dp「大得离谱」），文字被 1.3 封顶。k>1 时全部 = 设计值 × k。
-    // 手机（≤869dp）k=1：rawSize/fontSize 不注入，逐像素保持原状。
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
     const k = getPageScale(windowW)
@@ -69,9 +66,6 @@ export default forwardRef<ActiveListType, ActiveListProps>(
     useEffect(() => {
       let cancelled = false
       void getListPrevSelectId().then((id) => {
-        // 组件已卸载（例如用户已返回卡片总览）时不要再写入：
-        // 这个异步结果若迟到，会把 activeListId 改回上一个列表，
-        // 触发 FlatListUI 重新进入列表详情，表现为「返回后又自己跳回列表」。
         if (cancelled) return
         setActiveList(id)
       })

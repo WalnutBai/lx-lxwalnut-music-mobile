@@ -9,26 +9,11 @@ import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 
-/**
- * 详情页头部「底部区」（歌单详情页 / 专辑详情页共用）：
- * 搜索栏（展开时）+ 多选栏（多选模式时）+ 控制卡容器（其余时候）。
- *
- * ⚠️ 只有这一份实现，两页都从这里渲染，**不要**在页面里再写一套。
- * ⚠️ 容器本身只负责排布与间距，控制卡由调用方以 `panel` 传入
- * （歌单页传 `ActionBar variant="panel"`，专辑页传 `ListControlPanel`）。
- * ⚠️ 展开搜索栏时头部要额外加高（调用方自己加到头部高度里），否则会挤到列表上。
- */
 export interface ListHeaderBottomAreaProps {
-  /** 横屏时收紧上边距（竖向空间紧张） */
   isLandscape?: boolean
   showSearchBar?: boolean
   searchText?: string
   onSearchTextChanged?: (text: string) => void
-  /**
-   * 搜索框占位文案。
-   * ⚠️ 默认是歌曲口径（歌名 / 歌手）；歌手详情页「所有专辑」Tab 传专辑口径，
-   * 否则会误导用户以为那里能搜歌曲（那个 Tab 只按专辑名过滤）。
-   */
   searchPlaceholder?: string
   isFuzzySearch?: boolean
   onToggleSearchMode?: () => void
@@ -39,7 +24,6 @@ export interface ListHeaderBottomAreaProps {
   onSelectAll?: (isAll: boolean) => void
   onExitSelectMode?: () => void
   onBatchDownload?: () => void
-  /** 非多选模式时显示的卡片控制容器 */
   panel?: ReactNode
 }
 
@@ -49,7 +33,7 @@ export default memo(
     showSearchBar = false,
     searchText = '',
     onSearchTextChanged,
-    searchPlaceholder = '搜索歌曲名称、歌手...',
+    searchPlaceholder: searchPlaceholderProp,
     isFuzzySearch = true,
     onToggleSearchMode,
     isMultiSelectMode = false,
@@ -63,6 +47,7 @@ export default memo(
   }: ListHeaderBottomAreaProps) => {
     const theme = useTheme()
     const t = useI18n()
+    const searchPlaceholder = searchPlaceholderProp ?? t('list_search_placeholder')
     const animFade = useRef(new Animated.Value(1)).current
     const prevIsMultiSelect = useRef(isMultiSelectMode)
 
@@ -147,7 +132,6 @@ const styles = createStyle({
   bottomArea: {
     marginTop: 10,
   },
-  /** 横屏：收紧底部区上边距 */
   bottomAreaLandscape: {
     marginTop: 8,
   },

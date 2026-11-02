@@ -24,7 +24,6 @@ export default memo(() => {
 const styles = createStyle({
   content: {
     marginTop: 5,
-    // 与下方的「优先播放的音质」小标题拉开距离，避免两行显得过于紧凑。
     marginBottom: 10,
   },
 })

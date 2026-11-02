@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
+import { useSurface } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeH } from '@/utils/pixelRatio'
 
@@ -11,43 +10,21 @@ interface Props {
   contentStyle?: StyleProp<ViewStyle>
 }
 
-const adjustColorOpacity = (color: string, opacity: number) => {
-  const rgbaMatch = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/)
-  if (rgbaMatch) {
-    return `rgba(${rgbaMatch[1]}, ${rgbaMatch[2]}, ${rgbaMatch[3]}, ${opacity / 100})`
-  }
-  const rgbMatch = color.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
-  if (rgbMatch) {
-    return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${opacity / 100})`
-  }
-
-  const hexMatch = color.match(/#([0-9a-fA-F]{6})/)
-  if (hexMatch) {
-    const value = hexMatch[1]
-    return `rgba(${parseInt(value.slice(0, 2), 16)}, ${parseInt(value.slice(2, 4), 16)}, ${parseInt(value.slice(4, 6), 16)}, ${opacity / 100})`
-  }
-
-  const hexMatch3 = color.match(/#([0-9a-fA-F]{3})/)
-  if (hexMatch3) {
-    const value = hexMatch3[1]
-    return `rgba(${parseInt(value[0] + value[0], 16)}, ${parseInt(value[1] + value[1], 16)}, ${parseInt(value[2] + value[2], 16)}, ${opacity / 100})`
-  }
-
-  return color
-}
-
 export default ({ children, style, contentStyle }: Props) => {
-  const theme = useTheme()
-  const sectionOpacity = useSettingValue('theme.sectionOpacity')
+  /*
+    ⚠️ 2026-11-03 用户：「编辑主题里的参数和别处对不上，只有侧栏是对的」。
+    原来这里是把 `c-main-background` 按 45% 压成半透明 —— 你这套主题的它是 `#0000001F`，
+    解析后变成 **45% 黑**，于是设置页每一张卡片都是一块 45% 黑的板，
+    整页比侧栏（玻璃 40% + 壁纸 83%）暗一大截。
+    改成和侧栏卡片、播放列表、下载卡片同一个 `useSurface()`：
+    有壁纸时是玻璃纱，纯色主题时是主题实色面。
+  */
+  const surface = useSurface()
 
   return (
     <View style={[styles.container, style]}>
       <View
-        style={[
-          styles.content,
-          { backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity) },
-          contentStyle,
-        ]}
+        style={[styles.content, { backgroundColor: surface.surface }, contentStyle]}
       >
         {children}
       </View>

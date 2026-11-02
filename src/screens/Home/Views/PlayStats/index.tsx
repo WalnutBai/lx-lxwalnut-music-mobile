@@ -1,5 +1,3 @@
-// 听歌统计入口：顶部标签栏（概览 / 日历 / 曲库 / 配置）
-// 概览与日历为只读统计（读 playStatsStore），曲库分析读本地音乐曲库，配置做统计自定义设置
 import { memo, useState } from 'react'
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'

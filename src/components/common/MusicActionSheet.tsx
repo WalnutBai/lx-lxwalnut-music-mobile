@@ -3,14 +3,14 @@ import { ImageBackground, ScrollView, StyleSheet, TouchableOpacity, View } from 
 import { useWindowSize } from '@/utils/hooks'
 import { useSettingValue } from '@/store/setting/hook'
 import { useBgPic } from '@/store/common/hook'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { Icon } from './Icon'
 import { SvgIcon } from './SvgIcon'
 import { defaultHeaders } from './Image'
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
-import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
+import PanelBlurBackground from './PanelBlurBackground'
 import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import type { Menus } from './Menu'
 
@@ -85,19 +85,23 @@ const MusicActionSheet = <M extends Menus>({
   onHide,
 }: Props<M>) => {
   const theme = useTheme()
+  const surface = useSurface()
   const { width, height } = useWindowSize()
   const isLandscape = width > height
-  const dynamicPic = useBgPic()
-  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  const picOpacity = useSettingValue('theme.picOpacity')
-  const blur = useSettingValue('theme.blur')
+  const isDynamicBg = useSettingValue('theme.dynamicBg')
+  const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
+  const dynamicPic = useBgPic()
   const bgStyle = useSettingValue('playDetail.bgStyle')
+  const useGradient =
+    bgStyle === 'trueGaussianGradient' && isDynamicBg && dynamicBgGlobal && typeof dynamicPic === 'string'
+  const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
+  // 与 PageContent 同理：app 设置（theme.picOpacity / theme.blur）优先，主题 extInfo 兜底
+  const settingPicOpacity = useSettingValue('theme.picOpacity')
+  const settingBlur = useSettingValue('theme.blur')
+  const picOpacity = typeof settingPicOpacity === 'number' ? settingPicOpacity : theme['bg-opacity']
+  const blur = typeof settingBlur === 'number' ? settingBlur : theme['bg-blur']
   const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
-
-  // 模糊渐变模式：当背景风格为 trueGaussianGradient 且有动态封面时启用
-  const useGradient = bgStyle === 'trueGaussianGradient' && dynamicBgGlobal && typeof dynamicPic === 'string'
 
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
@@ -110,7 +114,6 @@ const MusicActionSheet = <M extends Menus>({
     : typeof themeBg === 'string' && themeBg
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
-  // 「主题模糊渐变」：同一条渐变链、图源换成当前主题背景图（与「动态背景应用到全局」互斥）
   const themeGradientPic = useThemeGradientBg()
   const hasBg = Boolean(bgSource) || useGradient || !!themeGradientPic
   const maxListHeight = maxHeight == null ? undefined : Math.max(0, maxHeight - 22 - 84)
@@ -125,37 +128,10 @@ const MusicActionSheet = <M extends Menus>({
     <View
       style={[
         styles.container,
-        { backgroundColor: hasBg ? 'transparent' : theme['c-content-background'] },
+        // 与上游 `panelBase` 一致：面板底只有 `colors.backdrop` 一层
+        { backgroundColor: theme['c-backdrop'] },
       ]}
     >
-      {hasBg && useGradient && typeof dynamicPic === 'string' ? (
-        <View style={styles.background}>
-          <GradientBackground instanceId="music-action-sheet" pic={dynamicPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
-        </View>
-      ) : hasBg && themeGradientPic ? (
-        <View style={styles.background}>
-          <GradientBackground instanceId="music-action-sheet" pic={themeGradientPic} blur={blur} trueGaussian forceRenderScript={forceRenderScript} />
-        </View>
-      ) : hasBg && bgSource ? (
-        <ImageBackground
-          style={styles.background}
-          source={bgSource}
-          resizeMode="cover"
-          blurRadius={blur}
-        >
-          <View
-            style={[
-              styles.backgroundOverlay,
-              {
-                backgroundColor: isUserBackground
-                  ? theme['c-content-background']
-                  : theme['c-main-background'],
-                opacity: isUserBackground ? picOpacity / 100 : 1,
-              },
-            ]}
-          />
-        </ImageBackground>
-      ) : null}
       <View style={styles.content}>
         <View style={styles.handle} />
         <View style={styles.header}>
@@ -226,7 +202,6 @@ const styles = createStyle({
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     overflow: 'hidden',
-    elevation: 8,
   },
   background: { ...StyleSheet.absoluteFillObject },
   backgroundOverlay: { ...StyleSheet.absoluteFillObject },

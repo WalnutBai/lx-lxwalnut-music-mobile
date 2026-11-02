@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import Search from '../Views/Search'
+import { useSettingValue } from '@/store/setting/hook'
 import V4SearchPage from '../Vertical/SearchPage'
 import V4HomePage from '../Vertical/HomePage'
 import V4LeaderboardPage from '../Vertical/LeaderboardPage'
-import { useSettingValue } from '@/store/setting/hook'
 import SongList from '../Views/SongList'
-import Mylist from '../Views/Mylist'
-import Leaderboard from '../Views/Leaderboard'
 import Setting from '../Views/Setting'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import OnlinePlaylist from '../Views/OnlinePlaylist'
 import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
+import PluginManagePage from '../Views/PluginManage'
+import ThemePage from '../Views/Theme'
+import DownloadPage from '../Views/Download'
 
 const Main = () => {
   const [id, setId] = useState(commonState.navActiveId)
@@ -33,9 +33,7 @@ const Main = () => {
     }
   }, [])
 
-  // 样式三的搜索页 = 样式四的搜索页（2026-10-30 用户要求，同竖屏 `Vertical/Main.tsx`）
-  const uiLayout = useSettingValue('list.uiLayout')
-
+  const splitLeaderboard = useSettingValue('common.splitLeaderboard')
   const component = useMemo(() => {
     switch (id) {
       case 'nav_my_playlist':
@@ -45,14 +43,20 @@ const Main = () => {
       case 'nav_songlist':
         return <SongList />
       case 'nav_top':
-        // v3 的「榜单」入口打开样式四的榜单页（2026-10-30 用户要求）
-        return uiLayout === 'v3' ? <V4LeaderboardPage /> : <Leaderboard />
+        return splitLeaderboard ? <V4LeaderboardPage fixedTab="boards" /> : <V4LeaderboardPage />
+      case 'nav_plaza_songlist':
+        return <V4LeaderboardPage fixedTab="playlists" />
+      case 'nav_plugin_manage':
+        return <PluginManagePage />
+      case 'nav_theme':
+        return <ThemePage />
+      case 'nav_download':
+        return <DownloadPage />
       case 'nav_onedrive':
       case 'nav_webdav':
         return <OnlineDrive />
       case 'nav_love':
-        // v3 的「首页」入口打开样式四的首页（2026-10-30 用户要求）
-        return uiLayout === 'v3' ? <V4HomePage /> : <Mylist />
+        return <V4HomePage />
       case 'nav_xiaoai':
         return <XiaoaiSpeaker />
       case 'nav_local_music':
@@ -60,11 +64,11 @@ const Main = () => {
       case 'nav_setting':
         return <Setting />
       case 'nav_search':
-        return uiLayout === 'v3' ? <V4SearchPage /> : <Search />
+        return <V4SearchPage />
       default:
-        return <Search />
+        return <V4SearchPage />
     }
-  }, [id, uiLayout])
+  }, [id, splitLeaderboard])
 
   return component
 }

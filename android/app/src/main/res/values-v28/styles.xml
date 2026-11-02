@@ -1,24 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!--
-      覆盖 react-native 的 Modal 主题（同名 style 也存在于 react-native 的 AAR 资源里；
-      App 资源的优先级高于库资源，因此本文件会替换掉 RN 自带的那一份）。
-
-      背景：RN 的 <Modal> 在 Android 上是一个独立 Dialog 窗口，它没有设置
-      android:windowLayoutInDisplayCutoutMode，取默认值 DEFAULT —— 横屏时系统会把窗口
-      整体避开挖孔/刘海所在的边，于是窗口一侧会空出一条（MV 横屏左侧大面积空白就是这么来的）。
-      App 主窗口在 MainActivity 里已设 SHORT_EDGES，但 Dialog 是独立窗口，不继承。
-
-      这里补上 shortEdges：允许内容延伸到「短边」上的挖孔区。横屏时挖孔落在左右两侧，
-      对屏幕而言正是短边，所以 shortEdges 既覆盖挖孔场景，又不会让内容侵入长边。
-      放在 values-v28，避免 API 28 以下设备读到不存在的属性。
-
-      ⚠️ 本 style 必须与 react-native 自带 Theme.FullScreenDialog 的 item 保持一致，
-         否则 Modal 会丢失这些样式（资源覆盖是整体替换，不会逐条合并）。
-         RN 原定义（node_modules/react-native/ReactAndroid/src/main/res/views/modal/values/themes.xml）：
-           android:windowNoTitle=true / windowIsFloating=false / windowBackground=transparent
-           windowDrawsSystemBarBackgrounds=true / statusBarColor=transparent
-    -->
     <style name="Theme.FullScreenDialog" parent="@android:style/Theme">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">false</item>

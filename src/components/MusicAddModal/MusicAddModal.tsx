@@ -155,10 +155,6 @@ export default forwardRef<MusicAddModalType, MusicAddModalProps>(({ onAdded }, r
         return;
       }
       
-      // QQ 歌曲的 meta.songId 即为数字 songId（item.id），优先直接用它加歌单；
-      // 仅在无数字 id 时才退回 meta.mid（字符串 mid）走反查兜底。
-      // 旧逻辑优先取 meta.mid，导致专辑歌曲（meta.mid 为字符串 mid）被送入
-      // mid→数字id 反查，而该反查对部分歌曲返回 id:0，误报“没有有效的歌曲可以添加”。
       const txNumericId = musicInfo.meta.songId ?? (musicInfo.meta as any).id
       const songMid =
         txNumericId != null && /^\d+$/.test(String(txNumericId))
