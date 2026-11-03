@@ -21,7 +21,8 @@ import {
   type PlatformAccountView,
   type PlatformCookieStatus,
 } from '@/core/platformAccount'
-import { getListMusics, updateUserListPosition } from '@/core/list'
+import { getListMusics, playOnlineList, updateUserListPosition } from '@/core/list'
+import { startRecommendStream } from '@/core/recommendStream'
 import { LIST_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
 import { updateSetting } from '@/core/common'
@@ -467,29 +468,59 @@ export default memo(
               : t('my_page_card_daily')
         const listId = `rec_${source}_${kind}`
         try {
+          if (kind === 'guess' && source === 'tx') {
+            const result: any = await txApi.dailyRec.getGuessRecommend()
+            const guessSongs: LX.Music.MusicInfoOnline[] = result?.list ?? []
+            if (!guessSongs.length) {
+              toast(t('no_content_available'))
+              return
+            }
+            await startRecommendStream('guess', name, guessSongs)
+            return
+          }
           let songs: any[] = []
           if (kind === 'cloud') {
             songs = await wyApi.extended.getCloudMusicList()
           } else if (source === 'wy') {
             const result = await wyApi.dailyRec.getList(settingState.setting['common.wy_cookie'])
             songs = result?.list ?? []
-          } else if (source === 'tx') {
-            let result: any = null
-            if (kind === 'guess') {
-              result = await txApi.dailyRec.getGuessRecommend()
-            } else {
-              try {
-                result = await txApi.dailyRec.getDailyRecommend()
-              } catch (err: any) {
-                console.warn(`[MyPage] tx dailyRec 快路失败，降级猜你喜欢：${err?.message ?? err}`)
-                result = await txApi.dailyRec.getGuessRecommend()
-              }
+          } else if (source === 'tx' && kind === 'daily') {
+            /*
+              ⚠️ 2026-11-03 根治「QQ 每日推荐」：**不复制歌曲，直接打开平台那个歌单**。
+              QQ 的每日推荐本来就是一个真实歌单（「每日30首」），有 playlistId。
+              之前我们把它当成"一包歌"抄进本地临时歌单，结果是：
+                · 抄来的结构不完整（无 id / 无封面 / 无音质）→ 只显示 1 首；
+                · 详情页头部还残留上次「我喜欢」的 442 首 / 播放 1822；
+                · 内容其实来自猜你喜欢，不是每日推荐。
+              现在拿歌单 id 交给 `SonglistDetail`（和"我的收藏"完全同一条路径），
+              封面、音质、曲数、播放量全部由接口给。
+            */
+            const playlistId = await txApi.dailyRec.findDailyPlaylistCardId()
+            if (!playlistId) {
+              toast(t('no_content_available'))
+              return
             }
-            songs = result?.list ?? []
-            if (__DEV__) console.log(`[MyPage] tx ${kind} songs=${songs.length}`)
+            setOnlineDetail({
+              id: String(playlistId),
+              source: 'tx',
+              name,
+              author: '',
+              img: '',
+              play_count: '',
+              desc: '',
+            })
+            return
           } else {
             const result = await kgApi.dailyRec.getRecommendSongs()
             songs = Array.isArray(result) ? result : (result?.list ?? [])
+          }
+          if (kind === 'guess') {
+            if (!songs.length) {
+              toast(t('no_content_available'))
+              return
+            }
+            await playOnlineList(listId, songs as LX.Music.MusicInfoOnline[], 0)
+            return
           }
           const id = await saveSongsAsPlaylist(listId, name, songs)
           if (id) onOpenPlaylist(id)
@@ -531,8 +562,10 @@ export default memo(
           fixedWidth == null ? styles.musicCard : styles.musicCardH,
           fixedWidth == null ? null : { width: fixedWidth },
           {
-            backgroundColor: theme['c-surface'],
-            borderColor: theme['c-surface-border'],
+            // 与侧栏同款：半透明玻璃纱
+            backgroundColor: surface.surface,
+            borderColor: surface.border,
+            borderWidth: StyleSheet.hairlineWidth,
           },
         ]}
         activeOpacity={0.7}
@@ -617,8 +650,10 @@ export default memo(
                 style={[
                   styles.userCard,
                   {
-                    backgroundColor: theme['c-surface'],
-                    borderColor: theme['c-surface-border'],
+                    // 与侧栏同款：半透明玻璃纱
+                    backgroundColor: surface.surface,
+                    borderColor: surface.border,
+                    borderWidth: StyleSheet.hairlineWidth,
                   },
                 ]}
               >

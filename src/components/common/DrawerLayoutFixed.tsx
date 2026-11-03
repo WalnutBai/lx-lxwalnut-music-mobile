@@ -49,11 +49,22 @@ interface Props {
   swipeEnabled?: boolean
   overlayContent?: React.ReactNode
   sourceNativeId?: string
+  /**
+   * 常驻左栏模式（2026-11-03 用户口径 A）：
+   * 抽屉展开时不铺遮罩、不拦截内容区触摸 —— 抽屉就是一块常驻面板，
+   * 用户可以在它开着的同时操作右边的页面（也正是"切页时抽屉保持展开"的前提）。
+   */
+  persistent?: boolean
 }
 
 export interface DrawerLayoutFixedType {
   openDrawer: () => void
   closeDrawer: () => void
+  /**
+   * 无动画收起到屏外。用于「整块推走」的收尾：那一刻宿主已经停在 -W、
+   * 抽屉本来就在屏幕外，这里只是把状态落成关闭，不能再来一次滑出动画。
+   */
+  closeDrawerInstant: () => void
 }
 
 const OPEN_DURATION = 300
@@ -81,6 +92,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       swipeEnabled = true,
       overlayContent,
       sourceNativeId,
+      persistent = false,
     },
     ref
   ) => {
@@ -129,9 +141,24 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     }, [])
 
     const overlayRef = useRef<View>(null)
-    const setOverlayTouch = useCallback((touchable: boolean) => {
-      overlayRef.current?.setNativeProps({ pointerEvents: touchable ? 'auto' : 'none' })
-    }, [])
+    const setOverlayTouch = useCallback(
+      (touchable: boolean) => {
+        overlayRef.current?.setNativeProps({
+          // 常驻模式下只让抽屉本身吃触摸（box-none），内容区照常可用
+          pointerEvents: touchable ? (persistent ? 'box-none' : 'auto') : 'none',
+        })
+      },
+      [persistent]
+    )
+
+    /*
+      `persistent` 可能在抽屉**已经展开**时翻转（切到「工具」页 / 从工具页切走）。
+      它只在开合动画结束时写一次，所以这里补一次同步：否则遮罩虽然已被条件渲染移除，
+      overlay 层本身仍留着 `pointerEvents: auto`，会把右侧页面整块挡住。
+    */
+    useEffect(() => {
+      setOverlayTouch(openRef.current)
+    }, [persistent, setOverlayTouch])
 
     const afterPreheat = useCallback((run: () => void) => {
       if (PREHEAT_FRAMES === 0) {
@@ -225,7 +252,35 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       OPEN_DURATION,
     ])
 
-    useImperativeHandle(ref, () => ({ openDrawer, closeDrawer }), [closeDrawer, openDrawer])
+    const closeDrawerInstant = useCallback(() => {
+      // ── [ABC] 取证（调完删） ──
+      if (__DEV__) {
+        console.log('[ABC] ⑤ closeDrawerInstant 执行，原先 open =', openRef.current)
+      }
+      if (!openRef.current) return
+      openRef.current = false
+      transitionRef.current++
+      cancelAnimation(offset)
+      offset.value = hiddenOffset
+      setOverlayTouch(false)
+      endLayer()
+      reportTransition(false)
+      onDrawerClose?.()
+    }, [
+      cancelAnimation,
+      endLayer,
+      hiddenOffset,
+      offset,
+      onDrawerClose,
+      reportTransition,
+      setOverlayTouch,
+    ])
+
+    useImperativeHandle(
+      ref,
+      () => ({ openDrawer, closeDrawer, closeDrawerInstant }),
+      [closeDrawer, closeDrawerInstant, openDrawer]
+    )
 
     usePageVisible(
       visibleNavNames,
@@ -398,11 +453,13 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           />
         ) : null}
         <View ref={overlayRef} pointerEvents="none" style={styles.overlay}>
-          <TouchableWithoutFeedback onPress={closeDrawer}>
-            <Animated.View
-              style={[StyleSheet.absoluteFillObject, styles.backdrop, backdropAnimatedStyle]}
-            />
-          </TouchableWithoutFeedback>
+          {persistent ? null : (
+            <TouchableWithoutFeedback onPress={closeDrawer}>
+              <Animated.View
+                style={[StyleSheet.absoluteFillObject, styles.backdrop, backdropAnimatedStyle]}
+              />
+            </TouchableWithoutFeedback>
+          )}
           <Animated.View
             {...drawerPanResponder.panHandlers}
             renderToHardwareTextureAndroid={DRAWER_HW_LAYER && layered}

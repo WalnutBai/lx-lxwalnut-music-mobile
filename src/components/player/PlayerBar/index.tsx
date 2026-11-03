@@ -97,7 +97,6 @@ export default memo(
     const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
     const bottomPlayerBgOpacity = useSettingValue('theme.bottomPlayerBgOpacity')
     const bottomPlayerBgRadius = useSettingValue('theme.bottomPlayerBgRadius')
-    const isSwipeToShowPlaylist = useSettingValue('player.isSwipeToShowPlaylist')
     const isOldPlayerStyle = useSettingValue('player.isOldPlayerStyle')
     const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
     const isCoverCircular = useSettingValue('player.isCoverCircular')
@@ -144,7 +143,7 @@ export default memo(
       }
     }, [])
 
-    const gestureAction = useRef<'drawer' | 'playlist' | null>(null)
+    const gestureAction = useRef<'drawer' | null>(null)
     const panResponder = useRef(
       PanResponder.create({
         onMoveShouldSetPanResponder: (evt, gestureState) => {
@@ -158,24 +157,17 @@ export default memo(
               gestureAction.current = 'drawer'
               return true
             }
-          } else if (isSwipeToShowPlaylist && Math.abs(dy) > Math.abs(dx) * 1.5) {
-            if (dy < -10) {
-              gestureAction.current = 'playlist'
-              return true
-            }
           }
           return false
         },
         onPanResponderRelease: (evt, gestureState) => {
-          const { dx, dy } = gestureState
+          const { dx } = gestureState
           if (gestureAction.current === 'drawer') {
             if (drawerLayoutPosition === 'left' && dx > 50) {
               global.app_event.changeMenuVisible(true)
             } else if (drawerLayoutPosition === 'right' && dx < -50) {
               global.app_event.changeMenuVisible(true)
             }
-          } else if (gestureAction.current === 'playlist' && dy < -50) {
-            handleShowPlaylist()
           }
           gestureAction.current = null
         },

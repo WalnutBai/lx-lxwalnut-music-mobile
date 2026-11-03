@@ -342,8 +342,13 @@ const Component = <M extends Menus>(
         ref={sheetRef}
         onHide={onHide}
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
-        // 页内渲染：才能盖到屏幕最底的小白条区域（Modal 窗口不含导航条）
-        inline
+        /*
+          ⚠️ 2026-11-03 去掉了 `inline`（改回 Modal 窗口）：
+          页内覆盖层的 `zIndex` 只有 60，压不过页面级的迷你播放器 ——
+          「歌单更多操作」弹出后，下半截直接被播放器盖住（用户截图）。
+          Modal 是独立窗口，永远在最上层。代价是面板底部不再覆盖系统导航条那一点点区域，
+          比"菜单被挡住"好得多。
+        */
         showBackdrop={false}
       >
         <MusicActionSheet

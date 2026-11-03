@@ -75,7 +75,6 @@ const handleLinkAction = async (link: string) => {
       } else if (action === 'songlist' || params.target === 'songlist') {
         setPendingAction({ type: 'songlistImport' })
         setNavActiveId('nav_love')
-        setTimeout(() => global.app_event.openMylistNavTarget('nav_songlist'), 100)
         setTimeout(() => global.app_event.openSonglistImport(), 300)
       } else if (action === 'setting' || params.target === 'setting') {
         setNavActiveId('nav_setting')

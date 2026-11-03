@@ -72,6 +72,7 @@ export const SectionCard = ({ children, contentStyle, containerStyle }: SectionC
         style={[
           styles.contentContainer,
           {
+            // 与侧栏同款：半透明玻璃纱（用户要的就是这个透法，不要不透明卡面）
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },

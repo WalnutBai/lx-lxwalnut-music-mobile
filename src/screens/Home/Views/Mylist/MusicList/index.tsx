@@ -60,16 +60,26 @@ import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/Simi
 import syncSourceList from '@/core/syncSourceList'
 
 import { getListMusics } from '@/core/list'
+import { useStatusbarHeight } from '@/store/common/hook'
+import { recSongsCache } from '@/core/recPlaylist'
 import { useI18n } from '@/lang'
 import SonglistDetail from '@/screens/SonglistDetail'
 import { type ListInfoItem } from '@/store/songlist/state'
 
 export interface MusicListProps {
   onBack?: () => void
+  /**
+   * 「我的」页内嵌用法（整页覆盖，没有共用顶栏）需要自己让出状态栏高度。
+   * 2026-11-03 用户截图反馈「每日推荐进去没有返回按钮」——
+   * 其实返回条在，只是被状态栏压住了（它是本页第一行，y=0）。
+   * 独立页由共用顶栏留白，不传这个 prop，渲染与之前一致。
+   */
+  insetTop?: boolean
 }
 
-export default ({ onBack }: MusicListProps) => {
+export default ({ onBack, insetTop }: MusicListProps) => {
   console.log(`[MusicList] 渲染 | onBack 已传入: ${typeof onBack === 'function'}`)
+  const statusBarHeight = useStatusbarHeight()
   const t = useI18n()
   const activeListRef = useRef<ActiveListType>(null)
   const listMusicSearchRef = useRef<ListMusicSearchType>(null)
@@ -394,9 +404,7 @@ export default ({ onBack }: MusicListProps) => {
     }
   }, [isCollected, currentList])
 
-  const isOldMyListUI = useSettingValue('list.isOldMyListUI')
   const songlistDetailInfo = useMemo<ListInfoItem | null>(() => {
-    if (isOldMyListUI) return null
     if (!currentList) return null
     if (isCollected && currentList.source && currentList.sourceListId) {
       const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
@@ -418,7 +426,7 @@ export default ({ onBack }: MusicListProps) => {
       img: collectedCover || undefined,
       desc: collectedDesc || undefined,
     }
-  }, [isCollected, currentList, collectedCover, collectedDesc, isOldMyListUI])
+  }, [isCollected, currentList, collectedCover, collectedDesc])
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
@@ -428,12 +436,21 @@ export default ({ onBack }: MusicListProps) => {
           onBack={onBack}
           initialScrollToInfo={null}
           useLocalData
-          localMusics={collectedMusics}
           /*
-            ⚠️ 这里是**页内整页**用法（不是覆盖层）：不能让宿主顶栏让开，
-            否则「我的列表」那条顶栏（含「搜索歌单内的歌曲」）会连同搜索一起消失。
+            2026-11-03：临时歌单（每日推荐 / 猜你喜欢 / 云盘）优先用**内存里那份完整歌曲**。
+            它们的歌是运行时拉来的，写库后回读只稳定拿到 1 首（用户反复反馈"永远只有 1 首"），
+            内存缓存（`core/recPlaylist.ts` 的 `recSongsCache`）里是 QQ 一次返回的全部 30 首。
+            用户自建 / 收藏歌单在缓存里没有 id，照旧走 `collectedMusics`，行为不变。
           */
-          fullscreen={false}
+          localMusics={recSongsCache.get(currentListId) ?? collectedMusics}
+          /*
+            `fullscreen` 决定「自带返回键 + 状态栏留白」：
+            · 「我的」页内嵌（`insetTop`）—— 外面没有共用顶栏，必须自带，否则没有返回按钮
+              且头部会顶到状态栏（用户 2026-11-03 截图）；
+            · 独立页 —— 由共用顶栏导航，保持 false（那条顶栏含「搜索歌单内的歌曲」，
+              让它让开会把搜索一起弄没）。
+          */
+          fullscreen={Boolean(insetTop)}
         />
       ) : (
         <>

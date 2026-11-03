@@ -30,6 +30,8 @@ export const parseLyric = (lrc) => {
       }
       if (line.match(lineTime2Re)) {
         lrcLines.push(line)
+      } else if (line && !line.startsWith('[')) {
+        lrcLines.push(line)
       }
       continue
     }

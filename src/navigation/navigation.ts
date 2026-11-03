@@ -23,6 +23,64 @@ import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 
+/**
+ * 统一的「从右推入 / 向右退出」动画（与播放详情页保持一致）。
+ *
+ * ⚠️ 必须写成 `content.enter` / `content.exit`。安卓侧 `ViewAnimationOptions.parse`
+ * 只读这两个字段，扁平的 `content: { translationX }` 会被**静默丢掉** ——
+ * 表现就是「进入没有动画」。
+ *
+ * ⚠️ `waitForRender: true`：等目标页画出首帧再起动画，否则推入那 300ms 里
+ * 滑的是一张空壳（表现为「先黑屏，然后突然出现界面」）。
+ */
+function slideFromRight() {
+  const width = windowSizeTools.getSize().width || 400
+  const parallax = Math.round(width * 0.3)
+  return {
+    push: {
+      waitForRender: true,
+      content: {
+        enter: {
+          translationX: {
+            from: width,
+            to: 0,
+            duration: 300,
+            interpolation: 'decelerate' as const,
+          },
+        },
+        exit: {
+          translationX: {
+            from: 0,
+            to: -parallax,
+            duration: 300,
+            interpolation: 'decelerate' as const,
+          },
+        },
+      },
+    },
+    pop: {
+      content: {
+        enter: {
+          translationX: {
+            from: -parallax,
+            to: 0,
+            duration: 280,
+            interpolation: 'decelerate' as const,
+          },
+        },
+        exit: {
+          translationX: {
+            from: 0,
+            to: width,
+            duration: 280,
+            interpolation: 'decelerate' as const,
+          },
+        },
+      },
+    },
+  }
+}
+
 export async function pushHomeScreen() {
   /*
     Navigation.setDefaultOptions({
@@ -163,8 +221,10 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 
   requestAnimationFrame(() => {
     const theme = themeState.theme
-    const hasPic =
-      !!playerState.musicInfo.pic && settingState.setting['playDetail.style.newUI'] !== 'v3'
+    // 推入动画的位移距离；取不到窗口宽度时兜底 400
+    const winWidth = windowSizeTools.getSize().width || 400
+    // 底页视差：被覆盖的旧页同步左移这么多（MusicFree 那套系统推入的手感）
+    const parallax = Math.round(winWidth * 0.3)
 
     void Navigation.push(componentId, {
       component: {
@@ -191,59 +251,66 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
           },
           animations: {
+            /*
+              进入 / 退出：横向平移 + 底页视差，对齐 MusicFree（`slide_from_right`，约 300ms）。
+
+              ⚠️ 必须写成 `content.enter` / `content.exit` 两段，**不能**用
+              `content: { translationX }` 这种扁平写法 —— 安卓侧 `ViewAnimationOptions.parse`
+              只读 `enter` / `exit`，扁平字段会被静默丢掉（此前那版就是写平的，
+              所以安卓上根本没有动画）。语义：
+                push.enter = 新入栈的播放页（右 → 原位）
+                push.exit  = 被覆盖的旧页（原位 → 左移 30%，视差）
+                pop.enter  = 重新露出的旧页（-30% → 原位）
+                pop.exit   = 正在弹出的播放页（原位 → 右侧屏外）
+
+              ⚠️ `waitForRender` 必须开着（2026-11-03 实测）。
+              这是 RNN 与 React Navigation 的机制差异：RNN 的 `Navigation.push` 先创建原生
+              页面控制器，再等 JS 把内容渲染进去；不等的话，滑进来的就是一个**空壳**
+              —— 用户看到 A 对着一块黑屏做位移，滑完 B 才"啪"地盖上（假平移）。
+              MusicFree 用的是 React Navigation，页面在 JS 里同步挂载，转场开始时内容已经在树里。
+
+              所以代价逃不掉：动画要等目标页首帧。能优化的只剩"首帧要多久"。
+            */
             push: skipAnimation
               ? { waitForRender: true }
-              : hasPic
-                ? {
-                    waitForRender: true,
-                    sharedElementTransitions: [
-                      {
-                        fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                        toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                        interpolation: { type: 'spring' },
-                      },
-                    ],
-                    elementTransitions: [
-                      {
-                        id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
-                        alpha: {
-                          from: 0,
-                          duration: 300,
-                        },
-                        translationY: {
-                          from: -32,
-                          duration: 300,
-                        },
-                      },
-                      {
-                        id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
-                        alpha: {
-                          from: 0,
-                          duration: 300,
-                        },
-                        translationY: {
-                          from: 32,
-                          duration: 300,
-                        },
-                      },
-                    ],
-                  }
-                : {
-                    waitForRender: true,
-                    content: {
+              : {
+                  waitForRender: true,
+                  content: {
+                    enter: {
                       translationX: {
-                        from: windowSizeTools.getSize().width,
+                        from: winWidth,
                         to: 0,
                         duration: 300,
+                        interpolation: 'decelerate',
+                      },
+                    },
+                    exit: {
+                      translationX: {
+                        from: 0,
+                        to: -parallax,
+                        duration: 300,
+                        interpolation: 'decelerate',
                       },
                     },
                   },
+                },
             pop: {
               content: {
-                translationX: {
-                  from: 0,
-                  to: windowSizeTools.getSize().width,
-                  duration: 300,
+                enter: {
+                  translationX: {
+                    from: -parallax,
+                    to: 0,
+                    duration: 300,
+                    interpolation: 'decelerate',
+                  },
+                },
+                exit: {
+                  translationX: {
+                    from: 0,
+                    to: winWidth,
+                    duration: 300,
+                    interpolation: 'decelerate',
+                  },
                 },
               },
             },
@@ -707,30 +774,17 @@ export function pushArtistDetailScreen(
           backgroundColor: 'transparent',
         },
         layout: {
-          componentBackgroundColor: theme['c-content-background'],
+          /*
+            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
+            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
+            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
+            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
+          */
+          componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
         popGesture: true,
-        animations: {
-          push: {
-            content: {
-              translationX: {
-                from: windowSizeTools.getSize().width,
-                to: 0,
-                duration: 200,
-              },
-            },
-          },
-          pop: {
-            content: {
-              translationX: {
-                from: 0,
-                to: windowSizeTools.getSize().width,
-                duration: 200,
-              },
-            },
-          },
-        },
+        animations: slideFromRight(),
       },
     },
   })
@@ -756,30 +810,17 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
           backgroundColor: 'transparent',
         },
         layout: {
-          componentBackgroundColor: theme['c-content-background'],
+          /*
+            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
+            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
+            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
+            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
+          */
+          componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
         popGesture: true,
-        animations: {
-          push: {
-            content: {
-              translationX: {
-                from: windowSizeTools.getSize().width,
-                to: 0,
-                duration: 200,
-              },
-            },
-          },
-          pop: {
-            content: {
-              translationX: {
-                from: 0,
-                to: windowSizeTools.getSize().width,
-                duration: 200,
-              },
-            },
-          },
-        },
+        animations: slideFromRight(),
       },
     },
   })
@@ -802,29 +843,16 @@ export function pushDownloadManagerScreen(componentId: string) {
           backgroundColor: 'transparent',
         },
         layout: {
-          componentBackgroundColor: theme['c-content-background'],
+          /*
+            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
+            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
+            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
+            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
+          */
+          componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
-        animations: {
-          push: {
-            content: {
-              translationX: {
-                from: windowSizeTools.getSize().width,
-                to: 0,
-                duration: 200,
-              },
-            },
-          },
-          pop: {
-            content: {
-              translationX: {
-                from: 0,
-                to: windowSizeTools.getSize().width,
-                duration: 200,
-              },
-            },
-          },
-        },
+        animations: slideFromRight(),
       },
     },
   })
@@ -847,29 +875,16 @@ export function pushPlayStatsScreen(componentId: string) {
           backgroundColor: 'transparent',
         },
         layout: {
-          componentBackgroundColor: theme['c-content-background'],
+          /*
+            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
+            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
+            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
+            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
+          */
+          componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
-        animations: {
-          push: {
-            content: {
-              translationX: {
-                from: windowSizeTools.getSize().width,
-                to: 0,
-                duration: 200,
-              },
-            },
-          },
-          pop: {
-            content: {
-              translationX: {
-                from: 0,
-                to: windowSizeTools.getSize().width,
-                duration: 200,
-              },
-            },
-          },
-        },
+        animations: slideFromRight(),
       },
     },
   })
@@ -898,29 +913,16 @@ export function pushSimilarSongsScreen(
           backgroundColor: 'transparent',
         },
         layout: {
-          componentBackgroundColor: theme['c-content-background'],
+          /*
+            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
+            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
+            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
+            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
+          */
+          componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
-        animations: {
-          push: {
-            content: {
-              translationX: {
-                from: windowSizeTools.getSize().width,
-                to: 0,
-                duration: 200,
-              },
-            },
-          },
-          pop: {
-            content: {
-              translationX: {
-                from: 0,
-                to: windowSizeTools.getSize().width,
-                duration: 200,
-              },
-            },
-          },
-        },
+        animations: slideFromRight(),
       },
     },
   })
@@ -946,30 +948,17 @@ export function pushThemeEditorScreen(componentId: string, themeId?: string) {
           backgroundColor: 'transparent',
         },
         layout: {
-          componentBackgroundColor: theme['c-content-background'],
+          /*
+            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
+            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
+            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
+            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
+          */
+          componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
         popGesture: false,
-        animations: {
-          push: {
-            content: {
-              translationX: {
-                from: windowSizeTools.getSize().width,
-                to: 0,
-                duration: 200,
-              },
-            },
-          },
-          pop: {
-            content: {
-              translationX: {
-                from: 0,
-                to: windowSizeTools.getSize().width,
-                duration: 200,
-              },
-            },
-          },
-        },
+        animations: slideFromRight(),
       },
     },
   })

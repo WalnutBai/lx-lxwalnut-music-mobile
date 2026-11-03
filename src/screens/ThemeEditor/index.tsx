@@ -16,12 +16,14 @@ import { createThemeColors } from '@/theme/themes/utils'
 import defaultThemes from '@/theme/themes/themes'
 import { applyTheme } from '@/core/theme'
 import themeState from '@/store/theme/state'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { privateStorageDirectoryPath, mkdir, copyFile, unlink } from '@/utils/fs'
 import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import { copyFontToTheme, removeThemeFont, THEME_FONT_DIR } from '@/core/theme/font'
 import Slider from '@/components/common/Slider'
+// 暗色蒙版色值：与主界面 `PageContent` 共用同一个常量（见 `src/theme/index.js`）
+import { DARK_MASK_COLOR } from '@/theme'
 
 const THEME_BG_DIR = privateStorageDirectoryPath + '/theme_images'
 
@@ -215,7 +217,6 @@ const UPSTREAM_CUSTOM_THEME: ThemeSeed = {
     'c-liked': '#FF7650',
     'bg-blur': '20',
     'bg-opacity': '60',
-    'enable-dark-mask': 'false',
   },
 }
 
@@ -265,6 +266,14 @@ interface ThemeEditorProps {
 const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
+  /*
+    ⚠️ 2026-11-03 「Rendered more hooks than during the previous render」。
+    这个 hook 必须放在**所有提前 return 之前**：主题还没加载完时组件会
+    `return <Loading/>`，把 `useSurface()` 放在那之后就会导致"首帧没有这个 hook、
+    下一帧突然多出来一个" → 直接崩溃。
+    （`surface` 给输入框和两颗胶囊当底用。）
+  */
+  const surface = useSurface()
   const [editingTheme, setEditingTheme] = useState<LX.Theme | null>(null)
   const [themeName, setThemeName] = useState('')
   const [editMode, setEditMode] = useState<'light' | 'dark'>(() =>
@@ -465,21 +474,11 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     [editingTheme, getActiveConfig, activeThemeForColor]
   )
 
-  const darkMaskOn = useMemo(() => {
-    if (editMode !== 'dark' || !editingTheme?.darkConfig) return false
-    return editingTheme.darkConfig.extInfo['enable-dark-mask'] === 'true'
-  }, [editingTheme, editMode])
-
-  const handleToggleDarkMask = useCallback(() => {
-    setEditingTheme((prev) => {
-      if (!prev || !prev.darkConfig) return prev
-      const newTheme = copyTheme(prev)
-      const target = newTheme.darkConfig
-      target.extInfo['enable-dark-mask'] =
-        target.extInfo['enable-dark-mask'] === 'true' ? 'false' : 'true'
-      return newTheme
-    })
-  }, [])
+  /*
+    暗色蒙版自 2026-11-03 起**常驻**：用户要求删掉主题里的开关，
+    "只要是暗色模式就永久启动"。所以这里只看编辑方向，不再读 `enable-dark-mask`。
+  */
+  const darkMaskOn = editMode === 'dark'
 
   const handleBlurChange = useCallback((value: number) => {
     setBlurDraft(value)
@@ -783,9 +782,16 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
 
   const fg = getColorDisplay('font')
   const primary = getColorDisplay('primary')
-  const shellBg = getColorDisplay('mainBg')
   const secondaryFg = toRgba(fg, 0.62)
   const activeUri = previewUris[editMode][orient]
+  // 诊断：「编辑界面没有蒙版」时先看这三个值（方向对不对、蒙版是否常驻、预览图有没有）
+  if (__DEV__) {
+    console.log('[主题编辑][暗色蒙版]', {
+      编辑方向: editMode,
+      蒙版: darkMaskOn ? '常驻' : '关(亮色)',
+      预览图: activeUri || '(空)',
+    })
+  }
   const resolveExtBg = (key: 'c-app-background' | 'c-content-background'): string => {
     const config =
       editMode === 'dark' ? editingTheme.darkConfig || editingTheme.config : editingTheme.config
@@ -808,6 +814,20 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           resizeMode="cover"
           blurRadius={bgBlur}
           fadeDuration={0}
+        />
+      ) : null}
+      {/*
+        ⚠️ 2026-11-03 「主界面有蒙版、编辑界面没有」—— 就是这个位置缺了一层。
+        这个页面**本身就是预览**：底层 `appBg` → `pageBg` → 壁纸，和主界面
+        `PageContent` 同一套构图；但主界面在图之后还画了暗色蒙版，这里漏了，
+        于是"编辑界面看不到效果"。色值必须与主界面共用 `DARK_MASK_COLOR`。
+        必须画在 `<Image>` **之后**（后渲染的兄弟节点在上层），且在页头/内容之前，
+        否则要么被壁纸盖住，要么把文字也压黑。
+      */}
+      {editMode === 'dark' && darkMaskOn ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: DARK_MASK_COLOR }]}
         />
       ) : null}
       <View style={{ height: statusBarHeight }} />
@@ -834,6 +854,70 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
+        {/*
+          2026-11-03 用户：「主题名称和主题字体放高一点，不要塞在最下面」。
+          这两行搬到内容最顶部（预览图上方），进页面第一眼就能看到并修改；
+          输入框同时换成全站统一的那种（`c-primary-input-background` + 8dp 圆角、
+          无描边），不再是编辑器自造的半透明壳。
+        */}
+        <View style={styles.topMeta}>
+          <View style={styles.row}>
+            <Text size={12} color={fg} style={styles.rowLabel}>
+              {t('theme_selector_modal__theme_name')}
+            </Text>
+            <TextInput
+              style={[
+                styles.textInput,
+                {
+                  color: themeState.theme['c-font'],
+                  // 与全站搜索框同一个面（`useSurface()`：壁纸档是玻璃纱、纯色档是主题面）
+                  backgroundColor: surface.surface,
+                  borderColor: surface.border,
+                  borderWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
+              value={themeName}
+              onChangeText={setThemeName}
+              placeholder={t('theme_selector_modal__theme_name')}
+              placeholderTextColor={themeState.theme['c-font-label']}
+              maxLength={20}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+
+          <View style={styles.row}>
+            <Text size={12} color={fg} style={styles.rowLabel}>
+              {t('theme_font_import')}
+            </Text>
+            <Text size={10} color={secondaryFg} numberOfLines={1} style={styles.rowValue}>
+              {editingTheme.config.extInfo['font-name']
+                ? `当前：${editingTheme.config.extInfo['font-name']}`
+                : t('theme_font_none')}
+            </Text>
+            {editingTheme.config.extInfo['font-family'] ? (
+              <TouchableOpacity
+                onPress={() => void handleRemoveFont()}
+                activeOpacity={0.8}
+                style={styles.textBtn}
+              >
+                <Text size={10} color="#e05c5c">
+                  {t('theme_font_remove')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              onPress={handleSelectFont}
+              activeOpacity={0.8}
+              style={[styles.smallBtn, { borderColor: toRgba(fg, 0.28) }]}
+            >
+              <Text size={10} color={fg}>
+                {t('theme_font_select')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         <TouchableOpacity
           style={[
             styles.heroBox,
@@ -860,7 +944,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
             <>
               <Image source={{ uri: activeUri }} style={styles.heroImage} resizeMode="cover" />
               {editMode === 'dark' && darkMaskOn ? (
-                <View style={[styles.heroMask, { backgroundColor: toRgba(shellBg, 0.45) }]} />
+                <View style={[styles.heroMask, { backgroundColor: DARK_MASK_COLOR }]} />
               ) : null}
               <View style={styles.heroHint}>
                 <Text size={11} color="#ffffff">
@@ -994,100 +1078,43 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           ))}
         </View>
 
-        <View style={styles.extra}>
-          <View style={styles.row}>
-            <Text size={12} color={fg} style={styles.rowLabel}>
-              {t('theme_selector_modal__theme_name')}
-            </Text>
-            <TextInput
-              style={[
-                styles.textInput,
-                {
-                  color: fg,
-                  backgroundColor: toRgba(shellBg, 0.5),
-                  borderColor: toRgba(fg, 0.18),
-                },
-              ]}
-              value={themeName}
-              onChangeText={setThemeName}
-              placeholder={t('theme_selector_modal__theme_name')}
-              placeholderTextColor={secondaryFg}
-              maxLength={20}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
+        {/* 暗色蒙版开关已于 2026-11-03 删除：暗色模式下蒙版常驻，不需要用户配置。 */}
 
-          <View style={styles.row}>
-            <Text size={12} color={fg} style={styles.rowLabel}>
-              {t('theme_font_import')}
-            </Text>
-            <Text size={10} color={secondaryFg} numberOfLines={1} style={styles.rowValue}>
-              {editingTheme.config.extInfo['font-name']
-                ? `当前：${editingTheme.config.extInfo['font-name']}`
-                : t('theme_font_none')}
-            </Text>
-            {editingTheme.config.extInfo['font-family'] ? (
-              <TouchableOpacity
-                onPress={() => void handleRemoveFont()}
-                activeOpacity={0.8}
-                style={styles.textBtn}
-              >
-                <Text size={10} color="#e05c5c">
-                  {t('theme_font_remove')}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              onPress={handleSelectFont}
-              activeOpacity={0.8}
-              style={[styles.smallBtn, { borderColor: toRgba(fg, 0.28) }]}
-            >
-              <Text size={10} color={fg}>
-                {t('theme_font_select')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {editMode === 'dark' ? (
-            <View style={styles.row}>
-              <Text size={12} color={fg} style={styles.rowLabel}>
-                {t('theme_edit_modal__dark_mask')}
-              </Text>
-              <Text size={10} color={secondaryFg} numberOfLines={1} style={styles.rowValue}>
-                {t('theme_edit_modal__dark_mask_desc')}
-              </Text>
-              <TouchableOpacity
-                onPress={handleToggleDarkMask}
-                activeOpacity={0.8}
-                style={[
-                  styles.switch,
-                  { backgroundColor: darkMaskOn ? primary : toRgba(fg, 0.25) },
-                ]}
-              >
-                <View style={[styles.switchThumb, darkMaskOn ? styles.switchThumbOn : null]} />
-              </TouchableOpacity>
-            </View>
-          ) : null}
-        </View>
-
+        {/*
+          2026-11-03 用户：这两颗按钮改成和「编辑主题」那排胶囊**同款** ——
+          `useSurface()` 面 + hairline 描边 + 全圆角 999 + 主色字。
+        */}
         <View style={styles.actionBtns}>
           <TouchableOpacity
-            style={[styles.ghostBtn, { borderColor: toRgba(fg, 0.28) }]}
+            style={[
+              styles.ghostBtn,
+              {
+                backgroundColor: surface.surface,
+                borderColor: surface.border,
+                borderWidth: StyleSheet.hairlineWidth,
+              },
+            ]}
             onPress={() => setShowTemplatePicker(true)}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
           >
-            <Text size={12} color={fg}>
+            <Text size={12} color={themeState.theme['c-primary']}>
               选择模板
             </Text>
           </TouchableOpacity>
           {themeId ? (
             <TouchableOpacity
-              style={[styles.ghostBtn, { borderColor: toRgba(primary, 0.5) }]}
+              style={[
+                styles.ghostBtn,
+                {
+                  backgroundColor: surface.surface,
+                  borderColor: surface.border,
+                  borderWidth: StyleSheet.hairlineWidth,
+                },
+              ]}
               onPress={() => void handleSaveNew()}
-              activeOpacity={0.8}
+              activeOpacity={0.7}
             >
-              <Text size={13} color={primary}>
+              <Text size={12} color={themeState.theme['c-primary']}>
                 {t('theme_edit_modal__save_new')}
               </Text>
             </TouchableOpacity>
@@ -1622,13 +1649,23 @@ const styles = createStyle({
     flex: 1,
     marginRight: 6,
   },
+  /** 顶部「名称 / 字体」两行（2026-11-03：从底部搬到预览图上方） */
+  topMeta: {
+    paddingHorizontal: 16,
+    marginBottom: 6,
+  },
+  /**
+   * 主题名称输入框：与全站输入框同款
+   * （`c-primary-input-background` 底 + 8dp 圆角 + 无描边 + 36 高）。
+   */
   textInput: {
     flex: 1,
     minWidth: 0,
-    height: 32,
-    borderRadius: 5,
-    borderWidth: 1,
-    paddingHorizontal: 8,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 0,
+    paddingHorizontal: 10,
+    includeFontPadding: false,
   },
   textBtn: {
     paddingHorizontal: 6,
@@ -1661,17 +1698,21 @@ const styles = createStyle({
   actionBtns: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 8,
     paddingHorizontal: 16,
     paddingTop: 12,
   },
+  /**
+   * 「选择模板 / 另存为新主题」——与「编辑主题」那四颗胶囊**同款**（2026-11-03）：
+   * 全圆角 999、内容宽度、surface 面 + hairline 描边（底色/描边在渲染处给）。
+   */
   ghostBtn: {
-    flex: 1,
-    maxWidth: 140,
-    paddingVertical: 9,
-    borderRadius: 5,
-    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
     alignItems: 'center',
+    justifyContent: 'center',
   },
 })
 

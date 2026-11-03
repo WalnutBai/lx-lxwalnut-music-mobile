@@ -33,7 +33,17 @@ const ROW_LIMIT = 5
 
 export const BOARD_ROW_LIMIT = 5
 
-const FRESH_WINDOW_MS = 30 * 60 * 1000
+/*
+  快照复用口径（2026-11-03 按用户验收口径改写）：
+  **只看「是不是今天」**。
+
+  之前这里还叠了一个 30 分钟窗口，配合「冷启动必拉」的守卫，效果是用户重启一次
+  （隔了半小时以上）整页就重拉一遍 —— 用户读作「第二次打开又变回空白」。
+  现在的口径：
+    · 第二次进入软件 → 立刻铺上次落盘的内容（`loadForFirstFrame` 不看新鲜度）；
+    · 当天之内 → 一个接口都不打（样式 B）；
+    · 跨天 / 手动下拉 / 长按平台胶囊 → 重新拉，拉到后覆盖上去（样式 C）。
+*/
 
 export interface FeatureCard {
   id: string
@@ -42,6 +52,7 @@ export interface FeatureCard {
   cover: string
   background: string
   playlist?: ListInfoItem
+  stream?: 'guess' | 'radar'
 }
 
 const FEATURE_CARD_BG = {
@@ -132,11 +143,10 @@ const sameLocalDay = (a: number, b: number): boolean => {
   )
 }
 
+/** 快照是否还「算今天的」：同一天即可复用，跨天必过期（见上方口径说明）。 */
 const isFresh = (f: HomeFeedSnapshot): boolean => {
   if (!f.savedAt) return false
-  const now = Date.now()
-  if (!sameLocalDay(f.savedAt, now)) return false
-  return now - f.savedAt < FRESH_WINDOW_MS
+  return sameLocalDay(f.savedAt, Date.now())
 }
 
 const memory = new Map<FeedSource, HomeFeedSnapshot>()
@@ -161,6 +171,15 @@ export const markLoaded = (source: FeedSource, feed: HomeFeedSnapshot): void => 
 export const canReuseSnapshot = (source: FeedSource, feed: HomeFeedSnapshot): boolean =>
   !mustRefetch.has(source) && isFresh(feed) && (feed.loginMark ?? '') === loginMarkOf(source)
 
+/**
+ * 只写进进程内存，**不标记「已固化」**。
+ * 冷启动/切平台读到的磁盘快照要先垫进内存：① 切换回来不用再读盘；
+ * ② 过期后重新拉取时，`saveFeed` 的增量合并要拿它当底（见 `mergeFeed`）。
+ */
+export const cacheSnapshot = (feed: HomeFeedSnapshot): void => {
+  memory.set(feed.source, feed)
+}
+
 export const invalidate = (source?: FeedSource): void => {
   if (source) {
     memory.delete(source)
@@ -174,14 +193,24 @@ export const invalidate = (source?: FeedSource): void => {
 }
 
 const KEY_PREFIX = 'v4__home_feed__'
-const SNAPSHOT_VERSION = 2
+const SNAPSHOT_VERSION = 3
 
 type StoredSnapshot = HomeFeedSnapshot & { v: number }
 
 const readDisk = async (source: FeedSource): Promise<HomeFeedSnapshot | null> => {
   try {
     const raw = await getData<StoredSnapshot>(KEY_PREFIX + source)
-    if (!raw || raw.v !== SNAPSHOT_VERSION) return null
+    if (!raw) return null
+    /*
+      版本不符**不再丢数据**（2026-11-03）。
+      结构新增的分区都是数组，`emptyFeed` 展开后天然补空 → 老快照照样能渲染。
+      之前这里 `raw.v !== SNAPSHOT_VERSION` 直接 return null，于是「加一个字段/分区」就把
+      所有用户的首页缓存清空一次（本文件这半个月 1→3 已经发生过两次），
+      用户看到的就是「第二次打开又变回空白」。版本号现在只用于日志，落盘时写成新版本。
+    */
+    if (raw.v !== SNAPSHOT_VERSION) {
+      console.warn(`[homeFeed] snapshot_v${raw.v}≠v${SNAPSHOT_VERSION}，按可用字段加载`)
+    }
     const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source }
     return hasContent(feed) ? feed : null
   } catch {
@@ -195,10 +224,42 @@ export const loadForFirstFrame = async (source: FeedSource): Promise<HomeFeedSna
   return readDisk(source)
 }
 
-export const saveFeed = (feed: HomeFeedSnapshot): void => {
+/**
+ * 增量合并：**新快照里空掉的区块保留上一次的内容**（2026-11-03 用户口径「在样式 B 上更新成 C」）。
+ *
+ * 一次拉取里某一路接口超时/风控失败是很常见的（`fetchFeed` 对每块单独 runCatching），
+ * 若直接把整份新快照覆盖上去，这次没回来的区块会在界面和缓存里一起消失 —— 下次重启就只剩半页。
+ * 代价：某个区块真的永久下线时，旧内容会一直留着，直到用户手动刷新时该块仍然空着
+ * （清缓存的入口是设置里的清理，或者换登录身份）。
+ */
+const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnapshot => ({
+  ...next,
+  featureCards: next.featureCards.length ? next.featureCards : prev.featureCards,
+  playlists: next.playlists.length ? next.playlists : prev.playlists,
+  boards: next.boards.length ? next.boards : prev.boards,
+  newSongs: next.newSongs.length ? next.newSongs : prev.newSongs,
+  homeRecommendSongs: next.homeRecommendSongs.length
+    ? next.homeRecommendSongs
+    : prev.homeRecommendSongs,
+  kugouRecommendSongs: next.kugouRecommendSongs.length
+    ? next.kugouRecommendSongs
+    : prev.kugouRecommendSongs,
+  artists: next.artists.length ? next.artists : prev.artists,
+  mvs: next.mvs.length ? next.mvs : prev.mvs,
+  newAlbums: next.newAlbums.length ? next.newAlbums : prev.newAlbums,
+})
+
+/**
+ * 落盘一份首页快照，返回**实际生效的那一份**（可能和入参不同：见 `mergeFeed`）。
+ * 调用方必须拿返回值去 `setFeed`，否则界面显示的会比缓存里少几块。
+ */
+export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
   mustRefetch.delete(feed.source)
-  markLoaded(feed.source, feed)
-  void saveData(KEY_PREFIX + feed.source, { ...feed, v: SNAPSHOT_VERSION }).catch(() => {})
+  const prev = memory.get(feed.source)
+  const stored = prev ? mergeFeed(prev, feed) : feed
+  markLoaded(stored.source, stored)
+  void saveData(KEY_PREFIX + stored.source, { ...stored, v: SNAPSHOT_VERSION }).catch(() => {})
+  return stored
 }
 
 export const clearFeed = (): void => {
@@ -225,7 +286,10 @@ const uniqByKey = <T>(arr: T[], key: (v: T) => string): T[] => {
   })
 }
 
-const songKey = (m: OnlineSong): string => `${m.source}__${m.meta?.songId ?? m.id}`
+const songKey = (m: OnlineSong): string => {
+  const raw = m as any
+  return `${m.source}__${m.meta?.songId ?? raw.meta?.songmid ?? raw.songmid ?? m.id}`
+}
 
 const guardSongs = <T extends OnlineSong>(label: string, list: T[]): T[] => {
   if (!list.length) return list
@@ -239,9 +303,11 @@ const guardSongs = <T extends OnlineSong>(label: string, list: T[]): T[] => {
   return list
 }
 
+const songPic = (s: OnlineSong): string => s.meta?.picUrl || (s as any).img || ''
+
 const firstCover = (list: OnlineSong[]): string => {
   for (const s of list) {
-    const url = s.meta?.picUrl
+    const url = songPic(s)
     if (url) return url
   }
   return ''
@@ -329,11 +395,6 @@ const fetchBoards = async (source: FeedSource): Promise<BoardCard[]> => {
     ),
     settle(`boardCovers ${source}`, () => fetchBoardCovers(source as BoardSourceId), new Map()),
   ])
-  return boards.slice(0, BOARD_ROW_LIMIT).map((b) => ({
-    bangid: String(b.bangid ?? b.id ?? ''),
-    name: String(b.name ?? ''),
-    cover: (covers as Map<string, string>).get(String(b.bangid ?? b.id ?? '')) ?? '',
-  }))
   const out = boards.slice(0, BOARD_ROW_LIMIT).map((b) => ({
     bangid: String(b.bangid ?? b.id ?? ''),
     name: String(b.name ?? ''),
@@ -408,28 +469,37 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
 
   if (source === 'tx') {
     const [daily, guess, radar, newSong] = await Promise.all([
-      settle(
-        'tx 每日推荐 30 首',
-        async () => (await txDailyRec.getDaily30Songs()).list ?? [],
-        [] as OnlineSong[]
-      ),
+      cookie
+        ? settle(
+            'tx 每日推荐 30 首',
+            async () => ((await txDailyRec.getDaily30Songs()) ?? []) as OnlineSong[],
+            [] as OnlineSong[]
+          )
+        : Promise.resolve([] as OnlineSong[]),
       settle(
         'tx 猜你喜欢',
         async () => (await txDailyRec.getGuessRecommend()).list ?? [],
         [] as OnlineSong[]
       ),
-      settle(
-        'tx 雷达推荐',
-        async () => (await txDailyRec.getRadarRecommend(1)).list ?? [],
-        [] as OnlineSong[]
-      ),
+      cookie
+        ? settle(
+            'tx 雷达推荐',
+            async () => (await txDailyRec.getRadarRecommend(1)).list ?? [],
+            [] as OnlineSong[]
+          )
+        : Promise.resolve([] as OnlineSong[]),
       settle(
         'tx 推荐新歌',
         async () => (await txDailyRec.getRecommendNewsong()).list ?? [],
         [] as OnlineSong[]
       ),
     ])
-    const push = (label: string, songs: OnlineSong[], background: string) => {
+    const push = (
+      label: string,
+      songs: OnlineSong[],
+      background: string,
+      stream?: 'guess' | 'radar'
+    ) => {
       const list = uniqByKey(songs, songKey)
       if (!list.length) return
       const cover = firstCover(list)
@@ -440,13 +510,14 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
         songs: list,
         cover,
         background,
+        stream,
       })
     }
     push('每日推荐 30 首', daily, FEATURE_CARD_BG.daily)
-    push('猜你喜欢', guess, FEATURE_CARD_BG.txGuess)
-    push('雷达推荐', radar, FEATURE_CARD_BG.txRadar)
+    push('猜你喜欢', guess, FEATURE_CARD_BG.txGuess, 'guess')
+    push('雷达推荐', radar, FEATURE_CARD_BG.txRadar, 'radar')
     push('推荐新歌', newSong, FEATURE_CARD_BG.txNewSong)
-    return cookie ? cards : cards.filter((c) => c.label !== '每日推荐 30 首')
+    return cards
   }
 
   if (source === 'wy') {

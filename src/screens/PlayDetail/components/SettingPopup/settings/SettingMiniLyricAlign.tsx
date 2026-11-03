@@ -1,66 +1,34 @@
 import { useMemo } from 'react'
 
-import { View } from 'react-native'
-import Text from '../PopupText'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import styles from './style'
-import CheckBox from '@/components/common/CheckBox'
+import AlignRow from './AlignRow'
 
 type Align_Type = LX.AppSetting['playDetail.style.miniLyricAlign']
 
 const ALIGN_LIST = ['left', 'center', 'right'] as const
 
-const useActive = (id: Align_Type) => {
-  const x = useSettingValue('playDetail.style.miniLyricAlign')
-  const isActive = useMemo(() => x == id, [x, id])
-  return isActive
-}
-
-const Item = ({
-  id,
-  name,
-  change,
-}: {
-  id: Align_Type
-  name: string
-  change: (id: Align_Type) => void
-}) => {
-  const isActive = useActive(id)
-  return (
-    <CheckBox
-      marginBottom={3}
-      check={isActive}
-      label={name}
-      onChange={() => {
-        change(id)
-      }}
-      need
-    />
-  )
-}
-
 export default () => {
   const t = useI18n()
-  const list = useMemo(() => {
-    return ALIGN_LIST.map((id) => ({ id, name: t(`play_detail_setting_mini_lrc_align_${id}`) }))
-  }, [t])
-
-  const setPosition = (id: Align_Type) => {
-    updateSetting({ 'playDetail.style.miniLyricAlign': id })
-  }
+  const align = useSettingValue('playDetail.style.miniLyricAlign')
+  const options = useMemo(
+    () =>
+      ALIGN_LIST.map((id) => ({
+        id,
+        label: t(`play_detail_setting_mini_lrc_align_${id}`),
+      })),
+    [t]
+  )
 
   return (
-    <View style={styles.container}>
-      <Text>{t('play_detail_setting_mini_lrc_align')}</Text>
-      <View style={styles.content}>
-        <View style={styles.list}>
-          {list.map(({ id, name }) => (
-            <Item name={name} id={id} key={id} change={setPosition} />
-          ))}
-        </View>
-      </View>
-    </View>
+    <AlignRow
+      label={t('play_detail_setting_mini_lrc_align')}
+      options={options}
+      activeId={align}
+      onSelect={(id) => {
+        updateSetting({ 'playDetail.style.miniLyricAlign': id as Align_Type })
+      }}
+    />
   )
 }

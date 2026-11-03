@@ -1,5 +1,6 @@
 import { StatusBar } from 'react-native'
-import { initSetting, showPactModal, setStatusbarHeight } from '@/core/common'
+import { initSetting, setStatusbarHeight } from '@/core/common'
+import { showPactModal } from '@/navigation'
 import registerPlaybackService from '@/plugins/player/service'
 import initTheme from './theme'
 import initI18n from './i18n'

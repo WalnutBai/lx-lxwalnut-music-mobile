@@ -170,13 +170,6 @@ const mergeSetting = (
     }
   }
 
-  const bgStyle = originSettingCopy['playDetail.bgStyle']
-  if (bgStyle !== 'global' && bgStyle !== 'trueGaussianGradient') {
-    originSettingCopy['playDetail.bgStyle'] = 'global'
-    updatedSettingKeys.push('playDetail.bgStyle')
-    updatedSetting['playDetail.bgStyle'] = 'global'
-  }
-
   const bgMaskStyle = originSettingCopy['playDetail.bgMaskStyle']
   if (bgMaskStyle !== undefined && bgMaskStyle !== 'original' && bgMaskStyle !== 'tint') {
     const next = bgMaskStyle === 'tintBlur' ? 'tint' : 'original'
@@ -253,24 +246,6 @@ export const initSetting = async () => {
 
     const globalOpacity = restoreOpacity(setting['theme.picOpacity'])
     if (globalOpacity !== undefined) setting['theme.picOpacity'] = globalOpacity
-
-    const flatOpacity = restoreOpacity(setting['playDetail.bgPicOpacity'])
-    if (flatOpacity !== undefined) setting['playDetail.bgPicOpacity'] = flatOpacity
-
-    const profiles = setting['playDetail.profiles'] as LX.PlayDetailProfiles | undefined
-    if (profiles && typeof profiles === 'object') {
-      const nextProfiles = { ...profiles }
-      let changed = false
-      for (const key of Object.keys(nextProfiles) as Array<keyof LX.PlayDetailProfiles>) {
-        const profile = nextProfiles[key]
-        if (!profile || typeof profile !== 'object') continue
-        const restored = restoreOpacity(profile.bgPicOpacity)
-        if (restored === undefined || restored === profile.bgPicOpacity) continue
-        nextProfiles[key] = { ...profile, bgPicOpacity: restored }
-        changed = true
-      }
-      if (changed) setting['playDetail.profiles'] = nextProfiles
-    }
   }
 
   if (
@@ -317,7 +292,6 @@ export const initSetting = async () => {
   if (setting && compareVer((setting.version as string) ?? '', '2.6') < 0) {
     setting['theme.dynamicBg'] = true
     if (setting['theme.dynamicBgGlobal'] !== true) setting['theme.dynamicBgGlobal'] = false
-    setting['playDetail.bgStyle'] = 'trueGaussianGradient'
   }
 
   if (setting && compareVer((setting.version as string) ?? '', '2.7') < 0) {
@@ -363,6 +337,22 @@ export const initSetting = async () => {
     const bgOpacity = setting['theme.bottomPlayerBgOpacity']
     if (typeof bgOpacity === 'number' && (bgOpacity < 30 || bgOpacity > 100)) {
       setting['theme.bottomPlayerBgOpacity'] = Math.min(100, Math.max(30, Math.round(bgOpacity)))
+    }
+    /*
+      播放详情「播放信息」：2026-11-03 三颗开关删除，平台与音质改为**恒显示**。
+
+      ⚠️ 只删 UI 是不够的：老用户盘上（以及云同步 / 备份导入回来的）可能是 `false`。
+      消费点虽然已经不看这两个键，但值必须一起归位，否则：
+        - 导出备份 / 同步给其它旧版客户端时，对方会按 false 把平台和音质藏起来；
+        - 以后谁再读一次这个键，用户就成了"永远是关的、还找不到开关"。
+      无条件（不看 version）置 true，幂等 —— 和上面两个钳制同一个理由。
+      「显示专辑」（`playDetail.isShowAlbumName`）是**功能整块删除**，反过来强制 false，
+      保证任何残留读取都不会再把专辑行渲染出来。
+    */
+    if (setting['playDetail.isShowSource'] !== true) setting['playDetail.isShowSource'] = true
+    if (setting['playDetail.isShowQuality'] !== true) setting['playDetail.isShowQuality'] = true
+    if (setting['playDetail.isShowAlbumName'] !== false) {
+      setting['playDetail.isShowAlbumName'] = false
     }
   }
 

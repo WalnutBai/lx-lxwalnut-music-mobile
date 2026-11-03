@@ -1,5 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type LayoutChangeEvent } from 'react'
-import { StyleSheet, View, TouchableOpacity, type ImageSourcePropType } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  StyleSheet,
+  View,
+  TouchableOpacity,
+  type ImageSourcePropType,
+  type LayoutChangeEvent,
+} from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import { setTheme } from '@/core/theme'
 import { useI18n } from '@/lang'

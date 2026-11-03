@@ -23,6 +23,8 @@ export const screenUnkeepAwake = () => {
 
 export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promise<string>
 
+export const getUiMode = UtilsModule.getUiMode as () => Promise<number>
+
 export const startProxyServer = UtilsModule.startProxyServer as (port: number) => Promise<number>
 export const stopProxyServer = UtilsModule.stopProxyServer as () => Promise<void>
 export const activateProxySession = async (

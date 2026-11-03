@@ -24,9 +24,6 @@ declare global {
       showSource: boolean
       showQuality: boolean
       showAlbumName: boolean
-      bgFollowGlobal: boolean
-      bgPicOpacity: number
-      bgBlur: number
     }
 
     type PlayDetailProfiles = Record<
@@ -147,7 +144,7 @@ declare global {
       'theme.dynamicBg': boolean
       'theme.dynamicBgGlobal': boolean
 
-      'theme.gradientBg': boolean
+      /** @deprecated 2026-11-03 删除：模糊度统一跟随主题，不再有「主题模糊渐变」开关 */
 
       'theme.blur': number
 
@@ -183,8 +180,6 @@ declare global {
       'download.quality': LX.Quality
       'download.qualityMode': 'global' | 'platform'
       'download.qualityBySource': Partial<Record<LX.OnlineSource, LX.Quality>>
-
-      'player.isSwipeToShowPlaylist': boolean
 
       'player.isCoverCircular': boolean
 
@@ -247,8 +242,6 @@ declare global {
       'debug.showPlaybackIdentity': boolean
       'debug.showCkRefresh': boolean
 
-      'debug.showBgAdvanced': boolean
-
       'debug.showLiquidGlass': boolean
 
       'player.isEnableSoundSetting': boolean
@@ -289,8 +282,6 @@ declare global {
 
       'playDetail.isShowLyricProgressSetting': boolean
 
-      'playDetail.bgStyle': 'global' | 'gradient' | 'trueGaussianGradient'
-
       'playDetail.bgDynamic': boolean
 
       'playDetail.bgMaskStyle':
@@ -307,13 +298,8 @@ declare global {
 
       'playDetail.bgTuneDebug': boolean
 
-      'playDetail.bgFollowGlobal': boolean
-      'playDetail.bgPicOpacity': number
-      'playDetail.bgBlur': number
-
       'playDetail.profiles': PlayDetailProfiles
       'playDetail.isKeepAwake': boolean
-      'playDetail.forceRenderScript': boolean
 
       'desktopLyric.enable': boolean
 
@@ -357,8 +343,6 @@ declare global {
       'list.isShowAlbumName': boolean
 
       'list.isShowCover': boolean
-
-      'list.isOldMyListUI': boolean
 
       'list.isSaveScrollLocation': boolean
 

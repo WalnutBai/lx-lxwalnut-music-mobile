@@ -59,7 +59,6 @@ const defaultSetting: LX.AppSetting = {
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
   'debug.showCkRefresh': false,
-  'debug.showBgAdvanced': false,
   'debug.showLiquidGlass': false,
 
   'playStats.minListenSeconds': 5,
@@ -69,7 +68,6 @@ const defaultSetting: LX.AppSetting = {
   'playStats.enableXiaoai': true,
 
   'common.navStatus': {
-    nav_songlist: true,
     nav_top: true,
     nav_love: true,
     nav_my_playlist: true,
@@ -133,7 +131,6 @@ const defaultSetting: LX.AppSetting = {
     mg: 'none',
   },
   'player.isCoverCircular': true,
-  'player.isSwipeToShowPlaylist': true,
   'player.floatingPlayerLeftMargin': 0,
   'player.floatingPlayerBottomMargin': 0,
   'player.volume': 1,
@@ -170,7 +167,6 @@ const defaultSetting: LX.AppSetting = {
   'player.liquidGlassEffect': 100,
   'player.liquidGlassTintOpacity': 100,
   'playDetail.isKeepAwake': false,
-  'playDetail.forceRenderScript': false,
 
   'playDetail.isCoverSpin': true,
   'playDetail.isShowPlayerOnLyric': true,
@@ -186,14 +182,10 @@ const defaultSetting: LX.AppSetting = {
   'playDetail.vertical.style.lrcFontSize': 250,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': true,
-  'playDetail.bgStyle': 'trueGaussianGradient',
   'playDetail.bgDynamic': true,
   'playDetail.bgMaskStyle': 'original',
   'playDetail.bgTune': cloneOriginalTune(),
   'playDetail.bgTuneDebug': false,
-  'playDetail.bgFollowGlobal': true,
-  'playDetail.bgPicOpacity': 60,
-  'playDetail.bgBlur': 20,
   'playDetail.profiles': createDefaultPlayDetailProfiles(),
 
   'desktopLyric.enable': false,
@@ -222,7 +214,6 @@ const defaultSetting: LX.AppSetting = {
   'list.isSaveScrollLocation': true,
   'list.addMusicLocationType': 'top',
   'list.isShowCover': true,
-  'list.isOldMyListUI': false,
 
   'menu.playLater': true,
   'menu.addTo': true,
@@ -286,7 +277,7 @@ const defaultSetting: LX.AppSetting = {
   'theme.hideBgDark': false,
   'theme.dynamicBg': true,
   'theme.dynamicBgGlobal': false,
-  'theme.gradientBg': false,
+  // 'theme.gradientBg'（主题模糊渐变）已于 2026-11-03 删除，模糊度统一跟随主题
   'theme.blur': 20,
   'theme.fontShadow': false,
   'theme.isLandscapeStretch': false,

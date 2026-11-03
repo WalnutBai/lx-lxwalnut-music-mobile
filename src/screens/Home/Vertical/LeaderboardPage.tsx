@@ -27,11 +27,12 @@ import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 
 import { useBgPic } from '@/store/common/hook'
-import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 import { Icon } from '@/components/common/Icon'
 import StatusBar from '@/components/common/StatusBar'
 import SectionHeader from '@/components/section/SectionHeader'
 import PageTopBar from './PageTopBar'
+// 竖版歌单卡统一走这一份（首页的推荐歌单也用同一个组件）
+import GridCard from './PlaylistGridCard'
 
 import { CARD, FONT, PAGE } from '@/theme/sectionMetrics'
 import BoardDetail from '@/screens/Home/Views/Leaderboard/BoardDetail'
@@ -172,56 +173,7 @@ const Pill = memo(
   }
 )
 
-const GridCard = memo(
-  ({
-    name,
-    cover,
-    playCount,
-    width,
-    onPress,
-  }: {
-    name: string
-    cover?: string
-    playCount?: string
-    width: number
-    onPress: () => void
-  }) => {
-    const theme = useTheme()
-    return (
-      <TouchableOpacity activeOpacity={0.78} onPress={onPress} style={{ width }}>
-        <View
-          style={[
-            styles.cardCover,
-            { width, height: width, backgroundColor: theme['c-primary-light-700-alpha-500'] },
-          ]}
-        >
-          {cover ? (
-            <Image url={cover} style={{ width: '100%', height: '100%' }} />
-          ) : (
-            <Text size={16} color={theme['c-primary-font-active']}>
-              {name.slice(0, 2)}
-            </Text>
-          )}
-          {playCount ? (
-            <View style={styles.playCountBadge}>
-              <Text size={11} color="#FFFFFF" numberOfLines={1}>
-                {playCount}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        <Text
-          size={FONT.cardTitle}
-          color={theme['c-font']}
-          numberOfLines={2}
-          style={styles.cardName}
-        >
-          {name}
-        </Text>
-      </TouchableOpacity>
-    )
-  }
-)
+/* 竖版歌单卡已抽到 `PlaylistGridCard.tsx`（首页与榜单共用同一份），这里只 import */
 
 const EmptyState = memo(({ text, onRetry }: { text: string; onRetry: () => void }) => {
   const theme = useTheme()
@@ -263,9 +215,7 @@ const TagDialog = memo(
     const isDynamicBg = useSettingValue('theme.dynamicBg')
     const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
     const dynamicPic = useBgPic()
-    const bgStyle = useSettingValue('playDetail.bgStyle')
     const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-    const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
     const windowWidth = Dimensions.get('window').width
     const windowHeight = Dimensions.get('window').height
     const themePortraitBg = theme['bg-image']
@@ -274,7 +224,6 @@ const TagDialog = memo(
       windowWidth > windowHeight
         ? themeLandscapeBg || themePortraitBg
         : themePortraitBg || themeLandscapeBg
-    const themeGradientPic = useThemeGradientBg()
     const body = (
       <>
         <Text size={16} color={theme['c-font']}>

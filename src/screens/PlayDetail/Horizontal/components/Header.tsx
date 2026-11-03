@@ -24,7 +24,6 @@ export const HEADER_HEIGHT_RAW = 42
 const Title = () => {
   const theme = useTheme()
   const { s } = usePageScale()
-  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const playMusicInfo = usePlayMusicInfo()
   const musicInfo = playMusicInfo.musicInfo
     ? 'progress' in playMusicInfo.musicInfo
@@ -68,9 +67,6 @@ const Title = () => {
 
   const singerRender = useMemo(() => {
     if (!musicInfo) return null
-    const albumName = musicInfo.meta?.albumName || musicInfo.albumName
-    const albumId = (musicInfo.meta as any)?.albumId || musicInfo.albumId
-    const showAlbum = isShowAlbumName && !!albumName
 
     if (!musicInfo.artists?.length || musicInfo.source == 'local') {
       return (
@@ -94,27 +90,6 @@ const Title = () => {
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
-          {showAlbum ? (
-            <TouchableOpacity
-              style={{ flexShrink: 1 }}
-              onPress={handleAlbumPress}
-              disabled={
-                (musicInfo.source !== 'wy' &&
-                  musicInfo.source !== 'tx' &&
-                  musicInfo.source !== 'kg') ||
-                !albumId
-              }
-            >
-              <Text
-                numberOfLines={1}
-                style={{ fontSize: s(12) }}
-                size={12}
-                color={theme['c-font-label']}
-              >
-                {` · ${albumName}`}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
       )
     }
@@ -130,36 +105,15 @@ const Title = () => {
             {musicInfo.artists.map((artist) => artist.name).join(' / ')}
           </Text>
         </TouchableOpacity>
-        {albumName ? (
-          <TouchableOpacity
-            style={{ flexShrink: 1 }}
-            onPress={handleAlbumPress}
-            disabled={
-              (musicInfo.source !== 'wy' &&
-                musicInfo.source !== 'tx' &&
-                musicInfo.source !== 'kg') ||
-              !albumId
-            }
-          >
-            <Text
-              numberOfLines={1}
-              style={{ fontSize: s(12) }}
-              size={12}
-              color={theme['c-font-label']}
-            >
-              {` · ${albumName}`}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
       </View>
     )
-  }, [musicInfo, theme, handleArtistPress, handleAlbumPress, isShowAlbumName])
+  }, [musicInfo, theme, handleArtistPress])
 
   return (
     <View style={styles.titleContent}>
       {musicInfo ? (
         <>
-          <Text numberOfLines={1} style={[styles.title, { fontSize: s(14) }]} size={14}>
+          <Text numberOfLines={1} bold style={[styles.title, { fontSize: s(14) }]} size={14}>
             {musicInfo.name}
           </Text>
           {singerRender}

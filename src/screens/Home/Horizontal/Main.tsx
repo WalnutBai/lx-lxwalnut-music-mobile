@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
-import V4SearchPage from '../Vertical/SearchPage'
-import V4HomePage from '../Vertical/HomePage'
-import V4LeaderboardPage from '../Vertical/LeaderboardPage'
-import SongList from '../Views/SongList'
+import SearchPage from '../Vertical/SearchPage'
+import HomePage from '../Vertical/HomePage'
+import LeaderboardPage from '../Vertical/LeaderboardPage'
 import Setting from '../Views/Setting'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import OnlinePlaylist from '../Views/OnlinePlaylist'
@@ -40,12 +39,10 @@ const Main = () => {
       case 'nav_tx_playlist':
       case 'nav_kg_playlist':
         return <OnlinePlaylist />
-      case 'nav_songlist':
-        return <SongList />
       case 'nav_top':
-        return splitLeaderboard ? <V4LeaderboardPage fixedTab="boards" /> : <V4LeaderboardPage />
+        return splitLeaderboard ? <LeaderboardPage fixedTab="boards" /> : <LeaderboardPage />
       case 'nav_plaza_songlist':
-        return <V4LeaderboardPage fixedTab="playlists" />
+        return <LeaderboardPage fixedTab="playlists" />
       case 'nav_plugin_manage':
         return <PluginManagePage />
       case 'nav_theme':
@@ -56,7 +53,7 @@ const Main = () => {
       case 'nav_webdav':
         return <OnlineDrive />
       case 'nav_love':
-        return <V4HomePage />
+        return <HomePage />
       case 'nav_xiaoai':
         return <XiaoaiSpeaker />
       case 'nav_local_music':
@@ -64,9 +61,9 @@ const Main = () => {
       case 'nav_setting':
         return <Setting />
       case 'nav_search':
-        return <V4SearchPage />
+        return <SearchPage />
       default:
-        return <V4SearchPage />
+        return <SearchPage />
     }
   }, [id, splitLeaderboard])
 

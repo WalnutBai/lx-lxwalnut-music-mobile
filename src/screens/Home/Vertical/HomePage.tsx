@@ -16,10 +16,13 @@ import StatusBar from '@/components/common/StatusBar'
 import HorizontalRow from '@/components/section/HorizontalRow'
 import SectionHeader from '@/components/section/SectionHeader'
 import PageTopBar from './PageTopBar'
+// 竖版歌单卡（首页推荐歌单 + 榜单歌单广场共用这一份）
+import GridCard from './PlaylistGridCard'
 import { CARD, FONT, PAGE, RADIUS } from '@/theme/sectionMetrics'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { setTempList, setActiveList } from '@/core/list'
+import { startRecommendStream } from '@/core/recommendStream'
 import { clearPlayedList } from '@/core/player/playedList'
 import { playList } from '@/core/player/player'
 import { LIST_IDS } from '@/config/constant'
@@ -34,6 +37,7 @@ import {
   BOARD_ROW_LIMIT,
   RICH_SOURCES,
   cachedFeed,
+  cacheSnapshot,
   canReuseSnapshot,
   currentLoginMark,
   emptyFeed,
@@ -86,7 +90,14 @@ const S = StyleSheet.create({
     paddingHorizontal: scaleSizeW(PAGE.paddingH),
   },
   chipsWrap: { paddingTop: 6, paddingBottom: 4, alignItems: 'center' },
-  chipsPill: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, padding: 3 },
+  chipsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    // 与云盘 / 搜索 / 下载页的胶囊统一：全圆角 + 裁圆（原来 radius 20 且不裁，边缘会露直角）
+    borderRadius: 999,
+    padding: 3,
+    overflow: 'hidden',
+  },
   chip: {
     height: 34,
     borderRadius: 999,
@@ -212,7 +223,17 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   const [refreshing, setRefreshing] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
   const handledTickRef = useRef(0)
-  const hydratedRef = useRef(false)
+  /** 最新一次手动刷新序号（供「切平台」effect 读取，避免把它加进 deps 造成重复执行） */
+  const refreshTickRef = useRef(refreshTick)
+  refreshTickRef.current = refreshTick
+  /**
+   * 「这个平台的本地方案已经读过了」——**按平台记，不是进程内只读一次**。
+   *
+   * 之前是布尔值：首屏（网易）读完之后就被置 true，用户切到企鹅/酷狗时 hydration 直接跳过，
+   * 那几个平台即使磁盘里有快照也读不出来 → 每次切过去都是空白+重新拉，这正是
+   * 「5 个平台都没保留任何数据」的直接原因（2026-11-03）。
+   */
+  const hydratedRef = useRef<FeedSource | null>(null)
   const [openPlaylist, setOpenPlaylist] = useState<ListInfoItem | null>(null)
   const [boardDetail, setBoardDetail] = useState<{
     id: string
@@ -260,13 +281,20 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   useEffect(() => {
     let mounted = true
     void (async () => {
-      if (!hydratedRef.current) {
-        const first = cachedFeed(source) ?? (await loadForFirstFrame(source))
+      // 每个平台各读一次它的本地快照：内存 → 磁盘（不看新鲜度，先出内容、不闪空白）
+      if (hydratedRef.current !== source) {
+        const fromMemory = cachedFeed(source)
+        const first = fromMemory ?? (await loadForFirstFrame(source))
         if (mounted && first && first.source === source) {
           setFeed(first)
-          if (!cachedFeed(source) && canReuseSnapshot(source, first)) markLoaded(source, first)
+          if (!fromMemory) {
+            // 磁盘快照先垫进内存：切回来不用再读盘，且过会儿重新拉取时是「在它上面更新」
+            cacheSnapshot(first)
+            // 当天 + 同一登录身份 → 直接算已固化，本次一个接口都不打（样式 B）
+            if (canReuseSnapshot(source, first)) markLoaded(source, first)
+          }
         }
-        hydratedRef.current = true
+        hydratedRef.current = source
       }
       if (!mounted) return
       if (
@@ -281,8 +309,9 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         const data = await fetchFeed(source)
         if (!mounted) return
         if (!hasContent(data)) return
-        setFeed(data)
-        saveFeed(data)
+        // saveFeed 会把「这次空掉的区块」用上次的内容补上（样式 B → C 的增量更新），
+        // 界面必须渲染它返回的那一份，否则显示会比缓存里少几块
+        setFeed(saveFeed(data))
       } catch (e: any) {
         if (!mounted) return
         if (!hasContent(cachedFeed(source) ?? emptyFeed(source)))
@@ -300,8 +329,14 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   }, [source, refreshTick])
 
   useEffect(() => {
-    hydratedRef.current = false
-    handledTickRef.current = 0
+    // ⚠️ 不要在这里重置 hydratedRef：本 effect 在「首帧 effect」之后执行，
+    // 重置会把刚做的 hydration 判定抹掉（顺序见上面那个 effect 的注释）。
+    /*
+      手动刷新序号也在这里对齐到「当前值」而不是 0：
+      用户上半小时里下拉过一次（tick=1），切到别的平台时若把它归零，那道固化守卫就会因为
+      `tick !== handled` 立刻真拉一遍 —— 明明本地快照还在当天有效期内。
+    */
+    handledTickRef.current = refreshTickRef.current
     setFeed(cachedFeed(source) ?? emptyFeed(source))
   }, [source])
 
@@ -456,6 +491,12 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       const wide = feed.source === 'tx'
       const first = card.songs[0]
       const onPress = () => {
+        if (card.stream) {
+          void startRecommendStream(card.stream, card.label, card.songs).catch((e: any) => {
+            toast(t('play_failed_detail', { message: e?.message ?? e }))
+          })
+          return
+        }
         if (card.playlist) setOpenPlaylist(card.playlist)
         else
           openCardDetail({
@@ -539,55 +580,34 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [feed.source, playSongs]
   )
 
+  /*
+    竖版歌单卡统一走 `PlaylistGridCard`（与榜单页同一个组件）。
+    原来是首页自己内联一套（标题 `c-primary-font`、1 行），榜单另一套 —— 用户要求「所有歌单一套代码」。
+  */
   const renderPlaylist = useCallback(
     ({ item: p }: { item: ListInfoItem }) => (
-      <TouchableOpacity
-        activeOpacity={0.8}
+      <GridCard
+        name={p.name}
+        cover={p.img}
+        playCount={p.total ? t('my_page_count_tracks', { num: p.total }) : undefined}
+        width={PX.square}
         onPress={() => setOpenPlaylist(p)}
-        style={[S.itemColumn, { width: PX.square }]}
-      >
-        <View>
-          <Cover url={p.img} w={PX.square} h={PX.square} radius={RADIUS.boardCard} />
-          {p.total ? (
-            <View style={S.countBadge}>
-              <Text size={10} color="#fff">
-                {t('my_page_count_tracks', { num: p.total })}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        <Text
-          style={S.nameText}
-          size={FONT.cardTitle}
-          color={theme['c-primary-font']}
-          numberOfLines={1}
-        >
-          {p.name}
-        </Text>
-      </TouchableOpacity>
+      />
     ),
-    [theme]
+    [t]
   )
 
+  // 榜单卡同样走 `PlaylistGridCard`（与榜单页同一个组件）
   const renderBoard = useCallback(
     ({ item: b }: { item: BoardCard }) => (
-      <TouchableOpacity
-        activeOpacity={0.8}
+      <GridCard
+        name={b.name}
+        cover={b.cover}
+        width={PX.square}
         onPress={() => void openBoard(b)}
-        style={[S.itemColumn, { width: PX.square }]}
-      >
-        <Cover url={b.cover} w={PX.square} h={PX.square} radius={RADIUS.boardCard} />
-        <Text
-          style={S.nameText}
-          size={FONT.cardTitle}
-          color={theme['c-primary-font']}
-          numberOfLines={1}
-        >
-          {b.name}
-        </Text>
-      </TouchableOpacity>
+      />
     ),
-    [openBoard, theme]
+    [openBoard]
   )
 
   const renderAlbum = useCallback(

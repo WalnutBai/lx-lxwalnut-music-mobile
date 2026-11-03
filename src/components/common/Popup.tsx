@@ -16,7 +16,7 @@ const styles = createStyle({
     // alignItems: 'center',
   },
   modalView: {
-    elevation: 6,
+    // 不用 elevation（Android 圆角轮廓近似成多边形，面板里会渗出方形暗斑）
     flexGrow: 0,
     flexShrink: 1,
   },

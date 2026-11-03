@@ -27,8 +27,12 @@ import {
   QUALITY_RANK,
   resetQualitySelectionDedup,
   hasVisibleTimedLyric,
+  hasUsableLyricText,
+  PURE_MUSIC_LYRIC,
   normalizeLyricText,
   normalizeLyricTimeTags,
+  buildUntimedLyric,
+  getLyricPlainLines,
 } from '@/core/music/utils'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
@@ -692,16 +696,34 @@ export const setMusicUrl = (
     })
 }
 
+const getMusicDurationMs = (musicInfo: LX.Player.PlayMusic): number => {
+  const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+  const interval = (info as { interval?: string | null }).interval
+  if (!interval) return 0
+  const matched = /^(\d{1,3}):(\d{1,2})/.exec(interval)
+  if (matched) return (Number(matched[1]) * 60 + Number(matched[2])) * 1000
+  const seconds = Number(interval)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0
+}
+
 const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.LyricInfo) => {
-  const lrc = normalizeLyricText(lyricInfo.lyric, lyricInfo.tlyric)
-  const placeholderApplied = lrc !== (lyricInfo.lyric ?? '')
+  let lrc = normalizeLyricText(lyricInfo.lyric, lyricInfo.tlyric)
+  let placeholderApplied = lrc === PURE_MUSIC_LYRIC
+  let untimedConverted = false
+  if (!hasVisibleTimedLyric(lrc) && hasUsableLyricText(lrc)) {
+    lrc = buildUntimedLyric(lrc, getMusicDurationMs(musicInfo))
+    placeholderApplied = false
+    untimedConverted = true
+  }
   if (getLogFilter('lyric')) {
     const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
     console.log(
-      `[歌词] 应用 | source=${info.source} id=${info.id} | ${info.name} - ${info.singer} | 占位=${placeholderApplied} 可见时间行=${hasVisibleTimedLyric(lrc)}`
+      `[歌词] 应用 | source=${info.source} id=${info.id} | ${info.name} - ${info.singer} | 占位=${placeholderApplied} 无时间轴转换=${untimedConverted} 可见时间行=${hasVisibleTimedLyric(lrc)}`
     )
     if (placeholderApplied) {
       console.log(`[歌词] 应用 原歌词无可见内容，已替换为占位: ${lrc}`)
+    } else if (untimedConverted) {
+      console.log(`[歌词] 应用 原歌词无时间轴，已按歌曲时长均匀补时间: 行数=${getLyricPlainLines(lrc).length}`)
     }
   }
   return {

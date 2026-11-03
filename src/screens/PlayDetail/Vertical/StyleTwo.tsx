@@ -40,7 +40,6 @@ import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
 import { playOnlineList } from '@/core/list'
 import kgMusicSearch from '@/utils/musicSdk/kg/musicSearch'
 import {
-  handleShowAlbumDetail,
   handleShowArtistDetail,
   handleShowMusicSourceDetail,
 } from '@/components/OnlineList/listAction'
@@ -49,7 +48,6 @@ const STYLE3_INFO_RAISE = scaleSizeH(32)
 
 const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
   const playMusicInfo = usePlayMusicInfo()
-  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const rawMusicInfo = playMusicInfo.musicInfo
   const musicInfo =
     rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
@@ -165,7 +163,6 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
         .split(/[、,，&/]/)
         .filter(Boolean)
         .map((name) => ({ id: name, name: name.trim() }))
-  const albumName = online.meta?.albumName
   const visibleSimilarSongs = isSimilarExpanded ? similarSongs : similarSongs.slice(0, 3)
 
   return (
@@ -200,22 +197,10 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
           </TouchableOpacity>
         </View>
       </View>
-      {isShowAlbumName && albumName ? (
-        <View style={styles.infoLine}>
-          {online.meta?.picUrl ? (
-            <Image url={online.meta.picUrl} style={styles.infoAvatar} />
-          ) : null}
-          <Text style={styles.infoLabel}>专辑：</Text>
-          <TouchableOpacity
-            disabled={!online.meta?.albumId}
-            onPress={() => handleShowAlbumDetail(componentId, online)}
-            activeOpacity={0.6}
-            style={styles.infoAlbumItem}
-          >
-            <Text style={styles.infoValue}>{albumName}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
+      {/*
+        2026-11-03 用户要求：「显示专辑」功能整个删除，播放信息里不再出现专辑行。
+        （需要看专辑信息时仍从歌曲操作菜单 / 专辑封面入口进，不受影响。）
+      */}
       {similarSongs.length ? (
         <View style={styles.similarSection}>
           <View style={styles.similarHeader}>
@@ -270,14 +255,13 @@ const LyricPage = ({
   activeIndex: number
   lyricPageIndex: number
 }) => {
-  const initedRef = useRef(false)
-  switch (activeIndex) {
-    case lyricPageIndex:
-      if (!initedRef.current) initedRef.current = true
-      return <Lyric active={true} />
-    default:
-      return initedRef.current ? <Lyric active={false} /> : null
-  }
+  /*
+    歌词页**常驻挂载**（对齐上游 `content/index.tsx` 的 "Keep Lyric mounted"）。
+    原来是「第一次滑到才挂」，歌词列表（几十行富文本）恰好在你滑动的那 300ms 里
+    现场创建 —— 左右切换显得又慢又顿。现在进入播放详情页就挂好，
+    `active` 只驱动它内部的滚动/定位逻辑，翻页本身零挂载成本。
+  */
+  return <Lyric active={activeIndex === lyricPageIndex} />
 }
 
 const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
@@ -306,8 +290,12 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     top: number
     left: number
     width: number
+    /** 浮层可用高度：锚点以下到容器底部，迷你歌词按它决定显示几行 */
+    height: number
   } | null>(null)
   const [placeholderHeight, setPlaceholderHeight] = useState(0)
+  /** 底部播放条实测高度：迷你歌词的可用区域必须在它之上，不能穿到按钮/进度条底下 */
+  const [playerHeight, setPlayerHeight] = useState(0)
 
   const updateOverlayOpacity = useCallback((value: number) => {
     if (!overlayMeasuredRef.current) return
@@ -315,11 +303,29 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
   }, [])
 
   const measureLyricOverlay = useCallback(() => {
-    containerRef.current?.measureInWindow((cx, cy, cw) => {
+    containerRef.current?.measureInWindow((cx, cy, cw, ch) => {
       if (cw === 0 || cy === 0) return
       lyricAnchorRef.current?.measureInWindow((ax, ay, aw) => {
         if (aw === 0 || ay < cy) return
-        setOverlayLayout({ top: ay - cy, left: ax - cx, width: aw })
+        /*
+          ⚠️ 横向只拒绝「整屏级别的偏移」（2026-11-03）。
+
+          `measureInWindow` 是窗口坐标。打开播放详情页 / PagerView 还没停到播放页时，
+          `ax - cx` 会带一整个屏宽的偏移（跑到最右）或大负值（跑到最左）——
+          这些是脏测量，用户看到的「歌词先出现在最左/最右，几秒后才归位」就是它们。
+
+          静止时锚点相对容器只有一层页面内边距（约 10~30px），
+          所以阈值取 120：容得下内边距，但跨页偏移（≥ 一屏宽，竖屏 ≥400）必然被拒。
+          ⚠️ 别再把阈值压到个位数——那会把所有正常测量全部拒掉，歌词直接不显示。
+        */
+        const anchorOffsetX = ax - cx
+        if (anchorOffsetX > 120 || anchorOffsetX < -40) return
+        setOverlayLayout({
+          top: ay - cy,
+          left: ax - cx,
+          width: aw,
+          height: Math.max(0, cy + ch - ay),
+        })
         if (!overlayMeasuredRef.current) {
           overlayMeasuredRef.current = true
           if (pageIndexRef.current === playerPageIndex) updateOverlayOpacity(1)
@@ -466,7 +472,15 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     const sub = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
         if (appearedId !== componentId) return
-        requestAnimationFrame(() => measureLyricOverlay())
+        /*
+          推入动画期间（整页在平移、PagerView 还没停到播放页）量出来的都是脏数据，
+          上面的横向校验会丢弃它们。这里按间隔补几次测量，保证动画一结束
+          就能拿到正确位置 —— 而不是"等几秒后某个布局回调才碰巧触发"。
+        */
+        const timers = [16, 120, 320, 600].map((delay) =>
+          setTimeout(() => measureLyricOverlay(), delay),
+        )
+        return () => timers.forEach(clearTimeout)
       }
     )
     return () => sub.remove()
@@ -544,7 +558,15 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
         </PagerView>
         {(pageIndex === playerPageIndex ||
           (pageIndex === lyricPageIndex && isShowPlayerOnLyric)) && (
-          <Player componentId={componentId} isNewUI={true} />
+          <View
+            collapsable={false}
+            onLayout={({ nativeEvent }) => {
+              const h = Math.round(nativeEvent.layout.height)
+              setPlayerHeight((prev) => (prev === h ? prev : h))
+            }}
+          >
+            <Player componentId={componentId} isNewUI={true} />
+          </View>
         )}
         <Animated.View
           collapsable={false}
@@ -562,6 +584,16 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
               onPress={handleSwitchToLyricPage}
               style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
               labelPrefix="浮层"
+              availableHeight={
+                /*
+                  只有样式三才做多行计算（其它样式保持原来的单行浮层）。
+                  可用高度 = 锚点到容器底部 - 底部播放条实测高度，
+                  否则歌词会画到进度条 / 按钮底下（穿透）。
+                */
+                isStyleThree && overlayLayout && playerHeight > 0
+                  ? Math.max(0, overlayLayout.height - playerHeight)
+                  : undefined
+              }
             />
           </View>
         </Animated.View>

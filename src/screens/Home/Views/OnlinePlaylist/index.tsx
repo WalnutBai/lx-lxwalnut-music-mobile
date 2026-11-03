@@ -9,6 +9,7 @@ const V3MinePage = memo(() => {
   const [pendingListId, setPendingListId] = useState<string | null>(null)
 
   const openPlaylist = useCallback((listId: string) => {
+    if (__DEV__) console.log(`[V3MinePage] 打开歌单 listId=${listId}`)
     setPendingListId(listId)
     setMylistOpen(true)
   }, [])

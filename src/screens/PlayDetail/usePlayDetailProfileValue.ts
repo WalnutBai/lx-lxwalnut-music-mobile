@@ -18,12 +18,6 @@ const FLAT_KEY_TO_PROFILE_FIELD = {
   'playDetail.style.coverRadius': 'coverRadius',
   'playDetail.isCoverSpin': 'coverSpin',
   'playDetail.isShowPlayerOnLyric': 'showPlayerOnLyric',
-  'playDetail.isShowSource': 'showSource',
-  'playDetail.isShowQuality': 'showQuality',
-  'playDetail.isShowAlbumName': 'showAlbumName',
-  'playDetail.bgFollowGlobal': 'bgFollowGlobal',
-  'playDetail.bgPicOpacity': 'bgPicOpacity',
-  'playDetail.bgBlur': 'bgBlur',
 } as const satisfies Partial<Record<keyof LX.AppSetting, keyof LX.PlayDetailProfile>>
 
 type PlayDetailProfileFlatKey = keyof typeof FLAT_KEY_TO_PROFILE_FIELD

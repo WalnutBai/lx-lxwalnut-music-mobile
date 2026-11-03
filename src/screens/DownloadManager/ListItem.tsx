@@ -217,6 +217,7 @@ export default memo(
             统一到 `surface` 体系：有壁纸时是玻璃纱、纯色主题时是主题实色面。
           */
           {
+            // 与侧栏同款：半透明玻璃纱
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },

@@ -17,6 +17,7 @@ import { existsFile, readDir, stat } from '@/utils/fs'
 import { filterFileName } from '@/utils'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
 import { setMusicInfo } from '@/core/player/playInfo'
+import { guardFailedSkip } from './failureGuard'
 
 export type FailureStrategy = 'togglePlatform' | 'lowerQuality' | 'toggleSource' | 'playNext'
 
@@ -441,6 +442,18 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
   return null
 }
 
+/**
+ * 失败导致的自动跳曲入口：先过「连续 5 首失败」的防刷屏保护，
+ * 触发保护时不再跳下一曲（已 Toast 提醒 + 暂停播放）。
+ */
+const skipToNextOnFailure = async (songId?: string) => {
+  if (await guardFailedSkip(songId)) {
+    setStatusText(global.i18n.t('player__error'))
+    return
+  }
+  void (await import('./player')).playNext(true)
+}
+
 export const executeFailureStrategy = async (
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem,
   isRefresh: boolean,
@@ -461,7 +474,7 @@ export const executeFailureStrategy = async (
   if (currentMusicInfo?.source === 'bilibili') {
     console.log('PLAY_STRATEGY event=skip_strategy source=bilibili action=play_next')
     setStatusText('播放下一首...')
-    void (await import('./player')).playNext(true)
+    await skipToNextOnFailure(currentMusicInfo?.id)
     return null
   }
 
@@ -474,7 +487,7 @@ export const executeFailureStrategy = async (
       console.log('PLAY_STRATEGY event=local_file_already_tried action=play_next')
       locallyRetriedSongs.delete(songId)
       setStatusText('本地文件播放失败')
-      void (await import('./player')).playNext(true)
+      await skipToNextOnFailure(songId ?? undefined)
       return null
     }
     console.log('PLAY_STRATEGY event=branch_entered branch=offline_local_first')
@@ -518,7 +531,7 @@ export const executeFailureStrategy = async (
     }
     console.log('PLAY_STRATEGY event=local_file_not_found action=play_next')
     setStatusText('未找到本地缓存文件')
-    void (await import('./player')).playNext(true)
+    await skipToNextOnFailure(songId ?? undefined)
     return null
   }
 
@@ -600,7 +613,7 @@ export const executeFailureStrategy = async (
         }
         console.log('PLAY_STRATEGY PLAY_NEXT event=execute')
         setStatusText('播放下一首...')
-        void (await import('./player')).playNext(true)
+        await skipToNextOnFailure((currentMusicInfo as any)?.id)
         return null
     }
 

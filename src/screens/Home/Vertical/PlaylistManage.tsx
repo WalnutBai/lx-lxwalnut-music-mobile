@@ -465,7 +465,16 @@ export const PlaylistTabs = memo(
                 style={[
                   styles.playlistTabBtn,
                   index > 0 && styles.tabGap,
-                  { backgroundColor: selected ? surface.elevated : 'transparent' },
+                  /*
+                未选中也要有胶囊底（2026-11-03 用户：之前是 `transparent`，没选中就只剩纯文字、看不出是个按钮）。
+                未选中用一档**压暗的浅主色**做容器，选中仍用 `surface.elevated`（实心、更亮）。
+              */
+              {
+                // 2026-11-03 按用户要求**对调**：未选中 = 实心亮底，选中 = 压暗的浅主色
+                backgroundColor: selected
+                  ? theme['c-primary-light-700-alpha-600']
+                  : surface.elevated,
+              },
                 ]}
                 activeOpacity={0.72}
                 onPress={() => setTab(key)}
@@ -556,6 +565,8 @@ export const PlaylistRowItem = memo(
     onDragCancel?: () => void
   }) => {
     const theme = useTheme()
+    // 歌单行卡片面：与侧栏 / 我的顶部卡片同一个玻璃纱（原来用的是写死的 c-surface，色调差一档）
+    const surface = useSurface()
     const t = useI18n()
 
     const draggable = rowIndex >= 0 && Boolean(onDragStart)
@@ -623,52 +634,15 @@ export const PlaylistRowItem = memo(
       )
     }
 
-    if (item.onlineInfo) {
-      return (
-        <View
-          style={[
-            styles.playlistCard,
-            {
-              height: ROW_CARD_HEIGHT,
-              backgroundColor: theme['c-surface'],
-              borderColor: theme['c-surface-border'],
-            },
-          ]}
-        >
-          <TouchableOpacity
-            style={styles.playlistMainButton}
-            activeOpacity={0.78}
-            onPress={() => onOpenOnlinePlaylist(item.onlineInfo as OnlinePlaylistInfo)}
-          >
-            {item.cover ? (
-              <Image url={item.cover} style={styles.playlistCover} />
-            ) : (
-              <View
-                style={[
-                  styles.playlistCover,
-                  { backgroundColor: theme['c-primary-light-700-alpha-500'] },
-                ]}
-              />
-            )}
-            <View style={styles.playlistInfo}>
-              <Text
-                size={15}
-                numberOfLines={1}
-                style={styles.playlistTitle}
-                color={theme['c-font']}
-              >
-                {item.name}
-              </Text>
-              <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
-                {t('my_page_count_songs', { num: item.total })} · {platformTitle}
-              </Text>
-            </View>
-          </TouchableOpacity>
-          <PlaylistRowMoreBtn item={item} onShowMenu={onShowMenu} />
-        </View>
-      )
-    }
-
+    /*
+      本地歌单行 与 平台歌单行 **共用这一份 JSX**（2026-11-03 用户要求「所有歌单抽成一套，只调用不复写」）。
+      两者的差别只有三处，在这里用变量表达，不再各写一整块：
+        · 点击去处：本地 `onOpenPlaylist` / 平台 `onOpenOnlinePlaylist`
+        · 封面：本地多封面（取首张）/ 平台单张
+        · 副标题：平台多一个 ` · 平台名`
+      拖拽把手只有本地行有（平台行不可拖）。
+    */
+    const isOnline = item.onlineInfo != null
     const isFixedList = item.id === LIST_IDS.DEFAULT || item.id === LIST_IDS.LOVE
     return (
       <Animated.View
@@ -676,8 +650,9 @@ export const PlaylistRowItem = memo(
           styles.playlistCard,
           {
             height: ROW_CARD_HEIGHT,
-            backgroundColor: theme['c-surface'],
-            borderColor: theme['c-surface-border'],
+            // 与侧栏 / 我的顶部卡片完全同款：半透明玻璃纱 + 同一圈描边
+            backgroundColor: surface.surface,
+            borderColor: surface.border,
           },
           translateY ? { transform: [{ translateY }] } : null,
           dragSource
@@ -694,19 +669,33 @@ export const PlaylistRowItem = memo(
         <TouchableOpacity
           style={styles.playlistMainButton}
           activeOpacity={0.78}
-          onPress={() => onOpenPlaylist(item.id)}
+          onPress={() =>
+            isOnline
+              ? onOpenOnlinePlaylist(item.onlineInfo as OnlinePlaylistInfo)
+              : onOpenPlaylist(item.id)
+          }
         >
-          {renderCover(item.covers)}
+          {isOnline
+            ? item.cover
+              ? <Image url={item.cover} style={styles.playlistCover} />
+              : <View
+                  style={[
+                    styles.playlistCover,
+                    { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                  ]}
+                />
+            : renderCover(item.covers)}
           <View style={styles.playlistInfo}>
             <Text size={15} numberOfLines={1} style={styles.playlistTitle} color={theme['c-font']}>
               {item.name}
             </Text>
             <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
               {t('my_page_count_songs', { num: item.total })}
+              {isOnline ? ` · ${platformTitle}` : ''}
             </Text>
           </View>
         </TouchableOpacity>
-        {!isFixedList ? (
+        {!isOnline && !isFixedList ? (
           <View
             style={styles.playlistDragHandle}
             {...(draggable ? panResponder.panHandlers : { pointerEvents: 'none' })}

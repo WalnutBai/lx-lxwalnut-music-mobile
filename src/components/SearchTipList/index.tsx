@@ -141,9 +141,11 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 0,
-    // flexGrow: 0,
-    // borderBottomWidth: BorderWidths.normal,
-    elevation: 2,
+    /*
+      2026-11-03：去掉 `elevation` —— Android 按外轮廓投影，圆角面板的轮廓被近似成多边形，
+      面板内部会渗出一圈方形/多边形暗斑（用户反复反馈的"里面有个正方形"）。
+      层次改由 `c-popup-background` 的不透明底 + 与内容的分界线表达。
+    */
     maxHeight: '80%',
   },
   blank: {

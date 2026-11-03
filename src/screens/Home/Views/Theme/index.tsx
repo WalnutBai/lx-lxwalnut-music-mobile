@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 
 import StatusBar from '@/components/common/StatusBar'
 import PageTopBar from '@/screens/Home/Vertical/PageTopBar'
+import { backToEntityNav } from '@/screens/Home/Vertical/v3BackNav'
 import ThemeScreen from '@/screens/Home/Views/Setting/settings/ThemeScreen'
 import {
   SectionDefaultExpandedContext,
@@ -30,7 +31,8 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <StatusBar />
-      <PageTopBar title={t('nav_theme')} />
+      {/* 工具页：左上角是返回（回上一个实体页），不是抽屉汉堡 */}
+      <PageTopBar title={t('nav_theme')} onBack={backToEntityNav} />
       <ScrollView
         keyboardShouldPersistTaps="always"
         contentContainerStyle={{

@@ -12,7 +12,14 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
-import { Dimensions, FlatList, View, TouchableOpacity } from 'react-native'
+import {
+  Dimensions,
+  FlatList,
+  ImageBackground,
+  StyleSheet,
+  View,
+  TouchableOpacity,
+} from 'react-native'
 import Text from '@/components/common/Text'
 import { useSidebarFollowCustomTheme, useSurface, useTheme } from '@/store/theme/hook'
 import playerState from '@/store/player/state'
@@ -28,12 +35,12 @@ import MusicDownloadModal, {
   type MusicDownloadModalType,
 } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
 import { useSettingValue } from '@/store/setting/hook'
+import { defaultHeaders } from '@/components/common/Image'
 import listState from '@/store/list/state'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
 
-import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
 
 import OnlineListItem from '@/components/OnlineList/ListItem'
 import ListMenu, {
@@ -42,6 +49,12 @@ import ListMenu, {
   type SelectInfo,
 } from '@/components/OnlineList/ListMenu'
 import { removeListMusics } from '@/core/list'
+import {
+  currentRecommendStreamLabel,
+  hasRecommendStream,
+  isRecommendStreamExhausted,
+  loadMoreRecommendStream,
+} from '@/core/recommendStream'
 import { handleShowMusicSourceDetail } from '@/components/OnlineList/listAction'
 import { handleShare } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import settingState from '@/store/setting/state'
@@ -77,6 +90,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const playerMusicInfo = usePlayerMusicInfo()
   const [playlist, setPlaylist] = useState<LX.Player.PlayMusic[]>([])
   const [isVisible, setIsVisible] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const playlistRef = useRef<LX.Player.PlayMusic[]>([])
   playlistRef.current = playlist
   const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
@@ -103,17 +117,30 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
-  const bgStyle = useSettingValue('playDetail.bgStyle')
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
   // 模糊度 / 不透明度只认主题里的 `bg-blur` / `bg-opacity`（设置页那两根滑杆已删除）
-  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  const themeGradientPic = useThemeGradientBg()
+  /*
+    ⚠️ 面板背景用的三个量（2026-11-03 补齐）。
+    下面 JSX 里一直在用 `bgSource` / `picOpacity` / `blur`，但**从未定义** ——
+    只要这个面板被渲染就抛 `ReferenceError: Property 'bgSource' doesn't exist`，
+    而它在首页是常驻挂载的，所以整个首页直接红屏。
+    口径与侧栏 / 更多操作 / 设置弹窗完全一致：根底 → 页面底 → 背景图（主题模糊度 / 透明度）。
+  */
+  const picOpacity = theme['bg-opacity']
+  const blur = theme['bg-blur']
+  const bgSource = !applyGlobalBackground
+    ? undefined
+    : pic
+      ? { uri: pic, headers: defaultHeaders }
+      : typeof themeBg === 'string' && themeBg
+        ? { uri: themeBg, headers: defaultHeaders }
+        : themeBg
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -128,28 +155,27 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
       setIsVisible(true)
     },
   }))
-  const { activeIndex, totalCount } = useMemo(() => {
-    if (!playlist.length) return { activeIndex: -1, totalCount: 0 }
-
-    const index = playlist.findIndex(
-      (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
-    )
-    return { activeIndex: index, totalCount: playlist.length }
-  }, [playlist, playerMusicInfo.id])
+  const activeIndex = useMemo(
+    () =>
+      playlist.findIndex(
+        (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
+      ),
+    [playlist, playerMusicInfo.id]
+  )
+  const totalCount = playlist.length
 
   useEffect(() => {
     if (isVisible) {
       panelRef.current?.setVisible(true)
       if (playerInfo.playerListId) {
-        const currentList = getListMusicSync(playerInfo.playerListId)
-        setPlaylist(currentList)
+        setPlaylist([...getListMusicSync(playerInfo.playerListId)])
       }
     }
   }, [isVisible, playerInfo.playerListId])
   useEffect(() => {
     const handleListUpdate = (ids: string[]) => {
       if (!isVisible || !playerInfo.playerListId || !ids.includes(playerInfo.playerListId)) return
-      setPlaylist(getListMusicSync(playerInfo.playerListId))
+      setPlaylist([...getListMusicSync(playerInfo.playerListId)])
     }
     global.app_event.on('myListMusicUpdate', handleListUpdate)
     return () => global.app_event.off('myListMusicUpdate', handleListUpdate)
@@ -210,6 +236,20 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     },
     [playerInfo.playerListId]
   )
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore) return
+    userScrolledRef.current = true
+    setLoadingMore(true)
+    try {
+      const added = await loadMoreRecommendStream()
+      if (!added) toast(t('recommend_stream_no_more'))
+    } catch (error: any) {
+      toast(t('load_failed_colon', { message: error?.message ?? error }))
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [loadingMore, t])
 
   const handleShowMenu = useCallback(
     (musicInfo: LX.Music.MusicInfo, index: number, position: Position) => {
@@ -325,7 +365,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
     if (!listId) return
     removeListMusics(listId, [info.musicInfo.id])
       .then(() => {
-        setPlaylist(getListMusicSync(listId))
+        setPlaylist([...getListMusicSync(listId)])
         toast('已移除')
       })
       .catch((err) => {
@@ -366,18 +406,30 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
           style={{
             ...styles.panelContent,
             /*
-              ✅ 2026-11-02 最终对齐上游 `panels/base/panelBase.tsx`：
-              面板底**只有一层** `colors.backdrop`（我们的 `c-backdrop`），
-              没有不透明垫底、没有背景图、没有渐变。
-              之前那层 `c-page-base` 在你主题里算出来是纯黑（页面底 #0000001F 压到底上），
-              所以整块面板变成"纯黑不透明" —— 那是我们自造的，上游没有这一层。
+              2026-11-03 用户最终口径：「和侧栏**同样的效果**」——侧栏是
+              根底 → 页面底 → 背景图（按主题模糊度/透明度）。这里照抄。
             */
-            backgroundColor: theme['c-backdrop'],
+            backgroundColor: theme['c-root-background'],
           }}
         >
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
+          />
+          {bgSource ? (
+            <ImageBackground
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
+              source={bgSource}
+              resizeMode="cover"
+              blurRadius={blur}
+            />
+          ) : null}
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
-              <Text style={styles.panelTitle}>{customTitle || t('list_name_temp')}</Text>
+              <Text style={styles.panelTitle}>
+                {customTitle || currentRecommendStreamLabel() || t('list_name_temp')}
+              </Text>
               {activeIndex > -1 && (
                 <Text style={styles.countText} size={12} color={theme['c-font-label']}>
                   {activeIndex + 1} / {totalCount}
@@ -411,6 +463,23 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
               userScrolledRef.current = true
               clearScrollRetries()
             }}
+            ListFooterComponent={
+              hasRecommendStream() ? (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => void handleLoadMore()}
+                  style={styles.loadMore}
+                >
+                  <Text size={13} color={theme['c-font-label']}>
+                    {loadingMore
+                      ? t('loading')
+                      : isRecommendStreamExhausted()
+                        ? t('recommend_stream_no_more')
+                        : t('recommend_stream_load_more')}
+                  </Text>
+                </TouchableOpacity>
+              ) : null
+            }
           />
         </View>
       </AnimatedSlideUpPanel>
@@ -474,5 +543,9 @@ const styles = createStyle({
   },
   row: {
     justifyContent: 'space-between',
+  },
+  loadMore: {
+    paddingVertical: 14,
+    alignItems: 'center',
   },
 })

@@ -27,7 +27,7 @@ interface MultiSelectProps {
   minWidth?: number
 }
 
-interface MultiSelectType {
+export interface MultiSelectType {
   show: () => void
 }
 

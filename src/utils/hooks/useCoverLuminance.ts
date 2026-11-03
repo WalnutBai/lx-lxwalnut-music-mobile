@@ -2,15 +2,13 @@
 //
 //
 import { useEffect, useRef, useState } from 'react'
-import { useSettingValue } from '@/store/setting/hook'
 import { analyzeCover, getCachedCoverAnalysis } from './coverAnalysis'
 
 export default function useCoverLuminance(
   picUrl?: string | null,
   force?: boolean
 ): string | undefined {
-  const bgStyle = useSettingValue('playDetail.bgStyle')
-  const inverted = force === true || bgStyle === 'trueGaussianGradient'
+  const inverted = force === true
   const [iconColor, setIconColor] = useState<string | undefined>(
     () => getCachedCoverAnalysis(picUrl)?.iconColor
   )

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useImperativeHandle, useRef } from 'react'
 import ListMenu, { type ListMenuType, type Position } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
 import List from './List'
@@ -19,7 +19,6 @@ interface MyListProps {
 
 const MyList = forwardRef<MyListToolsType, MyListProps>(
   ({ showList = true, onJumpToList }, ref) => {
-    const [visible, setVisible] = useState(!showList)
     const listMenuRef = useRef<ListMenuType>(null)
     const listNameEditRef = useRef<ListNameEditType>(null)
     const listMusicSortRef = useRef<ListMusicSortType>(null)
@@ -35,23 +34,7 @@ const MyList = forwardRef<MyListToolsType, MyListProps>(
       },
     }))
 
-    useEffect(() => {
-      let isInited = false
-      const changeVisible = (visibleList: boolean) => {
-        if (visibleList && !isInited) {
-          requestAnimationFrame(() => {
-            setVisible(true)
-          })
-          isInited = true
-        }
-      }
-      global.app_event.on('changeLoveListVisible', changeVisible)
-      return () => {
-        global.app_event.off('changeLoveListVisible', changeVisible)
-      }
-    }, [])
-
-    return visible ? (
+    return (
       <>
         {showList ? (
           <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
@@ -78,9 +61,8 @@ const MyList = forwardRef<MyListToolsType, MyListProps>(
             listImportExportRef.current?.selectFile(info, position)
           }
         />
-        {/* <ImportExport actionType={actionType} visible={isShowChoosePath} hide={() => setShowChoosePath(false)} selectedListRef={selectedListRef} /> */}
       </>
-    ) : null
+    )
   }
 )
 

@@ -109,6 +109,8 @@ const FixedPlaylistCard = memo(
     inset?: boolean
   }) => {
     const theme = useTheme()
+    // 与侧栏卡片同一个面：`useSurface()` 的玻璃纱，而不是主题里写死的 c-surface
+    const surface = useSurface()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
     const k = pageScale
@@ -136,7 +138,8 @@ const FixedPlaylistCard = memo(
           { height: inset ? rowHeight - 8 : rowHeight, paddingHorizontal: s(15) },
           inset && [
             styles.insetCard,
-            { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+            // 与侧栏同款：半透明玻璃纱
+            { backgroundColor: surface.surface, borderColor: surface.border },
           ],
         ]}
       >
@@ -229,6 +232,8 @@ const PlaylistCard = memo(
     inset?: boolean
   }) => {
     const theme = useTheme()
+    // 与侧栏卡片同一个面
+    const surface = useSurface()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -363,7 +368,8 @@ const PlaylistCard = memo(
           },
           inset && [
             styles.insetCard,
-            { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
+            // 与侧栏同款：半透明玻璃纱
+            { backgroundColor: surface.surface, borderColor: surface.border },
           ],
         ]}
       >
@@ -431,6 +437,40 @@ export default memo(
     const bottomSafePadding = useBottomPlayerSafePadding()
     const statusBarHeight = useStatusbarHeight()
     const showOwnHeader = Boolean(onExit)
+  /**
+   * 左边缘右滑返回（2026-11-03 用户要求：之前只能点左上角返回）。
+   *
+   * 参数与 `MusicList` 详情层那一套保持一致（边缘 30、位移阈值 50、横向优先 1.5 倍），
+   * 只在 v3 内嵌（传了 `onExit`）时挂上；v1 独立页由导航栈自己处理返回，不受影响。
+   * 只从屏幕左边缘 30dp 起手才接管，不会影响列表滚动与卡片点击。
+   */
+  const edgeSwipe = useRef(
+    PanResponder.create({
+      /*
+        ⚠️ 必须在 **touch start** 阶段就接管（2026-11-03 第二次修）：
+        上一版在 move 阶段才 `onStartShouldSetPanResponder: () => false` + move 判断，
+        结果子级 `FlatList`（原生 ScrollView）先拿到 responder，父级再也抢不到 ——
+        表现就是"普通歌单能侧滑返回、全部歌单不行"（详情页那层本来就是 start 阶段接管）。
+        现在与 `MusicList` 完全一致：边缘 30dp 内起手直接返回 true。
+        那一窄条没有可点内容，不会挡住卡片点击。
+      */
+      onStartShouldSetPanResponder: (evt) => {
+        const take = evt.nativeEvent.pageX <= 30
+        if (__DEV__) console.log(`[edgeSwipe] start pageX=${evt.nativeEvent.pageX} take=${take}`)
+        return take
+      },
+      onMoveShouldSetPanResponder: (_evt, g) => {
+        const take = Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy)
+        if (__DEV__) console.log(`[edgeSwipe] move dx=${Math.round(g.dx)} dy=${Math.round(g.dy)} take=${take}`)
+        return take
+      },
+      onPanResponderRelease: (_evt, g) => {
+        const hit = g.dx > 50 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5
+        if (__DEV__) console.log(`[edgeSwipe] release dx=${Math.round(g.dx)} hit=${hit} hasExit=${Boolean(onExit)}`)
+        if (hit) onExit?.()
+      },
+    })
+  ).current
     const useCardRows = true
     const allList = useMyList()
     const activeListId = useActiveListId()
@@ -550,7 +590,14 @@ export default memo(
 
     useEffect(() => {
       const onBackPress = () => {
-        if (!isMylistPageActive()) return false
+        /*
+        ⚠️ 2026-11-03：v3 内嵌（`showOwnHeader`，即「我的」页里点进来的那一层）**不看 nav id**。
+        原来这里无条件 `if (!isMylistPageActive()) return false`，而 `isMylistPageActive()`
+        只认 `navActiveId === 'nav_my_playlist'` —— v3 里这个判断在平台别名（nav_tx_playlist /
+        nav_kg_playlist）下不成立，返回键直接被放过，表现就是"这一层没有上一级"。
+        现在：有宿主（`onExit`）时一定由本层消费返回；v1 独立页保持原判定。
+      */
+      if (!showOwnHeader && !isMylistPageActive()) return false
         if (commonState.componentIds.length > 1) {
           return false
         }
@@ -872,7 +919,9 @@ export default memo(
     }
 
     if (showMusicList) {
-      return <MusicList onBack={handleBackFromDetail} />
+      // `insetTop`：内嵌用法（「我的」页）没有共用顶栏，详情页要自己让出状态栏，
+      // 否则第一行（返回条）会被状态栏压住 —— 用户 2026-11-03 截图「没有返回按钮」
+      return <MusicList onBack={handleBackFromDetail} insetTop={showOwnHeader} />
     }
 
     const ownHeaderEl = showOwnHeader ? (
@@ -893,15 +942,7 @@ export default memo(
           全部歌单
         </Text>
         <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.headerIconBtn}
-            activeOpacity={0.6}
-            onPress={() => toast('批量下载：待接入')}
-            accessibilityRole="button"
-            accessibilityLabel="下载"
-          >
-            <Icon name="download-2" size={20} color={theme['c-font-label']} />
-          </TouchableOpacity>
+          {/* 「批量下载」按钮已删（2026-11-03 用户要求：功能没做，不要摆一个"待接入"的假按钮） */}
           <TouchableOpacity
             style={styles.headerIconBtn}
             activeOpacity={0.6}
@@ -992,7 +1033,8 @@ export default memo(
           >
             {(
               [
-                ['default', '默认顺序（拖动排序的结果）'],
+                // 2026-11-03 用户要求：只留「默认顺序」四个字，去掉后面那句说明
+                ['default', '默认顺序'],
                 ['name', '按歌单名称'],
                 ['count', '按歌曲数量'],
               ] as const
@@ -1103,6 +1145,15 @@ export default memo(
 
     return (
       <View style={styles.content} onLayout={handleRootLayout}>
+        {/*
+          左边缘右滑返回的**独立热区**（2026-11-03 第三版）。
+          前两版把这个 panResponder 挂在根 View 上，日志证明 `onStartShouldSetPanResponder`
+          一次都没被调用 —— 触摸被子级 `FlatList`（原生 ScrollView）接走了。
+          这里改成一条 30dp 宽、绝对定位的透明条，它自己就是触摸目标，不参与父级协商。
+        */}
+        {showOwnHeader ? (
+          <View style={styles.edgeSwipeArea} {...edgeSwipe.panHandlers} />
+        ) : null}
         {ownHeaderEl}
         {ownActionRowEl}
         {ownSearchEl}
@@ -1172,6 +1223,18 @@ export default memo(
 const styles = createStyle({
   content: {
     flex: 1,
+  },
+  /**
+   * 左边缘右滑返回热区：透明、绝对定位、只占屏宽 30、盖在列表之上。
+   * 宽度与 `MusicList` 的 `EDGE_SWIPE_WIDTH` 一致。
+   */
+  edgeSwipeArea: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 30,
+    zIndex: 20,
   },
   ownHeader: {
     flexDirection: 'row',

@@ -57,7 +57,11 @@ const fetchLyric = (songId) => {
       }
 
       const l = data.lyric
-      const isShortEncrypted = l.startsWith('789C') && l.length < 200
+      const isEncrypted = l.startsWith('789C')
+      const isShortEncrypted = isEncrypted && l.length < 200
+      console.log(
+        `[歌词] QQ 原始返回 | len=${l.length} encrypted=${isEncrypted} trans=${!!data.trans} roma=${!!data.roma} head=${JSON.stringify(l.slice(0, 40))}`
+      )
 
       let dl = ''
       let dt = ''
@@ -71,6 +75,11 @@ const fetchLyric = (songId) => {
         console.log(`[歌词] QQ 短歌词解密失败，按纯音乐处理 msg=${err?.message ?? err}`)
       }
 
+      if (!dl.trim() && !isEncrypted) dl = l
+      console.log(
+        `[歌词] QQ 解密结果 | len=${dl.length} head=${JSON.stringify(dl.slice(0, 80))}`
+      )
+
       const pureMusicLyric = {
         lyric: '[00:00.000]纯音乐，请欣赏',
         tlyric: '',
@@ -78,9 +87,12 @@ const fetchLyric = (songId) => {
         lxlyric: '',
       }
 
-      if (isShortEncrypted && !dl.trim()) {
-        console.log('[歌词] QQ 纯音乐短歌词，使用占位歌词')
-        return pureMusicLyric
+      if (!dl.trim()) {
+        if (isShortEncrypted) {
+          console.log('[歌词] QQ 纯音乐短歌词，使用占位歌词')
+          return pureMusicLyric
+        }
+        throw new Error('QQ 歌词内容为空')
       }
 
       let parsed
@@ -95,6 +107,16 @@ const fetchLyric = (songId) => {
       if (isShortEncrypted && !parsed.lyric) {
         console.log('[歌词] QQ 纯音乐短歌词解析为空，使用占位歌词')
         return pureMusicLyric
+      }
+
+      if (!parsed.lyric) {
+        console.log('[歌词] QQ 解析无时间轴内容，返回未同步歌词原文')
+        return {
+          lyric: dl,
+          tlyric: '',
+          rlyric: '',
+          lxlyric: '',
+        }
       }
 
       return {

@@ -481,7 +481,6 @@ export default ({
   }, [resetAllAnims])
 
   const handleToggleList = (item: LX.List.MyListInfo) => {
-    global.app_event.changeLoveListVisible(false)
     requestAnimationFrame(() => {
       setActiveList(item.id)
     })

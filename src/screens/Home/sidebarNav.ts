@@ -17,7 +17,7 @@ export const NAV_GROUP_TITLE: Record<NavGroupKey, keyof Message> = {
 
 export const NAV_GROUP_SEQUENCE: Record<NavGroupKey, ReadonlyArray<InitState['navActiveId']>> = {
   discover: ['nav_love', 'nav_search', 'nav_top', 'nav_plaza_songlist'],
-  library: ['nav_local_music', 'nav_my_playlist', 'nav_songlist', 'nav_onedrive'],
+  library: ['nav_local_music', 'nav_my_playlist', 'nav_onedrive'],
   tools: [],
 }
 
@@ -28,7 +28,6 @@ export const NAV_GROUP_OF: Partial<Record<InitState['navActiveId'], NavGroupKey>
   nav_plaza_songlist: 'discover',
   nav_local_music: 'library',
   nav_my_playlist: 'library',
-  nav_songlist: 'library',
   nav_onedrive: 'library',
   nav_xiaoai: 'tools',
   nav_plugin_manage: 'tools',
@@ -126,7 +125,6 @@ export const useSidebarNav = () => {
       nav_my_playlist: true,
       nav_xiaoai: true,
       nav_local_music: true,
-      nav_songlist: false,
       nav_top: true,
       nav_plaza_songlist: splitLeaderboard,
       nav_onedrive: true,

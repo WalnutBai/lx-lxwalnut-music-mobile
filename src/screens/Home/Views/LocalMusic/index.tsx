@@ -648,11 +648,8 @@ const styles = StyleSheet.create({
     width: 220,
     maxHeight: '75%',
     borderRadius: 8,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    // 去掉 elevation / 投影：圆角面板在 Android 上会被近似成多边形，内部渗出方形暗斑
+    overflow: 'hidden',
   },
   panelItem: {
     flexDirection: 'row',

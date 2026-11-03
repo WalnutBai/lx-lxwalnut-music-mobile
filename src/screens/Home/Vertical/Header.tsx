@@ -21,6 +21,7 @@ import GlobalSearch from '@/components/GlobalSearch'
 import React from 'react'
 import { requestSettingDetailBack } from '@/core/common'
 import { isDockLayout } from './uiLayout'
+import { backToEntityNav, TOOL_NAV_IDS } from './v3BackNav'
 import { useHeaderActions, useHeaderCenter } from './headerActions'
 
 const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNode>> = {
@@ -64,8 +65,17 @@ const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = useMenuActionable(isSettingDetail)
+  /*
+    非实体界面（工具栏那几页：小爱协同 / 下载 / 插件 / 主题 / 设置）：
+    左上角应该是**返回**，不是汉堡 —— 它们是叠在实体页之上的次级页（用户 2026-11-03 要求）。
+    返回目标 = 最近停留的那个实体页（`v3BackNav`）。
+  */
+  // 只认工具页白名单：认不出来 → 汉堡（绝不吃掉实体页的抽屉入口）
+  const isToolPage = TOOL_NAV_IDS.includes(id)
+  const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
+    else if (isToolPage) backToEntityNav()
     else global.app_event.changeMenuVisible(true)
   }
   const pageActions = useHeaderActions(id)
@@ -84,11 +94,11 @@ const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
             style={[styles.btn, { backgroundColor: surface.surface, borderColor: surface.border }]}
             onPress={openMenu}
             accessibilityRole="button"
-            accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
+            accessibilityLabel={showBackButton ? '返回' : '打开菜单'}
           >
             <Icon
               color={theme['c-app-bar-font']}
-              name={isSettingDetail ? 'chevron-left' : 'menu'}
+              name={showBackButton ? 'chevron-left' : 'menu'}
               size={18}
             />
           </TouchableOpacity>
@@ -131,8 +141,17 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = useMenuActionable(isSettingDetail)
+  /*
+    非实体界面（工具栏那几页：小爱协同 / 下载 / 插件 / 主题 / 设置）：
+    左上角应该是**返回**，不是汉堡 —— 它们是叠在实体页之上的次级页（用户 2026-11-03 要求）。
+    返回目标 = 最近停留的那个实体页（`v3BackNav`）。
+  */
+  // 只认工具页白名单：认不出来 → 汉堡（绝不吃掉实体页的抽屉入口）
+  const isToolPage = TOOL_NAV_IDS.includes(id)
+  const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
+    else if (isToolPage) backToEntityNav()
     else global.app_event.changeMenuVisible(true)
   }
   const pageActions = useHeaderActions(id)
@@ -170,11 +189,11 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
           style={[styles.btn, { backgroundColor: surface.surface, borderColor: surface.border }]}
           onPress={openMenu}
           accessibilityRole="button"
-          accessibilityLabel={isSettingDetail ? '返回' : '打开菜单'}
+          accessibilityLabel={showBackButton ? '返回' : '打开菜单'}
         >
           <Icon
             color={theme['c-app-bar-font']}
-            name={isSettingDetail ? 'chevron-left' : 'menu'}
+            name={showBackButton ? 'chevron-left' : 'menu'}
             size={18}
           />
         </TouchableOpacity>

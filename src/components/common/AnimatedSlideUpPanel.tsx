@@ -31,6 +31,7 @@ import useBottomInset from '@/hooks/useBottomInset'
 import { useSettingValue } from '@/store/setting/hook'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
 import { setSlideUpPanelTransitioning } from './slideUpPanelTransition'
+import { createOverlayKey, useOverlayHost } from './OverlayHost'
 
 export interface AnimatedSlideUpPanelType {
   setVisible: (visible: boolean) => void
@@ -90,6 +91,9 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const tokenRef = useRef(0)
     const pendingOpenRef = useRef(false)
     const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const overlayHost = useOverlayHost()
+    const hostKeyRef = useRef('')
+    if (!hostKeyRef.current) hostKeyRef.current = createOverlayKey()
 
     const clearFallback = useCallback(() => {
       if (fallbackTimerRef.current) {
@@ -239,15 +243,26 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     )
     const backdropAnimatedStyle = useAnimatedStyle(
       () => ({
-        opacity: interpolate(offset.value, [0, hiddenOffset], [1, 0], Extrapolation.CLAMP),
+        /*
+          ⚠️ 2026-11-03 用户：「从下往上打开的弹窗色调不对，和上游不同」。
+          上游 `panelBase` 的遮罩是**纯黑 × 0.5**：
+
+            <Animated.View style={[style.mask /* backgroundColor:'#000' *\/, maskAnimated]} />
+            const maskAnimated = useAnimatedStyle(() => ({ opacity: snapPoint.value * 0.5 }))
+
+          它只到 0.5。我们这里原来是 `opacity: 1`（完全展开时遮罩是纯黑 100%），
+          所以弹窗后面那一整块被压成死黑，看起来比上游暗一大截。
+          现在同样收到 0.5。
+        */
+        opacity:
+          interpolate(offset.value, [0, hiddenOffset], [1, 0], Extrapolation.CLAMP) * 0.5,
       }),
       [hiddenOffset]
     )
 
-    if (!isVisible) return null
-
-    const content = (
-      <View style={[StyleSheet.absoluteFill, inline && styles.inlineOverlay]}>
+    const portal = inline && overlayHost != null
+    const content = isVisible ? (
+      <View style={styles.overlay}>
         <TouchableWithoutFeedback onPress={hide}>
           <Animated.View
             style={[
@@ -280,10 +295,24 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
           {children}
         </Animated.View>
       </View>
-    )
+    ) : null
+
+    useEffect(() => {
+      if (!portal || !overlayHost) return
+      if (content) overlayHost.mount(hostKeyRef.current, content)
+      else overlayHost.unmount(hostKeyRef.current)
+    })
+
+    useEffect(() => {
+      if (!overlayHost) return
+      const key = hostKeyRef.current
+      return () => overlayHost.unmount(key)
+    }, [overlayHost])
+
+    if (content == null) return null
 
     // inline：页内覆盖层，让 Activity 的 adjustResize 把面板一起顶到键盘上方（见 Props.inline）
-    if (inline) return content
+    if (inline) return portal ? null : content
 
     return (
       <Modal
@@ -319,8 +348,16 @@ const styles = StyleSheet.create({
   },
   /** 自适应高度：只给上限，实际高度由内容决定 */
   panelAuto: { maxHeight: '90%' },
-  backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
-  inlineOverlay: { zIndex: 60 },
+  /*
+    ⚠️ 2026-11-03 用户：「完全不要遮罩，一点都不要」。
+    原来这里还留着 `#000000` + 动画 opacity（展开时 0.5），现在直接**透明**：
+    弹窗后面的页面不被压暗，面板的暗度全靠它自己的底色
+    （面板底已提到 `c-popup-background`，≥88% 不透明）。
+
+    保留这个 View 只为承接「点空白处关闭」，不再有任何视觉厚度。
+  */
+  backdrop: { backgroundColor: 'transparent' },
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 60 },
 })
 
 export default AnimatedSlideUpPanel

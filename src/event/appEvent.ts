@@ -76,7 +76,7 @@ const resolveJumpTarget = (listId: string): { intent: JumpIntent; navId: NAV_ID_
       const isSubscribed = userState.wy_subscribed_playlists.some((p) => String(p.id) === sourceId)
       return {
         intent: { source: 'wy', kind: 'songlist', id: sourceId },
-        navId: isSubscribed ? 'nav_my_playlist' : 'nav_songlist',
+        navId: isSubscribed ? 'nav_my_playlist' : 'nav_plaza_songlist',
       }
     }
     return null
@@ -276,10 +276,6 @@ class AppEvent extends Event {
     this.emit('openSonglistImport')
   }
 
-  openMylistNavTarget(navId: 'nav_songlist' | 'nav_top' | 'nav_local_music') {
-    this.emit('openMylistNavTarget', navId)
-  }
-
   openMyList(listId: string) {
     this.emit('openMyList', listId)
   }
@@ -394,10 +390,6 @@ class AppEvent extends Event {
       },
       navigatedToDetail ? 500 : 200
     )
-  }
-
-  changeLoveListVisible(visible: boolean) {
-    this.emit('changeLoveListVisible', visible)
   }
 
   showSonglistTagList(source: SonglistSource, activeId: string) {

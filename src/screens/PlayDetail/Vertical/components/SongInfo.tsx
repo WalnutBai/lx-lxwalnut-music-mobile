@@ -25,7 +25,6 @@ export default memo(() => {
   const theme = useTheme()
   const { height: winHeight } = useWindowDimensions()
   const isSmallWindow = winHeight < 700
-  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const musicInfo = playMusicInfo.musicInfo
     ? 'progress' in playMusicInfo.musicInfo
       ? playMusicInfo.musicInfo.metadata.musicInfo
@@ -178,26 +177,6 @@ export default memo(() => {
             </Text>
           </TouchableOpacity>
         )}
-        {isShowAlbumName && albumName ? (
-          <>
-            <Text style={styles.separator} size={16} color={secondaryColor}>
-              {' - '}
-            </Text>
-            <TouchableOpacity
-              style={styles.albumButton}
-              onPress={handleAlbumPress}
-              disabled={
-                musicInfo?.source !== 'wy' &&
-                musicInfo?.source !== 'tx' &&
-                musicInfo?.source !== 'kg'
-              }
-            >
-              <Text style={styles.albumText} size={16} color={secondaryColor}>
-                {albumName}
-              </Text>
-            </TouchableOpacity>
-          </>
-        ) : null}
       </View>
     </View>
   )

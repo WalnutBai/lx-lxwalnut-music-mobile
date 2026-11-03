@@ -6,8 +6,6 @@ import IsAutoTheme from './Theme/IsAutoTheme'
 import IsDarkTheme from './Theme/IsDarkTheme'
 import IsDynamicBg from './Theme/IsDynamicBg'
 import IsDynamicBgGlobal from './Theme/IsDynamicBgGlobal'
-import PlayDetailBgStyle from './Theme/PlayDetailBgStyle'
-import IsThemeGradientBg from './Theme/IsThemeGradientBg'
 import IsLandscapeStretch from './Theme/IsLandscapeStretch'
 import IsFontShadow from './Theme/IsFontShadow'
 import CustomBg from './Theme/CustomBg'
@@ -41,11 +39,14 @@ export default memo(() => {
       <Theme />
       <HideNavigationBar />
       <IsDarkTheme />
-      <IsThemeGradientBg />
+      {/* 「主题模糊渐变」已于 2026-11-03 删除（模糊度统一跟随主题） */}
       <IsFontShadow />
       <IsLandscapeStretch />
       <IsDynamicBg />
-      <PlayDetailBgStyle />
+      {/*
+        2026-11-03 用户：「背景风格这一层全删，界面默认完全跟随全局配置」。
+        播放详情页不再有独立的模糊/渐变档位，模糊度与不透明度统一取主题值。
+      */}
       <IsDynamicBgGlobal />
       <IsAutoTheme />
       <CustomBg />

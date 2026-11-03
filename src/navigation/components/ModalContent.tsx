@@ -42,7 +42,7 @@ const styles = createStyle({
     // },
     // shadowOpacity: 0.25,
     // shadowRadius: 4,
-    elevation: 3,
+    // 不用 elevation（圆角轮廓近似会渗出方形暗斑）
   },
   header: {
     flexGrow: 0,

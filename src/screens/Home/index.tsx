@@ -56,7 +56,6 @@ export default ({ componentId }: Props) => {
   const isDockShell = isDockLayout()
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-  const bgStyle = useSettingValue('playDetail.bgStyle')
   const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
   /*
     设置 / 插件管理 / 下载管理不显示底部播放器（2026-11-02 用户要求）。
@@ -146,7 +145,6 @@ export default ({ componentId }: Props) => {
       </Animated.View>
     )
   const dynamicBgApplied = isDynamicBg && dynamicBgGlobal
-  const enableHomeGradient = dynamicBgApplied && bgStyle === 'trueGaussianGradient'
 
   useEffect(() => {
     const handleDimensionsChange = ({
@@ -226,7 +224,7 @@ export default ({ componentId }: Props) => {
 
   return (
     <>
-      <PageContent allowDynamicBackground={dynamicBgApplied} enableGradientBg={enableHomeGradient}>
+      <PageContent allowDynamicBackground={dynamicBgApplied}>
         <View style={styles.root}>
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />

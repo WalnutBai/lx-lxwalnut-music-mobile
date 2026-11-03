@@ -30,11 +30,13 @@ const isMusickeyOnly = (cookie) => {
 
 const DAILY_PLAYLIST_TITLE_RE = /每日\s*30\s*首/
 
-const dailyCache = { date: '', list: [] }
+const dailyCache = { key: '', list: [] }
 const getTodayKey = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+const dailyCacheKey = (cookie) =>
+  `${getTodayKey()}|${cookie ? `${cookie.length}:${cookie.slice(0, 8)}` : ''}`
 
 const signedCgi = async (module, method, param, extraComm = {}) => {
   const cookie = settingState.setting['common.tx_cookie'] || ''
@@ -314,17 +316,17 @@ export default {
     }
   },
 
-  async getGuessRecommend(retryNum = 0) {
+  async getGuessRecommend(num = 30, from = 0, songIds = [], retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
     try {
       const cookie = settingState.setting['common.tx_cookie']
       const param = {
         id: 99,
-        num: 30,
-        from: 0,
+        num,
+        from,
         scene: 0,
-        song_ids: [],
+        song_ids: Array.isArray(songIds) ? songIds : [],
       }
 
       let body
@@ -356,7 +358,7 @@ export default {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
 
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
@@ -364,6 +366,10 @@ export default {
 
       if (body.code !== 0) {
         throw new Error(`API错误: code=${body.code}`)
+      }
+
+      if (body.req_0?.code) {
+        throw new Error(`API错误: req_0.code=${body.req_0.code}`)
       }
 
       const reqData = body.req_0?.data
@@ -379,10 +385,15 @@ export default {
 
       return { list: transformSongList(tracks), source: 'tx' }
     } catch (error) {
-      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+      const message = String(error?.message ?? '')
+      if (
+        message.includes('登录状态已过期') ||
+        message.includes('Cookie已过期') ||
+        message.includes('为空')
+      ) {
         return Promise.reject(error)
       }
-      return this.getGuessRecommend(retryNum + 1)
+      return this.getGuessRecommend(num, from, songIds, retryNum + 1)
     }
   },
 
@@ -433,8 +444,8 @@ export default {
   },
 
   async getDaily30Songs() {
-    const today = getTodayKey()
-    if (dailyCache.date === today && dailyCache.list.length) {
+    const cacheKey = dailyCacheKey(settingState.setting['common.tx_cookie'] || '')
+    if (dailyCache.key === cacheKey && dailyCache.list.length) {
       return dailyCache.list
     }
 
@@ -445,22 +456,20 @@ export default {
     const songs = (detail?.list ?? []).slice(0, 30)
     if (!songs.length) throw new Error('「每日30首」歌单为空')
 
-    dailyCache.date = today
+    dailyCache.key = cacheKey
     dailyCache.list = songs
     return songs
   },
 
   async composeDailyRecommend() {
+    const res = await this.getGuessRecommend()
     const collected = []
     const seenIds = new Set()
-    for (let pull = 0; pull < 4 && collected.length < 30; pull++) {
-      const res = await this.getGuessRecommend()
-      for (const song of res?.list ?? []) {
-        const songId = song?.meta?.songId
-        if (!songId || seenIds.has(songId)) continue
-        seenIds.add(songId)
-        collected.push(song)
-      }
+    for (const song of res?.list ?? []) {
+      const songId = song?.meta?.songId
+      if (!songId || seenIds.has(songId)) continue
+      seenIds.add(songId)
+      collected.push(song)
     }
     if (!collected.length) throw new Error('猜你喜欢拉取为空')
     return { list: collected.slice(0, 30), source: 'tx' }
@@ -528,30 +537,44 @@ export default {
     if (retryNum > 2) return Promise.reject(new Error('try max num'))
 
     try {
-      const payload = {
-        comm: buildComm(),
-        req_0: {
-          module: 'music.recommend.TrackRelationServer',
-          method: 'GetRadarSong',
-          param: {
-            Page: page,
-            ReqType: 0,
-            FavSongs: [],
-            EntranceSongs: [],
-          },
-        },
+      const cookie = settingState.setting['common.tx_cookie']
+      const param = {
+        Page: page,
+        ReqType: 0,
+        FavSongs: [],
+        EntranceSongs: [],
       }
 
-      const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
-
-      const cookie = settingState.setting['common.tx_cookie']
-      const { body, statusCode } = await httpFetch(url).promise
+      let body
+      let statusCode
+      if (isMusickeyOnly(cookie)) {
+        ;({ body, statusCode } = await signedCgi(
+          'music.recommend.TrackRelationServer',
+          'GetRadarSong',
+          param
+        ))
+      } else {
+        const payload = {
+          comm: buildComm(),
+          req_0: {
+            module: 'music.recommend.TrackRelationServer',
+            method: 'GetRadarSong',
+            param,
+          },
+        }
+        const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+        ;({ body, statusCode } = await httpFetch(url, {
+          headers: {
+            Cookie: cookie || '',
+          },
+        }).promise)
+      }
 
       if (statusCode !== 200) {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
 
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
@@ -561,11 +584,15 @@ export default {
         throw new Error(`API错误: code=${body.code}`)
       }
 
+      if (body.req_0?.code) {
+        throw new Error(`API错误: req_0.code=${body.req_0.code}`)
+      }
+
       const reqData = body.req_0?.data
 
       let songs = []
       if (reqData?.VecSongs?.length) {
-        songs = reqData.VecSongs.map((item) => item.Track)
+        songs = reqData.VecSongs.map((item) => item?.Track).filter((track) => track?.mid)
       } else if (reqData?.songs?.length) {
         songs = reqData.songs
       } else if (reqData?.songlist?.length) {
@@ -583,7 +610,12 @@ export default {
         baseSongIds: reqData?.BaseSongIds || [],
       }
     } catch (error) {
-      if (error.message.includes('登录状态已过期') || error.message.includes('Cookie已过期')) {
+      const message = String(error?.message ?? '')
+      if (
+        message.includes('登录状态已过期') ||
+        message.includes('Cookie已过期') ||
+        message.includes('为空')
+      ) {
         return Promise.reject(error)
       }
       return this.getRadarRecommend(page, retryNum + 1)

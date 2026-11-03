@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { getListDetail } from '@/core/songlist'
 import {
   useKgSubscribedPlaylists,
   useTxSubscribedPlaylists,
@@ -102,7 +103,7 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
   const txPlaylists = useTxSubscribedPlaylists()
   const kgPlaylists = useKgSubscribedPlaylists()
 
-  return useMemo(() => {
+  const result = useMemo(() => {
     if (source === 'wy') {
       const liked = wyPlaylists.find((p) => p.name.endsWith('喜欢的音乐'))
       const created = wyPlaylists
@@ -139,4 +140,37 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     }
     return { favCount: 0, favorites: null, created: [], collected: [] }
   }, [source, wyPlaylists, wyUid, txPlaylists, kgPlaylists])
+
+  /*
+    「我喜欢」的封面用**当前第一首歌的封面**（2026-11-03 用户要求，三个平台统一）。
+    平台返回的喜欢歌单封面经常是默认图/过期图，看起来像"没封面"。
+    这里只在进页面时拉一次歌单首曲，取 `meta.picUrl` 覆盖；失败就保持原封面。
+  */
+  const [favCover, setFavCover] = useState('')
+  const favInfo = result.favorites?.info
+  useEffect(() => {
+    setFavCover('')
+    if (!favInfo?.id || source === 'local') return
+    let cancelled = false
+    getListDetail(favInfo.id, source, 1)
+      .then((detail) => {
+        if (cancelled) return
+        const pic = detail?.list?.[0]?.meta?.picUrl
+        if (pic) setFavCover(pic)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [favInfo?.id, source])
+
+  if (!result.favorites || !favCover) return result
+  return {
+    ...result,
+    favorites: {
+      ...result.favorites,
+      cover: favCover,
+      info: { ...result.favorites.info, img: favCover },
+    },
+  }
 }

@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { Platform, View } from 'react-native'
 import SubTitle from '../../components/SubTitle'
 import CheckBoxItem from '../../components/CheckBoxItem'
-import Select from '../../components/Select'
+import SelectRow from '../../components/SelectRow'
 import Slider, { type SliderProps } from '../../components/Slider'
 import Button from '../../components/Button'
 import Text from '@/components/common/Text'
@@ -198,15 +198,14 @@ export default memo(({ bare = false }: Props) => {
         format={formatInt}
         onSlidingComplete={handleTintOpacityComplete}
       />
-      <View style={styles.selectRow}>
-        <Text style={styles.label}>{t('setting_play_liquid_glass_style')}</Text>
-        <Select
-          options={styleOptions}
-          activeId={glassStyle}
-          onSelect={(id) => setGlassStyle(id as GlassStyle)}
-          minWidth={150}
-        />
-      </View>
+      {/* 整行可点（2026-11-03 统一交互） */}
+      <SelectRow
+        label={t('setting_play_liquid_glass_style')}
+        options={styleOptions}
+        activeId={glassStyle}
+        onSelect={(id) => setGlassStyle(id as GlassStyle)}
+        minWidth={150}
+      />
       <View style={styles.btnRow}>
         <Button onPress={handleReset}>{t('setting_play_liquid_glass_reset')}</Button>
       </View>
@@ -223,13 +222,6 @@ const styles = createStyle({
   sliderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 5,
-  },
-  selectRow: {
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     marginTop: 5,
   },
   label: {

@@ -23,7 +23,6 @@ export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
 const Title = () => {
   const theme = useTheme()
-  const isShowAlbumName = usePlayDetailProfileValue('playDetail.isShowAlbumName')
   const playMusicInfo = usePlayMusicInfo()
   const musicInfo = playMusicInfo.musicInfo
     ? 'progress' in playMusicInfo.musicInfo
@@ -67,9 +66,6 @@ const Title = () => {
 
   const singerRender = useMemo(() => {
     if (!musicInfo) return null
-    const albumName = musicInfo.meta?.albumName || (musicInfo as any).albumName
-    const albumId = (musicInfo.meta as any)?.albumId || (musicInfo as any).albumId
-    const showAlbum = isShowAlbumName && !!albumName
 
     if (!musicInfo.artists?.length || musicInfo.source == 'local') {
       return (
@@ -88,22 +84,6 @@ const Title = () => {
               {musicInfo.singer}
             </Text>
           </TouchableOpacity>
-          {showAlbum ? (
-            <TouchableOpacity
-              style={{ flexShrink: 1 }}
-              onPress={handleAlbumPress}
-              disabled={
-                (musicInfo.source !== 'wy' &&
-                  musicInfo.source !== 'tx' &&
-                  musicInfo.source !== 'kg') ||
-                !albumId
-              }
-            >
-              <Text numberOfLines={1} size={12} color={theme['c-font']}>
-                {` · ${albumName}`}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
       )
     }
@@ -115,25 +95,9 @@ const Title = () => {
             {musicInfo.artists.map((artist) => artist.name).join(' / ')}
           </Text>
         </TouchableOpacity>
-        {showAlbum ? (
-          <TouchableOpacity
-            style={{ flexShrink: 1 }}
-            onPress={handleAlbumPress}
-            disabled={
-              (musicInfo.source !== 'wy' &&
-                musicInfo.source !== 'tx' &&
-                musicInfo.source !== 'kg') ||
-              !albumId
-            }
-          >
-            <Text numberOfLines={1} size={12} color={theme['c-font']}>
-              {` · ${albumName}`}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
       </View>
     )
-  }, [musicInfo, theme, handleArtistPress, handleAlbumPress, isShowAlbumName])
+  }, [musicInfo, theme, handleArtistPress])
 
   return (
     <View style={styles.titleContent}>

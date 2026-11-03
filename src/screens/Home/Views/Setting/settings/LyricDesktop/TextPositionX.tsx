@@ -1,15 +1,9 @@
 import { memo, useMemo } from 'react'
 
-import { View } from 'react-native'
-
-import Select from '../../components/Select'
-import Text from '@/components/common/Text'
+import SelectRow from '../../components/SelectRow'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { setDesktopLyricTextPosition } from '@/core/desktopLyric'
-import { createStyle } from '@/utils/tools'
-import { getPageScaleSoft } from '@/utils/pixelRatio'
-import { useWindowSize } from '@/utils/hooks'
 import { updateSetting } from '@/core/common'
 
 type X_TYPE = LX.AppSetting['desktopLyric.textPosition.x']
@@ -19,8 +13,6 @@ const X_LIST = ['left', 'center', 'right'] as const
 export default memo(() => {
   const t = useI18n()
   const x = useSettingValue('desktopLyric.textPosition.x')
-  const { width } = useWindowSize()
-  const k = getPageScaleSoft(width)
   const options = useMemo(
     () => X_LIST.map((id) => ({ id, label: t(`setting_lyric_desktop_text_x_${id}`) })),
     [t]
@@ -32,27 +24,14 @@ export default memo(() => {
     })
   }
 
+  // 整行可点（2026-11-03：与「语言 / 分享方式」一致，不再是只有点右侧值才弹）
   return (
-    <View style={[styles.row, { paddingLeft: Math.round(16 * k) }]}>
-      <Text style={styles.label}>{t('setting_lyric_desktop_text_x')}</Text>
-      <Select
-        options={options}
-        activeId={x}
-        onSelect={(id) => setPosition(id as X_TYPE)}
-        minWidth={120}
-      />
-    </View>
+    <SelectRow
+      label={t('setting_lyric_desktop_text_x')}
+      options={options}
+      activeId={x}
+      onSelect={(id) => setPosition(id as X_TYPE)}
+      minWidth={120}
+    />
   )
-})
-
-const styles = createStyle({
-  row: {
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  label: {
-    flexShrink: 1,
-  },
 })

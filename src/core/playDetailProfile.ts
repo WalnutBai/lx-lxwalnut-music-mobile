@@ -1,8 +1,5 @@
 export type PlayDetailProfileKey = 'v1_portrait' | 'v1_landscape' | 'v2_portrait' | 'v2_landscape'
 
-const DEFAULT_BG_PIC_OPACITY = 60
-const DEFAULT_BG_BLUR = 20
-
 const createProfile = (lrcFontSize: number, coverSize: number): LX.PlayDetailProfile => ({
   playbackRate: 1,
   lyricProgressEnabled: true,
@@ -17,9 +14,6 @@ const createProfile = (lrcFontSize: number, coverSize: number): LX.PlayDetailPro
   showSource: true,
   showQuality: true,
   showAlbumName: true,
-  bgFollowGlobal: true,
-  bgPicOpacity: DEFAULT_BG_PIC_OPACITY,
-  bgBlur: DEFAULT_BG_BLUR,
 })
 
 export const createDefaultPlayDetailProfiles = (): LX.PlayDetailProfiles => ({
@@ -89,9 +83,6 @@ export const activatePlayDetailProfile = (
       'playDetail.isShowSource': profile.showSource,
       'playDetail.isShowQuality': profile.showQuality,
       'playDetail.isShowAlbumName': profile.showAlbumName,
-      'playDetail.bgFollowGlobal': profile.bgFollowGlobal,
-      'playDetail.bgPicOpacity': profile.bgPicOpacity,
-      'playDetail.bgBlur': profile.bgBlur,
     } as Partial<LX.AppSetting>,
   }
 }
@@ -177,15 +168,6 @@ export const withActivePlayDetailProfileUpdate = (
   }
   if (setting['playDetail.isShowAlbumName'] !== undefined) {
     profilePatch.showAlbumName = setting['playDetail.isShowAlbumName']
-  }
-  if (setting['playDetail.bgFollowGlobal'] !== undefined) {
-    profilePatch.bgFollowGlobal = setting['playDetail.bgFollowGlobal']
-  }
-  if (setting['playDetail.bgPicOpacity'] !== undefined) {
-    profilePatch.bgPicOpacity = setting['playDetail.bgPicOpacity']
-  }
-  if (setting['playDetail.bgBlur'] !== undefined) {
-    profilePatch.bgBlur = setting['playDetail.bgBlur']
   }
 
   if (!Object.keys(profilePatch).length) return setting

@@ -6,7 +6,18 @@ import { useCallback } from 'react'
 import commonState from '@/store/common/state'
 import { requestSettingDetailBack, setNavActiveId } from '@/core/common'
 
-export type { SettingScreenIds } from './Main'
+export type SettingScreenIds =
+  | 'basic'
+  | 'source_manage'
+  | 'sound'
+  | 'player'
+  | 'search'
+  | 'list'
+  | 'sync'
+  | 'backup'
+  | 'other'
+  | 'version'
+  | 'about'
 
 export default () => {
   const isHorizontalMode = useHorizontalMode()

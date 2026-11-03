@@ -7,7 +7,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Animated, Dimensions, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import {
+  Animated,
+  Dimensions,
+  ImageBackground,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import type { ReactNode } from 'react'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
@@ -17,8 +25,8 @@ import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { useBgTune, useSettingValue } from '@/store/setting/hook'
-import { useBgPic, useStatusbarHeight } from '@/store/common/hook'
+import { useSettingValue } from '@/store/setting/hook'
+import { useBgPic } from '@/store/common/hook'
 import { defaultHeaders } from '@/components/common/Image'
 import { getPageScaleSoft, setSpText } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
@@ -28,25 +36,15 @@ import SettingLrcFontSize from './settings/SettingLrcFontSize'
 import SettingLrcAlign from './settings/SettingLrcAlign'
 import SettingMiniLyricAlign from './settings/SettingMiniLyricAlign'
 import SettingCoverSpin from './settings/SettingCoverSpin'
-import SettingShowSource from './settings/SettingShowSource'
-import SettingShowQuality from './settings/SettingShowQuality'
-import SettingShowAlbumName from './settings/SettingShowAlbumName'
 import SettingCoverSize from './settings/SettingCoverSize'
 import SettingCoverRadius from './settings/SettingCoverRadius'
 import SettingMiniLyricFontSize from './settings/SettingMiniLyricFontSize'
 import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
-import SettingBgStyle from './settings/SettingBgStyle'
-import SettingBgTune from './settings/SettingBgTune'
-import SettingBgFollowGlobal from './settings/SettingBgFollowGlobal'
-import SettingBgPicOpacity from './settings/SettingBgPicOpacity'
-import SettingBgBlur from './settings/SettingBgBlur'
-import SettingForceRenderScript from './settings/SettingForceRenderScript'
 
 import { adjustColorOpacity } from './cardColor'
 import SongInfoCard from './components/SongInfoCard'
 import QuickActions from './components/QuickActions'
-import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
-import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
+import { useSidebarFollowCustomTheme } from '@/store/theme/hook'
 
 interface SettingPopupProps {
   direction: 'vertical' | 'horizontal'
@@ -56,7 +54,7 @@ export interface SettingPopupType {
   show: () => void
 }
 
-type SettingGroupId = 'playback' | 'lyrics' | 'cover' | 'info' | 'background'
+type SettingGroupId = 'playback' | 'lyrics' | 'cover'
 
 const SettingGroup = ({
   title,
@@ -126,20 +124,21 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     playback: true,
     lyrics: true,
     cover: true,
-    info: true,
-    background: true,
   })
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
   const t = useI18n()
   const theme = useTheme()
-  // 与侧栏卡片同一个面：给整块面板补一层压暗蒙版（与播放列表 / 更多菜单同一套）
-  const surface = useSurface()
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const popupScale = getPageScaleSoft(windowWidth)
   const styles = useMemo(() => createStyles(popupScale), [popupScale])
-  const statusBarHeight = useStatusbarHeight()
-  const panelHeight = Math.floor(windowHeight || Dimensions.get('window').height)
+  // 顶栏已删除（用户 2026-11-03），不再需要状态栏内距
+  /*
+    2026-11-03 用户：这个「从下至上展开的大弹窗」改为**占屏幕 2/3**（不是半屏）。
+    原来这里取的是整个窗口高度（等于全屏盖住），现在按 2/3 算。
+    大屏 / 横屏下也不会超过内容需要的高度，滚动由内部 ScrollView 负责。
+  */
+  const panelHeight = Math.floor(((windowHeight || Dimensions.get('window').height) * 2) / 3)
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const pic = customBgPicPath || dynamicPic
@@ -154,11 +153,13 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
       : typeof themeBg === 'string' && themeBg
         ? { uri: themeBg, headers: defaultHeaders }
         : themeBg
-  const themeGradientPic = useThemeGradientBg()
-  const bgStyle = useSettingValue('playDetail.bgStyle')
-  const bgTune = useBgTune()
-  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
-  const showBgAdvanced = useSettingValue('debug.showBgAdvanced') as boolean
+  /*
+    ⚠️ 下面 JSX 用到的这两个量之前**没定义**（`picOpacity` / `blur`），
+    只要面板显示就抛 `ReferenceError`。口径与侧栏 / 更多操作 / 播放列表一致：
+    模糊度、不透明度都取主题里的 `bg-blur` / `bg-opacity`。
+  */
+  const picOpacity = theme['bg-opacity']
+  const blur = theme['bg-blur']
 
   const toggleGroup = useCallback((group: SettingGroupId) => {
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
@@ -177,42 +178,59 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   return (
     <>
       {/*
-        `inline`：渲染在页面里（Activity 已 edge-to-edge），面板才能盖到**小白条区域**；
-        Modal 是独立 Dialog，不吃 Activity 的 edge-to-edge。
+        `inline` reaches the bottom navigation bar area, unlike a Modal dialog.
+        This component lives inside the page header (a fixed-height box), and
+        AnimatedSlideUpPanel stretches its overlay to the whole window from the
+        mount point, so the panel no longer rides along with the header.
       */}
       <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline>
         <View
           style={{
             ...styles.panelContent,
-            // 与上游 `panelBase` 一致：面板底只有 `colors.backdrop` 一层
-            backgroundColor: theme['c-backdrop'],
+            // 与侧栏同款：根底 → 页面底 → 背景图（模糊度 / 透明度跟主题）
+            backgroundColor: theme['c-root-background'],
           }}
         >
           <View
-            style={[
-              styles.popupHeader,
-              { borderBottomColor: theme['c-border-background'], paddingTop: statusBarHeight },
-            ]}
-          >
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
+          />
+          {bgSource ? (
+            <ImageBackground
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
+              source={bgSource}
+              resizeMode="cover"
+              blurRadius={blur}
+            />
+          ) : null}
+          {/*
+            ⚠️ 2026-11-03 用户：「弹窗加个顶栏？删掉」+「要和『更多操作』完全相同的弹窗」。
+            所以这里的结构照抄 `MusicActionSheet`：
+              小横条（handle）→ 头部（歌曲信息 + 关闭 ×）→ 列表内容
+            原来的「顶栏 + 返回箭头 + 居中标题 + statusBarHeight 内距」整块删掉。
+          */}
+          <View style={styles.handle} />
+          <View style={[styles.sheetHeader, { borderBottomColor: theme['c-border-background'] }]}>
+            <View style={styles.sheetHeaderInfo}>
+              <SongInfoCard />
+            </View>
             <TouchableOpacity
               onPress={() => panelRef.current?.setVisible(false)}
-              style={styles.headerBtn}
+              style={styles.sheetClose}
               accessibilityRole="button"
+              accessibilityLabel={t('play_detail_setting_title')}
+              hitSlop={8}
             >
               <Icon
-                name="chevron-left"
+                name="close"
                 rawSize={Math.round(20 * popupScale)}
-                color={theme['c-font']}
+                color={theme['c-font-label']}
               />
             </TouchableOpacity>
-            <Text numberOfLines={1} style={styles.popupTitle}>
-              {t('play_detail_setting_title')}
-            </Text>
-            <View style={styles.headerBtn} />
           </View>
           <ScrollView contentContainerStyle={styles.contentContainer}>
             <View style={styles.quickArea}>
-              <SongInfoCard />
               <QuickActions />
             </View>
             <View onStartShouldSetResponder={() => true}>
@@ -243,36 +261,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
                 <SettingCoverRadius />
                 <SettingCoverSpin />
               </SettingGroup>
-              <SettingGroup
-                title="播放信息"
-                expanded={expandedGroups.info}
-                onToggle={() => toggleGroup('info')}
-              >
-                <View style={styles.infoRow}>
-                  <SettingShowSource inline />
-                  <SettingShowQuality inline />
-                </View>
-                <SettingShowAlbumName inline />
-              </SettingGroup>
-              <SettingGroup
-                title="背景风格"
-                expanded={expandedGroups.background}
-                onToggle={() => toggleGroup('background')}
-              >
-                <SettingBgStyle inline />
-                <View style={styles.infoRow}>
-                  <SettingBgStyle id="global" inline />
-                  <SettingBgFollowGlobal inline />
-                </View>
-                <SettingBgPicOpacity />
-                <SettingBgBlur />
-                {showBgAdvanced ? (
-                  <>
-                    <SettingForceRenderScript />
-                    <SettingBgTune pic={pic} />
-                  </>
-                ) : null}
-              </SettingGroup>
             </View>
           </ScrollView>
         </View>
@@ -288,6 +276,39 @@ const createStyles = (k: number) => {
     panelContent: {
       flex: 1,
       overflow: 'hidden',
+      // 与「更多操作」一致：顶部圆角 14（= 上游 rpx(28)）
+      borderTopLeftRadius: 14,
+      borderTopRightRadius: 14,
+    },
+    /** 小横条：与 `MusicActionSheet` 同款（38×4、10/8 边距、圆角 2） */
+    handle: {
+      alignSelf: 'center',
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      marginTop: 10,
+      marginBottom: 8,
+      backgroundColor: '#a8a8a8',
+    },
+    /** 头部：歌曲信息 + 关闭按钮，尺寸与 `MusicActionSheet` 的 header 一致 */
+    sheetHeader: {
+      minHeight: 84,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 18,
+      paddingBottom: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    sheetHeaderInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    sheetClose: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: 8,
     },
     backgroundLayer: {
       position: 'absolute',
@@ -339,10 +360,6 @@ const createStyles = (k: number) => {
     groupContent: {
       paddingHorizontal: s(16),
       paddingBottom: s(14),
-    },
-    infoRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
     },
     quickArea: {
       marginHorizontal: s(12),

@@ -69,6 +69,33 @@ const getVisibleTimedLineTexts = (lyric?: string | null): string[] => {
 export const hasVisibleTimedLyric = (lyric?: string | null): boolean =>
   getVisibleTimedLineTexts(lyric).length > 0
 
+export const getLyricPlainLines = (lyric?: string | null): string[] => {
+  if (!lyric) return []
+  return lyric
+    .split(LYRIC_LINE_SPLIT_RE)
+    .map((line) => line.replace(/\[[^\]]*\]/g, '').trim())
+    .filter(Boolean)
+}
+
+export const hasUsableLyricText = (lyric?: string | null): boolean =>
+  getLyricPlainLines(lyric).length > 0
+
+const formatLyricTimeTag = (timeMs: number): string => {
+  const totalSeconds = Math.max(0, Math.floor(timeMs / 1000))
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0')
+  const seconds = String(totalSeconds % 60).padStart(2, '0')
+  const milliseconds = String(Math.max(0, Math.floor(timeMs % 1000))).padStart(3, '0')
+  return `[${minutes}:${seconds}.${milliseconds}]`
+}
+
+export const buildUntimedLyric = (lyric: string, durationMs: number): string => {
+  const lines = getLyricPlainLines(lyric)
+  if (!lines.length) return PURE_MUSIC_LYRIC
+  const totalDuration = durationMs > 0 ? durationMs : lines.length * 4000
+  const step = Math.max(1200, Math.floor((totalDuration * 0.92) / lines.length))
+  return lines.map((text, index) => `${formatLyricTimeTag(index * step)}${text}`).join('\n')
+}
+
 const isPureMusicOnlyLyric = (lyric?: string | null): boolean => {
   const texts = getVisibleTimedLineTexts(lyric)
   return texts.length === 1 && PURE_MUSIC_HINT_RE.test(texts[0])
@@ -81,10 +108,7 @@ export const normalizeLyricText = (lyric?: string | null, tlyric?: string | null
   if (hasVisibleTimedLyric(fixedLyric)) {
     return isPureMusicOnlyLyric(fixedLyric) ? PURE_MUSIC_LYRIC : fixedLyric
   }
-  const plainLines = fixedLyric
-    .split(LYRIC_LINE_SPLIT_RE)
-    .map((line) => line.replace(LYRIC_TIME_TAG_ALL_EXP, '').trim())
-    .filter(Boolean)
+  const plainLines = getLyricPlainLines(fixedLyric)
   if (!plainLines.length) return PURE_MUSIC_LYRIC
   const pureMusicLine = plainLines.find((line) => PURE_MUSIC_HINT_RE.test(line))
   if (pureMusicLine) return `${PLACEHOLDER_LYRIC_TIME}${pureMusicLine}`
@@ -1193,7 +1217,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
       logLyricInfo('换源获取', musicInfo!, lyricInfo)
       lyricInfo = withPureMusicTimedFallback(lyricInfo)
-      return existTimeExp.test(lyricInfo.lyric)
+      return hasUsableLyricText(lyricInfo.lyric)
         ? {
             lyricInfo,
             musicInfo,
@@ -1237,7 +1261,7 @@ export const handleGetOnlineLyricInfo = async ({
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
       logLyricInfo('在线获取', musicInfo, lyricInfo)
       lyricInfo = withPureMusicTimedFallback(lyricInfo)
-      return existTimeExp.test(lyricInfo.lyric)
+      return hasUsableLyricText(lyricInfo.lyric)
         ? {
             musicInfo,
             lyricInfo,

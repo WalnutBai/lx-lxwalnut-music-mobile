@@ -23,7 +23,7 @@ import { useIsWyPlaylistSubscribed, useWySubscribedPlaylists, useWyUid } from '@
 import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedPlaylist, removeWySubscribedPlaylist } from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
-import { type DetailInfo } from '@/screens/SonglistDetail/Header.tsx'
+import { type DetailInfo } from './state'
 import playerState from '@/store/player/state'
 import { LIST_IDS, SOURCE_BRAND_COLORS } from '@/config/constant'
 import listState from '@/store/list/state'
@@ -311,11 +311,22 @@ export default ({
 
   useEffect(() => {
     if (!useLocalData) return
+    /*
+      ⚠️ 2026-11-03 修「网易每日推荐显示成 QQ 官方歌单」：
+      `detailInfo` 是**跨歌单复用**的 state，之前这里只覆盖了 name / desc / imgUrl，
+      作者（`author`）、头像、播放量（`playCount`）、userId 会**保留上一个歌单的值** ——
+      先看 QQ 每日推荐、再打开网易每日推荐，就会显示"QQ音乐官方歌单 / 播放 124"。
+      本地/临时歌单没有这些字段，必须**显式清空**，不能靠 prev 兜底。
+    */
     setDetailInfo((prev) => ({
       ...prev,
       name: info.name || prev.name,
-      desc: info.desc || prev.desc,
-      imgUrl: info.img || prev.imgUrl,
+      desc: info.desc || '',
+      author: info.author || '',
+      authorAvatar: '',
+      playCount: info.play_count || '',
+      userId: '',
+      imgUrl: info.img || '',
     }))
   }, [useLocalData, info])
 

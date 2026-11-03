@@ -5,12 +5,9 @@ import { useI18n } from '@/lang'
 import type { Message } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { createStyle } from '@/utils/tools'
-import { getPageScaleSoft } from '@/utils/pixelRatio'
-import { useWindowSize } from '@/utils/hooks'
 import Section from '@/screens/Home/Views/Setting/components/Section'
-import Select from '@/screens/Home/Views/Setting/components/Select'
+import SelectRow from '@/screens/Home/Views/Setting/components/SelectRow'
 import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
-import Text from '@/components/common/Text'
 import IsOldPlayerStyle from './IsOldPlayerStyle'
 import IsFixedBottomPlayer from './IsFixedBottomPlayer'
 import FloatingPlayerPosition from './FloatingPlayerPosition'
@@ -47,8 +44,6 @@ export default memo(() => {
   const isCoverSpin = useSettingValue('playDetail.isCoverSpin')
   const isCoverCircular = useSettingValue('player.isCoverCircular')
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
-  const { width } = useWindowSize()
-  const k = getPageScaleSoft(width)
   const currentStyle: PlayDetailStyle =
     style === 'v1' || style === false ? 'v1' : style === 'v3' ? 'v3' : 'v2'
   const selectStyle = (value: PlayDetailStyle) => {
@@ -63,15 +58,14 @@ export default memo(() => {
   return (
     <Section title={t('setting_player_layout')} sectionId="setting_player_layout">
       <View style={styles.content}>
-        <View style={[styles.row, { paddingLeft: Math.round(16 * k) }]}>
-          <Text style={styles.rowLabel}>{t('play_detail_setting_style')}</Text>
-          <Select
-            options={styleOptions}
-            activeId={currentStyle}
-            onSelect={(id) => selectStyle(id as PlayDetailStyle)}
-            minWidth={150}
-          />
-        </View>
+        {/* 整行可点（2026-11-03 统一交互：不再只有点右侧值才弹） */}
+        <SelectRow
+          label={t('play_detail_setting_style')}
+          options={styleOptions}
+          activeId={currentStyle}
+          onSelect={(id) => selectStyle(id as PlayDetailStyle)}
+          minWidth={150}
+        />
         <CheckBoxItem
           check={isShowQuality}
           label={t('play_detail_setting_show_quality')}
@@ -102,13 +96,4 @@ export default memo(() => {
 
 const styles = createStyle({
   content: { gap: 5 },
-  row: {
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  rowLabel: {
-    flexShrink: 1,
-  },
 })

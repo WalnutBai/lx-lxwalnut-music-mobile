@@ -11,7 +11,7 @@ import {
   updateListMusicPosition,
   updateListMusics,
 } from '@/core/list'
-import { playList, playListById, playNext } from '@/core/player/player'
+import { playList, playNext } from '@/core/player/player'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 
 import { filterFileName, similar, sortInsert, toOldMusicInfo } from '@/utils'
@@ -236,7 +236,7 @@ export const handleToggleSource = async (
       playerState.playMusicInfo.listId == listId &&
       playerState.playMusicInfo.musicInfo?.id == oldId
     ) {
-      void playListById(listId, toggleMusicInfo.id)
+      void playList(listId, oldIdx)
     }
   })
   return true

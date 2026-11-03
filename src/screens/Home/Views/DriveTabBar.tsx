@@ -173,7 +173,18 @@ const DriveTabBar = memo(
                     styles.curtain,
                     {
                       width: curtainWidth,
-                      backgroundColor: theme['c-surface-elevated'],
+                      /*
+                        ⚠️ 2026-11-03 用户：「云盘切换的胶囊里有个正方形」。
+                        两个来源都在这一块：
+                          ① 底色用的是 `c-surface-elevated`（**半透明**），
+                             下拉列表浮在胶囊上，底下的胶囊边、圆角全透上来 → 像套了个方框；
+                          ② `elevation: 10` 在 Android 上按**外轮廓**投影，
+                             圆角被近似成多边形，边缘渗出一圈方形暗斑。
+                        改成不透明的弹层色 + 去掉 elevation（阴影交给描边表达）。
+                      */
+                      backgroundColor: theme['c-popup-background'],
+                      borderColor: surface.border,
+                      borderWidth: StyleSheet.hairlineWidth,
                     },
                   ]}
                 >
@@ -263,6 +274,8 @@ const styles = StyleSheet.create({
     height: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
+    // 必须裁圆：外壳半透明 + 内部胶囊也半透明，不裁的话边缘会露出直角
+    overflow: 'hidden',
   },
   pillShellHidden: {
     opacity: 0,
@@ -296,6 +309,7 @@ const styles = StyleSheet.create({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-    elevation: 10,
+    // 不加 elevation：Android 会按多边形外轮廓投影，圆角里渗出方形暗斑（用户反复反馈）
+    overflow: 'hidden',
   },
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Dimensions, StyleSheet, View } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 import useOrientation from '@/hooks/useOrientation'
@@ -7,6 +7,7 @@ import Vertical from './Vertical'
 import Horizontal from './Horizontal'
 import BgTuneDebugOverlay from './components/BgTuneDebugOverlay'
 import PageContent from '@/components/PageContent'
+import { OverlayHostProvider } from '@/components/common/OverlayHost'
 import { PLAY_DETAIL_GLASS_SOURCE_ID } from '@/components/player/PlayerBar/LiquidGlass'
 import StatusBar from '@/components/common/StatusBar'
 import { lyricMaskFadeProgress } from './lyricMaskFade'
@@ -33,6 +34,30 @@ export default ({ componentId }: { componentId: string }) => {
     | undefined
   const plainBlurBackground = usePlainBlurBackground()
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground
+
+  /*
+    两棵方向子树「用到才挂、挂上不再卸」。
+
+    两个方向都常驻能保证旋转时零重建，但进页面就要把两棵树（两套 Player、两套封面图、
+    两套歌词列表）全渲染一遍 —— 这就是进播放详情页卡的主要原因。
+    所以初始只挂当前方向那一棵；第一次旋转时再补挂另一棵，之后两边都在。
+    进入慢 → 只在进页面时付一棵树的成本；旋转慢 → 第一次旋转付第二棵树的成本，之后都免费。
+  */
+  const [mountedDirs, setMountedDirs] = useState(() => ({
+    vertical: !isHorizontalMode,
+    horizontal: isHorizontalMode,
+  }))
+  useEffect(() => {
+    setMountedDirs((prev) =>
+      isHorizontalMode
+        ? prev.horizontal
+          ? prev
+          : { ...prev, horizontal: true }
+        : prev.vertical
+          ? prev
+          : { ...prev, vertical: true }
+    )
+  }, [isHorizontalMode])
 
   useEffect(() => {
     if (!__DEV__) return
@@ -68,7 +93,17 @@ export default ({ componentId }: { componentId: string }) => {
     applyProfile()
   }, [applyProfile])
 
-  //
+  /*
+    ⚠️ 上游 `musicDetail/index.tsx:33` 的 `isExiting`（pop 开始前先撤掉沉浸封面）
+    **在本项目的 RNN 版本里做不到**：`Navigation.events()` 只提供
+    `registerComponentWillAppearListener` / `registerComponentDidAppearListener` /
+    `registerComponentDidDisappearListener`（见 `lib/src/events/EventsRegistry.ts:39-55`），
+    没有 will-disappear，而 `NavigationComponentListener` 也没有该回调。
+    唯一能拿到的是"已经消失之后"，那时动画早跑完了，减负没有意义 —— 所以这里不接。
+
+    `PageContent` 的 `simplifyBackground` 保留（默认 false），等未来的钩子再用。
+  */
+
   useEffect(() => {
     const appearSubscription = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
@@ -99,18 +134,24 @@ export default ({ componentId }: { componentId: string }) => {
     >
       <StatusBar />
       <View style={styles.stack}>
-        <View
-          style={[styles.layer, isHorizontalMode ? styles.layerHidden : null]}
-          pointerEvents={isHorizontalMode ? 'none' : 'auto'}
-        >
-          <Vertical key="play-detail-vertical" componentId={componentId} />
-        </View>
-        <View
-          style={[styles.layer, isHorizontalMode ? null : styles.layerHidden]}
-          pointerEvents={isHorizontalMode ? 'auto' : 'none'}
-        >
-          <Horizontal key="play-detail-horizontal" componentId={componentId} />
-        </View>
+        <OverlayHostProvider>
+          {mountedDirs.vertical ? (
+            <View
+              style={[styles.layer, isHorizontalMode ? styles.layerHidden : null]}
+              pointerEvents={isHorizontalMode ? 'none' : 'auto'}
+            >
+              <Vertical key="play-detail-vertical" componentId={componentId} />
+            </View>
+          ) : null}
+          {mountedDirs.horizontal ? (
+            <View
+              style={[styles.layer, isHorizontalMode ? null : styles.layerHidden]}
+              pointerEvents={isHorizontalMode ? 'auto' : 'none'}
+            >
+              <Horizontal key="play-detail-horizontal" componentId={componentId} />
+            </View>
+          ) : null}
+        </OverlayHostProvider>
       </View>
       {bgTuneDebug ? <BgTuneDebugOverlay onClose={closeBgTuneDebug} /> : null}
     </PageContent>

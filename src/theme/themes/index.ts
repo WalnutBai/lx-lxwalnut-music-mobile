@@ -179,6 +179,11 @@ const extractZipImage = async (
   return `file://${imgPath}`
 }
 
+/*
+  2026-11-03：`applyDarkMaskDefault`（导入主题时自动写 `enable-dark-mask='true'`）已删除。
+  暗色蒙版改成**暗色模式常驻**，不再读主题里的这个键，写它只会让人误以为还有开关。
+*/
+
 export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | null> => {
   try {
     const isZip = filePath.toLowerCase().endsWith('.zip')
@@ -684,11 +689,36 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     if (c[3] >= 0.5) return rawBackdrop
     return `rgba(${c[0]}, ${c[1]}, ${c[2]}, 0.62)`
   })()
-  const popupBackground = backdropColor
+  /*
+    ⚠️ 2026-11-03 「搜索类型下拉把列表透上来了，字全叠在一起」。
+    `c-backdrop` 在自定义背景主题下只有 62%（上游也是），当作**菜单底**时
+    底下的榜单/搜索列表会整块透上来 —— 上游那种 backdrop 是铺在"被遮罩的页面"上，
+    我们这里是浮在**可读内容**上的下拉菜单，半透明就会串字。
+
+    规则：浮层底保留主题色相，但**把 alpha 抬到 0.88 以上**（足够挡住底下内容，
+    仍能透出极淡的背景氛围）。想更实就在主题里把「弹窗浮层背景色」的 alpha 调高。
+  */
+  const popupBackground = (() => {
+    const c = parseRgba(backdropColor)
+    if (!c) return backdropColor
+    const alpha = Math.max(c[3], 0.88)
+    return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha})`
+  })()
   const pageBase = flattenToOpaque(
     contentBackground,
     flattenToOpaque(rootBackground, flattenBaseOf(rootBackground))
   )
+  /*
+    ⚠️ 2026-11-03 用户：「我的页面的卡片和侧栏的矩形不是一个效果」。
+    侧栏卡片是 `surface.surface`（40% 黑的玻璃纱）。玻璃纱是**半透明**，最终颜色取决于
+    它压在什么东西上：侧栏底下是 `c-root-background`（实色深底），我的页面底下是
+    「壁纸 83%」，亮一档 → 同一块 40% 黑，在侧栏看起来更暗、在“我的”看起来更浅。
+    所以「同一套参数」并不等于「同一个观感」。
+
+    这里多算一个**不透明卡面** `c-card`（玻璃纱压到页面底上），所有卡片统一用它，
+    无论底下是壁纸还是实色底，卡片颜色都一样。
+  */
+  const cardFace = flattenToOpaque(surfaceBase, pageBase)
 
   const srgbToLinear = (c: number) => {
     const v = c / 255
@@ -734,6 +764,8 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-surface-elevated': surfaceElevated,
     'c-popup-background': popupBackground,
     'c-page-base': pageBase,
+    /** 不透明卡面（玻璃纱压到页面底）：卡片统一用它，观感不再随底下是否壁纸变化 */
+    'c-card': cardFace,
     'c-surface-border':
       (theme.config.extInfo['c-surface-border'] as string | undefined) ||
       `rgba(${theme.isDark ? '255,255,255' : '25,24,21'},${theme.isDark ? 0.12 : 0.1})`,

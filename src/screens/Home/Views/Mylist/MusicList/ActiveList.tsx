@@ -59,10 +59,6 @@ export default forwardRef<ActiveListType, ActiveListProps>(
       },
     }))
 
-    const showList = () => {
-      global.app_event.changeLoveListVisible(true)
-    }
-
     useEffect(() => {
       let cancelled = false
       void getListPrevSelectId().then((id) => {
@@ -77,13 +73,7 @@ export default forwardRef<ActiveListType, ActiveListProps>(
     return (
       <TouchableOpacity
         onPress={() => {
-          if (onBack) {
-            console.log(`[ActiveList] 返回按钮点击 -> 调用 onBack`)
-            onBack()
-          } else {
-            console.log(`[ActiveList] 返回按钮点击 -> 调用 showList（无 onBack）`)
-            showList()
-          }
+          onBack?.()
         }}
         onLongPress={onScrollToTop}
         style={{

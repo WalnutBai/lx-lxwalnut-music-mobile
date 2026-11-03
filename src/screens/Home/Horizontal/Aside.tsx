@@ -310,8 +310,6 @@ export default memo(
                   return (
                     <ToolBtn key={row.id} icon={row.icon!} onPress={handleWebVisualizerPress} />
                   )
-                case 'download':
-                  return <ToolBtn key={row.id} icon={row.icon!} onPress={handleDownloadPress} />
                 default: {
                   const menu = menuMap.get(row.id)
                   return menu ? (

@@ -118,7 +118,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
   const isEnableSoundSetting = useSettingValue('player.isEnableSoundSetting') as boolean
   const showRelaySetting = useSettingValue('debug.showRelaySetting') as boolean
   const showPlaybackIdentity = useSettingValue('debug.showPlaybackIdentity') as boolean
-  const showBgAdvanced = useSettingValue('debug.showBgAdvanced') as boolean
   const showLiquidGlass = useSettingValue('debug.showLiquidGlass') === true
   const showCkRefresh = useSettingValue('debug.showCkRefresh') as boolean
   const debugCacheMode = (useSettingValue('player.debugCacheMode') ?? 'none') as DebugCacheMode
@@ -418,12 +417,6 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
                   desc="在播放设置中显示均衡器与音效配置入口"
                   value={!!isEnableSoundSetting}
                   onChange={(v) => updateSetting({ 'player.isEnableSoundSetting': v })}
-                />
-                <SwitchItem
-                  label="背景高级配置"
-                  desc="在播放详情页背景风格设置中展开蒙版与参数调试配置，默认关闭"
-                  value={!!showBgAdvanced}
-                  onChange={(value) => updateSetting({ 'debug.showBgAdvanced': value })}
                 />
                 <SwitchItem
                   label="液态玻璃效果"

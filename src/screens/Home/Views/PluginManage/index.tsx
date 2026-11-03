@@ -8,6 +8,8 @@ import PluginImportFab from '@/components/PluginImportFab'
 import PluginInstallSheet, { type PluginInstallSheetType } from '@/components/PluginInstallSheet'
 import SourceManage from '../Setting/settings/SourceManage'
 import PageTopBar from '@/screens/Home/Vertical/PageTopBar'
+// 工具页左上角必须是「返回」（回上一个实体页），不能是抽屉汉堡
+import { backToEntityNav } from '@/screens/Home/Vertical/v3BackNav'
 import { useI18n } from '@/lang'
 import { getIconSize } from '@/utils/pixelRatio'
 
@@ -31,7 +33,12 @@ export default memo(() => {
   return (
     <View style={styles.container}>
       <StatusBar />
-      <PageTopBar title={t('my_page_section_plugin')} right={<PluginManageHeaderActions />} />
+      {/* 显式传返回：不依赖 `navActiveId` 的运行时判断（那套一旦判错就退成汉堡） */}
+      <PageTopBar
+        title={t('my_page_section_plugin')}
+        right={<PluginManageHeaderActions />}
+        onBack={backToEntityNav}
+      />
       <ScrollView
         keyboardShouldPersistTaps="always"
         contentContainerStyle={{

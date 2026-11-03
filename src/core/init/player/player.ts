@@ -1,4 +1,5 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
+import { extendRecommendStreamIfNeeded } from '@/core/recommendStream'
 import { pause, playNext } from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 import { setStop, updateOptions } from '@/plugins/player'
@@ -22,7 +23,11 @@ export default async (setting: LX.AppSetting) => {
       setStatusText(global.i18n.t('player__end'))
       return
     }
-    void playNext(true)
+    void extendRecommendStreamIfNeeded()
+      .catch(() => false)
+      .then(() => {
+        void playNext(true)
+      })
   }
 
   const setStopStatus = () => {

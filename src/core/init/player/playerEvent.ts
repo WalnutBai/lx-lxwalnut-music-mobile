@@ -7,6 +7,7 @@ import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
 import { setNowPlayTime } from '@/core/player/progress'
 import { updateScrobbleInfo } from '@/core/player/scrobble'
+import { resetFailedSkipCount } from '@/core/player/failureGuard'
 import playerAction from '@/store/player/action'
 
 export default () => {
@@ -50,6 +51,8 @@ export default () => {
   const handlePlaying = () => {
     setStatusText('')
     clearLoadingTimeout()
+    // 真正播放出声 = 连续失败计数归零（防刷屏保护见 core/player/failureGuard.ts）
+    resetFailedSkipCount()
   }
 
   const handleEmpied = () => {

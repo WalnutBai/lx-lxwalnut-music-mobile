@@ -370,7 +370,12 @@ declare namespace LX {
 
     // --- tx specific ---
     /** Guess you like recommendation (tx) */
-    getGuessRecommend?(retryNum?: number): Promise<DailyRecResult>
+    getGuessRecommend?(
+      num?: number,
+      from?: number,
+      songIds?: Array<string | number>,
+      retryNum?: number
+    ): Promise<DailyRecResult>
     /** Get home feed (tx) */
     getHomeFeed?(
       page?: number,

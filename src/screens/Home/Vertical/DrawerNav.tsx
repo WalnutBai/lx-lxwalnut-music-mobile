@@ -25,11 +25,12 @@ import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
 import { getIconSize } from '@/utils/pixelRatio'
 import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
-import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
-import { useDrawerTransitioning } from '@/components/common/drawerTransition'
+import themeState from '@/store/theme/state'
+// 暗色蒙版色值：与页面 `PageContent` / 主题编辑器共用同一个常量
+import { DARK_MASK_COLOR } from '@/theme'
 import { renderProbe } from '@/utils/drawerPerfProbe'
 import useBottomInset from '@/hooks/useBottomInset'
-import { useThemeGradientBg } from '@/utils/hooks/useThemeGradientBg'
+import { abcTap } from './homePageTransition'
 import {
   NAV_GROUP_TITLE,
   SIDEBAR_FOOTER_SEQUENCE,
@@ -138,7 +139,8 @@ const ActionRow = ({
 }
 
 const handleWebVisualizerPress = () => {
-  global.app_event.changeMenuVisible(false)
+  // 「工具」组：抽屉保持展开（与其它工具条目一致），可视化是 push 出去的全屏页，
+  // 返回后抽屉仍在。
   navigations.pushVisualizerScreen(
     commonState.componentIds[commonState.componentIds.length - 1]?.id!
   )
@@ -272,22 +274,6 @@ const MenuItem = memo(
   }
 )
 
-const DrawerGaussianBg = memo(
-  ({ pic, blur, forceRenderScript }: { pic: string; blur: number; forceRenderScript: boolean }) => {
-    const transitioning = useDrawerTransitioning()
-    return (
-      <GradientBackground
-        instanceId="drawer-nav"
-        pic={pic}
-        blur={blur}
-        trueGaussian
-        freezeBlur={transitioning}
-        forceRenderScript={forceRenderScript}
-      />
-    )
-  }
-)
-
 export default memo(() => {
   renderProbe('drawer-root')
   const t = useI18n()
@@ -297,22 +283,23 @@ export default memo(() => {
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
   const listPaddingBottom = (isFixedBottomPlayer ? 0 : bottomInset) + 6
   const applyGlobalBackground = useSidebarFollowCustomTheme()
+  /*
+    暗色模式：蒙版常驻（2026-11-03 用户要求删掉开关）。
+    判据与 `getTheme()` 同源；这里**不用**新导出的 hook —— Metro 增量缓存留着旧模块时
+    新导出会是 `undefined`，直接红屏（理由同 `PageContent` 里那段注释）。
+  */
+  const isAutoTheme = useSettingValue('common.isAutoTheme')
+  const isDarkThemeSetting = useSettingValue('common.isDarkTheme')
+  const isDarkMode = isAutoTheme ? themeState.shouldUseDarkColors : isDarkThemeSetting
   const surface = useSurface()
   const showExitBtn = useSettingValue('common.showExitBtn')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const blur = theme['bg-blur']
   const picOpacity = theme['bg-opacity']
-  const forceRenderScript = useSettingValue('playDetail.forceRenderScript')
 
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
-  const bgStyle = useSettingValue('playDetail.bgStyle')
-  const useGradient =
-    bgStyle === 'trueGaussianGradient' &&
-    isDynamicBg &&
-    dynamicBgGlobal &&
-    typeof dynamicPic === 'string'
   const isLandscape = windowSize.width > windowSize.height
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
@@ -324,35 +311,30 @@ export default memo(() => {
   // 不再受 `applyGlobalBackground`（自定义主题才显示壁纸）限制：页面有什么图，侧栏就用什么图
   const sidebarBgSource =
     typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
-  const themeGradientPic = useThemeGradientBg()
   /*
-    ⚠️ 2026-11-03 用户：「侧栏和页面还是不一样」。
-    原来这里有一道 `applyGlobalBackground`（"只有自定义主题才在侧栏显示壁纸"）的闸门：
-    预设主题（月里嫦娥 / 木叶之村…）在页面里是有壁纸的，但侧栏被判成"净纸面"，
-    于是侧栏是一块纯色、页面是壁纸 —— 两者当然对不上。
-    现在取消这道闸门：**页面有壁纸，侧栏就有壁纸**，用同一份图、同一个透明度与模糊。
+    2026-11-03：「主题模糊渐变」已删除（模糊度 / 透明度统一跟随主题），
+    侧栏只剩一条链：**和普通页面同一份图 + 同一个透明度 + 同一个模糊**。
   */
-  const themeGradientEnabled = !!themeGradientPic
-  const gaussianPic =
-    useGradient && typeof dynamicPic === 'string'
-      ? dynamicPic
-      : themeGradientEnabled && themeGradientPic
-        ? themeGradientPic
-        : null
   const staticBgSource = sidebarBgSource
-  const showSidebarBg = Boolean(gaussianPic) || Boolean(staticBgSource)
+  const showSidebarBg = Boolean(staticBgSource)
   /*
     用户 2026-11-03 要求：展开侧栏时把**实际生效的参数**打出来，便于核对"模糊/透明度到底读到了什么"。
     看 logcat/GUI 控制台过滤 `[侧栏背景]` 即可。
   */
   console.log('[侧栏背景]', {
-    图源类型: typeof globalBg === 'number' ? '预设主题内置图(require)' : typeof globalBg === 'string' ? '用户图/主题图(uri)' : '无',
+    图源类型:
+      typeof globalBg === 'number'
+        ? '预设主题内置图(require)'
+        : typeof globalBg === 'string'
+          ? '用户图/主题图(uri)'
+          : '无',
     透明度: picOpacity,
     模糊: blur,
-    高斯分支: gaussianPic ? '有(主题模糊渐变)' : '无',
+    高斯分支: '已移除(2026-11-03 删除主题模糊渐变)',
     页面底: theme['c-content-background'],
     窗口底: theme['c-root-background'],
     显示背景: showSidebarBg,
+    暗色蒙版: isDarkMode ? '常驻(暗色模式)' : '关(亮色模式)',
   })
 
   const handlePress = useCallback((id: IdType) => {
@@ -370,19 +352,39 @@ export default memo(() => {
         backHome()
         return
     }
-    global.app_event.changeMenuVisible(false)
+    /*
+      ⚠️ 这里**不再动抽屉**（2026-11-03）：
+
+      抽屉的收起由「整块推走」的位移动画负责 —— `Main.tsx` 切页时把
+      「侧栏 + 当前页」作为一整块向左平移一屏，落定时再调
+      `closeDrawerInstant()` 把状态瞬间置为关闭（见 `homePageTransition.ts`）。
+
+      所以这里**不能**再调 `changeMenuVisible(false)`：那会额外跑一遍抽屉自己的
+      滑出动画，和整块位移叠在一起，看起来像抽屉被甩出去。
+    */
     const targetId =
       id === 'nav_my_playlist'
         ? getLastOnlinePlaylistNavId()
         : id === 'nav_onedrive'
           ? getLastDriveNavId()
           : id
+    // ── [ABC] 取证：以点击为 0 计时（调完删） ──
+    abcTap(`条目=${id} → c=${targetId} | b=${commonState.navActiveId}`)
+    /*
+      点的就是当前页：不会发生切页位移，也就没有"落定"可等 ——
+      直接让抽屉自己收起来，否则侧栏会一直敞着。
+    */
+    if (targetId === commonState.navActiveId) {
+      global.app_event.changeMenuVisible(false)
+      return
+    }
     setNavActiveId(targetId as InitState['navActiveId'])
   }, [])
 
   const { groups: navGroups } = useSidebarNav()
 
   const cardStyle = {
+    // 侧栏 = **半透明玻璃纱**（原本的样子，别再改成不透明卡面）
     backgroundColor: surface.surface,
     borderColor: surface.border,
   }
@@ -425,6 +427,17 @@ export default memo(() => {
             />
           ) : null}
         </View>
+      ) : null}
+      {/*
+        暗色模式常驻蒙版（2026-11-03 用户要求「删掉开关、暗色就永久生效」）。
+        侧栏与页面用**同一层、同一色**（`DARK_MASK_COLOR`），否则侧栏会比页面亮一档，
+        又是「侧栏和页面对不上」。
+      */}
+      {isDarkMode ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: DARK_MASK_COLOR }]}
+        />
       ) : null}
       <Header />
       <ScrollView

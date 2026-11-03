@@ -13,7 +13,7 @@ export default memo(() => {
 
   const handleChange = (value: boolean) => {
     if (value) {
-      updateSetting({ 'theme.dynamicBgGlobal': true, 'theme.gradientBg': false })
+      updateSetting({ 'theme.dynamicBgGlobal': true })
       return
     }
     updateSetting({ 'theme.dynamicBgGlobal': false })

@@ -1,7 +1,6 @@
 import { memo, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Select from './Select'
-import Text from '@/components/common/Text'
+import SelectRow from './SelectRow'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -62,44 +61,39 @@ export default memo(({ kind }: QualitySettingProps) => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.row}>
-        <Text>{kind === 'play' ? '音质模式' : '下载音质模式'}</Text>
-        <Select
-          options={modeOptions}
-          activeId={mode}
+      <SelectRow
+        label={kind === 'play' ? '音质模式' : '下载音质模式'}
+        options={modeOptions}
+        activeId={mode}
+        onSelect={(id) => {
+          updateMode(id as 'global' | 'platform')
+        }}
+        minWidth={150}
+      />
+      {mode === 'global' ? (
+        <SelectRow
+          label="全局音质"
+          options={qualityOptions}
+          activeId={globalQuality}
           onSelect={(id) => {
-            updateMode(id as 'global' | 'platform')
+            updateGlobalQuality(id as LX.Quality)
           }}
           minWidth={150}
         />
-      </View>
-      {mode === 'global' ? (
-        <View style={styles.row}>
-          <Text>全局音质</Text>
-          <Select
-            options={qualityOptions}
-            activeId={globalQuality}
-            onSelect={(id) => {
-              updateGlobalQuality(id as LX.Quality)
-            }}
-            minWidth={150}
-          />
-        </View>
       ) : (
         SOURCES.map((source) => {
           const quality = qualityBySource[source] ?? globalQuality
           return (
-            <View style={styles.row} key={source}>
-              <Text>{t(`source_real_${source}`)}</Text>
-              <Select
-                options={qualityOptions}
-                activeId={quality}
-                onSelect={(id) => {
-                  updateSourceQuality(source, id as LX.Quality)
-                }}
-                minWidth={150}
-              />
-            </View>
+            <SelectRow
+              key={source}
+              label={t(`source_real_${source}`)}
+              options={qualityOptions}
+              activeId={quality}
+              onSelect={(id) => {
+                updateSourceQuality(source, id as LX.Quality)
+              }}
+              minWidth={150}
+            />
           )
         })
       )}
@@ -109,10 +103,4 @@ export default memo(({ kind }: QualitySettingProps) => {
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  row: {
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
 })

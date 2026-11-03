@@ -456,7 +456,17 @@ const SearchPage = memo(() => {
                     styles.curtain,
                     {
                       width: curtainWidth,
-                      backgroundColor: theme['c-surface-elevated'],
+                      /*
+                        ⚠️ 2026-11-03 用户截图（搜索类型下拉）：里面透出一块方形。
+                        与云盘下拉同一个病根：
+                          ① `c-surface-elevated` 是**半透明**，浮在胶囊上会把底下的圆角、
+                             边缘透上来 → 看着像"胶囊里套了个方框"；
+                          ② `elevation: 10` 按外轮廓投影，圆角被近似成多边形。
+                        统一成语言下拉那种：**不透明弹层色 + hairline 描边 + 裁圆、无 elevation**。
+                      */
+                      backgroundColor: theme['c-popup-background'],
+                      borderColor: surface.border,
+                      borderWidth: StyleSheet.hairlineWidth,
                     },
                   ]}
                 >
@@ -523,8 +533,9 @@ const SearchPage = memo(() => {
               style={[
                 styles.boardBox,
                 {
-                  backgroundColor: theme['c-surface'],
-                  borderColor: theme['c-surface-border'],
+                  // 与侧栏 / 我的 卡片同一个玻璃纱面
+                  backgroundColor: surface.surface,
+                  borderColor: surface.border,
                 },
               ]}
             >
@@ -707,7 +718,8 @@ const styles = createStyle({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-    elevation: 10,
+    // 去掉 elevation（Android 会按多边形外轮廓投影，圆角里渗出方形暗斑），并裁圆
+    overflow: 'hidden',
   },
   content: {
     flex: 1,

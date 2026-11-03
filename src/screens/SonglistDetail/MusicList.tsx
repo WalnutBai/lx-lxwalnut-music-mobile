@@ -10,7 +10,7 @@ import {
 import songlistState, { type ListDetailInfo } from '@/store/songlist/state'
 import { handlePlay } from './listAction'
 import { useListInfo } from './state'
-import { DetailInfo } from '@/screens/SonglistDetail/Header.tsx'
+import { type DetailInfo } from './state'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'

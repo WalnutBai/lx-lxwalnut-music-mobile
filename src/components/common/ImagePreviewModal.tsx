@@ -115,7 +115,7 @@ const styles = createStyle({
     right: 40,
     padding: 8,
     borderRadius: 8,
-    elevation: 4,
+    // 不用 elevation（圆角轮廓近似会渗出方形暗斑）
   },
   saveButton: {
     height: 44,

@@ -9,7 +9,6 @@ import IsPlayDetailKeepAwake from '../Basic/IsPlayDetailKeepAwake'
 import IsEnableAudioPreload from './IsEnableAudioPreload'
 import IsEnableCacheValidation from './IsEnableCacheValidation'
 import IsAutoCleanPlayedList from './IsAutoCleanPlayedList'
-import IsSwipeToShowPlaylist from './IsSwipeToShowPlaylist'
 import IsHandleAudioFocus from './IsHandleAudioFocus'
 import IsShowLyricTranslation from './IsShowLyricTranslation'
 import IsShowLyricRoma from './IsShowLyricRoma'
@@ -34,7 +33,6 @@ export const PlayerStyleSettings = () => {
       <IsShowBluetoothLyric />
       <IsPlayDetailKeepAwake />
       <IsAutoCleanPlayedList />
-      <IsSwipeToShowPlaylist />
       <IsHandleAudioFocus />
       <IsShowLyricTranslation />
       <IsShowLyricRoma />
