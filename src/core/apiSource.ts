@@ -5,14 +5,9 @@ import { refreshUserApiRoutes, setUserApi, destroyUserApi } from './userApi'
 import { supportsMultiUserApi } from '@/utils/nativeModules/userApi'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { toast } from '@/utils/tools'
+import { PLATFORM_LABELS } from '@/config/platform'
 
-const SOURCE_NAMES: Record<string, string> = {
-  kw: '酷我',
-  kg: '酷狗',
-  tx: 'QQ',
-  wy: '网易',
-  mg: '咪咕',
-}
+const SOURCE_NAMES = PLATFORM_LABELS
 
 const releaseUnusedPreviousPlugin = (nextApiId: string) => {
   const previousApiId = settingState.setting['common.apiSource']

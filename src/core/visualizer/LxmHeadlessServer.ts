@@ -13,7 +13,8 @@ const { LocalProxy } = NativeModules
 const SOURCE_REFERERS: Record<string, string> = {
   wy: 'https://music.163.com/',
   tx: 'https://y.qq.com/',
-  kg: 'https://www.kuwo.cn/',
+  kg: 'https://www.kugou.com/',
+  kw: 'https://www.kuwo.cn/',
   mg: 'https://music.migu.cn/',
   bilibili: 'https://www.bilibili.com/',
 }

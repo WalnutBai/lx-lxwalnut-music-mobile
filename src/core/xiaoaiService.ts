@@ -2,6 +2,7 @@ import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import { parseVoiceCommand, type VoiceCommand } from '@/utils/voiceCommandHandler'
 import { toNewMusicInfo } from '@/utils'
+import { PLATFORM_LABELS } from '@/config/platform'
 import {
   fetchConversation,
   getHardwareByDid,
@@ -72,13 +73,7 @@ function defaultSource(): string {
   return 'wy'
 }
 
-const SOURCE_NAMES: Record<string, string> = {
-  wy: '网易云',
-  tx: 'QQ音乐',
-  kg: '酷狗',
-  kw: '酷我',
-  mg: '咪咕',
-}
+const SOURCE_NAMES = PLATFORM_LABELS
 
 let latestRecordTime = 0
 let pendingPlatform = ''

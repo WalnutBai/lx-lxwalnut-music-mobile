@@ -1,14 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
-import { Dimensions, Keyboard, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native'
-import Animated, {
-  Easing as REasing,
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated'
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Keyboard,
+  PanResponder,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import SearchPage from './SearchPage'
 import HomePage from './HomePage'
 import LeaderboardPage from './LeaderboardPage'
@@ -44,19 +44,14 @@ import Header, { isOwnHeaderPage } from './Header'
 import { useTheme } from '@/store/theme/hook'
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 import { orderNavMenus } from '../sidebarNav'
-import {
-  homePageTransitionProgress,
-  notifyHomePageOpenInstant,
-  notifyHomePageSettle,
-} from './homePageTransition'
+import { notifyHomePageOpenInstant, notifyHomePageSettle } from './homePageTransition'
+import { homePageTransitionProgress } from './homePageTransition'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
-
 const ANIM_DURATION = 340
 
-const ANIM_EASING = REasing.out(REasing.quad)
-
+const ANIM_EASING = Easing.out(Easing.quad)
 
 const SETTLE_THRESHOLD = 0.25
 
@@ -72,7 +67,7 @@ const XiaoaiSpeakerPage = () => {
     let currentId: CommonState['navActiveId'] = commonState.navActiveId
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       currentId = id
-      
+
       if (id == 'nav_xiaoai') setVisible(true)
     }
     const handleHide = () => {
@@ -103,7 +98,6 @@ const LocalMusicPage = () => {
   const component = useMemo(() => <LocalMusic toolsTarget="header" />, [])
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      
       if (id == 'nav_local_music') setVisible(true)
     }
     const handleHide = () => {
@@ -127,7 +121,6 @@ const SettingPage = () => {
   const component = useMemo(() => <Setting />, [])
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      
       if (id == 'nav_setting') setVisible(true)
     }
     global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
@@ -141,7 +134,6 @@ const SettingPage = () => {
 
 type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
 
-
 const PUSH_RATIO = 0.3
 
 const PageLayer = memo(
@@ -154,24 +146,24 @@ const PageLayer = memo(
   }: {
     navId: NAV_ID_Type
     role: PageRole
-    
+
     offset: number
-    
-    progress: SharedValue<number>
-    
+
+    progress: Animated.Value
+
     content: ReactNode
   }) => {
-    
     const PUSH = offset * PUSH_RATIO
     const theme = useTheme()
-    const animatedStyle = useAnimatedStyle(() => {
-      const p = progress.value
-      let x = offset
-      if (role === 'outgoing') x = -PUSH * p
-      else if (role === 'incoming') x = offset * (1 - p)
-      else if (role === 'active') x = 0
-      return { transform: [{ translateX: x }] }
-    }, [role, offset, PUSH, progress])
+    const translateX = useMemo(() => {
+      if (role === 'outgoing') {
+        return progress.interpolate({ inputRange: [0, 1], outputRange: [0, -PUSH] })
+      }
+      if (role === 'incoming') {
+        return progress.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] })
+      }
+      return role === 'active' ? 0 : offset
+    }, [role, offset, progress, PUSH])
     const hidden = role === 'hidden'
     const isMoving = role === 'incoming' || role === 'outgoing'
 
@@ -181,8 +173,8 @@ const PageLayer = memo(
         pointerEvents={role === 'active' ? 'auto' : 'none'}
         style={[
           styles.pageLayer,
-          animatedStyle,
           {
+            transform: [{ translateX }],
             opacity: hidden ? 0 : 1,
             zIndex: role === 'incoming' ? 2 : 1,
             // Blocks the translucent page underneath while this one is moving.
@@ -200,13 +192,11 @@ const PageLayer = memo(
   }
 )
 
-
-
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
   const isFullscreenDetail = useHideHomeHeader()
   const { width: windowWidth } = useWindowDimensions()
-  
+
   const pageOffset =
     Math.round(windowWidth) ||
     Math.round(Dimensions.get('window').width) ||
@@ -221,7 +211,6 @@ const Main = () => {
     trackEntityNav(commonState.navActiveId)
   }, [commonState.navActiveId])
 
-  
   useEffect(() => {
     setVisibleNavIds(visibleNavs.map((nav) => nav.id))
   }, [visibleNavs])
@@ -247,7 +236,6 @@ const Main = () => {
     }
 
     if (toolPage) {
-      
       if (toolPage === 'setting' && (settingDetailTitle || global.lx.settingDetailActive)) {
         if (__DEV__) console.log('[Main.back] 👉 分支1 设置子页退层（覆盖层内）→ true')
         requestSettingDetailBack()
@@ -258,7 +246,6 @@ const Main = () => {
       return true
     }
 
-    
     if (!isEntityNav(commonState.navActiveId)) {
       if (__DEV__) console.log('[Main.back] 👉 分支3 nav 残留工具页 id，兜底回实体页 → true')
       backToEntityNav()
@@ -306,7 +293,7 @@ const Main = () => {
 
   const menuOpenRef = useRef(false)
   const menuOpenBeforeToolRef = useRef(false)
-  
+
   const reopenMenuRef = useRef(false)
   useEffect(() => {
     const handleMenuVisible = (visible: boolean) => {
@@ -322,14 +309,13 @@ const Main = () => {
   const activeIndexRef = useRef(activeIndex)
   const [transition, setTransition] = useState<NavTransition | null>(null)
   const transitionRef = useRef<NavTransition | null>(null)
-  
+
   const progress = homePageTransitionProgress
-  
+
   const dragProgressRef = useRef(0)
   const screenWidthRef = useRef(screenWidth)
   screenWidthRef.current = screenWidth
 
-  
   const resolveNavId = useCallback(
     (selectedId: NAV_ID_Type): NAV_ID_Type => {
       const onlineNavIds: NAV_ID_Type[] = [
@@ -363,17 +349,16 @@ const Main = () => {
       drawerProbeTransition(false, { surface: 'pager', to: index })
       setActiveIndex(index)
       setTransition(null)
-      
-      
+
       if (settle) notifyHomePageSettle()
       if (reopenMenuRef.current) {
         reopenMenuRef.current = false
-        
+
         notifyHomePageOpenInstant()
       }
       progress.setValue(0)
       global.lx.homePagerIdle = true
-      
+
       const id = indexMap[index]
       if (!id) return
       const targetId = resolveNavId(id)
@@ -386,7 +371,7 @@ const Main = () => {
     (index: number, animated = true) => {
       const from = activeIndexRef.current
       if (index == null) return
-      
+
       if (index === from) {
         notifyHomePageSettle()
         return
@@ -404,7 +389,7 @@ const Main = () => {
       */
       drawerProbeTransition(true, { surface: 'pager', from, to: index })
       notifyHomePageSettle()
-      
+
       reopenMenuRef.current = backToEntity && menuOpenBeforeToolRef.current
 
       if (!animated) {
@@ -421,6 +406,16 @@ const Main = () => {
 
   const commitRef = useRef(commit)
   commitRef.current = commit
+
+  /** Back to a consistent resting state when a transition is interrupted. */
+  const resetAfterAbort = useCallback(() => {
+    transitionRef.current = null
+    setTransition(null)
+    progress.setValue(0)
+    global.lx.homePagerIdle = true
+  }, [progress])
+  const resetAfterAbortRef = useRef(resetAfterAbort)
+  resetAfterAbortRef.current = resetAfterAbort
 
   const goToRef = useRef(goTo)
   goToRef.current = goTo
@@ -443,42 +438,36 @@ const Main = () => {
 
   useEffect(() => {
     if (!transition) return
-    progress.value = 0
-    /*
-      Reanimated `withTiming` instead of `Animated.timing().start()`: the shared value is
-      written straight to the UI thread, so the animation starts without waiting for a
-      bridge round-trip. That round-trip is what made the pager's first frame cost
-      ~20ms while the drawer (already Reanimated) paid only ~15ms.
-    */
-    progress.value = withTiming(
-      1,
-      { duration: ANIM_DURATION, easing: ANIM_EASING },
-      (finished) => {
-        if (finished) {
-          runOnJS(commitRef.current)(transition.to)
-          return
-        }
-        if (__DEV__) {
-          console.log('[ABC] ⚠ 位移动画被打断，强制回到静止态')
-        }
-        runOnJS(resetAfterAbortRef.current)()
+    progress.setValue(0)
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration: ANIM_DURATION,
+      easing: ANIM_EASING,
+      useNativeDriver: true,
+    })
+    anim.start(({ finished }) => {
+      if (finished) {
+        commitRef.current(transition.to)
+        return
       }
-    )
+      if (__DEV__) {
+        console.log('[ABC] ⚠ 位移动画被打断，强制回到静止态')
+      }
+      resetAfterAbortRef.current()
+    })
     return () => {
-      cancelAnimation(progress)
+      anim.stop()
     }
-    
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transition, progress])
 
-  
   useEffect(() => {
     if (transition) return
-    cancelAnimation(progress)
-    progress.value = 0
+    progress.stopAnimation()
+    progress.setValue(0)
   }, [transition, progress])
 
-  
   const swipeEnabled =
     !!homePageScroll &&
     !isFullscreenDetail &&
@@ -493,7 +482,7 @@ const Main = () => {
         onMoveShouldSetPanResponder: (_e, g) => {
           if (!swipeEnabledRef.current) return false
           if (transitionRef.current) return false
-          
+
           if (g.dx > -12) return false
           if (Math.abs(g.dx) <= Math.abs(g.dy) * 1.4) return false
           const from = activeIndexRef.current
@@ -524,18 +513,13 @@ const Main = () => {
             toValue: shouldComplete ? 1 : 0,
             duration: shouldComplete ? ANIM_DURATION * (1 - p) : ANIM_DURATION * p,
             easing: ANIM_EASING,
-            
             useNativeDriver: true,
           }).start(({ finished }) => {
             if (shouldComplete && finished) {
               commit(current.to)
               return
             }
-            
-            transitionRef.current = null
-            setTransition(null)
-            progress.setValue(0)
-            global.lx.homePagerIdle = true
+            resetAfterAbortRef.current()
           })
         },
         onPanResponderTerminate: () => {
@@ -547,18 +531,13 @@ const Main = () => {
             easing: ANIM_EASING,
             useNativeDriver: true,
           }).start(() => {
-            transitionRef.current = null
-            setTransition(null)
-            
-            progress.setValue(0)
-            global.lx.homePagerIdle = true
+            resetAfterAbortRef.current()
           })
         },
       }),
     [indexMap.length, progress, commit]
   )
 
-  
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       const index = viewMap[id]
@@ -571,7 +550,6 @@ const Main = () => {
     }
   }, [viewMap, goTo])
 
-  
   useEffect(() => {
     let index = viewMap[commonState.navActiveId]
     if (index == null && visibleNavs.length > 0) {
@@ -582,7 +560,6 @@ const Main = () => {
     if (activeIndexRef.current !== index) goTo(index)
   }, [viewMap, visibleNavs, goTo])
 
-  
   useEffect(() => {
     const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
       if (!keys.includes('common.navStatus')) return
@@ -598,7 +575,7 @@ const Main = () => {
   const pageComponents = useMemo(() => {
     const map: Partial<Record<NAV_ID_Type, ReactNode>> = {
       nav_search: <SearchPage />,
-      
+
       nav_top: splitLeaderboard ? <LeaderboardPage fixedTab="boards" /> : <LeaderboardPage />,
       nav_plaza_songlist: <LeaderboardPage fixedTab="playlists" />,
       nav_love: (
@@ -675,7 +652,7 @@ const styles = createStyle({
   container: {
     flex: 1,
   },
-  
+
   pageLayer: {
     position: 'absolute' as const,
     top: 0,
