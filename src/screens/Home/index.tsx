@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native'
 import { useHorizontalMode } from '@/utils/hooks'
 import PageContent from '@/components/PageContent'
@@ -274,9 +274,9 @@ export default ({ componentId }: Props) => {
             <Vertical componentId={componentId} floatingPlayerSlot={floatingPlayerBar} />
           )}
           {isHorizontalMode ? floatingPlayerBar : null}
-          {!hideBottomPlayer &&
-            !playerBarInContentColumn &&
-            isFixedBottomPlayer && <PlayerBar componentId={componentId} isHome />}
+          {!hideBottomPlayer && !playerBarInContentColumn && isFixedBottomPlayer && (
+            <PlayerBar componentId={componentId} isHome />
+          )}
         </View>
       </PageContent>
       <ArtistSelectorManager />

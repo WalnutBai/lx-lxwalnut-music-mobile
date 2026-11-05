@@ -198,7 +198,6 @@ const registerPlaybackService = async () => {
             stateOscillation.recoveryAttempt++
 
             if (stateOscillation.recoveryAttempt === 1) {
-              console.log(`PLAYER event=recover step=1 action=pause_then_play_decoder_reset`)
               await TrackPlayer.pause().catch(() => {})
               await new Promise((r) => setTimeout(r, 200))
               await TrackPlayer.play().catch(() => {})
@@ -216,7 +215,6 @@ const registerPlaybackService = async () => {
               )
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else {
-              console.log('PLAYER event=recover step=4 action=reload_track')
               const { getCurrentTrack } = await import('./playList')
               const track = await getCurrentTrack().catch(() => null)
               if (track?.url) {

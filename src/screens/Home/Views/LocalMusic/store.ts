@@ -99,8 +99,6 @@ export const cancelScan = () => {
   })
 }
 
-
-
 let ctimeFillStarted = false
 
 export const fillMissingCtimes = async (): Promise<void> => {
@@ -147,7 +145,6 @@ let qualityFillStarted = false
 const readQualityWithLog = async (s: LocalSong, reason: string): Promise<boolean> => {
   const raw = await readAudioQuality(s.path)
   if (!raw) {
-    console.log(`LOCAL_QUALITY event=probe_failed reason=${reason} song=${s.name} path=${s.path}`)
     return false
   }
   const quality = classifyLocalQuality({
@@ -197,7 +194,6 @@ export const fillMissingQualities = async (): Promise<void> => {
       }
     }
     if (!touched.size) {
-      console.log('LOCAL_QUALITY event=backfill_finished changed=0')
       return
     }
     const songs = [...byId.values()]
@@ -244,7 +240,6 @@ export const recheckAllQualities = async (): Promise<number> => {
       }
     }
     if (!touched.size) {
-      console.log('LOCAL_QUALITY event=manual_rescan_finished changed=0')
       return 0
     }
     const songs = [...byId.values()]
@@ -278,7 +273,6 @@ let pendingFolderPath: string | null = null
 export const scanFolder = async (folderPath: string): Promise<number> => {
   if (!folderPath) return 0
   if (folderScanning) {
-    console.log('LOCAL_SCAN event=scan_in_progress action=record_pending path=', folderPath)
     pendingFolderPath = folderPath
     return 0
   }
@@ -298,7 +292,6 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     const newSongs = await scanFolderTree(folderPath, { enableDurationFilter, minDuration })
     console.log('LOCAL_SCAN event=scan_finished found=', newSongs.length)
     if (!state.library) {
-      console.log('LOCAL_SCAN event=library_uninitialized action=build_from_scan')
       const grouped = groupSongs(newSongs)
       const library: LocalLibrary = {
         version: LOCAL_LIBRARY_VERSION,
@@ -348,7 +341,6 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       }
     }
     if (!added) {
-      console.log('LOCAL_SCAN event=no_new_songs incoming=', newSongs.length)
       return 0
     }
     const songs = [...byPath.values()]
@@ -442,7 +434,6 @@ export const removeDuplicateSongs = async (): Promise<number> => {
     keep.push(s)
   }
   if (!removedCount) {
-    console.log('LOCAL_DEDUPE event=finished removed=0')
     return 0
   }
   const grouped = groupSongs(keep)
@@ -637,7 +628,6 @@ export const useLocalLibrary = (): LocalLibrary | null => {
   const [library, setLibrary] = useState<LocalLibrary | null>(state.library)
   useEffect(() => {
     const handleUpdate = () => {
-      console.log('LOCAL_SCAN event=library_updated_received songs=', state.library?.songs.length)
       setLibrary(state.library)
     }
     localMusicEvent.on('libraryUpdated', handleUpdate)

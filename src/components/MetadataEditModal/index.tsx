@@ -50,7 +50,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         `METADATA_EDIT event=read_finished metadata=${JSON.stringify(_metadata)} has_cover=${pic ? 'yes' : 'no'} has_lyric=${lyric ? 'yes' : 'no'}`
       )
       if (!_metadata) {
-        console.log(`METADATA_EDIT event=read_empty action=use_filename_as_title`)
         const fileName = filePath.split('/').pop() || ''
         const nameWithoutExt = fileName.replace(/\.[^.]+$/, '')
         metadata.current = {
@@ -110,7 +109,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       toast(global.i18n.t('metadata_edit_modal_tip'), 'long')
       return
     }
-    console.log(`METADATA_EDIT event=save_started`)
     console.log(`METADATA_EDIT event=save_context path=${filePath.current}`)
     console.log(`METADATA_EDIT event=save_context title=${_metadata.name}`)
     console.log(`METADATA_EDIT event=save_context singer=${_metadata.singer || 'empty'}`)
@@ -181,7 +179,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       }
 
       if (_metadata.pic != metadata.current.pic) {
-        console.log(`METADATA_EDIT event=cover_write`)
         isUpdated ||= true
         await writePic(filePath.current, _metadata.pic)
         if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
@@ -192,7 +189,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         _metadata.lyric != metadata.current.lyric ||
         _metadata.lxlyric != metadata.current.lxlyric
       ) {
-        console.log(`METADATA_EDIT event=lyric_write`)
         isUpdated ||= true
         await writeLyric(filePath.current, _metadata.lyric)
         const lyricMusicInfo: any = musicInfoRef.current || {
@@ -214,7 +210,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
 
       console.log(`METADATA_EDIT event=save_finished`)
     } catch (err: any) {
-      console.error(`METADATA_EDIT event=save_failed`)
       console.error(`METADATA_EDIT event=save_error error=${err.message}`)
       console.error(`METADATA_EDIT event=save_error stack=${err.stack || 'none'}`)
       console.error(`METADATA_EDIT event=save_context path=${filePath.current}`)

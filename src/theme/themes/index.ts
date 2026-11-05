@@ -78,7 +78,6 @@ const collectThemeImageUris = (theme: LX.Theme): string[] => {
 export const removeTheme = async (id: string) => {
   const index = userThemes.findIndex((t) => t.id === id)
   if (index < 0) {
-    console.log('THEME_REMOVE event=skipped reason=theme_not_found id=', id)
     return
   }
   const [removed] = userThemes.splice(index, 1)
@@ -94,17 +93,14 @@ export const removeTheme = async (id: string) => {
       if (p) stillUsed.add(p)
     }
   }
-  console.log('THEME_REMOVE event=still_used_images paths=', [...stillUsed])
   const uris = collectThemeImageUris(removed)
   console.log('THEME_REMOVE event=pending_cleanup_images count=', uris.length)
   for (const uri of uris) {
     const path = resolveLocalImgPath(uri).replace(/^file:\/\//, '')
     if (!path) {
-      console.log('THEME_REMOVE event=image_cleanup_skipped reason=path_unresolved uri=', uri)
       continue
     }
     if (stillUsed.has(path)) {
-      console.log('THEME_REMOVE event=image_cleanup_skipped reason=still_referenced path=', path)
       continue
     }
     try {
@@ -353,7 +349,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
     }
   }
 
-  console.log('THEME_EXPORT event=start')
   console.log(
     'THEME_EXPORT event=target theme_id=',
     themeId,
@@ -401,7 +396,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
       imgPath
     )
     if (!imgPath) {
-      console.log(`THEME_EXPORT event=asset_cleared label=${label} reason=resolve_empty`)
       targetExtInfo[field] = ''
       return
     }
@@ -489,7 +483,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
         delete exportData.config.extInfo['font-name']
       }
     } else {
-      console.log('THEME_EXPORT event=font_clear reason=path_unresolved')
       delete exportData.config.extInfo['font-family']
       delete exportData.config.extInfo['font-name']
     }

@@ -145,7 +145,6 @@ export const handleImportListPart = async (
       listData.name = targetList.name
       void overwriteList(listData)
         .then(() => {
-          console.log(`[LIST_IMPORT] event=overwrite_done listId=${listData.id}`)
           toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
         })
         .catch((err) => {
@@ -175,11 +174,9 @@ export const handleImportListPart = async (
     position: Math.max(position, -1),
   })
     .then(() => {
-      console.log(`[LIST_IMPORT] event=create_done listId=${userList.id}`)
       toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
     })
     .catch((err) => {
-      console.error(`[LIST_IMPORT] event=create_failed listId=${userList.id}`, err?.stack ?? err)
       log.error(`SYNC import_list_failed stage=create_list reason=${err?.message}`)
       toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
     })
@@ -253,14 +250,12 @@ const importLocalBackupFiles = async (
 }
 
 const importPlayList = async (path: string, selection: LX.ConfigFile.BackupSelection) => {
-  console.log(`[LIST_IMPORT] event=open_with_import_start path=${path} lists=${selection.lists}`)
   if (path.toLowerCase().endsWith('.zip')) return importLocalZip(path, selection)
   let configData: ImportConfigData
   try {
     configData = await handleReadFile<ImportConfigData>(path)
     console.log(`[LIST_IMPORT] stage=open_with_read_done type=${configData?.type}`)
   } catch (error: unknown) {
-    console.error(`[LIST_IMPORT] event=open_with_read_failed path=${path}`, error)
     log.error(
       `SYNC import_list_failed stage=read_file reason=${error instanceof Error ? error.message : String(error)}`
     )

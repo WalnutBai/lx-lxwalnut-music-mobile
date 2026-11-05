@@ -71,7 +71,6 @@ export default async (setting: LX.AppSetting) => {
     if (!keys.includes('common.wy_cookie')) return
     const cookie = setting['common.wy_cookie']
     if (cookie) {
-      console.log('REFRESH_PLATFORM_DATA platform=wy event=start')
       wyUserApi
         .getUid(cookie)
         .then((uid) =>
@@ -105,7 +104,6 @@ export default async (setting: LX.AppSetting) => {
     if (!keys.includes('common.tx_cookie')) return
     const cookie = setting['common.tx_cookie']
     if (cookie) {
-      console.log('REFRESH_PLATFORM_DATA platform=tx event=start')
       try {
         const allLikedMids: string[] = []
         let page = 1
@@ -153,11 +151,9 @@ export default async (setting: LX.AppSetting) => {
     if (!keys.includes('common.kg_cookie')) return
     const cookie = setting['common.kg_cookie']
     if (cookie) {
-      console.log('REFRESH_PLATFORM_DATA platform=kg event=start')
       try {
         const playlistsResult = await getUserPlaylists(cookie)
         if (!playlistsResult.success || !playlistsResult.data) {
-          console.log('REFRESH_PLATFORM_DATA platform=kg event=playlist_failed')
           return
         }
         const allPlaylists = [
@@ -180,7 +176,6 @@ export default async (setting: LX.AppSetting) => {
           Boolean(playlist.isFavorites)
         )
         if (!favoritesPlaylist) {
-          console.log('REFRESH_PLATFORM_DATA platform=kg event=favorite_playlist_missing')
           setKgLikedSongs([])
           return
         }

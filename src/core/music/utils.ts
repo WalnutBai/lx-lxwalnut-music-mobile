@@ -845,7 +845,6 @@ export const tryUserDefinedSourceToggle = async ({
     }
   }
 
-  console.log('PLAY_STRATEGY SWITCH_SOURCE event=all_sources_failed')
   throw new Error(global.i18n.t('toggle_source_failed'))
 }
 
@@ -906,7 +905,6 @@ export const getWyCloudMusicUrl = async (musicInfo: LX.Music.MusicInfo): Promise
   const songTag = formatCloudSongTag(musicInfo, cloudSongId)
   console.log(`WY_CLOUD event=request ${songTag}`)
   if (!cloudSongId) {
-    console.log(`WY_CLOUD event=failed reason=missing_cloud_song_id ${songTag}`)
     log.error(`WY_CLOUD event=failed reason=missing_cloud_song_id ${songTag}`)
     throw new Error('云盘歌曲缺少 cloudSongId')
   }

@@ -21,7 +21,6 @@ export const resetFailedSkipCount = () => {
  */
 export const guardFailedSkip = async (songId?: string): Promise<boolean> => {
   if (songId && songId === lastCountedSongId) {
-    console.log(`PLAY_GUARD event=count_skipped reason=duplicate_song id=${songId}`)
     return false
   }
   lastCountedSongId = songId ?? ''

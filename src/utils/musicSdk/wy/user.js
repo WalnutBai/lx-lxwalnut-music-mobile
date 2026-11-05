@@ -734,7 +734,6 @@ export default {
         throw new Error((play.body && play.body.message) || '歌曲打点失败(play)')
       }
 
-      console.log('WY_USER event=scrobble_succeeded song_id=', songId)
       return play.body
     } catch (error) {
       console.error(

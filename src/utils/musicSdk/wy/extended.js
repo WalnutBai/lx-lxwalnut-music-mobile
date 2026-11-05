@@ -259,7 +259,6 @@ export default {
   async getCloudMusicUrl(id) {
     const cookie = settingState.setting['common.wy_cookie']
     if (!cookie) {
-      console.log(`WY_CLOUD_HTTP event=failed songId=${id} reason=no_cookie`)
       throw new Error('未设置网易云 Cookie')
     }
     const songId = String(id)
@@ -299,10 +298,8 @@ export default {
     )
     const fallbackUrl = await requestCloudPlayerUrl(songId, cookie).catch(() => '')
     if (fallbackUrl) {
-      console.log(`WY_CLOUD_HTTP event=fallback_success songId=${songId} url=${fallbackUrl}`)
       return fallbackUrl
     }
-    console.log(`WY_CLOUD_HTTP event=fallback_failed songId=${songId}`)
     throw new Error(body?.message || body?.msg || '获取云盘播放链接失败')
   },
 

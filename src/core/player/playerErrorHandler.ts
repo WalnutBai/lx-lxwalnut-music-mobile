@@ -69,7 +69,6 @@ const tryLowerQuality = async (
   index: number
 ): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
-    console.log('PLAY_STRATEGY LOWER_QUALITY event=skipped reason=not_online_track')
     return null
   }
 
@@ -94,7 +93,6 @@ const tryLowerQuality = async (
 
     for (const quality of lowerQualities) {
       if (isShouldStop(currentMusicInfo)) {
-        console.log('PLAY_STRATEGY LOWER_QUALITY event=aborted reason=playback_stopped')
         return null
       }
       try {
@@ -166,7 +164,6 @@ const tryTogglePlatform = async (
   index: number
 ): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
-    console.log('PLAY_STRATEGY SWITCH_PLATFORM event=skipped reason=not_online_track')
     return null
   }
 
@@ -279,11 +276,9 @@ const tryToggleSource = async (
   index: number
 ): Promise<FailureStrategyResult | null> => {
   if (!isOnlineMusic(currentMusicInfo)) {
-    console.log('PLAY_STRATEGY SWITCH_SOURCE event=skipped reason=not_online_track')
     return null
   }
   if (!settingState.setting['player.enableAutoToggleSource']) {
-    console.log('PLAY_STRATEGY SWITCH_SOURCE event=skipped reason=auto_switch_source_disabled')
     return null
   }
 
@@ -307,11 +302,9 @@ const tryToggleSource = async (
       },
     })
     if (!result.url) {
-      console.log('PLAY_STRATEGY SWITCH_SOURCE event=all_sources_failed action=next_strategy')
       return null
     }
     if (triedUrls.has(result.url)) {
-      console.log('PLAY_STRATEGY SWITCH_SOURCE event=duplicate_url action=skip')
       return null
     }
 
@@ -387,7 +380,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
       if (task.status === 'completed' && task.musicInfo.id === songId) {
         try {
           if (await existsFile(task.filePath).catch(() => false)) {
-            console.log('LOCAL_FILE event=matched_by_download_task path=', task.filePath)
             return task.filePath
           }
         } catch {}
@@ -412,7 +404,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
     const filePath = `${downloadDir}/${expectedName}.${ext}`
     try {
       if (await existsFile(filePath)) {
-        console.log('LOCAL_FILE event=matched_by_name_template path=', filePath)
         return filePath
       }
     } catch {}
@@ -433,7 +424,6 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
         try {
           const st = await stat(fullPath)
           if (st.isFile) {
-            console.log('LOCAL_FILE event=matched_by_directory path=', fullPath)
             return fullPath
           }
         } catch {}
@@ -468,12 +458,10 @@ export const executeFailureStrategy = async (
   const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
 
   if (!isRefresh && currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id) {
-    console.log('PLAY_STRATEGY event=aborted reason=track_changed_strategy_stale')
     return null
   }
 
   if (currentMusicInfo?.source === 'bilibili') {
-    console.log('PLAY_STRATEGY event=skip_strategy source=bilibili action=play_next')
     setStatusText('播放下一首...')
     await skipToNextOnFailure(currentMusicInfo?.id)
     return null
@@ -485,17 +473,14 @@ export const executeFailureStrategy = async (
   if (isOffline) {
     const songId = 'progress' in musicInfo ? musicInfo.metadata?.musicInfo?.id : musicInfo.id
     if (songId && locallyRetriedSongs.has(songId)) {
-      console.log('PLAY_STRATEGY event=local_file_already_tried action=play_next')
       locallyRetriedSongs.delete(songId)
       setStatusText('本地文件播放失败')
       await skipToNextOnFailure(songId ?? undefined)
       return null
     }
-    console.log('PLAY_STRATEGY event=branch_entered branch=offline_local_first')
     setStatusText('正在播放本地文件')
     const localFile = await findLocalDownloadedFile(currentMusicInfo)
     if (localFile) {
-      console.log('PLAY_STRATEGY event=local_file_found action=play_direct path=', localFile)
       if (songId) locallyRetriedSongs.add(songId)
       ;(playerState as any).playQuality = ''
       global.state_event.playQualityChanged('' as any)
@@ -530,7 +515,6 @@ export const executeFailureStrategy = async (
       }
       return { url: localFile, index: -1, musicInfo, actualSource: null }
     }
-    console.log('PLAY_STRATEGY event=local_file_not_found action=play_next')
     setStatusText('未找到本地缓存文件')
     await skipToNextOnFailure(songId ?? undefined)
     return null
@@ -543,7 +527,6 @@ export const executeFailureStrategy = async (
     playNext: '播放下一首',
   }
 
-  console.log('PLAY_STRATEGY event=branch_entered branch=failure_strategy')
   console.log(
     '[播放策略] 原始设置值:',
     JSON.stringify(settingState.setting['player.failureStrategy'])
@@ -575,7 +558,6 @@ export const executeFailureStrategy = async (
   for (let i = startIndex; i < strategies.length; i++) {
     const strategy = strategies[i]
     if (isShouldStop(currentMusicInfo)) {
-      console.log('PLAY_STRATEGY event=aborted reason=playback_stopped_or_track_changed')
       return null
     }
 
@@ -617,10 +599,8 @@ export const executeFailureStrategy = async (
         break
       case 'playNext':
         if (allowToggleSource === false) {
-          console.log('PLAY_STRATEGY event=blocked strategy=play_next reason=quality_switch_mode')
           continue
         }
-        console.log('PLAY_STRATEGY PLAY_NEXT event=execute')
         setStatusText('播放下一首...')
         await skipToNextOnFailure((currentMusicInfo as any)?.id)
         return null
@@ -629,6 +609,5 @@ export const executeFailureStrategy = async (
     if (result) return result
   }
 
-  console.log('PLAY_STRATEGY event=branch_finished result=all_failed return=null')
   return null
 }

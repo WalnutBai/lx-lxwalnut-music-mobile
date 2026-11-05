@@ -236,7 +236,6 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
           onAdded?.()
         })
         .catch((err) => {
-          console.error(`[TX_BATCH_ADD] event=ui_failed | reason=${err?.message ?? 'unknown'}`)
           log.error(
             `LIBRARY song_add_failed platform=tx listId=${toListId} count=${songMids.length} reason=${err?.message ?? 'unknown'}`
           )

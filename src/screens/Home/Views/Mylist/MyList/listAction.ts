@@ -70,7 +70,6 @@ const readListData = async (path: string) => {
 }
 
 export const handleImport = (path: string, position: number) => {
-  console.log(`[LIST_IMPORT] event=import_start position=${position}`)
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
   void readListData(path)
     .then(async (listData) => {
@@ -79,7 +78,6 @@ export const handleImport = (path: string, position: number) => {
       void handleImportListPart(listData, position)
     })
     .catch((err) => {
-      console.error(`[LIST_IMPORT] event=import_failed path=${path}`, err?.stack ?? err)
       log.error(
         `LIBRARY list_import_failed path=${path} stage=import reason=${err?.message ?? 'unknown'}`
       )
@@ -260,7 +258,6 @@ const handleUpdateMusics = async (
   total: number = 0,
   errorPath: string[] = []
 ) => {
-  console.log(`LOCAL_IMPORT event=read_metadata_started files=${filePaths.length}`)
   if (!total) total = filePaths.length
   const paths = filePaths.slice(index + 1, index + 11)
   console.log(`LOCAL_IMPORT event=batch_started files=${paths.length}`)
@@ -276,7 +273,6 @@ const handleUpdateMusics = async (
     await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
   else {
     if (errorPath.length) {
-      console.log(`LOCAL_IMPORT event=read_metadata_failed_count count=${errorPath.length}`)
       console.log(`LOCAL_IMPORT event=failed_files`)
       errorPath.forEach((p, i) => {
         console.log(`LOCAL_IMPORT event=failed_file index=${i + 1} name=${p.split('/').at(-1)}`)
@@ -299,7 +295,6 @@ const handleUpdateMusics = async (
   }
 }
 export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: string) => {
-  console.log(`LOCAL_IMPORT event=start`)
   console.log(`LOCAL_IMPORT event=context list=${listInfo.name}`)
   console.log(`LOCAL_IMPORT event=context path=${path}`)
 
@@ -309,12 +304,10 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
   let importedCount = 0
 
   try {
-    console.log(`LOCAL_IMPORT event=scanning_audio_files`)
     const files = await scanAudioFiles(path)
     console.log(`LOCAL_IMPORT event=audio_files_found count=${files.length}`)
 
     if (files.length) {
-      console.log(`LOCAL_IMPORT event=audio_file_list`)
       files.forEach((f, i) => {
         console.log(
           `LOCAL_IMPORT event=audio_file index=${i + 1} name=${f.name} mime=${f.mimeType || 'unknown'}`
@@ -344,7 +337,6 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
       )
       importSuccess = true
     } else {
-      console.log(`LOCAL_IMPORT event=no_audio_files`)
       toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
       importError = global.i18n.t('audio_file_not_found')
     }
@@ -361,7 +353,6 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
     if (importSuccess) {
       console.log(`LOCAL_IMPORT event=result imported=${importedCount}`)
     } else {
-      console.log(`LOCAL_IMPORT event=result status=failed`)
       console.log(`LOCAL_IMPORT event=result reason=${importError}`)
     }
   }

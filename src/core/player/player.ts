@@ -342,12 +342,10 @@ export const retrySameSourceUrl = async (
       timeoutMs
     )
     if (url) {
-      console.log(`SAME_SOURCE_RETRY event=retry_succeeded attempt=${i + 1}`)
       return url
     }
     console.log(`SAME_SOURCE_RETRY event=retry_failed attempt=${i + 1} reason=empty_url`)
   }
-  console.log('SAME_SOURCE_RETRY event=all_retry_failed action=failure_strategy')
   return null
 }
 
@@ -479,7 +477,6 @@ const getMusicPlayUrl = async (
         qualityConfidence: offlineCached.quality ? 'confirmed' : undefined,
       } as MusicPlayUrlResult
     }
-    console.log(`GET_MUSIC_PLAY_URL event=url_empty action=failure_strategy`)
     return executeFailureStrategy(
       musicInfo,
       isRefresh,
@@ -542,12 +539,6 @@ const getMusicPlayUrl = async (
         ? await getOfflineCachedUrl(musicInfo, requestedQuality)
         : null
       if (offlineCached) {
-        console.log('CACHE_TRACE#4 OFFLINE_CACHE event=hit action=play_local_simple_cache', {
-          songId: currentMusicInfo.id,
-          source: currentMusicInfo.source,
-          quality: offlineCached.quality,
-          url: offlineCached.url,
-        })
         setStatusText('离线播放（已缓存音频）')
         return {
           url: offlineCached.url,
@@ -571,7 +562,6 @@ const getMusicPlayUrl = async (
           qualityConfidence: 'guessed',
         } as MusicPlayUrlResult
       }
-      console.log(`QUALITY_VALIDATE event=url_invalid local_cache=miss action=quality_degrade`)
       setStatusText('URL验证失败，尝试降级...')
       return executeFailureStrategy(
         musicInfo,
@@ -592,7 +582,6 @@ const getMusicPlayUrl = async (
       setStatusText('链接已失效，重新获取')
       return await getMusicPlayUrl(musicInfo, true, isRetryed, allowToggleSource, false)
     }
-    console.log(`QUALITY_VALIDATE event=url_invalid action=quality_degrade`)
     setStatusText('URL验证失败，尝试降级...')
     return executeFailureStrategy(
       musicInfo,

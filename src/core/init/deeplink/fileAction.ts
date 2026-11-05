@@ -21,7 +21,6 @@ export const handleFileLXMCAction = async (file: FileType) => {
       message: global.i18n.t('deep_link_file_lxmc_confirm_tip', { name: file.name }),
     }))
   ) {
-    console.log(`[LIST_IMPORT] event=deeplink_lxmc_cancelled`)
     return
   }
 

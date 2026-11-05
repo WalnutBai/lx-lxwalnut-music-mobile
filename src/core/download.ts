@@ -128,7 +128,6 @@ const startDownload = async (task: DownloadTask) => {
 
   const initialTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!initialTask || initialTask.status === 'paused') {
-    console.log(`DOWN_QUEUE event=start_skipped reason=task_paused task_id=${task.id}`)
     return
   }
 
@@ -158,7 +157,6 @@ const startDownload = async (task: DownloadTask) => {
   let headers: any = getDownloadHeaders(task)
   if (!reuploadPaths.has(task.id)) {
     if (task.musicInfo.source === 'bilibili') {
-      console.log(`DOWNLOAD event=source_handling source=bilibili`)
       try {
         const result = await bilibiliSdk.getMusicUrl(task.musicInfo, task.quality).promise
         url = result.url
@@ -186,7 +184,6 @@ const startDownload = async (task: DownloadTask) => {
 
   const currentTask = downloadState.tasks.find((t) => t.id === task.id)
   if (!currentTask || currentTask.status === 'paused') {
-    console.log(`DOWN_QUEUE event=aborted stage=fetch_url reason=task_paused task_id=${task.id}`)
     return
   }
 
@@ -306,12 +303,10 @@ const startDownload = async (task: DownloadTask) => {
     if (!isBilibiliSource && target !== 'wycloud') {
       await handleMetadata(task, downloadedFilePath)
     } else if (isBilibiliSource) {
-      console.log('DOWNLOAD event=metadata_skipped source=bilibili')
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
       })
     } else {
-      console.log('DOWNLOAD event=metadata_skipped reason=wy_cloud_keep_original')
       downloadActions.updateTask(task.id, {
         metadataStatus: { cover: 'success', lyric: 'success', tags: 'success' },
       })
@@ -369,7 +364,6 @@ const startDownload = async (task: DownloadTask) => {
         toast(`${uploadFileName} 已上传到 OneDrive!`, 'short')
         return
       } catch (uploadError: any) {
-        console.error('DOWNLOAD event=upload_failed target=onedrive error=', uploadError)
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
@@ -432,7 +426,6 @@ const startDownload = async (task: DownloadTask) => {
         toast(`${uploadFileName} 已上传到 WebDAV!`, 'short')
         return
       } catch (uploadError: any) {
-        console.error('DOWNLOAD event=upload_failed target=webdav error=', uploadError)
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
@@ -526,7 +519,6 @@ const startDownload = async (task: DownloadTask) => {
 }
 
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
-  console.log('METADATA event=processing_started path=', filePath)
 
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
   console.log(`METADATA event=file_format ext=${fileExt}`)
@@ -551,7 +543,6 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, tags: 'success' },
       })
     } catch (e: any) {
-      console.error('METADATA event=tag_write_failed error=', e?.message || e)
       toast('标签信息写入失败', 'short')
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, tags: 'fail' },
@@ -577,7 +568,6 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, cover: 'success' },
       })
     } catch (e: any) {
-      console.error('METADATA event=cover_write_failed error=', e?.message || e)
       toast('封面写入失败', 'short')
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, cover: 'fail' },
@@ -604,7 +594,6 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       if (settingState.setting['download.writeEmbedLyric']) {
         const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (embedLyricContent) {
-          console.log(`METADATA event=embedded_lyric_write`)
           await writeLyric(filePath, embedLyricContent)
         }
       }
@@ -620,7 +609,6 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, lyric: 'success' },
       })
     } catch (e: any) {
-      console.error('METADATA event=lyric_write_failed error=', e?.message || e)
       toast('歌词写入失败', 'short')
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, lyric: 'fail' },
@@ -636,7 +624,6 @@ const retryMetadata = async (taskId: string) => {
     return
   }
 
-  console.log(`RETRY_METADATA event=retry_started path=${task.filePath}`)
   toast('正在尝试重新获取元信息...')
   const filePath = task.filePath
   const metadataStatus = { ...task.metadataStatus }
@@ -715,7 +702,6 @@ const retryMetadata = async (taskId: string) => {
       if (settingState.setting['download.writeEmbedLyric']) {
         const embedLyricContent = mergeLyrics(lyrics.lyric, lyrics.tlyric, romaLyric)
         if (embedLyricContent) {
-          console.log(`RETRY_METADATA event=embedded_lyric_write`)
           await writeLyric(filePath, embedLyricContent)
         }
       }
@@ -766,7 +752,6 @@ export const retryUploadTask = (taskId: string) => {
   const task = downloadState.tasks.find((item) => item.id === taskId)
   if (!task) return
   if (task.target === 'wycloud') {
-    console.log('REUPLOAD event=redownload_original reason=avoid_stale_rewritten_cache')
     retryTask(taskId)
     return
   }
@@ -779,11 +764,9 @@ export const retryUploadTask = (taskId: string) => {
     .exists(localPath)
     .then((exists) => {
       if (!exists) {
-        console.warn(`REUPLOAD event=local_file_missing action=redownload path=${localPath}`)
         retryTask(t.id)
         return
       }
-      console.log(`REUPLOAD event=reupload_started path=${localPath}`)
       toast('正在重新上传已下载的文件...')
       downloadActions.updateTask(t.id, { status: 'downloading', errorMsg: undefined })
       reuploadPaths.set(t.id, localPath)
@@ -799,7 +782,6 @@ export const retryUploadTask = (taskId: string) => {
       retryTask(t.id)
     })
 }
-
 
 export const pauseAllTasks = () => {
   const pausableTasks = downloadState.tasks.filter(
@@ -971,7 +953,6 @@ export const addTask = async (
 }
 
 const removeTaskInternal = async (id: string) => {
-  console.log(`DOWN_QUEUE event=task_removed task_id=${id}`)
   const taskToRemove = downloadState.tasks.find((t) => t.id === id)
   const activeTask = activeDownloadTasks.get(id)
   if (activeTask && taskToRemove && taskToRemove.status === 'downloading') {
