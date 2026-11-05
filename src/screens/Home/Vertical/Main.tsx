@@ -41,6 +41,8 @@ import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
 import Header, { isOwnHeaderPage } from './Header'
+import { useTheme } from '@/store/theme/hook'
+import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 import { orderNavMenus } from '../sidebarNav'
 import {
   homePageTransitionProgress,
@@ -50,8 +52,20 @@ import {
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
-/** 切页动画时长（与播放详情页推入一致：300ms、decelerate） */
-const ANIM_DURATION = 300
+/** 切页动画时长（播放详情页是 300ms，覆盖转场的观感偏快，这里给到 340ms） */
+const ANIM_DURATION = 340
+
+/**
+ * 转场曲线：**与播放详情页的 `decelerate` 完全一致**（2026-11-05）。
+ *
+ * 播放详情页走的是 RNN 的 `interpolation: 'decelerate'`，在 Android 上就是
+ * `DecelerateInterpolator(1.0)`，即 `1 - (1-t)^2` —— RN 里对应的就是 `Easing.out(Easing.quad)`。
+ *
+ * ⚠️ 之前用的是 `Easing.bezier(0, 0, 0.2, 1)`（Material standard），
+ * 它在 t=0.2 时就跑完 50% 的距离，而 outQuad 同刻只有 36%：
+ * 这就是用户说的「转场特别快、不如播放详情页优雅」的真实来源。曲线别再改回去。
+ */
+const ANIM_EASING = Easing.out(Easing.quad)
 
 /** 手指拖动占比超过这个值（或甩得够快）就完成切页，否则回弹 */
 const SETTLE_THRESHOLD = 0.25
@@ -173,13 +187,31 @@ type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
 /**
  * 退出页被推走的距离比例。
  *
- * ⚠️ 2026-11-03 从 0.22 改回 **1（整屏推出）**：
- * 「只挤走 22%」要求新页**自己有不透明背景**（否则就透出旧页，用户截图里那种两层叠加）。
- * 而我们的主题背景图是**整页一份**、挂在所有页面之下，给每页各自加实色底就会把背景图盖掉
- * （用户之前报过"背景变成黑的"）。
- * 两者不可兼得，这里选**不牺牲背景**：旧页整屏退出，屏幕上永远只有一页，绝不会叠加。
+ * ⚠️ 2026-11-05 用户给了准确口径：要的是**播放详情页那种「覆盖 + 挤压」**，
+ * 不是两页并排各推一屏的「挤压」。
+ *
+ * 播放详情页（`navigation.ts` 的 `content.exit`）是：
+ *   底页 `0 → -0.3W`（只退三成，做视差）
+ *   新页 `+W → 0`   （整块盖上来，压在上面）
+ *
+ * 所以这里必须是 **0.3**：旧页只退三成、露在左边当底，新页整幅盖住右边。
+ *
+ * ⚠️ 改回 0.3 的前提是转场中的页面要铺一层不透明底色：
+ * 主题背景图是整屏一份、挂在所有页面之下，不铺就会在重叠区两层穿透（见下面那段注释）。
  */
-const PUSH_RATIO = 1
+const PUSH_RATIO = 0.3
+
+/**
+ * ⚠️ 覆盖式转场的「挡底层」（2026-11-05）：主题背景图是**整屏一份**、挂在所有页面之下
+ * （`Home/index.tsx` 里那个唯一的 `PageContent`），每个 pager 页自己是透明的。
+ * 不挡住，两页就会在重叠区互相穿透 —— 实测截图里「本地音乐」和「首页」两个标题叠在一起。
+ *
+ * 挡法就是给**转场中的页面**铺一层 `c-root-background`：它正是 `PageContent` 打底用的色，
+ * 铺上去与底层同色，零额外节点、零裁剪。静止的那一页不铺，壁纸照常透出来。
+ *
+ * ⚠️ 不要退回「背景副本 + 反向平移 + overflow 裁剪」那一版：那版给 12 个页面都挂了裁剪层、
+ * 又在滑入页里跑第二个 Animated 节点，用户实测「不管快慢都很卡」。卡就出在这两样上。
+ */
 
 const PageLayer = memo(
   ({
@@ -217,6 +249,7 @@ const PageLayer = memo(
       返回时反向：当前页向右整屏退出，上一页从 -22% 回到 0。
     */
     const PUSH = offset * PUSH_RATIO
+    const theme = useTheme()
     /*
       ⚠️ **方向不区分左右，统一「新页从右进、旧页往左退」**（2026-11-03 用户要求）：
       之前按索引判断方向，往左侧切页时新页会从屏幕左边滑进来 —— 用户在搜索页切回首页时看到的
@@ -245,7 +278,7 @@ const PageLayer = memo(
       `opacity: 0` 是这一层的硬保险：位置错了也看不见。
     */
     const hidden = role === 'hidden'
-
+    const isMoving = role === 'incoming' || role === 'outgoing'
 
     return (
       <Animated.View
@@ -257,6 +290,8 @@ const PageLayer = memo(
             transform: [{ translateX }],
             opacity: hidden ? 0 : 1,
             zIndex: role === 'incoming' ? 2 : 1,
+            // Blocks the translucent page underneath while this one is moving.
+            backgroundColor: isMoving ? theme['c-root-background'] : undefined,
           },
         ]}
       >
@@ -489,6 +524,8 @@ const Main = () => {
     (index: number, settle = true) => {
       activeIndexRef.current = index
       transitionRef.current = null
+      // Close the pager frame window; the drawer's own window is unaffected.
+      drawerProbeTransition(false, { surface: 'pager', to: index })
       setActiveIndex(index)
       setTransition(null)
       /*
@@ -546,6 +583,12 @@ const Main = () => {
       const enteringTool = isEntityNav(fromId) && !isEntityNav(toId)
       const backToEntity = !isEntityNav(fromId) && isEntityNav(toId)
       if (enteringTool) menuOpenBeforeToolRef.current = menuOpenRef.current
+      /*
+        Open the pager frame window before `notifyHomePageSettle()`: that closes the drawer,
+        which opens the drawer's own probe window, and the probe keeps a single window at a
+        time -- so the pager's would be dropped and its frame data lost.
+      */
+      drawerProbeTransition(true, { surface: 'pager', from, to: index })
       notifyHomePageSettle()
       // 标记"这次切换完成后要把抽屉展开"，真正的展开在 `commit` 落定之后执行
       reopenMenuRef.current = backToEntity && menuOpenBeforeToolRef.current
@@ -557,7 +600,6 @@ const Main = () => {
       global.lx.homePagerIdle = false
       const next: NavTransition = { from, to: index, direction: 1 }
       transitionRef.current = next
-      // ── [ABC] 取证（调完删） ──
       setTransition(next)
     },
     [commit, indexMap]
@@ -576,6 +618,40 @@ const Main = () => {
   const commitRef = useRef(commit)
   commitRef.current = commit
 
+  /*
+    Nav intent bridge (2026-11-05).
+
+    Measured on device: tap -> goTo entry was 146-179ms, while goTo entry -> animation
+    start is 0.5-2.7ms. The whole delay sits inside `setNavActiveId`, because it
+    broadcasts `navActiveIdUpdated` synchronously and every `useNavActiveId` subscriber
+    re-renders before our listener runs -- and the animation only starts from an effect,
+    after that render commits.
+
+    So the drawer now asks for the transition first and broadcasts afterwards: the
+    transition is committed a few ms after the tap, `setNavActiveId` lands in `commit`
+    once the transition has settled. Returns true when the index was known and the
+    switch was accepted, so the caller can fall back to `setNavActiveId` for pages
+    outside this pager.
+  */
+  const goToRef = useRef(goTo)
+  goToRef.current = goTo
+
+  useEffect(() => {
+    ;(global as any).__homeNavIntent = (id: NAV_ID_Type) => {
+      const index = viewMap[id]
+      if (index == null) return false
+      if (activeIndexRef.current === index) {
+        notifyHomePageSettle()
+        return true
+      }
+      goToRef.current(index)
+      return true
+    }
+    return () => {
+      ;(global as any).__homeNavIntent = null
+    }
+  }, [viewMap])
+
   useEffect(() => {
     if (!transition) return
     progress.setValue(0)
@@ -583,7 +659,7 @@ const Main = () => {
       // 进度恒为 0 → 1；方向由每页自己的 `translateX` 插值决定（见 `PageLayer`）
       toValue: 1,
       duration: ANIM_DURATION,
-      easing: Easing.bezier(0, 0, 0.2, 1),
+      easing: ANIM_EASING,
       /*
         ⚠️ 改回**原生驱动**（2026-11-03 第三改，修「点击后要等零点几秒才开始动」）。
         当初改成 JS 驱动，是因为 `progress` 那时还驱动**宿主整块位移**，
@@ -650,7 +726,7 @@ const Main = () => {
           const from = activeIndexRef.current
           const to = from + 1
           if (to >= indexMap.length) return false
-          const next: NavTransition = { from, to }
+          const next: NavTransition = { from, to, direction: 1 }
           transitionRef.current = next
           dragProgressRef.current = 0
           Keyboard.dismiss()
@@ -674,7 +750,7 @@ const Main = () => {
           Animated.timing(progress, {
             toValue: shouldComplete ? 1 : 0,
             duration: shouldComplete ? ANIM_DURATION * (1 - p) : ANIM_DURATION * p,
-            easing: Easing.bezier(0, 0, 0.2, 1),
+            easing: ANIM_EASING,
             // 与主位移动画同一个值，驱动方式必须一致（JS），见上面那条注释
             useNativeDriver: true,
           }).start(({ finished }) => {
@@ -699,7 +775,7 @@ const Main = () => {
           Animated.timing(progress, {
             toValue: 0,
             duration: ANIM_DURATION,
-            easing: Easing.bezier(0, 0, 0.2, 1),
+            easing: ANIM_EASING,
             useNativeDriver: true,
           }).start(() => {
             transitionRef.current = null

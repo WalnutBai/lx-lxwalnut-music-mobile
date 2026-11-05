@@ -7,6 +7,7 @@ import ActionBar from './ActionBar'
 import { DetailHeader, DetailPageShell } from './DetailPageFrame'
 
 import PlaylistInfoCard from '@/components/PlaylistInfoCard'
+import DetailSearchBar from '@/components/DetailSearchBar'
 import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { toast } from '@/utils/tools'
@@ -105,7 +106,16 @@ const ListHeader = ({
 
   return (
     <DetailHeader
-      paddingTop={statusBarHeight + (showBackButton ? 40 : isLandscape ? 8 : 16)}
+      paddingTop={statusBarHeight + (showBackButton ? 0 : isLandscape ? 8 : 16)}
+      search={
+        <DetailSearchBar
+          placeholder="搜索歌单中的歌曲"
+          value={searchText}
+          onChangeText={onSearchTextChanged}
+          isFuzzySearch={isFuzzySearch}
+          onToggleSearchMode={onToggleSearchMode}
+        />
+      }
       isLandscape={isLandscape}
       showSearchBar={showSearchBar}
       searchText={searchText}

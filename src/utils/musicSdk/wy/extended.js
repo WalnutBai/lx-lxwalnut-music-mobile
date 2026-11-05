@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import { eapi, weapi } from './utils/crypto'
+import { buildEapiHeader } from './utils'
 import musicDetailApi from './musicDetail'
 import musicSearch from './musicSearch'
 import settingState from '@/store/setting/state'
@@ -137,36 +138,14 @@ const readCloudUrl = (body) => {
 
 const EAPI_UA = 'NeteaseMusic/9.1.65.240927161425 (Linux; Android 14)'
 
-const readCookieField = (cookie, key) => {
-  const match = cookie.match(new RegExp(`(?:^|;\\s*)${key}=([^;]*)`))
-  return match?.[1] ?? ''
-}
-
 /*
   NetEase eapi endpoints require a `header` object inside the payload
   (see API/api-enhanced/util/request.js:422). Without it the server rejects the
   request, the cloud URL is never returned, and the player falls back to another
   platform for a song that only exists on the user's cloud drive.
+
+  header 构造统一放在 ./utils（与听歌打卡共用），并补齐上游一直带的 requestId。
 */
-const buildEapiHeader = (cookie) => {
-  const header = {
-    osver: readCookieField(cookie, 'osver') || '14',
-    deviceId: readCookieField(cookie, 'deviceId') || readCookieField(cookie, 'sDeviceId') || `${Date.now()}`,
-    os: readCookieField(cookie, 'os') || 'android',
-    appver: readCookieField(cookie, 'appver') || '8.20.20.231215173437',
-    versioncode: readCookieField(cookie, 'versioncode') || '140',
-    mobilename: readCookieField(cookie, 'mobilename') || '',
-    buildver: readCookieField(cookie, 'buildver') || String(Date.now()).slice(0, 10),
-    resolution: readCookieField(cookie, 'resolution') || '1920x1080',
-    __csrf: readCookieField(cookie, '__csrf') || readCookieField(cookie, '_csrf'),
-    channel: readCookieField(cookie, 'channel') || 'xiaomi',
-  }
-  const musicU = readCookieField(cookie, 'MUSIC_U')
-  const musicA = readCookieField(cookie, 'MUSIC_A')
-  if (musicU) header.MUSIC_U = musicU
-  if (musicA) header.MUSIC_A = musicA
-  return header
-}
 
 const requestCloudPlayerUrl = async (songId, cookie) => {
   const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]

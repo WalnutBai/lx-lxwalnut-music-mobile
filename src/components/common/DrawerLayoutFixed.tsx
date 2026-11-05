@@ -250,23 +250,28 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     ])
 
     const closeDrawerInstant = useCallback(() => {
-      if (__DEV__) console.log('[侧边栏][打点] closeDrawerInstant 被调用')
       if (!openRef.current) return
       openRef.current = false
       transitionRef.current++
       cancelAnimation(offset)
       offset.value = hiddenOffset
-      setOverlayTouch(false)
       reportTransition(false)
-      onDrawerClose?.()
-    }, [
-      cancelAnimation,
-      hiddenOffset,
-      offset,
-      onDrawerClose,
-      reportTransition,
-      setOverlayTouch,
-    ])
+      /*
+        Defer the drawer state flip to the next frame.
+
+        `setOverlayTouch(false)` re-renders the whole drawer (menu items, backdrop,
+        wallpaper) and it used to land in the very frame where the page transition starts -
+        `Main.goTo` calls `notifyHomePageSettle()` right before `setTransition`. On device
+        that showed up as a 19-21ms gap on the transition's first frames, every time.
+
+        By the next frame the drawer is already parked off-screen (offset was set above),
+        so the overlay cannot be touched in between.
+      */
+      requestAnimationFrame(() => {
+        setOverlayTouch(false)
+        onDrawerClose?.()
+      })
+    }, [cancelAnimation, hiddenOffset, offset, onDrawerClose, reportTransition, setOverlayTouch])
 
     /**
      * 瞬间展开（无滑入动画）。

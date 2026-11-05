@@ -86,17 +86,72 @@ export default forwardRef<MusicListType, MusicListProps>(
     const [txIsUserCreated, setTxIsUserCreated] = useState(false)
     const [kgIsUserCreated, setKgIsUserCreated] = useState(false)
     const fullListRef = useRef<LX.Music.MusicInfoOnline[]>([])
+    /** 正在拉「整张表」的 Promise：搜索与「添加到歌单」共用，避免各拉一遍 */
+    const fullLoadRef = useRef<Promise<LX.Music.MusicInfoOnline[]> | null>(null)
+    /** 已成功拉过整张表（total 为 0 时也能判定，避免每次输入都重拉） */
+    const fullLoadedRef = useRef(false)
+    /** 最新的搜索词：全量拉回来时若已换词，丢弃过期结果 */
+    const searchTextRef = useRef(searchText)
+    searchTextRef.current = searchText
 
     const filterList = filterOnlineList
 
+    /** 已加载的是不是已经是整张表 */
+    const isFullLoaded = useCallback(() => {
+      if (useLocalData || fullLoadedRef.current) return true
+      const total = songlistState.listDetailInfo.total
+      return total > 0 && fullListRef.current.length >= total
+    }, [useLocalData])
+
+    /**
+     * 确保「整张表」已在内存里 —— **搜索**与**添加到歌单**共用这一份逻辑：
+     * 两者都是「要整张表的数据」，拉一次就够（并发调用会复用同一个 Promise）。
+     * ⚠️ 拉完后同步 store（list/total）并把列表置为 end，否则「加载更多」会又去请求下一页。
+     */
+    const ensureFullList = useCallback(() => {
+      if (isFullLoaded()) return Promise.resolve(fullListRef.current)
+      if (fullLoadRef.current) return fullLoadRef.current
+      const task = fetchAll()
+        .then((list) => {
+          fullListRef.current = list
+          songlistState.listDetailInfo.list = list
+          songlistState.listDetailInfo.total = list.length
+          fullLoadedRef.current = true
+          listRef.current?.setStatus('end')
+          return list
+        })
+        .finally(() => {
+          fullLoadRef.current = null
+        })
+      fullLoadRef.current = task
+      return task
+    }, [isFullLoaded, fetchAll])
+
+    /*
+      搜索：先用**已加载部分**立即出结果（不卡手），
+      若还没拉全就在后台拉完整张表，拉完后重新过滤一次 —— 这样搜索范围
+      不再被限在「已加载的几十首」里。
+    */
     useEffect(() => {
-      if (fullListRef.current.length > 0) {
-        const filtered = searchText.trim()
-          ? filterList(fullListRef.current, searchText, isFuzzySearch)
-          : fullListRef.current
-        listRef.current?.setList(filtered)
+      if (!fullListRef.current.length) return
+      const text = searchText.trim()
+      if (!text) {
+        listRef.current?.setList(fullListRef.current)
+        if (isFullLoaded()) listRef.current?.setStatus('end')
+        return
       }
-    }, [searchText, isFuzzySearch, filterList])
+      listRef.current?.setList(filterList(fullListRef.current, text, isFuzzySearch))
+      if (isFullLoaded()) return
+      void ensureFullList()
+        .then((all) => {
+          // 拉回来时已经换词了，丢弃过期结果
+          if (searchTextRef.current.trim() !== text) return
+          listRef.current?.setList(filterList(all, text, isFuzzySearch))
+        })
+        .catch(() => {
+          // 拉全量失败就维持「仅已加载」的结果，不再弹错
+        })
+    }, [searchText, isFuzzySearch, filterList, isFullLoaded, ensureFullList])
 
     useEffect(() => {
       if (info.source === 'tx') {
@@ -205,6 +260,9 @@ export default forwardRef<MusicListType, MusicListProps>(
 
           listRef.current?.setStatus('loading')
           const page = 1
+          // 换歌单 / 重新拉第一页：「已拉全」标记必须作废，否则新歌单会被当成已全量
+          fullLoadedRef.current = false
+          fullLoadRef.current = null
           setListDetailInfo(info.source, info.id)
           return fetchPage(page, isRefresh)
             .then((listDetail) => {
@@ -316,13 +374,13 @@ export default forwardRef<MusicListType, MusicListProps>(
           listRef.current?.enterMultiSelectMode()
         },
         async addAllToSheet() {
-          if (useLocalData) {
-            listRef.current?.addAllToSheet(fullListRef.current)
-            return
-          }
-          toast('正在获取完整歌单…')
+          /*
+            ⚠️ 2026-11-05：这里与**搜索**共用 `ensureFullList` —— 两者都需要整张表。
+            若刚才搜索已经拉全，这里直接用内存里那份，不会重新请求。
+          */
           try {
-            const fullList = await fetchAll()
+            if (!isFullLoaded()) toast('正在获取完整歌单…')
+            const fullList = await ensureFullList()
             if (!fullList.length) {
               toast('歌单为空')
               return
@@ -371,6 +429,8 @@ export default forwardRef<MusicListType, MusicListProps>(
     const handleRefresh: OnlineListProps['onRefresh'] = () => {
       if (useLocalData) return
       const page = 1
+      fullLoadedRef.current = false
+      fullLoadRef.current = null
       listRef.current?.setStatus('refreshing')
       const source = info.source
       const id = info.id

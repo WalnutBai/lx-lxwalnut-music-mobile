@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
-import { weapi } from './utils/crypto'
+import { weapi, eapi } from './utils/crypto'
+import { buildEapiHeader, forceOsxCookie } from './utils'
 import { getWyUidCache, saveWyUidCache } from '@/utils/data'
 import { toMD5 } from '@/utils/tools'
 import { log } from '@/utils/log'
@@ -659,52 +660,82 @@ export default {
     }
   },
 
+  /**
+   * 听歌打卡（对齐上游 module/scrobble.js）。
+   *
+   * ⚠️ 上游 2026-08 修过一次：必须往 clientlog.music.163.com 发**两条** eapi 日志，且 cookie 里
+   * 把 `os` 强制成 `osx`：
+   *   ① startplay → 记「最近播放」
+   *   ② play      → 涨「听歌排行」计数
+   * 原先只发一条 weapi 的 play 日志，结果是听歌排行涨、最近播放永远不出现。
+   */
   async scrobble(songId, sourceId, duration, retryNum = 0) {
     const maxRetries = 3
     const retryDelay = 500
 
-    const cookie = settingState.setting['common.wy_cookie']
-    if (!cookie) return Promise.reject(new Error('未设置Cookie'))
-    const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
-    const payload = {
-      logs: JSON.stringify([
+    const rawCookie = settingState.setting['common.wy_cookie']
+    if (!rawCookie) return Promise.reject(new Error('未设置Cookie'))
+
+    const cookie = forceOsxCookie(rawCookie)
+    const header = buildEapiHeader(cookie)
+    const sourceIdStr = String(sourceId)
+    const postLogs = (logs) =>
+      httpFetch('https://clientlog.music.163.com/eapi/feedback/weblog', {
+        method: 'post',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          origin: 'https://music.163.com',
+          Referer: 'https://music.163.com',
+          cookie,
+        },
+        form: eapi('/api/feedback/weblog', {
+          logs: JSON.stringify(logs),
+          header,
+        }),
+      }).promise
+
+    try {
+      const startplay = await postLogs([
+        {
+          action: 'startplay',
+          json: {
+            id: songId,
+            type: 'song',
+            mainsite: '1',
+            mainsiteWeb: '1',
+            content: `id=${sourceIdStr}`,
+          },
+        },
+      ])
+      if (startplay.statusCode !== 200 || startplay.body?.code !== 200) {
+        throw new Error((startplay.body && startplay.body.message) || '歌曲打点失败(startplay)')
+      }
+
+      const play = await postLogs([
         {
           action: 'play',
           json: {
-            id: songId,
             download: 0,
-            type: 'song',
-            sourceId: String(sourceId),
-            time: Math.floor(duration),
             end: 'playend',
+            id: songId,
+            sourceId: sourceIdStr,
+            time: Math.floor(duration),
+            type: 'song',
             wifi: 0,
+            source: 'list',
+            mainsite: '1',
+            mainsiteWeb: '1',
+            content: `id=${sourceIdStr}`,
           },
         },
-      ]),
-    }
-
-    const requestObj = httpFetch('https://music.163.com/weapi/feedback/weblog', {
-      method: 'post',
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36 Edg/108.0.1462.54',
-        origin: 'https://music.163.com',
-        Referer: 'https://music.163.com',
-        cookie,
-      },
-      form: weapi({
-        ...payload,
-        csrf_token: csrfToken || '',
-      }),
-    })
-
-    try {
-      const { body, statusCode } = await requestObj.promise
-      if (statusCode !== 200 || body.code !== 200) {
-        throw new Error((body && body.message) || '歌曲打点失败')
+      ])
+      if (play.statusCode !== 200 || play.body?.code !== 200) {
+        throw new Error((play.body && play.body.message) || '歌曲打点失败(play)')
       }
+
       console.log('WY_USER event=scrobble_succeeded song_id=', songId)
-      return body
+      return play.body
     } catch (error) {
       console.error(
         `WY_USER event=scrobble_failed attempt=${retryNum + 1} max=${maxRetries} error=`,

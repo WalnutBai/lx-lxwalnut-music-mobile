@@ -118,11 +118,11 @@ export default memo(
       </Button>
     ) : null
 
-    const searchBtn = onSearchPress ? (
-      <Button onPress={onSearchPress} style={styles.actionBtn}>
-        <Icon name="search-2" color={theme['c-font-label']} size={15} />
-      </Button>
-    ) : null
+    /*
+      ⚠️ 2026-11-05 用户要求：控制卡里那颗搜索按钮（蓝框）**删除**，
+      搜索改走顶部搜索框（`components/DetailSearchBar`，四个详情页共用）。
+      `onSearchPress` 仍留在 props 里（调用方不用改），但这里不再渲染按钮。
+    */
 
     const subscribeBtn = onSubscribePress ? (
       <Button onPress={onSubscribePress} style={styles.actionBtn}>
@@ -137,7 +137,6 @@ export default memo(
     const actionGroup = (
       <View style={styles.actionGroup}>
         {subscribeBtn}
-        {searchBtn}
         {addToSheetBtn}
         {batchBtn}
       </View>

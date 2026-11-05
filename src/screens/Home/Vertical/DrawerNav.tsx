@@ -30,7 +30,7 @@ import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
 import themeState from '@/store/theme/state'
 // 暗色蒙版色值：与页面 `PageContent` / 主题编辑器共用同一个常量
 import { DARK_MASK_COLOR } from '@/theme'
-import { renderProbe, drawerProbeMark } from '@/utils/drawerPerfProbe'
+import { renderProbe } from '@/utils/drawerPerfProbe'
 import useBottomInset from '@/hooks/useBottomInset'
 import {
   NAV_GROUP_TITLE,
@@ -404,12 +404,14 @@ export default memo(() => {
       global.app_event.changeMenuVisible(false)
       return
     }
-    // 计时起点：从这里到动画启动之间的 250ms 目前没有任何探针覆盖
-    drawerProbeMark('pager 计时·点击目标页', {
-      t: Math.round(performance.now()),
-      id: targetId,
-    })
-    setNavActiveId(targetId as InitState['navActiveId'])
+    // Timing origin: everything between this tap and the transition actually moving.
+    ;(global as any).__navTapAt = performance.now()
+    /*
+      Ask the pager for the transition before touching `navActiveId`: that setter
+      broadcasts synchronously and costs 146-179ms before the animation can start.
+    */
+    const handled = (global as any).__homeNavIntent?.(targetId) === true
+    if (!handled) setNavActiveId(targetId as InitState['navActiveId'])
   }, [])
 
   const { groups: navGroups } = useSidebarNav()

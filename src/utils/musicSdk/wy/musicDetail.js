@@ -66,8 +66,10 @@ export const fetchAndApplyDetailedQuality = async (musicInfo, retryNum = 0, sile
       newTypes.push({ type: 'master', size })
       new_Types.master = { size }
     }
-    if (data.db && data.db.size && !new_Types.atmos) {
-      const size = sizeFormate(data.db.size)
+    // ⚠️ 本项目的 'atmos' 槽位对应「高清臻音」(jyeffect)，也就是接口里的 `je`；
+    // `db` 是杜比全景声（另一档），用它当 atmos 会误报可用音质（与 quality_detail.js 不一致）。
+    if (data.je && data.je.size && !new_Types.atmos) {
+      const size = sizeFormate(data.je.size)
       newTypes.push({ type: 'atmos', size })
       new_Types.atmos = { size }
     }

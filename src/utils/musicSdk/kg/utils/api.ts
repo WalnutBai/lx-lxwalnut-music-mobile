@@ -29,6 +29,11 @@ let cachedDevice: { headers: Record<string, string>; defaultParams: Record<strin
 
 const ANDROID_SIGN_SALT = 'OIlwieks28dk2k092lksi2UIkp'
 
+// 刷新登录（/v5/login_by_token）里 p3 用的固定 AES key/iv，
+// 与上游 module/login_token.js 的 key/iv 常量一致
+const KG_LOGIN_AES_KEY = '90b8382a1bb4ccdcf063102053fd75b8'
+const KG_LOGIN_AES_IV = 'f063102053fd75b8'
+
 type LogCallback = (message: string) => void
 const emitErrorLog = (msg: string, onLog?: LogCallback) => {
   if (!/(失败|异常|错误|过期|无效|无法|缺少|未登录|未设置|未找到|不支持)/.test(msg)) return
@@ -324,15 +329,28 @@ export async function refreshToken(
     log(`生成设备标识: dfid=${defaultParams.dfid}`)
     log(`生成MID: ${defaultParams.mid}`)
 
+    /*
+      与上游 module/login_token.js 对齐：
+      · p3      = AES({ clienttime(秒), token })             —— 用固定 key/iv 加密
+      · params  = AES({}) 的密文，pk = RSA({ clienttime_ms, key: params 的临时 key })
+      原实现三者全传空串，服务端无法解出 token，「刷新登录」必然失败。
+    */
+    const p3Encrypt = cryptoAesEncrypt(
+      { clienttime: Math.floor(dateTime / 1000), token },
+      { key: KG_LOGIN_AES_KEY, iv: KG_LOGIN_AES_IV }
+    )
+    const paramsEncrypt = cryptoAesEncrypt({})
+    const pk = cryptoRSAEncrypt({ clienttime_ms: dateTime, key: paramsEncrypt.key })
+
     const dataMap = {
       dfid: defaultParams.dfid,
-      p3: '',
+      p3: p3Encrypt.str,
       plat: 1,
       t1: 0,
       t2: 0,
       t3: 'MCwwLDAsMCwwLDAsMCwwLDA=',
-      pk: '',
-      params: '',
+      pk: pk,
+      params: paramsEncrypt.str,
       userid: userid,
       clienttime_ms: dateTime,
     }
@@ -481,7 +499,9 @@ export async function verifyUserInfo(
     }
 
     log(`开始生成 pk/params...`)
-    const encrypt = cryptoAesEncrypt({})
+    // 上游 module/verify_user_info.js：v_type=23（滑块）加密空对象；v_type=32（验证码）必须把
+    // code 加密进 params，否则服务端拿不到验证码，校验必定失败。
+    const encrypt = cryptoAesEncrypt(vType === 32 ? { code: verifycode } : {})
     const pk = cryptoRSAEncrypt({ key: encrypt.key }).toUpperCase()
     const params = encrypt.str
     log(`pk长度=${pk.length}, params长度=${params.length}, key=${encrypt.key}`)

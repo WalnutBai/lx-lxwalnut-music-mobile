@@ -14,6 +14,7 @@ import SimilarArtistsModal, { type SimilarArtistsModalType } from './SimilarArti
 import { BorderWidths } from '@/theme'
 import ListControlPanel from '@/components/ListControlPanel'
 import PlaylistInfoCard from '@/components/PlaylistInfoCard'
+import DetailSearchBar from '@/components/DetailSearchBar'
 import { DetailHeader } from '@/screens/SonglistDetail/DetailPageFrame'
 import { SOURCE_BRAND_COLORS } from '@/config/constant'
 import { useI18n } from '@/lang'
@@ -278,7 +279,16 @@ export default memo(
     return (
       <View style={styles.container}>
         <DetailHeader
-          paddingTop={statusBarHeight + 40}
+          paddingTop={statusBarHeight}
+          search={
+            <DetailSearchBar
+              placeholder={activeTab === 'albums' ? '搜索专辑名称' : '搜索歌手歌曲'}
+              value={searchText}
+              onChangeText={onSearchTextChanged}
+              isFuzzySearch={isFuzzySearch}
+              onToggleSearchMode={onToggleSearchMode}
+            />
+          }
           isLandscape={isLandscape}
           showSearchBar={showSearchBar}
           searchText={searchText}

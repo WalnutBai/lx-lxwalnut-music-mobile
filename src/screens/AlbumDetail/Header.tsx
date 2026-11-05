@@ -5,6 +5,7 @@ import ImagePreviewModal from '@/components/common/ImagePreviewModal'
 import Text from '@/components/common/Text'
 import ListControlPanel from '@/components/ListControlPanel'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
+import DetailSearchBar from '@/components/DetailSearchBar'
 import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { createStyle } from '@/utils/tools'
 import { dateFormat } from '@/utils/common'
@@ -137,9 +138,19 @@ export default memo(
     return (
       <View style={styles.container}>
         <View
-          style={[styles.content, { paddingTop: statusBarHeight + 40 }]}
+          style={[styles.content, { paddingTop: statusBarHeight }]}
           pointerEvents="box-none"
         >
+          {/* 顶部搜索入口：与歌单 / 榜单 / 歌手详情同一个组件（控制卡里的搜索按钮已删） */}
+          <View style={styles.searchRow}>
+            <DetailSearchBar
+              placeholder="搜索专辑歌曲"
+              value={searchText}
+              onChangeText={onSearchTextChanged}
+              isFuzzySearch={isFuzzySearch}
+              onToggleSearchMode={onToggleSearchMode}
+            />
+          </View>
           <View
             style={[
               styles.mainRow,
@@ -227,6 +238,13 @@ const styles = createStyle({
     width: '100%',
     paddingHorizontal: 9,
     paddingBottom: 10,
+  },
+  /** 顶部搜索行：高 34 = 返回键直径，与返回键同基准同中线（见 `DetailPageFrame` 同名样式） */
+  searchRow: {
+    flexDirection: 'row',
+    height: 34,
+    marginBottom: 10,
+    paddingLeft: 54,
   },
   infoCard: {
     borderRadius: 10,

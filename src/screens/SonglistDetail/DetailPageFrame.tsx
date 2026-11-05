@@ -1,5 +1,10 @@
 import { memo, type ReactNode } from 'react'
-import { View, StyleSheet, TouchableOpacity } from 'react-native'
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  type GestureResponderHandlers,
+} from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import ListHeaderBottomArea, {
   type ListHeaderBottomAreaProps,
@@ -9,6 +14,12 @@ import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
 
 interface DetailHeaderProps extends Omit<ListHeaderBottomAreaProps, 'panel'> {
+  /**
+   * 顶部搜索入口（`components/DetailSearchBar`）。
+   * ⚠️ 2026-11-05 用户要求：四个详情页（歌单 / 榜单 / 专辑 / 歌手）都要有搜索框，
+   * 且控制卡里那颗搜索按钮已删除 —— 所以它放在共用壳里，只写一次。
+   */
+  search?: ReactNode
   card: ReactNode
   panel: ReactNode
   extra?: ReactNode
@@ -16,11 +27,18 @@ interface DetailHeaderProps extends Omit<ListHeaderBottomAreaProps, 'panel'> {
 }
 
 export const DetailHeader = memo(
-  ({ card, panel, extra, paddingTop, ...bottomAreaProps }: DetailHeaderProps) => (
+  ({ search, card, panel, extra, paddingTop, ...bottomAreaProps }: DetailHeaderProps) => (
     <View style={styles.headerContainer}>
       <View style={[styles.headerContent, { paddingTop }]} pointerEvents="box-none">
+        {search ? <View style={styles.searchRow}>{search}</View> : null}
         {card}
-        <ListHeaderBottomArea {...bottomAreaProps} panel={panel} />
+        {/*
+          ⚠️ 2026-11-05：**强制关掉原来那条搜索行**。
+          搜索已经改到顶部 `search` 插槽（真实可输入的输入框），
+          这里再渲染就会出现两个搜索框（用户 2026-11-05 截图报的 bug）。
+          调用方仍可以传 `showSearchBar`，但不再生效。
+        */}
+        <ListHeaderBottomArea {...bottomAreaProps} showSearchBar={false} panel={panel} />
         {extra ? <View style={styles.extraArea}>{extra}</View> : null}
       </View>
     </View>
@@ -35,7 +53,7 @@ interface DetailPageShellProps {
   statusBarHeight: number
   onBack?: () => void
   showBackButton?: boolean
-  panHandlers?: Record<string, unknown>
+  panHandlers?: GestureResponderHandlers
   asideSlot?: ReactNode
   floatingBar?: ReactNode
   children: ReactNode
@@ -62,7 +80,7 @@ export const DetailPageShell = memo(
           styles.root,
           { backgroundColor: pageBaseColor || theme['c-main-background'] },
         ]}
-        {...(panHandlers as any)}
+        {...panHandlers}
       >
         <HeroWashBackground pic={heroPic} />
         <View style={styles.container}>
@@ -120,6 +138,17 @@ const styles = createStyle({
   },
   extraArea: {
     marginTop: 10,
+  },
+  /**
+   * 顶部搜索行：高度**与返回键直径同值 34**、左边留出返回键 12 + 34 + 8 间距，
+   * 且调用方的 `paddingTop` 与返回键的 `paddingTop` 取同一个 `statusBarHeight` ——
+   * 三个量对上之后两者顶边齐平、中线也齐平（2026-11-05 用户：「看你有没有给我对齐」）。
+   */
+  searchRow: {
+    flexDirection: 'row',
+    height: 34,
+    marginBottom: 10,
+    paddingLeft: 54,
   },
   backButtonWrap: {
     position: 'absolute',
