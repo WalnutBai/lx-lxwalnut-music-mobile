@@ -12,6 +12,7 @@ import LocalCover from '../components/LocalCover'
 import DetailSongList from './DetailSongList'
 import type { LocalAlbum, LocalSong } from '../types'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import SlideInFromRight from '@/components/common/SlideInFromRight'
 
 const MIN_WIDTH = scaleSizeW(110)
 const GAP = scaleSizeW(20)
@@ -210,13 +211,9 @@ export default ({
         ) : null}
       </View>
       {detail ? (
-        <View style={StyleSheet.absoluteFill}>
-          <DetailSongList
-            title={detail.title}
-            songs={detail.songs}
-            onBack={() => setDetail(null)}
-          />
-        </View>
+        <SlideInFromRight onClosed={() => setDetail(null)}>
+          {(close) => <DetailSongList title={detail.title} songs={detail.songs} onBack={close} />}
+        </SlideInFromRight>
       ) : null}
     </View>
   )

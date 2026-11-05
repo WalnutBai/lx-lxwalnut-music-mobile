@@ -24,7 +24,6 @@ import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 
-
 function slideFromRight() {
   const width = windowSizeTools.getSize().width || 400
   const parallax = Math.round(width * 0.3)
@@ -36,7 +35,7 @@ function slideFromRight() {
           translationX: {
             from: width,
             to: 0,
-            duration: 300,
+            duration: 340,
             interpolation: 'decelerate' as const,
           },
         },
@@ -44,7 +43,7 @@ function slideFromRight() {
           translationX: {
             from: 0,
             to: -parallax,
-            duration: 300,
+            duration: 340,
             interpolation: 'decelerate' as const,
           },
         },
@@ -213,9 +212,9 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 
   requestAnimationFrame(() => {
     const theme = themeState.theme
-    
+
     const winWidth = windowSizeTools.getSize().width || 400
-    
+
     const parallax = Math.round(winWidth * 0.3)
 
     void Navigation.push(componentId, {
@@ -252,7 +251,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
                       translationX: {
                         from: winWidth,
                         to: 0,
-                        duration: 300,
+                        duration: 340,
                         interpolation: 'decelerate',
                       },
                     },
@@ -260,7 +259,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
                       translationX: {
                         from: 0,
                         to: -parallax,
-                        duration: 300,
+                        duration: 340,
                         interpolation: 'decelerate',
                       },
                     },
@@ -346,7 +345,6 @@ export function pushToolPageScreen(componentId: string, page: 'plugin' | 'theme'
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
-        
       },
     },
   })

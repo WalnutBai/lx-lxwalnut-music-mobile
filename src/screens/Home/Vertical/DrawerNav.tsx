@@ -251,6 +251,8 @@ const MenuItem = memo(
       if (id === 'nav_love') return '首页'
       if (id === 'nav_top') return '榜单'
       if (id === 'nav_onedrive') return '云盘'
+      // 侧栏只显示「本地」两个字（2026-11-05 用户要求）；页面标题仍是「本地音乐」，不动 i18n
+      if (id === 'nav_local_music') return '本地'
       return t(id)
     }
 

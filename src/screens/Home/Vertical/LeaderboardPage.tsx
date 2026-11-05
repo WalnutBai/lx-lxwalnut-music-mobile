@@ -34,6 +34,7 @@ import GridCard from './PlaylistGridCard'
 
 import { CARD, PAGE } from '@/theme/sectionMetrics'
 import BoardDetail from '@/screens/Home/Views/Leaderboard/BoardDetail'
+import SlideInFromRight from '@/components/common/SlideInFromRight'
 import SonglistDetail from '@/screens/SonglistDetail'
 import OpenListModal, {
   type ModalType as OpenListModalType,
@@ -176,8 +177,6 @@ const Pill = memo(
     )
   }
 )
-
-
 
 const EmptyState = memo(({ text, onRetry }: { text: string; onRetry: () => void }) => {
   const theme = useTheme()
@@ -370,7 +369,7 @@ export default memo(
       void (async () => {
         const skipSnapshot = forceBoardsReload.current
         forceBoardsReload.current = false
-        
+
         let list: BoardItem[] = []
         try {
           if (skipSnapshot) {
@@ -394,8 +393,6 @@ export default memo(
         if (stale) return
         setBoardsLoading(false)
 
-        
-        
         let coverMap: Record<string, string> | null = null
         if (!skipSnapshot) {
           coverMap = coversMemory.get(source) ?? (await readCovers(source)) ?? null
@@ -425,7 +422,7 @@ export default memo(
         const budget = Math.max(0, AUTO_FIRST_COVER_LIMIT - used)
         if (missing.length && budget > 0) {
           const targets = missing.slice(0, budget)
-          
+
           firstSongCoverUsed.set(source, used + targets.length)
           const repaired: Record<string, string> = {}
           for (const board of targets) {
@@ -439,9 +436,7 @@ export default memo(
               if (!pic) continue
               firstSongCoverCache.set(cacheKey, pic)
               repaired[board.bangid] = pic
-            } catch {
-              
-            }
+            } catch {}
           }
           if (Object.keys(repaired).length) {
             const merged = { ...(coversMemory.get(source) ?? coverMap ?? {}), ...repaired }
@@ -642,7 +637,7 @@ export default memo(
       setRefreshing(true)
       coverRefreshAttempted.delete(source)
       coversMemory.delete(source)
-      
+
       firstSongCoverUsed.delete(source)
       for (const key of [...firstSongCoverAttempted]) {
         if (key.startsWith(`${source}__`)) firstSongCoverAttempted.delete(key)
@@ -1072,23 +1067,27 @@ export default memo(
         ) : null}
 
         {boardDetail ? (
-          <BoardDetail
-            source={boardDetail.source}
-            id={boardDetail.id}
-            name={boardDetail.name}
-            cover={covers[boardDetail.id.split('__')[1]] ?? firstSongCoverCache.get(boardDetail.id)}
-            onBack={() => setBoardDetail(null)}
-            onFirstSongCover={handleFirstSongCover}
-          />
+          <SlideInFromRight onClosed={() => setBoardDetail(null)}>
+            {(close) => (
+              <BoardDetail
+                source={boardDetail.source}
+                id={boardDetail.id}
+                name={boardDetail.name}
+                cover={
+                  covers[boardDetail.id.split('__')[1]] ?? firstSongCoverCache.get(boardDetail.id)
+                }
+                onBack={close}
+                onFirstSongCover={handleFirstSongCover}
+              />
+            )}
+          </SlideInFromRight>
         ) : null}
         {playlistDetail ? (
-          <View style={[StyleSheet.absoluteFill, styles.detailOverlay]}>
-            <SonglistDetail
-              info={playlistDetail}
-              onBack={() => setPlaylistDetail(null)}
-              initialScrollToInfo={null}
-            />
-          </View>
+          <SlideInFromRight onClosed={() => setPlaylistDetail(null)}>
+            {(close) => (
+              <SonglistDetail info={playlistDetail} onBack={close} initialScrollToInfo={null} />
+            )}
+          </SlideInFromRight>
         ) : null}
         <OpenListModal
           ref={openListModalRef}

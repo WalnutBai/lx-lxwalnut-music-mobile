@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Animated,
   Easing,
@@ -13,6 +21,7 @@ import {
   type ListRenderItem,
 } from 'react-native'
 import { useI18n } from '@/lang'
+import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { EnterAnimProvider, EnterBlock } from '@/screens/Home/Views/Setting/components/EnterAnim'
@@ -359,9 +368,7 @@ export default memo(
         <View
           style={[
             style,
-            index === dragIndexRef.current
-              ? { zIndex: 99, overflow: 'visible' }
-              : null,
+            index === dragIndexRef.current ? { zIndex: 99, overflow: 'visible' } : null,
           ]}
           {...rest}
         >
@@ -586,7 +593,6 @@ export default memo(
           fixedWidth == null ? styles.musicCard : styles.musicCardH,
           fixedWidth == null ? null : { width: fixedWidth },
           {
-            
             backgroundColor: surface.surface,
             borderColor: surface.border,
             borderWidth: StyleSheet.hairlineWidth,
@@ -678,74 +684,72 @@ export default memo(
             />
           }
           ListHeaderComponent={
-            
             <EnterAnimProvider replay={isPageActive}>
               <EnterBlock>
-              <View
-                style={[
-                  styles.userCard,
-                  {
-                    
-                    backgroundColor: surface.surface,
-                    borderColor: surface.border,
-                    borderWidth: StyleSheet.hairlineWidth,
-                  },
-                ]}
-              >
-                <TouchableOpacity
-                  style={styles.userCardMain}
-                  activeOpacity={0.8}
-                  onPress={() => setPlatformSheetOpen(true)}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: platformSheetOpen }}
+                <View
+                  style={[
+                    styles.userCard,
+                    {
+                      backgroundColor: surface.surface,
+                      borderColor: surface.border,
+                      borderWidth: StyleSheet.hairlineWidth,
+                    },
+                  ]}
                 >
-                  {source === 'local' ? (
-                    <View
-                      style={[
-                        styles.avatar,
-                        { backgroundColor: theme['c-primary-light-700-alpha-500'] },
-                      ]}
-                    >
-                      <AppLogo size={Math.round(MINE.accountCard.avatar * 0.66)} />
+                  <TouchableOpacity
+                    style={styles.userCardMain}
+                    activeOpacity={0.8}
+                    onPress={() => setPlatformSheetOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: platformSheetOpen }}
+                  >
+                    {source === 'local' ? (
+                      <View
+                        style={[
+                          styles.avatar,
+                          { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                        ]}
+                      >
+                        <AppLogo size={Math.round(MINE.accountCard.avatar * 0.66)} />
+                      </View>
+                    ) : activeAccount?.profile?.avatar ? (
+                      <Image url={activeAccount.profile.avatar} style={styles.platformAvatar} />
+                    ) : (
+                      <View
+                        style={[
+                          styles.avatar,
+                          { backgroundColor: theme['c-primary-light-700-alpha-500'] },
+                        ]}
+                      >
+                        <SvgIcon
+                          name={platformIcon}
+                          size={26}
+                          color={theme['c-primary-font-active']}
+                        />
+                      </View>
+                    )}
+                    <View style={styles.userMeta}>
+                      <Text size={MINE.accountFont.name} color={theme['c-font']} numberOfLines={1}>
+                        {cardTitle}
+                      </Text>
+                      <Text
+                        size={MINE.accountFont.status}
+                        color={theme['c-font-label']}
+                        numberOfLines={1}
+                      >
+                        {cardSubtitle}
+                      </Text>
+                      <Text
+                        size={MINE.accountFont.stat}
+                        color={theme['c-font-label']}
+                        numberOfLines={1}
+                      >
+                        {t('my_page_stat_love', { num: statFav })} /{' '}
+                        {t('my_page_stat_playlists', { num: statLists })}
+                      </Text>
                     </View>
-                  ) : activeAccount?.profile?.avatar ? (
-                    <Image url={activeAccount.profile.avatar} style={styles.platformAvatar} />
-                  ) : (
-                    <View
-                      style={[
-                        styles.avatar,
-                        { backgroundColor: theme['c-primary-light-700-alpha-500'] },
-                      ]}
-                    >
-                      <SvgIcon
-                        name={platformIcon}
-                        size={26}
-                        color={theme['c-primary-font-active']}
-                      />
-                    </View>
-                  )}
-                  <View style={styles.userMeta}>
-                    <Text size={MINE.accountFont.name} color={theme['c-font']} numberOfLines={1}>
-                      {cardTitle}
-                    </Text>
-                    <Text
-                      size={MINE.accountFont.status}
-                      color={theme['c-font-label']}
-                      numberOfLines={1}
-                    >
-                      {cardSubtitle}
-                    </Text>
-                    <Text
-                      size={MINE.accountFont.stat}
-                      color={theme['c-font-label']}
-                      numberOfLines={1}
-                    >
-                      {t('my_page_stat_love', { num: statFav })} /{' '}
-                      {t('my_page_stat_playlists', { num: statLists })}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
+                  </TouchableOpacity>
+                </View>
               </EnterBlock>
 
               <EnterBlock>
@@ -759,63 +763,63 @@ export default memo(
               </EnterBlock>
 
               <EnterBlock>
-              {source === 'local' ? (
-                <View style={styles.cardsRow}>
-                  {renderQuickCard({
-                    title: t('list_name_default'),
-                    subtitle: t('my_page_count_songs', { num: auditionCount }),
-                    onPress: openAuditionList,
-                  })}
-                  {renderQuickCard({
-                    title: t('list_name_love'),
-                    subtitle: `${t('my_page_count_songs', { num: favCardSongs })} · ${t(
-                      'my_page_count_lists',
-                      {
-                        num: favCardLists,
-                      }
-                    )}`,
-                    onPress: openFavCard,
-                    withHeart: true,
-                  })}
-                </View>
-              ) : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  scrollEnabled={source !== 'kg'}
-                  contentContainerStyle={styles.cardsRowScroll}
-                >
-                  {renderQuickCard({
-                    title: t('my_page_card_daily'),
-                    subtitle: dailySubtitle,
-                    onPress: () => openOnlineRec('daily'),
-                    fixedWidth: onlineCardWidth,
-                  })}
-                  {renderQuickCard({
-                    title: t('list_name_love'),
-                    subtitle: t('my_page_count_songs', { num: favCardSongs }),
-                    onPress: openFavCard,
-                    withHeart: true,
-                    fixedWidth: onlineCardWidth,
-                  })}
-                  {source === 'wy'
-                    ? renderQuickCard({
-                        title: t('my_page_card_cloud'),
-                        subtitle: t('my_page_card_cloud_sub'),
-                        onPress: () => openOnlineRec('cloud'),
-                        fixedWidth: onlineCardWidth,
-                      })
-                    : null}
-                  {source === 'tx'
-                    ? renderQuickCard({
-                        title: t('my_page_card_guess'),
-                        subtitle: t('my_page_card_guess_sub'),
-                        onPress: () => openOnlineRec('guess'),
-                        fixedWidth: onlineCardWidth,
-                      })
-                    : null}
-                </ScrollView>
-              )}
+                {source === 'local' ? (
+                  <View style={styles.cardsRow}>
+                    {renderQuickCard({
+                      title: t('list_name_default'),
+                      subtitle: t('my_page_count_songs', { num: auditionCount }),
+                      onPress: openAuditionList,
+                    })}
+                    {renderQuickCard({
+                      title: t('list_name_love'),
+                      subtitle: `${t('my_page_count_songs', { num: favCardSongs })} · ${t(
+                        'my_page_count_lists',
+                        {
+                          num: favCardLists,
+                        }
+                      )}`,
+                      onPress: openFavCard,
+                      withHeart: true,
+                    })}
+                  </View>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    scrollEnabled={source !== 'kg'}
+                    contentContainerStyle={styles.cardsRowScroll}
+                  >
+                    {renderQuickCard({
+                      title: t('my_page_card_daily'),
+                      subtitle: dailySubtitle,
+                      onPress: () => openOnlineRec('daily'),
+                      fixedWidth: onlineCardWidth,
+                    })}
+                    {renderQuickCard({
+                      title: t('list_name_love'),
+                      subtitle: t('my_page_count_songs', { num: favCardSongs }),
+                      onPress: openFavCard,
+                      withHeart: true,
+                      fixedWidth: onlineCardWidth,
+                    })}
+                    {source === 'wy'
+                      ? renderQuickCard({
+                          title: t('my_page_card_cloud'),
+                          subtitle: t('my_page_card_cloud_sub'),
+                          onPress: () => openOnlineRec('cloud'),
+                          fixedWidth: onlineCardWidth,
+                        })
+                      : null}
+                    {source === 'tx'
+                      ? renderQuickCard({
+                          title: t('my_page_card_guess'),
+                          subtitle: t('my_page_card_guess_sub'),
+                          onPress: () => openOnlineRec('guess'),
+                          fixedWidth: onlineCardWidth,
+                        })
+                      : null}
+                  </ScrollView>
+                )}
               </EnterBlock>
 
               <EnterBlock>
@@ -1014,13 +1018,11 @@ export default memo(
         <PlatformPlaylistDialogs state={manage} />
 
         {onlineDetail && (
-          <View style={[StyleSheet.absoluteFill, styles.detailOverlay]}>
-            <SonglistDetail
-              info={onlineDetail}
-              onBack={closeOnlineDetail}
-              initialScrollToInfo={null}
-            />
-          </View>
+          <SlideInFromRight onClosed={closeOnlineDetail}>
+            {(close) => (
+              <SonglistDetail info={onlineDetail} onBack={close} initialScrollToInfo={null} />
+            )}
+          </SlideInFromRight>
         )}
       </>
     )

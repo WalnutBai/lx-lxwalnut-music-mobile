@@ -1,4 +1,4 @@
-import { getAnnouncementInfo, DEBUG_MODE, BETA_MODE, BETA_FORCE_SHOW } from '@/utils/announcement'
+import { getAnnouncementInfo, DEBUG_MODE } from '@/utils/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementState from '@/store/announcement/state'
 import { getLocalAnnouncementId, saveLocalAnnouncementId } from '@/utils/data'
@@ -8,7 +8,7 @@ import { Navigation } from 'react-native-navigation'
 export const showModal = async () => {
   if (announcementState.showModal) return
 
-  if (announcementState.announcementInfo && !BETA_FORCE_SHOW) {
+  if (announcementState.announcementInfo) {
     const id = announcementState.announcementInfo.announcementId
     saveLocalAnnouncementId(id)
     announcementActions.setLocalAnnouncementId(id)
@@ -44,41 +44,13 @@ export const checkAnnouncement = async (silent = false) => {
       return
     }
 
-    if (DEBUG_MODE && !BETA_MODE) {
+    if (DEBUG_MODE) {
       announcementActions.setAnnouncementInfo({
         announcementInfo,
         status: 'idle',
       })
       if (!silent) {
         await showModal()
-      }
-      return
-    }
-
-    if (BETA_MODE) {
-      if (BETA_FORCE_SHOW) {
-        announcementActions.setAnnouncementInfo({
-          announcementInfo,
-          status: 'idle',
-        })
-        if (!silent) {
-          await showModal()
-        }
-        return
-      }
-
-      const localId = await getLocalAnnouncementId()
-
-      if (localId !== announcementInfo.announcementId) {
-        announcementActions.setAnnouncementInfo({
-          announcementInfo,
-          status: 'idle',
-        })
-        if (!silent) {
-          await showModal()
-        }
-      } else {
-        announcementActions.setAnnouncementInfo({ status: 'idle' })
       }
       return
     }
@@ -104,8 +76,6 @@ export const checkAnnouncement = async (silent = false) => {
 }
 
 export const dismissAnnouncement = async () => {
-  if (BETA_FORCE_SHOW) return
-
   if (announcementState.announcementInfo) {
     const oldId = announcementState.announcementInfo.announcementId
     saveLocalAnnouncementId(oldId)

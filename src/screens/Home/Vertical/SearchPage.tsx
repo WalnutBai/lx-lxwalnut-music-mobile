@@ -31,6 +31,7 @@ import SonglistDetail from '@/screens/SonglistDetail'
 import type { ListInfoItem } from '@/store/search/songlist/state'
 import SearchList, { type ListType } from '@/screens/Home/Views/Search/List'
 import PageTopBar from './PageTopBar'
+import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { SEARCH } from '@/theme/sectionMetrics'
 
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
@@ -269,20 +270,18 @@ const SearchPage = memo(() => {
     )
   }, [source, type])
 
-  
   const chipEm = setSpText(S.chipFont)
-  
+
   const chipW = useCallback(
     (label: string) => chipTextWidth(label, chipEm) + S.chipPaddingH * 2 + 2,
     [chipEm]
   )
 
-  
   const pillWidth = useMemo(
     () => chipW(t(`search_type_${type}`)) + S.pillShellPad * 2 + 2,
     [chipW, t, type]
   )
-  
+
   const curtainWidth = useMemo(
     () =>
       Math.max(...SEARCH_TYPES.map((item) => chipW(t(`search_type_${item}`)))) +
@@ -523,7 +522,6 @@ const SearchPage = memo(() => {
               style={[
                 styles.boardBox,
                 {
-                  
                   backgroundColor: surface.surface,
                   borderColor: surface.border,
                 },
@@ -560,7 +558,6 @@ const SearchPage = memo(() => {
                   style={[
                     styles.boardBox,
                     {
-                      
                       backgroundColor: surface.surface,
                       borderColor: surface.border,
                     },
@@ -589,13 +586,11 @@ const SearchPage = memo(() => {
       </View>
 
       {selectedList ? (
-        <View style={[styles.detailOverlay]}>
-          <SonglistDetail
-            info={selectedList}
-            onBack={() => setSelectedList(null)}
-            initialScrollToInfo={null}
-          />
-        </View>
+        <SlideInFromRight onClosed={() => setSelectedList(null)}>
+          {(close) => (
+            <SonglistDetail info={selectedList} onBack={close} initialScrollToInfo={null} />
+          )}
+        </SlideInFromRight>
       ) : null}
     </>
   )
@@ -653,12 +648,12 @@ const styles = createStyle({
   pillShell: {
     flexDirection: 'row',
     alignItems: 'center',
-    
+
     justifyContent: 'center',
     height: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
-    
+
     overflow: 'hidden',
   },
   pillShellHidden: {
@@ -693,7 +688,7 @@ const styles = createStyle({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-    
+
     overflow: 'hidden',
   },
   content: {

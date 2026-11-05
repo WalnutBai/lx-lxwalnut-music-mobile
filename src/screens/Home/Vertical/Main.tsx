@@ -1,14 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
-import {
-  Animated,
-  Dimensions,
-  Easing,
-  Keyboard,
-  PanResponder,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { Dimensions, Keyboard, PanResponder, useWindowDimensions, View } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing as REasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
 import SearchPage from './SearchPage'
 import HomePage from './HomePage'
 import LeaderboardPage from './LeaderboardPage'
@@ -45,13 +46,12 @@ import { useTheme } from '@/store/theme/hook'
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 import { orderNavMenus } from '../sidebarNav'
 import { notifyHomePageOpenInstant, notifyHomePageSettle } from './homePageTransition'
-import { homePageTransitionProgress } from './homePageTransition'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
 const ANIM_DURATION = 340
 
-const ANIM_EASING = Easing.out(Easing.quad)
+const ANIM_EASING = REasing.out(REasing.quad)
 
 const SETTLE_THRESHOLD = 0.25
 
@@ -149,32 +149,39 @@ const PageLayer = memo(
 
     offset: number
 
-    progress: Animated.Value
+    progress: SharedValue<number>
 
     content: ReactNode
   }) => {
     const PUSH = offset * PUSH_RATIO
     const theme = useTheme()
-    const translateX = useMemo(() => {
-      if (role === 'outgoing') {
-        return progress.interpolate({ inputRange: [0, 1], outputRange: [0, -PUSH] })
-      }
-      if (role === 'incoming') {
-        return progress.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] })
-      }
-      return role === 'active' ? 0 : offset
-    }, [role, offset, progress, PUSH])
+    const animatedStyle = useAnimatedStyle(() => {
+      const p = progress.value
+      let x = offset
+      if (role === 'outgoing') x = -PUSH * p
+      else if (role === 'incoming') x = offset * (1 - p)
+      else if (role === 'active') x = 0
+      return { transform: [{ translateX: x }] }
+    }, [role, offset, PUSH, progress])
     const hidden = role === 'hidden'
     const isMoving = role === 'incoming' || role === 'outgoing'
 
     return (
       <Animated.View
         collapsable={false}
+        /*
+          Promote the moving pages to a hardware layer for the duration of the transition.
+          With PUSH_RATIO 0.3 two full pages are on screen at once, so without this the UI
+          thread re-renders both subtrees every frame; with it, each page is rasterised once
+          and only a texture is translated. Cleared as soon as the page stops moving, so
+          nothing stays frozen on a stale texture.
+        */
+        renderToHardwareTextureAndroid={isMoving}
         pointerEvents={role === 'active' ? 'auto' : 'none'}
         style={[
           styles.pageLayer,
+          animatedStyle,
           {
-            transform: [{ translateX }],
             opacity: hidden ? 0 : 1,
             zIndex: role === 'incoming' ? 2 : 1,
             // Blocks the translucent page underneath while this one is moving.
@@ -310,7 +317,7 @@ const Main = () => {
   const [transition, setTransition] = useState<NavTransition | null>(null)
   const transitionRef = useRef<NavTransition | null>(null)
 
-  const progress = homePageTransitionProgress
+  const progress = useSharedValue(0)
 
   const dragProgressRef = useRef(0)
   const screenWidthRef = useRef(screenWidth)
@@ -356,7 +363,7 @@ const Main = () => {
 
         notifyHomePageOpenInstant()
       }
-      progress.setValue(0)
+      progress.value = 0
       global.lx.homePagerIdle = true
 
       const id = indexMap[index]
@@ -411,7 +418,7 @@ const Main = () => {
   const resetAfterAbort = useCallback(() => {
     transitionRef.current = null
     setTransition(null)
-    progress.setValue(0)
+    progress.value = 0
     global.lx.homePagerIdle = true
   }, [progress])
   const resetAfterAbortRef = useRef(resetAfterAbort)
@@ -438,25 +445,19 @@ const Main = () => {
 
   useEffect(() => {
     if (!transition) return
-    progress.setValue(0)
-    const anim = Animated.timing(progress, {
-      toValue: 1,
-      duration: ANIM_DURATION,
-      easing: ANIM_EASING,
-      useNativeDriver: true,
-    })
-    anim.start(({ finished }) => {
+    progress.value = 0
+    progress.value = withTiming(1, { duration: ANIM_DURATION, easing: ANIM_EASING }, (finished) => {
       if (finished) {
-        commitRef.current(transition.to)
+        runOnJS(commitRef.current)(transition.to)
         return
       }
       if (__DEV__) {
         console.log('[ABC] ⚠ 位移动画被打断，强制回到静止态')
       }
-      resetAfterAbortRef.current()
+      runOnJS(resetAfterAbortRef.current)()
     })
     return () => {
-      anim.stop()
+      cancelAnimation(progress)
     }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -464,8 +465,8 @@ const Main = () => {
 
   useEffect(() => {
     if (transition) return
-    progress.stopAnimation()
-    progress.setValue(0)
+    cancelAnimation(progress)
+    progress.value = 0
   }, [transition, progress])
 
   const swipeEnabled =
@@ -502,36 +503,33 @@ const Main = () => {
           const width = Math.max(1, screenWidthRef.current)
           const p = Math.min(1, Math.max(0, Math.abs(g.dx) / width))
           dragProgressRef.current = p
-          progress.setValue(p)
+          progress.value = p
         },
         onPanResponderRelease: (_e, g) => {
           const current = transitionRef.current
           if (!current) return
           const p = dragProgressRef.current
           const shouldComplete = p > SETTLE_THRESHOLD || Math.abs(g.vx) > 0.35
-          Animated.timing(progress, {
-            toValue: shouldComplete ? 1 : 0,
-            duration: shouldComplete ? ANIM_DURATION * (1 - p) : ANIM_DURATION * p,
-            easing: ANIM_EASING,
-            useNativeDriver: true,
-          }).start(({ finished }) => {
-            if (shouldComplete && finished) {
-              commit(current.to)
-              return
+          progress.value = withTiming(
+            shouldComplete ? 1 : 0,
+            {
+              duration: shouldComplete ? ANIM_DURATION * (1 - p) : ANIM_DURATION * p,
+              easing: ANIM_EASING,
+            },
+            (finished) => {
+              if (shouldComplete && finished) {
+                runOnJS(commit)(current.to)
+                return
+              }
+              runOnJS(resetAfterAbortRef.current)()
             }
-            resetAfterAbortRef.current()
-          })
+          )
         },
         onPanResponderTerminate: () => {
           const current = transitionRef.current
           if (!current) return
-          Animated.timing(progress, {
-            toValue: 0,
-            duration: ANIM_DURATION,
-            easing: ANIM_EASING,
-            useNativeDriver: true,
-          }).start(() => {
-            resetAfterAbortRef.current()
+          progress.value = withTiming(0, { duration: ANIM_DURATION, easing: ANIM_EASING }, () => {
+            runOnJS(resetAfterAbortRef.current)()
           })
         },
       }),

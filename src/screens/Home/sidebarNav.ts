@@ -70,12 +70,13 @@ interface SidebarToolRow {
 
 const TOOLS_SEQUENCE: ReadonlyArray<SidebarToolRow> = [
   { id: 'nav_xiaoai' },
-  { id: 'visualizer', icon: 'svg:web-visualizer' },
   { id: 'recognition', icon: 'svg:music-recognition' },
   { id: 'playStats', icon: 'music_time' },
   { id: 'nav_download' },
   { id: 'nav_plugin_manage' },
   { id: 'nav_theme' },
+  // 可视化排在「主题设置」下面（2026-11-05 用户要求）
+  { id: 'visualizer', icon: 'svg:web-visualizer' },
   { id: 'nav_setting' },
 ]
 

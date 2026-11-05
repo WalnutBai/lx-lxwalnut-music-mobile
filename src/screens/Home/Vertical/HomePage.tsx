@@ -41,6 +41,7 @@ import { useI18n } from '@/lang'
 import songlistState, { type ListInfoItem } from '@/store/songlist/state'
 import SonglistDetail from '@/screens/SonglistDetail'
 import BoardDetail from '@/screens/Home/Views/Leaderboard/BoardDetail'
+import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import {
   BOARD_ROW_LIMIT,
@@ -111,7 +112,7 @@ const S = StyleSheet.create({
   chipsPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    
+
     borderRadius: 999,
     padding: 3,
     overflow: 'hidden',
@@ -241,12 +242,14 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   const [refreshing, setRefreshing] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
   const handledTickRef = useRef(0)
-  
+
   const refreshTickRef = useRef(refreshTick)
   refreshTickRef.current = refreshTick
   const hydratedRef = useRef<FeedSource | null>(null)
   const [openPlaylist, setOpenPlaylist] = useState<ListInfoItem | null>(null)
-  const [playlistScrollInfo, setPlaylistScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+  const [playlistScrollInfo, setPlaylistScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(
+    null
+  )
   const [boardDetail, setBoardDetail] = useState<{
     id: string
     name: string
@@ -302,16 +305,14 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   useEffect(() => {
     let mounted = true
     void (async () => {
-      
       if (hydratedRef.current !== source) {
         const fromMemory = cachedFeed(source)
         const first = fromMemory ?? (await loadForFirstFrame(source))
         if (mounted && first && first.source === source) {
           setFeed(first)
           if (!fromMemory) {
-            
             cacheSnapshot(first)
-            
+
             if (canReuseSnapshot(source, first)) markLoaded(source, first)
           }
         }
@@ -330,8 +331,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         const data = await fetchFeed(source)
         if (!mounted) return
         if (!hasContent(data)) return
-        
-        
+
         setFeed(saveFeed(data))
       } catch (e: any) {
         if (!mounted) return
@@ -350,9 +350,6 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   }, [source, refreshTick])
 
   useEffect(() => {
-    
-    
-    
     handledTickRef.current = refreshTickRef.current
     setFeed(cachedFeed(source) ?? emptyFeed(source))
   }, [source])
@@ -727,15 +724,9 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [t, openPlaylistTarget]
   )
 
-  
   const renderBoard = useCallback(
     ({ item: b }: { item: BoardCard }) => (
-      <GridCard
-        name={b.name}
-        cover={b.cover}
-        width={PX.square}
-        onPress={() => void openBoard(b)}
-      />
+      <GridCard name={b.name} cover={b.cover} width={PX.square} onPress={() => void openBoard(b)} />
     ),
     [openBoard]
   )
@@ -1137,39 +1128,46 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         />
       </View>
       {openPlaylist ? (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { zIndex: 2, backgroundColor: theme['c-main-background'] },
-          ]}
-        >
-          <SonglistDetail
-            info={openPlaylist}
-            onBack={() => setOpenPlaylist(null)}
-            initialScrollToInfo={playlistScrollInfo}
-          />
-        </View>
+        <SlideInFromRight onClosed={() => setOpenPlaylist(null)}>
+          {(close) => (
+            <View
+              style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-main-background'] }]}
+            >
+              <SonglistDetail
+                info={openPlaylist}
+                onBack={close}
+                initialScrollToInfo={playlistScrollInfo}
+              />
+            </View>
+          )}
+        </SlideInFromRight>
       ) : null}
       {boardDetail ? (
-        <BoardDetail
-          source={feed.source}
-          id={boardDetail.id}
-          name={boardDetail.name}
-          cover={boardDetail.cover}
-          initialScrollToInfo={boardScrollInfo}
-          onBack={() => setBoardDetail(null)}
-        />
+        <SlideInFromRight onClosed={() => setBoardDetail(null)}>
+          {(close) => (
+            <BoardDetail
+              source={feed.source}
+              id={boardDetail.id}
+              name={boardDetail.name}
+              cover={boardDetail.cover}
+              initialScrollToInfo={boardScrollInfo}
+              onBack={close}
+            />
+          )}
+        </SlideInFromRight>
       ) : null}
       {detail ? (
-        <View style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
-          <SonglistDetail
-            info={cardDetailInfo}
-            onBack={() => setDetail(null)}
-            initialScrollToInfo={detailScrollInfo}
-            useLocalData
-            localMusics={detail.songs as unknown as LX.Music.MusicInfoOnline[]}
-          />
-        </View>
+        <SlideInFromRight onClosed={() => setDetail(null)}>
+          {(close) => (
+            <SonglistDetail
+              info={cardDetailInfo}
+              onBack={close}
+              initialScrollToInfo={detailScrollInfo}
+              useLocalData
+              localMusics={detail.songs as unknown as LX.Music.MusicInfoOnline[]}
+            />
+          )}
+        </SlideInFromRight>
       ) : null}
     </>
   )
