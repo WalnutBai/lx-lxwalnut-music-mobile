@@ -10,7 +10,6 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle, toast } from '@/utils/tools'
 
 import { httpFetch } from '@/utils/request'
-import useBottomInset from '@/hooks/useBottomInset'
 import ScriptImportExport, {
   type ScriptImportExportType,
 } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/ScriptImportExport'
@@ -35,7 +34,6 @@ type Mode = 'select' | 'url'
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
-    const bottomInset = useBottomInset()
     const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
@@ -43,20 +41,12 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     const [mode, setMode] = useState<Mode>('select')
     const [url, setUrl] = useState('')
     const [busy, setBusy] = useState(false)
-    const [keyboardVisible, setKeyboardVisible] = useState(false)
 
     useEffect(() => {
-      const showSubscription = Keyboard.addListener('keyboardDidShow', () =>
-        setKeyboardVisible(true)
-      )
       const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
-        setKeyboardVisible(false)
         urlInputRef.current?.blur()
       })
-      return () => {
-        showSubscription.remove()
-        hideSubscription.remove()
-      }
+      return () => hideSubscription.remove()
     }, [])
 
     
