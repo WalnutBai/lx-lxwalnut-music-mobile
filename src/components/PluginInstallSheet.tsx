@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Keyboard, TouchableOpacity, View } from 'react-native'
 
-import BottomSheet, { type BottomSheetType } from '@/components/common/BottomSheet'
+import AnimatedSlideUpPanel, {
+  type AnimatedSlideUpPanelType,
+} from '@/components/common/AnimatedSlideUpPanel'
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
@@ -31,7 +33,7 @@ type Mode = 'select' | 'url'
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
-    const sheetRef = useRef<BottomSheetType>(null)
+    const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
 
@@ -108,7 +110,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
     return (
       <>
-        <BottomSheet ref={sheetRef} onHide={() => onVisibleChange?.(false)}>
+        <AnimatedSlideUpPanel ref={sheetRef} onHide={() => onVisibleChange?.(false)}>
           <View style={styles.sheet}>
             {mode === 'select' ? (
               <>
@@ -172,7 +174,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
             )}
             <View style={{ height: 8 }} />
           </View>
-        </BottomSheet>
+        </AnimatedSlideUpPanel>
 
         <ScriptImportExport ref={localImportRef} />
       </>
