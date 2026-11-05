@@ -4,7 +4,6 @@ import { Keyboard, TouchableOpacity, View } from 'react-native'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
-import Dialog, { type DialogType } from '@/components/common/Dialog'
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
@@ -18,6 +17,8 @@ import { handleImportScript } from '@/screens/Home/Views/Setting/settings/Basic/
 
 const HEADER_HEIGHT = 56
 const ROW_HEIGHT = 54
+const URL_ROW_HEIGHT = 58
+const INPUT_BOX_HEIGHT = 40
 
 export interface PluginInstallSheetType {
   show: () => void
@@ -27,14 +28,16 @@ interface PluginInstallSheetProps {
   onVisibleChange?: (visible: boolean) => void
 }
 
+type Mode = 'select' | 'url'
+
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
     const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
-    const urlDialogRef = useRef<DialogType>(null)
 
+    const [mode, setMode] = useState<Mode>('select')
     const [url, setUrl] = useState('')
     const [busy, setBusy] = useState(false)
 
@@ -49,6 +52,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       ref,
       () => ({
         show() {
+          setMode('select')
           setUrl('')
           setBusy(false)
           sheetRef.current?.setVisible(true)
@@ -75,18 +79,15 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     }
 
     const handlePickUrl = () => {
-      close()
+      setMode('url')
       setTimeout(() => {
-        urlDialogRef.current?.setVisible(true)
-        setTimeout(() => {
-          urlInputRef.current?.focus()
-        }, 260)
-      }, 220)
+        urlInputRef.current?.focus()
+      }, 80)
     }
 
-    const handleCancelUrl = () => {
+    const handleBackToSelect = () => {
       urlInputRef.current?.blur()
-      urlDialogRef.current?.setVisible(false)
+      setMode('select')
     }
 
     const handleConfirm = async () => {
@@ -102,7 +103,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
         if (!script.length) throw new Error('内容为空')
         if (script.length > 9_000_000) throw new Error('脚本过大')
         await handleImportScript(script)
-        handleCancelUrl()
+        close()
         setUrl('')
       } catch (err: any) {
         toast(`安装失败：${err?.message ?? err}`, 'long')
@@ -113,66 +114,71 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
     return (
       <>
-        <AnimatedSlideUpPanel ref={sheetRef} onHide={handlePanelHide} inline>
+        <AnimatedSlideUpPanel ref={sheetRef} onHide={handlePanelHide} inline keyboardAware>
           <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
-            <View style={styles.header}>
-              <Text size={16} color={theme['c-font']}>
-                安装插件
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickLocal}>
-              <Text size={15} color={theme['c-font']}>
-                从本地安装插件
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickUrl}>
-              <Text size={15} color={theme['c-font']}>
-                从网络安装插件
-              </Text>
-            </TouchableOpacity>
+            {mode === 'select' ? (
+              <>
+                <View style={styles.header}>
+                  <Text size={16} color={theme['c-font']}>
+                    安装插件
+                  </Text>
+                </View>
+                <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickLocal}>
+                  <Text size={15} color={theme['c-font']}>
+                    从本地安装插件
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.row} activeOpacity={0.55} onPress={handlePickUrl}>
+                  <Text size={15} color={theme['c-font']}>
+                    从网络安装插件
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <View style={styles.urlRow}>
+                <TouchableOpacity
+                  style={styles.urlBtn}
+                  activeOpacity={0.55}
+                  onPress={handleBackToSelect}
+                >
+                  <Text size={15} color={theme['c-font-label']}>
+                    取消
+                  </Text>
+                </TouchableOpacity>
+                <View
+                  style={[
+                    styles.inputBox,
+                    { backgroundColor: theme['c-primary-input-background'] },
+                  ]}
+                >
+                  <Input
+                    ref={urlInputRef}
+                    value={url}
+                    onChangeText={setUrl}
+                    placeholder="输入插件URL"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                  />
+                </View>
+                <TouchableOpacity
+                  style={[styles.urlBtn, styles.urlBtnRight]}
+                  activeOpacity={0.55}
+                  disabled={busy}
+                  onPress={handleConfirm}
+                >
+                  <Text
+                    size={15}
+                    color={busy ? theme['c-font-label'] : theme['c-primary-font-active']}
+                  >
+                    {busy ? '安装中…' : '确认'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <View style={{ height: 8 }} />
           </View>
         </AnimatedSlideUpPanel>
-
-        <Dialog ref={urlDialogRef} title="安装插件" closeBtn={false} width="86%">
-          <View style={styles.dialogBody}>
-            <View style={[styles.inputBox, { backgroundColor: theme['c-primary-input-background'] }]}>
-              <Input
-                ref={urlInputRef}
-                value={url}
-                onChangeText={setUrl}
-                placeholder="输入插件URL"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-              />
-            </View>
-            <View style={styles.dialogActions}>
-              <TouchableOpacity
-                style={styles.dialogBtn}
-                activeOpacity={0.55}
-                onPress={handleCancelUrl}
-              >
-                <Text size={15} color={theme['c-font-label']}>
-                  取消
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.dialogBtn}
-                activeOpacity={0.55}
-                disabled={busy}
-                onPress={handleConfirm}
-              >
-                <Text
-                  size={15}
-                  color={busy ? theme['c-font-label'] : theme['c-primary-font-active']}
-                >
-                  {busy ? '安装中…' : '确认'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Dialog>
 
         <ScriptImportExport ref={localImportRef} />
       </>
@@ -196,26 +202,25 @@ const styles = createStyle({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-  dialogBody: {
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+  urlRow: {
+    height: URL_ROW_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  urlBtn: {
+    minWidth: 56,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  urlBtnRight: {
+    alignItems: 'flex-end',
   },
   inputBox: {
-    marginTop: 4,
-    height: 44,
+    flex: 1,
+    height: INPUT_BOX_HEIGHT,
     borderRadius: 10,
     paddingHorizontal: 10,
-    justifyContent: 'center',
-  },
-  dialogActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: 8,
-  },
-  dialogBtn: {
-    minWidth: 72,
-    paddingVertical: 10,
-    alignItems: 'center',
     justifyContent: 'center',
   },
 })

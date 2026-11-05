@@ -72,7 +72,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const { height: windowHeight } = useWindowSize()
     
     const bottomInset = useBottomInset()
-    const { keyboardShown, keyboardHeight } = useKeyboard()
+    const { keyboardShown, keyboardHeight, keyboardTop } = useKeyboard()
     const [isVisible, setIsVisible] = useState(false)
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const hideStatusBar = useSettingValue('common.hideStatusBar')
@@ -249,11 +249,28 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
 
     const portal = inline && overlayHost != null
     const hiddenButKeepMounted = keepMounted && portal && !isVisible
-    const keyboardPad = keyboardAware && keyboardShown ? keyboardHeight : 0
+    const screenHeight = Dimensions.get('screen').height
+    const keyboardGap =
+      keyboardTop > 0 ? Math.round(screenHeight - keyboardTop) : keyboardHeight
+    const keyboardPad = keyboardAware && keyboardShown ? Math.max(keyboardGap, 0) : 0
     const panelInsets =
       keyboardPad > 0
         ? { bottom: 0, paddingBottom: keyboardPad }
         : { bottom: inline ? 0 : -bottomInset, paddingBottom: bottomInset }
+
+    useEffect(() => {
+      if (!keyboardAware || !keyboardShown) return
+      console.log(
+        '[KB_AVOID] screenHeight=' +
+          screenHeight +
+          ' keyboardTop=' +
+          keyboardTop +
+          ' keyboardHeight=' +
+          keyboardHeight +
+          ' pad=' +
+          keyboardPad
+      )
+    }, [keyboardAware, keyboardShown, keyboardTop, keyboardHeight, keyboardPad, screenHeight])
     const content = isVisible ? (
       <View style={styles.overlay}>
         <TouchableWithoutFeedback onPress={hide}>
