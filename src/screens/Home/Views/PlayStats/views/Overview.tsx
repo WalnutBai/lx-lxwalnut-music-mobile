@@ -237,7 +237,7 @@ export default memo(({ list, now }: Props) => {
     'showAllRecent=',
     showAllRecent,
     'order=',
-    JSON.stringify(recent.map((i, idx) => `${idx + 1}.${i.name}`))
+    JSON.stringify(recent.map((i, index) => `${index + 1}.${i.name}`))
   )
   const rankByTime = useMemo(() => buildTopSongs(list, 'time', 10), [list])
   const rankByCount = useMemo(() => buildTopSongs(list, 'count', 10), [list])

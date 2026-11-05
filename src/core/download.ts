@@ -796,8 +796,8 @@ export const pauseAllTasks = () => {
         })
       }
     } else if (task.status === 'waiting') {
-      const idx = taskQueue.findIndex((t) => t.id === task.id)
-      if (idx > -1) taskQueue.splice(idx, 1)
+      const index = taskQueue.findIndex((t) => t.id === task.id)
+      if (index > -1) taskQueue.splice(index, 1)
     }
   }
   downloadActions.updateTasksStatus(

@@ -210,9 +210,9 @@ async function handleSearchSong(query: string, platform?: string): Promise<void>
   await playlistService.loadPlaylistSilent(songs, `${query} (${sourceName}搜索结果)`)
   try {
     await playlistService.playIndex(0)
-    const cur = playlistService.getCurrent()
-    if (cur) {
-      toast(`正在播放: ${cur.song.name}`)
+    const current = playlistService.getCurrent()
+    if (current) {
+      toast(`正在播放: ${current.song.name}`)
     }
   } catch (err: any) {
     log.warn(
@@ -514,11 +514,11 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
         try {
           await playlistService.playIndex(cmd.index)
           const castCur = xiaoaiCast.getAppPlayerNowPlaying()
-          const cur = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
+          const current = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
           if (castCur) {
             toast(`正在播放第 ${castCur.index + 1}/${castCur.total} 首: ${castCur.name}`)
-          } else if (cur) {
-            toast(`正在播放第 ${cur.index + 1}/${cur.total} 首: ${cur.song.name}`)
+          } else if (current) {
+            toast(`正在播放第 ${current.index + 1}/${current.total} 首: ${current.song.name}`)
           }
         } catch (err: any) {
           log.warn(`XIAOAI play_index_failed index=${cmd.index} reason=${err?.message} action=skip`)
@@ -532,9 +532,9 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       try {
         await playlistService.playNext()
         const castCur = xiaoaiCast.getAppPlayerNowPlaying()
-        const cur = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
+        const current = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
         if (castCur) toast(`下一首: ${castCur.name} (${castCur.index + 1}/${castCur.total})`)
-        else if (cur) toast(`下一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
+        else if (current) toast(`下一首: ${current.song.name} (${current.index + 1}/${current.total})`)
       } catch (err: any) {
         log.warn(`XIAOAI play_next_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是最后一首')
@@ -546,9 +546,9 @@ async function handleCommand(cmd: VoiceCommand): Promise<void> {
       try {
         await playlistService.playPrev()
         const castCur = xiaoaiCast.getAppPlayerNowPlaying()
-        const cur = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
+        const current = xiaoaiCast.isCastActive() ? null : playlistService.getCurrent()
         if (castCur) toast(`上一首: ${castCur.name} (${castCur.index + 1}/${castCur.total})`)
-        else if (cur) toast(`上一首: ${cur.song.name} (${cur.index + 1}/${cur.total})`)
+        else if (current) toast(`上一首: ${current.song.name} (${current.index + 1}/${current.total})`)
       } catch (err: any) {
         log.warn(`XIAOAI play_prev_failed reason=${err?.message} action=skip`)
         toast(err?.message || '已经是第一首')
@@ -818,15 +818,15 @@ export async function executeTextCommand(text: string): Promise<TextCommandResul
   await handleCommand(cmd)
 
   const nowPlaying = playlistService.getDisplaySong()
-  const cur = playlistService.getCurrent()
+  const current = playlistService.getCurrent()
   if (nowPlaying) {
     result.songName = nowPlaying.name
     result.songSinger = nowPlaying.singer
   }
-  if (cur) {
-    result.trackIndex = cur.index
-    result.trackTotal = cur.total
-    result.playlistName = cur.name
+  if (current) {
+    result.trackIndex = current.index
+    result.trackTotal = current.total
+    result.playlistName = current.name
   }
   return result
 }

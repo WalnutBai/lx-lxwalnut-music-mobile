@@ -343,11 +343,11 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
           const img = images[currentPage]
           if (!img) return null
           const imgList = Array.isArray(img) ? img : [img]
-          return imgList.map((url, idx) => {
+          return imgList.map((url, index) => {
             if (!url || url.trim() === '') return null
             const imageSource = resolveImageSource(url)
             return imageSource ? (
-              <Image key={idx} source={imageSource} style={styles.image} resizeMode="contain" />
+              <Image key={index} source={imageSource} style={styles.image} resizeMode="contain" />
             ) : null
           })
         })()}

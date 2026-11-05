@@ -87,8 +87,8 @@ const buildCaptchaHtml = (captchaPageUrl: string) => {
 }
 
 const toCaptchaPageUrl = (securityUrl: string) => {
-  const idx = securityUrl.indexOf('?')
-  const query = idx >= 0 ? securityUrl.slice(idx) : ''
+  const index = securityUrl.indexOf('?')
+  const query = index >= 0 ? securityUrl.slice(index) : ''
   return `https://y.qq.com/m/client/safety_captcha/index.html${query}`
 }
 

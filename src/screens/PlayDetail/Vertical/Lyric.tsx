@@ -476,11 +476,11 @@ export default ({ active = true }: { active?: boolean }) => {
     const correct = () => {
       if (cancelled || isPauseScrollRef.current) return
       const infos = listLayoutInfoRef.current
-      const idx = lineRef.current.line
-      const off = infos.prefixOffsets[idx] ?? infos.spaceHeight + idx * infos.avgHeight
+      const index = lineRef.current.line
+      const off = infos.prefixOffsets[index] ?? infos.spaceHeight + index * infos.avgHeight
       if (off === lastOffset) return
       lastOffset = off
-      handleScrollToActive(idx, false)
+      handleScrollToActive(index, false)
     }
     let readyTimer: ReturnType<typeof setTimeout> | null = null
     const timers = [100, 350, 700, 1100, 1600].map((d, i) =>

@@ -44,9 +44,9 @@ const supplementQuality = async (
       })
 
       const results = await Promise.all(promises)
-      results.forEach((info, idx) => {
+      results.forEach((info, index) => {
         if (!info) return
-        const item = needsSupplement[idx]
+        const item = needsSupplement[index]
         const meta = item.meta
         meta._qualitys ??= {}
         meta.qualitys ??= []

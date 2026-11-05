@@ -77,8 +77,8 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
   const goUp = () => {
     if (currentPath === '/' || currentPath === '') return
     const parent = currentPath.replace(/\/+$/, '')
-    const idx = parent.lastIndexOf('/')
-    const p = idx <= 0 ? '/' : parent.substring(0, idx)
+    const index = parent.lastIndexOf('/')
+    const p = index <= 0 ? '/' : parent.substring(0, index)
     setCurrentPath(p)
     setCreating(false)
     void loadDirs(p)

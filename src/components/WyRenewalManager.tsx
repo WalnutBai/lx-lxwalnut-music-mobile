@@ -62,11 +62,11 @@ export default () => {
     let cancelled = false
     void Promise.all(
       fields.map(async (pair) => {
-        const idx = pair.indexOf('=')
-        if (idx <= 0) return
+        const index = pair.indexOf('=')
+        if (index <= 0) return
         await CookieManager.set(
           PAGE_URL,
-          { name: pair.slice(0, idx), value: pair.slice(idx + 1), path: '/' },
+          { name: pair.slice(0, index), value: pair.slice(index + 1), path: '/' },
           true
         )
       })

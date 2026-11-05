@@ -524,9 +524,9 @@ interface LibrarySongLike {
 }
 
 const extOf = (path: string): string => {
-  const idx = path.lastIndexOf('.')
-  if (idx < 0 || idx === path.length - 1) return '未知'
-  return path.slice(idx + 1).toLowerCase()
+  const index = path.lastIndexOf('.')
+  if (index < 0 || index === path.length - 1) return '未知'
+  return path.slice(index + 1).toLowerCase()
 }
 
 const LOSSLESS_EXTS = new Set([

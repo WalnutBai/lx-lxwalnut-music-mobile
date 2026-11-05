@@ -279,9 +279,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       const n = Number(raw)
       return Number.isFinite(n) ? n : null
     }
-    const cur = editMode === 'dark' ? editingTheme?.darkConfig : editingTheme?.config
+    const current = editMode === 'dark' ? editingTheme?.darkConfig : editingTheme?.config
     const other = editMode === 'dark' ? editingTheme?.config : editingTheme?.darkConfig
-    return pick(cur?.extInfo?.[key]) ?? pick(other?.extInfo?.[key]) ?? fallback
+    return pick(current?.extInfo?.[key]) ?? pick(other?.extInfo?.[key]) ?? fallback
   }
   
   const themeBlur = pickBgNum('bg-blur', 0)

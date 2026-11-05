@@ -68,7 +68,6 @@ export default ({ componentId }: Props) => {
 
   const [playerAnimating, setPlayerAnimating] = useState(false)
   useEffect(() => {
-
     playerHiddenAnim.stopAnimation()
     setPlayerAnimating(true)
     const animation = hideBottomPlayer
@@ -97,22 +96,30 @@ export default ({ componentId }: Props) => {
       animation.stop()
     }
   }, [hideBottomPlayer, playerHiddenAnim])
-  const playerTransform = [
-    {
-      translateY: playerHiddenAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0, playerOutDistance],
-      }),
-    },
-    {
-
-      scale: playerHiddenAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }),
-    },
-  ]
+  /*
+    useMemo is a fix, not an optimisation: a rebuilt array here rebuilds both
+    interpolate nodes on every render, and `playerAnimating` toggles on every page
+    transition. Native then throws `disconnectAnimatedNodeFromView ... does not exist`
+    on each Choreographer batch, which surfaced as a full-screen RedBox that swallowed
+    every tap.
+  */
+  const playerTransform = useMemo(
+    () => [
+      {
+        translateY: playerHiddenAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, playerOutDistance],
+        }),
+      },
+      {
+        scale: playerHiddenAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }),
+      },
+    ],
+    [playerHiddenAnim, playerOutDistance]
+  )
 
   const floatingPlayerBar =
     playerBarInContentColumn || isFixedBottomPlayer ? null : (
-
       <Animated.View
         pointerEvents="box-none"
         renderToHardwareTextureAndroid={playerAnimating}

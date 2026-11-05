@@ -311,13 +311,13 @@ const parseInlineTagLine = (line: string): ParsedInlineTagLine | null => {
     rest = rest.slice(match[0].length)
   }
   if (!rawWords.length) return null
-  const words: InlineTagWord[] = rawWords.map((word, idx) => {
+  const words: InlineTagWord[] = rawWords.map((word, index) => {
     if (lineTime != null) {
-      const start = idx === 0 ? lineTime : rawWords[idx - 1].time
+      const start = index === 0 ? lineTime : rawWords[index - 1].time
       return { text: word.text, start, end: Math.max(word.time, start + 30) }
     }
     const start = word.time
-    const end = idx + 1 < rawWords.length ? rawWords[idx + 1].time : word.time + 500
+    const end = index + 1 < rawWords.length ? rawWords[index + 1].time : word.time + 500
     return { text: word.text, start, end: Math.max(end, start + 30) }
   })
   return { lineTime: lineTime ?? rawWords[0].time, words }

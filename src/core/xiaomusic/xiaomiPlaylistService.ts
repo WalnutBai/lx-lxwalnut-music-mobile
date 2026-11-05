@@ -189,13 +189,13 @@ export function getDisplaySong(): {
       duration: durationText(m.interval),
     }
   }
-  const cur = getCurrent()
-  if (cur) {
-    const m = cur.song.musicInfo as any
+  const current = getCurrent()
+  if (current) {
+    const m = current.song.musicInfo as any
     return {
-      name: cur.song.name,
-      singer: cur.song.singer,
-      source: cur.song.source,
+      name: current.song.name,
+      singer: current.song.singer,
+      source: current.song.source,
       pic: m.meta?.picUrl || m.img || '',
       duration: durationText(m.interval),
     }

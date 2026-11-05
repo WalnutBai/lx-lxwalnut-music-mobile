@@ -286,9 +286,9 @@ const Main = () => {
   }, [visibleNavs])
 
   const getInitialIndex = () => {
-    let idx = viewMap[commonState.navActiveId]
-    if (idx == null && visibleNavs.length > 0) idx = 0
-    return idx ?? 0
+    let index = viewMap[commonState.navActiveId]
+    if (index == null && visibleNavs.length > 0) index = 0
+    return index ?? 0
   }
 
   const menuOpenRef = useRef(false)

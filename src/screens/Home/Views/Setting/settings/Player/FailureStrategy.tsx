@@ -355,14 +355,14 @@ export default memo(() => {
       <View style={[styles.list, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`, padding: 8, borderRadius: 8 }]}>
         {}
         <IsEnableFailureStrategy />
-        {strategyList.map((item, idx) => {
-          const anim = animsRef.current[idx] ?? createAnim()
-          const isDragSource = draggingIndex === idx
+        {strategyList.map((item, index) => {
+          const anim = animsRef.current[index] ?? createAnim()
+          const isDragSource = draggingIndex === index
           return (
             <StrategyItem
               key={item.key}
               item={item}
-              index={idx}
+              index={index}
               isDragging={draggingIndex != null}
               isDragSource={isDragSource}
               translateY={anim.translateY}

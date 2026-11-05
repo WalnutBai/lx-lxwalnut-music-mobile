@@ -158,23 +158,23 @@ export default memo(({ showTitle = true }: { showTitle?: boolean }) => {
   const toggle = useCallback(
     (key: keyof AudioFxConfig, enabled: boolean) => {
       patch(key, { enabled } as any, () => {
-        const cur = cfgRef.current
+        const current = cfgRef.current
         switch (key) {
           case 'bass':
             setBassEnabled(enabled)
-            if (enabled) setBassStrength(cur.bass.strength)
+            if (enabled) setBassStrength(current.bass.strength)
             break
           case 'virtualizer':
             setVirtualizerEnabled(enabled)
-            if (enabled) setVirtualizerStrength(cur.virtualizer.strength)
+            if (enabled) setVirtualizerStrength(current.virtualizer.strength)
             break
           case 'loudness':
             setLoudnessEnabled(enabled)
-            if (enabled) setLoudnessGain(cur.loudness.gain)
+            if (enabled) setLoudnessGain(current.loudness.gain)
             break
           case 'reverb':
             setReverbEnabled(enabled)
-            if (enabled) setReverbPreset(cur.reverb.preset)
+            if (enabled) setReverbPreset(current.reverb.preset)
             break
         }
       })

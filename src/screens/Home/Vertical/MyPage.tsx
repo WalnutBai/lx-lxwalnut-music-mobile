@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
+  Easing,
   FlatList,
   Modal,
   RefreshControl,
@@ -84,6 +85,47 @@ const LOCAL_SUBTITLE = 'Ciallo'
 let loveCountCache: number | null = null
 
 let auditionCountCache: number | null = null
+
+const ROW_ENTER_MAX_STAGGER = 6
+
+const MineRowEnter = memo(({ index, children }: { index: number; children: ReactNode }) => {
+  const navActiveId = useNavActiveId()
+  const active = navActiveId === 'nav_my_playlist'
+  const progress = useRef(new Animated.Value(0)).current
+
+  useLayoutEffect(() => {
+    progress.setValue(0)
+  }, [active, progress])
+
+  useEffect(() => {
+    if (!active) return
+    const animation = Animated.sequence([
+      Animated.delay(index < ROW_ENTER_MAX_STAGGER ? index * 60 : 0),
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ])
+    animation.start()
+    return () => animation.stop()
+  }, [active, index, progress])
+
+  return (
+    <Animated.View
+      style={{
+        opacity: progress,
+        transform: [
+          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+          { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  )
+})
 
 export default memo(
   ({
@@ -427,7 +469,8 @@ export default memo(
             onDragCancel={handleDragCancel}
           />
         )
-        return listColumns > 1 ? <View style={styles.listCell}>{content}</View> : content
+        const animated = <MineRowEnter index={index}>{content}</MineRowEnter>
+        return listColumns > 1 ? <View style={styles.listCell}>{animated}</View> : animated
       },
       [
         listColumns,

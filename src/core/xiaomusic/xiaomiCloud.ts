@@ -36,10 +36,10 @@ function getRandom(n: number): string {
 function parseCookie(cookie: string): Record<string, string> {
   const out: Record<string, string> = {}
   cookie.split(';').forEach((p) => {
-    const idx = p.indexOf('=')
-    if (idx < 0) return
-    const k = p.slice(0, idx).trim()
-    const v = p.slice(idx + 1).trim()
+    const index = p.indexOf('=')
+    if (index < 0) return
+    const k = p.slice(0, index).trim()
+    const v = p.slice(index + 1).trim()
     if (k) out[k] = v
   })
   return out

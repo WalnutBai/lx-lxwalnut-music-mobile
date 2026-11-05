@@ -138,10 +138,10 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   useImperativeHandle(ref, () => ({
     show() {
       const current = playlistRef.current
-      const idx = current.findIndex(
+      const index = current.findIndex(
         (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
       )
-      openIndexRef.current = idx > 0 ? idx : undefined
+      openIndexRef.current = index > 0 ? index : undefined
       clearScrollRetries()
       lastScrollOffsetRef.current = 0
       userScrolledRef.current = false
@@ -183,16 +183,16 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
       if (userScrolledRef.current) return
       const current = playlistRef.current
       if (current.length === 0) return
-      const idx = current.findIndex(
+      const index = current.findIndex(
         (item) => ('progress' in item ? item.metadata.musicInfo.id : item.id) === playerMusicInfo.id
       )
-      if (idx <= -1) return
+      if (index <= -1) return
       const firstVisibleCount = Math.max(1, Math.floor(panelHeight / rowH) - 1)
-      if (idx < firstVisibleCount) {
+      if (index < firstVisibleCount) {
         clearScrollRetries()
         return
       }
-      const safeIndex = Math.min(idx, current.length - 1)
+      const safeIndex = Math.min(index, current.length - 1)
       const expectedOffset = rowH * Math.floor(safeIndex / columnCount)
       if (Math.abs(lastScrollOffsetRef.current - expectedOffset) < rowH) {
         clearScrollRetries()

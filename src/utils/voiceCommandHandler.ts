@@ -130,9 +130,9 @@ export function parseVoiceCommand(raw: string): VoiceCommand {
 
   const indexMatch = text.match(/^(?:听|切换)?第([零一二两三四五六七八九十百千万\d]+)首$/)
   if (indexMatch) {
-    const idx = parseChsNumber(indexMatch[1]) - 1
-    if (idx >= 0) {
-      return { type: 'play_index', query: '', raw, index: idx, platform: platform || undefined }
+    const index = parseChsNumber(indexMatch[1]) - 1
+    if (index >= 0) {
+      return { type: 'play_index', query: '', raw, index: index, platform: platform || undefined }
     }
   }
 
