@@ -5,7 +5,7 @@ import Text from './Text'
 
 interface Props {
   children: ReactNode
-  /** 出错时显示的标题（默认「这个界面出错了」） */
+  
   title?: string
 }
 

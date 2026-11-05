@@ -16,7 +16,7 @@ import {
   registerHomePageOpenInstant,
   registerHomePageSettle,
 } from './homePageTransition'
-// 工具页覆盖层：只盖在上面，实体页与侧边栏完全不动
+
 import ToolOverlay from './ToolOverlay'
 
 const MAX_WIDTH = scaleSizeW(420)
@@ -74,27 +74,27 @@ const Content = ({
   // console.log('render drawer content')
 
   const { width: windowWidth } = useWindowDimensions()
-  // 拿不到宽度时兜底，绝不能让位移距离变成 0 / NaN（那会让整块不动、页面全叠在一起）
+  
   const hostWidth = Math.max(1, Math.round(windowWidth || Dimensions.get('window').width || 360))
   const hostTranslateStyle = useMemo(() => ({}), [])
 
-  // 挂载即复位：绝不能让上一次会话残留的位移值(1)把宿主留在 -W
+  
   useEffect(() => {
     homePageTransitionProgress.stopAnimation()
     homePageTransitionProgress.setValue(0)
   }, [])
 
-  // 整块落定那一刻：抽屉已在屏幕外，把状态瞬间置为「关闭」
+  
   useEffect(
     () =>
       registerHomePageSettle(() => {
-        // ── [ABC] 取证（调完删） ──
+        
               drawer.current?.closeDrawerInstant()
       }),
       []
       )
 
-      // 工具页返回实体页：抽屉**无动画**展开（看起来一直开着，而不是关掉再滑出来）
+      
       useEffect(
       () =>
         registerHomePageOpenInstant(() => {
@@ -104,19 +104,9 @@ const Content = ({
       )
 
   return (
-    /*
-      ── 「整块推走」的位移层 ────────────────────────────────────────────────
-
-      切页时**侧栏和当前页作为一整块**向左平移一屏，目标页从右侧进入 ——
-      位移必须包在 `DrawerLayoutFixed` 外面：侧栏是它内部的 overlay，
-      只有包住整个 host 才带得动侧栏。
-
-      进度 `homePageTransitionProgress` 由 `Main.tsx` 驱动（点击 / 手势），
-      落定时它会归零并把抽屉状态瞬间置为关闭（见 `registerHomePageSettle`），
-      所以这里只负责"整块跟着进度左移"。
-    */
+    
     <View style={styles.transitionHost}>
-      {/* 位移层自己**不裁切**：目标页在它右外侧一屏的位置，裁了就会被切掉（只由外层裁） */}
+      {}
       <Animated.View style={[styles.transitionLayer, hostTranslateStyle]}>
         <DrawerLayoutFixed
           ref={drawer}
@@ -139,12 +129,12 @@ const Content = ({
 }
 
 const styles = {
-  // 位移宿主（最外层）：唯一负责裁切的地方 —— 整块左移后那一屏不会画到屏幕外
+  
   transitionHost: {
     flex: 1,
     overflow: 'hidden' as const,
   },
-  // 位移层本身：不裁切，否则右外侧一屏的目标页会被切掉
+  
   transitionLayer: {
     flex: 1,
   },

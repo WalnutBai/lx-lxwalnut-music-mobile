@@ -178,7 +178,7 @@ const styles = createStyle({
     transform: [{ rotate: '90deg' }],
     marginTop: -2,
   },
-  /* 同 Select：去掉 elevation —— 它被圆角裁剪后会在卡片内部留下一块矩形亮斑 */
+
   card: {
     position: 'absolute',
     borderRadius: 12,

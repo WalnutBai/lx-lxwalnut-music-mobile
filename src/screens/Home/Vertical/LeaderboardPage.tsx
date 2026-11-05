@@ -29,7 +29,7 @@ import { Icon } from '@/components/common/Icon'
 import StatusBar from '@/components/common/StatusBar'
 import SectionHeader from '@/components/section/SectionHeader'
 import PageTopBar from './PageTopBar'
-// 竖版歌单卡统一走这一份（首页的推荐歌单也用同一个组件）
+
 import GridCard from './PlaylistGridCard'
 
 import { CARD, PAGE } from '@/theme/sectionMetrics'
@@ -67,17 +67,11 @@ const coversMemory = new Map<string, Record<string, string>>()
 const plazaMemory = new Map<string, PlazaCache>()
 const coverRefreshAttempted = new Set<string>()
 const firstSongCoverCache = new Map<string, string>()
-/**
- * 首曲封面**自动**补图预算（每平台每次会话）。
- *
- * 为什么要预算：`fetchBoardCovers` 整体失败时（快照没落盘 + 接口挂）`covers` 会全空，
- * 25 个榜全算"缺图" → 每个都拉一遍整榜 = 25 次重请求。有预算就一次只补前几张，
- * 结果按平台落盘后下次进页继续补，几轮内收敛，代价封顶。
- */
+
 const AUTO_FIRST_COVER_LIMIT = 4
-/** `${source}__${bangid}` → 本次会话已试过自动补（失败不落盘，但同一会话里不许反复重试） */
+
 const firstSongCoverAttempted = new Set<string>()
-/** 每平台本次会话已用掉的自动补图预算 */
+
 const firstSongCoverUsed = new Map<string, number>()
 
 const resolveBoardSources = () => {
@@ -183,7 +177,7 @@ const Pill = memo(
   }
 )
 
-/* 竖版歌单卡已抽到 `PlaylistGridCard.tsx`（首页与榜单共用同一份），这里只 import */
+
 
 const EmptyState = memo(({ text, onRetry }: { text: string; onRetry: () => void }) => {
   const theme = useTheme()
@@ -273,7 +267,7 @@ const TagDialog = memo(
       <Modal visible transparent animationType="fade" onRequestClose={onDismiss}>
         <View style={styles.dialogMask}>
           <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onDismiss} />
-          {/* 与上游 `panelBase` 一致：面板底只有 `colors.backdrop` 一层 */}
+          {}
           <View style={[styles.dialogCard, { backgroundColor: theme['c-backdrop'] }]}>
             <View style={styles.dialogHandle} />
             {body}
@@ -376,7 +370,7 @@ export default memo(
       void (async () => {
         const skipSnapshot = forceBoardsReload.current
         forceBoardsReload.current = false
-        // 榜单表提到 try 外面：下面「首曲封面自动补图」也要用这份表
+        
         let list: BoardItem[] = []
         try {
           if (skipSnapshot) {
@@ -400,8 +394,8 @@ export default memo(
         if (stale) return
         setBoardsLoading(false)
 
-        // 封面：内存 → 磁盘快照 → 缺图才联网。三档都不动接口（下游 `:407-412`、`:516-542`）
-        // 但**手动下拉刷新时三档快照全部跳过**，否则刷新看起来没反应（见 forceBoardsReload 注释）
+        
+        
         let coverMap: Record<string, string> | null = null
         if (!skipSnapshot) {
           coverMap = coversMemory.get(source) ?? (await readCovers(source)) ?? null
@@ -431,7 +425,7 @@ export default memo(
         const budget = Math.max(0, AUTO_FIRST_COVER_LIMIT - used)
         if (missing.length && budget > 0) {
           const targets = missing.slice(0, budget)
-          // 预算按「尝试数」扣，不按「成功数」：失败的也要占额度，否则一次网络抖动就会被打成连发
+          
           firstSongCoverUsed.set(source, used + targets.length)
           const repaired: Record<string, string> = {}
           for (const board of targets) {
@@ -446,7 +440,7 @@ export default memo(
               firstSongCoverCache.set(cacheKey, pic)
               repaired[board.bangid] = pic
             } catch {
-              // 单张失败不影响其它榜；不落盘，下次会话/下拉刷新再试
+              
             }
           }
           if (Object.keys(repaired).length) {
@@ -648,8 +642,7 @@ export default memo(
       setRefreshing(true)
       coverRefreshAttempted.delete(source)
       coversMemory.delete(source)
-      /* 首曲封面自动补图的会话记录一并清掉：下拉是用户显式要求「重新来一遍」，
-         否则上一轮失败的那两张会被 `firstSongCoverAttempted` 一直挡着。 */
+      
       firstSongCoverUsed.delete(source)
       for (const key of [...firstSongCoverAttempted]) {
         if (key.startsWith(`${source}__`)) firstSongCoverAttempted.delete(key)

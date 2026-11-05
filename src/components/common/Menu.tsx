@@ -107,7 +107,7 @@ const Menu = ({
     const bottomHeight = windowSize.height - buttonPosition.y - buttonPosition.h - 20
     if (menuHeight > topHeight && menuHeight > bottomHeight)
       menuHeight = Math.max(48, Math.max(topHeight, bottomHeight))
-    // 永远不超过屏幕可用高度（否则上下都放不下，只能被切）
+    
     menuHeight = Math.min(menuHeight, windowSize.height - 16)
 
     const menuWidth = menuItemStyle.width

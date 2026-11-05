@@ -24,7 +24,7 @@ import StatusBar from '@/components/common/StatusBar'
 import HorizontalRow, { type HorizontalRowType } from '@/components/section/HorizontalRow'
 import SectionHeader from '@/components/section/SectionHeader'
 import PageTopBar from './PageTopBar'
-// 竖版歌单卡（首页推荐歌单 + 榜单歌单广场共用这一份）
+
 import GridCard from './PlaylistGridCard'
 import { CARD, FONT, PAGE, RADIUS } from '@/theme/sectionMetrics'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
@@ -111,7 +111,7 @@ const S = StyleSheet.create({
   chipsPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    // 与云盘 / 搜索 / 下载页的胶囊统一：全圆角 + 裁圆（原来 radius 20 且不裁，边缘会露直角）
+    
     borderRadius: 999,
     padding: 3,
     overflow: 'hidden',
@@ -241,7 +241,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   const [refreshing, setRefreshing] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
   const handledTickRef = useRef(0)
-  /** 最新一次手动刷新序号（供「切平台」effect 读取，避免把它加进 deps 造成重复执行） */
+  
   const refreshTickRef = useRef(refreshTick)
   refreshTickRef.current = refreshTick
   const hydratedRef = useRef<FeedSource | null>(null)
@@ -302,16 +302,16 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   useEffect(() => {
     let mounted = true
     void (async () => {
-      // 每个平台各读一次它的本地快照：内存 → 磁盘（不看新鲜度，先出内容、不闪空白）
+      
       if (hydratedRef.current !== source) {
         const fromMemory = cachedFeed(source)
         const first = fromMemory ?? (await loadForFirstFrame(source))
         if (mounted && first && first.source === source) {
           setFeed(first)
           if (!fromMemory) {
-            // 磁盘快照先垫进内存：切回来不用再读盘，且过会儿重新拉取时是「在它上面更新」
+            
             cacheSnapshot(first)
-            // 当天 + 同一登录身份 → 直接算已固化，本次一个接口都不打（样式 B）
+            
             if (canReuseSnapshot(source, first)) markLoaded(source, first)
           }
         }
@@ -330,8 +330,8 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         const data = await fetchFeed(source)
         if (!mounted) return
         if (!hasContent(data)) return
-        // saveFeed 会把「这次空掉的区块」用上次的内容补上（样式 B → C 的增量更新），
-        // 界面必须渲染它返回的那一份，否则显示会比缓存里少几块
+        
+        
         setFeed(saveFeed(data))
       } catch (e: any) {
         if (!mounted) return
@@ -350,13 +350,9 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   }, [source, refreshTick])
 
   useEffect(() => {
-    // ⚠️ 不要在这里重置 hydratedRef：本 effect 在「首帧 effect」之后执行，
-    // 重置会把刚做的 hydration 判定抹掉（顺序见上面那个 effect 的注释）。
-    /*
-      手动刷新序号也在这里对齐到「当前值」而不是 0：
-      用户上半小时里下拉过一次（tick=1），切到别的平台时若把它归零，那道固化守卫就会因为
-      `tick !== handled` 立刻真拉一遍 —— 明明本地快照还在当天有效期内。
-    */
+    
+    
+    
     handledTickRef.current = refreshTickRef.current
     setFeed(cachedFeed(source) ?? emptyFeed(source))
   }, [source])
@@ -731,7 +727,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [t, openPlaylistTarget]
   )
 
-  // 榜单卡同样走 `PlaylistGridCard`（与榜单页同一个组件）
+  
   const renderBoard = useCallback(
     ({ item: b }: { item: BoardCard }) => (
       <GridCard

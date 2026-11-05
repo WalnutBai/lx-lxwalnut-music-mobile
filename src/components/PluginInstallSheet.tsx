@@ -26,7 +26,7 @@ export interface PluginInstallSheetType {
 }
 
 interface PluginInstallSheetProps {
-  /** 面板显示 / 收起时通知宿主（宿主据此隐藏右下角那颗 `+`） */
+  
   onVisibleChange?: (visible: boolean) => void
 }
 
@@ -59,11 +59,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       }
     }, [])
 
-    /*
-      每种模式**只占自己需要的高度**（用户报「打开悬浮窗直接把列表盖死了」）。
-      数值必须与 `createStyle` 里那些 height 走同一条缩放曲线（`getLayoutScale`），
-      否则大屏设备上面板会比内容矮，最后一行被裁。
-    */
+    
 
     useImperativeHandle(
       ref,
@@ -79,7 +75,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       [onVisibleChange]
     )
 
-    // 面板真正收场（点背景、返回键、确认后关闭）时才通知宿主把 `+` 放回来
+    
     const handlePanelHide = () => {
       onVisibleChange?.(false)
     }
@@ -90,12 +86,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     }
 
     const handlePickLocal = () => {
-      /*
-        本地安装要先让面板退场再拉系统文件选择器：两个 Modal 叠在一起，
-        Android 上文件选择器会被我们的面板盖住。
-        不依赖 `onHide`（那条链路一旦没触发就等于「点了没反应」），
-        直接给一个略大于关闭动画（180ms）的延时，确定性更高。
-      */
+      
       close()
       setTimeout(() => {
         localImportRef.current?.import()
@@ -103,7 +94,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     }
 
     const handlePickUrl = () => {
-      // 同一个面板内切换内容，不换 Modal —— 点下去立刻能看到输入界面
+      
       setMode('url')
       setTimeout(() => {
         urlInputRef.current?.focus()
@@ -126,9 +117,9 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
         const { body } = await httpFetch(target).promise
         const script = typeof body === 'string' ? body : ''
         if (!script.length) throw new Error('内容为空')
-        // 与 `ScriptImportOnline` 同一个上限：脚本过大一律拒绝，避免把内存打爆
+        
         if (script.length > 9_000_000) throw new Error('脚本过大')
-        // `handleImportScript` 内部已经做了成功/失败的 toast，不再重复提示
+        
         await handleImportScript(script)
         close()
         setUrl('')
@@ -143,19 +134,9 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       <>
         <AnimatedSlideUpPanel
           ref={sheetRef}
-          /*
-            **不传 height**：面板高度 = 内容高度（`AnimatedSlideUpPanel` 的 `panelAuto`）。
-            之前按 56 + 54*2 + inset + 8 手算，任何一项（缩放曲线 / 安全区 / 字体）对不上
-            就会裁掉最后一行或多出一条空带 —— 用户连报三次「底部还是截断」。
-          */
+          
           onHide={handlePanelHide}
-          /*
-            **必须 inline**（页内覆盖层，不用 RN Modal）：Modal 是独立 Dialog，
-            键盘弹出时不一定跟着 resize，面板会被输入法整个盖住 —— 用户原话
-            「输入法窗口的高度早就超过了安装插件窗口的高度，我在输入时完全是盲输」。
-            页内覆盖层走 Activity 的 adjustResize，键盘一弹页面就变矮，`bottom: 0`
-            的面板自然被顶到键盘上方。
-          */
+          
           inline
         >
           <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
@@ -224,12 +205,12 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
                 </View>
               </>
             )}
-            {/* 底部只留 8dp 呼吸位：安全区由宿主页面本身保证（见上面 sheetHeight 的注释） */}
+            {}
             <View style={{ height: 8 }} />
           </View>
         </AnimatedSlideUpPanel>
 
-        {/* 本地安装：复用设置页那套文件选择 + 批量导入（`handleImportLocalFiles`），不重写 */}
+        {}
         <ScriptImportExport ref={localImportRef} />
       </>
     )
@@ -238,7 +219,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
 const styles = createStyle({
   sheet: {
-    // 不能写 `flex: 1`：面板现在是自适应高度，flex 会把内容压成 0 高
+    
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     overflow: 'hidden',

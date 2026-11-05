@@ -386,7 +386,7 @@ export default ({
           <View
             style={{
               ...styles.batchModalCard,
-              // 与底栏同款暗色卡
+
               backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
               borderColor: theme['c-surface-border'],
             }}

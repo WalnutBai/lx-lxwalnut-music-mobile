@@ -21,7 +21,7 @@ const UPSTREAM_ICON_MAP: Partial<Record<string, UpstreamIconName>> = {
   setting: 'cog-8-tooth',
   javascript: 'javascript',
   'download-2': 'arrow-down-tray',
-  // 直接按上游图标名调用（列表内歌曲排序统一图标，见 UpstreamIcon.tsx 的 sort-outline 注释）
+
   'sort-outline': 'sort-outline',
 }
 

@@ -10,7 +10,7 @@ import { adjustColorOpacity } from '../cardColor'
 
 const SongInfoCard = memo(() => {
   const theme = useTheme()
-  // 卡片面统一走 surface（同侧栏 / 设置页），不再自己压一层 c-main-background
+
   const surface = useSurface()
   const musicInfo = usePlayerMusicInfo()
   const { width: windowWidth } = useWindowSize()

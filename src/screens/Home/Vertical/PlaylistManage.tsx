@@ -560,7 +560,7 @@ export const PlaylistRowItem = memo(
     onDragCancel?: () => void
   }) => {
     const theme = useTheme()
-    // 歌单行卡片面：与侧栏 / 我的顶部卡片同一个玻璃纱（原来用的是写死的 c-surface，色调差一档）
+    
     const surface = useSurface()
     const t = useI18n()
 
@@ -637,7 +637,7 @@ export const PlaylistRowItem = memo(
           styles.playlistCard,
           {
             height: ROW_CARD_HEIGHT,
-            // 与侧栏 / 我的顶部卡片完全同款：半透明玻璃纱 + 同一圈描边
+            
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },

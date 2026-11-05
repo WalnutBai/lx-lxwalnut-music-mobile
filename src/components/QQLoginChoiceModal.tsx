@@ -17,7 +17,7 @@ export default forwardRef<QQLoginChoiceModalType, object>((_, ref) => {
   }
   return (
     <Modal ref={modalRef}>
-      {/* 与底栏同款暗色卡（`c-music-bar`，没设过用压实页面底），不再用 12% 黑的页面底 */}
+      {}
       <View
         style={[
           styles.container,

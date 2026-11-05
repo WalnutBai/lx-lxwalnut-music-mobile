@@ -150,7 +150,7 @@ const FixedPlaylistCard = memo(
     enterIndex: number
   }) => {
     const theme = useTheme()
-    // 与侧栏卡片同一个面：`useSurface()` 的玻璃纱，而不是主题里写死的 c-surface
+    
     const surface = useSurface()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
@@ -180,7 +180,7 @@ const FixedPlaylistCard = memo(
           { height: inset ? rowHeight - 8 : rowHeight, paddingHorizontal: s(15) },
           inset && [
             styles.insetCard,
-            // 与侧栏同款：半透明玻璃纱
+            
             { backgroundColor: surface.surface, borderColor: surface.border },
           ],
           enter,
@@ -277,7 +277,7 @@ const PlaylistCard = memo(
     enterIndex: number
   }) => {
     const theme = useTheme()
-    // 与侧栏卡片同一个面
+    
     const surface = useSurface()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
@@ -419,7 +419,7 @@ const PlaylistCard = memo(
             },
             inset && [
               styles.insetCard,
-              // 与侧栏同款：半透明玻璃纱
+              
               { backgroundColor: surface.surface, borderColor: surface.border },
             ],
             enter.transform,
@@ -951,7 +951,7 @@ export default memo(
     }
 
     if (showMusicList) {
-      // `insetTop`：内嵌用法（「我的」页）没有共用顶栏，详情页要自己让出状态栏，
+      
       return <MusicList onBack={handleBackFromDetail} insetTop={showOwnHeader} />
     }
 
@@ -1054,7 +1054,7 @@ export default memo(
               {
                 top: sortMenuPos.y,
                 right: Math.max(12, width - (sortMenuPos.x + sortMenuPos.w)),
-                // 排序菜单：与底栏同款暗色卡
+                
                 backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                 borderColor: theme['c-surface-border'],
               },
@@ -1254,10 +1254,7 @@ const styles = createStyle({
   content: {
     flex: 1,
   },
-  /**
-   * 左边缘右滑返回热区：透明、绝对定位、只占屏宽 30、盖在列表之上。
-   * 宽度与 `MusicList` 的 `EDGE_SWIPE_WIDTH` 一致。
-   */
+  
   edgeSwipeArea: {
     position: 'absolute',
     left: 0,

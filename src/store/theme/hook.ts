@@ -49,11 +49,7 @@ export const useSurface = () => {
       return {
         surface: `rgba(${veil}, ${GLASS_SURFACE_ALPHA})`,
         elevated: `rgba(${veil}, ${Math.min(1, GLASS_SURFACE_ALPHA + 0.15)})`,
-        /*
-          卡片专用：**不透明**的同色面（主题层算好的 `c-card`）。
-          玻璃纱（`surface`）是半透明的，压在壁纸上和压在实色底上颜色不同 ——
-          卡片必须用它，才能"侧栏 / 我的 / 列表 / 设置"处处一致。
-        */
+        
         card: theme['c-card'] || theme['c-surface'],
         border: theme['c-surface-border'],
         glass: true,

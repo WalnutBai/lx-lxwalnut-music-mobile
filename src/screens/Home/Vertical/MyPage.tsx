@@ -543,7 +543,7 @@ export default memo(
           fixedWidth == null ? styles.musicCard : styles.musicCardH,
           fixedWidth == null ? null : { width: fixedWidth },
           {
-            // 与侧栏同款：半透明玻璃纱
+            
             backgroundColor: surface.surface,
             borderColor: surface.border,
             borderWidth: StyleSheet.hairlineWidth,
@@ -635,14 +635,14 @@ export default memo(
             />
           }
           ListHeaderComponent={
-            /* 头部各块依次入场（切回本页时 key 变化 → 重播），见 EnterAnim */
+            
             <EnterAnimProvider replay={isPageActive}>
               <EnterBlock>
               <View
                 style={[
                   styles.userCard,
                   {
-                    // 与侧栏同款：半透明玻璃纱
+                    
                     backgroundColor: surface.surface,
                     borderColor: surface.border,
                     borderWidth: StyleSheet.hairlineWidth,

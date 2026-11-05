@@ -137,7 +137,6 @@ const PanelItem = ({
   )
 }
 
-
 export default memo(
   ({
     hideTabBar = false,
@@ -287,7 +286,7 @@ export default memo(
     const renderSortMenu = () => (
       <>
         {LOCAL_MUSIC_SORT_ORDER.map((s) => (
-          // ⚠️ 排序入口统一用上游 sort-outline（与我的列表/下载管理同一颗图标，非拖动排序）
+
           <PanelItem
             key={s}
             icon="sort-outline"
@@ -468,7 +467,7 @@ export default memo(
             <View
               style={[
                 styles.panel,
-                // 排序面板：与底栏同款暗色卡（原来吃页面底 12% 黑，是块灰纱）
+
                 {
                   backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                   borderColor: theme['c-surface-border'],
@@ -648,7 +647,7 @@ const styles = StyleSheet.create({
     width: 220,
     maxHeight: '75%',
     borderRadius: 8,
-    // 去掉 elevation / 投影：圆角面板在 Android 上会被近似成多边形，内部渗出方形暗斑
+
     overflow: 'hidden',
   },
   panelItem: {

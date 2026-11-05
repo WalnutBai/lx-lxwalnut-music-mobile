@@ -204,7 +204,7 @@ export default ({
   /** Id of the list already scrolled to `initialScrollToInfo`. */
   const initialScrollDoneRef = useRef('')
   const pageBaseColor = useDetailPageBaseColor(detailInfo.imgUrl)
-  /** 自带返回键只属于「覆盖层」形态：页内整页用法（fullscreen=false）由宿主顶栏负责导航 */
+  
   const showBackButton = Boolean(onBack) && (fullscreen || showBack)
   const statusBarHeight = useStatusbarHeight()
   const isDetailOverlay = Boolean(onBack)

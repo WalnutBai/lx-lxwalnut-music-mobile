@@ -62,7 +62,7 @@ const SortRow = ({
   onDragEnd,
 }: RowProps) => {
   const theme = useTheme()
-  // 行卡片面：与侧栏 / 我的 / 下载页同一个玻璃纱
+  
   const surface = useSurface()
 
   const panResponder = useMemo(
@@ -103,7 +103,7 @@ const SortRow = ({
         <Text
           size={12}
           color={theme['c-font-label']}
-          // 版本号可能是一整段说明（`v3.2.8 #1，优化 kw、tx；2、优化 kg…`），必须截断
+          
           numberOfLines={1}
           style={styles.version}
         >
@@ -121,7 +121,7 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
   const t = useI18n()
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
-  // 当前窗口尺寸（判断横竖屏取哪张壁纸，必须放在所有 return 之前）
+  
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const plugins = useUserApiList()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -294,10 +294,7 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
         style={[
           styles.page,
           {
-            /*
-              保持"盖住底下的插件管理页"（不透明），同时把**背景图**画出来 ——
-              与侧栏 / 普通页面同一条链：根底 → 页面底 → 壁纸（主题模糊度 / 透明度）。
-            */
+            
             backgroundColor: theme['c-root-background'],
             paddingTop: statusBarHeight + 8,
           },
@@ -390,7 +387,7 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 11,
-    // 与侧栏卡片同一圈 hairline 描边（颜色在渲染处由 surface.border 给）
+    
     borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 14,
     paddingHorizontal: 8,
@@ -399,19 +396,19 @@ const styles = createStyle({
   handle: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    // 把手永不压缩：名字/版本再长也不能把它挤出去
+    
     flexShrink: 0,
   },
   name: {
     flex: 1,
-    // RN 里文本要能真正压缩，必须给 minWidth: 0，否则长单词会撑开一行
+    
     minWidth: 0,
     paddingLeft: 10,
     paddingRight: 10,
   },
   version: {
     marginRight: 4,
-    // 版本号最多占 45% 宽，超出用省略号；不再无限扩张
+    
     maxWidth: '45%',
     flexShrink: 1,
     minWidth: 0,

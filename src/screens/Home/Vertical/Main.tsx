@@ -1,14 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
-import {
-  Animated,
-  Dimensions,
-  Easing,
-  Keyboard,
-  PanResponder,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { Dimensions, Keyboard, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native'
+import Animated, {
+  Easing as REasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
 import SearchPage from './SearchPage'
 import HomePage from './HomePage'
 import LeaderboardPage from './LeaderboardPage'
@@ -52,12 +52,12 @@ import {
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
-/** 切页动画时长（播放详情页是 300ms，覆盖转场的观感偏快，这里给到 340ms） */
+
 const ANIM_DURATION = 340
 
-const ANIM_EASING = Easing.out(Easing.quad)
+const ANIM_EASING = REasing.out(REasing.quad)
 
-/** 手指拖动占比超过这个值（或甩得够快）就完成切页，否则回弹 */
+
 const SETTLE_THRESHOLD = 0.25
 
 type NavTransition = { from: number; to: number; direction: 1 | -1 }
@@ -72,7 +72,7 @@ const XiaoaiSpeakerPage = () => {
     let currentId: CommonState['navActiveId'] = commonState.navActiveId
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       currentId = id
-      // 同步挂载，理由见 `SongListPage` 里同一处
+      
       if (id == 'nav_xiaoai') setVisible(true)
     }
     const handleHide = () => {
@@ -103,7 +103,7 @@ const LocalMusicPage = () => {
   const component = useMemo(() => <LocalMusic toolsTarget="header" />, [])
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      // 同步挂载，理由见 `SongListPage` 里同一处
+      
       if (id == 'nav_local_music') setVisible(true)
     }
     const handleHide = () => {
@@ -127,7 +127,7 @@ const SettingPage = () => {
   const component = useMemo(() => <Setting />, [])
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
-      // 同步挂载，理由见 `SongListPage` 里同一处
+      
       if (id == 'nav_setting') setVisible(true)
     }
     global.state_event.on('navActiveIdUpdated', handleNavIdUpdate)
@@ -141,15 +141,7 @@ const SettingPage = () => {
 
 type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
 
-/**
- * 单张页面层。**只有被渲染的那一两张页面才会存在**（见 `Main` 的注释）。
- *
- * 位置：
- *   active / outgoing → 铺满容器（本地 0，跟着宿主左移出去）
- *   incoming          → 停在本容器右侧一屏（`left: '100%'`），被宿主左移带进来
- *
- * 这里的日志是取证用的，定位完删。
- */
+
 const PUSH_RATIO = 0.3
 
 const PageLayer = memo(
@@ -162,35 +154,24 @@ const PageLayer = memo(
   }: {
     navId: NAV_ID_Type
     role: PageRole
-    /** 窗口宽度（每页平移一屏的距离） */
+    
     offset: number
-    /** 0 → 1 的进度（`Main` 驱动，引用稳定） */
-    progress: Animated.Value
-    /**
-     * ⚠️ 必须是**稳定引用**（来自 `pageComponents` 的 useMemo），不能在这里现建 JSX。
-     * 之前 `Main` 每次渲染都新建 `<Header/> + <View>`，memo 直接失效 ——
-     * 一次切换要把 10 多个页面全部重渲染一遍，于是"点完等一大截才动"。
-     */
+    
+    progress: SharedValue<number>
+    
     content: ReactNode
   }) => {
-    /*
-      挤压式转场（与演示页 ② 一致）：
-        · 被挤走的那一页只左移 22%（`PUSH`），不再整屏推走 ——
-          侧栏在这一页里，跟着只移 22%，不会甩到屏幕右侧；
-        · 新页仍从右侧整屏滑入。
-      返回时反向：当前页向右整屏退出，上一页从 -22% 回到 0。
-    */
+    
     const PUSH = offset * PUSH_RATIO
     const theme = useTheme()
-    const translateX = useMemo(() => {
-      if (role === 'outgoing') {
-        return progress.interpolate({ inputRange: [0, 1], outputRange: [0, -PUSH] })
-      }
-      if (role === 'incoming') {
-        return progress.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] })
-      }
-      return role === 'active' ? 0 : offset
-    }, [role, offset, progress, PUSH])
+    const animatedStyle = useAnimatedStyle(() => {
+      const p = progress.value
+      let x = offset
+      if (role === 'outgoing') x = -PUSH * p
+      else if (role === 'incoming') x = offset * (1 - p)
+      else if (role === 'active') x = 0
+      return { transform: [{ translateX: x }] }
+    }, [role, offset, PUSH, progress])
     const hidden = role === 'hidden'
     const isMoving = role === 'incoming' || role === 'outgoing'
 
@@ -200,8 +181,8 @@ const PageLayer = memo(
         pointerEvents={role === 'active' ? 'auto' : 'none'}
         style={[
           styles.pageLayer,
+          animatedStyle,
           {
-            transform: [{ translateX }],
             opacity: hidden ? 0 : 1,
             zIndex: role === 'incoming' ? 2 : 1,
             // Blocks the translucent page underneath while this one is moving.
@@ -209,7 +190,7 @@ const PageLayer = memo(
           },
         ]}
       >
-        {/* Header 在这里建：只有本层真正重渲染时才会新建，其余页面被 memo 跳过 */}
+        {}
         {isOwnHeaderPage(navId) ? null : <Header navId={navId} />}
         <View collapsable={false} style={styles.pageBody}>
           {content}
@@ -219,16 +200,13 @@ const PageLayer = memo(
   }
 )
 
-/* 实体页 / 工具页的返回语义见 `./v3BackNav.ts`（顶栏那颗按钮也用它） */
+
 
 const Main = () => {
   const settingDetailTitle = useSettingDetailTitle()
   const isFullscreenDetail = useHideHomeHeader()
   const { width: windowWidth } = useWindowDimensions()
-  /*
-    隐藏页向右让出的距离。三层兜底，绝不允许是 0 / NaN：
-    一旦为 0，所有页面就会叠在同一个位置（用户反复看到的"界面折叠"）。
-  */
+  
   const pageOffset =
     Math.round(windowWidth) ||
     Math.round(Dimensions.get('window').width) ||
@@ -243,10 +221,7 @@ const Main = () => {
     trackEntityNav(commonState.navActiveId)
   }, [commonState.navActiveId])
 
-  /**
-   * 把"当前可见页顺序"注册给返回逻辑：工具页返回时按它向前找最近的实体页，
-   * 保证目标在当前页左侧（pager 转场方向才会是"往回"）。
-   */
+  
   useEffect(() => {
     setVisibleNavIds(visibleNavs.map((nav) => nav.id))
   }, [visibleNavs])
@@ -272,7 +247,7 @@ const Main = () => {
     }
 
     if (toolPage) {
-      // 设置页在覆盖层里也有子页（`settingDetailActive`）：先回设置列表，再关覆盖层
+      
       if (toolPage === 'setting' && (settingDetailTitle || global.lx.settingDetailActive)) {
         if (__DEV__) console.log('[Main.back] 👉 分支1 设置子页退层（覆盖层内）→ true')
         requestSettingDetailBack()
@@ -283,11 +258,7 @@ const Main = () => {
       return true
     }
 
-    /*
-      兜底（安全方向）：`navActiveId` 若残留工具页 id，先切回实体页，绝不让它直接退出应用。
-      工具页正常不会走到这里（它们只在覆盖层里），但历史上确实出现过残留，
-      那一刻按返回会直接退出 App —— 宁可多判断一次。
-    */
+    
     if (!isEntityNav(commonState.navActiveId)) {
       if (__DEV__) console.log('[Main.back] 👉 分支3 nav 残留工具页 id，兜底回实体页 → true')
       backToEntityNav()
@@ -335,7 +306,7 @@ const Main = () => {
 
   const menuOpenRef = useRef(false)
   const menuOpenBeforeToolRef = useRef(false)
-  /** 本次切换落定后是否要重新展开抽屉（工具页 → 实体页且进入前是展开的） */
+  
   const reopenMenuRef = useRef(false)
   useEffect(() => {
     const handleMenuVisible = (visible: boolean) => {
@@ -351,18 +322,14 @@ const Main = () => {
   const activeIndexRef = useRef(activeIndex)
   const [transition, setTransition] = useState<NavTransition | null>(null)
   const transitionRef = useRef<NavTransition | null>(null)
-  /*
-    位移不再由每页自己承担，而是**整块**（侧栏 + 当前页）平移 ——
-    见 `homePageTransition.ts`，进度值放在模块里，消费者是 `Content.tsx`
-    包住 `DrawerLayoutFixed` 的那一层。
-  */
+  
   const progress = homePageTransitionProgress
-  /** 手势拖动到的进度（松手时判阈值用） */
+  
   const dragProgressRef = useRef(0)
   const screenWidthRef = useRef(screenWidth)
   screenWidthRef.current = screenWidth
 
-  /** 页码 → 真实 navId（tx/kg 共页、webdav 复用 onedrive 页，规则与改造前一致） */
+  
   const resolveNavId = useCallback(
     (selectedId: NAV_ID_Type): NAV_ID_Type => {
       const onlineNavIds: NAV_ID_Type[] = [
@@ -396,21 +363,17 @@ const Main = () => {
       drawerProbeTransition(false, { surface: 'pager', to: index })
       setActiveIndex(index)
       setTransition(null)
-      /*
-        整块已经停在 -W（侧栏滑出屏幕、目标页就在原位），这里把它**归零**：
-        目标页此时在宿主坐标里是 +W，宿主归零后它正好落在 0 —— 与上一帧逐像素相同。
-        同时通知外部把抽屉状态瞬间落成「关闭」，否则宿主归零会把侧栏一起带回来。
-      */
-      // 抽屉已在 `goTo` 里（点击瞬间）收起了，这里不再重复
+      
+      
       if (settle) notifyHomePageSettle()
       if (reopenMenuRef.current) {
         reopenMenuRef.current = false
-        // 无动画展开：看起来是"一直开着"，而不是"关掉再滑出来"
+        
         notifyHomePageOpenInstant()
       }
       progress.setValue(0)
       global.lx.homePagerIdle = true
-      // ── [ABC] 取证（调完删） ──
+      
       const id = indexMap[index]
       if (!id) return
       const targetId = resolveNavId(id)
@@ -423,11 +386,7 @@ const Main = () => {
     (index: number, animated = true) => {
       const from = activeIndexRef.current
       if (index == null) return
-      /*
-        ⚠️ 点的就是当前页（索引相同）：不会发生位移，也就没有"落定"这一刻，
-        侧栏会一直敞着。这里直接通知收尾 —— **侧栏点完必须自动收起**，
-        只是收起的方式仍然跟着整块位移走（动效不变）。
-      */
+      
       if (index === from) {
         notifyHomePageSettle()
         return
@@ -445,7 +404,7 @@ const Main = () => {
       */
       drawerProbeTransition(true, { surface: 'pager', from, to: index })
       notifyHomePageSettle()
-      // 标记"这次切换完成后要把抽屉展开"，真正的展开在 `commit` 落定之后执行
+      
       reopenMenuRef.current = backToEntity && menuOpenBeforeToolRef.current
 
       if (!animated) {
@@ -484,51 +443,42 @@ const Main = () => {
 
   useEffect(() => {
     if (!transition) return
-    progress.setValue(0)
-    const anim = Animated.timing(progress, {
-      // 进度恒为 0 → 1；方向由每页自己的 `translateX` 插值决定（见 `PageLayer`）
-      toValue: 1,
-      duration: ANIM_DURATION,
-      easing: ANIM_EASING,
-      useNativeDriver: true,
-    })
-    anim.start(({ finished }) => {
-      if (finished) {
-        commitRef.current(transition.to)
-        return
+    progress.value = 0
+    /*
+      Reanimated `withTiming` instead of `Animated.timing().start()`: the shared value is
+      written straight to the UI thread, so the animation starts without waiting for a
+      bridge round-trip. That round-trip is what made the pager's first frame cost
+      ~20ms while the drawer (already Reanimated) paid only ~15ms.
+    */
+    progress.value = withTiming(
+      1,
+      { duration: ANIM_DURATION, easing: ANIM_EASING },
+      (finished) => {
+        if (finished) {
+          runOnJS(commitRef.current)(transition.to)
+          return
+        }
+        if (__DEV__) {
+          console.log('[ABC] ⚠ 位移动画被打断，强制回到静止态')
+        }
+        runOnJS(resetAfterAbortRef.current)()
       }
-      /*
-        ⚠️ 动画被打断（`stop()`）时必须落回一致状态：
-        否则 `transition` 一直不为 null、`progress` 停在 1，宿主卡在 -W → 全部折叠。
-      */
-      if (__DEV__) {
-        console.log('[ABC] ⚠ 位移动画被打断，强制回到静止态')
-      }
-      transitionRef.current = null
-      setTransition(null)
-      progress.setValue(0)
-      global.lx.homePagerIdle = true
-    })
+    )
     return () => {
-      anim.stop()
+      cancelAnimation(progress)
     }
-    // ⚠️ `commit` 不进依赖：它的引用会随 indexMap/viewMap 重建，
-    // 一旦进依赖，动画跑一半就被 cleanup 打断。改用 ref 调用。
+    
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transition, progress])
 
-  /**
-   * 自愈：没有正在进行的切换时，宿主位移必须是 0。
-   * 万一上一轮动画被打断、`commit` 没跑成，这个 effect 会把宿主拉回原位，
-   * 否则「非当前页 + 宿主」互相抵消 → 全部页面叠在屏幕 0 位。
-   */
+  
   useEffect(() => {
     if (transition) return
-    progress.stopAnimation()
-    progress.setValue(0)
+    cancelAnimation(progress)
+    progress.value = 0
   }, [transition, progress])
 
-  /** 手势切页的前置条件（与改造前 setScrollEnabled 的判据一致） */
+  
   const swipeEnabled =
     !!homePageScroll &&
     !isFullscreenDetail &&
@@ -543,7 +493,7 @@ const Main = () => {
         onMoveShouldSetPanResponder: (_e, g) => {
           if (!swipeEnabledRef.current) return false
           if (transitionRef.current) return false
-          // 只认「向左拖」（下一页从右侧进来）；向右拖不接，避免出现自左向右的进入
+          
           if (g.dx > -12) return false
           if (Math.abs(g.dx) <= Math.abs(g.dy) * 1.4) return false
           const from = activeIndexRef.current
@@ -574,18 +524,14 @@ const Main = () => {
             toValue: shouldComplete ? 1 : 0,
             duration: shouldComplete ? ANIM_DURATION * (1 - p) : ANIM_DURATION * p,
             easing: ANIM_EASING,
-            // 与主位移动画同一个值，驱动方式必须一致（JS），见上面那条注释
+            
             useNativeDriver: true,
           }).start(({ finished }) => {
             if (shouldComplete && finished) {
               commit(current.to)
               return
             }
-            /*
-              ⚠️ 取消 / 被打断都必须回到 `progress = 0`（0 = 静止）。
-              这里原来写的是 `setValue(1)` —— 宿主会停在 -W，
-              所有隐藏页（+W）被抵消到屏幕 0 位，就是"全部界面折叠"。
-            */
+            
             transitionRef.current = null
             setTransition(null)
             progress.setValue(0)
@@ -603,7 +549,7 @@ const Main = () => {
           }).start(() => {
             transitionRef.current = null
             setTransition(null)
-            // 同上：静止值是 0，不是 1
+            
             progress.setValue(0)
             global.lx.homePagerIdle = true
           })
@@ -612,13 +558,7 @@ const Main = () => {
     [indexMap.length, progress, commit]
   )
 
-  /**
-   * 外部（抽屉 / 其它页面）改 navActiveId → 切页。
-   *
-   * ⚠️ 必须挂在 `navActiveIdUpdated` 上：抽屉点击改的是 `commonState.navActiveId`，
-   * `viewMap` 不会变。只靠 viewMap 的 effect（下面那个）监听不到，表现就是
-   * 「点侧栏完全没反应、页面进不去」。
-   */
+  
   useEffect(() => {
     const handleNavIdUpdate = (id: CommonState['navActiveId']) => {
       const index = viewMap[id]
@@ -631,7 +571,7 @@ const Main = () => {
     }
   }, [viewMap, goTo])
 
-  /** 页面集合本身变了（navStatus / 分榜开关）时把当前页校正到合法位置 */
+  
   useEffect(() => {
     let index = viewMap[commonState.navActiveId]
     if (index == null && visibleNavs.length > 0) {
@@ -642,7 +582,7 @@ const Main = () => {
     if (activeIndexRef.current !== index) goTo(index)
   }, [viewMap, visibleNavs, goTo])
 
-  /** navStatus 变化导致当前页被隐藏 → 落到第一页 */
+  
   useEffect(() => {
     const handleConfigUpdated = (keys: Array<keyof LX.AppSetting>) => {
       if (!keys.includes('common.navStatus')) return
@@ -658,7 +598,7 @@ const Main = () => {
   const pageComponents = useMemo(() => {
     const map: Partial<Record<NAV_ID_Type, ReactNode>> = {
       nav_search: <SearchPage />,
-      // 插件管理已移出 pager（改由 `navigations.pushToolPageScreen` 栈式进入）
+      
       nav_top: splitLeaderboard ? <LeaderboardPage fixedTab="boards" /> : <LeaderboardPage />,
       nav_plaza_songlist: <LeaderboardPage fixedTab="playlists" />,
       nav_love: (
@@ -735,7 +675,7 @@ const styles = createStyle({
   container: {
     flex: 1,
   },
-  // 所有页面都铺满容器，靠 transform 挪到右侧（数值带兜底，见 Main 里的 pageOffset）
+  
   pageLayer: {
     position: 'absolute' as const,
     top: 0,

@@ -132,7 +132,7 @@ const sameLocalDay = (a: number, b: number): boolean => {
   )
 }
 
-/** 快照是否还「算今天的」：同一天即可复用，跨天必过期（见上方口径说明）。 */
+
 const isFresh = (f: HomeFeedSnapshot): boolean => {
   if (!f.savedAt) return false
   return sameLocalDay(f.savedAt, Date.now())
@@ -160,11 +160,7 @@ export const markLoaded = (source: FeedSource, feed: HomeFeedSnapshot): void => 
 export const canReuseSnapshot = (source: FeedSource, feed: HomeFeedSnapshot): boolean =>
   !mustRefetch.has(source) && isFresh(feed) && (feed.loginMark ?? '') === loginMarkOf(source)
 
-/**
- * 只写进进程内存，**不标记「已固化」**。
- * 冷启动/切平台读到的磁盘快照要先垫进内存：① 切换回来不用再读盘；
- * ② 过期后重新拉取时，`saveFeed` 的增量合并要拿它当底（见 `mergeFeed`）。
- */
+
 export const cacheSnapshot = (feed: HomeFeedSnapshot): void => {
   memory.set(feed.source, feed)
 }
@@ -223,10 +219,7 @@ const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnap
   newAlbums: next.newAlbums.length ? next.newAlbums : prev.newAlbums,
 })
 
-/**
- * 落盘一份首页快照，返回**实际生效的那一份**（可能和入参不同：见 `mergeFeed`）。
- * 调用方必须拿返回值去 `setFeed`，否则界面显示的会比缓存里少几块。
- */
+
 export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
   mustRefetch.delete(feed.source)
   const prev = memory.get(feed.source)

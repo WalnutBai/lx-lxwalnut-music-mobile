@@ -15,7 +15,7 @@ export default memo(
   }: {
     bottom: number
     onPress: () => void
-    /** 面板打开期间把这颗按钮收掉（否则会被面板压住半个） */
+    
     hidden?: boolean
   }) => {
     const theme = useTheme()
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  /** 面板打开期间收掉（`display:none` 同时挡掉触摸，`opacity:0` 拦不住点击） */
+  
   fabHidden: {
     display: 'none',
   },

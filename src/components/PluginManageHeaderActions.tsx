@@ -71,7 +71,7 @@ export default memo(() => {
         onPress={handleMenuPress}
       />
       <PluginSort ref={sortRef} />
-      {/* 音源测试：与排序一样是独立界面（全屏 Modal），不是换页 */}
+      {}
       <SourceTestPage ref={sourceTestRef} />
     </View>
   )

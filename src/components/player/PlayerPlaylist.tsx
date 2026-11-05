@@ -118,7 +118,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  // 模糊度 / 不透明度只认主题里的 `bg-blur` / `bg-opacity`（设置页那两根滑杆已删除）
+  
 
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
@@ -384,10 +384,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 
   return (
     <>
-      {/*
-        `inline`：页内渲染。Activity 是 edge-to-edge（导航条透明），这样面板能一直盖到
-        屏幕最底的小白条区域；走 Modal 的话面板底边会停在导航条上方（用户红框那条）。
-      */}
+      {}
       <AnimatedSlideUpPanel
         ref={panelRef}
         onHide={handlePanelHide}
@@ -401,7 +398,7 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
             backgroundColor: theme['c-root-background'],
           }}
         >
-          {/* 统一面板背景（与「更多操作」/设置弹窗同一份实现） */}
+          {}
           <PanelSheetBackground />
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
@@ -486,12 +483,12 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
 const styles = createStyle({
   panelContent: {
     flex: 1,
-    // 与上游 `panelBase` 的 `rpx(28)` 对齐（≈14dp）
+    
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',
-    // 面板现在铺到屏幕最底（Modal 开了 navigationBarTranslucent），
-    // 留一点底部内距，最后一行不会顶到系统导航条下面
+    
+    
     paddingBottom: 16,
   },
   header: {

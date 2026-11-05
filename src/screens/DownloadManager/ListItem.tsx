@@ -39,7 +39,7 @@ export default memo(
     onRemove: (id: string) => void
   }) => {
     const theme = useTheme()
-    // 卡片面走 surface 体系（与全站卡片、下载页搜索行 / 页签同一个面）
+    
     const surface = useSurface()
     const [task, setTask] = useState(initialTask)
     const errorColor = theme['c-600']
@@ -211,7 +211,7 @@ export default memo(
         style={[
           styles.card,
           {
-            // 与侧栏同款：半透明玻璃纱
+            
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },

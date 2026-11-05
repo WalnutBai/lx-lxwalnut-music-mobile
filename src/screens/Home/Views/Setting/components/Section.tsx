@@ -22,10 +22,7 @@ import { useEnterAnimStyle } from './EnterAnim'
 
 export const SectionFlatContext = createContext(false)
 
-/**
- * 「进场默认展开」：为 true 时分组**忽略上次保存的折叠状态**，每次进场都是展开的。
- * 用途同 `SectionFlatContext`（主题管理独立页）。
- */
+
 export const SectionDefaultExpandedContext = createContext(false)
 
 interface Props {
@@ -43,7 +40,7 @@ interface SectionCardProps {
 }
 export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
   const surface = useSurface()
-  // 平铺模式：不画卡片面（见 `SectionFlatContext` 的注释）
+  
   const flat = useContext(SectionFlatContext)
   const enterAnim = useEnterAnimStyle()
 
@@ -64,7 +61,7 @@ export const SectionCard = ({ children, contentStyle, containerStyle }: SectionC
         style={[
           styles.contentContainer,
           {
-            // 与侧栏同款：半透明玻璃纱（用户要的就是这个透法，不要不透明卡面）
+            
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },
@@ -86,7 +83,7 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
 
   const expandedStatus = useSettingValue('common.sectionExpandedStatus')
   const collapsible = sectionId != null
-  // 主题管理页要求「默认展开」：忽略上次保存的折叠状态
+  
   const forceExpanded = useContext(SectionDefaultExpandedContext)
   const [expanded, setExpanded] = useState(() =>
     forceExpanded ? true : sectionId ? (expandedStatus[sectionId] ?? true) : true
@@ -166,7 +163,7 @@ const styles = createStyle({
     paddingVertical: getIconSize(14),
     overflow: 'hidden',
   },
-  /** 平铺模式：无底、无描边、无圆角，只有上下间距 */
+  
   contentFlat: {
     paddingHorizontal: 0,
     paddingVertical: 0,

@@ -178,8 +178,7 @@ const artistApi = {
           singerMid: artistMid,
           begin: offset,
           num: limit,
-          // ⚠️ order 只有 0=最新 / 1=最热（上游 singer.py OrderType.LATEST/HOT）。
-          // 原来「最新」传 2 是无效值，实测服务端会忽略并回落到默认排序。
+
           order: order === 'hot' ? 1 : 0,
         },
       },

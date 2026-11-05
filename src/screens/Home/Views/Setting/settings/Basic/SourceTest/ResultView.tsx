@@ -73,7 +73,7 @@ const SourceResultCard = ({ result }: CardProps) => {
   const t = useI18n()
   const theme = useTheme()
   console.log('[结果卡] 左侧档位方块版本已加载')
-  // 结果卡片面：与全站卡片同一个玻璃纱
+  
   const surface = useSurface()
   const [bucket, setBucket] = useState<ResultBucket | null>(null)
 
@@ -103,7 +103,7 @@ const SourceResultCard = ({ result }: CardProps) => {
     : entries
 
   const activeColor = bucket ? BUCKET_COLORS[bucket] : null
-  // 不透明色调底要以页面底为基色混出来（卡片面是玻璃纱，透壁纸）
+  
   const pageBase = theme['c-page-base']
 
   return (
@@ -112,7 +112,7 @@ const SourceResultCard = ({ result }: CardProps) => {
         styles.resultItem,
         localStyles.card,
         {
-          // 与全站卡片同款：磨砂玻璃面（壁纸档是 40% 玻璃纱，纯色档是主题实色面）
+          
           backgroundColor: surface.surface,
           borderColor: surface.border,
         },
@@ -144,10 +144,7 @@ const SourceResultCard = ({ result }: CardProps) => {
         <View
           style={[
             styles.errorContainer,
-            /*
-              失败信息框：文字保持原来的红字，只把**底色**做成不透明淡红
-              （原来是 10% 半透明红，透出玻璃卡后发暗发脏）。
-            */
+            
             { backgroundColor: solidTint('#E74C3C', 0.18, pageBase) },
           ]}
         >
@@ -194,7 +191,7 @@ const SourceResultCard = ({ result }: CardProps) => {
             activeColor
               ? {
                   borderLeftColor: activeColor,
-                  // 不透明卡面（alpha = 1 的实色，浓度 20%）：看得见是"一张卡"，但不盖住文字
+                  
                   backgroundColor: solidTint(activeColor, 0.2, pageBase),
                 }
               : {
@@ -216,8 +213,8 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.bucketCell,
                     { borderColor: count > 0 ? color : 'rgba(128,128,128,0.3)' },
-                    // 文字保持原样（状态色），只把**卡片底**做成不透明；
-                    // 选中时底色加浓一档，不靠变白字来区分。
+                    
+                    
                     active
                       ? { backgroundColor: solidTint(color, 0.32, pageBase) }
                       : { backgroundColor: solidTint(color, 0.16, pageBase) },
@@ -267,7 +264,7 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.qualityChip,
                     {
-                      // 底色浓度提到 0.26、描边 1.5：保证在暗色页面上也是一眼可见的方块
+                      
                       backgroundColor: solidTint(
                         QUALITY_COLORS[quality] || '#888888',
                         0.26,
@@ -289,10 +286,7 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.tierBadge,
                     {
-                      /*
-                        文字回退成原来的状态色；底色保留**不透明**（混页面底），
-                        这样字是色板原色，框也不再是透明空框。
-                      */
+                      
                       backgroundColor: solidTint(color, 0.18, pageBase),
                       borderColor: color,
                     },
@@ -330,7 +324,7 @@ const ResultView = ({ results, isTesting = false, elapsedTime = 0, onClear }: Re
           {t('setting_basic_source_test_elapsed', { seconds: elapsedTime })}
         </Text>
       )}
-      {/* 每条结果自己是一张玻璃卡，外层不再铺灰底 */}
+      {}
       <View style={[styles.resultList, localStyles.listPlain]}>
         {results.map((result) => (
           <SourceResultCard key={result.source} result={result} />
@@ -341,10 +335,10 @@ const ResultView = ({ results, isTesting = false, elapsedTime = 0, onClear }: Re
 }
 
 const localStyles = StyleSheet.create({
-  /** 单条结果卡：玻璃纱面 + hairline 描边 + 圆角 12（与全站卡片同款） */
+  
   card: {
     borderWidth: StyleSheet.hairlineWidth,
-    // 覆盖 `styles.resultItem` 原来的下分割线（现在每条是独立卡片）
+    
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
     marginBottom: 10,
@@ -352,7 +346,7 @@ const localStyles = StyleSheet.create({
     paddingHorizontal: 12,
     overflow: 'hidden',
   },
-  /** 结果列表只做容器，不再铺灰底（每条卡片自带底色） */
+  
   listPlain: {
     backgroundColor: 'transparent',
     padding: 0,

@@ -29,7 +29,7 @@ export const saveSongsAsPlaylist = async (
   step(`enter songs=${songs.length}`)
   if (!songs.length) return null
 
-  // 去重：同一个 id 的歌在列表里会被当成同一首（表现为"写了 30 首只剩 1 首"）
+  
   const normalized = normalizeOnlineMusicInfo(songs)
   const seen = new Set<string>()
   const unique = normalized.filter((song) => {
@@ -54,7 +54,7 @@ export const saveSongsAsPlaylist = async (
     step('列表已清空')
   }
 
-  // 先落内存：详情页优先读它，保证一次就能显示全（不依赖存储层回读）
+  
   recSongsCache.set(id, finalSongs)
 
   await addListMusics(id, finalSongs, 'bottom')

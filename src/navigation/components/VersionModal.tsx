@@ -350,7 +350,7 @@ const Content = memo(
 )
 
 const VersionModal = ({ componentId }: { componentId: string }) => {
-  // 同 AnnouncementModal：Overlay 自己消费返回，别让下面的页面把这一下吃掉
+  
   useBackHandler(() => {
     hideModal(componentId)
     return true

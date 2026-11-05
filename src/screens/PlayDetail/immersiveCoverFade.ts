@@ -24,16 +24,6 @@ export const setImmersiveCoverFadeProgress = (value: number) => {
   immersiveCoverFadeProgress.setValue(next)
 }
 
-/*
-  样式三的「副背景」是否已激活。
-
-  样式三背景下层是 `GradientBackground`（真高斯 RenderEffect），上层 `MusicFreeBackground`
-  是不透明黑底 + 封面。**播放主页时下层被整块盖住、一点也看不见**，但它每帧都在跑高斯；
-  页面推入时 RNN 是把整个 content 做位移，这一层会被迫跟着每帧重算 → 转场直接卡住。
-
-  所以它改成按需挂载：只有用户真的翻到歌词页 / 信息页（沉浸层开始淡出）时才挂上，
-  播放主页与转场全程都不存在这一层。
-*/
 let subBgActivated = false
 const subBgListeners = new Set<() => void>()
 
@@ -42,8 +32,6 @@ const activateSubBackground = () => {
   subBgActivated = true
   for (const listener of subBgListeners) listener()
 }
-
-
 
 export const immersiveCoverFadeFromScroll = (
   position: number,

@@ -269,29 +269,20 @@ const SearchPage = memo(() => {
     )
   }, [source, type])
 
-  /**
-   * 与 `Text` 实际字号同源的 em（含系统字号缩放/全局字号设置），估宽用它才不会在放大字号后估小。
-   */
+  
   const chipEm = setSpText(S.chipFont)
-  /**
-   * 一颗胶囊的总宽 = 文字 + 左右内距 2×14 + 2dp 余量。
-   * 余量不是可选项：`createStyle` 会按屏宽对 `paddingHorizontal` 做 `getLayoutScale` 取整，
-   * 实际内距只会比我这里的 14 大一点点，不留余量就会出现「差 1dp 被裁成省略号」。
-   */
+  
   const chipW = useCallback(
     (label: string) => chipTextWidth(label, chipEm) + S.chipPaddingH * 2 + 2,
     [chipEm]
   )
 
-  /** 折叠胶囊外壳宽度（+ 外壳内距 2×3 + 2dp 余量给 hairline 描边） */
+  
   const pillWidth = useMemo(
     () => chipW(t(`search_type_${type}`)) + S.pillShellPad * 2 + 2,
     [chipW, t, type]
   )
-  /**
-   * 窗帘宽度 = 最宽类型名对应的胶囊 + 外壳内距 2×3 + 2dp 余量。
-   * 它必须 ≥ 折叠胶囊宽度（同一张标签表取 max），否则展开时会比按钮本身窄、文字被夹成「...」。
-   */
+  
   const curtainWidth = useMemo(
     () =>
       Math.max(...SEARCH_TYPES.map((item) => chipW(t(`search_type_${item}`)))) +
@@ -532,7 +523,7 @@ const SearchPage = memo(() => {
               style={[
                 styles.boardBox,
                 {
-                  // 与侧栏 / 我的 卡片同一个玻璃纱面
+                  
                   backgroundColor: surface.surface,
                   borderColor: surface.border,
                 },
@@ -569,7 +560,7 @@ const SearchPage = memo(() => {
                   style={[
                     styles.boardBox,
                     {
-                      // 与「热门搜索」那张卡**完全同一套**（原来吃的是主题写死的 c-surface，色温差一档）
+                      
                       backgroundColor: surface.surface,
                       borderColor: surface.border,
                     },
@@ -662,12 +653,12 @@ const styles = createStyle({
   pillShell: {
     flexDirection: 'row',
     alignItems: 'center',
-    /* 居中：内距是 3、`minWidth` 又是按估算给的，只有 justify 居中才能保证文字左右对称 */
+    
     justifyContent: 'center',
     height: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
-    // 与云盘切换同口径：外壳裁圆，涟漪/内部胶囊不会从两端直角溢出
+    
     overflow: 'hidden',
   },
   pillShellHidden: {
@@ -702,7 +693,7 @@ const styles = createStyle({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-    // 去掉 elevation（Android 会按多边形外轮廓投影，圆角里渗出方形暗斑），并裁圆
+    
     overflow: 'hidden',
   },
   content: {

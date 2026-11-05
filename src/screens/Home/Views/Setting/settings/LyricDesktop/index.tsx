@@ -14,12 +14,7 @@ import TextPositionY from './TextPositionY'
 import { useI18n } from '@/lang'
 import Theme from './Theme'
 
-/**
- * 桌面歌词设置。
- *
- * `embedded`：设置首页把它当**独立分组**用（分组卡已经给了标题，这里不要再套一层 Section 标题）；
- * 不传时保持原来的「自带 Section 标题」形态。
- */
+
 export default memo(({ embedded = false }: { embedded?: boolean }) => {
   const t = useI18n()
 

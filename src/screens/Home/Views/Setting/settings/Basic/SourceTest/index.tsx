@@ -82,8 +82,8 @@ export default memo(({ standalone = false }: Props) => {
   const supportedSourcesText = useMemo(() => {
     return (
       sources
-        // `qualityList` 在音源初始化完成前可能整个是 undefined（不是空对象），
-        // 直接下标会抛 TypeError —— 页面就会"打不开"。这里两层可选链。
+        
+        
         .filter((s) => (global.lx.qualityList?.[s.id]?.length ?? 0) > 0)
         .map((s) => s.name)
         .join('、') || t('setting_basic_source_test_none')
@@ -270,7 +270,7 @@ export default memo(({ standalone = false }: Props) => {
 
       {(standalone || expanded) && (
         <>
-          {/* 搜索部分：5 个平台的输入行统一装进一张玻璃卡 */}
+          {}
           <Card style={localStyles.cardSpacing}>
           <View style={styles.keywordsSection}>
             <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
@@ -291,7 +291,7 @@ export default memo(({ standalone = false }: Props) => {
                         styles.keywordInput,
                         {
                           color: theme['c-font'],
-                          // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+                          
               backgroundColor: theme['c-primary-input-background'],
                           textAlign: 'center',
                         },
@@ -360,11 +360,7 @@ export default memo(({ standalone = false }: Props) => {
           </Card>
 
           <Card style={localStyles.cardSpacing}>
-          {/*
-            三行选项：**左对齐**（标签固定列宽 80 → 右侧两列勾选在各个行之间对齐）。
-            之前给整块加了 `alignItems: center`，行宽被压成"内容宽度"，
-            `CheckBox` 内部的 `flexShrink: 1` 就把"串行 / 并行"压成了一个字。
-          */}
+          {}
           <View style={styles.checkboxRow}>
             <Text style={styles.optionGroupLabel}>
               {t('setting_basic_source_test_search_group')}
@@ -447,7 +443,7 @@ export default memo(({ standalone = false }: Props) => {
             </View>
           </View>
 
-          {/* 开始 / 终止：紧跟在居中的选项组之后 */}
+          {}
           <View style={localStyles.actionRow}>
             <Button
               onPress={handleTest}
@@ -467,7 +463,7 @@ export default memo(({ standalone = false }: Props) => {
             </Button>
           </View>
 
-          {/* 分隔线：后半段（超时 / 间隔 / 常用入口）留在这同一张卡片里 */}
+          {}
           <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
 
           <View style={styles.settingsRow}>
@@ -479,7 +475,7 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+                  
               backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
@@ -505,7 +501,7 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+                  
               backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
@@ -531,7 +527,7 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+                  
               backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
@@ -557,7 +553,7 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+                  
               backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
@@ -574,10 +570,7 @@ export default memo(({ standalone = false }: Props) => {
             />
           </View>
 
-          {/*
-            常见问题 / 测试日志 / 测试记录：
-            「新建歌单」同款胶囊按钮，并入上面那张卡片（用户：2/3/4 合成一张）。
-          */}
+          {}
           <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
             <View style={localStyles.pillRow}>
               {[
@@ -636,9 +629,9 @@ export default memo(({ standalone = false }: Props) => {
   )
 })
 
-/** 本页自用样式（玻璃卡 / 居中 / 胶囊按钮） */
+
 const localStyles = StyleSheet.create({
-  /** 玻璃卡片：圆角 12 + 内距 12 + 上下间距 */
+  
   card: {
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
@@ -647,18 +640,14 @@ const localStyles = StyleSheet.create({
     marginBottom: 12,
   },
   cardSpacing: { marginTop: 0 },
-  /** 卡内分隔线：上半段（选项/按钮）与下半段（平台/超时/入口）之间 */
+  
   divider: {
     height: StyleSheet.hairlineWidth,
     marginVertical: 12,
   },
-  /**
-   * 选项行右侧的勾选列：两列等宽。
-   * 这样三行里「第一个勾选项」和「第二个勾选项」的横向起点完全对齐（左右对齐的关键），
-   * 同时给足宽度，`CheckBox` 内部的 `flexShrink` 不会再把"串行 / 并行"压成一个字。
-   */
+  
   optionCol: { flex: 1, minWidth: 0 },
-  /** 开始 / 终止按钮行：居中 */
+  
   actionRow: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -666,7 +655,7 @@ const localStyles = StyleSheet.create({
     gap: 10,
     marginTop: 10,
   },
-  /** 胶囊按钮行（常见问题 / 日志 / 记录）：居中并允许换行 */
+  
   pillRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -674,7 +663,7 @@ const localStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  /** 与「新建歌单」同款胶囊：全圆角 + 内容宽度 + hairline 描边 */
+  
   pill: {
     paddingHorizontal: 10,
     paddingVertical: 6,

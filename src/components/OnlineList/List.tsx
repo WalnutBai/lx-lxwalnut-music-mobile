@@ -12,7 +12,8 @@ import {
 import ListItem, { ITEM_HEIGHT } from './ListItem'
 import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
-import { useSurface, useTheme } from '@/store/theme/hook'
+import { useTheme } from '@/store/theme/hook'
+import RowCard, { ROW_CARD } from '@/components/common/RowCard'
 import settingState from '@/store/setting/state'
 
 import { useWindowSize } from '@/utils/hooks'
@@ -94,7 +95,6 @@ const List = forwardRef<ListType, ListProps>(
     ref
   ) => {
     const theme = useTheme()
-    const surface = useSurface()
     const bottomSafePadding = useBottomPlayerSafePadding()
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
@@ -210,22 +210,12 @@ const List = forwardRef<ListType, ListProps>(
           style={{
             height: rowHeight,
             width: rowInfo.rowWidth,
-            paddingHorizontal: 6.6,
-            paddingVertical: CARD_ROW_GAP / 2,
+            paddingHorizontal: ROW_CARD.insetX,
+            paddingVertical: ROW_CARD.gap / 2,
           }}
         >
-          <View
-            style={[
-              styles.cardInner,
-              {
-                backgroundColor: surface.surface,
-                borderColor: surface.border,
-              },
-              cardStyle,
-            ]}
-          >
-            {row}
-          </View>
+          {}
+          <RowCard style={cardStyle}>{row}</RowCard>
         </View>
       )
     }
@@ -357,12 +347,6 @@ const styles = createStyle({
     flexShrink: 1,
   },
   listContentContainer: {},
-  cardInner: {
-    flex: 1,
-    borderRadius: 7,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
   footer: {
     textAlign: 'center',
     padding: 10,

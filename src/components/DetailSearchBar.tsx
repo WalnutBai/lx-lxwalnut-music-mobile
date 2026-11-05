@@ -8,7 +8,7 @@ export interface DetailSearchBarProps {
   placeholder: string
   value: string
   onChangeText: (text: string) => void
-  /** 精确 / 模糊搜索切换；不传就不显示那颗图标 */
+  
   onToggleSearchMode?: () => void
   isFuzzySearch?: boolean
 }
@@ -72,7 +72,7 @@ export default memo(
 )
 
 const styles = createStyle({
-  /** 与搜索页 `searchBox` 同款；高度 = 返回键直径 34，才能和圆钮同中线 */
+  
   box: {
     flex: 1,
     flexDirection: 'row',

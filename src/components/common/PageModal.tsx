@@ -9,24 +9,24 @@ import { createStyle } from '@/utils/tools'
 
 export interface PageModalButton {
   text: string
-  /** 主色实心按钮（默认关闭仍用普通底色，和公告一致） */
+  
   primary?: boolean
   disabled?: boolean
   onPress?: () => void
-  /** 内置翻页：交给 PageModal 处理，不用自己算页码 */
+  
   action?: 'prev' | 'next' | 'close'
 }
 
 interface Props {
   visible: boolean
   onClose: () => void
-  /** 顶部居中标题（可带 emoji） */
+  
   title?: string
-  /** 每一页的内容；多于一页时自动出「上一页 / 下一页」与页码 */
+  
   pages?: ReactNode[]
-  /** 不分页时的内容（`pages` 为空时使用） */
+  
   children?: ReactNode
-  /** 底部按钮；不传时默认只有一颗「关闭」 */
+  
   buttons?: PageModalButton[]
 }
 
@@ -37,7 +37,7 @@ export default ({ visible, onClose, title, pages, children, buttons }: Props) =>
   const isMultiPage = total > 1
   const [page, setPage] = useState(0)
 
-  // 每次重新打开都回到第一页
+  
   useEffect(() => {
     if (visible) setPage(0)
   }, [visible])

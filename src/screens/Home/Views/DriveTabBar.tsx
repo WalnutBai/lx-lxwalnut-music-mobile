@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
     height: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
-    // 必须裁圆：外壳半透明 + 内部胶囊也半透明，不裁的话边缘会露出直角
+    
     overflow: 'hidden',
   },
   pillShellHidden: {
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
     gap: S.chipGap,
     alignItems: 'center',
     zIndex: 10,
-    // 不加 elevation：Android 会按多边形外轮廓投影，圆角里渗出方形暗斑（用户反复反馈）
+    
     overflow: 'hidden',
   },
 })

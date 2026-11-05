@@ -21,7 +21,7 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   const [visible, setVisible] = useState(false)
   const bottomPadding = useBottomPlayerSafePadding()
   const theme = useTheme()
-  // 当前窗口尺寸（判断横竖屏取哪张壁纸）
+  
   const { width: windowWidth, height: windowHeight } = useWindowSize()
 
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -43,7 +43,7 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   useImperativeHandle(ref, () => ({
     show() {
       setVisible(true)
-      // `Modal` 挂载后才能 `setVisible(true)`，否则首帧动画会丢
+      
       requestAnimationFrame(() => modalRef.current?.setVisible(true))
     },
   }))

@@ -54,10 +54,7 @@ interface Props {
 export interface DrawerLayoutFixedType {
   openDrawer: () => void
   closeDrawer: () => void
-  /**
-   * 无动画收起到屏外。用于「整块推走」的收尾：那一刻宿主已经停在 -W、
-   * 抽屉本来就在屏幕外，这里只是把状态落成关闭，不能再来一次滑出动画。
-   */
+  
   closeDrawerInstant: () => void
   openDrawerInstant: () => void
 }
@@ -128,18 +125,14 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const setOverlayTouch = useCallback(
       (touchable: boolean) => {
         overlayRef.current?.setNativeProps({
-          // 常驻模式下只让抽屉本身吃触摸（box-none），内容区照常可用
+          
           pointerEvents: touchable ? (persistent ? 'box-none' : 'auto') : 'none',
         })
       },
       [persistent]
     )
 
-    /*
-      `persistent` 可能在抽屉**已经展开**时翻转（切到「工具」页 / 从工具页切走）。
-      它只在开合动画结束时写一次，所以这里补一次同步：否则遮罩虽然已被条件渲染移除，
-      overlay 层本身仍留着 `pointerEvents: auto`，会把右侧页面整块挡住。
-    */
+    
     useEffect(() => {
       setOverlayTouch(openRef.current)
     }, [persistent, setOverlayTouch])

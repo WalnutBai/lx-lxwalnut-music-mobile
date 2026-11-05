@@ -251,12 +251,7 @@ const LyricPage = ({
   activeIndex: number
   lyricPageIndex: number
 }) => {
-  /*
-    歌词页**常驻挂载**（对齐上游 `content/index.tsx` 的 "Keep Lyric mounted"）。
-    原来是「第一次滑到才挂」，歌词列表（几十行富文本）恰好在你滑动的那 300ms 里
-    现场创建 —— 左右切换显得又慢又顿。现在进入播放详情页就挂好，
-    `active` 只驱动它内部的滚动/定位逻辑，翻页本身零挂载成本。
-  */
+  
   return <Lyric active={activeIndex === lyricPageIndex} />
 }
 
@@ -286,11 +281,11 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     top: number
     left: number
     width: number
-    /** 浮层可用高度：锚点以下到容器底部，迷你歌词按它决定显示几行 */
+    
     height: number
   } | null>(null)
   const [placeholderHeight, setPlaceholderHeight] = useState(0)
-  /** 底部播放条实测高度：迷你歌词的可用区域必须在它之上，不能穿到按钮/进度条底下 */
+  
   const [playerHeight, setPlayerHeight] = useState(0)
 
   const updateOverlayOpacity = useCallback((value: number) => {
@@ -457,11 +452,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
     const sub = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
         if (appearedId !== componentId) return
-        /*
-          推入动画期间（整页在平移、PagerView 还没停到播放页）量出来的都是脏数据，
-          上面的横向校验会丢弃它们。这里按间隔补几次测量，保证动画一结束
-          就能拿到正确位置 —— 而不是"等几秒后某个布局回调才碰巧触发"。
-        */
+        
         const timers = [16, 120, 320, 600].map((delay) =>
           setTimeout(() => measureLyricOverlay(), delay),
         )
@@ -570,11 +561,7 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
               style={[styles.miniLyricContainerNew, miniLyricAlignStyle]}
               labelPrefix="浮层"
               availableHeight={
-                /*
-                  只有样式三才做多行计算（其它样式保持原来的单行浮层）。
-                  可用高度 = 锚点到容器底部 - 底部播放条实测高度，
-                  否则歌词会画到进度条 / 按钮底下（穿透）。
-                */
+                
                 isStyleThree && overlayLayout && playerHeight > 0
                   ? Math.max(0, overlayLayout.height - playerHeight)
                   : undefined

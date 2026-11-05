@@ -46,8 +46,8 @@ const ACTION_ICONS: Record<string, string> = {
   new: 'add-music',
   edit: 'edit',
   rename: 'edit',
-  // ⚠️ 列表内歌曲排序（弹窗选字段/升降序/随机）统一用上游 sort-outline；
-  // `changePosition`（拖动调整位置）不算排序，仍用 IcoMoon 的 list-order，不要动它。
+  
+  
   sort: 'sort-outline',
   duplicateMusic: 'add-music',
   local_file: 'add_folder',
@@ -94,14 +94,14 @@ const MusicActionSheet = <M extends Menus>({
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  // 模糊度 / 不透明度只认主题里的 `bg-blur` / `bg-opacity`（设置页那两根滑杆已删除）
+  
 
   const themePortraitBg = theme['bg-image']
   const themeLandscapeBg = theme['bg-image-landscape']
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  // 与侧栏同款：模糊度 / 不透明度取主题值，图源 = 封面/自定义图 → 主题壁纸
+  
   const picOpacity = theme['bg-opacity']
   const blur = theme['bg-blur']
   const bgSource = pic
@@ -124,7 +124,7 @@ const MusicActionSheet = <M extends Menus>({
         { backgroundColor: theme['c-root-background'] },
       ]}
     >
-      {/* 统一面板背景（与播放列表 / 设置弹窗同一份实现） */}
+      {}
       <PanelSheetBackground />
       <View style={styles.content}>
         <View style={styles.handle} />
@@ -193,7 +193,7 @@ const MusicActionSheet = <M extends Menus>({
 const styles = createStyle({
   container: {
     flex: 1,
-    // 与上游 `panelBase` 的 `borderTopLeftRadius: rpx(28)`（≈14dp）对齐
+    
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',

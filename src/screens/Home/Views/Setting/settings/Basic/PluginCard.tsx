@@ -67,7 +67,7 @@ export default memo(
     onExport,
   }: PluginCardProps) => {
     const theme = useTheme()
-    // 卡片面统一：与侧栏 / 我的 / 搜索热门·历史 / 设置分组同一个玻璃纱
+
     const surface = useSurface()
     const t = useI18n()
 
@@ -83,7 +83,7 @@ export default memo(
         style={[
           styles.card,
           {
-            // 玻璃纱卡面（全站统一）：原来用的是主题实色面 `c-surface`，比别处浅一档
+
             backgroundColor: surface.surface,
             borderColor: surface.border,
           },

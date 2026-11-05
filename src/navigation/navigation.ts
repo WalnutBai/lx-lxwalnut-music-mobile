@@ -24,16 +24,7 @@ import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 
-/**
- * 统一的「从右推入 / 向右退出」动画（与播放详情页保持一致）。
- *
- * ⚠️ 必须写成 `content.enter` / `content.exit`。安卓侧 `ViewAnimationOptions.parse`
- * 只读这两个字段，扁平的 `content: { translationX }` 会被**静默丢掉** ——
- * 表现就是「进入没有动画」。
- *
- * ⚠️ `waitForRender: true`：等目标页画出首帧再起动画，否则推入那 300ms 里
- * 滑的是一张空壳（表现为「先黑屏，然后突然出现界面」）。
- */
+
 function slideFromRight() {
   const width = windowSizeTools.getSize().width || 400
   const parallax = Math.round(width * 0.3)
@@ -222,9 +213,9 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
 
   requestAnimationFrame(() => {
     const theme = themeState.theme
-    // 推入动画的位移距离；取不到窗口宽度时兜底 400
+    
     const winWidth = windowSizeTools.getSize().width || 400
-    // 底页视差：被覆盖的旧页同步左移这么多（MusicFree 那套系统推入的手感）
+    
     const parallax = Math.round(winWidth * 0.3)
 
     void Navigation.push(componentId, {
@@ -355,7 +346,7 @@ export function pushToolPageScreen(componentId: string, page: 'plugin' | 'theme'
           componentBackgroundColor: theme['c-content-background'],
           fitSystemWindows: false,
         },
-        // 默认 push/pop 动画就是从右滑入、向右退出 —— 正是"挤进来 / 退回去"的方向
+        
       },
     },
   })

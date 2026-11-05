@@ -71,7 +71,7 @@ const LeftHeader = ({
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
-  // 只认工具页白名单：认不出来 → 汉堡（绝不吃掉实体页的抽屉入口）
+  
   const isToolPage = TOOL_NAV_IDS.includes(id)
   const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
@@ -143,7 +143,7 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
-  // 只认工具页白名单：认不出来 → 汉堡（绝不吃掉实体页的抽屉入口）
+  
   const isToolPage = TOOL_NAV_IDS.includes(id)
   const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
@@ -218,7 +218,7 @@ export default ({
   onBack,
 }: {
   navId?: CommonState['navActiveId']
-  /** 显式返回（工具页覆盖层用，见 `LeftHeader` 注释） */
+  
   onBack?: () => void
 }) => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')

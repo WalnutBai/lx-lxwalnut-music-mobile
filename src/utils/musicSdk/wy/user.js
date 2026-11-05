@@ -660,15 +660,7 @@ export default {
     }
   },
 
-  /**
-   * 听歌打卡（对齐上游 module/scrobble.js）。
-   *
-   * ⚠️ 上游 2026-08 修过一次：必须往 clientlog.music.163.com 发**两条** eapi 日志，且 cookie 里
-   * 把 `os` 强制成 `osx`：
-   *   ① startplay → 记「最近播放」
-   *   ② play      → 涨「听歌排行」计数
-   * 原先只发一条 weapi 的 play 日志，结果是听歌排行涨、最近播放永远不出现。
-   */
+  
   async scrobble(songId, sourceId, duration, retryNum = 0) {
     const maxRetries = 3
     const retryDelay = 500

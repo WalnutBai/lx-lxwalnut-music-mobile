@@ -233,8 +233,8 @@ export default memo(
     const [songs, setSongs] = useState<LX.WebDAV.MusicInfo[]>([])
     const [filterPath, setFilterPath] = useState<string | null>(null)
     const [folderLoading, setFolderLoading] = useState(false)
-    // 所以 scanText（进度）、searchVisible / searchText（搜索）、searchInputRef 一并移除；
-    // 扫描与刷新合并成「下拉即可」的手势（见 `handlePullRefresh`）。
+    
+    
     const listRef = useRef<FlatList<LX.WebDAV.MusicInfo>>(null)
     const pendingJumpIdRef = useRef<string | null>(null)
     const webDAVListMenuRef = useRef<WebDAVListMenuType>(null)
@@ -344,7 +344,7 @@ export default memo(
       void saveWebDAVFilterPath(path)
     }, [])
 
-    /** 刷新：回读本地标签/封面（不碰云盘，纯本地重建；`loading` 由调用方统一管） */
+    
     const refreshTags = useCallback(async () => {
       try {
         await Promise.all(
@@ -542,7 +542,7 @@ export default memo(
       }
     }, [])
 
-    /** 扫描：向云盘拉一遍文件列表（原「扫描」按钮的逻辑，改成可 await） */
+    
     const scanNow = useCallback(async () => {
       try {
         const config = await scanWebDAVSongs(selectedFolder)
@@ -891,7 +891,7 @@ export default memo(
             </View>
           }
           refreshControl={
-            // 下拉 = 扫描 + 刷新（见 `handlePullRefresh`）
+            
             <RefreshControl
               colors={[theme['c-primary']]}
               refreshing={loading}

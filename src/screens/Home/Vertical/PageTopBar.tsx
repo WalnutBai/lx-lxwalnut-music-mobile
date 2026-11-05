@@ -7,10 +7,7 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import { createStyle } from '@/utils/tools'
 import DrawerMenuButton from './DrawerMenuButton'
 import { pageTopBarHeight } from './topBar'
-/*
-  左上角按钮只由 `onBack` 决定（传了＝返回，没传＝汉堡）。
-  这里不再 import 任何导航判断 —— 猜当前页是前两版"一改全错"的根源。
-*/
+
 
 const BAR_PADDING_LEFT = 12
 const TITLE_GAP = 7

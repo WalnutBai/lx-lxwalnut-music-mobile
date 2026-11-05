@@ -35,7 +35,7 @@ import DownloadBall from '@/components/DownloadBall'
 import ContextSearchManager from '@/components/ContextSearchManager'
 import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
 import { isHomeOnTop } from './Vertical/v3BackNav'
-// 工具页覆盖层：返回键要能关掉它（它不切 nav，只能靠全局状态判断）
+
 import { closeToolPage, getToolPage } from '@/core/toolOverlay'
 
 interface Props {
@@ -63,31 +63,25 @@ export default ({ componentId }: Props) => {
   const floatingBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
   const playerOutDistance =
     Math.max(measuredPlayerHeight, PLAYER_BAR_SAFE_HEIGHT) + Math.max(floatingBottomMargin, 0) + 12
-  /** 0 = 在位、1 = 完全出屏 */
+
   const playerHiddenAnim = useRef(new Animated.Value(hideBottomPlayer ? 1 : 0)).current
-  /*
-    动画进行中给这一层打 `renderToHardwareTextureAndroid`：把播放器子树先栅格化成一张纹理，
-    移动时只做合成、不重绘内部（胶囊阴影 / 液态玻璃 / 封面）—— 这是上一版「看着还掉帧」的直接解法：
-    一个全屏尺寸的图层每帧重画一次子树，在真机上就是一顿一顿的。
-    动画一结束立刻摘掉，否则玻璃会一直冻在旧纹理上。
-  */
+
   const [playerAnimating, setPlayerAnimating] = useState(false)
   useEffect(() => {
-    // 连续切换（点设置又马上返回）时先停掉上一段，否则两个动画抢同一个 Value，接缝处会顿一下
+
     playerHiddenAnim.stopAnimation()
     setPlayerAnimating(true)
     const animation = hideBottomPlayer
       ? Animated.timing(playerHiddenAnim, {
           toValue: 1,
           duration: 280,
-          // 加速离开：起步慢、越滑越快，像被底部吸出去。
-          // 原来那版是 inOut(cubic) + 定长，起步就全速、结尾又线性收住，观感就是「死板」。
+
           easing: Easing.bezier(0.55, 0.06, 1, 0.55),
           useNativeDriver: true,
         })
       : Animated.spring(playerHiddenAnim, {
           toValue: 0,
-          // 进场用弹簧而不是定长曲线：减速收尾自带物理感，不会「啪」地钉在原位
+
           damping: 17,
           stiffness: 180,
           mass: 0.85,
@@ -111,20 +105,14 @@ export default ({ componentId }: Props) => {
       }),
     },
     {
-      // 「缩」的那一下：边下滑边收拢一点，比纯平移更像被收起（纯位移是「滑走」，不是「缩回去」）
+
       scale: playerHiddenAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] }),
     },
   ]
-  // 悬浮播放栏实例：只有「悬浮样式」才需要；横屏固定布局由 Horizontal 在内容列内渲染，
-  // 固定布局由下方流式挂载点渲染（两者都在这之后）
+
   const floatingPlayerBar =
     playerBarInContentColumn || isFixedBottomPlayer ? null : (
-      /*
-        动画外壳必须铺满整个宿主（`styles.floatingPlayerSlot`）：
-        PlayerBar 内部是按 `position:absolute; bottom:0` 定位的，只有父级铺满它，
-        `translateY` 才是「整条往下移出屏幕」而不是在内容流里平移一块。
-        `pointerEvents="box-none"`：铺满的层自身不吃触摸，否则设置页整屏都点不动。
-      */
+
       <Animated.View
         pointerEvents="box-none"
         renderToHardwareTextureAndroid={playerAnimating}
@@ -197,18 +185,11 @@ export default ({ componentId }: Props) => {
         )
       }
 
-      // 栈顶不是首页（公告/版本弹窗、详情页…）→ 让位，别再退下面的层
       if (!isHomeOnTop()) {
         log('👉 让位（栈顶不是首页）→ 返回 false')
         return false
       }
 
-      /*
-        ⚠️ 工具页（插件 / 主题 / 下载 / 小爱 / 设置）现在都在**覆盖层**里，
-        `navActiveId` 始终是下面那个实体页（日志：`nav=nav_love` 而 `settingDetailTitle="数据管理"`）。
-        所以旧判断 `nav === 'nav_setting'` 永远不成立，返回直接掉到"再按一次退出"。
-        这里补上覆盖层分支，并且在设置子页时先退子页 —— 与 `Main.back` 同一套语义。
-      */
       const toolPage = getToolPage()
       if (toolPage) {
         if (toolPage === 'setting' && settingDetail) {
@@ -301,13 +282,7 @@ const styles = {
     flex: 1,
     position: 'relative' as const,
   },
-  /**
-   * 悬浮播放器的**动画外壳**（显隐过渡用，见上方 `playerHiddenAnim`）。
-   *
-   * 必须铺满整个宿主：PlayerBar 自己是 `position:absolute; bottom:0`，
-   * 父级不铺满的话它会按内容流定位，`translateY` 出来的效果是「在流里平移一块」。
-   * `zIndex: 50` 与原来的 PlayerBar 同档（外壳接管了层级，内层那份不再单独对外生效）。
-   */
+
   floatingPlayerSlot: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 50,

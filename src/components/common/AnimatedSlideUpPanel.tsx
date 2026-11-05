@@ -44,14 +44,7 @@ interface Props {
   height?: number
   inline?: boolean
   showBackdrop?: boolean
-  /**
-   * 隐藏时**不卸载 children**（仅 inline + portal 模式生效）。
-   *
-   * 用途：设置弹窗的二级面板（变速/音量/均衡器…）渲染在设置弹窗的子树里，
-   * `parentHide()` 把宿主弹窗隐藏时，默认行为（content = null）会把整个子树卸载，
-   * 二级面板跟着被销毁 —— 表现为「点均衡器/音量，二级弹窗瞬间消失」。
-   * keepMounted = 隐藏时以 opacity 0 + pointerEvents none 留在 portal 里，子树存活。
-   */
+  
   keepMounted?: boolean
 }
 
@@ -75,7 +68,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     ref,
   ) => {
     const { height: windowHeight } = useWindowSize()
-    // 系统导航条高度（原生量）：面板要延伸进这块区域，否则底边会停在它上面
+    
     const bottomInset = useBottomInset()
     const [isVisible, setIsVisible] = useState(false)
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
@@ -269,7 +262,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
           style={[
             styles.panel,
             inline ? null : { bottom: -bottomInset, paddingBottom: bottomInset },
-            // 不传 height = 随内容自适应（上限 90% 屏高），任何设备/缩放下都不会裁掉最后一行
+            
             height == null ? styles.panelAuto : { height },
             panelAnimatedStyle,
           ]}
@@ -278,12 +271,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         </Animated.View>
       </View>
     ) : hiddenButKeepMounted ? (
-      /*
-        keepMounted：隐藏时以「透明 + 不吃触摸」留在 portal 里。
-        目的只有一个 —— 保住 children 的组件树：
-        设置弹窗的二级面板（变速/音量/均衡器…）都渲染在它的子树里，
-        隐藏即卸载的话，`parentHide()` 之后二级面板会被一起销毁，弹不出来。
-      */
+      
       <View style={[styles.overlay, { opacity: 0 }]} pointerEvents="none">
         <View style={[styles.panel, height == null ? styles.panelAuto : { height }]}>
           {children}
@@ -305,7 +293,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
 
     if (content == null) return null
 
-    // inline：页内覆盖层，让 Activity 的 adjustResize 把面板一起顶到键盘上方（见 Props.inline）
+    
     if (inline) return portal ? null : content
 
     return (
@@ -334,10 +322,10 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 1,
   },
-  /** 自适应高度：只给上限，实际高度由内容决定 */
+  
   panelAuto: { maxHeight: '90%' },
   backdrop: { backgroundColor: 'transparent' },
-  // 200：页内渲染时要压过迷你播放器 / Dock（它们最高 60~99），否则面板下半截被盖住
+  
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 200 },
 })
 

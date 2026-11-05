@@ -509,7 +509,7 @@ export default memo(() => {
         </View>
       </PageModal>
 
-      {/* 赞助：与公告同一套 `PageModal` */}
+      {}
       <PageModal
         visible={sponsorVisible}
         onClose={() => setSponsorVisible(false)}

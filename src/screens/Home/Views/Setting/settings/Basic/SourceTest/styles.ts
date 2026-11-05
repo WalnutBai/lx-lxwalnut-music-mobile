@@ -33,7 +33,7 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
   keywordsSection: {
-    // 卡片自身已有内距，这里不再额外留白（否则卡内上下不对称）
+    
     marginBottom: 0,
   },
   sectionTitle: {
@@ -80,7 +80,7 @@ export const styles = StyleSheet.create({
   },
 
   singleTestBtn: {
-    // 与输入框同高（40），宽度固定，行内三段（标签 / 输入 / 按钮）右边缘才对得齐
+    
     width: 56,
     height: 40,
     backgroundColor: '#4A90D9',
@@ -102,7 +102,7 @@ export const styles = StyleSheet.create({
   },
 
   startTestBtn: {
-    // 居中排布，固定最小宽度（原来 flex:1 会把两颗按钮拉满整行）
+    
     minWidth: 104,
     height: 40,
     backgroundColor: '#4A90D9',
@@ -130,7 +130,7 @@ export const styles = StyleSheet.create({
   },
 
   settingsRowCompact: {
-    // 四行之间留 8：紧贴会像一整块输入框，看着"连成一片"
+    
     marginTop: 8,
   },
 
@@ -139,9 +139,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: 8,
     rowGap: 6,
-    // 三组单选行间距统一 10（原来 12 / 2 / 2 三种）
+    
     marginTop: 10,
-    // 允许换行：窄屏下第二个/第三个勾选项自动折到下一行，文案不会被压成"串 / 并"
+    
     flexWrap: 'wrap',
   },
 
@@ -164,7 +164,7 @@ export const styles = StyleSheet.create({
   settingsLabel: {
     fontSize: 13,
     color: '#666666',
-    // 占满左侧剩余宽度：文案完整显示（"测试超时（秒）"不再被截成"测试超时(..."）
+    
     flex: 1,
     minWidth: 0,
     marginRight: 12,
@@ -262,7 +262,7 @@ export const styles = StyleSheet.create({
     paddingBottom: 8,
     paddingLeft: 10,
     paddingRight: 10,
-    // 底色由渲染处给（不透明的 solidTint）；这里不再留半透明默认值，避免两层叠加
+    
     borderRadius: 8,
     borderLeftWidth: 4,
     borderLeftColor: 'transparent',
@@ -349,14 +349,14 @@ export const styles = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 4,
   },
-  /** 「复制日志」按钮所在行（原来这里是一块嵌套滚动的日志文本） */
+  
   historyLogActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginTop: 12,
   },
-  /** 与「新建歌单」同款胶囊（底色/描边由渲染处给） */
+  
   logPill: {
     paddingHorizontal: 10,
     paddingVertical: 6,

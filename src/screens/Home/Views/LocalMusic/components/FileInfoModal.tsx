@@ -108,7 +108,7 @@ export default forwardRef<FileInfoModalType>((_props, ref) => {
   return (
     <Modal ref={modalRef} animationType="fade" transparent bgColor="rgba(0,0,0,0.5)">
       <View style={styles.wrap}>
-        {/* 与底栏同款暗色卡 */}
+        {}
         <View
           style={{
             ...styles.card,

@@ -68,7 +68,7 @@ export default memo(
                 ]}
               >
                 <Text size={11} color={platformColor} numberOfLines={1}>
-                  {/* 「QQ音乐 / QQ音樂」→「QQ」 */}
+                  {}
                   {platformName.replace(/音[乐樂]$/, '')}
                 </Text>
               </View>
@@ -155,7 +155,7 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  /** 平台小方框：方角 + 1px 描边（颜色由渲染处按品牌色给） */
+  
   platformTag: {
     position: 'absolute',
     left: 7,

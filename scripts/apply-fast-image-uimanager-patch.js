@@ -6,13 +6,13 @@
 //        at UIManagerHelper.getEventDispatcherForReactTag(UIManagerHelper.java:106)
 //        at FastImageViewWithUrl.onAfterUpdate(FastImageViewWithUrl.java:156)
 //
-// 成因：FastImageViewWithUrl 在 `onAfterUpdate`（视图创建 / 属性更新时）无条件向 UIManager
-// 取 EventDispatcher 去发 loadstart 事件。页面正在销毁（ReactRootView 已经 detach、
-// CatalystInstance 已销毁）时这一批 UI 操作仍会 flush 到这里，`getUIManager` 就抛
-// ReactNoCrashSoftException。RN 把它标成 Soft —— 不会崩，但每次都会刷一行 E 级日志。
+
+
+
+
 //
-// 处理：把这两行包进 try/catch，取不到就当作没有 dispatcher（本来后面就有 null 判空）。
-// ⚠️ 这是**原生 Java 改动**，必须重新出包（热更无效）。
+
+
 //
 const fs = require('fs')
 const path = require('path')

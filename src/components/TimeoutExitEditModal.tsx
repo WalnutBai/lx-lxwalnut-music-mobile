@@ -165,7 +165,7 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(
     const timeInputRef = useRef<TimeInputType>(null)
     const t = useI18n()
     const theme = useTheme()
-    // 按钮面（与「新建歌单」同款胶囊）
+
     const surface = useSurface()
 
     useImperativeHandle(ref, () => ({
@@ -281,7 +281,7 @@ const styles = createStyle({
   inputLabel: {
     marginLeft: 8,
   },
-  /** 底部两颗胶囊：取消定时 / 更新定时 */
+
   btnRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -10,7 +10,7 @@ import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
 
 import { useBgTune, useSettingValue } from '@/store/setting/hook'
-// 暗色蒙版色值：与主题编辑器预览共用同一个常量（见 `src/theme/index.js`）
+
 import { DARK_MASK_COLOR } from '@/theme'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
@@ -28,11 +28,7 @@ interface Props {
   maskStyleFadeProgress?: Animated.Value
   glassSourceNativeId?: string
   plainBlurBackground?: boolean
-  /**
-   * 转场退出中（对齐上游 `musicDetail/index.tsx:33` 的 `isExiting`）：
-   * 只保留最便宜的背景层 —— 撤掉真高斯 + 沉浸封面（两张 MaskedView + 两张 50px 模糊图），
-   * 让 pop 动画轻装跑，返回后再恢复。
-   */
+  
   simplifyBackground?: boolean
 }
 
@@ -79,12 +75,7 @@ export default ({
   const picOpacity = themePicOpacity
   const blur = themeBlur
 
-  /*
-    样式三的副背景（真高斯 GradientBackground）按需挂载。
-    它平时被 MusicFree 不透明黑底整块盖住、完全看不见，但 RenderEffect 每帧都在算；
-    页面推入时 RNN 把整个 content 平移，这一层会被迫跟着每帧重算 → 转场卡。
-    只有用户真的翻到歌词页 / 信息页（沉浸层开始淡出）才挂，见 immersiveCoverFade.ts。
-  */
+  
   const BLUR_RADIUS = blur
   const GRADIENT_BLUR_RADIUS = themeBlur
   const pageHasBgStyleSetting = usePlayDetailBgValues && !plainBlurBackground
@@ -118,10 +109,7 @@ export default ({
         : !!pic || (hasThemeBg && !darkMaskEnabled)
     const themeBgSource = isUserBg ? { uri: themeBg as string, headers: defaultHeaders } : themeBg
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
-    /**
-     * 当前图源是不是**预设主题内置图**（`require()` → number）。
-     * 只有这一类"原样铺 + 蒙版"；其它图源一律吃主题的模糊度/透明度。
-     */
+    
     const isPresetThemeBg = typeof bgSource === 'number'
     console.log('[页面背景]', {
       图源: isPresetThemeBg
@@ -151,29 +139,13 @@ export default ({
               : 'ImageBackground(图)',
     })
 
-    /*
-      播放详情页的背景 = **上游 MusicFree `musicDetail/components/background.tsx` 的原样结构**：
-
-        黑底 + `blurRadius={50}` 的封面铺满（这一层**永远在**，就是歌词页 / 信息页的背景）
-        + 沉浸封面（0.82H 模糊 + 0.62H 清晰，两张 MaskedView）—— 只在播放主页显示，
-        翻到歌词 / 信息页时随 `immersiveLayerOpacity` 淡出，露出下面那层模糊封面。
-
-      上游翻页时也只淡出沉浸部分，模糊底从不换成主题壁纸 —— 页面背景始终是"这首歌的封面"。
-      所以这里画两份 `MusicFreeBackground`：
-        下层 `showImmersiveCover={false}`：只有黑底 + 模糊封面，常驻；
-        上层 `showImmersiveCover`：完整沉浸构图，套 `immersiveLayerOpacity` 淡出。
-      上层淡到 0 后，画面 = 下层 = 上游非沉浸状态的观感。
-    */
+    
     const bgLayer =
       forceDynamicBg && !plainBlurBackground && typeof pic === 'string' ? (
         <>
-          {/*
-            底层：和播放主页下半部分**同一个组件、同一组参数**（黑底 + 50px 模糊封面）。
-            播放主页时被上面的沉浸构图盖住；翻到歌词页 / 信息页时沉浸构图淡出，
-            露出的就是它 —— 也就是说三页共用同一份「封面模糊」，与主题参数无关。
-          */}
+          {}
           <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover={false} />
-          {/* 上层：沉浸封面（0.82H 模糊 + 0.62H 清晰），播放主页显示，翻页淡出 */}
+          {}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: immersiveLayerOpacity }]}>
             <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover />
           </Animated.View>
@@ -244,12 +216,7 @@ export default ({
           style={{
             flex: 1,
             flexDirection: 'column',
-            /*
-              蒙版层：**只有预设主题内置图**才铺（把它"洗淡"，深色字压得住）。
-              用户自己的壁纸 / 自定义图 / 动态封面走"图 × 透明度"，不再叠这层，
-              否则会和透明度重复压暗（图变死黑）。
-              判据与背景图那支保持一致（`isPresetThemeBg`），不再用 `pic`。
-            */
+            
             backgroundColor: isPresetThemeBg
               ? (contentBackgroundColor ?? theme['c-main-background'])
               : undefined,

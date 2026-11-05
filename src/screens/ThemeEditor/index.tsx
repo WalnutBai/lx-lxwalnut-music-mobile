@@ -22,7 +22,7 @@ import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import { copyFontToTheme, removeThemeFont, THEME_FONT_DIR } from '@/core/theme/font'
 import Slider from '@/components/common/Slider'
-// 暗色蒙版色值：与主界面 `PageContent` 共用同一个常量（见 `src/theme/index.js`）
+
 import { DARK_MASK_COLOR } from '@/theme'
 
 const THEME_BG_DIR = privateStorageDirectoryPath + '/theme_images'
@@ -283,7 +283,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     const other = editMode === 'dark' ? editingTheme?.config : editingTheme?.darkConfig
     return pick(cur?.extInfo?.[key]) ?? pick(other?.extInfo?.[key]) ?? fallback
   }
-  // 没设置过 = 不模糊 / 不透明（与主题层 `readBgNum` 的默认值一致）
+  
   const themeBlur = pickBgNum('bg-blur', 0)
   const themeOpacity = pickBgNum('bg-opacity', 100)
   const [blurDraft, setBlurDraft] = useState<number | null>(null)
@@ -490,7 +490,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        // 同上：亮/暗两份都写，避免「编辑亮色、显示暗色 → 没效果」
+        
         newTheme.config.extInfo['bg-opacity'] = String(Math.round(value))
         if (newTheme.darkConfig) {
           newTheme.darkConfig.extInfo['bg-opacity'] = String(Math.round(value))
@@ -754,7 +754,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const primary = getColorDisplay('primary')
   const secondaryFg = toRgba(fg, 0.62)
   const activeUri = previewUris[editMode][orient]
-  // 诊断：「编辑界面没有蒙版」时先看这三个值（方向对不对、蒙版是否常驻、预览图有没有）
+  
   if (__DEV__) {
     console.log('[主题编辑][暗色蒙版]', {
       编辑方向: editMode,
@@ -826,7 +826,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
                 styles.textInput,
                 {
                   color: themeState.theme['c-font'],
-                  // 与全站搜索框同一个面（`useSurface()`：壁纸档是玻璃纱、纯色档是主题面）
+                  
                   backgroundColor: surface.surface,
                   borderColor: surface.border,
                   borderWidth: StyleSheet.hairlineWidth,
@@ -1603,10 +1603,7 @@ const styles = createStyle({
     paddingHorizontal: 16,
     marginBottom: 6,
   },
-  /**
-   * 主题名称输入框：与全站输入框同款
-   * （`c-primary-input-background` 底 + 8dp 圆角 + 无描边 + 36 高）。
-   */
+  
   textInput: {
     flex: 1,
     minWidth: 0,

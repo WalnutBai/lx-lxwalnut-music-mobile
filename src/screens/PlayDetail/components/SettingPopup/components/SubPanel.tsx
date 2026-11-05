@@ -29,7 +29,7 @@ import { defaultHeaders } from '@/components/common/Image'
 
 export interface SubPanelType {
   show: () => void
-  /** 关闭（供内部按钮在操作完成后收起面板） */
+  
   hide: () => void
 }
 
@@ -45,7 +45,7 @@ export const bindSubPanelParent = (hide: () => void, show: () => void) => {
   }
 }
 
-/** 供外部（均衡器独立弹窗的入口）收起宿主面板：先关设置弹窗，再开自己的面板 */
+
 export const hideSubPanelParent = () => {
   parentHide?.()
 }
@@ -63,7 +63,7 @@ interface Props {
 
 const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
-  // 宿主优先走 Context（自己所在的那个 SettingPopup），模块单例只作兜底
+  
   const hostContext = useContext(SubPanelHostContext)
   const theme = useTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -94,7 +94,7 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
     ref,
     () => ({
       show() {
-        // 先收起宿主面板（播放页设置），避免两层叠在一起
+        
         ;(hostContext ? hostContext.hide : parentHide)?.()
         panelRef.current?.setVisible(true)
       },
@@ -109,14 +109,14 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
       ref={panelRef}
       height={panelHeight}
       inline
-      // 本面板收起后，把宿主面板放回来
+      
       onHide={() => (hostContext ? hostContext.show : parentShow)?.()}
     >
       <View style={[styles.container, { backgroundColor: theme['c-root-background'] }]}>
-        {/* 统一面板背景（与播放列表 / 更多操作同一份实现） */}
+        {}
         <PanelSheetBackground />
 
-        {/* 小横条：与主面板 / 更多操作同款 */}
+        {}
         <View style={styles.handle} />
         <View
           style={[
@@ -150,12 +150,12 @@ SubPanel.displayName = 'SubPanel'
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    // 与主面板一致（上游 rpx(28) ≈ 14dp）
+    
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',
   },
-  /** 小横条：38×4、圆角 2、上 10 下 8 */
+  
   handle: {
     alignSelf: 'center',
     width: 38,
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  /** 关闭 ×：40×40 触区（与播放页设置 / 更多操作一致） */
+  
   closeBtn: {
     width: 40,
     height: 40,

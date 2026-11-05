@@ -353,7 +353,7 @@ export default memo(() => {
   return (
     <SubTitle title={t('setting_play_failure_strategy')} collapsible sectionId="setting_play_failure_strategy">
       <View style={[styles.list, { backgroundColor: `rgba(${subRgb}, ${subContainerOpacity / 100})`, padding: 8, borderRadius: 8 }]}>
-        {/* 「同源重取两次」放在策略组第一位：只是把原来的独立开关挪进来，不算第 5 条策略、不参与拖拽排序 */}
+        {}
         <IsEnableFailureStrategy />
         {strategyList.map((item, idx) => {
           const anim = animsRef.current[idx] ?? createAnim()

@@ -431,10 +431,7 @@ const findLocalDownloadedFile = async (currentMusicInfo: any): Promise<string | 
   return null
 }
 
-/**
- * 失败导致的自动跳曲入口：先过「连续 5 首失败」的防刷屏保护，
- * 触发保护时不再跳下一曲（已 Toast 提醒 + 暂停播放）。
- */
+
 const skipToNextOnFailure = async (songId?: string) => {
   if (await guardFailedSkip(songId)) {
     setStatusText(global.i18n.t('player__error'))

@@ -138,14 +138,7 @@ const readCloudUrl = (body) => {
 
 const EAPI_UA = 'NeteaseMusic/9.1.65.240927161425 (Linux; Android 14)'
 
-/*
-  NetEase eapi endpoints require a `header` object inside the payload
-  (see API/api-enhanced/util/request.js:422). Without it the server rejects the
-  request, the cloud URL is never returned, and the player falls back to another
-  platform for a song that only exists on the user's cloud drive.
 
-  header 构造统一放在 ./utils（与听歌打卡共用），并补齐上游一直带的 requestId。
-*/
 
 const requestCloudPlayerUrl = async (songId, cookie) => {
   const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]

@@ -31,7 +31,7 @@ const VOLUME_PANEL_HEIGHT = 200
 
 const QuickActions = () => {
   const theme = useTheme()
-  // 卡片面统一走 surface（同侧栏 / 设置页）
+
   const surface = useSurface()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const scale = getPageScaleSoft(windowWidth)
@@ -51,10 +51,7 @@ const QuickActions = () => {
         volumeRef.current?.show()
         break
       case 'equalizer':
-        /*
-          均衡器 = 独立弹窗（挂在播放页按钮区，不在本弹窗子树里）。
-          先收起本弹窗再打开——否则本弹窗收起时会把它一起卸载（瞬间消失）。
-        */
+
         hideSubPanelParent()
         showEqualizerPopup()
         break

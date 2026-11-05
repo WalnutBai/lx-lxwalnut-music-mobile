@@ -194,11 +194,11 @@ export default memo(() => {
     setGroupId(null)
     const wasSolo = soloGroup != null
     setSoloGroup(null)
-    // 独占详情（音源测试）的返回不回分组列表，而是还原进入前的 nav 页：插件管理 → 返回 = 回插件管理
+    
     if (wasSolo) {
       global.app_event.settingSoloBack()
-      // 横屏外壳（`Horizontal/*`）不挂 `Vertical/Content`，没有 `settingSoloBack` 的监听者，
-      // 这里补一次还原；竖屏那边已经还原过，`setNavActiveId` 收到同 id 会直接 return。
+      
+      
       setNavActiveId(commonState.lastNavActiveId)
     }
     return true
@@ -244,7 +244,7 @@ export default memo(() => {
           { paddingBottom: bottomSafePadding },
         ]}
       >
-        {/* Provider 让 6 张分组卡依次入场（间隔 60ms，见 EnterAnim） */}
+        {}
         <EnterAnimProvider>
           {groups.map((item) => (
             <View
@@ -272,7 +272,7 @@ export default memo(() => {
             ]}
             style={{ backgroundColor: 'transparent' }}
           >
-            {/* 每次切换分组重新挂载 Provider → 各 Section 依次入场 */}
+            {}
             <EnterAnimProvider key={activeGroup.id}>
               {activeGroup.components.map((Component, index) => (
                 <Component key={`${activeGroup.id}_${index}`} />

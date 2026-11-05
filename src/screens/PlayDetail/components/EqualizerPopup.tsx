@@ -13,21 +13,14 @@ type EqualizerPopupType = {
   show: () => void
 }
 
-/*
-  全局入口：任何地方（设置弹窗快捷区、播放页按钮）都能唤起这个弹窗。
-  弹窗实例挂在播放页按钮区，**不随设置弹窗收起而卸载**——
-  所以「先收设置弹窗、再开本弹窗」不会出现瞬间消失。
-*/
+
 let popupInstance: { show: () => void } | null = null
 
 export const showEqualizerPopup = () => {
   popupInstance?.show()
 }
 
-/**
- * 均衡器独立弹窗（从播放详情页按钮区唤出）。
- * 内容 = 原设置页「声音效果」区整体迁移：Equalizer + AudioFx（低音/环绕/响度/混响）。
- */
+
 const EqualizerPopup = forwardRef<EqualizerPopupType>((_props, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
   const theme = useTheme()

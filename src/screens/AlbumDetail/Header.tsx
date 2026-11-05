@@ -141,7 +141,7 @@ export default memo(
           style={[styles.content, { paddingTop: statusBarHeight }]}
           pointerEvents="box-none"
         >
-          {/* 顶部搜索入口：与歌单 / 榜单 / 歌手详情同一个组件（控制卡里的搜索按钮已删） */}
+          {}
           <View style={styles.searchRow}>
             <DetailSearchBar
               placeholder="搜索专辑歌曲"
@@ -239,7 +239,7 @@ const styles = createStyle({
     paddingHorizontal: 9,
     paddingBottom: 10,
   },
-  /** 顶部搜索行：高 34 = 返回键直径，与返回键同基准同中线（见 `DetailPageFrame` 同名样式） */
+
   searchRow: {
     flexDirection: 'row',
     height: 34,

@@ -14,6 +14,7 @@ import { addWySubscribedAlbum, removeWySubscribedAlbum } from '@/store/user/acti
 import { type SubscribedAlbumInfo } from '@/store/user/state'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
+import RowCard, { ROW_CARD } from '@/components/common/RowCard'
 
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 
@@ -82,8 +83,18 @@ export default memo(
     }
 
     if (viewMode === 'list') {
+
       return (
-        <TouchableOpacity style={[listStyles.container, { width }]} onPress={handlePress}>
+        <View
+          style={{
+            width,
+            height: ITEM_HEIGHT + ROW_CARD.gap,
+            paddingHorizontal: ROW_CARD.insetX,
+            paddingVertical: ROW_CARD.gap / 2,
+          }}
+        >
+          <RowCard>
+            <TouchableOpacity style={listStyles.container} onPress={handlePress}>
           <View style={listStyles.coverCol}>
             <Image url={item.picUrl} style={listStyles.artwork} />
           </View>
@@ -106,13 +117,21 @@ export default memo(
               />
             </TouchableOpacity>
           )}
-        </TouchableOpacity>
+            </TouchableOpacity>
+          </RowCard>
+        </View>
       )
     }
 
+    const innerWidth = width - ROW_CARD.gap * 2 - 12
     return (
-      <TouchableOpacity style={{ ...gridStyles.container, width }} onPress={handlePress}>
-        <Image url={item.picUrl} style={{ ...gridStyles.artwork, width, height: width }} />
+      <View style={{ width, paddingHorizontal: ROW_CARD.gap / 2, marginBottom: ROW_CARD.gap }}>
+        <RowCard style={gridStyles.card}>
+      <TouchableOpacity onPress={handlePress}>
+        <Image
+          url={item.picUrl}
+          style={{ ...gridStyles.artwork, width: innerWidth, height: innerWidth }}
+        />
         <Text style={gridStyles.name} numberOfLines={1}>
           {item.name}
         </Text>
@@ -133,13 +152,16 @@ export default memo(
           )}
         </View>
       </TouchableOpacity>
+        </RowCard>
+      </View>
     )
   }
 )
 
 const gridStyles = createStyle({
-  container: {
-    marginBottom: 16,
+
+  card: {
+    padding: 6,
   },
   artwork: {
     borderRadius: 6,
@@ -168,9 +190,9 @@ const gridStyles = createStyle({
 
 const listStyles = createStyle({
   container: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    height: ITEM_HEIGHT,
     paddingRight: 2,
   },
   coverCol: {

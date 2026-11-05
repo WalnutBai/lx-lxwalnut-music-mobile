@@ -22,7 +22,7 @@ const formatTime = (time: number): string => new Date(time).toLocaleString()
 const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
   const t = useI18n()
   const theme = useTheme()
-  // 胶囊按钮面（与「新建歌单」同款）
+
   const surface = useSurface()
   const modalRef = useRef<LogConfirmAlertType>(null)
   const [records, setRecords] = useState<SourceTestHistoryRecord[]>([])
@@ -61,7 +61,6 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
     }
   }
 
-  /** 只复制「本次日志」正文（不含结果摘要），对应上面那颗按钮 */
   const copyLog = async () => {
     if (!selected?.log) return
     try {
@@ -159,7 +158,7 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
             </TouchableOpacity>
           </View>
         ) : null}
-        {/* 底部留白：最后一张结果卡不会被底部的「复制全部 / 关闭」按钮压住 */}
+        {}
         <View style={{ height: 16 }} />
       </View>
     )

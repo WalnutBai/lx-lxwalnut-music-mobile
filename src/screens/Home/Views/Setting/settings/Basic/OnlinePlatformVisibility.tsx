@@ -29,7 +29,7 @@ const MODULE_LABEL: Record<LX.OnlineModuleKey, keyof Message> = {
   search: 'setting_online_module_search',
 }
 
-/** 单个平台行：整行可点，点击任意位置都打开该行的多选弹层 */
+
 const PlatformRow = memo(
   ({
     source,
@@ -60,7 +60,7 @@ const PlatformRow = memo(
         ]}
       >
         <Text style={styles.label}>{t(PLATFORM_LABEL[source])}</Text>
-        {/* 触发器只负责显示，触摸统一交给外层（否则「点右侧才响应」的老问题还在） */}
+        {}
         <View pointerEvents="none">
           <MultiSelect
             ref={selectRef}
@@ -92,7 +92,7 @@ export default memo(() => {
     updateSetting({ 'online.platformVisibility': next })
   }
 
-  // 每行一个平台；选项只在平台支持的模块内生成（哔哩只有「搜索」）
+  
   const rows = useMemo(
     () =>
       ONLINE_PLATFORMS.map((source) => {

@@ -210,7 +210,7 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false}>
-      {/* 登录页底：与底栏同款暗色（原来吃页面底 12% 黑） */}
+      {}
       <View
         style={[
           styles.container,

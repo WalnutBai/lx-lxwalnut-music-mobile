@@ -53,7 +53,7 @@ const ThemeItem = ({
   color: string
   image?: ImageSourcePropType
   setTheme: (id: string) => void
-  /** 由外层按「当前屏宽 / 每行列数」算好；不传则退回固定宽度 */
+  
   itemWidth?: number
 }) => {
   const theme = useTheme()
@@ -180,7 +180,7 @@ interface ThemeInfo {
 }
 const initInfo: ThemeInfo = { themes: [], userThemes: [], dataPath: '' }
 export default memo(() => {
-  /** 主题列表容器的实测宽度：用来算「一行几列 / 每格多宽」 */
+  
   const [listWidth, setListWidth] = useState(0)
   const t = useI18n()
   const [themeInfo, setThemeInfo] = useState(initInfo)
@@ -426,14 +426,14 @@ const styles = createStyle({
   },
   actionRow: {
     flexDirection: 'row',
-    // 放不下就换行（4 颗胶囊），不再硬塞一行导致文字被压
+    
     flexWrap: 'wrap',
     gap: scaleSizeW(8),
     marginTop: scaleSizeH(10),
     paddingLeft: scaleSizeW(5),
   },
   actionBtn: {
-    // 宽度由内容决定（同「新建歌单」那颗胶囊）
+    
   },
   actionBtnInner: {
     flexDirection: 'row',

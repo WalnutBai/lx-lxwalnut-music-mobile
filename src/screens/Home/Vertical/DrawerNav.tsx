@@ -20,7 +20,7 @@ import { Navigation } from 'react-native-navigation'
 import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
-// 工具页覆盖层：不动抽屉、不动 pager，只压在上面
+
 import { openToolPage } from '@/core/toolOverlay'
 import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
@@ -28,7 +28,7 @@ import { useWindowSize } from '@/utils/hooks'
 import { getIconSize } from '@/utils/pixelRatio'
 import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
 import themeState from '@/store/theme/state'
-// 暗色蒙版色值：与页面 `PageContent` / 主题编辑器共用同一个常量
+
 import { DARK_MASK_COLOR } from '@/theme'
 import { renderProbe } from '@/utils/drawerPerfProbe'
 import useBottomInset from '@/hooks/useBottomInset'
@@ -140,8 +140,8 @@ const ActionRow = ({
 }
 
 const handleWebVisualizerPress = () => {
-  // 「工具」组：抽屉保持展开（与其它工具条目一致），可视化是 push 出去的全屏页，
-  // 返回后抽屉仍在。
+  
+  
   navigations.pushVisualizerScreen(
     commonState.componentIds[commonState.componentIds.length - 1]?.id!
   )
@@ -300,7 +300,7 @@ export default memo(() => {
     : themePortraitBg || themeLandscapeBg
   const globalBg =
     customBgPicPath || (isDynamicBg && dynamicBgGlobal ? dynamicPic : null) || themeBg
-  // 不再受 `applyGlobalBackground`（自定义主题才显示壁纸）限制：页面有什么图，侧栏就用什么图
+  
   const sidebarBgSource =
     typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
   const staticBgSource = sidebarBgSource
@@ -358,10 +358,7 @@ export default memo(() => {
         : id === 'nav_onedrive'
           ? getLastDriveNavId()
           : id
-    /*
-      点的就是当前页：不会发生切页位移，也就没有"落定"可等 ——
-      直接让抽屉自己收起来，否则侧栏会一直敞着。
-    */
+    
     if (targetId === commonState.navActiveId) {
       global.app_event.changeMenuVisible(false)
       return
@@ -379,7 +376,7 @@ export default memo(() => {
   const { groups: navGroups } = useSidebarNav()
 
   const cardStyle = {
-    // 侧栏 = **半透明玻璃纱**（原本的样子，别再改成不透明卡面）
+    
     backgroundColor: surface.surface,
     borderColor: surface.border,
   }
@@ -391,7 +388,7 @@ export default memo(() => {
         backgroundColor: theme['c-root-background'],
       }}
     >
-      {/* 页面底那层（半透明，和 `PageContent` 的第二层同色同序） */}
+      {}
       <View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}

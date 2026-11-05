@@ -293,7 +293,7 @@ declare global {
         'c-root-background': string
         'c-popup-background': string
         'c-page-base': string
-        /** 不透明卡面（玻璃纱压到页面底）：所有卡片统一用它，观感不随底下是否壁纸变化 */
+
         'c-card': string
         'bg-blur': number
         'bg-opacity': number

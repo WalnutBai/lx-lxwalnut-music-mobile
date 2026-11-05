@@ -58,7 +58,7 @@ const styles = createStyle({
     minWidth: 320,
     maxHeight: '78%',
     borderRadius: 4,
-    // 不用 elevation（圆角轮廓近似会渗出方形暗斑）
+    
   },
   header: {
     flexGrow: 0,

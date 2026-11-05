@@ -201,7 +201,7 @@ export default forwardRef<ListType, ListProps>(
 
     return (
       <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>
-        {/* 选路径浮层：与设置页所有弹层同一套底（`c-popup-background` = 上游 backdrop） */}
+        {}
         <View style={{ ...styles.container, backgroundColor: theme['c-popup-background'] }}>
           <Header
             onRefreshDir={async (path) =>

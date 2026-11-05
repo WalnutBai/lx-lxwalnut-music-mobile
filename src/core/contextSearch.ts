@@ -68,9 +68,6 @@ const normalize = (value: string | null | undefined) => (value ?? '').trim().toL
 const matches = (query: string, values: Array<string | null | undefined>) =>
   values.some((value) => normalize(value).includes(query))
 
-// 这里保留该分组只是为了让主题相关设置项还能被搜到 —— `ContextSearchManager` 见到
-// `groupId === 'theme'` 会直接 `setNavActiveId('nav_theme')`，不走 `openSettingGroup`。
-// 桌面歌词**没有**跟着走：它是设置页里的 `lyric` 分组，照常走 `openSettingGroup`。
 const SETTING_GROUPS = [
   {
     groupId: 'basic',

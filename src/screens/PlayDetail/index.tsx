@@ -36,14 +36,6 @@ export default ({ componentId }: { componentId: string }) => {
   const plainBlurBackground = usePlainBlurBackground()
   const forceDynamicBg = bgDynamic !== false && !plainBlurBackground
 
-  /*
-    两棵方向子树「用到才挂、挂上不再卸」。
-
-    两个方向都常驻能保证旋转时零重建，但进页面就要把两棵树（两套 Player、两套封面图、
-    两套歌词列表）全渲染一遍 —— 这就是进播放详情页卡的主要原因。
-    所以初始只挂当前方向那一棵；第一次旋转时再补挂另一棵，之后两边都在。
-    进入慢 → 只在进页面时付一棵树的成本；旋转慢 → 第一次旋转付第二棵树的成本，之后都免费。
-  */
   const [mountedDirs, setMountedDirs] = useState(() => ({
     vertical: !isHorizontalMode,
     horizontal: isHorizontalMode,
@@ -94,17 +86,6 @@ export default ({ componentId }: { componentId: string }) => {
     applyProfile()
   }, [applyProfile])
 
-  /*
-    ⚠️ 上游 `musicDetail/index.tsx:33` 的 `isExiting`（pop 开始前先撤掉沉浸封面）
-    **在本项目的 RNN 版本里做不到**：`Navigation.events()` 只提供
-    `registerComponentWillAppearListener` / `registerComponentDidAppearListener` /
-    `registerComponentDidDisappearListener`（见 `lib/src/events/EventsRegistry.ts:39-55`），
-    没有 will-disappear，而 `NavigationComponentListener` 也没有该回调。
-    唯一能拿到的是"已经消失之后"，那时动画早跑完了，减负没有意义 —— 所以这里不接。
-
-    `PageContent` 的 `simplifyBackground` 保留（默认 false），等未来的钩子再用。
-  */
-
   useEffect(() => {
     const appearSubscription = Navigation.events().registerComponentDidAppearListener(
       ({ componentId: appearedId }) => {
@@ -152,10 +133,7 @@ export default ({ componentId }: { componentId: string }) => {
               <Horizontal key="play-detail-horizontal" componentId={componentId} />
             </View>
           ) : null}
-          {/*
-            均衡器独立弹窗：挂在屏幕层（OverlayHostProvider 内、方向子树外）。
-            设置弹窗收起不会卸载它 —— 快捷区「均衡器」磁贴与按钮区都能唤起。
-          */}
+          {}
           <EqualizerPopup />
         </OverlayHostProvider>
       </View>
@@ -176,9 +154,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  // 隐藏层只给透明度，不加 translateX：
-  // 挪出屏幕会让树内 measureInWindow/onLayout 量到带 +10000 偏移的坐标，
-  // 那份脏状态要等下一次旋转重新布局才刷新 —— 就是"第一次转横屏一定坏、转两次才好"。
+
   layerHidden: {
     opacity: 0,
   },

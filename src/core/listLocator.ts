@@ -32,17 +32,9 @@ export interface ListLocator {
   priority?: number
   /** Whether the list UI is currently on screen; active locators win over hidden ones. */
   isActive?: () => boolean
-  /**
-   * Bring the list UI into view (open overlay / switch tab).
-   * - `false` → 放弃本次定位
-   * - `true`  → 列表 UI 是这次才打开的，等它挂载后**重新定位**再滚动
-   * - `void`  → UI 已在位，直接进入滚动
-   */
+  
   activate?: (musicInfo: LX.Music.MusicInfo) => boolean | void
-  /**
-   * Scroll the list so the playing song is visible.
-   * `true` = 找到了并已滚动，`false` = 列表里没有这首歌，`undefined` = 已下发但无法确认。
-   */
+  
   scroll: (musicInfo: LX.Music.MusicInfo) => boolean | void
   /** Delay between activation and scrolling, in ms. */
   delay?: number

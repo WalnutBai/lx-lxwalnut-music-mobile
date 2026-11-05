@@ -79,7 +79,7 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
       ref={panelRef}
       height={Math.min(Math.max(220, height * 0.55), height * 0.8)}
     >
-      {/* 底部上滑面板：与设置页所有弹层同一套底（`c-popup-background` = 上游 backdrop） */}
+      {}
       <View style={[styles.panel, { backgroundColor: theme['c-popup-background'] }]}>
         <View style={[styles.header, { borderBottomColor: theme['c-border-background'] }]}>
           <Text size={20} color={theme['c-font']}>

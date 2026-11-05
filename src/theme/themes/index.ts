@@ -702,7 +702,7 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-surface-elevated': surfaceElevated,
     'c-popup-background': popupBackground,
     'c-page-base': pageBase,
-    /** 不透明卡面（玻璃纱压到页面底）：卡片统一用它，观感不再随底下是否壁纸变化 */
+    
     'c-card': cardFace,
     'c-surface-border':
       (theme.config.extInfo['c-surface-border'] as string | undefined) ||

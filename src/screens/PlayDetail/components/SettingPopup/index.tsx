@@ -70,7 +70,7 @@ const SettingGroup = ({
   children: ReactNode
 }) => {
   const theme = useTheme()
-  // 卡片面统一走 surface（与侧栏 / 设置页 / 播放列表同一套），不再自己压 c-main-background
+  
   const surface = useSurface()
   const { width: windowWidth } = useWindowSize()
   const styles = useMemo(() => createStyles(getPageScaleSoft(windowWidth)), [windowWidth])
@@ -145,11 +145,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
       : typeof themeBg === 'string' && themeBg
         ? { uri: themeBg, headers: defaultHeaders }
         : themeBg
-  /*
-    ⚠️ 下面 JSX 用到的这两个量之前**没定义**（`picOpacity` / `blur`），
-    只要面板显示就抛 `ReferenceError`。口径与侧栏 / 更多操作 / 播放列表一致：
-    模糊度、不透明度都取主题里的 `bg-blur` / `bg-opacity`。
-  */
+  
   const picOpacity = theme['bg-opacity']
   const blur = theme['bg-blur']
 
@@ -157,11 +153,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
   }, [])
 
-  /*
-    二级面板的宿主绑定（Context）：SubPanel 收起/展开的是**自己所在的这个**
-    SettingPopup 实例 —— 竖屏/横屏两棵树各有一个实例，模块级单例会被
-    后挂载的覆盖，导致点「变速/音量」关掉的是另一个实例（二级弹不出来）。
-  */
+  
   const hostApi = useMemo(
     () => ({
       hide: () => panelRef.current?.setVisible(false),
@@ -202,11 +194,11 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         <View
           style={{
             ...styles.panelContent,
-            // 与侧栏同款：根底 → 页面底 → 背景图（模糊度 / 透明度跟主题）
+            
             backgroundColor: theme['c-root-background'],
           }}
         >
-          {/* 统一面板背景（与播放列表 / 更多操作同一份实现，不再用当前歌曲封面） */}
+          {}
           <PanelSheetBackground />
           <View style={styles.handle} />
           <View style={[styles.sheetHeader, { borderBottomColor: theme['c-border-background'] }]}>
@@ -275,11 +267,11 @@ const createStyles = (k: number) => {
     panelContent: {
       flex: 1,
       overflow: 'hidden',
-      // 与「更多操作」一致：顶部圆角 14（= 上游 rpx(28)）
+      
       borderTopLeftRadius: 14,
       borderTopRightRadius: 14,
     },
-    /** 小横条：与 `MusicActionSheet` 同款（38×4、10/8 边距、圆角 2） */
+    
     handle: {
       alignSelf: 'center',
       width: 38,
@@ -289,7 +281,7 @@ const createStyles = (k: number) => {
       marginBottom: 8,
       backgroundColor: '#a8a8a8',
     },
-    /** 头部：歌曲信息 + 关闭按钮，尺寸与 `MusicActionSheet` 的 header 一致 */
+    
     sheetHeader: {
       minHeight: 84,
       flexDirection: 'row',

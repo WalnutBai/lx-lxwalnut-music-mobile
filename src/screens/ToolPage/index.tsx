@@ -9,7 +9,7 @@ import DownloadPage from '@/screens/Home/Views/Download'
 export type ToolPageKey = 'plugin' | 'theme' | 'download'
 
 export default memo(({ page, componentId }: { page: ToolPageKey; componentId: string }) => {
-  // screen 内的返回 = pop（栈自己处理动画与侧滑）
+  
   const back = () => {
     void Navigation.pop(componentId)
   }

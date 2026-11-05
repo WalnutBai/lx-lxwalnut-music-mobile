@@ -16,7 +16,7 @@ export default memo(
   }: {
     name: string
     cover?: string
-    /** 封面右下角的角标文案（播放量 / 歌曲数），不传就不画 */
+    
     playCount?: string
     width: number
     onPress: () => void

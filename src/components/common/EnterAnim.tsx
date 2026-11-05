@@ -26,7 +26,7 @@ const MAX_DELAY_MS = 300
 const DURATION_MS = 320
 const SCALE_FROM = 0.94
 
-/** 给一组块分配入场序号（不包它时，所有块同时播放） */
+
 export const EnterAnimScope = ({
   children,
   replay,
@@ -53,10 +53,10 @@ export const EnterAnimScope = ({
   return <EnterAnimContext.Provider value={api}>{children}</EnterAnimContext.Provider>
 }
 
-/** 兼容旧名字（设置页那边一直按 Provider 引用） */
+
 export const EnterAnimProvider = EnterAnimScope
 
-/** 入场动画样式；在组件顶层调用一次即可 */
+
 export const useEnterAnimStyle = () => {
   const api = useContext(EnterAnimContext)
   // Lazy allocation keeps the stagger index stable across re-renders and replays.
@@ -90,7 +90,7 @@ export const useEnterAnimStyle = () => {
   return { opacity: anim, transform: [{ scale }] }
 }
 
-/** 把一个块包成入场块（适合内联在 render prop / 列表头里，不能直接调 hook 的地方） */
+
 export const EnterBlock = ({
   children,
   style,
@@ -102,11 +102,7 @@ export const EnterBlock = ({
   return <Animated.View style={[enterAnim, style]}>{children}</Animated.View>
 }
 
-/**
- * 整页入场容器：
- * - `active` 由调用方给（pager 页用 `navActiveId === 'nav_xxx'`）；
- * - 第一次挂载也播一次；之后每次 false → true 重播。
- */
+
 export const EnterAnimPage = ({
   active = true,
   children,

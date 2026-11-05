@@ -51,7 +51,7 @@ export default () => {
   const handlePlaying = () => {
     setStatusText('')
     clearLoadingTimeout()
-    // 真正播放出声 = 连续失败计数归零（防刷屏保护见 core/player/failureGuard.ts）
+
     resetFailedSkipCount()
   }
 
