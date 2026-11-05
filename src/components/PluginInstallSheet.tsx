@@ -7,6 +7,7 @@ import AnimatedSlideUpPanel, {
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
+import useBottomInset from '@/hooks/useBottomInset'
 import { createStyle, toast } from '@/utils/tools'
 
 import { httpFetch } from '@/utils/request'
@@ -33,7 +34,12 @@ type Mode = 'select' | 'url'
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
+    const bottomInset = useBottomInset()
     const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
+    const panelHeight =
+      mode === 'select'
+        ? HEADER_HEIGHT + ROW_HEIGHT * 2 + 8 + 16 + bottomInset
+        : URL_ROW_HEIGHT + 8 + 16 + bottomInset
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
 
@@ -110,7 +116,11 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
     return (
       <>
-        <AnimatedSlideUpPanel ref={sheetRef} onHide={() => onVisibleChange?.(false)}>
+        <AnimatedSlideUpPanel
+          ref={sheetRef}
+          height={panelHeight}
+          onHide={() => onVisibleChange?.(false)}
+        >
           <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
             {mode === 'select' ? (
               <>
@@ -184,7 +194,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
 const styles = createStyle({
   sheet: {
-    paddingBottom: 4,
+    paddingBottom: 16,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     overflow: 'hidden',

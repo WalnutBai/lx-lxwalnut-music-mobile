@@ -45,13 +45,9 @@ export default memo(({ onBack }: { onBack?: () => void } = {}) => {
       >
         <SourceManage />
       </ScrollView>
-      <PluginImportFab
-        bottom={FAB_BOTTOM}
-        hidden={sheetVisible}
-        onPress={() => sheetRef.current?.show()}
-      />
+      <PluginImportFab bottom={FAB_BOTTOM} onPress={() => sheetRef.current?.show()} />
       {}
-      <PluginInstallSheet ref={sheetRef} onVisibleChange={setSheetVisible} />
+      <PluginInstallSheet ref={sheetRef} />
     </View>
   )
 })
