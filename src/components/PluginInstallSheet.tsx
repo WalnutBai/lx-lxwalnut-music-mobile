@@ -4,10 +4,10 @@ import { Keyboard, TouchableOpacity, View } from 'react-native'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
-import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
+import useBottomInset from '@/hooks/useBottomInset'
 import { createStyle, toast } from '@/utils/tools'
 
 import { httpFetch } from '@/utils/request'
@@ -35,6 +35,7 @@ type Mode = 'select' | 'url'
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
+    const bottomInset = useBottomInset()
     const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
@@ -42,11 +43,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     const [mode, setMode] = useState<Mode>('select')
     const [url, setUrl] = useState('')
     const [busy, setBusy] = useState(false)
-
-    const panelHeight =
-      mode === 'select'
-        ? HEADER_HEIGHT + ROW_HEIGHT * 2 + CONTENT_PADDING_BOTTOM
-        : URL_ROW_HEIGHT + CONTENT_PADDING_BOTTOM
 
     useEffect(() => {
       const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
@@ -120,11 +116,18 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
         <AnimatedSlideUpPanel
           ref={sheetRef}
           onHide={() => onVisibleChange?.(false)}
-          height={panelHeight}
           inline
+          keyboardAware
         >
-          <View style={{ ...styles.panelContent, backgroundColor: theme['c-root-background'] }}>
-            <PanelSheetBackground />
+          <View
+            style={[
+              styles.panelContent,
+              {
+                backgroundColor: theme['c-popup-background'],
+                paddingBottom: 16 + bottomInset,
+              },
+            ]}
+          >
             {mode === 'select' ? (
               <>
                 <View style={styles.header}>
@@ -196,11 +199,9 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
 const styles = createStyle({
   panelContent: {
-    flex: 1,
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     overflow: 'hidden',
-    paddingBottom: CONTENT_PADDING_BOTTOM,
   },
   header: {
     height: HEADER_HEIGHT,

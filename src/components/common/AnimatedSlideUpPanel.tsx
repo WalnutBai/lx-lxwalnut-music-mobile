@@ -26,7 +26,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import { useWindowSize } from '@/utils/hooks'
+import { useKeyboard, useWindowSize } from '@/utils/hooks'
 import useBottomInset from '@/hooks/useBottomInset'
 import { useSettingValue } from '@/store/setting/hook'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
@@ -44,7 +44,7 @@ interface Props {
   height?: number
   inline?: boolean
   showBackdrop?: boolean
-  
+  keyboardAware?: boolean
   keepMounted?: boolean
 }
 
@@ -63,6 +63,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       height,
       inline = false,
       showBackdrop = true,
+      keyboardAware = false,
       keepMounted = false,
     },
     ref,
@@ -70,6 +71,8 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const { height: windowHeight } = useWindowSize()
     
     const bottomInset = useBottomInset()
+    const { keyboardShown, keyboardHeight } = useKeyboard()
+    const keyboardOffset = keyboardAware && keyboardShown ? keyboardHeight : 0
     const [isVisible, setIsVisible] = useState(false)
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const hideStatusBar = useSettingValue('common.hideStatusBar')
@@ -261,7 +264,9 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
           onLayout={handlePanelLayout}
           style={[
             styles.panel,
-            inline ? null : { bottom: -bottomInset, paddingBottom: bottomInset },
+            inline
+              ? { bottom: keyboardOffset }
+              : { bottom: -bottomInset + keyboardOffset, paddingBottom: bottomInset },
             
             height == null ? styles.panelAuto : { height },
             panelAnimatedStyle,
