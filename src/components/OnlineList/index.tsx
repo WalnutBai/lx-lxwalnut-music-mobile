@@ -318,8 +318,8 @@ export default forwardRef<OnlineListType, OnlineListProps>(
                   return (meta?.songmid || meta?.songId || m.id || '').toString().toLowerCase()
                 })
                 .filter((h) => h)
-              console.log('[KuGou] 歌单歌曲 hash 列表:', [...hashToFileId.keys()].slice(0, 5))
-              console.log('[KuGou] 选中歌曲 hash:', selectedHashes.slice(0, 5))
+              console.log('[KUGOU] playlist_song_hash_list:', [...hashToFileId.keys()].slice(0, 5))
+              console.log('[KUGOU] selected_song_hash:', selectedHashes.slice(0, 5))
               const fileids = selectedHashes
                 .map((h) => hashToFileId.get(h) || 0)
                 .filter((id) => id > 0)

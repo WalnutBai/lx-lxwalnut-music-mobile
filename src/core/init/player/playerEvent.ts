@@ -41,7 +41,7 @@ export default () => {
   const handleLoadstart = () => {
     if (global.lx.isPlayedStop) return
     if (!getPlayIntent()) {
-      console.log('[播放] 无播放意图（暂停态下的 seek / 缓冲），不启动加载超时、不显示加载文案')
+      console.log('[PLAYER][play] no_play_intent reason=paused_seek_or_buffering action=skip')
       return
     }
     startLoadingTimeout()

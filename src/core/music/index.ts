@@ -127,7 +127,7 @@ export const getLyricInfo = async ({
     }
   }
   logLyricInfo(
-    `获取完成(${route})`,
+    `fetch_done(${route})`,
     'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo,
     result
   )

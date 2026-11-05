@@ -14,9 +14,9 @@ const picCachePath = privateStorageDirectoryPath + '/local-media-covers'
 
 
 export const scanAudioFiles = async (dirPath: string) => {
-  console.log(`[扫描音频] 扫描目录: ${dirPath}`)
+  console.log(`[LOCAL][scan] dir=${dirPath}`)
   const files = await readDir(dirPath)
-  console.log(`[扫描音频] 找到 ${files.length} 个文件`)
+  console.log(`[LOCAL][scan] files_found=${files.length}`)
 
   const supportedAudioExts = [
     '.mp3',
@@ -40,10 +40,10 @@ export const scanAudioFiles = async (dirPath: string) => {
     })
     .map((file) => file)
 
-  console.log(`[扫描音频] 过滤后音频文件: ${audioFiles.length} 个`)
+  console.log(`[LOCAL][scan] audio_files_after_filter=${audioFiles.length}`)
   if (audioFiles.length > 0) {
     audioFiles.forEach((f, i) => {
-      console.log(`[扫描音频]   ${i + 1}. ${f.name} - mimeType: ${f.mimeType || '未知'}`)
+      console.log(`[LOCAL][scan] ${i + 1}. ${f.name} - mimeType: ${f.mimeType || 'unknown'}`)
     })
   }
 

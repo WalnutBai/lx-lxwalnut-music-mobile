@@ -112,16 +112,12 @@ const ListHeader = ({
           placeholder="搜索歌单中的歌曲"
           value={searchText}
           onChangeText={onSearchTextChanged}
-          isFuzzySearch={isFuzzySearch}
-          onToggleSearchMode={onToggleSearchMode}
         />
       }
       isLandscape={isLandscape}
       showSearchBar={showSearchBar}
       searchText={searchText}
       onSearchTextChanged={onSearchTextChanged}
-      isFuzzySearch={isFuzzySearch}
-      onToggleSearchMode={onToggleSearchMode}
       card={
         <PlaylistInfoCard
           name={detailInfo.name}
@@ -250,7 +246,7 @@ export default ({
   const refreshList = useCallback(
     (isRefresh = false) => {
       console.log(
-        `[歌单加载] 详情页刷新触发 source=${info.source} id=${info.id} isRefresh=${isRefresh}`
+        `[LIST][load] detail_page_refresh_triggered source=${info.source} id=${info.id} isRefresh=${isRefresh}`
       )
       musicListRef.current
         ?.loadList(info.source, info.id, isRefresh)
@@ -259,7 +255,7 @@ export default ({
         })
         .catch((err) => {
           console.error(
-            `[歌单详情页 ✗] refreshList 失败 source=${info.source} id=${info.id} isRefresh=${isRefresh}：name=${
+            `[LIST][detail] refresh_failed source=${info.source} id=${info.id} isRefresh=${isRefresh} name=${
               err?.name
             } message=${err?.message} stack=${err?.stack}`,
             err instanceof Error ? err.message : err
@@ -272,7 +268,7 @@ export default ({
   useEffect(() => {
     if (useLocalData) {
       console.log(
-        `[歌单加载] local mode active, skip online fetch source=${info.source} id=${info.id}`
+        `[LIST][load] local mode active, skip online fetch source=${info.source} id=${info.id}`
       )
       return
     }
@@ -281,7 +277,7 @@ export default ({
 
   useEffect(() => {
     if (!useLocalData) return
-    console.log(`[歌单加载] local mode feed count=${localMusics?.length ?? 0}`)
+    console.log(`[LIST][load] local mode feed count=${localMusics?.length ?? 0}`)
     const detail = musicListRef.current?.loadLocalList(localMusics ?? [])
     if (detail) setDetailInfo((prev) => ({ ...detail, imgUrl: detail.imgUrl || prev.imgUrl }))
   }, [useLocalData, localMusics])

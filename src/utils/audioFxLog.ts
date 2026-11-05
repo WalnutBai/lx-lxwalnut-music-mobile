@@ -1,7 +1,7 @@
-import { log } from '@/utils/log'
+import { createLog, LOG_SOURCE } from '@/utils/log'
 import playerState from '@/store/player/state'
 
-const PREFIX = 'AUDIOFX'
+const writer = createLog(LOG_SOURCE.AUDIOFX, 'music')
 
 const getMusicId = (): string => {
   try {
@@ -12,8 +12,6 @@ const getMusicId = (): string => {
   }
 }
 
-const wrap = (...msgs: any[]): any[] => [PREFIX, `music=${getMusicId()}`, ...msgs]
-
 export const logError = (...msgs: any[]): void => {
-  log.error(...wrap(...msgs))
+  writer.error(`music=${getMusicId()}`, ...msgs)
 }

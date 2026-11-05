@@ -19,17 +19,17 @@ export function useBackHandler(handler: () => boolean, name = 'unknown') {
     const fn = () => {
       const result = handlerRef.current()
       if (__DEV__) {
-        console.log(`[BackHandler] ${label} 触发 → 返回=${result} 活跃订阅=${activeCount}`)
+        console.log(`[UI][back_handler] ${label} triggered -> result=${result} active_subs=${activeCount}`)
       }
       return result
     }
     activeCount++
     BackHandler.addEventListener('hardwareBackPress', fn)
-    if (__DEV__) console.log(`[BackHandler] ${label} 注册（活跃 ${activeCount}）`)
+    if (__DEV__) console.log(`[UI][back_handler] ${label} registered (active ${activeCount})`)
     return () => {
       activeCount--
       BackHandler.removeEventListener('hardwareBackPress', fn)
-      if (__DEV__) console.log(`[BackHandler] ${label} 注销（活跃 ${activeCount}）`)
+      if (__DEV__) console.log(`[UI][back_handler] ${label} unregistered (active ${activeCount})`)
     }
   }, [name])
 }

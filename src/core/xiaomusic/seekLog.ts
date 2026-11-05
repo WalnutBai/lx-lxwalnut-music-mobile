@@ -1,4 +1,6 @@
-import { log } from '@/utils/log'
+import { createLog, LOG_SOURCE } from '@/utils/log'
+
+const writer = createLog(LOG_SOURCE.XIAOAI, 'seek')
 
 export interface XiaomiSeekTraceEntry {
   id: number
@@ -30,7 +32,7 @@ export const emitXiaomiSeekTrace = (
     level,
     message,
   }
-  log[level](`[小爱拖动][${traceId}] ${stage} ${message}`)
+  writer[level](`trace=${traceId} stage=${stage} ${message}`)
   for (const listener of listeners) listener(entry)
 }
 

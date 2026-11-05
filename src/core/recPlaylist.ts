@@ -24,7 +24,7 @@ export const saveSongsAsPlaylist = async (
   songs: LX.Music.MusicInfo[]
 ): Promise<string | null> => {
   const step = (stage: string) => {
-    if (__DEV__) console.log(`[recPlaylist] ${stage} id=${id}`)
+    if (__DEV__) console.log(`[LIST][rec_playlist] ${stage} id=${id}`)
   }
   step(`enter songs=${songs.length}`)
   if (!songs.length) return null
@@ -39,7 +39,7 @@ export const saveSongsAsPlaylist = async (
     return true
   })
   const finalSongs = unique.length ? unique : normalized
-  step(`去重后=${unique.length} 采用=${finalSongs.length}`)
+  step(`after_dedupe=${unique.length} adopted=${finalSongs.length}`)
   if (!finalSongs.length) return null
 
   const exists = listState.userList.some((list) => list.id === id)
@@ -48,17 +48,17 @@ export const saveSongsAsPlaylist = async (
     await createUserList(listState.userList.length, [
       { id, name, locationUpdateTime: null, origin: 'created' },
     ])
-    step('列表已创建')
+    step('list_created')
   } else {
     await clearListMusics([id])
-    step('列表已清空')
+    step('list_cleared')
   }
 
   
   recSongsCache.set(id, finalSongs)
 
   await addListMusics(id, finalSongs, 'bottom')
-  step('批量写入完成')
+  step('bulk_write_done')
 
   void (async () => {
     try {
@@ -71,11 +71,11 @@ export const saveSongsAsPlaylist = async (
           have.add(key)
           await addListMusics(id, [song], 'bottom')
         }
-        step(`后台补写完成（原 ${written.length} → ${have.size}）`)
+        step(`background_rewrite_done (${written.length} -> ${have.size})`)
       }
       global.app_event.myListMusicUpdate([id])
     } catch (err: any) {
-      console.warn(`[recPlaylist] 后台补写失败：${err?.message ?? err}`)
+      console.warn(`[LIST][rec_playlist] background_rewrite_failed: ${err?.message ?? err}`)
     }
   })()
 

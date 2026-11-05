@@ -77,7 +77,7 @@ const registerPlaybackService = async () => {
       const position = await TrackPlayer.getPosition().catch(() => -1)
       const playState = await TrackPlayer.getState().catch(() => -1)
       console.log(
-        `[RemoteStop] 通知被清除（用户划掉或系统清理）→ 仅暂停播放，不退出应用 | appState=${AppState.currentState} playState=${playState} pos=${position}`
+        `[PLAYER][remote_stop] notification_cancelled (swiped or system cleaned) action=pause_only app_not_exit | appState=${AppState.currentState} playState=${playState} pos=${position}`
       )
       log.warn(
         `PLAYER remote_stop_ignored reason=cancelled action=pause_only appState=${AppState.currentState} playState=${playState} position=${position}`

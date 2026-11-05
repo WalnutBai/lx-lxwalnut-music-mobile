@@ -156,7 +156,7 @@ const closeWindow = (
   const main = analyze(w.gaps.slice(0, split))
   const tail = split < w.gaps.length ? analyze(w.gaps.slice(split)) : null
 
-  drawerLog('帧', `${w.phase} 收口(${reason})`, {
+  drawerLog('frame', `${w.phase} window_end(${reason})`, {
     v: PROBE_VERSION,
     valid: main.valid,
     hz: main.hz,
@@ -194,7 +194,7 @@ const drawerProbeBegin = (phase: DrawerProbePhase, detail?: Record<string, unkno
   if (current) closeWindow(current, 'superseded', { supersededBy: phase })
   const ts = now()
   const layers = getActiveGaussianLayers()
-  drawerLog('起', `${phase} 开始`, {
+  drawerLog('start', `${phase} window_begin`, {
     v: PROBE_VERSION,
     layers,
     layerCount: layers.length,
@@ -224,12 +224,12 @@ const drawerProbeEnd = (phase: DrawerProbePhase, detail?: Record<string, unknown
   if (!__DEV__) return
   const w = current
   if (!w) {
-    drawerLog('帧', `${phase} 收口缺少开窗（end 先于 begin）`, detail)
+    drawerLog('frame', `${phase} window_end_without_begin (end before begin)`, detail)
     return
   }
   const merged = phase === w.phase ? detail : { ...detail, phaseMismatch: w.phase }
   if (w.tailUntil != null) {
-    drawerLog('帧', `${phase} 重复收口（尾窗已开，忽略）`, merged)
+    drawerLog('frame', `${phase} duplicate_window_end (tail open, ignored)`, merged)
     return
   }
   /*
@@ -243,7 +243,7 @@ const drawerProbeEnd = (phase: DrawerProbePhase, detail?: Record<string, unknown
   w.tailUntil = now() + TAIL_MS
   w.endDetail = merged ?? null
   const main = analyze(w.gaps.slice(0, w.splitIndex))
-  drawerLog('帧', `${phase} 动画结束(尾窗开始)`, {
+  drawerLog('frame', `${phase} animation_end (tail window begins)`, {
     v: PROBE_VERSION,
     valid: main.valid,
     hz: main.hz,
@@ -257,7 +257,7 @@ const drawerProbeEnd = (phase: DrawerProbePhase, detail?: Record<string, unknown
 
 export const drawerProbeMark = (msg: string, data?: Record<string, unknown>): void => {
   if (!__DEV__) return
-  drawerLog('打点', msg, { layers: getActiveGaussianLayers(), ...data })
+  drawerLog('mark', msg, { layers: getActiveGaussianLayers(), ...data })
 }
 
 export const drawerProbeTransition = (active: boolean, detail?: Record<string, unknown>): void => {
@@ -279,7 +279,7 @@ export const blurStateProbe = (event: {
 }): void => {
   if (!__DEV__) return
   const e = event?.nativeEvent
-  drawerLog('模糊', '原生模糊状态', {
+  drawerLog('blur', 'native_blur_state', {
     state: e?.state,
     api: e?.api,
     algorithm: e?.algorithm,
@@ -292,7 +292,7 @@ export const blurStateProbe = (event: {
 
 export const bgPicProbe = (pic: string | null, deduped: boolean): void => {
   if (!__DEV__) return
-  drawerLog('背景图', deduped ? '同值被挡（未广播）' : '新值广播', { pic })
+  drawerLog('bg_pic', deduped ? 'same_value_blocked (not broadcast)' : 'new_value_broadcast', { pic })
 }
 
 const renderCounts = new Map<string, number>()
@@ -300,7 +300,7 @@ export const renderProbe = (name: string): void => {
   if (!__DEV__) return
   const n = (renderCounts.get(name) ?? 0) + 1
   renderCounts.set(name, n)
-  drawerLog('渲染', name, { n })
+  drawerLog('render', name, { n })
 }
 export const resetRenderProbe = (name?: string): void => {
   if (!__DEV__) return

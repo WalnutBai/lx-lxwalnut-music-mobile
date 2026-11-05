@@ -147,7 +147,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
         setFakeApi(fake == null ? '' : String(fake))
         setRealApi(getRealAndroidApi())
       } catch (error) {
-        console.warn('[调试面板] 数据加载失败', error)
+        console.warn('[UI][debug_panel] data_load_failed', error)
       } finally {
         setLoaded(true)
       }
@@ -303,7 +303,7 @@ const DebugPanel = memo(({ componentId }: { componentId: string }) => {
       byMode[m] = (byMode[m] || 0) + 1
       bySource[i.source] = (bySource[i.source] || 0) + 1
     }
-    console.log('[听歌统计] 摘要:', JSON.stringify({ total: list.length, byMode, bySource }))
+    console.log('[PLAYER][stats] summary:', JSON.stringify({ total: list.length, byMode, bySource }))
     await flushPlayStats()
     toast('摘要已输出到控制台')
   }, [])

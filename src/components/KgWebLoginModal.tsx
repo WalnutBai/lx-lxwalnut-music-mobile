@@ -1,17 +1,17 @@
 import { forwardRef, useImperativeHandle, useRef, useCallback, useState, useEffect } from 'react'
-import {
-  View,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  ScrollView,
-  Modal as RNModal,
-} from 'react-native'
-import WebView from 'react-native-webview'
+import { View, StyleSheet, TouchableOpacity, TextInput, Modal as RNModal } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
+import {
+  LoginButton,
+  LoginCard,
+  LoginCodeButton,
+  LoginField,
+  LoginPage,
+  LoginScroll,
+  LoginTip,
+  LoginVerifyOverlay,
+} from '@/components/login/PhoneLoginUI'
 import { useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
-import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
 import { toast } from '@/utils/tools'
 import {
@@ -99,12 +99,12 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
   const handleVerifyMsg = useCallback(async (e: any) => {
     try {
       const d = JSON.parse(e.nativeEvent.data)
-      console.log('[KgLogin] 滑块验证回调:', JSON.stringify(d))
-      console.log('[KgLogin] 滑块回调原始数据:', JSON.stringify(d))
+      console.log('[KG_LOGIN] slider_captcha_callback:', JSON.stringify(d))
+      console.log('[KG_LOGIN] slider_raw_callback:', JSON.stringify(d))
       if (d.type === 'ok') {
         const vcode =
           'KGCodeTX|' + JSON.stringify({ ticket: d.ticket, randstr: d.randstr, txappid: d.appid })
-        console.log('[KgLogin] 提交验证结果...')
+        console.log('[KG_LOGIN] submit_captcha_result...')
         const r = await verifyUserInfo(d.code, 23, vcode, '', '')
         console.log('[KgLogin] verifyUserInfo result:', JSON.stringify(r))
         setShowVerify(false)
@@ -113,15 +113,15 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
           setTimeout(() => sendRef.current?.(), 500)
         } else toast('验证失败')
       } else if (d.type === 'error') {
-        console.log('[KgLogin] 脚本加载失败:', d.msg)
+        console.log('[KG_LOGIN] script_load_failed:', d.msg)
         toast('验证脚本加载失败，请检查网络')
         setShowVerify(false)
       } else if (d.type === 'captcha_fail') {
-        console.log('[KgLogin] 验证失败, ret=', d.ret, 'desc=', d.desc)
+        console.log('[KG_LOGIN] captcha_failed, ret=', d.ret, 'desc=', d.desc)
         toast('验证失败: ' + (d.desc || '请重试'))
         setShowVerify(false)
       } else {
-        console.log('[KgLogin] 未知回调类型:', d.type)
+        console.log('[KG_LOGIN] unknown_callback_type:', d.type)
         setShowVerify(false)
       }
     } catch (err) {
@@ -141,10 +141,16 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
     }
     setSending(true)
     try {
+      console.log(
+        '[KgLogin] sendCaptcha mobile:',
+        phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'),
+        'len:',
+        phone.length
+      )
       const result = await sendCaptcha(phone, () => {})
       console.log('[KgLogin] sendCaptcha result:', JSON.stringify(result))
       if (result.success) {
-        console.log('[KgLogin] 验证码发送成功')
+        console.log('[KG_LOGIN] captcha_sent')
         toast('验证码已发送')
         let s = 60
         setCountdown(s)
@@ -157,7 +163,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
           }
         }, 1000)
       } else if (result.ssaCode) {
-        console.log('[KgLogin] 需要滑块验证, ssaCode:', result.ssaCode)
+        console.log('[KG_LOGIN] slider_captcha_required, ssaCode:', result.ssaCode)
         const vr = await getVerifyInfo(result.ssaCode)
         if (vr.success && vr.data?.txappid) {
           setVerifyHtml(generateVerifyHtml(vr.data.txappid, result.ssaCode))
@@ -226,6 +232,7 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
     setLogging(true)
     try {
       const r = await loginByPhone(phone, code, () => {})
+      console.log('[KgLogin] loginByPhone result:', JSON.stringify(r))
       if (r.success && r.data) {
         global.app_event.emit('kg-cookie-set', buildCookieString(r.data))
         toast('登录成功！')
@@ -243,113 +250,62 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false} bgColor="rgba(0,0,0,0.5)">
-      <View style={styles.container}>
-        <View
-          style={[
-            styles.header,
-            {
-              height: 56 + useStatusbarHeight(),
-              paddingTop: useStatusbarHeight(),
-              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-            },
-          ]}
-        >
-          <TouchableOpacity onPress={handleClose} style={styles.backBtn}>
-            <Icon name="chevron-left" size={26} color={theme['c-font']} />
-          </TouchableOpacity>
-          <Text size={18} weight="600">
-            登录
-          </Text>
-          <View style={{ width: 44 }} />
-        </View>
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-          <Text size={15} style={[styles.smsTitle, { color: theme['c-font'] }]}>
-            使用手机短信验证码登录
-          </Text>
-          <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <Text size={15} color={theme['c-font']}>
-              +86 |{' '}
-            </Text>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'] }]}
-              placeholder="手机号"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="phone-pad"
+      <LoginPage title="酷狗音乐登录" onClose={handleClose}>
+        <LoginScroll>
+          <LoginCard title="手机号登录">
+            <LoginField
+              prefix="+86"
               value={phone}
               onChangeText={setPhone}
+              onClearText={() => setPhone('')}
+              clearBtn
+              placeholder="请输入手机号"
+              keyboardType="phone-pad"
               maxLength={11}
               editable={!logging}
             />
-            {phone.length > 0 && (
-              <TouchableOpacity onPress={() => setPhone('')}>
-                <Icon name="close" size={18} color={theme['c-font-label']} />
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'] }]}
-              placeholder="验证码"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="number-pad"
+            <LoginField
               value={code}
               onChangeText={setCode}
+              placeholder="请输入验证码"
+              keyboardType="number-pad"
               maxLength={6}
               editable={!logging}
+              accessory={
+                <LoginCodeButton
+                  onPress={handleSendCode}
+                  disabled={countdown > 0 || sending || cooldown > 0 || logging}
+                >
+                  {countdown > 0
+                    ? `${countdown}s`
+                    : sending
+                      ? '发送中'
+                      : cooldown > 0
+                        ? '请稍候'
+                        : '获取验证码'}
+                </LoginCodeButton>
+              }
             />
-            <TouchableOpacity
-              onPress={handleSendCode}
-              disabled={countdown > 0 || sending || cooldown > 0 || logging}
-            >
-              <Text
-                size={14}
-                color={countdown > 0 || cooldown > 0 ? theme['c-font-label'] : '#1677ff'}
-              >
-                {countdown > 0
-                  ? `${countdown}s`
-                  : sending
-                    ? '发送中...'
-                    : cooldown > 0
-                      ? '请稍候'
-                      : '获取验证码'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity
-            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#1677ff' }]}
-            onPress={handleLogin}
+          </LoginCard>
+          <LoginButton
+            label={logging ? '登录中...' : '登录'}
             disabled={logging}
-          >
-            <Text size={16} color="#fff" weight="600">
-              {logging ? '登录中...' : '登录'}
-            </Text>
-          </TouchableOpacity>
-          <Text size={12} color={theme['c-font-label']} style={styles.smsTip}>
-            手机号仅用于酷狗音乐官方发送验证码与登录接口，不予保存；{'\n'}本地仅存储登录凭证。
-          </Text>
-        </ScrollView>
+            onPress={handleLogin}
+          />
+          <LoginTip>手机号仅用于接收官方验证码，不会保存在本地。</LoginTip>
+        </LoginScroll>
 
         {showVerify && verifyHtml ? (
-          <View style={styles.verifyOverlay}>
-            <View style={styles.verifyBox}>
-              <WebView
-                source={{ html: verifyHtml }}
-                onMessage={handleVerifyMsg}
-                style={{ flex: 1 }}
-                javaScriptEnabled
-                domStorageEnabled
-                useWebKit
-                cacheEnabled={false}
-                incognito
-                nestedScrollEnabled
-                overScrollMode="never"
-                bounces={false}
-                setSupportMultipleWindows={false}
-                allowsFullscreenVideo
-                mediaPlaybackRequiresUserAction={false}
-              />
-            </View>
-          </View>
+          <LoginVerifyOverlay
+            source={{ html: verifyHtml }}
+            onClose={() => setShowVerify(false)}
+            onMessage={handleVerifyMsg}
+            webViewProps={{
+              allowsFullscreenVideo: true,
+              mediaPlaybackRequiresUserAction: false,
+            }}
+            hint="完成滑块验证后会自动继续获取验证码"
+          />
         ) : null}
 
         <RNModal
@@ -358,53 +314,64 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
           animationType="fade"
           onRequestClose={() => setShowMultiAccount(false)}
         >
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalBox, { backgroundColor: '#fff' }]}>
-              <Text
-                size={16}
-                weight="500"
-                style={{ textAlign: 'center', marginBottom: 16, color: theme['c-font'] }}
-              >
+          <View style={styles.dialogOverlay}>
+            <View
+              style={[
+                styles.dialogBox,
+                {
+                  backgroundColor: theme['c-card'] || theme['c-surface'],
+                  borderColor: theme['c-surface-border'],
+                },
+              ]}
+            >
+              <Text size={16} style={styles.dialogTitle}>
                 该手机号绑定了多个账号
               </Text>
-              <View style={[styles.idInput, { borderBottomColor: theme['c-border'] }]}>
+              <Text size={12} color={theme['c-font-label']} style={styles.dialogDesc}>
+                请输入需要登录的酷狗ID
+              </Text>
+              <View
+                style={[
+                  styles.dialogField,
+                  {
+                    backgroundColor: theme['c-primary-alpha-800'],
+                    borderColor: theme['c-surface-border'],
+                  },
+                ]}
+              >
                 <TextInput
-                  style={[styles.idInputText, { color: theme['c-font'] }]}
-                  placeholder="请输入您要登录的酷狗ID"
+                  style={[styles.dialogInput, { color: theme['c-font'] }]}
+                  placeholder="酷狗ID"
                   placeholderTextColor={theme['c-font-label']}
+                  selectionColor={theme['c-primary']}
                   value={selectedId}
                   onChangeText={setSelectedId}
                   keyboardType="number-pad"
                   autoFocus
                 />
               </View>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: '#1677ff', marginTop: 20 }]}
-                onPress={() => handleMultiLogin(selectedId)}
+              <LoginButton
+                label="确定登录"
                 disabled={!selectedId.trim()}
-                activeOpacity={0.8}
-              >
-                <Text size={16} weight="600" color="#fff">
-                  确定登录
-                </Text>
-              </TouchableOpacity>
+                onPress={() => handleMultiLogin(selectedId)}
+              />
               <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: theme['c-border'], marginTop: 10 }]}
+                style={styles.dialogCancel}
+                activeOpacity={0.7}
                 onPress={() => {
                   setShowMultiAccount(false)
                   setPendingData(null)
                   setSelectedId('')
                 }}
-                activeOpacity={0.8}
               >
-                <Text size={16} weight="500" color="#fff">
+                <Text size={14} color={theme['c-font-label']}>
                   取消
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
         </RNModal>
-      </View>
+      </LoginPage>
     </Modal>
   )
 })
@@ -412,65 +379,30 @@ const KgWebLoginModal = forwardRef<KgWebLoginModalType, object>((_, ref) => {
 export default KgWebLoginModal
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#ffffff' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  backBtn: { padding: 8, width: 44, alignItems: 'center', justifyContent: 'center' },
-
-  smsTitle: { textAlign: 'center', marginTop: 20, marginBottom: 20, fontWeight: '500' },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    paddingVertical: 14,
-    marginHorizontal: 20,
-  },
-  input: { flex: 1, fontSize: 15, padding: 0 },
-  loginBtn: {
-    marginTop: 30,
-    marginHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smsTip: { textAlign: 'center', marginTop: 20, lineHeight: 18, paddingHorizontal: 20 },
-  verifyOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  verifyBox: {
-    width: '90%',
-    height: 350,
-    borderRadius: 16,
-    overflow: 'hidden',
-    backgroundColor: '#fff',
-  },
-  modalOverlay: {
+  dialogOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  modalBox: { width: '80%', borderRadius: 16, padding: 24, backgroundColor: '#fff' },
-  idInput: { borderBottomWidth: 1, paddingVertical: 14, marginTop: 8 },
-  idInputText: { fontSize: 15, padding: 0 },
-  modalBtn: {
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: 'center',
+  dialogBox: {
+    width: '80%',
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 16,
+  },
+  dialogTitle: { textAlign: 'center', fontWeight: '600' },
+  dialogDesc: { textAlign: 'center', marginTop: 6 },
+  dialogField: {
+    marginTop: 16,
+    height: 40,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
     justifyContent: 'center',
   },
+  dialogInput: { fontSize: 15, padding: 0 },
+  dialogCancel: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
 })

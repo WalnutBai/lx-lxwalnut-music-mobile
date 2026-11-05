@@ -17,7 +17,8 @@ export const NAV_GROUP_TITLE: Record<NavGroupKey, keyof Message> = {
 
 const NAV_GROUP_SEQUENCE: Record<NavGroupKey, ReadonlyArray<InitState['navActiveId']>> = {
   discover: ['nav_love', 'nav_search', 'nav_top', 'nav_plaza_songlist'],
-  library: ['nav_local_music', 'nav_my_playlist', 'nav_onedrive'],
+  // 「云盘」与「我的」对调（2026-11-05 用户要求）：本地音乐 → 云盘 → 我的
+  library: ['nav_local_music', 'nav_onedrive', 'nav_my_playlist'],
   tools: [],
 }
 

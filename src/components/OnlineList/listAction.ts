@@ -68,11 +68,11 @@ const resolveArtistByName = async (
     source === 'kg' ? 8 : 3
   )
   if (!searchResult?.list?.length) {
-    console.log(`[歌手弹窗][按名搜索] source=${source} 关键词="${singerName}" 未命中：搜索结果为空`)
+    console.log(`[ARTIST_MODAL][search_by_name] source=${source} keyword="${singerName}" no_match reason=empty_result`)
     return null
   }
   console.log(
-    `[歌手弹窗][按名搜索] source=${source} 关键词="${singerName}" 候选数=${searchResult.list.length} 候选=${JSON.stringify(
+    `[ARTIST_MODAL][search_by_name] source=${source} keyword="${singerName}" candidates=${searchResult.list.length} detail=${JSON.stringify(
       searchResult.list.map((s: any) => ({
         id: s.id,
         mid: s.mid,
@@ -84,12 +84,12 @@ const resolveArtistByName = async (
   const hit = searchResult.list.find((s: any) => sameArtistName(s.name, singerName))
   if (hit) {
     console.log(
-      `[歌手弹窗][按名搜索] 命中="${hit.name}" id=${hit.id} picUrl=${hit.picUrl ?? '(无)'}`
+      `[ARTIST_MODAL][search_by_name] hit="${hit.name}" id=${hit.id} picUrl=${hit.picUrl ?? '(none)'}`
     )
     return { id: hit.id, mid: hit.mid, name: hit.name, picUrl: hit.picUrl }
   }
   console.log(
-    `[歌手弹窗][按名搜索] 未命中：候选里没有与「${singerName}」名字宽松匹配（全等/互相包含）的`
+    `[ARTIST_MODAL][search_by_name] no_match reason=no_loose_name_match keyword="${singerName}"`
   )
   return null
 }
@@ -106,7 +106,7 @@ export const handleShowArtistDetail = async (
   }
 
   console.log(
-    `[歌手弹窗] 用户点击歌手区 source=${musicInfo.source} 歌曲="${musicInfo.name}" singer="${musicInfo.singer ?? ''}" 原生artists=${JSON.stringify(
+    `[ARTIST_MODAL] user_tapped_artist_area source=${musicInfo.source} song="${musicInfo.name}" singer="${musicInfo.singer ?? ''}" native_artists=${JSON.stringify(
       musicInfo.artists ?? null
     )} forceSelector=${!!opts?.forceSelector} preferArtist=${preferArtist ? JSON.stringify(preferArtist) : '-'}`
   )
@@ -115,37 +115,37 @@ export const handleShowArtistDetail = async (
     musicInfo.artists ?? []
   ).filter((a) => a.id && a.id !== 0)
   console.log(
-    `[歌手弹窗] 原生 artists 过滤假 id 后可用=${artists.length} 明细=${JSON.stringify(
+    `[ARTIST_MODAL] native_artists_usable_after_fake_id_filter=${artists.length} detail=${JSON.stringify(
       artists.map((a) => ({ id: a.id, mid: a.mid, name: a.name }))
     )}`
   )
-  let artistsFrom = '原生artists'
+  let artistsFrom = 'native_artists'
 
   const droppedArtists = (musicInfo.artists ?? []).filter((a) => !a.id || a.id === 0)
   if (droppedArtists.length) {
     console.log(
-      `[歌手弹窗] 原生 artists 中有 ${droppedArtists.length} 位 id 无效被过滤=${JSON.stringify(
+      `[ARTIST_MODAL] native_artists_invalid_id_filtered=${droppedArtists.length} detail=${JSON.stringify(
         droppedArtists.map((a) => ({ id: a.id, name: a.name }))
-      )}，按名搜索补全`
+      )} action=fill_by_name_search`
     )
     for (const dropped of droppedArtists) {
       const resolved = await resolveArtistByName(musicInfo.source, dropped.name).catch(() => null)
       if (resolved) {
         if (artists.some((a) => sameArtistName(a.name, resolved.name))) {
           console.log(
-            `[歌手弹窗] 假 id 补全命中「${resolved.name}」但与已有歌手重复，跳过（不重复展示）`
+            `[ARTIST_MODAL] fake_id_fill_matched="${resolved.name}" action=skip reason=duplicate`
           )
           continue
         }
         artists.push(resolved)
-        artistsFrom = '假id按名补全'
+        artistsFrom = 'fake_id_name_fill'
         console.log(
-          `[歌手弹窗] 假 id 补全成功 name="${dropped.name}" → 真实歌手=${JSON.stringify({ id: resolved.id, mid: resolved.mid, name: resolved.name })}`
+          `[ARTIST_MODAL] fake_id_fill_success name="${dropped.name}" -> real_artist=${JSON.stringify({ id: resolved.id, mid: resolved.mid, name: resolved.name })}`
         )
       } else {
         artists.push({ id: 0, name: dropped.name })
         console.log(
-          `[歌手弹窗] 假 id 补全失败 name="${dropped.name}"：搜索无命中，保留名字占位进弹窗（选中时提示）`
+          `[ARTIST_MODAL] fake_id_fill_failed name="${dropped.name}" reason=no_search_hit action=keep_placeholder`
         )
       }
     }
@@ -153,9 +153,9 @@ export const handleShowArtistDetail = async (
 
   if (!artists?.length && musicInfo.singer) {
     console.log(
-      `[歌手弹窗] 原生 artists 不可用，按 singer 拆名搜索补全（singer="${musicInfo.singer}"）`
+      `[ARTIST_MODAL] native_artists_unavailable action=split_singer_name_search (singer="${musicInfo.singer}")`
     )
-    artistsFrom = 'singer拆名搜索'
+    artistsFrom = 'split_singer_search'
     try {
       const singerNames = musicInfo.singer
         .split(/[、,，&/]/)
@@ -211,13 +211,13 @@ export const handleShowArtistDetail = async (
 
       if (foundArtists.length > 0) {
         console.log(
-          `[歌手弹窗] 歌曲搜索兜底提取歌手=${JSON.stringify(foundArtists)}（来源=${musicInfo.name} 的搜索结果 SongName/Singers 匹配）`
+          `[ARTIST_MODAL] song_search_fallback_extracted_artists=${JSON.stringify(foundArtists)} (matched SongName/Singers in ${musicInfo.name} result)`
         )
-        artistsFrom = 'kg歌曲搜索兜底'
+        artistsFrom = 'song_search_fallback'
         artists = foundArtists
       } else {
         console.log(
-          `[歌手弹窗] 歌曲搜索兜底未提取到任何歌手（搜索「${musicInfo.name}」结果里没有歌手名与 singer 拆名匹配的）`
+          `[ARTIST_MODAL] song_search_fallback_no_artist (no singer name matching split singer in "${musicInfo.name}" result)`
         )
       }
     } catch (error: any) {
@@ -228,7 +228,7 @@ export const handleShowArtistDetail = async (
   }
 
   if (!artists?.length) {
-    console.log(`[歌手弹窗] 中止：解析不到任何可用歌手（原生 artists 与搜索补全都失败）`)
+    console.log(`[ARTIST_MODAL] aborted reason=no_usable_artist (native artists and search fallback both failed)`)
     toast(global.i18n.t('artist_info_not_found'))
     return
   }
@@ -242,9 +242,9 @@ export const handleShowArtistDetail = async (
     }>) {
       if (!a.picUrl && a.mid) {
         a.picUrl = `https://y.gtimg.cn/music/photo_new/T001R500x500M000${a.mid}.jpg`
-        console.log(`[歌手弹窗][头像] tx 按 mid 拼直链 name="${a.name}" url=${a.picUrl}`)
+        console.log(`[ARTIST_MODAL][avatar] tx_build_direct_url_by_mid name="${a.name}" url=${a.picUrl}`)
       } else if (!a.picUrl && !a.mid) {
-        console.log(`[歌手弹窗][头像] tx 失败 name="${a.name}"：无 picUrl 且无 mid，拼不了直链`)
+        console.log(`[ARTIST_MODAL][avatar] tx_failed name="${a.name}" reason=no_picUrl_no_mid`)
       }
     }
   } else if (musicInfo.source === 'wy') {
@@ -253,7 +253,7 @@ export const handleShowArtistDetail = async (
     ).filter((a) => !a.picUrl && a.id && a.id !== 0)
     if (missing.length) {
       console.log(
-        `[歌手弹窗][头像] wy 待回填头像的歌手=${JSON.stringify(missing.map((a) => a.name))}`
+        `[ARTIST_MODAL][avatar] wy_artists_pending_avatar=${JSON.stringify(missing.map((a) => a.name))}`
       )
       await Promise.all(
         missing.map(async (a) => {
@@ -264,16 +264,16 @@ export const handleShowArtistDetail = async (
             if (picUrl) {
               a.picUrl = picUrl
               console.log(
-                `[歌手弹窗][头像] wy 回填成功(搜索) name="${a.name}" id=${a.id} url=${picUrl}`
+                `[ARTIST_MODAL][avatar] wy_avatar_filled(search) name="${a.name}" id=${a.id} url=${picUrl}`
               )
               return
             }
             console.log(
-              `[歌手弹窗][头像] wy 搜索回填未拿到图 name="${a.name}" id=${a.id}：${
+              `[ARTIST_MODAL][avatar] wy_search_fill_no_image name="${a.name}" id=${a.id} reason=${
                 res?.list?.length
-                  ? `结果 ${res.list.length} 条${found ? '，同 id 命中但无 picUrl' : '，无同 id 歌手'}`
-                  : '搜索结果为空'
-              }，走二级兜底：歌手详情接口`
+                  ? `result_count=${res.list.length}${found ? ',id_matched_no_picUrl' : ',no_artist_with_same_id'}`
+                  : 'empty_result'
+              } action=fallback_to_artist_detail_api`
             )
             const detail = await wyArtist.getDetail(String(a.id))
             const artist = (detail as any)?.artist || detail
@@ -281,11 +281,11 @@ export const handleShowArtistDetail = async (
             if (pic) {
               a.picUrl = pic
               console.log(
-                `[歌手弹窗][头像] wy 回填成功(详情接口) name="${a.name}" id=${a.id} url=${pic}`
+                `[ARTIST_MODAL][avatar] wy_avatar_filled(detail_api) name="${a.name}" id=${a.id} url=${pic}`
               )
             } else {
               console.log(
-                `[歌手弹窗][头像] wy 回填失败 name="${a.name}" id=${a.id}：详情接口返回但无任何图字段=${JSON.stringify(
+                `[ARTIST_MODAL][avatar] wy_avatar_fill_failed name="${a.name}" id=${a.id} reason=detail_api_no_image_field image_fields=${JSON.stringify(
                   {
                     img1v1Url: artist?.img1v1Url ?? null,
                     picUrl: artist?.picUrl ?? null,
@@ -297,7 +297,7 @@ export const handleShowArtistDetail = async (
             }
           } catch (error) {
             console.log(
-              `[歌手弹窗][头像] wy 回填失败 name="${a.name}" id=${a.id}：请求异常 ${(error as any)?.message ?? 'unknown'}`
+              `[ARTIST_MODAL][avatar] wy_avatar_fill_failed name="${a.name}" id=${a.id} reason=request_error ${(error as any)?.message ?? 'unknown'}`
             )
             log.warn(
               `SEARCH artist_pic_backfill_failed name="${a.name}" reason=${(error as any)?.message ?? 'unknown'} action=skip`
@@ -316,7 +316,7 @@ export const handleShowArtistDetail = async (
   }) => {
     if (!hasValidArtistId(musicInfo.source, artist.id)) {
       console.log(
-        `[歌手弹窗] 用户选中的歌手无有效 id（占位项）name="${artist.name}" id=${artist.id}，提示后不跳转`
+        `[ARTIST_MODAL] selected_artist_no_valid_id (placeholder) name="${artist.name}" id=${artist.id} action=toast_no_navigate`
       )
       toast(global.i18n.t('artist_detail_not_found', { name: artist.name }))
       return
@@ -358,15 +358,15 @@ export const handleShowArtistDetail = async (
   }
 
   console.log(
-    `[歌手弹窗] 弹窗展示歌手数=${artists.length} 歌手来源=${artistsFrom} 弹窗判定=${
+    `[ARTIST_MODAL] show artists=${artists.length} artists_from=${artistsFrom} decision=${
       opts?.forceSelector
-        ? '详情页统一弹窗(forceSelector)'
+        ? 'detail_page_unified_modal'
         : artists.length > 1
-          ? '多位歌手'
-          : '单歌手直跳'
-    } 头像情况=${JSON.stringify(
+          ? 'multiple_artists'
+          : 'single_artist_direct_jump'
+    } avatars=${JSON.stringify(
       (artists as Array<{ id: string | number; mid?: string; name: string; picUrl?: string }>).map(
-        (a) => ({ id: a.id, mid: a.mid, name: a.name, picUrl: a.picUrl ?? '(无→弹窗走兜底/占位)' })
+        (a) => ({ id: a.id, mid: a.mid, name: a.name, picUrl: a.picUrl ?? '(none, modal fallback)' })
       )
     )}`
   )
@@ -519,7 +519,7 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
       const meta = musicInfo.meta as any
       const songHash = (meta.hash || '').toString().toLowerCase()
       if (global.lx.isEnableLog)
-        console.log('[KgLike] 查找歌曲:', { songHash, totalSongs: songsResult.data.list.length })
+        console.log('[KUGOU][like] find_song:', { songHash, totalSongs: songsResult.data.list.length })
 
       const targetSong = songsResult.data.list.find((s: any) => {
         const sHash = (s.hash || '').toString().toLowerCase()
@@ -527,7 +527,7 @@ export const handleKgLikeMusic = async (musicInfo: LX.Music.MusicInfoOnline) => 
       })
 
       if (global.lx.isEnableLog)
-        console.log('[KgLike] 找到歌曲:', {
+        console.log('[KUGOU][like] song_found:', {
           found: !!targetSong,
           fileId: targetSong?.fileId,
           listid: favoritesPlaylist.listid,

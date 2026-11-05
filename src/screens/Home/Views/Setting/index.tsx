@@ -38,20 +38,20 @@ export default memo(() => {
       }
 
       if (!isHomeOnTop()) {
-        if (__DEV__) console.log('[Setting.back] 👉 让位（栈顶不是首页）→ false')
+        if (__DEV__) console.log('[UI][setting_back] yield (top is not home) -> false')
         return false
       }
       if (nav === 'nav_setting' && settingDetail) {
-        if (__DEV__) console.log('[Setting.back] 👉 分支1 设置子页退层 → true')
+        if (__DEV__) console.log('[UI][setting_back] branch1 setting_detail_back -> true')
         requestSettingDetailBack()
         return true
       }
       if (nav == 'nav_setting') {
-        if (__DEV__) console.log('[Setting.back] 👉 分支2 设置页退到上一个 nav → true')
+        if (__DEV__) console.log('[UI][setting_back] branch2 back_to_prev_nav -> true')
         setNavActiveId(commonState.lastNavActiveId)
         return true
       }
-      if (__DEV__) console.log('[Setting.back] 👉 分支3 当前不是设置页 → false')
+      if (__DEV__) console.log('[UI][setting_back] branch3 not_setting_page -> false')
       return false
     }, []),
     'Setting'

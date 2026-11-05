@@ -19,7 +19,7 @@ const TARGET = path.join(
 )
 
 if (!fs.existsSync(TARGET)) {
-  console.log('[rnn-edge-to-edge-patch] react-native-navigation 未安装，跳过。')
+  console.log('[rnn-edge-to-edge-patch] react-native-navigation not installed, skipped.')
   process.exit(0)
 }
 
@@ -28,13 +28,13 @@ const from = `fun showNavigationBar(window: Window?, view: View) {\n        wind
 const to = `fun showNavigationBar(window: Window?, view: View) {\n        window?.let {\n            WindowCompat.setDecorFitsSystemWindows(window, false)`
 
 if (source.includes(to)) {
-  console.log('[rnn-edge-to-edge-patch] 已应用，跳过。')
+  console.log('[rnn-edge-to-edge-patch] already applied, skipped.')
   process.exit(0)
 }
 if (!source.includes(from)) {
-  console.warn('[rnn-edge-to-edge-patch] 未找到预期片段，跳过。')
+  console.warn('[rnn-edge-to-edge-patch] expected snippet not found, skipped.')
   process.exit(0)
 }
 
 fs.writeFileSync(TARGET, source.replace(from, to), 'utf8')
-console.log('[rnn-edge-to-edge-patch] 已保持 showNavigationBar 的 edge-to-edge。')
+console.log('[rnn-edge-to-edge-patch] showNavigationBar edge-to-edge kept.')

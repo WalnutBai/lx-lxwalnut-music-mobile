@@ -86,25 +86,25 @@ export const getList = async (
     if (isRefresh) cache.delete(pageKey)
     else {
       console.log(
-        `[推荐歌单] 命中缓存 source=${source} tagId=${tabId} sortId=${sortId} page=${page} 条数=${listCache.list.length}`
+        `[LIST][recommend] cache_hit source=${source} tagId=${tabId} sortId=${sortId} page=${page} count=${listCache.list.length}`
       )
       return listCache
     }
   }
 
-  console.log(`[推荐歌单] 发起拉取 source=${source} tagId=${tabId} sortId=${sortId} page=${page}`)
+  console.log(`[LIST][recommend] fetch_start source=${source} tagId=${tabId} sortId=${sortId} page=${page}`)
   try {
     const result = await musicSdk[source]?.songList.getList(sortId, tabId, page)
     cache.set(pageKey, result)
     console.log(
-      `[推荐歌单] 上游返回 source=${source} 条数=${result.list.length} total=${result.total} limit=${result.limit}`
+      `[LIST][recommend] upstream_result source=${source} count=${result.list.length} total=${result.total} limit=${result.limit}`
     )
     return result
   } catch (err: any) {
     console.error(
-      `[推荐歌单 ✗] 拉取失败 source=${source} tagId=${tabId} sortId=${sortId} page=${page}：name=${
+      `[LIST][recommend] fetch_failed source=${source} tagId=${tabId} sortId=${sortId} page=${page} name=${
         err?.name
-      } message=${err?.message} stack=${err?.stack}（若 message 里出现 reading 'getList'/'then'，说明该源在 musicSdk 里没有 songList 实现）`,
+      } message=${err?.message} stack=${err?.stack} hint=songlist_not_implemented_if_reading_getList_or_then`,
       err instanceof Error ? err.message : err
     )
     throw err
@@ -136,7 +136,7 @@ const getListDetailLimit = async (
     if (prevPageData) sourcePage = prevPageData.sourcePage
   }
 
-  console.log(`[歌单详情] 发起拉取 source=${source} id=${id} page=${page} 上游页=${sourcePage + 1}`)
+  console.log(`[LIST][detail] fetch_start source=${source} id=${id} page=${page} upstream_page=${sourcePage + 1}`)
 
   return (
     musicSdk[source]?.songList.getListDetail(id, sourcePage + 1).then((result: ListDetailInfo) => {
@@ -189,9 +189,9 @@ const getListDetailLimit = async (
     }) ?? Promise.reject(new Error(`歌单详情 SDK 不存在：source=${source}`))
   ).catch((err: any) => {
     console.error(
-      `[歌单详情 ✗] 拉取失败 source=${source} id=${id} page=${page} 上游页=${
+      `[LIST][detail] fetch_failed source=${source} id=${id} page=${page} upstream_page=${
         sourcePage + 1
-      }：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+      } name=${err?.name} message=${err?.message} stack=${err?.stack}`,
       err instanceof Error ? err.message : err
     )
     throw err
@@ -241,9 +241,9 @@ export const getListDetail = async (
   let pageCache = listCache.get(pageKey) as DetailPageCache
   if (pageCache) {
     console.log(
-      `[歌单详情] 命中本地缓存 source=${source} id=${id} page=${page} 条数=${pageCache.data.list.length}`
+      `[LIST][detail] local_cache_hit source=${source} id=${id} page=${page} count=${pageCache.data.list.length}`
     )
-    logListHead('本地分页缓存命中', pageCache.data.list, `source=${source} id=${id} page=${page}`)
+    logListHead('local_page_cache_hit', pageCache.data.list, `source=${source} id=${id} page=${page}`)
     return pageCache.data
   }
 
@@ -332,7 +332,7 @@ export const forEachListDetailPage = async (
   }
   const stat = { pages: page, total, costMs: Date.now() - startedAt }
   logListHead(
-    '逐页拉取完成',
+    'page_fetch_done',
     head,
     `source=${source} id=${id} pages=${stat.pages} total=${stat.total} costMs=${stat.costMs} isRefresh=${isRefresh}`
   )

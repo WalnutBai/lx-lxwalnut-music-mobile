@@ -17,7 +17,7 @@ const V3MinePage = memo(() => {
   const [pendingListId, setPendingListId] = useState<string | null>(null)
 
   const openPlaylist = useCallback((listId: string) => {
-    if (__DEV__) console.log(`[V3MinePage] 打开歌单 listId=${listId}`)
+    if (__DEV__) console.log(`[UI][mine_page] open_playlist listId=${listId}`)
     setPendingListId(listId)
     setMylistOpen(true)
   }, [])
@@ -53,10 +53,10 @@ const V3MinePage = memo(() => {
       activate: () => {
         const listId = getPlayingListId()
         if (!listId) {
-          logLocateInfo('我的列表定位器：取不到正在播放的列表 id，放弃打开')
+          logLocateInfo('mylist_locator: cannot resolve playing list id, abort open')
           return false
         }
-        logLocateInfo(`我的列表定位器：打开列表 listId=${listId}`)
+        logLocateInfo(`mylist_locator: open list listId=${listId}`)
         global.lx.jumpMyListPosition = true
         openPlaylist(listId)
         return true

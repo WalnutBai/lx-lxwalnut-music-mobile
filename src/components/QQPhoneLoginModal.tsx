@@ -1,11 +1,15 @@
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState, useEffect } from 'react'
-import { ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native'
 import Modal, { type ModalType } from '@/components/common/Modal'
-import WebView from 'react-native-webview'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
-import { Icon } from '@/components/common/Icon'
+import {
+  LoginButton,
+  LoginCard,
+  LoginCodeButton,
+  LoginField,
+  LoginPage,
+  LoginScroll,
+  LoginTip,
+  LoginVerifyOverlay,
+} from '@/components/login/PhoneLoginUI'
 import { log } from '@/utils/log'
 import { toast } from '@/utils/tools'
 import {
@@ -94,8 +98,6 @@ const toCaptchaPageUrl = (securityUrl: string) => {
 
 export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
-  const theme = useTheme()
-  const statusBarHeight = useStatusbarHeight()
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
@@ -260,189 +262,58 @@ export default forwardRef<QQPhoneLoginModalType, object>((_, ref) => {
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false} bgColor="rgba(0,0,0,0.5)">
-      <View style={styles.container}>
-        <View
-          style={[
-            styles.header,
-            {
-              height: 56 + statusBarHeight,
-              paddingTop: statusBarHeight,
-              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-            },
-          ]}
-        >
-          <TouchableOpacity onPress={handleClose} style={styles.backBtn} activeOpacity={0.7}>
-            <Icon name="chevron-left" size={26} color={theme['c-font']} />
-          </TouchableOpacity>
-          <Text size={18} weight="600">
-            QQ音乐登录
-          </Text>
-          <View style={{ width: 44 }} />
-        </View>
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-          <Text size={15} style={[styles.smsTitle, { color: theme['c-font'] }]}>
-            使用手机短信验证码登录
-          </Text>
-          <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <Text size={15} color={theme['c-font']}>
-              +86 |{' '}
-            </Text>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'] }]}
-              placeholder="手机号"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="phone-pad"
+      <LoginPage title="QQ音乐登录" onClose={handleClose}>
+        <LoginScroll>
+          <LoginCard title="手机号登录">
+            <LoginField
+              prefix="+86"
               value={phone}
               onChangeText={setPhone}
+              onClearText={() => setPhone('')}
+              clearBtn
+              placeholder="请输入手机号"
+              keyboardType="phone-pad"
               maxLength={11}
               editable={!logging}
             />
-            {phone.length > 0 && (
-              <TouchableOpacity onPress={() => setPhone('')}>
-                <Icon name="close" size={18} color={theme['c-font-label']} />
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'] }]}
-              placeholder="验证码"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="number-pad"
+            <LoginField
               value={code}
               onChangeText={setCode}
+              placeholder="请输入验证码"
+              keyboardType="number-pad"
               maxLength={6}
               editable={!logging}
+              accessory={
+                <LoginCodeButton onPress={sendCode} disabled={cooldown > 0 || sending || logging}>
+                  {cooldown > 0 ? `${cooldown}s` : sending ? '发送中' : '获取验证码'}
+                </LoginCodeButton>
+              }
             />
-            <TouchableOpacity onPress={sendCode} disabled={cooldown > 0 || sending || logging}>
-              <Text size={14} color={cooldown > 0 ? theme['c-font-label'] : '#f0b400'}>
-                {cooldown > 0 ? `${cooldown}s` : sending ? '发送中...' : '获取验证码'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity
-            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#ffdc01' }]}
-            onPress={login}
-            disabled={logging}
-          >
-            <Text size={16} color="#333" weight="600">
-              {logging ? '登录中...' : '登录'}
-            </Text>
-          </TouchableOpacity>
-          <Text size={12} color={theme['c-font-label']} style={styles.smsTip}>
-            手机号仅用于QQ音乐官方发送验证码与登录接口，不予保存；{'\n'}本地仅存储登录凭证。
-          </Text>
-        </ScrollView>
-
+          </LoginCard>
+          <LoginButton label={logging ? '登录中...' : '登录'} disabled={logging} onPress={login} />
+          <LoginTip>手机号仅用于接收官方验证码，不会保存在本地。</LoginTip>
+        </LoginScroll>
         {verifyUrl ? (
-          <View style={styles.verifyOverlay}>
-            <View style={styles.verifyBox}>
-              <View style={styles.verifyHeader}>
-                <Text size={16} weight="600">
-                  安全验证
-                </Text>
-                <TouchableOpacity onPress={() => setVerifyUrl('')} activeOpacity={0.7}>
-                  <Icon name="close" size={20} color="#333" />
-                </TouchableOpacity>
-              </View>
-              <WebView
-                source={{
-                  html: buildCaptchaHtml(toCaptchaPageUrl(verifyUrl)),
-                  baseUrl: 'https://y.qq.com',
-                }}
-                style={{ flex: 1 }}
-                javaScriptEnabled
-                domStorageEnabled
-                cacheEnabled={false}
-                incognito
-                nestedScrollEnabled
-                overScrollMode="never"
-                bounces={false}
-                setSupportMultipleWindows={false}
-                onMessage={handleWebViewMessage}
-                onShouldStartLoadWithRequest={(request) => {
-                  const url = request.url || ''
-                  return (
-                    url.startsWith('http://') || url.startsWith('https://') || url === 'about:blank'
-                  )
-                }}
-              />
-              <TouchableOpacity
-                style={styles.verifyDoneBtn}
-                onPress={handleVerifyDone}
-                activeOpacity={0.8}
-              >
-                <Text size={15} color="#333" weight="600">
-                  完成验证
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          <LoginVerifyOverlay
+            source={{
+              html: buildCaptchaHtml(toCaptchaPageUrl(verifyUrl)),
+              baseUrl: 'https://y.qq.com',
+            }}
+            onClose={() => setVerifyUrl('')}
+            onMessage={handleWebViewMessage}
+            webViewProps={{
+              onShouldStartLoadWithRequest: (request) => {
+                const url = request.url || ''
+                return (
+                  url.startsWith('http://') || url.startsWith('https://') || url === 'about:blank'
+                )
+              },
+            }}
+            footer={<LoginButton label="完成验证" onPress={handleVerifyDone} />}
+            hint="完成上方安全验证后可继续获取验证码"
+          />
         ) : null}
-      </View>
+      </LoginPage>
     </Modal>
   )
-})
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#ffffff' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  backBtn: { padding: 8, width: 44, alignItems: 'center', justifyContent: 'center' },
-  smsTitle: { textAlign: 'center', marginTop: 20, marginBottom: 20, fontWeight: '500' },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    paddingVertical: 14,
-    marginHorizontal: 20,
-  },
-  input: { flex: 1, fontSize: 15, padding: 0 },
-  loginBtn: {
-    marginTop: 30,
-    marginHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smsTip: { textAlign: 'center', marginTop: 20, lineHeight: 18, paddingHorizontal: 20 },
-  verifyOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  verifyBox: {
-    width: '90%',
-    height: 420,
-    borderRadius: 16,
-    overflow: 'hidden',
-    backgroundColor: '#fff',
-  },
-  verifyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    height: 44,
-  },
-  verifyDoneBtn: {
-    margin: 12,
-    paddingVertical: 12,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffdc01',
-  },
 })

@@ -473,7 +473,7 @@ export default memo(
         } catch (err: any) {
           if (sourceRef.current === opts.source) {
             console.log(
-              `[歌单广场 ✗] 平台=${opts.source} 排序=${opts.sortId} 分类=${opts.tagId ?? ''} 页=${opts.page}：${err?.message}`
+              `[LIST][square] load_failed platform=${opts.source} sort=${opts.sortId} tag=${opts.tagId ?? ''} page=${opts.page} reason=${err?.message}`
             )
           }
           return null

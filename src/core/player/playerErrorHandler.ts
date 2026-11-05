@@ -171,7 +171,7 @@ const tryTogglePlatform = async (
     setStatusText('尝试切换平台...')
     const otherSources = await getOtherSource(musicInfo)
     console.log(
-      '[播放策略] [切换平台] 可用其他平台:',
+      '[PLAYER][quality_strategy] switch_platform available_sources=',
       otherSources.map((s: any) => s.source)
     )
     const currentActualSource = playerState.playMusicInfo.actualSource
@@ -194,11 +194,11 @@ const tryTogglePlatform = async (
         const requestedQuality = getPreferredQuality(source.source)
         setStatusText(`尝试切换平台 ${source.source}`)
         console.log(
-          '[播放策略] [切换平台] >>> 正在尝试平台:',
+          '[PLAYER][quality_strategy] switch_platform trying source=',
           source.source,
-          '| 歌曲:',
+          '| name=',
           source.name,
-          '| 歌手:',
+          '| singer=',
           source.singer
         )
         const url = await getMusicUrl({
@@ -236,9 +236,9 @@ const tryTogglePlatform = async (
             qualityConfidence
           )
           console.log(
-            '[播放策略] [切换平台] 成功! 平台:',
+            '[PLAYER][quality_strategy] switch_platform success source=',
             source.source,
-            '| 实际音质:',
+            '| actual_quality=',
             effectiveQuality
           )
           setStatusText(`切换到 ${source.source} 成功`)
@@ -292,9 +292,9 @@ const tryToggleSource = async (
       onToggleSource: (mInfo) => {
         if (currentMusicInfo?.id != playerState.playMusicInfo.musicInfo?.id) return
         console.log(
-          '[播放策略] [切换音源] >>> 正在尝试插件:',
+          '[PLAYER][quality_strategy] switch_source trying plugin=',
           mInfo?.source,
-          '| 歌曲:',
+          '| name=',
           mInfo?.name
         )
         setStatusText(`尝试切换音源 ${mInfo?.source || ''}`)
@@ -312,10 +312,10 @@ const tryToggleSource = async (
       playerAction.setPlayQuality(result.quality)
     }
     console.log(
-      '[播放策略] [切换音源] 成功! 插件:',
+      '[PLAYER][quality_strategy] switch_source success plugin=',
       result.musicInfo.source,
-      '| 实际音质:',
-      result.qualityDeclared ? result.quality : '未确认'
+      '| actual_quality=',
+      result.qualityDeclared ? result.quality : 'unknown'
     )
     setStatusText('切换音源成功')
     playerAction.setActualSource(result.musicInfo.source)
@@ -515,38 +515,38 @@ export const executeFailureStrategy = async (
     return null
   }
 
-  const 播放策略名称: Record<string, string> = {
-    togglePlatform: '切换平台',
-    lowerQuality: '降低音质',
-    toggleSource: '切换音源',
-    playNext: '播放下一首',
+  const strategyNames: Record<string, string> = {
+    togglePlatform: 'switch_platform',
+    lowerQuality: 'lower_quality',
+    toggleSource: 'switch_source',
+    playNext: 'play_next',
   }
 
   console.log(
-    '[播放策略] 原始设置值:',
+    '[PLAYER][quality_strategy] raw_setting=',
     JSON.stringify(settingState.setting['player.failureStrategy'])
   )
   console.log(
-    '[播放策略] 解析后策略队列:',
-    strategies.map((s) => 播放策略名称[s] || s)
+    '[PLAYER][quality_strategy] strategy_queue=',
+    strategies.map((s) => strategyNames[s] || s)
   )
   console.log(
-    '[播放策略] 当前音质偏好:',
+    '[PLAYER][quality_strategy] preferred_quality=',
     getPreferredQuality((currentMusicInfo as LX.Music.MusicInfoOnline).source)
   )
   console.log(
-    '[播放策略] 自动换音源:',
-    settingState.setting['player.enableAutoToggleSource'] ? '开启' : '关闭',
-    '| 最大尝试次数:',
+    '[PLAYER][quality_strategy] auto_toggle_source=',
+    settingState.setting['player.enableAutoToggleSource'] ? 'on' : 'off',
+    '| max_attempts=',
     settingState.setting['player.toggleSourceMaxRetry']
   )
   console.log(
-    '[播放策略] 歌曲:',
+    '[PLAYER][quality_strategy] song=',
     (currentMusicInfo as any)?.name,
-    '| 当前音源:',
+    '| source=',
     (currentMusicInfo as any)?.source,
-    '| 是否在线:',
-    isOnline ? '是' : '否'
+    '| online=',
+    isOnline ? 'yes' : 'no'
   )
   console.log('PLAY_STRATEGY event=failure_detail error=', error?.message ?? error)
 
@@ -565,7 +565,7 @@ export const executeFailureStrategy = async (
     }
 
     console.log(
-      `[播放策略] ---- 执行策略 ${i + 1}/${strategies.length}: ${播放策略名称[strategy] || strategy} ----`
+      `[PLAYER][quality_strategy] ---- run_strategy ${i + 1}/${strategies.length}: ${strategyNames[strategy] || strategy} ----`
     )
 
     let result: FailureStrategyResult | null = null

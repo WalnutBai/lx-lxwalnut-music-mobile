@@ -21,6 +21,7 @@ import { useHideBottomPlayer } from '@/hooks/useHideBottomPlayer'
 import { useMeasuredPlayerBarHeight } from '@/store/playerBarMetrics'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
+import { isDrawerOpen } from '@/utils/drawerOpenState'
 import { setSearchText as setSearchState } from '@/core/search/search'
 import WebLoginManager from '@/components/WebLoginManager.tsx'
 import WyPhoneLoginManager from '@/components/WyPhoneLoginManager.tsx'
@@ -193,59 +194,89 @@ export default ({ componentId }: Props) => {
       }
 
       if (!isHomeOnTop()) {
-        log('👉 让位（栈顶不是首页）→ 返回 false')
+        log('让位（栈顶不是首页）→ 返回 false')
         return false
       }
 
+      /*
+        **工具页覆盖层优先于侧栏**（2026-11-05 用户报的 bug）：
+        侧栏 → 主题管理 走的是 `openToolPage('theme')`，覆盖层盖在 pager 之上，
+        而当时侧栏并没有被关掉（`openToolPage` 只切状态、不管抽屉）。
+        所以原来"侧栏优先"的顺序会让第一次返回去关那个看不见的侧栏 →
+        用户看到的现象就是「第一次返回主题没关，第二次才关，而且中间先闪出侧栏」。
+
+        覆盖层在视觉最上层 → 返回键也必须先关它；侧栏那一步放到后面。
+      */
       const toolPage = getToolPage()
       if (toolPage) {
         if (toolPage === 'setting' && settingDetail) {
-          log('👉 分支0 设置子页退层（覆盖层内）→ 返回 true')
+          log('分支0 设置子页退层（覆盖层内）→ 返回 true')
           requestSettingDetailBack()
           return true
         }
-        log(`👉 分支0 关闭工具页覆盖层 ${toolPage} → 返回 true`)
+        log(`分支0 关闭工具页覆盖层 ${toolPage} → 返回 true`)
         closeToolPage()
         return true
       }
 
+      /*
+        其次才是侧栏：侧栏开着 → 返回键只关侧栏
+        （2026-11-05 用户："我要求关闭的侧栏，你却把界面给关了"）。
+        三处 BackHandler（Home / Main / Setting）都拿不到抽屉内部的 `openRef`，
+        所以由抽屉自己往 `drawerOpenState` 写状态，这里问一句。
+      */
+      if (isDrawerOpen()) {
+        log('分支-1 侧栏展开中 → 关闭侧栏 → 返回 true')
+        global.app_event.changeMenuVisible(false)
+        return true
+      }
+
       if (online && consumeOnlinePlaylistBack()) {
-        log('👉 分支1 在线歌单退层 → 返回 true')
+        log('分支1 在线歌单退层 → 返回 true')
         return true
       }
 
       if (nav === 'nav_setting' && settingDetail) {
-        log('👉 分支2 设置子页退层（pager 内）→ 返回 true')
+        log('分支2 设置子页退层（pager 内）→ 返回 true')
         requestSettingDetailBack()
         return true
       }
 
       if (mylistBack && nav === 'nav_love') {
-        log('👉 分支3 我的列表退层 → 返回 true')
+        log('分支3 我的列表退层 → 返回 true')
         mylistBack()
         return true
       }
 
       if (nav === 'nav_setting') {
-        log('👉 分支4 设置页（无子页）→ 返回 false（交给系统）')
+        log('分支4 设置页（无子页）→ 返回 false（交给系统）')
         return false
       }
 
       if (nav === 'nav_play_history') {
-        log('👉 分支5 播放历史退层 → 返回 true')
+        log('分支5 播放历史退层 → 返回 true')
         setNavActiveId(commonState.lastNavActiveId)
         return true
       }
 
+      /*
+        ⚠️ 这里**不要**加"非首页就退回首页"的分支。
+        2026-11-05 我加过一版 `if (nav !== 'nav_love') setNavActiveId('nav_love')`，
+        结果：搜索页（一级入口，本来就没有"上一级"）按返回被弹回首页 —— 用户实测反馈错误。
+        侧栏/顶部入口的页面都是**平级根页**，返回的语义是"退层/退出"，不是"回首页"。
+        退层交给上面那些具名分支（工具页覆盖层 / 在线歌单内层 / 设置子页 / 我的列表子层 /
+        播放历史），其余情况直接落到下面的双击退出。
+      */
+
       const now = Date.now()
       if (lastBackPressed.current && now - lastBackPressed.current < 2000) {
-        log('👉 分支6 双击退出 App')
+        log('分支6 双击退出 App')
         exitApp('System Back Double Press')
         return true
       }
 
       lastBackPressed.current = now
-      log('👉 分支7 首次按返回 → 提示"再按一次退出" → 返回 true')
+      log('分支7 首次按返回 → 提示"再按一次退出" → 返回 true')
       toast(t('exit_app_tip_double_press'))
       return true
     }, [t]),

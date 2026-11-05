@@ -187,7 +187,7 @@ const readDisk = async (source: FeedSource): Promise<HomeFeedSnapshot | null> =>
     const raw = await getData<StoredSnapshot>(KEY_PREFIX + source)
     if (!raw) return null
     if (raw.v !== SNAPSHOT_VERSION) {
-      console.warn(`[homeFeed] snapshot_v${raw.v}≠v${SNAPSHOT_VERSION}，按可用字段加载`)
+      console.warn(`[UI][home_feed] snapshot_version_mismatch v${raw.v} != v${SNAPSHOT_VERSION}, load with available fields`)
     }
     const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source }
     return hasContent(feed) ? feed : null
@@ -281,13 +281,13 @@ const settle = async <T>(label: string, task: () => Promise<T>, fallback: T): Pr
   try {
     return await task()
   } catch (e: any) {
-    console.warn(`[homeFeed] ${label} 失败: ${e?.message ?? e}`)
+    console.warn(`[UI][home_feed] ${label} failed: ${e?.message ?? e}`)
     return fallback
   }
 }
 
 const warnIfEmpty = <T>(label: string, list: T[], hint: string): T[] => {
-  if (!list.length) console.warn(`[homeFeed] ${label} 为空（${hint}）→ 界面该区块不会出现`)
+  if (!list.length) console.warn(`[UI][home_feed] ${label} is empty (${hint}) -> this block will not render`)
   return list
 }
 
@@ -400,7 +400,7 @@ const fetchNewSongs = async (source: FeedSource): Promise<OnlineSong[]> => {
   if (source === 'kw' || source === 'mg') {
     const boardId = NEW_SONG_BOARD_ID[source]
     if (!boardId) {
-      console.warn(`[homeFeed] newSongBoard ${source} 无榜 id → 「新歌速递」不会出现`)
+      console.warn(`[UI][home_feed] new_song_board ${source} no_board_id -> new song feed will not render`)
       return []
     }
     return warnIfEmpty(
@@ -467,7 +467,7 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
       const list = uniqByKey(songs, songKey)
       if (!list.length) return
       const cover = firstCover(list)
-      if (!cover) console.warn(`[homeFeed] tx 卡片「${label}」整列都没有封面 → 界面显示纯色块`)
+      if (!cover) console.warn(`[UI][home_feed] tx_card "${label}" no cover in the whole column -> solid color block`)
       cards.push({
         id: `${source}:${label}`,
         label,
@@ -658,7 +658,7 @@ const fetchNeteaseExtraCards = async (
     const list = uniqByKey(guardSongs(`wy ${label}`, songs), songKey)
     if (!list.length) return
     const resolved = cover || firstCover(list)
-    if (!resolved) console.warn(`[homeFeed] wy 卡片「${label}」整列都没有封面 → 界面显示纯色块`)
+    if (!resolved) console.warn(`[UI][home_feed] wy_card "${label}" no cover in the whole column -> solid color block`)
     cards.push({
       id: `wy:${label}`,
       label,

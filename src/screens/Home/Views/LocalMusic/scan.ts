@@ -91,8 +91,8 @@ const parseAudioFile = async (
       : { sampleRate: 0, bitDepth: 0, channels: 0, quality: undefined }
     console.log(
       qualityInfo.quality
-        ? `[本地音质] 扫描 ｜ 判定=${qualityInfo.quality} ｜ 原始 mime=${quality?.mime} bitRate=${quality?.bitRate} sampleRate=${quality?.sampleRate} bitDepth=${quality?.bitDepth} channels=${quality?.channels} ｜ ${name}`
-        : `[本地音质] 扫描 ｜ 未检测到原始参数（quality 缺失，等待回填） ｜ ${name} ｜ ${path}`
+        ? `[LOCAL][quality] scan | judged=${qualityInfo.quality} | raw mime=${quality?.mime} bitRate=${quality?.bitRate} sampleRate=${quality?.sampleRate} bitDepth=${quality?.bitDepth} channels=${quality?.channels} | ${name}`
+        : `[LOCAL][quality] scan | raw_params_missing (quality missing, waiting backfill) | ${name} | ${path}`
     )
     return {
       id: path,
@@ -211,7 +211,7 @@ const scanTree = async (
         }
         queue.push(...subDirs)
         if (audioFiles.length > 0) {
-          console.log(`[本地音乐扫描][子目录] ${dir} ｜ 本目录 ${audioFiles.length} 首`)
+          console.log(`[LOCAL][scan][subdir] ${dir} | dir_songs=${audioFiles.length}`)
           progress?.({ phase: 'scanning', count: countRef?.count ?? 0, currentPath: dir })
           for (const f of audioFiles) {
             progress?.({ phase: 'scanning', count: countRef?.count ?? 0, currentPath: f.path })
@@ -289,7 +289,7 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         countRef
       ))
     )
-    console.log(`[本地音乐扫描] 目录：${root} ｜ 已扫描 ${countRef.count} 首`)
+    console.log(`[LOCAL][scan] dir=${root} | scanned=${countRef.count}`)
   }
   if (ownNeedForced) {
     songs.push(
@@ -300,9 +300,9 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         countRef
       ))
     )
-    console.log(`[本地音乐扫描] 目录：${ownDownloadDir}（特权）｜ 已扫描 ${countRef.count} 首`)
+    console.log(`[LOCAL][scan] dir=${ownDownloadDir} (privileged) | scanned=${countRef.count}`)
   }
-  console.log(`[本地音乐扫描] 自主扫描完成：共 ${songs.length} 首`)
+  console.log(`[LOCAL][scan] self_scan_done total=${songs.length}`)
 
   if (useMediaStore && MediaStoreModule?.getAudioFiles) {
     try {
@@ -351,7 +351,7 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
 
   const grouped = groupSongs(songs)
 
-  console.log(`[本地音乐扫描] 最终扫描完成：共 ${songs.length} 首`)
+  console.log(`[LOCAL][scan] final_scan_done total=${songs.length}`)
 
   progress({ phase: 'done', count: songs.length, currentPath: '' })
   return {

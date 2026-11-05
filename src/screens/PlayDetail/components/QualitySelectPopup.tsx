@@ -78,7 +78,7 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
       )
       console.log(`USER_SELECT_QUALITY event=context source=${musicInfo.source}`)
       console.log(
-        `[用户选择音质] 可用音质: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`
+        `[PLAYER][quality_user] available_qualities: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`
       )
       console.log(`USER_SELECT_QUALITY event=context_end`)
 

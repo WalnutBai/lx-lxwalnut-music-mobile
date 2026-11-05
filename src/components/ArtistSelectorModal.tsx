@@ -5,7 +5,7 @@ import AnimatedSlideUpPanel, {
 } from '@/components/common/AnimatedSlideUpPanel'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 
@@ -38,8 +38,8 @@ const getArtistImageSource = (artist: Artist): string => {
   if (artist.cover) return 'cover'
   if (artist.singerPic) return 'singerPic'
   if (artist.id)
-    return '163blur兜底(https://music.163.com/api/img/blur/cover/{id}，非 wy id 大概率 404)'
-  return '无任何图源→占位图标'
+    return '163_blur_fallback(https://music.163.com/api/img/blur/cover/{id}, non-wy id likely 404)'
+  return 'no_image_source -> placeholder'
 }
 
 export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props, ref) => {
@@ -52,14 +52,14 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
   useImperativeHandle(ref, () => ({
     show(nextArtists, onSelect) {
       console.log(
-        `[歌手弹窗][弹窗] 收到展示请求：歌手数=${nextArtists.length} 明细=${JSON.stringify(
+        `[ARTIST_MODAL][modal] show_request artists=${nextArtists.length} detail=${JSON.stringify(
           nextArtists.map((a) => ({ id: a.id, name: a.name }))
         )}`
       )
       for (const a of nextArtists) {
         const url = getArtistImage(a)
         console.log(
-          `[歌手弹窗][头像] 弹窗取图 name="${a.name}" id=${a.id} 最终URL=${url || '(空→占位图标)'} 来源=${getArtistImageSource(a)}`
+          `[ARTIST_MODAL][avatar] modal_resolve name="${a.name}" id=${a.id} finalUrl=${url || '(empty -> placeholder)'} source=${getArtistImageSource(a)}`
         )
       }
       setArtists(nextArtists)
@@ -69,7 +69,7 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
   }))
 
   const handleSelect = (artist: Artist) => {
-    console.log(`[歌手弹窗][弹窗] 用户选定歌手 name="${artist.name}" id=${artist.id}`)
+    console.log(`[ARTIST_MODAL][modal] artist_selected name="${artist.name}" id=${artist.id}`)
     panelRef.current?.setVisible(false)
     onSelectRef.current(artist)
   }
@@ -113,13 +113,14 @@ export default forwardRef<ArtistSelectorModalType, Record<string, never>>((props
                     style={styles.avatar}
                     onError={(failedUrl) => {
                       console.log(
-                        `[歌手弹窗][头像] 加载失败（弹窗内显示占位图标） name="${artist.name}" id=${artist.id} url=${failedUrl} 来源=${getArtistImageSource(artist)}`
+                        `[ARTIST_MODAL][avatar] load_failed (placeholder shown) name="${artist.name}" id=${artist.id} url=${failedUrl} source=${getArtistImageSource(artist)}`
                       )
                     }}
                   />
                 ) : (
                   <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                    <Icon name="artist" size={24} color={theme['c-font-label']} />
+                    {/* SVG 版歌手图标（用户选定）；原 IcoMoon 无此字形，原来渲染的是空白 */}
+                    <SvgIcon name="artist" size={24} color={theme['c-font-label']} />
                   </View>
                 )}
                 <Text size={17} color={theme['c-font']} style={styles.name}>

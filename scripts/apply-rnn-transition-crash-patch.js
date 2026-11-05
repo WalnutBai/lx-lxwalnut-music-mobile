@@ -25,7 +25,7 @@ const RNN = path.join(
 const MARKER = '[lx-x patch: apply-rnn-transition-crash-patch.js]'
 
 if (!fs.existsSync(path.join(RNN, 'viewcontrollers', 'stack', 'StackAnimator.kt'))) {
-  console.log('[rnn-transition-crash-patch] react-native-navigation 未安装，跳过。')
+  console.log('[rnn-transition-crash-patch] react-native-navigation not installed, skipped.')
   process.exit(0)
 }
 
@@ -33,7 +33,7 @@ function patchFile(relPath, replacements) {
   const target = path.join(RNN, relPath)
   const source = fs.readFileSync(target, 'utf8')
   if (source.includes(MARKER)) {
-    console.log(`[rnn-transition-crash-patch] ${relPath} 已应用，跳过。`)
+    console.log(`[rnn-transition-crash-patch] ${relPath} already applied, skipped.`)
     return
   }
   let out = source
@@ -48,7 +48,7 @@ function patchFile(relPath, replacements) {
     out = out.replace(from, to)
   }
   fs.writeFileSync(target, out, 'utf8')
-  console.log(`[rnn-transition-crash-patch] ${relPath} 已打补丁。`)
+  console.log(`[rnn-transition-crash-patch] ${relPath} patched.`)
 }
 
 // ---------------------------------------------------------------------------
@@ -294,4 +294,4 @@ patchFile(path.join('viewcontrollers', 'modal', 'ModalAnimator.kt'), [
   },
 ])
 
-console.log('[rnn-transition-crash-patch] 全部补丁处理完毕。')
+console.log('[rnn-transition-crash-patch] all patches processed.')

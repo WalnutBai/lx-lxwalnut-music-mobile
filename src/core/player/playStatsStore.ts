@@ -17,12 +17,12 @@ export const loadPlayStats = async (): Promise<LX.Player.PlayStatsItem[]> => {
     list = await getPlayStats()
     readCorrupted = false
   } catch (err: any) {
-    console.log(`[听歌统计] 读取失败: ${err?.message ?? err}，保留磁盘数据、本次不落盘`)
+    console.log(`[PLAYER][stats] read_failed: ${err?.message ?? err}, keep disk data, skip persist`)
     list = []
     readCorrupted = true
   }
   loaded = true
-  console.log(`[听歌统计] 已载入 ${list.length} 条记录`)
+  console.log(`[PLAYER][stats] loaded count=${list.length}`)
   return list
 }
 
@@ -87,7 +87,7 @@ export const flushPlayStats = async () => {
   if (!dirty) return
   if (readCorrupted) {
     console.log(
-      '[听歌统计] 读取曾失败，本次跳过落盘以保留磁盘数据（重启 App 后若读取成功将恢复正常）'
+      '[PLAYER][stats] read_failed_before action=skip_persist reason=keep_disk_data (recovers after app restart when read succeeds)'
     )
     dirty = false
     return
@@ -98,7 +98,7 @@ export const flushPlayStats = async () => {
     await savePlayStats(list)
     global.app_event.playStatsUpdated()
   } catch (err: any) {
-    console.log(`[听歌统计] 落盘失败: ${err?.message ?? err}，已保留内存数据，下次继续重试`)
+    console.log(`[PLAYER][stats] persist_failed: ${err?.message ?? err}, memory data kept, retry later`)
     dirty = true
   }
 }

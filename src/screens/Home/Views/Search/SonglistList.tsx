@@ -61,7 +61,7 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
           .catch((err: any) => {
             if (isUnmountedRef.current || requestId !== requestIdRef.current) return
             console.error(
-              `[搜索歌单 ✗] loadList 失败 源=${source} 关键词="${text}" page=${page}：name=${
+              `[SEARCH][playlist] load_list_failed source=${source} keyword="${text}" page=${page} name=${
                 err?.name
               } message=${err?.message} stack=${err?.stack}`,
               err instanceof Error ? err.message : err
@@ -95,9 +95,9 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
       .catch((err: any) => {
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         console.error(
-          `[搜索歌单 ✗] 请求失败 源=${searchInfoRef.current.source} 关键词="${
+          `[SEARCH][playlist] request_failed source=${searchInfoRef.current.source} keyword="${
             searchInfoRef.current.text
-          }" page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+          }" page=${page} name=${err?.name} message=${err?.message} stack=${err?.stack}`,
           err instanceof Error ? err.message : err
         )
         listRef.current?.setStatus('error')
@@ -119,9 +119,9 @@ export default forwardRef<MusicListType, SonglistListProps>(({ onOpenDetail, onS
       .catch((err: any) => {
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         console.error(
-          `[搜索歌单 ✗] 请求失败 源=${searchInfoRef.current.source} 关键词="${
+          `[SEARCH][playlist] request_failed source=${searchInfoRef.current.source} keyword="${
             searchInfoRef.current.text
-          }" page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+          }" page=${page} name=${err?.name} message=${err?.message} stack=${err?.stack}`,
           err instanceof Error ? err.message : err
         )
         listRef.current?.setStatus('error')

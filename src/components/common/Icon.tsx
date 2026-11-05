@@ -23,6 +23,8 @@ const UPSTREAM_ICON_MAP: Partial<Record<string, UpstreamIconName>> = {
   'download-2': 'arrow-down-tray',
 
   'sort-outline': 'sort-outline',
+  // 2026-11-05 用户选定：全软件「删除/移除」统一上游垃圾桶（IcoMoon 字体里没有 trash-outline）
+  'trash-outline': 'trash-outline',
 }
 
 export const Icon = memo(({ size = 15, rawSize, color, style, ...props }: IconProps) => {

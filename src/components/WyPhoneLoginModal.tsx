@@ -1,11 +1,15 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native'
-import WebView from 'react-native-webview'
 import Modal, { type ModalType } from '@/components/common/Modal'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
-import { Icon } from '@/components/common/Icon'
+import {
+  LoginButton,
+  LoginCard,
+  LoginCodeButton,
+  LoginField,
+  LoginPage,
+  LoginScroll,
+  LoginTip,
+  LoginVerifyOverlay,
+} from '@/components/login/PhoneLoginUI'
 import { toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 import { httpFetch } from '@/utils/request'
@@ -72,8 +76,6 @@ const extractLoginCookie = (body: Record<string, unknown>, setCookie: string): s
 
 export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
   const modalRef = useRef<ModalType>(null)
-  const theme = useTheme()
-  const statusBarHeight = useStatusbarHeight()
   const [phone, setPhone] = useState('')
   const [captcha, setCaptcha] = useState('')
   const [sending, setSending] = useState(false)
@@ -265,182 +267,55 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
 
   return (
     <Modal ref={modalRef} statusBarPadding={false} bgHide={false} bgColor="rgba(0,0,0,0.5)">
-      <View style={styles.container}>
-        <View
-          style={[
-            styles.header,
-            {
-              height: 56 + statusBarHeight,
-              paddingTop: statusBarHeight,
-              backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-            },
-          ]}
-        >
-          <TouchableOpacity onPress={handleClose} style={styles.backBtn} activeOpacity={0.7}>
-            <Icon name="chevron-left" size={26} color={theme['c-font']} />
-          </TouchableOpacity>
-          <Text size={18} weight="600">
-            网易云登录
-          </Text>
-          <View style={{ width: 44 }} />
-        </View>
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-          <Text size={15} style={[styles.smsTitle, { color: theme['c-font'] }]}>
-            使用手机短信验证码登录
-          </Text>
-          <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <Text size={15} color={theme['c-font']}>
-              +86 |{' '}
-            </Text>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'] }]}
-              placeholder="手机号"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="phone-pad"
+      <LoginPage title="网易云登录" onClose={handleClose}>
+        <LoginScroll>
+          <LoginCard title="手机号登录">
+            <LoginField
+              prefix="+86"
               value={phone}
               onChangeText={setPhone}
+              onClearText={() => setPhone('')}
+              clearBtn
+              placeholder="请输入手机号"
+              keyboardType="phone-pad"
               maxLength={11}
               editable={!logging}
             />
-            {phone.length > 0 && (
-              <TouchableOpacity onPress={() => setPhone('')}>
-                <Icon name="close" size={18} color={theme['c-font-label']} />
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={[styles.inputRow, { borderBottomColor: theme['c-border'] }]}>
-            <TextInput
-              style={[styles.input, { color: theme['c-font'] }]}
-              placeholder="验证码"
-              placeholderTextColor={theme['c-font-label']}
-              keyboardType="number-pad"
+            <LoginField
               value={captcha}
               onChangeText={setCaptcha}
+              placeholder="请输入验证码"
+              keyboardType="number-pad"
               maxLength={6}
               editable={!logging}
+              accessory={
+                <LoginCodeButton
+                  onPress={sendCaptcha}
+                  disabled={cooldown > 0 || sending || logging}
+                >
+                  {cooldown > 0 ? `${cooldown}s` : sending ? '发送中' : '获取验证码'}
+                </LoginCodeButton>
+              }
             />
-            <TouchableOpacity onPress={sendCaptcha} disabled={cooldown > 0 || sending || logging}>
-              <Text size={14} color={cooldown > 0 ? theme['c-font-label'] : '#C20C0C'}>
-                {cooldown > 0 ? `${cooldown}s` : sending ? '发送中...' : '获取验证码'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity
-            style={[styles.loginBtn, { backgroundColor: logging ? theme['c-border'] : '#C20C0C' }]}
-            onPress={login}
-            disabled={logging}
-          >
-            <Text size={16} color="#fff" weight="600">
-              {logging ? '登录中...' : '登录'}
-            </Text>
-          </TouchableOpacity>
-          <Text size={12} color={theme['c-font-label']} style={styles.smsTip}>
-            手机号仅用于网易云音乐官方发送验证码与登录接口，不予保存；{'\n'}本地仅存储登录凭证。
-          </Text>
-        </ScrollView>
-
+          </LoginCard>
+          <LoginButton label={logging ? '登录中...' : '登录'} disabled={logging} onPress={login} />
+          <LoginTip>手机号仅用于接收官方验证码，不会保存在本地。</LoginTip>
+        </LoginScroll>
         {verifyUrl ? (
-          <View style={styles.verifyOverlay}>
-            <View
-              style={[
-                styles.verifyHeader,
-                {
-                  height: 48 + statusBarHeight,
-                  paddingTop: statusBarHeight,
-                  backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-                },
-              ]}
-            >
-              <TouchableOpacity
-                onPress={handleVerifyCancel}
-                style={styles.backBtn}
-                activeOpacity={0.7}
-              >
-                <Icon name="chevron-left" size={26} color={theme['c-font']} />
-              </TouchableOpacity>
-              <Text size={17} color={theme['c-font']}>
-                安全验证
-              </Text>
-              <View style={{ width: 44 }} />
-            </View>
-            <WebView
-              source={{ uri: verifyUrl }}
-              onMessage={handleVerifyMsg}
-              injectedJavaScript={VERIFY_DETECT_JS}
-              style={styles.verifyWebView}
-              javaScriptEnabled
-              domStorageEnabled
-              useWebKit
-              cacheEnabled={false}
-              incognito
-              nestedScrollEnabled
-              overScrollMode="never"
-              bounces={false}
-              setSupportMultipleWindows={false}
-              allowsFullscreenVideo
-              mediaPlaybackRequiresUserAction={false}
-              allowsBackForwardNavigationGestures={false}
-            />
-            <Text size={12} color={theme['c-font-label']} style={styles.verifyTip}>
-              完成上方安全验证后将自动继续操作
-            </Text>
-          </View>
+          <LoginVerifyOverlay
+            source={{ uri: verifyUrl }}
+            onClose={handleVerifyCancel}
+            onMessage={handleVerifyMsg}
+            webViewProps={{
+              injectedJavaScript: VERIFY_DETECT_JS,
+              allowsFullscreenVideo: true,
+              mediaPlaybackRequiresUserAction: false,
+              allowsBackForwardNavigationGestures: false,
+            }}
+            hint="完成上方安全验证后将自动继续操作"
+          />
         ) : null}
-      </View>
+      </LoginPage>
     </Modal>
   )
-})
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#ffffff' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  backBtn: { padding: 8, width: 44, alignItems: 'center', justifyContent: 'center' },
-  smsTitle: { textAlign: 'center', marginTop: 20, marginBottom: 20, fontWeight: '500' },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    paddingVertical: 14,
-    marginHorizontal: 20,
-  },
-  input: { flex: 1, fontSize: 15, padding: 0 },
-  loginBtn: {
-    marginTop: 30,
-    marginHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smsTip: { textAlign: 'center', marginTop: 20, lineHeight: 18, paddingHorizontal: 20 },
-  verifyOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: '#ffffff',
-  },
-  verifyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  verifyWebView: { flex: 1 },
-  verifyTip: {
-    textAlign: 'center',
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
-  },
 })

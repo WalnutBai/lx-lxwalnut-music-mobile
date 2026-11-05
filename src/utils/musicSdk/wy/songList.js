@@ -102,7 +102,7 @@ export default {
         )
       }
     } catch (err) {
-      console.log('[wy 歌单详情] weapi 主端点异常：', err.message)
+      console.log('[WY][playlist_detail] weapi_primary_endpoint_error:', err.message)
     }
     if (terminalError) throw terminalError
 
@@ -143,7 +143,7 @@ export default {
           )
         }
       } catch (err) {
-        console.log('[wy 歌单详情] linux/forward 兜底异常：', err.message)
+        console.log('[WY][playlist_detail] linux_forward_fallback_error:', err.message)
       }
     }
     if (terminalError) throw terminalError

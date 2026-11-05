@@ -72,7 +72,7 @@ interface CardProps {
 const SourceResultCard = ({ result }: CardProps) => {
   const t = useI18n()
   const theme = useTheme()
-  console.log('[结果卡] 左侧档位方块版本已加载')
+  console.log('[TEST][result_card] left_quality_block_loaded')
   
   const surface = useSurface()
   const [bucket, setBucket] = useState<ResultBucket | null>(null)

@@ -115,7 +115,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   }, [])
 
   const handleNavigationStateChange = (navState: WebViewNavigation) => {
-    console.log('小米登录: 页面导航状态变化:', navState.url)
+    console.log('[XIAOAI][login] page_nav_state_change:', navState.url)
     setIsLoading(false)
   }
 
@@ -209,7 +209,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
   }
 
   const handleGetCookie = async (silent = false): Promise<boolean> => {
-    console.log('小米登录: 用户手动点击获取Cookie')
+    console.log('[XIAOAI][login] manual_cookie_fetch')
     if (!webViewRef.current) return false
 
     try {
@@ -217,7 +217,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       const cookieString = Object.values(cookies)
         .map((c) => `${c.name}=${c.value}`)
         .join('; ')
-      console.log('小米登录: CookieManager captured cookies:', cookieString)
+      console.log('[XIAOAI][login] cookie_manager_captured:', cookieString)
 
       if (!cookieString || cookieString.length < 10) {
         if (!silent) toast('未获取到Cookie，可能是尚未登录成功，请重新登录')
@@ -276,14 +276,14 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       if (!silent) toast('登录成功，已获取 MiNA serviceToken')
       return true
     } catch (err) {
-      console.error('小米登录: Cookie获取失败:', err)
+      console.error('[XIAOAI][login] cookie_fetch_failed:', err)
       if (!silent) toast('Cookie获取失败，请手动输入')
       return false
     }
   }
 
   const handleLogout = async () => {
-    console.log('小米登录: 用户点击退出登录')
+    console.log('[XIAOAI][login] logout_clicked')
     try {
       await clearCookiesByDomains(XIAOMI_COOKIE_DOMAINS)
       global.app_event.emit('xiaomi-cookie-set', '')
@@ -291,7 +291,7 @@ const XiaomiWebLoginModal = forwardRef<XiaomiWebLoginModalType, object>((props, 
       toast('已退出登录')
       setWebUrl(LOGIN_URL)
     } catch (err) {
-      console.error('小米登录: 退出登录失败:', err)
+      console.error('[XIAOAI][login] logout_failed:', err)
       toast('退出登录失败')
     }
   }

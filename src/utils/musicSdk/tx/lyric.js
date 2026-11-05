@@ -60,7 +60,7 @@ const fetchLyric = (songId) => {
       const isEncrypted = l.startsWith('789C')
       const isShortEncrypted = isEncrypted && l.length < 200
       console.log(
-        `[歌词] QQ 原始返回 | len=${l.length} encrypted=${isEncrypted} trans=${!!data.trans} roma=${!!data.roma} head=${JSON.stringify(l.slice(0, 40))}`
+        `[LYRIC][parse] tx raw_response | len=${l.length} encrypted=${isEncrypted} trans=${!!data.trans} roma=${!!data.roma} head=${JSON.stringify(l.slice(0, 40))}`
       )
 
       let dl = ''
@@ -72,12 +72,12 @@ const fetchLyric = (songId) => {
         dr = data.roma ? qrcDecrypt(data.roma) : ''
       } catch (err) {
         if (!isShortEncrypted) throw err
-        console.log(`[歌词] QQ 短歌词解密失败，按纯音乐处理 msg=${err?.message ?? err}`)
+        console.log(`[LYRIC][parse] tx short_lyric_decrypt_failed action=use_pure_music msg=${err?.message ?? err}`)
       }
 
       if (!dl.trim() && !isEncrypted) dl = l
       console.log(
-        `[歌词] QQ 解密结果 | len=${dl.length} head=${JSON.stringify(dl.slice(0, 80))}`
+        `[LYRIC][parse] tx decrypt_result | len=${dl.length} head=${JSON.stringify(dl.slice(0, 80))}`
       )
 
       const pureMusicLyric = {
@@ -89,7 +89,7 @@ const fetchLyric = (songId) => {
 
       if (!dl.trim()) {
         if (isShortEncrypted) {
-          console.log('[歌词] QQ 纯音乐短歌词，使用占位歌词')
+          console.log('[LYRIC][parse] tx pure_music_short_lyric action=use_placeholder')
           return pureMusicLyric
         }
         throw new Error('QQ 歌词内容为空')
@@ -100,17 +100,17 @@ const fetchLyric = (songId) => {
         parsed = parse(dl, dt, dr)
       } catch (err) {
         if (!isShortEncrypted) throw err
-        console.log(`[歌词] QQ 短歌词解析失败，按纯音乐处理 msg=${err?.message ?? err}`)
+        console.log(`[LYRIC][parse] tx short_lyric_parse_failed action=use_pure_music msg=${err?.message ?? err}`)
         return pureMusicLyric
       }
 
       if (isShortEncrypted && !parsed.lyric) {
-        console.log('[歌词] QQ 纯音乐短歌词解析为空，使用占位歌词')
+        console.log('[LYRIC][parse] tx pure_music_short_lyric_parsed_empty action=use_placeholder')
         return pureMusicLyric
       }
 
       if (!parsed.lyric) {
-        console.log('[歌词] QQ 解析无时间轴内容，返回未同步歌词原文')
+        console.log('[LYRIC][parse] tx no_timed_content action=return_raw_unsynced_lyric')
         return {
           lyric: dl,
           tlyric: '',

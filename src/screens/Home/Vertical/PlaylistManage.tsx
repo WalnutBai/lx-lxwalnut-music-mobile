@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
+  Dimensions,
   Modal,
   PanResponder,
   ScrollView,
@@ -95,15 +96,52 @@ const PlaylistRowMoreBtn = memo(
     const theme = useTheme()
     const btnRef = useRef<TouchableOpacity>(null)
 
+    /**
+     * 打开行菜单。
+     *
+     * ⚠️ 2026-11-05 修「更多按钮点了没反应」：
+     * 原来只调 `measure()`。新架构（Fabric）下 `TouchableOpacity` 实例的 `measure`
+     * 回调可能不触发 → `onShowMenu` 永远不被调用 → 菜单打不开（`⋮` 看着能点）。
+     * 现在换成 `measureInWindow`（回调参数就是屏幕坐标，正好是菜单需要的那套），
+     * 并保留 `measure` 兜底；两个都没回调时用按钮附近的固定点，至少让菜单能弹出来。
+     */
     const handleShow = () => {
-      btnRef.current?.measure?.((fx, fy, width, height, px, py) => {
+      const node = btnRef.current as any
+      if (!node) {
+        if (__DEV__) console.log('[UI][playlist_row_more] no_node, ignored')
+        return
+      }
+      let called = false
+      const apply = (x: number, y: number, w: number, h: number) => {
+        if (called) return
+        called = true
+        if (__DEV__) {
+          console.log(`[UI][playlist_row_more] position x=${x} y=${y} w=${w} h=${h} item=${item.id}`)
+        }
         onShowMenu(item, {
-          x: Math.ceil(px),
-          y: Math.ceil(py),
-          w: Math.ceil(width),
-          h: Math.ceil(height),
+          x: Math.ceil(x),
+          y: Math.ceil(y),
+          w: Math.ceil(w),
+          h: Math.ceil(h),
         })
-      })
+      }
+
+      if (typeof node.measureInWindow === 'function') {
+        node.measureInWindow(apply)
+      }
+      // 兜底 1：老 API（页面坐标在 5、6 位）
+      if (typeof node.measure === 'function') {
+        node.measure((_fx: number, _fy: number, w: number, h: number, px: number, py: number) =>
+          apply(px, py, w, h)
+        )
+      }
+      // 兜底 2：两个都不回调（Fabric 下偶发）→ 退一个合理位置，至少能弹菜单
+      setTimeout(() => {
+        if (called) return
+        if (__DEV__) console.log('[UI][playlist_row_more] measure_no_callback, use fallback position')
+        const { width, height } = Dimensions.get('window')
+        apply(width - 80, height * 0.5, 24, 24)
+      }, 60)
     }
 
     return (

@@ -39,7 +39,8 @@ const ACTION_ICONS: Record<string, string> = {
   similarSongs: 'music_time',
   dislike: 'remove',
   clearCache: 'remove',
-  remove: 'remove',
+  // 2026-11-05 用户选定：删除/移除统一上游垃圾桶 trash-outline（经 Icon.tsx 的 UPSTREAM_ICON_MAP 渲染）
+  remove: 'trash-outline',
   playMv: 'play',
   fileInfo: 'music_time',
   create: 'add-music',
@@ -54,7 +55,7 @@ const ACTION_ICONS: Record<string, string> = {
   sync: 'music_time',
   import: 'download-2',
   export: 'share',
-  delete: 'remove',
+  delete: 'trash-outline',
   fetchPicFromOnline: 'album',
   playbackIdentity: 'music_time',
 }
@@ -75,6 +76,12 @@ const ACTION_SVG_ICONS: Record<string, string> = {
   import: 'action-import',
   remove: 'action-remove',
   playbackIdentity: 'action-file-info',
+  // 2026-11-05 用户选定：专辑统一 album-disc（SVG）、文件夹统一 folder（SVG）
+  fetchPicFromOnline: 'album-disc',
+  move: 'folder',
+  local_file: 'folder',
+  // 修复：IcoMoon 字体里没有 `edit` 字形，纯 `edit` action（网易云歌单菜单「编辑」）原来渲染空白
+  edit: 'action-edit-metadata',
 }
 
 const MusicActionSheet = <M extends Menus>({

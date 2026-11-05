@@ -9,7 +9,7 @@ const artistApi = {
     let { body, statusCode } = await requestObj.promise
     if (statusCode !== 200) throw new Error('获取歌手信息失败')
 
-    console.log('[KuGou] getDetail 返回数据:', JSON.stringify(body.data).substring(0, 500))
+    console.log('[KUGOU][detail] response_data:', JSON.stringify(body.data).substring(0, 500))
 
     return {
       artist: {

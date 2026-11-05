@@ -41,7 +41,7 @@ export default memo(() => {
           global.app_event.webdavSyncChanged('images')
           toast('背景设置成功')
         } catch (error: any) {
-          console.error('设置背景图片失败:', error instanceof Error ? error.message : error)
+          console.error('[UI][custom_bg] set_background_image_failed:', error instanceof Error ? error.message : error)
           toast(`设置背景图片失败: ${error.message}`, 'long')
         }
       }
@@ -55,7 +55,7 @@ export default memo(() => {
           await unlink(customBgPath.replace('file://', ''))
         }
       } catch (e) {
-        console.error('删除旧背景图片失败:', e instanceof Error ? e.message : e)
+        console.error('[UI][custom_bg] delete_old_background_image_failed:', e instanceof Error ? e.message : e)
       }
     }
     updateSetting({ 'theme.customBgPicPath': '' })

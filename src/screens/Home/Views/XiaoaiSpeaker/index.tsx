@@ -261,7 +261,7 @@ const XiaoaiSpeakerView = memo(() => {
           id: 1_000_000 + entry.id,
           time: entry.time,
           type: entry.level === 'error' ? 'error' : 'info',
-          message: `[拖动][${entry.traceId}] ${entry.stage}\n${entry.message}`,
+          message: `[XIAOAI][seek][${entry.traceId}] ${entry.stage}\n${entry.message}`,
         },
       ])
     })

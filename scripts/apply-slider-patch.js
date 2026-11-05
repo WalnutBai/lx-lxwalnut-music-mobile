@@ -29,7 +29,7 @@ const REPLACEMENTS = [
 ]
 
 if (!fs.existsSync(TARGET)) {
-  console.log('[slider-patch] @react-native-community/slider 未安装，跳过。')
+  console.log('[slider-patch] @react-native-community/slider not installed, skipped.')
   process.exit(0)
 }
 
@@ -37,7 +37,7 @@ let code = fs.readFileSync(TARGET, 'utf8')
 
 const alreadyPatched = REPLACEMENTS.every((r) => code.includes(r.to))
 if (alreadyPatched) {
-  console.log('[slider-patch] 已应用过，跳过。')
+  console.log('[slider-patch] already applied, skipped.')
   process.exit(0)
 }
 
@@ -45,7 +45,7 @@ let changed = false
 for (const r of REPLACEMENTS) {
   if (!code.includes(r.from)) {
     if (!code.includes(r.to)) {
-      console.warn('[slider-patch] 未找到预期片段，跳过一项：', r.from.slice(0, 60))
+      console.warn('[slider-patch] expected snippet not found, skipped one:', r.from.slice(0, 60))
     }
     continue
   }
@@ -55,7 +55,7 @@ for (const r of REPLACEMENTS) {
 
 if (changed) {
   fs.writeFileSync(TARGET, code, 'utf8')
-  console.log('[slider-patch] 已修复 @react-native-community/slider 的 falsy value bug。')
+  console.log('[slider-patch] fixed @react-native-community/slider falsy value bug.')
 } else {
-  console.log('[slider-patch] 无需修改（片段已变更或未匹配）。')
+  console.log('[slider-patch] nothing to change, snippet changed or unmatched.')
 }

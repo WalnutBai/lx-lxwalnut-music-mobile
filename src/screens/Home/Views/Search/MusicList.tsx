@@ -61,7 +61,7 @@ export default forwardRef<
           .catch((err: any) => {
             if (isUnmountedRef.current || requestId !== requestIdRef.current) return
             console.error(
-              `[搜索歌曲 ✗] loadList 失败 源=${source} 关键词="${text}" page=${page}：name=${
+              `[SEARCH][music] load_list_failed source=${source} keyword="${text}" page=${page} name=${
                 err?.name
               } message=${err?.message} stack=${err?.stack}`,
               err instanceof Error ? err.message : err
@@ -140,7 +140,7 @@ export default forwardRef<
       .catch((err: any) => {
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         console.error(
-          `[搜索歌曲 ✗] 请求失败 源=${source} 关键词="${text}" page=${page}：name=${
+          `[SEARCH][music] request_failed source=${source} keyword="${text}" page=${page} name=${
             err?.name
           } message=${err?.message} stack=${err?.stack}`,
           err instanceof Error ? err.message : err
@@ -166,7 +166,7 @@ export default forwardRef<
       .catch((err: any) => {
         if (isUnmountedRef.current || requestId !== requestIdRef.current) return
         console.error(
-          `[搜索歌曲 ✗] 请求失败 源=${source} 关键词="${text}" page=${page}：name=${
+          `[SEARCH][music] request_failed source=${source} keyword="${text}" page=${page} name=${
             err?.name
           } message=${err?.message} stack=${err?.stack}`,
           err instanceof Error ? err.message : err

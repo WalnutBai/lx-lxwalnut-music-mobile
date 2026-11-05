@@ -23,7 +23,7 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: { componentStack?: string | null }) {
     this.setState({ info: info?.componentStack ?? '' })
-    console.error('[ErrorBoundary] 渲染失败：', error?.message, error?.stack, info?.componentStack)
+    console.error('[UI][error_boundary] render_failed:', error?.message, error?.stack, info?.componentStack)
   }
 
   render() {

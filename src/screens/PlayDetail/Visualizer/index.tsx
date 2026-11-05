@@ -53,7 +53,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   const keptAwakeByThisRef = useRef(false)
 
   useEffect(() => {
-    webPlayerLog('页面', 'Web播放器页面打开', { componentId })
+    webPlayerLog('page', 'web_player_page_open', { componentId })
     setComponentId(COMPONENT_IDS.visualizer, componentId)
     return () => {
       removeComponentId(componentId)
@@ -77,7 +77,7 @@ export default memo(({ componentId }: { componentId: string }) => {
     syncRef.current = new WebViewSyncManager(webViewRef)
     syncRef.current.activate()
     return () => {
-      webPlayerLog('页面', '页面卸载，释放资源')
+      webPlayerLog('page', 'page_unmount, release resources')
       try {
         webViewRef.current?.injectJavaScript('window.pauseAudio&&window.pauseAudio()')
       } catch {}
@@ -88,7 +88,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   useEffect(() => {
     const onBackPress = () => {
-      webPlayerLog('页面', '用户返回，暂停音频并释放接管')
+      webPlayerLog('page', 'user_back, pause audio and release takeover')
       try {
         webViewRef.current?.injectJavaScript('window.pauseAudio&&window.pauseAudio()')
       } catch {}

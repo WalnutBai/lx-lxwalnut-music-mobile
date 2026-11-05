@@ -217,10 +217,26 @@ const registerTxCookiePersistence = () => {
   })
 }
 
+const registeredCookieEvents = new Set<PlatformAccountId>()
+const registerCookiePersistence = (
+  platform: Exclude<PlatformAccountId, 'tx'>,
+  settingKey: 'common.wy_cookie' | 'common.kg_cookie'
+) => {
+  if (registeredCookieEvents.has(platform)) return
+  registeredCookieEvents.add(platform)
+  type CookieEvent = { on: (event: string, handler: (cookie: string) => void) => void }
+  ;(global.app_event as unknown as CookieEvent).on(`${platform}-cookie-set`, (cookie: string) => {
+    updateSetting({ [settingKey]: cookie } as Partial<LX.AppSetting>)
+    if (cookie) void checkPlatformAccount(platform)
+  })
+}
+
 export const initPlatformAccounts = async () => {
   if (startupCheckStarted) return
   startupCheckStarted = true
   registerTxCookiePersistence()
+  registerCookiePersistence('wy', 'common.wy_cookie')
+  registerCookiePersistence('kg', 'common.kg_cookie')
   await loadRecords()
   silentStartupRefresh()
   await refreshPlatformAccounts()

@@ -56,7 +56,7 @@ export default {
         source: 'wy',
       }
     } catch (error) {
-      console.log(`获取日推失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][daily_rec] get_daily_recommend_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.getList(cookie, retryNum + 1)
     }
   },
@@ -98,7 +98,7 @@ export default {
 
       return true
     } catch (error) {
-      console.log(`保存风格化标签失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][stylized_tag] save_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.saveStylizedTag(cookie, categoryId, tagIds, retryNum + 1)
     }
   },
@@ -149,7 +149,7 @@ export default {
         source: 'wy',
       }
     } catch (error) {
-      console.log(`获取风格化推荐失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][stylized_rec] get_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.getStylizedList(cookie, retryNum + 1)
     }
   },
@@ -274,7 +274,7 @@ export default {
       if (!ids.length) return { list: [], source: 'wy' }
       return await musicDetailApi.getList(ids, 0, true)
     } catch (error) {
-      console.log(`获取心动模式列表失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][heart_mode] get_list_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.getHeartbeatModeList(cookie, playlistId, songId, retryNum + 1)
     }
   },

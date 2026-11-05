@@ -147,8 +147,6 @@ export default memo(
               placeholder="搜索专辑歌曲"
               value={searchText}
               onChangeText={onSearchTextChanged}
-              isFuzzySearch={isFuzzySearch}
-              onToggleSearchMode={onToggleSearchMode}
             />
           </View>
           <View
@@ -200,8 +198,6 @@ export default memo(
             showSearchBar={showSearchBar}
             searchText={searchText}
             onSearchTextChanged={onSearchTextChanged}
-            isFuzzySearch={isFuzzySearch}
-            onToggleSearchMode={onToggleSearchMode}
             panel={
               <ListControlPanel
                 songCount={detailInfo.total}

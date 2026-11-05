@@ -191,7 +191,7 @@ export const fixCorruptedSourceFields = async () => {
       for (const [prefix, correctSource] of Object.entries(sourceMap)) {
         if (musicInfo.id.startsWith(prefix) && (musicInfo as any).source !== correctSource) {
           console.log(
-            `[数据修复] 修正source: ${musicInfo.id} (${(musicInfo as any).source} -> ${correctSource})`
+            `[APP][data_fix] fixed_source: ${musicInfo.id} (${(musicInfo as any).source} -> ${correctSource})`
           )
           list[i] = { ...musicInfo, source: correctSource } as LX.Music.MusicInfoOnline
           listNeedsUpdate = true
@@ -207,7 +207,7 @@ export const fixCorruptedSourceFields = async () => {
   }
 
   if (fixedCount > 0) {
-    console.log(`[数据修复] 共修正 ${fixedCount} 首歌曲的source字段`)
+    console.log(`[APP][data_fix] total_fixed=${fixedCount} songs source field`)
     await saveListMusics([
       ...allListIds.map((id) => ({ id, musics: allMusicList.get(id) as LX.List.ListMusics })),
     ])

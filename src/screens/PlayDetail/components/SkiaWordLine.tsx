@@ -41,7 +41,7 @@ const loadCustomFontProvider = (path: string): Promise<SkTypefaceFontProvider | 
       cachedProvider = provider
       return provider
     } catch (err: unknown) {
-      console.log('[SkiaWordLine] 自定义字体加载失败，回退系统字体:', err)
+      console.log('[LYRIC][word_line] custom_font_load_failed, fallback to system font:', err)
       return null
     }
   })()

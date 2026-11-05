@@ -317,7 +317,7 @@ export const playUrlOnCloud = async (
     emitXiaomiSeekTrace(opts.traceId || 'no-trace', 'stop-old-session-start', `device=${deviceId}`)
     try {
       await stopCloud(deviceId)
-      emitXiaomiSeekTrace(opts.traceId || 'no-trace', 'stop-old-session-complete', '成功')
+      emitXiaomiSeekTrace(opts.traceId || 'no-trace', 'stop-old-session-complete', 'session_stopped')
     } catch (error: unknown) {
       emitXiaomiSeekTrace(
         opts.traceId || 'no-trace',

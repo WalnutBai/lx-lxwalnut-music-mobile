@@ -442,8 +442,8 @@ export function generateSidEdt(
   })
   const sidBase64 = forge.util.encode64(encrypted)
 
-  console.log('[KuGou Crypto] generateSidEdt EDT长度:', edtData.length)
-  console.log('[KuGou Crypto] generateSidEdt SID长度:', sidBase64.length)
+  console.log('[KUGOU][crypto] generate_sid_edt edt_length:', edtData.length)
+  console.log('[KUGOU][crypto] generate_sid_edt sid_length:', sidBase64.length)
 
   return { edt: edtData, sid: sidBase64 }
 }

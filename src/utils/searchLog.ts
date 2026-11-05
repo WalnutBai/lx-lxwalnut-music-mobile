@@ -1,13 +1,15 @@
-import { log } from '@/utils/log'
+import { createLog, LOG_SOURCE } from '@/utils/log'
+
+const writer = createLog(LOG_SOURCE.SEARCH, 'search')
 
 export const searchLog = {
   init() {},
   info(..._msgs: unknown[]) {},
   warn(...msgs: unknown[]) {
-    log.warn('SEARCH ', ...msgs)
+    writer.warn(...msgs)
   },
   error(...msgs: unknown[]) {
-    log.error('SEARCH ', ...msgs)
+    writer.error(...msgs)
   },
 }
 

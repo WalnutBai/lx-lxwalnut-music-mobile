@@ -65,7 +65,7 @@ export interface MusicListProps {
 }
 
 export default ({ onBack, insetTop }: MusicListProps) => {
-  console.log(`[MusicList] 渲染 | onBack 已传入: ${typeof onBack === 'function'}`)
+  console.log(`[UI][music_list] render | onBack_provided=${typeof onBack === 'function'}`)
   const statusBarHeight = useStatusbarHeight()
   const t = useI18n()
   const activeListRef = useRef<ActiveListType>(null)
@@ -96,7 +96,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
       onPanResponderRelease: (_evt, gestureState) => {
         const { dx, dy } = gestureState
         if (dx > SWIPE_BACK_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          console.log(`[MusicList] 右滑返回触发 onBack`)
+          console.log(`[UI][music_list] swipe_back_triggered onBack`)
           onBack?.()
         }
       },
@@ -255,7 +255,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
   useEffect(() => {
     if (!currentList) return
     console.log(
-      `[歌单加载] MusicList collected playlist start`,
+      `[LIST][load] music_list_collected_playlist_start`,
       JSON.stringify({
         id: currentList.id,
         name: currentList.name,
@@ -295,7 +295,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
           }
         } catch (e) {
           console.log(
-            '[歌单加载] getListDetail failed, using fallback',
+            '[LIST][load] get_list_detail_failed action=use_fallback',
             e instanceof Error ? e.message : e
           )
         }

@@ -20,19 +20,19 @@ const validConfig = `module.exports = {};
 `
 
 if (!fs.existsSync(target)) {
-  console.log('[rn-fetch-blob-patch] rn-fetch-blob 未安装，跳过。')
+  console.log('[rn-fetch-blob-patch] rn-fetch-blob not installed, skipped.')
   process.exit(0)
 }
 
 const config = fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n')
 if (config === validConfig) {
-  console.log('[rn-fetch-blob-patch] 已应用过，跳过。')
+  console.log('[rn-fetch-blob-patch] already applied, skipped.')
   process.exit(0)
 }
 if (config !== invalidConfig) {
-  console.warn('[rn-fetch-blob-patch] 配置内容与预期不符，未修改。')
+  console.warn('[rn-fetch-blob-patch] config mismatch, unchanged.')
   process.exitCode = 1
 } else {
   fs.writeFileSync(target, validConfig, 'utf8')
-  console.log('[rn-fetch-blob-patch] 已移除 RN 0.73 不支持的 dependency.hooks。')
+  console.log('[rn-fetch-blob-patch] removed dependency.hooks unsupported by RN 0.73.')
 }

@@ -2,7 +2,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -23,7 +22,7 @@ import {
 import { useI18n } from '@/lang'
 import SlideInFromRight from '@/components/common/SlideInFromRight'
 import { useSurface, useTheme } from '@/store/theme/hook'
-import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { useStatusbarHeight } from '@/store/common/hook'
 import { EnterAnimProvider, EnterBlock } from '@/screens/Home/Views/Setting/components/EnterAnim'
 import { useMyList } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -98,16 +97,9 @@ let auditionCountCache: number | null = null
 const ROW_ENTER_MAX_STAGGER = 6
 
 const MineRowEnter = memo(({ index, children }: { index: number; children: ReactNode }) => {
-  const navActiveId = useNavActiveId()
-  const active = navActiveId === 'nav_my_playlist'
   const progress = useRef(new Animated.Value(0)).current
 
-  useLayoutEffect(() => {
-    progress.setValue(0)
-  }, [active, progress])
-
   useEffect(() => {
-    if (!active) return
     const animation = Animated.sequence([
       Animated.delay(index < ROW_ENTER_MAX_STAGGER ? index * 60 : 0),
       Animated.timing(progress, {
@@ -119,7 +111,7 @@ const MineRowEnter = memo(({ index, children }: { index: number; children: React
     ])
     animation.start()
     return () => animation.stop()
-  }, [active, index, progress])
+  }, [index, progress])
 
   return (
     <Animated.View
@@ -159,13 +151,13 @@ export default memo(
 
     const source = useSettingValue('common.myPageSource') as MyPageSource
     const setSource = useCallback((id: MyPageSource) => {
-      if (__DEV__) console.log(`[MyPage] 切换用户 → ${id}`)
+      if (__DEV__) console.log(`[UI][my_page] switch_user -> ${id}`)
       updateSetting({ 'common.myPageSource': id })
     }, [])
     // Logged from an effect: in the render body this ran on every render of a page that
     // lives inside the pager, and fired an extra copy per switch.
     useEffect(() => {
-      if (__DEV__) console.log(`[MyPage] 当前用户=${source}（来自设置 common.myPageSource）`)
+      if (__DEV__) console.log(`[UI][my_page] current_user=${source} (from setting common.myPageSource)`)
     }, [source])
     const [configSource, setConfigSource] = useState<MyPageSource | null>(null)
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
@@ -636,15 +628,6 @@ export default memo(
 
     const bottomPadding = useBottomPlayerSafePadding()
 
-    /*
-      The page stays mounted inside the pager, so the entrance has to replay when it becomes
-      the active page. It used to replay by changing the Provider `key`, which remounted the
-      whole header subtree inside the switch frame (the 150-175ms tail stalls). `replay`
-      restarts each block's animated value in place instead, so nothing is remounted.
-    */
-    const navActiveId = useNavActiveId()
-    const isPageActive = navActiveId === 'nav_my_playlist'
-
     return (
       <>
         <StatusBar />
@@ -684,7 +667,7 @@ export default memo(
             />
           }
           ListHeaderComponent={
-            <EnterAnimProvider replay={isPageActive}>
+            <EnterAnimProvider>
               <EnterBlock>
                 <View
                   style={[
@@ -827,10 +810,16 @@ export default memo(
               </EnterBlock>
             </EnterAnimProvider>
           }
-          ListFooterComponent={listFooter}
           contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
           showsVerticalScrollIndicator={false}
         />
+        {/*
+          ⚠️ 菜单类工具组件从 `ListFooterComponent` 挪到这里（2026-11-05）。
+          挂在列表 footer 里时，首帧 footer 还没挂载 → `toolsRef.current` 为空 →
+          第一次点歌单的「更多」没反应，必须切一次 Tab 让它重渲染才有效（用户实测）。
+          放到列表外的固定位置后，进入页面就挂好，第一次点击即可用。
+        */}
+        {listFooter}
         <Modal
           transparent
           visible={platformSheetOpen}

@@ -58,5 +58,9 @@ let nextOverlayKey = 0
 export const createOverlayKey = () => `overlay-${++nextOverlayKey}`
 
 const styles = StyleSheet.create({
-  host: { ...StyleSheet.absoluteFillObject, zIndex: 100 },
+  /*
+    层级必须高于**页面内的一切**（2026-11-05）：迷你播放器、底栏、悬浮按钮都在 50~90 之间。
+    宿主挂到 screen 根部后，用 9999 保证底部面板永远在最上面。
+  */
+  host: { ...StyleSheet.absoluteFillObject, zIndex: 9999, elevation: 9999 },
 })

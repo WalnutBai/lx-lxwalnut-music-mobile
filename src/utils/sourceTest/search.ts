@@ -48,7 +48,7 @@ export const searchSongForTest = async (
     )
     const list: any[] = response?.list ?? []
     seen += list.length
-    sourceTestLog.info(`[${sourceTag}] 搜索词="${term}" 返回 ${list.length} 条`)
+    sourceTestLog.info(`[${sourceTag}] search_term="${term}" returned=${list.length}`)
 
     let best: MatchedSong | null = null
     for (const item of list) {

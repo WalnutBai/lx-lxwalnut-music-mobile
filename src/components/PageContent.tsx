@@ -111,33 +111,6 @@ export default ({
     const bgSource = pic ? { uri: pic, headers: defaultHeaders } : themeBgSource
     
     const isPresetThemeBg = typeof bgSource === 'number'
-    console.log('[页面背景]', {
-      图源: isPresetThemeBg
-        ? '预设主题内置图(require)'
-        : bgSource == null
-          ? '无(null)'
-          : typeof bgSource === 'string'
-            ? bgSource
-            : ((bgSource as { uri?: string } | undefined)?.uri ?? bgSource),
-      有无图: bgSource != null,
-      预设: isPresetThemeBg,
-      暗色蒙版: darkMaskEnabled ? '常驻(暗色模式)' : '关(亮色模式)',
-      暗色模式: isDarkMode,
-      主题isDark: theme.isDark,
-      透明度: picOpacity,
-      模糊: BLUR_RADIUS,
-      页面底色: theme['c-content-background'],
-      应用底色: theme['c-app-background'] ?? '(未设置)',
-      页面底压平: theme['c-page-base'],
-      分支:
-        forceDynamicBg && typeof pic === 'string'
-          ? '播放页封面渐变'
-          : gradientEnabled && pic
-            ? '封面渐变'
-            : disableBackground
-              ? '禁用背景'
-              : 'ImageBackground(图)',
-    })
 
     
     const bgLayer =

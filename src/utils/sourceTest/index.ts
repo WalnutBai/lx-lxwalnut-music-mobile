@@ -233,8 +233,8 @@ export const testSource = async ({
 
         if (!url) {
           sourceTestLog.event(
-            `[${source.name}]   [FAIL] ${quality}: 接口返回空结果 [耗时${qualityTime}ms]`,
-            `[${sourceTag}] 获取 URL 失败`
+            `[${source.name}]   [FAIL] ${quality}: api_returned_empty_result [elapsed=${qualityTime}ms]`,
+            `[${sourceTag}] fetch_url_failed`
           )
           qualityResults[quality] = {
             success: false,
@@ -582,10 +582,10 @@ export const testSource = async ({
         ? getQualityLabel(maxQuality)
         : '未知'
 
-    sourceTestLog.info(`[${source.name}] ========== 最高音质匹配诊断 ==========`)
+    sourceTestLog.info(`[${source.name}] ========== highest_quality_match_diagnosis ==========`)
     for (const q of qualityLevels) {
       const result = qualityResults[q]
-      if (!result) sourceTestLog.info(`[${source.name}]   ${q}: 未测试`)
+      if (!result) sourceTestLog.info(`[${source.name}]   ${q}: untested`)
       else if (result.success)
         sourceTestLog.info(
           `[${source.name}]   ${q}: ✓ 通过 (格式=${result.actualFormat || '未知'})`
@@ -600,7 +600,7 @@ export const testSource = async ({
 
     downgradeIssues.forEach((issue) => sourceTestLog.info(`[${source.name}] [WARN] ${issue}`))
     typeDowngradeWarnings.forEach((warning) =>
-      sourceTestLog.info(`[${source.name}] [WARN] 类型降级: ${warning}`)
+      sourceTestLog.info(`[${source.name}] [WARN] type_downgrade: ${warning}`)
     )
     encryptedWarnings.forEach((warning) => sourceTestLog.info(`[${source.name}] [WARN] ${warning}`))
     permissionWarnings.forEach((warning) =>

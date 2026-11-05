@@ -214,7 +214,7 @@ const createLocalMusicInfos = async (
       for (const { path, info, picPath, error } of res) {
         if (!info) {
           console.log(
-            `[本地导入] 读取失败: ${path.split('/').at(-1)} - ${error || 'readMetadata返回null'}`
+            `[LOCAL][import] read_failed: ${path.split('/').at(-1)} - ${error || 'readMetadata returned null'}`
           )
           errorPath.push(path)
           continue
@@ -263,7 +263,7 @@ const handleUpdateMusics = async (
 
   const musicInfos = await createLocalMusicInfos(paths, errorPath)
   console.log(
-    `[本地导入] 本批次成功: ${musicInfos.length} 个，失败: ${paths.length - musicInfos.length} 个`
+    `[LOCAL][import] batch_done success=${musicInfos.length} failed=${paths.length - musicInfos.length}`
   )
 
   if (musicInfos.length) throttleUpdateMusics(musicInfos)

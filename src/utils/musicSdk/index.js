@@ -245,7 +245,7 @@ export const findMusic = async (musicInfo) => {
   sortByPlatformPriority(newResult)
 
   console.log(
-    `[跨平台搜索] 匹配结果: ${newResult.length}首 | 排序: ${newResult.map((i) => i.source).join(' > ')}`
+    `[SEARCH][cross_platform] matched=${newResult.length} order=${newResult.map((i) => i.source).join(' > ')}`
   )
 
   return newResult

@@ -359,7 +359,7 @@ export default ({
         numColumns={columnCount}
         maxToRenderPerBatch={4}
         windowSize={8}
-        removeClippedSubviews={true}
+        removeClippedSubviews={false}
         initialNumToRender={12}
         getItemLayout={(_, index) => ({
           length: rowHeight,

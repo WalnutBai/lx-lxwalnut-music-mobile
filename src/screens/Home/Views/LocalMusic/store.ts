@@ -156,7 +156,7 @@ const readQualityWithLog = async (s: LocalSong, reason: string): Promise<boolean
   })
   const changed = s.quality !== quality
   console.log(
-    `[本地音质] ${reason} ｜ 判定=${quality} ｜ 原始 mime=${raw.mime} bitRate=${raw.bitRate} sampleRate=${raw.sampleRate} bitDepth=${raw.bitDepth} channels=${raw.channels} ｜ 原档位=${s.quality ?? '无'} ${changed ? '→ 已更新' : '→ 无变化'} ｜ ${s.name}`
+    `[LOCAL][quality] ${reason} | judged=${quality} | raw mime=${raw.mime} bitRate=${raw.bitRate} sampleRate=${raw.sampleRate} bitDepth=${raw.bitDepth} channels=${raw.channels} | prevQuality=${s.quality ?? 'none'} ${changed ? '-> updated' : '-> unchanged'} | ${s.name}`
   )
   if (changed) {
     s.sampleRate = raw.sampleRate
@@ -187,7 +187,7 @@ export const fillMissingQualities = async (): Promise<void> => {
       const target = byId.get(s.id)
       if (!target) continue
       try {
-        const changed = await readQualityWithLog(target, '回填')
+        const changed = await readQualityWithLog(target, 'backfill')
         if (changed) touched.add(s.id)
       } catch {
         console.log(`LOCAL_QUALITY event=backfill_error song=${target.name} path=${target.path}`)
@@ -231,7 +231,7 @@ export const recheckAllQualities = async (): Promise<number> => {
       const target = byId.get(s.id)
       if (!target || !target.path) continue
       try {
-        const changed = await readQualityWithLog(target, '手动重检')
+        const changed = await readQualityWithLog(target, 'manual_recheck')
         if (changed) touched.add(s.id)
       } catch {
         console.log(
@@ -673,33 +673,33 @@ const registerDownloadAutoUpdate = () => {
   const tryTrigger = (trigger: string, force = false) => {
     const now = Date.now()
     if (!force && now - lastAt < 10000) {
-      log(`${trigger} 触发被节流拦截（10s 内已触发过）`)
+      log(`${trigger} trigger_throttled (already triggered within 10s)`)
       return
     }
     lastAt = now
     const dir = getLocalDownloadDir()
-    log(`${trigger} 触发扫描（force=${force}），下载目录=`, dir)
+    log(`${trigger} trigger_scan (force=${force}), download_dir=`, dir)
     if (!dir) {
-      log('下载目录为空，跳过')
+      log('download_dir_empty, skip')
       return
     }
     const run = async () => {
       if (!state.library) {
-        log('曲库未加载，先 loadLibraryFromCache')
+        log('library_not_loaded, loadLibraryFromCache first')
         await loadLibraryFromCache()
-        log('曲库加载完成，songs=', state.library?.songs.length)
+        log('library_loaded songs=', state.library?.songs.length)
       }
-      log('开始 scanFolder，folderPath=', dir)
+      log('scan_folder_start folderPath=', dir)
       const n = await scanFolder(dir)
-      log('scanFolder 完成，新增歌曲数=', n)
+      log('scan_folder_done added=', n)
     }
-    void run().catch((e) => log('扫描异常:', e))
+    void run().catch((e) => log('scan_error:', e))
   }
 
   global.app_event.on(
     'download_task_add',
     (task: { id?: string; filePath?: string; musicInfo?: { name?: string } }) => {
-      log('收到 download_task_add（点击下载）task=', JSON.stringify(task).slice(0, 300))
+      log('received download_task_add (tap download) task=', JSON.stringify(task).slice(0, 300))
       tryTrigger('download_task_add')
     }
   )
@@ -707,7 +707,7 @@ const registerDownloadAutoUpdate = () => {
   global.app_event.on(
     'download_status_update',
     (payload: { id: string; status: string; errorMsg?: string }) => {
-      log('收到 download_status_update payload=', JSON.stringify(payload))
+      log('received download_status_update payload=', JSON.stringify(payload))
       if (payload.status === 'completed') tryTrigger('download_status_update(completed)', true)
     }
   )

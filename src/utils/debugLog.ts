@@ -14,13 +14,13 @@ const logFilters: Record<string, boolean> = {
 }
 
 const TAG_PATTERNS: Record<string, string[]> = {
-  source_test: ['[源测试]', '[LX Music SDK]'],
-  player_quality: ['[播放策略]', '[音质验证]', '[音质选择]', '[用户选择音质]'],
-  local_quality: ['[本地音质]'],
-  play_stats: ['[听歌统计]'],
-  plugin_logs: ['[在线播放]', '[在线匹配源]'],
-  playlist_load: ['[歌单加载]'],
-  lyric: ['[歌词]'],
+  source_test: ['[TEST]'],
+  player_quality: ['[PLAYER][quality'],
+  local_quality: ['[LOCAL][quality'],
+  play_stats: ['[PLAYER][stats]'],
+  plugin_logs: ['[PLAYER][online'],
+  playlist_load: ['[LIST][load]'],
+  lyric: ['[LYRIC]'],
 }
 
 let initialized = false
@@ -73,7 +73,7 @@ export const logListHead = (
       (item, index) => `${index + 1}.${item?.name ?? ''}-${item?.singer ?? ''}@${item?.id ?? ''}`
     )
   console.log(
-    `[歌单加载] ${label} 数量=${items.length}${extra ? ' ' + extra : ''} 前10=${head.join(' | ')}`
+    `[LIST][load] ${label} count=${items.length}${extra ? ' ' + extra : ''} top10=${head.join(' | ')}`
   )
 }
 

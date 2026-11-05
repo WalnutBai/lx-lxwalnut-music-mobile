@@ -29,6 +29,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { type COMPONENT_IDS, HEADER_HEIGHT } from '@/config/constant'
 import { setDrawerTransitioning } from './drawerTransition'
+import { setDrawerOpenState } from '@/utils/drawerOpenState'
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 import { usePageVisible, useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
@@ -61,9 +62,19 @@ export interface DrawerLayoutFixedType {
 
 const OPEN_DURATION = 300
 const CLOSE_DURATION = 260
-const SWIPE_THRESHOLD = 0.35
-const EDGE_WIDTH = 16
-const EDGE_TRIGGER_DISTANCE = 12
+const SWIPE_THRESHOLD = 0.25
+/** px/ms: a flick counts even when it travels less than SWIPE_THRESHOLD. */
+const SETTLE_VELOCITY = 0.3
+/**
+ * 抽屉拖拽判定：**横向为主**且位移过阈值。
+ * 抽屉内容是 `DrawerNav`（内含 ScrollView），纵向必须让给列表滚动，
+ * 所以只有"横着拖"才算抽屉手势（capture 与 move 两处共用这一条）。
+ */
+const isDrawerDrag = (gesture: { dx: number; dy: number }) =>
+  Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.15 && Math.abs(gesture.dx) > 4
+
+const EDGE_WIDTH = 24
+const EDGE_TRIGGER_DISTANCE = 6
 
 const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
   (
@@ -163,6 +174,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const closeDrawer = useCallback(() => {
       if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
+      setDrawerOpenState(false)
       const token = ++transitionRef.current
       cancelAnimation(offset)
       reportTransition(true)
@@ -187,6 +199,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const openDrawer = useCallback(() => {
       if (drawerLockMode === 'locked-closed') return
       openRef.current = true
+      setDrawerOpenState(true)
       const token = ++transitionRef.current
       cancelAnimation(offset)
       offset.value = hiddenOffset
@@ -210,6 +223,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const closeDrawerInstant = useCallback(() => {
       if (!openRef.current) return
       openRef.current = false
+      setDrawerOpenState(false)
       transitionRef.current++
       cancelAnimation(offset)
       offset.value = hiddenOffset
@@ -234,6 +248,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const openDrawerInstant = useCallback(() => {
       if (openRef.current) return
       openRef.current = true
+      setDrawerOpenState(true)
       transitionRef.current++
       cancelAnimation(offset)
       offset.value = 0
@@ -301,6 +316,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       if (drawerLockMode === 'locked-closed' || openRef.current) return
       transitionRef.current++
       openRef.current = true
+      setDrawerOpenState(true)
       gestureStartRef.current = hiddenOffset
       cancelAnimation(offset)
       offset.value = hiddenOffset
@@ -322,16 +338,16 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
                 ? gesture.dx > EDGE_TRIGGER_DISTANCE
                 : gesture.dx < -EDGE_TRIGGER_DISTANCE
             return (
-              startedAtEdge && movingInward && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5
+              startedAtEdge && movingInward && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2
             )
           },
           onPanResponderGrant: beginEdgeGesture,
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),
           onPanResponderRelease: (_, gesture) => {
+            const dragged = drawerPosition === 'left' ? gesture.dx : -gesture.dx
+            const velocity = drawerPosition === 'left' ? gesture.vx : -gesture.vx
             const shouldOpen =
-              drawerPosition === 'left'
-                ? gesture.dx >= drawerWidth * SWIPE_THRESHOLD
-                : gesture.dx <= -drawerWidth * SWIPE_THRESHOLD
+              dragged >= drawerWidth * SWIPE_THRESHOLD || velocity > SETTLE_VELOCITY
             settleAfterGesture(!shouldOpen)
           },
           onPanResponderTerminate: closeDrawer,
@@ -353,8 +369,17 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       () =>
         PanResponder.create({
           onStartShouldSetPanResponder: () => false,
-          onMoveShouldSetPanResponder: (_, gesture) =>
-            Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.15 && Math.abs(gesture.dx) > 4,
+          onMoveShouldSetPanResponder: (_, gesture) => isDrawerDrag(gesture),
+          /*
+            ⚠️ 必须用 **capture** 才能拿到手势（2026-11-05 用户报「侧栏无法侧滑退出，只能手动关」）：
+            抽屉内容是 `DrawerNav`，里面是一整个 `ScrollView` + 一堆 Touchable。
+            RN 的原生 ScrollView 会在 move 阶段直接把 responder 抢走（它不看方向），
+            父级的 `onMoveShouldSetPanResponder` 因此几乎永远轮不到 —— 拖动就被列表吃掉了。
+            capture 阶段父级先看一眼：**只抢"横向为主"的拖动**，纵向留给列表滚动。
+          */
+          onMoveShouldSetPanResponderCapture: (_, gesture) => isDrawerDrag(gesture),
+          // 抓住之后不让内部 ScrollView 再抢回去，否则拖到一半就断
+          onPanResponderTerminationRequest: () => false,
           onPanResponderGrant: () => {
             cancelAnimation(offset)
             gestureStartRef.current = offset.value
@@ -362,10 +387,10 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           },
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),
           onPanResponderRelease: (_, gesture) => {
+            const dragged = drawerPosition === 'left' ? -gesture.dx : gesture.dx
+            const velocity = drawerPosition === 'left' ? -gesture.vx : gesture.vx
             const shouldClose =
-              drawerPosition === 'left'
-                ? gesture.dx <= -drawerWidth * SWIPE_THRESHOLD
-                : gesture.dx >= drawerWidth * SWIPE_THRESHOLD
+              dragged >= drawerWidth * SWIPE_THRESHOLD || velocity > SETTLE_VELOCITY
             settleAfterGesture(shouldClose)
           },
           onPanResponderTerminate: () => settleAfterGesture(false),

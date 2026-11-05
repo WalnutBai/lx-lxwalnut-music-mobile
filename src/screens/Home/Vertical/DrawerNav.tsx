@@ -1,4 +1,4 @@
-import { memo, useRef, useCallback, useEffect } from 'react'
+import { memo, useCallback } from 'react'
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
@@ -180,8 +180,6 @@ const ToolsRows = memo(
 const Header = memo(() => {
   const theme = useTheme()
   const statusBarHeight = useStatusbarHeight()
-  const clickCount = useRef(0)
-  const clickTimer = useRef<NodeJS.Timeout | null>(null)
 
   const openDebugPanel = () => {
     const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
@@ -199,34 +197,19 @@ const Header = memo(() => {
     global.app_event.changeMenuVisible(false)
   }
 
-  const handlePress = () => {
-    clickCount.current++
-
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current)
-    }
-
-    if (clickCount.current >= 5) {
-      clickCount.current = 0
-      openDebugPanel()
-    } else {
-      clickTimer.current = setTimeout(() => {
-        clickCount.current = 0
-      }, 2000)
-    }
-  }
-
-  useEffect(() => {
-    return () => {
-      if (clickTimer.current) {
-        clearTimeout(clickTimer.current)
-      }
-    }
-  }, [])
-
+  /*
+    进入调试面板的手势：2026-11-05 用户要求由「2 秒内连点 5 次」改为「长按 10 秒」。
+    用 `TouchableOpacity` 自带的 `delayLongPress`（不必自己挂计时器）：
+    手指按住 10 秒触发，中途抬手/移出 `pressRetentionOffset` 即取消。
+  */
   return (
     <View style={{ paddingTop: statusBarHeight }}>
-      <TouchableOpacity style={styles.header} onPress={handlePress} activeOpacity={1}>
+      <TouchableOpacity
+        style={styles.header}
+        onLongPress={openDebugPanel}
+        delayLongPress={10000}
+        activeOpacity={1}
+      >
         <View style={[styles.brandRule, { backgroundColor: theme['c-primary-font'] }]} />
         <Text style={styles.headerTitle} size={20} color={theme['c-font']}>
           LX-X Music
@@ -307,21 +290,6 @@ export default memo(() => {
     typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
   const staticBgSource = sidebarBgSource
   const showSidebarBg = Boolean(staticBgSource)
-  console.log('[侧栏背景]', {
-    图源类型:
-      typeof globalBg === 'number'
-        ? '预设主题内置图(require)'
-        : typeof globalBg === 'string'
-          ? '用户图/主题图(uri)'
-          : '无',
-    透明度: picOpacity,
-    模糊: blur,
-    高斯分支: '已移除(2026-11-03 删除主题模糊渐变)',
-    页面底: theme['c-content-background'],
-    窗口底: theme['c-root-background'],
-    显示背景: showSidebarBg,
-    暗色蒙版: isDarkMode ? '常驻(暗色模式)' : '关(亮色模式)',
-  })
 
   const handlePress = useCallback((id: IdType) => {
     switch (id) {
@@ -351,6 +319,7 @@ export default memo(() => {
                 ? 'setting'
                 : null
     if (toolKey) {
+      // 只开覆盖层，**不动侧栏**：工具页本来就是盖在侧栏与结构化界面之上（原样保留）
       openToolPage(toolKey)
       return
     }

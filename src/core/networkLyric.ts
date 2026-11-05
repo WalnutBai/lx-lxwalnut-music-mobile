@@ -54,7 +54,7 @@ const startLyricSocket = () => {
         lyricSocket?.setBroadcast(true)
       } catch (err) {
         console.error(
-          '>>>>> [网络歌词] 设置广播模式失败, 可能是不支持或被占用:',
+          '[LYRIC][network] broadcast_mode_set_failed reason=unsupported_or_occupied:',
           err instanceof Error ? err.message : err
         )
       }
@@ -62,7 +62,7 @@ const startLyricSocket = () => {
 
     lyricSocket.on('error', (err) => {
       console.error(
-        '>>>>> [网络歌词] UDP 歌词广播 Socket 错误:',
+        '[LYRIC][network] udp_broadcast_socket_error:',
         err instanceof Error ? err.message : err
       )
       destroyLyricSocket()

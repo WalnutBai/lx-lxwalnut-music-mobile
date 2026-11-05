@@ -451,7 +451,7 @@ export default {
       let dumpBudget = 3
 
       console.log(
-        `[TX_BATCH_ADD] 开始 | listId=${listId} 共 ${songMids.length} 首` +
+        `[TX][batch_add] start | listId=${listId} total=${songMids.length}` +
           ` | mids=${JSON.stringify(songMids.slice(0, 20))}` +
           ` | ck=${cookie ? '有' : '无'} | dirid=${dirid} tid=${tid}`
       )
@@ -476,7 +476,7 @@ export default {
             songId = await this.getSongIdByMid(mid, dumpBudget > 0)
           }
           if (songId) {
-            console.log(`[TX_BATCH_ADD] mid=${mid} 取 songId 成功 | songId=${songId}`)
+            console.log(`[TX][batch_add] mid=${mid} get_song_id_succeeded | songId=${songId}`)
             return { mid, ok: true, songId }
           }
           const meta = songMeta?.[mid]
@@ -486,7 +486,7 @@ export default {
           }
           if (fix) {
             console.log(
-              `[TX_BATCH_ADD] mid=${mid} 搜索兜底成功 | songId=${fix.songId} name=${meta?.name}`
+              `[TX][batch_add] mid=${mid} search_fallback_succeeded | songId=${fix.songId} name=${meta?.name}`
             )
             return { mid, ok: true, songId: fix.songId, fix }
           }
@@ -494,12 +494,12 @@ export default {
             ? 'mid无效且搜索兜底无精确匹配'
             : 'getSongIdByMid返回空(重试后仍无效)'
           console.log(
-            `[TX_BATCH_ADD] mid=${mid} 最终失败 | reason=${reason} name=${meta?.name ?? '无meta'}`
+            `[TX][batch_add] mid=${mid} final_failed | reason=${reason} name=${meta?.name ?? 'no_meta'}`
           )
           return { mid, ok: false, reason }
         } catch (err: any) {
-          console.log(`[TX_BATCH_ADD] mid=${mid} 获取歌曲详情异常: ${err.message}`)
-          return { mid, ok: false, reason: `异常: ${err.message}` }
+          console.log(`[TX][batch_add] mid=${mid} get_song_detail_error: ${err.message}`)
+          return { mid, ok: false, reason: `error: ${err.message}` }
         }
       }
 
@@ -516,8 +516,8 @@ export default {
 
       if (songInfo.length === 0) {
         console.error(
-          `[TX_BATCH_ADD] 触发"没有有效的歌曲可以添加" | 入参 ${songMids.length} 首` +
-            ` | 成功解析 ${songInfo.length} 首 | 失败 ${failedMids.length} 首` +
+          `[TX][batch_add] no_valid_song_to_add | input=${songMids.length}` +
+            ` | parsed=${songInfo.length} | failed=${failedMids.length}` +
             ` | failedMids=${JSON.stringify(failedMids)}` +
             ` | 失败原因=${JSON.stringify(failedReasons)}` +
             ` | dirid=${dirid} tid=${tid}`
@@ -1272,11 +1272,11 @@ export default {
         .slice(0, 3)
         .map((s: any) => `${s.name}-${s.singer}-${s.songId}`)
       console.log(
-        `[TX_BATCH_ADD] 搜索兜底无精确匹配 | keyword=${keyword} candidates=${JSON.stringify(candidates)}`
+        `[TX][batch_add] search_fallback_no_exact_match | keyword=${keyword} candidates=${JSON.stringify(candidates)}`
       )
       return null
     } catch (err: any) {
-      console.log(`[TX_BATCH_ADD] 搜索兜底异常 | name=${name} err=${err?.message}`)
+      console.log(`[TX][batch_add] search_fallback_error | name=${name} err=${err?.message}`)
       return null
     }
   },
@@ -1300,28 +1300,28 @@ export default {
       const { body } = await requestObj.promise
       if (!body || body.code !== 0 || body.req?.code !== 0) {
         console.log(
-          `[TX_BATCH_ADD] getSongIdByMid 接口异常 | mid=${songmid} | code=${body?.code} reqCode=${body?.req?.code}`
+          `[TX][batch_add] get_song_id_by_mid_api_error | mid=${songmid} | code=${body?.code} reqCode=${body?.req?.code}`
         )
         return null
       }
       const trackInfo = body.req?.data?.track_info
       if (!trackInfo) {
-        console.log(`[TX_BATCH_ADD] getSongIdByMid 无 track_info | mid=${songmid}`)
+        console.log(`[TX][batch_add] get_song_id_by_mid no_track_info | mid=${songmid}`)
         return null
       }
       const songId = trackInfo.id
       if (!songId || songId === 0) {
         if (dumpDetail) {
           console.log(
-            `[TX_BATCH_ADD] id=0 详情快照 | mid=${songmid} | trackInfo=${JSON.stringify(trackInfo)}`
+            `[TX][batch_add] id_zero_detail_snapshot | mid=${songmid} | trackInfo=${JSON.stringify(trackInfo)}`
           )
         }
-        console.log(`[TX_BATCH_ADD] getSongIdByMid songId 无效 | mid=${songmid} | songId=${songId}`)
+        console.log(`[TX][batch_add] get_song_id_by_mid songId_invalid | mid=${songmid} | songId=${songId}`)
         return null
       }
       return songId
     } catch (error: any) {
-      console.log(`[TX_BATCH_ADD] getSongIdByMid 异常 | mid=${songmid} | ${error.message}`)
+      console.log(`[TX][batch_add] get_song_id_by_mid error | mid=${songmid} | ${error.message}`)
       return null
     }
   },

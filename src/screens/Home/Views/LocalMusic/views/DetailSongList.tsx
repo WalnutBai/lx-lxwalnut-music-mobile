@@ -177,7 +177,7 @@ export default ({
         renderItem={renderItem}
         maxToRenderPerBatch={4}
         windowSize={8}
-        removeClippedSubviews={true}
+        removeClippedSubviews={false}
         initialNumToRender={12}
         getItemLayout={getItemLayout}
         contentContainerStyle={{ paddingBottom: bottomSafePadding }}

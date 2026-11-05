@@ -117,6 +117,6 @@ export const ensureListLocateOpeners = () => {
   })
 
   logLocateInfo(
-    'opener 注册完成：artist_detail_* / album_* / <source>__<id> / similar_songs_list'
+    'opener_registered: artist_detail_* / album_* / <source>__<id> / similar_songs_list'
   )
 }

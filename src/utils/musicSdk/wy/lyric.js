@@ -263,10 +263,10 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
         })
         .catch((error) => {
           if (num >= 2) {
-            console.error(`获取歌词失败 (已达最大重试次数): ${songmid}`, error)
+            console.error(`[LYRIC][parse] wy get_lyric_failed max_retries_reached: ${songmid}`, error)
             reject(new Error('Get lyric failed'))
           } else {
-            console.log(`获取歌词失败，将在200ms后进行第 ${num + 2} 次重试...`)
+            console.log(`[LYRIC][parse] wy get_lyric_failed, retry_in_200ms attempt=${num + 2}...`)
             setTimeout(() => {
               const nextRequest = eapiRequest('/api/song/lyric/v1', {
                 id: songmid,

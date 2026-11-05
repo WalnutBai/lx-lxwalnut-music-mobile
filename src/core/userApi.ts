@@ -76,7 +76,7 @@ export const resolveUserApiAdapter = (
     const fallbackAdapter = runtimes.get(globalId)?.apis[source]
     if (fallbackAdapter) {
       console.log(
-        `[音源路由] 平台固定插件 ${pinned} 不支持 ${source}，已回退到默认插件 ${globalId}`
+        `[PLUGIN][route] pinned_plugin=${pinned} unsupported_source=${source} fallback_to_default=${globalId}`
       )
       return { id: globalId, adapter: fallbackAdapter, isFallback: true }
     }
@@ -133,14 +133,14 @@ export const waitUserApiSourceReady = async (
   if (!state.list.some((api) => api.id === resolved.id)) return true
   try {
     console.log(
-      `[播放门控] ${source} 用户插件尚未就绪，开始等待（上限 ${timeoutMs}ms，插件: ${resolved.id}）`
+      `[PLAYER][gate] ${source} user_plugin_not_ready wait_start timeout_ms=${timeoutMs} plugin=${resolved.id}`
     )
     const waitStartAt = Date.now()
     await waitUntilReady(resolved.id, timeoutMs)
-    console.log(`[播放门控] ${source} 插件已就绪，实际等待 ${Date.now() - waitStartAt}ms 后继续`)
+    console.log(`[PLAYER][gate] ${source} plugin_ready waited_ms=${Date.now() - waitStartAt}`)
     return true
   } catch {
-    console.log(`[播放门控] ${source} 插件等待失败（初始化失败或超时），交给失败策略`)
+    console.log(`[PLAYER][gate] ${source} plugin_wait_failed reason=init_failed_or_timeout action=delegate_failure_policy`)
     return false
   }
 }

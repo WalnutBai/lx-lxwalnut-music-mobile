@@ -35,7 +35,7 @@ const initial = async ({
   global.lx.playerStatus.isInitialized = true
   global.lx.playerStatus.isIniting = false
   console.log(
-    `[缓存追踪#1] 播放器缓存配置: cacheSize=${cacheSize}MB(${cacheSize > 0 ? '缓存开启' : '缓存关闭'}) maxBuffer=60s`
+    `[PLAYER][cache] config cache_size=${cacheSize}MB cache_enabled=${cacheSize > 0} max_buffer=60s`
   )
   await updateOptions()
   await setVolume(volume)
@@ -50,14 +50,14 @@ const initial = async ({
 
 const safeApply = (fn: (() => void) | undefined) => {
   if (typeof fn !== 'function') {
-    console.warn('[Player] 套用音频效果跳过：模块未就绪')
+    console.warn('[AUDIOFX][apply] skipped reason=module_not_ready')
     return
   }
   try {
     void fn()
   } catch (e) {
     console.error(
-      '[Player] 套用音频效果失败（已忽略，不影响播放器初始化）:',
+      '[AUDIOFX][apply] failed ignored=true player_init_unaffected:',
       e instanceof Error ? e.message : e
     )
   }

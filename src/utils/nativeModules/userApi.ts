@@ -97,7 +97,7 @@ export const onScriptAction = (handler: (event: ActionsEvent) => void): (() => v
     if (event.action === 'log') {
       const name = loadScriptInfos.get(apiId)?.name || apiId
       const logType = (event as { type?: string }).type
-      const prefix = `[插件日志][${name}]${logType && logType !== 'log' ? `[${logType}]` : ''}`
+      const prefix = `[PLUGIN][${name}]${logType && logType !== 'log' ? `[${logType}]` : ''}`
       console.log(prefix, event.data)
       pluginLog(prefix, event.data)
       return

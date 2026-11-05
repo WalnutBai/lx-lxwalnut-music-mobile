@@ -32,10 +32,10 @@ class LxmHeadlessServer {
     if (this.proxyPort > 0) return this.proxyPort
     try {
       this.proxyPort = await LocalProxy.start()
-      webPlayerLog('代理', '本地代理已启动', { port: this.proxyPort })
+      webPlayerLog('proxy', 'local_proxy_started', { port: this.proxyPort })
       return this.proxyPort
     } catch (e: any) {
-      webPlayerLog('代理', '本地代理启动失败', { error: e?.message })
+      webPlayerLog('proxy', 'local_proxy_start_failed', { error: e?.message })
       return -1
     }
   }
@@ -78,7 +78,7 @@ class LxmHeadlessServer {
       if (!this.webViewRef?.current) return
       this.webViewRef.current.injectJavaScript(js)
     } catch (e: any) {
-      webPlayerLog('RN→Web', '注入脚本失败', { error: e?.message })
+      webPlayerLog('rn_to_web', 'inject_script_failed', { error: e?.message })
     }
   }
 
@@ -105,12 +105,12 @@ class LxmHeadlessServer {
       logData.url = logData.url.replace(/auth=[^&]+/, 'auth=***')
     }
     if (type === 'loadAndPlay') delete logData.lrc
-    if (type === 'loadPlaylist') logData.list = `[${logData.list?.length ?? 0} 首]`
+    if (type === 'loadPlaylist') logData.list = `[${logData.list?.length ?? 0} songs]`
     if (!this.isReady) {
       this.pendingMessages.push(msg)
       return
     }
-    webPlayerLog('RN→Web', type, logData)
+    webPlayerLog('rn_to_web', type, logData)
     this.sendRaw(msg)
   }
 
@@ -123,18 +123,18 @@ class LxmHeadlessServer {
       try {
         await this.initProxy()
         setStatusText('Web播放器: 获取WebDAV URL...')
-        webPlayerLog('取URL', 'WebDAV歌曲', { name: pMusicInfo.name })
+        webPlayerLog('get_url', 'webdav_song', { name: pMusicInfo.name })
         const { getWebDAVDownloadUrl } = await import('@/core/webdavMusic/drive')
         const url = await getWebDAVDownloadUrl(pMusicInfo)
         if (url && url.startsWith('http')) {
-          webPlayerLog('取URL', 'WebDAV直链', { url })
+          webPlayerLog('get_url', 'webdav_direct_url', { url })
           setStatusText('')
           return url
         }
-        webPlayerLog('取URL', 'WebDAV URL无效', { url })
+        webPlayerLog('get_url', 'webdav_url_invalid', { url })
         setStatusText('Web播放器: WebDAV URL获取失败')
       } catch (err: any) {
-        webPlayerLog('取URL', 'WebDAV获取URL失败', { error: err?.message })
+        webPlayerLog('get_url', 'webdav_get_url_failed', { error: err?.message })
         setStatusText(`Web播放器: ${err?.message || '获取失败'}`)
       }
       return ''
@@ -146,7 +146,7 @@ class LxmHeadlessServer {
     const quality = getPlayQuality(preferredQuality, pMusicInfo, true)
     try {
       setStatusText('Web播放器: 获取URL...')
-      webPlayerLog('取URL', '开始获取在线播放地址', {
+      webPlayerLog('get_url', 'fetch_online_url_start', {
         name: pMusicInfo.name,
         source: pMusicInfo.source,
         quality,
@@ -159,10 +159,10 @@ class LxmHeadlessServer {
         allowToggleSource: true,
       })
 
-      webPlayerLog('取URL', '获取到URL', { url: url || '空', len: (url || '').length })
+      webPlayerLog('get_url', 'url_fetched', { url: url || 'empty', len: (url || '').length })
 
       if (!url || url.length <= 10) {
-        webPlayerLog('取URL', 'URL为空或过短', {})
+        webPlayerLog('get_url', 'url_empty_or_too_short', {})
         setStatusText('Web播放器: 获取URL失败')
         return ''
       }
@@ -170,7 +170,7 @@ class LxmHeadlessServer {
       setStatusText('')
       return url
     } catch (err: any) {
-      webPlayerLog('取URL', '获取异常', { error: err?.message })
+      webPlayerLog('get_url', 'fetch_error', { error: err?.message })
       setStatusText(`Web播放器: ${err?.message || '获取失败'}`)
     }
 

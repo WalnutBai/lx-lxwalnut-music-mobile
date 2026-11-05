@@ -1,11 +1,13 @@
-import { log } from '@/utils/log'
+import { createLog, LOG_SOURCE } from '@/utils/log'
+
+const writer = createLog(LOG_SOURCE.ACCOUNT, 'tx')
 
 export const txLog = {
   info(..._msgs: unknown[]) {},
   warn(...msgs: unknown[]) {
-    log.warn('ACCOUNT platform=tx ', ...msgs)
+    writer.warn(...msgs)
   },
   error(...msgs: unknown[]) {
-    log.error('ACCOUNT platform=tx ', ...msgs)
+    writer.error(...msgs)
   },
 }

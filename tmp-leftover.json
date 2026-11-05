@@ -1,0 +1,178 @@
+{
+ "src/components/OnlineList/listAction.ts": [
+  "`[ARTIST_MODAL] song search fallback extracted no artist (搜索\"${musicInfo.name}\"结果里没有歌手名与 singer 拆名匹配的)`"
+ ],
+ "src/components/PageContent.tsx": [
+  "图源: isPresetThemeBg",
+  "有无图: bgSource != null,",
+  "预设: isPresetThemeBg,",
+  "暗色蒙版: darkMaskEnabled ? '常驻(暗色模式)' : '关(亮色模式)',",
+  "暗色模式: isDarkMode,",
+  "主题isDark: theme.isDark,"
+ ],
+ "src/components/player/PlayerBar/index.tsx": [
+  "`player long press ignored listId=${listId ?? '<空>'}, no list or download list does not support locate`"
+ ],
+ "src/core/listLocateRoutes.ts": [
+  "'opener 注册完成:artist_detail_* / album_* / <source>__<id> / similar_songs_list'"
+ ],
+ "src/core/listLocator.ts": [
+  "logLocateInfo(`没有可用的 opener (注册表内 opener=${openers.length})key=${listId}`)"
+ ],
+ "src/core/music/local.ts": [
+  "console.log('[本地歌词] 读取failed:', filePath, err instanceof Error ? err.message : err)"
+ ],
+ "src/core/music/online.ts": [
+  "`[API获取] 换源success: ${currentMusicInfo.source} -> ${result.musicInfo.source} | URL: ${result.url}`"
+ ],
+ "src/core/music/utils.ts": [
+  "`[LYRIC][parse] ${stage} | source=${musicInfo.source ?? '-'} id=${musicInfo.id ?? '-'} | ${musicInfo.name ?? '-'} - ${musicInfo.singer ?? '-'} | 行数=${lineCount} 可见时间行=${hasVisibleTimedLyric(lyric)}`",
+  "`[换源校验] 跳过: ${musicInfo.source} | \"${musicInfo.name}\" - \"${musicInfo.singer}\" (歌名${nameMatch ? '': ''} 歌手${singerMatch ? '': ''})`",
+  "`[LYRIC][parse] 在线获取failed | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message: String(err)}`"
+ ],
+ "src/core/networkLyric.ts": [
+  "'>>>>> [网络歌词] 设置广播模式failed, 可能是unsupported或被占用:',"
+ ],
+ "src/core/player/player.ts": [
+  "`[同源重取] 第 ${i + 1}/${SAME_SOURCE_RETRY_MAX} 次 | ${currentMusicInfo.source} | 音质 ${quality} | 兜底 ${",
+  "`[LYRIC][parse] 应用 | source=${info.source} id=${info.id} | ${info.name} - ${info.singer} | 占位=${placeholderApplied} 无时间轴转换=${untimedConverted} 可见时间行=${hasVisibleTimedLyric(lrc)}`"
+ ],
+ "src/core/player/playerErrorHandler.ts": [
+  "'[播放策略] [切换平台] success! 平台:',",
+  "'| 实际音质:',",
+  "'[播放策略] 自动换音源:',",
+  "settingState.setting['player.enableAutoToggleSource'] ? '开启' : '关闭',",
+  "'| 最大尝试times:',"
+ ],
+ "src/core/player/playStatsStore.ts": [
+  "console.log(`[PLAYER][stats] 读取failed: ${err?.message ?? err}, 保留磁盘数据, 本次不落盘`)",
+  "'[PLAYER][stats] 读取曾failed, 本次跳过落盘以保留磁盘数据 (重启 App 后若读取success将恢复正常)'"
+ ],
+ "src/core/recPlaylist.ts": [
+  "console.warn(`[recPlaylist] 后台补写failed:${err?.message ?? err}`)"
+ ],
+ "src/core/songlist.ts": [
+  "`[推荐歌单] 命中缓存 source=${source} tagId=${tabId} sortId=${sortId} page=${page} count=${listCache.list.length}`"
+ ],
+ "src/plugins/lyric.ts": [
+  "`[LYRIC][parse] 解析 | mainLines=${lines.length} blankLines=${blankLines} wordLines=${this.wordLines.filter(Boolean).length}`",
+  "console.log(`[LYRIC][parse] 设置 lyric:\\n${lyric || '(empty)'}`)"
+ ],
+ "src/screens/Home/index.tsx": [
+  "`[UI][home_back] ── entry nav=${nav} stackTopOk=${isHomeOnTop()} 栈=[${commonState.componentIds.map((c) => `${c.name}:${c.id}`).join(',')}] settingDetailTitle=${JSON.stringify(commonState.settingDetailTitle)} settingDetailActive=${Boolean((global as any).lx.settingDetailActive)} onlinePlaylistGroup=${online} mylistBack=${Boolean(mylistBack)} sinceLastBack=${",
+  "lastBackPressed.current ? `${Date.now() - lastBackPressed.current}ms`: '无'"
+ ],
+ "src/screens/Home/Vertical/DrawerNav.tsx": [
+  "图源类型:",
+  ": '无',",
+  "透明度: picOpacity,",
+  "模糊: blur,",
+  "高斯分支: '已移除(2026-11-03 删除主题模糊渐变)',",
+  "页面底: theme['c-content-background'],",
+  "窗口底: theme['c-root-background'],",
+  "显示背景: showSidebarBg,"
+ ],
+ "src/screens/Home/Vertical/homeFeed.ts": [
+  "if (!resolved) console.warn(`[homeFeed] wy 卡片\"${label}\"整列都没有封面 → 界面显示纯色块`)"
+ ],
+ "src/screens/Home/Vertical/LeaderboardPage.tsx": [
+  "`[歌单广场 ] 平台=${opts.source} 排序=${opts.sortId} 分类=${opts.tagId ?? ''} 页=${opts.page}:${err?.message}`"
+ ],
+ "src/screens/Home/Vertical/Main.tsx": [
+  "`[Main.back] ── 入口 toolPage=${toolPage ?? 'null'} nav=${state.current} 是实体页=${isEntityNav(state.current)} lastEntity=${state.lastEntityNavId} settingDetailTitle=${JSON.stringify(commonState.settingDetailTitle)} settingDetailActive=${Boolean((global as any).lx.settingDetailActive)} visible=${state.visibleIds.join('|')} screens=[${state.screens}]`"
+ ],
+ "src/screens/Home/Vertical/MyPage.tsx": [
+  "if (__DEV__) console.log(`[MyPage] 当前用户=${source} (来自设置 common.myPageSource)`)"
+ ],
+ "src/screens/Home/Vertical/PlaylistManage.tsx": [
+  "if (__DEV__) console.log('[PlaylistRowMoreBtn] 没有 node, 忽略')"
+ ],
+ "src/screens/Home/Vertical/v3BackNav.ts": [
+  "console.log(`[v3Back] backToEntityNav 用 lastEntityNavId:${current} → ${lastEntityNavId}`)"
+ ],
+ "src/screens/Home/Views/LocalMusic/scan.ts": [
+  "? `[本地音质] 扫描 ｜ 判定=${qualityInfo.quality} ｜ 原始 mime=${quality?.mime} bitRate=${quality?.bitRate} sampleRate=${quality?.sampleRate} bitDepth=${quality?.bitDepth} channels=${quality?.channels} ｜ ${name}`",
+  ": `[本地音质] 扫描 ｜ 未检测到原始参数 (quality 缺失, 等待回填) ｜ ${name} ｜ ${path}`",
+  "console.log(`[本地音乐扫描] 目录:${root} ｜ 已扫描 ${countRef.count} 首`)"
+ ],
+ "src/screens/Home/Views/LocalMusic/store.ts": [
+  "`[本地音质] ${reason} ｜ 判定=${quality} ｜ 原始 mime=${raw.mime} bitRate=${raw.bitRate} sampleRate=${raw.sampleRate} bitDepth=${raw.bitDepth} channels=${raw.channels} ｜ 原档位=${s.quality ?? '无'} ${changed ? '→ 已更新': '→ 无变化'} ｜ ${s.name}`"
+ ],
+ "src/screens/Home/Views/Mylist/MyList/listAction.ts": [
+  "`[本地导入] 读取failed: ${path.split('/').at(-1)} - ${error || 'readMetadata返回null'}`"
+ ],
+ "src/screens/Home/Views/OnlinePlaylist/index.tsx": [
+  "logLocateInfo('我的列表定位器:取不到正在播放的列表 id, 放弃打开')"
+ ],
+ "src/screens/Home/Views/Search/MusicList.tsx": [
+  "`[搜索歌曲 ] loadList failed 源=${source} keyword=\"${text}\" page=${page}:name=${",
+  "`[搜索歌曲 ] 请求failed 源=${source} keyword=\"${text}\" page=${page}:name=${"
+ ],
+ "src/screens/Home/Views/Search/SearchResultList.tsx": [
+  "`[搜索结果聚合 ] failed 类型=${searchType} 源=${source} keyword=\"${text}\" page=${page}:name=${"
+ ],
+ "src/screens/Home/Views/Search/SonglistList.tsx": [
+  "`[搜索歌单 ] loadList failed 源=${source} keyword=\"${text}\" page=${page}:name=${"
+ ],
+ "src/screens/Home/Views/Setting/index.tsx": [
+  "`[Setting.back] ── entry nav=${nav} stackTopOk=${isHomeOnTop()} 栈=[${commonState.componentIds.map((c) => `${c.name}:${c.id}`)"
+ ],
+ "src/screens/Home/Views/Setting/settings/Theme/CustomBg.tsx": [
+  "console.error('设置背景图片failed:', error instanceof Error ? error.message : error)"
+ ],
+ "src/screens/PlayDetail/components/SkiaWordLine.tsx": [
+  "console.log('[SkiaWordLine] 自定义字体加载failed, 回退系统字体:', err)"
+ ],
+ "src/screens/PlayDetail/Visualizer/index.tsx": [
+  "webPlayerLog('页面', '页面卸载, 释放资源')"
+ ],
+ "src/screens/PlayDetail/Visualizer/WebViewSyncManager.ts": [
+  "webPlayerLog('接管', 'Web播放器激活, 准备接管原生播放')",
+  "webPlayerLog('切歌', '切换failed', { error: e?.message })",
+  "webPlayerLog('Web→RN', '消息解析failed', { error: e?.message, raw: event?.nativeEvent?.data })"
+ ],
+ "src/screens/SonglistDetail/index.tsx": [
+  "`[LIST][load] 详情页刷新触发 source=${info.source} id=${info.id} isRefresh=${isRefresh}`"
+ ],
+ "src/screens/SonglistDetail/listAction.ts": [
+  "console.error('[handlePlay] 获取歌单详情failed:', err instanceof Error ? err.message : err)",
+  "`[LIST][load] 更新歌单触发(详情页) source=${source} id=${id} 本地列表=${targetList.id} name=${targetList.name}`"
+ ],
+ "src/screens/SonglistDetail/MusicList.tsx": [
+  "`[LIST][detail页 ] loadList failed source=${source} id=${id} isRefresh=${isRefresh}:name=${"
+ ],
+ "src/screens/ThemeEditor/index.tsx": [
+  "console.error('选择背景图片failed:', error instanceof Error ? error.message : error)"
+ ],
+ "src/utils/drawerPerfProbe.ts": [
+  "drawerLog('帧', `${phase} 收口缺少开窗 (end 先于 begin)`, detail)"
+ ],
+ "src/utils/hooks/useBackHandler.ts": [
+  "if (__DEV__) console.log(`[BackHandler] ${label} 注册 (活跃 ${activeCount})`)"
+ ],
+ "src/utils/localMediaMetadata.ts": [
+  "console.log(`[扫描音频] ${i + 1}. ${f.name} - mimeType: ${f.mimeType || '未知'}`)"
+ ],
+ "src/utils/musicSdk/kg/album.js": [
+  "'[KUGOU] 专辑歌曲音质详情获取failed, 保留基础歌曲信息:',"
+ ],
+ "src/utils/musicSdk/kg/artist.js": [
+  "console.log('[KUGOU] getDetail 返回数据:', JSON.stringify(body.data).substring(0, 500))",
+  "'[KUGOU] 歌手歌曲音质详情获取failed, 保留基础歌曲信息:',"
+ ],
+ "src/utils/musicSdk/kg/musicDetail.js": [
+  "`[KG详情] 获取 ${currentMusicInfo.name} 音质详情failed:`,"
+ ],
+ "src/utils/musicSdk/kg/utils/api.ts": [
+  "console.error('发送验证码failed:', error instanceof Error ? error.message : error)",
+  "console.error('刷新登录failed:', error instanceof Error ? error.message : error)"
+ ],
+ "src/utils/musicSdk/tx/lyric.js": [
+  "`[LYRIC][parse] QQ 原始返回 | len=${l.length} encrypted=${isEncrypted} trans=${!!data.trans} roma=${!!data.roma} head=${JSON.stringify(l.slice(0, 40))}`"
+ ],
+ "src/utils/musicSdk/tx/user.ts": [
+  "`[TX][batch_add] 开始 | listId=${listId} 共 ${songMids.length} 首` +",
+  "` | ck=${cookie ? '有': '无'} | dirid=${dirid} tid=${tid}`",
+  "`[TX][batch_add] 搜索兜底无精确匹配 | keyword=${keyword} candidates=${JSON.stringify(candidates)}`"
+ ]
+}

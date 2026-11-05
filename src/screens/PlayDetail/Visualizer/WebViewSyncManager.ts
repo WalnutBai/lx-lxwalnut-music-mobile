@@ -37,23 +37,23 @@ export class WebViewSyncManager {
   }
 
   activate() {
-    webPlayerLog('接管', 'Web播放器激活，准备接管原生播放')
+    webPlayerLog('takeover', 'web_player_active, taking over native playback')
     this.takeoverNativePlayback()
   }
 
   private takeoverNativePlayback() {
     if (this.nativePausedByWeb) return
     this.nativePausedByWeb = true
-    webPlayerLog('接管', '已暂停原生播放器（避免重复出声）')
+    webPlayerLog('takeover', 'native_player_paused (avoid double audio)')
     pause().catch(() => {
-      webPlayerLog('接管', '暂停原生播放器异常', {})
+      webPlayerLog('takeover', 'pause_native_player_error', {})
     })
   }
 
   private releaseNativePlayback() {
     if (!this.nativePausedByWeb) return
     this.nativePausedByWeb = false
-    webPlayerLog('接管', '释放原生播放器接管（控制权交还原生，保持暂停）')
+    webPlayerLog('takeover', 'release_takeover (control back to native, stay paused)')
   }
 
   deactivate() {
@@ -95,13 +95,13 @@ export class WebViewSyncManager {
     if (!listId || !item) return
     this.lastDispatchedId = ''
     this.markSwitchStart(item.id)
-    webPlayerLog('切歌', '切换到列表项', { newIndex, id: item.id, title: item.title })
+    webPlayerLog('switch', 'switch_to_list_item', { newIndex, id: item.id, title: item.title })
     try {
       const { playListHeadlessServer } = await import('@/core/player/player')
       await playListHeadlessServer(listId, newIndex)
       this.pollDataReady(item.id)
     } catch (e: any) {
-      webPlayerLog('切歌', '切换失败', { error: e?.message })
+      webPlayerLog('switch', 'switch_failed', { error: e?.message })
       this.markSwitchEnd()
     }
   }
@@ -123,7 +123,7 @@ export class WebViewSyncManager {
       if (Date.now() - t0 > WebViewSyncManager.POLL_TIMEOUT) {
         this.markSwitchEnd()
         this.lastDispatchedId = expectedId
-        webPlayerLog('同步', '轮询超时，强制dispatch', {})
+        webPlayerLog('sync', 'poll_timeout, force_dispatch', {})
         this.dispatch()
         return
       }
@@ -170,13 +170,13 @@ export class WebViewSyncManager {
   handleWebViewMessage(event: any) {
     try {
       const data = JSON.parse(event.nativeEvent.data)
-      webPlayerLog('Web→RN', data.type, data.type === 'log' ? (data.message ?? data) : data)
+      webPlayerLog('web_to_rn', data.type, data.type === 'log' ? (data.message ?? data) : data)
       switch (data.type) {
         case 'ready':
           this.setReady(true)
           break
         case 'playbackState':
-          webPlayerLog('播放状态', 'Web上报播放状态', {
+          webPlayerLog('playback_state', 'web_reported_playback_state', {
             playing: data.playing,
             paused: data.paused,
             ended: data.ended,
@@ -186,7 +186,7 @@ export class WebViewSyncManager {
         case 'prev': {
           if (this.canSwitchTrack()) {
             const i = this.getNextIndex('prev')
-            webPlayerLog('切歌', 'Web请求上一首', { index: i })
+            webPlayerLog('switch', 'web_request_prev', { index: i })
             if (i >= 0) this.switchToTrack(i)
           }
           break
@@ -194,14 +194,14 @@ export class WebViewSyncManager {
         case 'next': {
           if (this.canSwitchTrack()) {
             const i = this.getNextIndex('next')
-            webPlayerLog('切歌', 'Web请求下一首', { index: i })
+            webPlayerLog('switch', 'web_request_next', { index: i })
             if (i >= 0) this.switchToTrack(i)
           }
           break
         }
         case 'playFromList':
           if (data.index != null && this.canSwitchTrack()) {
-            webPlayerLog('切歌', 'Web请求播放列表项', { index: data.index })
+            webPlayerLog('switch', 'web_request_play_index', { index: data.index })
             this.switchToTrack(data.index)
           }
           break
@@ -215,10 +215,10 @@ export class WebViewSyncManager {
           break
         case 'exitSync':
           this.deactivate()
-          webPlayerLog('同步', 'Web请求退出同步')
+          webPlayerLog('sync', 'web_request_exit_sync')
           break
         case 'rendered':
-          webPlayerLog('渲染状态', 'Web渲染上报', {
+          webPlayerLog('render', 'web_reported_render', {
             ok: data.ok,
             reason: data.reason,
             w: data.w,
@@ -228,22 +228,22 @@ export class WebViewSyncManager {
         case 'log':
           break
         default:
-          webPlayerLog('Web→RN', `未知消息类型: ${data.type}`)
+          webPlayerLog('web_to_rn', `unknown_message_type: ${data.type}`)
       }
       this.syncCallbacks.forEach((cb) => cb(data.type, data))
     } catch (e: any) {
-      webPlayerLog('Web→RN', '消息解析失败', { error: e?.message, raw: event?.nativeEvent?.data })
+      webPlayerLog('web_to_rn', 'message_parse_failed', { error: e?.message, raw: event?.nativeEvent?.data })
     }
   }
 
   private handleEnded() {
     if (!this.canSwitchTrack()) return
     if (settingState.setting['player.togglePlayMethod'] === MUSIC_TOGGLE_MODE.none) {
-      webPlayerLog('播放状态', '禁用歌曲切换模式，当前曲目结束后不切歌')
+      webPlayerLog('playback_state', 'auto_switch_disabled, stop after current track')
       return
     }
     const i = this.getNextIndex('next', true)
-    webPlayerLog('播放状态', '当前曲目自然结束，自动切下一首', { nextIndex: i })
+    webPlayerLog('playback_state', 'track_ended_naturally, auto_next', { nextIndex: i })
     if (i >= 0) this.switchToTrack(i)
   }
 
@@ -253,18 +253,18 @@ export class WebViewSyncManager {
     try {
       const pMusicInfo = (playerState.playMusicInfo as any)?.musicInfo
       if (!pMusicInfo) {
-        webPlayerLog('同步', '无当前曲目，终止dispatch')
+        webPlayerLog('sync', 'no_current_track, abort_dispatch')
         return
       }
       const uiId = pMusicInfo.id || ''
       if (this.expectedSongId && uiId !== this.expectedSongId) {
-        webPlayerLog('同步', '曲目ID不匹配，跳过', { expected: this.expectedSongId, actual: uiId })
+        webPlayerLog('sync', 'track_id_mismatch, skip', { expected: this.expectedSongId, actual: uiId })
         return
       }
 
       this.takeoverNativePlayback()
 
-      webPlayerLog('同步', '开始获取播放地址与歌词', {
+      webPlayerLog('sync', 'fetch_url_and_lyric_start', {
         id: uiId,
         name: pMusicInfo.name,
         source: pMusicInfo.source,
@@ -275,7 +275,7 @@ export class WebViewSyncManager {
         lxmHeadlessServer.getLrc(),
       ])
       if (!url) {
-        webPlayerLog('同步', '获取URL失败，尝试下一首', {})
+        webPlayerLog('sync', 'get_url_failed, try_next', {})
         const { playNext } = await import('@/core/player/player')
         void playNext(true)
         return
@@ -314,7 +314,7 @@ export class WebViewSyncManager {
 
   async setPlayMode(mode: PlayMode) {
     this.playMode = mode
-    webPlayerLog('播放模式', '设置播放模式', { mode })
+    webPlayerLog('play_mode', 'set_play_mode', { mode })
     try {
       await AsyncStorage.setItem('viz_play_mode', mode)
       const map: Record<string, string> = {
@@ -344,7 +344,7 @@ export class WebViewSyncManager {
   destroy() {
     this.deactivate()
     this.releaseNativePlayback()
-    webPlayerLog('同步', '销毁 WebViewSyncManager', {})
+    webPlayerLog('sync', 'destroy', {})
     try {
       lxmHeadlessServer.send('exitSync', {})
       this.webViewRef.current?.injectJavaScript('window.pauseAudio()')

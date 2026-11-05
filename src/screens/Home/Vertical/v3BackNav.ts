@@ -47,7 +47,7 @@ export const backToEntityNav = () => {
   const current = commonState.navActiveId
   if (isEntityNav(lastEntityNavId) && lastEntityNavId !== current) {
     if (__DEV__) {
-      console.log(`[v3Back] backToEntityNav 用 lastEntityNavId：${current} → ${lastEntityNavId}`)
+      console.log(`[UI][v3_back] back_to_entity_nav use lastEntityNavId: ${current} -> ${lastEntityNavId}`)
     }
     setNavActiveId(lastEntityNavId)
     return
@@ -59,7 +59,7 @@ export const backToEntityNav = () => {
       const id = visibleIds[i]
       if (isEntityNav(id)) {
         if (__DEV__) {
-          console.log(`[v3Back] backToEntityNav 向前找：${current} → ${id}`)
+          console.log(`[UI][v3_back] back_to_entity_nav find forward: ${current} -> ${id}`)
         }
         setNavActiveId(id as NAV_ID_Type)
         return

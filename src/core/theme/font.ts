@@ -24,7 +24,7 @@ export const applyThemeFont = async (theme?: LX.Theme | null): Promise<void> => 
   try {
     await registerFont(CUSTOM_FONT_FAMILY, fontPath)
   } catch (err: any) {
-    console.error(`[Font] 主题字体注册失败: ${err?.message || err}`)
+    console.error(`[UI][font] theme_font_register_failed: ${err?.message || err}`)
   }
 }
 

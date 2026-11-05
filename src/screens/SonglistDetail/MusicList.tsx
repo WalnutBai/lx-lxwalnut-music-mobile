@@ -239,7 +239,7 @@ export default forwardRef<MusicListType, MusicListProps>(
             listDetailInfo.list.length
           ) {
             logListHead(
-              'loadList 命中store缓存(展示顺序)',
+              'store_cache_hit (display_order)',
               listDetailInfo.list,
               `source=${source} id=${id} isRefresh=${isRefresh}`
             )
@@ -277,7 +277,7 @@ export default forwardRef<MusicListType, MusicListProps>(
                   `SEARCH list_load_failed source=${source} listId=${id} page=${page} stage=fetch_page reason=${err?.message ?? 'unknown'}`
                 )
               console.error(
-                `[歌单详情页 ✗] loadList 失败 source=${source} id=${id} isRefresh=${isRefresh}：name=${
+                `[LIST][detail] load_list_failed source=${source} id=${id} isRefresh=${isRefresh} name=${
                   err?.name
                 } message=${err?.message} stack=${err?.stack}`,
                 err instanceof Error ? err.message : err
@@ -399,7 +399,7 @@ export default forwardRef<MusicListType, MusicListProps>(
       const fullIndex = clicked ? fullList.findIndex((m) => m.id === clicked.id) : -1
       const playIndex = fullIndex > -1 ? fullIndex : index
       console.log(
-        `[歌单详情页][播放映射] search=${searchText.trim() ? 'Y' : 'N'} clickedIndex=${index} clicked="${clicked?.name}" fullIndex=${fullIndex} playIndex=${playIndex}`
+        `[LIST][detail][play_index_map] search=${searchText.trim() ? 'Y' : 'N'} clicked_index=${index} clicked="${clicked?.name}" full_index=${fullIndex} play_index=${playIndex}`
       )
 
       if (useLocalData) {
@@ -422,13 +422,13 @@ export default forwardRef<MusicListType, MusicListProps>(
       listRef.current?.setStatus('refreshing')
       const source = info.source
       const id = info.id
-      console.log(`[歌单详情页] 下拉刷新 source=${source} id=${id} page=${page}`)
+      console.log(`[LIST][detail] pull_to_refresh source=${source} id=${id} page=${page}`)
       fetchPage(page, true)
         .then((listDetail) => {
           const result = setListDetail(listDetail, id, page)
           if (isUnmountedRef.current) return
           logListHead(
-            '下拉刷新完成(展示顺序)',
+            'refresh_done (display_order)',
             result.list,
             `source=${source} id=${id} page=${page} maxPage=${result.maxPage}`
           )
@@ -439,7 +439,7 @@ export default forwardRef<MusicListType, MusicListProps>(
         })
         .catch((err) => {
           console.error(
-            `[歌单详情页 ✗] 下拉刷新失败 id=${id} source=${source} page=${page}：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+            `[LIST][detail] refresh_failed id=${id} source=${source} page=${page} name=${err?.name} message=${err?.message} stack=${err?.stack}`,
             err instanceof Error ? err.message : err
           )
           if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
@@ -457,7 +457,7 @@ export default forwardRef<MusicListType, MusicListProps>(
       const loadedCount = storeIsThisList ? songlistState.listDetailInfo.list.length : 0
       const page = loadedCount ? songlistState.listDetailInfo.page + 1 : 1
       console.log(
-        `[歌单详情页] 加载更多/重试 source=${source} id=${id} page=${page} 已加载=${loadedCount} storeIsThisList=${storeIsThisList}`
+        `[LIST][detail] load_more_or_retry source=${source} id=${id} page=${page} loaded=${loadedCount} store_is_this_list=${storeIsThisList}`
       )
       fetchPage(page)
         .then((listDetail) => {
@@ -474,7 +474,7 @@ export default forwardRef<MusicListType, MusicListProps>(
             ? filterList(fullListRef.current, searchText)
             : fullListRef.current
           logListHead(
-            '加载更多完成(展示顺序)',
+            'load_more_done (display_order)',
             fullListRef.current,
             `source=${source} id=${id} page=${page} maxPage=${result.maxPage}`
           )
@@ -483,9 +483,9 @@ export default forwardRef<MusicListType, MusicListProps>(
         })
         .catch((err) => {
           console.error(
-            `[歌单详情页 ✗] 加载更多/重试失败 id=${id} source=${source} page=${page} 已加载=${
+            `[LIST][detail] load_more_or_retry_failed id=${id} source=${source} page=${page} loaded=${
               fullListRef.current.length
-            }：name=${err?.name} message=${err?.message} stack=${err?.stack}`,
+            } name=${err?.name} message=${err?.message} stack=${err?.stack}`,
             err instanceof Error ? err.message : err
           )
           if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()

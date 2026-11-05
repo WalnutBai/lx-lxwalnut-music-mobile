@@ -39,6 +39,7 @@ import DownloadManager from '@/screens/DownloadManager'
 import ToolPage from '@/screens/ToolPage'
 import DebugPanel from '@/screens/DebugPanel'
 import AndroidVersionWarningModal from './components/AndroidVersionWarningModal'
+import { OverlayHostProvider } from '@/components/common/OverlayHost'
 import ThemeEditor from '@/screens/ThemeEditor'
 import ColorPickerModal from './components/ColorPickerModal'
 import PlayStatsScreen from '@/screens/PlayStatsScreen'
@@ -46,7 +47,16 @@ function WrappedComponent(Component: any) {
   return function inject(props: Record<string, any>) {
     const EnhancedComponent = () => (
       <Provider>
-        <Component {...props} />
+        {/*
+          ⚠️ 覆盖层宿主必须包在**每个 screen 的根部**（2026-11-05）：
+          底部面板（菜单 / 操作表）用 `inline` 才能盖住系统导航条，
+          但页内 `zIndex` 只有 200，压不过迷你播放器。
+          统一挂到这里后，所有 `inline` 面板都渲染在根级容器里（zIndex 9999），
+          既保留"盖住小白条"，又不会被播放器挡住。
+        */}
+        <OverlayHostProvider>
+          <Component {...props} />
+        </OverlayHostProvider>
       </Provider>
     )
 

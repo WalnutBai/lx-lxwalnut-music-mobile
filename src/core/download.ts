@@ -82,7 +82,7 @@ const getTaskAudioFileName = (task: DownloadTask) => {
 
 const runDownloadTask = async (task: DownloadTask) => {
   console.log(
-    `[DownQueue] 启动任务 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | 音质=${task.quality} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`
+    `[DOWNLOAD][queue] start_task | id=${task.id} | name=${task.musicInfo.name} | source=${task.musicInfo.source} | quality=${task.quality} | active=${activeDownloadCount} | queue_left=${taskQueue.length}`
   )
   try {
     await startDownload(task)
@@ -99,7 +99,7 @@ const runDownloadTask = async (task: DownloadTask) => {
   } finally {
     activeDownloadCount--
     console.log(
-      `[DownQueue] 任务结束 | id=${task.id} | active=${activeDownloadCount} | 剩余队列=${taskQueue.length}`
+      `[DOWNLOAD][queue] task_finished | id=${task.id} | active=${activeDownloadCount} | queue_left=${taskQueue.length}`
     )
     processQueue()
   }
@@ -108,7 +108,7 @@ const runDownloadTask = async (task: DownloadTask) => {
 const processQueue = () => {
   const max = getMaxConcurrentDownloads()
   console.log(
-    `[DownQueue] processQueue 触发 | active=${activeDownloadCount} | 队列长度=${taskQueue.length} | 最大并发=${max}`
+    `[DOWNLOAD][queue] process_queue_triggered | active=${activeDownloadCount} | queue_len=${taskQueue.length} | max_concurrent=${max}`
   )
   while (activeDownloadCount < max && taskQueue.length > 0) {
     const task = taskQueue.shift()
@@ -123,7 +123,7 @@ const processQueue = () => {
 
 const startDownload = async (task: DownloadTask) => {
   console.log(
-    `[DownQueue] startDownload 进入 | id=${task.id} | 歌名=${task.musicInfo.name} | 音源=${task.musicInfo.source} | isForceCookie=${task.isForceCookie}`
+    `[DOWNLOAD][queue] start_download_enter | id=${task.id} | name=${task.musicInfo.name} | source=${task.musicInfo.source} | force_cookie=${task.isForceCookie}`
   )
 
   const initialTask = downloadState.tasks.find((t) => t.id === task.id)
@@ -179,7 +179,7 @@ const startDownload = async (task: DownloadTask) => {
   let finalFilePath = task.filePath
 
   console.log(
-    `[DownQueue] startDownload 取得URL | id=${task.id} | url是否有效=${!!url} | url=${url ? url : '(空)'}`
+    `[DOWNLOAD][queue] url_acquired | id=${task.id} | url_valid=${!!url} | url=${url ? url : '(empty)'}`
   )
 
   const currentTask = downloadState.tasks.find((t) => t.id === task.id)
@@ -198,7 +198,7 @@ const startDownload = async (task: DownloadTask) => {
     downloadFilePath = `${downloadDir}/${task.fileName}.download.${urlExtension}`
     finalFilePath = `${downloadDir}/${task.fileName}.${urlExtension}`
     console.log(
-      `[Download] URL 扩展名(${urlExtension})与任务扩展名(${taskExt})不一致，使用真实扩展名下载: ${downloadFilePath} -> ${finalFilePath}`
+      `[DOWNLOAD][file] url_extension_mismatch url_ext=(${urlExtension}) task_ext=(${taskExt}) action=use_real_ext: ${downloadFilePath} -> ${finalFilePath}`
     )
   }
 
@@ -987,7 +987,7 @@ export const batchDownload = async (
   target: DownloadTarget = 'local'
 ) => {
   console.log(
-    `[BatchDownload] 开始批量下载 | 传入歌曲数量=${musicInfos.length} | 列表id样本=${musicInfos
+    `[DOWNLOAD][batch] start | input_count=${musicInfos.length} | list_id_sample=${musicInfos
       .slice(0, 5)
       .map((m) => m.id)
       .join(',')}${musicInfos.length > 5 ? '...' : ''}`
@@ -1031,11 +1031,11 @@ export const batchDownload = async (
   for (const [index, { musicInfo, quality }] of downloadItems.entries()) {
     const isForceCookie = false
     console.log(
-      `[BatchDownload] 添加第 ${index + 1}/${downloadItems.length} 首 | id=${musicInfo.id} | 歌名=${musicInfo.name} | 音源=${musicInfo.source} | 音质=${quality} | isForceCookie=${isForceCookie}`
+      `[DOWNLOAD][batch] add item=${index + 1}/${downloadItems.length} | id=${musicInfo.id} | name=${musicInfo.name} | source=${musicInfo.source} | quality=${quality} | force_cookie=${isForceCookie}`
     )
     await addTask(musicInfo, quality, isForceCookie, target, duplicateMode)
   }
   console.log(
-    `[BatchDownload] 批量添加完成 | 共 ${musicInfos.length} 首 | 当前队列长度=${taskQueue.length}`
+    `[DOWNLOAD][batch] add_done | total=${musicInfos.length} | queue_len=${taskQueue.length}`
   )
 }

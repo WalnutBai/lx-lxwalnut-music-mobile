@@ -35,11 +35,11 @@ const buildProbeSuccess = (
   const { ext: urlExt } = extractFileExtension(getHeaders, url)
   if (!urlExt && isNonAudioContentType(getHeaders, url)) {
     logger(
-      `❌ GET响应为非音频Content-Type，URL无效 (ct=${getResp.headers.get('content-type')} url=${url})`
+      `GET响应为非音频Content-Type，URL无效 (ct=${getResp.headers.get('content-type')} url=${url})`
     )
     return { valid: false, httpStatus: getResp.status }
   }
-  logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+  logger(`GET请求验证通过，格式: ${urlExt || '未知'}`)
   const actualSizeMB = getLength / (1024 * 1024)
   return {
     valid: true,
@@ -316,11 +316,11 @@ export const validateAudioUrl = async (
               const { ext: urlExt } = extractFileExtension(getHeaders, url)
               if (!urlExt && isNonAudioContentType(getHeaders, url)) {
                 logger(
-                  `❌ GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`
+                  `GET响应为非音频Content-Type，URL无效 (headStatus=${resp.status} gettStatus=${getResp.status} ct=${getResp.headers.get('content-type')} url=${url})`
                 )
                 return { valid: false, httpStatus: getResp.status }
               }
-              logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+              logger(`GET请求验证通过，格式: ${urlExt || '未知'}`)
               const actualSizeMB = getLength / (1024 * 1024)
               return {
                 valid: true,
@@ -340,7 +340,7 @@ export const validateAudioUrl = async (
       } catch (e) {
         logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url})`)
       }
-      logger(`❌ 状态码异常，URL无效 (headStatus=${resp.status} url=${url})`)
+      logger(`状态码异常，URL无效 (headStatus=${resp.status} url=${url})`)
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -386,7 +386,7 @@ export const validateAudioUrl = async (
             if (getLength > 0) {
               const getHeaders = getResp.headers as unknown as Headers
               const { ext: urlExt } = extractFileExtension(getHeaders, url)
-              logger(`✅ GET请求验证通过，格式: ${urlExt || '未知'}`)
+              logger(`GET请求验证通过，格式: ${urlExt || '未知'}`)
               const actualSizeMB = getLength / (1024 * 1024)
               return {
                 valid: true,
@@ -406,7 +406,7 @@ export const validateAudioUrl = async (
       } catch (e) {
         logger(`GET请求也失败: ${e} (headStatus=${resp.status} url=${url})`)
       }
-      logger(`❌ 文件大小为0且GET请求无内容，URL无效 (headStatus=${resp.status} url=${url})`)
+      logger(`文件大小为0且GET请求无内容，URL无效 (headStatus=${resp.status} url=${url})`)
       logger('========== 验证结束: 无法播放 ==========')
       return { valid: false, httpStatus: resp.status }
     }
@@ -417,21 +417,21 @@ export const validateAudioUrl = async (
 
     if (!urlExt && isNonAudioContentType(resp.headers, url)) {
       logger(
-        `❌ 响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url})`
+        `响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url})`
       )
       return { valid: false, format: '', httpStatus: resp.status }
     }
 
     if (urlExt && !isPlayableFormat(urlExt) && isNonAudioContentType(resp.headers, url)) {
       logger(
-        `❌ URL 后缀 ${urlExt} 不可播放，且 Content-Type=${contentType} 非音频，URL无效 (status=${resp.status} url=${url})`
+        `URL 后缀 ${urlExt} 不可播放，且 Content-Type=${contentType} 非音频，URL无效 (status=${resp.status} url=${url})`
       )
       return { valid: false, format: urlExt, httpStatus: resp.status }
     }
 
     if (!skipFormatCheck) {
       if (urlExt && isEncryptedFormat(urlExt)) {
-        logger(`❌ 检测到加密格式: ${urlExt} (黑名单)，URL=${url}`)
+        logger(`检测到加密格式: ${urlExt} (黑名单)，URL=${url}`)
         logger('========== 验证结束: 无法播放 ==========')
         return { valid: false, format: urlExt, httpStatus: resp.status }
       }
@@ -444,7 +444,7 @@ export const validateAudioUrl = async (
           urlExt = contentTypeExt
           extSource = 'Content-Type'
         } else {
-          logger(`❌ 格式不在白名单: ${urlExt}，URL=${url}`)
+          logger(`格式不在白名单: ${urlExt}，URL=${url}`)
           logger(`白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)
           logger('========== 验证结束: 无法播放 ==========')
           return { valid: false, format: urlExt, httpStatus: resp.status }
@@ -459,7 +459,7 @@ export const validateAudioUrl = async (
     logger(
       `格式: ${urlExt || '未知'}(${extSource}) | 音质: 请求 ${requestedQuality || '未知'} → 实际 ${qualityLabel} | 理论: ${theoreticalSizeMB} | 实际: ${actualSizeMB.toFixed(2)}MB`
     )
-    logger('✅ 验证通过')
+    logger('验证通过')
     return {
       valid: true,
       actualQuality,
@@ -469,7 +469,7 @@ export const validateAudioUrl = async (
       httpStatus: resp.status,
     }
   } catch (e: any) {
-    logger(`⚠️ 请求异常，URL无效: ${e?.message || e} | status=${resp?.status} url=${url}`)
+    logger(`请求异常，URL无效: ${e?.message || e} | status=${resp?.status} url=${url}`)
     return { valid: false, error: e?.message || 'request_failed' }
   }
 }

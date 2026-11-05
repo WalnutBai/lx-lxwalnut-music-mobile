@@ -182,12 +182,12 @@ const findLocatorEntry = (listId: string): LocatorEntry | null => {
 const tryOpenList = async (listId: string, musicInfo: LX.Music.MusicInfo) => {
   const entry = openers.filter((item) => item.match(listId)).pop()
   if (!entry) {
-    logLocateInfo(`没有可用的 opener（注册表内 opener=${openers.length}）key=${listId}`)
+    logLocateInfo(`no_usable_opener (registered=${openers.length}) key=${listId}`)
     return false
   }
-  logLocateInfo(`尝试用 opener 重建列表 key=${listId}`)
+  logLocateInfo(`rebuild_list_with_opener key=${listId}`)
   const result = await entry.open(listId, musicInfo)
-  logLocateInfo(`opener 返回 ${result === false ? 'false（拒绝打开）' : 'true（已触发）'} key=${listId}`)
+  logLocateInfo(`opener_result ${result === false ? 'false_rejected' : 'true_triggered'} key=${listId}`)
   return result !== false
 }
 
@@ -205,7 +205,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
   )
 
   if (!musicInfo) {
-    logLocateFail('当前没有播放中的歌曲', `listId=${rawListId ?? '<空>'}`)
+    logLocateFail('no_playing_song', `listId=${rawListId ?? 'none'}`)
     if (attempt === 0) toast('无法定位当前歌曲所在的列表')
     return false
   }
@@ -220,7 +220,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
 
   if (!entry) {
     if (attempt === 0 && (await tryOpenList(listId, musicInfo))) {
-      logLocateInfo(`已请求重建列表，${REOPEN_DELAY}ms 后重试定位 key=${listId}`)
+      logLocateInfo(`rebuild_requested, retry_locate_in_ms=${REOPEN_DELAY} key=${listId}`)
       setTimeout(() => {
         void locatePlayingList(1)
       }, REOPEN_DELAY)
@@ -228,7 +228,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
     }
     // A freshly pushed screen may still be mounting: keep retrying silently.
     if (attempt > 0 && attempt < MAX_ATTEMPTS) {
-      logLocateInfo(`第 ${attempt} 次重试：列表仍未注册，继续等待 key=${listId}`)
+      logLocateInfo(`retry attempt=${attempt}: list_not_registered, keep_waiting key=${listId}`)
       setTimeout(() => {
         void locatePlayingList(attempt + 1)
       }, REOPEN_DELAY)
@@ -244,14 +244,14 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
 
   const { locator } = entry
   const navId = navIdOf(locator)
-  logLocateInfo(`采用定位器 ${describeEntry(entry)}`)
+  logLocateInfo(`use_locator ${describeEntry(entry)}`)
 
   if (locator.activate) {
     let activated: boolean | void
     try {
       activated = locator.activate(musicInfo)
     } catch (error: any) {
-      logLocateFail('activate 抛错', `key=${listId} ${error?.message ?? error}`)
+      logLocateFail('activate_threw', `key=${listId} ${error?.message ?? error}`)
       return false
     }
     logLocateInfo(
@@ -260,7 +260,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
       } key=${listId}`
     )
     if (activated === false) {
-      logLocateFail('activate 明确返回 false，放弃跳转', `key=${listId}`)
+      logLocateFail('activate_returned_false, abort_jump', `key=${listId}`)
       return false
     }
     if (activated === true && attempt < MAX_ATTEMPTS) {
@@ -271,10 +271,10 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
         long-press before the list actually scrolled to the song.
       */
       if (navId && navId !== getActiveNavId()) {
-        logLocateInfo(`切换导航 ${getActiveNavId()} → ${navId} key=${listId}`)
+        logLocateInfo(`switch_nav ${getActiveNavId()} -> ${navId} key=${listId}`)
         setNavActiveId(navId)
       }
-      logLocateInfo(`列表已打开，${REOPEN_DELAY}ms 后重新定位以滚动 key=${listId} attempt=${attempt + 1}`)
+      logLocateInfo(`list_opened, relocate_and_scroll_in_ms=${REOPEN_DELAY} key=${listId} attempt=${attempt + 1}`)
       setTimeout(() => {
         void locatePlayingList(attempt + 1)
       }, REOPEN_DELAY)
@@ -283,23 +283,23 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
   }
 
   if (navId && navId !== getActiveNavId()) {
-    logLocateInfo(`切换导航 ${getActiveNavId()} → ${navId} key=${listId}`)
+    logLocateInfo(`switch_nav ${getActiveNavId()} -> ${navId} key=${listId}`)
     setNavActiveId(navId)
   } else if (navId) {
-    logLocateInfo(`导航已在目标页 ${navId}，无需切换 key=${listId}`)
+    logLocateInfo(`nav_already_on_target ${navId}, no_switch key=${listId}`)
   } else {
-    logLocateInfo(`该定位器不挂导航页（压栈页面已在上层）key=${listId}`)
+    logLocateInfo(`locator_has_no_nav (pushed page already on top) key=${listId}`)
   }
 
   const delay = locator.delay ?? DEFAULT_DELAY
-  logLocateInfo(`${delay}ms 后执行滚动 key=${listId}`)
+  logLocateInfo(`scroll_in_ms=${delay} key=${listId}`)
   setTimeout(() => {
     const playing = getPlayingMusicInfo() ?? musicInfo
     let result: boolean | void
     try {
       result = locator.scroll(playing)
     } catch (error: any) {
-      logLocateFail('scroll 抛错', `key=${listId} ${error?.message ?? error}`)
+      logLocateFail('scroll_threw', `key=${listId} ${error?.message ?? error}`)
       return
     }
     if (result === false) {
@@ -310,10 +310,10 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
       return
     }
     if (result === true) {
-      logLocateInfo(`✓ 定位成功 key=${listId} ${describeSong(playing)}`, true)
+      logLocateInfo(`locate_succeeded key=${listId} ${describeSong(playing)}`, true)
       return
     }
-    logLocateInfo(`滚动已下发（页面未回报是否命中）key=${listId} ${describeSong(playing)}`, true)
+    logLocateInfo(`scroll_dispatched (page did not report hit) key=${listId} ${describeSong(playing)}`, true)
   }, delay)
   return true
 }

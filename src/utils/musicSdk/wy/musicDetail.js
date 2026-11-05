@@ -306,7 +306,7 @@ export default {
         list: await this.filterList({ ...body, forceQualityDetail }),
       }
     } catch (error) {
-      console.log(`获取歌曲详情失败，正在进行第 ${retryNum + 1} 次重试...`, error.message)
+      console.log(`[WY][detail] get_song_detail_failed, retry_attempt=${retryNum + 1}...`, error.message)
       return this.getList(ids, retryNum + 1, forceQualityDetail)
     }
   },

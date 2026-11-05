@@ -8,6 +8,7 @@ import { createStyle, toast } from '@/utils/tools'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 import { Icon } from '@/components/common/Icon'
+import { SvgIcon } from '@/components/common/SvgIcon'
 import event = Animated.event
 import wyApi from '@/utils/musicSdk/wy/user'
 import { useIsWyArtistFollowed } from '@/store/user/hook'
@@ -66,7 +67,8 @@ export default memo(
           <Image url={artist.picUrl || artist.img1v1Url} style={styles.avatar} />
         ) : (
           <View style={[styles.avatar, styles.avatarPlaceholder]}>
-            <Icon name="artist" size={30} color={theme['c-font-label']} />
+            {/* SVG 版歌手图标（用户选定）；原 IcoMoon 无此字形，原来渲染的是空白 */}
+            <SvgIcon name="artist" size={30} color={theme['c-font-label']} />
           </View>
         )}
         <View style={styles.info}>

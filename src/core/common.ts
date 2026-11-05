@@ -68,7 +68,7 @@ export const setLanguage = (locale: Parameters<typeof applyLanguage>[0]) => {
 let isDestroying = false
 export const exitApp = (reason: string) => {
   const exitReason = reason || 'Unknown'
-  console.log('[AppExit] 用户/应用主动退出', { reason: exitReason })
+  console.log('[APP][exit] user_or_app_requested_exit', { reason: exitReason })
   log.info(`APP app_exit reason=${exitReason}`)
   if (isDestroying) {
     log.warn(`APP exit_request_ignored reason=conflict action=skip`)
@@ -153,11 +153,11 @@ export const setSettingDetailTitle = (title: string | null) => {
 }
 
 export const requestFullscreenDetail = (navId: string) => {
-  if (__DEV__) console.log(`[全屏计数] +1 nav=${navId}`)
+  if (__DEV__) console.log(`[UI][fullscreen_count] delta=+1 nav=${navId}`)
   commonActions.requestFullscreenDetail(navId)
 }
 export const releaseFullscreenDetail = (navId: string) => {
-  if (__DEV__) console.log(`[全屏计数] -1 nav=${navId}`)
+  if (__DEV__) console.log(`[UI][fullscreen_count] delta=-1 nav=${navId}`)
   commonActions.releaseFullscreenDetail(navId)
 }
 export const requestSettingDetailBack = () => {

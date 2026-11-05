@@ -31,7 +31,7 @@ export const handlePlay = async (
     try {
       list = (await getListDetail(id, source, 1)).list
     } catch (err) {
-      console.error('[handlePlay] 获取歌单详情失败:', err instanceof Error ? err.message : err)
+      console.error('[LIST][handle_play] get_playlist_detail_failed:', err instanceof Error ? err.message : err)
       toast(global.i18n.t('songlist_fetch_failed_retry'))
       return
     }
@@ -53,7 +53,7 @@ export const handlePlay = async (
       void playList(LIST_IDS.TEMP, index)
     }
   } catch (err) {
-    console.error('[handlePlay] 获取完整歌单失败:', err instanceof Error ? err.message : err)
+    console.error('[LIST][handle_play] get_full_playlist_failed:', err instanceof Error ? err.message : err)
     if (!isPlayingList) {
       toast(global.i18n.t('songlist_fetch_failed_retry'))
     }
@@ -72,18 +72,18 @@ export const handleCollect = async (id: string, source: Source, name: string) =>
     })
     if (!confirm) return
     console.log(
-      `[歌单加载] 更新歌单触发(详情页) source=${source} id=${id} 本地列表=${targetList.id} name=${targetList.name}`
+      `[LIST][load] detail_page_update_triggered source=${source} id=${id} local_list=${targetList.id} name=${targetList.name}`
     )
     try {
       await syncSourceList(targetList)
       toast(global.i18n.t('list_update_success', { name: targetList.name }))
       void getListMusics(targetList.id)
         .then((musics) => {
-          logListHead('更新歌单后本地列表(读回)', musics, `listId=${targetList.id}`)
+          logListHead('read_back_after_update', musics, `listId=${targetList.id}`)
         })
         .catch((err: unknown) => {
           console.log(
-            `[歌单加载] 更新歌单后读回失败 listId=${targetList.id} reason=${
+            `[LIST][load] read_back_after_update_failed listId=${targetList.id} reason=${
               err instanceof Error ? err.message : String(err)
             }`
           )

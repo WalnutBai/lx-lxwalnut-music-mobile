@@ -138,12 +138,12 @@ export const logLyricInfo = (
   const lyric = lyricInfo.lyric ?? ''
   const lineCount = lyric ? lyric.split(/\r\n|\n|\r/).length : 0
   console.log(
-    `[歌词] ${stage} | source=${musicInfo.source ?? '-'} id=${musicInfo.id ?? '-'} | ${musicInfo.name ?? '-'} - ${musicInfo.singer ?? '-'} | 行数=${lineCount} 可见时间行=${hasVisibleTimedLyric(lyric)}`
+    `[LYRIC][parse] ${stage} | source=${musicInfo.source ?? '-'} id=${musicInfo.id ?? '-'} | ${musicInfo.name ?? '-'} - ${musicInfo.singer ?? '-'} | lines=${lineCount} visible_timed_lines=${hasVisibleTimedLyric(lyric)}`
   )
-  console.log(`[歌词] ${stage} lyric:\n${lyric || '(空)'}`)
-  if (lyricInfo.tlyric) console.log(`[歌词] ${stage} tlyric:\n${lyricInfo.tlyric}`)
-  if (lyricInfo.rlyric) console.log(`[歌词] ${stage} rlyric:\n${lyricInfo.rlyric}`)
-  if (lyricInfo.lxlyric) console.log(`[歌词] ${stage} lxlyric:\n${lyricInfo.lxlyric}`)
+  console.log(`[LYRIC][parse] ${stage} lyric:\n${lyric || '(empty)'}`)
+  if (lyricInfo.tlyric) console.log(`[LYRIC][parse] ${stage} tlyric:\n${lyricInfo.tlyric}`)
+  if (lyricInfo.rlyric) console.log(`[LYRIC][parse] ${stage} rlyric:\n${lyricInfo.rlyric}`)
+  if (lyricInfo.lxlyric) console.log(`[LYRIC][parse] ${stage} lxlyric:\n${lyricInfo.lxlyric}`)
 }
 const otherSourceCache = new Map<
   LX.Music.MusicInfo | LX.Download.ListItem,
@@ -506,7 +506,7 @@ export const getPlayQuality = (
     const quality = QUALITY_RANK[i]
     if (availableQualities[quality]) {
       if (!silent && getLogFilter('player_quality')) {
-        const msg = `偏好: ${preferredQuality} -> 实际: ${quality}`
+        const msg = `preferred=${preferredQuality} -> actual=${quality}`
         if (msg !== lastLoggedQualitySelection) {
           lastLoggedQualitySelection = msg
           console.log(`QUALITY_SELECT ${msg}`)
@@ -517,7 +517,7 @@ export const getPlayQuality = (
   }
 
   if (!silent && getLogFilter('player_quality')) {
-    const msg = `偏好: ${preferredQuality} -> 兜底: 128k`
+    const msg = `preferred=${preferredQuality} -> fallback=128k`
     if (msg !== lastLoggedQualitySelection) {
       lastLoggedQualitySelection = msg
       console.log(`QUALITY_SELECT ${msg}`)
@@ -583,13 +583,13 @@ export const getOnlineOtherSourceMusicUrl = async ({
 
     if (!nameMatch || !singerMatch) {
       console.log(
-        `[换源校验] ❌ 跳过: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" (歌名${nameMatch ? '✓' : '✗'} 歌手${singerMatch ? '✓' : '✗'})`
+        `[PLAYER][source_check] skip source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | name_match=${nameMatch} singer_match=${singerMatch}`
       )
       continue
     }
 
     console.log(
-      `[换源校验] ✅ 匹配: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}"`
+      `[PLAYER][source_check] matched source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}"`
     )
 
     retryedSource.push(musicInfo.source)
@@ -735,14 +735,14 @@ export const tryUserDefinedSourceToggle = async ({
   const sourceList = getUserDefinedSourceList(undefined, musicInfo.source)
 
   console.log(
-    '[播放策略] [切换音源] 当前平台:',
+    '[PLAYER][quality_strategy] switch_source current_source=',
     musicInfo.source,
-    '| 当前API源:',
+    '| api_source=',
     getConfiguredUserApiId(musicInfo.source)
   )
   console.log(
-    '[播放策略] [切换音源] 可用插件列表:',
-    sourceList.map((source) => `${source.name}(${source.id})`).join(', ') || '无'
+    '[PLAYER][quality_strategy] switch_source available_plugins=',
+    sourceList.map((source) => `${source.name}(${source.id})`).join(', ') || 'none'
   )
   console.log('PLAY_STRATEGY SWITCH_SOURCE event=start max_attempts=', maxRetry)
 
@@ -767,7 +767,7 @@ export const tryUserDefinedSourceToggle = async ({
       return result?.url ? result : null
     } catch (err: unknown) {
       console.log(
-        `[播放策略] [切换音源]   getMusicUrl 错误: ${err instanceof Error ? err.message : String(err)}`
+        `[PLAYER][quality_strategy] switch_source get_music_url_error: ${err instanceof Error ? err.message : String(err)}`
       )
       return null
     }
@@ -788,7 +788,7 @@ export const tryUserDefinedSourceToggle = async ({
 
     triedCount++
     console.log(
-      `[播放策略] [切换音源] >>> 第 ${triedCount} 次尝试 - 插件: "${source.name}" (${source.id})`
+      `[PLAYER][quality_strategy] switch_source attempt=${triedCount} plugin="${source.name}" (${source.id})`
     )
 
     try {
@@ -839,7 +839,7 @@ export const tryUserDefinedSourceToggle = async ({
       )
     } catch (err: unknown) {
       console.log(
-        `[播放策略] [切换音源]   插件 "${source.name}" 请求失败: ${err instanceof Error ? err.message : String(err)}`
+        `[PLAYER][quality_strategy] switch_source request_failed plugin="${source.name}": ${err instanceof Error ? err.message : String(err)}`
       )
     }
   }
@@ -858,7 +858,7 @@ const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
     const timer = BackgroundTimer.setTimeout(() => {
       if (settled) return
       settled = true
-      reject(new Error(`获取播放链接超时（${ms / 1000}s）`))
+      reject(new Error(`get_play_url_timeout (${ms / 1000}s)`))
     }, ms)
     void task.then(
       (value) => {
@@ -904,13 +904,13 @@ export const getWyCloudMusicUrl = async (musicInfo: LX.Music.MusicInfo): Promise
   const songTag = formatCloudSongTag(musicInfo, cloudSongId)
   if (!cloudSongId) {
     log.error(`WY_CLOUD event=failed reason=missing_cloud_song_id ${songTag}`)
-    throw new Error('云盘歌曲缺少 cloudSongId')
+    throw new Error('cloud song missing cloudSongId')
   }
 
   const startedAt = Date.now()
   try {
     const url = await musicSdk.wy.extended.getCloudMusicUrl(cloudSongId)
-    if (!url) throw new Error('获取云盘播放链接失败')
+    if (!url) throw new Error('get_cloud_play_url_failed')
     const elapsed = Date.now() - startedAt
     console.log(`WY_CLOUD event=success elapsed=${elapsed}ms url=${url} ${songTag}`)
     log.info(`WY_CLOUD event=success elapsed=${elapsed}ms url=${url} ${songTag}`)
@@ -1095,7 +1095,7 @@ export const getOnlineOtherSourcePicUrl = async ({
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     console.log(
-      `[换源] 尝试平台: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
+      `[PLAYER][toggle_source] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
     break
@@ -1236,7 +1236,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
     if (retryedSource.includes(musicInfo.source)) continue
     retryedSource.push(musicInfo.source)
     console.log(
-      `[换源] 尝试平台: ${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
+      `[PLAYER][toggle_source] try source=${musicInfo.source} | "${musicInfo.name}" - "${musicInfo.singer}" | ${musicInfo.interval}`
     )
     onToggleSource(musicInfo)
     break
@@ -1258,7 +1258,7 @@ export const getOnlineOtherSourceLyricInfo = async ({
   // retryedSource.includes(musicInfo.source)
   return reqPromise
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
-      logLyricInfo('换源获取', musicInfo!, lyricInfo)
+      logLyricInfo('toggle_source', musicInfo!, lyricInfo)
       lyricInfo = withPureMusicTimedFallback(lyricInfo)
       return hasUsableLyricText(lyricInfo.lyric)
         ? {
@@ -1302,7 +1302,7 @@ export const handleGetOnlineLyricInfo = async ({
   }
   return reqPromise
     .then(async (lyricInfo: LX.Music.LyricInfo) => {
-      logLyricInfo('在线获取', musicInfo, lyricInfo)
+      logLyricInfo('online', musicInfo, lyricInfo)
       lyricInfo = withPureMusicTimedFallback(lyricInfo)
       return hasUsableLyricText(lyricInfo.lyric)
         ? {
@@ -1315,7 +1315,7 @@ export const handleGetOnlineLyricInfo = async ({
     .catch(async (err: any) => {
       if (getLogFilter('lyric')) {
         console.log(
-          `[歌词] 在线获取失败 | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message : String(err)}`
+          `[LYRIC][parse] online_fetch_failed | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message : String(err)}`
         )
       }
       console.log(err)

@@ -60,7 +60,7 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
   try {
     const sourceListId = targetListInfo.sourceListId
     console.log(
-      `[歌单加载] 更新歌单开始 listId=${targetListInfo.id} name=${targetListInfo.name} source=${
+      `[LIST][load] update_start listId=${targetListInfo.id} name=${targetListInfo.name} source=${
         targetListInfo.source
       } sourceListId=${sourceListId} mode=${/^board__/.test(sourceListId) ? 'board' : 'normal'}`
     )
@@ -72,7 +72,7 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
         const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
         await overwriteListMusics(targetListInfo.id, list)
         logListHead(
-          '更新歌单写入完成',
+          'update_write_done',
           list,
           `listId=${targetListInfo.id} source=${targetListInfo.source} total=${list.length}`
         )
@@ -83,7 +83,7 @@ export default async (targetListInfo: LX.List.UserListInfo) => {
       const list = await fetchList(targetListInfo.id, targetListInfo.source, sourceListId)
       await overwriteListMusics(targetListInfo.id, list)
       logListHead(
-        '更新歌单写入完成',
+        'update_write_done',
         list,
         `listId=${targetListInfo.id} source=${targetListInfo.source} mode=board`
       )

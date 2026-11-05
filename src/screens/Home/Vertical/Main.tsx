@@ -42,7 +42,7 @@ import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
 import Header, { isOwnHeaderPage } from './Header'
-import { useTheme } from '@/store/theme/hook'
+import PageContent from '@/components/PageContent'
 import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
 import { orderNavMenus } from '../sidebarNav'
 import { notifyHomePageOpenInstant, notifyHomePageSettle } from './homePageTransition'
@@ -55,7 +55,7 @@ const ANIM_EASING = REasing.out(REasing.quad)
 
 const SETTLE_THRESHOLD = 0.25
 
-type NavTransition = { from: number; to: number; direction: 1 | -1 }
+type NavTransition = { from: number; to: number; direction: 1 | -1; dragging?: boolean }
 
 const isMenuVisible = (id: NAV_ID_Type, navStatus: Partial<Record<NAV_ID_Type, boolean>>) =>
   id !== 'nav_play_history' && (id === 'nav_setting' || (navStatus[id] ?? true))
@@ -132,7 +132,7 @@ const SettingPage = () => {
   return visible ? component : null
 }
 
-type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
+type PageRole = 'active' | 'hidden' | 'next-out' | 'next-in' | 'prev-out' | 'prev-in'
 
 const PUSH_RATIO = 0.3
 
@@ -141,6 +141,7 @@ const PageLayer = memo(
     navId,
     role,
     offset,
+    pushRatio,
     progress,
     content,
   }: {
@@ -149,32 +150,51 @@ const PageLayer = memo(
 
     offset: number
 
+    /** Travel of the outgoing page relative to the incoming one: 0.3 for a tap, 1 for a drag. */
+    pushRatio: SharedValue<number>
+
     progress: SharedValue<number>
 
     content: ReactNode
   }) => {
-    const PUSH = offset * PUSH_RATIO
-    const theme = useTheme()
     const animatedStyle = useAnimatedStyle(() => {
       const p = progress.value
+      const ratio = pushRatio.value
       let x = offset
-      if (role === 'outgoing') x = -PUSH * p
-      else if (role === 'incoming') x = offset * (1 - p)
+      if (role === 'next-out') x = -offset * ratio * p
+      else if (role === 'next-in') x = offset * (1 - p)
+      else if (role === 'prev-out') x = offset * ratio * p
+      else if (role === 'prev-in') x = -offset * (1 - p)
       else if (role === 'active') x = 0
       return { transform: [{ translateX: x }] }
-    }, [role, offset, PUSH, progress])
+    }, [role, offset, progress, pushRatio])
     const hidden = role === 'hidden'
-    const isMoving = role === 'incoming' || role === 'outgoing'
+    const isMoving = role !== 'active' && role !== 'hidden'
+
+    /*
+      The body is built once per page. This component re-renders whenever its role changes,
+      and rebuilding the subtree there would re-create the full-screen background image of
+      every page in the same frame the finger starts moving.
+    */
+    const body = useMemo(
+      () => (
+        <View collapsable={false} style={styles.pageBody}>
+          <PageContent>
+            {isOwnHeaderPage(navId) ? null : <Header navId={navId} />}
+            {content}
+          </PageContent>
+        </View>
+      ),
+      [navId, content]
+    )
 
     return (
       <Animated.View
         collapsable={false}
         /*
-          Promote the moving pages to a hardware layer for the duration of the transition.
-          With PUSH_RATIO 0.3 two full pages are on screen at once, so without this the UI
-          thread re-renders both subtrees every frame; with it, each page is rasterised once
-          and only a texture is translated. Cleared as soon as the page stops moving, so
-          nothing stays frozen on a stale texture.
+          Keep the moving pages rasterised for the length of the transition. Without it the
+          UI thread re-composites both page subtrees every frame - two full pages with their
+          theme backgrounds - and the switch drops frames.
         */
         renderToHardwareTextureAndroid={isMoving}
         pointerEvents={role === 'active' ? 'auto' : 'none'}
@@ -183,17 +203,11 @@ const PageLayer = memo(
           animatedStyle,
           {
             opacity: hidden ? 0 : 1,
-            zIndex: role === 'incoming' ? 2 : 1,
-            // Blocks the translucent page underneath while this one is moving.
-            backgroundColor: isMoving ? theme['c-root-background'] : undefined,
+            zIndex: role === 'next-in' || role === 'prev-in' ? 2 : 1,
           },
         ]}
       >
-        {}
-        {isOwnHeaderPage(navId) ? null : <Header navId={navId} />}
-        <View collapsable={false} style={styles.pageBody}>
-          {content}
-        </View>
+        {body}
       </Animated.View>
     )
   }
@@ -238,28 +252,28 @@ const Main = () => {
     }
 
     if (!isHomeOnTop()) {
-      if (__DEV__) console.log('[Main.back] 👉 让位（栈顶不是首页）→ false')
+      if (__DEV__) console.log('[UI][main_back] yield (top is not home) -> false')
       return false
     }
 
     if (toolPage) {
       if (toolPage === 'setting' && (settingDetailTitle || global.lx.settingDetailActive)) {
-        if (__DEV__) console.log('[Main.back] 👉 分支1 设置子页退层（覆盖层内）→ true')
+        if (__DEV__) console.log('[UI][main_back] branch1 setting_detail_back (inside overlay) -> true')
         requestSettingDetailBack()
         return true
       }
-      if (__DEV__) console.log(`[Main.back] 👉 分支2 关闭工具页覆盖层 ${toolPage} → true`)
+      if (__DEV__) console.log(`[UI][main_back] branch2 close_tool_overlay ${toolPage} -> true`)
       closeToolPage()
       return true
     }
 
     if (!isEntityNav(commonState.navActiveId)) {
-      if (__DEV__) console.log('[Main.back] 👉 分支3 nav 残留工具页 id，兜底回实体页 → true')
+      if (__DEV__) console.log('[UI][main_back] branch3 nav_leftover_tool_id, fallback_to_entity -> true')
       backToEntityNav()
       return true
     }
 
-    if (__DEV__) console.log('[Main.back] 👉 分支4 当前是实体页 → false（交给系统回桌面）')
+    if (__DEV__) console.log('[UI][main_back] branch4 entity_page -> false (system handles home)')
     return false
   }, 'Main')
 
@@ -318,6 +332,11 @@ const Main = () => {
   const transitionRef = useRef<NavTransition | null>(null)
 
   const progress = useSharedValue(0)
+  /*
+    Lives in a shared value instead of a prop: switching it between the tap ratio and 1
+    would otherwise re-render every page the moment a drag starts.
+  */
+  const pushRatio = useSharedValue(PUSH_RATIO)
 
   const dragProgressRef = useRef(0)
   const screenWidthRef = useRef(screenWidth)
@@ -363,7 +382,11 @@ const Main = () => {
 
         notifyHomePageOpenInstant()
       }
-      progress.value = 0
+      /*
+        `progress` is parked by the effect that watches `transition` instead of here: zeroing
+        it before React re-renders the roles would put the pages back at their start position
+        for one frame, i.e. a visible blink at the end of every swipe.
+      */
       global.lx.homePagerIdle = true
 
       const id = indexMap[index]
@@ -371,7 +394,7 @@ const Main = () => {
       const targetId = resolveNavId(id)
       if (targetId !== commonState.navActiveId) setNavActiveId(targetId)
     },
-    [indexMap, progress, resolveNavId]
+    [indexMap, resolveNavId]
   )
 
   const goTo = useCallback(
@@ -404,11 +427,12 @@ const Main = () => {
         return
       }
       global.lx.homePagerIdle = false
+      pushRatio.value = PUSH_RATIO
       const next: NavTransition = { from, to: index, direction: 1 }
       transitionRef.current = next
       setTransition(next)
     },
-    [commit, indexMap]
+    [commit, indexMap, pushRatio]
   )
 
   const commitRef = useRef(commit)
@@ -423,6 +447,14 @@ const Main = () => {
   }, [progress])
   const resetAfterAbortRef = useRef(resetAfterAbort)
   resetAfterAbortRef.current = resetAfterAbort
+
+  /*
+    A transition ref left behind after an interrupted animation would reject every later
+    swipe, so clear it whenever the state says no transition is running.
+  */
+  useEffect(() => {
+    if (!transition) transitionRef.current = null
+  }, [transition])
 
   const goToRef = useRef(goTo)
   goToRef.current = goTo
@@ -445,16 +477,29 @@ const Main = () => {
 
   useEffect(() => {
     if (!transition) return
+    /*
+      A drag owns `progress`: the pan responder writes it on every move. Letting the timer
+      animation run as well cancels it on the first move, and the cancelled animation calls
+      back with `finished === false`, which aborts the transition - so a swipe could never
+      settle on the next page.
+    */
+    if (transition.dragging) return
+    /*
+      Dereference the refs before building the worklet. A `xRef.current` expression inside a
+      worklet hands the whole ref object to Reanimated, which freezes it into a shareable;
+      every later `xRef.current = ...` on the JS side then warns and, worse, silently keeps
+      the stale function, so the animation settles on an outdated `commit`.
+    */
+    const to = transition.to
+    const commitFn = commitRef.current
+    const abortFn = resetAfterAbortRef.current
     progress.value = 0
     progress.value = withTiming(1, { duration: ANIM_DURATION, easing: ANIM_EASING }, (finished) => {
       if (finished) {
-        runOnJS(commitRef.current)(transition.to)
+        runOnJS(commitFn)(to)
         return
       }
-      if (__DEV__) {
-        console.log('[ABC] ⚠ 位移动画被打断，强制回到静止态')
-      }
-      runOnJS(resetAfterAbortRef.current)()
+      runOnJS(abortFn)()
     })
     return () => {
       cancelAnimation(progress)
@@ -484,14 +529,17 @@ const Main = () => {
           if (!swipeEnabledRef.current) return false
           if (transitionRef.current) return false
 
-          if (g.dx > -12) return false
-          if (Math.abs(g.dx) <= Math.abs(g.dy) * 1.4) return false
+          if (Math.abs(g.dx) < 8) return false
+          if (Math.abs(g.dx) <= Math.abs(g.dy) * 1.2) return false
           const from = activeIndexRef.current
-          const to = from + 1
-          if (to >= indexMap.length) return false
-          const next: NavTransition = { from, to, direction: 1 }
+          const direction: 1 | -1 = g.dx < 0 ? 1 : -1
+          const to = from + direction
+          if (to < 0 || to >= indexMap.length) return false
+          const next: NavTransition = { from, to, direction, dragging: true }
           transitionRef.current = next
           dragProgressRef.current = 0
+          progress.value = 0
+          pushRatio.value = 1
           Keyboard.dismiss()
           global.lx.homePagerIdle = false
           setTransition(next)
@@ -509,6 +557,7 @@ const Main = () => {
           const current = transitionRef.current
           if (!current) return
           const p = dragProgressRef.current
+          const abortFn = resetAfterAbortRef.current
           const shouldComplete = p > SETTLE_THRESHOLD || Math.abs(g.vx) > 0.35
           progress.value = withTiming(
             shouldComplete ? 1 : 0,
@@ -521,19 +570,20 @@ const Main = () => {
                 runOnJS(commit)(current.to)
                 return
               }
-              runOnJS(resetAfterAbortRef.current)()
+              runOnJS(abortFn)()
             }
           )
         },
         onPanResponderTerminate: () => {
           const current = transitionRef.current
           if (!current) return
+          const abortFn = resetAfterAbortRef.current
           progress.value = withTiming(0, { duration: ANIM_DURATION, easing: ANIM_EASING }, () => {
-            runOnJS(resetAfterAbortRef.current)()
+            runOnJS(abortFn)()
           })
         },
       }),
-    [indexMap.length, progress, commit]
+    [indexMap.length, progress, pushRatio, commit]
   )
 
   useEffect(() => {
@@ -622,11 +672,16 @@ const Main = () => {
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
       {visibleNavs.map((nav, index) => {
+        const forward = transition?.direction !== -1
         const role: PageRole = transition
           ? index === transition.from
-            ? 'outgoing'
+            ? forward
+              ? 'next-out'
+              : 'prev-out'
             : index === transition.to
-              ? 'incoming'
+              ? forward
+                ? 'next-in'
+                : 'prev-in'
               : 'hidden'
           : index === activeIndex
             ? 'active'
@@ -637,6 +692,7 @@ const Main = () => {
             navId={nav.id}
             role={role}
             offset={pageOffset}
+            pushRatio={pushRatio}
             progress={progress}
             content={pageComponents[nav.id] ?? null}
           />

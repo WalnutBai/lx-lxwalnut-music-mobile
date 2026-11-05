@@ -39,7 +39,8 @@ const HistoryListItem = ({
         <Text numberOfLines={1}>{item}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={handleRemove} style={styles.listBtn}>
-        <Icon name="remove" color={theme['c-font-label']} size={12} />
+        {/* 删除统一 trash-outline（上游垃圾桶，经 Icon.tsx 映射） */}
+        <Icon name="trash-outline" color={theme['c-font-label']} size={12} />
       </TouchableOpacity>
     </View>
   )

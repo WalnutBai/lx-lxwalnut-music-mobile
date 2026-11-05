@@ -200,7 +200,7 @@ export default {
         }
       })
       .catch((err) => {
-        console.log('搜索错误，准备重试:', err.message, '次数:', retryNum)
+        console.log('[WY][search] search_error, retry:', err.message, 'attempt:', retryNum)
         return this.search(str, page, limit, retryNum, options)
       })
   },

@@ -326,9 +326,7 @@ export const retrySameSourceUrl = async (
     if (expectSongId && playerState.playMusicInfo.musicInfo?.id !== expectSongId) return null
     const currentMusicInfo = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
     console.log(
-      `[同源重取] 第 ${i + 1}/${SAME_SOURCE_RETRY_MAX} 次 | ${currentMusicInfo.source} | 音质 ${quality} | 兜底 ${
-        timeoutMs / 1000
-      }s`
+      `[PLAYER][same_source_retry] attempt=${i + 1}/${SAME_SOURCE_RETRY_MAX} | source=${currentMusicInfo.source} | quality=${quality} | fallback_timeout=${timeoutMs / 1000}s`
     )
     setStatusText('音频加载失败，同源重取中')
     const url = await withFallbackTimeout(
@@ -575,9 +573,9 @@ const getMusicPlayUrl = async (
     const isDeadUrl = (validation.httpStatus ?? 0) >= 400 || !!validation.error
     if (allowDeadUrlRetry && isDeadUrl) {
       console.log(
-        `[音质验证] ❌ URL已失效 (httpStatus: ${validation.httpStatus ?? '无'}${
+        `[PLAYER][quality_verify] url_dead (httpStatus: ${validation.httpStatus ?? 'none'}${
           validation.error ? `, error: ${validation.error}` : ''
-        })，按正常流程清缓存重取（主路由 + 同源重取）`
+        }) action=invalidate_and_refetch (main_route + same_source_retry)`
       )
       setStatusText('链接已失效，重新获取')
       return await getMusicPlayUrl(musicInfo, true, isRetryed, allowToggleSource, false)
@@ -744,12 +742,12 @@ const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.Ly
   if (getLogFilter('lyric')) {
     const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
     console.log(
-      `[歌词] 应用 | source=${info.source} id=${info.id} | ${info.name} - ${info.singer} | 占位=${placeholderApplied} 无时间轴转换=${untimedConverted} 可见时间行=${hasVisibleTimedLyric(lrc)}`
+      `[LYRIC][apply] | source=${info.source} id=${info.id} | ${info.name} - ${info.singer} | placeholder=${placeholderApplied} untimed_converted=${untimedConverted} visible_timed_lines=${hasVisibleTimedLyric(lrc)}`
     )
     if (placeholderApplied) {
-      console.log(`[歌词] 应用 原歌词无可见内容，已替换为占位: ${lrc}`)
+      console.log(`[LYRIC][apply] no_visible_content action=use_placeholder: ${lrc}`)
     } else if (untimedConverted) {
-      console.log(`[歌词] 应用 原歌词无时间轴，已按歌曲时长均匀补时间: 行数=${getLyricPlainLines(lrc).length}`)
+      console.log(`[LYRIC][apply] untimed_lyric action=spread_by_duration lines=${getLyricPlainLines(lrc).length}`)
     }
   }
   return {
@@ -801,7 +799,7 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
     })
     .catch((err) => {
       if (getLogFilter('lyric'))
-        console.log('[歌词] 获取失败', err instanceof Error ? err.message : err)
+        console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))
@@ -833,7 +831,7 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
     })
     .catch((err) => {
       if (getLogFilter('lyric'))
-        console.log('[歌词] 获取失败', err instanceof Error ? err.message : err)
+        console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
       setStatusText(global.i18n.t('lyric__load_error'))

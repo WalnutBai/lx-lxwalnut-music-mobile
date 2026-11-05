@@ -13,13 +13,13 @@ function safeStringify(v: unknown): string {
 }
 
 export function webPlayerLog(tag: string, msg: string, data?: unknown): void {
-  const prefix = `[Web播放器][${tag}]`
+  const prefix = `[WEB][${tag}]`
   if (data !== undefined) console.log(prefix, msg, safeStringify(data))
   else console.log(prefix, msg)
 }
 
 export function drawerLog(tag: string, msg: string, data?: unknown): void {
-  const prefix = `[侧边栏][${tag}]`
+  const prefix = `[UI][${tag}]`
   if (data !== undefined) console.log(prefix, msg, safeStringify(data))
   else console.log(prefix, msg)
 }
@@ -36,4 +36,3 @@ export const unregisterGaussianLayer = (instanceId: string): void => {
 
 export const getActiveGaussianLayers = (): string[] =>
   Array.from(activeGaussianLayers.entries()).map(([id, v]) => `${id}(blur=${v.blur})`)
-

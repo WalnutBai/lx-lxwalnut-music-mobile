@@ -14,6 +14,7 @@ import Main from './Main'
 import PlayerBar from '@/components/player/PlayerBar'
 import { useSettingValue } from '@/store/setting/hook'
 import { useHideBottomPlayer } from '@/hooks/useHideBottomPlayer'
+import { setDrawerOpenState } from '@/utils/drawerOpenState'
 import { createStyle } from '@/utils/tools'
 import DrawerNav from '@/screens/Home/Vertical/DrawerNav'
 
@@ -100,6 +101,16 @@ export default ({ componentId }: { componentId: string }) => {
       global.app_event.off('changeMenuVisible', handleVisible)
     }
   }, [])
+
+  /*
+    横屏详细侧栏的开合也同步给返回键（`drawerOpenState`）：
+    返回键第一优先是"关侧栏"，横屏这份也必须入账，
+    否则开着侧栏按返回会跑去切页 / 弹退出提示。
+  */
+  useEffect(() => {
+    setDrawerOpenState(open)
+  }, [open])
+  useEffect(() => () => setDrawerOpenState(false), [])
 
   const toggleDrawer = useCallback(() => setOpen((v) => !v), [])
 

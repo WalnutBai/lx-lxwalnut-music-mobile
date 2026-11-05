@@ -11,7 +11,7 @@ const HEAD_TIMEOUT_MS = 10 * 1000
 
 export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<ProbeResponse> => {
   const detail = getLogFilter('source_test_detail')
-  const tag = sourceTag ? `[${sourceTag}]` : '[源测试]'
+  const tag = sourceTag ? `[${sourceTag}]` : '[TEST][probe]'
   const headController = new AbortController()
   const headTimer = setTimeout(() => headController.abort(), HEAD_TIMEOUT_MS)
   let headResponse: Response
@@ -20,17 +20,17 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     sourceTestLog.event(
-      `${tag} 首次获取 URL 失败 (${message.includes('abort') ? '超时' : '网络错误'})`,
-      `${tag} 首次获取 URL 失败`
+      `${tag} first_url_fetch_failed (${message.includes('abort') ? 'timeout' : 'network_error'})`,
+      `${tag} first_url_fetch_failed`
     )
-    throw new Error(`音频探测失败: ${message}`)
+    throw new Error(`audio_probe_failed: ${message}`)
   } finally {
     clearTimeout(headTimer)
   }
 
   if (detail) {
     sourceTestLog.info(
-      `[源测试] [probeAudioUrl] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url}`
+      `[TEST][probe] HEAD -> status=${headResponse.status} ct=${headResponse.headers.get('content-type')} cl=${headResponse.headers.get('content-length')} url=${url}`
     )
   }
 
@@ -38,21 +38,21 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
   let contentLength: string | null = null
   const headCl = headResponse.headers.get('content-length')
   if (headResponse.status === 405 || headResponse.status === 501 || headResponse.status === 418) {
-    sourceTestLog.compact(`${tag} 首次获取 URL 失败 (status=${headResponse.status})`)
+    sourceTestLog.compact(`${tag} first_url_fetch_failed (status=${headResponse.status})`)
     if (detail)
       sourceTestLog.info(
-        `[源测试] [probeAudioUrl] HEAD失败(${headResponse.status})，降级为GET Range请求`
+        `[TEST][probe] HEAD failed (${headResponse.status}), fallback to GET Range`
       )
 
     let getResult = await probeGetRangeToFile(url)
     if (getResult) {
       if (detail) {
         sourceTestLog.info(
-          `[源测试] [probeAudioUrl] GET   -> status=${getResult.status} ct=${getResult.headers.get('content-type')} cl=${getResult.headers.get('content-length')} cr=${getResult.headers.get('content-range')}`
+          `[TEST][probe] GET -> status=${getResult.status} ct=${getResult.headers.get('content-type')} cl=${getResult.headers.get('content-length')} cr=${getResult.headers.get('content-range')}`
         )
       } else {
         sourceTestLog.compact(
-          `${tag} 重试获取 URL ${getResult.status >= 200 && getResult.status < 400 ? '成功' : '失败'} (status=${getResult.status})`
+          `${tag} retry_url_fetch ${getResult.status >= 200 && getResult.status < 400 ? 'succeeded' : 'failed'} (status=${getResult.status})`
         )
       }
       response = {
@@ -71,11 +71,11 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
     }
 
     if (!getResult || getResult.status >= 400) {
-      if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] 无UA探测失败，带浏览器UA重试`)
+      if (detail) sourceTestLog.info(`[TEST][probe] probe_without_ua_failed, retry with browser UA`)
       const uaResult = await probeGetRangeToFile(url, { 'User-Agent': BROWSER_USER_AGENT })
       if (uaResult) {
         sourceTestLog.info(
-          `[源测试] [probeAudioUrl] UA重试 -> status=${uaResult.status} ct=${uaResult.headers.get('content-type')} cl=${uaResult.headers.get('content-length')} cr=${uaResult.headers.get('content-range')}`
+          `[TEST][probe] UA retry -> status=${uaResult.status} ct=${uaResult.headers.get('content-type')} cl=${uaResult.headers.get('content-length')} cr=${uaResult.headers.get('content-range')}`
         )
         response = {
           status: uaResult.status,
@@ -99,7 +99,7 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
   ) {
     if (detail)
       sourceTestLog.info(
-        `[源测试] [probeAudioUrl] HEAD 200 无Content-Length(流式)，降级为GET Range探测`
+        `[TEST][probe] HEAD 200 without content-length (streaming), fallback to GET Range`
       )
     const rangeProbe = async (
       extraHeaders: Record<string, string> = {}
@@ -112,21 +112,21 @@ export const probeAudioUrl = async (url: string, sourceTag?: string): Promise<Pr
     }
     contentLength = await rangeProbe()
     if (!contentLength) {
-      if (detail) sourceTestLog.info(`[源测试] [probeAudioUrl] 无UA Range探测失败，带浏览器UA重试`)
+      if (detail) sourceTestLog.info(`[TEST][probe] range_probe_without_ua_failed, retry with browser UA`)
       contentLength = await rangeProbe({ 'User-Agent': BROWSER_USER_AGENT })
     }
     if (detail) {
       sourceTestLog.info(
-        `[源测试] [probeAudioUrl] Range兜底 -> ${contentLength ? `total=${contentLength}` : '仍无大小'} url=${url}`
+        `[TEST][probe] range_fallback -> ${contentLength ? `total=${contentLength}` : 'size_unknown'} url=${url}`
       )
     } else {
       sourceTestLog.compact(
-        `${tag} 流式响应Range探测${contentLength ? '成功' : '失败'}${contentLength ? ` (total=${contentLength})` : ''}`
+        `${tag} streaming_range_probe ${contentLength ? 'succeeded' : 'failed'}${contentLength ? ` (total=${contentLength})` : ''}`
       )
     }
   } else if (!detail) {
     sourceTestLog.compact(
-      `${tag} 获取 URL ${headResponse.status >= 200 && headResponse.status < 400 ? '成功' : '失败'}`
+      `${tag} fetch_url ${headResponse.status >= 200 && headResponse.status < 400 ? 'succeeded' : 'failed'}`
     )
   }
 

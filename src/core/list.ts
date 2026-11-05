@@ -21,7 +21,7 @@ export const playOnlineList = async (
 ) => {
   const targetMusic = list[index]
   if (targetMusic) {
-    console.log('[播放歌曲]', {
+    console.log('[PLAYER][play_song]', {
       listId,
       index,
       musicId: targetMusic.id,

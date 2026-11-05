@@ -19,6 +19,74 @@ const READ_LIMIT = 1 * 1024 * 1024
 type LogType = 'INFO' | 'WARN' | 'ERROR'
 type LogEntry = { time: string; type: LogType; text: string }
 
+export const LOG_SOURCE = {
+  APP: 'APP',
+  BOOT: 'BOOT',
+  PLAYER: 'PLAYER',
+  PRELOAD: 'PRELOAD',
+  SEARCH: 'SEARCH',
+  ACCOUNT: 'ACCOUNT',
+  SYNC: 'SYNC',
+  XIAOAI: 'XIAOAI',
+  AUDIOFX: 'AUDIOFX',
+  PLUGIN: 'PLUGIN',
+  LOCAL: 'LOCAL',
+  DOWNLOAD: 'DOWNLOAD',
+  LYRIC: 'LYRIC',
+  LIST: 'LIST',
+  UI: 'UI',
+  VIZ: 'VIZ',
+  WEB: 'WEB',
+  NET: 'NET',
+  MEDIA: 'MEDIA',
+  STORAGE: 'STORAGE',
+  TEST: 'TEST',
+  CRASH: 'CRASH',
+  LOCATE: 'LOCATE',
+  CLOUD: 'CLOUD',
+} as const
+
+export type LogSource = keyof typeof LOG_SOURCE
+
+const SOURCE_NAMES = new Set<string>(Object.keys(LOG_SOURCE))
+const DEFAULT_TAG = 'general'
+const TAG_PATTERN = /^[a-z][a-z0-9_.-]*$/i
+const EVENT_TAG_PATTERN = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/
+const EMOJI_PATTERN =
+  /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}\u{2049}\u{203C}\u{2139}]/gu
+
+const LEGACY_HEADS: Record<string, [LogSource, string]> = {
+  '[源测试]': ['TEST', 'probe'],
+  '[LX Music SDK]': ['TEST', 'sdk'],
+  '[播放策略]': ['PLAYER', 'quality_strategy'],
+  '[音质验证]': ['PLAYER', 'quality_verify'],
+  '[音质选择]': ['PLAYER', 'quality_select'],
+  '[用户选择音质]': ['PLAYER', 'quality_user'],
+  '[本地音质]': ['LOCAL', 'quality'],
+  '[听歌统计]': ['PLAYER', 'stats'],
+  '[在线播放]': ['PLAYER', 'online'],
+  '[在线匹配源]': ['PLAYER', 'online_match'],
+  '[歌单加载]': ['LIST', 'load'],
+  '[歌词]': ['LYRIC', 'parse'],
+  '[定位]': ['LOCATE', 'list'],
+  '[小爱拖动]': ['XIAOAI', 'seek'],
+  '[插件日志]': ['PLUGIN', 'log'],
+  '[Web播放器]': ['WEB', 'player'],
+  '[侧边栏]': ['UI', 'drawer'],
+  '[调试面板]': ['UI', 'debug'],
+}
+
+const SOURCE_SETTING: Partial<Record<LogSource, string>> = {
+  XIAOAI: 'common.isEnableXiaoaiLog',
+  ACCOUNT: 'common.isEnableAccountLog',
+  AUDIOFX: 'player.isEnableAudioFxLog',
+  PLAYER: 'common.isEnablePlayerLog',
+  PRELOAD: 'common.isEnablePlayerLog',
+  SEARCH: 'common.isEnableSearchLog',
+  SYNC: 'common.isEnableSyncLog',
+  PLUGIN: 'common.isEnablePluginLog',
+}
+
 export const devLog = (...args: unknown[]) => {
   if (__DEV__) console.warn(...args)
 }
@@ -95,60 +163,147 @@ const sanitizeValue = (value: unknown, seen = new WeakSet<object>()): unknown =>
   return result
 }
 
-const formatLogMessage = (msgs: unknown[]): string =>
-  msgs
-    .map((msg) => {
-      const value = sanitizeValue(msg)
-      if (typeof value === 'string') return value
-      if (value === undefined) return 'Unknown error (undefined)'
-      if (value === null) return 'Unknown error (null)'
-      return JSON.stringify(value) ?? String(value)
-    })
-    .join(' ')
-    .replace(/\s*\n\s*/g, ' ↵ ')
+const stripEmoji = (text: string): string =>
+  text
+    .replace(EMOJI_PATTERN, '')
     .replace(/[ \t]{2,}/g, ' ')
     .trim()
 
-const isXiaoaiMessage = (msg: string): boolean => /^XIAOAI\b/.test(msg)
+const formatLogMessage = (msgs: unknown[]): string =>
+  stripEmoji(
+    msgs
+      .map((msg) => {
+        const value = sanitizeValue(msg)
+        if (typeof value === 'string') return value
+        if (value === undefined) return 'Unknown error (undefined)'
+        if (value === null) return 'Unknown error (null)'
+        return JSON.stringify(value) ?? String(value)
+      })
+      .join(' ')
+      .replace(/\s*\n\s*/g, ' ↵ ')
+  )
 
-const isAccountMessage = (msg: string): boolean => /^ACCOUNT\b/.test(msg)
+type LogHead = { source: LogSource; tag: string; text: string }
 
-const isAudioFxMessage = (msg: string): boolean => /^AUDIOFX\b/.test(msg)
+const readBracket = (text: string): [string, string] | null => {
+  if (!text.startsWith('[')) return null
+  const end = text.indexOf(']')
+  if (end === -1) return null
+  return [text.slice(0, end + 1), text.slice(end + 1).trim()]
+}
 
-const isPlayerMessage = (msg: string): boolean => /^PLAYER\b/.test(msg)
+const resolveHead = (
+  raw: string,
+  source: LogSource,
+  tag: string,
+  deriveTag: boolean
+): LogHead => {
+  let text = raw.trim()
+  let src = source
+  let tg = tag
+  let matchedSource = false
+  let tagFixed = false
 
-const isSearchMessage = (msg: string): boolean => /^SEARCH\b/.test(msg)
+  const bracket = readBracket(text)
+  if (bracket) {
+    const mapped = LEGACY_HEADS[bracket[0]]
+    const name = bracket[0].slice(1, -1).toUpperCase()
+    if (mapped) {
+      src = mapped[0]
+      tg = mapped[1]
+      text = bracket[1]
+      matchedSource = true
+      tagFixed = true
+    } else if (SOURCE_NAMES.has(name)) {
+      src = name as LogSource
+      text = bracket[1]
+      matchedSource = true
+      const next = readBracket(text)
+      if (next && TAG_PATTERN.test(next[0].slice(1, -1))) {
+        tg = next[0].slice(1, -1)
+        text = next[1]
+        tagFixed = true
+      }
+    }
+  } else {
+    const space = text.search(/\s/)
+    const token = space === -1 ? text : text.slice(0, space)
+    const upper = token.toUpperCase()
+    if (token === upper && SOURCE_NAMES.has(upper)) {
+      src = upper as LogSource
+      text = space === -1 ? '' : text.slice(space + 1).trim()
+      matchedSource = true
+    }
+  }
 
-const isSyncMessage = (msg: string): boolean => /^SYNC\b/.test(msg)
+  if (deriveTag && !tagFixed) {
+    const space = text.search(/\s/)
+    const token = space === -1 ? text : text.slice(0, space)
+    if (token && (EVENT_TAG_PATTERN.test(token) || (matchedSource && TAG_PATTERN.test(token)))) {
+      tg = token
+      text = space === -1 ? '' : text.slice(space + 1).trim()
+    }
+  }
 
-const isPluginMessage = (msg: string): boolean => /^\[插件日志\]/.test(msg)
+  return { source: src, tag: tg, text }
+}
 
 // WY_CLOUD tells the whole cloud-drive playback story (request/success/failure), keep every line.
 const isEvidenceInfo = (msg: string): boolean =>
   /^WY_CLOUD/.test(msg) ||
-  /failed|failure|error|retry|retries|timeout|expired|fallback|fallback_to|skipped|skip|unreachable|invalid|unsupported|not_found|conflict|rate_limited|risk_control|refused|denied|missing|cancelled|decode_failed|parse_failed|empty_result|unknown|crash|exception|abort|exhausted|degraded|blocked|github_accel|状态|耗时|风控|频率受限/i.test(
+  /failed|failure|error|retry|retries|timeout|expired|fallback|fallback_to|skipped|skip|unreachable|invalid|unsupported|not_found|conflict|rate_limited|risk_control|refused|denied|missing|cancelled|decode_failed|parse_failed|empty_result|unknown|crash|exception|abort|exhausted|degraded|blocked|github_accel|status|elapsed/i.test(
     msg
   )
 
-const isOptionalLogEnabled = (msg: string): boolean => {
+const isOptionalLogEnabled = (source: LogSource): boolean => {
   if (settingState.setting['common.isEnableLog'] !== true) return false
-  if (isXiaoaiMessage(msg)) return settingState.setting['common.isEnableXiaoaiLog'] === true
-  if (isAccountMessage(msg)) return settingState.setting['common.isEnableAccountLog'] === true
-  if (isAudioFxMessage(msg)) return settingState.setting['player.isEnableAudioFxLog'] === true
-  if (isPlayerMessage(msg)) return settingState.setting['common.isEnablePlayerLog'] === true
-  if (isSearchMessage(msg)) return settingState.setting['common.isEnableSearchLog'] === true
-  if (isSyncMessage(msg)) return settingState.setting['common.isEnableSyncLog'] === true
-  if (isPluginMessage(msg)) return settingState.setting['common.isEnablePluginLog'] === true
-  return true
+  const key = SOURCE_SETTING[source]
+  return key ? settingState.setting[key] === true : true
 }
 
-const append = (type: LogType, msgs: unknown[]) => {
-  const message = formatLogMessage(msgs)
-  if (!message || message.startsWith('%c')) return
+const append = (type: LogType, message: string) => {
   const time = new Date().toLocaleString()
   if (logTools.tempLog) logTools.tempLog.push({ type, time, text: message })
   else logTools.writeLog(`${time} ${type} ${message}`)
 }
+
+const emit = (type: LogType, source: LogSource, msgs: unknown[], fallbackTag = DEFAULT_TAG) => {
+  if (!msgs.length) return
+  const [head, ...rest] = msgs
+  const isTag =
+    typeof head === 'string' &&
+    TAG_PATTERN.test(head.trim()) &&
+    !SOURCE_NAMES.has(head.trim().toUpperCase())
+  const raw = isTag ? formatLogMessage(rest) : formatLogMessage(msgs)
+  if (!isTag && raw.startsWith('%c')) return
+  const resolved = resolveHead(raw, source, isTag ? head.trim() : fallbackTag, !isTag)
+  if (!isOptionalLogEnabled(resolved.source)) return
+  if (type === 'INFO' && !isEvidenceInfo(resolved.text)) return
+  append(
+    type,
+    `[${resolved.source}][${resolved.tag}]${resolved.text ? ' ' + resolved.text : ''}`
+  )
+}
+
+export interface LogWriter {
+  info(...msgs: unknown[]): void
+  warn(...msgs: unknown[]): void
+  error(...msgs: unknown[]): void
+}
+
+export const createLog = (source: LogSource, tag = DEFAULT_TAG): LogWriter => ({
+  info(...msgs: unknown[]) {
+    emit('INFO', source, msgs, tag)
+  },
+  warn(...msgs: unknown[]) {
+    emit('WARN', source, msgs, tag)
+  },
+  error(...msgs: unknown[]) {
+    emit('ERROR', source, msgs, tag)
+  },
+})
+
+export const log = createLog(LOG_SOURCE.APP)
 
 export const init = async () => logTools.initLogFile()
 
@@ -165,31 +320,12 @@ export const getLogs = async () => {
 
 export const clearLogs = async () => unlink(logPath).then(async () => writeFile(logPath, ''))
 
-export const log = {
-  info(...msgs: unknown[]) {
-    const message = formatLogMessage(msgs)
-    if (!isEvidenceInfo(message) || !isOptionalLogEnabled(message)) return
-    append('INFO', [message])
-  },
-  warn(...msgs: unknown[]) {
-    const message = formatLogMessage(msgs)
-    if (!isOptionalLogEnabled(message)) return
-    append('WARN', [message])
-  },
-  error(...msgs: unknown[]) {
-    const message = formatLogMessage(msgs)
-    if (!isOptionalLogEnabled(message)) return
-    append('ERROR', [message])
-  },
-}
-
 export const getSourceTestLogs = async () => readFile(sourceTestLogPath)
 
 export const pluginLog = (...msgs: unknown[]) => {
-  const message = formatLogMessage(msgs)
-  if (!message || !isOptionalLogEnabled(message)) return
-  append('INFO', [message])
+  emit('INFO', LOG_SOURCE.PLUGIN, msgs)
 }
+
 export const clearSourceTestLogs = async () =>
   unlink(sourceTestLogPath).then(async () => writeFile(sourceTestLogPath, ''))
 
@@ -214,8 +350,9 @@ export const readSourceTestLogSince = async (mark: number): Promise<string> => {
 
 const writeSourceTestLog = (msg: string) => {
   const time = new Date().toLocaleString()
-  console.log(`[源测试] ${msg}`)
-  void appendFile(sourceTestLogPath, `\n----lx source test log----\n${time} LOG ${msg}`)
+  const line = `[TEST][probe] ${stripEmoji(msg)}`
+  console.log(line)
+  void appendFile(sourceTestLogPath, `\n----lx source test log----\n${time} LOG ${line}`)
 }
 
 export const sourceTestLog = {

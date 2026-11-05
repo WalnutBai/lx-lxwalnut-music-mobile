@@ -1,11 +1,13 @@
-import { log } from '@/utils/log'
+import { createLog, LOG_SOURCE } from '@/utils/log'
+
+const writer = createLog(LOG_SOURCE.SYNC, 'webdav')
 
 export const webDAVLog = {
   info(..._msgs: unknown[]) {},
   warn(...msgs: unknown[]) {
-    log.warn('SYNC ', ...msgs)
+    writer.warn(...msgs)
   },
   error(...msgs: unknown[]) {
-    log.error('SYNC ', ...msgs)
+    writer.error(...msgs)
   },
 }

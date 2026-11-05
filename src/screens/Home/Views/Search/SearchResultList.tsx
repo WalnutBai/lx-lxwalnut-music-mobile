@@ -109,7 +109,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
               `SEARCH request_failed keyword="${text}" source=${source} page=${page} type=${searchType} reason=${error instanceof Error ? error.message : 'unknown'}`
             )
             console.error(
-              `[搜索结果聚合 ✗] 失败 类型=${searchType} 源=${source} 关键词="${text}" page=${page}：name=${
+              `[SEARCH][aggregate] failed type=${searchType} source=${source} keyword="${text}" page=${page} name=${
                 (error as any)?.name
               } message=${(error as any)?.message} stack=${(error as any)?.stack}`,
               error instanceof Error ? error.message : error

@@ -300,7 +300,7 @@ export default memo(({ list, now }: Props) => {
                     handleDelete(item.id)
                   }}
                 >
-                  <Icon name="remove" size={14} color={theme['c-font-label']} />
+                  <Icon name="trash-outline" size={14} color={theme['c-font-label']} />
                 </TouchableOpacity>
               </View>
             ))

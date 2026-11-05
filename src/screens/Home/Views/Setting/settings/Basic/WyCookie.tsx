@@ -8,7 +8,6 @@ import { createStyle, toast } from '@/utils/tools'
 import { log } from '@/utils/log'
 import CookieManager from '@react-native-cookies/cookies'
 import { clearCookiesByDomain } from '@/utils/cookies'
-import { checkPlatformAccount } from '@/core/platformAccount'
 
 const WY_DOMAIN = 'https://music.163.com'
 
@@ -55,8 +54,9 @@ export default memo(() => {
 
   useEffect(() => {
     const handleCookieSet = (cookie: string) => {
-      setCookie(cookie)
-      if (cookie) void checkPlatformAccount('wy')
+      void syncCookieToNative(cookie).catch((error) =>
+        log.error('ACCOUNT cookie_sync_failed platform=wy stage=sync_native reason=unknown', error)
+      )
     }
 
     global.app_event.on('wy-cookie-set', handleCookieSet)

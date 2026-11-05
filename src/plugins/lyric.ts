@@ -56,10 +56,10 @@ const lrcTools = {
         (line) => !line.text.trim() && line.extendedLyrics.every((lrc) => !lrc.trim())
       ).length
       console.log(
-        `[歌词] 解析 | 主行=${lines.length} 空白行=${blankLines} 逐字行=${this.wordLines.filter(Boolean).length}`
+        `[LYRIC][parse] | main_lines=${lines.length} blank_lines=${blankLines} word_lines=${this.wordLines.filter(Boolean).length}`
       )
       console.log(
-        `[歌词] 解析 前5行=${JSON.stringify(lines.slice(0, 5).map((line) => ({ time: line.time, text: line.text })))}`
+        `[LYRIC][parse] head5=${JSON.stringify(lines.slice(0, 5).map((line) => ({ time: line.time, text: line.text })))}`
       )
     }
   },
@@ -113,9 +113,9 @@ export const setLyric = (
   lrcTools.setLyric(wordLyric)
   if (getLogFilter('lyric')) {
     console.log(
-      `[歌词] 设置 | 主歌词字符=${lyric.length} 翻译=${translation ? '有' : '无'} 罗马音=${romalrc ? '有' : '无'} 逐字=${wordLyric ? '有' : '无'}`
+      `[LYRIC][set] | chars=${lyric.length} translation=${translation ? 'yes' : 'no'} romaji=${romalrc ? 'yes' : 'no'} word_by_word=${wordLyric ? 'yes' : 'no'}`
     )
-    console.log(`[歌词] 设置 lyric:\n${lyric || '(空)'}`)
+    console.log(`[LYRIC][set] lyric:\n${lyric || '(empty)'}`)
   }
 }
 export const setPlaybackRate = (playbackRate: number) => {

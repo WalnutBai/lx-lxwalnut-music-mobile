@@ -35,13 +35,13 @@ const TARGET = path.join(
 const MARKER = '[lx-x patch: apply-fast-image-uimanager-patch.js]'
 
 if (!fs.existsSync(TARGET)) {
-  console.log('[fast-image-uimanager-patch] @d11/react-native-fast-image 未安装，跳过。')
+  console.log('[fast-image-uimanager-patch] @d11/react-native-fast-image not installed, skipped.')
   process.exit(0)
 }
 
 const source = fs.readFileSync(TARGET, 'utf8')
 if (source.includes(MARKER)) {
-  console.log('[fast-image-uimanager-patch] 已应用，跳过。')
+  console.log('[fast-image-uimanager-patch] already applied, skipped.')
   process.exit(0)
 }
 
@@ -71,4 +71,4 @@ if (!source.includes(FROM)) {
 }
 
 fs.writeFileSync(TARGET, source.replace(FROM, TO), 'utf8')
-console.log('[fast-image-uimanager-patch] FastImageViewWithUrl.java 已打补丁。')
+console.log('[fast-image-uimanager-patch] FastImageViewWithUrl.java patched.')

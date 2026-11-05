@@ -212,10 +212,10 @@ export const getMusicUrl = async ({
         let debugTag = ''
         if (debugMode === 'force-expire') {
           isValid = false
-          debugTag = ' [调试强制过期]'
+          debugTag = ' [debug_force_expire]'
         } else if (debugMode === 'force-valid') {
           isValid = true
-          debugTag = ' [调试模拟假200]'
+          debugTag = ' [debug_fake_200]'
         } else {
           isValid = probeResult.valid
         }
@@ -275,7 +275,7 @@ export const getMusicUrl = async ({
       }
       if (!silent)
         console.log(
-          `[API获取] 换源成功: ${currentMusicInfo.source} -> ${result.musicInfo.source} | URL: ${result.url}`
+          `[API][fetch] source_switch_success: ${currentMusicInfo.source} -> ${result.musicInfo.source} | url: ${result.url}`
         )
       if (result.qualityDeclared) saveUrl(result.musicInfo, result.quality, result.url)
     } else {
@@ -298,7 +298,7 @@ export const getMusicUrl = async ({
     }
     if (!silent)
       console.log(
-        `[API获取] ✅ 成功 | 声明: ${declaredQuality ?? '未声明'} | 请求: ${targetQuality} | 平台: ${currentMusicInfo.source} | URL: ${result.url}`
+        `[API][fetch] success | declared=${declaredQuality ?? 'undeclared'} | requested=${targetQuality} | platform=${currentMusicInfo.source} | url: ${result.url}`
       )
     return result.url
   } catch (apiError) {
@@ -309,7 +309,7 @@ export const getMusicUrl = async ({
   //       }
   //       saveUrl(currentMusicInfo, targetQuality, url);
 
-  throw new Error('所有获取播放链接的方式均失败')
+  throw new Error('all_play_url_fetch_methods_failed')
 }
 
 export const getPicUrl = async ({

@@ -576,7 +576,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
               return newTheme
             })
           } catch (error: any) {
-            console.error('选择背景图片失败:', error instanceof Error ? error.message : error)
+            console.error('[UI][theme_editor] pick_background_image_failed:', error instanceof Error ? error.message : error)
             toast(t('theme_edit_modal__bg_image_error') || `设置背景图片失败: ${error.message}`)
           }
         }
@@ -756,10 +756,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const activeUri = previewUris[editMode][orient]
   
   if (__DEV__) {
-    console.log('[主题编辑][暗色蒙版]', {
-      编辑方向: editMode,
-      蒙版: darkMaskOn ? '常驻' : '关(亮色)',
-      预览图: activeUri || '(空)',
+    console.log('[UI][theme_editor][dark_mask]', {
+      editMode,
+      darkMask: darkMaskOn ? 'always' : 'off(light)',
+      previewUri: activeUri || '(empty)',
     })
   }
   const resolveExtBg = (key: 'c-app-background' | 'c-content-background'): string => {

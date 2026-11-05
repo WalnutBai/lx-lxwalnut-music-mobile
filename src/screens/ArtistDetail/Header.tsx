@@ -285,8 +285,6 @@ export default memo(
               placeholder={activeTab === 'albums' ? '搜索专辑名称' : '搜索歌手歌曲'}
               value={searchText}
               onChangeText={onSearchTextChanged}
-              isFuzzySearch={isFuzzySearch}
-              onToggleSearchMode={onToggleSearchMode}
             />
           }
           isLandscape={isLandscape}
@@ -294,8 +292,6 @@ export default memo(
           searchText={searchText}
           onSearchTextChanged={onSearchTextChanged}
           searchPlaceholder={activeTab === 'albums' ? '搜索专辑名称...' : undefined}
-          isFuzzySearch={isFuzzySearch}
-          onToggleSearchMode={onToggleSearchMode}
           card={
             <PlaylistInfoCard
               name={artistName}

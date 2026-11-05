@@ -405,7 +405,7 @@ const getMusicFileLyric = async (
   filePath: string
 ): Promise<{ lyric: string; lxlyric?: string } | null> => {
   const lyric = await readLyric(filePath).catch((err) => {
-    console.log('[本地歌词] 读取失败:', filePath, err instanceof Error ? err.message : err)
+    console.log('[LOCAL][lyric] read_failed:', filePath, err instanceof Error ? err.message : err)
     return null
   })
   if (!lyric) {

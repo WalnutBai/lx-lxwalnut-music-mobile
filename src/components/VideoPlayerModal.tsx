@@ -295,6 +295,34 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
     }
   }, [controlsVisible, panel, paused, request])
 
+  /**
+   * **竖屏时底部导航栏（小白条/手势条）区域不被弹窗覆盖的修法。**
+   *
+   * RN 的 Modal 是独立窗口，默认高度扣掉导航栏 → 那一条露出的是背后的界面。
+   * 上策本来是 `<Modal navigationBarTranslucent>`，但 RN 0.73.11 压根没实现这个 prop
+   * （`Libraries/Modal/Modal.js`、`ReactModalHostView.java` 里都查不到），写了不生效。
+   *
+   * 本仓原生侧已有现成能力：`UtilsModule.applyToDialogDecorView`
+   * （`android/app/src/main/java/com/lxwalnut/music/mobile/utils/UtilsModule.java:223-255`）
+   * 会给**包括 dialog 在内的所有窗口** decorView 补 `SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION`，
+   * 让窗口延伸到手势条后面。但它只在 `setSystemBarsVisibility/Hidden` 被调用时才执行，
+   * 所以弹窗打开后按当前设置重放一次即可 —— 用户的「隐藏导航栏」设置照旧生效，没有被覆盖。
+   */
+  useEffect(() => {
+    if (!request) return
+    const reapplySystemBars = () =>
+      setSystemBarsVisibility(
+        settingState.setting['common.hideNavigationBar'] === true,
+        settingState.setting['common.hideStatusBar'] === true
+      )
+    // dialog 窗口要等 Modal 真正 attach 后才进 WindowManagerGlobal.mViews：先等一帧，再 150ms 兜底重放
+    requestAnimationFrame(reapplySystemBars)
+    const timer = setTimeout(reapplySystemBars, 150)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [request])
+
   const togglePlay = useCallback(() => setPaused((current) => !current), [])
 
   const handlePressIn = useCallback(() => {
@@ -387,6 +415,12 @@ export default forwardRef<VideoPlayerModalType, {}>((_props, ref) => {
       animationType="none"
       transparent
       statusBarTranslucent
+      /*
+        ⚠️ 注意：**不要**加 `navigationBarTranslucent`（本仓 RN 0.73.11 根本没实现这个 prop，
+        `Libraries/Modal/Modal.js` 与 `ReactModalHostView.java` 里都查不到，写了是 no-op）。
+        Modal 是独立窗口、默认高度扣掉导航栏，竖屏底部那一条会露出背后的界面 ——
+        修法见下面 `reapplySystemBars` 那个 effect（重放原生 `applyToDialogDecorView`）。
+      */
       hardwareAccelerated
       visible
       onRequestClose={handleRequestClose}

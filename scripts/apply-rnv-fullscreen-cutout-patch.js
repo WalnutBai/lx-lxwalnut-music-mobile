@@ -17,7 +17,7 @@ const TARGET = path.join(
 )
 
 if (!fs.existsSync(TARGET)) {
-  console.log('[rnv-fullscreen-cutout-patch] react-native-video 未安装，跳过。')
+  console.log('[rnv-fullscreen-cutout-patch] react-native-video not installed, skipped.')
   process.exit(0)
 }
 
@@ -25,7 +25,7 @@ const MARK = 'LX_CUTOUT_PATCH'
 let source = fs.readFileSync(TARGET, 'utf8')
 
 if (source.includes(MARK)) {
-  console.log('[rnv-fullscreen-cutout-patch] 已应用，跳过。')
+  console.log('[rnv-fullscreen-cutout-patch] already applied, skipped.')
   process.exit(0)
 }
 
@@ -50,4 +50,4 @@ if (!source.includes(from)) {
 }
 
 fs.writeFileSync(TARGET, source.replace(from, to), 'utf8')
-console.log('[rnv-fullscreen-cutout-patch] 已为原生全屏 Dialog 补上挖孔适配。')
+console.log('[rnv-fullscreen-cutout-patch] native fullscreen dialog cutout adaptation added.')

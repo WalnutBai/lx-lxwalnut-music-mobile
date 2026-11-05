@@ -204,7 +204,7 @@ export default forwardRef<MusicDownloadModalType, MusicDownloadModalProps>(
             hasUserSelectedQuality.current = true
             selectQuality(id)
             console.log(
-              `[下载音质勾选] 歌曲: ${selectedInfo.current.name} | 音源: ${selectedInfo.current.source} | 音质: ${id}`
+              `[DOWNLOAD][quality_select] song=${selectedInfo.current.name} | source=${selectedInfo.current.source} | quality=${id}`
             )
           }}
           need

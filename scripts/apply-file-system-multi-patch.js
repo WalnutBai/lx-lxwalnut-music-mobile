@@ -7,13 +7,13 @@ const target = path.resolve(
 )
 
 if (!fs.existsSync(target)) {
-  console.log('[file-system-multi-patch] react-native-file-system 未安装，跳过。')
+  console.log('[file-system-multi-patch] react-native-file-system not installed, skipped.')
   process.exit(0)
 }
 
 let code = fs.readFileSync(target, 'utf8')
 if (code.includes('ClipData clipData = data.getClipData();')) {
-  console.log('[file-system-multi-patch] 已应用过，跳过。')
+  console.log('[file-system-multi-patch] already applied, skipped.')
   process.exit(0)
 }
 
@@ -123,7 +123,7 @@ const patched = `          else {
           }`
 
 if (!code.includes(original)) {
-  console.error('[file-system-multi-patch] 未找到预期的 openDocument 回调。')
+  console.error('[file-system-multi-patch] expected openDocument callback not found.')
   process.exit(1)
 }
 
@@ -133,4 +133,4 @@ code = code.replace(
 )
 code = code.replace(original, patched)
 fs.writeFileSync(target, code, 'utf8')
-console.log('[file-system-multi-patch] 已添加 Android 系统文件选择器多选回传。')
+console.log('[file-system-multi-patch] android file picker multi-select result added.')
