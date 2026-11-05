@@ -287,9 +287,10 @@ export default memo(
     const renderSortMenu = () => (
       <>
         {LOCAL_MUSIC_SORT_ORDER.map((s) => (
+          // ⚠️ 排序入口统一用上游 sort-outline（与我的列表/下载管理同一颗图标，非拖动排序）
           <PanelItem
             key={s}
-            icon="list-order"
+            icon="sort-outline"
             label={t(LOCAL_MUSIC_SORT_KEY_TEXT[s])}
             active={sortType === s}
             onPress={() => {
@@ -331,7 +332,7 @@ export default memo(
           ) : null}
           {showSortTool ? (
             <ToolButton
-              icon="list-order"
+              icon="sort-outline"
               label={t(LOCAL_MUSIC_SORT_KEY_TEXT[sortType])}
               active={sortMenuVisible}
               onPress={() => setSortMenuVisible((v) => !v)}

@@ -18,6 +18,7 @@ export type UpstreamIconName =
   | 'trash-outline'
   | 'arrow-down-tray'
   | 'share'
+  | 'sort-outline'
 
 const ICONS: Record<UpstreamIconName, IconData> = {
   'cog-8-tooth': {
@@ -96,6 +97,24 @@ const ICONS: Record<UpstreamIconName, IconData> = {
           strokeLinecap: 'round',
           strokeLinejoin: 'round',
           d: 'M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z',
+        },
+      ],
+    ],
+  },
+  /*
+    排序（列表内歌曲按 字段/升降序/随机 重排，不是拖动排序）。
+    来源：上游 MusicFree `src/assets/icons/sort-outline.svg`（已拷贝在
+    `docs/upstream/MusicFree/icons/`，该目录 gitignore，只留本地参考）。
+    2026-11-05 用户要求：全软件所有「歌单内歌曲排序」入口统一用这一个图标。
+  */
+  'sort-outline': {
+    vb: '0 0 24 24',
+    mode: 'fill',
+    nodes: [
+      [
+        'path',
+        {
+          d: 'M20 4V16H23L19 21L15 16H18V4H20ZM12 18V20H3V18H12ZM14 11V13H3V11H14ZM14 4V6H3V4H14Z',
         },
       ],
     ],

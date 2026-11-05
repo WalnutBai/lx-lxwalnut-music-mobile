@@ -92,20 +92,24 @@ interface DragAnim {
   opacity: Animated.Value
 }
 
+const ENTER_ANIM_MAX_INDEX = 12
+
 const useEnterAnim = (index: number) => {
-  const progress = useRef(new Animated.Value(0)).current
+  const enabled = index >= 0 && index <= ENTER_ANIM_MAX_INDEX
+  const progress = useRef(new Animated.Value(enabled ? 0 : 1)).current
 
   useEffect(() => {
+    if (!enabled) return
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 300,
-      delay: Math.min(Math.max(index, 0), 12) * 45,
+      delay: index * 45,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     })
     animation.start()
     return () => animation.stop()
-  }, [index, progress])
+  }, [enabled, index, progress])
 
   return useMemo(
     () => ({
@@ -135,6 +139,7 @@ const FixedPlaylistCard = memo(
     onPress,
     onShowMenu,
     inset,
+    enterIndex,
   }: {
     item: ListItemInfo
     rowHeight: number
@@ -142,12 +147,14 @@ const FixedPlaylistCard = memo(
     onPress: () => void
     onShowMenu: (item: ListItemInfo, position: MenuPosition) => void
     inset?: boolean
+    enterIndex: number
   }) => {
     const theme = useTheme()
     // 与侧栏卡片同一个面：`useSurface()` 的玻璃纱，而不是主题里写死的 c-surface
     const surface = useSurface()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
+    const enter = useEnterAnim(enterIndex)
     const k = pageScale
     const s = (v: number) => Math.round(v * k)
     const si = (v: number) => Math.round(getIconSize(v) * k)
@@ -176,6 +183,7 @@ const FixedPlaylistCard = memo(
             // 与侧栏同款：半透明玻璃纱
             { backgroundColor: surface.surface, borderColor: surface.border },
           ],
+          enter,
         ]}
       >
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
@@ -244,6 +252,7 @@ const PlaylistCard = memo(
     onTouchStart,
     onTouchEnd,
     inset,
+    enterIndex,
   }: {
     item: ListItemInfo
     userListIndex: number
@@ -265,12 +274,14 @@ const PlaylistCard = memo(
     onTouchStart: () => void
     onTouchEnd: () => void
     inset?: boolean
+    enterIndex: number
   }) => {
     const theme = useTheme()
     // 与侧栏卡片同一个面
     const surface = useSurface()
     const fetching = useListFetching(item.id)
     const moreButtonRef = useRef<TouchableOpacity>(null)
+    const enter = useEnterAnim(enterIndex)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const isActivatedRef = useRef(false)
     const k = pageScale
@@ -385,29 +396,35 @@ const PlaylistCard = memo(
 
     return (
       <Animated.View
-        onLayout={(e) => onLayoutHeight(userListIndex, e.nativeEvent.layout.height)}
-        style={[
-          styles.cardContainer,
-          {
-            height: inset ? rowHeight - 8 : rowHeight,
-            paddingHorizontal: s(15),
-            backgroundColor,
-            opacity,
-            transform,
-            zIndex,
-            elevation,
-            shadowOpacity,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowRadius: 4,
-          },
-          inset && [
-            styles.insetCard,
-            // 与侧栏同款：半透明玻璃纱
-            { backgroundColor: surface.surface, borderColor: surface.border },
-          ],
-        ]}
+        style={{
+          transform,
+          zIndex,
+          elevation,
+          shadowOpacity,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 2 },
+          shadowRadius: 4,
+          opacity: enter.opacity,
+        }}
       >
+        <Animated.View
+          onLayout={(e) => onLayoutHeight(userListIndex, e.nativeEvent.layout.height)}
+          style={[
+            styles.cardContainer,
+            {
+              height: inset ? rowHeight - 8 : rowHeight,
+              paddingHorizontal: s(15),
+              backgroundColor,
+              opacity,
+            },
+            inset && [
+              styles.insetCard,
+              // 与侧栏同款：半透明玻璃纱
+              { backgroundColor: surface.surface, borderColor: surface.border },
+            ],
+            enter.transform,
+          ]}
+        >
         <TouchableOpacity onPress={onPress} style={styles.cardContent}>
           <Image
             url={item.cover}
@@ -460,6 +477,7 @@ const PlaylistCard = memo(
             rawSize={k > 1 ? si(12) : undefined}
           />
         </TouchableOpacity>
+        </Animated.View>
       </Animated.View>
     )
   }
@@ -1111,7 +1129,7 @@ export default memo(
       )
     }
 
-    const renderItem = ({ item }: { item: ListItemInfo }) => {
+    const renderItem = ({ item, index }: { item: ListItemInfo; index: number }) => {
       const userListIndex = userLists.findIndex((l) => l.id === item.id)
 
       if (item.isFixed) {
@@ -1124,6 +1142,7 @@ export default memo(
               onPress={() => handleItemPress(item)}
               onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
               inset={useCardRows}
+              enterIndex={index}
             />
           </View>
         )
@@ -1154,6 +1173,7 @@ export default memo(
             onDragCancel={handleDragCancel}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
+            enterIndex={index}
           />
         </View>
       )

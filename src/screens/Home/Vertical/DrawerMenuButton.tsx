@@ -22,10 +22,7 @@ export default memo(() => {
         },
       ]}
       activeOpacity={0.6}
-      onPress={() => {
-        if (__DEV__) console.log('[侧边栏][打点] 汉堡点击 → changeMenuVisible(true)')
-        global.app_event.changeMenuVisible(true)
-      }}
+      onPress={() => global.app_event.changeMenuVisible(true)}
       accessibilityRole="button"
       accessibilityLabel="打开菜单"
     >

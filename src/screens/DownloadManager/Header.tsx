@@ -69,7 +69,8 @@ export const HeaderActions = ({
         />
       </TouchableOpacity>
       <Button ref={sortBtnRef} style={styles.button} onPress={showSortMenu}>
-        <Icon name="list-order" size={19} color={theme['c-font']} />
+        {/* 排序入口统一用上游 sort-outline（列表内歌曲排序，非拖动排序） */}
+        <Icon name="sort-outline" size={19} color={theme['c-font']} />
       </Button>
       <TouchableOpacity onPress={onOpenSettings} style={styles.button} activeOpacity={0.7}>
         <Icon name="setting" size={19} color={theme['c-font']} />

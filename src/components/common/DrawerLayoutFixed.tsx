@@ -168,7 +168,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     )
 
     const closeDrawer = useCallback(() => {
-      if (__DEV__) console.log('[侧边栏][打点] closeDrawer 被调用')
       if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
       const token = ++transitionRef.current
@@ -193,18 +192,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     ])
 
     const openDrawer = useCallback(() => {
-      if (__DEV__) {
-        console.log(
-          `[侧边栏][打点] openDrawer 请求 lockMode=${drawerLockMode ?? 'none'} openRef=${openRef.current}`
-        )
-      }
-      if (drawerLockMode === 'locked-closed') {
-        if (__DEV__) console.log('[侧边栏][打点] openDrawer 被 locked-closed 拦下')
-        return
-      }
-      if (openRef.current && __DEV__) {
-        console.log('[侧边栏][打点] openRef=true 但状态可疑，按打开重新走一遍')
-      }
+      if (drawerLockMode === 'locked-closed') return
       openRef.current = true
       const token = ++transitionRef.current
       cancelAnimation(offset)

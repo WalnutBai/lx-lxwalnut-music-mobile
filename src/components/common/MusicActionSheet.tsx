@@ -46,7 +46,9 @@ const ACTION_ICONS: Record<string, string> = {
   new: 'add-music',
   edit: 'edit',
   rename: 'edit',
-  sort: 'list-order',
+  // ⚠️ 列表内歌曲排序（弹窗选字段/升降序/随机）统一用上游 sort-outline；
+  // `changePosition`（拖动调整位置）不算排序，仍用 IcoMoon 的 list-order，不要动它。
+  sort: 'sort-outline',
   duplicateMusic: 'add-music',
   local_file: 'add_folder',
   sync: 'music_time',
