@@ -26,8 +26,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
-import { useWindowSize } from '@/utils/hooks'
-import useKeyboardAvoid from '@/utils/hooks/useKeyboardAvoid'
+import { useKeyboard, useWindowSize } from '@/utils/hooks'
 import useBottomInset from '@/hooks/useBottomInset'
 import { useSettingValue } from '@/store/setting/hook'
 import { setSystemBarsVisibility } from '@/utils/nativeModules/utils'
@@ -45,7 +44,8 @@ interface Props {
   height?: number
   inline?: boolean
   showBackdrop?: boolean
-  
+  keyboardAware?: boolean
+
   keepMounted?: boolean
 }
 
@@ -64,6 +64,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       height,
       inline = false,
       showBackdrop = true,
+      keyboardAware = false,
       keepMounted = false,
     },
     ref,
@@ -71,7 +72,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const { height: windowHeight } = useWindowSize()
     
     const bottomInset = useBottomInset()
-    const keyboardAvoid = useKeyboardAvoid()
+    const { keyboardShown, keyboardHeight } = useKeyboard()
     const [isVisible, setIsVisible] = useState(false)
     const hideNavigationBar = useSettingValue('common.hideNavigationBar')
     const hideStatusBar = useSettingValue('common.hideStatusBar')
@@ -248,9 +249,13 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
 
     const portal = inline && overlayHost != null
     const hiddenButKeepMounted = keepMounted && portal && !isVisible
-    const keyboardOffset = keyboardAvoid.offset
+    const keyboardPad = keyboardAware && keyboardShown ? keyboardHeight : 0
+    const panelInsets =
+      keyboardPad > 0
+        ? { bottom: 0, paddingBottom: keyboardPad }
+        : { bottom: inline ? 0 : -bottomInset, paddingBottom: bottomInset }
     const content = isVisible ? (
-      <View ref={keyboardAvoid.containerRef} style={styles.overlay}>
+      <View style={styles.overlay}>
         <TouchableWithoutFeedback onPress={hide}>
           <Animated.View
             style={[
@@ -261,16 +266,10 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
           />
         </TouchableWithoutFeedback>
         <Animated.View
-          ref={keyboardAvoid.contentRef}
           onLayout={handlePanelLayout}
           style={[
             styles.panel,
-            keyboardOffset > 0
-              ? { bottom: 0, paddingBottom: keyboardOffset }
-              : inline
-                ? null
-                : { bottom: -bottomInset, paddingBottom: bottomInset },
-            
+            panelInsets,
             height == null ? styles.panelAuto : { height },
             panelAnimatedStyle,
           ]}

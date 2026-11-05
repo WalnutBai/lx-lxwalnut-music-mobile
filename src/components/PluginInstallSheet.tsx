@@ -128,6 +128,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
           onHide={handlePanelHide}
           
           inline
+          keyboardAware
         >
           <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
             {mode === 'select' ? (

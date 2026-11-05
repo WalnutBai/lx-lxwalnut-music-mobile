@@ -26,7 +26,7 @@ import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
-import useKeyboardAvoid from '@/utils/hooks/useKeyboardAvoid'
+import { useKeyboard } from '@/utils/hooks'
 
 interface ColorPickerModalProps {
   componentId: string
@@ -242,11 +242,8 @@ const ColorPickerModal = memo(
     const [sheetHeight, setSheetHeight] = useState(0)
     const closingRef = useRef(false)
 
-    const {
-      offset: keyboardShift,
-      containerRef: overlayRef,
-      contentRef: sheetRef,
-    } = useKeyboardAvoid()
+    const { keyboardShown, keyboardHeight } = useKeyboard()
+    const keyboardShift = keyboardShown ? keyboardHeight : 0
 
     const handlePanelLayout = useCallback((e: LayoutChangeEvent) => {
       const h = e.nativeEvent.layout.height
@@ -360,7 +357,7 @@ const ColorPickerModal = memo(
     const barThumbWidth = BAR + scaleSizeW(4)
 
     return (
-      <View ref={overlayRef} style={[styles.overlay, { paddingBottom: keyboardShift }]}>
+      <View style={[styles.overlay, { paddingBottom: keyboardShift }]}>
         <TouchableWithoutFeedback
           onPress={handleCancel}
           accessibilityRole="button"
@@ -369,7 +366,6 @@ const ColorPickerModal = memo(
           <Animated.View style={[StyleSheet.absoluteFill, styles.mask, maskAnimatedStyle]} />
         </TouchableWithoutFeedback>
         <Animated.View
-          ref={sheetRef}
           onLayout={handlePanelLayout}
           style={[
             styles.sheet,
