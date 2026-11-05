@@ -1,24 +1,18 @@
-import { useEffect, useRef } from 'react'
-import ArtistSelectorModal, {
-  type ArtistSelectorModalType,
-  type Artist,
-} from './ArtistSelectorModal'
+import { useEffect } from 'react'
+import { showArtistSelectorOverlay } from '@/navigation/utils'
+import type { Artist } from '@/navigation/components/ArtistSelectorOverlay'
 
 export default () => {
-  const modalRef = useRef<ArtistSelectorModalType>(null)
-
   useEffect(() => {
     const handleShow = (artists: Artist[], onSelect: (artist: Artist) => void) => {
-      modalRef.current?.show(artists, onSelect)
+      showArtistSelectorOverlay(artists, onSelect)
     }
 
-    // @ts-expect-error
     global.app_event.on('showArtistSelector', handleShow)
     return () => {
-      // @ts-expect-error
       global.app_event.off('showArtistSelector', handleShow)
     }
   }, [])
 
-  return <ArtistSelectorModal ref={modalRef} />
+  return null
 }

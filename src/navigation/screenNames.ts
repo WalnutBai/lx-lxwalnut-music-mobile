@@ -17,6 +17,7 @@ export const DEBUG_PANEL_SCREEN = 'lxm.DebugPanelScreen'
 export const ANDROID_VERSION_WARNING_MODAL = 'lxm.AndroidVersionWarningModal'
 export const THEME_EDITOR_SCREEN = 'lxm.ThemeEditorScreen'
 export const COLOR_PICKER_MODAL = 'lxm.ColorPickerModal'
+export const ARTIST_SELECTOR_MODAL = 'lxm.ArtistSelectorModal'
 export const PLAY_STATS_SCREEN = 'lxm.PlayStatsScreen'
 
 export const TOOL_PAGE_SCREEN = 'lxm.ToolPageScreen'

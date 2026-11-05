@@ -8,6 +8,7 @@ import {
   XIAOAI_DEVICE_MODAL,
   ANDROID_VERSION_WARNING_MODAL,
   COLOR_PICKER_MODAL,
+  ARTIST_SELECTOR_MODAL,
 } from './screenNames'
 import themeState from '@/store/theme/state'
 import settingState from '@/store/setting/state'
@@ -313,6 +314,43 @@ export const showAndroidVersionWarningModal = (): Promise<boolean> => {
       )
       return false
     })
+}
+
+export const showArtistSelectorOverlay = (
+  artists: any[],
+  onSelect: (artist: any) => void
+): void => {
+  Navigation.showOverlay({
+    component: {
+      name: ARTIST_SELECTOR_MODAL,
+      passProps: {
+        artists,
+        onSelect,
+      },
+      options: {
+        layout: {
+          componentBackgroundColor: 'transparent',
+        },
+        overlay: {
+          interceptTouchOutside: true,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: true,
+          style: 'dark',
+          backgroundColor: 'transparent',
+        },
+        navigationBar: {
+          backgroundColor: 'transparent',
+        },
+      },
+    },
+  }).catch((err) => {
+    console.error(
+      '[ArtistSelector] Failed to show overlay:',
+      err instanceof Error ? err.message : err
+    )
+  })
 }
 
 export const showColorPickerModal = (
