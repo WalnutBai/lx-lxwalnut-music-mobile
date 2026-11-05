@@ -127,15 +127,14 @@ src/
 android/         Android 工程与签名配置
 scripts/         构建期补丁脚本
 publish/         更新公告与版本信息
-docs/ doc/       设计与排查文档
+doc/             图标等静态资源
 ```
 
 ## 文档
 
 - [常见问题](./FAQ.md) — 播放列表机制、无法试听、桌面歌词、同步与下载等
-- [开发文档](./lx-x开发文档.md) — 本项目的模块划分与改造记录
-- [AGENTS.md](./AGENTS.md) — 仓库约定与开发注意事项
-- [docs/](./docs) — 具体问题的分析与方案文档
+- [CHANGELOG.md](./CHANGELOG.md) — 历史更新记录
+- [原版文档](https://lyswhut.github.io/lx-music-doc/mobile/) — 音源格式、脚本接口等通用说明
 
 ## 反馈问题
 

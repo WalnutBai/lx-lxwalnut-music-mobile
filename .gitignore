@@ -179,3 +179,14 @@ graphify-out/
 /lx-lxwalnut-music-mobile.zip
 Walnut.jks
 android/app/Walnut.jks
+
+# ------------------------------------------------------------------
+# Personal / local-only files: kept on disk, never published
+# ------------------------------------------------------------------
+/.vscode/
+/build.bat
+/AGENTS.md
+/lx-x开发文档.md
+/scripts/android/
+/proto/
+/docs/
