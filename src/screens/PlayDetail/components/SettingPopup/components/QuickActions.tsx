@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useRef } from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
@@ -6,11 +6,11 @@ import TimeoutExitEditModal, {
   type TimeoutExitEditModalType,
   useTimeInfo,
 } from '@/components/TimeoutExitEditModal'
-import Equalizer from '@/screens/Home/Views/Setting/settings/Equalizer'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
-import SubPanel, { type SubPanelType } from './SubPanel'
+import SubPanel, { hideSubPanelParent, type SubPanelType } from './SubPanel'
+import { showEqualizerPopup } from '@/screens/PlayDetail/components/EqualizerPopup'
 import SettingPlaybackRate from '../settings/SettingPlaybackRate'
 import SettingVolume from '../settings/SettingVolume'
 import { adjustColorOpacity } from '../cardColor'
@@ -28,24 +28,19 @@ const SECTION_OPACITY = 45
 
 const SPEED_PANEL_HEIGHT = 220
 const VOLUME_PANEL_HEIGHT = 200
-const EQUALIZER_PANEL_RATIO = 0.66
 
 const QuickActions = () => {
   const theme = useTheme()
+  // 卡片面统一走 surface（同侧栏 / 设置页）
+  const surface = useSurface()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const scale = getPageScaleSoft(windowWidth)
   const s = (value: number) => Math.round(value * scale)
 
   const speedRef = useRef<SubPanelType>(null)
   const volumeRef = useRef<SubPanelType>(null)
-  const equalizerRef = useRef<SubPanelType>(null)
   const timerModalRef = useRef<TimeoutExitEditModalType>(null)
   const timeInfo = useTimeInfo()
-
-  const equalizerHeight = useMemo(
-    () => Math.floor((windowHeight || 800) * EQUALIZER_PANEL_RATIO),
-    [windowHeight]
-  )
 
   const handlePress = (key: ActionKey) => {
     switch (key) {
@@ -56,7 +51,12 @@ const QuickActions = () => {
         volumeRef.current?.show()
         break
       case 'equalizer':
-        equalizerRef.current?.show()
+        /*
+          均衡器 = 独立弹窗（挂在播放页按钮区，不在本弹窗子树里）。
+          先收起本弹窗再打开——否则本弹窗收起时会把它一起卸载（瞬间消失）。
+        */
+        hideSubPanelParent()
+        showEqualizerPopup()
         break
       case 'timer':
         timerModalRef.current?.show()
@@ -73,7 +73,7 @@ const QuickActions = () => {
             borderRadius: s(12),
             paddingVertical: s(8),
             paddingHorizontal: s(6),
-            backgroundColor: adjustColorOpacity(theme['c-main-background'], SECTION_OPACITY),
+            backgroundColor: surface.surface,
           },
         ]}
       >
@@ -120,9 +120,6 @@ const QuickActions = () => {
       </SubPanel>
       <SubPanel ref={volumeRef} title="音量" height={VOLUME_PANEL_HEIGHT}>
         <SettingVolume />
-      </SubPanel>
-      <SubPanel ref={equalizerRef} title="均衡器" height={equalizerHeight}>
-        <Equalizer showTitle={false} />
       </SubPanel>
       <TimeoutExitEditModal ref={timerModalRef} timeInfo={timeInfo} />
     </>

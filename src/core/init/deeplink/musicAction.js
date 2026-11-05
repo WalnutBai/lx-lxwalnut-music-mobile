@@ -6,28 +6,6 @@ import { playNext } from '@/core/player/player'
 import { getOtherSource } from '@/core/music/utils'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 
-//       { key: 'keywords', types: ['string', 'number'], max: 128, required: true },
-//     ], params).keywords
-//     source = params.source
-//   } else {
-
-//       text = paths[1]
-//       source = paths[0]
-//     } else {
-//       text = paths[0]
-//     }
-
-//   source = sourceList.includes(source) ? source : null
-//   setTimeout(() => {
-//     router.replace({
-//       path: '/search',
-//       query: {
-//         text,
-//         source,
-//       },
-//     })
-//   }, 500)
-// }
 
 const filterInfoByPlayMusic = (musicInfo) => {
   switch (musicInfo.source) {

@@ -17,16 +17,14 @@ import { useSettingValue } from '@/store/setting/hook'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import leaderboardState, { type BoardItem } from '@/store/leaderboard/state'
 import musicSdk from '@/utils/musicSdk'
-import { getBoardsList } from '@/core/leaderboard'
+import { getBoardsList, getListDetail } from '@/core/leaderboard'
 import { getList as getSonglistPage, getTags as getSonglistTags } from '@/core/songlist'
 import type { ListInfo, ListInfoItem, TagInfo } from '@/store/songlist/state'
 import { getData, saveData } from '@/plugins/storage'
 import { createStyle } from '@/utils/tools'
-import { getLayoutScale, scaleSizeW } from '@/utils/pixelRatio'
+import { getLayoutScale } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
-import Image from '@/components/common/Image'
 
-import { useBgPic } from '@/store/common/hook'
 import { Icon } from '@/components/common/Icon'
 import StatusBar from '@/components/common/StatusBar'
 import SectionHeader from '@/components/section/SectionHeader'
@@ -34,7 +32,7 @@ import PageTopBar from './PageTopBar'
 // 竖版歌单卡统一走这一份（首页的推荐歌单也用同一个组件）
 import GridCard from './PlaylistGridCard'
 
-import { CARD, FONT, PAGE } from '@/theme/sectionMetrics'
+import { CARD, PAGE } from '@/theme/sectionMetrics'
 import BoardDetail from '@/screens/Home/Views/Leaderboard/BoardDetail'
 import SonglistDetail from '@/screens/SonglistDetail'
 import OpenListModal, {
@@ -69,6 +67,18 @@ const coversMemory = new Map<string, Record<string, string>>()
 const plazaMemory = new Map<string, PlazaCache>()
 const coverRefreshAttempted = new Set<string>()
 const firstSongCoverCache = new Map<string, string>()
+/**
+ * 首曲封面**自动**补图预算（每平台每次会话）。
+ *
+ * 为什么要预算：`fetchBoardCovers` 整体失败时（快照没落盘 + 接口挂）`covers` 会全空，
+ * 25 个榜全算"缺图" → 每个都拉一遍整榜 = 25 次重请求。有预算就一次只补前几张，
+ * 结果按平台落盘后下次进页继续补，几轮内收敛，代价封顶。
+ */
+const AUTO_FIRST_COVER_LIMIT = 4
+/** `${source}__${bangid}` → 本次会话已试过自动补（失败不落盘，但同一会话里不许反复重试） */
+const firstSongCoverAttempted = new Set<string>()
+/** 每平台本次会话已用掉的自动补图预算 */
+const firstSongCoverUsed = new Map<string, number>()
 
 const resolveBoardSources = () => {
   const available = BOARD_SOURCES.filter((s) =>
@@ -211,19 +221,6 @@ const TagDialog = memo(
   }) => {
     const theme = useTheme()
     const surface = useSurface()
-    const customBgPicPath = useSettingValue('theme.customBgPicPath')
-    const isDynamicBg = useSettingValue('theme.dynamicBg')
-    const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
-    const dynamicPic = useBgPic()
-    const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-    const windowWidth = Dimensions.get('window').width
-    const windowHeight = Dimensions.get('window').height
-    const themePortraitBg = theme['bg-image']
-    const themeLandscapeBg = theme['bg-image-landscape']
-    const themeBg =
-      windowWidth > windowHeight
-        ? themeLandscapeBg || themePortraitBg
-        : themePortraitBg || themeLandscapeBg
     const body = (
       <>
         <Text size={16} color={theme['c-font']}>
@@ -379,8 +376,9 @@ export default memo(
       void (async () => {
         const skipSnapshot = forceBoardsReload.current
         forceBoardsReload.current = false
+        // 榜单表提到 try 外面：下面「首曲封面自动补图」也要用这份表
+        let list: BoardItem[] = []
         try {
-          let list: BoardItem[]
           if (skipSnapshot) {
             const board = await ((musicSdk as any)[source]?.leaderboard?.getBoards() as Promise<{
               list: BoardItem[]
@@ -402,32 +400,77 @@ export default memo(
         if (stale) return
         setBoardsLoading(false)
 
+        // 封面：内存 → 磁盘快照 → 缺图才联网。三档都不动接口（下游 `:407-412`、`:516-542`）
+        // 但**手动下拉刷新时三档快照全部跳过**，否则刷新看起来没反应（见 forceBoardsReload 注释）
+        let coverMap: Record<string, string> | null = null
         if (!skipSnapshot) {
-          const cachedMemory = coversMemory.get(source)
-          if (cachedMemory) {
-            setCovers(cachedMemory)
-            return
-          }
-          const diskCovers = await readCovers(source)
+          coverMap = coversMemory.get(source) ?? (await readCovers(source)) ?? null
           if (stale) return
-          if (diskCovers) {
-            coversMemory.set(source, diskCovers)
-            setCovers(diskCovers)
-            return
-          }
-          if (coverRefreshAttempted.has(source)) return
+          if (coverMap) coversMemory.set(source, coverMap)
         }
-        const fetched = await fetchBoardCovers(source)
-        if (stale) return
-        if (!fetched.size) return
-        coverRefreshAttempted.add(source)
-        const record: Record<string, string> = {}
-        fetched.forEach((url, id) => {
-          record[id] = url
-        })
-        coversMemory.set(source, record)
-        setCovers(record)
-        void writeCovers(source, record)
+        if (!coverMap && (skipSnapshot || !coverRefreshAttempted.has(source))) {
+          const fetched = await fetchBoardCovers(source)
+          if (stale) return
+          if (fetched.size) {
+            const record: Record<string, string> = {}
+            fetched.forEach((url, id) => {
+              record[id] = url
+            })
+            coverRefreshAttempted.add(source)
+            coversMemory.set(source, record)
+            coverMap = record
+          }
+        }
+        if (coverMap) setCovers(coverMap)
+
+        /*
+          首曲封面兜底：**自动补，不再等用户点开详情才补**（用户 2026-11-03 反馈：
+          「有两个榜没封面，而且它永远不会自动触发」）。
+
+          为什么只有 `fetchBoardCovers` 拿不到的榜才走这里：那个接口是「整平台一次拿全」，
+          命中的榜零成本；漏掉的才需要逐榜拉一次整榜取第一首 —— 典型就是企鹅：榜单表是硬编码
+          25 条，官方 toplist 接口本身返回 25 条但其中**有 2 条没有 picUrl**（2026-11-03 实测：
+          「腾讯音乐人原创榜」bangid 52、「校园音乐人排行榜」bangid 131），正好对应用户看到的
+          那两张没封面的卡。
+          成本控制三件套：
+          1) 只补「确实没有封面」的榜，已有封面的一个请求都不发；
+          2) 每平台每会话有预算 `AUTO_FIRST_COVER_LIMIT`，超出的留到下次进页；
+          3) 补到的图按平台落盘（`writeCovers`），下次进页直接命中快照，不再重复拉。
+          附带的加分项：`getListDetail` 顺带把该榜第 1 页塞进 core 的页缓存，用户真点进去时零请求。
+        */
+        const missing = list.filter(
+          (board) =>
+            !coverMap?.[board.bangid] && !firstSongCoverCache.has(`${source}__${board.bangid}`)
+        )
+        const used = firstSongCoverUsed.get(source) ?? 0
+        const budget = Math.max(0, AUTO_FIRST_COVER_LIMIT - used)
+        if (missing.length && budget > 0) {
+          const targets = missing.slice(0, budget)
+          // 预算按「尝试数」扣，不按「成功数」：失败的也要占额度，否则一次网络抖动就会被打成连发
+          firstSongCoverUsed.set(source, used + targets.length)
+          const repaired: Record<string, string> = {}
+          for (const board of targets) {
+            const cacheKey = `${source}__${board.bangid}`
+            if (firstSongCoverAttempted.has(cacheKey)) continue
+            firstSongCoverAttempted.add(cacheKey)
+            try {
+              const detail = await getListDetail(cacheKey, 1)
+              if (stale) return
+              const pic = detail.list[0]?.meta?.picUrl ?? ''
+              if (!pic) continue
+              firstSongCoverCache.set(cacheKey, pic)
+              repaired[board.bangid] = pic
+            } catch {
+              // 单张失败不影响其它榜；不落盘，下次会话/下拉刷新再试
+            }
+          }
+          if (Object.keys(repaired).length) {
+            const merged = { ...(coversMemory.get(source) ?? coverMap ?? {}), ...repaired }
+            coversMemory.set(source, merged)
+            if (sourceRef.current === source) setCovers(merged)
+            void writeCovers(source, merged)
+          }
+        }
       })()
 
       return () => {
@@ -620,6 +663,12 @@ export default memo(
       setRefreshing(true)
       coverRefreshAttempted.delete(source)
       coversMemory.delete(source)
+      /* 首曲封面自动补图的会话记录一并清掉：下拉是用户显式要求「重新来一遍」，
+         否则上一轮失败的那两张会被 `firstSongCoverAttempted` 一直挡着。 */
+      firstSongCoverUsed.delete(source)
+      for (const key of [...firstSongCoverAttempted]) {
+        if (key.startsWith(`${source}__`)) firstSongCoverAttempted.delete(key)
+      }
       plazaMemory.delete(source)
       forceBoardsReload.current = true
       forcePlazaReload.current = true
@@ -1086,26 +1135,6 @@ const styles = createStyle({
   container: {
     flex: 1,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: scaleSizeW(5),
-    paddingRight: scaleSizeW(PAGE.paddingH),
-  },
-  titleGroup: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginLeft: scaleSizeW(14),
-  },
-  titleMain: {
-    fontWeight: '500',
-  },
-  titleSub: {
-    marginLeft: 8,
-    flexShrink: 1,
-  },
   listContent: {
     paddingHorizontal: PAGE.paddingH,
     paddingBottom: 20,
@@ -1195,24 +1224,6 @@ const styles = createStyle({
     justifyContent: 'space-between',
     paddingVertical: 5,
   },
-  cardCover: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardName: {
-    marginTop: 6,
-  },
-  playCountBadge: {
-    position: 'absolute',
-    right: 6,
-    bottom: 6,
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
   emptyBox: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1241,9 +1252,6 @@ const styles = createStyle({
     paddingHorizontal: PAGE.paddingH,
     paddingTop: 16,
     paddingBottom: 24,
-  },
-  dialogBg: {
-    ...StyleSheet.absoluteFillObject,
   },
   dialogHandle: {
     width: 38,

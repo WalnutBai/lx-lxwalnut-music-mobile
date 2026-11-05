@@ -172,18 +172,6 @@ export const parseSizeToMB = (sizeStr: string): number => {
   return num
 }
 
-/**
- * Return the complete resource length. A Range response normally has
- * Content-Length: 1, so Content-Range is the only trustworthy total.
- */
-export const getResponseTotalBytes = (headers: Headers): number => {
-  const contentRange = headers.get('content-range')
-  const rangeTotal = contentRange?.match(/\/(\d+)\s*$/)?.[1]
-  if (rangeTotal) return parseInt(rangeTotal)
-
-  const contentLength = headers.get('content-length')
-  return contentLength ? parseInt(contentLength) : 0
-}
 
 // Only report an actual quality when the complete file size matches exactly
 // after the two-decimal precision used by source metadata. The nearest quality
@@ -423,13 +411,22 @@ export const validateAudioUrl = async (
       return { valid: false, httpStatus: resp.status }
     }
 
-    const { ext: urlExt, source: extSource } = extractFileExtension(resp.headers, url)
+    let { ext: urlExt, source: extSource } = extractFileExtension(resp.headers, url)
+    const contentType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+    const contentTypeExt = AUDIO_CONTENT_TYPES[contentType] || ''
 
     if (!urlExt && isNonAudioContentType(resp.headers, url)) {
       logger(
         `❌ 响应为非音频Content-Type，URL无效 (status=${resp.status} ct=${resp.headers.get('content-type')} url=${url})`
       )
       return { valid: false, format: '', httpStatus: resp.status }
+    }
+
+    if (urlExt && !isPlayableFormat(urlExt) && isNonAudioContentType(resp.headers, url)) {
+      logger(
+        `❌ URL 后缀 ${urlExt} 不可播放，且 Content-Type=${contentType} 非音频，URL无效 (status=${resp.status} url=${url})`
+      )
+      return { valid: false, format: urlExt, httpStatus: resp.status }
     }
 
     if (!skipFormatCheck) {
@@ -440,10 +437,18 @@ export const validateAudioUrl = async (
       }
 
       if (urlExt && !isPlayableFormat(urlExt)) {
-        logger(`❌ 格式不在白名单: ${urlExt}，URL=${url}`)
-        logger(`白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)
-        logger('========== 验证结束: 无法播放 ==========')
-        return { valid: false, format: urlExt, httpStatus: resp.status }
+        // Unknown extension (e.g. NetEase cloud-drive `.data`) is not proof of a bad file;
+        // the response Content-Type is. Trust it only when it says audio.
+        if (contentTypeExt) {
+          logger(`URL 后缀 ${urlExt} 不在白名单，但 Content-Type=${contentType}，按 ${contentTypeExt} 处理`)
+          urlExt = contentTypeExt
+          extSource = 'Content-Type'
+        } else {
+          logger(`❌ 格式不在白名单: ${urlExt}，URL=${url}`)
+          logger(`白名单: ${Array.from(PLAYABLE_EXTENSIONS).join(', ')}`)
+          logger('========== 验证结束: 无法播放 ==========')
+          return { valid: false, format: urlExt, httpStatus: resp.status }
+        }
       }
     }
 

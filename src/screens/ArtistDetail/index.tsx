@@ -1,13 +1,11 @@
 import { memo, useEffect, useRef, useState, useCallback } from 'react'
-import { View, TouchableOpacity } from 'react-native'
 import SongList from './SongList'
 import { getArtistPic } from './Header'
 import Aside from '@/screens/Home/Horizontal/Aside'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
-import HeroWashBackground from '@/screens/SonglistDetail/components/HeroWashBackground'
-import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
+import { DetailPageShell } from '@/screens/SonglistDetail/DetailPageFrame'
+import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import { pop } from '@/navigation'
 import wyApi from '@/utils/musicSdk/wy/artist'
 import txApi from '@/utils/musicSdk/tx/artist'
@@ -15,7 +13,6 @@ import kgApi from '@/utils/musicSdk/kg/artist'
 import { toast } from '@/utils/tools'
 import { setComponentId } from '@/core/common'
 import PlayerBar from '@/components/player/PlayerBar'
-import { createStyle } from '@/utils/tools'
 import {
   getArtistCache,
   setArtistCache,
@@ -24,13 +21,10 @@ import {
   setArtistDetailCache,
 } from '@/core/cache'
 import { useSettingValue } from '@/store/setting/hook.ts'
-import playerState from '@/store/player/state'
-import listState from '@/store/list/state'
-import { LIST_IDS } from '@/config/constant'
+import { registerListLocator } from '@/core/listLocator'
 
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import { log } from '@/utils/log'
-import FloatingMultiSelectBar from '@/components/FloatingMultiSelectBar'
 
 const SONG_LIMIT = 100
 const ALBUM_LIMIT = 100
@@ -75,9 +69,6 @@ export default memo(
     const statusBarHeight = useStatusbarHeight()
     const { width: winWidth, height: winHeight } = useWindowSize()
     const isLandscape = winWidth > winHeight
-    const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
-    const [selectMode, setSelectMode] = useState<'single' | 'range'>('single')
-    const [isSelectAll, setIsSelectAll] = useState(false)
 
     const handleSongListUpdate = useCallback((newList: LX.Music.MusicInfoOnline[]) => {
       setSongs((prev) => ({
@@ -87,26 +78,18 @@ export default memo(
     }, [])
 
     useEffect(() => {
-      const handleJumpPosition = () => {
-        let listId = playerState.playMusicInfo.listId
-        if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-        if (listId !== `artist_detail_${getArtistListKey(artistInfo)}`) return
-
-        const musicInfo = playerState.playMusicInfo.musicInfo as LX.Music.MusicInfoOnline
-        if (musicInfo) {
+      const locateKey = `artist_detail_${getArtistListKey(artistInfo)}`
+      return registerListLocator(locateKey, {
+        priority: 10,
+        scroll: (musicInfo) => {
           if (songs.list.length) {
-            songListRef.current?.scrollToInfo(musicInfo)
+            songListRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
           } else {
-            pendingScrollInfoRef.current = musicInfo
+            pendingScrollInfoRef.current = musicInfo as LX.Music.MusicInfoOnline
           }
-        }
-      }
-
-      global.app_event.on('jumpListPosition', handleJumpPosition)
-      return () => {
-        global.app_event.off('jumpListPosition', handleJumpPosition)
-      }
-    }, [artistInfo.id, songs.list])
+        },
+      })
+    }, [artistInfo.id, artistInfo.mid, artistInfo.source, songs.list])
     useEffect(() => {
       if (pendingScrollInfoRef.current && songs.list.length) {
         setTimeout(() => {
@@ -325,127 +308,40 @@ export default memo(
         }
       : (artistInfo ?? {})
 
-    const theme = useTheme()
     const artistPic = getArtistPic(displayArtist)
-
-    const handleMultiSelectModeChange = useCallback((isMulti: boolean) => {
-      setIsMultiSelectMode(isMulti)
-      if (!isMulti) {
-        setIsSelectAll(false)
-        setSelectMode('single')
-      }
-    }, [])
-
-    const handleSwitchSelectMode = useCallback((mode: 'single' | 'range') => {
-      setSelectMode(mode)
-      songListRef.current?.switchSelectMode(mode)
-    }, [])
-
-    const handleSelectAll = useCallback((isAll: boolean) => {
-      setIsSelectAll(isAll)
-      songListRef.current?.selectAll(isAll)
-    }, [])
-
-    const handleExitSelectMode = useCallback(() => {
-      setIsMultiSelectMode(false)
-      setIsSelectAll(false)
-      setSelectMode('single')
-      songListRef.current?.exitMultiSelectMode()
-    }, [])
+    const pageBaseColor = useDetailPageBaseColor(artistPic)
 
     return (
-      <View style={[styles.page, { backgroundColor: theme['c-main-background'] }]}>
-        <HeroWashBackground pic={artistPic} />
-        <View style={styles.container}>
-          {isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
-          <View style={styles.contentCol}>
-            <View
-              style={[styles.backButtonWrap, { paddingTop: statusBarHeight }]}
-              pointerEvents="box-none"
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => void pop(componentId)}
-                style={styles.backBtn}
-              >
-                <View style={styles.backIconBg}>
-                  <Icon name="chevron-left" color="#fff" size={22} />
-                </View>
-              </TouchableOpacity>
-            </View>
+      <DetailPageShell
+        pageBaseColor={pageBaseColor}
+        heroPic={artistPic}
+        statusBarHeight={statusBarHeight}
+        showBackButton
+        onBack={() => void pop(componentId)}
+        asideSlot={isLandscape ? <Aside onNavigate={() => void pop(componentId)} /> : null}
+      >
+        <SongList
+          componentId={componentId}
+          artist={displayArtist}
+          source={artistInfo.source}
+          songs={songs}
+          albums={albums}
+          activeTab={activeTab}
+          ref={songListRef as any}
+          artistId={getArtistListKey(artistInfo)}
+          albumViewMode={albumViewMode}
+          onTabChange={handleTabChange}
+          onSortChange={handleSortChange}
+          onLoadMoreSongs={handleLoadMoreSongs}
+          onLoadMoreAlbums={handleLoadMoreAlbums}
+          onRefresh={handleRefresh}
+          onAlbumViewModeChange={handleAlbumViewModeChange}
+          onSongListUpdate={handleSongListUpdate}
+          playingId={playerMusicInfo?.id}
+        />
 
-            <SongList
-              componentId={componentId}
-              artist={displayArtist}
-              source={artistInfo.source}
-              songs={songs}
-              albums={albums}
-              activeTab={activeTab}
-              ref={songListRef as any}
-              artistId={getArtistListKey(artistInfo)}
-              albumViewMode={albumViewMode}
-              onTabChange={handleTabChange}
-              onSortChange={handleSortChange}
-              onLoadMoreSongs={handleLoadMoreSongs}
-              onLoadMoreAlbums={handleLoadMoreAlbums}
-              onRefresh={handleRefresh}
-              onAlbumViewModeChange={handleAlbumViewModeChange}
-              onSongListUpdate={handleSongListUpdate}
-              playingId={playerMusicInfo?.id}
-              isMultiSelectMode={isMultiSelectMode}
-              selectMode={selectMode}
-              isSelectAll={isSelectAll}
-              onSwitchSelectMode={handleSwitchSelectMode}
-              onSelectAll={setIsSelectAll}
-              onExitSelectMode={handleExitSelectMode}
-              onMultiSelectModeChange={handleMultiSelectModeChange}
-            />
-
-            <PlayerBar componentId={componentId} isHome={isLandscape} />
-          </View>
-          <FloatingMultiSelectBar
-            visible={isMultiSelectMode}
-            selectMode={selectMode}
-            isSelectAll={isSelectAll}
-            onSwitchMode={handleSwitchSelectMode}
-            onSelectAll={handleSelectAll}
-            onExitSelectMode={handleExitSelectMode}
-            onDownload={() => songListRef.current?.batchDownload()}
-          />
-        </View>
-      </View>
+        <PlayerBar componentId={componentId} isHome={isLandscape} />
+      </DetailPageShell>
     )
   }
 )
-
-const styles = createStyle({
-  page: { flex: 1 },
-  container: {
-    flex: 1,
-    flexDirection: 'row',
-    position: 'relative',
-  },
-  contentCol: {
-    flex: 1,
-    position: 'relative',
-  },
-  backButtonWrap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    zIndex: 10,
-    paddingLeft: 12,
-    paddingBottom: 8,
-  },
-  backBtn: {
-    padding: 4,
-  },
-  backIconBg: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(0,0,0,0.28)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-})

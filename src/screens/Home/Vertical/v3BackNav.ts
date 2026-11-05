@@ -28,6 +28,12 @@ export const isEntityNav = (id: string) => ENTITY_NAV_IDS.includes(id as NAV_ID_
 /** 最近一次停留的实体页（工具页返回的目标） */
 let lastEntityNavId: NAV_ID_Type = 'nav_love'
 
+/** 当前可见的导航页顺序（由 `Main` 注册）。返回时按它向前找最近的实体页 */
+let visibleIds: string[] = []
+export const setVisibleNavIds = (ids: string[]) => {
+  visibleIds = ids
+}
+
 /** 由 `Main.tsx` 在 `navActiveId` 变化时调用，只在落到实体页时更新 */
 export const trackEntityNav = (id: NAV_ID_Type) => {
   if (isEntityNav(id)) lastEntityNavId = id
@@ -35,8 +41,80 @@ export const trackEntityNav = (id: NAV_ID_Type) => {
 
 export const getLastEntityNavId = () => lastEntityNavId
 
-/** 工具页返回：切回上一个实体页 */
+/**
+ * 返回相关的运行时快照（2026-11-03 排查"侧滑返回失效"用）。
+ * `Main` 的返回 handler 每次触发都会打印它：
+ *   · `current` —— 系统认为当前是哪一页；
+ *   · `lastEntityNavId` —— 记住的上一个实体页（工具页的返回目标）；
+ *   · `visibleIds` —— pager 当前可见页顺序（兜底查找用）。
+ * 这三者只要有一个对不上，就能立刻看出是"没有工具页"还是"记住了错的实体页"。
+ */
+export const getBackDebugState = () => ({
+  current: commonState.navActiveId,
+  lastEntityNavId,
+  visibleIds,
+  /** 组件栈（RNN 的 appear/disappear 维护）：用于判断上面是否压着 screen / modal */
+  screens: commonState.componentIds.map((item) => item.name).join('|'),
+})
+
+/**
+ * 首页是否在最上层。
+ *
+ * ⚠️ 2026-11-04 修「公告弹窗打开时按返回，退的是下面的设置子页」：
+ * 之前用 `componentIds.length > 1` 判断"上面有没有东西"，但 RNN 的 **Modal**
+ * 不一定按预期计入那个数组；更可靠的是看**栈顶是不是首页**。
+ * 只要栈顶不是 home（播放详情、公告/版本弹窗、主题编辑器…），首页与设置的返回处理一律让位，
+ * 由那一层自己消费。
+ */
+export const isHomeOnTop = () => {
+  /*
+    ⚠️ 2026-11-04 第二次修正：上一版拿"栈顶名字是否等于 home"判断，结果**全都不拦截**了
+    （`componentIds` 里存的是 RNN 注册名，不是 `COMPONENT_IDS` 枚举，比较永远不成立）。
+    现在恢复成"只有首页一个 component 时才由它处理"，这是唯一可靠的判据。
+    Overlay（公告 / 版本弹窗）不进入这个数组，所以它们自己处理返回 —— 见 `AnnouncementModal`。
+  */
+  return commonState.componentIds.length <= 1
+}
+
+/**
+ * 工具页返回：切回**进入工具页之前停留的那个实体页**。
+ *
+ * ⚠️ 2026-11-03 第四版（现场日志 `nav_theme => nav_onedrive`）：
+ * 上一版按"可见页顺序向前找最近的实体页"，但工具组排在列表末尾，
+ * 它前面紧挨着的是**云盘**（`nav_onedrive`）—— 于是从任何工具页返回都回到云盘，
+ * 用户要的是"我刚从哪个实体页进来的就回哪"。
+ *
+ * 现在优先用 `lastEntityNavId`（`Main` 在 `navActiveId` 落到实体页时实时记录），
+ * 它记不住时才退回"向前找"。
+ */
 export const backToEntityNav = () => {
+  const current = commonState.navActiveId
+  if (isEntityNav(lastEntityNavId) && lastEntityNavId !== current) {
+    if (__DEV__) {
+      console.log(`[v3Back] backToEntityNav 用 lastEntityNavId：${current} → ${lastEntityNavId}`)
+    }
+    setNavActiveId(lastEntityNavId)
+    return
+  }
+  // 兜底：按可见顺序向前找最近实体页
+  const index = visibleIds.indexOf(current)
+  if (index > 0) {
+    for (let i = index - 1; i >= 0; i--) {
+      const id = visibleIds[i]
+      if (isEntityNav(id)) {
+        if (__DEV__) {
+          console.log(`[v3Back] backToEntityNav 向前找：${current} → ${id}`)
+        }
+        setNavActiveId(id as NAV_ID_Type)
+        return
+      }
+    }
+  }
+  if (__DEV__) {
+    console.log(
+      `[v3Back] backToEntityNav 兜底（可能无效）：current=${current} last=${lastEntityNavId} visible=${visibleIds.join('|')}`
+    )
+  }
   setNavActiveId(lastEntityNavId)
 }
 

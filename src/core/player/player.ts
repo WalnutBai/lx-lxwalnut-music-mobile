@@ -33,6 +33,7 @@ import {
   normalizeLyricTimeTags,
   buildUntimedLyric,
   getLyricPlainLines,
+  isWyCloudMusic,
 } from '@/core/music/utils'
 import { getLogFilter } from '@/utils/debugLog'
 import { validateAudioUrl } from '@/core/music/urlValidator'
@@ -50,7 +51,7 @@ import { checkIgnoringBatteryOptimization, checkNotificationPermission } from '@
 type RelayTarget = LX.OnlineSource | 'none'
 
 let playIntent = false
-export const setPlayIntent = (val: boolean) => {
+const setPlayIntent = (val: boolean) => {
   playIntent = val
 }
 export const getPlayIntent = () => playIntent
@@ -99,6 +100,14 @@ const resolveRelayMusic = async (
   }
   if (source === 'local') {
     relayLog('转播决策', { ...relayDecision, 结果: '跳过(本地歌曲)' })
+    return null
+  }
+  /*
+    Relay playback ("play NetEase tracks from the configured platform") must never
+    apply to cloud-drive tracks: their only valid source is the user's own cloud file.
+  */
+  if (isWyCloudMusic(currentMusicInfo as LX.Music.MusicInfo)) {
+    relayLog('RELAY_SKIP', { ...relayDecision, reason: 'wy_cloud_track' })
     return null
   }
   if (!isRelayTarget(preferredTarget) || preferredTarget === source) {
@@ -384,12 +393,17 @@ const getMusicPlayUrl = async (
   const isWebDAVMusic =
     'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
   const isLocalMusic = currentMusicInfo.source === 'local'
+  const isWyCloud = isWyCloudMusic(currentMusicInfo as LX.Music.MusicInfo)
   const toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
 
   let url: string | null = null
   let resolvedMusicInfo: LX.Music.MusicInfo | LX.Download.ListItem = musicInfo
 
-  if (!isLocalMusic && toggleMusicInfo) {
+  /*
+    A cloud-drive track only exists on the user's cloud; a stored "source switch"
+    (from an earlier failed attempt) must not hijack it with another platform.
+  */
+  if (!isLocalMusic && toggleMusicInfo && !isWyCloud) {
     try {
       url = await getMusicUrl({
         musicInfo: toggleMusicInfo,
@@ -493,12 +507,17 @@ const getMusicPlayUrl = async (
     resolvedMusicInfo as LX.Music.MusicInfoOnline
   )
   const qualitySizes = (resolvedMusicInfo as LX.Music.MusicInfoOnline).meta?._qualitys || {}
+  // Cloud-drive files carry arbitrary names (`*.data`), the extension says nothing about the audio format.
+  if (isWyCloud) console.log('WY_CLOUD event=validate skip_format_check=true reason=cloud_file')
   const validation = await validateAudioUrl(
     url,
     requestedQuality,
     qualitySizes,
     (msg) => console.log(`URL_VALIDATE ${msg}`),
-    { source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source }
+    {
+      source: (resolvedMusicInfo as LX.Music.MusicInfoOnline).source,
+      skipFormatCheck: isWyCloud,
+    }
   )
   const { valid: isValid, actualQuality, qualityConfidence } = validation
   if (isValid && actualQuality && QUALITY_RANK.includes(actualQuality as LX.Quality)) {
@@ -602,6 +621,12 @@ export const setMusicUrl = (
   if (!isRefresh && !diffCurrentMusicInfo(musicInfo)) {
     return
   }
+  if ((originalMusicInfo as LX.Music.MusicInfo).source === 'wy') {
+    const cloudMeta = (originalMusicInfo as LX.Music.MusicInfo).meta as any
+    console.log(
+      `WY_CLOUD event=play_start song="${originalMusicInfo.name}" singer="${originalMusicInfo.singer}" id=${originalMusicInfo.id} cloudSongId=${cloudMeta?.cloudSongId ?? 'none'} metaSongId=${cloudMeta?.songId ?? 'none'} isCloud=${isWyCloudMusic(originalMusicInfo as LX.Music.MusicInfo)}`
+    )
+  }
 
   global.lx.playerResolvedMusicId = ''
 
@@ -661,6 +686,11 @@ export const setMusicUrl = (
       global.lx.gettingUrlId = ''
       clearLoadTimeout()
       setStatusText('')
+      if (isWyCloudMusic(originalMusicInfo as LX.Music.MusicInfo)) {
+        console.log(
+          `WY_CLOUD event=play_submit song="${originalMusicInfo.name}" id=${originalMusicInfo.id} url=${result.url}`
+        )
+      }
       setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
       if (settingState.setting['player.enableCacheValidation']) {
         recordOfflineUrl(musicInfo, result.url, effectiveQuality)
@@ -685,6 +715,11 @@ export const setMusicUrl = (
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
+      if (isWyCloudMusic(originalMusicInfo as LX.Music.MusicInfo)) {
+        console.log(
+          `WY_CLOUD event=play_failed song="${originalMusicInfo.name}" id=${originalMusicInfo.id} reason=${message}`
+        )
+      }
       setStatusText(message)
       global.app_event.error()
     })

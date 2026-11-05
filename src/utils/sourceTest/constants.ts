@@ -20,7 +20,6 @@ export const qualityLevels = [
   '128k',
 ] as const
 
-export type QualityLevel = (typeof qualityLevels)[number]
 export const getSourceLogTag = (sourceId: SourceId): string =>
   sourceId === 'tx' ? 'QQ' : sourceId.toUpperCase()
 

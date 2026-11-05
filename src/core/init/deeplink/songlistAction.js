@@ -1,44 +1,6 @@
 import { playSonglist } from './playSonglist'
 import { dataVerify, sourceVerify } from './utils'
 
-//       path: '/songList/detail',
-//       query: {
-//         source: params.source,
-//         id: params.id,
-//       },
-//     })
-//   } else if (params.url) {
-//     router[route.path == '/songList/detail' ? 'replace' : 'push']({
-//       path: '/songList/detail',
-//       query: {
-//         source: params.source,
-//         id: params.url,
-//       },
-//     })
-//   }
-// }
-//       source: null,
-//       id: null,
-//       url: null,
-//     }
-//       songlistInfo = data
-//     } else {
-//       songlistInfo.source = paths[0]
-//       songlistInfo.url = paths[1]
-//     }
-
-//     sourceVerify(songlistInfo.source)
-
-//     songlistInfo = dataVerify([
-//       { key: 'source', types: ['string'] },
-//       { key: 'id', types: ['string', 'number'], max: 64 },
-//       { key: 'url', types: ['string'], max: 500 },
-//     ], songlistInfo)
-
-//     handleOpenSonglist(songlistInfo)
-//     focusWindow()
-//   }
-// }
 
 const handlePlaySonglist = async ({ paths, data }) => {
   let songlistInfo = {

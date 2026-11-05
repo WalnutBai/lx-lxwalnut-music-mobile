@@ -1,27 +1,7 @@
 import { Animated } from 'react-native'
 
-// ── [ABC] 取证：确认这份代码到底有没有被加载（调完删） ──
-if (__DEV__) {
-  console.log('[ABC] bundle loaded: homePageTransition v2')
-}
-
-/*
-  ── [ABC] 计时取证（调完删） ──
-  以"点击那一刻"为 0，后续每一步都打印相对毫秒数，用来定位延迟到底花在哪：
-  点击 → 开关状态更新 → 位移动画启动 → 落定 → 抽屉状态落定
-*/
-let tapAt = 0
-
-export const abcTap = (extra = '') => {
-  tapAt = Date.now()
-  if (__DEV__) console.log(`[ABC] +0ms ① 点击 ${extra}`)
-}
-
-export const abcLog = (label: string, extra = '') => {
-  if (!__DEV__) return
-  const dt = tapAt ? Date.now() - tapAt : 0
-  console.log(`[ABC] +${dt}ms ${label} ${extra}`)
-}
+/* 取证日志已清理（2026-11-03）：`[ABC]` 计时、`[ABC-PAGE]` 页面角色日志全部删除，
+   只保留帧率探针 `drawerProbeTransition`（抽屉与工具页共用，便于对比）。 */
 
 /**
  * 首页「整块推走」的唯一进度值。
@@ -51,4 +31,22 @@ export const registerHomePageSettle = (handler: () => void) => {
 
 export const notifyHomePageSettle = () => {
   settleHandler?.()
+}
+
+/**
+ * 「无动画展开抽屉」的注册点（2026-11-03）。
+ * 工具页返回实体页时，抽屉要看起来一直开着 —— 用 `changeMenuVisible(true)` 会播滑入动画，
+ * 视觉上就是"关掉再打开"。这里直接走 `DrawerLayoutFixed.openDrawerInstant()`。
+ */
+let openInstantHandler: (() => void) | null = null
+
+export const registerHomePageOpenInstant = (handler: () => void) => {
+  openInstantHandler = handler
+  return () => {
+    if (openInstantHandler === handler) openInstantHandler = null
+  }
+}
+
+export const notifyHomePageOpenInstant = () => {
+  openInstantHandler?.()
 }

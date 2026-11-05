@@ -24,8 +24,10 @@ const FAB_BOTTOM = 24
 /** 列表底部留白：按钮 56 高 + 底部固定距离 + 16 余量，保证最后一张卡不被按钮压住 */
 const CONTENT_BOTTOM = FAB_BOTTOM + 56 + 16
 
-export default memo(() => {
+export default memo(({ onBack }: { onBack?: () => void } = {}) => {
   const t = useI18n()
+  // 作为独立 screen（RNN push）时由宿主传入 pop；仍在首页 pager 里时回实体页
+  const handleBack = onBack ?? backToEntityNav
   const padding = getIconSize(15)
   const sheetRef = useRef<PluginInstallSheetType>(null)
   const [sheetVisible, setSheetVisible] = useState(false)
@@ -37,7 +39,7 @@ export default memo(() => {
       <PageTopBar
         title={t('my_page_section_plugin')}
         right={<PluginManageHeaderActions />}
-        onBack={backToEntityNav}
+        onBack={handleBack}
       />
       <ScrollView
         keyboardShouldPersistTaps="always"

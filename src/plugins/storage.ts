@@ -141,23 +141,6 @@ export const getDataMultiple = async <T extends readonly string[]>(keys: T) => {
   })
 }
 
-export const exportDataSnapshot = async (exclude: (key: string) => boolean = () => false) => {
-  const keys = (await getAllKeys()).filter(
-    (key) => !key.startsWith(PART_MARKER) && !key.startsWith(LEGACY_MARKER) && !exclude(key)
-  )
-  const entries = await Promise.all(
-    keys.map(async (key) => {
-      const raw = await AsyncStorage.getItem(key)
-      if (raw == null) return [key, null] as [string, unknown]
-      if (raw.startsWith(PART_MARKER) || raw.startsWith(LEGACY_MARKER)) {
-        return [key, await getData(key)] as [string, unknown]
-      }
-      const parsed = tryParse<unknown>(raw, key)
-      return [key, parsed === null ? { __lxRawStorageValue: raw } : parsed] as [string, unknown]
-    })
-  )
-  return Object.fromEntries(entries.filter(([, value]) => value !== null))
-}
 
 export const importDataSnapshot = async (
   snapshot: Record<string, unknown>,
@@ -214,13 +197,5 @@ export const removeDataMultiple = async (keys: string[]) => {
   }
 }
 
-export const clearAll = async () => {
-  try {
-    await AsyncStorage.clear()
-  } catch (e: any) {
-    log.error(`STORAGE clear_all_failed stage=clear reason=${e.message}`)
-    throw e
-  }
-}
 
 export { useAsyncStorage } from '@react-native-async-storage/async-storage'

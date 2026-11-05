@@ -84,7 +84,6 @@ const ThemeItem = ({
             }}
             imageStyle={{ borderRadius: 4 }}
             source={image}
-            onLoad={() => console.log('[Theme] Thumbnail loaded:', JSON.stringify(image))}
             onError={(e) =>
               console.error('[Theme] Thumbnail error:', e.nativeEvent, JSON.stringify(image))
             }
@@ -293,7 +292,6 @@ export default memo(() => {
   )
 
   const handleDeleteTheme = useCallback(async () => {
-    console.log('[Theme Remove] 删除按钮点击, activeUserTheme =', activeUserTheme?.id)
     if (!activeUserTheme) {
       toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
       return
@@ -302,9 +300,7 @@ export default memo(() => {
     if (settingState.setting['theme.id'] === themeId) {
       setTheme('green')
     }
-    console.log('[Theme Remove] 即将调用 removeTheme, themeId =', themeId)
     await removeTheme(themeId)
-    console.log('[Theme Remove] removeTheme 已返回')
     refreshThemes()
     toast(t('theme_edit_modal__remove_success'))
   }, [activeUserTheme, t, refreshThemes])

@@ -2,21 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Dimensions, InteractionManager, useWindowDimensions, View } from 'react-native'
 import DrawerNav from './DrawerNav'
 import Main from './Main'
-import PlayerBar from '@/components/player/PlayerBar'
-import { isDockLayout } from './uiLayout'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
-import { useSettingDetailTitle, useHideHomeHeader } from '@/store/common/hook'
 import { COMPONENT_IDS } from '@/config/constant'
 import DrawerLayoutFixed, {
   type DrawerLayoutFixedType,
 } from '@/components/common/DrawerLayoutFixed'
 import { scaleSizeW } from '@/utils/pixelRatio'
-import { useHideBottomPlayer } from '@/hooks/useHideBottomPlayer'
 import { LIQUID_GLASS_SOURCE_ID } from '@/components/player/PlayerBar/LiquidGlass'
 import { setNavActiveId } from '@/core/common'
 import commonState from '@/store/common/state'
-import { abcLog, homePageTransitionProgress, registerHomePageSettle } from './homePageTransition'
+import {
+  homePageTransitionProgress,
+  registerHomePageOpenInstant,
+  registerHomePageSettle,
+} from './homePageTransition'
+// 工具页覆盖层：只盖在上面，实体页与侧边栏完全不动
+import ToolOverlay from './ToolOverlay'
 
 const MAX_WIDTH = scaleSizeW(420)
 
@@ -29,12 +30,12 @@ const Content = ({
 }) => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
-  const settingDetailTitle = useSettingDetailTitle()
-  const isFullscreenDetail = useHideHomeHeader()
-  const hideBottomPlayer = useHideBottomPlayer()
-  const useDockShell = isDockLayout()
-  const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
-  const theme = useTheme()
+
+  /*
+    抽屉锁定状态变化时打一条（2026-11-03 侧边栏失效排查）：
+    锁上之后汉堡会永远点不开，而"什么时候锁的"往往发生在别的页面。
+    只在**状态翻转**时打印，不刷屏。
+  */
 
   useEffect(() => {
     const handleSoloBack = () => {
@@ -78,41 +79,15 @@ const Content = ({
   const navigationView = useCallback(() => (navMounted ? <DrawerNav /> : null), [navMounted])
   // console.log('render drawer content')
 
-  if (useDockShell) {
-    return (
-      <View style={styles.dockContainer}>
-        <View style={styles.dockGlassSource} nativeID={LIQUID_GLASS_SOURCE_ID} collapsable={false}>
-          <Main />
-        </View>
-        {isFullscreenDetail || hideBottomPlayer ? null : (
-          <View style={styles.dockRow}>
-            {isFixedBottomPlayer ? (
-              <PlayerBar componentId={componentId} isHome />
-            ) : (
-              floatingPlayerSlot
-            )}
-          </View>
-        )}
-      </View>
-    )
-  }
-
   const { width: windowWidth } = useWindowDimensions()
   // 拿不到宽度时兜底，绝不能让位移距离变成 0 / NaN（那会让整块不动、页面全叠在一起）
   const hostWidth = Math.max(1, Math.round(windowWidth || Dimensions.get('window').width || 360))
-  const hostTranslateStyle = useMemo(
-    () => ({
-      transform: [
-        {
-          translateX: homePageTransitionProgress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0, -hostWidth],
-          }),
-        },
-      ],
-    }),
-    [hostWidth]
-  )
+  /*
+    宿主**不再整块平移**（2026-11-03）：那一层包着 `DrawerLayoutFixed`（侧栏在里面），
+    任何整块位移都会把侧栏带出屏幕。转场改由每页自己平移（`Main.tsx` 的 `PageLayer`），
+    宿主与侧栏全程不动。`hostWidth` 仍给子节点做布局兜底。
+  */
+  const hostTranslateStyle = useMemo(() => ({}), [])
 
   // 挂载即复位：绝不能让上一次会话残留的位移值(1)把宿主留在 -W
   useEffect(() => {
@@ -125,11 +100,19 @@ const Content = ({
     () =>
       registerHomePageSettle(() => {
         // ── [ABC] 取证（调完删） ──
-        abcLog('⑥ 抽屉状态落为关闭')
-        drawer.current?.closeDrawerInstant()
+              drawer.current?.closeDrawerInstant()
       }),
-    []
-  )
+      []
+      )
+
+      // 工具页返回实体页：抽屉**无动画**展开（看起来一直开着，而不是关掉再滑出来）
+      useEffect(
+      () =>
+        registerHomePageOpenInstant(() => {
+          drawer.current?.openDrawerInstant()
+        }),
+      []
+      )
 
   return (
     /*
@@ -152,7 +135,13 @@ const Content = ({
           widthPercentageMax={MAX_WIDTH}
           visibleNavNames={[COMPONENT_IDS.home]}
           drawerPosition={drawerLayoutPosition}
-          drawerLockMode={settingDetailTitle || isFullscreenDetail ? 'locked-closed' : undefined}
+          /*
+            ⚠️ **永不锁定抽屉**（2026-11-03 用户明确要求：侧边栏不允许被关闭）。
+            以前这里会因 `settingDetailTitle`（设置子页）/ `isFullscreenDetail`（全屏详情计数）
+            变成 `locked-closed`，副作用就是"进设置子页，抽屉被顺手关掉"，甚至泄漏后永久打不开。
+            抽屉本来就压在覆盖层之下，锁它没有任何收益，只剩风险。
+          */
+          drawerLockMode={undefined}
           renderNavigationView={navigationView}
           sourceNativeId={LIQUID_GLASS_SOURCE_ID}
           overlayContent={floatingPlayerSlot}
@@ -169,6 +158,12 @@ const Content = ({
           <Main />
         </DrawerLayoutFixed>
       </Animated.View>
+
+      {/*
+        工具页覆盖层（2026-11-03）：挂在 `DrawerLayoutFixed` **外面** ⇒ 层级高于抽屉。
+        打开/关闭只动这一层，实体页与侧边栏焊在原地。
+      */}
+      <ToolOverlay />
     </View>
   )
 }
@@ -181,18 +176,6 @@ const styles = {
   },
   // 位移层本身：不裁切，否则右外侧一屏的目标页会被切掉
   transitionLayer: {
-    flex: 1,
-  },
-  dockRow: {
-    width: '100%' as const,
-    justifyContent: 'center' as const,
-    zIndex: 50,
-  },
-  dockContainer: {
-    flex: 1,
-    position: 'relative' as const,
-  },
-  dockGlassSource: {
     flex: 1,
   },
 }

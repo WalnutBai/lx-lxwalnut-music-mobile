@@ -1,3 +1,4 @@
+import { InteractionManager } from 'react-native'
 import { hideDesktopLyric } from './desktopLyric'
 import { exitApp as utilExitApp, setStartupThemeMode } from '@/utils/nativeModules/utils'
 import { updateWidget } from '@/utils/nativeModules/musicWidget'
@@ -101,19 +102,39 @@ export const removeComponentId = (id: string) => {
   commonActions.removeComponentId(id)
 }
 
+/*
+  `setNavActiveId` runs inside the frame that commits the page transition, so everything it
+  does synchronously is paid by that frame. `updateSetting` there used to merge the whole
+  setting object, JSON-serialise it, call `setStartupThemeMode` (a native module call) and
+  broadcast `configUpdated` to every mounted `useSettingValue` subscriber before the page had
+  even moved.
+
+  `common.lastOnlinePlaylistNavId` / `common.lastDriveNavId` are only read by the next nav tap
+  (`getLastOnlinePlaylistNavId` / `getLastDriveNavId`) and by the drive page on mount. Keeping
+  the in-memory value synchronous preserves those readers, while the merge / broadcast /
+  storage write can wait for the running transition to finish. `saveViewPrevState` is already
+  throttled by 1000ms, but its leading call still serialised on this frame, so it moves too.
+*/
 export const setNavActiveId = (id: Parameters<typeof commonActions.setNavActiveId>['0']) => {
   const previousId = commonState.navActiveId
   if (id == previousId) return
-  if (id === 'nav_my_playlist' || id === 'nav_tx_playlist' || id === 'nav_kg_playlist') {
-    updateSetting({ 'common.lastOnlinePlaylistNavId': id })
-  } else if (id === 'nav_onedrive' || id === 'nav_webdav') {
-    updateSetting({ 'common.lastDriveNavId': id })
+  const persistKey: 'common.lastOnlinePlaylistNavId' | 'common.lastDriveNavId' | null =
+    id === 'nav_my_playlist' || id === 'nav_tx_playlist' || id === 'nav_kg_playlist'
+      ? 'common.lastOnlinePlaylistNavId'
+      : id === 'nav_onedrive' || id === 'nav_webdav'
+        ? 'common.lastDriveNavId'
+        : null
+  if (persistKey) {
+    // In memory only (no merge, no stringify, no broadcast): keeps the readers above correct.
+    ;(settingState.setting as unknown as Record<string, unknown>)[persistKey] = id
   }
   commonActions.setNavActiveId(id)
-  if (id != 'nav_setting' && id != 'nav_play_history') {
-    commonActions.setLastNavActiveId(id)
-    saveViewPrevState({ id })
-  }
+  const shouldRecordPrev = id != 'nav_setting' && id != 'nav_play_history'
+  if (shouldRecordPrev) commonActions.setLastNavActiveId(id)
+  InteractionManager.runAfterInteractions(() => {
+    if (persistKey) updateSetting({ [persistKey]: id } as Partial<LX.AppSetting>)
+    if (shouldRecordPrev) saveViewPrevState({ id })
+  })
 }
 
 export const getLastOnlinePlaylistNavId = () =>
@@ -132,9 +153,16 @@ export const setSettingDetailTitle = (title: string | null) => {
 }
 
 export const requestFullscreenDetail = (navId: string) => {
+  /*
+    抽屉「莫名打不开」的头号嫌疑（2026-11-03）：这两个计数一旦失衡，
+    `isFullscreenDetail` 会一直为真 → `drawerLockMode='locked-closed'` → 汉堡永远点不开。
+    进出成对打印，一眼能看出是哪一次没释放。
+  */
+  if (__DEV__) console.log(`[全屏计数] +1 nav=${navId}`)
   commonActions.requestFullscreenDetail(navId)
 }
 export const releaseFullscreenDetail = (navId: string) => {
+  if (__DEV__) console.log(`[全屏计数] -1 nav=${navId}`)
   commonActions.releaseFullscreenDetail(navId)
 }
 export const requestSettingDetailBack = () => {

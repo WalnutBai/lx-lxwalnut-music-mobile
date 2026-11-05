@@ -78,7 +78,7 @@ export const getBatchMusicQualityInfo = (hashList) => {
   return requestObj
 }
 
-export const getHashFromItem = (item) => {
+const getHashFromItem = (item) => {
   if (item.hash) return item.hash
   if (item.FileHash) return item.FileHash
   if (item.audio_info && item.audio_info.hash) return item.audio_info.hash

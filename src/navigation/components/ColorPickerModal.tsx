@@ -292,7 +292,7 @@ const ColorPickerModal = memo(
     useBackHandler(() => {
       handleCancel()
       return true
-    })
+    }, 'ColorPickerModal')
 
     const panelAnimatedStyle = useAnimatedStyle(
       () => ({

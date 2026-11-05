@@ -15,18 +15,18 @@ import { usePlayMusicInfo } from '@/store/player/hook'
 import { useI18n } from '@/lang'
 import { confirmDialog, toast } from '@/utils/tools'
 import { removeSongs, updateSongsMeta, deleteLocalSongs } from '../store'
-import { type LocalMusicSortType } from '../config'
+import { type LocalMusicSortType, LOCAL_MUSIC_LIST_ID } from '../config'
 import LocalSongRow, { ITEM_HEIGHT } from '../components/LocalSongRow'
 import FileInfoModal, { type FileInfoModalType } from '../components/FileInfoModal'
 import { playSongs, toMusicInfo } from '../utils'
 import type { LocalSong } from '../types'
-import playerState from '@/store/player/state'
 import type { MutableRefObject } from 'react'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
 import { getPageScale } from '@/utils/pixelRatio'
 import { useFontSize } from '@/store/common/hook'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
+import { getActiveNavId, registerListLocator } from '@/core/listLocator'
 
 export default ({
   songs,
@@ -70,7 +70,11 @@ export default ({
   const flatListRef = useRef<FlatList>(null)
   const [batchMeta, setBatchMeta] = useState({ name: '', singer: '', album: '' })
 
-  const sortedSongs = useMemo(() => {
+  // null means the library has not been sorted yet: keeps the whole-library
+  // localeCompare pass out of the render/commit frame of a page switch.
+  const [sortedSongs, setSortedSongs] = useState<LocalSong[] | null>(null)
+
+  useEffect(() => {
     const arr = [...songs]
     switch (sortType) {
       case 'name':
@@ -90,10 +94,11 @@ export default ({
         break
     }
     if (sortOrder === 'desc') arr.reverse()
-    return arr
+    setSortedSongs(arr)
   }, [songs, sortType, sortOrder])
 
   const filteredSongs = useMemo(() => {
+    if (sortedSongs == null) return []
     if (!searchKeyword) return sortedSongs
     const kw = searchKeyword.toLowerCase()
     return sortedSongs.filter((s) =>
@@ -243,17 +248,13 @@ export default ({
   }, [jumpRef, scrollToMusic])
 
   useEffect(() => {
-    const handleJumpPosition = () => {
-      const rawMusicInfo = playerState.playMusicInfo.musicInfo
-      const musicInfo =
-        rawMusicInfo && 'progress' in rawMusicInfo ? rawMusicInfo.metadata.musicInfo : rawMusicInfo
-      if (!musicInfo) return
-      requestAnimationFrame(() => scrollToMusic(musicInfo.id))
-    }
-    global.app_event.on('jumpLocalPosition', handleJumpPosition)
-    return () => {
-      global.app_event.off('jumpLocalPosition', handleJumpPosition)
-    }
+    return registerListLocator(LOCAL_MUSIC_LIST_ID, {
+      navId: 'nav_local_music',
+      isActive: () => getActiveNavId() === 'nav_local_music',
+      scroll: (musicInfo) => {
+        requestAnimationFrame(() => scrollToMusic(musicInfo.id))
+      },
+    })
   }, [scrollToMusic])
 
   const renderItem = useCallback(
@@ -368,7 +369,7 @@ export default ({
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: bottomSafePadding }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        ListEmptyComponent={emptyComponent}
+        ListEmptyComponent={sortedSongs == null ? null : emptyComponent}
         extraData={manage ? selected : `${showIndex ? 1 : 0}_${playMusicInfo?.id ?? ''}`}
       />
       <Menu

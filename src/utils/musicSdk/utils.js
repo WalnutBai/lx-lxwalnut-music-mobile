@@ -24,30 +24,11 @@ export const formatSingerName = (singers, nameKey = 'name', join = '、') => {
 const readPath = (obj, path) =>
   path.split('.').reduce((acc, key) => (acc == null ? acc : acc[key]), obj)
 
-const collectAvatarLikeKeys = (obj, prefix = '', depth = 0, out = []) => {
-  if (!obj || typeof obj !== 'object' || depth > 2) return out
-  Object.keys(obj).forEach((key) => {
-    const val = obj[key]
-    const path = prefix ? `${prefix}.${key}` : key
-    if (
-      typeof val === 'string' &&
-      /^https?:/.test(val) &&
-      /(pic|avatar|head|icon|img)/i.test(key)
-    ) {
-      out.push(path)
-    } else if (val && typeof val === 'object' && !Array.isArray(val)) {
-      collectAvatarLikeKeys(val, path, depth + 1, out)
-    }
-  })
-  return out
-}
-
 export const pickAuthorAvatar = (source, obj, candidates = []) => {
   for (const path of candidates) {
     const val = readPath(obj, path)
     if (typeof val === 'string' && val) return val
   }
-  const likeKeys = collectAvatarLikeKeys(obj)
   return ''
 }
 

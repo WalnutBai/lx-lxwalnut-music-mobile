@@ -21,7 +21,7 @@ import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
 import { toast } from '@/utils/tools'
 import { filterOnlineList } from '@/utils/listSearch'
-import { useTheme } from '@/store/theme/hook'
+import { getActiveNavId, registerListLocator } from '@/core/listLocator'
 
 export interface PlaylistLoader {
   getPage: (page: number, isRefresh?: boolean) => Promise<ListDetailInfo>
@@ -35,12 +35,11 @@ export interface MusicListProps {
   playingId: string | null
   searchText: string
   isFuzzySearch: boolean
-  onMultiSelectModeChange?: OnlineListProps['onMultiSelectModeChange']
-  onSelectAllChange?: OnlineListProps['onSelectAllChange']
-  hideMultipleModeBar?: boolean
   ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
   useLocalData?: boolean
   loader?: PlaylistLoader
+  /** Rendered as an in-page overlay, so the host nav page owns it. */
+  isOverlay?: boolean
 }
 
 export interface MusicListType {
@@ -52,8 +51,6 @@ export interface MusicListType {
   exitMultiSelectMode: () => void
   enterMultiSelectMode: () => void
   addAllToSheet: () => void
-  switchSelectMode: (mode: 'single' | 'range') => void
-  selectAll: (isAll: boolean) => void
   batchDownload: () => void
 }
 
@@ -65,18 +62,15 @@ export default forwardRef<MusicListType, MusicListProps>(
       playingId,
       searchText,
       isFuzzySearch,
-      onMultiSelectModeChange,
-      onSelectAllChange,
-      hideMultipleModeBar,
       ListHeaderComponent,
       useLocalData,
       loader,
+      isOverlay,
     },
     ref
   ) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
-    const theme = useTheme()
     const info = useListInfo()
     const fetchPage = useCallback(
       (page: number, isRefresh = false) =>
@@ -135,47 +129,38 @@ export default forwardRef<MusicListType, MusicListProps>(
     const finalIsCreator =
       info.source === 'tx' ? txIsUserCreated : info.source === 'kg' ? kgIsUserCreated : isCreator
 
+    const locateKey = useLocalData ? info.id : `${info.source}__${info.id}`
+
     useEffect(() => {
-      const handleJumpPosition = () => {
-        let listId = playerState.playMusicInfo.listId
-        if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-        if (listId !== `${info.source}__${info.id}`) return
-
-        const musicInfo = playerState.playMusicInfo.musicInfo
-        if (musicInfo) {
-          const currentList = songlistState.listDetailInfo.list
-          const index = currentList.findIndex((m) => m.id === musicInfo.id)
-          if (index > -1) {
-            listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-          } else {
-            const currentListId = `${info.source}__${info.id}`
-            if (listId === currentListId) {
-              void getListMusics(LIST_IDS.TEMP).then((fullList) => {
-                if (fullList.length > currentList.length) {
-                  const castedList = fullList as LX.Music.MusicInfoOnline[]
-                  if (
-                    castedList.length &&
-                    currentList.length &&
-                    castedList[0].id === currentList[0].id
-                  ) {
-                    songlistState.listDetailInfo.list = castedList
-                    fullListRef.current = castedList
-                    setTimeout(() => {
-                      listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-                    }, 200)
-                  }
-                }
-              })
-            }
-          }
+      const scrollToPlaying = (musicInfo: LX.Music.MusicInfo) => {
+        const currentList = songlistState.listDetailInfo.list
+        // Nothing loaded yet: report "unknown" instead of a bogus "not found".
+        if (!currentList.length) return undefined
+        const index = currentList.findIndex((m) => m.id === musicInfo.id)
+        if (index > -1) {
+          listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
+          return true
         }
+        void getListMusics(LIST_IDS.TEMP).then((fullList) => {
+          if (fullList.length <= currentList.length) return
+          const castedList = fullList as LX.Music.MusicInfoOnline[]
+          if (!castedList.length || !currentList.length) return
+          if (castedList[0].id !== currentList[0].id) return
+          songlistState.listDetailInfo.list = castedList
+          fullListRef.current = castedList
+          setTimeout(() => {
+            listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
+          }, 200)
+        })
+        return false
       }
 
-      global.app_event.on('jumpListPosition', handleJumpPosition)
-      return () => {
-        global.app_event.off('jumpListPosition', handleJumpPosition)
-      }
-    }, [info.id, info.source])
+      return registerListLocator(locateKey, {
+        navId: isOverlay ? getActiveNavId() : undefined,
+        priority: isOverlay ? 5 : 10,
+        scroll: scrollToPlaying,
+      })
+    }, [locateKey, isOverlay])
 
     const createDetailInfo = useCallback(
       (detail: typeof songlistState.listDetailInfo.info): DetailInfo => {
@@ -347,12 +332,6 @@ export default forwardRef<MusicListType, MusicListProps>(
             toast(`获取完整歌单失败: ${err?.message ?? err}`)
           }
         },
-        switchSelectMode(mode) {
-          listRef.current?.switchSelectMode(mode)
-        },
-        selectAll(isAll) {
-          listRef.current?.selectAll(isAll)
-        },
         batchDownload() {
           listRef.current?.batchDownload()
         },
@@ -483,16 +462,10 @@ export default forwardRef<MusicListType, MusicListProps>(
         isCreator={finalIsCreator}
         playingId={playingId}
         useLocalData={useLocalData}
-        onMultiSelectModeChange={onMultiSelectModeChange}
-        onSelectAllChange={onSelectAllChange}
-        hideMultipleModeBar={hideMultipleModeBar}
         ListHeaderComponent={ListHeaderComponent}
+        selectionActionsInHeader
         variant="card"
         showIndex
-        cardStyle={{
-          backgroundColor: theme['c-surface'],
-          borderColor: theme['c-surface-border'],
-        }}
       />
     )
   }

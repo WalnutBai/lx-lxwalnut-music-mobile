@@ -55,7 +55,7 @@ import {
 } from '@/screens/Home/Views/TxSubscribedAlbums'
 import { useFollowedArtistRows, FollowedArtistRow } from '@/screens/Home/Views/FollowedArtists'
 
-export type ListRow = {
+type ListRow = {
   id: string
   name: string
   covers: string[]
@@ -69,7 +69,7 @@ export type ListRow = {
 
 export type ManageTab = MyListCategory | 'albums' | 'artists'
 
-export const ROW_CARD_HEIGHT = scaleSizeH(90) - 8
+const ROW_CARD_HEIGHT = scaleSizeH(90) - 8
 export const ROW_STEP = ROW_CARD_HEIGHT + 8
 const LONG_PRESS_MS = 350
 const DRAG_CANCEL_THRESHOLD = 6
@@ -119,7 +119,7 @@ const PlaylistRowMoreBtn = memo(
   }
 )
 
-export interface PlaylistManageArgs {
+interface PlaylistManageArgs {
   source: MyPageSource
   onOpenPlaylist: (listId: string) => void
   onOpenOnlinePlaylist: (info: OnlinePlaylistInfo) => void
@@ -440,7 +440,7 @@ export const usePlaylistManage = ({
   }
 }
 
-export type PlaylistManageState = ReturnType<typeof usePlaylistManage>
+type PlaylistManageState = ReturnType<typeof usePlaylistManage>
 
 export const PlaylistTabs = memo(
   ({ state, onOpenMylist }: { state: PlaylistManageState; onOpenMylist?: () => void }) => {
@@ -689,9 +689,9 @@ export const PlaylistRowItem = memo(
             <Text size={15} numberOfLines={1} style={styles.playlistTitle} color={theme['c-font']}>
               {item.name}
             </Text>
+            {/* 列表行只显示歌曲数：平台标识只在歌单详情页顶部出现（用户 2026-11-03） */}
             <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
               {t('my_page_count_songs', { num: item.total })}
-              {isOnline ? ` · ${platformTitle}` : ''}
             </Text>
           </View>
         </TouchableOpacity>
@@ -906,13 +906,6 @@ const styles = createStyle({
   playlistActions: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  playlistActionBtn: {
-    width: 30,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 3,
   },
   playlistCard: {
     flexDirection: 'row',

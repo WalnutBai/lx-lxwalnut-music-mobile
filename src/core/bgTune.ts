@@ -115,19 +115,6 @@ export const resolveTuneColor = (
 
 export const stopBaseColor = (stop: BgTuneStop): string => stop.src ?? stop.color
 
-export const applyCoverToStops = (
-  stops: BgTuneStop[],
-  rendered: readonly string[]
-): BgTuneStop[] => {
-  let changed = false
-  const next = stops.map((stop, index) => {
-    const color = rendered[index]
-    if (!color || color === stop.color) return stop
-    changed = true
-    return { ...stop, color, src: stop.src ?? stop.color }
-  })
-  return changed ? next : stops
-}
 
 const ORIGINAL_TUNE: BgTuneParams = {
   enabled: true,
@@ -255,8 +242,6 @@ export const normalizeBgTune = (raw: unknown): BgTuneParams => {
   }
 }
 
-export const isSameBgTune = (a: BgTuneParams, b: BgTuneParams) =>
-  JSON.stringify(a) === JSON.stringify(b)
 
 export const formatBgTune = (tune: BgTuneParams): string => JSON.stringify(tune, null, 2)
 

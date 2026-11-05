@@ -141,20 +141,12 @@ const styles = createStyle({
     flexDirection: 'row',
     height: 38,
   },
-  // selector: {
-  //   borderTopLeftRadius: 4,
-  //   borderBottomLeftRadius: 4,
-  // },
   inputContent: {
     flexGrow: 1,
     flexShrink: 1,
-    // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
   input: {
     minWidth: 290,
-    // borderRadius: 4,
-    // borderTopRightRadius: 4,
-    // borderBottomRightRadius: 4,
     paddingTop: 5,
     paddingBottom: 5,
   },

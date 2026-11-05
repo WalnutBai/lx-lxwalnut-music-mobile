@@ -1,4 +1,5 @@
 import musicSdk from '@/utils/musicSdk'
+import { normalizeOnlineMusicInfo } from '@/utils'
 import settingState from '@/store/setting/state'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import { getData, saveData } from '@/plugins/storage'
@@ -262,10 +263,6 @@ export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
   return stored
 }
 
-export const clearFeed = (): void => {
-  invalidate()
-  for (const { id } of FEED_SOURCES) void saveData(KEY_PREFIX + id, null).catch(() => {})
-}
 
 const shuffle = <T>(arr: T[]): T[] => {
   const out = arr.slice()
@@ -312,6 +309,8 @@ const firstCover = (list: OnlineSong[]): string => {
   }
   return ''
 }
+
+const normalizeSongs = (list: OnlineSong[]): OnlineSong[] => normalizeOnlineMusicInfo(list)
 
 const settle = async <T>(label: string, task: () => Promise<T>, fallback: T): Promise<T> => {
   try {
@@ -472,7 +471,7 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
       cookie
         ? settle(
             'tx 每日推荐 30 首',
-            async () => ((await txDailyRec.getDaily30Songs()) ?? []) as OnlineSong[],
+            async () => ((await txDailyRec.getDailyRecommend())?.list ?? []) as OnlineSong[],
             [] as OnlineSong[]
           )
         : Promise.resolve([] as OnlineSong[]),
@@ -769,12 +768,15 @@ export const fetchFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> =
         )
       : []
 
-  feed.featureCards = [...featureCards, ...extraCards]
+  feed.featureCards = [...featureCards, ...extraCards].map((card) => {
+    const songs = normalizeSongs(card.songs)
+    return { ...card, songs, cover: card.cover || firstCover(songs) }
+  })
   feed.playlists = playlists
   feed.boards = boards
-  feed.newSongs = uniqByKey(newSongs, songKey)
-  feed.homeRecommendSongs = uniqByKey(homeRecommendSongs, songKey)
-  feed.kugouRecommendSongs = uniqByKey(kugouRecommendSongs, songKey)
+  feed.newSongs = uniqByKey(normalizeSongs(newSongs), songKey)
+  feed.homeRecommendSongs = uniqByKey(normalizeSongs(homeRecommendSongs), songKey)
+  feed.kugouRecommendSongs = uniqByKey(normalizeSongs(kugouRecommendSongs), songKey)
   feed.artists = artists
   feed.mvs = mvs
   feed.newAlbums = newAlbums

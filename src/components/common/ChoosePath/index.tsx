@@ -122,7 +122,6 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(
     const handleTipsConfirm = () => {
       confirmAlertRef.current?.setVisible(false)
       void requestStoragePermission().then((result) => {
-        // console.log(result)
         setDeny(result == null)
         if (result) {
           listRef.current?.show(

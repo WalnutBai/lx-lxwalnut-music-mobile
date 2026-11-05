@@ -7,7 +7,6 @@ import { setComponentId, setNavActiveId, exitApp, requestSettingDetailBack } fro
 import { COMPONENT_IDS, PLAYER_BAR_SAFE_HEIGHT } from '@/config/constant'
 import Horizontal from './Horizontal'
 import Vertical from './Vertical'
-import { isDockLayout } from './Vertical/uiLayout'
 import { navigations } from '@/navigation'
 import ArtistSelectorManager from '@/components/ArtistSelectorManager'
 import settingState from '@/store/setting/state'
@@ -35,6 +34,9 @@ import XiaomiWebLoginManager from '@/components/XiaomiWebLoginManager.tsx'
 import DownloadBall from '@/components/DownloadBall'
 import ContextSearchManager from '@/components/ContextSearchManager'
 import VideoPlayerManager from '@/components/VideoPlayerManager.tsx'
+import { isHomeOnTop } from './Vertical/v3BackNav'
+// 工具页覆盖层：返回键要能关掉它（它不切 nav，只能靠全局状态判断）
+import { closeToolPage, getToolPage } from '@/core/toolOverlay'
 
 interface Props {
   componentId: string
@@ -53,7 +55,6 @@ export default ({ componentId }: Props) => {
   const lastBackPressed = useRef(0)
   const previousHorizontalModeRef = useRef(isHorizontalMode)
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
-  const isDockShell = isDockLayout()
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
@@ -185,41 +186,97 @@ export default ({ componentId }: Props) => {
 
   useBackHandler(
     useCallback(() => {
-      if (commonState.componentIds.length > 1) return false
-      if (ONLINE_PLAYLIST_GROUP.includes(commonState.navActiveId) && consumeOnlinePlaylistBack()) {
+      /*
+        2026-11-04：这里以前只打印一行"触发 → 返回=true"，看不出**走了哪个分支**。
+        下面每个分支都带编号打日志，日志能直接回答"这一下到底被谁吃了"。
+      */
+      const nav = commonState.navActiveId
+      const online = ONLINE_PLAYLIST_GROUP.includes(nav)
+      const mylistBack = getMylistBackHandler()
+      const settingDetail = Boolean(commonState.settingDetailTitle || global.lx.settingDetailActive)
+      const log = (msg: string) => {
+        if (__DEV__) console.log(`[Home.back] ${msg}`)
+      }
+
+      if (__DEV__) {
+        console.log(
+          `[Home.back] ── 入口 nav=${nav} 栈顶OK=${isHomeOnTop()} 栈=[${commonState.componentIds
+            .map((c) => `${c.name}:${c.id}`)
+            .join(',')}] settingDetailTitle=${JSON.stringify(
+            commonState.settingDetailTitle
+          )} settingDetailActive=${Boolean(
+            (global as any).lx.settingDetailActive
+          )} 在线歌单组=${online} mylistBack=${Boolean(mylistBack)} 距上次返回=${
+            lastBackPressed.current ? `${Date.now() - lastBackPressed.current}ms` : '无'
+          }`
+        )
+      }
+
+      // 栈顶不是首页（公告/版本弹窗、详情页…）→ 让位，别再退下面的层
+      if (!isHomeOnTop()) {
+        log('👉 让位（栈顶不是首页）→ 返回 false')
+        return false
+      }
+
+      /*
+        ⚠️ 工具页（插件 / 主题 / 下载 / 小爱 / 设置）现在都在**覆盖层**里，
+        `navActiveId` 始终是下面那个实体页（日志：`nav=nav_love` 而 `settingDetailTitle="数据管理"`）。
+        所以旧判断 `nav === 'nav_setting'` 永远不成立，返回直接掉到"再按一次退出"。
+        这里补上覆盖层分支，并且在设置子页时先退子页 —— 与 `Main.back` 同一套语义。
+      */
+      const toolPage = getToolPage()
+      if (toolPage) {
+        if (toolPage === 'setting' && settingDetail) {
+          log('👉 分支0 设置子页退层（覆盖层内）→ 返回 true')
+          requestSettingDetailBack()
+          return true
+        }
+        log(`👉 分支0 关闭工具页覆盖层 ${toolPage} → 返回 true`)
+        closeToolPage()
         return true
       }
-      if (
-        commonState.navActiveId === 'nav_setting' &&
-        (commonState.settingDetailTitle || global.lx.settingDetailActive)
-      ) {
+
+      if (online && consumeOnlinePlaylistBack()) {
+        log('👉 分支1 在线歌单退层 → 返回 true')
+        return true
+      }
+
+      if (nav === 'nav_setting' && settingDetail) {
+        log('👉 分支2 设置子页退层（pager 内）→ 返回 true')
         requestSettingDetailBack()
         return true
       }
-      const mylistBack = getMylistBackHandler()
 
-      if (mylistBack && commonState.navActiveId === 'nav_love') {
+      if (mylistBack && nav === 'nav_love') {
+        log('👉 分支3 我的列表退层 → 返回 true')
         mylistBack()
         return true
       }
 
-      if (commonState.navActiveId === 'nav_setting') return false
+      if (nav === 'nav_setting') {
+        log('👉 分支4 设置页（无子页）→ 返回 false（交给系统）')
+        return false
+      }
 
-      if (commonState.navActiveId === 'nav_play_history') {
+      if (nav === 'nav_play_history') {
+        log('👉 分支5 播放历史退层 → 返回 true')
         setNavActiveId(commonState.lastNavActiveId)
         return true
       }
 
       const now = Date.now()
       if (lastBackPressed.current && now - lastBackPressed.current < 2000) {
+        log('👉 分支6 双击退出 App')
         exitApp('System Back Double Press')
         return true
       }
 
       lastBackPressed.current = now
+      log('👉 分支7 首次按返回 → 提示"再按一次退出" → 返回 true')
       toast(t('exit_app_tip_double_press'))
       return true
-    }, [t])
+    }, [t]),
+    'Home'
   )
 
   return (
@@ -234,8 +291,7 @@ export default ({ componentId }: Props) => {
           {isHorizontalMode ? floatingPlayerBar : null}
           {!hideBottomPlayer &&
             !playerBarInContentColumn &&
-            isFixedBottomPlayer &&
-            !isDockShell && <PlayerBar componentId={componentId} isHome />}
+            isFixedBottomPlayer && <PlayerBar componentId={componentId} isHome />}
         </View>
       </PageContent>
       <ArtistSelectorManager />

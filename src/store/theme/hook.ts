@@ -3,22 +3,6 @@ import { ThemeContext } from './state'
 import settingState from '@/store/setting/state'
 import { useSettingValue } from '@/store/setting/hook'
 
-//   useEffect(() => {
-//       updateSetting(state.setting)
-//     }
-//     global.state_event.on('configUpdated', handleUpdate)
-//       global.state_event.off('configUpdated', handleUpdate)
-//     }
-//   }, [])
-
-//   useEffect(() => {
-//       update(state.setting[key])
-//     }
-//     global.state_event.on('configUpdated', handleUpdate)
-//       global.state_event.off('configUpdated', handleUpdate)
-//     }
-//   }, [key])
-
 export const useTheme = () => useContext(ThemeContext)
 
 const GLASS_SURFACE_ALPHA = 0.4

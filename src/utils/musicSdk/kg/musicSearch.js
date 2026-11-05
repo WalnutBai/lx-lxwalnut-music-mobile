@@ -5,7 +5,7 @@ import { formatSingerName } from '../utils'
 import { getBatchMusicQualityInfo } from './quality_detail'
 import artist from './artist'
 import albumApi from './album'
-import { buildHeaders, SIGN_SALT, signAndroidParams } from './utils/shared'
+import { buildHeaders, SIGN_SALT } from './utils/shared'
 import { log } from '@/utils/log'
 
 export default {
@@ -240,7 +240,6 @@ export default {
       .map((key) => [key, params[key]])
     const paramsString = sortedParams.map(([key, value]) => `${key}=${value}`).join('')
     const signInput = `${SIGN_SALT}${paramsString}${SIGN_SALT}`
-    const quickSignature = signAndroidParams(params)
     const cryptoSignature = CryptoJS.MD5(CryptoJS.enc.Utf8.parse(signInput)).toString(
       CryptoJS.enc.Hex
     )

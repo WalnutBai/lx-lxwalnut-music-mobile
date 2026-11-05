@@ -6,6 +6,7 @@ import useOrientation from '@/hooks/useOrientation'
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
 import BgTuneDebugOverlay from './components/BgTuneDebugOverlay'
+import EqualizerPopup from './components/EqualizerPopup'
 import PageContent from '@/components/PageContent'
 import { OverlayHostProvider } from '@/components/common/OverlayHost'
 import { PLAY_DETAIL_GLASS_SOURCE_ID } from '@/components/player/PlayerBar/LiquidGlass'
@@ -151,6 +152,11 @@ export default ({ componentId }: { componentId: string }) => {
               <Horizontal key="play-detail-horizontal" componentId={componentId} />
             </View>
           ) : null}
+          {/*
+            均衡器独立弹窗：挂在屏幕层（OverlayHostProvider 内、方向子树外）。
+            设置弹窗收起不会卸载它 —— 快捷区「均衡器」磁贴与按钮区都能唤起。
+          */}
+          <EqualizerPopup />
         </OverlayHostProvider>
       </View>
       {bgTuneDebug ? <BgTuneDebugOverlay onClose={closeBgTuneDebug} /> : null}

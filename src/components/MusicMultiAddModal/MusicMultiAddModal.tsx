@@ -34,11 +34,6 @@ const initSelectInfo = { selectedList: [], listId: '', isMove: false }
 
 export interface MusicMultiAddModalProps {
   onAdded?: () => void
-  // onRename: (listInfo: LX.List.UserListInfo) => void
-  // onImport: (listInfo: LX.List.MyListInfo, index: number) => void
-  // onExport: (listInfo: LX.List.MyListInfo, index: number) => void
-  // onSync: (listInfo: LX.List.UserListInfo) => void
-  // onRemove: (listInfo: LX.List.UserListInfo) => void
 }
 export interface MusicMultiAddModalType {
   show: (info: SelectInfo) => void

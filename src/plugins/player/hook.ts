@@ -137,18 +137,6 @@ export function useBufferProgress() {
           // console.log('state', 'None')
           setProgress(0)
           break
-        // case State.Ready:
-        //   console.log('state', 'Ready')
-        //   break
-        // case State.Stopped:
-        //   console.log('state', 'Stopped')
-        //   break
-        // case State.Paused:
-        //   console.log('state', 'Paused')
-        //   break
-        // case State.Playing:
-        //   console.log('state', 'Playing')
-        //   break
         case State.Buffering:
           // console.log('state', 'Buffering')
           clearItv()
@@ -156,12 +144,6 @@ export function useBufferProgress() {
           interval = setInterval(updateBuffer, 1000)
           void updateBuffer()
           break
-        // case State.Connecting:
-        //   console.log('state', 'Connecting')
-        //   break
-        // default:
-        //   console.log('playback-state', data)
-        //   break
       }
     })
 

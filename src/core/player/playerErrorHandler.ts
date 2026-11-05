@@ -9,6 +9,7 @@ import {
   QUALITY_RANK,
   tryUserDefinedSourceToggle,
   buildLyricInfo,
+  isWyCloudMusic,
 } from '@/core/music/utils'
 import { getMusicUrl } from '@/core/music'
 import { validateAudioUrl } from '@/core/music/urlValidator'
@@ -576,6 +577,14 @@ export const executeFailureStrategy = async (
     if (isShouldStop(currentMusicInfo)) {
       console.log('PLAY_STRATEGY event=aborted reason=playback_stopped_or_track_changed')
       return null
+    }
+
+    // A cloud-drive track has only one valid source; switching would replace it with an online match.
+    if (isWyCloudMusic(currentMusicInfo) && strategy !== 'playNext') {
+      console.log(
+        `WY_CLOUD event=strategy_blocked song="${currentMusicInfo?.name}" id=${currentMusicInfo?.id} strategy=${strategy} reason=wy_cloud_track`
+      )
+      continue
     }
 
     console.log(

@@ -140,7 +140,6 @@ export default memo(
     onPress,
     onShowMenu,
     onLongPress,
-    selectedList,
     rowInfo,
     showCover,
   }: {
@@ -154,7 +153,6 @@ export default memo(
       index: number,
       position: { x: number; y: number; w: number; h: number }
     ) => void
-    selectedList: LX.Music.MusicInfo[]
     rowInfo: RowInfo
     showCover: boolean
   }) => {
@@ -165,7 +163,7 @@ export default memo(
     const ft = (size: number) => (k > 1 ? setSpText(size) * k : undefined)
     const rowStyles = k > 1 ? createScaledStyles(k) : styles
     const rowHeight = k > 1 ? Math.round(LIST_ITEM_HEIGHT * k * appFontSize) : ITEM_HEIGHT
-    const isSelected = selectedList.includes(item)
+    const isSelected = false
     const isSupported = useAssertApiSupport(item.source)
     const moreButtonRef = useRef<TouchableOpacity>(null)
 
@@ -315,8 +313,6 @@ export default memo(
       prevProps.index === nextProps.index &&
       prevProps.activeIndex != nextProps.index &&
       nextProps.activeIndex != nextProps.index &&
-      nextProps.selectedList.includes(nextProps.item) ==
-        prevProps.selectedList.includes(nextProps.item) &&
       prevProps.showCover === nextProps.showCover
     )
   }

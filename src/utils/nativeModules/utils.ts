@@ -150,18 +150,6 @@ export const getBottomInsetPx = async (): Promise<number> => {
   return UtilsModule.getBottomInsetPx()
 }
 
-export const onWindowSizeChange = (
-  handler: (size: { width: number; height: number }) => void
-): (() => void) => {
-  const eventEmitter = new NativeEventEmitter(UtilsModule)
-  const eventListener = eventEmitter.addListener('screen-size-changed', (event) => {
-    handler(event as { width: number; height: number })
-  })
-
-  return () => {
-    eventListener.remove()
-  }
-}
 
 export const onBottomInsetChange = (handler: (px: number) => void): (() => void) => {
   const eventEmitter = new NativeEventEmitter(UtilsModule)

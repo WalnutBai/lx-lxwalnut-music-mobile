@@ -245,12 +245,3 @@ export const handleWebDAVRemove = async (musicInfo: LX.WebDAV.MusicInfo): Promis
   }
 }
 
-export const handleWebDAVCopyName = (musicInfo: LX.WebDAV.MusicInfo): void => {
-  const text = musicInfo.name || musicInfo.meta.fileName || ''
-  if (!text) {
-    toast(global.i18n.t('no_content_to_copy'))
-    return
-  }
-  clipboardWriteText(text)
-  toast(global.i18n.t('copied_to_clipboard'))
-}

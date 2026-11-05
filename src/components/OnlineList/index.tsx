@@ -1,5 +1,5 @@
-import { useRef, useState, forwardRef, useImperativeHandle, useCallback } from 'react'
-import { View } from 'react-native'
+import { useRef, useState, forwardRef, useImperativeHandle, useCallback, useEffect } from 'react'
+import { BackHandler, View } from 'react-native'
 import List, { type ListProps, type ListType, type Status, type RowInfoType } from './List'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
 import ListMusicMultiAdd, {
@@ -8,8 +8,9 @@ import ListMusicMultiAdd, {
 import ListMusicAdd, {
   type MusicAddModalType as ListMusicAddType,
 } from '@/components/MusicAddModal'
-import MultipleModeBar, { type MultipleModeBarType, type SelectMode } from './MultipleModeBar'
 import BatchDownloadModal, { type BatchDownloadModalType } from './BatchDownloadModal'
+import useSelection from '@/components/Selection/useSelection'
+import SelectionBar from '@/components/Selection/SelectionBar'
 import {
   handleDislikeMusic,
   handlePlay,
@@ -28,7 +29,7 @@ import { LIST_IDS } from '@/config/constant'
 import MusicDownloadModal, {
   type MusicDownloadModalType,
 } from '@/screens/Home/Views/Mylist/MusicList/MusicDownloadModal'
-import { createStyle, toast } from '@/utils/tools'
+import { confirmDialog, createStyle, toast } from '@/utils/tools'
 import wyApi from '@/utils/musicSdk/wy/user'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import {
@@ -44,6 +45,10 @@ import songlistState from '@/store/songlist/state'
 import { useWySubscribedPlaylists } from '@/store/user/hook.ts'
 import { useSettingValue } from '@/store/setting/hook.ts'
 import SimilarSongsModal, { type SimilarSongsModalType } from '@/components/SimilarSongsModal'
+import {
+  SelectionUiContext,
+  type SelectionUi,
+} from '@/components/Selection/SelectionContext'
 
 export interface OnlineListProps {
   onRefresh: ListProps['onRefresh']
@@ -61,13 +66,11 @@ export interface OnlineListProps {
   onListUpdate?: ListProps['onListUpdate']
   isCreator?: boolean
   componentId?: string
-  onMultiSelectModeChange?: (isMultiSelect: boolean) => void
-  hideMultipleModeBar?: boolean
-  onSelectAllChange?: (isAll: boolean) => void
   useLocalData?: boolean
   variant?: ListProps['variant']
   showIndex?: boolean
   cardStyle?: ListProps['cardStyle']
+  selectionActionsInHeader?: boolean
 }
 
 export interface OnlineListType {
@@ -78,8 +81,6 @@ export interface OnlineListType {
   scrollToTop: (animated?: boolean) => void
   exitMultiSelectMode: () => void
   enterMultiSelectMode: () => void
-  switchSelectMode: (mode: SelectMode) => void
-  selectAll: (isAll: boolean) => void
   batchDownload: () => void
   addAllToSheet: (list?: LX.Music.MusicInfoOnline[]) => void
 }
@@ -102,35 +103,51 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       onListUpdate,
       isCreator = false,
       componentId: componentId_raw,
-      onMultiSelectModeChange,
-      hideMultipleModeBar = false,
-      onSelectAllChange,
       useLocalData = false,
       variant,
       showIndex,
       cardStyle,
+      selectionActionsInHeader = false,
     },
     ref
   ) => {
     const listRef = useRef<ListType>(null)
-    const multipleModeBarRef = useRef<MultipleModeBarType>(null)
     const listMusicAddRef = useRef<ListMusicAddType>(null)
     const listMusicMultiAddRef = useRef<ListAddMultiType>(null)
     const listMenuRef = useRef<ListMenuType>(null)
     const musicDownloadModalRef = useRef<MusicDownloadModalType>(null)
     const batchDownloadModalRef = useRef<BatchDownloadModalType>(null)
     const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
-    const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
+    const selection = useSelection<string>()
+    const { selectedSet, finish: finishSelection, prune: pruneSelection } = selection
+    const [total, setTotal] = useState(0)
     const t = useI18n()
     const subscribedPlaylists = useWySubscribedPlaylists()
     const kgCookie = useSettingValue('common.kg_cookie')
 
+    const getOrderedIds = useCallback(
+      () => (listRef.current?.getList() ?? []).map((item) => item.id),
+      []
+    )
+    const getSelectedList = useCallback(() => {
+      return (listRef.current?.getList() ?? []).filter((item) => selectedSet.has(item.id))
+    }, [selectedSet])
+    const hancelExitSelect = useCallback(() => {
+      finishSelection()
+    }, [finishSelection])
+
+    const handleListUpdate = useCallback(
+      (list: LX.Music.MusicInfoOnline[]) => {
+        setTotal((prev) => (prev === list.length ? prev : list.length))
+        pruneSelection(list.map((item) => item.id))
+        onListUpdate?.(list)
+      },
+      [onListUpdate, pruneSelection]
+    )
+
     useImperativeHandle(ref, () => ({
       setList(list, isAppend = false, showSource = false) {
         listRef.current?.setList(list, isAppend, showSource)
-        if (!hideMultipleModeBar) {
-          multipleModeBarRef.current?.setIsSelectAll(false)
-        }
       },
       setStatus(val) {
         listRef.current?.setStatus(val)
@@ -148,13 +165,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         hancelExitSelect()
       },
       enterMultiSelectMode() {
-        hancelMultiSelect()
-      },
-      switchSelectMode(mode) {
-        hancelSwitchSelectMode(mode)
-      },
-      selectAll(isAll) {
-        listRef.current?.selectAll(isAll)
+        selection.enter()
       },
       batchDownload() {
         handleBatchDownload()
@@ -166,36 +177,20 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       },
     }))
 
-    const hancelMultiSelect = () => {
-      setIsMultiSelectMode(true)
-      onMultiSelectModeChange?.(true)
-      if (!hideMultipleModeBar) {
-        multipleModeBarRef.current?.show()
-      }
-      listRef.current?.setIsMultiSelectMode(true)
-    }
-
-    const hancelSwitchSelectMode = (mode: SelectMode) => {
-      if (!hideMultipleModeBar) {
-        multipleModeBarRef.current?.setSwitchMode(mode)
-      }
-      listRef.current?.setSelectMode(mode)
-    }
-
-    const hancelExitSelect = useCallback(() => {
-      setIsMultiSelectMode(false)
-      onMultiSelectModeChange?.(false)
-      if (!hideMultipleModeBar) {
-        multipleModeBarRef.current?.exitSelectMode()
-      }
-      listRef.current?.setIsMultiSelectMode(false)
-    }, [onMultiSelectModeChange, hideMultipleModeBar])
-
     const handleBatchDownload = useCallback(() => {
-      const selectedList = listRef.current?.getSelectedList() ?? []
+      const selectedList = getSelectedList()
       if (!selectedList.length) return
       batchDownloadModalRef.current?.show(selectedList)
-    }, [])
+    }, [getSelectedList])
+
+    useEffect(() => {
+      if (!selection.selectionMode) return
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        finishSelection()
+        return true
+      })
+      return () => subscription.remove()
+    }, [selection.selectionMode, finishSelection])
 
     const showMenu = (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => {
       listMenuRef.current?.show(
@@ -203,7 +198,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
           musicInfo,
           index,
           single: false,
-          selectedList: listRef.current!.getSelectedList(),
+          selectedList: getSelectedList(),
         },
         position
       )
@@ -214,9 +209,10 @@ export default forwardRef<OnlineListType, OnlineListProps>(
         listMusicMultiAddRef.current?.show({
           selectedList: info.selectedList,
           listId: '',
+          isMove: false,
         })
       } else {
-        listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: '' })
+        listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: '', isMove: false })
       }
     }
 
@@ -364,93 +360,175 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       [listId, hancelExitSelect, t, subscribedPlaylists, kgCookie, useLocalData]
     )
 
+    const selectedListForActions = getSelectedList()
+    const hasSelection = selectedListForActions.length > 0
+    const removableList =
+      listId === LIST_IDS.TEMP ||
+      listId.startsWith('wy__') ||
+      listId.startsWith('tx__') ||
+      listId.startsWith('kg__')
+    const canRemove = !!listId && (useLocalData || (isCreator && removableList))
+    const selectionActions = [
+      {
+        key: 'playLater',
+        label: t('selection_play_next'),
+        hidden: !hasSelection,
+        onPress: () => {
+          handlePlayLater(
+            selectedListForActions[0],
+            selectedListForActions,
+            hancelExitSelect,
+            listId ?? null
+          )
+        },
+      },
+      {
+        key: 'add',
+        label: t('selection_add_to_sheet'),
+        hidden: !hasSelection,
+        onPress: () => {
+          listMusicMultiAddRef.current?.show({
+            selectedList: selectedListForActions,
+            listId: '',
+            isMove: false,
+          })
+        },
+      },
+      {
+        key: 'download',
+        label: t('download'),
+        hidden: !hasSelection,
+        onPress: handleBatchDownload,
+      },
+      {
+        key: 'remove',
+        label: t('list_remove'),
+        hidden: !hasSelection || !canRemove,
+        onPress: () => {
+          void confirmDialog({
+            message: t('list_remove_music_multi_tip', { num: selectedListForActions.length }),
+            confirmButtonText: t('list_remove_tip_button'),
+          }).then((isRemove) => {
+            if (!isRemove) return
+            handleRemoveMusic({
+              musicInfo: selectedListForActions[0],
+              selectedList: selectedListForActions,
+              index: 0,
+              single: false,
+            })
+          })
+        },
+      },
+    ]
+
+    const selectionUi: SelectionUi = {
+      active: selection.selectionMode,
+      count: selection.selectedIds.length,
+      total,
+      allSelected: selection.isAllSelected(getOrderedIds()),
+      rangeEnabled: selection.isRangeAvailable(getOrderedIds()),
+      actionsInHeader: selectionActionsInHeader,
+      actions: selectionActions,
+      onRange: () => selection.applyRange(getOrderedIds()),
+      onInvert: () => selection.invert(getOrderedIds()),
+      onToggleAll: () => selection.toggleSelectAll(getOrderedIds()),
+      onExit: hancelExitSelect,
+    }
+    const floatingActions = selectionActionsInHeader
+      ? undefined
+      : [
+          ...selectionActions,
+          { key: 'exit', label: t('selection_exit'), onPress: hancelExitSelect },
+        ]
+
     return (
-      <View style={styles.container}>
-        <View style={{ flex: 1 }}>
-          <List
-            ref={listRef}
-            listId={listId}
-            onShowMenu={showMenu}
-            onMuiltSelectMode={hancelMultiSelect}
-            onSelectAll={(isAll) => {
-              if (!hideMultipleModeBar) multipleModeBarRef.current?.setIsSelectAll(isAll)
-              onSelectAllChange?.(isAll)
-            }}
-            onRefresh={onRefresh}
-            onLoadMore={onLoadMore}
-            onPlayList={onPlayList}
-            progressViewOffset={progressViewOffset}
-            ListHeaderComponent={ListHeaderComponent}
-            ListFooterComponent={ListFooterComponent}
-            onScroll={onScroll}
-            checkHomePagerIdle={checkHomePagerIdle}
-            rowType={rowType}
-            playingId={playingId}
-            forcePlayList={forcePlayList}
-            onListUpdate={onListUpdate}
-            variant={variant}
-            showIndex={showIndex}
-            cardStyle={cardStyle}
-          />
-          {!hideMultipleModeBar && (
-            <MultipleModeBar
-              ref={multipleModeBarRef}
-              onSwitchMode={hancelSwitchSelectMode}
-              onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
-              onExitSelectMode={hancelExitSelect}
-              onDownload={handleBatchDownload}
+      <SelectionUiContext.Provider value={selectionUi}>
+        <View style={styles.container}>
+          <View style={{ flex: 1 }}>
+            <List
+              ref={listRef}
+              listId={listId}
+              onShowMenu={showMenu}
+              selectionMode={selection.selectionMode}
+              selectedIds={selection.selectedSet}
+              onToggleSelection={(item) => selection.toggle(item.id)}
+              onEnterSelection={(item) => selection.enter([item.id])}
+              onRefresh={onRefresh}
+              onLoadMore={onLoadMore}
+              onPlayList={onPlayList}
+              progressViewOffset={progressViewOffset}
+              ListHeaderComponent={ListHeaderComponent}
+              ListFooterComponent={ListFooterComponent}
+              onScroll={onScroll}
+              checkHomePagerIdle={checkHomePagerIdle}
+              rowType={rowType}
+              playingId={playingId}
+              forcePlayList={forcePlayList}
+              onListUpdate={handleListUpdate}
+              variant={variant}
+              showIndex={showIndex}
+              cardStyle={cardStyle}
             />
-          )}
-          <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
-          <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
+            <SelectionBar
+              visible={selection.selectionMode}
+              allSelected={selection.isAllSelected(getOrderedIds())}
+              rangeEnabled={selection.isRangeAvailable(getOrderedIds())}
+              onRange={() => selection.applyRange(getOrderedIds())}
+              onInvert={() => selection.invert(getOrderedIds())}
+              onToggleAll={() => selection.toggleSelectAll(getOrderedIds())}
+              floatingActions={floatingActions}
+            />
+            <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
+            <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
+          </View>
+          <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
+          <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={hancelExitSelect} />
+          <ListMenu
+            ref={listMenuRef}
+            listId={listId}
+            isCreator={isCreator}
+            onPlay={(info) => {
+              handlePlay(info.musicInfo)
+            }}
+            onPlayLater={(info) => {
+              hancelExitSelect()
+              handlePlayLater(info.musicInfo, info.selectedList, hancelExitSelect, listId)
+            }}
+            onCopyName={(info) => {
+              handleShare(info.musicInfo)
+            }}
+            onAdd={handleAddMusic}
+            onRemove={handleRemoveMusic}
+            onArtistDetail={handleShowArtist}
+            onAlbumDetail={handleShowAlbum}
+            onSimilarSongs={(info) => {
+              similarSongsModalRef.current?.show(info.musicInfo)
+            }}
+            onMusicSourceDetail={(info) => {
+              void handleShowMusicSourceDetail(info.musicInfo)
+            }}
+            onDislikeMusic={(info) => {
+              void handleDislikeMusic(info.musicInfo, listId)
+            }}
+            onDownload={(info) => musicDownloadModalRef.current?.show(info.musicInfo)}
+            onLike={(info) => {
+              if (info.musicInfo.source === 'wy') {
+                handleLikeMusic(info.musicInfo)
+              } else if (info.musicInfo.source === 'tx') {
+                handleTxLikeMusic(info.musicInfo)
+              } else if (info.musicInfo.source === 'kg') {
+                handleKgLikeMusic(info.musicInfo)
+              }
+            }}
+            onPlayMv={handlePlayMv}
+            onClearCache={(info) => {
+              void handleClearMusicCache(info.musicInfo)
+            }}
+          />
+          <SimilarSongsModal ref={similarSongsModalRef} />
+          {}
         </View>
-        <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
-        <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={hancelExitSelect} />
-        <ListMenu
-          ref={listMenuRef}
-          listId={listId}
-          isCreator={isCreator}
-          onPlay={(info) => {
-            handlePlay(info.musicInfo)
-          }}
-          onPlayLater={(info) => {
-            hancelExitSelect()
-            handlePlayLater(info.musicInfo, info.selectedList, hancelExitSelect, listId)
-          }}
-          onCopyName={(info) => {
-            handleShare(info.musicInfo)
-          }}
-          onAdd={handleAddMusic}
-          onRemove={handleRemoveMusic}
-          onArtistDetail={handleShowArtist}
-          onAlbumDetail={handleShowAlbum}
-          onSimilarSongs={(info) => {
-            similarSongsModalRef.current?.show(info.musicInfo)
-          }}
-          onMusicSourceDetail={(info) => {
-            void handleShowMusicSourceDetail(info.musicInfo)
-          }}
-          onDislikeMusic={(info) => {
-            void handleDislikeMusic(info.musicInfo, listId)
-          }}
-          onDownload={(info) => musicDownloadModalRef.current?.show(info.musicInfo)}
-          onLike={(info) => {
-            if (info.musicInfo.source === 'wy') {
-              handleLikeMusic(info.musicInfo)
-            } else if (info.musicInfo.source === 'tx') {
-              handleTxLikeMusic(info.musicInfo)
-            } else if (info.musicInfo.source === 'kg') {
-              handleKgLikeMusic(info.musicInfo)
-            }
-          }}
-          onPlayMv={handlePlayMv}
-          onClearCache={(info) => {
-            void handleClearMusicCache(info.musicInfo)
-          }}
-        />
-        <SimilarSongsModal ref={similarSongsModalRef} />
-        {}
-      </View>
+      </SelectionUiContext.Provider>
     )
   }
 )

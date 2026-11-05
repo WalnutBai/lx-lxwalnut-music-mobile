@@ -43,32 +43,3 @@ export const useAnimateNumber = (
   return [animNumber, finished] as const
 }
 
-export const useAnimateOnecNumber = (
-  val: number,
-  toVal: number,
-  duration = DEFAULT_DURATION,
-  useNativeDriver = true
-) => {
-  const anim = useMemo(() => new Animated.Value(0), [])
-  const [finished, setFinished] = useState(true)
-
-  const animNumber = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [val, toVal],
-  })
-
-  useEffect(() => {
-    setFinished(false)
-    Animated.timing(anim, {
-      toValue: 1,
-      duration,
-      useNativeDriver,
-    }).start((finished) => {
-      if (!finished) return
-      // currentNumber.current = nextNumber
-      setFinished(true)
-    })
-  }, [])
-
-  return [animNumber, finished] as const
-}

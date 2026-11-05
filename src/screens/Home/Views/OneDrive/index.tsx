@@ -19,10 +19,10 @@ import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import { overwriteListMusics } from '@/core/list'
+import { setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
+import { getActiveNavId, registerListLocator } from '@/core/listLocator'
 import { usePlayMusicInfo } from '@/store/player/hook'
-import playerState from '@/store/player/state'
 import {
   clearOneDriveAuth,
   createOneDriveDeviceCode,
@@ -37,9 +37,13 @@ import {
 } from '@/core/oneDrive/drive'
 import DriveTabBar, { type DriveId } from '../DriveTabBar'
 import { SectionCard } from '../Setting/components/Section'
+import { EnterAnimPage } from '@/components/common/EnterAnim'
 
 type ActiveTab = 'config' | 'list'
 const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+
+/** Stable list key so long-press locating can find this list again. */
+export const ONEDRIVE_MUSIC_LIST_ID = 'onedrive_music'
 
 const getDriveTabs = () =>
   [
@@ -315,7 +319,7 @@ export default memo(
       (musicInfo: LX.OneDrive.MusicInfo) => {
         const index = songs.findIndex((item) => item.id === musicInfo.id)
         if (index < 0) return
-        void overwriteListMusics(LIST_IDS.TEMP, songs).then(() => {
+        void setTempList(ONEDRIVE_MUSIC_LIST_ID, songs as any).then(() => {
           void playList(LIST_IDS.TEMP, index)
         })
       },
@@ -352,20 +356,18 @@ export default memo(
     )
 
     useEffect(() => {
-      const handleJumpPosition = () => {
-        const rawMusicInfo = playerState.playMusicInfo.musicInfo
-        const musicInfo =
-          rawMusicInfo && 'progress' in rawMusicInfo
-            ? rawMusicInfo.metadata.musicInfo
-            : rawMusicInfo
-        if (!musicInfo) return
-        pendingJumpIdRef.current = musicInfo.id
-        scrollToMusic(musicInfo.id)
-      }
-      global.app_event.on('jumpOneDrivePosition', handleJumpPosition)
-      return () => {
-        global.app_event.off('jumpOneDrivePosition', handleJumpPosition)
-      }
+      const isDriveNav = (id: string) => id === 'nav_onedrive' || id === 'nav_webdav'
+      return registerListLocator(ONEDRIVE_MUSIC_LIST_ID, {
+        navId: () => {
+          const current = getActiveNavId()
+          return isDriveNav(current) ? current : 'nav_onedrive'
+        },
+        isActive: () => isDriveNav(getActiveNavId()),
+        scroll: (musicInfo) => {
+          pendingJumpIdRef.current = musicInfo.id
+          scrollToMusic(musicInfo.id)
+        },
+      })
     }, [scrollToMusic])
 
     useEffect(() => {
@@ -423,6 +425,8 @@ export default memo(
     }, [searchText])
 
     const renderConfig = () => (
+      /* 配置页：切到 config 时整段重挂载，各 `SectionCard` 依次入场（2026-11-04） */
+      <EnterAnimPage active={activeTab === 'config'}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={Keyboard.dismiss}
@@ -586,6 +590,7 @@ export default memo(
           )}
         </SectionCard>
       </ScrollView>
+      </EnterAnimPage>
     )
 
     const renderList = () => (

@@ -24,14 +24,4 @@ export default async (setting: LX.AppSetting) => {
   global.state_event.on('themeUpdated', (theme) => {
     StatusBar.setBarStyle(theme.isDark ? 'light-content' : 'dark-content')
   })
-  // onDimensionChange(({ window }) => {
-  //     screenW = screenH
-  //     screenH = temp
-  //   }
-  //   global.lx.windowInfo.screenW = screenW
-  //   global.lx.windowInfo.screenH = screenH
-  //   global.lx.windowInfo.screenPxW = PixelRatio.getPixelSizeForLayoutSize(screenW)
-  //   global.lx.windowInfo.screenPxH = PixelRatio.getPixelSizeForLayoutSize(screenH)
-  //   console.log('change', global.lx.windowInfo)
-  // })
 }

@@ -11,7 +11,7 @@ import { scanLibrary, scanFolderTree, groupSongs } from './scan'
 import { getLocalDownloadDir } from './utils'
 import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 
-export const localMusicEvent = new Event()
+const localMusicEvent = new Event()
 
 interface LocalMusicState {
   library: LocalLibrary | null
@@ -99,14 +99,7 @@ export const cancelScan = () => {
   })
 }
 
-export const clearLibraryData = async () => {
-  await clearPersistence()
-  state.library = null
-  state.lastScanAt = 0
-  localMusicEvent.emit('libraryUpdated', null)
-}
 
-export const isLocalLibraryLoaded = (): boolean => !!state.library
 
 let ctimeFillStarted = false
 
@@ -323,7 +316,11 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
         folders: grouped.folders,
         albums: grouped.albums,
         artists: grouped.artists,
-      }).catch(() => {})
+      }).catch((err: any) => {
+        console.warn(
+          `LOCAL_SCAN event=save_library_failed phase=build_from_scan reason=${err?.message ?? err} songs=${newSongs.length}`
+        )
+      })
       return newSongs.length
     }
     console.log(
@@ -372,7 +369,11 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       folders: grouped.folders,
       albums: grouped.albums,
       artists: grouped.artists,
-    }).catch(() => {})
+    }).catch((err: any) => {
+      console.warn(
+        `LOCAL_SCAN event=save_library_failed phase=merge_added reason=${err?.message ?? err} added=${added} songs=${songs.length}`
+      )
+    })
     return added
   } finally {
     folderScanning = false

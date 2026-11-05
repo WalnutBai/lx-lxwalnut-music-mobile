@@ -19,18 +19,6 @@ export interface TextProps extends _TextProps {
   color?: ColorValue
 }
 
-// const warpText = <P extends TextProps>(Component: ComponentType<TextProps>) => {
-//   return ({ style, size = 15, color, children, ...props }: P) => {
-//     const theme = useTheme()
-//     return (
-//       <Component
-//         style={StyleSheet.compose({ fontFamily: 'System', fontSize: setSpText(size), color: color ?? theme['c-font'] }, style)}
-//         {...props}
-//       >{children}</Component>
-//     )
-//   }
-// }
-
 const useCustomFontFamily = (): string | undefined => {
   const theme = useTheme()
   return theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
@@ -65,47 +53,13 @@ export default memo(({ style, size = 15, color, children, ...props }: TextProps)
   )
 })
 
-export interface AnimatedTextProps extends _AnimatedTextProps {
+interface AnimatedTextProps extends _AnimatedTextProps {
   size?: number
   color?: ColorValue
 }
-export const AnimatedText = ({
-  style,
-  size = 15,
-  color,
-  children,
-  ...props
-}: AnimatedTextProps) => {
-  const theme = useTheme()
-  const textShadow = useTextShadow()
-  const customFontFamily = useCustomFontFamily()
-  style = StyleSheet.compose(
-    textShadow
-      ? {
-          ...(customFontFamily ? { fontFamily: customFontFamily } : null),
-          textShadowColor: theme['c-primary-dark-300-alpha-800'],
-          textShadowOffset: { width: 0.2, height: 0.2 },
-          textShadowRadius: 2,
-          fontSize: setSpText(size),
-          color: color ?? theme['c-font'],
-        }
-      : {
-          ...(customFontFamily ? { fontFamily: customFontFamily } : null),
-          fontSize: setSpText(size),
-          color: color ?? theme['c-font'],
-        },
-    style as TextStyle
-  )
-
-  return (
-    <Animated.Text style={style} {...props}>
-      {children}
-    </Animated.Text>
-  )
-}
 
 type _AnimatedTextProps = ComponentProps<(typeof Animated)['Text']>
-export interface AnimatedColorTextProps extends _AnimatedTextProps {
+interface AnimatedColorTextProps extends _AnimatedTextProps {
   size?: number
   color?: string
   opacity?: number

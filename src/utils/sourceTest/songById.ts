@@ -29,7 +29,7 @@ const withTimeout = async <T>(task: Promise<T>, ms: number, label: string): Prom
   }
 }
 
-export interface IdSong {
+interface IdSong {
   item: any
   display: string
 }

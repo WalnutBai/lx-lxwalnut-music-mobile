@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
+import { useNavActiveId } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { updateSetting } from '@/core/common'
@@ -8,6 +9,7 @@ import Text from '@/components/common/Text'
 import Input from '@/components/common/Input'
 import Slider from '@/components/common/Slider'
 import Section from '../Setting/components/Section'
+import { EnterAnimProvider } from '../Setting/components/EnterAnim'
 import SwitchItem from '../Setting/components/SwitchItem'
 import Button from '../Setting/components/Button'
 import { SEARCH } from '@/theme/sectionMetrics'
@@ -234,6 +236,20 @@ const XiaoaiSpeakerView = memo(() => {
     }
   }, [inputText, busy])
 
+  /*
+    本页是 pager 里的常驻页，`Section` 的入场动画在启动预热那次就播完了。
+    切到 `nav_xiaoai` 时把 epoch +1，Provider 换 key → 四个分组重新挂载 → 动画重播
+    （2026-11-04 用户指出本页「漏了动画」）。
+  */
+  const navActiveId = useNavActiveId()
+  const isPageActive = navActiveId === 'nav_xiaoai'
+  const [enterEpoch, setEnterEpoch] = useState(0)
+  const prevActiveRef = useRef(isPageActive)
+  useEffect(() => {
+    if (isPageActive && !prevActiveRef.current) setEnterEpoch((v) => v + 1)
+    prevActiveRef.current = isPageActive
+  }, [isPageActive])
+
   useEffect(() => {
     const handler = (entry: ServiceLogEntry) => {
       setDetailLogs((prev) => [...prev.slice(-199), entry])
@@ -275,6 +291,7 @@ const XiaoaiSpeakerView = memo(() => {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <EnterAnimProvider key={`xiaoai-enter-${enterEpoch}`}>
         <Section title={t('nav_xiaoai')}>
           <SwitchItem
             label={t('xiaomusic_cast_mode')}
@@ -476,6 +493,7 @@ const XiaoaiSpeakerView = memo(() => {
         </Section>
 
         <View style={{ height: s(40) }} />
+        </EnterAnimProvider>
       </ScrollView>
     </View>
   )

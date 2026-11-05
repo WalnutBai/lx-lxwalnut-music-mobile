@@ -70,9 +70,6 @@ const PreassBar = memo(
         onPanResponderRelease: () => {
           onDragEnd()
         },
-        // onPanResponderTerminate: (evt, gestureState) => {
-        //   onDragEnd()
-        // },
       })
     ).current
 

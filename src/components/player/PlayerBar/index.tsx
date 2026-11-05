@@ -24,6 +24,7 @@ import { setMeasuredPlayerBarHeight } from '@/store/playerBarMetrics'
 import { useBottomNavHeight } from '@/context/BottomNavHeightContext'
 import useBottomInset from '@/hooks/useBottomInset'
 import LiquidGlass, { isLiquidGlassSupported } from './LiquidGlass'
+import { logLocateInfo } from '@/core/listLocateLog'
 const NAV_WIDTH = 68
 
 const PLAYER_BOTTOM_GAP = 1
@@ -115,7 +116,12 @@ export default memo(
     const handleLongPress = useCallback(() => {
       longPressedRef.current = true
       const listId = playerState.playMusicInfo.listId
-      if (!listId || listId == LIST_IDS.DOWNLOAD) return
+      if (!listId || listId == LIST_IDS.DOWNLOAD) {
+        logLocateInfo(
+          `播放器长按被忽略 listId=${listId ?? '<空>'}（无列表或下载列表不支持定位）`
+        )
+        return
+      }
       global.app_event.jumpListPosition()
     }, [])
 

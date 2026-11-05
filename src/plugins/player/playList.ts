@@ -204,38 +204,8 @@ const buildTracks = (
   // console.log('buildTrack', musicInfo.name, url)
 }
 
-// const buildTrack = (musicInfo: LX.Player.PlayMusic, url: LX.Player.Track['url'], duration?: LX.Player.Track['duration']): LX.Player.Track => {
-//   const mInfo = formatMusicInfo(musicInfo)
-//   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
-//   const album = mInfo.album || undefined
-//   const artwork = isShowNotificationImage && mInfo.pic && httpRxp.test(mInfo.pic) ? mInfo.pic : undefined
-//   return url
-//     ? {
-//         id: `${mInfo.id}__//${Math.random()}__//${url}`,
-//         url,
-//         title: mInfo.name || 'Unknow',
-//         artist: mInfo.singer || 'Unknow',
-//         album,
-//         artwork,
-//         userAgent: defaultUserAgent,
-//         musicId: `${mInfo.id}`,
-//         original: { ...musicInfo },
-//         duration,
-//       }
-//     : {
-//         id: `${mInfo.id}__//${Math.random()}__//default`,
-//         url: defaultUrl,
-//         title: mInfo.name || 'Unknow',
-//         artist: mInfo.singer || 'Unknow',
-//         album,
-//         artwork,
-//         musicId: `${mInfo.id}`,
-//         original: { ...musicInfo },
-//         duration: 0,
-//       }
-// }
 
-export const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
+const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
 
 export const getCurrentTrackId = async () => {
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
@@ -440,39 +410,3 @@ const debounceUpdateMetaInfoTools = {
 
 export const delayUpdateMusicInfo = debounceUpdateMetaInfoTools.init()
 
-// export const delayUpdateMusicInfo = ((fn, delay = 800) => {
-//   let delayTimer = null
-//   let isDelayRun = false
-//   let timer = null
-//   let _track = null
-//   return track => {
-//     _track = track
-//     if (timer) {
-//       BackgroundTimer.clearTimeout(timer)
-//       timer = null
-//     }
-//     if (isDelayRun) {
-//       if (delayTimer) {
-//         BackgroundTimer.clearTimeout(delayTimer)
-//         delayTimer = null
-//       }
-//       timer = BackgroundTimer.setTimeout(() => {
-//         timer = null
-//         let track = _track
-//         _track = null
-//         isDelayRun = false
-//         fn(track)
-//       }, delay)
-//     } else {
-//       isDelayRun = true
-//       fn(track)
-//       delayTimer = BackgroundTimer.setTimeout(() => {
-//         delayTimer = null
-//         isDelayRun = false
-//       }, 500)
-//     }
-//   }
-// })(track => {
-//   console.log('+++++delayUpdateMusicPic+++++', track.artwork)
-//   updateMetaInfo(track)
-// })

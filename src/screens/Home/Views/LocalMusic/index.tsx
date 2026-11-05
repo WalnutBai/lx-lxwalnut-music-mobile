@@ -137,7 +137,6 @@ const PanelItem = ({
   )
 }
 
-export type LocalMusicTab = ActiveTab
 
 export default memo(
   ({

@@ -12,8 +12,10 @@ import { onWidgetPlayPause, onWidgetPrev, onWidgetNext } from '@/utils/nativeMod
 import { playerLog } from '@/utils/playerLog'
 import { getAllKeys, removeDataMultiple } from '@/plugins/storage'
 import { log } from '@/utils/log'
+import { isWyCloudMusic } from '@/core/music/utils'
 
 let isInitialized = false
+let lastCloudPlayStartedId = ''
 
 const handleExitApp = async (reason: string) => {
   global.lx.isPlayedStop = false
@@ -107,6 +109,15 @@ const registerPlaybackService = async () => {
       `playback_failed musicId=${playerState.playMusicInfo.musicInfo?.id ?? 'unknown'} stage=playback reason=${err?.message || err?.code || 'unknown'}`
     )
 
+    const errorInfo = playerState.playMusicInfo.musicInfo as any
+    if (errorInfo && isWyCloudMusic(errorInfo)) {
+      const msg = `WY_CLOUD event=native_playback_failed song="${errorInfo.name}" id=${errorInfo.id} reason=${
+        err?.message || err?.code || 'unknown'
+      }`
+      console.log(msg)
+      log.error(msg)
+    }
+
     try {
       const currentMusicInfo = playerState.playMusicInfo.musicInfo
       if (!currentMusicInfo) return
@@ -149,6 +160,18 @@ const registerPlaybackService = async () => {
     console.log(
       `[Player] ${stateName} | pos:${pos.toFixed(1)}s/${dur.toFixed(1)}s | buf:${buffered.toFixed(1)}s | gettingUrlId:${!!global.lx.gettingUrlId} | tempId:${isTempId()}`
     )
+
+    if (info.state === TPState.Playing) {
+      const playingInfo = playerState.playMusicInfo.musicInfo as any
+      if (playingInfo && isWyCloudMusic(playingInfo) && lastCloudPlayStartedId !== playingInfo.id) {
+        lastCloudPlayStartedId = playingInfo.id
+        const msg = `WY_CLOUD event=play_started song="${playingInfo.name}" id=${playingInfo.id} pos=${pos.toFixed(
+          1
+        )}s dur=${dur.toFixed(1)}s`
+        console.log(msg)
+        log.info(msg)
+      }
+    }
 
     if (!stateOscillation)
       stateOscillation = {

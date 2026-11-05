@@ -21,7 +21,7 @@ export const pop = async (compId: string) => {
     await Navigation.pop(compId)
   } catch {}
 }
-export const popToRoot = async (compId: string) => {
+const popToRoot = async (compId: string) => {
   try {
     await Navigation.popToRoot(compId)
   } catch {}

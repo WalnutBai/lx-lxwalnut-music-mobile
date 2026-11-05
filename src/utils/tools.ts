@@ -50,7 +50,7 @@ export const getDeviceLanguage = async () => {
 
 export const isAndroid = Platform.OS === 'android'
 // @ts-expect-error
-export const osVer = Platform.constants.Release as string
+const osVer = Platform.constants.Release as string
 
 export const isActive = () => AppState.currentState == 'active'
 
@@ -101,9 +101,6 @@ export const requestStoragePermission = async () => {
         PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
         PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
       ]
-      // {
-      //   message:
-      // },
     )
     console.log(granted)
     console.log(Object.values(granted).every((r) => r === PermissionsAndroid.RESULTS.GRANTED))
@@ -114,11 +111,6 @@ export const requestStoragePermission = async () => {
       : granteds.includes(PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)
         ? null
         : false
-    // if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-    //   console.log('You can use the storage')
-    // } else {
-    //   console.log('Storage permission denied')
-    // }
   } catch (err: any) {
     // console.warn(err)
     return false
@@ -173,10 +165,6 @@ export const assertApiSupport = (source: LX.Source): boolean => {
   return source == 'local' || source == 'bilibili' || global.lx.qualityList[source] != null
 }
 
-// const handleRemoveDataMultiple = async keys => {
-//   await removeDataMultiple(keys.splice(0, 500))
-//   if (keys.length) return handleRemoveDataMultiple(keys)
-// }
 
 export const exitApp = () => {
   BackHandler.exitApp()
@@ -434,11 +422,6 @@ export const shareMusic = (
   }
 }
 
-export const onDimensionChange = (
-  handler: (info: { window: ScaledSize; screen: ScaledSize }) => void
-) => {
-  return Dimensions.addEventListener('change', handler)
-}
 
 export const getAppearance = () => {
   return Appearance.getColorScheme() ?? 'light'
@@ -519,27 +502,6 @@ export function throttleBackgroundTimer<Args extends any[]>(
   }
 }
 
-/**
- * Generate debounce function
- * @param fn callback
- * @param delay delay
- * @returns
- */
-export function debounceBackgroundTimer<Args extends any[]>(
-  fn: (...args: Args) => void | Promise<void>,
-  delay = 100
-) {
-  let timer: number | null = null
-  let _args: Args
-  return (...args: Args) => {
-    _args = args
-    if (timer) BackgroundTimer.clearTimeout(timer)
-    timer = BackgroundTimer.setTimeout(() => {
-      timer = null
-      void fn(..._args)
-    }, delay)
-  }
-}
 
 type Styles = StyleSheet.NamedStyles<Record<string, {}>>
 type Style = Styles[keyof Styles]
@@ -563,7 +525,7 @@ const trasformeProps: Array<keyof Style> = [
   'top',
   'bottom',
 ]
-export const trasformeStyle = <T extends Style>(styles: T): T => {
+const trasformeStyle = <T extends Style>(styles: T): T => {
   const newStyle: T = { ...styles }
 
   for (const [p, v] of Object.entries(newStyle) as Array<[keyof Style, Style[keyof Style]]>) {

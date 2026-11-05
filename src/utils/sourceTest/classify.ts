@@ -21,7 +21,7 @@ export const isRateLimitError = (errorMessage: string): boolean => {
   return RATE_LIMIT_ERROR_KEYWORDS.some((keyword) => errorMessage.includes(keyword))
 }
 
-export interface QualitySizes {
+interface QualitySizes {
   qualitySizes: Record<string, string>
   qualitySizesNum: Record<string, number>
 }
@@ -43,7 +43,7 @@ export const isValidMusicUrl = (url: string | undefined): boolean => {
   return !!url && url.length > 10 && !hasInvalidLevel
 }
 
-export interface SizeMatchResult {
+interface SizeMatchResult {
   matchedQualities: string[]
   matchedQuality: string | null
   closestQuality: string | null
@@ -123,7 +123,7 @@ export const classifyPlayability = (urlExt: string): string | null => {
   return null
 }
 
-export const inferReason = (result: QualityResult): QualityFailureReason => {
+const inferReason = (result: QualityResult): QualityFailureReason => {
   if (result.reason) return result.reason
   const err = result.error || ''
   if (!err) return 'unknown'
@@ -145,7 +145,7 @@ const actualQualityOf = (result: QualityResult): string | null => {
   return actual || null
 }
 
-export interface DetectionResults {
+interface DetectionResults {
   downgradeIssues: string[]
   pluginBugIssues: string[]
   typeDowngradeWarnings: string[]
@@ -364,7 +364,7 @@ export const buildFullResults = (
   return { fullResults, fullStats }
 }
 
-export interface DetectedQualityInfo {
+interface DetectedQualityInfo {
   url: string
   time: number
 }

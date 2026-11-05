@@ -4,7 +4,7 @@ import { Animated, Easing, Image, ScrollView, StyleSheet, TouchableOpacity, View
 import AppLogo from '@/components/common/AppLogo'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 import { Icon } from '@/components/common/Icon'
-import Modal, { type ModalType } from '@/components/common/Modal'
+import PageModal from '@/components/common/PageModal'
 import Switch from '@/components/common/Switch'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
@@ -188,9 +188,10 @@ export default memo(() => {
   const autoCheckUpdate = useSettingValue('version.autoCheckUpdate')
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [isLoadingAnnouncement, setIsLoadingAnnouncement] = useState(false)
-  const sponsorRef = useRef<ModalType>(null)
+  // 2026-11-04：更新 / 赞助改成和公告同一套 `PageModal`，用受控 visible 管理
+  const [updateVisible, setUpdateVisible] = useState(false)
+  const [sponsorVisible, setSponsorVisible] = useState(false)
   const disclaimerRef = useRef<DialogType>(null)
-  const updateRef = useRef<DialogType>(null)
 
   const cardHeight = s(78)
   const cardAnims = useRef(
@@ -233,7 +234,7 @@ export default memo(() => {
   }
 
   const closeUpdateDialogThen = (action: () => void) => {
-    updateRef.current?.setVisible(false)
+    setUpdateVisible(false)
     setTimeout(action, 200)
   }
 
@@ -303,7 +304,7 @@ export default memo(() => {
         <TouchableOpacity
           style={entryStyle}
           onPress={() => {
-            updateRef.current?.setVisible(true)
+            setUpdateVisible(true)
           }}
           activeOpacity={0.7}
           accessibilityRole="button"
@@ -317,7 +318,7 @@ export default memo(() => {
         <TouchableOpacity
           style={entryStyle}
           onPress={() => {
-            sponsorRef.current?.setVisible(true)
+            setSponsorVisible(true)
           }}
           activeOpacity={0.7}
           accessibilityRole="button"
@@ -484,7 +485,13 @@ export default memo(() => {
         </ScrollView>
       </Dialog>
 
-      <Dialog ref={updateRef} title="更新" width="80%">
+      {/* 更新：与公告同一套 `PageModal`（2026-11-04 用户要求三个悬浮窗统一） */}
+      <PageModal
+        visible={updateVisible}
+        onClose={() => setUpdateVisible(false)}
+        title="更新"
+        buttons={[{ text: '关闭', action: 'close' }]}
+      >
         <View style={{ paddingBottom: s(12) }}>
           <ActionRow
             first
@@ -502,60 +509,29 @@ export default memo(() => {
             }}
           />
         </View>
-      </Dialog>
+      </PageModal>
 
-      <Modal ref={sponsorRef} animationType="fade" transparent bgColor="rgba(0,0,0,0.5)">
-        <View style={styles.sponsorWrap}>
-          <View
-            style={[
-              styles.sponsorCard,
-              {
-                borderRadius: s(14),
-                padding: s(18),
-                backgroundColor: theme['c-popup-background'],
-                borderColor: surface.border,
-              },
-            ]}
-          >
-            <Text size={16} style={{ fontWeight: '600', textAlign: 'center' }}>
-              赞助
-            </Text>
-            <Text
-              size={13}
-              color={theme['c-font-label']}
-              style={{ textAlign: 'center', marginTop: s(8), lineHeight: s(20) }}
-            >
-              如果 {APP_NAME} 对你有所帮助，欢迎赞助支持项目的持续开发与维护。
-            </Text>
-            <Image
-              source={require('@/resources/images/sponsor-code.png')}
-              style={{ width: s(220), height: s(220), alignSelf: 'center', marginTop: s(10) }}
-              resizeMode="contain"
-              accessibilityLabel="LX-X Music 赞助码"
-            />
-            <TouchableOpacity
-              style={[
-                styles.sponsorClose,
-                {
-                  marginTop: s(6),
-                  paddingHorizontal: s(24),
-                  paddingVertical: s(8),
-                  borderRadius: s(8),
-                  backgroundColor: theme['c-button-background'],
-                },
-              ]}
-              onPress={() => {
-                sponsorRef.current?.setVisible(false)
-              }}
-              activeOpacity={0.7}
-            >
-              <Text size={14} color={theme['c-button-font']}>
-                {t('close')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {/* 赞助：与公告同一套 `PageModal` */}
+      <PageModal
+        visible={sponsorVisible}
+        onClose={() => setSponsorVisible(false)}
+        title="赞助"
+        buttons={[{ text: t('close'), action: 'close' }]}
+      >
+        <Text
+          size={13}
+          color={theme['c-font-label']}
+          style={{ textAlign: 'center', marginBottom: s(10), lineHeight: s(20) }}
+        >
+          如果 {APP_NAME} 对你有所帮助，欢迎赞助支持项目的持续开发与维护。
+        </Text>
+        <Image
+          source={require('@/resources/images/sponsor-code.png')}
+          style={{ width: s(200), height: s(200), alignSelf: 'center' }}
+          resizeMode="contain"
+          accessibilityLabel="LX-X Music 赞助码"
+        />
+      </PageModal>
     </>
   )
 })
@@ -579,16 +555,5 @@ const styles = createStyle({
   },
   link: {
     textDecorationLine: 'underline',
-  },
-  sponsorWrap: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-  },
-  sponsorCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  sponsorClose: {
-    alignSelf: 'center',
   },
 })

@@ -3,9 +3,9 @@ import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import MaskedView from '@react-native-masked-view/masked-view'
 import LinearGradient from 'react-native-linear-gradient'
 
-export const IMMERSIVE_CLEAR_VISIBLE_RATIO = 0.62
+const IMMERSIVE_CLEAR_VISIBLE_RATIO = 0.62
 
-export function getImmersiveCoverHeight(windowWidth: number) {
+function getImmersiveCoverHeight(windowWidth: number) {
   return windowWidth
 }
 

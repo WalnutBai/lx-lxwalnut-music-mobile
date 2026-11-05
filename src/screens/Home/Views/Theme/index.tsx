@@ -24,15 +24,17 @@ import { getIconSize } from '@/utils/pixelRatio'
  * ⚠️ 必须把 `nav_theme` 加进 `Vertical/Horizontal` 两处 Header 的 `isOwnHeaderPage`，
  * 否则 pager 外层 Header 会和这里的 PageTopBar 叠成两层。
  */
-export default memo(() => {
+export default memo(({ onBack }: { onBack?: () => void } = {}) => {
   const t = useI18n()
+  // screen 里由宿主传 pop；pager 里回上一个实体页
+  const handleBack = onBack ?? backToEntityNav
   const padding = getIconSize(15)
 
   return (
     <View style={styles.container}>
       <StatusBar />
       {/* 工具页：左上角是返回（回上一个实体页），不是抽屉汉堡 */}
-      <PageTopBar title={t('nav_theme')} onBack={backToEntityNav} />
+      <PageTopBar title={t('nav_theme')} onBack={handleBack} />
       <ScrollView
         keyboardShouldPersistTaps="always"
         contentContainerStyle={{

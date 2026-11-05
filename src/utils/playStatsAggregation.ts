@@ -1,6 +1,6 @@
 type StatsItem = LX.Player.PlayStatsItem
 
-export interface StatsSummary {
+interface StatsSummary {
   totalSec: number
   playCount: number
   activeDays: number
@@ -16,7 +16,7 @@ export interface TopItem {
   sample: StatsItem
 }
 
-export interface HabitStats {
+interface HabitStats {
   bucketSecs: number[]
   bucketCounts: number[]
   topBucket: number
@@ -36,13 +36,13 @@ export interface HeatmapDay {
   future: boolean
 }
 
-export interface HeatmapData {
+interface HeatmapData {
   weeks: HeatmapDay[][]
   maxSec: number
   totalSec: number
 }
 
-export interface CalendarMonth {
+interface CalendarMonth {
   year: number
   month: number
   cells: Array<HeatmapDay | null>
@@ -52,14 +52,14 @@ export interface CalendarMonth {
   activeDays: number
 }
 
-export interface DayDetail {
+interface DayDetail {
   dateKey: string
   totalSec: number
   count: number
   items: StatsItem[]
 }
 
-export interface LibraryFormatStat {
+interface LibraryFormatStat {
   key: string
   label: string
   count: number
@@ -77,20 +77,20 @@ export interface LibraryAnalysis {
 
 const DAY_MS = 86400000
 
-export const getDateKey = (ts: number): string => {
+const getDateKey = (ts: number): string => {
   const d = new Date(ts)
   const m = d.getMonth() + 1
   const day = d.getDate()
   return `${d.getFullYear()}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`
 }
 
-export const getDayStart = (ts: number): number => {
+const getDayStart = (ts: number): number => {
   const d = new Date(ts)
   d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
 
-export const getWeekStart = (ts: number): number => {
+const getWeekStart = (ts: number): number => {
   const d = new Date(getDayStart(ts))
   const offset = (d.getDay() + 6) % 7
   return d.getTime() - offset * DAY_MS
@@ -105,7 +105,7 @@ export const getMonthRange = (year: number, month: number): [number, number] => 
 export const filterByRange = (list: StatsItem[], start: number, end: number): StatsItem[] =>
   list.filter((i) => i.playedAt >= start && i.playedAt < end)
 
-export interface DurationUnits {
+interface DurationUnits {
   h: string
   m: string
   s: string

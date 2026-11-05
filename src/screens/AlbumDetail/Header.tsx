@@ -5,6 +5,7 @@ import ImagePreviewModal from '@/components/common/ImagePreviewModal'
 import Text from '@/components/common/Text'
 import ListControlPanel from '@/components/ListControlPanel'
 import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
+import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { createStyle } from '@/utils/tools'
 import { dateFormat } from '@/utils/common'
 import { useTheme } from '@/store/theme/hook'
@@ -49,14 +50,7 @@ interface Props {
   onToggleSearch: () => void
   onSearchTextChanged: (text: string) => void
   onToggleSearchMode: () => void
-  isMultiSelectMode: boolean
-  selectMode: 'single' | 'range'
-  onSwitchSelectMode: (mode: 'single' | 'range') => void
-  onSelectAll: (isAll: boolean) => void
-  onExitSelectMode: () => void
-  onBatchDownload: () => void
   onBatchOperate: () => void
-  isSelectAll: boolean
   onPlayAll: () => void
 }
 
@@ -76,14 +70,7 @@ export default memo(
     onToggleSearch,
     onSearchTextChanged,
     onToggleSearchMode,
-    isMultiSelectMode,
-    selectMode,
-    onSwitchSelectMode,
-    onSelectAll,
-    onExitSelectMode,
-    onBatchDownload,
     onBatchOperate,
-    isSelectAll,
     onPlayAll,
   }: Props) => {
     const theme = useTheme()
@@ -204,13 +191,6 @@ export default memo(
             onSearchTextChanged={onSearchTextChanged}
             isFuzzySearch={isFuzzySearch}
             onToggleSearchMode={onToggleSearchMode}
-            isMultiSelectMode={isMultiSelectMode}
-            selectMode={selectMode}
-            onSwitchSelectMode={onSwitchSelectMode}
-            isSelectAll={isSelectAll}
-            onSelectAll={onSelectAll}
-            onExitSelectMode={onExitSelectMode}
-            onBatchDownload={onBatchDownload}
             panel={
               <ListControlPanel
                 songCount={detailInfo.total}
@@ -225,6 +205,7 @@ export default memo(
               />
             }
           />
+          <SelectionActionChips />
         </View>
 
         <ImagePreviewModal

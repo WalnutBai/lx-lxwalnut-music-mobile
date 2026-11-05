@@ -5,6 +5,7 @@ import {
   PLAY_DETAIL_SCREEN,
   VISUALIZER_SCREEN,
   SONGLIST_DETAIL_SCREEN,
+  TOOL_PAGE_SCREEN,
   SIMILAR_SONGS_SCREEN,
   COMMENT_SCREEN,
   ARTIST_DETAIL_SCREEN,
@@ -352,111 +353,42 @@ export function pushVisualizerScreen(componentId: string) {
   })
 }
 
-export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem) {
+/**
+ * 把工具页（插件管理 / 主题 / 下载 …）作为**独立 screen** push 上去（2026-11-03）。
+ *
+ * 与在首页 pager 里翻页的区别，正是用户要的那几点：
+ * · push 是栈行为：新页从右滑入，旧页留在栈里（不卸载、抽屉状态不动）；
+ * · pop 是反向转场，系统返回键与边缘侧滑都由栈处理（不用自己写 BackHandler）；
+ * · 关闭时只是 pop，底层页面原样还在。
+ */
+export function pushToolPageScreen(componentId: string, page: 'plugin' | 'theme' | 'download') {
   const theme = themeState.theme
-
-  requestAnimationFrame(() => {
-    void Navigation.push(componentId, {
-      component: {
-        name: SONGLIST_DETAIL_SCREEN,
-        passProps: {
-          info,
+  void Navigation.push(componentId, {
+    component: {
+      name: TOOL_PAGE_SCREEN,
+      passProps: { page },
+      options: {
+        topBar: { visible: false, height: 0, drawBehind: false },
+        statusBar: {
+          drawBehind: true,
+          visible: !settingState.setting['common.hideStatusBar'],
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
         },
-        options: {
-          topBar: {
-            visible: false,
-            height: 0,
-            drawBehind: false,
-          },
-          statusBar: {
-            drawBehind: true,
-            visible: !settingState.setting['common.hideStatusBar'],
-            style: getStatusBarStyle(theme.isDark),
-            backgroundColor: 'transparent',
-          },
-          navigationBar: {
-            visible: !settingState.setting['common.hideNavigationBar'],
-            backgroundColor: 'transparent',
-          },
-          layout: {
-            componentBackgroundColor: theme['c-content-background'],
-            fitSystemWindows: false,
-          },
-          animations: {
-            push: {
-              sharedElementTransitions: [
-                {
-                  fromId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${info.id}`,
-                  toId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`,
-                  interpolation: { type: 'spring' },
-                },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationX: {
-                    from: 16, // Animate translationX from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
-              // content: {
-              //   scaleX: {
-              //     from: 1.2,
-              //     to: 1,
-              //     duration: 200,
-              //   },
-              //   scaleY: {
-              //     from: 1.2,
-              //     to: 1,
-              //     duration: 200,
-              //   },
-              //   alpha: {
-              //     from: 0,
-              //     to: 1,
-              //     duration: 200,
-              //   },
-              // },
-            },
-            pop: {
-              sharedElementTransitions: [
-                {
-                  fromId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`,
-                  toId: `${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${info.id}`,
-                  interpolation: { type: 'spring' },
-                },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
-                  alpha: {
-                    to: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationX: {
-                    to: 16, // Animate translationX from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
-              // content: {
-              //   alpha: {
-              //     from: 1,
-              //     to: 0,
-              //     duration: 200,
-              //   },
-              // },
-            },
-          },
+        navigationBar: {
+          visible: !settingState.setting['common.hideNavigationBar'],
+          backgroundColor: 'transparent',
         },
+        layout: {
+          componentBackgroundColor: theme['c-content-background'],
+          fitSystemWindows: false,
+        },
+        // 默认 push/pop 动画就是从右滑入、向右退出 —— 正是"挤进来 / 退回去"的方向
       },
-    })
+    },
   })
 }
+
 export function pushCommentScreen(componentId: string) {
   /*
     Navigation.setDefaultOptions({
@@ -816,6 +748,54 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
             会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
             `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
           */
+          componentBackgroundColor: theme['c-page-base'],
+          fitSystemWindows: false,
+        },
+        popGesture: true,
+        animations: slideFromRight(),
+      },
+    },
+  })
+}
+
+export function pushSonglistDetailScreen(
+  componentId: string,
+  info: {
+    id: string
+    source: LX.OnlineSource
+    name: string
+    author?: string
+    img?: string
+    total?: string | number
+    desc?: string
+    play_count?: string
+  },
+  initialScrollToInfo: LX.Music.MusicInfoOnline | null = null
+) {
+  const theme = themeState.theme
+  return Navigation.push(componentId, {
+    component: {
+      name: SONGLIST_DETAIL_SCREEN,
+      passProps: {
+        info,
+        initialScrollToInfo,
+        // Pushed on the stack: SonglistDetail shows its own back button only when given one.
+        onBack: () => {
+          Navigation.pop(componentId).catch(() => {})
+        },
+      },
+      options: {
+        topBar: {
+          visible: false,
+          height: 0,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: !settingState.setting['common.hideStatusBar'],
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        layout: {
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },

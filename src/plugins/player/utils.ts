@@ -20,60 +20,6 @@ export const isEmpty = (trackId = global.lx.playerTrackId) => {
 }
 export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempIdRxp.test(trackId)
 
-//   console.log('replaceTrack')
-
-//     isFirstPlay = false
-//     // }, 500)
-//   }
-// }
-
-//   prevPlayMusicPromise: Promise.resolve(),
-//   trackInfo: {},
-//   isDelayUpdate: false,
-//   isDebounced: false,
-//   delay: 1000,
-//   delayTimer: null,
-//   debounce(fn, delay = 100) {
-//       _tracks = tracks
-//       _time = time
-//         BackgroundTimer.clearTimeout(timer)
-//         timer = null
-//       }
-//           BackgroundTimer.clearTimeout(this.updateDelayTimer)
-//           this.updateDelayTimer = null
-//         }
-//         timer = BackgroundTimer.setTimeout(() => {
-//           timer = null
-//           _tracks = null
-//           _time = null
-//           this.isDelayUpdate = false
-//           fn(tracks, time)
-//         }, delay)
-//       } else {
-//         this.isDelayUpdate = true
-//         fn(tracks, time)
-//         this.updateDelayTimer = BackgroundTimer.setTimeout(() => {
-//           this.updateDelayTimer = null
-//           this.isDelayUpdate = false
-//         }, this.delay)
-//       }
-//     }
-//   },
-//   delayUpdateMusicInfo() {
-//       this.delayTimer = null
-//       tracks = [...tracks]
-//       this.trackInfo.tracks = tracks
-//       this.trackInfo.time = time
-//         // console.log('run')
-//               this.delayUpdateMusicInfo()
-//               this.isDebounced = false
-//             }
-//           })
-//         }
-//       })
-//     }, 200)
-//   },
-// }
 
 const playMusic = ((
   fn: (musicInfo: LX.Player.PlayMusic, url: string, time: number) => void,
@@ -273,27 +219,5 @@ export const updateOptions = async (
   })
 }
 
-//   // const currentTrack = await TrackPlayer.getCurrentTrack()
-//   // if (!currentTrack) return
-//   // console.log(currentTrack)
-//   // const currentTime = await TrackPlayer.getPosition()
-//   // const state = await TrackPlayer.getState()
-//   // await stop()
-//   // await TrackPlayer.destroy()
-//   // await TrackPlayer.setupPlayer({ maxCacheSize: size * 1024, maxBuffer: 1000, waitForBuffer: true })
-//   // await updateOptions()
-//   // await TrackPlayer.seekTo(currentTime)
-//   // switch (state) {
-//   //   case TrackPlayer.STATE_PLAYING:
-//   //   case TrackPlayer.STATE_BUFFERING:
-//   //     await TrackPlayer.play()
-//   //     break
-//   //   default:
-//   //     break
-//   // }
-// }
-
-//   useProgress,
-// }
 
 export { updateMetaData, initTrackInfo } from './playList'

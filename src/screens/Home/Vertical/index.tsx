@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import Content from './Content'
 
 export default ({
@@ -8,9 +7,5 @@ export default ({
   componentId: string
   floatingPlayerSlot?: React.ReactNode
 }) => {
-  useEffect(() => {
-    return () => {}
-  }, [])
-
   return <Content componentId={componentId} floatingPlayerSlot={floatingPlayerSlot} />
 }

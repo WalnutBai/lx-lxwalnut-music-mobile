@@ -56,11 +56,6 @@ export const startMusicRecognition = async () => {
   }
 }
 
-export const stopMusicRecognition = () => {
-  musicRecognition.hideFloatingButton()
-  stopRecognitionListener()
-  isListening = false
-}
 
 const handleRecognitionEvent = (event: RecognitionResult) => {
   console.log('[MusicRecognition] event:', event)

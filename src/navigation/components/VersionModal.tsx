@@ -4,6 +4,7 @@ import Clipboard from '@react-native-clipboard/clipboard'
 import Video, { type VideoRef } from 'react-native-video'
 
 import { compareVer, sizeFormate } from '@/utils'
+import { useBackHandler } from '@/utils/hooks/useBackHandler'
 
 import Button from '@/components/common/Button'
 import { updateApp } from '@/utils/version'
@@ -349,6 +350,11 @@ const Content = memo(
 )
 
 const VersionModal = ({ componentId }: { componentId: string }) => {
+  // 同 AnnouncementModal：Overlay 自己消费返回，别让下面的页面把这一下吃掉
+  useBackHandler(() => {
+    hideModal(componentId)
+    return true
+  }, 'VersionModal')
   const theme = useTheme()
   const t = useI18n()
   const versionInfo = useVersionInfo()

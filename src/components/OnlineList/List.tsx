@@ -12,15 +12,14 @@ import {
 import ListItem, { ITEM_HEIGHT } from './ListItem'
 import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
-import type { SelectMode } from './MultipleModeBar'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
 
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScale } from '@/utils/pixelRatio'
 import { useFontSize } from '@/store/common/hook'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
-import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
+import { SELECTION_BAR_HEIGHT } from '@/components/Selection/SelectionBar'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
@@ -33,8 +32,10 @@ export type { RowInfoType }
 
 export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => void
-  onMuiltSelectMode: () => void
-  onSelectAll: (isAll: boolean) => void
+  selectionMode?: boolean
+  selectedIds?: Set<string>
+  onToggleSelection?: (item: LX.Music.MusicInfoOnline, index: number) => void
+  onEnterSelection?: (item: LX.Music.MusicInfoOnline, index: number) => void
   onRefresh: () => void
   onLoadMore: () => void
   onPlayList?: (index: number) => void
@@ -57,10 +58,6 @@ const CARD_ROW_GAP = 7
 
 export interface ListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend: boolean, showSource: boolean) => void
-  setIsMultiSelectMode: (isMultiSelectMode: boolean) => void
-  setSelectMode: (mode: SelectMode) => void
-  selectAll: (isAll: boolean) => void
-  getSelectedList: () => LX.Music.MusicInfoOnline[]
   getList: () => LX.Music.MusicInfoOnline[]
   setStatus: (val: Status) => void
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
@@ -73,8 +70,10 @@ const List = forwardRef<ListType, ListProps>(
   (
     {
       onShowMenu,
-      onMuiltSelectMode,
-      onSelectAll,
+      selectionMode = false,
+      selectedIds,
+      onToggleSelection,
+      onEnterSelection,
       onRefresh,
       listId,
       onLoadMore,
@@ -95,6 +94,7 @@ const List = forwardRef<ListType, ListProps>(
     ref
   ) => {
     const theme = useTheme()
+    const surface = useSurface()
     const bottomSafePadding = useBottomPlayerSafePadding()
     const { width: windowW } = useWindowSize()
     const appFontSize = useFontSize()
@@ -106,12 +106,6 @@ const List = forwardRef<ListType, ListProps>(
     const flatListRef = useRef<FlatList>(null)
     const [currentList, setCurrentList] = useState<LX.Music.MusicInfoOnline[]>([])
     const [showSource, setShowSource] = useState(false)
-    const isMultiSelectModeRef = useRef(false)
-    const selectModeRef = useRef<SelectMode>('single')
-    const prevSelectIndexRef = useRef(-1)
-    const [selectedList, setSelectedList] = useState<LX.Music.MusicInfoOnline[]>([])
-    const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
-    const [visibleMultiSelect, setVisibleMultiSelect] = useState(false)
     const [status, setStatus] = useState<Status>('idle')
     const { width: winWidth, height: winHeight } = useWindowSize()
     const rowInfo = useMemo(() => getRowInfo(rowType), [rowType, winWidth, winHeight])
@@ -122,32 +116,6 @@ const List = forwardRef<ListType, ListProps>(
         setCurrentList(list)
         onListUpdate?.(list)
         setShowSource(showSource)
-        if (!isAppend && selectedListRef.current.length)
-          setSelectedList((selectedListRef.current = []))
-      },
-      setIsMultiSelectMode(isMultiSelectMode) {
-        isMultiSelectModeRef.current = isMultiSelectMode
-        if (!isMultiSelectMode) {
-          prevSelectIndexRef.current = -1
-          handleUpdateSelectedList([])
-        }
-        setVisibleMultiSelect(isMultiSelectMode)
-      },
-      setSelectMode(mode) {
-        selectModeRef.current = mode
-      },
-      selectAll(isAll) {
-        let list: LX.Music.MusicInfoOnline[]
-        if (isAll) {
-          list = [...currentList]
-        } else {
-          list = []
-        }
-        selectedListRef.current = list
-        setSelectedList(list)
-      },
-      getSelectedList() {
-        return selectedListRef.current
       },
       getList() {
         return currentList
@@ -190,49 +158,11 @@ const List = forwardRef<ListType, ListProps>(
       }
     }, [])
 
-    const handleUpdateSelectedList = (newList: LX.Music.MusicInfoOnline[]) => {
-      if (selectedListRef.current.length && newList.length == currentList.length) onSelectAll(true)
-      else if (selectedListRef.current.length == currentList.length) onSelectAll(false)
-      selectedListRef.current = newList
-      setSelectedList(newList)
-    }
-
-    const handleSelect = (item: LX.Music.MusicInfoOnline, pressIndex: number) => {
-      let newList: LX.Music.MusicInfoOnline[]
-      if (selectModeRef.current == 'single') {
-        prevSelectIndexRef.current = pressIndex
-        const index = selectedListRef.current.indexOf(item)
-        if (index < 0) {
-          newList = [...selectedListRef.current, item]
-        } else {
-          newList = [...selectedListRef.current]
-          newList.splice(index, 1)
-        }
-      } else {
-        if (selectedListRef.current.length) {
-          const prevIndex = prevSelectIndexRef.current
-          const currentIndex = pressIndex
-          if (prevIndex == currentIndex) {
-            newList = []
-          } else if (currentIndex > prevIndex) {
-            newList = currentList.slice(prevIndex, currentIndex + 1)
-          } else {
-            newList = currentList.slice(currentIndex, prevIndex + 1)
-            newList.reverse()
-          }
-        } else {
-          newList = [item]
-          prevSelectIndexRef.current = pressIndex
-        }
-      }
-      handleUpdateSelectedList(newList)
-    }
-
     const handlePress = (item: LX.Music.MusicInfoOnline, index: number) => {
       requestAnimationFrame(() => {
         if (checkHomePagerIdle && !global.lx.homePagerIdle) return
-        if (isMultiSelectModeRef.current) {
-          handleSelect(item, index)
+        if (selectionMode) {
+          onToggleSelection?.(item, index)
         } else {
           if ((forcePlayList || settingState.setting['list.isClickPlayList']) && onPlayList) {
             onPlayList(index)
@@ -244,10 +174,11 @@ const List = forwardRef<ListType, ListProps>(
     }
 
     const handleLongPress = (item: LX.Music.MusicInfoOnline, index: number) => {
-      if (isMultiSelectModeRef.current) return
-      prevSelectIndexRef.current = index
-      handleUpdateSelectedList([item])
-      onMuiltSelectMode()
+      if (selectionMode) {
+        onToggleSelection?.(item, index)
+        return
+      }
+      onEnterSelection?.(item, index)
     }
 
     const handleLoadMore = () => {
@@ -265,7 +196,8 @@ const List = forwardRef<ListType, ListProps>(
           onPress={handlePress}
           onLongPress={handleLongPress}
           onShowMenu={onShowMenu}
-          selectedList={selectedList}
+          selectionMode={selectionMode}
+          selected={selectedIds?.has(item.id) ?? false}
           playingId={playingId}
           rowInfo={rowInfo}
           showIndex={showIndex}
@@ -286,9 +218,8 @@ const List = forwardRef<ListType, ListProps>(
             style={[
               styles.cardInner,
               {
-                // 卡片面：与底栏同款暗色卡（原来吃页面底 12% 黑）
-                backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
-                borderColor: theme['c-surface-border'],
+                backgroundColor: surface.surface,
+                borderColor: surface.border,
               },
               cardStyle,
             ]}
@@ -346,12 +277,15 @@ const List = forwardRef<ListType, ListProps>(
       }
       return (
         <View
-          style={{ width: '100%', paddingBottom: visibleMultiSelect ? MULTI_SELECT_BAR_HEIGHT : 0 }}
+          style={{
+            width: '100%',
+            paddingBottom: selectionMode ? SELECTION_BAR_HEIGHT : 0,
+          }}
         >
           <Footer label={label} onLoadMore={onLoadMore} />
         </View>
       )
-    }, [onLoadMore, status, visibleMultiSelect, ListFooterComponent])
+    }, [onLoadMore, status, selectionMode, ListFooterComponent])
 
     const handleScrollBeginDrag = () => {
       if (listId !== 'search') Keyboard.dismiss()
@@ -364,7 +298,7 @@ const List = forwardRef<ListType, ListProps>(
           ref={flatListRef}
           style={styles.listContent}
           data={currentList}
-          extraData={currentList.length}
+          extraData={selectionMode ? selectedIds : null}
           numColumns={rowInfo.rowNum}
           horizontal={false}
           maxToRenderPerBatch={6}

@@ -90,10 +90,6 @@ export const getXiaomiPlaybackProgress = (): XiaomiPlaybackProgress => ({
   canSeek: playbackSession?.canSeek ?? false,
 })
 
-export const addXiaomiProgressListener = (listener: ProgressListener): (() => void) => {
-  progressListeners.add(listener)
-  return () => progressListeners.delete(listener)
-}
 
 const isPluginSourced = (source?: string): boolean => {
   if (!source) return false

@@ -158,33 +158,10 @@ export const httpGet = (url, options, callback) => {
   }
 }
 
-/*
-const fetchWithTimeout = (resource, options) => {
-  const { timeout = 8000 } = options
-
-  const controller = new global.AbortController()
-  const id = BackgroundTimer.setTimeout(() => controller.abort(), timeout)
-
-  return {
-    request: global.fetch(resource, {
-      ...options,
-      signal: controller.signal,
-    }).then(response => {
-      BackgroundTimer.clearTimeout(id)
-      return response
-    }),
-    abort() {
-      controller.abort()
-    },
-  }
-} */
 
 const handleDeflateRaw = (data) =>
   new Promise((resolve, reject) => {
     resolve(Buffer.from(deflateRaw(data)))
-    // deflateRaw(data, (err, buf) => {
-    //   resolve(buf)
-    // })
   })
 
 const regx = /(?:\d\w)+/g

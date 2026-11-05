@@ -357,12 +357,6 @@ const stopCloud = (deviceId: string) => {
     media: 'app_ios',
   })
 }
-export const playCloud = (deviceId: string) => {
-  return ubus(deviceId, 'player_play_operation', 'mediaplayer', {
-    action: 'play',
-    media: 'app_ios',
-  })
-}
 export const setVolumeCloud = (deviceId: string, volume: number) => {
   return ubus(deviceId, 'player_set_volume', 'mediaplayer', { volume, media: 'app_ios' })
 }
@@ -502,4 +496,3 @@ export const getStatusCloud = async (deviceId: string): Promise<CloudPlayerStatu
   }
 }
 
-export const isGetStatusCloudFailing = (): boolean => getStatusCloudConsecutiveFails > 2

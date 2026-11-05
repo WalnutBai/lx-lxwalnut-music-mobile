@@ -1,34 +1,30 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react'
-import { View, BackHandler, PanResponder, TouchableOpacity, StyleSheet } from 'react-native'
+import { BackHandler, PanResponder } from 'react-native'
 import MusicList, { type MusicListType, type PlaylistLoader } from './MusicList'
 import type { ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
-import ListHeaderBottomArea from '@/components/ListHeaderBottomArea'
+import { DetailHeader, DetailPageShell } from './DetailPageFrame'
 
 import PlaylistInfoCard from '@/components/PlaylistInfoCard'
+import { SelectionActionChips } from '@/components/Selection/SelectionContext'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { toast } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useI18n } from '@/lang'
 import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
-import HeroWashBackground from './components/HeroWashBackground'
 
 import { setPlaylistTitle, requestFullscreenDetail, releaseFullscreenDetail } from '@/core/common'
 import commonState from '@/store/common/state'
-import { Icon } from '@/components/common/Icon'
 import { useIsWyPlaylistSubscribed, useWySubscribedPlaylists, useWyUid } from '@/store/user/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
 import { addWySubscribedPlaylist, removeWySubscribedPlaylist } from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
 import { type DetailInfo } from './state'
-import playerState from '@/store/player/state'
-import { LIST_IDS, SOURCE_BRAND_COLORS } from '@/config/constant'
-import listState from '@/store/list/state'
+import songlistState from '@/store/songlist/state'
+import { SOURCE_BRAND_COLORS } from '@/config/constant'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
-import FloatingMultiSelectBar from '@/components/FloatingMultiSelectBar'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
 
 const SOURCE_TAG_SOURCES: string[] = Object.keys(SOURCE_BRAND_COLORS)
@@ -60,7 +56,6 @@ const ListHeader = ({
   onAddToSheet: () => void
   useLocalData: boolean
 }) => {
-  const theme = useTheme()
   const t = useI18n()
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
@@ -109,16 +104,15 @@ const ListHeader = ({
   }, [isSubscribed, info, detailInfo])
 
   return (
-    <View style={styles.container}>
-      <View
-        style={[
-          styles.content,
-          {
-            paddingTop: statusBarHeight + (showBackButton ? 40 : isLandscape ? 8 : 16),
-          },
-        ]}
-        pointerEvents="box-none"
-      >
+    <DetailHeader
+      paddingTop={statusBarHeight + (showBackButton ? 40 : isLandscape ? 8 : 16)}
+      isLandscape={isLandscape}
+      showSearchBar={showSearchBar}
+      searchText={searchText}
+      onSearchTextChanged={onSearchTextChanged}
+      isFuzzySearch={isFuzzySearch}
+      onToggleSearchMode={onToggleSearchMode}
+      card={
         <PlaylistInfoCard
           name={detailInfo.name}
           cover={detailInfo.imgUrl}
@@ -135,32 +129,26 @@ const ListHeader = ({
             title: NAV_SHEAR_NATIVE_IDS.songlistDetail_title,
           }}
         />
-
-        <ListHeaderBottomArea
-          isLandscape={isLandscape}
-          showSearchBar={showSearchBar}
-          searchText={searchText}
-          onSearchTextChanged={onSearchTextChanged}
-          isFuzzySearch={isFuzzySearch}
-          onToggleSearchMode={onToggleSearchMode}
-          panel={
-            <ActionBar
-              variant="panel"
-              onBack={onBack}
-              hideBack={Boolean(onBack)}
-              songCount={Number(detailInfo.total) || 0}
-              hideCollect={(info.source as string) === 'local'}
-              onAddToSheet={onAddToSheet}
-              onBatchOperate={onBatchOperate}
-              onSearchPress={onToggleSearch}
-              useLocalData={useLocalData}
-              onSubscribePress={showSubscribeButton ? toggleSubscribe : undefined}
-              isSubscribed={isSubscribed}
-            />
-          }
-        />
-      </View>
-    </View>
+      }
+      panel={
+        <>
+          <ActionBar
+            variant="panel"
+            onBack={onBack}
+            hideBack={Boolean(onBack)}
+            songCount={Number(detailInfo.total) || 0}
+            hideCollect={(info.source as string) === 'local'}
+            onAddToSheet={onAddToSheet}
+            onBatchOperate={onBatchOperate}
+            onSearchPress={onToggleSearch}
+            useLocalData={useLocalData}
+            onSubscribePress={showSubscribeButton ? toggleSubscribe : undefined}
+            isSubscribed={isSubscribed}
+          />
+          <SelectionActionChips />
+        </>
+      }
+    />
   )
 }
 
@@ -174,6 +162,7 @@ export default ({
   localMusics,
   loader,
   fullscreen = true,
+  showBack = false,
 }: {
   info: ListInfoItem
   onBack?: () => void
@@ -190,6 +179,18 @@ export default ({
    * 用户开旧版抽屉样式后尤其明显（顶栏直接没了、搜索没了）。那种用法传 false。
    */
   fullscreen?: boolean
+  /**
+   * 只控制「是否显示自带返回键」，**不**触发 `requestFullscreenDetail`。
+   *
+   * 为什么要有它（2026-11-03 侧边栏失效根因）：
+   * `fullscreen` 同时管两件事 —— 返回键 + 把当前 nav 的全屏计数 +1。
+   * v3「我的」页内嵌详情为了拿返回键，把 `fullscreen` 设成了 true，
+   * 于是每进一次歌单就给当前 nav 加一次计数；详情页是覆盖层、卸载时机不可靠，
+   * 一旦漏掉 `release`，`isFullscreenDetail` 永远为真 → 抽屉被 `locked-closed` 永久锁死
+   * （用户日志：`openDrawer 请求 lockMode=locked-closed openRef=false`）。
+   * 现在返回键走这个独立开关，`fullscreen` 只用于真正的整屏页。
+   */
+  showBack?: boolean
 }) => {
   const musicListRef = useRef<MusicListType>(null)
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({
@@ -203,16 +204,15 @@ export default ({
   const [showSearchBar, setShowSearchBar] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [isFuzzySearch, setIsFuzzySearch] = useState(true)
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
   const playlists = useWySubscribedPlaylists()
   const isInitialMount = useRef(true)
   const loggedInUserId = useWyUid()
   const playerMusicInfo = usePlayerMusicInfo()
-  const initialScrollDoneRef = useRef(false)
-  const theme = useTheme()
+  /** Id of the list already scrolled to `initialScrollToInfo`. */
+  const initialScrollDoneRef = useRef('')
   const pageBaseColor = useDetailPageBaseColor(detailInfo.imgUrl)
   /** 自带返回键只属于「覆盖层」形态：页内整页用法（fullscreen=false）由宿主顶栏负责导航 */
-  const showBackButton = Boolean(onBack) && fullscreen
+  const showBackButton = Boolean(onBack) && (fullscreen || showBack)
   const statusBarHeight = useStatusbarHeight()
   const isDetailOverlay = Boolean(onBack)
 
@@ -275,22 +275,6 @@ export default ({
     },
     [info.source, info.id]
   )
-
-  useEffect(() => {
-    const handleJumpPosition = () => {
-      let listId = playerState.playMusicInfo.listId
-      if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-      if (listId !== `${info.source}__${info.id}`) return
-      const musicInfo = playerState.playMusicInfo.musicInfo
-      if (musicInfo) {
-        musicListRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-      }
-    }
-    global.app_event.on('jumpListPosition', handleJumpPosition)
-    return () => {
-      global.app_event.off('jumpListPosition', handleJumpPosition)
-    }
-  }, [info.id, info.source])
 
   useEffect(() => {
     if (useLocalData) {
@@ -407,13 +391,15 @@ export default ({
   }, [playlists, handleBack, info.id, detailInfo.name, detailInfo.desc])
 
   useEffect(() => {
-    if (initialScrollToInfo && detailInfo.total > 0 && !initialScrollDoneRef.current) {
-      initialScrollDoneRef.current = true
-      setTimeout(() => {
-        musicListRef.current?.scrollToInfo(initialScrollToInfo)
-      }, 300)
-    }
-  }, [detailInfo.total, initialScrollToInfo])
+    // Track per list: the same overlay can switch to another list without remounting.
+    if (!initialScrollToInfo || !detailInfo.total) return
+    if (initialScrollDoneRef.current === info.id) return
+    if (!songlistState.listDetailInfo.list.some((m) => m.id === initialScrollToInfo.id)) return
+    initialScrollDoneRef.current = info.id
+    setTimeout(() => {
+      musicListRef.current?.scrollToInfo(initialScrollToInfo)
+    }, 300)
+  }, [detailInfo.total, initialScrollToInfo, info.id])
 
   const handleToggleSearch = useCallback(() => {
     setShowSearchBar((prev) => {
@@ -428,6 +414,7 @@ export default ({
   }, [])
 
   const handleSearchTextChanged = useCallback((text: string) => {
+    musicListRef.current?.exitMultiSelectMode()
     setSearchText(text)
   }, [])
 
@@ -436,39 +423,6 @@ export default ({
       toast(prev ? '精确搜索' : '模糊搜索')
       return !prev
     })
-  }, [])
-
-  const handleMultiSelectModeChange = useCallback((isMulti: boolean) => {
-    setIsMultiSelectMode(isMulti)
-    if (!isMulti) {
-      setIsSelectAll(false)
-      setSelectMode('single')
-    }
-  }, [])
-
-  const [selectMode, setSelectMode] = useState<'single' | 'range'>('single')
-  const [isSelectAll, setIsSelectAll] = useState(false)
-
-  const handleSwitchSelectMode = useCallback((mode: 'single' | 'range') => {
-    setSelectMode(mode)
-    musicListRef.current?.switchSelectMode(mode)
-  }, [])
-
-  const handleSelectAll = useCallback((isAll: boolean) => {
-    setIsSelectAll(isAll)
-    musicListRef.current?.selectAll(isAll)
-  }, [])
-
-  const handleSelectAllStateChange = useCallback((isAll: boolean) => {
-    setIsSelectAll(isAll)
-  }, [])
-
-  const handleExitSelectMode = useCallback(() => {
-    musicListRef.current?.exitMultiSelectMode()
-  }, [])
-
-  const handleBatchDownload = useCallback(() => {
-    musicListRef.current?.batchDownload()
   }, [])
 
   const handleBatchOperate = useCallback(() => {
@@ -520,11 +474,14 @@ export default ({
   }, [])
 
   return (
-    <View
-      style={[styles.root, { backgroundColor: pageBaseColor }]}
-      {...edgeSwipeResponder.panHandlers}
+    <DetailPageShell
+      pageBaseColor={pageBaseColor}
+      heroPic={detailInfo.imgUrl}
+      statusBarHeight={statusBarHeight}
+      showBackButton={showBackButton}
+      onBack={onBack}
+      panHandlers={edgeSwipeResponder.panHandlers}
     >
-      <HeroWashBackground pic={detailInfo.imgUrl} />
       <ListInfoContext.Provider value={info}>
         <MusicList
           ref={musicListRef}
@@ -535,70 +492,11 @@ export default ({
           isFuzzySearch={isFuzzySearch}
           useLocalData={useLocalData}
           onListUpdate={handleListUpdate}
-          onMultiSelectModeChange={handleMultiSelectModeChange}
-          onSelectAllChange={handleSelectAllStateChange}
-          hideMultipleModeBar={true}
           loader={loader}
           ListHeaderComponent={ListHeaderComponent}
+          isOverlay={isDetailOverlay}
         />
       </ListInfoContext.Provider>
-      {showBackButton ? (
-        <View
-          style={[styles.backButtonWrap, { paddingTop: statusBarHeight }]}
-          pointerEvents="box-none"
-        >
-          <TouchableOpacity
-            activeOpacity={0.6}
-            onPress={onBack}
-            accessibilityRole="button"
-            style={[
-              styles.backBtn,
-              { backgroundColor: theme['c-surface'], borderColor: theme['c-surface-border'] },
-            ]}
-          >
-            <Icon name="chevron-left" size={18} color={theme['c-font']} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-      <FloatingMultiSelectBar
-        visible={isMultiSelectMode}
-        selectMode={selectMode}
-        isSelectAll={isSelectAll}
-        onSwitchMode={handleSwitchSelectMode}
-        onSelectAll={handleSelectAll}
-        onExitSelectMode={handleExitSelectMode}
-        onDownload={handleBatchDownload}
-      />
-    </View>
+    </DetailPageShell>
   )
 }
-
-const styles = createStyle({
-  root: {
-    flex: 1,
-  },
-  backButtonWrap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    zIndex: 10,
-    paddingLeft: 12,
-    paddingBottom: 8,
-  },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  container: {
-    width: '100%',
-  },
-  content: {
-    width: '100%',
-    paddingHorizontal: 9,
-    paddingBottom: 10,
-  },
-})

@@ -140,17 +140,6 @@ export default {
     const requestObj = httpFetch(url)
     return requestObj.promise
   },
-  // filterBoardsData(listData, list = [], ids = new Set()) {
-  //       ids.add(item.rankId)
-  //       list.push({
-  //         id: 'mg__' + item.rankId,
-  //         name: item.rankName,
-  //         bangid: String(item.rankId),
-  //         source: 'mg',
-  //       })
-  //     } else if (item.contents) this.filterBoardsData(item.contents, list, ids)
-  //   }
-  //   // console.log(rawList)
 
   //         id: 'mg__' + data.rankId,
   //         name: data.rankName,

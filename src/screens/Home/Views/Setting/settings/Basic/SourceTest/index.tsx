@@ -6,15 +6,24 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from 'react'
-import { Animated, TextInput, TouchableOpacity, View } from 'react-native'
+import {
+  Animated,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native'
 import Text from '@/components/common/Text'
 import Button from '../../../components/Button'
 import CheckBox from '@/components/common/CheckBox'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { useI18n } from '@/lang'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import settingAction from '@/store/setting/action'
 import { useStatus } from '@/store/userApi'
@@ -40,9 +49,32 @@ interface Props {
   standalone?: boolean
 }
 
+/**
+ * 玻璃卡片容器（2026-11-03 用户要求把音源测试拆成四块）：
+ * 与侧栏 / 我的 / 搜索页同一个面（`useSurface().surface`）+ hairline 描边 + 圆角 12。
+ */
+const Card = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => {
+  const surface = useSurface()
+  return (
+    <View
+      style={[
+        localStyles.card,
+        {
+          backgroundColor: surface.surface,
+          borderColor: surface.border,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  )
+}
+
 export default memo(({ standalone = false }: Props) => {
   const t = useI18n()
   const theme = useTheme()
+  const surface = useSurface()
   const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
   const subContainerOpacity = 30
   const apiStatus = useStatus()
@@ -54,7 +86,9 @@ export default memo(({ standalone = false }: Props) => {
   const supportedSourcesText = useMemo(() => {
     return (
       sources
-        .filter((s) => global.lx.qualityList[s.id]?.length > 0)
+        // `qualityList` 在音源初始化完成前可能整个是 undefined（不是空对象），
+        // 直接下标会抛 TypeError —— 页面就会"打不开"。这里两层可选链。
+        .filter((s) => (global.lx.qualityList?.[s.id]?.length ?? 0) > 0)
         .map((s) => s.name)
         .join('、') || t('setting_basic_source_test_none')
     )
@@ -240,6 +274,8 @@ export default memo(({ standalone = false }: Props) => {
 
       {(standalone || expanded) && (
         <>
+          {/* 搜索部分：5 个平台的输入行统一装进一张玻璃卡 */}
+          <Card style={localStyles.cardSpacing}>
           <View style={styles.keywordsSection}>
             <Text style={[styles.sectionTitle, { color: theme['c-font-label'] }]}>
               {searchMode === 'id'
@@ -259,7 +295,8 @@ export default memo(({ standalone = false }: Props) => {
                         styles.keywordInput,
                         {
                           color: theme['c-font'],
-                          backgroundColor: theme['c-background'],
+                          // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+              backgroundColor: theme['c-primary-input-background'],
                           textAlign: 'center',
                         },
                         customFontFamily ? { fontFamily: customFontFamily } : null,
@@ -318,7 +355,112 @@ export default memo(({ standalone = false }: Props) => {
             )}
           </View>
 
-          <View style={styles.buttonRow}>
+          {/*
+            2026-11-03 用户：「把『当前音源支持平台』放到各平台搜索关键词下面」。
+            挪进第一张卡片、紧贴关键词列表底部（并加一条分隔线，与输入行区分）。
+          */}
+          <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
+          <Text style={[styles.desc, { color: theme['c-font-label'], fontSize: 13, marginBottom: 0 }]}>
+            {t('setting_basic_source_test_supported_platforms', {
+              platforms: supportedSourcesText,
+            })}
+          </Text>
+          </Card>
+
+          {/*
+            2026-11-03 用户要求「开始 → 测试速度这一层，内容先居中，再放开始/终止」：
+            搜索方式 / 测试模式 / 测试速度 三行先居中排布，按钮放在它们下面。
+          */}
+          <Card style={localStyles.cardSpacing}>
+          {/*
+            三行选项：**左对齐**（标签固定列宽 80 → 右侧两列勾选在各个行之间对齐）。
+            之前给整块加了 `alignItems: center`，行宽被压成"内容宽度"，
+            `CheckBox` 内部的 `flexShrink: 1` 就把"串行 / 并行"压成了一个字。
+          */}
+          <View style={styles.checkboxRow}>
+            <Text style={styles.optionGroupLabel}>
+              {t('setting_basic_source_test_search_group')}
+            </Text>
+            <View style={localStyles.optionCol}>
+              <CheckBox
+                check={searchMode === 'name'}
+                onChange={(check) => {
+                  if (check) setSearchMode('name')
+                }}
+                label={t('setting_basic_source_test_search_by_name')}
+                disabled={isTesting}
+                size={0.8}
+              />
+            </View>
+            <View style={localStyles.optionCol}>
+              <CheckBox
+                check={searchMode === 'id'}
+                onChange={(check) => {
+                  if (check) setSearchMode('id')
+                }}
+                label={t('setting_basic_source_test_search_by_id')}
+                disabled={isTesting}
+                size={0.8}
+              />
+            </View>
+          </View>
+
+          <View style={[styles.checkboxRow, styles.checkboxRowTight]}>
+            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
+            <View style={localStyles.optionCol}>
+              <CheckBox
+                check={testMode === 'single'}
+                onChange={(check) => {
+                  if (check) handleTestModeChange('single')
+                }}
+                label={t('setting_basic_source_test_mode_highest_quality')}
+                disabled={isTesting}
+                size={0.8}
+              />
+            </View>
+            <View style={localStyles.optionCol}>
+              <CheckBox
+                check={testMode === 'full'}
+                onChange={(check) => {
+                  if (check) handleTestModeChange('full')
+                }}
+                label={t('setting_basic_source_test_mode_global')}
+                disabled={isTesting}
+                size={0.8}
+              />
+            </View>
+          </View>
+
+          <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
+            <Text style={styles.optionGroupLabel}>
+              {t('setting_basic_source_test_speed_group')}
+            </Text>
+            <View style={localStyles.optionCol}>
+              <CheckBox
+                check={testSpeed === 'serial'}
+                onChange={(check) => {
+                  if (check) setTestSpeed('serial')
+                }}
+                label={t('setting_basic_source_test_speed_serial')}
+                disabled={isTesting}
+                size={0.8}
+              />
+            </View>
+            <View style={localStyles.optionCol}>
+              <CheckBox
+                check={testSpeed === 'parallel'}
+                onChange={(check) => {
+                  if (check) setTestSpeed('parallel')
+                }}
+                label={t('setting_basic_source_test_speed_parallel')}
+                disabled={isTesting}
+                size={0.8}
+              />
+            </View>
+          </View>
+
+          {/* 开始 / 终止：紧跟在居中的选项组之后 */}
+          <View style={localStyles.actionRow}>
             <Button
               onPress={handleTest}
               disabled={isTesting || !Object.values(activeKeywords).some((k) => k.trim())}
@@ -335,93 +477,13 @@ export default memo(({ standalone = false }: Props) => {
             >
               {t('setting_basic_source_test_stop_btn')}
             </Button>
-            <Button
-              onPress={() => faqModalRef.current?.setVisible(true)}
-              ripple={{ borderless: true, radius: 18 }}
-              style={styles.logBtn}
-            >
-              {t('setting_basic_source_test_faq_btn')}
-            </Button>
           </View>
 
-          <View style={styles.checkboxRow}>
-            <Text style={styles.optionGroupLabel}>
-              {t('setting_basic_source_test_search_group')}
-            </Text>
-            <CheckBox
-              check={searchMode === 'name'}
-              onChange={(check) => {
-                if (check) setSearchMode('name')
-              }}
-              label={t('setting_basic_source_test_search_by_name')}
-              disabled={isTesting}
-              size={0.8}
-            />
-            <CheckBox
-              check={searchMode === 'id'}
-              onChange={(check) => {
-                if (check) setSearchMode('id')
-              }}
-              label={t('setting_basic_source_test_search_by_id')}
-              disabled={isTesting}
-              size={0.8}
-            />
-          </View>
-
-          <View style={[styles.checkboxRow, styles.checkboxRowTight]}>
-            <Text style={styles.optionGroupLabel}>{t('setting_basic_source_test_mode')}</Text>
-            <CheckBox
-              check={testMode === 'single'}
-              onChange={(check) => {
-                if (check) handleTestModeChange('single')
-              }}
-              label={t('setting_basic_source_test_mode_highest_quality')}
-              disabled={isTesting}
-              size={0.8}
-            />
-            <CheckBox
-              check={testMode === 'full'}
-              onChange={(check) => {
-                if (check) handleTestModeChange('full')
-              }}
-              label={t('setting_basic_source_test_mode_global')}
-              disabled={isTesting}
-              size={0.8}
-            />
-          </View>
-
-          <View style={[styles.checkboxRow, styles.checkboxRowCompact]}>
-            <Text style={styles.optionGroupLabel}>
-              {t('setting_basic_source_test_speed_group')}
-            </Text>
-            <CheckBox
-              check={testSpeed === 'serial'}
-              onChange={(check) => {
-                if (check) setTestSpeed('serial')
-              }}
-              label={t('setting_basic_source_test_speed_serial')}
-              disabled={isTesting}
-              size={0.8}
-            />
-            <CheckBox
-              check={testSpeed === 'parallel'}
-              onChange={(check) => {
-                if (check) setTestSpeed('parallel')
-              }}
-              label={t('setting_basic_source_test_speed_parallel')}
-              disabled={isTesting}
-              size={0.8}
-            />
-          </View>
-
-          <Text style={[styles.desc, { color: theme['c-font'], fontSize: 14 }]}>
-            {t('setting_basic_source_test_supported_platforms', {
-              platforms: supportedSourcesText,
-            })}
-          </Text>
+          {/* 分隔线：后半段（超时 / 间隔 / 常用入口）留在这同一张卡片里 */}
+          <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
 
           <View style={styles.settingsRow}>
-            <Text style={styles.settingsLabel} numberOfLines={1}>
+            <Text style={styles.settingsLabel}>
               {t('setting_basic_source_test_timeout_seconds')}
             </Text>
             <TextInput
@@ -429,7 +491,8 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  backgroundColor: theme['c-background'],
+                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+              backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
                 customFontFamily ? { fontFamily: customFontFamily } : null,
@@ -446,7 +509,7 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel} numberOfLines={1}>
+            <Text style={styles.settingsLabel}>
               {t('setting_basic_source_test_quality_timeout_seconds')}
             </Text>
             <TextInput
@@ -454,7 +517,8 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  backgroundColor: theme['c-background'],
+                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+              backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
                 customFontFamily ? { fontFamily: customFontFamily } : null,
@@ -471,7 +535,7 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel} numberOfLines={1}>
+            <Text style={styles.settingsLabel}>
               {t('setting_basic_source_test_platform_interval_seconds')}
             </Text>
             <TextInput
@@ -479,7 +543,8 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  backgroundColor: theme['c-background'],
+                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+              backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
                 customFontFamily ? { fontFamily: customFontFamily } : null,
@@ -496,7 +561,7 @@ export default memo(({ standalone = false }: Props) => {
           </View>
 
           <View style={[styles.settingsRow, styles.settingsRowCompact]}>
-            <Text style={styles.settingsLabel} numberOfLines={1}>
+            <Text style={styles.settingsLabel}>
               {t('setting_basic_source_test_quality_interval_seconds')}
             </Text>
             <TextInput
@@ -504,7 +569,8 @@ export default memo(({ standalone = false }: Props) => {
                 styles.settingsInput,
                 {
                   color: theme['c-font'],
-                  backgroundColor: theme['c-background'],
+                  // 与全站输入框同一套：主题「输入框背景色」+ 圆角（原来用的是页面底，看着像"没底座"）
+              backgroundColor: theme['c-primary-input-background'],
                   textAlign: 'center',
                 },
                 customFontFamily ? { fontFamily: customFontFamily } : null,
@@ -520,22 +586,49 @@ export default memo(({ standalone = false }: Props) => {
             />
           </View>
 
-          <View style={styles.checkboxRow}>
-            <Button
-              onPress={openLogModal}
-              ripple={{ borderless: true, radius: 18 }}
-              style={styles.logBtn}
-            >
-              {t('setting_basic_source_test_log_btn')}
-            </Button>
-            <Button
-              onPress={() => historyModalRef.current?.setVisible(true)}
-              ripple={{ borderless: true, radius: 18 }}
-              style={styles.logBtn}
-            >
-              {t('setting_basic_source_test_history_btn')}
-            </Button>
-          </View>
+          {/*
+            常见问题 / 测试日志 / 测试记录：
+            「新建歌单」同款胶囊按钮，并入上面那张卡片（用户：2/3/4 合成一张）。
+          */}
+          <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
+            <View style={localStyles.pillRow}>
+              {[
+                {
+                  key: 'faq',
+                  label: t('setting_basic_source_test_faq_btn'),
+                  onPress: () => faqModalRef.current?.setVisible(true),
+                },
+                {
+                  key: 'log',
+                  label: t('setting_basic_source_test_log_btn'),
+                  onPress: openLogModal,
+                },
+                {
+                  key: 'history',
+                  label: t('setting_basic_source_test_history_btn'),
+                  onPress: () => historyModalRef.current?.setVisible(true),
+                },
+              ].map((item) => (
+                <TouchableOpacity
+                  key={item.key}
+                  onPress={item.onPress}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  style={[
+                    localStyles.pill,
+                    {
+                      backgroundColor: surface.surface,
+                      borderColor: surface.border,
+                    },
+                  ]}
+                >
+                  <Text size={12} color={theme['c-primary']}>
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </Card>
 
           {results.length > 0 && (
             <ResultView
@@ -553,4 +646,51 @@ export default memo(({ standalone = false }: Props) => {
       )}
     </View>
   )
+})
+
+/** 本页自用样式（玻璃卡 / 居中 / 胶囊按钮） */
+const localStyles = StyleSheet.create({
+  /** 玻璃卡片：圆角 12 + 内距 12 + 上下间距 */
+  card: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  cardSpacing: { marginTop: 0 },
+  /** 卡内分隔线：上半段（选项/按钮）与下半段（平台/超时/入口）之间 */
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 12,
+  },
+  /**
+   * 选项行右侧的勾选列：两列等宽。
+   * 这样三行里「第一个勾选项」和「第二个勾选项」的横向起点完全对齐（左右对齐的关键），
+   * 同时给足宽度，`CheckBox` 内部的 `flexShrink` 不会再把"串行 / 并行"压成一个字。
+   */
+  optionCol: { flex: 1, minWidth: 0 },
+  /** 开始 / 终止按钮行：居中 */
+  actionRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  /** 胶囊按钮行（常见问题 / 日志 / 记录）：居中并允许换行 */
+  pillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  /** 与「新建歌单」同款胶囊：全圆角 + 内容宽度 + hairline 描边 */
+  pill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 })

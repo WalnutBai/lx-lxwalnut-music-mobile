@@ -10,10 +10,6 @@ export const subscribeSettingSolo = (listener: () => void) => {
   }
 }
 
-export const requestSettingSolo = (key: SettingSoloKey) => {
-  pending = key
-  listeners.forEach((listener) => listener())
-}
 
 export const consumeSettingSolo = (): SettingSoloKey | null => {
   const key = pending

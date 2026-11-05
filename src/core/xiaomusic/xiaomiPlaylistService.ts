@@ -62,9 +62,6 @@ export function setAppDelegated(value: boolean) {
   }
 }
 
-export function isAppDelegated() {
-  return appDelegated
-}
 
 async function delegatePlayIndex(index: number) {
   const listId = playerState.playInfo.playerListId
@@ -90,13 +87,7 @@ function parseInterval(v: unknown): number {
 type UpdateListener = () => void
 let _updateListeners: UpdateListener[] = []
 
-export function addUpdateListener(fn: UpdateListener) {
-  _updateListeners.push(fn)
-}
 
-export function removeUpdateListener(fn: UpdateListener) {
-  _updateListeners = _updateListeners.filter((l) => l !== fn)
-}
 
 function notifyUpdate() {
   for (const fn of _updateListeners) {
@@ -134,19 +125,7 @@ function decodeHtmlEntities(s: string): string {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, code) => String.fromCodePoint(parseInt(code, 16)))
 }
 
-export function getPlayMode(): PlayMode {
-  return currentPlayMode
-}
 
-export function cyclePlayMode(): PlayMode {
-  const modes: PlayMode[] = ['listLoop', 'singleLoop', 'random']
-  const idx = (modes.indexOf(currentPlayMode) + 1) % modes.length
-  currentPlayMode = modes[idx]
-  settingActions.updateSetting({ 'common.xiaomi_play_mode': currentPlayMode })
-  ensureRandomOrder()
-  notifyUpdate()
-  return currentPlayMode
-}
 
 export function setPlayMode(mode: PlayMode) {
   currentPlayMode = mode
@@ -224,13 +203,7 @@ export function getDisplaySong(): {
   return null
 }
 
-export function isPlaylistActive() {
-  return playlist.length > 0 && currentIndex >= 0
-}
 
-export function isDirectSongActive(): boolean {
-  return lastDirectSong !== null
-}
 
 function buildRandomOrder(pinIndex: number): number[] {
   const n = playlist.length
@@ -515,26 +488,12 @@ export function resumeAdvanceTimer() {
   }
 }
 
-export async function seekCurrent(position: number): Promise<void> {
-  const wasPlaying = getXiaomiPlaybackProgress().isPlaying
-  await seekXiaomiSpeaker(position)
-  clearAdvanceTimer()
-  if (wasPlaying) resumeAdvanceTimer()
-  notifyUpdate()
-}
 
 export function getPlaylistSongs(): SongItem[] {
   return playlist
 }
 
-export function getPlaylistName(): string {
-  return listName
-}
 
-export function getSongsFromCurrent(): SongItem[] {
-  if (!playlist.length || currentIndex < 0) return []
-  return [...playlist.slice(currentIndex), ...playlist.slice(0, currentIndex)]
-}
 
 export async function loadPlaylistSilent(list: LX.Music.MusicInfo[], name = '') {
   if (!list.length) throw new Error('歌单为空')

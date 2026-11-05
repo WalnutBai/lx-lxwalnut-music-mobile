@@ -19,7 +19,18 @@ import { createStyle } from '@/utils/tools'
 import { getLastDriveNavId, getLastOnlinePlaylistNavId, setNavActiveId } from '@/core/common'
 import { navigations } from '@/navigation'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
-import { backToEntityNav, isEntityNav, trackEntityNav } from './v3BackNav'
+import { closeToolPage, getToolPage } from '@/core/toolOverlay'
+import { requestSettingDetailBack } from '@/core/common'
+import {
+  backToEntityNav,
+  getBackDebugState,
+  getLastEntityNavId,
+  isHomeOnTop,
+  isEntityNav,
+  setVisibleNavIds,
+  trackEntityNav,
+  TOOL_NAV_IDS,
+} from './v3BackNav'
 import { openMv } from '@/core/mv'
 import settingState from '@/store/setting/state'
 import OnlinePlaylist from '../Views/OnlinePlaylist'
@@ -29,12 +40,13 @@ import { useSettingValue } from '@/store/setting/hook.ts'
 import OnlineDrive from '../Views/OnlineDrive'
 import XiaoaiSpeaker from '../Views/XiaoaiSpeaker'
 import LocalMusic from '../Views/LocalMusic'
-import PluginManagePage from '../Views/PluginManage'
-import ThemePage from '../Views/Theme'
-import DownloadPage from '../Views/Download'
 import Header, { isOwnHeaderPage } from './Header'
 import { orderNavMenus } from '../sidebarNav'
-import { abcLog, homePageTransitionProgress, notifyHomePageSettle } from './homePageTransition'
+import {
+  homePageTransitionProgress,
+  notifyHomePageOpenInstant,
+  notifyHomePageSettle,
+} from './homePageTransition'
 
 const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>>
 
@@ -45,7 +57,15 @@ const ANIM_DURATION = 300
 const SETTLE_THRESHOLD = 0.25
 
 /** 只记 from / to：**新页永远从右侧进入**，不存在左右两个方向（2026-11-03 用户口径） */
-type NavTransition = { from: number; to: number }
+/**
+ * `direction`：整块位移的方向。
+ * 1 = 向左（前进：旧页被推走、新页从右侧进来）
+ * −1 = 向右（返回：旧页从左侧退回来、新页从左侧退出）
+ *
+ * ⚠️ 2026-11-03：之前**所有**切页都固定 0 → 1（向左），所以从工具页返回实体页时
+ * 画面仍然"从右边冒出来"，与用户要的"一左一右对挤"相反。
+ */
+type NavTransition = { from: number; to: number; direction: 1 | -1 }
 
 const isMenuVisible = (id: NAV_ID_Type, navStatus: Partial<Record<NAV_ID_Type, boolean>>) =>
   id !== 'nav_play_history' && (id === 'nav_setting' || (navStatus[id] ?? true))
@@ -150,17 +170,31 @@ type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
  *
  * 这里的日志是取证用的，定位完删。
  */
+/**
+ * 退出页被推走的距离比例。
+ *
+ * ⚠️ 2026-11-03 从 0.22 改回 **1（整屏推出）**：
+ * 「只挤走 22%」要求新页**自己有不透明背景**（否则就透出旧页，用户截图里那种两层叠加）。
+ * 而我们的主题背景图是**整页一份**、挂在所有页面之下，给每页各自加实色底就会把背景图盖掉
+ * （用户之前报过"背景变成黑的"）。
+ * 两者不可兼得，这里选**不牺牲背景**：旧页整屏退出，屏幕上永远只有一页，绝不会叠加。
+ */
+const PUSH_RATIO = 1
+
 const PageLayer = memo(
   ({
     navId,
     role,
     offset,
+    progress,
     content,
   }: {
     navId: NAV_ID_Type
     role: PageRole
-    /** 隐藏页向右让出的距离（= 窗口宽度，由 `Main` 传入并带兜底） */
+    /** 窗口宽度（每页平移一屏的距离） */
     offset: number
+    /** 0 → 1 的进度（`Main` 驱动，引用稳定） */
+    progress: Animated.Value
     /**
      * ⚠️ 必须是**稳定引用**（来自 `pageComponents` 的 useMemo），不能在这里现建 JSX。
      * 之前 `Main` 每次渲染都新建 `<Header/> + <View>`，memo 直接失效 ——
@@ -168,16 +202,41 @@ const PageLayer = memo(
      */
     content: ReactNode
   }) => {
-    useEffect(() => {
-      if (!__DEV__) return
-      console.log('[ABC-PAGE] ▶ mount', navId, '| role =', role)
-      return () => {
-        if (__DEV__) console.log('[ABC-PAGE] ■ unmount', navId)
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    /*
+      转场位移（2026-11-03）：按**相对索引**停放，切页时只有页面自己动，宿主与侧栏不动。
+        静止：当前页 0；左边的页 -W；右边的页 +W
+        前进：outgoing 0 → -W，incoming +W → 0
+        返回：outgoing 0 → +W，incoming -W → 0
+      起点/终点与静止位置完全吻合，落定那一帧不跳。
+    */
+    /*
+      挤压式转场（与演示页 ② 一致）：
+        · 被挤走的那一页只左移 22%（`PUSH`），不再整屏推走 ——
+          侧栏在这一页里，跟着只移 22%，不会甩到屏幕右侧；
+        · 新页仍从右侧整屏滑入。
+      返回时反向：当前页向右整屏退出，上一页从 -22% 回到 0。
+    */
+    const PUSH = offset * PUSH_RATIO
+    /*
+      ⚠️ **方向不区分左右，统一「新页从右进、旧页往左退」**（2026-11-03 用户要求）：
+      之前按索引判断方向，往左侧切页时新页会从屏幕左边滑进来 —— 用户在搜索页切回首页时看到的
+      "从左往右"，就是那条分支。现在不管目标索引更大还是更小，位移公式都一样：
 
-    const translateX = role === 'incoming' || role === 'hidden' ? offset : 0
+        非当前页：一律停右侧一屏（`+W`）
+        退出页  ：0 → -22%（被挤走）
+        进入页  ：+W → 0（始终从右边来）
+
+      静止位置与动画起点完全一致（都停在 `+W`），所以任何方向切换都不会跳。
+    */
+    const translateX = useMemo(() => {
+      if (role === 'outgoing') {
+        return progress.interpolate({ inputRange: [0, 1], outputRange: [0, -PUSH] })
+      }
+      if (role === 'incoming') {
+        return progress.interpolate({ inputRange: [0, 1], outputRange: [offset, 0] })
+      }
+      return role === 'active' ? 0 : offset
+    }, [role, offset, progress, PUSH])
     /*
       ⚠️ 除了位移，**没参与本次切换的页面必须彻底不可见**（2026-11-03）。
       只靠 `translateX` 隐藏时，只要位移在某一帧没生效（值没同步、宿主错位、
@@ -187,22 +246,9 @@ const PageLayer = memo(
     */
     const hidden = role === 'hidden'
 
-    useEffect(() => {
-      if (!__DEV__) return
-      console.log(
-        '[ABC-PAGE] ↻',
-        navId,
-        '| role =',
-        role,
-        '| translateX =',
-        translateX,
-        '| opacity =',
-        hidden ? 0 : 1
-      )
-    }, [navId, role, translateX, hidden])
 
     return (
-      <View
+      <Animated.View
         collapsable={false}
         pointerEvents={role === 'active' ? 'auto' : 'none'}
         style={[
@@ -219,7 +265,7 @@ const PageLayer = memo(
         <View collapsable={false} style={styles.pageBody}>
           {content}
         </View>
-      </View>
+      </Animated.View>
     )
   }
 )
@@ -254,11 +300,75 @@ const Main = () => {
     trackEntityNav(commonState.navActiveId)
   }, [commonState.navActiveId])
 
+  /**
+   * 把"当前可见页顺序"注册给返回逻辑：工具页返回时按它向前找最近的实体页，
+   * 保证目标在当前页左侧（pager 转场方向才会是"往回"）。
+   */
+  useEffect(() => {
+    setVisibleNavIds(visibleNavs.map((nav) => nav.id))
+  }, [visibleNavs])
+
   useBackHandler(() => {
-    if (isEntityNav(commonState.navActiveId)) return false // 实体页：交给系统回桌面
-    backToEntityNav() // 工具页：回上一个实体页
-    return true
-  })
+    /*
+      返回键 / 系统侧滑的统一入口（2026-11-03 加日志，排查"侧滑偶尔失效/直接退出 App"）。
+
+      每次触发都打印：覆盖层当前是哪一页、nav 认为当前是哪一页、上一个实体页是谁。
+      三种失效形态可直接区分：
+        · 没有 `[v3Back] 触发`         → 订阅根本没被调到（看 `[BackHandler]` 那几条）
+        · toolPage=null 且 current 是实体页 → 覆盖层已关，返回走"退出应用"（正常）
+        · toolPage=null 但界面明显还停在工具页 → 状态不同步，就是这次的 bug
+    */
+    const toolPage = getToolPage()
+    if (__DEV__) {
+      const state = getBackDebugState()
+      console.log(
+        `[Main.back] ── 入口 toolPage=${toolPage ?? 'null'} nav=${state.current} 是实体页=${isEntityNav(
+          state.current
+        )} lastEntity=${state.lastEntityNavId} settingDetailTitle=${JSON.stringify(
+          commonState.settingDetailTitle
+        )} settingDetailActive=${Boolean((global as any).lx.settingDetailActive)} visible=${state.visibleIds.join(
+          '|'
+        )} screens=[${state.screens}]`
+      )
+    }
+
+    /*
+      ⚠️ 上面还有 RNN screen（播放详情 / 歌单详情 / 调试面板…）时，返回键**不该由首页处理**
+      （2026-11-03 用户报「播放详情页返回，结果把首页切到了云盘」）：
+      那一刻 Home 仍挂在下面、handler 仍然注册着，原生把这一下也派发给了它，
+      于是它照自己的逻辑切了页（`backToEntityNav`）。屏栈深度 > 1 一律让位。
+    */
+    if (!isHomeOnTop()) {
+      if (__DEV__) console.log('[Main.back] 👉 让位（栈顶不是首页）→ false')
+      return false
+    }
+
+    if (toolPage) {
+      // 设置页在覆盖层里也有子页（`settingDetailActive`）：先回设置列表，再关覆盖层
+      if (toolPage === 'setting' && (settingDetailTitle || global.lx.settingDetailActive)) {
+        if (__DEV__) console.log('[Main.back] 👉 分支1 设置子页退层（覆盖层内）→ true')
+        requestSettingDetailBack()
+        return true
+      }
+      if (__DEV__) console.log(`[Main.back] 👉 分支2 关闭工具页覆盖层 ${toolPage} → true`)
+      closeToolPage()
+      return true
+    }
+
+    /*
+      兜底（安全方向）：`navActiveId` 若残留工具页 id，先切回实体页，绝不让它直接退出应用。
+      工具页正常不会走到这里（它们只在覆盖层里），但历史上确实出现过残留，
+      那一刻按返回会直接退出 App —— 宁可多判断一次。
+    */
+    if (!isEntityNav(commonState.navActiveId)) {
+      if (__DEV__) console.log('[Main.back] 👉 分支3 nav 残留工具页 id，兜底回实体页 → true')
+      backToEntityNav()
+      return true
+    }
+
+    if (__DEV__) console.log('[Main.back] 👉 分支4 当前是实体页 → false（交给系统回桌面）')
+    return false
+  }, 'Main')
 
   const visibleNavs = useMemo(() => {
     /*
@@ -269,6 +379,14 @@ const Main = () => {
     */
     const menus = SIDEBAR_NAV_IDS.filter((id) => {
       if (id === 'nav_plaza_songlist' && !splitLeaderboard) return false
+      /*
+        ⚠️ 工具页**不再占 pager 一页**（2026-11-03 根因修复）：
+        它们现在只存在于覆盖层（`ToolOverlay`）。之前两边都留了一套，
+        于是"从抽屉点进去"和"nav 恢复到工具页"会走进两个不同的实例，
+        返回行为也就跟着时好时坏 —— 这才是反复出现"侧边栏回不去"的根因。
+      */
+      if (TOOL_NAV_IDS.includes(id)) return false
+      // 工具页仍留在 pager 里（screen 方案与现有页面不兼容，已回滚 2026-11-03）
       return true
     })
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
@@ -299,6 +417,24 @@ const Main = () => {
     if (idx == null && visibleNavs.length > 0) idx = 0
     return idx ?? 0
   }
+
+  /*
+    抽屉开关状态（2026-11-03）：用来实现「进入工具页收起、返回实体页再展开」。
+    `changeMenuVisible` 是单向事件（没有可读的状态），所以这里自己听一份。
+  */
+  const menuOpenRef = useRef(false)
+  const menuOpenBeforeToolRef = useRef(false)
+  /** 本次切换落定后是否要重新展开抽屉（工具页 → 实体页且进入前是展开的） */
+  const reopenMenuRef = useRef(false)
+  useEffect(() => {
+    const handleMenuVisible = (visible: boolean) => {
+      menuOpenRef.current = visible
+    }
+    global.app_event.on('changeMenuVisible', handleMenuVisible)
+    return () => {
+      global.app_event.off('changeMenuVisible', handleMenuVisible)
+    }
+  }, [])
 
   const [activeIndex, setActiveIndex] = useState(getInitialIndex)
   const activeIndexRef = useRef(activeIndex)
@@ -341,9 +477,16 @@ const Main = () => {
     [viewMap]
   )
 
-  /** 动画结束（或无需动画）时把状态落位 */
+  /**
+   * 动画结束（或无需动画）时把状态落位。
+   *
+   * `settle`：是否把抽屉状态落成「关闭」。
+   * 前进（整块左移一屏、侧栏被推出屏幕）必须 settle，否则宿主归零会把侧栏带回来；
+   * 返回时**不能** settle —— 侧栏本来就没被推出，一关就会闪（2026-11-03 用户：
+   * 「返回时侧栏突然出现在最右边又自己关掉」）。
+   */
   const commit = useCallback(
-    (index: number) => {
+    (index: number, settle = true) => {
       activeIndexRef.current = index
       transitionRef.current = null
       setActiveIndex(index)
@@ -353,11 +496,22 @@ const Main = () => {
         目标页此时在宿主坐标里是 +W，宿主归零后它正好落在 0 —— 与上一帧逐像素相同。
         同时通知外部把抽屉状态瞬间落成「关闭」，否则宿主归零会把侧栏一起带回来。
       */
-      notifyHomePageSettle()
+      // 抽屉已在 `goTo` 里（点击瞬间）收起了，这里不再重复
+      if (settle) notifyHomePageSettle()
+      /*
+        ⚠️ 返回工具页时「恢复抽屉」必须放在**这里**（2026-11-03）：
+        之前是 `goTo` 里 `setTimeout(60ms)` 展开，但动画结束时 `commit` 又会 settle 一次，
+        刚展开的抽屉立刻被关掉 —— 用户看到的就是"展开了但马上关"。
+        现在放在落定之后执行，顺序不会被覆盖。
+      */
+      if (reopenMenuRef.current) {
+        reopenMenuRef.current = false
+        // 无动画展开：看起来是"一直开着"，而不是"关掉再滑出来"
+        notifyHomePageOpenInstant()
+      }
       progress.setValue(0)
       global.lx.homePagerIdle = true
       // ── [ABC] 取证（调完删） ──
-      abcLog('⑤ 位移落定', `新页=${indexMap[index]}`)
       const id = indexMap[index]
       if (!id) return
       const targetId = resolveNavId(id)
@@ -380,15 +534,30 @@ const Main = () => {
         return
       }
       Keyboard.dismiss()
+      /*
+        抽屉的「进入收起 / 返回恢复」（2026-11-03）：
+        · 实体页 → 工具页：记下**进入前抽屉是否是开的**，然后收起；
+        · 工具页 → 实体页：若进入前是开的，返回后重新展开 —— 用户要求
+          「回到实体界面时，应该还是那个已经展开侧边栏的样子」。
+        现在宿主不参与位移，抽屉不再"被推出去"，所以可以立即收、返回时再开回来。
+      */
+      const fromId = indexMap[from]
+      const toId = indexMap[index]
+      const enteringTool = isEntityNav(fromId) && !isEntityNav(toId)
+      const backToEntity = !isEntityNav(fromId) && isEntityNav(toId)
+      if (enteringTool) menuOpenBeforeToolRef.current = menuOpenRef.current
+      notifyHomePageSettle()
+      // 标记"这次切换完成后要把抽屉展开"，真正的展开在 `commit` 落定之后执行
+      reopenMenuRef.current = backToEntity && menuOpenBeforeToolRef.current
+
       if (!animated) {
         commit(index)
         return
       }
       global.lx.homePagerIdle = false
-      const next: NavTransition = { from, to: index }
+      const next: NavTransition = { from, to: index, direction: 1 }
       transitionRef.current = next
       // ── [ABC] 取证（调完删） ──
-      abcLog('② 收到切页请求', `${indexMap[from] ?? from} => ${indexMap[index] ?? index}`)
       setTransition(next)
     },
     [commit, indexMap]
@@ -411,18 +580,19 @@ const Main = () => {
     if (!transition) return
     progress.setValue(0)
     const anim = Animated.timing(progress, {
+      // 进度恒为 0 → 1；方向由每页自己的 `translateX` 插值决定（见 `PageLayer`）
       toValue: 1,
       duration: ANIM_DURATION,
       easing: Easing.bezier(0, 0, 0.2, 1),
       /*
-        ⚠️ 必须用 JS 驱动（2026-11-03）。
-        `useNativeDriver: true` 时这个值由原生持有，动画结束/被打断后再 `setValue(0)`
-        不一定落到原生节点 —— 宿主停在 -W 不复位，隐藏页全部抵消到屏幕 0 位（"折叠"）。
-        宿主只有一层 transform，JS 驱动足够。
+        ⚠️ 改回**原生驱动**（2026-11-03 第三改，修「点击后要等零点几秒才开始动」）。
+        当初改成 JS 驱动，是因为 `progress` 那时还驱动**宿主整块位移**，
+        原生持有后 `setValue(0)` 不落实、页面全折叠。
+        现在宿主位移已删（`Content` 里是空对象），`progress` 只驱动每个页面自己的 `translateX`，
+        原生驱动安全，而且动画在原生线程启动，不用等 JS 线程忙完 —— 那零点几秒的延迟就是它。
       */
-      useNativeDriver: false,
+      useNativeDriver: true,
     })
-    abcLog('③ 位移动画启动')
     anim.start(({ finished }) => {
       if (finished) {
         commitRef.current(transition.to)
@@ -506,7 +676,7 @@ const Main = () => {
             duration: shouldComplete ? ANIM_DURATION * (1 - p) : ANIM_DURATION * p,
             easing: Easing.bezier(0, 0, 0.2, 1),
             // 与主位移动画同一个值，驱动方式必须一致（JS），见上面那条注释
-            useNativeDriver: false,
+            useNativeDriver: true,
           }).start(({ finished }) => {
             if (shouldComplete && finished) {
               commit(current.to)
@@ -530,7 +700,7 @@ const Main = () => {
             toValue: 0,
             duration: ANIM_DURATION,
             easing: Easing.bezier(0, 0, 0.2, 1),
-            useNativeDriver: false,
+            useNativeDriver: true,
           }).start(() => {
             transitionRef.current = null
             setTransition(null)
@@ -589,9 +759,7 @@ const Main = () => {
   const pageComponents = useMemo(() => {
     const map: Partial<Record<NAV_ID_Type, ReactNode>> = {
       nav_search: <SearchPage />,
-      nav_plugin_manage: <PluginManagePage />,
-      nav_theme: <ThemePage />,
-      nav_download: <DownloadPage />,
+      // 插件管理已移出 pager（改由 `navigations.pushToolPageScreen` 栈式进入）
       nav_top: splitLeaderboard ? <LeaderboardPage fixedTab="boards" /> : <LeaderboardPage />,
       nav_plaza_songlist: <LeaderboardPage fixedTab="playlists" />,
       nav_love: (
@@ -632,9 +800,7 @@ const Main = () => {
       ),
       nav_my_playlist: <OnlinePlaylist />,
       nav_onedrive: <OnlineDrive />,
-      nav_xiaoai: <XiaoaiSpeakerPage />,
       nav_local_music: <LocalMusicPage />,
-      nav_setting: <SettingPage />,
     }
     return map
   }, [splitLeaderboard])
@@ -675,6 +841,7 @@ const Main = () => {
             navId={nav.id}
             role={role}
             offset={pageOffset}
+            progress={progress}
             content={pageComponents[nav.id] ?? null}
           />
         )

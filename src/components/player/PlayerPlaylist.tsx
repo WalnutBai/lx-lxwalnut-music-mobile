@@ -12,6 +12,7 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { useI18n } from '@/lang'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import {
   Dimensions,
   FlatList,
@@ -412,19 +413,8 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
             backgroundColor: theme['c-root-background'],
           }}
         >
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
-          />
-          {bgSource ? (
-            <ImageBackground
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
-              source={bgSource}
-              resizeMode="cover"
-              blurRadius={blur}
-            />
-          ) : null}
+          {/* 统一面板背景（与「更多操作」/设置弹窗同一份实现） */}
+          <PanelSheetBackground />
           <View style={{ ...styles.header, borderBottomColor: theme['c-border-background'] }}>
             <View style={styles.headerTitleContainer}>
               <Text style={styles.panelTitle}>

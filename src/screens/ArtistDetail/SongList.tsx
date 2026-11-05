@@ -35,22 +35,10 @@ interface SongListProps {
   onRefresh: () => void
   onAlbumViewModeChange: (mode: 'grid' | 'list') => void
   onSongListUpdate: (list: LX.Music.MusicInfoOnline[]) => void
-  isMultiSelectMode?: boolean
-  selectMode?: 'single' | 'range'
-  isSelectAll?: boolean
-  onSwitchSelectMode?: (mode: 'single' | 'range') => void
-  onSelectAll?: (isAll: boolean) => void
-  onExitSelectMode?: () => void
-  onBatchDownload?: () => void
-  onMultiSelectModeChange?: (isMultiSelect: boolean) => void
 }
 
 interface SongListRef {
   scrollToInfo: (info: LX.Music.MusicInfoOnline) => void
-  switchSelectMode: (mode: 'single' | 'range') => void
-  selectAll: (isAll: boolean) => void
-  exitMultiSelectMode: () => void
-  batchDownload: () => void
 }
 
 const SongList = forwardRef<SongListRef, SongListProps>(
@@ -72,14 +60,6 @@ const SongList = forwardRef<SongListRef, SongListProps>(
       albumViewMode,
       onAlbumViewModeChange,
       onSongListUpdate,
-      isMultiSelectMode: externalIsMultiSelectMode = false,
-      selectMode: externalSelectMode = 'single',
-      isSelectAll: externalIsSelectAll = false,
-      onSwitchSelectMode,
-      onSelectAll,
-      onExitSelectMode,
-      onBatchDownload,
-      onMultiSelectModeChange,
     },
     ref
   ) => {
@@ -137,6 +117,11 @@ const SongList = forwardRef<SongListRef, SongListProps>(
       })
     }, [])
 
+    const handleSongsSearchTextChanged = useCallback((text: string) => {
+      songListRef.current?.exitMultiSelectMode()
+      setSearchText(text)
+    }, [])
+
     const handleToggleAlbumSearch = useCallback(() => {
       setShowAlbumSearchBar((prev) => {
         if (prev) {
@@ -175,7 +160,7 @@ const SongList = forwardRef<SongListRef, SongListProps>(
             onPlayAll={isSongs ? handlePlayAll : handlePlayAllFromAlbums}
             onBatchOperate={isSongs ? handleBatchOperate : undefined}
             onToggleSearch={isSongs ? handleToggleSearch : handleToggleAlbumSearch}
-            onSearchTextChanged={isSongs ? setSearchText : setAlbumSearchText}
+            onSearchTextChanged={isSongs ? handleSongsSearchTextChanged : setAlbumSearchText}
             onToggleSearchMode={isSongs ? handleToggleSearchMode : handleToggleAlbumSearchMode}
             showSearchBar={isSongs ? showSearchBar : showAlbumSearchBar}
             searchText={isSongs ? searchText : albumSearchText}
@@ -226,6 +211,10 @@ const SongList = forwardRef<SongListRef, SongListProps>(
       pagerViewRef.current?.setPage(pageIndex)
     }, [activeTab])
 
+    useEffect(() => {
+      songListRef.current?.exitMultiSelectMode()
+    }, [activeTab])
+
     const onPageSelected = useCallback(
       (event: PagerViewOnPageSelectedEvent) => {
         const newTab = event.nativeEvent.position === 0 ? 'songs' : 'albums'
@@ -236,54 +225,9 @@ const SongList = forwardRef<SongListRef, SongListProps>(
       [activeTab, onTabChange]
     )
 
-    const handleMultiSelectModeChange = useCallback(
-      (isMulti: boolean) => {
-        onMultiSelectModeChange?.(isMulti)
-      },
-      [onMultiSelectModeChange]
-    )
-
-    const handleSwitchSelectMode = useCallback(
-      (mode: 'single' | 'range') => {
-        onSwitchSelectMode?.(mode)
-        songListRef.current?.switchSelectMode(mode)
-      },
-      [onSwitchSelectMode]
-    )
-
-    const handleSelectAll = useCallback(
-      (isAll: boolean) => {
-        onSelectAll?.(isAll)
-        songListRef.current?.selectAll(isAll)
-      },
-      [onSelectAll]
-    )
-
-    const handleExitSelectMode = useCallback(() => {
-      onExitSelectMode?.()
-      songListRef.current?.exitMultiSelectMode()
-    }, [onExitSelectMode])
-
-    const handleBatchDownload = useCallback(() => {
-      onBatchDownload?.()
-      songListRef.current?.batchDownload()
-    }, [onBatchDownload])
-
     useImperativeHandle(ref, () => ({
       scrollToInfo: (info) => {
         songListRef.current?.scrollToInfo(info)
-      },
-      switchSelectMode: (mode) => {
-        songListRef.current?.switchSelectMode(mode)
-      },
-      selectAll: (isAll) => {
-        songListRef.current?.selectAll(isAll)
-      },
-      exitMultiSelectMode: () => {
-        songListRef.current?.exitMultiSelectMode()
-      },
-      batchDownload: () => {
-        songListRef.current?.batchDownload()
       },
     }))
 
@@ -324,9 +268,9 @@ const SongList = forwardRef<SongListRef, SongListProps>(
             onListUpdate={handleListUpdate}
             playingId={playingId}
             ListHeaderComponent={songsHeader}
-            onMultiSelectModeChange={handleMultiSelectModeChange}
-            onSelectAllChange={onSelectAll}
-            hideMultipleModeBar={true}
+            selectionActionsInHeader
+            variant="card"
+            showIndex
           />
         </View>
         <View key="2" style={{ flex: 1 }}>

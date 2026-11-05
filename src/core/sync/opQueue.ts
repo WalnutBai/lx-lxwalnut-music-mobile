@@ -6,13 +6,6 @@ export type ListOperation = LX.Sync.List.ActionList
 let operationQueue: ListOperation[] = []
 const STORAGE_KEY = storageDataPrefix.sync + 'op_queue_v2'
 
-/**
- * Load local unsynced operation queue
- */
-export async function loadOperationQueue(): Promise<void> {
-  const storedQueue = await getData<ListOperation[]>(STORAGE_KEY)
-  operationQueue = storedQueue || []
-}
 
 /**
  * Log a new operation to the queue

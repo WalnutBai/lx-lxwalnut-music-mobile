@@ -166,58 +166,7 @@ export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeI
   throw new Error('设备码已过期，请重新生成')
 }
 
-export const createOneDriveAuthUrl = async (clientId: string) => {
-  const cleanClientId = clientId.trim()
-  if (!cleanClientId) throw new Error('Client ID 不能为空')
 
-  const pending: LX.OneDrive.PendingAuth = {
-    clientId: cleanClientId,
-    codeVerifier: createRandomString(64),
-    state: createRandomString(24),
-    createdAt: Date.now(),
-  }
-  await saveData(PENDING_AUTH_KEY, pending)
-
-  const params = toFormBody({
-    client_id: pending.clientId,
-    response_type: 'code',
-    redirect_uri: REDIRECT_URI,
-    response_mode: 'query',
-    scope: SCOPES,
-    code_challenge: pending.codeVerifier,
-    code_challenge_method: 'plain',
-    state: pending.state,
-  })
-  return `${AUTHORITY}/authorize?${params}`
-}
-
-export const exchangeOneDriveCode = async (rawCode: string) => {
-  const pending = await getPendingOneDriveAuth()
-  if (!pending) throw new Error('请先打开授权页面')
-
-  const code = parseAuthCode(rawCode)
-  if (!code) throw new Error('授权 code 不能为空')
-
-  const token = await requestToken({
-    client_id: pending.clientId,
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: REDIRECT_URI,
-    scope: SCOPES,
-    code_verifier: pending.codeVerifier,
-  })
-
-  const authInfo: LX.OneDrive.AuthInfo = {
-    clientId: pending.clientId,
-    accessToken: token.access_token,
-    refreshToken: token.refresh_token ?? '',
-    expiresAt: Date.now() + token.expires_in * 1000,
-    account: await getAccountInfo(token.access_token),
-  }
-  await saveOneDriveAuth(authInfo)
-  await removeData(PENDING_AUTH_KEY)
-  return authInfo
-}
 
 const refreshOneDriveAuth = async () => {
   const auth = await getOneDriveAuth()

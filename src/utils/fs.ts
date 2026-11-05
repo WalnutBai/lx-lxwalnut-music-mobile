@@ -19,13 +19,6 @@ export const temporaryDirectoryPath = Dirs.CacheDir
 export const externalStorageDirectoryPath = Dirs.SDCardDir
 export const privateStorageDirectoryPath = Dirs.DocumentDir
 
-export const getWebDAVPrivateDirectory = () => {
-  const docDir = privateStorageDirectoryPath
-  if (!docDir || typeof docDir !== 'string') {
-    return '/storage/emulated/0/Music/LX-X Music/WebDAV'
-  }
-  return `${docDir}/WebDAV`
-}
 
 export const getExternalStoragePaths = async (is_removable?: boolean) =>
   _getExternalStoragePaths(is_removable)
@@ -38,7 +31,6 @@ export const removeManagedFolder = async (path: string) =>
   AndroidScoped.releasePersistableUriPermission(path)
 export const getManagedFolders = async () => AndroidScoped.getPersistedUriPermissions()
 
-export const getPersistedUriList = async () => AndroidScoped.getPersistedUriPermissions()
 
 export const readDir = async (path: string) => FileSystem.ls(path)
 

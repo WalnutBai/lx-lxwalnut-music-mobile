@@ -190,20 +190,6 @@ export const playSongsViaAppPlayer = async (
   }
 }
 
-export const playSingleViaAppPlayer = async (musicInfo: LX.Music.MusicInfo): Promise<boolean> => {
-  if (!active) return false
-  try {
-    const hasCurrent = !!playerState.playMusicInfo.musicInfo
-    addTempPlayList([{ listId: playerState.playMusicInfo.listId, musicInfo, isTop: true }])
-    if (hasCurrent) await appPlayer().playNext()
-    return true
-  } catch (error: unknown) {
-    log.warn(
-      `XIAOAI cast_play_single_failed music="${musicInfo.name}" reason=${errorMessage(error)}`
-    )
-    return false
-  }
-}
 
 export const getAppPlayerNowPlaying = (): { name: string; index: number; total: number } | null => {
   const musicInfo = unwrapCurrentMusic()

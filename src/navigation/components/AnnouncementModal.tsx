@@ -4,11 +4,12 @@ import Clipboard from '@react-native-clipboard/clipboard'
 import Video, { type VideoRef } from 'react-native-video'
 
 import { createStyle } from '@/utils/tools'
+import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import { openUrl, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
-import { useAnnouncementInfo } from '@/store/announcement/hook'
 import ModalContent from './ModalContent'
+import { useAnnouncementInfo } from '@/store/announcement/hook'
 import { hideModal, dismissAnnouncement } from '@/core/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementImages from '@/resources/images/announcement'
@@ -271,6 +272,15 @@ export const MarkdownText = ({ content }: { content: string }) => {
 }
 
 const AnnouncementModal = ({ componentId }: { componentId: string }) => {
+  /*
+    Overlay 不在 `componentIds` 里，首页的返回处理感知不到它 —— 之前按返回会把下面的
+    设置子页退掉（用户 2026-11-04 截图）。Overlay 自己注册返回、自己关，
+    它是最晚挂载的，`hardwareBackPress` 倒序调用时它最先拿到。
+  */
+  useBackHandler(() => {
+    hideModal(componentId)
+    return true
+  }, 'AnnouncementModal')
   const theme = useTheme()
   const { announcementInfo } = useAnnouncementInfo()
   const [isVisible, setIsVisible] = useState(true)
@@ -330,6 +340,12 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
 
   const currentContent = pages[currentPage] || ''
 
+  /*
+    2026-11-04：**公告保持原样**（这一版的外观就是"公告风格"的基准）。
+    上一轮曾把它改成 `PageModal`，反被用户指出"把公告改成了更新风格"——
+    所以这里恢复成 `ModalContent` + 自绘标题/页码/按钮，别再动。
+    要统一的是「更新」「赞助」，它们去仿这套，见 `components/common/PageModal.tsx`。
+  */
   return (
     <ModalContent>
       <View style={styles.main}>

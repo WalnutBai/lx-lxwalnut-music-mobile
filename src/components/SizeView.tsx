@@ -63,11 +63,6 @@ export default memo(
         const nowHorizontal = screen.width / screen.height > HORIZONTAL_RATIO
         if (wasHorizontal === nowHorizontal) return
         windowSizeTools.setWindowSize(screen.width, screen.height)
-        //   timeout = null
-        //   viewRef.current?.measureInWindow((x, y, width, height) => {
-        //     handleLayout({ nativeEvent: { layout: { width, height } } })
-        //   })
-        // }, 100)
       })
 
       const handleSettingUpdate = (keys: Array<keyof LX.AppSetting>) => {

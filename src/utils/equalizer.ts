@@ -96,7 +96,7 @@ export async function getCenterFreq(band: number): Promise<number> {
   return await EqualizerModule.getCenterFreq(band)
 }
 
-export async function getBandLevel(band: number): Promise<number> {
+async function getBandLevel(band: number): Promise<number> {
   return await EqualizerModule.getBandLevel(band)
 }
 
@@ -108,7 +108,7 @@ export async function getNumberOfPresets(): Promise<number> {
   return await EqualizerModule.getNumberOfPresets()
 }
 
-export async function getPresetName(preset: number): Promise<string> {
+async function getPresetName(preset: number): Promise<string> {
   return await EqualizerModule.getPresetName(preset)
 }
 

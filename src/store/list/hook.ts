@@ -41,58 +41,7 @@ export const useActiveListId = () => {
   return id
 }
 
-export const useLoveListKeys = (): Set<string> => {
-  const [keys, setKeys] = useState<Set<string>>(() => new Set())
 
-  useEffect(() => {
-    let alive = true
-    const reload = () => {
-      void getListMusics(LIST_IDS.LOVE)
-        .then((list) => {
-          if (!alive) return
-          setKeys(new Set(list.map((item) => item.id)))
-        })
-        .catch(() => {})
-    }
-    reload()
-    global.state_event.on('mylistUpdated', reload)
-    return () => {
-      alive = false
-      global.state_event.off('mylistUpdated', reload)
-    }
-  }, [])
-
-  return keys
-}
-
-export const useMusicList = () => {
-  const [list, setList] = useState<LX.List.ListMusics>([])
-
-  useEffect(() => {
-    const handleToggle = (activeListId: string) => {
-      void getListMusics(activeListId).then((list) => {
-        setList([...list])
-      })
-    }
-    const handleChange = (ids: string[]) => {
-      if (!ids.includes(state.activeListId)) return
-      void getListMusics(state.activeListId).then((list) => {
-        setList([...list])
-      })
-    }
-    global.state_event.on('mylistToggled', handleToggle)
-    global.app_event.on('myListMusicUpdate', handleChange)
-
-    handleToggle(state.activeListId)
-
-    return () => {
-      global.state_event.off('mylistToggled', handleToggle)
-      global.app_event.off('myListMusicUpdate', handleChange)
-    }
-  }, [])
-
-  return list
-}
 
 export const useMusicExistsList = (list: LX.List.MyListInfo, musicInfo: LX.Music.MusicInfo) => {
   const [isExists, setExists] = useState(false)

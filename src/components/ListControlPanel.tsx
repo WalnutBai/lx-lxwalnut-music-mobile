@@ -7,6 +7,7 @@ import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useWindowSize } from '@/utils/hooks'
+import { useSelectionUi } from '@/components/Selection/SelectionContext'
 
 interface ListControlPanelProps {
   songCount?: number
@@ -43,13 +44,20 @@ export default memo(
     const t = useI18n()
     const { width: winWidth, height: winHeight } = useWindowSize()
     const isLandscape = winWidth > winHeight
+    const selectionUi = useSelectionUi()
+    const inSelection = selectionUi?.active === true
 
-    const countLabel = countText ?? (songCount > 0 ? `${songCount} 首歌曲` : '')
+    const countLabel = selectionUi?.active
+      ? `${selectionUi.count} / ${selectionUi.total}`
+      : (countText ?? (songCount > 0 ? `${songCount} 首歌曲` : ''))
     const countNode = countLabel ? (
       <Text
-        style={isLandscape ? [styles.countText, styles.countTextInline] : styles.countText}
-        size={12}
-        color={theme['c-font-label']}
+        style={[
+          isLandscape ? styles.countTextInline : styles.countText,
+          inSelection ? styles.countTextSelection : null,
+        ]}
+        size={inSelection ? 15 : 12}
+        color={inSelection ? theme['c-font'] : theme['c-font-label']}
         numberOfLines={1}
       >
         {countLabel}
@@ -100,9 +108,13 @@ export default memo(
       </Button>
     ) : null
 
-    const batchBtn = onBatchOperate ? (
+    const batchBtn = selectionUi?.active ? (
+      <Button onPress={selectionUi.onExit} style={styles.actionBtn}>
+        <Icon name="close" color={theme['c-font-label']} size={15} />
+      </Button>
+    ) : onBatchOperate ? (
       <Button onPress={onBatchOperate} style={styles.actionBtn}>
-        <Icon name="menu" color={theme['c-font-label']} size={15} />
+        <Icon name="checkbox-marked" color={theme['c-font-label']} size={15} />
       </Button>
     ) : null
 
@@ -195,6 +207,9 @@ const styles = createStyle({
   },
   countText: {
     flexShrink: 1,
+  },
+  countTextSelection: {
+    fontWeight: 'bold',
   },
   countTextInline: {
     flex: 1,

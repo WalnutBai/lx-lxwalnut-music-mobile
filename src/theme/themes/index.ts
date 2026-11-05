@@ -802,15 +802,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
   return activeTheme as const
 }
 
-//     ...theme,
-//     config: {
-//       ...theme.config,
-//       extInfo: { ...theme.config.extInfo },
-//       themeColors: { ...theme.config.themeColors },
-//     },
-//   }
-// }
-// type IDS = LocalTheme['id']
 export const getTheme = async () => {
   // fs.promises.readdir()
   const shouldUseDarkColors = themeState.shouldUseDarkColors

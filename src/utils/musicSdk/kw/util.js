@@ -2,26 +2,6 @@ import { toMD5 } from '../utils'
 import { aesEncryptSync, aesDecryptSync, AES_MODE } from '@/utils/nativeModules/crypto'
 export { default as decodeLyric } from './decodeLyric'
 
-//   token: null,
-//   isGetingToken: false,
-// }
-
-//   "{'": '{"',
-//   "'}\n": '"}',
-//   "'}": '"}',
-//   "':'": '":"',
-//   "','": '","',
-//   "':{'": '":{"',
-//   "':['": '":["',
-//   "'}],'": '"}],"',
-//   "':[{'": '":[{"',
-//   "'},'": '"},"',
-//   "'},{'": '"},{"',
-//   "':[],'": '":[],"',
-//   "':{},'": '":{},"',
-//   "'}]}": '"}]}',
-// }
-
 export const objStr2JSON = (str) => {
   return JSON.parse(
     str.replace(/('(?=(,\s*')))|('(?=:))|((?<=([:,]\s*))')|((?<={)')|('(?=}))/g, '"')
@@ -37,22 +17,6 @@ const matchToken = (headers) => {
     return null
   }
 }
-
-//   kw_token.isGetingToken = true
-//   httpGet('http://www.kuwo.cn/', (err, resp) => {
-//     kw_token.isGetingToken = false
-//     resolve(token)
-//   })
-// })
-
-//       Referer: 'http://www.kuwo.cn/',
-//       csrf: token,
-//       cookie: 'kw_token=' + token,
-//     }
-//   }
-//     // console.log(resp)
-//       kw_token.token = matchToken(resp.headers)
-//     }
 
 export const lrcTools = {
   rxps: {

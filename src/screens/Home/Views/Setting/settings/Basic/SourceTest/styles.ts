@@ -33,7 +33,8 @@ export const styles = StyleSheet.create({
     lineHeight: 18,
   },
   keywordsSection: {
-    marginBottom: 16,
+    // 卡片自身已有内距，这里不再额外留白（否则卡内上下不对称）
+    marginBottom: 0,
   },
   sectionTitle: {
     fontSize: 14,
@@ -41,18 +42,21 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.2,
   },
+  /*
+    行布局对齐（2026-11-03「整个界面视觉对齐」）：
+      · 标签统一宽 72（原来搜索行 42 / 选项行 72 / 设置行不定宽 → 三种右边缘）
+      · 输入框统一 高 40 / 圆角 8 / 无下划线（原来两种写法：下划线 + 透明底）
+      · 行间距统一 10
+  */
   keywordRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10,
-    backgroundColor: 'rgba(128, 128, 128, 0.05)',
-    borderRadius: 10,
-    padding: 6,
+    marginBottom: 8,
     flexWrap: 'nowrap',
   },
 
   sourceLabel: {
-    width: 42,
+    width: 72,
     fontSize: 14,
     fontWeight: '500',
     flexShrink: 0,
@@ -61,20 +65,18 @@ export const styles = StyleSheet.create({
   keywordContainer: {
     flex: 1,
     minWidth: 0,
-    marginRight: 6,
+    marginRight: 8,
     zIndex: 1,
   },
 
   keywordInput: {
     width: '100%',
-    minHeight: 44,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
+    height: 40,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
     fontSize: 14,
+    borderRadius: 8,
     textAlignVertical: 'center',
-    backgroundColor: 'transparent',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(128, 128, 128, 0.3)',
     zIndex: 2,
   },
 
@@ -84,10 +86,11 @@ export const styles = StyleSheet.create({
   },
 
   singleTestBtn: {
-    paddingHorizontal: 10,
-    height: 30,
+    // 与输入框同高（40），宽度固定，行内三段（标签 / 输入 / 按钮）右边缘才对得齐
+    width: 56,
+    height: 40,
     backgroundColor: '#4A90D9',
-    borderRadius: 6,
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
@@ -105,16 +108,17 @@ export const styles = StyleSheet.create({
   },
 
   startTestBtn: {
-    flex: 1,
-    height: 44,
+    // 居中排布，固定最小宽度（原来 flex:1 会把两颗按钮拉满整行）
+    minWidth: 104,
+    height: 40,
     backgroundColor: '#4A90D9',
     borderRadius: 10,
     overflow: 'hidden',
   },
 
   stopTestBtn: {
-    flex: 1,
-    height: 44,
+    minWidth: 104,
+    height: 40,
     backgroundColor: '#E74C3C',
     borderRadius: 10,
     overflow: 'hidden',
@@ -132,50 +136,56 @@ export const styles = StyleSheet.create({
   },
 
   settingsRowCompact: {
-    marginTop: 0,
+    // 四行之间留 8：紧贴会像一整块输入框，看着"连成一片"
+    marginTop: 8,
   },
 
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-    flexWrap: 'nowrap',
+    columnGap: 8,
+    rowGap: 6,
+    // 三组单选行间距统一 10（原来 12 / 2 / 2 三种）
+    marginTop: 10,
+    // 允许换行：窄屏下第二个/第三个勾选项自动折到下一行，文案不会被压成"串 / 并"
+    flexWrap: 'wrap',
   },
 
   checkboxRowCompact: {
-    marginTop: 2,
-    marginBottom: 12,
+    marginTop: 0,
+    marginBottom: 0,
   },
 
   checkboxRowTight: {
-    marginTop: 2,
+    marginTop: 0,
   },
 
   optionGroupLabel: {
     fontSize: 13,
     color: '#666666',
-    width: 72,
+    width: 80,
     flexShrink: 0,
   },
 
   settingsLabel: {
     fontSize: 13,
     color: '#666666',
-    flexShrink: 0,
+    // 占满左侧剩余宽度：文案完整显示（"测试超时（秒）"不再被截成"测试超时(..."）
+    flex: 1,
+    minWidth: 0,
+    marginRight: 12,
+    flexShrink: 1,
   },
 
   settingsInput: {
-    width: 70,
-    minHeight: 40,
-    paddingHorizontal: 6,
-    paddingVertical: 8,
+    width: 72,
+    height: 40,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
     fontSize: 16,
+    borderRadius: 8,
     textAlign: 'center',
     textAlignVertical: 'center',
-    backgroundColor: 'transparent',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(128, 128, 128, 0.3)',
     alignSelf: 'center',
   },
 
@@ -258,7 +268,7 @@ export const styles = StyleSheet.create({
     paddingBottom: 8,
     paddingLeft: 10,
     paddingRight: 10,
-    backgroundColor: 'rgba(128, 128, 128, 0.06)',
+    // 底色由渲染处给（不透明的 solidTint）；这里不再留半透明默认值，避免两层叠加
     borderRadius: 8,
     borderLeftWidth: 4,
     borderLeftColor: 'transparent',
@@ -269,10 +279,19 @@ export const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 2,
   },
+  /** 左侧档位名的小方块（2026-11-03：用它自己的音质色包起来） */
+  qualityChip: {
+    minWidth: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
   fullResultQuality: {
     fontSize: 12,
     fontWeight: '600',
-    minWidth: 60,
   },
   fullResultArrow: {
     fontSize: 12,
@@ -337,12 +356,19 @@ export const styles = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 4,
   },
-  historyLogBlock: {
+  /** 「复制日志」按钮所在行（原来这里是一块嵌套滚动的日志文本） */
+  historyLogActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     marginTop: 12,
   },
-  historyLogScroll: {
-    maxHeight: 220,
-    marginTop: 4,
+  /** 与「新建歌单」同款胶囊（底色/描边由渲染处给） */
+  logPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   errorContainer: {
     marginTop: 8,

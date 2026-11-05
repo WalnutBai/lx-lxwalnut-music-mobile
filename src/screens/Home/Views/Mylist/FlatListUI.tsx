@@ -31,6 +31,13 @@ import { useStatusbarHeight } from '@/store/common/hook'
 import { useHorizontalMode } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import playerState from '@/store/player/state'
+import {
+  getActiveNavId,
+  getPlayingListId,
+  isOnlinePlaylistNav,
+  isUserListKey,
+  registerListLocator,
+} from '@/core/listLocator'
 import MusicList from './MusicList'
 import ListMenu, { type ListMenuType, type Position } from './MyList/ListMenu'
 import ListNameEdit, { type ListNameEditType } from './MyList/ListNameEdit'
@@ -527,19 +534,22 @@ export default memo(
     }, [showMusicList, handleBackFromDetail])
 
     useEffect(() => {
-      const handleJumpPosition = () => {
-        if (showMusicListRef.current) return
+      const openPlayingList = () => {
         global.lx.jumpMyListPosition = true
-        const listId = playerState.playMusicInfo.listId
-        if (listId && listId !== LIST_IDS.TEMP) {
-          setActiveList(listId)
-        }
+        const listId = getPlayingListId()
+        if (listId) setActiveList(listId)
         setShowMusicList(true)
+        return true
       }
-      global.app_event.on('jumpListPosition', handleJumpPosition)
-      return () => {
-        global.app_event.off('jumpListPosition', handleJumpPosition)
-      }
+      return registerListLocator(isUserListKey, {
+        navId: () => {
+          const current = getActiveNavId()
+          return isOnlinePlaylistNav(current) ? current : 'nav_my_playlist'
+        },
+        isActive: () => isOnlinePlaylistNav(getActiveNavId()),
+        activate: openPlayingList,
+        scroll: () => {},
+      })
     }, [])
 
     const openListExplicitly = useCallback((listId: string) => {

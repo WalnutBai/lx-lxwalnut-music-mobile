@@ -21,10 +21,11 @@ import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
 import { Icon } from '@/components/common/Icon'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useBgPic } from '@/store/common/hook'
 import { defaultHeaders } from '@/components/common/Image'
@@ -43,6 +44,7 @@ import SettingShowPlayerOnLyric from './settings/SettingShowPlayerOnLyric'
 
 import { adjustColorOpacity } from './cardColor'
 import SongInfoCard from './components/SongInfoCard'
+import { bindSubPanelParent, SubPanelHostContext } from './components/SubPanel'
 import QuickActions from './components/QuickActions'
 import { useSidebarFollowCustomTheme } from '@/store/theme/hook'
 
@@ -68,7 +70,8 @@ const SettingGroup = ({
   children: ReactNode
 }) => {
   const theme = useTheme()
-  const sectionOpacity = 45
+  // 卡片面统一走 surface（与侧栏 / 设置页 / 播放列表同一套），不再自己压 c-main-background
+  const surface = useSurface()
   const { width: windowWidth } = useWindowSize()
   const styles = useMemo(() => createStyles(getPageScaleSoft(windowWidth)), [windowWidth])
   const rotate = useRef(new Animated.Value(expanded ? 0 : 1)).current
@@ -89,12 +92,7 @@ const SettingGroup = ({
 
   return (
     <View style={styles.group}>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity) },
-        ]}
-      >
+      <View style={[styles.card, { backgroundColor: surface.surface }]}>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityState={{ expanded }}
@@ -165,6 +163,19 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     setExpandedGroups((current) => ({ ...current, [group]: !current[group] }))
   }, [])
 
+  /*
+    二级面板的宿主绑定（Context）：SubPanel 收起/展开的是**自己所在的这个**
+    SettingPopup 实例 —— 竖屏/横屏两棵树各有一个实例，模块级单例会被
+    后挂载的覆盖，导致点「变速/音量」关掉的是另一个实例（二级弹不出来）。
+  */
+  const hostApi = useMemo(
+    () => ({
+      hide: () => panelRef.current?.setVisible(false),
+      show: () => panelRef.current?.setVisible(true),
+    }),
+    [],
+  )
+
   useImperativeHandle(
     ref,
     () => ({
@@ -172,6 +183,19 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         panelRef.current?.setVisible(true)
       },
     }),
+    []
+  )
+
+  /*
+    二级面板（音量 / 均衡器 / 变速变调 / 定时关闭）打开时，本面板自动收起；
+    它关闭后再把自己放回来，避免两层叠在一起（用户 2026-11-03）。
+  */
+  useEffect(
+    () =>
+      bindSubPanelParent(
+        () => panelRef.current?.setVisible(false),
+        () => panelRef.current?.setVisible(true)
+      ),
     []
   )
 
@@ -183,7 +207,14 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         AnimatedSlideUpPanel stretches its overlay to the whole window from the
         mount point, so the panel no longer rides along with the header.
       */}
-      <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline>
+      {/*
+        keepMounted：隐藏时不卸载子树。
+        快捷区的二级面板（变速/音量/定时…）都渲染在本弹窗的内容里，
+        `parentHide()` 收起本弹窗时如果卸载子树，它们会被一起销毁 ——
+        二级弹窗就弹不出来了（2026-11-03）。
+      */}
+      <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline keepMounted>
+        <SubPanelHostContext.Provider value={hostApi}>
         <View
           style={{
             ...styles.panelContent,
@@ -191,19 +222,8 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
             backgroundColor: theme['c-root-background'],
           }}
         >
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
-          />
-          {bgSource ? (
-            <ImageBackground
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
-              source={bgSource}
-              resizeMode="cover"
-              blurRadius={blur}
-            />
-          ) : null}
+          {/* 统一面板背景（与播放列表 / 更多操作同一份实现，不再用当前歌曲封面） */}
+          <PanelSheetBackground />
           {/*
             ⚠️ 2026-11-03 用户：「弹窗加个顶栏？删掉」+「要和『更多操作』完全相同的弹窗」。
             所以这里的结构照抄 `MusicActionSheet`：
@@ -264,6 +284,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
             </View>
           </ScrollView>
         </View>
+        </SubPanelHostContext.Provider>
       </AnimatedSlideUpPanel>
     </>
   )

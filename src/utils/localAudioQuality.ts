@@ -98,10 +98,6 @@ export const classifyLocalQuality = (input: ClassifyInput): LX.Quality => {
   return '128k'
 }
 
-export const formatOf = (input: { mime: string }): string => {
-  const fmt = normalizeAudioFormat(input.mime)
-  return fmt === 'AUDIO' ? '' : fmt
-}
 
 export const formatSampleRate = (sampleRate: number): string => {
   if (sampleRate <= 0) return ''
@@ -117,9 +113,3 @@ export const formatChannels = (channels: number): string => {
   return channels === 1 ? '1ch' : channels === 2 ? '2ch' : `${channels}ch`
 }
 
-export const formatBitRate = (bitRate: number): string => {
-  if (bitRate <= 0) return ''
-  return bitRate >= 1_000_000
-    ? `${(bitRate / 1_000_000).toFixed(1)} Mbps`
-    : `${Math.round(bitRate / 1000)}kbps`
-}

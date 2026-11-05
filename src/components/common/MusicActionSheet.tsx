@@ -8,6 +8,7 @@ import { useSurface, useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { Icon } from './Icon'
 import { SvgIcon } from './SvgIcon'
+import PanelSheetBackground from './PanelSheetBackground'
 
 import Text from './Text'
 import MusicActionSheetHeader, { type MusicActionSheetMusic } from './MusicActionSheetHeader'
@@ -126,21 +127,8 @@ const MusicActionSheet = <M extends Menus>({
         { backgroundColor: theme['c-root-background'] },
       ]}
     >
-      {/* 页面底那层（与 DrawerNav 同序同色） */}
-      <View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
-      />
-      {/* 背景图：整层按透明度压，模糊跟着主题走 */}
-      {bgSource ? (
-        <ImageBackground
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
-          source={bgSource}
-          resizeMode="cover"
-          blurRadius={blur}
-        />
-      ) : null}
+      {/* 统一面板背景（与播放列表 / 设置弹窗同一份实现） */}
+      <PanelSheetBackground />
       <View style={styles.content}>
         <View style={styles.handle} />
         <View style={styles.header}>

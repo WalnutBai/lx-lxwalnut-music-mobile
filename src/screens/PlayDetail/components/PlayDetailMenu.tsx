@@ -11,7 +11,7 @@ export interface SelectInfo {
 
 const initSelectInfo = {}
 
-export interface PlayDetailMenuProps {
+interface PlayDetailMenuProps {
   onCopyName: (selectInfo: SelectInfo) => void
   onMusicSourceDetail: (selectInfo: SelectInfo) => void
   onSimilarSongs: (selectInfo: SelectInfo) => void

@@ -7,9 +7,9 @@ import settingState from '@/store/setting/state'
 import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
 import { log } from '@/utils/log'
 
-export type RecommendStreamKind = 'guess' | 'radar'
+type RecommendStreamKind = 'guess' | 'radar'
 
-export const RECOMMEND_STREAM_BATCH = 5
+const RECOMMEND_STREAM_BATCH = 5
 
 const FETCH_SIZE = 30
 const MAX_EMPTY_FETCH = 1
@@ -31,7 +31,9 @@ interface RecommendStream {
   pendingFill: Promise<void> | null
 }
 
-const listIdOf = (kind: RecommendStreamKind) => `rec_stream_tx_${kind}`
+export const recommendStreamListId = (kind: RecommendStreamKind) => `rec_stream_tx_${kind}`
+
+const listIdOf = (kind: RecommendStreamKind) => recommendStreamListId(kind)
 
 const keyOf = (music: LX.Music.MusicInfoOnline): string => {
   const raw = music as any

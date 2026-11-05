@@ -800,26 +800,6 @@ export const retryUploadTask = (taskId: string) => {
     })
 }
 
-export const pauseTask = (taskId: string) => {
-  const task = downloadState.tasks.find((t) => t.id === taskId)
-  if (!task) return
-
-  if (task.status === 'downloading') {
-    const activeTask = activeDownloadTasks.get(taskId)
-    if (activeTask) {
-      activeTask.cancel((err: any) => {
-        console.log(
-          `DOWN_QUEUE event=manual_pause_cancel task_id=${taskId} error=${err?.message || err}`
-        )
-      })
-    }
-    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' })
-  } else if (task.status === 'waiting') {
-    const idx = taskQueue.findIndex((t) => t.id === taskId)
-    if (idx > -1) taskQueue.splice(idx, 1)
-    downloadActions.updateTask(taskId, { status: 'paused', errorMsg: '' })
-  }
-}
 
 export const pauseAllTasks = () => {
   const pausableTasks = downloadState.tasks.filter(

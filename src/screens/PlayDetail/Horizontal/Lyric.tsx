@@ -291,13 +291,6 @@ export default () => {
     []
   )
 
-  // useLock()
-
-  // useEffect(() => {
-  //   setImgUrl(url)
-  //
-  // }, [playMusicInfo])
-
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
     if (!flatListRef.current) return

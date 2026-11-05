@@ -16,8 +16,3 @@ export function getMylistBackHandler() {
   return handler
 }
 
-export function subscribeMylistDetail(listener: (active: boolean) => void) {
-  listeners.add(listener)
-  listener(handler !== null)
-  return () => listeners.delete(listener)
-}

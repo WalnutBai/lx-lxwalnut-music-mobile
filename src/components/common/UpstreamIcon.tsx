@@ -112,7 +112,7 @@ const NODE_MAP: Record<string, any> = {
   ellipse: Ellipse,
 }
 
-export interface UpstreamIconProps {
+interface UpstreamIconProps {
   name: UpstreamIconName
   size?: number
   color?: string

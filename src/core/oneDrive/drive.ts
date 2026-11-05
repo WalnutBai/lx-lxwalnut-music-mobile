@@ -149,13 +149,6 @@ export const getOneDriveDownloadFolder = (config: LX.OneDrive.Config) => {
     : (config.downloadFolder ?? null)
 }
 
-export const saveOneDriveDownloadFolder = async (folder: LX.OneDrive.DriveFolder | null) => {
-  const config = await getOneDriveConfig()
-  config.downloadFolder = folder
-  config.downloadFolderSelected = true
-  await saveOneDriveConfig(config)
-  return config
-}
 
 const toMusicInfo = (item: LX.OneDrive.DriveFile, path: string): LX.OneDrive.MusicInfo => {
   const ext = getExt(item.name)

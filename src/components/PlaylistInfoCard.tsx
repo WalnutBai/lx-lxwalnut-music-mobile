@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
@@ -11,7 +11,7 @@ import {
   LANDSCAPE_DESC_MAX_HEIGHT,
 } from '@/components/listDetailHeaderLayout'
 
-export interface PlaylistInfoCardProps {
+interface PlaylistInfoCardProps {
   name: string
   cover?: string
   isFavorites?: boolean
@@ -23,6 +23,8 @@ export interface PlaylistInfoCardProps {
   desc?: string
   isLandscape?: boolean
   nativeIDS?: { pic?: string; title?: string }
+  titleExtra?: ReactNode
+  stats?: ReactNode
 }
 
 export default memo(
@@ -38,6 +40,8 @@ export default memo(
     desc,
     isLandscape = false,
     nativeIDS,
+    titleExtra,
+    stats,
   }: PlaylistInfoCardProps) => {
     const theme = useTheme()
     const surface = useSurface()
@@ -57,9 +61,20 @@ export default memo(
               <Image url={cover} style={styles.coverImage} nativeID={nativeIDS?.pic} />
             )}
             {platformName ? (
-              <View style={[styles.platformTag, { backgroundColor: platformColor }]}>
-                <Text size={11} color="#FFFFFF" numberOfLines={1}>
-                  {platformName}
+              /*
+                2026-11-03：平台标识从「品牌色实心药丸 + QQ音乐」改成
+                **细边方框 + 短名**（与音源测试结果里「母带」那个方块同款）。
+                底色保留一点品牌色调（半透明），保证在浅色封面上也看得见。
+              */
+              <View
+                style={[
+                  styles.platformTag,
+                  { borderColor: platformColor, backgroundColor: `${platformColor}26` },
+                ]}
+              >
+                <Text size={11} color={platformColor} numberOfLines={1}>
+                  {/* 「QQ音乐 / QQ音樂」→「QQ」 */}
+                  {platformName.replace(/音[乐樂]$/, '')}
                 </Text>
               </View>
             ) : null}
@@ -70,7 +85,9 @@ export default memo(
             <Text style={styles.name} size={22} color={theme['c-font-label']} numberOfLines={2}>
               {name}
             </Text>
+            {titleExtra ? <View style={styles.titleExtra}>{titleExtra}</View> : null}
           </View>
+          {stats ? <View style={styles.statsRow}>{stats}</View> : null}
           <View style={styles.infoBottom}>
             {author ? (
               <View style={styles.authorRow}>
@@ -143,13 +160,15 @@ const styles = createStyle({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  /** 平台小方框：方角 + 1px 描边（颜色由渲染处按品牌色给） */
   platformTag: {
     position: 'absolute',
     left: 7,
     top: 7,
     height: 20,
-    paddingHorizontal: 8,
-    borderRadius: 6,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -160,6 +179,8 @@ const styles = createStyle({
     justifyContent: 'flex-start',
   },
   nameRow: { flexDirection: 'row', alignItems: 'center' },
+  titleExtra: { marginLeft: 10, flexShrink: 0 },
+  statsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, flexWrap: 'wrap' },
   name: { fontWeight: 'bold', flexShrink: 1 },
   infoBottom: { flexShrink: 1 },
   authorRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },

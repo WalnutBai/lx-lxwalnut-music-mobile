@@ -22,6 +22,7 @@ import { startMusicRecognition } from '@/core/musicRecognition'
 import { getList as getHotSearchList } from '@/core/hotSearch'
 
 import { createStyle } from '@/utils/tools'
+import { setSpText } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
@@ -109,6 +110,26 @@ const estimateTextWidth = (text = '', fontSize: number): number => {
     width += code > 0x2e80 ? fontSize : fontSize * 0.55
   }
   return width
+}
+
+/**
+ * 小胶囊文字宽度估算（dp）。**胶囊与窗帘的宽度必须由它算出来，不许再实测。**
+ *
+ * 为什么不能用 `onLayout` / `onTextLayout`：窗帘是绝对定位、又必须显式给宽度（不给就被父容器夹成
+ * 「...」）。而它的宽度如果来自实测，就形成环 —— 窗帘宽度先把父容器（类型胶囊）压窄，
+ * 量出来的文字宽度就更小，一路退化到 ~2dp，5 个类型全变「...」（2026-11-03 实机截图，
+ * 与云盘下拉 2026-11-03 那次是同一类问题，`DriveTabBar.tsx` 里也走过这条弯路）。
+ *
+ * 估算口径：全角 1em、其余 0.62em（偏大安全），再 +1dp 余量。宁可宽 1~2dp，也不能出省略号。
+ * `em` 要传 `setSpText(S.chipFont)`，与 `Text` 组件实际使用的字号同源（含系统字号缩放）。
+ */
+const chipTextWidth = (text: string, em: number): number => {
+  let width = 0
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    width += code > 0x2e80 ? em : em * 0.62
+  }
+  return Math.ceil(width) + 1
 }
 
 interface WordColumnBoardProps {
@@ -232,7 +253,6 @@ const SearchPage = memo(() => {
   const [type, setType] = useState<SearchType>('music')
   const [source, setSource] = useState<PlatformId>('tx')
   const [curtainOpen, setCurtainOpen] = useState(false)
-  const [typeLabelW, setTypeLabelW] = useState(0)
   const [searchSeq, setSearchSeq] = useState(0)
   const [selectedList, setSelectedList] = useState<ListInfoItem | null>(null)
 
@@ -260,14 +280,36 @@ const SearchPage = memo(() => {
     )
   }, [source, type])
 
-  const curtainWidth = useMemo(() => {
-    const estimate = Math.max(
-      ...SEARCH_TYPES.map((item) => estimateTextWidth(t(`search_type_${item}`), S.chipFont))
-    )
-    return (
-      Math.ceil(typeLabelW > 0 ? typeLabelW : estimate) + S.chipPaddingH * 2 + S.pillShellPad * 2
-    )
-  }, [typeLabelW, t])
+  /**
+   * 与 `Text` 实际字号同源的 em（含系统字号缩放/全局字号设置），估宽用它才不会在放大字号后估小。
+   */
+  const chipEm = setSpText(S.chipFont)
+  /**
+   * 一颗胶囊的总宽 = 文字 + 左右内距 2×14 + 2dp 余量。
+   * 余量不是可选项：`createStyle` 会按屏宽对 `paddingHorizontal` 做 `getLayoutScale` 取整，
+   * 实际内距只会比我这里的 14 大一点点，不留余量就会出现「差 1dp 被裁成省略号」。
+   */
+  const chipW = useCallback(
+    (label: string) => chipTextWidth(label, chipEm) + S.chipPaddingH * 2 + 2,
+    [chipEm]
+  )
+
+  /** 折叠胶囊外壳宽度（+ 外壳内距 2×3 + 2dp 余量给 hairline 描边） */
+  const pillWidth = useMemo(
+    () => chipW(t(`search_type_${type}`)) + S.pillShellPad * 2 + 2,
+    [chipW, t, type]
+  )
+  /**
+   * 窗帘宽度 = 最宽类型名对应的胶囊 + 外壳内距 2×3 + 2dp 余量。
+   * 它必须 ≥ 折叠胶囊宽度（同一张标签表取 max），否则展开时会比按钮本身窄、文字被夹成「...」。
+   */
+  const curtainWidth = useMemo(
+    () =>
+      Math.max(...SEARCH_TYPES.map((item) => chipW(t(`search_type_${item}`)))) +
+      S.pillShellPad * 2 +
+      2,
+    [chipW, t]
+  )
 
   useEffect(() => {
     const ids = PLATFORMS_BY_TYPE[type].filter(availableSources)
@@ -371,31 +413,6 @@ const SearchPage = memo(() => {
         />
         <View style={styles.header}>
           <View
-            style={styles.typeMeasure}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            {SEARCH_TYPES.map((item) => (
-              <Text
-                key={item}
-                size={S.chipFont}
-                numberOfLines={1}
-                onLayout={({ nativeEvent }) => {
-                  const width = nativeEvent.layout.width
-                  setTypeLabelW((prev) => (width > prev ? width : prev))
-                }}
-                onTextLayout={({ nativeEvent }) => {
-                  const width = nativeEvent.lines[0]?.width ?? 0
-                  setTypeLabelW((prev) => (width > prev ? width : prev))
-                }}
-              >
-                {t(`search_type_${item}`)}
-              </Text>
-            ))}
-          </View>
-
-          <View
             style={[
               styles.searchBox,
               {
@@ -436,6 +453,13 @@ const SearchPage = memo(() => {
                 style={[
                   styles.pillShell,
                   {
+                    /*
+                      `minWidth` 而不是 `width`：既保证绝对定位的窗帘不会把外壳挤窄（挤窄就会出现「...」），
+                      又允许外壳按真实文字自适应 —— 写死 `width` 时估算值一旦比实际文字宽，
+                      多出来的那几 dp 会全堆在右边，文字就偏了（2026-11-03 用户截图「按钮不居中」）。
+                      外壳本身再配 `justifyContent: 'center'`，估算偏宽时也是左右均分。
+                    */
+                    minWidth: pillWidth,
                     backgroundColor: surface.surface,
                     borderColor: surface.border,
                     borderWidth: StyleSheet.hairlineWidth,
@@ -570,8 +594,9 @@ const SearchPage = memo(() => {
                   style={[
                     styles.boardBox,
                     {
-                      backgroundColor: theme['c-surface'],
-                      borderColor: theme['c-surface-border'],
+                      // 与「热门搜索」那张卡**完全同一套**（原来吃的是主题写死的 c-surface，色温差一档）
+                      backgroundColor: surface.surface,
+                      borderColor: surface.border,
                     },
                   ]}
                 >
@@ -616,26 +641,6 @@ const styles = createStyle({
   },
   header: {
     paddingHorizontal: S.pagePaddingH,
-  },
-  typeMeasure: {
-    height: 0,
-    flexDirection: 'row',
-    opacity: 0,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingLeft: 5,
-    paddingRight: 12,
-  },
-  titleLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  titleText: {
-    marginLeft: 14,
-    fontWeight: '500',
   },
   recognitionBtn: {
     padding: 6,
@@ -682,9 +687,13 @@ const styles = createStyle({
   pillShell: {
     flexDirection: 'row',
     alignItems: 'center',
+    /* 居中：内距是 3、`minWidth` 又是按估算给的，只有 justify 居中才能保证文字左右对称 */
+    justifyContent: 'center',
     height: S.pillShellH,
     borderRadius: S.chipRadiusFull,
     paddingHorizontal: S.pillShellPad,
+    // 与云盘切换同口径：外壳裁圆，涟漪/内部胶囊不会从两端直角溢出
+    overflow: 'hidden',
   },
   pillShellHidden: {
     opacity: 0,

@@ -84,7 +84,3 @@ export const addPlayHistory = (params: AddPlayHistoryParams) => {
   return nextTask
 }
 
-export const getPlayHistoryByRange = async (startTime: number, endTime: number) => {
-  const history = await getPlayHistory()
-  return history.filter((item) => item.playedAt >= startTime && item.playedAt <= endTime)
-}

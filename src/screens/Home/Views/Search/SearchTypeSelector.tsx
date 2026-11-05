@@ -69,9 +69,6 @@ const styles = createStyle({
     height: '100%',
     flexGrow: 0,
     flexShrink: 1,
-    // paddingLeft: 5,
-    // paddingRight: 5,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   button: {
     // height: 38,

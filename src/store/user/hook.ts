@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import state from './state'
 
-export type LikedPlatform = 'wy' | 'tx' | 'kg'
+type LikedPlatform = 'wy' | 'tx' | 'kg'
 
 const likedIdSetGetters: Record<LikedPlatform, () => Set<string>> = {
   wy: () => state.wy_liked_song_ids,
@@ -18,7 +18,7 @@ const likedListChangedEvents: Record<
   kg: 'kgLikedListChanged',
 }
 
-export const useLikedSongIds = (platform: LikedPlatform): Set<string> => {
+const useLikedSongIds = (platform: LikedPlatform): Set<string> => {
   const [ids, setIds] = useState(() => new Set(likedIdSetGetters[platform]()))
 
   useEffect(() => {

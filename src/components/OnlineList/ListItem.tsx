@@ -13,6 +13,7 @@ import { createStyle, type RowInfo } from '@/utils/tools'
 import Image from '@/components/common/Image'
 import PlayingIcon from '@/components/common/PlayingIcon'
 import { useIsWyLiked, useIsTxLiked, useIsKgLiked } from '@/store/user/hook'
+import SelectionCheck from '@/components/Selection/SelectionCheck'
 import { handleLikeMusic, handleTxLikeMusic, handleKgLikeMusic } from './listAction'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
@@ -30,6 +31,12 @@ const createScaledStyles = (k: number) =>
       flexGrow: 1,
       flexShrink: 1,
       flexDirection: 'row',
+      alignItems: 'center',
+    },
+    checkWrap: {
+      paddingLeft: Math.round(12 * k),
+      paddingRight: Math.round(2 * k),
+      justifyContent: 'center',
       alignItems: 'center',
     },
     sn: {
@@ -121,7 +128,8 @@ export default memo(
     onPress,
     onLongPress,
     onShowMenu,
-    selectedList,
+    selectionMode = false,
+    selected = false,
     rowInfo,
     playingId,
     listId,
@@ -141,7 +149,8 @@ export default memo(
       index: number,
       position: { x: number; y: number; w: number; h: number }
     ) => void
-    selectedList: LX.Music.MusicInfoOnline[]
+    selectionMode?: boolean
+    selected?: boolean
     rowInfo: RowInfo
     playingId?: string | null
     listId?: string
@@ -162,7 +171,7 @@ export default memo(
     const meta = (item.meta ?? {}) as Partial<LX.Music.MusicInfoMeta_online> & Record<string, any>
     const bilibiliPageCount = meta._bilibiliData?.pageCount as number | undefined
     const isPlaying = playingId === item.id
-    const isSelected = selectedList.includes(item)
+    const isSelected = selected
     const isWyLiked = useIsWyLiked(meta.songId ?? item.id)
     const txSongId = meta.id
     const isNumericId = txSongId && /^\d+$/.test(String(txSongId))
@@ -229,6 +238,11 @@ export default memo(
           onPress={() => onPress(item, index)}
           onLongPress={() => onLongPress(item, index)}
         >
+          {selectionMode ? (
+            <View style={rowStyles.checkWrap}>
+              <SelectionCheck selected={isSelected} size={20} />
+            </View>
+          ) : null}
           {showCover && showIndex ? (
             <View style={rowStyles.snNumber}>
               <Text color={isPlaying ? theme['c-primary-font'] : theme['c-font-label']} size={12}>
@@ -289,7 +303,7 @@ export default memo(
           </Text>
         </TouchableOpacity>
 
-        {showLikeButton && !hideLike ? (
+        {showLikeButton && !hideLike && !selectionMode ? (
           <TouchableOpacity onPress={handleLike} style={rowStyles.likeButton}>
             <Icon
               name={isLiked ? 'love-filled' : 'love'}
@@ -300,7 +314,7 @@ export default memo(
           </TouchableOpacity>
         ) : null}
 
-        {hideMenu ? null : (
+        {hideMenu || selectionMode ? null : (
           <TouchableOpacity
             onPress={handleShowMenu}
             ref={moreButtonRef}
@@ -327,8 +341,8 @@ export default memo(
       prevProps.hideMenu === nextProps.hideMenu &&
       prevProps.hideLike === nextProps.hideLike &&
       (prevProps.item as any).playHistorySource === (nextProps.item as any).playHistorySource &&
-      nextProps.selectedList.includes(nextProps.item) ==
-        prevProps.selectedList.includes(nextProps.item) &&
+      prevProps.selected === nextProps.selected &&
+      prevProps.selectionMode === nextProps.selectionMode &&
       prevProps.showCover === nextProps.showCover &&
       prevProps.showIndex === nextProps.showIndex &&
       prevProps.height === nextProps.height
@@ -348,6 +362,12 @@ const styles = createStyle({
     flexGrow: 1,
     flexShrink: 1,
     flexDirection: 'row',
+    alignItems: 'center',
+  },
+  checkWrap: {
+    paddingLeft: 12,
+    paddingRight: 2,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   sn: {

@@ -3,8 +3,8 @@ interface ParsedKeyword {
   singer: string
 }
 
-export const MIN_SCORE_WITH_SINGER = 65
-export const MIN_SCORE_NAME_ONLY = 40
+const MIN_SCORE_WITH_SINGER = 65
+const MIN_SCORE_NAME_ONLY = 40
 
 export const parseKeyword = (keyword: string): ParsedKeyword => {
   const raw = (keyword || '').trim()
@@ -17,7 +17,7 @@ export const parseKeyword = (keyword: string): ParsedKeyword => {
 
 const PUNCTUATION = /[\s'.,，&"“”'、()（）`~\-<>|/[\]{}!！:：·#]+/g
 
-export const normalizeText = (text: unknown): string => {
+const normalizeText = (text: unknown): string => {
   if (typeof text !== 'string') return ''
   return text.replace(PUNCTUATION, '').toLowerCase()
 }

@@ -1,21 +1,10 @@
 import { memo } from 'react'
 
-import CheckBoxItem from '../../components/CheckBoxItem'
-import { updateSetting } from '@/core/common'
-import { useSettingValue } from '@/store/setting/hook'
-import { useI18n } from '@/lang'
+import ToggleSettingItem from '@/components/setting/ToggleSettingItem'
 
-export default memo(() => {
-  const t = useI18n()
-  const split = useSettingValue('common.splitLeaderboard')
-
-  return (
-    <CheckBoxItem
-      check={split}
-      label={t('setting_basic_split_leaderboard')}
-      onChange={(enabled) => {
-        updateSetting({ 'common.splitLeaderboard': enabled })
-      }}
-    />
-  )
-})
+export default memo(() => (
+  <ToggleSettingItem
+    settingKey="common.splitLeaderboard"
+    label="setting_basic_split_leaderboard"
+  />
+))

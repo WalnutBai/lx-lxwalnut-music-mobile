@@ -95,7 +95,6 @@ export default async (setting: LX.AppSetting) => {
             `APP user_data_init_failed platform=wy stage=fetch reason=${err?.message ?? 'unknown'}`
           )
         })
-    } else {
     }
   }
 

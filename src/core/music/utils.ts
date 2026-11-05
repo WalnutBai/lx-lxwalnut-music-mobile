@@ -37,7 +37,7 @@ const PURE_MUSIC_HINT_RE =
 const PLACEHOLDER_LYRIC_TIME = '[00:00.000]'
 
 const PURE_MUSIC_LYRIC_TEXT = '纯音乐，请欣赏'
-const PURE_MUSIC_LYRIC = `${PLACEHOLDER_LYRIC_TIME}${PURE_MUSIC_LYRIC_TEXT}`
+export const PURE_MUSIC_LYRIC = `${PLACEHOLDER_LYRIC_TIME}${PURE_MUSIC_LYRIC_TEXT}`
 
 export const normalizeLyricTimeTags = (lyric?: string | null): string => {
   const text = lyric ?? ''
@@ -879,6 +879,56 @@ const withMainProcessTimeout = <T>(task: Promise<T>, ms: number): Promise<T> =>
   })
 
 /**
+ * NetEase cloud-drive tracks live on the user's own cloud storage, not in the catalog.
+ * Quality negotiation, URL caching and source switching are meaningless for them:
+ * the only correct way to play one is asking NetEase for the cloud file URL.
+ */
+export const isWyCloudMusic = (musicInfo: LX.Music.MusicInfo): boolean => {
+  if (musicInfo?.source !== 'wy') return false
+  const meta = musicInfo.meta as any
+  return Boolean(meta?.cloudSongId || meta?.isCloudMusic)
+}
+
+const getWyCloudSongId = (musicInfo: LX.Music.MusicInfo): string => {
+  const meta = musicInfo.meta as any
+  return String(meta?.cloudSongId ?? meta?.songId ?? '')
+}
+
+const formatCloudSongTag = (musicInfo: LX.Music.MusicInfo, cloudSongId: string): string => {
+  const meta = musicInfo.meta as any
+  return `song="${musicInfo.name}" singer="${musicInfo.singer}" id=${musicInfo.id} cloudSongId=${
+    cloudSongId || 'none'
+  } metaSongId=${meta?.songId ?? 'none'}`
+}
+
+export const getWyCloudMusicUrl = async (musicInfo: LX.Music.MusicInfo): Promise<string> => {
+  const cloudSongId = getWyCloudSongId(musicInfo)
+  const songTag = formatCloudSongTag(musicInfo, cloudSongId)
+  console.log(`WY_CLOUD event=request ${songTag}`)
+  if (!cloudSongId) {
+    console.log(`WY_CLOUD event=failed reason=missing_cloud_song_id ${songTag}`)
+    log.error(`WY_CLOUD event=failed reason=missing_cloud_song_id ${songTag}`)
+    throw new Error('云盘歌曲缺少 cloudSongId')
+  }
+
+  const startedAt = Date.now()
+  try {
+    const url = await musicSdk.wy.extended.getCloudMusicUrl(cloudSongId)
+    if (!url) throw new Error('获取云盘播放链接失败')
+    const elapsed = Date.now() - startedAt
+    console.log(`WY_CLOUD event=success elapsed=${elapsed}ms url=${url} ${songTag}`)
+    log.info(`WY_CLOUD event=success elapsed=${elapsed}ms url=${url} ${songTag}`)
+    return url
+  } catch (error) {
+    const elapsed = Date.now() - startedAt
+    const reason = error instanceof Error ? error.message : String(error)
+    console.log(`WY_CLOUD event=failed elapsed=${elapsed}ms reason=${reason} ${songTag}`)
+    log.error(`WY_CLOUD event=failed elapsed=${elapsed}ms reason=${reason} ${songTag}`)
+    throw error
+  }
+}
+
+/**
  * Get online music URL
  */
 export const handleGetOnlineMusicUrl = (...args: Parameters<typeof handleGetOnlineMusicUrlInner>) =>
@@ -905,6 +955,17 @@ const handleGetOnlineMusicUrlInner = async ({
   qualityDeclared: boolean
   isFromCache: boolean
 }> => {
+  if (isWyCloudMusic(musicInfo)) {
+    const url = await getWyCloudMusicUrl(musicInfo)
+    return {
+      url,
+      musicInfo,
+      quality: quality ?? '128k',
+      qualityDeclared: false,
+      isFromCache: false,
+    }
+  }
+
   if (!(await global.lx.apiInitPromise[0])) {
     throw new Error('source init failed')
   }
@@ -948,19 +1009,6 @@ const handleGetOnlineMusicUrlInner = async ({
   if (!musicInfo.meta.albumName && oldMeta.albumName) {
     musicInfo.meta.albumName = oldMeta.albumName
   }
-  if (musicInfo.source === 'wy' && musicInfo.meta.isCloudMusic) {
-    const result = await musicSdk.wy.getMusicUrl(toOldMusicInfo(musicInfo), quality ?? '128k')
-      .promise
-    if (!result?.url) throw new Error('获取云盘播放链接失败')
-    return {
-      url: result.url,
-      musicInfo,
-      quality: quality ?? '128k',
-      qualityDeclared: false,
-      isFromCache: false,
-    }
-  }
-
   const preferredQuality = quality ?? getPreferredQuality(musicInfo.source)
   const targetQuality = getPlayQuality(preferredQuality, musicInfo, silent)
   if (preferredQuality !== targetQuality) {

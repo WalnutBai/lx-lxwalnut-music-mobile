@@ -1,5 +1,6 @@
 import { addListMusics, clearListMusics, createUserList, getListMusics } from '@/core/list'
 import listState from '@/store/list/state'
+import { normalizeOnlineMusicInfo } from '@/utils'
 
 /**
  * 临时歌单（每日推荐 / 猜你喜欢 / 云盘）的歌曲内存缓存：列表 id → 歌曲。
@@ -52,8 +53,9 @@ export const saveSongsAsPlaylist = async (
   if (!songs.length) return null
 
   // 去重：同一个 id 的歌在列表里会被当成同一首（表现为"写了 30 首只剩 1 首"）
+  const normalized = normalizeOnlineMusicInfo(songs)
   const seen = new Set<string>()
-  const unique = songs.filter((song) => {
+  const unique = normalized.filter((song) => {
     const key = keyOf(song)
     if (!key || seen.has(key)) return false
     seen.add(key)
@@ -63,7 +65,7 @@ export const saveSongsAsPlaylist = async (
     ⚠️ 去重失败时**不能把整批丢掉**（2026-11-03 现场日志：去重后=0，什么也没写）。
     正常情况下 `keyOf` 一定拿得到东西；万一平台给了全部空 id，就原样写入，让 native 自己处理。
   */
-  const finalSongs = unique.length ? unique : songs
+  const finalSongs = unique.length ? unique : normalized
   step(`去重后=${unique.length} 采用=${finalSongs.length}`)
   if (!finalSongs.length) return null
 

@@ -18,7 +18,7 @@ interface AnimEntry {
   lastWidth: number
 }
 
-export const LYRIC_WORD_AHEAD_MS = 300
+const LYRIC_WORD_AHEAD_MS = 300
 
 class LyricAnimDriverImpl {
   private entries = new Map<string, AnimEntry>()

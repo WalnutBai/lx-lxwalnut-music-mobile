@@ -93,21 +93,8 @@ const toLong = (str) => {
 }
 
 export const decrypt = (data) => {
-  // console.log(data.length)
-  // -3551594764563790630
-  // console.log(toLongArrayFromArr(Buffer.from(key)))
-  // console.log(teaDecrypt(toBigintArray(data), keyArr))
-  // console.log(longArrToString(teaDecrypt(toBigintArray(data), keyArr)))
-  // console.log(toByteArray(teaDecrypt(toBigintArray(data), keyArr)))
   return data == null || data.length < MIN_LENGTH
     ? data
     : longArrToString(teaDecrypt(toBigintArray(data), keyArr))
 }
 
-// console.log(14895149309145760986n - )
-// console.log(toLong('14895149309145760986'))
-// console.log(decrypt(str))
-// console.log(decrypt(str))
-// console.log(toByteArray([6048138644744000495n]))
-// console.log(toByteArray([16325999628386395n]))
-// console.log(toLong(90994076459972177136n))

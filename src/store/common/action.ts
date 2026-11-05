@@ -1,6 +1,5 @@
 import state, { type InitState } from './state'
 import { type COMPONENT_IDS } from '@/config/constant'
-import { bgPicProbe } from '@/utils/drawerPerfProbe'
 
 export default {
   setFontSize(size: number) {
@@ -33,12 +32,10 @@ export default {
   },
   setBgPic(pic: string | null) {
     if (state.bgPic === pic) {
-      if (__DEV__) bgPicProbe(pic, true)
       return
     }
     state.bgPic = pic
     global.state_event.bgPicUpdated(pic)
-    if (__DEV__) bgPicProbe(pic, false)
   },
   setSourceNames(names: InitState['sourceNames']) {
     state.sourceNames = names

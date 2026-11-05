@@ -1,8 +1,16 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { setNavActiveId } from '@/core/common'
 
 import Mylist from '../Mylist'
 import MyPage from '../../Vertical/MyPage'
+import {
+  getActiveNavId,
+  getPlayingListId,
+  isOnlinePlaylistNav,
+  isUserListKey,
+  registerListLocator,
+} from '@/core/listLocator'
+import { logLocateInfo } from '@/core/listLocateLog'
 
 const V3MinePage = memo(() => {
   const [mylistOpen, setMylistOpen] = useState(false)
@@ -27,6 +35,35 @@ const V3MinePage = memo(() => {
   const openNav = useCallback((navId: string) => {
     setNavActiveId(navId as never)
   }, [])
+
+  /*
+    Fallback locator for the user's own lists (default / love / custom).
+    The real scrolling lives in `Mylist`'s music list, which only exists after the
+    list is opened — until then nothing would answer a long-press at all.
+  */
+  useEffect(() => {
+    return registerListLocator(isUserListKey, {
+      navId: () => {
+        const current = getActiveNavId()
+        return isOnlinePlaylistNav(current) ? current : 'nav_my_playlist'
+      },
+      // Always the last resort: a mounted music list (priority 10) must win.
+      priority: -1,
+      isActive: () => false,
+      activate: () => {
+        const listId = getPlayingListId()
+        if (!listId) {
+          logLocateInfo('我的列表定位器：取不到正在播放的列表 id，放弃打开')
+          return false
+        }
+        logLocateInfo(`我的列表定位器：打开列表 listId=${listId}`)
+        global.lx.jumpMyListPosition = true
+        openPlaylist(listId)
+        return true
+      },
+      scroll: () => {},
+    })
+  }, [openPlaylist])
 
   if (mylistOpen) return <Mylist onExit={closeMylist} initialListId={pendingListId} />
 

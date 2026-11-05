@@ -1,5 +1,4 @@
 import apiSourceInfo from './api-source-info'
-import settingState from '@/store/setting/state'
 import bilibili from './bilibili'
 import { getConfiguredUserApiId, resolveUserApiAdapter } from '@/core/userApi'
 
@@ -11,8 +10,6 @@ const supportQuality = {}
 for (const api of apiSourceInfo) {
   supportQuality[api.id] = api.supportQualitys
 }
-
-const getAPI = (source) => apiList[`${settingState.setting['common.apiSource']}_api_${source}`]
 
 const apis = (source) => {
   if (source === 'bilibili') return bilibili

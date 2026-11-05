@@ -4,7 +4,6 @@ import type { BgTuneParams } from './bgTune'
 let preview: BgTuneParams | null = null
 const listeners = new Set<() => void>()
 
-export const getBgTunePreview = () => preview
 
 export const setBgTunePreview = (next: BgTuneParams | null) => {
   if (preview === next) return

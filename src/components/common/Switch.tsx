@@ -88,11 +88,6 @@ export default memo(({ value, onChange, disabled = false }: SwitchProps) => {
             backgroundColor: '#FFFFFF',
             borderWidth: StyleSheet.hairlineWidth * 2,
             borderColor: 'rgba(0,0,0,0.18)',
-            shadowColor: '#000000',
-            shadowOpacity: 0.22,
-            shadowRadius: 2,
-            shadowOffset: { width: 0, height: 1 },
-            elevation: 2,
             transform: [{ translateX }],
           }}
         />

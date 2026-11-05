@@ -13,7 +13,7 @@ import { useI18n } from '@/lang'
 import { useListInfo } from './state'
 import { useMyList } from '@/store/list/hook'
 
-export interface ActionBarProps {
+interface ActionBarProps {
   onBack: () => void
   leftLabel?: string
   onLeftPress?: () => void

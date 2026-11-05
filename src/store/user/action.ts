@@ -144,20 +144,6 @@ export const setTxSubscribedPlaylists = (playlists: TxPlaylistInfo[]) => {
   state.tx_subscribed_playlists = playlists
   global.state_event.txSubscribedPlaylistsChanged()
 }
-export const addTxSubscribedPlaylist = (playlist: TxPlaylistInfo) => {
-  if (state.tx_subscribed_playlists.some((p) => String(p.id) === String(playlist.id))) return
-  state.tx_subscribed_playlists = [playlist, ...state.tx_subscribed_playlists]
-  global.state_event.txSubscribedPlaylistsChanged()
-}
-export const removeTxSubscribedPlaylist = (id: string | number) => {
-  const strId = String(id)
-  const index = state.tx_subscribed_playlists.findIndex((p) => String(p.id) === strId)
-  if (index < 0) return
-  const newList = [...state.tx_subscribed_playlists]
-  newList.splice(index, 1)
-  state.tx_subscribed_playlists = newList
-  global.state_event.txSubscribedPlaylistsChanged()
-}
 
 export const setTxSubscribedAlbums = (albums: SubscribedAlbumInfo[]) => {
   state.tx_subscribed_albums = albums
@@ -197,19 +183,5 @@ export const removeKgLikedSong = (id: string | number) => {
 
 export const setKgSubscribedPlaylists = (playlists: KgPlaylistInfo[]) => {
   state.kg_subscribed_playlists = playlists
-  global.state_event.kgSubscribedPlaylistsChanged()
-}
-export const addKgSubscribedPlaylist = (playlist: KgPlaylistInfo) => {
-  if (state.kg_subscribed_playlists.some((p) => String(p.id) === String(playlist.id))) return
-  state.kg_subscribed_playlists = [playlist, ...state.kg_subscribed_playlists]
-  global.state_event.kgSubscribedPlaylistsChanged()
-}
-export const removeKgSubscribedPlaylist = (id: string | number) => {
-  const strId = String(id)
-  const index = state.kg_subscribed_playlists.findIndex((p) => String(p.id) === strId)
-  if (index < 0) return
-  const newList = [...state.kg_subscribed_playlists]
-  newList.splice(index, 1)
-  state.kg_subscribed_playlists = newList
   global.state_event.kgSubscribedPlaylistsChanged()
 }

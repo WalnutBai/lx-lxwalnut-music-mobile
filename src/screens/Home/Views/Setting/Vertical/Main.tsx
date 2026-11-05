@@ -1,12 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { Animated, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { useSettingValue } from '@/store/setting/hook'
-import { useFontSize } from '@/store/common/hook'
+import { useFontSize, useNavActiveId } from '@/store/common/hook'
 import commonState from '@/store/common/state'
 import { setNavActiveId, setSettingDetailTitle } from '@/core/common'
 import { consumeSettingSolo, subscribeSettingSolo } from '@/core/settingSoloRequest'
@@ -24,8 +23,8 @@ import About from '../settings/About'
 import LyricDesktopGroup from '../settings/LyricDesktop/Group'
 
 import SourceTest from '../settings/SourceTest'
-import Sound from '../settings/Sound'
 import { SectionCard } from '../components/Section'
+import { EnterAnimProvider } from '../components/EnterAnim'
 
 /*
   2026-11-02：`theme`（主题与布局）整组移出 —— 变成侧栏「主题管理」独立页（`Home/Views/Theme`）。
@@ -55,7 +54,7 @@ const GROUPS: SettingGroup[] = [
     title: '播放设置',
     description: '播放、播放器布局与声音效果',
     icon: 'play',
-    components: [PlayerStyleSettings, PlayerLayoutSettings, PlayerStrategySettings, Sound],
+    components: [PlayerStyleSettings, PlayerLayoutSettings, PlayerStrategySettings],
   },
   {
     id: 'content',
@@ -106,6 +105,7 @@ const GroupRow = memo(
     const fontSizeMultiplier = useFontSize()
     const s = (size: number) => Math.round(size * scale)
     const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
+    // 入场动画由 `SectionCard` 本体负责（2026-11-04 下沉），这里不要再包一层
     return (
       <SectionCard contentStyle={styles.groupCard}>
         <TouchableOpacity
@@ -161,22 +161,8 @@ export default memo(() => {
   }, [isHorizontalMode, width])
   const detailK = getPageScaleSoft(width)
   const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
-  const soundEnabled = useSettingValue('player.isEnableSoundSetting')
   const [groupId, setGroupId] = useState<GroupId | null>(null)
-  const groups = useMemo(
-    () =>
-      soundEnabled
-        ? GROUPS
-        : GROUPS.map((item) =>
-            item.id === 'play'
-              ? {
-                  ...item,
-                  components: item.components.filter((component) => component !== Sound),
-                }
-              : item
-          ),
-    [soundEnabled]
-  )
+  const groups = useMemo(() => GROUPS, [])
   const group = useMemo(() => groups.find((item) => item.id === groupId) ?? null, [groupId, groups])
   const [soloGroup, setSoloGroup] = useState<SettingGroup | null>(null)
   const applySolo = useCallback(() => {
@@ -197,6 +183,22 @@ export default memo(() => {
     applySolo()
     return subscribeSettingSolo(applySolo)
   }, [applySolo])
+  /*
+    ⚠️ 2026-11-03 用户：「进了设置界面，它直接变成音源测试界面，再也回不去」。
+    根因：`soloGroup` 是组件内 state，而设置页在 Dock 里**常驻不卸载** ——
+    从插件管理点「音源测试」进来后，这个 state 就一直留着；
+    之后再从侧栏点「设置」，看到的还是上一轮的独占详情。
+    这里补一条：**只要离开设置页（nav 切走），就把独占详情清掉**，
+    下次进设置一定是分组列表。
+  */
+  const navActiveId = useNavActiveId()
+  useEffect(() => {
+    if (navActiveId !== 'nav_setting' && soloGroup != null) {
+      global.lx.settingDetailActive = false
+      setSettingDetailTitle(null)
+      setSoloGroup(null)
+    }
+  }, [navActiveId, soloGroup])
   const activeGroup = group ?? soloGroup
 
   const goBack = useCallback(() => {
@@ -256,16 +258,19 @@ export default memo(() => {
           { paddingBottom: bottomSafePadding },
         ]}
       >
-        {groups.map((item) => (
-          <View
-            key={item.id}
-            style={
-              isHorizontalMode ? [styles.groupHalf, { paddingHorizontal: s(5) }] : styles.groupFull
-            }
-          >
-            <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
-          </View>
-        ))}
+        {/* Provider 让 6 张分组卡依次入场（间隔 60ms，见 EnterAnim） */}
+        <EnterAnimProvider>
+          {groups.map((item) => (
+            <View
+              key={item.id}
+              style={
+                isHorizontalMode ? [styles.groupHalf, { paddingHorizontal: s(5) }] : styles.groupFull
+              }
+            >
+              <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
+            </View>
+          ))}
+        </EnterAnimProvider>
       </ScrollView>
       {activeGroup ? (
         <View style={StyleSheet.absoluteFill}>
@@ -281,9 +286,12 @@ export default memo(() => {
             ]}
             style={{ backgroundColor: 'transparent' }}
           >
-            {activeGroup.components.map((Component, index) => (
-              <Component key={`${activeGroup.id}_${index}`} />
-            ))}
+            {/* 每次切换分组重新挂载 Provider → 各 Section 依次入场 */}
+            <EnterAnimProvider key={activeGroup.id}>
+              {activeGroup.components.map((Component, index) => (
+                <Component key={`${activeGroup.id}_${index}`} />
+              ))}
+            </EnterAnimProvider>
           </ScrollView>
         </View>
       ) : null}

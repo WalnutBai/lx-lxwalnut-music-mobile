@@ -100,7 +100,7 @@ function randomString(len: number = 16): string {
 // AES encryption (matches KuGouMusicApi cryptoAesEncrypt)
 // ============================================================
 
-export interface AesEncryptResult {
+interface AesEncryptResult {
   str: string
   key: string
 }

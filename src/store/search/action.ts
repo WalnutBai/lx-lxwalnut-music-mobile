@@ -1,20 +1,4 @@
 import state, { type InitState } from './state'
-//   saveSearchHistoryList(list)
-// }, 500)
-
-//   historyList.push(...(await getSearchHistoryList() ?? []))
-//   isInitedSearchHistory = true
-// }
-//   historyList.unshift(word)
-//   saveSearchHistoryListThrottle(toRaw(historyList))
-// }
-//   historyList.splice(index, 1)
-//   saveSearchHistoryListThrottle(toRaw(historyList))
-// }
-//   historyList.splice(0, historyList.length)
-//   saveSearchHistoryList([])
-// }
-
 export default {
   setSearchType(type: InitState['searchType']) {
     state.searchType = type

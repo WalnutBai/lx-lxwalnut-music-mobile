@@ -18,6 +18,8 @@ import {
   handleGetOnlineMusicUrl,
   handleGetOnlinePicUrl,
   getCachedLyricInfo,
+  isWyCloudMusic,
+  getWyCloudMusicUrl,
   QUALITY_RANK,
 } from './utils'
 
@@ -89,6 +91,16 @@ export const getMusicUrl = async ({
   }
   if (!currentMusicInfo.meta.albumName && oldMeta.albumName) {
     currentMusicInfo.meta.albumName = oldMeta.albumName
+  }
+
+  /*
+    Cloud-drive tracks are played straight from the cloud file, like WebDAV/local music:
+    get the URL and play it. The online pipeline below would treat them as catalog songs
+    (quality negotiation, URL cache, source switching), which is how a cloud-only track
+    ended up being played from another platform.
+  */
+  if (isWyCloudMusic(currentMusicInfo)) {
+    return getWyCloudMusicUrl(currentMusicInfo)
   }
 
   const isWySource = currentMusicInfo.source === 'wy'

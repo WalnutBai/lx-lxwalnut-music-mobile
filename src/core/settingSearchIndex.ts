@@ -1,6 +1,9 @@
-// SETTING_SEARCH_MAP is maintained by hand: the original generator (.tmp/gen-setting-v3.js)
-// is no longer in the repo. Add an entry only when the key is a real setting label shown in the
-// settings UI, and group it by the section that actually renders it.
+// SETTING_SEARCH_MAP is maintained by hand, but its generator is still in the repo:
+// `lx-x/.tmp/gen-setting-v3.js` reads `src/lang/zh-cn.json` plus the settings component tree and
+// rewrites this file (its `fs.writeFileSync` targets `src/core/settingSearchIndex.ts`).
+// Before hand-editing an entry, run `node .tmp/gen-setting-v3.js` from `lx-x/` and diff the result.
+// Add an entry only when the key is a real setting label shown in the settings UI, and group it by
+// the section that actually renders it.
 import type { GroupId } from './contextSearch'
 
 export const SETTING_SEARCH_MAP: Record<string, GroupId> = {

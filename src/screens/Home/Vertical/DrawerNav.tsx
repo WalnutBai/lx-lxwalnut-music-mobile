@@ -20,6 +20,8 @@ import { Navigation } from 'react-native-navigation'
 import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
+// 工具页覆盖层：不动抽屉、不动 pager，只压在上面
+import { openToolPage } from '@/core/toolOverlay'
 import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
@@ -28,9 +30,8 @@ import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
 import themeState from '@/store/theme/state'
 // 暗色蒙版色值：与页面 `PageContent` / 主题编辑器共用同一个常量
 import { DARK_MASK_COLOR } from '@/theme'
-import { renderProbe } from '@/utils/drawerPerfProbe'
+import { renderProbe, drawerProbeMark } from '@/utils/drawerPerfProbe'
 import useBottomInset from '@/hooks/useBottomInset'
-import { abcTap } from './homePageTransition'
 import {
   NAV_GROUP_TITLE,
   SIDEBAR_FOOTER_SEQUENCE,
@@ -362,14 +363,39 @@ export default memo(() => {
       所以这里**不能**再调 `changeMenuVisible(false)`：那会额外跑一遍抽屉自己的
       滑出动画，和整块位移叠在一起，看起来像抽屉被甩出去。
     */
+    /*
+      工具页改成**栈式进入**（2026-11-03，参考 MusicFree 的 Drawer + Stack）：
+      push 一个独立 screen，而不是在首页 pager 里翻页 —— 这样返回是 pop（带反向转场与系统侧滑），
+      底层页面和抽屉状态都不受影响。
+      目前只接了「插件管理」，验证通过后其余工具页一起挪。
+    */
+    /*
+      工具页 = **盖在实体页和侧边栏之上的一层**（2026-11-03 用户定稿）：
+      打开时不切 pager、**不关抽屉** —— 下面的界面焊死在原地，
+      工具页只是压在上面；关闭时那一层滑走，露出原样的界面。
+    */
+    const toolKey =
+      id === 'nav_plugin_manage'
+        ? 'plugin'
+        : id === 'nav_theme'
+          ? 'theme'
+          : id === 'nav_download'
+            ? 'download'
+            : id === 'nav_xiaoai'
+              ? 'xiaoai'
+              : id === 'nav_setting'
+                ? 'setting'
+                : null
+    if (toolKey) {
+      openToolPage(toolKey)
+      return
+    }
     const targetId =
       id === 'nav_my_playlist'
         ? getLastOnlinePlaylistNavId()
         : id === 'nav_onedrive'
           ? getLastDriveNavId()
           : id
-    // ── [ABC] 取证：以点击为 0 计时（调完删） ──
-    abcTap(`条目=${id} → c=${targetId} | b=${commonState.navActiveId}`)
     /*
       点的就是当前页：不会发生切页位移，也就没有"落定"可等 ——
       直接让抽屉自己收起来，否则侧栏会一直敞着。
@@ -378,6 +404,11 @@ export default memo(() => {
       global.app_event.changeMenuVisible(false)
       return
     }
+    // 计时起点：从这里到动画启动之间的 250ms 目前没有任何探针覆盖
+    drawerProbeMark('pager 计时·点击目标页', {
+      t: Math.round(performance.now()),
+      id: targetId,
+    })
     setNavActiveId(targetId as InitState['navActiveId'])
   }, [])
 

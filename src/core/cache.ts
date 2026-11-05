@@ -30,26 +30,8 @@ export const clearArtistCache = (artistId: string) => {
   artistDetailCache.delete(artistId)
 }
 
-export const getDailyRecSongsCache = (): LX.Music.MusicInfoOnline[] | null => {
-  return dailyRecSongsCache
-}
 
-export const setDailyRecSongsCache = (data: LX.Music.MusicInfoOnline[]) => {
-  dailyRecSongsCache = data
-}
 
-export const clearDailyRecSongsCache = () => {
-  dailyRecSongsCache = null
-}
 
-export const getDailyRecPlaylistsCache = (): any[] | null => {
-  return dailyRecPlaylistsCache
-}
 
-export const setDailyRecPlaylistsCache = (data: any[]) => {
-  dailyRecPlaylistsCache = data
-}
 
-export const clearDailyRecPlaylistsCache = () => {
-  dailyRecPlaylistsCache = null
-}

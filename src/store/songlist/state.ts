@@ -1,12 +1,12 @@
 import music from '@/utils/musicSdk'
 
-export declare interface SortInfo {
+declare interface SortInfo {
   name: string
   tid: 'recommend' | 'hot' | 'new' | 'hot_collect' | 'rise'
   id: string
 }
 
-export declare interface TagInfoItem<T extends LX.OnlineSource = LX.OnlineSource> {
+declare interface TagInfoItem<T extends LX.OnlineSource = LX.OnlineSource> {
   parent_id: string
   parent_name: string
   id: string

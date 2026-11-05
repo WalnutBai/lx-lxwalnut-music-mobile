@@ -14,10 +14,7 @@ import { useBgTune, useSettingValue } from '@/store/setting/hook'
 import { DARK_MASK_COLOR } from '@/theme'
 import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
-import {
-  coverBlurLayerOpacity,
-  immersiveLayerOpacity,
-} from '@/screens/PlayDetail/immersiveCoverFade'
+import { immersiveLayerOpacity } from '@/screens/PlayDetail/immersiveCoverFade'
 
 interface Props {
   children: React.ReactNode
@@ -229,21 +226,11 @@ export default ({
       forceDynamicBg && !plainBlurBackground && typeof pic === 'string' ? (
         <>
           {/*
-            底层：黑底 + **当前封面**，模糊半径 = 主题「编辑主题 → 模糊度」（`bg-blur`，本主题 30），
-            不透明度 = 主题「透明度」。就是「编辑主题」预览里那套普通模糊，只是图源是封面。
-            只在歌词页 / 信息页显示（播放主页由上面的沉浸构图负责，两者互斥，不会叠成死黑）。
+            底层：和播放主页下半部分**同一个组件、同一组参数**（黑底 + 50px 模糊封面）。
+            播放主页时被上面的沉浸构图盖住；翻到歌词页 / 信息页时沉浸构图淡出，
+            露出的就是它 —— 也就是说三页共用同一份「封面模糊」，与主题参数无关。
           */}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { opacity: coverBlurLayerOpacity }]}
-          >
-            <PageBackground
-              source={{ uri: pic, headers: defaultHeaders }}
-              blur={themeBlur}
-              opacity={Math.min(1, Math.max(0.4, picOpacity / 100))}
-              backgroundColor="#000"
-            />
-          </Animated.View>
+          <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover={false} />
           {/* 上层：沉浸封面（0.82H 模糊 + 0.62H 清晰），播放主页显示，翻页淡出 */}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: immersiveLayerOpacity }]}>
             <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover />

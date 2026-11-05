@@ -2,7 +2,7 @@ import { getLogFilter } from '@/utils/debugLog'
 import { sourceTestLog } from '@/utils/log'
 import { probeGetRangeToFile, BROWSER_USER_AGENT } from '@/utils/urlProbe'
 
-export interface ProbeResponse {
+interface ProbeResponse {
   response: Response
   contentLength: string | null
 }

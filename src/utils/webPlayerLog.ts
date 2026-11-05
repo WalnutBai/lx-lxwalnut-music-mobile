@@ -37,8 +37,3 @@ export const unregisterGaussianLayer = (instanceId: string): void => {
 export const getActiveGaussianLayers = (): string[] =>
   Array.from(activeGaussianLayers.entries()).map(([id, v]) => `${id}(blur=${v.blur})`)
 
-export function blurLog(tag: string, msg: string, data?: unknown): void {
-  const prefix = `[模糊层][${tag}]`
-  if (data !== undefined) console.log(prefix, msg, safeStringify(data))
-  else console.log(prefix, msg)
-}

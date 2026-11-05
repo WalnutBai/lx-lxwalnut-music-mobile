@@ -63,11 +63,6 @@ const heartbeatTools = {
 
     const waitTime = Math.min(2000 + Math.floor(this.failedNum / 2) * this.stepMs, 30000)
 
-    // sendSyncStatus({
-    //   status: false,
-    //   message: `Waiting ${waitTime / 1000}s reconnnect...`,
-    // })
-
     this.delayRetryTimeout = setTimeout(() => {
       this.delayRetryTimeout = null
       if (!client) return
@@ -188,11 +183,6 @@ export const connect = (urlInfo: LX.Sync.UrlInfo, keyInfo: LX.Sync.KeyInfo) => {
       log.r_error(
         `sync_call_failed name=${name} path=${path.join('.')} reason=${error instanceof Error ? error.message : String(error)}`
       )
-      // client?.close(SYNC_CLOSE_CODE.failed)
-      // sendSyncStatus({
-      //   status: false,
-      //   message: error.message,
-      // })
     },
   })
 

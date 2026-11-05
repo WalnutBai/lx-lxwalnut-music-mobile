@@ -6,7 +6,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react'
 import {
   Dimensions,
@@ -65,6 +64,11 @@ export interface DrawerLayoutFixedType {
    * 抽屉本来就在屏幕外，这里只是把状态落成关闭，不能再来一次滑出动画。
    */
   closeDrawerInstant: () => void
+  /**
+   * 无动画展开。用在「工具页返回实体页」那一刻：抽屉要看起来一直开着，
+   * 而不是关掉再滑出来（2026-11-03 用户要求）。
+   */
+  openDrawerInstant: () => void
 }
 
 const OPEN_DURATION = 300
@@ -72,9 +76,6 @@ const CLOSE_DURATION = 260
 const SWIPE_THRESHOLD = 0.35
 const EDGE_WIDTH = 16
 const EDGE_TRIGGER_DISTANCE = 12
-
-const DRAWER_HW_LAYER = false
-const PREHEAT_FRAMES = DRAWER_HW_LAYER ? 2 : 0
 
 const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
   (
@@ -132,14 +133,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       []
     )
 
-    const [layered, setLayered] = useState(false)
-    const beginLayer = useCallback(() => {
-      if (DRAWER_HW_LAYER) setLayered(true)
-    }, [])
-    const endLayer = useCallback(() => {
-      if (DRAWER_HW_LAYER) setLayered(false)
-    }, [])
-
     const overlayRef = useRef<View>(null)
     const setOverlayTouch = useCallback(
       (touchable: boolean) => {
@@ -159,14 +152,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     useEffect(() => {
       setOverlayTouch(openRef.current)
     }, [persistent, setOverlayTouch])
-
-    const afterPreheat = useCallback((run: () => void) => {
-      if (PREHEAT_FRAMES === 0) {
-        run()
-        return
-      }
-      requestAnimationFrame(() => requestAnimationFrame(run))
-    }, [])
 
     const animateTo = useCallback(
       (toValue: number, duration: number, token: number, onFinished?: () => void) => {
@@ -192,29 +177,24 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     )
 
     const closeDrawer = useCallback(() => {
+      // 「抽屉自己关了」时靠这行定位是谁调的（2026-11-03）
+      if (__DEV__) console.log('[侧边栏][打点] closeDrawer 被调用')
       if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
       const token = ++transitionRef.current
       cancelAnimation(offset)
       reportTransition(true)
-      beginLayer()
-      afterPreheat(() => {
+      if (transitionRef.current !== token || openRef.current) return
+      animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
         if (transitionRef.current !== token || openRef.current) return
-        animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
-          if (transitionRef.current !== token || openRef.current) return
-          offset.value = hiddenOffset
-          onDrawerClose?.()
-          endLayer()
-          setOverlayTouch(false)
-          reportTransition(false)
-        })
+        offset.value = hiddenOffset
+        onDrawerClose?.()
+        setOverlayTouch(false)
+        reportTransition(false)
       })
     }, [
       animateTo,
-      afterPreheat,
-      beginLayer,
       drawerLockMode,
-      endLayer,
       hiddenOffset,
       offset,
       onDrawerClose,
@@ -223,28 +203,45 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     ])
 
     const openDrawer = useCallback(() => {
-      if (drawerLockMode === 'locked-closed' || openRef.current) return
+      /*
+        汉堡点了没反应时，只有两种可能（2026-11-03 加日志定位）：
+        ① `drawerLockMode === 'locked-closed'` —— 被设置子页 / 全屏详情锁死；
+        ② `openRef.current` 已经是 true —— 状态卡在"已打开"，视觉上却是关的。
+        这行日志把两个值都打出来，以后失效直接看它。
+      */
+      if (__DEV__) {
+        console.log(
+          `[侧边栏][打点] openDrawer 请求 lockMode=${drawerLockMode ?? 'none'} openRef=${openRef.current}`
+        )
+      }
+      if (drawerLockMode === 'locked-closed') {
+        if (__DEV__) console.log('[侧边栏][打点] openDrawer 被 locked-closed 拦下')
+        return
+      }
+      /*
+        ⚠️ 不再因 `openRef.current === true` 提前返回（2026-11-03 第二次修「时不时失效」）。
+        那个 ref 只是"状态说是打开"，一旦因为动画被打断 / instant 关闭路径没走到，
+        它就会卡在 true，而视觉上抽屉是关的 —— 之后每次点汉堡都会被这行 return 吃掉，
+        表现为"隔一阵就点不开了，重载又好了"。
+        打开流程本身是幂等的（重置偏移 → 重新 animate），所以直接往下走即可。
+      */
+      if (openRef.current && __DEV__) {
+        console.log('[侧边栏][打点] openRef=true 但状态可疑，按打开重新走一遍')
+      }
       openRef.current = true
       const token = ++transitionRef.current
       cancelAnimation(offset)
       offset.value = hiddenOffset
       reportTransition(true)
-      beginLayer()
-      afterPreheat(() => {
+      if (transitionRef.current !== token || !openRef.current) return
+      animateTo(0, OPEN_DURATION, token, () => {
         if (transitionRef.current !== token || !openRef.current) return
-        animateTo(0, OPEN_DURATION, token, () => {
-          if (transitionRef.current !== token || !openRef.current) return
-          endLayer()
-          setOverlayTouch(true)
-          reportTransition(false)
-        })
+        setOverlayTouch(true)
+        reportTransition(false)
       })
     }, [
       animateTo,
-      afterPreheat,
-      beginLayer,
       drawerLockMode,
-      endLayer,
       hiddenOffset,
       offset,
       reportTransition,
@@ -253,22 +250,17 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     ])
 
     const closeDrawerInstant = useCallback(() => {
-      // ── [ABC] 取证（调完删） ──
-      if (__DEV__) {
-        console.log('[ABC] ⑤ closeDrawerInstant 执行，原先 open =', openRef.current)
-      }
+      if (__DEV__) console.log('[侧边栏][打点] closeDrawerInstant 被调用')
       if (!openRef.current) return
       openRef.current = false
       transitionRef.current++
       cancelAnimation(offset)
       offset.value = hiddenOffset
       setOverlayTouch(false)
-      endLayer()
       reportTransition(false)
       onDrawerClose?.()
     }, [
       cancelAnimation,
-      endLayer,
       hiddenOffset,
       offset,
       onDrawerClose,
@@ -276,10 +268,25 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       setOverlayTouch,
     ])
 
+    /**
+     * 瞬间展开（无滑入动画）。
+     * 用途（2026-11-03）：从工具页返回实体页时，抽屉要看起来"一直开着"，
+     * 而不是"关掉又滑出来" —— 用户要求「进入非实体界面后侧栏不关闭」。
+     */
+    const openDrawerInstant = useCallback(() => {
+      if (openRef.current) return
+      openRef.current = true
+      transitionRef.current++
+      cancelAnimation(offset)
+      offset.value = 0
+      setOverlayTouch(true)
+      reportTransition(false)
+    }, [cancelAnimation, offset, reportTransition, setOverlayTouch])
+
     useImperativeHandle(
       ref,
-      () => ({ openDrawer, closeDrawer, closeDrawerInstant }),
-      [closeDrawer, closeDrawerInstant, openDrawer]
+      () => ({ openDrawer, closeDrawer, closeDrawerInstant, openDrawerInstant }),
+      [closeDrawer, closeDrawerInstant, openDrawer, openDrawerInstant]
     )
 
     usePageVisible(
@@ -312,15 +319,13 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         const token = ++transitionRef.current
         cancelAnimation(offset)
         reportTransition(true)
-        beginLayer()
         animateTo(0, OPEN_DURATION, token, () => {
           if (transitionRef.current !== token) return
-          endLayer()
           setOverlayTouch(true)
           reportTransition(false)
         })
       },
-      [animateTo, beginLayer, closeDrawer, endLayer, offset, reportTransition, setOverlayTouch]
+      [animateTo, closeDrawer, offset, reportTransition, setOverlayTouch]
     )
 
     const updateDraggedOffset = useCallback(
@@ -342,8 +347,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       cancelAnimation(offset)
       offset.value = hiddenOffset
       reportTransition(true)
-      beginLayer()
-    }, [beginLayer, drawerLockMode, hiddenOffset, offset, reportTransition])
+    }, [drawerLockMode, hiddenOffset, offset, reportTransition])
 
     const edgePanResponder = useMemo(
       () =>
@@ -397,7 +401,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
             cancelAnimation(offset)
             gestureStartRef.current = offset.value
             reportTransition(true)
-            beginLayer()
           },
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),
           onPanResponderRelease: (_, gesture) => {
@@ -410,7 +413,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           onPanResponderTerminate: () => settleAfterGesture(false),
         }),
       [
-        beginLayer,
         drawerPosition,
         drawerWidth,
         offset,
@@ -462,7 +464,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           )}
           <Animated.View
             {...drawerPanResponder.panHandlers}
-            renderToHardwareTextureAndroid={DRAWER_HW_LAYER && layered}
             style={[
               styles.drawer,
               style,

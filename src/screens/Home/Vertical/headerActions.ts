@@ -30,11 +30,6 @@ export const useHeaderActions = (navId: string): ReactNode | null =>
     () => slots[navId] ?? null
   )
 
-export const setHeaderCenter = (navId: string, node: ReactNode | null) => {
-  if (centerSlots[navId] === node) return
-  centerSlots[navId] = node
-  emit()
-}
 
 export const useHeaderCenter = (navId: string): ReactNode | null =>
   useSyncExternalStore(

@@ -28,14 +28,10 @@ import { logListHead } from '@/utils/debugLog'
 import { isWebDAVMusicInfo } from '@/utils/webdav'
 import { getListDetail } from '@/core/songlist'
 import { getSourceListIdentity } from '@/core/syncSourceList'
-import {
-  handleWebDAVDownload,
-  handleWebDAVBatchDownload,
-} from '@/screens/Home/Views/WebDAV/WebDAVListAction'
+import { handleWebDAVDownload } from '@/screens/Home/Views/WebDAV/WebDAVListAction'
 import { LayoutChangeEvent, PanResponder, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
 
-import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
 import ListSearchBar, { type ListSearchBarType } from './ListSearchBar'
 import ListMusicSearch, { type ListMusicSearchType } from './ListMusicSearch'
 import MusicPositionModal, { type MusicPositionModalType } from './MusicPositionModal'
@@ -44,9 +40,6 @@ import MetadataEditModal, {
   type MetadataEditProps,
 } from '@/components/MetadataEditModal'
 import MusicDownloadModal, { type MusicDownloadModalType } from './MusicDownloadModal'
-import BatchDownloadModal, {
-  type BatchDownloadModalType,
-} from '@/components/OnlineList/BatchDownloadModal'
 import MusicToggleModal, { type MusicToggleModalType } from './MusicToggleModal'
 import {
   handleShowAlbumDetail,
@@ -84,7 +77,6 @@ export default ({ onBack, insetTop }: MusicListProps) => {
   const activeListRef = useRef<ActiveListType>(null)
   const listMusicSearchRef = useRef<ListMusicSearchType>(null)
   const listRef = useRef<ListType>(null)
-  const multipleModeBarRef = useRef<MultipleModeBarType>(null)
   const listSearchBarRef = useRef<ListSearchBarType>(null)
   const listMusicAddRef = useRef<ListMusicAddType>(null)
   const listMusicMultiAddRef = useRef<ListAddMultiType>(null)
@@ -94,9 +86,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
   const listMenuRef = useRef<ListMenuType>(null)
   const musicToggleModalRef = useRef<MusicToggleModalType>(null)
   const similarSongsModalRef = useRef<SimilarSongsModalType>(null)
-  const batchDownloadModalRef = useRef<BatchDownloadModalType>(null)
   const layoutHeightRef = useRef<number>(0)
-  const isShowMultipleModeBar = useRef(false)
   const isShowSearchBarModeBar = useRef(false)
   const selectedInfoRef = useRef<SelectInfo>()
 
@@ -129,43 +119,13 @@ export default ({ onBack, insetTop }: MusicListProps) => {
     updateSetting({ 'list.isShowCover': !showCover })
   }, [showCover])
 
-  const hancelMultiSelect = useCallback(() => {
-    if (isShowSearchBarModeBar.current) {
-      multipleModeBarRef.current?.setVisibleBar(false)
-    } else activeListRef.current?.setVisibleBar(false)
-    isShowMultipleModeBar.current = true
-    multipleModeBarRef.current?.show()
-    listRef.current?.setIsMultiSelectMode(true)
-  }, [])
   const hancelExitSelect = useCallback(() => {
-    if (isShowSearchBarModeBar.current) {
-      multipleModeBarRef.current?.setVisibleBar(true)
-    } else activeListRef.current?.setVisibleBar(true)
-    multipleModeBarRef.current?.exitSelectMode()
-    listRef.current?.setIsMultiSelectMode(false)
-    isShowMultipleModeBar.current = false
-  }, [])
-  const hancelSwitchSelectMode = useCallback((mode: SelectMode) => {
-    multipleModeBarRef.current?.setSwitchMode(mode)
-    listRef.current?.setSelectMode(mode)
+    activeListRef.current?.setVisibleBar(true)
+    isShowSearchBarModeBar.current = false
   }, [])
   const hancelScrollToTop = useCallback(() => {
     listRef.current?.scrollToTop()
   }, [])
-  const handleBatchDownload = useCallback(() => {
-    const selectedList = listRef.current?.getSelectedList() ?? []
-    if (!selectedList.length) return
-    const webdavList = selectedList.filter((m) =>
-      isWebDAVMusicInfo(m)
-    ) as unknown as LX.WebDAV.MusicInfo[]
-    const otherList = selectedList.filter((m) => !isWebDAVMusicInfo(m))
-    if (webdavList.length) void handleWebDAVBatchDownload(webdavList)
-    if (otherList.length) {
-      batchDownloadModalRef.current?.show(otherList)
-    } else {
-      hancelExitSelect()
-    }
-  }, [hancelExitSelect])
   const handleShowArtist = useCallback((info: SelectInfo) => {
     if (info.musicInfo.source !== 'local') {
       void handleShowArtistDetail(
@@ -196,7 +156,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
           index,
           listId: listState.activeListId,
           single: false,
-          selectedList: listRef.current!.getSelectedList(),
+          selectedList: [],
         },
         position
       )
@@ -205,18 +165,14 @@ export default ({ onBack, insetTop }: MusicListProps) => {
   )
   const handleShowSearch = useCallback(() => {
     isShowSearchBarModeBar.current = true
-    if (isShowMultipleModeBar.current) {
-      multipleModeBarRef.current?.setVisibleBar(false)
-    } else activeListRef.current?.setVisibleBar(false)
+    activeListRef.current?.setVisibleBar(false)
     listSearchBarRef.current?.show()
   }, [])
   const handleExitSearch = useCallback(() => {
     isShowSearchBarModeBar.current = false
     listMusicSearchRef.current?.hide()
     listSearchBarRef.current?.hide()
-    if (isShowMultipleModeBar.current) {
-      multipleModeBarRef.current?.setVisibleBar(true)
-    } else activeListRef.current?.setVisibleBar(true)
+    activeListRef.current?.setVisibleBar(true)
   }, [])
   const handleScrollToInfo = useCallback(
     (info: LX.Music.MusicInfo) => {
@@ -450,7 +406,14 @@ export default ({ onBack, insetTop }: MusicListProps) => {
             · 独立页 —— 由共用顶栏导航，保持 false（那条顶栏含「搜索歌单内的歌曲」，
               让它让开会把搜索一起弄没）。
           */
-          fullscreen={Boolean(insetTop)}
+          /*
+          ⚠️ 不能再传 `fullscreen`（2026-11-03 侧边栏失效根因）：
+          它会给当前 nav 的「全屏详情计数」+1，详情页是覆盖层、卸载时机不可靠，
+          漏一次 release 就会让 `isFullscreenDetail` 永久为真 → 抽屉被 `locked-closed` 锁死。
+          返回键改由 `showBack` 开关控制，与计数完全解耦。
+        */
+        fullscreen={false}
+        showBack={Boolean(insetTop)}
         />
       ) : (
         <>
@@ -463,13 +426,6 @@ export default ({ onBack, insetTop }: MusicListProps) => {
               onToggleView={handleToggleView}
               onBack={onBack}
             />
-            <MultipleModeBar
-              ref={multipleModeBarRef}
-              onSwitchMode={hancelSwitchSelectMode}
-              onSelectAll={(isAll) => listRef.current?.selectAll(isAll)}
-              onExitSelectMode={hancelExitSelect}
-              onDownload={handleBatchDownload}
-            />
             <ListSearchBar
               ref={listSearchBarRef}
               onSearch={(keyword) =>
@@ -479,13 +435,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
             />
           </View>
           <View style={{ flex: 1 }} onLayout={onLayout}>
-            <List
-              ref={listRef}
-              onShowMenu={showMenu}
-              onMuiltSelectMode={hancelMultiSelect}
-              onSelectAll={(isAll) => multipleModeBarRef.current?.setIsSelectAll(isAll)}
-              showCover={showCover}
-            />
+            <List ref={listRef} onShowMenu={showMenu} showCover={showCover} />
             <ListMusicSearch ref={listMusicSearchRef} onScrollToInfo={handleScrollToInfo} />
           </View>
           <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
@@ -505,7 +455,6 @@ export default ({ onBack, insetTop }: MusicListProps) => {
           {settingState.setting['download.enable'] && (
             <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
           )}
-          <BatchDownloadModal ref={batchDownloadModalRef} onConfirm={hancelExitSelect} />
           <ListMenu
             ref={listMenuRef}
             onPlay={(info) => {

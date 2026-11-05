@@ -44,7 +44,6 @@ global.lx = {
   apiInitPromise: [Promise.resolve(false), true, () => {}],
 
   jumpMyListPosition: false,
-  jumpIntent: null,
 
   settingActiveId: 'basic',
   settingDetailTitle: null,

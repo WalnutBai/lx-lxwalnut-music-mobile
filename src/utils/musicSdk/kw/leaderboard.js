@@ -229,15 +229,6 @@ export default {
     return list
   },
   async getBoards(retryNum = 0) {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    // console.log(response.body)
-    // // console.log(list)
-    // console.log(JSON.stringify(list))
-    // this.list = list
-    //   list,
-    //   source: 'kw',
-    // }
     this.list = boardList
     return {
       list: boardList,

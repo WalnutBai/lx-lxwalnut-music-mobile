@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>抽屉 + 二级页 转场演示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #0d1117; color: #e6edf3;
+    min-height: 100vh; display: flex; flex-wrap: wrap; gap: 32px;
+    justify-content: center; align-items: flex-start; padding: 32px 20px 60px;
+  }
+  h1 { width: 100%; text-align: center; font-size: 18px; font-weight: 500; opacity: .9; }
+  .hint { width: 100%; text-align: center; font-size: 13px; opacity: .5; margin-top: -20px; }
+
+  .demo { display: flex; flex-direction: column; gap: 12px; }
+  .demo > h2 { font-size: 14px; font-weight: 500; opacity: .75; text-align: center; }
+
+  /* 手机 */
+  .phone {
+    position: relative; width: 340px; height: 660px; border-radius: 32px;
+    background: #101419; overflow: hidden;
+    border: 8px solid #232a33; box-shadow: 0 18px 40px rgba(0,0,0,.45);
+  }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 60;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; font-size: 10px; color: #cfd8e3; pointer-events: none;
+  }
+
+  /* ── A：实体页（首页） ── */
+  .pageA {
+    position: absolute; inset: 0; background: #101419;
+    transition: transform .32s cubic-bezier(.2,.7,.2,1);
+    will-change: transform;
+  }
+  .navbar {
+    position: absolute; top: 26px; left: 0; right: 0; height: 52px; z-index: 20;
+    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  }
+  .burger {
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid #2b333d;
+    background: #171d24; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; flex: none;
+  }
+  .burger i, .burger i:before, .burger i:after {
+    display: block; width: 15px; height: 1.5px; background: #cfd8e3; position: relative;
+  }
+  .burger i:before, .burger i:after { content: ""; position: absolute; left: 0; }
+  .burger i:before { top: -5px; } .burger i:after { top: 5px; }
+  .titleA { font-size: 21px; font-weight: 500; letter-spacing: .5px; }
+
+  .bodyA { position: absolute; top: 86px; left: 0; right: 0; bottom: 0; padding: 0 14px; overflow: hidden; }
+  .card {
+    height: 84px; border-radius: 12px; background: #161c23; border: 1px solid #222a33;
+    margin-bottom: 10px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  }
+  .cover { width: 56px; height: 56px; border-radius: 8px; flex: none;
+    background: linear-gradient(135deg, #2b6cb0, #1a365d); }
+  .lines { flex: 1; min-width: 0; }
+  .l1 { height: 12px; border-radius: 4px; background: #2a3440; width: 55%; margin-bottom: 8px; }
+  .l2 { height: 9px; border-radius: 4px; background: #212933; width: 34%; }
+
+  /* 抽屉 */
+  .drawer {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 82%; z-index: 30;
+    background: #151b22; border-right: 1px solid #232b35;
+    transform: translateX(-100%);
+    transition: transform .30s cubic-bezier(.2,.7,.2,1);
+    display: flex; flex-direction: column; padding: 40px 14px 16px;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer h3 { font-size: 12px; opacity: .45; margin: 14px 6px 8px; letter-spacing: 1px; }
+  .ditem {
+    display: flex; align-items: center; gap: 10px; padding: 12px 10px; border-radius: 10px;
+    font-size: 14px; cursor: pointer; color: #dbe4ee;
+  }
+  .ditem:hover { background: #1c242e; }
+  .dot { width: 16px; height: 16px; border-radius: 5px; background: #34414f; flex: none; }
+
+  .scrim {
+    position: absolute; inset: 0; z-index: 25; background: rgba(0,0,0,.45);
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+
+  /* ── B：工具页（二级页） ── */
+  .pageB {
+    position: absolute; inset: 0; z-index: 40; background: #101419;
+    transform: translateX(100%);
+    transition: transform .32s cubic-bezier(.2,.7,.2,1);
+    will-change: transform;
+  }
+  .pageB.in { transform: translateX(0); }
+  .navbarB {
+    position: absolute; top: 26px; left: 0; right: 0; height: 52px;
+    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  }
+  .back {
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid #2b333d;
+    background: #171d24; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; flex: none; font-size: 16px; color: #cfd8e3;
+  }
+  .titleB { font-size: 21px; font-weight: 500; }
+  .bodyB { position: absolute; top: 86px; left: 0; right: 0; bottom: 0; padding: 0 14px; }
+  .row { height: 46px; border-bottom: 1px solid #1c232c; display: flex; align-items: center;
+    justify-content: space-between; font-size: 13px; color: #c8d2de; }
+
+  /* 按钮 */
+  .controls { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 12px; padding: 8px 14px; border-radius: 999px;
+    border: 1px solid #2b333d; background: #171d24; color: #dbe4ee; cursor: pointer;
+  }
+  button:hover { background: #1e2731; }
+  button.primary { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
+  .tag { font-size: 11px; opacity: .45; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>抽屉 + 二级页：两种转场对比</h1>
+  <p class="hint">点「打开侧栏」→ 点抽屉里的「插件管理」→ 再点返回。注意返回后侧边栏是否还在。</p>
+
+  <!-- ══════════ 方案 A：上游（覆盖式 push） ══════════ -->
+  <div class="demo">
+    <h2>① 上游 MusicFree：覆盖式 push（A 不动）</h2>
+    <div class="phone" id="pA">
+      <div class="statusbar"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>
+
+      <div class="pageA" id="a1">
+        <div class="navbar">
+          <div class="burger" onclick="openDrawer('a1')"><i></i></div>
+          <div class="titleA">首页</div>
+        </div>
+        <div class="bodyA">
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+        </div>
+        <div class="scrim" id="scrimA" onclick="closeDrawer('a1')"></div>
+        <div class="drawer" id="drawerA">
+          <h3>发现</h3>
+          <div class="ditem"><span class="dot"></span>首页</div>
+          <div class="ditem"><span class="dot"></span>搜索</div>
+          <h3>工具</h3>
+          <div class="ditem" onclick="enterTool('a1','bA')"><span class="dot"></span>插件管理</div>
+          <div class="ditem"><span class="dot"></span>主题管理</div>
+        </div>
+      </div>
+
+      <div class="pageB" id="bA">
+        <div class="navbarB">
+          <div class="back" onclick="exitTool('a1','bA')">‹</div>
+          <div class="titleB">插件管理</div>
+        </div>
+        <div class="bodyB">
+          <div class="row"><span>已安装插件</span><span>3</span></div>
+          <div class="row"><span>插件商店</span><span>›</span></div>
+          <div class="row"><span>从文件导入</span><span>›</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button onclick="openDrawer('a1')">打开侧栏</button>
+      <button class="primary" onclick="enterTool('a1','bA')">进工具页</button>
+      <button onclick="exitTool('a1','bA')">返回</button>
+    </div>
+    <div class="tag">B 从右滑入盖住 A；A 和抽屉原地不动，返回后抽屉仍是打开的</div>
+  </div>
+
+  <!-- ══════════ 方案 B：挤压式（A 被推走） ══════════ -->
+  <div class="demo">
+    <h2>② 你说的挤压式（A 左移 22%）</h2>
+    <div class="phone" id="pB">
+      <div class="statusbar"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>
+
+      <div class="pageA" id="a2">
+        <div class="navbar">
+          <div class="burger" onclick="openDrawer('a2')"><i></i></div>
+          <div class="titleA">首页</div>
+        </div>
+        <div class="bodyA">
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+        </div>
+        <div class="scrim" id="scrimB" onclick="closeDrawer('a2')"></div>
+        <div class="drawer" id="drawerB">
+          <h3>发现</h3>
+          <div class="ditem"><span class="dot"></span>首页</div>
+          <div class="ditem"><span class="dot"></span>搜索</div>
+          <h3>工具</h3>
+          <div class="ditem" onclick="enterTool('a2','bB')"><span class="dot"></span>插件管理</div>
+          <div class="ditem"><span class="dot"></span>主题管理</div>
+        </div>
+      </div>
+
+      <div class="pageB" id="bB">
+        <div class="navbarB">
+          <div class="back" onclick="exitTool('a2','bB')">‹</div>
+          <div class="titleB">插件管理</div>
+        </div>
+        <div class="bodyB">
+          <div class="row"><span>已安装插件</span><span>3</span></div>
+          <div class="row"><span>插件商店</span><span>›</span></div>
+          <div class="row"><span>从文件导入</span><span>›</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button onclick="openDrawer('a2')">打开侧栏</button>
+      <button class="primary" onclick="enterTool('a2','bB')">进工具页</button>
+      <button onclick="exitTool('a2','bB')">返回</button>
+    </div>
+    <div class="tag">进 B 时 A（含抽屉）整体左移 22%，B 从右滑入；返回时 A 从左挤回</div>
+  </div>
+
+<script>
+  // A 页左移幅度（挤压式）
+  const PUSH = 22; // %
+
+  function openDrawer(aId) {
+    document.getElementById('drawer' + aId.slice(1)).classList.add('open')
+    document.getElementById('scrim' + aId.slice(1)).classList.add('show')
+  }
+  function closeDrawer(aId) {
+    document.getElementById('drawer' + aId.slice(1)).classList.remove('open')
+    document.getElementById('scrim' + aId.slice(1)).classList.remove('show')
+  }
+
+  function enterTool(aId, bId) {
+    const a = document.getElementById(aId)
+    const b = document.getElementById(bId)
+    const isPush = aId === 'a2'   // 第二台手机用挤压式
+
+    // 抽屉收起（但 A 的“是否打开”状态记下来，返回时恢复）
+    a.dataset.drawerWasOpen =
+      document.getElementById('drawer' + aId.slice(1)).classList.contains('open') ? '1' : '0'
+
+    const drawer = document.getElementById('drawer' + aId.slice(1))
+    const scrim = document.getElementById('scrim' + aId.slice(1))
+    // 挤压式：抽屉先瞬间收起（不显示动画），因为 A 要整体左移
+    if (isPush) {
+      drawer.style.transition = 'none'
+      scrim.style.transition = 'none'
+    }
+    drawer.classList.remove('open')
+    scrim.classList.remove('show')
+    if (isPush) {
+      requestAnimationFrame(() => {
+        drawer.style.transition = ''
+        scrim.style.transition = ''
+      })
+      a.style.transform = `translateX(-${PUSH}%)`
+    }
+
+    b.classList.add('in')
+  }
+
+  function exitTool(aId, bId) {
+    const a = document.getElementById(aId)
+    const b = document.getElementById(bId)
+    const isPush = aId === 'a2'
+    const drawer = document.getElementById('drawer' + aId.slice(1))
+    const scrim = document.getElementById('scrim' + aId.slice(1))
+
+    b.classList.remove('in')
+    if (isPush) a.style.transform = 'translateX(0)'
+
+    // 返回后：把抽屉恢复成进入前的状态（无动画，看起来“一直开着”）
+    if (a.dataset.drawerWasOpen === '1') {
+      setTimeout(() => {
+        drawer.style.transition = 'none'
+        scrim.style.transition = 'none'
+        drawer.classList.add('open')
+        scrim.classList.add('show')
+        requestAnimationFrame(() => {
+          drawer.style.transition = ''
+          scrim.style.transition = ''
+        })
+      }, isPush ? 320 : 0)
+    }
+  }
+</script>
+</body>
+</html>

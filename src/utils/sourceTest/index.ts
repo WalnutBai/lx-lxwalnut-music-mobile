@@ -39,7 +39,7 @@ const sleep = (ms: number): Promise<void> => {
 const KW_ANTI_THEFT_MAX_SIZE_MB = 0.2
 const NON_AUDIO_MAX_SIZE_MB = 0.01
 
-export interface TestSourceParams {
+interface TestSourceParams {
   source: { id: SourceId; name: string }
   keyword: string
   qualityIntervalMs: number

@@ -28,14 +28,6 @@ const HistoryListItem = ({
   const theme = useTheme()
   const handleSetHost = () => {
     onSelect(index)
-    // setHost({
-    //   host: item.host,
-    //   port: item.port,
-    // })
-    // setSyncHost({
-    //   host: item.host,
-    //   port: item.port,
-    // })
   }
   const handleRemove = () => {
     onRemove(index)

@@ -39,24 +39,3 @@ export const useVersionInfoIgnoreVersionUpdated = () => {
 
   return version
 }
-
-//   useEffect(() => {
-//     global.state_event.on('mylistToggled', setId)
-//       global.state_event.off('mylistToggled', setId)
-//     }
-//   }, [])
-
-//   useEffect(() => {
-//       void getListMusics(activeListId).then(setList)
-//     }
-//       void getListMusics(state.activeListId).then(setList)
-//     }
-//     global.state_event.on('mylistToggled', handleToggle)
-//     global.app_event.on('myListMusicUpdate', handleChange)
-
-//     handleToggle(state.activeListId)
-
-//       global.state_event.off('mylistToggled', handleToggle)
-//       global.app_event.off('myListMusicUpdate', handleChange)
-//     }
-//   }, [])

@@ -765,7 +765,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   useBackHandler(() => {
     handleBack()
     return true
-  })
+  }, 'ThemeEditor')
 
   if (!editingTheme) {
     return (

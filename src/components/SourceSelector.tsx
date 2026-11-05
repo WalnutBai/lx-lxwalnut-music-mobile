@@ -17,7 +17,7 @@ export interface SourceSelectorProps<S extends Sources> {
   onSourceChange: (source: S[number]) => void
 }
 
-export interface SourceSelectorType<S extends Sources> {
+interface SourceSelectorType<S extends Sources> {
   setSourceList: (list: S, activeSource: S[number]) => void
 }
 

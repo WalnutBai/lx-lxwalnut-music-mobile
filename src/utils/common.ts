@@ -76,16 +76,6 @@ export const formatPlayTime2 = (time: number) => {
 
 export const isUrl = (path: string) => /https?:\/\//.test(path)
 
-export const parseUrlParams = (str: string): Record<string, string> => {
-  const params: Record<string, string> = {}
-  if (typeof str !== 'string') return params
-  const paramsArr = str.split('&')
-  for (const param of paramsArr) {
-    let [key, value] = param.split('=')
-    params[key] = value
-  }
-  return params
-}
 
 /**
  * Generate a throttle function
@@ -239,7 +229,3 @@ export const arrShuffle = <T>(array: T[]) => {
 //     Object.freeze(list[i])
 //   }
 
-export const b64DecodeUnicode = (str: string) => {
-  // Going backwards: from bytestream, to percent-encoding, to original string.
-  return Buffer.from(str, 'base64').toString()
-}

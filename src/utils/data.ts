@@ -132,13 +132,6 @@ export const saveListUpdateInfo = async (info: LX.List.ListUpdateInfo) => {
   listUpdateInfo = info
   saveListUpdateInfoThrottle()
 }
-export const setListAutoUpdate = async (id: string, enable: boolean) => {
-  await initListUpdateInfo()
-  const targetInfo = listUpdateInfo[id] ?? { updateTime: 0, isAutoUpdate: false }
-  targetInfo.isAutoUpdate = enable
-  listUpdateInfo[id] = targetInfo
-  saveListUpdateInfoThrottle()
-}
 //   listUpdateInfo[id] = { updateTime, isAutoUpdate }
 //   saveListUpdateInfo()
 // }
@@ -246,30 +239,16 @@ export const saveSearchHistory = async (historyList: typeof searchHistoryList) =
   saveSearchHistoryThrottle()
 }
 
-export const getSongListSetting = async () => {
+const getSongListSetting = async () => {
   songListSetting ??= (await getData(songListSettingKey)) ?? { ...DEFAULT_SETTING.songList }
   return { ...songListSetting }
 }
-export const saveSongListSetting = async (
-  setting: Partial<(typeof DEFAULT_SETTING)['songList']>
-) => {
-  if (!songListSetting) await getSongListSetting()
-  songListSetting = Object.assign(songListSetting, setting)
-  saveSongListSettingThrottle()
-}
 
-export const getLeaderboardSetting = async () => {
+const getLeaderboardSetting = async () => {
   leaderboardSetting ??= (await getData(leaderboardSettingKey)) ?? {
     ...DEFAULT_SETTING.leaderboard,
   }
   return { ...leaderboardSetting }
-}
-export const saveLeaderboardSetting = async (
-  setting: Partial<(typeof DEFAULT_SETTING)['leaderboard']>
-) => {
-  if (!leaderboardSetting) await getLeaderboardSetting()
-  leaderboardSetting = Object.assign(leaderboardSetting, setting)
-  saveLeaderboardSettingThrottle()
 }
 
 export const getViewPrevState = async () => {
@@ -361,20 +340,7 @@ const musicUrlQualities = [
   'master',
 ] as const
 
-export const hasMusicUrlByMusic = async (musicInfo: LX.Music.MusicInfo) => {
-  const keys = musicUrlQualities.map(
-    (quality) => `${storageDataPrefix.musicUrl}${musicInfo.id}_${quality}`
-  )
-  const values = await getDataMultiple(keys)
-  return values.some(([, url]) => typeof url === 'string' && url.length > 0)
-}
 
-export const clearMusicUrlByMusic = async (musicInfo: LX.Music.MusicInfo) => {
-  const keys = musicUrlQualities.map(
-    (quality) => `${storageDataPrefix.musicUrl}${musicInfo.id}_${quality}`
-  )
-  await removeDataMultiple(keys)
-}
 
 export const getMusicUrl = async (musicInfo: LX.Music.MusicInfo, type: LX.Quality) =>
   getData<string>(`${storageDataPrefix.musicUrl}${musicInfo.id}_${type}`).then((url) => url ?? '')
@@ -408,12 +374,6 @@ export const saveEditedLyric = async (
   musicInfo: LX.Music.MusicInfo,
   lyricInfo: LX.Music.LyricInfo
 ) => saveData(`${storageDataPrefix.lyric}${musicInfo.id}_edited`, lyricInfo)
-export const clearEditedLyric = async () => {
-  let keys = (await getAllKeys()).filter(
-    (key) => key.startsWith(storageDataPrefix.lyric) && key.endsWith('_edited')
-  )
-  await removeDataMultiple(keys)
-}
 export const getPlayerLyric = async (
   musicInfo: LX.Music.MusicInfo
 ): Promise<LX.Player.LyricInfo> => {
@@ -508,10 +468,6 @@ export const getPlayStats = async () => {
 }
 
 let selectedManagedFolder: string | null = ''
-export const setSelectedManagedFolder = async (uri: string) => {
-  selectedManagedFolder = uri
-  return saveData(selectedManagedFolderPrefix, uri)
-}
 export const getSelectedManagedFolder = async () => {
   if (selectedManagedFolder != '') return selectedManagedFolder
   let uri = await getData<string>(selectedManagedFolderPrefix)
@@ -702,13 +658,7 @@ export const getDailyRecCache = async (): Promise<DailyRecCache | null> => {
   return getData<DailyRecCache>(similarSongsCacheKey)
 }
 
-export const saveDailyRecCache = async (cache: DailyRecCache) => {
-  await saveData(similarSongsCacheKey, cache)
-}
 
-export const clearDailyRecCache = async () => {
-  await removeData(similarSongsCacheKey)
-}
 
 const playlistTypeKey = storageDataPrefix.playlistType
 let playlistType: 'local' | 'wy' | 'tx'

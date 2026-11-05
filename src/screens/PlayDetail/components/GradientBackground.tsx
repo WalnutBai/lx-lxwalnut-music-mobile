@@ -45,28 +45,6 @@ const makeGradientId = (instanceId: string, source: string) => {
   return `pd-gradient-${safeInstanceId}-${(hash >>> 0).toString(36)}`
 }
 
-export interface GradientCheckStop {
-  pos: number
-  color: string
-  alpha: number
-  resolved?: string | null
-}
-
-export const formatGradientStops = (stops: readonly GradientCheckStop[]): string => {
-  if (!stops.length) return '[]'
-  return stops
-    .map((stop, index) => {
-      const from = stop.pos
-      const to = index + 1 < stops.length ? stops[index + 1].pos : 1
-      const color =
-        stop.resolved && stop.resolved !== stop.color
-          ? `${stop.color}→${stop.resolved}`
-          : stop.color
-      return `${index + 1}档(${from}~${to}) ${color}@${stop.alpha}`
-    })
-    .join(' | ')
-}
-
 const DEFAULT_IMAGE_SCALE = 1.35
 const DEFAULT_IMAGE_OFFSET_Y = -24
 
@@ -113,7 +91,7 @@ const TINT_SATURATION_MIN = 0.06
 const TINT_LIGHTNESS_MIN = 0.06
 const TINT_LIGHTNESS_MAX = 0.94
 
-export const buildTintStops = (
+const buildTintStops = (
   coverHex: string | undefined,
   isLightTheme: boolean,
   base: readonly (readonly [string, number])[]
@@ -376,13 +354,10 @@ const Layer = memo(
       onFailed(item.id)
     }, [item.id, onFailed])
 
-    const handleLayerLayout = useCallback(() => {}, [])
-
     return (
       <Animated.View
         style={[styles.absolute, { opacity }]}
         pointerEvents="none"
-        onLayout={handleLayerLayout}
       >
         <BlurBackdropView
           blurRadius={blur}
@@ -620,27 +595,6 @@ const GradientBackgroundInner = memo(
         mainOffsets: tune.gradient.map((stop) => stop.pos),
       }
     }, [tuneEnabled, tune, tunePalette, tuneMainBase, tuneTintStops, lyricMaskFadeEnabled, base])
-    useEffect(() => {
-      if (!tintMaskEnabled && !tuneEnabled) return
-      console.log('[BG-TINT]', {
-        instanceId,
-        maskStyle,
-        tintMaskEnabled,
-        tuneEnabled,
-        hasPic: !!pic,
-        picScheme: pic ? `${pic.slice(0, pic.indexOf(':') + 1)}` : null,
-        picHost: pic
-          ? pic
-              .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
-              .split('/')[0]
-              .replace(/^.*@/, '')
-              .split('?')[0]
-          : null,
-        tintAlpha: tune?.tintAlpha,
-        coverColor: coverColor ?? null,
-        tint: tuneResolved?.tint ?? null,
-      })
-    }, [instanceId, maskStyle, tintMaskEnabled, tuneEnabled, pic, tune, coverColor, tuneResolved])
     const tuneEndCollapse = useMemo(
       () =>
         tuneResolved

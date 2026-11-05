@@ -10,9 +10,8 @@ export {
   writeLyric,
 } from 'react-native-local-media-metadata'
 
-export const picCachePath = privateStorageDirectoryPath + '/local-media-covers'
+const picCachePath = privateStorageDirectoryPath + '/local-media-covers'
 
-export const getPicCachePath = () => picCachePath
 
 export const scanAudioFiles = async (dirPath: string) => {
   console.log(`[扫描音频] 扫描目录: ${dirPath}`)

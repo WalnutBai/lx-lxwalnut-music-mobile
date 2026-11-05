@@ -443,6 +443,3 @@ export default {
   },
 }
 
-// getList
-// getTags
-// getListDetail

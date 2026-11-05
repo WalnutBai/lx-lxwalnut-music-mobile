@@ -12,7 +12,7 @@ const readNumber = (value: unknown, key: string): number | null => {
 
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
 
-export const convertLegacyPlayHistory = (history: unknown): LX.Player.PlayStatsItem[] => {
+const convertLegacyPlayHistory = (history: unknown): LX.Player.PlayStatsItem[] => {
   if (!Array.isArray(history)) return []
   return history.flatMap((value): LX.Player.PlayStatsItem[] => {
     if (!value || typeof value !== 'object' || !('musicInfo' in value)) return []

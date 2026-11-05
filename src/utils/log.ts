@@ -123,7 +123,9 @@ const isSyncMessage = (msg: string): boolean => /^SYNC\b/.test(msg)
 
 const isPluginMessage = (msg: string): boolean => /^\[插件日志\]/.test(msg)
 
+// WY_CLOUD tells the whole cloud-drive playback story (request/success/failure), keep every line.
 const isEvidenceInfo = (msg: string): boolean =>
+  /^WY_CLOUD/.test(msg) ||
   /failed|failure|error|retry|retries|timeout|expired|fallback|fallback_to|skipped|skip|unreachable|invalid|unsupported|not_found|conflict|rate_limited|risk_control|refused|denied|missing|cancelled|decode_failed|parse_failed|empty_result|unknown|crash|exception|abort|exhausted|degraded|blocked|github_accel|状态|耗时|风控|频率受限/i.test(
     msg
   )

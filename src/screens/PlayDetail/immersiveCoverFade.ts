@@ -14,13 +14,6 @@ export const immersiveLayerOpacity = immersiveCoverFadeProgress.interpolate({
   extrapolate: 'clamp',
 })
 
-/** 沉浸封面的反向透明度：播放主页 0（隐藏），歌词/信息页 1（显示） */
-export const coverBlurLayerOpacity = immersiveCoverFadeProgress.interpolate({
-  inputRange: [0, 1],
-  outputRange: [0, 1],
-  extrapolate: 'clamp',
-})
-
 let lastProgress = -1
 
 export const setImmersiveCoverFadeProgress = (value: number) => {
@@ -50,14 +43,7 @@ const activateSubBackground = () => {
   for (const listener of subBgListeners) listener()
 }
 
-export const isSubBackgroundActive = () => subBgActivated
 
-export const subscribeSubBackground = (listener: () => void) => {
-  subBgListeners.add(listener)
-  return () => {
-    subBgListeners.delete(listener)
-  }
-}
 
 export const immersiveCoverFadeFromScroll = (
   position: number,

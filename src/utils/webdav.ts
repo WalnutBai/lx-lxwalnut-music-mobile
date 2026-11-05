@@ -150,7 +150,7 @@ export function isWebDAVMusicInfo(musicInfo: LX.Music.MusicInfo | null | undefin
   return 'webdav' in musicInfo.meta && (musicInfo.meta as any).webdav === true
 }
 
-export async function getStat(path: string): Promise<FileStat | null> {
+async function getStat(path: string): Promise<FileStat | null> {
   const cli = getClient()
   if (!cli) throw new Error('WebDAV 未配置')
   try {

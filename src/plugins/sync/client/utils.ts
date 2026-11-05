@@ -32,28 +32,6 @@ export const request = async (
 }
 
 export { generateRsaKey } from '@/utils/nativeModules/crypto'
-//     'rsa',
-//     {
-//       modulusLength: 2048, // It holds a number. It is the key size in bits and is applicable for RSA, and DSA algorithm only.
-//       publicKeyEncoding: {
-//         type: 'spki', // Note the type is pkcs1 not spki
-//         format: 'pem',
-//       },
-//       privateKeyEncoding: {
-//         type: 'pkcs8', // Note again the type is set to pkcs1
-//         format: 'pem',
-//         // cipher: "aes-256-cbc", //Optional
-//         // passphrase: "", //Optional
-//       },
-//     },
-//     (err, publicKey, privateKey) => {
-//         reject(err)
-//         publicKey,
-//         privateKey,
-//       })
-//     },
-//   )
-// })
 
 export const encryptMsg = async (keyInfo: LX.Sync.KeyInfo, msg: string): Promise<string> => {
   return msg.length > 1024 ? 'cg_' + (await gzipString(msg)) : msg
@@ -61,10 +39,6 @@ export const encryptMsg = async (keyInfo: LX.Sync.KeyInfo, msg: string): Promise
 
 export const decryptMsg = async (keyInfo: LX.Sync.KeyInfo, enMsg: string): Promise<string> => {
   return enMsg.substring(0, 3) == 'cg_' ? unGzipString(enMsg.replace('cg_', '')) : enMsg
-  //   msg = aesDecrypt(enMsg, keyInfo.key, keyInfo.iv)
-  // } catch (err) {
-  //   console.log(err)
-  // }
 }
 
 export const parseUrl = (href: string): LX.Sync.UrlInfo => {
@@ -85,8 +59,4 @@ export const parseUrl = (href: string): LX.Sync.UrlInfo => {
     hostPath: href.replace(httpProtocol + '//', ''),
     href,
   }
-}
-
-export const sendStatus = (status: LX.Sync.Status) => {
-  // syncLog.log(JSON.stringify(status))
 }

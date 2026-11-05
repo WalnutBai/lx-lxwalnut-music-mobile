@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  BackHandler,
   FlatList,
   Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   View,
   type ListRenderItem,
@@ -16,8 +16,7 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import { useTheme } from '@/store/theme/hook'
-import { confirmDialog, createStyle, toast } from '@/utils/tools'
-import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
+import { createStyle, toast } from '@/utils/tools'
 import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -49,13 +48,15 @@ import {
   handleFetchWebDAVPicFromOnline,
   handleWebDAVRemove,
 } from './WebDAVListAction'
-import MultipleModeBar, { type MultipleModeBarType } from '@/components/OnlineList/MultipleModeBar'
+import useSelection from '@/components/Selection/useSelection'
+import SelectionBar, { SELECTION_BAR_HEIGHT } from '@/components/Selection/SelectionBar'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
 import WebDavDirPicker, {
   type WebDavDirPickerType,
 } from '@/screens/Home/Views/Setting/settings/Sync/WebDavDirPicker'
 import DriveTabBar, { type DriveId } from '../DriveTabBar'
 import { SectionCard } from '../Setting/components/Section'
+import { EnterAnimPage } from '@/components/common/EnterAnim'
 import { useHorizontalMode } from '@/utils/hooks'
 
 type ActiveTab = 'config' | 'list' | 'folders'
@@ -67,11 +68,6 @@ const getDriveTabs = () =>
     { key: 'folders', label: global.i18n.t('webdav_tab_folders') },
     { key: 'config', label: global.i18n.t('webdav_tab_config') },
   ] as const
-
-const formatTime = (time?: number) => {
-  if (!time) return ''
-  return new Date(time).toLocaleString()
-}
 
 const formatBriefTime = (time?: number) => {
   if (!time) return ''
@@ -226,7 +222,6 @@ export default memo(
   }) => {
     const theme = useTheme()
     const bottomSafePadding = useBottomPlayerSafePadding()
-    const customFontFamily = theme['font-family'] ? CUSTOM_FONT_FAMILY : undefined
     const playMusicInfo = usePlayMusicInfo()
     const isHorizontalMode = useHorizontalMode()
     const columnCount = isHorizontalMode ? 2 : 1
@@ -236,14 +231,12 @@ export default memo(
     const [folders, setFolders] = useState<LX.WebDAV.DriveFolder[]>([])
     const [selectedFolder, setSelectedFolder] = useState<LX.WebDAV.DriveFolder | null>(null)
     const [songs, setSongs] = useState<LX.WebDAV.MusicInfo[]>([])
-    const [scannedAt, setScannedAt] = useState<number | undefined>()
     const [filterPath, setFilterPath] = useState<string | null>(null)
     const [folderLoading, setFolderLoading] = useState(false)
-    const [scanText, setScanText] = useState('')
-    const [searchVisible, setSearchVisible] = useState(false)
-    const [searchText, setSearchText] = useState('')
+    // 2026-11-04 用户要求：列表上方那条「已选择：路径 / 搜索 / 扫描 / 多选」整行删除，
+    // 所以 scanText（进度）、searchVisible / searchText（搜索）、searchInputRef 一并移除；
+    // 扫描与刷新合并成「下拉即可」的手势（见 `handlePullRefresh`）。
     const listRef = useRef<FlatList<LX.WebDAV.MusicInfo>>(null)
-    const searchInputRef = useRef<TextInput>(null)
     const pendingJumpIdRef = useRef<string | null>(null)
     const webDAVListMenuRef = useRef<WebDAVListMenuType>(null)
     const metadataEditTypeRef = useRef<any>(null)
@@ -258,25 +251,17 @@ export default memo(
       return !!(settings['sync.webdav.url'] && settings['sync.webdav.username'])
     }, [])
 
+    // 只剩「按文件夹过滤」：搜索按钮已按用户要求删除，不再有关键词过滤这一层
     const filteredSongs = useMemo(() => {
-      let list = songs
-      if (filterPath) {
-        list = list.filter((song) => {
-          const path = song.meta.remotePath
-          if (!path) return false
-          const lastSlashIndex = path.lastIndexOf('/')
-          const folderPath = path.substring(0, lastSlashIndex) || '/'
-          return folderPath === filterPath
-        })
-      }
-      const text = searchText.trim().toLowerCase()
-      if (!text) return list
-      return list.filter((item) => {
-        return [item.name, item.singer, item.meta.fileName, item.meta.filePath].some((value) =>
-          (value ?? '').toLowerCase().includes(text)
-        )
+      if (!filterPath) return songs
+      return songs.filter((song) => {
+        const path = song.meta.remotePath
+        if (!path) return false
+        const lastSlashIndex = path.lastIndexOf('/')
+        const folderPath = path.substring(0, lastSlashIndex) || '/'
+        return folderPath === filterPath
       })
-    }, [searchText, songs, filterPath])
+    }, [songs, filterPath])
 
     const songFolders = useMemo(() => {
       const foldersMap = new Map<string, { name: string; path: string; count: number }>()
@@ -351,7 +336,6 @@ export default memo(
         setSelectedFolder(config.selectedFolder ?? null)
         const songs = config.songs ?? []
         setSongs(songs)
-        setScannedAt(config.scannedAt)
         setFilterPath(config.filterPath ?? null)
         void syncSongsCover(songs)
       })
@@ -362,50 +346,40 @@ export default memo(
       void saveWebDAVFilterPath(path)
     }, [])
 
-    const handleRefresh = useCallback(() => {
-      setLoading(true)
-      setScanText(global.i18n.t('webdav_loading_tags'))
-      void Promise.all(
-        songs.map(async (song) => {
-          if (!song.meta.filePath) return song
-          try {
-            const fileMetadata = await readMetadata(song.meta.filePath).catch(() => null)
-            const picPath = await readPic(song.meta.filePath).catch(() => null)
-            if (fileMetadata) {
-              const updates: Record<string, any> = {}
-              if (fileMetadata.albumName) updates.albumName = fileMetadata.albumName
-              if (fileMetadata.name && !song.name) updates.name = fileMetadata.name
-              if (fileMetadata.singer && !song.singer) updates.singer = fileMetadata.singer
-              if (picPath) {
-                const newPicUrl = picPath.startsWith('/') ? `file://${picPath}` : picPath
-                updates.picUrl = newPicUrl
+    /** 刷新：回读本地标签/封面（不碰云盘，纯本地重建；`loading` 由调用方统一管） */
+    const refreshTags = useCallback(async () => {
+      try {
+        await Promise.all(
+          songs.map(async (song) => {
+            if (!song.meta.filePath) return song
+            try {
+              const fileMetadata = await readMetadata(song.meta.filePath).catch(() => null)
+              const picPath = await readPic(song.meta.filePath).catch(() => null)
+              if (fileMetadata) {
+                const updates: Record<string, any> = {}
+                if (fileMetadata.albumName) updates.albumName = fileMetadata.albumName
+                if (fileMetadata.name && !song.name) updates.name = fileMetadata.name
+                if (fileMetadata.singer && !song.singer) updates.singer = fileMetadata.singer
+                if (picPath) {
+                  const newPicUrl = picPath.startsWith('/') ? `file://${picPath}` : picPath
+                  updates.picUrl = newPicUrl
+                }
+                if (Object.keys(updates).length > 0) {
+                  await updateWebDAVMusicMeta(song.id, updates)
+                }
               }
-              if (Object.keys(updates).length > 0) {
-                await updateWebDAVMusicMeta(song.id, updates)
-              }
+            } catch (e) {
+              // ignore
             }
-          } catch (e) {
-            // ignore
-          }
-          return song
-        })
-      )
-        .then(() => {
-          return getWebDAVConfig()
-        })
-        .then((config) => {
-          setSongs(config.songs ?? [])
-          setScanText('')
-          toast(global.i18n.t('webdav_tags_loaded'))
-        })
-        .catch((err: any) => {
-          const message = err.message ?? String(err)
-          setScanText(message)
-          toast(message, 'long')
-        })
-        .finally(() => {
-          setLoading(false)
-        })
+            return song
+          })
+        )
+        const config = await getWebDAVConfig()
+        setSongs(config.songs ?? [])
+        toast(global.i18n.t('webdav_tags_loaded'))
+      } catch (err: any) {
+        toast(err.message ?? String(err), 'long')
+      }
     }, [songs])
 
     const showMenu = useCallback(
@@ -570,46 +544,42 @@ export default memo(
       }
     }, [])
 
-    const handleScan = useCallback(() => {
+    /** 扫描：向云盘拉一遍文件列表（原「扫描」按钮的逻辑，改成可 await） */
+    const scanNow = useCallback(async () => {
+      try {
+        const config = await scanWebDAVSongs(selectedFolder)
+        setSongs(config.songs ?? [])
+        setActiveTab('list')
+        toast(global.i18n.t('webdav_scan_done', { num: config.songs.length }))
+      } catch (err: any) {
+        toast(err.message ?? String(err), 'long')
+      }
+    }, [selectedFolder])
+
+    /**
+     * 下拉刷新 = **扫描 + 刷新**（2026-11-04 用户要求「下拉直接触发扫描，扫描加刷新」）。
+     *
+     * 原来「扫描」「刷新」是两个按钮：
+     * - 扫描 = `scanWebDAVSongs`（走网络拿云盘文件列表）；
+     * - 刷新 = `refreshTags`（读本地已下载文件的标签/封面）。
+     * 按钮行整行删掉后合成这一个手势：先扫云盘、再回读本地标签。
+     * 两段共用一个 `loading`（下拉动画中途不闪），失败各自 catch + toast。
+     */
+    const handlePullRefresh = useCallback(async () => {
+      if (loading) return
       if (!hasConfig) {
         toast(global.i18n.t('webdav_config_first'))
         setActiveTab('config')
         return
       }
-      const runScan = () => {
-        setLoading(true)
-        setScanText(global.i18n.t('webdav_scan_start'))
-        void scanWebDAVSongs(selectedFolder, (count, path) => {
-          setScanText(global.i18n.t('webdav_scanning', { count, path }))
-        })
-          .then((config) => {
-            setSongs(config.songs ?? [])
-            setScannedAt(config.scannedAt)
-            setScanText('')
-            setActiveTab('list')
-            toast(global.i18n.t('webdav_scan_done', { num: config.songs.length }))
-          })
-          .catch((err: any) => {
-            const message = err.message ?? String(err)
-            setScanText(message)
-            toast(message, 'long')
-          })
-          .finally(() => {
-            setLoading(false)
-          })
+      setLoading(true)
+      try {
+        await scanNow()
+        await refreshTags()
+      } finally {
+        setLoading(false)
       }
-      if (!selectedFolder) {
-        void confirmDialog({
-          title: global.i18n.t('webdav_scan_root_title'),
-          message: global.i18n.t('webdav_scan_root_message'),
-          confirmButtonText: global.i18n.t('webdav_scan_root_confirm'),
-        }).then((confirmed) => {
-          if (confirmed) runScan()
-        })
-        return
-      }
-      runScan()
-    }, [hasConfig, selectedFolder])
+    }, [hasConfig, loading, scanNow, refreshTags])
 
     const handleSelectCurrentFolder = useCallback(() => {
       setLoading(true)
@@ -628,31 +598,22 @@ export default memo(
 
     const scrollToMusic = useCallback(
       (musicId: string) => {
-        let list = filteredSongs
-        let index = list.findIndex((item) => item.id === musicId)
-        if (index < 0 && searchText) {
-          setSearchText('')
-          list = songs
-          index = list.findIndex((item) => item.id === musicId)
-        }
+        const index = filteredSongs.findIndex((item) => item.id === musicId)
         if (index < 0) return
         setActiveTab('list')
         requestAnimationFrame(() => {
-          setTimeout(
-            () => {
-              try {
-                listRef.current?.scrollToIndex({
-                  index,
-                  viewPosition: 0.3,
-                  animated: true,
-                })
-              } catch {}
-            },
-            searchText ? 160 : 80
-          )
+          setTimeout(() => {
+            try {
+              listRef.current?.scrollToIndex({
+                index,
+                viewPosition: 0.3,
+                animated: true,
+              })
+            } catch {}
+          }, 80)
         })
       },
-      [filteredSongs, searchText, songs]
+      [filteredSongs]
     )
 
     useEffect(() => {
@@ -681,93 +642,54 @@ export default memo(
       scrollToMusic(musicId)
     }, [activeTab, scrollToMusic])
 
-    const multipleModeBarRef = useRef<MultipleModeBarType>(null)
-    const [isMultiSelect, setIsMultiSelect] = useState(false)
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
-    const [rangeMode, setRangeMode] = useState(false)
-    const lastSelectedIndexRef = useRef<number | null>(null)
+    const selection = useSelection<string>()
+    const { selectionMode: isMultiSelect, selectedSet, finish: finishSelection } = selection
 
-    const handleEnterSelect = useCallback((id: string, index: number) => {
-      setSelectedIds(new Set([id]))
-      lastSelectedIndexRef.current = index
-      setIsMultiSelect(true)
-      multipleModeBarRef.current?.show()
-    }, [])
+    const handleEnterSelect = useCallback(
+      (id: string) => {
+        selection.enter([id])
+      },
+      [selection]
+    )
 
     const handleToggleSelect = useCallback(
-      (item: LX.WebDAV.MusicInfo, index: number) => {
-        const id = item.id
-        if (
-          rangeMode &&
-          lastSelectedIndexRef.current != null &&
-          lastSelectedIndexRef.current !== index
-        ) {
-          const [a, b] = [lastSelectedIndexRef.current, index].sort((x, y) => x - y)
-          const idxs: number[] = []
-          for (let i = a; i <= b; i++) idxs.push(i)
-          setSelectedIds((prev) => {
-            const allSelected = idxs.every((i) => prev.has(filteredSongs[i]?.id))
-            const next = new Set(prev)
-            for (const i of idxs) {
-              const song = filteredSongs[i]
-              if (!song) continue
-              if (allSelected) next.delete(song.id)
-              else next.add(song.id)
-            }
-            return next
-          })
-        } else {
-          setSelectedIds((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            return next
-          })
-        }
-        lastSelectedIndexRef.current = index
+      (item: LX.WebDAV.MusicInfo) => {
+        selection.toggle(item.id)
       },
-      [rangeMode, filteredSongs]
+      [selection]
     )
 
     const handleLongPressSong = useCallback(
-      (item: LX.WebDAV.MusicInfo, index: number) => {
-        if (!isMultiSelect) handleEnterSelect(item.id, index)
-        else handleToggleSelect(item, index)
+      (item: LX.WebDAV.MusicInfo) => {
+        if (!selection.selectionMode) handleEnterSelect(item.id)
+        else handleToggleSelect(item)
       },
-      [isMultiSelect, handleEnterSelect, handleToggleSelect]
+      [selection.selectionMode, handleEnterSelect, handleToggleSelect]
     )
 
-    const handleSelectAllWebDAV = useCallback(
-      (isAll: boolean) => {
-        setSelectedIds(isAll ? new Set(filteredSongs.map((s) => s.id)) : new Set())
-        multipleModeBarRef.current?.setIsSelectAll(isAll)
-      },
-      [filteredSongs]
-    )
+    const handleSelectAllWebDAV = useCallback(() => {
+      selection.toggleSelectAll(filteredSongs.map((s) => s.id))
+    }, [filteredSongs, selection])
 
     const handleExitSelectWebDAV = useCallback(() => {
-      setIsMultiSelect(false)
-      setSelectedIds(new Set())
-      setRangeMode(false)
-      lastSelectedIndexRef.current = null
-      multipleModeBarRef.current?.exitSelectMode()
-    }, [])
+      finishSelection()
+    }, [finishSelection])
+
+    useEffect(() => {
+      if (!isMultiSelect) return
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        finishSelection()
+        return true
+      })
+      return () => subscription.remove()
+    }, [isMultiSelect, finishSelection])
 
     const handleWebDAVBatchSelected = useCallback(() => {
-      const selected = songs.filter((s) => selectedIds.has(s.id))
+      const selected = songs.filter((s) => selectedSet.has(s.id))
       if (!selected.length) return
       void handleWebDAVBatchDownload(selected)
       handleExitSelectWebDAV()
-    }, [songs, selectedIds, handleExitSelectWebDAV])
-
-    const handleToggleMultiSelect = useCallback(() => {
-      if (isMultiSelect) {
-        handleExitSelectWebDAV()
-      } else {
-        setIsMultiSelect(true)
-        multipleModeBarRef.current?.show()
-      }
-    }, [isMultiSelect, handleExitSelectWebDAV])
+    }, [songs, selectedSet, handleExitSelectWebDAV])
 
     const renderSong: ListRenderItem<LX.WebDAV.MusicInfo> = useCallback(
       ({ item, index }) => (
@@ -776,7 +698,7 @@ export default memo(
           index={index}
           isPlaying={playMusicInfo.musicInfo?.id === item.id}
           isMultiSelect={isMultiSelect}
-          isSelected={selectedIds.has(item.id)}
+          isSelected={selectedSet.has(item.id)}
           onPress={handlePlay}
           onToggleSelect={handleToggleSelect}
           onLongPress={handleLongPressSong}
@@ -789,134 +711,102 @@ export default memo(
         showMenu,
         playMusicInfo.musicInfo?.id,
         isMultiSelect,
-        selectedIds,
+        selectedSet,
         handleToggleSelect,
         handleLongPressSong,
         isHorizontalMode,
       ]
     )
 
-    const headerText = useMemo(() => {
-      if (searchText.trim())
-        return global.i18n.t('my_page_count_tracks', {
-          num: `${filteredSongs.length}/${songs.length}`,
-        })
-      return `${global.i18n.t('my_page_count_tracks', { num: songs.length })}${
-        scannedAt ? ` · ${formatTime(scannedAt)}` : ''
-      }`
-    }, [filteredSongs.length, scannedAt, searchText, songs.length])
-
-    const handleToggleSearch = useCallback(() => {
-      setSearchVisible((visible) => {
-        const nextVisible = !visible
-        if (nextVisible) {
-          requestAnimationFrame(() => {
-            searchInputRef.current?.focus()
-          })
-        } else {
-          setSearchText('')
-          Keyboard.dismiss()
-        }
-        return nextVisible
-      })
-    }, [])
-
-    const handleClearSearch = useCallback(() => {
-      if (searchText) {
-        setSearchText('')
-        searchInputRef.current?.focus()
-        return
-      }
-      setSearchVisible(false)
-      Keyboard.dismiss()
-    }, [searchText])
-
     const renderConfig = () => (
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        onScrollBeginDrag={Keyboard.dismiss}
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}
-      >
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('webdav_connection_status')}</Text>
-          <Text color={hasConfig ? theme['c-primary-font'] : theme['c-font-label']}>
-            {hasConfig
-              ? global.i18n.t('webdav_configured')
-              : global.i18n.t('webdav_not_configured')}
-          </Text>
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('webdav_upload_path')}</Text>
-          <Text color={theme['c-font-label']} style={styles.meta}>
-            {global.i18n.t('webdav_current')}
-            {webdavUploadPath || '/LX_Music/'}
-          </Text>
-          <View style={styles.buttonRow}>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={!hasConfig}
-              onPress={() => dirPickerRef.current?.show(webdavUploadPath)}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('webdav_browse_dir')}</Text>
-            </Button>
-          </View>
-        </SectionCard>
-
-        <SectionCard contentStyle={styles.configCard}>
-          <Text style={styles.label}>{global.i18n.t('webdav_folder')}</Text>
-          <Text color={theme['c-font-label']} style={styles.meta}>
-            {global.i18n.t('webdav_current')}
-            {getFolderName(currentFolder)}
-          </Text>
-          <Text color={theme['c-font-label']} style={styles.meta}>
-            {global.i18n.t('webdav_selected_prefix')}
-            {getFolderName(selectedFolder)}
-          </Text>
-          <View style={styles.buttonRow}>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={!hasConfig || folderLoading || !folderStack.length}
-              onPress={() => setFolderStack((prev) => prev.slice(0, -1))}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('webdav_back_parent')}</Text>
-            </Button>
-            <Button
-              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-              disabled={!hasConfig || loading}
-              onPress={handleSelectCurrentFolder}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('webdav_select_current')}</Text>
-            </Button>
-          </View>
-
-          {folderLoading ? (
-            <Text style={styles.tip} color={theme['c-font-label']}>
-              {global.i18n.t('webdav_reading_dir')}
-            </Text>
-          ) : folders.length ? (
-            folders.map((folder) => (
-              <TouchableOpacity
-                key={folder.id}
-                style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
-                onPress={() => setFolderStack((prev) => [...prev, folder])}
-              >
-                <Text numberOfLines={1}>{folder.name}</Text>
-                <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
-                  {folder.path}
-                </Text>
-              </TouchableOpacity>
-            ))
-          ) : (
-            <Text style={styles.tip} color={theme['c-font-label']}>
+      /* 配置页：切到 config 时整段重挂载，各 `SectionCard` 依次入场（2026-11-04） */
+      <EnterAnimPage active={activeTab === 'config'}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={Keyboard.dismiss}
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, { paddingBottom: bottomSafePadding }]}
+        >
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('webdav_connection_status')}</Text>
+            <Text color={hasConfig ? theme['c-primary-font'] : theme['c-font-label']}>
               {hasConfig
-                ? global.i18n.t('webdav_no_subdir')
-                : global.i18n.t('webdav_config_in_settings')}
+                ? global.i18n.t('webdav_configured')
+                : global.i18n.t('webdav_not_configured')}
             </Text>
-          )}
-        </SectionCard>
-      </ScrollView>
+          </SectionCard>
+
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('webdav_upload_path')}</Text>
+            <Text color={theme['c-font-label']} style={styles.meta}>
+              {global.i18n.t('webdav_current')}
+              {webdavUploadPath || '/LX_Music/'}
+            </Text>
+            <View style={styles.buttonRow}>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={!hasConfig}
+                onPress={() => dirPickerRef.current?.show(webdavUploadPath)}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('webdav_browse_dir')}</Text>
+              </Button>
+            </View>
+          </SectionCard>
+
+          <SectionCard contentStyle={styles.configCard}>
+            <Text style={styles.label}>{global.i18n.t('webdav_folder')}</Text>
+            <Text color={theme['c-font-label']} style={styles.meta}>
+              {global.i18n.t('webdav_current')}
+              {getFolderName(currentFolder)}
+            </Text>
+            <Text color={theme['c-font-label']} style={styles.meta}>
+              {global.i18n.t('webdav_selected_prefix')}
+              {getFolderName(selectedFolder)}
+            </Text>
+            <View style={styles.buttonRow}>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={!hasConfig || folderLoading || !folderStack.length}
+                onPress={() => setFolderStack((prev) => prev.slice(0, -1))}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('webdav_back_parent')}</Text>
+              </Button>
+              <Button
+                style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+                disabled={!hasConfig || loading}
+                onPress={handleSelectCurrentFolder}
+              >
+                <Text color={theme['c-button-font']}>{global.i18n.t('webdav_select_current')}</Text>
+              </Button>
+            </View>
+
+            {folderLoading ? (
+              <Text style={styles.tip} color={theme['c-font-label']}>
+                {global.i18n.t('webdav_reading_dir')}
+              </Text>
+            ) : folders.length ? (
+              folders.map((folder) => (
+                <TouchableOpacity
+                  key={folder.id}
+                  style={{ ...styles.folderItem, borderBottomColor: theme['c-border-background'] }}
+                  onPress={() => setFolderStack((prev) => [...prev, folder])}
+                >
+                  <Text numberOfLines={1}>{folder.name}</Text>
+                  <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
+                    {folder.path}
+                  </Text>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <Text style={styles.tip} color={theme['c-font-label']}>
+                {hasConfig
+                  ? global.i18n.t('webdav_no_subdir')
+                  : global.i18n.t('webdav_config_in_settings')}
+              </Text>
+            )}
+          </SectionCard>
+        </ScrollView>
+      </EnterAnimPage>
     )
 
     const renderFolders = () => (
@@ -985,98 +875,9 @@ export default memo(
 
     const renderList = () => (
       <View style={styles.listPage}>
-        <View style={{ ...styles.listHeader, borderBottomColor: theme['c-border-background'] }}>
-          <View style={styles.listHeaderText}>
-            {searchVisible ? (
-              <TextInput
-                ref={searchInputRef}
-                value={searchText}
-                placeholder={global.i18n.t('webdav_search_placeholder')}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="search"
-                onChangeText={setSearchText}
-                placeholderTextColor={theme['c-font-label']}
-                selectionColor={theme['c-primary-light-100-alpha-300']}
-                style={{
-                  ...styles.searchInput,
-                  color: theme['c-font'],
-                  borderColor: theme['c-border-background'],
-                  ...(customFontFamily ? { fontFamily: customFontFamily } : null),
-                }}
-                placeholderTextStyle={
-                  customFontFamily ? { fontFamily: customFontFamily } : undefined
-                }
-              />
-            ) : (
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Text numberOfLines={1} style={{ flex: 1 }}>
-                    {filterPath
-                      ? global.i18n.t('webdav_folder_prefix', {
-                          name: filterPath.split('/').pop() || global.i18n.t('webdav_root'),
-                        })
-                      : global.i18n.t('webdav_selected', { name: getFolderName(selectedFolder) })}
-                  </Text>
-                  {filterPath ? (
-                    <TouchableOpacity
-                      onPress={() => handleSetFilterPath(null)}
-                      style={{ marginLeft: 8 }}
-                    >
-                      <Icon name="close" size={12} color={theme['c-primary-font']} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-                <Text size={11} color={theme['c-font-label']} numberOfLines={1}>
-                  {scanText || headerText}
-                </Text>
-              </View>
-            )}
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>
-            <TouchableOpacity
-              style={[styles.headerIconButton, { marginLeft: 6 }]}
-              onPress={handleToggleSearch}
-            >
-              <Icon
-                name="search-2"
-                size={16}
-                color={searchVisible ? theme['c-primary-font'] : theme['c-font-label']}
-              />
-            </TouchableOpacity>
-            {searchVisible ? (
-              <TouchableOpacity
-                style={[styles.headerIconButton, { marginLeft: 6 }]}
-                onPress={handleClearSearch}
-              >
-                <Icon name="close" size={13} color={theme['c-font-label']} />
-              </TouchableOpacity>
-            ) : null}
-            <Button
-              style={{
-                ...styles.scanButton,
-                backgroundColor: theme['c-button-background'],
-                marginLeft: 6,
-              }}
-              disabled={!hasConfig || loading}
-              onPress={handleScan}
-            >
-              <Text color={theme['c-button-font']}>{global.i18n.t('webdav_scan')}</Text>
-            </Button>
-            <Button
-              style={{
-                ...styles.scanButton,
-                backgroundColor: theme['c-button-background'],
-                marginLeft: 6,
-              }}
-              onPress={handleToggleMultiSelect}
-            >
-              <Text color={theme['c-button-font']}>
-                {isMultiSelect ? global.i18n.t('cancel') : global.i18n.t('webdav_multi_select')}
-              </Text>
-            </Button>
-          </View>
-        </View>
+        {/* 2026-11-04 用户要求：这条「已选择：路径 + 搜索 + 扫描 + 多选」的头部整行删除，
+            列表直接贴在页签栏下方开始显示歌曲。扫描/刷新合并到下拉手势（`handlePullRefresh`），
+            多选改为长按单曲进入（`handleLongPressSong`，SelectionBar 照旧）。 */}
         <FlatList
           key={`webdav_${columnCount}`}
           ref={listRef}
@@ -1091,7 +892,7 @@ export default memo(
             index,
           })}
           contentContainerStyle={{
-            paddingBottom: bottomSafePadding + (isMultiSelect ? scaleSizeH(40) : 0),
+            paddingBottom: bottomSafePadding + (isMultiSelect ? SELECTION_BAR_HEIGHT : 0),
           }}
           onScrollToIndexFailed={(info) => {
             listRef.current?.scrollToOffset({
@@ -1101,27 +902,37 @@ export default memo(
           }}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Text color={theme['c-font-label']}>
-                {searchText.trim()
-                  ? global.i18n.t('webdav_no_match_songs')
-                  : global.i18n.t('webdav_no_scanned_songs')}
-              </Text>
+              <Text color={theme['c-font-label']}>{global.i18n.t('webdav_no_scanned_songs')}</Text>
             </View>
           }
           refreshControl={
+            // 下拉 = 扫描 + 刷新（见 `handlePullRefresh`）
             <RefreshControl
               colors={[theme['c-primary']]}
               refreshing={loading}
-              onRefresh={handleRefresh}
+              onRefresh={() => void handlePullRefresh()}
             />
           }
         />
-        <MultipleModeBar
-          ref={multipleModeBarRef}
-          onSwitchMode={(mode) => setRangeMode(mode === 'range')}
-          onSelectAll={handleSelectAllWebDAV}
-          onExitSelectMode={handleExitSelectWebDAV}
-          onDownload={handleWebDAVBatchSelected}
+        <SelectionBar
+          visible={isMultiSelect}
+          allSelected={selection.isAllSelected(filteredSongs.map((s) => s.id))}
+          rangeEnabled={selection.isRangeAvailable(filteredSongs.map((s) => s.id))}
+          onRange={() => selection.applyRange(filteredSongs.map((s) => s.id))}
+          onInvert={() => selection.invert(filteredSongs.map((s) => s.id))}
+          onToggleAll={handleSelectAllWebDAV}
+          floatingActions={[
+            {
+              key: 'download',
+              label: global.i18n.t('download'),
+              onPress: handleWebDAVBatchSelected,
+            },
+            {
+              key: 'exit',
+              label: global.i18n.t('selection_exit'),
+              onPress: handleExitSelectWebDAV,
+            },
+          ]}
         />
       </View>
     )
@@ -1206,36 +1017,6 @@ const styles = createStyle({
   },
   listPage: {
     flex: 1,
-  },
-  listHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  listHeaderText: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  searchInput: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 4,
-    height: 34,
-    paddingHorizontal: 8,
-    paddingVertical: 0,
-    fontSize: 13,
-  },
-  headerIconButton: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 4,
   },
   songItem: {
     height: ITEM_HEIGHT,

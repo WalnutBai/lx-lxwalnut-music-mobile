@@ -1,4 +1,11 @@
-import { useImperativeHandle, forwardRef, useRef, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useImperativeHandle,
+  forwardRef,
+  useRef,
+  type ReactNode,
+} from 'react'
 import {
   Dimensions,
   ImageBackground,
@@ -12,6 +19,7 @@ import AnimatedSlideUpPanel, {
 } from '@/components/common/AnimatedSlideUpPanel'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import { useBgPic } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -21,7 +29,44 @@ import { defaultHeaders } from '@/components/common/Image'
 
 export interface SubPanelType {
   show: () => void
+  /** 关闭（供内部按钮在操作完成后收起面板） */
+  hide: () => void
 }
+
+/**
+ * 二级面板打开时**先收起宿主面板**（播放页设置），关闭后再把它放回来。
+ * 两个面板叠在一起视觉很差（用户 2026-11-03）。
+ * 宿主在 `SettingPopup` 里用 `bindSubPanelParent` 登记自己的收起/展开方法。
+ */
+let parentHide: (() => void) | null = null
+let parentShow: (() => void) | null = null
+
+export const bindSubPanelParent = (hide: () => void, show: () => void) => {
+  parentHide = hide
+  parentShow = show
+  return () => {
+    parentHide = null
+    parentShow = null
+  }
+}
+
+/** 供外部（均衡器独立弹窗的入口）收起宿主面板：先关设置弹窗，再开自己的面板 */
+export const hideSubPanelParent = () => {
+  parentHide?.()
+}
+
+/*
+  ⚠️ 宿主绑定走 Context（2026-11-03）。
+  模块级单例 `parentHide/parentShow` 有个致命问题：竖屏 + 横屏两棵树各挂一个
+  `SettingPopup`，都会调 `bindSubPanelParent`，**后挂载的覆盖先挂载的** ——
+  结果点「变速/音量」时 `parentHide` 关掉的是另一棵树（隐藏树）里的弹窗，
+  自己这个宿主纹丝不动，二级面板被压在下面 =「弹不出来」。
+  Context 保证 SubPanel 找到的是**它真正所在的那一个** SettingPopup。
+*/
+export const SubPanelHostContext = createContext<{
+  hide: () => void
+  show: () => void
+} | null>(null)
 
 interface Props {
   title: string
@@ -40,6 +85,8 @@ interface Props {
  */
 const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
+  // 宿主优先走 Context（自己所在的那个 SettingPopup），模块单例只作兜底
+  const hostContext = useContext(SubPanelHostContext)
   const theme = useTheme()
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const scale = getPageScaleSoft(windowWidth)
@@ -63,47 +110,56 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
       ? { uri: themeBg, headers: defaultHeaders }
       : themeBg
 
+  const hide = () => panelRef.current?.setVisible(false)
+
   useImperativeHandle(
     ref,
     () => ({
       show() {
+        // 先收起宿主面板（播放页设置），避免两层叠在一起
+        ;(hostContext ? hostContext.hide : parentHide)?.()
         panelRef.current?.setVisible(true)
       },
+      hide,
     }),
-    []
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hostContext]
   )
 
-  const hide = () => panelRef.current?.setVisible(false)
-
   return (
-    <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline>
+    <AnimatedSlideUpPanel
+      ref={panelRef}
+      height={panelHeight}
+      inline
+      // 本面板收起后，把宿主面板放回来
+      onHide={() => (hostContext ? hostContext.show : parentShow)?.()}
+    >
       <View style={[styles.container, { backgroundColor: theme['c-root-background'] }]}>
-        {/* 与侧栏 / 主面板同序：页面底 → 背景图 */}
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-content-background'] }]}
-        />
-        {bgSource ? (
-          <ImageBackground
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}
-            source={bgSource}
-            resizeMode="cover"
-            blurRadius={blur}
-          />
-        ) : null}
+        {/* 统一面板背景（与播放列表 / 更多操作同一份实现） */}
+        <PanelSheetBackground />
 
         {/* 小横条：与主面板 / 更多操作同款 */}
         <View style={styles.handle} />
+        {/*
+          头部统一（2026-11-03）：与播放页设置 / 更多操作**同一个规格**
+            · 标题 15 / 600，左内距 16
+            · 关闭 ×：40×40 触区、图标 20、`c-font-label`（原来是 14 + 15 内距，偏小）
+          均衡器、音量、变速变调这些二级面板都走这里，所以就一处。
+        */}
         <View
           style={[
             styles.header,
-            { borderBottomColor: theme['c-border-background'], paddingLeft: s(15) },
+            { borderBottomColor: theme['c-border-background'], paddingLeft: s(16) },
           ]}
         >
           <Text style={{ fontSize: s(15), fontWeight: '600' }}>{title}</Text>
-          <TouchableOpacity accessibilityRole="button" onPress={hide} style={{ padding: s(15) }}>
-            <Icon name="close" rawSize={s(14)} color={theme['c-font-label']} />
+          <TouchableOpacity
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={hide}
+            style={styles.closeBtn}
+          >
+            <Icon name="close" rawSize={s(20)} color={theme['c-font-label']} />
           </TouchableOpacity>
         </View>
         <ScrollView
@@ -142,6 +198,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  /** 关闭 ×：40×40 触区（与播放页设置 / 更多操作一致） */
+  closeBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 })
 

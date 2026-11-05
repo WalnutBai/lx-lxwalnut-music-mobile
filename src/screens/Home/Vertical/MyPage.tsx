@@ -13,7 +13,8 @@ import {
 } from 'react-native'
 import { useI18n } from '@/lang'
 import { useSurface, useTheme } from '@/store/theme/hook'
-import { useStatusbarHeight } from '@/store/common/hook'
+import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
+import { EnterAnimProvider, EnterBlock } from '@/screens/Home/Views/Setting/components/EnterAnim'
 import { useMyList } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import {
@@ -124,7 +125,11 @@ export default memo(
       if (__DEV__) console.log(`[MyPage] 切换用户 → ${id}`)
       updateSetting({ 'common.myPageSource': id })
     }, [])
-    if (__DEV__) console.log(`[MyPage] 当前用户=${source}（来自设置 common.myPageSource）`)
+    // Logged from an effect: in the render body this ran on every render of a page that
+    // lives inside the pager, and fired an extra copy per switch.
+    useEffect(() => {
+      if (__DEV__) console.log(`[MyPage] 当前用户=${source}（来自设置 common.myPageSource）`)
+    }, [source])
     const [configSource, setConfigSource] = useState<MyPageSource | null>(null)
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
     const platformData = usePlatformUserData(source)
@@ -327,7 +332,7 @@ export default memo(
           style={[
             style,
             index === dragIndexRef.current
-              ? { zIndex: 99, elevation: 99, overflow: 'visible' }
+              ? { zIndex: 99, overflow: 'visible' }
               : null,
           ]}
           {...rest}
@@ -606,6 +611,15 @@ export default memo(
 
     const bottomPadding = useBottomPlayerSafePadding()
 
+    /*
+      The page stays mounted inside the pager, so the entrance has to replay when it becomes
+      the active page. It used to replay by changing the Provider `key`, which remounted the
+      whole header subtree inside the switch frame (the 150-175ms tail stalls). `replay`
+      restarts each block's animated value in place instead, so nothing is remounted.
+    */
+    const navActiveId = useNavActiveId()
+    const isPageActive = navActiveId === 'nav_my_playlist'
+
     return (
       <>
         <StatusBar />
@@ -645,7 +659,9 @@ export default memo(
             />
           }
           ListHeaderComponent={
-            <>
+            /* 头部各块依次入场（切回本页时 key 变化 → 重播），见 EnterAnim */
+            <EnterAnimProvider replay={isPageActive}>
+              <EnterBlock>
               <View
                 style={[
                   styles.userCard,
@@ -711,15 +727,19 @@ export default memo(
                   </View>
                 </TouchableOpacity>
               </View>
+              </EnterBlock>
 
-              <Text
-                size={MINE.sectionTitle.font}
-                color={theme['c-font-label']}
-                style={styles.sectionTitle}
-              >
-                {t('my_page_section_music')}
-              </Text>
+              <EnterBlock>
+                <Text
+                  size={MINE.sectionTitle.font}
+                  color={theme['c-font-label']}
+                  style={styles.sectionTitle}
+                >
+                  {t('my_page_section_music')}
+                </Text>
+              </EnterBlock>
 
+              <EnterBlock>
               {source === 'local' ? (
                 <View style={styles.cardsRow}>
                   {renderQuickCard({
@@ -777,9 +797,12 @@ export default memo(
                     : null}
                 </ScrollView>
               )}
+              </EnterBlock>
 
-              <PlaylistTabs state={manage} onOpenMylist={onOpenMylist} />
-            </>
+              <EnterBlock>
+                <PlaylistTabs state={manage} onOpenMylist={onOpenMylist} />
+              </EnterBlock>
+            </EnterAnimProvider>
           }
           ListFooterComponent={listFooter}
           contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
@@ -1008,7 +1031,6 @@ const styles = createStyle({
   },
   detailOverlay: {
     zIndex: 10,
-    elevation: 10,
   },
   userCard: {
     marginTop: 6,

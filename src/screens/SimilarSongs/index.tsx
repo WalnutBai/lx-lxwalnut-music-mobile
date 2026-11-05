@@ -8,9 +8,7 @@ import { setComponentId } from '@/core/common'
 import PlayerBar from '@/components/player/PlayerBar'
 import { playOnlineList } from '@/core/list'
 import { usePlayerMusicInfo } from '@/store/player/hook'
-import playerState from '@/store/player/state'
-import listState from '@/store/list/state'
-import { LIST_IDS } from '@/config/constant.ts'
+import { registerListLocator, scrollWhenReady } from '@/core/listLocator'
 
 export default memo(
   ({
@@ -25,20 +23,15 @@ export default memo(
     const [similarSongs, setSimilarSongs] = useState(initialSimilarSongs)
 
     useEffect(() => {
-      const handleJumpPosition = () => {
-        let listId = playerState.playMusicInfo.listId
-        if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-        if (listId !== 'similar_songs_list') return
-
-        const musicInfo = playerState.playMusicInfo.musicInfo
-        if (musicInfo) {
-          listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-        }
-      }
-      global.app_event.on('jumpListPosition', handleJumpPosition)
-      return () => {
-        global.app_event.off('jumpListPosition', handleJumpPosition)
-      }
+      return registerListLocator('similar_songs_list', {
+        priority: 10,
+        scroll: (musicInfo) =>
+          scrollWhenReady(
+            () => listRef.current?.getList(),
+            (info) => listRef.current?.scrollToInfo(info as LX.Music.MusicInfoOnline),
+            musicInfo
+          ),
+      })
     }, [])
 
     useEffect(() => {

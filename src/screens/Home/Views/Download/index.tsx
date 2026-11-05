@@ -14,8 +14,10 @@ import { useI18n } from '@/lang'
  * 于是顶部出现两行标题、还多出一条深色底 —— 现在把动作按钮抽成 `HeaderActions` 交给
  * `PageTopBar`，`DownloadManager` 用 `renderTopBar` 接管页头、不再渲染自己的 Header。
  */
-export default memo(() => {
+export default memo(({ onBack }: { onBack?: () => void } = {}) => {
   const t = useI18n()
+  // screen 里由宿主传 pop；pager 里回上一个实体页
+  const handleBack = onBack ?? backToEntityNav
 
   return (
     <DownloadManager
@@ -25,7 +27,7 @@ export default memo(() => {
         <PageTopBar
           title={t('nav_download')}
           right={<HeaderActions {...api} />}
-          onBack={backToEntityNav}
+          onBack={handleBack}
         />
       )}
     />

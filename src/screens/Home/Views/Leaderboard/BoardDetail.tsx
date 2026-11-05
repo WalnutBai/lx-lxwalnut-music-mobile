@@ -12,42 +12,63 @@ interface BoardDetailProps {
   id: string
   name: string
   cover?: string
+  initialScrollToInfo?: LX.Music.MusicInfoOnline | null
   onBack: () => void
   onFirstSongCover?: (source: LX.OnlineSource, bangid: string, pic: string) => void
 }
 
 const SOURCE_TAG_SOURCES: string[] = Object.keys(SOURCE_BRAND_COLORS)
 
-export default memo(({ source, id, name, cover, onBack, onFirstSongCover }: BoardDetailProps) => {
-  const t = useI18n()
-  const platformName = SOURCE_TAG_SOURCES.includes(source) ? t(`source_real_${source}`) : ''
+export default memo(
+  ({
+    source,
+    id,
+    name,
+    cover,
+    initialScrollToInfo = null,
+    onBack,
+    onFirstSongCover,
+  }: BoardDetailProps) => {
+    const t = useI18n()
+    const platformName = SOURCE_TAG_SOURCES.includes(source) ? t(`source_real_${source}`) : ''
 
-  const info = useMemo<ListInfoItem>(
-    () => ({ id, source, name, author: platformName, img: cover, desc: '' }),
-    [id, source, name, platformName, cover]
-  )
+    /*
+      `id` is the route key (`${source}__${bangid}`) while the play-list key is
+      `${source}__${bangid}` as well, so info.id must stay unprefixed.
+    */
+    const bangId = id.includes('__') ? id.split('__')[1] : id
 
-  const loader = useMemo<PlaylistLoader>(
-    () => ({
-      getPage: async (page, isRefresh = false) => {
-        const res = await getListDetail(id, page, isRefresh)
-        const pic = res.list[0]?.meta?.picUrl ?? ''
-        const bangid = id.split('__')[1] ?? ''
-        if (pic && bangid && onFirstSongCover) onFirstSongCover(source, bangid, pic)
-        return {
-          ...res,
-          source,
-          info: { name, img: cover, desc: '', author: platformName },
-        } as unknown as ListDetailInfo
-      },
-      getAll: () => getListDetailAll(id),
-    }),
-    [id, source, name, cover, platformName, onFirstSongCover]
-  )
+    const info = useMemo<ListInfoItem>(
+      () => ({ id: bangId, source, name, author: platformName, img: cover, desc: '' }),
+      [bangId, source, name, platformName, cover]
+    )
 
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <SonglistDetail info={info} onBack={onBack} initialScrollToInfo={null} loader={loader} />
-    </View>
-  )
-})
+    const loader = useMemo<PlaylistLoader>(
+      () => ({
+        getPage: async (page, isRefresh = false) => {
+          const res = await getListDetail(id, page, isRefresh)
+          const pic = res.list[0]?.meta?.picUrl ?? ''
+          if (pic && bangId && onFirstSongCover) onFirstSongCover(source, bangId, pic)
+          return {
+            ...res,
+            source,
+            info: { name, img: cover, desc: '', author: platformName },
+          } as unknown as ListDetailInfo
+        },
+        getAll: () => getListDetailAll(id),
+      }),
+      [id, source, name, cover, platformName, onFirstSongCover, bangId]
+    )
+
+    return (
+      <View style={StyleSheet.absoluteFill}>
+        <SonglistDetail
+          info={info}
+          onBack={onBack}
+          initialScrollToInfo={initialScrollToInfo}
+          loader={loader}
+        />
+      </View>
+    )
+  }
+)

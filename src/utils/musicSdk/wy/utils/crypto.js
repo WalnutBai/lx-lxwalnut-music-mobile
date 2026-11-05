@@ -80,6 +80,3 @@ export const eapi = (url, object) => {
   }
 }
 
-export const eapiDecrypt = (cipherBuffer) => {
-  return aesDecrypt(cipherBuffer, AES_MODE.ECB_128_NoPadding, eapiKey, '').toString()
-}

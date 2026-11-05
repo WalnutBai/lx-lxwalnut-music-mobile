@@ -11,9 +11,13 @@ import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { LIST_IDS } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
-import playerState from '@/store/player/state'
-import listState from '@/store/list/state'
-import { peekJumpIntent, takeJumpIntent, getPlayingMusicInfo } from '@/core/jumpIntent'
+import {
+  getActiveNavId,
+  getPlayingListId,
+  getPlayingMusicInfo,
+  isOnlinePlaylistNav,
+  registerListLocator,
+} from '@/core/listLocator'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import SonglistDetail from '../../../SonglistDetail'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -182,14 +186,16 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     setSelectedPlaylist(null)
   }, [])
 
-  const handleJumpPosition = useCallback((): boolean => {
-    let listId = playerState.playMusicInfo.listId
-    if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-    if (!listId || !listId.startsWith('wy__')) return false
+  const openPlayingPlaylist = useCallback((): boolean => {
+    const listId = getPlayingListId()
+    if (!listId.startsWith('wy__')) return false
 
     const wyPlaylistId = listId.replace('wy__', '')
     const target = playlists.find((p) => String(p.id) === wyPlaylistId)
-    if (!target) return false
+    if (!target) {
+      toast('该歌单不在你的歌单列表中')
+      return false
+    }
 
     requestAnimationFrame(() => {
       openPlaylist(target, getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null)
@@ -197,27 +203,20 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     return true
   }, [playlists, openPlaylist])
 
-  const jumpPendingRef = useRef(false)
-
   useEffect(() => {
-    const intent = peekJumpIntent()
-    if (intent?.source === 'wy' && intent.kind === 'songlist' && intent.id) {
-      takeJumpIntent()
-      jumpPendingRef.current = true
-    }
-
-    global.app_event.on('jumpListPosition', handleJumpPosition)
-    return () => {
-      global.app_event.off('jumpListPosition', handleJumpPosition)
-    }
-  }, [handleJumpPosition])
-
-  useEffect(() => {
-    if (!jumpPendingRef.current) return
-    if (playlists.length === 0) return
-    jumpPendingRef.current = false
-    if (!handleJumpPosition()) toast('该歌单不在你的歌单列表中')
-  }, [playlists, handleJumpPosition])
+    return registerListLocator(
+      (listId) => listId.startsWith('wy__'),
+      {
+        navId: () => {
+          const current = getActiveNavId()
+          return isOnlinePlaylistNav(current) ? current : 'nav_my_playlist'
+        },
+        isActive: () => isOnlinePlaylistNav(getActiveNavId()),
+        activate: openPlayingPlaylist,
+        scroll: () => {},
+      }
+    )
+  }, [openPlayingPlaylist])
 
   if (!cookie) return null
   if (selectedPlaylist) {

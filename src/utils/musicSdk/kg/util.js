@@ -17,14 +17,7 @@ export const decodeLyric = (str) =>
     }
     const result = pako.inflate(buf_str, { to: 'string' })
     resolve(result)
-    // (err, result) => {
-    //   resolve(result.toString())
-    // }
   })
-
-// s.content[0].lyricContent.forEach(([str]) => {
-//   console.log(str)
-// })
 
 export const signatureParams = (params, platform = 'android', body = '') => {
   let keyparam = 'OIlwieks28dk2k092lksi2UIkp'

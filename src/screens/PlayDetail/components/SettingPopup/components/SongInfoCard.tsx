@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
@@ -10,8 +10,9 @@ import { adjustColorOpacity } from '../cardColor'
 
 const SongInfoCard = memo(() => {
   const theme = useTheme()
+  // 卡片面统一走 surface（同侧栏 / 设置页），不再自己压一层 c-main-background
+  const surface = useSurface()
   const musicInfo = usePlayerMusicInfo()
-  const sectionOpacity = 45
   const { width: windowWidth } = useWindowSize()
   const scale = getPageScaleSoft(windowWidth)
   const s = (value: number) => Math.round(value * scale)
@@ -25,7 +26,7 @@ const SongInfoCard = memo(() => {
         {
           borderRadius: s(12),
           padding: s(12),
-          backgroundColor: adjustColorOpacity(theme['c-main-background'], sectionOpacity),
+          backgroundColor: surface.surface,
         },
       ]}
     >

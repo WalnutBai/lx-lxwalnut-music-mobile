@@ -131,7 +131,65 @@ const readCloudList = (body) => {
 
 const readCloudUrl = (body) => {
   const data = Array.isArray(body?.data) ? body.data[0] : body?.data
-  return data?.url || data?.downloadUrl || body?.url || ''
+  const nested = Array.isArray(data?.data) ? data.data[0] : data?.data
+  return data?.url || data?.downloadUrl || nested?.url || nested?.downloadUrl || body?.url || ''
+}
+
+const EAPI_UA = 'NeteaseMusic/9.1.65.240927161425 (Linux; Android 14)'
+
+const readCookieField = (cookie, key) => {
+  const match = cookie.match(new RegExp(`(?:^|;\\s*)${key}=([^;]*)`))
+  return match?.[1] ?? ''
+}
+
+/*
+  NetEase eapi endpoints require a `header` object inside the payload
+  (see API/api-enhanced/util/request.js:422). Without it the server rejects the
+  request, the cloud URL is never returned, and the player falls back to another
+  platform for a song that only exists on the user's cloud drive.
+*/
+const buildEapiHeader = (cookie) => {
+  const header = {
+    osver: readCookieField(cookie, 'osver') || '14',
+    deviceId: readCookieField(cookie, 'deviceId') || readCookieField(cookie, 'sDeviceId') || `${Date.now()}`,
+    os: readCookieField(cookie, 'os') || 'android',
+    appver: readCookieField(cookie, 'appver') || '8.20.20.231215173437',
+    versioncode: readCookieField(cookie, 'versioncode') || '140',
+    mobilename: readCookieField(cookie, 'mobilename') || '',
+    buildver: readCookieField(cookie, 'buildver') || String(Date.now()).slice(0, 10),
+    resolution: readCookieField(cookie, 'resolution') || '1920x1080',
+    __csrf: readCookieField(cookie, '__csrf') || readCookieField(cookie, '_csrf'),
+    channel: readCookieField(cookie, 'channel') || 'xiaomi',
+  }
+  const musicU = readCookieField(cookie, 'MUSIC_U')
+  const musicA = readCookieField(cookie, 'MUSIC_A')
+  if (musicU) header.MUSIC_U = musicU
+  if (musicA) header.MUSIC_A = musicA
+  return header
+}
+
+const requestCloudPlayerUrl = async (songId, cookie) => {
+  const csrfToken = (cookie.match(/_csrf=([^(;|$)]+)/) || [])[1]
+  const { body, statusCode } = await httpFetch(
+    'https://music.163.com/weapi/song/enhance/player/url/v1',
+    {
+      method: 'post',
+      headers: {
+        origin: 'https://music.163.com',
+        Referer: 'https://music.163.com',
+        cookie,
+      },
+      form: weapi({
+        ids: `[${songId}]`,
+        level: 'standard',
+        encodeType: 'flac',
+        csrf_token: csrfToken || '',
+      }),
+    }
+  ).promise
+  if (statusCode !== 200 || body?.code !== 200) return ''
+  const data = Array.isArray(body.data) ? body.data[0] : body.data
+  return data?.url || ''
 }
 
 export default {
@@ -180,12 +238,26 @@ export default {
         privileges: [],
         forceQualityDetail: true,
       })
-      const recordById = new Map(
-        records.map((record) => [String(record?.songId ?? record?.simpleSong?.id), record])
-      )
+      /*
+        A cloud record carries two ids: `songId` is the cloud file id, while
+        `simpleSong.id` is the catalog id it was matched to. They differ for
+        matched uploads, so indexing only by `songId` and looking up by the
+        catalog id produced a wrong cloudSongId and the direct link always failed.
+        Index both ids; the cloud id always wins.
+      */
+      const recordById = new Map()
+      for (const record of records) {
+        const cloudSongId = record?.songId ?? record?.simpleSong?.id
+        if (cloudSongId == null) continue
+        if (!recordById.has(String(cloudSongId))) recordById.set(String(cloudSongId), record)
+        const matchedSongId = record?.simpleSong?.id
+        if (matchedSongId != null && !recordById.has(String(matchedSongId))) {
+          recordById.set(String(matchedSongId), record)
+        }
+      }
       const result = list.map((musicInfo) => {
         const record = recordById.get(String(musicInfo.meta.songId))
-        const cloudSongId = record?.songId ?? musicInfo.meta.songId
+        const cloudSongId = record?.songId ?? record?.simpleSong?.id ?? musicInfo.meta.songId
         return {
           ...musicInfo,
           id: `wy_cloud_${cloudSongId}`,
@@ -207,23 +279,52 @@ export default {
 
   async getCloudMusicUrl(id) {
     const cookie = settingState.setting['common.wy_cookie']
-    if (!cookie) throw new Error('未设置网易云 Cookie')
+    if (!cookie) {
+      console.log(`WY_CLOUD_HTTP event=failed songId=${id} reason=no_cookie`)
+      throw new Error('未设置网易云 Cookie')
+    }
+    const songId = String(id)
     const eapiPath = '/api/cloud/dowonload'
+    const startedAt = Date.now()
+    console.log(`WY_CLOUD_HTTP event=request songId=${songId} endpoint=/eapi/cloud/dowonload`)
     const { body, statusCode } = await httpFetch(
-      'https://interface3.music.163.com/eapi/cloud/dowonload',
+      'https://interfacepc.music.163.com/eapi/cloud/dowonload',
       {
         method: 'post',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Mobile Safari/537.36',
+          'User-Agent': EAPI_UA,
           Referer: 'https://music.163.com',
           cookie,
         },
-        form: eapi(eapiPath, { songId: String(id) }),
+        form: eapi(eapiPath, { songId, header: buildEapiHeader(cookie) }),
       }
     ).promise
     const url = readCloudUrl(body)
-    if (statusCode !== 200 || !url) throw new Error(body?.message || '获取云盘播放链接失败')
-    return url
+    const elapsed = Date.now() - startedAt
+    if (statusCode === 200 && url) {
+      const successMsg = `WY_CLOUD_HTTP event=success songId=${songId} elapsed=${elapsed}ms status=${statusCode} code=${
+        body?.code ?? 'none'
+      } url=${url}`
+      console.log(successMsg)
+      log.info(successMsg)
+      return url
+    }
+
+    const failedMsg = `WY_CLOUD_HTTP event=failed songId=${songId} elapsed=${elapsed}ms status=${statusCode} code=${
+      body?.code ?? 'none'
+    } hasUrl=${Boolean(url)} message=${body?.message || body?.msg || 'none'} action=try_player_url`
+    console.log(failedMsg)
+    log.error(failedMsg)
+    log.warn(
+      `LIBRARY cloud_url_failed platform=wy songId=${songId} status=${statusCode} code=${body?.code ?? 'none'} message=${body?.message || body?.msg || 'none'} action=try_player_url`
+    )
+    const fallbackUrl = await requestCloudPlayerUrl(songId, cookie).catch(() => '')
+    if (fallbackUrl) {
+      console.log(`WY_CLOUD_HTTP event=fallback_success songId=${songId} url=${fallbackUrl}`)
+      return fallbackUrl
+    }
+    console.log(`WY_CLOUD_HTTP event=fallback_failed songId=${songId}`)
+    throw new Error(body?.message || body?.msg || '获取云盘播放链接失败')
   },
 
   async deleteCloudSong(id) {

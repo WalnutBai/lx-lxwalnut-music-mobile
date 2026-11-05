@@ -18,3 +18,5 @@ export const ANDROID_VERSION_WARNING_MODAL = 'lxm.AndroidVersionWarningModal'
 export const THEME_EDITOR_SCREEN = 'lxm.ThemeEditorScreen'
 export const COLOR_PICKER_MODAL = 'lxm.ColorPickerModal'
 export const PLAY_STATS_SCREEN = 'lxm.PlayStatsScreen'
+/** 工具页（插件 / 主题 / 下载 …）的独立 screen：push 上去、pop 回来，带栈转场与侧滑返回 */
+export const TOOL_PAGE_SCREEN = 'lxm.ToolPageScreen'

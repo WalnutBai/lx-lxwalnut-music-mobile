@@ -5,7 +5,6 @@ import type { StateEventTypes } from '@/event/stateEvent'
 import type { I18n } from '@/lang/i18n'
 import type { Buffer as _Buffer } from 'buffer'
 import type { SettingScreenIds } from '@/screens/Home/Views/Setting'
-import type { JumpIntent } from '@/core/jumpIntent'
 import type { MvPlaybackRequest } from '@/core/mv'
 
 // interface Process {
@@ -48,8 +47,6 @@ interface GlobalData {
   apiInitPromise: [Promise<boolean>, boolean, (success: boolean) => void]
 
   jumpMyListPosition: boolean
-
-  jumpIntent: JumpIntent | null
 
   settingActiveId: SettingScreenIds
   settingDetailTitle: string | null

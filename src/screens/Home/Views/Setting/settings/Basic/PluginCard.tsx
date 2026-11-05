@@ -6,7 +6,7 @@ import { Icon } from '@/components/common/Icon'
 import UpstreamIcon, { type UpstreamIconName } from '@/components/common/UpstreamIcon'
 import Switch from '@/components/common/Switch'
 import CheckBox from '@/components/common/CheckBox'
-import { useTheme } from '@/store/theme/hook'
+import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle, tipDialog } from '@/utils/tools'
 
@@ -67,6 +67,8 @@ export default memo(
     onExport,
   }: PluginCardProps) => {
     const theme = useTheme()
+    // 卡片面统一：与侧栏 / 我的 / 搜索热门·历史 / 设置分组同一个玻璃纱
+    const surface = useSurface()
     const t = useI18n()
 
     const versionText = version ? (/^\d/.test(version) ? `v${version}` : version) : ''
@@ -81,8 +83,9 @@ export default memo(
         style={[
           styles.card,
           {
-            backgroundColor: theme['c-surface'],
-            borderColor: theme['c-surface-border'],
+            // 玻璃纱卡面（全站统一）：原来用的是主题实色面 `c-surface`，比别处浅一档
+            backgroundColor: surface.surface,
+            borderColor: surface.border,
           },
         ]}
       >

@@ -20,11 +20,6 @@ export default {
       tid: 'recommend',
       // id: '1',
     },
-    // {
-    //   id: '15127272',
-    //   tid: 'new',
-    //   // id: '2',
-    // },
   ],
   regExps: {
     list: /<li><div class="thumb">.+?<\/li>/g,
@@ -38,9 +33,6 @@ export default {
   // tagsUrl: 'https://app.c.nf.migu.cn/MIGUM3.0/v1.0/template/musiclistplaza-taglist/release',
   // tagsUrl: 'https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/indexTagPage.do?needAll=0',
   getSongListUrl(sortId, tagId, page) {
-    //     ? `https://music.migu.cn/v3/music/playlist?page=${page}&from=migu`
-    //     : `https://music.migu.cn/v3/music/playlist?sort=${sortId}&page=${page}&from=migu`
-    // }
     if (!tagId) {
       // https://app.c.nf.migu.cn/MIGUM2.0/v2.0/content/getMusicData.do?count=50&start=2&templateVersion=5&type=1
       return `https://app.c.nf.migu.cn/pc/bmw/page-data/playlist-square-recommend/v1.0?templateVersion=2&pageNo=${page}`
@@ -54,10 +46,6 @@ export default {
     'User-Agent':
       'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1',
     Referer: 'https://m.music.migu.cn/',
-    // language: 'Chinese',
-    // ua: 'Android_migu',
-    // mode: 'android',
-    // version: '6.8.5',
   },
 
   getListDetailList(id, page, tryNum = 0) {
@@ -137,9 +125,6 @@ export default {
   },
 
   getListDetail(id, page, retryNum = 0) {
-    // https://h5.nf.migu.cn/app/v4/p/share/playlist/index.html?id=184187437&channel=0146921
-    // http://c.migu.cn/00bTY6?ifrom=babddaadfde4ebeda289d671ab62f236
-    // https://music.migu.cn/v5/#/playlist?playlistId=221573417
     if (/\/playlist[/?]/.test(id)) {
       id = /(?:playlistId|id)=(\d+)/.exec(id)?.[1]
       if (!id) throw new Error('list detail id parse failed')
@@ -164,47 +149,7 @@ export default {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
     this._requestObj_list = httpFetch(this.getSongListUrl(sortId, tagId, page), {
       headers: this.defaultHeaders,
-      // headers: {
-      //   sign: 'c3b7ae985e2206e97f1b2de8f88691e2',
-      //   timestamp: 1578225871982,
-      //   appId: 'yyapp2',
-      //   mode: 'android',
-      //   ua: 'Android_migu',
-      //   version: '6.9.4',
-      //   osVersion: 'android 7.0',
-      //   'User-Agent': 'okhttp/3.9.1',
-      // },
     })
-    //       play_count: info[4],
-    //       id: info[2],
-    //       author: '',
-    //       name: info[3],
-    //       time: '',
-    //       img: info[1],
-    //       grade: 0,
-    //       desc: '',
-    //       source: 'mg',
-    //     }
-    //   })
-    // })
-    //   // console.log(body)
-    //     list: this.filterList(body.retMsg.playlist),
-    //     total: parseInt(body.retMsg.countSize),
-    //     page,
-    //     limit: this.limit_list,
-    //     source: 'mg',
-    //   }
-    // })
-    //   // if (body.code !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
-    //   console.log(body)
-    //   // return {
-    //   //   list: this.filterList(body.data.contentItemList[0].itemList),
-    //   //   total: parseInt(body.retMsg.countSize),
-    //   //   page,
-    //   //   limit: this.limit_list,
-    //   //   source: 'mg',
-    //   // }
-    // })
     return this._requestObj_list.promise.then(({ body }) => {
       // console.log(body)
       if (body.code !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
@@ -285,22 +230,6 @@ export default {
       })),
       source: 'mg',
     }
-    //     id: item.objectInfo.tagId,
-    //     name: item.objectInfo.tagName,
-    //     source: 'mg',
-    //   })),
-    //   tags: rawList.slice(1).map(({ objectInfo }) => ({
-    //     name: objectInfo.columnTitle,
-    //     list: objectInfo.contents.map(item => ({
-    //       parent_id: objectInfo.columnId,
-    //       parent_name: objectInfo.columnTitle,
-    //       id: item.objectInfo.tagId,
-    //       name: item.objectInfo.tagName,
-    //       source: 'mg',
-    //     })),
-    //   })),
-    //   source: 'mg',
-    // }
   },
   getTags() {
     return this.getTag()
@@ -363,6 +292,3 @@ export default {
   },
 }
 
-// getList
-// getTags
-// getListDetail

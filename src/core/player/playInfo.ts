@@ -7,6 +7,7 @@ import { LIST_IDS, MUSIC_TOGGLE_MODE } from '@/config/constant'
 import settingState from '@/store/setting/state'
 import listState from '@/store/list/state'
 import { updateSetting } from '@/core/common'
+import { logPlayback } from '@/core/listLocateLog'
 
 export const setMusicInfo = (musicInfo: Partial<LX.Player.MusicInfo>) => {
   playerActions.setMusicInfo(musicInfo)
@@ -35,7 +36,7 @@ export const updatePlayIndex = () => {
   return indexInfo
 }
 
-export const getPlayIndex = (
+const getPlayIndex = (
   listId: string | null,
   musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null,
   isTempPlay: boolean
@@ -74,7 +75,7 @@ export const getPlayIndex = (
   }
 }
 
-export const resetPlayerMusicInfo = () => {
+const resetPlayerMusicInfo = () => {
   setMusicInfo({
     id: null,
     pic: null,
@@ -149,10 +150,12 @@ export const setPlayMusicInfo = (
   if (musicInfo == null) {
     playerActions.updatePlayIndex(-1, -1)
     setPlayListId(null)
+    logPlayback(listId, null, -1)
   } else {
     const { playIndex, playerPlayIndex } = getPlayIndex(listId, musicInfo, isTempPlay)
 
     playerActions.updatePlayIndex(playIndex, playerPlayIndex)
+    logPlayback(listId, musicInfo, playIndex)
     global.app_event.musicToggled()
   }
 }

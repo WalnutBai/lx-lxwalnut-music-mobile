@@ -3,11 +3,6 @@ import { eapi } from './utils/crypto'
 
 //   str = str.replace(/\r/g, '')
 
-//     time /= 1000
-//     time %= 60
-//     time = `${m}:${s}.${ms}`
-//     str = str.replace(result[1], time)
-
 //       time = `<${parseInt(startTime + parseInt(start))},${end}>`
 //       startTime = parseInt(startTime + parseInt(end))
 
@@ -24,11 +19,6 @@ const eapiRequest = (url, data) => {
     },
     form: eapi(url, data),
   })
-  // requestObj.promise = requestObj.promise.then(({ body }) => {
-  //   // console.log(raw)
-  //   console.log(body)
-  //   // console.log(eapiDecrypt(raw))
-  //   // return eapiDecrypt(raw)
 }
 
 const parseTools = {
@@ -215,28 +205,6 @@ const parseTools = {
 }
 
 // https://github.com/Binaryify/NeteaseCloudMusicApi/pull/1523/files
-//     method: 'post',
-//     'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-//     form: linuxapi({
-//       method: 'POST',
-//       url: 'https://music.163.com/api/song/lyric?_nmclfl=1',
-//       params: {
-//         id: songmid,
-//         tv: -1,
-//         lv: -1,
-//         rv: -1,
-//         kv: -1,
-//       },
-//     }),
-//   })
-//   requestObj.promise = requestObj.promise.then(({ body }) => {
-//     // console.log(body)
-//       lyric: body.lrc.lyric,
-//       tlyric: body.tlyric?.lyric ?? '',
-//       rlyric: body.romalrc?.lyric ?? '',
-//       // lxlyric: parseLyric(body.klyric.lyric),
-//     }
-//   })
 
 // https://github.com/lyswhut/lx-music-mobile/issues/370
 const fixTimeLabel = (lrc, tlrc, romalrc) => {

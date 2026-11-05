@@ -9,15 +9,7 @@ import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 const FAKEM = '60f7ebf1f812edbac3c63a7310001701760f'
 const U_INFO = 'a0c35cd40af564444b5584c2754dedec'
 
-export const CARD_IDS = [1, 2, 3, 4, 6]
 
-export const CARD_NAMES = {
-  1: '精选好歌',
-  2: '怀旧金曲',
-  3: '热门精选',
-  4: '小众宝藏',
-  6: 'VIP 推荐',
-}
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------

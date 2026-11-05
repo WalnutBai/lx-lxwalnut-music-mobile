@@ -9,11 +9,3 @@ export const setPendingAction = (action: PendingAction) => {
   pendingAction = action
 }
 
-export const consumePendingAction = (type: PendingAction['type']): any | null => {
-  if (pendingAction && pendingAction.type === type) {
-    const data = pendingAction.data
-    pendingAction = null
-    return data
-  }
-  return null
-}

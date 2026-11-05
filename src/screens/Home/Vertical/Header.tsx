@@ -20,7 +20,6 @@ import SearchTypeSelector from '@/screens/Home/Views/Search/SearchTypeSelector'
 import GlobalSearch from '@/components/GlobalSearch'
 import React from 'react'
 import { requestSettingDetailBack } from '@/core/common'
-import { isDockLayout } from './uiLayout'
 import { backToEntityNav, TOOL_NAV_IDS } from './v3BackNav'
 import { useHeaderActions, useHeaderCenter } from './headerActions'
 
@@ -28,10 +27,6 @@ const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNo
   nav_search: <SearchTypeSelector />,
 }
 
-const useMenuActionable = (isSettingDetail: boolean) => {
-  const hasDrawer = !isDockLayout()
-  return isSettingDetail || hasDrawer
-}
 const ONLINE_PLAYLIST_NAV_IDS: CommonState['navActiveId'][] = [
   'nav_my_playlist',
   'nav_tx_playlist',
@@ -47,7 +42,18 @@ const useNavTitle = (id: CommonState['navActiveId']) => {
   return t(id)
 }
 
-const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
+/**
+ * @param onBack 显式返回。用于「工具页覆盖层」（`ToolOverlay`）：
+ *   那种场景下页面不在 pager 里，`backToEntityNav()` 不会关掉覆盖层，必须由宿主告诉它怎么退。
+ *   设置子页仍然优先退子页（`isSettingDetail` 分支在前）。
+ */
+const LeftHeader = ({
+  navId,
+  onBack,
+}: {
+  navId: CommonState['navActiveId']
+  onBack?: () => void
+}) => {
   const theme = useTheme()
   const surface = useSurface()
   const id = navId
@@ -64,7 +70,7 @@ const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
     id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
-  const canOpenMenu = useMenuActionable(isSettingDetail)
+  const canOpenMenu = true
   /*
     非实体界面（工具栏那几页：小爱协同 / 下载 / 插件 / 主题 / 设置）：
     左上角应该是**返回**，不是汉堡 —— 它们是叠在实体页之上的次级页（用户 2026-11-03 要求）。
@@ -75,6 +81,7 @@ const LeftHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const showBackButton = isSettingDetail || isToolPage
   const openMenu = () => {
     if (isSettingDetail) requestSettingDetailBack()
+    else if (onBack) onBack()
     else if (isToolPage) backToEntityNav()
     else global.app_event.changeMenuVisible(true)
   }
@@ -140,7 +147,7 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
     id === 'nav_setting' && titleOverride === t('setting_basic_source_test_title')
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
-  const canOpenMenu = useMenuActionable(isSettingDetail)
+  const canOpenMenu = true
   /*
     非实体界面（工具栏那几页：小爱协同 / 下载 / 插件 / 主题 / 设置）：
     左上角应该是**返回**，不是汉堡 —— 它们是叠在实体页之上的次级页（用户 2026-11-03 要求）。
@@ -217,7 +224,14 @@ export const isOwnHeaderPage = (navActiveId: string) => {
     navActiveId === 'nav_download'
   )
 }
-export default ({ navId: navIdProp }: { navId?: CommonState['navActiveId'] }) => {
+export default ({
+  navId: navIdProp,
+  onBack,
+}: {
+  navId?: CommonState['navActiveId']
+  /** 显式返回（工具页覆盖层用，见 `LeftHeader` 注释） */
+  onBack?: () => void
+}) => {
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   const hideForFullscreenDetail = useHideHomeHeader()
   const activeNavId = useNavActiveId()
@@ -227,7 +241,7 @@ export default ({ navId: navIdProp }: { navId?: CommonState['navActiveId'] }) =>
     <>
       <StatusBar />
       {hideForFullscreenDetail ? null : drawerLayoutPosition === 'left' ? (
-        <LeftHeader navId={navId} />
+        <LeftHeader navId={navId} onBack={onBack} />
       ) : (
         <RightHeader navId={navId} />
       )}

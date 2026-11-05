@@ -66,13 +66,6 @@ export const removePlayStatsItem = (id: string) => {
   void flushPlayStats()
 }
 
-export const removePlayStatsItems = (ids: string[]) => {
-  if (!ids.length) return
-  const idSet = new Set(ids)
-  list = list.filter((i) => !idSet.has(i.id))
-  scheduleSave()
-  void flushPlayStats()
-}
 
 export const clearPlayStats = () => {
   list.splice(0, list.length)

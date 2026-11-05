@@ -62,6 +62,15 @@ interface Props {
    */
   inline?: boolean
   showBackdrop?: boolean
+  /**
+   * 隐藏时**不卸载 children**（仅 inline + portal 模式生效）。
+   *
+   * 用途：设置弹窗的二级面板（变速/音量/均衡器…）渲染在设置弹窗的子树里，
+   * `parentHide()` 把宿主弹窗隐藏时，默认行为（content = null）会把整个子树卸载，
+   * 二级面板跟着被销毁 —— 表现为「点均衡器/音量，二级弹窗瞬间消失」。
+   * keepMounted = 隐藏时以 opacity 0 + pointerEvents none 留在 portal 里，子树存活。
+   */
+  keepMounted?: boolean
 }
 
 export const SLIDE_UP_OPEN_DURATION = 240
@@ -71,7 +80,18 @@ const PREHEAT_FRAMES = 2
 const PREHEAT_FALLBACK_MS = 350
 
 const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
-  ({ children, onHide, onHeightChange, height, inline = false, showBackdrop = true }, ref) => {
+  (
+    {
+      children,
+      onHide,
+      onHeightChange,
+      height,
+      inline = false,
+      showBackdrop = true,
+      keepMounted = false,
+    },
+    ref,
+  ) => {
     const { height: windowHeight } = useWindowSize()
     // 系统导航条高度（原生量）：面板要延伸进这块区域，否则底边会停在它上面
     const bottomInset = useBottomInset()
@@ -261,6 +281,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     )
 
     const portal = inline && overlayHost != null
+    const hiddenButKeepMounted = keepMounted && portal && !isVisible
     const content = isVisible ? (
       <View style={styles.overlay}>
         <TouchableWithoutFeedback onPress={hide}>
@@ -294,6 +315,18 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         >
           {children}
         </Animated.View>
+      </View>
+    ) : hiddenButKeepMounted ? (
+      /*
+        keepMounted：隐藏时以「透明 + 不吃触摸」留在 portal 里。
+        目的只有一个 —— 保住 children 的组件树：
+        设置弹窗的二级面板（变速/音量/均衡器…）都渲染在它的子树里，
+        隐藏即卸载的话，`parentHide()` 之后二级面板会被一起销毁，弹不出来。
+      */
+      <View style={[styles.overlay, { opacity: 0 }]} pointerEvents="none">
+        <View style={[styles.panel, height == null ? styles.panelAuto : { height }]}>
+          {children}
+        </View>
       </View>
     ) : null
 
@@ -357,7 +390,8 @@ const styles = StyleSheet.create({
     保留这个 View 只为承接「点空白处关闭」，不再有任何视觉厚度。
   */
   backdrop: { backgroundColor: 'transparent' },
-  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 60 },
+  // 200：页内渲染时要压过迷你播放器 / Dock（它们最高 60~99），否则面板下半截被盖住
+  overlay: { ...StyleSheet.absoluteFillObject, zIndex: 200 },
 })
 
 export default AnimatedSlideUpPanel

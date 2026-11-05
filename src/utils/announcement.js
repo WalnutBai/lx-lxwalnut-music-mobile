@@ -2,9 +2,10 @@ import { httpGet } from '@/utils/request'
 import announcementData from '../../publish/announcement.json'
 import { getAccelOrder, rawFileUrl } from '@/utils/githubAccel'
 
-export const DEBUG_MODE = false
+// Local announcement testing: read publish/announcement.json and always show the modal.
+export const DEBUG_MODE = true
 
-const TEST_MODE = false
+const TEST_MODE = true
 
 export const BETA_MODE = false
 

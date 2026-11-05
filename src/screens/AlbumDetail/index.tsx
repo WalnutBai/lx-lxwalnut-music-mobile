@@ -14,15 +14,13 @@ import { setComponentId } from '@/core/common'
 import { playOnlineList } from '@/core/list'
 import PlayerBar from '@/components/player/PlayerBar'
 import { Icon } from '@/components/common/Icon'
-import { COMPONENT_IDS, LIST_IDS } from '@/config/constant.ts'
+import { COMPONENT_IDS } from '@/config/constant.ts'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
 import HeroWashBackground from '@/screens/SonglistDetail/components/HeroWashBackground'
 import { useTheme } from '@/store/theme/hook'
 import { useMyList } from '@/store/list/hook'
 import { useI18n } from '@/lang'
-import playerState from '@/store/player/state'
-import listState from '@/store/list/state'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import { useIsTxAlbumSubscribed, useIsWyAlbumSubscribed } from '@/store/user/hook.ts'
 import {
@@ -35,6 +33,7 @@ import { type SubscribedAlbumInfo } from '@/store/user/state'
 import { filterOnlineList } from '@/utils/listSearch'
 import { findCollectedAlbum, handleCollectAlbum } from './listAction'
 import { log } from '@/utils/log'
+import { registerListLocator, scrollWhenReady } from '@/core/listLocator'
 
 const getApi = (source: string) => {
   if (source === 'tx') return txApi
@@ -57,9 +56,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   const [searchText, setSearchText] = useState('')
   const [isFuzzySearch, setIsFuzzySearch] = useState(true)
   const [showSearchBar, setShowSearchBar] = useState(false)
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
-  const [selectMode, setSelectMode] = useState<'single' | 'range'>('single')
-  const [isSelectAll, setIsSelectAll] = useState(false)
 
   const { width: winWidth, height: winHeight } = useWindowSize()
   const isLandscape = winWidth > winHeight
@@ -81,20 +77,15 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   }, [myList, albumId, source])
 
   useEffect(() => {
-    const handleJumpPosition = () => {
-      let listId = playerState.playMusicInfo.listId
-      if (listId === LIST_IDS.TEMP) listId = listState.tempListMeta.id
-      if (listId !== playListId) return
-
-      const musicInfo = playerState.playMusicInfo.musicInfo
-      if (musicInfo) {
-        listRef.current?.scrollToInfo(musicInfo as LX.Music.MusicInfoOnline)
-      }
-    }
-    global.app_event.on('jumpListPosition', handleJumpPosition)
-    return () => {
-      global.app_event.off('jumpListPosition', handleJumpPosition)
-    }
+    return registerListLocator(playListId, {
+      priority: 10,
+      scroll: (musicInfo) =>
+        scrollWhenReady(
+          () => listRef.current?.getList(),
+          (info) => listRef.current?.scrollToInfo(info as LX.Music.MusicInfoOnline),
+          musicInfo
+        ),
+    })
   }, [playListId])
 
   useEffect(() => {
@@ -256,6 +247,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   }, [albumId, source, albumInfo.name])
 
   const handleSearchTextChanged = useCallback((text: string) => {
+    listRef.current?.exitMultiSelectMode()
     setSearchText(text)
   }, [])
 
@@ -276,32 +268,6 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       toast(prev ? '精确搜索' : '模糊搜索')
       return !prev
     })
-  }, [])
-
-  const handleMultiSelectModeChange = useCallback((isMulti: boolean) => {
-    setIsMultiSelectMode(isMulti)
-    if (!isMulti) {
-      setIsSelectAll(false)
-      setSelectMode('single')
-    }
-  }, [])
-
-  const handleSwitchSelectMode = useCallback((mode: 'single' | 'range') => {
-    setSelectMode(mode)
-    listRef.current?.switchSelectMode(mode)
-  }, [])
-
-  const handleSelectAll = useCallback((isAll: boolean) => {
-    setIsSelectAll(isAll)
-    listRef.current?.selectAll(isAll)
-  }, [])
-
-  const handleExitSelectMode = useCallback(() => {
-    listRef.current?.exitMultiSelectMode()
-  }, [])
-
-  const handleBatchDownload = useCallback(() => {
-    listRef.current?.batchDownload()
   }, [])
 
   const handleBatchOperate = useCallback(() => {
@@ -359,14 +325,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
         onToggleSearch={handleToggleSearch}
         onSearchTextChanged={handleSearchTextChanged}
         onToggleSearchMode={handleToggleSearchMode}
-        isMultiSelectMode={isMultiSelectMode}
-        selectMode={selectMode}
-        onSwitchSelectMode={handleSwitchSelectMode}
-        onSelectAll={handleSelectAll}
-        onExitSelectMode={handleExitSelectMode}
-        onBatchDownload={handleBatchDownload}
         onBatchOperate={handleBatchOperate}
-        isSelectAll={isSelectAll}
         onPlayAll={handlePlayAll}
       />
     ),
@@ -385,14 +344,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       handleToggleSearch,
       handleSearchTextChanged,
       handleToggleSearchMode,
-      isMultiSelectMode,
-      selectMode,
-      handleSwitchSelectMode,
-      handleSelectAll,
-      handleExitSelectMode,
-      handleBatchDownload,
       handleBatchOperate,
-      isSelectAll,
       handlePlayAll,
     ]
   )
@@ -431,14 +383,9 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
             onListUpdate={handleListUpdate}
             playingId={playerMusicInfo.id}
             ListHeaderComponent={ListHeaderComponent}
-            onMultiSelectModeChange={handleMultiSelectModeChange}
-            hideMultipleModeBar={true}
+            selectionActionsInHeader
             variant="card"
             showIndex
-            cardStyle={{
-              backgroundColor: theme['c-surface'],
-              borderColor: theme['c-surface-border'],
-            }}
           />
           <PlayerBar componentId={componentId} isHome={isLandscape} />
         </View>

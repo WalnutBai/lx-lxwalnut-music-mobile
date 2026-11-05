@@ -5,9 +5,9 @@ import { useSettingValue } from '@/store/setting/hook'
 import type { Message } from '@/lang'
 import type { InitState } from '@/store/common/state'
 
-export type NavGroupKey = 'discover' | 'library' | 'tools'
+type NavGroupKey = 'discover' | 'library' | 'tools'
 
-export const NAV_GROUP_ORDER: NavGroupKey[] = ['discover', 'library', 'tools']
+const NAV_GROUP_ORDER: NavGroupKey[] = ['discover', 'library', 'tools']
 
 export const NAV_GROUP_TITLE: Record<NavGroupKey, keyof Message> = {
   discover: 'nav_group_discover',
@@ -15,7 +15,7 @@ export const NAV_GROUP_TITLE: Record<NavGroupKey, keyof Message> = {
   tools: 'nav_group_tools',
 }
 
-export const NAV_GROUP_SEQUENCE: Record<NavGroupKey, ReadonlyArray<InitState['navActiveId']>> = {
+const NAV_GROUP_SEQUENCE: Record<NavGroupKey, ReadonlyArray<InitState['navActiveId']>> = {
   discover: ['nav_love', 'nav_search', 'nav_top', 'nav_plaza_songlist'],
   library: ['nav_local_music', 'nav_my_playlist', 'nav_onedrive'],
   tools: [],
@@ -61,14 +61,14 @@ const bucketMenus = (
   )
 }
 
-export type ToolRowId = 'visualizer' | 'recognition' | 'playStats'
+type ToolRowId = 'visualizer' | 'recognition' | 'playStats'
 
-export interface SidebarToolRow {
+interface SidebarToolRow {
   id: InitState['navActiveId'] | ToolRowId
   icon?: string
 }
 
-export const TOOLS_SEQUENCE: ReadonlyArray<SidebarToolRow> = [
+const TOOLS_SEQUENCE: ReadonlyArray<SidebarToolRow> = [
   { id: 'nav_xiaoai' },
   { id: 'visualizer', icon: 'svg:web-visualizer' },
   { id: 'recognition', icon: 'svg:music-recognition' },
@@ -92,7 +92,6 @@ export const SIDEBAR_FOOTER_SEQUENCE = [
   { id: 'back_home', icon: 'home' },
   { id: 'nav_exit', icon: 'exit2' },
 ] as const
-export type SidebarFooterId = (typeof SIDEBAR_FOOTER_SEQUENCE)[number]['id']
 
 export const orderNavMenus = (menus: (typeof NAV_MENUS)[number][]) => {
   const buckets = new Map<NavGroupKey, (typeof NAV_MENUS)[number][]>(

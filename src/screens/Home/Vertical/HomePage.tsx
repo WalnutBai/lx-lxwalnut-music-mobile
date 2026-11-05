@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from 'react'
 import {
   FlatList,
   RefreshControl,
@@ -11,9 +19,9 @@ import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import AppLogo from '@/components/common/AppLogo'
 import { Icon } from '@/components/common/Icon'
-import { useSetting } from '@/store/setting/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import StatusBar from '@/components/common/StatusBar'
-import HorizontalRow from '@/components/section/HorizontalRow'
+import HorizontalRow, { type HorizontalRowType } from '@/components/section/HorizontalRow'
 import SectionHeader from '@/components/section/SectionHeader'
 import PageTopBar from './PageTopBar'
 // 竖版歌单卡（首页推荐歌单 + 榜单歌单广场共用这一份）
@@ -22,7 +30,8 @@ import { CARD, FONT, PAGE, RADIUS } from '@/theme/sectionMetrics'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { setTempList, setActiveList } from '@/core/list'
-import { startRecommendStream } from '@/core/recommendStream'
+import { recommendStreamListId, startRecommendStream } from '@/core/recommendStream'
+import { getActiveNavId, registerListLocator } from '@/core/listLocator'
 import { clearPlayedList } from '@/core/player/playedList'
 import { playList } from '@/core/player/player'
 import { LIST_IDS } from '@/config/constant'
@@ -60,7 +69,16 @@ import {
   type OnlineSong,
 } from './homeFeed'
 
-const DAILY_TEMP_LIST_ID = 'home_daily_recommend'
+/*
+  Every block on this page that can start playback owns a stable list key, and
+  registers a locator under the same key, so long-press locating can come back
+  here instead of guessing from the raw list id.
+*/
+const homeSectionListId = (source: string, section: string) => `home__${source}__${section}`
+const homeCardListId = (source: string, id: string) => `home_card__${source}__${id}`
+
+const SONG_SECTIONS = ['newSongs', 'homeRecommend', 'kugouRecommend'] as const
+type SongSectionKey = (typeof SONG_SECTIONS)[number]
 
 const PX = {
   square: scaleSizeW(CARD.square),
@@ -235,42 +253,52 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
    */
   const hydratedRef = useRef<FeedSource | null>(null)
   const [openPlaylist, setOpenPlaylist] = useState<ListInfoItem | null>(null)
+  const [playlistScrollInfo, setPlaylistScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
   const [boardDetail, setBoardDetail] = useState<{
     id: string
     name: string
     cover?: string
   } | null>(null)
+  const [boardScrollInfo, setBoardScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
   const [detail, setDetail] = useState<{
+    id: string
     title: string
     subtitle: string
     songs: OnlineSong[]
     cover?: string
   } | null>(null)
-  const cardDetailId = `rec_card_${feed.source}`
+  const [detailScrollInfo, setDetailScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+  const homeListRef = useRef<FlatList<Section>>(null)
+  const rowRefs = useRef<Record<string, MutableRefObject<HorizontalRowType | null>>>({})
   const openCardDetail = useCallback(
-    (next: { title: string; subtitle: string; songs: OnlineSong[]; cover?: string }) => {
+    (
+      listId: string,
+      next: { title: string; subtitle: string; songs: OnlineSong[]; cover?: string },
+      scrollInfo: LX.Music.MusicInfoOnline | null = null
+    ) => {
       const slot = songlistState.listDetailInfo
-      slot.id = cardDetailId
+      slot.id = listId
       slot.source = feed.source
       slot.total = next.songs.length
       slot.list = next.songs as unknown as LX.Music.MusicInfoOnline[]
-      setDetail(next)
+      setDetailScrollInfo(scrollInfo)
+      setDetail({ id: listId, ...next })
     },
-    [cardDetailId, feed.source]
+    [feed.source]
   )
   const cardDetailInfo = useMemo<ListInfoItem>(
     () => ({
-      id: cardDetailId,
+      id: detail?.id ?? '',
       source: feed.source,
       name: detail?.title ?? '',
       author: detail?.subtitle.split('·')[0].trim() ?? '',
       img: detail?.cover,
     }),
-    [detail, cardDetailId, feed.source]
+    [detail, feed.source]
   )
   const safeBottom = useBottomPlayerSafePadding()
-  const setting = useSetting()
-  const sources = useMemo(() => visibleFeedSources(), [setting])
+  const platformVisibility = useSettingValue('online.platformVisibility')
+  const sources = useMemo(() => visibleFeedSources(), [platformVisibility])
   useEffect(() => {
     if (!sources.length) return
     if (!sources.some((s) => s.id === source)) setSource(sources[0].id)
@@ -371,24 +399,37 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [source]
   )
 
-  const playSongs = useCallback(async (songs: OnlineSong[], startIndex = 0) => {
-    if (playingRef.current || !songs.length) return
-    playingRef.current = true
-    try {
-      await setTempList(DAILY_TEMP_LIST_ID, songs)
-      clearPlayedList()
-      setActiveList(LIST_IDS.TEMP)
-      void playList(LIST_IDS.TEMP, startIndex)
-    } catch (e: any) {
-      toast(t('play_failed_detail', { message: e?.message ?? e }))
-    } finally {
-      playingRef.current = false
-    }
-  }, [])
+  const playSongs = useCallback(
+    async (songs: OnlineSong[], startIndex = 0, section: SongSectionKey = 'newSongs') => {
+      if (playingRef.current || !songs.length) return
+      playingRef.current = true
+      try {
+        await setTempList(homeSectionListId(feed.source, section), songs)
+        clearPlayedList()
+        setActiveList(LIST_IDS.TEMP)
+        void playList(LIST_IDS.TEMP, startIndex)
+      } catch (e: any) {
+        toast(t('play_failed_detail', { message: e?.message ?? e }))
+      } finally {
+        playingRef.current = false
+      }
+    },
+    [feed.source]
+  )
 
   const openBoard = useCallback(
-    (b: BoardCard) => {
+    (b: BoardCard, scrollInfo: LX.Music.MusicInfoOnline | null = null) => {
+      setBoardScrollInfo(scrollInfo)
       setBoardDetail({ id: `${feed.source}__${b.bangid}`, name: b.name, cover: b.cover })
+    },
+    [feed.source]
+  )
+
+  const openPlaylistTarget = useCallback(
+    (info: ListInfoItem, scrollInfo: LX.Music.MusicInfoOnline | null = null) => {
+      setPlaylistScrollInfo(scrollInfo)
+      // Plugins may omit `source`; fill it in so the play-list key matches the locator key.
+      setOpenPlaylist(info.source ? info : { ...info, source: feed.source })
     },
     [feed.source]
   )
@@ -425,13 +466,117 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       list.push({ key: 'mvs', items: [], skeleton: true })
     return list
   }, [feed, showSkeleton])
+  const sectionsRef = useRef<Section[]>(sections)
+  sectionsRef.current = sections
+
+  const scrollToSection = useCallback((key: string) => {
+    const index = sectionsRef.current.findIndex((item) => item.key === key)
+    if (index < 0) return
+    try {
+      homeListRef.current?.scrollToIndex({ index, viewPosition: 0, animated: true })
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    const navId = 'nav_love' as const
+    const isActive = () => getActiveNavId() === 'nav_love'
+    const unregisterAll: Array<() => void> = []
+
+    const songsOf = (key: SongSectionKey): OnlineSong[] => {
+      const section = sections.find((item) => item.key === key)
+      return section && 'songs' in section ? section.songs : []
+    }
+
+    for (const key of SONG_SECTIONS) {
+      unregisterAll.push(
+        registerListLocator(homeSectionListId(feed.source, key), {
+          navId,
+          isActive,
+          scroll: (musicInfo) => {
+            scrollToSection(key)
+            const index = songsOf(key).findIndex((song) => song.id === musicInfo.id)
+            if (index < 0) return false
+            rowRefs.current[key]?.current?.scrollToIndex(index)
+            return true
+          },
+        })
+      )
+    }
+
+    for (const card of feed.featureCards) {
+      if (!card.stream) continue
+      const cardIndex = feed.featureCards.findIndex((item) => item.id === card.id)
+      unregisterAll.push(
+        registerListLocator(recommendStreamListId(card.stream), {
+          navId,
+          isActive,
+          scroll: () => {
+            scrollToSection('feature')
+            rowRefs.current.feature?.current?.scrollToIndex(cardIndex)
+          },
+        })
+      )
+    }
+
+    const targets = new Map<string, (musicInfo: LX.Music.MusicInfo) => void>()
+    for (const card of feed.featureCards) {
+      if (card.stream) continue
+      if (card.playlist) {
+        const info = card.playlist
+        targets.set(String(`${info.source ?? feed.source}__${info.id}`), (musicInfo) =>
+          openPlaylistTarget(info, musicInfo as LX.Music.MusicInfoOnline)
+        )
+      } else {
+        const listId = homeCardListId(feed.source, card.id)
+        targets.set(listId, (musicInfo) =>
+          openCardDetail(
+            listId,
+            {
+              title: card.label,
+              subtitle: t('home_card_subtitle', { num: card.songs.length }),
+              songs: card.songs,
+              cover: card.cover,
+            },
+            musicInfo as LX.Music.MusicInfoOnline
+          )
+        )
+      }
+    }
+    for (const playlist of feed.playlists) {
+      targets.set(String(`${playlist.source ?? feed.source}__${playlist.id}`), (musicInfo) =>
+        openPlaylistTarget(playlist, musicInfo as LX.Music.MusicInfoOnline)
+      )
+    }
+    for (const board of feed.boards) {
+      targets.set(`${feed.source}__${board.bangid}`, (musicInfo) =>
+        openBoard(board, musicInfo as LX.Music.MusicInfoOnline)
+      )
+    }
+    for (const [listId, open] of targets) {
+      unregisterAll.push(
+        registerListLocator(listId, {
+          navId,
+          isActive,
+          activate: (musicInfo) => {
+            open(musicInfo)
+            return true
+          },
+          scroll: () => {},
+        })
+      )
+    }
+
+    return () => {
+      unregisterAll.forEach((unregister) => unregister())
+    }
+  }, [feed, sections, openBoard, openCardDetail, openPlaylistTarget, scrollToSection, t])
 
   const renderSongSmall = useCallback(
-    (songs: OnlineSong[]) =>
+    (songs: OnlineSong[], section: SongSectionKey) =>
       ({ item, index }: { item: OnlineSong; index: number }) => (
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => void playSongs(songs, index)}
+          onPress={() => void playSongs(songs, index, section)}
           style={[S.itemColumn, { width: PX.songSmall }]}
         >
           <Cover
@@ -457,11 +602,11 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   )
 
   const renderSongFeature = useCallback(
-    (songs: OnlineSong[]) =>
+    (songs: OnlineSong[], section: SongSectionKey) =>
       ({ item, index }: { item: OnlineSong; index: number }) => (
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => void playSongs(songs, index)}
+          onPress={() => void playSongs(songs, index, section)}
           style={[S.itemColumn, { width: PX.songFeature }]}
         >
           <Cover
@@ -497,9 +642,9 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           })
           return
         }
-        if (card.playlist) setOpenPlaylist(card.playlist)
+        if (card.playlist) openPlaylistTarget(card.playlist)
         else
-          openCardDetail({
+          openCardDetail(homeCardListId(feed.source, card.id), {
             title: card.label,
             subtitle: t('home_card_subtitle', { num: card.songs.length }),
             songs: card.songs,
@@ -577,7 +722,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         </TouchableOpacity>
       )
     },
-    [feed.source, playSongs]
+    [feed.source, openCardDetail, openPlaylistTarget, t]
   )
 
   /*
@@ -591,10 +736,10 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         cover={p.img}
         playCount={p.total ? t('my_page_count_tracks', { num: p.total }) : undefined}
         width={PX.square}
-        onPress={() => setOpenPlaylist(p)}
+        onPress={() => openPlaylistTarget(p)}
       />
     ),
-    [t]
+    [t, openPlaylistTarget]
   )
 
   // 榜单卡同样走 `PlaylistGridCard`（与榜单页同一个组件）
@@ -749,152 +894,169 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [renderSkeleton, skeletonData]
   )
 
+  const rowRefOf = useCallback((key: string) => {
+    let ref = rowRefs.current[key]
+    if (!ref) {
+      ref = { current: null }
+      rowRefs.current[key] = ref
+    }
+    return ref
+  }, [])
+
   const renderSection: ListRenderItem<Section> = useCallback(
     ({ item }) => {
-      switch (item.key) {
-        case 'feature':
-          return (
-            <HorizontalRow
-              data={item.cards}
-              keyExtractor={(c) => c.id}
-              renderItem={renderFeatureCard}
-              itemWidth={feed.source === 'tx' ? CARD.rowWide.width : CARD.rowTall.width}
-              itemHeight={feed.source === 'tx' ? CARD.rowWide.height : CARD.rowTall.height}
-            />
-          )
-        case 'playlists':
-          return (
-            <View>
-              <SectionHeader
-                title={t('home_section_recommend_playlists')}
-                actionLabel={onOpenBoards ? t('home_more_playlists') : undefined}
-                onPressAction={onOpenBoards ? () => onOpenBoards('playlists') : undefined}
-                style={S.sectionHeader}
-              />
+      const content = (() => {
+        switch (item.key) {
+          case 'feature':
+            return (
               <HorizontalRow
-                data={item.items}
-                keyExtractor={(p) => `${p.source ?? feed.source}__${p.id}`}
-                renderItem={renderPlaylist}
-                itemWidth={CARD.square}
+                rowRef={rowRefOf('feature')}
+                data={item.cards}
+                keyExtractor={(c) => c.id}
+                renderItem={renderFeatureCard}
+                itemWidth={feed.source === 'tx' ? CARD.rowWide.width : CARD.rowTall.width}
+                itemHeight={feed.source === 'tx' ? CARD.rowWide.height : CARD.rowTall.height}
               />
-            </View>
-          )
-        case 'boards':
-          return (
-            <View>
-              <SectionHeader
-                title={t('home_section_recommend_boards')}
-                actionLabel={onOpenBoards ? t('leaderboard_page_more') : undefined}
-                onPressAction={onOpenBoards ? () => onOpenBoards('boards') : undefined}
-                style={S.sectionHeader}
-              />
-              <HorizontalRow
-                data={item.items.slice(0, BOARD_ROW_LIMIT)}
-                keyExtractor={(b) => b.bangid}
-                renderItem={renderBoard}
-                itemWidth={CARD.square}
-              />
-            </View>
-          )
-        case 'newSongs':
-          return (
-            <View>
-              <SectionHeader title={t('home_section_new_songs')} style={S.sectionHeader} />
-              {item.skeleton ? (
-                renderSkeletonRow('song')
-              ) : (
-                <HorizontalRow
-                  data={item.songs}
-                  keyExtractor={(s) => `${s.source}__${s.meta?.songId ?? s.id}`}
-                  renderItem={renderSongFeature(item.songs)}
-                  itemWidth={CARD.songFeature}
+            )
+          case 'playlists':
+            return (
+              <View>
+                <SectionHeader
+                  title={t('home_section_recommend_playlists')}
+                  actionLabel={onOpenBoards ? t('home_more_playlists') : undefined}
+                  onPressAction={onOpenBoards ? () => onOpenBoards('playlists') : undefined}
+                  style={S.sectionHeader}
                 />
-              )}
-            </View>
-          )
-        case 'homeRecommend':
-          return (
-            <View>
-              <SectionHeader title={t('home_section_recommend')} style={S.sectionHeader} />
-              {item.skeleton ? (
-                renderSkeletonRow('small')
-              ) : (
-                <HorizontalRow
-                  data={item.songs}
-                  keyExtractor={(s) => `${s.source}__${s.meta?.songId ?? s.id}`}
-                  renderItem={renderSongSmall(item.songs)}
-                  itemWidth={CARD.songSmall}
-                />
-              )}
-            </View>
-          )
-        case 'newAlbums':
-          return (
-            <View>
-              <SectionHeader title={t('home_section_new_albums')} style={S.sectionHeader} />
-              {item.skeleton ? (
-                renderSkeletonRow('song')
-              ) : (
                 <HorizontalRow
                   data={item.items}
-                  keyExtractor={(a) => a.id}
-                  renderItem={renderAlbum}
-                  itemWidth={CARD.songFeature}
+                  keyExtractor={(p) => `${p.source ?? feed.source}__${p.id}`}
+                  renderItem={renderPlaylist}
+                  itemWidth={CARD.square}
                 />
-              )}
-            </View>
-          )
-        case 'kugouRecommend':
-          return (
-            <View>
-              <SectionHeader title={t('home_section_song_recommend')} style={S.sectionHeader} />
-              {item.skeleton ? (
-                renderSkeletonRow('small')
-              ) : (
+              </View>
+            )
+          case 'boards':
+            return (
+              <View>
+                <SectionHeader
+                  title={t('home_section_recommend_boards')}
+                  actionLabel={onOpenBoards ? t('leaderboard_page_more') : undefined}
+                  onPressAction={onOpenBoards ? () => onOpenBoards('boards') : undefined}
+                  style={S.sectionHeader}
+                />
                 <HorizontalRow
-                  data={item.songs}
-                  keyExtractor={(s) => `${s.source}__${s.meta?.songId ?? s.id}`}
-                  renderItem={renderSongSmall(item.songs)}
-                  itemWidth={CARD.songSmall}
+                  data={item.items.slice(0, BOARD_ROW_LIMIT)}
+                  keyExtractor={(b) => b.bangid}
+                  renderItem={renderBoard}
+                  itemWidth={CARD.square}
                 />
-              )}
-            </View>
-          )
-        case 'artists':
-          return (
-            <View>
-              <SectionHeader title={t('home_section_hot_artists')} style={S.sectionHeader} />
-              <HorizontalRow
-                data={chunk2(item.items)}
-                keyExtractor={(_, i) => `col${i}`}
-                renderItem={renderArtistColumn}
-                itemWidth={CARD.artistUnit}
-                gap={8}
-              />
-            </View>
-          )
-        case 'mvs':
-          return (
-            <View>
-              <SectionHeader title={t('home_section_mv')} style={S.sectionHeader} />
-              {item.skeleton ? (
-                renderSkeletonRow('mv')
-              ) : (
+              </View>
+            )
+          case 'newSongs':
+            return (
+              <View>
+                <SectionHeader title={t('home_section_new_songs')} style={S.sectionHeader} />
+                {item.skeleton ? (
+                  renderSkeletonRow('song')
+                ) : (
+                  <HorizontalRow
+                    rowRef={rowRefOf('newSongs')}
+                    data={item.songs}
+                    keyExtractor={(s) => `${s.source}__${s.meta?.songId ?? s.id}`}
+                    renderItem={renderSongFeature(item.songs, 'newSongs')}
+                    itemWidth={CARD.songFeature}
+                  />
+                )}
+              </View>
+            )
+          case 'homeRecommend':
+            return (
+              <View>
+                <SectionHeader title={t('home_section_recommend')} style={S.sectionHeader} />
+                {item.skeleton ? (
+                  renderSkeletonRow('small')
+                ) : (
+                  <HorizontalRow
+                    rowRef={rowRefOf('homeRecommend')}
+                    data={item.songs}
+                    keyExtractor={(s) => `${s.source}__${s.meta?.songId ?? s.id}`}
+                    renderItem={renderSongSmall(item.songs, 'homeRecommend')}
+                    itemWidth={CARD.songSmall}
+                  />
+                )}
+              </View>
+            )
+          case 'newAlbums':
+            return (
+              <View>
+                <SectionHeader title={t('home_section_new_albums')} style={S.sectionHeader} />
+                {item.skeleton ? (
+                  renderSkeletonRow('song')
+                ) : (
+                  <HorizontalRow
+                    data={item.items}
+                    keyExtractor={(a) => a.id}
+                    renderItem={renderAlbum}
+                    itemWidth={CARD.songFeature}
+                  />
+                )}
+              </View>
+            )
+          case 'kugouRecommend':
+            return (
+              <View>
+                <SectionHeader title={t('home_section_song_recommend')} style={S.sectionHeader} />
+                {item.skeleton ? (
+                  renderSkeletonRow('small')
+                ) : (
+                  <HorizontalRow
+                    rowRef={rowRefOf('kugouRecommend')}
+                    data={item.songs}
+                    keyExtractor={(s) => `${s.source}__${s.meta?.songId ?? s.id}`}
+                    renderItem={renderSongSmall(item.songs, 'kugouRecommend')}
+                    itemWidth={CARD.songSmall}
+                  />
+                )}
+              </View>
+            )
+          case 'artists':
+            return (
+              <View>
+                <SectionHeader title={t('home_section_hot_artists')} style={S.sectionHeader} />
                 <HorizontalRow
-                  data={item.items}
-                  keyExtractor={(m) => m.id}
-                  renderItem={renderMv}
-                  itemWidth={CARD.mv}
-                  itemHeight={PX.mvH}
+                  data={chunk2(item.items)}
+                  keyExtractor={(_, i) => `col${i}`}
+                  renderItem={renderArtistColumn}
+                  itemWidth={CARD.artistUnit}
+                  gap={8}
                 />
-              )}
-            </View>
-          )
-        case 'skeleton':
-          return renderSkeletonRow(item.kind)
-        default:
-          return null
-      }
+              </View>
+            )
+          case 'mvs':
+            return (
+              <View>
+                <SectionHeader title={t('home_section_mv')} style={S.sectionHeader} />
+                {item.skeleton ? (
+                  renderSkeletonRow('mv')
+                ) : (
+                  <HorizontalRow
+                    data={item.items}
+                    keyExtractor={(m) => m.id}
+                    renderItem={renderMv}
+                    itemWidth={CARD.mv}
+                    itemHeight={PX.mvH}
+                  />
+                )}
+              </View>
+            )
+          case 'skeleton':
+            return renderSkeletonRow(item.kind)
+          default:
+            return null
+        }
+      })()
+
+      return content
     },
     [
       feed.source,
@@ -908,6 +1070,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       renderSkeletonRow,
       renderSongFeature,
       renderSongSmall,
+      rowRefOf,
     ]
   )
 
@@ -951,6 +1114,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
         </View>
 
         <FlatList
+          ref={homeListRef}
           data={sections}
           keyExtractor={(s, i) => `${s.key}-${i}`}
           renderItem={renderSection}
@@ -961,6 +1125,22 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           initialNumToRender={4}
           maxToRenderPerBatch={3}
           windowSize={5}
+          // Sections have variable heights: land near the target, then align exactly once it exists.
+          onScrollToIndexFailed={(info) => {
+            homeListRef.current?.scrollToOffset({
+              offset: info.averageItemLength * info.index,
+              animated: true,
+            })
+            setTimeout(() => {
+              try {
+                homeListRef.current?.scrollToIndex({
+                  index: info.index,
+                  viewPosition: 0,
+                  animated: true,
+                })
+              } catch {}
+            }, 300)
+          }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -981,7 +1161,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           <SonglistDetail
             info={openPlaylist}
             onBack={() => setOpenPlaylist(null)}
-            initialScrollToInfo={null}
+            initialScrollToInfo={playlistScrollInfo}
           />
         </View>
       ) : null}
@@ -991,6 +1171,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           id={boardDetail.id}
           name={boardDetail.name}
           cover={boardDetail.cover}
+          initialScrollToInfo={boardScrollInfo}
           onBack={() => setBoardDetail(null)}
         />
       ) : null}
@@ -999,7 +1180,7 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
           <SonglistDetail
             info={cardDetailInfo}
             onBack={() => setDetail(null)}
-            initialScrollToInfo={null}
+            initialScrollToInfo={detailScrollInfo}
             useLocalData
             localMusics={detail.songs as unknown as LX.Music.MusicInfoOnline[]}
           />

@@ -111,6 +111,19 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
     }
 
     switch (oldMusicInfo.source) {
+      case 'wy':
+        /*
+          Cloud identity must survive conversions: without `cloudSongId` the player can
+          only ask for the catalog song, which turns a cloud track into online playback
+          (or a switch to another platform).
+        */
+        if (oldMusicInfo.cloudSongId ?? oldMusicInfo.meta?.cloudSongId) {
+          meta.cloudSongId = oldMusicInfo.cloudSongId ?? oldMusicInfo.meta?.cloudSongId
+        }
+        if (oldMusicInfo.isCloudMusic ?? oldMusicInfo.meta?.isCloudMusic) {
+          meta.isCloudMusic = true
+        }
+        break
       case 'kg':
         meta.hash = oldMusicInfo.hash
         newInfo.id = oldMusicInfo.songmid + '_' + oldMusicInfo.hash
@@ -136,6 +149,13 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo | null => 
 
   return newInfo
 }
+
+export const normalizeOnlineMusicInfo = <T>(list: T[]): T[] =>
+  list.map((item) => {
+    const music = item as any
+    if (music?.meta?.songId) return item
+    return ((toNewMusicInfo(music) as T | null) ?? item)
+  })
 
 export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
   const oInfo: Record<string, any> = {

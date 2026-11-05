@@ -3,7 +3,7 @@ import { storageDataPrefix } from '@/config/constant'
 
 const DOWNLOAD_TASKS_KEY = storageDataPrefix.downloadList
 
-export const normalizeDownloadTasks = (
+const normalizeDownloadTasks = (
   tasks: LX.Download.DownloadTask[]
 ): LX.Download.DownloadTask[] =>
   tasks.map((task) => {

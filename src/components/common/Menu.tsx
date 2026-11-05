@@ -94,7 +94,6 @@ const Menu = ({
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
-  // console.log(buttonPosition)
 
   const menuItemStyle = useMemo(() => {
     return {
@@ -159,10 +158,6 @@ const Menu = ({
     onHide()
   }
 
-  // console.log('render menu')
-  // console.log(activeId)
-  // console.log(menuStyle)
-  // console.log(menuItemStyle)
   return (
     <View
       style={{ ...styles.menu, ...menuStyle, backgroundColor: theme['c-popup-background'] }}
@@ -343,12 +338,11 @@ const Component = <M extends Menus>(
         onHide={onHide}
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
         /*
-          ⚠️ 2026-11-03 去掉了 `inline`（改回 Modal 窗口）：
-          页内覆盖层的 `zIndex` 只有 60，压不过页面级的迷你播放器 ——
-          「歌单更多操作」弹出后，下半截直接被播放器盖住（用户截图）。
-          Modal 是独立窗口，永远在最上层。代价是面板底部不再覆盖系统导航条那一点点区域，
-          比"菜单被挡住"好得多。
+          2026-11-03 `inline`：页内渲染才能盖到屏幕最底的**小白条区域**（和播放列表一致）。
+          之前为了压住迷你播放器改回 Modal，代价就是这条白条露出来。
+          现由 `AnimatedSlideUpPanel` 的覆盖层 zIndex 提到 200 解决层级，无需退回 Modal。
         */
+        inline
         showBackdrop={false}
       >
         <MusicActionSheet

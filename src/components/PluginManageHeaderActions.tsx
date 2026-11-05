@@ -6,11 +6,12 @@ import Button, { type BtnType } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { useSurface, useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
-import { requestSettingSolo } from '@/core/settingSoloRequest'
-import { setNavActiveId } from '@/core/common'
 import PluginSort, {
   type PluginSortType,
 } from '@/screens/Home/Views/Setting/settings/Basic/PluginSort'
+import SourceTestPage, {
+  type SourceTestPageType,
+} from '@/screens/Home/Views/SourceTest'
 
 const MENU_ITEM_WIDTH = 156
 const MENU_ITEM_HEIGHT = 46
@@ -23,6 +24,7 @@ export default memo(() => {
   const menuBtnRef = useRef<BtnType>(null)
   const menuRef = useRef<MenuType>(null)
   const sortRef = useRef<PluginSortType>(null)
+  const sourceTestRef = useRef<SourceTestPageType>(null)
 
   const menus = [
     { action: 'sourceTest', label: t('setting_basic_source_test_title') },
@@ -42,16 +44,12 @@ export default memo(() => {
     switch (menu.action) {
       case 'sourceTest':
         /*
-            2026-11-02 修「点了没反应」：插件管理是独立页，设置容器不在前台（横屏甚至没挂载），
-            光发独占请求没人消费 —— 竖屏是设置页被悄悄置成音源测试详情、界面毫无变化，
-            横屏则请求一直挂在 pending 里。
-            所以必须**先发请求、再切到设置页**：
-            - 竖屏设置页常驻已订阅 → 请求立即被消费，切过去就是音源测试；
-            - 横屏设置页此刻未挂载 → 请求留在 pending，切过去挂载时由 applySolo 消费。
-            顺序不能反：先切页的话，竖屏设置页会先渲染分组列表再被置成详情，多一帧闪烁。
-          */
-        requestSettingSolo('sourceTest')
-        setNavActiveId('nav_setting')
+          ✅ 2026-11-03 与「插件排序」完全同一种进入方式：
+          插件排序是一个**独立界面**（自己一个全屏 Modal 盖上来，底下插件管理仍在），
+          音源测试现在也是 —— `SourceTestPage` 自己持有 Modal，`show()` 盖上来，返回就退掉。
+          不再是"替换掉插件管理那一页"。
+        */
+        sourceTestRef.current?.show()
         break
       case 'sort':
         sortRef.current?.show()
@@ -79,6 +77,8 @@ export default memo(() => {
         onPress={handleMenuPress}
       />
       <PluginSort ref={sortRef} />
+      {/* 音源测试：与排序一样是独立界面（全屏 Modal），不是换页 */}
+      <SourceTestPage ref={sourceTestRef} />
     </View>
   )
 })

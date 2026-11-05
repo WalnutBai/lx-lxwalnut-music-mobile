@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>上游 MusicFree：抽屉 + 二级页 交互还原</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #17222e, #0b0f14 60%);
+    color: #e6edf3; min-height: 100vh; padding: 28px 20px 60px;
+  }
+  h1 { font-size: 17px; font-weight: 600; text-align: center; letter-spacing: .3px; }
+  .sub { font-size: 12px; opacity: .5; text-align: center; margin-top: 6px; }
+
+  .stage { display: flex; gap: 36px; justify-content: center; align-items: flex-start; margin-top: 26px; flex-wrap: wrap; }
+
+  /* ── 手机外壳 ── */
+  .phone {
+    position: relative; width: 352px; height: 690px; border-radius: 36px;
+    background: #0f141a; border: 9px solid #222a34;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.03);
+    overflow: hidden; user-select: none; touch-action: none;
+  }
+  .screen { position: absolute; inset: 0; overflow: hidden; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 90;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; font-size: 10px; color: #b8c4d2; pointer-events: none;
+  }
+
+  /* ── 首页（A） ── */
+  .home { position: absolute; inset: 0; background: #0f141a; z-index: 1; }
+  .topbar {
+    position: absolute; top: 26px; left: 0; right: 0; height: 54px; z-index: 10;
+    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  }
+  .round-btn {
+    width: 34px; height: 34px; border-radius: 50%; flex: none;
+    border: 1px solid #2a3441; background: #171e26;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background .15s;
+  }
+  .round-btn:active { background: #202a35; }
+  .burger i, .burger i::before, .burger i::after {
+    display: block; width: 15px; height: 1.6px; background: #cfd9e5; position: relative;
+  }
+  .burger i::before, .burger i::after { content: ""; position: absolute; left: 0; }
+  .burger i::before { top: -5px; } .burger i::after { top: 5px; }
+  .page-title { font-size: 21px; font-weight: 500; }
+  .home-body { position: absolute; top: 88px; left: 0; right: 0; bottom: 0; padding: 0 14px; overflow: hidden; }
+  .card {
+    height: 88px; border-radius: 14px; background: #151c24; border: 1px solid #1f2833;
+    margin-bottom: 11px; display: flex; align-items: center; gap: 13px; padding: 0 14px;
+  }
+  .cover { width: 60px; height: 60px; border-radius: 10px; flex: none;
+    background: linear-gradient(135deg, #2f6fbe, #17314f); }
+  .cover.c2 { background: linear-gradient(135deg, #b06a3a, #4a2517); }
+  .cover.c3 { background: linear-gradient(135deg, #4a8f6c, #173a2c); }
+  .lines { flex: 1; min-width: 0; }
+  .l1 { height: 12px; border-radius: 5px; background: #26313d; width: 58%; margin-bottom: 9px; }
+  .l2 { height: 9px; border-radius: 5px; background: #1e2731; width: 36%; }
+
+  /* ── 蒙版 ── */
+  .scrim {
+    position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,.46);
+    opacity: 0; pointer-events: none; transition: opacity .3s ease;
+  }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+
+  /* ── 抽屉 ── */
+  .drawer {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 82%; z-index: 45;
+    background: #141a21; border-right: 1px solid #222b36;
+    transform: translateX(-100%);
+    transition: transform .32s cubic-bezier(.22,.68,.24,1);
+    display: flex; flex-direction: column; padding: 42px 14px 18px;
+    box-shadow: 8px 0 30px rgba(0,0,0,.35);
+  }
+  .drawer.open { transform: translateX(0); }
+  .dgroup { font-size: 11px; letter-spacing: 1.2px; color: #6b7a8b; margin: 16px 8px 8px; }
+  .ditem {
+    display: flex; align-items: center; gap: 11px; padding: 12px 10px; border-radius: 11px;
+    font-size: 14px; color: #dbe4ee; cursor: pointer; transition: background .14s;
+  }
+  .ditem:hover { background: #1b232d; }
+  .ditem:active { background: #212b36; }
+  .dicon { width: 17px; height: 17px; border-radius: 5px; background: #2f3d4c; flex: none; }
+  .ditem.tool .dicon { background: #3a4a5d; }
+  .darrow { margin-left: auto; opacity: .35; font-size: 15px; }
+
+  /* ── 二级页（B） ── */
+  .tool {
+    position: absolute; inset: 0; z-index: 60; background: #0f141a;
+    transform: translateX(100%);
+    transition: transform .32s cubic-bezier(.22,.68,.24,1);
+    will-change: transform;
+  }
+  .tool.in { transform: translateX(0); }
+  .tool.dragging { transition: none; }
+  .tool-body { position: absolute; top: 88px; left: 0; right: 0; bottom: 0; padding: 0 14px; }
+  .row {
+    height: 50px; border-bottom: 1px solid #1a222b; display: flex; align-items: center;
+    justify-content: space-between; font-size: 13.5px; color: #c9d4e0;
+  }
+  .row span:last-child { color: #6f8093; font-size: 12.5px; }
+  .chev { font-size: 15px; color: #4c5a69; }
+
+  /* ── 右侧控制面板 ── */
+  .panel { width: 300px; display: flex; flex-direction: column; gap: 14px; }
+  .box { background: #121922; border: 1px solid #1f2833; border-radius: 14px; padding: 14px; }
+  .box h3 { font-size: 12px; letter-spacing: .8px; color: #7d8fa3; margin-bottom: 10px; font-weight: 500; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; font-size: 12px; padding: 8px 13px; border-radius: 999px; cursor: pointer;
+    border: 1px solid #2a3441; background: #171e26; color: #dbe4ee; transition: .15s;
+  }
+  button:hover { background: #1e2733; }
+  button:active { transform: scale(.97); }
+  button.on { background: #2f6fbe; border-color: #2f6fbe; color: #fff; }
+  .state { font-size: 12px; line-height: 1.9; color: #9fb0c2; }
+  .state b { color: #6ab0f3; font-weight: 500; }
+  .note { font-size: 12px; line-height: 1.75; color: #8c9dad; }
+  .note em { color: #e0a24a; font-style: normal; }
+  .kbd {
+    display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 11px;
+    background: #1e2733; border: 1px solid #2a3441; color: #b9c7d6;
+  }
+</style>
+</head>
+<body>
+
+<h1>上游 MusicFree：抽屉 + 二级页（可交互还原）</h1>
+<p class="sub">点汉堡开抽屉 → 点「插件管理」→ 返回。也可以从屏幕左边缘往右拖，模拟边缘侧滑返回。</p>
+
+<div class="stage">
+
+  <div class="phone" id="phone">
+    <div class="screen" id="screen">
+      <div class="statusbar"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>
+
+      <!-- 首页 -->
+      <div class="home">
+        <div class="topbar">
+          <div class="round-btn burger" id="btnBurger"><i></i></div>
+          <div class="page-title">首页</div>
+        </div>
+        <div class="home-body">
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover c2"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover c3"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+          <div class="card"><div class="cover"></div><div class="lines"><div class="l1"></div><div class="l2"></div></div></div>
+        </div>
+      </div>
+
+      <!-- 蒙版 -->
+      <div class="scrim" id="scrim"></div>
+
+      <!-- 抽屉 -->
+      <div class="drawer" id="drawer">
+        <div class="dgroup">发现</div>
+        <div class="ditem"><span class="dicon"></span>首页</div>
+        <div class="ditem"><span class="dicon"></span>搜索</div>
+        <div class="ditem"><span class="dicon"></span>排行榜</div>
+        <div class="dgroup">工具</div>
+        <div class="ditem tool" id="itemPlugin"><span class="dicon"></span>插件管理<span class="darrow">›</span></div>
+        <div class="ditem tool" id="itemTheme"><span class="dicon"></span>主题管理<span class="darrow">›</span></div>
+        <div class="ditem tool" id="itemSetting"><span class="dicon"></span>设置<span class="darrow">›</span></div>
+      </div>
+
+      <!-- 二级页 -->
+      <div class="tool" id="tool">
+        <div class="topbar">
+          <div class="round-btn" id="btnBack" style="font-size:17px;color:#cfd9e5">‹</div>
+          <div class="page-title" id="toolTitle">插件管理</div>
+        </div>
+        <div class="tool-body">
+          <div class="row"><span>已安装插件</span><span>3 个 <span class="chev">›</span></span></div>
+          <div class="row"><span>插件商店</span><span class="chev">›</span></div>
+          <div class="row"><span>从文件导入</span><span class="chev">›</span></div>
+          <div class="row"><span>插件设置</span><span class="chev">›</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 控制面板 -->
+  <div class="panel">
+
+    <div class="box">
+      <h3>操作</h3>
+      <div class="btns">
+        <button id="cOpen">打开抽屉</button>
+        <button id="cPlugin" class="on">进插件管理</button>
+        <button id="cBack">返回</button>
+        <button id="cReset">重置</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>进入二级页时，抽屉怎么处理</h3>
+      <div class="btns">
+        <button id="modeClose" class="on">收起（上游真实）</button>
+        <button id="modeKeep">保持展开</button>
+      </div>
+      <p class="note" style="margin-top:10px">
+        <em>关键点</em>：二级页的层级在抽屉<em>之上</em>，所以抽屉开不开都不会盖住它。
+        两种模式在视觉上几乎一样，区别只在“返回后抽屉是否已经打开”。
+      </p>
+    </div>
+
+    <div class="box">
+      <h3>当前状态</h3>
+      <div class="state">
+        抽屉：<b id="sDrawer">关闭</b><br />
+        二级页：<b id="sTool">未打开</b><br />
+        层级：抽屉 45 &lt; 二级页 60
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>说明</h3>
+      <p class="note">
+        上游用 <em>Drawer + Stack</em> 两层导航：抽屉里只包首页一个 screen，
+        设置/插件/主题都是往<em>外层栈</em> push 的页面。所以：
+        <br />① push/pop 只动栈，首页与抽屉原样留在栈底；
+        <br />② 返回是栈行为，方向天然相反；
+        <br />③ 系统返回键和边缘侧滑都由栈处理，不需要手写。
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+  const phone   = document.getElementById('phone')
+  const screenEl= document.getElementById('screen')
+  const drawer  = document.getElementById('drawer')
+  const scrim   = document.getElementById('scrim')
+  const tool    = document.getElementById('tool')
+  const toolTitle = document.getElementById('toolTitle')
+
+  const sDrawer = document.getElementById('sDrawer')
+  const sTool   = document.getElementById('sTool')
+
+  let drawerOpen = false
+  let toolOpen = false
+  /** 'close' = 上游真实（进入二级页时收起抽屉）；'keep' = 保持展开 */
+  let enterMode = 'close'
+  /** 进入二级页前抽屉是否打开（返回时若要“保持展开”就恢复它） */
+  let drawerWasOpen = false
+
+  const W = () => phone.clientWidth
+
+  function syncUI() {
+    drawer.classList.toggle('open', drawerOpen)
+    scrim.classList.toggle('show', drawerOpen)
+    tool.classList.toggle('in', toolOpen)
+    sDrawer.textContent = drawerOpen ? '展开' : '关闭'
+    sTool.textContent = toolOpen ? '已打开' : '未打开'
+  }
+
+  function openDrawer() {
+    if (toolOpen) return
+    drawerOpen = true
+    syncUI()
+  }
+  function closeDrawer() {
+    drawerOpen = false
+    syncUI()
+  }
+
+  /**
+   * 进入二级页：
+   * 上游 = navigation.navigate(...) —— 抽屉会先收起，随后新页 push 上来（从右滑入）。
+   */
+  function enterTool(name) {
+    drawerWasOpen = drawerOpen
+    toolTitle.textContent = name
+    toolOpen = true
+    if (enterMode === 'close') {
+      closeDrawer()
+    } else {
+      // 保持展开：抽屉留着，但被二级页整个盖住（层级更高），看不到
+      drawer.classList.remove('open')
+      scrim.classList.remove('show')
+    }
+    syncUI()
+    tool.classList.add('in')
+  }
+
+  /** 返回：pop —— 二级页向右退出，首页与抽屉（按模式）恢复 */
+  function exitTool() {
+    if (!toolOpen) return
+    toolOpen = false
+    tool.classList.remove('in')
+    if (enterMode === 'keep' && drawerWasOpen) {
+      // 抽屉状态原样恢复（无动画感：等退出动画走完再瞬间展开）
+      setTimeout(() => {
+        drawer.classList.add('open')
+        scrim.classList.add('show')
+        drawerOpen = true
+        syncUI()
+      }, 320)
+    } else {
+      syncUI()
+    }
+  }
+
+  document.getElementById('btnBurger').onclick = openDrawer
+  document.getElementById('cOpen').onclick = openDrawer
+  document.getElementById('cBack').onclick = exitTool
+  document.getElementById('btnBack').onclick = exitTool
+  document.getElementById('cPlugin').onclick = () => enterTool('插件管理')
+  document.getElementById('itemPlugin').onclick = () => enterTool('插件管理')
+  document.getElementById('itemTheme').onclick = () => enterTool('主题管理')
+  document.getElementById('itemSetting').onclick = () => enterTool('设置')
+  scrim.onclick = closeDrawer
+
+  document.getElementById('cReset').onclick = () => {
+    toolOpen = false
+    drawerOpen = false
+    tool.classList.remove('in')
+    drawer.classList.remove('open')
+    scrim.classList.remove('show')
+    syncUI()
+  }
+
+  const modeClose = document.getElementById('modeClose')
+  const modeKeep  = document.getElementById('modeKeep')
+  modeClose.onclick = () => {
+    enterMode = 'close'
+    modeClose.classList.add('on'); modeKeep.classList.remove('on')
+  }
+  modeKeep.onclick = () => {
+    enterMode = 'keep'
+    modeKeep.classList.add('on'); modeClose.classList.remove('on')
+  }
+
+  // ── 左边缘右滑返回（模拟系统边缘手势） ──
+  let drag = null
+  const EDGE = 26          // 起手区域
+  const POP_RATIO = 0.28   // 超过这个比例松手 = 退出
+
+  screenEl.addEventListener('pointerdown', (e) => {
+    if (!toolOpen) return
+    const rect = screenEl.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    if (x > EDGE) return
+    drag = { startX: e.clientX }
+    tool.classList.add('dragging')
+  })
+
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const dx = Math.max(0, e.clientX - drag.startX)
+    tool.style.transform = `translateX(${dx}px)`
+  })
+
+  /**
+   * 松手：
+   *  · 超过 28% → 继续走到 100%，然后落定为「已关闭」
+   *  · 否则 → 回弹到 0
+   * 用 transitionend 收尾，避免清 inline 时出现跳帧。
+   */
+  window.addEventListener('pointerup', (e) => {
+    if (!drag) return
+    const dx = Math.max(0, e.clientX - drag.startX)
+    drag = null
+    tool.classList.remove('dragging')          // 恢复 transition
+
+    const pop = dx > W() * POP_RATIO
+    tool.style.transform = pop ? 'translateX(100%)' : 'translateX(0)'
+
+    const finish = () => {
+      tool.removeEventListener('transitionend', finish)
+      // 先摘掉 `.in`（目标变 100%），再清 inline —— 两帧目标一致，不跳
+      if (pop) tool.classList.remove('in')
+      tool.style.transform = ''
+      if (pop) {
+        toolOpen = false
+        if (enterMode === 'keep' && drawerWasOpen) {
+          drawer.classList.add('open')
+          scrim.classList.add('show')
+          drawerOpen = true
+        }
+        syncUI()
+      }
+    }
+    tool.addEventListener('transitionend', finish)
+  })
+
+  syncUI()
+</script>
+</body>
+</html>
