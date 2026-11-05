@@ -1,9 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Keyboard, TouchableOpacity, View } from 'react-native'
 
-import AnimatedSlideUpPanel, {
-  type AnimatedSlideUpPanelType,
-} from '@/components/common/AnimatedSlideUpPanel'
+import BottomSheet, { type BottomSheetType } from '@/components/common/BottomSheet'
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
@@ -15,7 +13,7 @@ import ScriptImportExport, {
 } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/ScriptImportExport'
 import { handleImportScript } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action'
 
-const HEADER_HEIGHT = 56
+const HEADER_HEIGHT = 52
 const ROW_HEIGHT = 54
 const URL_ROW_HEIGHT = 58
 const INPUT_BOX_HEIGHT = 40
@@ -33,7 +31,7 @@ type Mode = 'select' | 'url'
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
-    const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
+    const sheetRef = useRef<BottomSheetType>(null)
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
 
@@ -62,10 +60,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       [onVisibleChange]
     )
 
-    const handlePanelHide = () => {
-      onVisibleChange?.(false)
-    }
-
     const close = () => {
       urlInputRef.current?.blur()
       sheetRef.current?.setVisible(false)
@@ -82,7 +76,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       setMode('url')
       setTimeout(() => {
         urlInputRef.current?.focus()
-      }, 80)
+      }, 120)
     }
 
     const handleBackToSelect = () => {
@@ -114,8 +108,8 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
     return (
       <>
-        <AnimatedSlideUpPanel ref={sheetRef} onHide={handlePanelHide} inline keyboardAware>
-          <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
+        <BottomSheet ref={sheetRef} onHide={() => onVisibleChange?.(false)}>
+          <View style={styles.sheet}>
             {mode === 'select' ? (
               <>
                 <View style={styles.header}>
@@ -178,7 +172,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
             )}
             <View style={{ height: 8 }} />
           </View>
-        </AnimatedSlideUpPanel>
+        </BottomSheet>
 
         <ScriptImportExport ref={localImportRef} />
       </>
@@ -188,9 +182,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 
 const styles = createStyle({
   sheet: {
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    overflow: 'hidden',
+    paddingBottom: 4,
   },
   header: {
     height: HEADER_HEIGHT,

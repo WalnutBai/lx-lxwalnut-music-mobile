@@ -4,18 +4,17 @@ import { Keyboard } from 'react-native'
 export default () => {
   const [shown, setShown] = useState(false)
   const [keyboardHeight, setKeyboardHeight] = useState(0)
-  const [keyboardTop, setKeyboardTop] = useState(0)
 
   const handleKeyboardDidShow = (e) => {
+    // setShown(isShow)
+    // setKeyboardHeight(isShow ? e.endCoordinates.height : 0)
     setShown(true)
     setKeyboardHeight(e.endCoordinates.height)
-    setKeyboardTop(e.endCoordinates.screenY)
   }
 
   const handleKeyboardDidHide = () => {
     setShown(false)
     setKeyboardHeight(0)
-    setKeyboardTop(0)
   }
 
   useEffect(() => {
@@ -31,6 +30,5 @@ export default () => {
   return {
     keyboardShown: shown,
     keyboardHeight,
-    keyboardTop,
   }
 }
