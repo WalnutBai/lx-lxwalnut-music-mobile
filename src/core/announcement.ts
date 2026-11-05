@@ -1,4 +1,4 @@
-import { getAnnouncementInfo, DEBUG_MODE } from '@/utils/announcement'
+import { getAnnouncementInfo } from '@/utils/announcement'
 import announcementActions from '@/store/announcement/action'
 import announcementState from '@/store/announcement/state'
 import { getLocalAnnouncementId, saveLocalAnnouncementId } from '@/utils/data'
@@ -41,17 +41,6 @@ export const checkAnnouncement = async (silent = false) => {
       announcementInfo.announcementId === 'false'
     ) {
       announcementActions.setAnnouncementInfo({ status: 'idle' })
-      return
-    }
-
-    if (DEBUG_MODE) {
-      announcementActions.setAnnouncementInfo({
-        announcementInfo,
-        status: 'idle',
-      })
-      if (!silent) {
-        await showModal()
-      }
       return
     }
 
