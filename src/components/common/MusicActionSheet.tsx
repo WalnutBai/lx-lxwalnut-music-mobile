@@ -119,11 +119,6 @@ const MusicActionSheet = <M extends Menus>({
     <View
       style={[
         styles.container,
-        /*
-          2026-11-03 用户最终口径：「和侧栏**同样的效果**」—— 侧栏不只是实色底，
-          它还有**背景图**（按主题的模糊度 / 透明度画）。这里照抄侧栏那三层：
-            根底 → 页面底 → 背景图（opacity = 透明度，blur = 模糊度）
-        */
         { backgroundColor: theme['c-root-background'] },
       ]}
     >

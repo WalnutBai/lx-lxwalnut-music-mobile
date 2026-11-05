@@ -128,7 +128,6 @@ declare global {
       'common.sectionExpandedStatus': Record<string, boolean>
 
       'common.navOrder': NAV_ID_Type[]
-      /** 「我的」页当前选中的用户（持久化，重启后恢复；2026-11-02） */
       'common.myPageSource': 'local' | 'wy' | 'tx' | 'kg'
       'common.lastOnlinePlaylistNavId': 'nav_my_playlist' | 'nav_tx_playlist' | 'nav_kg_playlist'
       'common.lastDriveNavId': 'nav_onedrive' | 'nav_webdav'
@@ -143,8 +142,6 @@ declare global {
 
       'theme.dynamicBg': boolean
       'theme.dynamicBgGlobal': boolean
-
-      /** @deprecated 2026-11-03 删除：模糊度统一跟随主题，不再有「主题模糊渐变」开关 */
 
       'theme.blur': number
 

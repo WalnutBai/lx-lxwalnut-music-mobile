@@ -190,7 +190,6 @@ export default memo(() => {
   const theme = useTheme()
   const failureStrategy = useSettingValue('player.failureStrategy')
   const isEnableAutoToggleSource = useSettingValue('player.enableAutoToggleSource')
-  // 「设置内容器背景不透明度」滑杆已于 2026-11-02 删除：固定为它原来的默认值
   const subContainerOpacity = 30
 
   const subContentBg = (theme['c-content-background'] as string) || 'rgb(255, 255, 255)'

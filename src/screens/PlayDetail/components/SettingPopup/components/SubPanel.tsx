@@ -33,11 +33,6 @@ export interface SubPanelType {
   hide: () => void
 }
 
-/**
- * 二级面板打开时**先收起宿主面板**（播放页设置），关闭后再把它放回来。
- * 两个面板叠在一起视觉很差（用户 2026-11-03）。
- * 宿主在 `SettingPopup` 里用 `bindSubPanelParent` 登记自己的收起/展开方法。
- */
 let parentHide: (() => void) | null = null
 let parentShow: (() => void) | null = null
 
@@ -55,14 +50,6 @@ export const hideSubPanelParent = () => {
   parentHide?.()
 }
 
-/*
-  ⚠️ 宿主绑定走 Context（2026-11-03）。
-  模块级单例 `parentHide/parentShow` 有个致命问题：竖屏 + 横屏两棵树各挂一个
-  `SettingPopup`，都会调 `bindSubPanelParent`，**后挂载的覆盖先挂载的** ——
-  结果点「变速/音量」时 `parentHide` 关掉的是另一棵树（隐藏树）里的弹窗，
-  自己这个宿主纹丝不动，二级面板被压在下面 =「弹不出来」。
-  Context 保证 SubPanel 找到的是**它真正所在的那一个** SettingPopup。
-*/
 export const SubPanelHostContext = createContext<{
   hide: () => void
   show: () => void
@@ -74,15 +61,6 @@ interface Props {
   children: ReactNode
 }
 
-/**
- * 二级上滑面板（音量、字体大小这类从设置弹层里再展开的小面板）。
- *
- * ⚠️ 2026-11-03 用户：「子菜单没有适配小白条，背景封面也没改」。
- * 三处对齐主面板 / 侧栏：
- *   ① `inline` —— 页内渲染，底边能画进系统导航条（小白条）区域；
- *   ② 三层背景 —— 根底 → 页面底 → 背景图（透明度 / 模糊度取主题）；
- *   ③ 结构 —— 小横条 + 标题 + 关闭 ×（去掉原来是"顶栏"式的高条）。
- */
 const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, ref) => {
   const panelRef = useRef<AnimatedSlideUpPanelType>(null)
   // 宿主优先走 Context（自己所在的那个 SettingPopup），模块单例只作兜底

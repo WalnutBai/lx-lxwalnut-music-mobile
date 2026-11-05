@@ -307,17 +307,6 @@ const VerticalStyleTwo = memo(({ componentId }: { componentId: string }) => {
       if (cw === 0 || cy === 0) return
       lyricAnchorRef.current?.measureInWindow((ax, ay, aw) => {
         if (aw === 0 || ay < cy) return
-        /*
-          ⚠️ 横向只拒绝「整屏级别的偏移」（2026-11-03）。
-
-          `measureInWindow` 是窗口坐标。打开播放详情页 / PagerView 还没停到播放页时，
-          `ax - cx` 会带一整个屏宽的偏移（跑到最右）或大负值（跑到最左）——
-          这些是脏测量，用户看到的「歌词先出现在最左/最右，几秒后才归位」就是它们。
-
-          静止时锚点相对容器只有一层页面内边距（约 10~30px），
-          所以阈值取 120：容得下内边距，但跨页偏移（≥ 一屏宽，竖屏 ≥400）必然被拒。
-          ⚠️ 别再把阈值压到个位数——那会把所有正常测量全部拒掉，歌词直接不显示。
-        */
         const anchorOffsetX = ax - cx
         if (anchorOffsetX > 120 || anchorOffsetX < -40) return
         setOverlayLayout({

@@ -198,7 +198,6 @@ export default memo(({ bare = false }: Props) => {
         format={formatInt}
         onSlidingComplete={handleTintOpacityComplete}
       />
-      {/* 整行可点（2026-11-03 统一交互） */}
       <SelectRow
         label={t('setting_play_liquid_glass_style')}
         options={styleOptions}

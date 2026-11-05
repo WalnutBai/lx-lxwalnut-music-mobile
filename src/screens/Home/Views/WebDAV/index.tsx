@@ -233,7 +233,6 @@ export default memo(
     const [songs, setSongs] = useState<LX.WebDAV.MusicInfo[]>([])
     const [filterPath, setFilterPath] = useState<string | null>(null)
     const [folderLoading, setFolderLoading] = useState(false)
-    // 2026-11-04 用户要求：列表上方那条「已选择：路径 / 搜索 / 扫描 / 多选」整行删除，
     // 所以 scanText（进度）、searchVisible / searchText（搜索）、searchInputRef 一并移除；
     // 扫描与刷新合并成「下拉即可」的手势（见 `handlePullRefresh`）。
     const listRef = useRef<FlatList<LX.WebDAV.MusicInfo>>(null)
@@ -251,7 +250,6 @@ export default memo(
       return !!(settings['sync.webdav.url'] && settings['sync.webdav.username'])
     }, [])
 
-    // 只剩「按文件夹过滤」：搜索按钮已按用户要求删除，不再有关键词过滤这一层
     const filteredSongs = useMemo(() => {
       if (!filterPath) return songs
       return songs.filter((song) => {
@@ -556,15 +554,6 @@ export default memo(
       }
     }, [selectedFolder])
 
-    /**
-     * 下拉刷新 = **扫描 + 刷新**（2026-11-04 用户要求「下拉直接触发扫描，扫描加刷新」）。
-     *
-     * 原来「扫描」「刷新」是两个按钮：
-     * - 扫描 = `scanWebDAVSongs`（走网络拿云盘文件列表）；
-     * - 刷新 = `refreshTags`（读本地已下载文件的标签/封面）。
-     * 按钮行整行删掉后合成这一个手势：先扫云盘、再回读本地标签。
-     * 两段共用一个 `loading`（下拉动画中途不闪），失败各自 catch + toast。
-     */
     const handlePullRefresh = useCallback(async () => {
       if (loading) return
       if (!hasConfig) {
@@ -719,7 +708,6 @@ export default memo(
     )
 
     const renderConfig = () => (
-      /* 配置页：切到 config 时整段重挂载，各 `SectionCard` 依次入场（2026-11-04） */
       <EnterAnimPage active={activeTab === 'config'}>
         <ScrollView
           keyboardShouldPersistTaps="handled"

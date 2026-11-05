@@ -13,21 +13,6 @@ import { useWindowSize } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 
-/*
-  「在线平台显示」：平台 × 模块（首页 / 歌单 / 榜单 / 搜索）的显示矩阵。
-
-  数据键 `online.platformVisibility`，**缺省即显示**（见 `core/onlineVisibility.ts`）。
-  这里只负责改这张表，不做任何页面判断 —— 四个模块各自在取平台列表时用
-  `filterVisibleSourcesOrAll()` 过滤，并在当前平台被隐藏时回退到第一个可用平台。
-
-  2026-11-02 改版：一行一个平台（左名称 + 右多选下拉「全部 ⌄」），点开是四项带勾的列表，
-  最下面一行「关闭」。点选项只切换勾选、不关弹层；「关闭」只收起弹层。默认四项全勾。
-
-  2026-11-03 用户指出交互不一致：上面「语言 / 分享方式 / 强制横屏」那些行是**点整行**
-  就弹下拉，这里却只有点右侧「全部」才响应。现在整行都是热区（`PlatformRow`），
-  右侧触发器只负责显示（`pointerEvents="none"`），点哪儿都调同一个 `show()`。
-*/
-
 const PLATFORM_LABEL: Record<LX.OnlinePlatformId, keyof Message> = {
   kw: 'source_kw',
   kg: 'source_kg',

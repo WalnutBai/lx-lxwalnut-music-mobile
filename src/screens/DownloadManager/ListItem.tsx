@@ -210,12 +210,6 @@ export default memo(
       <View
         style={[
           styles.card,
-          /*
-            ⚠️ 2026-11-03 用户：「下载界面的卡片和全局卡片不是一个色调」。
-            原来用的是 `c-primary-background`（**主色浅染**那一档），
-            在暗色壁纸主题下是一块偏白的板，和全站卡片（`c-surface` / 玻璃面）差一档色温。
-            统一到 `surface` 体系：有壁纸时是玻璃纱、纯色主题时是主题实色面。
-          */
           {
             // 与侧栏同款：半透明玻璃纱
             backgroundColor: surface.surface,

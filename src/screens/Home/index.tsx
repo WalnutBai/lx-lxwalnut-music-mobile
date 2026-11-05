@@ -58,18 +58,7 @@ export default ({ componentId }: Props) => {
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const playerBarInContentColumn = isHorizontalMode && isFixedBottomPlayer
-  /*
-    设置 / 插件管理 / 下载管理不显示底部播放器（2026-11-02 用户要求）。
-    判定收敛在 `useHideBottomPlayer()`，三个挂载点 + 底部留白都消费它，不在这里另写 navId 比较。
-  */
   const hideBottomPlayer = useHideBottomPlayer()
-  /*
-    显隐过渡（2026-11-02 用户要求）：「渐渐地缩回去，从上至下缩到屏幕外侧，然后再从下至上展开」。
-
-    隐藏时**不能直接卸载** PlayerBar（那样是瞬间消失），保持挂载、用 `translateY` 把整条推到
-    屏幕下方之外；恢复时再推回原位。位移量 = 播放栏实测高度（已含胶囊 + 上下内距 + 底部安全区）
-    + 用户设的悬浮下边距 + 余量；实测还没上报时退回 `PLAYER_BAR_SAFE_HEIGHT`。
-  */
   const measuredPlayerHeight = useMeasuredPlayerBarHeight()
   const floatingBottomMargin = useSettingValue('player.floatingPlayerBottomMargin') ?? 0
   const playerOutDistance =
@@ -186,10 +175,6 @@ export default ({ componentId }: Props) => {
 
   useBackHandler(
     useCallback(() => {
-      /*
-        2026-11-04：这里以前只打印一行"触发 → 返回=true"，看不出**走了哪个分支**。
-        下面每个分支都带编号打日志，日志能直接回答"这一下到底被谁吃了"。
-      */
       const nav = commonState.navActiveId
       const online = ONLINE_PLAYLIST_GROUP.includes(nav)
       const mylistBack = getMylistBackHandler()

@@ -252,26 +252,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             orientation: lockLandscape ? ['landscape'] : ['portrait', 'landscape'],
           },
           animations: {
-            /*
-              进入 / 退出：横向平移 + 底页视差，对齐 MusicFree（`slide_from_right`，约 300ms）。
-
-              ⚠️ 必须写成 `content.enter` / `content.exit` 两段，**不能**用
-              `content: { translationX }` 这种扁平写法 —— 安卓侧 `ViewAnimationOptions.parse`
-              只读 `enter` / `exit`，扁平字段会被静默丢掉（此前那版就是写平的，
-              所以安卓上根本没有动画）。语义：
-                push.enter = 新入栈的播放页（右 → 原位）
-                push.exit  = 被覆盖的旧页（原位 → 左移 30%，视差）
-                pop.enter  = 重新露出的旧页（-30% → 原位）
-                pop.exit   = 正在弹出的播放页（原位 → 右侧屏外）
-
-              ⚠️ `waitForRender` 必须开着（2026-11-03 实测）。
-              这是 RNN 与 React Navigation 的机制差异：RNN 的 `Navigation.push` 先创建原生
-              页面控制器，再等 JS 把内容渲染进去；不等的话，滑进来的就是一个**空壳**
-              —— 用户看到 A 对着一块黑屏做位移，滑完 B 才"啪"地盖上（假平移）。
-              MusicFree 用的是 React Navigation，页面在 JS 里同步挂载，转场开始时内容已经在树里。
-
-              所以代价逃不掉：动画要等目标页首帧。能优化的只剩"首帧要多久"。
-            */
             push: skipAnimation
               ? { waitForRender: true }
               : {
@@ -353,14 +333,6 @@ export function pushVisualizerScreen(componentId: string) {
   })
 }
 
-/**
- * 把工具页（插件管理 / 主题 / 下载 …）作为**独立 screen** push 上去（2026-11-03）。
- *
- * 与在首页 pager 里翻页的区别，正是用户要的那几点：
- * · push 是栈行为：新页从右滑入，旧页留在栈里（不卸载、抽屉状态不动）；
- * · pop 是反向转场，系统返回键与边缘侧滑都由栈处理（不用自己写 BackHandler）；
- * · 关闭时只是 pop，底层页面原样还在。
- */
 export function pushToolPageScreen(componentId: string, page: 'plugin' | 'theme' | 'download') {
   const theme = themeState.theme
   void Navigation.push(componentId, {
@@ -706,12 +678,6 @@ export function pushArtistDetailScreen(
           backgroundColor: 'transparent',
         },
         layout: {
-          /*
-            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
-            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
-            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
-            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
-          */
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
@@ -742,12 +708,6 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
           backgroundColor: 'transparent',
         },
         layout: {
-          /*
-            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
-            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
-            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
-            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
-          */
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
@@ -823,12 +783,6 @@ export function pushDownloadManagerScreen(componentId: string) {
           backgroundColor: 'transparent',
         },
         layout: {
-          /*
-            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
-            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
-            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
-            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
-          */
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
@@ -855,12 +809,6 @@ export function pushPlayStatsScreen(componentId: string) {
           backgroundColor: 'transparent',
         },
         layout: {
-          /*
-            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
-            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
-            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
-            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
-          */
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
@@ -893,12 +841,6 @@ export function pushSimilarSongsScreen(
           backgroundColor: 'transparent',
         },
         layout: {
-          /*
-            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
-            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
-            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
-            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
-          */
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },
@@ -928,12 +870,6 @@ export function pushThemeEditorScreen(componentId: string, themeId?: string) {
           backgroundColor: 'transparent',
         },
         layout: {
-          /*
-            ⚠️ 必须是不透明色（`c-page-base`），不能用半透明的 `c-content-background`
-            （本主题里它是 #0000001F）。半透明时，push 的那 300ms 里新页面是"透明"的，
-            会直接透出下面的旧页面 —— 用户看到的就是"先变透明，然后突然出现界面"。
-            `c-page-base` 是主题里压平过的不透明页面底色（theme/themes/index.ts 的 pageBase）。
-          */
           componentBackgroundColor: theme['c-page-base'],
           fitSystemWindows: false,
         },

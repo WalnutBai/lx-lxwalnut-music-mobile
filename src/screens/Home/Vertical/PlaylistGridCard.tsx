@@ -1,13 +1,3 @@
-/**
- * 竖版歌单卡（封面在上、标题在下）—— **全应用唯一实现**。
- *
- * 2026-11-03 用户要求「所有歌单抽成一套代码，只调用不复写」：
- * 首页的「推荐歌单」和榜单页的「歌单广场 / 排行榜」原本各写一套竖卡，
- * 现在统一走这里。横版行（封面在左 + ⋮ 菜单）在 `PlaylistManage.PlaylistRowItem`。
- *
- * 从 `LeaderboardPage.tsx` 原 `GridCard` 原样搬出（props 与样式都没改），
- * 只是多了 `playCount` 可选角标、封面缺省时回退为名称前两字。
- */
 import { memo } from 'react'
 import { TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'

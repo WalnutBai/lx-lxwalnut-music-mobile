@@ -30,20 +30,6 @@ interface Props {
   buttons?: PageModalButton[]
 }
 
-/**
- * 「公告」样式的通用弹窗（2026-11-04）。
- *
- * ⚠️ 这里的外观**必须以公告弹窗原样为准**，不要另起一套：
- * - 外壳直接复用 `navigation/components/ModalContent`（遮罩 rgba(50,50,50,.3)、卡片圆角 4、
- *   顶部 20 高的 `c-primary-light-100-alpha-100` 色条、maxWidth 90% / minWidth 320 / maxHeight 78%）；
- * - 标题 18 加粗居中、下间距 15；正文滚动区 maxHeight 250；
- * - 页码居中 `1 / 2`；
- * - 按钮行：`padding 15` + `marginTop 10`，每颗 `flex 1 / minWidth 80 / 圆角 4 / 上下 10 左右 8`，
- *   底色 `c-button-background`，主按钮 `c-primary` + `c-on-primary`，禁用压到 0.45。
- *
- * 用户 2026-11-04 明确骂过一次「把公告风格改成了更新风格」—— 之前这层用了圆角 16 的卡片、
- * 44 高的胶囊按钮和右上角 X，那是另一套。改样式请以 `AnnouncementModal` 的样式表为准。
- */
 export default ({ visible, onClose, title, pages, children, buttons }: Props) => {
   const theme = useTheme()
 
@@ -114,11 +100,6 @@ export default ({ visible, onClose, title, pages, children, buttons }: Props) =>
     <Modal
       transparent
       visible={visible}
-      /*
-        `animationType="none"`：展开动画由内部的 `ModalContent` 统一做
-        （scale 0.92 → 1 + 淡入），这里再加一层 fade 会变成"闪两下"。
-        2026-11-04 用户要求弹窗要"展开"出场、且不要遮罩层。
-      */
       animationType="none"
       statusBarTranslucent
       onRequestClose={onClose}

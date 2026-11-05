@@ -152,13 +152,6 @@ const mergeSetting = (
     const sanitizedStatus = Object.fromEntries(
       Object.entries(currentStatus).filter(([id]) => allowedIds[id as NAV_ID_Type])
     )
-    /*
-      ⚠️ 「下载」在新版里从「动作行」变回**导航页**（2026-11-03）。老盘上可能还留着
-      用户当年在「导航设置」里关掉它时写下的 `nav_download: false` —— 那条 false 会让
-      侧栏完全不显示这一行（表现就是「我改了，但菜单里看不到下载」）。
-      这里直接把这个键**删掉**，让它回落到 `navStatus[id] ?? true`（显示）。
-      幂等：下次启动已经没这个键，什么都不做。
-    */
     delete sanitizedStatus.nav_download
     for (const [id, visible] of Object.entries(defaultSetting['common.navStatus'])) {
       if (!(id in sanitizedStatus)) sanitizedStatus[id] = visible
@@ -338,17 +331,6 @@ export const initSetting = async () => {
     if (typeof bgOpacity === 'number' && (bgOpacity < 30 || bgOpacity > 100)) {
       setting['theme.bottomPlayerBgOpacity'] = Math.min(100, Math.max(30, Math.round(bgOpacity)))
     }
-    /*
-      播放详情「播放信息」：2026-11-03 三颗开关删除，平台与音质改为**恒显示**。
-
-      ⚠️ 只删 UI 是不够的：老用户盘上（以及云同步 / 备份导入回来的）可能是 `false`。
-      消费点虽然已经不看这两个键，但值必须一起归位，否则：
-        - 导出备份 / 同步给其它旧版客户端时，对方会按 false 把平台和音质藏起来；
-        - 以后谁再读一次这个键，用户就成了"永远是关的、还找不到开关"。
-      无条件（不看 version）置 true，幂等 —— 和上面两个钳制同一个理由。
-      「显示专辑」（`playDetail.isShowAlbumName`）是**功能整块删除**，反过来强制 false，
-      保证任何残留读取都不会再把专辑行渲染出来。
-    */
     if (setting['playDetail.isShowSource'] !== true) setting['playDetail.isShowSource'] = true
     if (setting['playDetail.isShowQuality'] !== true) setting['playDetail.isShowQuality'] = true
     if (setting['playDetail.isShowAlbumName'] !== false) {

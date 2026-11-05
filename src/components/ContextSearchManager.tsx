@@ -61,10 +61,6 @@ export default memo(() => {
         )
         return
       case 'setting':
-        /*
-          2026-11-02：「主题与布局」已从设置页移出、变成侧栏独立页（`nav_theme`），
-          所以主题相关的搜索结果直接切到那一页；其余的仍进设置详情层。
-        */
         if (item.groupId === 'theme') {
           setNavActiveId('nav_theme')
           return

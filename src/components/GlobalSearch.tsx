@@ -14,12 +14,6 @@ const GlobalSearch = () => {
   const theme = useTheme()
   const surface = useSurface()
   const navId = useNavActiveId()
-  /*
-    ⚠️ 设置页现在是**工具层**（`ToolOverlay`）盖在当前 nav 上的，`navActiveId` 可能还是
-    下面那一页（比如 `nav_love`），于是 scope 判成 `online`、placeholder 变成「搜索歌曲」。
-    用户 2026-11-04 报的就是这个：「我在设置界面，却显示搜索某个歌曲」。
-    工具层开着设置时，直接按设置 scope 走（优先级高于 nav）。
-  */
   const toolPage = useToolPage()
   const scope = toolPage === 'setting' ? 'setting' : getSearchScope(navId)
   const [text, setText] = useState('')

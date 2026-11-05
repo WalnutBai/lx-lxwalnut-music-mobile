@@ -26,16 +26,6 @@ export default memo(({ title, subtitle, right, onBack }: Props) => {
   const theme = useTheme()
   const surface = useSurface()
   const statusBarHeight = useStatusbarHeight()
-  /*
-    顶部左边那颗按钮**只有一个规则**（2026-11-03 第三版，前面两版都在猜当前页，结果一改全错）：
-
-      · 传了 `onBack` → 返回箭头，点了执行它；
-      · 没传 → 汉堡（开抽屉）。
-
-    不再在这里判断"当前是不是工具页" —— 那需要读 `navActiveId`，而它在页面切换/恢复时
-    未必是当前可见页，一猜错就把所有页一起改了。判断交给**页面自己**：
-    插件管理 / 主题管理 / 下载三页显式传 `onBack`，其余页面不传。
-  */
   const handleBack = onBack
 
   return (

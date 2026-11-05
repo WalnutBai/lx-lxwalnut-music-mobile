@@ -26,11 +26,6 @@ import SourceTest from '../settings/SourceTest'
 import { SectionCard } from '../components/Section'
 import { EnterAnimProvider } from '../components/EnterAnim'
 
-/*
-  2026-11-02：`theme`（主题与布局）整组移出 —— 变成侧栏「主题管理」独立页（`Home/Views/Theme`）。
-  ⚠️ 但**桌面歌词没有跟着走**：用户明确「我只是把主题设置单独拉出来，并不是说把歌词也带出来」，
-  所以它留在设置首页，用 `lyric` 这一组占住原来「主题与布局」的位置（content 之后、data 之前）。
-*/
 type GroupId = 'play' | 'basic' | 'content' | 'lyric' | 'data' | 'about'
 
 type SettingGroup = {
@@ -105,7 +100,6 @@ const GroupRow = memo(
     const fontSizeMultiplier = useFontSize()
     const s = (size: number) => Math.round(size * scale)
     const st = (size: number) => Math.round(size * scale * fontSizeMultiplier)
-    // 入场动画由 `SectionCard` 本体负责（2026-11-04 下沉），这里不要再包一层
     return (
       <SectionCard contentStyle={styles.groupCard}>
         <TouchableOpacity
@@ -183,14 +177,6 @@ export default memo(() => {
     applySolo()
     return subscribeSettingSolo(applySolo)
   }, [applySolo])
-  /*
-    ⚠️ 2026-11-03 用户：「进了设置界面，它直接变成音源测试界面，再也回不去」。
-    根因：`soloGroup` 是组件内 state，而设置页在 Dock 里**常驻不卸载** ——
-    从插件管理点「音源测试」进来后，这个 state 就一直留着；
-    之后再从侧栏点「设置」，看到的还是上一轮的独占详情。
-    这里补一条：**只要离开设置页（nav 切走），就把独占详情清掉**，
-    下次进设置一定是分组列表。
-  */
   const navActiveId = useNavActiveId()
   useEffect(() => {
     if (navActiveId !== 'nav_setting' && soloGroup != null) {

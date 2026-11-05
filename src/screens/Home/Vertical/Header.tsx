@@ -71,11 +71,6 @@ const LeftHeader = ({
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
-  /*
-    非实体界面（工具栏那几页：小爱协同 / 下载 / 插件 / 主题 / 设置）：
-    左上角应该是**返回**，不是汉堡 —— 它们是叠在实体页之上的次级页（用户 2026-11-03 要求）。
-    返回目标 = 最近停留的那个实体页（`v3BackNav`）。
-  */
   // 只认工具页白名单：认不出来 → 汉堡（绝不吃掉实体页的抽屉入口）
   const isToolPage = TOOL_NAV_IDS.includes(id)
   const showBackButton = isSettingDetail || isToolPage
@@ -148,11 +143,6 @@ const RightHeader = ({ navId }: { navId: CommonState['navActiveId'] }) => {
   const isSearchPage = id === 'nav_search'
   const showSearchEntry = id === 'nav_setting'
   const canOpenMenu = true
-  /*
-    非实体界面（工具栏那几页：小爱协同 / 下载 / 插件 / 主题 / 设置）：
-    左上角应该是**返回**，不是汉堡 —— 它们是叠在实体页之上的次级页（用户 2026-11-03 要求）。
-    返回目标 = 最近停留的那个实体页（`v3BackNav`）。
-  */
   // 只认工具页白名单：认不出来 → 汉堡（绝不吃掉实体页的抽屉入口）
   const isToolPage = TOOL_NAV_IDS.includes(id)
   const showBackButton = isSettingDetail || isToolPage
@@ -220,7 +210,6 @@ export const isOwnHeaderPage = (navActiveId: string) => {
     navActiveId === 'nav_plaza_songlist' ||
     navActiveId === 'nav_plugin_manage' ||
     navActiveId === 'nav_theme' ||
-    // 下载：独立 pager 页，页内自带「下载」标题栏（2026-11-03）
     navActiveId === 'nav_download'
   )
 }

@@ -23,14 +23,6 @@ export default memo(({ pic }: { pic?: string }) => {
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
 
-  /*
-    ⚠️ 2026-11-03 修复（用户：「非自定义主题自带的图片比例异常 / 内容被截断」）：
-    这里原先只认 **字符串** 的 `themeBg`（用户导入的 uri），把**预设主题内置的
-    `require()` 图（number）当成"没有壁纸"** 直接跳过 —— 于是歌单/专辑/歌手详情页
-    退回去用本页封面（一张方图）铺满整屏，`resizeMode="cover"` 把它按屏高放大裁切，
-    看起来就是"比例异常、内容被截断"。
-    预设主题的内置图同样是壁纸，必须参与优先级。
-  */
   const themeBgSource =
     typeof themeBg === 'string' && themeBg
       ? themeBg

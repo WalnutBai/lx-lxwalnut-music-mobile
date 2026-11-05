@@ -16,16 +16,6 @@ export interface SourceTestPageType {
   show: () => void
 }
 
-/**
- * 「音源测试」独立界面（2026-11-03）—— 与「插件排序」同一种进入方式：
- * 自己是一个全屏 `Modal`，盖在插件管理之上，返回即退出。
- *
- * ⚠️ 背景**不再复用 `PageContent`**：
- * `PageContent` 的背景是按 `windowSize` 钉死尺寸画的，放进 `Modal`（Dialog 窗口比窗口矮）
- * 里就变成"被放大裁切"的一整屏 —— 用户反馈"进去之后后面的背景突然变大"。
- * 这里改成与 `PluginSort` 完全一致的三层写法，用 `absoluteFill` 铺满**当前窗口**：
- *   根底 → 页面底 → 壁纸（透明度 / 模糊度取主题）
- */
 export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   const modalRef = useRef<ModalType>(null)
   const [visible, setVisible] = useState(false)
@@ -38,12 +28,6 @@ export default forwardRef<SourceTestPageType, {}>((_props, ref) => {
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  /*
-    ⚠️ 2026-11-03 用户：「竖屏进这个页面，用的却是横屏那张背景图」。
-    原来这里写死了 `bg-image-landscape || bg-image`（横屏优先），
-    没看当前方向 —— 竖屏自然也拿到横屏图，被 cover 裁成一团。
-    现在按实际方向取，与 `PageContent` / 侧栏同一套规则。
-  */
   const isLandscapeNow = windowWidth > windowHeight
   const themeBg = isLandscapeNow
     ? theme['bg-image-landscape'] || theme['bg-image']

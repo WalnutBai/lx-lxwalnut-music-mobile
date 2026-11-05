@@ -85,12 +85,6 @@ let loveCountCache: number | null = null
 
 let auditionCountCache: number | null = null
 
-/*
-  2026-11-03：`sourceCache`（模块级内存缓存）**已删除**。
-  它是「切换用户没有记忆」的根源之一：模块变量在 App 重启后回到初值，
-  而设置里存的值永远读不到（因为 state 只在首帧读一次）。现在只认设置。
-*/
-
 export default memo(
   ({
     onOpenPlaylist,
@@ -112,14 +106,6 @@ export default memo(
     const [loveCount, setLoveCount] = useState(() => loveCountCache ?? 0)
     const [auditionCount, setAuditionCount] = useState(() => auditionCountCache ?? 0)
 
-    /*
-      当前用户来源：**唯一数据源 = 设置 `common.myPageSource`**（2026-11-03 第三版）。
-
-      前两版都栽在同一个地方：用 `useState(() => 设置值)` 只读**首帧**，
-      而设置是启动后异步就绪的，首帧恒为默认 'local'，之后 state 再也不跟设置同步 ——
-      表现就是"无论怎么切、重载都回到本地"。
-      现在直接 `useSettingValue` 派生：设置一变就重渲染，重启也按落盘值恢复，不存在两份状态。
-    */
     const source = useSettingValue('common.myPageSource') as MyPageSource
     const setSource = useCallback((id: MyPageSource) => {
       if (__DEV__) console.log(`[MyPage] 切换用户 → ${id}`)
@@ -490,16 +476,6 @@ export default memo(
             const result = await wyApi.dailyRec.getList(settingState.setting['common.wy_cookie'])
             songs = result?.list ?? []
           } else if (source === 'tx' && kind === 'daily') {
-            /*
-              ⚠️ 2026-11-03 根治「QQ 每日推荐」：**不复制歌曲，直接打开平台那个歌单**。
-              QQ 的每日推荐本来就是一个真实歌单（「每日30首」），有 playlistId。
-              之前我们把它当成"一包歌"抄进本地临时歌单，结果是：
-                · 抄来的结构不完整（无 id / 无封面 / 无音质）→ 只显示 1 首；
-                · 详情页头部还残留上次「我喜欢」的 442 首 / 播放 1822；
-                · 内容其实来自猜你喜欢，不是每日推荐。
-              现在拿歌单 id 交给 `SonglistDetail`（和"我的收藏"完全同一条路径），
-              封面、音质、曲数、播放量全部由接口给。
-            */
             const playlistId = await txApi.dailyRec.findDailyPlaylistCardId()
             if (!playlistId) {
               toast(t('no_content_available'))
@@ -824,12 +800,6 @@ export default memo(
               onPress={() => {}}
               style={[
                 styles.sheetPanel,
-                /*
-                  ⚠️ 2026-11-03 用户：「用户登录的卡片和底栏那种暗黑卡片不是一套」。
-                  原来用 `c-content-background`（12% 黑，半透明）→ 灰纱，壁纸透上来。
-                  改成底栏同款：`c-music-bar`（底部播放条那个暗色），没设过就用实心的
-                  页面底 `c-page-base`。
-                */
                 {
                   backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                   borderColor: theme['c-surface-border'],

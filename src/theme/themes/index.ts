@@ -179,11 +179,6 @@ const extractZipImage = async (
   return `file://${imgPath}`
 }
 
-/*
-  2026-11-03：`applyDarkMaskDefault`（导入主题时自动写 `enable-dark-mask='true'`）已删除。
-  暗色蒙版改成**暗色模式常驻**，不再读主题里的这个键，写它只会让人误以为还有开关。
-*/
-
 export const importThemeFromFile = async (filePath: string): Promise<LX.Theme | null> => {
   try {
     const isZip = filePath.toLowerCase().endsWith('.zip')
@@ -634,13 +629,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     const n = Number(raw)
     return Number.isFinite(n) ? n : fallback
   }
-  /**
-   * 读「模糊度 / 透明度」：**当前配置 → 另一份配置 → 默认值**。
-   *
-   * ⚠️ 2026-11-03 用户：「编辑主题里拖完滑杆，返回后没效果」。
-   * 主题有亮/暗两份配置，而这两个值不分亮暗。编辑器默认写「亮色」，
-   * 而 App 当时跑在「暗色」——只读当前那份就等于没设。这里两份都认。
-   */
   const readBgNum = (key: 'bg-blur' | 'bg-opacity', fallback: number): number => {
     const pick = (raw: string | undefined): number | null => {
       if (raw == null || raw === '') return null
@@ -661,26 +649,7 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     const luma = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
     return luma < 128 ? '#000000' : '#ffffff'
   }
-  /*
-    ⚠️ 2026-11-02 回滚（用户：「你把我的整个背景变成全黑了，立刻恢复」）。
-    这里一度改成「压实成不透明色」——而自定义背景主题的页面底是 `#0000001F`，
-    压到黑上就是**纯黑**：整个页面栈（12% 黑）叠在纯黑上，壁纸也被压掉，全局发黑。
-    恢复原口径：应用底不透明才用它，否则沿用内容底色（半透明，让下层的窗口/图参与合成）。
-  */
   const rootBackground = isOpaqueColor(appBackground) ? appBackground : contentBackground
-  /*
-    ⚠️ 2026-11-02 最终修正：`c-backdrop` 太透时**抬到不透明度下限**。
-
-    老主题（在「弹窗浮层背景色」这一格出现之前创建的）没有这个键，于是落到
-    `contentBackground` —— 壁纸主题下那是 `#0000001F`（**12% 黑**）。
-    把 12% 黑铺在播放列表 / 更多菜单 / 所有弹层上，等于**完全透明**：
-    底下的页面整块透上来（用户截图：设置页的「小爱协同播放」「自动换歌速度」全在播放列表里）；
-    而他之前看到的「纯黑」是另一版（压实过），两个极端都是错的。
-
-    规则：
-      · alpha >= 0.5 → 用主题自己的值；
-      · alpha < 0.5  → 同色相加 alpha 到 **0.62**（= 上游 `customBackgroundSurfaceColors.backdrop`）。
-  */
   const rawBackdrop =
     (theme.config.extInfo['c-backdrop'] as string | undefined) || contentBackground
   const backdropColor = (() => {
@@ -689,15 +658,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     if (c[3] >= 0.5) return rawBackdrop
     return `rgba(${c[0]}, ${c[1]}, ${c[2]}, 0.62)`
   })()
-  /*
-    ⚠️ 2026-11-03 「搜索类型下拉把列表透上来了，字全叠在一起」。
-    `c-backdrop` 在自定义背景主题下只有 62%（上游也是），当作**菜单底**时
-    底下的榜单/搜索列表会整块透上来 —— 上游那种 backdrop 是铺在"被遮罩的页面"上，
-    我们这里是浮在**可读内容**上的下拉菜单，半透明就会串字。
-
-    规则：浮层底保留主题色相，但**把 alpha 抬到 0.88 以上**（足够挡住底下内容，
-    仍能透出极淡的背景氛围）。想更实就在主题里把「弹窗浮层背景色」的 alpha 调高。
-  */
   const popupBackground = (() => {
     const c = parseRgba(backdropColor)
     if (!c) return backdropColor
@@ -708,16 +668,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     contentBackground,
     flattenToOpaque(rootBackground, flattenBaseOf(rootBackground))
   )
-  /*
-    ⚠️ 2026-11-03 用户：「我的页面的卡片和侧栏的矩形不是一个效果」。
-    侧栏卡片是 `surface.surface`（40% 黑的玻璃纱）。玻璃纱是**半透明**，最终颜色取决于
-    它压在什么东西上：侧栏底下是 `c-root-background`（实色深底），我的页面底下是
-    「壁纸 83%」，亮一档 → 同一块 40% 黑，在侧栏看起来更暗、在“我的”看起来更浅。
-    所以「同一套参数」并不等于「同一个观感」。
-
-    这里多算一个**不透明卡面** `c-card`（玻璃纱压到页面底上），所有卡片统一用它，
-    无论底下是壁纸还是实色底，卡片颜色都一样。
-  */
   const cardFace = flattenToOpaque(surfaceBase, pageBase)
 
   const srgbToLinear = (c: number) => {
@@ -778,16 +728,6 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-backdrop': backdropColor,
     'c-root-background': rootBackground,
     'c-input-background': inputBackground,
-    /*
-      ⚠️ 2026-11-03 用户：「预设主题的壁纸糊成一坨」，对照上游是**清晰的**。
-      根因：这两个值原来有全局默认（模糊 20 / 透明度 60），而预设主题的 extInfo 里
-      根本没有这两项 —— 于是**每个内置主题都被强行套上 20 的模糊**，糊成一片。
-      上游的预设主题是「图直接铺、不模糊」。
-
-      现在：**没声明就按"不模糊、不透明"**（0 / 100）。只有主题自己设置过
-      （新建主题的种子会写 20 / 60，用户拖过滑杆也会写）才生效 ——
-      也就不会再出现"改一个主题、别的主题跟着变糊"。
-    */
     'bg-blur': readBgNum('bg-blur', 0),
     'bg-opacity': readBgNum('bg-opacity', 100),
     'c-liked': theme.config.extInfo['c-liked']!,

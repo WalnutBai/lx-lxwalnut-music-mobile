@@ -77,11 +77,6 @@ const defaultSetting: LX.AppSetting = {
   },
 
   'common.navOrder': [...SIDEBAR_NAV_IDS],
-  /*
-    「我的」页当前选中的用户（2026-11-02 用户报「切换用户没有记忆性」）。
-    原来这个选择只存在一个模块级变量里，App 一重启就回到本地。
-    现在落进设置：'local' | 'wy' | 'tx' | 'kg'。
-  */
   'common.myPageSource': 'local',
 
   'common.lastOnlinePlaylistNavId': 'nav_my_playlist',
@@ -277,7 +272,6 @@ const defaultSetting: LX.AppSetting = {
   'theme.hideBgDark': false,
   'theme.dynamicBg': true,
   'theme.dynamicBgGlobal': false,
-  // 'theme.gradientBg'（主题模糊渐变）已于 2026-11-03 删除，模糊度统一跟随主题
   'theme.blur': 20,
   'theme.fontShadow': false,
   'theme.isLandscapeStretch': false,

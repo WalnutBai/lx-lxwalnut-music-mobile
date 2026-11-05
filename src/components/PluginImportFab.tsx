@@ -7,16 +7,6 @@ const FAB_SIZE = 56
 const FAB_CROSS = 22
 const FAB_BAR = 2
 
-/**
- * 插件管理页右下角的「安装插件」悬浮按钮。
- *
- * 2026-11-02 改：点它不再弹 `DorpDownMenu`（贴着按钮往下掉的小菜单），
- * 而是由宿主（`PluginManage`）打开 `PluginInstallSheet` —— 与上游 MusicFree 一致，
- * **从下往上**升起一块「安装插件」面板。
- *
- * ⚠️ 面板本身**不在这里渲染**：它是 `inline` 的页内覆盖层，必须挂在页面根节点上
- * （挂在这个 absolute 小容器里，覆盖层只有按钮那么大）。这里只负责按钮本身。
- */
 export default memo(
   ({
     bottom,

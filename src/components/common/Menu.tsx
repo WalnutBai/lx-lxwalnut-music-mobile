@@ -45,11 +45,6 @@ const styles = createStyle({
     // borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'lightgray',
     borderRadius: 10,
-    /*
-      ⚠️ 底色一律由调用处的 `c-popup-background` 给（这里曾写死 `'white'`）；
-      也不要 `elevation` —— 被 `overflow: hidden` 裁进圆角后会变成菜单内部一块矩形亮斑
-      （用户 2026-11-02：「每个展开框里都藏着一个更浅的正方形」）。
-    */
     overflow: 'hidden',
   },
   menuItem: {
@@ -120,13 +115,6 @@ const Menu = ({
     const rightSpace = windowSize.width - buttonPosition.x - menuWidth
     const showInBottom = bottomSpace >= menuHeight
     const showInRight = rightSpace >= 0
-    /*
-      ⚠️ 2026-11-02 用户：「底部还是截断的」。
-      翻转判据只保证「往上弹」时不会超出屏幕顶部，**没保证不超出底部**：
-      按钮贴底（插件管理页那颗 FAB）时 `buttonPosition.y` 已经接近屏底，
-      `y - menuHeight` 算出来可能仍大于「屏高 - 菜单高」，菜单下半截就被切在屏幕外。
-      这里统一夹到 `[8, 屏高 - 菜单高 - 8]`，任何位置都完整可见。
-    */
     const maxTop = Math.max(8, windowSize.height - menuHeight - 8)
     const frameStyle: {
       height: number
@@ -337,11 +325,6 @@ const Component = <M extends Menus>(
         ref={sheetRef}
         onHide={onHide}
         height={Math.min(calculatedSheetHeight, maxSheetHeight)}
-        /*
-          2026-11-03 `inline`：页内渲染才能盖到屏幕最底的**小白条区域**（和播放列表一致）。
-          之前为了压住迷你播放器改回 Modal，代价就是这条白条露出来。
-          现由 `AnimatedSlideUpPanel` 的覆盖层 zIndex 提到 200 解决层级，无需退回 Modal。
-        */
         inline
         showBackdrop={false}
       >

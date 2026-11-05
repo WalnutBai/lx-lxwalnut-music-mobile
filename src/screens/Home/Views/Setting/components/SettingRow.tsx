@@ -23,11 +23,6 @@ export default memo(({ label, desc, right, onPress, disabled = false }: SettingR
   const k = getPageScaleSoft(width)
   const s = (v: number) => Math.round(v * k)
 
-  /*
-    2026-11-03 用户要求：设置里的行**不要水波纹（涟漪）**，统一成「按下整行轻微变暗」这种
-    普通反馈 —— 与「在线平台功能显示」那些行（`TouchableOpacity activeOpacity`）一致。
-    原来这里是 `android_ripple`，点一下会从手指处扩散一圈主色，观感和其它行不统一。
-  */
   return (
     <Pressable
       style={({ pressed }) => [

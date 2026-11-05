@@ -131,20 +131,10 @@ export default forwardRef<PluginSortType, {}>((props, ref) => {
   // 当前窗口尺寸（判断横竖屏取哪张壁纸，必须放在所有 return 之前）
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const plugins = useUserApiList()
-  /*
-    ⚠️ 2026-11-03 用户：「插件排序界面连个背景都没有，给它加个正常的背景」。
-    原来整页只有一层 `c-page-base`（不透明实色），插件管理页的壁纸在这里完全消失，
-    看起来就是"没背景的一块黑板"。现在照普通页面 / 侧栏那三层来：
-      根底 → 页面底 → 背景图（透明度 / 模糊度取主题）
-  */
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
   const dynamicPic = useBgPic()
   const pic = customBgPicPath || (dynamicBgGlobal ? dynamicPic : null)
-  /*
-    ⚠️ 2026-11-03：原来写死横屏优先（`landscape || portrait`），竖屏也会拿到横屏图。
-    按实际方向取，和主界面背景一致。
-  */
   const isLandscapeNow = windowWidth > windowHeight
   const themeBg = isLandscapeNow
     ? theme['bg-image-landscape'] || theme['bg-image']

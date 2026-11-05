@@ -61,12 +61,6 @@ import { type ListInfoItem } from '@/store/songlist/state'
 
 export interface MusicListProps {
   onBack?: () => void
-  /**
-   * 「我的」页内嵌用法（整页覆盖，没有共用顶栏）需要自己让出状态栏高度。
-   * 2026-11-03 用户截图反馈「每日推荐进去没有返回按钮」——
-   * 其实返回条在，只是被状态栏压住了（它是本页第一行，y=0）。
-   * 独立页由共用顶栏留白，不传这个 prop，渲染与之前一致。
-   */
   insetTop?: boolean
 }
 
@@ -246,12 +240,6 @@ export default ({ onBack, insetTop }: MusicListProps) => {
   const currentList = useMemo(() => {
     const found = listState.allList.find((l) => l.id === currentListId)
     if (found) return found
-    /*
-      ⚠️ 2026-11-03 修「点本地歌单却显示旧界面『播放列表』」：
-      试听列表（`LIST_IDS.TEMP` / 动态 temp id）**不在 `allList` 里**，原来它因 `!currentList`
-      直接掉进「自绘顶栏 + 平铺行」的旧分支。这里补一条同形记录，让它与其它本地列表
-      一样走 `SonglistDetail`（新样式：圆返回键 / 信息卡 / 控制卡 / 卡片行）。
-    */
     if (!currentListId) return undefined
     return {
       id: currentListId,
@@ -392,26 +380,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
           onBack={onBack}
           initialScrollToInfo={null}
           useLocalData
-          /*
-            2026-11-03：临时歌单（每日推荐 / 猜你喜欢 / 云盘）优先用**内存里那份完整歌曲**。
-            它们的歌是运行时拉来的，写库后回读只稳定拿到 1 首（用户反复反馈"永远只有 1 首"），
-            内存缓存（`core/recPlaylist.ts` 的 `recSongsCache`）里是 QQ 一次返回的全部 30 首。
-            用户自建 / 收藏歌单在缓存里没有 id，照旧走 `collectedMusics`，行为不变。
-          */
           localMusics={recSongsCache.get(currentListId) ?? collectedMusics}
-          /*
-            `fullscreen` 决定「自带返回键 + 状态栏留白」：
-            · 「我的」页内嵌（`insetTop`）—— 外面没有共用顶栏，必须自带，否则没有返回按钮
-              且头部会顶到状态栏（用户 2026-11-03 截图）；
-            · 独立页 —— 由共用顶栏导航，保持 false（那条顶栏含「搜索歌单内的歌曲」，
-              让它让开会把搜索一起弄没）。
-          */
-          /*
-          ⚠️ 不能再传 `fullscreen`（2026-11-03 侧边栏失效根因）：
-          它会给当前 nav 的「全屏详情计数」+1，详情页是覆盖层、卸载时机不可靠，
-          漏一次 release 就会让 `isFullscreenDetail` 永久为真 → 抽屉被 `locked-closed` 锁死。
-          返回键改由 `showBack` 开关控制，与计数完全解耦。
-        */
         fullscreen={false}
         showBack={Boolean(insetTop)}
         />

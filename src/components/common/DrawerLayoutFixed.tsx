@@ -48,11 +48,6 @@ interface Props {
   swipeEnabled?: boolean
   overlayContent?: React.ReactNode
   sourceNativeId?: string
-  /**
-   * 常驻左栏模式（2026-11-03 用户口径 A）：
-   * 抽屉展开时不铺遮罩、不拦截内容区触摸 —— 抽屉就是一块常驻面板，
-   * 用户可以在它开着的同时操作右边的页面（也正是"切页时抽屉保持展开"的前提）。
-   */
   persistent?: boolean
 }
 
@@ -64,10 +59,6 @@ export interface DrawerLayoutFixedType {
    * 抽屉本来就在屏幕外，这里只是把状态落成关闭，不能再来一次滑出动画。
    */
   closeDrawerInstant: () => void
-  /**
-   * 无动画展开。用在「工具页返回实体页」那一刻：抽屉要看起来一直开着，
-   * 而不是关掉再滑出来（2026-11-03 用户要求）。
-   */
   openDrawerInstant: () => void
 }
 
@@ -177,7 +168,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     )
 
     const closeDrawer = useCallback(() => {
-      // 「抽屉自己关了」时靠这行定位是谁调的（2026-11-03）
       if (__DEV__) console.log('[侧边栏][打点] closeDrawer 被调用')
       if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
@@ -203,12 +193,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     ])
 
     const openDrawer = useCallback(() => {
-      /*
-        汉堡点了没反应时，只有两种可能（2026-11-03 加日志定位）：
-        ① `drawerLockMode === 'locked-closed'` —— 被设置子页 / 全屏详情锁死；
-        ② `openRef.current` 已经是 true —— 状态卡在"已打开"，视觉上却是关的。
-        这行日志把两个值都打出来，以后失效直接看它。
-      */
       if (__DEV__) {
         console.log(
           `[侧边栏][打点] openDrawer 请求 lockMode=${drawerLockMode ?? 'none'} openRef=${openRef.current}`
@@ -218,13 +202,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         if (__DEV__) console.log('[侧边栏][打点] openDrawer 被 locked-closed 拦下')
         return
       }
-      /*
-        ⚠️ 不再因 `openRef.current === true` 提前返回（2026-11-03 第二次修「时不时失效」）。
-        那个 ref 只是"状态说是打开"，一旦因为动画被打断 / instant 关闭路径没走到，
-        它就会卡在 true，而视觉上抽屉是关的 —— 之后每次点汉堡都会被这行 return 吃掉，
-        表现为"隔一阵就点不开了，重载又好了"。
-        打开流程本身是幂等的（重置偏移 → 重新 animate），所以直接往下走即可。
-      */
       if (openRef.current && __DEV__) {
         console.log('[侧边栏][打点] openRef=true 但状态可疑，按打开重新走一遍')
       }
@@ -273,11 +250,6 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       })
     }, [cancelAnimation, hiddenOffset, offset, onDrawerClose, reportTransition, setOverlayTouch])
 
-    /**
-     * 瞬间展开（无滑入动画）。
-     * 用途（2026-11-03）：从工具页返回实体页时，抽屉要看起来"一直开着"，
-     * 而不是"关掉又滑出来" —— 用户要求「进入非实体界面后侧栏不关闭」。
-     */
     const openDrawerInstant = useCallback(() => {
       if (openRef.current) return
       openRef.current = true

@@ -113,13 +113,6 @@ export default memo(() => {
     if (opening) {
       setShownKey(key)
       setOnTop(true)
-      /*
-        2026-11-04：本层是「预热」渲染的 —— `warmed` 之后所有页面一直挂在那里，
-        只靠 translateX 做进出场。设置页的卡片入场动画（`EnterAnimProvider`）在预热那次挂载
-        就已经播完了，用户打开时自然"没有动画"。
-        所以打开设置时把 `settingEpoch` 也 +1，让 `SettingPage` 重新挂载一次：
-        既顺带满足"每次打开都回到设置首页"，也让卡片动画在真正可见时重播。
-      */
       if (key === 'setting') setSettingEpoch((v) => v + 1)
     }
     drawerProbeTransition(true, { surface: 'tool', key: key ?? 'close' })

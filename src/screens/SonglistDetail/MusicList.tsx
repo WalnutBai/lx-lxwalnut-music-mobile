@@ -374,10 +374,6 @@ export default forwardRef<MusicListType, MusicListProps>(
           listRef.current?.enterMultiSelectMode()
         },
         async addAllToSheet() {
-          /*
-            ⚠️ 2026-11-05：这里与**搜索**共用 `ensureFullList` —— 两者都需要整张表。
-            若刚才搜索已经拉全，这里直接用内存里那份，不会重新请求。
-          */
           try {
             if (!isFullLoaded()) toast('正在获取完整歌单…')
             const fullList = await ensureFullList()

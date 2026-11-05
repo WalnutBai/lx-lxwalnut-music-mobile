@@ -64,44 +64,8 @@ export default ({
         customBgPicPath ||
         (allowDynamicBackground ? dynamicPic : null)
 
-  /*
-    ⚠️ 2026-11-02 修：这里以前读的是 `theme['bg-opacity']` / `theme['bg-blur']`（**主题 extInfo**
-    里那套值，来自 `theme/themes/index.ts` 的 `toNum(theme.config.extInfo['bg-blur'], 20)`）。
-
-    而设置页「全局背景模糊」「背景不透明度」两根滑杆写的是 **app 设置** 的
-    `theme.blur` / `theme.picOpacity`（见 `settings/Theme/Blur.tsx` / `PicOpacity.tsx`）。
-    两边根本不是同一个键 —— 所以那两根滑杆一直是死的（数值恰好都等于主题默认的 20/60，
-    所以拖了看不出来；一旦改了默认值就露馅）。
-
-    现在：app 设置优先，主题 extInfo 只做兜底。
-  */
-  /*
-    ⚠️ 2026-11-03 真凶找到了：这里还在读**两个 app 设置**做优先值：
-
-      const settingPicOpacity = useSettingValue('theme.picOpacity')
-      const settingBlur = useSettingValue('theme.blur')
-      const themePicOpacity = typeof settingPicOpacity === 'number'
-        ? settingPicOpacity            // ← 几乎永远是 true（设置里有默认值 60 / 20）
-        : theme['bg-opacity']
-
-    而「全局背景不透明度 / 全局背景模糊」这两根滑杆**早就从设置页删掉了**，
-    设备上留着的是它们当年最后存下的值（你这台是 0 模糊 / 100 透明）。
-    于是主题里拖到 26 / 83 永远读不到 —— 难怪"改完完全没效果"。
-
-    现在：**只用主题里的值**（`bg-blur` / `bg-opacity`），与侧栏 / 播放列表 / 详情页统一。
-  */
   const themePicOpacity = theme['bg-opacity']
   const themeBlur = theme['bg-blur']
-  /*
-    暗色模式：蒙版常驻（2026-11-03 用户要求删掉主题里的开关）。
-    判据与 `getTheme()` 同源：跟随系统 → 系统亮暗；否则 → 设置里的暗色开关。
-
-    ⚠️ 这行**不要**改成一个新导出的 hook（`useIsDarkMode` 之类）：
-    Metro 增量缓存里若留着旧版 `store/theme/hook`，调用方拿到的是 `undefined`，
-    整屏直接红屏报 "xxx is not a function"（2026-11-03 实际踩过）。
-    这里只用早就在用的 `useSettingValue` + `themeState`（`useTheme()` 已经保证
-    theme 更新时会重渲染）。
-  */
   const isAutoTheme = useSettingValue('common.isAutoTheme')
   const isDarkThemeSetting = useSettingValue('common.isDarkTheme')
   const isDarkMode = isAutoTheme ? themeState.shouldUseDarkColors : isDarkThemeSetting
@@ -127,7 +91,6 @@ export default ({
   const gradientEnabled =
     pageHasBgStyleSetting && enableGradientBg && typeof pic === 'string' && forceDynamicBg
   const trueGaussianGradientEnabled = gradientEnabled
-  // 「主题模糊渐变」已于 2026-11-03 删除：模糊度 / 透明度统一跟随主题，不再有这条独立渲染链
 
   const contentComponent = useMemo(() => {
     const isLandscape = windowSize.width > windowSize.height
@@ -139,23 +102,7 @@ export default ({
         ? landscapeBg || portraitBg
         : portraitBg || landscapeBg
     const isUserBg = !disableBackground && typeof themeBg === 'string'
-    /*
-      ⚠️ 2026-11-03 修「预设主题的壁纸异常 / 像坏了」：
-      `isUserBg` 只认**字符串**（用户导入的图）。预设主题走 `BG_IMAGES` 解析成
-      `require()` 资源，类型是 **number** → 这里被当成"没有壁纸" ⇒ `hasBg = false`
-      ⇒ 图片被按 **opacity 1** 满血铺（主题里的透明度完全失效），
-      再叠上主题模糊，画面就糊成一片、看着像坏掉。
-      判据改成「有没有壁纸」而不是「壁纸是不是字符串」。
-    */
     const hasThemeBg = !disableBackground && themeBg != null
-    /*
-      ⚠️ 2026-11-03 「切换暗色主题时先灰后黑、两段变化」。
-      上一版把暗色蒙版改成**只要暗色就常驻**（0.45 黑压满整屏），
-      于是切到暗色的瞬间，主题颜色还没换、蒙版先盖上来 → 先是一层"说不清颜色"的灰，
-      接着深色配置生效 → 再叠同一层 → 直接黑成一块。
-      恢复成**按主题开关**：只有主题里开了 `enable-dark-mask` 才画（亮度上限 0.28），
-      与「编辑主题 → 暗色 → 添加暗色蒙版」那个开关一一对应。
-    */
     const darkMaskRaw =
       (theme as unknown as Record<string, string | boolean | undefined>)['enable-dark-mask'] ??
       (
@@ -176,11 +123,6 @@ export default ({
      * 只有这一类"原样铺 + 蒙版"；其它图源一律吃主题的模糊度/透明度。
      */
     const isPresetThemeBg = typeof bgSource === 'number'
-    /*
-      诊断日志（用户要求：出问题先打参数，不要再靠猜）。
-      过滤 `[页面背景]` 即可看到：图源是什么、有没有图、模糊/透明度读到了多少、
-      底色是什么、以及最终走的是哪一支渲染。
-    */
     console.log('[页面背景]', {
       图源: isPresetThemeBg
         ? '预设主题内置图(require)'
@@ -247,36 +189,6 @@ export default ({
           tune={bgTune}
         />
       ) : disableBackground ? null : (
-        /*
-          ⚠️ 2026-11-03 对齐上游/旧实现的**两条铁律**（用户连报「预设主题显示不完整 / 糊」）：
-
-          1. **尺寸必须钉死成窗口大小**（`width/height = windowSize`），不能用
-             `StyleSheet.absoluteFill` —— 后者依赖父容器的确定高度，页面一被键盘、
-             底部安全区或弹层挤压，背景就只画一部分，屏幕下半截露出窗口底色
-             （用户截图里那块白色断层）。
-          2. **预设主题（`theme['bg-image']`）不模糊、不透明度调暗**：
-             上游是 `blurRadius={pic ? BLUR_RADIUS : undefined}`，
-             只有「自定义背景图 / 动态封面」才吃模糊与透明度。
-             我们之前给所有图源都套了主题模糊 → 自带壁纸的主题糊成一坨。
-        */
-        /*
-          ✅ 2026-11-03 统一口径（反复修的就是这里）：
-
-          图源分两类，**处理方式不同**：
-            A. 预设主题自带图（`require()` → number）：原样铺 + 上面盖 `c-main-background`
-               蒙版（把图"洗淡"，字才压得住）—— 这就是原项目的效果；
-            B. 其它（用户主题里的壁纸 / 设置里的自定义背景 / 动态封面）：
-               吃主题的「模糊度 / 透明度」——`blurRadius = bg-blur`，
-               `opacity = bg-opacity / 100`，**不盖蒙版**。
-
-          ⚠️ 之前用 `typeof pic === 'string'` 判断，而 `pic` 只含"设置里的自定义图 / 封面"，
-          用户在**编辑主题**里换的壁纸（存在主题 `bg-image` 里）永远落不到 B 类 ——
-          所以「调完模糊度 / 透明度 → 点完成 → 整个界面没任何效果」。
-          判据必须是**当前实际图源**（`bgSource`）的类型。
-
-          ⚠️ 另外：`bgSource` 为空时**不要渲染 ImageBackground**（RN 会报
-          `Image source "null" doesn't exist`，截图里那条红条就是它）。
-        */
         <View
           style={{
             position: 'absolute',
@@ -284,14 +196,6 @@ export default ({
             top: 0,
             height: windowSize.height,
             width: windowSize.width,
-            /*
-              ⚠️ 2026-11-03 「切换暗色时先是说不黑不白的一层、再彻底变废」。
-              底色原来用 `c-content-background`，而主题的**亮/暗两份配置**里这个值可能
-              一个是浅色半透明、一个是深色 —— 在切换的中间帧上就会先出现一层"灰纱"
-              （浅色那份压在白窗口上），下一帧再换成深色。
-              改用 `c-root-background`（窗口/根底，本身已按亮暗算好且不透明），
-              切换过程中只有一档颜色，不会出现"灰 → 黑"两段。
-            */
             backgroundColor: theme['c-root-background'],
           }}
         >
@@ -303,20 +207,6 @@ export default ({
               blurRadius={isPresetThemeBg ? undefined : BLUR_RADIUS}
             >
               {isPresetThemeBg ? null : (
-                /*
-                  ⚠️ 2026-11-03 「主界面白屏，只有这一个主题」的真凶就在这一行。
-
-                  原来写的是 `opacity: picOpacity / 100` —— 而 `bg-opacity` 的语义是
-                  **背景图的不透明度**（100 = 图完全可见）。所以「透明度 100」时这一层
-                  反而是 **opacity 1 的整屏不透明色**，把图整个盖住：
-                  你这套主题的 `c-content-background` 恰好是 **#FFFFFF**，
-                  于是整页变成纯白（截图三）。其它主题的页面底是半透明黑，
-                  盖上去只是"暗"，所以看不出来 —— 这就是"只有这一个主题有 bug"。
-
-                  正确关系是**取反**：图的不透明度 x → 覆盖层浓度 1 - x。
-                    透明度 100 → 覆盖 0   → 图完全可见
-                    透明度  30 → 覆盖 0.7 → 图很淡
-                */
                 <View
                   style={{
                     flex: 1,

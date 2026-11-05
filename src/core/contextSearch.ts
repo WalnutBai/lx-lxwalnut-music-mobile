@@ -68,7 +68,6 @@ const normalize = (value: string | null | undefined) => (value ?? '').trim().toL
 const matches = (query: string, values: Array<string | null | undefined>) =>
   values.some((value) => normalize(value).includes(query))
 
-// ⚠️ 2026-11-02：`theme` 已从设置页整组移出、变成侧栏独立页（`nav_theme`）。
 // 这里保留该分组只是为了让主题相关设置项还能被搜到 —— `ContextSearchManager` 见到
 // `groupId === 'theme'` 会直接 `setNavActiveId('nav_theme')`，不走 `openSettingGroup`。
 // 桌面歌词**没有**跟着走：它是设置页里的 `lyric` 分组，照常走 `openSettingGroup`。

@@ -30,7 +30,6 @@ export default memo(() => {
         <ShareType />
         <LandscapeMode />
         <DrawerLayoutPosition />
-        {/* 「榜单分离」已移到「搜索与列表 → 列表布局管理」（2026-11-02 用户要求） */}
         <FontSize />
         <SubSectionHeading title={t('setting_online_platform_visibility')} />
         <OnlinePlatformVisibility />

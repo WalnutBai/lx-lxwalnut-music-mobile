@@ -1,8 +1,5 @@
 import { Animated } from 'react-native'
 
-/* 取证日志已清理（2026-11-03）：`[ABC]` 计时、`[ABC-PAGE]` 页面角色日志全部删除，
-   只保留帧率探针 `drawerProbeTransition`（抽屉与工具页共用，便于对比）。 */
-
 /**
  * 首页「整块推走」的唯一进度值。
  *
@@ -33,11 +30,6 @@ export const notifyHomePageSettle = () => {
   settleHandler?.()
 }
 
-/**
- * 「无动画展开抽屉」的注册点（2026-11-03）。
- * 工具页返回实体页时，抽屉要看起来一直开着 —— 用 `changeMenuVisible(true)` 会播滑入动画，
- * 视觉上就是"关掉再打开"。这里直接走 `DrawerLayoutFixed.openDrawerInstant()`。
- */
 let openInstantHandler: (() => void) | null = null
 
 export const registerHomePageOpenInstant = (handler: () => void) => {

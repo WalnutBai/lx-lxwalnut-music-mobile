@@ -173,15 +173,6 @@ const DriveTabBar = memo(
                     styles.curtain,
                     {
                       width: curtainWidth,
-                      /*
-                        ⚠️ 2026-11-03 用户：「云盘切换的胶囊里有个正方形」。
-                        两个来源都在这一块：
-                          ① 底色用的是 `c-surface-elevated`（**半透明**），
-                             下拉列表浮在胶囊上，底下的胶囊边、圆角全透上来 → 像套了个方框；
-                          ② `elevation: 10` 在 Android 上按**外轮廓**投影，
-                             圆角被近似成多边形，边缘渗出一圈方形暗斑。
-                        改成不透明的弹层色 + 去掉 elevation（阴影交给描边表达）。
-                      */
                       backgroundColor: theme['c-popup-background'],
                       borderColor: surface.border,
                       borderWidth: StyleSheet.hairlineWidth,

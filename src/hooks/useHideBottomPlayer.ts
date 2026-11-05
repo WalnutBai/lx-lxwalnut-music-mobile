@@ -4,7 +4,6 @@ const HIDE_ON_NAV_IDS: readonly string[] = [
   'nav_setting',
   'nav_plugin_manage',
   'nav_theme',
-  // 下载：独立 pager 页（2026-11-03），页内自带标题栏、不需要底部播放器
   'nav_download',
 ]
 

@@ -112,17 +112,6 @@ const estimateTextWidth = (text = '', fontSize: number): number => {
   return width
 }
 
-/**
- * 小胶囊文字宽度估算（dp）。**胶囊与窗帘的宽度必须由它算出来，不许再实测。**
- *
- * 为什么不能用 `onLayout` / `onTextLayout`：窗帘是绝对定位、又必须显式给宽度（不给就被父容器夹成
- * 「...」）。而它的宽度如果来自实测，就形成环 —— 窗帘宽度先把父容器（类型胶囊）压窄，
- * 量出来的文字宽度就更小，一路退化到 ~2dp，5 个类型全变「...」（2026-11-03 实机截图，
- * 与云盘下拉 2026-11-03 那次是同一类问题，`DriveTabBar.tsx` 里也走过这条弯路）。
- *
- * 估算口径：全角 1em、其余 0.62em（偏大安全），再 +1dp 余量。宁可宽 1~2dp，也不能出省略号。
- * `em` 要传 `setSpText(S.chipFont)`，与 `Text` 组件实际使用的字号同源（含系统字号缩放）。
- */
 const chipTextWidth = (text: string, em: number): number => {
   let width = 0
   for (const char of text) {
@@ -453,12 +442,6 @@ const SearchPage = memo(() => {
                 style={[
                   styles.pillShell,
                   {
-                    /*
-                      `minWidth` 而不是 `width`：既保证绝对定位的窗帘不会把外壳挤窄（挤窄就会出现「...」），
-                      又允许外壳按真实文字自适应 —— 写死 `width` 时估算值一旦比实际文字宽，
-                      多出来的那几 dp 会全堆在右边，文字就偏了（2026-11-03 用户截图「按钮不居中」）。
-                      外壳本身再配 `justifyContent: 'center'`，估算偏宽时也是左右均分。
-                    */
                     minWidth: pillWidth,
                     backgroundColor: surface.surface,
                     borderColor: surface.border,
@@ -480,14 +463,6 @@ const SearchPage = memo(() => {
                     styles.curtain,
                     {
                       width: curtainWidth,
-                      /*
-                        ⚠️ 2026-11-03 用户截图（搜索类型下拉）：里面透出一块方形。
-                        与云盘下拉同一个病根：
-                          ① `c-surface-elevated` 是**半透明**，浮在胶囊上会把底下的圆角、
-                             边缘透上来 → 看着像"胶囊里套了个方框"；
-                          ② `elevation: 10` 按外轮廓投影，圆角被近似成多边形。
-                        统一成语言下拉那种：**不透明弹层色 + hairline 描边 + 裁圆、无 elevation**。
-                      */
                       backgroundColor: theme['c-popup-background'],
                       borderColor: surface.border,
                       borderWidth: StyleSheet.hairlineWidth,

@@ -23,11 +23,6 @@ export default memo(() => {
       ]}
       activeOpacity={0.6}
       onPress={() => {
-        /*
-          侧边栏失效排查（2026-11-03）：先确认"点击事件到底有没有发出"。
-          有这行、但没有 `[侧边栏][打点] openDrawer 请求` → 事件没被抽屉收到；
-          两行都有、且 `lockMode=locked-closed` → 被锁死（设置子页 / 全屏详情）。
-        */
         if (__DEV__) console.log('[侧边栏][打点] 汉堡点击 → changeMenuVisible(true)')
         global.app_event.changeMenuVisible(true)
       }}

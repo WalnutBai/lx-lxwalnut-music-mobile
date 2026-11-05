@@ -244,13 +244,6 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
   /** 最新一次手动刷新序号（供「切平台」effect 读取，避免把它加进 deps 造成重复执行） */
   const refreshTickRef = useRef(refreshTick)
   refreshTickRef.current = refreshTick
-  /**
-   * 「这个平台的本地方案已经读过了」——**按平台记，不是进程内只读一次**。
-   *
-   * 之前是布尔值：首屏（网易）读完之后就被置 true，用户切到企鹅/酷狗时 hydration 直接跳过，
-   * 那几个平台即使磁盘里有快照也读不出来 → 每次切过去都是空白+重新拉，这正是
-   * 「5 个平台都没保留任何数据」的直接原因（2026-11-03）。
-   */
   const hydratedRef = useRef<FeedSource | null>(null)
   const [openPlaylist, setOpenPlaylist] = useState<ListInfoItem | null>(null)
   const [playlistScrollInfo, setPlaylistScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
@@ -725,10 +718,6 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
     [feed.source, openCardDetail, openPlaylistTarget, t]
   )
 
-  /*
-    竖版歌单卡统一走 `PlaylistGridCard`（与榜单页同一个组件）。
-    原来是首页自己内联一套（标题 `c-primary-font`、1 行），榜单另一套 —— 用户要求「所有歌单一套代码」。
-  */
   const renderPlaylist = useCallback(
     ({ item: p }: { item: ListInfoItem }) => (
       <GridCard

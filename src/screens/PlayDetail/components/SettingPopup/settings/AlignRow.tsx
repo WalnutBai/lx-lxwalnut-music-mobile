@@ -12,12 +12,6 @@ interface Props {
   onSelect: (id: string) => void
 }
 
-/**
- * 播放详情设置里的「左标题 + 右下拉」一行（歌词对齐 / 迷你歌词对齐共用）。
- *
- * 2026-11-03 用户要求：迷你歌词对齐方式改成和歌词对齐方式一样的**下拉条**，不再是
- * 三个勾选项。整行可点（右侧下拉只负责显示，`pointerEvents="none"`）。
- */
 export default ({ label, options, activeId, onSelect }: Props) => {
   const selectRef = useRef<SelectType>(null)
 

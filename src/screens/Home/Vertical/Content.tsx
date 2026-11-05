@@ -31,12 +31,6 @@ const Content = ({
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
 
-  /*
-    抽屉锁定状态变化时打一条（2026-11-03 侧边栏失效排查）：
-    锁上之后汉堡会永远点不开，而"什么时候锁的"往往发生在别的页面。
-    只在**状态翻转**时打印，不刷屏。
-  */
-
   useEffect(() => {
     const handleSoloBack = () => {
       setNavActiveId(commonState.lastNavActiveId)
@@ -82,11 +76,6 @@ const Content = ({
   const { width: windowWidth } = useWindowDimensions()
   // 拿不到宽度时兜底，绝不能让位移距离变成 0 / NaN（那会让整块不动、页面全叠在一起）
   const hostWidth = Math.max(1, Math.round(windowWidth || Dimensions.get('window').width || 360))
-  /*
-    宿主**不再整块平移**（2026-11-03）：那一层包着 `DrawerLayoutFixed`（侧栏在里面），
-    任何整块位移都会把侧栏带出屏幕。转场改由每页自己平移（`Main.tsx` 的 `PageLayer`），
-    宿主与侧栏全程不动。`hostWidth` 仍给子节点做布局兜底。
-  */
   const hostTranslateStyle = useMemo(() => ({}), [])
 
   // 挂载即复位：绝不能让上一次会话残留的位移值(1)把宿主留在 -W
@@ -135,25 +124,10 @@ const Content = ({
           widthPercentageMax={MAX_WIDTH}
           visibleNavNames={[COMPONENT_IDS.home]}
           drawerPosition={drawerLayoutPosition}
-          /*
-            ⚠️ **永不锁定抽屉**（2026-11-03 用户明确要求：侧边栏不允许被关闭）。
-            以前这里会因 `settingDetailTitle`（设置子页）/ `isFullscreenDetail`（全屏详情计数）
-            变成 `locked-closed`，副作用就是"进设置子页，抽屉被顺手关掉"，甚至泄漏后永久打不开。
-            抽屉本来就压在覆盖层之下，锁它没有任何收益，只剩风险。
-          */
           drawerLockMode={undefined}
           renderNavigationView={navigationView}
           sourceNativeId={LIQUID_GLASS_SOURCE_ID}
           overlayContent={floatingPlayerSlot}
-          /*
-            ⚠️ **不要开 `persistent`**（2026-11-03 用户报「点空白处关不掉侧栏，只能拖」）。
-            `persistent` 会撤掉遮罩、并把 overlay 的触摸改成 `box-none` —— 于是点空白处
-            没有任何东西接收，抽屉只能靠左滑手势收起。
-
-            现在的切页是「整块推走」：抽屉跟着位移滑出屏幕，落定时由
-            `closeDrawerInstant()` 把状态落成关闭。所以不需要「常驻可操作」这条，
-            普通遮罩模式（点遮罩即收起）才是对的。
-          */
         >
           <Main />
         </DrawerLayoutFixed>

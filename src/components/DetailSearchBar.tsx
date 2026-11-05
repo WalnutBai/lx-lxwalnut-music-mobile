@@ -4,16 +4,6 @@ import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
 
-/**
- * 详情页顶部搜索框（歌单 / 榜单 / 专辑 / 歌手共用一份）。
- *
- * ⚠️ 2026-11-05 用户要求：控制卡里那颗搜索按钮删掉、搜索改到顶部，且
- * **原来的那条搜索行必须一起删掉** —— 本组件就是唯一的那一个输入框（真实可输入），
- * `DetailHeader` 里已经强制 `showSearchBar={false}`，不会再出现第二个。
- *
- * 样式抄「搜索」页那颗搜索框（`Vertical/SearchPage.tsx` 的 `searchBox`）：
- * `surface` 面 + hairline 描边 + 胶囊圆角 + 左侧放大镜 + 有内容时右侧清除。
- */
 export interface DetailSearchBarProps {
   placeholder: string
   value: string

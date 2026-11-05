@@ -55,30 +55,11 @@ const hideKeys = ['list.isShowAlbumName'] as Readonly<Array<keyof LX.AppSetting>
 /** 切页动画时长（播放详情页是 300ms，覆盖转场的观感偏快，这里给到 340ms） */
 const ANIM_DURATION = 340
 
-/**
- * 转场曲线：**与播放详情页的 `decelerate` 完全一致**（2026-11-05）。
- *
- * 播放详情页走的是 RNN 的 `interpolation: 'decelerate'`，在 Android 上就是
- * `DecelerateInterpolator(1.0)`，即 `1 - (1-t)^2` —— RN 里对应的就是 `Easing.out(Easing.quad)`。
- *
- * ⚠️ 之前用的是 `Easing.bezier(0, 0, 0.2, 1)`（Material standard），
- * 它在 t=0.2 时就跑完 50% 的距离，而 outQuad 同刻只有 36%：
- * 这就是用户说的「转场特别快、不如播放详情页优雅」的真实来源。曲线别再改回去。
- */
 const ANIM_EASING = Easing.out(Easing.quad)
 
 /** 手指拖动占比超过这个值（或甩得够快）就完成切页，否则回弹 */
 const SETTLE_THRESHOLD = 0.25
 
-/** 只记 from / to：**新页永远从右侧进入**，不存在左右两个方向（2026-11-03 用户口径） */
-/**
- * `direction`：整块位移的方向。
- * 1 = 向左（前进：旧页被推走、新页从右侧进来）
- * −1 = 向右（返回：旧页从左侧退回来、新页从左侧退出）
- *
- * ⚠️ 2026-11-03：之前**所有**切页都固定 0 → 1（向左），所以从工具页返回实体页时
- * 画面仍然"从右边冒出来"，与用户要的"一左一右对挤"相反。
- */
 type NavTransition = { from: number; to: number; direction: 1 | -1 }
 
 const isMenuVisible = (id: NAV_ID_Type, navStatus: Partial<Record<NAV_ID_Type, boolean>>) =>
@@ -158,21 +139,6 @@ const SettingPage = () => {
   return visible ? component : null
 }
 
-/**
- * 首页侧栏页面容器。
- *
- * ⚠️ 2026-11-03 用户要求：侧栏点条目切换页面，要用**和播放详情页推入完全一致**的动画：
- * 新页从右侧 100% → 0、旧页只左移 30%（视差）、300ms、`decelerate`。
- *
- * 原来这里是 `react-native-pager-view`（ViewPager2）：它只能整屏整屏地推（旧页走满 -100%），
- * 而且时长 / 插值器不可配、也不暴露 PageTransformer —— 做不出视差。
- * 所以改成自绘：所有页面 `absoluteFill` 叠在一起，用**一个** `progress`（0→1）驱动：
- *   当前页 translateX = 0 → -0.3W
- *   目标页 translateX = ±W → 0
- * 左右滑动则用手势拖动同一个 `progress`（跟手），松手按阈值收尾或回弹。
- *
- * 页序 / 显隐 / 别名（tx/kg 共用一个页、webdav 复用 onedrive 页）等逻辑与改造前逐条一致。
- */
 type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
 
 /**
@@ -184,34 +150,7 @@ type PageRole = 'active' | 'outgoing' | 'incoming' | 'hidden'
  *
  * 这里的日志是取证用的，定位完删。
  */
-/**
- * 退出页被推走的距离比例。
- *
- * ⚠️ 2026-11-05 用户给了准确口径：要的是**播放详情页那种「覆盖 + 挤压」**，
- * 不是两页并排各推一屏的「挤压」。
- *
- * 播放详情页（`navigation.ts` 的 `content.exit`）是：
- *   底页 `0 → -0.3W`（只退三成，做视差）
- *   新页 `+W → 0`   （整块盖上来，压在上面）
- *
- * 所以这里必须是 **0.3**：旧页只退三成、露在左边当底，新页整幅盖住右边。
- *
- * ⚠️ 改回 0.3 的前提是转场中的页面要铺一层不透明底色：
- * 主题背景图是整屏一份、挂在所有页面之下，不铺就会在重叠区两层穿透（见下面那段注释）。
- */
 const PUSH_RATIO = 0.3
-
-/**
- * ⚠️ 覆盖式转场的「挡底层」（2026-11-05）：主题背景图是**整屏一份**、挂在所有页面之下
- * （`Home/index.tsx` 里那个唯一的 `PageContent`），每个 pager 页自己是透明的。
- * 不挡住，两页就会在重叠区互相穿透 —— 实测截图里「本地音乐」和「首页」两个标题叠在一起。
- *
- * 挡法就是给**转场中的页面**铺一层 `c-root-background`：它正是 `PageContent` 打底用的色，
- * 铺上去与底层同色，零额外节点、零裁剪。静止的那一页不铺，壁纸照常透出来。
- *
- * ⚠️ 不要退回「背景副本 + 反向平移 + overflow 裁剪」那一版：那版给 12 个页面都挂了裁剪层、
- * 又在滑入页里跑第二个 Animated 节点，用户实测「不管快慢都很卡」。卡就出在这两样上。
- */
 
 const PageLayer = memo(
   ({
@@ -235,13 +174,6 @@ const PageLayer = memo(
     content: ReactNode
   }) => {
     /*
-      转场位移（2026-11-03）：按**相对索引**停放，切页时只有页面自己动，宿主与侧栏不动。
-        静止：当前页 0；左边的页 -W；右边的页 +W
-        前进：outgoing 0 → -W，incoming +W → 0
-        返回：outgoing 0 → +W，incoming -W → 0
-      起点/终点与静止位置完全吻合，落定那一帧不跳。
-    */
-    /*
       挤压式转场（与演示页 ② 一致）：
         · 被挤走的那一页只左移 22%（`PUSH`），不再整屏推走 ——
           侧栏在这一页里，跟着只移 22%，不会甩到屏幕右侧；
@@ -250,17 +182,6 @@ const PageLayer = memo(
     */
     const PUSH = offset * PUSH_RATIO
     const theme = useTheme()
-    /*
-      ⚠️ **方向不区分左右，统一「新页从右进、旧页往左退」**（2026-11-03 用户要求）：
-      之前按索引判断方向，往左侧切页时新页会从屏幕左边滑进来 —— 用户在搜索页切回首页时看到的
-      "从左往右"，就是那条分支。现在不管目标索引更大还是更小，位移公式都一样：
-
-        非当前页：一律停右侧一屏（`+W`）
-        退出页  ：0 → -22%（被挤走）
-        进入页  ：+W → 0（始终从右边来）
-
-      静止位置与动画起点完全一致（都停在 `+W`），所以任何方向切换都不会跳。
-    */
     const translateX = useMemo(() => {
       if (role === 'outgoing') {
         return progress.interpolate({ inputRange: [0, 1], outputRange: [0, -PUSH] })
@@ -270,13 +191,6 @@ const PageLayer = memo(
       }
       return role === 'active' ? 0 : offset
     }, [role, offset, progress, PUSH])
-    /*
-      ⚠️ 除了位移，**没参与本次切换的页面必须彻底不可见**（2026-11-03）。
-      只靠 `translateX` 隐藏时，只要位移在某一帧没生效（值没同步、宿主错位、
-      首帧布局未定），所有页面就会在 0 位同时画出来 —— 也就是用户看到的
-      「切到 C 的瞬间，C/D/E/F 全部糊在一起，然后才只剩 C」。
-      `opacity: 0` 是这一层的硬保险：位置错了也看不见。
-    */
     const hidden = role === 'hidden'
     const isMoving = role === 'incoming' || role === 'outgoing'
 
@@ -325,12 +239,6 @@ const Main = () => {
   const splitLeaderboard = useSettingValue('common.splitLeaderboard')
   const homePageScroll = useSettingValue('common.homePageScroll')
 
-  /*
-    返回语义（2026-11-03）：
-    · 停留在实体页时记录它；
-    · 工具页按返回 / 侧滑 → 回到那个实体页（侧边栏状态原样保留）；
-    · 实体页按返回 → 返回 false，交给系统（= 回桌面）。
-  */
   useEffect(() => {
     trackEntityNav(commonState.navActiveId)
   }, [commonState.navActiveId])
@@ -344,15 +252,6 @@ const Main = () => {
   }, [visibleNavs])
 
   useBackHandler(() => {
-    /*
-      返回键 / 系统侧滑的统一入口（2026-11-03 加日志，排查"侧滑偶尔失效/直接退出 App"）。
-
-      每次触发都打印：覆盖层当前是哪一页、nav 认为当前是哪一页、上一个实体页是谁。
-      三种失效形态可直接区分：
-        · 没有 `[v3Back] 触发`         → 订阅根本没被调到（看 `[BackHandler]` 那几条）
-        · toolPage=null 且 current 是实体页 → 覆盖层已关，返回走"退出应用"（正常）
-        · toolPage=null 但界面明显还停在工具页 → 状态不同步，就是这次的 bug
-    */
     const toolPage = getToolPage()
     if (__DEV__) {
       const state = getBackDebugState()
@@ -367,12 +266,6 @@ const Main = () => {
       )
     }
 
-    /*
-      ⚠️ 上面还有 RNN screen（播放详情 / 歌单详情 / 调试面板…）时，返回键**不该由首页处理**
-      （2026-11-03 用户报「播放详情页返回，结果把首页切到了云盘」）：
-      那一刻 Home 仍挂在下面、handler 仍然注册着，原生把这一下也派发给了它，
-      于是它照自己的逻辑切了页（`backToEntityNav`）。屏栈深度 > 1 一律让位。
-    */
     if (!isHomeOnTop()) {
       if (__DEV__) console.log('[Main.back] 👉 让位（栈顶不是首页）→ false')
       return false
@@ -406,22 +299,9 @@ const Main = () => {
   }, 'Main')
 
   const visibleNavs = useMemo(() => {
-    /*
-      ⚠️ id 来源 = **静态清单** `SIDEBAR_NAV_IDS`，不再读持久化的 `common.navOrder`。
-      `navOrder` 存在盘上、不会被新版本重写，所以"新加的页面"在老设备上永远不出现
-      （2026-11-02：`nav_download` 就是这么变成白屏的 —— 抽屉有行、pager 没页）。
-      页序仍由 `orderNavMenus` 的分组 + 固定序决定，`navStatus` 继续管显隐。
-    */
     const menus = SIDEBAR_NAV_IDS.filter((id) => {
       if (id === 'nav_plaza_songlist' && !splitLeaderboard) return false
-      /*
-        ⚠️ 工具页**不再占 pager 一页**（2026-11-03 根因修复）：
-        它们现在只存在于覆盖层（`ToolOverlay`）。之前两边都留了一套，
-        于是"从抽屉点进去"和"nav 恢复到工具页"会走进两个不同的实例，
-        返回行为也就跟着时好时坏 —— 这才是反复出现"侧边栏回不去"的根因。
-      */
       if (TOOL_NAV_IDS.includes(id)) return false
-      // 工具页仍留在 pager 里（screen 方案与现有页面不兼容，已回滚 2026-11-03）
       return true
     })
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
@@ -453,10 +333,6 @@ const Main = () => {
     return idx ?? 0
   }
 
-  /*
-    抽屉开关状态（2026-11-03）：用来实现「进入工具页收起、返回实体页再展开」。
-    `changeMenuVisible` 是单向事件（没有可读的状态），所以这里自己听一份。
-  */
   const menuOpenRef = useRef(false)
   const menuOpenBeforeToolRef = useRef(false)
   /** 本次切换落定后是否要重新展开抽屉（工具页 → 实体页且进入前是展开的） */
@@ -512,14 +388,6 @@ const Main = () => {
     [viewMap]
   )
 
-  /**
-   * 动画结束（或无需动画）时把状态落位。
-   *
-   * `settle`：是否把抽屉状态落成「关闭」。
-   * 前进（整块左移一屏、侧栏被推出屏幕）必须 settle，否则宿主归零会把侧栏带回来；
-   * 返回时**不能** settle —— 侧栏本来就没被推出，一关就会闪（2026-11-03 用户：
-   * 「返回时侧栏突然出现在最右边又自己关掉」）。
-   */
   const commit = useCallback(
     (index: number, settle = true) => {
       activeIndexRef.current = index
@@ -535,12 +403,6 @@ const Main = () => {
       */
       // 抽屉已在 `goTo` 里（点击瞬间）收起了，这里不再重复
       if (settle) notifyHomePageSettle()
-      /*
-        ⚠️ 返回工具页时「恢复抽屉」必须放在**这里**（2026-11-03）：
-        之前是 `goTo` 里 `setTimeout(60ms)` 展开，但动画结束时 `commit` 又会 settle 一次，
-        刚展开的抽屉立刻被关掉 —— 用户看到的就是"展开了但马上关"。
-        现在放在落定之后执行，顺序不会被覆盖。
-      */
       if (reopenMenuRef.current) {
         reopenMenuRef.current = false
         // 无动画展开：看起来是"一直开着"，而不是"关掉再滑出来"
@@ -571,13 +433,6 @@ const Main = () => {
         return
       }
       Keyboard.dismiss()
-      /*
-        抽屉的「进入收起 / 返回恢复」（2026-11-03）：
-        · 实体页 → 工具页：记下**进入前抽屉是否是开的**，然后收起；
-        · 工具页 → 实体页：若进入前是开的，返回后重新展开 —— 用户要求
-          「回到实体界面时，应该还是那个已经展开侧边栏的样子」。
-        现在宿主不参与位移，抽屉不再"被推出去"，所以可以立即收、返回时再开回来。
-      */
       const fromId = indexMap[from]
       const toId = indexMap[index]
       const enteringTool = isEntityNav(fromId) && !isEntityNav(toId)
@@ -605,34 +460,9 @@ const Main = () => {
     [commit, indexMap]
   )
 
-  /**
-   * 位移动画本身。
-   *
-   * ⚠️ 立即启动，不再等帧（2026-11-03 二改）。
-   *
-   * 第一版为了"目标页先就绪再滑"包了两层 `requestAnimationFrame`；
-   * 但所有页面本来就常驻，切页只是换 role，不需要等任何东西 ——
-   * 那两帧（JS 线程忙时会变成上百毫秒）纯粹变成了"点完没反应"的延迟。
-   * 现在 `transition` 一落下就起动画。
-   */
   const commitRef = useRef(commit)
   commitRef.current = commit
 
-  /*
-    Nav intent bridge (2026-11-05).
-
-    Measured on device: tap -> goTo entry was 146-179ms, while goTo entry -> animation
-    start is 0.5-2.7ms. The whole delay sits inside `setNavActiveId`, because it
-    broadcasts `navActiveIdUpdated` synchronously and every `useNavActiveId` subscriber
-    re-renders before our listener runs -- and the animation only starts from an effect,
-    after that render commits.
-
-    So the drawer now asks for the transition first and broadcasts afterwards: the
-    transition is committed a few ms after the tap, `setNavActiveId` lands in `commit`
-    once the transition has settled. Returns true when the index was known and the
-    switch was accepted, so the caller can fall back to `setNavActiveId` for pages
-    outside this pager.
-  */
   const goToRef = useRef(goTo)
   goToRef.current = goTo
 
@@ -660,13 +490,6 @@ const Main = () => {
       toValue: 1,
       duration: ANIM_DURATION,
       easing: ANIM_EASING,
-      /*
-        ⚠️ 改回**原生驱动**（2026-11-03 第三改，修「点击后要等零点几秒才开始动」）。
-        当初改成 JS 驱动，是因为 `progress` 那时还驱动**宿主整块位移**，
-        原生持有后 `setValue(0)` 不落实、页面全折叠。
-        现在宿主位移已删（`Content` 里是空对象），`progress` 只驱动每个页面自己的 `translateX`，
-        原生驱动安全，而且动画在原生线程启动，不用等 JS 线程忙完 —— 那零点几秒的延迟就是它。
-      */
       useNativeDriver: true,
     })
     anim.start(({ finished }) => {
@@ -893,15 +716,6 @@ const Main = () => {
         落定后立即只剩新页。任何定位失误最多影响两张，不会再糊成一坨。
       */}
       {visibleNavs.map((nav, index) => {
-        /*
-          ⚠️ 全部常驻挂载（2026-11-03 回退）：
-          上一版改成"只挂当前页"，结果每次切页都要卸载旧页 + 重挂目标页
-          —— 设置/下载/列表这些都是几百节点的重页面，成本全砸在切换那一瞬间，
-          于是掉帧、而且位移跑完目标页还没画完（表现为"界面崩坏、要等一会儿才长出来"）。
-
-          现在：所有页面挂一次、之后切换零成本；位置靠 `left: '100%'`（百分比）
-          停在右侧一屏，不再依赖窗口宽度数值，不会再出现"全部叠在一起"。
-        */
         const role: PageRole = transition
           ? index === transition.from
             ? 'outgoing'
@@ -927,16 +741,6 @@ const Main = () => {
 }
 
 const styles = createStyle({
-  /*
-    ⚠️ 这里**不能**有 `overflow: 'hidden'`（2026-11-03 真凶）。
-
-    非当前页都停在 `translateX = +W`（本容器右外侧）。位移由外层宿主
-    （`Content.tsx` 包住 DrawerLayoutFixed 的那一层）整体左移完成。
-    如果本层也裁一刀，目标页在整个位移过程中都待在容器边界外 → 被裁掉 →
-    你看到的就是「空壳滑进来，落定后才出现内容」。
-
-    裁切只由外层宿主负责（那里才是真正的屏幕边界）。
-  */
   container: {
     flex: 1,
   },

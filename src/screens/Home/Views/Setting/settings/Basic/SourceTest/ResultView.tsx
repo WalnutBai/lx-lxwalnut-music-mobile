@@ -57,14 +57,6 @@ const parseRgb = (color: string): [number, number, number] | null => {
   return null
 }
 
-/**
- * 生成**不透明**的色调底（2026-11-03 用户：「警告框都变成透明的了」）。
- *
- * 原来这些框用的是 `${color}14`（约 8% alpha），叠在玻璃卡上几乎看不见，
- * 文字又是同色系，于是"像是没有框"。
- * 现在把颜色按比例混到**页面底**上，得出一个不透明的实色 —— 框一定看得见，
- * 也不会因为卡片透出壁纸而发虚。
- */
 const solidTint = (color: string, ratio: number, baseColor: string): string => {
   const fg = parseRgb(color)
   const bg = parseRgb(baseColor) ?? [24, 24, 24]
@@ -80,10 +72,6 @@ interface CardProps {
 const SourceResultCard = ({ result }: CardProps) => {
   const t = useI18n()
   const theme = useTheme()
-  /*
-    一次性探针（2026-11-03）：用来确认**左边那列档位名的小方块**这段代码到底有没有被加载。
-    控制台过滤 `[结果卡]`：打印出来 = 新代码在跑；打印不出来 = 还在跑旧的 JS bundle。
-  */
   console.log('[结果卡] 左侧档位方块版本已加载')
   // 结果卡片面：与全站卡片同一个玻璃纱
   const surface = useSurface()
@@ -124,17 +112,6 @@ const SourceResultCard = ({ result }: CardProps) => {
         styles.resultItem,
         localStyles.card,
         {
-          /*
-            ⚠️ 2026-11-03 用户要求照 **9/28 那版**的结果卡来：那版整块结果是画在
-            `rgba(128,128,128,0.05)` 的浅灰底上、颜色用的是**固定 hex**，
-            完全不依赖主题那套"半透明玻璃面" —— 所以红绿黄在它上面都是准的。
-
-            我们把它挂到了 `surface.surface`（40% 黑玻璃纱）上，
-            所有状态色都要先跟这层黑混一遍，才会"红不红绿不绿"。
-
-            现在结果卡改用**不透明卡面**（`c-card`：玻璃纱压到页面底算出的实色），
-            底色和 9/28 一样是"中性浅底"，状态色不再被半透明层污染。
-          */
           // 与全站卡片同款：磨砂玻璃面（壁纸档是 40% 玻璃纱，纯色档是主题实色面）
           backgroundColor: surface.surface,
           borderColor: surface.border,
@@ -214,11 +191,6 @@ const SourceResultCard = ({ result }: CardProps) => {
         <View
           style={[
             styles.bucketContainer,
-            /*
-              ✅ 已恢复（2026-11-03）：筛选容器**跟随选中档位变色** ——
-              底色 + 左侧 4dp 色条都随当前筛选走（这就是"一眼看出在看哪一档"的那层）。
-              我只把它从半透明改成了不透明（solidTint），颜色行为保持原样。
-            */
             activeColor
               ? {
                   borderLeftColor: activeColor,
@@ -226,12 +198,6 @@ const SourceResultCard = ({ result }: CardProps) => {
                   backgroundColor: solidTint(activeColor, 0.2, pageBase),
                 }
               : {
-                  /*
-                    「全部档位」也要是**同一张卡**（2026-11-03 用户）：
-                    之前这里把左侧色条设成 transparent，等于只有筛选时才像卡。
-                    现在未筛选时也给一条中性灰条 + 同样浓度的不透明底，
-                    两种状态长得一致，只是色条颜色不同。
-                  */
                   backgroundColor: solidTint('#808080', 0.14, pageBase),
                   borderLeftColor: solidTint('#808080', 0.55, pageBase),
                 },
@@ -250,15 +216,6 @@ const SourceResultCard = ({ result }: CardProps) => {
                   style={[
                     styles.bucketCell,
                     { borderColor: count > 0 ? color : 'rgba(128,128,128,0.3)' },
-                    /*
-                      ⚠️ 2026-11-03 用户：「我说的是通过/降级/警告/错误这四个**外层卡片**，
-                      不是里面的文字」。
-                      这四张小卡原来**没有底色**（只有描边），浮在玻璃卡上就是四个空心框，
-                      看着像"掺了透明"。现在：
-                        · 未选中 → 该档颜色混页面底做出的**不透明淡色卡片**
-                          （色相正确、不再是透明的空框）；
-                        · 选中   → 纯色实底 + 白字（一眼看出当前筛选）。
-                    */
                     // 文字保持原样（状态色），只把**卡片底**做成不透明；
                     // 选中时底色加浓一档，不靠变白字来区分。
                     active
@@ -297,13 +254,6 @@ const SourceResultCard = ({ result }: CardProps) => {
           </Text>
 
           {visibleEntries.map(({ quality, entry }) => {
-            /*
-              ⚠️ 2026-11-03 用户：「全部档位里不显示警告」。
-              原来未筛选时只用 `entry.actual`（"通过 / 降级"这种概括词），
-              而**具体的警告 / 错误文案**只存在 `bucketTexts[warn|error]` 里，
-              只有点开对应筛选才看得到。
-              现在未筛选时按严重程度挑出该档，优先显示它的具体文案。
-            */
             const severity = (['error', 'warn', 'downgrade', 'pass'] as const).find((item) =>
               entry.buckets.includes(item)
             )

@@ -58,7 +58,6 @@ const ThemeItem = ({
 }) => {
   const theme = useTheme()
   const isActive = useActive(id)
-  // 2026-11-03：「更多主题」已删除 —— 所有主题常显，不再有任何过滤
 
   return (
     <TouchableOpacity
@@ -142,16 +141,6 @@ const AddThemeItem = ({ onPress, itemWidth }: { onPress: () => void; itemWidth?:
   )
 }
 
-/*
-  2026-11-03：「更多主题 / 收起」按钮（`MoreBtn`）已整体删除 ——
-  用户要求主题直接平铺，不再有展开收起。
-*/
-
-/**
- * 导入 / 导出 / 编辑 / 删除主题 —— 视觉与「新建歌单」那颗胶囊按钮**完全同款**
- * （2026-11-03 用户要求）：`useSurface()` 面 + hairline 描边 + 全圆角 999 +
- * 主色图标与文字，不再是原来那个 `c-button-background` 的方块。
- */
 const ActionBtn = ({
   label,
   icon,
@@ -191,10 +180,6 @@ interface ThemeInfo {
 }
 const initInfo: ThemeInfo = { themes: [], userThemes: [], dataPath: '' }
 export default memo(() => {
-  /*
-    2026-11-03 用户：「把『更多主题』的展开和收起也删除，直接平铺」。
-    原来的 `showAll` 状态 + `MoreBtn` 已去掉：主题**全部常显**，不再有「显示更多/收起」。
-  */
   /** 主题列表容器的实测宽度：用来算「一行几列 / 每格多宽」 */
   const [listWidth, setListWidth] = useState(0)
   const t = useI18n()
@@ -324,11 +309,6 @@ export default memo(() => {
     )
   }, [t, refreshThemes])
 
-  /*
-    「一行显示多少个主题」= 按**当前屏宽**自动分配（2026-11-03 用户要求）。
-    每个主题格最小约 `THEME_MIN_ITEM`，剩余空间平均分给各列 ——
-    横屏 / 平板自动多列，小屏自动少列，不再靠固定 62dp 硬换行留出参差不齐的右边缘。
-  */
   const THEME_GAP = 10
   const THEME_MIN_ITEM = scaleSizeH(66)
   const themeColumns = useMemo(() => {

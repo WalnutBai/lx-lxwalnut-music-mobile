@@ -13,13 +13,6 @@ import { backToEntityNav } from '@/screens/Home/Vertical/v3BackNav'
 import { useI18n } from '@/lang'
 import { getIconSize } from '@/utils/pixelRatio'
 
-/**
- * 「添加插件」悬浮按钮距屏幕底部的**固定**距离（2026-11-02 用户要求写死）。
- *
- * 原来这里是 `useBottomPlayerSafePadding() + 16`：本页属于「不显示底部播放器」的界面，
- * 播放器一隐藏留白归零，按钮就跟着往下滑 —— 用户明确要求不再联动。
- * 数值按视觉给：24dp 足够离开底部手势条，又不至于悬得太高。
- */
 const FAB_BOTTOM = 24
 /** 列表底部留白：按钮 56 高 + 底部固定距离 + 16 余量，保证最后一张卡不被按钮压住 */
 const CONTENT_BOTTOM = FAB_BOTTOM + 56 + 16

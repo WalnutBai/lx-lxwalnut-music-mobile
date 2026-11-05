@@ -24,7 +24,6 @@ export default memo(() => {
     })
   }
 
-  // 整行可点（2026-11-03：同上）
   return (
     <SelectRow
       label={t('setting_lyric_desktop_text_y')}

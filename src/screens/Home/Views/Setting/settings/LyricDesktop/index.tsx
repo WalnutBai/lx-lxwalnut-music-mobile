@@ -29,7 +29,6 @@ export default memo(({ embedded = false }: { embedded?: boolean }) => {
       <IsLockLyric />
       <IsSingleLine />
       <IsShowToggleAnima />
-      {/* 两个对齐方式挪到「显示歌词切换动画」下方（2026-11-02 用户要求） */}
       <TextPositionX />
       <TextPositionY />
       <Theme />

@@ -8,6 +8,7 @@ import {
   RefreshControl,
   Modal,
   Animated,
+  Easing,
   PanResponder,
   BackHandler,
   type GestureResponderEvent,
@@ -89,6 +90,33 @@ interface DragAnim {
   translateY: Animated.Value
   scale: Animated.Value
   opacity: Animated.Value
+}
+
+const useEnterAnim = (index: number) => {
+  const progress = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 300,
+      delay: Math.min(Math.max(index, 0), 12) * 45,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    })
+    animation.start()
+    return () => animation.stop()
+  }, [index, progress])
+
+  return useMemo(
+    () => ({
+      opacity: progress,
+      transform: [
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
+        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
+      ],
+    }),
+    [progress]
+  )
 }
 
 const createAnim = (): DragAnim => ({
@@ -444,23 +472,8 @@ export default memo(
     const bottomSafePadding = useBottomPlayerSafePadding()
     const statusBarHeight = useStatusbarHeight()
     const showOwnHeader = Boolean(onExit)
-  /**
-   * 左边缘右滑返回（2026-11-03 用户要求：之前只能点左上角返回）。
-   *
-   * 参数与 `MusicList` 详情层那一套保持一致（边缘 30、位移阈值 50、横向优先 1.5 倍），
-   * 只在 v3 内嵌（传了 `onExit`）时挂上；v1 独立页由导航栈自己处理返回，不受影响。
-   * 只从屏幕左边缘 30dp 起手才接管，不会影响列表滚动与卡片点击。
-   */
   const edgeSwipe = useRef(
     PanResponder.create({
-      /*
-        ⚠️ 必须在 **touch start** 阶段就接管（2026-11-03 第二次修）：
-        上一版在 move 阶段才 `onStartShouldSetPanResponder: () => false` + move 判断，
-        结果子级 `FlatList`（原生 ScrollView）先拿到 responder，父级再也抢不到 ——
-        表现就是"普通歌单能侧滑返回、全部歌单不行"（详情页那层本来就是 start 阶段接管）。
-        现在与 `MusicList` 完全一致：边缘 30dp 内起手直接返回 true。
-        那一窄条没有可点内容，不会挡住卡片点击。
-      */
       onStartShouldSetPanResponder: (evt) => {
         const take = evt.nativeEvent.pageX <= 30
         if (__DEV__) console.log(`[edgeSwipe] start pageX=${evt.nativeEvent.pageX} take=${take}`)
@@ -600,13 +613,6 @@ export default memo(
 
     useEffect(() => {
       const onBackPress = () => {
-        /*
-        ⚠️ 2026-11-03：v3 内嵌（`showOwnHeader`，即「我的」页里点进来的那一层）**不看 nav id**。
-        原来这里无条件 `if (!isMylistPageActive()) return false`，而 `isMylistPageActive()`
-        只认 `navActiveId === 'nav_my_playlist'` —— v3 里这个判断在平台别名（nav_tx_playlist /
-        nav_kg_playlist）下不成立，返回键直接被放过，表现就是"这一层没有上一级"。
-        现在：有宿主（`onExit`）时一定由本层消费返回；v1 独立页保持原判定。
-      */
       if (!showOwnHeader && !isMylistPageActive()) return false
         if (commonState.componentIds.length > 1) {
           return false
@@ -762,11 +768,9 @@ export default memo(
           isFixed: list.id === LIST_IDS.DEFAULT || list.id === LIST_IDS.LOVE,
         }
       })
-      const kw = keyword.trim().toLowerCase()
-      const filtered = kw ? items.filter((item) => item.name.toLowerCase().includes(kw)) : items
-      if (sortMode === 'default') return filtered
-      const head = filtered.filter((item) => item.isFixed)
-      const tail = filtered.filter((item) => !item.isFixed)
+      if (sortMode === 'default') return items
+      const head = items.filter((item) => item.isFixed)
+      const tail = items.filter((item) => !item.isFixed)
       tail.sort((a, b) =>
         sortMode === 'name' ? a.name.localeCompare(b.name, 'zh-Hans-CN') : b.total - a.total
       )
@@ -930,7 +934,6 @@ export default memo(
 
     if (showMusicList) {
       // `insetTop`：内嵌用法（「我的」页）没有共用顶栏，详情页要自己让出状态栏，
-      // 否则第一行（返回条）会被状态栏压住 —— 用户 2026-11-03 截图「没有返回按钮」
       return <MusicList onBack={handleBackFromDetail} insetTop={showOwnHeader} />
     }
 
@@ -952,7 +955,6 @@ export default memo(
           全部歌单
         </Text>
         <View style={styles.headerActions}>
-          {/* 「批量下载」按钮已删（2026-11-03 用户要求：功能没做，不要摆一个"待接入"的假按钮） */}
           <TouchableOpacity
             style={styles.headerIconBtn}
             activeOpacity={0.6}
@@ -997,7 +999,6 @@ export default memo(
           <Text size={13} color={theme['c-primary-font']} style={styles.statText}>
             {`${listItems.length} 个歌单`}
             {sortMode === 'name' ? ' · 按名称' : sortMode === 'count' ? ' · 按歌曲数' : ''}
-            {keyword.trim() ? ` · 搜索“${keyword.trim()}”` : ''}
           </Text>
         </View>
         <TouchableOpacity
@@ -1043,7 +1044,6 @@ export default memo(
           >
             {(
               [
-                // 2026-11-03 用户要求：只留「默认顺序」四个字，去掉后面那句说明
                 ['default', '默认顺序'],
                 ['name', '按歌单名称'],
                 ['count', '按歌曲数量'],
@@ -1080,8 +1080,14 @@ export default memo(
           <Input
             value={keyword}
             onChangeText={setKeyword}
-            placeholder="搜索歌单名"
+            placeholder="搜索所有歌单内的歌曲"
+            returnKeyType="search"
             autoFocus
+            onSubmitEditing={() => {
+              const text = keyword.trim()
+              if (!text) return
+              global.app_event.triggerContextSearch('mylist', text)
+            }}
             style={[styles.searchInput, { backgroundColor: theme['c-primary-input-background'] }]}
           />
         </View>

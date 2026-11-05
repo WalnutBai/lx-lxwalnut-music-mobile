@@ -236,11 +236,6 @@ const XiaoaiSpeakerView = memo(() => {
     }
   }, [inputText, busy])
 
-  /*
-    本页是 pager 里的常驻页，`Section` 的入场动画在启动预热那次就播完了。
-    切到 `nav_xiaoai` 时把 epoch +1，Provider 换 key → 四个分组重新挂载 → 动画重播
-    （2026-11-04 用户指出本页「漏了动画」）。
-  */
   const navActiveId = useNavActiveId()
   const isPageActive = navActiveId === 'nav_xiaoai'
   const [enterEpoch, setEnterEpoch] = useState(0)

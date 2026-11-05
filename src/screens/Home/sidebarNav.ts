@@ -73,10 +73,8 @@ const TOOLS_SEQUENCE: ReadonlyArray<SidebarToolRow> = [
   { id: 'visualizer', icon: 'svg:web-visualizer' },
   { id: 'recognition', icon: 'svg:music-recognition' },
   { id: 'playStats', icon: 'music_time' },
-  // 下载管理：2026-11-03 起是**导航页**（pager，与插件管理同档），不再是 push 出来的蒙版屏
   { id: 'nav_download' },
   { id: 'nav_plugin_manage' },
-  // 「主题管理」紧跟在「插件管理」下面（2026-11-02 用户要求）
   { id: 'nav_theme' },
   { id: 'nav_setting' },
 ]
@@ -132,14 +130,6 @@ export const useSidebarNav = () => {
       nav_download: true,
       nav_setting: true,
     }
-    /*
-      ⚠️ id 来源必须是**静态清单** `SIDEBAR_NAV_IDS`，不能吃持久化的 `common.navOrder`：
-      组内顺序早已写死（`NAV_GROUP_SEQUENCE` / `TOOLS_SEQUENCE`），`navOrder` 只剩"哪些页存在"的作用，
-      而它存在盘上、不会被新版本重写 —— 于是**新增的页面在老设备上永远不出现**。
-      2026-11-02 的现场：`nav_download` 加进来后，老 `navOrder` 里没有它，pager 便没有这一页，
-      点「下载」只剩一个白屏 + 标题。
-      `navStatus`（用户显隐开关）仍然生效，所以"不显示某个入口"的语义没变。
-    */
     return SIDEBAR_NAV_IDS.filter((id) => allowedIds[id])
       .map((id) => NAV_MENUS.find((menu) => menu.id === id))
       .filter(

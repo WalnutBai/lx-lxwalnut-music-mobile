@@ -34,18 +34,6 @@ const ROW_LIMIT = 5
 
 export const BOARD_ROW_LIMIT = 5
 
-/*
-  快照复用口径（2026-11-03 按用户验收口径改写）：
-  **只看「是不是今天」**。
-
-  之前这里还叠了一个 30 分钟窗口，配合「冷启动必拉」的守卫，效果是用户重启一次
-  （隔了半小时以上）整页就重拉一遍 —— 用户读作「第二次打开又变回空白」。
-  现在的口径：
-    · 第二次进入软件 → 立刻铺上次落盘的内容（`loadForFirstFrame` 不看新鲜度）；
-    · 当天之内 → 一个接口都不打（样式 B）；
-    · 跨天 / 手动下拉 / 长按平台胶囊 → 重新拉，拉到后覆盖上去（样式 C）。
-*/
-
 export interface FeatureCard {
   id: string
   label: string
@@ -202,13 +190,6 @@ const readDisk = async (source: FeedSource): Promise<HomeFeedSnapshot | null> =>
   try {
     const raw = await getData<StoredSnapshot>(KEY_PREFIX + source)
     if (!raw) return null
-    /*
-      版本不符**不再丢数据**（2026-11-03）。
-      结构新增的分区都是数组，`emptyFeed` 展开后天然补空 → 老快照照样能渲染。
-      之前这里 `raw.v !== SNAPSHOT_VERSION` 直接 return null，于是「加一个字段/分区」就把
-      所有用户的首页缓存清空一次（本文件这半个月 1→3 已经发生过两次），
-      用户看到的就是「第二次打开又变回空白」。版本号现在只用于日志，落盘时写成新版本。
-    */
     if (raw.v !== SNAPSHOT_VERSION) {
       console.warn(`[homeFeed] snapshot_v${raw.v}≠v${SNAPSHOT_VERSION}，按可用字段加载`)
     }
@@ -225,14 +206,6 @@ export const loadForFirstFrame = async (source: FeedSource): Promise<HomeFeedSna
   return readDisk(source)
 }
 
-/**
- * 增量合并：**新快照里空掉的区块保留上一次的内容**（2026-11-03 用户口径「在样式 B 上更新成 C」）。
- *
- * 一次拉取里某一路接口超时/风控失败是很常见的（`fetchFeed` 对每块单独 runCatching），
- * 若直接把整份新快照覆盖上去，这次没回来的区块会在界面和缓存里一起消失 —— 下次重启就只剩半页。
- * 代价：某个区块真的永久下线时，旧内容会一直留着，直到用户手动刷新时该块仍然空着
- * （清缓存的入口是设置里的清理，或者换登录身份）。
- */
 const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnapshot => ({
   ...next,
   featureCards: next.featureCards.length ? next.featureCards : prev.featureCards,
@@ -262,7 +235,6 @@ export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
   void saveData(KEY_PREFIX + stored.source, { ...stored, v: SNAPSHOT_VERSION }).catch(() => {})
   return stored
 }
-
 
 const shuffle = <T>(arr: T[]): T[] => {
   const out = arr.slice()

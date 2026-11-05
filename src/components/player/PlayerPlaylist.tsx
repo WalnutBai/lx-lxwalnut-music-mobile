@@ -42,7 +42,6 @@ import { addTempPlayList } from '@/core/player/tempPlayList'
 import { Icon } from '@/components/common/Icon.tsx'
 import { useWindowSize } from '@/utils/hooks'
 
-
 import OnlineListItem from '@/components/OnlineList/ListItem'
 import ListMenu, {
   type ListMenuType,
@@ -126,13 +125,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
   const themeBg = isLandscape
     ? themeLandscapeBg || themePortraitBg
     : themePortraitBg || themeLandscapeBg
-  /*
-    ⚠️ 面板背景用的三个量（2026-11-03 补齐）。
-    下面 JSX 里一直在用 `bgSource` / `picOpacity` / `blur`，但**从未定义** ——
-    只要这个面板被渲染就抛 `ReferenceError: Property 'bgSource' doesn't exist`，
-    而它在首页是常驻挂载的，所以整个首页直接红屏。
-    口径与侧栏 / 更多操作 / 设置弹窗完全一致：根底 → 页面底 → 背景图（主题模糊度 / 透明度）。
-  */
   const picOpacity = theme['bg-opacity']
   const blur = theme['bg-blur']
   const bgSource = !applyGlobalBackground
@@ -406,10 +398,6 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
         <View
           style={{
             ...styles.panelContent,
-            /*
-              2026-11-03 用户最终口径：「和侧栏**同样的效果**」——侧栏是
-              根底 → 页面底 → 背景图（按主题模糊度/透明度）。这里照抄。
-            */
             backgroundColor: theme['c-root-background'],
           }}
         >

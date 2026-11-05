@@ -158,13 +158,6 @@ const styles = createStyle({
     transform: [{ rotate: '90deg' }],
     marginTop: -2,
   },
-  /*
-    ⚠️ 2026-11-02 用户：「每个下拉框里都藏着一个颜色更浅的正方形」。
-    根因是 `elevation` + `overflow: 'hidden'` + 圆角 12 三件套：Android 的 elevation
-    阴影是**按视图外轮廓**画的，被 `overflow: hidden` 裁在圆角里之后，那圈阴影就变成
-    卡片内部的一块矩形亮/暗斑 —— 看起来就像"里面套了个方形容器"。
-    浮层本身已经用 `c-popup-background`（比页面深/浅一档）区分层次，不需要 elevation。
-  */
   card: {
     position: 'absolute',
     borderRadius: 12,

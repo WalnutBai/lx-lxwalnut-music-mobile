@@ -164,10 +164,6 @@ const ToolsRows = memo(
                   onPress={handleWebVisualizerPress}
                 />
               )
-            /*
-            下载管理：2026-11-03 起是**导航页**（`nav_download`），走下面的 default 分支渲染成普通菜单行，
-            不再用 ActionRow push 那个蒙版屏 —— 用户要求「和插件管理同样的独立页面」。
-          */
             default: {
               const menu = items.find((item) => item.id === row.id)
               return menu ? (
@@ -284,11 +280,6 @@ export default memo(() => {
   const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
   const listPaddingBottom = (isFixedBottomPlayer ? 0 : bottomInset) + 6
   const applyGlobalBackground = useSidebarFollowCustomTheme()
-  /*
-    暗色模式：蒙版常驻（2026-11-03 用户要求删掉开关）。
-    判据与 `getTheme()` 同源；这里**不用**新导出的 hook —— Metro 增量缓存留着旧模块时
-    新导出会是 `undefined`，直接红屏（理由同 `PageContent` 里那段注释）。
-  */
   const isAutoTheme = useSettingValue('common.isAutoTheme')
   const isDarkThemeSetting = useSettingValue('common.isDarkTheme')
   const isDarkMode = isAutoTheme ? themeState.shouldUseDarkColors : isDarkThemeSetting
@@ -312,16 +303,8 @@ export default memo(() => {
   // 不再受 `applyGlobalBackground`（自定义主题才显示壁纸）限制：页面有什么图，侧栏就用什么图
   const sidebarBgSource =
     typeof globalBg === 'string' ? { uri: globalBg, headers: defaultHeaders } : globalBg
-  /*
-    2026-11-03：「主题模糊渐变」已删除（模糊度 / 透明度统一跟随主题），
-    侧栏只剩一条链：**和普通页面同一份图 + 同一个透明度 + 同一个模糊**。
-  */
   const staticBgSource = sidebarBgSource
   const showSidebarBg = Boolean(staticBgSource)
-  /*
-    用户 2026-11-03 要求：展开侧栏时把**实际生效的参数**打出来，便于核对"模糊/透明度到底读到了什么"。
-    看 logcat/GUI 控制台过滤 `[侧栏背景]` 即可。
-  */
   console.log('[侧栏背景]', {
     图源类型:
       typeof globalBg === 'number'
@@ -353,27 +336,6 @@ export default memo(() => {
         backHome()
         return
     }
-    /*
-      ⚠️ 这里**不再动抽屉**（2026-11-03）：
-
-      抽屉的收起由「整块推走」的位移动画负责 —— `Main.tsx` 切页时把
-      「侧栏 + 当前页」作为一整块向左平移一屏，落定时再调
-      `closeDrawerInstant()` 把状态瞬间置为关闭（见 `homePageTransition.ts`）。
-
-      所以这里**不能**再调 `changeMenuVisible(false)`：那会额外跑一遍抽屉自己的
-      滑出动画，和整块位移叠在一起，看起来像抽屉被甩出去。
-    */
-    /*
-      工具页改成**栈式进入**（2026-11-03，参考 MusicFree 的 Drawer + Stack）：
-      push 一个独立 screen，而不是在首页 pager 里翻页 —— 这样返回是 pop（带反向转场与系统侧滑），
-      底层页面和抽屉状态都不受影响。
-      目前只接了「插件管理」，验证通过后其余工具页一起挪。
-    */
-    /*
-      工具页 = **盖在实体页和侧边栏之上的一层**（2026-11-03 用户定稿）：
-      打开时不切 pager、**不关抽屉** —— 下面的界面焊死在原地，
-      工具页只是压在上面；关闭时那一层滑走，露出原样的界面。
-    */
     const toolKey =
       id === 'nav_plugin_manage'
         ? 'plugin'
@@ -426,14 +388,6 @@ export default memo(() => {
     <View
       style={{
         ...styles.container,
-        /*
-          ⚠️ 2026-11-03 用户：「侧边栏和编辑主题的预览完全不同步」。
-          原来这里用 `c-page-base`（根底 + 内容底**压实**后的实色，本例 = 接近纯黑），
-          而正常页面是「窗口底 `c-root-background` → 页面底 `c-content-background`（半透明）
-          → 背景图」。同一个 30% 的图，压在纯黑上几乎看不见，压在页面底上就正常 ——
-          所以侧栏永远比页面暗一大截。
-          这里改成**和页面逐层同源**：根底 → 页面底 → 图 × 透明度。
-        */
         backgroundColor: theme['c-root-background'],
       }}
     >

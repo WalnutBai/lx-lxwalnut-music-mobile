@@ -266,13 +266,6 @@ interface ThemeEditorProps {
 const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
-  /*
-    ⚠️ 2026-11-03 「Rendered more hooks than during the previous render」。
-    这个 hook 必须放在**所有提前 return 之前**：主题还没加载完时组件会
-    `return <Loading/>`，把 `useSurface()` 放在那之后就会导致"首帧没有这个 hook、
-    下一帧突然多出来一个" → 直接崩溃。
-    （`surface` 给输入框和两颗胶囊当底用。）
-  */
   const surface = useSurface()
   const [editingTheme, setEditingTheme] = useState<LX.Theme | null>(null)
   const [themeName, setThemeName] = useState('')
@@ -280,12 +273,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     themeState.theme.isDark ? 'dark' : 'light'
   )
   const [orient, setOrient] = useState<BgOrient>('portrait')
-  /*
-    ⚠️ 2026-11-03 用户：「参数表里不一」——编辑器显示 7/30，实际却是 26/83。
-    原因是编辑器只读**当前编辑方向**那一份，而 App 构建主题时是
-    「当前配置 → 另一份配置 → 默认值」三段查找。两边规则不同 → 显示与应用对不上。
-    这里改成同一条规则（先当前、再另一份），显示值 = 实际生效值。
-  */
   const pickBgNum = (key: 'bg-blur' | 'bg-opacity', fallback: number) => {
     const pick = (raw: string | undefined): number | null => {
       if (raw == null || raw === '') return null
@@ -474,10 +461,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     [editingTheme, getActiveConfig, activeThemeForColor]
   )
 
-  /*
-    暗色蒙版自 2026-11-03 起**常驻**：用户要求删掉主题里的开关，
-    "只要是暗色模式就永久启动"。所以这里只看编辑方向，不再读 `enable-dark-mask`。
-  */
   const darkMaskOn = editMode === 'dark'
 
   const handleBlurChange = useCallback((value: number) => {
@@ -489,13 +472,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       setEditingTheme((prev) => {
         if (!prev) return prev
         const newTheme = copyTheme(prev)
-        /*
-          ⚠️ 2026-11-03 修「设置完参数返回之后就没效果」：
-          模糊度 / 透明度**不是颜色**，不该跟着「亮色 / 暗色」分家。
-          原来只写当前编辑方向那一份（默认亮色），而 App 跑在**暗色**时读的是
-          `darkConfig` —— 于是拖完滑杆、返回，看到的还是暗色那份的旧值（0 效果）。
-          现在两份一起写。
-        */
         newTheme.config.extInfo['bg-blur'] = String(Math.round(value))
         if (newTheme.darkConfig) {
           newTheme.darkConfig.extInfo['bg-blur'] = String(Math.round(value))
@@ -695,12 +671,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       })
     })
     toast(t('theme_edit_modal__save_success'))
-    /*
-      ⚠️ 2026-11-03：原来只有 `themeId === themeState.theme.id` 才重新应用主题，
-      某些入口（主题管理里「编辑主题」）传进来的 `themeId` 与当前 id 对不上时，
-      保存后**界面不刷新**，用户看到的就是"改完没效果"。
-      保存后无条件重算一次主题：多算一次的代价可以忽略，但能保证所见即所得。
-    */
     void themeId
     void getTheme().then(applyTheme)
     void pop(componentId)
@@ -1077,8 +1047,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
             />
           ))}
         </View>
-
-        {/* 暗色蒙版开关已于 2026-11-03 删除：暗色模式下蒙版常驻，不需要用户配置。 */}
 
         {/*
           2026-11-03 用户：这两颗按钮改成和「编辑主题」那排胶囊**同款** ——
@@ -1649,7 +1617,6 @@ const styles = createStyle({
     flex: 1,
     marginRight: 6,
   },
-  /** 顶部「名称 / 字体」两行（2026-11-03：从底部搬到预览图上方） */
   topMeta: {
     paddingHorizontal: 16,
     marginBottom: 6,
@@ -1703,10 +1670,6 @@ const styles = createStyle({
     paddingHorizontal: 16,
     paddingTop: 12,
   },
-  /**
-   * 「选择模板 / 另存为新主题」——与「编辑主题」那四颗胶囊**同款**（2026-11-03）：
-   * 全圆角 999、内容宽度、surface 面 + hairline 描边（底色/描边在渲染处给）。
-   */
   ghostBtn: {
     paddingVertical: 6,
     paddingHorizontal: 10,

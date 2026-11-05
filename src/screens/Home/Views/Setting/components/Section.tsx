@@ -20,14 +20,6 @@ import { getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import { useEnterAnimStyle } from './EnterAnim'
 
-/**
- * 「平铺模式」：为 true 时 `Section` / `SectionCard` 不画卡片面（无底色、无描边、无圆角、无内距），
- * 内容直接铺在页面背景上 —— 上游「插件设置」那种版式。
- *
- * 用途：`Views/Theme/index.tsx`（主题管理独立页）2026-11-03 用户要求
- * 「把背景容器彻底删除，内容平铺在整个界面里」。设置页（仍要卡片）不受影响，
- * 因为它没有提供这个 Provider（默认 false）。
- */
 export const SectionFlatContext = createContext(false)
 
 /**
@@ -50,19 +42,9 @@ interface SectionCardProps {
   containerStyle?: StyleProp<ViewStyle>
 }
 export const SectionCard = ({ children, contentStyle, containerStyle }: SectionCardProps) => {
-  /*
-    设置卡片面：与侧栏方框 / 播放列表 / 下载卡片同一个 `useSurface()`。
-    原来直接用 `c-surface`（主题里写死的 22% 黑实色面），在壁纸主题下和侧栏的
-    玻璃纱差一档，整页看起来比侧栏暗（2026-11-03 用户对比截图）。
-  */
   const surface = useSurface()
   // 平铺模式：不画卡片面（见 `SectionFlatContext` 的注释）
   const flat = useContext(SectionFlatContext)
-  /*
-    2026-11-04：入场动画下沉到卡片本体 —— 所有用 `SectionCard` 的界面（设置分组、云盘配置、
-    本地音乐配置…）自动获得同一套「淡入 + 0.94→1」，不需要每处再手包一遍。
-    顺序由最近的 `EnterAnimScope/EnterAnimPage` 分配，没包则同时播放。
-  */
   const enterAnim = useEnterAnimStyle()
 
   if (flat) {
@@ -140,13 +122,6 @@ export default ({ title, children, showTitle = true, sectionId }: Props) => {
 
   if (!showTitle) return <View>{children}</View>
 
-  /*
-    ⚠️ 2026-11-03：上一轮误以为「设置页自带背景」，把这里的面删了 —— 用户随后澄清是**下载页**的问题。
-    现在恢复分组卡片（`SectionCard` 的玻璃面），设置页保持原样。
-
-    2026-11-04：入场动画已下沉到 `SectionCard` 本体（见该组件），这里不再重复包一层，
-    否则透明度/缩放会叠加成 0.88→1，比别的界面更"弹"。
-*/
   return (
     <SectionCard>
       <TouchableOpacity

@@ -153,11 +153,6 @@ export const setSettingDetailTitle = (title: string | null) => {
 }
 
 export const requestFullscreenDetail = (navId: string) => {
-  /*
-    抽屉「莫名打不开」的头号嫌疑（2026-11-03）：这两个计数一旦失衡，
-    `isFullscreenDetail` 会一直为真 → `drawerLockMode='locked-closed'` → 汉堡永远点不开。
-    进出成对打印，一眼能看出是哪一次没释放。
-  */
   if (__DEV__) console.log(`[全屏计数] +1 nav=${navId}`)
   commonActions.requestFullscreenDetail(navId)
 }

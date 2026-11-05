@@ -24,7 +24,6 @@ export default memo(() => {
     })
   }
 
-  // 整行可点（2026-11-03：与「语言 / 分享方式」一致，不再是只有点右侧值才弹）
   return (
     <SelectRow
       label={t('setting_lyric_desktop_text_x')}

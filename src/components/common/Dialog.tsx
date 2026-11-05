@@ -118,11 +118,6 @@ const styles = createStyle({
     maxHeight: '78%',
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    /*
-      ⚠️ 不要加 `elevation`：Android 的阴影按外轮廓画，被 `overflow: hidden` 裁进圆角后
-      会变成卡片内部一块矩形亮斑（用户 2026-11-02：「下拉框里藏着一个更浅的正方形」）。
-      层次靠 `c-popup-background` + hairline 描边区分。
-    */
   },
   header: {
     flexDirection: 'row',

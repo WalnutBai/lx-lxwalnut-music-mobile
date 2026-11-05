@@ -188,7 +188,6 @@ export default memo(() => {
   const autoCheckUpdate = useSettingValue('version.autoCheckUpdate')
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [isLoadingAnnouncement, setIsLoadingAnnouncement] = useState(false)
-  // 2026-11-04：更新 / 赞助改成和公告同一套 `PageModal`，用受控 visible 管理
   const [updateVisible, setUpdateVisible] = useState(false)
   const [sponsorVisible, setSponsorVisible] = useState(false)
   const disclaimerRef = useRef<DialogType>(null)
@@ -485,7 +484,6 @@ export default memo(() => {
         </ScrollView>
       </Dialog>
 
-      {/* 更新：与公告同一套 `PageModal`（2026-11-04 用户要求三个悬浮窗统一） */}
       <PageModal
         visible={updateVisible}
         onClose={() => setUpdateVisible(false)}

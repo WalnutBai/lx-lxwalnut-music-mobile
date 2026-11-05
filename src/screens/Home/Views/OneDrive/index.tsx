@@ -425,7 +425,6 @@ export default memo(
     }, [searchText])
 
     const renderConfig = () => (
-      /* 配置页：切到 config 时整段重挂载，各 `SectionCard` 依次入场（2026-11-04） */
       <EnterAnimPage active={activeTab === 'config'}>
       <ScrollView
         keyboardShouldPersistTaps="handled"

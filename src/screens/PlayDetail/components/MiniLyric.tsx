@@ -2,11 +2,6 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, TouchableOpacity, View } from 'react-native'
 import { isCurrentWordLyricForced, useLrcPlay, useLrcSet, useLrcWordSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
-/*
-  `setSpText` / `scaleSizeW` 都在 `utils/pixelRatio`，**tools 不导出它们**
-  （tools 只是自己 import 来内部用）。2026-11-03 从这里导入得到 undefined，
-  运行时 `scaleSizeW is not a function` 直接把播放页打崩。
-*/
 import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'

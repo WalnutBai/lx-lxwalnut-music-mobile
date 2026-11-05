@@ -182,24 +182,7 @@ export default ({
   useLocalData?: boolean
   localMusics?: MusicInfoOnline[]
   loader?: PlaylistLoader
-  /**
-   * 是否请求「全屏详情」（让宿主首页顶栏让开）。
-   * ⚠️ 2026-11-03：「我的列表」是**页内整页**用法，它自己就是导航页的内容，
-   * 一旦请求让开会把宿主那条顶栏（含「搜索歌单内的歌曲」GlobalSearch）一起藏掉 ——
-   * 用户开旧版抽屉样式后尤其明显（顶栏直接没了、搜索没了）。那种用法传 false。
-   */
   fullscreen?: boolean
-  /**
-   * 只控制「是否显示自带返回键」，**不**触发 `requestFullscreenDetail`。
-   *
-   * 为什么要有它（2026-11-03 侧边栏失效根因）：
-   * `fullscreen` 同时管两件事 —— 返回键 + 把当前 nav 的全屏计数 +1。
-   * v3「我的」页内嵌详情为了拿返回键，把 `fullscreen` 设成了 true，
-   * 于是每进一次歌单就给当前 nav 加一次计数；详情页是覆盖层、卸载时机不可靠，
-   * 一旦漏掉 `release`，`isFullscreenDetail` 永远为真 → 抽屉被 `locked-closed` 永久锁死
-   * （用户日志：`openDrawer 请求 lockMode=locked-closed openRef=false`）。
-   * 现在返回键走这个独立开关，`fullscreen` 只用于真正的整屏页。
-   */
   showBack?: boolean
 }) => {
   const musicListRef = useRef<MusicListType>(null)
@@ -305,13 +288,6 @@ export default ({
 
   useEffect(() => {
     if (!useLocalData) return
-    /*
-      ⚠️ 2026-11-03 修「网易每日推荐显示成 QQ 官方歌单」：
-      `detailInfo` 是**跨歌单复用**的 state，之前这里只覆盖了 name / desc / imgUrl，
-      作者（`author`）、头像、播放量（`playCount`）、userId 会**保留上一个歌单的值** ——
-      先看 QQ 每日推荐、再打开网易每日推荐，就会显示"QQ音乐官方歌单 / 播放 124"。
-      本地/临时歌单没有这些字段，必须**显式清空**，不能靠 prev 兜底。
-    */
     setDetailInfo((prev) => ({
       ...prev,
       name: info.name || prev.name,

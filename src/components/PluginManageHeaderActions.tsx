@@ -43,12 +43,6 @@ export default memo(() => {
   const handleMenuPress = useCallback((menu: { action: 'sourceTest' | 'sort' }) => {
     switch (menu.action) {
       case 'sourceTest':
-        /*
-          ✅ 2026-11-03 与「插件排序」完全同一种进入方式：
-          插件排序是一个**独立界面**（自己一个全屏 Modal 盖上来，底下插件管理仍在），
-          音源测试现在也是 —— `SourceTestPage` 自己持有 Modal，`show()` 盖上来，返回就退掉。
-          不再是"替换掉插件管理那一页"。
-        */
         sourceTestRef.current?.show()
         break
       case 'sort':

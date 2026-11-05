@@ -16,23 +16,6 @@ import ScriptImportExport, {
 } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/ScriptImportExport'
 import { handleImportScript } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action'
 
-/**
- * 插件安装面板（2026-11-02，按上游 MusicFree 改）。
- *
- * ## 上游对照（`Yuanma/MusicFree/src/pages/setting/settingTypes/pluginSetting/views/pluginList.tsx`）
- * - FAB 的 `+` → `showPanel("SimpleSelect")`：**从下往上**弹出「安装插件」列表（`:288-323`）；
- * - 本地 → `DocumentPicker` 选文件（`:71-104`）；
- * - 网络 → `showPanel("SimpleInput")`：同样从底部升起的「安装插件」输入窗口（`:106-115`）。
- *
- * 本仓只做用户点名的两项（从本地 / 从网络）。
- *
- * ## 关键约束（都是用户实机报过的问题）
- * 1. **一个面板 + 两种内容**：上一版是「关掉选择面板再开输入面板」两个 Modal，
- *    Android 上出现「前一个关了、后一个没出来」＝点了没反应。
- * 2. **高度按模式精确**：上一版取两个模式的 `Math.max`，URL 输入界面下面凭空多出半块空白，
- *    实机表现就是「打开悬浮窗直接把列表盖死了」。
- * 3. 面板打开期间宿主会把右下角的 `+` 收起来（`onVisibleChange`），否则它会被面板压住半个。
- */
 const HEADER_HEIGHT = 56
 const ROW_HEIGHT = 54
 const INPUT_BOX_HEIGHT = 44
@@ -60,10 +43,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     const [mode, setMode] = useState<Mode>('select')
     const [url, setUrl] = useState('')
     const [busy, setBusy] = useState(false)
-    /**
-     * 键盘是否可见。可见时底部安全区要归零：那块空间已经被键盘占住了，
-     * 再加 `bottomInset` 就会在输入框和键盘之间留一条空黑（用户截图里就有一条）。
-     */
     const [keyboardVisible, setKeyboardVisible] = useState(false)
 
     useEffect(() => {
@@ -84,14 +63,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       每种模式**只占自己需要的高度**（用户报「打开悬浮窗直接把列表盖死了」）。
       数值必须与 `createStyle` 里那些 height 走同一条缩放曲线（`getLayoutScale`），
       否则大屏设备上面板会比内容矮，最后一行被裁。
-    */
-    /*
-      ⚠️ 2026-11-02 用户：「底部还是截断的，重装重打包都没用」。
-      真凶不是截断，是**多算了一条底部安全区**：本面板是 `inline`（页内覆盖层），
-      宿主页面本身已经在系统导航条之上，`bottom: 0` 就是屏幕有效区底部；
-      再额外加 `bottomInset`（实测 ~53dp）就会在最后一行下面空出一条 61dp 的**空带**，
-      面板底又是半透明 backdrop，底下插件卡透上来 —— 看起来就像"内容被切掉了"。
-      这里把 `bottomInset` 从高度里去掉，面板高度 == 内容高度。
     */
 
     useImperativeHandle(

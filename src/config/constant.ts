@@ -126,9 +126,7 @@ export const NAV_MENUS = [
   { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_plaza_songlist', icon: 'album' },
   { id: 'nav_plugin_manage', icon: 'javascript' },
-  // 主题管理：从设置页「主题与布局」整组移出的独立页（2026-11-02），图标沿用设置页那张主题图标
   { id: 'nav_theme', icon: 'svg:setting-theme' },
-  // 下载管理：从「push 出来的蒙版窗口」改成和插件管理一样的 pager 独立页（2026-11-03）
   { id: 'nav_download', icon: 'download-2' },
   { id: 'nav_xiaoai', icon: 'svg:speaker' },
   { id: 'nav_local_music', icon: 'svg:local-music' },

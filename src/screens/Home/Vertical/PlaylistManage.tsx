@@ -465,12 +465,7 @@ export const PlaylistTabs = memo(
                 style={[
                   styles.playlistTabBtn,
                   index > 0 && styles.tabGap,
-                  /*
-                未选中也要有胶囊底（2026-11-03 用户：之前是 `transparent`，没选中就只剩纯文字、看不出是个按钮）。
-                未选中用一档**压暗的浅主色**做容器，选中仍用 `surface.elevated`（实心、更亮）。
-              */
               {
-                // 2026-11-03 按用户要求**对调**：未选中 = 实心亮底，选中 = 压暗的浅主色
                 backgroundColor: selected
                   ? theme['c-primary-light-700-alpha-600']
                   : surface.elevated,
@@ -634,14 +629,6 @@ export const PlaylistRowItem = memo(
       )
     }
 
-    /*
-      本地歌单行 与 平台歌单行 **共用这一份 JSX**（2026-11-03 用户要求「所有歌单抽成一套，只调用不复写」）。
-      两者的差别只有三处，在这里用变量表达，不再各写一整块：
-        · 点击去处：本地 `onOpenPlaylist` / 平台 `onOpenOnlinePlaylist`
-        · 封面：本地多封面（取首张）/ 平台单张
-        · 副标题：平台多一个 ` · 平台名`
-      拖拽把手只有本地行有（平台行不可拖）。
-    */
     const isOnline = item.onlineInfo != null
     const isFixedList = item.id === LIST_IDS.DEFAULT || item.id === LIST_IDS.LOVE
     return (
@@ -689,7 +676,6 @@ export const PlaylistRowItem = memo(
             <Text size={15} numberOfLines={1} style={styles.playlistTitle} color={theme['c-font']}>
               {item.name}
             </Text>
-            {/* 列表行只显示歌曲数：平台标识只在歌单详情页顶部出现（用户 2026-11-03） */}
             <Text size={12} numberOfLines={1} color={theme['c-font-label']}>
               {t('my_page_count_songs', { num: item.total })}
             </Text>
@@ -1037,12 +1023,6 @@ export const PlatformPlaylistDialogs = memo(({ state }: { state: PlaylistManageS
               onPress={() => {}}
               style={[
                 styles.dialogPanel,
-                /*
-                  ⚠️ 2026-11-03 用户：「新建歌单的卡片和底栏那种暗黑卡片不是一套」。
-                  原来用 `c-content-background`（12% 黑，半透明）→ 一块灰纱，壁纸直接透上来。
-                  改成底栏同款：`c-music-bar`（底部播放条那个暗色），没设过就用压实的页面底
-                  `c-page-base`，两者都是**实心**的暗色卡片。
-                */
                 {
                   backgroundColor: theme['c-music-bar'] || theme['c-page-base'],
                   borderColor: theme['c-surface-border'],

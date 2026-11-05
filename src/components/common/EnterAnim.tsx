@@ -12,36 +12,6 @@ import {
 
 import { Animated, Easing, type StyleProp, type ViewStyle } from 'react-native'
 
-/**
- * 全站统一的「卡片入场动画」。
- *
- * 出处：应用信息页（`settings/About.tsx`）最早有这套效果 —— 卡片依次淡入 + 轻微放大登场。
- * 2026-11-04 用户要求「抽成一套独立的代码，以后界面想加动画直接调用」，于是集中在这里。
- *
- * 三种用法（按场景选）：
- *
- * 1. **整页（pager 常驻页）**：pager 的页面启动时就挂载好，普通挂载动画早就播完了。
- *    ```tsx
- *    <EnterAnimPage active={navActiveId === 'nav_xxx'}>
- *      <Section ... />   // Section 内部自带入场，无需再包
- *    </EnterAnimPage>
- *    ```
- *    `active` 从 false → true 时整段重挂载，动画重播一次。
- *
- * 2. **一组块**（同一屏里多张卡依次出现）：
- *    ```tsx
- *    <EnterAnimScope>
- *      <EnterBlock><CardA /></EnterBlock>
- *      <EnterBlock><CardB /></EnterBlock>
- *    </EnterAnimScope>
- *    ```
- *    按挂载顺序领取序号，间隔 60ms（最多等 300ms）。
- *
- * 3. **自定义动画值**：`const style = useEnterAnimStyle()` 后自己套 `Animated.View`。
- *
- * 参数：`opacity 0→1`、`scale 0.94→1`、320ms、`ease-out cubic`，全部 native driver。
- */
-
 type EnterAnimApi = {
   /** Allocates the next stagger index; stays fixed for the lifetime of one mount. */
   nextIndex: () => number

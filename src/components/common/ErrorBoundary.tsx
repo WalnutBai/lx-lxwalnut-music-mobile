@@ -14,14 +14,6 @@ interface State {
   info: string
 }
 
-/**
- * 局部错误边界。
- *
- * 用途（2026-11-03）：某个页面渲染时一旦抛异常，React 会把**整棵 JS 组件树**卸载，
- * 表现就是"界面直接打不开 / 白屏"，而且看不到任何原因。
- * 这里把渲染包起来：出错时只替换这块区域，并把错误信息显示出来 + 打到控制台，
- * 至少能看见是什么错、并且不影响其它页面。
- */
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null, info: '' }
 

@@ -49,10 +49,6 @@ interface Props {
   standalone?: boolean
 }
 
-/**
- * 玻璃卡片容器（2026-11-03 用户要求把音源测试拆成四块）：
- * 与侧栏 / 我的 / 搜索页同一个面（`useSurface().surface`）+ hairline 描边 + 圆角 12。
- */
 const Card = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => {
   const surface = useSurface()
   return (

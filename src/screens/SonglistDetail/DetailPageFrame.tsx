@@ -14,11 +14,6 @@ import { createStyle } from '@/utils/tools'
 import { useSurface, useTheme } from '@/store/theme/hook'
 
 interface DetailHeaderProps extends Omit<ListHeaderBottomAreaProps, 'panel'> {
-  /**
-   * 顶部搜索入口（`components/DetailSearchBar`）。
-   * ⚠️ 2026-11-05 用户要求：四个详情页（歌单 / 榜单 / 专辑 / 歌手）都要有搜索框，
-   * 且控制卡里那颗搜索按钮已删除 —— 所以它放在共用壳里，只写一次。
-   */
   search?: ReactNode
   card: ReactNode
   panel: ReactNode
@@ -139,11 +134,6 @@ const styles = createStyle({
   extraArea: {
     marginTop: 10,
   },
-  /**
-   * 顶部搜索行：高度**与返回键直径同值 34**、左边留出返回键 12 + 34 + 8 间距，
-   * 且调用方的 `paddingTop` 与返回键的 `paddingTop` 取同一个 `statusBarHeight` ——
-   * 三个量对上之后两者顶边齐平、中线也齐平（2026-11-05 用户：「看你有没有给我对齐」）。
-   */
   searchRow: {
     flexDirection: 'row',
     height: 34,

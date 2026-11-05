@@ -41,25 +41,7 @@ interface Props {
   children: React.ReactNode
   onHide?: () => void
   onHeightChange?: (height: number) => void
-  /**
-   * 面板高度。
-   * - 传数字 = 固定高度（内容超出会被裁，播放列表这种要塞满屏的用）；
-   * - **不传 = 高度随内容自适应**（`maxHeight` 90%），内容多高面板就多高 ——
-   *   凡是"手算高度"的地方都应该走这个，算错一点就是最后一行被裁
-   *   （2026-11-02 插件安装面板连报三次"底部截断"就是算错 53dp 造成的）。
-   */
   height?: number
-  /**
-   * 不用 RN `Modal`，直接在当前页面里铺一层 `absoluteFill` 覆盖层（2026-11-02）。
-   *
-   * 为什么需要：Modal 在 Android 上是独立 Dialog，键盘弹出时**不一定跟着 resize**，
-   * 面板会停在原来的位置被输入法整个盖住 —— 插件安装面板的 URL 输入就撞上了这个问题
-   * （用户：「我在输入时完全是盲输」）。页内覆盖层没有这个毛病：Activity 的
-   * `adjustResize` 会把页面高度压小，`bottom: 0` 的面板自然就顶到键盘上方。
-   *
-   * ⚠️ 只在「覆盖层所在页面本身没有更高层结构（抽屉/Dock）」时用 inline；
-   * 否则页内 zIndex 压不住那些层，还是得走 Modal。
-   */
   inline?: boolean
   showBackdrop?: boolean
   /**
@@ -263,17 +245,6 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     )
     const backdropAnimatedStyle = useAnimatedStyle(
       () => ({
-        /*
-          ⚠️ 2026-11-03 用户：「从下往上打开的弹窗色调不对，和上游不同」。
-          上游 `panelBase` 的遮罩是**纯黑 × 0.5**：
-
-            <Animated.View style={[style.mask /* backgroundColor:'#000' *\/, maskAnimated]} />
-            const maskAnimated = useAnimatedStyle(() => ({ opacity: snapPoint.value * 0.5 }))
-
-          它只到 0.5。我们这里原来是 `opacity: 1`（完全展开时遮罩是纯黑 100%），
-          所以弹窗后面那一整块被压成死黑，看起来比上游暗一大截。
-          现在同样收到 0.5。
-        */
         opacity:
           interpolate(offset.value, [0, hiddenOffset], [1, 0], Extrapolation.CLAMP) * 0.5,
       }),
@@ -297,16 +268,6 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
           onLayout={handlePanelLayout}
           style={[
             styles.panel,
-            /*
-              ⚠️ 2026-11-02 用户：「这个 bug 就是小白条区域不被显示」。
-              两条路，取决于渲染在哪个窗口：
-                · inline（页内）：宿主 Activity 已经是 edge-to-edge
-                  （`MainActivity` 有 `setDecorFitsSystemWindows(false)` + 导航条透明），
-                  所以 `bottom: 0` 就是**屏幕最底（含小白条区域）**，不需要任何偏移。
-                · Modal（独立 Dialog 窗口）：它不吃 Activity 的 edge-to-edge，
-                  底边停在导航条上方 —— 用原生量出来的 `bottomInset` 把面板往下探一截，
-                  同时给内容补同样的 padding，保证内容不被手势条压住。
-            */
             inline ? null : { bottom: -bottomInset, paddingBottom: bottomInset },
             // 不传 height = 随内容自适应（上限 90% 屏高），任何设备/缩放下都不会裁掉最后一行
             height == null ? styles.panelAuto : { height },
@@ -353,12 +314,6 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
         hardwareAccelerated
         onRequestClose={hide}
         statusBarTranslucent
-        /*
-          ⚠️ 2026-11-02 用户：「播放列表只有一小部分在下面、被强制截断，最底下能看到穿透的文案」。
-          根因：Modal 默认**不覆盖系统导航条区域**，面板 `bottom: 0` 只是贴在"Modal 的底"，
-          而 Modal 的底在导航条上方 —— 于是屏幕最下面留了一条，露出底下的页面。
-          加上 `navigationBarTranslucent` 让 Modal 铺满到屏幕最底。
-        */
         navigationBarTranslucent
         transparent
         visible
@@ -381,14 +336,6 @@ const styles = StyleSheet.create({
   },
   /** 自适应高度：只给上限，实际高度由内容决定 */
   panelAuto: { maxHeight: '90%' },
-  /*
-    ⚠️ 2026-11-03 用户：「完全不要遮罩，一点都不要」。
-    原来这里还留着 `#000000` + 动画 opacity（展开时 0.5），现在直接**透明**：
-    弹窗后面的页面不被压暗，面板的暗度全靠它自己的底色
-    （面板底已提到 `c-popup-background`，≥88% 不透明）。
-
-    保留这个 View 只为承接「点空白处关闭」，不再有任何视觉厚度。
-  */
   backdrop: { backgroundColor: 'transparent' },
   // 200：页内渲染时要压过迷你播放器 / Dock（它们最高 60~99），否则面板下半截被盖住
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 200 },

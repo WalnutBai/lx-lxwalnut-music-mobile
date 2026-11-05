@@ -58,7 +58,6 @@ export default memo(() => {
   return (
     <Section title={t('setting_player_layout')} sectionId="setting_player_layout">
       <View style={styles.content}>
-        {/* 整行可点（2026-11-03 统一交互：不再只有点右侧值才弹） */}
         <SelectRow
           label={t('play_detail_setting_style')}
           options={styleOptions}

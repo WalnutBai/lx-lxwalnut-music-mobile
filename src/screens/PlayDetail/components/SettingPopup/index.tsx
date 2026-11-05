@@ -130,12 +130,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
   const { width: windowWidth, height: windowHeight } = useWindowSize()
   const popupScale = getPageScaleSoft(windowWidth)
   const styles = useMemo(() => createStyles(popupScale), [popupScale])
-  // 顶栏已删除（用户 2026-11-03），不再需要状态栏内距
-  /*
-    2026-11-03 用户：这个「从下至上展开的大弹窗」改为**占屏幕 2/3**（不是半屏）。
-    原来这里取的是整个窗口高度（等于全屏盖住），现在按 2/3 算。
-    大屏 / 横屏下也不会超过内容需要的高度，滚动由内部 ScrollView 负责。
-  */
   const panelHeight = Math.floor(((windowHeight || Dimensions.get('window').height) * 2) / 3)
   const dynamicPic = useBgPic()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -186,10 +180,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
     []
   )
 
-  /*
-    二级面板（音量 / 均衡器 / 变速变调 / 定时关闭）打开时，本面板自动收起；
-    它关闭后再把自己放回来，避免两层叠在一起（用户 2026-11-03）。
-  */
   useEffect(
     () =>
       bindSubPanelParent(

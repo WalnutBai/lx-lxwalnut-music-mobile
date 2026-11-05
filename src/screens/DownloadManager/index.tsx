@@ -47,16 +47,6 @@ const EMPTY_TEXT: Record<ManageTab, string> = {
 
 const SEARCH_PLACEHOLDER = '搜索已下载歌曲'
 
-/**
- * 下载管理。
- *
- * 两种挂载形态：
- * - 默认（RNN push 屏，`DownloadBall` 等入口还在用）：自带返回箭头，并登记
- *   `BOTTOM_PLAYER_HIDDEN_KEY` 把底部播放器藏起来；
- * - `embedded`（2026-11-03 新增，供侧栏 pager 页 `Views/Download` 使用）：没有返回栈，
- *   不画返回箭头；底部播放器由 `useHideBottomPlayer` 的 `nav_download` 统一隐藏，
- *   不需要再走全屏计数，否则从下载页切走时计数不清零、播放器会一直不出现。
- */
 export default memo(
   ({
     componentId,
@@ -65,10 +55,6 @@ export default memo(
   }: {
     componentId?: string
     embedded?: boolean
-    /**
-     * 自定义页头（2026-11-03）。侧栏 pager 页传入 `PageTopBar`，本组件就不再画自己那条
-     * 「下载」标题栏 —— 否则顶部会同时出现「汉堡 + 下载」和「下载 + 三个按钮」两行。
-     */
     renderTopBar?: (api: HeaderActionsProps) => ReactNode
   }) => {
     const theme = useTheme()
@@ -284,15 +270,6 @@ export default memo(
       </View>
     )
 
-    /*
-    2026-11-03 用户报：下载页有一张「自己的」背景图，和其它页不一样（截图里两层图叠着）。
-
-    根因：本组件一直用 `<PageContent>` 包着自己，而 `Home` 根已经有一层 `PageContent`（全局壁纸）。
-    push 屏时它独占一个窗口，这层背景是对的；改成 pager 页内嵌后就成了**第二层壁纸**，
-    叠在全局那层上面、还各自带不同的模糊/偏移，看起来就是"下载页有个独立背景图"。
-
-    所以 embedded（侧栏 pager 页）时只渲染内容，背景交给 Home 根那一层。
-  */
     return embedded ? body : <PageContent>{body}</PageContent>
   }
 )

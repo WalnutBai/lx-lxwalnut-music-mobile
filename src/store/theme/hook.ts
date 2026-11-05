@@ -35,12 +35,6 @@ export const useSurface = () => {
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
   const bgImage = theme['bg-image']
   const bgImageLandscape = theme['bg-image-landscape']
-  /*
-    ⚠️ 2026-11-03：原来只认字符串壁纸（用户导入的图），把**预设主题内置的
-    `require()` 图（number）当成"没有壁纸"** —— 那些主题的卡片面因此走实色，
-    而不是玻璃纱，和同一主题的页面背景对不上。
-    改成「有没有图」而不是「图是不是字符串」，与 `PageContent` 同口径。
-  */
   const hasWallpaper =
     Boolean(customBgPicPath) || bgImage != null || bgImageLandscape != null
 

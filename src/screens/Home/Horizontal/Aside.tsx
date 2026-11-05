@@ -121,7 +121,6 @@ const Header = ({ onLogoPress }: { onLogoPress?: () => void }) => {
 
   return (
     <View style={{ paddingTop: statusBarHeight }}>
-      {/* 2026-11-02：logo 不再是「回首页」，改成**展开/收起详细侧栏**（横屏双侧栏） */}
       <TouchableOpacity
         style={styles.header}
         onPress={onLogoPress}

@@ -61,11 +61,6 @@ export default memo(
               <Image url={cover} style={styles.coverImage} nativeID={nativeIDS?.pic} />
             )}
             {platformName ? (
-              /*
-                2026-11-03：平台标识从「品牌色实心药丸 + QQ音乐」改成
-                **细边方框 + 短名**（与音源测试结果里「母带」那个方块同款）。
-                底色保留一点品牌色调（半透明），保证在浅色封面上也看得见。
-              */
               <View
                 style={[
                   styles.platformTag,

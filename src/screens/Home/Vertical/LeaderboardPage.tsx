@@ -423,21 +423,6 @@ export default memo(
         }
         if (coverMap) setCovers(coverMap)
 
-        /*
-          首曲封面兜底：**自动补，不再等用户点开详情才补**（用户 2026-11-03 反馈：
-          「有两个榜没封面，而且它永远不会自动触发」）。
-
-          为什么只有 `fetchBoardCovers` 拿不到的榜才走这里：那个接口是「整平台一次拿全」，
-          命中的榜零成本；漏掉的才需要逐榜拉一次整榜取第一首 —— 典型就是企鹅：榜单表是硬编码
-          25 条，官方 toplist 接口本身返回 25 条但其中**有 2 条没有 picUrl**（2026-11-03 实测：
-          「腾讯音乐人原创榜」bangid 52、「校园音乐人排行榜」bangid 131），正好对应用户看到的
-          那两张没封面的卡。
-          成本控制三件套：
-          1) 只补「确实没有封面」的榜，已有封面的一个请求都不发；
-          2) 每平台每会话有预算 `AUTO_FIRST_COVER_LIMIT`，超出的留到下次进页；
-          3) 补到的图按平台落盘（`writeCovers`），下次进页直接命中快照，不再重复拉。
-          附带的加分项：`getListDetail` 顺带把该榜第 1 页塞进 core 的页缓存，用户真点进去时零请求。
-        */
         const missing = list.filter(
           (board) =>
             !coverMap?.[board.bangid] && !firstSongCoverCache.has(`${source}__${board.bangid}`)

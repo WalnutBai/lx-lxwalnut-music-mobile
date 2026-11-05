@@ -44,10 +44,6 @@ export default memo(({ compact = false }: { compact?: boolean }) => {
   const playQuality = usePlayQuality()
   const playMusicInfo = usePlayMusicInfo()
   const statusText = useStatusText() ?? ''
-  /*
-    2026-11-03 用户要求：删掉设置里「实际播放平台 / 实际播放音质」两颗开关，改为**默认始终显示**。
-    所以这里不再读 `playDetail.isShowSource` / `isShowQuality`（那两个键保留只为旧备份兼容）。
-  */
   const musicInfo = playMusicInfo.musicInfo
   const isLoading =
     statusText.includes('尝试切换') ||

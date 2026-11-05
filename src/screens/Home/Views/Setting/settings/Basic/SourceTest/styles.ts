@@ -42,12 +42,6 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.2,
   },
-  /*
-    行布局对齐（2026-11-03「整个界面视觉对齐」）：
-      · 标签统一宽 72（原来搜索行 42 / 选项行 72 / 设置行不定宽 → 三种右边缘）
-      · 输入框统一 高 40 / 圆角 8 / 无下划线（原来两种写法：下划线 + 透明底）
-      · 行间距统一 10
-  */
   keywordRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -279,7 +273,6 @@ export const styles = StyleSheet.create({
     gap: 4,
     paddingVertical: 2,
   },
-  /** 左侧档位名的小方块（2026-11-03：用它自己的音质色包起来） */
   qualityChip: {
     minWidth: 60,
     alignItems: 'center',

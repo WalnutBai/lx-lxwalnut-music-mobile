@@ -32,13 +32,6 @@ export interface HeaderActionsProps {
   onOpenSettings: () => void
 }
 
-/**
- * 右侧三颗动作按钮（搜索 / 排序 / 设置）。
- *
- * 2026-11-03 从 `Header` 里抽出来，供两种页头复用：
- * - push 屏的 `Header`（自带返回箭头 + 标题）；
- * - 侧栏 pager 页的 `PageTopBar`（外部已有「下载」标题，这里只放三颗按钮）。
- */
 export const HeaderActions = ({
   searchActive,
   onToggleSearch,
@@ -105,7 +98,6 @@ export default memo(
     onOpenSettings,
   }: {
     componentId?: string
-    /** pager 内嵌且外部已画页头时不渲染本 Header（2026-11-03） */
     showBack?: boolean
     searchActive: boolean
     onToggleSearch: () => void
