@@ -111,7 +111,7 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
     return (
       <>
         <AnimatedSlideUpPanel ref={sheetRef} onHide={() => onVisibleChange?.(false)}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
             {mode === 'select' ? (
               <>
                 <View style={styles.header}>
@@ -185,6 +185,9 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 const styles = createStyle({
   sheet: {
     paddingBottom: 4,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    overflow: 'hidden',
   },
   header: {
     height: HEADER_HEIGHT,
