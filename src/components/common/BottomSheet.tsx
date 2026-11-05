@@ -3,6 +3,7 @@ import { Animated, Modal, StyleSheet, TouchableWithoutFeedback, View } from 'rea
 
 import Text from './Text'
 import { useKeyboard } from '@/utils/hooks'
+import useBottomInset from '@/hooks/useBottomInset'
 import { useTheme } from '@/store/theme/hook'
 
 export interface BottomSheetType {
@@ -22,6 +23,7 @@ const CLOSE_DURATION = 160
 export default forwardRef<BottomSheetType, Props>(
   ({ title, children, onHide, showBackdrop = true }, ref) => {
     const theme = useTheme()
+    const bottomInset = useBottomInset()
     const { keyboardShown, keyboardHeight } = useKeyboard()
     const [visible, setVisible] = useState(false)
     const progress = useRef(new Animated.Value(0)).current
@@ -75,7 +77,7 @@ export default forwardRef<BottomSheetType, Props>(
         transparent
         visible
       >
-        <View style={[styles.overlay, { paddingBottom: keyboardShown ? keyboardHeight : 0 }]}>
+        <View style={styles.overlay}>
           {showBackdrop ? (
             <TouchableWithoutFeedback onPress={hide}>
               <Animated.View
@@ -96,6 +98,10 @@ export default forwardRef<BottomSheetType, Props>(
             style={[
               styles.sheet,
               { backgroundColor: theme['c-popup-background'] },
+              {
+                marginBottom: keyboardShown ? keyboardHeight : -bottomInset,
+                paddingBottom: keyboardShown ? 0 : bottomInset,
+              },
               { opacity: progress, transform: [{ translateY }] },
             ]}
           >
