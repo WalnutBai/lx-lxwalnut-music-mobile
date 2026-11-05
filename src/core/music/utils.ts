@@ -495,7 +495,7 @@ export const getPlayQuality = (
   musicInfo: LX.Music.MusicInfoOnline,
   silent = false
 ): LX.Quality => {
-  const availableQualities = musicInfo.meta._qualitys
+  const availableQualities = musicInfo.meta._qualitys ?? {}
 
   const validPreferredQuality = QUALITY_RANK.includes(preferredQuality) ? preferredQuality : '128k'
 

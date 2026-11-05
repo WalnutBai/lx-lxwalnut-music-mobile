@@ -2,6 +2,7 @@ import { MUSIC_TOGGLE_MODE } from '@/config/constant'
 import { updateSetting } from '@/core/common'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import playerState from '@/store/player/state'
+import settingState from '@/store/setting/state'
 import { lxmHeadlessServer } from '@/core/visualizer/LxmHeadlessServer'
 import { recordExternalPlay } from '@/core/init/player/playStats'
 import { pause } from '@/core/player/player'
@@ -237,6 +238,10 @@ export class WebViewSyncManager {
 
   private handleEnded() {
     if (!this.canSwitchTrack()) return
+    if (settingState.setting['player.togglePlayMethod'] === MUSIC_TOGGLE_MODE.none) {
+      webPlayerLog('播放状态', '禁用歌曲切换模式，当前曲目结束后不切歌')
+      return
+    }
     const i = this.getNextIndex('next', true)
     webPlayerLog('播放状态', '当前曲目自然结束，自动切下一首', { nextIndex: i })
     if (i >= 0) this.switchToTrack(i)

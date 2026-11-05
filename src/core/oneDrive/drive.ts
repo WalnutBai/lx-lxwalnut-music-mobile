@@ -258,6 +258,12 @@ export const getOneDriveDownloadUrl = async (musicInfo: LX.OneDrive.MusicInfo) =
   return url
 }
 
+const WRITE_SCOPE_ERROR = 'OneDrive 授权缺少写入权限，请重新登录 OneDrive 后再试'
+
+const assertWriteScope = (auth: LX.OneDrive.AuthInfo) => {
+  if (!auth.scope || !/Files\.ReadWrite/i.test(auth.scope)) throw new Error(WRITE_SCOPE_ERROR)
+}
+
 const parseGraphBlobResponse = (response: any) => {
   const status = response.info().status
   let body: any = {}
@@ -266,9 +272,8 @@ const parseGraphBlobResponse = (response: any) => {
     body = text ? JSON.parse(text) : {}
   } catch {}
   if (status < 200 || status >= 300) {
-    if (status == 401 || status == 403) {
-      throw new Error('OneDrive 授权已过期或缺少 Files.ReadWrite 权限，请重新登录 OneDrive')
-    }
+    if (status == 401 || status == 403) throw new Error(WRITE_SCOPE_ERROR)
+    if (status == 404) throw new Error(`${WRITE_SCOPE_ERROR}（目标目录不存在或无写入权限）`)
     throw new Error(body.error?.message ?? body.error_description ?? 'OneDrive upload failed')
   }
   return body
@@ -279,6 +284,7 @@ const createUploadSession = async (
   fileName: string
 ) => {
   const auth = await getValidOneDriveAuth()
+  assertWriteScope(auth)
   const response = await fetch(getUploadUrl(folder, fileName, 'createUploadSession'), {
     method: 'POST',
     headers: {
@@ -316,6 +322,7 @@ export const uploadOneDriveFile = async ({
   onProgress?: (uploaded: number, total: number) => void
 }) => {
   const auth = await getValidOneDriveAuth()
+  assertWriteScope(auth)
   const stat = await RNFS.stat(localPath)
   const total = Number(stat.size)
   const contentType = getContentType(fileName)

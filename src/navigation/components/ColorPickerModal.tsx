@@ -1,8 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  KeyboardAvoidingView,
   PanResponder,
-  Platform,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -28,6 +26,7 @@ import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
+import { useKeyboard } from '@/utils/hooks'
 
 interface ColorPickerModalProps {
   componentId: string
@@ -243,6 +242,12 @@ const ColorPickerModal = memo(
     const [sheetHeight, setSheetHeight] = useState(0)
     const closingRef = useRef(false)
 
+    const overlayRef = useRef<View>(null)
+    const sheetRef = useRef<View>(null)
+    const baseHeightRef = useRef(0)
+    const { keyboardShown, keyboardHeight } = useKeyboard()
+    const [keyboardShift, setKeyboardShift] = useState(0)
+
     const handlePanelLayout = useCallback((e: LayoutChangeEvent) => {
       const h = e.nativeEvent.layout.height
       setSheetHeight((prev) => (prev === h ? prev : h))
@@ -261,6 +266,35 @@ const ColorPickerModal = memo(
       if (sheetHeight <= 0 || closingRef.current) return
       snap.value = withTiming(1, timingConfig)
     }, [sheetHeight, snap, timingConfig])
+
+    useEffect(() => {
+      if (keyboardShown) return
+      setKeyboardShift(0)
+      const timer = setTimeout(() => {
+        overlayRef.current?.measureInWindow((_x, _y, _w, h) => {
+          baseHeightRef.current = h
+        })
+      }, 300)
+      return () => clearTimeout(timer)
+    }, [keyboardShown, sheetHeight])
+
+    useEffect(() => {
+      if (!keyboardShown || keyboardHeight <= 0) return
+      const timer = setTimeout(() => {
+        overlayRef.current?.measureInWindow((_x, oy, _w, oh) => {
+          sheetRef.current?.measureInWindow((_x2, sy, _w2, sh) => {
+            const resized = baseHeightRef.current > 0 && oh < baseHeightRef.current - 40
+            if (resized) {
+              setKeyboardShift(0)
+              return
+            }
+            const overlap = Math.round(sy + sh - (oy + oh - keyboardHeight))
+            setKeyboardShift(overlap > 0 ? overlap : 0)
+          })
+        })
+      }, 80)
+      return () => clearTimeout(timer)
+    }, [keyboardShown, keyboardHeight])
 
     const handleClose = useCallback(() => {
       void Navigation.dismissOverlay(componentId)
@@ -355,9 +389,12 @@ const ColorPickerModal = memo(
     const barThumbWidth = BAR + scaleSizeW(4)
 
     return (
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <View
+        ref={overlayRef}
+        style={[styles.overlay, { paddingBottom: keyboardShift }]}
+        onLayout={(e) => {
+          if (!keyboardShown) baseHeightRef.current = e.nativeEvent.layout.height
+        }}
       >
         <TouchableWithoutFeedback
           onPress={handleCancel}
@@ -367,6 +404,7 @@ const ColorPickerModal = memo(
           <Animated.View style={[StyleSheet.absoluteFill, styles.mask, maskAnimatedStyle]} />
         </TouchableWithoutFeedback>
         <Animated.View
+          ref={sheetRef}
           onLayout={handlePanelLayout}
           style={[
             styles.sheet,
@@ -526,7 +564,7 @@ const ColorPickerModal = memo(
           </View>
           <View style={{ height: scaleSizeH(24) }} />
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     )
   }
 )

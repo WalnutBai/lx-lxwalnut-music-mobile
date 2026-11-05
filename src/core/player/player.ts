@@ -41,6 +41,7 @@ import { executeFailureStrategy, type FailureStrategyResult } from './playerErro
 
 import { getRandom } from '@/utils/common'
 import { filterList } from './utils'
+import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { startPreload } from './preload'
 import { getOfflineCachedUrl, recordOfflineUrl } from './offlineUrlMap'
 import { isCached } from '@/plugins/player/utils'
@@ -392,6 +393,7 @@ const getMusicPlayUrl = async (
   const selectedQuality = playerState.playQuality
   const isWebDAVMusic =
     'webdav' in currentMusicInfo.meta && (currentMusicInfo.meta as any).webdav === true
+  const isCloudDriveMusic = isWebDAVMusic || isOneDriveMusicInfo(currentMusicInfo)
   const isLocalMusic = currentMusicInfo.source === 'local'
   const isWyCloud = isWyCloudMusic(currentMusicInfo as LX.Music.MusicInfo)
   const toggleMusicInfo = currentMusicInfo.meta.toggleMusicInfo
@@ -495,8 +497,8 @@ const getMusicPlayUrl = async (
     actualSource: null,
   }
 
-  if (isWebDAVMusic || !/^https?:\/\//i.test(url)) {
-    if (!isWebDAVMusic) {
+  if (isCloudDriveMusic || !/^https?:\/\//i.test(url)) {
+    if (!isCloudDriveMusic) {
       console.log(`LOCAL_PLAYBACK event=direct_local_file action=skip_url_validation`)
     }
     return result
@@ -1112,11 +1114,13 @@ export const playNext = async (isAutoToggle = false): Promise<void> => {
   let nextIndex = playerIndex
 
   let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  switch (togglePlayMethod) {
-    case 'list':
-    case 'none':
-    case 'heartbeat':
-      togglePlayMethod = 'listLoop' as any
+  if (!isAutoToggle) {
+    switch (togglePlayMethod) {
+      case 'list':
+      case 'none':
+      case 'heartbeat':
+        togglePlayMethod = 'listLoop' as any
+    }
   }
   switch (togglePlayMethod) {
     case 'listLoop':

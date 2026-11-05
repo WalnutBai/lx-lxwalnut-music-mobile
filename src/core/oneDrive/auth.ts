@@ -3,7 +3,7 @@ import { getData, removeData, saveData } from '@/plugins/storage'
 const AUTHORITY = 'https://login.microsoftonline.com/common/oauth2/v2.0'
 const GRAPH_ME_URL = 'https://graph.microsoft.com/v1.0/me'
 const REDIRECT_URI = 'https://login.microsoftonline.com/common/oauth2/nativeclient'
-const SCOPES = 'offline_access User.Read Files.Read'
+const SCOPES = 'offline_access User.Read Files.ReadWrite'
 const AUTH_INFO_KEY = '@onedrive_auth'
 const PENDING_AUTH_KEY = '@onedrive_pending_auth'
 
@@ -47,6 +47,7 @@ const requestToken = async (params: Record<string, string>) => {
     access_token: string
     refresh_token?: string
     expires_in: number
+    scope?: string
   }
 }
 
@@ -66,6 +67,7 @@ const requestDeviceToken = async (params: Record<string, string>) => {
     access_token: string
     refresh_token?: string
     expires_in: number
+    scope?: string
   }
 }
 
@@ -150,6 +152,7 @@ export const pollOneDriveDeviceCode = async (deviceInfo: LX.OneDrive.DeviceCodeI
         accessToken: token.access_token,
         refreshToken: token.refresh_token ?? '',
         expiresAt: Date.now() + token.expires_in * 1000,
+        scope: token.scope ?? SCOPES,
         account: await getAccountInfo(token.access_token),
       }
       await saveOneDriveAuth(authInfo)
@@ -184,6 +187,7 @@ const refreshOneDriveAuth = async () => {
     accessToken: token.access_token,
     refreshToken: token.refresh_token ?? auth.refreshToken,
     expiresAt: Date.now() + token.expires_in * 1000,
+    scope: token.scope ?? auth.scope,
   }
   await saveOneDriveAuth(nextAuth)
   return nextAuth

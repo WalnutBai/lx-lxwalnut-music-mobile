@@ -12,6 +12,7 @@ declare namespace LX {
       accessToken: string
       refreshToken: string
       expiresAt: number
+      scope?: string
       account?: AccountInfo
     }
 

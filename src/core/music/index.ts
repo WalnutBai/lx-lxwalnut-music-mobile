@@ -19,6 +19,7 @@ import {
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
 import { handleGetOnlinePicUrl, findOnlineCoverUrl, logLyricInfo } from './utils'
+import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
 
 export { handleGetOnlinePicUrl, findOnlineCoverUrl }
@@ -43,10 +44,8 @@ export const getMusicUrl = async ({
   if ('progress' in musicInfo) {
     return getDownloadMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
+    if (isOneDriveMusicInfo(musicInfo)) {
       return getOneDriveMusicUrl({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh })
-    }
-    if ('webdav' in musicInfo.meta && (musicInfo.meta as any).webdav) {
     }
     return getLocalMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else {
@@ -76,7 +75,7 @@ export const getPicPath = async ({
   if ('progress' in musicInfo) {
     return getDownloadPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
+    if (isOneDriveMusicInfo(musicInfo)) {
       return getOneDrivePicUrl({ musicInfo: musicInfo as LX.OneDrive.MusicInfo, isRefresh, listId })
     }
     return getLocalPicUrl({ musicInfo, isRefresh, listId, onToggleSource })
@@ -100,7 +99,7 @@ export const getLyricInfo = async ({
     route = 'download'
     lyricInfo = await getDownloadLyricInfo({ musicInfo, isRefresh, onToggleSource })
   } else if (musicInfo.source == 'local') {
-    if ('oneDrive' in musicInfo.meta) {
+    if (isOneDriveMusicInfo(musicInfo)) {
       route = 'onedrive'
       lyricInfo = await getOneDriveLyricInfo({
         musicInfo: musicInfo as LX.OneDrive.MusicInfo,

@@ -3,5 +3,8 @@ export const isOneDriveMusicInfo = (
 ) => {
   if (!musicInfo) return false
   const info = 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
-  return info.source === 'local' && !!(info.meta as Partial<LX.OneDrive.MusicInfo['meta']>).oneDrive
+  if (info.source !== 'local') return false
+  const meta = info.meta as Partial<LX.OneDrive.MusicInfo['meta']> | undefined
+  if (!meta) return false
+  return meta.oneDrive === true || !!meta.itemId
 }
