@@ -4,10 +4,10 @@ import { Keyboard, TouchableOpacity, View } from 'react-native'
 import AnimatedSlideUpPanel, {
   type AnimatedSlideUpPanelType,
 } from '@/components/common/AnimatedSlideUpPanel'
+import PanelSheetBackground from '@/components/common/PanelSheetBackground'
 import Input, { type InputType } from '@/components/common/Input'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import useBottomInset from '@/hooks/useBottomInset'
 import { createStyle, toast } from '@/utils/tools'
 
 import { httpFetch } from '@/utils/request'
@@ -20,6 +20,7 @@ const HEADER_HEIGHT = 52
 const ROW_HEIGHT = 54
 const URL_ROW_HEIGHT = 58
 const INPUT_BOX_HEIGHT = 40
+const CONTENT_PADDING_BOTTOM = 16
 
 export interface PluginInstallSheetType {
   show: () => void
@@ -34,18 +35,18 @@ type Mode = 'select' | 'url'
 export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
   ({ onVisibleChange }, ref) => {
     const theme = useTheme()
-    const bottomInset = useBottomInset()
     const sheetRef = useRef<AnimatedSlideUpPanelType>(null)
-    const panelHeight =
-      mode === 'select'
-        ? HEADER_HEIGHT + ROW_HEIGHT * 2 + 8 + 16 + bottomInset
-        : URL_ROW_HEIGHT + 8 + 16 + bottomInset
     const localImportRef = useRef<ScriptImportExportType>(null)
     const urlInputRef = useRef<InputType>(null)
 
     const [mode, setMode] = useState<Mode>('select')
     const [url, setUrl] = useState('')
     const [busy, setBusy] = useState(false)
+
+    const panelHeight =
+      mode === 'select'
+        ? HEADER_HEIGHT + ROW_HEIGHT * 2 + CONTENT_PADDING_BOTTOM
+        : URL_ROW_HEIGHT + CONTENT_PADDING_BOTTOM
 
     useEffect(() => {
       const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
@@ -118,10 +119,12 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
       <>
         <AnimatedSlideUpPanel
           ref={sheetRef}
-          height={panelHeight}
           onHide={() => onVisibleChange?.(false)}
+          height={panelHeight}
+          inline
         >
-          <View style={[styles.sheet, { backgroundColor: theme['c-popup-background'] }]}>
+          <View style={{ ...styles.panelContent, backgroundColor: theme['c-root-background'] }}>
+            <PanelSheetBackground />
             {mode === 'select' ? (
               <>
                 <View style={styles.header}>
@@ -182,7 +185,6 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
                 </TouchableOpacity>
               </View>
             )}
-            <View style={{ height: 8 }} />
           </View>
         </AnimatedSlideUpPanel>
 
@@ -193,11 +195,12 @@ export default forwardRef<PluginInstallSheetType, PluginInstallSheetProps>(
 )
 
 const styles = createStyle({
-  sheet: {
-    paddingBottom: 16,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+  panelContent: {
+    flex: 1,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
     overflow: 'hidden',
+    paddingBottom: CONTENT_PADDING_BOTTOM,
   },
   header: {
     height: HEADER_HEIGHT,
