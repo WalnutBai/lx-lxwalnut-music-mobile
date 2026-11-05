@@ -133,10 +133,6 @@ const Content = ({
         </DrawerLayoutFixed>
       </Animated.View>
 
-      {/*
-        工具页覆盖层（2026-11-03）：挂在 `DrawerLayoutFixed` **外面** ⇒ 层级高于抽屉。
-        打开/关闭只动这一层，实体页与侧边栏焊在原地。
-      */}
       <ToolOverlay />
     </View>
   )

@@ -20,7 +20,6 @@ export const isEmpty = (trackId = global.lx.playerTrackId) => {
 }
 export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempIdRxp.test(trackId)
 
-
 const playMusic = ((
   fn: (musicInfo: LX.Player.PlayMusic, url: string, time: number) => void,
   delay = 800
@@ -89,7 +88,6 @@ export const setVolume = async (num: number) => {
       require('@/core/xiaomusic/xiaoaiCast') as typeof import('@/core/xiaomusic/xiaoaiCast')
     if (isCastActive()) {
       await TrackPlayer.setVolume(0)
-      console.log(`XIAOAI_PLAYER_VOLUME_GUARD requested=${num} action=keep_muted`)
       return
     }
   }
@@ -218,6 +216,5 @@ export const updateOptions = async (
     rewindIcon: { uri: isLyricEnabled ? 'ic_lyric_on' : 'ic_lyric_off' },
   })
 }
-
 
 export { updateMetaData, initTrackInfo } from './playList'

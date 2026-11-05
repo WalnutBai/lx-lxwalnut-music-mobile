@@ -40,7 +40,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   const handleShow = (filePath: string, musicInfo?: LX.Music.MusicInfo) => {
     musicInfoRef.current = musicInfo || null
     alertRef.current?.setVisible(true)
-    console.log(`METADATA_EDIT event=read_started path=${filePath}`)
     void Promise.all([
       readMetadata(filePath),
       readPic(filePath).catch(() => ''),
@@ -109,10 +108,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       toast(global.i18n.t('metadata_edit_modal_tip'), 'long')
       return
     }
-    console.log(`METADATA_EDIT event=save_context path=${filePath.current}`)
-    console.log(`METADATA_EDIT event=save_context title=${_metadata.name}`)
-    console.log(`METADATA_EDIT event=save_context singer=${_metadata.singer || 'empty'}`)
-    console.log(`METADATA_EDIT event=save_context album=${_metadata.albumName || 'empty'}`)
     console.log(
       `METADATA_EDIT event=save_context original_title=${metadata.current.name || 'empty'}`
     )
@@ -122,7 +117,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     )
 
     const fileExists = await existsFile(filePath.current)
-    console.log(`METADATA_EDIT event=save_context file_exists=${fileExists}`)
 
     const dirPath = filePath.current.substring(0, filePath.current.lastIndexOf('/'))
     const dirFiles = await readDir(dirPath).catch(() => [])
@@ -210,9 +204,6 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
 
       console.log(`METADATA_EDIT event=save_finished`)
     } catch (err: any) {
-      console.error(`METADATA_EDIT event=save_error error=${err.message}`)
-      console.error(`METADATA_EDIT event=save_error stack=${err.stack || 'none'}`)
-      console.error(`METADATA_EDIT event=save_context path=${filePath.current}`)
       log.error(
         `LIBRARY metadata_save_failed path=${filePath.current} reason=${err?.message ?? 'unknown'}`
       )

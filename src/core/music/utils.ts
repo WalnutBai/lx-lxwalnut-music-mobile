@@ -734,7 +734,6 @@ export const tryUserDefinedSourceToggle = async ({
   const preferredQuality = getPreferredQuality(musicInfo.source)
   const sourceList = getUserDefinedSourceList(undefined, musicInfo.source)
 
-  console.log('PLAY_STRATEGY SWITCH_SOURCE event=start action=switch_plugin')
   console.log(
     '[播放策略] [切换音源] 当前平台:',
     musicInfo.source,
@@ -903,7 +902,6 @@ const formatCloudSongTag = (musicInfo: LX.Music.MusicInfo, cloudSongId: string):
 export const getWyCloudMusicUrl = async (musicInfo: LX.Music.MusicInfo): Promise<string> => {
   const cloudSongId = getWyCloudSongId(musicInfo)
   const songTag = formatCloudSongTag(musicInfo, cloudSongId)
-  console.log(`WY_CLOUD event=request ${songTag}`)
   if (!cloudSongId) {
     log.error(`WY_CLOUD event=failed reason=missing_cloud_song_id ${songTag}`)
     throw new Error('云盘歌曲缺少 cloudSongId')
@@ -920,7 +918,6 @@ export const getWyCloudMusicUrl = async (musicInfo: LX.Music.MusicInfo): Promise
   } catch (error) {
     const elapsed = Date.now() - startedAt
     const reason = error instanceof Error ? error.message : String(error)
-    console.log(`WY_CLOUD event=failed elapsed=${elapsed}ms reason=${reason} ${songTag}`)
     log.error(`WY_CLOUD event=failed elapsed=${elapsed}ms reason=${reason} ${songTag}`)
     throw error
   }

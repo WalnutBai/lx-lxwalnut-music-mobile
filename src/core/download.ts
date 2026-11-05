@@ -487,7 +487,6 @@ const startDownload = async (task: DownloadTask) => {
         return
       } catch (uploadError: unknown) {
         const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
-        console.error('DOWNLOAD event=upload_failed target=wy_cloud error=', uploadError)
         downloadActions.updateTask(task.id, { status: 'error', errorMsg: message })
         toast(`网易云盘上传失败: ${message}`, 'long')
         return
@@ -521,7 +520,6 @@ const startDownload = async (task: DownloadTask) => {
 const handleMetadata = async (task: DownloadTask, filePath: string) => {
 
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
-  console.log(`METADATA event=file_format ext=${fileExt}`)
 
   if (settingState.setting['download.writeMetadata']) {
     try {
@@ -560,10 +558,8 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
       coverTempPath = `${downloadDir}/temp.${extension}`
       console.log(`METADATA event=cover_download url=${picUrl} temp_path=${coverTempPath}`)
       await downloadCoverToFile(picUrl, coverTempPath)
-      console.log(`METADATA event=cover_downloaded action=write_to_audio`)
       await writePic(filePath, coverTempPath)
       await unlink(coverTempPath)
-      console.log(`METADATA event=cover_written`)
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, cover: 'success' },
       })
@@ -629,7 +625,6 @@ const retryMetadata = async (taskId: string) => {
   const metadataStatus = { ...task.metadataStatus }
 
   const fileExt = filePath.substring(filePath.lastIndexOf('.') + 1).toLowerCase()
-  console.log(`RETRY_METADATA event=file_format ext=${fileExt}`)
 
   if (metadataStatus.tags === 'fail' && settingState.setting['download.writeMetadata']) {
     try {
@@ -668,7 +663,6 @@ const retryMetadata = async (taskId: string) => {
 
       console.log(`RETRY_METADATA event=cover_download url=${picUrl} temp_path=${coverTempPath}`)
       await downloadCoverToFile(picUrl, coverTempPath)
-      console.log(`RETRY_METADATA event=cover_downloaded action=write`)
       await writePic(filePath, coverTempPath)
       await unlink(coverTempPath)
       metadataStatus.cover = 'success'
@@ -948,7 +942,6 @@ export const addTask = async (
 
   downloadActions.addTask(task)
   taskQueue.push(task)
-  console.log(`DOWN_QUEUE event=task_enqueued queue_size=${taskQueue.length}`)
   processQueue()
 }
 

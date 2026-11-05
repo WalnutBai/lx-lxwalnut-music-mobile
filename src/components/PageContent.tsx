@@ -217,14 +217,6 @@ export default ({
               )}
             </ImageBackground>
           )}
-          {/*
-            ⚠️ 2026-11-03 「开了暗色蒙版，只有预览里有，界面上没有」。
-            两个原因：
-              ① 它原来**只参与 `hasBg` 判断**，压根没画过这一层；
-              ② 我上一版补的这层写在 `<ImageBackground>` **前面**，
-                 在 RN 里后渲染的兄弟节点在上层 → 立刻被壁纸盖住，等于没有。
-            位置必须在**图之后**（内容之前）：只压背景，不影响文字。
-          */}
           {darkMaskEnabled ? (
             <View
               pointerEvents="none"
@@ -248,22 +240,6 @@ export default ({
             {bgLayer}
           </View>
         )}
-        {/*
-          ✅ 「蒙版层」——就是这一层（原项目 `PageContent.tsx:76-84`）：
-
-            <View style={{ flex:1, flexDirection:'column',
-                           backgroundColor: pic ? undefined : theme['c-main-background'] }}>
-
-          语义：
-            · 有 `pic`（自定义背景图 / 动态封面）→ 透明，压暗由图内那层 `opacity` 负责；
-            · **没有 `pic`（预设主题自带壁纸）→ 铺 `c-main-background`**，
-              这层通常是半透明的白/深色，正好把壁纸"洗淡"，字才压得住。
-
-          ⚠️ 2026-11-03 用户：「自带壁纸的主题没有蒙版层，亮到看不清字」。
-          我前面把它改成了 `hasBg ? undefined : …` —— 而预设主题因为有 `bg-image`，
-          `hasBg` 恒为 true，于是**蒙版永远不画**，壁纸原样铺满、白字全糊。
-          现在恢复原判据：只看 `pic`。
-        */}
         <View
           style={{
             flex: 1,

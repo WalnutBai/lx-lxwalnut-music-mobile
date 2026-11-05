@@ -27,12 +27,6 @@ export const DetailHeader = memo(
       <View style={[styles.headerContent, { paddingTop }]} pointerEvents="box-none">
         {search ? <View style={styles.searchRow}>{search}</View> : null}
         {card}
-        {/*
-          ⚠️ 2026-11-05：**强制关掉原来那条搜索行**。
-          搜索已经改到顶部 `search` 插槽（真实可输入的输入框），
-          这里再渲染就会出现两个搜索框（用户 2026-11-05 截图报的 bug）。
-          调用方仍可以传 `showSearchBar`，但不再生效。
-        */}
         <ListHeaderBottomArea {...bottomAreaProps} showSearchBar={false} panel={panel} />
         {extra ? <View style={styles.extraArea}>{extra}</View> : null}
       </View>

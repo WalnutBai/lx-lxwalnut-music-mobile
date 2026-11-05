@@ -302,8 +302,6 @@ export const getMusicUrl = async ({
       )
     return result.url
   } catch (apiError) {
-    if (!silent)
-      console.log(`ONLINE_URL event=plugin_failed error=${(apiError as any)?.message || apiError}`)
     if (enableCacheValidation) await invalidateMusicUrl(currentMusicInfo, targetQuality)
   }
 

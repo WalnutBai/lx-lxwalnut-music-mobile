@@ -264,7 +264,6 @@ export default {
     const songId = String(id)
     const eapiPath = '/api/cloud/dowonload'
     const startedAt = Date.now()
-    console.log(`WY_CLOUD_HTTP event=request songId=${songId} endpoint=/eapi/cloud/dowonload`)
     const { body, statusCode } = await httpFetch(
       'https://interfacepc.music.163.com/eapi/cloud/dowonload',
       {

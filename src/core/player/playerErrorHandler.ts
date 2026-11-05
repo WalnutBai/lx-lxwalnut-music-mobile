@@ -243,7 +243,6 @@ const tryTogglePlatform = async (
           )
           setStatusText(`切换到 ${source.source} 成功`)
           playerAction.setActualSource(source.source)
-          console.log(`PLAY_STRATEGY event=set_actual_source platform=${source.source}`)
           return { url, index: index - 1, musicInfo: source, actualSource: source.source }
         }
         if (url) {
@@ -320,7 +319,6 @@ const tryToggleSource = async (
     )
     setStatusText('切换音源成功')
     playerAction.setActualSource(result.musicInfo.source)
-    console.log(`PLAY_STRATEGY event=set_actual_source source=${result.musicInfo.source}`)
     return {
       url: result.url,
       index,

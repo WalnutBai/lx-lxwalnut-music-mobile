@@ -118,12 +118,6 @@ const SubPanel = forwardRef<SubPanelType, Props>(({ title, height, children }, r
 
         {/* 小横条：与主面板 / 更多操作同款 */}
         <View style={styles.handle} />
-        {/*
-          头部统一（2026-11-03）：与播放页设置 / 更多操作**同一个规格**
-            · 标题 15 / 600，左内距 16
-            · 关闭 ×：40×40 触区、图标 20、`c-font-label`（原来是 14 + 15 内距，偏小）
-          均衡器、音量、变速变调这些二级面板都走这里，所以就一处。
-        */}
         <View
           style={[
             styles.header,

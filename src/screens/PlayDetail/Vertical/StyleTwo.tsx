@@ -197,10 +197,6 @@ const StyleTwoInfoPage = ({ componentId }: { componentId: string }) => {
           </TouchableOpacity>
         </View>
       </View>
-      {/*
-        2026-11-03 用户要求：「显示专辑」功能整个删除，播放信息里不再出现专辑行。
-        （需要看专辑信息时仍从歌曲操作菜单 / 专辑封面入口进，不受影响。）
-      */}
       {similarSongs.length ? (
         <View style={styles.similarSection}>
           <View style={styles.similarHeader}>

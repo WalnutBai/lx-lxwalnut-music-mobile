@@ -139,13 +139,6 @@ const HistoryModal = forwardRef<HistoryModalHandle>((_props, ref) => {
           </Text>
         </TouchableOpacity>
         <ResultView results={selected.results} />
-        {/*
-          ⚠️ 2026-11-03 用户：「本次日志被截断，手指划不动，还得用鼠标」。
-          根因：日志是一个**嵌套 ScrollView**（外层 Modal 也是滚动容器），
-          内层拿不到手势 → 只能拖滚动条。
-          按要求**删掉这块日志文本**，只留一颗「复制日志」按钮，
-          需要看全文就复制出去看，不再在这个小窗里滚。
-        */}
         {selected.log ? (
           <View style={styles.historyLogActions}>
             <TouchableOpacity

@@ -110,13 +110,6 @@ const SortRow = ({
           {version}
         </Text>
       ) : null}
-      {/*
-        ⚠️ 2026-11-03 用户：「文字太长把排序按钮挤掉了」。
-        三处一起约束，拖拽把手才不会被挤出屏幕：
-          · 名字：`flex:1 + minWidth:0`（可压缩，省略号）
-          · 版本：`flexShrink:1 + maxWidth:45% + numberOfLines=1`
-          · 把手：`flexShrink:0`（永不压缩）
-      */}
       <View style={styles.handle} {...panResponder.panHandlers}>
         <SvgIcon name="drag-handle" color={theme['c-font-label']} size={22} />
       </View>

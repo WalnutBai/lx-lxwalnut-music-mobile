@@ -398,13 +398,6 @@ export default memo(() => {
       />
       {showSidebarBg ? (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: picOpacity / 100 }]}>
-          {/*
-            ⚠️ 2026-11-03 用户：「侧边栏这模糊是哪来的？」——
-            是 `DrawerGaussianBg`（真高斯，内部固定 28dp 半径）这一支。
-            它只在 `theme.gradientBg`（主题模糊渐变）开着时启用，而且**不吃主题的模糊度**，
-            所以侧栏永远是一坨重糊，而页面（走 `PageBackground` + `blurRadius`) 是 7。
-            现在侧栏和页面用**同一条链**：一张图 + `blurRadius = 主题模糊度`。
-          */}
           {staticBgSource ? (
             <ImageBackground
               style={StyleSheet.absoluteFill}
@@ -415,11 +408,6 @@ export default memo(() => {
           ) : null}
         </View>
       ) : null}
-      {/*
-        暗色模式常驻蒙版（2026-11-03 用户要求「删掉开关、暗色就永久生效」）。
-        侧栏与页面用**同一层、同一色**（`DARK_MASK_COLOR`），否则侧栏会比页面亮一档，
-        又是「侧栏和页面对不上」。
-      */}
       {isDarkMode ? (
         <View
           pointerEvents="none"

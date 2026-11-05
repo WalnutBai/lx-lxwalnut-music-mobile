@@ -260,7 +260,6 @@ export const recheckAllQualities = async (): Promise<number> => {
       artists: grouped.artists,
     })
     localMusicEvent.emit('libraryUpdated', library)
-    console.log(`LOCAL_QUALITY event=manual_rescan_finished changed=${touched.size}`)
     return touched.size
   } finally {
     qualityFillStarted = false
@@ -290,7 +289,6 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       minDuration
     )
     const newSongs = await scanFolderTree(folderPath, { enableDurationFilter, minDuration })
-    console.log('LOCAL_SCAN event=scan_finished found=', newSongs.length)
     if (!state.library) {
       const grouped = groupSongs(newSongs)
       const library: LocalLibrary = {

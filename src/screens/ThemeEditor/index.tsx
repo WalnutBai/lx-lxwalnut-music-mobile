@@ -786,14 +786,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           fadeDuration={0}
         />
       ) : null}
-      {/*
-        ⚠️ 2026-11-03 「主界面有蒙版、编辑界面没有」—— 就是这个位置缺了一层。
-        这个页面**本身就是预览**：底层 `appBg` → `pageBg` → 壁纸，和主界面
-        `PageContent` 同一套构图；但主界面在图之后还画了暗色蒙版，这里漏了，
-        于是"编辑界面看不到效果"。色值必须与主界面共用 `DARK_MASK_COLOR`。
-        必须画在 `<Image>` **之后**（后渲染的兄弟节点在上层），且在页头/内容之前，
-        否则要么被壁纸盖住，要么把文字也压黑。
-      */}
       {editMode === 'dark' && darkMaskOn ? (
         <View
           pointerEvents="none"
@@ -824,12 +816,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        {/*
-          2026-11-03 用户：「主题名称和主题字体放高一点，不要塞在最下面」。
-          这两行搬到内容最顶部（预览图上方），进页面第一眼就能看到并修改；
-          输入框同时换成全站统一的那种（`c-primary-input-background` + 8dp 圆角、
-          无描边），不再是编辑器自造的半透明壳。
-        */}
         <View style={styles.topMeta}>
           <View style={styles.row}>
             <Text size={12} color={fg} style={styles.rowLabel}>
@@ -1048,10 +1034,6 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           ))}
         </View>
 
-        {/*
-          2026-11-03 用户：这两颗按钮改成和「编辑主题」那排胶囊**同款** ——
-          `useSurface()` 面 + hairline 描边 + 全圆角 999 + 主色字。
-        */}
         <View style={styles.actionBtns}>
           <TouchableOpacity
             style={[

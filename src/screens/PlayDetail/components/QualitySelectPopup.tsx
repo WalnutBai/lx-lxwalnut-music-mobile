@@ -73,12 +73,10 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
       if (!musicInfo) return
 
       console.log(`USER_SELECT_QUALITY event=begin`)
-      console.log(`USER_SELECT_QUALITY event=clicked quality=${quality.toUpperCase()}`)
       console.log(
         `USER_SELECT_QUALITY event=context song=${musicInfo.name} singer=${musicInfo.singer}`
       )
       console.log(`USER_SELECT_QUALITY event=context source=${musicInfo.source}`)
-      console.log(`USER_SELECT_QUALITY event=context current_quality=${playerState.playQuality}`)
       console.log(
         `[用户选择音质] 可用音质: ${Object.keys(musicInfo.meta._qualitys ?? {}).join(', ')}`
       )
@@ -88,11 +86,7 @@ export default forwardRef<QualitySelectPopupType, { compact?: boolean }>(
       setSelectedQuality(quality)
       playerAction.setPlayQuality(quality)
 
-      console.log(`USER_SELECT_QUALITY event=updated play_quality=${quality.toUpperCase()}`)
-
       setStatusText(`尝试切换 ${quality.toUpperCase()}`)
-
-      console.log(`USER_SELECT_QUALITY event=force_refresh action=set_music_url`)
 
       const { setMusicUrl } = await import('@/core/player/player')
       setMusicUrl(musicInfo, true)

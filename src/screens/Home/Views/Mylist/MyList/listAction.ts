@@ -260,7 +260,6 @@ const handleUpdateMusics = async (
 ) => {
   if (!total) total = filePaths.length
   const paths = filePaths.slice(index + 1, index + 11)
-  console.log(`LOCAL_IMPORT event=batch_started files=${paths.length}`)
 
   const musicInfos = await createLocalMusicInfos(paths, errorPath)
   console.log(
@@ -273,7 +272,6 @@ const handleUpdateMusics = async (
     await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
   else {
     if (errorPath.length) {
-      console.log(`LOCAL_IMPORT event=failed_files`)
       errorPath.forEach((p, i) => {
         console.log(`LOCAL_IMPORT event=failed_file index=${i + 1} name=${p.split('/').at(-1)}`)
       })
@@ -295,8 +293,6 @@ const handleUpdateMusics = async (
   }
 }
 export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: string) => {
-  console.log(`LOCAL_IMPORT event=context list=${listInfo.name}`)
-  console.log(`LOCAL_IMPORT event=context path=${path}`)
 
   setFetchingListStatus(listInfo.id, true)
   let importSuccess = false
@@ -305,7 +301,6 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
 
   try {
     const files = await scanAudioFiles(path)
-    console.log(`LOCAL_IMPORT event=audio_files_found count=${files.length}`)
 
     if (files.length) {
       files.forEach((f, i) => {
@@ -349,7 +344,6 @@ export const handleImportMediaFile = async (listInfo: LX.List.MyListInfo, path: 
     toast(global.i18n.t('import_failed_detail', { message: error.message }), 'long')
   } finally {
     setFetchingListStatus(listInfo.id, false)
-    console.log(`LOCAL_IMPORT event=finished`)
     if (importSuccess) {
       console.log(`LOCAL_IMPORT event=result imported=${importedCount}`)
     } else {

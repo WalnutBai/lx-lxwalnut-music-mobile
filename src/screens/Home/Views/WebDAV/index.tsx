@@ -863,9 +863,6 @@ export default memo(
 
     const renderList = () => (
       <View style={styles.listPage}>
-        {/* 2026-11-04 用户要求：这条「已选择：路径 + 搜索 + 扫描 + 多选」的头部整行删除，
-            列表直接贴在页签栏下方开始显示歌曲。扫描/刷新合并到下拉手势（`handlePullRefresh`），
-            多选改为长按单曲进入（`handleLongPressSong`，SelectionBar 照旧）。 */}
         <FlatList
           key={`webdav_${columnCount}`}
           ref={listRef}

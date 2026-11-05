@@ -197,12 +197,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         AnimatedSlideUpPanel stretches its overlay to the whole window from the
         mount point, so the panel no longer rides along with the header.
       */}
-      {/*
-        keepMounted：隐藏时不卸载子树。
-        快捷区的二级面板（变速/音量/定时…）都渲染在本弹窗的内容里，
-        `parentHide()` 收起本弹窗时如果卸载子树，它们会被一起销毁 ——
-        二级弹窗就弹不出来了（2026-11-03）。
-      */}
       <AnimatedSlideUpPanel ref={panelRef} height={panelHeight} inline keepMounted>
         <SubPanelHostContext.Provider value={hostApi}>
         <View
@@ -214,12 +208,6 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction }, r
         >
           {/* 统一面板背景（与播放列表 / 更多操作同一份实现，不再用当前歌曲封面） */}
           <PanelSheetBackground />
-          {/*
-            ⚠️ 2026-11-03 用户：「弹窗加个顶栏？删掉」+「要和『更多操作』完全相同的弹窗」。
-            所以这里的结构照抄 `MusicActionSheet`：
-              小横条（handle）→ 头部（歌曲信息 + 关闭 ×）→ 列表内容
-            原来的「顶栏 + 返回箭头 + 居中标题 + statusBarHeight 内距」整块删掉。
-          */}
           <View style={styles.handle} />
           <View style={[styles.sheetHeader, { borderBottomColor: theme['c-border-background'] }]}>
             <View style={styles.sheetHeaderInfo}>

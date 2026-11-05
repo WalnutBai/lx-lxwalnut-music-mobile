@@ -101,12 +101,6 @@ const ICONS: Record<UpstreamIconName, IconData> = {
       ],
     ],
   },
-  /*
-    排序（列表内歌曲按 字段/升降序/随机 重排，不是拖动排序）。
-    来源：上游 MusicFree `src/assets/icons/sort-outline.svg`（已拷贝在
-    `docs/upstream/MusicFree/icons/`，该目录 gitignore，只留本地参考）。
-    2026-11-05 用户要求：全软件所有「歌单内歌曲排序」入口统一用这一个图标。
-  */
   'sort-outline': {
     vb: '0 0 24 24',
     mode: 'fill',

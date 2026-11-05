@@ -231,7 +231,6 @@ export default {
       if (!body || body.code != 0 || reqCode != 0) return []
       if (!trackInfo) return []
       const list = this.handleResult([trackInfo])
-      console.log(`[MID_SEARCH] event=handle_result mid=${mid} listLen=${list.length}`)
       return list
     })
   },

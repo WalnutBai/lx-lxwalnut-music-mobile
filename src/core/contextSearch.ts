@@ -158,14 +158,6 @@ export const searchContext = async (
 
   if (scope === 'mylist') {
     const results: ContextSearchResult[] = []
-    /*
-      ⚠️ 2026-11-05 修「搜所有歌单里的歌却一条都没有」：
-      原实现是 `Promise.all` + 直接读 `song.meta.albumName` / `song.alias`。
-      1) 只要**任意一个**歌单读失败（未初始化 / 数据损坏），`Promise.all` 整体 reject，
-         `searchContext` 直接抛错 ⇒ 弹层拿不到结果，看起来就是「没有找到匹配内容」；
-      2) `song.meta` 缺失会抛 TypeError；`song.alias` 是 `string[]` 时 `normalize()` 会在 `.trim()` 上炸。
-      现在：逐个歌单各自 try/catch + `allSettled`，字段全部可空，alias 数组先 join。
-    */
     const perList = await Promise.allSettled(
       listState.allList.map(async (listInfo) => {
         const songs = await getListMusics(listInfo.id)

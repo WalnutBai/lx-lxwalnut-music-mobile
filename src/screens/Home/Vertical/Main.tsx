@@ -706,15 +706,6 @@ const Main = () => {
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
-      {/*
-        ⚠️ **只挂当前要显示的那一页**（2026-11-03 用户要求，也是上游模型）：
-        上游一次只存在一张 screen，切走就销毁。
-        我们原来是 `visibleNavs.map` 把所有页面全挂上、靠位置藏在右边 ——
-        一旦定位样式出任何问题，就是"所有界面叠在一起"（用户截图）。
-
-        现在：静止时只渲染当前页；切换时同时渲染「移出页 + 移入页」两张，
-        落定后立即只剩新页。任何定位失误最多影响两张，不会再糊成一坨。
-      */}
       {visibleNavs.map((nav, index) => {
         const role: PageRole = transition
           ? index === transition.from

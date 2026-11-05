@@ -25,10 +25,6 @@ export default memo(() => {
       <IsFontShadow />
       <IsLandscapeStretch />
       <IsDynamicBg />
-      {/*
-        2026-11-03 用户：「背景风格这一层全删，界面默认完全跟随全局配置」。
-        播放详情页不再有独立的模糊/渐变档位，模糊度与不透明度统一取主题值。
-      */}
       <IsDynamicBgGlobal />
       <IsAutoTheme />
       <CustomBg />

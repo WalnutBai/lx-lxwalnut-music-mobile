@@ -81,9 +81,6 @@ export const removeTheme = async (id: string) => {
     return
   }
   const [removed] = userThemes.splice(index, 1)
-  console.log('THEME_REMOVE event=start')
-  console.log('THEME_REMOVE event=target id=', id, '| name=', removed?.name)
-  console.log('THEME_REMOVE event=referenced_images uris=', collectThemeImageUris(removed))
   await saveUserTheme(userThemes)
   global.app_event.webdavSyncChanged('themes')
   const stillUsed = new Set<string>()
@@ -94,7 +91,6 @@ export const removeTheme = async (id: string) => {
     }
   }
   const uris = collectThemeImageUris(removed)
-  console.log('THEME_REMOVE event=pending_cleanup_images count=', uris.length)
   for (const uri of uris) {
     const path = resolveLocalImgPath(uri).replace(/^file:\/\//, '')
     if (!path) {
@@ -462,7 +458,6 @@ export const exportThemeToFile = async (themeId: string, filePath: string): Prom
   const fontRef = exportData.config.extInfo['font-family']
   if (fontRef) {
     const fontPath = resolveLocalFontPath(fontRef)
-    console.log('THEME_EXPORT event=font_reference ref=', fontRef, '| path=', fontPath)
     if (fontPath) {
       try {
         const fontBase64 = await readFileAsBase64(fontPath)

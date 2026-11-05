@@ -1181,12 +1181,6 @@ export default memo(
 
     return (
       <View style={styles.content} onLayout={handleRootLayout}>
-        {/*
-          左边缘右滑返回的**独立热区**（2026-11-03 第三版）。
-          前两版把这个 panResponder 挂在根 View 上，日志证明 `onStartShouldSetPanResponder`
-          一次都没被调用 —— 触摸被子级 `FlatList`（原生 ScrollView）接走了。
-          这里改成一条 30dp 宽、绝对定位的透明条，它自己就是触摸目标，不参与父级协商。
-        */}
         {showOwnHeader ? (
           <View style={styles.edgeSwipeArea} {...edgeSwipe.panHandlers} />
         ) : null}

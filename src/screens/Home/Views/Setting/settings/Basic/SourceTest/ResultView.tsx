@@ -263,11 +263,6 @@ const SourceResultCard = ({ result }: CardProps) => {
             const text = bucket ? (detail ?? entry.actual) : (detail ?? entry.actual)
             return (
               <View key={quality} style={styles.fullResultRow}>
-                {/*
-                  2026-11-03 用户：左侧 7 个档位名（Master / Atmos / FLAC / 320K…）
-                  也套方块，且**用它自己的颜色**（红用红、黄用黄、蓝用蓝）。
-                  底色同样走 `solidTint`（不透明），不被底下页面冲淡。
-                */}
                 <View
                   style={[
                     styles.qualityChip,

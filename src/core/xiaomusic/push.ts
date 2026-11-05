@@ -90,7 +90,6 @@ export const getXiaomiPlaybackProgress = (): XiaomiPlaybackProgress => ({
   canSeek: playbackSession?.canSeek ?? false,
 })
 
-
 const isPluginSourced = (source?: string): boolean => {
   if (!source) return false
   const { adapter } = resolveUserApiAdapter(source as LX.OnlineSource)
@@ -450,7 +449,6 @@ export const setXiaomiVolume = async (volume: number, silent = false): Promise<v
     return
   }
   const v = Math.max(0, Math.min(100, Math.round(volume)))
-  console.log(`XIAOAI_VOLUME event=speaker_set volume=${v} device=${cfg.did} silent=${silent}`)
   try {
     await setVolumeCloud(cfg.did, v)
   } catch (err: any) {

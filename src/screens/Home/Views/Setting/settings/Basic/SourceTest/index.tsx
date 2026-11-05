@@ -351,10 +351,6 @@ export default memo(({ standalone = false }: Props) => {
             )}
           </View>
 
-          {/*
-            2026-11-03 用户：「把『当前音源支持平台』放到各平台搜索关键词下面」。
-            挪进第一张卡片、紧贴关键词列表底部（并加一条分隔线，与输入行区分）。
-          */}
           <View style={[localStyles.divider, { backgroundColor: theme['c-border-background'] }]} />
           <Text style={[styles.desc, { color: theme['c-font-label'], fontSize: 13, marginBottom: 0 }]}>
             {t('setting_basic_source_test_supported_platforms', {
@@ -363,10 +359,6 @@ export default memo(({ standalone = false }: Props) => {
           </Text>
           </Card>
 
-          {/*
-            2026-11-03 用户要求「开始 → 测试速度这一层，内容先居中，再放开始/终止」：
-            搜索方式 / 测试模式 / 测试速度 三行先居中排布，按钮放在它们下面。
-          */}
           <Card style={localStyles.cardSpacing}>
           {/*
             三行选项：**左对齐**（标签固定列宽 80 → 右侧两列勾选在各个行之间对齐）。
