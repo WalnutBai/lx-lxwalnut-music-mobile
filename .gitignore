@@ -182,8 +182,8 @@ android/app/Walnut.jks
 
 # ------------------------------------------------------------------
 # Personal / local-only files: kept on disk, never published
+# (only files absent from the upstream repository)
 # ------------------------------------------------------------------
-/.vscode/
 /build.bat
 /AGENTS.md
 /lx-x开发文档.md
