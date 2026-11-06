@@ -711,7 +711,8 @@ const HomePage = ({ onOpenBoards, onOpenAlbum, onOpenArtist, onOpenMv }: Props) 
       list.push({ key: 'homeRecommend', songs: feed.homeRecommendSongs, skeleton: false })
     else if (showSkeleton && feed.source === 'tx')
       list.push({ key: 'homeRecommend', songs: [], skeleton: true })
-    else if (failed('homeRecommend')) blockError('homeRecommend')
+    // A failed recommend stream only hides this block: retrying in place never
+    // recovered it and the error row sat in the middle of the feed.
     if (feed.newAlbums.length)
       list.push({ key: 'newAlbums', items: feed.newAlbums, skeleton: false })
     else if (showSkeleton && feed.source === 'wy')

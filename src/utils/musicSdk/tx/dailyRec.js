@@ -189,6 +189,7 @@ export default {
         throw new Error('QQ音乐Cookie已过期，请重新获取')
       }
       if (body.code !== 0) throw new Error(`API错误: code=${body.code}`)
+      if (body.req_0?.code) throw new Error(`接口返回错误: req_code=${body.req_0.code}`)
 
       const songIds = []
       ;(body.req_0?.data?.v_shelf || []).forEach((shelf) => {
@@ -198,6 +199,20 @@ export default {
           })
         })
       })
+      if (!songIds.length) {
+        // Shelf layout differs between accounts / app versions; fall back to a
+        // structural scan so a layout change does not blank the whole block.
+        const scan = (node) => {
+          if (!node || typeof node !== 'object') return
+          if (Array.isArray(node)) {
+            node.forEach(scan)
+            return
+          }
+          if (node.type === 200 && node.id) songIds.push(String(node.id))
+          for (const key of Object.keys(node)) scan(node[key])
+        }
+        scan(body.req_0?.data)
+      }
       if (!songIds.length) throw new Error('主页推荐流中没有歌曲卡')
 
       const tracks = []
@@ -234,6 +249,9 @@ export default {
       ) {
         return Promise.reject(error)
       }
+      console.warn(
+        `[tx recommend] attempt ${retryNum + 1} failed: ${error?.message ?? String(error)}`
+      )
       return this.getHomeRecommendSongs(retryNum + 1)
     }
   },
