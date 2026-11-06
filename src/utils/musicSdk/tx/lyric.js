@@ -92,7 +92,7 @@ const fetchLyric = (songId) => {
           console.log('[LYRIC][parse] tx pure_music_short_lyric action=use_placeholder')
           return pureMusicLyric
         }
-        throw new Error('QQ 歌词内容为空')
+        throw new Error('no-lyric')
       }
 
       let parsed

@@ -28,9 +28,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { type COMPONENT_IDS, HEADER_HEIGHT } from '@/config/constant'
-import { setDrawerTransitioning } from './drawerTransition'
 import { setDrawerOpenState } from '@/utils/drawerOpenState'
-import { drawerProbeTransition } from '@/utils/drawerPerfProbe'
+import { drawerProbeTransition, type DrawerProbePhase } from '@/utils/drawerPerfProbe'
 import { usePageVisible, useStatusbarHeight } from '@/store/common/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -47,6 +46,7 @@ interface Props {
   style?: StyleProp<ViewStyle>
   visibleNavNames?: COMPONENT_IDS[]
   swipeEnabled?: boolean
+  edgeBottomInset?: number
   overlayContent?: React.ReactNode
   sourceNativeId?: string
   persistent?: boolean
@@ -55,7 +55,6 @@ interface Props {
 export interface DrawerLayoutFixedType {
   openDrawer: () => void
   closeDrawer: () => void
-  
   closeDrawerInstant: () => void
   openDrawerInstant: () => void
 }
@@ -66,9 +65,9 @@ const SWIPE_THRESHOLD = 0.25
 /** px/ms: a flick counts even when it travels less than SWIPE_THRESHOLD. */
 const SETTLE_VELOCITY = 0.3
 /**
- * 抽屉拖拽判定：**横向为主**且位移过阈值。
- * 抽屉内容是 `DrawerNav`（内含 ScrollView），纵向必须让给列表滚动，
- * 所以只有"横着拖"才算抽屉手势（capture 与 move 两处共用这一条）。
+ * Drawer drag test: horizontal-dominant and past a small threshold.
+ * The drawer body is `DrawerNav` (a ScrollView), so vertical movement belongs to the list;
+ * only a sideways drag counts as a drawer gesture (shared by the capture and move handlers).
  */
 const isDrawerDrag = (gesture: { dx: number; dy: number }) =>
   Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.15 && Math.abs(gesture.dx) > 4
@@ -90,6 +89,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       style,
       visibleNavNames = [],
       swipeEnabled = true,
+      edgeBottomInset = 0,
       overlayContent,
       sourceNativeId,
       persistent = false,
@@ -115,19 +115,26 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const offset = useSharedValue(hiddenOffset)
 
     const transitionActiveRef = useRef(false)
-    const reportTransition = useCallback((active: boolean) => {
+    const blockPressRef = useRef(false)
+    const instantRafRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
+    const transitionKindRef = useRef<DrawerProbePhase>('transition')
+    const reportTransition = useCallback((active: boolean, kind?: DrawerProbePhase) => {
+      if (active && kind) transitionKindRef.current = kind
       if (transitionActiveRef.current === active) return
       transitionActiveRef.current = active
-      drawerProbeTransition(active)
-      setDrawerTransitioning(active)
+      drawerProbeTransition(active, undefined, transitionKindRef.current)
     }, [])
     useEffect(
       () => () => {
         if (transitionActiveRef.current) {
           transitionActiveRef.current = false
-          drawerProbeTransition(false)
-          setDrawerTransitioning(false)
+          drawerProbeTransition(false, undefined, transitionKindRef.current)
         }
+        if (instantRafRef.current != null) {
+          cancelAnimationFrame(instantRafRef.current)
+          instantRafRef.current = null
+        }
+        setDrawerOpenState(false)
       },
       []
     )
@@ -135,18 +142,52 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const overlayRef = useRef<View>(null)
     const setOverlayTouch = useCallback(
       (touchable: boolean) => {
+        const next = touchable ? (persistent ? 'box-none' : 'auto') : 'none'
+        if (__DEV__) console.log(`[Drawer] overlay pointerEvents -> ${next}`)
         overlayRef.current?.setNativeProps({
-          
-          pointerEvents: touchable ? (persistent ? 'box-none' : 'auto') : 'none',
+          pointerEvents: next,
         })
       },
       [persistent]
     )
 
-    
     useEffect(() => {
       setOverlayTouch(openRef.current)
     }, [persistent, setOverlayTouch])
+
+    /*
+      Size changes (rotation / split screen): reposition by the current open state.
+      `offset` is a reanimated shared value seeded once with `hiddenOffset`; it does not follow
+      a width change by itself, so after rotating the drawer can sit at the old coordinate
+      (half open, or fully off screen), and the overlay touch flag can stay at the `auto` it
+      got when the drawer opened - an invisible layer then swallows taps on the whole screen.
+      That is the 2026-11-05 report: "after landscape back to portrait, the sidebar and every
+      button of the tool list are dead".
+    */
+    const prevHiddenOffsetRef = useRef(hiddenOffset)
+    useEffect(() => {
+      if (prevHiddenOffsetRef.current === hiddenOffset) return
+      if (__DEV__) {
+        console.log(
+          `[Drawer] hiddenOffset ${prevHiddenOffsetRef.current} -> ${hiddenOffset} open=${openRef.current}`
+        )
+      }
+      prevHiddenOffsetRef.current = hiddenOffset
+      transitionRef.current++
+      cancelAnimation(offset)
+      if (openRef.current) {
+        offset.value = 0
+        gestureStartRef.current = 0
+        setOverlayTouch(true)
+      } else {
+        offset.value = hiddenOffset
+        gestureStartRef.current = hiddenOffset
+        setOverlayTouch(false)
+        setDrawerOpenState(false)
+      }
+      reportTransition(false)
+      blockPressRef.current = false
+    }, [hiddenOffset, cancelAnimation, offset, reportTransition, setOverlayTouch])
 
     const animateTo = useCallback(
       (toValue: number, duration: number, token: number, onFinished?: () => void) => {
@@ -174,16 +215,18 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
     const closeDrawer = useCallback(() => {
       if (drawerLockMode === 'locked-open' || !openRef.current) return
       openRef.current = false
-      setDrawerOpenState(false)
       const token = ++transitionRef.current
       cancelAnimation(offset)
-      reportTransition(true)
+      reportTransition(true, 'close')
+      blockPressRef.current = true
       if (transitionRef.current !== token || openRef.current) return
       animateTo(hiddenOffset, CLOSE_DURATION, token, () => {
         if (transitionRef.current !== token || openRef.current) return
         offset.value = hiddenOffset
         onDrawerClose?.()
         setOverlayTouch(false)
+        setDrawerOpenState(false)
+        blockPressRef.current = false
         reportTransition(false)
       })
     }, [
@@ -196,18 +239,25 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       setOverlayTouch,
     ])
 
+    const handleBackdropPress = useCallback(() => {
+      if (blockPressRef.current) return
+      closeDrawer()
+    }, [closeDrawer])
+
     const openDrawer = useCallback(() => {
-      if (drawerLockMode === 'locked-closed') return
+      if (drawerLockMode === 'locked-closed' || openRef.current) return
       openRef.current = true
       setDrawerOpenState(true)
       const token = ++transitionRef.current
       cancelAnimation(offset)
       offset.value = hiddenOffset
-      reportTransition(true)
+      reportTransition(true, 'open')
+      blockPressRef.current = true
+      setOverlayTouch(true)
       if (transitionRef.current !== token || !openRef.current) return
       animateTo(0, OPEN_DURATION, token, () => {
         if (transitionRef.current !== token || !openRef.current) return
-        setOverlayTouch(true)
+        blockPressRef.current = false
         reportTransition(false)
       })
     }, [
@@ -228,6 +278,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       cancelAnimation(offset)
       offset.value = hiddenOffset
       reportTransition(false)
+      blockPressRef.current = false
       /*
         Defer the drawer state flip to the next frame.
 
@@ -239,7 +290,9 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         By the next frame the drawer is already parked off-screen (offset was set above),
         so the overlay cannot be touched in between.
       */
-      requestAnimationFrame(() => {
+      if (instantRafRef.current != null) cancelAnimationFrame(instantRafRef.current)
+      instantRafRef.current = requestAnimationFrame(() => {
+        instantRafRef.current = null
         setOverlayTouch(false)
         onDrawerClose?.()
       })
@@ -254,6 +307,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       offset.value = 0
       setOverlayTouch(true)
       reportTransition(false)
+      blockPressRef.current = false
     }, [cancelAnimation, offset, reportTransition, setOverlayTouch])
 
     useImperativeHandle(
@@ -291,10 +345,12 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
         }
         const token = ++transitionRef.current
         cancelAnimation(offset)
-        reportTransition(true)
+        reportTransition(true, 'settleOpen')
+        blockPressRef.current = true
+        setOverlayTouch(true)
         animateTo(0, OPEN_DURATION, token, () => {
           if (transitionRef.current !== token) return
-          setOverlayTouch(true)
+          blockPressRef.current = false
           reportTransition(false)
         })
       },
@@ -320,7 +376,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
       gestureStartRef.current = hiddenOffset
       cancelAnimation(offset)
       offset.value = hiddenOffset
-      reportTransition(true)
+      reportTransition(true, 'edgeGesture')
     }, [drawerLockMode, hiddenOffset, offset, reportTransition])
 
     const edgePanResponder = useMemo(
@@ -371,19 +427,21 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
           onStartShouldSetPanResponder: () => false,
           onMoveShouldSetPanResponder: (_, gesture) => isDrawerDrag(gesture),
           /*
-            ⚠️ 必须用 **capture** 才能拿到手势（2026-11-05 用户报「侧栏无法侧滑退出，只能手动关」）：
-            抽屉内容是 `DrawerNav`，里面是一整个 `ScrollView` + 一堆 Touchable。
-            RN 的原生 ScrollView 会在 move 阶段直接把 responder 抢走（它不看方向），
-            父级的 `onMoveShouldSetPanResponder` 因此几乎永远轮不到 —— 拖动就被列表吃掉了。
-            capture 阶段父级先看一眼：**只抢"横向为主"的拖动**，纵向留给列表滚动。
+            Capture is required to receive the gesture at all (2026-11-05 report: "the sidebar
+            cannot be swiped closed, only closed by hand"): the drawer body is `DrawerNav`, a
+            whole `ScrollView` plus a pile of Touchables, and the native ScrollView grabs the
+            responder on move without looking at the direction - so the parent's
+            `onMoveShouldSetPanResponder` almost never runs and the drag is eaten by the list.
+            Looking at it in the capture phase lets the parent take only horizontal-dominant
+            drags and leave vertical ones to the list.
           */
           onMoveShouldSetPanResponderCapture: (_, gesture) => isDrawerDrag(gesture),
-          // 抓住之后不让内部 ScrollView 再抢回去，否则拖到一半就断
+          // Once taken, do not hand it back to the inner ScrollView or the drag ends halfway.
           onPanResponderTerminationRequest: () => false,
           onPanResponderGrant: () => {
             cancelAnimation(offset)
             gestureStartRef.current = offset.value
-            reportTransition(true)
+            reportTransition(true, 'drawerGesture')
           },
           onPanResponderMove: (_, gesture) => updateDraggedOffset(gesture.dx),
           onPanResponderRelease: (_, gesture) => {
@@ -432,14 +490,14 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(
             {...edgePanResponder.panHandlers}
             style={[
               styles.edgeHandle,
-              { top: headerHeight },
+              { top: headerHeight, bottom: edgeBottomInset },
               drawerPosition === 'left' ? styles.edgeHandleLeft : styles.edgeHandleRight,
             ]}
           />
         ) : null}
         <View ref={overlayRef} pointerEvents="none" style={styles.overlay}>
           {persistent ? null : (
-            <TouchableWithoutFeedback onPress={closeDrawer}>
+            <TouchableWithoutFeedback onPress={handleBackdropPress}>
               <Animated.View
                 style={[StyleSheet.absoluteFillObject, styles.backdrop, backdropAnimatedStyle]}
               />
@@ -472,7 +530,7 @@ const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 1000 },
   backdrop: { backgroundColor: '#000' },
   drawer: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
-  edgeHandle: { position: 'absolute', bottom: 0, width: EDGE_WIDTH, zIndex: 999 },
+  edgeHandle: { position: 'absolute', width: EDGE_WIDTH, zIndex: 999 },
   edgeHandleLeft: { left: 0 },
   edgeHandleRight: { right: 0 },
 })

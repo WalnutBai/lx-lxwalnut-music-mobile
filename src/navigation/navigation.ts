@@ -20,9 +20,51 @@ import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import commonState from '@/store/common/state'
 import { NAV_SHEAR_NATIVE_IDS, COMPONENT_IDS } from '@/config/constant'
-import { getStatusBarStyle } from './utils'
+import { getStatusBarStyle, popTo } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
+
+const PUSH_SLOT_TIMEOUT = 1200
+const inFlightPushes = new Set<string>()
+
+const handlePushError = (err: unknown) => {
+  if (__DEV__) console.warn('[Navigation] push failed:', err instanceof Error ? err.message : err)
+}
+
+const releasePushSlot = (screen: string) => {
+  inFlightPushes.delete(screen)
+}
+
+const handleGuardedPushError = (screen: COMPONENT_IDS) => (err: unknown) => {
+  releasePushSlot(screen)
+  handlePushError(err)
+}
+
+const acquirePushSlot = (screen: COMPONENT_IDS) => {
+  if (inFlightPushes.has(screen)) {
+    if (__DEV__) console.warn('[Navigation] push ignored, slot in flight:', screen)
+    return false
+  }
+  inFlightPushes.add(screen)
+  const knownIds = new Set(commonState.componentIds.map((component) => component.id))
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const stopWatching = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+    global.state_event.off('componentIdsUpdated', handleIds)
+  }
+  const handleIds = (ids: Array<{ name: COMPONENT_IDS; id: string }>) => {
+    if (!ids.some((component) => component.name === screen && !knownIds.has(component.id))) return
+    stopWatching()
+    releasePushSlot(screen)
+  }
+  timer = setTimeout(() => {
+    stopWatching()
+    releasePushSlot(screen)
+  }, PUSH_SLOT_TIMEOUT)
+  global.state_event.on('componentIdsUpdated', handleIds)
+  return true
+}
 
 function slideFromRight() {
   const width = windowSizeTools.getSize().width || 400
@@ -188,7 +230,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   if (existingPlayDetail) {
     const topId = commonState.componentIds[commonState.componentIds.length - 1]?.id
     if (topId === existingPlayDetail.id) return
-    void Navigation.popTo(existingPlayDetail.id)
+    void popTo(existingPlayDetail.id)
     return
   }
   if (playDetailPushLocked) {
@@ -288,11 +330,12 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           },
         },
       },
-    })
+    }).catch(handlePushError)
   })
 }
 
 export function pushVisualizerScreen(componentId: string) {
+  if (!acquirePushSlot(COMPONENT_IDS.visualizer)) return
   requestAnimationFrame(() => {
     void Navigation.push(componentId, {
       component: {
@@ -319,7 +362,7 @@ export function pushVisualizerScreen(componentId: string) {
           },
         },
       },
-    })
+    }).catch(handleGuardedPushError(COMPONENT_IDS.visualizer))
   })
 }
 
@@ -347,10 +390,11 @@ export function pushToolPageScreen(componentId: string, page: 'plugin' | 'theme'
         },
       },
     },
-  })
+  }).catch(handlePushError)
 }
 
 export function pushCommentScreen(componentId: string) {
+  if (!acquirePushSlot(COMPONENT_IDS.comment)) return
   /*
     Navigation.setDefaultOptions({
       topBar: {
@@ -431,7 +475,7 @@ export function pushCommentScreen(componentId: string) {
           },
         },
       },
-    })
+    }).catch(handleGuardedPushError(COMPONENT_IDS.comment))
   })
 }
 
@@ -635,6 +679,15 @@ export function pushTabBasedApp() {
 const ARTIST_PUSH_DEDUPE_WINDOW = 600
 let lastArtistPushKey = ''
 let lastArtistPushAt = 0
+let lastArtistPushComponentId = ''
+
+const findTopArtistComponentId = () => {
+  for (let i = commonState.componentIds.length - 1; i >= 0; i--) {
+    const component = commonState.componentIds[i]
+    if (component.name === COMPONENT_IDS.ARTIST_DETAIL) return component.id
+  }
+  return ''
+}
 
 export function pushArtistDetailScreen(
   componentId: string,
@@ -643,7 +696,7 @@ export function pushArtistDetailScreen(
   const pushKey = `${artistInfo?.source ?? ''}:${artistInfo?.id ?? ''}`
   const now = Date.now()
   if (pushKey === lastArtistPushKey && now - lastArtistPushAt < ARTIST_PUSH_DEDUPE_WINDOW) {
-    return Promise.resolve(pushKey)
+    return Promise.resolve(findTopArtistComponentId() || lastArtistPushComponentId)
   }
   lastArtistPushKey = pushKey
   lastArtistPushAt = now
@@ -674,10 +727,20 @@ export function pushArtistDetailScreen(
         animations: slideFromRight(),
       },
     },
-  })
+  }).then(
+    (id) => {
+      lastArtistPushComponentId = id
+      return id
+    },
+    (err) => {
+      handlePushError(err)
+      return ''
+    }
+  )
 }
 
 export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
+  if (!acquirePushSlot(COMPONENT_IDS.ALBUM_DETAIL_SCREEN)) return Promise.resolve('')
   const theme = themeState.theme
   return Navigation.push(componentId, {
     component: {
@@ -704,54 +767,9 @@ export function pushAlbumDetailScreen(componentId: string, albumInfo: any) {
         animations: slideFromRight(),
       },
     },
-  })
-}
-
-export function pushSonglistDetailScreen(
-  componentId: string,
-  info: {
-    id: string
-    source: LX.OnlineSource
-    name: string
-    author?: string
-    img?: string
-    total?: string | number
-    desc?: string
-    play_count?: string
-  },
-  initialScrollToInfo: LX.Music.MusicInfoOnline | null = null
-) {
-  const theme = themeState.theme
-  return Navigation.push(componentId, {
-    component: {
-      name: SONGLIST_DETAIL_SCREEN,
-      passProps: {
-        info,
-        initialScrollToInfo,
-        // Pushed on the stack: SonglistDetail shows its own back button only when given one.
-        onBack: () => {
-          Navigation.pop(componentId).catch(() => {})
-        },
-      },
-      options: {
-        topBar: {
-          visible: false,
-          height: 0,
-        },
-        statusBar: {
-          drawBehind: true,
-          visible: !settingState.setting['common.hideStatusBar'],
-          style: getStatusBarStyle(theme.isDark),
-          backgroundColor: 'transparent',
-        },
-        layout: {
-          componentBackgroundColor: theme['c-page-base'],
-          fitSystemWindows: false,
-        },
-        popGesture: true,
-        animations: slideFromRight(),
-      },
-    },
+  }).catch((err) => {
+    handleGuardedPushError(COMPONENT_IDS.ALBUM_DETAIL_SCREEN)(err)
+    return ''
   })
 }
 

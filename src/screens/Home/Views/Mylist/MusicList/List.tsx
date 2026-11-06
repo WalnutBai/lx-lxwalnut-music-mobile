@@ -35,6 +35,7 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import {
   getActiveNavId,
+  getPlayingMusicInfo,
   isOnlinePlaylistNav,
   isUserListKey,
   registerListLocator,
@@ -100,6 +101,8 @@ const List = forwardRef<ListType, ListProps>(
     }))
 
     const isUpdatingListRef = useRef(true)
+    /** Song to scroll to once the target list finishes loading (located by id, not index). */
+    const pendingScrollIdRef = useRef('')
 
     useEffect(() => {
       const updateList = (id: string) => {
@@ -121,6 +124,19 @@ const List = forwardRef<ListType, ListProps>(
               listFirstScrollRef.current = true
               if (waitJumpListPositionRef.current) {
                 waitJumpListPositionRef.current = false
+                const pendingId = pendingScrollIdRef.current
+                pendingScrollIdRef.current = ''
+                const byId = pendingId ? deduped.findIndex((m) => m.id === pendingId) : -1
+                if (byId > -1) {
+                  try {
+                    flatListRef.current?.scrollToIndex({
+                      index: Math.floor(byId / (rowInfo.current.rowNum ?? 1)),
+                      viewPosition: 0.3,
+                      animated: false,
+                    })
+                    return
+                  } catch {}
+                }
                 if (playerState.playMusicInfo.listId == id && playerState.playInfo.playIndex > -1) {
                   try {
                     flatListRef.current?.scrollToIndex({
@@ -157,9 +173,12 @@ const List = forwardRef<ListType, ListProps>(
 
       if (global.lx.jumpMyListPosition) {
         global.lx.jumpMyListPosition = false
-        if (playerState.playMusicInfo.listId) {
+        // The locator already switched the active list (preview-list fallback or source list).
+        const targetId = listState.activeListId || playerState.playMusicInfo.listId
+        if (targetId) {
           waitJumpListPositionRef.current = true
-          updateList(playerState.playMusicInfo.listId)
+          pendingScrollIdRef.current = getPlayingMusicInfo()?.id ?? ''
+          updateList(targetId)
         } else void getListPrevSelectId().then(updateList)
       } else void getListPrevSelectId().then(updateList)
 
@@ -172,31 +191,39 @@ const List = forwardRef<ListType, ListProps>(
       }
     }, [])
 
-    const scrollToPlaying = useCallback((): boolean | void => {
-      const listId = playerState.playMusicInfo.listId
-      const sameList = !!listId && listId == listState.activeListId
-      const playIndex = playerState.playInfo.playIndex
-      requestAnimationFrame(() => {
-        if (!listId) return
-        if (listId != listState.activeListId) {
-          setActiveList(listId)
-          if (currentListIdRef.current != listId) waitJumpListPositionRef.current = true
-        } else if (playerState.playInfo.playIndex > -1) {
-          if (isUpdatingListRef.current) waitJumpListPositionRef.current = true
-          else {
-            try {
-              flatListRef.current?.scrollToIndex({
-                index: Math.floor(playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)),
-                viewPosition: 0.3,
-                animated: true,
-              })
-            } catch {}
-          }
-        }
+    /**
+     * `targetListId` comes from the locator (the preview-list fallback passes `default`), so the
+     * scroll is by song id: the queue index is meaningless once it differs from the list.
+     */
+    const scrollToPlaying = useCallback((targetListId?: string): boolean | void => {
+      const listId = targetListId || listState.activeListId || playerState.playMusicInfo.listId
+      if (!listId) return false
+      const musicId = getPlayingMusicInfo()?.id ?? ''
+      if (!musicId) return false
+
+      if (listId != listState.activeListId || currentListIdRef.current != listId) {
+        pendingScrollIdRef.current = musicId
+        waitJumpListPositionRef.current = true
+        setActiveList(listId)
+        return
+      }
+      if (isUpdatingListRef.current) {
+        pendingScrollIdRef.current = musicId
+        waitJumpListPositionRef.current = true
+        return
+      }
+      void getListMusics(listId).then((list) => {
+        const index = list.findIndex((m) => m.id === musicId)
+        if (index < 0) return
+        try {
+          flatListRef.current?.scrollToIndex({
+            index: Math.floor(index / (rowInfo.current.rowNum ?? 1)),
+            viewPosition: 0.3,
+            animated: true,
+          })
+        } catch {}
       })
-      if (!sameList) return
-      if (playIndex < 0) return false
-      return isUpdatingListRef.current ? undefined : true
+      return true
     }, [])
 
     useEffect(() => {
@@ -207,7 +234,7 @@ const List = forwardRef<ListType, ListProps>(
           return isOnlinePlaylistNav(current) ? current : 'nav_my_playlist'
         },
         isActive: () => isOnlinePlaylistNav(getActiveNavId()),
-        scroll: scrollToPlaying,
+        scroll: (_musicInfo, listId) => scrollToPlaying(listId),
       })
     }, [scrollToPlaying])
 

@@ -88,6 +88,12 @@ const artistApi = {
   async getSimilar(id, retryNum = 0) {
     if (retryNum > 2) return Promise.reject(new Error('获取相似歌手失败'))
 
+    // NetEase only accepts a numeric artist id; a mid or an empty value returns a 400 argument
+    // error, and retrying that is pointless.
+    if (id == null || id === '' || !/^\d+$/.test(String(id))) {
+      return Promise.reject(new Error('网易云相似歌手需要数字歌手ID'))
+    }
+
     const cookie = settingState.setting['common.wy_cookie']
     if (!cookie) return Promise.reject(new Error('请先设置网易云 Cookie'))
 
@@ -108,7 +114,12 @@ const artistApi = {
     try {
       const { body } = await requestObj.promise
       if (body.code === 301) return Promise.reject(new Error('请先设置有效网易云 Cookie'))
-      if (body.code !== 200) throw new Error(body.message || '获取相似歌手失败')
+      if (body.code !== 200) {
+        const error = new Error(body.message || `获取相似歌手失败(code=${body.code})`)
+        // 400/argument errors are deterministic; retrying only repeats the log.
+        if (body.code === 400) error.nonRetryable = true
+        throw error
+      }
       const artists = body.artists || []
       return Promise.all(
         artists.map(async (artist) => {
@@ -144,6 +155,7 @@ const artistApi = {
         })
       )
     } catch (error) {
+      if (error?.nonRetryable) return Promise.reject(error)
       return artistApi.getSimilar(id, retryNum + 1)
     }
   },

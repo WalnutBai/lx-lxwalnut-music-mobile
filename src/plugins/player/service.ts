@@ -194,24 +194,32 @@ const registerPlaybackService = async () => {
             `PLAYER event=state_oscillation count=${stateOscillation.count} position=${pos.toFixed(1)}s buffered=${buffered.toFixed(1)}s`
           )
 
-          if (stateOscillation.count >= 3) {
+          if (stateOscillation.count >= 5) {
             stateOscillation.recoveryAttempt++
 
+            /*
+              Escalation starts with an observe-only step: a single network hiccup can flip
+              Buffering/Playing a few times, and pausing the player on the first hit cuts the
+              sound for the user with no benefit. Only a pattern that survives 5 flips and
+              repeats gets touched.
+            */
             if (stateOscillation.recoveryAttempt === 1) {
+              console.log('PLAYER event=recover step=1 result=skipped action=observe_only')
+            } else if (stateOscillation.recoveryAttempt === 2) {
               await TrackPlayer.pause().catch(() => {})
               await new Promise((r) => setTimeout(r, 200))
               await TrackPlayer.play().catch(() => {})
-              console.log('PLAYER event=recover step=1 result=done action=observe')
-            } else if (stateOscillation.recoveryAttempt === 2) {
+              console.log('PLAYER event=recover step=2 result=done action=pause_play')
+            } else if (stateOscillation.recoveryAttempt === 3) {
               const seekTarget = Math.min(pos + 0.1, dur)
               console.log(
-                `PLAYER event=recover step=2 action=seek target=${seekTarget.toFixed(1)}s`
+                `PLAYER event=recover step=3 action=seek target=${seekTarget.toFixed(1)}s`
               )
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
-            } else if (stateOscillation.recoveryAttempt === 3) {
+            } else if (stateOscillation.recoveryAttempt === 4) {
               const seekTarget = Math.min(pos + 1, dur)
               console.log(
-                `PLAYER event=recover step=3 action=seek target=${seekTarget.toFixed(1)}s`
+                `PLAYER event=recover step=4 action=seek target=${seekTarget.toFixed(1)}s`
               )
               await TrackPlayer.seekTo(seekTarget).catch(() => {})
             } else {
@@ -225,10 +233,10 @@ const registerPlaybackService = async () => {
                 if (musicInfo) {
                   resource(musicInfo, track.url, pos)
                 }
-                console.log('PLAYER event=recover step=4 result=done')
+                console.log('PLAYER event=recover step=5 result=done')
               } else {
                 console.log(
-                  'PLAYER event=recover step=4 result=failed reason=track_info_unavailable'
+                  'PLAYER event=recover step=5 result=failed reason=track_info_unavailable'
                 )
               }
               stateOscillation.recoveryAttempt = 0
@@ -279,15 +287,20 @@ const registerPlaybackService = async () => {
       default:
         break
     }
-    if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async (info) => {
     global.lx.playerTrackId = await getCurrentTrackId()
     if (info.track == null) return
-    if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
 
     if (isEmpty()) {
       await TrackPlayer.pause()
+      /*
+        Sleep-timer "exit after this song" has exactly one exit point: the queue reaching
+        the silent placeholder track, which means the song really finished. A blanket check
+        on every playback-state or track-change event would quit on an unrelated pause,
+        buffer flip or error-driven skip instead of waiting for the end.
+      */
+      if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
       global.app_event.playerPause()
       global.app_event.pause()
       if (global.lx.playerError) {

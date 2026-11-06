@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
 import settingState from '@/store/setting/state'
+import { sanitizeCookie, sanitizeCookieWithLog } from '@/utils/cookie'
 import wyUser from '@/utils/musicSdk/wy/user'
 import { refreshQQCredential, parseQQCookieCredential } from '@/utils/musicSdk/tx/login'
 import txUser from '@/utils/musicSdk/tx/user'
@@ -40,6 +41,7 @@ const records: Partial<Record<PlatformAccountId, PlatformAccountRecord>> = {}
 const listeners = new Set<() => void>()
 let loadPromise: Promise<void> | null = null
 let startupCheckStarted = false
+const checkSeq = new Map<PlatformAccountId, number>()
 
 const emitUpdate = () => {
   for (const listener of listeners) listener()
@@ -50,7 +52,8 @@ const getCookie = (platform: PlatformAccountId) => {
     | 'common.wy_cookie'
     | 'common.tx_cookie'
     | 'common.kg_cookie'
-  return settingState.setting[key] || ''
+  // Sanitize before use: a 36KB dirty cookie would blow past the request-header limit.
+  return sanitizeCookieWithLog(settingState.setting[key], `account/${platform}`) || ''
 }
 
 const loadRecords = async () => {
@@ -96,9 +99,17 @@ const getPlatformAccountView = (
   platform: PlatformAccountId,
   cookie = getCookie(platform)
 ): PlatformAccountView => {
-  if (!cookie) return { status: 'loggedOut', profile: null }
+  /*
+    2026-11-05 fix for "the status stays on `unchecked` forever":
+    `checkPlatformAccount` stores the hash of the SANITIZED cookie, while callers
+    (`MyPage` -> `usePlatformAccount('wy', wyCookie)`) pass the RAW setting value (the 36KB kind).
+    The two hashes can never match, so the status never leaves `unchecked`.
+    Normalize here so the read path uses the same normalization as the write path.
+  */
+  const normalized = sanitizeCookie(cookie)
+  if (!normalized) return { status: 'loggedOut', profile: null }
   const record = records[platform]
-  if (!record || record.cookieHash !== toMD5(cookie)) {
+  if (!record || record.cookieHash !== toMD5(normalized)) {
     return { status: 'unchecked', profile: record?.profile ?? null }
   }
   return { status: record.status, profile: record.profile }
@@ -108,6 +119,7 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
   await loadRecords()
   const cookie = getCookie(platform)
   if (!cookie) {
+    checkSeq.set(platform, (checkSeq.get(platform) ?? 0) + 1)
     delete records[platform]
     await saveRecords()
     emitUpdate()
@@ -115,6 +127,16 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
   }
 
   const cookieHash = toMD5(cookie)
+  const seq = (checkSeq.get(platform) ?? 0) + 1
+  checkSeq.set(platform, seq)
+  /*
+    Cookie refresh log requested by the user on 2026-11-05: log a SUMMARY only (length plus the
+    first 8 chars of the hash), never the cookie itself. Filter Logcat by `[ACCOUNT]` to see when
+    each platform was checked, which platform, and the outcome.
+  */
+  console.log(
+    `[ACCOUNT] check_start platform=${platform} cookie_len=${cookie.length} hash=${cookieHash.slice(0, 8)}`
+  )
   const previous = records[platform]
   records[platform] = {
     cookieHash,
@@ -125,8 +147,15 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
 
   try {
     const profile = await fetchAccount(platform, cookie)
+    if (checkSeq.get(platform) !== seq) {
+      console.log(`[ACCOUNT] check_discarded platform=${platform} seq=${seq} reason=stale_result`)
+      return
+    }
     const sameAccount = Boolean(
       previous?.profile?.userId && profile.userId && previous.profile.userId === profile.userId
+    )
+    console.log(
+      `[ACCOUNT] check_ok platform=${platform} userId=${profile.userId ?? '-'} name=${profile.name ?? '-'}`
     )
     records[platform] = {
       cookieHash,
@@ -138,9 +167,19 @@ export const checkPlatformAccount = async (platform: PlatformAccountId) => {
       },
     }
   } catch (error) {
+    if (checkSeq.get(platform) !== seq) {
+      console.log(`[ACCOUNT] check_discarded platform=${platform} seq=${seq} reason=stale_error`)
+      return
+    }
+    const status = isExpiredError(error) ? 'expired' : 'error'
+    console.warn(
+      `[ACCOUNT] check_failed platform=${platform} status=${status} reason=${
+        error instanceof Error ? error.message : String(error)
+      }`
+    )
     records[platform] = {
       cookieHash,
-      status: isExpiredError(error) ? 'expired' : 'error',
+      status,
       profile: previous?.profile ?? null,
     }
   }

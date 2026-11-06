@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import MaskedView from '@react-native-masked-view/masked-view'
 import LinearGradient from 'react-native-linear-gradient'
+import { defaultHeaders } from '@/components/common/Image'
 
 const IMMERSIVE_CLEAR_VISIBLE_RATIO = 0.62
 
@@ -14,6 +15,7 @@ interface IBackgroundProps {
   immersiveCoverEnabled?: boolean
   renderImmersiveCover?: boolean
   showImmersiveCover?: boolean
+  renderBase?: boolean
 }
 
 export default function MusicFreeBackground(props: IBackgroundProps) {
@@ -22,14 +24,17 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
     immersiveCoverEnabled = false,
     renderImmersiveCover,
     showImmersiveCover = false,
+    renderBase = true,
   } = props
   const { width: windowWidth } = useWindowDimensions()
 
-  const artworkSource = useMemo(() => {
-    return {
-      uri: pic,
-    }
-  }, [pic])
+  const artworkSource = useMemo(
+    () =>
+      /^https?:/i.test(pic)
+        ? { uri: pic, headers: defaultHeaders }
+        : { uri: pic },
+    [pic]
+  )
 
   useEffect(() => {
     if (!immersiveCoverEnabled || !pic) {
@@ -52,14 +57,19 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
 
   return (
     <>
-      <View style={style.background} />
-      <Image
-        fadeDuration={0}
-        style={style.blur}
-        blurRadius={50}
-        resizeMode="cover"
-        source={artworkSource}
-      />
+      {renderBase ? (
+        <>
+          {/* base layers are only needed once per stack; a second copy is composite-identical */}
+          <View style={style.background} />
+          <Image
+            fadeDuration={0}
+            style={style.blur}
+            blurRadius={50}
+            resizeMode="cover"
+            source={artworkSource}
+          />
+        </>
+      ) : null}
       {shouldRenderImmersiveCover ? (
         <Image
           fadeDuration={0}
@@ -71,10 +81,7 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
       ) : null}
       {shouldRenderImmersiveCover ? (
         <View
-          key={pic}
           pointerEvents="none"
-          renderToHardwareTextureAndroid
-          shouldRasterizeIOS
           style={style.immersiveLayer}
           collapsable={false}
         >
@@ -88,7 +95,6 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
             ]}
             androidRenderingMode="hardware"
             collapsable={false}
-            renderToHardwareTextureAndroid
             maskElement={
               <View style={style.immersiveMask}>
                 <View style={[style.immersiveMaskSolid, { height: immersiveBlurSolidHeight }]} />
@@ -117,7 +123,6 @@ export default function MusicFreeBackground(props: IBackgroundProps) {
             ]}
             androidRenderingMode="hardware"
             collapsable={false}
-            renderToHardwareTextureAndroid
             maskElement={
               <View style={style.immersiveMask}>
                 <View style={[style.immersiveMaskSolid, { height: immersiveClearHeight }]} />

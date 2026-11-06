@@ -24,3 +24,16 @@ export const getLibrary = async (): Promise<LocalLibrary | null> => {
 export const clearLibrary = async (): Promise<void> => {
   await removeData(LOCAL_LIBRARY_STORAGE_KEY)
 }
+
+const DEDUPE_REMOVED_STORAGE_KEY = 'local_music_dedupe_removed'
+const DEDUPE_REMOVED_LIMIT = 2000
+
+export const getDedupeRemovedPaths = async (): Promise<string[]> => {
+  const list = await getData<string[]>(DEDUPE_REMOVED_STORAGE_KEY).catch(() => null)
+  if (!Array.isArray(list)) return []
+  return list.filter((p) => typeof p === 'string' && p)
+}
+
+export const saveDedupeRemovedPaths = async (paths: string[]): Promise<void> => {
+  await saveData(DEDUPE_REMOVED_STORAGE_KEY, paths.slice(-DEDUPE_REMOVED_LIMIT))
+}

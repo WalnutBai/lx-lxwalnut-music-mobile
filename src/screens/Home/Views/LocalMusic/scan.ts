@@ -3,6 +3,7 @@ import { readDir, getExternalStoragePaths } from '@/utils/fs'
 import { readMetadata, readPic } from '@/utils/localMediaMetadata'
 import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 import settingState from '@/store/setting/state'
+import { checkStoragePermissions } from '@/utils/tools'
 import { LOCAL_MUSIC_AUDIO_RXP, LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from './config'
 import { getLocalDownloadDir } from './utils'
 import type {
@@ -14,6 +15,8 @@ import type {
   ScanResult,
   MediaStoreAudio,
 } from './types'
+
+export const SCAN_PERMISSION_DENIED = 'permission_denied'
 
 const MediaStoreModule: {
   getAudioFiles?: () => Promise<MediaStoreAudio[]>
@@ -181,6 +184,7 @@ const scanTree = async (
   progress?: (p: ScanProgress) => void,
   countRef?: { count: number }
 ): Promise<LocalSong[]> => {
+  if (!(await checkStoragePermissions())) throw new Error(SCAN_PERMISSION_DENIED)
   const songs: LocalSong[] = []
   const queue: string[] = [root]
   let active = 0
@@ -255,6 +259,7 @@ export const scanFolderTree = (
   })
 
 export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<ScanResult> => {
+  if (!(await checkStoragePermissions())) throw new Error(SCAN_PERMISSION_DENIED)
   const setting = settingState.setting
   const onlyScanFolders = setting[LM_SETTING_KEYS.onlyScanFolders]
   const scanFolders = setting[LM_SETTING_KEYS.scanFolders] || []

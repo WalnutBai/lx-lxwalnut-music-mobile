@@ -28,13 +28,30 @@ type PlaylistListProps = {
   hiddenPlaylistId?: string | number
 }
 
+/**
+ * Netease playlist: is it "collected" rather than created by me?
+ *
+ * 2026-11-05 fix "own playlists counted as collected": `subscribed` used to be
+ * checked first, so any response carrying `subscribed: true` was treated as
+ * collected — but Netease also returns `subscribed: true` for playlists I
+ * created that later appear in the collection list, which pushed a batch of
+ * own playlists into the collected group.
+ *
+ * The creator now decides (`userId` is Netease's creator.userId):
+ *   - both `uid` and `userId` present -> compare them strictly;
+ *   - either one missing -> fall back to `subscribed` (no better signal).
+ * The failure direction is "extra items under created", which is safer than
+ * "own playlists vanishing from collected".
+ */
 export const isCollectedWyPlaylist = (
   item: SubscribedPlaylistInfo,
   uid: string | null
 ): boolean => {
-  if (item.subscribed === true) return true
-  if (!uid) return false
-  return String(item.userId) !== uid
+  const creatorId = (item as { userId?: number | string }).userId
+  const hasCreator =
+    creatorId != null && String(creatorId) !== '' && String(creatorId) !== '0'
+  if (uid && hasCreator) return String(creatorId) !== String(uid)
+  return item.subscribed === true
 }
 
 export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) => {
@@ -177,10 +194,10 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
     [toListInfo]
   )
 
-  const handleItemPress = useCallback(
-    (item: SubscribedPlaylistInfo) => openPlaylist(item, null),
-    [openPlaylist]
-  )
+  const handleItemPress = useCallback((item: ListInfoItem) => {
+    setDetailScrollInfo(null)
+    setSelectedPlaylist(item)
+  }, [])
 
   const handleDetailBack = useCallback(() => {
     setSelectedPlaylist(null)
@@ -225,6 +242,8 @@ export default memo(({ mode = 'created', hiddenPlaylistId }: PlaylistListProps) 
         info={selectedPlaylist}
         onBack={handleDetailBack}
         initialScrollToInfo={detailScrollInfo}
+        /* 2026-11-05: only QQ / Netease playlists offer collect; other platforms render no button */
+        showSubscribe
       />
     )
   }

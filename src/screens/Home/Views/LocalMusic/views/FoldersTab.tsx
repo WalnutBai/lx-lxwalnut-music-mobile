@@ -25,7 +25,7 @@ export default ({
   const t = useI18n()
   const menuRef = useRef<MenuType>(null)
   const [menuFolder, setMenuFolder] = useState<LocalFolder | null>(null)
-  const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
+  const [detail, setDetail] = useState<{ title: string; folderPath: string } | null>(null)
 
   const folders = useMemo(() => {
     const map = new Map<string, LocalFolder>()
@@ -41,11 +41,13 @@ export default ({
     return [...map.values()]
   }, [songs])
 
-  const handleOpen = useCallback(
-    (folder: LocalFolder) => {
-      setDetail({ title: folder.name, songs: songs.filter((s) => s.folder === folder.path) })
-    },
-    [songs]
+  const handleOpen = useCallback((folder: LocalFolder) => {
+    setDetail({ title: folder.name, folderPath: folder.path })
+  }, [])
+
+  const detailSongs = useMemo(
+    () => (detail ? songs.filter((s) => s.folder === detail.folderPath) : []),
+    [detail, songs]
   )
 
   const menus: Menus = useMemo(
@@ -63,9 +65,12 @@ export default ({
     async (menu: { action: string }) => {
       if (!menuFolder) return
       if (menu.action === 'scan') {
-        const n = await scanFolder(menuFolder.path)
+        const outcome = await scanFolder(menuFolder.path)
         setMenuFolder(null)
-        if (n > 0) toast(t('local_music_scan_folder_done', { count: n }), 'long')
+        if (outcome.denied) toast(t('local_music_need_storage_permission_tip'), 'long')
+        else if (outcome.queued) toast(t('local_music_scan_folder_queued'), 'long')
+        else if (outcome.added > 0)
+          toast(t('local_music_scan_folder_done', { count: outcome.added }), 'long')
         else toast(t('local_music_scan_folder_empty'))
         return
       }
@@ -128,7 +133,7 @@ export default ({
         <View style={StyleSheet.absoluteFill}>
           <DetailSongList
             title={detail.title}
-            songs={detail.songs}
+            songs={detailSongs}
             onBack={() => setDetail(null)}
           />
         </View>

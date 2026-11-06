@@ -10,6 +10,7 @@ declare global {
     type OnlinePlatformVisibility = Partial<
       Record<OnlinePlatformId, Partial<Record<OnlineModuleKey, boolean>>>
     >
+    type SidebarPerf = 'standard' | 'low'
     interface PlayDetailProfile {
       playbackRate: number
       lyricProgressEnabled: boolean
@@ -53,6 +54,8 @@ declare global {
       'common.autoHidePlayBar': boolean
 
       'common.drawerLayoutPosition': 'left' | 'right'
+
+      'common.sidebarPerf': SidebarPerf
 
       'common.splitLeaderboard': boolean
 
@@ -292,8 +295,6 @@ declare global {
       'playDetail.bgTune': import('@/core/bgTune').BgTuneParams
 
       'playDetail.bgTuneRev': number
-
-      'playDetail.bgTuneDebug': boolean
 
       'playDetail.profiles': PlayDetailProfiles
       'playDetail.isKeepAwake': boolean

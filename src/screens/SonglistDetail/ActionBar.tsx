@@ -26,6 +26,12 @@ interface ActionBarProps {
   songCount?: number
   onAddToSheet?: () => void
   hideCollect?: boolean
+  /**
+   * Overrides the "collected" appearance.
+   * 2026-11-05: the left button of a home-recommend playlist became "collect to platform", and
+   * its collected state does not live in the local list, so the caller has to pass it in.
+   */
+  isCollectedOverride?: boolean
   onBatchOperate?: () => void
   onSearchPress?: () => void
   onSubscribePress?: () => void
@@ -41,6 +47,7 @@ export default memo(
     songCount = 0,
     onAddToSheet,
     hideCollect = false,
+    isCollectedOverride,
     onBatchOperate,
     useLocalData = false,
     ...overrides
@@ -50,10 +57,11 @@ export default memo(
     const info = useListInfo()
     const myList = useMyList()
 
-    const isCollected = useMemo(() => {
+    const localCollected = useMemo(() => {
       const collected = findCollectedList(info.id, info.source)
       return !!collected && myList.some((l) => l.id === collected.id)
     }, [myList, info.id, info.source])
+    const isCollected = isCollectedOverride ?? localCollected
 
     const handlePlayAll = () => {
       if (!songlistState.listDetailInfo.list.length) {

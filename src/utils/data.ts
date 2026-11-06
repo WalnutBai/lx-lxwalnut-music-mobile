@@ -8,6 +8,7 @@ import {
   getDataMultiple,
 } from '@/plugins/storage'
 import { DEFAULT_SETTING, LIST_IDS, storageDataPrefix, type NAV_ID_Type } from '@/config/constant'
+import { AppState } from 'react-native'
 import { throttle } from './common'
 
 const fontSizeKey = storageDataPrefix.fontSize
@@ -119,6 +120,22 @@ export const saveListPrevSelectId = (id: string) => {
 const saveListUpdateInfoThrottle = throttle(() => {
   void saveData(listUpdateInfoKey, listUpdateInfo)
 }, 1000)
+
+const pendingThrottleFlushers: Array<{ flush: () => void }> = [
+  saveListPositionThrottle,
+  saveSearchSettingThrottle,
+  saveSearchHistoryThrottle,
+  saveSongListSettingThrottle,
+  saveLeaderboardSettingThrottle,
+  saveViewPrevStateThrottle,
+  saveListPrevSelectIdThrottle,
+  saveListUpdateInfoThrottle,
+]
+
+AppState.addEventListener('change', (next) => {
+  if (next === 'active') return
+  for (const flusher of pendingThrottleFlushers) flusher.flush()
+})
 
 const initListUpdateInfo = async () => {
   listUpdateInfo ??= (await getData(listUpdateInfoKey)) ?? {}
@@ -360,12 +377,22 @@ export const clearMusicUrl = async (keys?: string[]) => {
   await removeDataMultiple(keys)
 }
 
+const LYRIC_CACHE_VERSION = 3
+
+type CachedLyricInfo = LX.Music.LyricInfo & { cacheVersion?: number }
+
+const isValidLyricCache = (info: CachedLyricInfo | null | undefined): boolean =>
+  info?.cacheVersion === LYRIC_CACHE_VERSION
+
 export const getLyric = async (musicInfo: LX.Music.MusicInfo) =>
-  getData<LX.Music.LyricInfo>(`${storageDataPrefix.lyric}${musicInfo.id}`).then(
-    (lrcInfo) => lrcInfo ?? { lyric: '' }
+  getData<CachedLyricInfo>(`${storageDataPrefix.lyric}${musicInfo.id}`).then((lrcInfo) =>
+    isValidLyricCache(lrcInfo) ? (lrcInfo as LX.Music.LyricInfo) : { lyric: '' }
   )
 export const saveLyric = async (musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) =>
-  saveData(`${storageDataPrefix.lyric}${musicInfo.id}`, lyricInfo)
+  saveData(`${storageDataPrefix.lyric}${musicInfo.id}`, {
+    ...lyricInfo,
+    cacheVersion: LYRIC_CACHE_VERSION,
+  })
 export const clearLyric = async (keys?: string[]) => {
   if (!keys) keys = (await getAllKeys()).filter((key) => key.startsWith(storageDataPrefix.lyric))
   await removeDataMultiple(keys)
@@ -384,9 +411,10 @@ export const getPlayerLyric = async (
     const lyricInfo: LX.Music.LyricInfo = (lrcInfo_edited[1] as LX.Music.LyricInfo | null) ?? {
       lyric: '',
     }
-    let rawLyricInfo: LX.Music.LyricInfo = (lrcInfo[1] as LX.Music.LyricInfo | null) ?? {
-      lyric: '',
-    }
+    const cachedLyricInfo = lrcInfo[1] as CachedLyricInfo | null
+    const rawLyricInfo: LX.Music.LyricInfo = isValidLyricCache(cachedLyricInfo)
+      ? (cachedLyricInfo as LX.Music.LyricInfo)
+      : { lyric: '' }
     return lyricInfo.lyric
       ? {
           ...lyricInfo,
@@ -523,8 +551,10 @@ export const removeSyncHostHistory = async (index: number) => {
 }
 
 let userApis: LX.UserApi.UserApiInfo[] = []
+let userApisLoaded = false
 export const getUserApiList = async (): Promise<LX.UserApi.UserApiInfo[]> => {
   userApis = (await getData<LX.UserApi.UserApiInfo[]>(userApiPrefix)) ?? []
+  userApisLoaded = true
   let updated = false
   for (const info of userApis) {
     if ((info as LX.UserApi.UserApiInfo & { script?: string }).script != null) {
@@ -583,6 +613,7 @@ export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo
 
     allowShowUpdateAlert: true,
   }
+  if (!userApisLoaded) await getUserApiList()
   userApis.push(apiInfo)
   await saveDataMultiple([
     [userApiPrefix, userApis],
@@ -591,17 +622,17 @@ export const addUserApi = async (script: string): Promise<LX.UserApi.UserApiInfo
   return apiInfo
 }
 export const removeUserApi = async (ids: string[]) => {
-  if (!userApis) return []
+  if (!userApisLoaded) await getUserApiList()
   const _ids: string[] = []
   for (let index = userApis.length - 1; index > -1; index--) {
     if (ids.includes(userApis[index].id)) {
       _ids.push(`${userApiPrefix}${userApis[index].id}`)
       userApis.splice(index, 1)
-      ids.splice(index, 1)
     }
   }
+  if (!_ids.length) return [...userApis]
   await saveData(userApiPrefix, userApis)
-  if (_ids.length) await removeDataMultiple(_ids)
+  await removeDataMultiple(_ids)
   return [...userApis]
 }
 export const setUserApiAllowShowUpdateAlert = async (id: string, enable: boolean) => {
@@ -619,6 +650,7 @@ export const setUserApiIgnoredUpdate = async (id: string, signature: string | nu
 
 export const setUserApiList = async (list: LX.UserApi.UserApiInfo[]) => {
   userApis = [...list]
+  userApisLoaded = true
   await saveData(userApiPrefix, userApis)
   return [...userApis]
 }

@@ -31,9 +31,10 @@ try {
       if (regexSwapped.test(str)) {
         console.log('They are ALREADY swapped!')
       } else {
-        console.log('Could not find the lines at all. Here is a snippet around addAction:')
+        console.error('Could not find the lines at all. Here is a snippet around addAction:')
         let index = str.indexOf('addAction(')
-        console.log(str.substring(index - 50, index + 300))
+        console.error(str.substring(index - 50, index + 300))
+        process.exit(1)
       }
     }
   } else {
@@ -52,9 +53,12 @@ try {
     } else {
       let fallback = 'builder.setSmallIcon(R.drawable.play);'
       if (str.includes(fallback)) {
-        str = str.replace(fallback, fallback + '\\n        builder.setShowWhen(false);')
+        str = str.replace(fallback, fallback + '\n        builder.setShowWhen(false);')
         console.log('Patched via fallback setSmallIcon to remove timestamp')
         fs.writeFileSync(file, str, 'utf8')
+      } else {
+        console.error('Could not patch the notification timestamp: builder line not found.')
+        process.exit(1)
       }
     }
   } else {
@@ -62,4 +66,5 @@ try {
   }
 } catch (e) {
   console.error('Error patching java file:', e.message)
+  process.exit(1)
 }

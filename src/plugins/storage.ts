@@ -41,6 +41,13 @@ const parseMeta = (meta: string): string[] => {
 const handleGetData = async <T>(meta: string): Promise<T | null> => {
   const keys = parseMeta(meta)
   const datas = await AsyncStorage.multiGet(keys)
+  const missing = datas.filter(([, value]) => value == null).map(([key]) => key)
+  if (missing.length) {
+    log.error(
+      `STORAGE read_partial stage=read name=${keys[0]} missing=${missing.length} keys=${missing.join('|')}`
+    )
+    return null
+  }
   return tryParse<T>(datas.map((data) => data[1]).join(''), keys[0])
 }
 
@@ -171,8 +178,27 @@ export const saveDataMultiple = async (datas: Array<[string, any]>) => {
   for (const [key, value] of datas) {
     buildData(key, value, allData)
   }
+
+  let oldPartKeys: string[] = []
+  try {
+    const olds = await AsyncStorage.multiGet(datas.map(([key]) => key))
+    for (const [, old] of olds) {
+      if (old && (old.startsWith(PART_MARKER) || old.startsWith(LEGACY_MARKER))) {
+        oldPartKeys.push(...parseMeta(old))
+      }
+    }
+  } catch {}
+
   try {
     await AsyncStorage.multiSet(allData)
+    const stale = oldPartKeys.filter((k) => !allData.some(([dk]) => dk === k))
+    if (stale.length) {
+      try {
+        await AsyncStorage.multiRemove(stale)
+      } catch {
+        /* ignore */
+      }
+    }
   } catch (e: any) {
     log.error(`STORAGE save_data_failed stage=multi_save reason=${e.message}`)
     throw e

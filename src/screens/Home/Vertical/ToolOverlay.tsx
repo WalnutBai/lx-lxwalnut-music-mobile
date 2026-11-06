@@ -70,9 +70,26 @@ export default memo(() => {
   const runToken = useRef(0)
 
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => setWarmed(true))
+    const task = InteractionManager.runAfterInteractions(() => {
+      console.log('[Drawer][Tool] warmed by InteractionManager')
+      setWarmed(true)
+    })
+    /*
+      A timeout fallback is mandatory (2026-11-05 user report: plugin manager /
+      theme manager in the sidebar did nothing when tapped). `runAfterInteractions`
+      only fires once the interaction queue drains; rotation, video or long
+      animations can keep it pending for a long time, so `warmed` stays false,
+      the whole tool layer never renders, tool entries do nothing and not even a
+      `[Drawer][Tool]` log line appears. Force readiness after 800ms; with a busy
+      queue it just mounts slightly later.
+    */
+    const timer = setTimeout(() => {
+      console.log('[Drawer][Tool] warmed by timeout')
+      setWarmed(true)
+    }, 800)
     return () => {
       task.cancel()
+      clearTimeout(timer)
     }
   }, [])
 
@@ -98,10 +115,22 @@ export default memo(() => {
   }, [])
 
   const handleAnimationEnd = useCallback(
-    (opened: boolean, finished: boolean, detailKey: string) => {
+    (opened: boolean, finished: boolean, detailKey: string, token: number) => {
       drawerProbeTransition(false, { surface: 'tool', key: detailKey })
-      if (!finished) return
-      if (!opened) finishClose()
+      /*
+        2026-11-05: only the newest animation round may change state.
+        A rotation (width change) reruns the effect below: cancel the running
+        animation and start a new one. The old callback then arrives with
+        `finished === false` and used to return early, so the closing path
+        never reached `finishClose()`: `onTop` stayed true and `translateX`
+        stayed 0 — a full-screen zIndex-100 layer on top of the home page, all
+        buttons dead, not even press feedback (user report: after rotating
+        back to portrait, sidebar / tool list / xiaoai / plugin manager /
+        theme manager all stopped responding). Now an expired token is dropped,
+        and an interrupted (finished=false) close still finishes.
+      */
+      if (token !== runToken.current) return
+      if (!finished || !opened) finishClose()
     },
     [finishClose]
   )
@@ -110,6 +139,9 @@ export default memo(() => {
     if (!warmed) return
     const token = ++runToken.current
     const opening = key != null
+    console.log(
+      `[Drawer][Tool] 开合 key=${key} opening=${opening} token=${token} width=${width} warmed=${warmed}`
+    )
     if (opening) {
       setShownKey(key)
       setOnTop(true)
@@ -129,7 +161,7 @@ export default memo(() => {
         },
         (finished) => {
           'worklet'
-          runOnJS(handleAnimationEnd)(opening, finished === true, key ?? 'close')
+          runOnJS(handleAnimationEnd)(opening, finished === true, key ?? 'close', token)
         }
       )
     }
@@ -158,6 +190,45 @@ export default memo(() => {
       cancelAnimationFrame(raf)
     }
   }, [key, warmed, width, translateX, handleAnimationEnd])
+
+  /*
+    Rotation: collapse the tool layer. Both `translateX` and `onTop` were
+    computed for the old width, so after a rotation the layer easily ends up
+    "invisible page but layer still there"; instead of rescuing each flag, go
+    back to the home page (the user needs to see the new layout anyway).
+  */
+  const prevWidthRef = useRef(width)
+  useEffect(() => {
+    if (prevWidthRef.current === width) return
+    prevWidthRef.current = width
+    if (key != null) closeToolPage()
+  }, [width, key])
+
+  useEffect(() => {
+    // This layer is absoluteFill + zIndex:100: with onTop=true it blocks the whole screen
+    console.log(`[Drawer][Tool] onTop=${onTop} shownKey=${shownKey}`)
+  }, [onTop, shownKey])
+
+  useEffect(() => {
+    // With warmed=false this component returns null, so tool entries do nothing
+    console.log(`[Drawer][Tool] warmed=${warmed} key=${key}`)
+  }, [warmed, key])
+
+  /*
+    Last resort: no tool page is shown (`key` and `shownKey` are both null) but
+    `onTop` is still set, which means the close animation was swallowed by a
+    rotation / interruption and never reached `finishClose`. Force the closing
+    state here: move the layer off screen, drop touch, clear the setting
+    sub-page flag. Otherwise that empty zIndex-100 shell keeps covering the
+    home page and no button responds (the bug users reported on 2026-11-05).
+  */
+  useEffect(() => {
+    if (key != null || shownKey != null || !onTop) return
+    setOnTop(false)
+    translateX.value = width
+    setSettingDetailTitle(null)
+    ;(global as any).lx.settingDetailActive = false
+  }, [key, shownKey, onTop, width, translateX])
 
   const panResponder = useRef(
     PanResponder.create({

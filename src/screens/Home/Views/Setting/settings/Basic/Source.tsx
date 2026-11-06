@@ -132,6 +132,11 @@ export default memo(() => {
           <BuiltInItem name={name} id={id} key={id} change={setApiSourceId} />
         ))}
       </View>
+      {list.length === 0 && userApiList.length === 0 ? (
+        <Text style={styles.empty} size={13}>
+          {t('setting_basic_source_empty')}
+        </Text>
+      ) : null}
       {userApiList.length > 0 ? <ApiSourceByPlatform /> : null}
       {userApiList.length > 0 ? (
         <View style={styles.cards}>
@@ -177,6 +182,9 @@ const styles = createStyle({
   },
   cards: {
     marginTop: 2,
+  },
+  empty: {
+    paddingVertical: 6,
   },
   sourceLabel: {},
 })

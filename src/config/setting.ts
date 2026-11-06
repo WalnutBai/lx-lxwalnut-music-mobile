@@ -128,7 +128,6 @@ const mergeSetting = (
   delete settingRecord['theme.sidebarDynamicBg']
   delete settingRecord['theme.sidebarFollowCustomTheme']
   delete settingRecord['theme.sidebarFollowGlobal']
-  delete settingRecord['common.sidebarPerf']
   const legacyHiddenPlatforms = settingRecord['home.hiddenOnlinePlatforms']
   if (Array.isArray(legacyHiddenPlatforms) && legacyHiddenPlatforms.length) {
     const visibility = {
@@ -179,6 +178,14 @@ const mergeSetting = (
       updatedSettingKeys.push('playDetail.bgTune')
       updatedSetting['playDetail.bgTune'] = normalizedBgTune
     }
+  }
+
+  const myPageSource = originSettingCopy['common.myPageSource']
+  if (!(['local', 'wy', 'tx', 'kg'] as const).includes(myPageSource)) {
+    const next = defaultSetting['common.myPageSource']
+    originSettingCopy['common.myPageSource'] = next
+    updatedSettingKeys.push('common.myPageSource')
+    updatedSetting['common.myPageSource'] = next
   }
 
   return {
@@ -312,6 +319,11 @@ export const initSetting = async () => {
     if (themeId === 'ming' || themeId === 'mid_autumn' || themeId === 'green') {
       setting['theme.id'] = 'editorial'
     }
+  }
+
+  if (setting && typeof setting['playDetail.style.newUI'] === 'boolean') {
+    setting['playDetail.style.newUI'] = setting['playDetail.style.newUI'] ? 'v3' : 'v1'
+    if (setting['playDetail.style.newUI'] === 'v3') setting['playDetail.bgDynamic'] = true
   }
 
   if (

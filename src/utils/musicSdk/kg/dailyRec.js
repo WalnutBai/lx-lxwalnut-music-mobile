@@ -40,6 +40,12 @@ const transformSong = (item, index) => {
       img = `https://imge.kugou.com/stdmusic/{size}/${hash.substring(0, 8)}.jpg`
     }
     const mixsongid = item.mixsongid || item.audio_info?.mixsongid || 0
+    /*
+      Some daily-recommend rows carry no audio_id at all. Falling back to the
+      hash keeps ids unique; otherwise every row became "0" and the feed
+      de-duplication kept only one song.
+    */
+    const resolvedSongId = String(audioId || hash || '')
 
     return {
       id: `kg__${hash}`,
@@ -50,14 +56,14 @@ const transformSong = (item, index) => {
       img: img ? img.replace('{size}', '400') : '',
       albumName,
       albumId: String(albumId),
-      songmid: String(audioId),
+      songmid: resolvedSongId,
       hash,
       mixSongId: mixsongid,
       types: [{ type: '128k', size: null }],
       _types: { '128k': { size: null } },
       typeUrl: {},
       meta: {
-        songId: String(audioId),
+        songId: resolvedSongId,
         albumName,
         albumId: String(albumId),
         picUrl: img ? img.replace('{size}', '400') : '',
@@ -136,7 +142,7 @@ export default {
           dfid: device.dfid,
           mid: device.mid,
           clienttime: String(clienttime),
-          Cookie: device.cookieStr || `mid=${device.mid}`,
+          Cookie: settingState.setting['common.kg_cookie'] || `mid=${device.mid}`,
         },
         params: { ...paramsMap, signature: sig },
       }).promise
@@ -189,7 +195,7 @@ export default {
           dfid: device.dfid,
           mid: device.mid,
           clienttime: String(clienttime),
-          Cookie: `mid=${device.mid}`,
+          Cookie: settingState.setting['common.kg_cookie'] || `mid=${device.mid}`,
         },
         params: { ...paramsMap, signature: sig },
       }).promise

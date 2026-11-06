@@ -269,7 +269,36 @@ export default {
       })
       const { body } = await requestObj.promise
       if (body.code !== 200) throw new Error('获取用户歌单失败')
-      return body.playlist
+      /*
+        The playlist list feeds the "mine" page song counts. Normalize here so the contract is
+        fixed regardless of which count field the upstream response actually carries; without an
+        explicit map the value is simply absent and the row renders without a count.
+      */
+      const list = Array.isArray(body.playlist) ? body.playlist : []
+      // First positive candidate wins: `??` would stop at a present-but-zero field and lose the
+      // real count behind it, which is exactly the case this fallback has to survive.
+      const pickCount = (p) => {
+        for (const key of ['trackCount', 'songCount', 'song_count', 'music_num', 'count']) {
+          const value = Number(p?.[key])
+          if (Number.isFinite(value) && value > 0) return value
+        }
+        return 0
+      }
+      const mapped = list.map((p) => ({
+        ...p,
+        id: p.id,
+        userId: p.userId ?? p.creator?.userId,
+        name: p.name ?? '',
+        coverImgUrl: p.coverImgUrl ?? p.picUrl ?? '',
+        trackCount: pickCount(p),
+        subscribed: p.subscribed,
+      }))
+      if (mapped.length && mapped.every((p) => p.trackCount === 0)) {
+        console.warn(
+          `[PLATFORM] wy playlist_count_missing rows=${mapped.length} keys=${Object.keys(list[0] ?? {}).join(',')}`
+        )
+      }
+      return mapped
     } catch (error) {
       if (retryNum < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, retryDelay))

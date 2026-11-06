@@ -3,7 +3,7 @@
 //
 import { drawerLog, getActiveGaussianLayers } from '@/utils/webPlayerLog'
 
-type DrawerProbePhase =
+export type DrawerProbePhase =
   | 'open'
   | 'close'
   | 'settleOpen'
@@ -165,6 +165,7 @@ const closeWindow = (
     tail,
     layers: w.layers,
     layersNow: getActiveGaussianLayers(),
+    renders: getRenderCounts(),
     ...w.endDetail,
     ...detail,
   })
@@ -194,6 +195,7 @@ const drawerProbeBegin = (phase: DrawerProbePhase, detail?: Record<string, unkno
   if (current) closeWindow(current, 'superseded', { supersededBy: phase })
   const ts = now()
   const layers = getActiveGaussianLayers()
+  resetRenderProbe()
   drawerLog('start', `${phase} window_begin`, {
     v: PROBE_VERSION,
     layers,
@@ -257,13 +259,26 @@ const drawerProbeEnd = (phase: DrawerProbePhase, detail?: Record<string, unknown
 
 export const drawerProbeMark = (msg: string, data?: Record<string, unknown>): void => {
   if (!__DEV__) return
-  drawerLog('mark', msg, { layers: getActiveGaussianLayers(), ...data })
+  drawerLog('mark', msg, { layers: getActiveGaussianLayers(), renders: getRenderCounts(), ...data })
 }
 
-export const drawerProbeTransition = (active: boolean, detail?: Record<string, unknown>): void => {
+export const drawerProbeTransition = (
+  active: boolean,
+  detail?: Record<string, unknown>,
+  phase: DrawerProbePhase = 'transition'
+): void => {
   if (!__DEV__) return
-  if (active) drawerProbeBegin('transition', detail)
-  else drawerProbeEnd('transition', detail)
+  const layers = getActiveGaussianLayers()
+  drawerLog('segment', `${phase} ${active ? 'start' : 'end'}`, {
+    v: PROBE_VERSION,
+    at: Math.round(now()),
+    wall: Date.now(),
+    layers,
+    layerCount: layers.length,
+    ...detail,
+  })
+  if (active) drawerProbeBegin(phase, detail)
+  else drawerProbeEnd(phase, detail)
 }
 
 export const blurStateProbe = (event: {
@@ -296,6 +311,14 @@ export const bgPicProbe = (pic: string | null, deduped: boolean): void => {
 }
 
 const renderCounts = new Map<string, number>()
+export const getRenderCounts = (): Record<string, number> => {
+  const out: Record<string, number> = {}
+  renderCounts.forEach((v, k) => {
+    out[k] = v
+  })
+  return out
+}
+
 export const renderProbe = (name: string): void => {
   if (!__DEV__) return
   const n = (renderCounts.get(name) ?? 0) + 1

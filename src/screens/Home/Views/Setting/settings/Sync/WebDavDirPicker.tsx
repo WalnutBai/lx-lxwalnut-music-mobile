@@ -8,6 +8,7 @@ import { createStyle, toast, confirmDialog } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { CUSTOM_FONT_FAMILY } from '@/utils/nativeModules/font'
 import { listDirectories, createDirectory, deleteDirectory } from '@/utils/webdav'
+import { useI18n } from '@/lang'
 
 export interface WebDavDirPickerType {
   show: (currentPath: string) => void
@@ -27,6 +28,7 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
   const theme = useTheme()
+  const t = useI18n()
 
   const loadDirs = useCallback(async (path: string) => {
     setLoading(true)
@@ -129,9 +131,9 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
     <ConfirmAlert
       ref={alertRef}
       width="92%"
-      title="选择 WebDAV 上传目录"
-      confirmText="选择此目录"
-      cancelText="取消"
+      title={t('setting_sync_webdav_dir_title')}
+      confirmText={t('setting_sync_webdav_dir_confirm')}
+      cancelText={t('cancel')}
       onConfirm={handleConfirm}
       onCancel={handleHide}
       onHide={handleHide}
@@ -175,7 +177,7 @@ export default forwardRef<WebDavDirPickerType, Props>(({ onSelect }, ref) => {
               ]}
               value={newName}
               onChangeText={setNewName}
-              placeholder="文件夹名称"
+              placeholder={t('setting_sync_webdav_dir_name_placeholder')}
               placeholderTextColor={theme['c-font-label']}
               placeholderTextStyle={
                 theme['font-family'] ? { fontFamily: CUSTOM_FONT_FAMILY } : undefined

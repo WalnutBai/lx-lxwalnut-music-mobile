@@ -39,10 +39,10 @@ import Image from '@/components/common/Image'
 import { Icon } from '@/components/common/Icon'
 import { SvgIcon } from '@/components/common/SvgIcon'
 import {
-  usePlatformUserData,
   MY_PAGE_SOURCES,
   type MyPageSource,
   type OnlinePlaylistInfo,
+  type PlatformUserData,
 } from './platformUserData'
 import {
   useWySubscribedAlbums,
@@ -159,12 +159,14 @@ const PlaylistRowMoreBtn = memo(
 
 interface PlaylistManageArgs {
   source: MyPageSource
+  platformData: PlatformUserData
   onOpenPlaylist: (listId: string) => void
   onOpenOnlinePlaylist: (info: OnlinePlaylistInfo) => void
 }
 
 export const usePlaylistManage = ({
   source,
+  platformData,
   onOpenPlaylist,
   onOpenOnlinePlaylist,
 }: PlaylistManageArgs) => {
@@ -174,7 +176,6 @@ export const usePlaylistManage = ({
     () => new Map(infoCache)
   )
   const toolsRef = useRef<MyListToolsType>(null)
-  const platformData = usePlatformUserData(source)
   const platformTitle = MY_PAGE_SOURCES.find((item) => item.id === source)?.title ?? ''
 
   const wyAlbums = useWySubscribedAlbums()

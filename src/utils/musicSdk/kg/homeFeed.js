@@ -13,15 +13,19 @@ const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 const signingQuery = (clienttime, extraParams) => {
+  const device = getDeviceInfo()
   const params = {
-    dfid: '-',
-    mid: 'undefined',
+    dfid: device.dfid || '-',
+    mid: device.mid || 'undefined',
     uuid: '-',
     appid: '1005',
     clientver: '20489',
     clienttime: String(clienttime),
     ...extraParams,
   }
+  if (device.token) params.token = device.token
+  const userId = Number(device.userid) || 0
+  if (userId) params.userid = userId
   const pairs = Object.keys(params)
     .sort()
     .map((key) => [key, params[key]])
@@ -182,6 +186,30 @@ export default {
       log.error(`SEARCH home_kg_cards_all_failed source=kg elapsed=${Date.now() - startedAt}ms`)
     }
     return cards
+  },
+
+  async getGuessSongs(count = 1) {
+    const startedAt = Date.now()
+    try {
+      const seen = new Map()
+      for (let i = 0; i < 3 && seen.size < count; i++) {
+        const raw = await kugouRecommend('/v2/personal_recommend', {
+          dataMap: fmData(),
+          platform: 'ios',
+          router: KUGOU_ROUTER_FM,
+        })
+        raw.forEach((item) => {
+          if (item?.hash) seen.set(item.hash, item)
+        })
+      }
+      const list = await transformSongList(normalizeAudioId([...seen.values()]))
+      return list.slice(0, count)
+    } catch (error) {
+      log.error(
+        `SEARCH home_kg_guess_load_failed source=kg count=${count} reason=${error?.message || error} elapsed=${Date.now() - startedAt}ms`
+      )
+      return []
+    }
   },
 
   async getTopArtists(limit = 24) {

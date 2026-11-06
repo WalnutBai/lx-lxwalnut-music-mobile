@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -21,8 +22,17 @@ public class XiaoAiForegroundService extends Service {
   @Override
   public void onCreate() {
     super.onCreate();
-    startForeground(NOTIF_ID, buildNotification());
+    startForegroundCompat();
     acquireWakeLock();
+  }
+
+  private void startForegroundCompat() {
+    Notification notification = buildNotification();
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+    } else {
+      startForeground(NOTIF_ID, notification);
+    }
   }
 
   private void acquireWakeLock() {

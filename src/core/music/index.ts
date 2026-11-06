@@ -18,11 +18,24 @@ import {
   getPicUrl as getOneDrivePicUrl,
   getLyricInfo as getOneDriveLyricInfo,
 } from '@/core/oneDrive/music'
-import { handleGetOnlinePicUrl, findOnlineCoverUrl, logLyricInfo } from './utils'
+import { handleGetOnlinePicUrl, findOnlineCoverUrl, logLyricInfo, NO_LYRIC_ERROR_MESSAGE } from './utils'
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
+import { getLogFilter } from '@/utils/debugLog'
 import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
 
 export { handleGetOnlinePicUrl, findOnlineCoverUrl }
+
+const isNoLyricError = (err: unknown): boolean =>
+  err instanceof Error && err.message === NO_LYRIC_ERROR_MESSAGE
+
+const buildNoLyricInfo = (): LX.Player.LyricInfo => {
+  const emptyLyricInfo: LX.Music.LyricInfo = { lyric: '', tlyric: '', rlyric: '', lxlyric: '' }
+  return {
+    ...emptyLyricInfo,
+    lyric: `[00:00.000]${global.i18n.t('lyric__no_lyric')}`,
+    rawlrcInfo: emptyLyricInfo,
+  }
+}
 
 export const getMusicUrl = async ({
   musicInfo,
@@ -111,7 +124,19 @@ export const getLyricInfo = async ({
     }
   } else {
     route = 'online'
-    lyricInfo = await getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    try {
+      lyricInfo = await getOnlineLyricInfo({ musicInfo, isRefresh, onToggleSource })
+    } catch (err) {
+      if (isNoLyricError(err)) {
+        if (getLogFilter('lyric')) {
+          console.log(
+            `[LYRIC][parse] no_lyric_placeholder | source=${musicInfo.source} id=${musicInfo.id}`
+          )
+        }
+        return buildNoLyricInfo()
+      }
+      throw err
+    }
   }
 
   let result = lyricInfo

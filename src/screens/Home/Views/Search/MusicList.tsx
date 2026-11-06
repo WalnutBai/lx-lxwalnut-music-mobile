@@ -6,7 +6,8 @@ import { playOnlineList, setTempList, addListMusics } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
-import { getPlayingMusicInfo, registerListLocator } from '@/core/listLocator'
+
+import { LIST_IDS } from '@/config/constant'
 
 export interface MusicListType {
   loadList: (text: string, source: Source) => void
@@ -85,42 +86,12 @@ export default forwardRef<
     }
   }, [])
 
-  const jumpScrollCleanupRef = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    const scrollToPlaying = () => {
-      const info = getPlayingMusicInfo() as LX.Music.MusicInfoOnline | null
-      if (!info) return
-
-      jumpScrollCleanupRef.current?.()
-      let tries = 0
-      let timer: ReturnType<typeof setTimeout> | null = null
-      const tick = () => {
-        tries += 1
-        const list = listRef.current?.getList()
-        if (list?.some((item) => item.id === info.id)) {
-          listRef.current?.scrollToInfo(info)
-          timer = null
-          return
-        }
-        if (tries < 5) timer = setTimeout(tick, 300)
-      }
-      timer = setTimeout(tick, 300)
-      jumpScrollCleanupRef.current = () => {
-        if (timer) clearTimeout(timer)
-        timer = null
-      }
-    }
-
-    const unregister = registerListLocator(
-      (listId) => listId.startsWith('search__'),
-      { navId: 'nav_search', delay: 300, scroll: scrollToPlaying }
-    )
-    return () => {
-      unregister()
-      jumpScrollCleanupRef.current?.()
-      jumpScrollCleanupRef.current = null
-    }
-  }, [])
+  /*
+    Search results are intentionally NOT a locate target: the "list" is just a query
+    key (`search__<source>__<text>`) that disappears with the next search, so locating
+    into it landed on an empty/phantom list. Search playback falls back to the preview
+    list inside `core/listLocator`.
+  */
 
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
     const requestId = ++requestIdRef.current

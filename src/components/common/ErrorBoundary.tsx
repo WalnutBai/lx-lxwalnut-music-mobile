@@ -1,21 +1,22 @@
-import { Component, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { Component, Fragment, type ReactNode } from 'react'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import Text from './Text'
 
 interface Props {
   children: ReactNode
-  
+
   title?: string
 }
 
 interface State {
   error: Error | null
   info: string
+  retryKey: number
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, info: '' }
+  state: State = { error: null, info: '', retryKey: 0 }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error }
@@ -26,9 +27,13 @@ export default class ErrorBoundary extends Component<Props, State> {
     console.error('[UI][error_boundary] render_failed:', error?.message, error?.stack, info?.componentStack)
   }
 
+  handleRetry = () => {
+    this.setState((prev) => ({ error: null, info: '', retryKey: prev.retryKey + 1 }))
+  }
+
   render() {
-    const { error, info } = this.state
-    if (!error) return this.props.children
+    const { error, info, retryKey } = this.state
+    if (!error) return <Fragment key={retryKey}>{this.props.children}</Fragment>
     return (
       <ScrollView style={styles.root} contentContainerStyle={styles.content}>
         <Text size={15} color="#ff6b6b" style={styles.title}>
@@ -47,6 +52,11 @@ export default class ErrorBoundary extends Component<Props, State> {
             {info}
           </Text>
         ) : null}
+        <Pressable onPress={this.handleRetry} style={styles.retry}>
+          <Text size={13} color="#ffffff">
+            重试
+          </Text>
+        </Pressable>
         <View style={styles.spacer} />
       </ScrollView>
     )
@@ -58,5 +68,12 @@ const styles = StyleSheet.create({
   content: { padding: 16 },
   title: { marginBottom: 10, fontWeight: '600' },
   block: { marginBottom: 12 },
+  retry: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 8,
+    backgroundColor: '#ff6b6b',
+  },
   spacer: { height: 40 },
 })

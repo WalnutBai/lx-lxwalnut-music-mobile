@@ -42,7 +42,9 @@ interface Props {
   collectMode: 'online' | 'local'
   isCollected: boolean
   collectLabel: string
-  onCollect: () => void
+  /** Platform collect callback; when omitted the left "collect album" button is not rendered
+   *  (KuGou / KuWo / Migu / Bilibili and similar platforms) */
+  onCollect?: () => void
   onSubscribePress?: () => void
   isSubscribed?: boolean
   showSearchBar: boolean
@@ -204,10 +206,19 @@ export default memo(
                 onPlayAll={onPlayAll}
                 onBatchOperate={onBatchOperate}
                 onSearchPress={onToggleSearch}
-                onCollect={collectMode === 'local' ? onCollect : undefined}
+                /*
+                  2026-11-05 fix for "NetEase albums have no collect button": this used to pick
+                  by `collectMode` — only `local` put collect on the left, while `online`
+                  (NetEase / QQ) relied on the heart on the right (`onSubscribePress`). That
+                  heart was removed entirely on user request, so an online album ended up with
+                  no collect anywhere. Platform collect now always goes through the left button
+                  and `onCollect` is passed straight through; the caller `AlbumDetail` already
+                  filters by platform, passing a callback only for wy / tx, so other platforms
+                  get undefined and render nothing.
+                */
+                onCollect={onCollect}
                 collectLabel={collectLabel}
                 isCollected={isCollected}
-                onSubscribePress={collectMode === 'online' ? onSubscribePress : undefined}
                 isSubscribed={isSubscribed}
               />
             }

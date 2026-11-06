@@ -19,11 +19,20 @@ import useDetailPageBaseColor from '@/utils/hooks/useDetailPageBaseColor'
 import { setPlaylistTitle, requestFullscreenDetail, releaseFullscreenDetail } from '@/core/common'
 import commonState from '@/store/common/state'
 import { useIsWyPlaylistSubscribed, useWySubscribedPlaylists, useWyUid } from '@/store/user/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import wyApi from '@/utils/musicSdk/wy/user'
-import { addWySubscribedPlaylist, removeWySubscribedPlaylist } from '@/store/user/action'
+import txUserApi from '@/utils/musicSdk/tx/user'
+import kgUserApi from '@/utils/musicSdk/kg/user'
+import settingState from '@/store/setting/state'
+import {
+  addWySubscribedPlaylist,
+  removeWySubscribedPlaylist,
+  setTxSubscribedPlaylists,
+} from '@/store/user/action'
 import { COMPONENT_IDS } from '@/config/constant'
 import { type DetailInfo } from './state'
 import songlistState from '@/store/songlist/state'
+import { getListDetail } from '@/core/songlist'
 import { SOURCE_BRAND_COLORS } from '@/config/constant'
 import { usePlayerMusicInfo } from '@/store/player/hook.ts'
 import MusicInfoOnline = LX.Music.MusicInfoOnline
@@ -42,6 +51,8 @@ const ListHeader = ({
   onToggleSearchMode,
   onBatchOperate,
   onAddToSheet,
+  hideCollect,
+  showSubscribe,
   useLocalData,
 }: {
   detailInfo: DetailInfo
@@ -55,13 +66,29 @@ const ListHeader = ({
   onToggleSearchMode: () => void
   onBatchOperate: () => void
   onAddToSheet: () => void
+  /**
+   * Hide the "collect playlist" affordance.
+   * 2026-11-05 user requirement: inside the home surface a playlist keeps only "play all",
+   * never a collect action.
+   */
+  hideCollect: boolean
+  /** Allow "collect to platform" (home recommend passes true; default stays NetEase only) */
+  showSubscribe: boolean
   useLocalData: boolean
 }) => {
   const t = useI18n()
   const { width: winWidth, height: winHeight } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const loggedInUserId = useWyUid()
-  const isSubscribed = useIsWyPlaylistSubscribed(info.id)
+  const wySubscribed = useIsWyPlaylistSubscribed(info.id)
+  /*
+    2026-11-05 user requirement: NetEase / QQ / KuGou may all collect a playlist to the platform.
+    NetEase has a subscription store, so it knows whether a playlist is already collected;
+    QQ / KuGou have none, so the outcome of this session's action is kept in local state.
+  */
+  const [txKgSubscribed, setTxKgSubscribed] = useState(false)
+  const isSubscribed = info.source === 'wy' ? wySubscribed : txKgSubscribed
+  const txCookie = useSettingValue('common.tx_cookie')
   const isLandscape = winWidth > winHeight
   const showBackButton = Boolean(onBack)
 
@@ -78,11 +105,215 @@ const ListHeader = ({
   }, [info.source, detailInfo.userId, loggedInUserId])
 
   const showSubscribeButton = useMemo(() => {
-    return info.source === 'wy' && !isWyCreator
-  }, [info.source, isWyCreator])
+    // Default behaviour unchanged: only NetEase, and not a playlist I created myself.
+    if (!showSubscribe) return info.source === 'wy' && !isWyCreator
+    // Home recommend playlists: all three platforms, but only when signed in (no cookie, no point).
+    if (info.source === 'wy') return !isWyCreator
+    if (info.source === 'tx') return Boolean(txCookie)
+    /*
+      2026-11-05 KuGou's collect button is hidden on purpose (user picked plan A).
+      KuGou needs the source playlist author's userid and only its detail endpoint carries it;
+      that endpoint (`yueku/v9/special/single/...html`) currently answers these playlists with
+      HTML instead of JSON, so the userid never arrives, and falling back to our own userid is
+      rejected by the server (`error_code=30252`).
+      The branch stays: once that endpoint recovers or a new one is wired, return `Boolean(kgCookie)`.
+    */
+    if (info.source === 'kg') return false
+    return false
+  }, [showSubscribe, info.source, isWyCreator, txCookie])
+
+  /** QQ subscribed playlists -> store mapping (same field shape as the My page / playlist manage) */
+  const mapTxPlaylists = useCallback(
+    (playlists: any[]) =>
+      playlists.map((p: any) => ({
+        id: `tx__${p.id}`,
+        name: p.name,
+        cover: p.cover,
+        songCount: p.songCount,
+        creator: { nickname: p.creator?.nickname ?? 'QQ音乐' },
+        dirid: p.dirid,
+        tid: p.tid,
+        desc: p.desc,
+        isFavorites: p.isFavorites,
+        isCollected: p.isCollected,
+      })),
+    []
+  )
+
+  /**
+   * Pull QQ subscribed playlists once (self-created + collected), write them back to the store,
+   * and verify whether one playlist really is collected.
+   *
+   * 2026-11-05 fix for "collect on QQ succeeds but verification never finds it":
+   * `txUserApi.getUserPlaylists()` hits `fcg_user_created_diss`, i.e. self-created playlists only,
+   * which never contain somebody else's playlist, so a lookup there always comes back empty.
+   * The collected list must come from `getFavPlaylists()` (`PlaylistFavRead`, the pair of
+   * `favPlaylist`).
+   * @returns whether the playlist was found in the collected list
+   */
+  const syncTxPlaylists = useCallback(
+    async (expectPlaylistId?: number) => {
+      const [created, fav] = await Promise.all([
+        txUserApi.getUserPlaylists().catch((err: any) => {
+          console.warn(`[ACCOUNT] favlist_created_failed platform=tx reason=${err?.message ?? err}`)
+          return [] as any[]
+        }),
+        txUserApi.getFavPlaylists(1, 200).catch((err: any) => {
+          console.warn(`[ACCOUNT] favlist_fav_failed platform=tx reason=${err?.message ?? err}`)
+          return { list: [] as any[], total: 0 }
+        }),
+      ])
+      const favList: any[] = (fav as any)?.list ?? []
+      // Merge back: self-created (isCollected=false) + collected (isCollected=true)
+      const mapped = mapTxPlaylists([...(created ?? []), ...favList])
+      setTxSubscribedPlaylists(mapped)
+
+      let found = false
+      if (expectPlaylistId != null) {
+        found = favList.some((p) => String(p.id) === String(expectPlaylistId))
+        console.log(
+          `[ACCOUNT] fav_verify platform=tx playlistId=${expectPlaylistId} created=${(created ?? []).length} fav_total=${(fav as any)?.total ?? favList.length} found_in_fav=${found}`
+        )
+      } else {
+        console.log(
+          `[ACCOUNT] favlist_synced platform=tx created=${(created ?? []).length} fav=${favList.length}`
+        )
+      }
+      return found
+    },
+    [mapTxPlaylists]
+  )
+
+  /*
+    Show the real collected state when the playlist opens. It used to live only in this
+    session's local state, so "just collected it, reopen, it is gone" was the visible result.
+    Only applies to a home-recommend playlist (`showSubscribe`) on QQ.
+  */
+  useEffect(() => {
+    if (!showSubscribe || info.source !== 'tx') return
+    const numericId = Number(String(info.id).split('__').pop())
+    if (!Number.isFinite(numericId) || numericId <= 0) return
+    let cancelled = false
+    void syncTxPlaylists(numericId)
+      .then((collected) => {
+        if (cancelled) return
+        console.log(`[ACCOUNT] fav_state_hydrated platform=tx playlistId=${numericId} collected=${collected}`)
+        setTxKgSubscribed(collected)
+      })
+      .catch((err: any) => {
+        console.warn(`[ACCOUNT] fav_state_failed platform=tx reason=${err?.message ?? err}`)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [showSubscribe, info.source, info.id, syncTxPlaylists])
 
   const toggleSubscribe = useCallback(() => {
     const newSubState = !isSubscribed
+    const numericId = Number(String(info.id).split('__').pop())
+
+    // ---- QQ: music.musicasset.PlaylistFavWrite (needs the numeric tid + cookie) ----
+    if (info.source === 'tx') {
+      if (!Number.isFinite(numericId) || numericId <= 0) {
+        toast('这个歌单不支持收藏（缺少 QQ 歌单 id）')
+        return
+      }
+      console.log(
+        `[ACCOUNT] fav_request platform=tx playlistId=${numericId} isFav=${newSubState} cookie_len=${String(txCookie).length}`
+      )
+      txUserApi
+        .favPlaylist(numericId, newSubState)
+        .then(async (res: any) => {
+          console.log(
+            `[ACCOUNT] fav_ok platform=tx playlistId=${numericId} isFav=${newSubState} server=${JSON.stringify(res)}`
+          )
+          setTxKgSubscribed(newSubState)
+          // Verify after writing: pull the subscribed list once (which also refreshes the My page)
+    // and check that the playlist really is collected.
+          try {
+            const found = await syncTxPlaylists(numericId)
+            if (newSubState && !found) {
+              toast('接口返回成功，但 QQ 收藏列表里没找到这个歌单', 'long')
+            } else {
+              toast(newSubState ? '已收藏到 QQ 音乐' : '已取消收藏')
+            }
+          } catch (verifyErr: any) {
+            console.warn(
+              `[ACCOUNT] fav_verify_failed platform=tx reason=${verifyErr?.message ?? verifyErr}`
+            )
+            toast(newSubState ? '已收藏到 QQ 音乐' : '已取消收藏')
+          }
+        })
+        .catch((err: any) => {
+          console.warn(`[ACCOUNT] fav_failed platform=tx reason=${err?.message ?? err}`)
+          toast(`操作失败：${err?.message ?? err}`)
+        })
+      return
+    }
+
+    // ---- KuGou: user.subscribePlaylist needs the playlist author's userid + numeric playlist id ----
+    if (info.source === 'kg') {
+      const cookie = String(settingState.setting['common.kg_cookie'] ?? '')
+      /*
+        2026-11-05 fix for "collecting on KuGou only shows 'loading playlist info' and then
+        nothing":
+        1. The detail request may hit the **store cache**, whose older payload has no `userId`,
+           so `detailInfo.userId` cannot be used directly: fetch the detail once to fill in the
+           author id.
+        2. KuGou playlist ids look like `id_3328675`, and `Number()` turns that into NaN, so the
+           `id_` prefix has to be stripped first.
+      */
+      const kgListId = Number(String(info.id).replace(/^id_/, '').split('__').pop())
+      console.log(
+        `[ACCOUNT] fav_request platform=kg playlistId=${info.id} isFav=${newSubState} cookie_len=${cookie.length} detailUserId=${detailInfo.userId ?? 'none'}`
+      )
+      void (async () => {
+        try {
+          let authorId = Number(detailInfo.userId)
+          if (!Number.isFinite(authorId) || authorId <= 0) {
+            console.log(
+              `[ACCOUNT] fav_author_missing platform=kg playlistId=${info.id} action=refetch_detail`
+            )
+            const detail = await getListDetail(info.id, 'kg', 1, true)
+            authorId = Number((detail as any)?.info?.userId)
+            console.log(`[ACCOUNT] fav_author_fetched platform=kg authorId=${authorId || 'none'}`)
+          }
+          if (!Number.isFinite(authorId) || authorId <= 0) {
+            // When the detail endpoint answers with HTML and the author userid cannot be read, our own
+    // userid is never substituted for it: the server rejects that with 30252 every time.
+            console.warn(
+              `[ACCOUNT] fav_blocked platform=kg playlistId=${kgListId} reason=author_unknown`
+            )
+            toast('酷狗没有返回该歌单的作者信息，暂时无法收藏')
+            return
+          }
+          if (!Number.isFinite(kgListId) || kgListId <= 0) {
+            toast('这个歌单不支持收藏（缺少酷狗歌单 id）')
+            return
+          }
+          if (newSubState) {
+            await kgUserApi.subscribePlaylist(cookie, {
+              name: detailInfo.name,
+              list_create_userid: authorId,
+              list_create_listid: kgListId,
+            })
+          } else {
+            await kgUserApi.unsubscribePlaylist(cookie, kgListId)
+          }
+          console.log(
+            `[ACCOUNT] fav_ok platform=kg playlistId=${kgListId} isFav=${newSubState} authorId=${authorId}`
+          )
+          setTxKgSubscribed(newSubState)
+          toast(newSubState ? '已收藏到酷狗音乐' : '已取消收藏')
+        } catch (err: any) {
+          console.warn(`[ACCOUNT] fav_failed platform=kg reason=${err?.message ?? err}`)
+          toast(`操作失败：${err?.message ?? err}`)
+        }
+      })()
+      return
+    }
+
+    // ---- NetEase: subscribe to the account (existing logic, goes through the subscription store) ----
     wyApi
       .subPlaylist(String(info.id), newSubState)
       .then(() => {
@@ -143,7 +374,26 @@ const ListHeader = ({
             onBack={onBack}
             hideBack={Boolean(onBack)}
             songCount={Number(detailInfo.total) || 0}
-            hideCollect={(info.source as string) === 'local'}
+            /*
+              2026-11-05: in home mode (`showSubscribe`) the left "collect playlist" button *is*
+              the platform collect, so its visibility must follow `showSubscribeButton` (whether
+              this platform can collect at all). Otherwise KuGou hides the heart while the big
+              left button stays and fails on every tap.
+            */
+            hideCollect={
+              hideCollect ||
+              (info.source as string) === 'local' ||
+              (showSubscribe && !showSubscribeButton)
+            }
+            /*
+              2026-11-05 user requirement: a home-recommend playlist keeps a "collect playlist"
+              entry, but it collects into the **platform account**. So under `showSubscribe` the
+              left button points at `toggleSubscribe` (no longer the local collect), and the label
+              and collected state switch with it.
+            */
+            onLeftPress={showSubscribe ? toggleSubscribe : undefined}
+            leftLabel={showSubscribe ? (isSubscribed ? '已收藏' : '收藏歌单') : undefined}
+            isCollectedOverride={showSubscribe ? isSubscribed : undefined}
             onAddToSheet={onAddToSheet}
             onBatchOperate={onBatchOperate}
             onSearchPress={onToggleSearch}
@@ -165,6 +415,8 @@ export default ({
   showPlaylistTitle = false,
   playlistTitleFallback = null,
   useLocalData = false,
+  hideCollect = false,
+  showSubscribe = false,
   localMusics,
   loader,
   fullscreen = true,
@@ -176,6 +428,10 @@ export default ({
   showPlaylistTitle?: boolean
   playlistTitleFallback?: string | null
   useLocalData?: boolean
+  /** Hide the "collect playlist" affordance (a playlist inside home keeps play-all only) */
+  hideCollect?: boolean
+  /** Allow "collect to platform" (NetEase / QQ / KuGou; home recommend passes true) */
+  showSubscribe?: boolean
   localMusics?: MusicInfoOnline[]
   loader?: PlaylistLoader
   fullscreen?: boolean
@@ -429,6 +685,8 @@ export default ({
         onToggleSearchMode={handleToggleSearchMode}
         onBatchOperate={handleBatchOperate}
         onAddToSheet={handleAddToSheet}
+        hideCollect={hideCollect}
+        showSubscribe={showSubscribe}
         useLocalData={useLocalData}
       />
     ),

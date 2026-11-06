@@ -63,15 +63,18 @@ export const logLocateFail = (reason: string, detail?: string) => {
 export const logPlayback = (
   rawListId: string | null,
   rawMusic: RawMusic | null,
-  playIndex: number
+  playIndex: number,
+  sourceListId?: string | null
 ) => {
   const info = unwrapMusicInfo(rawMusic)
-  const key = listKeyOf(rawListId)
-  const text = `playback listId=${rawListId ?? 'none'} key=${key || 'none'} index=${playIndex} ${describeSong(
+  const queueKey = listKeyOf(rawListId)
+  const sourceKey = listKeyOf(sourceListId)
+  const key = sourceKey || queueKey
+  const text = `playback listId=${rawListId ?? 'none'} queue=${queueKey || 'none'} source=${
+    sourceKey || 'none'
+  } key=${key || 'none'} index=${playIndex} ${describeSong(
     info
   )} locator=${describeRegisteredLocators(key)}`
   console.log(`${TAG} ${text}`)
-  writer.warn(
-    `playback key=${key || 'none'} index=${playIndex} ${describeSong(info)}`
-  )
+  writer.warn(`playback key=${key || 'none'} queue=${queueKey || 'none'} index=${playIndex} ${describeSong(info)}`)
 }

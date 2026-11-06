@@ -83,24 +83,31 @@ const ToolButton = ({
   icon,
   glyph,
   active,
+  disabled,
   label,
   onPress,
 }: {
   icon?: string
   glyph?: string
   active?: boolean
+  disabled?: boolean
   label: string
   onPress: () => void
 }) => {
   const theme = useTheme()
-  const color = active ? theme['c-primary'] : theme['c-font']
+  const color = disabled
+    ? theme['c-font-label']
+    : active
+      ? theme['c-primary']
+      : theme['c-font']
   return (
     <TouchableOpacity
-      style={styles.toolBtn}
-      activeOpacity={0.6}
-      onPress={onPress}
+      style={[styles.toolBtn, disabled ? styles.toolBtnDisabled : null]}
+      activeOpacity={disabled ? 1 : 0.6}
+      onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled === true }}
     >
       {icon ? (
         <Icon name={icon} color={color} size={17} />
@@ -216,8 +223,11 @@ export default memo(
       setRefreshing(true)
       try {
         const dir = getLocalDownloadDir()
-        const n = dir ? await scanFolder(dir) : 0
-        if (n > 0) toast(t('local_music_scan_folder_done', { count: n }), 'long')
+        const outcome = dir ? await scanFolder(dir) : { added: 0, denied: false }
+        if (outcome.denied) toast(t('local_music_need_storage_permission_tip'), 'long')
+        else if (outcome.queued) toast(t('local_music_scan_folder_queued'), 'long')
+        else if (outcome.added > 0)
+          toast(t('local_music_scan_folder_done', { count: outcome.added }), 'long')
         else toast(t('local_music_scan_folder_empty'))
       } finally {
         refreshingRef.current = false
@@ -306,6 +316,7 @@ export default memo(
     const showOrderTool = activeTab === 'all' || activeTab === 'albums' || activeTab === 'artists'
     const showViewTool = activeTab === 'all' || activeTab === 'albums' || activeTab === 'artists'
     const showLibraryTools = activeTab !== 'config'
+    const timeSortFixed = activeTab === 'all' && sortType === 'time'
     const viewIsGrid =
       activeTab === 'all'
         ? showIndex
@@ -339,8 +350,13 @@ export default memo(
           ) : null}
           {showOrderTool ? (
             <ToolButton
-              glyph={sortOrder === 'asc' ? '↑' : '↓'}
-              label={t(sortOrder === 'asc' ? 'local_music_sort_asc' : 'local_music_sort_desc')}
+              glyph={timeSortFixed ? '↓' : sortOrder === 'asc' ? '↑' : '↓'}
+              label={t(
+                timeSortFixed || sortOrder === 'desc'
+                  ? 'local_music_sort_desc'
+                  : 'local_music_sort_asc'
+              )}
+              disabled={timeSortFixed}
               onPress={handleToggleSortOrder}
             />
           ) : null}
@@ -379,6 +395,7 @@ export default memo(
         sortOrder,
         sortType,
         viewIsGrid,
+        timeSortFixed,
         handleCloseSearch,
         handleSearch,
         handleToggleSortOrder,
@@ -566,6 +583,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  toolBtnDisabled: {
+    opacity: 0.45,
   },
   toolGlyph: {
     lineHeight: 18,

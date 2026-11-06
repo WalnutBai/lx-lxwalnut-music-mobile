@@ -3,11 +3,18 @@ import Event from '@/event/Event'
 import settingState from '@/store/setting/state'
 import { updateSetting } from '@/core/common'
 import { unlink, stat } from '@/utils/fs'
+import { checkStoragePermissions } from '@/utils/tools'
 import { findOnlineCoverUrl } from '@/core/music'
 import { LOCAL_LIBRARY_VERSION, LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from './config'
 import type { LocalLibrary, LocalSong, ScanProgress, ScanResult } from './types'
-import { getLibrary, saveLibrary, clearLibrary as clearPersistence } from './persistence'
-import { scanLibrary, scanFolderTree, groupSongs } from './scan'
+import {
+  getLibrary,
+  saveLibrary,
+  clearLibrary as clearPersistence,
+  getDedupeRemovedPaths,
+  saveDedupeRemovedPaths,
+} from './persistence'
+import { scanLibrary, scanFolderTree, groupSongs, SCAN_PERMISSION_DENIED } from './scan'
 import { getLocalDownloadDir } from './utils'
 import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 
@@ -29,7 +36,32 @@ const state: LocalMusicState = {
   lastScanAt: 0,
 }
 
-let scanCanceled = false
+let scanToken = 0
+
+let dedupeRemoved: Set<string> | null = null
+
+const loadDedupeRemoved = async (): Promise<Set<string>> => {
+  if (dedupeRemoved) return dedupeRemoved
+  dedupeRemoved = new Set(await getDedupeRemovedPaths())
+  return dedupeRemoved
+}
+
+const dropDedupeRemoved = (songs: LocalSong[], removed: Set<string>): LocalSong[] =>
+  removed.size ? songs.filter((s) => !removed.has(s.path)) : songs
+
+const persistDedupeRemoved = async (paths: string[]): Promise<void> => {
+  if (!paths.length) return
+  const removed = await loadDedupeRemoved()
+  let added = 0
+  for (const p of paths) {
+    if (removed.has(p)) continue
+    removed.add(p)
+    added++
+  }
+  if (!added) return
+  await saveDedupeRemovedPaths([...removed]).catch(() => {})
+  console.log('LOCAL_DEDUPE event=persisted added=', added, 'total=', removed.size)
+}
 
 export const loadLibraryFromCache = async (): Promise<LocalLibrary | null> => {
   if (state.loaded) return state.library
@@ -51,8 +83,19 @@ const buildLibrary = (result: ScanResult): LocalLibrary => ({
 
 export const startScan = async (): Promise<ScanResult | null> => {
   if (state.isScanning) return null
+  if (!(await checkStoragePermissions())) {
+    state.scanProgress = {
+      phase: 'error',
+      count: 0,
+      currentPath: '',
+      error: SCAN_PERMISSION_DENIED,
+    }
+    localMusicEvent.emit('scanUpdated', { ...state.scanProgress })
+    return null
+  }
+  if (state.isScanning) return null
+  const token = ++scanToken
   state.isScanning = true
-  scanCanceled = false
   state.scanProgress = { phase: 'scanning', count: 0, currentPath: '' }
   localMusicEvent.emit('scanUpdated', { ...state.scanProgress })
   let lastEmit = 0
@@ -64,35 +107,48 @@ export const startScan = async (): Promise<ScanResult | null> => {
       localMusicEvent.emit('scanUpdated', { ...p })
     }
   }
+  const isStale = () => token !== scanToken
   try {
     const result = await scanLibrary((p) => {
-      if (scanCanceled) return
+      if (isStale()) return
       emitProgress(p)
     })
-    if (scanCanceled) {
-      state.isScanning = false
-      return null
+    if (isStale()) return null
+    const removedPaths = await loadDedupeRemoved()
+    if (isStale()) return null
+    const keptSongs = dropDedupeRemoved(result.songs, removedPaths)
+    if (keptSongs.length !== result.songs.length) {
+      console.log(
+        'LOCAL_DEDUPE event=filtered_on_scan dropped=',
+        result.songs.length - keptSongs.length
+      )
     }
-    const library = buildLibrary(result)
+    const scanResult: ScanResult =
+      keptSongs.length === result.songs.length
+        ? result
+        : { songs: keptSongs, ...groupSongs(keptSongs) }
+    const library = buildLibrary(scanResult)
     state.library = library
     state.lastScanAt = Date.now()
-    await saveLibrary(result)
+    await saveLibrary(scanResult)
     localMusicEvent.emit('libraryUpdated', state.library)
-    state.scanProgress = { phase: 'done', count: result.songs.length, currentPath: '' }
+    state.scanProgress = { phase: 'done', count: scanResult.songs.length, currentPath: '' }
     localMusicEvent.emit('scanUpdated', { ...state.scanProgress })
-    return result
+    void fillMissingCtimes()
+    return scanResult
   } catch (error: any) {
+    if (isStale()) return null
     state.scanProgress = { phase: 'error', count: 0, currentPath: '', error: error?.message ?? '' }
     localMusicEvent.emit('scanUpdated', { ...state.scanProgress })
     return null
   } finally {
-    state.isScanning = false
+    if (!isStale()) state.isScanning = false
   }
 }
 
 export const cancelScan = () => {
   if (!state.isScanning) return
-  scanCanceled = true
+  scanToken++
   state.isScanning = false
   localMusicEvent.emit('scanUpdated', {
     ...(state.scanProgress ?? { phase: 'done', count: 0, currentPath: '' }),
@@ -269,11 +325,18 @@ export const recheckAllQualities = async (): Promise<number> => {
 let folderScanning = false
 let pendingFolderPath: string | null = null
 
-export const scanFolder = async (folderPath: string): Promise<number> => {
-  if (!folderPath) return 0
+export const scanFolder = async (
+  folderPath: string
+): Promise<{ added: number; denied: boolean; queued?: boolean }> => {
+  if (!folderPath) return { added: 0, denied: false }
+  if (!(await checkStoragePermissions())) {
+    console.log('LOCAL_SCAN event=skipped reason=permission_denied path=', folderPath)
+    return { added: 0, denied: true }
+  }
   if (folderScanning) {
     pendingFolderPath = folderPath
-    return 0
+    console.log('LOCAL_SCAN event=queued path=', folderPath)
+    return { added: 0, denied: false, queued: true }
   }
   folderScanning = true
   try {
@@ -288,7 +351,11 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       'min_duration=',
       minDuration
     )
-    const newSongs = await scanFolderTree(folderPath, { enableDurationFilter, minDuration })
+    const removedPaths = await loadDedupeRemoved()
+    const newSongs = dropDedupeRemoved(
+      await scanFolderTree(folderPath, { enableDurationFilter, minDuration }),
+      removedPaths
+    )
     if (!state.library) {
       const grouped = groupSongs(newSongs)
       const library: LocalLibrary = {
@@ -312,7 +379,8 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
           `LOCAL_SCAN event=save_library_failed phase=build_from_scan reason=${err?.message ?? err} songs=${newSongs.length}`
         )
       })
-      return newSongs.length
+      void fillMissingCtimes()
+      return { added: newSongs.length, denied: false }
     }
     console.log(
       'LOCAL_SCAN event=merge_started current=',
@@ -322,24 +390,37 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
     )
     const byPath = new Map(state.library.songs.map((s) => [s.path, s]))
     let added = 0
+    let changed = 0
     for (const s of newSongs) {
       const exist = byPath.get(s.path)
       if (exist) {
-        exist.name = s.name
-        exist.singer = s.singer
-        exist.album = s.album
-        exist.albumKey = s.albumKey
-        exist.duration = s.duration
-        exist.size = s.size
-        exist.ctime = s.ctime
-        exist.picUrl = s.picUrl
+        if (
+          exist.name !== s.name ||
+          exist.singer !== s.singer ||
+          exist.album !== s.album ||
+          exist.albumKey !== s.albumKey ||
+          exist.duration !== s.duration ||
+          exist.size !== s.size ||
+          exist.ctime !== s.ctime ||
+          exist.picUrl !== s.picUrl
+        ) {
+          exist.name = s.name
+          exist.singer = s.singer
+          exist.album = s.album
+          exist.albumKey = s.albumKey
+          exist.duration = s.duration
+          exist.size = s.size
+          exist.ctime = s.ctime
+          exist.picUrl = s.picUrl
+          changed++
+        }
       } else {
         byPath.set(s.path, s)
         added++
       }
     }
-    if (!added) {
-      return 0
+    if (!added && !changed) {
+      return { added: 0, denied: false }
     }
     const songs = [...byPath.values()]
     const grouped = groupSongs(songs)
@@ -352,7 +433,14 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
       updatedAt: Date.now(),
     }
     state.library = library
-    console.log('LOCAL_SCAN event=merge_finished added=', added, '| total=', songs.length)
+    console.log(
+      'LOCAL_SCAN event=merge_finished added=',
+      added,
+      '| changed=',
+      changed,
+      '| total=',
+      songs.length
+    )
     localMusicEvent.emit('libraryUpdated', library)
     await saveLibrary({
       songs,
@@ -364,7 +452,8 @@ export const scanFolder = async (folderPath: string): Promise<number> => {
         `LOCAL_SCAN event=save_library_failed phase=merge_added reason=${err?.message ?? err} added=${added} songs=${songs.length}`
       )
     })
-    return added
+    void fillMissingCtimes()
+    return { added, denied: false }
   } finally {
     folderScanning = false
     if (pendingFolderPath) {
@@ -419,12 +508,14 @@ export const removeDuplicateSongs = async (): Promise<number> => {
   console.log('LOCAL_DEDUPE event=started before=', state.library.songs.length)
   const seen = new Set<string>()
   const keep: LocalSong[] = []
+  const removedPaths: string[] = []
   let removedCount = 0
   for (const s of state.library.songs) {
     const ext = (s.path.match(/\.([a-zA-Z0-9]+)$/)?.[1] || '').toLowerCase()
     const key = [ext, s.name, s.size].join('\u0001')
     if (seen.has(key)) {
       removedCount++
+      removedPaths.push(s.path)
       console.log(`LOCAL_DEDUPE event=removed index=${removedCount} song=${s.name} path=${s.path}`)
       continue
     }
@@ -450,6 +541,7 @@ export const removeDuplicateSongs = async (): Promise<number> => {
     albums: grouped.albums,
     artists: grouped.artists,
   })
+  await persistDedupeRemoved(removedPaths)
   console.log(
     `LOCAL_DEDUPE event=finished before=${state.library.songs.length + removedCount} after=${keep.length} removed=${removedCount}`
   )
@@ -690,8 +782,8 @@ const registerDownloadAutoUpdate = () => {
         log('library_loaded songs=', state.library?.songs.length)
       }
       log('scan_folder_start folderPath=', dir)
-      const n = await scanFolder(dir)
-      log('scan_folder_done added=', n)
+      const outcome = await scanFolder(dir)
+      log('scan_folder_done added=', outcome.added, 'denied=', outcome.denied)
     }
     void run().catch((e) => log('scan_error:', e))
   }

@@ -18,6 +18,7 @@ import { useBackHandler } from '@/utils/hooks/useBackHandler.ts'
 import { useSettingValue } from '@/store/setting/hook'
 import { useHideHomeHeader } from '@/store/common/hook'
 import { useHideBottomPlayer } from '@/hooks/useHideBottomPlayer'
+import { PLAYER_BAR_HIDE_DURATION } from '@/hooks/useBottomPlayerSafePadding'
 import { useMeasuredPlayerBarHeight } from '@/store/playerBarMetrics'
 import { getMylistBackHandler } from '@/utils/mylistBackState'
 import { consumeOnlinePlaylistBack } from '@/utils/onlinePlaylistBackState'
@@ -74,7 +75,7 @@ export default ({ componentId }: Props) => {
     const animation = hideBottomPlayer
       ? Animated.timing(playerHiddenAnim, {
           toValue: 1,
-          duration: 280,
+          duration: PLAYER_BAR_HIDE_DURATION,
 
           easing: Easing.bezier(0.55, 0.06, 1, 0.55),
           useNativeDriver: true,
@@ -124,12 +125,15 @@ export default ({ componentId }: Props) => {
       <Animated.View
         pointerEvents="box-none"
         renderToHardwareTextureAndroid={playerAnimating}
-        shouldRasterizeIOS={playerAnimating}
         style={[styles.floatingPlayerSlot, { transform: playerTransform }]}
       >
         <PlayerBar componentId={componentId} isHome />
       </Animated.View>
     )
+  const fixedPlayerBar =
+    isFixedBottomPlayer && !hideBottomPlayer && !playerBarInContentColumn ? (
+      <PlayerBar componentId={componentId} isHome />
+    ) : null
   const dynamicBgApplied = isDynamicBg && dynamicBgGlobal
 
   useEffect(() => {
@@ -290,12 +294,15 @@ export default ({ componentId }: Props) => {
           {isHorizontalMode ? (
             <Horizontal componentId={componentId} />
           ) : (
-            <Vertical componentId={componentId} floatingPlayerSlot={floatingPlayerBar} />
+            <Vertical
+              componentId={componentId}
+              floatingPlayerSlot={floatingPlayerBar}
+              fixedPlayerSlot={fixedPlayerBar}
+              downloadBallSlot={<DownloadBall />}
+            />
           )}
           {isHorizontalMode ? floatingPlayerBar : null}
-          {!hideBottomPlayer && !playerBarInContentColumn && isFixedBottomPlayer && (
-            <PlayerBar componentId={componentId} isHome />
-          )}
+          {isHorizontalMode ? <DownloadBall /> : null}
         </View>
       </PageContent>
       <ArtistSelectorManager />
@@ -309,7 +316,6 @@ export default ({ componentId }: Props) => {
       <KgWebLoginManager />
       <XiaomiWebLoginManager />
       <VideoPlayerManager />
-      <DownloadBall />
       <ContextSearchManager />
     </>
   )

@@ -381,8 +381,11 @@ export default ({ onBack, insetTop }: MusicListProps) => {
           initialScrollToInfo={null}
           useLocalData
           localMusics={recSongsCache.get(currentListId) ?? collectedMusics}
-        fullscreen={false}
-        showBack={Boolean(insetTop)}
+          fullscreen={false}
+          showBack={Boolean(insetTop)}
+          /* 2026-11-05: collecting from a playlist screen is QQ / NetEase only; a local list
+             (source='local') hides it automatically */
+          showSubscribe
         />
       ) : (
         <>

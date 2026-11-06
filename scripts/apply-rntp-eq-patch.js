@@ -12,6 +12,10 @@ function copyDir(src, dest) {
     const s = path.join(src, entry.name)
     const d = path.join(dest, entry.name)
     if (entry.isDirectory()) {
+      if (entry.name === '.gradle' || entry.name === 'build') {
+        console.log('[rntp-eq-patch] skip build output', entry.name)
+        continue
+      }
       copyDir(s, d)
     } else {
       fs.mkdirSync(path.dirname(d), { recursive: true })

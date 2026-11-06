@@ -28,6 +28,7 @@ import {
   resetQualitySelectionDedup,
   hasVisibleTimedLyric,
   hasUsableLyricText,
+  NO_LYRIC_ERROR_MESSAGE,
   PURE_MUSIC_LYRIC,
   normalizeLyricText,
   normalizeLyricTimeTags,
@@ -56,6 +57,14 @@ const setPlayIntent = (val: boolean) => {
   playIntent = val
 }
 export const getPlayIntent = () => playIntent
+
+let trackChangeStartedAt = 0
+let lastResolvedUrl = ''
+let lastResolvedMusicId = ''
+export const getTrackChangeStartedAt = () => trackChangeStartedAt
+export const clearTrackChangeStart = () => {
+  trackChangeStartedAt = 0
+}
 
 const RELAY_SOURCE_LABELS: Record<LX.OnlineSource, string> = {
   kw: '酷我',
@@ -671,6 +680,8 @@ export const setMusicUrl = (
       }
       playerAction.setActualSource(result.actualSource)
       global.lx.playerResolvedMusicId = result.musicInfo.id
+      lastResolvedUrl = result.url
+      lastResolvedMusicId = result.musicInfo.id
 
       global.lx.gettingUrlId = ''
       clearLoadTimeout()
@@ -678,6 +689,11 @@ export const setMusicUrl = (
       if (isWyCloudMusic(originalMusicInfo as LX.Music.MusicInfo)) {
         console.log(
           `WY_CLOUD event=play_submit song="${originalMusicInfo.name}" id=${originalMusicInfo.id} url=${result.url}`
+        )
+      }
+      if (__DEV__ && trackChangeStartedAt) {
+        console.log(
+          `PLAYER_TRACE event=url_ready gap_ms=${Date.now() - trackChangeStartedAt} song_id=${musicInfo.id} source=${originalMusicInfo.source}`
         )
       }
       setResource(result.musicInfo, result.url, playerState.progress.nowPlayTime)
@@ -729,6 +745,17 @@ const getMusicDurationMs = (musicInfo: LX.Player.PlayMusic): number => {
   const seconds = Number(interval)
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0
 }
+
+const buildLyricFailedState = (isNoLyric: boolean) => ({
+  lrc: `[00:00.000]${global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error')}`,
+  tlrc: '',
+  lxlrc: '',
+  rlrc: '',
+  rawlrc: '',
+})
+
+const isNoLyricError = (err: unknown): boolean =>
+  err instanceof Error && err.message === NO_LYRIC_ERROR_MESSAGE
 
 const buildLyricState = (musicInfo: LX.Player.PlayMusic, lyricInfo: LX.Player.LyricInfo) => {
   let lrc = normalizeLyricText(lyricInfo.lyric, lyricInfo.tlyric)
@@ -802,7 +829,10 @@ const handleRestorePlay = async (restorePlayInfo: LX.Player.SavedPlayInfo) => {
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playMusicInfo.musicInfo?.id) return
-      setStatusText(global.i18n.t('lyric__load_error'))
+      const isNoLyric = isNoLyricError(err)
+      setMusicInfo(buildLyricFailedState(isNoLyric))
+      global.app_event.lyricUpdated()
+      setStatusText(global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error'))
     })
 
   if (settingState.setting['player.togglePlayMethod'] == 'random' && !playMusicInfo.isTempPlay)
@@ -834,7 +864,10 @@ const debouncePlay = (musicInfo: LX.Player.PlayMusic) => {
         console.log('[LYRIC][fetch] failed', err instanceof Error ? err.message : err)
       console.log(err instanceof Error ? err.message : err)
       if (musicInfo.id != playerState.playMusicInfo.musicInfo?.id) return
-      setStatusText(global.i18n.t('lyric__load_error'))
+      const isNoLyric = isNoLyricError(err)
+      setMusicInfo(buildLyricFailedState(isNoLyric))
+      global.app_event.lyricUpdated()
+      setStatusText(global.i18n.t(isNoLyric ? 'lyric__no_lyric' : 'lyric__load_error'))
     })
 }
 
@@ -878,14 +911,31 @@ export const handlePlay = async () => {
     playerAction.setPlayQuality(globalDefaultQuality)
   }
 
-  await setStop()
-  global.app_event.pause()
-
   clearDelayNextTimeout()
   clearLoadTimeout()
 
   if (settingState.setting['player.togglePlayMethod'] == 'random' && !playMusicInfo.isTempPlay)
     addPlayedList(playMusicInfo as LX.Player.PlayMusicInfo)
+
+  /*
+    Same-track replay (single loop, or tapping the song that already finished) must not
+    re-enter the URL chain: at that moment the native queue has already advanced to the
+    silent placeholder track, so seekTo has no target and a refetch costs a full round
+    trip. Reusing the resolved URL keeps offline looping working.
+    Do not gate this branch on !isEmpty(): on a loop the queue has already moved to the
+    placeholder track, so isEmpty() is true exactly here, and such a gate would skip
+    only the case this branch exists to fix.
+  */
+  if (lastResolvedUrl && lastResolvedMusicId && musicInfo.id === lastResolvedMusicId) {
+    trackChangeStartedAt = Date.now()
+    setStatusText('')
+    setResource(musicInfo, lastResolvedUrl, 0)
+    return
+  }
+
+  await setStop()
+  global.app_event.pause()
+  trackChangeStartedAt = Date.now()
 
   debouncePlay(musicInfo)
 }
@@ -1179,6 +1229,16 @@ export const playPrev = async (isAutoToggle = false): Promise<void> => {
     }
   }
 
+  /*
+    Random mode usually has nothing played before the current song, and the history walk
+    above already returned when it did. Picking another random track here makes "previous"
+    feel broken, so restart the current song instead.
+  */
+  if (!playMusicInfo.isTempPlay && settingState.setting['player.togglePlayMethod'] === 'random') {
+    global.app_event.setProgress(0)
+    return
+  }
+
   let { filteredList, playerIndex } = await filterList({
     listId: currentListId,
     list: currentList,
@@ -1240,8 +1300,21 @@ export const play = () => {
   const loadedTrackId = global.lx.playerTrackId || ''
   const loadedMusicId = loadedTrackId.split('__//')[0]
   const resolvedMusicId = global.lx.playerResolvedMusicId
+  const songSource =
+    'progress' in currentMusicInfo ? currentMusicInfo.metadata.musicInfo.source : currentMusicInfo.source
+  const actualSource = playerState.playMusicInfo.actualSource
+  /*
+    After a failure-strategy switch (other platform or user plugin) the native track carries
+    that source's own song id, so comparing ids alone reports a mismatch and refetches from
+    the source that just failed. `actualSource` is the recorded result of that switch and is
+    cleared on every track change, so it is safe to trust here as the authoritative signal.
+  */
+  const isSwitchedSource = !!actualSource && actualSource !== songSource
   const isTrackMismatch =
-    !isEmpty() && loadedMusicId !== resolvedMusicId && !loadedMusicId.startsWith(currentId)
+    !isSwitchedSource &&
+    !isEmpty() &&
+    loadedMusicId !== resolvedMusicId &&
+    !loadedMusicId.startsWith(currentId)
 
   if (isEmpty() || isTrackMismatch) {
     if (createGettingUrlId(currentMusicInfo) != global.lx.gettingUrlId)

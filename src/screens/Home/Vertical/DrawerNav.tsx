@@ -15,7 +15,7 @@ import {
   setNavActiveId,
 } from '@/core/common'
 import Text from '@/components/common/Text'
-import { useSettingValue } from '@/store/setting/hook'
+import { useSettingValue, useSidebarPerf } from '@/store/setting/hook'
 import { Navigation } from 'react-native-navigation'
 import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
 import commonState from '@/store/common/state'
@@ -198,9 +198,8 @@ const Header = memo(() => {
   }
 
   /*
-    进入调试面板的手势：2026-11-05 用户要求由「2 秒内连点 5 次」改为「长按 10 秒」。
-    用 `TouchableOpacity` 自带的 `delayLongPress`（不必自己挂计时器）：
-    手指按住 10 秒触发，中途抬手/移出 `pressRetentionOffset` 即取消。
+    Debug panel gesture: hold for 10s instead of five taps inside 2s.
+    `delayLongPress` is cancelled by lifting the finger or leaving `pressRetentionOffset`.
   */
   return (
     <View style={{ paddingTop: statusBarHeight }}>
@@ -234,7 +233,7 @@ const MenuItem = memo(
       if (id === 'nav_love') return '首页'
       if (id === 'nav_top') return '榜单'
       if (id === 'nav_onedrive') return '云盘'
-      // 侧栏只显示「本地」两个字（2026-11-05 用户要求）；页面标题仍是「本地音乐」，不动 i18n
+      // Drawer shows the short label; the page title keeps its i18n key
       if (id === 'nav_local_music') return '本地'
       return t(id)
     }
@@ -262,8 +261,7 @@ export default memo(() => {
   const theme = useTheme()
   const windowSize = useWindowSize()
   const bottomInset = useBottomInset()
-  const isFixedBottomPlayer = useSettingValue('player.isFixedBottomPlayer')
-  const listPaddingBottom = (isFixedBottomPlayer ? 0 : bottomInset) + 6
+  const listPaddingBottom = bottomInset + 6
   const applyGlobalBackground = useSidebarFollowCustomTheme()
   const isAutoTheme = useSettingValue('common.isAutoTheme')
   const isDarkThemeSetting = useSettingValue('common.isDarkTheme')
@@ -271,8 +269,13 @@ export default memo(() => {
   const surface = useSurface()
   const showExitBtn = useSettingValue('common.showExitBtn')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const blur = theme['bg-blur']
-  const picOpacity = theme['bg-opacity']
+  const sidebarPerfLow = useSidebarPerf() === 'low'
+  const themeBlur = theme['bg-blur'] ?? 0
+  // Keep a non-zero blur on the low tier: blurRadius 0 disables Fresco blur entirely.
+  const blur = sidebarPerfLow && themeBlur > 0 ? Math.max(1, Math.round(themeBlur * 0.4)) : themeBlur
+  const picOpacity = sidebarPerfLow
+    ? Math.round((theme['bg-opacity'] ?? 100) * 0.7)
+    : theme['bg-opacity']
 
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')
@@ -292,6 +295,7 @@ export default memo(() => {
   const showSidebarBg = Boolean(staticBgSource)
 
   const handlePress = useCallback((id: IdType) => {
+    if (__DEV__) console.log(`[Drawer] press id=${id}`)
     switch (id) {
       case 'nav_exit':
         void confirmDialog({
@@ -319,7 +323,8 @@ export default memo(() => {
                 ? 'setting'
                 : null
     if (toolKey) {
-      // 只开覆盖层，**不动侧栏**：工具页本来就是盖在侧栏与结构化界面之上（原样保留）
+      // Open the overlay only; the drawer is intentionally left open underneath
+      if (__DEV__) console.log(`[Drawer] openToolPage ${toolKey}`)
       openToolPage(toolKey)
       return
     }

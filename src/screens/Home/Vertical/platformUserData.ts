@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getListDetail } from '@/core/songlist'
+import { useSettingValue } from '@/store/setting/hook'
 import {
   useKgSubscribedPlaylists,
   useTxSubscribedPlaylists,
@@ -33,77 +34,102 @@ interface PlatformPlaylistRow {
   info: OnlinePlaylistInfo
 }
 
-interface PlatformUserData {
+export interface PlatformUserData {
   favCount: number
   favorites: PlatformPlaylistRow | null
   created: PlatformPlaylistRow[]
   collected: PlatformPlaylistRow[]
 }
 
-const buildWyRow = (p: SubscribedPlaylistInfo): PlatformPlaylistRow => ({
-  id: String(p.id),
-  name: p.name,
-  cover: p.coverImgUrl,
-  songCount: p.trackCount,
-  info: {
+const toSongCount = (playlist: any): number => {
+  for (const key of ['trackCount', 'songCount']) {
+    const value = Number(playlist?.[key])
+    if (Number.isFinite(value) && value > 0) return value
+  }
+  return 0
+}
+
+const buildWyRow = (p: SubscribedPlaylistInfo): PlatformPlaylistRow => {
+  const songCount = toSongCount(p)
+  return {
     id: String(p.id),
     name: p.name,
-    author: '',
-    img: p.coverImgUrl,
-    play_count: '',
-    desc: p.description,
-    source: 'wy',
-    userId: p.userId,
-    total: p.trackCount,
-  },
-})
+    cover: p.coverImgUrl,
+    songCount,
+    info: {
+      id: String(p.id),
+      name: p.name,
+      author: '',
+      img: p.coverImgUrl,
+      play_count: '',
+      desc: p.description,
+      source: 'wy',
+      userId: p.userId,
+      total: songCount,
+    },
+  }
+}
 
-const buildTxRow = (p: TxPlaylistInfo): PlatformPlaylistRow => ({
-  id: String(p.id).replace(/^tx__/, ''),
-  name: p.name,
-  cover: p.cover,
-  songCount: p.songCount,
-  info: {
+const buildTxRow = (p: TxPlaylistInfo): PlatformPlaylistRow => {
+  const songCount = toSongCount(p)
+  return {
     id: String(p.id).replace(/^tx__/, ''),
-    dirid: p.dirid,
     name: p.name,
-    author: '',
-    img: p.cover,
-    play_count: '',
-    desc: p.desc,
-    source: 'tx',
-    userId: '',
-    total: p.songCount,
-  },
-})
+    cover: p.cover,
+    songCount,
+    info: {
+      id: String(p.id).replace(/^tx__/, ''),
+      dirid: p.dirid,
+      name: p.name,
+      author: '',
+      img: p.cover,
+      play_count: '',
+      desc: p.desc,
+      source: 'tx',
+      userId: '',
+      total: songCount,
+    },
+  }
+}
 
-const buildKgRow = (p: KgPlaylistInfo, isFavorites: boolean): PlatformPlaylistRow => ({
-  id: String(p.id),
-  name: p.name,
-  cover: p.cover,
-  songCount: p.songCount,
-  info: {
+const buildKgRow = (p: KgPlaylistInfo, isFavorites: boolean): PlatformPlaylistRow => {
+  const songCount = toSongCount(p)
+  return {
     id: String(p.id),
-    listid: p.listid,
     name: p.name,
-    author: '',
-    img: p.cover,
-    play_count: '',
-    desc: p.desc,
-    source: 'kg',
-    userId: '',
-    total: p.songCount,
-    isFavorites,
-  },
-})
+    cover: p.cover,
+    songCount,
+    info: {
+      id: String(p.id),
+      listid: p.listid,
+      name: p.name,
+      author: '',
+      img: p.cover,
+      play_count: '',
+      desc: p.desc,
+      source: 'kg',
+      userId: '',
+      total: songCount,
+      isFavorites,
+    },
+  }
+}
 
 export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
   const wyPlaylists = useWySubscribedPlaylists()
   const wyUid = useWyUid()
   const txPlaylists = useTxSubscribedPlaylists()
   const kgPlaylists = useKgSubscribedPlaylists()
+  const wyCookie = useSettingValue('common.wy_cookie')
+  const txCookie = useSettingValue('common.tx_cookie')
+  const kgCookie = useSettingValue('common.kg_cookie')
 
   const result = useMemo(() => {
+    const activeCookie =
+      source === 'wy' ? wyCookie : source === 'tx' ? txCookie : source === 'kg' ? kgCookie : ''
+    if (source !== 'local' && !activeCookie) {
+      return { favCount: 0, favorites: null, created: [], collected: [] }
+    }
     if (source === 'wy') {
       const liked = wyPlaylists.find((p) => p.name.endsWith('喜欢的音乐'))
       const created = wyPlaylists
@@ -112,8 +138,9 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
         )
         .map(buildWyRow)
       const collected = wyPlaylists.filter((p) => isCollectedWyPlaylist(p, wyUid)).map(buildWyRow)
+      const favCount = toSongCount(liked)
       return {
-        favCount: liked?.trackCount ?? 0,
+        favCount,
         favorites: liked ? buildWyRow(liked) : null,
         created,
         collected,
@@ -122,8 +149,9 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     if (source === 'tx') {
       const created = txPlaylists.filter((p) => !p.isCollected)
       const favorites = created.find((p) => p.isFavorites)
+      const favCount = toSongCount(favorites)
       return {
-        favCount: favorites?.songCount ?? 0,
+        favCount,
         favorites: favorites ? buildTxRow(favorites) : null,
         created: created.filter((p) => !p.isFavorites).map(buildTxRow),
         collected: txPlaylists.filter((p) => p.isCollected).map(buildTxRow),
@@ -131,15 +159,16 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     }
     if (source === 'kg') {
       const created = kgPlaylists.filter((p) => !p.isCollected)
+      const favCount = toSongCount(created[0])
       return {
-        favCount: created[0]?.songCount ?? 0,
+        favCount,
         favorites: created[0] ? buildKgRow(created[0], true) : null,
         created: created.slice(1).map((p) => buildKgRow(p, false)),
         collected: kgPlaylists.filter((p) => p.isCollected).map((p) => buildKgRow(p, false)),
       }
     }
     return { favCount: 0, favorites: null, created: [], collected: [] }
-  }, [source, wyPlaylists, wyUid, txPlaylists, kgPlaylists])
+  }, [source, wyPlaylists, wyUid, txPlaylists, kgPlaylists, wyCookie, txCookie, kgCookie])
 
   const [favCover, setFavCover] = useState('')
   const favInfo = result.favorites?.info
@@ -159,13 +188,15 @@ export const usePlatformUserData = (source: MyPageSource): PlatformUserData => {
     }
   }, [favInfo?.id, source])
 
-  if (!result.favorites || !favCover) return result
-  return {
-    ...result,
-    favorites: {
-      ...result.favorites,
-      cover: favCover,
-      info: { ...result.favorites.info, img: favCover },
-    },
-  }
+  return useMemo(() => {
+    if (!result.favorites || !favCover) return result
+    return {
+      ...result,
+      favorites: {
+        ...result.favorites,
+        cover: favCover,
+        info: { ...result.favorites.info, img: favCover },
+      },
+    }
+  }, [result, favCover])
 }

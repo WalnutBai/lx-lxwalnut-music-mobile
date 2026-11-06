@@ -4,6 +4,17 @@ import { formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../
 import musicDetailApi from './musicDetail'
 import { eapiRequest } from './utils/index'
 import { formatSingerName } from '../utils'
+import settingState from '@/store/setting/state'
+import { sanitizeCookieWithLog } from '@/utils/cookie'
+
+/**
+ * Real code/status of the last failed playlist-detail attempt.
+ *
+ * Before 2026-11-05 a failed retry loop surfaced a bare `try max num`, so the UI showed
+ * "load failed" while the account card still said "cookie valid" - both true, but nobody could
+ * tell throttling from a genuinely missing playlist. The reason is now carried into the message.
+ */
+let lastDetailFailReason = ''
 
 export default {
   _requestObj_tags: null,
@@ -58,10 +69,33 @@ export default {
   },
 
   async getListDetail(rawId, page, tryNum = 0) {
-    if (tryNum > 2) return Promise.reject(new Error('try max num'))
+    if (tryNum > 2) {
+      // Stop throwing a bare `try max num`: carry the real code/status so the UI can tell
+      // throttling apart from other causes.
+      return Promise.reject(
+        new Error(
+          lastDetailFailReason
+            ? `网易歌单详情获取失败（${lastDetailFailReason}），请稍后重试`
+            : 'try max num'
+        )
+      )
+    }
 
     const { id, cookie } = await this.getListId(rawId)
     if (cookie) this.cookie = cookie
+    /*
+      2026-11-05 fix for "playlist detail occasionally empty / response_not_json":
+      this used to rely only on the cookie parsed by `getListId()` (usually empty), so the detail
+      request went out anonymously (log `[WY][list] detail_start ... cookie=none`); once throttled
+      the body came back empty, JSON parsing failed, the fallback retried, and `try max num` surfaced.
+      The login cookie from settings is now used as a fallback (sanitized), matching song detail.
+    */
+    const effectiveCookie =
+      cookie || sanitizeCookieWithLog(settingState.setting['common.wy_cookie'], 'wy/list')
+    // Diagnostic: did this playlist open carry a login cookie? (Logcat filter `[WY][list]`)
+    console.log(
+      `[WY][list] detail_start id=${id} page=${page} cookie=${cookie ? `yes(len=${String(cookie).length})` : 'none'} try=${tryNum}`
+    )
 
     const headersBase = {
       'User-Agent':
@@ -69,7 +103,7 @@ export default {
       origin: 'https://music.163.com',
       Referer: 'https://music.163.com',
     }
-    if (cookie) headersBase.cookie = cookie
+    if (effectiveCookie) headersBase.cookie = effectiveCookie
 
     let body = null
     let terminalError = null
@@ -96,7 +130,14 @@ export default {
         terminalError = new Error(
           '网易风控：当前网络被要求人机验证，填写网易云 Cookie 可绕过，或更换网络后重试'
         )
+      } else if (r.body?.code === 460 || r.statusCode === 429) {
+        /*
+          460 means "too many requests". The cookie is not expired (the account endpoint still
+          works) and the playlist does exist, so a bare `try max num` would be misleading.
+        */
+        terminalError = new Error('网易接口请求过于频繁（code=460），请稍后重试')
       } else {
+        lastDetailFailReason = `weapi code=${r.body?.code ?? 'null'} status=${r.statusCode}`
         console.log(
           `[wy 歌单详情] weapi 主端点失败（code=${r.body?.code} status=${r.statusCode}），改走 linux/forward 兜底`
         )
@@ -171,7 +212,16 @@ export default {
       }
     }
 
-    const limit = 1000
+    /*
+      2026-11-05 fix for "opening certain NetEase playlists always fails (try max num)":
+      this used to hardcode `limit = 1000`, so the first page fetched 1000 song details at once
+      (`musicDetail.getList` splits that into two concurrent 500-item `weapi/v3/song/detail`
+      requests). NetEase rate-limits that endpoint, all three retries failed, `try max num` surfaced.
+      1000 also contradicts the paging semantics (30-50 per page).
+      Now 100: the first screen needs a single song/detail request, and `maxPage = ceil(total / 100)`
+      matches load-more.
+    */
+    const limit = 100
     const rangeStart = (page - 1) * limit
     let list
     try {

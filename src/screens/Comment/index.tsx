@@ -355,7 +355,7 @@ export default memo(({ componentId }: { componentId: string }) => {
     <PageContent>
       {musicInfo == null ? null : (
         <>
-          <Header musicInfo={musicInfo} />
+          <Header musicInfo={musicInfo} componentId={componentId} />
           {musicInfo.source == 'local' ? (
             <View style={{ ...styles.container, alignItems: 'center', justifyContent: 'center' }}>
               <Text>{t('comment_not support')}</Text>

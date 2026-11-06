@@ -1,6 +1,10 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
-import { extendRecommendStreamIfNeeded } from '@/core/recommendStream'
-import { pause, playNext } from '@/core/player/player'
+import {
+  extendRecommendStreamIfNeeded,
+  hasRecommendStream,
+  loadMoreRecommendStream,
+} from '@/core/recommendStream'
+import { pause, playNext, getTrackChangeStartedAt, clearTrackChangeStart } from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 import { setStop, updateOptions } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
@@ -11,6 +15,14 @@ export default async (setting: LX.AppSetting) => {
     setIsPlay(true)
     if (playerState.statusText === global.i18n.t('player__getting_url')) {
       setStatusText('')
+    }
+    const startedAt = getTrackChangeStartedAt()
+    if (!startedAt) return
+    clearTrackChangeStart()
+    if (__DEV__) {
+      console.log(
+        `PLAYER_TRACE event=audible gap_ms=${Date.now() - startedAt} song_id=${playerState.musicInfo.id} song="${playerState.musicInfo.name}" mode=${setting['player.togglePlayMethod']}`
+      )
     }
   }
   const setPauseStatus = () => {
@@ -25,8 +37,19 @@ export default async (setting: LX.AppSetting) => {
     }
     void extendRecommendStreamIfNeeded()
       .catch(() => false)
-      .then(() => {
+      .then(async (extended) => {
         void playNext(true)
+        /*
+          The early extension can be skipped at the end of the stream when its index check
+          does not match, so retry here: while the current list is still the recommend
+          stream, force one more batch (5 songs) and keep playing.
+          loadMoreRecommendStream already dedupes and guards on `exhausted`, so it returns 0
+          when nothing can be fetched instead of looping forever.
+        */
+        if (extended) return
+        if (!hasRecommendStream()) return
+        const added = await loadMoreRecommendStream().catch(() => 0)
+        if (added > 0) void playNext(true)
       })
   }
 

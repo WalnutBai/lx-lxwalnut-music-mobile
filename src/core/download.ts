@@ -38,6 +38,41 @@ const getMaxConcurrentDownloads = () => {
 let activeDownloadCount = 0
 const activeDownloadTasks = new Map<string, any>()
 const reuploadPaths = new Map<string, string>()
+
+/*
+ * Aggregate "all downloads finished" notice.
+ *
+ * Previously every task fired its own toast (a "downloading" line and a "finished" line, plus
+ * "uploading" / "uploaded" for remote targets): a 20 song batch produced 40+ toasts. Toasts
+ * swallow taps, and back-to-back toasts drop frames (user report 2026-11-06).
+ *
+ * Per song progress is silent now; a single toast fires only when the queue is fully drained
+ * (no active task, nothing queued). `batchTaskIds` holds the tasks enqueued by this batch so
+ * the final toast can count successes and failures; tasks the user removed or cleared while
+ * the batch was running are filtered out.
+ */
+let batchTaskIds: string[] = []
+
+const notifyQueueDrained = () => {
+  if (activeDownloadCount > 0 || taskQueue.length > 0 || batchTaskIds.length === 0) return
+  const ids = batchTaskIds
+  batchTaskIds = []
+  let done = 0
+  let failed = 0
+  for (const id of ids) {
+    const task = downloadState.tasks.find((t) => t.id === id)
+    // tasks the user removed or cleared mid-batch are not part of this round
+    if (!task) continue
+    if (task.status === 'completed') done++
+    else failed++
+  }
+  // nothing succeeded: the error page already has the records, so no extra dialog
+  if (done === 0) return
+  toast(
+    failed === 0 ? `全部下载完成（${done} 首）` : `下载结束：成功 ${done} 首，失败 ${failed} 首`,
+    'short'
+  )
+}
 const DOWNLOAD_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Mobile Safari/537.36',
@@ -102,6 +137,8 @@ const runDownloadTask = async (task: DownloadTask) => {
       `[DOWNLOAD][queue] task_finished | id=${task.id} | active=${activeDownloadCount} | queue_left=${taskQueue.length}`
     )
     processQueue()
+    // queue drained means this round is over: this is the only place the aggregate toast fires
+    notifyQueueDrained()
   }
 }
 
@@ -165,7 +202,9 @@ const startDownload = async (task: DownloadTask) => {
           console.log(`DOWNLOAD event=use_custom_headers source=bilibili`)
         }
       } catch (error: any) {
-        toast(`${task.musicInfo.name} 下载失败: ${error.message}`, 'short')
+        // per song failure stays silent (a toast swallows taps and drops frames in batches);
+        // the reason goes to the log and stays visible on the task row / error page
+        console.error(`[DOWNLOAD] get_url_failed | id=${task.id} | ${error?.message ?? error}`)
         removeTask(task.id)
         return
       }
@@ -204,9 +243,8 @@ const startDownload = async (task: DownloadTask) => {
 
   if (target === 'local') await requestStoragePermission()
 
-  if (!task.isForceCookie) {
-    toast(`${task.fileName} 正在下载...`, 'short')
-  }
+  // the per song "downloading" toast is gone: in a batch every one of them swallowed taps,
+  // progress is visible on the download manager page instead
   let lastWritten = 0
   let lastTime = Date.now()
   let downloadTotal = 0
@@ -319,7 +357,6 @@ const startDownload = async (task: DownloadTask) => {
       const lyricPath =
         downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc'
       try {
-        toast(`${uploadFileName} 正在上传到 OneDrive...`, 'short')
         const result = await uploadOneDriveFile({
           localPath: downloadedFilePath,
           fileName: uploadFileName,
@@ -361,14 +398,12 @@ const startDownload = async (task: DownloadTask) => {
         })
         await unlink(downloadedFilePath).catch(() => {})
         await unlink(lyricPath).catch(() => {})
-        toast(`${uploadFileName} 已上传到 OneDrive!`, 'short')
         return
       } catch (uploadError: any) {
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
         })
-        toast(`OneDrive 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
         return
       }
     } else if (getTaskTarget(task) === 'webdav') {
@@ -376,7 +411,6 @@ const startDownload = async (task: DownloadTask) => {
       const lyricPath =
         downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc'
       try {
-        toast(`${uploadFileName} 正在上传到 WebDAV...`, 'short')
         const result = await uploadWebDavFile({
           localPath: downloadedFilePath,
           fileName: uploadFileName,
@@ -404,9 +438,8 @@ const startDownload = async (task: DownloadTask) => {
               fileName: `${task.fileName}.lrc`,
             })
           } catch (lyricError: any) {
-            toast(
-              `歌词上传失败（音频已上传）: ${lyricError.message ?? String(lyricError)}`,
-              'short'
+            console.error(
+              `[DOWNLOAD] lyric_upload_failed | id=${task.id} | ${lyricError?.message ?? lyricError}`
             )
           }
         }
@@ -423,14 +456,12 @@ const startDownload = async (task: DownloadTask) => {
         })
         await unlink(downloadedFilePath).catch(() => {})
         await unlink(lyricPath).catch(() => {})
-        toast(`${uploadFileName} 已上传到 WebDAV!`, 'short')
         return
       } catch (uploadError: any) {
         downloadActions.updateTask(task.id, {
           status: 'error',
           error: uploadError?.message ?? String(uploadError),
         })
-        toast(`WebDAV 上传失败: ${uploadError?.message ?? String(uploadError)}`, 'long')
         return
       }
     } else if (getTaskTarget(task) === 'wycloud') {
@@ -439,7 +470,6 @@ const startDownload = async (task: DownloadTask) => {
       const lyricPath =
         downloadedFilePath.substring(0, downloadedFilePath.lastIndexOf('.')) + '.lrc'
       try {
-        toast(`${uploadFileName} 正在处理到网易云盘...`, 'short')
         const uploadResult = await wySdk.extended.uploadCloudFile(
           downloadedFilePath,
           uploadFileName,
@@ -479,16 +509,10 @@ const startDownload = async (task: DownloadTask) => {
         })
         await unlink(downloadedFilePath).catch(() => {})
         await unlink(lyricPath).catch(() => {})
-        const successMessage = {
-          uploaded: `${uploadFileName} 已上传到网易云盘`,
-          imported: `${uploadFileName} 已导入网易云盘`,
-        }[uploadResult.resultType]
-        toast(successMessage, 'short')
         return
       } catch (uploadError: unknown) {
         const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
         downloadActions.updateTask(task.id, { status: 'error', errorMsg: message })
-        toast(`网易云盘上传失败: ${message}`, 'long')
         return
       }
     }
@@ -508,9 +532,7 @@ const startDownload = async (task: DownloadTask) => {
       filePath: downloadedFilePath,
     })
 
-    if (!task.isForceCookie) {
-      toast(`${task.fileName} 下载完成!`, 'short')
-    }
+    // the per song "finished" toast is gone: notifyQueueDrained() fires one aggregate toast
   } finally {
     activeDownloadTasks.delete(task.id)
     currentDownloadTask = null
@@ -541,7 +563,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, tags: 'success' },
       })
     } catch (e: any) {
-      toast('标签信息写入失败', 'short')
+      console.error('[DOWNLOAD] write_tags_failed', e?.message ?? e)
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, tags: 'fail' },
       })
@@ -564,7 +586,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, cover: 'success' },
       })
     } catch (e: any) {
-      toast('封面写入失败', 'short')
+      console.error('[DOWNLOAD] write_cover_failed', e?.message ?? e)
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, cover: 'fail' },
       })
@@ -605,7 +627,7 @@ const handleMetadata = async (task: DownloadTask, filePath: string) => {
         metadataStatus: { ...task.metadataStatus, lyric: 'success' },
       })
     } catch (e: any) {
-      toast('歌词写入失败', 'short')
+      console.error('[DOWNLOAD] write_lyric_failed', e?.message ?? e)
       downloadActions.updateTask(task.id, {
         metadataStatus: { ...task.metadataStatus, lyric: 'fail' },
       })
@@ -807,7 +829,7 @@ export const pauseAllTasks = () => {
   toast(`已暂停 ${pausableTasks.length} 个下载任务`)
 }
 
-export const clearPendingTasks = () => {
+export const clearPendingTasks = async () => {
   const pendingTasks = downloadState.tasks.filter(
     (t) => t.status === 'waiting' || t.status === 'paused' || t.status === 'error'
   )
@@ -819,6 +841,28 @@ export const clearPendingTasks = () => {
   for (let i = taskQueue.length - 1; i >= 0; i--) {
     if (pendingIds.includes(taskQueue[i].id)) {
       taskQueue.splice(i, 1)
+    }
+  }
+  for (const task of pendingTasks) {
+    if (!task.filePath) continue
+    const activeTask = activeDownloadTasks.get(task.id)
+    if (activeTask) {
+      await new Promise<void>((resolve) => {
+        activeTask.cancel(() => {
+          if (activeDownloadTasks.get(task.id) === activeTask) activeDownloadTasks.delete(task.id)
+          if (currentDownloadTask === activeTask) currentDownloadTask = null
+          resolve()
+        })
+      })
+    }
+    try {
+      await unlink(task.filePath)
+    } catch (error) {
+      console.error(
+        `[Download Manager] Failed to delete pending file: ${
+          error instanceof Error ? error.message : error
+        }`
+      )
     }
   }
   downloadActions.removeTasks(pendingIds)
@@ -847,6 +891,7 @@ export const resumeTask = async (taskId: string) => {
     metadataStatus: { cover: 'pending', lyric: 'pending', tags: 'pending' },
   })
   taskQueue.push(task)
+  batchTaskIds.push(task.id)
   processQueue()
 }
 
@@ -942,6 +987,8 @@ export const addTask = async (
 
   downloadActions.addTask(task)
   taskQueue.push(task)
+  // counted into this round; the drain notice uses the success / failure counts
+  batchTaskIds.push(task.id)
   processQueue()
 }
 

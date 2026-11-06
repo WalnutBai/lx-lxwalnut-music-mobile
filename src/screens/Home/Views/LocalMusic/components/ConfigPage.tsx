@@ -15,6 +15,7 @@ import { updateSetting } from '@/core/common'
 import { NativeModules } from 'react-native'
 import { requestStoragePermission, confirmDialog, toast } from '@/utils/tools'
 import { LM_SETTING_KEYS, LOCAL_MUSIC_DEFAULT_MIN_DURATION } from '../config'
+import { SCAN_PERMISSION_DENIED } from '../scan'
 import { startScan, cancelScan, useLocalScanState } from '../store'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 
@@ -168,7 +169,12 @@ export default () => {
               {t('local_music_scan_done', { count: scanProgress.count })}
             </Text>
           ) : null}
-          {!isScanning && scanProgress?.phase === 'error' ? (
+          {!isScanning && scanProgress?.phase === 'error' && scanProgress.error === SCAN_PERMISSION_DENIED ? (
+            <Text size={12} color="#e5484d" style={{ marginTop: 8 }}>
+              {t('local_music_need_storage_permission_tip')}
+            </Text>
+          ) : null}
+          {!isScanning && scanProgress?.phase === 'error' && scanProgress.error !== SCAN_PERMISSION_DENIED ? (
             <Text size={12} color="#e5484d" style={{ marginTop: 8 }}>
               {t('local_music_scan_error')}
             </Text>

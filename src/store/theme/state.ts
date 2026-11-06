@@ -285,8 +285,8 @@ const state: InitState = {
     'c-root-background': theme['c-primary-light-1000'],
     'c-popup-background': theme['c-primary-light-1000'],
     'c-page-base': theme['c-primary-light-1000'],
-    'bg-blur': 20,
-    'bg-opacity': 60,
+    'bg-blur': 0,
+    'bg-opacity': 100,
     'c-input-background': theme['c-primary-light-400-alpha-700'],
 
     'bg-image-position': 'center',

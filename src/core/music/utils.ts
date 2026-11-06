@@ -29,6 +29,8 @@ const getOtherSourcePromises = new Map()
 export const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
 
 const LYRIC_LINE_SPLIT_RE = /\r\n|\n|\r/
+
+export const NO_LYRIC_ERROR_MESSAGE = 'no-lyric'
 const LYRIC_TIME_TAG_EXP = /\[\d{1,3}(?::\d{1,3}){0,2}(?:\.\d{1,4})?\]/
 const LYRIC_TIME_TAG_ALL_EXP = /\[\d{1,3}(?::\d{1,3}){0,2}(?:\.\d{1,4})?\]/g
 const LYRIC_TIME_TAG_PARTS_EXP = /^\[(\d{1,3})(?::(\d{1,3}))?(?::(\d{1,3}))?(?:\.(\d{1,4}))?\]$/
@@ -321,7 +323,7 @@ export const buildLyricInfo = async (
 
 export const getCachedLyricInfo = async (
   musicInfo: LX.Music.MusicInfo
-): Promise<LX.Player.LyricInfo | null> => {
+): Promise<MakeOptional<LX.Player.LyricInfo, 'rawlrcInfo'> | null> => {
   const playerLyricInfo = await getPlayerLyric(musicInfo)
   if (playerLyricInfo?.lyric && playerLyricInfo.rawlrcInfo?.lyric !== playerLyricInfo.lyric) {
     return playerLyricInfo
@@ -673,28 +675,15 @@ export const getOnlineOtherSourceMusicUrl = async ({
   const startIndex = sortedQualities.indexOf(itemQuality)
   const fallbackQualities = startIndex >= 0 ? sortedQualities.slice(startIndex) : sortedQualities
 
-  return tryGetMusicUrlWithFallback(fallbackQualities)
-    .then(({ url, type, isQualityFallback }) => {
-      return {
-        musicInfo,
-        url,
-        quality: type,
-        qualityDeclared: isQualityFallback !== true && QUALITY_RANK.includes(type),
-        isFromCache: false,
-      }
-    })
-    .catch((err: any) => {
-      if (err.message == requestMsg.tooManyRequests) {
-        throw err
-      }
-      return getOnlineOtherSourceMusicUrl({
-        musicInfos,
-        quality,
-        onToggleSource,
-        isRefresh,
-        retryedSource,
-      })
-    })
+  return tryGetMusicUrlWithFallback(fallbackQualities).then(({ url, type, isQualityFallback }) => {
+    return {
+      musicInfo,
+      url,
+      quality: type,
+      qualityDeclared: isQualityFallback !== true && QUALITY_RANK.includes(type),
+      isFromCache: false,
+    }
+  })
 }
 
 const getUserDefinedSourceList = (
@@ -704,14 +693,9 @@ const getUserDefinedSourceList = (
   const currentSource = platform
     ? getConfiguredUserApiId(platform)
     : settingState.setting['common.apiSource']
-  const builtinSources: Array<{ id: string; name: string }> = musicSdk.sources
-  const filteredBuiltinSources = builtinSources
-    .filter((source) => source.id !== excludeSourceId)
-    .map((source) => ({ id: source.id, name: source.name }))
-  const userSources = userApiState.list
+  return userApiState.list
     .filter((api) => api.id !== excludeSourceId && api.id !== currentSource)
     .map((api) => ({ id: api.id, name: api.name }))
-  return [...userSources, ...filteredBuiltinSources.filter((source) => source.id !== currentSource)]
 }
 
 export const tryUserDefinedSourceToggle = async ({
@@ -753,18 +737,17 @@ export const tryUserDefinedSourceToggle = async ({
     apiSourceId: string
   ): Promise<{ url: string; type: LX.Quality; isQualityFallback?: boolean } | null> => {
     try {
-      if (/^user_api/.test(apiSourceId)) {
-        await setUserApi(apiSourceId)
-        const adapter = getUserApiAdapterById(apiSourceId, musicInfo.source)
-        if (!adapter?.getMusicUrl) return null
-        const result = await adapter.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality)
-          .promise
-        return result.url ? result : null
+      if (!/^user_api/.test(apiSourceId)) {
+        console.log(
+          `[PLAYER][quality_strategy] switch_source skip_non_plugin id=${apiSourceId} reason=platform_switch_belongs_to_togglePlatform`
+        )
+        return null
       }
-      const platformSdk = musicSdk[musicInfo.source]
-      const result = await platformSdk.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality)
-        .promise
-      return result?.url ? result : null
+      await setUserApi(apiSourceId)
+      const adapter = getUserApiAdapterById(apiSourceId, musicInfo.source)
+      if (!adapter?.getMusicUrl) return null
+      const result = await adapter.getMusicUrl(toOldMusicInfo(musicInfo), preferredQuality).promise
+      return result.url ? result : null
     } catch (err: unknown) {
       console.log(
         `[PLAYER][quality_strategy] switch_source get_music_url_error: ${err instanceof Error ? err.message : String(err)}`
@@ -1248,41 +1231,34 @@ export const getOnlineOtherSourceLyricInfo = async ({
     if (lyricInfo) return { musicInfo, lyricInfo, isFromCache: true }
   }
 
-  let reqPromise
+  let lyricInfo: LX.Music.LyricInfo
   try {
-    // TODO: remove any type
-    reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo)) as any).promise
-  } catch (err: any) {
-    reqPromise = Promise.reject(err)
+    lyricInfo = await requestOnlineLyric(musicInfo, 'toggle_source')
+  } catch (err) {
+    console.log(err)
+    return getOnlineOtherSourceLyricInfo({ musicInfos, onToggleSource, isRefresh, retryedSource })
   }
-  // retryedSource.includes(musicInfo.source)
-  return reqPromise
-    .then(async (lyricInfo: LX.Music.LyricInfo) => {
-      logLyricInfo('toggle_source', musicInfo!, lyricInfo)
-      lyricInfo = withPureMusicTimedFallback(lyricInfo)
-      return hasUsableLyricText(lyricInfo.lyric)
-        ? {
-            lyricInfo,
-            musicInfo,
-            isFromCache: false,
-          }
-        : Promise.reject(new Error('failed'))
-    })
-    .catch((err: any) => {
-      console.log(err)
-      return getOnlineOtherSourceLyricInfo({ musicInfos, onToggleSource, isRefresh, retryedSource })
-    })
+  if (!hasUsableLyricText(lyricInfo.lyric)) {
+    return getOnlineOtherSourceLyricInfo({ musicInfos, onToggleSource, isRefresh, retryedSource })
+  }
+  return { lyricInfo, musicInfo, isFromCache: false }
+}
+
+const requestOnlineLyric = async (
+  musicInfo: LX.Music.MusicInfoOnline,
+  logTag = 'online'
+): Promise<LX.Music.LyricInfo> => {
+  const sdk = musicSdk[musicInfo.source]
+  if (!sdk?.getLyric) throw new Error(`${musicInfo.source} does not support getLyric`)
+  const lyricInfo = await (sdk.getLyric(toOldMusicInfo(musicInfo)) as any).promise
+  logLyricInfo(logTag, musicInfo, lyricInfo)
+  return withPureMusicTimedFallback(lyricInfo)
 }
 
 /**
  * Get online lyric info
  */
-export const handleGetOnlineLyricInfo = async ({
-  musicInfo,
-  onToggleSource,
-  isRefresh,
-  allowToggleSource,
-}: {
+export const handleGetOnlineLyricInfo = async (options: {
   musicInfo: LX.Music.MusicInfoOnline
   onToggleSource: (musicInfo?: LX.Music.MusicInfoOnline) => void
   isRefresh: boolean
@@ -1292,33 +1268,27 @@ export const handleGetOnlineLyricInfo = async ({
   lyricInfo: LX.Music.LyricInfo | LX.Player.LyricInfo
   isFromCache: boolean
 }> => {
-  // console.log(musicInfo.source)
-  let reqPromise
+  const { musicInfo } = options
+  let lyricInfo: LX.Music.LyricInfo
   try {
-    // TODO: remove any type
-    reqPromise = (musicSdk[musicInfo.source].getLyric(toOldMusicInfo(musicInfo)) as any).promise
+    lyricInfo = await requestOnlineLyric(musicInfo)
   } catch (err) {
-    reqPromise = Promise.reject(err)
+    if (getLogFilter('lyric')) {
+      console.log(
+        `[LYRIC][parse] online_fetch_failed | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message : String(err)}`
+      )
+    }
+    throw err
   }
-  return reqPromise
-    .then(async (lyricInfo: LX.Music.LyricInfo) => {
-      logLyricInfo('online', musicInfo, lyricInfo)
-      lyricInfo = withPureMusicTimedFallback(lyricInfo)
-      return hasUsableLyricText(lyricInfo.lyric)
-        ? {
-            musicInfo,
-            lyricInfo,
-            isFromCache: false,
-          }
-        : Promise.reject(new Error('failed'))
-    })
-    .catch(async (err: any) => {
-      if (getLogFilter('lyric')) {
-        console.log(
-          `[LYRIC][parse] online_fetch_failed | source=${musicInfo.source} id=${musicInfo.id} | ${err instanceof Error ? err.message : String(err)}`
-        )
-      }
-      console.log(err)
-      throw err
-    })
+
+  if (!hasUsableLyricText(lyricInfo.lyric)) {
+    if (getLogFilter('lyric')) {
+      console.log(
+        `[LYRIC][parse] online_empty_lyric | source=${musicInfo.source} id=${musicInfo.id} lines=0`
+      )
+    }
+    throw new Error(NO_LYRIC_ERROR_MESSAGE)
+  }
+
+  return { musicInfo, lyricInfo, isFromCache: false }
 }

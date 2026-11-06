@@ -1,13 +1,17 @@
 /**
- * 侧栏（抽屉）是否处于展开状态 —— 供**返回键**使用。
+ * Drawer (sidebar) open state - read by the hardware back handlers.
  *
- * 2026-11-05 用户报「我要求关闭侧边栏，你却把界面给关了」：
- * 返回键的处理分散在 `Home / Main / Setting` 三处 BackHandler 里，
- * 它们都拿不到 `DrawerLayoutFixed` 内部的 `openRef`，于是"侧栏开着按返回"会掉到
- * 后面的分支（切页 / 提示退出），侧栏反而关不掉。
+ * 2026-11-05 report: "I asked to close the sidebar and you closed the screen instead".
+ * Back handling lives in three separate BackHandlers (Home / Main / Setting) and none of
+ * them can see the drawer's internal `openRef`, so a back press with the drawer open fell
+ * through to page switching or the exit prompt and the sidebar stayed open.
  *
- * 这里只做一件事：抽屉在开/关时把状态写进来，返回键先问这一句。
- * ⚠️ 纯内存、不持久化、不触发渲染（不是 store，别改成 useSettingValue）。
+ * This module does one thing: the drawer writes its state here on open/close and the back
+ * handlers ask it first. In memory only, not persisted, does not trigger a render
+ * (it is not a store - do not turn it into useSettingValue).
+ *
+ * `setDrawerOpenState(false)` must also run when the drawer unmounts, otherwise the flag
+ * survives a screen switch that unmounts the drawer host.
  */
 let drawerOpen = false
 

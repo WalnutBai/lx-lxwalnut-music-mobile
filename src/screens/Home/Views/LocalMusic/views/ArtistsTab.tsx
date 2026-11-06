@@ -43,7 +43,7 @@ export default ({
   const { width: windowW } = useWindowSize()
   const pageScale = getPageScale(windowW)
   const bottomSafePadding = useBottomPlayerSafePadding()
-  const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
+  const [detail, setDetail] = useState<{ title: string; singer: string } | null>(null)
 
   const artists = useMemo(() => {
     const map = new Map<string, LocalArtist>()
@@ -76,11 +76,13 @@ export default ({
     return artists.filter((a) => (a.name || '').toLowerCase().includes(kw))
   }, [artists, searchKeyword])
 
-  const handleOpen = useCallback(
-    (artist: LocalArtist) => {
-      setDetail({ title: artist.name || '', songs: songs.filter((s) => s.singer === artist.name) })
-    },
-    [songs]
+  const handleOpen = useCallback((artist: LocalArtist) => {
+    setDetail({ title: artist.name || '', singer: artist.name })
+  }, [])
+
+  const detailSongs = useMemo(
+    () => (detail ? songs.filter((s) => s.singer === detail.singer) : []),
+    [detail, songs]
   )
 
   const rowInfo = useMemo(() => {
@@ -210,7 +212,7 @@ export default ({
         <View style={StyleSheet.absoluteFill}>
           <DetailSongList
             title={detail.title}
-            songs={detail.songs}
+            songs={detailSongs}
             onBack={() => setDetail(null)}
           />
         </View>

@@ -93,7 +93,7 @@ export default ({
         arr.sort((a, b) => b.ctime - a.ctime)
         break
     }
-    if (sortOrder === 'desc') arr.reverse()
+    if (sortOrder === 'desc' && sortType !== 'time') arr.reverse()
     setSortedSongs(arr)
   }, [songs, sortType, sortOrder])
 
@@ -106,7 +106,22 @@ export default ({
     )
   }, [sortedSongs, searchKeyword])
 
-  const allSelected = filteredSongs.length > 0 && selected.size === filteredSongs.length
+  const visibleIdSet = useMemo(() => new Set(filteredSongs.map((s) => s.id)), [filteredSongs])
+
+  useEffect(() => {
+    setSelected((prev) => {
+      if (!prev.size) return prev
+      let dropped = false
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (visibleIdSet.has(id)) next.add(id)
+        else dropped = true
+      }
+      return dropped ? next : prev
+    })
+  }, [visibleIdSet])
+
+  const allSelected = filteredSongs.length > 0 && filteredSongs.every((s) => selected.has(s.id))
 
   const handlePlay = useCallback(
     (index: number) => {
@@ -130,12 +145,8 @@ export default ({
   }, [])
 
   const handleSelectAll = useCallback(() => {
-    setSelected((prev) =>
-      prev.size === filteredSongs.length && filteredSongs.length > 0
-        ? new Set()
-        : new Set(filteredSongs.map((s) => s.id))
-    )
-  }, [filteredSongs])
+    setSelected(allSelected ? new Set() : new Set(filteredSongs.map((s) => s.id)))
+  }, [allSelected, filteredSongs])
 
   const handleRemove = useCallback(() => {
     if (!selected.size) {

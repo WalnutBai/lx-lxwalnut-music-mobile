@@ -7,25 +7,24 @@ import StatusBar from '@/components/common/StatusBar'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
-import { HEADER_HEIGHT as _HEADER_HEIGHT, COMPONENT_IDS } from '@/config/constant'
+import { HEADER_HEIGHT as _HEADER_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import commonState from '@/store/common/state'
 import { useStatusbarHeight } from '@/store/common/hook'
 
 const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
 
-export default memo(({ musicInfo }: { musicInfo: LX.Music.MusicInfo }) => {
+interface Props {
+  musicInfo: LX.Music.MusicInfo
+  componentId: string
+}
+
+export default memo(({ musicInfo, componentId }: Props) => {
   const t = useI18n()
   const statusBarHeight = useStatusbarHeight()
 
   const back = useCallback(() => {
-    const commentComponent = commonState.componentIds.find(
-      (item) => item.name === COMPONENT_IDS.comment
-    )
-    if (commentComponent) {
-      void pop(commentComponent.id)
-    }
-  }, [])
+    void pop(componentId)
+  }, [componentId])
 
   return (
     <View style={{ height: HEADER_HEIGHT + statusBarHeight, paddingTop: statusBarHeight }}>

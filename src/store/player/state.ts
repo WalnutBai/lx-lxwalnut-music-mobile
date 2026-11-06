@@ -2,6 +2,12 @@ export interface InitState {
   playMusicInfo: {
     musicInfo: LX.Player.PlayMusicInfo['musicInfo'] | null
     listId: LX.Player.PlayMusicInfo['listId'] | null
+    /**
+     * When the queue is not a list itself (single song played from a list, which then lands in
+     * the temp list), record the list the song was picked from. It is only used for long-press
+     * locate; `listId` stays the real playback queue.
+     */
+    sourceListId: string | null
     isTempPlay: boolean
     actualSource: string | null
   }
@@ -39,6 +45,7 @@ const state: InitState = {
   playMusicInfo: {
     listId: null,
     musicInfo: null,
+    sourceListId: null,
     isTempPlay: false,
     actualSource: null,
   },

@@ -12,6 +12,7 @@ import { log } from '@/utils/log'
 import CookieManager from '@react-native-cookies/cookies'
 import { getCookieField } from '@/utils/cookies'
 import settingState from '@/store/setting/state'
+import wyUser from '@/utils/musicSdk/wy/user'
 
 const LOGIN_URL = 'https://music.163.com/m/login'
 
@@ -53,6 +54,9 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
   const loggedInRef = useRef(false)
   const isCheckingRef = useRef(false)
   const isExtractingRef = useRef(false)
+  /** Timestamp of the last "not logged in" prompt (every WebView navigation samples the cookie,
+   * so without this throttle the toast spams). */
+  const lastRejectAtRef = useRef(0)
   const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
@@ -88,16 +92,34 @@ export default forwardRef<WebLoginModalType, object>((props, ref) => {
       }
       isCheckingRef.current = true
       try {
+        /*
+          2026-11-05 fix for "login reported as successful inside the page without logging in":
+          this used to only look for `MUSIC_U=` in the string, then emit and toast success; there
+          was NO async call inside the `try`, so `catch` could never run. The WebView retains the
+          previous `MUSIC_U` (or an anonymous value NetEase hands out), so an unauthenticated page
+          looked logged in. Account info must now be fetched for real.
+        */
+        const profile = (await wyUser.getUserInfo(candidate)) as {
+          userId?: number | string
+          name?: string
+        }
+        if (!profile?.userId) throw new Error('网页里还没有登录态')
         loggedInRef.current = true
         global.app_event.emit('wy-cookie-set', candidate)
-        toast('登录成功，已自动获取Cookie！')
+        toast(`登录成功${profile.name ? `：${profile.name}` : '，已自动获取Cookie'}！`)
         handleClose()
       } catch (error) {
-        log.error(
-          `ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown cookieSource=${source}`,
-          error
+        log.warn(
+          `ACCOUNT login_rejected platform=wy stage=validate reason=${
+            error instanceof Error ? error.message : String(error)
+          } cookieSource=${source}`
         )
-        toast(`网易登录验证失败：${error instanceof Error ? error.message : String(error)}`, 'long')
+        // Throttle: prompt at most once per 5s (every navigation samples the cookie again).
+        const now = Date.now()
+        if (now - lastRejectAtRef.current > 5000) {
+          lastRejectAtRef.current = now
+          toast('网页里尚未检测到登录状态，请先在页面里完成登录', 'long')
+        }
       } finally {
         isCheckingRef.current = false
       }

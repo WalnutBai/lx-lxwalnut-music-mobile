@@ -1,6 +1,6 @@
 import { Alert } from 'react-native'
 import { setJSExceptionHandler, setNativeExceptionHandler } from 'react-native-exception-handler'
-import { log } from '@/utils/log'
+import { crashLog } from '@/utils/log'
 import { toast } from './tools'
 
 const describeError = (e: unknown): { name: string; message: string; stack: string } => {
@@ -48,7 +48,7 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   const crashType = isFatal ? 'Fatal JS exception' : 'Non-fatal JS exception'
 
   if (isReporting) {
-    log.error(
+    crashLog(
       `CRASH crash_report_ignored handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`,
       detail.stack
     )
@@ -57,7 +57,7 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   isReporting = true
   try {
     const payload = { type: crashType, ...detail }
-    log.error(
+    crashLog(
       `CRASH crash_report handler=js_exception type="${crashType}" name="${detail.name}" message="${detail.message}"`,
       detail.stack
     )
@@ -92,9 +92,9 @@ const errorHandler = (e: Error, isFatal: boolean) => {
   }
 }
 
-setJSExceptionHandler(errorHandler)
+setJSExceptionHandler(errorHandler, true)
 
 setNativeExceptionHandler((errorString) => {
-  log.error('CRASH crash_report handler=native_exception', errorString)
+  crashLog('CRASH crash_report handler=native_exception', errorString)
   console.log('CRASH_REPORT event=native_exception', errorString)
 }, false)

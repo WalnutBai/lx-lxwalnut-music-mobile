@@ -40,6 +40,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
     const flatListRef = useRef<FlatList<SearchItem>>(null)
     const [list, setList] = useState<SearchItem[]>([])
     const [loading, setLoading] = useState(false)
+    const loadingRef = useRef(false)
     const searchInfoRef = useRef({ text: '', page: 1, hasMore: true })
     const searchTypeRef = useRef(searchType)
     const requestIdRef = useRef(0)
@@ -59,9 +60,16 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
       searchInfoRef.current.hasMore = true
     }, [searchType, source])
 
+    useEffect(() => {
+      return () => {
+        requestIdRef.current++
+      }
+    }, [])
+
     const handleLoad = useCallback(
       (text: string, page: number, isRefresh = false) => {
-        if (loading || (!isRefresh && !searchInfoRef.current.hasMore)) return
+        if (loadingRef.current || (!isRefresh && !searchInfoRef.current.hasMore)) return
+        loadingRef.current = true
         const requestId = ++requestIdRef.current
         setLoading(true)
 
@@ -71,6 +79,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
               ? '当前音源平台暂不支持 MV 搜索'
               : '当前音源平台暂不支持歌手/专辑搜索'
           )
+          loadingRef.current = false
           setLoading(false)
           setList([])
           searchInfoRef.current.hasMore = false
@@ -90,6 +99,7 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
 
         if (!searchPromise) {
           toast('当前音源平台暂不支持 MV 搜索')
+          loadingRef.current = false
           setLoading(false)
           setList([])
           searchInfoRef.current.hasMore = false
@@ -116,10 +126,12 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
             )
           })
           .finally(() => {
-            if (requestId === requestIdRef.current) setLoading(false)
+            if (requestId !== requestIdRef.current) return
+            loadingRef.current = false
+            setLoading(false)
           })
       },
-      [loading, searchType, source]
+      [searchType, source]
     )
 
     useImperativeHandle(
@@ -133,12 +145,19 @@ export default forwardRef<SearchResultListHandle, SearchResultListProps>(
       [handleLoad]
     )
 
+    /*
+      Search results deliberately show NO follow / subscribe heart (2026-11-05 user
+      requirement). `SingerListItem`'s `showFollowButton` and `AlbumListItem`'s
+      `showSubscribeButton` default to false and are only passed as true by the
+      "followed artists" / "subscribed albums" lists. Left unset here on purpose, so
+      nobody copies those two call sites and brings the heart back.
+    */
     const renderItem = ({ item }: { item: SearchItem }) => (
       <View style={{ width: isHorizontalMode ? '50%' : '100%' }}>
         {searchType === 'singer' ? (
-          <SingerListItem artist={item} showFollowButton={true} />
+          <SingerListItem artist={item} />
         ) : searchType === 'album' ? (
-          <AlbumListItem item={item} showSubscribeButton={true} />
+          <AlbumListItem item={item} />
         ) : (
           <MvListItem item={item} />
         )}

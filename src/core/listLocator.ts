@@ -33,9 +33,9 @@ export interface ListLocator {
   /** Whether the list UI is currently on screen; active locators win over hidden ones. */
   isActive?: () => boolean
   
-  activate?: (musicInfo: LX.Music.MusicInfo) => boolean | void
-  
-  scroll: (musicInfo: LX.Music.MusicInfo) => boolean | void
+  activate?: (musicInfo: LX.Music.MusicInfo, listId: string) => boolean | void
+
+  scroll: (musicInfo: LX.Music.MusicInfo, listId: string) => boolean | void
   /** Delay between activation and scrolling, in ms. */
   delay?: number
 }
@@ -126,8 +126,14 @@ export const isUserListKey = (listId: string) =>
 export const getPlayingMusicInfo = (): LX.Music.MusicInfo | null =>
   unwrapMusicInfo(playerState.playMusicInfo.musicInfo)
 
-/** Canonical key of the list that owns the playing song. */
-export const getPlayingListId = (): string => listKeyOf(playerState.playMusicInfo.listId)
+/**
+ * Canonical key of the list that owns the playing song.
+ * Prefers the playlist the song was picked from (single-song play moves the queue
+ * into the audition list), falls back to the real queue key.
+ */
+export const getPlayingListId = (): string =>
+  listKeyOf(playerState.playMusicInfo.sourceListId) ||
+  listKeyOf(playerState.playMusicInfo.listId)
 
 const isActiveEntry = (entry: LocatorEntry) =>
   entry.locator.isActive ? entry.locator.isActive() : true
@@ -191,17 +197,31 @@ const tryOpenList = async (listId: string, musicInfo: LX.Music.MusicInfo) => {
   return result !== false
 }
 
+/** Last resort when a list simply cannot be located: open the audition list. */
+const AUDITION_KEY: string = LIST_IDS.DEFAULT
+
+/**
+ * Keys that are not real playlists: a search "list" is only `search__<source>__<text>`,
+ * it disappears with the next query, so it must never be a locate target.
+ */
+const isUnlocatableKey = (key: string) => key === 'search' || key.startsWith('search__')
+
+const hasAuditionLocator = () => !!findLocatorEntry(AUDITION_KEY)
+
 /**
  * Locate the playing song: activate its list, switch to the owning nav page,
  * then scroll. Returns false (and toasts) when nothing knows the list.
+ *
+ * `forcedKey` bypasses the normal source/queue resolution and is only used by the
+ * the audition-list fallback itself (so the fallback can never recurse).
  */
-export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
+export const locatePlayingList = async (attempt = 0, forcedKey?: string): Promise<boolean> => {
   const rawListId = playerState.playMusicInfo.listId
   const musicInfo = getPlayingMusicInfo()
   logLocateInfo(
-    `── 长按定位开始 当前nav=${getActiveNavId()} listId=${rawListId ?? '<空>'} attempt=${attempt} ${describeSong(
-      musicInfo
-    )}`
+    `── 长按定位开始 当前nav=${getActiveNavId()} listId=${rawListId ?? '<空>'} attempt=${attempt}${
+      forcedKey ? ` forcedKey=${forcedKey}` : ''
+    } ${describeSong(musicInfo)}`
   )
 
   if (!musicInfo) {
@@ -210,13 +230,56 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
     return false
   }
 
-  const listId = listKeyOf(rawListId) || LIST_IDS.DEFAULT
-  const entry = findLocatorEntry(listId)
+  /*
+    Prefer the playlist the song was picked from: a single-song play moves the real
+    queue into the audition list, so the queue key alone would send the user there.
+  */
+  const sourceKey = listKeyOf(playerState.playMusicInfo.sourceListId)
+  const queueKey = listKeyOf(rawListId)
+  let listId = forcedKey ?? (sourceKey || queueKey)
+  let entry = listId ? findLocatorEntry(listId) : null
   logLocateInfo(
-    `key=${listId} 匹配定位器=${describeMatchingLocators(listId)}${
-      entry ? '' : '（无命中，继续看 opener）'
-    }`
+    `key=${listId || '<空>'} source=${sourceKey || '-'} queue=${queueKey || '-'} 匹配定位器=${
+      listId ? describeMatchingLocators(listId) : '无'
+    }${entry ? '' : '（无命中，继续看 opener）'}`
   )
+
+  if (!entry && !forcedKey && sourceKey && queueKey && sourceKey !== queueKey) {
+    const queueEntry = findLocatorEntry(queueKey)
+    if (queueEntry) {
+      logLocateInfo(`source_list_unregistered, fallback_to_queue key=${queueKey}`)
+      listId = queueKey
+      entry = queueEntry
+    }
+  }
+
+  /*
+    Last resort: no usable locator exists (or rebuilding failed), so open the
+    audition list directly. The audition list is the single-song play queue and
+    contains most songs that cannot be located.
+  */
+  const fallbackToAudition = (reason: string) => {
+    if (forcedKey || listId === AUDITION_KEY) return false
+    if (!hasAuditionLocator()) {
+      logLocateInfo(`fallback_unavailable (no 试听列表 locator) reason=${reason} key=${listId || '<空>'}`)
+      return false
+    }
+    logLocateInfo(`fallback_to_audition_list reason=${reason} from=${listId || '<空>'}`, true)
+    void locatePlayingList(0, AUDITION_KEY)
+    return true
+  }
+
+  if (listId && !forcedKey && isUnlocatableKey(listId)) {
+    logLocateInfo(`unlocatable_key (search list is not a real playlist) key=${listId}`)
+    if (fallbackToAudition('search_list')) return true
+  }
+
+  if (!listId) {
+    logLocateFail('no_list_key', `source=<空> queue=<空> attempt=${attempt}`)
+    if (fallbackToAudition('no_list_key')) return true
+    if (attempt === 0) toast('无法定位当前歌曲所在的列表')
+    return false
+  }
 
   if (!entry) {
     if (attempt === 0 && (await tryOpenList(listId, musicInfo))) {
@@ -238,6 +301,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
       attempt === 0 ? '没有 key 对应的定位器，也无法重建列表' : '重试后列表仍未注册',
       `key=${listId} attempt=${attempt} 当前注册表=${dumpRegistry()}`
     )
+    if (fallbackToAudition(attempt === 0 ? 'no_locator_no_opener' : 'rebuild_timeout')) return true
     if (attempt === 0) toast('无法定位当前歌曲所在的列表')
     return false
   }
@@ -249,7 +313,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
   if (locator.activate) {
     let activated: boolean | void
     try {
-      activated = locator.activate(musicInfo)
+      activated = locator.activate(musicInfo, listId)
     } catch (error: any) {
       logLocateFail('activate_threw', `key=${listId} ${error?.message ?? error}`)
       return false
@@ -276,7 +340,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
       }
       logLocateInfo(`list_opened, relocate_and_scroll_in_ms=${REOPEN_DELAY} key=${listId} attempt=${attempt + 1}`)
       setTimeout(() => {
-        void locatePlayingList(attempt + 1)
+        void locatePlayingList(attempt + 1, forcedKey)
       }, REOPEN_DELAY)
       return true
     }
@@ -297,7 +361,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
     const playing = getPlayingMusicInfo() ?? musicInfo
     let result: boolean | void
     try {
-      result = locator.scroll(playing)
+      result = locator.scroll(playing, listId)
     } catch (error: any) {
       logLocateFail('scroll_threw', `key=${listId} ${error?.message ?? error}`)
       return
@@ -307,6 +371,7 @@ export const locatePlayingList = async (attempt = 0): Promise<boolean> => {
         '列表里没有这首歌或列表尚未加载完（scroll 返回 false）',
         `key=${listId} ${describeSong(playing)}`
       )
+      if (fallbackToAudition('scroll_not_found')) return
       return
     }
     if (result === true) {

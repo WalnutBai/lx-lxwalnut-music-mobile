@@ -23,6 +23,7 @@ import {
   QUALITY_RANK,
 } from './utils'
 
+import { getLogFilter } from '@/utils/debugLog'
 import { fetchAndApplyDetailedQuality } from '@/utils/musicSdk/wy/musicDetail.js'
 import { fetchAndApplyTxDetailedQuality } from '@/utils/musicSdk/tx/musicDetail.js'
 import { fetchAndApplyKgDetailedQuality } from '@/utils/musicSdk/kg/musicDetail.js'
@@ -355,6 +356,11 @@ export const getLyricInfo = async ({
     if (cachedLyricInfo) {
       const hasTranslation = !!(cachedLyricInfo.tlyric && cachedLyricInfo.tlyric.trim().length > 0)
       if (hasTranslation || musicInfo.source !== 'tx') {
+        if (getLogFilter('lyric')) {
+          console.log(
+            `[LYRIC][parse] cache_hit | source=${musicInfo.source} id=${musicInfo.id} | ${musicInfo.name} - ${musicInfo.singer}`
+          )
+        }
         return buildLyricInfo(cachedLyricInfo)
       }
     }

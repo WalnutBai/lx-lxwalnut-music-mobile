@@ -413,7 +413,6 @@ function clearAdvanceTimer() {
     BackgroundTimer.clearTimeout(advanceTimer)
     advanceTimer = null
   }
-  advanceTimerTarget = null
   try {
     releaseXiaoaiWakelock()
   } catch {}
@@ -428,10 +427,8 @@ function scheduleNextAfter(sec: number) {
   } catch {}
   const buffer = getAdvanceBufferSec()
   const delayMs = Math.max(0.5, sec + buffer) * 1000
-  advanceTimerTarget = Date.now() + delayMs
   advanceTimer = BackgroundTimer.setTimeout(() => {
     advanceTimer = null
-    advanceTimerTarget = null
     void autoAdvance()
   }, delayMs)
 }

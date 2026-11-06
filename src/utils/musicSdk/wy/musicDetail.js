@@ -1,4 +1,6 @@
 import { httpFetch } from '../../request'
+import settingState from '@/store/setting/state'
+import { sanitizeCookieWithLog } from '@/utils/cookie'
 import { weapi } from './utils/crypto'
 import { dateFormat, formatPlayTime, sizeFormate } from '../../index'
 import { getBatchMusicQualityInfo } from './quality_detail'
@@ -287,12 +289,25 @@ export default {
     }
 
     try {
+      /*
+        2026-11-05 fix for "logged in, yet a NetEase playlist returns no songs":
+        this `song/detail` request was ALWAYS anonymous (no cookie in the headers), while the
+        preceding `playlist/detail` call did send one. That mismatch meant a logged-in user was
+        throttled as anonymous (-462 / 460) and paid tracks came back with incomplete `privileges`.
+        The login cookie is now sent on both steps.
+      */
+      const cookie = sanitizeCookieWithLog(settingState.setting['common.wy_cookie'], 'wy/detail')
+      // Diagnostic: did the song-detail request carry a cookie? (Logcat filter `[WY][detail]`)
+      console.log(
+        `[WY][detail] song_detail_start ids=${ids.length} cookie=${cookie ? `yes(len=${cookie.length})` : 'none'} retry=${retryNum}`
+      )
       const requestObj = httpFetch('https://music.163.com/weapi/v3/song/detail', {
         method: 'post',
         headers: {
           'User-Agent':
             'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
           origin: 'https://music.163.com',
+          ...(cookie ? { cookie } : {}),
         },
         form: weapi({
           c: '[' + ids.map((id) => '{"id":' + id + '}').join(',') + ']',
@@ -307,6 +322,12 @@ export default {
       }
     } catch (error) {
       console.log(`[WY][detail] get_song_detail_failed, retry_attempt=${retryNum + 1}...`, error.message)
+      /*
+        2026-11-05: retries used to fire IMMEDIATELY after a failure, but NetEase is usually rate
+        limiting or risk-controlling at that point, so an immediate retry just fails again and the
+        three attempts end as `try max num`. Back off a little instead.
+      */
+      await new Promise((resolve) => setTimeout(resolve, 300 * (retryNum + 1)))
       return this.getList(ids, retryNum + 1, forceQualityDetail)
     }
   },

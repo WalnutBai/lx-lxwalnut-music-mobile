@@ -79,12 +79,22 @@ export default forwardRef<ListMenuType, ListMenuProps>(
       let remove = false
       let local_file = !listState.fetchingListStatus[listInfo.id]
       let userList: LX.List.UserListInfo
+      /*
+        2026-11-05 fix for "deleting a playlist fails": platform playlists (NetEase / QQ /
+        KuGou, `source` other than local) are listed in "My" too, but they live **remotely**:
+        there is no local list and no local files, so tapping delete only calls
+        `removeUserList` for an id that does not exist, which does nothing and reports nothing.
+        Platform playlists therefore get no local rename / delete / sync / import actions.
+      */
+      const source = (listInfo as unknown as { source?: string }).source
+      const isOnline = Boolean(source && source !== 'local')
       switch (listInfo.id) {
         case LIST_IDS.DEFAULT:
         case LIST_IDS.LOVE:
           break
         default:
           userList = listInfo as LX.List.UserListInfo
+          if (isOnline) break
           rename = true
           remove = true
           sync = !!(userList.source && musicSdk[userList.source]?.songList)

@@ -30,10 +30,10 @@ export default memo(({ kind }: QualitySettingProps) => {
   )
   const modeOptions = useMemo(
     () => [
-      { id: 'global', label: '全局设置' },
-      { id: 'platform', label: '单个平台设置' },
+      { id: 'global', label: t('setting_quality_scope_global') },
+      { id: 'platform', label: t('setting_quality_scope_platform') },
     ],
-    []
+    [t]
   )
 
   const updateMode = (nextMode: 'global' | 'platform') => {
@@ -62,7 +62,7 @@ export default memo(({ kind }: QualitySettingProps) => {
   return (
     <View style={styles.container}>
       <SelectRow
-        label={kind === 'play' ? '音质模式' : '下载音质模式'}
+        label={kind === 'play' ? t('setting_quality_mode_play') : t('setting_quality_mode_download')}
         options={modeOptions}
         activeId={mode}
         onSelect={(id) => {
@@ -72,7 +72,7 @@ export default memo(({ kind }: QualitySettingProps) => {
       />
       {mode === 'global' ? (
         <SelectRow
-          label="全局音质"
+          label={t('setting_quality_global')}
           options={qualityOptions}
           activeId={globalQuality}
           onSelect={(id) => {

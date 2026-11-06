@@ -89,14 +89,29 @@ export function throttle<Args extends any[]>(
 ) {
   let timer: NodeJS.Timeout | null = null
   let _args: Args
-  return (...args: Args) => {
+  let pending = false
+  const run = () => {
+    if (!pending) return
+    pending = false
+    void fn(..._args)
+  }
+  const wrapped = (...args: Args) => {
     _args = args
+    pending = true
     if (timer) return
     timer = setTimeout(() => {
       timer = null
-      void fn(..._args)
+      run()
     }, delay)
   }
+  wrapped.flush = () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    run()
+  }
+  return wrapped
 }
 
 /**

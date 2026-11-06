@@ -118,19 +118,9 @@ export default memo(
       </Button>
     ) : null
 
-    const subscribeBtn = onSubscribePress ? (
-      <Button onPress={onSubscribePress} style={styles.actionBtn}>
-        <Icon
-          name={isSubscribed ? 'love-filled' : 'love'}
-          color={isSubscribed ? theme['c-liked'] : theme['c-font-label']}
-          size={17}
-        />
-      </Button>
-    ) : null
 
     const actionGroup = (
       <View style={styles.actionGroup}>
-        {subscribeBtn}
         {addToSheetBtn}
         {batchBtn}
       </View>

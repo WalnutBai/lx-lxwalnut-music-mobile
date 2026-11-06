@@ -131,12 +131,28 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   } else resetPlayerMusicInfo()
 }
 
+/**
+ * Set right before a "single song" play so the next `setPlayMusicInfo` remembers which
+ * playlist the song was picked from (the queue itself becomes the temp list).
+ */
+let pendingSourceListId: string | null = null
+
+export const setPlaySourceListId = (listId: string | null) => {
+  pendingSourceListId = listId
+}
+
+/** Playlist the current song was picked from, null when it plays from its own queue. */
+export const getPlayingSourceListId = (): string | null =>
+  playerState.playMusicInfo.sourceListId ?? null
+
 export const setPlayMusicInfo = (
   listId: string | null,
   musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null,
   isTempPlay: boolean = false
 ) => {
-  playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay)
+  const sourceListId = pendingSourceListId
+  playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay, sourceListId)
+  pendingSourceListId = null
   setPlayerMusicInfo(musicInfo)
 
   if (settingState.setting['player.togglePlayMethod'] === 'heartbeat') {
@@ -150,12 +166,12 @@ export const setPlayMusicInfo = (
   if (musicInfo == null) {
     playerActions.updatePlayIndex(-1, -1)
     setPlayListId(null)
-    logPlayback(listId, null, -1)
+    logPlayback(listId, null, -1, sourceListId)
   } else {
     const { playIndex, playerPlayIndex } = getPlayIndex(listId, musicInfo, isTempPlay)
 
     playerActions.updatePlayIndex(playIndex, playerPlayIndex)
-    logPlayback(listId, musicInfo, playIndex)
+    logPlayback(listId, musicInfo, playIndex, sourceListId)
     global.app_event.musicToggled()
   }
 }

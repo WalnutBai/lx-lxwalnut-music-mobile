@@ -2,10 +2,16 @@ import state from './state'
 import DownloadTask = LX.Download.DownloadTask
 import { saveDownloadTasks } from '@/utils/data/download'
 import { throttle } from '@/utils'
+import { AppState } from 'react-native'
 
 const throttledSave = throttle(() => {
   void saveDownloadTasks(state.tasks)
 }, 1000)
+
+AppState.addEventListener('change', (next) => {
+  if (next === 'active') return
+  throttledSave.flush()
+})
 
 const shouldSyncTaskChange = (updatedFields: Partial<DownloadTask>) => {
   const ignoredSyncKeys: Array<keyof DownloadTask> = [

@@ -22,6 +22,18 @@ import BackgroundTimer from 'react-native-background-timer'
 import { type FileType } from '@/utils/fs'
 
 export const handleRemove = (listInfo: LX.List.UserListInfo) => {
+  /*
+    2026-11-05 guard: platform playlists (NetEase / QQ / KuGou) are remote and have no local
+    counterpart list. Deleting one anyway makes `removeUserList` fail silently, which the user
+    sees as "deleting the playlist failed". Block it here and say why, so nobody walks that
+    dead path again.
+  */
+  const source = (listInfo as unknown as { source?: string }).source
+  if (source && source !== 'local') {
+    // No localized entry covers this case yet, so say it plainly rather than showing a raw key.
+    toast('平台歌单请在对应平台里取消收藏')
+    return
+  }
   void confirmDialog({
     message: global.i18n.t('list_remove_tip', { name: listInfo.name }),
     confirmButtonText: global.i18n.t('list_remove_tip_button'),

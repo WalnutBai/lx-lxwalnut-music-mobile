@@ -649,9 +649,9 @@ async function pollOnce(): Promise<void> {
     if (err instanceof Error && err.message === '小米云返回 HTTP 401') {
       if (!authFailureNotified) {
         authFailureNotified = true
-        toast('小米云 CK 刷新后仍鉴权失败，请重新登录小米账号并重新获取 CK')
+        toast('小米云鉴权失败（Cookie 可能已过期），请重新登录小米账号并重新获取 Cookie')
       }
-      emitLog('error', '小米云 CK 自动刷新后仍返回 401')
+      emitLog('error', '小米云返回 401，轮询已停止')
       stopPolling()
       return
     }

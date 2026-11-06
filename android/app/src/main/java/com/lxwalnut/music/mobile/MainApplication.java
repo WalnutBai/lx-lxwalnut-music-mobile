@@ -1,7 +1,6 @@
 package com.lxwalnut.music.mobile;
 
 import com.facebook.react.PackageList;
-import com.facebook.react.flipper.ReactNativeFlipper;
 import android.os.Bundle;
 import com.reactnativenavigation.NavigationApplication;
 import com.facebook.react.ReactNativeHost;
@@ -100,8 +99,9 @@ public class MainApplication extends NavigationApplication {
     if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
       DefaultNewArchitectureEntryPoint.load();
     }
-    if (System.getenv("NO_FLIPPER") == null) {
-      ReactNativeFlipper.initializeFlipper(this, getReactNativeHost().getReactInstanceManager());
-    }
+    // Flipper is not initialized here on purpose: the dependency is excluded when
+    // NO_FLIPPER=1, so any reference to com.facebook.react.flipper in this source
+    // set breaks that build. The env check that used to sit here also never fired
+    // on a device, where the build-time environment variable does not exist.
   }
 }

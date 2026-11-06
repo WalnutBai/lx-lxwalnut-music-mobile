@@ -11,6 +11,7 @@ import MetadataEditModal, {
 import { useTheme } from '@/store/theme/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import commonState from '@/store/common/state'
+import { isHomeOnTop } from '@/screens/Home/Vertical/v3BackNav'
 import { useI18n } from '@/lang'
 import { confirmDialog, toast } from '@/utils/tools'
 import LocalSongRow, { ITEM_HEIGHT } from '../components/LocalSongRow'
@@ -52,7 +53,7 @@ export default ({
       const pageVisible =
         commonState.navActiveId === 'nav_local_music' || commonState.navActiveId === 'nav_love'
       if (!pageVisible) return false
-      if (commonState.componentIds.length > 1) return false
+      if (!isHomeOnTop()) return false
       if (onBackRef.current) {
         onBackRef.current()
         return true

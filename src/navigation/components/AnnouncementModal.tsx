@@ -5,7 +5,7 @@ import Video, { type VideoRef } from 'react-native-video'
 
 import { createStyle } from '@/utils/tools'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
-import { openUrl, toast } from '@/utils/tools'
+import { openAccelUrl, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import ModalContent from './ModalContent'
@@ -69,7 +69,7 @@ const parseInlineMarkdown = (text: string, theme: any): React.ReactNode[] => {
         <Text
           key={match.index}
           style={{ color: theme['c-primary'], textDecorationLine: 'underline' }}
-          onPress={() => openUrl(linkUrl)}
+          onPress={() => openAccelUrl(linkUrl)}
         >
           {linkText}
         </Text>
@@ -326,7 +326,7 @@ const AnnouncementModal = ({ componentId }: { componentId: string }) => {
       return
     }
     if (btn.url && btn.url.trim() !== '') {
-      void openUrl(btn.url)
+      void openAccelUrl(btn.url)
     }
     void handleClose()
   }

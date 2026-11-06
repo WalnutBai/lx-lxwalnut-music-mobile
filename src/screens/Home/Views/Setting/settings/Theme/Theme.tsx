@@ -237,7 +237,7 @@ export default memo(() => {
 
   const handleEditTheme = useCallback(() => {
     if (!activeUserTheme) {
-      toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
+      toast(t('theme_edit_modal__select_user_theme'))
       return
     }
     const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
@@ -248,7 +248,7 @@ export default memo(() => {
 
   const handleExportTheme = useCallback(() => {
     if (!activeUserTheme) {
-      toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
+      toast(t('theme_edit_modal__select_user_theme'))
       return
     }
     exportThemeIdRef.current = activeUserTheme.id
@@ -278,7 +278,7 @@ export default memo(() => {
 
   const handleDeleteTheme = useCallback(async () => {
     if (!activeUserTheme) {
-      toast(t('theme_edit_modal__select_user_theme') || '请先选择一个自定义主题')
+      toast(t('theme_edit_modal__select_user_theme'))
       return
     }
     const themeId = activeUserTheme.id

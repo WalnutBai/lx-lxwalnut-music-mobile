@@ -23,6 +23,26 @@ import musicSearch from './musicSearch'
 import type { TxSearchFixInfo } from '@/utils/txSongMetaFix'
 
 const TX_API_HOST = 'c.y.qq.com'
+/*
+  Song-count normalization shared with the wy/kg mappers: first POSITIVE candidate wins.
+  A plain `||` chain stops at a truthy string such as "0" and hands a fake zero (typed as
+  number) to the caller, which no display-side fallback can recover from.
+*/
+const SONG_COUNT_KEYS = [
+  'song_cnt',
+  'songCount',
+  'songNum',
+  'songnum',
+  'music_num',
+  'count',
+] as const
+const pickSongCount = (source: any): number => {
+  for (const key of SONG_COUNT_KEYS) {
+    const value = Number(source?.[key])
+    if (Number.isFinite(value) && value > 0) return value
+  }
+  return 0
+}
 const getCookieValue = (cookie: string, name: string) =>
   cookie.match(new RegExp(`(?:^|;)\\s*${name}=([^;]*)`))?.[1] || ''
 
@@ -297,7 +317,7 @@ export default {
           dirid: diss.dirid,
           name: diss.dissname || diss.diss_name || diss.title || '未知歌单',
           cover: cover,
-          songCount: diss.song_cnt || diss.songCount || 0,
+          songCount: pickSongCount(diss),
           desc: diss.dissdesc || diss.desc || '',
           isFavorites: diss.dirid === 201,
           isCollected: false,
@@ -828,7 +848,7 @@ export default {
         dirid: p.dirId,
         name: p.dirName,
         cover: p.picUrl || p.bigpicUrl || '',
-        songCount: p.songNum || 0,
+        songCount: pickSongCount(p),
         desc: p.desc || '',
         isFavorites: p.dirId === 201,
         isCollected: false,
@@ -890,7 +910,7 @@ export default {
 
       const data = body.req_0?.data || {}
       const songs = data.songlist || []
-      const total = data.dirinfo?.songnum || 0
+      const total = pickSongCount(data.dirinfo)
 
       return {
         list: songs.map((song: any) => ({
@@ -911,7 +931,7 @@ export default {
         dirInfo: {
           id: data.dirinfo?.id,
           name: data.dirinfo?.title,
-          songCount: data.dirinfo?.songnum,
+          songCount: pickSongCount(data.dirinfo),
         },
       }
     } catch (error: any) {
@@ -973,7 +993,7 @@ export default {
           dirid: p.dirId,
           name: p.name,
           cover: p.logo || p.albumPicUrl || '',
-          songCount: p.songnum || 0,
+          songCount: pickSongCount(p),
           desc: '',
           isFavorites: false,
           isCollected: true,
@@ -1467,7 +1487,7 @@ export default {
           publishTime: item.pubtime
             ? new Date(Number(item.pubtime) * 1000).toISOString().slice(0, 10)
             : item.time_public || '',
-          size: item.songnum ?? 0,
+          size: pickSongCount(item),
           source: 'tx',
         })),
         total,

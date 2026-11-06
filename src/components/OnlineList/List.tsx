@@ -49,6 +49,9 @@ export interface ListProps {
   forcePlayList?: boolean
   playingId?: string | null
   listId?: string
+  /** Playlist identity, used for long-press locating only (`listId` may be a UI sentinel
+   *  such as `search` / `album`) */
+  locateListId?: string
   onListUpdate?: (list: LX.Music.MusicInfoOnline[]) => void
   variant?: 'default' | 'card'
   showIndex?: boolean
@@ -77,6 +80,7 @@ const List = forwardRef<ListType, ListProps>(
       onEnterSelection,
       onRefresh,
       listId,
+      locateListId,
       onLoadMore,
       onPlayList,
       progressViewOffset,
@@ -167,7 +171,7 @@ const List = forwardRef<ListType, ListProps>(
           if ((forcePlayList || settingState.setting['list.isClickPlayList']) && onPlayList) {
             onPlayList(index)
           } else {
-            handlePlay(currentList[index])
+            handlePlay(currentList[index], locateListId)
           }
         }
       })

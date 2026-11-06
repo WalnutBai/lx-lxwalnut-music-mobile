@@ -426,9 +426,42 @@ export default forwardRef<PlayerPlaylistType, { customTitle?: string }>((props, 
             numColumns={columnCount}
             columnWrapperStyle={columnCount > 1 ? styles.row : undefined}
             renderItem={renderItem}
-            keyExtractor={(item, index) => ('progress' in item ? item.id : item.id + index)}
+            /*
+              2026-11-05, first report: "playing the last track again left the top two rows unrendered".
+              The key used to be `item.id + index`. When `id` is numeric that `+` is arithmetic
+              addition, so different (id, index) pairs collide into one key (id=100,index=1 and
+              id=99,index=2 both produce 101). React treats collided keys as the same row, so rows
+              get dropped or mismatched. The list also contains a `progress` row (the now-playing
+              marker) which moves with playback and therefore shifts the index of every row after
+              it, so each track change or append remounted a large part of the list.
+              The key is now position-independent (id + source + meta.songId): appending or
+              inserting rows no longer affects existing ones.
+            */
+            /*
+              2026-11-05, second report: "rows of the play queue occasionally do not render".
+              The version above dropped `index` (`source_id_songId`). That is stable, but when the
+              same song is queued twice (recommend-stream refill, manual duplicate add) the keys are
+              identical, React treats them as one row and one of them is swallowed.
+              `index` must therefore stay for uniqueness, and it must be concatenated as a string:
+              `item.id + index` with a numeric id is addition, which is exactly what caused the
+              earlier "top two rows not rendered" bug. Do not reintroduce it.
+            */
+            keyExtractor={(item, index) =>
+              'progress' in item
+                ? `progress_${index}`
+                : `${item.source}_${item.id}_${(item as any).meta?.songId ?? ''}_${index}`
+            }
             initialScrollIndex={openIndexRef.current}
-            initialNumToRender={10}
+            initialNumToRender={12}
+            /*
+              2026-11-05: on Android, `getItemLayout` + `initialScrollIndex` + the default clipping
+              window leaves a few rows blank for a moment when opening or scrolling, until they are
+              painted later. Disabling the clipping window and enlarging the retention window is the
+              standard RN workaround.
+            */
+            removeClippedSubviews={false}
+            windowSize={11}
+            maxToRenderPerBatch={12}
             getItemLayout={getItemLayout}
             scrollEventThrottle={50}
             onScroll={(e) => {

@@ -58,6 +58,7 @@ export default memo(
         picUrl: item.picUrl,
         size: item.size,
         publishTime: item.publishTime,
+        numericAlbumId: txAlbumId ?? undefined,
       }
       navigations.pushAlbumDetailScreen(
         commonState.componentIds[commonState.componentIds.length - 1]?.id!,

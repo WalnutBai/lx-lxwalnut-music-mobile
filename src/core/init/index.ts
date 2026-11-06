@@ -118,11 +118,11 @@ export default async () => {
   bootLog('Playback Service Registered.')
   await initPlayer(setting)
   bootLog('Player inited.')
+  await dataInit(setting)
+  bootLog('Data inited.')
   bootLog('Fix corrupted source fields start.')
   await fixCorruptedSourceFields()
   bootLog('Fix corrupted source fields done.')
-  await dataInit(setting)
-  bootLog('Data inited.')
   await initCommonState(setting)
   bootLog('Common State inited.')
 

@@ -16,8 +16,10 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.util.Log;
 import android.widget.RemoteViews;
 
@@ -61,6 +63,15 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    // Only our own process may drive playback through the widget buttons.
+    // APPWIDGET_UPDATE / ACTION_UPDATE_WIDGET come from the system and are never
+    // uid-checked; a signature-permission approach would block the system's own
+    // broadcasts, so the check lives here instead of in the manifest.
+    private boolean isTrustedControlSender() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true;
+        return getSentFromUid() == Process.myUid();
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
@@ -71,6 +82,10 @@ public class MusicWidgetProvider extends AppWidgetProvider {
             case ACTION_PLAY_PAUSE:
             case ACTION_PREV:
             case ACTION_NEXT:
+                if (!isTrustedControlSender()) {
+                    Log.w(TAG, "dropped widget control action from uid=" + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ? getSentFromUid() : -1));
+                    break;
+                }
                 // Forward the action to the music service via INTERNAL broadcast
                 String internalAction = action.replace("widget.", "widget.INTERNAL_");
                 Intent serviceIntent = new Intent(internalAction);

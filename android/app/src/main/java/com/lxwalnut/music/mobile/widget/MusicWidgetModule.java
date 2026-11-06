@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.util.Log;
 
 
@@ -53,6 +55,14 @@ public class MusicWidgetModule extends ReactContextBaseJavaModule {
         widgetActionReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
+                // Same-uid only: the provider re-broadcasts these internally, so a
+                // third-party app could otherwise drive playback directly and skip
+                // the provider's own sender check.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        && getSentFromUid() != Process.myUid()) {
+                    Log.w(TAG, "dropped internal widget action from uid=" + getSentFromUid());
+                    return;
+                }
                 String action = intent.getAction();
                 if (action == null) return;
                 
@@ -82,7 +92,12 @@ public class MusicWidgetModule extends ReactContextBaseJavaModule {
         filter.addAction(MusicWidgetProvider.INTERNAL_ACTION_PLAY_PAUSE);
         filter.addAction(MusicWidgetProvider.INTERNAL_ACTION_PREV);
         filter.addAction(MusicWidgetProvider.INTERNAL_ACTION_NEXT);
-        reactContext.registerReceiver(widgetActionReceiver, filter);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            reactContext.registerReceiver(widgetActionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            // Pre-33 has no flag API; the uid check in onReceive is the guard there.
+            reactContext.registerReceiver(widgetActionReceiver, filter);
+        }
     }
 
     @Override

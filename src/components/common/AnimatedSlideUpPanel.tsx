@@ -92,6 +92,15 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
     const overlayHost = useOverlayHost()
     const hostKeyRef = useRef('')
     if (!hostKeyRef.current) hostKeyRef.current = createOverlayKey()
+    const portal = inline && overlayHost != null
+    /**
+     * keepMounted + portal: keep the **same** component tree mounted while hidden (see the
+     * comment on content below). Such a panel has already been laid out once while hidden, and
+     * show() will not fire onLayout again, so laidOutRef decides whether the "wait for layout,
+     * then prewarm" path can be skipped.
+     */
+    const keepAlive = keepMounted && portal
+    const laidOutRef = useRef(false)
 
     const clearFallback = useCallback(() => {
       if (fallbackTimerRef.current) {
@@ -143,12 +152,25 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       pendingOpenRef.current = true
       setIsVisible(true)
       clearFallback()
+      if (keepAlive && laidOutRef.current) {
+        // The tree stayed mounted while hidden (keepMounted), so this show produces no new
+        // layout and onLayout will not fire. Waiting two frames lets the "visible" commit land
+        // on screen before the slide-up starts; starting earlier moves first and paints after,
+        // which shows as a jump. This also saves the 350ms fallback timer.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!pendingOpenRef.current || !openedRef.current) return
+            startOpenAnimation()
+          })
+        })
+        return
+      }
       fallbackTimerRef.current = setTimeout(() => {
         fallbackTimerRef.current = null
         if (!pendingOpenRef.current || !openedRef.current) return
         startOpenAnimation()
       }, PREHEAT_FALLBACK_MS)
-    }, [clearFallback, hiddenOffset, hideNavigationBar, hideStatusBar, offset, startOpenAnimation])
+    }, [clearFallback, hiddenOffset, hideNavigationBar, hideStatusBar, keepAlive, offset, startOpenAnimation])
 
     const hide = useCallback(() => {
       if (!openedRef.current) return
@@ -218,6 +240,7 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
 
     const handlePanelLayout = useCallback(
       (event: LayoutChangeEvent) => {
+        laidOutRef.current = true
         onHeightChange?.(event.nativeEvent.layout.height)
         if (!pendingOpenRef.current) return
         let frames = PREHEAT_FRAMES
@@ -247,42 +270,50 @@ const AnimatedSlideUpPanel = forwardRef<AnimatedSlideUpPanelType, Props>(
       [hiddenOffset]
     )
 
-    const portal = inline && overlayHost != null
-    const hiddenButKeepMounted = keepMounted && portal && !isVisible
-    const content = isVisible ? (
-      <View style={styles.overlay}>
-        <TouchableWithoutFeedback onPress={hide}>
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              showBackdrop && styles.backdrop,
-              showBackdrop && backdropAnimatedStyle,
-            ]}
-          />
-        </TouchableWithoutFeedback>
-        <Animated.View
-          onLayout={handlePanelLayout}
-          style={[
-            styles.panel,
-            inline
-              ? { bottom: keyboardOffset }
-              : { bottom: -bottomInset + keyboardOffset, paddingBottom: bottomInset },
-            
-            height == null ? styles.panelAuto : { height },
-            panelAnimatedStyle,
-          ]}
+    /*
+      2026-11-05: the hidden state **must share the same tree** as the visible one. The hidden
+      state used to be a different structure (no backdrop / Animated.View / onLayout), so every
+      toggle made React unmount and rebuild that subtree: child panels inside it (for example the
+      QuickActions sub-panel in playback settings, or the sleep-timer dialog) received fresh
+      instances with reset internal state, which looked like "the sub-panel closes itself right
+      after opening". Now hiding only flips pointerEvents / opacity; the tree keeps its hierarchy
+      and node types, and the single structural difference is backdrop rendered as null, which
+      does not trigger a rebuild because its position is unchanged.
+    */
+    const hiddenButKeepMounted = keepAlive && !isVisible
+    const content =
+      isVisible || hiddenButKeepMounted ? (
+        <View
+          style={[styles.overlay, hiddenButKeepMounted && styles.overlayInert]}
+          pointerEvents={hiddenButKeepMounted ? 'none' : 'auto'}
         >
-          {children}
-        </Animated.View>
-      </View>
-    ) : hiddenButKeepMounted ? (
-      
-      <View style={[styles.overlay, { opacity: 0 }]} pointerEvents="none">
-        <View style={[styles.panel, height == null ? styles.panelAuto : { height }]}>
-          {children}
+          {isVisible ? (
+            <TouchableWithoutFeedback onPress={hide}>
+              <Animated.View
+                style={[
+                  StyleSheet.absoluteFill,
+                  showBackdrop && styles.backdrop,
+                  showBackdrop && backdropAnimatedStyle,
+                ]}
+              />
+            </TouchableWithoutFeedback>
+          ) : null}
+          <Animated.View
+            onLayout={handlePanelLayout}
+            style={[
+              styles.panel,
+              inline
+                ? { bottom: keyboardOffset }
+                : { bottom: -bottomInset + keyboardOffset, paddingBottom: bottomInset },
+
+              height == null ? styles.panelAuto : { height },
+              panelAnimatedStyle,
+            ]}
+          >
+            {children}
+          </Animated.View>
         </View>
-      </View>
-    ) : null
+      ) : null
 
     useEffect(() => {
       if (!portal || !overlayHost) return
@@ -332,6 +363,9 @@ const styles = StyleSheet.create({
   backdrop: { backgroundColor: 'transparent' },
   
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 200 },
+  // Hidden state of keepMounted: the tree stays, but draws nothing and takes no touches
+  // (the panel itself has already been moved off screen by translateY).
+  overlayInert: { opacity: 0 },
 })
 
 export default AnimatedSlideUpPanel

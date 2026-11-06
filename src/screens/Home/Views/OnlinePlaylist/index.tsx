@@ -50,15 +50,17 @@ const V3MinePage = memo(() => {
       // Always the last resort: a mounted music list (priority 10) must win.
       priority: -1,
       isActive: () => false,
-      activate: () => {
-        const listId = getPlayingListId()
-        if (!listId) {
+      // Use the key the locator resolved (the preview-list fallback passes `default`) so a
+      // search-queue key never turns into a phantom list page.
+      activate: (_musicInfo, listId) => {
+        const target = listId || getPlayingListId()
+        if (!target) {
           logLocateInfo('mylist_locator: cannot resolve playing list id, abort open')
           return false
         }
-        logLocateInfo(`mylist_locator: open list listId=${listId}`)
+        logLocateInfo(`mylist_locator: open list listId=${target}`)
         global.lx.jumpMyListPosition = true
-        openPlaylist(listId)
+        openPlaylist(target)
         return true
       },
       scroll: () => {},

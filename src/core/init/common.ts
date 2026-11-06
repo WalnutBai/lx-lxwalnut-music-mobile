@@ -10,7 +10,9 @@ import {
   setWySubscribedAlbums,
   setWySubscribedPlaylists,
   setWyUid,
+  setWyVipType,
   setTxLikedSongs,
+  setTxSubscribedPlaylists,
   setTxSubscribedAlbums,
   setKgLikedSongs,
   setKgSubscribedPlaylists,
@@ -94,6 +96,13 @@ export default async (setting: LX.AppSetting) => {
             `APP user_data_init_failed platform=wy stage=fetch reason=${err?.message ?? 'unknown'}`
           )
         })
+    } else {
+      setWyUid('')
+      setWyVipType(0)
+      setWyLikedSongs([])
+      setWyFollowedArtists([])
+      setWySubscribedAlbums([])
+      setWySubscribedPlaylists([])
     }
   }
 
@@ -140,6 +149,7 @@ export default async (setting: LX.AppSetting) => {
       }
     } else {
       setTxLikedSongs([])
+      setTxSubscribedPlaylists([])
       setTxSubscribedAlbums([])
     }
   }
@@ -210,6 +220,7 @@ export default async (setting: LX.AppSetting) => {
       }
     } else {
       setKgLikedSongs([])
+      setKgSubscribedPlaylists([])
     }
   }
 

@@ -6,16 +6,24 @@ import { storageDataPrefix } from '@/config/constant'
 
 const SHOW_SIZE = 18
 const POOL_MIN = 40
+const POOL_TTL_MS = 6 * 60 * 60 * 1000
 
 interface PoolSnapshot {
   savedAt: number
   words: string[]
 }
 
-const loadPool = async (): Promise<string[]> => {
+interface LoadedPool {
+  words: string[]
+  stale: boolean
+}
+
+const loadPool = async (): Promise<LoadedPool> => {
   const saved = await getData<PoolSnapshot>(storageDataPrefix.hotSearchPool)
-  if (!saved || !Array.isArray(saved.words)) return []
-  return normalize(saved.words).slice(0, ALL_POOL_LIMIT)
+  if (!saved || !Array.isArray(saved.words)) return { words: [], stale: true }
+  const words = normalize(saved.words).slice(0, ALL_POOL_LIMIT)
+  const savedAt = typeof saved.savedAt === 'number' ? saved.savedAt : 0
+  return { words, stale: !savedAt || Date.now() - savedAt > POOL_TTL_MS }
 }
 
 const savePool = (words: string[]) => {
@@ -86,7 +94,6 @@ const fetchPool = async (source: Source): Promise<string[]> => {
 }
 
 export const getList = (source: Source, refresh = false): Promise<string[]> => {
-  void refresh
   const task = poolQueue.then(async () => {
     if (source !== 'all') {
       const words = await fetchSource(source)
@@ -96,15 +103,15 @@ export const getList = (source: Source, refresh = false): Promise<string[]> => {
     }
 
     let pool = await loadPool()
-    if (pool.length < POOL_MIN) {
+    if (refresh || pool.stale || pool.words.length < POOL_MIN) {
       const fresh = await fetchPool('all')
       if (fresh.length) {
         await savePool(fresh)
-        pool = fresh
+        pool = { words: fresh, stale: false }
       }
     }
-    if (!pool.length) return hotSearchState.sourceList[source] ?? []
-    return hotSearchActions.setList(source, shuffleTake(pool))
+    if (!pool.words.length) return hotSearchState.sourceList[source] ?? []
+    return hotSearchActions.setList(source, shuffleTake(pool.words))
   })
   poolQueue = task.then(
     () => undefined,

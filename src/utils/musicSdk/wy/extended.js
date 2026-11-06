@@ -164,6 +164,24 @@ const requestCloudPlayerUrl = async (songId, cookie) => {
   return data?.url || ''
 }
 
+const plainRequest = async (url, data = {}) => {
+  const cookie = settingState.setting['common.wy_cookie']
+  if (!cookie) throw new Error('未设置网易云 Cookie')
+  const { body, statusCode } = await httpFetch(`https://music.163.com/api${url}`, {
+    method: 'post',
+    headers: {
+      origin: 'https://music.163.com',
+      Referer: 'https://music.163.com',
+      cookie,
+    },
+    form: data,
+  }).promise
+  if (statusCode !== 200 || body?.code !== 200) {
+    throw new Error(body?.message || `HTTP ${statusCode}，业务码 ${body?.code ?? '缺失'}`)
+  }
+  return body
+}
+
 export default {
   async getPersonalFm() {
     const startedAt = Date.now()
@@ -179,6 +197,15 @@ export default {
       )
       throw error
     }
+  },
+
+  async getRoamSongs({ mode = 'DEFAULT', submode = '', limit = 20 } = {}) {
+    const data = { mode, limit }
+    if (mode === 'SCENE_RCMD' && submode) data.subMode = submode
+    const body = await plainRequest('/v1/radio/get', data)
+    const songs = normalizeRadioList(body)
+    const ids = songs.map((song) => song?.id).filter(Boolean)
+    return ids.length ? (await musicDetailApi.getList(ids, 0, true)).list : []
   },
 
   async getNewAlbums(limit = 30, offset = 0, area = 'ALL') {

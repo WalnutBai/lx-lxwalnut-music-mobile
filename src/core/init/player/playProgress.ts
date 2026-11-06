@@ -13,6 +13,48 @@ import { updateScrobblePlayTime, updateScrobbleTotalTime } from '@/core/player/s
 import { LIST_IDS } from '@/config/constant.ts'
 import listState from '@/store/list/state'
 import { syncLyricClock, stopLyricClock } from '@/core/player/lyricClock'
+import { addPlayHistory } from '@/core/player/playHistory'
+
+const HISTORY_MIN_PLAY_TIME = 5
+
+let historySnapshot: {
+  musicInfo: LX.Music.MusicInfo
+  listId: string | null
+  playTime: number
+  maxTime: number
+} | null = null
+
+const snapshotPlayHistory = (position: number) => {
+  const raw = playerState.playMusicInfo.musicInfo
+  if (!raw) return
+  const musicInfo = 'progress' in raw ? raw.metadata.musicInfo : raw
+  if ('progress' in musicInfo) return
+  const listId = playerState.playMusicInfo.listId
+  historySnapshot = {
+    musicInfo,
+    listId: listId === LIST_IDS.TEMP ? listState.tempListMeta.id : listId,
+    playTime: position,
+    maxTime: playerState.progress.maxPlayTime,
+  }
+}
+
+const flushPlayHistory = () => {
+  const snapshot = historySnapshot
+  historySnapshot = null
+  if (!snapshot || snapshot.playTime < HISTORY_MIN_PLAY_TIME) return
+  void addPlayHistory({
+    musicInfo: snapshot.musicInfo,
+    playTime: Math.floor(snapshot.playTime),
+    maxTime: Math.floor(snapshot.maxTime || 0),
+    listId: snapshot.listId,
+  })
+}
+
+const currentMusicId = () => {
+  const raw = playerState.playMusicInfo.musicInfo
+  if (!raw) return null
+  return 'progress' in raw ? raw.metadata.musicInfo.id : raw.id
+}
 
 const delaySavePlayInfo = throttleBackgroundTimer(() => {
   const listIdToSave = playerState.playMusicInfo.listId
@@ -21,6 +63,8 @@ const delaySavePlayInfo = throttleBackgroundTimer(() => {
     maxTime: playerState.progress.maxPlayTime,
     listId: listIdToSave!,
     index: playerState.playInfo.playIndex,
+    sourceListId: playerState.playMusicInfo.sourceListId ?? null,
+    musicId: currentMusicId(),
   }
 
   if (listIdToSave === LIST_IDS.TEMP) {
@@ -39,6 +83,7 @@ export default () => {
     void getPosition().then((position) => {
       if (!position || id != playerState.musicInfo.id) return
       setNowPlayTime(position)
+      snapshotPlayHistory(position)
       updateScrobblePlayTime(position)
 
       syncLyricClock(
@@ -116,11 +161,13 @@ export default () => {
 
   const handlePause = () => {
     clearUpdateTimeout()
+    flushPlayHistory()
     stopLyricClock(playerState.progress.nowPlayTime * 1000)
   }
 
   const handleStop = () => {
     clearUpdateTimeout()
+    flushPlayHistory()
     setNowPlayTime(0)
     setMaxplayTime(0)
     stopLyricClock(0)
@@ -141,6 +188,8 @@ export default () => {
         maxTime: playerState.progress.maxPlayTime,
         listId: playMusicInfo.listId,
         index: playerState.playInfo.playIndex,
+        sourceListId: playMusicInfo.sourceListId ?? null,
+        musicId: currentMusicId(),
       }
 
       if (playMusicInfo.listId === LIST_IDS.TEMP) {
@@ -164,6 +213,7 @@ export default () => {
 
   AppState.addEventListener('change', (state) => {
     if (state == 'active' && !isScreenOn) handleScreenStateChanged('ON')
+    if (state == 'background') flushPlayHistory()
   })
 
   global.app_event.on('play', handlePlay)

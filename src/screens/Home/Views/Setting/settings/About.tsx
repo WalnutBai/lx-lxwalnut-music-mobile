@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Animated, Easing, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 
+import Clipboard from '@react-native-clipboard/clipboard'
+
 import AppLogo from '@/components/common/AppLogo'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 import { Icon } from '@/components/common/Icon'
@@ -15,20 +17,21 @@ import { updateSetting } from '@/core/common'
 import { checkUpdate, showModal as showVersionModal } from '@/core/version'
 import { openAnnouncement } from '@/core/announcement'
 import { showPactModal } from '@/navigation'
-import { createStyle, openUrl } from '@/utils/tools'
+import { createStyle, openUrl, toast } from '@/utils/tools'
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScaleSoft } from '@/utils/pixelRatio'
 import { setHeaderActions } from '@/screens/Home/Vertical/headerActions'
 import { buildInfo } from '@/config/buildInfo'
 
 const HEADER_ACTIONS_NAV_ID = 'nav_setting'
-const CARD_ANIM_COUNT = 8
+const CARD_ANIM_COUNT = 9
 
 const APP_NAME = 'LX-X Music'
 const REPO = 'https://github.com/WalnutBai/lx-lxwalnut-music-mobile'
 const ORIGINAL_REPO = 'https://github.com/souvenp/lx-netease-music-mobile'
 const UPSTREAM_REPO = 'https://github.com/lyswhut/lx-music-mobile'
 const REFERENCE_REPO = 'https://github.com/Toskysun/MusicFree'
+const COMMUNITY_GROUP = '739539492'
 
 const useScale = () => {
   const { width } = useWindowSize()
@@ -239,6 +242,11 @@ export default memo(() => {
 
   const handleOpenVersionModal = () => {
     void showVersionModal()
+  }
+
+  const handleCopyCommunityGroup = () => {
+    void Clipboard.setString(COMMUNITY_GROUP)
+    toast(t('copied_to_clipboard'))
   }
 
   const handleOpenAnnouncement = useCallback(async () => {
@@ -457,6 +465,16 @@ export default memo(() => {
         }}
       >
         <LinkValue url={REFERENCE_REPO} />
+      </Card>
+
+      <Card
+        title="交流群"
+        height={cardHeight}
+        opacity={cardAnims[8].opacity}
+        scale={cardAnims[8].scale}
+        onPress={handleCopyCommunityGroup}
+      >
+        <LinkValue url={COMMUNITY_GROUP} />
       </Card>
 
       <Dialog ref={disclaimerRef} title="免责声明" width="86%">

@@ -337,6 +337,13 @@ export default {
         // desc: body.result.info.list_desc,
         author: info.username,
         // play_count: formatPlayCount(info.count),
+        /*
+          2026-11-05: collecting a playlist (`user.subscribePlaylist`) needs
+          `list_create_userid`, which is simply the playlist author's userid.
+          `ListDetailInfo.info.userId` already carries that slot, so filling it here lets
+          "collect to KuGou" work without issuing a second detail request.
+        */
+        userId: info.userid,
       },
     }
   },

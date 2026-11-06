@@ -17,7 +17,12 @@ import { useSettingValue } from '@/store/setting/hook'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import searchMusicState from '@/store/search/music/state'
 import searchState, { type SearchType } from '@/store/search/state'
-import { addHistoryWord, clearHistoryList, getSearchHistory } from '@/core/search/search'
+import {
+  addHistoryWord,
+  clearHistoryList,
+  getSearchHistory,
+  removeHistoryWord,
+} from '@/core/search/search'
 import { startMusicRecognition } from '@/core/musicRecognition'
 import { getList as getHotSearchList } from '@/core/hotSearch'
 
@@ -90,11 +95,29 @@ const PLATFORM_NAMES: Partial<Record<PlatformId, string>> = {
   bilibili: '哔哩',
 }
 
+/**
+ * Type -> available platforms. The **only** source of truth is what
+ * `src/utils/musicSdk/<platform>/` actually exports, not the reference table kept elsewhere.
+ *
+ * 2026-11-05 the user reported "Migu shows up under albums, and Migu cannot search albums at
+ * all". That reference table lists Migu there because its own backend implements
+ * `miguSearchAlbums`, which **this repo does not have**:
+ * - `mg/musicSearch.js` exports `search` only (no `searchSinger/searchAlbum/searchMv`)
+ * - `kw/musicSearch.js` also exports `search` only, and `bilibili` likewise has just `search`
+ * - songlists go through another module, `musicSdk[platform].songList.search`
+ *   (`core/search/songlist.ts:68`); `songList.js` ships tx/wy/kg/kw/mg and no bilibili
+ * Current state (re-check before editing with
+ * `grep -n "export" src/utils/musicSdk/<platform>/musicSearch.js`):
+ * 6 platforms for songs, 5 for songlists, 3 for singer/album/MV (tx/wy/kg).
+ *
+ * `typesForPlatform()` is the inverse table of this one and must always stay in sync, so editing
+ * here also edits which type a platform lands on after switching source.
+ */
 const PLATFORMS_BY_TYPE: Record<SearchType, PlatformId[]> = {
   music: ['tx', 'wy', 'kg', 'kw', 'mg', 'bilibili'],
   songlist: ['tx', 'wy', 'kg', 'kw', 'mg'],
   singer: ['tx', 'wy', 'kg'],
-  album: ['tx', 'wy', 'kg', 'mg'],
+  album: ['tx', 'wy', 'kg'],
   mv: ['tx', 'wy', 'kg'],
 }
 
@@ -128,10 +151,11 @@ interface WordColumnBoardProps {
   hostWidth: number
   color: string
   onSelect: (word: string) => void
+  onLongPress?: (word: string) => void
 }
 
 const WordColumnBoard = memo(
-  ({ words, rowsPerColumn, hostWidth, color, onSelect }: WordColumnBoardProps) => {
+  ({ words, rowsPerColumn, hostWidth, color, onSelect, onLongPress }: WordColumnBoardProps) => {
     const showRank = true
     const rankWidth = words.length >= 100 ? S.boardRankWidth3 : S.boardRankWidth
     const leadWidth = rankWidth + S.boardRankGap
@@ -168,6 +192,7 @@ const WordColumnBoard = memo(
                   key={`${columnIndex}_${word}`}
                   activeOpacity={0.7}
                   onPress={() => onSelect(word)}
+                  onLongPress={onLongPress ? () => onLongPress(word) : undefined}
                   style={[styles.boardRow, { height: S.boardRowH }]}
                 >
                   {showRank ? (
@@ -226,6 +251,8 @@ const Chip = memo(({ label, selected, onPress }: ChipProps) => {
   )
 })
 
+const SEARCH_DEBOUNCE_MS = 300
+
 let hotCache: string[] = []
 
 const SearchPage = memo(() => {
@@ -238,6 +265,8 @@ const SearchPage = memo(() => {
 
   const listRef = useRef<ListType>(null)
   const inputRef = useRef<RNTextInput>(null)
+  const keywordRef = useRef('')
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [keyword, setKeyword] = useState('')
   const [type, setType] = useState<SearchType>('music')
@@ -247,9 +276,13 @@ const SearchPage = memo(() => {
   const [selectedList, setSelectedList] = useState<ListInfoItem | null>(null)
 
   const [hotWords, setHotWords] = useState<string[]>(hotCache)
+  const [hotLoading, setHotLoading] = useState(false)
+  const [hotError, setHotError] = useState(false)
   const [history, setHistory] = useState<string[]>([])
 
   const onlineVisibility = useSettingValue('online.platformVisibility')
+  const isShowHotSearch = useSettingValue('search.isShowHotSearch')
+  const isShowHistorySearch = useSettingValue('search.isShowHistorySearch')
   const availableSources = useMemo(() => {
     const runtime = runtimeSources().filter((id) => isOnlinePlatformVisible(id, 'search'))
     return (id: PlatformId) => runtime.includes(id)
@@ -297,73 +330,138 @@ const SearchPage = memo(() => {
   }, [type, source, availableSources])
 
   const loadHot = useCallback((refresh = false) => {
+    setHotLoading(true)
+    setHotError(false)
     void getHotSearchList('all', refresh)
       .then((words) => {
-        if (!words.length) return
+        if (!words.length) {
+          setHotError(true)
+          return
+        }
         hotCache = words
         setHotWords(words)
       })
-      .catch(() => {})
+      .catch(() => {
+        setHotError(true)
+      })
+      .finally(() => {
+        setHotLoading(false)
+      })
   }, [])
 
   useEffect(() => {
-    loadHot()
     void getSearchHistory().then((list) => setHistory([...list]))
-  }, [loadHot])
+  }, [])
 
   useEffect(() => {
-    if (!keyword) return
-    listRef.current?.loadList(keyword, source as unknown as LX.OnlineSource, type)
-  }, [keyword, source, type, searchSeq])
+    if (!isShowHotSearch) return
+    loadHot()
+  }, [loadHot, isShowHotSearch])
 
-  const handleSubmit = useCallback((text: string) => {
-    const trimmed = text.trim()
-    inputRef.current?.blur()
-    setSelectedList(null)
-    if (!trimmed) {
-      setKeyword('')
-      return
+  const cancelPendingSearch = useCallback(() => {
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current)
+      searchTimerRef.current = null
     }
-    setKeyword(trimmed)
-    setSearchSeq((seq) => seq + 1)
-    void addHistoryWord(trimmed).then(() => {
-      setHistory([...searchState.historyList])
-    })
   }, [])
 
-  const handlePickWord = useCallback((word: string) => {
-    setCurtainOpen(false)
-    setSelectedList(null)
-    setKeyword(word)
-    setSearchSeq((seq) => seq + 1)
-    void addHistoryWord(word).then(() => {
-      setHistory([...searchState.historyList])
-    })
-  }, [])
+  const runSearch = useCallback(
+    (text: string) => {
+      if (!text) return
+      listRef.current?.loadList(text, source as unknown as LX.OnlineSource, type)
+    },
+    [source, type]
+  )
 
-  const handleTypeChange = useCallback((next: SearchType) => {
-    setCurtainOpen(false)
-    setType(next)
-    setSelectedList(null)
-  }, [])
+  const scheduleSearch = useCallback(() => {
+    cancelPendingSearch()
+    searchTimerRef.current = setTimeout(() => {
+      searchTimerRef.current = null
+      runSearch(keywordRef.current)
+    }, SEARCH_DEBOUNCE_MS)
+  }, [cancelPendingSearch, runSearch])
 
-  const handleSourceChange = useCallback((next: PlatformId) => {
-    setSource(next)
-    const supported = typesForPlatform(next)
-    setType((current) => (supported.includes(current) ? current : supported[0]))
-    setSelectedList(null)
-  }, [])
+  useEffect(() => cancelPendingSearch, [cancelPendingSearch])
+
+  useEffect(() => {
+    runSearch(keywordRef.current)
+  }, [runSearch, searchSeq])
+
+  const handleSubmit = useCallback(
+    (text: string) => {
+      const trimmed = text.trim()
+      cancelPendingSearch()
+      inputRef.current?.blur()
+      setSelectedList(null)
+      keywordRef.current = trimmed
+      if (!trimmed) {
+        setKeyword('')
+        return
+      }
+      setKeyword(trimmed)
+      setSearchSeq((seq) => seq + 1)
+      void addHistoryWord(trimmed).then(() => {
+        setHistory([...searchState.historyList])
+      })
+    },
+    [cancelPendingSearch]
+  )
+
+  const handlePickWord = useCallback(
+    (word: string) => {
+      cancelPendingSearch()
+      setCurtainOpen(false)
+      setSelectedList(null)
+      keywordRef.current = word
+      setKeyword(word)
+      setSearchSeq((seq) => seq + 1)
+      void addHistoryWord(word).then(() => {
+        setHistory([...searchState.historyList])
+      })
+    },
+    [cancelPendingSearch]
+  )
+
+  const handleTypeChange = useCallback(
+    (next: SearchType) => {
+      cancelPendingSearch()
+      setCurtainOpen(false)
+      setType(next)
+      setSelectedList(null)
+    },
+    [cancelPendingSearch]
+  )
+
+  const handleSourceChange = useCallback(
+    (next: PlatformId) => {
+      cancelPendingSearch()
+      setSource(next)
+      const supported = typesForPlatform(next)
+      setType((current) => (supported.includes(current) ? current : supported[0]))
+      setSelectedList(null)
+    },
+    [cancelPendingSearch]
+  )
 
   const handleClearHistory = useCallback(() => {
     clearHistoryList()
     setHistory([])
   }, [])
 
+  const handleRemoveHistoryWord = useCallback((word: string) => {
+    const index = searchState.historyList.indexOf(word)
+    if (index < 0) return
+    removeHistoryWord(index)
+    setHistory([...searchState.historyList])
+  }, [])
+
   const handleClearInput = useCallback(() => {
+    cancelPendingSearch()
+    keywordRef.current = ''
     setKeyword('')
     setSelectedList(null)
     setCurtainOpen(false)
-  }, [])
+  }, [cancelPendingSearch])
 
   const showDiscovery = keyword.length === 0
   const boardHostWidth =
@@ -410,8 +508,14 @@ const SearchPage = memo(() => {
               value={keyword}
               returnKeyType="search"
               onChangeText={(text) => {
+                keywordRef.current = text
                 setKeyword(text)
-                if (!text) setSelectedList(null)
+                if (!text) {
+                  cancelPendingSearch()
+                  setSelectedList(null)
+                  return
+                }
+                scheduleSearch()
               }}
               onSubmitEditing={({ nativeEvent }) => handleSubmit(nativeEvent.text)}
             />
@@ -508,37 +612,65 @@ const SearchPage = memo(() => {
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.sectionRow}>
-              <Text size={S.sectionTitleFont} color={theme['c-font']} style={styles.sectionTitle}>
-                {t('search_hot_search')}
-              </Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={() => loadHot(true)}>
-                <Text size={S.sectionActionFont} color={theme['c-font-label']}>
-                  {t('search_hot_search_refresh')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <View
-              style={[
-                styles.boardBox,
-                {
-                  backgroundColor: surface.surface,
-                  borderColor: surface.border,
-                },
-              ]}
-            >
-              {hotWords.length ? (
-                <WordColumnBoard
-                  words={hotWords}
-                  rowsPerColumn={S.hotRowsPerColumn}
-                  hostWidth={boardHostWidth}
-                  color={theme['c-font']}
-                  onSelect={handlePickWord}
-                />
-              ) : null}
-            </View>
+            {isShowHotSearch ? (
+              <>
+                <View style={styles.sectionRow}>
+                  <Text
+                    size={S.sectionTitleFont}
+                    color={theme['c-font']}
+                    style={styles.sectionTitle}
+                  >
+                    {t('search_hot_search')}
+                  </Text>
+                  <TouchableOpacity activeOpacity={0.7} onPress={() => loadHot(true)}>
+                    <Text size={S.sectionActionFont} color={theme['c-font-label']}>
+                      {t('search_hot_search_refresh')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {hotWords.length || hotLoading || hotError ? (
+                  <View
+                    style={[
+                      styles.boardBox,
+                      {
+                        backgroundColor: surface.surface,
+                        borderColor: surface.border,
+                      },
+                    ]}
+                  >
+                    {hotWords.length ? (
+                      <WordColumnBoard
+                        words={hotWords}
+                        rowsPerColumn={S.hotRowsPerColumn}
+                        hostWidth={boardHostWidth}
+                        color={theme['c-font']}
+                        onSelect={handlePickWord}
+                      />
+                    ) : hotLoading ? (
+                      <Text
+                        size={S.sectionActionFont}
+                        color={theme['c-font-label']}
+                        style={styles.boardState}
+                      >
+                        {t('list_loading')}
+                      </Text>
+                    ) : (
+                      <TouchableOpacity activeOpacity={0.7} onPress={() => loadHot(true)}>
+                        <Text
+                          size={S.sectionActionFont}
+                          color={theme['c-font-label']}
+                          style={styles.boardState}
+                        >
+                          {t('list_error')}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
 
-            {history.length ? (
+            {isShowHistorySearch && history.length ? (
               <>
                 <View style={styles.sectionRow}>
                   <Text
@@ -569,6 +701,7 @@ const SearchPage = memo(() => {
                     hostWidth={boardHostWidth}
                     color={theme['c-font']}
                     onSelect={handlePickWord}
+                    onLongPress={handleRemoveHistoryWord}
                   />
                 </View>
               </>
@@ -588,7 +721,21 @@ const SearchPage = memo(() => {
       {selectedList ? (
         <SlideInFromRight onClosed={() => setSelectedList(null)}>
           {(close) => (
-            <SonglistDetail info={selectedList} onBack={close} initialScrollToInfo={null} />
+            /*
+              ⚠️ 2026-11-05 user requirement: playlists found by search only offer the
+              collect entry on QQ / NetEase; every other platform shows no collect button.
+              Passing `showSubscribe` makes the left "collect playlist" action target the
+              platform subscription (no longer a local collect), and
+              `SonglistDetail.showSubscribeButton` (true only for wy / tx) decides whether
+              it renders. On other platforms (kugou / kuwo / migu / bilibili) both the
+              left and right collect buttons are absent.
+            */
+            <SonglistDetail
+              info={selectedList}
+              onBack={close}
+              initialScrollToInfo={null}
+              showSubscribe
+            />
           )}
         </SlideInFromRight>
       ) : null}
@@ -712,6 +859,10 @@ const styles = createStyle({
     padding: S.boardBoxPadding,
     borderRadius: S.boardBoxRadius,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  boardState: {
+    paddingVertical: 12,
+    textAlign: 'center',
   },
   boardRow: {
     flexDirection: 'row',

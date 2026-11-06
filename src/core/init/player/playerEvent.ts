@@ -5,6 +5,7 @@ import { getPosition, isEmpty, setStop, setResource } from '@/plugins/player'
 import { getCurrentTrack } from '@/plugins/player/playList'
 import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
+import { extendStreamOnPlayingLastSong } from '@/core/recommendStream'
 import { setNowPlayTime } from '@/core/player/progress'
 import { updateScrobbleInfo } from '@/core/player/scrobble'
 import { resetFailedSkipCount } from '@/core/player/failureGuard'
@@ -39,6 +40,13 @@ export default () => {
   }
 
   const handleLoadstart = () => {
+    /*
+      Augment the recommend stream as soon as its last song starts loading, which is the
+      behaviour the user asked for. Hooking `playerLoadstart` is what makes it reliable:
+      that event fires on every song start, while waiting for "playback ended" misses the
+      timing of automatic switches.
+    */
+    void extendStreamOnPlayingLastSong().catch(() => false)
     if (global.lx.isPlayedStop) return
     if (!getPlayIntent()) {
       console.log('[PLAYER][play] no_play_intent reason=paused_seek_or_buffering action=skip')
@@ -49,6 +57,12 @@ export default () => {
   }
 
   const handlePlaying = () => {
+    /*
+      `playerLoadstart` can fire before the playback state has refreshed, automatic track
+      switches being the obvious case, so check once more when sound actually starts.
+      Two timings that both fire is deliberate belt-and-braces, not a duplicate call.
+    */
+    void extendStreamOnPlayingLastSong().catch(() => false)
     setStatusText('')
     clearLoadingTimeout()
 

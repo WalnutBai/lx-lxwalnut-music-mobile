@@ -113,20 +113,6 @@ export default memo(
         })
     }
 
-    const followButton =
-      source !== 'tx' && source !== 'kg' ? (
-        <TouchableOpacity style={styles.followButton} onPress={toggleFollow}>
-          <Icon
-            name={isFollowed ? 'love-filled' : 'love'}
-            color={isFollowed ? theme['c-liked'] : theme['c-font']}
-            size={16}
-          />
-          <Text size={12} color={theme['c-font']} style={styles.followText}>
-            {isFollowed ? '已关注' : '关注'}
-          </Text>
-        </TouchableOpacity>
-      ) : null
-
     const statsRow = (
       <>
         {songCount > 0 ? (
@@ -145,9 +131,12 @@ export default memo(
             style={styles.similarInline}
             onPress={() =>
               similarArtistsModalRef.current?.show({
-                id: artist?.mid || artist?.id,
+                // `artist` is the raw API object and carries no source field, so the page-level
+                // source has to be used. Falling back to 'wy' would let a QQ artist page ask
+                // NetEase for similar artists with a QQ artistMid and get a 400 parameter error.
+                id: source === 'tx' ? artist?.mid || artist?.id : artist?.id || artist?.mid,
                 name: artistName,
-                source: artist?.source,
+                source,
               })
             }
           >
@@ -165,6 +154,15 @@ export default memo(
         <ListControlPanel
           songCount={songCount > 0 ? songCount : (songs.list?.length ?? 0)}
           onPlayAll={onPlayAll}
+          /*
+            2026-11-05 user requirement: drop the "follow" heart in the top-right corner and
+            move it down into "collect artist". It calls the same platform endpoint (NetEase
+            `artist/sub|unsub`, i.e. `wyApi.followSinger`), so collecting an artist matches how
+            playlists and albums are collected.
+          */
+          onCollect={source === 'wy' ? toggleFollow : undefined}
+          collectLabel={isFollowed ? '已收藏' : '收藏歌手'}
+          isCollected={isFollowed}
           onBatchOperate={onBatchOperate}
           onSearchPress={onToggleSearch}
         />
@@ -172,6 +170,11 @@ export default memo(
         <ListControlPanel
           countText={albumCount > 0 ? `${albumCount} 张专辑` : undefined}
           onPlayAll={onPlayAll}
+          /* Same as above: the album tab keeps collect-artist too (an artist-level action,
+             independent of the active tab) */
+          onCollect={source === 'wy' ? toggleFollow : undefined}
+          collectLabel={isFollowed ? '已收藏' : '收藏歌手'}
+          isCollected={isFollowed}
           onSearchPress={onToggleSearch}
         />
       )
@@ -300,8 +303,7 @@ export default memo(
               platformColor={source ? SOURCE_BRAND_COLORS[source] : undefined}
               desc={description}
               isLandscape={isLandscape}
-              titleExtra={followButton}
-              stats={statsRow}
+                stats={statsRow}
             />
           }
           panel={panel}
@@ -321,16 +323,6 @@ export default memo(
 const styles = createStyle({
   container: {
     width: '100%',
-  },
-  followButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 30,
-    paddingHorizontal: 12,
-    borderRadius: 15,
-  },
-  followText: {
-    marginLeft: 4,
   },
   statGap: {
     marginLeft: 10,

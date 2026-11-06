@@ -64,11 +64,12 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
   const albumParam = source === 'tx' ? albumInfo.mid : albumInfo.id
   const albumId = albumInfo.mid || albumInfo.id
   const playListId = `album_${albumId}`
+  const txNumericAlbumId = albumDetail.info?.numericAlbumId ?? albumInfo.numericAlbumId
 
   const supportsOnlineCollect = source === 'wy' || source === 'tx'
 
   const isWySubscribed = useIsWyAlbumSubscribed(albumInfo.id)
-  const isTxSubscribed = useIsTxAlbumSubscribed(albumInfo.numericAlbumId)
+  const isTxSubscribed = useIsTxAlbumSubscribed(txNumericAlbumId)
   const isSubscribed = source === 'tx' ? isTxSubscribed : isWySubscribed
 
   const isCollected = useMemo(() => {
@@ -179,7 +180,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
 
   const toggleSubscribe = useCallback(() => {
     if (source === 'tx') {
-      const numericId = albumInfo.numericAlbumId
+      const numericId = txNumericAlbumId
       if (!numericId) {
         toast('正在加载专辑信息，请稍后...')
         return
@@ -235,7 +236,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
       .catch((err: any) => {
         toast(`操作失败: ${err.message}`)
       })
-  }, [source, albumInfo, isTxSubscribed, isSubscribed])
+  }, [source, albumInfo, txNumericAlbumId, isTxSubscribed, isSubscribed])
 
   const handleCollect = useCallback(() => {
     void handleCollectAlbum({
@@ -314,10 +315,16 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
         detailInfo={detailInfo}
         componentId={componentId}
         collectMode={supportsOnlineCollect ? 'online' : 'local'}
-        isCollected={isCollected}
-        collectLabel={t(isCollected ? 'update_album' : 'collect_album')}
-        onCollect={handleCollect}
-        onSubscribePress={supportsOnlineCollect ? toggleSubscribe : undefined}
+        /*
+          2026-11-05 user requirement: collecting an album goes through the **platform API**,
+          the same way playlists and artists do: NetEase `weapi/album/sub|unsub`, QQ its own
+          subscribe endpoint, and other platforms offer no collect at all (button not
+          rendered). The left button used to be "collect into my local list"; it is platform
+          collect now, and the heart on the right is gone.
+        */
+        isCollected={isSubscribed}
+        collectLabel={t(isSubscribed ? 'update_album' : 'collect_album')}
+        onCollect={supportsOnlineCollect ? toggleSubscribe : undefined}
         isSubscribed={isSubscribed}
         showSearchBar={showSearchBar}
         searchText={searchText}
@@ -376,6 +383,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
             componentId={componentId}
             ref={listRef}
             listId="album"
+            locateListId={playListId}
             forcePlayList={true}
             onPlayList={handlePlayList}
             onLoadMore={() => {}}

@@ -1,6 +1,6 @@
 import commonState from '@/store/common/state'
 import { setNavActiveId } from '@/core/common'
-import type { NAV_ID_Type } from '@/config/constant'
+import { COMPONENT_IDS, type NAV_ID_Type } from '@/config/constant'
 
 export const ENTITY_NAV_IDS: ReadonlyArray<NAV_ID_Type> = [
   'nav_love',
@@ -40,7 +40,8 @@ export const getBackDebugState = () => ({
 })
 
 export const isHomeOnTop = () => {
-  return commonState.componentIds.length <= 1
+  const top = commonState.componentIds[commonState.componentIds.length - 1]
+  return top == null || top.name === COMPONENT_IDS.home
 }
 
 export const backToEntityNav = () => {

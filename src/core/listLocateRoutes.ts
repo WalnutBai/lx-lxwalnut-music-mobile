@@ -18,8 +18,6 @@ import { logLocateInfo } from './listLocateLog'
 const currentComponentId = () =>
   commonState.componentIds[commonState.componentIds.length - 1]?.id
 
-const ONLINE_KEY_SOURCES = ['wy', 'tx', 'kg', 'kw', 'mg', 'bilibili']
-
 let registered = false
 
 export const ensureListLocateOpeners = () => {
@@ -71,34 +69,12 @@ export const ensureListLocateOpeners = () => {
   )
 
   /*
-    Online playlists (`wy__<id>` / `tx__<id>` / ...): the detail screen may be closed,
-    or the app may have restarted while that song was playing, so rebuild it from the
-    key. Playlists whose UI is already mounted never reach this path.
+    Online playlist keys (`wy__<id>` / `tx__<id>` / ...) are intentionally NOT rebuilt
+    here by pushing a screen: opening them from outside the owning page bounced back and
+    took the app down. Those keys are owned by the pages that render them
+    (home / leaderboard / my-playlists pages), which register locators and reopen
+    their inline panels.
   */
-  registerListOpener(
-    (listId) => ONLINE_KEY_SOURCES.some((source) => listId.startsWith(`${source}__`)),
-    (listId, musicInfo) => {
-      const componentId = currentComponentId()
-      if (!componentId) return false
-      const splitAt = listId.indexOf('__')
-      if (splitAt < 0) return false
-      const source = listId.slice(0, splitAt) as LX.OnlineSource
-      const id = listId.slice(splitAt + 2)
-      if (!id) return false
-      void navigations.pushSonglistDetailScreen(
-        componentId,
-        {
-          id,
-          source,
-          name: musicInfo.meta?.albumName || '歌单',
-          img: musicInfo.meta?.picUrl ?? '',
-          desc: '',
-        },
-        musicInfo as LX.Music.MusicInfoOnline
-      )
-      return true
-    }
-  )
 
   registerListOpener('similar_songs_list', async () => {
     const componentId = currentComponentId()
@@ -116,7 +92,5 @@ export const ensureListLocateOpeners = () => {
     return true
   })
 
-  logLocateInfo(
-    'opener_registered: artist_detail_* / album_* / <source>__<id> / similar_songs_list'
-  )
+  logLocateInfo('opener_registered: artist_detail_* / album_* / similar_songs_list')
 }

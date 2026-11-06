@@ -44,6 +44,7 @@ const init = (callback: () => void | Promise<void>) => {
 
   if (unRegisterEvent) unRegisterEvent.remove()
 
+  commonActions.resetComponentIds()
   applyOrientationToAll()
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
     commonActions.removeComponentId(componentId)

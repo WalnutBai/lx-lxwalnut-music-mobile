@@ -61,6 +61,12 @@ export interface OnlineListProps {
   checkHomePagerIdle?: boolean
   rowType?: RowInfoType
   listId?: string
+  /**
+   * The "playlist identity" this list belongs to, used for long-press locating only
+   * (single-song play goes to the preview list).
+   * `listId` is sometimes a UI sentinel (`search` / `album`) and cannot serve as the identity.
+   */
+  locateListId?: string
   playingId?: string | null
   forcePlayList?: boolean
   onListUpdate?: ListProps['onListUpdate']
@@ -71,6 +77,12 @@ export interface OnlineListProps {
   showIndex?: boolean
   cardStyle?: ListProps['cardStyle']
   selectionActionsInHeader?: boolean
+  /**
+   * 2026-11-05: the **full song fetcher** that "select all" needs. It used to select only the
+   * pages already loaded (a 45-song list could select just 30). When this is passed, the full
+   * list is pulled first (shared `ensureFullList`) and then everything is selected.
+   */
+  onEnsureAll?: () => Promise<LX.Music.MusicInfoOnline[] | null | undefined>
 }
 
 export interface OnlineListType {
@@ -98,6 +110,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       checkHomePagerIdle = false,
       rowType,
       listId,
+      locateListId,
       playingId,
       forcePlayList,
       onListUpdate,
@@ -108,6 +121,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       showIndex,
       cardStyle,
       selectionActionsInHeader = false,
+    onEnsureAll,
     },
     ref
   ) => {
@@ -129,6 +143,25 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       () => (listRef.current?.getList() ?? []).map((item) => item.id),
       []
     )
+    /**
+     * Select all: with `onEnsureAll` pull the full list first, otherwise fall back to
+     * "select what is loaded".
+     */
+    const handleToggleAll = useCallback(() => {
+      if (!onEnsureAll) {
+        selection.toggleSelectAll(getOrderedIds())
+        return
+      }
+      void onEnsureAll()
+        .then((all) => {
+          const ids = (all ?? listRef.current?.getList() ?? []).map((item) => item.id)
+          selection.toggleSelectAll(ids)
+        })
+        .catch(() => {
+          selection.toggleSelectAll(getOrderedIds())
+        })
+    }, [onEnsureAll, selection, getOrderedIds])
+
     const getSelectedList = useCallback(() => {
       return (listRef.current?.getList() ?? []).filter((item) => selectedSet.has(item.id))
     }, [selectedSet])
@@ -431,7 +464,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       actions: selectionActions,
       onRange: () => selection.applyRange(getOrderedIds()),
       onInvert: () => selection.invert(getOrderedIds()),
-      onToggleAll: () => selection.toggleSelectAll(getOrderedIds()),
+      onToggleAll: handleToggleAll,
       onExit: hancelExitSelect,
     }
     const floatingActions = selectionActionsInHeader
@@ -448,6 +481,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             <List
               ref={listRef}
               listId={listId}
+              locateListId={locateListId}
               onShowMenu={showMenu}
               selectionMode={selection.selectionMode}
               selectedIds={selection.selectedSet}
@@ -475,7 +509,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
               rangeEnabled={selection.isRangeAvailable(getOrderedIds())}
               onRange={() => selection.applyRange(getOrderedIds())}
               onInvert={() => selection.invert(getOrderedIds())}
-              onToggleAll={() => selection.toggleSelectAll(getOrderedIds())}
+              onToggleAll={handleToggleAll}
               floatingActions={floatingActions}
             />
             <MusicDownloadModal ref={musicDownloadModalRef} onDownloadInfo={(info) => {}} />
@@ -488,7 +522,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             listId={listId}
             isCreator={isCreator}
             onPlay={(info) => {
-              handlePlay(info.musicInfo)
+              handlePlay(info.musicInfo, locateListId ?? null)
             }}
             onPlayLater={(info) => {
               hancelExitSelect()

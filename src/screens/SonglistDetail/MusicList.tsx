@@ -114,6 +114,15 @@ export default forwardRef<MusicListType, MusicListProps>(
           songlistState.listDetailInfo.total = list.length
           fullLoadedRef.current = true
           listRef.current?.setStatus('end')
+          /*
+            2026-11-05: after loading the full list it must be **set on the list itself**.
+            Otherwise "select all" picks 45 ids while the UI renders 30 rows, the next
+            `onListUpdate` runs `pruneSelection` and drops the 15 invisible ids, and the user
+            sees "I selected everything and still only 30 songs".
+          */
+          if (!searchTextRef.current.trim()) {
+            requestAnimationFrame(() => listRef.current?.setList(list))
+          }
           return list
         })
         .finally(() => {
@@ -247,6 +256,40 @@ export default forwardRef<MusicListType, MusicListProps>(
               fullListRef.current = listDetailInfo.list
               listRef.current?.setList(listDetailInfo.list)
             })
+            /*
+              2026-11-05 user requirement: an **online playlist (QQ / NetEase / KuGou)** in
+              "My" refreshes silently every time it is opened. Show the cache first so the screen
+              is never empty, refetch page 1 in the background, and on success swap in the new
+              songs quietly; on failure keep what is on screen and tell the user.
+            */
+            if (source === 'wy' || source === 'tx' || source === 'kg') {
+              void fetchPage(1, true)
+                .then((fresh) => {
+                  if (isUnmountedRef.current) return
+                  const result = setListDetail(fresh, id, 1)
+                  const list = result.list
+                  if (!list.length) return
+                  // While a search is active, do not replace the results: the search list
+                  // recomputes itself from what is already loaded.
+                  const filtered = searchText.trim() ? filterList(list, searchText) : list
+                  requestAnimationFrame(() => {
+                    fullListRef.current = list
+                    listRef.current?.setList(filtered)
+                  })
+                  console.log(
+                    `[LIST][silent_refresh] ok source=${source} id=${id} count=${list.length}`
+                  )
+                })
+                .catch((err: any) => {
+                  if (isUnmountedRef.current) return
+                  console.warn(
+                    `[LIST][silent_refresh] failed source=${source} id=${id} reason=${
+                      err?.message ?? err
+                    }`
+                  )
+                  toast('歌单更新失败，当前显示的是缓存内容')
+                })
+            }
             return Promise.resolve(createDetailInfo(listDetailInfo.info))
           }
 
@@ -295,6 +338,7 @@ export default forwardRef<MusicListType, MusicListProps>(
             `store.id=${listDetailInfo.id} store.total=${listDetailInfo.total}`
           )
           fullListRef.current = musics
+          songlistState.listDetailInfo.total = musics.length
           const filtered = searchText.trim()
             ? filterList(musics, searchText, isFuzzySearch)
             : musics
@@ -506,12 +550,20 @@ export default forwardRef<MusicListType, MusicListProps>(
         onRefresh={handleRefresh}
         onLoadMore={handleLoadMore}
         onListUpdate={handleListUpdate}
-        listId={`${info.source}__${info.id}`}
+        listId={locateKey}
+        locateListId={locateKey}
         isCreator={finalIsCreator}
         playingId={playingId}
         useLocalData={useLocalData}
         ListHeaderComponent={ListHeaderComponent}
         selectionActionsInHeader
+        /*
+          2026-11-05: "select all" has to select the **whole playlist**, not just the pages
+          already loaded (a 545-song list could only reach 30). The existing `ensureFullList`
+          (the one shared with search and add-to-playlist) is handed to the list, so select-all
+          pulls everything first and then selects.
+        */
+        onEnsureAll={ensureFullList}
         variant="card"
         showIndex
       />

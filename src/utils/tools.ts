@@ -31,6 +31,7 @@ import {
   shareText,
 } from '@/utils/nativeModules/utils'
 import musicSdk from '@/utils/musicSdk'
+import { getAcceleratedFileUrl, isGithubFileUrl } from '@/utils/githubAccel'
 import { getData, removeData, saveData } from '@/plugins/storage'
 import BackgroundTimer from 'react-native-background-timer'
 import { setSpText, getLayoutScale } from './pixelRatio'
@@ -160,6 +161,12 @@ export const toast = (
 
 export const openUrl = async (url: string): Promise<void> =>
   Linking.canOpenURL(url).then(async () => Linking.openURL(url))
+
+export const openAccelUrl = async (url: string): Promise<void> => {
+  const target = url.trim()
+  if (!isGithubFileUrl(target)) return openUrl(target)
+  return openUrl(await getAcceleratedFileUrl(target))
+}
 
 export const assertApiSupport = (source: LX.Source): boolean => {
   return source == 'local' || source == 'bilibili' || global.lx.qualityList[source] != null

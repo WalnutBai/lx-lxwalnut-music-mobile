@@ -13,6 +13,13 @@ interface BoardDetailProps {
   name: string
   cover?: string
   initialScrollToInfo?: LX.Music.MusicInfoOnline | null
+  /**
+   * Hide the "collect playlist" affordance.
+   * Defaults to **true**: the leaderboard surface (single board and mixed pages) offers no
+   * collecting on any of the five platforms; it only shows where `hideCollect={false}` is
+   * passed explicitly.
+   */
+  hideCollect?: boolean
   onBack: () => void
   onFirstSongCover?: (source: LX.OnlineSource, bangid: string, pic: string) => void
 }
@@ -26,6 +33,7 @@ export default memo(
     name,
     cover,
     initialScrollToInfo = null,
+    hideCollect = true,
     onBack,
     onFirstSongCover,
   }: BoardDetailProps) => {
@@ -66,6 +74,7 @@ export default memo(
           info={info}
           onBack={onBack}
           initialScrollToInfo={initialScrollToInfo}
+          hideCollect={hideCollect}
           loader={loader}
         />
       </View>

@@ -1,13 +1,19 @@
 import musicSdk from '@/utils/musicSdk'
 import { updateSetting } from './common'
 import settingState from '@/store/setting/state'
+import { state as userApiState } from '@/store/userApi'
 import { refreshUserApiRoutes, setUserApi, destroyUserApi } from './userApi'
 import { supportsMultiUserApi } from '@/utils/nativeModules/userApi'
-import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { toast } from '@/utils/tools'
 import { PLATFORM_LABELS } from '@/config/platform'
 
 const SOURCE_NAMES = PLATFORM_LABELS
+const failedApiIds = new Set<string>()
+
+const pickFallbackApiId = (failedId: string): string | undefined =>
+  userApiState.list
+    .map((api) => api.id)
+    .find((id) => id !== failedId && /^user_api/.test(id) && !failedApiIds.has(id))
 
 const releaseUnusedPreviousPlugin = (nextApiId: string) => {
   const previousApiId = settingState.setting['common.apiSource']
@@ -31,14 +37,22 @@ export const setApiSource = (apiId: string) => {
   if (/^user_api/.test(apiId)) {
     setUserApi(apiId, false)
       .then(() => {
+        failedApiIds.clear()
         refreshUserApiRoutes()
         if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](true)
       })
       .catch((err) => {
-        if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](false)
         console.log(err instanceof Error ? err.message : err)
-        const api = apiSourceInfo.find((item) => !item.disabled)
-        if (api && api.id !== settingState.setting['common.apiSource']) setApiSource(api.id)
+        failedApiIds.add(apiId)
+        const fallbackId = pickFallbackApiId(apiId)
+        if (fallbackId) {
+          console.warn(
+            `[API] source_init_failed id=${apiId} action=fallback_to=${fallbackId}`
+          )
+          setApiSource(fallbackId)
+          return
+        }
+        if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](false)
       })
   } else {
     global.lx.qualityList = musicSdk.supportQuality[apiId] ?? {}

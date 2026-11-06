@@ -274,9 +274,6 @@ class AppEvent extends Event {
   download_quality_update(payload: { id: string; quality: string }) {
     this.emit('download_quality_update', payload)
   }
-  show_download_ball() {
-    this.emit('show_download_ball')
-  }
   showVideoPlayer(request: string | MvPlaybackRequest) {
     this.emit('showVideoPlayer', request)
   }

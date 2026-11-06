@@ -3,7 +3,6 @@ import { updateSetting } from '@/core/common'
 import { log } from '@/utils/log'
 import CookieManager from '@react-native-cookies/cookies'
 import { rewriteForSpeaker } from './localProxy'
-import { refreshXiaomiCookie } from './xiaomiCookieRefresh'
 
 import { emitXiaomiSeekTrace } from '@/core/xiaomusic/seekLog'
 
@@ -190,7 +189,7 @@ const miRequestOnce = async (
       try {
         await updateSetting({ 'common.xiaomi_service_token': '' })
       } catch {}
-      log.warn(`XIAOAI token_rejected status=401 reason=cookie_expired action=refresh_cookie`)
+      log.warn(`XIAOAI token_rejected status=401 reason=cookie_expired action=relogin_required`)
     }
     throw new Error(`小米云返回 HTTP ${resp.status}`)
   }
@@ -221,19 +220,8 @@ const miRequest = async (
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
     if (message !== '小米云返回 HTTP 401') throw error
-    const refreshed = await refreshXiaomiCookie()
-    if (!refreshed) throw error
     token = null
-    log.info(`XIAOAI request_retried url=${uri} reason=cookie_expired`)
-    try {
-      return await miRequestOnce(uri, data, baseUrl)
-    } catch (retryError: unknown) {
-      const retryMessage = retryError instanceof Error ? retryError.message : String(retryError)
-      if (retryMessage === '小米云返回 HTTP 401') {
-        throw new Error('小米云返回 HTTP 401')
-      }
-      throw retryError
-    }
+    throw error
   }
 }
 
@@ -388,10 +376,7 @@ export const getHardwareByDid = async (did: string): Promise<string> => {
   return dev?.hardware ?? ''
 }
 
-export const fetchConversation = async (
-  hardware: string,
-  hasRetried = false
-): Promise<ConversationRecord[]> => {
+export const fetchConversation = async (hardware: string): Promise<ConversationRecord[]> => {
   const ts = Date.now()
   const uri = `/device_profile/v2/conversation?source=dialogu&hardware=${encodeURIComponent(hardware)}&timestamp=${ts}&limit=2`
   const requestId = 'app_ios_' + getRandom(30)
@@ -417,13 +402,6 @@ export const fetchConversation = async (
         try {
           await updateSetting({ 'common.xiaomi_service_token': '' })
         } catch {}
-        if (!hasRetried) {
-          const refreshed = await refreshXiaomiCookie()
-          if (refreshed) {
-            log.info(`XIAOAI request_retried url=${url} reason=cookie_expired`)
-            return fetchConversation(hardware, true)
-          }
-        }
         throw new Error('小米云返回 HTTP 401')
       }
       return []

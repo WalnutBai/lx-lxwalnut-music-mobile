@@ -147,6 +147,25 @@ export function useBufferProgress() {
       }
     })
 
+    /*
+      A track change must clear the cached duration and the previous buffered value: a new
+      song that starts straight from cache never fires Buffering, so without this the bar
+      keeps the previous song's ratio (and its interval stays stopped once it was cleared).
+    */
+    const subTrack = TrackPlayer.addEventListener(Event.PlaybackTrackChanged, () => {
+      clearItv()
+      duration = 0
+      preBuffered = 0
+      setProgress(0)
+      void updateBuffer()
+      void TrackPlayer.getState().then((state) => {
+        if (isUnmounted) return
+        if (state !== State.Playing && state !== State.Buffering) return
+        clearItv()
+        interval = setInterval(updateBuffer, 1000)
+      })
+    })
+
     void updateBuffer()
     void TrackPlayer.getState().then((state) => {
       if (state == State.Buffering) interval = setInterval(updateBuffer, 1000)
@@ -154,6 +173,7 @@ export function useBufferProgress() {
     return () => {
       isUnmounted = true
       sub.remove()
+      subTrack.remove()
       clearItv()
     }
   }, [])

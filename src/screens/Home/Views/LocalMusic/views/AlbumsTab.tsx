@@ -44,7 +44,7 @@ export default ({
   const { width: windowW } = useWindowSize()
   const pageScale = getPageScale(windowW)
   const bottomSafePadding = useBottomPlayerSafePadding()
-  const [detail, setDetail] = useState<{ title: string; songs: LocalSong[] } | null>(null)
+  const [detail, setDetail] = useState<{ title: string; albumKey: string } | null>(null)
 
   const albums = useMemo(() => {
     const map = new Map<string, LocalAlbum>()
@@ -79,11 +79,13 @@ export default ({
     )
   }, [albums, searchKeyword])
 
-  const handleOpen = useCallback(
-    (album: LocalAlbum) => {
-      setDetail({ title: album.name || '', songs: songs.filter((s) => s.albumKey === album.key) })
-    },
-    [songs]
+  const handleOpen = useCallback((album: LocalAlbum) => {
+    setDetail({ title: album.name || '', albumKey: album.key })
+  }, [])
+
+  const detailSongs = useMemo(
+    () => (detail ? songs.filter((s) => s.albumKey === detail.albumKey) : []),
+    [detail, songs]
   )
 
   const rowInfo = useMemo(() => {
@@ -212,7 +214,9 @@ export default ({
       </View>
       {detail ? (
         <SlideInFromRight onClosed={() => setDetail(null)}>
-          {(close) => <DetailSongList title={detail.title} songs={detail.songs} onBack={close} />}
+          {(close) => (
+            <DetailSongList title={detail.title} songs={detailSongs} onBack={close} />
+          )}
         </SlideInFromRight>
       ) : null}
     </View>

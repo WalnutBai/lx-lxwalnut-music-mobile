@@ -9,39 +9,29 @@ import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
 
-import { useBgTune, useSettingValue } from '@/store/setting/hook'
+import { useSettingValue } from '@/store/setting/hook'
 
 import { DARK_MASK_COLOR } from '@/theme'
-import GradientBackground from '@/screens/PlayDetail/components/GradientBackground'
 import MusicFreeBackground from '@/screens/PlayDetail/components/MusicFreeBackground'
 import { immersiveLayerOpacity } from '@/screens/PlayDetail/immersiveCoverFade'
 
 interface Props {
   children: React.ReactNode
   allowDynamicBackground?: boolean
-  enableGradientBg?: boolean
   forceDynamicBg?: boolean
-  usePlayDetailBgValues?: boolean
   disableBackground?: boolean
   contentBackgroundColor?: string
-  maskStyleOverride?: LX.AppSetting['playDetail.bgMaskStyle']
-  maskStyleFadeProgress?: Animated.Value
   glassSourceNativeId?: string
   plainBlurBackground?: boolean
-  
   simplifyBackground?: boolean
 }
 
 export default ({
   children,
   allowDynamicBackground = false,
-  enableGradientBg = false,
   forceDynamicBg = false,
-  usePlayDetailBgValues = false,
   disableBackground = false,
   contentBackgroundColor,
-  maskStyleOverride,
-  maskStyleFadeProgress,
   glassSourceNativeId,
   plainBlurBackground = false,
   simplifyBackground = false,
@@ -65,23 +55,11 @@ export default ({
   const isAutoTheme = useSettingValue('common.isAutoTheme')
   const isDarkThemeSetting = useSettingValue('common.isDarkTheme')
   const isDarkMode = isAutoTheme ? themeState.shouldUseDarkColors : isDarkThemeSetting
-  const bgMaskStyle = useSettingValue('playDetail.bgMaskStyle')
-  const maskStyleIsTintPreset = bgMaskStyle === 'tint' || bgMaskStyle === 'tintBlur'
-  const maskStyleOverrideApplies = maskStyleOverride != null && !maskStyleIsTintPreset
-  const maskStyle = maskStyleOverrideApplies ? maskStyleOverride : bgMaskStyle
-  const maskStyleFade = maskStyleOverrideApplies ? maskStyleFadeProgress : undefined
-  const bgTune = useBgTune()
 
   const picOpacity = themePicOpacity
   const blur = themeBlur
 
-  
   const BLUR_RADIUS = blur
-  const GRADIENT_BLUR_RADIUS = themeBlur
-  const pageHasBgStyleSetting = usePlayDetailBgValues && !plainBlurBackground
-  const gradientEnabled =
-    pageHasBgStyleSetting && enableGradientBg && typeof pic === 'string' && forceDynamicBg
-  const trueGaussianGradientEnabled = gradientEnabled
 
   const contentComponent = useMemo(() => {
     const isLandscape = windowSize.width > windowSize.height
@@ -120,27 +98,18 @@ export default ({
           <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover={false} />
           {}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: immersiveLayerOpacity }]}>
-            <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover />
+            <MusicFreeBackground
+              pic={pic}
+              immersiveCoverEnabled
+              showImmersiveCover
+              renderBase={false}
+            />
           </Animated.View>
         </>
-      ) : gradientEnabled && pic ? (
-        <GradientBackground
-          instanceId="play-detail-main"
-          pic={pic}
-          blur={GRADIENT_BLUR_RADIUS}
-          trueGaussian={trueGaussianGradientEnabled}
-          maskStyle={maskStyle}
-          maskStyleFadeProgress={maskStyleFade}
-          tune={bgTune}
-        />
       ) : disableBackground ? null : (
         <View
           style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            height: windowSize.height,
-            width: windowSize.width,
+            ...StyleSheet.absoluteFillObject,
             backgroundColor: theme['c-root-background'],
           }}
         >
@@ -203,17 +172,11 @@ export default ({
     children,
     pic,
     theme,
-    maskStyle,
-    maskStyleFade,
-    bgTune,
     forceDynamicBg,
-    trueGaussianGradientEnabled,
     windowSize.height,
     windowSize.width,
     BLUR_RADIUS,
-    GRADIENT_BLUR_RADIUS,
     picOpacity,
-    gradientEnabled,
     disableBackground,
     plainBlurBackground,
     contentBackgroundColor,

@@ -19,6 +19,7 @@ import { getIconSize, getPageScale } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
+import { openToolPage } from '@/core/toolOverlay'
 import { useSidebarFontColor } from '@/store/theme/hook'
 import {
   NAV_GROUP_OF,
@@ -119,16 +120,28 @@ const Header = ({ onLogoPress }: { onLogoPress?: () => void }) => {
   const statusBarHeight = useStatusbarHeight()
   const { iconSize } = useAsideScale()
 
+  const logo = (
+    <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} rawSize={iconSize(22)} />
+  )
+
   return (
     <View style={{ paddingTop: statusBarHeight }}>
-      <TouchableOpacity
-        style={styles.header}
-        onPress={onLogoPress}
-        accessibilityRole="button"
-        accessibilityLabel="展开侧栏"
-      >
-        <Icon name="logo" color={theme['c-primary-dark-100-alpha-300']} rawSize={iconSize(22)} />
-      </TouchableOpacity>
+      {/*
+        2026-11-05: landscape no longer has "tap the logo to open the drawer" (that second
+        sidebar is gone). Without `onLogoPress` the logo is a plain icon, not a fake button.
+      */}
+      {onLogoPress ? (
+        <TouchableOpacity
+          style={styles.header}
+          onPress={onLogoPress}
+          accessibilityRole="button"
+          accessibilityLabel="展开侧栏"
+        >
+          {logo}
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.header}>{logo}</View>
+      )}
     </View>
   )
 }
@@ -239,6 +252,31 @@ export default memo(
       }
 
       global.app_event.changeMenuVisible(false)
+      /*
+        2026-11-05: plugin manage / theme manage / downloads / XiaoAi / settings are **tool
+        overlays** now (`openToolPage`). This landscape sidebar used to only call
+        `setNavActiveId`, but those pages do not exist in the pager, so tapping those entries in
+        landscape did nothing at all. It now matches the portrait `DrawerNav.handlePress`: tool
+        entries go through the overlay.
+      */
+      const toolKey =
+        id === 'nav_plugin_manage'
+          ? 'plugin'
+          : id === 'nav_theme'
+            ? 'theme'
+            : id === 'nav_download'
+              ? 'download'
+              : id === 'nav_xiaoai'
+                ? 'xiaoai'
+                : id === 'nav_setting'
+                  ? 'setting'
+                  : null
+      if (toolKey) {
+        console.log(`[Drawer] openToolPage ${toolKey} (aside)`)
+        openToolPage(toolKey)
+        onNavigate?.()
+        return
+      }
       const targetId =
         id === 'nav_my_playlist'
           ? getLastOnlinePlaylistNavId()

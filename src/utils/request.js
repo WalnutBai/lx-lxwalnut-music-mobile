@@ -3,6 +3,7 @@ import { requestMsg } from './message'
 import { bHh } from './musicSdk/options'
 import { deflateRaw } from 'pako'
 import settingState from '@/store/setting/state'
+import { sanitizeCookieWithLog } from '@/utils/cookie'
 import { log } from '@/utils/log'
 
 // Report HTTP failures without console.error.
@@ -131,7 +132,7 @@ export const httpFetch = (url, options = { method: 'get' }) => {
  * @param {*} url URL address
  * @param {*} options options
  * @param {*} callback callback
- * @return {Number} index for canceling request
+ * @return {() => void} cancel function
  */
 export const httpGet = (url, options, callback) => {
   if (typeof options === 'function') {
@@ -177,10 +178,18 @@ const handleRequestData = async (
     },
     headers
   )
+  /*
+    2026-11-05: sanitize before injecting. A pasted cookie can be a 36KB block of text;
+    sent as a request header it is rejected as illegal by NetEase / QQ (the account endpoint
+    tolerates it, playlist and song-detail requests do not, which surfaces as
+    "cookie valid but the playlist will not open").
+  */
   if (url.includes('music.163.com')) {
-    if (!headers.cookie) headers.cookie = settingState.setting['common.wy_cookie']
+    if (!headers.cookie)
+      headers.cookie = sanitizeCookieWithLog(settingState.setting['common.wy_cookie'], 'wy')
   } else if (url.includes('y.qq.com')) {
-    if (!headers.cookie) headers.cookie = settingState.setting['common.tx_cookie']
+    if (!headers.cookie)
+      headers.cookie = sanitizeCookieWithLog(settingState.setting['common.tx_cookie'], 'tx')
   }
   options.cache = cache
 

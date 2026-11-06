@@ -712,6 +712,21 @@ export async function getUserPlaylists(
     const result = response.data
     if (result.status === 1 && result.data) {
       const myUserId = Number(userid)
+      /*
+        First positive candidate wins: `??` would stop at a present-but-zero field and lose the
+        real count behind it, which is exactly the case this fallback has to survive.
+        `songcount` is tried before `count` on purpose: the other KuGou modules read the song
+        count from `songcount` (songList.js:194, artist.js:21), so a bare `count` on this payload
+        is most likely a different quantity (a user report of "30 songs shows 1" matches exactly
+        that: `count` was truthy and small while the real total sat elsewhere).
+      */
+      const pickCount = (item: any): number => {
+        for (const key of ['songcount', 'song_count', 'songCount', 'songNum', 'songnum', 'music_num', 'count']) {
+          const value = Number(item?.[key])
+          if (Number.isFinite(value) && value > 0) return value
+        }
+        return 0
+      }
       const allList = (result.data.info || []).map((item: any) => {
         let cover = item.pic || ''
         if (cover && cover.includes('{size}')) {
@@ -724,7 +739,7 @@ export async function getUserPlaylists(
           listid: item.listid,
           name: item.name || '',
           cover,
-          songCount: item.count || 0,
+          songCount: pickCount(item),
           desc: item.intro || '',
           isFavorites,
           isDef: item.is_def || 0,

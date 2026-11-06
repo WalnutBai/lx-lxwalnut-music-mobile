@@ -9,7 +9,7 @@ import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import Button from '@/components/common/Button'
 import { updateApp } from '@/utils/version'
 import { createStyle } from '@/utils/tools'
-import { openUrl, toast } from '@/utils/tools'
+import { openAccelUrl, openUrl, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { type VersionInfo } from '@/store/version/state'
 import Text from '@/components/common/Text'
@@ -78,7 +78,7 @@ const parseInlineMarkdown = (text: string, theme: any): React.ReactNode[] => {
         <Text
           key={match.index}
           style={{ color: theme['c-primary'], textDecorationLine: 'underline' }}
-          onPress={() => openUrl(linkUrl)}
+          onPress={() => openAccelUrl(linkUrl)}
         >
           {linkText}
         </Text>

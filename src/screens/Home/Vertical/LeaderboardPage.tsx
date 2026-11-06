@@ -43,6 +43,10 @@ import { storageDataPrefix } from '@/config/constant'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { fetchBoardCovers } from './boardCovers'
 import { buildBoardGroups } from './leaderboardGroups'
+import { getActiveNavId, registerListLocator } from '@/core/listLocator'
+
+/** Keys of online playlists / boards look like `<source>__<id>`. */
+const ONLINE_KEY_SOURCES = ['wy', 'tx', 'kg', 'kw', 'mg', 'bilibili']
 
 const TABS = [
   { id: 'boards', name: '榜单' },
@@ -65,6 +69,8 @@ const PLAZA_STATE_KEY = storageDataPrefix.plazaState
 const MIN_COLUMNS = 3
 
 const coversMemory = new Map<string, Record<string, string>>()
+/** Boards per platform, so locating can reopen a chart even when another tab is active. */
+const boardsMemory = new Map<string, BoardItem[]>()
 const plazaMemory = new Map<string, PlazaCache>()
 const coverRefreshAttempted = new Set<string>()
 const firstSongCoverCache = new Map<string, string>()
@@ -80,8 +86,7 @@ const resolveBoardSources = () => {
     leaderboardState.sources.includes(s.id as LX.OnlineSource)
   )
   const all = available.length ? available : [...BOARD_SOURCES]
-  const visible = all.filter((item) => isOnlinePlatformVisible(item.id, 'leaderboard'))
-  const boards = visible.length ? visible : all
+  const boards = all.filter((item) => isOnlinePlatformVisible(item.id, 'leaderboard'))
   const plaza = boards.filter((s) => {
     const sdk = (musicSdk as any)[s.id]
     return typeof sdk?.songList?.getList === 'function'
@@ -94,6 +99,16 @@ const sortsOf = (source: SourceId): Array<{ id: string; name: string }> => {
   const list = sdk?.songList?.sortList
   if (!Array.isArray(list)) return []
   return list.map((item: any) => ({ id: String(item.id), name: String(item.name) }))
+}
+
+/** Every songList.getList implementation returns only {list,total,page,limit,source}; ListInfo.maxPage exists in the type only, so derive it. */
+const maxPageOf = (info: Pick<ListInfo, 'total' | 'limit'> & { maxPage?: number }): number => {
+  if (typeof info.maxPage === 'number' && info.maxPage > 0) return info.maxPage
+  const total = Number(info.total)
+  const limit = Number(info.limit)
+  if (!Number.isFinite(limit) || limit <= 0) return 1
+  if (!Number.isFinite(total) || total <= 0) return 1
+  return Math.max(1, Math.ceil(total / limit))
 }
 
 interface PlazaCache {
@@ -295,7 +310,7 @@ export default memo(
     const { boardSources, plazaSources } = useMemo(() => resolveBoardSources(), [onlineVisibility])
 
     const [topTab, setTopTab] = useState<TabId>(fixedTab ?? 'boards')
-    const [source, setSource] = useState<SourceId>(() => boardSources[0].id)
+    const [source, setSource] = useState<SourceId>(() => boardSources[0]?.id ?? BOARD_SOURCES[0].id)
     const [reloadTick, setReloadTick] = useState(0)
 
     const [boards, setBoards] = useState<BoardItem[]>([])
@@ -313,6 +328,21 @@ export default memo(
     const [plazaHasMore, setPlazaHasMore] = useState(false)
     const [plazaFailed, setPlazaFailed] = useState(false)
     const [plazaLoading, setPlazaLoading] = useState(false)
+    const [plazaOwnerSource, setPlazaOwnerSource] = useState<SourceId | null>(null)
+    const plazaReqSeq = useRef(0)
+    const refreshKeepRef = useRef<{
+      source: SourceId | null
+      sortId: string
+      tagId: string | null
+      tagName: string
+      tagSet: TagInfo | null
+    }>({
+      source: null,
+      sortId: '',
+      tagId: null,
+      tagName: '',
+      tagSet: null,
+    })
     const [tagDialogVisible, setTagDialogVisible] = useState(false)
     const [refreshing, setRefreshing] = useState(false)
 
@@ -322,6 +352,10 @@ export default memo(
       name: string
     } | null>(null)
     const [playlistDetail, setPlaylistDetail] = useState<ListInfoItem | null>(null)
+    /** Set when the detail was opened by long-press locating (auto scroll target). */
+    const [boardScrollInfo, setBoardScrollInfo] = useState<LX.Music.MusicInfoOnline | null>(null)
+    const [playlistScrollInfo, setPlaylistScrollInfo] =
+      useState<LX.Music.MusicInfoOnline | null>(null)
     const openListModalRef = useRef<OpenListModalType>(null)
 
     const [containerWidth, setContainerWidth] = useState(0)
@@ -359,6 +393,10 @@ export default memo(
     const forcePlazaReload = useRef(false)
 
     useEffect(() => {
+      if (!boardSources.some((item) => item.id === source)) {
+        setBoardsLoading(false)
+        return
+      }
       let stale = false
       setBoardsLoading(true)
       setBoardsFailed(false)
@@ -382,6 +420,7 @@ export default memo(
             list = await getBoardsList(source as LX.OnlineSource)
           }
           if (stale) return
+          boardsMemory.set(source, list)
           setBoards(list)
         } catch {
           if (!stale) {
@@ -450,7 +489,7 @@ export default memo(
       return () => {
         stale = true
       }
-    }, [source, reloadTick])
+    }, [source, reloadTick, boardSources])
 
     const fetchPlazaPage = useCallback(
       async (opts: {
@@ -483,8 +522,16 @@ export default memo(
     )
 
     useEffect(() => {
-      if (topTab !== 'playlists') return
+      if (topTab !== 'playlists') {
+        forcePlazaReload.current = false
+        return
+      }
+      if (!plazaSources.some((item) => item.id === source)) {
+        setPlazaLoading(false)
+        return
+      }
       let stale = false
+      const seq = ++plazaReqSeq.current
       setPlazaLoading(true)
       setPlazaFailed(false)
 
@@ -496,7 +543,7 @@ export default memo(
         const skipSnapshot = forcePlazaReload.current
         forcePlazaReload.current = false
         const cache = skipSnapshot ? null : (plazaMemory.get(source) ?? (await readPlaza(source)))
-        if (stale) return
+        if (stale || seq !== plazaReqSeq.current) return
         if (cache) {
           plazaMemory.set(source, cache)
           setTagSet(cache.tagSet)
@@ -506,11 +553,29 @@ export default memo(
           setPlazaItems(cache.items)
           setPlazaPage(cache.page)
           setPlazaHasMore(cache.hasMore)
+          setPlazaOwnerSource(source)
           setPlazaLoading(false)
+          if (!cache.tagSet) {
+            void getSonglistTags(source as LX.OnlineSource)
+              .then((info) => {
+                if (stale) return
+                setTagSet(info)
+                const current = plazaMemory.get(source)
+                if (!current) return
+                const nextCache: PlazaCache = { ...current, tagSet: info }
+                plazaMemory.set(source, nextCache)
+                void writePlaza(source, nextCache)
+              })
+              .catch(() => {})
+          }
           return
         }
 
-        const sortId = sortList[0]?.id ?? ''
+        const keep =
+          skipSnapshot && refreshKeepRef.current.source === source
+            ? refreshKeepRef.current
+            : null
+        const sortId = keep?.sortId || sortList[0]?.id || ''
         setPlazaSortId(sortId)
 
         let nextTagSet: TagInfo | null = null
@@ -518,16 +583,16 @@ export default memo(
           nextTagSet = await getSonglistTags(source as LX.OnlineSource)
           if (!stale) setTagSet(nextTagSet)
         } catch {}
-        if (stale) return
+        if (stale || seq !== plazaReqSeq.current) return
 
         const first = await fetchPlazaPage({
           source,
           sortId,
-          tagId: null,
+          tagId: keep?.tagId ?? null,
           page: 1,
           force: skipSnapshot,
         })
-        if (stale) return
+        if (stale || seq !== plazaReqSeq.current) return
         if (!first) {
           setPlazaFailed(true)
           setPlazaLoading(false)
@@ -535,18 +600,19 @@ export default memo(
         }
         setPlazaItems(first.list)
         setPlazaPage(1)
-        setPlazaHasMore(first.maxPage > 1)
+        setPlazaHasMore(maxPageOf(first) > 1)
+        setPlazaOwnerSource(source)
         setPlazaLoading(false)
-        setTagId(null)
-        setTagName('')
+        setTagId(keep?.tagId ?? null)
+        setTagName(keep?.tagName ?? '')
         const nextCache: PlazaCache = {
           sortId,
-          tagId: null,
-          tagName: '',
-          tagSet: nextTagSet,
+          tagId: keep?.tagId ?? null,
+          tagName: keep?.tagName ?? '',
+          tagSet: nextTagSet ?? keep?.tagSet ?? plazaMemory.get(source)?.tagSet ?? null,
           items: first.list,
           page: 1,
-          hasMore: first.maxPage > 1,
+          hasMore: maxPageOf(first) > 1,
         }
         plazaMemory.set(source, nextCache)
         void writePlaza(source, nextCache)
@@ -555,11 +621,12 @@ export default memo(
       return () => {
         stale = true
       }
-    }, [topTab, source, reloadTick, fetchPlazaPage])
+    }, [topTab, source, reloadTick, fetchPlazaPage, plazaSources])
 
     const reloadPlazaWith = useCallback(
       (nextSortId: string, nextTagId: string | null, nextTagName: string) => {
         const targetSource = source
+        const seq = ++plazaReqSeq.current
         setPlazaSortId(nextSortId)
         setTagId(nextTagId)
         setTagName(nextTagName)
@@ -573,7 +640,7 @@ export default memo(
             page: 1,
             force: true,
           })
-          if (sourceRef.current !== targetSource) return
+          if (sourceRef.current !== targetSource || seq !== plazaReqSeq.current) return
           if (!first) {
             setPlazaFailed(true)
             setPlazaLoading(false)
@@ -581,16 +648,17 @@ export default memo(
           }
           setPlazaItems(first.list)
           setPlazaPage(1)
-          setPlazaHasMore(first.maxPage > 1)
+          setPlazaHasMore(maxPageOf(first) > 1)
+          setPlazaOwnerSource(targetSource)
           setPlazaLoading(false)
           const nextCache: PlazaCache = {
             sortId: nextSortId,
             tagId: nextTagId,
             tagName: nextTagName,
-            tagSet,
+            tagSet: tagSet ?? plazaMemory.get(targetSource)?.tagSet ?? null,
             items: first.list,
             page: 1,
-            hasMore: first.maxPage > 1,
+            hasMore: maxPageOf(first) > 1,
           }
           plazaMemory.set(targetSource, nextCache)
           void writePlaza(targetSource, nextCache)
@@ -602,8 +670,10 @@ export default memo(
     const plazaMoreBusy = useRef(false)
     const loadMorePlaza = useCallback(() => {
       if (plazaMoreBusy.current || !plazaHasMore || topTab !== 'playlists') return
+      if (plazaOwnerSource !== source) return
       plazaMoreBusy.current = true
       const targetSource = source
+      const seq = plazaReqSeq.current
       const nextPage = plazaPage + 1
       void (async () => {
         const result = await fetchPlazaPage({
@@ -613,12 +683,12 @@ export default memo(
           page: nextPage,
         })
         plazaMoreBusy.current = false
-        if (sourceRef.current !== targetSource) return
+        if (sourceRef.current !== targetSource || seq !== plazaReqSeq.current) return
         if (!result) return
         const seen = new Set(plazaItems.map((item) => `${item.source}${item.id}`))
         const added = result.list.filter((item) => !seen.has(`${item.source}${item.id}`))
         const next = added.length ? [...plazaItems, ...added] : plazaItems
-        const hasMore = added.length > 0 && result.maxPage > nextPage
+        const hasMore = added.length > 0 && maxPageOf(result) > nextPage
         setPlazaItems(next)
         setPlazaPage(nextPage)
         setPlazaHasMore(hasMore)
@@ -629,10 +699,22 @@ export default memo(
           void writePlaza(targetSource, nextCache)
         }
       })()
-    }, [fetchPlazaPage, plazaHasMore, plazaItems, plazaPage, plazaSortId, source, tagId, topTab])
+    }, [
+      fetchPlazaPage,
+      plazaHasMore,
+      plazaItems,
+      plazaOwnerSource,
+      plazaPage,
+      plazaSortId,
+      source,
+      tagId,
+      topTab,
+    ])
 
     const refreshStartAt = useRef(0)
     const handleRefresh = useCallback(() => {
+      if (!(topTab === 'playlists' ? plazaSources : boardSources).length) return
+      refreshKeepRef.current = { source, sortId: plazaSortId, tagId, tagName, tagSet }
       refreshStartAt.current = Date.now()
       setRefreshing(true)
       coverRefreshAttempted.delete(source)
@@ -646,7 +728,7 @@ export default memo(
       forceBoardsReload.current = true
       forcePlazaReload.current = true
       setReloadTick((tick) => tick + 1)
-    }, [source])
+    }, [boardSources, plazaSources, plazaSortId, source, tagId, tagName, tagSet, topTab])
 
     useEffect(() => {
       if (!refreshing) return
@@ -674,6 +756,12 @@ export default memo(
     )
 
     const rows = useMemo<Row[]>(() => {
+      if (topTab === 'boards' && !boardSources.length) {
+        return [{ key: 'empty', type: 'empty', text: '榜单已在设置里全部隐藏' }]
+      }
+      if (topTab === 'playlists' && !plazaSources.length) {
+        return [{ key: 'empty', type: 'empty', text: '歌单已在设置里全部隐藏' }]
+      }
       if (topTab === 'boards') {
         if (boardsLoading && !boards.length) return [{ key: 'loading', type: 'loading' }]
         if (boardsFailed && !boards.length) {
@@ -700,6 +788,11 @@ export default memo(
         return result
       }
 
+      const plazaOwned = plazaOwnerSource === source
+      if (!plazaOwned) {
+        if (plazaFailed) return [{ key: 'empty', type: 'empty', text: '歌单加载失败' }]
+        return [{ key: 'loading', type: 'loading' }]
+      }
       if (plazaLoading && !plazaItems.length) return [{ key: 'loading', type: 'loading' }]
       if (plazaFailed && !plazaItems.length) {
         return [{ key: 'empty', type: 'empty', text: '歌单加载失败' }]
@@ -718,6 +811,7 @@ export default memo(
       }
       return result
     }, [
+      boardSources,
       boards,
       boardsFailed,
       boardsLoading,
@@ -726,6 +820,8 @@ export default memo(
       plazaHasMore,
       plazaItems,
       plazaLoading,
+      plazaOwnerSource,
+      plazaSources,
       source,
       topTab,
     ])
@@ -737,15 +833,83 @@ export default memo(
     }, [availableWidth, columns])
 
     const handleOpenBoard = useCallback(
-      (board: BoardItem) => {
-        setBoardDetail({ source, id: `${source}__${board.bangid}`, name: board.name })
+      (
+        board: BoardItem,
+        scrollInfo: LX.Music.MusicInfoOnline | null = null,
+        boardSource: SourceId = source
+      ) => {
+        setBoardScrollInfo(scrollInfo)
+        setBoardDetail({ source: boardSource, id: `${boardSource}__${board.bangid}`, name: board.name })
       },
       [source]
     )
 
-    const handleOpenPlaylist = useCallback((item: ListInfoItem) => {
-      setPlaylistDetail(item)
-    }, [])
+    const handleOpenPlaylist = useCallback(
+      (item: ListInfoItem, scrollInfo: LX.Music.MusicInfoOnline | null = null) => {
+        setPlaylistScrollInfo(scrollInfo)
+        setPlaylistDetail(item)
+      },
+      []
+    )
+
+    /*
+      Locating from this page: boards and playlist details live here as inline panels,
+      so this page owns their keys. Without it, locating a song played from a chart had
+      to push a screen from outside (which bounced back and took the app down with it).
+    */
+    useEffect(() => {
+      const isActive = () => {
+        const nav = getActiveNavId()
+        return nav === 'nav_top' || nav === 'nav_plaza_songlist'
+      }
+      const navId = () => (isActive() ? getActiveNavId() : 'nav_top')
+      return registerListLocator(
+        (listId) => ONLINE_KEY_SOURCES.some((item) => listId.startsWith(`${item}__`)),
+        {
+          navId,
+          isActive,
+          activate: (musicInfo, listId) => {
+            const splitAt = listId.indexOf('__')
+            const boardSource = listId.slice(0, splitAt) as SourceId
+            const id = listId.slice(splitAt + 2)
+            if (!id) return false
+            const sourceBoards =
+              boardSource === source ? boards : (boardsMemory.get(boardSource) ?? [])
+            const board = sourceBoards.find((item) => String(item.bangid) === id)
+            if (board) {
+              handleOpenBoard(board, musicInfo as LX.Music.MusicInfoOnline, boardSource)
+              return true
+            }
+            const openFallback = () => {
+              handleOpenPlaylist(
+                {
+                  id,
+                  source: boardSource as LX.OnlineSource,
+                  name: '',
+                  author: '',
+                  img: undefined,
+                  desc: undefined,
+                },
+                musicInfo as LX.Music.MusicInfoOnline
+              )
+            }
+            void getBoardsList(boardSource as LX.OnlineSource)
+              .then((list) => {
+                boardsMemory.set(boardSource, list)
+                const found = list.find((item) => String(item.bangid) === id)
+                if (found) {
+                  handleOpenBoard(found, musicInfo as LX.Music.MusicInfoOnline, boardSource)
+                } else {
+                  openFallback()
+                }
+              })
+              .catch(openFallback)
+            return true
+          },
+          scroll: () => {},
+        }
+      )
+    }, [boards, source, handleOpenBoard, handleOpenPlaylist])
 
     const renderBoardCard = useCallback(
       (board: BoardItem) => (
@@ -851,11 +1015,17 @@ export default memo(
     )
 
     useEffect(() => {
+      if (!boardSources.length) return
+      if (boardSources.some((item) => item.id === source)) return
+      setSource(boardSources[0].id)
+    }, [boardSources, source])
+
+    useEffect(() => {
       if (topTab !== 'playlists') return
       if (plazaSources.some((item) => item.id === source)) return
       const fallback = plazaSources[0]
       if (fallback) setSource(fallback.id)
-    }, [source, topTab])
+    }, [plazaSources, source, topTab])
 
     const platformItems = topTab === 'playlists' ? plazaSources : boardSources
 
@@ -1076,6 +1246,7 @@ export default memo(
                 cover={
                   covers[boardDetail.id.split('__')[1]] ?? firstSongCoverCache.get(boardDetail.id)
                 }
+                initialScrollToInfo={boardScrollInfo}
                 onBack={close}
                 onFirstSongCover={handleFirstSongCover}
               />
@@ -1085,7 +1256,16 @@ export default memo(
         {playlistDetail ? (
           <SlideInFromRight onClosed={() => setPlaylistDetail(null)}>
             {(close) => (
-              <SonglistDetail info={playlistDetail} onBack={close} initialScrollToInfo={null} />
+              <SonglistDetail
+                info={playlistDetail}
+                onBack={close}
+                initialScrollToInfo={playlistScrollInfo}
+                /*
+                  Playlists keep the collect entry, boards never do. showSubscribeButton only
+                  renders for wy/tx, so every other platform shows neither button by design.
+                */
+                showSubscribe
+              />
             )}
           </SlideInFromRight>
         ) : null}

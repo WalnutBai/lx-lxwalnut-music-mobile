@@ -31,6 +31,7 @@ import { consumeOpenMyListRequest } from '@/core/openMyListRequest'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { useHorizontalMode } from '@/utils/hooks'
 import commonState from '@/store/common/state'
+import { isHomeOnTop } from '@/screens/Home/Vertical/v3BackNav'
 import playerState from '@/store/player/state'
 import {
   getActiveNavId,
@@ -565,10 +566,13 @@ export default memo(
     }, [showMusicList, handleBackFromDetail])
 
     useEffect(() => {
-      const openPlayingList = () => {
+      // Use the key the locator resolved (the preview-list fallback passes `default`), not the
+      // queue key.
+      const openPlayingList = (_musicInfo?: unknown, listId?: string) => {
+        const target = listId || getPlayingListId()
+        if (!target) return false
         global.lx.jumpMyListPosition = true
-        const listId = getPlayingListId()
-        if (listId) setActiveList(listId)
+        setActiveList(target)
         setShowMusicList(true)
         return true
       }
@@ -632,7 +636,7 @@ export default memo(
     useEffect(() => {
       const onBackPress = () => {
       if (!showOwnHeader && !isMylistPageActive()) return false
-        if (commonState.componentIds.length > 1) {
+        if (!isHomeOnTop()) {
           return false
         }
         if (showMusicListRef.current) {
@@ -742,9 +746,16 @@ export default memo(
       return () => global.app_event.off('myListMusicUpdate', handleListMusicUpdate)
     }, [allList, refreshListInfo])
 
-    useEffect(() => {
-      resetAllAnims()
-    }, [resetAllAnims])
+    const resetAllAnims = useCallback(() => {
+      for (const anim of animsRef.current) {
+        anim.translateY.stopAnimation()
+        anim.scale.stopAnimation()
+        anim.opacity.stopAnimation()
+        anim.translateY.setValue(0)
+        anim.scale.setValue(1)
+        anim.opacity.setValue(1)
+      }
+    }, [])
 
     useEffect(() => {
       const userListCount = userLists.length
@@ -797,17 +808,6 @@ export default memo(
 
     const handleLayoutHeight = useCallback((index: number, height: number) => {
       heightsRef.current[index] = height
-    }, [])
-
-    const resetAllAnims = useCallback(() => {
-      for (const anim of animsRef.current) {
-        anim.translateY.stopAnimation()
-        anim.scale.stopAnimation()
-        anim.opacity.stopAnimation()
-        anim.translateY.setValue(0)
-        anim.scale.setValue(1)
-        anim.opacity.setValue(1)
-      }
     }, [])
 
     const handleLongPressStart = useCallback((index: number) => {

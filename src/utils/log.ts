@@ -305,6 +305,12 @@ export const createLog = (source: LogSource, tag = DEFAULT_TAG): LogWriter => ({
 
 export const log = createLog(LOG_SOURCE.APP)
 
+export const crashLog = (...msgs: unknown[]) => {
+  logTools.writeLog(
+    `${new Date().toLocaleString()} ERROR [${LOG_SOURCE.APP}][CRASH] ${formatLogMessage(msgs)}`
+  )
+}
+
 export const init = async () => logTools.initLogFile()
 
 export const getLogs = async () => {

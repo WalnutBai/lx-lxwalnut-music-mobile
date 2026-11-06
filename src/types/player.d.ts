@@ -49,6 +49,10 @@ declare global {
         listId: string
         index: number
         tempMeta?: LX.List.MyTempListInfo['meta'] | null
+        /** Playlist the song was picked from (single play), kept for long-press locating. */
+        sourceListId?: string | null
+        /** Id of the song `sourceListId` belongs to, so a stale source is never restored. */
+        musicId?: string | null
       }
 
       type PlayHistorySource = 'Search' | 'Rec' | 'Detail' | 'List'

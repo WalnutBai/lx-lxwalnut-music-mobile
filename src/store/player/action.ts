@@ -19,9 +19,10 @@ export default {
   setPlayMusicInfo(
     listId: string | null,
     musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null,
-    isTempPlay: boolean = false
+    isTempPlay: boolean = false,
+    sourceListId: string | null = null
   ) {
-    state.playMusicInfo = { listId, musicInfo, isTempPlay, actualSource: null }
+    state.playMusicInfo = { listId, musicInfo, sourceListId, isTempPlay, actualSource: null }
 
     global.state_event.playMusicInfoChanged(state.playMusicInfo)
   },

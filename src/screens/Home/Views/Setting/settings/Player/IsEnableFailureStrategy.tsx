@@ -18,8 +18,8 @@ export default memo(() => {
     <View style={styles.row}>
       <CheckBox
         check={isEnableFailureStrategy}
-        label={t('setting_play_failure_enable') || '同源重取两次'}
-        helpDesc="开启后先对当前歌曲同源重取两次，每次限时 5 秒；两次都失败再执行播放失败策略"
+        label={t('setting_play_failure_enable')}
+        helpDesc={t('setting_play_failure_enable_tip')}
         onChange={setEnableFailureStrategy}
       />
     </View>

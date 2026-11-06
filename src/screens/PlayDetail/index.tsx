@@ -5,16 +5,13 @@ import useOrientation from '@/hooks/useOrientation'
 
 import Vertical from './Vertical'
 import Horizontal from './Horizontal'
-import BgTuneDebugOverlay from './components/BgTuneDebugOverlay'
 import EqualizerPopup from './components/EqualizerPopup'
 import PageContent from '@/components/PageContent'
 import { OverlayHostProvider } from '@/components/common/OverlayHost'
 import { PLAY_DETAIL_GLASS_SOURCE_ID } from '@/components/player/PlayerBar/LiquidGlass'
 import StatusBar from '@/components/common/StatusBar'
-import { lyricMaskFadeProgress } from './lyricMaskFade'
 import { useSettingValue } from '@/store/setting/hook'
 import settingActions from '@/store/setting/action'
-import { updateSetting } from '@/core/common'
 import { setPlaybackRate } from '@/plugins/player'
 import {
   activatePlayDetailProfile,
@@ -29,7 +26,6 @@ export default ({ componentId }: { componentId: string }) => {
   const isHorizontalMode = useOrientation() === 'horizontal'
   const style = useSettingValue('playDetail.style.newUI')
   const profiles = useSettingValue('playDetail.profiles')
-  const bgTuneDebug = useSettingValue('playDetail.bgTuneDebug')
   const bgDynamic = useSettingValue('playDetail.bgDynamic' as keyof LX.AppSetting) as
     | boolean
     | undefined
@@ -68,10 +64,6 @@ export default ({ componentId }: { componentId: string }) => {
     )
   }, [isHorizontalMode])
 
-  const closeBgTuneDebug = useCallback(() => {
-    updateSetting({ 'playDetail.bgTuneDebug': false })
-  }, [])
-
   const applyProfile = useCallback(() => {
     const activation = activatePlayDetailProfile(style, isHorizontalMode, profiles, componentId)
     beginPlayDetailProfileSync()
@@ -106,12 +98,8 @@ export default ({ componentId }: { componentId: string }) => {
   return (
     <PageContent
       allowDynamicBackground
-      enableGradientBg
-      usePlayDetailBgValues
       forceDynamicBg={forceDynamicBg}
       plainBlurBackground={plainBlurBackground}
-      maskStyleOverride="tint"
-      maskStyleFadeProgress={lyricMaskFadeProgress}
       glassSourceNativeId={PLAY_DETAIL_GLASS_SOURCE_ID}
     >
       <StatusBar />
@@ -137,7 +125,6 @@ export default ({ componentId }: { componentId: string }) => {
           <EqualizerPopup />
         </OverlayHostProvider>
       </View>
-      {bgTuneDebug ? <BgTuneDebugOverlay onClose={closeBgTuneDebug} /> : null}
     </PageContent>
   )
 }

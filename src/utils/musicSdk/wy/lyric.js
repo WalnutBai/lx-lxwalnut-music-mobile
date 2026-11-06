@@ -1,5 +1,6 @@
 import { httpFetch } from '../../request'
 import { eapi } from './utils/crypto'
+import { getLogFilter } from '@/utils/debugLog'
 
 //   str = str.replace(/\r/g, '')
 
@@ -20,6 +21,8 @@ const eapiRequest = (url, data) => {
     form: eapi(url, data),
   })
 }
+
+const LYRIC_ALIGN_TOLERANCE_MS = 1500
 
 const parseTools = {
   rxps: {
@@ -96,13 +99,25 @@ const parseTools = {
   },
   getIntv(interval) {
     if (!interval) return 0
-    if (!interval.includes('.')) interval += '.0'
     let arr = interval.split(/:|\./)
     while (arr.length < 3) arr.unshift('0')
-    const [m, s, ms] = arr
-    return parseInt(m) * 3600000 + parseInt(s) * 1000 + parseInt(ms)
+    const [h, m, s, ms] = arr.length > 3 ? arr : ['0', ...arr]
+    return parseInt(h) * 3600000 + parseInt(m) * 60000 + parseInt(s) * 1000 + parseInt(ms)
   },
-  fixTimeTag(lrc, targetlrc, label = 'extended') {
+  getAlignOffset(mainLines, targetLines) {
+    const count = Math.min(mainLines.length, targetLines.length)
+    if (count < 4) return 0
+    const deltas = []
+    for (let index = 0; index < count; index++) {
+      deltas.push(mainLines[index].time - targetLines[index].time)
+    }
+    const sorted = [...deltas].sort((a, b) => a - b)
+    const median = sorted[Math.floor(sorted.length / 2)]
+    if (Math.abs(median) < 200) return 0
+    const consistent = deltas.filter((delta) => Math.abs(delta - median) <= 300).length
+    return consistent >= deltas.length * 0.8 ? median : 0
+  },
+  alignLyric(lrc, targetlrc) {
     const parseTimedLines = (text) =>
       text
         .split(/\r\n|\n|\r/)
@@ -113,37 +128,82 @@ const parseTools = {
         })
         .filter(Boolean)
 
-    const lrcLines = parseTimedLines(lrc)
-    const targetlrcLines = parseTimedLines(targetlrc)
-    const newLrc = []
-    let sourceIndex = 0
-    const sameLineCount = lrcLines.length === targetlrcLines.length
-
-    for (let targetIndex = 0; targetIndex < targetlrcLines.length; targetIndex++) {
-      const targetLine = targetlrcLines[targetIndex]
-      let matchIndex = -1
-
-      if (sameLineCount) {
-        matchIndex = targetIndex
-      } else {
-        let closestDelta = Infinity
-        for (let index = sourceIndex; index < lrcLines.length; index++) {
-          const delta = Math.abs(lrcLines[index].time - targetLine.time)
-          if (delta < closestDelta) {
-            closestDelta = delta
-            matchIndex = index
-          }
-          if (lrcLines[index].time > targetLine.time && delta > closestDelta) break
-        }
-      }
-
-      if (matchIndex < sourceIndex || !lrcLines[matchIndex]) continue
-      const sourceLine = lrcLines[matchIndex]
-      newLrc.push(`${sourceLine.tag}${targetLine.text}`)
-      sourceIndex = matchIndex + 1
+    const mainLines = parseTimedLines(lrc)
+    let targetLines = parseTimedLines(targetlrc).filter((line) => !/^[/／]+$/.test(line.text))
+    if (!mainLines.length || !targetLines.length) {
+      return { lyric: '', mainCount: mainLines.length, total: 0, matched: 0, offset: 0, head: [] }
     }
 
-    return newLrc.join('\n')
+    const offset = this.getAlignOffset(mainLines, targetLines)
+    if (offset) {
+      targetLines = targetLines.map((line) => ({ ...line, time: line.time + offset }))
+    }
+
+    const matched = []
+    let cursor = 0
+    for (const targetLine of targetLines) {
+      let matchIndex = -1
+      let closestDelta = Infinity
+      for (let index = cursor; index < mainLines.length; index++) {
+        const delta = Math.abs(mainLines[index].time - targetLine.time)
+        if (delta < closestDelta) {
+          closestDelta = delta
+          matchIndex = index
+        }
+        if (mainLines[index].time > targetLine.time && delta > closestDelta) break
+      }
+      if (matchIndex < 0 || closestDelta > LYRIC_ALIGN_TOLERANCE_MS) continue
+      matched.push({ index: matchIndex, text: targetLine.text })
+      cursor = matchIndex + 1
+    }
+
+    return {
+      lyric: matched.map((pair) => `${mainLines[pair.index].tag}${pair.text}`).join('\n'),
+      mainCount: mainLines.length,
+      total: targetLines.length,
+      matched: matched.length,
+      offset,
+      head: matched.slice(0, 5).map((pair) => ({
+        tag: mainLines[pair.index].tag,
+        main: mainLines[pair.index].text.slice(0, 24),
+        trans: pair.text.slice(0, 24),
+      })),
+    }
+  },
+  logAlign(label, result) {
+    if (!getLogFilter('lyric')) return
+    console.log(
+      `[LYRIC][align] wy ${label} | main=${result.mainCount} target=${result.total} offset=${result.offset}ms matched=${result.matched} dropped=${result.total - result.matched}`
+    )
+    console.log(`[LYRIC][align] wy ${label} head5=${JSON.stringify(result.head)}`)
+  },
+  fixTimeTag(lrc, targetlrc, label = '') {
+    const result = this.alignLyric(lrc, targetlrc)
+    if (label) this.logAlign(label, result)
+    return result.lyric
+  },
+  joinHeaderInfo(text) {
+    if (!text) return ''
+    const lines = this.parseHeaderInfo(text)
+    return lines ? lines.join('\n') : ''
+  },
+  pickBestTranslation(mainLyric, candidates) {
+    let best = null
+    for (const candidate of candidates) {
+      if (!candidate.text) continue
+      const result = this.alignLyric(mainLyric, candidate.text)
+      if (!result.total) continue
+      const score = result.matched / result.total
+      if (!best || score > best.score) best = { label: candidate.label, score, result }
+    }
+    if (!best) return ''
+    this.logAlign(best.label, best.result)
+    if (getLogFilter('lyric')) {
+      console.log(
+        `[LYRIC][align] wy choose_translation_source=${best.label} score=${best.score.toFixed(2)}`
+      )
+    }
+    return best.result.lyric
   },
   parse(ylrc, ytlrc, yrlrc, lrc, tlrc, rlrc) {
     const info = {
@@ -156,10 +216,10 @@ const parseTools = {
       const lines = this.parseHeaderInfo(ylrc)
       if (lines) {
         const result = this.parseLyric(lines)
-        if (ytlrc) {
-          const lines = this.parseHeaderInfo(ytlrc)
-          if (lines) info.tlyric = this.fixTimeTag(result.lyric, lines.join('\n'), 'translation')
-        }
+        info.tlyric = this.pickBestTranslation(result.lyric, [
+          { label: 'ytlrc', text: this.joinHeaderInfo(ytlrc) },
+          { label: 'tlrc', text: this.joinHeaderInfo(tlrc) },
+        ])
         if (yrlrc || rlrc) {
           const parseTimedLines = (text) =>
             (this.parseHeaderInfo(text) ?? []).filter((line) => {
@@ -175,8 +235,10 @@ const parseTools = {
         }
 
         const timeRxp = /^\[[\d:.]+\]/
-        const headers = lines.filter((line) => timeRxp.test(line)).join('\n')
-        info.lyric = `${headers}\n${result.lyric}`
+        const headers = lines
+          .filter((line) => line.trim() && !timeRxp.test(line))
+          .join('\n')
+        info.lyric = headers ? `${headers}\n${result.lyric}` : result.lyric
         info.lxlyric = result.lxlyric
         return info
       }
@@ -187,14 +249,14 @@ const parseTools = {
     }
     if (tlrc && lrc) {
       const lines = this.parseHeaderInfo(tlrc)
-      if (lines) info.tlyric = this.fixTimeTag(lrc, lines.join('\n'), 'translation')
+      if (lines) info.tlyric = this.fixTimeTag(lrc, lines.join('\n'), 'tlrc')
     } else if (tlrc) {
       const lines = this.parseHeaderInfo(tlrc)
       if (lines) info.tlyric = lines.join('\n')
     }
     if (rlrc && lrc) {
       const lines = this.parseHeaderInfo(rlrc)
-      if (lines) info.rlyric = this.fixTimeTag(lrc, lines.join('\n'), 'roma')
+      if (lines) info.rlyric = this.fixTimeTag(lrc, lines.join('\n'), 'rlrc')
     } else if (rlrc) {
       const lines = this.parseHeaderInfo(rlrc)
       if (lines) info.rlyric = lines.join('\n')
@@ -247,6 +309,12 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
           }
 
           if (body?.lrc?.lyric) {
+            if (getLogFilter('lyric')) {
+              const size = (value) => (value ? String(value).length : 0)
+              console.log(
+                `[LYRIC][align] wy payload | lrc=${size(body.lrc?.lyric)} tlyric=${size(body.tlyric?.lyric)} yrc=${size(body.yrc?.lyric)} ytlrc=${size(body.ytlrc?.lyric)} romalrc=${size(body.romalrc?.lyric)} yromalrc=${size(body.yromalrc?.lyric)}`
+              )
+            }
             const fixed = fixTimeLabel(body.lrc.lyric, body.tlyric?.lyric, body.romalrc?.lyric)
             const info = parseTools.parse(
               body.yrc?.lyric,
@@ -258,6 +326,11 @@ const getLyricWithRetry = (songmid, retryNum = 0) => {
             )
             resolve(info)
           } else {
+            if (getLogFilter('lyric')) {
+              console.log(
+                `[LYRIC][parse] wy empty_lyric | nolyric=${body?.nolyric ?? '-'} uncollected=${body?.uncollected ?? '-'} lrcCode=${body?.lrc?.code ?? '-'} keys=${Object.keys(body ?? {}).join('|')}`
+              )
+            }
             resolve({ lyric: '', tlyric: '', rlyric: '', lxlyric: '' })
           }
         })

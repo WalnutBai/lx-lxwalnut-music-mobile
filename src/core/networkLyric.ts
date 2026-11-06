@@ -136,7 +136,9 @@ const stopCommandListener = () => {
 const startLyricListener = () => {
   if (isLyricListenerActive) return
   setSendLyricTextEvent(true)
-  unsubscribeLyricListener = onLyricLinePlay((lineInfo) => {
+  // The listener lives as long as the process (init runs once, isLyricListenerActive guards it),
+// so no unsubscribe handle is kept.
+  onLyricLinePlay((lineInfo) => {
     if (targetIp) sendUdpPacket(lineInfo)
   })
   isLyricListenerActive = true

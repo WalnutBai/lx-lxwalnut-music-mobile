@@ -28,6 +28,7 @@ import { useMyList } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import {
   usePlatformAccount,
+  checkPlatformAccount,
   type PlatformAccountView,
   type PlatformCookieStatus,
 } from '@/core/platformAccount'
@@ -35,15 +36,15 @@ import { getListMusics, playOnlineList, updateUserListPosition } from '@/core/li
 import { startRecommendStream } from '@/core/recommendStream'
 import { LIST_IDS } from '@/config/constant'
 import { createStyle, toast } from '@/utils/tools'
+import { log } from '@/utils/log'
 import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 import wyApi from '@/utils/musicSdk/wy'
 import txApi from '@/utils/musicSdk/tx'
 import kgApi from '@/utils/musicSdk/kg'
 import { saveSongsAsPlaylist } from '@/core/recPlaylist'
-import { useLikedCount, useWyUid } from '@/store/user/hook'
+import { useLikedCount } from '@/store/user/hook'
 
-import { startWyHeartbeat } from '@/screens/Home/Views/MyPlaylist/heartbeat'
 import WyCookie from '@/screens/Home/Views/Setting/settings/Basic/WyCookie'
 import TxCookie from '@/screens/Home/Views/Setting/settings/Basic/TxCookie'
 import KgCookie from '@/screens/Home/Views/Setting/settings/Basic/KgCookie'
@@ -163,7 +164,6 @@ export default memo(
     const [platformSheetOpen, setPlatformSheetOpen] = useState(false)
     const platformData = usePlatformUserData(source)
     const wyCookie = useSettingValue('common.wy_cookie')
-    const wyUid = useWyUid()
     const txCookie = useSettingValue('common.tx_cookie')
     const kgCookie = useSettingValue('common.kg_cookie')
     const wyAccount = usePlatformAccount('wy', wyCookie)
@@ -186,7 +186,11 @@ export default memo(
         ? t('my_page_user_name')
         : activeAccount?.profile?.name || t('not_logged_in')
     const cardSubtitle =
-      source === 'local' ? LOCAL_SUBTITLE : getStatusText(accountMap[source].status)
+      source === 'local'
+        ? LOCAL_SUBTITLE
+        : activeAccount
+          ? getStatusText(activeAccount.status)
+          : t('not_logged_in')
     const platformIcon = MY_PAGE_SOURCES.find((item) => item.id === source)?.icon ?? 'artist'
 
     const handlePlayStatsPress = useCallback(() => {
@@ -236,12 +240,25 @@ export default memo(
         </View>
       )
     }
+    const loginTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    useEffect(() => {
+      return () => {
+        if (loginTimerRef.current) clearTimeout(loginTimerRef.current)
+        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+        loginTimerRef.current = null
+        refreshTimerRef.current = null
+      }
+    }, [])
+
     const handleAvatarLogin = (id: MyPageSource) => {
       if (id === 'local') return
       const event =
         id === 'wy' ? 'showWyLoginChoice' : id === 'tx' ? 'showTxLoginChoice' : 'showKgWebLogin'
       setPlatformSheetOpen(false)
-      setTimeout(() => {
+      if (loginTimerRef.current) clearTimeout(loginTimerRef.current)
+      loginTimerRef.current = setTimeout(() => {
+        loginTimerRef.current = null
         ;(global.app_event as any).emit(event)
       }, 120)
     }
@@ -275,9 +292,16 @@ export default memo(
     }, [])
 
     const favRow = source === 'local' ? null : platformData.favorites
-    const likedIdCount = useLikedCount(source === 'local' ? 'wy' : source)
+    const likedIdCount = useLikedCount(source === 'local' ? null : source)
+    /*
+      songCount comes from the platform playlist API (trackCount) and is the accurate
+      value. likedIdCount tracks the id set returned by `/weapi/song/like/get`, which is
+      incomplete and stale (measured 280 while the real count was 290), lives only in
+      memory, and gets patched by runtime like actions. Keep songCount first and fall
+      back to the set size only when the API gives no number.
+    */
     const favCardSongs =
-      source === 'local' ? loveCount : likedIdCount > 0 ? likedIdCount : (favRow?.songCount ?? 0)
+      source === 'local' ? loveCount : (favRow?.songCount ?? likedIdCount ?? 0)
     const favCardLists =
       source === 'local'
         ? playlistCount
@@ -291,12 +315,6 @@ export default memo(
       onOpenPlaylist(LIST_IDS.DEFAULT)
     }
 
-    const openHeartbeat = useCallback(() => {
-      const fav = platformData.favorites
-      if (!fav) return
-      void startWyHeartbeat(fav.id, String(wyUid ?? ''), String(wyCookie ?? ''))
-    }, [platformData.favorites, wyCookie, wyUid])
-
     const [onlineDetail, setOnlineDetail] = useState<OnlinePlaylistInfo | null>(null)
 
     const openOnlinePlaylist = useCallback((info: OnlinePlaylistInfo) => {
@@ -308,6 +326,7 @@ export default memo(
 
     const manage = usePlaylistManage({
       source,
+      platformData,
       onOpenPlaylist,
       onOpenOnlinePlaylist: openOnlinePlaylist,
     })
@@ -318,7 +337,14 @@ export default memo(
     const handleRefresh = useCallback(() => {
       setRefreshing(true)
       const startedAt = Date.now()
+      /*
+        Pull-to-refresh also re-checks the current platform account. The status used to
+        be checked only on launch, on platform switch and after login, so a stale
+        session kept showing "valid" until the app was restarted.
+      */
+      console.log(`[ACCOUNT] refresh_trigger platform=${source} (pull-to-refresh)`)
       void Promise.all([
+        source === 'local' ? Promise.resolve() : checkPlatformAccount(source),
         getListMusics(LIST_IDS.LOVE).then((musics) => {
           const count = musics.length
           if (loveCountCache !== count) {
@@ -333,12 +359,23 @@ export default memo(
             setAuditionCount(count)
           }
         }),
-      ]).finally(() => {
-        const remain = Math.max(0, 600 - (Date.now() - startedAt))
-        setTimeout(() => setRefreshing(false), remain)
-      })
+      ])
+        .catch((err: unknown) => {
+          log.warn(
+            `MINE refresh_failed platform=${source} reason=${err instanceof Error ? err.message : String(err)}`
+          )
+        })
+        .finally(() => {
+          const remain = Math.max(0, 600 - (Date.now() - startedAt))
+          if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
+          refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null
+            setRefreshing(false)
+          }, remain)
+        })
       refreshCurrentTab()
-    }, [refreshCurrentTab])
+      // keep `source` in the deps: otherwise refresh after a switch checks the old one
+    }, [refreshCurrentTab, source])
 
     const keyExtractor = useCallback((item: MineListRow) => item.key, [])
 
@@ -570,13 +607,11 @@ export default memo(
       title,
       subtitle,
       onPress,
-      withHeart = false,
       fixedWidth,
     }: {
       title: string
       subtitle: string
       onPress: () => void
-      withHeart?: boolean
       fixedWidth?: number
     }) => (
       <TouchableOpacity
@@ -605,17 +640,6 @@ export default memo(
           {subtitle}
         </Text>
         <View style={styles.cardFooterRow}>
-          {withHeart && source === 'wy' && platformData.favorites ? (
-            <TouchableOpacity
-              style={[styles.heartBtn, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}
-              activeOpacity={0.7}
-              onPress={openHeartbeat}
-              accessibilityRole="button"
-              accessibilityLabel={t('play_heartbeat')}
-            >
-              <Icon name="love-filled" size={MINE.heart.icon} color={MINE.heart.color} />
-            </TouchableOpacity>
-          ) : null}
           <View style={styles.cardFooterSpacer} />
           <View
             style={[styles.cardFooter, { backgroundColor: theme['c-primary-light-700-alpha-500'] }]}
@@ -762,14 +786,35 @@ export default memo(
                         }
                       )}`,
                       onPress: openFavCard,
-                      withHeart: true,
+                    })}
+                  </View>
+                ) : source === 'tx' || source === 'kg' ? (
+                  /*
+                    Platforms with only two cards (QQ: daily recommendation / my favorites;
+                    kugou: the same two). 2026-11-06 user request:
+                      · QQ drops "guess you like" (it used to have three cards);
+                      · kugou has only two cards but their width was still computed for
+                        three (`onlineCardWidth`), so they looked too narrow.
+                    Both now use the exact same `cardsRow` as the local user (flex split):
+                    size, gap and radius match the local cards and no longer depend on
+                    `onlineCardWidth`.
+                  */
+                  <View style={styles.cardsRow}>
+                    {renderQuickCard({
+                      title: t('my_page_card_daily'),
+                      subtitle: dailySubtitle,
+                      onPress: () => openOnlineRec('daily'),
+                    })}
+                    {renderQuickCard({
+                      title: t('list_name_love'),
+                      subtitle: t('my_page_count_songs', { num: favCardSongs }),
+                      onPress: openFavCard,
                     })}
                   </View>
                 ) : (
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    scrollEnabled={source !== 'kg'}
                     contentContainerStyle={styles.cardsRowScroll}
                   >
                     {renderQuickCard({
@@ -782,7 +827,6 @@ export default memo(
                       title: t('list_name_love'),
                       subtitle: t('my_page_count_songs', { num: favCardSongs }),
                       onPress: openFavCard,
-                      withHeart: true,
                       fixedWidth: onlineCardWidth,
                     })}
                     {source === 'wy'
@@ -790,14 +834,6 @@ export default memo(
                           title: t('my_page_card_cloud'),
                           subtitle: t('my_page_card_cloud_sub'),
                           onPress: () => openOnlineRec('cloud'),
-                          fixedWidth: onlineCardWidth,
-                        })
-                      : null}
-                    {source === 'tx'
-                      ? renderQuickCard({
-                          title: t('my_page_card_guess'),
-                          subtitle: t('my_page_card_guess_sub'),
-                          onPress: () => openOnlineRec('guess'),
                           fixedWidth: onlineCardWidth,
                         })
                       : null}
@@ -814,10 +850,10 @@ export default memo(
           showsVerticalScrollIndicator={false}
         />
         {/*
-          ⚠️ 菜单类工具组件从 `ListFooterComponent` 挪到这里（2026-11-05）。
-          挂在列表 footer 里时，首帧 footer 还没挂载 → `toolsRef.current` 为空 →
-          第一次点歌单的「更多」没反应，必须切一次 Tab 让它重渲染才有效（用户实测）。
-          放到列表外的固定位置后，进入页面就挂好，第一次点击即可用。
+          These menu tools used to live in ListFooterComponent. The footer is not
+          mounted on the first frame, so toolsRef.current was null and the first tap on
+          a playlist's "more" did nothing until a tab switch forced a re-render.
+          Keeping them outside the list mounts them as soon as the page opens.
         */}
         {listFooter}
         <Modal
@@ -1009,7 +1045,12 @@ export default memo(
         {onlineDetail && (
           <SlideInFromRight onClosed={closeOnlineDetail}>
             {(close) => (
-              <SonglistDetail info={onlineDetail} onBack={close} initialScrollToInfo={null} />
+              <SonglistDetail
+                info={onlineDetail}
+                onBack={close}
+                initialScrollToInfo={null}
+                showSubscribe
+              />
             )}
           </SlideInFromRight>
         )}
@@ -1181,12 +1222,5 @@ const styles = createStyle({
   },
   cardFooterSpacer: {
     flex: 1,
-  },
-  heartBtn: {
-    width: MINE.heart.btn,
-    height: MINE.heart.btn,
-    borderRadius: MINE.heart.btn / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 })

@@ -1,7 +1,13 @@
 import { filterMusicList, toNewMusicInfo } from '@/utils'
 import { LIST_IDS, storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
 import { getAllKeys, getData, getDataMultiple, removeData, saveData } from '@/plugins/storage'
-import { allMusicList, listDataOverwrite, userLists, setMusicList } from '@/utils/listManage'
+import {
+  allMusicList,
+  getListMusics,
+  listDataOverwrite,
+  userLists,
+  setMusicList,
+} from '@/utils/listManage'
 import { saveListMusics, saveUserList } from '@/utils/data'
 
 interface OldUserListInfo {
@@ -177,11 +183,15 @@ export const fixCorruptedSourceFields = async () => {
   }
 
   let fixedCount = 0
+  let suspectEmpty = 0
   const allListIds = [LIST_IDS.DEFAULT, LIST_IDS.LOVE, ...userLists.map((l) => l.id)]
 
   for (const listId of allListIds) {
-    const list = allMusicList.get(listId)
-    if (!list) continue
+    const list = await getListMusics(listId)
+    if (!list.length) {
+      if (listId !== LIST_IDS.TEMP) suspectEmpty++
+      continue
+    }
 
     let listNeedsUpdate = false
     for (let i = 0; i < list.length; i++) {
@@ -208,12 +218,14 @@ export const fixCorruptedSourceFields = async () => {
 
   if (fixedCount > 0) {
     console.log(`[APP][data_fix] total_fixed=${fixedCount} songs source field`)
-    await saveListMusics([
-      ...allListIds.map((id) => ({ id, musics: allMusicList.get(id) as LX.List.ListMusics })),
-    ])
+    await saveListMusics(
+      allListIds
+        .map((id) => ({ id, musics: allMusicList.get(id) }))
+        .filter((l): l is { id: string; musics: LX.List.ListMusics } => l.musics != null)
+    )
   }
 
-  await saveData(MIGRATE_KEY, 1)
+  if (!(fixedCount === 0 && suspectEmpty > 0)) await saveData(MIGRATE_KEY, 1)
 }
 
 export const migrateMetaData = async () => {

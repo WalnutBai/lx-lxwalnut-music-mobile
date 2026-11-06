@@ -261,6 +261,7 @@ const SongList = forwardRef<SongListRef, SongListProps>(
           <OnlineList
             ref={songListRef}
             listId="search"
+            locateListId={`artist_detail_${artistId}`}
             forcePlayList={true}
             onPlayList={onPlayList}
             onRefresh={onRefresh}

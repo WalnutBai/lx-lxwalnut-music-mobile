@@ -4,16 +4,34 @@ import settingState from '@/store/setting/state'
 import { isOnlinePlatformVisible } from '@/core/onlineVisibility'
 import { getData, saveData } from '@/plugins/storage'
 import { getListDetail } from '@/core/leaderboard'
+import CryptoJS from 'crypto-js'
 import type { ListInfoItem } from '@/store/songlist/state'
 import txDailyRec from '@/utils/musicSdk/tx/dailyRec'
 import wyDailyRec from '@/utils/musicSdk/wy/dailyRec'
 import kgDailyRec from '@/utils/musicSdk/kg/dailyRec'
 import wyHomeFeed from '@/utils/musicSdk/wy/homeFeed'
 import { fetchBoardCovers, type BoardSourceId } from './boardCovers'
+import type { StylizedSelection } from './stylizedRec'
+import {
+  loadRoamSelection,
+  randomRoamSelection,
+  type RoamSelection,
+} from './roamRec'
 
 export type FeedSource = 'tx' | 'wy' | 'kg' | 'kw' | 'mg'
 
 export type OnlineSong = LX.Music.MusicInfoOnline
+
+export type FeedBlock =
+  | 'feature'
+  | 'playlists'
+  | 'boards'
+  | 'newSongs'
+  | 'homeRecommend'
+  | 'newAlbums'
+  | 'kugouRecommend'
+  | 'artists'
+  | 'mvs'
 
 const FEED_SOURCES: { id: FeedSource; label: string }[] = [
   { id: 'tx', label: '企鹅' },
@@ -41,10 +59,30 @@ export interface FeatureCard {
   cover: string
   background: string
   playlist?: ListInfoItem
-  stream?: 'guess' | 'radar'
+  /**
+   * Recommendation stream source: tapping the card puts the songs already
+   * fetched straight into the play queue (no detail page), and the queue can
+   * load more at the bottom. Same interaction as QQ guess / radar.
+   */
+  stream?:
+    | 'guess'
+    | 'radar'
+    | 'txNew'
+    | 'wyNew'
+    | 'wySimilar'
+    | 'wyFm'
+    | 'wyRoam'
+    | 'wySimilarArtist'
+    | 'kgGuess'
+  /** Context needed by load-more: seed songId, artistId, or roam mode/scene */
+  streamContext?: { songId?: string; artistId?: string; mode?: string; scene?: string }
+  /** The daily card currently shows stylized recommendations */
+  stylized?: boolean
+  /** Action-only card (e.g. heartbeat): tapping runs the action instead of playing its songs */
+  action?: 'heartbeat'
 }
 
-const FEATURE_CARD_BG = {
+export const FEATURE_CARD_BG = {
   daily: '#2BB673',
   supplement: '#4A4E57',
   txGuess: '#5B8DEF',
@@ -95,6 +133,7 @@ export interface HomeFeedSnapshot {
   artists: ArtistCard[]
   mvs: MvCard[]
   newAlbums: AlbumCard[]
+  failures?: Partial<Record<FeedBlock, boolean>>
 }
 
 export const emptyFeed = (source: FeedSource): HomeFeedSnapshot => ({
@@ -142,9 +181,12 @@ const memory = new Map<FeedSource, HomeFeedSnapshot>()
 const loadedMark = new Map<FeedSource, string>()
 const mustRefetch = new Set<FeedSource>()
 
+const cookieOf = (source: FeedSource): string =>
+  (settingState.setting as any)[`common.${source}_cookie`] || ''
+
 const loginMarkOf = (source: FeedSource): string => {
-  const cookie = (settingState.setting as any)[`common.${source}_cookie`] || ''
-  return cookie ? `${cookie.length}:${cookie.slice(0, 8)}` : ''
+  const cookie = cookieOf(source)
+  return cookie ? CryptoJS.MD5(cookie).toString().slice(0, 16) : ''
 }
 
 export const cachedFeed = (source: FeedSource): HomeFeedSnapshot | undefined => memory.get(source)
@@ -177,8 +219,8 @@ export const invalidate = (source?: FeedSource): void => {
   }
 }
 
-const KEY_PREFIX = 'v4__home_feed__'
-const SNAPSHOT_VERSION = 3
+const KEY_PREFIX = 'v15__home_feed__'
+const SNAPSHOT_VERSION = 14
 
 type StoredSnapshot = HomeFeedSnapshot & { v: number }
 
@@ -189,7 +231,7 @@ const readDisk = async (source: FeedSource): Promise<HomeFeedSnapshot | null> =>
     if (raw.v !== SNAPSHOT_VERSION) {
       console.warn(`[UI][home_feed] snapshot_version_mismatch v${raw.v} != v${SNAPSHOT_VERSION}, load with available fields`)
     }
-    const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source }
+    const feed: HomeFeedSnapshot = { ...emptyFeed(source), ...raw, source, failures: undefined }
     return hasContent(feed) ? feed : null
   } catch {
     return null
@@ -223,7 +265,8 @@ const mergeFeed = (prev: HomeFeedSnapshot, next: HomeFeedSnapshot): HomeFeedSnap
 export const saveFeed = (feed: HomeFeedSnapshot): HomeFeedSnapshot => {
   mustRefetch.delete(feed.source)
   const prev = memory.get(feed.source)
-  const stored = prev ? mergeFeed(prev, feed) : feed
+  const sameAccount = prev != null && (prev.loginMark ?? '') === (feed.loginMark ?? '')
+  const stored = prev && sameAccount ? mergeFeed(prev, feed) : feed
   markLoaded(stored.source, stored)
   void saveData(KEY_PREFIX + stored.source, { ...stored, v: SNAPSHOT_VERSION }).catch(() => {})
   return stored
@@ -250,7 +293,10 @@ const uniqByKey = <T>(arr: T[], key: (v: T) => string): T[] => {
 
 const songKey = (m: OnlineSong): string => {
   const raw = m as any
-  return `${m.source}__${m.meta?.songId ?? raw.meta?.songmid ?? raw.songmid ?? m.id}`
+  const meta = raw?.meta ?? {}
+  const candidates = [meta.songId, meta.songmid, meta.hash, raw.songmid, raw.hash, m.id]
+  const key = candidates.find((v) => v != null && v !== '' && v !== '0') ?? m.id
+  return `${m.source}__${key}`
 }
 
 const guardSongs = <T extends OnlineSong>(label: string, list: T[]): T[] => {
@@ -277,14 +323,46 @@ const firstCover = (list: OnlineSong[]): string => {
 
 const normalizeSongs = (list: OnlineSong[]): OnlineSong[] => normalizeOnlineMusicInfo(list)
 
+const recentFailures: string[] = []
+const recordFailure = (label: string): void => {
+  recentFailures.push(label)
+  if (recentFailures.length > 200) recentFailures.splice(0, recentFailures.length - 200)
+}
+
 const settle = async <T>(label: string, task: () => Promise<T>, fallback: T): Promise<T> => {
   try {
     return await task()
   } catch (e: any) {
     console.warn(`[UI][home_feed] ${label} failed: ${e?.message ?? e}`)
+    recordFailure(label)
     return fallback
   }
 }
+
+const BLOCK_LABEL_PREFIXES: Record<FeedBlock, string[]> = {
+  feature: ['每日推荐', '猜你喜欢', '雷达推荐', '推荐新歌', '相似歌曲', '漫游', '推荐歌单', '相似艺人', 'recommendCards'],
+  playlists: ['plaza ', 'recommendPlaylists'],
+  boards: ['boards ', 'boardCovers ', 'boardCoverFallback '],
+  newSongs: ['newSongs', 'newSongBoard '],
+  homeRecommend: ['主页推荐'],
+  newAlbums: ['newAlbums'],
+  kugouRecommend: ['歌曲推荐'],
+  artists: ['artists '],
+  mvs: ['mvFirst'],
+}
+
+const collectFailures = (labels: string[]): Partial<Record<FeedBlock, boolean>> => {
+  const out: Partial<Record<FeedBlock, boolean>> = {}
+  for (const label of labels) {
+    for (const block of Object.keys(BLOCK_LABEL_PREFIXES) as FeedBlock[]) {
+      if (BLOCK_LABEL_PREFIXES[block].some((part) => label.includes(part))) out[block] = true
+    }
+  }
+  return out
+}
+
+const asSongList = (res: any): OnlineSong[] =>
+  (Array.isArray(res) ? res : (res?.list ?? [])) as OnlineSong[]
 
 const warnIfEmpty = <T>(label: string, list: T[], hint: string): T[] => {
   if (!list.length) console.warn(`[UI][home_feed] ${label} is empty (${hint}) -> this block will not render`)
@@ -391,7 +469,7 @@ const fetchNewSongs = async (source: FeedSource): Promise<OnlineSong[]> => {
       'kg newSongs',
       await settle(
         'kg newSongs',
-        async () => (await kgDailyRec.getNewSongs()).list ?? [],
+        async () => asSongList(await kgDailyRec.getNewSongs()),
         [] as OnlineSong[]
       ),
       'kgDailyRec.getNewSongs 返回空'
@@ -462,7 +540,8 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
       label: string,
       songs: OnlineSong[],
       background: string,
-      stream?: 'guess' | 'radar'
+      stream?: FeatureCard['stream'],
+      streamContext?: FeatureCard['streamContext']
     ) => {
       const list = uniqByKey(songs, songKey)
       if (!list.length) return
@@ -475,12 +554,14 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
         cover,
         background,
         stream,
+        streamContext,
       })
     }
-    push('每日推荐 30 首', daily, FEATURE_CARD_BG.daily)
+    push('每日推荐', daily, FEATURE_CARD_BG.daily)
     push('猜你喜欢', guess, FEATURE_CARD_BG.txGuess, 'guess')
     push('雷达推荐', radar, FEATURE_CARD_BG.txRadar, 'radar')
-    push('推荐新歌', newSong, FEATURE_CARD_BG.txNewSong)
+    // 2026-11-05 user: QQ "recommend new songs" also became a stream (one tap -> queue + load-more)
+    push('推荐新歌', newSong, FEATURE_CARD_BG.txNewSong, 'txNew')
     return cards
   }
 
@@ -493,8 +574,8 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
     const list = uniqByKey(daily, songKey)
     if (cookie && list.length)
       cards.push({
-        id: `${source}:每日推荐 30 首`,
-        label: '每日推荐 30 首',
+        id: `${source}:每日推荐`,
+        label: '每日推荐',
         songs: list,
         cover: firstCover(list),
         background: FEATURE_CARD_BG.daily,
@@ -503,16 +584,29 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
   }
 
   if (source === 'kg') {
-    const daily = await settle(
+    /*
+      The personalized daily recommendation list is the one exposed by `getRecommendSongs`
+      (same call the My-page daily entry already uses). `getEverydayRecommend`
+      can answer with a single unrelated song for some accounts, so it is only
+      a last-resort fallback.
+    */
+    let daily = await settle(
       'kg 每日推荐',
-      async () => (await kgDailyRec.getEverydayRecommend())?.list ?? [],
+      async () => asSongList(await kgDailyRec.getRecommendSongs()),
       [] as OnlineSong[]
     )
+    if (daily.length < 5) {
+      daily = await settle(
+        'kg 每日推荐(兜底)',
+        async () => asSongList(await kgDailyRec.getEverydayRecommend()),
+        [] as OnlineSong[]
+      )
+    }
     const list = uniqByKey(daily, songKey)
     if (list.length)
       cards.push({
-        id: `${source}:每日推荐 30 首`,
-        label: '每日推荐 30 首',
+        id: `${source}:每日推荐`,
+        label: '每日推荐',
         songs: list,
         cover: firstCover(list),
         background: FEATURE_CARD_BG.daily,
@@ -538,6 +632,7 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
         songs,
         cover: String(c?.coverUrl ?? firstCover(songs)),
         background: FEATURE_CARD_BG.supplement,
+        stream: label === '猜你喜欢' ? 'kgGuess' : undefined,
       })
     }
     return cards
@@ -612,17 +707,35 @@ const fetchNeteaseExtraCards = async (
   const seedArtistId = artists[0]?.id ?? ''
   const cards: FeatureCard[] = []
 
-  const [similarSongs, recPlaylists, personalFm, similarArtist] = await Promise.all([
+  /** The similar-artist card shows the top songs of the first similar artist;
+   *  remember that artist id so load-more can keep paging that artist. */
+  let similarArtistSeedId: string | undefined
+  const roam = (await loadRoamSelection()) ?? randomRoamSelection()
+  const [similarSongs, roamSongs, recPlaylists, similarArtist] = await Promise.all([
     seedSongId
       ? settle(
           'wy 相似歌曲',
           async () => {
             const r: any = await wyDailyRec.getSimilarSongs(seedSongId, 30)
-            return (Array.isArray(r) ? r : (r?.list ?? [])) as OnlineSong[]
+            const list = (Array.isArray(r) ? r : (r?.list ?? [])) as OnlineSong[]
+            // Shuffle after each fetch so cover / first track is not always the same
+            return shuffle(list)
           },
           [] as OnlineSong[]
         )
       : Promise.resolve([] as OnlineSong[]),
+    settle(
+      'wy 漫游',
+      async () => {
+        const res: any = await wy.extended.getRoamSongs({
+          mode: roam.mode,
+          submode: roam.submode,
+          limit: 30,
+        })
+        return (Array.isArray(res) ? res : (res?.list ?? [])) as OnlineSong[]
+      },
+      [] as OnlineSong[]
+    ),
     settle(
       'wy 推荐歌单',
       async () => {
@@ -631,30 +744,35 @@ const fetchNeteaseExtraCards = async (
       },
       [] as ListInfoItem[]
     ),
-    settle(
-      'wy 私人FM',
-      async () => {
-        const res: any = await wy.extended.getPersonalFm()
-        return (Array.isArray(res) ? res : (res?.list ?? [])) as OnlineSong[]
-      },
-      [] as OnlineSong[]
-    ),
     seedArtistId
       ? settle(
           'wy 相似艺人',
           async () => {
             const sims: any[] = (await wy.artist.getSimilar(seedArtistId)) ?? []
-            const first = sims[0]
-            if (!first) return [] as OnlineSong[]
-            const res: any = await wy.artist.getSongs(first.id ?? first.artistId, 'hot', 30, 0)
-            return (res?.list ?? []) as OnlineSong[]
+            if (!sims.length) return [] as OnlineSong[]
+            // Pick among the top similar artists so the card does not always
+            // show the same artist and the same hottest song.
+            const pool = sims.slice(0, Math.min(8, sims.length))
+            const pick = pool[Math.floor(Math.random() * pool.length)]
+            const artistId = pick.id ?? pick.artistId
+            if (!artistId) return [] as OnlineSong[]
+            similarArtistSeedId = String(artistId) || undefined
+            const res: any = await wy.artist.getSongs(artistId, 'hot', 30, 0)
+            return shuffle((res?.list ?? []) as OnlineSong[])
           },
           [] as OnlineSong[]
         )
       : Promise.resolve([] as OnlineSong[]),
   ])
 
-  const push = (label: string, songs: OnlineSong[], cover?: string, playlist?: ListInfoItem) => {
+  const push = (
+    label: string,
+    songs: OnlineSong[],
+    cover?: string,
+    playlist?: ListInfoItem,
+    stream?: FeatureCard['stream'],
+    streamContext?: FeatureCard['streamContext']
+  ) => {
     const list = uniqByKey(guardSongs(`wy ${label}`, songs), songKey)
     if (!list.length) return
     const resolved = cover || firstCover(list)
@@ -666,10 +784,25 @@ const fetchNeteaseExtraCards = async (
       cover: resolved,
       background: FEATURE_CARD_BG.supplement,
       playlist,
+      stream,
+      streamContext,
     })
   }
 
-  push('相似歌曲', similarSongs)
+  // 2026-11-05: all four Netease cards became streams (same interaction as QQ guess)
+  cards.push({
+    id: 'wy:心动模式',
+    label: '心动模式',
+    songs: [],
+    cover: '',
+    background: '#FF4D6D',
+    action: 'heartbeat',
+  })
+  push('相似歌曲', similarSongs, undefined, undefined, 'wySimilar', { songId: seedSongId ? String(seedSongId) : undefined })
+  push('漫游', roamSongs, undefined, undefined, 'wyRoam', {
+    mode: roam.mode,
+    scene: roam.submode,
+  })
   const firstPlaylist = (recPlaylists as ListInfoItem[])[0]
   if (firstPlaylist) {
     const songs = await settle(
@@ -682,13 +815,13 @@ const fetchNeteaseExtraCards = async (
     )
     push('歌单推荐', songs, firstPlaylist.img, firstPlaylist)
   }
-  push('私人FM', personalFm)
-  push('相似艺人', similarArtist)
+  push('相似艺人', similarArtist, undefined, undefined, 'wySimilarArtist', { artistId: similarArtistSeedId })
   return cards
 }
 
 export const fetchFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
   const feed = emptyFeed(source)
+  const failureStart = recentFailures.length
   const cookie = (settingState.setting as any)[`common.${source}_cookie`] || ''
   const [
     featureCards,
@@ -715,7 +848,7 @@ export const fetchFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> =
     source === 'kg'
       ? settle(
           'kg 歌曲推荐',
-          async () => (await kgDailyRec.getRecommendSongs())?.list ?? [],
+          async () => asSongList(await kgDailyRec.getRecommendSongs()),
           [] as OnlineSong[]
         )
       : Promise.resolve([] as OnlineSong[]),
@@ -728,7 +861,7 @@ export const fetchFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> =
     source === 'wy'
       ? await fetchNeteaseExtraCards(
           cookie,
-          featureCards.find((c) => c.label === '每日推荐 30 首')?.songs ?? [],
+          featureCards.find((c) => c.label === '每日推荐')?.songs ?? [],
           artists
         )
       : []
@@ -745,7 +878,38 @@ export const fetchFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> =
   feed.artists = artists
   feed.mvs = mvs
   feed.newAlbums = newAlbums
+  feed.failures = collectFailures(
+    recentFailures.slice(failureStart).filter((label) => label.includes(source))
+  )
   feed.loginMark = loginMarkOf(source)
   feed.savedAt = Date.now()
   return feed
+}
+
+export const fetchWyDailySongs = async (): Promise<OnlineSong[]> => {
+  const cookie = cookieOf('wy')
+  if (!cookie) return []
+  const songs = ((await wyDailyRec.getList(cookie))?.list ?? []) as OnlineSong[]
+  return uniqByKey(normalizeSongs(songs), songKey)
+}
+
+export const fetchWyStylizedSongs = async (
+  selection: StylizedSelection
+): Promise<OnlineSong[]> => {
+  const cookie = cookieOf('wy')
+  if (!cookie) return []
+  await wyDailyRec.saveStylizedTag(cookie, selection.categoryId, selection.tagIds)
+  const songs = ((await wyDailyRec.getStylizedList(cookie))?.list ?? []) as OnlineSong[]
+  return uniqByKey(normalizeSongs(songs), songKey)
+}
+
+export const fetchWyRoamSongs = async (selection: RoamSelection): Promise<OnlineSong[]> => {
+  if (!cookieOf('wy')) return []
+  const res: any = await (musicSdk as any).wy.extended.getRoamSongs({
+    mode: selection.mode,
+    submode: selection.submode,
+    limit: 30,
+  })
+  const songs = (Array.isArray(res) ? res : (res?.list ?? [])) as OnlineSong[]
+  return uniqByKey(normalizeSongs(songs), songKey)
 }

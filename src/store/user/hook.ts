@@ -18,10 +18,18 @@ const likedListChangedEvents: Record<
   kg: 'kgLikedListChanged',
 }
 
-const useLikedSongIds = (platform: LikedPlatform): Set<string> => {
-  const [ids, setIds] = useState(() => new Set(likedIdSetGetters[platform]()))
+const EMPTY_LIKED_IDS = new Set<string>()
+
+const useLikedSongIds = (platform: LikedPlatform | null): Set<string> => {
+  const [ids, setIds] = useState(() =>
+    platform ? new Set(likedIdSetGetters[platform]()) : EMPTY_LIKED_IDS
+  )
 
   useEffect(() => {
+    if (!platform) {
+      setIds(EMPTY_LIKED_IDS)
+      return
+    }
     const handleUpdate = () => {
       setIds(new Set(likedIdSetGetters[platform]()))
     }
@@ -35,7 +43,7 @@ const useLikedSongIds = (platform: LikedPlatform): Set<string> => {
   return ids
 }
 
-export const useLikedCount = (platform: LikedPlatform): number => {
+export const useLikedCount = (platform: LikedPlatform | null): number => {
   return useLikedSongIds(platform).size
 }
 

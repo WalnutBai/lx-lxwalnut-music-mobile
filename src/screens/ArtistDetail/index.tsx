@@ -12,6 +12,7 @@ import txApi from '@/utils/musicSdk/tx/artist'
 import kgApi from '@/utils/musicSdk/kg/artist'
 import { toast } from '@/utils/tools'
 import { setComponentId } from '@/core/common'
+import { COMPONENT_IDS } from '@/config/constant'
 import PlayerBar from '@/components/player/PlayerBar'
 import {
   getArtistCache,
@@ -102,7 +103,7 @@ export default memo(
     }, [songs.list])
 
     useEffect(() => {
-      setComponentId('ARTIST_DETAIL', componentId)
+      setComponentId(COMPONENT_IDS.ARTIST_DETAIL, componentId)
       const api = getApi(artistInfo.source)
       const artistParam = getArtistParam(artistInfo)
 

@@ -198,10 +198,10 @@ export default memo(() => {
 
   const strategyList = useMemo(() => {
     const labelMap: Record<string, string> = {
-      togglePlatform: t('setting_play_failure_toggle_platform') || '切换平台',
-      lowerQuality: t('setting_play_failure_lower_quality') || '降低音质',
-      toggleSource: t('setting_play_failure_toggle_source') || '自动切换音源',
-      playNext: t('setting_play_failure_play_next') || '播放下一首',
+      togglePlatform: t('setting_play_failure_toggle_platform'),
+      lowerQuality: t('setting_play_failure_lower_quality'),
+      toggleSource: t('setting_play_failure_toggle_source'),
+      playNext: t('setting_play_failure_play_next'),
     }
     return (failureStrategy || DEFAULT_STRATEGY).map((key) => ({
       key,

@@ -30,7 +30,7 @@ export default memo(({ pic }: { pic?: string }) => {
         ? themeBg
         : null
   const globalCover = dynamicBgGlobal ? dynamicPic : null
-  const source = globalCover || themeBgSource || customBgPicPath || pic
+  const source = globalCover || customBgPicPath || themeBgSource || pic
 
   return (
     <View style={[styles.root, { backgroundColor: theme['c-page-base'] }]} pointerEvents="none">

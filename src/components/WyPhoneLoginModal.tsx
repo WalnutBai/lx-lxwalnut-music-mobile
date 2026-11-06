@@ -244,7 +244,8 @@ export default forwardRef<WyPhoneLoginModalType, object>((_, ref) => {
         )
       }
       try {
-        uid = await wyApi.getUid(cookie)
+        // Validation only: getUid caches uid/vipType internally, the return value is unused.
+        await wyApi.getUid(cookie)
       } catch (error) {
         log.error('ACCOUNT cookie_check_failed platform=wy stage=validate reason=unknown', error)
         throw new Error(

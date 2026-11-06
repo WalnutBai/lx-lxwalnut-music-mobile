@@ -105,7 +105,7 @@ export default memo(() => {
 
   return (
     <Section title={t('setting_sync')} sectionId="setting_sync">
-      <SubTitle title="WebDAV 同步">
+      <SubTitle title={t('setting_sync_webdav')}>
         <View style={styles.syncOptions}>
           <View style={styles.syncOptionFull}>
             <CheckBoxItem
@@ -115,7 +115,7 @@ export default memo(() => {
             />
           </View>
           <View style={styles.syncOptionFull}>
-            <Text style={styles.frequencyTitle}>更新频率</Text>
+            <Text style={styles.frequencyTitle}>{t('setting_sync_webdav_frequency')}</Text>
             <View style={styles.frequencyOptions}>
               {frequencyOptions.map(([value, label]) => (
                 <CheckBoxItem
@@ -202,7 +202,7 @@ export default memo(() => {
 
         <View style={styles.webdavFields}>
           <InputItem
-            label="服务器地址"
+            label={t('setting_sync_webdav_url')}
             value={webdavUrl}
             onChanged={handleWebdavSettingChanged('sync.webdav.url')}
             placeholder="https://example.com/webdav"
@@ -210,26 +210,26 @@ export default memo(() => {
             prefix={<SvgIcon name="server" size={20} color={theme['c-font-label']} />}
           />
           <InputItem
-            label="用户名"
+            label={t('setting_sync_webdav_username')}
             value={webdavUsername}
             onChanged={handleWebdavSettingChanged('sync.webdav.username')}
-            placeholder="请输入用户名"
+            placeholder={t('setting_sync_webdav_username_placeholder')}
             compact
             prefix={<SvgIcon name="artist" size={20} color={theme['c-font-label']} />}
           />
           <InputItem
-            label="密码"
+            label={t('setting_sync_webdav_password')}
             value={webdavPassword}
             onChanged={handleWebdavSettingChanged('sync.webdav.password')}
-            placeholder="请输入密码"
+            placeholder={t('setting_sync_webdav_password_placeholder')}
             compact
             prefix={<SvgIcon name="sync-password" size={24} color={theme['c-font-label']} />}
           />
           <InputItem
-            label="同步路径"
+            label={t('setting_sync_webdav_path')}
             value={webdavPath}
             onChanged={handleWebdavSettingChanged('sync.webdav.path')}
-            placeholder="例如: /LX_Music/"
+            placeholder={t('setting_sync_webdav_path_placeholder')}
             compact
             prefix={<SvgIcon name="folder" size={20} color={theme['c-font-label']} />}
           />

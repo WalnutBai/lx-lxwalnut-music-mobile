@@ -1,4 +1,3 @@
-import { httpGet } from '@/utils/request'
 import {
   downloadFile,
   stopDownload,
@@ -9,64 +8,20 @@ import {
 } from '@/utils/fs'
 import { getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
 import { APP_PROVIDER_NAME, RELEASE_REPO } from '@/config/constant'
-import { getAccelOrder, rawFileUrl, releaseAssetUrl } from '@/utils/githubAccel'
+import { fetchViaAccel, getAccelOrder, rawFileUrl, releaseAssetUrl } from '@/utils/githubAccel'
 import { log } from '@/utils/log'
 
 const abis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86', 'universal']
 
 const apkFileNamePrefix = RELEASE_REPO
 
-const MAX_FETCH_ATTEMPTS = 8
 const MAX_DOWNLOAD_ATTEMPTS = 6
 const MIN_APK_SIZE = 5 * 1024 * 1024
 
 const versionInfoUrl = rawFileUrl('publish/version.json')
 
-const request = async (url, retryNum = 0) => {
-  return new Promise((resolve, reject) => {
-    httpGet(
-      url,
-      {
-        timeout: 10000,
-      },
-      (err, resp, body) => {
-        if (err || resp.statusCode != 200) {
-          ++retryNum >= 2
-            ? reject(err || new Error(resp.statusMessage || resp.statusCode))
-            : request(url, retryNum).then(resolve).catch(reject)
-        } else resolve(body)
-      }
-    )
-  })
-}
-
-const getDirectInfo = async (url) => {
-  return request(url).then((info) => {
-    if (info.version == null) throw new Error('failed')
-    return info
-  })
-}
-
-export const getVersionInfo = async () => {
-  const candidates = await getAccelOrder(versionInfoUrl)
-  const attempts = Math.min(candidates.length, MAX_FETCH_ATTEMPTS)
-
-  let lastError = null
-  for (let i = 0; i < attempts; i++) {
-    const { id, url } = candidates[i]
-    try {
-      const info = await getDirectInfo(url)
-      if (i > 0) {
-        log.info(`APP version_info_source fallback=${id} attempts=${i + 1}`)
-      }
-      return info
-    } catch (err) {
-      lastError = err
-    }
-  }
-
-  throw lastError
-}
+export const getVersionInfo = () =>
+  fetchViaAccel(versionInfoUrl, (info) => info != null && info.version != null)
 
 const getTargetAbi = async () => {
   const supportedAbis = await getSupportedAbis()

@@ -5,6 +5,7 @@ import Header from './Header'
 import OnlineList, { type OnlineListType } from '@/components/OnlineList'
 import { toast, createStyle } from '@/utils/tools'
 import { setComponentId } from '@/core/common'
+import { COMPONENT_IDS } from '@/config/constant'
 import PlayerBar from '@/components/player/PlayerBar'
 import { playOnlineList } from '@/core/list'
 import { usePlayerMusicInfo } from '@/store/player/hook'
@@ -35,7 +36,7 @@ export default memo(
     }, [])
 
     useEffect(() => {
-      setComponentId('SIMILAR_SONGS_SCREEN', componentId)
+      setComponentId(COMPONENT_IDS.SIMILAR_SONGS_SCREEN, componentId)
       if (similarSongs && similarSongs.length) {
         listRef.current?.setList(similarSongs)
         listRef.current?.setStatus('end')
@@ -67,6 +68,7 @@ export default memo(
             componentId={componentId}
             ref={listRef}
             listId="dailyrec_wy"
+            locateListId="similar_songs_list"
             forcePlayList={true}
             playingId={playerMusicInfo.id}
             onPlayList={onPlayList}

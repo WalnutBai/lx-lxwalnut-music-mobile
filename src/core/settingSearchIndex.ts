@@ -1,9 +1,10 @@
-// SETTING_SEARCH_MAP is maintained by hand, but its generator is still in the repo:
-// `lx-x/.tmp/gen-setting-v3.js` reads `src/lang/zh-cn.json` plus the settings component tree and
-// rewrites this file (its `fs.writeFileSync` targets `src/core/settingSearchIndex.ts`).
-// Before hand-editing an entry, run `node .tmp/gen-setting-v3.js` from `lx-x/` and diff the result.
-// Add an entry only when the key is a real setting label shown in the settings UI, and group it by
-// the section that actually renders it.
+// SETTING_SEARCH_MAP is maintained by hand. A stale generator still sits at
+// `lx-x/.tmp/gen-setting-v3.js`; do NOT run it: its mappings no longer match the current settings
+// tree (no PlatformScreen / Sound / Version, and it still expects `list.uiLayout`), so a single run
+// rewrites this whole file and silently drops the entries below
+// (measured 2026-11-06: 252 insertions / 240 deletions).
+// To add an entry: use the key of a real label shown in the settings UI, keep the list in
+// alphabetical order, and group it by the section that actually renders it.
 import type { GroupId } from './contextSearch'
 
 export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
@@ -95,6 +96,9 @@ export const SETTING_SEARCH_MAP: Record<string, GroupId> = {
   setting_basic_share_type: 'basic',
   setting_basic_share_type_clipboard: 'basic',
   setting_basic_share_type_system: 'basic',
+  setting_basic_sidebar_perf: 'basic',
+  setting_basic_sidebar_perf_low: 'basic',
+  setting_basic_sidebar_perf_standard: 'basic',
   setting_basic_source: 'play',
   setting_basic_source_direct: 'play',
   setting_basic_source_temp: 'play',
