@@ -369,7 +369,7 @@ export default memo(() => {
             版本 {version}
           </Text>
           <Text size={12} color={theme['c-font-label']} style={{ marginTop: s(4), opacity: 0.8 }}>
-            构建时间: {buildInfo.buildTime}
+            构建号 {buildInfo.versionCode} · 构建时间: {buildInfo.buildTime}
           </Text>
         </View>
       </Animated.View>
