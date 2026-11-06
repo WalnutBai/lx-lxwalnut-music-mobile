@@ -183,7 +183,7 @@ export default {
       }
 
       if (statusCode !== 200) throw new Error(`HTTP错误: ${statusCode}`)
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
@@ -291,7 +291,7 @@ export default {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
 
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
@@ -664,7 +664,7 @@ export default {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
 
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         const cookie = settingState.setting['common.tx_cookie']
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
@@ -749,7 +749,7 @@ export default {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
 
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         const cookie = settingState.setting['common.tx_cookie']
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
@@ -815,7 +815,7 @@ export default {
         throw new Error(`HTTP错误: ${statusCode}`)
       }
 
-      if (body.code === 1000) {
+      if (body.code === 1000 || body.req_0?.code === 1000) {
         if (cookie)
           markCookieExpired('tx', stringMd5(cookie), 'QQ音乐 Cookie 已过期或未设置，请前往设置更新')
         throw new Error('QQ音乐Cookie已过期，请重新获取')
