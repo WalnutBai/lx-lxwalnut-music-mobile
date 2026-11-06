@@ -819,7 +819,19 @@ const fetchNeteaseExtraCards = async (
   return cards
 }
 
-export const fetchFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
+const inflightFeed = new Map<FeedSource, Promise<HomeFeedSnapshot>>()
+
+export const fetchFeed = (source: FeedSource): Promise<HomeFeedSnapshot> => {
+  const running = inflightFeed.get(source)
+  if (running) return running
+  const task: Promise<HomeFeedSnapshot> = buildFeed(source).finally(() => {
+    if (inflightFeed.get(source) === task) inflightFeed.delete(source)
+  })
+  inflightFeed.set(source, task)
+  return task
+}
+
+const buildFeed = async (source: FeedSource): Promise<HomeFeedSnapshot> => {
   const feed = emptyFeed(source)
   const failureStart = recentFailures.length
   const cookie = (settingState.setting as any)[`common.${source}_cookie`] || ''

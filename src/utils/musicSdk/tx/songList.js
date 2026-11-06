@@ -126,10 +126,12 @@ export default {
   },
 
   getList(sortId, tagId, page, tryNum = 0) {
-    if (this._requestObj_list) this._requestObj_list.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    this._requestObj_list = httpFetch(this.getListUrl(sortId, tagId, page))
-    return this._requestObj_list.promise.then(({ body }) => {
+    // Each caller owns its request; cancelling the previous one aborted the
+    // home feed's plaza request whenever the songlist page loaded at the same time.
+    const requestObj = httpFetch(this.getListUrl(sortId, tagId, page))
+    this._requestObj_list = requestObj
+    return requestObj.promise.then(({ body }) => {
       if (body.code !== this.successCode) {
         return this.getList(sortId, tagId, page, ++tryNum)
       }
