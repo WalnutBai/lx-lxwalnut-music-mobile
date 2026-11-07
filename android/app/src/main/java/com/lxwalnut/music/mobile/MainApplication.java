@@ -18,6 +18,7 @@ import com.lxwalnut.music.mobile.userApi.UserApiPackage;
 import com.lxwalnut.music.mobile.utils.UtilsPackage;
 import com.lxwalnut.music.mobile.widget.WidgetPackage;
 import com.lxwalnut.music.mobile.visualizer.ProxyPackage;
+import com.lxwalnut.music.mobile.qmc.QmcPackage;
 import com.lxwalnut.music.mobile.audiofx.AudioFxPackage;
 import com.lxwalnut.music.mobile.audioQuality.AudioQualityPackage;
 import com.lxwalnut.music.mobile.font.FontPackage;
@@ -47,6 +48,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new WidgetPackage());
           packages.add(new MusicRecognitionPackage());
           packages.add(new ProxyPackage());
+          packages.add(new QmcPackage());
           packages.add(new MediaStorePackage());
           packages.add(new AudioFxPackage());
           packages.add(new AudioQualityPackage());
