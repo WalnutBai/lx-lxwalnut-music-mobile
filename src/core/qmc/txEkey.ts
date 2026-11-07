@@ -133,8 +133,8 @@ const requestTxEkey = async (
   if (!credential || !credential.musicid || !credential.musickey) return null
 
   const target = getDevice()
-  const qimei = await withTimeout(getQimei(target), REQUEST_TIMEOUT_MS)
-  if (!qimei) return null
+  // QIMEI 只是风控指纹，取不到时用空值继续，别让一次超时把补钥整条链路掐死。
+  const qimei = (await withTimeout(getQimei(target), REQUEST_TIMEOUT_MS)) ?? { q16: '', q36: '' }
 
   const filenames = buildFilenames(url, songmid, ext)
   if (!filenames.length) return null
