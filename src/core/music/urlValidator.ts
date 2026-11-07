@@ -1,4 +1,5 @@
 import { probeGetRangeToFile, BROWSER_USER_AGENT, type FileProbeResult } from '@/utils/urlProbe'
+import { isQmcRelayUrl } from '@/core/qmc'
 
 type LogFn = (msg: string) => void
 
@@ -272,6 +273,15 @@ export const validateAudioUrl = async (
 
   if (url.startsWith('file://') || url.startsWith('/')) {
     logger('本地文件，跳过验证')
+    return { valid: true, actualQuality: requestedQuality }
+  }
+
+  // QMC 本地流式解密地址：数据源是 127.0.0.1 的中继，探测它只会白白把密文拉一遍，
+  // 而且冷启动（解析 ekey + 探测源站大小）很容易超过这里的超时时间，
+  // 一旦误判成失效，上层会把本来能播的歌判成死链并触发切源。
+  // 中继自己会在真正取流时把错误以 HTTP 状态码返回，交给播放失败流程处理即可。
+  if (isQmcRelayUrl(url)) {
+    logger('QMC 本地解密流，跳过远端探测')
     return { valid: true, actualQuality: requestedQuality }
   }
 

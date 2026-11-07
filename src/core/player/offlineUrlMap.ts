@@ -75,6 +75,8 @@ export const recordOfflineUrl = (
   quality?: string
 ) => {
   if (!/^https?:\/\//i.test(url)) return
+  // 本地 QMC 中继端口每次启动都会变，记下来只会在离线时拿到死地址
+  if (/^https?:\/\/127\.0\.0\.1[:/]/i.test(url)) return
   if ('progress' in musicInfo) return
   const source = musicInfo.source
   const id = musicInfo.id

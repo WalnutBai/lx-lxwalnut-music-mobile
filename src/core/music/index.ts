@@ -22,6 +22,7 @@ import { handleGetOnlinePicUrl, findOnlineCoverUrl, logLyricInfo, NO_LYRIC_ERROR
 import { isOneDriveMusicInfo } from '@/core/oneDrive/utils'
 import { getLogFilter } from '@/utils/debugLog'
 import { convertAbsoluteWordLyric } from '@/plugins/lyricWord'
+import { isQmcRef, isQmcRelayUrl, qmcRequestContextOf, resolvePlayableUrl } from '@/core/qmc'
 
 export { handleGetOnlinePicUrl, findOnlineCoverUrl }
 
@@ -37,15 +38,7 @@ const buildNoLyricInfo = (): LX.Player.LyricInfo => {
   }
 }
 
-export const getMusicUrl = async ({
-  musicInfo,
-  quality,
-  isRefresh = false,
-  onToggleSource,
-  allowToggleSource,
-  isPreload = false,
-  silent = false,
-}: {
+type GetMusicUrlParams = {
   musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
   isRefresh?: boolean
   quality?: LX.Quality
@@ -53,7 +46,17 @@ export const getMusicUrl = async ({
   allowToggleSource?: boolean
   isPreload?: boolean
   silent?: boolean
-}): Promise<string> => {
+}
+
+const resolveRawMusicUrl = async ({
+  musicInfo,
+  quality,
+  isRefresh = false,
+  onToggleSource,
+  allowToggleSource,
+  isPreload = false,
+  silent = false,
+}: GetMusicUrlParams): Promise<string> => {
   if ('progress' in musicInfo) {
     return getDownloadMusicUrl({ musicInfo, isRefresh, onToggleSource, allowToggleSource })
   } else if (musicInfo.source == 'local') {
@@ -72,6 +75,24 @@ export const getMusicUrl = async ({
       silent,
     })
   }
+}
+
+const qmcRequestContext = (musicInfo: GetMusicUrlParams['musicInfo']) => {
+  const source =
+    'progress' in musicInfo
+      ? (musicInfo as LX.Download.ListItem).metadata?.musicInfo?.source
+      : musicInfo.source
+  return qmcRequestContextOf(source)
+}
+
+export const getMusicUrl = async (params: GetMusicUrlParams): Promise<string> => {
+  const url = await resolveRawMusicUrl(params)
+  if (!url || (!isQmcRef(url) && !isQmcRelayUrl(url))) return url
+  // 所有取址链路（播放 / 预加载 / 下载 / 音源测试）都从这里出门，
+  // 统一换成本地流式解密地址，避免任何一处再把加密流交给播放器。
+  // 已经是中继地址的再走一遍，是为了补上音源对应的 Referer（QQ CDN 缺它会 403）。
+  const playable = await resolvePlayableUrl(url, qmcRequestContext(params.musicInfo))
+  return playable || url
 }
 
 export const getPicPath = async ({

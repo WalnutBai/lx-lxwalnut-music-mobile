@@ -8,6 +8,15 @@ import { validateAudioUrl } from './urlValidator'
 import { getMusicUrlIdentityError } from './urlIdentity'
 import { updateListMusics } from '@/core/list'
 import settingState from '@/store/setting/state'
+import {
+  isEncryptedAudio,
+  isQmcRef,
+  isQmcRelayUrl,
+  normalizeStoredUrl,
+  qmcRequestContextOf,
+  resolvePlayableUrl,
+} from '@/core/qmc'
+import { toQmcRefResolved } from '@/core/qmc/ekeyResolver'
 
 import playerAction from '@/store/player/action'
 import {
@@ -51,15 +60,7 @@ export const setPic = (datas: {
 }
  */
 
-export const getMusicUrl = async ({
-  musicInfo,
-  quality,
-  isRefresh,
-  allowToggleSource = true,
-  onToggleSource = () => {},
-  silent = false,
-  isPreload = false,
-}: {
+type GetOnlineMusicUrlParams = {
   musicInfo: LX.Music.MusicInfoOnline
   quality?: LX.Quality
   isRefresh: boolean
@@ -67,7 +68,17 @@ export const getMusicUrl = async ({
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   silent?: boolean
   isPreload?: boolean
-}): Promise<string> => {
+}
+
+const getMusicUrlInner = async ({
+  musicInfo,
+  quality,
+  isRefresh,
+  allowToggleSource = true,
+  onToggleSource = () => {},
+  silent = false,
+  isPreload = false,
+}: GetOnlineMusicUrlParams): Promise<string> => {
   // }
 
   let currentMusicInfo = musicInfo
@@ -195,6 +206,8 @@ export const getMusicUrl = async ({
   if (!isRefresh && enableCacheValidation) {
     let cachedUrl = await getStoreMusicUrl(currentMusicInfo, targetQuality)
     if (cachedUrl) {
+      // 旧版本可能把带端口的 127.0.0.1 地址写进了缓存，先还原成稳定引用
+      cachedUrl = normalizeStoredUrl(cachedUrl)
       if (settingState.setting['player.debugInjectFakeUrl']) {
         cachedUrl = 'http://127.0.0.1:1/expired_url_simulated'
         if (!silent) console.log(`URL_CACHE event=debug_fake_url_injected purpose=simulate_expired`)
@@ -204,7 +217,9 @@ export const getMusicUrl = async ({
           `URL_CACHE event=cache_hit action=probing quality=${targetQuality} url=${cachedUrl}`
         )
       try {
-        const probeResult = await validateAudioUrl(cachedUrl, targetQuality, undefined, undefined, {
+        // QMC 引用不能直接 probe，先换成当前端口的本地中继地址
+        const probeUrl = isQmcRef(cachedUrl) ? await resolvePlayableUrl(cachedUrl) : cachedUrl
+        const probeResult = await validateAudioUrl(probeUrl, targetQuality, undefined, undefined, {
           timeout: 3000,
           source: currentMusicInfo.source,
         })
@@ -311,6 +326,26 @@ export const getMusicUrl = async ({
   //       saveUrl(currentMusicInfo, targetQuality, url);
 
   throw new Error('all_play_url_fetch_methods_failed')
+}
+
+/**
+ * 在线取址统一出口。
+ * 加密音质（mflac / mgg）在这里换成 127.0.0.1 的流式解密地址，
+ * 所有调用方（播放、下载、音源测试、外部播放器）都不需要再关心 QMC。
+ */
+export const getMusicUrl = async (params: GetOnlineMusicUrlParams): Promise<string> => {
+  const rawUrl = await getMusicUrlInner(params)
+  if (!rawUrl) return rawUrl
+
+  // 插件只给了密文地址、没给 ekey 时（酷我/QQ 的 mflac、mgg），
+  // 在这里统一补钥并转成稳定的内部引用；否则密文会直接喂给播放器。
+  let url = normalizeStoredUrl(rawUrl)
+  if (!isQmcRef(url) && isEncryptedAudio(url)) {
+    url = await toQmcRefResolved({ url }, params.musicInfo)
+  }
+
+  if (!isQmcRef(url) && !isQmcRelayUrl(url)) return url
+  return resolvePlayableUrl(url, qmcRequestContextOf(params.musicInfo.source))
 }
 
 export const getPicUrl = async ({
