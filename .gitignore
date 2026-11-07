@@ -197,3 +197,12 @@ android/app/Walnut.jks
 /scripts/android/
 /proto/
 /docs/
+
+# ------------------------------------------------------------------
+# Throwaway scripts and scratch output produced while refactoring
+# ------------------------------------------------------------------
+/tmp-*
+/scripts/tmp-*
+/*.tmp
+*.orig
+*.rej
