@@ -226,7 +226,35 @@ public class EqualizerModule extends ReactContextBaseJavaModule {
         try {
             Equalizer eq = getOrCreate();
             eq.setBandLevel((short) band, (short) level);
+            rememberBandLevel(band, level, eq.getNumberOfBands());
         } catch (Exception ignored) {
+        }
+    }
+
+    /** 记录用户设置过的频段增益，换 Equalizer 实例时可以原样恢复。 */
+    private void rememberBandLevel(int band, int level, int bands) {
+        if (band < 0 || band >= bands) return;
+        if (lastBandLevels == null || lastBandLevels.length != bands) {
+            lastBandLevels = new int[bands];
+            java.util.Arrays.fill(lastBandLevels, BAND_LEVEL_UNSET);
+        }
+        lastBandLevels[band] = level;
+    }
+
+    /**
+     * 新建 Equalizer 实例后把之前保存的增益写回去。
+     * AudioFx 的 Equalizer 每个实例的频段设置互不共享，切会话/重建实例后不恢复就会整体归零。
+     */
+    private void replayBandLevels(Equalizer eq) {
+        int[] levels = lastBandLevels;
+        if (eq == null || levels == null) return;
+        int bands = Math.min(levels.length, eq.getNumberOfBands());
+        for (int i = 0; i < bands; i++) {
+            if (levels[i] == BAND_LEVEL_UNSET) continue;
+            try {
+                eq.setBandLevel((short) i, (short) levels[i]);
+            } catch (Exception ignored) {
+            }
         }
     }
 
