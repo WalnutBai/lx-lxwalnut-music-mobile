@@ -24,6 +24,9 @@ export type UserApiAdapter = {
       type: LX.Quality
       url: string
       isQualityFallback: boolean
+      /** QMC 加密音质：插件返回的 ekey 与加密格式，缺一不可解密 */
+      ekey?: string
+      format?: string
     }>
   }
   getLyric?: (songInfo: LX.Music.MusicInfo) => {

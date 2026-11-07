@@ -25,6 +25,7 @@ import { fetchData } from './request'
 import { getUserApiList } from '@/utils/data'
 import { openUrl, tipDialog } from '@/utils/tools'
 import settingState from '@/store/setting/state'
+import { extractQmcMeta } from '@/core/qmc'
 
 const getUpdateAlertSignature = (apiId: string, update: UpdateInfoParams) =>
   `${apiId}\n${update.name || ''}\n${update.log || ''}\n${update.updateUrl || ''}`
@@ -162,10 +163,16 @@ export default async (setting: LX.AppSetting) => {
               typeof qualityValue === 'object' && qualityValue && 'type' in qualityValue
                 ? qualityValue.type
                 : qualityValue
+            // 关键：插件返回的 ekey / format 必须原样带出去，否则上层拿不到密钥，
+            // mflac / mgg 只能拿到一个播不了的加密地址。
+            // ekey 可能和 url 同级，也可能被包在 response 外层，两种都兜住。
+            const qmcMeta = extractQmcMeta(response) ?? extractQmcMeta(data)
             return {
               type: (typeof declared === 'string' ? declared : quality) as LX.Quality,
               url: data.url,
               isQualityFallback: typeof declared !== 'string',
+              ekey: qmcMeta?.ekey,
+              format: qmcMeta?.format || undefined,
             }
           }),
         }
