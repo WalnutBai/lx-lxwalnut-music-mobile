@@ -5,6 +5,7 @@ import {
   isQmcFormat,
   toQmcRefIfNeeded,
 } from './index'
+import { fetchTxEkey } from './txEkey'
 
 /**
  * 第三方音源的「裸加密地址」补钥。
@@ -19,7 +20,8 @@ import {
  * 这里按音源补一次取址：
  * - 酷我：`nmobi.kuwo.cn/mobi.s?type=convert_url_with_sign`
  *   同一个 rid + 同一档 br 返回同一个文件名，用它给的 ekey 即可解密。
- * - QQ：需要登录态才能取 ekey，插件没给就退回原地址（不阻断播放）。
+ * - QQ：`music.vkey.GetVkey` 的 `midurlinfo[].ekey`，需要 App 内已登录
+ *   QQ 音乐（`common.tx_cookie`）；没登录就退回原地址（不阻断播放）。
  *
  * 只在「地址是 QMC 容器且没有 ekey」时才会发起网络请求。
  */
@@ -153,25 +155,34 @@ export const fetchKuwoEkey = async (url: string, rid: string): Promise<QmcEkeyRe
   return task
 }
 
-/** 按音源补 ekey；目前只实现了酷我（QQ 需要登录态）。 */
+/** 按音源补 ekey：酷我走 trackmedia 反查，QQ 走官方 vkey 接口（需登录态）。 */
 export const resolveQmcEkey = async (
   url: string,
   context?: QmcSourceContext
 ): Promise<QmcEkeyResult | null> => {
   if (!url) return null
-  if (context?.source !== 'kw') return null
   // 与 toOldMusicInfo 同序：插件拿到的 songmid 就是这个值，
   // 两种必须一致，否则补回来的 ekey 对不上文件。
   const raw =
-    trim(context.meta?.songmid) ||
-    trim(context.meta?.songId) ||
-    trim(context.meta?.id) ||
-    trim(context.songmid) ||
-    trim(context.id)
-  const rid = raw.replace(/^kw[_-]/i, '')
-  // 酷我 rid 是纯数字；拿到 hash / 其它平台的 id 时不要瞎请求
-  if (!rid || !/^\d+$/.test(rid)) return null
-  return fetchKuwoEkey(url, rid)
+    trim(context?.meta?.songmid) ||
+    trim(context?.meta?.songId) ||
+    trim(context?.meta?.id) ||
+    trim(context?.songmid) ||
+    trim(context?.id)
+  if (!raw) return null
+
+  if (context?.source === 'kw') {
+    const rid = raw.replace(/^kw[_-]/i, '')
+    // 酷我 rid 是纯数字；拿到 hash / 其它平台的 id 时不要瞎请求
+    if (!/^\d+$/.test(rid)) return null
+    return fetchKuwoEkey(url, rid)
+  }
+  if (context?.source === 'tx') {
+    const songmid = raw.replace(/^tx[_-]/i, '')
+    if (!songmid) return null
+    return fetchTxEkey(url, songmid)
+  }
+  return null
 }
 
 /**

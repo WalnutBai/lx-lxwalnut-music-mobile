@@ -230,12 +230,21 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
           switch (data.action) {
             case 'musicUrl':
               {
-                const musicUrl =
+                const payload =
                   typeof response == 'string'
                     ? { url: response }
                     : response && typeof response == 'object'
                       ? response
                       : null
+                // 兼容把结果包在 data 里的插件：{ data: { url, ekey } }
+                const nested =
+                  payload &&
+                  payload.data &&
+                  typeof payload.data == 'object' &&
+                  typeof payload.data.url == 'string'
+                    ? payload.data
+                    : null
+                const musicUrl = nested || payload
                 if (
                   !musicUrl ||
                   typeof musicUrl.url != 'string' ||
@@ -249,12 +258,29 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
                     : typeof musicUrl.type == 'string'
                       ? musicUrl.type
                       : null
+                // 关键：mflac / mgg 只有 url 是解不开的，插件给的 ekey 必须原样带出去。
+                // 插件写法五花八门，ekey 可能和 url 同级、在 data 里、或在 extra 里。
+                const pickEkey = (...sources) => {
+                  for (const source of sources) {
+                    if (!source || typeof source != 'object') continue
+                    const value = source.ekey || source.eKey
+                    if (typeof value == 'string' && value.length >= 32) return value
+                  }
+                  return null
+                }
+                const ekey =
+                  pickEkey(musicUrl, payload, musicUrl.extra, payload && payload.extra) || null
+                const formatSource = [musicUrl, payload].find(
+                  (item) => item && typeof item.format == 'string' && item.format
+                )
                 result = {
                   source: data.source,
                   action: data.action,
                   data: {
                     type: data.info.type,
                     url: musicUrl.url,
+                    ...(ekey ? { ekey } : {}),
+                    ...(formatSource ? { format: formatSource.format } : {}),
                     ...(quality ? { extra: { quality } } : {}),
                   },
                 }
