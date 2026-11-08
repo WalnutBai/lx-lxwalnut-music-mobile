@@ -3,7 +3,6 @@ import { ScrollView, TouchableOpacity, View, Dimensions } from 'react-native'
 import { useNavActiveId, useStatusbarHeight } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
 import { Icon } from '@/components/common/Icon'
-import { SvgIcon } from '@/components/common/SvgIcon'
 import { createStyle, exitApp as backHome, toast, confirmDialog } from '@/utils/tools'
 import type { InitState } from '@/store/common/state'
 import {
@@ -19,14 +18,15 @@ import { getIconSize, getPageScale } from '@/utils/pixelRatio'
 import { useWindowSize } from '@/utils/hooks'
 import commonState from '@/store/common/state'
 import { navigations } from '@/navigation'
-import { openToolPage } from '@/core/toolOverlay'
+import { closeToolPage, getToolPage, openToolPage } from '@/core/toolOverlay'
 import { useSidebarFontColor } from '@/store/theme/hook'
 import {
   NAV_GROUP_OF,
   SIDEBAR_FOOTER_SEQUENCE,
-  SIDEBAR_TOOL_ROWS,
   useSidebarNav,
+  useSidebarToolRows,
 } from '../sidebarNav'
+import { SIDEBAR_ICON_SIZE, renderSidebarIcon } from '../sidebarIcon'
 
 const NAV_WIDTH = 68
 
@@ -146,13 +146,6 @@ const Header = ({ onLogoPress }: { onLogoPress?: () => void }) => {
   )
 }
 
-const renderIcon = (icon: string, size: number, color: string) => {
-  if (icon.startsWith('svg:')) {
-    return <SvgIcon name={icon.slice(4)} rawSize={size} color={color} />
-  }
-  return <Icon name={icon} rawSize={size} color={color} />
-}
-
 type IdType = InitState['navActiveId'] | 'nav_exit' | 'back_home'
 
 const ToolBtn = ({ icon, onPress }: { icon: string; onPress: () => void }) => {
@@ -160,7 +153,9 @@ const ToolBtn = ({ icon, onPress }: { icon: string; onPress: () => void }) => {
   const { iconSize } = useAsideScale()
   return (
     <TouchableOpacity style={styles.menuItem} onPress={onPress}>
-      <View style={styles.iconContent}>{renderIcon(icon, iconSize(22), fontColor)}</View>
+      <View style={styles.iconContent}>
+        {renderSidebarIcon(icon, iconSize(SIDEBAR_ICON_SIZE), fontColor)}
+      </View>
     </TouchableOpacity>
   )
 }
@@ -207,7 +202,9 @@ const MenuItem = ({
 
   return isActive ? (
     <View style={{ ...styles.menuItem, backgroundColor: theme['c-primary-background-hover'] }}>
-      <View style={styles.iconContent}>{renderIcon(icon, iconSize(20), iconColor)}</View>
+      <View style={styles.iconContent}>
+        {renderSidebarIcon(icon, iconSize(SIDEBAR_ICON_SIZE), iconColor)}
+      </View>
       {/* <Text style={styles.text} size={14} color={theme['c-primary-font']}>{t(id)}</Text> */}
     </View>
   ) : (
@@ -217,7 +214,9 @@ const MenuItem = ({
         onPress(id)
       }}
     >
-      <View style={styles.iconContent}>{renderIcon(icon, iconSize(20), iconColor)}</View>
+      <View style={styles.iconContent}>
+        {renderSidebarIcon(icon, iconSize(SIDEBAR_ICON_SIZE), iconColor)}
+      </View>
       {/* <Text style={styles.text} size={14}>{t(id)}</Text> */}
     </TouchableOpacity>
   )
@@ -277,6 +276,12 @@ export default memo(
         onNavigate?.()
         return
       }
+      /*
+        2026-11-07: the tool pane only covers the content column, so this aside is still
+        tappable while e.g. settings is open. Without this the nav switch would happen
+        behind the pane and look like a dead tap.
+      */
+      if (getToolPage()) closeToolPage()
       const targetId =
         id === 'nav_my_playlist'
           ? getLastOnlinePlaylistNavId()
@@ -309,6 +314,7 @@ export default memo(
       )
     }
     const { ordered: orderedMenus, menuMap } = useSidebarNav()
+    const toolRows = useSidebarToolRows()
 
     const isLandscapeStretch = useSettingValue('theme.isLandscapeStretch')
     const rawCutoutLeft = useCutoutLeft()
@@ -341,7 +347,7 @@ export default memo(
               )
             })}
             <View style={styles.divider} />
-            {SIDEBAR_TOOL_ROWS.map((row) => {
+            {toolRows.map((row) => {
               switch (row.id) {
                 case 'visualizer':
                   return (

@@ -5,6 +5,7 @@ import { LIST_IDS } from '@/config/constant'
 import musicSdk from '@/utils/musicSdk'
 
 import listState from '@/store/list/state'
+import { isCollectedListInfo } from '@/screens/Home/Views/Mylist/listCategory'
 import { getListMusics } from '@/core/list'
 import { getPicPath } from '@/core/music'
 export interface SelectInfo {
@@ -87,7 +88,15 @@ export default forwardRef<ListMenuType, ListMenuProps>(
         Platform playlists therefore get no local rename / delete / sync / import actions.
       */
       const source = (listInfo as unknown as { source?: string }).source
-      const isOnline = Boolean(source && source !== 'local')
+      /*
+        ⚠️ 2026-11-07 修「收藏歌单的『更新』『移除』是灰的」：
+        上一版为了阻止删平台在线歌单失败，写成 `source && source !== 'local'` 就当在线歌单。
+        但**本地收藏歌单本身就带 `source`**（`createList({ source, sourceListId, origin:'collected' })`），
+        于是它们全部被误判成在线歌单 ⇒ rename / sync / remove 全部灰掉。
+        现在用类型守卫（`source` + `sourceListId` 都存在才是收藏歌单）把它们区分开。
+      */
+      const isCollectedLocal = isCollectedListInfo(listInfo)
+      const isOnline = Boolean(source && source !== 'local') && !isCollectedLocal
       switch (listInfo.id) {
         case LIST_IDS.DEFAULT:
         case LIST_IDS.LOVE:
@@ -95,22 +104,38 @@ export default forwardRef<ListMenuType, ListMenuProps>(
         default:
           userList = listInfo as LX.List.UserListInfo
           if (isOnline) break
-          rename = true
+          /*
+            ⚠️ 2026-11-07 用户：收藏歌单**不能重命名**。
+            它是别人在线歌单的本地镜像，名字属于源歌单 —— 本地改个名字既影响不到远端，
+            下次「更新」回源时也会被源名字覆盖，纯属假操作。所以只有 remove + sync。
+          */
+          rename = !isCollectedLocal
           remove = true
-          sync = !!(userList.source && musicSdk[userList.source]?.songList)
+          // 收藏歌单：只要有来源就能「更新」（回源拉最新歌曲），榜单来源（board__）也算
+          sync = Boolean(
+            userList.source &&
+              (musicSdk[userList.source]?.songList ||
+                /^board__/.test(userList.sourceListId ?? ''))
+          )
           break
       }
 
-      setMenus([
-        { action: 'new', label: t('list_create') },
-        { action: 'rename', disabled: !rename, label: t('list_rename') },
-        { action: 'sort', label: t('list_sort') },
-        { action: 'duplicateMusic', label: t('lists__duplicate') },
-        { action: 'local_file', disabled: !local_file, label: t('list_select_local_file') },
-        { action: 'sync', disabled: !sync || !local_file, label: t('list_sync') },
-        { action: 'export', label: t('list_export') },
-        { action: 'remove', disabled: !remove, label: t('list_remove') },
-      ])
+      setMenus(
+        [
+          { action: 'new', label: t('list_create') },
+          { action: 'rename', disabled: !rename, label: t('list_rename') },
+          { action: 'sort', label: t('list_sort') },
+          { action: 'duplicateMusic', label: t('lists__duplicate') },
+          { action: 'local_file', disabled: !local_file, label: t('list_select_local_file') },
+          { action: 'sync', disabled: !sync || !local_file, label: t('list_sync') },
+          { action: 'export', label: t('list_export') },
+          { action: 'remove', disabled: !remove, label: t('list_remove') },
+          /*
+            ⚠️ 2026-11-07 用户：收藏歌单**根本没有重命名这回事**（名字属于源歌单），
+            直接不显示该项，而不是显示成灰的 —— 灰的还会让人以为点错了。
+          */
+        ].filter((item) => !(isCollectedLocal && item.action === 'rename'))
+      )
     }
 
     const handleMenuPress = ({ action }: (typeof menus)[number]) => {

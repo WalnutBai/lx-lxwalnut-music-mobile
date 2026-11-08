@@ -3,7 +3,7 @@ import { createDefaultPlayDetailProfiles } from '@/core/playDetailProfile'
 import { cloneOriginalTune } from '@/core/bgTune'
 
 const defaultSetting: LX.AppSetting = {
-  version: '2.12',
+  version: '2.14',
   'version.autoCheckUpdate': true,
   'common.isAutoTheme': false,
   'common.isDarkTheme': false,
@@ -15,7 +15,6 @@ const defaultSetting: LX.AppSetting = {
   'common.isAgreePact': true,
   'common.autoHidePlayBar': true,
   'common.drawerLayoutPosition': 'left',
-  'common.sidebarPerf': 'standard',
   'common.isCarMode': false,
   'common.splitLeaderboard': false,
   'common.homePageScroll': true,
@@ -60,7 +59,8 @@ const defaultSetting: LX.AppSetting = {
   'debug.showRelaySetting': false,
   'debug.showPlaybackIdentity': false,
   'debug.showCkRefresh': false,
-  'debug.showLiquidGlass': false,
+  // 调试面板里默认**显示**「液态玻璃效果」区块（2026-11-07 用户要求：原来藏着，改为显示）
+  'debug.showLiquidGlass': true,
 
   'playStats.minListenSeconds': 5,
   'playStats.enableOnline': true,
@@ -156,7 +156,10 @@ const defaultSetting: LX.AppSetting = {
   'player.debugInjectFakeUrl': false,
   'player.isEnableSoundSetting': false,
   'player.isEnableAudioFxLog': false,
-  'player.liquidGlassEnabled': true,
+  // 液态玻璃（Dock 底部播放器玻璃）是**测试功能**：2026-11-07 用户要求「永远不启用」，
+  // 默认值从 true 改成 false。存量设备/备份里的 true 由 `config/setting.ts` 的 2.14 迁移压回 false；
+  // 想再测只能到「调试面板 → 液态玻璃效果」里手动打开（调试面板该项现在默认显示）。
+  'player.liquidGlassEnabled': false,
   'player.liquidGlassOpacity': 100,
   'player.liquidGlassShadow': 100,
   'player.liquidGlassStyle': 'halcyon',
@@ -203,7 +206,9 @@ const defaultSetting: LX.AppSetting = {
   'search.isShowHistorySearch': true,
 
   'online.platformVisibility': {},
-  'list.isClickPlayList': true,
+  'list.isClickPlaylistAdd': true,
+  'list.isClickLeaderboardAdd': true,
+  'list.isClickSearchAdd': true,
   'list.isShowSource': true,
   'list.isShowAlbumName': false,
   'list.isSaveScrollLocation': true,

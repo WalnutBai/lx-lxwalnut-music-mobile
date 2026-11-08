@@ -445,19 +445,33 @@ export default {
 
       if (!body || body.code !== 0) return ''
 
+      /*
+        A matching shelf card may expose the playlist id in several places
+        (`id`, `dissid`, or nested extra info). Collect every candidate so the
+        caller can pick the one that actually resolves to a full playlist.
+      */
+      const ids = []
+      const pushId = (value) => {
+        const id = String(value ?? '').trim()
+        if (/^\d{6,}$/.test(id) && !ids.includes(id)) ids.push(id)
+      }
       const shelves = body.req_0?.data?.v_shelf || []
       for (const shelf of shelves) {
         for (const niche of shelf.v_niche || []) {
           for (const card of niche.v_card || []) {
-            if (!card?.id) continue
-            if (DAILY_PLAYLIST_TITLE_RE.test(String(card.title || ''))) return String(card.id)
+            if (!DAILY_PLAYLIST_TITLE_RE.test(String(card?.title || ''))) continue
+            pushId(card.id)
+            pushId(card.dissid)
+            pushId(card.extra?.dissid)
+            pushId(card.extra?.id)
+            pushId(card.jump_info?.dissid)
           }
         }
       }
-      return ''
+      return ids
     } catch (error) {
       txLog.warn(`daily_rec_playlist_not_found reason=unknown action=fallback_to_alternative`)
-      return ''
+      return []
     }
   },
 
@@ -467,27 +481,61 @@ export default {
       return dailyCache.list
     }
 
-    const playlistId = await this.findDailyPlaylistCardId()
-    if (!playlistId) throw new Error('推荐流中没有找到「每日30首」歌单')
+    const playlistIds = await this.findDailyPlaylistCardId()
+    if (!playlistIds.length) throw new Error('推荐流中没有找到「每日30首」歌单')
 
-    const detail = await songList.getListDetail(playlistId, 1)
-    const songs = (detail?.list ?? []).slice(0, 30)
+    /*
+      Try every candidate id and keep the longest result. The shelf card id is
+      not always the playlist id, and a wrong id resolves to a short unrelated
+      list (which is how the home card ended up with only a few songs).
+      The diss API itself returns the full `songlist` in one response.
+    */
+    let songs = []
+    let usedId = ''
+    for (const id of playlistIds.slice(0, 4)) {
+      try {
+        const detail = await songList.getListDetail(id, 1)
+        const list = (detail?.list ?? []).slice(0, 30)
+        console.log(`[TX][daily_rec] candidate_id=${id} count=${list.length}`)
+        if (list.length > songs.length) {
+          songs = list
+          usedId = id
+        }
+        if (songs.length >= 30) break
+      } catch (error) {
+        txLog.warn(`daily_rec_candidate_failed id=${id} reason=${error?.message ?? error}`)
+      }
+    }
     if (!songs.length) throw new Error('「每日30首」歌单为空')
 
+    console.log(`[TX][daily_rec] playlist_id=${usedId} count=${songs.length}`)
     dailyCache.key = cacheKey
     dailyCache.list = songs
     return songs
   },
 
   async composeDailyRecommend() {
-    const res = await this.getGuessRecommend()
     const collected = []
     const seenIds = new Set()
-    for (const song of res?.list ?? []) {
-      const songId = song?.meta?.songId
-      if (!songId || seenIds.has(songId)) continue
-      seenIds.add(songId)
-      collected.push(song)
+    let from = 0
+    /*
+      The radio endpoint may answer with fewer tracks than asked. Page a few
+      times so the daily card does not end up with a tiny list.
+    */
+    for (let round = 0; round < 4 && collected.length < 30; round++) {
+      const res = await this.getGuessRecommend(30, from, [])
+      const list = res?.list ?? []
+      if (!list.length) break
+      let added = 0
+      for (const song of list) {
+        const songId = song?.meta?.songId ?? song?.id
+        if (!songId || seenIds.has(String(songId))) continue
+        seenIds.add(String(songId))
+        collected.push(song)
+        added++
+      }
+      from += list.length
+      if (!added) break
     }
     if (!collected.length) throw new Error('猜你喜欢拉取为空')
     return { list: collected.slice(0, 30), source: 'tx' }

@@ -6,9 +6,11 @@ import ListControlPanel from '@/components/ListControlPanel'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
-import { findCollectedList, handleCollect, handlePlay } from './listAction'
-import { playList } from '@/core/player/player'
+import { findCollectedList, handleCollect, handlePlay, playLocalList } from './listAction'
 import songlistState from '@/store/songlist/state'
+import listState from '@/store/list/state'
+import syncSourceList from '@/core/syncSourceList'
+import { getListMusics } from '@/core/list'
 import { useI18n } from '@/lang'
 import { useListInfo } from './state'
 import { useMyList } from '@/store/list/hook'
@@ -32,6 +34,8 @@ interface ActionBarProps {
    * its collected state does not live in the local list, so the caller has to pass it in.
    */
   isCollectedOverride?: boolean
+  /** 是否显示 ♡ 图标（不支持平台收藏时为 false） */
+  collectIcon?: boolean
   onBatchOperate?: () => void
   onSearchPress?: () => void
   onSubscribePress?: () => void
@@ -48,6 +52,7 @@ export default memo(
     onAddToSheet,
     hideCollect = false,
     isCollectedOverride,
+    collectIcon,
     onBatchOperate,
     useLocalData = false,
     ...overrides
@@ -57,10 +62,22 @@ export default memo(
     const info = useListInfo()
     const myList = useMyList()
 
+    /*
+      ⚠️ 2026-11-07 修「本地已收藏的歌单仍显示『继续收藏』」：
+      打开本地收藏歌单时，`info.id` 是**本地列表 id**（`wy_<md5>`），
+       而 `findCollectedList` 拿它去和「在线源歌单 id」比，永远不会命中 ⇒ 按钮一直是「继续收藏」，
+      点下去还会再生成一个重复的本地列表。
+      现在先看当前 id 是不是「本地收藏歌单」（`origin === 'collected'`），是就直接算已收藏（文案→更新）。
+    */
+    const ownedCollected = useMemo(
+      () => listState.userList.find((l) => l.id === info.id && l.origin === 'collected'),
+      [info.id, myList]
+    )
     const localCollected = useMemo(() => {
+      if (ownedCollected) return true
       const collected = findCollectedList(info.id, info.source)
       return !!collected && myList.some((l) => l.id === collected.id)
-    }, [myList, info.id, info.source])
+    }, [myList, info.id, info.source, ownedCollected])
     const isCollected = isCollectedOverride ?? localCollected
 
     const handlePlayAll = () => {
@@ -69,13 +86,26 @@ export default memo(
         return
       }
       if (useLocalData) {
-        void playList(songlistState.listDetailInfo.id, 0)
+        void playLocalList(songlistState.listDetailInfo.id, songlistState.listDetailInfo.list, 0)
         return
       }
       void handlePlay(info.id, info.source, songlistState.listDetailInfo.list)
     }
 
     const handleCollection = () => {
+      // 本地收藏歌单：「更新」= 回源拉最新歌曲覆盖本地（与更多菜单里的『更新』同一个）
+      if (ownedCollected) {
+        toast('正在更新歌单…')
+        void syncSourceList(ownedCollected)
+          .then(() => {
+            toast('歌单已更新')
+            void getListMusics(ownedCollected.id)
+          })
+          .catch((err: any) => {
+            toast(`更新失败：${err?.message ?? err}`)
+          })
+        return
+      }
       const name = songlistState.listDetailInfo.info?.name || info.name || '未命名歌单'
       void handleCollect(info.id, info.source, name)
     }

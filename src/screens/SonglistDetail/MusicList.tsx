@@ -8,20 +8,20 @@ import {
   setListDetailInfo,
 } from '@/core/songlist'
 import songlistState, { type ListDetailInfo } from '@/store/songlist/state'
-import { handlePlay } from './listAction'
+import { handlePlay, playLocalList } from './listAction'
 import { useListInfo } from './state'
 import { type DetailInfo } from './state'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import { getListMusics } from '@/core/list'
-import { playList } from '@/core/player/player'
 import txUserApi from '@/utils/musicSdk/tx/user'
 import { log } from '@/utils/log'
 import { logListHead } from '@/utils/debugLog'
 import { toast } from '@/utils/tools'
 import { filterOnlineList } from '@/utils/listSearch'
 import { getActiveNavId, registerListLocator } from '@/core/listLocator'
+import { useSettingValue } from '@/store/setting/hook'
 
 export interface PlaylistLoader {
   getPage: (page: number, isRefresh?: boolean) => Promise<ListDetailInfo>
@@ -38,8 +38,14 @@ export interface MusicListProps {
   ListHeaderComponent?: OnlineListProps['ListHeaderComponent']
   useLocalData?: boolean
   loader?: PlaylistLoader
+  /** Which setting decides whether a pressed song joins the whole list into the play list. */
+  playListContext?: 'playlist' | 'leaderboard'
   /** Rendered as an in-page overlay, so the host nav page owns it. */
   isOverlay?: boolean
+  /** 本地列表：调整歌曲位置（旧版列表菜单功能，共用列表后需要重新接回） */
+  onChangePosition?: OnlineListProps['onChangePosition']
+  /** 本地列表：换源 */
+  onToggleSource?: OnlineListProps['onToggleSource']
 }
 
 export interface MusicListType {
@@ -65,13 +71,20 @@ export default forwardRef<MusicListType, MusicListProps>(
       ListHeaderComponent,
       useLocalData,
       loader,
+      playListContext = 'playlist',
       isOverlay,
+      onChangePosition,
+      onToggleSource,
     },
     ref
   ) => {
     const listRef = useRef<OnlineListType>(null)
     const isUnmountedRef = useRef(false)
     const info = useListInfo()
+    const clickPlaylistAdd = useSettingValue('list.isClickPlaylistAdd')
+    const clickLeaderboardAdd = useSettingValue('list.isClickLeaderboardAdd')
+    const playListOnPress =
+      playListContext === 'leaderboard' ? clickLeaderboardAdd : clickPlaylistAdd
     const fetchPage = useCallback(
       (page: number, isRefresh = false) =>
         loader
@@ -447,7 +460,11 @@ export default forwardRef<MusicListType, MusicListProps>(
       )
 
       if (useLocalData) {
-        void playList(listDetailInfo.id, playIndex)
+        void playLocalList(
+          listDetailInfo.id,
+          fullList.length ? fullList : listDetailInfo.list,
+          playIndex
+        )
         return
       }
       void handlePlay(
@@ -554,6 +571,7 @@ export default forwardRef<MusicListType, MusicListProps>(
         locateListId={locateKey}
         isCreator={finalIsCreator}
         playingId={playingId}
+        playListOnPress={playListOnPress}
         useLocalData={useLocalData}
         ListHeaderComponent={ListHeaderComponent}
         selectionActionsInHeader
@@ -564,6 +582,8 @@ export default forwardRef<MusicListType, MusicListProps>(
           pulls everything first and then selects.
         */
         onEnsureAll={ensureFullList}
+        onChangePosition={onChangePosition}
+        onToggleSource={onToggleSource}
         variant="card"
         showIndex
       />

@@ -19,8 +19,23 @@ export interface ListMenuProps {
   onAdd: (selectInfo: SelectInfo) => void
   onDownload: (selectInfo: SelectInfo) => void
   onCopyName: (selectInfo: SelectInfo) => void
+  /* 下面这些在 `handleMenuPress` 里一直用到，但接口漏了声明（一直靠 any 混过去） */
+  onLike: (selectInfo: SelectInfo) => void
+  onArtistDetail: (selectInfo: SelectInfo) => void
+  onAlbumDetail: (selectInfo: SelectInfo) => void
+  onSimilarSongs: (selectInfo: SelectInfo) => void
+  onMusicSourceDetail: (selectInfo: SelectInfo) => void
+  onDislikeMusic: (selectInfo: SelectInfo) => void
+  onPlayMv: (selectInfo: SelectInfo) => void
   onRemove?: (selectInfo: SelectInfo) => void
   onClearCache?: (selectInfo: SelectInfo) => void
+  /**
+   * ⚠️ 2026-11-07：本地列表（自建 / 收藏副本 / 试听）在歌单详情里打开时，
+   * 歌曲菜单要保留「调整位置」和「换源」—— 旧版 `Mylist/MusicList/ListMenu` 本来就有，
+   * 换成这套共用列表后漏掉了。传了回调才显示这两项。
+   */
+  onChangePosition?: (selectInfo: SelectInfo) => void
+  onToggleSource?: (selectInfo: SelectInfo) => void
   listId?: string
   isCreator?: boolean
   isTempList?: boolean
@@ -75,6 +90,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     if (menuSetting.playLater) menu.push({ action: 'playLater', label: t('play_later') })
     menu.push({ action: 'download', label: t('download') })
     menu.push({ action: 'add', label: t('add_to') })
+    // 本地列表专属：调整位置 / 换源（旧版列表菜单里就有，共用后补回来）
+    if (props.onChangePosition) menu.push({ action: 'changePosition', label: t('change_position') })
+    if (props.onToggleSource) menu.push({ action: 'toggleSource', label: t('toggle_source') })
     if (menuSetting.share) menu.push({ action: 'copyName', label: t('copy_name') })
 
     const wyMenuItems = []
@@ -123,7 +141,16 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     }
 
     return [...menu, ...wyMenuItems, ...remainingMenu]
-  }, [t, isDislikeMusic, selectInfo, menuSetting, props.isCreator, showPlaybackIdentitySetting])
+  }, [
+    t,
+    isDislikeMusic,
+    selectInfo,
+    menuSetting,
+    props.isCreator,
+    props.onChangePosition,
+    props.onToggleSource,
+    showPlaybackIdentitySetting,
+  ])
   const handleMenuPress = ({ action }: (typeof menus)[number]) => {
     switch (action) {
       case 'play':
@@ -140,6 +167,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'add':
         props.onAdd(selectInfo)
+        break
+      case 'changePosition':
+        props.onChangePosition?.(selectInfo)
+        break
+      case 'toggleSource':
+        props.onToggleSource?.(selectInfo)
         break
       case 'copyName':
         props.onCopyName(selectInfo)

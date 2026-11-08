@@ -1,4 +1,4 @@
-import { addListMusics, createList, getListMusics, setTempList } from '@/core/list'
+import { addListMusics, createList, getListMusics, playOnlineList, setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { forEachListDetailPage, getListDetail, getListDetailAll } from '@/core/songlist'
 import { LIST_IDS } from '@/config/constant'
@@ -58,6 +58,27 @@ export const handlePlay = async (
       toast(global.i18n.t('songlist_fetch_failed_retry'))
     }
   }
+}
+
+/**
+ * Play a detail screen backed by an in-memory song array.
+ *
+ * Real local lists exist in the player's list registry, so they are played in place.
+ * A home card reuses this screen under a virtual key (`home_card__...`) that the
+ * registry never knows about: playing that key directly found no song and did
+ * nothing, so it has to go through the temp list like an online list does.
+ */
+export const playLocalList = async (
+  id: string,
+  list: LX.Music.MusicInfoOnline[],
+  index = 0
+) => {
+  const stored = await getListMusics(id)
+  if (stored.length) {
+    void playList(id, index)
+    return
+  }
+  await playOnlineList(id, [...list], index)
 }
 
 export const handleCollect = async (id: string, source: Source, name: string) => {

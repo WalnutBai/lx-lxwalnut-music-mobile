@@ -10,7 +10,7 @@ declare global {
     type OnlinePlatformVisibility = Partial<
       Record<OnlinePlatformId, Partial<Record<OnlineModuleKey, boolean>>>
     >
-    type SidebarPerf = 'standard' | 'low'
+    type SidebarToggleId = NAV_ID_Type | 'visualizer'
     interface PlayDetailProfile {
       playbackRate: number
       lyricProgressEnabled: boolean
@@ -54,8 +54,6 @@ declare global {
       'common.autoHidePlayBar': boolean
 
       'common.drawerLayoutPosition': 'left' | 'right'
-
-      'common.sidebarPerf': SidebarPerf
 
       'common.splitLeaderboard': boolean
 
@@ -127,7 +125,7 @@ declare global {
       'common.isEnablePluginLog': boolean
       'player.isEnableAudioFxLog': boolean
 
-      'common.navStatus': Partial<Record<NAV_ID_Type, boolean>>
+      'common.navStatus': Partial<Record<SidebarToggleId, boolean>>
       'common.sectionExpandedStatus': Record<string, boolean>
 
       'common.navOrder': NAV_ID_Type[]
@@ -334,7 +332,9 @@ declare global {
       'search.isShowHistorySearch': boolean
 
       'online.platformVisibility': OnlinePlatformVisibility
-      'list.isClickPlayList': boolean
+      'list.isClickPlaylistAdd': boolean
+      'list.isClickLeaderboardAdd': boolean
+      'list.isClickSearchAdd': boolean
 
       'list.isShowSource': boolean
 

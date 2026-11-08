@@ -7,7 +7,15 @@ import { useTheme } from '@/store/theme/hook'
 import { useWindowSize } from '@/utils/hooks'
 import { defaultHeaders } from '@/components/common/Image'
 
-export default memo(({ pic }: { pic?: string }) => {
+/**
+ * 歌单 / 专辑 / 歌手详情页的整屏背景。
+ *
+ * ⚠️ 2026-11-06 用户要求：**不再用歌单/专辑/歌手的封面当背景**，
+ * 这三个页面必须和主题统一 —— 主题是什么背景，这里就是什么背景。
+ * 所以最后一档「封面」已经删掉，只保留：
+ *   动态背景应用到全局 → 自定义背景图 → 主题壁纸 → 没有图就纯主题底色。
+ */
+export default memo((_props: { pic?: string }) => {
   const theme = useTheme()
   const { width, height } = useWindowSize()
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
@@ -30,7 +38,7 @@ export default memo(({ pic }: { pic?: string }) => {
         ? themeBg
         : null
   const globalCover = dynamicBgGlobal ? dynamicPic : null
-  const source = globalCover || customBgPicPath || themeBgSource || pic
+  const source = globalCover || customBgPicPath || themeBgSource
 
   return (
     <View style={[styles.root, { backgroundColor: theme['c-page-base'] }]} pointerEvents="none">

@@ -36,7 +36,14 @@ import { privateStorageDirectoryPath } from '@/utils/fs'
 
 const useActive = (id: string) => {
   const activeThemeId = useSettingValue('theme.id')
-  const isActive = useMemo(() => activeThemeId == id, [activeThemeId, id])
+  /*
+    编辑过的预设主题，实际生效的是它的隐藏覆盖副本（`user_theme_<预设id>`）。
+    列表里只显示预设那一格，所以这里把副本也算作“这个预设被选中”。
+  */
+  const isActive = useMemo(
+    () => activeThemeId == id || activeThemeId === 'user_theme_' + id,
+    [activeThemeId, id]
+  )
   return isActive
 }
 
@@ -194,11 +201,32 @@ export default memo(() => {
     [themeInfo.userThemes, activeThemeId]
   )
 
-  const setThemeId = useCallback((id: string) => {
-    requestAnimationFrame(() => {
-      setTheme(id)
+  /*
+    2026-11-07 用户：「编辑自带主题后，它自动多出一个自定义主题」。
+    编辑预设时我们建的是一份**隐藏的覆盖副本**（id = `user_theme_<预设id>`）。
+    列表里不该出现第二项，所以：
+      · 选中预设时，如果它已有覆盖副本，实际切到副本（用户看不到差别）；
+      · 副本本身在列表里被过滤掉（见下面的渲染）。
+  */
+  const setThemeId = useCallback(
+    (id: string) => {
+      const overrideId = 'user_theme_' + id
+      const target = themeInfo.userThemes.some((t) => t.id === overrideId) ? overrideId : id
+      requestAnimationFrame(() => {
+        setTheme(target)
+      })
+    },
+    [themeInfo.userThemes]
+  )
+
+  /** 预设的覆盖副本：不在列表里单独显示 */
+  const visibleUserThemes = useMemo(() => {
+    const presetIds = new Set(themeInfo.themes.map((t) => t.id))
+    return themeInfo.userThemes.filter((t) => {
+      const base = t.id.startsWith('user_theme_') ? t.id.slice('user_theme_'.length) : ''
+      return !(base && presetIds.has(base))
     })
-  }, [])
+  }, [themeInfo.userThemes, themeInfo.themes])
 
   const refreshThemes = useCallback(() => {
     void getAllThemes().then(setThemeInfo)
@@ -221,7 +249,7 @@ export default memo(() => {
   }, [refreshThemes])
 
   const handleAddTheme = useCallback(() => {
-    if (themeInfo.userThemes.length >= 10) {
+    if (visibleUserThemes.length >= 10) {
       void confirmDialog({
         message: t('theme_max_tip'),
         confirmButtonText: t('dialog_confirm'),
@@ -233,18 +261,25 @@ export default memo(() => {
     if (componentId) {
       navigations.pushThemeEditorScreen(componentId)
     }
-  }, [themeInfo.userThemes.length, t])
+  }, [visibleUserThemes.length, t])
 
   const handleEditTheme = useCallback(() => {
-    if (!activeUserTheme) {
+    /*
+      2026-11-07 用户要求：**默认自带主题也能编辑**（进去只让改图 + 模糊度/透明度）。
+      所以不再要求“当前选中的必须是自定义主题”：
+        · 自定义主题 → 直接编辑它自己；
+        · 预设主题   → 传它的 id，编辑器会建/复用一份固定覆盖副本。
+    */
+    const targetId = activeUserTheme?.id ?? activeThemeId
+    if (!targetId) {
       toast(t('theme_edit_modal__select_user_theme'))
       return
     }
     const componentId = commonState.componentIds[commonState.componentIds.length - 1]?.id
     if (componentId) {
-      navigations.pushThemeEditorScreen(componentId, activeUserTheme.id)
+      navigations.pushThemeEditorScreen(componentId, targetId)
     }
-  }, [activeUserTheme, t])
+  }, [activeUserTheme, activeThemeId, t])
 
   const handleExportTheme = useCallback(() => {
     if (!activeUserTheme) {
@@ -349,7 +384,7 @@ export default memo(() => {
             />
           )
         })}
-        {themeInfo.userThemes.map(({ id, name, config, darkConfig }) => {
+        {visibleUserThemes.map(({ id, name, config, darkConfig }) => {
           const bgImage =
             config.extInfo['bg-image'] ||
             config.extInfo['bg-image-landscape'] ||

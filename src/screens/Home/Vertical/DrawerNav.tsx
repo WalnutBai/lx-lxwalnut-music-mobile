@@ -3,8 +3,6 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useI18n } from '@/lang'
 import { useStatusbarHeight, useBgPic } from '@/store/common/hook'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
-import { SvgIcon } from '@/components/common/SvgIcon'
 import { confirmDialog, createStyle, exitApp as backHome } from '@/utils/tools'
 import { NAV_MENUS } from '@/config/constant'
 import type { InitState } from '@/store/common/state'
@@ -15,7 +13,7 @@ import {
   setNavActiveId,
 } from '@/core/common'
 import Text from '@/components/common/Text'
-import { useSettingValue, useSidebarPerf } from '@/store/setting/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import { Navigation } from 'react-native-navigation'
 import { DEBUG_PANEL_SCREEN } from '@/navigation/screenNames'
 import commonState from '@/store/common/state'
@@ -25,7 +23,7 @@ import { openToolPage } from '@/core/toolOverlay'
 import ImageBackground from '@/components/common/ImageBackground'
 import { defaultHeaders } from '@/components/common/Image'
 import { useWindowSize } from '@/utils/hooks'
-import { getIconSize } from '@/utils/pixelRatio'
+import { getPageScale } from '@/utils/pixelRatio'
 import { useSidebarFollowCustomTheme, useSurface } from '@/store/theme/hook'
 import themeState from '@/store/theme/state'
 
@@ -35,24 +33,15 @@ import useBottomInset from '@/hooks/useBottomInset'
 import {
   NAV_GROUP_TITLE,
   SIDEBAR_FOOTER_SEQUENCE,
-  SIDEBAR_TOOL_ROWS,
+  sidebarMenuLabel,
   useSidebarNav,
+  useSidebarToolRows,
 } from '../sidebarNav'
+import { SIDEBAR_ICON_SIZE, SidebarIcon } from '../sidebarIcon'
 
-const FONT_GLYPH_ICON_SCALE = 1
-
-const renderIcon = (icon: string, size: number, color: string) => {
-  if (icon.startsWith('svg:')) {
-    return <SvgIcon name={icon.slice(4)} rawSize={getIconSize(size)} color={color} />
-  }
-  return (
-    <Icon
-      name={icon}
-      rawSize={Math.round(getIconSize(size) * FONT_GLYPH_ICON_SCALE)}
-      color={color}
-    />
-  )
-}
+const renderIcon = (icon: string, color: string) => (
+  <SidebarIcon icon={icon} size={Math.round(SIDEBAR_ICON_SIZE * getPageScale())} color={color} />
+)
 
 const useDrawerRowColor = () => {
   const theme = useTheme()
@@ -86,28 +75,34 @@ const styles = createStyle({
   },
   card: {
     marginHorizontal: 14,
-    marginBottom: 10,
+    // 卡片之间的缝 10 → 8（同一条"收紧间距"要求）
+    marginBottom: 8,
     borderRadius: 11,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   cardTitle: {
-    paddingTop: 12,
-    paddingBottom: 4,
+    // 分组标题上下留白也收一档（12/4 → 9/2），否则标题行本身就把节奏撑开
+    paddingTop: 9,
+    paddingBottom: 2,
     paddingHorizontal: 12,
     fontWeight: '700',
     letterSpacing: 0.8,
   },
+  /*
+    行高收紧（2026-11-05 用户："每个功能之间的间距太大，缩减"）：
+    paddingV 15 → **10**，行高 50 → 40dp（图标 20 + 10×2）。
+    40dp 是触摸下限，再小就难点准了，所以只压到这一档。
+  */
   menuItem: {
     flexDirection: 'row',
-    paddingTop: 15,
-    paddingBottom: 15,
+    paddingTop: 10,
+    paddingBottom: 10,
     paddingLeft: 12,
     paddingRight: 12,
     alignItems: 'center',
   },
   iconContent: {
-    width: 22,
     alignItems: 'center',
   },
   text: {
@@ -129,7 +124,7 @@ const ActionRow = ({
 
   return (
     <TouchableOpacity style={styles.menuItem} activeOpacity={1} onPress={onPress}>
-      <View style={styles.iconContent}>{renderIcon(icon, 18, fontColor)}</View>
+      <View style={styles.iconContent}>{renderIcon(icon, fontColor)}</View>
       {label ? (
         <Text style={styles.text} size={14} color={fontColor} numberOfLines={1}>
           {label}
@@ -150,10 +145,11 @@ const handleWebVisualizerPress = () => {
 const ToolsRows = memo(
   ({ items, onPress }: { items: (typeof NAV_MENUS)[number][]; onPress: (id: IdType) => void }) => {
     const t = useI18n()
+    const toolRows = useSidebarToolRows()
 
     return (
       <>
-        {SIDEBAR_TOOL_ROWS.map((row) => {
+        {toolRows.map((row) => {
           switch (row.id) {
             case 'visualizer':
               return (
@@ -229,13 +225,9 @@ const MenuItem = memo(
     const fontColor = useDrawerRowColor()
 
     const getMenuLabel = () => {
-      if (id === 'nav_my_playlist') return '我的'
-      if (id === 'nav_love') return '首页'
-      if (id === 'nav_top') return '榜单'
-      if (id === 'nav_onedrive') return '云盘'
       // Drawer shows the short label; the page title keeps its i18n key
       if (id === 'nav_local_music') return '本地'
-      return t(id)
+      return t(sidebarMenuLabel(id))
     }
 
     return (
@@ -246,7 +238,7 @@ const MenuItem = memo(
           onPress(id)
         }}
       >
-        <View style={styles.iconContent}>{renderIcon(icon, 18, fontColor)}</View>
+        <View style={styles.iconContent}>{renderIcon(icon, fontColor)}</View>
         <Text style={styles.text} size={14} color={fontColor}>
           {getMenuLabel()}
         </Text>
@@ -269,13 +261,13 @@ export default memo(() => {
   const surface = useSurface()
   const showExitBtn = useSettingValue('common.showExitBtn')
   const customBgPicPath = useSettingValue('theme.customBgPicPath')
-  const sidebarPerfLow = useSidebarPerf() === 'low'
-  const themeBlur = theme['bg-blur'] ?? 0
-  // Keep a non-zero blur on the low tier: blurRadius 0 disables Fresco blur entirely.
-  const blur = sidebarPerfLow && themeBlur > 0 ? Math.max(1, Math.round(themeBlur * 0.4)) : themeBlur
-  const picOpacity = sidebarPerfLow
-    ? Math.round((theme['bg-opacity'] ?? 100) * 0.7)
-    : theme['bg-opacity']
+  /*
+    2026-11-07：「侧边栏渲染档位」（标准 / 流畅优先）整块功能废弃 ——
+    设置项、文案、设置键、类型、搜索索引都已删除，这里不再读 `common.sidebarPerf`，
+    侧边栏固定按主题设定完整渲染（原「标准」档）。
+  */
+  const blur = theme['bg-blur'] ?? 0
+  const picOpacity = theme['bg-opacity']
 
   const isDynamicBg = useSettingValue('theme.dynamicBg')
   const dynamicBgGlobal = useSettingValue('theme.dynamicBgGlobal')

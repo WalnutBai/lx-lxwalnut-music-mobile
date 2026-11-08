@@ -6,6 +6,7 @@ import { playOnlineList, setTempList, addListMusics } from '@/core/list'
 import listState from '@/store/list/state'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
+import { useSettingValue } from '@/store/setting/hook'
 
 import { LIST_IDS } from '@/config/constant'
 
@@ -19,6 +20,7 @@ export default forwardRef<
 >(({ onOpenDetail, onScroll }, ref) => {
   const listRef = useRef<OnlineListType>(null)
   const searchInfoRef = useRef<{ text: string; source: Source }>({ text: '', source: 'kw' })
+  const playListOnPress = useSettingValue('list.isClickSearchAdd')
   const isUnmountedRef = useRef(false)
   const requestIdRef = useRef(0)
   const loadingQueryKeyRef = useRef<string | null>(null)
@@ -210,7 +212,7 @@ export default forwardRef<
       onLoadMore={handleLoadMore}
       onPlayList={handlePlayList}
       onScroll={onScroll}
-      forcePlayList
+      playListOnPress={playListOnPress}
       checkHomePagerIdle
     />
   )

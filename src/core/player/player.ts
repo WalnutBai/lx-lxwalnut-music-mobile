@@ -947,8 +947,19 @@ export const handlePlay = async () => {
  */
 export const playList = async (listId: string, index: number) => {
   const prevListId = playerState.playInfo.playerListId
+  const list = getList(listId)
+  /*
+    A key that is not in the list registry (virtual UI keys such as home cards) used
+    to fail here with no sound and no message, which is indistinguishable from a dead
+    tap. Keep the request as-is but make the cause visible in the log.
+  */
+  if (!list[index]) {
+    console.warn(
+      `[PLAYER][play_list] no_song listId=${listId} index=${index} total=${list.length}`
+    )
+  }
   setPlayListId(listId)
-  setPlayMusicInfo(listId, getList(listId)[index])
+  setPlayMusicInfo(listId, list[index])
   if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId)
     clearPlayedList()
   clearTempPlayeList()

@@ -1,9 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { BackHandler, PanResponder } from 'react-native'
 import MusicList, { type MusicListType, type PlaylistLoader } from './MusicList'
+import MusicPositionModal, {
+  type MusicPositionModalType,
+} from '@/screens/Home/Views/Mylist/MusicList/MusicPositionModal'
+import MusicToggleModal, {
+  type MusicToggleModalType,
+} from '@/screens/Home/Views/Mylist/MusicList/MusicToggleModal'
+import { handleUpdateMusicPosition } from '@/screens/Home/Views/Mylist/MusicList/listAction'
 import type { ListInfoItem } from '@/store/songlist/state'
 import { ListInfoContext } from './state'
 import ActionBar from './ActionBar'
+import syncSourceList from '@/core/syncSourceList'
+import listState from '@/store/list/state'
+import CollectChoiceSheet, { type CollectChoiceSheetType } from '@/components/CollectChoiceSheet'
+import { findCollectedList, handleCollect } from './listAction'
 import { DetailHeader, DetailPageShell } from './DetailPageFrame'
 
 import PlaylistInfoCard from '@/components/PlaylistInfoCard'
@@ -53,6 +64,10 @@ const ListHeader = ({
   onAddToSheet,
   hideCollect,
   showSubscribe,
+  onOpenCollectChoice,
+  onCollectLocal,
+  collectedView,
+  onUpdate,
   useLocalData,
 }: {
   detailInfo: DetailInfo
@@ -74,6 +89,14 @@ const ListHeader = ({
   hideCollect: boolean
   /** Allow "collect to platform" (home recommend passes true; default stays NetEase only) */
   showSubscribe: boolean
+  /** 支持平台收藏：点击按钮时打开「本地 / 平台」选择弹层 */
+  onOpenCollectChoice?: (options: { localLabel: string }) => void
+  /** 不支持平台收藏：点击按钮直接执行本地副本收藏 */
+  onCollectLocal?: () => void
+  /** 「我的」页的收藏歌单：按钮固定为「更新歌单」 */
+  collectedView?: boolean
+  /** 「更新歌单」动作 */
+  onUpdate?: () => void
   useLocalData: boolean
 }) => {
   const t = useI18n()
@@ -121,6 +144,21 @@ const ListHeader = ({
     if (info.source === 'kg') return false
     return false
   }, [showSubscribe, info.source, isWyCreator, txCookie])
+
+  /** 支持平台收藏且可用（点击弹「本地 / 平台」二选一）：网易 / QQ */
+  const collectSheetRef = useRef<CollectChoiceSheetType>(null)
+
+  const platformCollectEnabled =
+    showSubscribeButton && (info.source === 'wy' || info.source === 'tx')
+  /** 非支持平台来源（酷狗 / 酷我 / 咪咕…）：不显示 ♡，按钮为本地副本收藏 */
+  const isPlatformCollectSource = info.source === 'wy' || info.source === 'tx'
+  /** 非支持平台：是否已有本地副本（按钮文案「存到本地」/「更新本地」） */
+  const localCollectedState = useMemo(
+    () => Boolean(findCollectedList(info.id, info.source)),
+    [info.id, info.source]
+  )
+
+  /** 点击♡：弹「本地 / 平台」选择彂（仅支持平台） */
 
   /** QQ subscribed playlists -> store mapping (same field shape as the My page / playlist manage) */
   const mapTxPlaylists = useCallback(
@@ -335,6 +373,29 @@ const ListHeader = ({
       })
   }, [isSubscribed, info, detailInfo])
 
+  const openCollectChoice = useCallback(
+    (options: { localLabel: string }) => {
+      console.log(
+        `[COLLECT] choice_open source=${info.source} songId=${info.id} local=${options.localLabel}`
+      )
+      const platformLabel = info.source === 'wy' ? '收藏到网易云音乐' : '收藏到 QQ 音乐'
+      collectSheetRef.current?.show(
+        { localLabel: options.localLabel, platformLabel },
+        (choice) => {
+          console.log(`[COLLECT] choice_picked choice=${choice} source=${info.source} id=${info.id}`)
+          if (choice === 'local') {
+            console.log(`[COLLECT] collect_local start id=${info.id} source=${info.source}`)
+            void handleCollect(info.id, info.source, detailInfo.name || info.name)
+            return
+          }
+          console.log(`[COLLECT] collect_platform start id=${info.id} source=${info.source}`)
+          toggleSubscribe()
+        }
+      )
+    },
+    [info, detailInfo, toggleSubscribe, collectSheetRef]
+  )
+
   return (
     <DetailHeader
       paddingTop={statusBarHeight + (showBackButton ? 0 : isLandscape ? 8 : 16)}
@@ -380,20 +441,49 @@ const ListHeader = ({
               this platform can collect at all). Otherwise KuGou hides the heart while the big
               left button stays and fails on every tap.
             */
-            hideCollect={
-              hideCollect ||
-              (info.source as string) === 'local' ||
-              (showSubscribe && !showSubscribeButton)
-            }
             /*
-              2026-11-05 user requirement: a home-recommend playlist keeps a "collect playlist"
-              entry, but it collects into the **platform account**. So under `showSubscribe` the
-              left button points at `toggleSubscribe` (no longer the local collect), and the label
-              and collected state switch with it.
+              ⚠️ 2026-11-07 用户拍板的收藏交互：
+              - 支持平台（网易 / QQ）：按钮 = ♡，点击弹「收藏到本地 / 收藏到平台」二选一弹窗；
+                亮红 = 已收藏到平台；再点 = 取消平台收藏。
+              - 不支持的平台（酷狗 / 酷我 / 咪咕…）：不显示 ♡（没有意义），按钮为纯文字
+                「收藏本地 / 更新本地」，点击直接创建/更新本地副本。
+              - 本地列表：不显示收藏。
             */
-            onLeftPress={showSubscribe ? toggleSubscribe : undefined}
-            leftLabel={showSubscribe ? (isSubscribed ? '已收藏' : '收藏歌单') : undefined}
-            isCollectedOverride={showSubscribe ? isSubscribed : undefined}
+            hideCollect={hideCollect || (info.source as string) === 'local'}
+            onLeftPress={
+              collectedView ? (
+                onUpdate
+              ) : platformCollectEnabled ? (
+                () =>
+                  openCollectChoice({
+                    localLabel: localCollectedState ? '更新本地副本' : '收藏到本地',
+                  })
+              ) : !isPlatformCollectSource ? (
+                onCollectLocal
+              ) : undefined
+            }
+            leftLabel={
+              collectedView ? (
+                '更新歌单'
+              ) : platformCollectEnabled ? (
+                isSubscribed ? (
+                  '已收藏'
+                ) : (
+                  '收藏歌单'
+                )
+              ) : !isPlatformCollectSource ? (
+                localCollectedState ? (
+                  '更新本地'
+                ) : (
+                  // 2026-11-07 用户要求：这里不叫「存到本地」，统一叫「收藏本地」
+                  '收藏本地'
+                )
+              ) : undefined
+            }
+            isCollectedOverride={
+              collectedView ? true : platformCollectEnabled ? isSubscribed : undefined
+            }
+            collectIcon={platformCollectEnabled || !showSubscribe ? undefined : false}
             onAddToSheet={onAddToSheet}
             onBatchOperate={onBatchOperate}
             onSearchPress={onToggleSearch}
@@ -402,10 +492,12 @@ const ListHeader = ({
             isSubscribed={isSubscribed}
           />
           <SelectionActionChips />
+          <CollectChoiceSheet ref={collectSheetRef} />
         </>
       }
     />
   )
+
 }
 
 export default ({
@@ -419,8 +511,10 @@ export default ({
   showSubscribe = false,
   localMusics,
   loader,
+  playListContext = 'playlist',
   fullscreen = true,
   showBack = false,
+  collectedView = false,
 }: {
   info: ListInfoItem
   onBack?: () => void
@@ -434,10 +528,17 @@ export default ({
   showSubscribe?: boolean
   localMusics?: MusicInfoOnline[]
   loader?: PlaylistLoader
+  /** `leaderboard` picks the leaderboard click setting instead of the playlist one. */
+  playListContext?: 'playlist' | 'leaderboard'
   fullscreen?: boolean
   showBack?: boolean
+  /** 「我的」页的收藏歌单：按钮固定为「更新歌单」 */
+  collectedView?: boolean
 }) => {
   const musicListRef = useRef<MusicListType>(null)
+  /** 本地列表的「调整位置」「换源」弹窗（原来只在旧版列表页里，共用详情页后搬到这里） */
+  const musicPositionModalRef = useRef<MusicPositionModalType>(null)
+  const musicToggleModalRef = useRef<MusicToggleModalType>(null)
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({
     name: info.name,
     desc: info.desc || '',
@@ -671,6 +772,19 @@ export default ({
     musicListRef.current?.addAllToSheet()
   }, [])
 
+  /** 「更新歌单」：本地副本回源同步；平台歌单重拉接口 */
+  const handleCollectedViewUpdate = useCallback(() => {
+    const owned = listState.userList.find((l) => l.id === info.id && l.origin === 'collected')
+    if (owned) {
+      toast('正在更新歌单…')
+      void syncSourceList(owned)
+        .then(() => toast('歌单已更新'))
+        .catch((err: any) => toast(`更新失败：${err?.message ?? err}`))
+      return
+    }
+    void musicListRef.current?.loadList(info.source, info.id, true)
+  }, [info, musicListRef])
+
   const ListHeaderComponent = useMemo(
     () => (
       <ListHeader
@@ -687,6 +801,11 @@ export default ({
         onAddToSheet={handleAddToSheet}
         hideCollect={hideCollect}
         showSubscribe={showSubscribe}
+        onCollectLocal={() => {
+          void handleCollect(info.id, info.source, detailInfo.name || info.name)
+        }}
+        collectedView={collectedView}
+        onUpdate={handleCollectedViewUpdate}
         useLocalData={useLocalData}
       />
     ),
@@ -694,6 +813,8 @@ export default ({
       detailInfo,
       info,
       handleBack,
+      collectedView,
+      handleCollectedViewUpdate,
       showSearchBar,
       searchText,
       isFuzzySearch,
@@ -733,9 +854,44 @@ export default ({
           useLocalData={useLocalData}
           onListUpdate={handleListUpdate}
           loader={loader}
+          playListContext={playListContext}
           ListHeaderComponent={ListHeaderComponent}
           isOverlay={isDetailOverlay}
+          /* 本地列表（自建 / 收藏副本 / 试听）保留「调整位置」「换源」 */
+          onChangePosition={
+            useLocalData
+              ? (selectInfo) => {
+                  musicPositionModalRef.current?.show({
+                    ...selectInfo,
+                    listId: info.id,
+                  } as any)
+                }
+              : undefined
+          }
+          onToggleSource={
+            useLocalData
+              ? (selectInfo) => {
+                  musicToggleModalRef.current?.show({
+                    ...selectInfo,
+                    listId: info.id,
+                  } as any)
+                }
+              : undefined
+          }
         />
+        <MusicPositionModal
+          ref={musicPositionModalRef}
+          onUpdatePosition={(selectInfo, position) => {
+            handleUpdateMusicPosition(
+              position,
+              (selectInfo as any).listId ?? info.id,
+              selectInfo.musicInfo,
+              selectInfo.selectedList,
+              () => {}
+            )
+          }}
+        />
+        <MusicToggleModal ref={musicToggleModalRef} />
       </ListInfoContext.Provider>
     </DetailPageShell>
   )

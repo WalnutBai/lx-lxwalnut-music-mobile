@@ -219,8 +219,8 @@ export const invalidate = (source?: FeedSource): void => {
   }
 }
 
-const KEY_PREFIX = 'v15__home_feed__'
-const SNAPSHOT_VERSION = 14
+const KEY_PREFIX = 'v20__home_feed__'
+const SNAPSHOT_VERSION = 19
 
 type StoredSnapshot = HomeFeedSnapshot & { v: number }
 
@@ -561,7 +561,7 @@ const fetchFeatureCards = async (source: FeedSource): Promise<FeatureCard[]> => 
     push('猜你喜欢', guess, FEATURE_CARD_BG.txGuess, 'guess')
     push('雷达推荐', radar, FEATURE_CARD_BG.txRadar, 'radar')
     // 2026-11-05 user: QQ "recommend new songs" also became a stream (one tap -> queue + load-more)
-    push('推荐新歌', newSong, FEATURE_CARD_BG.txNewSong, 'txNew')
+    push('推荐新歌', newSong, FEATURE_CARD_BG.txNewSong)
     return cards
   }
 
@@ -798,7 +798,7 @@ const fetchNeteaseExtraCards = async (
     background: '#FF4D6D',
     action: 'heartbeat',
   })
-  push('相似歌曲', similarSongs, undefined, undefined, 'wySimilar', { songId: seedSongId ? String(seedSongId) : undefined })
+  push('相似歌曲', similarSongs)
   push('漫游', roamSongs, undefined, undefined, 'wyRoam', {
     mode: roam.mode,
     scene: roam.submode,
@@ -815,7 +815,7 @@ const fetchNeteaseExtraCards = async (
     )
     push('歌单推荐', songs, firstPlaylist.img, firstPlaylist)
   }
-  push('相似艺人', similarArtist, undefined, undefined, 'wySimilarArtist', { artistId: similarArtistSeedId })
+  push('相似艺人', similarArtist)
   return cards
 }
 

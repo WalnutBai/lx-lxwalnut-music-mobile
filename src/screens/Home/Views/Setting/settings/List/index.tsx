@@ -2,7 +2,7 @@ import { memo } from 'react'
 
 import Section from '../../components/Section'
 import AddMusicLocationType from './AddMusicLocationType'
-import IsClickPlayList from './IsClickPlayList'
+import ClickJoinPlayList from './ClickJoinPlayList'
 import SplitLeaderboard from './SplitLeaderboard'
 
 import { useI18n } from '@/lang'
@@ -12,7 +12,7 @@ export const ListContent = memo(() => (
   <>
     <AddMusicLocationType />
     <SplitLeaderboard />
-    <IsClickPlayList />
+    <ClickJoinPlayList />
     <MenuSettings />
   </>
 ))

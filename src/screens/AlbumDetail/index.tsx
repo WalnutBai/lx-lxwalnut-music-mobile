@@ -384,7 +384,7 @@ export default memo(({ componentId, albumInfo }: { componentId: string; albumInf
             ref={listRef}
             listId="album"
             locateListId={playListId}
-            forcePlayList={true}
+            playListOnPress={true}
             onPlayList={handlePlayList}
             onLoadMore={() => {}}
             onRefresh={onRefresh}

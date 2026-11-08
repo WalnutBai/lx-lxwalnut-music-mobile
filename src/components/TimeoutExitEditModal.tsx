@@ -122,10 +122,10 @@ export const useTimeInfo = () => {
     let active: boolean | null = null
     const remove = onTimeUpdate((time, isPlayedStop) => {
       if (time < 0) {
-        if (active) {
+        if (active !== false) {
           setExitTimeInfo({
             cancelText: isPlayedStop ? t('timeout_exit_btn_wait_cancel') : '',
-            confirmText: '',
+            confirmText: t('btn_confirm'),
             isPlayedStop,
             active: false,
           })

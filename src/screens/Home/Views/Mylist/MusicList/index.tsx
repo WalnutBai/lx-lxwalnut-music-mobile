@@ -54,7 +54,7 @@ import syncSourceList from '@/core/syncSourceList'
 
 import { getListMusics } from '@/core/list'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { recSongsCache } from '@/core/recPlaylist'
+import { recSongsCache, recPlaylistNames } from '@/core/recPlaylist'
 import { useI18n } from '@/lang'
 import SonglistDetail from '@/screens/SonglistDetail'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -243,7 +243,7 @@ export default ({ onBack, insetTop }: MusicListProps) => {
     if (!currentListId) return undefined
     return {
       id: currentListId,
-      name: listState.tempList?.name || t('list_name_temp'),
+      name: recPlaylistNames.get(currentListId) || listState.tempList?.name || t('list_name_temp'),
       origin: 'created',
     } as unknown as (typeof listState.allList)[number]
   }, [currentListId, t])
@@ -350,12 +350,13 @@ export default ({ onBack, insetTop }: MusicListProps) => {
 
   const songlistDetailInfo = useMemo<ListInfoItem | null>(() => {
     if (!currentList) return null
-    if (isCollected && currentList.source && currentList.sourceListId) {
-      const detailId = getSourceListIdentity(currentList.source, currentList.sourceListId)
+    const src = currentList as { source?: string; sourceListId?: string }
+    if (isCollected && src.source && src.sourceListId && !src.sourceListId.startsWith('album_')) {
+      const detailId = getSourceListIdentity(src.source as LX.OnlineSource, src.sourceListId)
       if (!detailId) return null
       return {
         id: detailId,
-        source: currentList.source,
+        source: src.source as LX.OnlineSource,
         name: currentList.name,
         author: '',
         img: collectedCover || undefined,
@@ -372,6 +373,17 @@ export default ({ onBack, insetTop }: MusicListProps) => {
     }
   }, [isCollected, currentList, collectedCover, collectedDesc])
 
+  /**
+   * 收藏歌单（本地镜像）：`origin === 'collected'` 且带 `source`/`sourceListId`，
+   * 可通过 `syncSourceList` 回源更新。自建歌单没有源，不提供「更新」。
+   */
+  const isCollectedList =
+    currentList != null &&
+    'origin' in currentList &&
+    currentList.origin === 'collected' &&
+    'source' in currentList &&
+    Boolean(currentList.source)
+
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
       {songlistDetailInfo ? (
@@ -386,6 +398,13 @@ export default ({ onBack, insetTop }: MusicListProps) => {
           /* 2026-11-05: collecting from a playlist screen is QQ / NetEase only; a local list
              (source='local') hides it automatically */
           showSubscribe
+          /*
+            ⚠️ 2026-11-07：收藏来的歌单（`origin === 'collected'`，本地镜像、带 `sourceListId`）
+            按钮固定为「更新歌单」（回源拉最新歌曲覆盖本地），不显示「收藏」；
+            自建歌单没有源，不可更新，直接隐藏收藏按钮。
+          */
+          collectedView={isCollectedList}
+          hideCollect={!isCollectedList}
         />
       ) : (
         <>

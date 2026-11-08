@@ -7,6 +7,7 @@ import { signatureParams } from './util'
 import { stringMd5 } from 'react-native-quick-md5'
 import { signAndroidParams, getDeviceInfo, buildHeaders, SIGN_SALT } from './utils/shared'
 import topCard, { transformSongList } from './topCard'
+import settingState from '@/store/setting/state'
 import { log } from '@/utils/log'
 
 const BROWSER_UA =
@@ -23,9 +24,11 @@ const signingQuery = (clienttime, extraParams) => {
     clienttime: String(clienttime),
     ...extraParams,
   }
-  if (device.token) params.token = device.token
-  const userId = Number(device.userid) || 0
-  if (userId) params.userid = userId
+  /*
+    Do not sign token/userid for this endpoint: the server answers
+    "请先登录" when they are present. Device ids plus the cookie header are
+    enough (verified against the live API).
+  */
   const pairs = Object.keys(params)
     .sort()
     .map((key) => [key, params[key]])
@@ -231,6 +234,11 @@ export default {
           dfid: params.dfid,
           mid: params.mid,
           clienttime: String(clienttime),
+          /*
+            The signature covers token/userid, so the server also needs the
+            matching cookie. Without it the endpoint answers "签名错误".
+          */
+          Cookie: settingState.setting['common.kg_cookie'] || `mid=${params.mid}`,
         },
       }).promise
       if (statusCode !== 200) throw new Error(`获取失败（HTTP ${statusCode}）`)

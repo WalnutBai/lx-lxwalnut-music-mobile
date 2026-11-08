@@ -22,9 +22,14 @@ export function getDeviceInfo() {
     const [k, ...v] = pair.trim().split('=')
     if (k) cookieObj[k.trim()] = v.join('=').trim()
   })
+  /*
+    KuGou rejects requests whose signed params carry an empty dfid/mid
+    (error 20006 / "签名错误"). Keep the same placeholder values the working
+    endpoints use when the cookie has no device ids.
+  */
   return {
-    dfid: cookieObj.dfid || '',
-    mid: cookieObj.mid || '',
+    dfid: cookieObj.dfid || '-',
+    mid: cookieObj.mid || 'undefined',
     userid: cookieObj.userid || '',
     token: cookieObj.token || '',
   }

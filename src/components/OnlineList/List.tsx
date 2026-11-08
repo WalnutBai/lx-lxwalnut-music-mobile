@@ -14,7 +14,6 @@ import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
 import { useTheme } from '@/store/theme/hook'
 import RowCard, { ROW_CARD } from '@/components/common/RowCard'
-import settingState from '@/store/setting/state'
 
 import { useWindowSize } from '@/utils/hooks'
 import { getPageScale } from '@/utils/pixelRatio'
@@ -46,7 +45,7 @@ export interface ListProps {
   onScroll?: FlatListType['onScroll']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
-  forcePlayList?: boolean
+  playListOnPress?: boolean
   playingId?: string | null
   listId?: string
   /** Playlist identity, used for long-press locating only (`listId` may be a UI sentinel
@@ -89,7 +88,7 @@ const List = forwardRef<ListType, ListProps>(
       onScroll,
       checkHomePagerIdle,
       rowType,
-      forcePlayList,
+      playListOnPress,
       playingId,
       onListUpdate,
       variant = 'default',
@@ -113,6 +112,15 @@ const List = forwardRef<ListType, ListProps>(
     const [status, setStatus] = useState<Status>('idle')
     const { width: winWidth, height: winHeight } = useWindowSize()
     const rowInfo = useMemo(() => getRowInfo(rowType), [rowType, winWidth, winHeight])
+    /*
+      In card mode the cell width is already applied by the wrapper below, so the row inside the
+      card must fill it. Keeping the column percentage there too shrank the row to a quarter of
+      the list width, collapsing the title/singer column to zero in landscape.
+    */
+    const rowInfoInCard = useMemo(
+      () => (isCard ? { ...rowInfo, rowWidth: '100%' as const } : rowInfo),
+      [isCard, rowInfo]
+    )
     const instanceIdRef = useRef(++onlineListInstanceCounter)
 
     useImperativeHandle(ref, () => ({
@@ -168,7 +176,7 @@ const List = forwardRef<ListType, ListProps>(
         if (selectionMode) {
           onToggleSelection?.(item, index)
         } else {
-          if ((forcePlayList || settingState.setting['list.isClickPlayList']) && onPlayList) {
+          if (playListOnPress && onPlayList) {
             onPlayList(index)
           } else {
             handlePlay(currentList[index], locateListId)
@@ -203,7 +211,7 @@ const List = forwardRef<ListType, ListProps>(
           selectionMode={selectionMode}
           selected={selectedIds?.has(item.id) ?? false}
           playingId={playingId}
-          rowInfo={rowInfo}
+          rowInfo={rowInfoInCard}
           showIndex={showIndex}
           height={isCard ? rowHeight - CARD_ROW_GAP : undefined}
         />

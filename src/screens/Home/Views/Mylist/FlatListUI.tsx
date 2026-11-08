@@ -8,7 +8,6 @@ import {
   RefreshControl,
   Modal,
   Animated,
-  Easing,
   PanResponder,
   BackHandler,
   type GestureResponderEvent,
@@ -17,6 +16,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native'
 import { useMyList, useActiveListId, useListFetching } from '@/store/list/hook'
+import { PlaylistRowItem, ROW_STEP, type ListRow } from '../../Vertical/PlaylistManage'
 import { setActiveList, updateUserListPosition } from '@/core/list'
 import { getListMusics } from '@/utils/data'
 import { useSurface, useTheme } from '@/store/theme/hook'
@@ -56,7 +56,9 @@ import { useFontSize } from '@/store/common/hook'
 import Loading from '@/components/common/Loading'
 import { Navigation } from 'react-native-navigation'
 
-const CARD_HEIGHT = scaleSizeH(90)
+const COLUMN_MIN_WIDTH = 380
+const COLUMN_GAP = 10
+const COLUMN_INSET = 12
 const LONG_PRESS_MS = 350
 const DRAG_CANCEL_THRESHOLD = 6
 
@@ -95,394 +97,13 @@ interface DragAnim {
 
 const ENTER_ANIM_MAX_INDEX = 12
 
-const useEnterAnim = (index: number) => {
-  const enabled = index >= 0 && index <= ENTER_ANIM_MAX_INDEX
-  const progress = useRef(new Animated.Value(enabled ? 0 : 1)).current
-
-  useEffect(() => {
-    if (!enabled) return
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: 300,
-      delay: index * 45,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    })
-    animation.start()
-    return () => animation.stop()
-  }, [enabled, index, progress])
-
-  return useMemo(
-    () => ({
-      opacity: progress,
-      transform: [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
-      ],
-    }),
-    [progress]
-  )
-}
-
 const createAnim = (): DragAnim => ({
   translateY: new Animated.Value(0),
   scale: new Animated.Value(1),
   opacity: new Animated.Value(1),
 })
 
-type MenuPosition = { x: number; y: number; w: number; h: number }
 
-const FixedPlaylistCard = memo(
-  ({
-    item,
-    rowHeight,
-    pageScale,
-    onPress,
-    onShowMenu,
-    inset,
-    enterIndex,
-  }: {
-    item: ListItemInfo
-    rowHeight: number
-    pageScale: number
-    onPress: () => void
-    onShowMenu: (item: ListItemInfo, position: MenuPosition) => void
-    inset?: boolean
-    enterIndex: number
-  }) => {
-    const theme = useTheme()
-    
-    const surface = useSurface()
-    const fetching = useListFetching(item.id)
-    const moreButtonRef = useRef<TouchableOpacity>(null)
-    const enter = useEnterAnim(enterIndex)
-    const k = pageScale
-    const s = (v: number) => Math.round(v * k)
-    const si = (v: number) => Math.round(getIconSize(v) * k)
-    const st = (v: number) => Math.round(setSpText(v) * k)
-
-    const handleShowMenu = () => {
-      if (moreButtonRef.current?.measure) {
-        moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-          onShowMenu(item, {
-            x: Math.ceil(px),
-            y: Math.ceil(py),
-            w: Math.ceil(width),
-            h: Math.ceil(height),
-          })
-        })
-      }
-    }
-
-    return (
-      <Animated.View
-        style={[
-          styles.cardContainer,
-          { height: inset ? rowHeight - 8 : rowHeight, paddingHorizontal: s(15) },
-          inset && [
-            styles.insetCard,
-            
-            { backgroundColor: surface.surface, borderColor: surface.border },
-          ],
-          enter,
-        ]}
-      >
-        <TouchableOpacity onPress={onPress} style={styles.cardContent}>
-          <Image
-            url={item.cover}
-            style={[styles.artwork, k > 1 && { width: s(70), height: s(70), borderRadius: s(8) }]}
-          />
-          <View style={[styles.info, k > 1 && { marginLeft: s(15) }]}>
-            <Text
-              numberOfLines={2}
-              color={theme['c-font']}
-              style={k > 1 ? { fontSize: st(16) } : undefined}
-            >
-              {item.name}
-            </Text>
-            {item.total > 0 ? (
-              <Text
-                size={12}
-                color={theme['c-font-label']}
-                style={k > 1 ? { fontSize: st(12) } : undefined}
-              >
-                {inset
-                  ? `${item.total} 首歌曲${item.duration ? ` · ${formatTotalDuration(item.duration)}` : ''}`
-                  : `${item.total} 首`}
-              </Text>
-            ) : null}
-          </View>
-          {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={handleShowMenu}
-          ref={moreButtonRef}
-          style={[styles.moreBtn, k > 1 && { width: s(36) }]}
-        >
-          <Icon
-            name="dots-vertical"
-            color={theme['c-font-label']}
-            size={12}
-            rawSize={k > 1 ? si(12) : undefined}
-          />
-        </TouchableOpacity>
-      </Animated.View>
-    )
-  }
-)
-
-const PlaylistCard = memo(
-  ({
-    item,
-    userListIndex,
-    rowHeight,
-    pageScale,
-    onPress,
-    onShowMenu,
-    isDragging,
-    isDragSource,
-    translateY,
-    scale,
-    opacity,
-    zIndex,
-    onLayoutHeight,
-    onLongPressStart,
-    onDragMove,
-    onDragRelease,
-    onDragCancel,
-    onTouchStart,
-    onTouchEnd,
-    inset,
-    enterIndex,
-  }: {
-    item: ListItemInfo
-    userListIndex: number
-    rowHeight: number
-    pageScale: number
-    onPress: () => void
-    onShowMenu: (item: ListItemInfo, index: number, position: MenuPosition) => void
-    isDragging: boolean
-    isDragSource: boolean
-    translateY: Animated.Value
-    scale: Animated.Value
-    opacity: Animated.Value
-    zIndex: number
-    onLayoutHeight: (index: number, height: number) => void
-    onLongPressStart: (index: number) => void
-    onDragMove: (dy: number) => void
-    onDragRelease: () => void
-    onDragCancel: () => void
-    onTouchStart: () => void
-    onTouchEnd: () => void
-    inset?: boolean
-    enterIndex: number
-  }) => {
-    const theme = useTheme()
-    
-    const surface = useSurface()
-    const fetching = useListFetching(item.id)
-    const moreButtonRef = useRef<TouchableOpacity>(null)
-    const enter = useEnterAnim(enterIndex)
-    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const isActivatedRef = useRef(false)
-    const k = pageScale
-    const s = (v: number) => Math.round(v * k)
-    const si = (v: number) => Math.round(getIconSize(v) * k)
-    const st = (v: number) => Math.round(setSpText(v) * k)
-
-    const clearLongPressTimer = () => {
-      if (longPressTimer.current != null) {
-        clearTimeout(longPressTimer.current)
-        longPressTimer.current = null
-      }
-    }
-
-    useEffect(() => {
-      return () => {
-        clearLongPressTimer()
-      }
-    }, [])
-
-    const panResponder = useMemo(
-      () =>
-        PanResponder.create({
-          onStartShouldSetPanResponder: () => false,
-          onStartShouldSetPanResponderCapture: () => true,
-          onMoveShouldSetPanResponder: (
-            _e: GestureResponderEvent,
-            gs: PanResponderGestureState
-          ) => {
-            if (!isActivatedRef.current) return false
-            return Math.abs(gs.dy) > 1 || Math.abs(gs.dx) > 1
-          },
-          onMoveShouldSetPanResponderCapture: (
-            _e: GestureResponderEvent,
-            gs: PanResponderGestureState
-          ) => {
-            if (!isActivatedRef.current) return false
-            return Math.abs(gs.dy) > 2
-          },
-          onPanResponderGrant: () => {
-            onTouchStart()
-            clearLongPressTimer()
-            isActivatedRef.current = false
-            longPressTimer.current = setTimeout(() => {
-              longPressTimer.current = null
-              isActivatedRef.current = true
-              onLongPressStart(userListIndex)
-            }, LONG_PRESS_MS)
-          },
-          onPanResponderMove: (_e, gs) => {
-            if (!isActivatedRef.current) {
-              if (
-                Math.abs(gs.dy) > DRAG_CANCEL_THRESHOLD ||
-                Math.abs(gs.dx) > DRAG_CANCEL_THRESHOLD
-              ) {
-                clearLongPressTimer()
-              }
-              return
-            }
-            onDragMove(gs.dy)
-          },
-          onPanResponderRelease: () => {
-            onTouchEnd()
-            clearLongPressTimer()
-            if (isActivatedRef.current) {
-              isActivatedRef.current = false
-              onDragRelease()
-            }
-          },
-          onPanResponderTerminate: () => {
-            onTouchEnd()
-            clearLongPressTimer()
-            if (isActivatedRef.current) {
-              isActivatedRef.current = false
-              onDragCancel()
-            }
-          },
-          onPanResponderTerminationRequest: () => !isActivatedRef.current,
-        }),
-      [
-        userListIndex,
-        onLongPressStart,
-        onDragMove,
-        onDragRelease,
-        onDragCancel,
-        onTouchStart,
-        onTouchEnd,
-      ]
-    )
-
-    const handleShowMenu = () => {
-      if (moreButtonRef.current?.measure) {
-        moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-          onShowMenu(item, userListIndex, {
-            x: Math.ceil(px),
-            y: Math.ceil(py),
-            w: Math.ceil(width),
-            h: Math.ceil(height),
-          })
-        })
-      }
-    }
-
-    const transform = isDragSource ? [{ translateY }, { scale }] : [{ translateY }]
-    const elevation = isDragSource ? 8 : 0
-    const shadowOpacity = isDragSource ? 0.25 : 0
-    const backgroundColor = isDragSource
-      ? theme['c-primary-background-active']
-      : inset
-        ? theme['c-content-background']
-        : 'transparent'
-
-    return (
-      <Animated.View
-        style={{
-          transform,
-          zIndex,
-          elevation,
-          shadowOpacity,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowRadius: 4,
-          opacity: enter.opacity,
-        }}
-      >
-        <Animated.View
-          onLayout={(e) => onLayoutHeight(userListIndex, e.nativeEvent.layout.height)}
-          style={[
-            styles.cardContainer,
-            {
-              height: inset ? rowHeight - 8 : rowHeight,
-              paddingHorizontal: s(15),
-              backgroundColor,
-              opacity,
-            },
-            inset && [
-              styles.insetCard,
-              
-              { backgroundColor: surface.surface, borderColor: surface.border },
-            ],
-            enter.transform,
-          ]}
-        >
-        <TouchableOpacity onPress={onPress} style={styles.cardContent}>
-          <Image
-            url={item.cover}
-            style={[styles.artwork, k > 1 && { width: s(70), height: s(70), borderRadius: s(8) }]}
-          />
-          <View style={[styles.info, k > 1 && { marginLeft: s(15) }]}>
-            <Text
-              numberOfLines={2}
-              color={theme['c-font']}
-              style={k > 1 ? { fontSize: st(16) } : undefined}
-            >
-              {item.name}
-            </Text>
-            {item.total > 0 ? (
-              <Text
-                size={12}
-                color={theme['c-font-label']}
-                style={k > 1 ? { fontSize: st(12) } : undefined}
-              >
-                {inset
-                  ? `${item.total} 首歌曲${item.duration ? ` · ${formatTotalDuration(item.duration)}` : ''}`
-                  : `${item.total} 首`}
-              </Text>
-            ) : null}
-          </View>
-          {fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null}
-        </TouchableOpacity>
-        {!item.isFixed && (
-          <View
-            style={[styles.dragHandle, k > 1 && { paddingHorizontal: s(6), paddingVertical: s(6) }]}
-            {...panResponder.panHandlers}
-          >
-            <SvgIcon
-              name="drag-handle"
-              color={theme['c-font-label']}
-              size={21}
-              rawSize={k > 1 ? si(21) : undefined}
-            />
-          </View>
-        )}
-        <TouchableOpacity
-          onPress={handleShowMenu}
-          ref={moreButtonRef}
-          style={[styles.moreBtn, k > 1 && { width: s(36) }]}
-        >
-          <Icon
-            name="dots-vertical"
-            color={theme['c-font-label']}
-            size={12}
-            rawSize={k > 1 ? si(12) : undefined}
-          />
-        </TouchableOpacity>
-        </Animated.View>
-      </Animated.View>
-    )
-  }
-)
 
 export default memo(
   ({ onExit, initialListId }: { onExit?: () => void; initialListId?: string | null }) => {
@@ -519,13 +140,22 @@ export default memo(
     const [sortMode, setSortMode] = useState<'default' | 'name' | 'count'>('default')
     const sortBtnRef = useRef<TouchableOpacity>(null)
     const [sortMenuPos, setSortMenuPos] = useState<{ x: number; y: number; w: number } | null>(null)
-    const columnCount = isHorizontalMode ? 2 : 1
     const flatListRef = useRef<FlatList>(null)
 
     const { width } = useWindowSize()
     const fontSize = useFontSize()
     const pageScale = useMemo(() => getPageScale(width), [width])
-    const rowHeight = pageScale === 1 ? CARD_HEIGHT : Math.round(90 * pageScale * fontSize)
+    const rowHeight = ROW_STEP
+    const columnCount = useMemo(() => {
+      if (!isHorizontalMode) return 1
+      const available = width - COLUMN_INSET * 2
+      const fit = Math.floor((available + COLUMN_GAP) / (COLUMN_MIN_WIDTH + COLUMN_GAP))
+      return Math.min(Math.max(fit, 1), 2)
+    }, [isHorizontalMode, width, pageScale])
+    const columnItemStyle = useMemo(
+      () => (columnCount > 1 ? { flex: 1, maxWidth: `${100 / columnCount}%` as const } : null),
+      [columnCount]
+    )
 
     const [rootLayoutKey, setRootLayoutKey] = useState('')
     const handleRootLayout = (e: {
@@ -1129,51 +759,37 @@ export default memo(
       )
     }
 
-    const renderItem = ({ item, index }: { item: ListItemInfo; index: number }) => {
+    const renderItem = ({ item }: { item: ListItemInfo }) => {
       const userListIndex = userLists.findIndex((l) => l.id === item.id)
-
-      if (item.isFixed) {
-        return (
-          <View style={columnCount > 1 ? styles.columnItem : undefined}>
-            <FixedPlaylistCard
-              item={item}
-              rowHeight={rowHeight}
-              pageScale={pageScale}
-              onPress={() => handleItemPress(item)}
-              onShowMenu={(itemInfo, position) => showMenu(itemInfo, -1, position)}
-              inset={useCardRows}
-              enterIndex={index}
-            />
-          </View>
-        )
-      }
       const anim = animsRef.current[userListIndex] ?? createAnim()
       const isDragSource = draggingIndex === userListIndex
+      const row: ListRow = {
+        id: item.id,
+        name: item.name,
+        covers: item.cover ? [item.cover] : [],
+        cover: item.cover,
+        total: item.total,
+        origin: 'created',
+        listInfo: null,
+        userIndex: userListIndex,
+        onlineInfo: null,
+      }
 
       return (
-        <View style={columnCount > 1 ? styles.columnItem : undefined}>
-          <PlaylistCard
-            item={item}
-            userListIndex={userListIndex}
-            rowHeight={rowHeight}
-            pageScale={pageScale}
-            onPress={() => handleItemPress(item)}
-            onShowMenu={showMenu}
-            isDragging={draggingIndex != null}
-            isDragSource={isDragSource}
-            inset={useCardRows}
+        <View style={columnItemStyle}>
+          <PlaylistRowItem
+            item={row}
+            onOpenPlaylist={() => handleItemPress(item)}
+            onOpenOnlinePlaylist={() => {}}
+            platformTitle=""
+            onShowMenu={(_row, position) => showMenu(item, userListIndex, position)}
+            rowIndex={columnCount === 1 && !item.isFixed ? userListIndex : -1}
+            dragSource={isDragSource}
             translateY={anim.translateY}
-            scale={anim.scale}
-            opacity={anim.opacity}
-            zIndex={isDragSource ? 10 : 1}
-            onLayoutHeight={handleLayoutHeight}
-            onLongPressStart={handleLongPressStart}
+            onDragStart={handleLongPressStart}
             onDragMove={handleDragMove}
-            onDragRelease={handleDragRelease}
+            onDragEnd={handleDragRelease}
             onDragCancel={handleDragCancel}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            enterIndex={index}
           />
         </View>
       )
@@ -1330,10 +946,9 @@ const styles = createStyle({
   },
   listContentContainer: {},
   columnWrapper: {
+    flexDirection: 'row',
     justifyContent: 'flex-start',
-  },
-  columnItem: {
-    width: '50%',
+    gap: COLUMN_GAP,
   },
   cardContainer: {
     flexDirection: 'row',

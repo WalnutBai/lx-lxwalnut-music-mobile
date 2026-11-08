@@ -69,7 +69,7 @@ export default memo(
             ref={listRef}
             listId="dailyrec_wy"
             locateListId="similar_songs_list"
-            forcePlayList={true}
+            playListOnPress={true}
             playingId={playerMusicInfo.id}
             onPlayList={onPlayList}
             onLoadMore={() => {}}

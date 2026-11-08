@@ -14,7 +14,13 @@ import {
   getDedupeRemovedPaths,
   saveDedupeRemovedPaths,
 } from './persistence'
-import { scanLibrary, scanFolderTree, groupSongs, SCAN_PERMISSION_DENIED } from './scan'
+import {
+  scanLibrary,
+  scanFolderTree,
+  groupSongs,
+  isOwnDownloadDirScannable,
+  SCAN_PERMISSION_DENIED,
+} from './scan'
 import { getLocalDownloadDir } from './utils'
 import { readAudioQuality, classifyLocalQuality } from '@/utils/localAudioQuality'
 
@@ -769,6 +775,12 @@ const registerDownloadAutoUpdate = () => {
       return
     }
     lastAt = now
+    // 自身下载目录被「仅扫描的文件夹 / 排除文件夹」排除时，下载完成也别自动把它扫进曲库，
+    // 否则等于绕过用户的扫描规则（2026-11-07 用户要求）
+    if (!isOwnDownloadDirScannable()) {
+      log(`${trigger} own_dir_excluded, skip`)
+      return
+    }
     const dir = getLocalDownloadDir()
     log(`${trigger} trigger_scan (force=${force}), download_dir=`, dir)
     if (!dir) {

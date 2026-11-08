@@ -119,6 +119,7 @@ const mergeSetting = (
   const settingRecord = originSettingCopy as unknown as Record<string, unknown>
   for (const key of obsoleteGroupKeys) delete settingRecord[key]
   delete settingRecord['list.isShowInterval']
+  delete settingRecord['list.isClickPlayList']
   if (!originSettingCopy['common.showExitBtn']) {
     originSettingCopy['common.showExitBtn'] = true
     updatedSettingKeys.push('common.showExitBtn')
@@ -149,9 +150,10 @@ const mergeSetting = (
   const currentStatus = originSettingCopy['common.navStatus'] as Record<string, boolean> | undefined
   if (currentStatus) {
     const sanitizedStatus = Object.fromEntries(
-      Object.entries(currentStatus).filter(([id]) => allowedIds[id as NAV_ID_Type])
+      Object.entries(currentStatus).filter(
+        ([id]) => id === 'visualizer' || allowedIds[id as NAV_ID_Type]
+      )
     )
-    delete sanitizedStatus.nav_download
     for (const [id, visible] of Object.entries(defaultSetting['common.navStatus'])) {
       if (!(id in sanitizedStatus)) sanitizedStatus[id] = visible
     }
@@ -294,10 +296,6 @@ export const initSetting = async () => {
     if (setting['theme.dynamicBgGlobal'] !== true) setting['theme.dynamicBgGlobal'] = false
   }
 
-  if (setting && compareVer((setting.version as string) ?? '', '2.7') < 0) {
-    setting['list.isClickPlayList'] = true
-  }
-
   if (setting && compareVer((setting.version as string) ?? '', '2.8') < 0) {
     setting['list.isShowAlbumName'] = false
   }
@@ -332,6 +330,31 @@ export const initSetting = async () => {
     setting['theme.blur'] === 5
   ) {
     setting['theme.blur'] = 20
+  }
+
+  if (setting && compareVer((setting.version as string) ?? '', '2.13') < 0) {
+    const legacyClickAction = (setting as Record<string, unknown>)['list.isClickPlayList']
+    const clickAction = typeof legacyClickAction === 'boolean' ? legacyClickAction : true
+    setting['list.isClickPlaylistAdd'] = clickAction
+    setting['list.isClickLeaderboardAdd'] = clickAction
+    setting['list.isClickSearchAdd'] = clickAction
+  }
+
+  /*
+    液态玻璃（Dock 底部播放器那层玻璃）是测试功能，2026-11-07 用户要求「永远不启用」，
+    并且要**确定新用户永远不会出现**这个效果。
+
+    所以这里不看 version、**每次启动都压回 false**：
+      - 新装用户：默认值已经是 false，这里是无操作；
+      - 存量设备：旧默认是 true，压回 false；
+      - 备份导入 / 云同步：那两条路径会把整份设置直接写回（`updateSetting(settings)`），
+        可能带进 true —— 只按版本号迁移一次是挡不住的，无条件钳制才挡得住（幂等，只动非 false 的值）。
+    想临时测试只能在调试面板里手动打开，**重启后自动回到关闭**。
+  */
+  if (setting) {
+    if (setting['player.liquidGlassEnabled'] !== false) {
+      setting['player.liquidGlassEnabled'] = false
+    }
   }
 
   if (setting) {

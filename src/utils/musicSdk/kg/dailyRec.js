@@ -253,10 +253,10 @@ export default {
         headers: {
           ...buildHeaders(),
           'Content-Type': 'application/json',
-          dfid: device.dfid,
-          mid: device.mid,
+          dfid: device.dfid || '-',
+          mid: device.mid || 'undefined',
           clienttime: String(clienttime),
-          Cookie: `mid=${device.mid}`,
+          Cookie: settingState.setting['common.kg_cookie'] || `mid=${device.mid || 'undefined'}`,
         },
         params: { ...paramsMap, signature: sig },
         body: dataMap,

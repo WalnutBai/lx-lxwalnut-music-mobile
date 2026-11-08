@@ -19,6 +19,8 @@ interface Props {
   children: React.ReactNode
   allowDynamicBackground?: boolean
   forceDynamicBg?: boolean
+  /** 是否绘制「沉浸封面」层（顶部清晰封面带）：只有播放详情样式 3 需要 */
+  immersiveCover?: boolean
   disableBackground?: boolean
   contentBackgroundColor?: string
   glassSourceNativeId?: string
@@ -35,6 +37,7 @@ export default ({
   glassSourceNativeId,
   plainBlurBackground = false,
   simplifyBackground = false,
+  immersiveCover = false,
 }: Props) => {
   const theme = useTheme()
   const windowSize = useWindowSize()
@@ -97,6 +100,8 @@ export default ({
           {}
           <MusicFreeBackground pic={pic} immersiveCoverEnabled showImmersiveCover={false} />
           {}
+          {/* 沉浸封面（顶部清晰封面带）只有「样式 3」才画；样式 2 不该出现这一层 */}
+          {immersiveCover ? (
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: immersiveLayerOpacity }]}>
             <MusicFreeBackground
               pic={pic}
@@ -105,6 +110,7 @@ export default ({
               renderBase={false}
             />
           </Animated.View>
+          ) : null}
         </>
       ) : disableBackground ? null : (
         <View
@@ -179,6 +185,7 @@ export default ({
     picOpacity,
     disableBackground,
     plainBlurBackground,
+    immersiveCover,
     contentBackgroundColor,
     glassSourceNativeId,
     isDarkMode,

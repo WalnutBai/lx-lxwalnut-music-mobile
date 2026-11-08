@@ -167,10 +167,13 @@ export const handleImportListPart = async (
     source: userList.source,
     sourceListId: userList.sourceListId,
     origin:
-      userList.origin === 'created' ||
-      (!userList.origin && !userList.source && !userList.sourceListId)
-        ? 'created'
-        : 'collected',
+      userList.id.startsWith('rec_') ||
+      (userList.id.includes('_album_') && !!userList.source && !!userList.sourceListId)
+        ? 'collected'
+        : userList.origin === 'created' ||
+            (!userList.origin && !userList.source && !userList.sourceListId)
+          ? 'created'
+          : 'collected',
     position: Math.max(position, -1),
   })
     .then(() => {

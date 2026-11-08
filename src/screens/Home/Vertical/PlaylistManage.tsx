@@ -56,7 +56,7 @@ import {
 } from '@/screens/Home/Views/TxSubscribedAlbums'
 import { useFollowedArtistRows, FollowedArtistRow } from '@/screens/Home/Views/FollowedArtists'
 
-type ListRow = {
+export type ListRow = {
   id: string
   name: string
   covers: string[]

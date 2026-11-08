@@ -7,6 +7,7 @@
  */
 import { PixelRatio } from 'react-native'
 import { windowSizeTools } from './windowSizeTools'
+import { getLayoutScale as getScreenScale } from './layout/scale'
 
 const designWidth = 375.0
 const designHeight = 667.0
@@ -67,14 +68,12 @@ export function getLayoutScale(size: number) {
   return getIconSize(size) * (global as unknown as { lx: { fontSize: number } }).lx.fontSize
 }
 
-export function getPageScale(width: number) {
-  if (!width || width <= 869) return 1
-  return width / 869
+export function getPageScale(_width?: number) {
+  return getScreenScale()
 }
 
-export function getPageScaleSoft(width: number) {
-  if (!width || width <= 869) return 1
-  return 1 + (width / 869 - 1) / 2
+export function getPageScaleSoft(_width?: number) {
+  return 1 + (getScreenScale() - 1) * 0.5
 }
 
 export function getPlayerBarScale(width: number) {
@@ -82,9 +81,8 @@ export function getPlayerBarScale(width: number) {
   return soft <= 1 ? 1 : 1 + (soft - 1) / 2
 }
 
-export function getLandscapePageScale(width: number, height: number) {
-  if (!width || !height) return 1
-  return (Math.min(width / 869, height / 401) * 401) / 375
+export function getLandscapePageScale(_width?: number, _height?: number) {
+  return getScreenScale()
 }
 
 export function scaleSizeH(size: number) {

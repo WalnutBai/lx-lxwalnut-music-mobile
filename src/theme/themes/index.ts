@@ -617,6 +617,8 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     const n = Number(raw)
     return Number.isFinite(n) ? n : fallback
   }
+  // 系统自带主题（用户主题 id 统一以 `user_theme_` 开头）
+  const isBuiltinTheme = !String(theme.id || '').startsWith('user_theme')
   const readBgNum = (key: 'bg-blur' | 'bg-opacity', fallback: number): number => {
     const pick = (raw: string | undefined): number | null => {
       if (raw == null || raw === '') return null
@@ -716,8 +718,14 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-backdrop': backdropColor,
     'c-root-background': rootBackground,
     'c-input-background': inputBackground,
-    'bg-blur': readBgNum('bg-blur', 0),
-    'bg-opacity': readBgNum('bg-opacity', 100),
+    /*
+      2026-11-07 用户口径：
+        · 系统自带主题：模糊 **30**，透明度 **0**
+        · 用户自定义主题：保持原样 —— 透明度 **60**、模糊 **20**
+      只有主题自己没写过这两项时才用这里的默认值。
+    */
+    'bg-blur': readBgNum('bg-blur', isBuiltinTheme ? 30 : 20),
+    'bg-opacity': readBgNum('bg-opacity', isBuiltinTheme ? 0 : 60),
     'c-liked': theme.config.extInfo['c-liked']!,
     'bg-image': bgImg,
     'bg-image-landscape': bgImgLandscape,

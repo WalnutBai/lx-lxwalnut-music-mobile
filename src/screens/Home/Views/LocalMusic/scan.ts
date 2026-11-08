@@ -258,6 +258,23 @@ export const scanFolderTree = (
     minDuration: opts.minDuration ?? LOCAL_MUSIC_DEFAULT_MIN_DURATION,
   })
 
+/**
+ * 自身下载目录当前是否允许参与扫描。
+ *
+ * 与 `scanLibrary` 里那段规则逐条同源（2026-11-07 用户要求）：
+ * - 开启「仅扫描的文件夹」→ 不参与；
+ * - 开启「排除文件夹」且排除列表命中下载目录 → 不参与。
+ *
+ * 给「下拉刷新」和「下载完成增量扫描」这两个只扫下载目录的入口用：
+ * 它们以前无条件扫下载目录，等于把白名单/排除列表又绕过去了。
+ */
+export const isOwnDownloadDirScannable = (): boolean => {
+  const setting = settingState.setting
+  if (setting[LM_SETTING_KEYS.onlyScanFolders]) return false
+  if (!setting[LM_SETTING_KEYS.blockEnabled]) return true
+  return !isBlocked(getLocalDownloadDir(), setting[LM_SETTING_KEYS.blockFolders] || [])
+}
+
 export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<ScanResult> => {
   if (!(await checkStoragePermissions())) throw new Error(SCAN_PERMISSION_DENIED)
   const setting = settingState.setting
@@ -275,21 +292,42 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
 
   const skipBlocked = !onlyScanFolders && !!blockEnabled
 
+  /*
+    「自身下载目录」的扫描规则（2026-11-07 用户要求，替换原来的 privileged 逻辑）：
+    1. 开启「仅扫描的文件夹」→ 自身目录**永远不参与**扫描，
+       哪怕它正好落在某个白名单根目录里面（会被单独扣掉）；
+    2. 开启「排除文件夹」且排除列表命中自身目录 → 自身目录同样不参与。
+
+    之前的实现是反的：`ownNeedForced` 在「自身目录不在白名单里」或「被排除列表命中」时
+    反而把它强制塞回来（`(privileged)` 那条日志），于是用户只加了一条白名单路径，
+    扫描结果里却还混着下载目录的歌。
+  */
+  const ownExcluded =
+    !!onlyScanFolders || (!!blockEnabled && isBlocked(ownDownloadDir, blockFolders))
+
   const baseRaw = onlyScanFolders
     ? scanFolders.filter((r) => r)
     : (await getExternalStoragePaths().catch(() => [])).filter((r) => r)
   const baseRoots = dedupRoots(baseRaw)
 
   const ownCoveredByBase = baseRoots.some((r) => isAncestorOrSelf(r, ownDownloadDir))
-  const ownNeedForced =
-    !ownCoveredByBase || (skipBlocked && isBlocked(ownDownloadDir, blockFolders))
+  // 只有「全盘扫描 + 自身目录没被排除 + 没被根目录覆盖」时才补扫自身目录
+  const ownNeedForced = !ownExcluded && !ownCoveredByBase
+
+  // 白名单模式下不套用用户的排除列表，但要把自身目录单独扣掉（规则 1）
+  const treeBlockFolders = onlyScanFolders ? [ownDownloadDir] : blockFolders
+  const treeSkipBlocked = onlyScanFolders ? true : skipBlocked
 
   for (const root of baseRoots) {
-    const rootSkip = onlyScanFolders ? false : skipBlocked
     songs.push(
       ...(await scanTree(
         root,
-        { blockFolders, skipBlocked: rootSkip, enableDurationFilter, minDuration },
+        {
+          blockFolders: treeBlockFolders,
+          skipBlocked: treeSkipBlocked,
+          enableDurationFilter,
+          minDuration,
+        },
         progress,
         countRef
       ))
@@ -305,7 +343,9 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
         countRef
       ))
     )
-    console.log(`[LOCAL][scan] dir=${ownDownloadDir} (privileged) | scanned=${countRef.count}`)
+    console.log(`[LOCAL][scan] dir=${ownDownloadDir} (forced) | scanned=${countRef.count}`)
+  } else if (ownExcluded) {
+    console.log(`[LOCAL][scan] own_dir_skipped | ${ownDownloadDir}`)
   }
   console.log(`[LOCAL][scan] self_scan_done total=${songs.length}`)
 
@@ -316,8 +356,10 @@ export const scanLibrary = async (progress: (p: ScanProgress) => void): Promise<
       for (const item of list) {
         if (!item || !item.path) continue
         if (scannedPaths.has(item.path)) continue
+        // 自身下载目录：白名单模式 / 被排除命中时一律跳过（规则同上，别再拼进白名单里）
+        if (ownExcluded && isAncestorOrSelf(ownDownloadDir, item.path)) continue
         if (onlyScanFolders) {
-          const inWhitelist = [...scanFolders, ownDownloadDir].some((root) => {
+          const inWhitelist = scanFolders.some((root) => {
             if (!root) return false
             return isAncestorOrSelf(root, item.path)
           })

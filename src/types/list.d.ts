@@ -11,6 +11,25 @@ declare namespace LX {
       origin?: 'created' | 'collected'
     }
 
+    /**
+     * 本地收藏歌单（与「自建歌单」分开的子类型）。
+     *
+     * 它的特殊性（来自 `core/syncSourceList.ts`）：
+     * **它是一个在线歌单的镜像快照** —— `source` + `sourceListId` 指回原歌单，
+     * 因此可以用 `syncSourceList()` 重新拉取原歌单并 `overwriteListMusics` 覆盖本地歌曲。
+     * 自建歌单没有这两个字段，因此**不可能**回源同步。
+     *
+     * `sourceListId` 形式不固定（由 `getSourceListIdentity()` 解析）：
+     * - wy/tx：`wy__123` / `https://y.qq.com/n/ryqq/playlist/123`
+     * - kg：`global_collection_id=xxx`
+     * - 榜单：`board__<bangid>`（走 `core/leaderboard` 取数）
+     */
+    interface CollectedListInfo extends UserListInfo {
+      origin: 'collected'
+      source: LX.OnlineSource
+      sourceListId: string
+    }
+
     interface MyDefaultListInfo {
       id: 'default'
       name: '试听列表'

@@ -137,7 +137,7 @@ export default forwardRef<SimilarSongsModalType, {}>((props, ref) => {
         <OnlineList
           ref={listRef}
           listId={LIST_ID}
-          forcePlayList
+          playListOnPress
           playingId={playerMusicInfo.id}
           onPlayList={handlePlayList}
           onRefresh={handleRefresh}

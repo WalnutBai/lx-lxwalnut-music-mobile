@@ -9,7 +9,7 @@ import { useFontSize, useNavActiveId } from '@/store/common/hook'
 import commonState from '@/store/common/state'
 import { setNavActiveId, setSettingDetailTitle } from '@/core/common'
 import { consumeSettingSolo, subscribeSettingSolo } from '@/core/settingSoloRequest'
-import { useHorizontalMode, useWindowSize } from '@/utils/hooks'
+import { useWindowSize } from '@/utils/hooks'
 import { useBottomPlayerSafePadding } from '@/hooks/useBottomPlayerSafePadding'
 import { scaleSizeW, scaleSizeH, getIconSize, getPageScaleSoft } from '@/utils/pixelRatio'
 import Basic from '../settings/Basic'
@@ -90,6 +90,8 @@ const LARGE_SVG_ICONS: Partial<Record<GroupId, true>> = {
   play: true,
 }
 
+const CARD_TARGET_WIDTH = 380
+
 const SOLO_SECTIONS = {
   sourceTest: { components: [SourceTest], titleKey: 'setting_basic_source_test_title' },
 } as const
@@ -147,13 +149,13 @@ export default memo(() => {
   const theme = useTheme()
   const t = useI18n()
   const bottomSafePadding = useBottomPlayerSafePadding()
-  const isHorizontalMode = useHorizontalMode()
   const { width } = useWindowSize()
-  const cardScale = useMemo(() => {
-    if (!width) return 1
-    return isHorizontalMode ? width / 790 : width / 405
-  }, [isHorizontalMode, width])
+  const cardScale = getPageScaleSoft(width)
   const detailK = getPageScaleSoft(width)
+  const columns = useMemo(() => {
+    if (!width) return 1
+    return Math.min(Math.max(1, Math.floor((width - cardScale * 30) / CARD_TARGET_WIDTH)), 2)
+  }, [width, cardScale])
   const s = useCallback((size: number) => Math.round(size * cardScale), [cardScale])
   const [groupId, setGroupId] = useState<GroupId | null>(null)
   const groups = useMemo(() => GROUPS, [])
@@ -240,7 +242,7 @@ export default memo(() => {
         contentContainerStyle={[
           styles.content,
           { paddingHorizontal: s(15) },
-          isHorizontalMode && styles.contentHorizontal,
+          columns > 1 && styles.contentHorizontal,
           { paddingBottom: bottomSafePadding },
         ]}
       >
@@ -249,9 +251,10 @@ export default memo(() => {
           {groups.map((item) => (
             <View
               key={item.id}
-              style={
-                isHorizontalMode ? [styles.groupHalf, { paddingHorizontal: s(5) }] : styles.groupFull
-              }
+              style={[
+                { width: `${100 / columns}%` },
+                columns > 1 && { paddingHorizontal: s(5) },
+              ]}
             >
               <GroupRow group={item} scale={cardScale} onPress={() => openGroup(item.id)} />
             </View>
@@ -291,8 +294,7 @@ const styles = StyleSheet.create({
   hiddenPage: { flex: 1, opacity: 0 },
   content: { paddingVertical: scaleSizeH(8) },
   contentHorizontal: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
-  groupHalf: { width: '50%' },
-  groupFull: { width: '100%' },
+
   detailContent: {
     paddingHorizontal: getIconSize(15),
     paddingVertical: getIconSize(15),

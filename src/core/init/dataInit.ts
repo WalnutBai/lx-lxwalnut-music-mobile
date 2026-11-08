@@ -23,6 +23,30 @@ import {
 } from '@/store/user/action.ts'
 import { getDownloadTasks } from '@/utils/data/download.ts'
 import downloadActions from '@/store/download/action'
+import { userLists } from '@/utils/listManage'
+import { saveUserList } from '@/utils/data'
+
+const REC_LIST_PREFIX = 'rec_'
+const ALBUM_LIST_MARK = '_album_'
+
+const isGeneratedList = (list: LX.List.UserListInfo): boolean =>
+  list.id.startsWith(REC_LIST_PREFIX) ||
+  (list.id.includes(ALBUM_LIST_MARK) && !!list.source && !!list.sourceListId)
+
+const migrateRecListOrigins = async (): Promise<{ migrated: number; remaining: number }> => {
+  let migrated = 0
+  for (const list of userLists) {
+    if (!isGeneratedList(list)) continue
+    if (list.origin !== 'created') continue
+    list.origin = 'collected'
+    migrated++
+  }
+  if (migrated > 0) await saveUserList(userLists)
+  const remaining = userLists.filter(
+    (list) => isGeneratedList(list) && list.origin === 'created'
+  ).length
+  return { migrated, remaining }
+}
 
 export default async (appSetting: LX.AppSetting) => {
   void musicSdkInit()
@@ -30,6 +54,9 @@ export default async (appSetting: LX.AppSetting) => {
   setUserList(await getUserLists())
   setDislikeInfo(await getDislikeInfo())
   bootLog('User list inited.')
+
+  const recOrigins = await migrateRecListOrigins()
+  bootLog(`List origins migrated. count=${recOrigins.migrated} left=${recOrigins.remaining}`)
 
   bootLog('Download tasks init...')
   const savedTasks = await getDownloadTasks()

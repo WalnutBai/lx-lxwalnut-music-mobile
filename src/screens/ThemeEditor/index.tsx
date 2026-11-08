@@ -3,7 +3,7 @@ import { View, ScrollView, StyleSheet, TouchableOpacity, TextInput, Image } from
 
 import { useI18n } from '@/lang'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { setComponentId } from '@/core/common'
+import { setComponentId, updateSetting } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import { Icon } from '@/components/common/Icon'
 import Text from '@/components/common/Text'
@@ -268,6 +268,11 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
   const statusBarHeight = useStatusbarHeight()
   const surface = useSurface()
   const [editingTheme, setEditingTheme] = useState<LX.Theme | null>(null)
+  /*
+    正在编辑的是「默认自带主题」：只允许改 4 张背景图 + 模糊度 / 透明度。
+    颜色、模板、另存等一律不渲染（2026-11-07 用户要求）。
+  */
+  const [isPresetEdit, setIsPresetEdit] = useState(false)
   const [themeName, setThemeName] = useState('')
   const [editMode, setEditMode] = useState<'light' | 'dark'>(() =>
     themeState.theme.isDark ? 'dark' : 'light'
@@ -284,8 +289,14 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
     return pick(current?.extInfo?.[key]) ?? pick(other?.extInfo?.[key]) ?? fallback
   }
   
-  const themeBlur = pickBgNum('bg-blur', 0)
-  const themeOpacity = pickBgNum('bg-opacity', 100)
+  /*
+    默认值与主题层（`theme/themes/index.ts`）保持一致：
+      · 系统自带主题：模糊 30 / 透明度 0（用户 2026-11-07 要求）
+      · 自定义主题：  模糊 0  / 透明度 100
+    否则编辑器显示 0，实际生效却是 30，又会出现“参数不一致”。
+  */
+  const themeBlur = pickBgNum('bg-blur', isPresetEdit ? 30 : 20)
+  const themeOpacity = pickBgNum('bg-opacity', isPresetEdit ? 0 : 60)
   const [blurDraft, setBlurDraft] = useState<number | null>(null)
   const [opacityDraft, setOpacityDraft] = useState<number | null>(null)
   const blurShown = blurDraft ?? themeBlur
@@ -356,10 +367,22 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         if (!targetTheme) {
           const preset = themes.find((t) => t.id === themeId)
           if (preset) {
-            targetTheme = copyTheme(preset)
-            targetTheme.id = 'user_theme_' + Date.now()
-            targetTheme.name = ''
-            targetTheme.isCustom = true
+            /*
+              2026-11-07 用户要求：**默认自带主题也可编辑**，但只能改
+              「4 张背景图 + 模糊度 + 透明度」，颜色一律不能动。
+              做法：给它建一份固定的覆盖副本（id = `user_theme_<预设id>`），
+              下次再编辑同一个预设时直接打开这份，不会越存越多。
+            */
+            setIsPresetEdit(true)
+            const existing = userThemes.find((t) => t.id === 'user_theme_' + preset.id)
+            if (existing) {
+              targetTheme = existing
+            } else {
+              targetTheme = copyTheme(preset)
+              targetTheme.id = 'user_theme_' + preset.id
+              targetTheme.name = preset.name
+              targetTheme.isCustom = true
+            }
           }
         }
       }
@@ -671,10 +694,16 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
       })
     })
     toast(t('theme_edit_modal__save_success'))
+    /*
+      编辑的是**预设主题**时，改动落在它对应的覆盖副本上。
+      为了让用户“点完成立刻看到效果”，这里顺手把当前主题切到这份副本；
+      不切的话他看到的还是原预设，会以为又没生效。
+    */
+    if (isPresetEdit) updateSetting({ 'theme.id': savedTheme.id })
     void themeId
     void getTheme().then(applyTheme)
     void pop(componentId)
-  }, [editingTheme, themeName, originBgs, t, componentId, themeId])
+  }, [editingTheme, themeName, originBgs, t, componentId, themeId, isPresetEdit])
 
   const handleSaveNew = useCallback(async () => {
     if (!editingTheme) return
@@ -816,6 +845,8 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
+        {/* 预设主题：不显示「名称 / 字体」这两行（只让改图与滑杆） */}
+        {isPresetEdit ? null : (
         <View style={styles.topMeta}>
           <View style={styles.row}>
             <Text size={12} color={fg} style={styles.rowLabel}>
@@ -873,6 +904,7 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
             </TouchableOpacity>
           </View>
         </View>
+        )}
 
         <TouchableOpacity
           style={[
@@ -992,6 +1024,8 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
           </Text>
         </View>
 
+        {/* 预设主题：颜色一律不可编辑（连“亮色/暗色”这组颜色切换也不显示） */}
+        {isPresetEdit ? null : (
         <View style={styles.modeRow}>
           <Text size={11} color={secondaryFg}>
             {'颜色'}
@@ -1020,7 +1054,9 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
             })}
           </View>
         </View>
+        )}
 
+        {isPresetEdit ? null : (
         <View style={styles.colorGrid}>
           {COLOR_ITEMS.map((item) => (
             <ColorItem
@@ -1033,7 +1069,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
             />
           ))}
         </View>
+        )}
 
+        {/* 预设主题：模板 / 另存为新主题这些都不再提供 */}
+        {isPresetEdit ? null : (
         <View style={styles.actionBtns}>
           <TouchableOpacity
             style={[
@@ -1070,9 +1109,10 @@ const ThemeEditor = memo(({ componentId, themeId }: ThemeEditorProps) => {
             </TouchableOpacity>
           ) : null}
         </View>
+        )}
       </ScrollView>
       <FileSelect ref={fileSelectRef} />
-      {showTemplatePicker ? (
+      {!isPresetEdit && showTemplatePicker ? (
         <TemplatePicker
           themes={defaultThemes as unknown as LX.Theme[]}
           onSelect={handleLoadTemplate}

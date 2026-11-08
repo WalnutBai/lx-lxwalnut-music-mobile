@@ -68,9 +68,14 @@ export interface OnlineListProps {
    */
   locateListId?: string
   playingId?: string | null
-  forcePlayList?: boolean
+  /** Pressing a row joins the whole list into the play list instead of playing one song. */
+  playListOnPress?: boolean
   onListUpdate?: ListProps['onListUpdate']
   isCreator?: boolean
+  /** 本地列表：调整歌曲位置（旧版列表菜单里的功能） */
+  onChangePosition?: (info: SelectInfo) => void
+  /** 本地列表：换源 */
+  onToggleSource?: (info: SelectInfo) => void
   componentId?: string
   useLocalData?: boolean
   variant?: ListProps['variant']
@@ -112,7 +117,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       listId,
       locateListId,
       playingId,
-      forcePlayList,
+      playListOnPress,
       onListUpdate,
       isCreator = false,
       componentId: componentId_raw,
@@ -121,7 +126,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
       showIndex,
       cardStyle,
       selectionActionsInHeader = false,
-    onEnsureAll,
+      onEnsureAll,
+      onChangePosition,
+      onToggleSource,
     },
     ref
   ) => {
@@ -497,7 +504,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(
               checkHomePagerIdle={checkHomePagerIdle}
               rowType={rowType}
               playingId={playingId}
-              forcePlayList={forcePlayList}
+              playListOnPress={playListOnPress}
               onListUpdate={handleListUpdate}
               variant={variant}
               showIndex={showIndex}
@@ -558,6 +565,9 @@ export default forwardRef<OnlineListType, OnlineListProps>(
             onClearCache={(info) => {
               void handleClearMusicCache(info.musicInfo)
             }}
+            /* 本地列表专属：调整位置 / 换源（由调用方决定是否提供） */
+            onChangePosition={onChangePosition}
+            onToggleSource={onToggleSource}
           />
           <SimilarSongsModal ref={similarSongsModalRef} />
           {}

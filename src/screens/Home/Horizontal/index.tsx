@@ -34,20 +34,27 @@ export default ({ componentId }: { componentId: string }) => {
       <View style={styles.container}>
         <Aside />
         <View style={styles.content}>
-          <Header />
-          <Main />
+          <View style={styles.page}>
+            <Header />
+            <Main />
+            {/*
+              2026-11-05: the tool layer (plugin manage / theme manage / downloads / XiaoAi /
+              settings) used to be mounted only in `Vertical/Content`, so the same entries in the
+              landscape Aside called `openToolPage()` with nothing listening, i.e. "tapping does
+              nothing". Landscape needs its own copy for those pages to open.
+
+              2026-11-07: that copy sat next to the row container, so opening a tool page covered
+              the Aside too and the user had to back out before picking the next entry. It now
+              lives inside the page area (`pane`), clipped by `styles.content`: the aside and the
+              bottom player bar stay visible and every entry stays one tap away.
+            */}
+            <ToolOverlay variant="pane" />
+          </View>
           {!hideBottomPlayer && isFixedBottomPlayer ? (
             <PlayerBar componentId={componentId} isHome insideContentColumn />
           ) : null}
         </View>
       </View>
-      {/*
-        2026-11-05: the tool layer (plugin manage / theme manage / downloads / XiaoAi /
-        settings) used to be mounted only in `Vertical/Content`, so the same entries in the
-        landscape Aside called `openToolPage()` with nothing listening, i.e. "tapping does
-        nothing". Landscape needs its own copy for those pages to open.
-      */}
-      <ToolOverlay />
     </>
   )
 }
@@ -58,6 +65,11 @@ const styles = createStyle({
     flexDirection: 'row',
   },
   content: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  /** header + page area; the tool pane is clipped to exactly this box */
+  page: {
     flex: 1,
     overflow: 'hidden',
   },

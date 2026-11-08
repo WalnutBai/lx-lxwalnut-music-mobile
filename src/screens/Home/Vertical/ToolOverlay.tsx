@@ -38,6 +38,16 @@ const CLOSE_SETTLE_FRAMES = 2
 /**
  * Tool page overlay (plugin / theme / download / xiaoai / setting).
  *
+ * Two hosts, one implementation:
+ *
+ *   - `overlay` (portrait, default): `absoluteFill` on the home screen, i.e. the
+ *     tool page covers everything including the drawer area. There is no
+ *     permanent sidebar to keep usable there.
+ *   - `pane` (landscape): mounted inside the content column only, so the left
+ *     `Aside` stays visible and tappable. Full-screen covering would make the
+ *     sidebar unreachable and force a back-out before switching again.
+ *     The slide transform is unchanged; the parent column clips it.
+ *
  * Animation is a single `translateX` driven by Reanimated worklets: it runs on
  * the UI thread enitrely, so no JS work can stall it. The drawer was fixed the
  * same way (commit 948655c) and is smooth with exactly these two ingredients:
@@ -50,8 +60,10 @@ const CLOSE_SETTLE_FRAMES = 2
  * without it; toggling it here would rasterise the whole five-page subtree into
  * an offscreen texture on the very first frame of every transition.
  */
-export default memo(() => {
+export default memo(({ variant = 'overlay' }: { variant?: 'overlay' | 'pane' }) => {
   const key = useToolPage()
+  /** `pane` = landscape: fills the content column only, the aside stays usable */
+  const isPane = variant === 'pane'
 
   const width = Dimensions.get('window').width
   const translateX = useSharedValue(width)
@@ -273,7 +285,13 @@ export default memo(() => {
       // stays on top for the whole exit animation (just deaf to touches)
       pointerEvents={onTop ? 'auto' : 'none'}
       style={[StyleSheet.absoluteFill, slideStyle, { zIndex: onTop ? 100 : -1 }]}
-      {...panResponder.panHandlers}
+      /*
+        In `pane` mode the left edge of this layer is the aside's right border, not
+        the screen edge, so the overlay's edge-swipe entry check would never match.
+        The pane has its own visible back button; keep the gesture out of the way
+        instead of guessing a second edge rule.
+      */
+      {...(isPane ? {} : panResponder.panHandlers)}
     >
       <PageContent>
         <View style={styles.body}>

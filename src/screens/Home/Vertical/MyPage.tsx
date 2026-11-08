@@ -1050,6 +1050,8 @@ export default memo(
                 onBack={close}
                 initialScrollToInfo={null}
                 showSubscribe
+                /* ⚠️ 2026-11-07：「我的」里的歌单都是平台数据，按钮固定「更新歌单」 */
+                collectedView
               />
             )}
           </SlideInFromRight>

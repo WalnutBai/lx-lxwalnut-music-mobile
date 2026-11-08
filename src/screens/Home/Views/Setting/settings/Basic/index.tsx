@@ -12,7 +12,7 @@ import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsHomePageScroll from './IsHomePageScroll'
 import LandscapeMode from './LandscapeMode'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
-import SidebarPerf from './SidebarPerf'
+import SidebarDisplay from './SidebarDisplay'
 import OnlinePlatformVisibility from './OnlinePlatformVisibility'
 import { useI18n } from '@/lang/i18n'
 
@@ -31,7 +31,7 @@ export default memo(() => {
         <ShareType />
         <LandscapeMode />
         <DrawerLayoutPosition />
-        <SidebarPerf />
+        <SidebarDisplay />
         <FontSize />
         <SubSectionHeading title={t('setting_online_platform_visibility')} />
         <OnlinePlatformVisibility />

@@ -76,6 +76,7 @@ export default memo(
           initialScrollToInfo={initialScrollToInfo}
           hideCollect={hideCollect}
           loader={loader}
+          playListContext="leaderboard"
         />
       </View>
     )

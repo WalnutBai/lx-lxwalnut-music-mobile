@@ -41,10 +41,4 @@ export const useBgTune = (): BgTuneParams => {
   return useMemo(() => resolveBgTune(stored, rev), [stored, rev])
 }
 
-export const resolveSidebarPerf = (value: unknown): LX.SidebarPerf =>
-  value === 'low' ? 'low' : 'standard'
 
-export const useSidebarPerf = (): LX.SidebarPerf => {
-  const value = useSettingValue('common.sidebarPerf')
-  return useMemo(() => resolveSidebarPerf(value), [value])
-}

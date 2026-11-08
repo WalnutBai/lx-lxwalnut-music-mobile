@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { NAV_MENUS, SIDEBAR_NAV_IDS } from '@/config/constant'
+import { NAV_MENUS, SIDEBAR_NAV_IDS, type NAV_ID_Type } from '@/config/constant'
 import { useSettingValue } from '@/store/setting/hook'
 import type { Message } from '@/lang'
 import type { InitState } from '@/store/common/state'
@@ -93,6 +93,16 @@ export const SIDEBAR_FOOTER_SEQUENCE = [
   { id: 'nav_exit', icon: 'exit2' },
 ] as const
 
+export const SIDEBAR_MENU_LABEL: Partial<Record<string, keyof Message>> = {
+  nav_love: 'bottom_nav_home',
+  nav_top: 'bottom_nav_top',
+  nav_my_playlist: 'bottom_nav_mine',
+  nav_onedrive: 'nav_drive',
+  visualizer: 'nav_web_visualizer',
+}
+
+export const sidebarMenuLabel = (id: string) => SIDEBAR_MENU_LABEL[id] ?? (id as keyof Message)
+
 export const orderNavMenus = (menus: (typeof NAV_MENUS)[number][]) => {
   const buckets = new Map<NavGroupKey, (typeof NAV_MENUS)[number][]>(
     NAV_GROUP_ORDER.map((key) => [key, []])
@@ -158,3 +168,35 @@ export const useSidebarNav = () => {
 
   return { menus, ordered, groups, menuMap }
 }
+
+export const useSidebarToolRows = () => {
+  const navStatus = useSettingValue('common.navStatus')
+  return useMemo(
+    () => SIDEBAR_TOOL_ROWS.filter((row) => navStatus[row.id as LX.SidebarToggleId] ?? true),
+    [navStatus]
+  )
+}
+
+export interface SidebarDisplayGroup {
+  key: NavGroupKey
+  title: keyof Message
+  items: ReadonlyArray<{ id: string; icon: string }>
+}
+
+export const SIDEBAR_DISPLAY_GROUPS: ReadonlyArray<SidebarDisplayGroup> = NAV_GROUP_ORDER.map(
+  (key) => ({
+    key,
+    title: NAV_GROUP_TITLE[key],
+    items: [
+      ...orderNavMenus(
+        NAV_MENUS.filter(
+          (menu) =>
+            (SIDEBAR_NAV_IDS as ReadonlyArray<string>).includes(menu.id) &&
+            menu.id !== 'nav_setting' &&
+            (NAV_GROUP_OF[menu.id as NAV_ID_Type] ?? 'tools') === key
+        )
+      ),
+      ...(key === 'tools' ? [{ id: 'visualizer', icon: 'svg:web-visualizer' }] : []),
+    ],
+  })
+).filter((group) => group.items.length > 0)

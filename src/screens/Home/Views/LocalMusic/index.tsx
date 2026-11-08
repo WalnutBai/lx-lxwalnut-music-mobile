@@ -13,6 +13,7 @@ import {
   fillMissingCtimes,
   scanCovers,
   scanFolder,
+  startScan,
 } from './store'
 import { loadUIPrefs, isUIPrefsLoaded, getUIPrefs, setUIPrefs } from './uiPrefs'
 import { getLocalDownloadDir } from './utils'
@@ -26,6 +27,7 @@ import FoldersTab from './views/FoldersTab'
 import AlbumsTab from './views/AlbumsTab'
 import ArtistsTab from './views/ArtistsTab'
 import ConfigPage from './components/ConfigPage'
+import { isOwnDownloadDirScannable } from './scan'
 import { setHeaderActions } from '@/screens/Home/Vertical/headerActions'
 
 const HEADER_ACTIONS_NAV_ID = 'nav_local_music'
@@ -95,11 +97,7 @@ const ToolButton = ({
   onPress: () => void
 }) => {
   const theme = useTheme()
-  const color = disabled
-    ? theme['c-font-label']
-    : active
-      ? theme['c-primary']
-      : theme['c-font']
+  const color = disabled ? theme['c-font-label'] : active ? theme['c-primary'] : theme['c-font']
   return (
     <TouchableOpacity
       style={[styles.toolBtn, disabled ? styles.toolBtnDisabled : null]}
@@ -222,6 +220,17 @@ export default memo(
       refreshingRef.current = true
       setRefreshing(true)
       try {
+        /*
+          自身下载目录被扫描规则排除（「仅扫描的文件夹」开启 / 「排除文件夹」命中）时，
+          下拉不再扫下载目录，而是按规则整库扫一遍 —— 绝不把下载目录偷偷加回来
+          （2026-11-07 用户要求）。
+        */
+        if (!isOwnDownloadDirScannable()) {
+          toast(t('local_music_own_dir_excluded_tip'), 'long')
+          const result = await startScan()
+          if (result) toast(t('local_music_scan_done', { count: result.songs.length }), 'long')
+          return
+        }
         const dir = getLocalDownloadDir()
         const outcome = dir ? await scanFolder(dir) : { added: 0, denied: false }
         if (outcome.denied) toast(t('local_music_need_storage_permission_tip'), 'long')
@@ -296,7 +305,6 @@ export default memo(
     const renderSortMenu = () => (
       <>
         {LOCAL_MUSIC_SORT_ORDER.map((s) => (
-
           <PanelItem
             key={s}
             icon="sort-outline"

@@ -10,6 +10,73 @@ import { markCookieExpired } from '@/utils/hooks/useCookieGuard'
 import { stringMd5 } from 'react-native-quick-md5'
 import { log } from '@/utils/log'
 
+const fetchDissPage = async ({ id, begin, num, signed, cookie }) => {
+  const param = {
+    disstid: parseInt(id),
+    dirid: 0,
+    tag: begin === 0,
+    song_begin: begin,
+    song_num: num,
+    userinfo: begin === 0,
+    orderlist: begin === 0,
+    onlysonglist: begin !== 0,
+  }
+  if (signed) {
+    const body = await txUser.sendSignedRequest({
+      comm: { ct: 24, cv: 1800 },
+      req_0: { module: 'music.srfDissInfo.DissInfo', method: 'CgiGetDiss', param },
+    })
+    return body?.req_0?.data
+  }
+  const payload = {
+    comm: { ct: 24, cv: 1800 },
+    req_0: { module: 'music.srfDissInfo.DissInfo', method: 'CgiGetDiss', param },
+  }
+  const url = `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${encodeURIComponent(JSON.stringify(payload))}`
+  const { body } = await httpFetch(url, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      Referer: 'https://y.qq.com/',
+      Cookie: cookie || '',
+    },
+  }).promise
+  return body?.req_0?.data
+}
+
+/**
+ * The diss API sometimes answers with fewer songs than `total_song_num`.
+ * Page through `song_begin` until everything is collected.
+ */
+const collectAllDissSongs = async (firstData, { id, signed, cookie }) => {
+  const data = firstData
+  let songs = data?.songlist || []
+  let total = data?.total_song_num ?? data?.songnum ?? songs.length
+  let guard = 0
+  while (songs.length < total && guard++ < 10) {
+    const more = await fetchDissPage({
+      id,
+      begin: songs.length,
+      num: 100,
+      signed,
+      cookie,
+    }).catch(() => null)
+    const moreSongs = more?.songlist || []
+    if (!moreSongs.length) break
+    songs = songs.concat(moreSongs)
+    total = more?.total_song_num ?? more?.songnum ?? total
+  }
+  if (songs.length !== (data?.songlist || []).length) {
+    console.log('[TX][diss_paging]', {
+      id: String(id),
+      firstPage: (data?.songlist || []).length,
+      total,
+      collected: songs.length,
+    })
+  }
+  return { data, songs }
+}
+
 export default {
   _requestObj_tags: null,
   _requestObj_hotTags: null,
@@ -235,8 +302,13 @@ export default {
           },
         },
       })
-      const data = body?.req_0?.data
-      const songs = data?.songlist || []
+      const collected = await collectAllDissSongs(body?.req_0?.data, {
+        id,
+        signed: true,
+        cookie,
+      })
+      const data = collected.data
+      const songs = collected.songs
       console.log('[DEBUG-QQ-PLAYLIST] musickey-response', {
         id: String(id),
         outerCode: body?.code,
@@ -302,8 +374,13 @@ export default {
       },
     }).promise
 
-    const data = body?.req_0?.data
-    const songs = data?.songlist || []
+    const collected = await collectAllDissSongs(body?.req_0?.data, {
+      id,
+      signed: false,
+      cookie,
+    })
+    const data = collected.data
+    const songs = collected.songs
     console.log('[DEBUG-QQ-PLAYLIST] response', {
       id: String(id),
       outerCode: body?.code,

@@ -57,7 +57,6 @@ export const handleCollectAlbum = async ({
       list: [],
       source,
       sourceListId: getAlbumSourceListId(albumId),
-      origin: 'created',
     })
     await addListMusics(newListId, list, 'bottom')
     toast(global.i18n.t('collect_success'))

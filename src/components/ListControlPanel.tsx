@@ -17,6 +17,8 @@ interface ListControlPanelProps {
   onCollect?: () => void
   collectLabel?: string
   isCollected?: boolean
+  /** 是否显示 ♡ 图标。不支持平台收藏时为 false（按钮变纯文字「收藏本地」） */
+  collectIcon?: boolean
   onAddToSheet?: () => void
   onBatchOperate?: () => void
   onSearchPress?: () => void
@@ -33,6 +35,7 @@ export default memo(
     onCollect,
     collectLabel,
     isCollected = false,
+    collectIcon = true,
     onAddToSheet,
     onBatchOperate,
     onSearchPress,
@@ -86,11 +89,13 @@ export default memo(
           },
         ]}
       >
-        <Icon
-          name={isCollected ? 'love-filled' : 'love'}
-          color={isCollected ? theme['c-liked'] : theme['c-font-label']}
-          size={15}
-        />
+        {collectIcon ? (
+          <Icon
+            name={isCollected ? 'love-filled' : 'love'}
+            color={isCollected ? theme['c-liked'] : theme['c-font-label']}
+            size={15}
+          />
+        ) : null}
         <Text
           style={styles.btnText}
           size={14}
